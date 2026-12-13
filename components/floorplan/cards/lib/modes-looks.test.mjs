@@ -182,11 +182,15 @@ function simulate(look) {
   const means = [];
   for (let f = 0; f < 60 * fps; f++) {
     const d = drive.update(dt, { fastThirds: thirdsAt(f * dt) });
-    const r = fieldRaster(room, d.amp, d.sign, { width: W, height: H, rotate: true, lead: d.lead, scale, loud, bright, dt });
+    // As the card drives it: the held lead's lines; relief's shape from the eased amplitudes and its
+    // loudness from the fast ones, wind's both from the fast ones.
+    const relief = look === "relief";
+    const r = fieldRaster(room, relief ? d.shape : d.amp, d.sign, { width: W, height: H, rotate: true, lead: d.held,
+      prevLead: d.prevHeld, mix: Math.min(1, d.since), fast: relief ? d.amp : undefined, scale, loud, bright, dt });
     ({ scale, loud, bright } = r);
     let sum = 0, n = 0;
     if (look === "relief") {
-      reliefPixels(r, PALETTES.relief, r.glow, out);
+      reliefPixels(r, PALETTES.relief, r.glow, out, r.glowPrev);
       for (let i = 0; i < W * H; i++) if (r.inside[i]) { sum += lum(out[i * 4], out[i * 4 + 1], out[i * 4 + 2]); n++; }
     } else {
       // The trail canvas as paintWind keeps it: faded by destination-out, segments drawn over.
@@ -365,4 +369,73 @@ test("resetWater drops a context's cached program, a cached failure included", (
   resetWater(gl);
   assert.equal(paintWater(gl, r, 0, PALETTES.water), false);
   assert.equal(built, 2, "rebuilt after reset");
+});
+
+// Read from the sofa (owner's video, 2026-12-13): loud places bright, quiet places dark, and the
+// whole plan brighter with the bass, so the field reads at 3 m and moves with the music.
+function lobeAndNode(loud) {
+  const room = box();
+  const k = room.modes.findIndex((m) => m.nz === 0 && m.n2d >= 0 && Math.abs(m.f - 343 / 8) < 1);
+  const amp = new Float32Array(room.modes.length);
+  amp[k] = 1;
+  const r = fieldRaster(room, amp, new Int8Array(room.modes.length).fill(1), { width: W, height: H, rotate: true, lead: k, loud });
+  const out = new Uint8ClampedArray(W * H * 4);
+  reliefPixels(r, PALETTES.relief, 0, out);
+  let lobe = -Infinity, node = Infinity, iLobe = 0, iNode = 0;
+  for (let i = 0; i < W * H; i++) {
+    if (!r.inside[i]) continue;
+    const a = Math.abs(r.P[i]);
+    if (a > lobe) { lobe = a; iLobe = i; }
+    if (a < node) { node = a; iNode = i; }
+  }
+  const Y = (i) => lum(out[i * 4], out[i * 4 + 1], out[i * 4 + 2]);
+  return { lobe: Y(iLobe), node: Y(iNode) };
+}
+
+test("relief: at full loudness a lobe is far brighter than a node", () => {
+  const { lobe, node } = lobeAndNode(1);
+  assert.ok(lobe - node > 140, `lobe ${lobe.toFixed(0)}, node ${node.toFixed(0)}`);
+});
+
+test("relief: a quiet passage dims the lobes; a node stays dark either way", () => {
+  const loud = lobeAndNode(1), soft = lobeAndNode(0.15);
+  assert.ok(loud.lobe - soft.lobe > 80, `lobe ${loud.lobe.toFixed(0)} vs ${soft.lobe.toFixed(0)}`);
+  assert.ok(soft.node < 40 && loud.node < 40, `nodes ${soft.node.toFixed(0)}, ${loud.node.toFixed(0)}`);
+});
+
+test("fieldRaster: `fast` sets the loudness while `amp` sets the shape", () => {
+  const room = box();
+  const n = room.modes.length;
+  const amp = new Float32Array(n), fast = new Float32Array(n);
+  amp[0] = 1; fast[0] = 0.2;
+  const r = fieldRaster(room, amp, new Int8Array(n).fill(1), { width: 40, height: 32, rotate: true, lead: 0, fast });
+  assert.ok(Math.abs(r.loud - 0.2) < 1e-6, `loud ${r.loud}`);
+});
+
+test("relief: the lead's lines crossfade from the previous lead's", () => {
+  const room = box();
+  const n = room.modes.length;
+  const j = room.modes.findIndex((m) => m.nz === 0 && m.n2d >= 0 && Math.abs(m.f - 343 / 8) < 1);
+  const k = room.modes.findIndex((m) => m.nz === 0 && m.n2d >= 0 && Math.abs(m.f - 343 / 10) < 1);
+  assert.ok(j >= 0 && k >= 0 && j !== k);
+  const amp = new Float32Array(n).fill(0); amp[j] = 0.8; amp[k] = 0.8;
+  const accent = hexRgb(PALETTES.relief.accent);
+  const tinted = (mix) => {
+    const r = fieldRaster(room, amp, new Int8Array(n).fill(1), { width: W, height: H, rotate: true, lead: j, prevLead: k, mix });
+    const out = new Uint8ClampedArray(W * H * 4);
+    reliefPixels(r, PALETTES.relief, r.glow, out, r.glowPrev);
+    // Pixels on each lead's own line (|φ| tiny there, not on the other's).
+    let onJ = 0, onK = 0;
+    for (let i = 0; i < W * H; i++) {
+      if (!r.inside[i]) continue;
+      const d = Math.abs(out[i * 4] - accent[0]) + Math.abs(out[i * 4 + 1] - accent[1]) + Math.abs(out[i * 4 + 2] - accent[2]);
+      if (d > 60) continue;
+      if (Math.abs(r.lead[i]) < 0.01 && Math.abs(r.leadPrev[i]) > 0.3) onJ++;
+      if (Math.abs(r.leadPrev[i]) < 0.01 && Math.abs(r.lead[i]) > 0.3) onK++;
+    }
+    return { onJ, onK };
+  };
+  const start = tinted(0), end = tinted(1);
+  assert.ok(start.onK > 0 && start.onJ === 0, JSON.stringify(start));
+  assert.ok(end.onJ > 0 && end.onK === 0, JSON.stringify(end));
 });

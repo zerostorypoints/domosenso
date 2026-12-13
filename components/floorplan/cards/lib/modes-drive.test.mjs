@@ -405,3 +405,58 @@ test("parseReverbBands reads the bands sensor's JSON state: T20, else EDT, per o
     assert.deepEqual(parseReverbBands(bad), [], String(bad));
   }
 });
+
+// The held lead (the screen's tone and quiet lines): dynamic music hands the loudest mode from third to
+// third every second; the held lead moves only when another mode beats it by 3 dB for 3 s in a row.
+function run(drive, thirds, seconds, dt = 0.05) {
+  let out;
+  for (let t = 0; t < seconds - 1e-9; t += dt) out = drive.update(dt, { thirds, fastThirds: thirds });
+  return out;
+}
+const band = (b, db) => { const t = new Float32Array(31).fill(NaN); t[b] = db; return t; };
+
+test("held lead: alternating thirds every second keep it; a steady louder third takes it after 3 s", () => {
+  const room = makeRoom();
+  const drive = new ModeDrive(room);
+  const a = run(drive, band(5, 75), 4);
+  const first = a.held;
+  assert.ok(first >= 0 && room.modes[first].f < 60, `held ${first}`);
+  for (let k = 0; k < 4; k++) {
+    let out = run(drive, band(7, 80), 1);
+    assert.notEqual(out.lead, first, "the instant lead moved");
+    assert.equal(out.held, first, `held through the challenge, round ${k}`);
+    out = run(drive, band(5, 75), 1);
+    assert.equal(out.held, first);
+  }
+  let out = run(drive, band(7, 80), 2.5);
+  assert.equal(out.held, first, "2.5 s is not enough");
+  out = run(drive, band(7, 80), 1);
+  assert.equal(out.held, out.lead);
+  assert.ok(room.modes[out.held].f > 85);
+  assert.equal(out.prevHeld, first);
+  assert.ok(out.since < 1, `since ${out.since}`);
+});
+
+test("held lead: −1 after 1.5 s of quiet, then the next tone at once", () => {
+  const room = makeRoom();
+  const drive = new ModeDrive(room);
+  assert.ok(run(drive, band(5, 75), 2).held >= 0);
+  const quiet = new Float32Array(31).fill(NaN);
+  quiet[0] = 0; // a reading, far below the reference: the modes fall away
+  assert.equal(run(drive, quiet, 6).held, -1);
+  const out = run(drive, band(7, 80), 0.3);
+  assert.equal(out.held, out.lead);
+  assert.ok(out.held >= 0);
+});
+
+test("shape follows amp over about a second: a new third does not snap the field", () => {
+  const room = makeRoom();
+  const drive = new ModeDrive(room);
+  run(drive, band(5, 75), 4);
+  const out = run(drive, band(7, 80), 0.1);
+  const j = out.lead;
+  assert.ok(out.amp[j] > 0.2);
+  assert.ok(out.shape[j] < 0.25 * out.amp[j], `shape ${out.shape[j]} vs amp ${out.amp[j]}`);
+  const later = run(drive, band(7, 80), 4);
+  assert.ok(Math.abs(later.shape[j] - later.amp[j]) < 0.05 * later.amp[j]);
+});

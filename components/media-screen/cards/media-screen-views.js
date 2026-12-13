@@ -134,11 +134,12 @@ export function viewStyle(g) {
   --ha-card-background: transparent; --card-background-color: var(--field, #000); --ha-card-box-shadow: none; --ha-card-border-width: 0;
   /* the plan's lines and labels in the screen's inks, so the light scheme reaches it too */
   --primary-text-color: var(--ink); --secondary-text-color: var(--ink3); --divider-color: color-mix(in srgb, var(--ink3) 45%, transparent); }
-/* the room's modes (SPEC-083): the space on the left, its tones on the right, read from the sofa */
+/* the room's modes (SPEC-083): its tones on the left, the space on the right (the screen's rule:
+   what is read on the left, what is seen on the right), read from the sofa */
 .sound_map.modes .strip { display: none; }
-.sound_map.modes .plan { left: ${s(40)}px; right: ${s(96 + 780 + 64)}px; }
+.sound_map.modes .plan { left: ${s(96 + 780 + 48)}px; right: ${s(24)}px; top: ${s(8)}px; bottom: ${s(8)}px; }
 .sound_map .modes-panel { display: none; }
-.sound_map.modes .modes-panel { display: flex; flex-direction: column; position: absolute; right: ${s(96)}px; width: ${s(780)}px;
+.sound_map.modes .modes-panel { display: flex; flex-direction: column; position: absolute; left: ${s(96)}px; width: ${s(780)}px;
   top: ${s(48)}px; bottom: ${s(36)}px; }
 .modes-panel .note { font-size: ${s(240)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; white-space: nowrap; }
 /* the tones' strip keeps the foot of the column whatever the lines above take */
@@ -480,6 +481,9 @@ const fixed = (n, digits, decimal) => n.toFixed(digits).replace(".", decimal);
 const thirdHz = (f, decimal) => (f < 40 && !Number.isInteger(f) ? fixed(f, 1, decimal) : String(Math.round(f)));
 // The ringing line goes once less than this is left: a bar a few pixels long reads as noise.
 const RING_MIN_S = 0.05;
+// The quiet-lines sentence explains a new lead's lines, then leaves the panel: said all the time it
+// is read once and then only clutters (owner's video, 2026-12-13).
+const LINES_SAY_S = 6;
 // The floor plan's quiet lines (modes-looks.js PALETTES' accent): the lead tick takes it when the
 // screen's tint is grey (no cover, a black-and-white cover, or the Black look), so it stands out
 // from the lit ticks drawn in --ink2 and matches the lines the panel names "orange".
@@ -515,7 +519,8 @@ export function modesPanel(detail, lang, decimal, fmax = 250) {
     rows.push(`<div class="ring">${k("ringing", { s: fixed(lead.left, 1, decimal) })} <span>${k(lead.decaySource === "measured" ? "measured" : "estimated")}</span>`
       + `<span class="bar"><b style="width: ${Math.round(share * 100)}%"></b></span></div>`);
   }
-  if (lead && detail.quietLines) rows.push(`<div class="lines">${fine ? k("lines", { note: esc(lead.note) }) : k("lines_third")}</div>`);
+  const fresh = !(lead?.since >= LINES_SAY_S);
+  if (lead && detail.quietLines && fresh) rows.push(`<div class="lines">${fine ? k("lines", { note: esc(lead.note) }) : k("lines_third")}</div>`);
   if (lead && detail.poorFit) rows.push(`<div class="poor">${k("poor_fit")}</div>`);
   const span = Math.log(fmax / 20);
   const at = (f) => Math.round(TICK_W * Math.max(0, Math.min(1, Math.log(f / 20) / span)) * 10) / 10;

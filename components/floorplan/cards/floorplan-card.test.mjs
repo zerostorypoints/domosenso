@@ -4495,7 +4495,7 @@ test("modes: with a fake FrameSource the event says source fine; without, thirds
   assert.equal(last().source, "thirds");
   assert.equal(last().lead.note, null, "thirds never name a note");
   assert.ok(THIRD_CENTRES.includes(last().lead.third), String(last().lead.third));
-  assert.deepEqual(Object.keys(last().lead).sort(), ["decay", "decaySource", "f", "index", "left", "note", "third"]);
+  assert.deepEqual(Object.keys(last().lead).sort(), ["decay", "decaySource", "f", "index", "left", "note", "since", "third"]);
   assert.equal(last().lead.decaySource, "estimated");
   assert.equal(last().ticks.length, [...card._modes.values()][0].room.modes.length);
   // Each tick carries its tone's index (from 1, as lead.index): a host finds the lead by it, since two

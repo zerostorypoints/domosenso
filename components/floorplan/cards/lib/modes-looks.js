@@ -183,7 +183,7 @@ function sampleInto(out, src, geo, scale = 1) {
  * @param {object} [reuse] an object the caller keeps: the raster's arrays live there and are reused
  *   while the sizes hold, so the returned arrays are overwritten by the next call with it.
  */
-export function fieldRaster(room, amp, signs, { width, height, rotate = false, lead, scale, loud, bright, dt = 0 } = {}, reuse) {
+export function fieldRaster(room, amp, signs, { width, height, rotate = false, lead, prevLead = -1, mix = 1, fast, scale, loud, bright, dt = 0 } = {}, reuse) {
   const { grid } = room;
   const modes = room.modes ?? [];
   const n = width * height;
@@ -191,9 +191,12 @@ export function fieldRaster(room, amp, signs, { width, height, rotate = false, l
   const nc = grid.W * grid.H;
   const cells = scratchArray(reuse, "cells", nc);
   let energy = 0;
+  // `amp` shapes the field; `fast` (when given) is how loud it is now, so the shape can follow slowly
+  // while the brightness follows the bass.
   modes.forEach((mode, j) => {
     const a = Number.isFinite(amp?.[j]) ? amp[j] : 0;
-    energy += a * a;
+    const f = fast ? (Number.isFinite(fast[j]) ? fast[j] : 0) : a;
+    energy += f * f;
     if (a > AMP_MIN) addMode(room, mode, a * (signs?.[j] < 0 ? -1 : 1), cells);
   });
   let mx = SCALE_MIN;
@@ -209,22 +212,28 @@ export function fieldRaster(room, amp, signs, { width, height, rotate = false, l
   sampleInto(GX, rotate ? cgy : cgx, geo, 1 / s);
   sampleInto(GY, rotate ? cgx : cgy, geo, rotate ? -1 / s : 1 / s);
   const leadIdx = lead ?? loudest(amp, modes.length);
-  const L = scratchArray(reuse, "lead", n);
-  let glow = 0, lines = false;
-  if (leadIdx >= 0 && leadIdx < modes.length) {
-    glow = Math.min(1, GLOW_GAIN * (amp[leadIdx] || 0));
-    // The 2D shape alone (largest magnitude 1), not × cos(nz π z / H): that factor near 0 would make
-    // the whole plan one wide quiet line. A pure vertical mode is the same over the plan: no lines.
-    const n2d = modes[leadIdx].n2d;
-    if (n2d >= 0) {
-      const dense = scratchArray(reuse, "leadCells", nc);
-      const shape = room.shapes2d[n2d].shape;
-      for (let k = 0; k < grid.n; k++) dense[grid.index[k]] = shape[k];
-      sampleInto(L, dense, geo);
-      lines = true;
-    }
-  }
-  return { width, height, P, GX, GY, inside: geo.inside, lead: L, lines, metres: geo.metres, scale: s, loud: l, bright: b, glow };
+  const m = clamp(Number.isFinite(mix) ? mix : 1, 0, 1);
+  const L = scratchArray(reuse, "lead", n), L2 = scratchArray(reuse, "leadPrev", n);
+  const now = leadLines(room, amp, leadIdx, L, geo, reuse, "leadCells");
+  // The previous lead's lines fade out as the new one's fade in (the held lead moved).
+  const before = prevLead !== leadIdx ? leadLines(room, amp, prevLead, L2, geo, reuse, "prevCells") : { glow: 0, lines: false };
+  const lines = now.lines || before.lines;
+  return { width, height, P, GX, GY, inside: geo.inside, lead: L, leadPrev: L2, lines, metres: geo.metres, scale: s, loud: l, bright: b,
+    glow: now.lines ? now.glow * m : 0, glowPrev: before.lines ? before.glow * (1 - m) : 0 };
+}
+
+// One lead's quiet lines into L: its 2D shape alone (largest magnitude 1), not × cos(nz π z / H): that
+// factor near 0 would make the whole plan one wide quiet line. A pure vertical mode is the same over
+// the plan: no lines. L is 0 when there are none (its glow is 0 then, so nothing is tinted).
+function leadLines(room, amp, j, L, geo, reuse, key) {
+  const modes = room.modes ?? [];
+  const { grid } = room;
+  if (!(j >= 0 && j < modes.length) || modes[j].n2d < 0) { L.fill(0); return { glow: 0, lines: false }; }
+  const dense = scratchArray(reuse, key, grid.W * grid.H);
+  const shape = room.shapes2d[modes[j].n2d].shape;
+  for (let k = 0; k < grid.n; k++) dense[grid.index[k]] = shape[k];
+  sampleInto(L, dense, geo);
+  return { glow: Math.min(1, GLOW_GAIN * (amp[j] || 0)), lines: true };
 }
 
 function loudest(amp, n) {
@@ -238,27 +247,37 @@ function loudest(amp, n) {
  * tanh(0.9·P) so peaks flatten; the lead mode's quiet lines exp(−(φ/0.05)²) in the accent × glow.
  * Writes RGBA into `out` (width × height × 4); outside the walls is transparent.
  */
-export function reliefPixels(raster, palette, glow, out) {
-  const { P, GX, GY, inside, lead } = raster;
+export function reliefPixels(raster, palette, glow, out, glowPrev = 0) {
+  const { P, GX, GY, inside, lead, leadPrev } = raster;
   const lut = reliefLut(palette);
   const [ar, ag, ab] = hexRgb(palette.accent);
-  const gain = 0.35 + 0.65 * (raster.loud || 0);
+  const loud = clamp(raster.loud || 0, 0, 1);
+  const gain = 0.35 + 0.65 * loud;
+  // The brightness lift follows `bright` (loud eased over 0.25 s), as wind's and water's do: the whole
+  // plan brightening on every kick would break the 3-flashes rule.
+  const bright = clamp(Number.isFinite(raster.bright) ? raster.bright : loud, 0, 1);
   const g = raster.lines && Number.isFinite(glow) ? clamp(glow, 0, 1) : 0;
+  const g2 = raster.lines && leadPrev && Number.isFinite(glowPrev) ? clamp(glowPrev, 0, 1) : 0;
+  // Brightness is where the pressure swings (|P|, squared so a node is smooth), lifted with the
+  // music's loudness: read from the sofa, loud places bright and quiet places dark; the hillshade
+  // adds the relief's depth on top.
+  const lift = 0.2 + 0.8 * bright;
   for (let k = 0; k < P.length; k++) {
     const o = k * 4;
     if (!inside[k]) { out[o] = out[o + 1] = out[o + 2] = out[o + 3] = 0; continue; }
     const nx = -2.6 * gain * GX[k], ny = -2.6 * gain * GY[k];
     const nl = Math.sqrt(nx * nx + ny * ny + 1);
     const shade = Math.max(0, (nx * -0.55 + ny * -0.6 + 0.58) / nl) / 0.58; // 1 on flat ground
-    const height = Math.tanh(0.9 * gain * P[k]);
-    const t = clamp(0.08 + 0.5 * Math.min(1.4, shade) * (0.7 + 0.3 * height) + 0.12 * height, 0, 1);
+    const a = Math.tanh(2 * P[k]);
+    const swing = a * a;
+    const t = clamp(0.03 + 0.95 * swing * lift + 0.1 * (Math.min(1.4, shade) - 1) * (0.3 + swing), 0, 1);
     // Linear between LUT entries: banding-free at the ramp's 4 × 1024 steps.
     const s = t * (LUT_SIZE - 1), i = Math.min(LUT_SIZE - 2, Math.floor(s)), f = s - i;
     let r = lut[i * 3] + (lut[i * 3 + 3] - lut[i * 3]) * f;
     let gg = lut[i * 3 + 1] + (lut[i * 3 + 4] - lut[i * 3 + 1]) * f;
     let b = lut[i * 3 + 2] + (lut[i * 3 + 5] - lut[i * 3 + 2]) * f;
-    const q = lead[k] / LINE_WIDTH;
-    const line = g ? Math.exp(-q * q) * g : 0;
+    const q = lead[k] / LINE_WIDTH, q2 = g2 ? leadPrev[k] / LINE_WIDTH : 0;
+    const line = Math.max(g ? Math.exp(-q * q) * g : 0, g2 ? Math.exp(-q2 * q2) * g2 : 0);
     if (line) { r += (ar - r) * line; gg += (ag - gg) * line; b += (ab - b) * line; }
     out[o] = r; out[o + 1] = gg; out[o + 2] = b; out[o + 3] = 255;
   }
@@ -314,7 +333,7 @@ export function paintRelief(ctx, raster, palette, glow = raster.glow, rect) {
   const { width, height } = raster;
   const off = scratchCanvas(ctx, "relief", width, height);
   const img = scratchImage(ctx, "relief", width, height);
-  reliefPixels(raster, palette, glow, img.data);
+  reliefPixels(raster, palette, glow, img.data, raster.glowPrev);
   off.ctx.putImageData(img, 0, 0);
   const d = destOf(ctx, rect);
   ctx.imageSmoothingEnabled = true;

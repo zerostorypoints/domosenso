@@ -19,6 +19,12 @@ const MIN_BOARDS = 3;
 const ATTACK_S = 0.03;
 const MIN_DECAY_S = 0.05;        // a room with no surface has decay 0: keep the release finite
 const LEAD_MIN = 0.003;
+// The held lead (what the screen names and draws lines for): dynamic music hands the loudest mode
+// between thirds every second, and a tone that changes that often cannot be read from the sofa.
+const HOLD_S = 3;                // another mode must beat the held one this long in a row …
+const HOLD_DB = 3;               // … by this much
+const HOLD_QUIET_S = 1.5;        // no mode at LEAD_MIN this long: the room is quiet, the lead lets go
+const SHAPE_S = 0.8;             // the field's shape follows the amplitudes over about a second
 
 // A mode's half-power half-width (Hz): 1.1 / T.
 const halfWidth = (mode) => 1.1 / Math.max(mode.decay, MIN_DECAY_S);
@@ -327,6 +333,29 @@ export class ModeDrive {
     this.p = new Float64Array(n); // pressure, √(energy) in SPL units
     this.third = Int8Array.from(room.modes, (m) => thirdOf(m.f));
     this.ref = new Reference(SCALE.tau, SCALE.floor);
+    this.shape = new Float32Array(n);
+    this.held = -1;
+    this.prevHeld = -1;
+    this.since = 0;
+    this.beaten = 0;
+    this.quiet = 0;
+  }
+
+  // The held lead after this update's instant lead: see HOLD_S.
+  _hold(lead, amp, dtS) {
+    this.since += dtS;
+    const switchTo = (j) => { this.prevHeld = this.held; this.held = j; this.since = 0; this.beaten = 0; this.quiet = 0; };
+    if (this.held < 0) {
+      if (lead >= 0) switchTo(lead);
+      return;
+    }
+    const a = amp[this.held];
+    // Quiet is the whole room: a held tone that faded while another plays is beaten, not quiet.
+    this.quiet = lead < 0 ? this.quiet + dtS : 0;
+    if (this.quiet >= HOLD_QUIET_S) { switchTo(lead); return; }
+    const beaten = lead >= 0 && lead !== this.held && amp[lead] >= a * 10 ** (HOLD_DB / 20);
+    this.beaten = beaten ? this.beaten + dtS : 0;
+    if (this.beaten >= HOLD_S) switchTo(lead);
   }
 
   update(dtS, { thirds, fastThirds, fit } = {}) {
@@ -366,6 +395,12 @@ export class ModeDrive {
       amp[j] = Math.min(1, this.p[j] / full);
       if (amp[j] >= LEAD_MIN && (lead < 0 || amp[j] > amp[lead])) lead = j;
     }
-    return { amp, lead, source, sign };
+    const k = 1 - Math.exp(-dtS / SHAPE_S);
+    for (let j = 0; j < n; j++) this.shape[j] += (amp[j] - this.shape[j]) * k;
+    this._hold(lead, amp, dtS);
+    // `lead` the loudest mode now; `held` the one a screen shows (moves rarely), `prevHeld` the one before
+    // it and `since` seconds since it moved, for a crossfade; `shape` the amplitudes eased over SHAPE_S,
+    // for the field's shape while `amp` gives its loudness.
+    return { amp, lead, source, sign, shape: this.shape.slice(), held: this.held, prevHeld: this.prevHeld, since: this.since };
   }
 }

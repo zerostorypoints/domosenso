@@ -154,3 +154,10 @@ test("the lead tick's colour: the cover's tint when it has one, else the quiet l
   assert.equal(modesLead(null), "#E07A3F");
   assert.match(viewStyle({ width: 1920, height: 720 }), /\.tick\.lead \{ fill: var\(--modes-lead, var\(--tint, var\(--ink\)\)\)/);
 });
+
+test("the quiet-lines sentence shows for 6 s after the lead moves, then the plan speaks for itself", () => {
+  const at = (since) => panel({ ...FINE, lead: { ...FINE.lead, since } }, "en", ".").querySelector(".lines");
+  assert.ok(at(0));
+  assert.ok(at(5.9));
+  assert.equal(at(6.1), null);
+});

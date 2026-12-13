@@ -82,8 +82,13 @@ the sofa; sets of markers (dots, lobes, arcs) did not (and two lobes were compar
   Each mode's shown amplitude is its fitted share times its third's fast level from the live frame
   (type 1, 21 ms hop): a kick lifts the field at once, the shape follows the notes. After the music
   lets go a mode falls at its decay time (−60 dB in T), never slower than the boards say.
-- **The field:** `P(x) = Σ_m A_m · sign_m · φ_m(x)` at the listening height; the lead mode is the
-  loudest. Its quiet lines (where `φ_lead` ≈ 0) are where the lead tone goes nearly silent.
+- **The field:** `P(x) = Σ_m A_m · sign_m · φ_m(x)` at the listening height. Its quiet lines (where
+  `φ_lead` ≈ 0) are where the lead tone goes nearly silent.
+- **The held lead** (Amendment 1, 2026-12-13, after the owner's video: with dynamic music the lead
+  moved between thirds every second and the field jumped with it): the shown lead moves only when
+  another mode beats it by 3 dB for 3 s in a row, or after 1.5 s with no mode playing. Its quiet lines
+  crossfade from the previous lead's over 1 s. Relief takes the field's shape from the amplitudes
+  eased over 0.8 s and its brightness from the fast ones, so the shape holds while the bass lifts it.
 
 ## The looks
 
@@ -91,10 +96,10 @@ the sofa; sets of markers (dots, lobes, arcs) did not (and two lobes were compar
 walls; speakers as small cabinets, boards as rings, no lobes. No look flashes more than 3 times a
 second; with reduced motion `relief` is drawn at most once a second and the others fall back to it.
 
-- **Relief:** `P` as terrain lit from the top left (normals from the field's own gradient on the
-  cells, not the pixels), heights compressed (`tanh`) so peaks flatten instead of standing as domes;
-  a dark-to-light ramp from the scheme's field to its ink; the lead mode's quiet lines in the accent,
-  fading with the mode.
+- **Relief:** brightness where the pressure swings (`tanh(2P)²`: lobes light, nodes dark), lifted with
+  the loudness eased over 0.25 s, with a hillshade lit from the top left for depth (normals from the
+  field's own gradient on the cells, not the pixels); a dark-to-light ramp from the scheme's field to
+  its ink; the lead mode's quiet lines in the accent, fading with the mode.
 - **Water:** a caustic net (an iterated trigonometric water pattern) refracted by `∇P` and brighter
   where `|P|` is high; a faint idle swell between notes (decor, at most 6 % of the full); teal by
   default. Drawn in WebGL (the prototype's canvas loop is too slow for the screen's PC, inference);
@@ -106,15 +111,16 @@ second; with reduced motion `relief` is drawn at most once a second and the othe
 
 ## On the media screen (1920×720)
 
-The Sound map view gains `Modes` (pl "Mody pokoju", de "Raummoden"). Left: the space turned so its
-longer side runs across, the speakers' wall on the left. Right, readable from 2–3 m:
+The Sound map view gains `Modes` (pl "Mody pokoju", de "Raummoden"). The screen's rule: what is read
+on the left, what is seen on the right. Right: the space turned so its longer side runs across, the
+speakers' wall on the left. Left, readable from 2–3 m:
 
 - the lead tone's note in large type (Polish names C, Cis … B, H with the octave), with type 2;
   with thirds only, the third ("bass around 100 Hz") instead;
 - its frequency (one decimal, the home's decimal comma), and "the room's 14th tone";
 - "keeps ringing 0.6 s": the time until the mode is 60 dB down at its decay, with a line that
   shortens; the decay marked "estimated" or "measured";
-- "on the orange lines G2 is nearly silent" (relief, wind);
+- "on the orange lines G2 is nearly silent" (relief, wind), for 6 s after the lead moves;
 - every tone of the room from 20 Hz to `f_max` on a log axis, each a tick lit while it plays, the
   lead in the accent.
 
