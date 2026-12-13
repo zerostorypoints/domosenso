@@ -9,7 +9,11 @@
 //   line_styles:                                  # entity → ECharts lineStyle, over HA's
 //     sensor.outside_temperature: {width: 3, type: [8, 5]}
 //   grid_options: {columns: 18, rows: 4}          # also passed on to the inner card, which
-//                                                 # fills its rows only when it has them
+//                                                 # fills its rows only when it has them (an
+//                                                 # inner card's own grid_options win)
+//   height: calc(248px - 24px)                    # optional: the card's height from a CSS value
+//                                                 # rather than grid rows (with rows: auto); give
+//                                                 # the inner card rows of its own so it fills it
 //   rooms:                                        # optional: the inner card's entities from
 //     entity: sensor.ramka_climate_rooms          # this entity's `rooms` ({label, main, extra}),
 //     slots: input_number.ramka_climate_slots     # its first `slots` places (a number or an
@@ -33,6 +37,9 @@ class LineStyleCard extends HTMLElement {
   setConfig(config) {
     if (!config.card) throw new Error("line-style-card: card is required");
     this._config = config;
+    // The row has its height before the card helpers load.
+    if (config.height) this.style.height = config.height;
+    else this.style.removeProperty("height");
     this._make();
   }
 
@@ -119,6 +126,8 @@ class LineStyleCard extends HTMLElement {
       this.attachShadow({ mode: "open" }).innerHTML =
         "<style>:host { display: block; height: 100%; } :host > * { height: 100%; }</style>";
     }
+    if (this._config.height) this.style.height = this._config.height;
+    else this.style.removeProperty("height");
     if (this._inner) this._inner.remove();
     this._inner = el;
     this._chart = null;

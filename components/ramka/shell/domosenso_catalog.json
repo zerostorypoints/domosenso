@@ -155,7 +155,7 @@
     {
      "class": "condition",
      "id": "weather.warning",
-     "revision": 1,
+     "revision": 2,
      "stability": "experimental"
     },
     {

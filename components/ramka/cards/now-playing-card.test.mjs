@@ -411,3 +411,27 @@ test("helpers resolving after disconnect mount nothing until the card is back", 
     delete window.loadCardHelpers;
   }
 });
+
+// Without the classic Ramka's zone the card renders as before it (SPEC-083): its stylesheet is the
+// pre-zone one, every rule the zone adds is under :host([data-zone]), set only while the zone exists.
+const PRE_ZONE = [
+  "ha-card { height: 100%; box-sizing: border-box; padding: 4cqh 2.5cqw; overflow: hidden; container-type: size; }",
+  ".eq { flex: none; height: 14cqh; margin: 1cqh 0; display: none; overflow: hidden; }",
+];
+test("without the zone the card is as before; with it the rows keep the side padding above and below", async () => {
+  const { setZone } = await import("./lib/ramka-zone.js");
+  setZone(false);
+  const card = makeCard({ connect: true });
+  try {
+    const css = q(card, "style").textContent.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
+    for (const rule of PRE_ZONE) assert.ok(css.includes(rule), rule);
+    const zoned = css.split("}").map((r) => r.trim()).filter((r) => r.includes("data-zone"));
+    assert.deepEqual(zoned, [":host([data-zone]) ha-card { padding: max(4cqh, 2.5cqw) 2.5cqw;",
+      ":host([data-zone]) .eq { flex: 0 1 14cqh; height: auto; min-height: 0;"]);
+    assert.equal(card.hasAttribute("data-zone"), false);
+    setZone(true);
+    assert.equal(card.hasAttribute("data-zone"), true);
+    setZone(false);
+    assert.equal(card.hasAttribute("data-zone"), false);
+  } finally { setZone(false); }
+});

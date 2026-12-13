@@ -14,7 +14,7 @@
 [#- The catalog's vocabularies, held once: schemas/receipt.schema.json's responses (RESPONSE_CLASSES
     of tools/notices.py plus presented and mute) and tools/notices.py's ATTENTION, lowest first.
     tests/test_notices_hub.py keeps them equal. -#]
-[%- set RESPONSES = ['presented', 'acknowledge', 'snooze', 'dismiss', 'useful', 'not_useful', 'wrong', 'mute', 'answer'] -%]
+[%- set RESPONSES = ['presented', 'acknowledge', 'snooze', 'dismiss', 'useful', 'not_useful', 'wrong', 'mute', 'answer', 'restore'] -%]
 [%- set ATTENTION = ['silent', 'glance', 'interrupt', 'alarm'] -%]
 [#- schemas/notice.schema.json's enumerations a notice must keep, held once; SEVERITY lowest first. -#]
 [%- set CLASSES = ['condition', 'event', 'reminder', 'activity', 'suggestion', 'question'] -%]
@@ -22,8 +22,11 @@
 [%- set SEVERITY = ['info', 'warning', 'critical'] -%]
 [%- set CERTAINTY = ['observed', 'inferred', 'hypothesis'] -%]
 [%- set SUBJECTS = ['room', 'device', 'plant', 'person', 'home'] -%]
-[#- schemas/receipt.schema.json's notice id and SPEC-076's kind id, as Home Assistant string literals. -#]
+[#- schemas/receipt.schema.json's notice id (pattern and length) and SPEC-076's kind id, as Home
+    Assistant string literals. The id is checked only through id_ok below, the same for a receipt and
+    for a producer's notice: a notice the hub lists can always be answered. -#]
 [%- set NOTICE_ID = "'^[a-z0-9-]+[.][a-z0-9_]+(/(room|device|plant|person):[a-z0-9_.]+)?$'" -%]
+[%- set NOTICE_ID_MAX = 200 -%]
 [%- set KIND_ID = "'^[a-z0-9]+(-[a-z0-9]+)*[.][a-z][a-z0-9_]*$'" -%]
 [#- The most kinds the policy sensor keeps: a kind beyond them is ignored. -#]
 [%- set POLICY_KINDS = 200 -%]
@@ -63,6 +66,10 @@
 {%- set value = none if value == '' else value -%}
 {%- set until = none if raw.get('until') == '' else raw.get('until') -%}
 [%- endmacro -%]
+[#- Home Assistant expression: `x` is a notice id the receipts accept. -#]
+[%- macro id_ok(x) -%]
+([[ x ]] is string and [[ x ]] | length <= [[ NOTICE_ID_MAX ]] and [[ x ]] is match([[ NOTICE_ID ]]))
+[%- endmacro -%]
 [#- Home Assistant template: sets `d` (the event's data) and `ok`, whether the payload may be stored. -#]
 [%- macro valid() -%]
 [[ payload() ]]
@@ -74,7 +81,7 @@
 {%- else -%}
 {#- The types and lengths of schemas/receipt.schema.json: a boolean is not an integer nor text here. -#}
 {%- set person = d.get('person') if d is mapping else none -%}
-{%- set ok = d is mapping and d.get('id') is string and d.get('id') | length <= 200 and d.get('id') is match([[ NOTICE_ID ]])
+{%- set ok = d is mapping and [[ id_ok("d.get('id')") ]]
     and d.get('response') is string and d.get('response') in [[ RESPONSES ]]
     and d.get('revision') is integer and d.get('revision') is not boolean and d.get('revision') >= 1
     and surface is string and surface != '' and surface | length <= 100
@@ -213,7 +220,8 @@
 {%- set occurrence = n.get('occurrence') if named else none -%}
 {%- set occurrence = occurrence | string if occurrence is number and occurrence is not boolean else occurrence -%}
 {%- set occurrence = none if occurrence == '' else occurrence -%}
-{%- set reason = 'malformed' if not named
+{#- An id the receipts would not accept is malformed: a surface's answer to it could not be stored. -#}
+{%- set reason = 'malformed' if not named or not [[ id_ok("n.get('id')") ]]
     else 'version' if not (n.get('notice') is integer and n.get('notice') == 1)
     else 'malformed' if since is none or updated is none or not (n.get('revision') is integer and n.get('revision') >= 1)
       or (occurrence is not none and occurrence is not string)
@@ -247,17 +255,25 @@
 {%- for nid, c in ns.best.items() if not c.ended -%}
 {%- set n = c.n -%}
 {%- set own = policy.get(n.get('kind')) if policy.get(n.get('kind')) is mapping else {} -%}
-{%- set h = namespace(dismissed=false, until=none, acknowledged=false) -%}
+{%- set h = namespace(dismissed=false, until=none, acks=0, restored=none) -%}
+{%- for r in receipts if r.get('id') == nid and (c.occurrence is none or r.get('occurrence') == c.occurrence) and r.get('response') == 'restore' -%}
+{%- set at = [[ moment("r.get('at')") ]] -%}
+{%- if at is not none and at >= c.since and (h.restored is none or at > h.restored) -%}
+{%- set h.restored = at -%}
+{%- endif -%}
+{%- endfor -%}
 {%- for r in receipts if r.get('id') == nid and (c.occurrence is none or r.get('occurrence') == c.occurrence) -%}
 {%- set at = [[ moment("r.get('at')") ]] -%}
 {%- set until = [[ moment("r.get('until')") ]] -%}
 {%- if r.get('response') == 'dismiss' and at is not none and at >= c.since
+    and (h.restored is none or at > h.restored)
     and not (n.get('realert') is sameas true and c.updated > at) -%}
 {%- set h.dismissed = true -%}
-{%- elif r.get('response') == 'snooze' and until is not none and t < until and (h.until is none or until > h.until) -%}
+{%- elif r.get('response') == 'snooze' and until is not none and t < until and (h.until is none or until > h.until)
+    and at is not none and (h.restored is none or at > h.restored) -%}
 {%- set h.until = until -%}
 {%- elif r.get('response') == 'acknowledge' and at is not none and at >= c.since -%}
-{%- set h.acknowledged = true -%}
+{%- set h.acks = h.acks + 1 -%}
 {%- endif -%}
 {%- endfor -%}
 {%- set ceiling = c.kind.get('attention') -%}
@@ -266,8 +282,12 @@
 {#- A critical notice: strikes and a mute's override do not lower it; an explicit override does. -#}
 {%- set critical = n.get('severity') == 'critical' -%}
 {%- set overrides = override in att and not (critical and own.get('source') == 'mute') -%}
+{#- An acknowledgement lowers from the level shown before quiet hours and the cap: the lower of the notice, the kind's ceiling and the policy's override. -#}
+{%- set base = ([att.index(n.get('attention'))] + ([att.index(ceiling)] if ceiling in att else [])
+    + ([att.index(override)] if overrides else [])) | min -%}
 {%- set level = ([att.index(n.get('attention'))]
     + ([att.index(ceiling)] if ceiling in att else [])
+    + ([ ([base - h.acks, 1] | max) ] if h.acks > 0 else [])
     + ([att.index(override)] if overrides else [])
     + ([0] if not critical and override not in att and struck is integer and struck >= [[ strikes ]] else [])
     + ([1] if n.get('certainty') == 'hypothesis' else [])) | min -%}
@@ -277,12 +297,9 @@
 {%- if level == 2 and capped -%}
 {%- set level = 1 -%}
 {%- endif -%}
-{%- if h.acknowledged -%}
-{%- set level = [level, 1] | min -%}
-{%- endif -%}
 {%- set hub = {'attention': att[level], 'hidden': h.dismissed or h.until is not none,
     'hidden_until': h.until.isoformat() if h.until is not none and not h.dismissed else none,
-    'acknowledged': h.acknowledged, 'stale': c.stale} -%}
+    'acknowledged': h.acks > 0, 'stale': c.stale} -%}
 {#- The key sorts as text: since moved by 1e11 s stays positive and as wide back to the year 1. -#}
 {%- set key = '%d%d%017.3f%s' | format(3 - level, 2 - [[ SEVERITY ]].index(n.get('severity')),
     c.since.timestamp() + 100000000000, nid) -%}
@@ -560,6 +577,7 @@ template:
             [[ union() | indent(12) ]]
             {{ dropped }}
           kinds_index: "{{ states('sensor.domosenso_notice_kinds') }}"
+          responses: "{{ [[ RESPONSES ]] }}"
 
 # The hub's sensors are its working memory, its view and the index, not history; receipts alone can
 # reach tens of kB of attributes. sensor.domosenso_notice_kinds comes from the index, written by the CLI.

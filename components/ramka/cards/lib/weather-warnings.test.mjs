@@ -87,3 +87,11 @@ test('conditions and modes', () => {
   assert.equal(inModes(h, {mode: 'input_select.m', modes: ['controls']}, ['ambient']), false);
   assert.equal(inModes(h, {}, ['controls']), true);
 });
+
+test('allHold: a malformed entry holds nothing and does not throw', () => {
+  const h = {states: {'input_select.m': {state: 'ambient'}}};
+  assert.equal(allHold(h, [null]), false);
+  assert.equal(allHold(h, [{entity: 'input_select.m', state: 'ambient'}, null]), false);
+  assert.equal(allHold(h, ['input_select.m']), false);
+  assert.equal(allHold(h, [{entity: 'input_select.m', state: 'ambient'}]), true);
+});

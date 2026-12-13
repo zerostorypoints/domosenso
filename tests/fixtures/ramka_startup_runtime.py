@@ -24,7 +24,6 @@ logging.getLogger().handlers[:] = [LogCapture()]
 logging.getLogger().setLevel(logging.INFO)
 PACKAGE = yaml.safe_load(Path('/fixture/package.yaml').read_text())
 CONTROLLER = next(a for a in PACKAGE['automation'] if a['id'] == 'ramka_reconcile_after_start')
-PRESENCE = CONTROLLER['actions'][-1]['choose'][0]['conditions'][0]['entity_id']
 WAKE = PACKAGE['script']['ramka_screen_on']
 # The commands live in screen_send (SPEC-070); screen_on calls it and records the result.
 SEND = PACKAGE['script']['ramka_screen_send']
@@ -42,8 +41,21 @@ def walk(node):
             yield from walk(value)
 
 
+# The wake on start: the room's presence, or a classic Ramka's alarm (SPEC-083). Found by what it is,
+# a state condition on a binary sensor being on, not by its position in the condition tree.
+PRESENCE = next(
+    node['entity_id'] for node in walk(CONTROLLER['actions'][-1]['choose'][0]['conditions'])
+    if node.get('condition') == 'state' and str(node.get('entity_id', '')).startswith('binary_sensor.')
+    and node.get('state') == 'on')
+# The package's own notice demand (none, interrupt, alarm): always defined in a rendered home, so the
+# fixture gives it a state too (an unknown entity is a condition error, not false).
+DEMAND = next(
+    node['entity_id'] for node in walk(CONTROLLER['actions'][-1]['choose'][0]['conditions'])
+    if node.get('condition') == 'state' and node.get('state') == 'alarm')
+
+
 async def check(mode='ambient', presence='on', failures=2, arrive=False, disappear=False,
-                overlap=False, register_late=False, ignore_receipt=False):
+                overlap=False, register_late=False, ignore_receipt=False, demand='none'):
     with tempfile.TemporaryDirectory() as directory:
         logs_before = len(LOGS)
         hass = HomeAssistant(directory)
@@ -99,6 +111,7 @@ async def check(mode='ambient', presence='on', failures=2, arrive=False, disappe
         hass.services.async_register('input_select', 'select_option', select)
         hass.services.async_register('timer', 'cancel', cancel)
         hass.states.async_set(PRESENCE, presence)
+        hass.states.async_set(DEMAND, demand)
         hass.states.async_set('input_select.ramka_mode', mode)
         hass.states.async_set('input_number.ramka_off_delay_s', '1')
         if not register_late:
@@ -160,6 +173,8 @@ async def main():
         assert (calls, sleeps, final_mode, error) == (3, 0, 'ambient' if mode == 'off' else mode, None)
     calls, sleeps, _, error = await check(presence='off', arrive=True)
     assert (calls, sleeps, error) == (3, 0, None), 'arrival must interrupt the startup wait'
+    calls, sleeps, mode, error = await check(presence='off', mode='off', demand='alarm')
+    assert (calls, sleeps, mode, error) == (3, 0, 'ambient', None), 'a start wakes an empty room for an alarm'
     calls, sleeps, mode, error = await check(presence='off', mode='off')
     assert (calls, sleeps, mode, error) == (0, 1, 'off', None), 'off helper must still actuate sleep'
     calls, _, _, error = await check(failures=100)
@@ -172,7 +187,7 @@ async def main():
     assert calls == 3 and error is None, 'an unmet real screen guard must not count as delivery'
     calls, _, _, error = await check(failures=0, ignore_receipt=True)
     assert calls == 1 and error is None, 'existing callers can ignore the optional receipt'
-    print('startup runtime: 11 cases passed (real screen script, late push, overlap, arrival, absence, bound)')
+    print('startup runtime: 12 cases passed (real screen script, late push, overlap, arrival, alarm, absence, bound)')
 
 
 asyncio.run(main())
