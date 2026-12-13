@@ -988,9 +988,9 @@
     },
     {
       "id": "media-screen",
-      "version": "0.4.1",
-      "sourceTag": "media-screen/0.4.1",
-      "sourceCommit": "01a559be81d7737245206d31be63b99c1f7da7f7",
+      "version": "0.5.0",
+      "sourceTag": "media-screen/0.5.0",
+      "sourceCommit": "63575c7271eb42c04685070c3084296416f8c25b",
       "summary": "Now playing for a screen across the room, calm, coloured by the cover, with the room's sound",
       "requirements": [],
       "integrations": [
@@ -1175,13 +1175,38 @@
           "required": false
         },
         {
+          "name": "floorplan_area",
+          "type": "string",
+          "required": false
+        },
+        {
           "name": "source_colours",
           "type": "map[string, string]",
           "required": false
+        },
+        {
+          "name": "colour_saturation",
+          "type": "int",
+          "required": false
+        },
+        {
+          "name": "colour_contrast",
+          "type": "int",
+          "required": false
+        },
+        {
+          "name": "colour_gamma",
+          "type": "int",
+          "required": false
+        },
+        {
+          "name": "text_tint",
+          "type": "cover | neutral",
+          "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/01a559be81d7737245206d31be63b99c1f7da7f7/components/media-screen",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/01a559be81d7737245206d31be63b99c1f7da7f7/components/media-screen/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/63575c7271eb42c04685070c3084296416f8c25b/components/media-screen",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/63575c7271eb42c04685070c3084296416f8c25b/components/media-screen/UPGRADE.md"
     },
     {
       "id": "music-bar",
