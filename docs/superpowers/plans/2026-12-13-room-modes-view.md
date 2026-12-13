@@ -112,7 +112,7 @@
 **Interfaces:**
 - Consumes: `Room`, `Mode` (Task 2).
 - Produces:
-  - `parseBass(view: DataView, offset: number) -> {tsf: bigint, refDb: number, mag: Float32Array /* dB, 170 */, phase: Float32Array /* rad, 170 */}`: the type-2 payload of SPEC-082 Amendment 2 (after the transport's header).
+  - `parseBass(view: DataView, offset: number) -> {tsf: bigint, refDb: number, mag: Float32Array /* dB, 170 */, phase: Float32Array /* rad, 170 */}`: the type-2 payload of SPEC-082 Amendment 3 (after the transport's header).
   - `shareThirds(room, thirdsDb: Float32Array /* 31, dB SPL */) -> Float32Array /* per mode, energy */`
   - `fitBass(room, frames: Map<boardKey, Bass>) -> {energy: Float32Array, sign: Int8Array, residual: number} | null` (null under 3 boards)
   - `class ModeDrive { constructor(room); update(dtS, {thirds?, fastThirds?, fit?}) -> {amp: Float32Array /* 0..1 per mode */, lead: number, source: "fine" | "thirds"} }`

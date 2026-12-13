@@ -1,6 +1,6 @@
 # SPEC-082: Measurement firmware for the PDM audio-sensor board
 
-- **Status:** approved 2026-12-12 (the owner, in session). Amendment 1 (below): approved 2026-12-12. Amendment 2: approved 2026-12-13.
+- **Status:** approved 2026-12-12 (the owner, in session). Amendment 1 (below): approved 2026-12-12. Amendment 3: approved 2026-12-13.
 - **Source:** a home owner, 2026-12-12, with several PDM boards and an Atom in one listening room
   (SPEC-080). The owner approved a measuring plan: a pink-noise calibration with a reference
   microphone and REW (no firmware change), then recorded sweeps, which need this firmware. The end
@@ -405,7 +405,7 @@ connections once).
 - **Out of scope:** controlling the player's volume, DSP or input; a playback chain other than a
   Home Assistant media player.
 
-## Amendment 2 (the room's bass, decays and levels as typed frames)
+## Amendment 3 (the room's bass, decays and levels as typed frames)
 
 - Status: approved 2026-12-13 (the owner, in session). Source: the owner, 2026-12-13, picking "path B"
   for the room-modes view (SPEC-083): the boards send what third-octaves cannot carry, in one
@@ -437,7 +437,7 @@ modes play (SPEC-083).
 - **What the phase is good for:** the difference of one bin's phase between two boards of the same
   grid window. A drift of the board's audio clock against TSF of 20 ppm moves a 683 ms window by
   14 µs (0.5° at 100 Hz): no correction needed (inference; the bench measures it).
-- `Spectrum fine` and the octave sensors of §1a stay, fed from the same FFTs (the 1 s mean over
+- `Spectrum fine` and the octave sensors of §1a (never built before) are added with this release, fed from the same FFTs (the 1 s mean over
   about 12 frames instead of 3).
 - Cost: 12 long FFTs a second instead of 3, about +40 % FFT work over today's 23 short ones
   (inference; the transport's phase 3 shares the budget, measured on a board before the single flash).

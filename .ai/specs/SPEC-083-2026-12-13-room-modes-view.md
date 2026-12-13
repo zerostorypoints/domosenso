@@ -6,7 +6,7 @@
 - **Source:** a home owner, 2026-12-13, after a prototype of three looks on a 1920×720 media screen
   (terrain, water light, wind) over one living room's computed modes: "we build it as a new kind of
   visualisation, with all three modes; the room's modes must be computed in a general way." Path B
-  picked: the boards send fine complex bass (SPEC-082 Amendment 2), with a fallback on thirds.
+  picked: the boards send fine complex bass (SPEC-082 Amendment 3), with a fallback on thirds.
 - **Builds on:** SPEC-028 Amendments 8, 10, 11 (sound maps, `sound_map`, the Live map), SPEC-067
   Amendments 2–3 (the media screen's Sound map view), SPEC-080 (several boards per area), SPEC-082
   Amendment 2 (type 2–4 frames), the transport (the latency design, to become a catalog spec: the
