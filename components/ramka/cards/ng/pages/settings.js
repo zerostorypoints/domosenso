@@ -23,7 +23,11 @@ const HOLD_MS = 600;              // a long press, as the classic Exit button's 
 const DEVICE_KEY = { light: "ng.settings.controls.device_light", cover: "ng.settings.controls.device_cover", player: "ng.settings.controls.device_player" };
 
 const CSS = `
-.sets { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); align-content: start; height: 100%; overflow: auto; }
+/* Two columns while a card is at least 420 px wide, else one (portrait): the segments' labels need it.
+   The CSS lands in the app's shadow root, so the rules below stay inside .sets (the header has a .seg). */
+.sets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(420px, (100% - var(--gap)) / 2)), 1fr)); gap: var(--gap); align-content: start; height: 100%; overflow: auto; }
+/* A row of buttons that cannot hold them (a long translation, a wider font) wraps inside its card. */
+.sets .seg, .sets .fontrow { flex-wrap: wrap; }
 .opt { padding: 18px 20px; border-radius: var(--r-grid); background: var(--surface); box-shadow: var(--shadow-card); min-width: 0; }
 .head { display: flex; align-items: center; gap: 14px; }
 .head .chip { width: 40px; height: 40px; border-radius: var(--r-ctl); background: var(--chip); color: var(--text); display: grid; place-items: center; flex: none; }
