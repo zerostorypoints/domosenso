@@ -970,7 +970,8 @@
           "soundMap": "Karte",
           "soundOctave": "Oktave",
           "soundLive": "Live",
-          "scheme": "Hell oder dunkel"
+          "scheme": "Hell oder dunkel",
+          "soundModesLook": "Darstellung"
         },
         "option": {
           "sleeve": "Hülle",
@@ -996,7 +997,11 @@
           "live": "Live",
           "dark": "Dunkel",
           "light": "Hell",
-          "auto": "Nach Tageslicht"
+          "auto": "Nach Tageslicht",
+          "modes": "Raummoden",
+          "relief": "Relief",
+          "water": "Wasserlicht",
+          "wind": "Wind"
         },
         "sound": "Klangkarte",
         "left_out": "Nicht in der Karte"
