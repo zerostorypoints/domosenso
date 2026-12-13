@@ -28,7 +28,7 @@ test("SOLVER_VERSION is 1", () => assert.equal(SOLVER_VERSION, 1));
 
 test("key changes with a moved wall, the ceiling, fMax, height or a moved speaker; not with an unrelated room", async () => {
   const base = await modesKey(space(), OPTS);
-  assert.match(base, /^[0-9a-f]{64}$/);
+  assert.match(base, /^[0-9a-f]{32}$/);
   assert.equal(await modesKey(space(), OPTS), base);
   assert.notEqual(await modesKey(space({ polygons: [[[0, 0], [4.01, 0], [4.01, 5], [0, 5]]] }), OPTS), base);
   assert.notEqual(await modesKey(space({ ceiling: 2.6 }), OPTS), base);
@@ -39,6 +39,17 @@ test("key changes with a moved wall, the ceiling, fMax, height or a moved speake
   assert.equal(await modesKey(space({ polygons: [[[0, 0], [4.0001, 0], [4, 5], [0, 5]]], speakers: [{ x: 1.001, y: 1 }] }), OPTS), base);
   // An unrelated room is not part of the space, so it cannot be part of the key.
   assert.equal(await modesKey(space({ other: [[[9, 9], [10, 9], [10, 10]]] }), OPTS), base);
+});
+
+test("the key needs no crypto.subtle: a page served over plain http (the kiosk) has none", async () => {
+  const want = await modesKey(space(), OPTS);
+  const saved = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+  Object.defineProperty(globalThis, "crypto", { value: {}, configurable: true });
+  try {
+    assert.equal(await modesKey(space(), OPTS), want);
+  } finally {
+    Object.defineProperty(globalThis, "crypto", saved);
+  }
 });
 
 test("a stored room is returned without calling the worker", async () => {
