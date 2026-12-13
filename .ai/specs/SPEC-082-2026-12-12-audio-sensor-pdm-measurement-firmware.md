@@ -79,8 +79,9 @@ Today: 4096 points at 48 kHz, bins 11.7 Hz wide. The 20 Hz third (17.8–22.4 Hz
 50 Hz are smeared over each other.
 
 Proposed: a second path in the same worker. The 48 kHz stream is low-pass filtered and decimated by
-8 to 6 kHz (a 32-tap FIR, esp-dsp `dsps_fird_s16` or float equivalent; aliasing into 0–180 Hz needs
-attenuation only near 6, 12, 18 kHz ± 180 Hz), then a **4096-point FFT at 6 kHz: bins 1.46 Hz,
+8 to 6 kHz (a 97-tap FIR, esp-dsp `dsps_fird_s16` or float equivalent: ripple < 0.1 dB to 250 Hz and
+≥ 80 dB above 3 kHz, which 32 taps do not reach; measured ≤ 0.001 dB and ≥ 87 dB for about 1 % of a
+core), then a **4096-point FFT at 6 kHz: bins 1.46 Hz,
 window 683 ms, hop 341 ms** (50 % overlap). The 20 Hz third gets 3 bins, the 31.5 Hz third 5, the
 160 Hz third 25. It reuses the same FFT size, so esp-dsp's single global radix-2 table stays valid
 (the reason the worker refuses a second size, `audio_spectrum.cpp`).
@@ -478,7 +479,7 @@ Blind: no test signal; the board waits for the music to stop or a note to end.
 
 | type | offset | field | type | meaning |
 |---|---|---|---|---|
-| 2 | 0 | `window_tsf_us` | u64 | TSF time of the window's first sample |
+| 2 | 0 | `window_tsf_us` | u64 | the grid instant the window is aligned to (a step with `grid % 4 == 0`, in TSF µs); every phase is referred to it, with the FIR's group delay removed, so boards compare without knowing the filter |
 | 2 | 8 | `ref_dbfs` | i8 | the frame's reference level |
 | 2 | 9 | `bins` | u8 | number of bins that follow (170); bin k is `k × 6000/4096` Hz, k = 1… |
 | 2 | 10 | `mag[bins]` | u8 | dB below `ref_dbfs` in 0.5 dB steps (0 = at the reference; 255 = 127.5 dB or more below) |
