@@ -26,7 +26,7 @@ import pytest
 from domosenso_render import RenderError
 
 DEMO = REPO / "examples/demo-home/inputs/lights.yaml"
-GOLDEN = REPO / "tests/fixtures/lights-0.4.0-package.yaml"
+GOLDEN = REPO / "tests/fixtures/lights-0.6.0-package.yaml"
 
 
 def _render(tmp_path, **extra):
@@ -35,6 +35,18 @@ def _render(tmp_path, **extra):
     inputs.update(extra)
     render_component(REPO / "components/lights", inputs, tmp_path, ["en"])
     return (tmp_path / "package.yaml").read_text()
+
+
+def test_room_lights_use_kelvin(tmp_path):
+    # Home Assistant 2026.12 deprecates the mired options and raises a repair per light; 2027.6 drops them.
+    package = yaml.safe_load(_render(tmp_path))
+    lights = [light for block in package["template"] for light in block.get("light", [])]
+    assert lights
+    for light in lights:
+        assert not {"temperature", "min_mireds", "max_mireds"} & set(light)
+        assert "'color_temp_kelvin'" in light["temperature_kelvin"]
+        assert "'max_color_temp_kelvin'" in light["max_kelvin"] and "6500" in light["max_kelvin"]
+        assert "'min_color_temp_kelvin'" in light["min_kelvin"] and "2000" in light["min_kelvin"]
 
 
 def test_empty_presence_rooms_renders_as_before(tmp_path):
@@ -52,7 +64,9 @@ def test_illuminance_without_dark_below_fails(tmp_path):
 
 def test_manifest_version():
     manifest = yaml.safe_load((REPO / "components/lights/component.yaml").read_text())
-    assert manifest["version"] == "0.5.1"
+    assert manifest["version"] == "0.6.0"
+    # The template light has the kelvin options from Home Assistant 2026.12 on.
+    assert manifest["host"]["ha_min"] == "2026.12"
     assert manifest["inputs"]["presence_rooms"]["default"] == []
 
 

@@ -16,6 +16,12 @@ log = logging.getLogger(__name__)
 NO_CONTENT = ("none", "unknown", "unavailable", "")
 
 
+# Counts the page's animation frames for one second. setTimeout runs even when no frame is drawn, so a
+# stalled compositor reads 0 instead of hanging.
+FRAMES_JS = ("new Promise((done) => { let n = 0; const f = () => { n++; requestAnimationFrame(f); }; "
+             "requestAnimationFrame(f); setTimeout(() => done(n), 1000); })")
+
+
 def content_path(state: str | None) -> str | None:
     """The path a content sensor's state names, or None (a path starts with /)."""
     if state is None or state in NO_CONTENT or not state.startswith("/"):
@@ -84,19 +90,60 @@ class Browser:
         page = await self._target()
         return page.get("url") if page else None
 
+    async def _call(self, ws_url: str, method: str, params: dict, timeout: float) -> dict | None:
+        """One DevTools command; its reply ({"result": ...} or {"error": ...}), None when none came."""
+        async with websockets.connect(ws_url, max_size=None, open_timeout=self.timeout) as ws:
+            await ws.send(json.dumps({"id": 1, "method": method, "params": params}))
+            async with asyncio.timeout(timeout):
+                async for raw in ws:
+                    msg = json.loads(raw)
+                    if msg.get("id") == 1:
+                        return msg
+        return None
+
     async def navigate(self, url: str) -> bool:
         page = await self._target()
         if not page or not page.get("webSocketDebuggerUrl"):
             return False
         try:
-            async with websockets.connect(page["webSocketDebuggerUrl"], max_size=None,
-                                          open_timeout=self.timeout) as ws:
-                await ws.send(json.dumps({"id": 1, "method": "Page.navigate", "params": {"url": url}}))
-                async with asyncio.timeout(self.timeout):
-                    async for raw in ws:
-                        msg = json.loads(raw)
-                        if msg.get("id") == 1:
-                            return "error" not in msg and not (msg.get("result") or {}).get("errorText")
+            msg = await self._call(page["webSocketDebuggerUrl"], "Page.navigate", {"url": url}, self.timeout)
+            return msg is not None and "error" not in msg and not (msg.get("result") or {}).get("errorText")
         except (OSError, websockets.WebSocketException, asyncio.TimeoutError, ValueError) as err:
             log.warning("could not open %s: %s", url, err)
         return False
+
+    async def frames(self) -> int | None:
+        """How many frames the page drew in one second (FRAMES_JS); None when the page cannot be asked
+        (no browser, a KIOSK_APP, Chromium starting). 0 means the page is alive but nothing reaches the
+        screen: cage stopped presenting frames (a failed DRM commit, README "Frozen picture")."""
+        page = await self._target()
+        if not page or not page.get("webSocketDebuggerUrl"):
+            return None
+        try:
+            msg = await self._call(page["webSocketDebuggerUrl"], "Runtime.evaluate",
+                                   {"expression": FRAMES_JS, "awaitPromise": True, "returnByValue": True},
+                                   self.timeout + 1)
+        except (OSError, websockets.WebSocketException, asyncio.TimeoutError, ValueError) as err:
+            log.warning("could not count frames: %s", err)
+            return None
+        value = ((msg or {}).get("result") or {}).get("result", {}).get("value")
+        return value if isinstance(value, int) else None
+
+    def _browser_ws(self) -> str | None:
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/json/version", timeout=self.timeout) as r:
+            return json.loads(r.read()).get("webSocketDebuggerUrl")
+
+    async def close(self) -> bool:
+        """Closes Chromium. cage ends with its only app, and systemd starts the kiosk again
+        (screen-host-kiosk.service: Restart=always); the agent restarts with it (BindsTo)."""
+        try:
+            ws_url = await asyncio.to_thread(self._browser_ws)
+            if not ws_url:
+                return False
+            await self._call(ws_url, "Browser.close", {}, self.timeout)
+            return True
+        except (OSError, websockets.WebSocketException, ValueError) as err:
+            log.warning("could not close the browser: %s", err)
+            return False
+        except asyncio.TimeoutError:
+            return True   # Chromium went away before it answered

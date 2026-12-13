@@ -15,13 +15,20 @@ class FakeHA:
     `"POST <path>"` to a result or callable `(fields) -> result` for a stateful fake. A key
     that is not there fails like a rejected call. `calls` records `(type or path, fields)`;
     `http_statuses` gives `http_status` answers per path (default 200); each probe is recorded as
-    `("http_status", {"path": path})`.
+    `("http_status", {"path": path})`. `core_states` are the states `/api/config` reports, one per
+    read, the last one from then on (`["NOT_RUNNING", "RUNNING"]`: a restart seen once); it only
+    applies while `responses` has no `/api/config` of its own.
     """
 
-    def __init__(self, responses: dict[str, Any] | None = None, http_statuses: dict[str, int] | None = None):
+    def __init__(self, responses: dict[str, Any] | None = None, http_statuses: dict[str, int] | None = None,
+                 core_states: list[str] | None = None):
         self.responses = dict(responses or {})
         self.http_statuses = dict(http_statuses or {})
         self.calls: list[tuple[str, dict]] = []
+        if core_states is not None and "/api/config" not in self.responses:
+            left = list(core_states)
+            self.responses["/api/config"] = lambda _: {
+                "state": left.pop(0) if len(left) > 1 else left[0], "recovery_mode": False}
 
     async def __aenter__(self) -> FakeHA:
         return self
@@ -57,6 +64,22 @@ class FakeHA:
         """The next of `events` (a list of event dicts), or None when it is used up."""
         events = self.responses.get("events") or []
         return events.pop(0) if events else None
+
+
+class FakeClock:
+    """Time for a command that waits: `sleep` moves `now` on and returns at once, so a test of a
+    three-minute wait takes none. `sleeps` records each wait asked for."""
+
+    def __init__(self) -> None:
+        self.t = 0.0
+        self.sleeps: list[float] = []
+
+    def now(self) -> float:
+        return self.t
+
+    async def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.t += seconds
 
 
 class FakeTarget(LocalFiles):

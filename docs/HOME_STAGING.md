@@ -18,7 +18,7 @@ and approving a production deployment remain separate decisions.
 Use a trusted framework checkout containing these tools and a private home repository created
 with the normal home onboarding workflow (the framework's `onboard-home` skill). Set up Git, uv
 and Python 3.11.4 or newer. Run `uv sync --frozen` in the framework checkout. For staging, also set up
-Docker Desktop on macOS or Docker on Linux and pull `homeassistant/home-assistant:2026.9.2` before
+Docker Desktop on macOS or Docker on Linux and pull `homeassistant/home-assistant:2026.12.2` before
 starting the isolated runtime. On Windows, use a Linux environment with Git symlink support and
 Docker.
 
@@ -183,6 +183,30 @@ overlay, a body-level layer, size) is looked at in a real browser before its pul
 Ramka 0.39.0 set this rule: its timer pill and alarm drew under the HiFiSync music view (z-index 5
 under 9800), passed every node test, and were found on a tablet after release; the fix took a second
 release (0.39.1).
+
+The notices hub (SPEC-077) has no card, so it has no scenes; its evidence is
+`tools/notices-hub-check.py`, which drives it in a running Home Assistant. A surface that draws notices
+starts its scenes with the first producer and the first view that shows them.
+
+Ramka NG's notice centre (SPEC-078) has its scenes in the catalog's browser check
+(`node tools/ramka_ng_browser_check.mjs --out <dir> --only centre,header-hub,warnings-sheet,ambient-hub`),
+each at 1100x680 and 820x1180 with a fictional hub:
+
+- `centre-hub-{night,day}`, `centre-hub-pl-night`, `centre-legacy-{night,day}`: the centre open in hub
+  mode (three active notices from three components, one with a long title, one stale and naming its
+  reason; one quiet; one hidden), in Polish, and in legacy mode;
+- `centre-hub-pressed`: a line right after a tap on Later, its buttons disabled;
+- `warnings-sheet-hub`: the weather notice tapped, the `warnings` sheet with the wind and two warnings;
+- `header-hub-{one,many,bell}`: the pill with one and with several notices, the bell with only a hidden
+  one; `ambient-hub-many`: Ambient with several notices and no bell.
+
+On the top layer (an open sheet, else the header) every case fails a text cut off without its ellipsis,
+a sheet scrolling sideways, a button under the touch size (`--h-ctl`) or covered by another layer, and
+two parts of a row overlapping. The overlap test compares the children of a line (chip, texts,
+buttons) and of the header's right side; part titles and whole lines are covered only by the cover and
+spill tests. At 1100x680 the centre is taller than the screen and must show its scroll cue (a bottom
+fade, `.card.more`); in portrait it fits and must not. The screenshots are not committed: open each
+one after the run.
 
 ## Stop or remove this preview
 

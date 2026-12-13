@@ -24,7 +24,7 @@
       "preview": "/previews/climate.svg",
       "previewType": "illustration",
       "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-      "sourceCommit": "e68467d075d87efbbf65794180635e5b86547b04",
+      "sourceCommit": "c9c933d24103479934a7a71a93c44001ac05d9db",
       "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
     },
     {
@@ -39,7 +39,7 @@
       "preview": "/previews/air.svg",
       "previewType": "illustration",
       "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-      "sourceCommit": "e68467d075d87efbbf65794180635e5b86547b04",
+      "sourceCommit": "c9c933d24103479934a7a71a93c44001ac05d9db",
       "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
     }
   ],
@@ -49,8 +49,8 @@
     "Map the sensor entities; configure Ramka climate or air inputs if you want these pages."
   ],
   "id": "climate-air",
-  "version": "0.3.1",
-  "sourceCommit": "ba7e298f44abc806b31aa450f2a2433f3a44a3cb",
+  "version": "0.4.1",
+  "sourceCommit": "7cc740ffb2c20a3106f4c5ef5646afbc006237b6",
   "evidencePaths": [
     "components/climate-air/component.yaml"
   ],

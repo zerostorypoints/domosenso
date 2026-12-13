@@ -14,6 +14,11 @@
 [%- set bath_limit = inputs.bathroom_humidity | default(65) -%]
 [%- from '_thresholds.jinja' import air_defaults, comfort_defaults, outside_comfort_defaults, outside_helper_ranges, comfort_rooms, air_rooms, air_readings -%]
 [%- macro quoted(text) -%]'[[ text | replace("\\", "\\\\") | replace("'", "\\'") ]]'[%- endmacro -%]
+[#- A Home Assistant string literal of a text: JSON, with braces and percent signs escaped so the text
+    cannot open a template of its own. -#]
+[%- macro ha_string(text) -%][[ text | string | tojson | replace('{', '\\u007b') | replace('}', '\\u007d') | replace('%', '\\u0025') ]][%- endmacro -%]
+[#- The timestamp a restored `started` entry must match: a time with a time zone, as in the notice schema. -#]
+[%- set TIMESTAMP = "'^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'" -%]
 # Whole-home climate figures, from the Domosenso catalog (component climate-air). Edit the inputs and
 # render again rather than editing this file.
 #
@@ -169,6 +174,91 @@ template:
         attributes:
           component: climate-air
 [%- endif %]
+[#- The notices producer (SPEC-076, SPEC-078), rendered whenever the component is: the hub reports a
+    missing producer as producer_unavailable. With no room CO2 to judge (no home inputs, or no room
+    whose air names co2) its list is the literal empty one. -#]
+[%- set co2_rooms = (home.rooms | selectattr('air', 'defined') | selectattr('air.co2', 'defined') | list) if home else [] %]
+[%- set judged %]
+{%- set o = this.attributes.get('started') if this is defined and this is not none and this.attributes is defined else none -%}
+{%- set previous = o if o is mapping else {} -%}
+{%- set ns = namespace(notices=[], started={}) -%}
+{%- set limit = states('input_number.climate_air_co2_poor') -%}
+{%- set judging = is_number(limit) -%}
+{%- set limit = limit | float if judging else none -%}
+{%- set stale = (as_datetime(stamp) + timedelta(minutes=10)).isoformat() -%}
+[%- for room in co2_rooms %]
+{%- set id = 'climate-air.co2_high/room:[[ room.id ]]' -%}
+{%- set kept = previous.get(id) -%}
+{%- set kept = kept if kept is string and kept is match([[ TIMESTAMP ]]) and as_datetime(kept, none) is not none else none -%}
+{%- set v = states('[[ room.air.co2 ]]') -%}
+{%- if judging and is_number(v) and v | float > limit -%}
+{%- set since = kept if kept is not none else stamp -%}
+{%- set ns.started = dict(ns.started, **{id: since}) -%}
+{%- set ns.notices = ns.notices + [{'notice': 1, 'id': id, 'kind': 'climate-air.co2_high', 'class': 'condition',
+    'subject': {'type': 'room', 'key': '[[ room.id ]]'}, 'status': 'active', 'revision': 1,
+    'since': since, 'updated': stamp, 'time': {'stale_after': stale},
+    'severity': 'warning', 'attention': 'glance', 'certainty': 'observed', 'group': 'climate-air.co2_high',
+    'text': {'title_key': 'notice.co2_high.title', 'body_key': 'notice.co2_high.body',
+      'short_key': 'notice.co2_high.short',
+      'vars': {'room': [[ ha_string(room_name(room) if room.name is defined else room.id) ]],
+        'value': v | float | round(0) | int, 'limit': limit | round(0) | int}},
+    'facts': [{'role': 'co2', 'quantity': 'co2', 'value': v | float, 'unit': 'ppm', 'entity': '[[ room.air.co2 ]]'},
+      {'role': 'limit', 'value': limit, 'unit': 'ppm', 'entity': 'input_number.climate_air_co2_poor'}],
+    'actions': [{'id': 'open', 'type': 'open', 'page': 'air'}]}] -%}
+{#- The reading or the limit no number: nothing is raised, but a start that was kept stays, so `since`
+    outlives a dropout or a restart with a slow sensor or helper. -#}
+{%- elif not (judging and is_number(v)) and kept is not none -%}
+{%- set ns.started = dict(ns.started, **{id: kept}) -%}
+{%- endif -%}
+[%- endfor %]
+{%- set notices = ns.notices -%}
+{%- set started = ns.started -%}
+[%- endset %]
+
+  # The notices climate-air raises (notices.yaml): climate-air.co2_high for each room whose CO2
+  # reading is above input_number.climate_air_co2_poor; a reading or limit that is not a number
+  # raises nothing. Each notice keeps the time it started (`since`) while the reading changes:
+  # `started` remembers it, read back through `this`. An entry stays while the reading or the limit is
+  # not a number and goes when a number is at the limit or below; a restored entry counts only as a time
+  # with a zone.
+  # Home Assistant renders a block's `variables` without `this`, so each template renders the same
+  # definitions; `stamp`, one time per trigger, is `updated` and a new notice's `since` in all of them.
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: "/1"
+[%- if co2_rooms %]
+      - trigger: state
+        entity_id:
+          - input_number.climate_air_co2_poor
+[%- for room in co2_rooms %]
+          - [[ room.air.co2 ]]
+[%- endfor %]
+[%- endif %]
+    variables:
+      stamp: "{{ now().isoformat() }}"
+    sensor:
+      - name: Climate air notices
+        unique_id: climate_air_notices
+        default_entity_id: sensor.climate_air_notices
+        icon: mdi:bell-outline
+[%- if co2_rooms %]
+        state: >-
+          [[ judged | trim | indent(10) ]]{{ notices | count }}
+        attributes:
+          component: climate-air
+          notices: >-
+            [[ judged | trim | indent(12) ]]{{ notices }}
+          started: >-
+            [[ judged | trim | indent(12) ]]{{ started }}
+[%- else %]
+        state: "{{ 0 }}"
+        attributes:
+          component: climate-air
+          notices: "{{ [] }}"
+          started: "{{ {} }}"
+[%- endif %]
 [%- if home %]
 [%- set comfort_ids = comfort_rooms(home).split(',') | select | list -%]
 [%- set comfort = home.rooms | selectattr('id', 'in', comfort_ids) | list -%]
@@ -204,7 +294,31 @@ template:
 [%- set seed_ids = [] -%]
 [%- for g in groups %][% set _ = seed_ids.append(g[0]) %][% if g[3] %][% set _ = seed_ids.append(g[0] ~ '.humidity') %][% endif %][% endfor -%]
 [%- for reading in readings %][% set _ = seed_ids.append('air.' ~ reading) %][% endfor -%]
-[%- if (seed_ids | join(',') | length) > 255 %][[ fail('climate-air: the seed list is ' ~ (seed_ids | join(',') | length) ~ ' characters, input_text holds 255: fewer rooms or readings') ]][% endif %]
+[%- if seed_ids %]
+
+  # The helper groups the seed has given their defaults (0.4.1), in the attribute `ids`, which has no
+  # length limit: an input_text holds 255 characters, less than a home with a dozen rooms needs. The
+  # seed fires climate_air_seeded with the whole list on every run; Home Assistant restores the
+  # attribute across a restart. An event whose `ids` is not a non-empty list of texts changes nothing.
+  - triggers:
+      - trigger: event
+        event_type: climate_air_seeded
+    conditions:
+      - condition: template
+        value_template: >-
+          {%- set ids = trigger.event.data.get('ids') -%}
+          {{ ids is sequence and ids is not string and ids is not mapping and ids | count > 0
+             and ids | reject('string') | list | count == 0 }}
+    sensor:
+      - name: Climate air seeded
+        unique_id: climate_air_seeded
+        default_entity_id: sensor.climate_air_seeded
+        icon: mdi:check-all
+        state: "{{ trigger.event.data.ids | count }}"
+        attributes:
+          component: climate-air
+          ids: "{{ trigger.event.data.ids | list }}"
+[%- endif %]
 
 # Comfort ranges per room and outside, and air limits (home inputs). The helpers carry no initial
 # value: the seed automation gives each helper group its defaults once (groups: <room>,
@@ -278,9 +392,13 @@ input_number:
 [%- if seed_ids %]
 
 input_text:
-  # The ids ("living_room,bedroom,air") whose helpers the seed has already given their defaults.
+  # Legacy, read only: where 0.3.1 to 0.4.0 kept the seeded ids ("living_room,bedroom,air.co2"). The
+  # seed still reads it, so a home seeded then is not seeded again, and no longer writes it; the list
+  # lives in sensor.climate_air_seeded. It goes in a later version (UPGRADE.md 0.4.1); that version
+  # still reads it once, or requires one start on 0.4.1 first, else a home coming from 0.4.0 or
+  # earlier loses the list it migrates from.
   climate_air_seeded:
-    name: Climate air thresholds seeded
+    name: Climate air thresholds seeded (legacy)
     icon: mdi:check-all
     max: 255
 
@@ -297,8 +415,22 @@ automation:
     actions:
       - variables:
           ids: [[ seed_ids | tojson ]]
-          # Only tokens this render knows: a removed room or reading drops out of the stored list.
-          done: "{{ states('input_text.climate_air_seeded').split(',') | map('trim') | select('in', ids) | list }}"
+          # The sensor's list when it is a list of texts, plus the legacy input_text's (a home seeded
+          # under 0.3.x). Only tokens this render knows: a removed room or reading drops out.
+          done: >-
+            {%- set kept = state_attr('sensor.climate_air_seeded', 'ids') -%}
+            {%- set kept = kept | list if kept is sequence and kept is not string and kept is not mapping
+                and kept | reject('string') | list | count == 0 else [] -%}
+            {%- set legacy = states('input_text.climate_air_seeded').split(',') | map('trim') | list -%}
+            {{ (kept + legacy) | select('in', ids) | unique | list }}
+      # Without the sensor (the template integration did not load, the entity was deleted; a
+      # registered entity whose platform did not load is unavailable) "never seeded" cannot be told
+      # from "the list is gone": seed nothing rather than overwrite values a person set. A new home's
+      # sensor exists, state unknown, once the template platform has loaded.
+      - condition: template
+        value_template: >-
+          {{ states.sensor.climate_air_seeded is not none
+             and not is_state('sensor.climate_air_seeded', 'unavailable') }}
 [%- for id, key, _, humid, start, _ in groups %]
       - if:
           - condition: template
@@ -335,10 +467,11 @@ automation:
             target: {entity_id: input_number.climate_air_[[ reading ]]_poor}
             data: {value: [[ air_defaults[reading][1] ]]}
 [%- endfor %]
-      - action: input_text.set_value
-        target: {entity_id: input_text.climate_air_seeded}
-        data:
-          value: "{{ (done + (ids | reject('in', done) | list)) | join(',') }}"
+      # The whole list on every run, also when nothing was seeded: a sensor that missed an event or
+      # lost its attribute gets the list back.
+      - event: climate_air_seeded
+        event_data:
+          ids: "{{ done + (ids | reject('in', done) | list) }}"
 
 script:
   climate_air_thresholds_reset:
@@ -371,4 +504,16 @@ script:
         data: {value: [[ air_defaults[reading][1] ]]}
 [%- endfor %]
 [%- endif %]
+[%- endif %]
+
+# The notices producer is working memory for the hub, not history: its notices change every minute.
+recorder:
+  exclude:
+    entities:
+      - sensor.climate_air_notices
+[%- if seed_ids is defined and seed_ids %]
+      # The seed's bookkeeping, not history.
+      - sensor.climate_air_seeded
+    event_types:
+      - climate_air_seeded
 [%- endif %]

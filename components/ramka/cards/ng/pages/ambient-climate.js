@@ -20,7 +20,7 @@
 // Left and right (A): the screen's views are the overview and then each room (`views`, `step`):
 // one room large (its name, the temperature, the humidity, today's range) beside today's curve as
 // one calm thick line tinted along the scale, its low and high marked with their times, ending at
-// now; dots for the room's place. A step (or the +N tap) tells Ambient (`ramka-view`), which
+// now; the app's pager (shell/pager.js) shows the room's place. A step (or the +N tap) tells Ambient (`ramka-view`), which
 // restarts its rotation timer; Ambient mounts the screen afresh each time it shows it, so leaving
 // it comes back to the overview.
 import { registerPage } from "../shell/pages.js";
@@ -114,9 +114,9 @@ ${skyCss('.asc-out[data-sky="&"]')}
   .asc-out .o-ib svg.i { width: max(56px, min(48cqh, 104px)); height: auto; aspect-ratio: 1; stroke-width: 1.6; }
 }
 
-/* One room (A): the room on the left, today's curve on the right; the dots under both. */
-.asc-one { height: 100%; display: grid; gap: 0 32px; grid-template-columns: minmax(0, 0.72fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-.asc[data-orient="portrait"] .asc-one { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: 24px; }
+/* One room (A): the room on the left, today's curve on the right; the app's pager under both. */
+.asc-one { height: 100%; display: grid; gap: 0 32px; grid-template-columns: minmax(0, 0.72fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.asc[data-orient="portrait"] .asc-one { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 24px; }
 .asc-one .one-l { min-width: 0; padding-top: 6px; container-type: inline-size; }
 .asc-one .n { font-size: var(--t-scr-room); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .asc-one .t { font-size: min(var(--v-scr-solo), 40cqw); font-weight: 200; letter-spacing: -0.06em; line-height: .95; margin: 16px 0 22px; white-space: nowrap; }
@@ -133,9 +133,6 @@ ${skyCss('.asc-out[data-sky="&"]')}
 .asc-one .mv { font-size: var(--t-scr-line); font-weight: 500; fill: var(--text); }
 .asc-one .ml, .asc-one .hx { font-size: var(--t-scr-min); fill: var(--faint); }
 .asc-one .hx.now { fill: var(--muted); }
-.asc-one .one-dots { grid-column: 1 / -1; display: flex; justify-content: center; align-items: center; gap: 12px; padding: 12px 0 2px; }
-.asc-one .one-dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); opacity: .5; }
-.asc-one .one-dots i.cur { width: 28px; border-radius: 5px; background: var(--text); opacity: 1; }
 `;
 
 const climateOf = (ctx) => ctx.config?.climate ?? {};
@@ -191,6 +188,7 @@ export const AMBIENT_CLIMATE = {
   // The overview, then each room.
   views: (ctx) => screenRooms(ctx).length + 1,
   step(dir) { LIVE?.step(dir); },
+  view: () => LIVE?.view() ?? 0,
 
   mount(host, ctx) {
     const style = document.createElement("style");
@@ -283,7 +281,7 @@ export const AMBIENT_CLIMATE = {
 
     // ---- one room ----
     one.innerHTML = `<div class="one-l"><div class="n"></div><div class="t"></div><div class="m hum"></div><div class="m today"></div></div>
-      <svg class="one-c" role="img"></svg><div class="one-dots">${rooms.map(() => "<i></i>").join("")}</div>`;
+      <svg class="one-c" role="img"></svg>`;
     const chart = one.querySelector("svg.one-c");
     const stopResize = onResize(chart, () => { if (view) drawChart(); });
     // The bands follow their tiles' sizes: the overview is drawn again when the grid changes size.
@@ -306,7 +304,6 @@ export const AMBIENT_CLIMATE = {
         const range = rangeText(ctx, day.lo, day.hi);
         today.innerHTML = bold(ctx.t("ng.ambient.today_range", { range }), range);
       }
-      one.querySelectorAll(".one-dots i").forEach((d, i) => { d.className = i === view - 1 ? "cur" : ""; });
       drawChart();
     }
 
@@ -371,7 +368,7 @@ export const AMBIENT_CLIMATE = {
       root.dataset.view = view ? "room" : "overview";
       if (view) drawOne();
     }
-    const live = { step(dir) { show(view + dir); root.dispatchEvent(new Event("ramka-view", { bubbles: true, composed: true })); } };
+    const live = { step(dir) { show(view + dir); root.dispatchEvent(new Event("ramka-view", { bubbles: true, composed: true })); }, view: () => view };
     LIVE = live;
 
     const stopForecast = watchForecast(ctx.hass, weather, "daily", (f) => { daily = f; if (shape) drawOutside(); });

@@ -1,13 +1,15 @@
 // Ambient's Plan screen (`ambient-plan`, the rotation's `plan`; design 2026-12-10, far plan): the
 // home's floor plan read from across the room. Ramka draws it itself from the floorplan component's
-// plan (the plan the home keeps in Home Assistant), as a line plan: the rooms, straightened and
-// fitted, drawn as thin walls on the page's ground (no fills, no rounded tiles: the owner found tiles
-// cartoonish), each with its name top-left and one large temperature under it in the type of Climate
-// and Air, and a corner glow that is its state: the temperature's tint, warm tungsten when a light is on, amber or coral when its CO₂
-// is past a limit (the value takes that colour too, as on Air). An open window is a bar in --out on
-// that window; a plant that needs something a drop, music playing a note, top right. A room too
-// small for a name shows its glow and marks only. Rooms are matched to their sensors through Home
-// Assistant's areas (widgets/plan-far.js). Controls' Plan view keeps the floorplan card itself.
+// plan (the plan the home keeps in Home Assistant): the floorplan card's own plan, unchanged in its
+// geometry (every room, its walls as traced, its doors with their swing, its windows, its doorways,
+// the dashed walls inside an open space), restyled for Ramka NG: thin walls in --muted on the page's
+// ground, each room with its name top-left and one large temperature under it in the type of Climate
+// and Air, and a corner glow that is its state: the temperature's tint, warm tungsten when a light is
+// on, amber or coral when its CO₂ is past a limit (the value takes that colour too, as on Air). A door
+// or window whose sensor says open is drawn in --out; a plant that needs something is a drop, music
+// playing a note. A room too small for a name shows its glow and marks only. Rooms are matched to
+// their sensors through Home Assistant's areas (widgets/plan-far.js); the openings' geometry is the
+// floorplan card's (widgets/plan-openings.js). Controls' Plan view keeps the floorplan card itself.
 //
 // Beside it, Ramka's own: "Needs doing" in words (a room's CO₂ past the high limit, a plant that
 // needs something, a window or door of the Status page that is open; only what needs doing) and the
@@ -16,7 +18,8 @@ import { registerPage } from "../shell/pages.js";
 import { esc, numberOf, limitsOf, co2Level, onResize } from "../widgets/base.js";
 import * as sky from "../widgets/sky.js";
 import { tint, levelTint } from "../widgets/climate-tint.js";
-import { dominantAngle, straighten, fit, turnBy, roomStates, entitiesOf } from "../widgets/plan-far.js";
+import { fit, roomStates, entitiesOf } from "../widgets/plan-far.js";
+import { drawable, kindOf, slidingOf, openingState, openingShape, facingWalls } from "../widgets/plan-openings.js";
 import { rowsOf as plantRowsOf } from "./plants.js";
 import { plantName } from "../../lib/plants.js";
 
@@ -39,7 +42,15 @@ const CSS = `
 .apl-val { fill: var(--text); font-family: var(--font); font-weight: 250; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
 .apl-val.raised { fill: var(--raised); } .apl-val.high { fill: var(--alert); }
 .apl-val .u { fill: var(--muted); letter-spacing: 0; }
-.apl-open { stroke: var(--out); stroke-width: 8px; stroke-linecap: round; }
+.apl-face-mask { stroke: var(--bg); stroke-width: 3px; }
+.apl-face { stroke: var(--muted); stroke-opacity: .4; stroke-width: 1.5px; stroke-dasharray: 5 4; }
+.apl-op line, .apl-op path { fill: none; stroke: var(--muted); stroke-width: 1.5px; }
+.apl-op .gap { stroke: var(--bg); stroke-width: 5px; }
+.apl-op .sash, .apl-op .swing, .apl-op .track { stroke-width: 1px; stroke-opacity: .7; }
+.apl-op .swing, .apl-op .track { stroke-dasharray: 3 3; }
+.apl-op.closed .leaf, .apl-op.sliding .leaf { stroke-width: 2.5px; }
+.apl-op.unknown .leaf, .apl-op.unknown .pane { stroke-dasharray: 4 3; }
+.apl-op.linked.open .leaf, .apl-op.linked.open .pane, .apl-op.linked.open .swing, .apl-op.linked.open .sash { stroke: var(--out); stroke-opacity: 1; stroke-width: 3px; }
 .apl-ic { fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .apl-ic.plant, .apl-ic.light { stroke: var(--tungsten); } .apl-ic.music { stroke: var(--text); }
 .apl-side { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; }
@@ -93,51 +104,14 @@ export function loadPlan(hass, now = Date.now()) {
 }
 
 // The home's floor (`floorplan.config.floor`, else the first): its rooms, with an area or not (a room
-// without one is drawn plain), and its windows.
+// without one is drawn plain), and the floor itself (its openings and open spaces).
 function floorOf(doc, floorId) {
   const floors = doc?.floors ?? [];
   const floor = (floorId != null && floors.find((f) => f?.floor_id === floorId)) || floors[0];
   const rooms = (floor?.rooms ?? []).filter((r) => Array.isArray(r?.polygon) && r.polygon.length >= 3);
-  const windows = (floor?.openings ?? []).filter((o) => o?.kind === "window" && Array.isArray(o.at) && o.at.every(Number.isFinite));
-  return { rooms, windows };
+  return { rooms, floor: { ...floor, rooms } };
 }
 const areasOf = (rooms) => rooms.map((r) => r.area_id).filter(Boolean);
-
-// Whether a window with its own sensor is open (as floorplan's openingState): a binary sensor on, a
-// cover open or opening; null when it has none or the sensor gives no answer.
-function windowOpen(o, hass) {
-  if (!o.entity) return null;
-  const s = hass?.states?.[o.entity];
-  if (o.entity.startsWith("binary_sensor.") && (s?.state === "on" || s?.state === "off")) return s.state === "on";
-  if (o.entity.startsWith("cover.")) {
-    const pos = Number(s?.attributes?.current_position);
-    if (s?.state === "open" || s?.state === "opening" || (Number.isFinite(pos) && pos > 0)) return true;
-    if (s?.state === "closed" || s?.state === "closing") return false;
-  }
-  return null;
-}
-
-// The edge of a polygon nearest a point: [a, b].
-function nearestEdge(points, [x, y]) {
-  let best = null;
-  for (let i = 0; i < points.length; i++) {
-    const a = points[i], b = points[(i + 1) % points.length];
-    const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1;
-    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2));
-    const d = Math.hypot(a[0] + t * dx - x, a[1] + t * dy - y);
-    if (!best || d < best.d) best = { d, a, b };
-  }
-  return [best.a, best.b];
-}
-const longestEdge = (points) => points.map((a, i) => [a, points[(i + 1) % points.length]])
-  .reduce((m, e) => (Math.hypot(e[1][0] - e[0][0], e[1][1] - e[0][1]) > Math.hypot(m[1][0] - m[0][0], m[1][1] - m[0][1]) ? e : m));
-
-// A bar of `len` px along the edge a→b, centred on c.
-function bar([a, b], [cx, cy], len) {
-  const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, h = Math.min(len, l) / 2;
-  const r = (v) => Math.round(v * 10) / 10;
-  return `<line class="apl-open" x1="${r(cx - ux * h)}" y1="${r(cy - uy * h)}" x2="${r(cx + ux * h)}" y2="${r(cy + uy * h)}"/>`;
-}
 
 // A room's corner glow: CO₂ past a limit (as Air's tiles), else a light on (tungsten), else its
 // temperature's tint (as Climate's tiles).
@@ -147,17 +121,59 @@ function glowOf(s) {
   return tint(s.temp ?? null, 0.16);
 }
 
-// The plan's SVG for w × h: each room's walls, its glow, its open windows, its name, value and marks.
+// The walls inside an open space (dashed, over the solid outline) and the doors, windows and doorways,
+// as the floorplan card draws them (_drawOpenings): a gap in the wall; jambs at its ends; a window's two
+// panes and sash; a hinged door's leaf across its swing when open, in the gap when closed; a sliding
+// door's leaf beside its track. Offsets in px: the plan is read from afar, not measured.
+function wallsSvg(floor, project, hass, outdoor, r1, states = new Map()) {
+  const ln = (a, b, c) => `<line class="${c}" x1="${r1(a[0])}" y1="${r1(a[1])}" x2="${r1(b[0])}" y2="${r1(b[1])}"/>`;
+  let out = facingWalls(floor).map(([a, b]) => { const p = project(a), q = project(b); return ln(p, q, "apl-face-mask") + ln(p, q, "apl-face"); }).join("");
+  for (const o of floor.openings ?? []) {
+    if (!drawable(o)) continue;
+    const shape = openingShape(floor.rooms, o);
+    if (!shape) continue;
+    const kind = kindOf(o);
+    let st = openingState(o, hass, outdoor);
+    // A window with no sensor of its own, in a room none of whose windows has one: the room's open
+    // window sensors (its area's) stand in, so an open window still shows.
+    const room = o.rooms.find((x) => x !== null);
+    if (kind === "window" && !o.entity && states.get(room)?.open
+      && !(floor.openings ?? []).some((x) => x?.entity && kindOf(x) === "window" && x.rooms?.includes(room))) st = { open: true, linked: true, known: true };
+    const [p, q] = shape.ends.map(project), hinge = project(shape.hinge), free = project(shape.free);
+    const wpx = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    const n = shape.normal;
+    const off = (pt, d) => [pt[0] + n[0] * d, pt[1] + n[1] * d];
+    const cls = ["apl-op", kind, st.open ? "open" : "closed", slidingOf(o) && "sliding", st.linked && "linked", !st.known && "unknown"].filter(Boolean).join(" ");
+    let g = ln(p, q, "gap");
+    if (kind !== "opening") for (const e of [p, q]) g += ln(off(e, -5), off(e, 5), "jamb");
+    if (kind === "window" || kind === "fixed") {
+      g += ln(off(p, 2.5), off(q, 2.5), "pane") + ln(off(p, -2.5), off(q, -2.5), "pane");
+      if (kind === "window") g += ln(p, q, "sash");
+    } else if (kind === "door" && slidingOf(o)) {
+      const past = [2 * hinge[0] - free[0], 2 * hinge[1] - free[1]];
+      g += ln(off(free, 3.5), off(past, 3.5), "track");
+      g += st.open ? ln(off(hinge, 3.5), off(past, 3.5), "leaf") : ln(off(p, 3.5), off(q, 3.5), "leaf");
+    } else if (kind === "door" && st.open) {
+      const tip = off(hinge, wpx);
+      const d = [free[0] - hinge[0], free[1] - hinge[1]];
+      const sweep = d[0] * n[1] - d[1] * n[0] > 0 ? 1 : 0;
+      g += ln(hinge, tip, "leaf") + `<path class="swing" d="M ${r1(free[0])} ${r1(free[1])} A ${r1(wpx)} ${r1(wpx)} 0 0 ${sweep} ${r1(tip[0])} ${r1(tip[1])}"/>`;
+    } else if (kind === "door") g += ln(p, q, "leaf");
+    out += `<g class="${cls}">${g}</g>`;
+  }
+  return out;
+}
+
+// The plan's SVG for w × h: each room's walls and glow, its doors and windows, its name, value and marks.
 // `sizes`: the type sizes in px (the page reads them from the tokens).
 export function planSvg(doc, states, w, h, { floor = null, hass = null, sizes = SIZES } = {}) {
-  const { rooms, windows } = floorOf(doc, floor);
+  const { rooms, floor: fl } = floorOf(doc, floor);
   if (!rooms.length || w <= 0 || h <= 0) return "";
   const z = { ...SIZES, ...sizes };
-  const angle = dominantAngle(rooms);
-  const { rooms: placed, scale, project } = fit(straighten(rooms, angle), w, h, EDGE);
-  const turn = turnBy(angle);
+  const { rooms: placed, project } = fit(rooms, w, h, EDGE);
   const r1 = (v) => Math.round(v * 10) / 10;
-  let defs = "", tiles = "", marks = "", labels = "";
+  const marks = wallsSvg(fl, project, hass, doc?.wifi?.outdoor ?? [], r1, states);
+  let defs = "", tiles = "", labels = "";
   placed.forEach((room, i) => {
     const s = room.area_id ? states.get(room.area_id) ?? {} : {};
     const d = `M${room.points.map((p) => `${r1(p[0])},${r1(p[1])}`).join(" L")} Z`;
@@ -173,12 +189,6 @@ export function planSvg(doc, states, w, h, { floor = null, hass = null, sizes = 
     tiles += `<g class="${cls}"${room.area_id ? ` data-area="${esc(room.area_id)}"` : ""}><path class="apl-tile" d="${d}" style="fill: url(#apl-g${i})"/>`
       + `<path class="apl-edge" d="${d}"/></g>`;
     if (!room.area_id) return;
-    // A window with its own sensor shows by that sensor; one without, by the area's open sensors.
-    const own = windows.filter((o) => (o.rooms ?? [o.room]).includes(room.area_id));
-    const open = own.filter((o) => windowOpen(o, hass) ?? (o.entity ? false : s.open));
-    const width = (o) => Math.max(40, (Number.isFinite(o.width) ? o.width : 1) * scale);
-    marks += open.map((o) => { const c = project(turn(o.at)); return bar(nearestEdge(room.points, c), c, width(o)); }).join("");
-    if (s.open && !own.length) { const e = longestEdge(room.points); marks += bar(e, [(e[0][0] + e[1][0]) / 2, (e[0][1] + e[1][1]) / 2], 60); }
     // The type of tile-curve.js's tiles: the name top-left, the value under it; padding 22 (16 in a
     // smaller room: rooms are smaller than Climate's tiles), the name at most 13 % of the width, the
     // value at most what the width and the height under the name leave. A wide, low room (a kitchen
@@ -316,7 +326,7 @@ export const AMBIENT_PLAN = {
       get entities() {
         const cfg = ctx.config ?? {};
         return [...(cfg.rooms ?? []).map((r) => r.co2), ...statusIds(cfg),
-          ...(cfg.plants ? plantRowsOf(ctx).map((x) => x.p.entity) : []), ...(doc ? [...entitiesOf(ctx, areas()), ...plan().windows.map((o) => o.entity)] : []),
+          ...(cfg.plants ? plantRowsOf(ctx).map((x) => x.p.entity) : []), ...(doc ? [...entitiesOf(ctx, areas()), ...(plan().floor.openings ?? []).map((o) => o?.entity)] : []),
           ...(out.entities ?? [])].filter(Boolean);
       },
     };

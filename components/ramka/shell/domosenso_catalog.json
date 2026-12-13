@@ -1,69 +1,170 @@
 {
  "components": {
   "audio-sensor": {
+   "notices": [],
    "page": true
   },
   "awnings": {
+   "notices": [],
    "page": true
   },
   "backup": {
+   "notices": [],
    "page": true
   },
   "bermuda-presence": {
+   "notices": [],
    "page": true
   },
   "ble-reception": {
+   "notices": [],
    "page": true
   },
   "calendar": {
+   "notices": [],
    "page": true
   },
   "climate-air": {
+   "notices": [
+    {
+     "class": "condition",
+     "id": "climate-air.co2_high",
+     "revision": 1,
+     "stability": "experimental"
+    }
+   ],
    "page": true
   },
   "floorplan": {
+   "notices": [],
    "page": true
   },
   "gate-remote": {
+   "notices": [],
    "page": true
   },
   "knob": {
+   "notices": [],
    "page": true
   },
   "lights": {
+   "notices": [],
    "page": true
   },
   "media": {
+   "notices": [],
    "page": true
   },
   "media-screen": {
+   "notices": [],
    "page": true
   },
   "music-bar": {
+   "notices": [],
    "page": true
   },
+  "notices": {
+   "notices": [],
+   "page": false
+  },
   "plants": {
+   "notices": [
+    {
+     "class": "condition",
+     "id": "plants.dry",
+     "revision": 1,
+     "stability": "experimental"
+    }
+   ],
    "page": true
   },
   "pocket": {
+   "notices": [],
    "page": true
   },
   "ramka": {
+   "notices": [
+    {
+     "class": "condition",
+     "id": "ramka.charger",
+     "revision": 1,
+     "stability": "experimental"
+    },
+    {
+     "class": "condition",
+     "id": "ramka.contact_open",
+     "revision": 1,
+     "stability": "experimental"
+    },
+    {
+     "class": "condition",
+     "id": "ramka.dishwasher_rinse_aid",
+     "revision": 1,
+     "stability": "experimental"
+    }
+   ],
    "page": true
   },
   "remote-access": {
+   "notices": [],
    "page": false
   },
   "roon": {
+   "notices": [],
    "page": true
   },
   "screen-host": {
+   "notices": [],
    "page": true
   },
   "timers": {
+   "notices": [],
+   "page": true
+  },
+  "watchdog": {
+   "notices": [
+    {
+     "class": "condition",
+     "id": "watchdog.silent",
+     "revision": 1,
+     "stability": "experimental"
+    },
+    {
+     "class": "condition",
+     "id": "watchdog.unavailable",
+     "revision": 1,
+     "stability": "experimental"
+    },
+    {
+     "class": "condition",
+     "id": "watchdog.battery_low",
+     "revision": 1,
+     "stability": "experimental"
+    },
+    {
+     "class": "condition",
+     "id": "watchdog.watched",
+     "revision": 1,
+     "stability": "experimental"
+    }
+   ],
    "page": true
   },
   "weather": {
+   "notices": [
+    {
+     "class": "condition",
+     "id": "weather.warning",
+     "revision": 1,
+     "stability": "experimental"
+    },
+    {
+     "class": "condition",
+     "id": "weather.wind",
+     "revision": 1,
+     "stability": "experimental"
+    }
+   ],
    "page": true
   }
  },

@@ -1,0 +1,8 @@
+id: noise
+units: [dB]
+device_class: sound_pressure
+index: false
+names:
+  en: Noise level
+  de: Lärmpegel
+  pl: Poziom hałasu

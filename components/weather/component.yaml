@@ -1,6 +1,6 @@
 # Domosenso component manifest: weather from Met.no.
 id: weather
-version: 0.3.0
+version: 0.4.0
 summary: Current weather and forecast from the Norwegian Meteorological Institute (Met.no)
 description_key: meta.description
 photo: null
@@ -42,6 +42,10 @@ assistant:
   definition: assistant.yaml
   bindings: templates/assistant-bindings.yaml.j2
 
+notices:                        # the kinds of notice this component raises (SPEC-076, SPEC-078)
+  version: 1
+  definition: notices.yaml
+
 artifacts:
   templates:
     - templates/assistant-bindings.yaml.j2
@@ -57,10 +61,12 @@ provides:
     - {id: "weather.<home>", stability: stable, note: "condition as state; temperature, humidity, pressure, wind_speed as attributes; the forecast through the weather.get_forecasts action"}
     # SPEC-056: the wind status.
     - {id: "input_number.weather_wind_{breezy,strong,gale}", stability: stable, note: "km/h, 10-120; seeded once from the inputs"}
-    - {id: sensor.weather_wind_level, stability: stable, note: "calm | breezy | strong | gale; attributes speed, gust, judged (km/h; gust null when unknown), bearing, direction (N..NW)"}
+    - {id: sensor.weather_wind_level, quantity: wind, subject: home, stability: stable, note: "calm | breezy | strong | gale; attributes speed, gust, judged (km/h; gust null when unknown), bearing, direction (N..NW); judged is the wind the weather.wind notice reports"}
     - {id: binary_sensor.weather_warning, stability: stable, note: "dangerous weather: on while the wind level is strong or gale or an official warning (yellow and up) is in effect; 15 min off-delay"}
     - {id: sensor.weather_warnings, stability: stable, note: "with warnings: the number of official warnings in effect (yellow and up); attribute warnings [{type, level, severity, event, headline, onset, expires}], most severe first; type wind | snow_ice | thunderstorm | fog | heat | cold | coastal | forest_fire | avalanche | rain | flood | rain_flood | other"}
     - {id: sensor.weather_wind_gust, stability: stable, note: "with gusts: open_meteo; km/h; attribute daily {time: [dates], wind_gusts_10m_max: [km/h]}, 3 days"}
+    # The notices producer (0.4.0, SPEC-078), always rendered; the hub reads it. Kept out of the recorder.
+    - {id: sensor.weather_notices, unique_id: weather_notices, stability: additive-only, note: "state the number of notices; attributes component (weather), notices (weather.warning with the warnings input, weather.wind; each stays 15 minutes after its cause ends), started and held (the producer's own bookkeeping, not a contract)"}
 
   upstream:
     - {id: "weather.<home>", owner: integration}

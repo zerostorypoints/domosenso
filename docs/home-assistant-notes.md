@@ -47,6 +47,9 @@ Domosenso home never replaces.
   on Ruuvi): check `disabled_by` before putting an entity on a dashboard.
 - A config flow may build the entity id from a device code rather than the name typed in the
   wizard; rename it in the entity registry.
+- Renaming a device, with its entities renamed along, puts the area first: a device in the area
+  "Living room" renamed to "Tablet" gets `living_room_tablet_*`, not `tablet_*` (seen on 2026.9.2).
+  Read the entity ids back before writing them into inputs.
 
 ## Behaviour worth knowing
 
@@ -55,6 +58,14 @@ Domosenso home never replaces.
 - A templated `delay_off` is rendered after the state changes, with the old value.
 - A command to a cloud or Wi-Fi appliance may be confirmed later: an automation that reads the state
   right after the command can still see the old one.
+- An `input_number` without `initial:` starts at its minimum when it is first created (seen on
+  2026.9.2).
+- A numeric template sensor must render `none` while it has no value, not the string `unknown`: a
+  string state logs an invalid sensor state error (a number was expected) on every update (seen on
+  2026.9.2).
+- A polled REST sensor refreshes through a debounced coordinator: the first request runs at once,
+  then a 10 s cooldown follows, and `homeassistant.update_entity` called more often than that is
+  ignored (seen on 2026.9.2).
 
 ## Reading Home Assistant from outside
 

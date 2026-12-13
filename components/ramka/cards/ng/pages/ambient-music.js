@@ -13,8 +13,8 @@
 // The screen bleeds as the Photos screen does: the card's blurred cover reaches the stage's edges and
 // the header lies on it under the same scrim; the cover, the track, the progress and the strip stay
 // where the page would put them (the stage's --page-* edges and the header's row as padding), and clear
-// of the rotation's dot column on the right by twice --rot-gutter (set by pages/ambient.js while it
-// shows), so the total time never reads as part of the column.
+// of the pager's screen column on the right by twice --rot-gutter (set on the stage by the app's pager,
+// shell/pager.js, while it shows), so the total time never reads as part of the column.
 import { registerPage } from "../shell/pages.js";
 import * as nowCard from "../widgets/music-now.js";
 import * as hifiCard from "../widgets/music-hifi.js";
@@ -45,6 +45,7 @@ export const AMBIENT_MUSIC = {
   title: (ctx) => ctx.t("ng.rail.music"),
   views: (ctx) => (hifiOn(ctx) ? 3 : 1),
   step(dir) { LIVE?.step(dir); },
+  view: () => LIVE?.view() ?? 0,
 
   mount(host, ctx) {
     const style = document.createElement("style");
@@ -83,13 +84,14 @@ export const AMBIENT_MUSIC = {
       nowEl.hidden = page !== "playing";
       hifiEl.hidden = page === "playing";
       hifi?.redraw();
+      root.dispatchEvent(new Event("ramka-pager", { bubbles: true, composed: true }));
     }
     const feed = hifiOn(ctx)
       ? createHifiFeed({ player: media.player, listeners: media.hifisync?.listeners }, { loop: false, onChange: follow, load: MUSIC.loadDrawings })
       : null;
     feed?.sync(ctx.hass);
 
-    const live = { step(dir) { feed?.step(dir); } };
+    const live = { step(dir) { feed?.step(dir); }, view: () => (feed?.ready ? Math.max(0, feed.pages.indexOf(feed.page)) : 0) };
     LIVE = live;
 
     return {

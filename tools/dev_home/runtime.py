@@ -20,7 +20,7 @@ import yaml
 from domosenso_install import install
 from domosenso_render import render_component
 
-IMAGE = 'homeassistant/home-assistant:2026.9.2'
+IMAGE = 'homeassistant/home-assistant:2026.12.2'
 LABEL = 'org.domosenso.dev.identity'
 
 
@@ -265,7 +265,7 @@ weather:
 calendar:
   - platform: domosenso_demo
 lovelace:
-  mode: yaml
+  resource_mode: yaml
   resources:
 '''
         config += ''.join(f"    - url: {r['url']}\n      type: module\n" for r in resources)

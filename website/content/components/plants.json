@@ -22,7 +22,7 @@
       "preview": "/previews/plants.svg",
       "previewType": "illustration",
       "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-      "sourceCommit": "e68467d075d87efbbf65794180635e5b86547b04",
+      "sourceCommit": "c9c933d24103479934a7a71a93c44001ac05d9db",
       "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
     }
   ],
@@ -32,8 +32,8 @@
     "Map each plant and its thresholds, optionally with a photo; Ramka 0.7.0 or later finds the plants itself with plants: discover. A plant in hydroculture takes medium: hydroculture (plants 0.6.0) and is judged on light and temperature only."
   ],
   "id": "plants",
-  "version": "0.6.0",
-  "sourceCommit": "d9da47444ed0db3a8f1f9a317234e7bbf6df8664",
+  "version": "0.7.0",
+  "sourceCommit": "142695e73d91f8696877670abb44eca0b87b5e01",
   "evidencePaths": [
     "components/plants/component.yaml"
   ],

@@ -31,6 +31,9 @@ export function ticks(lo, hi, n = 3) {
   return { step, ticks: out };
 }
 
+// How many ticks a band of `px` height holds: a label every 24 px at the closest, three at most.
+export const tickCount = (px) => Math.max(1, Math.min(3, Math.floor(px / 24) - 1));
+
 // A smooth curve through [x, y] points (Catmull-Rom as chart.js's path); a gap of more than
 // `gap` px between two points starts a new piece, so a sensor that was away draws no false line.
 export function curve(pts, gap = Infinity) {
@@ -96,7 +99,7 @@ export function mount(host, ctx, opts = {}) {
     if (all.length) {
       const [lo, hi] = range(all, 0.08, 2);
       const Y = (v) => Y1 - ((Y1 - Y0) * (v - lo)) / (hi - lo);
-      const { step, ticks: ts } = ticks(lo, hi);
+      const { step, ticks: ts } = ticks(lo, hi, tickCount(Y1 - Y0));
       for (const t of ts) svg.append(el("line", { x1: X0, x2: X1, y1: Y(t), y2: Y(t), class: "grid" }), el("text", { x: 0, y: Y(t) + 4 }, `${value(t, step < 1 ? 1 : 0)}°`));
       inside.forEach((s) => { s.d = curve(s.pts.map(([t, v]) => [X(t), Y(v)]), gap); });
     }
@@ -104,7 +107,7 @@ export function mount(host, ctx, opts = {}) {
     if (hasOut) {
       const [olo, ohi] = range(out.map((p) => p[1]), 0.1, 6);
       const OY = (v) => O1 - ((O1 - O0) * (v - olo)) / (ohi - olo);
-      const { step, ticks: ts } = ticks(olo, ohi);
+      const { step, ticks: ts } = ticks(olo, ohi, tickCount(O1 - O0));
       for (const t of ts) svg.append(el("line", { x1: X0, x2: X1, y1: OY(t), y2: OY(t), class: "grid" }), el("text", { x: 0, y: OY(t) + 4 }, `${value(t, step < 1 ? 1 : 0)}°`));
       svg.append(el("text", { x: X0, y: O0 - 8, class: "ol" }, ctx.t("ng.climate.outside")));
       od = curve(out.map(([t, v]) => [X(t), OY(v)]), gap);

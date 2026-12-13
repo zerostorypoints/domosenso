@@ -55,5 +55,12 @@
         ]
       }
     }
+  },
+  "notice": {
+    "co2_high": {
+      "title": "Wysokie stężenie CO₂: {room}",
+      "body": "{room}: {value} ppm CO₂, powyżej limitu {limit} ppm. Przewietrz pomieszczenie.",
+      "short": "{room} CO₂ {value}"
+    }
   }
 }

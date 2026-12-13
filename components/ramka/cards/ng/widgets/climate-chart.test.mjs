@@ -1,7 +1,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { demoHass, ctxOf, hostOf, text, tick, NOW } from "./testing/demo.mjs";
-import { mount, ticks, curve } from "./climate-chart.js";
+import { mount, ticks, tickCount, curve } from "./climate-chart.js";
 import { clearWeek } from "./climate-data.js";
 import { MAX_AGE } from "./history.js";
 
@@ -88,4 +88,12 @@ test("ticks fall on a nice step; a gap breaks the curve", () => {
   assert.deepEqual(ticks(18.6, 23.9), { step: 2, ticks: [20, 22] });
   assert.deepEqual(ticks(-6, 10).ticks, [-5, 0, 5, 10]);
   assert.equal(curve([[0, 0], [10, 1], [100, 2], [110, 3]], 20).split("M").length - 1, 2);
+});
+
+test("a short band holds fewer ticks: its labels never crowd", () => {
+  assert.equal(tickCount(40), 1);
+  assert.equal(tickCount(72), 2);
+  assert.equal(tickCount(300), 3);
+  // A short outside band of 6° (the live page's 2–6°): two labels, not four.
+  assert.ok(ticks(1.4, 7, tickCount(60)).ticks.length <= 2);
 });

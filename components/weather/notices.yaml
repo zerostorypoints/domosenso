@@ -1,0 +1,44 @@
+# The notices weather raises (SPEC-076, SPEC-078), from its own limits. The producer is
+# sensor.weather_notices in the package; the hub (components/notices) reads it.
+kinds:
+  # An official warning in effect: sensor.weather_warnings above 0 (only with the warnings input).
+  # Text, end and `because` (its level) from the most severe warning; critical for a red one.
+  - id: weather.warning
+    stability: experimental
+    revision: 1
+    class: condition
+    subject: home
+    severity: [warning, critical]
+    attention: glance
+    certainty: [observed]
+    reasons: [yellow, orange, red]
+    actions:
+      - {id: open, type: open, page: climate, sheet: warnings}
+    stale_after: PT10M
+    text:
+      title_key: notice.warning.title
+      body_key: notice.warning.body
+      short_key: notice.warning.short
+      reasons_prefix: notice.warning.because
+    attention_legacy: null
+  # The judged wind level strong or gale (sensor.weather_wind_level); `because` names the level.
+  - id: weather.wind
+    stability: experimental
+    revision: 1
+    class: condition
+    subject: home
+    severity: [warning]
+    attention: glance
+    certainty: [observed]
+    facts:
+      - {role: wind, quantity: wind}
+    reasons: [strong, gale]
+    actions:
+      - {id: open, type: open, page: climate, sheet: warnings}
+    stale_after: PT10M
+    text:
+      title_key: notice.wind.title
+      body_key: notice.wind.body
+      short_key: notice.wind.short
+      reasons_prefix: notice.wind.because
+    attention_legacy: null

@@ -21,6 +21,11 @@
 [%- macro sensor_map(items, value) -%]
 {[% for row in items %]'[[ row.sensors.moisture ]]': [[ value(row) ]][% if not loop.last %], [% endif %][% endfor %]}
 [%- endmacro -%]
+[#- A Home Assistant string literal of a text: JSON, with braces and percent signs escaped so the text
+    cannot open a template of its own. -#]
+[%- macro ha_string(text) -%][[ text | string | tojson | replace('{', '\\u007b') | replace('}', '\\u007d') | replace('%', '\\u0025') ]][%- endmacro -%]
+[#- The timestamp a restored `started` entry must match: a time with a time zone, as in the notice schema. -#]
+[%- set TIMESTAMP = "'^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'" -%]
 [%- set silent_for = '%02d:00:00' % silent_hours -%]
 [%- set known_list = rows | map(attribute='sensors.moisture') | list -%]
 [%- set known_list = (known_list + (rows | sum(attribute='source_moisture', start=[]))) | tojson | replace('"', "'") -%]
@@ -205,6 +210,83 @@ template:
             [[ unplaced() | indent(12) ]]
             {{ ns.out }}
 
+[#- The notices producer (SPEC-076, SPEC-078), rendered whenever the component is: the hub reports a
+    missing producer as producer_unavailable. With no plant in soil that has a min_moisture (the plants
+    of `watered`, as in the water reminder) its list is the literal empty one. A plant in hydroculture
+    has none. -#]
+[%- set judged %]
+{%- set o = this.attributes.get('started') if this is defined and this is not none and this.attributes is defined else none -%}
+{%- set previous = o if o is mapping else {} -%}
+{%- set ns = namespace(notices=[], started={}) -%}
+{%- set stale = (as_datetime(stamp) + timedelta(minutes=10)).isoformat() -%}
+[%- for row in watered %]
+{%- set id = 'plants.dry/plant:[[ row.id ]]' -%}
+{%- set kept = previous.get(id) -%}
+{%- set kept = kept if kept is string and kept is match([[ TIMESTAMP ]]) and as_datetime(kept, none) is not none else none -%}
+{%- set v = states('[[ row.sensors.moisture ]]') -%}
+{%- if is_number(v) and v | float < [[ row.limits.min_moisture ]] -%}
+{%- set since = kept if kept is not none else stamp -%}
+{%- set ns.started = dict(ns.started, **{id: since}) -%}
+{%- set ns.notices = ns.notices + [{'notice': 1, 'id': id, 'kind': 'plants.dry', 'class': 'condition',
+    'subject': {'type': 'plant', 'key': '[[ row.id ]]'}, 'status': 'active', 'revision': 1,
+    'since': since, 'updated': stamp, 'time': {'stale_after': stale},
+    'severity': 'info', 'attention': 'glance', 'certainty': 'observed', 'group': 'plants.dry',
+    'text': {'title_key': 'notice.dry.title', 'body_key': 'notice.dry.body', 'short_key': 'notice.dry.short',
+      'vars': {'plant': [[ ha_string(row.name) ]], 'room': [[ ha_string(row.label) ]],
+        'value': v | float | round(0) | int, 'limit': [[ row.limits.min_moisture ]] | round(0) | int}},
+    'facts': [{'role': 'moisture', 'quantity': 'soil_moisture', 'value': v | float, 'unit': '%', 'entity': '[[ row.sensors.moisture ]]'},
+      {'role': 'limit', 'value': [[ row.limits.min_moisture ]] | float, 'unit': '%', 'entity': 'plant.[[ row.id ]]'}],
+    'actions': [{'id': 'open', 'type': 'open', 'page': 'plants'}]}] -%}
+{#- No number: nothing is raised, but a start that was kept stays, so `since` outlives a restart with a slow sensor. -#}
+{%- elif not is_number(v) and kept is not none -%}
+{%- set ns.started = dict(ns.started, **{id: kept}) -%}
+{%- endif -%}
+[%- endfor %]
+{%- set notices = ns.notices -%}
+{%- set started = ns.started -%}
+[%- endset %]
+  # The notices plants raises (notices.yaml): plants.dry for each plant in soil whose moisture is below
+  # its own min_moisture, immediately, as the plant's `problem` state is. A reading that is not a number
+  # raises nothing. Each notice keeps the time it started (`since`): `started` remembers it, read back
+  # through `this`. An entry stays while the reading is not a number and goes when a number is at the
+  # minimum or above. Home Assistant renders a block's `variables` without `this`, so each template
+  # renders the same definitions; `stamp`, one time per trigger, is `updated` and a new notice's `since`.
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: "/1"
+[%- if watered %]
+      - trigger: state
+        entity_id:
+[%- for sensor in watered | map(attribute='sensors.moisture') | unique %]
+          - [[ sensor ]]
+[%- endfor %]
+[%- endif %]
+    variables:
+      stamp: "{{ now().isoformat() }}"
+    sensor:
+      - name: Plants notices
+        unique_id: plants_notices
+        default_entity_id: sensor.plants_notices
+        icon: mdi:bell-outline
+[%- if watered %]
+        state: >-
+          [[ judged | trim | indent(10) ]]{{ notices | count }}
+        attributes:
+          component: plants
+          notices: >-
+            [[ judged | trim | indent(12) ]]{{ notices }}
+          started: >-
+            [[ judged | trim | indent(12) ]]{{ started }}
+[%- else %]
+        state: "{{ 0 }}"
+        attributes:
+          component: plants
+          notices: "{{ [] }}"
+          started: "{{ {} }}"
+[%- endif %]
+
 automation:
 [%- if watered %]
   # A plant is reported once when it dries out during the day, and at [[ notify_from[:5] ]] every morning while
@@ -300,8 +382,8 @@ automation:
         value_template: "{{ trigger.from_state is not none and trigger.from_state.state not in ['unknown', 'unavailable'] }}"
     variables:
       new: >
-        {% set before = (trigger.from_state.attributes.sensors or []) | map(attribute='entity') | list %}
-        {{ (trigger.to_state.attributes.sensors or []) | rejectattr('entity', 'in', before) | list }}
+        {% set before = (trigger.from_state.attributes.get('sensors') or []) | map(attribute='entity') | list %}
+        {{ (trigger.to_state.attributes.get('sensors') or []) | rejectattr('entity', 'in', before) | list }}
       text: >
         {% set ns = namespace(out=[]) %}
         {% for s in new %}{% set ns.out = ns.out + [s.device ~ ': ' ~ s.value ~ ' %'] %}{% endfor %}
@@ -317,3 +399,9 @@ automation:
         data:
           title: New plant sensor in a pot
           message: "{{ text }}"
+
+# The notices producer is working memory for the hub, not history: its notices change every minute.
+recorder:
+  exclude:
+    entities:
+      - sensor.plants_notices

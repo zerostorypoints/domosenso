@@ -13,12 +13,13 @@ import os
 import posixpath
 import re
 from pathlib import Path
+from dataclasses import replace
 from types import SimpleNamespace
 
 import yaml
 
 from domosenso_cli.home_inputs import stale_consumers
-from domosenso_cli import dev_render, inventory, private, recorder
+from domosenso_cli import check_target, dev_render, ha_version, inventory, notices_index, private, recorder
 from domosenso_cli.build import (
     file_records, file_sha, git_short_head, is_dashboard_template, load_manifest, open_catalog, parse_spec,
     plan_outputs, sha256,
@@ -29,6 +30,7 @@ from domosenso_cli.errors import DomosensoError
 from domosenso_cli.home import HOME_FILE, ComponentEntry, HomeConfig
 from domosenso_cli.lock import LOCK_FILE, Lock, LockEntry
 from domosenso_cli.report import Reporter
+from domosenso_cli.targets import normalise_url
 from domosenso_cli.upgrade_notes import sections_between, version_key
 
 COMPONENT_ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
@@ -51,11 +53,7 @@ esphome_dir: esphome
 # The rooms and sensors every component of this home shares (schemas/home-inputs.schema.json).
 # Only components that declare `uses_home` read it. Uncomment once the file exists.
 # home_inputs: domosenso/home.inputs.yaml
-targets: {{}}
-# To declare targets, replace `targets: {{}}` with the block below, filled in. `staging` is a
-# Home Assistant container whose config directory is on this machine; `production` is one on another
-# host, reached over ssh. Each needs every field shown for its kind.
-#
+{targets}#
 # targets:
 #   staging:
 #     kind: local-docker
@@ -73,6 +71,20 @@ targets: {{}}
 #     token_file: <a file holding a long-lived access token, outside this repository>
 components: {{}}
 """
+NO_TARGETS = """\
+targets: {}
+# To declare targets, replace `targets: {}` with the block below, filled in. `staging` is a
+# Home Assistant container whose config directory is on this machine; `production` is one on another
+# host, reached over ssh. Each needs every field shown for its kind.
+"""
+MORE_TARGETS = """\
+# Another target goes beside it, as in the block below. `staging` is a Home Assistant container
+# whose config directory is on this machine; `production` is one on another host, reached over ssh.
+# Each needs every field shown for its kind. `domosenso check-target <name>` tests one.
+"""
+# The options that describe a target, in the order `domosenso.yaml` shows them.
+TARGET_FIELDS = ("host", "docker", "container", "config", "url", "token_file")
+TARGET_REQUIRED = ("container", "config", "url", "token_file")
 
 
 def _scalar(text: str) -> str:
@@ -97,6 +109,41 @@ def _init_arguments(parser: argparse.ArgumentParser) -> None:
                              "(a relative path is relative to the home)")
     parser.add_argument("--id", metavar="<slug>",
                         help="names the home's private folder (default: the home directory's name as a slug)")
+    target = parser.add_argument_group(
+        "a first target", "written to domosenso.yaml (the URL normalised) and tested as `check-target` does; "
+                          "a failed check ends in FAIL and keeps the files")
+    target.add_argument("--target", metavar="<name>", help="the target's name: production, staging")
+    target.add_argument("--host", metavar="<user@host>",
+                        help="the Docker host, reached over ssh (ssh-docker); without it the container is on "
+                             "this machine (local-docker)")
+    target.add_argument("--docker", metavar="<command>", help="the docker command on that host (default: docker)")
+    target.add_argument("--container", metavar="<name>", help="the Home Assistant container")
+    target.add_argument("--config", metavar="<dir>",
+                        help="its config directory: on the host, or for local-docker relative to the home")
+    target.add_argument("--url", metavar="<url>", help="Home Assistant's URL as this machine reaches it")
+    target.add_argument("--token-file", metavar="<file>",
+                        help="a file holding a long-lived access token, outside this repository")
+
+
+def _option(field: str) -> str:
+    return "--" + field.replace("_", "-")
+
+
+def _init_target(args: argparse.Namespace) -> dict | None:
+    """The target the options describe, as `domosenso.yaml` holds it; None when none was asked for."""
+    given = {field: getattr(args, field) for field in TARGET_FIELDS if getattr(args, field) is not None}
+    if args.target is None:
+        if given:
+            raise DomosensoError(f"{_option(next(iter(given)))} needs --target <name>")
+        return None
+    missing = [_option(field) for field in TARGET_REQUIRED if field not in given]
+    if missing:
+        raise DomosensoError(f"--target needs {', '.join(missing)}")
+    for field, value in [("target", args.target), *given.items()]:
+        if not value.strip():
+            raise DomosensoError(f"{_option(field)} is empty")
+    given["url"] = normalise_url(given["url"])
+    return {"kind": "ssh-docker" if "host" in given else "local-docker", **given}
 
 
 def _home_id(args: argparse.Namespace) -> str:
@@ -118,8 +165,11 @@ def _init_run(args: argparse.Namespace, rep: Reporter) -> int:
     if not args.catalog.strip():
         raise DomosensoError("--catalog is empty")
     home_id = _home_id(args)
+    target = _init_target(args)
+    targets = NO_TARGETS if target is None else yaml.safe_dump(
+        {"targets": {args.target: target}}, sort_keys=False, width=10**6, allow_unicode=True) + MORE_TARGETS
     declaration = root / HOME_FILE
-    _write(declaration, DECLARATION.format(id=home_id, catalog=_scalar(args.catalog)), HOME_FILE)
+    _write(declaration, DECLARATION.format(id=home_id, catalog=_scalar(args.catalog), targets=targets), HOME_FILE)
     try:
         Lock().save(root)
     except OSError as exc:
@@ -127,6 +177,13 @@ def _init_run(args: argparse.Namespace, rep: Reporter) -> int:
         raise DomosensoError(f"cannot write {LOCK_FILE}: {exc.strerror or exc}") from exc
     rep.line("write", HOME_FILE)
     rep.line("write", LOCK_FILE)
+    if target is not None:
+        # The files stay when a check fails: the answers are the owner's, and the lines say which
+        # one to correct in domosenso.yaml before `check-target` is run again.
+        written = HomeConfig.load(root).targets[args.target]
+        reason = check_target.check(replace(written, url=args.url), rep)  # as typed: the check says what changed
+        if reason:
+            return rep.fail(reason)
     return rep.ok()
 
 
@@ -162,6 +219,8 @@ def _add_run(args: argparse.Namespace, rep: Reporter) -> int:
         commit = catalog.tag_commit(cid, version)
         component_dir = catalog.checkout(cid, version, commit)
     manifest = load_manifest(component_dir)
+    if ha_min := _ha_min(cid, manifest, rep):
+        rep.line("requires-ha", cid, ha_min)
 
     declared = home.components.get(cid)
     entry = declared or ComponentEntry(cid, home.root / "domosenso" / f"{cid}.inputs.yaml")
@@ -308,6 +367,15 @@ def _with_component(path: Path, cid: str, inputs: str) -> str:
 # --- update -----------------------------------------------------------------------------------
 
 
+def _ha_min(cid: str, manifest: dict, rep: Reporter) -> str | None:
+    """The Home Assistant version the component needs (SPEC-081): said here, enforced by `deploy`."""
+    try:
+        return ha_version.minimum(manifest)
+    except DomosensoError as exc:
+        rep.line("warning", f"ha_min not checked: {cid}: {exc}")
+        return None
+
+
 def _update_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("id", metavar="<id>", help="the component to move")
     parser.add_argument("--to", metavar="<version>", help="the version to move to (default: the newest tag)")
@@ -343,6 +411,10 @@ def _update_run(args: argparse.Namespace, rep: Reporter) -> int:
         raise DomosensoError(f"{cid}: {target} is older than the locked {locked.version}")
     commit = catalog.tag_commit(cid, target)
     component_dir = catalog.checkout(cid, target, commit)
+    ha_min = _ha_min(cid, load_manifest(component_dir), rep)
+    before = _ha_min(cid, load_manifest(catalog.checkout(cid, locked.version, locked.commit)), rep)
+    if ha_min and (before is None or ha_version.key(ha_min) > ha_version.key(before)):
+        rep.line("requires-ha", cid, ha_min)
     notes = component_dir / "UPGRADE.md"
     if notes.is_file():
         try:
@@ -404,6 +476,13 @@ def classify(home: HomeConfig, lock: Lock) -> dict[str, str]:
     listing = inventory.path(home)
     listing_sha = file_sha(listing) if listing.is_file() else None
     wanted = inventory.expected(home, lock)
+    try:
+        index = {(home.config_dir / rel): sha256(text.encode("utf-8")) for rel, text in notices_index.expected(home, lock).items()}
+        index_files = {home.config_dir / rel for rel in notices_index.present(home)}
+    except DomosensoError:
+        # A malformed notices file: the index's files read as unclassified here, and `status` then fails
+        # naming the file, as `render` does.
+        index, index_files = {}, set()
     policy_file = recorder.path(home)
     try:
         policy_wanted = recorder.expected(home, lock)
@@ -427,6 +506,8 @@ def classify(home: HomeConfig, lock: Lock) -> dict[str, str]:
                 developed = dev.get(from_root)
                 if path == listing:
                     kind = "managed" if wanted is not None and listing_sha == sha256(wanted) else "managed-modified"
+                elif path in index_files:
+                    kind = "managed" if index.get(path) == file_sha(path) else "managed-modified"
                 elif path == policy_file and (policy_wanted is not None or recorder.is_stamped(path)):
                     kind = "managed" if policy_wanted is not None and file_sha(path) == sha256(policy_wanted) else "managed-modified"
                 elif record is not None and record.layer == "instance":
@@ -477,6 +558,9 @@ def _status_run(args: argparse.Namespace, rep: Reporter) -> int:
         rep.line("stale", cid, "(home inputs changed)")
     unclassified = sum(1 for kind in classes.values() if kind == "unclassified")
     problems = [f"{unclassified} unclassified"] if unclassified else []
+    if notices_index.is_stale(home, lock):  # SPEC-077
+        rep.line("stale", notices_index.STALE)
+        problems.append(notices_index.STALE)
     if stale:
         problems.append(f"{len(stale)} stale render{'s' if len(stale) > 1 else ''}")
     return rep.fail(", ".join(problems)) if problems else rep.ok()
@@ -487,12 +571,15 @@ def _report_outside_ha(home: HomeConfig, lock: Lock, catalog, rep: Reporter) -> 
     their container services and firmware, which a human installs, and the ESPHome secrets their device
     files read that the home's secrets.yaml lacks. Only the secrets file's keys are read."""
     wanted: set[str] = set()
+    ha_mins: dict[str, str] = {}
     for cid, locked in sorted(lock.components.items()):
         try:
             manifest = load_manifest(catalog.checkout(cid, locked.version, locked.commit))
         except DomosensoError as exc:
             rep.line("unchecked", f"{cid}: {exc}")
             continue
+        if ha_min := _ha_min(cid, manifest, rep):
+            ha_mins[cid] = ha_min
         artifacts = manifest.get("artifacts") or {}
         for service in artifacts.get("services") or []:
             if not isinstance(service, dict):
@@ -505,6 +592,10 @@ def _report_outside_ha(home: HomeConfig, lock: Lock, catalog, rep: Reporter) -> 
             elif service.get("kind") == "host":  # SPEC-064: installed on another machine by its script
                 rep.line("host", cid, service["name"], f"services/{service['name']}/{service['install']}", "(manual)")
         wanted.update((artifacts.get("esphome") or {}).get("secrets") or [])
+    if ha_mins:
+        highest = max(ha_mins.values(), key=ha_version.key)
+        setters = [cid for cid, ha_min in ha_mins.items() if ha_version.key(ha_min) == ha_version.key(highest)]
+        rep.line("requires-ha", highest, ", ".join(setters))
     if wanted:
         present = _secret_keys(home.esphome_dir / "secrets.yaml")
         for key in sorted(wanted - present):

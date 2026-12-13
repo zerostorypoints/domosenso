@@ -50,7 +50,25 @@
       "lyrics_none": "Nie znaleziono tekstu tego utworu",
       "lyrics_instrumental": "Instrumentalny",
       "other": "Inne",
-      "genre": "{genre}, wg MusicBrainz"
+      "genre": "{genre}, wg MusicBrainz",
+      "soundmap": {
+        "figures": "min {min} · śr. {avg} · maks. {max}",
+        "window": "ostatnie 15 min",
+        "band": "{map} · {octave}",
+        "map": {
+          "spl": "Poziom dźwięku",
+          "loudness": "Głośność",
+          "effect": "Wpływ pokoju",
+          "bass": "Bas",
+          "band": "Pasmo",
+          "tone": "Barwa"
+        },
+        "mark": {
+          "31_hz": "31 Hz",
+          "1_khz": "1 kHz",
+          "16_khz": "16 kHz"
+        }
+      }
     },
     "side_minutes": "{n} min tej strony",
     "side_ended": "Strona skończona po {n} min"

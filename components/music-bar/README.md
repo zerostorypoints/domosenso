@@ -3,18 +3,20 @@
 A long 1920x480 touch screen on an ESP32-P4 that stands near the stereo and shows the people on the
 sofa what plays (SPEC-063). The left half is the Ramka's now-playing card: cover, title, artist,
 album with the service, progress, volume and the quality line. The right half turns through the
-HiFiSync **System** page (each component with its live readings) and the **Room** page (the room
-from above with its placements and the people on the sofa). A 24 GHz radar in the bar counts them.
+HiFiSync **System** page (each component with its drawing and live readings) and the **Room** page
+(the room from above with its placements and the people on the sofa). A 24 GHz radar in the bar
+counts them.
 
 The firmware is fixed and knows the bar's layout. The player, the system, the room, the readings and
 the listeners arrive from Home Assistant as data over protocol v1, built by the `domosenso_frame`
 integration (https://github.com/zerostorypoints/domosenso-frame-ha). A new system or room needs no
 firmware build.
 
-State of 0.1.1: the hardware is brought up on one bench unit (picture, touch, Wi-Fi, radar). The UI
+State of 0.2.0: the hardware is brought up on one bench unit (picture, touch, Wi-Fi, radar). The UI
 firmware runs on that unit with Home Assistant and `domosenso_frame` 0.8.0, checked without the radar
-(now playing, the System and Room pages, readings); the open points are in
-[Not yet verified on hardware](#not-yet-verified-on-hardware).
+(now playing, the System and Room pages, readings). Component drawings are checked on that unit with
+test SVG files served on the local network; no `domosenso_frame` release sends `drawing` yet. The open
+points are in [Not yet verified on hardware](#not-yet-verified-on-hardware).
 
 ## What you need
 
@@ -71,7 +73,7 @@ checks the result (skill `add-component`).
 ### 1. Add the component
 
 ```bash
-domosenso add music-bar@0.1.1
+domosenso add music-bar@0.2.0
 ```
 
 `add` writes `domosenso/music-bar.inputs.yaml` with one input, `nodes`: one entry per bar,
@@ -244,6 +246,8 @@ unit with the bar firmware:
   decides at the bench.
 - Touch thresholds (tap under 30 px, swipe from 80 px, volume drag after 12 px), the LVGL frame
   rate with the gradient background and progress, and readability from the sofa at about 4 m.
+- **Component drawings from HiFiSync.** The bar draws SVG files served on the local network; the
+  public drawing address over HTTPS and its certificate chain are not tried yet.
 - The factory image's Improv provisioning and fallback access point through the ESP32-C5
   (compiled, not flashed).
 
@@ -263,8 +267,10 @@ ASA, and moved away while that source is hot.
 - Up to 3 listeners (the LD2450's targets); an empty target reads unknown (the radar's 0, 0) and is
   no person.
 - Titles in scripts outside Latin (e.g. Japanese) draw without those glyphs.
-- The component and room drawings of HiFiSync are not used yet: the System page is text, the Room
-  page is drawn from the room's numbers.
+- Component drawings: an SVG from the HiFiSync catalog at the URL `domosenso_frame` sends per component
+  (`drawing`), fetched by the bar itself over HTTP(S), at most 64 KB, drawn into 470x400. Without a
+  URL, or when the fetch or the drawing fails, the component's page is text only. The Room page is
+  drawn by the bar from the room's numbers.
 - One Home Assistant per bar: a second one adopting the node would run every touch twice.
 - "Last played" may show the placeholder cover after a reboot of the bar or a rotation of the media
   proxy's token while the player is idle: Home Assistant's media proxy serves only the player's

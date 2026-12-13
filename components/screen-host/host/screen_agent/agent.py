@@ -8,9 +8,12 @@ from typing import Callable
 from .browser import target_url
 from .ha import Config
 from .report import TapLimiter, heartbeat_payload
-from .state import load_state, save_state
+from .state import load_restart, load_state, save_restart, save_state
 
 log = logging.getLogger(__name__)
+
+STALL_TICKS = 2       # heartbeats without a frame before the kiosk restarts
+RESTART_GAP = 600.0   # seconds between two watchdog restarts at most
 
 
 class Agent:
@@ -18,7 +21,8 @@ class Agent:
                  outputs: Callable[[], dict[str, bool]], post: Callable[[dict], None],
                  now: Callable[[], float] = time.monotonic, browser=None,
                  home: Callable[[], str | None] = lambda: None,
-                 set_brightness: Callable[[int], bool] | None = None):
+                 set_brightness: Callable[[int], bool] | None = None,
+                 wall: Callable[[], float] = time.time):
         self.cfg, self._set_power, self._outputs, self._post, self._now = cfg, set_power, outputs, post, now
         # SPEC-064 Amendment 1: the browser (screen_agent.browser.Browser) and the kiosk's own page.
         self.browser, self._home = browser, home
@@ -34,6 +38,9 @@ class Agent:
         self.wanted: str | None = None  # what HA (or the saved state) asks for
         self.output: str | None = None
         self.taps = TapLimiter(2.0)
+        # The frame watchdog: heartbeats in a row on which the lit page drew no frame.
+        self._wall = wall
+        self.stalls = 0
 
     async def apply(self, state: str) -> None:
         self.wanted = state
@@ -106,7 +113,33 @@ class Agent:
         if self.content is not None:
             await self._show(changed=False)
         await self._dim()  # a refused write is tried again
+        await self._watch_frames()
         await self.heartbeat()
+
+    async def _watch_frames(self) -> None:
+        """A lit screen whose page draws no frame shows a frozen picture (cage stopped presenting after
+        a failed DRM commit; the page and HA are fine). After `STALL_TICKS` such heartbeats the kiosk
+        restarts, at most once per `RESTART_GAP` seconds (kept in the state directory, so a restart
+        loop cannot happen across the agent's own restarts)."""
+        if self.browser is None or not self.cfg.frame_watchdog or self.screen != "on" or self.wanted != "on":
+            self.stalls = 0
+            return
+        frames = await self.browser.frames()
+        if frames is None or frames > 0:
+            self.stalls = 0
+            return
+        self.stalls += 1
+        if self.stalls < STALL_TICKS:
+            log.warning("the page drew no frame; checking again at the next heartbeat")
+            return
+        last = load_restart(self.cfg.state_file)
+        if last is not None and self._wall() - last < RESTART_GAP:
+            log.warning("the page still draws no frame; the kiosk restarted %.0f s ago, waiting", self._wall() - last)
+            return
+        save_restart(self.cfg.state_file, self._wall())
+        log.warning("the page drew no frame on %d heartbeats: restarting the kiosk", self.stalls)
+        self.stalls = 0
+        await self.browser.close()
 
     async def apply_saved(self) -> None:
         await self.apply(load_state(self.cfg.state_file))

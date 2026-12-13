@@ -117,7 +117,7 @@ test("takeover from the overview returns to the overview; the rotation waits und
   const app = appOf(hass);
   hass = play(app, hass);
   assert.equal(stepOf(app), "ambient-music");
-  assert.equal($(app, ".rotdots").hidden, true);
+  assert.equal($(app, ".pager .pg-s"), null);
   mock.timers.tick(60000);
   assert.equal(stepOf(app), "ambient-music");
   hass = stop(app, hass);
@@ -145,10 +145,10 @@ test("rotation mode: Music joins the rotation list while the player plays", () =
   stubPage("ambient-climate");
   let hass = hassOf({ rotate: "on", mode: "rotation" });
   const app = appOf(hass);
-  assert.equal($(app, ".rotdots").children.length, 2);
+  assert.equal($(app, ".pager .pg-s").children.length, 2);
   hass = play(app, hass);
   assert.equal(stepOf(app), "overview");                  // no takeover in rotation mode
-  assert.equal($(app, ".rotdots").children.length, 3);
+  assert.equal($(app, ".pager .pg-s").children.length, 3);
   mock.timers.tick(20000);
   assert.equal(stepOf(app), "climate");
   mock.timers.tick(20000);
@@ -156,7 +156,7 @@ test("rotation mode: Music joins the rotation list while the player plays", () =
   assert.ok($(app, ".amb-step .amus"));
   assert.equal($(app, ".top h1").textContent, "Music");
   hass = stop(app, hass);
-  assert.equal($(app, ".rotdots").children.length, 2);
+  assert.equal($(app, ".pager .pg-s").children.length, 2);
   assert.notEqual(stepOf(app), "music");
   assert.deepEqual(writes(hass), []);
 });

@@ -1,0 +1,113 @@
+kinds:
+  - id: demo-sensor.co2_high
+    stability: stable
+    revision: 1
+    class: condition
+    subject: room
+    severity: [warning, critical]
+    attention: glance
+    certainty: [observed]
+    facts: [{role: co2, quantity: co2}]
+    reasons: [above_limit, rising]
+    actions:
+      - {id: open, type: open, page: air}
+      - {id: ventilated, type: act, run: script.demo_sensor_ventilated, style: positive}
+    expires_after: null
+    stale_after: PT15M
+    text:
+      title_key: notice.co2_high.title
+      body_key: notice.co2_high.body
+      short_key: notice.co2_high.short
+      speech_key: notice.co2_high.speech
+      reasons_prefix: notice.co2_high.reason
+    attention_legacy: null
+
+  - id: demo-sensor.cycle_finished
+    stability: stable
+    revision: 1
+    class: event
+    subject: device
+    severity: [info]
+    attention: interrupt
+    certainty: [observed]
+    actions:
+      - {id: open, type: open, page: status}
+    expires_after: PT1H
+    stale_after: null
+    text: {title_key: notice.cycle_finished.title, body_key: notice.cycle_finished.body}
+
+  - id: demo-sensor.filter_due
+    stability: additive-only
+    revision: 1
+    class: reminder
+    subject: device
+    severity: [info, warning]
+    attention: glance
+    certainty: [observed]
+    actions:
+      - {id: open, type: open, page: status}
+    expires_after: P7D
+    text: {title_key: notice.filter_due.title, body_key: notice.filter_due.body}
+
+  - id: demo-sensor.cycle_running
+    stability: stable
+    revision: 1
+    class: activity
+    subject: device
+    severity: [info]
+    attention: silent
+    certainty: [observed]
+    stale_after: PT10M
+    text: {title_key: notice.cycle_running.title, body_key: notice.cycle_running.body}
+
+  - id: demo-sensor.air_now
+    stability: experimental
+    revision: 1
+    class: suggestion
+    subject: room
+    severity: [info]
+    attention: glance
+    certainty: [inferred]
+    facts:
+      - {role: co2, quantity: co2}
+      - {role: inside, quantity: temperature}
+    reasons: [above_limit]
+    actions:
+      - {id: open, type: open, page: air}
+    expires_after: PT30M
+    stale_after: PT15M
+    text:
+      title_key: notice.air_now.title
+      body_key: notice.air_now.body
+      reasons_prefix: notice.air_now.reason
+
+  - id: demo-sensor.sensor_stale
+    stability: experimental
+    revision: 1
+    class: condition
+    subject: device
+    severity: [warning]
+    attention: glance
+    certainty: [observed]
+    facts: [{role: state}]
+    actions:
+      - {id: open, type: open, page: status}
+    text: {title_key: notice.sensor_stale.title, body_key: notice.sensor_stale.body}
+
+  - id: demo-sensor.what_is_this
+    stability: experimental
+    revision: 1
+    class: question
+    subject: device
+    severity: [info]
+    attention: glance
+    certainty: [hypothesis]
+    facts: [{role: temperature, quantity: temperature}]
+    actions:
+      - id: kind
+        type: answer
+        options:
+          - {value: printer, label_key: notice.what_is_this.option.printer}
+          - {value: heater, label_key: notice.what_is_this.option.heater}
+    expires_after: P1D
+    text: {title_key: notice.what_is_this.title, body_key: notice.what_is_this.body}

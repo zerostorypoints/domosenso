@@ -3,6 +3,101 @@
 Newest first. One entry per change to a surface in [COMPATIBILITY.md](COMPATIBILITY.md) that a home
 has to act on; the steps are in the component's own `UPGRADE.md`.
 
+## 2026-12-12: the minimum Home Assistant version is enforced (SPEC-081)
+
+No component changes. What a home notices in the `domosenso` command:
+
+- **`deploy --apply` refuses a Home Assistant that is too old.** `deploy --plan` prints
+  `requires-ha <id> <version> target <version>` for a component that needs a newer Home Assistant than
+  the target's, and `--apply` ends `FAIL Home Assistant too old: <id>` before anything is copied when
+  it would write that component. Update Home Assistant, or restore `domosenso.lock` and the
+  component's files from git. A component that is already there and stays as it is only prints the line.
+- **An invalid option in a component's file stops the deploy.** Home Assistant writes it only to the
+  log and leaves the entity out; the deploy used to say `check_config 0 errors`. It now ends
+  `FAIL check_config: <n> errors` and puts the backup back. The same in one of the home's own files
+  prints `warning [log] Invalid config for ...` and stops nothing.
+- `add`, `update` and `status` print `requires-ha`. They do not ask Home Assistant.
+
+Update the `domosenso` command before the components: an older one does none of this.
+
+## Ramka NG reads the notices hub (SPEC-078, development)
+
+ramka 0.41.0 raises the Ramka's own three notices (`sensor.ramka_notices`: the tablet's charger, a
+contact open past its limit, the dishwasher's rinse aid) and Ramka NG reads the hub.
+
+- **With the hub** the pill, the rail dots and the attention list show the hub's notices; the list is
+  the notice centre (active, quiet, hidden), where a condition offers Later (15 minutes) and Dismiss.
+  Dismiss counts as a strike at the hub (Later does not): after the hub's `strikes` (default 3) the
+  kind is quiet for good, with no pill and no rail dot, listed in the Quiet part and under the bell,
+  until `script.domosenso_notice_set_policy` is called for the kind. While the hub's strings hold no
+  entry for `climate-air`, `plants`, `weather` or `ramka`, that component's legacy attention items stay
+  beside the hub's notices.
+- **The producers judge their owners' lists.** A room the Ramka's `air` list watches but whose home
+  room gives no `air.co2`, or a plant the Ramka lists but the plants component has no `min_moisture`
+  for, raises nothing once its owner's producer is present. Check both lists when adding the hub.
+- **Without the hub** Ramka NG is as before, except that the weather item opens the `warnings` sheet,
+  the plant item has the leaf icon, an item whose page is not available on that screen has no Show
+  button (alone in the pill it opens the list), and the list's buttons are 44 px tall.
+
+`sensor.<prefix>_attention` is unchanged. The steps: [components/ramka/UPGRADE.md](../components/ramka/UPGRADE.md).
+
+## First producers of notices (SPEC-078, development)
+
+climate-air 0.4.0, plants 0.7.0 and weather 0.4.0 each gain one sensor that carries the notices the
+component raises from its own readings and limits:
+
+- `sensor.climate_air_notices`: `climate-air.co2_high` per room whose CO2 is above
+  `input_number.climate_air_co2_poor`.
+- `sensor.plants_notices`: `plants.dry` per plant in soil whose moisture is below its `min_moisture`.
+- `sensor.weather_notices`: `weather.wind` while the wind level is `strong` or `gale`, and
+  `weather.warning` for an official warning when the home has the `warnings` input. Both stay 15
+  minutes after their cause ends; a rise in level starts the notice anew, so one dismissed at the hub
+  comes back higher.
+
+No existing entity, helper, notification or automation changes. A home without the `notices`
+component has three more sensors and nothing else; with it, `sensor.domosenso_notices` lists these
+notices. The CO2 notice uses climate-air's limit, not the Ramka's `input_number.<prefix>_air_co2_high`:
+a home that set the two apart sees the notice and the Ramka's attention entry at different readings.
+With ramka 0.41.0 and the hub, the Ramka's pill shows the notice, at climate-air's limit. A home has
+nothing to do beyond `update`.
+
+## Notices hub (SPEC-077, development)
+
+A new component, `notices`, which a home adds with `domosenso add notices`: `sensor.domosenso_notices`,
+the receipts and policy sensors, the policy helpers, `script.domosenso_notice_respond` and
+`script.domosenso_notice_set_policy`. Nothing
+produces notices until the first producers are released, so the hub shows an empty list. For a home
+that has a component with notices, `render` now writes `domosenso/notices/`,
+`packages/domosenso_notice_kinds.yaml` and `www/domosenso/notices/`. No existing entity changes.
+
+## Home notices contract (SPEC-076, development)
+
+The catalog gains optional manifest surfaces: a `notices` entry pointing at `notices.yaml`, and
+`quantity` and `subject` on entries of `provides.entities` and `consumes`, plus a `quantities/`
+vocabulary. Nothing emits or shows a notice yet; the hub and the first producers come in later
+releases. climate-air 0.3.2 only annotates its entities. A home has nothing to do beyond `update`.
+
+## 2026-12-10: the target's state in the plan, a verify that waits (SPEC-055)
+
+No component changes. What a home notices in the `domosenso` command:
+
+- **`deploy --apply` refuses a missing required input.** `deploy --plan` now prints
+  `missing-entity <input path> <entity id>` and `missing-action <input path> <action>` for an input
+  that names what the target's Home Assistant does not have, with `did-you-mean <id>` when one id
+  there has the same ending. A required one stops `--apply` with `FAIL missing entities: <n>` before
+  anything is copied, where the deploy used to go through and the feature failed after the restart.
+  Correct the inputs file, render, plan again. An optional input only prints the line.
+- **The first `verify` after a deploy can take up to 180 s longer.** It reads nothing until Home
+  Assistant reports `RUNNING` and gives an entity that is `unknown` or `unavailable` a settle window
+  (`--settle <seconds>`; by default 180 when the last deploy began less than 180 s ago, else 0).
+  `--settle 0` is the behaviour from before; `--no-wait` prints `pending` lines and ends
+  `FAIL <n> pending`. Remove wait loops written around `verify`.
+- **`rollback` waits for `RUNNING` too**, as `deploy` does: it fails with `Home Assistant did not
+  reach RUNNING within 180 s` where it used to pass on an answer from `/api/`.
+- Additive: `domosenso check-target <target>` tests a target read-only, `init --target ...` writes a
+  first target and tests it, and `schemas/report.schema.json` describes the `--json` document. A
+  `normalised url <from> -> <to>` line means: write the second value as `url:`.
+
 ## 2026-12-07: ramka 0.37.0, a pause holds the view
 
 Deprecation (SPEC-026, amendment of 2026-12-07): `script.<prefix>_paused_views` does nothing and goes
@@ -174,6 +269,13 @@ the ESPHome device files and copies a container service's files into the home on
 `service`, `firmware` and `esphome-secret` lines. `bermuda-presence` 0.2.1 and `awnings` 0.2.1 use
 them. Additive: a home needs no action ([bermuda-presence](../components/bermuda-presence/UPGRADE.md),
 [awnings](../components/awnings/UPGRADE.md)).
+
+## 2026-12-12: lights 0.6.0 needs Home Assistant 2026.12
+
+The room lights define their colour temperature in kelvin, with options Home Assistant has since
+2026.12.0. A home on an older Home Assistant stays on lights 0.5.1; `domosenso update` does not check
+`ha_min` ([components/lights/UPGRADE.md](../components/lights/UPGRADE.md)). The catalog's checks and
+`examples/home-template` move from Home Assistant 2026.9.2 to 2026.12.2 with it.
 
 ## 2026-10-22: ramka 0.2.0, optional pages and a screen size
 

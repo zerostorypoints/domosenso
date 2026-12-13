@@ -55,5 +55,12 @@
         ]
       }
     }
+  },
+  "notice": {
+    "co2_high": {
+      "title": "Hoher CO₂-Wert: {room}",
+      "body": "{room}: {value} ppm CO₂, über dem Grenzwert von {limit} ppm. Bitte lüften.",
+      "short": "{room} CO₂ {value}"
+    }
   }
 }

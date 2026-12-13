@@ -55,5 +55,12 @@
         ]
       }
     }
+  },
+  "notice": {
+    "co2_high": {
+      "title": "CO₂ is high in {room}",
+      "body": "{room}: {value} ppm CO₂, above the limit of {limit} ppm. Air the room.",
+      "short": "{room} CO₂ {value}"
+    }
   }
 }

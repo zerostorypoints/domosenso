@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "description": "Powiadomienia domu w jednym miejscu: każdy ekran pokazuje tę samą listę po uwzględnieniu zasad domu (godzin ciszy, dziennego limitu przerywających powiadomień, wyciszonych rodzajów) i odpowiedzi domowników, a odpowiedź udzielona na jednym ekranie obowiązuje na wszystkich. Nie wymaga żadnego urządzenia.",
+    "assistant": {
+      "explain": {
+        "title": "O centrum powiadomień",
+        "description": "Centrum powiadomień prowadzi jedną listę powiadomień domu dla każdego ekranu, po odpowiedziach domowników i zasadach domu: godzinach ciszy, dziennym limicie przerywających powiadomień, wyciszonych rodzajach. Metadane nie pokazują, które powiadomienia są aktywne.",
+        "examples": [
+          "Do czego służy centrum powiadomień?"
+        ]
+      }
+    }
+  }
+}

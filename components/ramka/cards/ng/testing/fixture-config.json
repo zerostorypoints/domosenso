@@ -29,6 +29,9 @@
     "frontend": "input_select.ramka_ng_wall_frontend"
   },
   "attention": "sensor.ramka_attention",
+  "notices": "sensor.domosenso_notices",
+  "notices_respond": "script.domosenso_notice_respond",
+  "notices_strings": "/local/domosenso/notices/<lang>.json",
   "weather": "weather.forecast_home",
   "rooms": [
     {

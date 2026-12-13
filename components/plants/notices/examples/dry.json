@@ -1,0 +1,27 @@
+{
+  "notice": 1,
+  "id": "plants.dry/plant:monstera",
+  "kind": "plants.dry",
+  "class": "condition",
+  "subject": {"type": "plant", "key": "monstera"},
+  "status": "active",
+  "revision": 1,
+  "since": "2026-12-10T18:40:00.123456+01:00",
+  "updated": "2026-12-10T19:05:00.004211+01:00",
+  "time": {"stale_after": "2026-12-10T19:15:00.004211+01:00"},
+  "severity": "info",
+  "attention": "glance",
+  "certainty": "observed",
+  "group": "plants.dry",
+  "text": {
+    "title_key": "notice.dry.title",
+    "body_key": "notice.dry.body",
+    "short_key": "notice.dry.short",
+    "vars": {"plant": "Monstera", "room": "Living room", "value": 12, "limit": 15}
+  },
+  "facts": [
+    {"role": "moisture", "quantity": "soil_moisture", "value": 12.0, "unit": "%", "entity": "sensor.monstera_moisture"},
+    {"role": "limit", "value": 15.0, "unit": "%", "entity": "plant.monstera"}
+  ],
+  "actions": [{"id": "open", "type": "open", "page": "plants"}]
+}

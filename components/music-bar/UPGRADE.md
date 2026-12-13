@@ -3,6 +3,17 @@
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 Each entry carries the integration and firmware pairing of its version.
 
+## 0.2.0: component drawings
+
+The System page shows each component's drawing beside its name and readings (SPEC-063, "Component
+drawings"): an SVG from the HiFiSync catalog, fetched by the bar from the URL Home Assistant sends
+per component (`drawing`) and drawn with LVGL's ThorVG. The firmware grows by about 500 KB.
+
+A home on 0.1.x updates the device file's packages to `music-bar/0.2.0` and flashes over the air;
+nothing else changes. The drawings appear once `domosenso_frame` sends `drawing`, which needs the
+HiFiSync catalog's drawings; until then, and for a component without one, the page stays text only.
+The bar needs to reach the drawings' host (the internet for HiFiSync).
+
 ## 0.1.1: domosenso_frame 0.8.0
 
 No firmware change. The bar's Home Assistant side is in `domosenso_frame` 0.8.0: the 0.7.0 release,
@@ -35,6 +46,7 @@ number. Keep both on a pair from this table; a mismatch shows "Update the integr
 
 | music-bar (firmware) | protocol | domosenso_frame |
 |---|---|---|
+| 0.2.0 | v1 | 0.8.0 (drawings: the release that sends `drawing`) |
 | 0.1.1 | v1 | 0.8.0 |
 | 0.1.0 | v1 | 0.8.0 (0.7.0 has no bar) |
 

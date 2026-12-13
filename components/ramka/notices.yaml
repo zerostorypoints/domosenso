@@ -1,0 +1,62 @@
+# The notices the Ramka raises itself (SPEC-076, SPEC-078), from its Ramka NG attention rules. The
+# producer is sensor.ramka_notices in the package, in the trigger block of sensor.<prefix>_attention;
+# the hub (components/notices) reads it. CO2, plants and weather are raised by their own components.
+kinds:
+  # The tablet without a charger, or under 20 %, for 30 minutes (the charger_failed alert's rule).
+  - id: ramka.charger
+    stability: experimental
+    revision: 1
+    class: condition
+    subject: device
+    severity: [warning]
+    attention: glance
+    certainty: [observed]
+    facts:
+      - {role: battery}
+      - {role: charger}
+    actions:
+      - {id: open, type: open, page: status}
+    stale_after: PT10M
+    text:
+      title_key: notice.charger.title
+      body_key: notice.charger.body
+      short_key: notice.charger.short
+    attention_legacy: null
+  # A status contact with open_limit, open that many minutes; the subject is its object id.
+  - id: ramka.contact_open
+    stability: experimental
+    revision: 1
+    class: condition
+    subject: device
+    severity: [info]
+    attention: glance
+    certainty: [observed]
+    facts:
+      - {role: state}
+    actions:
+      - {id: open, type: open, page: status}
+    stale_after: PT10M
+    text:
+      title_key: notice.contact_open.title
+      body_key: notice.contact_open.body
+      short_key: notice.contact_open.short
+    attention_legacy: null
+  # The dishwasher finished with its rinse aid low (only with a rinse_aid entity).
+  - id: ramka.dishwasher_rinse_aid
+    stability: experimental
+    revision: 1
+    class: condition
+    subject: device
+    severity: [info]
+    attention: glance
+    certainty: [observed]
+    facts:
+      - {role: state}
+    actions:
+      - {id: open, type: open, page: status}
+    stale_after: PT10M
+    text:
+      title_key: notice.dishwasher_rinse_aid.title
+      body_key: notice.dishwasher_rinse_aid.body
+      short_key: notice.dishwasher_rinse_aid.short
+    attention_legacy: null

@@ -24,15 +24,15 @@
     },
     {
       "id": "climate-air",
-      "version": "0.3.1"
+      "version": "0.4.1"
     },
     {
       "id": "plants",
-      "version": "0.6.0"
+      "version": "0.7.0"
     },
     {
       "id": "ramka",
-      "version": "0.39.2"
+      "version": "0.41.0"
     },
     {
       "id": "gate-remote",

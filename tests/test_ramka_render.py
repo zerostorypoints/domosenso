@@ -396,6 +396,8 @@ def test_prefix_names_every_helper(tmp_path):
     for block in package["template"]:
         for entities in template_entities(block):
             for entity in entities:
+                if entity["unique_id"] == "ramka_notices":
+                    continue  # the notices hub's carrier, sensor.<component id>_notices (SPEC-077, SPEC-078)
                 assert entity["unique_id"].startswith("hall_frame_")
                 assert entity["default_entity_id"].split(".")[1].startswith("hall_frame_")
 

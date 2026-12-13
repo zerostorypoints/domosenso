@@ -16,6 +16,7 @@ from pathlib import Path
 
 import yaml
 
+from domosenso_cli import notices_index
 from domosenso_cli.errors import DomosensoError
 from domosenso_cli.home import HomeConfig
 from domosenso_cli.lock import Lock
@@ -52,7 +53,7 @@ _SKIP_DIRS = {"www", ".storage", "custom_components", "deps", "tts", "blueprints
 class Rule:
     kind: str  # one of KINDS
     pattern: str
-    source: str  # the rule file as domosenso.yaml names it, or "component <id>"
+    source: str  # the rule file as domosenso.yaml names it, "component <id>", or "notices index"
 
 
 @dataclass
@@ -201,12 +202,20 @@ def _managed_paths(lock: Lock, home: HomeConfig | None = None) -> dict[str, str]
     return found
 
 
+def _own_packages(home: HomeConfig) -> dict[str, str]:
+    """The packages the command writes itself that may carry a `recorder:` block, relative to the home
+    root -> the source their rules name: the index of notice kinds (SPEC-077)."""
+    return {(home.config_dir / notices_index.PACKAGE).relative_to(home.root).as_posix(): "notices index"}
+
+
 def managed_rules(home: HomeConfig, lock: Lock) -> tuple[list[Rule], dict[str, str]]:
-    """The `recorder: exclude:` lists the components' managed packages already ship, each Rule's source
-    `component <id>`; and the recorder scalars they set, scalar -> component."""
+    """The `recorder: exclude:` lists the components' managed packages and the command's own packages
+    already ship, each Rule's source `component <id>` or the package's name; and the recorder scalars the
+    components set, scalar -> component."""
     rules: list[Rule] = []
     scalars: dict[str, str] = {}
-    for rel, cid in sorted(_managed_paths(lock, home).items()):
+    sources = {rel: f"component {cid}" for rel, cid in _managed_paths(lock, home).items()} | _own_packages(home)
+    for rel, source in sorted(sources.items()):
         path = home.root / rel
         if path.suffix != ".yaml" or not path.is_file():
             continue
@@ -215,8 +224,9 @@ def managed_rules(home: HomeConfig, lock: Lock) -> tuple[list[Rule], dict[str, s
         if not isinstance(block, dict):
             continue
         for kind in KINDS:
-            rules += [Rule(kind, pattern, f"component {cid}") for pattern in (block.get("exclude") or {}).get(kind) or []]
-        scalars.update({key: cid for key in SCALARS if key in block})
+            rules += [Rule(kind, pattern, source) for pattern in (block.get("exclude") or {}).get(kind) or []]
+        if source.startswith("component "):
+            scalars.update({key: source.removeprefix("component ") for key in SCALARS if key in block})
     return rules, scalars
 
 
@@ -296,10 +306,10 @@ def check(home: HomeConfig, lock: Lock, policy: Policy) -> list[tuple[str, ...]]
     """The static checks of SPEC-071 B. Returns the `dup` report lines; raises DomosensoError naming every
     offender of the first failing check."""
     managed = _managed_paths(lock, home)
-    own_package = (home.config_dir / PACKAGE).relative_to(home.root).as_posix()
+    own_packages = {(home.config_dir / PACKAGE).relative_to(home.root).as_posix(), *_own_packages(home)}
     hand = [path.relative_to(home.root).as_posix() for path in _config_files(home)
             if path.relative_to(home.root).as_posix() not in managed
-            and path.relative_to(home.root).as_posix() != own_package
+            and path.relative_to(home.root).as_posix() not in own_packages
             and isinstance(data := _read_yaml(path), dict) and "recorder" in data]
     if hand:
         raise DomosensoError(f"recorder: configured by hand in {', '.join(hand)}: move it into the rule files")

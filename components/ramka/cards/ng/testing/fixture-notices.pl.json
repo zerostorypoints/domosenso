@@ -1,0 +1,50 @@
+{
+  "climate-air": {
+    "notice.co2_high.body": "{room}: {value} ppm CO₂, powyżej limitu {limit} ppm. Przewietrz pomieszczenie.",
+    "notice.co2_high.short": "{room} CO₂ {value}",
+    "notice.co2_high.title": "Wysokie stężenie CO₂: {room}"
+  },
+  "plants": {
+    "notice.dry.body": "{plant} ({room}): wilgotność gleby {value} %, poniżej minimum {limit} %. Podlej roślinę.",
+    "notice.dry.short": "{plant} {value} %",
+    "notice.dry.title": "{plant} wymaga podlania"
+  },
+  "ramka": {
+    "notice.charger.body": "Od 30 minut tablet nie ma podłączonej ładowarki albo jego bateria ma mniej niż 20 %. Bateria {battery} %.",
+    "notice.charger.short": "Ładowarka, {battery} %",
+    "notice.charger.title": "Tablet się nie ładuje",
+    "notice.contact_open.body": "{name}: otwarte od ponad {minutes} min.",
+    "notice.contact_open.short": "Otwarte: {name}",
+    "notice.contact_open.title": "Otwarte: {name}",
+    "notice.dishwasher_rinse_aid.body": "Naczynia są gotowe, a w zmywarce jest mało nabłyszczacza. Uzupełnij go.",
+    "notice.dishwasher_rinse_aid.short": "Mało nabłyszczacza",
+    "notice.dishwasher_rinse_aid.title": "Mało nabłyszczacza"
+  },
+  "watchdog": {
+    "notice.battery_low.body": "{device}: bateria {value} %, poniżej {limit} %. Wymień ją albo naładuj.",
+    "notice.battery_low.short": "{device} bateria {value} %",
+    "notice.battery_low.title": "{device}: słaba bateria",
+    "notice.silent.body": "{device}: {count} odczytów nie przyszło dłużej, niż powinno.",
+    "notice.silent.short": "{device} bez odczytów",
+    "notice.silent.title": "{device} przestało podawać odczyty",
+    "notice.unavailable.body": "{device}: {count} encji jest niedostępnych dłużej niż {hours} h.",
+    "notice.unavailable.short": "{device} niedostępne",
+    "notice.unavailable.title": "{device} jest niedostępne",
+    "notice.watched.body": "{label}: {entity} ma stan {state}.",
+    "notice.watched.short": "{label}",
+    "notice.watched.title": "{label}"
+  },
+  "weather": {
+    "notice.warning.because.orange": "Ostrzeżenie pomarańczowe",
+    "notice.warning.because.red": "Ostrzeżenie czerwone",
+    "notice.warning.because.yellow": "Ostrzeżenie żółte",
+    "notice.warning.body": "Oficjalne ostrzeżenie pogodowe: {event}.",
+    "notice.warning.short": "{event}",
+    "notice.warning.title": "{event}",
+    "notice.wind.because.gale": "Wichura",
+    "notice.wind.because.strong": "Silny wiatr",
+    "notice.wind.body": "Wiatr, licząc porywy, osiąga {value} km/h.",
+    "notice.wind.short": "Wiatr {value} km/h",
+    "notice.wind.title": "Wiatr {value} km/h"
+  }
+}

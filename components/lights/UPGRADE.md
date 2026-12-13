@@ -2,6 +2,30 @@
 
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 
+## 0.6.0 (2026-12-12): room lights define colour temperature in kelvin; needs Home Assistant 2026.12
+
+The room lights (`light.room_<id>`) are rendered with `temperature_kelvin`, `min_kelvin` and
+`max_kelvin` instead of `temperature`, `max_mireds` and `min_mireds`. Home Assistant 2026.12
+deprecates the mired options, raises a repair per room light ("Template light entity uses deprecated
+options in mireds") and stops accepting them in 2027.6.0. Entity ids, inputs and commands are
+unchanged. The reported values are now the group's own: the detour over mireds had rounded them by a
+few kelvin.
+
+**Minimum Home Assistant: 2026.12.0**, the first release with these options
+([home-assistant/core#193273](https://github.com/home-assistant/core/pull/193273)). On an older one
+(checked: 2026.11.3) every `light.room_<id>` is missing after the start, the rest of the package
+loads, and the log says `'temperature_kelvin' is an invalid option for 'template'`.
+
+### What a home does
+
+- **On Home Assistant 2026.12 or newer:** `domosenso update lights`, then stage and deploy as usual.
+  After the template entities reload the repairs are gone.
+- **On an older Home Assistant: stay on lights 0.5.1.** Nothing in the tools stops the
+  update: `domosenso update` does not read `ha_min`, and `domosenso deploy` does not count this
+  error of `check_config`. Leave lights out of the update, or name the version:
+  `domosenso update lights --to 0.5.1`. Update Home Assistant first, then lights. 0.5.1 keeps working
+  on 2026.12, with the repairs, until 2027.6.0.
+- **Going back** to a Home Assistant older than 2026.12: return to lights 0.5.1 first.
 
 ## 0.5.1 (2026-11-21): lit readings stay out of the ambient median
 

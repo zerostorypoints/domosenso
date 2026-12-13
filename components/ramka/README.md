@@ -115,6 +115,9 @@ after a change: without it the index still rebuilds at start and every 15 minute
   charger type reads `none` or the battery is under 20 % for 30 minutes.
 - The Companion app has no camera or microphone; a camera needs another app (the free IP Webcam
   serves only while it is on screen).
+- **Lux behind glass is low.** The tested tablet's light sensor reads 0–1 in the dark, 2–6 under
+  lamps and 5–12 in daylight (0.2.2–0.3.0, Home Assistant 2026.9.2). A 50 lux "daylight" threshold
+  never fires.
 - The tested tablet is 1100 × 720 CSS pixels at device pixel ratio 2 (`devices/tcl-9469x.yaml`). Judge a
   layout from screenshots at that size on staging; a desktop browser pane is not a faithful tablet.
 - **Screen sizes (0.2.0).** The `screen` input takes the tablet's CSS viewport from `domosenso probe`.
@@ -890,6 +893,57 @@ pages with an item. Sources:
 
 Coral is used for these and for nothing else.
 
+### Notices (0.41.0)
+
+The Ramka raises three kinds of home notice (SPEC-076, SPEC-078), declared in `notices.yaml`; the
+notices hub (component `notices`) reads them from `sensor.ramka_notices`. The entity id is the hub's
+carrier, `sensor.<component id>_notices`, whatever the home's `prefix`. Only the Ramka's own sources
+become notices; the CO₂ in a room, a dry plant and the weather are raised by `climate-air`, `plants`
+and `weather` from their own limits.
+
+| kind | rule | subject | severity | text vars | facts |
+|---|---|---|---|---|---|
+| `ramka.charger` | the `charger` item: no charger or under 20 %, after 30 minutes | device `tablet` | warning | `battery` | `battery`, `charger` (states of the tablet's sensors) |
+| `ramka.contact_open` | a `contact_<id>` item: a `status.contacts` item with `open_limit`, open that many minutes | device, the contact's object id | info | `name`, `minutes` | `state` (the contact) |
+| `ramka.dishwasher_rinse_aid` | the `dishwasher` item: finished, its `rinse_aid` entity low | device `dishwasher` | info | none | `state` (the rinse aid entity) |
+
+- Every notice is at attention `glance` and opens the Status page (`open` action, page `status`).
+- With `ng` the producer sits in the trigger block of `sensor.<p>_attention` and runs the same rules
+  with the same delays, so a notice's `since` is its attention item's and it shows when the item
+  does. It keeps the start of each cause in its attribute `started` (notice id: time), read back
+  through `this`; a restored entry counts only when it is a time with a time zone that parses,
+  otherwise the evaluation's time. A notice whose cause ended leaves the list and its entry goes.
+- Each evaluation (on start, every minute, and when a source of the attention sensor changes) sets
+  `updated`; `stale_after` is ten minutes later.
+- A contact's label is the home's text and stays text: it cannot open a template.
+- Without `ng` there are no attention rules: the sensor is still rendered, with an empty list, so
+  the hub does not report it missing.
+- `sensor.<p>_attention` is unchanged and keeps serving homes without the hub.
+- With the hub, Ramka NG's pill, rail dots and attention list read the hub (config keys `notices`,
+  `notices_respond`, `notices_strings`): the list becomes the notice centre with active, quiet and
+  hidden notices, and a condition offers Later (the hub's 15-minute snooze) and Dismiss. A line names
+  its reasons (`because`, translated). A response the hub rejects or does not show within 30 seconds
+  gives the line its buttons back and says so in a toast.
+- Dismiss counts as a strike at the hub (as does `not_useful`; Later does not). When a kind's strikes
+  reach the hub's `strikes` input (default 3), the kind is `silent` for good: its notices no longer
+  light the pill or a rail dot and stand in the centre's Quiet part, under the bell when no pill shows,
+  until `script.domosenso_notice_set_policy` is called for the kind, which clears its strikes. A
+  `critical` notice is not lowered by strikes (`components/notices/README.md`).
+- While the hub's strings hold no entry for the component that owns a family of legacy items, those
+  items stay in hub mode, after the hub's notices and without Later or Dismiss: the CO₂ items
+  (`climate-air`), the plant items (`plants`), the weather item (`weather`), the charger, contact and
+  dishwasher items (`ramka`).
+- The producers judge their owners' lists: a room the Ramka's `air` list watches but whose home room
+  gives no `air.co2`, or a plant the Ramka lists but the plants component has no `min_moisture` for,
+  raises nothing once its owner's producer is present. Check both lists when adding the hub.
+- Without the hub, Ramka NG changes only here: the weather attention item opens the `warnings` sheet
+  (the wind level, then the official warnings), which it named before and nothing registered; the
+  plant item's icon is the leaf, not the alert triangle; an item whose page is not available on that
+  screen has no Show button, and alone in the pill it opens the list; the list's buttons are 44 px tall
+  (they were about 43).
+- During the weather producer's 15-minute hold the `warnings` sheet, with neither a wind line nor a
+  warning, shows the hub's weather notices (title and body).
+
 ### Photos
 
 Ramka NG shows today's photo series: the picker (`photo_dir`, the albums on the settings dashboard),
@@ -1144,6 +1198,11 @@ The links come from `shell/domosenso_catalog.json`, which ships with the Ramka
   shows its lights and covers, and that has no doors, power or locks to list, gains nothing from it
   in the rotation.
 
+- **The `off` view is a black page that ignores taps** (seen on 0.2.2–0.3.0, Home Assistant
+  2026.9.2; the dashboard's tap rule still covers only `ambient`, `controls` and `calendar`). The
+  radar's presence wakes it. With no radar behind the `radar` input, the tablet's power button is
+  the only way to light the screen, and the page stays black until the home's stand-in for the radar
+  reports presence ([#54](https://github.com/zerostorypoints/domosenso/issues/54)).
 - **`off_delay_s`**: the radar loses people who sit still, so a short delay sends the screen off
   and back on many times a day. In the first home 120 s gave 40 to 50 such offs a day; 300 s cut
   the short offs by 40 % and the median ambient stretch went from 2.3 to 9.6 minutes.

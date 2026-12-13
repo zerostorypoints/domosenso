@@ -1,0 +1,29 @@
+{
+  "notice": 1,
+  "id": "demo-sensor.air_now/room:living_room",
+  "occurrence": null,
+  "kind": "demo-sensor.air_now",
+  "class": "suggestion",
+  "subject": {"type": "room", "key": "living_room"},
+  "status": "active",
+  "revision": 1,
+  "realert": false,
+  "supersedes": [],
+  "since": "2026-12-10T19:05:00+01:00",
+  "updated": "2026-12-10T19:05:00+01:00",
+  "time": {"due": null, "expires": "2026-12-10T19:35:00+01:00", "stale_after": "2026-12-10T19:20:00+01:00"},
+  "severity": "info",
+  "attention": "glance",
+  "certainty": "inferred",
+  "text": {"title_key": "notice.air_now.title", "body_key": "notice.air_now.body", "vars": {"room": "Living room"}},
+  "icon": "air",
+  "facts": [
+    {"role": "co2", "quantity": "co2", "value": 1420, "unit": "ppm", "at": "2026-12-10T19:05:00+01:00"},
+    {"role": "inside", "quantity": "temperature", "value": 23.5, "unit": "C", "at": "2026-12-10T19:05:00+01:00"}
+  ],
+  "because": ["above_limit"],
+  "progress": null,
+  "actions": [{"id": "open", "type": "open", "page": "air"}],
+  "relevance": 0.8,
+  "audience": {"room": "living_room"}
+}

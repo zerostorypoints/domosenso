@@ -258,3 +258,15 @@ test("eq: a dynamics.eq that is not a mapping resolves to the six defaults, with
     assert.ok(Object.values(r.dynamics.eq).every((v) => Number.isFinite(v)));
   }
 });
+
+test("resolveOptions reads the band offsets from the offset entity (SPEC-082 1b)", () => {
+  const bands = Array.from({ length: 31 }, (_, i) => i / 10);
+  const c = entityCfg({ source: { kind: "spectrum", entity: "sensor.s", offset: "sensor.o" } });
+  const r = resolveOptions(c, { "sensor.o": { state: "123.5", attributes: { band_offsets: bands } } }, KINDS);
+  assert.equal(r.source.offset, 123.5);
+  assert.deepEqual(r.source.band_offsets, bands);
+  const short = resolveOptions(c, { "sensor.o": { state: "123.5", attributes: { band_offsets: [1, 2] } } }, KINDS);
+  assert.equal(short.source.band_offsets, null, "a wrong count adds nothing");
+  const none = resolveOptions(c, { "sensor.o": { state: "123.5", attributes: {} } }, KINDS);
+  assert.equal(none.source.band_offsets, null);
+});

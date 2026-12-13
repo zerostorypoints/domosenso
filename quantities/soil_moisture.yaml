@@ -1,0 +1,8 @@
+id: soil_moisture
+units: ['%']
+device_class: moisture
+index: false
+names:
+  en: Soil moisture
+  de: Bodenfeuchtigkeit
+  pl: Wilgotność gleby

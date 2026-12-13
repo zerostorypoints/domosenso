@@ -3,9 +3,9 @@
   "components": [
     {
       "id": "audio-sensor",
-      "version": "0.5.0",
-      "tag": "audio-sensor/0.5.0",
-      "commit": "10b863238b9d89208a60a6e3d9bd959d47a0f083",
+      "version": "0.6.0",
+      "tag": "audio-sensor/0.6.0",
+      "commit": "d3e91d1172843f55bc6660b4d9ea024544c3d1de",
       "limitations": [
         "The ESP32-S3 IM73D122 assembly has offline bench evidence for sound response, 31 spectrum bands and its OLED. No deployed-home or calibrated SPL/20 Hz accuracy claim is made.",
         "Actual Home Assistant metadata and direct octave-entity updates on the new PDM assembly still need runtime acceptance."
@@ -60,9 +60,9 @@
     },
     {
       "id": "climate-air",
-      "version": "0.3.1",
-      "tag": "climate-air/0.3.1",
-      "commit": "ba7e298f44abc806b31aa450f2a2433f3a44a3cb",
+      "version": "0.4.1",
+      "tag": "climate-air/0.4.1",
+      "commit": "7cc740ffb2c20a3106f4c5ef5646afbc006237b6",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ]
@@ -89,9 +89,9 @@
     },
     {
       "id": "knob",
-      "version": "0.1.0",
-      "tag": "knob/0.1.0",
-      "commit": "24187aa85769f4dadb6018a3eb9414bf31823622",
+      "version": "0.2.0",
+      "tag": "knob/0.2.0",
+      "commit": "7cc740ffb2c20a3106f4c5ef5646afbc006237b6",
       "limitations": [
         "Run with one knob in one home, on Home Assistant 2026.9.2 and ESPHome 2026.9.1; the component records no field-tested home yet. The latency from a detent to the player has not been measured.",
         "Needs the separate domosenso_knob integration from https://github.com/docere-priv/domosenso-knob, which pairs with this firmware by protocol v1. That repository has no release tag yet, so HACS installs its default branch.",
@@ -100,9 +100,9 @@
     },
     {
       "id": "lights",
-      "version": "0.5.1",
-      "tag": "lights/0.5.1",
-      "commit": "4a4c04ca3a286a51df07b70eb29cebcb4bd14c25",
+      "version": "0.6.0",
+      "tag": "lights/0.6.0",
+      "commit": "25d746ff51bfce70a2be8a690e820388a690532f",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ]
@@ -130,9 +130,9 @@
     },
     {
       "id": "music-bar",
-      "version": "0.1.1",
-      "tag": "music-bar/0.1.1",
-      "commit": "cd3a2bcbb00b439ad3445595b5f16a2e6781bcfb",
+      "version": "0.2.0",
+      "tag": "music-bar/0.2.0",
+      "commit": "ea8916b32da57da755ce92fb55ccb9dc5e225026",
       "limitations": [
         "The ESP32-P4 board, display, touch, Wi-Fi and radar have bench evidence. Firmware compilation and protocol checks do not establish full UI acceptance on the hardware.",
         "This release is for the ESP32-P4-NANO-WIFI6-DB and the SpotPear 8.8-inch DSI TOUCH A panel. It was checked with ESPHome 2026.11.2 and DomoSenso Frame integration 0.7.0.",
@@ -141,9 +141,9 @@
     },
     {
       "id": "plants",
-      "version": "0.6.0",
-      "tag": "plants/0.6.0",
-      "commit": "d9da47444ed0db3a8f1f9a317234e7bbf6df8664",
+      "version": "0.7.0",
+      "tag": "plants/0.7.0",
+      "commit": "142695e73d91f8696877670abb44eca0b87b5e01",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ]
@@ -160,9 +160,9 @@
     },
     {
       "id": "ramka",
-      "version": "0.39.2",
-      "tag": "ramka/0.39.2",
-      "commit": "e68467d075d87efbbf65794180635e5b86547b04",
+      "version": "0.41.0",
+      "tag": "ramka/0.41.0",
+      "commit": "c9c933d24103479934a7a71a93c44001ac05d9db",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ]
@@ -201,10 +201,21 @@
       ]
     },
     {
+      "id": "watchdog",
+      "version": "0.1.0",
+      "tag": "watchdog/0.1.0",
+      "commit": "f7063be116adde39a6d41784cc475a8666a99a9a",
+      "limitations": [
+        "Not field-tested: no home is recorded yet; checked on Home Assistant 2026.9.2. Its four notice kinds are experimental (revision 1) and can still change.",
+        "Shows nothing on its own: it needs the notices hub, component notices 0.1.0, which has no page on this site yet. Ramka NG reads the hub from Ramka 0.41.0.",
+        "Not covered: an integration that failed to set up or a Repairs issue (templates cannot read config entry states), a binary battery sensor, and notifications off the wall, which the hub’s policy decides. A sensor that went silent shortly before a restart and was not yet remembered is judged from the start, so frequent restarts delay its notice."
+      ]
+    },
+    {
       "id": "weather",
-      "version": "0.3.0",
-      "tag": "weather/0.3.0",
-      "commit": "4c8c5418b9904e9d2de3d5b986eba2eca8edcc2e",
+      "version": "0.4.0",
+      "tag": "weather/0.4.0",
+      "commit": "142695e73d91f8696877670abb44eca0b87b5e01",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ]

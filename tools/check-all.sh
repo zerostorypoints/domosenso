@@ -95,6 +95,7 @@ step "Home Assistant image" ha_image
 # Home staging first: it is the longest, the others fill the remaining slots.
 background "home staging runtime" uv run tools/home-staging-check.py
 background "lights presence behaviour" uv run tools/lights-presence-check.py
+background "notices hub behaviour" uv run tools/notices-hub-check.py
 background "Ramka startup screen runtime" tools/check-ramka-startup.sh
 background "BLE reception recorder runtime" tools/ble-reception-check.sh
 for manifest in components/*/component.yaml; do

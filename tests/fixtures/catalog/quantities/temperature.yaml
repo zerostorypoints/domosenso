@@ -1,0 +1,8 @@
+id: temperature
+units: [°C, °F]
+device_class: temperature
+index: false
+names:
+  en: Temperature
+  de: Temperatur
+  pl: Temperatura

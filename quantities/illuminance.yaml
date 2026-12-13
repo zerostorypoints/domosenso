@@ -1,0 +1,8 @@
+id: illuminance
+units: [lx]
+device_class: illuminance
+index: false
+names:
+  en: Illuminance
+  de: Beleuchtungsstärke
+  pl: Natężenie oświetlenia

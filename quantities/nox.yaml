@@ -1,0 +1,8 @@
+id: nox
+units: [index]
+device_class: null
+index: true
+names:
+  en: NOx index
+  de: NOx-Index
+  pl: Indeks NOx

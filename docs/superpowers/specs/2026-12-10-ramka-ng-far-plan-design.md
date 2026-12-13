@@ -76,3 +76,15 @@ the page's own SVGs). A balcony is a room like any other: its own sensor, in the
 The owner found the rounded tiles cartoonish and chose a line plan: no tiles, no fills, no rounded
 corners; each room's walls as a thin line in `--muted`, straight and square. The glow, the type, the
 layouts (stacked, one line, value alone) and the marks of Amendment 1 stay.
+
+## Amendment 3 (2026-12-10)
+
+The owner: the plan "is not really the one used on floor plan. Windows are missing, some rooms do
+not have doors ... adapt the floor plan to the vibe of Ramka NG, but do not fundamentally change it".
+So the screen draws the floorplan card's own plan, unchanged in its geometry: not straightened; every
+room; its doors (hinged with their swing, sliding with their track), windows (panes and sash),
+doorways and fixed glass, as the card draws them; the walls inside an open space dashed. Only the
+style is Ramka NG's: walls in --muted, a door or window open by its sensor in --out, the glows, type
+and marks of Amendments 1 and 2. A window without a sensor of its own, in a room none of whose
+windows has one, shows open by its area's window sensor. The openings' geometry is a copy of the
+floorplan card's (`widgets/plan-openings.js`): Ramka cannot import another component's files.

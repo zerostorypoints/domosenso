@@ -1,0 +1,27 @@
+{
+  "notice": 1,
+  "id": "climate-air.co2_high/room:living_room",
+  "kind": "climate-air.co2_high",
+  "class": "condition",
+  "subject": {"type": "room", "key": "living_room"},
+  "status": "active",
+  "revision": 1,
+  "since": "2026-12-10T18:40:00.123456+01:00",
+  "updated": "2026-12-10T19:05:00.004211+01:00",
+  "time": {"stale_after": "2026-12-10T19:15:00.004211+01:00"},
+  "severity": "warning",
+  "attention": "glance",
+  "certainty": "observed",
+  "group": "climate-air.co2_high",
+  "text": {
+    "title_key": "notice.co2_high.title",
+    "body_key": "notice.co2_high.body",
+    "short_key": "notice.co2_high.short",
+    "vars": {"room": "Living room", "value": 1420, "limit": 1200}
+  },
+  "facts": [
+    {"role": "co2", "quantity": "co2", "value": 1420.0, "unit": "ppm", "entity": "sensor.living_room_co2"},
+    {"role": "limit", "value": 1200.0, "unit": "ppm", "entity": "input_number.climate_air_co2_poor"}
+  ],
+  "actions": [{"id": "open", "type": "open", "page": "air"}]
+}

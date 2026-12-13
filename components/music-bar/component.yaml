@@ -4,7 +4,7 @@
 # player, the system, the room, the readings and the listeners arrive from Home Assistant as data
 # (protocol v1), built by the domosenso_frame integration. SPEC-063.
 id: music-bar
-version: 0.1.1
+version: 0.2.0
 summary: A 1920x480 touch bar by the stereo that shows what plays, the HiFiSync system and room and the people on the sofa, its content from Home Assistant
 description_key: meta.description
 photo: null

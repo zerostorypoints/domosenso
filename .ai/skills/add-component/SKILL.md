@@ -206,11 +206,12 @@ write, name all three and that the board's vendor firmware is replaced as a whol
   mode (power switch off, hold BOOT, switch on, release); the 16 MB factory backup with `esptool
   read-flash` (keep it outside every repository); the factory image over USB from a catalog
   checkout at the tag (`uvx --from esphome==<tested> esphome run
-  components/knob/esphome/knob.factory.yaml --device <port>`); Wi-Fi through Improv
-  (web.esphome.io) or the knob's access point; then **at once** the device file over the air
-  (`uvx esphome@<tested> run <name>.yaml --device knob-<mac>.local`), because the factory image
-  has an open access point and OTA without a password. You run `config` and `compile` of the
-  device file; the flashes are theirs.
+  components/knob/esphome/knob.factory.yaml --device <port>`); then **at once** the device file,
+  over USB too (`uvx esphome@<tested> run <name>.yaml --device <port>`), because the factory image
+  has an open access point and OTA without a password. Over the air ESPHome refuses this flash: the
+  device file encrypts OTA and the factory image offers no key. After each USB flash they switch the
+  board off and on, without BOOT: it stays in download mode, dark, until then. Later versions go
+  over the air. You run `config` and `compile` of the device file; the flashes are theirs.
 - **Adoption:** Settings → Devices & services → Discovered → ESPHome, with the API key. *Allow the
   device to perform Home Assistant actions* is **not** needed: tell them to leave it off.
 - **Integration:** HACS → Custom repositories → `https://github.com/docere-priv/domosenso-knob`,
@@ -255,6 +256,11 @@ domosenso snapshot production --out .domosenso/snap/before-<id>.json   # if not 
 domosenso deploy production --apply --confirm <hash>
 domosenso verify production --baseline .domosenso/snap/before-<id>.json
 ```
+
+`verify` waits until Home Assistant is `RUNNING` and gives entities that are `unknown` or
+`unavailable` right after the deploy up to 180 s to come back (`wait running <seconds>`,
+`settled <n> after <seconds>`), so run it once and read its last line: a `FAIL` is a failure, not
+the restart. `--no-wait` reports such entities as `pending <part> <id>` and ends `FAIL <n> pending`.
 
 Then check what the component provides, read-only: each applicable entity of `provides` exists and
 has a state, and container state comes through (the bridge's first frame, the broker's clients).

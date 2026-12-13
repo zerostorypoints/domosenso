@@ -27,6 +27,7 @@ from domosenso_cli.errors import DomosensoError
 from domosenso_cli.home import ComponentEntry, HomeConfig
 from domosenso_cli.home_inputs import load_home_inputs
 from domosenso_cli.lock import FileRecord, Lock
+from notices import home_file_text
 from domosenso_render import LANG_SUFFIX, RenderError, render_component, render_device_files
 
 CACHE_DIR = Path(".domosenso") / "cache"
@@ -246,6 +247,14 @@ def plan_outputs(
                         add(_instance_destination(rendered), text, f"templates/{name}", "instance")
                     else:
                         add(_template_destination(entry, key, lang), content, f"templates/{name}")
+
+    if "notices" in manifest:
+        # JSON has no comment line for a stamp; the lock's sha256 record is what tracks it
+        try:
+            notices_text = home_file_text(component_dir, manifest)
+        except ValueError as exc:
+            raise DomosensoError(f"{cid}: {exc}") from exc
+        add(f"domosenso/notices/{cid}.json", notices_text.encode("utf-8"), manifest["notices"]["definition"])
 
     target = install_dir(manifest)
     if target:

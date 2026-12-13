@@ -10,7 +10,7 @@ from pathlib import Path
 import websockets
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "components" / "screen-host" / "host"))
-from screen_agent.browser import Browser, content_path, read_kiosk_url, target_url
+from screen_agent.browser import FRAMES_JS, Browser, content_path, read_kiosk_url, target_url
 
 BASE = "http://ha.local:8123"
 HOME = "http://ha.local:8123/screen-host-test/0?kiosk"
@@ -94,8 +94,9 @@ def test_read_kiosk_url_quoted_and_missing(tmp_path):
 class FakeDevTools:
     """/json/list over HTTP and one page's websocket, as Chromium serves them."""
 
-    def __init__(self, url="about:blank"):
+    def __init__(self, url="about:blank", frames=60):
         self.url, self.navigations, self.ws_server = url, [], None
+        self.frames, self.evaluated, self.closed = frames, [], 0
 
     async def start(self):
         self.ws_server = await websockets.serve(self._page, "127.0.0.1", 0)
@@ -104,13 +105,16 @@ class FakeDevTools:
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
-                if self.path != "/json/list":
+                if self.path == "/json/version":
+                    body = json.dumps({"webSocketDebuggerUrl": f"ws://127.0.0.1:{ws_port}/devtools/browser/b"}).encode()
+                elif self.path == "/json/list":
+                    body = json.dumps([
+                        {"type": "service_worker", "url": "http://x/sw.js", "webSocketDebuggerUrl": "ws://nowhere"},
+                        {"type": "page", "url": fake.url, "webSocketDebuggerUrl": f"ws://127.0.0.1:{ws_port}/devtools/page/1"},
+                    ]).encode()
+                else:
                     self.send_error(404)
                     return
-                body = json.dumps([
-                    {"type": "service_worker", "url": "http://x/sw.js", "webSocketDebuggerUrl": "ws://nowhere"},
-                    {"type": "page", "url": fake.url, "webSocketDebuggerUrl": f"ws://127.0.0.1:{ws_port}/devtools/page/1"},
-                ]).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
@@ -130,6 +134,12 @@ class FakeDevTools:
                 self.navigations.append(msg["params"]["url"])
                 self.url = msg["params"]["url"]
                 await ws.send(json.dumps({"id": msg["id"], "result": {"frameId": "1"}}))
+            elif msg["method"] == "Runtime.evaluate":
+                self.evaluated.append(msg["params"])
+                await ws.send(json.dumps({"id": msg["id"], "result": {"result": {"type": "number", "value": self.frames}}}))
+            elif msg["method"] == "Browser.close":
+                self.closed += 1
+                await ws.send(json.dumps({"id": msg["id"], "result": {}}))
 
     async def stop(self):
         self.http.shutdown()
@@ -157,4 +167,28 @@ def test_no_endpoint_is_none_and_false():
         browser = Browser(1)  # nothing listens on port 1
         assert await browser.page_url() is None
         assert await browser.navigate(f"{BASE}/media-screen/0") is False
+    asyncio.run(run())
+
+
+def test_counts_the_pages_frames_and_closes_the_browser():
+    async def run():
+        fake = FakeDevTools(url=HOME, frames=61)
+        await fake.start()
+        try:
+            browser = Browser(fake.port)
+            assert await browser.frames() == 61
+            assert fake.evaluated[0]["expression"] == FRAMES_JS and fake.evaluated[0]["awaitPromise"] is True
+            fake.frames = 0
+            assert await browser.frames() == 0, "a page that draws nothing reads 0, not None"
+            assert await browser.close() is True and fake.closed == 1
+        finally:
+            await fake.stop()
+    asyncio.run(run())
+
+
+def test_no_endpoint_counts_no_frames():
+    async def run():
+        browser = Browser(1)
+        assert await browser.frames() is None
+        assert await browser.close() is False
     asyncio.run(run())

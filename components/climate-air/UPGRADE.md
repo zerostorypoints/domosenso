@@ -3,6 +3,67 @@
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 
 
+## 0.4.1 (2026-12-11): any number of rooms; the seeded list in a sensor
+
+0.3.1 to 0.4.0 kept the ids of the seeded helper groups in `input_text.climate_air_seeded`, which
+holds 255 characters, and failed the render past that: a home with 13 rooms and their humidity
+groups needs more and could not render. The list now lives in a new trigger-based template sensor
+`sensor.climate_air_seeded` (state the number of groups, attribute `ids`), which the seed
+automation sets through the event `climate_air_seeded` at the end of every run and Home Assistant
+restores across a restart. The render no longer has a limit. The sensor is excluded from the
+Recorder.
+
+`input_text.climate_air_seeded` stays in this version, read only: the seed reads its ids together
+with the sensor's and no longer writes it. It must stay now because the sensor is empty at the
+first start of 0.4.1: without the input_text, that start would give every group its defaults again
+and overwrite the values a person set. A later version removes it, once a home's sensor has the
+list; that version must still read it once, or require one start on 0.4.1 or later first, so a home
+coming straight from 0.4.0 or earlier does not lose the list it migrates from.
+
+When `sensor.climate_air_seeded` does not exist or is `unavailable` (the template integration did
+not load), the seed sets nothing and fires no event. The sensor and the event `climate_air_seeded`
+are excluded from the Recorder.
+
+### What a home does
+
+- `update`, `render` and deploy. A home on 0.3.0, or a new home, gets the seed for every group once
+  at the first start, as before. A home on 0.3.1 to 0.4.0 keeps its values: its groups are in the
+  input_text, and the first run copies them into the sensor.
+- A home stuck on 0.3.0 because of the 255 limit can update now; it keeps all its rooms.
+- Do not delete `input_text.climate_air_seeded` by hand before the later version that removes it.
+
+## 0.4.0 (2026-12-11): CO₂ above the poor limit as a home notice
+
+climate-air raises its first home notice (SPEC-076, SPEC-078). It declares the kind
+`climate-air.co2_high` in `notices.yaml` (stability `experimental`) with its `notice.co2_high.*`
+texts in English, German and Polish. The package gains `sensor.climate_air_notices`, the producer
+the notices hub reads. It holds one notice per room whose CO₂ reading is above
+`input_number.climate_air_co2_poor`, at attention `glance` and severity `warning`, and it opens
+the Ramka's Air page. A reading or limit that is not a number raises nothing. The sensor is always
+rendered. Without the home inputs, or without a room whose `air` names `co2`, its list is empty. It
+is excluded from the Recorder. No other entity changes.
+
+The notice follows climate-air's own limit (default 1200 ppm), not the Ramka's
+`input_number.<p>_air_co2_high`: a home that changed one of the two sees the notice and the Ramka's
+own attention item at different values.
+
+### What a home does
+
+- `update`, `render` and deploy. Without the `notices` component nothing reads the new sensor.
+- A home with the hub that wants the notice at the Ramka's value sets
+  `input_number.climate_air_co2_poor` to it.
+
+## 0.3.2 (2026-12-10): entities say what they measure
+
+The manifest's `provides.entities` now carry `quantity` and `subject` (SPEC-076): the room
+temperature and humidity entries and the air readings (CO₂, PM2.5, VOC, NOx) say what they measure
+and for what. The air pattern entry is listed as one entry per reading, with pressure and the air
+score on their own entry. Entity ids, rendered files and behaviour are unchanged.
+
+### What a home does
+
+- Nothing beyond `update`; no re-render difference is expected.
+
 ## 0.3.1 (2026-11-15): the M5Stack Unit CO2L as an air sensor
 
 The manifest recommends the M5Stack Unit CO2L next to the Ruuvi Air, and lists the `esphome`
@@ -29,7 +90,8 @@ script.
   `outside_comfort_defaults` to it before the first deploy (the seed runs once).
 - The tokens `outside` and `outside.humidity` add up to 25 characters (with their commas) to the
   seed list, which an `input_text` holds to 255: a home already near the limit fails `render` with
-  `climate-air: the seed list is <n> characters, input_text holds 255`.
+  `climate-air: the seed list is <n> characters, input_text holds 255`. 0.4.1 lifts the limit:
+  update to it instead of dropping rooms.
 
 ## 0.3.1 (2026-11-15): comfort and air thresholds
 

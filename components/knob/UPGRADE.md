@@ -3,7 +3,7 @@
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 Each entry carries the integration and firmware pairing of its version.
 
-## 0.2.0: protocol v2, the sofa remote
+## 0.2.0 (2026-12-06): protocol v2, the sofa remote
 
 The sofa remote (SPEC-059 amendment 20): a launcher of apps in place of the menu, one gesture
 grammar, and a battery indicator. The firmware and `domosenso_knob` move to protocol v2

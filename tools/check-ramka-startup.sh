@@ -8,4 +8,4 @@ uv run tools/domosenso_render.py components/ramka --inputs examples/demo-home/in
 docker run --rm --network none \
   -v "$ramka_fixture_dir:/fixture:ro" \
   -v "$ramka_check_root/tests/fixtures/ramka_startup_runtime.py:/check.py:ro" \
-  --entrypoint python homeassistant/home-assistant:2026.9.2 /check.py
+  --entrypoint python homeassistant/home-assistant:2026.12.2 /check.py

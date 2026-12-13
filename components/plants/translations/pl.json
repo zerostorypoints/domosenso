@@ -44,5 +44,12 @@
         ]
       }
     }
+  },
+  "notice": {
+    "dry": {
+      "title": "{plant} wymaga podlania",
+      "body": "{plant} ({room}): wilgotność gleby {value} %, poniżej minimum {limit} %. Podlej roślinę.",
+      "short": "{plant} {value} %"
+    }
   }
 }

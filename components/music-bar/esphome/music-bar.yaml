@@ -35,7 +35,7 @@ esphome:
   min_version: 2026.11.2  # 2026.9.1 rejects the board's esp32_hosted block (Task 1)
   project:
     name: domosenso.music-bar
-    version: 0.1.1  # the manifest's version (catalog_check)
+    version: 0.2.0  # the manifest's version (catalog_check)
 
 logger:
 

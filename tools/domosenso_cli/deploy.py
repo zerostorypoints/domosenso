@@ -35,13 +35,15 @@ import yaml
 
 from check_config_parse import NO_JSON, summarize
 from domosenso_cli.home_inputs import stale_consumers
-from domosenso_cli import dev_render, inventory, recorder, resources
+from domosenso_cli import dev_render, inventory, notices_index, recorder, resources
 from domosenso_cli.build import file_sha, sha256
 from domosenso_cli.errors import DomosensoError
 from domosenso_cli.ha_api import HATransportError
 from domosenso_cli.home import HomeConfig
 from domosenso_cli.lock import Lock
 from domosenso_cli.stamps import parse as parse_stamp
+from domosenso_cli.ha_version import RequiresHA
+from domosenso_cli.target_state import Missing
 from domosenso_cli.targets import TargetIO, check_relative, match_globs
 
 TOOL_DIR = ".domosenso/"
@@ -85,6 +87,10 @@ class Plan:
     prune: bool = False  # unwanted resources are deleted (and shown as `resource delete`)
     recorded: dict[str, dict] = field(default_factory=dict)  # deployed.json `files` on the target now
     running_dev: dict | None = None  # deployed.json `dev_render` on the target now, with its `deploy_id`
+    missing: list[Missing] = field(default_factory=list)  # input values the target does not have (SPEC-055)
+    unchecked: list[str] = field(default_factory=list)  # `<id>: <reason>` per component whose inputs were not read
+    requires_ha: list[RequiresHA] = field(default_factory=list)  # components newer than the target's HA (SPEC-081)
+    ha_unchecked: list[str] = field(default_factory=list)  # `<id>: <reason>` per component whose ha_min was not read
 
 
 @dataclass
@@ -187,6 +193,16 @@ def _carried(home: HomeConfig, lock: Lock, dev: dict[str, dict]) -> tuple[dict[s
         sources[inventory.PACKAGE] = listing
         if dev:
             dirty.append(inventory.PACKAGE)
+    # The index of notice kinds and strings (SPEC-077): derived from the components' notices files and the lock.
+    index = notices_index.expected(home, lock)
+    if index or notices_index.present(home):
+        if notices_index.is_stale(home, lock):
+            raise DomosensoError(notices_index.STALE)
+        for rel, text in index.items():
+            record[rel] = {"sha256": sha256(text.encode("utf-8")), "layer": "managed", "component": None}
+            sources[rel] = home.config_dir / rel
+            if dev:
+                dirty.append(rel)
     # The recorder policy's package (SPEC-071): derived from the rule files, checked like the inventory.
     policy_file = recorder.path(home)
     wanted = recorder.expected(home, lock)
@@ -253,7 +269,9 @@ def dev_renders(home: HomeConfig) -> dict[str, dict]:
 
 
 def make_plan(home: HomeConfig, lock: Lock, io: TargetIO, existing_resources: list[dict],
-              prune: bool = False) -> Plan:
+              prune: bool = False, missing: list[Missing] | None = None, unchecked: list[str] | None = None,
+              too_old: dict[str, str] | None = None, ha_version: str = "",
+              ha_unchecked: list[str] | None = None) -> Plan:
     # A consumer rendered from older home inputs would deploy files that no longer describe the
     # home: refused before anything is planned (decision record of #219, H1).
     if stale := stale_consumers(home, lock):
@@ -290,12 +308,19 @@ def make_plan(home: HomeConfig, lock: Lock, io: TargetIO, existing_resources: li
     }
     if dirty:  # only then, so a plan without dev renders keeps its hash; covers a dirty file in `keep` too
         hashed["dev_render"] = dirty
+    missing = list(missing or [])
+    if missing:  # only then: a plan read before an entity was renamed is not the plan after it
+        hashed["missing"] = [[m.kind, m.path, m.value] for m in missing]
+    touched = {record[p]["component"] for p in add + change}
+    requires_ha = [RequiresHA(cid, ha_min, ha_version, cid in touched) for cid, ha_min in sorted((too_old or {}).items())]
+    if requires_ha:  # only then, for the same reason
+        hashed["requires_ha"] = [asdict(r) for r in requires_ha]
     digest = sha256(json.dumps(hashed, sort_keys=True, separators=(",", ":")).encode())[:HASH_LENGTH]
     running = None
     if previous and isinstance(previous.get("dev_render"), dict):
         running = {**previous["dev_render"], "deploy_id": previous.get("deploy_id")}
     return Plan(add, change, remove, orphan, keep, actions, restart, digest, record, sources, dirty, prune, recorded,
-                running)
+                running, missing, list(unchecked or []), requires_ha, list(ha_unchecked or []))
 
 
 def plan_lines(plan: Plan) -> list[list[str]]:
@@ -308,9 +333,30 @@ def plan_lines(plan: Plan) -> list[list[str]]:
     if plan.running_dev:
         lines.append(["warning", f"target runs a dev render: {len(plan.running_dev.get('paths', []))} files "
                                   f"(deploy {plan.running_dev.get('deploy_id')})"])
+    lines += [["requires-ha", r.component, r.ha_min, "target", r.target] for r in plan.requires_ha]
+    for m in plan.missing:
+        lines.append([f"missing-{m.kind}", m.path, m.value])
+        if m.suggestion:
+            lines.append(["did-you-mean", m.suggestion])
+    lines += [["warning", f"inputs not checked: {reason}"] for reason in plan.unchecked]
+    lines += [["warning", f"ha_min not checked: {reason}"] for reason in plan.ha_unchecked]
     lines.append(["restart:", "yes" if plan.restart else "no"])
     lines.append(["hash", plan.hash])
     return lines
+
+
+def refuse_old_ha(plan: Plan) -> None:
+    """A component the plan writes that needs a newer Home Assistant stops the deploy before any copy.
+    One that is there already and stays as it is does not: the home can still deploy something else."""
+    if blocking := [r.component for r in plan.requires_ha if r.blocks]:
+        raise DomosensoError(f"Home Assistant too old: {', '.join(blocking)}")
+
+
+def refuse_missing(plan: Plan) -> None:
+    """A required input that names what the target does not have stops the deploy before any copy:
+    Home Assistant would take the files and the feature would fail after the restart."""
+    if required := [m for m in plan.missing if m.required]:
+        raise DomosensoError(f"missing entities: {len(required)}")
 
 
 # --- apply ------------------------------------------------------------------------------------
@@ -480,24 +526,24 @@ async def _core_readiness(ha) -> str | None:
     return None if state == "RUNNING" else f"state {state or 'unknown'}"
 
 
-async def wait_for_api(ha, *, core_ready: bool = False) -> None:
-    deadline = time.monotonic() + API_WAIT_S
+async def wait_for_api(ha, *, clock=time.monotonic, sleep=asyncio.sleep) -> float:
+    """Wait until Home Assistant reports `state: RUNNING`, at most `API_WAIT_S`. An answer on `/api/`
+    is not that: it comes while Home Assistant is still `NOT_RUNNING` (#49). Returns the seconds
+    waited, 0 when it was running at the first read; `clock` and `sleep` are for tests."""
+    start = clock()
     last = "no answer"
+    retried = False
     while True:
         try:
-            if core_ready:
-                last = await _core_readiness(ha)
-            else:
-                status = await ha.http_status("/api/")
-                last = None if status == 200 else f"HTTP {status}"
+            last = await _core_readiness(ha)
             if last is None:
-                return
+                return clock() - start if retried else 0.0
         except DomosensoError as e:  # refused while Home Assistant starts
             last = str(e)
-        if time.monotonic() >= deadline:
-            wanted = "reach RUNNING" if core_ready else "answer /api/"
-            raise DomosensoError(f"Home Assistant did not {wanted} within {API_WAIT_S:g} s ({last})")
-        await asyncio.sleep(API_POLL_S)
+        if clock() - start >= API_WAIT_S:
+            raise DomosensoError(f"Home Assistant did not reach RUNNING within {API_WAIT_S:g} s ({last})")
+        retried = True
+        await sleep(API_POLL_S)
 
 
 async def _core_instance(io: TargetIO) -> tuple[str, str] | None:
@@ -553,7 +599,7 @@ async def _restart_core(ha, io: TargetIO) -> None:
         transport_error = error
     try:
         await _wait_for_new_core(io, previous)
-        await wait_for_api(ha, core_ready=True)
+        await wait_for_api(ha)
     except DomosensoError as error:
         if transport_error is not None:
             raise DomosensoError(f"{transport_error}; {error}") from error
@@ -570,6 +616,8 @@ async def apply(home: HomeConfig, lock: Lock, plan: Plan, io: TargetIO, ha, remo
     is written then). Any failure before the restart leaves the target as it was, or raises naming
     the backup and the rollback command when even that fails."""
     rep = rep or _Quiet()
+    refuse_old_ha(plan)
+    refuse_missing(plan)
     removed_orphans = sorted(set(remove_orphans))
     if unknown := [p for p in removed_orphans if p not in plan.orphan]:
         raise DomosensoError(f"not an orphan: {', '.join(unknown)}")
@@ -645,7 +693,8 @@ async def apply(home: HomeConfig, lock: Lock, plan: Plan, io: TargetIO, ha, remo
     except Exception as e:
         await asyncio.to_thread(restore)
         raise DomosensoError(f"check_config did not run ({e}); the target is restored from the backup") from e
-    n, details = summarize("check_config", out)
+    owned = {p for p, entry in plan.record.items() if entry["component"]}
+    n, details = summarize("check_config", out, owned)
     if rc != 0 or n:
         if n == NO_JSON:  # check_config did not get as far as its report: show why
             rep.line("error", details[0].split(": ", 1)[1])
@@ -654,6 +703,9 @@ async def apply(home: HomeConfig, lock: Lock, plan: Plan, io: TargetIO, ha, remo
             rep.line(*line.strip().split(" ", 1))
         await asyncio.to_thread(restore)
         raise DomosensoError(f"check_config: {n} errors" + (f" (exit {rc})" if rc else ""))
+    for line in details[1:]:  # an invalid option in the home's own file: said, not a reason to stop (SPEC-081)
+        if line.startswith("  warning [log] "):
+            rep.line(*line.strip().split(" ", 1))
     rep.line("check_config", "0 errors")
 
     try:
@@ -677,7 +729,7 @@ async def apply(home: HomeConfig, lock: Lock, plan: Plan, io: TargetIO, ha, remo
                 await _restart_core(ha, io)
             else:
                 await asyncio.to_thread(io.restart, RESTART_TIMEOUT_S)
-                await wait_for_api(ha, core_ready=True)
+                await wait_for_api(ha)
         except DomosensoError as e:
             raise DomosensoError(f"{e}; the files are deployed: domosenso rollback {target} {deploy_id}") from e
     return deploy_id

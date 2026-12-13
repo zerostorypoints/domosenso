@@ -1,5 +1,14 @@
 # screen-host upgrade notes
 
+## Unreleased: the frame watchdog
+
+The agent restarts the kiosk when the lit page draws no frame on two heartbeats in a row (README,
+"The frame watchdog"): cage can stop presenting after a failed DRM commit and freeze the picture
+while everything else looks healthy. On by default, needs the DevTools port (0.2.0's kiosk opens it).
+On the PC: copy `services/screen-host` again and run `sudo ./install.sh` (`agent.conf` and
+`kiosk.env` are kept); `frame_watchdog = no` in `agent.conf` turns it off. Nothing changes in
+Home Assistant.
+
 ## 0.3.0 — the room's sensors, chosen in Home Assistant
 
 New (SPEC-064 Amendment 2): `input_select.<prefix>_presence` and `input_select.<prefix>_light` list

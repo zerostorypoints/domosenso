@@ -151,7 +151,7 @@ test("rotation off shows one screen", () => {
   mock.timers.tick(60000);
   assert.equal(climate.mounts, 0);
   assert.equal(amb(app).dataset.step, "overview");
-  assert.ok($(app, ".rotdots").hidden);
+  assert.equal($(app, ".pager .pg-s"), null);
 });
 
 test("rotation on with overview,climate steps every 20 s and skips pages not registered yet", () => {
@@ -160,8 +160,8 @@ test("rotation on with overview,climate steps every 20 s and skips pages not reg
   const app = appOf(hass);
   const base = $(app, ".amb-base");
   assert.equal(amb(app).dataset.step, "overview");
-  assert.equal($(app, ".rotdots").hidden, false);
-  assert.equal($(app, ".rotdots").children.length, 2);   // air is not registered: overview, climate
+  assert.ok($(app, ".pager .pg-s"));
+  assert.equal($(app, ".pager .pg-s").children.length, 2);   // air is not registered: overview, climate
   mock.timers.tick(19999);
   assert.equal(climate.mounts, 0);
   mock.timers.tick(1);
@@ -170,7 +170,7 @@ test("rotation on with overview,climate steps every 20 s and skips pages not reg
   assert.ok($(app, ".amb-step .stub-ambient-climate"));
   assert.ok(base.hidden);
   assert.equal($(app, ".top h1").textContent, "ambient-climate title");
-  assert.deepEqual([...$(app, ".rotdots").children].map((i) => i.className), ["", "cur"]);
+  assert.deepEqual([...$(app, ".pager .pg-s").children].map((i) => i.className), ["", "cur"]);
   mock.timers.tick(20000);
   assert.equal(amb(app).dataset.step, "overview");
   assert.equal(climate.destroys, 1);
@@ -203,7 +203,7 @@ test("turning rotation off goes back to the overview", () => {
   app.hass = { ...app.hass, states: { ...app.hass.states, "input_boolean.r_rot": st("off") } };
   assert.equal(amb(app).dataset.step, "overview");
   assert.equal(climate.destroys, 1);
-  assert.ok($(app, ".rotdots").hidden);
+  assert.equal($(app, ".pager .pg-s"), null);
 });
 
 test("leaving Ambient stops the rotation", () => {
@@ -454,7 +454,7 @@ test("the rotation turns only through Ambient screens, never the Dashboard's pag
   const air = stubPage("air");
   const screen = stubPage("ambient-climate");
   const app = appOf(hassOf({ rotate: "on", rotation: "overview,climate,air" }));
-  assert.equal($(app, ".rotdots").children.length, 2);   // air has no Ambient screen: overview, climate
+  assert.equal($(app, ".pager .pg-s").children.length, 2);   // air has no Ambient screen: overview, climate
   mock.timers.tick(20000);
   assert.equal(amb(app).dataset.step, "climate");
   assert.equal(screen.mounts, 1);
@@ -485,19 +485,32 @@ test("a screen that bleeds (the photo) takes the whole stage: the stage carries 
   assert.equal($(app, ".stage").hasAttribute("data-bleed"), false);
 });
 
-test("rotation dots are a vertical column on the right edge, also on a full-bleed screen", async () => {
-  const { readFileSync } = await import("node:fs");
-  const src = readFileSync(new URL("./ambient.js", import.meta.url), "utf8");
-  const rule = src.match(/\n\.rotdots \{([^}]*)\}/)[1];
-  assert.match(rule, /flex-direction: column/);
-  assert.match(rule, /right: 10px/);
-  assert.match(rule, /top: 50%/);
-  assert.doesNotMatch(src, /\.stage\[data-bleed\] \.rotdots \{ bottom/);
+test("the screens' dots are the app's pager: one element of the stage, the same on every screen", () => {
+  registerPage("ambient-photos", { title: () => "", sentence: () => "", bleed: true, mount: () => ({ entities: [] }) });
+  stubPage("ambient-climate");
+  const app = appOf(hassOf({ rotate: "on", rotation: "overview,climate,photos" }));
+  const pager = $(app, ".stage > .pager");
+  assert.ok(pager);
+  assert.equal($(app, ".amb .pg"), null);                 // no screen draws its own
+  assert.ok($(app, ".stage").hasAttribute("data-screens"));
+  for (const step of ["climate", "photos", "overview"]) {
+    swipe(app, ...UP);
+    assert.equal(amb(app).dataset.step, step);
+    assert.equal($(app, ".stage > .pager"), pager);
+    assert.equal($(app, ".pager .pg-s").children.length, 3);
+  }
 });
 
-test("rotation on reserves a right gutter; the bleed column gets a pill for contrast", async () => {
+test("the pager's screen column sits at the same place on every screen; on a photo it gets a pill", async () => {
   const { readFileSync } = await import("node:fs");
-  const src = readFileSync(new URL("./ambient.js", import.meta.url), "utf8");
-  assert.match(src, /\.amb\.rot \{ padding-right: 28px/);
-  assert.match(src, /\.stage\[data-bleed\] \.rotdots \{[^}]*background: var\(--scrim\)/);
+  const src = readFileSync(new URL("../shell/pager.js", import.meta.url), "utf8");
+  const rule = src.match(/\n\.pg-s \{([^}]*)\}/)[1];
+  assert.match(rule, /flex-direction: column/);
+  assert.match(rule, /right: calc\(var\(--page-edge\) \+ 10px\)/);
+  assert.match(rule, /top: 50%/);
+  // The bleed rules change its look, never its place.
+  assert.doesNotMatch(src, /\.stage\[data-bleed\] \.pg-s \{[^}]*(right|top|left|bottom):/);
+  assert.match(src, /\.stage\[data-bleed\] \.pg \{[^}]*background: var\(--scrim\)/);
+  const amb = readFileSync(new URL("./ambient.js", import.meta.url), "utf8");
+  assert.match(amb, /\.amb \{ padding-right: var\(--rot-gutter, 0px\)/);
 });

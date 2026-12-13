@@ -32,5 +32,26 @@
       "strong": "Silny wiatr",
       "gale": "Wichura"
     }
+  },
+  "notice": {
+    "warning": {
+      "title": "{event}",
+      "body": "Oficjalne ostrzeżenie pogodowe: {event}.",
+      "short": "{event}",
+      "because": {
+        "yellow": "Ostrzeżenie żółte",
+        "orange": "Ostrzeżenie pomarańczowe",
+        "red": "Ostrzeżenie czerwone"
+      }
+    },
+    "wind": {
+      "title": "Wiatr {value} km/h",
+      "body": "Wiatr, licząc porywy, osiąga {value} km/h.",
+      "short": "Wiatr {value} km/h",
+      "because": {
+        "strong": "Silny wiatr",
+        "gale": "Wichura"
+      }
+    }
   }
 }

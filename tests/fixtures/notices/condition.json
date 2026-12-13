@@ -1,0 +1,38 @@
+{
+  "notice": 1,
+  "id": "demo-sensor.co2_high/room:living_room",
+  "occurrence": null,
+  "kind": "demo-sensor.co2_high",
+  "class": "condition",
+  "subject": {"type": "room", "key": "living_room"},
+  "status": "active",
+  "revision": 3,
+  "realert": false,
+  "supersedes": [],
+  "since": "2026-12-10T18:40:00+01:00",
+  "updated": "2026-12-10T19:05:00+01:00",
+  "time": {"due": null, "expires": null, "stale_after": "2026-12-10T19:20:00+01:00"},
+  "severity": "warning",
+  "attention": "glance",
+  "certainty": "observed",
+  "text": {
+    "title_key": "notice.co2_high.title",
+    "body_key": "notice.co2_high.body",
+    "short_key": "notice.co2_high.short",
+    "speech_key": "notice.co2_high.speech",
+    "vars": {"room": "Living room", "value": 1420}
+  },
+  "icon": "air",
+  "facts": [
+    {"role": "co2", "quantity": "co2", "value": 1420, "unit": "ppm", "entity": "sensor.living_room_carbon_dioxide", "at": "2026-12-10T19:05:00+01:00", "baseline": 650}
+  ],
+  "because": ["above_limit", "rising"],
+  "progress": null,
+  "actions": [
+    {"id": "open", "type": "open", "page": "air"},
+    {"id": "ventilated", "type": "act", "run": "script.demo_sensor_ventilated", "style": "positive"}
+  ],
+  "group": "demo-sensor.co2_high",
+  "relevance": null,
+  "audience": {"room": "living_room"}
+}

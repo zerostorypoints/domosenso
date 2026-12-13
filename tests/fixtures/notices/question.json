@@ -1,0 +1,35 @@
+{
+  "notice": 1,
+  "id": "demo-sensor.what_is_this/device:workshop_unknown",
+  "occurrence": null,
+  "kind": "demo-sensor.what_is_this",
+  "class": "question",
+  "subject": {"type": "device", "key": "workshop_unknown"},
+  "status": "active",
+  "revision": 1,
+  "realert": false,
+  "supersedes": [],
+  "since": "2026-12-10T17:00:00+01:00",
+  "updated": "2026-12-10T17:00:00+01:00",
+  "time": {"due": null, "expires": "2026-12-11T17:00:00+01:00", "stale_after": null},
+  "severity": "info",
+  "attention": "glance",
+  "certainty": "hypothesis",
+  "text": {"title_key": "notice.what_is_this.title", "body_key": "notice.what_is_this.body", "vars": {}},
+  "icon": "help",
+  "facts": [{"role": "temperature", "quantity": "temperature", "value": 58, "unit": "C", "at": "2026-12-10T17:00:00+01:00"}],
+  "because": [],
+  "progress": null,
+  "actions": [
+    {
+      "id": "kind",
+      "type": "answer",
+      "options": [
+        {"value": "printer", "label_key": "notice.what_is_this.option.printer"},
+        {"value": "heater", "label_key": "notice.what_is_this.option.heater"}
+      ]
+    }
+  ],
+  "relevance": null,
+  "audience": {"room": "workshop"}
+}

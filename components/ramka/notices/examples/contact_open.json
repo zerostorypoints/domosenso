@@ -1,0 +1,24 @@
+{
+  "notice": 1,
+  "id": "ramka.contact_open/device:balcony_door_contact",
+  "kind": "ramka.contact_open",
+  "class": "condition",
+  "subject": {"type": "device", "key": "balcony_door_contact"},
+  "status": "active",
+  "revision": 1,
+  "since": "2026-12-10T17:02:00.511027+01:00",
+  "updated": "2026-12-10T17:22:00.002236+01:00",
+  "time": {"stale_after": "2026-12-10T17:32:00.002236+01:00"},
+  "severity": "info",
+  "attention": "glance",
+  "certainty": "observed",
+  "group": "ramka.contact_open",
+  "text": {
+    "title_key": "notice.contact_open.title",
+    "body_key": "notice.contact_open.body",
+    "short_key": "notice.contact_open.short",
+    "vars": {"name": "Balcony door", "minutes": 20}
+  },
+  "facts": [{"role": "state", "value": "on", "entity": "binary_sensor.balcony_door_contact"}],
+  "actions": [{"id": "open", "type": "open", "page": "status"}]
+}

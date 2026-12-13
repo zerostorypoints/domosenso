@@ -71,6 +71,11 @@ What the tested hardware showed:
 - **A pointer appears** because touch screens and USB keyboards announce a mouse; an invisible
   cursor theme does not hide it, the udev rule does.
 - **HA refuses `subscribe_trigger` to non-admin users**; the agent uses `subscribe_entities`.
+- **Frozen picture.** cage 0.2.0 (wlroots 0.18) on Intel graphics now and then logs
+  `connector DP-2: Atomic commit failed: Device or resource busy`. One such line is harmless; two
+  together can leave cage presenting no frame again. The screen then keeps its last picture (a
+  clock that stopped) while Chromium, the page and HA's connection all stay up, so the heartbeat
+  still says `on`. The agent's frame watchdog catches it (below).
 
 ## Setup, for an AI agent
 
@@ -147,6 +152,15 @@ DDC/CI: leave `brightness_entity` empty. Test by hand: `sudo -u kiosk ddcutil ge
 **On the PC:** edit `/etc/screen-host/kiosk.env` on the PC (`KIOSK_URL`, `KIOSK_CHROMIUM_FLAGS`, or `KIOSK_APP`),
 then `sudo systemctl restart screen-host-kiosk`. A YAML dashboard in HA shows its changes after
 that restart (Chromium reloads only then).
+
+## The frame watchdog
+
+At every heartbeat with the screen on, the agent asks the page through Chromium's DevTools how many
+frames it drew in one second. On two heartbeats in a row with none, it closes Chromium; cage ends
+with it and systemd starts the kiosk again (`Restart=always`), the agent with it. At most one such
+restart per 10 minutes (`/var/lib/screen-host/watchdog-restart`), so a screen that cannot draw does
+not restart forever. A dark screen and a `KIOSK_APP` without DevTools are not checked. The log says
+`the page drew no frame ...`; `frame_watchdog = no` in `agent.conf` turns it off.
 
 ## Repairs at the PC
 

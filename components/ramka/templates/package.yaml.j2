@@ -1093,6 +1093,8 @@ recorder:
   exclude:
     entities:
       - sensor.[[ p ]]_discovery
+      # The notices producer is working memory for the notices hub, not history (SPEC-078).
+      - sensor.ramka_notices
 [%- for trend in trend_timers %]
       - timer.[[ p ]]_[[ trend ]]
 [%- endfor %]
@@ -1450,6 +1452,22 @@ template:
 [%- endfor %]
 [%- set ng_plants = [] if inputs.plants is not defined or inputs.plants is string or not inputs.plants else inputs.plants | selectattr('entity', 'defined') | list %]
 [%- set ng_plant_defaults = inputs.plant_defaults | default({}) or {} %]
+[#- The timestamp a restored `started` entry must match to be a notice's `since`: a time with a time
+    zone, as in the notice schema. -#]
+[%- set TIMESTAMP = "'^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'" %]
+[#- The rules of the Ramka's own sources, shared by sensor.<p>_attention and sensor.ramka_notices: each
+    appends its entry {key, icon, label_key, vars, page, sheet, delay} to ns.a while its cause holds. -#]
+[%- set ng_rule_charger -%]
+{%- if is_state('sensor.[[ ts ]]_charger_type', 'none') or states('sensor.[[ ts ]]_battery_level') | float(100) < 20 %}{% set ns.a = ns.a + [{'key': 'charger', 'icon': 'mdi:battery-alert', 'label_key': 'ng.attention.charger', 'vars': {'battery': states('sensor.[[ ts ]]_battery_level') | float(0) | round(0) | int}, 'page': none, 'sheet': 'status', 'delay': 1800}] %}{% endif -%}
+[%- endset %]
+[%- macro ng_rule_contact(door) -%]
+{%- if is_state('[[ door.entity ]]', 'on') or is_state('[[ door.entity ]]', 'open') %}{% set ns.a = ns.a + [{'key': 'contact_[[ door.entity.split('.')[1] ]]', 'icon': 'mdi:door-open', 'label_key': 'ng.attention.contact', 'vars': {'name': [[ ha_string(door.label | default(door.entity, true)) ]], 'minutes': [[ door.open_limit ]]}, 'page': 'status', 'sheet': none, 'delay': [[ door.open_limit * 60 ]]}] %}{% endif -%}
+[%- endmacro %]
+[%- set ng_rule_dishwasher -%]
+[%- if ng_dish -%]
+{%- if not is_state('[[ ng_dish.entity ]]', [[ ha_string(ng_dish.running_state | default('in_use', true)) ]]) and (is_state('[[ ng_dish.entity ]]', 'program_ended')[% if ng_dish.claimable is string %] or is_state('[[ ng_dish.claimable ]]', 'on')[% endif %]) and states('[[ ng_dish.rinse_aid ]]') | lower in ['on', 'low', 'empty'] %}{% set ns.a = ns.a + [{'key': 'dishwasher', 'icon': 'mdi:dishwasher-alert', 'label_key': 'ng.attention.dishwasher', 'vars': {}, 'page': 'status', 'sheet': none, 'delay': 0}] %}{% endif -%}
+[%- endif %]
+[%- endset %]
   - triggers:
       - trigger: homeassistant
         event: start
@@ -1498,7 +1516,7 @@ template:
 [%- endif %][% endfor %]
 [%- endif %]
 {%- if is_state('binary_sensor.weather_warning', 'on') %}{% set ns.a = ns.a + [{'key': 'weather', 'icon': 'mdi:weather-windy', 'label_key': 'ng.attention.weather', 'vars': {}, 'page': none, 'sheet': 'warnings', 'delay': 0}] %}{% endif -%}
-{%- if is_state('sensor.[[ ts ]]_charger_type', 'none') or states('sensor.[[ ts ]]_battery_level') | float(100) < 20 %}{% set ns.a = ns.a + [{'key': 'charger', 'icon': 'mdi:battery-alert', 'label_key': 'ng.attention.charger', 'vars': {'battery': states('sensor.[[ ts ]]_battery_level') | float(0) | round(0) | int}, 'page': none, 'sheet': 'status', 'delay': 1800}] %}{% endif -%}
+[[ ng_rule_charger ]]
 [%- for plant in ng_plants %]
 [%- set lo = plant.min_moisture | default(ng_plant_defaults.min_moisture | default(15)) %]
 [%- set room = plant.label if plant.label is string else (plant.label[lang] | default(plant.label.values() | first) if plant.label is mapping else '') %]
@@ -1515,10 +1533,10 @@ template:
 {%- endfor -%}
 [%- endif %]
 [%- for door in ng_contacts %]
-{%- if is_state('[[ door.entity ]]', 'on') or is_state('[[ door.entity ]]', 'open') %}{% set ns.a = ns.a + [{'key': 'contact_[[ door.entity.split('.')[1] ]]', 'icon': 'mdi:door-open', 'label_key': 'ng.attention.contact', 'vars': {'name': [[ ha_string(door.label | default(door.entity, true)) ]], 'minutes': [[ door.open_limit ]]}, 'page': 'status', 'sheet': none, 'delay': [[ door.open_limit * 60 ]]}] %}{% endif -%}
+[[ ng_rule_contact(door) ]]
 [%- endfor %]
 [%- if ng_dish %]
-{%- if not is_state('[[ ng_dish.entity ]]', [[ ha_string(ng_dish.running_state | default('in_use', true)) ]]) and (is_state('[[ ng_dish.entity ]]', 'program_ended')[% if ng_dish.claimable is string %] or is_state('[[ ng_dish.claimable ]]', 'on')[% endif %]) and states('[[ ng_dish.rinse_aid ]]') | lower in ['on', 'low', 'empty'] %}{% set ns.a = ns.a + [{'key': 'dishwasher', 'icon': 'mdi:dishwasher-alert', 'label_key': 'ng.attention.dishwasher', 'vars': {}, 'page': 'status', 'sheet': none, 'delay': 0}] %}{% endif -%}
+[[ ng_rule_dishwasher ]]
 [%- endif %]
 {%- set active = ns.a -%}
 {%- set ns = namespace(d={}) -%}
@@ -1543,6 +1561,89 @@ template:
             [[ attn | trim | indent(12) ]]{{ items }}
           started: >-
             [[ attn | trim | indent(12) ]]{{ started }}
+[#- The notices producer (SPEC-076, SPEC-078): the attention sensor's own entries, its charger, contact
+    and dishwasher rules with their delays, as notices; never its air, weather or plant entries, whose
+    notices their own components raise. -#]
+[%- set judged %]
+{%- set o = this.attributes.get('started') if this is defined and this is not none and this.attributes is defined else none -%}
+{%- set previous = o if o is mapping else {} -%}
+{%- set ns = namespace(a=[]) -%}
+[[ ng_rule_charger ]]
+[%- for door in ng_contacts %]
+[[ ng_rule_contact(door) ]]
+[%- endfor %]
+[[ ng_rule_dishwasher ]]
+{%- set active = ns.a -%}
+{%- set contacts = {[% for door in ng_contacts %][[ ha_string(door.entity.split('.')[1]) ]]: [[ ha_string(door.entity) ]][% if not loop.last %], [% endif %][% endfor %]} -%}
+{%- set stale = (as_datetime(stamp) + timedelta(minutes=10)).isoformat() -%}
+{%- set open = [{'id': 'open', 'type': 'open', 'page': 'status'}] -%}
+{%- set ns = namespace(notices=[], started={}) -%}
+{%- for a in active -%}
+{%- if a.key == 'charger' -%}
+{%- set kind, key, severity = 'ramka.charger', 'tablet', 'warning' -%}
+{%- set vars = {'battery': a.vars.battery} -%}
+{%- set facts = [{'role': 'battery', 'value': states('sensor.[[ ts ]]_battery_level')[:200], 'entity': 'sensor.[[ ts ]]_battery_level'},
+    {'role': 'charger', 'value': states('sensor.[[ ts ]]_charger_type')[:200], 'entity': 'sensor.[[ ts ]]_charger_type'}] -%}
+[%- if ng_dish %]
+{%- elif a.key == 'dishwasher' -%}
+{%- set kind, key, severity = 'ramka.dishwasher_rinse_aid', 'dishwasher', 'info' -%}
+{%- set vars = {} -%}
+{%- set facts = [{'role': 'state', 'value': states([[ ha_string(ng_dish.rinse_aid) ]])[:200], 'entity': [[ ha_string(ng_dish.rinse_aid) ]]}] -%}
+[%- endif %]
+{%- else -%}
+{%- set kind, key, severity = 'ramka.contact_open', a.key[8:], 'info' -%}
+{%- set vars = {'name': (a.vars.name | string)[:200], 'minutes': a.vars.minutes} -%}
+{%- set facts = [{'role': 'state', 'value': states(contacts[key])[:200], 'entity': contacts[key]}] -%}
+{%- endif -%}
+{%- set id = kind ~ '/device:' ~ key -%}
+{%- set kept = previous.get(id) -%}
+{%- set since = kept if kept is string and kept is match([[ TIMESTAMP ]]) and as_datetime(kept, none) is not none else stamp -%}
+{%- set ns.started = dict(ns.started, **{id: since}) -%}
+{%- if a.delay == 0 or (as_datetime(stamp) - as_datetime(since)).total_seconds() >= a.delay -%}
+{%- set name = kind[6:] -%}
+{%- set ns.notices = ns.notices + [{'notice': 1, 'id': id, 'kind': kind, 'class': 'condition',
+    'subject': {'type': 'device', 'key': key}, 'status': 'active', 'revision': 1,
+    'since': since, 'updated': stamp, 'time': {'stale_after': stale},
+    'severity': severity, 'attention': 'glance', 'certainty': 'observed', 'group': kind,
+    'text': {'title_key': 'notice.' ~ name ~ '.title', 'body_key': 'notice.' ~ name ~ '.body', 'short_key': 'notice.' ~ name ~ '.short',
+      'vars': vars},
+    'facts': facts, 'actions': open}] -%}
+{%- endif -%}
+{%- endfor -%}
+{%- set notices = ns.notices -%}
+{%- set started = ns.started -%}
+[%- endset %]
+      # The notices the Ramka raises itself (notices.yaml): ramka.charger, ramka.contact_open and
+      # ramka.dishwasher_rinse_aid, from the attention sensor's charger, contact and dishwasher rules
+      # and delays, so a notice starts and shows with its attention item. Its id is the hub's carrier,
+      # sensor.ramka_notices, whatever the prefix. `started` (notice id: when its cause began, read
+      # back through `this` and kept only with a time zone) is its own bookkeeping; a notice whose
+      # cause ended leaves the list. `stamp` is `updated` and a new cause's start.
+      - name: Ramka notices
+        unique_id: ramka_notices
+        default_entity_id: sensor.ramka_notices
+        icon: mdi:bell-outline
+        state: >-
+          [[ judged | trim | indent(10) ]]{{ notices | count }}
+        attributes:
+          component: ramka
+          notices: >-
+            [[ judged | trim | indent(12) ]]{{ notices }}
+          started: >-
+            [[ judged | trim | indent(12) ]]{{ started }}
+[%- else %]
+  # The notices the Ramka raises itself (SPEC-078) come from its Ramka NG attention rules; without
+  # Ramka NG it raises none. The producer exists all the same, empty, so the notices hub does not
+  # report it missing.
+  - sensor:
+      - name: Ramka notices
+        unique_id: ramka_notices
+        default_entity_id: sensor.ramka_notices
+        icon: mdi:bell-outline
+        state: "0"
+        attributes:
+          component: ramka
+          notices: "{{ [] }}"
 [%- endif %]
 
   # The screen client (SPEC-070): whether the Companion app accepted the last command sent to it.

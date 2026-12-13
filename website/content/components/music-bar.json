@@ -13,8 +13,8 @@
   ],
   "views": [],
   "id": "music-bar",
-  "version": "0.1.1",
-  "sourceCommit": "cd3a2bcbb00b439ad3445595b5f16a2e6781bcfb",
+  "version": "0.2.0",
+  "sourceCommit": "ea8916b32da57da755ce92fb55ccb9dc5e225026",
   "evidencePaths": [
     "components/music-bar/README.md",
     "components/music-bar/component.yaml"

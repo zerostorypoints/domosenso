@@ -213,6 +213,32 @@ def service_files(service: dict) -> list[str]:
     return [service["compose"], *(service.get("files") or []), *([service["env_example"]] if service.get("env_example") else [])]
 
 
+def _notice_example_errors(comp_dir: Path, kinds: dict) -> list[str]:
+    """Problems of the example notices a component documents in `notices/examples/*.json`."""
+    from notices import validate_notice
+    errors = []
+    for file in sorted((comp_dir / "notices/examples").glob("*.json")):
+        try:
+            example = json.loads(file.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            errors.append(f"{file}: cannot read: {exc}")
+            continue
+        errors += [f"{file}: {problem}" for problem in validate_notice(example, kinds)]
+    return errors
+
+
+def _quantity_errors(path: Path, data: dict, root: Path) -> list[str]:
+    """Quantities named on provided and consumed entries that the catalog's `quantities/` lacks."""
+    if not (root / "quantities").is_dir():
+        return []
+    from notices import quantity_ids
+    known = quantity_ids(root)
+    entries = [("provides.entities", e) for e in (data.get("provides") or {}).get("entities") or []]
+    entries += [("consumes", e) for e in data.get("consumes") or []]
+    return [f"{path}: {where}: unknown quantity '{e['quantity']}' on '{e.get('id')}' (no quantities/{e['quantity']}.yaml)"
+            for where, e in entries if isinstance(e, dict) and "quantity" in e and e["quantity"] not in known]
+
+
 def check_component(path: Path) -> list[str]:
     path = Path(path)
     data, err = _load_yaml(path)
@@ -297,6 +323,16 @@ def check_component(path: Path) -> list[str]:
             load_actions(comp_dir, data, strict_translations=True)
         except ValueError as exc:
             errors.append(f"{path}: {exc}")
+    errors += _quantity_errors(path, data, root)
+    if "notices" in data:
+        from notices import check_references, load_notices
+        try:
+            kinds = load_notices(comp_dir, data, root)
+        except ValueError as exc:
+            errors.append(str(exc))
+        else:
+            errors += [f"{path}: {problem}" for problem in check_references(data, kinds, root)]
+            errors += _notice_example_errors(comp_dir, kinds)
     return errors
 
 
@@ -384,6 +420,7 @@ def check_translations(component_dir: Path) -> tuple[list[str], list[str]]:
             anchor_keys = {cap['client']['anchors_key'] for cap in definitions['capabilities'] if 'client' in cap}
         except ValueError:
             pass  # check_component reports the invalid declaration; lists still fail below.
+    owned = _notice_keys(component_dir, manifest) if isinstance(manifest, dict) and "notices" in manifest else set()
     for key, value in en.items():
         if _translation_values(key, value, anchor_keys) is None:
             errors.append(f"{tdir / 'en.json'}: {key}: value must be a string (assistant examples: 1–3 bounded strings)")
@@ -407,9 +444,40 @@ def check_translations(component_dir: Path) -> tuple[list[str], list[str]]:
             elif lang == "de" and any("ß" in text for text in strings):
                 errors.append(f"{file}: {key}: Swiss Standard German writes 'ss', never 'ß'")
         for key in en:
-            if key not in flat:
+            if key not in flat and key not in owned:
                 warnings.append(f"{file}: key '{key}' missing, falls back to en")
+    if isinstance(manifest, dict) and "notices" in manifest:
+        errors += _notice_translation_errors(component_dir, manifest, tdir)
     return errors, warnings
+
+
+def _notice_keys(component_dir: Path, manifest: dict) -> set[str]:
+    """The translation keys the declared notice kinds own; empty when the declaration is invalid."""
+    from notices import read_kinds, text_keys
+    try:
+        return {key for kind in read_kinds(component_dir, manifest) for key in text_keys(kind)}
+    except ValueError:
+        return set()  # check_component reports the invalid declaration.
+
+
+def _notice_translation_errors(component_dir: Path, manifest: dict, tdir: Path) -> list[str]:
+    """Every key a declared kind needs (SPEC-076) must be in en, de and pl: missing in de or pl is an error."""
+    from notices import read_kinds, text_keys
+    try:
+        kinds = read_kinds(component_dir, manifest)
+    except ValueError:
+        return []
+    errors = []
+    for lang in LANGUAGES:
+        file = tdir / f"{lang}.json"
+        flat, err = _load_translation(file)
+        if flat is None and file.exists():
+            continue  # unreadable: reported above.
+        for kind in kinds:
+            for key in text_keys(kind):
+                if key not in (flat or {}):
+                    errors.append(f"{file}: {key}: notice text of kind '{kind['id']}' is missing")
+    return errors
 
 
 def _exists_component(catalog: Path, component_id: str) -> bool:
@@ -548,6 +616,20 @@ def check_kind(path: Path, catalog: Path) -> list[str]:
     return errors
 
 
+def check_quantity(path: Path, catalog: Path) -> list[str]:
+    """Schema and file name (SPEC-076: `quantities/<id>.yaml`)."""
+    path = Path(path)
+    data, err = _load_yaml(path)
+    if err:
+        return [err]
+    errors = _schema_errors("quantity", data, str(path))
+    if errors:
+        return errors
+    if data["id"] != path.stem:
+        errors.append(f"{path}: id '{data['id']}' does not match file name '{path.stem}'")
+    return errors
+
+
 def check_category(path: Path, catalog: Path) -> list[str]:
     """Schema, file name, and the kinds and devices it names (SPEC-028 Amendment 5: `categories/<id>.yaml`)."""
     path = Path(path)
@@ -601,6 +683,7 @@ def check_catalog(catalog: Path) -> tuple[list[str], list[str]]:
         warnings += t_warn
     for sub, check in (("scenes", lambda p: check_scene(p, catalog)), ("devices", lambda p: check_device(p, catalog)),
                        ("kinds", lambda p: check_kind(p, catalog)),
+                       ("quantities", lambda p: check_quantity(p, catalog)),
                        ("categories", lambda p: check_category(p, catalog))):
         directory = catalog / sub
         if directory.is_dir():

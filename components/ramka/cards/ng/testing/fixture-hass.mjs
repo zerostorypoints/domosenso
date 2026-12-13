@@ -25,6 +25,70 @@ function calendarEvents(none) {
   return [ev("Dinner with friends", 6, 19, 0, 3), ev("Night walk", 6, 22, 30, 1), ev("School run", 7, 8, 0, 1), ev("Piano lesson", 7, 17, 0, 1), ...later];
 }
 
+// The notices hub's list (SPEC-077), in its order (attention, severity, since): an active CO₂ notice,
+// a stale wind notice, a snoozed plant (hidden until), a dismissed door (hidden, no until) and a quiet
+// (silent) dishwasher. Texts come from fixture-notices.<lang>.json, which make_fixture.py writes.
+const iso = (minutes) => new Date(NOW.getTime() + minutes * 60e3).toISOString();
+const hubOf = (o = {}) => ({ attention: "glance", hidden: false, hidden_until: null, acknowledged: false, stale: false, ...o });
+const noticeOf = (id, severity, since, open, vars, hub, more = {}) => {
+  const kind = id.split("/")[0];
+  const name = kind.split(".")[1];
+  return {
+    notice: 1, id, kind, class: "condition", status: "active", revision: 1, since: iso(since), updated: iso(-1),
+    time: { stale_after: iso(hub.stale ? -5 : 9) }, severity, attention: "glance", certainty: "observed", group: kind,
+    subject: { type: id.includes("/") ? id.split("/")[1].split(":")[0] : "home", id: id.includes("/") ? id.split(":")[1] : "home" },
+    text: { title_key: `notice.${name}.title`, body_key: `notice.${name}.body`, short_key: `notice.${name}.short`, vars },
+    actions: [{ id: "open", type: "open", ...open }], hub: hubOf(hub), ...more,
+  };
+};
+export const NOTICES = [
+  noticeOf("climate-air.co2_high/room:living_room", "warning", -133, { page: "air" }, { room: "Living room", value: 1240, limit: 1200 }, {}),
+  noticeOf("weather.wind", "warning", -43, { page: "climate", sheet: "warnings" }, { value: 64 }, { stale: true }, { because: ["strong"] }),
+  noticeOf("plants.dry/plant:monstera", "info", -300, { page: "plants" }, { plant: "Monstera", room: "Living room", value: 11, limit: 15 },
+    { hidden: true, hidden_until: iso(12) }),
+  noticeOf("ramka.contact_open/device:terrace_door", "info", -25, { page: "status" }, { name: "Terrace door", minutes: 10 }, { hidden: true }),
+  noticeOf("ramka.dishwasher_rinse_aid/device:dishwasher", "info", -90, { page: "status" }, {}, { attention: "silent" }),
+];
+export const NOTICES_INDEX = 7;
+
+// The browser scenes' hub variants (harness ?notices=hub&hub=<variant>; the names in the card's
+// language, ?lang=en|pl), a fictional home. Without a variant the hub lists NOTICES (the node tests').
+//   centre: three active notices from three components (CO₂ in the living room; the wind, stale; a
+//           plant whose long name makes a long title), one quiet (the dishwasher's rinse aid) and one
+//           hidden (the terrace door, dismissed: hidden until it ends);
+//   one:    the CO₂ notice alone (the pill names it);
+//   bell:   the terrace door alone, hidden (no pill: the Dashboard's bell).
+export const SCENE_PLACES = {
+  en: { room: "Living room", plant: "Monstera deliciosa by the south window of the living room", door: "Terrace door" },
+  pl: { room: "Pokój dzienny", plant: "Monstera dziurawa przy południowym oknie w pokoju dziennym", door: "Drzwi tarasowe" },
+};
+export const SCENE_VARIANTS = ["centre", "one", "bell"];
+export function sceneNotices(variant, lang = "en") {
+  const p = SCENE_PLACES[lang] ?? SCENE_PLACES.en;
+  const co2 = noticeOf("climate-air.co2_high/room:living_room", "warning", -133, { page: "air" }, { room: p.room, value: 1240, limit: 1200 }, {});
+  const wind = noticeOf("weather.wind", "warning", -43, { page: "climate", sheet: "warnings" }, { value: 64 }, { stale: true }, { because: ["strong"] });
+  const plant = noticeOf("plants.dry/plant:monstera", "info", -300, { page: "plants" }, { plant: p.plant, room: p.room, value: 11, limit: 15 }, {});
+  const dishwasher = noticeOf("ramka.dishwasher_rinse_aid/device:dishwasher", "info", -90, { page: "status" }, {}, { attention: "silent" });
+  const door = noticeOf("ramka.contact_open/device:terrace_door", "info", -25, { page: "status" }, { name: p.door, minutes: 10 }, { hidden: true });
+  if (variant === "centre") return [co2, wind, plant, dishwasher, door];
+  if (variant === "one") return [co2];
+  if (variant === "bell") return [door];
+  return NOTICES;
+}
+
+// The weather component's entities behind the wind notice (the `warnings` sheet): the wind strong,
+// and two official warnings of different levels, most severe first, in the feed's language.
+const EVENTS = { en: ["Gale-force gusts on exposed ridges", "Heavy rain"], pl: ["Wichura w terenie odsłoniętym", "Intensywne opady deszczu"] };
+export function sceneWeather(lang = "en") {
+  const [gusts, rain] = EVENTS[lang] ?? EVENTS.en;
+  const w = (type, level, event, hours) => ({ type, level, severity: level === "orange" ? "severe" : "moderate", event, headline: event,
+    onset: iso(-60), expires: iso(hours * 60) });
+  return {
+    "sensor.weather_wind_level": st("strong", { speed: 38, gust: 64, direction: "W", judged: 64 }),
+    "sensor.weather_warnings": st(2, { warnings: [w("wind", "orange", gusts, 3), w("rain", "yellow", rain, 26)] }),
+  };
+}
+
 // Every entity id (domain.object) a config names, in any depth.
 export function entityIds(config) {
   const ids = new Set();
@@ -68,6 +132,11 @@ export function statesFor(config, o) {
     else if (id === config.photo?.series) states[id] = st("Summer by the sea");
     else if (id === config.photo?.path) states[id] = st("Albums/2025-07-12 Summer by the sea/IMG_0001.jpg");
     else if (id === config.attention) states[id] = st(0, { items: [] });
+    // `notices: "none"`: a home without the hub (the card stays in legacy mode).
+    else if (id === config.notices) {
+      const notices = sceneNotices(o.hub, o.lang);
+      if (o.notices !== "none") states[id] = st(notices.filter((n) => !n.hub.hidden).length, { component: "notices", notices, dropped: [], kinds_index: NOTICES_INDEX });
+    } else if (id === config.notices_respond) states[id] = st("off");
     else if (id === config.air_limits?.raised) states[id] = st("800");
     else if (id === config.air_limits?.high) states[id] = st("1200");
     else if (domain === "input_button") states[id] = st("unknown");
@@ -83,6 +152,7 @@ export function statesFor(config, o) {
       else states[id] = st("0");
     } else states[id] = st("on");
   }
+  if (o.notices === "hub" && o.hub === "centre") Object.assign(states, sceneWeather(o.lang));
   return states;
 }
 
@@ -135,7 +205,7 @@ function forecast(kind) {
 // page can hand the app a fresh object (as Home Assistant does).
 export function makeHass(config, o, onChange = () => {}) {
   const make = (states) => ({
-    language: "en", states,
+    language: o.lang || "en", states,
     hassUrl: (p) => p,
     callWS: (req) => Promise.resolve(req?.type === "recorder/statistics_during_period" ? statistics(req, states)
       : req?.type === "history/history_during_period" ? history(req, states) : {}),

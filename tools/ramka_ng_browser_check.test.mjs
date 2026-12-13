@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matrix, parseArgs, selectCases, fileName, caseUrl, parseVerdict, findChrome, parseHeader, headerMismatches, SIZES, SHORT_SIZES, HEADER_SIZES, HEADER_SCREENS, HEADER_PAGES } from "./ramka_ng_browser_check.mjs";
+import { matrix, parseArgs, selectCases, fileName, caseUrl, parseVerdict, findChrome, parseHeader, headerMismatches, SIZES, SHORT_SIZES, CENTRE_SIZES, HEADER_SIZES, HEADER_SCREENS, HEADER_PAGES } from "./ramka_ng_browser_check.mjs";
 
 test("--only a full name selects exactly that one file", () => {
   const picked = selectCases(matrix(), ["ambient-far-night-1100x720"]);
@@ -11,8 +11,8 @@ test("the matrix: ambient far/near/empty x night/day x four sizes, then settings
   const names = matrix().map(fileName);
   assert.equal(new Set(names).size, names.length);
   for (const k of ["far", "near", "empty"]) for (const m of ["night", "day"]) for (const s of SIZES) assert.ok(names.includes(`ambient-${k}-${m}-${s}.png`));
-  assert.equal(names.filter((n) => n.startsWith("ambient-")).length, 24 + 4);
-  assert.equal(names.filter((n) => n.startsWith("header-")).length, (HEADER_SCREENS.length + HEADER_PAGES.length) * HEADER_SIZES.length);
+  assert.equal(names.filter((n) => n.startsWith("ambient-") && !n.startsWith("ambient-hub-")).length, 24 + 4);
+  assert.equal(names.filter((n) => n.startsWith("header-") && !n.startsWith("header-hub-")).length, (HEADER_SCREENS.length + HEADER_PAGES.length) * HEADER_SIZES.length);
   assert.ok(names.filter((n) => n.startsWith("settings-")).length >= 1);
 });
 
@@ -85,4 +85,50 @@ test("the header's figures are read from the page and compared per mode and size
   assert.equal(bad.length, 2);
   assert.match(bad[0], /ambient 1100x680 title: .*a 24.*b 28/);
   assert.match(bad[1], /clock/);
+});
+
+test("the server answers the card's notices strings with the fixture files; other paths as they are", async () => {
+  const { serve } = await import("./ramka_ng_browser_check.mjs");
+  const { server, base } = await serve();
+  try {
+    for (const lang of ["en", "pl"]) {
+      const r = await fetch(`${base}/local/domosenso/notices/${lang}.json?v=7`);
+      assert.equal(r.status, 200, lang);
+      assert.equal(r.headers.get("content-type"), "application/json");
+      const file = new URL(`../components/ramka/cards/ng/testing/fixture-notices.${lang}.json`, import.meta.url);
+      assert.deepEqual(await r.json(), JSON.parse(await (await import("node:fs/promises")).readFile(file, "utf8")));
+    }
+    assert.equal((await fetch(`${base}/local/domosenso/notices/de.json`)).status, 404, "no fixture: legacy mode");
+    assert.equal((await fetch(`${base}/local/domosenso/notices/..%2F..%2Fpackage.json`)).status, 404);
+    assert.equal((await fetch(`${base}/components/ramka/cards/ng/testing/harness.html`)).status, 200);
+  } finally {
+    server.close();
+  }
+});
+
+test("the notice centre's scenes: hub and legacy, night and day, Polish, pressed, warnings, pill, bell and Ambient", () => {
+  assert.deepEqual(CENTRE_SIZES, ["1100x680", "820x1180"]);
+  const names = matrix().map((c) => c.name);
+  for (const s of CENTRE_SIZES) {
+    for (const n of ["centre-hub-night", "centre-hub-day", "centre-legacy-night", "centre-legacy-day", "centre-hub-pl-night", "centre-hub-pressed",
+      "warnings-sheet-hub", "header-hub-one", "header-hub-many", "header-hub-bell", "ambient-hub-many"]) assert.ok(names.includes(`${n}-${s}`), `${n}-${s}`);
+  }
+  const q = (n) => new URL(caseUrl("http://h", selectCases(matrix(), [n])[0])).searchParams;
+  const hub = q("centre-hub-day-820x1180");
+  assert.equal(hub.get("notices"), "hub"); assert.equal(hub.get("hub"), "centre"); assert.equal(hub.get("sheet"), "attn"); assert.equal(hub.get("theme"), "light");
+  const legacy = q("centre-legacy-night-1100x680");
+  assert.equal(legacy.get("notices"), null); assert.equal(legacy.get("attn"), "centre"); assert.match(legacy.get("absent"), /data-respond/);
+  assert.equal(q("centre-hub-pl-night-1100x680").get("lang"), "pl");
+  assert.match(q("centre-hub-night-1100x680").get("expect"), /\.card\.more/);
+  for (const n of ["centre-hub-night-1100x680", "centre-hub-day-820x1180", "centre-hub-pl-night-1100x680"]) {
+    assert.ok(q(n).get("expect").includes('.wl[data-key="weather.wind"] .tm .rs'), `${n}: the wind line's reason`);
+  }
+  assert.match(q("centre-hub-night-820x1180").get("absent"), /\.card\.more/);
+  assert.match(q("centre-hub-pressed-1100x680").get("tap"), /data-respond="snooze"/);
+  assert.match(q("warnings-sheet-hub-1100x680").get("tap"), /data-open="warnings"/);
+  assert.equal(q("header-hub-bell-1100x680").get("hub"), "bell");
+  const amb = q("ambient-hub-many-820x1180");
+  assert.equal(amb.get("ui"), "ambient"); assert.match(amb.get("absent"), /bell/);
+  assert.equal(selectCases(matrix(), ["centre"]).length, 5 * CENTRE_SIZES.length + 1 * CENTRE_SIZES.length);
+  assert.equal(selectCases(matrix(), ["header-hub"]).length, 3 * CENTRE_SIZES.length);
 });

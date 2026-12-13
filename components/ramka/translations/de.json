@@ -1031,7 +1031,17 @@
       "details": "Details",
       "plant": "{plant} braucht Wasser",
       "contact": "{name} über {minutes} Min. offen",
-      "dishwasher": "Geschirr fertig, Klarspüler fast leer"
+      "dishwasher": "Geschirr fertig, Klarspüler fast leer",
+      "centre": "Mitteilungen",
+      "later": "Später",
+      "dismiss": "Ausblenden",
+      "hidden_title": "Ausgeblendet",
+      "quiet_title": "Leise",
+      "until": "bis {time}",
+      "until_end": "Ausgeblendet, bis es vorbei ist",
+      "stale": "Daten veraltet",
+      "respond_failed": "Antwort nicht gesendet",
+      "respond_timeout": "Keine Antwort vom Mitteilungsdienst"
     },
     "ambient": {
       "controls": "Bedienung",
@@ -1340,6 +1350,23 @@
           "Wie spät ist es?"
         ]
       }
+    }
+  },
+  "notice": {
+    "charger": {
+      "title": "Tablet lädt nicht",
+      "body": "Das Tablet hat seit 30 Minuten kein Ladegerät angeschlossen, oder sein Akku ist so lange unter 20 %. Akku {battery} %.",
+      "short": "Ladegerät, {battery} %"
+    },
+    "contact_open": {
+      "title": "{name} offen",
+      "body": "{name} ist seit über {minutes} Min. offen.",
+      "short": "{name} offen"
+    },
+    "dishwasher_rinse_aid": {
+      "title": "Klarspüler fast leer",
+      "body": "Das Geschirr ist fertig und der Klarspüler der Spülmaschine fast leer. Bitte nachfüllen.",
+      "short": "Klarspüler fast leer"
     }
   }
 }

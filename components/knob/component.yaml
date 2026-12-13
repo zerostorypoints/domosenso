@@ -15,7 +15,7 @@ devices:
     - kind: knob-display
       recommend: [guition-jc3636k718c]
       count: "1 per node"
-      note: "the only board of 0.1.0; flashed over USB once, then over the air"
+      note: "the only board so far; flashed over USB first, then over the air"
 
 host:
   installs: [container, haos]
@@ -25,7 +25,7 @@ host:
 # its own repository (https://github.com/docere-priv/domosenso-knob), installed through HACS
 # (docs/integrate-a-device.md).
 integrations:
-  - {name: esphome, source: core, setup: "flash the factory image over USB, then the device file over the air at once, and adopt the node in Settings → Devices & services; allowing the device to perform Home Assistant actions is not needed"}
+  - {name: esphome, source: core, setup: "flash the factory image, then the device file at once, both over USB (later versions go over the air), and adopt the node in Settings → Devices & services; allowing the device to perform Home Assistant actions is not needed"}
   - {name: domosenso_knob, source: hacs, repo: "docere-priv/domosenso-knob", tested: "0.2.0", setup: "HACS custom repository (type Integration), restart, then Add integration -> Domosenso Knob and pick the knob; protocol v2: the integration release UPGRADE.md pairs with the firmware"}
 
 # One node per knob; `domosenso add` writes the node's device file once (esphome/device.yaml.j2).

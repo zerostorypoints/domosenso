@@ -54,19 +54,12 @@ const CSS = `
 .amb-base > *, .amb-group > * { min-width: 0; min-height: 0; }
 .amb-group { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--gap); }
 .amb-step { height: 100%; min-height: 0; }
-.amb-base[hidden], .amb-step[hidden], .rotdots[hidden], .amb-base > [hidden], .amb-group > [hidden] { display: none; }
-/* A column on the right edge: Ambient screens change with up/down swipes. */
-.rotdots { position: absolute; z-index: 15; right: 10px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
-.rotdots i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); opacity: .5; }
-.rotdots i.cur { opacity: 1; background: var(--text); height: 16px; border-radius: 4px; }
-/* A screen that bleeds (the photo) fills the whole stage: the app's stage is its frame. */
+.amb-base[hidden], .amb-step[hidden], .amb-base > [hidden], .amb-group > [hidden] { display: none; }
+/* The screens' dots are the app's pager (shell/pager.js); while they show, the stage sets --rot-gutter
+   and the content keeps clear of it. A screen that bleeds (the photo) fills the whole stage: the
+   app's stage is its frame, and one that lays out its own content (music) keeps the gutter itself. */
+.amb { padding-right: var(--rot-gutter, 0px); box-sizing: border-box; }
 .stage[data-bleed] .amb { position: static; }
-/* Rotation on: a right gutter holds the dot column, so it never lies on a card (28px, the dots centred in it). */
-.amb.rot { padding-right: 28px; box-sizing: border-box; --rot-gutter: 28px; }
-/* A screen that bleeds and lays out its own content (music) keeps --rot-gutter free on its right. */
-/* On the photo the column sits where it does elsewhere (the page's edge + 10 px into the gutter) in a translucent pill. */
-.stage[data-bleed] .rotdots { right: calc(var(--page-edge) + 10px); padding: 8px 4px; border-radius: 12px; background: var(--scrim); }
-.stage[data-bleed] .rotdots i { background: var(--on-photo); }
 `;
 
 // The mounted Ambient of each card config: the header reads the step on screen from it.
@@ -248,6 +241,14 @@ export const AMBIENT = {
     const page = stepPage(ctx);
     return page?.views?.(ctx) ?? 1;
   },
+  // Which of them is on show, for the app's pager.
+  view(ctx) {
+    return stepPage(ctx)?.view?.(ctx) ?? -1;
+  },
+  // The screens and the one on show, for the app's pager: null while they do not turn.
+  screens(ctx) {
+    return SHOWN.get(ctx.config)?.dots ?? null;
+  },
   step(dir) {
     LIVE?.stepView(dir);
   },
@@ -269,10 +270,7 @@ export const AMBIENT = {
     const stepEl = document.createElement("div");
     stepEl.className = "amb-step";
     stepEl.hidden = true;
-    const dots = document.createElement("div");
-    dots.className = "rotdots";
-    dots.hidden = true;
-    root.append(base, stepEl, dots);
+    root.append(base, stepEl);
     host.append(style, root);
 
     let kind = null, shows = null, cards = [], step = null, due = false, goto = null, wasRotate = !!ctx.settings?.rotate, timer = null;
@@ -346,9 +344,7 @@ export const AMBIENT = {
       const same = id === shown.step;
       show(id, c);
       if (same) step?.handle.update?.(c);
-      dots.hidden = steps.length < 2 || !rotate || music;
-      root.classList.toggle("rot", !dots.hidden);
-      dots.innerHTML = dots.hidden ? "" : steps.map((s) => `<i class="${s === id ? "cur" : ""}"></i>`).join("");
+      shown.dots = steps.length < 2 || !rotate || music ? null : { n: steps.length, at: steps.indexOf(id) };
     }
 
     // Each turn asks the app for a full render: a fresh ctx (is a sheet open?) and a new header.

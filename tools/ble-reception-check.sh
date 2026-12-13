@@ -2,7 +2,7 @@
 # Exercise HA setup and native storage in independent, isolated HA processes.
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-IMAGE="${HA_IMAGE:-homeassistant/home-assistant:2026.9.2}"
+IMAGE="${HA_IMAGE:-homeassistant/home-assistant:2026.12.2}"
 runtime=$(mktemp -d "${TMPDIR:-/tmp}/domosenso-ble-reception-check.XXXXXX")
 trap 'rm -rf "$runtime"' EXIT
 for stage in start resume collision failed_read private_rotation failed_write remove; do
