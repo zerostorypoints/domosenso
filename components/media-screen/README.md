@@ -77,7 +77,8 @@ the floor plan's `floorplan-modes` event: the lead tone's note in large type (wi
 bass; with thirds only, its third, "bass around 100 Hz"), its frequency in the home's decimal
 separator, "the room's 14th tone", how long it keeps ringing (estimated or measured), where it is
 nearly silent, a poor fit when the model does not match, and every tone from 20 Hz to 250 Hz on a log
-axis, the lead in the accent. The plan is drawn in its own axes, not turned. A host sets the boards'
+axis, the lead in the accent (the quiet lines' orange when the screen's tint is grey). On every map the
+plan is turned (`sound_turn: auto`): its longer side across, the speakers on the left. A host sets the boards'
 transport on the deck as the property `frame_source`; the deck hands it to the floor plan.
 
 While the view shows, the screen turns audio-sensor's `input_boolean.audio_sensor_map_watching` on, so

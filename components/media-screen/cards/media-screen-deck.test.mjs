@@ -188,7 +188,7 @@ test("sound map: the view embeds the floor plan with the room alone and the help
   assert.ok(plan, "the floor plan on the right");
   assert.deepEqual(plan.configs.at(-1), { type: "custom:floorplan-card", area: "living_room", context: false, layers: ["media"],
     edit: false, zoom: false, chips: false, tap_tips: false, values: true, wifi: false, traffic: false,
-    sound_map: "tone", sound_octave: 63, sound_live: true, theme: "dark" });
+    sound_map: "tone", sound_octave: 63, sound_live: true, theme: "dark", sound_turn: "auto" });
   el.remove();
 });
 
@@ -478,6 +478,18 @@ test("modes: without a cover the lead tick takes the quiet lines' orange; a colo
   el.hass = hass(MODES_HELPERS);
   await wait(10);
   assert.equal(q(el, ".deck").style.getPropertyValue("--modes-lead"), "#2a7fd4");
+  el.remove();
+});
+
+test("sound map: the deck turns the plan on every map (sound_turn auto: the longer side across the wide screen)", async () => {
+  definePlan();
+  const el = await soundDeck(SOUND_HELPERS);
+  const plan = q(el, ".sound_map .plan floorplan-card");
+  for (const map of ["Room effect", "Sound level", "Loudness", "Bass", "Band", "Tone", "Live", "Modes"]) {
+    el.hass = hass({ ...MODES_HELPERS, "input_select.ms_sound_map": st(map) });
+    await wait(10);
+    assert.equal(plan.configs.at(-1).sound_turn, "auto", map);
+  }
   el.remove();
 });
 

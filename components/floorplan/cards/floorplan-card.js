@@ -35,6 +35,9 @@
 //   sound_modes_height: 1.0            # with modes: the listening height, m
 //   sound_modes_fmax: 250              # with modes: the highest mode, Hz (100–300)
 //   (a host changes these with setConfig at any time without the plan reloading; FloorplanCard.soundKeys)
+//   sound_turn: auto                   # a host's only (SPEC-083, the media screen): the shown space turned by
+//                                      # quarter turns, its longer side across, the speakers on the left;
+//                                      # text stays upright. Not in edit mode. A change reloads the plan.
 //   A host may set the property `frame_source` (the boards' transport, lib/modes-drive.js FrameSource).
 //
 // Events, bubbling out of the card: `room-tap` ({area_id}) for a tap on a room in view mode, and
@@ -69,7 +72,7 @@ import {
 import { categoryById, categoryName, colourOf, PLACEABLE } from "./lib/categories.js";
 import { esc, dotHtml } from "./lib/html.js";
 import { HOUSEHOLD_RANGES, householdReport, roomMinutes, roomShares, roomGradient } from "./lib/household.js";
-import { fitView, frame, toPlan, snapCorner, gridOnWall, nearestWall, entityMap, pointEntities, valueText } from "./lib/view.js";
+import { fitView, frame, toPlan, snapCorner, gridOnWall, nearestWall, entityMap, pointEntities, valueText, turnFor, turnFloor } from "./lib/view.js";
 import { trayHtml } from "./lib/tray.js";
 import { KINDS, STYLES, opensInto, kindOf, widthOf, styleOf, openingState, openingShape, wallSpan, addOpening,
   moveOpening, setOpening, swapHinge, swapSide, fillWall, removeOpening, openingSensors, linkedSpots } from "./lib/openings.js";
@@ -812,7 +815,24 @@ class FloorplanCard extends HTMLElement {
         this._displayFloors.set(floor, visible);
       }
     }
-    return this._config.area ? this._scope(visible) : visible;
+    return this._turned(this._config.area ? this._scope(visible) : visible);
+  }
+
+  // A host's turn (sound_turn: auto, SPEC-083): the shown floor in turned coordinates, so the walls,
+  // the fields, the speakers, the markers, the labels' layout, the fit and the taps all share one
+  // frame. Kept per floor object (the memos downstream are keyed on it). Never while editing: an
+  // edit writes plan coordinates back.
+  _turned(floor) {
+    if (this._config.sound_turn !== "auto" || this._mode === "edit" || !floor) return floor;
+    this._turns ??= new WeakMap();
+    let memo = this._turns.get(floor);
+    if (!memo) {
+      const turn = turnFor(floor);
+      memo = { turn, floor: turnFloor(floor, turn) };
+      this._turns.set(floor, memo);
+    }
+    this._turn = memo.turn;
+    return memo.floor;
   }
 
   // The view fitted to the floor drawn; with `area` and `context`, CONTEXT_M more on every side, so
@@ -827,8 +847,11 @@ class FloorplanCard extends HTMLElement {
   // With `area` and `context`: the floor's other rooms, drawn first, faded, with their names and
   // nothing else (no points, no readings, no taps): where the room is in the home.
   _drawContext(svg, px) {
-    const full = this._doc?.floors.find((f) => f.floor_id === this._floorId);
-    if (!this._config.area || !this._config.context || !full) return;
+    const plan = this._doc?.floors.find((f) => f.floor_id === this._floorId);
+    if (!this._config.area || !this._config.context || !plan) return;
+    // The floor's other rooms in the shown space's turn (the same about the same box).
+    const full = this._floor && this._turn && this._config.sound_turn === "auto" && this._mode !== "edit"
+      ? turnFloor(plan, this._turn) : plan;
     const group = el("g", { class: "context" }, svg);
     for (const room of full.rooms) {
       if (room.area_id === this._config.area) continue;
@@ -3096,7 +3119,8 @@ ${STYLE}
       const span = Math.max(grid.W, grid.H, 1);
       const width = Math.max(1, Math.round((MODES_RASTER_PX * grid.W) / span));
       const height = Math.max(1, Math.round((MODES_RASTER_PX * grid.H) / span));
-      // The card draws the plan as it is, never turned: the raster follows the plan's own axes.
+      // A host's turn is already in the floor's coordinates (_turned): the modes were solved on the
+      // turned space, so the raster follows the drawing's axes unturned.
       const raster = fieldRaster(st.room, out.amp, out.sign, { width, height, rotate: false, lead: out.lead,
         scale: st.scale, loud: st.loud, bright: st.bright, dt }, st.reuse);
       st.scale = raster.scale;
@@ -3812,6 +3836,8 @@ ${STYLE}
     this._say(null);
     this._doc = autoPlace(this._doc, this._hass, this._floorId, this._placeable);
     this._loadDisabled();
+    // A host's turn is off while editing (_turned): the view moves to the plan's own axes.
+    if (this._config.sound_turn === "auto") this._view = this._fit();
   }
 
   _leaveEdit(doc) {
@@ -3820,6 +3846,7 @@ ${STYLE}
     this._disabled = null;
     this._editSession++;
     this._resetPicks();
+    if (this._config.sound_turn === "auto") this._view = this._fit();
   }
 
   // The plan's switched-off Wi-Fi signal sensors, read once per edit session: config/entity_registry/list

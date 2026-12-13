@@ -145,6 +145,7 @@ sound_map: modes                   # optional, for a host only: the room's modes
 sound_modes_look: relief           # with modes: relief (default), water (WebGL, else relief) or wind
 sound_modes_height: 1.0            # with modes: the listening height the field is drawn at, m
 sound_modes_fmax: 250              # with modes: the highest mode computed, Hz (100–300)
+sound_turn: auto                   # optional, for a host only: the space turned, its longer side across
 ```
 
 **For a host page** (the pocket's area page and floor plan view, on a phone):
@@ -156,6 +157,10 @@ sound_modes_fmax: 250              # with modes: the highest mode computed, Hz (
   touches (the media screen's Sound map view): they override the browser's own choices, the bar keeps
   only the legend, and a host may change them with `setConfig` while the card is shown without the plan
   reloading. An unknown value is ignored. `customElements.get("floorplan-card").soundKeys` lists them.
+- `sound_turn: auto` (SPEC-083, the media screen's wide screen) turns the shown space by quarter
+  turns so its longer side runs across and its speakers' centroid sits on the left (with no speakers
+  of its own, only the longer side across). The walls, the fields, the speakers, the markers and taps
+  share the turned frame; text stays upright. Off while editing. A change of it reloads the plan.
 - `sound_map: modes` (SPEC-083) shows the room's own tones: computed from the plan for the space of
   each audio sensor (its open space), in a worker, kept in the browser's IndexedDB per plan (the first
   load of a space takes a few seconds; the legend says so meanwhile). The boards' third-octaves drive

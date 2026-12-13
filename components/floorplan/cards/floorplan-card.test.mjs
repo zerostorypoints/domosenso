@@ -4667,3 +4667,121 @@ test("modes: water on a lost WebGL context falls back to relief, never touching 
   assert.ok(log.length > 0, "relief drew instead");
   card.remove();
 });
+
+// ---- SPEC-083: a host turns the plan (sound_turn: auto), the longer side across ------------------
+
+// A tall space (fictional): two rooms one above the other, 3 m by 7 m, a board in each, the
+// speakers at the top wall. Turned a quarter anticlockwise: x' = y, y' = 3 − x.
+const tallPlan = (speakers = [{ x: 1.2, y: 0.3 }, { x: 1.8, y: 0.3 }]) => ({ schema: 1, floors: [{ floor_id: "ground",
+  rooms: [{ area_id: "living_room", polygon: sq(0, 0, 3, 4) }, { area_id: "kitchen", polygon: sq(0, 4, 3, 3) }],
+  points: [audioPt("a", 1, 2), audioPt("b", 2, 5.5)], open_spaces: [["living_room", "kitchen"]], speakers }] });
+const viewBoxOf = (card) => $(card, "svg").getAttribute("viewBox").split(" ").map(Number);
+const near = (a, b, tol = 1e-6) => a.every((v, i) => Math.abs(v - b[i]) <= tol);
+
+test("turn: sound_turn auto turns a tall space so it runs across, the speakers' wall on the left", async () => {
+  window.localStorage.clear();
+  const hass = audioHass([["a", -40], ["b", -40]]);
+  const plain = await make({ plan: tallPlan(), layers: ["media"], sound_map: "spl" }, hass);
+  await settle();
+  const [, , w0, h0] = viewBoxOf(plain);
+  assert.ok(h0 > w0, "unturned: the plan's own axes, tall");
+  const rect0 = $(plain, "rect.speaker");
+  assert.deepEqual([+rect0.getAttribute("x"), +rect0.getAttribute("y")], [1.07, 0.17]);
+  plain.remove();
+
+  const card = await make({ plan: tallPlan(), layers: ["media"], sound_map: "spl", sound_turn: "auto" }, hass);
+  await settle();
+  const [, , w, h] = viewBoxOf(card);
+  assert.ok(w > h, `turned: the longer side across (${w} × ${h})`);
+  // Speaker (1.2, 0.3) → (0.3, 1.8): its 0.26 m cabinet's corner at (0.17, 1.67).
+  const speakers = [...card.shadowRoot.querySelectorAll("rect.speaker")].map((r) => [+r.getAttribute("x"), +r.getAttribute("y")]);
+  assert.ok(near(speakers[0], [0.17, 1.67], 1e-3), JSON.stringify(speakers));
+  assert.ok(speakers.every(([x]) => x < 1), "both speakers at the left edge");
+  // The boards' markers where the turn puts them: (1, 2) → (2, 2), (2, 5.5) → (5.5, 1).
+  assert.match(markerOf(card, "d_a").getAttribute("transform"), /^translate\(2 2\)$/);
+  assert.match(markerOf(card, "d_b").getAttribute("transform"), /^translate\(5\.5 1\)$/);
+  assert.deepEqual(card._floor.rooms[1].polygon, [[4, 3], [4, 0], [7, 0], [7, 3]]);
+  card.remove();
+});
+
+test("turn: text stays upright; names, readings and labels are placed in the turned frame, never rotated", async () => {
+  window.localStorage.clear();
+  const card = await make({ plan: tallPlan(), layers: ["media"], sound_map: "spl", sound_turn: "auto" }, audioHass([["a", -40], ["b", -40]]));
+  await settle();
+  const texts = [...card.shadowRoot.querySelectorAll("svg text")];
+  assert.ok(texts.length >= 2, "the room names at least");
+  for (const node of texts) {
+    for (let n = node; n && n.tagName?.toLowerCase() !== "svg"; n = n.parentNode) {
+      assert.doesNotMatch(n.getAttribute?.("transform") ?? "", /rotate|matrix/, "no rotated text or group");
+    }
+  }
+  const kitchen = texts.find((x) => x.textContent === "Kitchen");
+  assert.ok(+kitchen.getAttribute("x") > 4, "the kitchen's name in the kitchen's turned place, right of the living room");
+  card.remove();
+});
+
+test("turn: a tap finds the room under it in the turned frame; zoom and fit stay in it", async () => {
+  window.localStorage.clear();
+  const card = await make({ plan: tallPlan(), layers: ["media"], sound_turn: "auto" }, audioHass([["a", -40], ["b", -40]]));
+  await settle();
+  const rooms = [];
+  card.addEventListener("room-tap", (e) => rooms.push(e.detail.area_id));
+  tap(card, 5.5, 1.5);           // turned: the kitchen; the plan's own (5.5, 1.5) is outside both rooms
+  tap(card, 1, 1.5);
+  assert.deepEqual(rooms, ["kitchen", "living_room"]);
+  assert.deepEqual(card._fit(), card._view, "the fitted view is the turned one");
+  card.remove();
+});
+
+test("turn: the modes raster lines up with the walls; a point inside maps to one pixel in both", async () => {
+  window.localStorage.clear();
+  const plan = tallPlan();
+  const hass = audioHass([["a", -40], ["b", -40], ["c", -40]]);
+  plan.floors[0].points.push(audioPt("c", 2, 3));
+  const card = await make({ plan, layers: ["media"], sound_map: "modes", sound_modes_fmax: 120, sound_turn: "auto" }, hass);
+  await settle();
+  const log = [];
+  const ctx = stubCtx(log);
+  card._soundLayer.getContext = () => ctx;
+  await modesFrames(card);
+  const st = [...card._modes.values()][0];
+  const { grid } = st.room;
+  assert.ok(grid.W > grid.H, "the modes were solved on the turned space: wider than tall");
+  const raster = st.raster;
+  const drawn = log.at(-1);         // relief: the raster's image into the space's rect (device pixels, dpr 1)
+  const [, rx, ry, rw, rh] = drawn;
+  // The plan point (1, 6) in the kitchen turns to (6, 2).
+  const p = [6, 2];
+  const svgPx = clientAt(card, ...p);
+  const u = Math.floor(((p[0] - grid.x0) / (grid.W * grid.h)) * raster.width);
+  const v = Math.floor(((p[1] - grid.y0) / (grid.H * grid.h)) * raster.height);
+  assert.equal(raster.inside[v * raster.width + u], 1, "inside the field");
+  const rasterPx = [rx + ((u + 0.5) / raster.width) * rw, ry + ((v + 0.5) / raster.height) * rh];
+  const pxPerCell = rw / raster.width;
+  assert.ok(Math.abs(rasterPx[0] - svgPx[0]) <= pxPerCell && Math.abs(rasterPx[1] - svgPx[1]) <= pxPerCell,
+    `svg ${svgPx} raster ${rasterPx}`);
+  // Outside the walls (the plan's own (1, 6) unturned would be here: beyond the turned space) nothing.
+  card.remove();
+});
+
+test("turn: without sound_turn, or in a plan with nothing to turn, the card draws the plan's own axes", async () => {
+  window.localStorage.clear();
+  const card = await make({ plan: planOf([audioPt("a", 1, 3)]), layers: ["media"], sound_turn: "auto" }, audioHass([["a", -40]]));
+  await settle();
+  assert.equal(card._floor, card._doc.floors[0], "a wide floor without speakers needs no turn: the plan itself");
+  card.remove();
+});
+
+test("turn: edit mode draws and edits the plan's own axes, and the view is fitted again each way", async () => {
+  window.localStorage.clear();
+  const hass = audioHass([["a", -40], ["b", -40]]);
+  hass.user = { is_admin: true };
+  const card = await make({ plan: tallPlan(), layers: ["media"], sound_turn: "auto" }, hass);
+  await settle();
+  assert.ok(viewBoxOf(card)[2] > viewBoxOf(card)[3]);
+  click($(card, "[data-action=edit]"));
+  await settle();
+  assert.deepEqual(card._floor.rooms[0].polygon, sq(0, 0, 3, 4), "editing: the plan's coordinates");
+  assert.ok(viewBoxOf(card)[3] > viewBoxOf(card)[2], "fitted to the unturned plan");
+  card.remove();
+});

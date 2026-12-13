@@ -213,6 +213,9 @@ ${viewStyle(g)}</style>
     config.theme = this._scheme();
     // The Live map in the screen's own colours (SPEC-067 Amendment 3): a new cover sets them again.
     if (config.sound_map === "live") config.sound_colors = liveColours(this._palette());
+    // SPEC-083: the wide screen shows the space turned, its longer side across, the speakers on the
+    // left; on every map, so changing the map never turns the room under the viewer.
+    config.sound_turn = "auto";
     if (config.sound_map === "modes") config.sound_modes_look = MODES_LOOKS[this._value(`input_select.${p}_sound_modes_look`)] ?? "relief";
     return config;
   }
