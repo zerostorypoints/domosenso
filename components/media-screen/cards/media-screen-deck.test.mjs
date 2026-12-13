@@ -106,6 +106,32 @@ test("rotation walks through the available views", async () => {
   assert.deepEqual(got, ["lyrics"]);
 });
 
+test("lyrics: no timed lyrics for the exact track, LRCLIB's search finds timed ones of the same length", async () => {
+  const saved = globalThis.fetch; const urls = [];
+  globalThis.fetch = async (url) => {
+    urls.push(String(url));
+    if (String(url).includes("/api/search")) return { ok: true, json: async () => [{ id: 9, duration: 562, syncedLyrics: LRC.syncedLyrics, plainLyrics: "x" }] };
+    return { ok: true, json: async () => ({ syncedLyrics: null, plainLyrics: "one\ntwo\nthree", instrumental: false }) };
+  };
+  const el = await deck({ "input_select.ms_view": st("Lyrics") });
+  await wait(450);
+  const got = [urls.length, q(el, ".lyrics .cur").textContent, q(el, ".lyrics .lines").classList.contains("untimed")];
+  el.remove(); globalThis.fetch = saved;
+  assert.deepEqual(got, [2, "Second line", false]);
+});
+
+test("lyrics: untimed lyrics do not pretend to follow the song — no current line, a quiet note says so", async () => {
+  const saved = globalThis.fetch;
+  globalThis.fetch = async (url) => String(url).includes("/api/search")
+    ? { ok: true, json: async () => [] }
+    : { ok: true, json: async () => ({ syncedLyrics: null, plainLyrics: "one\ntwo\nthree\nfour", instrumental: false }) };
+  const el = await deck({ "input_select.ms_view": st("Lyrics") });
+  await wait(450);
+  const got = [q(el, ".lyrics .lines").classList.contains("untimed"), q(el, ".lyrics .note").textContent];
+  el.remove(); globalThis.fetch = saved;
+  assert.deepEqual(got, [true, "Lyrics without timing: roughly here"]);
+});
+
 test("lyrics show while music plays even when none are found, and say so", async () => {
   const saved = globalThis.fetch;
   globalThis.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) });

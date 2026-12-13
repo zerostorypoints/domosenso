@@ -5,7 +5,7 @@
 // colour scheme; media-screen-deck.js shows one at a time. The now playing card is not touched.
 
 import { RollingMean, levelWord } from "./lib/dose.js";
-import { parseLrc, lyricAt, lrclibUrl, positionNow } from "./lib/lyrics.js";
+import { parseLrc, lyricAt, lrclibUrl, lrclibSearchUrl, pickSynced, positionNow } from "./lib/lyrics.js";
 import { Crest, CREST_MAX } from "./lib/dynamics.js";
 import { codecWord, bitDepth, isLossy } from "./lib/format.js";
 import { sourceColour } from "./lib/accents.js";
@@ -56,6 +56,9 @@ export function viewStyle(g) {
 .lyrics .count { display: flex; gap: ${s(18)}px; height: ${s(16)}px; margin-bottom: ${s(10)}px; }
 .lyrics .count i { width: ${s(14)}px; height: ${s(14)}px; border-radius: 50%; background: var(--tint); opacity: 0; transition: opacity 0.3s ease; }
 .lyrics .count i.on { opacity: 0.85; }
+.lyrics .note { font-size: ${s(26)}px; margin-top: ${s(28)}px; }
+.lyrics .untimed .cur { font-size: ${s(46)}px; line-height: 1.15; color: var(--ink2); margin: ${s(10)}px 0; min-height: ${s(53)}px; }
+.lyrics .untimed .prev { opacity: 1; }
 .lyrics .caption { left: ${g.cover + g.side}px; }
 
 /* sound */
@@ -188,7 +191,7 @@ export class RoomView extends View {
 export class LyricsView extends View {
   constructor(deck) {
     super(deck, "lyrics");
-    this.el.innerHTML = `<img class="art" alt=""><div class="lines"><div class="prev serif"></div><div class="cur serif"></div><div class="count"><i></i><i></i><i></i></div><div class="next serif"></div></div><div class="cap"></div>`;
+    this.el.innerHTML = `<img class="art" alt=""><div class="lines"><div class="prev serif"></div><div class="cur serif"></div><div class="count"><i></i><i></i><i></i></div><div class="next serif"></div><div class="note quiet"></div></div><div class="cap"></div>`;
     this.$ = (q) => this.el.querySelector(q);
     this.$$ = (q) => this.el.querySelectorAll(q);
     this.cache = new Map(); this.key = null; this.lines = null; this.plain = null; this.shown = -2; this.status = "";
@@ -202,6 +205,14 @@ export class LyricsView extends View {
     if (!url || !globalThis.fetch) { this.status = "none"; return; }
     let rec = null;
     try { const r = await fetch(url); if (r.ok) rec = await r.json(); } catch (err) { /* offline: no lyrics */ }
+    // No timed lyrics for the exact track (another album, a length a few seconds off): search for them.
+    if (!rec?.syncedLyrics && !rec?.instrumental) {
+      try {
+        const r = await fetch(lrclibSearchUrl(track));
+        const hit = r.ok ? pickSynced(await r.json(), track.duration) : null;
+        if (hit) rec = hit;
+      } catch (err) { /* offline: keep what the lookup gave */ }
+    }
     this.cache.set(key, rec);
     if (this.key === key) this._use(rec);
   }
@@ -226,7 +237,8 @@ export class LyricsView extends View {
     if (!this.player) return;
     if (this.status) {   // looking, none found, instrumental: one quiet line where the lyrics would be
       if (this.shown === this.status) return; this.shown = this.status;
-      this.$(".prev").textContent = ""; this.$(".next").textContent = "";
+      this.$(".prev").textContent = ""; this.$(".next").textContent = ""; this.$(".note").textContent = "";
+      this.$(".lines").classList.remove("untimed");
       this.$$(".count i").forEach((d) => d.classList.toggle("on", false));
       const cur = this.$(".cur"); cur.className = "cur serif status"; cur.style.opacity = 1;
       cur.textContent = this.t({ looking: "card.views.lyrics_looking", none: "card.views.lyrics_none", instrumental: "card.views.lyrics_instrumental" }[this.status]);
@@ -247,6 +259,11 @@ export class LyricsView extends View {
       i = pos !== null && dur > 0 ? Math.min(list.length - 1, Math.floor((pos / dur) * list.length)) : 0;
     }
     this.$$(".count i").forEach((d, k) => d.classList.toggle("on", k < count));
+    // Untimed lyrics are only spread over the song: no line is the sung one, so none is lit, and a quiet
+    // note says the place is a guess (they read as wrong lines otherwise, on every return to the view).
+    const untimed = !this.lines && !!this.plain;
+    this.$(".lines").classList.toggle("untimed", untimed);
+    this.$(".note").textContent = untimed ? this.t("card.views.lyrics_untimed") : "";
     if (!list || i === this.shown) return;
     this.shown = i;
     const cur = this.$(".cur"), text = i < 0 ? "" : (list[i] || "♪");
@@ -255,6 +272,7 @@ export class LyricsView extends View {
     cur.className = `cur serif${text.length > 90 ? " longer" : text.length > 50 ? " long" : ""}`;
     cur.textContent = text;
     this.$(".next").textContent = list[i + 1] ?? "";
+    if (untimed) return;
     cur.style.transition = "none"; cur.style.opacity = 0.45;
     void cur.offsetWidth;   // the browser takes 0.45 before the fade starts
     cur.style.transition = ""; cur.style.opacity = 1;

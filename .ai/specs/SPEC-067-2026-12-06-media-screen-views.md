@@ -66,8 +66,12 @@ and its interval.
 Time-synced lyrics from LRCLIB (`/api/get` by title, artist, album, duration ±2 s; CORS open, so the
 card asks directly; cached per track). The current line large (serif), the previous above and the
 next below, quieter; the line changes with the player's position (`media_position` +
-`media_position_updated_at`). Plain lyrics scroll slowly with the track's progress; instrumental or
-not found: the view is not available. Variant (`lyrics_style`, later a helper): only the current
+`media_position_updated_at`). No timed lyrics from `/api/get`: `/api/search` by title and artist,
+the timed result nearest the track's length within 3 s (another album, a length a few seconds off).
+Plain lyrics only: they move with the track's progress, but no line is lit as the sung one (all
+three the size of the quiet lines) and a quiet note says the place is a guess ("Lyrics without
+timing: roughly here"; 2026-12-13, the maintainer: the lyrics "do not always follow"). Instrumental
+or not found: the view is not available. Variant (`lyrics_style`, later a helper): only the current
 line, for background listening. Translation (Spotify made it worldwide in Feb 2026) is a later
 step: once per track, original above, translation below.
 
