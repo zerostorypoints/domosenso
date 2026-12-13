@@ -182,7 +182,7 @@ test("the most active tones: thirds by band, fine by note and frequency; the lea
 
 test("ticks are taller where their tone has been more active; a silent one keeps a stub", () => {
   const ticks = [{ f: 30, amp: 0, active: 0, index: 1 }, { f: 60, amp: 0.3, active: 0.09, index: 2 },
-    { f: 90, amp: 0.1, active: 0.0009, index: 3 }];
+    { f: 90, amp: 0.1, active: 0.0225, index: 3 }];
   const el = panel({ ...THIRDS, ticks, top: [] }, "en", ".");
   const h = [...el.querySelectorAll(".ticks rect")].map((r) => Number(r.getAttribute("height")));
   assert.equal(h[1], 100, "the most active is full height");
@@ -206,4 +206,26 @@ test("the most active tones are listed low to high; each bar's colour deepens wi
 
 test("the list sits above the axis whatever is said above it: it is laid out from the bottom", () => {
   assert.match(viewStyle(1), /\.modes-panel \.active \{[^}]*margin-top: auto/);
+});
+
+test("ticks span 12 dB: 6 dB under the most active is about half-way, 12 dB or more a stub", () => {
+  const ticks = [{ f: 30, amp: 0, active: 1, index: 1 }, { f: 60, amp: 0, active: 0.25, index: 2 }, { f: 90, amp: 0, active: 0.06, index: 3 }];
+  const h = [...panel({ ...THIRDS, ticks, top: [] }, "en", ".").querySelectorAll(".ticks rect")].map((r) => Number(r.getAttribute("height")));
+  assert.equal(h[0], 100);
+  assert.ok(Math.abs(h[1] - 57) <= 1, `6 dB: ${h[1]}`);
+  assert.equal(h[2], 14);
+});
+
+test("the room's level in dB on the list's top line, with or without a list; none without a reading", () => {
+  const top = [{ f: 80, third: 80, note: null, index: null, share: 1, lead: true }];
+  const withList = document.createElement("div");
+  withList.innerHTML = modesPanel({ ...THIRDS, top }, "pl", ",", 250, 72.4);
+  assert.equal(text(withList.querySelector(".active .lvl")), "72 dB");
+  const none = document.createElement("div");
+  none.innerHTML = modesPanel({ ...THIRDS, top: [] }, "en", ".", 250, 61);
+  assert.equal(text(none.querySelector(".active .lvl")), "61 dB");
+  assert.equal(none.querySelectorAll(".active .row").length, 0);
+  const off = document.createElement("div");
+  off.innerHTML = modesPanel({ ...THIRDS, top: [] }, "en", ".", 250, NaN);
+  assert.equal(off.querySelector(".active"), null);
 });

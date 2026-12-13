@@ -158,7 +158,9 @@ export function viewStyle(g) {
 .modes-panel .tick.lead { fill: var(--modes-lead, var(--tint, var(--ink))); opacity: 1; }
 /* pinned above the axis: lines that come and go above (the quiet-lines sentence, the ringing) never move it */
 .modes-panel .active { margin-top: auto; margin-bottom: ${s(132)}px; }
-.modes-panel .active .cap { font-size: ${s(30)}px; color: var(--ink3); }
+.modes-panel .active .cap { display: flex; justify-content: space-between; align-items: baseline; font-size: ${s(30)}px; color: var(--ink3); }
+.modes-panel .active .lvl { font-size: ${s(64)}px; font-weight: 500; color: var(--ink); letter-spacing: -0.02em; }
+.modes-panel .active .lvl small { font-size: ${s(32)}px; color: var(--ink3); letter-spacing: 0; }
 .modes-panel .active .row { display: flex; align-items: center; gap: ${s(24)}px; font-size: ${s(36)}px; line-height: 1.25; color: var(--ink3); margin-top: ${s(8)}px; }
 .modes-panel .active .lab { flex: 0 0 ${s(300)}px; white-space: nowrap; }
 .modes-panel .active .bar { flex: 1 1 auto; height: ${s(12)}px; background: color-mix(in srgb, var(--ink3) 18%, transparent); }
@@ -489,7 +491,7 @@ const TICK_W = 1000;            // the tick strip's own units; the SVG stretches
 const fixed = (n, digits, decimal) => n.toFixed(digits).replace(".", decimal);
 // A third's nominal centre: whole hertz, but 31,5 keeps its decimal (rounded it reads as a 32 Hz band).
 const TICK_STUB = 14;            // a tone that has not played: a stub of the full height (%)
-const TICK_SPAN_DB = 24;
+const TICK_SPAN_DB = 12;          // the owner, 2026-12-13: at 24 dB the busy thirds all stood near full height
 const tickHeight = (active, most) => {
   if (!(most > 0) || !(active > 0)) return TICK_STUB;
   const r = Math.max(0, Math.min(1, 1 + (10 * Math.log10(active / most)) / TICK_SPAN_DB));
@@ -518,7 +520,7 @@ const ordinal = (lang, n) => tr({ language: lang }, `card.views.soundmap.modes.o
 /** The panel's HTML for one `floorplan-modes` detail: the lead's note (its third with thirds only, a
  * calm line in a quiet room), frequency, the room's nth tone, the time it keeps ringing, the quiet
  * lines, a poor fit, and every tone from 20 Hz to fmax on a log axis, the lead in the accent. */
-export function modesPanel(detail, lang, decimal, fmax = 250) {
+export function modesPanel(detail, lang, decimal, fmax = 250, levelDb = NaN) {
   const h = { language: lang };
   const k = (key, vars) => esc(tr(h, `card.views.soundmap.modes.${key}`, vars));
   const lead = detail?.lead ?? null;
@@ -542,6 +544,10 @@ export function modesPanel(detail, lang, decimal, fmax = 250) {
   // The room's most active tones over the last seconds (the card's mostActive): thirds by band, the
   // fine fit by note and frequency; each bar its activity against the top's.
   const top = (detail?.top ?? []).filter((e) => Number.isFinite(e.f));
+  // The room's level (the owner: the view needs its dB) on the list's top line, right: pinned with the
+  // list, so it never moves either.
+  const lvl = Number.isFinite(levelDb) ? `<span class="lvl">${fmt(levelDb)}<small> dB</small></span>` : "";
+  if (!top.length && lvl) rows.push(`<div class="active"><div class="cap"><span></span>${lvl}</div></div>`);
   if (top.length) {
     // Under the large note the list leaves no room for "the room's nth tone": its rows say which tones.
     if (fine) rows.splice(rows.findIndex((r) => r.startsWith('<div class="index">')), 1);
@@ -553,7 +559,7 @@ export function modesPanel(detail, lang, decimal, fmax = 250) {
     };
     // Low to high, always: the order is the axis's; which is most active the bars say.
     const byF = [...top].sort((a, b) => a.f - b.f);
-    rows.push(`<div class="active"><div class="cap">${k("active")}</div>${byF.map(row).join("")}</div>`);
+    rows.push(`<div class="active"><div class="cap"><span>${k("active")}</span>${lvl}</div>${byF.map(row).join("")}</div>`);
   }
   const span = Math.log(fmax / 20);
   const at = (f) => Math.round(TICK_W * Math.max(0, Math.min(1, Math.log(f / 20) / span)) * 10) / 10;
@@ -561,7 +567,7 @@ export function modesPanel(detail, lang, decimal, fmax = 250) {
   const ticks = (detail?.ticks ?? []).filter((m) => Number.isFinite(m.f)).map((m) => {
     // By index, not f: two tones of a symmetric room can share one frequency.
     const cls = lead && m.index === lead.index ? "tick on lead" : m.amp > TICK_LIT ? "tick on" : "tick";
-    // Taller where the tone has been more active: 24 dB of activity under the most active spans the
+    // Taller where the tone has been more active: 12 dB of activity under the most active spans the
     // height; below that a stub, so every tone of the room stays on the axis.
     const h = tickHeight(m.active, most);
     return `<rect class="${cls}" x="${at(m.f)}" y="${100 - h}" width="4" height="${h}"></rect>`;
@@ -585,6 +591,11 @@ export class SoundMapView extends View {
   get holder() { return this.$(".plan"); }
   update(d) {
     this.$(".db .v").textContent = fmt(d.stripDb);
+    // The modes panel shows the level too; a new reading redraws it with the last detail.
+    if (fmt(d.stripDb) !== fmt(this._levelDb)) {
+      this._levelDb = d.stripDb;
+      if (this._modesArgs && this.el.classList.contains("modes")) this.modes(...this._modesArgs);
+    }
     const f = d.levelFigures;
     this.$(".figs").textContent = this.t("card.views.soundmap.figures", { min: fmt(f?.min), avg: fmt(f?.avg), max: fmt(f?.max) });
     this.$(".win").textContent = this.t("card.views.soundmap.window");
@@ -601,7 +612,8 @@ export class SoundMapView extends View {
   /** The modes panel from the floor plan's `floorplan-modes` detail, in the screen's language. */
   modes(detail, lang, decimal) {
     if (!this.el.classList.contains("modes")) return;
-    const html = modesPanel(detail, lang, decimal);
+    this._modesArgs = [detail, lang, decimal];
+    const html = modesPanel(detail, lang, decimal, 250, this._levelDb);
     if (html !== this._modesHtml) { this._modesHtml = html; this.$(".modes-panel").innerHTML = html; }
   }
   frame() {

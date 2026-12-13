@@ -128,8 +128,9 @@ speakers' wall on the left. Left, readable from 2–3 m:
   by note and frequency, with thirds only each third, listed low to high, each with a bar whose length
   and colour give its activity against the top's, the lead's row in the accent; the list sits just
   above the axis, so lines that come and go above it never move it;
+- the room's level in dB (the Sound map's own level) on the list's top line, right;
 - every tone of the room from 20 Hz to `f_max` on a log axis, each a tick lit while it plays and taller
-  the more active it has been (24 dB of activity under the most active spans the height; with thirds
+  the more active it has been (12 dB of activity under the most active spans the height; with thirds
   only, each tick its third's activity, as the list counts it), the lead in the accent.
 
 On the Ramka and Pocket the map is the same, without the panel (the floor plan's own legend names
