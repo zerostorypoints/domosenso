@@ -82,14 +82,16 @@ the sofa; sets of markers (dots, lobes, arcs) did not (and two lobes were compar
   Each mode's shown amplitude is its fitted share times its third's fast level from the live frame
   (type 1, 21 ms hop): a kick lifts the field at once, the shape follows the notes. After the music
   lets go a mode falls at its decay time (−60 dB in T), never slower than the boards say.
-- **The field:** `P(x) = Σ_m A_m · sign_m · φ_m(x)` at the listening height. Its quiet lines (where
-  `φ_lead` ≈ 0) are where the lead tone goes nearly silent.
+- **The field:** `P(x) = Σ_m A_m · sign_m · φ_m(x)` at the listening height. The lead
+  tone's loudest places (`|φ_lead|` from 0.85 of its peak) are where it booms most (Amendment 3,
+  2026-12-13, the owner: show where the sound is, not where it is silent; this replaced its quiet
+  lines, where `φ_lead` ≈ 0).
 - **Activity** (Amendment 2, 2026-12-13, the owner: list the most active modes, not only the one
   playing now): each mode's energy over the last 4 s. The lead is the most active mode; it moves when
   another has been 2 dB more active for 1.5 s, and a silence of 1.5 s starts the activity afresh.
 - **The held lead** (Amendment 1, 2026-12-13; its rule replaced by Amendment 2's, after the owner's video: with dynamic music the lead
   moved between thirds every second and the field jumped with it): the shown lead moves only when
-  another mode beats it by 3 dB for 3 s in a row, or after 1.5 s with no mode playing. Its quiet lines
+  another mode beats it by 3 dB for 3 s in a row, or after 1.5 s with no mode playing. Its loudest places
   crossfade from the previous lead's over 1 s. Relief takes the field's shape from the amplitudes
   eased over 0.8 s and its brightness from the fast ones, so the shape holds while the bass lifts it.
 
@@ -102,13 +104,18 @@ second; with reduced motion `relief` is drawn at most once a second and the othe
 - **Relief:** brightness where the pressure swings (`tanh(2P)²`: lobes light, nodes dark), lifted with
   the loudness eased over 0.25 s, with a hillshade lit from the top left for depth (normals from the
   field's own gradient on the cells, not the pixels); a dark-to-light ramp from the scheme's field to
-  its ink; the lead mode's quiet lines in the accent, fading with the mode.
+  its ink; the lead mode's loudest places in the accent (0.7 over the ramp, a smoothstep from 0.85 to 1 of
+  `|φ_lead|`), fading with the mode.
 - **Water:** a caustic net (an iterated trigonometric water pattern) refracted by `∇P` and brighter
   where `|P|` is high; a faint idle swell between notes (decor, at most 6 % of the full); teal by
   default. Drawn in WebGL (the prototype's canvas loop is too slow for the screen's PC, inference);
   without WebGL it falls back to `relief`.
 - **Wind:** about 1 500 particles moving along `∇P` (where the air moves in a standing wave) at a speed
-  following the loudness, with 1.1 s trails; the lead mode's quiet lines faint underneath.
+  following the loudness, with 1.1 s trails; the lead mode's loudest places faint underneath.
+- **Later (Amendment 3, after the SPEC-082 firmware is flashed):** a ring of the accent leaves the
+  speakers on each bass onset from the fast frames, runs out at the speed of sound slowed for the
+  eye, reflects off the walls and fades: the rhythm and where the sound comes from. An illustration,
+  not a measurement; on HA's one-second data it would arrive late, so it waits for the firmware.
 - Colours: each look's default palette, or from the cover's tint as the Live map does
   (`sound_colors`, open question 1).
 

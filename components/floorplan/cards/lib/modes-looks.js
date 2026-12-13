@@ -14,14 +14,20 @@ const SCALE_MIN = 1e-4;       // P's running max never reaches 0, so P / scale s
 const SCALE_FALL_S = 0.6;     // the running max lets go in 0.6 s: a quieter passage fills the plan again
 const LOUD_UP_S = 0.05;
 const LOUD_DOWN_S = 0.4;
-const GLOW_GAIN = 1.4;        // the lead's quiet lines reach full colour at amp 0.7
+const GLOW_GAIN = 1.4;        // the lead's loudest places reach full colour at amp 0.7
 // Wind's and water's brightness follow loudness through this ease: unsmoothed, the wind's trails
 // brightened by more than 10 % on 4 frames in one second at a note's onset (the 3-flashes rule).
 // Relief passes on the raw loudness and keeps it.
 const BRIGHT_S = 0.25;
-const LINE_WIDTH = 0.05;      // relief's quiet line: |φ_lead| at which it has faded to 1/e
-const WIND_LINE_WIDTH = 0.06;
+// The lead tone's loudest places (the owner, 2026-12-13: show where it booms, not where it is
+// silent): |φ_lead| from HOT_LO up, full from HOT_HI; the accent laid over the look at HOT_ALPHA.
+const HOT_LO = 0.85, HOT_HI = 1;
+const HOT_ALPHA = 0.7;
 const WIND_LINE_ALPHA = 200 / 255;
+const hotAt = (phi) => {
+  const t = clamp((Math.abs(phi) - HOT_LO) / (HOT_HI - HOT_LO), 0, 1);
+  return t * t * (3 - 2 * t);
+};
 const TRAIL_S = 1.1;
 const WIND_SPEED = 2.4;       // m/s along the normalised gradient at full loudness
 export const WATER_IDLE = 0.06;
@@ -177,9 +183,9 @@ function sampleInto(out, src, geo, scale = 1) {
  *   bright: number, glow: number}} `P` divided by `scale` (P's running max on the cells: rises at
  *   once, falls in 0.6 s); `GX`, `GY` its gradient along the screen's x and y (per metre, so the same
  *   for either rotation); `lead` the lead mode's 2D shape (zeros without one), `lines` whether it
- *   has quiet lines (a pure vertical mode, n2d −1, has none); `metres` per pixel;
+ *   has places on the plan (a pure vertical mode, n2d −1, has none); `metres` per pixel;
  *   `loud` the eased √Σamp² (relief's brightness); `bright` loud eased again over 0.25 s (wind's and
- *   water's); `glow` the quiet lines' strength.
+ *   water's); `glow` the strength of those places' accent.
  * @param {object} [reuse] an object the caller keeps: the raster's arrays live there and are reused
  *   while the sizes hold, so the returned arrays are overwritten by the next call with it.
  */
@@ -215,16 +221,15 @@ export function fieldRaster(room, amp, signs, { width, height, rotate = false, l
   const m = clamp(Number.isFinite(mix) ? mix : 1, 0, 1);
   const L = scratchArray(reuse, "lead", n), L2 = scratchArray(reuse, "leadPrev", n);
   const now = leadLines(room, amp, leadIdx, L, geo, reuse, "leadCells");
-  // The previous lead's lines fade out as the new one's fade in (the held lead moved).
+  // The previous lead's places fade out as the new one's fade in (the held lead moved).
   const before = prevLead !== leadIdx ? leadLines(room, amp, prevLead, L2, geo, reuse, "prevCells") : { glow: 0, lines: false };
   const lines = now.lines || before.lines;
   return { width, height, P, GX, GY, inside: geo.inside, lead: L, leadPrev: L2, lines, metres: geo.metres, scale: s, loud: l, bright: b,
     glow: now.lines ? now.glow * m : 0, glowPrev: before.lines ? before.glow * (1 - m) : 0 };
 }
 
-// One lead's quiet lines into L: its 2D shape alone (largest magnitude 1), not × cos(nz π z / H): that
-// factor near 0 would make the whole plan one wide quiet line. A pure vertical mode is the same over
-// the plan: no lines. L is 0 when there are none (its glow is 0 then, so nothing is tinted).
+// One lead's 2D shape into L (largest magnitude 1), not × cos(nz π z / H): that factor near 0 would
+// make the whole plan flat. A pure vertical mode is the same over the plan: no places. L is 0 when there are none (its glow is 0 then, so nothing is tinted).
 function leadLines(room, amp, j, L, geo, reuse, key) {
   const modes = room.modes ?? [];
   const { grid } = room;
@@ -244,7 +249,7 @@ function loudest(amp, n) {
 
 /**
  * Relief: P as terrain lit from the top left, normals from the cells' gradient (GX, GY), heights
- * tanh(0.9·P) so peaks flatten; the lead mode's quiet lines exp(−(φ/0.05)²) in the accent × glow.
+ * tanh(0.9·P) so peaks flatten; the lead mode's loudest places (|φ| from 0.85, smoothstep) in the accent × 0.7 × glow.
  * Writes RGBA into `out` (width × height × 4); outside the walls is transparent.
  */
 export function reliefPixels(raster, palette, glow, out, glowPrev = 0) {
@@ -276,8 +281,7 @@ export function reliefPixels(raster, palette, glow, out, glowPrev = 0) {
     let r = lut[i * 3] + (lut[i * 3 + 3] - lut[i * 3]) * f;
     let gg = lut[i * 3 + 1] + (lut[i * 3 + 4] - lut[i * 3 + 1]) * f;
     let b = lut[i * 3 + 2] + (lut[i * 3 + 5] - lut[i * 3 + 2]) * f;
-    const q = lead[k] / LINE_WIDTH, q2 = g2 ? leadPrev[k] / LINE_WIDTH : 0;
-    const line = Math.max(g ? Math.exp(-q * q) * g : 0, g2 ? Math.exp(-q2 * q2) * g2 : 0);
+    const line = HOT_ALPHA * Math.max(g ? hotAt(lead[k]) * g : 0, g2 ? hotAt(leadPrev[k]) * g2 : 0);
     if (line) { r += (ar - r) * line; gg += (ag - gg) * line; b += (ab - b) * line; }
     out[o] = r; out[o + 1] = gg; out[o + 2] = b; out[o + 3] = 255;
   }
@@ -406,7 +410,7 @@ export function windStep(state, raster, dt, loud = raster.bright) {
   return state;
 }
 
-// The wind's faint quiet lines: the accent, alpha 200/255 × exp(−(φ/0.06)²) × glow.
+// The wind's lead places: the accent, alpha 200/255 × 0.7 × smoothstep(|φ| from 0.85) × glow.
 export function windLinePixels(raster, palette, glow, out) {
   const { inside, lead } = raster;
   const [r, g, b] = hexRgb(palette.accent);
@@ -414,7 +418,7 @@ export function windLinePixels(raster, palette, glow, out) {
   for (let k = 0; k < inside.length; k++) {
     const o = k * 4;
     out[o] = r; out[o + 1] = g; out[o + 2] = b;
-    out[o + 3] = inside[k] && gl ? 255 * WIND_LINE_ALPHA * Math.exp(-((lead[k] / WIND_LINE_WIDTH) ** 2)) * gl : 0;
+    out[o + 3] = inside[k] && gl ? 255 * WIND_LINE_ALPHA * HOT_ALPHA * hotAt(lead[k]) * gl : 0;
   }
   return out;
 }
@@ -432,7 +436,7 @@ function streakStyles(streak) {
 }
 
 /**
- * Paints wind into `rect` (default: the whole canvas): the ground, the lead's quiet lines faint
+ * Paints wind into `rect` (default: the whole canvas): the ground, the lead's loudest places faint
  * underneath, the trails (faded by `destination-out` at 1 − e^(−dt/1.1)) with this step's segments
  * from `windStep`. The caller clips to the walls.
  */

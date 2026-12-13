@@ -284,35 +284,42 @@ test("paintRelief and paintWind draw the raster's image onto the context", () =>
   assert.ok(ctx.calls.some(([p]) => p === "drawImage"));
 });
 
-test("quiet lines come from the lead's 2D shape: narrow at a near-node height, none for a pure vertical mode", () => {
-  // Listening height half the ceiling: cos(π·1.25/2.5) = 0, so an nz = 1 mode is ~0 everywhere there.
+test("the lead's loudest places come from its 2D shape: its antinodes tinted, its nodes not; none for a pure vertical mode", () => {
+  // Listening height half the ceiling: cos(π·1.25/2.5) = 0, so an nz = 1 mode is ~0 everywhere there;
+  // its places still come from the 2D shape, not from that near-zero factor.
   const room = roomModes({ polygons: [BOX], ceiling: 2.5, speakers: SPEAKERS, boards: [] }, { fMax: 150, height: 1.25 });
   const n = room.modes.length;
   const amp = new Float32Array(n), signs = new Int8Array(n).fill(1);
-  const accentShare = (lead) => {
+  const shares = (lead) => {
     amp.fill(0);
     amp[lead] = 1;
     const r = fieldRaster(room, amp, signs, { width: W, height: H, rotate: true, lead });
     const out = new Uint8ClampedArray(W * H * 4), plain = new Uint8ClampedArray(W * H * 4);
     reliefPixels(r, PALETTES.relief, 1, out);
     reliefPixels(r, PALETTES.relief, 0, plain);
-    const lines = new Uint8ClampedArray(W * H * 4);
-    windLinePixels(r, PALETTES.wind, 1, lines);
-    let inside = 0, tinted = 0, wind = 0;
+    const hot = new Uint8ClampedArray(W * H * 4);
+    windLinePixels(r, PALETTES.wind, 1, hot);
+    let inside = 0, tinted = 0, wind = 0, peakTinted = 0, peaks = 0, nodeTinted = 0;
     for (let i = 0; i < W * H; i++) {
       if (!r.inside[i]) continue;
       inside++;
-      if (Math.abs(out[i * 4] - plain[i * 4]) > 20) tinted++;
-      if (lines[i * 4 + 3] > 50) wind++;
+      const t = Math.abs(out[i * 4] - plain[i * 4]) > 20;
+      if (t) tinted++;
+      if (hot[i * 4 + 3] > 50) wind++;
+      if (Math.abs(r.lead[i]) > 0.97) { peaks++; if (t) peakTinted++; }
+      if (Math.abs(r.lead[i]) < 0.5 && t) nodeTinted++;
     }
-    return [tinted / inside, wind / inside];
+    return { relief: tinted / inside, wind: wind / inside, peaks: peaks ? peakTinted / peaks : 0, nodes: nodeTinted };
   };
   const v = room.modes.findIndex((m) => m.nz === 1 && m.n2d >= 0);
-  const [relief, wind] = accentShare(v);
-  assert.ok(relief > 0 && relief < 0.2, `relief lines cover ${(100 * relief).toFixed(1)} %`);
-  assert.ok(wind > 0 && wind < 0.2, `wind lines cover ${(100 * wind).toFixed(1)} %`);
+  const s = shares(v);
+  assert.ok(s.relief > 0.03 && s.relief < 0.45, `relief tints ${(100 * s.relief).toFixed(1)} %`);
+  assert.ok(s.wind > 0.03 && s.wind < 0.45, `wind tints ${(100 * s.wind).toFixed(1)} %`);
+  assert.ok(s.peaks > 0.95, `antinodes tinted ${(100 * s.peaks).toFixed(1)} %`);
+  assert.equal(s.nodes, 0, "a node is never tinted");
   const pure = room.modes.findIndex((m) => m.n2d < 0);
-  assert.deepEqual(accentShare(pure), [0, 0]);
+  const p = shares(pure);
+  assert.deepEqual([p.relief, p.wind], [0, 0]);
 });
 
 test("fieldRaster reuses the caller's arrays and gives the same raster", () => {
@@ -412,7 +419,7 @@ test("fieldRaster: `fast` sets the loudness while `amp` sets the shape", () => {
   assert.ok(Math.abs(r.loud - 0.2) < 1e-6, `loud ${r.loud}`);
 });
 
-test("relief: the lead's lines crossfade from the previous lead's", () => {
+test("relief: the lead's loudest places crossfade from the previous lead's", () => {
   const room = box();
   const n = room.modes.length;
   const j = room.modes.findIndex((m) => m.nz === 0 && m.n2d >= 0 && Math.abs(m.f - 343 / 8) < 1);
@@ -424,14 +431,14 @@ test("relief: the lead's lines crossfade from the previous lead's", () => {
     const r = fieldRaster(room, amp, new Int8Array(n).fill(1), { width: W, height: H, rotate: true, lead: j, prevLead: k, mix });
     const out = new Uint8ClampedArray(W * H * 4);
     reliefPixels(r, PALETTES.relief, r.glow, out, r.glowPrev);
-    // Pixels on each lead's own line (|φ| tiny there, not on the other's).
+    // Pixels at each lead's own antinodes (|φ| near 1 there, small for the other's).
     let onJ = 0, onK = 0;
     for (let i = 0; i < W * H; i++) {
       if (!r.inside[i]) continue;
       const d = Math.abs(out[i * 4] - accent[0]) + Math.abs(out[i * 4 + 1] - accent[1]) + Math.abs(out[i * 4 + 2] - accent[2]);
       if (d > 60) continue;
-      if (Math.abs(r.lead[i]) < 0.01 && Math.abs(r.leadPrev[i]) > 0.3) onJ++;
-      if (Math.abs(r.leadPrev[i]) < 0.01 && Math.abs(r.lead[i]) > 0.3) onK++;
+      if (Math.abs(r.lead[i]) > 0.97 && Math.abs(r.leadPrev[i]) < 0.3) onJ++;
+      if (Math.abs(r.leadPrev[i]) > 0.97 && Math.abs(r.lead[i]) < 0.3) onK++;
     }
     return { onJ, onK };
   };

@@ -19,7 +19,7 @@ function panel(detail, lang, decimal, fmax) {
 }
 const text = (el) => el.textContent.replace(/\s+/g, " ").trim();
 
-test("panel with fine source (pl): note, frequency, the room's nth tone, ringing, quiet lines; estimated decay", () => {
+test("panel with fine source (pl): note, frequency, the room's nth tone, ringing, loudest places; estimated decay", () => {
   const el = panel(FINE, "pl", ",");
   assert.equal(el.querySelector(".note").textContent, "G2");
   assert.equal(el.querySelector(".freq").textContent, "97,0 Hz");
@@ -27,7 +27,7 @@ test("panel with fine source (pl): note, frequency, the room's nth tone, ringing
   assert.equal(el.querySelector(".index").textContent, "14. ton własny pomieszczenia");
   assert.match(el.querySelector(".ring").textContent, /wybrzmiewa jeszcze 0,6 s/);
   assert.match(el.querySelector(".ring").textContent, /\(szacowany\)/);
-  assert.equal(el.querySelector(".lines").textContent, "na pomarańczowych liniach G2 prawie nie słychać");
+  assert.equal(el.querySelector(".lines").textContent, "w pomarańczowych miejscach G2 dudni najmocniej");
   assert.equal(el.querySelector(".poor"), null);
 });
 
@@ -38,13 +38,13 @@ test("panel with fine source (en and de), a measured decay", () => {
   assert.equal(en.querySelector(".index").textContent, "the room's 14th tone");
   assert.match(en.querySelector(".ring").textContent, /keeps ringing 0.6 s/);
   assert.match(en.querySelector(".ring").textContent, /\(measured\)/);
-  assert.equal(en.querySelector(".lines").textContent, "on the orange lines G2 is nearly silent");
+  assert.equal(en.querySelector(".lines").textContent, "G2 booms loudest in the orange places");
   const de = panel(measured, "de", ",");
   assert.equal(de.querySelector(".freq").textContent, "97,0 Hz");
   assert.equal(de.querySelector(".index").textContent, "14. Eigenton des Raums");
   assert.match(de.querySelector(".ring").textContent, /klingt noch 0,6 s nach/);
   assert.match(de.querySelector(".ring").textContent, /\(gemessen\)/);
-  assert.equal(de.querySelector(".lines").textContent, "auf den orangen Linien ist G2 kaum zu hören");
+  assert.equal(de.querySelector(".lines").textContent, "an den orangen Stellen dröhnt G2 am stärksten");
 });
 
 test("en ordinals: 1st, 2nd, 3rd, 11th, 22nd", () => {
@@ -99,17 +99,17 @@ test("a quiet room (lead null): a calm line, the ticks unlit, never NaN", () => 
   assert.doesNotMatch(panel(null, "en", ".").textContent, /NaN|undefined/);
 });
 
-test("water draws no quiet lines: the panel does not mention them", () => {
+test("water draws no lead places: the panel does not mention them", () => {
   assert.equal(panel({ ...FINE, quietLines: false }, "en", ".").querySelector(".lines"), null);
 });
 
 // ---- Task 7 review ------------------------------------------------------------------------------
 
-test("thirds' quiet lines in Polish take the genitive: 'tego basu prawie nie słychać'", () => {
+test("thirds' loudest places in Polish: 'ten bas dudni najmocniej'", () => {
   assert.equal(panel(THIRDS, "pl", ",").querySelector(".lines").textContent,
-    "na pomarańczowych liniach tego basu prawie nie słychać");
-  assert.equal(panel(THIRDS, "de", ",").querySelector(".lines").textContent, "auf den orangen Linien ist dieser Bass kaum zu hören");
-  assert.equal(panel(THIRDS, "en", ".").querySelector(".lines").textContent, "on the orange lines this bass is nearly silent");
+    "w pomarańczowych miejscach ten bas dudni najmocniej");
+  assert.equal(panel(THIRDS, "de", ",").querySelector(".lines").textContent, "an den orangen Stellen dröhnt dieser Bass am stärksten");
+  assert.equal(panel(THIRDS, "en", ".").querySelector(".lines").textContent, "this bass booms loudest in the orange places");
 });
 
 test("the lead tick is found by the mode's index: a degenerate room with two tones at one f lights one", () => {
@@ -147,7 +147,7 @@ test("the panel's frequency marks have their own class, not the strip's .marks",
   assert.match(css, /\.modes-panel \.hz/);
 });
 
-test("the lead tick's colour: the cover's tint when it has one, else the quiet lines' orange", () => {
+test("the lead tick's colour: the cover's tint when it has one, else the lead places' orange", () => {
   assert.equal(modesLead({ tint: "#ff8800" }), "#ff8800");
   assert.equal(modesLead({ tint: "#2a7fd4" }), "#2a7fd4");
   for (const grey of ["#d0d0d0", "#bdbdbd", "#3a3a3a", undefined]) assert.equal(modesLead({ tint: grey }), "#E07A3F", String(grey));

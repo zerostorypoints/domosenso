@@ -144,7 +144,7 @@ export function viewStyle(g) {
 .modes-panel .note { font-size: ${s(240)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; white-space: nowrap; }
 /* the tones' strip keeps the foot of the column whatever the lines above take */
 .modes-panel .axis { position: absolute; left: 0; right: 0; bottom: 0; }
-/* a third or the quiet line runs longer than a note: the scale's 84 px word, two lines at most */
+/* a third or the places sentence runs longer than a note: the scale's 84 px word, two lines at most */
 .modes-panel .note.third, .modes-panel .note.calm { font-size: ${s(84)}px; line-height: 1.05; letter-spacing: 0; text-wrap: balance; }
 .modes-panel .note.calm { color: var(--ink3); }
 .modes-panel .freq { font-size: ${s(54)}px; line-height: 1.2; color: var(--ink2); margin-top: ${s(16)}px; }
@@ -156,7 +156,7 @@ export function viewStyle(g) {
 .modes-panel .tick { fill: var(--ink3); opacity: 0.35; }
 .modes-panel .tick.on { fill: var(--ink2); opacity: 1; }
 .modes-panel .tick.lead { fill: var(--modes-lead, var(--tint, var(--ink))); opacity: 1; }
-/* pinned above the axis: lines that come and go above (the quiet-lines sentence, the ringing) never move it */
+/* pinned above the axis: lines that come and go above (the places sentence, the ringing) never move it */
 .modes-panel .active { margin-top: auto; margin-bottom: ${s(132)}px; }
 .modes-panel .active .cap { display: flex; justify-content: space-between; align-items: baseline; font-size: ${s(30)}px; color: var(--ink3); }
 .modes-panel .active .lvl { font-size: ${s(64)}px; font-weight: 500; color: var(--ink); letter-spacing: -0.02em; }
@@ -500,12 +500,12 @@ const tickHeight = (active, most) => {
 const thirdHz = (f, decimal) => (f < 40 && !Number.isInteger(f) ? fixed(f, 1, decimal) : String(Math.round(f)));
 // The ringing line goes once less than this is left: a bar a few pixels long reads as noise.
 const RING_MIN_S = 0.05;
-// The quiet-lines sentence explains a new lead's lines, then leaves the panel: said all the time it
+// The places sentence explains a new lead's orange places, then leaves the panel: said all the time it
 // is read once and then only clutters (owner's video, 2026-12-13).
 const LINES_SAY_S = 6;
-// The floor plan's quiet lines (modes-looks.js PALETTES' accent): the lead tick takes it when the
+// The floor plan's lead places (modes-looks.js PALETTES' accent): the lead tick takes it when the
 // screen's tint is grey (no cover, a black-and-white cover, or the Black look), so it stands out
-// from the lit ticks drawn in --ink2 and matches the lines the panel names "orange".
+// from the lit ticks drawn in --ink2 and matches the places the panel names "orange".
 const QUIET_LINES = "#E07A3F";
 
 /** The lead tick's colour from the screen's palette: its tint when it has a colour, else the quiet
