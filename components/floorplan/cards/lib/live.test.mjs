@@ -300,3 +300,12 @@ test("the speakers take a grey cover's tint as it is, not a raised colour", asyn
   const blue = toLch(lobeColour(grey, field, [40, 90, 200]));
   assert.ok(Math.abs(blue.h - toLch([40, 90, 200]).h) < 3 && blue.C > 0.1);
 });
+
+test("the dots and lobes rise in 0.03 s: within 1 dB of a 20 dB step in 0.1 s (SPEC-084)", () => {
+  for (const b of [BALLISTICS.dots, BALLISTICS.lobes]) {
+    assert.equal(b.up, 0.03);
+    let v = 10 ** 6;
+    for (let i = 0; i < 3; i++) v = ease(v, 10 ** 8, 0.1 / 3, b.up, b.down);
+    assert.ok(80 - dbOf(v) < 1, `${b.up}: ${dbOf(v)}`);
+  }
+});

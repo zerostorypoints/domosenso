@@ -852,3 +852,13 @@ test("live feed: with the Live map and sound_live both off the bars keep Home As
   assert.equal(feed.reads, 0);
   el.remove();
 });
+
+test("live feed: the plan reads the deck's feed (one socket per page), and loses it on close", async () => {
+  const feed = fakeFeed("live");
+  const el = await liveDeck(feed);
+  const plan = q(el, ".sound_map .plan floorplan-card");
+  assert.equal(plan.live_source, feed, "the same feed object, no second socket");
+  assert.equal(plan._cfg?.live_feed ?? plan.config?.live_feed, undefined, "the plan is not given live_feed");
+  el.remove();
+  assert.equal(plan.live_source, null);
+});

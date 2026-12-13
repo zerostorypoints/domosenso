@@ -102,7 +102,8 @@ from its device; the same calibration offsets as Home Assistant's data), a rise 
 down or stale, or no fresh frame from that board, the bars come from Home Assistant as without it. If
 the client cannot be loaded (no relay installed) the deck logs once and stays on Home Assistant. The
 deck also hands the feed to the floor plan as its `frame_source`, boards keyed by their device id; a
-`frame_source` a host sets itself wins.
+`frame_source` a host sets itself wins. The same feed object is the floor plan's `live_source`: its
+Live map reads it, and the plan opens no second socket.
 
 While the view shows, the screen turns audio-sensor's `input_boolean.audio_sensor_map_watching` on, so
 every board sends its fast data (about twelve spectra a second), and off when the view leaves; on Live

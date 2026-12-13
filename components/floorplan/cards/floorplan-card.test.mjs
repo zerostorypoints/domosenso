@@ -5,7 +5,7 @@ import { shadowText } from "./testing/dom-env.mjs";
 import { withPlan } from "./lib/plan.js";
 import { colourAt } from "./lib/maps.js";
 import { STYLE } from "./lib/style.js";
-import { SOUND, sensorLevel, THIRD_OCTAVE as THIRD_CENTRES } from "./lib/sound.js";
+import { SOUND, readSensor, sensorLevel, THIRD_OCTAVE as THIRD_CENTRES } from "./lib/sound.js";
 import { LINK_COLOURS, IDLE_KEY, dotRadius, lineWidth } from "./lib/traffic.js";
 import materials from "./lib/materials.json" with { type: "json" };
 
@@ -4802,4 +4802,153 @@ test("turn: edit mode draws and edits the plan's own axes, and the view is fitte
   assert.deepEqual(card._floor.rooms[0].polygon, sq(0, 0, 3, 4), "editing: the plan's coordinates");
   assert.ok(viewBoxOf(card)[3] > viewBoxOf(card)[2], "fitted to the unturned plan");
   card.remove();
+});
+
+// ---- SPEC-084: the Live map on the relay's live feed ----------------------------------------------
+
+// A fake feed (the relay's client): newest frame per MAC, a global status, a counter of closes.
+function fakeFeed(frames = {}, status = "live") {
+  const feed = { frames, status: () => feed.state, state: status, closed: 0, close() { feed.closed++; },
+    latest: (mac) => feed.frames[mac] ?? null, subscribe: () => () => {} };
+  return feed;
+}
+const frameAt = (dbfs, rxMs, flags = 0) => ({ bands: Float32Array.from({ length: 31 }, () => dbfs), onsets: new Uint8Array(16), flags, ageMs: 20, rxMs });
+function liveHass(boards) {
+  const hass = audioHass(boards);
+  boards.forEach(([id], i) => { hass.devices[`d_${id}`].connections = [["mac", `AA:BB:CC:DD:EE:0${i + 1}`]]; });
+  return hass;
+}
+const liveCard = (extra = {}, boards = [["a", -50]]) => make({ plan: planOf(boards.map(([id], i) => audioPt(id, 1 + 3 * i, 3))), layers: ["media"],
+  sound_map: "live", ...extra }, liveHass(boards));
+
+test("live feed: a new frame for a sensor's MAC marks the room fresh without any hass change", async () => {
+  const feed = fakeFeed({ "aa:bb:cc:dd:ee:01": frameAt(-30, 1000) });
+  const card = await liveCard();
+  card.live_source = feed;
+  const room = card._sound.rooms[0];
+  card._soundReadings();
+  room.fresh = false;
+  card._soundReadings();
+  assert.equal(room.fresh, false, "the same frame twice is not new");
+  feed.frames["aa:bb:cc:dd:ee:01"] = frameAt(-25, 1033);
+  card._soundReadings();
+  assert.equal(room.fresh, true, "a newer frame, no state change");
+  const ha = [...card._soundWindows.keys()].length;
+  assert.equal(ha, 1);
+  // Parity with the HA path: the same offset, so the feed's dBFS lands where HA's would.
+  const viaHa = readSensor(card._hass, room.sensors[0]).bands[0] - (-50);
+  assert.ok(Math.abs(room.frames[0][0] - (-25 + viaHa)) < 1e-6, "the sensor's offset applies as for the HA state");
+  card.remove();
+});
+
+test("live feed: flags bit 1 (offsets applied) skips the calibration", async () => {
+  const feed = fakeFeed({ "aa:bb:cc:dd:ee:01": frameAt(-25, 1033, 2) });
+  const card = await liveCard();
+  card.live_source = feed;
+  card._soundReadings();
+  assert.equal(card._sound.rooms[0].frames[0][0], -25);
+  card.remove();
+});
+
+test("live feed: a board missing from the feed, or a feed that is down, uses its HA state", async () => {
+  const feed = fakeFeed({ "aa:bb:cc:dd:ee:01": frameAt(-20, 1000) }, "live");
+  const card = await liveCard({}, [["a", -50], ["b", -44]]);
+  card.live_source = feed;
+  card._soundReadings();
+  const [room] = card._sound.rooms;
+  const ha = (i) => readSensor(card._hass, room.sensors[i]).bands[0];
+  const fed = room.frames[0][0], missing = room.frames[1][0];
+  assert.notEqual(fed, ha(0), "board a follows the feed");
+  assert.equal(missing, ha(1), "board b is not in the feed: its HA state");
+  feed.state = "down";
+  card._soundReadings();
+  assert.equal(room.frames[0][0], ha(0), "a down feed: HA for every board");
+  card.remove();
+});
+
+test("live feed: only the Live map reads it; another sound map stays on HA", async () => {
+  const feed = fakeFeed({ "aa:bb:cc:dd:ee:01": frameAt(-20, 1000) });
+  const card = await liveCard({ sound_map: "effect" });
+  card.live_source = feed;
+  card._soundReadings();
+  const [room] = card._sound.rooms;
+  assert.equal(room.frames[0][0], readSensor(card._hass, room.sensors[0]).bands[0]);
+  card.remove();
+});
+
+test("live feed: live_source wins and the card opens nothing; live_feed opens one socket and closes it", async () => {
+  const feed = fakeFeed();
+  const urls = [];
+  const importer = async (url) => { urls.push(url); return { openLiveFeed: async (base) => { urls.push(base); return feed; } }; };
+  const host = fakeFeed();
+  const hosted = document.createElement("floorplan-card");
+  hosted._importer = importer;
+  document.body.appendChild(hosted);
+  hosted.live_source = host;
+  hosted.setConfig({ plan: planOf([]), layers: ["media"], sound_map: "live", live_feed: "http://relay.test:8124/" });
+  await settle();
+  assert.deepEqual(urls, [], "a host's feed: nothing opened");
+  hosted.remove();
+
+  const own = document.createElement("floorplan-card");
+  own._importer = importer;
+  document.body.appendChild(own);
+  own.setConfig({ plan: planOf([]), layers: ["media"], sound_map: "live", live_feed: "http://relay.test:8124/" });
+  await settle();
+  assert.deepEqual(urls, ["http://relay.test:8124/client.js", "http://relay.test:8124"]);
+  assert.equal(own._liveFeed(), feed);
+  own.live_source = host;
+  assert.equal(own._liveFeed(), host, "the host's wins over the card's own");
+  own.remove();
+  assert.equal(feed.closed, 1, "closed on disconnect");
+  own.live_source = null;
+  document.body.appendChild(own);
+  await settle();
+  assert.equal(urls.length, 4, "reopened on re-attach");
+  own.remove();
+});
+
+test("live feed: a feed that arrives after a disconnect is closed; a failed import leaves HA", async () => {
+  const feed = fakeFeed();
+  let release;
+  const own = document.createElement("floorplan-card");
+  own._importer = async () => ({ openLiveFeed: () => new Promise((r) => { release = () => r(feed); }) });
+  document.body.appendChild(own);
+  own.setConfig({ plan: planOf([]), layers: ["media"], sound_map: "live", live_feed: "http://relay.test:8124" });
+  await settle();
+  own.remove();
+  release();
+  await settle();
+  assert.equal(feed.closed, 1);
+  assert.equal(own._liveFeed(), null);
+  const warn = console.warn; const warned = [];
+  console.warn = (...a) => warned.push(a);
+  const bad = document.createElement("floorplan-card");
+  bad._importer = async () => { throw new Error("no relay"); };
+  document.body.appendChild(bad);
+  bad.setConfig({ plan: planOf([]), layers: ["media"], sound_map: "live", live_feed: "http://relay.test:8124" });
+  await settle();
+  console.warn = warn;
+  assert.equal(warned.length, 1);
+  assert.equal(bad._liveFeed(), null);
+  bad.remove();
+});
+
+test("live feed: the Live map paints at the 30 fps gate alone, other sound maps at 25 fps", async () => {
+  const raf = globalThis.requestAnimationFrame, caf = globalThis.cancelAnimationFrame;
+  let step = null;
+  globalThis.requestAnimationFrame = (fn) => { step = fn; return 1; };
+  globalThis.cancelAnimationFrame = () => {};
+  try {
+    for (const [map, painted] of [["live", 4], ["effect", 2]]) {
+      const card = await liveCard({ sound_map: map });
+      card._soundFrame = null;
+      let n = 0;
+      card._paintSound = () => { n++; };
+      card._startSound();
+      for (const t of [100, 134, 168, 202]) step(t);       // 34 ms apart
+      assert.equal(n, painted, map);
+      card.remove();
+    }
+  } finally { globalThis.requestAnimationFrame = raf; globalThis.cancelAnimationFrame = caf; }
 });

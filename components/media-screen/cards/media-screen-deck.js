@@ -183,6 +183,8 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
         if (byDevice.size) cb(grid, byDevice);
       }) };
       if (this._plan && !this._frameSource) this._plan.frame_source = this._ownSource;
+      // One socket per page: the floor plan's Live map reads this feed, it opens none of its own.
+      if (this._plan) this._plan.live_source = feed;
     } catch (err) {
       console.warn("media-screen: live feed unavailable, using Home Assistant", err?.message ?? err);
     }
@@ -194,7 +196,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     this._feedToken = null;
     const feed = this._feed;
     this._feed = undefined; this._ownSource = null;
-    if (this._plan) this._plan.frame_source = this._frameSource ?? null;
+    if (this._plan) { this._plan.frame_source = this._frameSource ?? null; this._plan.live_source = null; }
     try { feed?.close?.(); } catch { /* already closed */ }
   }
 
@@ -317,6 +319,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
       // The modes map's lead tone for the panel (SPEC-083), up to 10 a second from the card.
       this._plan.addEventListener("floorplan-modes", (e) => view.modes(e.detail, language(this._hass), this._decimal()));
       if (this._planSource()) this._plan.frame_source = this._planSource();
+      if (this._feed) this._plan.live_source = this._feed;
       view.holder.appendChild(this._plan);
     }
     if (key !== this._planKey) { this._planKey = key; this._plan.setConfig(config); }

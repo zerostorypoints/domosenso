@@ -29,6 +29,9 @@
 //   sound_map: effect                  # optional, a host's: the media layer's sound map, fixed (no map buttons)
 //   sound_octave: 125                  # optional, a host's: the Band map's octave in Hz
 //   sound_live: false                  # optional, a host's: the sound maps follow the last second
+//   live_feed: http://host:8124        # optional (SPEC-084): the live-sound relay; the Live map then reads each
+//                                      # board's newest frame from it, a board it lacks (or a feed that is down)
+//                                      # from Home Assistant. A host that holds a feed sets `live_source` instead.
 //   theme: light                       # optional, a host's: light | dark over the theme's dark mode (sound map colours)
 //   sound_map: modes                   # a host's only (SPEC-083): the room's modes, never among the map buttons
 //   sound_modes_look: relief           # with modes: relief | water | wind
@@ -39,6 +42,8 @@
 //                                      # quarter turns, its longer side across, speakers near a short wall
 //                                      # on the left, on a long wall at the top;
 //                                      # text stays upright. Not in edit mode. A change reloads the plan.
+//   A host may set the property `live_source` (an opened live feed, the relay client's `openLiveFeed` result):
+//   it wins over `live_feed`, and the card then opens and closes nothing.
 //   A host may set the property `frame_source` (the boards' transport, lib/modes-drive.js FrameSource).
 //
 // Events, bubbling out of the card: `room-tap` ({area_id}) for a tap on a room in view mode, and
@@ -141,7 +146,7 @@ const TRAFFIC_MS = 1000;           // the traffic heat is rebuilt at most this o
 const TRAFFIC_BUCKET_MS = 5000;    // the clients are read again at least this often: staleness moves with the clock
 const WIFI_MEMO = 8;               // Wi-Fi predictions kept: the bands, and a door or two open or closed
 const OBS_DB = 0.5;                // dB: readings closer than this to the last fit's do not fit again
-const SOUND_FRAME_MS = 40;         // the sound field is painted at most 25 times a second
+const SOUND_FRAME_MS = 40;         // the other sound maps are painted at most 25 times a second (the Live map: LIVE_FPS)
 const SOUND_ALPHA = 0.86;
 const BAR_PX = 16;                 // an audio sensor's octave bars: their full height (screen px)
 const BAR_RANGE_DB = 40;           // and the range they show below the space's loudest octave          // the field under the plan's markers
@@ -150,6 +155,14 @@ const SOUND_BANDS = 31;            // third-octave bands of an audio sensor's sp
 const GRIDS = new Map();           // sound zone grids by their inputs, for the page's lifetime
 const DOTS = new Map();            // the Live map's dots by their inputs, for the page's lifetime
 const LIVE_DOT_ALPHA = 0.92;       // the Live map's dots: one opacity, never changing (no flashing)
+// The MAC of the device an entity belongs to (its `connections` entry ["mac", value]), lower case, the
+// way the live feed keys its boards; null without a device or a MAC.
+function macOf(hass, entityId) {
+  const device = hass?.devices?.[hass?.entities?.[entityId]?.device_id];
+  const entry = (device?.connections ?? []).find((c) => Array.isArray(c) && c[0] === "mac" && c[1]);
+  return entry ? String(entry[1]).toLowerCase() : null;
+}
+
 const LIVE_FPS = 30;              // the Live map paints at most this often
 const HIT_S = 0.7;                 // a hit ring's life, seconds
 // The modes map (SPEC-083). Relief at about 480 × 384 costs some 10 ms a frame on a Mac: the field is
@@ -352,6 +365,10 @@ class FloorplanCard extends HTMLElement {
     this._spotsMemo = null;
     this._stopPolling();
     this._startPolling();
+    // A changed or removed live_feed closes the feed this card opened; then it opens the new one.
+    if (this._ownFeedBase !== (this._config.live_feed ?? null)) this._closeFeed();
+    this._ownFeedBase = this._config.live_feed ?? null;
+    this._openFeed();
     if (this._hass) this._load();
   }
 
@@ -384,6 +401,49 @@ class FloorplanCard extends HTMLElement {
     window.addEventListener("resize", this._onResize);
     this._startPolling();
     this._subscribeFrames();
+    this._openFeed();
+  }
+
+  // SPEC-084: a host's already opened feed (one socket per page), else the one this card opened for
+  // its `live_feed` option. null: the Live map reads Home Assistant.
+  set live_source(feed) {
+    this._liveSource = feed ?? null;
+    if (this._liveSource) this._closeFeed(); else this._openFeed();
+  }
+
+  get live_source() {
+    return this._liveSource ?? null;
+  }
+
+  _liveFeed() {
+    return this._liveSource ?? this._ownFeed ?? null;
+  }
+
+  // The relay serves its own client (components do not import each other); a failed import, say with
+  // no relay installed, leaves the map on Home Assistant.
+  async _openFeed() {
+    const base = String(this._config?.live_feed ?? "").replace(/\/+$/, "");
+    if (!base || this._liveSource || !this.isConnected || this._ownFeed || this._opening) return;
+    const token = this._opening = {};
+    try {
+      // The test hook `_importer` stands in for the browser's dynamic import.
+      const load = this._importer ?? ((url) => import(/* @vite-ignore */ url));
+      const feed = await (await load(`${base}/client.js`)).openLiveFeed(base);
+      // Disconnected, handed a host's feed or closed while the import was pending: nobody wants this one.
+      if (this._opening !== token || !this.isConnected || this._liveSource) { try { feed?.close?.(); } catch { /* already closed */ } return; }
+      this._ownFeed = feed;
+    } catch (err) {
+      console.warn("floorplan: live feed unavailable, using Home Assistant", err?.message ?? err);
+    } finally {
+      if (this._opening === token) this._opening = null;
+    }
+  }
+
+  _closeFeed() {
+    this._opening = null;
+    const feed = this._ownFeed;
+    this._ownFeed = null;
+    try { feed?.close?.(); } catch { /* already closed */ }
   }
 
   // The survey page's link, read every LINK_MS while the card is on the page.
@@ -442,6 +502,7 @@ class FloorplanCard extends HTMLElement {
     this._stopSound();
     this._stopModes();
     this._unsubscribeFrames();
+    this._closeFeed();
   }
 
   // `fill`: as tall as the screen below the card's top; true when the height changed.
@@ -2422,16 +2483,32 @@ ${STYLE}
     const now = Date.now();
     const windows = (this._soundWindows ??= new Map());
     const current = new Set();
+    const feed = SOUND[this._map()?.cls]?.live ? this._liveFeed() : null;
+    let down = !feed;
+    try { down ||= feed.status() === "down"; } catch { down = true; }
+    const feedFrame = (entityId) => {
+      if (down) return null;
+      const mac = macOf(this._hass, entityId);
+      try { return mac ? feed.latest(mac) : null; } catch { return null; }
+    };
     for (const room of this._sound.rooms) {
       const readings = room.sensors.map((s, i) => {
         current.add(s.spectrum);
         const st = this._hass.states?.[s.spectrum];
-        const r = readSensor(this._hass, s, now);
+        // The Live map takes the board's newest feed frame (null: not in the feed, stale, or the feed is down).
+        const f = feedFrame(s.spectrum);
+        const r = readSensor(this._hass, s, now, f);
         if (!r) return null;
         let w = windows.get(s.spectrum);
         if (!w) windows.set(s.spectrum, (w = new SpectrumWindow()));
         w.windowMs = this._live ? WINDOW_MS.live : WINDOW_MS.steady;
-        if (st !== room.seen[i]) {
+        if (f) {
+          if (f.rxMs !== room.seenFeed?.[i]) {
+            (room.seenFeed ??= [])[i] = f.rxMs;
+            w.push(r.bands, now);
+            room.fresh = true;
+          }
+        } else if (st !== room.seen[i]) {
           room.seen[i] = st;
           w.push(r.bands, Date.parse(st.last_reported ?? st.last_updated));
           room.fresh = true;          // a new frame for the Live map's meters
@@ -2459,7 +2536,9 @@ ${STYLE}
         return;
       }
       this._soundFrame = requestAnimationFrame(step);
-      if (document.hidden || now - this._soundLast < SOUND_FRAME_MS) return;
+      // One paint gate in the Live map: _paintLive's LIVE_FPS. A second one here (40 ms) would make
+      // 60 Hz frames land every 50 ms, and the feed's near-instant rise would show at 20 fps.
+      if (document.hidden || (!SOUND[map.cls].live && now - this._soundLast < SOUND_FRAME_MS)) return;
       this._soundLast = now;
       this._soundReadings();
       this._paintSound(soundScale(map.cls, this._dark), map.cls);

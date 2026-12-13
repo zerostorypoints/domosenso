@@ -146,6 +146,7 @@ sound_modes_look: relief           # with modes: relief (default), water (WebGL,
 sound_modes_height: 1.0            # with modes: the listening height the field is drawn at, m
 sound_modes_fmax: 250              # with modes: the highest mode computed, Hz (100–300)
 sound_turn: auto                   # optional, for a host only: the space turned, its longer side across
+live_feed: http://screen.local:8124   # optional (SPEC-084): the live-sound relay; the Live map follows its frames
 ```
 
 **For a host page** (the pocket's area page and floor plan view, on a phone):
@@ -157,6 +158,14 @@ sound_turn: auto                   # optional, for a host only: the space turned
   touches (the media screen's Sound map view): they override the browser's own choices, the bar keeps
   only the legend, and a host may change them with `setConfig` while the card is shown without the plan
   reloading. An unknown value is ignored. `customElements.get("floorplan-card").soundKeys` lists them.
+- `live_feed` (SPEC-084, with the live-sound component's relay) lets the Live map read each audio
+  board's newest frame from the relay instead of waiting for Home Assistant: the card loads the relay's
+  client, finds a board by the MAC of its spectrum sensor's device and applies the same calibration
+  offsets as Home Assistant's data (none when the frame says the board applied them). A board the feed
+  lacks, a frame older than 150 ms, or a feed that is down or cannot be loaded: that board (or all of
+  them) comes from Home Assistant as without it. Only the Live map uses it, and it paints at 30 frames
+  a second. A host that already holds a feed sets the property `live_source` (the opened feed): it wins,
+  and the card then opens and closes no socket of its own (one socket per page; the media screen does this).
 - `sound_turn: auto` (SPEC-083, the media screen's wide screen) turns the shown space by quarter
   turns so its longer side runs across. Speakers whose centroid is within a third of the long side
   of a short wall go to the left; speakers on or near a long wall (or in the middle) go to the top;
