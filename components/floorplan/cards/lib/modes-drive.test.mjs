@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseBass, parseDecay, roomThirds, shareThirds, fitBass, ModeDrive, thirdOf, BIN_HZ } from "./modes-drive.js";
+import { parseBass, parseDecay, parseReverbBands, roomThirds, shareThirds, fitBass, ModeDrive, thirdOf, BIN_HZ } from "./modes-drive.js";
 import { roomModes } from "./modes.js";
 
 // A hand-made room: the drive and the fit read only the modes' f, decay, couple and atBoards, so the
@@ -381,9 +381,27 @@ test("parseDecay reads a type-3 payload: kind, index, start TSF, EDT and T20 in 
   const d = parseDecay(v, 0);
   assert.deepEqual({ ...d, r2: Math.round(d.r2 * 1000) }, { kind: "bin", index: 66, f: 66 * BIN_HZ, startTsf: 123456789n,
     edt: 0.41, t20: 0, r2: Math.round((240 / 255) * 1000), range: 27 });
-  v.setUint8(0, 0); v.setUint8(1, 2); v.setUint16(12, 520, true);
+  v.setUint8(0, 0); v.setUint8(1, 3); v.setUint16(12, 520, true);
   const o = parseDecay(v, 0);
   assert.equal(o.kind, "octave");
   assert.equal(o.f, 125);
   assert.equal(o.t20, 0.52);
+});
+
+test("parseDecay's octaves are SPEC-082's eleven, 16 Hz–16 kHz: index 0 is 16 Hz, 10 is 16 kHz, 11 none", () => {
+  const v = new DataView(new ArrayBuffer(16));
+  const at = (i) => { v.setUint8(1, i); return parseDecay(v, 0).f; };
+  assert.deepEqual([0, 1, 2, 5, 9, 10].map(at), [16, 31.5, 63, 500, 8000, 16000]);
+  assert.ok(Number.isNaN(at(11)));
+});
+
+test("parseReverbBands reads the bands sensor's JSON state: T20, else EDT, per octave Hz; nulls, junk skipped", () => {
+  const nul = Array(11).fill(null);
+  const t20 = [...nul]; t20[2] = 0.9; t20[10] = 0.31;
+  const edt = [...nul]; edt[2] = 0.8; edt[4] = 0.55; edt[5] = 0;
+  assert.deepEqual(parseReverbBands(JSON.stringify({ t20, edt, n: [0, 0, 3, 0, 1, 0, 0, 0, 0, 0, 2] })),
+    [[63, 0.9], [250, 0.55], [16000, 0.31]]);
+  for (const bad of [undefined, null, "", "unknown", "unavailable", "{", "[1,2]", '{"t20":5}']) {
+    assert.deepEqual(parseReverbBands(bad), [], String(bad));
+  }
 });

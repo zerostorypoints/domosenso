@@ -91,7 +91,7 @@ import { BALLISTICS, ease, dotRadius as liveDotRadius, noteCentroid, noteScale, 
 import { calibrate, calibratedCoverage, calibratedLevelGrid, residualAt } from "./lib/wifi-fit.js";
 import { createModesLoader } from "./lib/modes-cache.js";
 import { applyDecays } from "./lib/modes.js";
-import { ModeDrive, fitBass, parseBass, parseDecay, roomThirds, thirdOf } from "./lib/modes-drive.js";
+import { ModeDrive, fitBass, parseBass, parseDecay, parseReverbBands, roomThirds, thirdOf } from "./lib/modes-drive.js";
 import { PALETTES, pickLook, fieldRaster, paintRelief, windState, windStep, paintWind, paintWater, resetWater } from "./lib/modes-looks.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
   LINK_COLOURS, setPointMac, suggestions, applySuggestion, lastSeen } from "./lib/traffic.js";
@@ -245,22 +245,6 @@ function receptionReport(state) {
   const household = householdReport(state.attributes.household, receivers, start, end);
   if (household) modes.unshift("household");
   return { start, end, receivers, series, modes, max, missing, incomplete, household };
-}
-
-// A `sensor.<device>_reverberation`'s `bands` attribute (SPEC-082 Amendment 3: per octave its median
-// T20, median EDT and the events counted) as [octave Hz, seconds]. The attribute's exact shape is not
-// pinned down yet (inference): an object keyed by the octave ("125" or "125 Hz") whose value is the
-// T20, a list [t20, edt, n] or {t20, edt}; or a list of such objects with an `octave`, `hz` or `f`.
-// T20 where there is one, else EDT; anything else is skipped.
-function reverbBands(bands) {
-  const seconds = (v) => {
-    const pick = Array.isArray(v) ? [v[0], v[1]] : v && typeof v === "object" ? [v.t20, v.edt] : [v];
-    const [t20, edt] = pick.map(Number);
-    return t20 > 0 ? t20 : edt > 0 ? edt : NaN;
-  };
-  const entries = Array.isArray(bands) ? bands.map((b) => [b?.octave ?? b?.hz ?? b?.f, b])
-    : bands && typeof bands === "object" ? Object.entries(bands) : [];
-  return entries.map(([hz, v]) => [Number.parseFloat(hz), seconds(v)]).filter(([hz, v]) => hz > 0 && v > 0);
 }
 
 // The config keys a host sets while the card is shown (SPEC-028 Amendment 10): a change of these
@@ -3024,7 +3008,7 @@ ${STYLE}
   }
 
   // The measured decays for a space: per octave the mean over its boards of each
-  // `sensor.<device>_reverberation`'s `bands` attribute, then the type-3 events' medians over them.
+  // `sensor.<device>_reverberation_bands` (SPEC-082's JSON text sensor), then the type-3 events' medians over them.
   // Applied only when they changed.
   // Worked out again only on a new hass (a reverberation sensor may have changed) or a type-3 event.
   _modesDecays(st, room) {
@@ -3042,17 +3026,18 @@ ${STYLE}
       const [s, n] = octaves.get(hz) ?? [0, 0];
       octaves.set(hz, [s + v, n + 1]);
     };
-    // Each board's reverberation sensor, found again only when the registry changes.
+    // Each board's reverberation bands sensor, by its device as soundSensors finds the spectrum;
+    // found again only when the registry changes.
     if (this._reverbIds?.entities !== h.entities) {
       const ids = new Map();
       for (const [id, entry] of Object.entries(h.entities ?? {})) {
-        if (entry?.device_id && id.startsWith("sensor.") && id.endsWith("_reverberation")) ids.set(entry.device_id, id);
+        if (entry?.device_id && id.startsWith("sensor.") && id.endsWith("_reverberation_bands")) ids.set(entry.device_id, id);
       }
       this._reverbIds = { entities: h.entities, ids };
     }
     for (const sensor of room.sensors) {
       const id = this._reverbIds.ids.get(sensor.device_id);
-      for (const [hz, v] of reverbBands(id && h.states?.[id]?.attributes?.bands)) add(hz, v);
+      for (const [hz, v] of parseReverbBands(id && h.states?.[id]?.state)) add(hz, v);
     }
     const median = (l) => { const s = [...l].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
     const measured = {

@@ -4570,10 +4570,14 @@ test("modes: a new space aborts the old load; leaving the page aborts the rest",
   await first.promise.catch(() => {});
 });
 
-test("modes: decays from each board's reverberation sensor, then the type-3 events, are measured", async () => {
+test("modes: decays from each board's reverberation bands sensor, then the type-3 events, are measured", async () => {
   const { card, hass, events } = await modesCard();
-  hass.entities["sensor.a_reverberation"] = { entity_id: "sensor.a_reverberation", device_id: "d_a" };
-  hass.states["sensor.a_reverberation"] = { state: "0.5", attributes: { bands: { 63: { t20: 0.9, edt: 0.8, events: 12 } } } };
+  // SPEC-082: the eleven octaves 16 Hz–16 kHz as compact JSON in the state; 63 Hz is index 2.
+  hass.entities["sensor.a_reverberation_bands"] = { entity_id: "sensor.a_reverberation_bands", device_id: "d_a" };
+  hass.states["sensor.a_reverberation_bands"] = { state: JSON.stringify({
+    t20: [null, null, 0.9, null, null, null, null, null, null, null, null],
+    edt: [null, null, 0.8, null, null, null, null, null, null, null, null],
+    n: [0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 0] }), attributes: {} };
   let t = await modesFrames(card);
   const st = [...card._modes.values()][0];
   const in63 = st.room.modes.filter((m) => m.f >= 63 / Math.SQRT2 && m.f < 63 * Math.SQRT2);
@@ -4583,7 +4587,7 @@ test("modes: decays from each board's reverberation sensor, then the type-3 even
   const frames = fakeFrames();
   card.frame_source = frames;
   const v = new DataView(new ArrayBuffer(16));
-  v.setUint8(0, 0); v.setUint8(1, 1); v.setUint16(10, 700, true); v.setUint16(12, 600, true); v.setUint8(14, 250); v.setUint8(15, 30);
+  v.setUint8(0, 0); v.setUint8(1, 2); v.setUint16(10, 700, true); v.setUint16(12, 600, true); v.setUint8(14, 250); v.setUint8(15, 30);
   frames.emit(3, new Map([["d_b", v]]));
   card._paintModes((t += 200));
   assert.ok(in63.every((m) => m.decay === 0.6), "the boards' own events over the sensor's median");

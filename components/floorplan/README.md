@@ -162,7 +162,9 @@ sound_modes_fmax: 250              # with modes: the highest mode computed, Hz (
   them, averaged by energy across the boards of the space. A host may set the property `frame_source`
   (the boards' transport): with type-2 frames from at least 3 boards the modes are fitted to the fine
   bass, and the lead tone gets its note; type-3 events and each board's
-  `sensor.<device>_reverberation` (`bands` attribute) replace the estimated decays. The card fires
+  `sensor.<device>_reverberation_bands` (a text sensor whose state is JSON
+  `{"t20":[…],"edt":[…],"n":[…]}`, the eleven octaves 16 Hz–16 kHz, `null` without events; T20, else
+  EDT) replace the estimated decays. The card fires
   `floorplan-modes` (bubbling, composed, at most 10 a second) with the lead tone (`f`, `note` with the
   fine fit else null, `third` in Hz, `index` from 1, `decay` and `decaySource`, `left`: seconds until
   it is 60 dB down), every mode's `ticks` (`f`, `amp` 0–1), the `source` (`fine` or `thirds`),

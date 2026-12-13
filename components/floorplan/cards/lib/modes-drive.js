@@ -53,11 +53,34 @@ export function parseBass(view, offset) {
   return { tsf, refDb, mag, phase };
 }
 
-// The type-3 octaves' nominal centres (Hz), as `applyDecays` keys them.
-const DECAY_OCTAVES = [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000];
+// The decay octaves' nominal centres (Hz), as `applyDecays` keys them: SPEC-082 Amendment 3's eleven,
+// 16 Hz–16 kHz, index 0 = 16 Hz, for both the type-3 index and the bands sensor's arrays.
+export const DECAY_OCTAVES = [16, 31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+
+// The state of `sensor.<device>_reverberation_bands` (SPEC-082 Amendment 3: a text sensor, since
+// ESPHome entities carry no attributes): compact JSON {"t20":[11],"edt":[11],"n":[11]}, seconds,
+// null where an octave had no events. As [octave Hz, seconds]: T20 where there is one, else EDT;
+// anything unreadable (unknown, unavailable, junk) gives none.
+/**
+ * @param {string | null | undefined} state
+ * @returns {[number, number][]}
+ */
+export function parseReverbBands(state) {
+  let doc;
+  try { doc = JSON.parse(state); } catch { return []; }
+  if (!doc || typeof doc !== "object") return [];
+  const t20 = Array.isArray(doc.t20) ? doc.t20 : [];
+  const edt = Array.isArray(doc.edt) ? doc.edt : [];
+  const out = [];
+  DECAY_OCTAVES.forEach((hz, i) => {
+    const T = t20[i] > 0 ? t20[i] : edt[i] > 0 ? edt[i] : NaN;
+    if (Number.isFinite(T)) out.push([hz, T]);
+  });
+  return out;
+}
 
 // The type-3 payload from `offset` (SPEC-082 Amendment 3): a decay the board saw when the music let
-// go, in an octave band (index 0–8: 31.5 Hz–8 kHz) or a type-2 bin. EDT and T20 are seconds to
+// go, in an octave band (index 0–10: 16 Hz–16 kHz) or a type-2 bin. EDT and T20 are seconds to
 // −60 dB; T20 is 0 when the fall's range did not allow it.
 /**
  * @param {DataView} view
