@@ -92,16 +92,17 @@ let owner = null;
 // The page's sound, made when a card first needs it.
 let pageSound = null;
 
-// The pill at the top right: the ambient pages' title is at the top left. It shows on the ambient pages
-// only, the notices button and the weather warnings button (also top right) on the controls only, so
-// they never meet. At most half the screen wide less 32 px, as the weather banner at the top left: the
-// two keep at least 32 px apart. A long text grows it leftwards and ends in an ellipsis.
+// The pill in the right half of the ambient top zone (SPEC-080, 48 px): the zone's quiet title or the
+// weather banner is in its left half. It shows on the ambient pages only, the notices button and the
+// weather warnings button (also top right) on the controls only, so they never meet. At most half the
+// screen wide less 32 px, as the left half's contents: they keep at least 32 px apart. A long text grows
+// it leftwards and ends in an ellipsis. The visible pill (.face) is 40 px high, 4 px down; the button
+// around it is transparent and the zone's full 48 px high, so the touch target does not shrink.
 const TOP_STYLE = `<style>
   button{font:inherit;cursor:pointer}
-  .pill{pointer-events:auto;position:fixed;top:16px;right:16px;min-height:44px;max-width:calc(50vw - 32px);
-    box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:8px 18px;border-radius:999px;
-    background:#000;border:2px solid currentColor;color:${ALERT};
-    font-size:22px;line-height:1.2;white-space:nowrap;overflow:hidden}
+  .pill{pointer-events:auto;position:fixed;top:0;right:16px;height:48px;max-width:calc(50vw - 32px);box-sizing:border-box;display:flex;align-items:center;padding:4px 0;margin:0;border:0;background:transparent;color:${ALERT}}
+  .pill .face{display:flex;align-items:center;gap:10px;height:40px;box-sizing:border-box;min-width:0;max-width:100%;padding:0 16px;border-radius:999px;background:#000;border:2px solid currentColor;font-size:20px;line-height:1.2;white-space:nowrap;overflow:hidden}
+  .pill .face ha-icon{--mdc-icon-size:24px}
   .pill[hidden],.count[hidden]{display:none}
   .pill .text{overflow:hidden;text-overflow:ellipsis;color:${WHITE}}
   .banner{pointer-events:auto;position:fixed;top:0;left:0;right:0;min-height:72px;box-sizing:border-box;
@@ -123,7 +124,7 @@ const TOP_STYLE = `<style>
   .count{min-width:26px;padding:0 6px;border-radius:13px;background:${ALERT};box-sizing:border-box;
     text-align:center;color:#000;font-weight:600}
   ha-icon{--mdc-icon-size:26px;flex:none}
-</style><button type="button" class="pill" hidden><ha-icon></ha-icon><span class="text"></span><span class="count" hidden></span></button>
+</style><button type="button" class="pill" hidden><span class="face"><ha-icon></ha-icon><span class="text"></span><span class="count" hidden></span></span></button>
 <div class="banner" role="alert" hidden><ha-icon></ha-icon>
   <div class="text"><div class="title"></div><div class="body"></div><div class="said" role="status" hidden></div></div>
   <button type="button" class="more" hidden></button><button type="button" data-open hidden></button>

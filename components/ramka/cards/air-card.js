@@ -7,6 +7,8 @@
 //   type: custom:air-card
 //   height: calc(100dvh - 280px)
 //   title: Air · Dining room
+//   zone_title: Dining room   # optional (SPEC-080): in the classic Ramka's ambient top zone this is the
+//                             # screen's title and the title row goes; without the zone as before
 //   score:                                       # optional: the big tile on the left
 //     name: Air quality
 //     entity: sensor.air_quality_score
@@ -42,6 +44,7 @@
 //     levels: [[{entity: input_number.ramka_air_co2_raised, default: 800}], [{entity: input_number.ramka_air_co2_high, default: 1200}], [null]]
 
 import { createT } from "./lib/i18n.js";
+import { watchZoneTitle } from "./lib/ramka-zone.js";
 import { eventsOf } from "./lib/air-trend-data.js";
 import { openAirTrend } from "./lib/air-trend-dialog.js";
 import en from "../translations/en.json" with { type: "json" };
@@ -73,6 +76,16 @@ class AirCard extends HTMLElement {
 
   getGridOptions() {
     return { columns: "full", rows: this._config.height ? "auto" : 6 };
+  }
+
+  // SPEC-080: in the classic Ramka's ambient top zone `zone_title` (the room) is the screen's title and the
+  // card's own title row goes; without the zone the card is as before.
+  connectedCallback() {
+    this._zone?.start();
+  }
+
+  disconnectedCallback() {
+    this._zone?.stop();
   }
 
   set hass(hass) {
@@ -143,6 +156,8 @@ class AirCard extends HTMLElement {
         .unit { font-size: 0.4em; font-weight: 400; margin-left: 0.15em; }
         .label { font-size: calc(5.5 * var(--u)); white-space: nowrap; }
         .score .label { font-size: calc(8 * var(--u)); }
+        :host([data-zone]) .title { display: none; }
+        :host([data-zone]) ha-card { grid-template-rows: 1fr 1fr; }
       </style>
       <ha-card>
         ${this._config.title ? `<div class="title"></div>` : ""}
@@ -175,6 +190,11 @@ class AirCard extends HTMLElement {
     if (this._config.title) root.querySelector(".title").textContent = this._config.title;
     this._tiles = tiles;
     this._score = score;
+    if (this._config.zone_title && !this._zone) {
+      // The host is a block (`:host { display: block }`): its size goes to zero when the section hides.
+      this._zone = watchZoneTitle(this, () => this._config.zone_title, () => this);
+      if (this.isConnected) this._zone.start();
+    }
   }
 
   // [limit, label] pairs; the colour is the pair's position: good, fair, poor.

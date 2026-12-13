@@ -2,6 +2,7 @@
 // everything inside Home Assistant's dashboard; among the layers the z-index decides. The other
 // cards keep their own literals; lib/layers.test.mjs pins them to this table.
 //
+//   zoneTitle          the ambient top zone's quiet title (corner-taps-card.js), under every other layer
 //   music, musicTabs   the HiFiSync music view and its tabs (lib/hifisync-music.js)
 //   weatherBanner      the weather banner (weather-banner-card.js)
 //   noticesTop         the notice pill and the notice banner (notices-card.js, data-ramka-notices="top")
@@ -11,6 +12,7 @@
 //   noticesAlarm       the notice full screen (notices-card.js, data-ramka-notices="alarm")
 
 export const LAYERS = Object.freeze({
+  zoneTitle: 7,
   music: 9800,
   musicTabs: 9801,
   weatherBanner: 9850,

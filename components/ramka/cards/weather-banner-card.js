@@ -32,28 +32,30 @@
 //     notices: sensor.domosenso_notices           # optional (SPEC-080): the notices hub; with it and the
 //     notices_strings: /local/domosenso/notices/<lang>.json   # strings, the banner steps aside for the
 //                                                 # notices card per family: hidden when the hub's strings
-//                                                 # cover weather (replaced), else it stays (beside): at
-//                                                 # 72 px, clear of the page title, 96 px under the
-//                                                 # notice banner; without the key: as always
+//                                                 # cover weather (replaced), else it stays (beside);
+//                                                 # without the key: as always
+//
+// In the classic Ramka's ambient top zone (SPEC-080, lib/ramka-zone.js) the banner sits in the zone's left
+// half, 4 px from the top and 40 px high, and the zone's quiet title gives way to it while it shows (one
+// thing on the left); the notice banner (full width at the top) covers it. Without the zone it stays at
+// 16 px, as before.
 //
 // Nothing is drawn while the warning is off, the mode is another one, or the entities do not exist
 // (a home without the weather component).
 
 import {weatherStatus, allHold, inModes, WARNING} from './lib/weather-warnings.js';
 import {weatherPlace} from './lib/notices.js';
-import {classicCtx, syncStrings, topPlace} from './lib/notices-classic.js';
+import {classicCtx, syncStrings} from './lib/notices-classic.js';
+import {ZONE_EVENT, zoneOn, holdZoneLeft} from './lib/ramka-zone.js';
 
 // "legacy" without the hub key or outside hub mode; else the notices' place for the weather: "beside" or "replaced".
 function placeOf(hass, config) {
   return config?.notices && hass ? weatherPlace(classicCtx(hass, config)) : 'legacy';
 }
 
-// The banner's top: 16 px without the hub (legacy, as before the hub). Beside the notices 72 px, clear of
-// the ambient page's title at the top left, pill or no pill (the pill is at the top right, each at most
-// half the screen less 32 px wide); 96 px under their banner (full width at the top).
+// The banner's top: 4 px in the ambient top zone (its left half), else 16 px, as before the zone.
 export function bannerTop(hass, config = {}) {
-  if (placeOf(hass, config) !== 'beside') return 16;
-  return topPlace(classicCtx(hass, config), hass, config) === 'banner' ? 96 : 72;
+  return zoneOn() ? 4 : 16;
 }
 
 export const STYLES = ['off', 'icon', 'hide', 'always'];
@@ -133,6 +135,7 @@ class WeatherBannerCard extends HTMLElement {
     this._layer = null;
     this._timer = null;
     this._onStrings = () => { if (this.isConnected) this._render(); };
+    this._onZone = () => { if (this.isConnected) this._render(); };
   }
   // Where the banner is drawn: the card's own shadow root in a preview frame, else its body layer's.
   get layer() { return this._root; }
@@ -151,9 +154,12 @@ class WeatherBannerCard extends HTMLElement {
     clearTimeout(this._timer);
     this._timer = null;
     this._layer?.remove();
+    window.removeEventListener(ZONE_EVENT, this._onZone);
+    holdZoneLeft(this, false);
   }
   connectedCallback() {
     const page = !inFrame(this);
+    window.addEventListener(ZONE_EVENT, this._onZone);
     if (page && !this._layer) {
       this._layer = document.createElement('div');
       this._layer.setAttribute('data-ramka-weather', '');
@@ -181,12 +187,16 @@ class WeatherBannerCard extends HTMLElement {
         .banner.compact span{display:none}
         ha-icon{--mdc-icon-size:26px;flex:none}
         span{overflow:hidden;text-overflow:ellipsis}
+        :host([data-zone]) .banner{height:40px;box-sizing:border-box;padding:0 16px;font-size:20px}
+        :host([data-zone]) .banner.compact{padding:0 8px}
       </style><div class="banner" hidden><ha-icon></ha-icon><span></span></div>`;
     }
     const banner = this._root.querySelector('.banner');
     // The layer's host in the page, the card's own in a preview frame.
-    if (this._config?.notices) this._root.host.style.top = `${bannerTop(this._hass, this._config)}px`;
-    else this._root.host.style.removeProperty('top');
+    const host = this._root.host;
+    const zone = host !== this && zoneOn();
+    host.toggleAttribute('data-zone', zone);
+    host.style.top = `${bannerTop(this._hass, this._config)}px`;
     const style = styleOf(this._hass, this._config);
     const now = Date.now();
     // The message's clock follows the warning, whether or not this copy shows it now. Forgotten
@@ -197,6 +207,7 @@ class WeatherBannerCard extends HTMLElement {
     const since = status ? sinceOf(status.key, now) : (ended ? sinceOf(null, now) : null);
     const shown = style === 'off' || !status ? null : weatherBanner(this._hass, this._config);
     if (!shown) {
+      holdZoneLeft(this, false);
       banner.hidden = true;
       clearTimeout(this._timer);
       this._timer = null;
@@ -205,6 +216,7 @@ class WeatherBannerCard extends HTMLElement {
     const left = since + secondsOf(this._hass, this._config) * 1000 - now;
     const full = style === 'always' || left > 0;
     banner.hidden = !full && style === 'hide';
+    holdZoneLeft(this, zone && !banner.hidden);
     banner.classList.toggle('compact', !full);
     banner.querySelector('ha-icon').setAttribute('icon', shown.icon);
     banner.querySelector('span').textContent = shown.text;

@@ -480,3 +480,29 @@ test("air details return to the ambient page after 45 seconds without interactio
     root.querySelector(".close").click();
   }
 });
+
+// ---- SPEC-080: the ambient top zone ------------------------------------------------------------------
+import { setZone, zoneTitle } from "./lib/ramka-zone.js";
+
+test("zone_title: in the zone the room is the screen's title and the card's title row goes", () => {
+  setZone(false);
+  const card = makeCard({ lang: "en", states: { "sensor.score": sensor("90"), "sensor.co2": sensor("500") },
+    config: { ...bare, title: "Dining", zone_title: "Dining" } });
+  document.body.append(card);
+  card.getClientRects = () => [{ width: 1084, height: 448 }];
+  try {
+    const style = card.shadowRoot.querySelector("style").textContent.replace(/\s+/g, " ");
+    assert.equal(zoneTitle(), null);
+    assert.equal(card.hasAttribute("data-zone"), false, "no zone: the title row as before");
+    setZone(true);
+    assert.equal(zoneTitle(), "Dining");
+    assert.equal(card.hasAttribute("data-zone"), true);
+    assert.ok(style.includes(":host([data-zone]) .title { display: none; }"), style);
+    // Without the row the tiles take both rows of the grid.
+    assert.ok(style.includes(":host([data-zone]) ha-card { grid-template-rows: 1fr 1fr; }"), style);
+    // Its section hidden: no client rects; the observer on the card fires.
+    card.getClientRects = () => [];
+    card._zone.update();
+    assert.equal(zoneTitle(), null);
+  } finally { setZone(false); card.remove(); }
+});

@@ -829,7 +829,8 @@ test("the pill and the banner are opaque black and keep their borders; their tex
   await loaded();
   const card = mount(hass({ notices: [CO2] }));
   const css = card.top.querySelector("style").textContent;
-  for (const [sel, border] of [["pill", /border:2px solid currentColor/], ["banner", /border-bottom:3px solid currentColor/]]) {
+  // The pill's visible part is its face (the button around it is the transparent touch target).
+  for (const [sel, border] of [["pill \\.face", /border:2px solid currentColor/], ["banner", /border-bottom:3px solid currentColor/]]) {
     const rule = css.match(new RegExp(`\\.${sel}\\{([^}]*)\\}`))[1];
     assert.match(rule, /background:#000(;|$)/, sel);
     assert.match(rule, border, sel);
@@ -900,11 +901,24 @@ test("the pill sits at the top right, at most half the screen wide, its text end
   const card = mount(hass({ notices: [CO2] }));
   const css = card.top.querySelector("style").textContent;
   const rule = css.match(/\.pill\{([^}]*)\}/)[1];
-  assert.match(rule, /(^|;)top:16px(;|$)/);
   assert.match(rule, /(^|;)right:16px(;|$)/);
   assert.doesNotMatch(rule, /(^|;)\s*left:/);
   assert.match(rule, /max-width:calc\(50vw - 32px\)/);
   assert.match(css.match(/\.pill \.text\{([^}]*)\}/)[1], /text-overflow:ellipsis/);
+});
+
+// SPEC-080, the ambient top zone (48 px): the pill is 40 px high, 4 px from the top, its text 20 px; the
+// button around it is the zone's full height and transparent, so the touch target stays 48 px.
+test("the pill sits in the zone: 40 px high 4 px down, inside a transparent 48 px touch target", async () => {
+  await loaded();
+  const card = mount(hass({ notices: [CO2] }));
+  const css = card.top.querySelector("style").textContent;
+  const button = css.match(/\.pill\{([^}]*)\}/)[1];
+  for (const want of ["top:0", "height:48px", "padding:4px 0", "background:transparent", "border:0"]) assert.match(button, new RegExp(`(^|;)${want.replace(/[()]/g, "\\$&")}(;|$)`), want);
+  const face = css.match(/\.pill \.face\{([^}]*)\}/)[1];
+  for (const want of ["height:40px", "box-sizing:border-box", "background:#000", "border:2px solid currentColor", "font-size:20px"]) assert.ok(face.split(";").includes(want), want);
+  const pill = card.top.querySelector(".pill");
+  assert.ok(pill.querySelector(".face .text") && pill.querySelector(".face ha-icon"), "the text and the icon in the face");
 });
 test("the pill's outline and icon take the severity's colour, the highest of several", async () => {
   await loaded();

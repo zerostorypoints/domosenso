@@ -24,12 +24,18 @@
 //                                            # colour, ahead of a weather warning; since when leads the
 //                                            # line below
 //
+//   zone_title: true                         # optional (SPEC-080, the Climate page's top clock): in the
+//                                            # classic Ramka's ambient top zone (lib/ramka-zone.js) the
+//                                            # date is the screen's title and leaves the card; without
+//                                            # the zone the card is as before
+//
 // After a Home Assistant restart an open page reconnects before the weather integration is back:
 // the subscription is refused or answers with no days. The card subscribes again on every
 // reconnect and as soon as the weather entity is there again, and retries until days arrive, so
 // the forecast comes back without a page reload.
 
 import { createT, formatDate, weekdayShort } from "./lib/i18n.js";
+import { watchZoneTitle } from "./lib/ramka-zone.js";
 import { warningOn, warningsOf, warningSubject, untilText, colourOf, valueOf, windLevel, WIND_COLOURS } from "./lib/weather-warnings.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
@@ -79,12 +85,14 @@ class ClockWeatherCard extends HTMLElement {
   connectedCallback() {
     this._timer = setInterval(() => this._clock(), 1000);
     if (this._ro && this._built) this._ro.observe(this._q("ha-card"));
+    this._zone?.start();
     if (this._hass && this._config.forecast && !this._unsub) this._start();
   }
 
   disconnectedCallback() {
     clearInterval(this._timer);
     if (this._ro) this._ro.disconnect();
+    this._zone?.stop();
     this._stop();
   }
 
@@ -170,6 +178,8 @@ class ClockWeatherCard extends HTMLElement {
         .dname { font-size: calc(12cqh * var(--k, 1)); color: var(--secondary-text-color); text-transform: uppercase; line-height: 1; }
         .hi { font-size: calc(16cqh * var(--k, 1)); font-weight: 600; line-height: 1; }
         .lo { font-size: calc(12cqh * var(--k, 1)); color: var(--secondary-text-color); line-height: 1; }
+        /* In the ambient top zone the date is the screen's title (lib/ramka-zone.js). */
+        :host([data-zone]) .date { display: none; }
       </style>
       <ha-card>
         <div><div class="time"></div><div class="date"></div></div>
@@ -180,6 +190,10 @@ class ClockWeatherCard extends HTMLElement {
     this._clock();
     this._ro = new ResizeObserver(() => this._fit());
     this._ro.observe(this._q("ha-card"));
+    if (this._config.zone_title) {
+      this._zone = watchZoneTitle(this, () => this._q(".date").textContent || null, () => this);
+      if (this.isConnected) this._zone.start();
+    }
   }
 
   // Shrink everything together when the natural row is wider than the card. Measured at --k = 1
@@ -269,7 +283,11 @@ class ClockWeatherCard extends HTMLElement {
     if (!this._built) return;
     const d = new Date();
     this._q(".time").textContent = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-    this._q(".date").textContent = formatDate(this._hass, d, { weekday: "long", day: "numeric", month: "long" });
+    const date = formatDate(this._hass, d, { weekday: "long", day: "numeric", month: "long" });
+    if (date === this._date) return;
+    this._date = date;
+    this._q(".date").textContent = date;
+    this._zone?.update();
   }
 
   _update() {

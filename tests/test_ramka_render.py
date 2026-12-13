@@ -4543,6 +4543,7 @@ def test_music_translations_complete():
 
 PREVIEW_VIEWS = ["climate", "air", "plants", "photos", "status", "calendar", "controls", "music"]
 VIEWPORT = "100dvh - var(--kiosk-header-height, var(--header-height, 0px))"
+ZONE = "var(--ramka-zone-h, 0px)"
 
 
 def ramka_screens(dashboard) -> dict[str, list]:
@@ -4564,9 +4565,11 @@ def ramka_screens(dashboard) -> dict[str, list]:
 def framed(section, height=720):
     """A Ramka section as the preview shows it: no visibility, heights from the frame, the photo
     layer contained instead of switched by show_when, and no live rotation for air or status details."""
-    text = json.dumps({k: v for k, v in section.items() if k != "visibility"}).replace(VIEWPORT, f"{height}px")
-    section = json.loads(text)
+    text = json.dumps({k: v for k, v in section.items() if k != "visibility"}).replace(f"{VIEWPORT} - {ZONE}", f"{height}px")
+    section = json.loads(text.replace(VIEWPORT, f"{height}px"))
     for card in section["cards"]:
+        # The ambient top zone (SPEC-080) is the dashboard's: the preview's frames have none.
+        card.pop("zone_title", None)
         if card.get("type") == "custom:photo-frame-card":
             del card["show_when"]
             card["contained"] = True
@@ -6053,3 +6056,56 @@ def test_screen_client_automations_are_listed_as_provided():
     provides = yaml.safe_load((COMP / "component.yaml").read_text(encoding="utf-8"))["provides"]
     for name in ("screen_client_probe", "screen_client_recover", "screen_client_back", "screen_client_failed"):
         assert name in provides["automations"]
+
+
+# ---- SPEC-080: the ambient top zone ----------------------------------------------------------------------
+
+def test_ambient_screens_give_the_zone_its_height_and_the_calendar_keeps_its_own(demo):
+    """Each ambient screen's one flexible card gives up --ramka-zone-h (48 px while the mode is ambient,
+    absent otherwise); the calendar, whose mode has no zone, keeps its height."""
+    screens = ramka_screens(demo["dashboard.en.yaml"])
+    flexible = {
+        "music": ("now-playing-card", "272px"), "climate": ("rooms-card", "464px"), "air": ("air-card", "272px"),
+        "plants": ("plants-card", "16px"), "status": ("status-card", "16px"),
+    }
+    for screen, (kind, rest) in flexible.items():
+        heights = [c["height"] for s in screens[screen] for c in cards_of(s, kind)]
+        assert heights == [f"calc({VIEWPORT} - {ZONE} - {rest})"], screen
+    [agenda] = [c for s in screens["calendar"] for c in cards_of(s, "agenda-card")]
+    assert agenda["height"] == f"calc({VIEWPORT} - 16px)"
+    # Every other height on the dashboard is the calendar's or an ambient screen's flexible card.
+    text = json.dumps(demo["dashboard.en.yaml"])
+    assert text.count(ZONE) == len(flexible)
+
+
+def test_the_gestures_card_makes_the_zone_while_the_mode_is_ambient(demo):
+    [corner] = cards_of(demo["dashboard.en.yaml"], "corner-taps-card")
+    assert corner["zone"] == {"entity": "input_select.ramka_mode", "states": ["ambient"]}
+    assert corner["padding"] == 8
+
+
+def test_the_ambient_screens_publish_their_titles(demo, tmp_path):
+    """Climate: the date (the top clock card only, not the music screen's); Plants: its page name; Air:
+    the room's label, when one is configured, also for a single room."""
+    t = translations("en")
+    screens = ramka_screens(demo["dashboard.en.yaml"])
+    [top] = cards_of(screens["climate"][0], "clock-weather-card")
+    assert top["zone_title"] is True
+    assert all("zone_title" not in c for s in screens["music"] for c in cards_of(s, "clock-weather-card"))
+    [plants] = [c for s in screens["plants"] for c in cards_of(s, "plants-card")]
+    assert plants["zone_title"] == t["ui.settings.pages.plants"]
+    assert all("zone_title" not in c for s in screens["air"] for c in cards_of(s, "air-card")), "the demo's one room has no label"
+    labelled = demo_inputs()
+    labelled["air"] = {**labelled["air"], "label": "Dining"}
+    [air] = cards_of(render(tmp_path, labelled)["dashboard.en.yaml"], "air-card")
+    assert air["zone_title"] == "Dining" and "title" not in air
+    rooms = demo_inputs()
+    rooms["air"] = [{**rooms["air"], "label": "Dining"}, {"co2": "sensor.office_co2", "label": "Office"}]
+    many = cards_of(render(tmp_path / "many", rooms)["dashboard.en.yaml"], "air-card")
+    assert [(c["title"], c["zone_title"]) for c in many] == [("Dining", "Dining"), ("Office", "Office")]
+
+
+def test_the_preview_has_no_zone(preview):
+    for lang in LANGS:
+        text = json.dumps(preview[f"ramka-preview.{lang}.yaml"])
+        assert "ramka-zone" not in text and "zone_title" not in text and '"zone"' not in text, lang
