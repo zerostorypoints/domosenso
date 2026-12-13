@@ -257,7 +257,7 @@ function listPlaces(room, amp, groups, geo, reuse, dt) {
 // √(E / max E). Many modes sum to one peak in a corner (every mode of a box peaks there), so the places
 // are the loudest share of the space (PLACES_LO to PLACES_HI of its cells, through a smoothstep), not
 // a fixed level under the peak: each listed tone shows about a tenth of the room.
-const PLACES_LO = 0.86, PLACES_HI = 0.97;
+const PLACES_LO = 0.8, PLACES_HI = 0.98;   // wide: soft edges
 function groupMap(room, amp, group, geo, reuse, q) {
   const modes = room.modes ?? [];
   const { grid } = room;
@@ -327,7 +327,7 @@ export function reliefPixels(raster, palette, glow, out, glowPrev = 0) {
   // music's loudness: read from the sofa, loud places bright and quiet places dark; the hillshade
   // adds the relief's depth on top.
   const lift = 0.2 + 0.8 * bright;
-  if (raster.places) return placesPixels(raster, lut, gain, [ar, ag, ab], out);
+  if (raster.places) return placesPixels(raster, lut, gain, lift, [ar, ag, ab], out);
   for (let k = 0; k < P.length; k++) {
     const o = k * 4;
     if (!inside[k]) { out[o] = out[o + 1] = out[o + 2] = out[o + 3] = 0; continue; }
@@ -349,11 +349,13 @@ export function reliefPixels(raster, palette, glow, out, glowPrev = 0) {
   return out;
 }
 
-// Relief with the list's tones (raster.places): the ground and its hillshade stay dark, with no glow of
-// the whole field; each tone lights its places, the lead in the accent, the others on the ramp's greys
-// as their bars on the list (more active, lighter). Where two meet, the more active one shows.
+// Relief with the list's tones (raster.places): the whole field's glow stays underneath at FIELD_UNDER
+// (the owner, 2026-12-13: without it the plan looked strange, the full glow read as the speakers:
+// something in between); each tone lights its places over it, the lead in the accent, the others on the
+// ramp's greys as their bars on the list (more active, lighter) and softer, so the field shows through.
+// Where two meet, the more active one shows.
 const PLACE_GREY_LO = 0.35, PLACE_GREY_HI = 0.85;   // the ramp's t for a share of 0 and of 1
-function placesPixels(raster, lut, gain, accent, out) {
+function placesPixels(raster, lut, gain, lift, accent, out) {
   const { P, GX, GY, inside, places } = raster;
   const tones = places.map((p) => {
     const t = PLACE_GREY_LO + (PLACE_GREY_HI - PLACE_GREY_LO) * p.share;
@@ -366,7 +368,8 @@ function placesPixels(raster, lut, gain, accent, out) {
     const nx = -2.6 * gain * GX[k], ny = -2.6 * gain * GY[k];
     const nl = Math.sqrt(nx * nx + ny * ny + 1);
     const shade = Math.max(0, (nx * -0.55 + ny * -0.6 + 0.58) / nl) / 0.58;
-    const t = clamp(0.03 + 0.04 * (Math.min(1.4, shade) - 1), 0, 1);
+    const a2 = Math.tanh(2 * P[k]), swing = a2 * a2;
+    const t = clamp(0.03 + FIELD_UNDER * 0.95 * swing * lift + 0.1 * (Math.min(1.4, shade) - 1) * (0.3 + swing), 0, 1);
     const i = Math.min(LUT_SIZE - 1, Math.round(t * (LUT_SIZE - 1)));
     let r = lut[i * 3], g = lut[i * 3 + 1], b = lut[i * 3 + 2];
     let best = null, bestW = 0, bestA = 0;
@@ -376,14 +379,16 @@ function placesPixels(raster, lut, gain, accent, out) {
       if (w > bestW) { bestW = w; best = p; bestA = a; }
     }
     if (best) {
-      const a = PLACE_ALPHA * bestA;
+      const a = (best.lead ? PLACE_ALPHA : PLACE_GREY_ALPHA) * bestA;
       r += (best.rgb[0] - r) * a; g += (best.rgb[1] - g) * a; b += (best.rgb[2] - b) * a;
     }
     out[o] = r; out[o + 1] = g; out[o + 2] = b; out[o + 3] = 255;
   }
   return out;
 }
-const PLACE_ALPHA = 0.9;
+const PLACE_ALPHA = 0.85;
+const PLACE_GREY_ALPHA = 0.55;
+const FIELD_UNDER = 0.5;
 
 // The relief ramp tabulated once per palette: the per-pixel loop allocates nothing.
 const LUT_SIZE = 1024;

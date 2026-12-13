@@ -450,7 +450,7 @@ test("relief: the lead's loudest places crossfade from the previous lead's", () 
 
 // The owner, 2026-12-13: the list's tones on the plan instead of the whole field's glow (which read as
 // "the speakers"): the lead in the accent, the others in the list's greys.
-test("relief with the list's tones: the lead's places in the accent, another's in grey, no glow elsewhere", () => {
+test("relief with the list's tones: the lead's places in the accent, another's in grey, the field dimmed elsewhere", () => {
   const room = box();
   const n = room.modes.length;
   const two = room.modes.map((m, j) => j).filter((j) => room.modes[j].n2d >= 0).slice(0, 2);
@@ -460,6 +460,8 @@ test("relief with the list's tones: the lead's places in the accent, another's i
   const r = fieldRaster(room, amp, signs, { width: W, height: H, rotate: true, lead: two[0], groups });
   assert.equal(r.places.length, 2);
   const out = reliefPixels(r, PALETTES.relief, r.glow, new Uint8ClampedArray(W * H * 4), r.glowPrev);
+  const plain = reliefPixels({ ...r, places: null }, PALETTES.relief, 0, new Uint8ClampedArray(W * H * 4), 0);
+  const groundY = lum(...hexRgb(PALETTES.relief.ground));
   const [ar, ag, ab] = hexRgb(PALETTES.relief.accent);
   let accent = 0, grey = 0, darkWhereLoud = 0, loud = 0;
   for (let i = 0; i < W * H; i++) {
@@ -467,12 +469,17 @@ test("relief with the list's tones: the lead's places in the accent, another's i
     const [R, G, B] = [out[i * 4], out[i * 4 + 1], out[i * 4 + 2]];
     if (r.places[0].map[i] > 0.9 && Math.abs(R - ar) < 40 && Math.abs(G - ag) < 40 && Math.abs(B - ab) < 40) accent++;
     if (r.places[1].map[i] > 0.9 && r.places[0].map[i] < 0.05 && Math.abs(R - B) < 40 && lum(R, G, B) > 60) grey++;
-    // Where neither tone has places the plan stays dark, however the field swings there.
-    if (r.places[0].map[i] < 0.01 && r.places[1].map[i] < 0.01) { loud++; if (lum(R, G, B) < 50) darkWhereLoud++; }
+    // Where neither tone has places the field's glow shows, dimmed: never brighter than half again
+    // the plain relief's step above the ground.
+    if (r.places[0].map[i] < 0.01 && r.places[1].map[i] < 0.01) {
+      loud++;
+      const p = lum(plain[i * 4], plain[i * 4 + 1], plain[i * 4 + 2]);
+      if (lum(R, G, B) <= groundY + 0.65 * Math.max(0, p - groundY) + 6) darkWhereLoud++;
+    }
   }
   assert.ok(accent > 50, `accent pixels ${accent}`);
   assert.ok(grey > 50, `grey pixels ${grey}`);
-  assert.ok(loud > 0 && darkWhereLoud / loud > 0.98, `${darkWhereLoud}/${loud} dark outside the places`);
+  assert.ok(loud > 0 && darkWhereLoud / loud > 0.98, `${darkWhereLoud}/${loud} dimmed outside the places`);
 });
 
 test("relief places: a more active tone is lighter; where two meet the more active shows", () => {
