@@ -89,3 +89,31 @@ test('warm is a fixed look too: warm charcoal, ivory, amber, the same for every 
   assert.equal(c.tint, '#d9a35b');
   assert.ok(toLch(c.surface).L > toLch(c.field).L);
 });
+
+// ---- Light scheme (the maintainer, 2026-12-12: a glossy screen in direct sun cannot be read dark) ----
+
+for (const style of ['cover', 'black', 'warm']) {
+  test(`light ${style}: a light field, dark text and a readable accent on every cover`, () => {
+    for (const [name, p] of Object.entries(COVERS)) {
+      const c = harvest(cols(p), { style, strength: 7, scheme: 'light' });
+      assert.ok(contrast(c.field, '#000000') >= 15, `${name} field is light (${c.field})`);
+      assert.ok(contrast(c.ink, c.field) >= 12, `${name} ink`);
+      assert.ok(contrast(c.ink2, c.field) >= 7, `${name} ink2`);
+      assert.ok(contrast(c.ink3, c.field) >= 4.5, `${name} ink3`);
+      assert.ok(contrast(c.tint, c.field) >= 4.5, `${name} tint`);
+      assert.ok(contrast(c.surface, '#000000') < contrast(c.field, '#000000'), `${name} the square is a shade darker`);
+    }
+  });
+}
+
+test('light keeps the hues: the Black look\'s accent and the cover\'s line, darkened to read', () => {
+  const amber = harvest(cols(COVERS.blue), { style: 'black', accent: 'Amber', scheme: 'light' });
+  assert.ok(Math.abs(toLch(amber.tint).h - toLch('#e0a35e').h) < 12, amber.tint);
+  const dark = harvest(cols(COVERS.red), { style: 'cover' }), light = harvest(cols(COVERS.red), { style: 'cover', scheme: 'light' });
+  assert.ok(Math.abs(toLch(light.tint).h - toLch(dark.tint).h) < 15, `${light.tint} vs ${dark.tint}`);
+});
+
+test('dark is the default and unchanged', () => {
+  for (const style of ['cover', 'black', 'warm'])
+    assert.deepEqual(harvest(cols(COVERS.blue), { style, scheme: 'dark' }), harvest(cols(COVERS.blue), { style }));
+});

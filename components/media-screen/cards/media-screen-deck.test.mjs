@@ -145,3 +145,234 @@ test("sound: the album's genre with its source, only while it names the album th
   assert.equal(shownGenre, "Jazz, per MusicBrainz");
   assert.equal(stale, "");
 });
+
+// ---- SPEC-067 Amendment 2: the Sound map view ------------------------------------------------------
+
+const SOUND_CFG = { ...CONFIG, floorplan_area: "living_room", spectrum_sensor: "sensor.spec" };
+async function soundDeck(over = {}, ws) {
+  const el = document.createElement("media-screen-deck");
+  el.setConfig(SOUND_CFG);
+  document.body.appendChild(el);
+  el.hass = hass(over, ws);
+  await wait(60);
+  el.hass = hass(over, ws);
+  return el;
+}
+// A stand-in for the floorplan component's card: it records each config it is given.
+function definePlan() {
+  if (customElements.get("floorplan-card")) return;
+  customElements.define("floorplan-card", class extends HTMLElement {
+    static soundKeys = ["sound_map", "sound_octave", "sound_live"];
+    setConfig(c) { (this.configs ??= []).push(c); }
+    set hass(h) { this.hassSets = (this.hassSets ?? 0) + 1; }
+  });
+}
+const SOUND_HELPERS = { "input_select.ms_view": st("Sound map"), "input_select.ms_sound_map": st("Tone"),
+  "input_select.ms_sound_octave": st("63 Hz"), "input_boolean.ms_sound_live": st("on"),
+  "sensor.spec": st(Array(31).fill("-50").join(",")) };
+
+test("sound map: no view without the floor plan card; it becomes available once the card is defined", async () => {
+  const el = await soundDeck(SOUND_HELPERS);
+  assert.deepEqual(shown(el), [], "no floorplan-card yet: now playing");
+  definePlan();
+  el.hass = hass(SOUND_HELPERS);
+  await wait(30);
+  assert.deepEqual(shown(el), ["sound_map"]);
+  el.remove();
+});
+
+test("sound map: the view embeds the floor plan with the room alone and the helpers' map", async () => {
+  definePlan();
+  const el = await soundDeck(SOUND_HELPERS);
+  const plan = q(el, ".sound_map .plan floorplan-card");
+  assert.ok(plan, "the floor plan on the right");
+  assert.deepEqual(plan.configs.at(-1), { type: "custom:floorplan-card", area: "living_room", context: false, layers: ["media"],
+    edit: false, zoom: false, chips: false, tap_tips: false, values: true, wifi: false, traffic: false,
+    sound_map: "tone", sound_octave: 63, sound_live: true, theme: "dark" });
+  el.remove();
+});
+
+test("sound map: a helper change reconfigures the same floor plan element", async () => {
+  definePlan();
+  const el = await soundDeck(SOUND_HELPERS);
+  const plan = q(el, ".sound_map .plan floorplan-card");
+  const n = plan.configs.length;
+  el.hass = hass({ ...SOUND_HELPERS, "input_select.ms_sound_map": st("Bass") });
+  await wait(10);
+  assert.equal(q(el, ".sound_map .plan floorplan-card"), plan, "the same element");
+  assert.equal(plan.configs.length, n + 1, "configured once more");
+  assert.equal(plan.configs.at(-1).sound_map, "bass");
+  el.hass = hass({ ...SOUND_HELPERS, "input_select.ms_sound_map": st("Bass") });
+  await wait(10);
+  assert.equal(plan.configs.length, n + 1, "no new config without a change");
+  el.remove();
+});
+
+test("sound map: without floorplan_area there is no view and no floor plan", async () => {
+  definePlan();
+  const el = await deck({ "input_select.ms_view": st("Sound map") });
+  assert.deepEqual(shown(el), []);
+  assert.equal(q(el, "floorplan-card"), null);
+  el.remove();
+});
+
+test("sound map: the strip has the level now, the last 15 minutes from the statistics, and the map's name", async () => {
+  definePlan();
+  const ws = async (m) => (m.period === "5minute"
+    ? { "sensor.room": [{ start: Date.now() - 60000, min: 48.4, mean: 60, max: 71.6 }] } : {});
+  const el = await soundDeck({ ...SOUND_HELPERS, "input_select.ms_sound_map": st("Band") }, ws);
+  await wait(30);
+  el.hass = hass({ ...SOUND_HELPERS, "input_select.ms_sound_map": st("Band") }, ws);
+  assert.equal(q(el, ".sound_map .db .v").textContent, "55");
+  const figs = q(el, ".sound_map .figs").textContent;
+  assert.match(figs, /48/); assert.match(figs, /72/);
+  assert.equal(q(el, ".sound_map .win").textContent, "last 15 min");
+  assert.equal(q(el, ".sound_map .mapline").textContent, "Band · 63 Hz");
+  assert.ok(q(el, ".sound_map canvas.spec"), "the spectrum");
+  el.remove();
+});
+
+test("sound map: in silence and without readings the strip shows dashes, never NaN", async () => {
+  definePlan();
+  const el = await soundDeck({ ...SOUND_HELPERS, "sensor.level": st("unavailable"), "sensor.room": st("unknown"),
+    "media_player.lr": st("idle") });
+  assert.deepEqual(shown(el), ["sound_map"], "shown with no music");
+  assert.equal(q(el, ".sound_map .db .v").textContent, "–");
+  assert.doesNotMatch(q(el, ".sound_map .strip").textContent, /NaN|Infinity/);
+  el.remove();
+});
+
+test("review: live level samples are kept at most once a second, however often Home Assistant updates", async () => {
+  definePlan();
+  const el = await soundDeck(SOUND_HELPERS);
+  for (let i = 0; i < 30; i++) el.hass = hass(SOUND_HELPERS);
+  assert.ok(el._samples.length <= 2, `kept ${el._samples.length}`);
+  el.remove();
+});
+
+test("review: the hidden floor plan gets no updates while another view shows", async () => {
+  definePlan();
+  const helpers = { ...SOUND_HELPERS, "input_select.ms_view": st("Room") };
+  const el = await soundDeck(helpers);
+  assert.deepEqual(shown(el), ["room"]);
+  const plan = q(el, ".sound_map .plan floorplan-card");
+  const before = plan.hassSets ?? 0;
+  for (let i = 0; i < 5; i++) el.hass = hass(helpers);
+  assert.equal(plan.hassSets ?? 0, before, "no hass while hidden");
+  el.hass = hass(SOUND_HELPERS);
+  await wait(10);
+  el.hass = hass(SOUND_HELPERS);
+  assert.ok(plan.hassSets > before, "updates again once shown");
+  el.remove();
+});
+
+test("review: the strip's level is room_level_sensor first, as its 15-minute figures", async () => {
+  definePlan();
+  const el = await soundDeck({ ...SOUND_HELPERS, "sensor.room": st("61") });
+  assert.equal(q(el, ".sound_map .db .v").textContent, "61");
+  el.remove();
+});
+
+test("review: the other views keep their own level when the strip reads room_level_sensor", async () => {
+  definePlan();
+  const el = await soundDeck({ ...SOUND_HELPERS, "sensor.room": st("61"), "input_select.ms_view": st("Room") });
+  assert.equal(q(el, ".room .db .v").textContent, "55", "the Room view as before");
+  el.remove();
+});
+
+test("sound map: the plan's own label outlines keep the screen's field (black or light), only its card frame is clear", async () => {
+  const { viewStyle } = await import("./media-screen-views.js");
+  const css = viewStyle({ s: (v) => v, scale: 1 });
+  const rule = css.slice(css.indexOf(".sound_map .plan floorplan-card"));
+  assert.match(rule, /--ha-card-background:\s*transparent/);
+  assert.match(rule, /--card-background-color:\s*var\(--field, #000\)/, "labels are outlined in the screen's field");
+  assert.match(rule, /--primary-text-color:\s*var\(--ink\)/, "the plan's text in the screen's ink");
+});
+
+// ---- Fast data while the Sound map shows (the maintainer, 2026-12-12: "the refresh rate is very slow") ----
+
+const MAP_FLAG = "input_boolean.audio_sensor_map_watching";
+
+test("sound map: while it shows, the deck turns audio-sensor's map flag on, and off when it leaves", async () => {
+  definePlan();
+  const states = { ...SOUND_HELPERS, [MAP_FLAG]: st("off") };
+  const el = await soundDeck(states);
+  const calls = [];
+  el._hass.callService = async (...a) => calls.push(a);
+  el._refresh();
+  assert.deepEqual(calls.at(-1), ["input_boolean", "turn_on", { entity_id: MAP_FLAG }]);
+  el.hass = hass({ ...states, [MAP_FLAG]: st("on"), "input_select.ms_view": st("Room") });
+  el._hass.callService = async (...a) => calls.push(a);
+  el._refresh();
+  assert.deepEqual(calls.at(-1), ["input_boolean", "turn_off", { entity_id: MAP_FLAG }]);
+  el.remove();
+});
+
+test("sound map: the flag is left alone when another view shows and the deck never turned it on", async () => {
+  definePlan();
+  const el = await deck({ "input_select.ms_view": st("Room"), [MAP_FLAG]: st("on") });
+  const calls = [];
+  el._hass.callService = async (...a) => calls.push(a);
+  el._refresh();
+  assert.deepEqual(calls.filter((c) => c[2]?.entity_id === MAP_FLAG), []);
+  el.remove();
+});
+
+test("sound map: without audio-sensor's flag nothing is called", async () => {
+  definePlan();
+  const el = await soundDeck(SOUND_HELPERS);
+  const calls = [];
+  el._hass.callService = async (...a) => calls.push(a);
+  el._refresh();
+  assert.deepEqual(calls.filter((c) => c[2]?.entity_id === MAP_FLAG), []);
+  el.remove();
+});
+
+test("sound map: on Live the bars jump to a louder frame at once and fall back slowly", async () => {
+  definePlan();
+  const spec = (db) => st(Array(31).fill(String(db)).join(","));
+  const el = await soundDeck({ ...SOUND_HELPERS, "sensor.spec": spec(-50) });
+  const view = el._views.sound_map;
+  const base = view.spectrumAt(Date.now())[10];
+  const t0 = Date.now();
+  el.hass = hass({ ...SOUND_HELPERS, "sensor.spec": spec(-30) });
+  const loud = view.spectrumAt(t0)[10];
+  el.hass = hass({ ...SOUND_HELPERS, "sensor.spec": spec(-50) });
+  const soon = view.spectrumAt(Date.now() + 100)[10];
+  const later = view.spectrumAt(Date.now() + 3000)[10];
+  assert.ok(Math.abs(loud - base - 20) < 1, `a louder frame shows at once (${base} → ${loud})`);
+  assert.ok(soon > loud - 6 && soon < loud, `a quieter frame falls gradually (${soon})`);
+  assert.ok(later < soon - 10 && later >= base - 0.01, `and in a few seconds it is down, never under the newest (${later})`);
+  el.remove();
+});
+
+test("sound map: the spectrum carries the board's per-band calibration on top of its offset (SPEC-082 1b)", async () => {
+  definePlan();
+  const band = Array.from({ length: 31 }, (_, i) => (i === 0 ? 10.3 : i === 30 ? -12.9 : 0));
+  const read = async (offsetAttrs) => {
+    const el = await soundDeck({ ...SOUND_HELPERS, "input_boolean.ms_sound_live": st("off"), "sensor.offset": st("95", offsetAttrs) });
+    const bands = el._soundMapData(60, Date.now() + 100).spectrum;
+    el.remove();
+    return bands;
+  };
+  const b = await read({ band_offsets: band });
+  assert.ok(Math.abs(b[0] - 55.3) < 1e-6 && Math.abs(b[5] - 45) < 1e-6 && Math.abs(b[30] - 32.1) < 1e-6, String(b.slice(0, 2)));
+  assert.ok(Math.abs((await read({}))[0] - 45) < 1e-6, "none: the offset alone");
+  assert.ok(Math.abs((await read({ band_offsets: [1, 2] }))[0] - 45) < 1e-6, "not 31 numbers: ignored");
+});
+
+test("scheme: Light makes the deck light and hands the floor plan its light colours", async () => {
+  definePlan();
+  const el = await soundDeck({ ...SOUND_HELPERS, "input_select.ms_scheme": st("Light") });
+  await wait(30);
+  el.hass = hass({ ...SOUND_HELPERS, "input_select.ms_scheme": st("Light") });
+  await wait(30);
+  const plan = q(el, ".sound_map .plan floorplan-card");
+  assert.equal(plan.configs.at(-1).theme, "light");
+  assert.ok(q(el, ".deck").classList.contains("light"));
+  el.hass = hass({ ...SOUND_HELPERS, "input_select.ms_scheme": st("Dark") });
+  await wait(30);
+  assert.equal(plan.configs.at(-1).theme, "dark");
+  assert.ok(!q(el, ".deck").classList.contains("light"));
+  el.remove();
+});

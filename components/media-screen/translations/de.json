@@ -50,7 +50,25 @@
       "lyrics_none": "Kein Songtext zu diesem Titel gefunden",
       "lyrics_instrumental": "Instrumental",
       "other": "Andere",
-      "genre": "{genre}, laut MusicBrainz"
+      "genre": "{genre}, laut MusicBrainz",
+      "soundmap": {
+        "figures": "min {min} · Ø {avg} · max {max}",
+        "window": "letzte 15 min",
+        "band": "{map} · {octave}",
+        "map": {
+          "spl": "Schallpegel",
+          "loudness": "Lautheit",
+          "effect": "Raumeinfluss",
+          "bass": "Bass",
+          "band": "Oktavband",
+          "tone": "Klang"
+        },
+        "mark": {
+          "31_hz": "31 Hz",
+          "1_khz": "1 kHz",
+          "16_khz": "16 kHz"
+        }
+      }
     },
     "side_minutes": "{n} min in die Seite",
     "side_ended": "Seite nach {n} min zu Ende"
