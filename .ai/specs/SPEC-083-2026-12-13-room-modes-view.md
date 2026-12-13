@@ -134,8 +134,9 @@ speakers' wall on the left. Left, readable from 2–3 m:
 - nothing in the panel moves when a line comes or goes (Amendment 3, the owner's screen, 2026-12-13):
   the ringing and the sentence under it ("orange: where G2 booms loudest", one line, a poor fit takes
   its place) keep their slots when empty, and the list's top line with the dB sits at a fixed place
-  with room for 4 rows under it. Open: with the fine fit (after the firmware) the large note and the
-  list do not both fit the column; settle it when fine data first arrives.
+  with room for 4 rows under it. The head is one line of a fixed height: the note (96 px) beside its
+  frequency, or the third, or quiet; which of the room's tones it is shares the sentence's line once
+  the sentence is over and no list names the tones. The owner: the layout as constant as possible.
 - the most active tones over the last seconds, at most 4 (Amendment 2): with the fine fit each mode
   by note and frequency, with thirds only each third, listed low to high, each with a bar whose length
   and colour give its activity against the top's, the lead's row in the accent; the list sits just

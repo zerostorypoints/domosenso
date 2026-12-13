@@ -86,7 +86,7 @@ browser; without it the view is skipped.
 
 **Modes** (SPEC-083) shows the room's own tones instead: the space on the left in the look of
 `input_select.<prefix>_sound_modes_look` (Relief, Water or Wind), and on the right a panel read from
-the floor plan's `floorplan-modes` event: the lead tone's note in large type (with the boards' fine
+the floor plan's `floorplan-modes` event: the lead tone's note on one fixed line beside its frequency (with the boards' fine
 bass; with thirds only, its third, "bass around 100 Hz"), its frequency in the home's decimal
 separator, "the room's 14th tone", how long it keeps ringing (estimated or measured), where it
 booms loudest, a poor fit when the model does not match, and every tone from 20 Hz to 250 Hz on a log

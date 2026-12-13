@@ -24,7 +24,10 @@ test("panel with fine source (pl): note, frequency, the room's nth tone, ringing
   assert.equal(el.querySelector(".note").textContent, "G2");
   assert.equal(el.querySelector(".freq").textContent, "97,0 Hz");
   // The area's name would need Polish declension: the neutral "pomieszczenia" needs none.
-  assert.equal(el.querySelector(".index").textContent, "14. ton własny pomieszczenia");
+  // Which tone it is shares the sentence's one line: it shows once the sentence is over.
+  const over = (lang, dec) => panel({ ...FINE, lead: { ...FINE.lead, since: 9 } }, lang, dec);
+  assert.equal(el.querySelector(".index"), null);
+  assert.equal(over("pl", ",").querySelector(".index").textContent, "14. ton własny pomieszczenia");
   assert.match(el.querySelector(".ring").textContent, /wybrzmiewa jeszcze 0,6 s/);
   assert.match(el.querySelector(".ring").textContent, /\(szacowany\)/);
   assert.equal(el.querySelector(".lines").textContent, "pomarańczowe: tu G2 dudni najmocniej");
@@ -35,20 +38,21 @@ test("panel with fine source (en and de), a measured decay", () => {
   const measured = { ...FINE, lead: { ...FINE.lead, decaySource: "measured" } };
   const en = panel(measured, "en", ".");
   assert.equal(en.querySelector(".freq").textContent, "97.0 Hz");
-  assert.equal(en.querySelector(".index").textContent, "the room's 14th tone");
+  const over = (lang, dec) => panel({ ...measured, lead: { ...measured.lead, since: 9 } }, lang, dec);
+  assert.equal(over("en", ".").querySelector(".index").textContent, "the room's 14th tone");
   assert.match(en.querySelector(".ring").textContent, /keeps ringing 0.6 s/);
   assert.match(en.querySelector(".ring").textContent, /\(measured\)/);
   assert.equal(en.querySelector(".lines").textContent, "orange: where G2 booms loudest");
   const de = panel(measured, "de", ",");
   assert.equal(de.querySelector(".freq").textContent, "97,0 Hz");
-  assert.equal(de.querySelector(".index").textContent, "14. Eigenton des Raums");
+  assert.equal(over("de", ",").querySelector(".index").textContent, "14. Eigenton des Raums");
   assert.match(de.querySelector(".ring").textContent, /klingt noch 0,6 s nach/);
   assert.match(de.querySelector(".ring").textContent, /\(gemessen\)/);
   assert.equal(de.querySelector(".lines").textContent, "orange: hier dröhnt G2 am stärksten");
 });
 
 test("en ordinals: 1st, 2nd, 3rd, 11th, 22nd", () => {
-  const nth = (index) => panel({ ...FINE, lead: { ...FINE.lead, index } }, "en", ".").querySelector(".index").textContent;
+  const nth = (index) => panel({ ...FINE, lead: { ...FINE.lead, index, since: 9 } }, "en", ".").querySelector(".index").textContent;
   assert.deepEqual([1, 2, 3, 11, 22].map(nth),
     ["the room's 1st tone", "the room's 2nd tone", "the room's 3rd tone", "the room's 11th tone", "the room's 22nd tone"]);
 });
@@ -215,8 +219,9 @@ test("nothing moves when a line comes or goes: the list's top line (with the dB)
   assert.equal(bare.querySelector(".lines"), null);
   assert.equal(bare.querySelectorAll(".slot").length, 2);
   const css = viewStyle({ width: 1920, height: 720 });
+  assert.match(css, /\.modes-panel \.head \{[^}]*height: 100px;[^}]*white-space: nowrap/);
   assert.match(css, /\.modes-panel \.ring, \.modes-panel \.slot\.s-ring \{[^}]*height: 56px/);
-  assert.match(css, /\.modes-panel \.lines, \.modes-panel \.poor, \.modes-panel \.slot\.s-say \{[^}]*height: 43px;[^}]*white-space: nowrap/);
+  assert.match(css, /\.modes-panel \.lines, \.modes-panel \.poor, \.modes-panel \.say-index, \.modes-panel \.slot\.s-say \{[^}]*height: 43px;[^}]*white-space: nowrap/);
 });
 
 test("ticks span 12 dB: 6 dB under the most active is about half-way, 12 dB or more a stub", () => {

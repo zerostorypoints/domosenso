@@ -141,17 +141,20 @@ export function viewStyle(g) {
 .sound_map .modes-panel { display: none; }
 .sound_map.modes .modes-panel { display: flex; flex-direction: column; position: absolute; left: ${s(96)}px; width: ${s(780)}px;
   top: ${s(48)}px; bottom: ${s(36)}px; }
-.modes-panel .note { font-size: ${s(240)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; white-space: nowrap; }
+/* the head: one line of a fixed height whatever it holds (a note and its frequency, a third, quiet), so
+   nothing under it moves (the owner, 2026-12-13: the layout as constant as possible) */
+.modes-panel .head { display: flex; align-items: baseline; gap: ${s(28)}px; height: ${s(100)}px; white-space: nowrap; overflow: hidden; }
+.modes-panel .note { font-size: ${s(96)}px; font-weight: 500; line-height: 1; letter-spacing: -0.03em; white-space: nowrap; }
 /* the tones' strip keeps the foot of the column whatever the lines above take */
 .modes-panel .axis { position: absolute; left: 0; right: 0; bottom: 0; }
-/* a third or the places sentence runs longer than a note: the scale's 84 px word, two lines at most */
-.modes-panel .note.third, .modes-panel .note.calm { font-size: ${s(84)}px; line-height: 1.05; letter-spacing: 0; text-wrap: balance; }
+/* a third or quiet runs longer than a note: the scale's 84 px word, on the same one line */
+.modes-panel .note.third, .modes-panel .note.calm { font-size: ${s(84)}px; line-height: 1.05; letter-spacing: 0; }
 .modes-panel .note.calm { color: var(--ink3); }
-.modes-panel .freq { font-size: ${s(54)}px; line-height: 1.2; color: var(--ink2); margin-top: ${s(16)}px; }
+.modes-panel .freq { font-size: ${s(54)}px; line-height: 1.2; color: var(--ink2); }
 .modes-panel .index, .modes-panel .ring, .modes-panel .lines, .modes-panel .poor { font-size: ${s(34)}px; line-height: 1.25; color: var(--ink3); margin-top: ${s(8)}px; }
 /* the ringing and the sentence keep their slots when they go (an empty .slot), so nothing below them moves */
 .modes-panel .ring, .modes-panel .slot.s-ring { height: ${s(56)}px; margin-top: ${s(8)}px; }
-.modes-panel .lines, .modes-panel .poor, .modes-panel .slot.s-say { height: ${s(43)}px; margin-top: ${s(8)}px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.modes-panel .lines, .modes-panel .poor, .modes-panel .say-index, .modes-panel .slot.s-say { height: ${s(43)}px; margin-top: ${s(8)}px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .modes-panel .ring .bar { display: block; height: ${s(6)}px; margin-top: ${s(6)}px; background: color-mix(in srgb, var(--ink3) 20%, transparent); }
 .modes-panel .ring .bar b { display: block; height: 100%; background: var(--ink2); }
 .modes-panel .poor { color: var(--ink2); }
@@ -531,21 +534,21 @@ export function modesPanel(detail, lang, decimal, fmax = 250, levelDb = NaN) {
   // Only the fine fit names a note: a third holds several tones, so it names the band alone.
   const fine = !!lead && detail.source === "fine" && !!lead.note;
   const rows = [];
-  if (!lead) rows.push(`<div class="note calm">${k("quiet")}</div>`);
-  else if (!fine) rows.push(`<div class="note third">${k("third", { f: thirdHz(lead.third ?? lead.f, decimal) })}</div>`);
-  else {
-    rows.push(`<div class="note">${esc(lead.note)}</div>`, `<div class="freq">${fixed(lead.f, 1, decimal)} Hz</div>`,
-      `<div class="index">${k("index", { n: lead.index, ord: ordinal(lang, lead.index) })}</div>`);
-  }
+  if (!lead) rows.push(`<div class="head"><div class="note calm">${k("quiet")}</div></div>`);
+  else if (!fine) rows.push(`<div class="head"><div class="note third">${k("third", { f: thirdHz(lead.third ?? lead.f, decimal) })}</div></div>`);
+  else rows.push(`<div class="head"><div class="note">${esc(lead.note)}</div><div class="freq">${fixed(lead.f, 1, decimal)} Hz</div></div>`);
   if (lead && Number.isFinite(lead.left) && lead.left > RING_MIN_S && Number.isFinite(lead.decay)) {
     const share = lead.decay > 0 ? Math.max(0, Math.min(1, lead.left / lead.decay)) : 0;
     rows.push(`<div class="ring">${k("ringing", { s: fixed(lead.left, 1, decimal) })} <span>${k(lead.decaySource === "measured" ? "measured" : "estimated")}</span>`
       + `<span class="bar"><b style="width: ${Math.round(share * 100)}%"></b></span></div>`);
   } else if (lead) rows.push(`<div class="slot s-ring"></div>`);
-  // One line under the ringing: a poor fit before the places sentence (it says the plan may be wrong).
+  // One line under the ringing: a poor fit first (the plan may be wrong), then the places sentence
+  // while it is new, then which of the room's tones the note is (the list names the tones once there).
   const fresh = !(lead?.since >= LINES_SAY_S);
+  const listed = (detail?.top ?? []).some((e) => Number.isFinite(e.f));
   if (lead && detail.poorFit) rows.push(`<div class="poor">${k("poor_fit")}</div>`);
   else if (lead && detail.quietLines && fresh) rows.push(`<div class="lines">${fine ? k("lines", { note: esc(lead.note) }) : k("lines_third")}</div>`);
+  else if (fine && !listed) rows.push(`<div class="index say-index">${k("index", { n: lead.index, ord: ordinal(lang, lead.index) })}</div>`);
   else if (lead) rows.push(`<div class="slot s-say"></div>`);
   // The room's most active tones over the last seconds (the card's mostActive): thirds by band, the
   // fine fit by note and frequency; each bar its activity against the top's.
@@ -555,8 +558,6 @@ export function modesPanel(detail, lang, decimal, fmax = 250, levelDb = NaN) {
   const lvl = Number.isFinite(levelDb) ? `<span class="lvl">${fmt(levelDb)}<small> dB</small></span>` : "";
   if (!top.length && lvl) rows.push(`<div class="active"><div class="cap"><span></span>${lvl}</div></div>`);
   if (top.length) {
-    // Under the large note the list leaves no room for "the room's nth tone": its rows say which tones.
-    if (fine) rows.splice(rows.findIndex((r) => r.startsWith('<div class="index">')), 1);
     const row = (e) => {
       const lab = e.note ? `<span class="n">${esc(e.note)}</span> ${fixed(e.f, 1, decimal)} Hz` : `${thirdHz(e.third ?? e.f, decimal)} Hz`;
       const w = Math.round(Math.max(0, Math.min(1, e.share)) * 100);
