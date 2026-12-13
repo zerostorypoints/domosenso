@@ -86,8 +86,7 @@
           "measured": "(gemessen)",
           "lines": "orange: hier dröhnt {note} am stärksten",
           "lines_third": "orange: hier dröhnt dieser Bass am stärksten",
-          "poor_fit": "das Modell passt hier schlecht",
-          "active": "am aktivsten in den letzten Sekunden"
+          "poor_fit": "das Modell passt hier schlecht"
         }
       },
       "genres": {

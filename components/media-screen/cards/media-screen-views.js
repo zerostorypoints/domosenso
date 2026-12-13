@@ -567,7 +567,8 @@ export function modesPanel(detail, lang, decimal, fmax = 250, levelDb = NaN) {
     };
     // Low to high, always: the order is the axis's; which is most active the bars say.
     const byF = [...top].sort((a, b) => a.f - b.f);
-    rows.push(`<div class="active"><div class="cap"><span>${k("active")}</span>${lvl}</div>${byF.map(row).join("")}</div>`);
+    // No caption over the list (the owner: fewer small words, unreadable from the sofa); the bars say it.
+    rows.push(`<div class="active"><div class="cap"><span></span>${lvl}</div>${byF.map(row).join("")}</div>`);
   }
   const span = Math.log(fmax / 20);
   const at = (f) => Math.round(TICK_W * Math.max(0, Math.min(1, Math.log(f / 20) / span)) * 10) / 10;

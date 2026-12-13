@@ -177,7 +177,7 @@ test("the most active tones: thirds by band, fine by note and frequency; the lea
   assert.deepEqual(rows.map((r) => r.querySelector(".lab").textContent), ["31,5 Hz", "63 Hz", "100 Hz"]);
   assert.ok(rows[2].classList.contains("lead") && !rows[1].classList.contains("lead"));
   assert.deepEqual(rows.map((r) => r.querySelector(".bar b").style.width), ["12%", "50%", "100%"]);
-  assert.equal(el.querySelector(".active .cap").textContent, "najaktywniejsze w ostatnich sekundach");
+  assert.equal(el.querySelector(".active .cap").textContent, "", "no caption over the list: the bars say it");
   const fine = panel({ ...FINE, top: [{ f: 97, third: 100, note: "G2", index: 14, share: 1, lead: true },
     { f: 57.25, third: 63, note: "A♯1", index: 6, share: 0.4, lead: false }] }, "en", ".");
   assert.deepEqual([...fine.querySelectorAll(".active .lab")].map((l) => text(l)), ["A♯1 57.3 Hz", "G2 97.0 Hz"]);

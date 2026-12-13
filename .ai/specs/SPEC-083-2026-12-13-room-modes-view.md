@@ -131,6 +131,8 @@ speakers' wall on the left. Left, readable from 2–3 m:
 - "keeps ringing 0.6 s": the time until the mode is 60 dB down at its decay, with a line that
   shortens; the decay marked "estimated" or "measured";
 - "on the orange lines G2 is nearly silent" (relief, wind), for 6 s after the lead moves;
+- no caption over the list (the owner, 2026-12-13: fewer small words, they cannot be read from the
+  sofa); its top line holds the room's level in dB alone.
 - nothing in the panel moves when a line comes or goes (Amendment 3, the owner's screen, 2026-12-13):
   the ringing and the sentence under it ("orange: where G2 booms loudest", one line, a poor fit takes
   its place) keep their slots when empty, and the list's top line with the dB sits at a fixed place
