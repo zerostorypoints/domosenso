@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "description": "Every spectrum frame of the audio-sensor boards on the screens within milliseconds: the boards send by ESP-NOW to a gateway on the screen host's USB, a relay there passes the newest frame per board to the cards. Home Assistant keeps its own path as the fallback and sees the gateway's diagnostics.",
+    "assistant": {
+      "explain": {
+        "title": "About the live sound path",
+        "description": "The live sound path carries every spectrum frame of the audio-sensor boards to the screens by ESP-NOW, a gateway on the screen host's USB and a relay there. Installed metadata says nothing about whether frames are arriving now.",
+        "examples": [
+          "What does the live sound path do?"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,72 @@
+# live-sound
+
+The audio-sensor boards' frames on the screens within milliseconds ([SPEC-084](../../.ai/specs/SPEC-084-2026-12-13-live-sound.md)).
+Each board sends every frame by ESP-NOW to a **gateway**, an ESP32-S3 on the screen host's USB; a
+relay on the screen host passes the newest frame per board to the cards (both unreleased: this
+version holds the gateway). Home Assistant's own path is unchanged and stays the cards' fallback.
+
+```mermaid
+flowchart LR
+  S[audio-sensor boards] -- "ESP-NOW unicast" --> G[gateway<br/>ESP32-S3 on USB]
+  G -- "USB records" --> R[relay on the screen host]
+  R -- "WebSocket /live" --> C[cards]
+  G -. "diagnostics" .-> HA[Home Assistant]
+```
+
+## The gateway
+
+- **Hardware:** any ESP32-S3 module with native USB (USB-Serial-JTAG), plugged into the screen
+  host. On a board with two USB ports, use the one marked USB (not UART): that port carries the
+  records, the log goes to UART0.
+- **Device file** (the home's, written once): `bssid` is required, `boards` lists the boards by name
+  and Wi-Fi station MAC (on the board's ESPHome device page in Home Assistant, or in its log):
+
+  ```yaml
+  substitutions:
+    bssid: "aa:bb:cc:dd:ee:01"
+    boards:
+      - {name: Sofa, mac: "aa:bb:cc:dd:ee:10"}
+      - {name: Window, mac: "aa:bb:cc:dd:ee:11"}
+  packages:
+    gateway: github://zerostorypoints/domosenso/components/live-sound/esphome/live-sound-gateway.yaml@live-sound/0.1.0
+  api:
+    encryption:
+      key: !secret api_encryption_key
+  ota:
+    - platform: esphome
+      encryption:
+  ```
+
+- **One channel:** ESP-NOW peers must share a Wi-Fi channel. The gateway joins the access point in
+  `bssid`, the one the boards use; on a mesh, a board that roams to a node on another channel
+  stops reaching the gateway, and its `<name> live frames` falls to 0.
+- **The board's MAC for `live_gateway`:** the gateway's Wi-Fi station MAC, in its log at boot or on
+  its ESPHome device page in Home Assistant.
+
+### Diagnostics
+
+Per board in `boards`: `<name> live frames` (frames per second over the last 10 s) and
+`<name> live RSSI` (dBm, their mean). For the gateway: `Live channel`, `Live BSSID` and
+`Live drops` (packets dropped since boot). Drops grow when nothing reads the USB port (the relay
+stopped: the 64-record ring fills) or for a packet over 512 bytes.
+
+### The USB record
+
+Every ESP-NOW packet becomes one record on USB-Serial-JTAG, little endian:
+
+`A5 5A` · len u16 (8 + 6 + 1 + payload) · rx_tsf u64 (the gateway's TSF at receipt, µs) · source
+MAC 6 · rssi i8 · payload · CRC-16/CCITT-FALSE u16 over len to the end of the payload. A reader
+resyncs on the next `A5 5A` whose CRC holds. `tests/fixtures/live_gateway/records.json` holds
+worked examples, one per frame type.
+
+### Known quirk: XMC flash
+
+Some ESP32-S3 modules with XMC flash (JEDEC ID `20 70 18`) boot-loop on ESP-IDF 5.5.5, whose
+strict XMC check does not list that part. The stock bootloader works on other modules. For such a
+module, build with a patched bootloader that is local to the build, never a patch of the shared
+IDF cache:
+
+1. Copy IDF's `components/bootloader_support` into `<build dir>/bootloader_components/`.
+2. In its `bootloader_flash.c`, `is_xmc_chip_strict()`, accept manufacturer `0x70` with capacity
+   IDs `0x17` to `0x20` (the branch next to `mfid == 0x50`).
+3. Compile and flash over USB as usual; OTA updates do not touch the bootloader.

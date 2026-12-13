@@ -1,0 +1,71 @@
+# Domosenso component manifest (SPEC-084): a direct path for the audio-sensor boards' frames to the
+# screens. The boards send every frame by ESP-NOW to a gateway (an ESP32-S3 on the screen host's
+# USB); a relay on the screen host passes the newest frame per board to the cards by WebSocket.
+# Home Assistant sees only the gateway's diagnostics; its own path stays the cards' fallback.
+# This version holds the gateway firmware; the relay and the browser client follow (unreleased).
+id: live-sound
+version: 0.1.0
+summary: Every audio-sensor frame to the screens within milliseconds, by ESP-NOW, a USB gateway and a relay
+description_key: meta.description
+photo: null
+
+devices:
+  requires:
+    - kind: esp32-board
+      count: "1"
+      power: "5 V USB, the screen host's port"   # an ESP32-S3 with native USB (USB-Serial-JTAG); README.md
+    - kind: sound-sensor                          # audio-sensor boards with the shared clock firmware and live_gateway set
+      count: "1 or more"
+
+host:
+  installs: [container, haos]
+  ha_min: "2026.9"
+
+integrations:
+  - {name: esphome, source: core, setup: "adopt the gateway in Home Assistant once flashed (discovery confirmation), with the API key from the home's ESPHome secrets"}
+  - {name: "ESPHome (firmware)", source: firmware, tested: "2026.9.1", setup: "flash the gateway the first time over USB; then OTA. Some XMC-flash modules need a patched bootloader (README.md)"}
+
+# Values the home supplies; they land as substitutions in the gateway's device file (the home's).
+inputs:
+  gateway_name: {type: slug, default: live-sound-gateway, note: "the gateway's hostname; its entities are sensor.<gateway_name with _>_..."}
+  bssid: {type: mac, example: "aa:bb:cc:dd:ee:01", note: "the access point the boards use: the gateway joins it, so it shares their channel and their TSF clock"}
+  boards:
+    type: "list[{name: str, mac: mac}]"
+    default: []
+    example:
+      - {name: Sofa, mac: "aa:bb:cc:dd:ee:10"}
+    note: "the boards whose frames the gateway counts; name prefixes their diagnostics, mac is the board's Wi-Fi station MAC. Frames from a board not listed still reach the relay"
+  relay_port: {type: int, default: 8124, note: "the relay's port on the screen host's LAN address"}
+
+assistant:
+  version: 1
+  definition: assistant.yaml
+  bindings: templates/assistant-bindings.yaml.j2
+
+artifacts:
+  templates: [templates/assistant-bindings.yaml.j2]
+  esphome:
+    packages:                             # remote package, github://zerostorypoints/domosenso/components/live-sound/esphome/live-sound-gateway.yaml@live-sound/<version>
+      - {file: esphome/live-sound-gateway.yaml, project: domosenso.live-sound-gateway}
+    secrets: [wifi_ssid, wifi_password, api_encryption_key]
+  # The gateway component the package loads with external_components (esphome/components/live_gateway);
+  # ESPHome pulls it from the tag (a fixed `ref`, checked against `version`).
+  ha_packages: []
+
+provides:
+  project: {name: domosenso.live-sound-gateway, stability: additive-only}
+  entities:
+    # The gateway's ESPHome entities; <gw> is gateway_name with _, <board> a boards[].name slug.
+    - {id: "sensor.<gw>_<board>_live_frames", stability: additive-only, note: "frames per second from that board in the last 10 s (records handed to USB); 0 when it has left the gateway's channel"}
+    - {id: "sensor.<gw>_<board>_live_rssi", stability: additive-only, note: "dBm, mean over those frames; unknown without frames"}
+    - {id: "sensor.<gw>_live_channel", stability: additive-only, note: "the Wi-Fi channel the gateway (and ESP-NOW) is on; unknown while not associated"}
+    - {id: "text_sensor.<gw>_live_bssid", stability: additive-only, note: "the access point the gateway is associated with, lower case; empty while not associated"}
+    - {id: "sensor.<gw>_live_drops", stability: additive-only, note: "packets dropped since boot: the ring was full (the host not reading) or a packet over 512 bytes"}
+
+consumes: []
+
+tested:
+  ha: ["2026.9.2"]
+  esphome: ["2026.9.1"]                   # config and compile of the package; not yet on a board
+  homes: 0
+local_only: true
