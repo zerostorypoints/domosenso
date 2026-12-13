@@ -188,7 +188,7 @@
 
 - [ ] **Step 1: Write the failing tests**
   - `the Modes option maps to sound_map "modes" and passes sound_modes_look`.
-  - `panel with fine source: "G2", "97,0 Hz", "14. ton własny salonu", "wybrzmiewa jeszcze 0,6 s", "na pomarańczowych liniach G2 prawie nie słychać"` (pl), with the en and de equivalents; `"(szacowany)"` when the decay is estimated.
+  - `panel with fine source: "G2", "97,0 Hz", "14. ton własny pomieszczenia", "wybrzmiewa jeszcze 0,6 s", "na pomarańczowych liniach G2 prawie nie słychać"` (pl), with the en and de equivalents; `"(szacowany)"` when the decay is estimated.
   - `panel with thirds: "bas około 100 Hz", no note anywhere`.
   - `poorFit adds "model słabo tu pasuje" (en "the model fits poorly here")`.
   - `the panel ticks span 20 Hz to fmax on a log axis; the lead in the accent`.
