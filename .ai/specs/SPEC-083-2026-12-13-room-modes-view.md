@@ -9,7 +9,7 @@
   picked: the boards send fine complex bass (SPEC-082 Amendment 3), with a fallback on thirds.
 - **Builds on:** SPEC-028 Amendments 8, 10, 11 (sound maps, `sound_map`, the Live map), SPEC-067
   Amendments 2–3 (the media screen's Sound map view), SPEC-080 (several boards per area), SPEC-082
-  Amendment 2 (type 2–4 frames), the transport (the latency design, to become a catalog spec: the
+  Amendment 3 (type 2–4 frames), the transport (the latency design, to become a catalog spec: the
   relay hands the browser each board's newest frames, grouped by grid index).
 
 ## Goal
