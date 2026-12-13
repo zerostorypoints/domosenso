@@ -104,7 +104,7 @@ second; with reduced motion `relief` is drawn at most once a second and the othe
 - **Relief:** brightness where the pressure swings (`tanh(2P)²`: lobes light, nodes dark), lifted with
   the loudness eased over 0.25 s, with a hillshade lit from the top left for depth (normals from the
   field's own gradient on the cells, not the pixels); a dark-to-light ramp from the scheme's field to
-  its ink; the lead mode's loudest places in the accent (0.7 over the ramp, a smoothstep from 0.85 to 1 of
+  its ink; the lead mode's loudest places in the accent (0.9 over the ramp, full from a lead amplitude of 0.33, a smoothstep from 0.85 to 1 of
   `|φ_lead|`), fading with the mode.
 - **Water:** a caustic net (an iterated trigonometric water pattern) refracted by `∇P` and brighter
   where `|P|` is high; a faint idle swell between notes (decor, at most 6 % of the full); teal by

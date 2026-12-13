@@ -14,7 +14,7 @@ const SCALE_MIN = 1e-4;       // P's running max never reaches 0, so P / scale s
 const SCALE_FALL_S = 0.6;     // the running max lets go in 0.6 s: a quieter passage fills the plan again
 const LOUD_UP_S = 0.05;
 const LOUD_DOWN_S = 0.4;
-const GLOW_GAIN = 1.4;        // the lead's loudest places reach full colour at amp 0.7
+const GLOW_GAIN = 3;          // the lead's loudest places reach full colour at amp 0.33 (the owner: stronger)
 // Wind's and water's brightness follow loudness through this ease: unsmoothed, the wind's trails
 // brightened by more than 10 % on 4 frames in one second at a note's onset (the 3-flashes rule).
 // Relief passes on the raw loudness and keeps it.
@@ -22,7 +22,7 @@ const BRIGHT_S = 0.25;
 // The lead tone's loudest places (the owner, 2026-12-13: show where it booms, not where it is
 // silent): |φ_lead| from HOT_LO up, full from HOT_HI; the accent laid over the look at HOT_ALPHA.
 const HOT_LO = 0.85, HOT_HI = 1;
-const HOT_ALPHA = 0.7;
+const HOT_ALPHA = 0.9;
 const WIND_LINE_ALPHA = 200 / 255;
 const hotAt = (phi) => {
   const t = clamp((Math.abs(phi) - HOT_LO) / (HOT_HI - HOT_LO), 0, 1);
@@ -249,7 +249,7 @@ function loudest(amp, n) {
 
 /**
  * Relief: P as terrain lit from the top left, normals from the cells' gradient (GX, GY), heights
- * tanh(0.9·P) so peaks flatten; the lead mode's loudest places (|φ| from 0.85, smoothstep) in the accent × 0.7 × glow.
+ * tanh(0.9·P) so peaks flatten; the lead mode's loudest places (|φ| from 0.85, smoothstep) in the accent × 0.9 × glow.
  * Writes RGBA into `out` (width × height × 4); outside the walls is transparent.
  */
 export function reliefPixels(raster, palette, glow, out, glowPrev = 0) {
@@ -410,7 +410,7 @@ export function windStep(state, raster, dt, loud = raster.bright) {
   return state;
 }
 
-// The wind's lead places: the accent, alpha 200/255 × 0.7 × smoothstep(|φ| from 0.85) × glow.
+// The wind's lead places: the accent, alpha 200/255 × 0.9 × smoothstep(|φ| from 0.85) × glow.
 export function windLinePixels(raster, palette, glow, out) {
   const { inside, lead } = raster;
   const [r, g, b] = hexRgb(palette.accent);

@@ -210,7 +210,7 @@ test("the most active tones are listed low to high; each bar's colour deepens wi
 
 test("nothing moves when a line comes or goes: the list's top line (with the dB) at a fixed place, empty slots kept", () => {
   // The owner, 2026-12-13: the sentence pushed the ringing bar down and the dB moved with the list's length.
-  assert.match(viewStyle({ width: 1920, height: 720 }), /\.modes-panel \.active \{[^}]*position: absolute;[^}]*top: calc\(100% - 404px\)/);
+  assert.match(viewStyle({ width: 1920, height: 720 }), /\.modes-panel \.active \{[^}]*position: absolute;[^}]*top: calc\(100% - 396px\)/);
   const rows = (n) => Array.from({ length: n }, (_, i) => ({ f: 40 + 20 * i, third: 40 + 20 * i, note: null, index: null, share: 1 - i / 5, lead: !i }));
   for (const n of [1, 4]) assert.ok(panel({ ...THIRDS, top: rows(n) }, "en", ".").querySelector(".active .cap"), String(n));
   // Ringing gone, sentence over: their slots stay, so the lines below them never move up.

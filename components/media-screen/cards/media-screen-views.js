@@ -163,12 +163,13 @@ export function viewStyle(g) {
 .modes-panel .tick.on { fill: var(--ink2); opacity: 1; }
 .modes-panel .tick.lead { fill: var(--modes-lead, var(--tint, var(--ink))); opacity: 1; }
 /* its top line (with the dB) at a fixed place above the axis, room for 4 rows under it: 1 to 4 rows
-   and whatever is said above never move it (cap 80 + 4 × (45 + 8) = 292, 112 over the panel's foot) */
-.modes-panel .active { position: absolute; left: 0; right: 0; top: calc(100% - ${s(112 + 292)}px); }
-.modes-panel .active .cap { display: flex; justify-content: space-between; align-items: baseline; height: ${s(80)}px; font-size: ${s(30)}px; color: var(--ink3); }
+   and whatever is said above never move it (cap 72 + 4 × (40 + 6) = 256, 140 over the panel's foot:
+   the axis takes 96, so a full list ends 44 above the tallest tick) */
+.modes-panel .active { position: absolute; left: 0; right: 0; top: calc(100% - ${s(140 + 256)}px); }
+.modes-panel .active .cap { display: flex; justify-content: space-between; align-items: baseline; height: ${s(72)}px; font-size: ${s(30)}px; color: var(--ink3); }
 .modes-panel .active .lvl { font-size: ${s(64)}px; font-weight: 500; color: var(--ink); letter-spacing: -0.02em; }
 .modes-panel .active .lvl small { font-size: ${s(32)}px; color: var(--ink3); letter-spacing: 0; }
-.modes-panel .active .row { display: flex; align-items: center; gap: ${s(24)}px; height: ${s(45)}px; font-size: ${s(36)}px; line-height: 1.25; color: var(--ink3); margin-top: ${s(8)}px; }
+.modes-panel .active .row { display: flex; align-items: center; gap: ${s(24)}px; height: ${s(40)}px; font-size: ${s(36)}px; line-height: 1.1; color: var(--ink3); margin-top: ${s(6)}px; }
 .modes-panel .active .lab { flex: 0 0 ${s(300)}px; white-space: nowrap; }
 .modes-panel .active .bar { flex: 1 1 auto; height: ${s(12)}px; background: color-mix(in srgb, var(--ink3) 18%, transparent); }
 .modes-panel .active .bar b { display: block; height: 100%;
