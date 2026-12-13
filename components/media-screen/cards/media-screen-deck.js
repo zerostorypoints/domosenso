@@ -26,7 +26,7 @@ import { harvest, toLch } from "./lib/harvest.js";
 import { roomLevel } from "./lib/levels.js";
 import { logoFor, sourceName } from "./lib/source.js";
 import { SideTimer } from "./lib/vinyl.js";
-import { VIEWS, availableViews, chooseView, stepView } from "./lib/rotation.js";
+import { VIEWS, availableViews, chooseView, stepView, idleRotation } from "./lib/rotation.js";
 import { weekStart, sumChange, evenings } from "./lib/week.js";
 import { viewStyle, RoomView, LyricsView, SoundView, ListeningView, VinylView, SoundMapView } from "./media-screen-views.js";
 import { parseSpectrum } from "./lib/levels.js";
@@ -282,13 +282,23 @@ ${viewStyle(g)}</style>
     return availableViews(this._ctx, enabled);
   }
 
+  _chosen() { return VIEW_OPTIONS[this._value(`input_select.${this._cfg.prefix}_view`)] || "now_playing"; }
+
+  // Rotation and the views it walks: the helpers, or with nothing playing the idle round (lib/rotation.js).
+  _turn() {
+    return idleRotation({
+      rotation: this._value(`input_boolean.${this._cfg.prefix}_rotation`) === "on",
+      chosen: this._chosen(), playing: this._ctx.playing, available: this._available(),
+    });
+  }
+
   /** The next (1) or previous (-1) view. With rotation it moves and restarts the clock; without, it
    * sets the view helper (shown at once, the helper following). */
   swipe(dir) {
     if (!this._built || !this._ctx) return;
-    const p = this._cfg.prefix, next = stepView(this._available(), this._current, dir);
+    const p = this._cfg.prefix, turn = this._turn(), next = stepView(turn.available, this._current, dir);
     this._current = next; this._since = Date.now();
-    if (this._value(`input_boolean.${p}_rotation`) !== "on") {
+    if (!turn.rotation) {
       this._held = { view: next, until: Date.now() + 8000 };
       this._hass?.callService?.("input_select", "select_option", { entity_id: `input_select.${p}_view`, option: OPTION_OF[next] });
     }
@@ -299,11 +309,10 @@ ${viewStyle(g)}</style>
   _refresh() {
     if (!this._built || !this._ctx) return;
     const p = this._cfg.prefix;
-    const available = this._available();
+    const { rotation, available } = this._turn();
     const period = Math.max(15, this._num(`input_number.${p}_rotation_s`) ?? 45) * 1000;
     const next = chooseView({
-      rotation: this._value(`input_boolean.${p}_rotation`) === "on",
-      chosen: VIEW_OPTIONS[this._value(`input_select.${p}_view`)] || "now_playing",
+      rotation, chosen: this._chosen(),
       current: this._current, available, elapsedMs: Date.now() - this._since, periodMs: period,
     });
     const held = this._held && Date.now() < this._held.until && available.includes(this._held.view) ? this._held.view : null;

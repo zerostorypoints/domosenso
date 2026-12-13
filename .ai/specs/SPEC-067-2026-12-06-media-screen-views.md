@@ -36,7 +36,11 @@ A view is **available** only when it has something to show: Lyrics when the trac
 Vinyl when the source is a turntable input, Sound and Lyrics only while something plays; Room and
 Listening always; Now playing always (its idle clock when nothing plays). Rotation steps through
 the views that are on and available, in the order above. Without rotation the chosen view shows if
-available, else Now playing. Views cross-fade (1.2 s). The colour scheme, grain and corner
+available, else Now playing. With nothing playing the clock and the statistics take turns even with
+rotation off (the maintainer, 2026-12-13): Now playing's clock, Room and Listening (and Vinyl when
+available), at the rotation period; the Sound map stays out of that idle round (live sound, and it keeps
+every board fast) unless rotation is on or it is the chosen view. A swipe then moves on without setting
+the view helper. Views cross-fade (1.2 s). The colour scheme, grain and corner
 correction of SPEC-065 apply to every view.
 
 The card's dashboard shows `custom:media-screen-deck`, which holds the unchanged

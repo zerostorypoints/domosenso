@@ -155,6 +155,29 @@ test("lyrics show while music plays even when none are found, and say so", async
   assert.deepEqual(got, [["lyrics"], "No lyrics found for this track"]);
 });
 
+test("nothing playing: the clock and the statistics take turns though rotation is off", async () => {
+  const idle = { "media_player.lr": st("idle"), "input_number.ms_rotation_s": st("15") };
+  const el = await deck(idle);
+  const first = shown(el);
+  el._since -= 16000; el._refresh();
+  const second = shown(el);
+  el._since -= 16000; el._refresh();
+  const third = shown(el);
+  el.remove();
+  assert.deepEqual([first, second, third], [[], ["room"], ["listening"]]);
+});
+
+test("nothing playing: a swipe moves on without changing the chosen view", async () => {
+  const calls = [];
+  const el = await deck({ "media_player.lr": st("idle") });
+  el._hass.callService = async (...a) => calls.push(a);
+  el.swipe(1);
+  const got = shown(el);
+  el.remove();
+  assert.deepEqual(got, ["room"]);
+  assert.deepEqual(calls, []);
+});
+
 test("a swipe to the left goes to the next view and sets the view helper", async () => {
   const calls = [];
   const el = await deck({ "input_select.ms_view": st("Room") });
