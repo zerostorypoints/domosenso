@@ -33,3 +33,13 @@ test('a swipe steps to the next or previous available view, round', () => {
   assert.equal(stepView(avail, 'lyrics', 1), 'room');   // the current one is not available: the next after it in order
   assert.equal(stepView([], 'room', 1), 'now_playing');
 });
+
+test('the Sound map shows always when the screen can draw it, music or not; after Listening', () => {
+  assert.deepEqual(availableViews({ playing: false, vinyl: false, soundMap: true }, all), ['now_playing', 'room', 'listening', 'sound_map']);
+  assert.deepEqual(availableViews({ playing: true, vinyl: true, soundMap: true }, all), ['now_playing', 'lyrics', 'room', 'sound', 'listening', 'sound_map', 'vinyl']);
+});
+
+test('no Sound map without the floor plan card', () => {
+  assert.ok(!availableViews({ playing: true, soundMap: false }, all).includes('sound_map'));
+  assert.ok(!availableViews({ playing: true }, all).includes('sound_map'));
+});

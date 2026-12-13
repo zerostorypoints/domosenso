@@ -20,6 +20,7 @@
 // strength 0-20 %), Black, Warm card; grain; a corner correction against an uneven backlight.
 
 import { createT } from "./lib/i18n.js";
+import { schemeOf } from "./lib/scheme.js";
 import { geometry } from "./lib/classes.js";
 import { clusters, harvest, toLch } from "./lib/harvest.js";
 import { Spectrum, parseSpectrum, roomLevel } from "./lib/levels.js";
@@ -111,6 +112,9 @@ canvas { position: absolute; pointer-events: none; }
 .with-grain .grain { display: block; }
 .corner { position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0;
   background: radial-gradient(ellipse ${s(1100)}px ${s(820)}px at 0 0, #000 0%, rgba(0,0,0,0.55) 35%, rgba(0,0,0,0) 100%); }
+/* light: the corner's shade and the grain turn to the light field's (a glossy screen in daylight) */
+.light .corner { background: radial-gradient(ellipse ${s(1100)}px ${s(820)}px at 0 0, #fff 0%, rgba(255,255,255,0.55) 35%, rgba(255,255,255,0) 100%); }
+.light .grain { mix-blend-mode: multiply; filter: invert(1); }
 
 /* sleeve: the text high, the sound in a band below it */
 /* the text ends above the corner's three rows (it reaches up to about 420 px) */
@@ -150,7 +154,7 @@ class MediaScreenCard extends HTMLElement {
     this._built = false;
     this._colours = harvest(NO_COVER, { style: "cover", strength: 7 });
     this._cols = NO_COVER;
-    this._look = { layout: "sleeve", style: "cover", strength: 7 };
+    this._look = { layout: "sleeve", style: "cover", strength: 7, scheme: "dark" };
     this._spans = [];
     this._db = null; this._dbAt = 0;
     this._track = null;
@@ -226,6 +230,9 @@ class MediaScreenCard extends HTMLElement {
     this._built = true;
   }
 
+  /** dark | light: the scheme the screen shows now (the deck and its views follow it). */
+  get scheme() { return this._look.scheme; }
+
   _state(id) { return id ? this._hass?.states?.[id] : undefined; }
   _value(id) { return this._state(id)?.state; }
 
@@ -236,10 +243,13 @@ class MediaScreenCard extends HTMLElement {
     const styleName = STYLES[this._value(`input_select.${p}_background_style`)] || "cover";
     const strength = Number.parseFloat(this._value(`input_number.${p}_background`));
     const look = { layout: LAYOUTS.includes(layout) ? layout : "sleeve", style: styleName, strength: Number.isFinite(strength) ? strength : 7,
-      accent: this._value(`input_select.${p}_accent`) };
-    if (look.style !== this._look.style || look.strength !== this._look.strength || look.accent !== this._look.accent) {
+      accent: this._value(`input_select.${p}_accent`),
+      scheme: schemeOf(this._value(`input_select.${p}_scheme`), this._value("sun.sun")) };
+    if (look.style !== this._look.style || look.strength !== this._look.strength || look.accent !== this._look.accent
+      || look.scheme !== this._look.scheme) {
       this._look = look; this._colours = harvest(this._cols, look); this._applyColours();
     }
+    el.root.classList.toggle("light", look.scheme === "light");
     this._look = look;
     // the cover's margin from the screen's edges, set from the sofa (px at the 720 px reference)
     const margin = Number.parseFloat(this._value(`input_number.${p}_cover_margin`));
@@ -328,7 +338,7 @@ class MediaScreenCard extends HTMLElement {
 
   _classes() {
     const el = this._el, m = this._mode || {}, l = this._look.layout;
-    const keep = ["beside", "no-quiet"].filter((k) => el.root.classList.contains(k));
+    const keep = ["beside", "no-quiet", "light"].filter((k) => el.root.classList.contains(k));
     el.root.className = ["root", l === "diary" ? "diary-l" : l, ...keep,
       !m.music ? "mode-idle" : "", this._genre ? "has-genre" : "", m.music && !m.art ? "no-art" : "", this._dur > 0 ? "has-progress" : "",
       this._sourceOnly ? "source-only" : "", this._value(`input_boolean.${this._cfg.prefix}_grain`) === "on" ? "with-grain" : ""]
@@ -354,8 +364,23 @@ class MediaScreenCard extends HTMLElement {
     const room = () => box.clientHeight - (css ? Number.parseFloat(css.paddingTop) + Number.parseFloat(css.paddingBottom) : 0);
     const used = () => [...box.children].reduce((h, ch) => h + ch.offsetHeight, 0) + (this._el.q1.parentElement.offsetHeight ? s30(g) : 0);
     if (!box.clientHeight) return;   // not laid out (tests)
-    while (as > base * 0.6 && art.scrollHeight > as * (1.05 + 0.14) + 4 && used() > room()) { as -= 4; art.style.fontSize = `${as}px`; }
-    while (size > g.title * 0.5 && used() > room()) { size -= 4; el.style.fontSize = `${size}px`; }
+    // The hierarchy holds whatever fits: the title at least 1.3 times the artist, the artist above the
+    // quality line (seen on the screen: with the genre badge the title shrank below the artist).
+    // When space runs short all three shrink together: artist at most 1/1.3 of the title, the quality
+    // line at most 1/1.25 of the artist.
+    const RATIO = 1.3, QRATIO = 1.25, quietEl = this._el.q1.parentElement;
+    const quietFloor = Math.round(g.quiet * 0.6), artFloor = Math.round(quietFloor * QRATIO), titleFloor = Math.round(artFloor * RATIO);
+    quietEl.style.fontSize = "";
+    const setArtist = (v) => { as = v; art.style.fontSize = `${as}px`; };
+    const keepRatio = () => {
+      if (size < as * RATIO) setArtist(Math.max(artFloor, Math.floor(size / RATIO)));
+      const q = Math.max(quietFloor, Math.min(g.quiet, Math.floor(as / QRATIO)));
+      quietEl.style.fontSize = q < g.quiet ? `${q}px` : "";
+    };
+    keepRatio();
+    // a long artist line (five names) shrinks first, then title and artist together
+    while (as > Math.max(artFloor, base * 0.6) && art.scrollHeight > as * (1.05 + 0.14) + 4 && used() > room()) setArtist(as - 4);
+    while (size > titleFloor && used() > room()) { size -= 4; el.style.fontSize = `${size}px`; keepRatio(); }
   }
 
   _harvestCover() {

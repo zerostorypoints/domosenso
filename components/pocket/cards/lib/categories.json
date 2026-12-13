@@ -50,6 +50,12 @@
     },
     {
      "entity_domain": "media_player"
+    },
+    {
+     "entity_names": [
+      "Spectrum"
+     ],
+     "integration": "esphome"
     }
    ]
   },
