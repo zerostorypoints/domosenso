@@ -131,6 +131,29 @@ def test_singleton_device_file_field_must_be_a_slug(tmp_path, value):
         render_device_files(comp, inputs)
 
 
+def test_singleton_device_takes_the_manifest_defaults_for_missing_inputs(tmp_path):
+    from domosenso_render import render_device_files
+
+    decl = {"gateway_name": {"type": "slug", "default": "live-gw"}, "bssid": {"type": "mac"},
+            "boards": {"type": "list", "default": []}, "port": {"type": "int", "default": None}}
+    comp = _device_component(tmp_path, {"template": "esphome/device.yaml.j2", "file": "<gateway_name>.yaml"}, decl)
+    files = render_device_files(comp, {"bssid": "aa:bb:cc:dd:ee:01"})
+    assert files == [("live-gw.yaml", "# comp 0.1.0\nname: live-gw\nbssid: aa:bb:cc:dd:ee:01\n")]
+    # the home's value wins over the default
+    files = render_device_files(comp, {"gateway_name": "gw-two", "bssid": "aa:bb:cc:dd:ee:01"})
+    assert files[0][0] == "gw-two.yaml"
+
+
+def test_live_sound_gateway_file_without_gateway_name():
+    from domosenso_render import render_device_files
+
+    comp = Path(__file__).resolve().parents[1] / "components" / "live-sound"
+    files = dict(render_device_files(comp, {"bssid": "aa:bb:cc:dd:ee:01"}))
+    assert list(files) == ["live-sound-gateway.yaml"]
+    assert 'gateway_name: "live-sound-gateway"' in files["live-sound-gateway.yaml"] or \
+        "gateway_name: live-sound-gateway" in files["live-sound-gateway.yaml"]
+
+
 def test_each_device_files_unchanged(tmp_path):
     from domosenso_render import RenderError, render_device_files
 

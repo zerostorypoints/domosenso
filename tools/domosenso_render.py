@@ -292,8 +292,8 @@ def render_device_files(component_dir: Path, inputs: dict) -> list[tuple[str, st
     """The ESPHome device files of `artifacts.esphome.devices` (SPEC-015): `(file name, text)` per item of
     the list input `each`, the template rendered with `item` and `component` (`id`, `version`) besides the
     usual globals, and `<field>` in `file` replaced by that item's field. Without `each` (one device per
-    home, SPEC-084's gateway) exactly one file: `item` is the component's inputs and `<field>` takes a
-    top-level input."""
+    home, SPEC-084's gateway) exactly one file: `item` is the component's inputs, a missing one taking
+    its `default` from the manifest, and `<field>` takes a top-level input."""
     component_dir = Path(component_dir)
     manifest = yaml.safe_load((component_dir / "component.yaml").read_text(encoding="utf-8")) or {}
     devices = ((manifest.get("artifacts") or {}).get("esphome") or {}).get("devices")
@@ -302,7 +302,12 @@ def render_device_files(component_dir: Path, inputs: dict) -> list[tuple[str, st
     inputs = drop_none(inputs)
     each = devices.get("each")
     if each is None:
-        labelled = [("inputs", inputs)]
+        # The file is written once and named from an input: an input the home left out takes the
+        # manifest's default (SPEC-084: gateway_name), as `domosenso add` documents it.
+        declared = manifest.get("inputs") or {}
+        defaults = {k: d["default"] for k, d in declared.items()
+                    if isinstance(d, dict) and d.get("default") is not None and k not in inputs}
+        labelled = [("inputs", defaults | inputs)]
     else:
         items = inputs.get(each)
         if items is None and ((manifest.get("inputs") or {}).get(each) or {}).get("default") == []:
