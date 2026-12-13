@@ -34,3 +34,13 @@ def test_band_maths(tmp_path):
 @pytest.mark.skipif(shutil.which("c++") is None, reason="needs a C++ compiler")
 def test_publish_policy(tmp_path):
     _build_and_run(tmp_path, FIXTURES / "test_publish_policy.cpp")
+
+
+@pytest.mark.skipif(shutil.which("c++") is None, reason="needs a C++ compiler")
+def test_clock_and_frame_grid(tmp_path):
+    _build_and_run(tmp_path, FIXTURES / "test_clock_grid.cpp")
+
+
+@pytest.mark.skipif(shutil.which("c++") is None, reason="needs a C++ compiler")
+def test_onsets(tmp_path):
+    _build_and_run(tmp_path, FIXTURES / "test_onsets.cpp")

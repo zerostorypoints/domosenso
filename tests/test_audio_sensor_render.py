@@ -183,8 +183,12 @@ def test_kids_room_apostrophe_slugs_to_kids_room(demo):
 def test_recorder_excludes_every_spectrum_and_the_alias(demo):
     excluded = demo["recorder"]["exclude"]["entities"]
     assert sorted(excluded) == [
+        "sensor.kids_room_audio_sensor_kids_room_onsets",
         "sensor.kids_room_audio_sensor_kids_room_spectrum",
+        "sensor.kids_room_audio_sensor_kids_room_spectrum_time",
+        "sensor.living_room_audio_sensor_living_room_onsets",
         "sensor.living_room_audio_sensor_living_room_spectrum",
+        "sensor.living_room_audio_sensor_living_room_spectrum_time",
         "sensor.music_spectrum",
     ]
 
@@ -666,10 +670,12 @@ def test_spectrum_rate_reapplies_on_any_change_of_the_boards_select(demo):
     assert board["not_to"] == ["unavailable", "unknown"]
 
 
-def test_spectrum_rate_fast_only_while_watching(demo):
+def test_spectrum_rate_follows_the_choice_fast_included(demo):
+    # The owner's choice holds: fast is fast with or without a view watching (2026-12-13, "I cannot
+    # change the rate to fast unless the media screen shows the Sound view").
     option = rate_automation(demo)["actions"][0]["variables"]["option"]
     for choice, watching, expected in (
-        ("fast", "on", "fast"), ("fast", "off", "normal"), ("eco", "off", "eco"), ("eco", "on", "eco"),
+        ("fast", "on", "fast"), ("fast", "off", "fast"), ("eco", "off", "eco"), ("eco", "on", "eco"),
         ("normal", "on", "normal"), ("unknown", "on", "normal"), ("unavailable", "off", "normal"),
     ):
         assert run_template(option, {RATE: choice, WATCHING: watching}) == expected, (choice, watching)
@@ -1093,7 +1099,7 @@ def test_map_watching_flag_has_no_initial(demo):
 def test_map_watching_puts_the_music_board_on_fast_whatever_the_choice(demo):
     option = rate_automation(demo)["actions"][0]["variables"]["option"]
     for choice, watching, sound_map, expected in (
-        ("normal", "off", "on", "fast"), ("eco", "off", "on", "fast"), ("fast", "off", "off", "normal"),
+        ("normal", "off", "on", "fast"), ("eco", "off", "on", "fast"), ("fast", "off", "off", "fast"),
         ("normal", "off", "off", "normal"),
     ):
         assert run_template(option, {RATE: choice, WATCHING: watching, MAP: sound_map}) == expected

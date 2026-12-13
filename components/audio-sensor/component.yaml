@@ -90,6 +90,10 @@ inputs:
           restart: button.<..>_restart
           load: sensor.<..>_spectrum_load
           spectrum_rate: select.<..>_spectrum_rate
+          spectrum_time: sensor.<..>_spectrum_time
+          onsets: sensor.<..>_onsets
+          clock: sensor.<..>_clock
+          sample_rate_error: sensor.<..>_sample_rate_error
 
 assistant:
   version: 1

@@ -108,6 +108,16 @@ audio_spectrum:
     name_prefix: Octave
   load:
     name: Spectrum load
+  # One time line for all boards (SPEC-082 Amendment 2): frames cut on the access point's clock,
+  # each spectrum named by its frame index, hits every 10.7 ms on the same clock.
+  spectrum_time:
+    name: Spectrum time
+  clock:
+    name: Clock
+  sample_rate_error:
+    name: Sample rate error
+  onsets:
+    name: Onsets
 
 switch:
   # Turns the fast readings on. Off after a boot, and off by itself after an hour, so a forgotten

@@ -3,6 +3,21 @@
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 
 
+## Unreleased: one time line for all boards (SPEC-082 Amendment 2)
+
+The firmware puts every board on its access point's clock (TSF) and cuts its spectrum frames on a
+shared grid. New ESPHome entities per board: `Spectrum time` (the frame index of the Spectrum
+beside it), `Onsets` (hits per band, 10.7 ms steps), and diagnostics `Clock` and `Sample rate
+error`. The package excludes `Spectrum time` and `Onsets` from the recorder; their ids are guessed
+like the spectrum's and can be named in a board's `entities` (`spectrum_time`, `onsets`, `clock`,
+`sample_rate_error`). Additive: nothing reads them yet.
+
+What a home does:
+
+- Flash the boards with the new firmware (a human, as always).
+- With mesh Wi-Fi, check Connected AP: boards on different nodes do not share a clock; pin them to
+  one BSSID in the device files if they should be compared.
+
 ## 0.6.0 (2026-12-12): several boards in one area (SPEC-080), sound map switches, per-band calibration (SPEC-082 1b)
 
 `input_boolean.<id_prefix>_sound_map_left_out` (per board, off) leaves a board out of the floor
