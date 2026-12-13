@@ -24,6 +24,8 @@ CONF_SPECTRUM_TIME = "spectrum_time"
 CONF_CLOCK = "clock"
 CONF_SAMPLE_RATE_ERROR = "sample_rate_error"
 CONF_ONSETS = "onsets"
+CONF_LIVE_GATEWAY = "live_gateway"
+CONF_LIVE_FRAMES_SENT = "live_frames_sent"
 
 # The band maths (spectrum_bands.h) assume this rate: the third-octave edges are fixed bins.
 SAMPLE_RATE = 48000
@@ -57,6 +59,21 @@ _octave_sensor_schema = sensor.sensor_schema(
     device_class=DEVICE_CLASS_SOUND_PRESSURE,
     state_class=STATE_CLASS_MEASUREMENT,
 )
+
+
+def _live_gateway(value):
+    # The substitution defaults to "": no gateway, no ESP-NOW (SPEC-084 section 2).
+    if value is None or value == "":
+        return None
+    return cv.mac_address(value)
+
+
+def _live_only_with_gateway(config):
+    # The Live frames sent sensor exists only on a board that sends.
+    if config.get(CONF_LIVE_GATEWAY) is None:
+        config.pop(CONF_LIVE_GATEWAY, None)
+        config.pop(CONF_LIVE_FRAMES_SENT, None)
+    return config
 
 
 def _expand_octaves(config):
@@ -103,8 +120,17 @@ CONFIG_SCHEMA = cv.All(
                 entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
             ),
             cv.Optional(CONF_ONSETS): text_sensor.text_sensor_schema(),
+            # The live path (SPEC-084): every frame by ESP-NOW, unicast to this gateway's MAC.
+            cv.Optional(CONF_LIVE_GATEWAY): _live_gateway,
+            cv.Optional(CONF_LIVE_FRAMES_SENT): sensor.sensor_schema(
+                unit_of_measurement="/s",
+                accuracy_decimals=1,
+                state_class=STATE_CLASS_MEASUREMENT,
+                entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+            ),
         }
     ).extend(cv.COMPONENT_SCHEMA),
+    _live_only_with_gateway,
     cv.only_on([PLATFORM_ESP32]),
 )
 
@@ -150,5 +176,10 @@ async def to_code(config):
         cg.add(var.set_rate_error_sensor(await sensor.new_sensor(config_)))
     if config_ := config.get(CONF_ONSETS):
         cg.add(var.set_onsets_sensor(await text_sensor.new_text_sensor(config_)))
+
+    if (gateway := config.get(CONF_LIVE_GATEWAY)) is not None:
+        cg.add(var.set_live_gateway(cg.ArrayInitializer(*gateway.parts)))
+        if config_ := config.get(CONF_LIVE_FRAMES_SENT):
+            cg.add(var.set_live_frames_sensor(await sensor.new_sensor(config_)))
 
     esp32.add_idf_component(name="espressif/esp-dsp", ref=ESP_DSP_VERSION)

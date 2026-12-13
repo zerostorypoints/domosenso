@@ -4,6 +4,7 @@
 
 #include "clock_fit.h"
 #include "frame_grid.h"
+#include "live_frame.h"
 #include "onsets.h"
 #include "publish_policy.h"
 #include "spectrum_bands.h"
@@ -17,6 +18,8 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
+#include <array>
+#include <atomic>
 #include <memory>
 #include <mutex>
 
@@ -43,6 +46,13 @@ class AudioSpectrumComponent : public Component {
   void set_clock_sensor(text_sensor::TextSensor *sensor) { this->clock_sensor_ = sensor; }
   void set_rate_error_sensor(sensor::Sensor *sensor) { this->rate_error_sensor_ = sensor; }
   void set_onsets_sensor(text_sensor::TextSensor *sensor) { this->onsets_sensor_ = sensor; }
+  // The live path (SPEC-084): every frame also goes out by ESP-NOW, unicast to this MAC. Not set:
+  // no ESP-NOW at all.
+  void set_live_gateway(const std::array<uint8_t, 6> &mac) {
+    this->live_gateway_ = mac;
+    this->live_enabled_ = true;
+  }
+  void set_live_frames_sensor(sensor::Sensor *sensor) { this->live_frames_sensor_ = sensor; }
   // From the Spectrum rate select's lambda; the frames gathered so far are dropped, so the first
   // publish after a change is not a mix of both rates.
   void set_profile(const bands::Profile &profile);
@@ -57,6 +67,12 @@ class AudioSpectrumComponent : public Component {
   void publish_clock_state_(const char *state);
   void publish_fast_(uint32_t now);
   void publish_slow_(uint32_t elapsed_ms);
+  void update_live_();
+  void send_live_type1_(int64_t grid, const double frame_ms[bands::NUM_BANDS],
+                        const float onsets[bands::STEPS_PER_HOP * bands::NUM_ONSET_BANDS]);
+  // The one place a live frame leaves (types 2-4 too, later); false when ESP-NOW is not ready or
+  // refused it.
+  bool live_send_(const uint8_t *data, size_t len);
 
   microphone::MicrophoneSource *microphone_source_{nullptr};
   text_sensor::TextSensor *spectrum_sensor_{nullptr};
@@ -66,6 +82,18 @@ class AudioSpectrumComponent : public Component {
   text_sensor::TextSensor *clock_sensor_{nullptr};
   sensor::Sensor *rate_error_sensor_{nullptr};
   text_sensor::TextSensor *onsets_sensor_{nullptr};
+  sensor::Sensor *live_frames_sensor_{nullptr};
+
+  // The live path. loop() brings ESP-NOW up and re-adds the peer after a roam; the worker sends.
+  std::array<uint8_t, 6> live_gateway_{};
+  bool live_enabled_{false};
+  bool live_init_{false};            // esp_now_init done (loop() only)
+  bool live_readd_{false};           // the access point changed or was lost: add the peer again
+  uint32_t last_live_try_ms_{0};
+  std::atomic<bool> live_ready_{false};
+  std::atomic<uint32_t> live_sent_{0};    // since the last slow publish
+  std::atomic<uint32_t> live_refused_{0};
+  uint16_t live_seq_type1_{0};       // the worker's own
 
   std::unique_ptr<ring_buffer::RingBuffer> ring_buffer_;
   std::unique_ptr<bands::BandMap> band_map_;

@@ -7,6 +7,7 @@
 
 #include <esp_dsp.h>
 #include <esp_heap_caps.h>
+#include <esp_now.h>
 #include <esp_timer.h>
 #include <esp_wifi.h>
 
@@ -27,6 +28,8 @@ static constexpr size_t FFT_SIZE = 4096;
 // 50 % overlap: a Hann frame weighs its ends near zero, so the next frame starts halfway.
 static constexpr size_t HOP = FFT_SIZE / 2;
 static_assert(bands::STEPS_PER_HOP * bands::ONSET_FFT == HOP, "onset blocks must tile one hop");
+static_assert(bands::NUM_BANDS == 31 && bands::STEPS_PER_HOP * bands::NUM_ONSET_BANDS == 16,
+              "the live type 1 frame holds 31 bands and 4 x 4 onsets (SPEC-084)");
 // Bins 0..HALF of the real input's spectrum.
 static constexpr size_t HALF = FFT_SIZE / 2;
 // One second of int16 samples: room for the worker to fall a few frames behind without a gap.
@@ -38,6 +41,8 @@ static constexpr uint32_t TSF_PAIR_MS = 100;
 static constexpr uint32_t SAMPLE_PAIR_MS = 200;
 static constexpr uint32_t BSSID_CHECK_MS = 1000;
 static constexpr uint32_t RATE_ERROR_MS = 10000;
+// ESP-NOW is tried again at most once a second while Wi-Fi is not associated or a step failed.
+static constexpr uint32_t LIVE_RETRY_MS = 1000;
 
 static constexpr uint32_t WORKER_STACK = 8192;
 // Below Wi-Fi and lwIP; on core 1 so core 0's radio work is not delayed by a frame.
@@ -178,7 +183,8 @@ void AudioSpectrumComponent::process_frame_(int64_t grid) {
 
   // Onsets: the newest hop in four blocks of 512, each its own small FFT, x reused.
   float block_flux[bands::STEPS_PER_HOP][bands::NUM_ONSET_BANDS] = {};
-  const bool onsets = this->onsets_sensor_ != nullptr;
+  // The live frame carries the onsets too, so a sending board computes them without the sensor.
+  const bool onsets = this->onsets_sensor_ != nullptr || this->live_enabled_;
   if (onsets) {
     for (size_t j = 0; j < (size_t) bands::STEPS_PER_HOP; j++) {
       const int16_t *block = this->samples_ + (FFT_SIZE - HOP) + j * bands::ONSET_FFT;
@@ -194,6 +200,10 @@ void AudioSpectrumComponent::process_frame_(int64_t grid) {
       this->onsets_->block(x, block_flux[j]);
     }
   }
+
+  // Type 1 leaves here, in the worker, before the Home Assistant path takes the frame (SPEC-084).
+  if (this->live_enabled_)
+    this->send_live_type1_(grid, frame_ms, &block_flux[0][0]);
 
   const uint64_t busy = (uint64_t) (esp_timer_get_time() - start);
   std::lock_guard<std::mutex> lock(this->mutex_);
@@ -218,6 +228,7 @@ void AudioSpectrumComponent::process_frame_(int64_t grid) {
 void AudioSpectrumComponent::loop() {
   const uint32_t now = millis();
   this->update_clock_(now);
+  this->update_live_();
   this->publish_fast_(now);
   if (now - this->last_slow_ms_ >= SLOW_INTERVAL_MS) {
     const uint32_t elapsed = now - this->last_slow_ms_;
@@ -238,6 +249,7 @@ void AudioSpectrumComponent::update_clock_(uint32_t now) {
       if (this->have_bssid_ && std::memcmp(ap.bssid, this->bssid_, sizeof(this->bssid_)) != 0) {
         this->tsf_fit_.reset();
         changed = true;
+        this->live_readd_ = true;  // and maybe another channel: the gateway's peer again
       }
       std::memcpy(this->bssid_, ap.bssid, sizeof(this->bssid_));
       this->have_bssid_ = true;
@@ -245,6 +257,7 @@ void AudioSpectrumComponent::update_clock_(uint32_t now) {
       this->have_bssid_ = false;
       this->tsf_fit_.reset();
       changed = true;
+      this->live_readd_ = true;
     }
   }
   if (now - this->last_tsf_ms_ >= TSF_PAIR_MS) {
@@ -321,6 +334,84 @@ void AudioSpectrumComponent::update_clock_(uint32_t now) {
     this->rate_error_sensor_->publish_state(
         valid ? (float) ((1e6 / clock.us_per_sample / (double) SAMPLE_RATE - 1.0) * 1e6) : NAN);
   }
+}
+
+// ESP-NOW rides the station's channel, so it starts only once Wi-Fi is associated; after a roam or
+// a reconnect the peer is added again on the channel of the moment.
+void AudioSpectrumComponent::update_live_() {
+  if (!this->live_enabled_ || (this->live_ready_.load() && !this->live_readd_))
+    return;
+  const uint32_t now = millis();
+  if (this->last_live_try_ms_ != 0 && now - this->last_live_try_ms_ < LIVE_RETRY_MS)
+    return;
+  this->last_live_try_ms_ = now;
+  wifi_ap_record_t ap;
+  if (esp_wifi_sta_get_ap_info(&ap) != ESP_OK)
+    return;
+  if (!this->live_init_) {
+    const esp_err_t err = esp_now_init();
+    if (err != ESP_OK) {
+      ESP_LOGW(TAG, "Live: ESP-NOW init failed: %d", err);
+      return;
+    }
+    this->live_init_ = true;
+  }
+  this->live_ready_.store(false);
+  const uint8_t *mac = this->live_gateway_.data();
+  if (esp_now_is_peer_exist(mac))
+    esp_now_del_peer(mac);
+  esp_now_peer_info_t peer{};
+  std::memcpy(peer.peer_addr, mac, 6);
+  peer.channel = 0;  // the station's current channel
+  peer.ifidx = WIFI_IF_STA;
+  peer.encrypt = false;
+  esp_err_t err = esp_now_add_peer(&peer);
+  if (err != ESP_OK) {
+    ESP_LOGW(TAG, "Live: adding the gateway failed: %d", err);
+    return;
+  }
+  // 24 Mbps (11g): a 66-byte frame and its ACK hold the channel well under 0.1 ms, against about
+  // 1.2 ms at ESP-NOW's default 1 Mbps (SPEC-084 section 2).
+  esp_now_rate_config_t rate{};
+  rate.phymode = WIFI_PHY_MODE_11G;
+  rate.rate = WIFI_PHY_RATE_24M;
+  err = esp_now_set_peer_rate_config(mac, &rate);
+  if (err != ESP_OK) {
+    ESP_LOGW(TAG, "Live: setting the gateway's rate failed: %d", err);
+    return;
+  }
+  this->live_readd_ = false;
+  this->live_ready_.store(true);
+  ESP_LOGI(TAG, "Live: sending to %02x:%02x:%02x:%02x:%02x:%02x on channel %u", mac[0], mac[1], mac[2], mac[3],
+           mac[4], mac[5], (unsigned) ap.primary);
+}
+
+void AudioSpectrumComponent::send_live_type1_(int64_t grid, const double frame_ms[bands::NUM_BANDS],
+                                              const float onsets[bands::STEPS_PER_HOP * bands::NUM_ONSET_BANDS]) {
+  if (!this->live_ready_.load())
+    return;
+  float dbfs[bands::NUM_BANDS];
+  for (size_t i = 0; i < bands::NUM_BANDS; i++)
+    dbfs[i] = bands::to_dbfs(frame_ms[i]);
+  // Flags bit 0: the frame was cut on the shared clock, so its grid is real.
+  const uint8_t flags = grid >= 0 ? 0x01 : 0x00;
+  uint8_t frame[bands::LIVE_TYPE1];
+  const uint32_t send_tsf = (uint32_t) esp_wifi_get_tsf_time(WIFI_IF_STA);
+  // Every attempt takes a number, so the receiver sees a refused frame as a gap.
+  const size_t len = bands::encode_live_type1(frame, this->live_seq_type1_++, bands::grid_steps(grid, (int64_t) HOP),
+                                              send_tsf, flags, dbfs, onsets);
+  this->live_send_(frame, len);
+}
+
+bool AudioSpectrumComponent::live_send_(const uint8_t *data, size_t len) {
+  if (!this->live_ready_.load())
+    return false;
+  if (esp_now_send(this->live_gateway_.data(), data, len) != ESP_OK) {
+    this->live_refused_++;
+    return false;
+  }
+  this->live_sent_++;
+  return true;
 }
 
 void AudioSpectrumComponent::publish_clock_state_(const char *state) {
@@ -406,6 +497,15 @@ void AudioSpectrumComponent::publish_slow_(uint32_t elapsed_ms) {
   if (this->load_sensor_ != nullptr) {
     this->load_sensor_->publish_state((float) ((double) busy_us / ((double) elapsed_ms * 1000.0) * 100.0));
   }
+  if (this->live_enabled_) {
+    const uint32_t sent = this->live_sent_.exchange(0);
+    const uint32_t refused = this->live_refused_.exchange(0);
+    if (refused > 0) {
+      ESP_LOGD(TAG, "Live: %" PRIu32 " frames refused in %" PRIu32 " ms", refused, elapsed_ms);
+    }
+    if (this->live_frames_sensor_ != nullptr)
+      this->live_frames_sensor_->publish_state((float) ((double) sent * 1000.0 / (double) elapsed_ms));
+  }
 }
 
 void AudioSpectrumComponent::dump_config() {
@@ -432,6 +532,12 @@ void AudioSpectrumComponent::dump_config() {
   LOG_TEXT_SENSOR("  ", "Clock", this->clock_sensor_);
   LOG_SENSOR("  ", "Sample rate error", this->rate_error_sensor_);
   LOG_TEXT_SENSOR("  ", "Onsets", this->onsets_sensor_);
+  if (this->live_enabled_) {
+    const uint8_t *mac = this->live_gateway_.data();
+    ESP_LOGCONFIG(TAG, "  Live gateway: %02x:%02x:%02x:%02x:%02x:%02x (ESP-NOW, 24 Mbps)", mac[0], mac[1], mac[2],
+                  mac[3], mac[4], mac[5]);
+    LOG_SENSOR("  ", "Live frames sent", this->live_frames_sensor_);
+  }
 }
 
 }  // namespace esphome::audio_spectrum

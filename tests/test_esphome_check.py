@@ -130,3 +130,55 @@ def test_external_components_url_points_at_the_local_remote(catalog, tmp_path):
         assert (copy / "other.yaml").read_text() == before["other.yaml"]  # a different url is left alone
         assert (copy / "node.factory.yaml").read_text() == before["node.factory.yaml"]  # no url, no change
     assert {p.name: p.read_text() for p in esphome.glob("*.yaml")} == before  # the source is untouched
+
+
+# ---- audio-sensor's `live_gateway` (SPEC-084 section 2), through a real `esphome config` ----------
+# The package from the working tree, its external components loaded locally (not from the tag).
+# Slow (ESPHome validates the whole board), so only these three cases; skipped without uv.
+AUDIO = REPO / "components" / "audio-sensor" / "esphome"
+needs_uvx = pytest.mark.skipif(shutil.which("uvx") is None, reason="needs uv (uvx esphome)")
+
+
+def _audio_config(tmp_path, live_gateway):
+    pkg = tmp_path / "pkg"
+    shutil.copytree(AUDIO, pkg, ignore=shutil.ignore_patterns(".esphome", "*.factory.yaml"))
+    common = pkg / "audio-sensor-common.yaml"
+    text = common.read_text()
+    source = "  - source:\n      type: git\n      url: https://github.com/zerostorypoints/domosenso\n"
+    assert source in text
+    start = text.index(source)
+    end = text.index("path: components/audio-sensor/esphome/components\n", start)
+    end += len("path: components/audio-sensor/esphome/components\n")
+    common.write_text(text[:start] + f"  - source:\n      type: local\n      path: {pkg / 'components'}\n" + text[end:])
+    subs = f'  live_gateway: "{live_gateway}"\n' if live_gateway is not None else ""
+    device = tmp_path / "audio-sensor-test.yaml"
+    device.write_text(
+        "substitutions:\n  room: test\n" + subs +
+        f"packages:\n  sensor: !include {pkg / 'audio-sensor-pdm.yaml'}\n"
+        "wifi:\n  ssid: check\n  password: check-password\n")
+    return subprocess.run(["uvx", "--from", "esphome==2026.9.1", "esphome", "config", str(device)],
+                          capture_output=True, text=True, timeout=600)
+
+
+@needs_uvx
+def test_audio_sensor_without_live_gateway_sends_nothing(tmp_path):
+    result = _audio_config(tmp_path, None)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Live frames sent" not in result.stdout
+    assert "aa:bb:cc:dd:ee:ff" not in result.stdout.lower()
+
+
+@needs_uvx
+def test_audio_sensor_with_live_gateway(tmp_path):
+    result = _audio_config(tmp_path, "aa:bb:cc:dd:ee:ff")
+    assert result.returncode == 0, result.stdout + result.stderr
+    # Validated as a MAC (ESPHome prints it in capitals; the substitution keeps the lower case).
+    assert "live_gateway: AA:BB:CC:DD:EE:FF" in result.stdout
+    assert "Live frames sent" in result.stdout
+
+
+@needs_uvx
+def test_audio_sensor_refuses_an_invalid_live_gateway(tmp_path):
+    result = _audio_config(tmp_path, "aa:bb:cc:dd:ee")
+    assert result.returncode != 0
+    assert "live_gateway" in result.stdout + result.stderr

@@ -4,6 +4,8 @@ substitutions:
   area: ${room}
   name: audio-sensor-${room}
   friendly_name: Audio sensor ${area}
+  # The live gateway's MAC (SPEC-084), e.g. aa:bb:cc:dd:ee:ff; empty: no ESP-NOW.
+  live_gateway: ""
 
 esphome:
   name: ${name}
@@ -118,6 +120,11 @@ audio_spectrum:
     name: Sample rate error
   onsets:
     name: Onsets
+  # The live path (SPEC-084): with a gateway, every frame also goes out by ESP-NOW from the worker,
+  # before Home Assistant hears of it. Empty: nothing is sent and the sensor does not exist.
+  live_gateway: ${live_gateway}
+  live_frames_sent:
+    name: Live frames sent
 
 switch:
   # Turns the fast readings on. Off after a boot, and off by itself after an hour, so a forgotten
