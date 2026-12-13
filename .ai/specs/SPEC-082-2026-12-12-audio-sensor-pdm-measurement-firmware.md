@@ -462,7 +462,8 @@ Blind: no test signal; the board waits for the music to stop or a note to end.
   the same for any other microphone until its datasheet is. Octaves a board does not send stay `null`
   in its `_reverberation_bands`.
 - **Event:** a band held for at least 300 ms (within 3 dB) then falling at least 20 dB within 2 s, the
-  fall ending at least 10 dB above the band's background (type 4). The fit, least squares on the dB
+  fall ending at least 10 dB above the band's own background (per octave, kept by the type-3 code:
+type 4's broadband L90 is no octave floor and would drop real decays). The fit, least squares on the dB
   envelope: **EDT** (0 to −10 dB) and **T20** (−5 to −25 dB, when the range allows), each as
   seconds to −60 dB, with the fit's r². Rejected when r² < 0.9 or the slope bends by more than 30 %
   between halves (a new note came in).
@@ -486,12 +487,17 @@ Blind: no test signal; the board waits for the music to stop or a note to end.
 - **Every second:** LAeq and LCeq (1 s), LCpeak (the largest C-weighted sample in that second),
   crest (LCpeak − LCeq), momentary loudness (K-weighting of ITU-R BS.1770 on this one channel, 400 ms,
   in dB like the others: not LUFS, the signal is acoustic), background L90 (the 10th percentile of
-  the last 60 LAeq values), hum (the 50, 100 and 150 Hz type-2 bins above the mean of their four
-  neighbours, dB), clipped samples counted.
+  the last 60 LAeq values), hum (each of 50, 100 and 150 Hz: the largest of the 3 type-2 bins
+  nearest it, above the mean of the bins ±3 and ±4 away, dB; ±1 and ±2 lie in the Hann main lobe and
+  would read about 6 dB low), clipped samples counted. The frame's loudness is the 400 ms window
+  ending at that second. An i16 field with no value is −32768; others are clamped to ±32767.
 - Calibration: the board imports the home's SPL offset (`input_number.<id_prefix>_spl_offset`,
   through ESPHome's `homeassistant` sensor) and sends dB SPL; the frame carries the offset it used.
 - **In Home Assistant:** `sensor.<device>_c_peak`, `_crest`, `_loudness`, `_background`, `_hum`,
-  `_clipping`. Published every 10 s (LCpeak: the 10 s maximum): the kiosk's backlog on the fast
+  `_clipping`. Published every 10 s: LCpeak the 10 s maximum, loudness the largest momentary value
+  in the 10 s, hum each harmonic averaged over the 10 s and the loudest of the three published.
+  `_c_peak`, `_loudness` and `_background` in dB SPL with the imported offset (the existing
+  `Sound level` stays dBFS). The kiosk's backlog on the fast
   spectrum (9–14 s measured by the transport's session, 2026-12-13) says Home Assistant takes only
   slow values.
 
