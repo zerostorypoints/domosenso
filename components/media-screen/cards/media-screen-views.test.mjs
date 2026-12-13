@@ -27,7 +27,7 @@ test("panel with fine source (pl): note, frequency, the room's nth tone, ringing
   assert.equal(el.querySelector(".index").textContent, "14. ton własny pomieszczenia");
   assert.match(el.querySelector(".ring").textContent, /wybrzmiewa jeszcze 0,6 s/);
   assert.match(el.querySelector(".ring").textContent, /\(szacowany\)/);
-  assert.equal(el.querySelector(".lines").textContent, "w pomarańczowych miejscach G2 dudni najmocniej");
+  assert.equal(el.querySelector(".lines").textContent, "pomarańczowe: tu G2 dudni najmocniej");
   assert.equal(el.querySelector(".poor"), null);
 });
 
@@ -38,13 +38,13 @@ test("panel with fine source (en and de), a measured decay", () => {
   assert.equal(en.querySelector(".index").textContent, "the room's 14th tone");
   assert.match(en.querySelector(".ring").textContent, /keeps ringing 0.6 s/);
   assert.match(en.querySelector(".ring").textContent, /\(measured\)/);
-  assert.equal(en.querySelector(".lines").textContent, "G2 booms loudest in the orange places");
+  assert.equal(en.querySelector(".lines").textContent, "orange: where G2 booms loudest");
   const de = panel(measured, "de", ",");
   assert.equal(de.querySelector(".freq").textContent, "97,0 Hz");
   assert.equal(de.querySelector(".index").textContent, "14. Eigenton des Raums");
   assert.match(de.querySelector(".ring").textContent, /klingt noch 0,6 s nach/);
   assert.match(de.querySelector(".ring").textContent, /\(gemessen\)/);
-  assert.equal(de.querySelector(".lines").textContent, "an den orangen Stellen dröhnt G2 am stärksten");
+  assert.equal(de.querySelector(".lines").textContent, "orange: hier dröhnt G2 am stärksten");
 });
 
 test("en ordinals: 1st, 2nd, 3rd, 11th, 22nd", () => {
@@ -107,9 +107,9 @@ test("water draws no lead places: the panel does not mention them", () => {
 
 test("thirds' loudest places in Polish: 'ten bas dudni najmocniej'", () => {
   assert.equal(panel(THIRDS, "pl", ",").querySelector(".lines").textContent,
-    "w pomarańczowych miejscach ten bas dudni najmocniej");
-  assert.equal(panel(THIRDS, "de", ",").querySelector(".lines").textContent, "an den orangen Stellen dröhnt dieser Bass am stärksten");
-  assert.equal(panel(THIRDS, "en", ".").querySelector(".lines").textContent, "this bass booms loudest in the orange places");
+    "pomarańczowe: tu ten bas dudni najmocniej");
+  assert.equal(panel(THIRDS, "de", ",").querySelector(".lines").textContent, "orange: hier dröhnt dieser Bass am stärksten");
+  assert.equal(panel(THIRDS, "en", ".").querySelector(".lines").textContent, "orange: where this bass booms loudest");
 });
 
 test("the lead tick is found by the mode's index: a degenerate room with two tones at one f lights one", () => {
@@ -204,8 +204,19 @@ test("the most active tones are listed low to high; each bar's colour deepens wi
   assert.ok(mix[0] < mix[1] && mix[1] < mix[2], JSON.stringify(mix));
 });
 
-test("the list sits above the axis whatever is said above it: it is laid out from the bottom", () => {
-  assert.match(viewStyle(1), /\.modes-panel \.active \{[^}]*margin-top: auto/);
+test("nothing moves when a line comes or goes: the list's top line (with the dB) at a fixed place, empty slots kept", () => {
+  // The owner, 2026-12-13: the sentence pushed the ringing bar down and the dB moved with the list's length.
+  assert.match(viewStyle({ width: 1920, height: 720 }), /\.modes-panel \.active \{[^}]*position: absolute;[^}]*top: calc\(100% - 404px\)/);
+  const rows = (n) => Array.from({ length: n }, (_, i) => ({ f: 40 + 20 * i, third: 40 + 20 * i, note: null, index: null, share: 1 - i / 5, lead: !i }));
+  for (const n of [1, 4]) assert.ok(panel({ ...THIRDS, top: rows(n) }, "en", ".").querySelector(".active .cap"), String(n));
+  // Ringing gone, sentence over: their slots stay, so the lines below them never move up.
+  const bare = panel({ ...THIRDS, lead: { ...THIRDS.lead, left: 0, since: 9 } }, "en", ".");
+  assert.equal(bare.querySelector(".ring"), null);
+  assert.equal(bare.querySelector(".lines"), null);
+  assert.equal(bare.querySelectorAll(".slot").length, 2);
+  const css = viewStyle({ width: 1920, height: 720 });
+  assert.match(css, /\.modes-panel \.ring, \.modes-panel \.slot\.s-ring \{[^}]*height: 56px/);
+  assert.match(css, /\.modes-panel \.lines, \.modes-panel \.poor, \.modes-panel \.slot\.s-say \{[^}]*height: 43px;[^}]*white-space: nowrap/);
 });
 
 test("ticks span 12 dB: 6 dB under the most active is about half-way, 12 dB or more a stub", () => {

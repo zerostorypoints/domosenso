@@ -84,8 +84,8 @@
           "ringing": "wybrzmiewa jeszcze {s} s",
           "estimated": "(szacowany)",
           "measured": "(zmierzony)",
-          "lines": "w pomarańczowych miejscach {note} dudni najmocniej",
-          "lines_third": "w pomarańczowych miejscach ten bas dudni najmocniej",
+          "lines": "pomarańczowe: tu {note} dudni najmocniej",
+          "lines_third": "pomarańczowe: tu ten bas dudni najmocniej",
           "poor_fit": "model słabo tu pasuje",
           "active": "najaktywniejsze w ostatnich sekundach"
         }

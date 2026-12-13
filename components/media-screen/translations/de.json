@@ -84,8 +84,8 @@
           "ringing": "klingt noch {s} s nach",
           "estimated": "(geschätzt)",
           "measured": "(gemessen)",
-          "lines": "an den orangen Stellen dröhnt {note} am stärksten",
-          "lines_third": "an den orangen Stellen dröhnt dieser Bass am stärksten",
+          "lines": "orange: hier dröhnt {note} am stärksten",
+          "lines_third": "orange: hier dröhnt dieser Bass am stärksten",
           "poor_fit": "das Modell passt hier schlecht",
           "active": "am aktivsten in den letzten Sekunden"
         }

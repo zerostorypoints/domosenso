@@ -149,6 +149,9 @@ export function viewStyle(g) {
 .modes-panel .note.calm { color: var(--ink3); }
 .modes-panel .freq { font-size: ${s(54)}px; line-height: 1.2; color: var(--ink2); margin-top: ${s(16)}px; }
 .modes-panel .index, .modes-panel .ring, .modes-panel .lines, .modes-panel .poor { font-size: ${s(34)}px; line-height: 1.25; color: var(--ink3); margin-top: ${s(8)}px; }
+/* the ringing and the sentence keep their slots when they go (an empty .slot), so nothing below them moves */
+.modes-panel .ring, .modes-panel .slot.s-ring { height: ${s(56)}px; margin-top: ${s(8)}px; }
+.modes-panel .lines, .modes-panel .poor, .modes-panel .slot.s-say { height: ${s(43)}px; margin-top: ${s(8)}px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .modes-panel .ring .bar { display: block; height: ${s(6)}px; margin-top: ${s(6)}px; background: color-mix(in srgb, var(--ink3) 20%, transparent); }
 .modes-panel .ring .bar b { display: block; height: 100%; background: var(--ink2); }
 .modes-panel .poor { color: var(--ink2); }
@@ -156,12 +159,13 @@ export function viewStyle(g) {
 .modes-panel .tick { fill: var(--ink3); opacity: 0.35; }
 .modes-panel .tick.on { fill: var(--ink2); opacity: 1; }
 .modes-panel .tick.lead { fill: var(--modes-lead, var(--tint, var(--ink))); opacity: 1; }
-/* pinned above the axis: lines that come and go above (the places sentence, the ringing) never move it */
-.modes-panel .active { margin-top: auto; margin-bottom: ${s(132)}px; }
-.modes-panel .active .cap { display: flex; justify-content: space-between; align-items: baseline; font-size: ${s(30)}px; color: var(--ink3); }
+/* its top line (with the dB) at a fixed place above the axis, room for 4 rows under it: 1 to 4 rows
+   and whatever is said above never move it (cap 80 + 4 × (45 + 8) = 292, 112 over the panel's foot) */
+.modes-panel .active { position: absolute; left: 0; right: 0; top: calc(100% - ${s(112 + 292)}px); }
+.modes-panel .active .cap { display: flex; justify-content: space-between; align-items: baseline; height: ${s(80)}px; font-size: ${s(30)}px; color: var(--ink3); }
 .modes-panel .active .lvl { font-size: ${s(64)}px; font-weight: 500; color: var(--ink); letter-spacing: -0.02em; }
 .modes-panel .active .lvl small { font-size: ${s(32)}px; color: var(--ink3); letter-spacing: 0; }
-.modes-panel .active .row { display: flex; align-items: center; gap: ${s(24)}px; font-size: ${s(36)}px; line-height: 1.25; color: var(--ink3); margin-top: ${s(8)}px; }
+.modes-panel .active .row { display: flex; align-items: center; gap: ${s(24)}px; height: ${s(45)}px; font-size: ${s(36)}px; line-height: 1.25; color: var(--ink3); margin-top: ${s(8)}px; }
 .modes-panel .active .lab { flex: 0 0 ${s(300)}px; white-space: nowrap; }
 .modes-panel .active .bar { flex: 1 1 auto; height: ${s(12)}px; background: color-mix(in srgb, var(--ink3) 18%, transparent); }
 .modes-panel .active .bar b { display: block; height: 100%;
@@ -537,10 +541,12 @@ export function modesPanel(detail, lang, decimal, fmax = 250, levelDb = NaN) {
     const share = lead.decay > 0 ? Math.max(0, Math.min(1, lead.left / lead.decay)) : 0;
     rows.push(`<div class="ring">${k("ringing", { s: fixed(lead.left, 1, decimal) })} <span>${k(lead.decaySource === "measured" ? "measured" : "estimated")}</span>`
       + `<span class="bar"><b style="width: ${Math.round(share * 100)}%"></b></span></div>`);
-  }
+  } else if (lead) rows.push(`<div class="slot s-ring"></div>`);
+  // One line under the ringing: a poor fit before the places sentence (it says the plan may be wrong).
   const fresh = !(lead?.since >= LINES_SAY_S);
-  if (lead && detail.quietLines && fresh) rows.push(`<div class="lines">${fine ? k("lines", { note: esc(lead.note) }) : k("lines_third")}</div>`);
   if (lead && detail.poorFit) rows.push(`<div class="poor">${k("poor_fit")}</div>`);
+  else if (lead && detail.quietLines && fresh) rows.push(`<div class="lines">${fine ? k("lines", { note: esc(lead.note) }) : k("lines_third")}</div>`);
+  else if (lead) rows.push(`<div class="slot s-say"></div>`);
   // The room's most active tones over the last seconds (the card's mostActive): thirds by band, the
   // fine fit by note and frequency; each bar its activity against the top's.
   const top = (detail?.top ?? []).filter((e) => Number.isFinite(e.f));

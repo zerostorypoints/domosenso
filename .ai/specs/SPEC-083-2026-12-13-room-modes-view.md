@@ -131,6 +131,11 @@ speakers' wall on the left. Left, readable from 2–3 m:
 - "keeps ringing 0.6 s": the time until the mode is 60 dB down at its decay, with a line that
   shortens; the decay marked "estimated" or "measured";
 - "on the orange lines G2 is nearly silent" (relief, wind), for 6 s after the lead moves;
+- nothing in the panel moves when a line comes or goes (Amendment 3, the owner's screen, 2026-12-13):
+  the ringing and the sentence under it ("orange: where G2 booms loudest", one line, a poor fit takes
+  its place) keep their slots when empty, and the list's top line with the dB sits at a fixed place
+  with room for 4 rows under it. Open: with the fine fit (after the firmware) the large note and the
+  list do not both fit the column; settle it when fine data first arrives.
 - the most active tones over the last seconds, at most 4 (Amendment 2): with the fine fit each mode
   by note and frequency, with thirds only each third, listed low to high, each with a bar whose length
   and colour give its activity against the top's, the lead's row in the accent; the list sits just
