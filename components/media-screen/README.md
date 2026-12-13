@@ -103,7 +103,11 @@ down or stale, or no fresh frame from that board, the bars come from Home Assist
 the client cannot be loaded (no relay installed) the deck logs once and stays on Home Assistant. The
 deck also hands the feed to the floor plan as its `frame_source`, boards keyed by their device id; a
 `frame_source` a host sets itself wins. The same feed object is the floor plan's `live_source`: its
-Live map reads it, and the plan opens no second socket.
+Live map reads it, and the plan opens no second socket. A failed load of the client (the relay not up
+yet) is tried again, 0.5 s doubling to 8 s, while the deck is on the page.
+The client is code fetched over plain HTTP from the relay and run inside Home Assistant's frontend
+with the signed-in user's rights: point `live_feed` only at a relay on the home's LAN whose files are
+root-owned ([live-sound, Trust boundary](../live-sound/README.md#trust-boundary)).
 
 While the view shows, the screen turns audio-sensor's `input_boolean.audio_sensor_map_watching` on, so
 every board sends its fast data (about twelve spectra a second), and off when the view leaves; on Live

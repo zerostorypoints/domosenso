@@ -2,6 +2,18 @@
 
 Newest first.
 
+## Unreleased — the live feed (SPEC-084)
+
+Additive. With the new input `live_feed` (the live-sound relay's address, for example
+`http://screen.local:8124`) the deck loads the relay's browser client. Wherever the bars show the
+newest frame (the Live map, or `sound_live` on) they follow the board's newest frame from the feed,
+**rising at once**; bars from Home Assistant keep their 60 ms rise, so a screen without `live_feed`
+looks as it did. The deck hands the same feed to its floor plan (one socket per page), whose Live map
+then rises near at once (0.03 s) for frames from the feed. A failed load of the client (the relay not
+up yet) is tried again, 0.5 s doubling to 8 s, while the deck is on the page; a changed `live_feed`
+closes the old feed and opens the new one. Needs live-sound's relay on the screen host; render and
+deploy, then reload the kiosk's page.
+
 ## 0.5.0 — the Sound map view; light or dark
 
 Additive. With the new input `floorplan_area` (the area the screen stands in) the screen gets a

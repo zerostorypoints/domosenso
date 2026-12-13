@@ -205,14 +205,18 @@ in the first `live-sound` minor version after the firmware release, with an `UPG
 
 - **media-screen:** new input `live_feed` (URL of the relay, default none). When set, the deck loads
   `<live_feed>/client.js`; the strip reads the feed once per paint while it is `live`, else Home
-  Assistant as today. The strip's rise is instant (`SmoothBands` rise 0); its release stays the
-  150 ms fall and the slow scale top. While the feed is `live` the deck does not turn on
+  Assistant as today. The strip's rise is instant (`SmoothBands` rise 0) for bars drawn from the
+  feed; bars from Home Assistant keep the 60 ms rise. Its release stays the 150 ms fall and the slow
+  scale top. While the feed is `live` the deck does not turn on
   `input_boolean.audio_sensor_map_watching`; other requests for the boards' `fast` rate (another
   view, the rate choice) are still honoured.
 - **floorplan:** new card option `live_feed`, passed by the media screen's dashboard on its Sound
   map view. The Live map takes readings from the feed per board while `live`, a board absent from
-  the feed from its Home Assistant state; one paint gate (30 fps) in live mode; dots and lobes rise
-  with τ 0.03 s, their fall unchanged.
+  the feed from its Home Assistant state; one paint gate (30 fps) in live mode, the readings taken
+  only when it lets a paint through. Dots and lobes rise with τ 0.03 s when the room's newest frames
+  came from the feed; readings from Home Assistant keep their rise (dots 0.25 s, lobes 0.12 s); the
+  fall is unchanged. The card loads `<live_feed>/client.js` again with back-off 0.5 s doubling to
+  8 s while it is on the page (the media screen's deck too), `?r=<n>` from the second try.
 - Other dashboards (Ramka, Pocket, phones) do not set the option and read Home Assistant as today.
 
 ## Devices
@@ -253,8 +257,8 @@ file, which `add` writes once, and `relay_port` in the host service's config):
 
 - Entities (gateway, ESPHome; `<gw>` from `gateway_name`, `<board>` from `boards[].name`):
   - `sensor.<gw>_<board>_live_frames` (/s), `sensor.<gw>_<board>_live_rssi` (dBm): `additive-only`;
-  - `sensor.<gw>_live_channel`, `sensor.<gw>_live_drops`, `text_sensor` `<gw>_live_bssid`:
-    `additive-only`.
+  - `sensor.<gw>_live_channel`, `sensor.<gw>_live_drops`, `sensor.<gw>_live_bssid` (an ESPHome
+    text sensor, a `sensor` entity in Home Assistant): `additive-only`.
 - `audio-sensor`: `sensor.<device>_live_frames_sent` (diagnostic): `additive-only`.
 - Wire formats, new surfaces in `docs/COMPATIBILITY.md`, each `additive-only` (new fields at the
   end; anything else a new version byte):
@@ -285,8 +289,7 @@ fallback, already consumed by media-screen and floorplan; `input_boolean.audio_s
 - `audio-sensor`: additive; without `live_gateway` the firmware is unchanged. A home flashes the
   boards to send (a human, after the owner's go-ahead), once with the typed-frames firmware.
 - `media-screen`, `floorplan`: additive input and option; without them the cards behave as today
-  except the strip's rise, which becomes instant everywhere (a visible change, noted in
-  `UPGRADE.md`).
+  (the faster rises apply only to frames from the feed; noted in `UPGRADE.md`).
 - Version 0 frames: bridged in the relay as above, removed one minor version later.
 - `UPGRADE.md` entries in all four components; `docs/COMPATIBILITY.md` gains the wire formats.
 
@@ -302,7 +305,7 @@ fallback, already consumed by media-screen and floorplan; `input_boolean.audio_s
 - **node --test, client:** vectors decode within 0.25 dB; stale at 151 ms, drawn at 149 ms; `down`
   after 1 000 ms; unknown age drawn and marked; type-2 grouping and its 60 ms timeout; cards: strip
   from the feed when `live`, Home Assistant when `down`, the map flag untouched while live; Live
-  map per-board fallback, rise τ 0.03 s.
+  map per-board fallback, rise τ 0.03 s for feed readings only.
 - **esphome-check:** audio-sensor with and without `live_gateway` (an invalid MAC refused); the
   gateway package with two boards; `compile` for the PDM and ES8311 boards and the gateway.
 - **catalog_check**, render tests for `live_feed`.

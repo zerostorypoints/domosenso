@@ -2,7 +2,6 @@
 # screens. The boards send every frame by ESP-NOW to a gateway (an ESP32-S3 on the screen host's
 # USB); a relay on the screen host passes the newest frame per board to the cards by WebSocket.
 # Home Assistant sees only the gateway's diagnostics; its own path stays the cards' fallback.
-# This version holds the gateway firmware; the relay and the browser client follow (unreleased).
 id: live-sound
 version: 0.1.0
 summary: Every audio-sensor frame to the screens within milliseconds, by ESP-NOW, a USB gateway and a relay
@@ -35,7 +34,7 @@ inputs:
     example:
       - {name: Sofa, mac: "aa:bb:cc:dd:ee:10"}
     note: "the boards whose frames the gateway counts; name prefixes their diagnostics, mac is the board's Wi-Fi station MAC. Frames from a board not listed still reach the relay"
-  relay_port: {type: int, default: 8124, note: "the relay's port on the screen host's LAN address"}
+  relay_port: {type: int, default: 8124, note: "the relay's port on the screen host's LAN address: install.sh writes it into /etc/live-sound/relay.env (sudo RELAY_PORT=<port> ./install.sh), and the cards' live_feed URL names it"}
 
 assistant:
   version: 1
@@ -62,7 +61,7 @@ provides:
     - {id: "sensor.<gw>_<board>_live_frames", stability: additive-only, note: "frames per second from that board in the last 10 s (records handed to USB); 0 when it has left the gateway's channel"}
     - {id: "sensor.<gw>_<board>_live_rssi", stability: additive-only, note: "dBm, mean over those frames; unknown without frames"}
     - {id: "sensor.<gw>_live_channel", stability: additive-only, note: "the Wi-Fi channel the gateway (and ESP-NOW) is on; unknown while not associated"}
-    - {id: "text_sensor.<gw>_live_bssid", stability: additive-only, note: "the access point the gateway is associated with, lower case; empty while not associated"}
+    - {id: "sensor.<gw>_live_bssid", stability: additive-only, note: "the access point the gateway is associated with, lower case; empty while not associated"}
     - {id: "sensor.<gw>_live_drops", stability: additive-only, note: "packets dropped since boot: the ring was full (the host not reading) or a packet over 512 bytes"}
 
 consumes: []

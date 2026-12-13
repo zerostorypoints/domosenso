@@ -2,8 +2,8 @@
 
 The audio-sensor boards' frames on the screens within milliseconds ([SPEC-084](../../.ai/specs/SPEC-084-2026-12-13-live-sound.md)).
 Each board sends every frame by ESP-NOW to a **gateway**, an ESP32-S3 on the screen host's USB; a
-relay on the screen host passes the newest frame per board to the cards (both unreleased: this
-version holds the gateway). Home Assistant's own path is unchanged and stays the cards' fallback.
+relay on the screen host passes the newest frame per board to the cards. Home Assistant's own path
+is unchanged and stays the cards' fallback.
 
 ```mermaid
 flowchart LR
@@ -74,3 +74,27 @@ IDF cache:
 2. In its `bootloader_flash.c`, `is_xmc_chip_strict()`, accept manufacturer `0x70` with capacity
    IDs `0x17` to `0x20` (the branch next to `mfid == 0x50`).
 3. Compile and flash over USB as usual; OTA updates do not touch the bootloader.
+
+## The relay
+
+A Python service on the screen host (`host/`): it reads the gateway's records from USB, keeps the
+newest frame per board and type, and sends them to the cards by WebSocket (`/live`); `/health` shows
+each board's frames per second, last age and RSSI; `/client.js` and `/worker.js` are the cards'
+browser client.
+
+- **Install** (a human, on the screen host, in `host/`): `sudo ./install.sh`, then once
+  `sudo systemctl start live-sound-relay`. The port is the input `relay_port` (default 8124):
+  `sudo RELAY_PORT=<port> ./install.sh` writes it into a new `/etc/live-sound/relay.env`; an existing
+  `relay.env` is the home's and is kept (edit `RELAY_PORT` there and restart). The cards' `live_feed`
+  is `http://<screen host>:<relay_port>`.
+- **Restart:** `sudo systemctl restart live-sound-relay` (after editing `relay.env`). Running
+  `install.sh` again after an upgrade restarts a running relay on the new code.
+- **Check:** `curl http://<screen host>:<relay_port>/health`.
+
+### Trust boundary
+
+The cards load `client.js` and `worker.js` from the relay over plain HTTP and run them inside Home
+Assistant's frontend, with the rights of the signed-in user. Whoever can change those files or
+answer on the relay's address can therefore act in Home Assistant as that user. Keep the relay on
+the home's LAN, never reachable from outside, and its files root-owned (`install.sh` puts them in
+`/opt/live-sound` as root; the service runs as an unprivileged dynamic user and cannot write them).

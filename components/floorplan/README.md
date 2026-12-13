@@ -166,6 +166,12 @@ live_feed: http://screen.local:8124   # optional (SPEC-084): the live-sound rela
   them) comes from Home Assistant as without it. Only the Live map uses it, and it paints at 30 frames
   a second. A host that already holds a feed sets the property `live_source` (the opened feed): it wins,
   and the card then opens and closes no socket of its own (one socket per page; the media screen does this).
+  Where a room's newest frames came from the feed its dots and lobes rise near at once (0.03 s);
+  readings from Home Assistant keep their rise. A failed load of the client is tried again (0.5 s
+  doubling to 8 s) while the card is on the page.
+  The client is code fetched over plain HTTP from the relay and run inside Home Assistant's frontend
+  with the signed-in user's rights: point `live_feed` only at a relay on the home's LAN whose files are
+  root-owned ([live-sound, Trust boundary](../live-sound/README.md#trust-boundary)).
 - `sound_turn: auto` (SPEC-083, the media screen's wide screen) turns the shown space by quarter
   turns so its longer side runs across. Speakers whose centroid is within a third of the long side
   of a short wall go to the left; speakers on or near a long wall (or in the middle) go to the top;
