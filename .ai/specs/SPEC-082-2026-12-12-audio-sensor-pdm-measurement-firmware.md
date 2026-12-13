@@ -451,7 +451,11 @@ Blind: no test signal; the board waits for the music to stop or a note to end.
 - **Envelopes:** octave bands **16 Hz–16 kHz (11 bands)** on the IM73D122 board (−3 dB at 20 Hz and
   19 kHz; a decay time does not depend on the band's gain, so the roll-off at 16 Hz needs no
   correction), band-passes at 48 kHz (the 16, 31.5 and 63 Hz octaves from the 6 kHz path), in dB. A
-  microphone with a narrower datasheet range sends only the octaves it covers.
+  microphone with a narrower datasheet range sends only the octaves it covers. The range follows
+  from the board type, fixed here, no option: the IM73D122 (PDM) board octaves 0–10; the ES8311
+  boards octaves 1–9 (31.5 Hz–8 kHz, today's range: their microphone's datasheet is not read), and
+  the same for any other microphone until its datasheet is. Octaves a board does not send stay `null`
+  in its `_reverberation_bands`.
 - **Event:** a band held for at least 300 ms (within 3 dB) then falling at least 20 dB within 2 s, the
   fall ending at least 10 dB above the band's background (type 4). The fit, least squares on the dB
   envelope: **EDT** (0 to −10 dB) and **T20** (−5 to −25 dB, when the range allows), each as
