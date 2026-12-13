@@ -69,9 +69,9 @@
     },
     {
       "id": "floorplan",
-      "version": "0.7.0",
-      "tag": "floorplan/0.7.0",
-      "commit": "d62fe7f1d816d65f0ec498b8a43aa18555628dd2",
+      "version": "0.8.0",
+      "tag": "floorplan/0.8.0",
+      "commit": "26b1f69cf5a6c81a72707b0566234c28b2698e5b",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ]
