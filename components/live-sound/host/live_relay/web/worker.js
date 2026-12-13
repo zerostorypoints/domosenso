@@ -13,9 +13,22 @@ const slots = new Map();
 
 const epochNow = () => performance.timeOrigin + performance.now();
 
+function retry() {
+  if (closed) return;
+  clearTimeout(timer);
+  timer = setTimeout(connect, delay);
+  delay = Math.min(delay * 2, 8000);
+}
+
 function connect() {
   if (closed) return;
-  ws = new WebSocket(url);
+  try {
+    ws = new WebSocket(url);
+  } catch {
+    ws = null; // a bad URL or a blocked origin throws at once: try again later
+    retry();
+    return;
+  }
   ws.binaryType = "arraybuffer";
   ws.onopen = () => { delay = 500; postMessage({ open: true }); };
   ws.onmessage = (e) => {
@@ -29,16 +42,14 @@ function connect() {
   ws.onclose = () => {
     ws = null;
     postMessage({ open: false });
-    if (closed) return;
-    timer = setTimeout(connect, delay);
-    delay = Math.min(delay * 2, 8000);
+    retry();
   };
   ws.onerror = () => { try { ws.close(); } catch { /* already closing */ } };
 }
 
 onmessage = (e) => {
   const d = e.data;
-  if (d.url) { url = d.url; closed = false; connect(); }
+  if (d.url) { url = d.url; closed = false; delay = 500; clearTimeout(timer); connect(); }
   else if (d.tick) {
     const out = [...slots.values()];
     slots.clear();

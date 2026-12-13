@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { decodeMessage, decodeDecay, Latest, StepGrouper, payloadView } from "./live-core.js";
+import { decodeMessage, decodeDecay, decayEvent, Latest, StepGrouper, payloadView } from "./live-core.js";
 
 const dir = new URL("../../../../../tests/fixtures/live_frame/", import.meta.url);
 const vectors = (f) => JSON.parse(readFileSync(new URL(f, dir), "utf8"));
@@ -130,14 +130,16 @@ function clock() {
 }
 const t2 = (grid, mac) => decodeMessage(relay(frameHex(2, grid, 1, "0102"), { mac: [0, 0, 0, 0, 0, mac] }));
 
+function prime(g, c) { // learn the three boards, then forget the first step
+  g.put(t2(100, 1)); g.put(t2(100, 2)); g.put(t2(100, 3));
+  c.advance(60);
+}
+
 test("type 2: three boards of one step give one callback with three entries", () => {
   const c = clock(); const got = [];
   const g = new StepGrouper((grid, f) => got.push([grid, f]), c);
-  g.put(t2(100, 1)); g.put(t2(100, 2)); g.put(t2(100, 3));
-  // first step: only the boards seen so far are expected, so it may fire early; run a second
-  // step to prove the full set (all three seen) fires once, on the third frame
+  prime(g, c);
   got.length = 0;
-  c.advance(20);
   g.put(t2(104, 1)); g.put(t2(104, 2));
   assert.equal(got.length, 0);
   g.put(t2(104, 3));
@@ -152,9 +154,8 @@ test("type 2: three boards of one step give one callback with three entries", ()
 test("type 2: a missing board fires after 60 ms with two", () => {
   const c = clock(); const got = [];
   const g = new StepGrouper((grid, f) => got.push(f), c);
-  g.put(t2(100, 1)); g.put(t2(100, 2)); g.put(t2(100, 3));
+  prime(g, c);
   got.length = 0;
-  c.advance(20);
   g.put(t2(104, 1)); g.put(t2(104, 2));
   c.advance(59);
   assert.equal(got.length, 0);
@@ -165,16 +166,72 @@ test("type 2: a missing board fires after 60 ms with two", () => {
   assert.equal(got.length, 1);
 });
 
-test("type 2: a board silent for 2 s is no longer waited for; no clock is ignored", () => {
+test("type 2 cold start: the first frame waits the 60 ms, it does not fire alone", () => {
   const c = clock(); const got = [];
   const g = new StepGrouper((grid, f) => got.push(f), c);
+  g.put(t2(100, 1));
+  assert.equal(got.length, 0);
+  c.advance(59);
+  assert.equal(got.length, 0);
+  c.advance(1);
+  assert.equal(got.length, 1);
+  assert.equal(got[0].size, 1);
+});
+
+test("type 2: a board silent for 2 s is no longer waited for", () => {
+  const c = clock(); const got = [];
+  const g = new StepGrouper((grid, f) => got.push([grid, f]), c);
   g.put(t2(100, 1)); g.put(t2(100, 2));
+  assert.equal(got.length, 1); // both boards of the first step
   c.advance(2500);
   g.put(t2(104, 1));
-  g.put(t2(104, 2)); // 1 expired from seen? 1 was refreshed at 2500, 2 refreshes now
-  assert.equal(got.length >= 1, true);
-  const n = got.length;
+  assert.equal(got.length, 2); // at once, no 60 ms wait
+  assert.equal(got[1][0], 104n);
+  assert.equal(got[1][1].size, 1);
+});
+
+test("type 2: no clock (grid -1) is ignored", () => {
+  const c = clock(); const got = [];
+  const g = new StepGrouper((grid, f) => got.push(f), c);
   g.put(t2(-1, 1));
   c.advance(100);
-  assert.equal(got.length, n);
+  assert.equal(got.length, 0);
+});
+
+test("type 2: a clock reset (grid jumps back) is accepted after the reset", () => {
+  const c = clock(); const got = [];
+  const g = new StepGrouper((grid) => got.push(grid), c);
+  g.put(t2(100000, 1)); c.advance(60);
+  g.put(t2(100004, 1)); // not cold: fires at once
+  assert.deepEqual(got, [100000n, 100004n]);
+  g.put(t2(100004 - 64, 1)); // 64 behind: still just late, ignored
+  c.advance(100);
+  assert.equal(got.length, 2);
+  g.put(t2(10, 1)); // far behind: a reset
+  c.advance(60);
+  assert.deepEqual(got.slice(2), [10n]);
+  g.put(t2(14, 1));
+  assert.equal(got.at(-1), 14n);
+});
+
+test("type 2: one bogus far-future grid silences nothing for long", () => {
+  const c = clock(); const got = [];
+  const g = new StepGrouper((grid) => got.push(grid), c);
+  g.put(t2(100, 1)); c.advance(60);
+  g.put(t2(104, 1));
+  g.put(t2(9_000_000_000, 1)); // the bogus one is emitted (it cannot be told from a real jump)
+  g.put(t2(108, 1)); // the next real frame is "behind" it: reset, accepted after the wait
+  c.advance(60);
+  assert.deepEqual(got.slice(-2), [9_000_000_000n, 108n]);
+  g.put(t2(112, 1));
+  assert.equal(got.at(-1), 112n);
+});
+
+test("type 3: two events are two callbacks, each with its own frame", () => {
+  const mk = (grid, seq, payload) => decodeMessage(relay(frameHex(3, grid, seq, payload)));
+  const a = decayEvent(mk(200, 1, "0a")), b = decayEvent(mk(200, 2, "0b"));
+  assert.equal(a[0], 200n);
+  assert.equal(a[1].size, 1);
+  assert.equal(a[1].get("aa:bb:cc:00:00:01").getUint8(0), 0x0a);
+  assert.equal(b[1].get("aa:bb:cc:00:00:01").getUint8(0), 0x0b);
 });

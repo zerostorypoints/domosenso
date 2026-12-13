@@ -9,6 +9,7 @@ export const STALE_MS = 150;
 export const DOWN_MS = 1000;
 export const GROUP_WAIT_MS = 60;
 export const SEEN_WINDOW_MS = 2000;
+export const REGRESSION_STEPS = 64;
 
 const BANDS = 31;
 const ONSETS = 16;
@@ -129,9 +130,22 @@ export class StepGrouper {
     this._done = -Infinity;
   }
 
+  /** Forget everything: after a clock reset (grid jumped back) or at a bogus far-future grid. */
+  _reset() {
+    for (const s of this._steps.values()) this._clear(s.timer);
+    this._steps.clear();
+    this._seen.clear();
+    this._done = -Infinity;
+  }
+
   put(msg) {
     if (msg.grid < 0) return;
+    // A grid more than 64 steps (~1.4 s) behind the last emitted one is a clock reset (gateway or
+    // AP reboot), not a late frame. The same rule heals a single bogus far-future grid: that frame
+    // is emitted, and the next real frame is "behind" it and resets.
+    if (msg.grid < this._done - REGRESSION_STEPS) this._reset();
     const now = this._now();
+    const cold = this._seen.size === 0; // nothing known about the boards: wait out the 60 ms
     this._seen.set(msg.mac, now); // a late frame still tells that its board is alive
     if (msg.grid <= this._done) return;
     let s = this._steps.get(msg.grid);
@@ -141,6 +155,7 @@ export class StepGrouper {
       this._steps.set(msg.grid, s);
     }
     s.frames.set(msg.mac, payloadView(msg));
+    if (cold) return;
     for (const [mac, t] of this._seen) {
       if (now - t > SEEN_WINDOW_MS) this._seen.delete(mac);
       else if (!s.frames.has(mac)) return;

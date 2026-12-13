@@ -8,6 +8,9 @@ import { Latest, StepGrouper, decayEvent, decodeMessage } from "./live-core.js";
 const epochNow = () => performance.timeOrigin + performance.now();
 
 /**
+ * Returns at once; the feed connects in the background. Until the first frame arrives (the relay
+ * may boot after the page) `status()` is "down" and `latest()` is null, so a card shows Home
+ * Assistant data. Fetching worker.js and the WebSocket both retry with back-off 0.5 -> 8 s.
  * @param {string} baseUrl the relay's origin, e.g. "http://host:8124"
  * @returns {Promise<{latest(mac: string, type?: number): object|null,
  *   status(): "live"|"stale"|"down",
@@ -16,27 +19,22 @@ const epochNow = () => performance.timeOrigin + performance.now();
  */
 export async function openLiveFeed(baseUrl) {
   const base = baseUrl.replace(/\/+$/, "");
-  const res = await fetch(`${base}/worker.js`);
-  if (!res.ok) throw new Error(`live feed: worker.js ${res.status}`);
-  const blobUrl = URL.createObjectURL(new Blob([await res.text()], { type: "text/javascript" }));
-  const worker = new Worker(blobUrl);
-  URL.revokeObjectURL(blobUrl);
-
   const latest = new Latest();
   const subs = { 2: new Set(), 3: new Set() };
   const decay = new Set();
-  const grouper = new StepGrouper((grid, frames) => {
-    for (const cb of [...subs[2]]) cb(grid, frames);
-  });
+  let worker = null;
   let rafId = 0;
+  let retryTimer = null;
+  let closed = false;
 
   const fire = (set, ...args) => {
     for (const cb of [...set]) {
       try { cb(...args); } catch (err) { console.error("live feed callback", err); }
     }
   };
+  const grouper = new StepGrouper((grid, frames) => fire(subs[2], grid, frames));
 
-  worker.onmessage = (e) => {
+  const onWorker = (e) => {
     const d = e.data;
     if (!d.msg) return; // {open} is for diagnostics only
     const msg = decodeMessage(d.msg);
@@ -52,8 +50,30 @@ export async function openLiveFeed(baseUrl) {
     worker.postMessage({ tick: true });
     rafId = requestAnimationFrame(tick);
   };
-  rafId = requestAnimationFrame(tick);
-  worker.postMessage({ url: `${base.replace(/^http/, "ws")}/live` });
+
+  let delay = 500;
+  async function start() {
+    if (closed) return;
+    let text;
+    try {
+      const res = await fetch(`${base}/worker.js`);
+      if (!res.ok) throw new Error(`worker.js ${res.status}`);
+      text = await res.text();
+    } catch {
+      if (closed) return;
+      retryTimer = setTimeout(start, delay);
+      delay = Math.min(delay * 2, 8000);
+      return;
+    }
+    if (closed) return;
+    const blobUrl = URL.createObjectURL(new Blob([text], { type: "text/javascript" }));
+    worker = new Worker(blobUrl);
+    URL.revokeObjectURL(blobUrl);
+    worker.onmessage = onWorker;
+    rafId = requestAnimationFrame(tick);
+    worker.postMessage({ url: `${base.replace(/^http/, "ws")}/live` });
+  }
+  start();
 
   const sub = (set, cb) => { set.add(cb); return () => set.delete(cb); };
   return {
@@ -65,9 +85,10 @@ export async function openLiveFeed(baseUrl) {
     },
     onDecay: (cb) => sub(decay, cb),
     close() {
+      closed = true;
+      clearTimeout(retryTimer);
       cancelAnimationFrame(rafId);
-      worker.postMessage({ close: true });
-      worker.terminate();
+      if (worker) { worker.postMessage({ close: true }); worker.terminate(); }
       subs[2].clear(); subs[3].clear(); decay.clear();
     },
   };
