@@ -591,8 +591,11 @@ Blind: no test signal; the board waits for the music to stop or a note to end.
 - **Event:** a band held for at least 300 ms (within 3 dB) then falling at least 20 dB within 2 s, the
   fall ending at least 10 dB above the band's own **noise floor**: per octave, an estimate that
   sustained music does not raise (the lowest per-second 10th percentile over the last 10 minutes,
-  allowed to rise at most 3 dB a minute), so the stop after a long passage counts. Type 4's broadband
-  L90 is no octave floor. The fit, least squares on the dB
+  allowed to rise at most 3 dB a minute), so the stop after a long passage counts. Two rejections
+  are accepted: a board that reboots during music starts with the music as its floor, so its first
+  stop is rejected; and after more than 10 minutes plus (music − noise)/3 minutes of music with no
+  quiet second, the floor has risen to the music and the stop is rejected. Type 4's broadband L90
+  is no octave floor. The fit, least squares on the dB
   envelope: **EDT** (0 to −10 dB, from the first frame below the hold) and **T20** (−5 to −25 dB, when the range allows), each as
   seconds to −60 dB, with the fit's r². Rejected when r² < 0.9 or the slope bends by more than 30 %
   between halves (a new note came in).

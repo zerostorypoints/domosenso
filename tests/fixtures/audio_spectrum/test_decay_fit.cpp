@@ -1,6 +1,8 @@
 // Host test of type 3, blind decay (SPEC-082 Amendment 3): the octave envelopes, the event rule,
 // the EDT/T20 fit, the noise floor, the filter-ringing floor, the Home Assistant statistics and the
-// frame (octaves only; kind 1 is reserved). With a path argument it also writes the shared type 3 vectors the browser parser decodes.
+// frame (the firmware sends octaves only; kind 1 is reserved, with one hand-built vector for
+// decoders). With a path argument it also writes the shared type 3 vectors the browser parser
+// decodes.
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -372,6 +374,25 @@ static void test_chain() {
                 0.9 * floor, below.size(), filter_rejects);
     CHECK(below.empty());
     if (j <= 3) CHECK(filter_rejects >= 1);  // the fit alone would have taken it
+    // At the floor itself and 2 % above it. Through the chain T20 and EDT read a few % short, so a
+    // true T60 within a few % of the floor may read under it and be rejected (measured: rejected at
+    // 1.0x in octaves 0-3 and at 1.02x in 0-2; 1.05x gives an event in all four). Either outcome is
+    // allowed; what is never allowed is an event under the floor or one off by more than 5 %.
+    if (j <= 3) {
+      for (const double k : {1.0, 1.02}) {
+        uint32_t rejects = 0;
+        const auto at = chain(f, k * floor, j, nullptr, Microphone::IM73D122, nullptr, &rejects);
+        std::printf("  octave %d T60 %.3f (%.2fx the floor): %zu event(s), %u rejected as filter ringing\n", j,
+                    k * floor, k, at.size(), rejects);
+        CHECK(at.size() <= 1);
+        if (at.empty()) {
+          CHECK(rejects >= 1);
+        } else {
+          CHECK(within(at[0].t20, k * floor, 0.05));
+          CHECK(at[0].t20 >= floor && at[0].edt >= floor);
+        }
+      }
+    }
   }
   // The octave filters at their centres: a steady tone reads its own RMS (sine: peak - 3 dB).
   float last[DECAY_OCTAVES];
@@ -550,6 +571,57 @@ static void test_queue() {
   CHECK(q.dropped() == 4);
   q.clear();
   CHECK(!q.take(got));
+
+  // The outbox: a refused send takes no sequence number, stays for the next frame, and is dropped
+  // after DecayOutbox::TRIES refusals, so the queue is never held.
+  DecayOutbox out;
+  std::vector<std::pair<int, uint16_t>> sent;  // (band, seq) of the frames that went out
+  bool radio = true;
+  auto send = [&](const DecayEvent &ev, uint16_t seq) {
+    if (radio) sent.push_back({ev.band, seq});
+    return radio;
+  };
+  for (int b : {1, 2}) {
+    e.band = (int16_t) b;
+    out.put(e);
+  }
+  out.send(send);
+  CHECK(sent.size() == 2 && sent[0] == std::make_pair(1, (uint16_t) 0) && sent[1] == std::make_pair(2, (uint16_t) 1));
+  // The radio refuses event 3 twice, then takes it: it goes out with the next number.
+  e.band = 3;
+  out.put(e);
+  e.band = 4;
+  out.put(e);
+  radio = false;
+  out.send(send);
+  out.send(send);
+  CHECK(sent.size() == 2 && out.seq() == 2);
+  radio = true;
+  out.send(send);
+  CHECK(sent.size() == 4 && sent[2] == std::make_pair(3, (uint16_t) 2) && sent[3] == std::make_pair(4, (uint16_t) 3));
+  CHECK(out.given_up() == 0);
+  // Refused on every frame: after TRIES frames the event is dropped and the next one is tried.
+  e.band = 5;
+  out.put(e);
+  e.band = 6;
+  out.put(e);
+  radio = false;
+  for (int i = 0; i < DecayOutbox::TRIES; i++) out.send(send);
+  CHECK(out.given_up() == 1 && out.seq() == 4);
+  radio = true;
+  out.send(send);
+  CHECK(sent.size() == 5 && sent[4] == std::make_pair(6, (uint16_t) 4));
+  // clear() (the live path went down) also forgets the tries.
+  e.band = 7;
+  out.put(e);
+  radio = false;
+  out.send(send);
+  out.send(send);
+  out.clear();
+  out.put(e);
+  out.send(send);
+  out.send(send);
+  CHECK(out.given_up() == 1);  // two tries since the clear, not four
 }
 
 // ---- Home Assistant statistics ------------------------------------------------------------------
@@ -681,7 +753,7 @@ static void test_frame() {
 
 static void write_vectors(const char *path) {
   struct V { uint16_t seq; int64_t grid; uint32_t send_tsf; uint8_t flags; DecayEvent e; };
-  std::vector<V> v(3);
+  std::vector<V> v(4);
   v[0] = {7, 184723202, 2309737967u, 1, {}};
   v[0].e.band = 6;  // 1 kHz
   v[0].e.start_tsf = 3940760917333LL;
@@ -703,6 +775,16 @@ static void write_vectors(const char *path) {
   v[2].e.t20 = 0.8017f;
   v[2].e.r2 = 1.0f;
   v[2].e.range_db = 41.4f;
+  // Kind 1 (a type-2 bin) is reserved: the firmware never sends it. Built by hand so that a decoder
+  // proves it still reads one; marked "reserved" in the JSON.
+  v[3] = {301, 184723300, 4294967295u, 1, {}};
+  v[3].e.kind = 1;
+  v[3].e.band = 205;  // a type-2 bin index
+  v[3].e.start_tsf = 3940761134933LL;
+  v[3].e.edt = 0.7333f;
+  v[3].e.t20 = 0.8017f;
+  v[3].e.r2 = 1.0f;
+  v[3].e.range_db = 41.4f;
   std::FILE *f = std::fopen(path, "w");
   if (f == nullptr) { std::printf("FAIL cannot write %s\n", path); failures++; return; }
   std::fprintf(f, "[\n");
@@ -718,9 +800,10 @@ static void write_vectors(const char *path) {
                  (long long) d.grid, d.send_tsf, d.flags);
     std::fprintf(f,
                  "    \"kind\": %u, \"index\": %u, \"start_tsf_us\": %llu, \"edt_ms\": %u, \"t20_ms\": %u, "
-                 "\"r2\": %.17g, \"range_db\": %u}%s\n",
+                 "\"r2\": %.17g, \"range_db\": %u%s}%s\n",
                  d.kind, d.index, (unsigned long long) d.start_tsf_us, d.edt_ms, d.t20_ms, (double) d.r2 / 255.0,
-                 d.range_db, i + 1 < v.size() ? "," : "");
+                 d.range_db, d.kind == 1 ? ",\n    \"reserved\": \"decoder test only\"" : "",
+                 i + 1 < v.size() ? "," : "");
   }
   std::fprintf(f, "]\n");
   std::fclose(f);

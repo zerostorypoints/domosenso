@@ -704,7 +704,7 @@ LAeq values, hum from the type-2 spectra, and the clipped samples. Type 4's loud
 ending the second; a field without a value (hum before the first type-2 window) reads −32768, and
 silence or anything out of range is clamped to ±32767 (dB × 10). Type 4 carries them in dB SPL by
 the offset it says it used. Home Assistant gets the slow view every 10 s (the table above). Type 3
-keeps its per-octave backgrounds: L90 is broadband and A-weighted, too high a floor for most
+keeps its own per-octave noise floor: L90 is broadband and A-weighted, too high a floor for most
 octaves.
 
 **Cost.** Spectrum load now also counts the decimator, the decay envelopes and the levels, which

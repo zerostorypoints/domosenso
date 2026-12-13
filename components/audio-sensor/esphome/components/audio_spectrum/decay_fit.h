@@ -571,6 +571,49 @@ class DecayQueue {
   uint32_t dropped_{0};
 };
 
+// Type 3's events on their way to the radio (SPEC-082 Amendment 3). send() goes through them oldest
+// first, one try each per frame, while the radio takes them. Only a frame that went out takes a
+// sequence number, so a gap at the receiver is a frame lost on the air, not a refusal. An event the
+// radio refuses TRIES times (one try per frame) is dropped, so a radio that keeps refusing never
+// holds the queue. clear() while the live path is down.
+class DecayOutbox {
+ public:
+  static constexpr int TRIES = 3;
+
+  void put(const DecayEvent &e) { this->q_.put(e); }
+  void clear() {
+    this->q_.clear();
+    this->tries_ = 0;
+  }
+  // send(event, seq) -> whether the radio took the frame.
+  template<typename Send> void send(Send &&send) {
+    DecayEvent e;
+    while (this->q_.peek(e)) {
+      if (send(e, this->seq_)) {
+        this->seq_++;
+        this->tries_ = 0;
+        this->q_.pop();
+        continue;
+      }
+      if (++this->tries_ >= TRIES) {
+        this->q_.pop();
+        this->tries_ = 0;
+        this->given_up_++;
+      }
+      return;
+    }
+  }
+  uint16_t seq() const { return this->seq_; }
+  uint32_t given_up() const { return this->given_up_; }  // refused TRIES times, dropped
+  uint32_t dropped() const { return this->q_.dropped(); }  // the queue was full
+
+ private:
+  DecayQueue q_;
+  uint16_t seq_{0};
+  uint8_t tries_{0};
+  uint32_t given_up_{0};
+};
+
 // The octave events. push_envelope takes each band's 10 ms frames in order (tsf_us: the frame's
 // end in TSF µs, 0 without a clock); take() hands the events found, oldest first.
 class DecayDetector {

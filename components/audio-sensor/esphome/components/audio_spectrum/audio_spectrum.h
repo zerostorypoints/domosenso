@@ -99,7 +99,7 @@ class AudioSpectrumComponent : public Component {
   void process_fine_(int64_t steps);
   // Type 3: the decays found since the last frame, after type 1 and 2 (SPEC-084).
   void send_decays_(int64_t steps);
-  bool send_decay_(const bands::DecayEvent &e, int64_t steps);
+  bool send_decay_(const bands::DecayEvent &e, uint16_t seq, int64_t steps);
   // Type 4: once a second, after types 1-3; the 10 s values for Home Assistant.
   void process_levels_(int64_t steps);
   void publish_levels_();
@@ -149,7 +149,7 @@ class AudioSpectrumComponent : public Component {
   std::atomic<uint32_t> live_refused_{0};
   uint16_t live_seq_type1_{0};       // the worker's own; seq counts per type (SPEC-084 section 1)
   uint16_t live_seq_type2_{0};
-  uint16_t live_seq_type3_{0};
+  // type 3's is decay_out_'s: only a frame that went out takes one
   uint16_t live_seq_type4_{0};
 
   std::unique_ptr<ring_buffer::RingBuffer> ring_buffer_;
@@ -186,12 +186,13 @@ class AudioSpectrumComponent : public Component {
   uint64_t feed_us_{0};           // the decimator's and the envelopes' time since the last frame
 
   // Blind decay (type 3), the worker's own; PSRAM. Runs with a gateway or a reverberation sensor,
-  // the octaves of range_ (octaves only, no per-bin decays). decay_unsent_: events the radio
-  // refused, sent with the next frame.
+  // the octaves of range_ (octaves only, no per-bin decays). decay_out_: the events on their way to
+  // the radio, with type 3's sequence number; a refused one is tried with the next frames, a few
+  // times at most.
   bool decay_enabled_{false};
   bands::OctaveEnvelopes *envelopes_{nullptr};
   bands::DecayDetector *decay_{nullptr};
-  bands::DecayQueue decay_unsent_;
+  bands::DecayOutbox decay_out_;
   uint8_t decay_frame_[bands::LIVE_TYPE3]{};
 
   // Levels and background (type 4), the worker's own. Run with a gateway or any of their sensors;

@@ -295,10 +295,12 @@ void AudioSpectrumComponent::feed_fine_(const int16_t *samples, size_t count) {
   if (!this->fine_enabled_)
     return;
   const int64_t start = esp_timer_get_time();
-  // Type 3's envelope frames, each stamped with the TSF time of its last sample (0 without a clock).
-  auto envelope = [this](int band, float db, int64_t end_index) {
+  // Type 3's envelope frames, each stamped with the TSF time of the instant it stands for: the
+  // sample index OctaveEnvelopes hands over, the frame's end less the octave's delay (0 without a
+  // clock).
+  auto envelope = [this](int band, float db, int64_t stamped_index) {
     const int64_t tsf =
-        this->worker_clock_.valid ? (int64_t) std::llround(this->worker_clock_.tsf_at(end_index)) : 0;
+        this->worker_clock_.valid ? (int64_t) std::llround(this->worker_clock_.tsf_at(stamped_index)) : 0;
     this->decay_->push_envelope(band, db, tsf);
   };
   while (count > 0) {
@@ -394,8 +396,9 @@ void AudioSpectrumComponent::process_fine_(int64_t steps) {
 }
 
 // SPEC-082 Amendment 3, type 3 (octaves only). steps: this frame's end in grid steps, -1 without a
-// clock; the header's grid, as for the other types. An event the radio refuses (no buffer) stays
-// queued and goes with the next frame; while the live path is down nothing is kept.
+// clock; the header's grid, as for the other types. An event the radio refuses stays queued and is
+// tried again with the next frames, up to DecayOutbox::TRIES, then dropped; a refused frame takes no
+// sequence number. While the live path is down nothing is kept.
 void AudioSpectrumComponent::send_decays_(int64_t steps) {
   const bool live = this->live_ready_.load();
   bands::DecayEvent e;
@@ -405,22 +408,19 @@ void AudioSpectrumComponent::send_decays_(int64_t steps) {
       this->reverb_stats_->add(e);
     }
     if (live)
-      this->decay_unsent_.put(e);
+      this->decay_out_.put(e);
   }
   if (!live) {
-    this->decay_unsent_.clear();
+    this->decay_out_.clear();
     return;
   }
-  while (this->decay_unsent_.peek(e)) {
-    if (!this->send_decay_(e, steps))
-      break;
-    this->decay_unsent_.pop();
-  }
+  this->decay_out_.send(
+      [this, steps](const bands::DecayEvent &ev, uint16_t seq) { return this->send_decay_(ev, seq, steps); });
 }
 
-bool AudioSpectrumComponent::send_decay_(const bands::DecayEvent &e, int64_t steps) {
+bool AudioSpectrumComponent::send_decay_(const bands::DecayEvent &e, uint16_t seq, int64_t steps) {
   const uint32_t send_tsf = (uint32_t) esp_wifi_get_tsf_time(WIFI_IF_STA);
-  bands::encode_live_header(this->decay_frame_, 3, this->live_seq_type3_++, steps, send_tsf, steps >= 0 ? 0x01 : 0x00);
+  bands::encode_live_header(this->decay_frame_, 3, seq, steps, send_tsf, steps >= 0 ? 0x01 : 0x00);
   const size_t len = bands::encode_decay(this->decay_frame_, e);
   return this->live_send_(this->decay_frame_, len);
 }

@@ -87,7 +87,7 @@ def test_decay_fit(tmp_path):
     vectors = FIXTURES.parent / "live_frame" / "vectors_type3.json"
     _build_and_run(tmp_path, FIXTURES / "test_decay_fit.cpp", [vectors])
     frames = json.loads(vectors.read_text())
-    assert len(frames) == 3
+    assert len(frames) == 4
     for f in frames:
         raw = bytes.fromhex(f["hex"])
         assert len(raw) == 35 and raw[:4] == b"DS\x01\x03"
@@ -99,11 +99,14 @@ def test_decay_fit(tmp_path):
         assert int.from_bytes(raw[31:33], "little") == f["t20_ms"]
         assert abs(raw[33] / 255 - f["r2"]) < 1e-12
         assert raw[34] == f["range_db"]
-    # Octaves only: kind 1 (a type-2 bin) is reserved, no board sends it (SPEC-082 Amendment 3).
-    assert [f["kind"] for f in frames] == [0, 0, 0]
+    # The firmware sends octaves only: kind 1 (a type-2 bin) is reserved, no board sends it
+    # (SPEC-082 Amendment 3). The last vector is one, built by hand for decoders and marked so.
+    assert [f["kind"] for f in frames] == [0, 0, 0, 1]
+    assert [f.get("reserved") for f in frames] == [None, None, None, "decoder test only"]
     assert frames[1]["t20_ms"] == 0 and frames[1]["grid"] == -1 and frames[1]["start_tsf_us"] == 0
     # Octave index 0-10 is 16 Hz-16 kHz (6 = 1 kHz; 0 and 10 only from the IM73D122 board).
-    assert [f["index"] for f in frames] == [6, 0, 10]
+    assert [f["index"] for f in frames[:3]] == [6, 0, 10]
+    assert frames[3]["index"] == 205
 
 
 @pytest.mark.skipif(shutil.which("c++") is None, reason="needs a C++ compiler")
