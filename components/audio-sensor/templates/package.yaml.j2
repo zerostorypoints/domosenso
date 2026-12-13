@@ -616,16 +616,17 @@ script:
 [%- if boards %]
 
 # Forwards the spectrum rate to the board the music source select holds, the same map as the aliases.
-# `fast` costs Wi-Fi airtime and the board's CPU, so it applies only while someone watches; 10 s after
-# the last view leaves, the board goes back to normal (a quick page flip keeps it fast). Any change of
-# a board's select re-applies the profile: its coming back online (an offline board cannot take the
-# option), its own 60 min timeout from fast to normal while someone still watches, a change made on
+# The choice holds as it is, `fast` included: it costs Wi-Fi airtime and the board's CPU, but it is the
+# owner's to make (2026-12-13: fast only while a view watched could not be chosen at all). A watched
+# sound map puts the board on `fast` whatever the choice; 10 s after it leaves, the choice is back. Any
+# change of a board's select re-applies the profile: its coming back online (an offline board cannot
+# take the option), its own 60 min timeout from fast to normal, a change made on
 # the board (HA owns the profile). Setting the option it already has changes no state, so no loop.
 # HA's start re-applies too. A source change sets the board it leaves to normal.
 automation:
   - id: audio_sensor_music_spectrum_rate
     alias: Audio sensor music spectrum rate
-    description: Set the music board's Spectrum rate to the chosen profile, fast only while watching.
+    description: Set the music board's Spectrum rate to the chosen profile, fast while a sound map is watched.
     mode: queued
     triggers:
       - trigger: state
@@ -676,8 +677,7 @@ automation:
           option: >-
             {% set choice = states('input_select.audio_sensor_music_spectrum_rate') %}
             {% if is_state('input_boolean.audio_sensor_map_watching', 'on') %}fast
-            {%- elif choice == 'fast' %}{{ 'fast' if is_state('input_boolean.audio_sensor_music_watching', 'on') else 'normal' }}
-            {%- elif choice == 'eco' %}eco{% else %}normal{% endif %}
+            {%- elif choice in ['fast', 'eco'] %}{{ choice }}{% else %}normal{% endif %}
       - if:
           - condition: template
             value_template: >-

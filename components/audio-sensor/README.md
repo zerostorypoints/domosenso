@@ -555,9 +555,9 @@ one state change and one alias render in Home Assistant, and one websocket messa
 dashboard; the recorder excludes the spectrum in every profile. The
 package adds the choice `input_select.audio_sensor_music_spectrum_rate` (a fresh one starts on
 `normal`, its first option; a state that is no option reads as `normal`) and the flag `input_boolean.audio_sensor_music_watching`. Its automation sets
-the selected board's select to the choice, but `fast` only while the flag is on and back to `normal`
-10 s after it turns off, so a board is fast only while someone looks. The Ramka sets the flag
-while its music view shows. The automation re-applies the profile when Home Assistant starts, when
+the selected board's select to the choice as it is, `fast` included (until 2026-12-13 `fast` held only
+while the flag was on, which left no way to choose it by hand). The Ramka sets the flag while its music
+view shows. The automation re-applies the profile when Home Assistant starts, when
 the music source changes (the board it leaves goes back to `normal`), and on any change of a
 board's select: a board coming back online, a change made on the board, and the board's own
 safety, which drops `fast` to `normal` after an hour.
