@@ -785,8 +785,8 @@ without it, nothing.
   (SPEC-080). `corner-taps-card`'s `zone` (`{entity, states}`; the dashboard sets
   `input_select.<prefix>_mode` / `[ambient]`) turns it on: `--ramka-zone-h: 48px` on the document root,
   48 px more top padding on the view in the same frame, and the first section floated out of the grid. Each
-  ambient screen's flexible card subtracts `var(--ramka-zone-h, 0px)`, so the screens begin at 56 px and
-  end 8 px above the bottom. The zone holds no control, reading or label of the page; the photo layer
+  ambient screen's flexible card subtracts `var(--ramka-zone-h, 0px)` (Climate shares it: its rooms and
+  its two charts give up 24 px each), so the screens begin at 56 px and end 8 px above the bottom. The zone holds no control, reading or label of the page; the photo layer
   and the HiFiSync view still fill the screen. Its left half shows a quiet title (18 px, grey, one
   line, taps pass through) that the screen's card publishes (`cards/lib/ramka-zone.js`, key
   `zone_title`): the date on Climate (`clock-weather-card`, whose own date line goes), the room on Air
@@ -794,8 +794,9 @@ without it, nothing.
   keeps only its dots); Status, Photos and the music screens have none. The calendar, the controls, the
   preview's frames and a dashboard whose `corner-taps-card` has no `zone` are as before. Outside kiosk
   mode (Home Assistant's header, a docked sidebar) the title, the pill and the weather banner follow the
-  view's box, which `corner-taps-card` measures when the zone turns on and on resize
-  (`--ramka-zone-x`, `-y`, `-w`, `-r`).
+  view's box, which `corner-taps-card` measures when the zone turns on, on resize and on navigation
+  (`--ramka-zone-x`, `-y`, `-w`, `-r`). In the HiFiSync view the page name follows the product name in
+  the zone's left half ("HiFiSync · System") and never moves; without the zone its header is as before.
 - The pill sits in the zone's right half: 40 px high, 4 px from the top and 16 px from the right edge,
   its text 20 px, its touch target the zone's 48 px. It shows only on the ambient pages and the button
   (also top right) only on the controls, so they never meet. A long text grows it leftwards, at most half
@@ -803,14 +804,16 @@ without it, nothing.
   it shows (several notices: the highest among them), as the banner and the centre's chip do. A home
   that sets `corner-taps-card`'s optional `right` (a top-right target leaving the kiosk dashboard; the
   Ramka's own dashboard sets none) has that 72 px target over the pill's right end: a tap there leaves
-  the dashboard instead of opening the centre. The notice banner (72 px) covers the zone.
+  the dashboard instead of opening the centre. The notice banner (72 px) covers the zone; while it shows
+  the zone's title and the weather banner are hidden (outside kiosk mode the banner would not reach them).
 - Several notices that are all `info` read "N notices" under the info icon, not "N alerts" under the
   warning triangle.
 - While the pill shows, its box is published to the page as `--ramka-notice-pill-w` (how far from the
   screen's right edge it reaches, with a 12 px gap) and `--ramka-notice-pill-h` (its bottom edge and the
   gap) on the document root; both are absent otherwise. They are measured again whenever the pill's box
-  changes size, and each change raises the window event `domosenso-notice-pill`. The music view's
-  HiFiSync header reads the width and keeps its page name left of the pill.
+  changes size, and each change raises the window event `domosenso-notice-pill`. Without the zone the
+  music view's HiFiSync header reads the width and keeps its page name left of the pill; with the zone
+  nothing in the catalog reads them.
 - The pill and the banner are opaque black, so a page title or the music view's logo under them does not
   show through. The button is always compact (44 px, the bell with the count as a badge), with or without
   the weather warnings button beside it; its accessible name says "Notices" and the count. In the centre
@@ -855,7 +858,8 @@ without it, nothing.
   banner draws nothing, the warnings button is hidden, the warnings list opens only from a weather
   notice's Details in the centre, and `input_select.<prefix>_weather_banner` has no effect. Without a
   `weather` entry both stay beside the notices card: the weather banner in the zone's left half (4 px
-  from the top, 40 px high, after the zone's title, at least its icon wide; the notice banner covers it),
+  from the top, 40 px high, after the zone's title, which is then capped at 40 % of the half; hidden while
+  the notice banner shows),
   the warnings
   button left of the notices button; without the hub both are as before, the banner in the zone where
   there is one.

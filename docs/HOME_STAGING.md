@@ -229,7 +229,8 @@ ambient states the ambient top zone is on, as `corner-taps-card` sets it), each 
 - `classic-alarm-outage`: the full screen kept through a hub outage over the music view, saying the data
   is out of date, without Show;
 - `classic-beside`, `classic-beside-banner`, `classic-beside-controls`: without the hub's weather
-  notices, the weather banner in the zone's left half (4 px down, 40 px high, after the title)
+  notices, the weather banner in the zone's left half (4 px down, 40 px high; the title and the banner in
+  one row are checked by the zone cases with the real `corner-taps-card`)
   beside the pill, under the notice banner, the weather button beside the notices button (compact, as in
   every state);
 - `classic-legacy`: no hub, the weather banner in the zone, no notice layer.
@@ -242,8 +243,8 @@ pill covers the page's title stand-in (hit-tested at its centre) or shows on the
 banner does not cover that title; in `classic-beside`, with both texts set to their longest for the
 check (the screenshot keeps the scene's own), the pill and the weather banner overlap or stand less than
 16 px apart, or the pill does not end 16 px from the right edge; the weather banner is not 4 px down and
-40 px high in the zone, does not hold its left half or meets the title, or the title is gone; in `classic-beside-banner` the notice banner does
-not cover it; the pill's face or the notice banner is not opaque (the page's title stand-in, and in the music states the music
+40 px high in the zone or does not hold its left half; in `classic-beside-banner` the weather banner shows
+under the notice banner; the pill's face or the notice banner is not opaque (the page's title stand-in, and in the music states the music
 view's logo, sit under them); the notices button is not 44 px wide; the centre is not opaque, a line of
 it rests in the bottom 72 px at rest or once scrolled to its end, its Close is not topmost at rest and
 at the end, or its scroll cue is shown at the end or missing at rest while the list scrolls; a body layer is
@@ -269,12 +270,14 @@ a third page, `components/ramka/cards/testing/zone-pages-harness.html`, at the s
 (`--only zone`): a stand-in for Home Assistant's sections view with the dashboard's gestures section (the
 real `weather-banner-card`, `notices-card` and `corner-taps-card` with `zone`) and each ambient screen's
 sections at their template heights, the real `clock-weather-card` (Climate, with `zone_title`, and the
-music page's clock), `air-card`, `plants-card`, `status-card`, `photo-frame-card`, `now-playing-card`
-and the HiFiSync view over the music page (`music`); pages `climate`, `air`, `plants`, `status`,
+music page's clock), `rooms-card` (seven rooms in five columns), `air-card`, `plants-card`,
+`status-card`, `photo-frame-card`, `now-playing-card` (with the source row when a notice shows) and the
+HiFiSync view over the music page (`music`); pages `climate`, `air`, `plants`, `status`,
 `photos`, `now-playing`, `music` with no notice (`none`), one (`one`) and the longest (`long`); `climate`
 and `plants` without the hub (`legacy`), `air` and `plants` with the legacy weather banner and the longest
 title (`weather`), `air` and `plants` with Home Assistant's header (56 px) and a docked sidebar (256 px)
-stand-ins, the weather banner beside the longest pill (`header`),
+stand-ins, the weather banner beside the longest pill (`header`), the same with a notice banner up
+(`air-header-banner`), the HiFiSync view with the weather banner (`music-weather`),
 `calendar` and `controls`, and `climate` and `plants` with a gestures card without `zone` (`off`). Each
 scene loads with no notice, measures the page's boxes, lets the notice arrive and measures again. A case
 fails when `--ramka-zone-h` or the view's `data-ramka-zone` is on where the zone must not be or off where
@@ -286,16 +289,22 @@ edge in the right half, its touch target is not 48 px, or the longest is not at 
 and the pill meet; the weather banner is not 40 px high 4 px down in the left half, meets the title, or the
 title is gone; an element of a card with its own text, an icon or a control (through shadow roots; imagery
 excepted, the photo's caption included) lies in the zone; on `now-playing` a part of the playing track lies
-outside its card, over another or is cut off; or a HiFiSync header label lies under the pill. With the
+outside its card, over another or is cut off, or its last row ends less than the card's side padding above
+its bottom; with `weather` the banner keeps less than 150 px of its text; on `climate` (landscape, 1100 px
+and wider) the rooms' smallest text is below 12 px; on `music` the HiFiSync page name is not right after
+the product name in the left half or moves when the pill goes, or the weather banner lies on the logo, the
+name or the page name; under a notice banner the title or the weather banner shows; or a HiFiSync header
+label lies under the pill. With the
 header and the sidebar the zone's box is the view's: below and beside them. The figures go into `<meta name="ramka-zone">`.
 `zone-resize-{climate,air,plants,music}-{shrink,grow}` turn the viewport with the longest pill up,
 1280x800 to 800x1280 and back, in one Chrome driven over the DevTools protocol (a `--dump-dom` run renders
 no frames, so no ResizeObserver runs there), and check both sizes. Each DevTools step times out, each case
 has a deadline, and the runner kills its Chrome (profile `ramka-ng-cdp-*`) when a case ends and when it
 exits or is interrupted. Stand-ins: the sections view (its classes and padding, not Home Assistant's
-own), `ha-icon` and `ha-card` as above, blocks for the rooms, the charts, the mains, the agenda and the
+own), `ha-icon` and `ha-card` as above, blocks for the charts, the mains, the agenda and the
 tiles, the forecast subscription (four fixed days), a catalog icon as the album art and the photo, a
-one-photo index (`cards/testing/zone-photos-index.json`), the HiFiSync drawing (an empty box). The
+one-photo index (`cards/testing/zone-photos-index.json`), the HiFiSync drawing (an empty box) and its
+medallion (a ring). The
 stand-in view does not prove Home Assistant's own layout or the switch's timing; the staging scenes do.
 
 In a home's staging, before the pull request, one scene per ambient screen (Climate, Air, Plants,

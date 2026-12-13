@@ -80,19 +80,23 @@ taps pass through), in its right half the pill. The title comes from the screen'
 (`air-card`, `zone_title: <label>`, also for a single room with a label; its title row goes), on the
 Plants page "Plants · 2 / 3 · to tend: 1" (`plants-card`, `zone_title: Plants`; the strip keeps its
 dots, each plant's state and the page's place, and drops the page counter and the counts). The status,
-photo and music screens have no title; the photo layer and the HiFiSync view still fill the screen,
-and the HiFiSync header keeps its page name left of the pill (`--ramka-notice-pill-w`, which
-`notices-card` still publishes while the pill shows). The calendar, the controls, the preview dashboard's
+photo and music screens have no title; the photo layer and the HiFiSync view still fill the screen.
+In the HiFiSync view the page name now follows the product name in the zone's left half
+("HiFiSync · System") and no longer moves with the pill; the weather banner starts after it. Without the
+zone (Ramka NG, a dashboard without `zone`) its header is as before and keeps its page name left of the
+pill (`--ramka-notice-pill-w`, which `notices-card` still publishes while the pill shows). While the
+notice banner shows, the zone's title and the weather banner are hidden. The calendar, the controls, the preview dashboard's
 frames and a dashboard whose `corner-taps-card` has no `zone` are as before. Outside kiosk mode the
 title, the pill and the weather banner sit in the zone below Home Assistant's header and beside a docked
-sidebar (`corner-taps-card` measures the view's box when the zone turns on and on resize).
+sidebar (`corner-taps-card` measures the view's box when the zone turns on, on resize and on navigation).
 
 The flexible card's height before and after, at 1100x720 and 1280x800 (the classic dashboard in Home
 Assistant 2026.9, header hidden; the wind heading off):
 
 | Screen | Card | Before | After |
 | --- | --- | --- | --- |
-| Climate | `rooms-card` | 256 / 336 | 208 / 288 |
+| Climate | `rooms-card` | 256 / 336 | 232 / 312 |
+| Climate | the two charts (`line-style-card`) | 248 / 248 | 224 / 224 |
 | Air | `air-card` | 448 / 528 | 400 / 480 |
 | Plants | `plants-card` | 704 / 784 | 656 / 736 |
 | Status | `status-card` | 704 / 784 | 656 / 736 |
@@ -100,9 +104,14 @@ Assistant 2026.9, header hidden; the wind heading off):
 | Photos | `photo-frame-card` (the whole screen) | unchanged | unchanged |
 | Calendar | `agenda-card` | 704 / 784 | unchanged |
 
+`now-playing-card` keeps the side padding below its last row (the source row, or the volume row without
+one); its wave strip gives way first when the rows need more height than the card has.
+
 Before, each ambient screen began 32 px from the top and ran 24 px past the bottom; now it begins at
-56 px and ends 8 px above the bottom. The fixed cards keep their height (the Climate clock 184 px, the
-charts 248 px). With the awnings' wind heading up (56 px and its gap), the screens run 64 px past the
+56 px and ends 8 px above the bottom. On Climate the rooms and the charts share the zone, 24 px each, so
+the rooms' type shrinks by about 9 % instead of 21 % (the charts take `height:` with `rows: auto`, the
+inner `statistics-graph` keeps `rows: 4` and fills it; `line-style-card`'s new optional key `height`). The
+other fixed cards keep their height (the Climate clock 184 px). With the awnings' wind heading up (56 px and its gap), the screens run 64 px past the
 bottom, as the heading did before (88 px with the old 24). A home whose own card sits in the classic
 dashboard's ambient sections can subtract `var(--ramka-zone-h, 0px)` from its height. Nothing to do.
 
@@ -113,8 +122,8 @@ for `weather` (its producer is the hub's), the banner draws nothing and the warn
 the Details button of a weather notice raises the window event `domosenso-ramka-sheet`
 (`{sheet: "warnings"}`), and the warnings card opens its list on it, on the controls and outside
 `hide_when`. When the strings lack `weather`, both stay: the banner stays in the zone's left half (4 px
-from the top, 40 px high, its text 20 px, after the zone's title in what is left of the half, at least its
-icon wide; the title then keeps that room free, and the notice banner covers both), and the warnings button sits 72 px from the right edge, left of the notices button.
+from the top, 40 px high, its text 20 px, after the zone's title, which is then capped at 40 % of the
+half so the warning keeps the rest; hidden while the notice banner shows), and the warnings button sits 72 px from the right edge, left of the notices button.
 Without the zone the banner stays at 16 px, as before.
 
 The dashboard renders `custom:notices-card` once, in its first section, with the keys `notices`,
