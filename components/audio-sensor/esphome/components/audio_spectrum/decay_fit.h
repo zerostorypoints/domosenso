@@ -2,8 +2,9 @@
 // Type 3, blind decay (SPEC-082 Amendment 3): the board waits for the music to let go and fits the
 // fall. Std only, so the host test builds it unchanged.
 //
-// - Envelopes: octaves 31.5 Hz-8 kHz (9), one second-order band-pass each (the 31.5 and 63 Hz
-//   octaves on the 6 kHz decimated path, the rest at 48 kHz), mean square over 10 ms, in dBFS.
+// - Envelopes: octaves 31.5 Hz-8 kHz (9), a fourth-order band-pass each (two sections; the 31.5
+//   and 63 Hz octaves on the 6 kHz decimated path, the rest at 48 kHz), one value every 10 ms: the
+//   mean square over at least one period of the band's lower edge, in dBFS.
 // - Event: a band held for at least 300 ms (within 3 dB of the hold's mean), then falling at least
 //   20 dB within 2 s, the fall used only while it stays 10 dB or more above the band's background.
 // - Fit: least squares on the dB envelope, EDT (0 to -10 dB) and T20 (-5 to -25 dB, when the
@@ -12,6 +13,7 @@
 // - Per type-2 bin (coarse, 85 ms steps): the same rule and fit on a bin that is a clear peak.
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -25,7 +27,7 @@ namespace audio_spectrum {
 
 constexpr int DECAY_OCTAVES = 9;       // 31.5 Hz-8 kHz
 constexpr int DECAY_LOW_OCTAVES = 2;   // 31.5 and 63 Hz from the 6 kHz path
-constexpr size_t ENV_48K = 480;        // 10 ms at 48 kHz
+constexpr size_t ENV_48K = 480;        // 10 ms at 48 kHz: one envelope value per band
 constexpr size_t ENV_6K = 60;          // 10 ms at 6 kHz
 constexpr float ENV_S = 0.01f;
 // The Home Assistant sensor's octaves: 500 Hz and 1 kHz.
@@ -45,6 +47,7 @@ constexpr float FLOOR_DB = 10.0f;      // the fall counts only this far above th
 constexpr float RISE_DB = 6.0f;
 constexpr float MIN_R2 = 0.9f;
 constexpr float MAX_BEND = 0.3f;
+constexpr int BEND_MIN_POINTS = 3;  // per half
 // Per bin: a peak over the two bins either side (the Hann window's main lobe), within 40 dB of the
 // frame's loudest bin; when the music stops every peak falls at once, so at most this many events
 // a frame, the loudest.
@@ -62,93 +65,144 @@ inline float env_db(float mean_square) {
   return db < -140.0f ? -140.0f : db;
 }
 
-// RBJ band-pass, 0 dB at the centre, one octave wide; direct form II transposed (b1 = 0).
+// One second-order section, direct form II transposed, b1 = 0 (a band-pass section).
 struct Biquad {
   float b0{0}, b2{0}, a1{0}, a2{0};
   float z1{0}, z2{0};
-  void band_pass(double f0, double fs) {
-    const double w0 = 2.0 * M_PI * f0 / fs;
-    const double s = std::sin(w0);
-    const double alpha = s * std::sinh(std::log(2.0) / 2.0 * 1.0 * w0 / s);
-    const double a0 = 1.0 + alpha;
-    this->b0 = (float) (alpha / a0);
-    this->b2 = (float) (-alpha / a0);
-    this->a1 = (float) (-2.0 * std::cos(w0) / a0);
-    this->a2 = (float) ((1.0 - alpha) / a0);
-  }
 };
 
+// The -3 dB edges of each octave filter: a third of an octave either side of the centre. A fourth-
+// order Butterworth band-pass with these edges is down about 20 dB one octave away (SPEC-082
+// Amendment 3: one second-order section leaves a neighbour's tone at about -7 dB, and its fall
+// would count as an event there too); flat at the centre, 0 dB there.
+constexpr double OCTAVE_EDGE_OCT = 1.0 / 3.0;
+
+// Octave j's band-pass as two cascaded sections: the analogue fourth-order Butterworth band-pass
+// (a second-order low-pass prototype shifted to f0), bilinear with pre-warped edges, each section
+// one conjugate pole pair over s, then scaled so the cascade is exactly 0 dB at f0.
+inline void octave_sections(double f0, double fs, Biquad out[2]) {
+  const double k = 2.0 * fs;
+  const double w1 = k * std::tan(M_PI * f0 * std::pow(2.0, -OCTAVE_EDGE_OCT) / fs);
+  const double w2 = k * std::tan(M_PI * f0 * std::pow(2.0, OCTAVE_EDGE_OCT) / fs);
+  const double w0 = std::sqrt(w1 * w2), bw = w2 - w1;
+  // The prototype's upper pole e^(j 3pi/4) gives two band-pass poles; their conjugates come from
+  // the lower one. Each section: s / (s^2 - 2 Re(p) s + |p|^2).
+  const std::complex<double> p = std::polar(1.0, 3.0 * M_PI / 4.0) * (bw / 2.0);
+  const std::complex<double> r = std::sqrt(p * p - w0 * w0);
+  const std::complex<double> poles[2] = {p + r, p - r};
+  std::complex<double> gain = 1.0;
+  const std::complex<double> z = std::polar(1.0, 2.0 * M_PI * f0 / fs);
+  for (int i = 0; i < 2; i++) {
+    const double a = -2.0 * poles[i].real(), b = std::norm(poles[i]);
+    const double d0 = k * k + a * k + b;
+    Biquad &q = out[i];
+    q.b0 = (float) (k / d0);
+    q.b2 = (float) (-k / d0);
+    q.a1 = (float) ((2.0 * b - 2.0 * k * k) / d0);
+    q.a2 = (float) ((k * k - a * k + b) / d0);
+    const std::complex<double> zi = 1.0 / z;
+    gain *= ((double) q.b0 + (double) q.b2 * zi * zi) / (1.0 + (double) q.a1 * zi + (double) q.a2 * zi * zi);
+  }
+  // 0 dB at the centre: half the correction on each section.
+  const float g = (float) (1.0 / std::sqrt(std::abs(gain)));
+  for (int i = 0; i < 2; i++) {
+    out[i].b0 *= g;
+    out[i].b2 *= g;
+  }
+}
+
+// How many 10 ms frames the envelope of octave j is the mean over: at least one period of the
+// band's lower edge (f0 / sqrt 2), so a steady tone ripples by well under 0.5 dB (SPEC-082
+// Amendment 3): 5 (50 ms) at 31.5 Hz, 3 at 63 Hz, 2 at 125 Hz, 1 from 250 Hz up.
+inline int octave_smooth_frames(int j) {
+  const double period_ms = 1000.0 / (decay_octave_hz(j) / std::sqrt(2.0));
+  return (int) std::ceil(period_ms / 10.0 - 1e-9);
+}
+constexpr int MAX_SMOOTH_FRAMES = 5;
+
 // The nine octave envelopes. push48 takes the 48 kHz samples, push6 the decimator's outputs, each
-// in order from the first; sink(band, db, end_index) gets every 10 ms frame, end_index the 48 kHz
-// sample (counted from the first push48 sample) that ends it.
+// in order from the first; sink(band, db, end_index) gets one value every 10 ms per band: the mean
+// square of the last octave_smooth_frames(band) 10 ms frames, end_index the 48 kHz sample
+// (counted from the first push48 sample) that ends the newest.
 class OctaveEnvelopes {
  public:
   OctaveEnvelopes() {
-    for (int j = 0; j < DECAY_OCTAVES; j++)
-      this->f_[j].band_pass(decay_octave_hz(j), j < DECAY_LOW_OCTAVES ? 6000.0 : 48000.0);
+    for (int j = 0; j < DECAY_OCTAVES; j++) {
+      octave_sections(decay_octave_hz(j), j < DECAY_LOW_OCTAVES ? 6000.0 : 48000.0, this->f_[j]);
+      this->smooth_[j] = octave_smooth_frames(j);
+    }
   }
 
   template<typename Sink> void push48(const int16_t *in, size_t n, Sink &&sink) {
-    for (int j = DECAY_LOW_OCTAVES; j < DECAY_OCTAVES; j++) {
-      // One band at a time: its coefficients and state stay in registers over the block.
-      Biquad &f = this->f_[j];
-      const float b0 = f.b0, b2 = f.b2, a1 = f.a1, a2 = f.a2;
-      float z1 = f.z1, z2 = f.z2, acc = this->acc_[j];
-      size_t cnt = this->cnt_[j];
-      for (size_t i = 0; i < n; i++) {
-        const float x = (float) in[i];
-        const float y = b0 * x + z1;
-        z1 = z2 - a1 * y;
-        z2 = b2 * x - a2 * y;
-        acc += y * y;
-        if (++cnt == ENV_48K) {
-          sink(j, env_db(acc / (float) ENV_48K), this->count48_ + (int64_t) i);
-          acc = 0.0f;
-          cnt = 0;
-        }
-      }
-      store(f, z1, z2);
-      this->acc_[j] = acc;
-      this->cnt_[j] = cnt;
-    }
+    for (int j = DECAY_LOW_OCTAVES; j < DECAY_OCTAVES; j++)
+      this->run_(j, in, n, ENV_48K, [&](size_t i) { return this->count48_ + (int64_t) i; }, sink);
     this->count48_ += (int64_t) n;
   }
 
   template<typename Sink> void push6(const float *in, size_t n, Sink &&sink) {
-    for (int j = 0; j < DECAY_LOW_OCTAVES; j++) {
-      Biquad &f = this->f_[j];
-      const float b0 = f.b0, b2 = f.b2, a1 = f.a1, a2 = f.a2;
-      float z1 = f.z1, z2 = f.z2, acc = this->acc_[j];
-      size_t cnt = this->cnt_[j];
-      for (size_t i = 0; i < n; i++) {
-        const float x = in[i];
-        const float y = b0 * x + z1;
-        z1 = z2 - a1 * y;
-        z2 = b2 * x - a2 * y;
-        acc += y * y;
-        if (++cnt == ENV_6K) {
-          sink(j, env_db(acc / (float) ENV_6K), Decimator8::input_index(this->count6_ + (int64_t) i));
-          acc = 0.0f;
-          cnt = 0;
-        }
-      }
-      store(f, z1, z2);
-      this->acc_[j] = acc;
-      this->cnt_[j] = cnt;
-    }
+    for (int j = 0; j < DECAY_LOW_OCTAVES; j++)
+      this->run_(j, in, n, ENV_6K, [&](size_t i) { return Decimator8::input_index(this->count6_ + (int64_t) i); },
+                 sink);
     this->count6_ += (int64_t) n;
   }
 
+  int smooth_frames(int j) const { return this->smooth_[j]; }
+
  private:
+  // One band at a time: its coefficients and state stay in registers over the block.
+  template<typename T, typename Index, typename Sink>
+  void run_(int j, const T *in, size_t n, size_t frame, Index &&index, Sink &&sink) {
+    Biquad &f = this->f_[j][0];
+    Biquad &g = this->f_[j][1];
+    const float fb0 = f.b0, fb2 = f.b2, fa1 = f.a1, fa2 = f.a2;
+    const float gb0 = g.b0, gb2 = g.b2, ga1 = g.a1, ga2 = g.a2;
+    float f1 = f.z1, f2 = f.z2, g1 = g.z1, g2 = g.z2, acc = this->acc_[j];
+    size_t cnt = this->cnt_[j];
+    for (size_t i = 0; i < n; i++) {
+      const float x = (float) in[i];
+      const float u = fb0 * x + f1;
+      f1 = f2 - fa1 * u;
+      f2 = fb2 * x - fa2 * u;
+      const float y = gb0 * u + g1;
+      g1 = g2 - ga1 * y;
+      g2 = gb2 * u - ga2 * y;
+      acc += y * y;
+      if (++cnt == frame) {
+        sink(j, this->smoothed_(j, acc / (float) frame), index(i));
+        acc = 0.0f;
+        cnt = 0;
+      }
+    }
+    store(f, f1, f2);
+    store(g, g1, g2);
+    this->acc_[j] = acc;
+    this->cnt_[j] = cnt;
+  }
+
+  // The mean of the band's last smooth_ frames, in dBFS; fewer at the start.
+  float smoothed_(int j, float frame_ms) {
+    float *ring = this->ring_[j];
+    ring[this->pos_[j]] = frame_ms;
+    this->pos_[j] = (this->pos_[j] + 1) % this->smooth_[j];
+    if (this->filled_[j] < this->smooth_[j]) this->filled_[j]++;
+    float sum = 0.0f;
+    for (int k = 0; k < this->filled_[j]; k++) sum += ring[k];
+    return env_db(sum / (float) this->filled_[j]);
+  }
+
   // Digital silence lets the state decay into denormals, slow on some FPUs: flush them.
   static void store(Biquad &f, float z1, float z2) {
     f.z1 = std::fabs(z1) < 1e-15f ? 0.0f : z1;
     f.z2 = std::fabs(z2) < 1e-15f ? 0.0f : z2;
   }
 
-  Biquad f_[DECAY_OCTAVES];
+  Biquad f_[DECAY_OCTAVES][2];
   float acc_[DECAY_OCTAVES]{};
   size_t cnt_[DECAY_OCTAVES]{};
+  int smooth_[DECAY_OCTAVES]{};
+  float ring_[DECAY_OCTAVES][MAX_SMOOTH_FRAMES]{};
+  int pos_[DECAY_OCTAVES]{};
+  int filled_[DECAY_OCTAVES]{};
   int64_t count48_{0};
   int64_t count6_{0};
 };
@@ -254,7 +308,11 @@ inline DecayFit fit_decay(const float *rel, int m, float frame_s, int min_points
     f.why = DecayReject::SHORT;
     return f;
   }
-  const DecayLine edt = fit_decay_line(rel, 0, i10, dt);
+  // EDT from the first falling frame: rel[0] is the hold's last top frame, still on the plateau,
+  // and with it the line would bend over the knee (about 8 % long at T60 0.25 s with 10 ms frames).
+  // Kept when only it and the -10 dB frame exist.
+  const int e0 = i10 >= 2 ? 1 : 0;
+  const DecayLine edt = fit_decay_line(rel, e0, i10, dt);
   if (!(edt.slope < 0)) {
     f.why = DecayReject::SLOPE;
     return f;
@@ -262,7 +320,7 @@ inline DecayFit fit_decay(const float *rel, int m, float frame_s, int min_points
   f.edt = (float) (-60.0 / edt.slope);
   f.t0 = (float) (-edt.icept / edt.slope);
   DecayLine main = edt;
-  int a = 0, b = i10;
+  int a = e0, b = i10;
   float split = -5.0f;
   if (f.range >= T20_RANGE_DB) {
     const int i5 = first_at_or_below(rel, 0, m, -5.0f);
@@ -286,10 +344,11 @@ inline DecayFit fit_decay(const float *rel, int m, float frame_s, int min_points
     return f;
   }
   // The halves of the fitted range by level (-5 to -15, -15 to -25 dB): a note that holds the fall
-  // for a while flattens one of them.
-  if (b - a + 1 >= 4) {
-    int s = first_at_or_below(rel, a, b + 1, split);
-    s = std::max(a + 1, std::min(b - 1, s));
+  // for a while flattens one of them. Only with 3 points or more in each half (they share the
+  // split point): a 2-point slope of a short real decay is mostly the envelope's noise.
+  int s = first_at_or_below(rel, a, b + 1, split);
+  s = std::max(a + 1, std::min(b - 1, s));
+  if (s - a + 1 >= BEND_MIN_POINTS && b - s + 1 >= BEND_MIN_POINTS) {
     const DecayLine h1 = fit_decay_line(rel, a, s, dt);
     const DecayLine h2 = fit_decay_line(rel, s, b, dt);
     if (std::fabs(h1.slope - h2.slope) > MAX_BEND * std::fabs(main.slope)) {
@@ -438,7 +497,9 @@ class DecayQueue {
 // end in TSF µs, 0 without a clock); take() hands the events found, oldest first.
 class DecayDetector {
  public:
-  static constexpr DecayParams PARAMS{ENV_S, (int) (HOLD_S / ENV_S + 0.5f), (int) (FALL_S / ENV_S + 0.5f), 3};
+  // -20 dB no sooner than the 4th frame (30 ms, a T60 of 90 ms): a faster drop is a step, not a
+  // room, and the fit from the first falling frame would rest on two points.
+  static constexpr DecayParams PARAMS{ENV_S, (int) (HOLD_S / ENV_S + 0.5f), (int) (FALL_S / ENV_S + 0.5f), 4};
 
   DecayDetector() {
     for (int j = 0; j < DECAY_OCTAVES; j++) this->external_bg_[j] = NAN;
@@ -585,32 +646,44 @@ class ReverbStats {
   // NaN before the first such event.
   float reverberation() const { return this->pool_.median(); }
 
-  // {"31.5":[t20,edt,count],...}, seconds with 2 decimals, null without a value. Under Home
-  // Assistant's 255 characters even at the clamps (99.99 s, 99 999 events). 0 if cap is too small.
+  // Each octave's median T20 and EDT of its last 20 events; NaN without one.
+  void medians(float t20[DECAY_OCTAVES], float edt[DECAY_OCTAVES]) const {
+    for (int j = 0; j < DECAY_OCTAVES; j++) {
+      t20[j] = this->bands_[j].t20.median();
+      edt[j] = this->bands_[j].edt.median();
+    }
+  }
+
+  // {"t20":[...],"edt":[...],"n":[...]}, the nine octaves 31.5 Hz-8 kHz in order: seconds with two
+  // decimals (null without a value), n the events counted since boot. Under Home Assistant's 255
+  // characters even at the clamps (99.99 s, 99 999 events). 0 if cap is too small.
   size_t format_bands(char *out, size_t cap) const {
-    static const char *const LABELS[DECAY_OCTAVES] = {"31.5", "63", "125", "250", "500", "1000", "2000", "4000", "8000"};
     size_t len = 0;
     auto put = [&](const char *fmt, auto... args) {
       if (len >= cap) return;
       const int w = std::snprintf(out + len, cap - len, fmt, args...);
       len = (w < 0 || (size_t) w >= cap - len) ? cap : len + (size_t) w;
     };
-    auto value = [&](float v) {
-      if (std::isnan(v)) {
-        put("%s", "null");
-      } else {
-        put("%.2f", (double) std::min(v, 99.99f));
+    auto seconds = [&](const char *key, bool t20) {
+      put("\"%s\":[", key);
+      for (int j = 0; j < DECAY_OCTAVES; j++) {
+        const float v = t20 ? this->bands_[j].t20.median() : this->bands_[j].edt.median();
+        if (std::isnan(v)) {
+          put("%snull", j ? "," : "");
+        } else {
+          put("%s%.2f", j ? "," : "", (double) std::min(v, 99.99f));
+        }
       }
+      put("%s", "]");
     };
     put("%s", "{");
-    for (int j = 0; j < DECAY_OCTAVES; j++) {
-      put("%s\"%s\":[", j ? "," : "", LABELS[j]);
-      value(this->bands_[j].t20.median());
-      put("%s", ",");
-      value(this->bands_[j].edt.median());
-      put(",%u]", (unsigned) std::min<uint32_t>(this->bands_[j].count, 99999));
-    }
-    put("%s", "}");
+    seconds("t20", true);
+    put("%s", ",");
+    seconds("edt", false);
+    put("%s", ",\"n\":[");
+    for (int j = 0; j < DECAY_OCTAVES; j++)
+      put("%s%u", j ? "," : "", (unsigned) std::min<uint32_t>(this->bands_[j].count, 99999));
+    put("%s", "]}");
     if (len >= cap) {
       if (cap > 0) out[0] = '\0';
       return 0;
@@ -650,6 +723,16 @@ inline bool reverb_due(float value, float last_published) {
   if (std::isnan(value)) return false;
   if (std::isnan(last_published)) return true;
   return std::fabs(value - last_published) >= 0.02f - 1e-4f;
+}
+
+// The bands: due when any octave's median T20 or EDT moved by 0.02 s or more, or got its first
+// value. The counts alone never make them due.
+inline bool bands_due(const float t20[DECAY_OCTAVES], const float edt[DECAY_OCTAVES],
+                      const float last_t20[DECAY_OCTAVES], const float last_edt[DECAY_OCTAVES]) {
+  for (int j = 0; j < DECAY_OCTAVES; j++) {
+    if (reverb_due(t20[j], last_t20[j]) || reverb_due(edt[j], last_edt[j])) return true;
+  }
+  return false;
 }
 
 }  // namespace audio_spectrum

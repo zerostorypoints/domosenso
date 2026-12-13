@@ -136,9 +136,9 @@ CONFIG_SCHEMA = cv.All(
                 entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
             ),
             # SPEC-082 Amendment 3, type 3 (blind decay): the median T20 of the last 20 decays at
-            # 500 Hz and 1 kHz, published on a change of 0.02 s, at most once a minute. ESPHome
-            # entities carry no attributes, so the spec's `bands` attribute is its own text sensor:
-            # JSON, per octave [median T20, median EDT, events counted], null without a value.
+            # 500 Hz and 1 kHz; Reverberation bands (ESPHome entities carry no attributes) the
+            # per-octave view as JSON, {"t20":[9],"edt":[9],"n":[9]}, 31.5 Hz-8 kHz in order, null
+            # without a value. Both published on a change of 0.02 s, at most once a minute.
             cv.Optional(CONF_REVERBERATION): sensor.sensor_schema(
                 unit_of_measurement=UNIT_SECOND,
                 accuracy_decimals=2,

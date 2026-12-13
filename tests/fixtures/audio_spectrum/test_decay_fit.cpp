@@ -86,6 +86,22 @@ static void test_t60_table() {
   }
 }
 
+static void test_short_decays_not_bent() {
+  int events = 0, bent = 0, within5 = 0;
+  for (unsigned seed = 100; seed < 140; seed++) {
+    DecayDetector d;
+    const auto ev = run_script(d, 5, note(-10.0f, 0.5, 0.25, -70.0f), 0.3f, seed);
+    events += (int) ev.size();
+    bent += (int) d.rejects(DecayReject::BEND);
+    for (const DecayEvent &e : ev) within5 += within(e.t20, 0.25, 0.05) ? 1 : 0;
+  }
+  std::printf("  T60 0.25 s, 0.3 dB noise, 40 seeds: %d events, %d bent, %d T20 within 5 %%\n", events, bent,
+              within5);
+  CHECK(bent == 0);
+  CHECK(events == 40);
+  CHECK(within5 >= 38);
+}
+
 static void test_second_note_rejected() {
   // A louder note comes in when the fall is at -12 dB: the fall ends short of 20 dB.
   {
@@ -257,14 +273,16 @@ static std::vector<DecayEvent> chain(double f, double t60, int band, double *sec
 
 static void test_chain() {
   struct Case { double f, t60; int band; };
-  for (const Case c : {Case{1000.0, 0.5, 5}, Case{1000.0, 1.0, 5}, Case{500.0, 0.25, 4}, Case{500.0, 1.5, 4},
-                       Case{62.5, 1.0, 1}, Case{125.0, 0.5, 2}}) {
+  for (const Case c : {Case{1000.0, 0.25, 5}, Case{1000.0, 0.5, 5}, Case{1000.0, 1.0, 5}, Case{500.0, 0.25, 4},
+                       Case{500.0, 1.5, 4}, Case{62.5, 1.0, 1}, Case{62.5, 0.5, 1}, Case{125.0, 0.5, 2},
+                       Case{125.0, 0.25, 2}, Case{31.25, 1.0, 0}, Case{4000.0, 0.25, 7}}) {
     const auto ev = chain(c.f, c.t60, c.band);
     CHECK(ev.size() == 1);
     if (ev.empty()) continue;
     std::printf("  chain %.1f Hz T60 %.2f: octave %d T20 %.3f EDT %.3f r2 %.3f range %.1f\n", c.f, c.t60, c.band,
                 ev[0].t20, ev[0].edt, ev[0].r2, ev[0].range_db);
     CHECK(within(ev[0].t20, c.t60, 0.05));
+    CHECK(within(ev[0].edt, c.t60, 0.05));
   }
   // The octave filters at their centres: a steady tone reads its own RMS (sine: peak - 3 dB).
   float last[DECAY_OCTAVES];
@@ -294,6 +312,50 @@ static void test_chain() {
     last[j] = got;
     CHECK(std::fabs(got - (-23.01f)) < 0.3f);
   }
+  // Neighbours: a tone at one octave's centre is down 18 dB or more in the octaves either side
+  // (fourth order; one section left it at about -7 dB). And the ripple of a steady tone.
+  for (int j = 0; j < DECAY_OCTAVES; j++) {
+    const double f = decay_octave_hz(j);
+    std::vector<int16_t> buf(96000);
+    for (size_t k = 0; k < buf.size(); k++)
+      buf[k] = (int16_t) std::lround(3276.8 * std::sin(2.0 * M_PI * f * (double) k / 48000.0));
+    std::vector<float> dec_out(buf.size() / 8 + 1);
+    size_t n = 0;
+    Decimator8 d8;
+    d8.push(buf.data(), buf.size(), dec_out.data(), n);
+    double sum[DECAY_OCTAVES] = {};
+    int count[DECAY_OCTAVES] = {};
+    float lo = 1e9f, hi = -1e9f;
+    auto sink = [&](int b, float db, int64_t end_index) {
+      if (end_index < 48000) return;  // past the filters' and smoothing's start
+      sum[b] += std::pow(10.0, db / 10.0);
+      count[b]++;
+      if (b == j) {
+        lo = std::fmin(lo, db);
+        hi = std::fmax(hi, db);
+      }
+    };
+    OctaveEnvelopes e2;
+    e2.push48(buf.data(), buf.size(), sink);
+    e2.push6(dec_out.data(), n, sink);
+    const double own = 10.0 * std::log10(sum[j] / count[j]);
+    std::printf("  tone at %.2f Hz: own %.2f dB, ripple %.2f..%+.2f dB", f, own, lo - own, hi - own);
+    CHECK(hi - own < 0.5 && own - lo < 0.5);
+    for (int b : {j - 1, j + 1}) {
+      if (b < 0 || b >= DECAY_OCTAVES) continue;
+      const double other = 10.0 * std::log10(sum[b] / count[b]);
+      std::printf(", octave %d %.1f dB", b, other - own);
+      CHECK(other - own <= -18.0);
+    }
+    std::printf("\n");
+  }
+  std::printf("  smoothing (10 ms frames) per octave:");
+  {
+    OctaveEnvelopes e3;
+    for (int j = 0; j < DECAY_OCTAVES; j++) std::printf(" %d", e3.smooth_frames(j));
+    CHECK(e3.smooth_frames(0) * 10 >= 45);
+  }
+  std::printf("\n");
   std::printf("  octave levels of a -20 dBFS sine at each centre:");
   for (int j = 0; j < DECAY_OCTAVES; j++) std::printf(" %.2f", last[j]);
   std::printf("\n");
@@ -371,7 +433,7 @@ static void test_fit() {
   CHECK(f.why == DecayReject::RANGE);
   std::vector<float> up(30, 0.0f);
   for (int i = 0; i < 30; i++) up[i] = (i < 2) ? 0.0f : -30.0f + 0.1f * i;  // a step down, then rising
-  f = fit_decay(up.data(), 30, 0.01f, 3);
+  f = fit_decay(up.data(), 30, 0.01f, DecayDetector::PARAMS.min_points);
   CHECK(f.why != DecayReject::NONE);
   // Two slopes (a quieter note sustains under the fall): straight enough for r2, bent halves.
   std::vector<float> bent;
@@ -381,6 +443,10 @@ static void test_fit() {
   std::printf("  two slopes: r2 %.3f\n", f.r2);
   CHECK(f.r2 >= 0.9f);
   CHECK(f.why == DecayReject::BEND);
+  // A short fall whose first half by level has only 2 points: no bend test, a straight-enough fit.
+  const float short_fall[] = {0.0f, -5.5f, -7.0f, -12.0f, -21.0f};
+  f = fit_decay(short_fall, 5, 0.01f, DecayDetector::PARAMS.min_points);
+  CHECK(f.why == DecayReject::NONE);
 }
 
 // ---- Home Assistant statistics ------------------------------------------------------------------
@@ -390,7 +456,10 @@ static void test_reverb_stats() {
   CHECK(std::isnan(s.reverberation()));
   char json[256];
   size_t n = s.format_bands(json, sizeof(json));
-  CHECK(n > 0 && std::string(json).find("\"500\":[null,null,0]") != std::string::npos);
+  std::printf("  empty bands (%zu chars): %s\n", n, json);
+  CHECK(std::string(json) ==
+        "{\"t20\":[null,null,null,null,null,null,null,null,null],"
+        "\"edt\":[null,null,null,null,null,null,null,null,null],\"n\":[0,0,0,0,0,0,0,0,0]}");
   auto ev = [](int band, float t20, float edt) {
     DecayEvent e;
     e.band_or_bin = (int16_t) band;
@@ -410,8 +479,10 @@ static void test_reverb_stats() {
   n = s.format_bands(json, sizeof(json));
   std::printf("  bands: %s\n", json);
   CHECK(n == std::strlen(json));
-  CHECK(std::string(json).find("\"125\":[9.00,9.00,1]") != std::string::npos);
-  CHECK(std::string(json).find("\"1000\":[0.49,0.30,11]") != std::string::npos);
+  // Octaves in order 31.5 ... 8k: 125 Hz is index 2, 500 Hz 4, 1 kHz 5.
+  CHECK(std::string(json) ==
+        "{\"t20\":[null,null,9.00,null,0.55,0.49,null,null,null],"
+        "\"edt\":[null,null,9.00,null,0.30,0.30,null,null,null],\"n\":[0,0,1,0,15,11,0,0,0]}");
   CHECK(json[0] == '{' && json[n - 1] == '}');
   // Worst case: every octave long and counted beyond 99 999: still under Home Assistant's 255.
   ReverbStats w;
@@ -426,6 +497,32 @@ static void test_reverb_stats() {
   CHECK(!reverb_due(0.51f, 0.5f));
   CHECK(reverb_due(0.52f, 0.5f));
   CHECK(reverb_due(0.48f, 0.5f));
+  // The bands: a median T20 or EDT moving 0.02 s (or appearing) is due; the count alone is not.
+  float t20[DECAY_OCTAVES], edt[DECAY_OCTAVES], last_t20[DECAY_OCTAVES], last_edt[DECAY_OCTAVES];
+  ReverbStats b;
+  b.medians(t20, edt);
+  for (int j = 0; j < DECAY_OCTAVES; j++) last_t20[j] = last_edt[j] = NAN;
+  CHECK(!bands_due(t20, edt, last_t20, last_edt));  // nothing yet
+  b.add(ev(3, 0.50f, 0.40f));
+  b.medians(t20, edt);
+  CHECK(bands_due(t20, edt, last_t20, last_edt));   // the first value
+  std::memcpy(last_t20, t20, sizeof(t20));
+  std::memcpy(last_edt, edt, sizeof(edt));
+  b.add(ev(3, 0.0f, 0.0f));                         // counted, no value: the medians stay
+  b.add(ev(3, 0.50f, 0.40f));
+  b.medians(t20, edt);
+  CHECK(!bands_due(t20, edt, last_t20, last_edt));
+  b.add(ev(3, 0.53f, 0.40f));                       // T20 median 0.50 (3 values): still not
+  b.medians(t20, edt);
+  CHECK(!bands_due(t20, edt, last_t20, last_edt));
+  b.add(ev(3, 0.60f, 0.40f));                       // 0.515: moved 0.015, not yet
+  b.add(ev(3, 0.60f, 0.40f));                       // 0.53: moved 0.03
+  b.medians(t20, edt);
+  CHECK(bands_due(t20, edt, last_t20, last_edt));
+  std::memcpy(last_t20, t20, sizeof(t20));
+  b.add(ev(7, 0.0f, 0.25f));                        // another octave's first EDT
+  b.medians(t20, edt);
+  CHECK(bands_due(t20, edt, last_t20, last_edt));
 }
 
 // ---- the frame -----------------------------------------------------------------------------------
@@ -515,6 +612,7 @@ static void write_vectors(const char *path) {
 int main(int argc, char **argv) {
   test_fit();
   test_t60_table();
+  test_short_decays_not_bent();
   test_second_note_rejected();
   test_hold();
   test_background_floor();

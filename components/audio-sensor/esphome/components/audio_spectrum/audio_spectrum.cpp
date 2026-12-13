@@ -51,6 +51,7 @@ static constexpr uint32_t RATE_ERROR_MS = 10000;
 static constexpr uint32_t LIVE_RETRY_MS = 1000;
 
 static constexpr uint32_t WORKER_STACK = 8192;
+static constexpr uint32_t WORKER_STACK_WARN = 1024;
 // Below Wi-Fi and lwIP; on core 1 so core 0's radio work is not delayed by a frame.
 static constexpr UBaseType_t WORKER_PRIORITY = 2;
 static constexpr BaseType_t WORKER_CORE = 1;
@@ -717,9 +718,14 @@ void AudioSpectrumComponent::publish_slow_(uint32_t elapsed_ms) {
     this->load_sensor_->publish_state((float) ((double) busy_us / ((double) elapsed_ms * 1000.0) * 100.0));
   }
   this->publish_reverberation_();
-  // In bytes on ESP-IDF: what the worker's 8 KB stack has never used since boot.
-  ESP_LOGD(TAG, "Worker stack: %u bytes never used of %" PRIu32, (unsigned) uxTaskGetStackHighWaterMark(this->worker_handle_),
-           WORKER_STACK);
+  // In bytes on ESP-IDF: what the worker's 8 KB stack has never used since boot. INFO for the
+  // bench; a WARN (the package's logger level) when the margin is thin.
+  const unsigned stack_free = (unsigned) uxTaskGetStackHighWaterMark(this->worker_handle_);
+  if (stack_free < WORKER_STACK_WARN) {
+    ESP_LOGW(TAG, "Worker stack: only %u bytes never used of %" PRIu32, stack_free, WORKER_STACK);
+  } else {
+    ESP_LOGI(TAG, "Worker stack: %u bytes never used of %" PRIu32, stack_free, WORKER_STACK);
+  }
   if (this->live_enabled_) {
     const uint32_t sent = this->live_sent_.exchange(0);
     const uint32_t refused = this->live_refused_.exchange(0);
@@ -731,8 +737,8 @@ void AudioSpectrumComponent::publish_slow_(uint32_t elapsed_ms) {
   }
 }
 
-// Once a minute at most (from publish_slow_): the sensor when it moved by 0.02 s, the bands when
-// their text changed.
+// Once a minute at most (from publish_slow_): each when a value moved by 0.02 s (SPEC-082
+// Amendment 3).
 void AudioSpectrumComponent::publish_reverberation_() {
   if (this->reverb_stats_ == nullptr ||
       (this->reverberation_sensor_ == nullptr && this->reverberation_bands_sensor_ == nullptr))
@@ -749,10 +755,15 @@ void AudioSpectrumComponent::publish_reverberation_() {
     }
   }
   if (this->reverberation_bands_sensor_ != nullptr) {
-    const size_t len = this->reverb_copy_->format_bands(this->bands_json_, sizeof(this->bands_json_));
-    if (len > 0 && std::strcmp(this->bands_json_, this->bands_published_) != 0) {
-      std::memcpy(this->bands_published_, this->bands_json_, len + 1);
-      this->reverberation_bands_sensor_->publish_state(this->bands_json_, len);
+    // As the sensor: when a median T20 or EDT moved by 0.02 s; a new count alone waits.
+    this->reverb_copy_->medians(this->bands_t20_, this->bands_edt_);
+    if (bands::bands_due(this->bands_t20_, this->bands_edt_, this->bands_t20_published_, this->bands_edt_published_)) {
+      const size_t len = this->reverb_copy_->format_bands(this->bands_json_, sizeof(this->bands_json_));
+      if (len > 0) {
+        std::memcpy(this->bands_t20_published_, this->bands_t20_, sizeof(this->bands_t20_));
+        std::memcpy(this->bands_edt_published_, this->bands_edt_, sizeof(this->bands_edt_));
+        this->reverberation_bands_sensor_->publish_state(this->bands_json_, len);
+      }
     }
   }
 }

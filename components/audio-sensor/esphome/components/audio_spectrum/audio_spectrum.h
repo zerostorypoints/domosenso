@@ -218,7 +218,10 @@ class AudioSpectrumComponent : public Component {
   bands::ReverbStats *reverb_copy_{nullptr};   // PSRAM
   float reverb_published_{NAN};
   char bands_json_[256]{};
-  char bands_published_[256]{};
+  float bands_t20_[bands::DECAY_OCTAVES]{};
+  float bands_edt_[bands::DECAY_OCTAVES]{};
+  float bands_t20_published_[bands::DECAY_OCTAVES]{NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN};
+  float bands_edt_published_[bands::DECAY_OCTAVES]{NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN};
 };
 
 }  // namespace esphome::audio_spectrum
