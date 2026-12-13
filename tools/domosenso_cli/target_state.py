@@ -47,7 +47,7 @@ class Missing:
     suggestion: str | None  # the one id on the target with the same domain and suffix
 
 
-def _manifest(home: HomeConfig, lock: Lock, dev: dict[str, dict], cid: str) -> dict:
+def manifest(home: HomeConfig, lock: Lock, dev: dict[str, dict], cid: str) -> dict:
     """The manifest the component's rendered files came from: the dev render's catalog working tree,
     else the tag's extract in the home's cache (a render leaves it there), else the catalog."""
     if cid in dev:
@@ -112,7 +112,7 @@ def checks(home: HomeConfig, lock: Lock) -> tuple[list[Check], list[str]]:
     unread: list[str] = []
     for cid in sorted((set(lock.components) | set(dev)) & set(home.components)):
         try:
-            found += _component_checks(cid, _manifest(home, lock, dev, cid), load_inputs(home.components[cid]))
+            found += _component_checks(cid, manifest(home, lock, dev, cid), load_inputs(home.components[cid]))
         except DomosensoError as exc:
             unread.append(f"{cid}: {exc}")
     shared = load_home_inputs(home)

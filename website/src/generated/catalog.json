@@ -3,9 +3,9 @@
   "components": [
     {
       "id": "audio-sensor",
-      "version": "0.5.0",
-      "sourceTag": "audio-sensor/0.5.0",
-      "sourceCommit": "10b863238b9d89208a60a6e3d9bd959d47a0f083",
+      "version": "0.6.0",
+      "sourceTag": "audio-sensor/0.6.0",
+      "sourceCommit": "d3e91d1172843f55bc6660b4d9ea024544c3d1de",
       "summary": "Room sound level and third-octave spectrum on Atom EchoS3R or ESP32-S3 with IM73D122",
       "requirements": [
         {
@@ -68,12 +68,12 @@
       "inputs": [
         {
           "name": "sensors",
-          "type": "list[{room: slug, area: area_name, music: bool, id_prefix: slug, name: str, friendly_name: str, mic_gain: str, board?: enum, oled?: bool, entities: map, online?: entity_id, strip?: map}]",
+          "type": "list[{room: slug, area: area_name, label?: str, music: bool, id_prefix: slug, name: str, friendly_name: str, mic_gain: str, board?: enum, oled?: bool, entities: map, online?: entity_id, strip?: map}]",
           "required": true
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/10b863238b9d89208a60a6e3d9bd959d47a0f083/components/audio-sensor",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/10b863238b9d89208a60a6e3d9bd959d47a0f083/components/audio-sensor/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/d3e91d1172843f55bc6660b4d9ea024544c3d1de/components/audio-sensor",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/d3e91d1172843f55bc6660b4d9ea024544c3d1de/components/audio-sensor/UPGRADE.md"
     },
     {
       "id": "awnings",
