@@ -363,11 +363,25 @@ export function reliefPixels(raster, palette, glow, out, glowPrev = 0) {
 const PLACE_GREY_LO = 0.35, PLACE_GREY_HI = 0.85;   // the ramp's t for a share of 0 and of 1
 function placesPixels(raster, lut, gain, lift, accent, out) {
   const { P, GX, GY, inside, places } = raster;
-  const tones = places.map((p) => {
-    const t = PLACE_GREY_LO + (PLACE_GREY_HI - PLACE_GREY_LO) * p.share;
-    const i = Math.min(LUT_SIZE - 1, Math.round(t * (LUT_SIZE - 1)));
-    return { ...p, rgb: p.lead ? accent : [lut[i * 3], lut[i * 3 + 1], lut[i * 3 + 2]] };
-  });
+  // Up to four tones in locals: the loop below runs for every pixel of every frame, and property reads
+  // on the tone objects there cost the screen's PC a fifth of its frames.
+  const nt = Math.min(4, places.length);
+  const maps = [], weight = new Float32Array(4), glow = new Float32Array(4), alpha = new Float32Array(4), rgb = new Float32Array(12);
+  for (let q = 0; q < nt; q++) {
+    const p = places[q];
+    maps.push(p.map);
+    glow[q] = p.glow;
+    weight[q] = p.glow * (0.5 + p.share);
+    alpha[q] = (p.lead ? PLACE_ALPHA : PLACE_GREY_ALPHA) * p.glow;
+    if (p.lead) rgb.set(accent, q * 3);
+    else {
+      const t = PLACE_GREY_LO + (PLACE_GREY_HI - PLACE_GREY_LO) * p.share;
+      const i = Math.min(LUT_SIZE - 1, Math.round(t * (LUT_SIZE - 1)));
+      rgb.set([lut[i * 3], lut[i * 3 + 1], lut[i * 3 + 2]], q * 3);
+    }
+  }
+  const m0 = maps[0], m1 = maps[1], m2 = maps[2], m3 = maps[3];
+  const under = FIELD_UNDER * 0.95 * lift, top = LUT_SIZE - 1;
   for (let k = 0; k < P.length; k++) {
     const o = k * 4;
     if (!inside[k]) { out[o] = out[o + 1] = out[o + 2] = out[o + 3] = 0; continue; }
@@ -375,18 +389,18 @@ function placesPixels(raster, lut, gain, lift, accent, out) {
     const nl = Math.sqrt(nx * nx + ny * ny + 1);
     const shade = Math.max(0, (nx * -0.55 + ny * -0.6 + 0.58) / nl) / 0.58;
     const a2 = Math.tanh(2 * P[k]), swing = a2 * a2;
-    const t = clamp(0.03 + FIELD_UNDER * 0.95 * swing * lift + 0.1 * (Math.min(1.4, shade) - 1) * (0.3 + swing), 0, 1);
-    const i = Math.min(LUT_SIZE - 1, Math.round(t * (LUT_SIZE - 1)));
-    let r = lut[i * 3], g = lut[i * 3 + 1], b = lut[i * 3 + 2];
-    let best = null, bestW = 0, bestA = 0;
-    for (const p of tones) {
-      const a = p.map[k] * p.glow;
-      const w = a * (0.5 + p.share);
-      if (w > bestW) { bestW = w; best = p; bestA = a; }
-    }
-    if (best) {
-      const a = (best.lead ? PLACE_ALPHA : PLACE_GREY_ALPHA) * bestA;
-      r += (best.rgb[0] - r) * a; g += (best.rgb[1] - g) * a; b += (best.rgb[2] - b) * a;
+    let t = 0.03 + under * swing + 0.1 * (Math.min(1.4, shade) - 1) * (0.3 + swing);
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const i = Math.round(t * top) * 3;
+    let r = lut[i], g = lut[i + 1], b = lut[i + 2];
+    let best = -1, bestW = 0, v;
+    if (nt > 0 && (v = m0[k] * weight[0]) > bestW) { bestW = v; best = 0; }
+    if (nt > 1 && (v = m1[k] * weight[1]) > bestW) { bestW = v; best = 1; }
+    if (nt > 2 && (v = m2[k] * weight[2]) > bestW) { bestW = v; best = 2; }
+    if (nt > 3 && (v = m3[k] * weight[3]) > bestW) { bestW = v; best = 3; }
+    if (best >= 0) {
+      const a = alpha[best] * maps[best][k], c = best * 3;
+      r += (rgb[c] - r) * a; g += (rgb[c + 1] - g) * a; b += (rgb[c + 2] - b) * a;
     }
     out[o] = r; out[o + 1] = g; out[o + 2] = b; out[o + 3] = 255;
   }
