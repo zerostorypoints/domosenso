@@ -935,10 +935,13 @@ export class SpectrumView extends RhythmView {
     const locked = state !== "none" && trusted(r) && timed(r);
     const turnMs = locked ? BEATS * r.periodMs : FREE_TURN_MS;
     const phaseOf = locked ? (t) => barPhase(r, t) : freePhase;
-    this.board = feed ? spectrumBoard(feed, this.board, r, this.deck._rhythmBoards?.() ?? []) : null;
+    const was = this.board;
+    this.board = feed ? spectrumBoard(feed, this.board, r, this.deck._rhythmBoards?.() ?? [], now, this.boardLiveAt) : null;
+    if (this.board !== was) this.boardLiveAt = now;
     if (this.locked !== locked) { this.ring.clear(); this.locked = locked; }   // a new time line: start again
     if (this.board) {
       let f = null; try { f = feed.latest(this.board, 1); } catch { f = null; }
+      if (f) this.boardLiveAt = now;
       if (f && this.wheel === "bars") this.bars.feed(f, now);
       else if (f && this.ring.feed(this.board, f, now, phaseOf, turnMs)) this.fresh = true;
       let lv = null; try { lv = feed.latest(this.board, 4); } catch { lv = null; }
@@ -959,8 +962,8 @@ export class SpectrumView extends RhythmView {
   }
   /** Amendment 2 (sketch A): 31 bars from a ring outwards, bass at the top going clockwise, each as long
    * as its band is loud, a peak mark past it that holds and falls; five frequencies named round it. */
-  /** Amendment 6: the bars as a mosaic of painted cells that fade (the painted wheel's look), the falling
-   * peak dashes of Amendment 2, five frequencies round it. */
+  /** Amendments 6-7: a faint track and a fading mosaic of painted cells (the painted wheel's look), the
+   * bars now as brush bristles over it, five frequencies round it; no peak marks. */
   _paintBars() {
     const s = this.s, D = s(560), cv = this.$(".wheel");
     if (cv.width !== D) { cv.width = D; cv.height = D; }
@@ -983,7 +986,8 @@ export class SpectrumView extends RhythmView {
         if (k < 0) { px[o + 3] = 0; continue; }
         const c3 = bands[groupOf((k / per) | 0)];
         px[o] = c3[0]; px[o + 1] = c3[1]; px[o + 2] = c3[2];
-        px[o + 3] = Math.round(255 * (0.06 + 0.94 * cells[k] * g[k]));
+        // Amendment 7: a faint track under every bar (12 %), the mosaic at about half strength under the brush
+        px[o + 3] = Math.round(255 * (0.12 + 0.5 * cells[k] * g[k]));
       }
       this.poff.getContext("2d").putImageData(this.pbuf, 0, 0);
       x.globalAlpha = 1; x.drawImage(this.poff, 0, 0);
@@ -991,14 +995,22 @@ export class SpectrumView extends RhythmView {
     // the frame: the outer circle, faint
     x.strokeStyle = col("--ink3"); x.lineWidth = s(2); x.globalAlpha = 0.3;
     x.beginPath(); x.arc(c, c, outer, 0, Math.PI * 2); x.stroke();
-    // the peak dashes (Amendment 2, the owner liked them falling): hold, then fall
-    x.lineCap = "butt"; x.lineWidth = W * 0.76; x.globalAlpha = 1;
+    // Amendment 7 (the owner: "between the brush and the mosaic; no dot; peaks out"): the bar now as five
+    // bristles over the fading mosaic, square ends, each a little longer or shorter, changing every 4 frames
+    this.frameNo = (this.frameNo ?? 0) + 1;
+    const BR = 5, bw = W / BR, seed = 1000 + (this.frameNo >> 2);
+    x.lineCap = "butt"; x.lineWidth = bw * 1.1;
     for (let b = 0; b < BANDS; b++) {
-      const p = this.bars.peak[b]; if (p <= 0.02) continue;
+      const v = this.bars.shown[b]; if (v <= 0.005) continue;
+      const strength = barAlpha(this.bars.rel[b]);
       const a = -Math.PI / 2 + barTurn(b) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
       x.strokeStyle = bandsHex[groupOf(b)];
-      x.beginPath(); x.moveTo(c + (r0 + p * L + s(4)) * ca, c + (r0 + p * L + s(4)) * sa);
-      x.lineTo(c + (r0 + p * L + s(10)) * ca, c + (r0 + p * L + s(10)) * sa); x.stroke();
+      for (let k = 0; k < BR; k++) {
+        const off = (k - (BR - 1) / 2) * bw, ox = -sa * off, oy = ca * off;
+        const l = Math.max(0, v * L * (1 + 0.16 * (grain(b, k, seed) - 0.5)));
+        x.globalAlpha = strength * (0.7 + 0.3 * grain(b, k + 11, seed));
+        x.beginPath(); x.moveTo(c + r0 * ca + ox, c + r0 * sa + oy); x.lineTo(c + (r0 + l) * ca + ox, c + (r0 + l) * sa + oy); x.stroke();
+      }
     }
     // five frequencies, small, outside the bars: 63 Hz, 250 Hz, 1 kHz, 4 kHz, 16 kHz (bands 5, 11, 17, 23, 29)
     x.globalAlpha = 1; x.fillStyle = col("--ink3"); x.font = `${s(24)}px ${cs.fontFamily || "sans-serif"}`;

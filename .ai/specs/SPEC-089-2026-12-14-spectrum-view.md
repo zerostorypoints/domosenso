@@ -370,3 +370,25 @@ the squares, between them and the wheel, smaller."
 Tests: cells light to the bar's length and fade above it (e⁻¹ after 900 ms); the map's hole, the
 gap at the top between the last and the first bar, band 0 at the first bar's angle; the view's
 skeleton puts the tempo after the grid.
+
+## Amendment 7 (2026-12-14): brush over the mosaic, no peaks, a faint track; steadier boards
+
+**Source:** the owner on Amendment 6: "add a faint background under empty bars; the peak dashes: out
+after all; the earlier brush may have been a bit nicer, only without the dot: something between the
+two. The layout is nice. Now and then the screen loses the measurements and everything disappears,
+or the wheel suddenly resets: why?"
+
+- **The wheel:** the mosaic of Amendment 6 stays as the memory, at half strength (`0.12 + 0.5 ·
+  cell · grain`), so every bar's place shows a 12 % track; the bar itself is drawn over it as five
+  bristles (Amendment 4) with square ends (no round dot), lengths ±8 %, strength 70–100 % of
+  `0.25 + 0.75 v`, changing every 4 frames. No peak marks.
+- **Why the screen emptied (measured):** every Home Assistant restart (each deploy: 13 between 16:51
+  and 18:41 UTC that day) drops all boards' entities and the screen's connection for a while; the
+  strip's board was offline 18:15–about 18:35 UTC and, before Amendment 5, the views knew no other
+  board; one PDM board sent no frames at 18:45 UTC. In a 30 s sample of the screen, frames arrived
+  every ≤ 80 ms and the view did not change boards.
+- **Steadier:** the current board is kept through a gap of up to 2 s (`HOLD_BOARD_MS`), so a late
+  frame no longer moves the wheel to another board's levels; the bars fall to nothing only after
+  700 ms without a frame (was 300 ms).
+
+Tests: a 1.9 s gap keeps the board, a 2 s silence moves it.

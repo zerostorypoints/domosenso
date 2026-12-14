@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   BANDS, SECTORS, HOP_MS, WINDOW_MS, RANGE_DB, FREE_TURN_MS, groupOf, BandScale, SpectrumRing, freePhase,
-  spectrumBoard, laeqOf, QuietWatch, wheelMap, radarFade, RADAR_FLOOR, SpectrumBars, barTurn, barAlpha, grain, BarPaint, barPaintMap, PAINT_SUB, PAINT_RAD, PAINT_FADE_MS, BARS_RANGE_DB, SHAPE_SHARE, PULSE_BIAS_DB, PULSE_DB, PEAK_HOLD_MS,
+  spectrumBoard, laeqOf, QuietWatch, wheelMap, radarFade, RADAR_FLOOR, SpectrumBars, barTurn, barAlpha, grain, BarPaint, barPaintMap, PAINT_SUB, PAINT_RAD, PAINT_FADE_MS, BARS_RANGE_DB, SHAPE_SHARE, PULSE_BIAS_DB, PULSE_DB, PEAK_HOLD_MS, HOLD_BOARD_MS,
 } from "./spectrum.js";
 
 const flat = (db) => new Float32Array(BANDS).fill(db);
@@ -213,4 +213,10 @@ test("Amendment 6: the painted map: cells inside the ring, gaps between bars, ba
   assert.ok(top >= 0 && Math.floor(top / (PAINT_SUB * PAINT_RAD)) === 0, "at the first bar's angle, near the top: band 0");
   assert.equal(at(100, 100 - 40 - 30), -1, "straight up: the gap between the last and the first bar");
   assert.ok(map.some((k) => k >= 0 && Math.floor(k / (PAINT_SUB * PAINT_RAD)) === 30));
+});
+
+test("Amendment 7: the current board is kept through a short gap, left after a long silence", () => {
+  const feed = { latest: (mac) => (mac === "b" ? {} : null) };
+  assert.equal(spectrumBoard(feed, "a", null, ["a", "b"], 5000, 5000 - HOLD_BOARD_MS + 100), "a", "a gap: keep the board");
+  assert.equal(spectrumBoard(feed, "a", null, ["a", "b"], 5000, 5000 - HOLD_BOARD_MS - 1), "b", "a long silence: move");
 });

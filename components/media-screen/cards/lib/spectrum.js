@@ -119,9 +119,14 @@ export function radarFade(sector, hand) {
 
 /** The board the wheel follows: the one it has while that board's type 1 is live (no hopping), else the
  * tracker's, else the first live one of `macs`. */
-export function spectrumBoard(feed, current, r, macs) {
+// Amendment 7: the owner saw the wheel "reset now and then": a board's frame older than 150 ms for a
+// moment made the view jump to another board (other levels, other scales). The current board is kept
+// through a gap of up to HOLD_BOARD_MS; only a longer silence moves the view to another board.
+export const HOLD_BOARD_MS = 2000;
+
+export function spectrumBoard(feed, current, r, macs, now = 0, lastLiveAt = -Infinity) {
   const live = (mac) => { try { return !!feed?.latest?.(mac, 1); } catch { return false; } };
-  if (current && live(current)) return current;
+  if (current && (live(current) || now - lastLiveAt < HOLD_BOARD_MS)) return current;
   if (r?.boardMac && live(r.boardMac)) return r.boardMac;
   return macs.find((m) => m && live(m)) ?? null;
 }
@@ -194,7 +199,7 @@ export const RISE_MS = 15;              // a bar rises in about this long
 export const FALL_MS = 120;             // and falls in about this long
 export const PEAK_HOLD_MS = 1200;       // a peak mark holds this long
 export const PEAK_FALL = 0.6;           // then falls this share of the full length a second
-export const STALE_MS = 300;            // no frame for this long: the bars fall to nothing
+export const STALE_MS = 700;            // no frame for this long: the bars fall to nothing (Amendment 7: was 300)
 
 /** The bars' levels 0..1 and their peak marks, from one board's type-1 frames. */
 export class SpectrumBars {
