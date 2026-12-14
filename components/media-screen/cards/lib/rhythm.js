@@ -124,6 +124,7 @@ export function pickBoard(feed, r, macs) {
 // view, 16 steps (4 beats of 4) in three rows (bass, middle, treble); each cell the onsets of the
 // last four bars that fell on that step, so a steady groove draws a still pattern.
 export const STEPS = 16;
+export const WEAK_SHARE = 0.25;         // a step under this share of its row's strongest is not drawn
 
 /** The grid at t: {cells: 3 rows of 16 values 0..1, step: the step "now" is in, or -1}. Empty
  * without a period and a predicted beat. */
@@ -145,7 +146,49 @@ export function gridCells(ring, r, t) {
     const top = Math.max(...sums[ring]);
     if (!(top > 0)) continue;
     const weight = Math.min(1, top / 2);
-    for (let k = 0; k < STEPS; k++) cells[ring][k] = weight * (sums[ring][k] / top) ** 2;
+    for (let k = 0; k < STEPS; k++) {
+      const share = sums[ring][k] / top;
+      // a step under a quarter of the row's strongest is a stray hit, not the groove: not drawn
+      // (the owner, 2026-12-14: the busy treble left every cell grey)
+      cells[ring][k] = share < WEAK_SHARE ? 0 : weight * share ** 2;
+    }
   }
   return { cells, step: Math.floor(barPhase(r, t) * STEPS) % STEPS };
+}
+
+// The shown beat (the owner, 2026-12-14: the wheel jumped and lagged). The tracker's prediction is
+// corrected with every rhythm frame; drawing it as it comes moved the hand and every dot by the
+// correction at once. The clock below runs on its own period and is pulled toward the prediction a
+// little each frame, so a correction turns into a short speed change, never a jump.
+export const CLOCK_TAU_MS = 400;        // a correction is taken up over about this long
+export const CLOCK_SNAP_BEATS = 0.5;    // further off than half a beat: a new lock, jump to it
+
+export class BeatClock {
+  constructor() { this.ref = null; }
+  /** The rhythm with its beat smoothed at `now`: the same fields, its `beatIndex` the clock's beat at
+   * `nextBeatAt = now` (so beatAt and barPhase read the clock), `periodMs` eased toward the tracker's. */
+  follow(r, now) {
+    if (!timed(r)) { this.ref = null; return r; }
+    const target = beatAt(r, now);
+    const ref = this.ref;
+    if (!ref || now < ref.at) {
+      this.ref = { beat: target, at: now, periodMs: r.periodMs };
+    } else {
+      const mine = ref.beat + (now - ref.at) / ref.periodMs, e = target - mine;
+      const k = Math.min(1, (now - ref.at) / CLOCK_TAU_MS);
+      this.ref = Math.abs(e) > CLOCK_SNAP_BEATS
+        ? { beat: target, at: now, periodMs: r.periodMs }
+        : { beat: mine + k * e, at: now, periodMs: ref.periodMs + k * (r.periodMs - ref.periodMs) };
+    }
+    return { ...r, beatIndex: this.ref.beat, nextBeatAt: now, periodMs: this.ref.periodMs };
+  }
+}
+
+/** Cells eased toward their new values (about 250 ms), so a hit fades in instead of flicking on. */
+export function easeCells(shown, cells, dtMs, tauMs = 250) {
+  const k = Math.min(1, Math.max(0, dtMs) / tauMs);
+  return cells.map((row, i) => row.map((v, j) => {
+    const was = shown?.[i]?.[j] ?? 0, next = was + k * (v - was);
+    return next < 0.01 && v === 0 ? 0 : next;
+  }));
 }

@@ -262,7 +262,7 @@ test("rhythm: the number is 200 px at 720 px high, the wheel 560 px, the bar's g
   const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
   assert.match(css, /\.rhythm \.bpm \.v \{[^}]*font-size: 200px/);
   assert.match(css, /\.rhythm \.wheel \{[^}]*width: 560px; height: 560px/);
-  assert.match(css, /\.rhythm \.grid \{[^}]*left: 96px; top: 476px; width: 640px; height: 176px/);
+  assert.match(css, /\.rhythm \.grid \{[^}]*left: 96px; top: 532px; width: 640px; height: 108px/);
   assert.match(css, /\.rhythm \.tempo\.searching \.v \{ color: var\(--ink3\); \}/);
   assert.match(css, /\.rhythm \.tempo\.locked \.conf b, \.rhythm \.tempo\.held \.conf b \{ background: var\(--tint\); \}/);
 });
