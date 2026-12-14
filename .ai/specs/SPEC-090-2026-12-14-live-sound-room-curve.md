@@ -221,3 +221,20 @@ None. The change tells people nothing through the notices hub.
   - whether "most bass" picks the board nearest the speakers.
 - **The view's axis:** decided by the owner on 2026-12-14: the straight semitone axis, as
   sketched.
+
+## Implementation notes
+
+### Measured first (2026-12-14, 3 minutes of music, 4 PDM boards, from a /live recording)
+
+- **The phases between boards hold:** H from the first and the second half of the recording, on the
+  bins with γ² ≥ 0.8, differs by a median of 2-5° in phase and 0.35-0.47 dB in level. Over the
+  ESP-NOW path the TSF grid is good enough for a transfer function, so the open question is answered.
+- **The coherence after 3 minutes:** a median of 0.55-0.59 between 30 and 200 Hz. 25-34 of 116 bins
+  reach 0.8, and about half reach 0.6. The 10-minute `ready` rule (half the notes at γ² ≥ 0.6) is
+  therefore met in minutes, not hours (inference from one track's 3 minutes).
+- **Real curves:** between -19 and +14 dB against the reference, e.g. +13.8 dB at 60 Hz on one board.
+  The ±18 dB axis holds them.
+- **"Most bass" is not decisive:** two boards were 0.2 dB apart. The reference is therefore the
+  `room_curve_reference` input when set. Without it, the board with the most bass over the long
+  horizon is the reference, and it is kept once chosen (stored), so it does not flip between two
+  near-equal boards.
