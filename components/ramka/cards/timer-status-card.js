@@ -87,12 +87,13 @@ class TimerStatusCard extends HTMLElement {
       const sample=this._browser.samples.get(item.entity),core=this._hass?.states?.[item.entity];
       const state=sample?.state ?? core?.state ?? 'unknown';
       const fact=sample?.timer;
-      const completed=fact?.state==='idle' && ['completed','inferred_completed'].includes(fact.outcome) && !!fact.runId;
-      if(state==='idle' && (!completed || fact.acknowledged))continue;
+      // Turned off on this screen counts at once (0.42.1); Home Assistant's receipt follows.
+      const ringing=!!fact && this._browser.ringing(fact);
+      if(state==='idle' && !ringing)continue;
       // Core paused remaining is a duration; an active core deadline needs server time.
       const seconds=sample ? (['active','paused'].includes(state)?remainingAt(sample,performance.now()):null) :
         (state==='paused'?duration(core?.attributes?.remaining):null);
-      items.push({entity:item.entity,name:sample?.label ?? item.label,state,seconds,fact,ringing:completed && !fact.acknowledged});
+      items.push({entity:item.entity,name:sample?.label ?? item.label,state,seconds,fact,ringing});
     }
     return items;
   }

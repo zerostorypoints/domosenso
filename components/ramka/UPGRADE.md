@@ -2,6 +2,18 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.42.1 (2026-12-14): Turn off closes the timer alarm at once
+
+A tap on **Turn off** or **+1 min** in the full-screen timer alarm, or on the timer tile, ends the
+alarm on that screen with the tap. Before, the dialog stayed until the card next read Home
+Assistant's receipt: up to five seconds on a Frame tablet, longer while Home Assistant was busy, with
+the sound already off, so it took a second tap to believe it. Inside Frame the card now also reads the
+receipt one second after the tap instead of at its next five-second poll. A browser acknowledgement
+that Home Assistant refuses brings the alarm back; a later run of the same timer rings as before.
+Another screen showing the same alarm still closes when it reads the receipt.
+
+Nothing to do after `update`: no new entity, input or resource.
+
 ## 0.42.0 (2026-12-11): the classic Ramka reads the notices hub
 
 A new card, `custom:notices-card` (`cards/notices-card.js`, a new Lovelace resource), draws the home's
