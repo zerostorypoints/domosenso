@@ -499,3 +499,49 @@ test("tickActivity: fine gives each mode its own; thirds give each mode its thir
   assert.ok(Math.abs(t[2] - 0.5) < 1e-6 && Math.abs(t[3] - 0.5) < 1e-6);
   assert.ok(Math.abs(t[5] - 0.1) < 1e-6);
 });
+
+// ---- SPEC-090: the model's room curve between two boards ---------------------------------------------
+
+import { transferDb, modalPressure } from "./modes-drive.js";
+
+test("transferDb: the solver's rectangle gives the analytic modal sum's curve (cos·cos·cos, norms ½ per axis)", () => {
+  const RX = 4.0, RY = 5.2, RH = 2.5, FMAX = 150, T = 0.4, C = 343;
+  const speakers = [{ x: 1.5, y: 0.5, z: 0.9 }, { x: 2.6, y: 0.5, z: 0.9 }];
+  const boards = [{ key: "ref", x: 1.1, y: 0.9, z: 0.8 }, { key: "far", x: 3.1, y: 4.4, z: 0.8 }];
+  const room = roomModes({ polygons: [[[0, 0], [RX, 0], [RX, RY], [0, RY]]], ceiling: RH, speakers, boards }, { fMax: FMAX });
+  for (const m of room.modes) m.decay = T;
+  const cos3 = (l, m, n, p) => Math.cos((l * Math.PI * p.x) / RX) * Math.cos((m * Math.PI * p.y) / RY) * Math.cos((n * Math.PI * p.z) / RH);
+  const analytic = [];
+  for (let l = 0; l < 8; l++) for (let m = 0; m < 8; m++) for (let n = 0; n < 4; n++) {
+    if (!l && !m && !n) continue;
+    const f = (C / 2) * Math.hypot(l / RX, m / RY, n / RH);
+    if (f > FMAX) continue;
+    const at = new Map(boards.map((b) => [b.key, cos3(l, m, n, b)]));
+    const couple = speakers.reduce((s, p) => s + cos3(l, m, n, p), 0) / speakers.length;
+    analytic.push({ f, n2d: 0, nz: n, atBoards: at, couple, decay: T, norm: (l ? 0.5 : 1) * (m ? 0.5 : 1) * (n ? 0.5 : 1) });
+  }
+  analytic.sort((a, b) => a.f - b.f);
+  const exact = { modes: analytic };
+  const notes = Array.from({ length: 25 }, (_, i) => 440 * 2 ** ((21 + i - 69) / 12));   // A0 … A2 (110 Hz)
+  const got = transferDb(room, "ref", "far", notes), want = transferDb(exact, "ref", "far", notes);
+  assert.equal(got.length, 25);
+  const diffs = got.map((g, i) => Math.abs(g - want[i])).sort((a, b) => a - b);
+  assert.ok(diffs[12] < 0.5, `median ${diffs[12].toFixed(2)} dB`);
+  assert.ok(diffs[24] < 2, `worst ${diffs[24].toFixed(2)} dB`);
+  // The curve has shape: the far corner differs from the reference by several dB somewhere.
+  assert.ok(Math.max(...want.map(Math.abs)) > 6, "a real curve, not flat");
+});
+
+test("transferDb: one axial mode alone is |φ_board / φ_ref| at its frequency; the uniform term rules far below it", () => {
+  const atBoards = new Map([["r", 1], ["b", 0.5]]);
+  const room = { modes: [{ f: 50, n2d: 0, nz: 0, atBoards, couple: 1, decay: 2, norm: 0.5 }] };
+  const [atMode] = transferDb(room, "r", "b", [50]);
+  // At resonance the mode's term (|φ|/Λ/(f·Δf)) dwarfs the uniform one: within half a dB of −6 dB.
+  assert.ok(Math.abs(atMode - 20 * Math.log10(0.5)) < 0.5, `${atMode}`);
+  const [low] = transferDb(room, "r", "b", [5]);
+  assert.ok(Math.abs(low) < 1.5, `far below the mode both see the room as a whole: ${low}`);
+  assert.equal(transferDb(room, "r", "unknown", [50]), null, "an unknown board: null");
+  assert.equal(transferDb({ modes: [] }, "r", "b", [50]), null);
+  const p = modalPressure(room, "r", 50);
+  assert.ok(Number.isFinite(p.re) && Number.isFinite(p.im));
+});

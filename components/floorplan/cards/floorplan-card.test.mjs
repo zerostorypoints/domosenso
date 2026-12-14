@@ -5103,3 +5103,25 @@ test("modes: the measured wave: a board's bass onset from the live feed starts f
   card._paintModes((now += 200));
   assert.equal(st.wave, null);
 });
+
+// ---- SPEC-090: the model's room curve for a host (modelTransfer, boardPositions) ------------------------
+
+test("modelTransfer: null until the space is solved, then dB per note between two placed boards; boardPositions by MAC", async () => {
+  const { card, hass } = await modesCard({ sound_map: "effect" });
+  hass.devices.d_a.connections = [["mac", "AA:BB:CC:DD:EE:10"]];
+  hass.devices.d_b.connections = [["mac", "aa:bb:cc:dd:ee:11"]];
+  card.hass = { ...hass };
+  const notes = [27.5, 41.2, 55, 82.4, 110];
+  assert.equal(card.modelTransfer("aa:bb:cc:dd:ee:10", "aa:bb:cc:dd:ee:11", notes), null, "the first call starts the solve");
+  await Promise.all([...card._transferRooms.values()].map((st) => st.promise));
+  const curve = card.modelTransfer("aa:bb:cc:dd:ee:10", "AA:BB:CC:DD:EE:11", notes);
+  assert.equal(curve.length, 5);
+  assert.ok(curve.every((v) => Number.isFinite(v)), JSON.stringify(curve));
+  assert.equal(card.modelTransfer("aa:bb:cc:dd:ee:10", "aa:bb:cc:dd:ee:99", notes), null, "a board Home Assistant does not know");
+  assert.equal(card.modelTransfer("aa:bb:cc:dd:ee:10", "aa:bb:cc:dd:ee:10", notes), null, "a board against itself");
+  assert.equal(card._modes?.size ?? 0, 0, "the painted map's modes are not started");
+  const at = card.boardPositions();
+  assert.deepEqual(at.get("aa:bb:cc:dd:ee:10"), { x: 1, y: 3 });
+  assert.deepEqual(at.get("aa:bb:cc:dd:ee:11"), { x: 4, y: 3 });
+  assert.equal(at.size, 2, "a board without a MAC is not listed");
+});
