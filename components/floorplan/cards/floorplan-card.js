@@ -103,7 +103,7 @@ import { createModesLoader } from "./lib/modes-cache.js";
 import { applyDecays } from "./lib/modes.js";
 import { ModeDrive, fitBass, parseBass, parseDecay, parseReverbBands, roomThirds, thirdOf, mostActive, tickActivity, placeGroups } from "./lib/modes-drive.js";
 import { PALETTES, pickLook, fieldRaster, paintRelief, windState, windStep, paintWind, paintWater, resetWater } from "./lib/modes-looks.js";
-import { Waves, imageSources, SLOW } from "./lib/modes-wave.js";
+import { Waves, imageSources, SLOW, NEAREST_IMAGES } from "./lib/modes-wave.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
   LINK_COLOURS, setPointMac, suggestions, applySuggestion, lastSeen } from "./lib/traffic.js";
 import { resolveReading, appendSamples, removeSample } from "./lib/survey-api.js";
@@ -3294,7 +3294,7 @@ ${STYLE}
       const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
       const diag = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) || 1;
       st.waves = new Waves({ sources: room.sources, boards, diag });
-      st.images = imageSources(room.sources, room.shapes);
+      st.images = imageSources(room.sources, room.shapes, NEAREST_IMAGES);
       st.wavesSig = sig;
     }
     const frames = new Map();
@@ -3356,15 +3356,16 @@ ${STYLE}
     if (st.wave) this._modesSlowLabel(ctx, room, { s, ox, oy, dpr });
   }
 
-  // The fronts of the live hits: a ring of the accent from each speaker and, as first reflections, from
-  // each speaker's image across each wall (the space's clip keeps the part inside it).
+  // The fronts of the live hits: a thin ring of the accent from each speaker and, fainter, as first
+  // reflections, from each speaker's images across its nearest walls (the space's clip keeps the part
+  // inside it). Thin and pale: on a music screen the wave is a background, not a strobe.
   _modesFronts(ctx, room, st, { s, ox, oy, dpr }) {
     ctx.save();
     ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (ox - this._view.x * s), dpr * (oy - this._view.y * s));
     ctx.strokeStyle = PALETTES.relief.accent;
     ctx.lineCap = "round";
     for (const { r, alpha } of st.wave.fronts) {
-      for (const [pts, a, w] of [[room.sources, alpha, 0.09], [st.images ?? [], alpha * 0.55, 0.06]]) {
+      for (const [pts, a, w] of [[room.sources, alpha * 0.7, 0.05], [st.images ?? [], alpha * 0.3, 0.035]]) {
         ctx.globalAlpha = Math.min(1, a);
         ctx.lineWidth = w;
         ctx.beginPath();
