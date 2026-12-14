@@ -216,11 +216,13 @@ export function viewStyle(g) {
 .spectrum .spl { white-space: nowrap; }
 .spectrum .spl .v { display: inline-block; width: ${s(380)}px; text-align: right; font-size: ${s(200)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; color: var(--ink); }
 .spectrum .spl small { font-size: ${s(60)}px; color: var(--ink3); margin-left: ${s(14)}px; }
+.spectrum.rhythm .conf { margin-top: ${s(30)}px; }
 .spectrum.rhythm .conf b { background: var(--ink3); }
 .spectrum .scale { width: ${s(640)}px; display: flex; justify-content: space-between; margin-top: ${s(10)}px;
   font-size: ${s(26)}px; line-height: 1; color: var(--ink3); }
 .spectrum.empty .scale { display: none; }
-.spectrum.rhythm .bpm { margin-top: ${s(30)}px; }
+.spectrum.rhythm .bpm { margin-top: ${s(4)}px; }
+.spectrum.rhythm .bpm .v { line-height: 0.75; }
 .spectrum.rhythm .bpm .v { font-size: ${s(104)}px; letter-spacing: -0.02em; }
 .spectrum.rhythm .bpm small { font-size: ${s(44)}px; }
 .spectrum.empty .bpm { display: none; }
