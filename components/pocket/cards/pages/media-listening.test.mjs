@@ -6,7 +6,7 @@ import "../testing/dom-env.mjs";
 import * as page from "./media-page.js";
 import * as screenSheet from "../lib/screen-strip.js";
 import * as trackSheet from "../lib/track-sheet.js";
-import { allowance, listeningWeek, mediaScreenOf, statisticIds, statsStart } from "../lib/listening.js";
+import { SCREEN_VIEWS, allowance, listeningWeek, mediaScreenOf, optionOf, statisticIds, statsStart, viewOf } from "../lib/listening.js";
 import { forgetLyrics, forgetTranslations, parseAnswer, translateLyrics } from "../lib/lyrics.js";
 import { config as demo, baseStates, st, hassOf, ctxOf, text, texts } from "../testing/demo-home.mjs";
 
@@ -485,6 +485,23 @@ test("Rhythm: a chip after Sound when the screen lists the view; it sets the vie
   assert.ok(shownRows(sheetOf(ctxWith({ changes: states }))).includes("Rhythm"), "its switch in Screen settings");
 });
 
+test("Mood and Evening: chips after Rhythm and Listening when the screen lists the views; they set the view (SPEC-086)", () => {
+  assert.deepEqual(SCREEN_VIEWS, ["now_playing", "lyrics", "room", "sound", "rhythm", "mood", "listening", "evening", "genres", "sound_map", "vinyl"]);
+  assert.equal(optionOf("mood"), "Mood");
+  assert.equal(viewOf("Evening"), "evening");
+  const states = soundStates();
+  states[`sensor.${P}_screen_content`].attributes.views = ["now_playing", "mood", "listening", "evening", "sound_map"];
+  states[`input_boolean.${P}_view_mood`] = st("on");
+  states[`input_boolean.${P}_view_evening`] = st("on");
+  const ctx = ctxWith({ changes: states });
+  const el = mount(ctx);
+  assert.deepEqual(texts(el, ".screen .chip"), ["Now playing", "Mood", "Listening", "Evening", "Sound map"]);
+  el.querySelectorAll(".screen .chip")[1].click();
+  assert.deepEqual(ctx.raw.calls.at(-2), ["input_select", "select_option", { entity_id: `input_select.${P}_view`, option: "Mood" }]);
+  const rows = shownRows(sheetOf(ctxWith({ changes: states })));
+  assert.ok(rows.includes("Mood") && rows.includes("Evening"), "their switches in Screen settings");
+});
+
 test("Sound map: Screen settings gain the view's switch, the map and Live; the octave only on Band", () => {
   let sheet = sheetOf(ctxWith({ changes: soundStates() }));
   let rows = shownRows(sheet);
@@ -605,7 +622,7 @@ test("On the screen: no scheme helper, no row; Screen settings list it too", () 
   assert.ok(shownRows(sheetOf(ctxWith({ changes: withScheme() }))).includes("Light or dark"));
 });
 
-// ---- SPEC-083: the Modes map's look (input_select.<prefix>_sound_modes_look) ---------------------
+// ---- SPEC-087: the Modes map's look (input_select.<prefix>_sound_modes_look) ---------------------
 
 const withLook = (map, look = "Relief") => ({ ...soundStates(map),
   [`input_select.${P}_sound_map`]: st(map, { options: ["Room effect", "Sound level", "Loudness", "Bass", "Band", "Tone", "Live", "Modes"] }),

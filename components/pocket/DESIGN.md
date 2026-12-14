@@ -230,10 +230,10 @@ feed; Pocket does not translate them.
   turns the screen's rotation off: a person's choice wins over the clock), then rows with switches
   (the screen, Rotation) and "Screen settings ›", a sheet of the screen's helpers as drop-down rows and
   switches. With the screen's Sound map view (SPEC-067 Amendment 2) a chip "Sound map" among the
-  others; with its Genres view (genre lookup on) a chip "Genres" after Listening; with its Rhythm view (the live feed set, SPEC-085) a chip "Rhythm" after Sound. While the screen is set to the Sound map, its own rows sit right under the view chips: Map
+  others; with its Genres view (genre lookup on) a chip "Genres" after Listening; with its Rhythm view (the live feed set, SPEC-085) a chip "Rhythm" after Sound; with its Mood and Evening views (SPEC-086) a chip "Mood" after Rhythm and a chip "Evening" after Listening, listed under the same rule as Rhythm and Genres (the screen's `views` list; each also a switch in Screen settings). While the screen is set to the Sound map, its own rows sit right under the view chips: Map
   as chips (Room effect, Sound level, Loudness, Bass, Band, Tone, Live, Room modes: the helper's
   options), Octave as chips (only while the map is Band), Look as chips (Relief, Water light, Wind:
-  the Modes map's `<prefix>_sound_modes_look`, only while the map is Room modes, SPEC-083) and a Live
+  the Modes map's `<prefix>_sound_modes_look`, only while the map is Room modes, SPEC-087) and a Live
   switch; each a tap that sends at once, without changing the view. Screen settings keeps the same
   four as a group under the views' switches, for when another view shows. Below
   them, "Left out of the map": one switch per audio board (audio-sensor's "… left out of sound maps"),
@@ -493,7 +493,7 @@ it, or it does not go in.
 | A board is left out of the sound map only by hand, from the Sound map's settings (SPEC-028) | the maintainer found the automatic 6 dB rule random; the switch sits with the map's other settings, by the board's own name |
 | The media screen's Light or dark sits under the view chips for every view, not only in Screen settings | the maintainer, 2026-12-12: the glossy screen cannot be read dark in direct sun; the switch is wanted at the moment the sun hits it, from the sofa |
 | A row may show only while another helper has a value: Screen settings' Octave only while the Sound map is Band (SPEC-067 Amendment 2) | five of the six maps have no octave: one row fewer to read, and the row appears where the choice that needs it was just made |
-| The Modes map's Look shows only while the map is Room modes, in Screen settings and under the view chips (SPEC-083) | the Octave rule again: the looks mean nothing on the other maps, and the row appears where Room modes was just chosen |
+| The Modes map's Look shows only while the map is Room modes, in Screen settings and under the view chips (SPEC-087) | the Octave rule again: the looks mean nothing on the other maps, and the row appears where Room modes was just chosen |
 | Media's views are the media screen's: Media, Lyrics, Room, Sound and Week, each only with its data (Lyrics while anything plays, to say there are none), every one but Media starting with the compact player row (SPEC-068) | richer than the screen across the room, with the basic controls a glance away on every face (the Sonos lesson: hiding them was reverted) |
 | Lyrics are translated whole, by the home's own ai_task, kept per person in Home Assistant, labelled "Machine translation" | line alignment needs the song's context; the home decides whether a local or a cloud model reads the lyrics |
 | A page is registered once (`TABS`); every list of pages is derived, and contract tests check the rest | Safety shipped without its back arrow: the shell kept its own copy of the Systems pages, the router another, the audit a third (review 2026-11-05) |

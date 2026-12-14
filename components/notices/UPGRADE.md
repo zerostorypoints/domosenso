@@ -1,5 +1,26 @@
 # notices: upgrade notes
 
+## 0.2.0 (2026-12-11): Show again, and an alarm acknowledged in two steps
+
+- `script.domosenso_notice_respond` accepts `response: restore` (SPEC-083). It undoes the notice's
+  earlier `dismiss` and `snooze` receipts: `hub.hidden` is false and `hub.hidden_until` null again. The
+  strikes of the kind stay as they are.
+- `sensor.domosenso_notices` gains the attribute `responses`, the list of response values the hub stores,
+  `restore` among them. A surface reads it to know whether an older hub offers Show again.
+- Each counted `acknowledge` lowers the notice by one level, from the lower of the kind's ceiling and the
+  policy's override for the kind, never below `glance`: an `alarm` is an `interrupt` after one and
+  a `glance` after two. Quiet hours and the daily cap act on the lowered level. Before, one
+  acknowledgement went straight to `glance`.
+- A producer's notice whose `id` the receipts would refuse (not the receipt schema's notice id, or
+  longer than 200 characters) is dropped as `malformed` and listed in `dropped`. Before, the hub listed
+  it and every answer to it was lost: a surface's buttons waited and timed out. The rule is held once
+  in the package for both checks; the README says what an id must look like.
+
+### What a home does
+
+`update`. Check `dropped` of `sensor.domosenso_notices` once for `malformed` lines: a notice listed
+there comes from a producer whose ids the hub now refuses (the catalog's producers make valid ids).
+
 ## 0.1.0 (development)
 
 New opt-in component (SPEC-077), the notices hub: `packages/notices.yaml` with

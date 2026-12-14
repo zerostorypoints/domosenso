@@ -26,3 +26,5 @@ quality_totals:
   CD: sensor.living_room_listening_cd_total
   Lossless: sensor.living_room_listening_lossless_total
   Lossy: sensor.living_room_listening_lossy_total
+# SPEC-086: the room's energy from live-sound's analysis (analysis: true above): the Mood and Evening views.
+energy_sensor: sensor.live_sound_energy

@@ -536,7 +536,7 @@ in double precision added 41 %).
 ## Amendment 3 (the room's bass, decays and levels as typed frames)
 
 - Status: approved 2026-12-13 (the owner, in session). Source: the owner, 2026-12-13, picking "path B"
-  for the room-modes view (SPEC-083): the boards send what third-octaves cannot carry, in one
+  for the room-modes view (SPEC-087): the boards send what third-octaves cannot carry, in one
   firmware release together with the fast transport (the latency design, to become a catalog spec;
   called **the transport** below). Items picked by the owner: fine complex bass bins, blind decay,
   levels and background (the fourth, onsets, belongs to the transport's live frame).
@@ -550,7 +550,7 @@ in double precision added 41 %).
 Why: a third-octave holds several room modes (a 5 × 6 × 2.5 m room has about ten in the 100 Hz third,
 inference from Weyl's count), so neither the playing mode nor its note can be read from thirds.
 Phase lined up across boards gives each mode's **sign** at each board, so a fit can tell which
-modes play (SPEC-083).
+modes play (SPEC-087).
 
 - **Path:** the decimated path of §1a (48 kHz → 6 kHz, 4096-point FFT, bins 1.46 Hz, Hann, window
   683 ms), with the **hop shortened from 341 ms to 85 ms** (512 samples at 6 kHz), about 12 frames a
@@ -558,7 +558,7 @@ modes play (SPEC-083).
   instant. The grid is the transport's header field `grid`: steps of 1 024 samples at 48 kHz
   (128 000/6 µs, about 21.3 ms) counted from TSF 0, a fixed unit that does not change when the live
   hop does; a type-2 window starts on every 4th step (`grid % 4 == 0`).
-- **Payload:** bins 1–205 (1.46–300 Hz, the highest `sound_modes_fmax` SPEC-083 allows; the owner's
+- **Payload:** bins 1–205 (1.46–300 Hz, the highest `sound_modes_fmax` SPEC-087 allows; the owner's
   call 2026-12-13: the IM73D122 boards measure the full range they can). Per bin: magnitude **u8**, 0.5 dB steps under a per-frame
   reference level (i8 dBFS in the payload), 0 = at the reference, 255 = 127.5 dB or more below; phase
   **i8**, 360°/256 = 1.4° (39 µs at 100 Hz): the DFT phase of bin k of the periodic-Hann window that
@@ -607,7 +607,7 @@ Blind: no test signal; the board waits for the music to stop or a note to end.
   between halves (a new note came in).
 - **No per-bin decays** (review 2026-12-13): the 683 ms window of type 2 smears a fall to a floor of
   about T60 1.2 s, longer than most rooms' modes, so a per-bin T20 would describe the window. Modes
-  take the octave values (SPEC-083); a per-mode decay waits for a measurement with a known stimulus.
+  take the octave values (SPEC-087); a per-mode decay waits for a measurement with a known stimulus.
 - **Payload** (under 100 B): octave (kind 0; kind 1 reserved), the start's TSF, EDT, T20 (0 when absent), r², range in dB.
 - **In Home Assistant** (history, not live): `sensor.<device>_reverberation` (s): the median T20 of
   the last 20 events of the 500 Hz and 1 kHz octaves; and `sensor.<device>_reverberation_bands`, a

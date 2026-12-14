@@ -87,6 +87,15 @@ test('finished and not acknowledged: the tile pulses and offers Turn off and +1 
   x.$('.off').click();assert.deepEqual(dismissed,[['s','run']]);assert.equal(x.calls.length,0);
   x.$('.snooze').click();assert.deepEqual(x.calls,[['timer','start',{entity_id:'timer.demo',duration:'0:01:00'}]]);
 });
+test('Turn off on the tile ends its alarm view at once (0.42.1)',t=>{
+  const x=mount(t,{'timer.demo':{state:'idle',attributes:{}}});
+  const fact={subjectId:'s',state:'idle',durationSeconds:300,remainingSeconds:0,deadline:'2026-11-02T12:04:00Z',runId:'run',stateRevision:'r',outcome:'completed',alarmDeviceId:null,acknowledged:false};
+  x.card._browser.samples.set('timer.demo',{timer:fact,state:'idle',remaining:0,at:0});
+  x.card._browser.attached=true;x.card._browser.online=true;x.card._render();
+  assert.match(x.$('ha-card').className,/^alarm/);
+  x.$('.off').click();x.card._render();
+  assert.doesNotMatch(x.$('ha-card').className,/alarm/);assert.equal(x.$('.ring').hidden,true);assert.equal(x.$('.idle').hidden,false);
+});
 test('unavailable timer disables the controls; an hour shows in hours',t=>{
   const x=mount(t,{});
   assert.equal(x.$('.status').textContent,'Unavailable');assert.equal(x.$('.start').disabled,true);

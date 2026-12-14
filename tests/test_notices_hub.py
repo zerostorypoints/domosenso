@@ -440,7 +440,7 @@ def test_manifest_and_translations_are_clean():
     keys = [set(cc._load_translation(COMPONENT / f"translations/{lang}.json")[0]) for lang in ("en", "de", "pl")]
     assert keys[0] == keys[1] == keys[2]
     manifest = yaml.safe_load((COMPONENT / "component.yaml").read_text())
-    assert "notices" not in manifest and manifest["version"] == "0.1.0"
+    assert "notices" not in manifest and manifest["version"] == "0.2.0"
     provided = {e["id"] for e in manifest["provides"]["entities"]}
     assert {"sensor.domosenso_notices", RECEIPTS, POLICIES, "script.domosenso_notice_respond", "script.domosenso_notice_set_policy",
             "script.domosenso_notices_reset_policy"} <= provided
@@ -662,6 +662,25 @@ def _without(notice, key):
     return {k: v for k, v in notice.items() if k != key}
 
 
+def test_one_rule_for_a_notice_id_in_the_receipts_and_the_notices():
+    """The id rule is held once (NOTICE_ID, NOTICE_ID_MAX and the macro id_ok) and is the receipt schema's;
+    the receipts' check and the notices' check both use it, so a notice the hub lists can be answered."""
+    src = (COMPONENT / "templates/package.yaml.j2").read_text(encoding="utf-8")
+    [pattern] = re.findall(r"""set NOTICE_ID = "'(.*?)'" """.strip(), src)
+    [longest] = re.findall(r"set NOTICE_ID_MAX = (\d+)", src)
+    schema = json.loads((ROOT / "schemas/receipt.schema.json").read_text())["$defs"]["notice_id"]
+    assert (pattern.replace("[.]", r"\."), int(longest)) == (schema["pattern"], schema["maxLength"])
+    assert src.count("NOTICE_ID ]]") == 1 and src.count("NOTICE_ID_MAX ]]") == 1
+    assert len(re.findall(r"\[\[ id_ok\(", src)) == 2
+
+
+def test_an_id_200_long_is_listed_and_201_is_malformed(pkg):
+    head = "demo-sensor.co2_high/room:"
+    fits, over = {**CO2, "id": head + "a" * (200 - len(head))}, {**CO2, "id": head + "a" * (201 - len(head))}
+    out = hub(pkg, {SENSORS: [fits, over]})
+    assert ids(out) == [fits["id"]] and reasons(out) == [(over["id"], SENSORS, "malformed")]
+
+
 @pytest.mark.parametrize("bad, reason, nid", [
     ("not a notice", "malformed", None),
     (["demo-sensor.co2_high/room:living_room"], "malformed", None),
@@ -674,6 +693,11 @@ def _without(notice, key):
     ({**CO2, "notice": True}, "version", CO2["id"]),
     ({**CO2, "occurrence": True}, "malformed", CO2["id"]),
     ({**CO2, "occurrence": ["2026-12-10"]}, "malformed", CO2["id"]),
+    # An id the receipt store would reject: a surface's answer to it could never be stored.
+    ({**CO2, "id": "demo-sensor.co2_high/room:Living_Room"}, "malformed", "demo-sensor.co2_high/room:Living_Room"),
+    ({**CO2, "id": "demo-sensor.co2_high/room:living-room"}, "malformed", "demo-sensor.co2_high/room:living-room"),
+    ({**CO2, "id": "demo-sensor.co2_high/home:living_room"}, "malformed", "demo-sensor.co2_high/home:living_room"),
+    ({**CO2, "id": "demo-sensor.co2_high/room:" + "a" * 175}, "malformed", "demo-sensor.co2_high/room:" + "a" * 175),
     ({**CO2, "kind": "demo-sensor.unheard_of"}, "unknown_kind", CO2["id"]),
     ({**CO2, "kind": 5}, "unknown_kind", CO2["id"]),
     (STORM, "unknown_kind", STORM["id"]),               # demo-air's kind from demo-sensor's producer
@@ -779,6 +803,73 @@ def test_acknowledge_lowers_to_glance(pkg):
     assert hubs(hub(pkg, {SENSORS: [FINISHED]}, receipts=kept))[FINISHED["id"]] == shown("interrupt")
 
 
+def test_restore_undoes_a_dismissal_and_a_snooze(pkg):
+    dismissed = [response(CO2["id"], "dismiss", T("08:45:00"))]
+    restored = dismissed + [response(CO2["id"], "restore", T("08:50:00"))]
+    assert hubs(hub(pkg, {SENSORS: [CO2]}, receipts=restored))[CO2["id"]] == shown("glance")
+    again = restored + [response(CO2["id"], "dismiss", T("08:55:00"))]
+    assert hubs(hub(pkg, {SENSORS: [CO2]}, receipts=again))[CO2["id"]]["hidden"] is True
+    snoozed = [response(CO2["id"], "snooze", T("08:45:00"), until=T("09:30:00")),
+               response(CO2["id"], "restore", T("08:50:00"))]
+    assert hubs(hub(pkg, {SENSORS: [CO2]}, receipts=snoozed))[CO2["id"]] == shown("glance")
+    # Another notice's restore, and one of another occurrence, undo nothing.
+    other = dismissed + [response(RUNNING["id"], "restore", T("08:50:00"))]
+    assert hubs(hub(pkg, {SENSORS: [CO2]}, receipts=other))[CO2["id"]]["hidden"] is True
+    today = {**FILTER, "occurrence": "2026-12-10"}
+    mixed = [response(FILTER["id"], "dismiss", T("08:45:00"), occurrence="2026-12-10"),
+             response(FILTER["id"], "restore", T("08:50:00"), occurrence="2026-12-09")]
+    assert hubs(hub(pkg, {SENSORS: [today]}, receipts=mixed))[FILTER["id"]]["hidden"] is True
+
+
+def test_restore_is_stored_and_leaves_the_strikes(pkg):
+    block, sensor = block_of(pkg, RECEIPTS)
+    this = entity()
+    for given in ("dismiss", "dismiss", "restore"):
+        this = run(block, sensor, event(RESPONSE, receipt(response=given)), this)
+    assert this.state == "3" and this.attributes["receipts"][-1]["response"] == "restore"
+    assert this.attributes["strikes"] == {"plants.dry": 2}
+
+
+def test_each_acknowledgement_lowers_one_level(pkg):
+    one = [response(STORM["id"], "acknowledge", T("08:45:00"))]
+    assert hubs(hub(pkg, {AIR: [STORM]}, receipts=one))[STORM["id"]] == shown("interrupt", acknowledged=True)
+    two = one + [response(STORM["id"], "acknowledge", T("08:50:00"))]
+    assert hubs(hub(pkg, {AIR: [STORM]}, receipts=two))[STORM["id"]] == shown("glance", acknowledged=True)
+    three = two + [response(STORM["id"], "acknowledge", T("08:55:00"))]
+    assert hubs(hub(pkg, {AIR: [STORM]}, receipts=three))[STORM["id"]]["attention"] == "glance"
+    # An acknowledged alarm is an interrupt to quiet hours and to the cap.
+    late = hub(pkg, {AIR: [STORM]}, receipts=one, quiet=True, now=NOW.replace(hour=23))
+    assert hubs(late)[STORM["id"]]["attention"] == "glance"
+    full = hub(pkg, {AIR: [STORM]}, receipts=one, presented={"date": "2026-12-10", "count": 6})
+    assert hubs(full)[STORM["id"]]["attention"] == "glance"
+
+
+def test_an_acknowledgement_lowers_from_the_policys_override(pkg):
+    one = [response(STORM["id"], "acknowledge", T("08:45:00"))]
+    policy = {STORM["kind"]: {"attention": "interrupt", "quiet_exempt": None}}
+    assert hubs(hub(pkg, {AIR: [STORM]}, policy=policy))[STORM["id"]]["attention"] == "interrupt"
+    assert hubs(hub(pkg, {AIR: [STORM]}, policy=policy, receipts=one))[STORM["id"]]["attention"] == "glance"
+    # No override: one acknowledgement takes the alarm to interrupt, as before.
+    assert hubs(hub(pkg, {AIR: [STORM]}, receipts=one))[STORM["id"]]["attention"] == "interrupt"
+
+
+def test_a_snooze_after_a_restore_hides_again_and_a_tie_goes_to_the_restore(pkg):
+    restored = [response(CO2["id"], "dismiss", T("08:45:00")), response(CO2["id"], "restore", T("08:50:00"))]
+    snoozed = restored + [response(CO2["id"], "snooze", T("08:55:00"), until=T("09:30:00"))]
+    out = hubs(hub(pkg, {SENSORS: [CO2]}, receipts=snoozed))[CO2["id"]]
+    assert out["hidden"] is True and out["hidden_until"] == T("09:30:00")
+    # A dismiss with the restore's own `at` is undone by it: the receipts carry no order of their own
+    # beyond `at`, and Show again is the person's last word when the moments tie.
+    tie = [response(CO2["id"], "dismiss", T("08:50:00")), response(CO2["id"], "restore", T("08:50:00"))]
+    assert hubs(hub(pkg, {SENSORS: [CO2]}, receipts=tie))[CO2["id"]] == shown("glance")
+
+
+def test_the_hub_names_the_responses_it_stores(pkg):
+    out = hub(pkg, {SENSORS: [CO2]})
+    assert out.attributes["responses"] == ["presented", "acknowledge", "snooze", "dismiss", "useful",
+                                           "not_useful", "wrong", "mute", "answer", "restore"]
+
+
 KIND = FINISHED["kind"]
 FULL = {"date": "2026-12-10", "count": 6}
 # FINISHED, still there late in the evening.
@@ -822,7 +913,7 @@ def test_an_alarm_stays_in_quiet_hours_with_the_cap_reached(pkg):
               presented={"date": "2026-12-10", "count": 99})
     assert hubs(out)[STORM["id"]]["attention"] == "glance"
     acked = [response(STORM["id"], "acknowledge", T("08:45:00"))]
-    assert hubs(hub(pkg, {AIR: [STORM]}, receipts=acked))[STORM["id"]]["attention"] == "glance"
+    assert hubs(hub(pkg, {AIR: [STORM]}, receipts=acked))[STORM["id"]]["attention"] == "interrupt"
 
 
 @pytest.mark.parametrize("window, clock, quiet", [
@@ -948,7 +1039,7 @@ def test_acknowledge_before_since_does_not_count(pkg):
     early = [response(STORM["id"], "acknowledge", T("07:59:00"))]
     assert hubs(hub(pkg, {AIR: [STORM]}, receipts=early))[STORM["id"]] == shown("alarm")
     late = [response(STORM["id"], "acknowledge", T("08:00:00"))]
-    assert hubs(hub(pkg, {AIR: [STORM]}, receipts=late))[STORM["id"]] == shown("glance", acknowledged=True)
+    assert hubs(hub(pkg, {AIR: [STORM]}, receipts=late))[STORM["id"]] == shown("interrupt", acknowledged=True)
 
 
 def test_an_alarm_under_an_interrupt_ceiling_is_lowered_by_quiet_hours_and_the_cap(pkg):

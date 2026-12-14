@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matrix, parseArgs, selectCases, fileName, caseUrl, parseVerdict, findChrome, parseHeader, headerMismatches, SIZES, SHORT_SIZES, CENTRE_SIZES, HEADER_SIZES, HEADER_SCREENS, HEADER_PAGES } from "./ramka_ng_browser_check.mjs";
+import { matrix, parseArgs, selectCases, fileName, caseUrl, parseVerdict, findChrome, parseHeader, headerMismatches, SIZES, SHORT_SIZES, CENTRE_SIZES, CLASSIC_SIZES, HEADER_SIZES, HEADER_SCREENS, HEADER_PAGES, ZONE_PAGES, ZONE_KINDS, ZONE_EXTRA, ZONE_RESIZES, ZONE_RESIZE_PAGES, resizedCase, removeProfile } from "./ramka_ng_browser_check.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 test("--only a full name selects exactly that one file", () => {
   const picked = selectCases(matrix(), ["ambient-far-night-1100x720"]);
@@ -131,4 +134,153 @@ test("the notice centre's scenes: hub and legacy, night and day, Polish, pressed
   assert.equal(amb.get("ui"), "ambient"); assert.match(amb.get("absent"), /bell/);
   assert.equal(selectCases(matrix(), ["centre"]).length, 5 * CENTRE_SIZES.length + 1 * CENTRE_SIZES.length);
   assert.equal(selectCases(matrix(), ["header-hub"]).length, 3 * CENTRE_SIZES.length);
+});
+
+test("the classic notice layers have their cases on their own harness", () => {
+  const classic = matrix().filter((c) => c.name.startsWith("classic-"));
+  const states = ["none", "one", "many", "button-none", "centre", "centre-hidden", "centre-pl", "banner", "banner-music", "centre-long", "centre-long-end", "alarm", "alarm-timer", "alarm-acked", "alarm-outage", "beside", "beside-banner", "beside-controls", "legacy"];
+  assert.deepEqual(classic.map((c) => c.name).sort(), states.flatMap((s) => CLASSIC_SIZES.map((z) => `classic-${s}-${z}`)).sort());
+  assert.deepEqual(CLASSIC_SIZES, ["1100x720", "1280x800"]);
+  for (const c of classic) {
+    assert.equal(c.harness, "/components/ramka/cards/testing/notices-harness.html");
+    assert.ok(caseUrl("http://x", c).startsWith("http://x/components/ramka/cards/testing/notices-harness.html?"));
+    assert.equal(new URL(caseUrl("http://x", c)).searchParams.get("state"), c.name.replace(/^classic-/, "").replace(/-\d+x\d+$/, ""));
+    assert.equal(new URL(caseUrl("http://x", c)).searchParams.get("size"), `${c.width}x${c.height}`);
+  }
+  assert.ok(matrix().filter((c) => !/^(classic|zone)-/.test(c.name)).every((c) => !c.harness));
+  assert.equal(selectCases(matrix(), ["classic"]).length, classic.length);
+  // The weather family not the hub's: the beside states and the long centre over the weather button.
+  const noWeather = ["beside", "beside-banner", "beside-controls", "centre-long", "centre-long-end"];
+  for (const c of classic) {
+    const strings = new URL(caseUrl("http://x", c)).searchParams.get("notices_strings");
+    assert.equal(strings, noWeather.includes(c.query.state) ? "/components/ramka/cards/testing/notices-strings-no-weather.json" : null, c.name);
+  }
+});
+
+// The classic Ramka's ambient top zone (SPEC-083): the real cards on a third harness.
+test("the ambient top zone has its cases on their own harness", () => {
+  const zone = matrix().filter((c) => c.name.startsWith("zone-") && !c.resize);
+  assert.deepEqual(ZONE_PAGES, ["climate", "air", "plants", "status", "photos", "now-playing", "music"]);
+  assert.deepEqual(ZONE_KINDS, ["none", "one", "long"]);
+  const pairs = [...ZONE_PAGES.flatMap((p) => ZONE_KINDS.map((k) => [p, k])), ...ZONE_EXTRA];
+  assert.deepEqual(zone.map((c) => c.name).sort(), pairs.flatMap(([p, k]) => CLASSIC_SIZES.map((z) => `zone-${p}-${k}-${z}`)).sort());
+  // Without the zone: the calendar and the controls, and a gestures card without `zone`.
+  for (const want of [["calendar", "one"], ["controls", "one"], ["climate", "off"], ["plants", "off"], ["climate", "legacy"], ["air", "weather"], ["air", "header"]])
+    assert.ok(ZONE_EXTRA.some(([p, k]) => p === want[0] && k === want[1]), want.join(" "));
+  for (const c of zone) {
+    const url = new URL(caseUrl("http://x", c));
+    assert.equal(url.pathname, "/components/ramka/cards/testing/zone-pages-harness.html");
+    assert.equal(url.searchParams.get("size"), `${c.width}x${c.height}`);
+    assert.ok(c.name.startsWith(`zone-${url.searchParams.get("page")}-${url.searchParams.get("kind")}-`), c.name);
+  }
+  // The viewport turned with the longest pill up, both ways: the zone and the flexible card follow.
+  const resized = matrix().filter((c) => c.resize);
+  assert.deepEqual(ZONE_RESIZE_PAGES, ["climate", "air", "plants", "music"]);
+  assert.deepEqual(resized.map((c) => c.name), ZONE_RESIZE_PAGES.flatMap((p) => [`zone-resize-${p}-shrink`, `zone-resize-${p}-grow`]));
+  for (const c of resized) {
+    assert.equal(c.query.kind, "long");
+    assert.deepEqual([c.width, c.height], c.resize[0]);
+    assert.deepEqual(c.resize, ZONE_RESIZES[c.name.split("-").pop()]);
+  }
+  assert.equal(selectCases(matrix(), ["zone"]).length, zone.length + resized.length);
+});
+
+// The resize cases' DevTools session fails, never hangs: a stand-in Chrome (a small Node program that
+// announces a DevTools port and answers /json/new) drops the socket, never answers, or answers each
+// command with an error. Each case fails within its timeout, and the stand-in is gone afterwards with its
+// profile directory.
+const FAKE_CHROME = `
+import http from "node:http"; import crypto from "node:crypto"; import fs from "node:fs";
+const mode = process.env.FAKE_CDP_MODE;
+const dir = process.argv.find((a) => a.startsWith("--user-data-dir="))?.slice(16);
+fs.writeFileSync(process.env.FAKE_CDP_PIDFILE, JSON.stringify({ pid: process.pid, dir }));
+const server = http.createServer((req, res) => {
+  res.setHeader("content-type", "application/json");
+  res.end(JSON.stringify({ webSocketDebuggerUrl: "ws://127.0.0.1:" + server.address().port + "/devtools/page/1" }));
+});
+server.on("upgrade", (req, sock) => {
+  const accept = crypto.createHash("sha1").update(req.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
+  sock.write("HTTP/1.1 101 Switching Protocols\\r\\nUpgrade: websocket\\r\\nConnection: Upgrade\\r\\nSec-WebSocket-Accept: " + accept + "\\r\\n\\r\\n");
+  if (mode === "drop") setTimeout(() => sock.destroy(), 100);
+  if (mode !== "error") return;
+  let buf = Buffer.alloc(0);
+  sock.on("data", (d) => {
+    buf = Buffer.concat([buf, d]);
+    while (buf.length >= 2) {
+      let len = buf[1] & 127, off = 2;
+      if (len === 126) { len = buf.readUInt16BE(2); off = 4; }
+      if (buf.length < off + 4 + len) return;
+      const mask = buf.subarray(off, off + 4), body = Buffer.from(buf.subarray(off + 4, off + 4 + len)).map((b, i) => b ^ mask[i % 4]);
+      const opcode = buf[0] & 15;
+      buf = buf.subarray(off + 4 + len);
+      if (opcode !== 1) continue;
+      const out = Buffer.from(JSON.stringify({ id: JSON.parse(body.toString()).id, error: { code: -32000, message: "boom" } }));
+      sock.write(Buffer.concat([Buffer.from(out.length < 126 ? [0x81, out.length] : [0x81, 126, out.length >> 8, out.length & 255]), out]));
+    }
+  });
+});
+server.listen(0, "127.0.0.1", () => process.stderr.write("DevTools listening on ws://127.0.0.1:" + server.address().port + "/devtools/browser/x\\n"));
+`;
+
+test("a resize case fails within its timeout when the DevTools session breaks, and leaves no Chrome behind", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ramka-cdp-test-"));
+  const bin = path.join(dir, "fake-chrome.mjs");
+  fs.writeFileSync(bin, `#!${process.execPath}\n${FAKE_CHROME}`, { mode: 0o755 });
+  const pidFile = path.join(dir, "pid.json");
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const attempt = async (mode, opts, want) => {
+    process.env.FAKE_CDP_MODE = mode;
+    process.env.FAKE_CDP_PIDFILE = pidFile;
+    const t0 = Date.now();
+    const verdict = await resizedCase(bin, "http://127.0.0.1:9/never", [[800, 600], [600, 800]], path.join(dir, "shot.png"), opts);
+    const took = Date.now() - t0;
+    const { pid, dir: profile } = JSON.parse(fs.readFileSync(pidFile, "utf8"));
+    assert.equal(verdict.ok, false, mode);
+    assert.match(verdict.message, want, mode);
+    assert.ok(took < 4000, `${mode}: failed after ${took} ms`);
+    assert.equal(alive(pid), false, `${mode}: the stand-in Chrome still runs`);
+    assert.ok(profile.includes("ramka-ng-cdp-"), profile);
+    assert.equal(fs.existsSync(profile), false, `${mode}: its profile is left`);
+  };
+  try {
+    await attempt("drop", { stepMs: 3000, caseMs: 10000 }, /DevTools socket closed|socket error/);
+    await attempt("silent", { stepMs: 500, caseMs: 10000 }, /Emulation.setDeviceMetricsOverride timed out after 500 ms/);
+    await attempt("silent", { stepMs: 10000, caseMs: 800 }, /case timed out after 800 ms/);
+    await attempt("error", { stepMs: 3000, caseMs: 10000 }, /Emulation.setDeviceMetricsOverride: boom/);
+  } finally {
+    delete process.env.FAKE_CDP_MODE;
+    delete process.env.FAKE_CDP_PIDFILE;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a resize case whose Chrome cannot start fails at once", async () => {
+  const verdict = await resizedCase("/nonexistent/chrome", "http://127.0.0.1:9/", [[800, 600], [600, 800]], "/nonexistent/shot.png", { stepMs: 2000, caseMs: 5000 });
+  assert.equal(verdict.ok, false);
+  assert.match(verdict.message, /chrome failed to start/);
+});
+
+test("a profile Chrome still writes into is removed on a later attempt; one that stays only warns", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ramka-ng-cleanup-"));
+  fs.mkdirSync(path.join(dir, "Default"));
+  // The first removal meets a file that appears meanwhile, as Chrome's helpers write after its exit.
+  let calls = 0;
+  const rm = (d, opts) => {
+    calls += 1;
+    if (calls === 1) {
+      fs.writeFileSync(path.join(d, "Default", "late"), "x");
+      throw Object.assign(new Error("ENOTEMPTY: directory not empty, rmdir"), { code: "ENOTEMPTY" });
+    }
+    fs.rmSync(d, opts);
+  };
+  const warnings = [];
+  assert.equal(await removeProfile(dir, { rm, delayMs: 1, warn: (m) => warnings.push(m) }), true);
+  assert.equal(calls, 2);
+  assert.equal(fs.existsSync(dir), false);
+  assert.deepEqual(warnings, []);
+  // Always busy: no throw, a warning, false.
+  const busy = () => { throw Object.assign(new Error("busy"), { code: "ENOTEMPTY" }); };
+  assert.equal(await removeProfile("/nonexistent-profile", { rm: busy, attempts: 3, delayMs: 1, warn: (m) => warnings.push(m) }), false);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /ENOTEMPTY/);
 });

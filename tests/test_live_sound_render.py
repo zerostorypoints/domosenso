@@ -42,3 +42,22 @@ def test_rest_sensor(tmp_path):
 def test_screen_host_required_and_plain(tmp_path, host):
     with pytest.raises(Exception, match="screen_host"):
         render(tmp_path, analysis=True, **({} if host is None else {"screen_host": host}))
+
+
+def test_energy_sensor(tmp_path):
+    """SPEC-086 §2: a second sensor on the same resource, the room's energy in %, unknown unless music."""
+    pkg = render(tmp_path, analysis=True, screen_host="screen-host.local")
+    sensors = pkg["rest"][0]["sensor"]
+    assert len(sensors) == 2
+    s = sensors[1]
+    assert s["unique_id"] == "live_sound_energy" and s["unit_of_measurement"] == "%"
+    assert s["state_class"] == "measurement" and s["icon"] == "mdi:palette"
+    assert s["json_attributes_path"] == "$.energy"
+    assert s["json_attributes"] == ["loudness", "activity", "brightness"]
+    env = jinja2.Environment()
+    env.filters["float"] = lambda v, d=0: float(v) if v is not None else d
+    value = lambda js: env.from_string(s["value_template"]).render(value_json=js).strip()
+    assert value({"energy": {"energy": 0.567, "state": "music"}}) == "57"
+    assert value({"energy": {"energy": None, "state": "music"}}) == "None"
+    assert value({"energy": {"energy": 0.4, "state": "silent"}}) == "None"
+    assert value({}) == "None"

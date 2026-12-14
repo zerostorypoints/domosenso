@@ -2,7 +2,33 @@
 
 Newest first.
 
-## 0.6.0 — the live feed and the Rhythm view
+## 0.6.0 — the live feed, the Rhythm, Mood and Evening views
+
+### The Mood and Evening views (SPEC-086)
+
+Additive. Two new views: **Mood** (id `mood`, after Rhythm) and **Evening** (id `evening`, after
+Listening). New inputs: `mood_views` (bool, default true), `energy_sensor` (entity id, default none;
+live-sound's `sensor.live_sound_energy`, which needs the updated live-sound) and `evening_strip`
+(bool, default false: the evening's bands along the bottom of the other views). The views render only
+with `mood_views` and either `genre_lookup: musicbrainz` or `energy_sensor`. The package gains the
+options `Mood` and `Evening` in `input_select.<prefix>_view`, the switches
+`input_boolean.<prefix>_view_mood` and `_view_evening`, and `sensor.<prefix>_evening`.
+**The new switches start off**, as every new view's: turn on `input_boolean.<prefix>_view_mood` and
+`_view_evening` on the settings page. The evening starts with the first track after 04:00; a track
+playing across 04:00 starts again at 0 in the new evening. The Evening sensor is excluded from the
+recorder (it restores itself). Pocket gains the two chips. Render and deploy, then reload the kiosk's
+page.
+
+### Empty states and the bar's grid (SPEC-085 Amendment 1)
+
+A view chosen by hand (the view helper, a swipe, a Pocket chip) now stays on screen when it has
+nothing to show: it keeps its frame, dimmed, and says why in one line ("Nothing is playing", "No
+listening hours yet", "No record is playing"; Rhythm: "No live sound from the microphones", "Too
+quiet to hear the beat", "Listening for a steady beat"). Before, it switched itself to Now playing.
+Rotation and the idle round still skip empty views; Vinyl is offered only with `vinyl_sources`. The
+Rhythm view has the bar's grid in its left column under the tempo, the wheel alone on the right: 16 steps in three rows (bass, middle,
+treble), the last four bars' hits on their steps, the step "now" outlined. Onsets are now peaks over
+their band's running level, so steady music no longer fills the wheel with dots. No input or entity changes; render, deploy, reload the kiosk's page.
 
 ### The Rhythm view (SPEC-085)
 

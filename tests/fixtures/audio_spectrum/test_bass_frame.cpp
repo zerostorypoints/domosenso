@@ -82,7 +82,7 @@ static void synth_bins(float *re, float *im, int variant) {
 
 static void test_pack_unpack() {
   CHECK(LIVE_TYPE2 == 439 && BASS_PAYLOAD == 420 && BASS_BINS == 205);
-  // Bin 205 is the last at or below SPEC-083's highest sound_modes_fmax (300 Hz, 1.46 Hz bins).
+  // Bin 205 is the last at or below SPEC-087's highest sound_modes_fmax (300 Hz, 1.46 Hz bins).
   CHECK(205.0 * BASS_RATE / (double) BASS_FFT < 300.5 && 206.0 * BASS_RATE / (double) BASS_FFT > 301.0);
   CHECK(phase_byte(0.0f) == 0);
   CHECK(phase_byte((float) (M_PI / 2)) == 64);

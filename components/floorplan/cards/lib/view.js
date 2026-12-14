@@ -121,7 +121,7 @@ export function valueText(hass, entityId) {
   return unit ? `${st.state} ${unit}` : st.state;
 }
 
-// ---- A host's turn (SPEC-083 `sound_turn: auto`) ---------------------------------------------------
+// ---- A host's turn (SPEC-087 `sound_turn: auto`) ---------------------------------------------------
 // The media screen is wide (1920×720): the space it shows turns by quarter turns so its longer side
 // runs across and its speakers sit on the left, as a listener faces them. The plan's coordinates are
 // turned where the card reads its floor, so the walls, the fields, the speakers, the markers and the

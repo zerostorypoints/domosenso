@@ -37,6 +37,7 @@
 // decides itself when to be still (its own `active:`), so this card only creates and feeds it.
 
 import { createT } from "./lib/i18n.js";
+import { ZONE_EVENT, zoneOn } from "./lib/ramka-zone.js";
 import { QOBUZ_SVG, serviceIcon, mmss, positionOf, qualityParts, visualWanted } from "./lib/now-playing.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
@@ -86,6 +87,10 @@ class NowPlayingCard extends HTMLElement {
 
   connectedCallback() {
     this._connected = true;
+    // The zone (lib/ramka-zone.js) is the page's: data-zone while it exists, as the other cards.
+    this._onZone ??= () => this.toggleAttribute("data-zone", zoneOn());
+    window.addEventListener(ZONE_EVENT, this._onZone);
+    this._onZone();
     this._timer = setInterval(() => this._progress(), 1000);
     if (this._built) this._visualSync(true);
   }
@@ -95,6 +100,7 @@ class NowPlayingCard extends HTMLElement {
   // still in flight and the element waits are dropped and come back on reconnect.
   disconnectedCallback() {
     this._connected = false;
+    window.removeEventListener(ZONE_EVENT, this._onZone);
     clearInterval(this._timer);
     this._waveStop();
     this._visualWaits = null;
@@ -270,6 +276,11 @@ class NowPlayingCard extends HTMLElement {
                 font-size: 5.8cqh; margin-top: 0.5cqh; display: flex; justify-content: flex-end; align-items: center; gap: 1.2cqw; }
         .eq { flex: none; height: 14cqh; margin: 1cqh 0; display: none; overflow: hidden; }
         .eq canvas { width: 100%; height: 100%; display: block; }
+        /* In the classic Ramka's ambient top zone (SPEC-083): above and below the rows as much room as
+           at the sides, the art centred in the card; the wave gives way first when the rows need more
+           height than the card has (a font with taller lines), so the last row keeps that room. */
+        :host([data-zone]) ha-card { padding: max(4cqh, 2.5cqw) 2.5cqw; }
+        :host([data-zone]) .eq { flex: 0 1 14cqh; height: auto; min-height: 0; }
         .debug { position: absolute; left: 1cqw; bottom: 0.5cqh; font-size: 11px; opacity: 0.6;
                  font-family: monospace; display: none; }
       </style>

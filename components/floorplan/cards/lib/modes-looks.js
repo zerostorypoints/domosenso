@@ -1,4 +1,4 @@
-// The modes map's three looks (SPEC-083, "The looks"): relief, water and wind, ported from the
+// The modes map's three looks (SPEC-087, "The looks"): relief, water and wind, ported from the
 // owner-approved prototype. The pixel maths are pure functions over typed arrays, so `node --test`
 // covers them without a canvas; the painters are thin wrappers that hand the pixels to a context.
 

@@ -7,7 +7,7 @@
   "Write the spec [for the analyser and tempo]. Also, every later visualisation comes in as an
   additional view."
 - **Builds on:** SPEC-084 (live-sound: frame header, type table, relay, client), SPEC-082
-  Amendment 2 (the shared TSF clock, onsets in 10.7 ms blocks), SPEC-083 Amendment 4 (the measured
+  Amendment 2 (the shared TSF clock, onsets in 10.7 ms blocks), SPEC-087 Amendment 4 (the measured
   wave on relief), SPEC-067 (media-screen views, rotation, the view helpers), SPEC-068 (Pocket's
   view chips).
 
@@ -160,9 +160,14 @@ the state is not 0, and once a second in state 0.
   TSF line (the grid's `frame_start_us` arithmetic of SPEC-084 §4).
 - **Confidence:** the autocorrelation peak over the median of the searched lags, mapped 1.0 → 0 to
   3.0 → 255, smoothed over 2 s. `locked` from 128 for 4 s, back to `searching` under 64 for 2 s.
-- **Music or not:** `no music` when the board's level (type 1, all bands) is within 6 dB of its
-  type-4 background L90, or no type-1 frame came for 1 s. A pause under 4 s keeps the lock
-  (`held`): the beat keeps being predicted, the screen keeps pulsing dimmer.
+  Quiet music in a room reaches only 50–90, as does a room without a beat (measured 2026-12-14);
+  what tells them apart is each window's own estimate: within ±2 % for 10 s (noise wanders off
+  within 7.5 s), which locks from 48 and lets go under 32 for 2 s.
+- **Music or not:** music starts when LAeq (type 4) is 6 dB over the room's background and ends
+  after 5 s under 3 dB over it, or when no type-1 frame came for 1 s. The background is the lowest
+  type-4 L90 of the last hour, at most 45 dB: the board's L90 covers only 60 s, so steady music
+  becomes its own L90 within a minute (measured: LAeq − L90 ≈ 1 dB). A pause under 4 s keeps the
+  lock (`held`): the beat keeps being predicted, the screen keeps pulsing dimmer.
 - Cost: an 750-point autocorrelation 23 times a second, under 1 % of one core of the screen host
   (inference; measured on it).
 
@@ -198,8 +203,9 @@ the state is not 0, and once a second in state 0.
   or `held` in the last 10 s. Not in the idle round.
 - **Left** (fixed slots): the tempo in large type (200 px, the number alone, e.g. `118`), "BPM"
   small beside it as the level view's "dB"; under it one bar of the confidence (no words), drawn in
-  `--ink3` while searching, the accent while locked. Searching: the number dims to `--ink3` and keeps
-  its slot; no music: `—`.
+  the view's orange in every state, and the number in `--ink` in every state (Amendment 1: first
+  drawn dimmed to `--ink3` while searching; the owner found it faded beside the coloured grid and
+  wheel and wanted no transparency); the line under the bar says it is still searching; no music: `—`.
 - **Right: the rhythm wheel** (prior art: Toussaint's rhythm necklaces, *The Geometry of Musical
   Rhythm*; the fixed "now" of the Music Animation Machine). A circle (diameter 560 px) is one bar of
   four beats; a hand turns once per bar, in time with the predicted beats; four beat ticks, the one
@@ -215,9 +221,9 @@ the state is not 0, and once a second in state 0.
 
 - Card option `sound_modes_beat` (boolean, default false); the media screen's dashboard sets it on
   its Sound map view. With the feed's rhythm `locked`, relief's lead-level map brightens on each
-  predicted beat by at most 8 % of its range, decaying in 150 ms; `held` at half that. Like the lead's glow and the hit's ringing (SPEC-083), the
-  pulse is scaled by the bass loudness: nothing at 50 dB, full at 85 dB, so quiet music leaves the relief calm. The measured
-  wave (SPEC-083 Amendment 4) is unchanged: it still starts on measured bass onsets, not on beats.
+  predicted beat by at most 8 % of its range, decaying in 150 ms; `held` at half that. Like the lead's glow and the hit's ringing (SPEC-087), the
+  pulse is scaled by the bass loudness: nothing at 35 dB, full at 75 dB, so quiet music leaves the relief calm. The measured
+  wave (SPEC-087 Amendment 4) is unchanged: it still starts on measured bass onsets, not on beats.
 - The look's flash rule (no more than 3 a second) holds: above 180 BPM every second beat.
 
 ## Devices
@@ -324,3 +330,107 @@ is down" notice is worth adding once a second analysis depends on it.)
    onsets' pattern (inference: kick on 1 and 3 in most pop).
 4. (settled 2026-12-14: the transport's session agrees to `/publish`, the range 16–31 and the
    age rule; its review is folded into §2 and §6.)
+
+## Amendment 1 (2026-12-14): empty states, the bar's grid
+
+- **Status:** approved 2026-12-14 by the owner, in session ("Zatwierdzam, implementuj").
+- **Source:** the home owner, 2026-12-14, after seeing the Rhythm view live: "every view should have
+  an empty state when its information is unavailable, preferably saying why, instead of switching
+  itself to Now playing: that pattern is bad and confusing"; "I missed a real-time view of the
+  rhythm: bars or something"; "detect the BPM from songdata.io or other sources and set it beside
+  the BPM measured in the room". Picks: an onset strip; the idle rotation skips empty views;
+  GetSongBPM's API (withdrawn the same day, A1.3).
+
+### A1.1 Empty states (media-screen, all views; changes SPEC-067's availability)
+
+- A view is **offered** when its switch (`input_boolean.<prefix>_view_<id>`) is on, plus a
+  structural precondition: Rhythm needs `live_feed`, Sound map the floor plan card. A view is
+  **filled** when it has data now (today's `availableViews`).
+- A chosen view (`input_select.<prefix>_view`, a swipe or a Pocket chip) stays on screen while it is
+  offered, filled or not. An unfilled view shows its **empty state**: the view's frame and slots as
+  when filled (layout rule: nothing jumps), the visual area dimmed to `--ink3`, and one line in the
+  view's main slot saying why, from a fixed list per view (en, de, pl):
+
+  | view | reason (en) |
+  |---|---|
+  | Lyrics | Nothing is playing · No lyrics found for this track |
+  | Sound | Nothing is playing |
+  | Rhythm | No live sound from the microphones · Nothing is playing · Too quiet to hear the beat · Listening for a steady beat |
+  | Genres | No listening hours yet |
+  | Vinyl | No record is playing |
+
+  Rhythm's reasons come from the feed and the tracker: no type-1 frame (`status()` not `live`);
+  nothing playing; tracker state `none` while something plays (under the level rule of §4);
+  `searching`. While searching, the wheel shows the dots without the hand and the grid fills
+  (A1.2): the empty state is still a live picture.
+- **Rotation** (the rotation helper on, or the idle round) walks only filled views, as today: an
+  empty view is skipped, never shown by the clock. A swipe steps through offered views (filled or
+  not), so the owner can reach a view to see why it is empty.
+- Pocket's chips already list the views that are switched on (`sensor.<prefix>_screen`'s `views`),
+  not the filled ones (checked in implementation): they are the offered views, unchanged. Pocket has
+  no data to dim an empty one, so it does not.
+
+### A1.2 Rhythm view: the bar's grid (replaces the onset strip, 2026-12-14)
+
+- First built as a strip of the last 4 s of onsets scrolling left; the owner saw it live: "I do not
+  like this scrolling spectrogram, I expected something else", and picked a drum machine's grid.
+- Left column, under the tempo and its confidence bar (both 640 px wide); the wheel alone on the
+  right at 560 px (the owner, 2026-12-14, after seeing it under a 440 px wheel on the right: both
+  halves filled; the grid reads as the tempo's detail). 16 steps (4 beats of 4, the beats
+  set apart by a wider gap), three rows (treble on top, bass at the foot, as a mixer reads). A
+  cell's ink is the sum of the last four bars' onsets that fell on that step (larger when stronger,
+  the oldest bar counting half), against its row's strongest step and squared, so the groove's
+  steps stand out from scattered hits (first drawn against a fixed sum: every cell a mid grey); a
+  row whose strongest step holds under two full hits stays fainter. The bass row in the accent,
+  the others in `--ink2`. A steady groove draws a still pattern, as the wheel does, but read like a
+  drum machine.
+- The step "now" is in is outlined in the accent while the beat is trusted (held: at half); while
+  searching the cells fill (they need a period and a predicted beat) without the outline; no beat:
+  the empty cells. Reduced motion: no outline.
+- **Onsets are peaks** (the wheel's dots and the grid's cells; found on the screen: every block of
+  steady music counted, the wheel filled with dots): an onset is a block whose flux stands 1.5
+  spreads over its band's running mean (EMA, α 0.02), at least 2 dB, and not within 90 ms of the
+  band's last onset.
+- **After the owner saw it live (2026-12-14):** "the left side is crowded, hard to read", "it
+  lags or jumps", "one palette for the squares and the wheel; the orange was nice".
+  - The grid is 108 px high, its foot level with the wheel's; empty cells fainter (8 %).
+  - A step under a quarter of its row's strongest is not drawn: a stray hit, not the groove (the
+    busy treble left every cell grey).
+  - One colour: the cells and the wheel's dots in the accent, the rows and rings told apart by
+    their place; the step "now" is outlined in `--ink2` (an accent outline vanished on accent
+    cells).
+  - The wheel and the grid read a **smoothed beat**: a clock on its own period, pulled toward the
+    tracker's prediction over about 400 ms; further off than half a beat (a new lock) it jumps.
+    The cells ease toward new values over about 250 ms. The number and the confidence bar still
+    read the tracker. (Inference: the jumps were the prediction's corrections, each moving the
+    hand and every dot at once; not measured.)
+  - **Fixed colours** (the owner, after the accent went grey with a grey cover: "fixed colours, more
+    visible; they blend in from a distance"): the view has its own orange, not the cover's accent:
+    `#c8560a` on a light page (4.2:1), `#f59a4a` on a dark one (≥ 6.8:1), chosen by the page's
+    luminance. Cells, dots, the lit tick and the confidence bar use it. A drawn cell is at least 40 %
+    opaque; dots are larger (6–18 px) with a 25 % floor as they age; the hand is 6 px in `--ink`.
+  - **One hue per band** (seen live, all orange: "the colours are still too alike to tell apart"):
+    the same in the grid's rows and the wheel's rings. Chosen from four sketches: "B as a good
+    direction (blue, orange bass), but we need a third colour; two blues blend from a distance":
+    bass orange, middle green, treble blue (light page `#c8560a`, `#23864a`, `#2a64b0`, each ≥ 4.2:1;
+    dark `#f59a4a`, `#5fcf8a`, `#6fa6f0`).
+    A cell's opacity runs 25–100 % with its strength again (a 40 % floor made every cell alike); a
+    step under 40 % of its row's strongest is not drawn (a quarter still lit most cells).
+
+### A1.3 Reference BPM (withdrawn 2026-12-14)
+
+- Withdrawn by the owner before implementation: "we must be careful with access to getsongbpm; in
+  another session we decided to keep to the information available now, which needs no API". The
+  Rhythm view shows only what the room measures; no track's title or artist leaves the home for it.
+
+### Compatibility, notices, tests
+
+- Homes keep every view; the visible change is that a chosen view no longer jumps to Now playing.
+  `UPGRADE.md`: the empty states. No notice kinds change.
+- Tests: rotation (`lib/rotation.test.mjs`): a chosen empty view stays, rotation skips it, a swipe
+  reaches it; each view's empty state keeps its slots (cards test); the grid's cells
+  from synthetic frames (the grid's steps and the peak rule); screenshots of every empty state for the PR.
+
+### Open questions (Amendment 1)
+
+5. (withdrawn with A1.3.)

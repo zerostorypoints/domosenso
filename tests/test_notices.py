@@ -1101,3 +1101,12 @@ def test_the_climate_air_co2_example_is_the_producers_shape():
     assert set(example["text"]["vars"]) == {"room", "value", "limit"}
     assert {f["role"] for f in example["facts"]} == {"co2", "limit"}
     assert example["actions"] == [{"id": "open", "type": "open", "page": "air"}]
+
+
+def test_restore_and_an_interrupts_acknowledgement_apply():
+    base = {"id": "weather.warning", "revision": 2, "surface": "ramka", "at": "2026-12-11T09:00:00+01:00"}
+    red = {"id": "weather.warning", "class": "condition", "attention": "interrupt"}
+    assert validate_receipt({**base, "response": "acknowledge"}, red) == []
+    assert validate_receipt({**base, "response": "restore"}, red) == []
+    assert validate_receipt({**base, "response": "acknowledge"}, {**red, "attention": "glance"}) != []
+    assert validate_receipt({**base, "response": "restore"}, {**red, "class": "event"}) != []

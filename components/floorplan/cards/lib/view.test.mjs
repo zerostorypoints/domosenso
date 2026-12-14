@@ -49,7 +49,7 @@ test("nearestWall: the closest wall point within the tolerance, on the grid alon
   assert.equal(nearestWall(floor, [2.5, 2], 0.1), null);
 });
 
-// ---- SPEC-083: a host's turn (sound_turn: auto), the longer side across, the speakers on the left ----
+// ---- SPEC-087: a host's turn (sound_turn: auto), the longer side across, the speakers on the left ----
 
 const tall = (speakers) => ({ floor_id: "ground", rooms: [{ area_id: "r", polygon: sq(0, 0, 3, 6) }], points: [],
   ...(speakers ? { speakers } : {}) });

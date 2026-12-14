@@ -75,7 +75,7 @@ What a home does:
 - With mesh Wi-Fi, check Connected AP: boards on different nodes do not share a clock; pin them to
   one BSSID in the device files if they should be compared.
 
-## 0.6.0 (2026-12-12): several boards in one area (SPEC-080), sound map switches, per-band calibration (SPEC-082 1b)
+## 0.7.0 (2026-12-13): sound map switches, per-band calibration (SPEC-082 1b), the offset names its spectrum
 
 `input_boolean.<id_prefix>_sound_map_left_out` (per board, off) leaves a board out of the floor
 plan's sound maps; the offset sensor carries it as attribute `left_out`.
@@ -96,12 +96,18 @@ Calibration, what a home does:
   (`measure/room_measure.py calibrate ... --apply`, or `apply calibration.json --meter-spl <dB>
   --write` for a relative run): it writes the band offsets with the SPL offset.
 
+`sensor.<id_prefix>_spl_offset` also gets attribute `spectrum`, the entity id of that board's
+spectrum sensor (SPEC-080 Amendment 1); a consumer finds a board's offset by it. Additive.
+
+The firmware is unchanged since 0.6.0; a board needs no flash. A thin device file that names
+`@audio-sensor/0.6.0` may move to `@audio-sensor/0.7.0` at its next flash.
+
+## 0.6.0 (2026-12-12): several boards in one area (SPEC-080)
+
 A board may name itself with `label`; several boards can then share a Home Assistant area. The
 select's options, `sensor.music_source`'s state and the helper names use the label, which defaults
 to the area. Additive: `sensor.music_source` gets attribute `area`, `sensor.<id_prefix>_spl_offset`
 attribute `label`. The render error `duplicate area` is now `duplicate label`.
-`sensor.<id_prefix>_spl_offset` also gets attribute `spectrum`, the entity id of that board's
-spectrum sensor (SPEC-080 Amendment 1); a consumer finds a board's offset by it.
 
 ### What a home does
 

@@ -152,7 +152,7 @@ def test_sound_map_helpers_have_distinct_names(tmp_path):
 
 
 def test_sound_modes_look_helper(tmp_path):
-    """SPEC-083: the Modes map's look, Relief first (the default), no initial so a choice survives a restart."""
+    """SPEC-087: the Modes map's look, Relief first (the default), no initial so a choice survives a restart."""
     pkg = _package(render(tmp_path, {"media_player": "media_player.x", "floorplan_area": "living_room"}))
     look = pkg["input_select"]["media_screen_sound_modes_look"]
     assert look["options"] == ["Relief", "Water", "Wind"] and "initial" not in look
@@ -193,7 +193,7 @@ def test_genres_view_only_with_genre_lookup(tmp_path):
     files = render(tmp_path / "b", {"media_player": "media_player.x", "genre_lookup": "musicbrainz", "floorplan_area": "living_room"})
     pkg = _package(files)
     options = pkg["input_select"]["media_screen_view"]["options"]
-    assert options[options.index("Listening") + 1:options.index("Listening") + 3] == ["Genres", "Sound map"]
+    assert options[options.index("Listening") + 1:options.index("Listening") + 4] == ["Evening", "Genres", "Sound map"]
     assert "media_screen_view_genres" in pkg["input_boolean"]
     sensors = [s for block in pkg["template"] for s in block.get("sensor", [])]
     content = next(s for s in sensors if s["unique_id"] == "media_screen_screen_content")
@@ -223,7 +223,7 @@ def test_rhythm_view_only_with_live_feed(tmp_path):
                                     "genre_lookup": "musicbrainz", "floorplan_area": "living_room", "display_lag_ms": 40})
     pkg = _package(files)
     options = pkg["input_select"]["media_screen_view"]["options"]
-    assert options == ["Now playing", "Lyrics", "Room", "Sound", "Rhythm", "Listening", "Genres", "Sound map", "Vinyl"]
+    assert options == MOOD_ORDER
     switch = pkg["input_boolean"]["media_screen_view_rhythm"]
     assert switch["name"] == "Media screen rhythm" and "initial" not in switch
     sensors = [s for block in pkg["template"] for s in block.get("sensor", [])]
@@ -237,3 +237,341 @@ def test_rhythm_view_only_with_live_feed(tmp_path):
     card = files["dashboard.en.yaml"]["views"][0]["cards"][0]
     assert card["display_lag_ms"] == 40
     assert "display_lag_ms" not in plain["dashboard.en.yaml"]["views"][0]["cards"][0]
+
+
+# --- SPEC-086: the mood views (Mood, Evening) --------------------------------------------------------
+
+MOOD_ORDER = ["Now playing", "Lyrics", "Room", "Sound", "Rhythm", "Mood", "Listening", "Evening", "Genres", "Sound map", "Vinyl"]
+FULL = {"media_player": "media_player.x", "live_feed": "http://screen.local:8124", "genre_lookup": "musicbrainz",
+        "floorplan_area": "living_room"}
+
+
+def _sensors(pkg):
+    return [s for block in pkg["template"] for s in block.get("sensor", [])]
+
+
+def test_mood_views_with_genre_lookup(tmp_path):
+    """SPEC-086 §2: Mood before Listening, Evening after it; switches, contract entries, settings rows."""
+    files = render(tmp_path, FULL)
+    pkg = _package(files)
+    assert pkg["input_select"]["media_screen_view"]["options"] == MOOD_ORDER
+    for view, label in [("mood", "Media screen mood"), ("evening", "Media screen evening")]:
+        switch = pkg["input_boolean"][f"media_screen_view_{view}"]
+        assert switch["name"] == label and "initial" not in switch
+    assert pkg["input_boolean"]["media_screen_view_mood"]["icon"] == "mdi:palette-swatch"
+    assert pkg["input_boolean"]["media_screen_view_evening"]["icon"] == "mdi:weather-night"
+    sensors = _sensors(pkg)
+    screen = next(s for s in sensors if s["unique_id"] == "media_screen_screen")
+    # the knob draws only components/knob/icons.yaml's icons: the contract's differs from the switch's
+    assert "'id': 'mood', 'label': 'Mood', 'icon': 'mdi:candle'" in screen["attributes"]["screens"]
+    assert "'id': 'evening', 'label': 'Evening', 'icon': 'mdi:weather-night'" in screen["attributes"]["screens"]
+    content = next(s for s in sensors if s["unique_id"] == "media_screen_screen_content")
+    assert '"mood", "listening", "evening"' in content["attributes"]["views"]
+    evening = next(s for s in sensors if s["unique_id"] == "media_screen_evening")
+    assert evening["default_entity_id"] == "sensor.media_screen_evening"
+    assert set(evening["attributes"]) == {"date", "tracks", "current"}
+    assert pkg["recorder"]["exclude"]["entities"] == ["sensor.media_screen_evening"]
+    settings = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
+    switches = [e.removeprefix("input_boolean.media_screen_view_") for e in settings if e.startswith("input_boolean.media_screen_view_")]
+    assert switches == ["now_playing", "lyrics", "room", "sound", "rhythm", "mood", "listening", "evening", "genres", "sound_map", "vinyl"]
+
+
+def test_evening_sensor_triggers(tmp_path):
+    """Every minute, and on the player's state (not every attribute), title and artist."""
+    pkg = _package(render(tmp_path, FULL))
+    block = next(b for b in pkg["template"] if any(s.get("unique_id") == "media_screen_evening" for s in b.get("sensor", [])))
+    triggers = block["trigger"]
+    assert {"trigger": "time_pattern", "minutes": "/1", "id": "minute"} in triggers
+    states = [t for t in triggers if t["trigger"] == "state"]
+    assert all(t["entity_id"] == "media_player.x" for t in states)
+    assert any("attribute" not in t and "to" in t and t["to"] is None for t in states), "state only, not every attribute"
+    assert {t.get("attribute") for t in states} == {None, "media_title", "media_artist"}
+
+
+def test_no_mood_views_when_switched_off(tmp_path):
+    files = render(tmp_path, {**FULL, "mood_views": False})
+    pkg = _package(files)
+    options = pkg["input_select"]["media_screen_view"]["options"]
+    assert "Mood" not in options and "Evening" not in options
+    assert "media_screen_view_mood" not in pkg["input_boolean"] and "media_screen_view_evening" not in pkg["input_boolean"]
+    assert not any(s.get("unique_id") == "media_screen_evening" for s in _sensors(pkg))
+    assert "recorder" not in pkg
+    settings = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
+    assert not any(e.endswith(("_view_mood", "_view_evening")) for e in settings)
+
+
+def test_no_mood_views_without_a_source(tmp_path):
+    """Neither genre_lookup musicbrainz nor energy_sensor: nothing to colour by."""
+    files = render(tmp_path, {"media_player": "media_player.x", "live_feed": "http://screen.local:8124"})
+    pkg = _package(files)
+    options = pkg["input_select"]["media_screen_view"]["options"]
+    assert "Mood" not in options and "Evening" not in options
+    assert not any(s.get("unique_id") == "media_screen_evening" for s in _sensors(pkg))
+    assert "recorder" not in pkg
+
+
+def test_energy_sensor_alone_renders_the_views_and_reaches_the_deck(tmp_path):
+    files = render(tmp_path, {"media_player": "media_player.x", "energy_sensor": "sensor.live_sound_energy"})
+    pkg = _package(files)
+    options = pkg["input_select"]["media_screen_view"]["options"]
+    assert options == ["Now playing", "Lyrics", "Room", "Sound", "Mood", "Listening", "Evening", "Vinyl"]
+    card = files["dashboard.en.yaml"]["views"][0]["cards"][0]
+    assert card["energy_sensor"] == "sensor.live_sound_energy"
+    assert "evening_strip" not in card
+    strip = render(tmp_path / "b", {"media_player": "media_player.x", "energy_sensor": "sensor.e", "evening_strip": True})
+    assert strip["dashboard.en.yaml"]["views"][0]["cards"][0]["evening_strip"] is True
+    plain = render(tmp_path / "c", {"media_player": "media_player.x"})
+    assert "energy_sensor" not in plain["dashboard.en.yaml"]["views"][0]["cards"][0]
+
+
+def test_view_names_translated():
+    import json
+    for lang, mood, evening in [("en", "Mood", "Evening"), ("de", "Stimmung", "Abend"), ("pl", "Nastrój", "Wieczór")]:
+        t = json.loads((COMP / "translations" / f"{lang}.json").read_text(encoding="utf-8"))
+        views = t["card"]["views"]
+        assert views["mood"]["name"] == mood and views["evening"]["name"] == evening
+
+
+# --- sensor.<p>_evening, run the way Home Assistant runs a trigger-based template sensor ---------------
+
+from datetime import datetime, timedelta, timezone  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
+
+from test_notices_hub import entity, run  # noqa: E402
+
+LOCAL = timezone(timedelta(hours=1))
+PLAYER, GENRE, ENERGY = "media_player.x", "sensor.media_screen_genre", "sensor.live_sound_energy"
+
+
+def _evening(tmp_path, **inputs):
+    pkg = _package(render(tmp_path, {**FULL, "energy_sensor": ENERGY, **inputs}))
+    for block in pkg["template"]:
+        for sensor in block.get("sensor", []):
+            if sensor.get("unique_id") == "media_screen_evening":
+                return block, sensor
+    raise KeyError("media_screen_evening")
+
+
+def _world(state="playing", title="Song", artist="Artist", album="Album", genre_album="Album",
+           genres=("jazz", "soul", "funk", "blues"), energy="50"):
+    return {
+        PLAYER: (state, {"media_title": title, "media_artist": artist, "media_album_name": album}),
+        GENRE: ((genres or ["unknown"])[0], {"album": genre_album, "genres": list(genres)}),
+        ENERGY: (energy, {}),
+    }
+
+
+def _step(sensor_def, this, at, world, trigger="minute"):
+    block, sensor = sensor_def
+    result = run(block, sensor, SimpleNamespace(platform="time_pattern" if trigger == "minute" else "state", id=trigger),
+                 this, now=at, states=world)
+    assert result.state == str(len(result.attributes["tracks"]))
+    return result
+
+
+def _at(day, hour, minute):
+    return datetime(2026, 12, day, hour, minute, tzinfo=LOCAL)
+
+
+def test_evening_a_track_counts_its_minutes_and_energy(tmp_path):
+    s = _evening(tmp_path)
+    this = _step(s, entity(), _at(14, 20, 0), _world(), trigger="change")
+    cur = this.attributes["current"]
+    assert (cur["title"], cur["artist"], cur["minutes"], cur["energy_n"]) == ("Song", "Artist", 0, 0)
+    assert cur["start"] == "2026-12-14T20:00:00+01:00"
+    assert this.attributes["date"] == "2026-12-14" and this.attributes["tracks"] == []
+    this = _step(s, this, _at(14, 20, 1), _world(energy="40"))
+    this = _step(s, this, _at(14, 20, 2), _world(energy="60"))
+    cur = this.attributes["current"]
+    assert (cur["minutes"], cur["energy_sum"], cur["energy_n"]) == (2, 100.0, 2)
+    assert cur["genres"] == ["jazz", "soul", "funk"], "the first 3"
+    this = _step(s, this, _at(14, 20, 2), _world(title="Next"), trigger="change")
+    assert this.state == "1"
+    assert this.attributes["tracks"] == [{"start": "2026-12-14T20:00:00+01:00", "minutes": 2,
+                                          "genres": ["jazz", "soul", "funk"], "energy": 50.0}]
+    assert this.attributes["current"]["title"] == "Next" and this.attributes["current"]["minutes"] == 0
+
+
+def test_evening_stale_album_keeps_genres_empty(tmp_path):
+    """Review focus 1: the genre sensor still holds the previous album: no genres until it matches."""
+    s = _evening(tmp_path)
+    this = _step(s, entity(), _at(14, 20, 0), _world(album="New", genre_album="Old"), trigger="change")
+    this = _step(s, this, _at(14, 20, 1), _world(album="New", genre_album="Old"))
+    assert this.attributes["current"]["genres"] == []
+    this = _step(s, this, _at(14, 20, 2), _world(album="New", genre_album="New", genres=("rock",)))
+    assert this.attributes["current"]["genres"] == ["rock"]
+    # a track without an album name never matches
+    this = _step(s, entity(), _at(14, 20, 0), _world(album="", genre_album=""), trigger="change")
+    this = _step(s, this, _at(14, 20, 1), _world(album="", genre_album=""))
+    assert this.attributes["current"]["genres"] == []
+
+
+def test_evening_missing_energy_gives_a_null_mean(tmp_path):
+    """Review focus 2: unknown or unavailable energy adds no reading; no reading -> energy null, not 0."""
+    s = _evening(tmp_path)
+    this = _step(s, entity(), _at(14, 20, 0), _world(energy="unknown"), trigger="change")
+    this = _step(s, this, _at(14, 20, 1), _world(energy="unknown"))
+    this = _step(s, this, _at(14, 20, 2), _world(energy="unavailable"))
+    assert this.attributes["current"]["energy_n"] == 0
+    this = _step(s, this, _at(14, 20, 2), _world(state="idle"), trigger="change")
+    assert this.attributes["tracks"][0]["energy"] is None
+    assert this.attributes["current"] is None
+
+
+def test_evening_without_energy_sensor_gives_null(tmp_path):
+    s = _evening(tmp_path / "x", energy_sensor=None)
+    world = _world()
+    this = _step(s, entity(), _at(14, 20, 0), world, trigger="change")
+    this = _step(s, this, _at(14, 20, 1), world)
+    this = _step(s, this, _at(14, 20, 2), _world(state="off"), trigger="change")
+    assert this.attributes["tracks"][0]["energy"] is None and this.attributes["tracks"][0]["minutes"] == 1
+
+
+def test_evening_date_0130_belongs_to_yesterday(tmp_path):
+    """Review focus 3: past midnight it is still yesterday's evening; from 04:00 a new one, emptied."""
+    s = _evening(tmp_path)
+    this = _step(s, entity(), _at(13, 23, 58), _world(), trigger="change")
+    this = _step(s, this, _at(13, 23, 59), _world())
+    this = _step(s, this, _at(14, 0, 0), _world())
+    this = _step(s, this, _at(14, 1, 30), _world(title="Late"), trigger="change")
+    assert this.attributes["date"] == "2026-12-13"
+    assert [t["minutes"] for t in this.attributes["tracks"]] == [2]
+    this = _step(s, this, _at(14, 1, 31), _world(title="Late"))
+    this = _step(s, this, _at(14, 4, 0), _world(state="idle"), trigger="change")
+    assert this.attributes["date"] == "2026-12-14"
+    assert this.attributes["tracks"] == [] and this.state == "0"
+
+
+def test_evening_pause_adds_nothing_and_closes_nothing(tmp_path):
+    """Review focus 4: paused keeps the current track open without minutes; playing again continues it."""
+    s = _evening(tmp_path)
+    this = _step(s, entity(), _at(14, 20, 0), _world(), trigger="change")
+    this = _step(s, this, _at(14, 20, 1), _world())
+    this = _step(s, this, _at(14, 20, 1), _world(state="paused"), trigger="change")
+    for m in (2, 3, 4):
+        this = _step(s, this, _at(14, 20, m), _world(state="paused", energy="90"))
+    cur = this.attributes["current"]
+    assert (cur["title"], cur["minutes"], cur["energy_n"]) == ("Song", 1, 1)
+    assert this.attributes["tracks"] == []
+    this = _step(s, this, _at(14, 20, 4), _world(), trigger="change")
+    this = _step(s, this, _at(14, 20, 5), _world())
+    cur = this.attributes["current"]
+    assert (cur["start"], cur["minutes"]) == ("2026-12-14T20:00:00+01:00", 2)
+
+
+def test_evening_short_tracks_are_dropped_and_a_missed_change_is_caught(tmp_path):
+    """A track under a minute is not kept; a title change seen only at the next minute still closes it."""
+    s = _evening(tmp_path)
+    this = _step(s, entity(), _at(14, 20, 0), _world(), trigger="change")
+    this = _step(s, this, _at(14, 20, 0), _world(title="Skip"), trigger="change")
+    assert this.attributes["tracks"] == [] and this.attributes["current"]["title"] == "Skip"
+    this = _step(s, this, _at(14, 20, 1), _world(title="Skip"))
+    this = _step(s, this, _at(14, 20, 2), _world(title="Missed"))   # no change trigger fired
+    assert [t["minutes"] for t in this.attributes["tracks"]] == [1]
+    assert this.attributes["current"]["title"] == "Missed"
+
+
+def test_evening_keeps_at_most_60_tracks(tmp_path):
+    s = _evening(tmp_path)
+    old = [{"start": "2026-12-14T18:00:00+01:00", "minutes": n + 1, "genres": [], "energy": None} for n in range(60)]
+    cur = {"start": "2026-12-14T21:00:00+01:00", "title": "Song", "artist": "Artist", "minutes": 3,
+           "genres": [], "energy_sum": 0, "energy_n": 0}
+    this = entity("60", {"date": "2026-12-14", "tracks": old, "current": cur})
+    this = _step(s, this, _at(14, 21, 3), _world(title="Next"), trigger="change")
+    tracks = this.attributes["tracks"]
+    assert len(tracks) == 60 and tracks[0]["minutes"] == 2 and tracks[-1]["minutes"] == 3
+
+
+def test_evening_first_minute_counts_only_the_seconds_played(tmp_path):
+    """A track counts from 1 minute played: the first tick adds only the seconds since its start."""
+    s = _evening(tmp_path)
+    at = lambda m, sec: datetime(2026, 12, 14, 20, m, sec, tzinfo=LOCAL)  # noqa: E731
+    this = _step(s, entity(), at(0, 50), _world(), trigger="change")
+    this = _step(s, this, at(1, 0), _world())
+    assert this.attributes["current"]["minutes"] == 0.2
+    this = _step(s, this, at(1, 10), _world(title="Next"), trigger="change")
+    assert this.attributes["tracks"] == [], "a skip of 20 s is not kept"
+    this = _step(s, this, at(2, 0), _world(title="Next"))
+    this = _step(s, this, at(3, 0), _world(title="Next"))
+    this = _step(s, this, at(3, 5), _world(title="Third"), trigger="change")
+    assert [t["minutes"] for t in this.attributes["tracks"]] == [1.9], "0.2 + 1 + the 5 s after the last tick"
+    # opened at :50, closed two ticks later: 0.2 + 1 + the 30 s after the last tick
+    this = _step(s, entity(), at(0, 50), _world(), trigger="change")
+    this = _step(s, this, at(1, 0), _world())
+    this = _step(s, this, at(2, 0), _world())
+    this = _step(s, this, at(2, 30), _world(state="idle"), trigger="change")
+    assert [t["minutes"] for t in this.attributes["tracks"]] == [1.7]
+
+
+def test_evening_close_adds_the_seconds_after_the_last_tick(tmp_path):
+    """Review (final): a closing track keeps the seconds it played after the last minute tick."""
+    s = _evening(tmp_path)
+    at = lambda m, sec: datetime(2026, 12, 14, 20, m, sec, tzinfo=LOCAL)  # noqa: E731
+    # 0:50 -> 1:10: 0.2 + 0.2, still a skip
+    this = _step(s, entity(), at(0, 50), _world(), trigger="change")
+    this = _step(s, this, at(1, 0), _world())
+    this = _step(s, this, at(1, 10), _world(title="Next"), trigger="change")
+    assert this.attributes["tracks"] == []
+    # a 70 s track, 0:30 -> 1:40: 0.5 + 0.7, kept
+    this = _step(s, entity(), at(0, 30), _world(), trigger="change")
+    this = _step(s, this, at(1, 0), _world())
+    this = _step(s, this, at(1, 40), _world(title="Next"), trigger="change")
+    assert [t["minutes"] for t in this.attributes["tracks"]] == [1.2]
+    # opened and closed between two ticks: only the seconds since its start
+    this = _step(s, entity(), at(0, 5), _world(), trigger="change")
+    this = _step(s, this, at(0, 50), _world(state="idle"), trigger="change")
+    assert this.attributes["tracks"] == [] and this.attributes["current"] is None
+    # a change caught only by the tick adds nothing extra
+    this = _step(s, entity(), at(0, 0), _world(), trigger="change")
+    this = _step(s, this, at(1, 0), _world())
+    this = _step(s, this, at(2, 0), _world(title="Missed"))
+    assert [t["minutes"] for t in this.attributes["tracks"]] == [1]
+
+
+def test_evening_close_while_paused_adds_no_tail(tmp_path):
+    """A paused track's tail is not playing time: closed from pause, it keeps only its ticks."""
+    s = _evening(tmp_path)
+    at = lambda m, sec: datetime(2026, 12, 14, 20, m, sec, tzinfo=LOCAL)  # noqa: E731
+    this = _step(s, entity(), at(0, 0), _world(), trigger="change")
+    this = _step(s, this, at(1, 0), _world())
+    this = _step(s, this, at(1, 5), _world(state="paused"), trigger="change")
+    this = _step(s, this, at(1, 50), _world(state="idle"), trigger="change")
+    assert [t["minutes"] for t in this.attributes["tracks"]] == [1]
+    # playing again clears the pause: the tail counts once more
+    this = _step(s, entity(), at(0, 0), _world(), trigger="change")
+    this = _step(s, this, at(1, 0), _world())
+    this = _step(s, this, at(1, 5), _world(state="paused"), trigger="change")
+    this = _step(s, this, at(1, 10), _world(), trigger="change")
+    this = _step(s, this, at(1, 40), _world(state="idle"), trigger="change")
+    assert [t["minutes"] for t in this.attributes["tracks"]] == [1.7]
+
+
+def test_evening_genres_fall_back_to_the_state_like_the_mood_view(tmp_path):
+    """Review (final): the same list lib/mood.js genresFromSensor gives: first 3, else the state."""
+    s = _evening(tmp_path)
+    world = _world()
+    world[GENRE] = ("chanson", {"album": "Album", "genres": []})
+    this = _step(s, entity(), _at(14, 20, 0), world, trigger="change")
+    assert this.attributes["current"]["genres"] == ["chanson"]
+    world[GENRE] = ("unknown", {"album": "Album", "genres": []})
+    this = _step(s, entity(), _at(14, 20, 0), world, trigger="change")
+    assert this.attributes["current"]["genres"] == []
+
+
+def test_evening_numeric_album_names_match(tmp_path):
+    """Home Assistant parses an album named "1989" to a number: compared as text."""
+    s = _evening(tmp_path)
+    world = _world(album="1989", genres=("pop",))
+    world[GENRE] = ("pop", {"album": 1989, "genres": ["pop"]})
+    this = _step(s, entity(), _at(14, 20, 0), world, trigger="change")
+    assert this.attributes["current"]["genres"] == ["pop"]
+    world[PLAYER] = ("playing", {"media_title": "Song", "media_artist": "Artist", "media_album_name": 1989})
+    world[GENRE] = ("pop", {"album": "1989", "genres": ["pop"]})
+    this = _step(s, entity(), _at(14, 20, 0), world, trigger="change")
+    assert this.attributes["current"]["genres"] == ["pop"]
+
+
+def test_evening_a_track_opened_by_the_tick_starts_at_zero(tmp_path):
+    s = _evening(tmp_path)
+    this = _step(s, entity(), datetime(2026, 12, 14, 20, 1, 0, tzinfo=LOCAL), _world())
+    assert this.attributes["current"]["minutes"] == 0

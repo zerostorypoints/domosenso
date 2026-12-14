@@ -20,10 +20,20 @@ BPM_MIN, BPM_MAX, BPM_PRIOR = 60.0, 200.0, 120.0
 WEIGHTS = (1.0, 1.0, 0.6, 0.3)     # < 150 Hz, 150–800 Hz, 0.8–4 kHz, > 4 kHz: kick and snare first
 MIN_DATA_S = 3.0
 LOCK_AT, UNLOCK_AT = 128, 64       # confidence, 0–255
+# Quiet music in a room: the onset line is noisy and its confidence no higher than a beatless
+# room's (both 50–90), but each window's own estimate stays on the tempo, while noise's wanders off
+# within 7.5 s. Raw estimates within ±2 % for 10 s lock at a lower confidence and let go at a lower one.
+STEADY_S, STEADY_TOL, STEADY_LOCK_AT, STEADY_UNLOCK_AT = 10.0, 0.02, 48, 32
 LOCK_HOLD_S, UNLOCK_HOLD_S = 4.0, 2.0
 HELD_S = 4.0                       # a pause this short keeps the lock
 SILENT_AFTER_S = 1.0               # no type-1 frame this long: no music
-MUSIC_OVER_BACKGROUND_DB = 6.0
+MUSIC_OVER_BACKGROUND_DB = 6.0    # LAeq this far over the room's background starts the music
+MUSIC_END_DB = 3.0                # ... and only a stretch below this ends it:
+MUSIC_END_S = 5.0                 # quiet music dips to the background between phrases
+# The board's L90 covers 60 s, so a minute of steady music becomes its own "background". The room's
+# background is the lowest L90 of the last hour instead, and never above a quiet room's 45 dB, so
+# the analysis started during music still hears it.
+BACKGROUND_S, BACKGROUND_MAX_DB = 3600.0, 45.0
 FALLBACK_MUSIC_DBFS = -70.0        # without type 4: the frame's level must pass this
 CHOOSE_EVERY_S, CHOOSE_GAIN = 30.0, 10 ** (3 / 20)
 PHASE_SPAN = 4.0                   # seconds of cumulative score the phase comb reads
@@ -80,6 +90,9 @@ class Board:
     level_dbfs: float = -math.inf
     levels_s: float = -math.inf
     music_by_levels: bool = False
+    over_db: "float | None" = None   # the last LAeq minus the room's background (type 4)
+    low_since: "float | None" = None
+    l90_by_minute: dict = field(default_factory=dict)
 
 
 def tempo_from_onsets(x: np.ndarray) -> "tuple[float, float] | None":
@@ -137,6 +150,7 @@ class TempoTracker:
         self.period: "float | None" = None   # blocks
         self.pending: "tuple[float, float] | None" = None   # (period, since)
         self.conf = 0.0
+        self.raw: "list[tuple[float, float]]" = []   # (time, each window's own period)
         self.state = "none"
         self.high_since: "float | None" = None
         self.low_since: "float | None" = None
@@ -154,8 +168,8 @@ class TempoTracker:
             board = self._board(msg.mac)
             lv = levels(msg.body)
             if lv and lv["laeq"] is not None and lv["l90"] is not None:
-                board.music_by_levels = lv["laeq"] - lv["l90"] > MUSIC_OVER_BACKGROUND_DB
-                board.levels_s = now_s
+                board.over_db = lv["laeq"] - self._background(board, lv["l90"], now_s)
+                self._levels(board, board.over_db, now_s)
             return []
         if msg.type != 1 or msg.mac.startswith("02:"):   # derived sources (our own) never feed back
             return []
@@ -226,6 +240,27 @@ class TempoTracker:
             self._reset_lock()
         self.chosen_at = now_s
 
+    def _background(self, board: Board, l90: float, now_s: float) -> float:
+        minute = int(now_s // 60)
+        mins = board.l90_by_minute
+        mins[minute] = min(mins.get(minute, math.inf), l90)
+        for m in [m for m in mins if m < minute - BACKGROUND_S / 60]:
+            del mins[m]
+        return min(min(mins.values()), BACKGROUND_MAX_DB)
+
+    def _levels(self, board: Board, over_db: float, now_s: float) -> None:
+        """Music with hysteresis: starts 6 dB over the background, ends after 5 s under 3 dB over it."""
+        board.levels_s = now_s
+        if over_db > MUSIC_OVER_BACKGROUND_DB:
+            board.music_by_levels, board.low_since = True, None
+        elif over_db >= MUSIC_END_DB:
+            board.low_since = None
+        elif board.music_by_levels:
+            if board.low_since is None:
+                board.low_since = now_s
+            if now_s - board.low_since >= MUSIC_END_S:
+                board.music_by_levels, board.low_since = False, None
+
     def _music(self, board: Board, now_s: float) -> bool:
         if now_s - board.last_frame_s > SILENT_AFTER_S:
             return False
@@ -233,9 +268,15 @@ class TempoTracker:
             return board.music_by_levels
         return board.level_dbfs > FALLBACK_MUSIC_DBFS
 
+    def music(self, mac: str, now_s: float) -> bool:
+        """The music gate for other modules (the energy meter): False for a board never heard."""
+        board = self.boards.get(mac)
+        return board is not None and self._music(board, now_s)
+
     def _reset_lock(self) -> None:
         self.state = "none" if self.state == "none" else "searching"
         self.high_since = self.low_since = None
+        self.raw = []
         self.next_q = None
         self.beat_index = 0
 
@@ -250,6 +291,7 @@ class TempoTracker:
         self.period = None
         self.pending = None
         self.conf = 0.0
+        self.raw = []
         self.high_since = self.low_since = self.lost_since = None
         self.next_q = None
         self.beat_index = 0
@@ -268,6 +310,7 @@ class TempoTracker:
         if est is None:
             return [self._frame(board)]
         period, conf = est
+        self.raw.append((now_s, period))
         self._tempo(period, now_s)
         dt = 1.0 / 23.4
         self.conf += (conf - self.conf) * min(1.0, dt / 2.0)
@@ -292,9 +335,22 @@ class TempoTracker:
             self.period = period
             self.pending = None
 
+    def _steady(self, now_s: float) -> bool:
+        raw = self.raw = [(t, p) for t, p in self.raw if now_s - t <= STEADY_S]
+        if not raw or now_s - raw[0][0] < STEADY_S - 0.5:
+            return False
+        ps = np.array([p for _, p in raw])
+        med = float(np.median(ps))
+        return bool(np.all(np.abs(ps - med) <= STEADY_TOL * med))
+
     def _lock(self, now_s: float) -> None:
+        steady = self._steady(now_s)
         if self.state in ("searching", "none"):
-            if self.conf >= LOCK_AT:
+            if steady and self.conf >= STEADY_LOCK_AT:
+                self.state = "locked"
+                self.beat_index = 0
+                self.low_since = None
+            elif self.conf >= LOCK_AT:
                 self.high_since = self.high_since if self.high_since is not None else now_s
                 if now_s - self.high_since >= LOCK_HOLD_S:
                     self.state = "locked"
@@ -304,7 +360,7 @@ class TempoTracker:
                 self.high_since = None
             return
         self.state = "locked"
-        if self.conf < UNLOCK_AT:
+        if self.conf < (STEADY_UNLOCK_AT if steady else UNLOCK_AT):
             self.low_since = self.low_since if self.low_since is not None else now_s
             if now_s - self.low_since >= UNLOCK_HOLD_S:
                 self.state = "searching"

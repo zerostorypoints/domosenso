@@ -8,7 +8,7 @@
 
 **Tech Stack:** plain ES modules, Canvas 2D, WebGL 1 (water only), a Web Worker, IndexedDB; Jinja templates and YAML for the media screen's helpers; node ≥ 22 tests, happy-dom.
 
-**Spec:** `.ai/specs/SPEC-083-2026-12-13-room-modes-view.md` (approved 2026-12-13); payloads in `.ai/specs/SPEC-082-2026-12-12-audio-sensor-pdm-measurement-firmware.md`, Amendment 3.
+**Spec:** `.ai/specs/SPEC-087-2026-12-13-room-modes-view.md` (approved 2026-12-13); payloads in `.ai/specs/SPEC-082-2026-12-12-audio-sensor-pdm-measurement-firmware.md`, Amendment 3.
 
 ## Global Constraints
 
