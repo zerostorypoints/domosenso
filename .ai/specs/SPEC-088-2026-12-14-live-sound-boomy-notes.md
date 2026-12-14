@@ -1,6 +1,6 @@
 # SPEC-088: live-sound analysis, second: the bass notes the room prolongs ("boomy notes")
 
-- **Status:** draft, 2026-12-14.
+- **Status:** approved 2026-12-14 by the owner, in session ("Zatwierdzam SPEC-088").
 - **Source:** a home owner, 2026-12-14.
   - It was first picked in the proposal that led to SPEC-085, as "the bass notes the room prolongs".
   - Asked whether Room modes already shows this, the owner chose a separate view over adding a long

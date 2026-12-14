@@ -1,4 +1,5 @@
-# live-sound analysis: tempo and beat from the relay's frames, back to it as type 16 (SPEC-085).
+# live-sound analysis: tempo and beat from the relay's frames, back to it as type 16 (SPEC-085);
+# the bass notes the room prolongs, kept in its state directory (SPEC-088).
 [Unit]
 Description=Live sound analysis
 After=live-sound-relay.service network-online.target
@@ -6,6 +7,7 @@ Wants=network-online.target
 
 [Service]
 DynamicUser=yes
+StateDirectory=live-sound-analysis
 EnvironmentFile=/etc/live-sound/analysis.env
 Environment=PYTHONUNBUFFERED=1
 WorkingDirectory=/opt/live-sound
