@@ -1058,8 +1058,9 @@ export class BoomyView extends View {
   _drawWheel(sp, orange, names) {
     const s = this.s, D = s(560), x = this._ctx(".wheel", D, D); if (!x) return;
     const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
-    const c = D / 2, R = D / 2 - s(48), r0 = R * 0.22;
-    const len = (v) => r0 + (R - r0) * Math.max(0.04, Math.min(1, (v + 3) / 15));
+    // the spokes stop short of the ring, so a booming note's name fits past its end, inside the ring
+    const c = D / 2, R = D / 2 - s(48), r0 = R * 0.22, top = R - s(58);
+    const len = (v) => r0 + (top - r0) * Math.max(0.04, Math.min(1, (v + 3) / 15));
     const at = (a, r) => [c + r * Math.sin(a), c - r * Math.cos(a)];
     x.globalAlpha = 0.35; x.strokeStyle = col("--ink3"); x.lineWidth = s(2);
     x.beginPath(); x.arc(c, c, R, 0, Math.PI * 2); x.stroke();
@@ -1080,7 +1081,7 @@ export class BoomyView extends View {
       if (p.now === null) continue;
       x.globalAlpha = p.booms ? 1 : 0.5; x.strokeStyle = p.booms ? orange : col("--ink3"); x.lineWidth = p.booms ? s(12) : s(6);
       x.beginPath(); x.moveTo(...at(p.angle, r0)); x.lineTo(...at(p.angle, len(p.now))); x.stroke();
-      if (p.booms) { x.fillStyle = orange; x.fillText(noteLabel(p.name, names), ...at(p.angle, Math.min(R - s(20), len(p.now) + s(26)))); }
+      if (p.booms) { x.globalAlpha = 1; x.fillStyle = orange; x.fillText(noteLabel(p.name, names), ...at(p.angle, len(p.now) + s(34))); }
     }
   }
   /** The week's grid: the top three notes as rows, the last seven days as columns, today's outlined. */
