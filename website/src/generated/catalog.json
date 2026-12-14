@@ -77,9 +77,9 @@
     },
     {
       "id": "awnings",
-      "version": "0.5.0",
-      "sourceTag": "awnings/0.5.0",
-      "sourceCommit": "ed5e4e02130e39b617f8595e9dfa31a9291d9a5a",
+      "version": "0.6.0",
+      "sourceTag": "awnings/0.6.0",
+      "sourceCommit": "879822242a7182c65b07409363c000db5dddee8a",
       "summary": "Somfy RTS awnings through a radio node (ESP32 + CC1101) on ESPSomfy-RTS or ESPHome, with the awnings' wind sensor",
       "requirements": [
         {
@@ -232,8 +232,8 @@
           "required": true
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/ed5e4e02130e39b617f8595e9dfa31a9291d9a5a/components/awnings",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/ed5e4e02130e39b617f8595e9dfa31a9291d9a5a/components/awnings/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/879822242a7182c65b07409363c000db5dddee8a/components/awnings",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/879822242a7182c65b07409363c000db5dddee8a/components/awnings/UPGRADE.md"
     },
     {
       "id": "backup",
@@ -1476,9 +1476,9 @@
     },
     {
       "id": "ramka",
-      "version": "0.42.1",
-      "sourceTag": "ramka/0.42.1",
-      "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
+      "version": "0.43.0",
+      "sourceTag": "ramka/0.43.0",
+      "sourceCommit": "54679288c60fb295ccd52392e992dfebe32ce733",
       "summary": "Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar",
       "requirements": [
         {
@@ -1859,8 +1859,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/c3a434fcf1b63b1943c96bc794898b711155f228/components/ramka",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/c3a434fcf1b63b1943c96bc794898b711155f228/components/ramka/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/54679288c60fb295ccd52392e992dfebe32ce733/components/ramka",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/54679288c60fb295ccd52392e992dfebe32ce733/components/ramka/UPGRADE.md"
     },
     {
       "id": "roon",
