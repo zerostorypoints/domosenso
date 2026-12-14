@@ -36,8 +36,8 @@
     "Verify open, stop and close, handset behavior and existing wind protection before using automations."
   ],
   "id": "awnings",
-  "version": "0.5.0",
-  "sourceCommit": "ed5e4e02130e39b617f8595e9dfa31a9291d9a5a",
+  "version": "0.6.0",
+  "sourceCommit": "879822242a7182c65b07409363c000db5dddee8a",
   "evidencePaths": [
     "components/awnings/component.yaml"
   ],
