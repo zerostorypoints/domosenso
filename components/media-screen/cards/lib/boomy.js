@@ -57,6 +57,7 @@ const SWITCH_DB = 1;                    // a new leader must stand this much hig
 // at 3 dB and stops under 2 dB; music, a booming note and the leader each hold 3 s after they lapse.
 const OFF_DB = 2;
 const HOLD_MS = 3000;
+const FLOOR_SAVE_MS = 10000;            // the floor is stored at most every 10 s
 const NO_READING = 127.5;               // the u8 255: no reading in that bin
 
 const noteIndex = (hz) => Math.round(12 * Math.log2(hz / 440)) + 69 - NOTE_LO;
@@ -98,7 +99,28 @@ export function boomingNotes(lev) {
 /** The live average of one board's bass, frame by frame. `board` picks the board (live-sound's chosen
  * one, from the sensor); without it the first board heard stays. */
 export class LiveBoomy {
-  constructor() { this.power = null; this.at = -Infinity; this.floor = null; this.mac = null; this.leader = null; this.level = -Infinity; this.track(null); }
+  /** `store` (the browser's localStorage, or any {getItem, setItem}) keeps each board's quiet floor, so a
+   * page loaded while music plays does not take the music for the room's quiet (the owner saw
+   * "Listening for the bass" after a reload); `wall` is the clock the stored floor is dated by. */
+  constructor({ store = null, wall = () => Date.now() } = {}) {
+    this.power = null; this.at = -Infinity; this.floor = null; this.mac = null; this.leader = null; this.level = -Infinity;
+    this.store = store; this.wall = wall; this.savedAt = -Infinity;
+    this.track(null);
+  }
+  _key(mac) { return `media-screen.boomy.floor.${mac}`; }
+  /** The board's stored floor, risen by the time since it was stored (as it would have here). */
+  _loadFloor(mac) {
+    try {
+      const v = JSON.parse(this.store?.getItem(this._key(mac)) ?? "null");
+      if (!Number.isFinite(v?.floor) || !Number.isFinite(v?.at)) return null;
+      return v.floor + FLOOR_RISE_DB * Math.max(0, this.wall() - v.at) / 1000;
+    } catch { return null; }
+  }
+  _saveFloor(now) {
+    if (!this.store || this.floor === null || now - this.savedAt < FLOOR_SAVE_MS) return;
+    this.savedAt = now;
+    try { this.store.setItem(this._key(this.mac), JSON.stringify({ floor: this.floor, at: this.wall() })); } catch { /* full or off: the floor is learnt again */ }
+  }
   /** A new track (its key) starts the track's average over; `slot()` says which sixteenth of the track
    * plays now (0-15, or null without a duration). */
   track(key, slot = () => null) {
@@ -110,8 +132,11 @@ export class LiveBoomy {
   /** A type-2 step: `frames` iterable of [mac, {mag, refDb}]. */
   put(frames, now, board = null) {
     const all = new Map(frames);
+    const was = this.mac;
     if (board && all.has(board)) this.mac = board;
     if (!this.mac || !all.has(this.mac)) this.mac = all.keys().next().value ?? null;
+    // another board: its own floor, stored or learnt anew
+    if (this.mac !== was) { this.floor = this.mac ? this._loadFloor(this.mac) : null; this.power = null; }
     const f = this.mac ? all.get(this.mac) : null;
     const db = f ? notesFromBass(f.mag, f.refDb) : null;
     if (!db) return;
@@ -122,6 +147,7 @@ export class LiveBoomy {
     // the music rule: the bass's middle note well over the quietest middle seen
     const level = median(db);
     this.floor = this.floor === null ? level : Math.min(level, this.floor + (Number.isFinite(dt) ? FLOOR_RISE_DB * dt / 1000 : 0));
+    this._saveFloor(now);
     this.level = level;
     this.at = now;
     // the track's average: each frame's levelled notes while there is music (the module adds alike)

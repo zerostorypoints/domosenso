@@ -121,3 +121,22 @@ test("live, against flicker: a booming note stays over 2 dB and 3 s after it dro
   assert.equal(Q.read(5600).music, true, "a moment's quiet: music holds");
   assert.equal(Q.read(5600).leader?.index, G1, "the note holds");
 });
+
+test("live: the quiet floor is kept per board in the store, so a page loaded during music still hears music", () => {
+  const mem = new Map(), store = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  let wall = 1_000_000;
+  const A = new LiveBoomy({ store, wall: () => wall });
+  A.put([["a", frame(0, -30)]], 0);                                  // the quiet room
+  for (let t = 1; t <= 30; t++) A.put([["a", frame(6)]], t * 500);   // music; the floor is stored
+  assert.ok(mem.has("media-screen.boomy.floor.a"));
+  wall += 60_000;                                                    // a reload a minute later, music playing
+  const B = new LiveBoomy({ store, wall: () => wall });
+  for (let t = 0; t <= 10; t++) B.put([["a", frame(6)]], t * 500);
+  assert.equal(B.read(5000).music, true, "the stored floor: music at once");
+  const C = new LiveBoomy();
+  for (let t = 0; t <= 10; t++) C.put([["a", frame(6)]], t * 500);
+  assert.equal(C.read(5000).music, false, "without a store it takes the music for the quiet");
+  const broken = new LiveBoomy({ store: { getItem: () => "{oops", setItem: () => { throw new Error("full"); } } });
+  for (let t = 0; t <= 10; t++) broken.put([["a", frame(6)]], t * 500);
+  assert.equal(broken.read(5000).levels.length, NOTES, "a broken store changes nothing else");
+});
