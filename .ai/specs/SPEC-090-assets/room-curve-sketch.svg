@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="720" viewBox="0 0 1920 720" font-family="Manrope, Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="#000"/>
+<text x="96" y="290" font-size="170" fill="#f2f2f2" font-weight="500" letter-spacing="-6">+9 dB</text>
+<text x="736" y="290" font-size="48" fill="#8a8a8a" text-anchor="end">E1 · 41 Hz</text>
+<rect x="96" y="345" width="640" height="16" rx="8" fill="#1d1d1d"/><rect x="96" y="345" width="500" height="16" rx="8" fill="#f59a4a"/>
+<text x="96" y="430" font-size="44" fill="#bdbdbd">Sofa vs the speakers · 42 min</text>
+<text x="96" y="495" font-size="40" fill="#8a8a8a">model: fits ±3 dB</text>
+<g font-size="34" fill="#8a8a8a"><rect x="96" y="560" width="160" height="56" rx="28" fill="none" stroke="#f59a4a" stroke-width="3"/><text x="176" y="598" text-anchor="middle" fill="#f59a4a">Sofa</text>
+<rect x="276" y="560" width="160" height="56" rx="28" fill="none" stroke="#444" stroke-width="2"/><text x="356" y="598" text-anchor="middle">Desk</text>
+<rect x="456" y="560" width="160" height="56" rx="28" fill="none" stroke="#444" stroke-width="2"/><text x="536" y="598" text-anchor="middle">Door</text></g>
+<line x1="1062.0" x2="1562.0" y1="526.6666666666667" y2="526.6666666666667" stroke="#333" stroke-width="1"/>
+<text x="1050.0" y="536.6666666666667" font-size="28" fill="#666" text-anchor="end">-12</text>
+<line x1="1062.0" x2="1562.0" y1="360.0" y2="360.0" stroke="#333" stroke-width="2"/>
+<text x="1050.0" y="370.0" font-size="28" fill="#666" text-anchor="end">0</text>
+<line x1="1062.0" x2="1562.0" y1="193.33333333333331" y2="193.33333333333331" stroke="#333" stroke-width="1"/>
+<text x="1050.0" y="203.33333333333331" font-size="28" fill="#666" text-anchor="end">+12</text>
+<line x1="1101.4736842105262" x2="1101.4736842105262" y1="596.1111111111111" y2="623.8888888888889" stroke="#666" stroke-width="3"/><text x="1101.4736842105262" y="663.8888888888889" font-size="30" fill="#666" text-anchor="middle">C1</text>
+<line x1="1259.3684210526317" x2="1259.3684210526317" y1="596.1111111111111" y2="623.8888888888889" stroke="#666" stroke-width="3"/><text x="1259.3684210526317" y="663.8888888888889" font-size="30" fill="#666" text-anchor="middle">C2</text>
+<line x1="1417.2631578947369" x2="1417.2631578947369" y1="596.1111111111111" y2="623.8888888888889" stroke="#666" stroke-width="3"/><text x="1417.2631578947369" y="663.8888888888889" font-size="30" fill="#666" text-anchor="middle">C3</text>
+<path d="M1062.0,360.0 L1075.2,360.0 L1088.3,360.0 L1101.5,360.0 L1114.6,360.0 L1127.8,360.0 L1140.9,360.0 L1154.1,359.8 L1167.3,358.3 L1180.4,351.4 L1193.6,332.5 L1206.7,304.9 L1219.9,290.6 L1233.1,304.9 L1246.2,332.5 L1259.4,351.6 L1272.5,359.9 L1285.7,366.2 L1298.8,378.3 L1312.0,397.1 L1325.2,413.0 L1338.3,413.4 L1351.5,398.1 L1364.6,379.2 L1377.8,366.8 L1390.9,361.7 L1404.1,360.3 L1417.3,360.0 L1430.4,360.0 L1443.6,360.0 L1456.7,360.0 L1469.9,360.0 L1483.1,360.0 L1496.2,360.0 L1509.4,360.0 L1522.5,360.0 L1535.7,360.0 L1548.8,360.0 L1562.0,360.0" fill="none" stroke="#555" stroke-width="3"/>
+<path d="M1062.0,360.0 L1075.2,360.0 L1088.3,360.4 L1101.5,362.8 L1114.6,373.6 L1127.8,401.6 L1140.9,440.1 L1154.1,457.1 L1167.3,434.0 L1180.4,395.5 L1193.6,370.7 L1206.7,362.0 L1219.9,360.2 L1233.1,360.0 L1246.2,360.0 L1259.4,360.0 L1272.5,360.0 L1285.7,360.0 L1298.8,360.0 L1312.0,360.0 L1325.2,360.0 L1338.3,359.9 L1351.5,359.1 L1364.6,356.0 L1377.8,347.0 L1390.9,330.2 L1404.1,311.6 L1417.3,304.6 L1430.4,315.1 L1443.6,334.3 L1456.7,349.6 L1469.9,357.0 L1483.1,359.4 L1496.2,359.9 L1509.4,360.0 L1522.5,360.0 L1535.7,360.0 L1548.8,360.0 L1562.0,360.0" fill="none" stroke="#555" stroke-width="3"/>
+<path d="M1062.0,380.8 L1075.2,380.8 L1088.3,380.8 L1101.5,380.6 L1114.6,378.8 L1127.8,368.7 L1140.9,338.9 L1154.1,297.3 L1167.3,285.4 L1180.4,318.3 L1193.6,357.3 L1206.7,375.5 L1219.9,379.2 L1233.1,377.4 L1246.2,372.2 L1259.4,364.0 L1272.5,356.0 L1285.7,353.2 L1298.8,358.0 L1312.0,369.0 L1325.2,385.3 L1338.3,408.2 L1351.5,434.3 L1364.6,449.7 L1377.8,442.9 L1390.9,420.3 L1404.1,398.5 L1417.3,386.5 L1430.4,382.1 L1443.6,381.0 L1456.7,380.9 L1469.9,380.8 L1483.1,380.8 L1496.2,380.8 L1509.4,380.8 L1522.5,380.8 L1535.7,380.8 L1548.8,380.8 L1562.0,380.8" fill="none" stroke="#bdbdbd" stroke-width="3" stroke-dasharray="10 10"/>
+<path d="M1062.0,387.8 L1075.2,387.8 L1088.3,387.7 L1101.5,387.2 L1114.6,381.2 L1127.8,352.8" fill="none" stroke="#f59a4a" stroke-width="7" opacity="0.35" stroke-linecap="round"/>
+<path d="M1127.8,352.8 L1140.9,294.3 L1154.1,263.1 L1167.3,304.8 L1180.4,360.2 L1193.6,383.1 L1206.7,387.1 L1219.9,386.3 L1233.1,382.7 L1246.2,374.8 L1259.4,362.6 L1272.5,350.6 L1285.7,346.2 L1298.8,352.6 L1312.0,365.4 L1325.2,378.8 L1338.3,394.1 L1351.5,419.7 L1364.6,453.7 L1377.8,471.1 L1390.9,453.9 L1404.1,420.8 L1417.3,398.2 L1430.4,389.8 L1443.6,388.0 L1456.7,387.8 L1469.9,387.8 L1483.1,387.8 L1496.2,387.8" fill="none" stroke="#f59a4a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1496.2,387.8 L1509.4,387.8 L1522.5,387.8 L1535.7,387.8 L1548.8,387.8 L1562.0,387.8" fill="none" stroke="#f59a4a" stroke-width="7" opacity="0.35" stroke-linecap="round"/>
+<rect x="0" y="690" width="1920" height="30" fill="#2a2a2a"/><text x="24" y="713" font-size="22" fill="#ccc">Sketch, fictional data: orange = the shown board (faint where coherence is low), grey = other boards, dashed = the room-modes model</text>
+</svg>
