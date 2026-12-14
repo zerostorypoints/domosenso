@@ -1011,7 +1011,14 @@
           "wind": "Wind"
         },
         "sound": "Klangkarte",
-        "left_out": "Nicht in der Karte"
+        "left_out": "Nicht in der Karte",
+        "room_curve": {
+          "title": "Raumkurve: vorher und nachher",
+          "help": "Markieren, dann den Raum ändern. Die Referenzplatine nicht verschieben.",
+          "mark": "Vorher markieren",
+          "clear": "Vergleich beenden",
+          "confirm_clear": "Nochmals tippen zum Beenden"
+        }
       },
       "lyrics": {
         "looking": "Songtext wird gesucht …",
