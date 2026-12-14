@@ -390,6 +390,19 @@ is down" notice is worth adding once a second analysis depends on it.)
   steady music counted, the wheel filled with dots): an onset is a block whose flux stands 1.5
   spreads over its band's running mean (EMA, α 0.02), at least 2 dB, and not within 90 ms of the
   band's last onset.
+- **After the owner saw it live (2026-12-14):** "the left side is crowded, hard to read", "it
+  lags or jumps", "one palette for the squares and the wheel; the orange was nice".
+  - The grid is 108 px high, its foot level with the wheel's; empty cells fainter (8 %).
+  - A step under a quarter of its row's strongest is not drawn: a stray hit, not the groove (the
+    busy treble left every cell grey).
+  - One colour: the cells and the wheel's dots in the accent, the rows and rings told apart by
+    their place; the step "now" is outlined in `--ink2` (an accent outline vanished on accent
+    cells).
+  - The wheel and the grid read a **smoothed beat**: a clock on its own period, pulled toward the
+    tracker's prediction over about 400 ms; further off than half a beat (a new lock) it jumps.
+    The cells ease toward new values over about 250 ms. The number and the confidence bar still
+    read the tracker. (Inference: the jumps were the prediction's corrections, each moving the
+    hand and every dot at once; not measured.)
 
 ### A1.3 Reference BPM (withdrawn 2026-12-14)
 

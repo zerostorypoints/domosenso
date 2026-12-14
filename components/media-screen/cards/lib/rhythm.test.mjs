@@ -110,10 +110,37 @@ test("the grid's contrast: the groove's step full, a scattered hit faint", async
   const r = { state: "locked", periodMs: 500, nextBeatAt: 10000, beatIndex: 16 };
   const ring = { items: [] };
   for (let bar = 1; bar <= 4; bar++) ring.items.push({ at: 10000 - bar * 2000, ring: 0, db: 12 });
-  ring.items.push({ at: 10000 - 2000 + 250, ring: 0, db: 12 });   // once, on the second eighth
+  ring.items.push({ at: 10000 - 2000 + 250, ring: 0, db: 4 });    // once, softly, on the second eighth
   const g = gridCells(ring, r, 9999);
   assert.ok(g.cells[0][0] > 0.9);
-  assert.ok(g.cells[0][2] < 0.25, `scattered: ${g.cells[0][2]}`);
+  assert.equal(g.cells[0][2], 0, "a stray hit under a quarter of the row's strongest is not drawn");
+});
+
+test("the shown beat follows a corrected prediction smoothly, jumps on a new lock", async () => {
+  const { BeatClock, beatAt } = await import("./rhythm.js");
+  const c = new BeatClock();
+  const r = { state: "locked", periodMs: 500, nextBeatAt: 1000, beatIndex: 4 };
+  assert.equal(beatAt(c.follow(r, 1000), 1000), 4);
+  // the tracker moves its beat 50 ms later (0.1 beat): one 16 ms frame takes up only a little of it
+  const later = { ...r, nextBeatAt: 1050 };
+  const b = beatAt(c.follow(later, 1016), 1016), target = beatAt(later, 1016), free = 4 + 16 / 500;
+  assert.ok(Math.abs(b - free) < Math.abs(target - free) * 0.1, `no jump: ${b} vs ${target}`);
+  // after two seconds at 60 frames a second the clock sits on the prediction
+  let at = 1016; while (at < 3016) { at += 16; c.follow(later, at); }
+  assert.ok(Math.abs(beatAt(c.follow(later, at + 16), at + 16) - beatAt(later, at + 16)) < 0.005);
+  // a new lock half a bar off: taken at once
+  const relock = { ...r, nextBeatAt: at + 16, beatIndex: 100 };
+  assert.equal(beatAt(c.follow(relock, at + 32), at + 32), beatAt(relock, at + 32));
+  assert.equal(c.follow(null, at + 48), null);
+});
+
+test("cells ease toward their new value, an emptied cell goes to zero", async () => {
+  const { easeCells } = await import("./rhythm.js");
+  const one = easeCells(null, [[1, 0]], 50);
+  assert.ok(one[0][0] > 0.1 && one[0][0] < 0.3, `fades in: ${one[0][0]}`);
+  let shown = [[1, 1]];
+  for (let i = 0; i < 40; i++) shown = easeCells(shown, [[1, 0]], 50);
+  assert.deepEqual(shown, [[1, 0]]);
 });
 
 test("an onset is a peak over its band's running level, once per hit", async () => {

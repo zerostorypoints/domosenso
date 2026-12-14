@@ -15,7 +15,7 @@ import { codecWord, bitDepth, isLossy } from "./lib/format.js";
 import { sourceColour } from "./lib/accents.js";
 import { SmoothBands } from "./lib/window.js";
 import { genreTotals, genreShelf } from "./lib/genres.js";
-import { BEATS, OnsetRing, RhythmWatch, barPhase, beatAt, flashEvery, litTick, pickBoard, timed, trusted, gridCells, STEPS } from "./lib/rhythm.js";
+import { BEATS, OnsetRing, RhythmWatch, barPhase, beatAt, flashEvery, litTick, pickBoard, timed, trusted, gridCells, STEPS, BeatClock, easeCells } from "./lib/rhythm.js";
 import { moodColour } from "./lib/mood.js";
 import { bandWidths } from "./lib/evening.js";
 import { hoursMinutes } from "./lib/today.js";
@@ -203,8 +203,9 @@ export function viewStyle(g) {
 .rhythm .wheel { position: absolute; left: ${s(1032)}px; top: ${s(80)}px; width: ${s(560)}px; height: ${s(560)}px; }
 /* the bar's grid (SPEC-085 Amendment 1) in the left column under the tempo, the wheel alone on the
    right (the owner, 2026-12-14: both halves filled); a canvas does not stretch between left and right,
-   so its size is set */
-.rhythm .grid { position: absolute; left: ${s(96)}px; top: ${s(476)}px; width: ${s(640)}px; height: ${s(176)}px; }
+   so its size is set; low (108 px) and its foot on the wheel's, so the left column reads as the number first
+   (the owner, 2026-12-14: the left side was crowded) */
+.rhythm .grid { position: absolute; left: ${s(96)}px; top: ${s(532)}px; width: ${s(640)}px; height: ${s(108)}px; }
 
 /* mood (SPEC-086 §4): the family and the genre on the left, the aura alone in the 560 px slot on the
    right. The column runs to 56 px before the aura, and the family's type is sized so the longest
@@ -730,7 +731,8 @@ export class RhythmView extends View {
     this.el.innerHTML = `<div class="tempo none live"><div class="bpm"><span class="v">—</span><small>BPM</small></div><div class="conf"><b></b></div></div>
       <canvas class="wheel live"></canvas><canvas class="grid live"></canvas>`;
     this.$ = (q) => this.el.querySelector(q);
-    this.onsets = new OnsetRing(); this.watch = new RhythmWatch();
+    this.onsets = new OnsetRing(); this.watch = new RhythmWatch(); this.clock = new BeatClock();
+    this.cellsShown = null; this.lastAt = null;
     // what the last frame drew, for the tests (the canvas draws nothing without a 2D context)
     this.drawn = { state: "none", hand: null, lit: -1, dots: 0, cells: 0, step: -1 };
   }
@@ -760,10 +762,13 @@ export class RhythmView extends View {
   }
   frame(dt, now = performance.now()) {
     const feed = this.deck._feed;
-    let r = null;
-    try { r = feed?.rhythm?.() ?? null; } catch { r = null; }
-    this.watch.note(r, now);
-    const state = this.show(r);
+    let raw = null;
+    try { raw = feed?.rhythm?.() ?? null; } catch { raw = null; }
+    this.watch.note(raw, now);
+    const state = this.show(raw);
+    // the wheel and the grid read the smoothed beat; the number and the bar read the tracker
+    const r = this.clock.follow(raw, now);
+    const dtMs = this.lastAt === null ? 1000 : now - this.lastAt; this.lastAt = now;
     // the onsets of the board the tracker follows (or the loudest), each frame taken once
     const mac = feed ? pickBoard(feed, r, this.deck._rhythmBoards?.() ?? []) : null;
     if (mac) { let f = null; try { f = feed.latest(mac, 1); } catch { f = null; } if (f) this.onsets.feed(mac, f, now); }
@@ -776,33 +781,37 @@ export class RhythmView extends View {
     const lit = beat && !still ? litTick(r, t) : -1;
     const grid = beat ? gridCells(this.onsets, r, t) : gridCells(this.onsets, null, t);
     const step = trusted(r) && !still ? grid.step : -1;
+    this.cellsShown = still ? grid.cells : easeCells(this.cellsShown, grid.cells, dtMs);
     this.drawn = { state, hand, lit, dots: dots.length, cells: grid.cells.flat().filter((v) => v > 0).length, step };
     this._draw(state, dots, hand, lit);
-    this._drawGrid(state, grid.cells, step);
+    this._drawGrid(state, this.cellsShown, step);
   }
   /** The bar's grid: 16 steps in four groups (the beats), three rows (treble on top, bass at the foot);
    * a cell's ink its share of the last four bars' hits, the step "now" is in outlined in the accent. */
   _drawGrid(state, cells, step) {
-    const s = this.s, cv = this.$(".grid"), W = s(640), H = s(176);
+    const s = this.s, cv = this.$(".grid"), W = s(640), H = s(108);
     if (cv.width !== W) cv.width = W; if (cv.height !== H) cv.height = H;
     const x = cv.getContext?.("2d"); if (!x) return;
     const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
     x.clearRect(0, 0, W, H);
-    const gap = s(6), beatGap = s(22), rowGap = s(10);
+    const tint = col("--tint");
+    const gap = s(5), beatGap = s(20), rowGap = s(6);
     const cw = (W - (STEPS - 4) * gap - 3 * beatGap) / STEPS, ch = (H - 2 * rowGap) / 3;
     const left = (k) => k * (cw + gap) + Math.floor(k / 4) * (beatGap - gap);
     for (let row = 0; row < 3; row++) {
       const y = (2 - row) * (ch + rowGap);
       for (let k = 0; k < STEPS; k++) {
         const v = cells[row][k];
-        x.globalAlpha = 1; x.fillStyle = col("--ink3"); x.globalAlpha = 0.14;
+        x.fillStyle = col("--ink3"); x.globalAlpha = 0.08;
         x.fillRect(left(k), y, cw, ch);
-        if (v > 0) { x.globalAlpha = 0.15 + 0.85 * v; x.fillStyle = row === 0 ? col("--tint") : col("--ink2"); x.fillRect(left(k), y, cw, ch); }
+        // one colour for the grid and the wheel, the accent (the owner, 2026-12-14): the rows are
+        // told apart by their place, like the wheel's rings
+        if (v > 0) { x.globalAlpha = 0.12 + 0.88 * v; x.fillStyle = tint; x.fillRect(left(k), y, cw, ch); }
       }
     }
     if (step < 0) return;
-    x.globalAlpha = state === "held" ? 0.5 : 1; x.strokeStyle = col("--tint"); x.lineWidth = s(4);
-    x.strokeRect(left(step) - s(2), -s(0) + s(2), cw + s(4), H - s(4));
+    x.globalAlpha = state === "held" ? 0.4 : 0.8; x.strokeStyle = col("--ink2"); x.lineWidth = s(3);
+    x.strokeRect(left(step) - s(3), s(1.5), cw + s(6), H - s(3));
   }
 
   _draw(state, dots, hand, lit) {
@@ -818,7 +827,7 @@ export class RhythmView extends View {
     for (const r of rings) { x.globalAlpha = 0.18; x.beginPath(); x.arc(c, c, r, 0, Math.PI * 2); x.stroke(); }
     x.globalAlpha = 0.35; x.lineWidth = s(2); x.beginPath(); x.arc(c, c, R, 0, Math.PI * 2); x.stroke();
     // the onsets: one dot each at its place in the bar, larger when stronger, fading with age
-    x.fillStyle = col("--ink2");
+    x.fillStyle = col("--tint");
     for (const d of dots) {
       const a = angle(d.phase), r = rings[d.ring];
       x.globalAlpha = Math.max(0, Math.min(1, d.fade)) * 0.85;
