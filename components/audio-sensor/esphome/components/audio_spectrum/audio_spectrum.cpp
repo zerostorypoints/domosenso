@@ -548,6 +548,10 @@ void AudioSpectrumComponent::update_clock_(uint32_t now) {
       this->tsf_fit_.reset();
       changed = true;
       this->live_readd_ = true;
+      // Not associated: stop sending until update_live_ adds the gateway again. Every esp_now_send
+      // pulls the radio back to the old channel, so the station's reconnect scan never finds an
+      // access point and reboot_timeout restarts the board after 15 min.
+      this->live_ready_.store(false);
     }
   }
   if (now - this->last_tsf_ms_ >= TSF_PAIR_MS) {
