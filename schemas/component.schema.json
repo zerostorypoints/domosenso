@@ -72,7 +72,7 @@
             "instance": {"type": "string"},
             "devices": {
               "type": "object",
-              "required": ["template", "each", "file"],
+              "required": ["template", "file"],
               "additionalProperties": false,
               "properties": {
                 "template": {"type": "string"},

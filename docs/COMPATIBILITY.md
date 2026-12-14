@@ -185,6 +185,8 @@ is not.
 | Config keys a card's `setConfig` reads, and their meaning | STABLE; new optional keys are free |
 | The floor plan card's sound maps ([SPEC-028](../.ai/specs/SPEC-028-2026-11-01-floorplan.md) Amendment 8): config `sound_rt60` (mid-band RT60, seconds); map ids `spl`, `loudness`, `effect`, `bass`, `band` and the octave (0 = 31.5 Hz … 9 = 16 kHz) remembered per browser; read only from audio-sensor: `sensor.*_spectrum` (31 third-octave dBFS levels) and `sensor.*_spl_offset` with attributes `component`, `spectrum`, `calibrated` | ADDITIVE-ONLY |
 | The floor plan card's host keys ([SPEC-028](../.ai/specs/SPEC-028-2026-11-01-floorplan.md) Amendment 10): config `sound_map` (a map id), `sound_octave` (Hz), `sound_live` (boolean), changed in place by `setConfig`; static `soundKeys` | ADDITIVE-ONLY |
+| The floor plan card's modes map ([SPEC-087](../.ai/specs/SPEC-087-2026-12-13-room-modes-view.md)): `sound_map: modes` (host-only, never among the map buttons); config `sound_modes_look` (`relief`, `water`, `wind`; default `relief`), `sound_modes_height` (m, default 1.0), `sound_modes_fmax` (Hz, 100–300, default 250), in `soundKeys`; property `frame_source` (a `FrameSource`: `subscribe(type 2 or 3, cb(grid, Map<device id, DataView>)) → unsubscribe`); event `floorplan-modes` (bubbles, composed, at most 10 a second) with `detail = {lead: {f, note, third, index, decay, decaySource, left} or null, ticks: [{f, amp, index}], source: "fine" or "thirds", poorFit, quietLines}`; reads `sensor.*_reverberation_bands`'s state, JSON `{"t20":[11],"edt":[11],"n":[11]}` (octaves 16 Hz–16 kHz, seconds, `null` without events), found by its board's device; type-3 `index` 0–10 is 16 Hz–16 kHz | ADDITIVE-ONLY |
+| The floor plan card's turn ([SPEC-087](../.ai/specs/SPEC-087-2026-12-13-room-modes-view.md)): config `sound_turn: auto` (a host's only, not in `soundKeys`: a change reloads the plan) turns the shown space by quarter turns, never mirrored, its longer side horizontal; a speakers' centroid within a third of the long side of a short wall to the left, else (a long wall, the middle) to the top; no speakers: 0 or a quarter clockwise; text upright; off in edit mode. The media-screen deck sets it on every Sound map | ADDITIVE-ONLY |
 | Resource type `module`, ES modules without a build step, JSON imported `with { type: "json" }` | STABLE |
 | Installed card modules: each relative static import and re-export gets `?v=<hash>` of the whole version directory, and each card's resource URL the same `?v=`; a dynamic `import()` appends its importer's own query (`new URL(import.meta.url).search`) | STABLE |
 
@@ -353,3 +355,27 @@ Additive. Per board: `input_boolean.<id_prefix>_sound_map_left_out` and
 `spectrum` (the board's spectrum entity id), `left_out` and `band_offsets` (31 numbers, zeros while
 the helper is empty); `sensor.music_spl_offset` gains `band_offsets`. Always rendered:
 `input_boolean.audio_sensor_map_watching`. The firmware is unchanged.
+
+### Live frames from the audio-sensor boards (SPEC-084, SPEC-082 Amendment 3; audio-sensor 0.8.0)
+
+The frames a board sends by ESP-NOW with `sensors[].live_gateway` set, read by the live-sound
+gateway, relay and browser client. Little endian; a reader ignores an unknown version or type and
+takes the length it knows of a payload (bytes past it are fields it does not know).
+`tests/fixtures/live_frame/vectors*.json` are worked examples.
+
+| surface | level |
+|---|---|
+| Frame header, version 1 (19 bytes: `D`,`S`, version, type, flags (bit 0 clock valid, bit 1 calibrated offsets applied, 0 in v1), seq u16 per board and type, grid i64 in steps of 1 024 samples at 48 kHz from TSF 0 (−1 without a clock), send_tsf u32) and the type numbers 1–4 ([SPEC-084](../.ai/specs/SPEC-084-2026-12-13-live-sound.md) §1) | ADDITIVE-ONLY: a new type or flag bit is additive; anything else is version 2 |
+| Type 1 payload: 31 band bytes (dBFS × −2, 255 = below −127 dBFS) and 16 onset bytes (4 blocks × 4 bands, block-major, flux × 8) (SPEC-084 §1) | ADDITIVE-ONLY: new fields at the end |
+| Type 2 payload (bass): `window_tsf_us` u64, `ref_dbfs` i8, `bins` u8, `mag[bins]` u8 (0.5 dB steps below the reference, 0 = at it, 255 = 127.5 dB or more below), `phase[bins]` i8 (× 256 / 2π: the periodic-Hann DFT phase referred to `window_tsf_us`, the grid instant the window starts on, the FIR's delay removed); bin k = k × 6000/4096 Hz (SPEC-082 Amendment 3) | ADDITIVE-ONLY: new fields at the end; a reader takes `bins` from the payload |
+| Type 3 payload (decay): `kind` u8 (0 octave; 1 type-2 bin, reserved: no board sends it), `index` u8, `start_tsf_us` u64, `edt_ms` u16, `t20_ms` u16 (0 = absent), `r2` u8 (× 255), `range_db` u8 (SPEC-082 Amendment 3) | ADDITIVE-ONLY: new fields at the end; a new `kind` is additive |
+| Type 4 payload (levels): 9 × i16 dB × 10 (`laeq`, `lceq`, `lcpeak`, `crest`, `loudness`, `l90`, `hum50`, `hum100`, `hum150`; dB SPL for levels, dB above neighbours for hum; −32768 = no value), `clips` u16, `spl_offset` i16 dB × 10 (SPEC-082 Amendment 3) | ADDITIVE-ONLY: new fields at the end |
+| Derived types 16–31 ([SPEC-085](../.ai/specs/SPEC-085-2026-12-14-live-sound-analysis-tempo.md) §2): frames a host analysis publishes on the relay's `/publish` (loopback peers only; 6-byte source id, then a v1 frame), never a board's; the analysis' source id `02:44:53:41:00:00` | ADDITIVE-ONLY: a new derived type is additive |
+| Type 16 payload (rhythm, 24 B): `bpm_x100` u16, `confidence` u8, `state` u8 (0 none, 1 searching, 2 locked, 3 held), `next_beat_tsf_us` u64, `period_us` u32, `beat_index` u32, `board_index` u8, 3 reserved (SPEC-085 §3) | ADDITIVE-ONLY: new fields at the end |
+| live-sound analysis `/analysis` JSON: `{"tempo": {component, bpm, confidence, state, board, age_ms}}` (SPEC-085 §1) | ADDITIVE-ONLY: new keys and new modules' objects |
+| The relay client's `openLiveFeed` API, with `rhythm()` (SPEC-084 §5, SPEC-085 §6) | ADDITIVE-ONLY |
+| The live-sound gateway's USB record: `A5 5A`, len u16 (8 + 6 + 1 + payload), rx_tsf u64 (µs), source MAC 6, rssi i8, the frame, CRC-16/CCITT-FALSE u16 over len to the end of the payload, low byte first ([SPEC-084](../.ai/specs/SPEC-084-2026-12-13-live-sound.md) §3; `tests/fixtures/live_gateway/records.json`) | ADDITIVE-ONLY: the payload follows the frame's rules; a change to the record's own fields is a new sync word |
+
+The audio-sensor entities that come with them (`Spectrum fine`, `Reverberation`, `Reverberation
+bands`, `C peak`, `Crest`, `Loudness`, `Background`, `Hum`, `Clipping`, `Live frames sent`) are
+declared in its manifest's `upstream` list (additive-only, stable once released).

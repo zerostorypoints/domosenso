@@ -1,6 +1,9 @@
 // The media screen's views beside now playing (SPEC-067, prototype): Room (the level now, the last
 // evenings, this week's hearing allowance), Lyrics (time-synced lines), Sound (format, dynamics now,
-// level), Listening (this week's hours per source, each in its own colour, quality share), Genres (this
+// level), Rhythm (the tempo and the bar as a wheel, from the live feed's tempo tracker, SPEC-085),
+// Mood (the album's genre family and the track's energy as a trace, an aura riding its end, SPEC-086),
+// Evening (the evening's tracks as colour bands, SPEC-086),
+// Listening (this week's hours per source, each in its own colour, quality share), Genres (this
 // week's hours per genre) and Vinyl (the side
 // timer on a groove spiral). Each view is one calm instrument for 3 m, in the colours of the current
 // colour scheme; media-screen-deck.js shows one at a time. The now playing card is not touched.
@@ -12,6 +15,19 @@ import { codecWord, bitDepth, isLossy } from "./lib/format.js";
 import { sourceColour } from "./lib/accents.js";
 import { SmoothBands } from "./lib/window.js";
 import { genreTotals, genreShelf } from "./lib/genres.js";
+import { BEATS, OnsetRing, RhythmWatch, barPhase, beatAt, flashEvery, litTick, pickBoard, timed, trusted, gridCells, STEPS, BeatClock, easeCells, rhythmColour, bandColours } from "./lib/rhythm.js";
+import { moodColour } from "./lib/mood.js";
+import { SLOT, traceLayout, tracePath, auraCentre, clock } from "./lib/trace.js";
+import { SpectrumRing, SpectrumBars, QuietWatch, spectrumBoard, freePhase, wheelMap, radarFade, barTurn, barAlpha, grain, BarPaint, barPaintMap, PAINT_SUB, PAINT_RAD, FREE_TURN_MS, BANDS, SECTORS, groupOf } from "./lib/spectrum.js";
+import { COLS, FULL_DB, NOTES, NOTE_LO, ROWS, midiName, noteLabel, spokes } from "./lib/boomy.js";
+import { bandWidths } from "./lib/evening.js";
+import { hoursMinutes } from "./lib/today.js";
+import { createT, language } from "./lib/i18n.js";
+import en from "../translations/en.json" with { type: "json" };
+import de from "../translations/de.json" with { type: "json" };
+import pl from "../translations/pl.json" with { type: "json" };
+
+const tr = createT({ en, de, pl });
 
 const fmt = (n, d = 0) => (Number.isFinite(n) ? n.toLocaleString("en-GB", { maximumFractionDigits: d, minimumFractionDigits: d }).replace(/,/g, " ") : "–");
 /** Hours: one decimal below 10, none above; no trailing .0. */
@@ -127,7 +143,157 @@ export function viewStyle(g) {
   --ha-card-background: transparent; --card-background-color: var(--field, #000); --ha-card-box-shadow: none; --ha-card-border-width: 0;
   /* the plan's lines and labels in the screen's inks, so the light scheme reaches it too */
   --primary-text-color: var(--ink); --secondary-text-color: var(--ink3); --divider-color: color-mix(in srgb, var(--ink3) 45%, transparent); }
+/* the room's modes (SPEC-087): its tones on the left, the space on the right (the screen's rule:
+   what is read on the left, what is seen on the right), read from the sofa */
+.sound_map.modes .strip { display: none; }
+.sound_map.modes .plan { left: ${s(96 + 780 + 48)}px; right: ${s(24)}px; top: ${s(8)}px; bottom: ${s(8)}px; }
+.sound_map .modes-panel { display: none; }
+.sound_map.modes .modes-panel { display: flex; flex-direction: column; position: absolute; left: ${s(96)}px; width: ${s(780)}px;
+  top: ${s(48)}px; bottom: ${s(36)}px; }
+/* the head: one line of a fixed height whatever it holds (a note and its frequency, a third, quiet), so
+   nothing under it moves (the owner, 2026-12-13: the layout as constant as possible) */
+.modes-panel .head { display: flex; align-items: baseline; gap: ${s(28)}px; height: ${s(100)}px; white-space: nowrap; overflow: hidden; }
+.modes-panel .note { font-size: ${s(96)}px; font-weight: 500; line-height: 1; letter-spacing: -0.03em; white-space: nowrap; }
+/* the tones' strip keeps the foot of the column whatever the lines above take */
+.modes-panel .axis { position: absolute; left: 0; right: 0; bottom: 0; }
+/* a third or quiet runs longer than a note: the scale's 84 px word, on the same one line */
+.modes-panel .note.third, .modes-panel .note.calm { font-size: ${s(84)}px; line-height: 1.05; letter-spacing: 0; }
+.modes-panel .note.calm { color: var(--ink3); }
+.modes-panel .freq { font-size: ${s(54)}px; line-height: 1.2; color: var(--modes-lead, var(--ink2)); }
+.modes-panel .note .v { color: var(--modes-lead, inherit); }
+/* the ringing bar keeps its slot when it goes (an empty .slot), so nothing below it moves; no small
+   words (the owner: unreadable from the sofa) */
+.modes-panel .ring, .modes-panel .slot.s-ring { height: ${s(28)}px; margin-top: ${s(12)}px; }
+/* a poor fit on the list's top line, left of the dB, in readable type */
+.modes-panel .active .cap .poor { font-size: ${s(40)}px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.modes-panel .ring .bar { display: block; height: ${s(10)}px; margin-top: ${s(9)}px; background: color-mix(in srgb, var(--ink3) 20%, transparent); }
+.modes-panel .ring .bar b { display: block; height: 100%; background: var(--ink2); }
+.modes-panel .poor { color: var(--ink2); }
+.modes-panel .ticks { display: block; width: 100%; height: ${s(56)}px; }
+.modes-panel .tick { fill: var(--ink3); opacity: 0.35; }
+.modes-panel .tick.on { fill: var(--ink2); opacity: 1; }
+.modes-panel .tick.lead { fill: var(--modes-lead, var(--tint, var(--ink))); opacity: 1; }
+/* its top line (with the dB) at a fixed place, room for 4 rows under it: 1 to 4 rows and whatever is
+   said above never move it. Midway between the head's words and the axis's ticks, as the eye reads it
+   (the owner, 2026-12-13, twice: the rows read closer to the ticks, so the block sits a little above
+   the geometric middle). Cap 72 + 4 × (40 + 6) = 256, its top 218 + 256 = 474 over the foot. */
+.modes-panel .active { position: absolute; left: 0; right: 0; top: calc(100% - ${s(218 + 256)}px); }
+.modes-panel .active .cap { display: flex; justify-content: space-between; align-items: baseline; height: ${s(72)}px; font-size: ${s(30)}px; color: var(--ink3); }
+.modes-panel .active .lvl { font-size: ${s(64)}px; font-weight: 500; color: var(--ink); letter-spacing: -0.02em; }
+.modes-panel .active .lvl small { font-size: ${s(32)}px; color: var(--ink3); letter-spacing: 0; }
+.modes-panel .active .row { display: flex; align-items: center; gap: ${s(24)}px; height: ${s(40)}px; font-size: ${s(36)}px; line-height: 1.1; color: var(--ink3); margin-top: ${s(6)}px; }
+.modes-panel .active .lab { flex: 0 0 ${s(300)}px; white-space: nowrap; }
+.modes-panel .active .bar { flex: 1 1 auto; height: ${s(12)}px; background: color-mix(in srgb, var(--ink3) 18%, transparent); }
+.modes-panel .active .bar b { display: block; height: 100%;
+  background: color-mix(in srgb, var(--ink) calc(var(--share, 1) * 100%), color-mix(in srgb, var(--ink3) 55%, transparent)); }
+.modes-panel .active .row.lead { color: var(--ink); }
+.modes-panel .active .row.lead .bar b { background: var(--modes-lead, var(--tint, var(--ink))); }
+.modes-panel .hz { position: relative; height: ${s(34)}px; font-size: ${s(28)}px; color: var(--ink3); margin-top: ${s(6)}px; }
+.modes-panel .hz span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.modes-panel .hz span:first-child { transform: none; } .modes-panel .hz span:last-child { transform: translateX(-100%); }
+/* rhythm (SPEC-085 §7): the tempo on the left, the bar as a wheel on the right. Every slot is fixed: the
+   number keeps its box whatever its width or state (searching dims it, no music shows a dash), the bar
+   under it its length */
+.rhythm .tempo { position: absolute; left: ${s(96)}px; top: ${s(132)}px; width: ${s(640)}px; }
+.rhythm .bpm { white-space: nowrap; }
+.rhythm .bpm .v { display: inline-block; width: ${s(380)}px; text-align: right; font-size: ${s(200)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; }
+.rhythm .bpm small { font-size: ${s(60)}px; color: var(--ink3); margin-left: ${s(14)}px; }
+.rhythm .conf { margin-top: ${s(56)}px; width: ${s(640)}px; height: ${s(16)}px; border-radius: ${s(8)}px; overflow: hidden;
+  background: color-mix(in srgb, var(--ink3) 18%, transparent); }
+/* the number and the bar in full colour in every state, no dimming (the owner, 2026-12-14: the grey
+   searching state looked faded next to the coloured grid and wheel); the line under the bar says
+   whether the beat is still being sought */
+.rhythm .conf b { display: block; height: 100%; width: 0; background: var(--rhythm, var(--tint)); }
+.rhythm .bpm .v { color: var(--ink); }
+.rhythm .wheel { position: absolute; left: ${s(1032)}px; top: ${s(80)}px; width: ${s(560)}px; height: ${s(560)}px; }
+/* the bar's grid (SPEC-085 Amendment 1) in the left column under the tempo, the wheel alone on the
+   right (the owner, 2026-12-14: both halves filled); a canvas does not stretch between left and right,
+   so its size is set; low (108 px) and its foot on the wheel's, so the left column reads as the number first
+   (the owner, 2026-12-14: the left side was crowded) */
+.rhythm .grid { position: absolute; left: ${s(96)}px; top: ${s(532)}px; width: ${s(640)}px; height: ${s(108)}px; }
+/* spectrum (SPEC-089 Amendment 3): the room's level on top in Rhythm's large type with its bar (40-100 dB),
+   the tempo smaller under the bar, above the grid; in the empty state the reason takes the tempo's place */
+.spectrum .spl { white-space: nowrap; }
+.spectrum .spl .v { display: inline-block; width: ${s(380)}px; text-align: right; font-size: ${s(200)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; color: var(--ink); }
+.spectrum .spl small { font-size: ${s(60)}px; color: var(--ink3); margin-left: ${s(14)}px; }
+.spectrum.rhythm .conf b { background: var(--ink3); }
+.spectrum .scale { width: ${s(640)}px; display: flex; justify-content: space-between; margin-top: ${s(14)}px;
+  font-size: ${s(26)}px; line-height: 1; color: var(--ink3); }
+.spectrum.empty .scale { display: none; }
+.spectrum.rhythm .bpm { position: absolute; left: ${s(776)}px; top: ${s(588)}px; width: ${s(230)}px; }
+.spectrum.rhythm .bpm .v { width: ${s(130)}px; line-height: 0.8; }
+.spectrum.rhythm .bpm .v { font-size: ${s(64)}px; letter-spacing: -0.01em; }
+.spectrum.rhythm .bpm small { font-size: ${s(28)}px; margin-left: ${s(10)}px; }
+.spectrum.empty .bpm { display: none; }
+
+/* boomy notes (SPEC-088 §3): the Rhythm view's frame. Left the note the room boosts most and by how
+   much, the bar (the week's days, or this evening's minutes while it listens), one line saying which,
+   the week's grid; right the bass wheel. Fixed colours: the booming notes in the bass orange. */
+.boomy .head { position: absolute; left: ${s(96)}px; top: ${s(132)}px; width: ${s(640)}px; }
+.boomy .note { white-space: nowrap; }
+.boomy .note .v { display: inline-block; min-width: ${s(300)}px; font-size: ${s(200)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; color: var(--ink); }
+.boomy .note small { font-size: ${s(60)}px; color: var(--ink3); margin-left: ${s(14)}px; }
+.boomy .conf { margin-top: ${s(56)}px; width: ${s(640)}px; height: ${s(16)}px; border-radius: ${s(8)}px; overflow: hidden;
+  background: color-mix(in srgb, var(--ink3) 18%, transparent); }
+.boomy .conf b { display: block; height: 100%; width: 0; background: var(--rhythm, var(--tint)); }
+.boomy .count { margin-top: ${s(20)}px; font-size: ${s(44)}px; color: var(--ink2); white-space: nowrap; }
+.boomy.empty .count { display: none; }
+.boomy .grid { position: absolute; left: ${s(96)}px; top: ${s(532)}px; width: ${s(640)}px; height: ${s(108)}px; }
+.boomy .wheel { position: absolute; left: ${s(1032)}px; top: ${s(80)}px; width: ${s(560)}px; height: ${s(560)}px; }
+
+/* mood (SPEC-086 §4, Amendment 1): on the left, in fixed slots, the family, the genres, the track and
+   three figures; on the right the track's energy as a trace (x 1040-1840, y 120-600), the aura riding
+   its end. The field is plain black (white on the light screen): the colour here is the music's only.
+   The family's type is sized so the longest translated name ("Folk & Weltmusik") fits the column.
+   --mood and --blur come from lib/mood.js; the colour crossfades over 4 s (also with reduced motion:
+   only the pulse stops), the pulse is a transform set each frame, unsmoothed */
+.view.mood { --field: #000; }
+.light .view.mood { --field: #fff; }
+.mood .feel { position: absolute; left: ${s(96)}px; top: ${s(120)}px; width: ${s(880)}px; }
+.mood .family { font-size: ${s(88)}px; line-height: 1.1; height: ${s(100)}px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mood .genres { font-size: ${s(48)}px; line-height: 1.2; height: ${s(58)}px; margin-top: ${s(18)}px; color: var(--ink2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mood .track { font-size: ${s(36)}px; line-height: 1.2; height: ${s(44)}px; margin-top: ${s(14)}px; color: var(--ink3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mood .figs { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: ${s(40)}px; margin-top: ${s(52)}px; }
+.mood .fig b { display: block; font-size: ${s(60)}px; font-weight: 500; line-height: 1; height: ${s(60)}px; letter-spacing: -0.02em; white-space: nowrap; }
+.mood .fig span { display: block; font-size: ${s(26)}px; color: var(--ink3); line-height: 1.2; height: ${s(32)}px; margin-top: ${s(12)}px; white-space: nowrap; }
+.mood .aura { position: absolute; left: ${s(860)}px; top: ${s(180)}px; width: ${s(360)}px; height: ${s(360)}px; transition: left 1s ease, top 1s ease; }
+.mood .field { position: absolute; inset: ${s(62)}px; border-radius: 50%; background-color: var(--mood); filter: blur(var(--blur, ${s(60)}px));
+  transition: background-color 4s linear, filter 4s linear; will-change: transform; }
+.mood .trace { position: absolute; left: ${s(1040)}px; top: ${s(120)}px; width: ${s(800)}px; height: ${s(480)}px; overflow: visible; }
+.mood .trace .line { fill: none; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; }
+.mood .trace stop { stop-color: var(--mood); transition: stop-color 4s linear; }
+.mood .trace .base { stroke: var(--ink3); stroke-opacity: 0.3; stroke-width: 2; }
+.mood.empty .feel > :not(.why), .mood.empty .trace, .mood.empty .aura { opacity: 0.15; }
+.mood.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
+/* evening (SPEC-086 §5): the evening's time on the left in large type, the count under it; its tracks as
+   vertical bands across the 560 px slot on the right. The evening strip is the same bands, 8 px, laid over
+   the bottom of the deck (not inside a view: no view's layout moves). drawBands() draws both. */
+.evening .tally { position: absolute; left: ${s(96)}px; top: ${s(132)}px; width: ${s(840)}px; }
+.evening .time { font-size: ${s(180)}px; font-weight: 500; line-height: 0.9; letter-spacing: -0.03em; white-space: nowrap; }
+.evening .time small { font-size: ${s(60)}px; color: var(--ink3); letter-spacing: 0; }
+.evening .count { font-size: ${s(60)}px; color: var(--ink2); margin-top: ${s(40)}px; }
+.evening .bands { position: absolute; left: ${s(1032)}px; top: ${s(80)}px; width: ${s(560)}px; height: ${s(560)}px; --cur-w: ${s(4)}px;
+  background: color-mix(in srgb, var(--ink3) 12%, transparent); }
+.evening.empty .tally > :not(.why) { opacity: 0.15; }
+.evening.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
+.bands { display: flex; overflow: hidden; }
+.bands b { flex: none; height: 100%; background-color: var(--c); }
+.bands .cur { outline: var(--cur-w, 2px) solid var(--ink); outline-offset: calc(-1 * var(--cur-w, 2px)); }
+.estrip { position: absolute; left: 0; right: 0; bottom: 0; height: ${s(8)}px; z-index: 4; pointer-events: none; --cur-w: 1px; }
+.estrip.off { display: none; }
+/* empty states (SPEC-085 Amendment 1): an offered view without data keeps its frame, dimmed, and says
+   why in one line; what lives (the Rhythm view's wheel and grid) stays as it is */
+.view .why { display: none; }
+.view.empty .why { display: block; position: absolute; left: ${s(96)}px; right: ${s(96)}px; bottom: ${s(52)}px; font-size: ${s(64)}px;
+  line-height: 1.1; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.view.empty > :not(.why):not(.live) { opacity: 0.15; }
+.lyrics.empty .why { left: ${g.cover + g.side}px; }
+.rhythm.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
+.boomy.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
 @media (prefers-reduced-motion: reduce) { .view, .lyrics .cur { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .mood .aura { transition: none; } }
 `;
 }
 
@@ -138,6 +304,13 @@ class View {
     this.s = (v) => Math.round(v * this.g.height / 720);
   }
   t(key, vars) { return this.deck._t(key, vars); }
+  /** The empty state: "" fills the view again, a reason dims it and says why (SPEC-085 Amendment 1). */
+  empty(why) {
+    let el = this.el.querySelector(".why");
+    if (!el) { el = document.createElement("div"); el.className = "why serif"; (this.whyHolder?.() ?? this.el).appendChild(el); }
+    if (el.textContent !== why) el.textContent = why;
+    this.el.classList.toggle("empty", !!why);
+  }
   caption(track) {
     if (!track?.title) return "";
     return `<div class="caption"><span class="serif">${esc(track.title)}</span>${esc(track.artist || "")}</div>`;
@@ -440,12 +613,101 @@ export class VinylView extends View {
 /** The Sound map (SPEC-067 Amendment 2): on the left the room level now, its last 15 minutes and the
  * spectrum over the map's window; on the right the screen's room as the floor plan's sound map, the
  * floorplan-card the deck places in .plan. */
+
+// The modes panel (SPEC-087): the floor plan card's `floorplan-modes` detail as the panel's lines.
+const TICK_LIT = 0.01;          // a tone above 1 % of full drive counts as playing
+const TICK_W = 1000;            // the tick strip's own units; the SVG stretches them to the column
+const fixed = (n, digits, decimal) => n.toFixed(digits).replace(".", decimal);
+// A third's nominal centre: whole hertz, but 31,5 keeps its decimal (rounded it reads as a 32 Hz band).
+const TICK_STUB = 14;            // a tone that has not played: a stub of the full height (%)
+const TICK_SPAN_DB = 12;          // the owner, 2026-12-13: at 24 dB the busy thirds all stood near full height
+const tickHeight = (active, most) => {
+  if (!(most > 0) || !(active > 0)) return TICK_STUB;
+  const r = Math.max(0, Math.min(1, 1 + (10 * Math.log10(active / most)) / TICK_SPAN_DB));
+  return Math.round(TICK_STUB + (100 - TICK_STUB) * r);
+};
+const thirdHz = (f, decimal) => (f < 40 && !Number.isInteger(f) ? fixed(f, 1, decimal) : String(Math.round(f)));
+// The ringing line goes once less than this is left: a bar a few pixels long reads as noise.
+const RING_MIN_S = 0.05;
+// The floor plan's lead places (modes-looks.js PALETTES' accent).
+const LEAD_ORANGE = "#E07A3F";
+
+/** The lead's colour on the panel: always the plan's orange, whatever the cover (the owner,
+ * 2026-12-13: the title's value, the lead's bar and tick and its places on the plan in one colour, so
+ * the eye ties them together; a cover's tint made them red beside an orange plan). */
+export function modesLead() {
+  return LEAD_ORANGE;
+}
+
+/** The panel's HTML for one `floorplan-modes` detail: the lead's note (its third with thirds only, a
+ * calm line in a quiet room), frequency, a bar for the time it keeps ringing, a poor fit, and every tone from 20 Hz to fmax on a log axis, the lead in the accent. */
+export function modesPanel(detail, lang, decimal, fmax = 250, levelDb = NaN) {
+  const h = { language: lang };
+  const k = (key, vars) => esc(tr(h, `card.views.soundmap.modes.${key}`, vars));
+  const lead = detail?.lead ?? null;
+  // Only the fine fit names a note: a third holds several tones, so it names the band alone.
+  const fine = !!lead && detail.source === "fine" && !!lead.note;
+  const rows = [];
+  if (!lead) rows.push(`<div class="head"><div class="note calm">${k("quiet")}</div></div>`);
+  else if (!fine) {
+    // The value in the lead's colour, as its places on the plan: the sentence around it in the ink.
+    const mark = "\u0001";
+    const value = `<span class="v">${esc(thirdHz(lead.third ?? lead.f, decimal))} Hz</span>`;
+    rows.push(`<div class="head"><div class="note third">${k("third", { f: mark }).replace(`${mark} Hz`, value)}</div></div>`);
+  }
+  else rows.push(`<div class="head"><div class="note">${esc(lead.note)}</div><div class="freq">${fixed(lead.f, 1, decimal)} Hz</div></div>`);
+  // How long the lead keeps ringing: the bar alone, emptying as it fades (the owner: no small words the
+  // sofa cannot read). Its slot stays when it goes, so nothing under it moves.
+  if (lead && Number.isFinite(lead.left) && lead.left > RING_MIN_S && Number.isFinite(lead.decay)) {
+    const share = lead.decay > 0 ? Math.max(0, Math.min(1, lead.left / lead.decay)) : 0;
+    rows.push(`<div class="ring"><span class="bar"><b style="width: ${Math.round(share * 100)}%"></b></span></div>`);
+  } else if (lead) rows.push(`<div class="slot s-ring"></div>`);
+  // The room's most active tones over the last seconds (the card's mostActive): thirds by band, the
+  // fine fit by note and frequency; each bar its activity against the top's.
+  const top = (detail?.top ?? []).filter((e) => Number.isFinite(e.f));
+  // The room's level (the owner: the view needs its dB) on the list's top line, right: pinned with the
+  // list, so it never moves either.
+  const lvl = Number.isFinite(levelDb) ? `<span class="lvl">${fmt(levelDb)}<small> dB</small></span>` : "";
+  // A poor fit (the plan may be wrong) on the same top line, left, in readable type: said only then.
+  const poor = lead && detail.poorFit ? `<span class="poor">${k("poor_fit")}</span>` : "<span></span>";
+  if (!top.length && (lvl || lead && detail.poorFit)) rows.push(`<div class="active"><div class="cap">${poor}${lvl}</div></div>`);
+  if (top.length) {
+    const row = (e) => {
+      const lab = e.note ? `<span class="n">${esc(e.note)}</span> ${fixed(e.f, 1, decimal)} Hz` : `${thirdHz(e.third ?? e.f, decimal)} Hz`;
+      const w = Math.round(Math.max(0, Math.min(1, e.share)) * 100);
+      // Activity by the bar's length and its colour (faint to the ink as the share grows).
+      return `<div class="row${e.lead ? " lead" : ""}"><span class="lab">${lab}</span><span class="bar"><b style="width: ${w}%; --share: ${(w / 100).toFixed(2)}"></b></span></div>`;
+    };
+    // Low to high, always: the order is the axis's; which is most active the bars say.
+    const byF = [...top].sort((a, b) => a.f - b.f);
+    // No caption over the list (the owner: fewer small words, unreadable from the sofa); the bars say it.
+    rows.push(`<div class="active"><div class="cap">${poor}${lvl}</div>${byF.map(row).join("")}</div>`);
+  }
+  const span = Math.log(fmax / 20);
+  const at = (f) => Math.round(TICK_W * Math.max(0, Math.min(1, Math.log(f / 20) / span)) * 10) / 10;
+  const most = Math.max(0, ...(detail?.ticks ?? []).map((m) => (Number.isFinite(m.active) ? m.active : 0)));
+  const ticks = (detail?.ticks ?? []).filter((m) => Number.isFinite(m.f)).map((m) => {
+    // By index, not f: two tones of a symmetric room can share one frequency.
+    const cls = lead && m.index === lead.index ? "tick on lead" : m.amp > TICK_LIT ? "tick on" : "tick";
+    // Taller where the tone has been more active: 12 dB of activity under the most active spans the
+    // height; below that a stub, so every tone of the room stays on the axis.
+    const h = tickHeight(m.active, most);
+    // The lead wide and drawn last, over the dense ticks around it: the eye finds it in the orange.
+    if (cls.endsWith("lead")) return { lead: true, svg: `<rect class="${cls}" x="${at(m.f) - 4}" y="0" width="12" height="100"></rect>` };
+    return { lead: false, svg: `<rect class="${cls}" x="${at(m.f)}" y="${100 - h}" width="4" height="${h}"></rect>` };
+  }).sort((a, b) => a.lead - b.lead).map((r) => r.svg).join("");
+  const marks = [20, 50, 100, fmax].filter((f, i, all) => f <= fmax && all.indexOf(f) === i)
+    .map((f) => `<span style="left: ${at(f) / 10}%">${f} Hz</span>`).join("");
+  rows.push(`<div class="axis"><svg class="ticks" viewBox="0 0 ${TICK_W + 4} 100" preserveAspectRatio="none">${ticks}</svg><div class="hz">${marks}</div></div>`);
+  return rows.join("");
+}
+
 export class SoundMapView extends View {
   constructor(deck) {
     super(deck, "sound_map");
     this.el.innerHTML = `<div class="strip"><div class="db"><span class="v">–</span><small>dB</small></div>
       <div class="figs"></div><div class="win quiet"></div><canvas class="spec"></canvas>
-      <div class="marks quiet"><span></span><span></span><span></span></div><div class="mapline quiet"></div></div><div class="plan"></div>`;
+      <div class="marks quiet"><span></span><span></span><span></span></div><div class="mapline quiet"></div></div><div class="plan"></div><div class="modes-panel"></div>`;
     this.$ = (q) => this.el.querySelector(q);
     // The bars glide to each new frame (a quick rise, a slower fall, a slow scale): fast but calm.
     this.smooth = new SmoothBands(); this.drawnAt = 0;
@@ -453,6 +715,11 @@ export class SoundMapView extends View {
   get holder() { return this.$(".plan"); }
   update(d) {
     this.$(".db .v").textContent = fmt(d.stripDb);
+    // The modes panel shows the level too; a new reading redraws it with the last detail.
+    if (fmt(d.stripDb) !== fmt(this._levelDb)) {
+      this._levelDb = d.stripDb;
+      if (this._modesArgs && this.el.classList.contains("modes")) this.modes(...this._modesArgs);
+    }
     const f = d.levelFigures;
     this.$(".figs").textContent = this.t("card.views.soundmap.figures", { min: fmt(f?.min), avg: fmt(f?.avg), max: fmt(f?.max) });
     this.$(".win").textContent = this.t("card.views.soundmap.window");
@@ -461,7 +728,17 @@ export class SoundMapView extends View {
     const m = d.soundMap;
     const name = m ? this.t(`card.views.soundmap.map.${m.id}`) : "";
     this.$(".mapline").textContent = m?.id === "band" && m.octave ? this.t("card.views.soundmap.band", { map: name, octave: m.octave }) : name;
-    this.spectrum = d.spectrum; this.spectrumAt = d.spectrumAt; this.dirty = true;
+    this.spectrum = d.spectrum; this.spectrumAt = d.spectrumAt; this.feedBars = d.feedBars; this.dirty = true;
+    const modes = m?.id === "modes";
+    this.el.classList.toggle("modes", modes);
+    if (!modes && this._modesHtml) { this._modesHtml = ""; this.$(".modes-panel").innerHTML = ""; }
+  }
+  /** The modes panel from the floor plan's `floorplan-modes` detail, in the screen's language. */
+  modes(detail, lang, decimal) {
+    if (!this.el.classList.contains("modes")) return;
+    this._modesArgs = [detail, lang, decimal];
+    const html = modesPanel(detail, lang, decimal, 250, this._levelDb);
+    if (html !== this._modesHtml) { this._modesHtml = html; this.$(".modes-panel").innerHTML = html; }
   }
   frame() {
     // Live bars fall between frames: drawn every frame; the steady mean until its bars have settled.
@@ -471,7 +748,10 @@ export class SoundMapView extends View {
     const x = cv.getContext?.("2d"); if (!x) return;
     x.clearRect(0, 0, W, H);
     const now = performance.now(), dt = this.drawnAt ? now - this.drawnAt : 0; this.drawnAt = now;
-    const shown = this.smooth.step(this.spectrumAt ? this.spectrumAt(Date.now()) : this.spectrum, dt);
+    const target = this.spectrumAt ? this.spectrumAt(Date.now()) : this.spectrum;
+    // The live feed's rise is instant (SPEC-084); Home Assistant's data keeps its quick glide.
+    this.smooth.riseMs = this.feedBars?.() ? 0 : 60;
+    const shown = this.smooth.step(target, dt);
     if (!shown) return;
     // The loudest band at full height, 40 dB below it at the foot (as the floor plan's octave bars).
     const bands = shown.bands, top = shown.top, gap = s(4), w = (W - gap * (bands.length - 1)) / bands.length;
@@ -480,5 +760,609 @@ export class SoundMapView extends View {
       const h = Math.max(s(3), H * Math.max(0, Math.min(1, (db - top + 40) / 40)));
       x.fillRect(k * (w + gap), H - h, w, h);
     });
+  }
+}
+
+/** Rhythm (SPEC-085 §7): the tempo the live feed's tracker holds, large on the left with one bar of
+ * its confidence; on the right the rhythm wheel, one bar of four beats: a hand turns once per bar with
+ * the predicted beats, the tick it passes lights in the accent for 120 ms (at most three a second), and
+ * the onsets of the last four bars sit as dots at their place in the bar, bass inside, treble outside,
+ * larger when stronger, fading with age. A steady groove draws a still figure. Reduced motion: no hand,
+ * no flashes; the dots stay. The deck shows it only while the tracker is locked or held (lib/rhythm.js). */
+export class RhythmView extends View {
+  constructor(deck, name = "rhythm") {
+    super(deck, name);
+    this.el.innerHTML = `<div class="tempo none live"><div class="bpm"><span class="v">—</span><small>BPM</small></div><div class="conf"><b></b></div></div>
+      <canvas class="wheel live"></canvas><canvas class="grid live"></canvas>`;
+    this.$ = (q) => this.el.querySelector(q);
+    this.onsets = new OnsetRing(); this.watch = new RhythmWatch(); this.clock = new BeatClock();
+    this.cellsShown = null; this.lastAt = null;
+    // what the last frame drew, for the tests (the canvas draws nothing without a 2D context)
+    this.drawn = { state: "none", hand: null, lit: -1, dots: 0, cells: 0, step: -1 };
+  }
+  /** The reason sits in the left column, under the tempo, so the wheel and the strip stay whole. */
+  whyHolder() { return this.$(".tempo"); }
+  get lagMs() { const v = Number(this.deck._cfg?.display_lag_ms); return Number.isFinite(v) ? v : 0; }
+  get reducedMotion() { return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true; }
+  update() {
+    this.el.setAttribute("aria-label", this.t(`card.views.${this.name}.name`));
+  }
+  /** The left column for one rhythm: the classes and the text change, never a slot. */
+  show(r) {
+    const state = r && ["searching", "locked", "held"].includes(r.state) ? r.state : "none";
+    const tempo = this.$(".tempo");
+    if (!tempo.classList.contains(state)) {
+      tempo.classList.remove("none", "searching", "locked", "held"); tempo.classList.add(state);
+    }
+    const bpm = Number(r?.bpm);
+    const text = state !== "none" && bpm > 0 ? String(Math.round(bpm)) : "—";
+    const v = this.$(".bpm .v");
+    if (v.textContent !== text) v.textContent = text;
+    if (this.barIsLevel) return state;   // Spectrum's bar shows the level (SPEC-089 Amendment 3)
+    const conf = state === "none" ? 0 : Math.max(0, Math.min(1, Number(r?.confidence) || 0));
+    const width = `${Math.round(conf * 100)}%`;
+    const b = this.$(".conf b");
+    if (b.style.width !== width) b.style.width = width;
+    return state;
+  }
+  frame(dt, now = performance.now()) {
+    const feed = this.deck._feed;
+    let raw = null;
+    try { raw = feed?.rhythm?.() ?? null; } catch { raw = null; }
+    this.watch.note(raw, now);
+    const state = this.show(raw);
+    const field = getComputedStyle(this.el).getPropertyValue("--field");
+    const orange = rhythmColour(field);
+    this.bands = bandColours(field);
+    if (this.el.style.getPropertyValue("--rhythm") !== orange) this.el.style.setProperty("--rhythm", orange);
+    this.orange = orange;
+    // the wheel and the grid read the smoothed beat; the number and the bar read the tracker
+    const r = this.clock.follow(raw, now);
+    this.r = r; this.now = now;   // the shown beat, for a wheel drawn by a view built on this one (Spectrum)
+    const dtMs = this.lastAt === null ? 1000 : now - this.lastAt; this.lastAt = now;
+    // the onsets of the board the tracker follows (or the loudest), each frame taken once
+    const mac = feed ? pickBoard(feed, r, this.deck._rhythmBoards?.() ?? []) : null;
+    if (mac) { let f = null; try { f = feed.latest(mac, 1); } catch { f = null; } if (f) this.onsets.feed(mac, f, now); }
+    this.onsets.prune(now);
+    // the shown time: a screen that shows late draws each beat display_lag_ms early
+    const t = now + this.lagMs, still = this.reducedMotion;
+    const beat = state !== "none" && timed(r);
+    const dots = beat ? this.onsets.dots(r, now) : [];
+    const hand = beat && trusted(r) && !still ? barPhase(r, t) : null;
+    const lit = beat && !still ? litTick(r, t) : -1;
+    const grid = beat ? gridCells(this.onsets, r, t) : gridCells(this.onsets, null, t);
+    const step = trusted(r) && !still ? grid.step : -1;
+    this.cellsShown = still ? grid.cells : easeCells(this.cellsShown, grid.cells, dtMs);
+    this.drawn = { state, hand, lit, dots: dots.length, cells: grid.cells.flat().filter((v) => v > 0).length, step };
+    this._draw(state, dots, hand, lit);
+    this._drawGrid(state, this.cellsShown, step);
+  }
+  /** The bar's grid: 16 steps in four groups (the beats), three rows (treble on top, bass at the foot);
+   * a cell's ink its share of the last four bars' hits, the step "now" is in outlined in the accent. */
+  _drawGrid(state, cells, step) {
+    const s = this.s, cv = this.$(".grid"), W = s(640), H = s(108);
+    if (cv.width !== W) cv.width = W; if (cv.height !== H) cv.height = H;
+    const x = cv.getContext?.("2d"); if (!x) return;
+    const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
+    x.clearRect(0, 0, W, H);
+    const tint = this.orange ?? col("--tint");
+    const gap = s(5), beatGap = s(20), rowGap = s(6);
+    const cw = (W - (STEPS - 4) * gap - 3 * beatGap) / STEPS, ch = (H - 2 * rowGap) / 3;
+    const left = (k) => k * (cw + gap) + Math.floor(k / 4) * (beatGap - gap);
+    for (let row = 0; row < 3; row++) {
+      const y = (2 - row) * (ch + rowGap);
+      for (let k = 0; k < STEPS; k++) {
+        const v = cells[row][k];
+        x.fillStyle = col("--ink3"); x.globalAlpha = 0.1;
+        x.fillRect(left(k), y, cw, ch);
+        // the grid's rows and the wheel's rings share a colour per band (bass orange, middle green,
+        // treble blue), fixed whatever the cover (the owner, 2026-12-14)
+        if (v > 0) { x.globalAlpha = 0.25 + 0.75 * v; x.fillStyle = this.bands?.[row] ?? tint; x.fillRect(left(k), y, cw, ch); }
+      }
+    }
+    if (step < 0) return;
+    x.globalAlpha = state === "held" ? 0.4 : 0.8; x.strokeStyle = col("--ink2"); x.lineWidth = s(3);
+    x.strokeRect(left(step) - s(3), s(1.5), cw + s(6), H - s(3));
+  }
+
+  _draw(state, dots, hand, lit) {
+    const s = this.s, D = s(560), cv = this.$(".wheel");
+    if (cv.width !== D) { cv.width = D; cv.height = D; }
+    const x = cv.getContext?.("2d"); if (!x) return;
+    const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
+    const c = D / 2, R = D / 2 - s(12), rings = [0.42, 0.62, 0.82].map((k) => R * k);
+    const angle = (phase) => -Math.PI / 2 + phase * Math.PI * 2;
+    x.clearRect(0, 0, D, D);
+    // the rings (bass, middle, treble) and the bar's circle, faint: the frame the dots sit in
+    x.strokeStyle = col("--ink3"); x.lineWidth = 1;
+    for (const r of rings) { x.globalAlpha = 0.18; x.beginPath(); x.arc(c, c, r, 0, Math.PI * 2); x.stroke(); }
+    x.globalAlpha = 0.35; x.lineWidth = s(2); x.beginPath(); x.arc(c, c, R, 0, Math.PI * 2); x.stroke();
+    // the onsets: one dot each at its place in the bar, larger when stronger, fading with age
+    for (const d of dots) {
+      const a = angle(d.phase), r = rings[d.ring];
+      x.fillStyle = this.bands?.[d.ring] ?? col("--tint");
+      x.globalAlpha = 0.25 + 0.75 * Math.max(0, Math.min(1, d.fade));
+      x.beginPath(); x.arc(c + r * Math.cos(a), c + r * Math.sin(a), s(6) + s(12) * d.size, 0, Math.PI * 2); x.fill();
+    }
+    // the four beat ticks; the one the hand just passed in the accent (held: the last lock, dimmer)
+    for (let k = 0; k < BEATS; k++) {
+      const a = angle(k / BEATS), on = k === lit;
+      x.globalAlpha = on ? (state === "held" ? 0.6 : 1) : 0.6;
+      x.strokeStyle = on ? (this.orange ?? col("--tint")) : col("--ink3"); x.lineWidth = on ? s(12) : s(6); x.lineCap = "round";
+      x.beginPath(); x.moveTo(c + (R - s(30)) * Math.cos(a), c + (R - s(30)) * Math.sin(a));
+      x.lineTo(c + (R + s(6)) * Math.cos(a), c + (R + s(6)) * Math.sin(a)); x.stroke();
+    }
+    if (hand === null) return;
+    const a = angle(hand);
+    x.globalAlpha = state === "held" ? 0.5 : 1; x.strokeStyle = col("--ink"); x.lineWidth = s(6); x.lineCap = "round";
+    x.beginPath(); x.moveTo(c, c); x.lineTo(c + (R - s(18)) * Math.cos(a), c + (R - s(18)) * Math.sin(a)); x.stroke();
+  }
+}
+
+/** Spectrum (SPEC-089): the Rhythm view's left column as it is (tempo, confidence, the bar's grid), and
+ * on the right the bar's spectrogram: one board's 31 third octaves painted at their place in the bar
+ * (bass rings inside, treble outside, the Rhythm bands' colours), each ring against its own loudest of
+ * the last 10 s; each turn replaces the last, and the radar dims what the hand passed, so a change reads
+ * against last turn's faint figure (Amendment 1). Under the bar the room's LAeq. Without a locked beat the
+ * wheel turns once every 2 s and shows no ticks. Reduced motion: no hand, no flashes; it still paints. */
+export class SpectrumView extends RhythmView {
+  constructor(deck) {
+    super(deck, "spectrum");
+    this.el.classList.add("rhythm");   // the Rhythm view's slots and type, shared
+    this.ring = new SpectrumRing(); this.bars = new SpectrumBars(); this.paint = new BarPaint(); this.quietWatch = new QuietWatch();
+    this.board = null; this.map = null; this.buf = null;
+    // Amendment 2: the wheel is the radial spectrum (sketch A) by default; the card option
+    // spectrum_wheel: paint keeps Amendment 1's painted spectrogram for comparison
+    this.wheel = deck._cfg?.spectrum_wheel === "paint" ? "paint" : "bars";
+    // Amendment 3 (the owner: "dB to the top, BPM near the grid"): the level in large type on top, its
+    // bar under it (40-100 dB), the tempo smaller above the grid; the confidence is not drawn
+    const spl = document.createElement("div"); spl.className = "spl"; spl.innerHTML = `<span class="v">—</span><small>dB</small>`;
+    this.$(".tempo").prepend(spl);
+    // the owner: small numbers under the bar, and no orange bar (too many colours): a neutral bar
+    const scale = document.createElement("div"); scale.className = "scale";
+    scale.innerHTML = `<span>${LEVEL_LO_DB}</span><span>${(LEVEL_LO_DB + LEVEL_HI_DB) / 2}</span><span>${LEVEL_HI_DB}</span>`;
+    this.$(".conf").after(scale);
+    // Amendment 6 (the owner: "more air on the left; the BPM right of the squares, between them and the
+    // wheel, smaller"): the tempo leaves the column for its own slot at the grid's foot
+    this.el.append(this.$(".bpm"));
+    this.barIsLevel = true;
+  }
+  /** Too quiet to draw: the board's LAeq under 35 dB for 3 s (unknown: not quiet). */
+  quiet(now = performance.now()) { return this.quietWatch.quiet(now); }
+  /** Rhythm's wheel replaced: the spectrogram, the ticks and the hand. */
+  _draw(state, dots, hand, lit) {
+    const feed = this.deck._feed, now = this.now ?? performance.now(), r = this.r;
+    const locked = state !== "none" && trusted(r) && timed(r);
+    const turnMs = locked ? BEATS * r.periodMs : FREE_TURN_MS;
+    const phaseOf = locked ? (t) => barPhase(r, t) : freePhase;
+    const was = this.board;
+    this.board = feed ? spectrumBoard(feed, this.board, r, this.deck._rhythmBoards?.() ?? [], now, this.boardLiveAt) : null;
+    if (this.board !== was) this.boardLiveAt = now;
+    if (this.locked !== locked) { this.ring.clear(); this.locked = locked; }   // a new time line: start again
+    if (this.board) {
+      let f = null; try { f = feed.latest(this.board, 1); } catch { f = null; }
+      if (f) this.boardLiveAt = now;
+      if (f && this.wheel === "bars") this.bars.feed(f, now);
+      else if (f && this.ring.feed(this.board, f, now, phaseOf, turnMs)) this.fresh = true;
+      let lv = null; try { lv = feed.latest(this.board, 4); } catch { lv = null; }
+      if (lv) this.quietWatch.note(lv, now);
+    }
+    this.ring.decay(now, turnMs);
+    const db = this.quietWatch.level(now), text = db === null ? "—" : String(Math.round(db));
+    const v = this.$(".spl .v");
+    if (v.textContent !== text) v.textContent = text;
+    const width = `${Math.round(db === null ? 0 : Math.max(0, Math.min(1, (db - LEVEL_LO_DB) / (LEVEL_HI_DB - LEVEL_LO_DB))) * 100)}%`;
+    const bar = this.$(".conf b");
+    if (bar.style.width !== width) bar.style.width = width;
+    const t = now + this.lagMs, still = this.reducedMotion;
+    const shownHand = still ? null : phaseOf(t);
+    this.drawn = { ...this.drawn, board: this.board, locked, hand: shownHand, db, wheel: this.wheel };
+    if (this.wheel === "bars") { this.bars.step(now); this._paintBars(); return; }
+    this._paint(state, locked ? lit : -1, shownHand, locked);
+  }
+  /** Amendment 2 (sketch A): 31 bars from a ring outwards, bass at the top going clockwise, each as long
+   * as its band is loud, a peak mark past it that holds and falls; five frequencies named round it. */
+  /** Amendments 6-7: a faint track and a fading mosaic of painted cells (the painted wheel's look), the
+   * bars now as brush bristles over it, five frequencies round it; no peak marks. */
+  _paintBars() {
+    const s = this.s, D = s(560), cv = this.$(".wheel");
+    if (cv.width !== D) { cv.width = D; cv.height = D; }
+    const x = cv.getContext?.("2d"); if (!x) return;
+    const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
+    const c = D / 2, r0 = s(112), L = s(114), W = s(22), outer = r0 + L + s(14);
+    const now = this.now ?? 0;
+    this.paint.update(this.bars, now);
+    if (!this.pmap || this.pmapD !== D) {
+      this.pmap = barPaintMap(D, r0, L); this.pmapD = D;
+      this.pbuf = typeof ImageData === "function" ? new ImageData(D, D) : null;
+      this.poff = globalThis.OffscreenCanvas ? new OffscreenCanvas(D, D) : null;
+    }
+    const bandsHex = this.bands ?? ["#c8560a", "#23864a", "#2a64b0"], bands = bandsHex.map(rgbOf);
+    x.clearRect(0, 0, D, D);
+    if (this.pbuf && this.poff) {
+      const px = this.pbuf.data, map = this.pmap, cells = this.paint.cells, g = this.paint.grain, per = PAINT_SUB * PAINT_RAD;
+      for (let i = 0, n = map.length; i < n; i++) {
+        const k = map[i], o = i * 4;
+        if (k < 0) { px[o + 3] = 0; continue; }
+        const c3 = bands[groupOf((k / per) | 0)];
+        px[o] = c3[0]; px[o + 1] = c3[1]; px[o + 2] = c3[2];
+        // Amendment 7: a faint track under every bar (12 %); the mosaic at full strength, its cells' changing
+        // intensity is the pulse the owner likes ("the music's pulse shows in the mosaics' intensity")
+        px[o + 3] = Math.round(255 * (0.12 + 0.88 * cells[k] * g[k]));
+      }
+      this.poff.getContext("2d").putImageData(this.pbuf, 0, 0);
+      x.globalAlpha = 1; x.drawImage(this.poff, 0, 0);
+    }
+    // the frame: the outer circle, faint
+    x.strokeStyle = col("--ink3"); x.lineWidth = s(2); x.globalAlpha = 0.3;
+    x.beginPath(); x.arc(c, c, outer, 0, Math.PI * 2); x.stroke();
+    // Amendment 7 (the owner: "between the brush and the mosaic; no dot; peaks out"): five bristles as a
+    // light glaze over the mosaic, square ends, each a little longer or shorter, changing every 4 frames
+    this.frameNo = (this.frameNo ?? 0) + 1;
+    const BR = 5, bw = W / BR, seed = 1000 + (this.frameNo >> 2);
+    x.lineCap = "butt"; x.lineWidth = bw * 1.1;
+    for (let b = 0; b < BANDS; b++) {
+      const v = this.bars.shown[b]; if (v <= 0.005) continue;
+      const strength = barAlpha(this.bars.rel[b]);
+      const a = -Math.PI / 2 + barTurn(b) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      x.strokeStyle = bandsHex[groupOf(b)];
+      for (let k = 0; k < BR; k++) {
+        const off = (k - (BR - 1) / 2) * bw, ox = -sa * off, oy = ca * off;
+        const l = Math.max(0, v * L * (1 + 0.16 * (grain(b, k, seed) - 0.5)));
+        // a light glaze, so the mosaic's cells show through it
+        x.globalAlpha = 0.4 * strength * (0.7 + 0.3 * grain(b, k + 11, seed));
+        x.beginPath(); x.moveTo(c + r0 * ca + ox, c + r0 * sa + oy); x.lineTo(c + (r0 + l) * ca + ox, c + (r0 + l) * sa + oy); x.stroke();
+      }
+    }
+    // five frequencies, small, outside the bars: 63 Hz, 250 Hz, 1 kHz, 4 kHz, 16 kHz (bands 5, 11, 17, 23, 29)
+    x.globalAlpha = 1; x.fillStyle = col("--ink3"); x.font = `${s(24)}px ${cs.fontFamily || "sans-serif"}`;
+    x.textAlign = "center"; x.textBaseline = "middle";
+    for (const [b, label] of [[5, "63"], [11, "250"], [17, "1k"], [23, "4k"], [29, "16k"]]) {
+      const a = -Math.PI / 2 + barTurn(b) * Math.PI * 2;
+      x.fillText(label, c + (outer + s(20)) * Math.cos(a), c + (outer + s(20)) * Math.sin(a));
+    }
+  }
+  _paint(state, lit, hand, locked) {
+    const s = this.s, D = s(560), cv = this.$(".wheel");
+    if (cv.width !== D) { cv.width = D; cv.height = D; }
+    const x = cv.getContext?.("2d"); if (!x) return;
+    const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
+    const c = D / 2, R = D / 2 - s(12), hole = s(70), gap = s(8);
+    const angle = (phase) => -Math.PI / 2 + phase * Math.PI * 2;
+    // the spectrogram: one pixel lookup per wheel size, the band colours, the level as alpha
+    if (!this.map || this.mapD !== D) {
+      this.map = wheelMap(D, hole, R - s(4), gap); this.mapD = D;
+      this.buf = typeof ImageData === "function" ? new ImageData(D, D) : null;
+      this.off = globalThis.OffscreenCanvas ? new OffscreenCanvas(D, D) : null;
+    }
+    x.clearRect(0, 0, D, D);
+    const bands = (this.bands ?? ["#c8560a", "#23864a", "#2a64b0"]).map(rgbOf);
+    const rgb = Array.from({ length: BANDS }, (_, b) => bands[groupOf(b)]);
+    // the picture is built again only for a new frame or every 50 ms (the radar): about 23 times a
+    // second, not every animation frame; the hand and the ticks are drawn on it every frame
+    const now = this.now ?? 0;
+    if (this.buf && this.off && (this.fresh || !(now - (this.builtAt ?? -Infinity) < 50))) {
+      this.fresh = false; this.builtAt = now;
+      const px = this.buf.data, map = this.map, cells = this.ring.cells;
+      // the radar: what the hand just painted at full strength, the last turn dim ahead of it
+      const fade = new Float32Array(SECTORS);
+      for (let k = 0; k < SECTORS; k++) fade[k] = radarFade(k, hand);
+      for (let i = 0, n = map.length; i < n; i++) {
+        const k = map[i], o = i * 4;
+        if (k < 0) { px[o + 3] = 0; continue; }
+        const v = cells[k] * fade[(k / BANDS) | 0], c3 = rgb[k % BANDS];
+        px[o] = c3[0]; px[o + 1] = c3[1]; px[o + 2] = c3[2];
+        // a faint track under every ring, so the frame reads before the sound fills it
+        px[o + 3] = Math.round(255 * (0.07 + 0.93 * v));
+      }
+      this.off.getContext("2d").putImageData(this.buf, 0, 0);
+    }
+    if (this.off) { x.globalAlpha = 1; x.drawImage(this.off, 0, 0); }
+    // the bar's circle, faint
+    x.strokeStyle = col("--ink3"); x.globalAlpha = 0.35; x.lineWidth = s(2);
+    x.beginPath(); x.arc(c, c, R, 0, Math.PI * 2); x.stroke();
+    // the beat ticks only with a trusted beat (a free turn has no beats)
+    if (locked) {
+      for (let k = 0; k < BEATS; k++) {
+        const a = angle(k / BEATS), on = k === lit;
+        x.globalAlpha = on ? (state === "held" ? 0.6 : 1) : 0.6;
+        x.strokeStyle = on ? (this.orange ?? col("--tint")) : col("--ink3"); x.lineWidth = on ? s(12) : s(6); x.lineCap = "round";
+        x.beginPath(); x.moveTo(c + (R - s(14)) * Math.cos(a), c + (R - s(14)) * Math.sin(a));
+        x.lineTo(c + (R + s(8)) * Math.cos(a), c + (R + s(8)) * Math.sin(a)); x.stroke();
+      }
+    }
+    if (hand === null) return;
+    const a = angle(hand);
+    x.globalAlpha = state === "held" ? 0.5 : locked ? 1 : 0.6; x.strokeStyle = col("--ink"); x.lineWidth = s(5); x.lineCap = "round";
+    x.beginPath(); x.moveTo(c + hole * Math.cos(a), c + hole * Math.sin(a)); x.lineTo(c + (R - s(2)) * Math.cos(a), c + (R - s(2)) * Math.sin(a)); x.stroke();
+  }
+}
+
+/** "#rrggbb" to [r, g, b]. */
+const rgbOf = (hex) => { const m = String(hex).match(/^#?([0-9a-f]{6})$/i); const n = m ? parseInt(m[1], 16) : 0xcccccc; return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+
+const LEVEL_LO_DB = 40, LEVEL_HI_DB = 100;      // Spectrum's level bar (Amendment 3), as sketch A
+const PULSE_BASE = 0.02, PULSE_ENERGY = 0.04;   // the aura grows on a beat by 2 % + 4 %·e
+const SETTLE_MS = 300;                            // and settles in 300 ms
+const BREATH_MS = 6000, BREATH = 0.02;            // without a beat: a slow breath, 6 s, ±2 %
+const AURA_HALF = 180;                            // the aura's 360 px slot, centred on the trace's end
+
+/** Boomy notes (SPEC-088 §3, Amendment 1): the bass note the room holds now, from the feed's bass
+ * frames (lib/boomy.js LiveBoomy), and what has boomed in this track. Left the note now, how far it
+ * stands over its neighbours, the bar of that, one line of the track's booming notes and the track's
+ * grid (its top three notes, the track in sixteenths, the part playing outlined); right the bass wheel,
+ * live, the track's average a thin outline. Everything starts over with the next track. */
+const LIVE_TOP = 3;   // the wheel's orange, named notes at most
+
+export class BoomyView extends View {
+  constructor(deck) {
+    super(deck, "boomy");
+    this.el.innerHTML = `<div class="head live"><div class="note"><span class="v">—</span><small></small></div><div class="conf"><b></b></div><div class="count"></div></div>
+      <canvas class="grid live"></canvas><canvas class="wheel live"></canvas>`;
+    this.$ = (q) => this.el.querySelector(q);
+    this.drawn = { spokes: 0, booms: 0, rows: 0, gridAt: -Infinity, gridKey: null };
+    this.shown = null;           // the wheel's eased levels
+    this.playing = false;
+  }
+  whyHolder() { return this.$(".head"); }
+  _set(q, text) { const e = this.$(q); if (e.textContent !== text) e.textContent = text; }
+  update(d) {
+    this.el.setAttribute("aria-label", this.t("card.views.boomy.name"));
+    this.playing = !!d?.track;
+    this.names = this.t("card.views.boomy.notes");
+    const field = getComputedStyle(this.el).getPropertyValue("--field");
+    this.orange = rhythmColour(field);
+    if (this.el.style.getPropertyValue("--rhythm") !== this.orange) this.el.style.setProperty("--rhythm", this.orange);
+    this.drawn.gridAt = -Infinity;
+    this.frame(0);
+  }
+  /** Every frame while shown: the live reading, eased on the wheel (a quarter second); the track's
+   * line and grid twice a second. */
+  frame(dt, now = performance.now()) {
+    const src = this.deck._boomyLive;
+    const live = this.playing ? src?.read(now) : null;
+    const levels = live?.music ? live.levels : null;
+    const leader = live?.music ? live.leader : null;
+    this._set(".note .v", leader ? noteLabel(midiName(NOTE_LO + leader.index), this.names) : "—");
+    this._set(".note small", leader ? `+${Math.round(leader.db)} dB` : "");
+    const width = `${Math.round(Math.min(1, Math.max(0, (leader?.db ?? 0) / FULL_DB)) * 100)}%`;
+    if (this.$(".conf b").style.width !== width) this.$(".conf b").style.width = width;
+    const track = this.playing && src?.trackRead ? src.trackRead() : { levels: null, booms: [], rows: [] };
+    if (now - this.drawn.gridAt >= 500 || !dt) {
+      this.drawn.gridAt = now;
+      const names = track.booms.slice(0, ROWS).map((i) => noteLabel(midiName(NOTE_LO + i), this.names)).join(", ");
+      this._set(".count", !track.levels ? "" : names ? this.t("card.views.boomy.track", { notes: names }) : this.t("card.views.boomy.track_none"));
+      const col = this.playing ? src?.slot?.() ?? null : null;
+      const key = JSON.stringify([track.rows, col, this.orange, this.s(1)]);
+      if (key !== this.drawn.gridKey) { this.drawn.gridKey = key; this.drawn.rows = track.rows.length; this._drawGrid(track.rows, col, this.orange, this.names); }
+    }
+    const k = dt > 0 ? 1 - Math.exp(-dt / 0.25) : 1;
+    const target = levels ?? new Array(NOTES).fill(null);
+    if (!this.shown) this.shown = target.slice();
+    let moved = !dt;
+    this.shown = this.shown.map((v, i) => {
+      const t = target[i];
+      if (t === null) { if (v !== null) moved = true; return null; }
+      const nv = v === null ? t : v + k * (t - v);
+      if (v === null || Math.abs(nv - v) > 0.01) moved = true;
+      return nv;
+    });
+    if (track.levels !== this._lastTrack) { this._lastTrack = track.levels; moved = true; }
+    // each note's orange fades in and out (0.4 s) instead of switching
+    // only the three strongest in orange and named (the owner, 2026-12-14: a tonal bass lit a dozen)
+    const booms = new Set(live?.music ? live.booms.slice(0, LIVE_TOP) : []);
+    this.heat ??= new Array(NOTES).fill(0);
+    const kh = dt > 0 ? 1 - Math.exp(-dt / 0.4) : 1;
+    this.heat = this.heat.map((h, i) => { const nh = h + kh * ((booms.has(i) ? 1 : 0) - h); if (Math.abs(nh - h) > 0.005) moved = true; return nh; });
+    if (!moved) return;
+    const sp = spokes().map((p, i) => ({ ...p, now: this.shown[i], booms: booms.has(i), heat: this.heat[i], hist: track.levels ? track.levels[i] : null }));
+    this.drawn.spokes = sp.filter((x) => x.now !== null).length;
+    this.drawn.booms = booms.size;
+    this._drawWheel(sp, this.orange ?? "#f59a4a", this.names);
+  }
+  _ctx(q, W, H) {
+    const cv = this.$(q);
+    if (cv.width !== W) cv.width = W; if (cv.height !== H) cv.height = H;
+    const x = cv.getContext?.("2d"); if (x) x.clearRect(0, 0, W, H);
+    return x;
+  }
+  /** One spoke per semitone, A0 at the top, clockwise, as long as the note stands over its neighbours
+   * now; booming ones in the orange and named; the track's average a thin outline. */
+  _drawWheel(sp, orange, names) {
+    const s = this.s, D = s(560), x = this._ctx(".wheel", D, D); if (!x) return;
+    const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
+    // the spokes stop short of the ring, so a booming note's name fits past its end, inside the ring
+    const c = D / 2, R = D / 2 - s(48), r0 = R * 0.22, top = R - s(58);
+    const len = (v) => r0 + (top - r0) * Math.max(0.04, Math.min(1, (v + 3) / 15));
+    const at = (a, r) => [c + r * Math.sin(a), c - r * Math.cos(a)];
+    x.globalAlpha = 0.35; x.strokeStyle = col("--ink3"); x.lineWidth = s(2);
+    x.beginPath(); x.arc(c, c, R, 0, Math.PI * 2); x.stroke();
+    x.globalAlpha = 0.18; x.lineWidth = 1; x.beginPath(); x.arc(c, c, r0, 0, Math.PI * 2); x.stroke();
+    x.lineCap = "round"; x.lineJoin = "round"; x.font = `${s(30)}px Manrope, system-ui, sans-serif`; x.textAlign = "center"; x.textBaseline = "middle";
+    // the track's average, an outline under the live spokes
+    const hist = sp.filter((p) => p.hist !== null);
+    if (hist.length > 2) {
+      x.globalAlpha = 0.55; x.strokeStyle = col("--ink2"); x.lineWidth = s(3);
+      x.beginPath(); hist.forEach((p, k) => { const [px, py] = at(p.angle, len(p.hist)); k ? x.lineTo(px, py) : x.moveTo(px, py); }); x.stroke();
+    }
+    for (const p of sp) {
+      if (p.octave) {
+        x.globalAlpha = 0.6; x.strokeStyle = col("--ink3"); x.lineWidth = s(4);
+        x.beginPath(); x.moveTo(...at(p.angle, R - s(4))); x.lineTo(...at(p.angle, R + s(12))); x.stroke();
+        x.fillStyle = col("--ink3"); x.fillText(noteLabel(p.name, names), ...at(p.angle, R + s(32)));
+      }
+      if (p.now === null) continue;
+      const h = p.heat ?? (p.booms ? 1 : 0), w = s(6) + h * s(6);
+      x.globalAlpha = 0.5 * (1 - h); x.strokeStyle = col("--ink3"); x.lineWidth = w;
+      x.beginPath(); x.moveTo(...at(p.angle, r0)); x.lineTo(...at(p.angle, len(p.now))); x.stroke();
+      if (h > 0.02) {
+        x.globalAlpha = h; x.strokeStyle = orange;
+        x.beginPath(); x.moveTo(...at(p.angle, r0)); x.lineTo(...at(p.angle, len(p.now))); x.stroke();
+        x.fillStyle = orange; x.fillText(noteLabel(p.name, names), ...at(p.angle, len(p.now) + s(34)));
+      }
+    }
+  }
+  /** The track's grid: its top three notes as rows, the track in sixteenths as columns (four groups of
+   * four, as Rhythm's), each cell as strong as the note stood out there; the part playing outlined. */
+  _drawGrid(rows, col, orange, names) {
+    const s = this.s, W = s(640), H = s(108), x = this._ctx(".grid", W, H); if (!x) return;
+    const cs = getComputedStyle(this.el), colr = (v) => cs.getPropertyValue(v).trim() || "#ccc";
+    const label = s(110), gap = s(4), group = s(10), rowGap = s(6);
+    const cw = (W - label - (COLS - 1) * gap - 3 * (group - gap)) / COLS, ch = (H - 2 * rowGap) / ROWS;
+    const left = (k) => label + k * (cw + gap) + Math.floor(k / 4) * (group - gap);
+    x.font = `${s(30)}px Manrope, system-ui, sans-serif`; x.textBaseline = "middle";
+    rows.forEach((row, r) => {
+      const y = r * (ch + rowGap);
+      x.globalAlpha = 1; x.fillStyle = colr("--ink2"); x.fillText(noteLabel(midiName(NOTE_LO + row.index), names), 0, y + ch / 2);
+      row.cells.forEach((v, k) => {
+        // every part of the track shows, played or not, so its length reads (the owner, 2026-12-14)
+        x.globalAlpha = 0.22; x.fillStyle = colr("--ink3"); x.fillRect(left(k), y, cw, ch);
+        if (v) { x.globalAlpha = 0.25 + 0.75 * v; x.fillStyle = orange; x.fillRect(left(k), y, cw, ch); }
+      });
+    });
+    if (!rows.length || col === null) return;
+    x.globalAlpha = 0.8; x.strokeStyle = colr("--ink2"); x.lineWidth = s(3);
+    x.strokeRect(left(col) - s(3), s(1.5), cw + s(6), rows.length * (ch + rowGap) - rowGap - s(1.5));
+  }
+}
+
+export class MoodView extends View {
+  constructor(deck) {
+    super(deck, "mood");
+    const fig = (k) => `<div class="fig ${k}"><b>–</b><span></span></div>`;
+    this.el.innerHTML = `<div class="feel live"><div class="family serif"></div><div class="genres"></div><div class="track"></div>
+      <div class="figs">${fig("e")}${fig("bpm")}${fig("pos")}</div></div>
+      <div class="aura"><div class="field"></div></div>
+      <svg class="trace" viewBox="0 0 ${SLOT.width} ${SLOT.height}" preserveAspectRatio="none"><defs>
+        <linearGradient id="mood-trace" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-opacity="0.25"></stop><stop offset="1" stop-opacity="1"></stop></linearGradient></defs>
+        <line class="base" x1="0" y1="${SLOT.height}" x2="${SLOT.width}" y2="${SLOT.height}"></line>
+        <path class="line" d="" stroke="url(#mood-trace)"></path></svg>`;
+    this.$ = (q) => this.el.querySelector(q);
+    // what frame() writes, found once
+    this.els = { field: this.$(".field"), bpm: this.$(".fig.bpm b"), pos: this.$(".fig.pos b") };
+    this.shown = { bpm: "–", pos: "–" };
+    this.e = 0.5; this.position = null; this.traceKey = null;
+    // what the last frame set and how often the trace was drawn, for the tests
+    this.drawn = { scale: 1, traces: 0 };
+  }
+  /** The reason sits in the left column, under the figures; the trace and the aura dim. */
+  whyHolder() { return this.$(".feel"); }
+  get lagMs() { const v = Number(this.deck._cfg?.display_lag_ms); return Number.isFinite(v) ? v : 0; }
+  get reducedMotion() { return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true; }
+  set(q, text) { const el = this.$(q); if (el.textContent !== text) el.textContent = text; }
+  update(d) {
+    this.el.setAttribute("aria-label", this.t("card.views.mood.name"));
+    const m = d?.mood ?? {}, genres = Array.isArray(m.genres) ? m.genres.slice(0, 3) : [];
+    const c = moodColour({ genres, energy: m.energy, brightness: m.brightness });
+    const family = c.family ? this.t(`card.views.mood.family.${c.family}`) : this.t("card.views.mood.unknown_genre");
+    this.set(".family", family);
+    this.$(".family").classList.toggle("quiet", !c.family);
+    // a genre that only repeats the family's name (in English or translated) is left out
+    const same = new Set(c.family ? [family, tr({ language: "en" }, `card.views.mood.family.${c.family}`)].map((s) => s.toLowerCase()) : []);
+    this.set(".genres", genres.map(String).filter((g) => !same.has(g.toLowerCase())).join(" · "));
+    const tk = m.track ?? {};
+    this.set(".track", [tk.title, tk.artist].filter(Boolean).join(" · "));
+    const known = typeof m.energy === "number" && Number.isFinite(m.energy);
+    this.e = known ? Math.min(1, Math.max(0, m.energy)) : 0.5;
+    this.set(".fig.e b", known ? `${Math.round(this.e * 100)} %` : "–");
+    this.set(".fig.e span", this.t("card.views.mood.energy"));
+    this.set(".fig.bpm span", this.t("card.views.mood.bpm"));
+    this.position = m.position ?? null;
+    const dur = Number(this.position?.duration);
+    this.set(".fig.pos span", dur > 0 ? this.t("card.views.mood.of", { total: clock(dur) }) : this.t("card.views.mood.position"));
+    const blur = `${Math.round(c.blurPx * this.g.height / 720 * 10) / 10}px`;
+    if (this.el.style.getPropertyValue("--mood") !== c.css) this.el.style.setProperty("--mood", c.css);
+    if (this.el.style.getPropertyValue("--blur") !== blur) this.el.style.setProperty("--blur", blur);
+    this.trace(m.trace ?? {}, known ? this.e : null);
+  }
+  /** The line and the aura's place, drawn again only when a point comes or the track's duration changes
+   * (points are in track seconds, so the player's position jitter cannot move them; the colour is the
+   * CSS --mood, so it drifts without a redraw). The aura's centre is the line's end exactly; the
+   * view's edge clips it. */
+  trace(tc, energy) {
+    const points = Array.isArray(tc.points) ? tc.points : [];
+    const key = [points, tc.durationS ?? null, points.length ? null : energy];
+    if (this.traceKey && key.every((v, i) => v === this.traceKey[i])) return;
+    this.traceKey = key;
+    const xy = traceLayout(points, tc);
+    this.$(".trace .line").setAttribute("d", tracePath(xy));
+    const grad = this.$(".trace linearGradient");
+    if (xy.length) { grad.setAttribute("x1", String(xy[0].x)); grad.setAttribute("x2", String(Math.max(xy[xy.length - 1].x, xy[0].x + 1))); }
+    const c = auraCentre(xy, energy), aura = this.$(".aura"), half = AURA_HALF;
+    aura.style.left = `${this.s(c.x - half)}px`; aura.style.top = `${this.s(c.y - half)}px`;
+    this.drawn.traces += 1;
+  }
+  /** The aura's scale at performance time `now`. */
+  scaleAt(r, now) {
+    if (this.reducedMotion) return 1;
+    const t = now + this.lagMs;
+    if (trusted(r) && timed(r)) {
+      // the last beat that may pulse (every second one above 180 BPM) and how long ago it was
+      const b = beatAt(r, t), n = Math.floor(b), every = flashEvery(r.periodMs);
+      const k = n - (((n % every) + every) % every), since = (b - k) * r.periodMs;
+      if (since >= SETTLE_MS) return 1;
+      const amp = (PULSE_BASE + PULSE_ENERGY * this.e) * (r.state === "held" ? 0.5 : 1);
+      return 1 + amp * (1 - since / SETTLE_MS) ** 2;
+    }
+    return 1 + BREATH * Math.sin(2 * Math.PI * t / BREATH_MS);
+  }
+  frame(dt, now = performance.now()) {
+    let r = null;
+    try { r = this.deck._feed?.rhythm?.() ?? null; } catch { r = null; }
+    const scale = this.scaleAt(r, now);
+    this.drawn.scale = scale;
+    const tf = scale === 1 ? "" : `scale(${scale.toFixed(4)})`, { field } = this.els;
+    if (field.style.transform !== tf) field.style.transform = tf;
+    // the measured tempo while the beat is trusted; the position runs on while playing. The DOM is
+    // written only when the text changes (the position once a second).
+    const bpm = Number(r?.bpm), bpmText = trusted(r) && bpm > 0 ? String(Math.round(bpm)) : "–";
+    if (this.shown.bpm !== bpmText) { this.shown.bpm = bpmText; this.els.bpm.textContent = bpmText; }
+    const p = this.position, pos = Number(p?.pos), dur = Number(p?.duration);
+    const at = pos + (p?.playing && Number.isFinite(p?.at) ? Math.max(0, Date.now() - p.at) / 1000 : 0);
+    const posText = Number.isFinite(pos) ? clock(dur > 0 ? Math.min(at, dur) : at) : "–";
+    if (this.shown.pos !== posText) { this.shown.pos = posText; this.els.pos.textContent = posText; }
+  }
+}
+
+/** A band's colour (SPEC-086 §5): the track's genres and its mean energy in % by lib/mood.js; no
+ * brightness is stored, so it counts as 0.5, and a track without a reading as e = 0.5. */
+export const bandColour = (b) => moodColour({ genres: b.genres, energy: typeof b.energy === "number" ? b.energy / 100 : null, brightness: null }).css;
+
+/** The evening's bands (lib/evening.js eveningBands) into `el`, `width` px across: the Evening view and
+ * the evening strip both draw with this, so their colours and widths cannot differ. The DOM is written
+ * only when the bands or the width change (true then). */
+export function drawBands(el, bands, width) {
+  const list = Array.isArray(bands) ? bands : [];
+  const key = JSON.stringify([width, list]);
+  if (el._bandsKey === key) return false;
+  el._bandsKey = key;
+  const w = bandWidths(list.map((b) => b.minutes), width);
+  el.innerHTML = list.map((b, i) => `<b${b.current ? ' class="cur"' : ""} style="width:${w[i]}px;--c:${bandColour(b)}"></b>`).join("");
+  return true;
+}
+
+/** Evening (SPEC-086 §5): on the left the evening's listening time in large type (1 h 58 min; under an
+ * hour the minutes alone) and the track count under it; on the right the tracks as vertical bands across
+ * the 560 px slot, oldest left, as wide as they played, the playing one last and outlined in the ink.
+ * update() takes d.evening = eveningBands(...) ({count, minutes, bands}). */
+export class EveningView extends View {
+  constructor(deck) {
+    super(deck, "evening");
+    this.el.innerHTML = `<div class="tally live"><div class="time">–</div><div class="count"></div></div><div class="bands"></div>`;
+    this.$ = (q) => this.el.querySelector(q);
+  }
+  whyHolder() { return this.$(".tally"); }
+  update(d) {
+    this.el.setAttribute("aria-label", this.t("card.views.evening.name"));
+    const e = d?.evening ?? { count: 0, minutes: 0, bands: [] };
+    const { h, m } = hoursMinutes((Number(e.minutes) || 0) / 60);
+    const time = !e.count ? "–" : h ? `${h}<small> h</small> ${m}<small> min</small>` : `${m}<small> min</small>`;
+    const el = this.$(".time");
+    if (el.innerHTML !== time) el.innerHTML = time;
+    // the count in the language's plural forms (Polish has one, few and many)
+    const form = new Intl.PluralRules(language(this.deck._hass)).select(e.count);
+    const count = e.count ? this.t(`card.views.evening.tracks.${form}`, { count: fmt(e.count) }) : "";
+    if (this.$(".count").textContent !== count) this.$(".count").textContent = count;
+    drawBands(this.$(".bands"), e.bands, this.s(560));
   }
 }

@@ -5,7 +5,8 @@
 //       `views`), the one the screen is set to filled; a row with the screen's switch (with
 //       screen-host), Rotation and "Screen settings ›"
 //       While the screen is set to the Sound map (SPEC-067 Amendment 2), its Map chips, the Band map's
-//       Octave chips (only on Band) and Live sit right under the view chips: the maintainer found
+//       Octave chips (only on Band), the Modes map's Look chips (only on Modes, SPEC-087) and Live sit
+//       right under the view chips: the maintainer found
 //       them too deep in the sheet alone. Above them, whatever the view, Light or dark: Dark, Light,
 //       By daylight (the screen's `<prefix>_scheme`; a glossy screen cannot be read dark in the sun).
 //   showOnScreen(el, ctx, screen, view)             sets the screen's view: input_select.<prefix>_view
@@ -14,7 +15,8 @@
 //   render(ctx, spec) / update(el, ctx)             the sheet: every helper of the screen as a
 //       drop-down row (light or dark, layout, colour scheme, accent, cover margin, rotation interval, lyrics timing)
 //       or a switch (rotation, grain, each view), each only when its helper exists; then the Sound map's
-//       group (SPEC-067 Amendment 2): Map, Octave (only while the map is Band) and Live
+//       group (SPEC-067 Amendment 2): Map, Octave (only while the map is Band), Look (only while it is
+//       Modes, SPEC-087) and Live
 //
 // spec = {kind: "screen", prefix, title}
 
@@ -105,14 +107,15 @@ export function renderStrip(ctx) {
   const more = el("button", "row more", `<span class="name"></span><ha-icon icon="mdi:chevron-right"></ha-icon>`);
   more.type = "button";
   const sound = el("div", "soundmap", `<div class="sm-mapbox"><div class="sm-label"></div><div class="chips sm-map" role="group"></div></div>
-    <div class="sm-octave"><div class="sm-label"></div><div class="chips" role="group"></div></div>`);
+    <div class="sm-octave"><div class="sm-label"></div><div class="chips" role="group"></div></div>
+    <div class="sm-look"><div class="sm-label"></div><div class="chips" role="group"></div></div>`);
   const live = switchRow("sw-live");
   sound.append(live.row);
   // Light or dark (2026-12-12): under the view chips whatever the view, for a glossy screen in the sun.
   const scheme = el("div", "scheme", `<div class="sm-label"></div><div class="chips" role="group"></div>`);
   box.append(scheme, sound, power.row, rotation.row, more);
   const parts = { ctx, screen: null, chips: new Map(), power, rotation, more, sec: root.querySelector(".sec"), list: root.querySelector(".chips"),
-    sound, live, scheme, smKey: null, octKey: null, schemeKey: null };
+    sound, live, scheme, smKey: null, octKey: null, lookKey: null, schemeKey: null };
   live.button.addEventListener("click", () => parts.screen && toggle(root, parts.ctx, helperIds(parts.screen.prefix).soundLive));
 
   power.button.addEventListener("click", () => toggle(root, parts.ctx, parts.screen?.listening?.screen_power));
@@ -208,6 +211,12 @@ function updateSound(root, parts, ctx, screen, current) {
   const octave = box.querySelector(".sm-octave");
   octave.hidden = hass.states[ids.soundMap].state !== BAND || !hass.states[ids.soundOctave];
   if (!octave.hidden) chipGroup(root, parts, octave.querySelector(".chips"), ids.soundOctave, "octKey", (o) => String(o));
+  const look = box.querySelector(".sm-look");
+  look.hidden = hass.states[ids.soundMap].state !== MODES || !hass.states[ids.soundModesLook];
+  if (!look.hidden) {
+    setText(look.querySelector(".sm-label"), t("card.pocket.screen.helper.soundModesLook"));
+    chipGroup(root, parts, look.querySelector(".chips"), ids.soundModesLook, "lookKey", (o) => optionText(t, o));
+  }
   parts.live.row.hidden = !hass.states[ids.soundLive];
   if (!parts.live.row.hidden) setSwitch(ctx, parts.live, t("card.pocket.screen.helper.soundLive"), hass.states[ids.soundLive]);
 }
@@ -228,8 +237,10 @@ const SHEET_STYLE = `
 const PICKS = ["scheme", "layout", "style", "accent", "margin", "rotationS", "lyricsOffset"];
 const SWITCHES = ["rotation", "grain"];
 // The Sound map's group: its picks and its switch, below the views.
-const SOUND_PICKS = ["soundMap", "soundOctave"];
+const SOUND_PICKS = ["soundMap", "soundOctave", "soundModesLook"];
 const BAND = "Band";
+// The one map with looks (SPEC-087): its Look shows only while it is chosen, as the Octave on Band.
+const MODES = "Modes";
 
 function stepsOf(attrs) {
   const min = Number(attrs?.min), max = Number(attrs?.max), step = Number(attrs?.step) || 1;
@@ -297,11 +308,12 @@ export function update(root, ctx) {
   parts.ctx = ctx;
   const { t, hass } = ctx;
   setText(root.querySelector("h3"), t("card.pocket.screen.settings"));
-  const band = hass?.states?.[parts.ids.soundMap]?.state === BAND;
+  const map = hass?.states?.[parts.ids.soundMap]?.state;
+  const band = map === BAND, modes = map === MODES;
   for (const key of [...PICKS, ...SOUND_PICKS]) {
     const entry = parts.picks[key];
     const state = hass?.states?.[parts.ids[key]];
-    entry.row.hidden = !state || (key === "soundOctave" && !band);
+    entry.row.hidden = !state || (key === "soundOctave" && !band) || (key === "soundModesLook" && !modes);
     if (!state) continue;
     const label = t(`card.pocket.screen.helper.${key}`);
     setText(entry.name, label);

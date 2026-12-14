@@ -183,10 +183,30 @@ def test_kids_room_apostrophe_slugs_to_kids_room(demo):
 def test_recorder_excludes_every_spectrum_and_the_alias(demo):
     excluded = demo["recorder"]["exclude"]["entities"]
     assert sorted(excluded) == [
+        "sensor.kids_room_audio_sensor_kids_room_onsets",
+        "sensor.kids_room_audio_sensor_kids_room_reverberation_bands",
         "sensor.kids_room_audio_sensor_kids_room_spectrum",
+        "sensor.kids_room_audio_sensor_kids_room_spectrum_fine",
+        "sensor.kids_room_audio_sensor_kids_room_spectrum_time",
+        "sensor.living_room_audio_sensor_living_room_onsets",
+        "sensor.living_room_audio_sensor_living_room_reverberation_bands",
         "sensor.living_room_audio_sensor_living_room_spectrum",
+        "sensor.living_room_audio_sensor_living_room_spectrum_fine",
+        "sensor.living_room_audio_sensor_living_room_spectrum_time",
         "sensor.music_spectrum",
     ]
+
+
+def test_recorder_keeps_the_slow_numbers(tmp_path):
+    # SPEC-082 Amendment 3: Spectrum fine (a CSV a second) and Reverberation bands (JSON) are no
+    # history; Reverberation and the 10 s levels stay recorded. Named ids are excluded as named.
+    inputs = demo_inputs()
+    inputs["sensors"][0]["entities"] = {"spectrum_fine": "sensor.lounge_fine", "reverberation_bands": "sensor.lounge_rt",
+                                        "c_peak": "sensor.lounge_c_peak", "reverberation": "sensor.lounge_rt60"}
+    excluded = render(tmp_path, inputs)["recorder"]["exclude"]["entities"]
+    assert "sensor.lounge_fine" in excluded and "sensor.lounge_rt" in excluded
+    assert not any(e.endswith(("_c_peak", "_crest", "_loudness", "_background", "_hum", "_clipping",
+                               "_reverberation", "_rt60", "_live_frames_sent")) for e in excluded)
 
 
 @pytest.mark.parametrize(
@@ -666,10 +686,12 @@ def test_spectrum_rate_reapplies_on_any_change_of_the_boards_select(demo):
     assert board["not_to"] == ["unavailable", "unknown"]
 
 
-def test_spectrum_rate_fast_only_while_watching(demo):
+def test_spectrum_rate_follows_the_choice_fast_included(demo):
+    # The owner's choice holds: fast is fast with or without a view watching (2026-12-13, "I cannot
+    # change the rate to fast unless the media screen shows the Sound view").
     option = rate_automation(demo)["actions"][0]["variables"]["option"]
     for choice, watching, expected in (
-        ("fast", "on", "fast"), ("fast", "off", "normal"), ("eco", "off", "eco"), ("eco", "on", "eco"),
+        ("fast", "on", "fast"), ("fast", "off", "fast"), ("eco", "off", "eco"), ("eco", "on", "eco"),
         ("normal", "on", "normal"), ("unknown", "on", "normal"), ("unavailable", "off", "normal"),
     ):
         assert run_template(option, {RATE: choice, WATCHING: watching}) == expected, (choice, watching)
@@ -773,6 +795,24 @@ def _device_files(sensors):
     from domosenso_render import render_device_files
 
     return dict(render_device_files(COMP, {"sensors": sensors}))
+
+
+def test_device_file_live_gateway_and_id_prefix():
+    # SPEC-084: the gateway's MAC as a substitution only when the inputs set it; SPEC-082 Amendment 3:
+    # an explicit id_prefix too, so the board reads input_number.<id_prefix>_spl_offset.
+    base = {"room": "office", "area": "Office"}
+    plain = _device_files([base])["audio-sensor-office.yaml"]
+    assert "live_gateway" not in plain and "id_prefix" not in plain
+    text = _device_files([{**base, "live_gateway": "AA:BB:cc:dd:ee:0F", "id_prefix": "study"}])["audio-sensor-office.yaml"]
+    subs = yaml.safe_load(text.split("\nesphome:")[0])["substitutions"]
+    assert subs["live_gateway"] == "aa:bb:cc:dd:ee:0f" and subs["id_prefix"] == "study"
+    assert _device_files([{**base, "live_gateway": None}]) == _device_files([base])
+
+
+@pytest.mark.parametrize("mac", ["aa:bb:cc:dd:ee", "aa:bb:cc:dd:ee:gg", "aabbccddeeff", "aa:bb:cc:dd:ee:fff"])
+def test_device_file_refuses_an_invalid_live_gateway(mac):
+    with pytest.raises(dr.RenderError, match="live_gateway must be a MAC"):
+        _device_files([{"room": "office", "area": "Office", "live_gateway": mac}])
 
 
 def test_device_file_without_strip_is_unchanged():
@@ -1093,7 +1133,7 @@ def test_map_watching_flag_has_no_initial(demo):
 def test_map_watching_puts_the_music_board_on_fast_whatever_the_choice(demo):
     option = rate_automation(demo)["actions"][0]["variables"]["option"]
     for choice, watching, sound_map, expected in (
-        ("normal", "off", "on", "fast"), ("eco", "off", "on", "fast"), ("fast", "off", "off", "normal"),
+        ("normal", "off", "on", "fast"), ("eco", "off", "on", "fast"), ("fast", "off", "off", "fast"),
         ("normal", "off", "off", "normal"),
     ):
         assert run_template(option, {RATE: choice, WATCHING: watching, MAP: sound_map}) == expected

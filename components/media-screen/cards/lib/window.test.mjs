@@ -93,3 +93,12 @@ test('smooth bars: settled once the shown bars reach the target', () => {
   for (let i = 0; i < 400; i++) s.step(flat(80), 16);
   assert.equal(s.settled, true);
 });
+
+test('smooth bars: with a rise of 0 a louder band shows at once (no division by zero), the fall stays 150 ms', () => {
+  const s = new SmoothBands(0, 150);
+  s.step(flat(40), 16);
+  assert.equal(s.step(flat(80), 16).bands[0], 80);
+  assert.equal(s.step(flat(80), 0).bands[0], 80, 'a zero dt is no NaN');
+  const down = s.step(flat(40), 16).bands[0];
+  assert.ok(down > 40 && down < 80, `a drop eases: ${down}`);
+});

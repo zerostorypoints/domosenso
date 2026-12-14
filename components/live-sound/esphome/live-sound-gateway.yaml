@@ -1,0 +1,87 @@
+# The live-sound gateway (SPEC-084 section 3): an ESP32-S3 with native USB on the screen host.
+# Every ESP-NOW frame from the audio boards goes out on USB-Serial-JTAG as a binary record for the
+# relay; Home Assistant sees the gateway as an ordinary ESPHome device with diagnostics only.
+#
+# The thin device file (the home's) sets `bssid` (required), `boards` and the API key:
+#
+#   substitutions:
+#     bssid: "aa:bb:cc:dd:ee:01"            # the access point the boards use
+#     boards:
+#       - {name: Sofa, mac: "aa:bb:cc:dd:ee:10"}
+#   packages:
+#     gateway: github://zerostorypoints/domosenso/components/live-sound/esphome/live-sound-gateway.yaml@live-sound/0.1.0
+#   api:
+#     encryption:
+#       key: !secret api_encryption_key
+substitutions:
+  gateway_name: live-sound-gateway
+  friendly_name: ${ gateway_name | replace('-', ' ') | capitalize }
+  # Each board: its name (the diagnostics' prefix) and its station MAC; none: records for every
+  # sender still go to USB, only the per-board diagnostics are missing.
+  boards: []
+  # 4MB fits every S3 module; a larger flash works with it.
+  flash_size: 4MB
+
+esphome:
+  name: ${gateway_name}
+  friendly_name: ${friendly_name}
+  min_version: 2026.9.0
+  project:
+    name: domosenso.live-sound-gateway
+    version: 0.1.0
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: ${flash_size}
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      # ESPHome turns IDF's secondary console on USB-Serial-JTAG on when the log is on a UART; boot
+      # messages and printf would then mix text into the binary records. Off: the console is UART0.
+      CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG: n
+      CONFIG_ESP_CONSOLE_SECONDARY_NONE: y
+
+# ESP-NOW peers share a channel: the gateway joins the boards' access point by its BSSID, so it sits
+# on their channel and their TSF (the frames' clock). A sleeping radio misses frames.
+wifi:
+  power_save_mode: none
+  networks:
+    - ssid: !secret wifi_ssid
+      password: !secret wifi_password
+      bssid: ${bssid}
+
+api:
+
+ota:
+  - platform: esphome
+
+# USB-Serial-JTAG carries the binary records alone: the log goes to UART0 (the board's UART pins
+# or its second USB port, if it has one).
+logger:
+  hardware_uart: UART0
+  level: INFO
+
+external_components:
+  - source:
+      type: git
+      url: https://github.com/zerostorypoints/domosenso
+      ref: live-sound/0.1.0
+      path: components/live-sound/esphome/components
+    components: [live_gateway]
+
+live_gateway:
+  boards: ${boards}
+
+sensor:
+  - platform: wifi_signal
+    name: Wi-Fi signal
+    entity_category: diagnostic
+    update_interval: 60s
+  - platform: uptime
+    name: Uptime
+    entity_category: diagnostic
+
+button:
+  - platform: restart
+    name: Restart

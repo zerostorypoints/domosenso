@@ -1,0 +1,138 @@
+# live-sound
+
+The audio-sensor boards' frames on the screens within milliseconds ([SPEC-084](../../.ai/specs/SPEC-084-2026-12-13-live-sound.md)).
+Each board sends every frame by ESP-NOW to a **gateway**, an ESP32-S3 on the screen host's USB; a
+relay on the screen host passes the newest frame per board to the cards. Home Assistant's own path
+is unchanged and stays the cards' fallback.
+
+```mermaid
+flowchart LR
+  S[audio-sensor boards] -- "ESP-NOW unicast" --> G[gateway<br/>ESP32-S3 on USB]
+  G -- "USB records" --> R[relay on the screen host]
+  R -- "WebSocket /live" --> C[cards]
+  G -. "diagnostics" .-> HA[Home Assistant]
+```
+
+## The gateway
+
+- **Hardware:** any ESP32-S3 module with native USB (USB-Serial-JTAG), plugged into the screen
+  host. On a board with two USB ports, use the one marked USB (not UART): that port carries the
+  records, the log goes to UART0.
+- **Device file** (the home's): `domosenso add` writes `<gateway_name>.yaml` once into the home's
+  ESPHome directory from the inputs (`esphome/device.yaml.j2`); the home owns it afterwards, so a
+  later change of `boards` is made in that file by hand. `bssid` is required, `boards` lists the
+  boards by name and Wi-Fi station MAC (on the board's ESPHome device page in Home Assistant, or in
+  its log); MACs are written in lower case. What `add` writes, for reference:
+
+  ```yaml
+  substitutions:
+    gateway_name: "live-sound-gateway"
+    bssid: "aa:bb:cc:dd:ee:01"
+    boards:
+      - {name: Sofa, mac: "aa:bb:cc:dd:ee:10"}
+      - {name: Window, mac: "aa:bb:cc:dd:ee:11"}
+  packages:
+    gateway: github://zerostorypoints/domosenso/components/live-sound/esphome/live-sound-gateway.yaml@live-sound/0.1.0
+  api:
+    encryption:
+      key: !secret api_encryption_key
+  ota:
+    - platform: esphome
+      encryption:  # uploads authenticated with the API key
+  ```
+
+- **One channel:** ESP-NOW peers must share a Wi-Fi channel. The gateway joins the access point in
+  `bssid`, the one the boards use; on a mesh, a board that roams to a node on another channel
+  stops reaching the gateway, and its `<name> live frames` falls to 0.
+- **The board's MAC for `live_gateway`:** the gateway's Wi-Fi station MAC, in its log at boot or on
+  its ESPHome device page in Home Assistant.
+
+### Diagnostics
+
+Per board in `boards`: `<name> live frames` (frames per second over the last 10 s) and
+`<name> live RSSI` (dBm, their mean). For the gateway: `Live channel`, `Live BSSID` and
+`Live drops` (packets dropped since boot). Drops grow when nothing reads the USB port (the relay
+stopped: the 64-record ring fills) or for a packet over 512 bytes.
+
+### The USB record
+
+Every ESP-NOW packet becomes one record on USB-Serial-JTAG, little endian:
+
+`A5 5A` · len u16 (8 + 6 + 1 + payload) · rx_tsf u64 (the gateway's TSF at receipt, µs) · source
+MAC 6 · rssi i8 · payload · CRC-16/CCITT-FALSE u16 over len to the end of the payload. A reader
+resyncs on the next `A5 5A` whose CRC holds. `tests/fixtures/live_gateway/records.json` holds
+worked examples, one per frame type.
+
+### Known quirk: XMC flash
+
+Some ESP32-S3 modules with XMC flash (JEDEC ID `20 70 18`) boot-loop on ESP-IDF 5.5.5, whose
+strict XMC check does not list that part. The stock bootloader works on other modules. For such a
+module, build with a patched bootloader that is local to the build, never a patch of the shared
+IDF cache:
+
+1. Copy IDF's `components/bootloader_support` into `<build dir>/bootloader_components/`.
+2. In its `bootloader_flash.c`, `is_xmc_chip_strict()`, accept manufacturer `0x70` with capacity
+   IDs `0x17` to `0x20` (the branch next to `mfid == 0x50`).
+3. Compile and flash over USB as usual; OTA updates do not touch the bootloader.
+
+## The relay
+
+A Python service on the screen host (`host/`): it reads the gateway's records from USB, keeps the
+newest frame per board and type, and sends them to the cards by WebSocket (`/live`); `/health` shows
+each board's frames per second, last age and RSSI; `/client.js` and `/worker.js` are the cards'
+browser client.
+
+- **Install** (a human, on the screen host, in `host/`): `sudo ./install.sh`, then once
+  `sudo systemctl start live-sound-relay`. The port is the input `relay_port` (default 8124):
+  `sudo RELAY_PORT=<port> ./install.sh` writes it into a new `/etc/live-sound/relay.env`; an existing
+  `relay.env` is the home's and is kept (edit `RELAY_PORT` there and restart). The cards' `live_feed`
+  is `http://<screen host>:<relay_port>`.
+- **Restart:** `sudo systemctl restart live-sound-relay` (after editing `relay.env`). Running
+  `install.sh` again after an upgrade restarts a running relay on the new code.
+- **Check:** `curl http://<screen host>:<relay_port>/health`.
+
+## The analysis (optional, SPEC-085)
+
+A second service on the screen host, `live-sound-analysis`, reads `/live` like a card and turns the
+boards' frames into facts about the music. Its first analysis is the **tempo and beat**: the onsets
+of the clearest board (or `rhythm_board`) give the tempo, and the next beat is predicted on the
+boards' clock, so a screen can pulse on the beat itself. It publishes them back to the relay as type
+16 on `/publish` (accepted only from the screen host itself), and serves `/analysis` (JSON) for Home
+Assistant's `sensor.live_sound_tempo`. It works with one board.
+
+Its second analysis is the **energy** (SPEC-086): loudness, rhythmic activity (how much of the last
+seconds' blocks rise 3 dB over the 10 s median) and brightness (the spectral centroid), smoothed over
+5 s into one value 0-1, served under `energy` on `/analysis` and exposed as `sensor.live_sound_energy`
+(in %, unknown in silence). A home with boards in several rooms sets `RHYTHM_BOARD` (the
+`rhythm_board`) to a board in the listening room, so the energy describes that room.
+
+Its third analysis is the **bass notes the room prolongs** (SPEC-088). Per board that sends type 2,
+it sums the bass into the 39 semitones A0-B3, levels each against its neighbours (±5 semitones) and
+averages that over this evening and each of the last 7 days while music plays. Any one track has its
+own bass line and key; after an evening of different music what still stands 3 dB over its
+neighbours is the room. A note counts once the evening (or day) holds 20 minutes of music from 5
+stretches of music, or 60 minutes; the week takes the median of its days and a note booms on 3 of
+them, so one album in one key does not make the week. The module keeps its days in the service's
+state directory, and serves them under `boomy` on `/analysis`, exposed as
+`sensor.live_sound_boomy_notes` (the top note; the rest in attributes). The thresholds are first
+guesses, to be tuned on recorded evenings.
+
+- **Install** (a human, on the screen host, in `host/`): `sudo ANALYSIS=1 ./install.sh` (adds
+  `python3-numpy`; `ANALYSIS_PORT`, default 8125, and `RHYTHM_BOARD`, a board's MAC or empty, go into
+  a new `/etc/live-sound/analysis.env`), then once `sudo systemctl start live-sound-analysis`.
+- **Home Assistant:** set the inputs `analysis: true` and `screen_host` (the name or address Home
+  Assistant reaches the screen host by), render and deploy: the package adds the `rest` sensor.
+- **Check:** `curl http://<screen host>:8125/analysis`; the relay's `/health` lists the publisher
+  under `publishers` and its frames under `boards` (source id `02:44:53:41:00:00`).
+- **Tuning:** `python3 -m live_analysis.record --seconds 600 --out feed.bin` on the screen host writes
+  the feed (levels, never audio) to a file; `live_analysis.record.replay` feeds it to the tracker.
+- A crash or a stop of the analysis costs only the derived frames: the relay and the boards' frames
+  are not affected.
+
+### Trust boundary
+
+The cards load `client.js` and `worker.js` from the relay over plain HTTP and run them inside Home
+Assistant's frontend, with the rights of the signed-in user. Whoever can change those files or
+answer on the relay's address can therefore act in Home Assistant as that user. Keep the relay on
+the home's LAN, never reachable from outside, and its files root-owned (`install.sh` puts them in
+`/opt/live-sound` as root; the service runs as an unprivileged dynamic user and cannot write them).

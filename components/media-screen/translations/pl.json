@@ -63,12 +63,18 @@
           "bass": "Bas",
           "band": "Pasmo",
           "tone": "Barwa",
-          "live": "Na żywo"
+          "live": "Na żywo",
+          "modes": "Mody pokoju"
         },
         "mark": {
           "31_hz": "31 Hz",
           "1_khz": "1 kHz",
           "16_khz": "16 kHz"
+        },
+        "modes": {
+          "quiet": "w basie cisza",
+          "third": "bas około {f} Hz",
+          "poor_fit": "model słabo tu pasuje"
         }
       },
       "genres": {
@@ -76,6 +82,61 @@
         "in_all": "gatunki w sumie",
         "all": "Od początku: gatunki {n}, {h} h",
         "other": "Inne ({n})"
+      },
+      "rhythm": {
+        "name": "Rytm"
+      },
+      "spectrum": {
+        "name": "Widmo"
+      },
+      "mood": {
+        "name": "Nastrój",
+        "family": {
+          "electronic": "elektronika",
+          "dance_soul": "dance i soul",
+          "hip_hop": "hip-hop",
+          "rock_metal": "rock i metal",
+          "jazz_blues": "jazz i blues",
+          "classical": "klasyka",
+          "ambient": "ambient",
+          "folk_world": "folk i world",
+          "reggae": "reggae",
+          "pop": "pop"
+        },
+        "unknown_genre": "gatunek nieznany",
+        "energy": "energia",
+        "bpm": "BPM",
+        "of": "z {total}",
+        "position": "pozycja"
+      },
+      "evening": {
+        "name": "Wieczór",
+        "tracks": {
+          "one": "{count} utwór",
+          "few": "{count} utwory",
+          "many": "{count} utworów",
+          "other": "{count} utworu"
+        }
+      },
+      "empty": {
+        "nothing_playing": "Nic nie gra",
+        "no_genres": "Brak godzin słuchania",
+        "no_record": "Nie gra żadna płyta",
+        "no_feed": "Brak dźwięku z mikrofonów",
+        "too_quiet": "Za cicho, by usłyszeć rytm",
+        "searching": "Szukam stałego rytmu",
+        "no_mood_data": "Brak gatunku i pomiaru dla tego albumu",
+        "no_evening": "Dziś wieczorem jeszcze nic nie grało",
+        "spectrum_quiet": "Za cicho, by narysować dźwięk",
+        "no_bass": "Brak płytki basu",
+        "no_analysis": "Brak analizy z hosta ekranu",
+        "boomy_listening": "Słucham basu"
+      },
+      "boomy": {
+        "name": "Dudniące nuty",
+        "notes": "C Cis D Dis E F Fis G Gis A B H",
+        "track": "W tym utworze: {notes}",
+        "track_none": "W tym utworze nic nie dudni"
       }
     },
     "side_minutes": "{n} min tej strony",

@@ -65,6 +65,10 @@ export const SOUND = {
   // Live (Amendment 11): the room model's bass as dots, the speakers' lobes and the sensors' rings,
   // in a host's colours (lib/live.js); `ramp` is unused, kept so a scale table can still be built.
   live: { weights: ZERO, lo: 30, hi: 100, unit: "dB", live: true, ramp: HEARING },
+  // The room's modes (SPEC-087): computed from the plan, driven by the boards, in one of three looks
+  // (lib/modes-looks.js). Host-only: a host sets it with `sound_map`; the card's map buttons do not
+  // offer it (MAPS.media leaves it out).
+  modes: { weights: ZERO, lo: 30, hi: 100, unit: "dB", modes: true, hostOnly: true },
 };
 
 // The Tone map's three groups as band weights (dB): bass to 160 Hz, mids to 2 kHz, treble above.
@@ -142,9 +146,13 @@ const FRESH_MS = 5000;     // a board reports about ten times a second; older th
 
 // A sensor's spectrum in dB SPL (a silent band −∞: energy 0), whether its offset was measured and
 // whether the reading is fresh; null when the state is not 31 numbers.
-export function readSensor(hass, sensor, nowMs = Date.now()) {
+// With `frame` ({bands: dBFS, flags}, the live feed's newest for this board, SPEC-084) the bands come
+// from it instead of the state: the same offsets apply (parity, the map must not jump between the feed
+// and Home Assistant), skipped when the board says it applied them itself (flags bit 1). The state
+// still names the calibration, the left-out switch and what the legend says. `feed` says which it was.
+export function readSensor(hass, sensor, nowMs = Date.now(), frame = null) {
   const state = hass.states?.[sensor.spectrum];
-  const bands = parseSpectrum(state?.state);
+  const bands = frame ? frame.bands : parseSpectrum(state?.state);
   if (!bands) return null;
   const st = sensor.offset && hass.states?.[sensor.offset];
   const v = Number.parseFloat(st?.state);
@@ -159,9 +167,10 @@ export function readSensor(hass, sensor, nowMs = Date.now()) {
   const bandOffsets = perBand.length === 31 && perBand.every(Number.isFinite) ? perBand : null;
   // Left out of the maps by hand (audio-sensor's switch, on the offset sensor).
   const leftOut = String(st?.attributes?.left_out).toLowerCase() === "true";
-  const at = Date.parse(state.last_reported ?? state.last_updated);
-  return { bands: bands.map((b, i) => (b <= SILENT_DBFS ? Number.NEGATIVE_INFINITY : b + offset + (bandOffsets?.[i] ?? 0))), calibrated, leftOut,
-    fresh: nowMs - at < FRESH_MS };
+  const at = state ? Date.parse(state.last_reported ?? state.last_updated) : NaN;
+  const applied = frame ? (frame.flags & 2) !== 0 : false;
+  return { bands: Array.from(bands, (b, i) => (b <= SILENT_DBFS ? Number.NEGATIVE_INFINITY : applied ? b : b + offset + (bandOffsets?.[i] ?? 0))), calibrated, leftOut,
+    fresh: frame ? true : nowMs - at < FRESH_MS, feed: !!frame };
 }
 
 // The last windowMs of a sensor's spectrum as a time-weighted energy mean: each sample counts for

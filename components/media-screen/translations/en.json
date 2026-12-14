@@ -63,12 +63,18 @@
           "bass": "Bass",
           "band": "Band",
           "tone": "Tone",
-          "live": "Live"
+          "live": "Live",
+          "modes": "Room modes"
         },
         "mark": {
           "31_hz": "31 Hz",
           "1_khz": "1 kHz",
           "16_khz": "16 kHz"
+        },
+        "modes": {
+          "quiet": "the bass is quiet",
+          "third": "bass around {f} Hz",
+          "poor_fit": "the model fits poorly here"
         }
       },
       "genres": {
@@ -76,6 +82,61 @@
         "in_all": "genres in all",
         "all": "All time: {n} genres, {h} h",
         "other": "Other ({n})"
+      },
+      "rhythm": {
+        "name": "Rhythm"
+      },
+      "spectrum": {
+        "name": "Spectrum"
+      },
+      "mood": {
+        "name": "Mood",
+        "family": {
+          "electronic": "electronic",
+          "dance_soul": "dance & soul",
+          "hip_hop": "hip hop",
+          "rock_metal": "rock & metal",
+          "jazz_blues": "jazz & blues",
+          "classical": "classical",
+          "ambient": "ambient",
+          "folk_world": "folk & world",
+          "reggae": "reggae",
+          "pop": "pop"
+        },
+        "unknown_genre": "unknown genre",
+        "energy": "energy",
+        "bpm": "BPM",
+        "of": "of {total}",
+        "position": "position"
+      },
+      "evening": {
+        "name": "Evening",
+        "tracks": {
+          "one": "{count} track",
+          "few": "{count} tracks",
+          "many": "{count} tracks",
+          "other": "{count} tracks"
+        }
+      },
+      "empty": {
+        "nothing_playing": "Nothing is playing",
+        "no_genres": "No listening hours yet",
+        "no_record": "No record is playing",
+        "no_feed": "No live sound from the microphones",
+        "too_quiet": "Too quiet to hear the beat",
+        "searching": "Listening for a steady beat",
+        "no_mood_data": "No genre and no measurement for this album",
+        "no_evening": "Nothing played this evening yet",
+        "spectrum_quiet": "Too quiet to draw the sound",
+        "no_bass": "No bass board",
+        "no_analysis": "No analysis from the screen host",
+        "boomy_listening": "Listening for the bass"
+      },
+      "boomy": {
+        "name": "Boomy notes",
+        "notes": "C C♯ D D♯ E F F♯ G G♯ A A♯ B",
+        "track": "In this track: {notes}",
+        "track_none": "Nothing booms in this track"
       }
     },
     "side_minutes": "{n} min into the side",

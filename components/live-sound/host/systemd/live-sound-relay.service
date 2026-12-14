@@ -1,0 +1,18 @@
+# The live-sound relay: the gateway's USB records to the cards' WebSocket (SPEC-084 section 4).
+[Unit]
+Description=Live sound relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+SupplementaryGroups=dialout
+EnvironmentFile=/etc/live-sound/relay.env
+Environment=PYTHONUNBUFFERED=1
+WorkingDirectory=/opt/live-sound
+ExecStart=/usr/bin/python3 -m live_relay --device ${RELAY_DEVICE} --port ${RELAY_PORT}
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
