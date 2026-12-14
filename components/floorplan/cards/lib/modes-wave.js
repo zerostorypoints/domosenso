@@ -13,6 +13,10 @@ const BLOCK_MS = (512 / 48000) * 1000;   // a type-1 frame's onset block (10.7 m
 const BLOCKS = 4, BANDS = 4;
 const GRID_SAMPLES = 1024, RATE = 48000;
 const RING_MS = 150;                     // a board's ring lights up this long
+// Calm on a music screen (the owner, 2026-12-14: every bass rise drew dozens of bright rings at once):
+export const HIT_GAP_MS = 400;           // a new hit at least this long after the last one
+export const MAX_HITS = 3;               // hits kept at once
+export const NEAREST_IMAGES = 2;         // first reflections drawn per speaker: its nearest walls only
 
 /**
  * Onsets of one board's newest type-1 frames: each new frame's band-0 blocks at ONSET_DB or more, after
@@ -78,6 +82,8 @@ export class Waves {
     }
     for (const h of fresh) {
       const hit = this.hits.find((x) => Math.abs(x.firstMs - h.atMs) < MERGE_MS);
+      const last = this.hits.at(-1);
+      if (!hit && last && h.atMs - last.firstMs < HIT_GAP_MS) continue;
       if (hit) {
         if (!hit.heard.has(h.key)) hit.heard.set(h.key, h);
         if (h.atMs < hit.firstMs) { hit.firstMs = h.atMs; hit.first = h; }
@@ -91,12 +97,16 @@ export class Waves {
       const near = Math.min(...this.space.sources.map((s) => dist(s, hit.first.at)), Infinity);
       hit.emitMs = hit.firstMs - (Number.isFinite(near) ? (near / C) * 1000 : 0);
     }
-    const life = this.lifeMs();
-    this.hits = this.hits.filter((h) => nowMs - h.emitMs < life + RING_MS).slice(-8);
+    // Kept for two crossings: the front runs for one, the room rings over the next.
+    const keep = 2 * this.crossMs();
+    this.hits = this.hits.filter((h) => nowMs - h.emitMs < keep + RING_MS).slice(-MAX_HITS);
   }
 
-  /** The front's whole run on screen (ms): out to twice the diagonal at c / SLOW. */
-  lifeMs() { return ((2 * this.space.diag) / (C / SLOW)) * 1000; }
+  /** The front's slowed crossing of the space (ms): its diagonal at c / SLOW. */
+  crossMs() { return (this.space.diag / (C / SLOW)) * 1000; }
+
+  /** The front's whole run on screen (ms): one crossing. */
+  lifeMs() { return this.crossMs(); }
 
   /**
    * What to draw now.
@@ -110,16 +120,16 @@ export class Waves {
     const fronts = [];
     let ring = 0;
     const boards = new Map();
-    const life = this.lifeMs();
+    const life = this.lifeMs(), cross = this.crossMs();
     const T = decayS > 0 ? decayS : 0.4;
     const clocked = (hit) => [...hit.heard.values()].every((h) => h.tsfUs != null);
     for (const hit of this.hits) {
       const shown = nowMs - hit.emitMs;                  // slowed time since the sound left
       if (shown < 0) continue;
       const r = (shown / 1000) * (C / SLOW);
-      if (shown < life) fronts.push({ r, alpha: hit.strength * (1 - shown / life) });
+      if (shown < life) fronts.push({ r, alpha: hit.strength * (1 - shown / life) ** 2 });
       // The room rings once the front has crossed it once (one diagonal), in real time from there.
-      const after = (shown - life / 2) / 1000;
+      const after = (shown - cross) / 1000;
       if (after >= 0) ring = Math.max(ring, hit.strength * 10 ** ((-3 * after) / T));
       // Each board lights when the front reaches it: measured (several clocked boards) or modelled.
       const several = hit.heard.size > 1 && clocked(hit);
@@ -144,11 +154,13 @@ export class Waves {
  * The first reflections' sources: each speaker mirrored across each edge of the space's outlines.
  * @param {[number, number][]} sources
  * @param {[number, number][][]} shapes
+ * @param {number} [nearest] per speaker, only the images of its this many nearest walls
  * @returns {[number, number][]}
  */
-export function imageSources(sources, shapes) {
+export function imageSources(sources, shapes, nearest = Infinity) {
   const out = [];
   for (const s of sources) {
+    const mine = [];
     for (const poly of shapes) {
       for (let i = 0; i < poly.length; i++) {
         const a = poly[i], b = poly[(i + 1) % poly.length];
@@ -157,9 +169,11 @@ export function imageSources(sources, shapes) {
         if (!(L2 > 0)) continue;
         const t = ((s[0] - a[0]) * dx + (s[1] - a[1]) * dy) / L2;
         const px = a[0] + t * dx, py = a[1] + t * dy;
-        out.push([2 * px - s[0], 2 * py - s[1]]);
+        mine.push([2 * px - s[0], 2 * py - s[1]]);
       }
     }
+    mine.sort((p, q) => dist(p, s) - dist(q, s));
+    out.push(...mine.slice(0, nearest));
   }
   return out;
 }

@@ -134,10 +134,13 @@ second; with reduced motion `relief` is drawn at most once a second and the othe
     age, minus the block's place in the frame. The sound left the speakers earlier by the distance from
     the nearest speaker to the first board that heard it, over c (343 m/s).
   - **The front, slowed 25 times:** from each of the space's speakers, a ring of the accent runs out at
-    c/25. A room's 20 ms crossing becomes about half a second. Its first reflection off each wall comes
-    from the speaker's image across that wall, as a ring of its own. This is exact for a convex space
-    and approximate otherwise. The fronts fade with distance and are gone after twice the space's
-    diagonal.
+    c/25. A room's 20 ms crossing becomes about half a second. Its first reflections come from the
+    speaker's images across its two nearest walls, each a ring of its own, fainter than the direct
+    ring. This is exact for a convex space and approximate otherwise. The fronts fade with distance
+    and are gone after one crossing of the space's diagonal.
+  - **Calm** (the owner, 2026-12-14: the first version strobed): a new hit at least 400 ms after the
+    last, at most 3 hits at once, thin rings (5 cm direct, 3.5 cm reflections) at 70 % and 30 % of
+    the hit's strength.
   - **Then the room rings:** after the front, the lead's level map brightens by the hit's strength and
     fades over the lead's decay (T60: −60 dB). The decay is measured where a board measured it
     (type 3, the reverberation sensors), estimated otherwise. It runs in real time.
