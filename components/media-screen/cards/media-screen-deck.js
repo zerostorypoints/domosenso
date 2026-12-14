@@ -32,6 +32,7 @@ import { logoFor, sourceName, macOf, deviceIdOfMac } from "./lib/source.js";
 import { SideTimer } from "./lib/vinyl.js";
 import { genreTotals } from "./lib/genres.js";
 import { genresFromSensor } from "./lib/mood.js";
+import { addPoint, mergePoints, pointsFromHistory } from "./lib/trace.js";
 import { eveningBands, eveningDate } from "./lib/evening.js";
 import { VIEWS, availableViews, offeredViews, emptyReason, chooseView, stepView, idleRotation } from "./lib/rotation.js";
 import { weekStart, sumChange, evenings } from "./lib/week.js";
@@ -53,6 +54,8 @@ const MODES_LOOKS = { Relief: "relief", Water: "water", Wind: "wind" };
 const OCTAVE_HZ = { "31.5 Hz": 31.5, "63 Hz": 63, "125 Hz": 125, "250 Hz": 250, "500 Hz": 500, "1 kHz": 1000, "2 kHz": 2000, "4 kHz": 4000, "8 kHz": 8000, "16 kHz": 16000 };
 const MAP_FLAG = "input_boolean.audio_sensor_map_watching";
 const FIGURES_MS = 15 * 60000;
+// SPEC-086 Amendment 1: a track that began this much before the deck saw it is read back from the history.
+const HISTORY_GAP_MS = 15000;
 /** The floor plan card is loaded and takes a host's sound map (SPEC-028 Amendment 10). */
 const soundMapReady = () => Array.isArray(globalThis.customElements?.get("floorplan-card")?.soundKeys);
 const OPTION_OF = Object.fromEntries(Object.entries(VIEW_OPTIONS).map(([k, v]) => [v, k]));
@@ -283,10 +286,56 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     const key = `${tr.title}\u0000${tr.artist}`;
     if (!tr.playing || this._moodLast?.key !== key) this._moodLast = { key, energy: null, brightness: null };
     if (energyPct !== null) this._moodLast = { key, energy: energyPct / 100, brightness: Number.isFinite(b) ? b : null };
+    const a = tr.player.attributes || {}, pos = Number(a.media_position), at = Date.parse(a.media_position_updated_at);
+    const duration = Number(tr.duration) > 0 ? Number(tr.duration) : null;
     return {
       genres: tr.playing ? genresFromSensor(this._state(`sensor.${c.prefix}_genre`), tr.album) : [],
       energy: this._moodLast.energy, brightness: this._moodLast.brightness,
+      track: { title: tr.title, artist: tr.artist },
+      position: tr.playing && Number.isFinite(pos) ? { pos, at: Number.isFinite(at) ? at : null, playing: tr.player.state === "playing", duration } : null,
+      trace: this._moodTrace(tr, key, duration),
     };
+  }
+
+  // SPEC-086 Amendment 1: the playing track's energy as points, one per change of the energy sensor
+  // while it plays (at most 400), kept per track (title, artist). The track's start is the player's
+  // position counted back; a track that began before the deck knew it (the deck started, or missed its
+  // start) is read back from Home Assistant's history once, from that start.
+  _moodTrace(tr, key, durationS) {
+    const c = this._cfg, a = tr.player.attributes || {}, now = Date.now();
+    if (this._trace?.key !== key) this._trace = { key, points: [], seenAt: now, startMs: null, fetched: false, sig: null };
+    const T = this._trace, playing = tr.player.state === "playing";
+    const pos = Number(a.media_position), at = Date.parse(a.media_position_updated_at);
+    // only while playing: a paused player's position stands still while its clock runs on
+    if (playing && Number.isFinite(pos) && Number.isFinite(at)) T.startMs = at - pos * 1000;
+    const s = this._state(c.energy_sensor);
+    if (s && playing) {
+      const stamp = s.last_updated ?? s.last_changed, sig = `${stamp}|${s.state}`;
+      if (sig !== T.sig) {
+        T.sig = sig;
+        const t = Number.isFinite(Date.parse(stamp)) ? Date.parse(stamp) : now, v = Number.parseFloat(s.state);
+        // a reading from before the track began belongs to the one before it
+        if (Number.isFinite(v) && (T.startMs === null || t >= T.startMs - 1000)) T.points = addPoint(T.points, t, v / 100);
+      }
+    }
+    if (!T.fetched && playing && c.energy_sensor && T.startMs !== null && T.startMs < T.seenAt - HISTORY_GAP_MS && this._hass?.callApi) {
+      T.fetched = true;
+      this._loadTrace(T);
+    }
+    return { points: T.points, startMs: T.startMs, durationS };
+  }
+
+  async _loadTrace(T) {
+    const from = T.startMs;
+    try {
+      const rows = await this._hass.callApi("GET",
+        `history/period/${encodeURIComponent(new Date(from).toISOString())}?filter_entity_id=${this._cfg.energy_sensor}&minimal_response&no_attributes`);
+      if (this._trace !== T) return;
+      // the start known now (a position sent late with a new title moves it): nothing from before it
+      const start = T.startMs ?? from;
+      const merged = mergePoints(T.points, pointsFromHistory(rows, start).filter((p) => p.t >= start - 1000));
+      if (merged !== T.points) { T.points = merged; this._update(); }
+    } catch (err) { /* no history: the line starts from what the deck saw */ }
   }
 
   _feedStatus() { try { return this._feed?.status() ?? "down"; } catch { return "down"; } }

@@ -99,7 +99,12 @@
           "folk_world": "Folk & Weltmusik",
           "reggae": "Reggae",
           "pop": "Pop"
-        }
+        },
+        "unknown_genre": "Genre unbekannt",
+        "energy": "Energie",
+        "bpm": "BPM",
+        "of": "von {total}",
+        "position": "Position"
       },
       "evening": {
         "name": "Abend",

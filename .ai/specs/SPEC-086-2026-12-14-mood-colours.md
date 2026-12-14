@@ -320,3 +320,30 @@ carried too little. Replaces §4's Left and Right; the rest of §4 stands.
 - **Energy (§1) retuned** on a 10-minute recording of the room (`record`, levels only), because the
   prototype's first readings sat in 45–62 %: activity saturated, loudness and brightness near 0. The
   new constants replace §1's and are listed in the Implementation notes with the recording's ranges.
+
+### Implementation notes (Amendment 1, media-screen)
+
+- The trace's arithmetic is `cards/lib/trace.js` (points, history, layout, path, aura centre), pure
+  and tested; the view only places it.
+- The line is an SVG path in a `viewBox` of the slot's 800 × 480 design px, a Catmull-Rom curve as
+  cubic Béziers with its controls clamped to the slot; one point draws a dot. Its colour is the CSS
+  `--mood` on the gradient's stops (crossfading over 4 s), so a colour change needs no redraw.
+- "A thin baseline in the third ink at 30 %" is read as a 2 px line along the slot's foot (energy 0)
+  at 30 % opacity, as in sketch B.
+- Without a duration the window is the track's first 6 minutes while it is younger (the line grows
+  from the left), then the 6 minutes up to the newest point (the newest point at the right edge).
+- The aura's 360 px slot is kept whole on the screen: its centre is clamped to 180 px inside
+  1920 × 720, so at energy 1 or 0, or at the slot's right end, it sits a little off the line's end.
+  It glides to a new end over 1 s (no glide with reduced motion). The trace is drawn over the aura.
+- Points are kept one per second (the newer reading wins); a point's time is the sensor's
+  `last_updated`; a reading from before the track's start (the previous track's) is not taken.
+- The track's start is `media_position_updated_at − media_position`, taken only while playing. The
+  history is read when that start lies more than 15 s before the deck first saw the track, once per
+  track (`history/period/<start>?filter_entity_id=<energy_sensor>&minimal_response&no_attributes`);
+  the state at the start counts from the start; points before the start known at the answer are
+  dropped (a position sent late with a new title).
+- The genres line drops a genre equal (case ignored) to the family's English or shown name; the
+  energy figure reads "62 %"; the position's label is "of 6:12", or "position" without a duration;
+  the position stops at the duration. New keys `card.views.mood.{unknown_genre, energy, bpm, of,
+  position}` in en, de, pl.
+- The left column starts at y 120 (the trace's top); the figures are three equal columns.
