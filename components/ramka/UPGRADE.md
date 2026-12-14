@@ -10,7 +10,8 @@ Assistant's receipt: up to five seconds on a Frame tablet, longer while Home Ass
 the sound already off, so it took a second tap to believe it. Inside Frame the card now also reads the
 receipt one second after the tap instead of at its next five-second poll. A browser acknowledgement
 that Home Assistant refuses brings the alarm back; a later run of the same timer rings as before.
-Another screen showing the same alarm still closes when it reads the receipt.
+The alarm and the tile on one screen close together; another screen showing the same alarm still
+closes when it reads the receipt.
 
 Nothing to do after `update`: no new entity, input or resource.
 
