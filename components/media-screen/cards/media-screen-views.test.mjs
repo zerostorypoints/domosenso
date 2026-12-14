@@ -223,3 +223,89 @@ test("the room's level in dB on the list's top line, with or without a list; non
   off.innerHTML = modesPanel({ ...THIRDS, top: [] }, "en", ".", 250, NaN);
   assert.equal(off.querySelector(".active"), null);
 });
+
+// ---- SPEC-085 §7: the Rhythm view ------------------------------------------------------------------
+
+import { RhythmView } from "./media-screen-views.js";
+
+const R_MAC = "aa:bb:cc:dd:ee:01";
+function rhythmDeck(rhythm, over = {}) {
+  const feed = { rhythm: () => rhythm.value, latest: () => null, status: () => "live" };
+  return { _geo: { height: 720, width: 1920 }, _cfg: { prefix: "ms", ...over }, _feed: feed, _t: (k) => k, _rhythmBoards: () => [R_MAC] };
+}
+const RHYTHMS = {
+  none: null,
+  searching: { bpm: 117.6, confidence: 0.3, state: "searching", periodMs: 510, nextBeatAt: 1000, beatIndex: 0, ageMs: 20 },
+  locked: { bpm: 118.4, confidence: 0.9, state: "locked", periodMs: 60000 / 118.4, nextBeatAt: 1000, beatIndex: 4, ageMs: 20 },
+};
+// Every element's tag, classes (minus the state's) and inline style but the bar's width: the slots.
+const skeleton = (el) => [...el.querySelectorAll("*")].map((n) => `${n.tagName}.${[...n.classList].filter((c) => !["none", "searching", "locked", "held"].includes(c)).join(".")}`
+  + (n.matches(".conf b") ? "" : `[${n.getAttribute("style") ?? ""}]`)).join(" ");
+
+test("rhythm: the slots stay the same through no music, searching and locked; the number, its dimming and the bar change", () => {
+  const box = { value: null }, view = new RhythmView(rhythmDeck(box));
+  const seen = {};
+  for (const [state, r] of Object.entries(RHYTHMS)) {
+    box.value = r; view.frame(0, 1000);
+    seen[state] = { skeleton: skeleton(view.el), v: view.el.querySelector(".bpm .v").textContent,
+      cls: view.el.querySelector(".tempo").className, bar: view.el.querySelector(".conf b").style.width };
+  }
+  assert.equal(seen.none.skeleton, seen.searching.skeleton);
+  assert.equal(seen.searching.skeleton, seen.locked.skeleton);
+  assert.deepEqual([seen.none.v, seen.searching.v, seen.locked.v], ["—", "118", "118"], "the number alone, rounded; no music a dash");
+  assert.deepEqual([seen.none.cls, seen.searching.cls, seen.locked.cls], ["tempo none", "tempo searching", "tempo locked"]);
+  assert.deepEqual([seen.none.bar, seen.searching.bar, seen.locked.bar], ["0%", "30%", "90%"]);
+  assert.equal(view.el.querySelector(".bpm small").textContent, "BPM");
+});
+
+test("rhythm: the number is 200 px at 720 px high, the wheel 560 px; searching dims the number, locked fills the bar in the accent", () => {
+  const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
+  assert.match(css, /\.rhythm \.bpm \.v \{[^}]*font-size: 200px/);
+  assert.match(css, /\.rhythm \.wheel \{[^}]*width: 560px; height: 560px/);
+  assert.match(css, /\.rhythm \.tempo\.searching \.v \{ color: var\(--ink3\); \}/);
+  assert.match(css, /\.rhythm \.tempo\.locked \.conf b, \.rhythm \.tempo\.held \.conf b \{ background: var\(--tint\); \}/);
+});
+
+test("rhythm: the hand turns with the beats and the passed tick lights; display_lag_ms draws it early", () => {
+  const box = { value: RHYTHMS.locked }, view = new RhythmView(rhythmDeck(box));
+  view.frame(0, 1000);
+  assert.equal(view.drawn.lit, 0, "beat 4 starts a bar: tick 0");
+  assert.equal(view.drawn.hand, 0);
+  view.frame(0, 1000 + 200);
+  assert.equal(view.drawn.lit, -1, "120 ms later it is out");
+  const early = new RhythmView(rhythmDeck(box, { display_lag_ms: 50 }));
+  early.frame(0, 1000 - 40);
+  assert.equal(early.drawn.lit, 0, "a 50 ms lag: the beat shows 50 ms before its time");
+});
+
+test("rhythm: at most three flashes a second at 200 BPM", () => {
+  const box = { value: { bpm: 200, confidence: 0.9, state: "locked", periodMs: 300, nextBeatAt: 1000, beatIndex: 0, ageMs: 10 } };
+  const view = new RhythmView(rhythmDeck(box));
+  const at = []; let was = -1;
+  for (let t = 1000; t < 4000; t += 1000 / 60) {
+    view.frame(1 / 60, t);
+    if (view.drawn.lit !== -1 && view.drawn.lit !== was) at.push(t);
+    was = view.drawn.lit;
+  }
+  const most = Math.max(...at.map((t0) => at.filter((t) => t >= t0 && t < t0 + 1000).length));
+  assert.ok(most <= 3, `${most} flashes within one second`);
+  assert.ok(at.length >= 4, "still pulsing");
+});
+
+test("rhythm: reduced motion stops the hand and the flashes, the dots stay", () => {
+  const onsets = new Uint8Array(16); onsets[0] = 80; onsets[7] = 120;
+  const box = { value: RHYTHMS.locked }, deck = rhythmDeck(box);
+  let grid = 0;
+  deck._feed.latest = (mac) => (mac === R_MAC ? { grid: grid, ageMs: 10, onsets, bands: Float32Array.from({ length: 31 }, () => -30) } : null);
+  const view = new RhythmView(deck);
+  const prev = globalThis.matchMedia;
+  try {
+    globalThis.matchMedia = (q) => ({ matches: q.includes("reduce") });
+    for (let t = 1000; t < 1100; t += 21) { grid += 2; view.frame(0, t); }
+    assert.equal(view.drawn.hand, null);
+    assert.equal(view.drawn.lit, -1);
+    assert.ok(view.drawn.dots > 0, "the onsets still drawn");
+  } finally { globalThis.matchMedia = prev; }
+  view.frame(0, 1100);
+  assert.notEqual(view.drawn.hand, null, "without it the hand turns");
+});

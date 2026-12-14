@@ -331,3 +331,10 @@ fallback, already consumed by media-screen and floorplan; `input_boolean.audio_s
    still back up when another view holds `fast`; the live feed cannot, but Home-Assistant-driven
    parts of the screen may lag. Measured in phase 2.
 4. (settled: SPEC-082 Amendments 2 and 3, see the header.)
+
+## Amendment 1 (2026-12-14): derived frames from a host analysis
+
+Approved with SPEC-085 (the owner, 2026-12-14; agreed by the transport's session). The relay gains
+`/publish` (loopback peers only) for derived frame types **16–31**, which a board never sends; their
+age comes from the gateway's clock line; the client decodes them and `status()` keeps counting the
+boards' frames only. The relay still computes nothing about the music. Details: SPEC-085 §2, §3, §6.

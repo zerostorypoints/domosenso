@@ -168,6 +168,7 @@
         "modes": "Room modes",
         "modes_legend": "the room's own tones, computed from the plan and driven by the audio sensors of the space",
         "modes_loading": "working out the room's tones…",
+        "modes_slow": "× {n} slower",
         "modes_note": "{note} · {f} Hz",
         "modes_third": "bass around {f} Hz",
         "modes_notes": "C C♯ D D♯ E F F♯ G G♯ A A♯ B",

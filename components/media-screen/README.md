@@ -72,6 +72,22 @@ first, six rows at most with the rest as "Other (n)"; how many genres this week 
 time in one line beneath. A new week with nothing yet shows all time. Its switch is
 `input_boolean.<prefix>_view_genres`.
 
+### The Rhythm view (SPEC-085)
+
+With `live_feed` set the deck gains a **Rhythm** view after Sound: on the left the tempo in large type
+(the number alone, "BPM" beside it) and under it one bar of the tracker's confidence, grey while it
+searches and in the accent once locked; searching dims the number, no music shows a dash, and nothing
+moves between these states. On the right the rhythm wheel: one circle is one bar of four beats, a hand
+turns once per bar in time with the predicted beats, the tick it passes lights in the accent for
+120 ms (at most three a second: above 180 BPM every second tick), and every onset of the last four
+bars is a dot at its place in the bar, bass inside, the middle bands between, treble outside, larger
+when stronger, fading with age. A steady groove draws a still figure; a fill or a new groove shows as
+dots off it. The bar's first beat is the lock's first beat (no downbeat detection). The view shows
+only while music plays and live-sound's tempo tracker (its `analysis` service) has been locked or
+held in the last 10 s; its switch is `input_boolean.<prefix>_view_rhythm`. With reduced motion the
+hand and the flashes stop, the dots stay. `display_lag_ms` (default 0) draws each beat that much
+earlier, for a screen that shows late.
+
 ### The Sound map view (SPEC-067 Amendment 2)
 
 With the input `floorplan_area` (the area the screen stands in) the deck gains a **Sound map** view:

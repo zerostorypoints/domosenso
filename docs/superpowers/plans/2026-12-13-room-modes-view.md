@@ -203,6 +203,6 @@
 **Files:** none new; the home's dev render.
 
 - [ ] **Step 1:** `tools/check-all.sh` in the catalog worktree. Expected: every step passes.
-- [ ] **Step 2:** In the home repository: `render floorplan media-screen --catalog-dev /Users/docere/Dev/domosenso/.worktrees/sound-map-live`, `snapshot production`, `deploy production --plan`; show the plan and **wait for the owner's typed go-ahead** before `--apply --allow-dirty --confirm <hash>`, then reload the kiosk and `verify`.
+- [ ] **Step 2:** In the home repository: `render floorplan media-screen --catalog-dev <catalog worktree>`, `snapshot production`, `deploy production --plan`; show the plan and **wait for the owner's typed go-ahead** before `--apply --allow-dirty --confirm <hash>`, then reload the kiosk and `verify`.
 - [ ] **Step 3:** On the media screen's PC: the solver's time (worker message timestamps) and the frame time per look over 60 s (DevTools tunnel, read-only), against the spec's budgets; a night look from the sofa with the owner. Record the numbers in the spec's Tests section as measured.
 - [ ] **Step 4: Commit** the measured numbers.

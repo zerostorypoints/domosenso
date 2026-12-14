@@ -1,5 +1,6 @@
 """HTTP and WebSocket side of the relay (SPEC-084 section 4): /live, /health and the web files."""
 import asyncio
+import ipaddress
 import json
 import mimetypes
 import socket
@@ -13,6 +14,7 @@ from websockets.exceptions import ConnectionClosed
 from websockets.datastructures import Headers
 from websockets.http11 import Response
 
+from .frames import parse
 from .slots import EVENT_QUEUE, Slots, Update
 
 CORS = "Access-Control-Allow-Origin"
@@ -74,6 +76,44 @@ class Client:
             return
 
 
+def _loopback(address) -> bool:
+    """The socket's peer, never a header: /live and /publish share the LAN-facing port (SPEC-085 §2)."""
+    try:
+        host = address[0] if isinstance(address, (tuple, list)) else address
+        ip = ipaddress.ip_address(str(host).split("%", 1)[0])
+    except (ValueError, TypeError, IndexError):
+        return False
+    return ip.is_loopback or (ip.version == 6 and ip.ipv4_mapped is not None and ip.ipv4_mapped.is_loopback)
+
+
+async def publish(ws, slots: Slots) -> None:
+    """One /publish connection: 6-byte source id + a derived frame per message (SPEC-085 §2)."""
+    sources: set[str] = set()
+    try:
+        async for data in ws:
+            if not isinstance(data, (bytes, bytearray)) or len(data) < 6:
+                slots.refused += 1
+                continue
+            frame = parse(bytes(data[6:]), derived=True)
+            if frame is None:
+                slots.refused += 1
+                continue
+            source = ":".join(f"{b:02x}" for b in data[:6])
+            if source not in sources:
+                sources.add(source)
+                slots.publishers[source] = slots.publishers.get(source, 0) + 1
+            slots.put_derived(source, frame)
+    except ConnectionClosed:
+        pass
+    finally:
+        for source in sources:
+            left = slots.publishers.get(source, 1) - 1
+            if left > 0:
+                slots.publishers[source] = left
+            else:
+                slots.publishers.pop(source, None)
+
+
 def _response(status: HTTPStatus, body: bytes, content_type: str) -> Response:
     headers = Headers([("Content-Type", content_type), ("Content-Length", str(len(body))),
                        ("Cache-Control", "no-cache"), ("Connection", "close")])
@@ -85,6 +125,9 @@ async def serve(host: str, port: int, slots: Slots, web_dir: "Path | None" = Non
     root = Path(web_dir if web_dir is not None else WEB_DIR).resolve()
 
     async def handler(ws) -> None:
+        if ws.request.path.split("?", 1)[0] == "/publish":
+            await publish(ws, slots)
+            return
         sock = ws.transport.get_extra_info("socket")
         if sock is not None:
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, SNDBUF)
@@ -104,6 +147,10 @@ async def serve(host: str, port: int, slots: Slots, web_dir: "Path | None" = Non
         path = request.path.split("?", 1)[0]
         if path == "/live":
             return None
+        if path == "/publish":
+            if _loopback(connection.remote_address):
+                return None
+            return _response(HTTPStatus.FORBIDDEN, b"loopback only\n", "text/plain")
         if path == "/health":
             body = json.dumps(slots.health()).encode()
             return _response(HTTPStatus.OK, body, "application/json")

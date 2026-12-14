@@ -168,6 +168,7 @@
         "modes": "Mody pokoju",
         "modes_legend": "własne tony pokoju, policzone z planu i napędzane przez czujniki dźwięku w tej przestrzeni",
         "modes_loading": "liczę tony własne pokoju…",
+        "modes_slow": "× {n} wolniej",
         "modes_note": "{note} · {f} Hz",
         "modes_third": "bas około {f} Hz",
         "modes_notes": "C Cis D Dis E F Fis G Gis A B H",

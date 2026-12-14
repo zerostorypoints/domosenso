@@ -38,6 +38,9 @@
 //   sound_modes_look: relief           # with modes: relief | water | wind
 //   sound_modes_height: 1.0            # with modes: the listening height, m
 //   sound_modes_fmax: 250              # with modes: the highest mode, Hz (100–300)
+//   sound_modes_beat: false            # with modes, relief and the live feed (SPEC-085 §8): the lead's level
+//                                      # brightens on the analysis' predicted beats (at most 8 %)
+//   display_lag_ms: 0                  # the screen's own delay; beats are drawn that much early
 //   (a host changes these with setConfig at any time without the plan reloading; FloorplanCard.soundKeys)
 //   sound_turn: auto                   # a host's only (SPEC-083, the media screen): the shown space turned by
 //                                      # quarter turns, its longer side across, speakers near a short wall
@@ -103,6 +106,8 @@ import { createModesLoader } from "./lib/modes-cache.js";
 import { applyDecays } from "./lib/modes.js";
 import { ModeDrive, fitBass, parseBass, parseDecay, parseReverbBands, roomThirds, thirdOf, mostActive, tickActivity, placeGroups } from "./lib/modes-drive.js";
 import { PALETTES, pickLook, fieldRaster, paintRelief, windState, windStep, paintWind, paintWater, resetWater } from "./lib/modes-looks.js";
+import { Waves, imageSources, SLOW, NEAREST_IMAGES, RING_LIFT, loudness } from "./lib/modes-wave.js";
+import { beatPulse } from "./lib/modes-beat.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
   LINK_COLOURS, setPointMac, suggestions, applySuggestion, lastSeen } from "./lib/traffic.js";
 import { resolveReading, appendSamples, removeSample } from "./lib/survey-api.js";
@@ -269,7 +274,7 @@ function receptionReport(state) {
 // The config keys a host sets while the card is shown (SPEC-028 Amendment 10): a change of these
 // alone takes effect without reloading the plan.
 const SOUND_KEYS = ["sound_map", "sound_octave", "sound_live", "theme", "sound_colors",
-  "sound_modes_look", "sound_modes_height", "sound_modes_fmax", "legend"];
+  "sound_modes_look", "sound_modes_height", "sound_modes_fmax", "sound_modes_beat", "display_lag_ms", "legend"];
 const withoutSound = (config) => JSON.stringify(Object.fromEntries(Object.entries(config ?? {}).filter(([k]) => !SOUND_KEYS.includes(k))));
 
 class FloorplanCard extends HTMLElement {
@@ -1518,6 +1523,11 @@ ${STYLE}
     const t = this._config?.theme;
     if (t === "light" || t === "dark") return t === "dark";
     return !!this._hass?.themes?.darkMode;
+  }
+
+  // Relief's palette: dark on a dark page, light on a light one (the media screen's Light/Dark wins).
+  get _reliefPalette() {
+    return this._dark ? PALETTES.relief : PALETTES.reliefLight;
   }
 
   get _wifiOn() {
@@ -3047,7 +3057,9 @@ ${STYLE}
     const fMax = given(c.sound_modes_fmax) ? Math.min(300, Math.max(100, Number(c.sound_modes_fmax))) : 250;
     const height = given(c.sound_modes_height) && Number(c.sound_modes_height) > 0 ? Number(c.sound_modes_height) : 1.0;
     const look = ["relief", "water", "wind"].includes(c.sound_modes_look) ? c.sound_modes_look : "relief";
-    return { look, fMax, height };
+    const beat = c.sound_modes_beat === true;
+    const lagMs = given(c.display_lag_ms) ? Math.max(0, Number(c.display_lag_ms)) : 0;
+    return { look, fMax, height, beat, lagMs };
   }
 
   // A sound space as the solver reads it: its polygons, the floor's ceiling, its own speakers (with
@@ -3249,6 +3261,16 @@ ${STYLE}
       const raster = fieldRaster(st.room, relief ? out.shape : out.amp, out.sign, { width, height, rotate: false,
         lead: out.held, prevLead: out.prevHeld, mix: Math.min(1, out.since / MODES_FADE_S), fast: relief ? out.amp : undefined,
         scale: st.scale, loud: st.loud, bright: st.bright, dt, groups }, st.reuse);
+      // The measured wave (Amendment 4): relief only, from the live feed's onsets; none without the feed.
+      st.wave = relief ? this._modesWave(room, st, out, now) : null;
+      // Relief's colour over the room: the lead's glow, a hit's ringing and the beat pulse (SPEC-085 §8,
+      // only when the host asks for it), all as loud as the bass is: quiet music leaves the relief calm.
+      if (relief && raster.places?.[0]) {
+        const loud = loudness(out.loudDb);
+        raster.places[0].glow = (raster.places[0].glow ?? 0) * loud;
+        if (st.wave) raster.places[0].ring = RING_LIFT * st.wave.ring * loud;
+        if (opts.beat) raster.places[0].beat = this._modesBeat(now, opts.lagMs, reduce) * loud;
+      }
       st.scale = raster.scale;
       st.loud = raster.loud;
       st.bright = raster.bright;
@@ -3275,6 +3297,43 @@ ${STYLE}
     }
   }
 
+  // What the analysis' next beat adds to relief now: 0 without the feed, its rhythm or a lock.
+  _modesBeat(now, lagMs, reduce) {
+    const feed = this._liveFeed();
+    let r = null;
+    try { r = feed?.rhythm ? feed.rhythm() : null; } catch { r = null; }
+    return beatPulse(r, now, { lagMs, reduce });
+  }
+
+  // The space's hits from its boards' newest type-1 frames (by each board's MAC), and what to draw now.
+  _modesWave(room, st, out, now) {
+    const feed = this._liveFeed();
+    let down = !feed;
+    try { down ||= feed.status() === "down"; } catch { down = true; }
+    if (down || !room.sources?.length) { st.waves = null; return null; }
+    const boards = room.sensors.map((sn) => ({ key: macOf(this._hass, sn.spectrum), at: sn.at })).filter((b) => b.key);
+    if (!boards.length) { st.waves = null; return null; }
+    const sig = JSON.stringify([room.sources, boards]);
+    // A feed that went down dropped the waves: rebuild them even if the signature is unchanged.
+    if (!st.waves || st.wavesSig !== sig) {
+      const pts = room.shapes.flat();
+      const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+      const diag = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) || 1;
+      st.waves = new Waves({ sources: room.sources, boards, diag });
+      st.images = imageSources(room.sources, room.shapes, NEAREST_IMAGES);
+      st.wavesSig = sig;
+    }
+    const frames = new Map();
+    for (const b of boards) {
+      let f = null;
+      try { f = feed.latest(b.key, 1); } catch { f = null; }
+      frames.set(b.key, f);
+    }
+    st.waves.push(frames, now);
+    const lead = out.held >= 0 ? st.room.modes[out.held] : null;
+    return st.waves.frame(now, lead?.decay ?? 0);
+  }
+
   // The look, in device pixels inside the space's clip (the looks' scratch canvases are sized in the
   // pixels they are drawn at), and each board as a ring: no lobes, no dots.
   _modesDraw(ctx, room, st, raster, { s, ox, oy, dpr, dt, now }) {
@@ -3298,18 +3357,64 @@ ${STYLE}
     } else if (st.look === "water" && this._modesWater(ctx, raster, rect, now)) {
       // drawn
     } else {
-      paintRelief(ctx, raster, PALETTES.relief, raster.glow, rect);
+      paintRelief(ctx, raster, this._reliefPalette, raster.glow, rect);
+      if (st.wave?.fronts.length) this._modesFronts(ctx, room, st, { s, ox, oy, dpr });
     }
     ctx.restore();
     ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (ox - this._view.x * s), dpr * (oy - this._view.y * s));
     ctx.strokeStyle = palette.light ?? palette.streak;
     ctx.lineWidth = 2 / s;
+    const lit = st.wave?.boards;
     room.sensors.forEach((sensor, i) => {
       if (!room.frames?.[i]) return;
       ctx.beginPath();
       ctx.arc(sensor.at[0], sensor.at[1], 0.12, 0, 2 * Math.PI);
+      const on = lit?.get(macOf(this._hass, sensor.spectrum)) ?? 0;
+      if (on > 0) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, on * 1.5);
+        ctx.fillStyle = this._reliefPalette.accent;
+        ctx.fill();
+        ctx.restore();
+      }
       ctx.stroke();
     });
+    if (st.wave) this._modesSlowLabel(ctx, room, { s, ox, oy, dpr });
+  }
+
+  // The fronts of the live hits: a thin ring of the accent from each speaker and, fainter, as first
+  // reflections, from each speaker's images across its nearest walls (the space's clip keeps the part
+  // inside it). Thin and pale: on a music screen the wave is a background, not a strobe.
+  _modesFronts(ctx, room, st, { s, ox, oy, dpr }) {
+    ctx.save();
+    ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (ox - this._view.x * s), dpr * (oy - this._view.y * s));
+    ctx.strokeStyle = this._reliefPalette.accent;
+    ctx.lineCap = "round";
+    for (const { r, alpha } of st.wave.fronts) {
+      for (const [pts, a, w] of [[room.sources, alpha * 0.7, 0.05], [st.images ?? [], alpha * 0.3, 0.035]]) {
+        ctx.globalAlpha = Math.min(1, a);
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        for (const [x, y] of pts) { ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, 2 * Math.PI); }
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  // "× 25 slower", fixed under the space's lower left corner while the wave runs: the front is not real
+  // speed.
+  _modesSlowLabel(ctx, room, { s, ox, oy, dpr }) {
+    const pts = room.shapes.flat();
+    const x = Math.min(...pts.map((p) => p[0])), y = Math.max(...pts.map((p) => p[1]));
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 0.75;
+    ctx.fillStyle = this._reliefPalette.accent;
+    ctx.font = `${Math.round(24 * dpr)}px system-ui, sans-serif`;
+    ctx.textBaseline = "top";
+    ctx.fillText(t(this._hass, "card.floorplan.maps.modes_slow", { n: SLOW }), dpr * (ox + (x - this._view.x) * s), dpr * (oy + (y - this._view.y) * s) + 10 * dpr);
+    ctx.restore();
   }
 
   // Water's WebGL canvas, made once; null where the browser has no WebGL (pickLook then draws relief).

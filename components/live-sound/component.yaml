@@ -22,6 +22,7 @@ host:
 
 integrations:
   - {name: esphome, source: core, setup: "adopt the gateway in Home Assistant once flashed (discovery confirmation), with the API key from the home's ESPHome secrets"}
+  - {name: rest, source: core, setup: "nothing: with the input analysis the package reads the analysis service's /analysis (SPEC-085)"}
   - {name: "ESPHome (firmware)", source: firmware, tested: "2026.9.1", setup: "flash the gateway the first time over USB; then OTA. Some XMC-flash modules need a patched bootloader (README.md)"}
 
 # Values the home supplies; they land as substitutions in the gateway's device file (the home's).
@@ -34,6 +35,10 @@ inputs:
     example:
       - {name: Sofa, mac: "aa:bb:cc:dd:ee:10"}
     note: "the boards whose frames the gateway counts; name prefixes their diagnostics, mac is the board's Wi-Fi station MAC. Frames from a board not listed still reach the relay"
+  analysis: {type: bool, default: false, note: "SPEC-085: the analysis service next to the relay (tempo and beat, type 16 on the feed) and sensor.live_sound_tempo; install it on the screen host with sudo ANALYSIS=1 ./install.sh"}
+  analysis_port: {type: int, default: 8125, note: "the analysis service's /analysis port on the screen host (ANALYSIS_PORT in install.sh)"}
+  rhythm_board: {type: mac, default: null, example: "aa:bb:cc:dd:ee:10", note: "the board whose onsets set the tempo (RHYTHM_BOARD in install.sh); none: the service picks the clearest"}
+  screen_host: {type: str, default: null, example: "screen-host.local", note: "with analysis: the screen host's name or address, as Home Assistant reaches it (no scheme, no port)"}
   relay_port: {type: int, default: 8124, note: "the relay's port on the screen host's LAN address: install.sh writes it into /etc/live-sound/relay.env (sudo RELAY_PORT=<port> ./install.sh), and the cards' live_feed URL names it"}
 
 assistant:
@@ -42,7 +47,9 @@ assistant:
   bindings: templates/assistant-bindings.yaml.j2
 
 artifacts:
-  templates: [templates/assistant-bindings.yaml.j2]
+  templates:
+    - templates/assistant-bindings.yaml.j2
+    - templates/package.yaml.j2           # -> packages/live_sound.yaml, only with analysis (SPEC-085 §5); empty otherwise
   esphome:
     packages:                             # remote package, github://zerostorypoints/domosenso/components/live-sound/esphome/live-sound-gateway.yaml@live-sound/<version>
       - {file: esphome/live-sound-gateway.yaml, project: domosenso.live-sound-gateway}
@@ -62,6 +69,7 @@ provides:
     - {id: "sensor.<gw>_<board>_live_rssi", stability: additive-only, note: "dBm, mean over those frames; unknown without frames"}
     - {id: "sensor.<gw>_live_channel", stability: additive-only, note: "the Wi-Fi channel the gateway (and ESP-NOW) is on; unknown while not associated"}
     - {id: "sensor.<gw>_live_bssid", stability: additive-only, note: "the access point the gateway is associated with, lower case; empty while not associated"}
+    - {id: sensor.live_sound_tempo, stability: additive-only, note: "SPEC-085, with analysis: the tempo in BPM while the tracker holds a lock (unknown otherwise); attributes component, confidence (0-1), state (none | searching | locked | held), board (the MAC whose onsets set it)"}
     - {id: "sensor.<gw>_live_drops", stability: additive-only, note: "packets dropped since boot: the ring was full (the host not reading) or a packet over 512 bytes"}
 
 consumes: []

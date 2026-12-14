@@ -4,6 +4,9 @@
 
 export const PALETTES = {
   relief: { ground: "#0D0F10", mid: "#3B4648", light: "#EDE3CC", accent: "#E07A3F" },
+  // Relief on a light page (the owner, 2026-12-14: a black plan on a light screen does not fit): a light
+  // warm ground just under the page, hillshade towards ink, a deeper accent that reads on light.
+  reliefLight: { ground: "#E8E2D6", mid: "#C4BCAD", light: "#5E574C", accent: "#D2581E" },
   water: { deep: "#03161b", light: "#c9fff4", accent: "#f0c27a" },
   wind: { ground: "#0e1116", streak: "#e2e8ee", accent: "#E07A3F" },
 };
@@ -364,7 +367,9 @@ const LEVEL_ALPHA = 0.85;
 function levelPixels(raster, lut, gain, accent, out) {
   const { P, GX, GY, inside, places } = raster;
   const map = places[0]?.map;
-  const a0 = map ? LEVEL_ALPHA * clamp(places[0].glow, 0, 1) : 0;
+  // The room ringing after a measured hit (modes-wave) adds a little to the lead's glow; the beat
+  // pulse (SPEC-085 §8) adds its few percent on top.
+  const a0 = map ? LEVEL_ALPHA * clamp((places[0].glow ?? 0) + (places[0].ring ?? 0) + (places[0].beat ?? 0), 0, 1) : 0;
   const [ar, ag, ab] = accent, top = LUT_SIZE - 1;
   for (let k = 0; k < P.length; k++) {
     const o = k * 4;
