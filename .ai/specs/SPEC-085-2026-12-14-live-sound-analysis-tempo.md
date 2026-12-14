@@ -203,8 +203,9 @@ the state is not 0, and once a second in state 0.
   or `held` in the last 10 s. Not in the idle round.
 - **Left** (fixed slots): the tempo in large type (200 px, the number alone, e.g. `118`), "BPM"
   small beside it as the level view's "dB"; under it one bar of the confidence (no words), drawn in
-  `--ink3` while searching, the accent while locked. Searching: the number dims to `--ink3` and keeps
-  its slot; no music: `—`.
+  the view's orange in every state, and the number in `--ink` in every state (Amendment 1: first
+  drawn dimmed to `--ink3` while searching; the owner found it faded beside the coloured grid and
+  wheel and wanted no transparency); the line under the bar says it is still searching; no music: `—`.
 - **Right: the rhythm wheel** (prior art: Toussaint's rhythm necklaces, *The Geometry of Musical
   Rhythm*; the fixed "now" of the Music Animation Machine). A circle (diameter 560 px) is one bar of
   four beats; a hand turns once per bar, in time with the predicted beats; four beat ticks, the one

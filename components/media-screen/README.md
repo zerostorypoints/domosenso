@@ -75,9 +75,9 @@ time in one line beneath. A new week with nothing yet shows all time. Its switch
 ### The Rhythm view (SPEC-085)
 
 With `live_feed` set the deck gains a **Rhythm** view after Sound: on the left the tempo in large type
-(the number alone, "BPM" beside it) and under it one bar of the tracker's confidence, grey while it
-searches and in the accent once locked; searching dims the number, no music shows a dash, and nothing
-moves between these states. On the right the rhythm wheel: one circle is one bar of four beats, a hand
+(the number alone, "BPM" beside it) and under it one bar of the tracker's confidence in the view's own
+orange; the number and the bar keep their full colour while the tracker searches (a line under the bar
+says so), no music shows a dash, and nothing moves between these states. On the right the rhythm wheel: one circle is one bar of four beats, a hand
 turns once per bar in time with the predicted beats, the tick it passes lights in the accent for
 120 ms (at most three a second: above 180 BPM every second tick), and every onset of the last four
 bars is a dot at its place in the bar, bass inside, the middle bands between, treble outside, larger
