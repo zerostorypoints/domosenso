@@ -217,6 +217,7 @@ def test_rhythm_view_only_with_live_feed(tmp_path):
     plain = render(tmp_path / "a", {"media_player": "media_player.x"})
     pkg = _package(plain)
     assert "Rhythm" not in pkg["input_select"]["media_screen_view"]["options"]
+    assert "Spectrum" not in pkg["input_select"]["media_screen_view"]["options"]
     assert "media_screen_view_rhythm" not in pkg["input_boolean"]
     assert not any("rhythm" in c.get("entity", "") for c in plain["media-screen-settings.en.yaml"]["views"][0]["cards"])
     files = render(tmp_path / "b", {"media_player": "media_player.x", "live_feed": "http://screen.local:8124",
@@ -234,6 +235,10 @@ def test_rhythm_view_only_with_live_feed(tmp_path):
     settings = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
     switches = [e for e in settings if e.startswith("input_boolean.media_screen_view_")]
     assert switches.index("input_boolean.media_screen_view_rhythm") == switches.index("input_boolean.media_screen_view_sound") + 1
+    # SPEC-089: Spectrum right after Rhythm, with the same feed
+    assert switches.index("input_boolean.media_screen_view_spectrum") == switches.index("input_boolean.media_screen_view_rhythm") + 1
+    assert pkg["input_boolean"]["media_screen_view_spectrum"]["name"] == "Media screen spectrum"
+    assert "spectrum" in content["attributes"]["views"]
     card = files["dashboard.en.yaml"]["views"][0]["cards"][0]
     assert card["display_lag_ms"] == 40
     assert "display_lag_ms" not in plain["dashboard.en.yaml"]["views"][0]["cards"][0]
@@ -241,7 +246,7 @@ def test_rhythm_view_only_with_live_feed(tmp_path):
 
 # --- SPEC-086: the mood views (Mood, Evening) --------------------------------------------------------
 
-MOOD_ORDER = ["Now playing", "Lyrics", "Room", "Sound", "Rhythm", "Mood", "Listening", "Evening", "Genres", "Sound map", "Vinyl"]
+MOOD_ORDER = ["Now playing", "Lyrics", "Room", "Sound", "Rhythm", "Spectrum", "Mood", "Listening", "Evening", "Genres", "Sound map", "Vinyl"]
 FULL = {"media_player": "media_player.x", "live_feed": "http://screen.local:8124", "genre_lookup": "musicbrainz",
         "floorplan_area": "living_room"}
 
@@ -273,7 +278,7 @@ def test_mood_views_with_genre_lookup(tmp_path):
     assert pkg["recorder"]["exclude"]["entities"] == ["sensor.media_screen_evening"]
     settings = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
     switches = [e.removeprefix("input_boolean.media_screen_view_") for e in settings if e.startswith("input_boolean.media_screen_view_")]
-    assert switches == ["now_playing", "lyrics", "room", "sound", "rhythm", "mood", "listening", "evening", "genres", "sound_map", "vinyl"]
+    assert switches == ["now_playing", "lyrics", "room", "sound", "rhythm", "spectrum", "mood", "listening", "evening", "genres", "sound_map", "vinyl"]
 
 
 def test_evening_sensor_triggers(tmp_path):
@@ -589,13 +594,13 @@ def test_boomy_view_only_with_boomy_sensor(tmp_path):
     files = render(tmp_path / "b", {**FULL, "boomy_sensor": "sensor.live_sound_boomy_notes"})
     pkg = _package(files)
     options = pkg["input_select"]["media_screen_view"]["options"]
-    assert options == MOOD_ORDER[:5] + ["Boomy notes"] + MOOD_ORDER[5:]
+    assert options == MOOD_ORDER[:6] + ["Boomy notes"] + MOOD_ORDER[6:]
     assert pkg["input_boolean"]["media_screen_view_boomy"]["name"] == "Media screen boomy notes"
     content = next(s for s in _sensors(pkg) if s["unique_id"] == "media_screen_screen_content")
     assert "boomy" in content["attributes"]["views"]
     settings = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
     switches = [e for e in settings if e.startswith("input_boolean.media_screen_view_")]
-    assert switches.index("input_boolean.media_screen_view_boomy") == switches.index("input_boolean.media_screen_view_rhythm") + 1
+    assert switches.index("input_boolean.media_screen_view_boomy") == switches.index("input_boolean.media_screen_view_spectrum") + 1
     assert files["dashboard.en.yaml"]["views"][0]["cards"][0]["boomy_sensor"] == "sensor.live_sound_boomy_notes"
     no_feed = _package(render(tmp_path / "c", {"media_player": "media_player.x", "boomy_sensor": "sensor.b"}))
     assert no_feed["input_select"]["media_screen_view"]["options"][:5] == ["Now playing", "Lyrics", "Room", "Sound", "Boomy notes"]

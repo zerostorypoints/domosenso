@@ -109,14 +109,22 @@ Two views that colour the music. They show with `mood_views` (default on) and ei
 default none). Their switches are `input_boolean.<prefix>_view_mood` and `_view_evening`; **both start
 off** (turn them on on the settings page). A view with nothing to show says why in one line.
 
-**Mood** (after Rhythm): an aura in the 560 px slot, its colour from the album's genre and its light,
-saturation and movement from the room's measured energy; on the left the genre family's name in large
-type, the album's first genre small under it and one bar of the energy. What each source adds: the
+**Mood** (after Rhythm), on a plain black field (white on the light scheme): on the right the playing
+track's energy as a trace, one smoothed line in the mood colour from the track's first second to now
+(the track's duration spans the slot; without one the last 6 minutes), faint at its start, with a
+360 px aura riding its end; on the left the genre family's name in large type ("unknown genre" when
+there is none), the album's genres (the first three, the family's own name left out), the track, and
+three figures: the energy in %, the measured BPM (while the live feed's beat is locked or held) and
+the position in the track. The deck keeps the points per track (each change of the energy sensor while
+it plays, at most 400, each at its position in the track, so a pause does not move it; a replay or a
+seek back starts a new line); a track that began before the screen saw it (the screen just started) is
+read back from Home Assistant's history, so the line starts at the track's start. A quiet passage adds
+no point, and over 30 s of it breaks the line. The view is filled whenever a track with a title plays. What each source adds: the
 **genre** gives the hue (the table below, the first genre that matches, neutral grey-warm without one or until the genre lookup has answered for the playing album);
-the **room energy** gives light, saturation and movement (a beat pulse of 2 % + 4 % of the energy,
-a slow breath, none with reduced motion); the **brightness** of the sound gives the aura's edge
-(a dark, bass-heavy sound is a soft cloud, a bright one has a firm edge). Without a measured energy
-the view uses 0.5. Colours crossfade over 4 s.
+the **room energy** gives light, saturation, the trace and movement (a beat pulse of 2 % + 4 % of
+the energy, a slow breath, none with reduced motion); the **brightness** of the sound gives the aura's
+edge (a dark, bass-heavy sound is a soft cloud, a bright one has a firm edge). Without a measured
+energy the colour uses 0.5 and there is no trace. Colours crossfade over 4 s.
 
 **Evening** (after Listening): the evening's time in large type with the track count beneath, and on
 the right the evening's tracks as vertical bands, oldest left, width by minutes played, each in the

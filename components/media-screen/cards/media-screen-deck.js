@@ -33,10 +33,11 @@ import { logoFor, sourceName, macOf, deviceIdOfMac } from "./lib/source.js";
 import { SideTimer } from "./lib/vinyl.js";
 import { genreTotals } from "./lib/genres.js";
 import { genresFromSensor } from "./lib/mood.js";
+import { addPoint, mergePoints, pointsFromHistory } from "./lib/trace.js";
 import { eveningBands, eveningDate } from "./lib/evening.js";
 import { VIEWS, availableViews, offeredViews, emptyReason, chooseView, stepView, idleRotation } from "./lib/rotation.js";
 import { weekStart, sumChange, evenings } from "./lib/week.js";
-import { viewStyle, modesLead, RoomView, LyricsView, SoundView, ListeningView, GenresView, VinylView, SoundMapView, RhythmView, BoomyView, MoodView, EveningView, drawBands } from "./media-screen-views.js";
+import { viewStyle, modesLead, RoomView, LyricsView, SoundView, ListeningView, GenresView, VinylView, SoundMapView, RhythmView, SpectrumView, BoomyView, MoodView, EveningView, drawBands } from "./media-screen-views.js";
 import { boomyData, LiveBoomy, bassOf } from "./lib/boomy.js";
 import { parseSpectrum } from "./lib/levels.js";
 import { levelFigures, SpectrumWindow, LiveBands } from "./lib/window.js";
@@ -46,7 +47,7 @@ import pl from "../translations/pl.json" with { type: "json" };
 
 const t = createT({ en, de, pl });
 const nextFrame = (cb) => (globalThis.requestAnimationFrame ? globalThis.requestAnimationFrame(cb) : setTimeout(() => cb(performance.now()), 33));
-const VIEW_OPTIONS = { "Now playing": "now_playing", Lyrics: "lyrics", Room: "room", Sound: "sound", Rhythm: "rhythm", "Boomy notes": "boomy", Mood: "mood", Listening: "listening", Evening: "evening", Genres: "genres", "Sound map": "sound_map", Vinyl: "vinyl" };
+const VIEW_OPTIONS = { "Now playing": "now_playing", Lyrics: "lyrics", Room: "room", Sound: "sound", Rhythm: "rhythm", Spectrum: "spectrum", "Boomy notes": "boomy", Mood: "mood", Listening: "listening", Evening: "evening", Genres: "genres", "Sound map": "sound_map", Vinyl: "vinyl" };
 // SPEC-067 Amendment 2: the Sound map's helpers' options (English, the helpers' values) to the floor
 // plan's map ids and octaves in Hz.
 const SOUND_MAP_IDS = { "Sound level": "spl", Loudness: "loudness", "Room effect": "effect", Bass: "bass", Band: "band", Tone: "tone", Live: "live", Modes: "modes" };
@@ -55,6 +56,10 @@ const MODES_LOOKS = { Relief: "relief", Water: "water", Wind: "wind" };
 const OCTAVE_HZ = { "31.5 Hz": 31.5, "63 Hz": 63, "125 Hz": 125, "250 Hz": 250, "500 Hz": 500, "1 kHz": 1000, "2 kHz": 2000, "4 kHz": 4000, "8 kHz": 8000, "16 kHz": 16000 };
 const MAP_FLAG = "input_boolean.audio_sensor_map_watching";
 const FIGURES_MS = 15 * 60000;
+// SPEC-086 Amendment 1: a track that began this much before the deck saw it is read back from the history.
+const HISTORY_GAP_S = 15;
+// A position this far back on the same track is a replay or a seek back: the trace starts again.
+const REWIND_S = 5;
 /** The floor plan card is loaded and takes a host's sound map (SPEC-028 Amendment 10). */
 const soundMapReady = () => Array.isArray(globalThis.customElements?.get("floorplan-card")?.soundKeys);
 const OPTION_OF = Object.fromEntries(Object.entries(VIEW_OPTIONS).map(([k, v]) => [v, k]));
@@ -159,6 +164,8 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     if (c.floorplan_area) this._views.sound_map = new SoundMapView(this);
     // SPEC-085: the Rhythm view reads the live feed's tempo tracker: no feed, no view.
     if (c.live_feed) this._views.rhythm = new RhythmView(this);
+    // SPEC-089: Spectrum, the bar's spectrogram beside Rhythm's column, with the same feed.
+    if (c.live_feed) this._views.spectrum = new SpectrumView(this);
     // SPEC-088: the Boomy notes view reads live-sound's ranking: no sensor named, no view.
     if (c.boomy_sensor) this._views.boomy = new BoomyView(this);
     this._plan = null; this._planKey = null;
@@ -298,9 +305,14 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     const key = `${tr.title}\u0000${tr.artist}`;
     if (!tr.playing || this._moodLast?.key !== key) this._moodLast = { key, energy: null, brightness: null };
     if (energyPct !== null) this._moodLast = { key, energy: energyPct / 100, brightness: Number.isFinite(b) ? b : null };
+    const a = tr.player.attributes || {}, pos = Number(a.media_position), at = Date.parse(a.media_position_updated_at);
+    const duration = Number(tr.duration) > 0 ? Number(tr.duration) : null;
     return {
       genres: tr.playing ? genresFromSensor(this._state(`sensor.${c.prefix}_genre`), tr.album) : [],
       energy: this._moodLast.energy, brightness: this._moodLast.brightness,
+      track: { title: tr.title, artist: tr.artist },
+      position: tr.playing && Number.isFinite(pos) ? { pos, at: Number.isFinite(at) ? at : null, playing: tr.player.state === "playing", duration } : null,
+      trace: this._moodTrace(tr, key, duration),
     };
   }
 
@@ -308,6 +320,55 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
   _boomyNow() {
     this._ctx.boomyLive = !!(this._ctx.playing && this._boomyLive?.read(performance.now()).music);
     return this._ctx.boomyLive;
+  }
+
+  // SPEC-086 Amendment 1: the playing track's energy as points, one per change of the energy sensor
+  // while it plays (at most 400), each at its position in the track (seconds), so a pause or a seek
+  // does not move it. Kept per track (title, artist); a fresh trace when the player goes idle or off or
+  // the position goes back more than 5 s (a replay, a seek back). A track that began before the deck
+  // knew it (the deck started, or missed its start) is read back from Home Assistant's history once.
+  _moodTrace(tr, key, durationS) {
+    const c = this._cfg, a = tr.player.attributes || {}, now = Date.now();
+    const playing = tr.player.state === "playing";
+    const pos = Number(a.media_position), at = Date.parse(a.media_position_updated_at);
+    const timed = playing && Number.isFinite(pos) && Number.isFinite(at);
+    // the position now; a paused player's stands still while its clock runs on
+    const posNow = timed ? pos + Math.max(0, now - at) / 1000 : Number.isFinite(pos) ? pos : null;
+    const T0 = this._trace;
+    const back = T0 && posNow !== null && T0.maxPos !== null && posNow < T0.maxPos - REWIND_S;
+    if (!tr.playing || T0?.key !== key || back) this._trace = { key, points: [], firstPos: null, fetched: false, sig: null, maxPos: null };
+    const T = this._trace;
+    if (posNow !== null) T.maxPos = Math.max(T.maxPos ?? 0, posNow);
+    // where the track was when the deck first saw it play: beyond 15 s it began before the deck knew it
+    if (timed && T.firstPos === null) T.firstPos = posNow;
+    const s = this._state(c.energy_sensor);
+    if (s) {
+      const stamp = s.last_updated ?? s.last_changed, sig = `${stamp}|${s.state}`;
+      // a reading seen while paused is used up: it is not placed at the position play resumes from
+      if (sig !== T.sig) {
+        T.sig = sig;
+        const ms = Date.parse(stamp), v = Number.parseFloat(s.state);
+        // the reading's place in the track; one from before the track began is the previous one's (< 0)
+        if (timed && Number.isFinite(v)) T.points = addPoint(T.points, pos + ((Number.isFinite(ms) ? ms : now) - at) / 1000, v / 100);
+      }
+    }
+    if (!T.fetched && timed && c.energy_sensor && T.firstPos > HISTORY_GAP_S && this._hass?.callApi) {
+      T.fetched = true;
+      this._loadTrace(T, at - pos * 1000);
+    }
+    return { points: T.points, durationS };
+  }
+
+  // The history from the track's start (wall time, as known now), its times turned into track positions
+  // by that same start.
+  async _loadTrace(T, startMs) {
+    try {
+      const rows = await this._hass.callApi("GET",
+        `history/period/${encodeURIComponent(new Date(startMs).toISOString())}?filter_entity_id=${this._cfg.energy_sensor}&minimal_response&no_attributes`);
+      if (this._trace !== T) return;
+      const merged = mergePoints(T.points, pointsFromHistory(rows, startMs));
+      if (merged !== T.points) { T.points = merged; this._update(); }
+    } catch (err) { /* no history: the line starts from what the deck saw */ }
   }
 
   _feedStatus() { try { return this._feed?.status() ?? "down"; } catch { return "down"; } }
@@ -382,7 +443,9 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     this._moodView();
     const mood = this._moodData(tr);
     this._ctx.moodSources = !!this._views.mood;
-    this._ctx.mood = mood.genres.length > 0 || mood.energy !== null;
+    // something playing with a title is data: an album MusicBrainz does not know still shows its track,
+    // its figures and its trace (SPEC-086 Amendment 1)
+    this._ctx.mood = mood.genres.length > 0 || mood.energy !== null || (tr.playing && !!tr.title);
     this._eveningView();
     const evening = this._evening(now);
     this._ctx.eveningSource = !!this._views.evening;
@@ -601,6 +664,9 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     this._ctx.feedLive = this._feedStatus() === "live";
     this._ctx.rhythmState = this._rhythmState ?? null;
     if (this._ctx.boomySource) this._ctx.boomy = this._ctx.boomyState === "ready" || this._boomyNow();
+    // SPEC-089 §4: the Spectrum view's "too quiet", from the levels it saw while it showed (the feed is
+    // read only by a view on screen; unknown counts as not quiet)
+    this._ctx.spectrumQuiet = this._views.spectrum?.quiet() ?? false;
     const { rotation, available, offered } = this._turn();
     const period = Math.max(15, this._num(`input_number.${p}_rotation_s`) ?? 45) * 1000;
     const next = chooseView({

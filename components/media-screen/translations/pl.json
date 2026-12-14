@@ -86,6 +86,9 @@
       "rhythm": {
         "name": "Rytm"
       },
+      "spectrum": {
+        "name": "Widmo"
+      },
       "mood": {
         "name": "Nastrój",
         "family": {
@@ -99,7 +102,12 @@
           "folk_world": "folk i world",
           "reggae": "reggae",
           "pop": "pop"
-        }
+        },
+        "unknown_genre": "gatunek nieznany",
+        "energy": "energia",
+        "bpm": "BPM",
+        "of": "z {total}",
+        "position": "pozycja"
       },
       "evening": {
         "name": "Wieczór",
@@ -119,6 +127,7 @@
         "searching": "Szukam stałego rytmu",
         "no_mood_data": "Brak gatunku i pomiaru dla tego albumu",
         "no_evening": "Dziś wieczorem jeszcze nic nie grało",
+        "spectrum_quiet": "Za cicho, by narysować dźwięk",
         "no_bass": "Brak płytki basu",
         "no_analysis": "Brak analizy z hosta ekranu",
         "boomy_listening": "Słucham basu"

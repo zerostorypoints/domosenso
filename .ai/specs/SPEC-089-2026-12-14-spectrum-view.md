@@ -1,0 +1,209 @@
+# SPEC-089: media-screen Spectrum view, the bar's spectrogram
+
+- **Status:** approved 2026-12-14 by the owner, in session.
+- **Source:** a home owner, 2026-12-14, after the Rhythm view went live: "a view in the Rhythm
+  view's template, from the frequency side; at least one variant combined: the rhythm grid on the
+  left, the spectrum in the wheel. One microphone must be enough, no external APIs, the band
+  colours as in Rhythm." Four sketched variants (radial spectrum, spectrogram in clock time,
+  combined, three level rings); the owner picked **the combined one** (sketches in
+  `SPEC-089-assets/`).
+- **Builds on:** SPEC-084 (live frames, the relay, `openLiveFeed`), SPEC-085 and its Amendment 1
+  (the analysis service's tempo, `rhythm()`, the Rhythm view, its grid and empty states), SPEC-067
+  (media-screen views), SPEC-068 (Pocket's view chips).
+
+## Goal
+
+A home with live-sound and the media screen gets a second live view, **Spectrum**: on the left
+exactly the Rhythm view's column (tempo, confidence bar, the bar's 16 × 3 grid); on the right, in
+the same 560 px wheel, a **spectrogram in the bar's time**. The angle is the phase in the bar (the
+hand turns once per bar, as in Rhythm), the radius is the frequency (31 third-octave rings, bass
+inside, treble outside, in the three band colours), the colour's strength is the level. A steady
+groove paints a still figure: the kick's bass at the same four angles, the snare's middle on two
+and four, the hats around the treble rim. A fill, a break or a new track shows as colour off it.
+
+It works with **one** board, and needs no firmware, relay, gateway or analysis-service change: it
+reads the type-1 frames every board already sends and the `rhythm()` the client already has.
+
+Placement test (`docs/PRINCIPLES.md`): (1) Home Assistant has no stream fast enough for a
+spectrogram (SPEC-084's measurements). (2) Any home with live-sound and a media screen can use it
+unchanged: **an additional view in `media-screen`** (SPEC-085's rule: every visualisation of a live
+analysis is a new view, never a change of an existing one).
+
+## Live data: what is there (checked in the code, catalog `claude/rhythm-mood-integration`)
+
+| source | gives | rate | delay to the screen | one board? | used here |
+|---|---|---|---|---|---|
+| type 1 live | 31 third-octave bands 20 Hz–20 kHz, dBFS in 0.5 dB steps; onsets 4 blocks (10.7 ms) × 4 bands | ~23/s per board | ~85 ms window + ~26 ms transit (median, p90 34) | yes | **spectrogram**, grid (via Rhythm's code) |
+| type 2 bass | 205 bins 1.46–300 Hz, magnitude and phase | ~12/s, PDM boards only | as type 1 + grouping ≤ 60 ms | PDM only | no (an ES8311 board lacks it) |
+| type 3 decay | EDT, T20 per octave | events | — | yes | no |
+| type 4 levels | LAeq, LCeq, LCpeak, crest, loudness, L90, hum, clips, `spl_offset`; dB SPL | 1/s | ≤ 1 s | yes | "too quiet" reason |
+| type 16 rhythm (derived) | BPM, confidence, state, next beat on the boards' clock, period, board | on each estimate, ticked 1/s | grid-referred; the beat is predicted ahead | yes | number, bar, hand, angle |
+| `/analysis` JSON | tempo; energy, loudness, activity, brightness 0–1 (SPEC-086, not on this branch) | poll | 10 s window, 5 s smoothing | yes | no (too slow for the wheel) |
+
+Facts that shape the design (verified in code): type-1 bands are **dBFS, not SPL** (header flag
+bit 1, calibrated offsets, is 0 in v1), so the picture is relative, never a dB scale. The client
+keeps only the **newest** frame per (board, type) and arms it once per animation frame: a screen
+under ~23 fps skips frames. `rhythm()` gives `nextBeatAt` in `performance.now()` time and
+`boardMac`, the board the tracker chose.
+
+## Design
+
+```mermaid
+flowchart LR
+  B["one or more audio-sensor boards<br/>type 1: 31 bands + onsets, ~23/s<br/>type 4: levels, 1/s"] -- ESP-NOW --> G[gateway] --> R["relay :8124"]
+  R -- /live --> A["analysis service<br/>tempo tracker"]
+  A -- "/publish: type 16 rhythm" --> R
+  R -- "/live (worker)" --> C["openLiveFeed()<br/>latest(mac,1) · latest(mac,4) · rhythm()"]
+  C --> L["left column (Rhythm's code)<br/>BPM · confidence · 16×3 grid"]
+  C --> S["SpectrumRing (new, lib/spectrum.js)<br/>frame → bar phase → sector × 31 bands"]
+  S --> W["wheel 560 px<br/>31 rings · hand · beat ticks"]
+```
+
+Screen layout (1920 × 720, the Rhythm view's slots, nothing moves between states):
+
+```
+ x=96                         x=736          x=1032                    x=1592
+ ┌──────────────────────────────┐            ┌──────────── 560 ────────────┐  y=80
+ │        124  BPM   (200 px)   │            │   treble rings (4–20 kHz)   │
+ │ ████████████████░░░░ conf    │  y≈330     │   middle rings (160 Hz–3k)  │
+ │ (reason line, empty state)   │            │   bass rings (20–125 Hz)    │
+ │ ■□■□■□■□■□■□■□■□  treble     │  y=532     │   hand: one turn per bar    │
+ │ □□□□■□□□□□□□■□□□  middle     │            │   4 beat ticks              │
+ │ ■□□□■□□□■□□□■□□□  bass       │  y=640     └─────────────────────────────┘  y=640
+ └──────────────────────────────┘
+```
+
+### 1. View
+
+- Id `spectrum`, option "Spectrum" (pl "Widmo", de "Spektrum"), switch
+  `input_boolean.<prefix>_view_spectrum` (on by default), Pocket chip "Spectrum", order right after
+  Rhythm. Not in the idle round (as Rhythm).
+- **Offered** with `live_feed` set (SPEC-085 A1.1). **Filled** while something plays, the feed is
+  `live` and the source board's LAeq (type 4) is at or above 35 dB in the last 3 s. Unlike Rhythm
+  it does **not** need a lock: without one the wheel turns in clock time (§3).
+
+### 2. Left column: the Rhythm view's, shared
+
+- The same tempo number, confidence bar and 16 × 3 grid, the same code (a shared left-column helper
+  factored out of `RhythmView`, not a copy), the same colours and states (A1.2). The two views read
+  the same beat: switching between them keeps the figure's rotation.
+
+### 3. Right: the bar's spectrogram
+
+- **Source board:** `rhythm().boardMac` when the tracker has one; else the first board of
+  `live_feed` whose type 1 is live. One board is enough; the source changes only when its frames go
+  stale (no hopping between boards while one is live).
+- **Rings:** 31, one per third-octave band, from a 70 px hole outwards; three groups with 8 px gaps,
+  in the Rhythm rows' split: **bass** 20–125 Hz (9 rings, orange), **middle** 160 Hz–3.15 kHz
+  (13, green), **treble** 4–20 kHz (9, blue). Band colours of `bandColours()` (`lib/rhythm.js`) for the page (light
+  `#c8560a` `#23864a` `#2a64b0`, dark `#f59a4a` `#5fcf8a` `#6fa6f0`).
+- **Angle:** with `rhythm()` locked or held, a frame is placed at its **bar phase**: its time
+  (`performance.now() − ageMs`, minus the frame's 85 ms window centre) through `barPhase()` of
+  `lib/rhythm.js`. Without a lock (searching, or no analysis service), a fixed period of 2 s per
+  turn (a 120 BPM bar; inference), no beat ticks, the hand still turns.
+- **Sectors:** 64 per turn (four per grid step; at 120 BPM a frame spans ~1.4 sectors). A frame
+  paints the sectors from its start phase to its end phase; a sector a skipped frame left empty
+  takes its neighbour's value (a slow screen draws a coarser picture, never an older one).
+- **Memory:** each (sector, band) keeps `max(new, old × decay)`, decay so a value falls to a quarter
+  over **four bars** (the Rhythm wheel's four bars of dots): the groove builds up, a change fades in
+  within a bar and the old figure fades out over four.
+- **Level → colour:** each ring against its own loudest of the last 10 s (95th percentile of its
+  dBFS), 30 dB below that is nothing, the top is full colour, squared (the grid's contrast rule,
+  A1.2). Per ring, because music's spectrum falls off by 20–30 dB from bass to treble and a common
+  scale would leave the treble blank (inference: tune on recordings). No dB scale is shown: the
+  bands are dBFS, uncalibrated.
+- **Hand and ticks:** as Rhythm: the hand at "now" (with `display_lag_ms`), four beat ticks, the
+  passed one lit 120 ms in the accent, at most 3 flashes a second. The newest painted sector trails
+  the hand by the frame's delay (~110 ms, about 20° at 124 BPM): honest, and the same lag the dots
+  in Rhythm show.
+- **Drawing cost:** the spectrogram lives in an offscreen polar canvas; each animation frame paints
+  only the sectors new frames touched, and the decay is applied as one translucent fill over the
+  buffer once per grid step. Budget: ≤ 4 ms per frame on the media screen's PC (to be measured).
+- **Reduced motion:** no hand, no flashes; sectors keep painting (colour changes, nothing moves).
+
+### 4. Empty state (A1.1's rule)
+
+The frame, the rings' faint tracks and the left column's slots stay; one reason line under the bar:
+
+| reason (en) | pl | when |
+|---|---|---|
+| No live sound from the microphones | Brak dźwięku na żywo z mikrofonów | `status()` not `live` |
+| Nothing is playing | Nic nie gra | the player is idle |
+| Too quiet to draw the sound | Za cicho, żeby narysować dźwięk | LAeq < 35 dB for 3 s (type 4) |
+
+While searching for a beat the view is **filled**: the spectrogram runs in clock time, the number
+shows `—` and the line under the bar says "Listening for a steady beat", as in Rhythm.
+
+## Devices
+
+| role | required | tested | assumed |
+|---|---|---|---|
+| audio-sensor board | one, live frames on (SPEC-084) | — | any board type; type 2 not needed |
+| screen host | live-sound relay; analysis service optional (without it: clock time, no tempo) | — | as SPEC-085 |
+| media screen | SPEC-064's PC | — | 1920 × 720, Chromium kiosk |
+
+## Integrations
+
+None new. No external API.
+
+## Inputs
+
+None new: the view needs `live_feed` (media-screen) and uses `display_lag_ms` if set.
+
+## Provides
+
+- `media-screen`: view id `spectrum` in `input_select.<prefix>_view` and
+  `input_boolean.<prefix>_view_spectrum` (both lists `additive-only` already).
+- No wire format, entity or client API changes.
+
+**Consumes:** `openLiveFeed()` `latest(mac, 1)`, `latest(mac, 4)`, `status()`, `rhythm()`
+(SPEC-084 §5, SPEC-085 §6).
+
+## Artifacts and ownership
+
+| artifact | layer |
+|---|---|
+| `components/media-screen/cards/lib/spectrum.js` (sectors, memory, level scale; no DOM) and tests | managed (installed card) |
+| `SpectrumView` in `media-screen-views.js`; the left column factored out of `RhythmView` | managed |
+| the view option and switch in the package template, translations en/de/pl, Pocket chip name | managed |
+
+## Compatibility
+
+- Additive: a new view, on by default, offered only with `live_feed`; Rhythm's layout and code
+  paths unchanged in behaviour (the left-column refactor is covered by Rhythm's existing tests).
+- `UPGRADE.md` (media-screen): the new view; switch it off with `input_boolean.<prefix>_view_spectrum`.
+
+## Notices
+
+None: the view tells nothing new beyond its empty-state line.
+
+## Tests
+
+- **node --test, `lib/spectrum.js`:** a frame at a known bar phase lands in the right sectors; a
+  skipped frame's sectors take the neighbour; four-bar decay to a quarter; per-ring scale (a ring
+  30 dB under its 10 s peak draws nothing, at the peak full); clock-time fallback without a lock;
+  source board choice (tracker's board, else first live, no hopping).
+- **node --test, views:** `spectrum` offered/filled per §1; the three empty reasons; the left
+  column identical to Rhythm's (same DOM, same states); switching Rhythm ↔ Spectrum keeps slots.
+- **catalog_check**, translations complete; `ha-check` of the package (the new option and switch).
+- **On the screen (prototype, the owner's test instance):** a steady track draws a still figure
+  within two bars after the lock; frame time ≤ 4 ms on the media PC; screenshots light and dark,
+  filled, searching and each empty state (PR evidence).
+
+## Out of scope
+
+- Calibrated dB on the wheel (needs the boards' calibrated type-1 flag; a later firmware change).
+- Type 2's fine bass in the inner rings (only PDM boards send it; a later option).
+- Several boards at once (one ring set per board); a room comparison belongs to its own view.
+- Any change to the firmware, the relay, the gateway or the analysis service.
+
+## Open questions
+
+1. Without a lock: turn in 2 s clock time (spec, inference) or wait still until the lock? The
+   2 s turn keeps the view alive while searching; the figure then drifts.
+2. Per-ring scale vs. one scale per band group: per ring shows every band's rhythm but hides the
+   tonal balance (a bass-heavy track looks like a bright one). Inference: per ring reads better from
+   the sofa; to try both on the screen.
+3. 64 sectors: enough at 60–180 BPM? (At 180 BPM a bar is 1.33 s, ~31 frames: about two sectors a
+   frame; verified by arithmetic only.)
+4. Name: "Spectrum" / "Widmo", or "Sound in time" / "Dźwięk w takcie"?

@@ -16,10 +16,11 @@ WINDOW_S = 10.0                     # the three measures' sliding window
 SMOOTH_S = 5.0                      # time constant of the energy
 FRAME_S = 4 / RATE                  # a type-1 frame's four blocks: the first step of a music start
 W_ACTIVITY, W_LOUDNESS, W_BRIGHTNESS = 0.5, 0.3, 0.2
-LOUD_LO_DB, LOUD_HI_DB = 6.0, 30.0  # LAeq over the background mapped to 0 … 1
-ACTIVE_OVER_MEDIAN_DB = 3.0         # a block is active when its onset strength tops the median by this
-ACTIVE_SHARE_FULL = 0.25            # share of active blocks that counts as 1
-CENTROID_LO_HZ, CENTROID_HI_HZ = 250.0, 4000.0
+LOUD_LO_DB, LOUD_HI_DB = 2.0, 16.0  # LAeq over the background mapped to 0 … 1 (tuned 2026-12-14)
+ACTIVE_OVER_MEDIAN_DB = 6.0         # a block is active when its onset strength tops the median by this
+ACTIVE_SHARE_NONE = 0.08            # share of active blocks that counts as 0 (steady sound has some)
+ACTIVE_SHARE_FULL = 0.20            # share of active blocks that counts as 1
+CENTROID_LO_HZ, CENTROID_HI_HZ = 60.0, 1000.0   # power-weighted centroids sit low: bass carries the power
 BAND_BELOW = 255                    # type 1's "below −127 dBFS" byte, no power to weigh
 # Third-octave centres from 20 Hz: 1 kHz is band 17, ten bands to a decade.
 BAND_LOG_HZ = np.array([3.0 + (i - 17) / 10 for i in range(31)])
@@ -87,7 +88,7 @@ class EnergyMeter:
 
     @staticmethod
     def _brightness_of(body: bytes) -> "float | None":
-        """One frame's centroid, power-weighted on a log-frequency scale, 250 Hz → 0, 4 kHz → 1."""
+        """One frame's centroid, power-weighted on a log-frequency scale, 60 Hz → 0, 1 kHz → 1."""
         db = np.array(bands_dbfs(body))
         if len(db) < 31:
             return None
@@ -109,5 +110,5 @@ class EnergyMeter:
         activity = 0.0
         if len(o):
             share = float(np.mean(o > np.median(o) + ACTIVE_OVER_MEDIAN_DB))
-            activity = _unit(share / ACTIVE_SHARE_FULL)
+            activity = _unit((share - ACTIVE_SHARE_NONE) / (ACTIVE_SHARE_FULL - ACTIVE_SHARE_NONE))
         return loudness, activity, brightness
