@@ -135,10 +135,8 @@
       "boomy": {
         "name": "Dröhnende Töne",
         "notes": "C Cis D Dis E F Fis G Gis A B H",
-        "nothing": "Bisher dröhnt nichts",
-        "week": "Diese Woche: {notes}",
-        "tonight": "Heute Abend: {notes}",
-        "collecting": "Abend: {n} von {of} Minuten"
+        "track": "In diesem Stück: {notes}",
+        "track_none": "In diesem Stück dröhnt nichts"
       }
     },
     "side_minutes": "{n} min in die Seite",

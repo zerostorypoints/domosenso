@@ -135,10 +135,8 @@
       "boomy": {
         "name": "Dudniące nuty",
         "notes": "C Cis D Dis E F Fis G Gis A B H",
-        "nothing": "Jeszcze nic nie dudniło",
-        "week": "W tym tygodniu: {notes}",
-        "tonight": "Dziś wieczorem: {notes}",
-        "collecting": "Wieczór: {n} z {of} minut"
+        "track": "W tym utworze: {notes}",
+        "track_none": "W tym utworze nic nie dudni"
       }
     },
     "side_minutes": "{n} min tej strony",

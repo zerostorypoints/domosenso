@@ -9,8 +9,8 @@
 export const NOTE_LO = 21;              // A0
 export const NOTES = 39;                // A0 … B3
 export const BOOM_DB = 3;               // a note this far over its neighbours booms (the module's rule)
-export const DAYS = 7;
-export const ROWS = 3;
+export const ROWS = 3;                  // the track grid's rows: its top three notes
+export const COLS = 16;                 // and its columns: the track in sixteen parts
 const SHARPS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
 /** The sensor's attributes as the view reads them; state "none" without a sensor or a reading. */
@@ -32,26 +32,12 @@ export function noteLabel(name, names) {
 
 export const midiName = (midi) => `${SHARPS[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
 
-/** The wheel: one spoke per semitone A0…B3, clockwise from the top; `week` and `evening` the levelled
- * dB (null without a value), `booms` when the week (else the evening) names it. */
-export function spokes(d) {
-  const week = d?.week?.levels, eve = d?.evening?.levels;
-  const named = new Set(((d?.week?.ready ? d.week.notes : d?.evening?.notes) ?? []).map((n) => n.midi));
+/** The wheel: one spoke per semitone A0…B3, clockwise from the top, C on the octave ticks. */
+export function spokes() {
   return Array.from({ length: NOTES }, (_, i) => {
     const midi = NOTE_LO + i;
-    const num = (arr) => (Array.isArray(arr) && Number.isFinite(arr[i]) ? arr[i] : null);
-    return { midi, name: midiName(midi), angle: (i / NOTES) * Math.PI * 2, week: num(week), evening: num(eve),
-      booms: named.has(midi), octave: midi % 12 === 0 };
+    return { midi, name: midiName(midi), angle: (i / NOTES) * Math.PI * 2, octave: midi % 12 === 0 };
   });
-}
-
-/** The week's grid: the top three notes (the week's, else the evening's) as rows, the last seven days
- * as columns (oldest first, today last); a cell is on when that note boomed that day. */
-export function gridRows(d) {
-  const notes = ((d?.week?.notes?.length ? d.week.notes : d?.evening?.notes) ?? []).slice(0, ROWS);
-  const daily = (d?.week?.daily ?? []).slice(-DAYS);
-  while (daily.length < DAYS) daily.unshift({ notes: [] });
-  return notes.map((n) => ({ note: n.note, days: daily.map((row) => (row.notes ?? []).includes(n.note)) }));
 }
 
 // ---- Live (the owner, 2026-12-14: "the boomy note live, not a historical span") ---------------------
@@ -108,7 +94,15 @@ export function boomingNotes(lev) {
 /** The live average of one board's bass, frame by frame. `board` picks the board (live-sound's chosen
  * one, from the sensor); without it the first board heard stays. */
 export class LiveBoomy {
-  constructor() { this.power = null; this.at = -Infinity; this.floor = null; this.mac = null; this.leader = null; this.level = -Infinity; }
+  constructor() { this.power = null; this.at = -Infinity; this.floor = null; this.mac = null; this.leader = null; this.level = -Infinity; this.track(null); }
+  /** A new track (its key) starts the track's average over; `slot()` says which sixteenth of the track
+   * plays now (0-15, or null without a duration). */
+  track(key, slot = () => null) {
+    this.slot = slot;
+    if (key === this.key && this.tr) return;
+    this.key = key;
+    this.tr = { sums: new Float64Array(NOTES), n: 0, cols: Array.from({ length: COLS }, () => ({ sums: new Float64Array(NOTES), n: 0 })) };
+  }
   /** A type-2 step: `frames` iterable of [mac, {mag, refDb}]. */
   put(frames, now, board = null) {
     const all = new Map(frames);
@@ -126,6 +120,28 @@ export class LiveBoomy {
     this.floor = this.floor === null ? level : Math.min(level, this.floor + (Number.isFinite(dt) ? FLOOR_RISE_DB * dt / 1000 : 0));
     this.level = level;
     this.at = now;
+    // the track's average: each frame's levelled notes while there is music (the module adds alike)
+    if (level - this.floor >= OVER_FLOOR_DB) {
+      const lev = levelNotes(db), col = this.slot?.();
+      for (let i = 0; i < NOTES; i++) this.tr.sums[i] += lev[i];
+      this.tr.n++;
+      if (Number.isInteger(col) && col >= 0 && col < COLS) {
+        const c = this.tr.cols[col];
+        for (let i = 0; i < NOTES; i++) c.sums[i] += lev[i];
+        c.n++;
+      }
+    }
+  }
+  /** The track so far: `levels` (its mean levelled dB, or null before any music), `booms` (indices,
+   * loudest first), and the grid: its top three notes as rows, a 0-1 value per sixteenth (how far the
+   * note stood over its neighbours there, of 12 dB; null where that part has not played). */
+  trackRead() {
+    const t = this.tr;
+    if (!t.n) return { levels: null, booms: [], rows: [] };
+    const levels = Array.from(t.sums, (v) => v / t.n);
+    const booms = boomingNotes(levels);
+    const rows = booms.slice(0, ROWS).map((index) => ({ index, cells: t.cols.map((c) => (c.n ? Math.max(0, Math.min(1, (c.sums[index] / c.n) / 12)) : null)) }));
+    return { levels, booms, rows };
   }
   /** What the view draws now: `levels` (39 levelled dB, or null), `booms` (indices), the `leader`
    * {index, db} held against small changes (or null), `music`. */
@@ -152,13 +168,4 @@ export function bassOf(view) {
   return { refDb, mag };
 }
 
-/** The line under the bar: what the room has kept booming (the week once ready, else this evening),
- * or how far the evening's count is. {key, vars} for the screen's translations; null for none. */
-export function historyLine(d, names) {
-  const list = (notes) => notes.slice(0, ROWS).map((n) => noteLabel(n.note, names)).join(", ");
-  if (d?.week?.ready && d.week.notes?.length) return { key: "card.views.boomy.week", vars: { notes: list(d.week.notes) } };
-  if (d?.evening?.ready && d.evening.notes?.length) return { key: "card.views.boomy.tonight", vars: { notes: list(d.evening.notes) } };
-  if (d?.state === "ready") return { key: "card.views.boomy.nothing", vars: {} };
-  if (d?.state === "listening") return { key: "card.views.boomy.collecting", vars: { n: Math.floor(d.evening?.minutes ?? 0), of: d.needed ?? 20 } };
-  return null;
-}
+

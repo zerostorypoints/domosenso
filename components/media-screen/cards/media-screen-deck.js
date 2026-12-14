@@ -454,7 +454,17 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     const boomy = boomyData(c.boomy_sensor ? this._state(c.boomy_sensor) : null);
     this._ctx.boomySource = !!this._views.boomy;
     this._ctx.boomyState = boomy.state;
-    this._ctx.boomy = boomy.state === "ready" || this._boomyNow();
+    // the track the live average belongs to, and which sixteenth of it plays (by the player's position)
+    if (this._boomyLive) {
+      const a = tr.player.attributes || {}, dur = Number(tr.duration);
+      this._boomyLive.track(tr.playing ? `${tr.title}\u0000${tr.artist}` : null, () => {
+        const pos = Number(a.media_position), at = Date.parse(a.media_position_updated_at);
+        if (!(dur > 0) || !Number.isFinite(pos)) return null;
+        const now = tr.player.state === "playing" && Number.isFinite(at) ? pos + (Date.now() - at) / 1000 : pos;
+        return Math.max(0, Math.min(15, Math.floor((now / dur) * 16)));
+      });
+    }
+    this._ctx.boomy = this._boomyNow();
     if (tr.playing) this._views.lyrics.load(tr);
     const d = {
       player: tr.player, track: tr.playing ? tr : null, levelDb, side,
@@ -663,7 +673,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     this._ctx.rhythm = this._rhythmRecent();
     this._ctx.feedLive = this._feedStatus() === "live";
     this._ctx.rhythmState = this._rhythmState ?? null;
-    if (this._ctx.boomySource) this._ctx.boomy = this._ctx.boomyState === "ready" || this._boomyNow();
+    if (this._ctx.boomySource) this._ctx.boomy = this._boomyNow();
     // SPEC-089 §4: the Spectrum view's "too quiet", from the levels it saw while it showed (the feed is
     // read only by a view on screen; unknown counts as not quiet)
     this._ctx.spectrumQuiet = this._views.spectrum?.quiet() ?? false;

@@ -126,11 +126,10 @@ test('Mood comes after Rhythm, Spectrum and Boomy notes and before Listening, fi
 test('Boomy notes (SPEC-088): offered with its sensor, filled with live bass, available once ready too; each empty state says why', () => {
   assert.ok(offeredViews({ boomySource: true }, all).includes('boomy'));
   assert.ok(!offeredViews({}, all).includes('boomy'), 'no sensor: no view');
-  assert.ok(availableViews({ playing: false, boomy: true }, all).includes('boomy'), 'a statistic: shown with nothing playing');
   assert.ok(!availableViews({ playing: true, boomy: false }, all).includes('boomy'));
   assert.ok(!availableViews({ boomy: true }, { ...all, boomy: false }).includes('boomy'), 'its switch off');
   assert.equal(emptyReason('boomy', { boomyLive: true }), null, 'live bass: filled');
-  assert.equal(emptyReason('boomy', { boomyState: 'ready' }), 'nothing_playing', 'history alone: says nothing plays');
+  assert.equal(emptyReason('boomy', { boomyState: 'ready' }), 'nothing_playing', 'nothing plays: nothing live');
   assert.equal(emptyReason('boomy', { playing: true, feedLive: false }), 'no_feed');
   assert.equal(emptyReason('boomy', { playing: true, feedLive: true, boomyState: 'no_bass' }), 'no_bass');
   assert.equal(emptyReason('boomy', { playing: true, feedLive: true, boomyState: 'listening' }), 'boomy_listening');

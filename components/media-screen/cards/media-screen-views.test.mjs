@@ -726,21 +726,18 @@ test("spectrum: too quiet after 3 s of LAeq under 35 dB from the board's levels"
   assert.equal(view.quiet(5000), true);
   assert.equal(view.el.querySelector(".spl .v").textContent, "30", "the newest LAeq under the bar");
 });
-// ---- SPEC-088 §3: the Boomy notes view, live ----------------------------------------------------------
+// ---- SPEC-088 §3 and Amendment 1: the Boomy notes view, live, the track as its history --------------
 
 import { BoomyView } from "./media-screen-views.js";
 
-const LEVELS = Array.from({ length: 39 }, (_, i) => (i === 10 ? 6.2 : i === 18 ? 4.1 : 0.5));
-const DAILY = Array.from({ length: 7 }, (_, k) => ({ date: `2026-12-0${k + 1}`, minutes: 40, notes: k % 2 ? [] : ["G1"] }));
-const WEEK = { state: "ready", needed: 20, top: { note: "G1", midi: 31, db: 6.2 },
-  evening: { notes: [{ note: "G1", midi: 31, db: 6.2 }], minutes: 80, tracks: 12, ready: true, levels: LEVELS },
-  week: { notes: [{ note: "G1", midi: 31, db: 6.2 }, { note: "D#2", midi: 39, db: 4.1 }], days: 5, daily: DAILY, ready: true, levels: LEVELS } };
-const LISTENING = { state: "listening", needed: 20, top: null, evening: { notes: [], minutes: 12.4, ready: false, levels: LEVELS }, week: { notes: [], ready: false, daily: [], levels: null } };
-const T_PL = { "card.views.boomy.notes": "C Cis D Dis E F Fis G Gis A B H", "card.views.boomy.week": "W tym tygodniu: {notes}",
-  "card.views.boomy.collecting": "Wieczór: {n} z {of} minut" };
+const T_PL = { "card.views.boomy.notes": "C Cis D Dis E F Fis G Gis A B H", "card.views.boomy.track": "W tym utworze: {notes}",
+  "card.views.boomy.track_none": "W tym utworze nic nie dudni" };
 const liveLevels = (i, db) => Array.from({ length: 39 }, (_, k) => (k === i ? db : 0));
-function boomyDeck(live) {
-  return { _geo: { height: 720, width: 1920 }, _cfg: { prefix: "ms" }, _boomyLive: { read: () => live.value },
+const TRACK = { levels: liveLevels(10, 5), booms: [10, 18], rows: [{ index: 10, cells: Array.from({ length: 16 }, (_, k) => (k < 6 ? 0.5 : null)) }, { index: 18, cells: new Array(16).fill(null) }] };
+const NO_TRACK = { levels: null, booms: [], rows: [] };
+function boomyDeck(live, track = { value: TRACK }) {
+  return { _geo: { height: 720, width: 1920 }, _cfg: { prefix: "ms" },
+    _boomyLive: { read: () => live.value, trackRead: () => track.value, slot: () => 5 },
     _t: (k, v = {}) => (T_PL[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v[n]) };
 }
 const LIVE = {
@@ -749,11 +746,11 @@ const LIVE = {
   gis1: { levels: liveLevels(11, 7.6), booms: [11], leader: { index: 11, db: 7.6 }, music: true },
 };
 
-test("boomy: the slots stay through no feed, quiet and a live note; the note now, its dB and the bar change, the history line stays", () => {
+test("boomy: the slots stay through no feed, quiet and a live note; the note now, its dB and the bar change; the line names the track's notes", () => {
   const live = { value: null }, view = new BoomyView(boomyDeck(live));
   const seen = {};
   for (const [state, r] of Object.entries(LIVE)) {
-    live.value = r; view.update({ boomy: WEEK, track: { title: "x" } });
+    live.value = r; view.update({ track: { title: "x" } });
     seen[state] = { skeleton: skeleton(view.el).replace(/\[--rhythm: [^\]]*\]/g, "[]"), v: view.el.querySelector(".note .v").textContent,
       db: view.el.querySelector(".note small").textContent, bar: view.el.querySelector(".conf b").style.width,
       count: view.el.querySelector(".count").textContent };
@@ -761,18 +758,19 @@ test("boomy: the slots stay through no feed, quiet and a live note; the note now
   assert.equal(new Set(Object.values(seen).map((x) => x.skeleton)).size, 1, "no slot moves");
   assert.deepEqual([seen.none.v, seen.quiet.v, seen.gis1.v], ["—", "—", "Gis1"], "the note now, in the language's spelling");
   assert.deepEqual([seen.gis1.db, seen.gis1.bar, seen.quiet.bar], ["+8 dB", "63%", "0%"], "the bar: how far it stands out, of 12 dB");
-  assert.equal(seen.gis1.count, "W tym tygodniu: G1, Dis2");
-  live.value = LIVE.gis1; view.update({ boomy: LISTENING, track: { title: "x" } });
-  assert.equal(view.el.querySelector(".count").textContent, "Wieczór: 12 z 20 minut");
-  view.update({ boomy: WEEK, track: null });
-  assert.equal(view.el.querySelector(".note .v").textContent, "—", "nothing playing: no note now");
+  assert.equal(seen.gis1.count, "W tym utworze: G1, Dis2");
+  const quietTrack = new BoomyView(boomyDeck({ value: LIVE.gis1 }, { value: { levels: liveLevels(0, 1), booms: [], rows: [] } }));
+  quietTrack.update({ track: { title: "x" } });
+  assert.equal(quietTrack.el.querySelector(".count").textContent, "W tym utworze nic nie dudni");
+  view.update({ track: null });
+  assert.deepEqual([view.el.querySelector(".note .v").textContent, view.el.querySelector(".count").textContent], ["—", ""], "nothing playing: no note, no line");
 });
 
-test("boomy: the wheel draws the live spokes and marks the booming ones; the grid a row per week's note", () => {
-  const live = { value: LIVE.gis1 }, view = new BoomyView(boomyDeck(live));
-  view.update({ boomy: WEEK, track: { title: "x" } });
+test("boomy: the wheel draws the live spokes and marks the booming ones; the grid a row per track note", () => {
+  const live = { value: LIVE.gis1 }, track = { value: TRACK }, view = new BoomyView(boomyDeck(live, track));
+  view.update({ track: { title: "x" } });
   assert.deepEqual([view.drawn.spokes, view.drawn.booms, view.drawn.rows], [39, 1, 2]);
-  live.value = null; view.update({ boomy: LISTENING, track: { title: "x" } });
+  live.value = null; track.value = NO_TRACK; view.update({ track: { title: "x" } });
   assert.deepEqual([view.drawn.spokes, view.drawn.booms, view.drawn.rows], [0, 0, 0]);
 });
 
@@ -783,8 +781,8 @@ test("boomy: the note 200 px, the wheel 560 px on the right, the grid under the 
   assert.match(css, /\.boomy \.grid \{[^}]*left: 96px; top: 532px; width: 640px; height: 108px/);
   assert.match(css, /\.boomy\.empty \.count \{ display: none; \}/);
   assert.ok(css.indexOf(".boomy.empty .why") > css.indexOf(".view.empty .why"), "the view's own rule wins");
-  const view = new BoomyView(boomyDeck({ value: null }));
-  view.update({ boomy: LISTENING });
+  const view = new BoomyView(boomyDeck({ value: null }, { value: NO_TRACK }));
+  view.update({});
   view.empty("Słucham basu");
   assert.equal(view.el.querySelector(".head .why").textContent, "Słucham basu");
 });
