@@ -1,4 +1,4 @@
-// What drives the room's modes (SPEC-083, "The drive"): the boards' third-octaves shared out among
+// What drives the room's modes (SPEC-087, "The drive"): the boards' third-octaves shared out among
 // the modes, or, when the boards send their fine complex bass (type 2, SPEC-082 Amendment 3), a fit
 // of the modes to it. Pure: no DOM, so `node --test` covers it.
 

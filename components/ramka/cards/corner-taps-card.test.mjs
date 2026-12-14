@@ -348,3 +348,199 @@ test("with reload_path a press goes to that path first (a Ramka NG start page), 
     assert.deepEqual(log, [["push", "/ramka-start-en/wall"], ["reload"]]);
   } finally { window.history.pushState = push; delete window.__cornerTapsReloadSeen; }
 });
+
+// ---- The ambient top zone (SPEC-083) ---------------------------------------------------------------
+const ZONE = { entity: MODE, states: ["ambient"] };
+const zoneProp = () => document.documentElement.style.getPropertyValue("--ramka-zone-h");
+const titleEl = () => window.__cornerTapsPage?.title;
+// Home Assistant's chain down to the sections view, each step in the one before's shadow root.
+function fakeView() {
+  const chain = ["home-assistant", "home-assistant-main", "ha-panel-lovelace", "hui-root", "hui-sections-view"];
+  let parent = document.body, view;
+  for (const tag of chain) {
+    const el = document.createElement(tag);
+    parent.append(el);
+    el.attachShadow({ mode: "open" });
+    parent = el.shadowRoot;
+    view = el;
+  }
+  return view;
+}
+const zoneReset = async () => {
+  const { setZone, publishZoneTitle, holdZoneLeft } = await import("./lib/ramka-zone.js");
+  setZone(false);
+  delete window.__ramkaZone;
+  return { publishZoneTitle, holdZoneLeft };
+};
+
+test("the zone exists while its mode holds: --ramka-zone-h on the page, the view marked, in one step", async () => {
+  await zoneReset();
+  const view = fakeView();
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const { card, hass } = makeCard({ padding: 8, zone: ZONE }, "ambient");
+  card.connectedCallback();
+  assert.equal(zoneProp(), "48px");
+  assert.equal(view.hasAttribute("data-ramka-zone"), true);
+  const css = view.shadowRoot.querySelector("#ramka-tight").textContent.replace(/\s+/g, " ");
+  // The top padding follows the property; the gestures section floats out of the grid only in the zone.
+  assert.ok(css.includes(".container { padding: calc(8px + var(--ramka-zone-h, 0px)) 0 8px !important;"), css);
+  assert.ok(css.includes(":host([data-ramka-zone]) .section.ramka-gestures-section { position: absolute; inset: 0 0 auto; height: 0; }"), css);
+  for (const state of ["controls", "calendar", "off"]) {
+    hass.states[MODE] = { state };
+    card.hass = { ...hass };
+    assert.deepEqual([zoneProp(), view.hasAttribute("data-ramka-zone")], ["", false], state);
+  }
+  hass.states[MODE] = { state: "ambient" };
+  card.hass = { ...hass };
+  assert.deepEqual([zoneProp(), view.hasAttribute("data-ramka-zone")], ["48px", true]);
+});
+
+test("without `zone` there is no zone (the preview dashboard, other dashboards): padding as before", async () => {
+  await zoneReset();
+  const view = fakeView();
+  const { card } = makeCard({ padding: 8 }, "ambient");
+  card.connectedCallback();
+  assert.equal(zoneProp(), "");
+  assert.equal(view.hasAttribute("data-ramka-zone"), false);
+  const css = view.shadowRoot.querySelector("#ramka-tight").textContent.replace(/\s+/g, " ");
+  assert.ok(css.includes(".container { padding: 8px 0 !important;"), css);
+  assert.ok(!css.includes("ramka-zone"), css);
+  assert.equal(titleEl(), undefined);
+});
+
+test("the gestures section is marked, outside the card's shadow boundary", async () => {
+  await zoneReset();
+  const section = document.createElement("div");
+  section.className = "section";
+  const viewSection = document.createElement("hui-section");
+  section.append(viewSection);
+  const root = viewSection.attachShadow({ mode: "open" });
+  const { card } = makeCard({ zone: ZONE });
+  root.append(card);
+  document.body.append(section);
+  assert.ok(section.classList.contains("ramka-gestures-section"));
+  assert.ok(!section.classList.contains("ramka-floating-section"));
+});
+
+test("the quiet title: top left of the zone, one line, not interactive; the last card's text", async () => {
+  const { publishZoneTitle, holdZoneLeft } = await zoneReset();
+  const { card, hass } = makeCard({ zone: ZONE }, "ambient");
+  const el = titleEl();
+  assert.ok(el, "drawn by the card, once per page");
+  for (const [k, v] of Object.entries({ position: "fixed", top: "var(--ramka-zone-y, 0px)", left: "calc(var(--ramka-zone-x, 0px) + 16px)",
+    height: "48px", lineHeight: "48px", maxWidth: "calc(var(--ramka-zone-w, 100vw) / 2 - 32px)", pointerEvents: "none", whiteSpace: "nowrap",
+    overflow: "hidden", textOverflow: "ellipsis", fontSize: "18px", zIndex: "7" })) assert.equal(el.style[k], v, k);
+  assert.equal(el.style.display, "none", "no title yet");
+  el.getBoundingClientRect = () => ({ left: 16, right: 220, top: 0, bottom: 48, width: 204, height: 48 });
+  publishZoneTitle("Sunday 13 December <b>x</b>", {});
+  assert.equal(el.textContent, "Sunday 13 December <b>x</b>", "text, never markup");
+  assert.equal(el.style.display, "block");
+  assert.equal(document.documentElement.style.getPropertyValue("--ramka-zone-title-end"), "220px", "where the weather banner starts");
+  // The weather banner shares the left half: the title stays, capped at 40 % of the half.
+  const banner = {};
+  holdZoneLeft(banner, true);
+  assert.equal(el.style.display, "block");
+  assert.equal(el.style.maxWidth, "calc((var(--ramka-zone-w, 100vw) / 2 - 32px) * 0.4)");
+  holdZoneLeft(banner, false);
+  assert.equal(el.style.maxWidth, "calc(var(--ramka-zone-w, 100vw) / 2 - 32px)");
+  // The text is written only when it changes.
+  let writes = 0;
+  let proto = Object.getPrototypeOf(el), desc;
+  while (proto && !(desc = Object.getOwnPropertyDescriptor(proto, "textContent"))) proto = Object.getPrototypeOf(proto);
+  Object.defineProperty(el, "textContent", { configurable: true, get: () => desc.get.call(el), set: (v) => { writes++; desc.set.call(el, v); } });
+  card.hass = { ...hass };
+  window.dispatchEvent(new Event("domosenso-ramka-zone"));
+  assert.equal(writes, 0, "no rewrite of the same text");
+  delete el.textContent;
+  // A notice banner covers the zone: the title hides under it, and comes back after.
+  const { coverZone } = await import("./lib/ramka-zone.js");
+  const notices = {};
+  coverZone(notices, true);
+  assert.equal(el.style.display, "none", "hidden while the notice banner shows");
+  coverZone(notices, false);
+  assert.equal(el.style.display, "block");
+  // No zone (the controls): no title, no title edge.
+  hass.states[MODE] = { state: "controls" };
+  card.hass = { ...hass };
+  assert.equal(el.style.display, "none");
+  assert.equal(document.documentElement.style.getPropertyValue("--ramka-zone-title-end"), "");
+});
+
+test("the zone's box: measured from the view when the zone turns on and on resize, cleared with it", async () => {
+  await zoneReset();
+  const view = fakeView();
+  view.getBoundingClientRect = () => ({ left: 256, top: 56, right: 1100, bottom: 720, width: 844, height: 664 });
+  const root = document.documentElement.style;
+  const { card, hass } = makeCard({ zone: ZONE }, "ambient");
+  try {
+    assert.deepEqual(["x", "y", "w"].map((k) => root.getPropertyValue(`--ramka-zone-${k}`)), ["256px", "56px", "844px"]);
+    let reads = 0;
+    view.getBoundingClientRect = () => { reads++; return { left: 0, top: 0, right: 1100, bottom: 720, width: 1100, height: 720 }; };
+    // The title too: neither its width nor its box is read per hass update (its ResizeObserver does that).
+    const { publishZoneTitle } = await import("./lib/ramka-zone.js");
+    const owner = {};
+    publishZoneTitle("Kitchen", owner);
+    const el = titleEl();
+    el.getBoundingClientRect = () => { reads++; return { left: 272, right: 400, top: 56, bottom: 104, width: 128, height: 48 }; };
+    Object.defineProperty(el, "offsetWidth", { configurable: true, get: () => { reads++; return 128; } });
+    for (let i = 0; i < 5; i++) card.hass = { ...hass };
+    assert.equal(reads, 0, "a hass update reads no layout");
+    publishZoneTitle(null, owner);
+    reads = 0;
+    // A navigation can move the view only vertically (Home Assistant's header appears): placed again.
+    view.getBoundingClientRect = () => ({ left: 256, top: 0, right: 1100, bottom: 720, width: 844, height: 720 });
+    const frames = [];
+    const raf = window.requestAnimationFrame;
+    window.requestAnimationFrame = (cb) => frames.push(cb);
+    try {
+      window.dispatchEvent(new Event("location-changed"));
+      assert.equal(root.getPropertyValue("--ramka-zone-y"), "0px", "re-measured on location-changed");
+      // Home Assistant renders the header after the event: the next frame measures again.
+      view.getBoundingClientRect = () => ({ left: 256, top: 56, right: 1100, bottom: 720, width: 844, height: 664 });
+      frames.splice(0).forEach((cb) => cb());
+      assert.equal(root.getPropertyValue("--ramka-zone-y"), "56px", "and again in the next frame");
+    } finally { window.requestAnimationFrame = raf; }
+    view.getBoundingClientRect = () => { reads++; return { left: 0, top: 0, right: 1100, bottom: 720, width: 1100, height: 720 }; };
+    window.dispatchEvent(new Event("resize"));
+    assert.equal(root.getPropertyValue("--ramka-zone-x"), "0px");
+    hass.states[MODE] = { state: "controls" };
+    card.hass = { ...hass };
+    assert.equal(root.getPropertyValue("--ramka-zone-x"), "");
+  } finally { view.closest?.("home-assistant"); document.querySelector("home-assistant")?.remove(); }
+});
+
+test("a rebuilt card whose config lost zone takes the zone away; zone without padding keeps HA's padding off the zone", async () => {
+  await zoneReset();
+  const view = fakeView();
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const { card } = makeCard({ zone: ZONE }, "ambient");
+    card.connectedCallback();
+    const css = view.shadowRoot.querySelector("#ramka-tight").textContent;
+    assert.match(css, /:host\(\[data-ramka-zone\]\) \.container \{ padding-top: calc\(8px \+ var\(--ramka-zone-h, 0px\)\) !important; \}/);
+    assert.doesNotMatch(css.replace(/:host\(\[data-ramka-zone\]\) \.container/g, ""), /\.container/);
+    assert.equal(zoneProp(), "48px");
+    const { card: rebuilt } = makeCard({}, "ambient");
+    assert.equal(zoneProp(), "", "the property goes");
+    assert.equal(view.hasAttribute("data-ramka-zone"), false, "and the mark");
+    void rebuilt;
+  } finally { mock.timers.reset(); document.querySelector("home-assistant")?.remove(); }
+});
+
+test("leaving the dashboard ends the zone", async () => {
+  await zoneReset();
+  const { card } = makeCard({ zone: ZONE }, "ambient");
+  assert.equal(zoneProp(), "48px");
+  const path = window.location.pathname;
+  window.history.pushState(null, "", "/lovelace/0");
+  window.dispatchEvent(new Event("location-changed"));
+  try {
+    assert.equal(zoneProp(), "");
+    card.hass = { ...card._hass };
+    assert.equal(zoneProp(), "");
+  } finally {
+    window.history.pushState(null, "", path);
+    window.dispatchEvent(new Event("location-changed"));
+  }
+  assert.equal(zoneProp(), "48px");
+});

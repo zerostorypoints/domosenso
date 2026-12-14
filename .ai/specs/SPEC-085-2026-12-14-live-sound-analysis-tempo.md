@@ -7,7 +7,7 @@
   "Write the spec [for the analyser and tempo]. Also, every later visualisation comes in as an
   additional view."
 - **Builds on:** SPEC-084 (live-sound: frame header, type table, relay, client), SPEC-082
-  Amendment 2 (the shared TSF clock, onsets in 10.7 ms blocks), SPEC-083 Amendment 4 (the measured
+  Amendment 2 (the shared TSF clock, onsets in 10.7 ms blocks), SPEC-087 Amendment 4 (the measured
   wave on relief), SPEC-067 (media-screen views, rotation, the view helpers), SPEC-068 (Pocket's
   view chips).
 
@@ -221,9 +221,9 @@ the state is not 0, and once a second in state 0.
 
 - Card option `sound_modes_beat` (boolean, default false); the media screen's dashboard sets it on
   its Sound map view. With the feed's rhythm `locked`, relief's lead-level map brightens on each
-  predicted beat by at most 8 % of its range, decaying in 150 ms; `held` at half that. Like the lead's glow and the hit's ringing (SPEC-083), the
+  predicted beat by at most 8 % of its range, decaying in 150 ms; `held` at half that. Like the lead's glow and the hit's ringing (SPEC-087), the
   pulse is scaled by the bass loudness: nothing at 35 dB, full at 75 dB, so quiet music leaves the relief calm. The measured
-  wave (SPEC-083 Amendment 4) is unchanged: it still starts on measured bass onsets, not on beats.
+  wave (SPEC-087 Amendment 4) is unchanged: it still starts on measured bass onsets, not on beats.
 - The look's flash rule (no more than 3 a second) holds: above 180 BPM every second beat.
 
 ## Devices

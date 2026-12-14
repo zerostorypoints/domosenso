@@ -78,7 +78,7 @@ Enumerations, verbatim:
 | action `style` | `default`, `positive`, `destructive` |
 | action `confirmation` | `none`, `confirm`; only on an `act` action; `none` when absent |
 | `action_state.status` | `pending`, `completed`, `failed` |
-| response | `presented`, `acknowledge`, `snooze`, `dismiss`, `useful`, `not_useful`, `wrong`, `mute`, `answer` |
+| response | `presented`, `acknowledge`, `snooze`, `dismiss`, `useful`, `not_useful`, `wrong`, `mute`, `answer`, `restore` (added by SPEC-083) |
 
 Rules the catalog validator enforces on a notice or an example of one: `expires` is required for
 `event`, `reminder`, `suggestion` and `question`; `occurrence` is required for `event` and

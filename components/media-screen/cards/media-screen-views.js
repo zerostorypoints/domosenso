@@ -18,6 +18,7 @@ import { genreTotals, genreShelf } from "./lib/genres.js";
 import { BEATS, OnsetRing, RhythmWatch, barPhase, beatAt, flashEvery, litTick, pickBoard, timed, trusted, gridCells, STEPS, BeatClock, easeCells, rhythmColour, bandColours } from "./lib/rhythm.js";
 import { moodColour } from "./lib/mood.js";
 import { SpectrumRing, QuietWatch, spectrumBoard, freePhase, wheelMap, FREE_TURN_MS, BANDS, groupOf } from "./lib/spectrum.js";
+import { DAYS, gridRows, noteLabel, progress, spokes } from "./lib/boomy.js";
 import { bandWidths } from "./lib/evening.js";
 import { hoursMinutes } from "./lib/today.js";
 import { createT, language } from "./lib/i18n.js";
@@ -141,7 +142,7 @@ export function viewStyle(g) {
   --ha-card-background: transparent; --card-background-color: var(--field, #000); --ha-card-box-shadow: none; --ha-card-border-width: 0;
   /* the plan's lines and labels in the screen's inks, so the light scheme reaches it too */
   --primary-text-color: var(--ink); --secondary-text-color: var(--ink3); --divider-color: color-mix(in srgb, var(--ink3) 45%, transparent); }
-/* the room's modes (SPEC-083): its tones on the left, the space on the right (the screen's rule:
+/* the room's modes (SPEC-087): its tones on the left, the space on the right (the screen's rule:
    what is read on the left, what is seen on the right), read from the sofa */
 .sound_map.modes .strip { display: none; }
 .sound_map.modes .plan { left: ${s(96 + 780 + 48)}px; right: ${s(24)}px; top: ${s(8)}px; bottom: ${s(8)}px; }
@@ -209,6 +210,22 @@ export function viewStyle(g) {
    so its size is set; low (108 px) and its foot on the wheel's, so the left column reads as the number first
    (the owner, 2026-12-14: the left side was crowded) */
 .rhythm .grid { position: absolute; left: ${s(96)}px; top: ${s(532)}px; width: ${s(640)}px; height: ${s(108)}px; }
+
+/* boomy notes (SPEC-088 §3): the Rhythm view's frame. Left the note the room boosts most and by how
+   much, the bar (the week's days, or this evening's minutes while it listens), one line saying which,
+   the week's grid; right the bass wheel. Fixed colours: the booming notes in the bass orange. */
+.boomy .head { position: absolute; left: ${s(96)}px; top: ${s(132)}px; width: ${s(640)}px; }
+.boomy .note { white-space: nowrap; }
+.boomy .note .v { display: inline-block; min-width: ${s(300)}px; font-size: ${s(200)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; color: var(--ink); }
+.boomy .note small { font-size: ${s(60)}px; color: var(--ink3); margin-left: ${s(14)}px; }
+.boomy .conf { margin-top: ${s(56)}px; width: ${s(640)}px; height: ${s(16)}px; border-radius: ${s(8)}px; overflow: hidden;
+  background: color-mix(in srgb, var(--ink3) 18%, transparent); }
+.boomy .conf b { display: block; height: 100%; width: 0; background: var(--rhythm, var(--tint)); }
+.boomy .count { margin-top: ${s(20)}px; font-size: ${s(44)}px; color: var(--ink2); white-space: nowrap; }
+.boomy.empty .count { display: none; }
+.boomy.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
+.boomy .grid { position: absolute; left: ${s(96)}px; top: ${s(532)}px; width: ${s(640)}px; height: ${s(108)}px; }
+.boomy .wheel { position: absolute; left: ${s(1032)}px; top: ${s(80)}px; width: ${s(560)}px; height: ${s(560)}px; }
 
 /* mood (SPEC-086 §4): the family and the genre on the left, the aura alone in the 560 px slot on the
    right. The column runs to 56 px before the aura, and the family's type is sized so the longest
@@ -573,7 +590,7 @@ export class VinylView extends View {
  * spectrum over the map's window; on the right the screen's room as the floor plan's sound map, the
  * floorplan-card the deck places in .plan. */
 
-// The modes panel (SPEC-083): the floor plan card's `floorplan-modes` detail as the panel's lines.
+// The modes panel (SPEC-087): the floor plan card's `floorplan-modes` detail as the panel's lines.
 const TICK_LIT = 0.01;          // a tone above 1 % of full drive counts as playing
 const TICK_W = 1000;            // the tick strip's own units; the SVG stretches them to the column
 const fixed = (n, digits, decimal) => n.toFixed(digits).replace(".", decimal);
@@ -957,6 +974,102 @@ const BREATH_MS = 6000, BREATH = 0.02;            // without a beat: a slow brea
  * live feed's beat locked the aura grows on each predicted beat (held: at half; above 180 BPM every
  * second beat, at most three a second), otherwise it breathes slowly. Reduced motion: still, the colour
  * still drifts. update() takes d.mood = {genres, energy, brightness} (0-1 or null). */
+
+/** Boomy notes (SPEC-088 §3): the bass notes this room keeps boosting, from live-sound's long average.
+ * Drawn when Home Assistant's sensor changes (the ranking moves over minutes), never per frame. */
+export class BoomyView extends View {
+  constructor(deck) {
+    super(deck, "boomy");
+    this.el.innerHTML = `<div class="head live"><div class="note"><span class="v">—</span><small></small></div><div class="conf"><b></b></div><div class="count"></div></div>
+      <canvas class="grid live"></canvas><canvas class="wheel live"></canvas>`;
+    this.$ = (q) => this.el.querySelector(q);
+    this.drawn = { key: null, spokes: 0, booms: 0, rows: 0 };
+  }
+  whyHolder() { return this.$(".head"); }
+  _set(q, text) { const e = this.$(q); if (e.textContent !== text) e.textContent = text; }
+  update(d) {
+    this.el.setAttribute("aria-label", this.t("card.views.boomy.name"));
+    const b = d?.boomy ?? { state: "none" };
+    const names = this.t("card.views.boomy.notes");
+    const top = b.state === "ready" ? b.top : null;
+    this._set(".note .v", top ? noteLabel(top.note, names) : "—");
+    this._set(".note small", top && Number.isFinite(Number(top.db)) ? `+${Math.round(Number(top.db))} dB` : "");
+    const p = progress(b);
+    const width = `${Math.round(p.value * 100)}%`;
+    if (this.$(".conf b").style.width !== width) this.$(".conf b").style.width = width;
+    const count = b.state !== "ready" ? ""
+      : !top ? this.t("card.views.boomy.nothing")
+      : p.kind === "days" ? this.t("card.views.boomy.days", { n: p.n, of: DAYS })
+      : this.t("card.views.boomy.evening");
+    this._set(".count", count);
+    const field = getComputedStyle(this.el).getPropertyValue("--field");
+    const orange = rhythmColour(field);
+    if (this.el.style.getPropertyValue("--rhythm") !== orange) this.el.style.setProperty("--rhythm", orange);
+    // draw only when what is drawn changes: the sensor's object, the scheme or the scale
+    const key = JSON.stringify([b.week?.levels, b.evening?.levels, b.week?.daily, b.week?.notes, b.evening?.notes, orange, this.s(1)]);
+    if (key === this.drawn.key) return;
+    const sp = spokes(b), rows = gridRows(b);
+    this.drawn = { key, spokes: sp.filter((x) => x.week !== null || x.evening !== null).length, booms: sp.filter((x) => x.booms).length, rows: rows.length };
+    this._drawWheel(sp, orange, names);
+    this._drawGrid(rows, orange, names);
+  }
+  _ctx(q, W, H) {
+    const cv = this.$(q);
+    if (cv.width !== W) cv.width = W; if (cv.height !== H) cv.height = H;
+    const x = cv.getContext?.("2d"); if (x) x.clearRect(0, 0, W, H);
+    return x;
+  }
+  /** One spoke per semitone, A0 at the top, clockwise; its length the week's levelled dB (the evening's
+   * while the week has none), a dot for this evening; booming notes in the orange and named. */
+  _drawWheel(sp, orange, names) {
+    const s = this.s, D = s(560), x = this._ctx(".wheel", D, D); if (!x) return;
+    const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
+    const c = D / 2, R = D / 2 - s(48), r0 = R * 0.22;
+    const len = (v) => r0 + (R - r0) * Math.max(0.04, Math.min(1, (v + 3) / 11));
+    const at = (a, r) => [c + r * Math.sin(a), c - r * Math.cos(a)];
+    x.globalAlpha = 0.35; x.strokeStyle = col("--ink3"); x.lineWidth = s(2);
+    x.beginPath(); x.arc(c, c, R, 0, Math.PI * 2); x.stroke();
+    x.globalAlpha = 0.18; x.lineWidth = 1; x.beginPath(); x.arc(c, c, r0, 0, Math.PI * 2); x.stroke();
+    x.lineCap = "round"; x.font = `${s(30)}px Manrope, system-ui, sans-serif`; x.textAlign = "center"; x.textBaseline = "middle";
+    for (const p of sp) {
+      if (p.octave) {
+        x.globalAlpha = 0.6; x.strokeStyle = col("--ink3"); x.lineWidth = s(4);
+        x.beginPath(); x.moveTo(...at(p.angle, R - s(4))); x.lineTo(...at(p.angle, R + s(12))); x.stroke();
+        x.fillStyle = col("--ink3"); x.fillText(noteLabel(p.name, names), ...at(p.angle, R + s(32)));
+      }
+      const v = p.week ?? p.evening;
+      if (v === null) continue;
+      x.globalAlpha = p.booms ? 1 : 0.45; x.strokeStyle = p.booms ? orange : col("--ink3"); x.lineWidth = p.booms ? s(12) : s(6);
+      x.beginPath(); x.moveTo(...at(p.angle, r0)); x.lineTo(...at(p.angle, len(v))); x.stroke();
+      if (p.week !== null && p.evening !== null) {
+        x.globalAlpha = 0.85; x.fillStyle = col("--ink2");
+        x.beginPath(); x.arc(...at(p.angle, len(p.evening)), s(6), 0, Math.PI * 2); x.fill();
+      }
+    }
+  }
+  /** The week's grid: the top three notes as rows, the last seven days as columns, today's outlined. */
+  _drawGrid(rows, orange, names) {
+    const s = this.s, W = s(640), H = s(108), x = this._ctx(".grid", W, H); if (!x) return;
+    const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
+    const label = s(110), gap = s(8), rowGap = s(6);
+    const cw = (W - label - (DAYS - 1) * gap) / DAYS, ch = (H - 2 * rowGap) / 3;
+    x.font = `${s(30)}px Manrope, system-ui, sans-serif`; x.textBaseline = "middle";
+    rows.forEach((row, r) => {
+      const y = r * (ch + rowGap);
+      x.globalAlpha = 1; x.fillStyle = col("--ink2"); x.fillText(noteLabel(row.note, names), 0, y + ch / 2);
+      row.days.forEach((on, k) => {
+        const left = label + k * (cw + gap);
+        x.fillStyle = col("--ink3"); x.globalAlpha = 0.1; x.fillRect(left, y, cw, ch);
+        if (on) { x.globalAlpha = 1 - 0.25 * r; x.fillStyle = orange; x.fillRect(left, y, cw, ch); }
+      });
+    });
+    if (!rows.length) return;
+    const left = label + (DAYS - 1) * (cw + gap);
+    x.globalAlpha = 0.8; x.strokeStyle = col("--ink2"); x.lineWidth = s(3);
+    x.strokeRect(left - s(3), s(1.5), cw + s(6), rows.length * (ch + rowGap) - rowGap - s(3) + s(1.5));
+  }
+}
+
 export class MoodView extends View {
   constructor(deck) {
     super(deck, "mood");

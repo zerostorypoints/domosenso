@@ -33,7 +33,7 @@ views:
 [%- set genre_on = (inputs.get('genre_lookup') or 'none') == 'musicbrainz' %]
 [#- SPEC-086: Mood and Evening around Listening, as the package renders them. #]
 [%- set mood_on = inputs.get('mood_views', true) and (genre_on or inputs.get('energy_sensor')) %]
-[%- for id in ['now_playing', 'lyrics', 'room', 'sound'] + (['rhythm', 'spectrum'] if inputs.get('live_feed') else []) + (['mood'] if mood_on else []) + ['listening'] + (['evening'] if mood_on else []) + (['genres'] if genre_on else []) + (['sound_map'] if sound_area else []) + ['vinyl'] %]
+[%- for id in ['now_playing', 'lyrics', 'room', 'sound'] + (['rhythm', 'spectrum'] if inputs.get('live_feed') else []) + (['boomy'] if inputs.get('boomy_sensor') else []) + (['mood'] if mood_on else []) + ['listening'] + (['evening'] if mood_on else []) + (['genres'] if genre_on else []) + (['sound_map'] if sound_area else []) + ['vinyl'] %]
       - {type: tile, entity: input_boolean.[[ p ]]_view_[[ id ]]}
 [%- endfor %]
 [%- if sound_area %]
@@ -41,7 +41,7 @@ views:
       - {type: tile, entity: input_select.[[ p ]]_sound_map, features_position: bottom, features: [{type: select-options}]}
       - {type: tile, entity: input_select.[[ p ]]_sound_octave, features_position: bottom, features: [{type: select-options}]}
       - {type: tile, entity: input_boolean.[[ p ]]_sound_live}
-      # SPEC-083: the Modes map's look.
+      # SPEC-087: the Modes map's look.
       - {type: tile, entity: input_select.[[ p ]]_sound_modes_look, features_position: bottom, features: [{type: select-options}]}
 [%- endif %]
 [%- if inputs.get('room_level_sensor') %]

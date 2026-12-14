@@ -1,6 +1,6 @@
 # SPEC-081: the minimum Home Assistant version, read and enforced
 
-Status: draft 2026-12-12.
+Status: approved 2026-12-12 (maintainer: as written; both open questions as proposed).
 Source: the maintainer, after the review of `lights` 0.6.0 (#478), which needs Home Assistant 2026.12
 while nothing in the tools says so to a home on an older one.
 
@@ -130,7 +130,7 @@ When both are in, the paragraph there that says nothing stops the update is corr
 - pytest, the parser: the measured output as a fixture counts; a line about a file outside the
   deploy's components warns; the blueprint lines count as before.
 - `ha-check` for every component on the pinned Home Assistant, to show that no component has such a
-  line today. Not run yet for this spec.
+  line today. Run 2026-12-12 on 2026.9.2: all 24 give 0 errors.
 - A run of `lights` 0.6.0 on Home Assistant 2026.11.3 in an isolated container: `ha-check` fails.
 
 Website impact: the command reference, if it lists the `FAIL` reasons; no component page.

@@ -147,7 +147,9 @@ export function weatherStatus(hass, now = new Date()) {
 export function allHold(hass, conditions) {
   if (!Array.isArray(conditions) || !conditions.length) return false;
   return conditions.every((c) => {
-    const state = hass?.states?.[c?.entity]?.state;
+    // A malformed entry (null, not an object) holds nothing.
+    if (!c || typeof c !== 'object') return false;
+    const state = hass?.states?.[c.entity]?.state;
     return (Array.isArray(c.state) ? c.state : [c.state]).map(String).includes(state);
   });
 }

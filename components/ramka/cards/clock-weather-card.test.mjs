@@ -358,3 +358,35 @@ test("health: without last_changed the line below has no time", () => {
   assert.equal(q(card, ".cond").textContent, "Screen won't wake");
   assert.match(q(card, ".cond2").textContent, /^Partly cloudy · /);
 });
+
+// ---- SPEC-083: the ambient top zone ------------------------------------------------------------------
+import { setZone, zoneTitle } from "./lib/ramka-zone.js";
+const css = (card) => card.shadowRoot.querySelector("style").textContent.replace(/\s+/g, " ");
+
+test("zone_title: in the zone the date is the screen's title and the card's own date line goes", () => {
+  setZone(false);
+  const card = makeCard({ lang: "en", config: { zone_title: true } });
+  document.body.append(card);
+  card.getClientRects = () => [{ width: 1084, height: 184 }];
+  try {
+    assert.equal(zoneTitle(), null, "no zone: no title");
+    assert.equal(card.hasAttribute("data-zone"), false, "no zone: the card as before");
+    setZone(true);
+    assert.equal(zoneTitle(), "Saturday 24 October");
+    assert.equal(card.hasAttribute("data-zone"), true);
+    assert.ok(css(card).includes(":host([data-zone]) .date { display: none; }"));
+    card.remove();
+    assert.equal(zoneTitle(), null, "a card that left clears its title");
+  } finally { setZone(false); card.remove(); }
+});
+
+test("without zone_title (the music screen's clock) nothing moves to the zone", () => {
+  setZone(true);
+  const card = makeCard({ lang: "en" });
+  document.body.append(card);
+  card.getClientRects = () => [{ width: 600, height: 248 }];
+  try {
+    assert.equal(zoneTitle(), null);
+    assert.equal(card.hasAttribute("data-zone"), false);
+  } finally { setZone(false); card.remove(); }
+});

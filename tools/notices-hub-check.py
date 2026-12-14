@@ -119,6 +119,8 @@ SUGGESTION = 'demo-sensor.air_now/room:living_room'
 QUESTION = 'demo-sensor.what_is_this/device:workshop_unknown'
 ALARM = 'demo-sensor.timer_finished/device:workshop_timer'
 UNKNOWN = 'demo-sensor.not_declared/room:workshop'
+# An id the receipts would refuse (upper case): the hub drops the notice as malformed.
+BAD_ID = 'demo-sensor.co2_high/room:Workshop'
 
 # --- the second pass: the demo home's producers (SPEC-078) ---
 DEMO = ROOT / 'examples/demo-home'
@@ -303,7 +305,8 @@ def fixture(name: str) -> dict:
 
 def producer_notices(now: datetime) -> list[dict]:
     """One notice of each class from the fixtures, the demo-sensor example of a second condition, a
-    critical notice of the condition's kind, an alarm reminder and one of a kind the index does not have."""
+    critical notice of the condition's kind, an alarm reminder, one of a kind the index does not have
+    and one whose id the receipts would refuse."""
     updated = now - timedelta(minutes=1)
     out = [moved(fixture(name), updated) for name in
            ('condition', 'event', 'reminder', 'activity', 'suggestion', 'question')]
@@ -324,6 +327,10 @@ def producer_notices(now: datetime) -> list[dict]:
     unknown = moved(fixture('condition'), updated)
     unknown.update({'id': UNKNOWN, 'kind': 'demo-sensor.not_declared', 'subject': {'type': 'room', 'key': 'workshop'}})
     out.append(unknown)
+
+    bad = moved(fixture('condition'), updated)
+    bad.update({'id': BAD_ID, 'subject': {'type': 'room', 'key': 'Workshop'}})
+    out.append(bad)
     return out
 
 
@@ -445,7 +452,7 @@ def cases(ha: HA, kinds: dict) -> Check:
     sent = producer_notices(now)
     ha.fire('demo_notices_set', {'notices': sent})
     c.until('producer read through the index', lambda: len(c.notices()),
-            lambda n: n == len(sent) - 1, f'{len(sent) - 1} notices (all but the unknown kind)')
+            lambda n: n == len(sent) - 2, f'{len(sent) - 2} notices (all but the unknown kind and the bad id)')
 
     # 1. One notice of each class, each with a hub object of five keys.
     def classes():
@@ -460,6 +467,11 @@ def cases(ha: HA, kinds: dict) -> Check:
     c.until('2 undeclared kind dropped', lambda: ha.attr(HUB, 'dropped'),
             lambda d: {'id': UNKNOWN, 'producer': 'sensor.demo_sensor_notices', 'reason': 'unknown_kind'} in d,
             f'dropped has {UNKNOWN} with unknown_kind')
+
+    # 2a. An id the receipts would refuse is dropped as malformed, not listed with buttons no answer reaches.
+    c.until('2a an id the receipts refuse dropped as malformed', lambda: (ha.attr(HUB, 'dropped'), c.notice(BAD_ID)),
+            lambda v: {'id': BAD_ID, 'producer': 'sensor.demo_sensor_notices', 'reason': 'malformed'} in v[0] and v[1] is None,
+            f'dropped has {BAD_ID} with malformed, not listed')
 
     # 14. A daily cap of 0 is no interrupt at all, before any presented receipt exists.
     cap = 'input_number.domosenso_notices_interrupts_per_day'
@@ -526,11 +538,18 @@ def cases(ha: HA, kinds: dict) -> Check:
     c.result('10 the alarm is not lowered by the cap', (c.hub(ALARM) or {}).get('attention') == 'alarm',
              'timer alarm', c.hub(ALARM))
 
-    # 5. Acknowledging the alarm reminder lowers it to glance.
+    # 5. Each acknowledgement of the alarm reminder lowers it one level: alarm, interrupt, glance. The cap
+    # is reached above, which lowers an interrupt to glance, so it is raised for this step.
+    ha.service('input_number', 'set_value', entity_id='input_number.domosenso_notices_interrupts_per_day', value=50)
     c.respond(id=ALARM, occurrence=(c.notice(ALARM) or {}).get('occurrence'), response='acknowledge')
-    c.until('5 acknowledge on the alarm reminder', lambda: c.hub(ALARM),
+    c.until('5 first acknowledge on the alarm reminder', lambda: c.hub(ALARM),
+            lambda h: h['attention'] == 'interrupt' and h['acknowledged'] is True and h['hidden'] is False,
+            'timer interrupt, acknowledged, shown')
+    c.respond(id=ALARM, occurrence=(c.notice(ALARM) or {}).get('occurrence'), response='acknowledge')
+    c.until('5 second acknowledge on the alarm reminder', lambda: c.hub(ALARM),
             lambda h: h['attention'] == 'glance' and h['acknowledged'] is True and h['hidden'] is False,
             'timer glance, acknowledged, shown')
+    ha.service('input_number', 'set_value', entity_id='input_number.domosenso_notices_interrupts_per_day', value=2)
 
     # 3. Dismissing a condition hides it.
     c.until('3 before dismiss: the condition is shown', lambda: c.hub(CONDITION),
@@ -538,6 +557,14 @@ def cases(ha: HA, kinds: dict) -> Check:
     c.respond(id=CONDITION, response='dismiss')
     c.until('3 dismiss hides the condition', lambda: c.hub(CONDITION),
             lambda h: h['hidden'] is True and h['hidden_until'] is None, 'hidden, hidden_until null')
+    strikes = ha.attr(RECEIPTS, 'strikes')
+    c.respond(id=CONDITION, response='restore')
+    c.until('3 restore shows the condition again', lambda: (c.hub(CONDITION), ha.attr(RECEIPTS, 'strikes')),
+            lambda v: v[0]['hidden'] is False and v[0]['hidden_until'] is None and v[1] == strikes,
+            'shown, strikes unchanged')
+    c.respond(id=CONDITION, response='dismiss')
+    c.until('3 dismiss again hides the condition', lambda: c.hub(CONDITION),
+            lambda h: h['hidden'] is True, 'hidden')
 
     # 7. Three dismissals of one kind silence it.
     for _ in range(3):

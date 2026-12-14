@@ -1,4 +1,4 @@
-// The measured wave (SPEC-083 Amendment 4): a bass hit heard by the boards, drawn as a front leaving the
+// The measured wave (SPEC-087 Amendment 4): a bass hit heard by the boards, drawn as a front leaving the
 // speakers at the speed of sound slowed for the eye, its first reflections, and the room ringing after it
 // over the lead's decay. It works with one board; more boards light up at their own measured arrivals.
 // Pure: the card hands in the live feed's newest frames and the screen's clock; nothing here reads the DOM.

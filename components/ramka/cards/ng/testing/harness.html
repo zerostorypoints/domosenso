@@ -77,6 +77,7 @@
     notices: q.get("notices") === "hub" ? "hub" : "none",
     hub: q.get("hub") || "",      // the hub's scene variant (fixture-hass.mjs sceneNotices)
     lang: q.get("lang") === "pl" ? "pl" : "en",
+    font: ["system", "own"].includes(q.get("font")) ? q.get("font") : "",   // the font helper (else geist)
   };
   // The header's inset: the title's left edge from the screen's edge (the rail's in the Dashboard)
   // and the clock's right edge from the screen's right edge, both the mode's inset token, and the
@@ -291,8 +292,11 @@
       if (!el) throw new Error(`tap: nothing matches ${q.get("tap")}`);
       el.click();
     }
-    // Settled: give widgets their statistics and forecasts, then look for horizontal overflow.
+    // Settled: give widgets their statistics and forecasts, then look for horizontal overflow. The
+    // layout is measured in the font the page asked for: a run whose Geist file was still loading
+    // measured the fallback font's wider labels, and passed or failed by timing.
     await new Promise((r) => setTimeout(r, 2500));
+    await document.fonts.ready;
     const extra = [];
     const width = document.documentElement.clientWidth;
     if (document.documentElement.scrollWidth > width) extra.push(`document scrolls horizontally (${document.documentElement.scrollWidth} > ${width})`);
@@ -307,6 +311,23 @@
     const over = [];
     walk(document, over);
     if (over.length) extra.push(`overflows horizontally: ${over.slice(0, 3).join("; ")}`);
+    // The settings page (pages/settings.js): every button inside its card's padding, so a segment
+    // too wide for its card fails in either column, not only where it reaches the screen's edge.
+    const spill = [];
+    const cards = (root) => {
+      for (const card of root.querySelectorAll(".sets .opt")) {
+        const c = card.getBoundingClientRect(), cs = getComputedStyle(card);
+        const left = c.left + parseFloat(cs.paddingLeft), right = c.right - parseFloat(cs.paddingRight);
+        for (const b of card.querySelectorAll("button")) {
+          const r = b.getBoundingClientRect();
+          if (r.width && (r.left < left - 1 || r.right > right + 1))
+            spill.push(`"${card.querySelector(".title")?.textContent}" ${b.localName} "${b.textContent.trim().slice(0, 24)}" ${Math.round(r.left)}..${Math.round(r.right)} in ${Math.round(left)}..${Math.round(right)}`);
+        }
+      }
+      for (const el of root.querySelectorAll("*")) if (el.shadowRoot) cards(el.shadowRoot);
+    };
+    cards(document);
+    if (spill.length) extra.push(`settings: outside its card: ${spill.slice(0, 3).join("; ")}`);
     // Across the room the Inside and Air cards fit their values to the card: every text and the
     // 24 hours lie wholly inside the card's padding box, and no text is cut short in its own box.
     const cut = [];

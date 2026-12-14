@@ -95,6 +95,30 @@ test('native handshake before document hides opt-in and routes dismiss to host',
  card.layer.querySelector('.dismiss').click();await settle();assert.deepEqual(detail,{subjectId:'subject',runId:'run'});
  assert.equal(output.plays,0);assert.equal(calls.some(r=>!r.type.endsWith('_snapshot')),false);
 });
+test('a tap on Turn off closes the alarm at once, before Home Assistant confirms (0.42.1)',async t=>{
+ window.__domosensoFrameTimerHost={version:1,managed:true};t.after(()=>delete window.__domosensoFrameTimerHost);
+ const {card,calls}=browserCard(t);await settle();const veil=card.layer.querySelector('.veil');
+ card._render();assert.equal(veil.hidden,false);
+ card.layer.querySelector('.dismiss').click();
+ assert.equal(veil.hidden,true,'the dialog goes with the tap, not with the next poll');
+ // The snapshot still says "not acknowledged": the frame's acknowledgement has not reached it.
+ const before=calls.length;card._browser.refresh();await settle();assert.ok(calls.length>before);
+ card._render();assert.equal(veil.hidden,true);assert.equal(card.layer.querySelector('.timer'),null);
+});
+test('a browser acknowledgement that fails brings the alarm back',async t=>{
+ const {card}=browserCard(t);await settle();const veil=card.layer.querySelector('.veil');
+ const call=card._hass.callWS;card._hass.callWS=async r=>{if(r.type.endsWith('_acknowledge'))throw Error('refused');return call(r);};
+ card._render();card.layer.querySelector('.dismiss').click();assert.equal(veil.hidden,true);
+ await settle();card._render();assert.equal(veil.hidden,false);
+});
+test('a later run of the same timer rings although the earlier one was turned off here',async t=>{
+ window.__domosensoFrameTimerHost={version:1,managed:true};t.after(()=>delete window.__domosensoFrameTimerHost);
+ let timer=browserFact();const {card}=browserCard(t);const veil=card.layer.querySelector('.veil');
+ card._hass.callWS=async()=>browserSnapshot(timer);await settle();card._browser.refresh();await settle();
+ card._render();card.layer.querySelector('.dismiss').click();assert.equal(veil.hidden,true);
+ timer=browserFact({runId:'next-run',stateRevision:'next'});card._browser.refresh();await settle();
+ card._render();assert.equal(veil.hidden,false);
+});
 test('native handshake during output stops sound and removes opt-in without replacing helper button',async t=>{
  const {card,output}=browserCard(t);await settle();const helper=card.layer.querySelector('.timer');
  card.layer.querySelector('.sound').click();await settle();assert.equal(output.plays,1);

@@ -3,9 +3,9 @@
   "components": [
     {
       "id": "audio-sensor",
-      "version": "0.5.0",
-      "tag": "audio-sensor/0.5.0",
-      "commit": "10b863238b9d89208a60a6e3d9bd959d47a0f083",
+      "version": "0.7.0",
+      "tag": "audio-sensor/0.7.0",
+      "commit": "e8c6177c14764a8175668f910da037e2ea237cc3",
       "limitations": [
         "The ESP32-S3 IM73D122 assembly has offline bench evidence for sound response, 31 spectrum bands and its OLED. No deployed-home or calibrated SPL/20 Hz accuracy claim is made.",
         "Actual Home Assistant metadata and direct octave-entity updates on the new PDM assembly still need runtime acceptance."
@@ -69,9 +69,9 @@
     },
     {
       "id": "floorplan",
-      "version": "0.7.0",
-      "tag": "floorplan/0.7.0",
-      "commit": "d62fe7f1d816d65f0ec498b8a43aa18555628dd2",
+      "version": "0.8.0",
+      "tag": "floorplan/0.8.0",
+      "commit": "26b1f69cf5a6c81a72707b0566234c28b2698e5b",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ]
@@ -118,9 +118,9 @@
     },
     {
       "id": "media-screen",
-      "version": "0.4.1",
-      "tag": "media-screen/0.4.1",
-      "commit": "01a559be81d7737245206d31be63b99c1f7da7f7",
+      "version": "0.5.0",
+      "tag": "media-screen/0.5.0",
+      "commit": "63575c7271eb42c04685070c3084296416f8c25b",
       "limitations": [
         "The catalog records one prototype installation on a 1920 × 720 screen. Other layouts, screens and player integrations need their own checks.",
         "The deck hides optional views when their input data is absent. Volume, progress and sound readings depend on the player and sensors configured.",
@@ -141,9 +141,9 @@
     },
     {
       "id": "plants",
-      "version": "0.7.0",
-      "tag": "plants/0.7.0",
-      "commit": "142695e73d91f8696877670abb44eca0b87b5e01",
+      "version": "0.7.1",
+      "tag": "plants/0.7.1",
+      "commit": "a38b4cee9f4bc1d294fda5c72ff65c569929722b",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ]
@@ -160,9 +160,9 @@
     },
     {
       "id": "ramka",
-      "version": "0.41.0",
-      "tag": "ramka/0.41.0",
-      "commit": "c9c933d24103479934a7a71a93c44001ac05d9db",
+      "version": "0.42.1",
+      "tag": "ramka/0.42.1",
+      "commit": "c3a434fcf1b63b1943c96bc794898b711155f228",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ]
@@ -213,9 +213,9 @@
     },
     {
       "id": "weather",
-      "version": "0.4.0",
-      "tag": "weather/0.4.0",
-      "commit": "142695e73d91f8696877670abb44eca0b87b5e01",
+      "version": "0.5.0",
+      "tag": "weather/0.5.0",
+      "commit": "5d3fea86388bd961eafde26c5241bcdbaed74d77",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ]

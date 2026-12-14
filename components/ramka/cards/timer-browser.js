@@ -2,6 +2,10 @@ import {TimerBrowserSound} from './timer-browser-sound.js';
 
 const PREFIX = 'domosenso_frame/timer_browser_';
 const POLL_MS = 5000;
+// After a dismissal a frame acknowledges on its own; read the result soon, not at the next poll.
+const FOLLOW_UP_MS = 1000;
+// One page can hold several controllers (the alarm, a tile): a run turned off on one is off on all.
+const DISMISSED_EVENT = 'domosenso-ramka-timer-dismissed';
 // SPEC-073: the alarm repeats until dismissed, at most five minutes.
 export const SOUND_SECONDS = 300;
 const managedHost = host => host?.version === 1 && host.managed === true;
@@ -48,6 +52,15 @@ export class TimerBrowser {
     this.entities = [];
     this.samples = new Map();
     this.attempted = new Set();
+    // Runs turned off on this screen: they stop ringing here before Home Assistant confirms.
+    this.dismissed = new Set();
+    this.followUp = null;
+    this.dismissedListener = event => {
+      const {key, off, from} = event.detail ?? {};
+      if (from === this || typeof key !== 'string') return;
+      if (off) this.dismissed.add(key); else this.dismissed.delete(key);
+      this.onChange();
+    };
     this.acks = [];
     this.epoch = 0;
     this.audioEpoch = 0;
@@ -84,6 +97,7 @@ export class TimerBrowser {
     if (this.attached) return;
     this.attached = true;
     this.env.window.addEventListener('domosenso-frame-timer-host', this.hostListener);
+    this.env.window.addEventListener(DISMISSED_EVENT, this.dismissedListener);
     this.env.document.addEventListener('visibilitychange', this.visibilityListener);
     this._checkHost();
     this._listenConnection();
@@ -98,8 +112,11 @@ export class TimerBrowser {
     this.enabled = false;
     this.env.clearInterval(this.poll);
     this.poll = null;
+    this.env.clearTimeout(this.followUp);
+    this.followUp = null;
     this._unlistenConnection();
     this.env.window.removeEventListener('domosenso-frame-timer-host', this.hostListener);
+    this.env.window.removeEventListener(DISMISSED_EVENT, this.dismissedListener);
     this.env.document.removeEventListener('visibilitychange', this.visibilityListener);
     this.sound.close();
   }
@@ -215,9 +232,13 @@ export class TimerBrowser {
         if (!this.entities.length || typeof this.hass?.callWS !== 'function') break;
         const epoch = this.epoch;
         if (this.acks.length) {
-          const {subjectId, runId} = this.acks.shift();
+          const {subjectId, runId, key} = this.acks.shift();
           try { await this.hass.callWS({type: PREFIX + 'acknowledge', version: 1, subjectId, runId}); }
-          catch { /* no successful acknowledgement is asserted; the next snapshot is authoritative */ }
+          catch {
+            // No successful acknowledgement is asserted; the next snapshot is authoritative,
+            // so the run rings here again if it still says "not acknowledged".
+            this._markDismissed(key, false);
+          }
           this.dirty = true;
           continue;
         }
@@ -264,12 +285,21 @@ export class TimerBrowser {
     this.available = true;
     const currentKeys = new Set([...samples.values()].map(sample => this._key(sample.timer)));
     this.attempted = new Set([...this.attempted].filter(key => currentKeys.has(key)));
+    this.dismissed = new Set([...this.dismissed].filter(key => currentKeys.has(key)));
     if (this.playing) {
       const current = [...samples.values()].find(sample => this._key(sample.timer) === this.playing.key)?.timer;
       if (!completed(current) || current.alarmDeviceId !== null) this._stop();
     }
   }
   _key(timer) { return JSON.stringify([this.installationId, timer.subjectId, timer.runId]); }
+  // A finished run nobody has turned off: not acknowledged in Home Assistant and not dismissed here.
+  ringing(timer) { return completed(timer) && !this.dismissed.has(this._key(timer)); }
+  _markDismissed(key, off) {
+    if (off) this.dismissed.add(key); else this.dismissed.delete(key);
+    const event = new Event(DISMISSED_EVENT);
+    event.detail = {key, off, from: this};
+    this.env.window.dispatchEvent(event);
+  }
   async _claim(epoch) {
     if (!this._valid(epoch) || !this._canSound() || this.playing) return;
     if (this.pendingClaim) {
@@ -311,13 +341,17 @@ export class TimerBrowser {
     // Capture the clicked run, never whichever run exists when the request completes.
     const sample = [...this.samples.values()].find(value => value.timer.subjectId === subjectId && value.timer.runId === runId);
     if (!sample) return;
-    this.attempted.add(this._key(sample.timer));
+    const key = this._key(sample.timer);
+    this.attempted.add(key);
+    this._markDismissed(key, true);
     if (this.pendingClaim?.subjectId === subjectId && this.pendingClaim.runId === runId) this.pendingClaim = null;
     if (this.playing?.subjectId === subjectId && this.playing.runId === runId) this._stop();
     if (this._checkHost()) {
       this.env.window.dispatchEvent(new this.env.window.CustomEvent('domosenso-frame-timer-dismiss', {detail: {subjectId, runId}}));
+      this.env.clearTimeout(this.followUp);
+      this.followUp = this.env.setTimeout(() => { this.followUp = null; this.refresh(); }, FOLLOW_UP_MS);
     } else if (this._connected()) {
-      this.acks.push({subjectId, runId});
+      this.acks.push({subjectId, runId, key});
       void this._drain();
     }
     this.onChange();

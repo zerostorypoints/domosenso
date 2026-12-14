@@ -401,7 +401,12 @@ automation:
           message: "{{ text }}"
 
 # The notices producer is working memory for the hub, not history: its notices change every minute.
+# A plant's reading status is the same: its readings attribute changes with every report of any
+# source, one row of attributes each time, and nothing reads it back from history.
 recorder:
   exclude:
     entities:
       - sensor.plants_notices
+[%- for row in rows if row.source %]
+      - sensor.[[ row.id ]]_reading_status
+[%- endfor %]

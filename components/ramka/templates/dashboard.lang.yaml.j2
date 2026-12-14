@@ -22,6 +22,13 @@
     applies it. -#]
 [%- set preview = preview | default(false) -%]
 [%- set vh = screen.height ~ 'px' if preview else '100dvh - var(--kiosk-header-height, var(--header-height, 0px))' -%]
+[#- SPEC-083, the ambient top zone: while the mode is ambient corner-taps-card puts --ramka-zone-h (48 px,
+    cards/lib/ramka-zone.js) on the page and the view's top padding grows by it; each ambient screen's one
+    flexible card gives up the same. Absent (the calendar, the controls) it counts 0. The preview's frames
+    have no zone. -#]
+[%- set ambient_vh = vh if preview else vh ~ ' - var(--ramka-zone-h, 0px)' -%]
+[#- The Climate screen shares the zone between its rooms and its two charts, half each. -#]
+[%- set zone_half = '' if preview else ' - var(--ramka-zone-h, 0px) / 2' -%]
 [%- set fit = namespace(layout=none) -%]
 [%- for layout in layouts if fit.layout is none and layout.min_width <= screen.width <= layout.max_width and layout.min_height <= screen.height <= layout.max_height -%]
 [%- set fit.layout = layout -%]
@@ -158,6 +165,10 @@ views:
             [%- if inputs.wind_sensor is defined %]
             awnings: [[ inputs.wind_sensor ]]
             [%- endif %]
+            # SPEC-083: with the notices hub and its strings the banner gives way to custom:notices-card
+            # per family (hidden while the strings have a weather entry); without them, as before.
+            notices: sensor.domosenso_notices
+            notices_strings: /local/domosenso/notices/<lang>.json
           # The controls' weather warnings: a button at the top right while the warning is on
           # (whatever the banner's setting), its list in an overlay. Its taps are its own
           # (data-own-tap); each one keeps the controls up as a tap on them does.
@@ -169,6 +180,29 @@ views:
               - {entity: input_boolean.[[ p ]]_controls_plan, state: "on"}
             [%- endif %]
             keep: script.[[ p ]]_show_controls
+            # SPEC-083: with the hub's weather notices the button is hidden and the list opens from the
+            # notice centre's Details; with the hub but no weather notices it moves aside for the
+            # notices button.
+            notices: sensor.domosenso_notices
+            notices_strings: /local/domosenso/notices/<lang>.json
+          # SPEC-083: the notices hub on the classic Ramka. One card draws the pill (ambient), the button
+          # (controls), the centre, the banner (attention interrupt) and the full screen with sound
+          # (attention alarm); without the hub (its entity, a numeric kinds_index, the strings) it draws
+          # nothing. <lang> stays literal: the card puts the screen's language in.
+          - type: custom:notices-card
+            notices: sensor.domosenso_notices
+            notices_respond: script.domosenso_notice_respond
+            notices_strings: /local/domosenso/notices/<lang>.json
+            surface: [[ p ]]
+            mode: input_select.[[ p ]]_mode
+            keep: script.[[ p ]]_show_controls
+            open: script.[[ p ]]_notice_open
+            screens: sensor.[[ p ]]_screen
+            sheets: [warnings]
+            [%- if inputs.floorplan | default(false) %]
+            hide_when:
+              - {entity: input_boolean.[[ p ]]_controls_plan, state: "on"}
+            [%- endif %]
           [%- endif %]
           - type: custom:corner-taps-card
             [%- if mp and not preview and (inputs.hifisync_music | default(false)) %]
@@ -182,6 +216,13 @@ views:
             [%- endif %]
             # One 8 px margin everywhere instead of HA's 32/24 px; the card heights below assume it.
             padding: 8
+            [%- if not preview %]
+            # SPEC-083: the ambient top zone (48 px) while the mode is ambient: a quiet page title at its
+            # left, the notice pill at its right, nothing of the page's own in it.
+            zone:
+              entity: input_select.[[ p ]]_mode
+              states: [ambient]
+            [%- endif %]
             [%- if inputs.controls_layout | default('classic') == 'tiles' %]
             floating_section: true
             [%- endif %]
@@ -337,7 +378,10 @@ views:
             # bars. The header is subtracted too when it is shown: kiosk-mode sets
             # --kiosk-header-height to 0px where it hides the header, and a browser without kiosk
             # mode shows Home Assistant's own, --header-height high.
-            height: calc([[ vh ]] - 272px)
+            [%- if not preview %] The ambient top zone (SPEC-083,
+            # --ramka-zone-h) is subtracted as well.
+            [%- endif %]
+            height: calc([[ ambient_vh ]] - 272px)
             grid_options: {columns: full, rows: auto}
       # A section spanning three view columns has a 36-column grid (12 per column), so the widths
       # below add up to 36. Rows 6 + 4 fit a 720 CSS px tall screen without scrolling.
@@ -401,7 +445,13 @@ views:
       # ---- Climate: ambient, music view off, page "climate" ----------------------------------
       # Clock, current weather and a four-day forecast on top; the rooms in large type in the
       # middle (height from the screen); temperature and humidity of every room as 7-day charts at
+      [%- if preview %]
       # the bottom. 8 + 184 + 8 + rooms + 8 + 248 + 8 = 100dvh less the header, if shown.
+      [%- else %]
+      # the bottom. 48 + 8 + 184 + 8 + rooms + 8 + charts + 8 = 100dvh less the header, if shown (48: the
+      # ambient top zone, SPEC-083, shared: the rooms and the charts each give up 24 px, so the charts
+      # are 224 px and the clock keeps its 184).
+      [%- endif %]
       - type: grid
         column_span: 3
         [%- if not preview %]
@@ -422,6 +472,10 @@ views:
             # SPEC-070: a screen that cannot wake, said on the wall.
             health: binary_sensor.[[ p ]]_screen_client_problem
             forecast: 4
+            [%- if not preview %]
+            # SPEC-083: the date is the Climate page's title in the ambient top zone.
+            zone_title: true
+            [%- endif %]
             # SPEC-056 amendment 1: the most severe weather warning in the condition line, while the
             # weather banner is on (its setting); the floating banner stays off this page.
             warnings: input_select.[[ p ]]_weather_banner
@@ -440,7 +494,7 @@ views:
           # colours on, the values take their comfort ranges' colours (within: the neutral colour) and
           # an Air quality widget the Air page's limits and colours, so both views agree.
           - type: custom:rooms-card
-            height: calc([[ vh ]] - 464px)
+            height: calc([[ vh ]][[ zone_half ]] - 464px)
             columns: [[ inputs.rooms_columns | default(5) ]]
             entity: sensor.[[ p ]]_climate_rooms
             slots: input_number.[[ p ]]_climate_slots
@@ -497,9 +551,16 @@ views:
             [%- if outside and outside.humidity is defined %]
               after: [{entity: [[ outside.humidity ]], name: [[ t('ui.climate.outside') | yaml ]]}]
             [%- endif %]
-            grid_options: {columns: 18, rows: 4}
+            [%- if preview %]
+            height: calc(248px)
+            [%- else %]
+            # 248 px (4 rows) less half the zone; the chart fills it (its own rows: below).
+            height: calc(248px[[ zone_half ]])
+            [%- endif %]
+            grid_options: {columns: 18, rows: auto}
             card:
               type: statistics-graph
+              grid_options: {columns: full, rows: 4}
               entities:
               [%- for s in chart if s.humidity %]
                 - entity: [[ s.humidity ]]
@@ -527,9 +588,16 @@ views:
             [%- if outside %]
               after: [{entity: [[ outside.temperature ]], name: [[ t('ui.climate.outside') | yaml ]]}]
             [%- endif %]
-            grid_options: {columns: 18, rows: 4}
+            [%- if preview %]
+            height: calc(248px)
+            [%- else %]
+            # 248 px (4 rows) less half the zone; the chart fills it (its own rows: below).
+            height: calc(248px[[ zone_half ]])
+            [%- endif %]
+            grid_options: {columns: 18, rows: auto}
             card:
               type: statistics-graph
+              grid_options: {columns: full, rows: 4}
               entities:
               [%- for s in chart %]
                 - entity: [[ s.temperature ]]
@@ -553,8 +621,14 @@ views:
       # room's normal). Below them the last 24 h of CO₂ and PM2.5, 5-minute means. The settings
       # dashboard's Air page switches each tile (show:) and moves its two limits, read live; the
       # literal is the default, kept while a helper is unusable (SPEC-021 amendment 1).
+      [%- if preview %]
       # 8 + air + 8 + 248 + 8 = 100dvh less the header, if shown. With several rooms (0.19.0) the two
       # grids repeat per room, titled with the room's label, each shown on its own page.
+      [%- else %]
+      # 48 + 8 + air + 8 + 248 + 8 = 100dvh less the header, if shown (48: the ambient top zone). With
+      # several rooms (0.19.0) the two grids repeat per room, titled with the room's label, each shown on
+      # its own page.
+      [%- endif %]
 [%- for air in air_rooms %]
       - type: grid
         column_span: 3
@@ -578,7 +652,7 @@ views:
         [%- endif %]
         cards:
           - type: custom:air-card
-            height: calc([[ vh ]] - 272px)
+            height: calc([[ ambient_vh ]] - 272px)
             lang: [[ lang ]]
             [%- if not preview %]
             mode_entity: input_select.[[ p ]]_mode
@@ -595,6 +669,10 @@ views:
             [%- endif %]
             [%- if air_many %]
             title: [[ air.label | yaml ]]
+            [%- endif %]
+            [%- if air.label | default('') and not preview %]
+            # SPEC-083: the room is the Air page's title in the ambient top zone.
+            zone_title: [[ air.label | yaml ]]
             [%- endif %]
             colors: {good: input_select.[[ p ]]_air_color_good, fair: input_select.[[ p ]]_air_color_fair, poor: input_select.[[ p ]]_air_color_poor}
             [%- if air.score is defined %]
@@ -718,11 +796,15 @@ views:
         [%- endif %]
         cards:
           - type: custom:plants-card
-            height: calc([[ vh ]] - 16px)
+            height: calc([[ ambient_vh ]] - 16px)
             per_page: input_number.[[ p ]]_plants_per_page
             page_s: input_number.[[ p ]]_plants_page_s
             # The page on screen, turned by the ambient loop and the sideways swipes (SPEC-026).
             page: input_number.[[ p ]]_plants_page
+            [%- if not preview %]
+            # SPEC-083: the Plants page's title in the ambient top zone, with the page and what to tend.
+            zone_title: [[ t('ui.settings.pages.plants') | yaml ]]
+            [%- endif %]
 [%- if inputs.plants is string %]
             discover: true
 [%- else %]
@@ -805,7 +887,7 @@ views:
         [%- endif %]
         cards:
           - type: custom:status-card
-            height: calc([[ vh ]] - 16px)
+            height: calc([[ ambient_vh ]] - 16px)
             columns: [[ inputs.status_columns | default(4) ]]
             [%- if status.grouped | default(false) %]
             grouped: true

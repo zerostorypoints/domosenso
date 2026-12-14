@@ -1,5 +1,13 @@
 # live-sound upgrade notes
 
+## Unreleased: the bass notes the room prolongs (SPEC-088)
+
+- **Additive, with `analysis`.** Rerun `sudo ANALYSIS=1 ./install.sh` in `services/live-sound/` on
+  the screen host: the unit gains `StateDirectory=live-sound-analysis`, where the module keeps its
+  evening and its last 7 days (`boomy.json`, saved every minute and on stop). Then render: the package
+  adds `sensor.live_sound_boomy_notes`. It needs a board that sends type 2 (the PDM boards); without
+  one its `state` attribute says `no_bass`.
+
 ## Unreleased: the energy module (SPEC-086)
 
 - **Additive, with `analysis`.** Rerun `sudo ANALYSIS=1 ./install.sh` in `services/live-sound/` on the

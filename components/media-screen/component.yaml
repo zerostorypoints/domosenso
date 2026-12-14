@@ -4,7 +4,7 @@
 # (classes/*.yaml, SPEC-063's descriptor) size it. It announces itself to screens through the screen
 # content contract (version 1).
 id: media-screen
-version: 0.5.0
+version: 0.6.0
 summary: Now playing for a screen across the room, calm, coloured by the cover, with the room's sound
 description_key: meta.description
 photo: null
@@ -81,6 +81,8 @@ inputs:
   energy_sensor: {type: entity_id, default: null, example: sensor.live_sound_energy}
   # SPEC-086 §5: the evening's bands, 8 px, along the bottom of every view but Evening (a deck option).
   evening_strip: {type: bool, default: false, example: true}
+  # SPEC-088: the Boomy notes view, live-sound's ranking of the bass notes the room prolongs.
+  boomy_sensor: {type: entity_id, default: null, example: sensor.live_sound_boomy_notes}
 
 assistant:
   version: 1
@@ -109,11 +111,11 @@ provides:
     - {id: "input_number.<prefix>_background", stability: stable, note: "0-20 %: the cover's colour in the background (From the cover); 0 is black; not on the settings page (default 7)"}
     - {id: "input_number.<prefix>_corner", stability: stable, note: "0-100 %: darkens one corner against an uneven backlight"}
     - {id: "input_boolean.<prefix>_grain", stability: stable, note: "a still paper grain over the background"}
-    - {id: "input_select.<prefix>_view", stability: additive-only, note: "SPEC-067 prototype: Now playing | Lyrics | Room | Sound | Rhythm (with live_feed, SPEC-085) | Mood (SPEC-086) | Listening | Evening (SPEC-086) | Genres (with genre_lookup) | Sound map (with floorplan_area) | Vinyl"}
-    - {id: "input_boolean.<prefix>_view_<id>", stability: additive-only, note: "SPEC-067 prototype: each view on or off (now_playing, lyrics, room, sound, rhythm and spectrum (SPEC-089) with live_feed (SPEC-085), mood, listening, evening (SPEC-086: with mood_views and genre_lookup or energy_sensor), genres with genre_lookup, sound_map with floorplan_area, vinyl)"}
-    - {id: "input_select.<prefix>_sound_map", stability: additive-only, note: "SPEC-067 Amendment 2, with floorplan_area: Room effect | Sound level | Loudness | Bass | Band | Tone | Live | Modes (SPEC-083)"}
+    - {id: "input_select.<prefix>_view", stability: additive-only, note: "SPEC-067 prototype: Now playing | Lyrics | Room | Sound | Rhythm (with live_feed, SPEC-085) | Spectrum (with live_feed, SPEC-089) | Boomy notes (with boomy_sensor, SPEC-088) | Mood (SPEC-086) | Listening | Evening (SPEC-086) | Genres (with genre_lookup) | Sound map (with floorplan_area) | Vinyl"}
+    - {id: "input_boolean.<prefix>_view_<id>", stability: additive-only, note: "SPEC-067 prototype: each view on or off (now_playing, lyrics, room, sound, rhythm and spectrum (SPEC-089) with live_feed (SPEC-085), boomy with boomy_sensor (SPEC-088), mood, listening, evening (SPEC-086: with mood_views and genre_lookup or energy_sensor), genres with genre_lookup, sound_map with floorplan_area, vinyl)"}
+    - {id: "input_select.<prefix>_sound_map", stability: additive-only, note: "SPEC-067 Amendment 2, with floorplan_area: Room effect | Sound level | Loudness | Bass | Band | Tone | Live | Modes (SPEC-087)"}
     - {id: "input_select.<prefix>_sound_octave", stability: additive-only, note: "SPEC-067 Amendment 2, with floorplan_area: the Band map's octave, 31.5 Hz | 63 Hz | 125 Hz | 250 Hz | 500 Hz | 1 kHz | 2 kHz | 4 kHz | 8 kHz | 16 kHz"}
-    - {id: "input_select.<prefix>_sound_modes_look", stability: additive-only, note: "SPEC-083, with floorplan_area: the Modes map's look, Relief | Water | Wind; options additive-only"}
+    - {id: "input_select.<prefix>_sound_modes_look", stability: additive-only, note: "SPEC-087, with floorplan_area: the Modes map's look, Relief | Water | Wind; options additive-only"}
     - {id: "input_boolean.<prefix>_sound_live", stability: additive-only, note: "SPEC-067 Amendment 2, with floorplan_area: the sound map follows the last second"}
     - {id: "input_boolean.<prefix>_rotation", stability: additive-only, note: "SPEC-067 prototype: rotation through the available views"}
     - {id: "input_number.<prefix>_rotation_s", stability: additive-only, note: "SPEC-067 prototype: seconds per view, 15-600"}

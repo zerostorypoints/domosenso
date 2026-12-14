@@ -486,8 +486,9 @@ test("Rhythm: a chip after Sound when the screen lists the view; it sets the vie
 });
 
 test("Mood and Evening: chips after Rhythm and Listening when the screen lists the views; they set the view (SPEC-086)", () => {
-  assert.deepEqual(SCREEN_VIEWS, ["now_playing", "lyrics", "room", "sound", "rhythm", "mood", "listening", "evening", "genres", "sound_map", "vinyl"]);
+  assert.deepEqual(SCREEN_VIEWS, ["now_playing", "lyrics", "room", "sound", "rhythm", "spectrum", "boomy", "mood", "listening", "evening", "genres", "sound_map", "vinyl"]);
   assert.equal(optionOf("mood"), "Mood");
+  assert.equal(optionOf("boomy"), "Boomy notes");
   assert.equal(viewOf("Evening"), "evening");
   const states = soundStates();
   states[`sensor.${P}_screen_content`].attributes.views = ["now_playing", "mood", "listening", "evening", "sound_map"];
@@ -622,7 +623,7 @@ test("On the screen: no scheme helper, no row; Screen settings list it too", () 
   assert.ok(shownRows(sheetOf(ctxWith({ changes: withScheme() }))).includes("Light or dark"));
 });
 
-// ---- SPEC-083: the Modes map's look (input_select.<prefix>_sound_modes_look) ---------------------
+// ---- SPEC-087: the Modes map's look (input_select.<prefix>_sound_modes_look) ---------------------
 
 const withLook = (map, look = "Relief") => ({ ...soundStates(map),
   [`input_select.${P}_sound_map`]: st(map, { options: ["Room effect", "Sound level", "Loudness", "Bass", "Band", "Tone", "Live", "Modes"] }),

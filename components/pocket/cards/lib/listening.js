@@ -25,8 +25,8 @@ export { evenings };
 
 // The screen's views in its own order (media-screen lib/rotation.js) and the options of its
 // input_select (English, the helper's values).
-export const SCREEN_VIEWS = ["now_playing", "lyrics", "room", "sound", "rhythm", "spectrum", "mood", "listening", "evening", "genres", "sound_map", "vinyl"];
-const OPTIONS = { now_playing: "Now playing", lyrics: "Lyrics", room: "Room", sound: "Sound", rhythm: "Rhythm", spectrum: "Spectrum", mood: "Mood", listening: "Listening", evening: "Evening", genres: "Genres", sound_map: "Sound map", vinyl: "Vinyl" };
+export const SCREEN_VIEWS = ["now_playing", "lyrics", "room", "sound", "rhythm", "spectrum", "boomy", "mood", "listening", "evening", "genres", "sound_map", "vinyl"];
+const OPTIONS = { now_playing: "Now playing", lyrics: "Lyrics", room: "Room", sound: "Sound", rhythm: "Rhythm", spectrum: "Spectrum", boomy: "Boomy notes", mood: "Mood", listening: "Listening", evening: "Evening", genres: "Genres", sound_map: "Sound map", vinyl: "Vinyl" };
 export const optionOf = (view) => OPTIONS[view];
 export const viewOf = (option) => Object.keys(OPTIONS).find((k) => OPTIONS[k] === option);
 
@@ -62,7 +62,7 @@ export function helperIds(prefix) {
     // SPEC-067 Amendment 2: the Sound map view's map, the Band map's octave, Live (only with its floorplan_area).
     soundMap: `input_select.${prefix}_sound_map`, soundOctave: `input_select.${prefix}_sound_octave`,
     soundLive: `input_boolean.${prefix}_sound_live`,
-    // SPEC-083: the Modes map's look (Relief, Water, Wind).
+    // SPEC-087: the Modes map's look (Relief, Water, Wind).
     soundModesLook: `input_select.${prefix}_sound_modes_look`,
     scheme: `input_select.${prefix}_scheme`,
   };

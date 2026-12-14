@@ -48,7 +48,7 @@ def test_energy_sensor(tmp_path):
     """SPEC-086 §2: a second sensor on the same resource, the room's energy in %, unknown unless music."""
     pkg = render(tmp_path, analysis=True, screen_host="screen-host.local")
     sensors = pkg["rest"][0]["sensor"]
-    assert len(sensors) == 2
+    assert len(sensors) == 3
     s = sensors[1]
     assert s["unique_id"] == "live_sound_energy" and s["unit_of_measurement"] == "%"
     assert s["state_class"] == "measurement" and s["icon"] == "mdi:palette"
@@ -60,4 +60,17 @@ def test_energy_sensor(tmp_path):
     assert value({"energy": {"energy": 0.567, "state": "music"}}) == "57"
     assert value({"energy": {"energy": None, "state": "music"}}) == "None"
     assert value({"energy": {"energy": 0.4, "state": "silent"}}) == "None"
+    assert value({}) == "None"
+
+
+def test_boomy_notes_sensor(tmp_path):
+    """SPEC-088 §2: a third sensor on the same resource, the top note; the view reads the attributes."""
+    s = render(tmp_path, analysis=True, screen_host="screen-host.local")["rest"][0]["sensor"][2]
+    assert s["unique_id"] == "live_sound_boomy_notes" and s["icon"] == "mdi:music-clef-bass"
+    assert "state_class" not in s and "unit_of_measurement" not in s
+    assert s["json_attributes_path"] == "$.boomy"
+    assert s["json_attributes"] == ["state", "board", "top", "evening", "week", "needed_minutes"]
+    value = lambda js: jinja2.Environment().from_string(s["value_template"]).render(value_json=js).strip()
+    assert value({"boomy": {"state": "ready", "top": {"note": "G1", "db": 6.1}}}) == "G1"
+    assert value({"boomy": {"state": "listening", "top": None}}) == "None"
     assert value({}) == "None"

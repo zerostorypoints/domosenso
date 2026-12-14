@@ -122,7 +122,17 @@
         "searching": "Szukam stałego rytmu",
         "no_mood_data": "Brak gatunku i pomiaru dla tego albumu",
         "no_evening": "Dziś wieczorem jeszcze nic nie grało",
-        "spectrum_quiet": "Za cicho, by narysować dźwięk"
+        "spectrum_quiet": "Za cicho, by narysować dźwięk",
+        "no_bass": "Brak płytki basu",
+        "no_analysis": "Brak analizy z hosta ekranu",
+        "boomy_listening": "Słucham basu w pokoju"
+      },
+      "boomy": {
+        "name": "Dudniące nuty",
+        "notes": "C Cis D Dis E F Fis G Gis A B H",
+        "days": "{n} z {of} dni",
+        "evening": "Dziś wieczorem",
+        "nothing": "Nic nie dudni"
       }
     },
     "side_minutes": "{n} min tej strony",

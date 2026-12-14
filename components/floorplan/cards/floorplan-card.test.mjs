@@ -4398,7 +4398,7 @@ test("sound maps: a host's theme key overrides the theme's dark mode, and change
   window.localStorage.clear();
 });
 
-// ---- SPEC-083: the room's modes (a host's map) ---------------------------------------------------------
+// ---- SPEC-087: the room's modes (a host's map) ---------------------------------------------------------
 
 // A 2D context that takes every call (a test DOM has none); its canvas makes more like itself, as the
 // looks paint through offscreen canvases. `log` collects the images drawn.
@@ -4707,7 +4707,7 @@ test("modes: water on a lost WebGL context falls back to relief, never touching 
   card.remove();
 });
 
-// ---- SPEC-083: a host turns the plan (sound_turn: auto), the longer side across ------------------
+// ---- SPEC-087: a host turns the plan (sound_turn: auto), the longer side across ------------------
 
 // A tall space (fictional): two rooms one above the other, 3 m by 7 m, a board in each, the
 // speakers at the top wall. Turned a quarter anticlockwise: x' = y, y' = 3 − x.

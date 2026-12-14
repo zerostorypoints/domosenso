@@ -189,7 +189,7 @@ test("a hidden line shows until when, and no buttons", () => {
   assert.equal(host.querySelectorAll('[data-part="hidden"] button').length, 0);
   const plant = NOTICES.find((n) => n.id === PLANT);
   assert.ok(lineOf(host, PLANT).textContent.includes(`until ${whenText(ctx, plant.hub.hidden_until)}`));
-  assert.ok(lineOf(host, DOOR).textContent.includes("Hidden until it ends"));
+  assert.ok(lineOf(host, DOOR).textContent.includes("Hidden until the problem clears"));
 });
 
 test("a stale notice is marked", () => {

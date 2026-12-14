@@ -1,4 +1,4 @@
-// A space's room modes from its floor plan (SPEC-083, "The modes (general)"): the floor as square
+// A space's room modes from its floor plan (SPEC-087, "The modes (general)"): the floor as square
 // cells, the Neumann Laplacian on them (rigid walls), and its lowest eigenpairs. Pure: no DOM, so it
 // runs in a worker and under `node --test`.
 

@@ -122,7 +122,17 @@
         "searching": "Listening for a steady beat",
         "no_mood_data": "No genre and no measurement for this album",
         "no_evening": "Nothing played this evening yet",
-        "spectrum_quiet": "Too quiet to draw the sound"
+        "spectrum_quiet": "Too quiet to draw the sound",
+        "no_bass": "No bass board",
+        "no_analysis": "No analysis from the screen host",
+        "boomy_listening": "Listening to the room's bass"
+      },
+      "boomy": {
+        "name": "Boomy notes",
+        "notes": "C C♯ D D♯ E F F♯ G G♯ A A♯ B",
+        "days": "{n} of {of} days",
+        "evening": "This evening",
+        "nothing": "Nothing booms"
       }
     },
     "side_minutes": "{n} min into the side",

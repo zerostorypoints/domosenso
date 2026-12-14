@@ -20,7 +20,7 @@
       "preview": "/previews/clock-weather.svg",
       "previewType": "illustration",
       "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-      "sourceCommit": "c9c933d24103479934a7a71a93c44001ac05d9db",
+      "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
       "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
     }
   ],
@@ -31,8 +31,8 @@
     "Update Weather before Ramka. Ramka adds wind details and the warning controls when the corresponding Home Assistant entities are available."
   ],
   "id": "weather",
-  "version": "0.4.0",
-  "sourceCommit": "142695e73d91f8696877670abb44eca0b87b5e01",
+  "version": "0.5.0",
+  "sourceCommit": "5d3fea86388bd961eafde26c5241bcdbaed74d77",
   "evidencePaths": [
     "components/weather/component.yaml"
   ],
