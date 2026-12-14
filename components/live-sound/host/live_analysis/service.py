@@ -12,6 +12,7 @@ from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidURI
 from websockets.http11 import Response
 
 from .feed import SOURCE, decode
+from .boomy import BoomyNotes
 from .energy import EnergyMeter
 from .tempo import TempoTracker
 
@@ -23,10 +24,12 @@ RETRY_MAX_S = 8.0
 class Analysis:
     """The modules behind one interface: each takes messages and ticks, and returns frames."""
 
-    def __init__(self, rhythm_board: "str | None" = None, clock=time.monotonic) -> None:
+    def __init__(self, rhythm_board: "str | None" = None, clock=time.monotonic,
+                 state_dir: "str | None" = None) -> None:
         self.clock = clock
         self.tempo = TempoTracker(rhythm_board)
         self.energy = EnergyMeter(self.tempo)
+        self.boomy = BoomyNotes(self.tempo, state_dir)
         self.updated_s = None
 
     def on_bytes(self, data: bytes) -> "list[bytes]":
@@ -36,12 +39,15 @@ class Analysis:
         now = self.clock()
         out = self.tempo.on_message(msg, now)   # first: type 4 sets the board's over_db the meter reads
         self.energy.on_message(msg, now)
+        self.boomy.on_message(msg, now)
         if out:
             self.updated_s = self.clock()
         return out
 
     def tick(self) -> "list[bytes]":
-        return self.tempo.tick(self.clock())
+        now = self.clock()
+        self.boomy.tick(now)
+        return self.tempo.tick(now)
 
     def results(self) -> dict:
         tempo = self.tempo.results()
@@ -49,7 +55,9 @@ class Analysis:
         now = self.clock()
         energy = self.energy.results(now)
         energy["age_ms"] = None if self.energy.updated_s is None else round((now - self.energy.updated_s) * 1000)
-        return {"tempo": tempo, "energy": energy}
+        boomy = self.boomy.results(now)
+        boomy["age_ms"] = None if self.boomy.updated_s is None else round((now - self.boomy.updated_s) * 1000)
+        return {"tempo": tempo, "energy": energy, "boomy": boomy}
 
 
 def _ws_url(relay: str, path: str) -> str:

@@ -38,6 +38,22 @@ test("the inner card is built from `card`, and grid_options pass on to it", asyn
   assert.deepEqual(made, [{ type: "statistics-graph", grid_options: { columns: 18, rows: 4 } }]);
 });
 
+test("height: the card's height from CSS, the inner card keeping its own rows", async () => {
+  const { card, made } = await makeCard({ card: { type: "statistics-graph", grid_options: { columns: "full", rows: 4 } },
+    grid_options: { columns: 18, rows: "auto" }, height: "calc(248px - var(--ramka-zone-h, 0px) / 2)" });
+  assert.equal(card.style.height, "calc(248px - var(--ramka-zone-h, 0px) / 2)");
+  // Set by setConfig itself, before the card helpers load.
+  const early = document.createElement("line-style-card");
+  window.loadCardHelpers = () => new Promise(() => {});
+  delete window.__lineStyleHelpers;
+  early.setConfig({ card: { type: "statistics-graph" }, height: "224px" });
+  assert.equal(early.style.height, "224px");
+  assert.deepEqual(made[0].grid_options, { columns: "full", rows: 4 });
+  mock.timers.reset();
+  const plain = await makeCard({ card: { type: "statistics-graph" }, grid_options: { columns: 18, rows: 4 } });
+  assert.equal(plain.card.style.height, "", "without height the grid rows decide, as before");
+});
+
 test("a series whose id starts with a styled entity gets the style merged over HA's", async () => {
   const { card, chart } = await makeCard({
     card: { type: "statistics-graph" },

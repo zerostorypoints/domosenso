@@ -2,7 +2,17 @@
 
 Newest first.
 
-## Unreleased — the Mood and Evening views (SPEC-086)
+## Unreleased: the Boomy notes view (SPEC-088)
+
+- **Additive.** Set `boomy_sensor: sensor.live_sound_boomy_notes` (live-sound's ranking, with its
+  updated analysis service) and render: the deck gains the **Boomy notes** view after Rhythm (or
+  Sound), its `input_select` option, `input_boolean.<prefix>_view_boomy` (starts off: turn it on on the settings page) and a settings tile. The
+  view is a statistic: shown with nothing playing too, rotated in once live-sound has heard enough
+  music; until then it says why (listening, no bass board, no analysis).
+
+## 0.6.0 — the live feed, the Rhythm, Mood and Evening views
+
+### The Mood and Evening views (SPEC-086)
 
 Additive. Two new views: **Mood** (id `mood`, after Rhythm) and **Evening** (id `evening`, after
 Listening). New inputs: `mood_views` (bool, default true), `energy_sensor` (entity id, default none;
@@ -17,7 +27,7 @@ playing across 04:00 starts again at 0 in the new evening. The Evening sensor is
 recorder (it restores itself). Pocket gains the two chips. Render and deploy, then reload the kiosk's
 page.
 
-## Unreleased — empty states and the bar's grid (SPEC-085 Amendment 1)
+### Empty states and the bar's grid (SPEC-085 Amendment 1)
 
 A view chosen by hand (the view helper, a swipe, a Pocket chip) now stays on screen when it has
 nothing to show: it keeps its frame, dimmed, and says why in one line ("Nothing is playing", "No
@@ -28,7 +38,7 @@ Rhythm view has the bar's grid in its left column under the tempo, the wheel alo
 treble), the last four bars' hits on their steps, the step "now" outlined. Onsets are now peaks over
 their band's running level, so steady music no longer fills the wheel with dots. No input or entity changes; render, deploy, reload the kiosk's page.
 
-## Unreleased — the Rhythm view (SPEC-085)
+### The Rhythm view (SPEC-085)
 
 Additive. A new **Rhythm** view (id `rhythm`, after Sound, before Listening): the tempo of the live
 feed's tempo tracker on the left with one bar of its confidence, a wheel of one bar on the right (a
@@ -40,7 +50,7 @@ last 10 s, so it needs live-sound's analysis service (`analysis: true`) on the s
 the idle round. The optional input `display_lag_ms` (default 0) draws each beat that much earlier on a
 screen that shows late. Pocket gains the view's chip. Render and deploy, then reload the kiosk's page.
 
-## Unreleased — the live feed (SPEC-084)
+### The live feed (SPEC-084)
 
 Additive. With the new input `live_feed` (the live-sound relay's address, for example
 `http://screen.local:8124`) the deck loads the relay's browser client. Wherever the bars show the

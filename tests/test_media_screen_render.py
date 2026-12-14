@@ -152,7 +152,7 @@ def test_sound_map_helpers_have_distinct_names(tmp_path):
 
 
 def test_sound_modes_look_helper(tmp_path):
-    """SPEC-083: the Modes map's look, Relief first (the default), no initial so a choice survives a restart."""
+    """SPEC-087: the Modes map's look, Relief first (the default), no initial so a choice survives a restart."""
     pkg = _package(render(tmp_path, {"media_player": "media_player.x", "floorplan_area": "living_room"}))
     look = pkg["input_select"]["media_screen_sound_modes_look"]
     assert look["options"] == ["Relief", "Water", "Wind"] and "initial" not in look
@@ -575,3 +575,27 @@ def test_evening_a_track_opened_by_the_tick_starts_at_zero(tmp_path):
     s = _evening(tmp_path)
     this = _step(s, entity(), datetime(2026, 12, 14, 20, 1, 0, tzinfo=LOCAL), _world())
     assert this.attributes["current"]["minutes"] == 0
+
+
+# --- SPEC-088: the Boomy notes view ------------------------------------------------------------------
+
+def test_boomy_view_only_with_boomy_sensor(tmp_path):
+    """SPEC-088 §3: the view's option after Rhythm (or Sound), switch, settings tile and the deck's key only with boomy_sensor."""
+    plain = render(tmp_path / "a", {"media_player": "media_player.x"})
+    pkg = _package(plain)
+    assert "Boomy notes" not in pkg["input_select"]["media_screen_view"]["options"]
+    assert "media_screen_view_boomy" not in pkg["input_boolean"]
+    assert "boomy_sensor" not in plain["dashboard.en.yaml"]["views"][0]["cards"][0]
+    files = render(tmp_path / "b", {**FULL, "boomy_sensor": "sensor.live_sound_boomy_notes"})
+    pkg = _package(files)
+    options = pkg["input_select"]["media_screen_view"]["options"]
+    assert options == MOOD_ORDER[:5] + ["Boomy notes"] + MOOD_ORDER[5:]
+    assert pkg["input_boolean"]["media_screen_view_boomy"]["name"] == "Media screen boomy notes"
+    content = next(s for s in _sensors(pkg) if s["unique_id"] == "media_screen_screen_content")
+    assert "boomy" in content["attributes"]["views"]
+    settings = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
+    switches = [e for e in settings if e.startswith("input_boolean.media_screen_view_")]
+    assert switches.index("input_boolean.media_screen_view_boomy") == switches.index("input_boolean.media_screen_view_rhythm") + 1
+    assert files["dashboard.en.yaml"]["views"][0]["cards"][0]["boomy_sensor"] == "sensor.live_sound_boomy_notes"
+    no_feed = _package(render(tmp_path / "c", {"media_player": "media_player.x", "boomy_sensor": "sensor.b"}))
+    assert no_feed["input_select"]["media_screen_view"]["options"][:5] == ["Now playing", "Lyrics", "Room", "Sound", "Boomy notes"]

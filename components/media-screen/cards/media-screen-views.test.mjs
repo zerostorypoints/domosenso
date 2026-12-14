@@ -1,4 +1,4 @@
-// The Sound map view's room-modes panel (SPEC-083): modesPanel turns the floor plan card's
+// The Sound map view's room-modes panel (SPEC-087): modesPanel turns the floor plan card's
 // `floorplan-modes` detail into the panel's lines, in the screen's language and decimal separator.
 import "./testing/dom-env.mjs";
 import { test } from "node:test";
@@ -681,4 +681,63 @@ test("evening: empty, the reason in the left column, the frame kept; names and r
   assert.deepEqual(plT.card.views.evening.tracks, { one: "{count} utwór", few: "{count} utwory", many: "{count} utworów", other: "{count} utworu" });
   assert.deepEqual(deT.card.views.evening.tracks, { one: "{count} Titel", few: "{count} Titel", many: "{count} Titel", other: "{count} Titel" });
   assert.equal(plT.card.views.empty.no_evening, "Dziś wieczorem jeszcze nic nie grało");
+});
+
+// ---- SPEC-088 §3: the Boomy notes view ------------------------------------------------------------
+
+import { BoomyView } from "./media-screen-views.js";
+
+const LEVELS = Array.from({ length: 39 }, (_, i) => (i === 10 ? 6.2 : i === 18 ? 4.1 : 0.5));
+const DAILY = Array.from({ length: 7 }, (_, k) => ({ date: `2026-12-0${k + 1}`, minutes: 40, notes: k % 2 ? [] : ["G1"] }));
+const BOOMY = {
+  none: { state: "none" },
+  listening: { state: "listening", top: null, needed: 20, evening: { notes: [], minutes: 12.4, tracks: 3, ready: false, levels: LEVELS }, week: { notes: [], days: 0, daily: [], ready: false, levels: null } },
+  ready: { state: "ready", needed: 20, top: { note: "G#1", midi: 32, hz: 51.9, db: 6.2 },
+    evening: { notes: [{ note: "G#1", midi: 32, db: 6.2 }], minutes: 80, tracks: 12, ready: true, levels: LEVELS },
+    week: { notes: [{ note: "G#1", midi: 32, db: 6.2 }, { note: "D#2", midi: 39, db: 4.1 }], days: 5, daily: DAILY, ready: true, levels: LEVELS } },
+  nothing: { state: "ready", needed: 20, top: null, evening: { notes: [], minutes: 80, tracks: 12, ready: true, levels: LEVELS.map(() => 0) }, week: { notes: [], days: 4, daily: DAILY, ready: true, levels: LEVELS.map(() => 0) } },
+};
+const T_PL = { "card.views.boomy.notes": "C Cis D Dis E F Fis G Gis A B H", "card.views.boomy.days": "{n} z {of} dni",
+  "card.views.boomy.nothing": "Nic nie dudni", "card.views.boomy.evening": "Dziś wieczorem" };
+const boomyDeck = () => ({ _geo: { height: 720, width: 1920 }, _cfg: { prefix: "ms" },
+  _t: (k, v = {}) => (T_PL[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v[n]) });
+
+test("boomy: the slots stay the same through none, listening, ready and nothing booming; the note, the bar and the line change", () => {
+  const view = new BoomyView(boomyDeck());
+  const seen = {};
+  for (const [state, b] of Object.entries(BOOMY)) {
+    view.update({ boomy: b });
+    seen[state] = { skeleton: skeleton(view.el).replace(/\[--rhythm: [^\]]*\]/g, "[]"), v: view.el.querySelector(".note .v").textContent,
+      db: view.el.querySelector(".note small").textContent, bar: view.el.querySelector(".conf b").style.width,
+      count: view.el.querySelector(".count").textContent };
+  }
+  assert.equal(new Set(Object.values(seen).map((x) => x.skeleton)).size, 1, "no slot moves");
+  assert.deepEqual([seen.none.v, seen.listening.v, seen.ready.v, seen.nothing.v], ["—", "—", "Gis1", "—"], "the note in the language's spelling");
+  assert.equal(seen.ready.db, "+6 dB");
+  assert.deepEqual([seen.listening.bar, seen.ready.bar], ["62%", "71%"], "12 of 20 minutes while listening; 5 of 7 days once the week is ready");
+  assert.deepEqual([seen.ready.count, seen.nothing.count, seen.listening.count], ["5 z 7 dni", "Nic nie dudni", ""]);
+});
+
+test("boomy: the wheel has a spoke per semitone, the week's booming ones counted; the grid a row per top note", () => {
+  const view = new BoomyView(boomyDeck());
+  view.update({ boomy: BOOMY.ready });
+  assert.deepEqual([view.drawn.spokes, view.drawn.booms, view.drawn.rows], [39, 2, 2]);
+  view.update({ boomy: BOOMY.listening });
+  assert.deepEqual([view.drawn.spokes, view.drawn.booms, view.drawn.rows], [39, 0, 0], "listening: the evening's curve, nothing named yet");
+  view.update({ boomy: BOOMY.none });
+  assert.deepEqual([view.drawn.spokes, view.drawn.rows], [0, 0]);
+});
+
+test("boomy: the note 200 px, the wheel 560 px on the right, the grid under the bar; the empty reason replaces the line", () => {
+  const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
+  assert.match(css, /\.boomy \.note \.v \{[^}]*font-size: 200px/);
+  assert.match(css, /\.boomy \.wheel \{[^}]*left: 1032px; top: 80px; width: 560px; height: 560px/);
+  assert.match(css, /\.boomy \.grid \{[^}]*left: 96px; top: 532px; width: 640px; height: 108px/);
+  assert.match(css, /\.boomy\.empty \.count \{ display: none; \}/);
+  // the reason sits under the bar in the head's flow: its rule comes after the generic absolute one
+  assert.ok(css.indexOf(".boomy.empty .why") > css.indexOf(".view.empty .why"), "the view's own rule wins");
+  const view = new BoomyView(boomyDeck());
+  view.update({ boomy: BOOMY.listening });
+  view.empty("Słucham basu w pokoju");
+  assert.equal(view.el.querySelector(".head .why").textContent, "Słucham basu w pokoju", "the reason under the bar");
 });

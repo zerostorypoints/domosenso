@@ -35,10 +35,19 @@ notices:
 | reason | when |
 |---|---|
 | `producer_unavailable` | the producer is `unavailable` or `unknown`, or its `notices` is not a list (`id: null`) |
-| `malformed` | not a mapping or no string `id` (`id: null`); or `since` or `updated` not a timestamp with an offset, `revision` not a whole number from 1, or `occurrence` neither text, a number nor `null` (with the notice's `id`) |
+| `malformed` | not a mapping or no string `id` (`id: null`); or an `id` that is not a notice id as below, `since` or `updated` not a timestamp with an offset, `revision` not a whole number from 1, or `occurrence` neither text, a number nor `null` (with the notice's `id`) |
 | `version` | `notice` is not `1` |
 | `unknown_kind` | the `kind` is not in the index, or the index names another component for it than the producer's (the producer's entity id is `sensor.<component, - as _>_notices`) |
 | `unknown_value` | `class`, `status`, `severity`, `attention`, `certainty` or `subject.type` outside its enumeration (a `subject` that is not a mapping has no type), or `class` not the kind's |
+
+**A notice id** is the one the receipt schema accepts (`schemas/receipt.schema.json`, `notice_id`), at most
+200 characters: the kind's id, then optionally `/` and the subject as `<type>:<key>`, with `<type>` one
+of `room`, `device`, `plant`, `person` (a notice about the home has no subject part) and `<key>` of
+lowercase letters, digits, `_` and `.`. So `climate-air.co2_high/room:living_room` and
+`weather.warning` are ids; `plants.dry/plant:Fern`, `plants.dry/plant:fern-2` and an id of 201
+characters are not. The hub drops a notice with any other id as `malformed`, because the receipts
+sensor would refuse every answer to it: a surface would offer buttons whose answers never arrive.
+The template holds the rule once (`NOTICE_ID`, `NOTICE_ID_MAX`, `id_ok`) for both checks.
 
 The hub checks those six enumerations; action type, action style, confirmation and action state
 status are left to the surface that draws actions. Dropped notices are listed here and not written to
@@ -58,7 +67,12 @@ same `occurrence`; an `occurrence` that is a number is compared as its text, as 
 A `dismiss` hides it when its `at` is not before the notice's `since`, until the
 notice starts again (a new `since`) or, with `realert: true`, is updated after the receipt. A
 `snooze` hides it until its `until`. An `acknowledge` whose `at` is not before the notice's `since`
-sets `acknowledged` and lowers `attention` to `glance` at most, an `alarm` included.
+sets `acknowledged`, and each counted `acknowledge` lowers `attention` one level from the level the hub would
+otherwise show before quiet hours and the cap (the lower of the notice, the kind's ceiling and the policy's
+override), never below `glance`: an `alarm` is an `interrupt` after one and a `glance` after two. A `restore`
+undoes the notice's earlier `dismiss` and `snooze` receipts (a later `dismiss` or `snooze` hides it again) and
+leaves the strikes alone. `sensor.domosenso_notices` also carries `responses`, the response values the hub
+stores, `restore` among them; an older hub lacks it.
 
 `hub.attention` is the lowest of the notice's `attention`, the kind's ceiling in the index, the
 kind's `attention` in the policy sensor, `silent` when the kind's strikes have reached the `strikes`
@@ -66,7 +80,7 @@ input and the policy sets no `attention` for the kind, `glance` for a `hypothesi
 hours unless the policy marks the kind `quiet_exempt`, and `glance` for an `interrupt` once today's
 `presented` count has reached `input_number.domosenso_notices_interrupts_per_day`. With no
 `presented` receipt today the count is 0, so a cap of 0 lowers every `interrupt`; a helper without a
-number sets no cap. Quiet hours and the cap leave an `alarm` alone. A `critical` notice is not lowered
+number sets no cap. Quiet hours and the cap leave an `alarm` alone until it is acknowledged. A `critical` notice is not lowered
 by strikes or by a `mute`; only an `attention` set through `script.domosenso_notice_set_policy` (or a
 policy event) lowers it. Quiet hours run from `quiet_from` to `quiet_until` in
 local time while `input_boolean.domosenso_notices_quiet_hours` is on; a window with `from` after

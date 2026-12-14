@@ -57,3 +57,21 @@ def levels(body: bytes) -> "dict | None":
     v = struct.unpack_from("<9h", body, 0)
     names = ("laeq", "lceq", "lcpeak", "crest", "loudness", "l90", "hum50", "hum100", "hum150")
     return {n: (None if x == -32768 else x / 10) for n, x in zip(names, v)}
+
+
+BASS_RATE, BASS_FFT = 6000, 4096   # type 2's bins: bin k is k × 6000/4096 Hz (SPEC-082 Amendment 3)
+BASS_NONE = 255
+
+
+def bass(body: bytes) -> "list[tuple[float, float | None]] | None":
+    """Type 2's magnitudes as (Hz, dBFS) per bin, k = 1…; dBFS None for "127.5 dB or more below".
+    The phases are not read. None when the body is short."""
+    if len(body) < 10:
+        return None
+    ref = struct.unpack_from("<b", body, 8)[0]
+    n = body[9]
+    mags = body[10:10 + n]
+    if len(mags) < n:
+        return None
+    return [((k + 1) * BASS_RATE / BASS_FFT, None if m == BASS_NONE else ref - m / 2)
+            for k, m in enumerate(mags)]

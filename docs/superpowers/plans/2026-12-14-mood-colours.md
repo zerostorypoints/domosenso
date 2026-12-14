@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Branch `claude/mood-colours` in `/Users/docere/Dev/domosenso/.worktrees/mood-colours`; commits by `docere-priv`, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. No push, no tag, no version bump.
+- Branch `claude/mood-colours` in its own catalog worktree; commits by `docere-priv`, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. No push, no tag, no version bump.
 - The analysis service never calls the internet; the HA genre lookup never reads the room. Only HA templates and the cards combine them.
 - Every new view: an option in `input_select.<p>_view`, a switch `input_boolean.<p>_view_<id>` (on by default), a settings-page row, a Pocket chip, translations en/de/pl, empty state per SPEC-085 A1.1.
 - Screen rules: info left in large type, picture right in the 560 px slot, fixed slots, nothing jumps, few small words; at most 3 pulses a second; reduced motion stops movement.
@@ -31,7 +31,7 @@
 
 ### Task 0: Prerequisite — SPEC-085 Amendment 1 on this branch
 
-The views follow A1.1 (offered/filled, empty states). Amendment 1 is being built in another session on `claude/room-music-analysis` (its worktree `/Users/docere/Dev/domosenso/.worktrees/room-music-analysis`; do not touch it).
+The views follow A1.1 (offered/filled, empty states). Amendment 1 is being built in another session on `claude/room-music-analysis` (in its own worktree; do not touch it).
 
 - [ ] **Step 1:** Wait until that branch has a commit implementing A1.1 (`git log claude/room-music-analysis --oneline -5` shows it; `rotation.js` exports the offered/filled split). Ask the coordinator if unsure.
 - [ ] **Step 2:** `git merge claude/room-music-analysis` here; resolve nothing by hand in that work (conflicts: stop and report).
@@ -160,6 +160,6 @@ Tasks 1–4 do not depend on Task 0 and may run first.
 ### Task 8: Prototype on the home's screen (needs the owner's go-ahead)
 
 Follows the home's AGENTS.md ("Test instance = production") and memory: production runs dev renders from other branches — check what runs before planning.
-- [ ] **Step 1:** in a home worktree from the branch production currently runs (see the home's memory notes; copy `.domosenso/dev-render.json`), set `media-screen` inputs `energy_sensor: sensor.live_sound_energy` and `rhythm_board` if needed; `domosenso render media-screen live-sound pocket --catalog-dev /Users/docere/Dev/domosenso/.worktrees/mood-colours`.
+- [ ] **Step 1:** in a home worktree from the branch production currently runs (see the home's memory notes; copy `.domosenso/dev-render.json`), set `media-screen` inputs `energy_sensor: sensor.live_sound_energy` and `rhythm_board` if needed; `domosenso render media-screen live-sound pocket --catalog-dev <catalog worktree>`.
 - [ ] **Step 2:** `domosenso snapshot production --out <file>`; `domosenso deploy production --plan`; show the plan to the owner; **stop for the typed go-ahead**.
 - [ ] **Step 3:** after it: `deploy production --apply --allow-dirty --confirm <hash>`; the owner reinstalls the host service (`sudo ANALYSIS=1 ./install.sh`); `verify production --baseline <file>`; screenshots of Mood (genre only, genre + energy, empty) and Evening for the owner.

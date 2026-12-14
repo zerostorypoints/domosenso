@@ -438,6 +438,21 @@ def test_the_producer_is_kept_out_of_the_recorder(tmp_path):
     assert NOTICES in package["recorder"]["exclude"]["entities"]
 
 
+def test_reading_status_is_kept_out_of_the_recorder(tmp_path):
+    # Its attributes are the readings' working memory: one row in state_attributes per report of any
+    # source, about 60 MB a plant in a year's history, which no card or template reads back.
+    plant = {"entity": "plant.fern", "label": "Fern", "active_source": "tablet",
+             "sources": {"tablet": {key: f"sensor.tablet_{key}" for key in
+                                    ("moisture", "conductivity", "brightness", "temperature")}}}
+    render_component(REPO / "components/plants", {"plants": [plant, HYDRO], "notify": "notify.fixture"},
+                     tmp_path, ["en"])
+    package = yaml.safe_load((tmp_path / "package.yaml").read_text())
+    excluded = package["recorder"]["exclude"]["entities"]
+    assert "sensor.fern_reading_status" in excluded and NOTICES in excluded
+    assert not [e for e in excluded if e.endswith("_reading_status") and e != "sensor.fern_reading_status"]
+    assert "sensor.fern_reading_moisture" not in excluded
+
+
 def test_a_plant_name_cannot_open_a_template_of_its_own(tmp_path):
     name = 'Fern "east" {{ 1 + 1 }} 100% {% raw %}'
     package, _ = render_plants(tmp_path, [{**SOIL, "name": name, "label": name}])

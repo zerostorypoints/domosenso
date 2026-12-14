@@ -208,6 +208,7 @@ RESPONSE_CLASSES = {
     "not_useful": ("suggestion",),
     "wrong": ("suggestion",),
     "answer": ("question",),
+    "restore": ("condition", "reminder", "suggestion"),
 }
 
 
@@ -371,7 +372,7 @@ def validate_receipt(receipt: dict, notice: dict) -> list[str]:
     elif response == "mute":
         fits = True
     else:
-        fits = cls in RESPONSE_CLASSES[response] or (response == "acknowledge" and notice["attention"] == "alarm")
+        fits = cls in RESPONSE_CLASSES[response] or (response == "acknowledge" and notice["attention"] in ("interrupt", "alarm"))
     if not fits:
         problems.append(f"response '{response}' does not apply to a {cls} at attention '{notice['attention']}'")
     if response == "answer":

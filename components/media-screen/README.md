@@ -88,6 +88,19 @@ held in the last 10 s; its switch is `input_boolean.<prefix>_view_rhythm`. With 
 hand and the flashes stop, the dots stay. `display_lag_ms` (default 0) draws each beat that much
 earlier, for a screen that shows late.
 
+
+### The Boomy notes view (SPEC-088)
+
+With `boomy_sensor` set (live-sound's `sensor.live_sound_boomy_notes`) the deck gains **Boomy notes**
+after Rhythm: the bass notes this room keeps boosting, from live-sound's long average of the music's
+bass (an evening, and the last 7 days). On the left the note in large type with its boost (`+6 dB`),
+one bar (the week's days counted of 7, or this evening's minutes of the 20 needed while it listens),
+one line saying which, and a grid of the top three notes over the last seven days, today outlined. On
+the right the bass wheel: the 39 semitones A0-B3 once round, a spoke per note as long as its level over
+its neighbours, the booming ones in the bass orange, a dot for this evening. The colours are fixed,
+never the cover's. It is a statistic: shown with nothing playing too, and in the idle round once
+ready; until then it says why (listening, no bass board, no analysis). Its switch is
+`input_boolean.<prefix>_view_boomy`; it starts off (turn it on on the settings page).
 ### The Mood and Evening views (SPEC-086)
 
 Two views that colour the music. They show with `mood_views` (default on) and either
@@ -149,7 +162,7 @@ Pocket's Screen settings set them. The view shows whenever its switch is on, mus
 the floorplan component's card (a version with `soundKeys`, SPEC-028 Amendment 10) on the screen's
 browser; without it the view is skipped.
 
-**Modes** (SPEC-083) shows the room's own tones instead: the panel on the left, the space on the
+**Modes** (SPEC-087) shows the room's own tones instead: the panel on the left, the space on the
 right in the look of `input_select.<prefix>_sound_modes_look` (Relief, Water or Wind), each of the
 lead tone in orange over the whole room, as loud as it is in each place (12 dB from full to none; above about 150 Hz nearly even, as a room's many close modes are). The panel, read from the floor plan's `floorplan-modes` event, keeps
 every line in a fixed place and no small words: the lead tone's note beside its frequency (with the

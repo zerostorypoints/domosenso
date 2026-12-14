@@ -1272,6 +1272,27 @@ template:
           component: ramka
           notices: "{{ [] }}"
 
+  # SPEC-083, the wake: how loud the notices hub is for this screen. The highest hub.attention among
+  # the hub's notices that are not hidden: alarm, else interrupt, else none (glance and silent wake
+  # nothing); `count` is the notices at interrupt or above. automation.ramka_notice_wake lights a
+  # dark screen when it rises or grows; ramka_presence_off keeps the screen lit while it is alarm.
+  # Without the notices hub it stays none. While the hub entity exists but is unavailable or unknown
+  # (a restart of the hub, an outage) it keeps its last state and count, so an alarm the card keeps
+  # on screen through the outage keeps the screen lit too; on its first evaluation it is none. Plain
+  # Jinja only (states, state_attr, this, mapping tests): a notice that is no mapping, or has no hub
+  # block, counts as nothing.
+  - sensor:
+      - name: "Ramka notice demand"
+        unique_id: ramka_notice_demand
+        default_entity_id: sensor.ramka_notice_demand
+        icon: mdi:bell-ring-outline
+        state: >-
+          {% if states.sensor.domosenso_notices is not none and states('sensor.domosenso_notices') in ['unavailable', 'unknown'] and this is defined and this.state in ['none', 'interrupt', 'alarm'] %}{{ this.state }}{% else %}{% set ns = namespace(alarm=0, interrupt=0) %}{% set notices = state_attr('sensor.domosenso_notices', 'notices') %}{% if notices is iterable and notices is not string and notices is not mapping %}{% for n in notices %}{% if n is mapping and n.hub is mapping and n.hub.hidden is not true %}{% if n.hub.attention == 'alarm' %}{% set ns.alarm = ns.alarm + 1 %}{% elif n.hub.attention == 'interrupt' %}{% set ns.interrupt = ns.interrupt + 1 %}{% endif %}{% endif %}{% endfor %}{% endif %}{{ 'alarm' if ns.alarm else ('interrupt' if ns.interrupt else 'none') }}{% endif %}
+        attributes:
+          component: ramka
+          count: >-
+            {% if states.sensor.domosenso_notices is not none and states('sensor.domosenso_notices') in ['unavailable', 'unknown'] and this is defined and this.state in ['none', 'interrupt', 'alarm'] %}{{ this.attributes.count | default(0) | int(0) }}{% else %}{% set ns = namespace(alarm=0, interrupt=0) %}{% set notices = state_attr('sensor.domosenso_notices', 'notices') %}{% if notices is iterable and notices is not string and notices is not mapping %}{% for n in notices %}{% if n is mapping and n.hub is mapping and n.hub.hidden is not true %}{% if n.hub.attention == 'alarm' %}{% set ns.alarm = ns.alarm + 1 %}{% elif n.hub.attention == 'interrupt' %}{% set ns.interrupt = ns.interrupt + 1 %}{% endif %}{% endif %}{% endfor %}{% endif %}{{ ns.alarm + ns.interrupt }}{% endif %}
+
   # The screen client (SPEC-070): whether the Companion app accepted the last command sent to it.
   # Its local push channel can die while its sensors keep arriving over the webhook; then every
   # notify.mobile_app_* call raises and the screen cannot wake. Set by event ramka_screen_client
@@ -1920,6 +1941,49 @@ script:
           entity_id: input_select.ramka_mode
         data:
           option: ambient
+  # SPEC-083: a notice's Show {page} on the classic Ramka (custom:notices-card's `open`). Leaves the
+  # controls as script.ramka_swipe_up does (hold timer cancelled, the music face off, mode ambient)
+  # and shows the page through script.ramka_screen_show. Only while the tablet shows the classic
+  # Ramka, and only a page among the screens of sensor.ramka_screen; anything else does nothing.
+  # screen_show acts only in mode ambient, so a show_controls queued between the mode change and
+  # screen_show (the near zone, a tap) would leave the page unshown: the leave and the show run
+  # again, once, unless the mode is ambient and the page shows afterwards (input_select.ramka_ambient;
+  # for music what screen_show sets for it, the music turn or the music face).
+  ramka_notice_open:
+    alias: "Ramka notice open"
+    icon: mdi:bell-ring-outline
+    mode: single
+    max_exceeded: silent
+    fields:
+      page:
+        description: An id from the screens attribute of sensor.ramka_screen, the page a notice names.
+        example: air
+    sequence:
+      - condition: template
+        value_template: "{{ page | default('') in (state_attr('sensor.ramka_screen', 'screens') or []) | map(attribute='id') | list }}"
+      - repeat:
+          sequence:
+            - action: timer.cancel
+              target:
+                entity_id: timer.ramka_controls
+            - action: input_boolean.turn_off
+              target:
+                entity_id: input_boolean.ramka_ambient_music
+            - action: input_select.select_option
+              target:
+                entity_id: input_select.ramka_mode
+              data:
+                option: ambient
+            - action: script.ramka_screen_show
+              data:
+                screen: "{{ page }}"
+          until:
+            - condition: template
+              value_template: >-
+                {{ repeat.index >= 2 or (is_state('input_select.ramka_mode', 'ambient') and (
+                   (is_state('input_boolean.ramka_music_turn', 'on') or is_state('input_boolean.ramka_ambient_music', 'on'))
+                   if page == 'music' else
+                   is_state('input_select.ramka_ambient', page))) }}
   ramka_swipe_down:
     alias: "Ramka swipe down"
     icon: mdi:gesture-swipe-down
@@ -3162,13 +3226,122 @@ automation:
         to: "off"
         for:
           seconds: "{{ states('input_number.ramka_off_delay_s') | int(300) }}"
+      # SPEC-083: an alarm notice kept the screen lit; once it is acknowledged or ends, the same delay.
+      - trigger: state
+        entity_id: sensor.ramka_notice_demand
+        from: alarm
+        for:
+          seconds: "{{ states('input_number.ramka_off_delay_s') | int(300) }}"
     conditions:
       - condition: not
         conditions:
           - condition: state
             entity_id: input_select.ramka_mode
             state: "off"
+      # SPEC-083: never while a notice at attention alarm is shown on the classic Ramka; and nobody
+      # is present (the trigger above fires with anyone in the room too).
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: sensor.ramka_notice_demand
+            state: alarm
+      - condition: state
+        entity_id: binary_sensor.dining_ble_proxy_dining_presence
+        state: "off"
     actions:
+      - action: timer.cancel
+        target:
+          entity_id: timer.ramka_controls
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.ramka_mode
+        data:
+          option: "off"
+      - action: script.ramka_screen_off
+
+  # 2a. SPEC-083: a notice at attention interrupt or alarm lights a dark screen. When the hub's
+  #    demand rises (none to interrupt, interrupt to alarm) or a further such notice comes, while the
+  #    tablet shows the classic Ramka: off becomes ambient and the screen is woken. A page cannot
+  #    wake a sleeping screen; this automation can. Not from a missing, unknown or unavailable state
+  #    (a start), and not from a `none` that lasted under 10 s (a template reload
+  #    re-creates the demand, which reads none for a moment): those are no new notice. screen_on
+  #    lifts the Android screen timeout, so if nobody comes within off_delay_s the screen sleeps again with
+  #    ramka_presence_off's own steps, unless the demand is alarm: an alarm holds the screen lit
+  #    (and ramka_presence_off sleeps it off_delay_s after it leaves alarm). A banner does not.
+  - id: ramka_notice_wake
+    alias: "Ramka notice wake"
+    description: "A notice at attention interrupt or alarm arrived: light the screen, and sleep it again if nobody comes."
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: sensor.ramka_notice_demand
+        to: [interrupt, alarm]
+      - trigger: state
+        entity_id: sensor.ramka_notice_demand
+        attribute: count
+    conditions:
+      # A rise or a further notice, not a fall, not from a missing, unknown or unavailable state, and
+      # from none only when none had lasted (a template reload's none is a moment long).
+      - condition: template
+        value_template: >-
+          {% set rank = {'none': 0, 'interrupt': 1, 'alarm': 2} %}
+          {% set new = trigger.to_state %}{% set old = trigger.from_state %}
+          {{ new is not none and old is not none and old.state in rank and new.state in ['interrupt', 'alarm']
+             and (rank[new.state] > rank[old.state]
+                  or (new.attributes.count | int(0)) > (old.attributes.count | int(0)))
+             and (old.state != 'none' or (new.last_changed - old.last_changed).total_seconds() >= 10) }}
+    actions:
+      - if:
+          - condition: state
+            entity_id: input_select.ramka_mode
+            state: "off"
+        then:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.ramka_mode
+            data:
+              option: ambient
+      - action: script.ramka_screen_on
+        continue_on_error: true
+      # Nobody came within off_delay_s: sleep again as ramka_presence_off does (its conditions and
+      # steps). Its trigger's `for` is here the radar condition's: nobody since before the wake; someone
+      # who left during the wait leaves the screen to ramka_presence_off's own timing. A radar that is
+      # unavailable or unknown counts as nobody here, or the woken screen would stay lit until it
+      # returns. Never on the controls: someone is using them whom the radar misses, and then the screen
+      # stays lit until the radar next reads off for off_delay_s (ramka_presence_off). An automation
+      # reload during the wait ends this run: the screen stays lit until ramka_presence_off runs.
+      - wait_for_trigger:
+          - trigger: state
+            entity_id: binary_sensor.dining_ble_proxy_dining_presence
+            to: "on"
+        timeout:
+          seconds: "{{ states('input_number.ramka_off_delay_s') | int(300) }}"
+        continue_on_timeout: true
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: input_select.ramka_mode
+            state: "off"
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: sensor.ramka_notice_demand
+            state: alarm
+      - condition: or
+        conditions:
+          - condition: state
+            entity_id: binary_sensor.dining_ble_proxy_dining_presence
+            state: "off"
+            for:
+              seconds: "{{ states('input_number.ramka_off_delay_s') | int(300) }}"
+          - condition: state
+            entity_id: binary_sensor.dining_ble_proxy_dining_presence
+            state: [unavailable, unknown]
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: input_select.ramka_mode
+            state: controls
       - action: timer.cancel
         target:
           entity_id: timer.ramka_controls
@@ -3198,20 +3371,34 @@ automation:
       - wait_template: "{{ states('binary_sensor.dining_ble_proxy_dining_presence') in ['on', 'off'] }}"
         timeout: "00:02:00"
         continue_on_timeout: false
+      # Nobody: wait off_delay_s for an arrival, as if presence had dropped at the start; not under a
+      # notice at attention alarm on the classic Ramka (SPEC-083), which is woken at once below.
       - if:
           - condition: state
             entity_id: binary_sensor.dining_ble_proxy_dining_presence
             state: "off"
+          - condition: not
+            conditions:
+              - condition: state
+                entity_id: sensor.ramka_notice_demand
+                state: alarm
         then:
           - wait_template: "{{ is_state('binary_sensor.dining_ble_proxy_dining_presence', 'on') }}"
             timeout:
               seconds: "{{ states('input_number.ramka_off_delay_s') | int(300) }}"
             continue_on_timeout: true
+      # Wake for someone present, or (SPEC-083) for a notice at attention alarm on the classic Ramka:
+      # an alarm that rose across the restart is no rise for ramka_notice_wake.
       - choose:
           - conditions:
-              - condition: state
-                entity_id: binary_sensor.dining_ble_proxy_dining_presence
-                state: "on"
+              - condition: or
+                conditions:
+                  - condition: state
+                    entity_id: binary_sensor.dining_ble_proxy_dining_presence
+                    state: "on"
+                  - condition: state
+                    entity_id: sensor.ramka_notice_demand
+                    state: alarm
             sequence:
               - if:
                   - condition: state
@@ -3230,9 +3417,14 @@ automation:
               - repeat:
                   sequence:
                     - if:
-                        - condition: state
-                          entity_id: binary_sensor.dining_ble_proxy_dining_presence
-                          state: "on"
+                        - condition: or
+                          conditions:
+                            - condition: state
+                              entity_id: binary_sensor.dining_ble_proxy_dining_presence
+                              state: "on"
+                            - condition: state
+                              entity_id: sensor.ramka_notice_demand
+                              state: alarm
                       then:
                         - sequence:
                             - action: script.ramka_screen_on
@@ -3250,7 +3442,15 @@ automation:
                       value_template: "{{ screen_policy_delivered or repeat.index >= 24 }}"
               - if:
                   - condition: template
-                    value_template: "{{ not screen_policy_delivered and is_state('binary_sensor.dining_ble_proxy_dining_presence', 'on') }}"
+                    value_template: "{{ not screen_policy_delivered }}"
+                  - condition: or
+                    conditions:
+                      - condition: state
+                        entity_id: binary_sensor.dining_ble_proxy_dining_presence
+                        state: "on"
+                      - condition: state
+                        entity_id: sensor.ramka_notice_demand
+                        state: alarm
                 then:
                   - stop: "The screen client did not accept the startup policy after 24 attempts"
                     error: true
@@ -3264,6 +3464,12 @@ automation:
                 state: "off"
                 for:
                   seconds: "{{ states('input_number.ramka_off_delay_s') | int(300) }}"
+              # SPEC-083: not under a notice at attention alarm on the classic Ramka.
+              - condition: not
+                conditions:
+                  - condition: state
+                    entity_id: sensor.ramka_notice_demand
+                    state: alarm
               - action: timer.cancel
                 target:
                   entity_id: timer.ramka_controls

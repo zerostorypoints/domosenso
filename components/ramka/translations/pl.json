@@ -449,6 +449,37 @@
     },
     "trend": {
       "days": "{days} dni"
+    },
+    "notices": {
+      "centre": "Powiadomienia",
+      "alerts": "Alerty: {count}",
+      "notices_count": "Powiadomienia: {count}",
+      "active": "Wymaga uwagi",
+      "quiet": "Ciche",
+      "hidden": "Ukryte",
+      "none": "Nic nie wymaga uwagi",
+      "later": "Później",
+      "ok": "OK",
+      "dismiss": "Odrzuć",
+      "restore": "Pokaż ponownie",
+      "acknowledge": "Potwierdź",
+      "open": "Pokaż: {page}",
+      "details": "Szczegóły",
+      "close": "Zamknij",
+      "since": "od {time}",
+      "until": "do {time}",
+      "until_end": "Ukryte, dopóki problem nie ustąpi",
+      "stale": "dane nieaktualne",
+      "respond_failed": "Nie wysłano odpowiedzi",
+      "respond_timeout": "Brak odpowiedzi systemu powiadomień",
+      "sound_off": "Dźwięk na tym ekranie jest wyłączony. Dotknij ekranu, aby go włączyć.",
+      "page": {
+        "climate": "Klimat",
+        "air": "Powietrze",
+        "plants": "Rośliny",
+        "photos": "Zdjęcia",
+        "status": "Stan"
+      }
     }
   },
   "ui": {
@@ -1038,7 +1069,7 @@
       "hidden_title": "Ukryte",
       "quiet_title": "Ciche",
       "until": "do {time}",
-      "until_end": "Ukryte, dopóki nie minie",
+      "until_end": "Ukryte, dopóki problem nie ustąpi",
       "stale": "dane nieaktualne",
       "respond_failed": "Nie wysłano odpowiedzi",
       "respond_timeout": "Brak odpowiedzi systemu powiadomień"

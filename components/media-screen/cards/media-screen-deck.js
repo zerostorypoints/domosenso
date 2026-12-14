@@ -1,5 +1,5 @@
 // The media screen deck (SPEC-067, prototype): now playing (the unchanged media-screen-card) and the
-// views beside it — Room, Lyrics, Sound, Rhythm, Mood, Listening, Evening, Vinyl — one at a time, chosen or in rotation from
+// views beside it — Room, Lyrics, Sound, Rhythm, Boomy notes, Mood, Listening, Evening, Vinyl — one at a time, chosen or in rotation from
 // Home Assistant helpers, in the colours of the current colour scheme. Put it alone in a panel view.
 //
 //   type: custom:media-screen-deck
@@ -16,6 +16,7 @@
 //   display_lag_ms: 0                    # Rhythm and Mood: a beat is drawn this much before it is predicted (a screen's own lag)
 //   energy_sensor: sensor.live_sound_energy  # the room's energy in % (attribute brightness 0-1): the Mood view (SPEC-086)
 //   evening_strip: false                 # the evening's bands, 8 px, along the bottom of every view but Evening (SPEC-086 §5)
+//   boomy_sensor: sensor.live_sound_boomy_notes  # the bass notes the room prolongs: the Boomy notes view (SPEC-088)
 //
 // Helpers (the package): input_select.<prefix>_view, input_boolean.<prefix>_view_<id>,
 // input_boolean.<prefix>_rotation, input_number.<prefix>_rotation_s; sensor.<prefix>_hearing_week.
@@ -36,7 +37,8 @@ import { addPoint, mergePoints, pointsFromHistory } from "./lib/trace.js";
 import { eveningBands, eveningDate } from "./lib/evening.js";
 import { VIEWS, availableViews, offeredViews, emptyReason, chooseView, stepView, idleRotation } from "./lib/rotation.js";
 import { weekStart, sumChange, evenings } from "./lib/week.js";
-import { viewStyle, modesLead, RoomView, LyricsView, SoundView, ListeningView, GenresView, VinylView, SoundMapView, RhythmView, MoodView, EveningView, drawBands } from "./media-screen-views.js";
+import { viewStyle, modesLead, RoomView, LyricsView, SoundView, ListeningView, GenresView, VinylView, SoundMapView, RhythmView, BoomyView, MoodView, EveningView, drawBands } from "./media-screen-views.js";
+import { boomyData } from "./lib/boomy.js";
 import { parseSpectrum } from "./lib/levels.js";
 import { levelFigures, SpectrumWindow, LiveBands } from "./lib/window.js";
 import en from "../translations/en.json" with { type: "json" };
@@ -45,11 +47,11 @@ import pl from "../translations/pl.json" with { type: "json" };
 
 const t = createT({ en, de, pl });
 const nextFrame = (cb) => (globalThis.requestAnimationFrame ? globalThis.requestAnimationFrame(cb) : setTimeout(() => cb(performance.now()), 33));
-const VIEW_OPTIONS = { "Now playing": "now_playing", Lyrics: "lyrics", Room: "room", Sound: "sound", Rhythm: "rhythm", Mood: "mood", Listening: "listening", Evening: "evening", Genres: "genres", "Sound map": "sound_map", Vinyl: "vinyl" };
+const VIEW_OPTIONS = { "Now playing": "now_playing", Lyrics: "lyrics", Room: "room", Sound: "sound", Rhythm: "rhythm", "Boomy notes": "boomy", Mood: "mood", Listening: "listening", Evening: "evening", Genres: "genres", "Sound map": "sound_map", Vinyl: "vinyl" };
 // SPEC-067 Amendment 2: the Sound map's helpers' options (English, the helpers' values) to the floor
 // plan's map ids and octaves in Hz.
 const SOUND_MAP_IDS = { "Sound level": "spl", Loudness: "loudness", "Room effect": "effect", Bass: "bass", Band: "band", Tone: "tone", Live: "live", Modes: "modes" };
-// SPEC-083: the Modes map's look helper's options to the floor plan's looks.
+// SPEC-087: the Modes map's look helper's options to the floor plan's looks.
 const MODES_LOOKS = { Relief: "relief", Water: "water", Wind: "wind" };
 const OCTAVE_HZ = { "31.5 Hz": 31.5, "63 Hz": 63, "125 Hz": 125, "250 Hz": 250, "500 Hz": 500, "1 kHz": 1000, "2 kHz": 2000, "4 kHz": 4000, "8 kHz": 8000, "16 kHz": 16000 };
 const MAP_FLAG = "input_boolean.audio_sensor_map_watching";
@@ -162,6 +164,8 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     if (c.floorplan_area) this._views.sound_map = new SoundMapView(this);
     // SPEC-085: the Rhythm view reads the live feed's tempo tracker: no feed, no view.
     if (c.live_feed) this._views.rhythm = new RhythmView(this);
+    // SPEC-088: the Boomy notes view reads live-sound's ranking: no sensor named, no view.
+    if (c.boomy_sensor) this._views.boomy = new BoomyView(this);
     this._plan = null; this._planKey = null;
     const holder = root.querySelector(".views");
     for (const v of Object.values(this._views)) holder.appendChild(v.el);
@@ -428,6 +432,10 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     this._ctx.eveningSource = !!this._views.evening;
     this._ctx.evening = evening.bands.length > 0;
     if (this._strip) drawBands(this._strip, evening.bands, this._geo.width);
+    const boomy = boomyData(c.boomy_sensor ? this._state(c.boomy_sensor) : null);
+    this._ctx.boomySource = !!this._views.boomy;
+    this._ctx.boomyState = boomy.state;
+    this._ctx.boomy = boomy.state === "ready";
     if (tr.playing) this._views.lyrics.load(tr);
     const d = {
       player: tr.player, track: tr.playing ? tr : null, levelDb, side,
@@ -439,7 +447,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
       weekShare: this._num(`sensor.${c.prefix}_hearing_week`), peakToday: this._stats.peakToday, evenings: this._stats.evenings,
       // the hours per genre (genre_lookup), as MusicBrainz names them
       genres: genreTotals(this._state(`sensor.${c.prefix}_genre_hours`)?.attributes, new Date(now)),
-      mood, evening,
+      mood, evening, boomy,
       hoursWeek: this._num(c.hours_week), tracksWeek: this._num(c.tracks_week), sources: this._stats.sources, quality: this._stats.quality,
     };
     this._ctx.genres = d.genres.allCount > 0;
@@ -466,7 +474,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     // The modes panel says the lead tone in large type: the plan's own small legend would only repeat it,
     // unreadable from the sofa (the owner: fewer small words).
     if (config.sound_map === "modes") config.legend = false;
-    // SPEC-083: the wide screen shows the space turned, its longer side across, the speakers on the
+    // SPEC-087: the wide screen shows the space turned, its longer side across, the speakers on the
     // left; on every map, so changing the map never turns the room under the viewer.
     config.sound_turn = "auto";
     if (config.sound_map === "modes") config.sound_modes_look = MODES_LOOKS[this._value(`input_select.${p}_sound_modes_look`)] ?? "relief";
@@ -507,7 +515,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     const created = !this._plan;
     if (created) {
       this._plan = document.createElement("floorplan-card");
-      // The modes map's lead tone for the panel (SPEC-083), up to 10 a second from the card.
+      // The modes map's lead tone for the panel (SPEC-087), up to 10 a second from the card.
       this._plan.addEventListener("floorplan-modes", (e) => view.modes(e.detail, language(this._hass), this._decimal()));
       if (this._planSource()) this._plan.frame_source = this._planSource();
       if (this._feed) this._plan.live_source = this._feed;

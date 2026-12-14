@@ -2,7 +2,7 @@
 # plant integration; from 0.2.0 a package with the plants, their light peak and two alerts (SPEC-006);
 # from 0.3.0 the photo and limits on the plant for the Ramka, last watered, water in, a new sensor in a pot (SPEC-022).
 id: plants
-version: 0.7.0
+version: 0.7.1
 summary: Soil moisture, conductivity, light and temperature of houseplants from Mi Flora sensors
 description_key: meta.description
 photo: null
@@ -73,7 +73,7 @@ provides:
     - {id: "sensor.<plant>_{moisture,conductivity,illuminance,temperature,battery}", stability: stable}
     - {id: "sensor.<plant>_moisture", quantity: soil_moisture, subject: plant, stability: stable, note: "%, the soil moisture the plants.dry notice judges: the sensor named by the plant's sensors.moisture (default sensor.<plant>_moisture; sensor.<plant>_reading_moisture with sources)"}
     - {id: "sensor.<plant>_reading_{moisture,conductivity,illuminance,temperature}", stability: stable, note: "Opt-in numeric measurement with a stable ID across provider changes"}
-    - {id: "sensor.<plant>_reading_status", stability: additive-only, note: "Opt-in metadata with readings by metric including last valid HA report at, value and availability"}
+    - {id: "sensor.<plant>_reading_status", stability: additive-only, note: "Opt-in metadata with readings by metric including last valid HA report at, value and availability; kept out of the recorder from 0.7.1"}
     - {id: "plant.<plant> attributes domosenso_reading_status and domosenso_legacy_moisture_history", stability: additive-only}
     - {id: "plant.<plant> attribute domosenso_medium", stability: additive-only, note: "hydroculture for a plant with medium: hydroculture (SPEC-048): judged on light and temperature, no moisture or conductivity band, no last watered or water in; absent for soil"}
     # From the package (0.2.0). <plant> is the object id of the plant's entity input.

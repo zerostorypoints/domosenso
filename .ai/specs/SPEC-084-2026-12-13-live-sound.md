@@ -9,7 +9,7 @@
   any home needs.
 - **Builds on:** SPEC-082 (the boards' measurement firmware; its amendment "one time line for all
   boards" gives the shared TSF clock and the frame grid; its amendment "the room's bass, decays and
-  levels as typed frames" gives the payloads of types 2–4), SPEC-083 (the room's modes view, a
+  levels as typed frames" gives the payloads of types 2–4), SPEC-087 (the room's modes view, a
   consumer of type 2), SPEC-064 (screen-host, the PC the relay runs on), SPEC-067 (media screen),
   SPEC-028 Amendments 10–11 (the floor plan's Live map).
 - **Amendment numbers:** the time line is SPEC-082 Amendment 2, the typed frames ("the room's

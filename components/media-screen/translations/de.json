@@ -123,7 +123,17 @@
         "too_quiet": "Zu leise, um den Takt zu hören",
         "searching": "Suche einen festen Takt",
         "no_mood_data": "Kein Genre und keine Messung zu diesem Album",
-        "no_evening": "Heute Abend lief noch nichts"
+        "no_evening": "Heute Abend lief noch nichts",
+        "no_bass": "Kein Bass-Board",
+        "no_analysis": "Keine Analyse vom Bildschirm-Host",
+        "boomy_listening": "Ich höre den Bass im Raum"
+      },
+      "boomy": {
+        "name": "Dröhnende Töne",
+        "notes": "C Cis D Dis E F Fis G Gis A B H",
+        "days": "{n} von {of} Tagen",
+        "evening": "Heute Abend",
+        "nothing": "Nichts dröhnt"
       }
     },
     "side_minutes": "{n} min in die Seite",

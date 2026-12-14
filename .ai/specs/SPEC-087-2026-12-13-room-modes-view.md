@@ -1,5 +1,6 @@
-# SPEC-083: The room's modes, shown as they play
+# SPEC-087: The room's modes, shown as they play
 
+- **Number:** written as SPEC-083; renumbered 087 when merged with main, where SPEC-083 is the classic Ramka's notices.
 - **Status:** approved 2026-12-13 (the owner, in session), with the proposed answers to the open
   questions: each look's own palette; `relief` the default; not on the Ramka and Pocket for now;
   `f_max` 250 Hz; speakers at 0.9 m until the schema gets their `z`.

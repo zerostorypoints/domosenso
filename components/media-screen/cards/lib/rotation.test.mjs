@@ -113,13 +113,28 @@ test('Rhythm is never in the idle round', () => {
 // ---- SPEC-086 §4: the Mood view ---------------------------------------------------------------------
 
 test('Mood comes after Rhythm and before Listening, filled only while music plays with a genre or an energy', () => {
-  assert.equal(VIEWS.indexOf('mood'), VIEWS.indexOf('rhythm') + 1);
+  assert.equal(VIEWS.indexOf('mood'), VIEWS.indexOf('boomy') + 1, 'after Rhythm and Boomy notes');
+  assert.equal(VIEWS.indexOf('boomy'), VIEWS.indexOf('rhythm') + 1);
   assert.equal(VIEWS.indexOf('listening'), VIEWS.indexOf('mood') + 1);
   assert.deepEqual(availableViews({ playing: true, mood: true }, all), ['now_playing', 'lyrics', 'room', 'sound', 'mood', 'listening']);
   assert.ok(!availableViews({ playing: false, mood: true }, all).includes('mood'), 'nothing plays');
   assert.ok(!availableViews({ playing: true, mood: false }, all).includes('mood'), 'no genre, no energy');
   assert.ok(!availableViews({ playing: true }, all).includes('mood'));
   assert.ok(!availableViews({ playing: true, mood: true }, { ...all, mood: false }).includes('mood'), 'its switch off');
+});
+
+test('Boomy notes (SPEC-088): offered with its sensor, filled once ready, music or not; each empty state says why', () => {
+  assert.ok(offeredViews({ boomySource: true }, all).includes('boomy'));
+  assert.ok(!offeredViews({}, all).includes('boomy'), 'no sensor: no view');
+  assert.ok(availableViews({ playing: false, boomy: true }, all).includes('boomy'), 'a statistic: shown with nothing playing');
+  assert.ok(!availableViews({ playing: true, boomy: false }, all).includes('boomy'));
+  assert.ok(!availableViews({ boomy: true }, { ...all, boomy: false }).includes('boomy'), 'its switch off');
+  assert.equal(emptyReason('boomy', { boomyState: 'ready' }), null);
+  assert.equal(emptyReason('boomy', { boomyState: 'listening' }), 'boomy_listening');
+  assert.equal(emptyReason('boomy', { boomyState: 'no_bass' }), 'no_bass');
+  assert.equal(emptyReason('boomy', { boomyState: 'none' }), 'no_analysis');
+  assert.equal(emptyReason('boomy', {}), 'no_analysis');
+  assert.ok(idleRotation({ rotation: false, chosen: 'now_playing', playing: false, available: ['now_playing', 'boomy', 'listening'] }).available.includes('boomy'), 'in the idle round');
 });
 
 test('Mood is offered with its switch on when the screen has a genre or an energy source', () => {

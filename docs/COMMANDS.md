@@ -49,7 +49,10 @@ and ends with `ok` or `FAIL <reason>` (`--json`: one document described by
   (SPEC-055).
 - `deploy <target> --plan | --apply`, `rollback <target>`: copy the home to a target declared in
   `domosenso.yaml` (`local-docker` staging, `ssh-docker` production), `check_config`, restart,
-  Lovelace resources; an `orphan` blocks `--apply`. `deploy production` refuses `dev-render` files unless
+  Lovelace resources; an `orphan` blocks `--apply`. A component that needs a newer Home Assistant than
+  the target's prints `requires-ha` and stops `--apply` (`FAIL Home Assistant too old: <id>`,
+  SPEC-081): update Home Assistant, or keep the older component by restoring `domosenso.lock` and the
+  component's files from git (`update` does not go back). `deploy production` refuses `dev-render` files unless
   `--apply --allow-dirty --confirm <hash>` of the plan read (SPEC-019).
 - `snapshot <target>`, `compare <a> <b>`, `verify <target> --baseline <snapshot>`: record a running
   home, compare two snapshots against `domosenso/equivalence.yaml`, check a target after a change
