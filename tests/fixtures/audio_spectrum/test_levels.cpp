@@ -490,7 +490,162 @@ static void test_robustness() {
   for (int h = 0; h < Hum::HARMONICS; h++) CHECK(std::isnan(out[h]));
 }
 
+// ---- the levels loop's shape (cpu-load-analysis F3) ---------------------------------------------
+
+// Levels as it was before its loop was split at the 100 ms block: the sections called per sample on
+// the object's own state, the block check inside the loop. The reference the split loop is held to.
+class OldLevels {
+ public:
+  OldLevels() : a_(a_weighting(LEVEL_RATE)), c_(c_weighting(LEVEL_RATE)), k_(k_weighting()) {}
+  void push(const int16_t *in, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+      const int16_t raw = in[i];
+      if (raw >= 32767 || raw <= -32768) this->clips_++;
+      const float x = (float) raw;
+      const float a = this->a_.process(x);
+      const float c = this->c_.process(x);
+      const float k = this->k_.process(x);
+      this->block_a_ += a * a;
+      this->block_c_ += c * c;
+      this->block_k_ += k * k;
+      const float ac = std::fabs(c);
+      if (ac > this->peak_) this->peak_ = ac;
+      if (++this->n_ == LEVEL_BLOCK) this->end_block_();
+    }
+  }
+  bool take(LevelsSecond &out) {
+    if (!this->ready_) return false;
+    out = this->done_;
+    this->ready_ = false;
+    return true;
+  }
+  std::vector<float> blocks;  // every block's A, C and K sums and the peak so far, in order
+
+ private:
+  void end_block_() {
+    blocks.insert(blocks.end(), {this->block_a_, this->block_c_, this->block_k_, this->peak_});
+    this->n_ = 0;
+    this->sec_a_ += this->block_a_;
+    this->sec_c_ += this->block_c_;
+    this->k_ms_[this->k_pos_] = (double) this->block_k_ / LEVEL_BLOCK;
+    this->k_pos_ = (this->k_pos_ + 1) % MOMENTARY_BLOCKS;
+    if (this->k_count_ < MOMENTARY_BLOCKS) this->k_count_++;
+    this->block_a_ = this->block_c_ = this->block_k_ = 0.0f;
+    if (this->k_count_ == MOMENTARY_BLOCKS) {
+      double ms = 0;
+      for (int i = 0; i < MOMENTARY_BLOCKS; i++) ms += this->k_ms_[i];
+      this->momentary_ = ms_dbfs(ms / MOMENTARY_BLOCKS) + K_OFFSET_DB;
+      if (std::isnan(this->momentary_max_) || this->momentary_ > this->momentary_max_)
+        this->momentary_max_ = this->momentary_;
+    }
+    if (++this->blocks_ == LEVEL_BLOCKS) this->end_second_();
+  }
+  void end_second_() {
+    this->blocks_ = 0;
+    LevelsSecond s;
+    s.laeq = ms_dbfs(this->sec_a_ / LEVEL_RATE);
+    s.lceq = ms_dbfs(this->sec_c_ / LEVEL_RATE);
+    s.lcpeak = this->peak_ > 0.0f ? 20.0f * std::log10(this->peak_ / 32768.0f) : -INFINITY;
+    s.loudness = this->momentary_;
+    s.loudness_max = this->momentary_max_;
+    s.clips = this->clips_;
+    this->bg_.push(s.laeq);
+    s.l90 = this->bg_.l90();
+    this->done_ = s;
+    this->ready_ = true;
+    this->sec_a_ = this->sec_c_ = 0.0;
+    this->peak_ = 0.0f;
+    this->clips_ = 0;
+    this->momentary_max_ = NAN;
+  }
+  AWeighting a_;
+  CWeighting c_;
+  KWeighting k_;
+  float block_a_{0}, block_c_{0}, block_k_{0};
+  float peak_{0};
+  int n_{0};
+  int blocks_{0};
+  double sec_a_{0}, sec_c_{0};
+  double k_ms_[MOMENTARY_BLOCKS]{};
+  int k_pos_{0};
+  int k_count_{0};
+  float momentary_{NAN};
+  float momentary_max_{NAN};
+  uint32_t clips_{0};
+  Background bg_;
+  LevelsSecond done_;
+  bool ready_{false};
+};
+
+static bool same_second(const LevelsSecond &a, const LevelsSecond &b) {
+  return std::memcmp(&a.laeq, &b.laeq, 4) == 0 && std::memcmp(&a.lceq, &b.lceq, 4) == 0 &&
+         std::memcmp(&a.lcpeak, &b.lcpeak, 4) == 0 && std::memcmp(&a.loudness, &b.loudness, 4) == 0 &&
+         std::memcmp(&a.loudness_max, &b.loudness_max, 4) == 0 && std::memcmp(&a.l90, &b.l90, 4) == 0 &&
+         a.clips == b.clips;
+}
+
+// The split loop gives the same seconds, bit for bit, as the old loop, and the same for any read
+// chunk size: 1, 7, 2048 (the worker's hop), 4799, 4800 (one block) and 4801 samples.
+static void test_levels_split() {
+  // 12 s: noise, tones, a few clipped samples, a quiet stretch with a fall.
+  const size_t N = 12 * 48000;
+  std::mt19937 rng(5);
+  std::normal_distribution<float> noise(0.0f, 500.0f);
+  std::vector<int16_t> in(N);
+  for (size_t i = 0; i < N; i++) {
+    const double t = (double) i / FS;
+    const double g = t < 8.0 ? 1.0 : std::exp(-(t - 8.0) * 3.0);
+    double v = g * (noise(rng) + 9000.0 * std::sin(2 * M_PI * 63.0 * t) + 6000.0 * std::sin(2 * M_PI * 2500.0 * t));
+    if (i % 50000 == 17) v = 40000.0;
+    in[i] = (int16_t) std::lround(std::max(-32768.0, std::min(32767.0, v)));
+  }
+  auto run_new = [&](size_t chunk) {
+    Levels lv;
+    std::vector<LevelsSecond> out;
+    for (size_t i = 0; i < N; i += chunk) {
+      lv.push(in.data() + i, std::min(chunk, N - i));
+      LevelsSecond s;
+      while (lv.take(s)) out.push_back(s);
+    }
+    return out;
+  };
+  auto run_old = [&](size_t chunk, std::vector<float> *blocks = nullptr) {
+    OldLevels lv;
+    std::vector<LevelsSecond> out;
+    for (size_t i = 0; i < N; i += chunk) {
+      lv.push(in.data() + i, std::min(chunk, N - i));
+      LevelsSecond s;
+      while (lv.take(s)) out.push_back(s);
+    }
+    if (blocks) *blocks = lv.blocks;
+    return out;
+  };
+  auto same = [](const std::vector<LevelsSecond> &a, const std::vector<LevelsSecond> &b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); i++)
+      if (!same_second(a[i], b[i])) return false;
+    return true;
+  };
+  std::vector<float> ref_blocks;
+  const auto ref = run_old(2048, &ref_blocks);
+  CHECK(ref.size() == 12);
+  uint32_t clips = 0;
+  for (const LevelsSecond &s : ref) clips += s.clips;
+  CHECK(clips > 0);
+  for (size_t chunk : {(size_t) 1, (size_t) 7, (size_t) 2048, (size_t) 4799, (size_t) 4800, (size_t) 4801}) {
+    std::vector<float> blocks;
+    const auto old = run_old(chunk, &blocks);
+    CHECK(same(run_new(chunk), old));  // the split loop against the old one, same chunks
+    CHECK(same(old, ref));             // and the old loop never depended on the chunks
+    CHECK(blocks.size() == ref_blocks.size() &&
+          std::memcmp(blocks.data(), ref_blocks.data(), blocks.size() * sizeof(float)) == 0);
+  }
+  std::printf("  levels split loop: %zu seconds (%zu blocks), identical to the old loop and across chunk sizes\n",
+              ref.size(), ref_blocks.size() / 4);
+}
+
 int main(int argc, char **argv) {
+  test_levels_split();
   test_robustness();
   test_a_and_c_weighting();
   test_k_weighting();

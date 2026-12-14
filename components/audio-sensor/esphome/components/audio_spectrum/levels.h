@@ -74,20 +74,44 @@ class Levels {
  public:
   Levels() : a_(a_weighting(LEVEL_RATE)), c_(c_weighting(LEVEL_RATE)), k_(k_weighting()) {}
 
+  // The inner loop runs to the next 100 ms block's end with the filters, sums and peak in locals
+  // (registers; the object lives in PSRAM on the board); the block's double arithmetic follows it.
+  // The same operations in the same order as one loop with the block check per sample.
   void push(const int16_t *in, size_t n) {
-    for (size_t i = 0; i < n; i++) {
-      const int16_t raw = in[i];
-      if (raw >= 32767 || raw <= -32768) this->clips_++;
-      const float x = (float) raw;
-      const float a = this->a_.process(x);
-      const float c = this->c_.process(x);
-      const float k = this->k_.process(x);
-      this->block_a_ += a * a;
-      this->block_c_ += c * c;
-      this->block_k_ += k * k;
-      const float ac = std::fabs(c);
-      if (ac > this->peak_) this->peak_ = ac;
-      if (++this->n_ == LEVEL_BLOCK) this->end_block_();
+    size_t i = 0;
+    while (i < n) {
+      const size_t take = std::min(n - i, (size_t) (LEVEL_BLOCK - this->n_));
+      AWeighting a = this->a_;
+      CWeighting c = this->c_;
+      KWeighting k = this->k_;
+      float block_a = this->block_a_, block_c = this->block_c_, block_k = this->block_k_;
+      float peak = this->peak_;
+      uint32_t clips = this->clips_;
+      const int16_t *p = in + i;
+      for (size_t m = 0; m < take; m++) {
+        const int16_t raw = p[m];
+        if (raw >= 32767 || raw <= -32768) clips++;
+        const float x = (float) raw;
+        const float ya = a.process(x);
+        const float yc = c.process(x);
+        const float yk = k.process(x);
+        block_a += ya * ya;
+        block_c += yc * yc;
+        block_k += yk * yk;
+        const float ac = std::fabs(yc);
+        if (ac > peak) peak = ac;
+      }
+      this->a_ = a;
+      this->c_ = c;
+      this->k_ = k;
+      this->block_a_ = block_a;
+      this->block_c_ = block_c;
+      this->block_k_ = block_k;
+      this->peak_ = peak;
+      this->clips_ = clips;
+      i += take;
+      this->n_ += (int) take;
+      if (this->n_ == LEVEL_BLOCK) this->end_block_();
     }
   }
 
