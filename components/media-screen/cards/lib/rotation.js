@@ -1,25 +1,27 @@
 // Which view shows (SPEC-067): the views in their fixed order, which are available now, and the
 // choice with or without rotation.
 
-export const VIEWS = ['now_playing', 'lyrics', 'room', 'sound', 'rhythm', 'listening', 'genres', 'sound_map', 'vinyl'];
+export const VIEWS = ['now_playing', 'lyrics', 'room', 'sound', 'rhythm', 'mood', 'listening', 'genres', 'sound_map', 'vinyl'];
 
-/** The views that are on and have something to show. ctx: {playing, vinyl, soundMap, genres, rhythm}. Lyrics show while
+/** The views that are on and have something to show. ctx: {playing, vinyl, soundMap, genres, rhythm, mood}. Lyrics show while
  * music plays, also to say that none were found; the Sound map always, when the screen can draw it
  * (SPEC-067 Amendment 2: the floor plan card with its host keys); Genres with genre hours to show;
- * Rhythm (SPEC-085) while music plays and the live feed's tracker was locked or held in the last 10 s. */
+ * Rhythm (SPEC-085) while music plays and the live feed's tracker was locked or held in the last 10 s;
+ * Mood (SPEC-086) while music plays and the album's genre or the room's energy is known. */
 export function availableViews(ctx, enabled) {
   const has = {
     now_playing: true, lyrics: ctx.playing, room: true,
-    sound: ctx.playing, rhythm: ctx.playing === true && ctx.rhythm === true, listening: true, genres: ctx.genres === true, sound_map: ctx.soundMap === true, vinyl: ctx.vinyl,
+    sound: ctx.playing, rhythm: ctx.playing === true && ctx.rhythm === true, mood: ctx.playing === true && ctx.mood === true, listening: true, genres: ctx.genres === true, sound_map: ctx.soundMap === true, vinyl: ctx.vinyl,
   };
   return VIEWS.filter((v) => enabled[v] !== false && has[v]);
 }
 
 /** The views the owner can be shown (SPEC-085 Amendment 1): on, and what the screen is built with
- * (Rhythm needs the live feed, the Sound map the floor plan card, Vinyl a turntable source). Filled or
- * not: an offered view without data shows its empty state. ctx adds {liveFeed, vinylSources}. */
+ * (Rhythm needs the live feed, Mood the genre sensor or an energy sensor, the Sound map the floor plan
+ * card, Vinyl a turntable source). Filled or not: an offered view without data shows its empty state.
+ * ctx adds {liveFeed, moodSources, vinylSources}. */
 export function offeredViews(ctx, enabled) {
-  const has = { rhythm: ctx.liveFeed === true, sound_map: ctx.soundMap === true, vinyl: ctx.vinylSources === true };
+  const has = { rhythm: ctx.liveFeed === true, mood: ctx.moodSources === true, sound_map: ctx.soundMap === true, vinyl: ctx.vinylSources === true };
   return VIEWS.filter((v) => enabled[v] !== false && has[v] !== false);
 }
 
@@ -30,6 +32,9 @@ export function emptyReason(view, ctx) {
     case 'lyrics': case 'sound': return ctx.playing ? null : 'nothing_playing';
     case 'genres': return ctx.genres ? null : 'no_genres';
     case 'vinyl': return ctx.vinyl ? null : 'no_record';
+    case 'mood':
+      if (!ctx.playing) return 'nothing_playing';
+      return ctx.mood ? null : 'no_mood_data';
     case 'rhythm':
       if (!ctx.feedLive) return 'no_feed';
       if (!ctx.playing) return 'nothing_playing';
@@ -65,9 +70,9 @@ export function stepView(available, current, dir) {
 
 /** What rotates (the owner, 2026-12-13): with nothing playing, the clock and the statistics take turns
  * even with the rotation helper off. The Sound map stays out of that idle round (live sound, and it
- * keeps every board at the fast rate), unless rotation is on or it was chosen by hand. Rhythm is never
- * in it (SPEC-085: it needs music; availability already says so). */
+ * keeps every board at the fast rate), unless rotation is on or it was chosen by hand. Rhythm and Mood
+ * are never in it (SPEC-085, SPEC-086: they need music; availability already says so). */
 export function idleRotation({ rotation, chosen, playing, available }) {
   if (playing || rotation || chosen === 'sound_map') return { rotation, available };
-  return { rotation: true, available: available.filter((v) => v !== 'sound_map' && v !== 'rhythm') };
+  return { rotation: true, available: available.filter((v) => v !== 'sound_map' && v !== 'rhythm' && v !== 'mood') };
 }

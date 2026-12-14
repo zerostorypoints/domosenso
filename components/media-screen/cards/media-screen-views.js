@@ -1,6 +1,7 @@
 // The media screen's views beside now playing (SPEC-067, prototype): Room (the level now, the last
 // evenings, this week's hearing allowance), Lyrics (time-synced lines), Sound (format, dynamics now,
 // level), Rhythm (the tempo and the bar as a wheel, from the live feed's tempo tracker, SPEC-085),
+// Mood (the album's genre family as a coloured aura that breathes with the beat, SPEC-086),
 // Listening (this week's hours per source, each in its own colour, quality share), Genres (this
 // week's hours per genre) and Vinyl (the side
 // timer on a groove spiral). Each view is one calm instrument for 3 m, in the colours of the current
@@ -13,7 +14,8 @@ import { codecWord, bitDepth, isLossy } from "./lib/format.js";
 import { sourceColour } from "./lib/accents.js";
 import { SmoothBands } from "./lib/window.js";
 import { genreTotals, genreShelf } from "./lib/genres.js";
-import { BEATS, OnsetRing, RhythmWatch, barPhase, litTick, pickBoard, timed, trusted, gridCells, STEPS } from "./lib/rhythm.js";
+import { BEATS, OnsetRing, RhythmWatch, barPhase, beatAt, flashEvery, litTick, pickBoard, timed, trusted, gridCells, STEPS } from "./lib/rhythm.js";
+import { moodColour } from "./lib/mood.js";
 import { createT } from "./lib/i18n.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
@@ -201,6 +203,21 @@ export function viewStyle(g) {
    so its size is set */
 .rhythm .grid { position: absolute; left: ${s(96)}px; top: ${s(476)}px; width: ${s(640)}px; height: ${s(176)}px; }
 
+/* mood (SPEC-086 §4): the family and the genre on the left in the Rhythm view's column, the aura alone in
+   the 560 px slot on the right. --mood and --blur come from lib/mood.js; the colour crossfades over 4 s
+   (also with reduced motion: only the pulse stops), the pulse is a transform set each frame, unsmoothed */
+.mood .feel { position: absolute; left: ${s(96)}px; top: ${s(132)}px; width: ${s(640)}px; }
+.mood .family { font-size: ${s(120)}px; line-height: 1; height: ${s(132)}px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mood .genre { font-size: ${s(60)}px; line-height: 1.2; height: ${s(72)}px; margin-top: ${s(22)}px; color: var(--ink2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mood .energy { margin-top: ${s(56)}px; width: ${s(640)}px; height: ${s(16)}px; border-radius: ${s(8)}px; overflow: hidden;
+  background: color-mix(in srgb, var(--ink3) 18%, transparent); }
+.mood .energy b { display: block; height: 100%; width: 0; background-color: var(--mood); transition: background-color 4s linear, width 4s linear; }
+.mood .aura { position: absolute; left: ${s(1032)}px; top: ${s(80)}px; width: ${s(560)}px; height: ${s(560)}px; }
+.mood .field { position: absolute; inset: ${s(96)}px; border-radius: 50%; background-color: var(--mood); filter: blur(var(--blur, ${s(60)}px));
+  transition: background-color 4s linear, filter 4s linear; will-change: transform; }
+.mood.empty .feel > :not(.why) { opacity: 0.15; }
+.mood.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
 /* empty states (SPEC-085 Amendment 1): an offered view without data keeps its frame, dimmed, and says
    why in one line; what lives (the Rhythm view's wheel and grid) stays as it is */
 .view .why { display: none; }
@@ -797,5 +814,68 @@ export class RhythmView extends View {
     const a = angle(hand);
     x.globalAlpha = state === "held" ? 0.5 : 0.9; x.strokeStyle = col("--ink2"); x.lineWidth = s(4); x.lineCap = "round";
     x.beginPath(); x.moveTo(c, c); x.lineTo(c + (R - s(18)) * Math.cos(a), c + (R - s(18)) * Math.sin(a)); x.stroke();
+  }
+}
+
+const PULSE_BASE = 0.02, PULSE_ENERGY = 0.04;   // the aura grows on a beat by 2 % + 4 %·e
+const SETTLE_MS = 300;                            // and settles in 300 ms
+const BREATH_MS = 6000, BREATH = 0.02;            // without a beat: a slow breath, 6 s, ±2 %
+
+/** Mood (SPEC-086 §4): on the left the album's genre family in large type, its first genre as
+ * MusicBrainz names it under it, and one bar of the room's energy; on the right an aura in the mood
+ * colour (lib/mood.js: the family's hue, lit by the energy, its edge softened by a dark sound). With the
+ * live feed's beat locked the aura grows on each predicted beat (held: at half; above 180 BPM every
+ * second beat, at most three a second), otherwise it breathes slowly. Reduced motion: still, the colour
+ * still drifts. update() takes d.mood = {genres, energy, brightness} (0-1 or null). */
+export class MoodView extends View {
+  constructor(deck) {
+    super(deck, "mood");
+    this.el.innerHTML = `<div class="feel live"><div class="family serif">—</div><div class="genre"></div><div class="energy"><b></b></div></div>
+      <div class="aura"><div class="field"></div></div>`;
+    this.$ = (q) => this.el.querySelector(q);
+    this.e = 0.5;
+    // what the last frame set, for the tests
+    this.drawn = { scale: 1 };
+  }
+  /** The reason sits in the left column, under the energy bar; the aura dims. */
+  whyHolder() { return this.$(".feel"); }
+  get lagMs() { const v = Number(this.deck._cfg?.display_lag_ms); return Number.isFinite(v) ? v : 0; }
+  get reducedMotion() { return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true; }
+  update(d) {
+    this.el.setAttribute("aria-label", this.t("card.views.mood.name"));
+    const m = d?.mood ?? {}, genres = Array.isArray(m.genres) ? m.genres : [];
+    const c = moodColour({ genres, energy: m.energy, brightness: m.brightness });
+    const set = (q, text) => { const el = this.$(q); if (el.textContent !== text) el.textContent = text; };
+    set(".family", c.family ? this.t(`card.views.mood.family.${c.family}`) : "—");
+    set(".genre", genres.length ? String(genres[0]) : "");
+    const known = typeof m.energy === "number" && Number.isFinite(m.energy);
+    this.e = known ? Math.min(1, Math.max(0, m.energy)) : 0.5;
+    const width = `${Math.round((known ? this.e : 0) * 100)}%`, bar = this.$(".energy b");
+    if (bar.style.width !== width) bar.style.width = width;
+    const blur = `${Math.round(c.blurPx * this.g.height / 720 * 10) / 10}px`;
+    if (this.el.style.getPropertyValue("--mood") !== c.css) this.el.style.setProperty("--mood", c.css);
+    if (this.el.style.getPropertyValue("--blur") !== blur) this.el.style.setProperty("--blur", blur);
+  }
+  /** The aura's scale at performance time `now`. */
+  scaleAt(r, now) {
+    if (this.reducedMotion) return 1;
+    const t = now + this.lagMs;
+    if (trusted(r) && timed(r)) {
+      // the last beat that may pulse (every second one above 180 BPM) and how long ago it was
+      const b = beatAt(r, t), n = Math.floor(b), every = flashEvery(r.periodMs);
+      const k = n - (((n % every) + every) % every), since = (b - k) * r.periodMs;
+      if (since >= SETTLE_MS) return 1;
+      const amp = (PULSE_BASE + PULSE_ENERGY * this.e) * (r.state === "held" ? 0.5 : 1);
+      return 1 + amp * (1 - since / SETTLE_MS) ** 2;
+    }
+    return 1 + BREATH * Math.sin(2 * Math.PI * t / BREATH_MS);
+  }
+  frame(dt, now = performance.now()) {
+    let r = null;
+    try { r = this.deck._feed?.rhythm?.() ?? null; } catch { r = null; }
+    const scale = this.scaleAt(r, now);
+    this.drawn = { scale };
+    const tf = scale === 1 ? "" : `scale(${scale.toFixed(4)})`, field = this.$(".field");
+    if (field.style.transform !== tf) field.style.transform = tf;
   }
 }

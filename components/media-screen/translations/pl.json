@@ -87,7 +87,19 @@
         "name": "Rytm"
       },
       "mood": {
-        "name": "Nastrój"
+        "name": "Nastrój",
+        "family": {
+          "electronic": "elektronika",
+          "dance_soul": "dance i soul",
+          "hip_hop": "hip-hop",
+          "rock_metal": "rock i metal",
+          "jazz_blues": "jazz i blues",
+          "classical": "klasyka",
+          "ambient": "ambient",
+          "folk_world": "folk i world",
+          "reggae": "reggae",
+          "pop": "pop"
+        }
       },
       "evening": {
         "name": "Wieczór"
@@ -98,7 +110,8 @@
         "no_record": "Nie gra żadna płyta",
         "no_feed": "Brak dźwięku z mikrofonów",
         "too_quiet": "Za cicho, by usłyszeć rytm",
-        "searching": "Szukam stałego rytmu"
+        "searching": "Szukam stałego rytmu",
+        "no_mood_data": "Brak gatunku i pomiaru dla tego albumu"
       }
     },
     "side_minutes": "{n} min tej strony",

@@ -997,3 +997,70 @@ test("rhythm: a feed without rhythm() (an older relay) never fills the view", as
   el.remove();
 });
 
+
+// ---- SPEC-086 §4: the Mood view ---------------------------------------------------------------------
+
+import { moodColour } from "./lib/mood.js";
+const GENRE = (album = "Kind of Blue", genres = ["jazz", "modal jazz"]) => st(genres[0] ?? "unknown", { genres, album });
+
+async function moodDeck(over = {}, cfg = {}) {
+  const el = document.createElement("media-screen-deck");
+  el.setConfig({ ...CONFIG, ...cfg });
+  document.body.appendChild(el);
+  el.hass = hass(over);
+  await wait(60);
+  el.hass = hass(over);
+  return el;
+}
+
+test("mood: no view without an energy sensor or the genre sensor", async () => {
+  const el = await moodDeck({ "input_select.ms_view": st("Mood") });
+  assert.equal(el._views.mood, undefined);
+  assert.deepEqual(shown(el), [], "not offered: now playing");
+  el.remove();
+});
+
+test("mood: the genre sensor alone makes the view; chosen, it shows the album's family and genre", async () => {
+  const el = await moodDeck({ "input_select.ms_view": st("Mood"), "sensor.ms_genre": GENRE() });
+  assert.ok(el._views.mood);
+  assert.deepEqual(shown(el), ["mood"]);
+  assert.ok(!q(el, ".mood").classList.contains("empty"));
+  assert.equal(q(el, ".mood .family").textContent, "jazz & blues");
+  assert.equal(q(el, ".mood .genre").textContent, "jazz");
+  el.remove();
+});
+
+test("mood: energy_sensor alone makes the view; its % and brightness reach the colour", async () => {
+  const el = await moodDeck({ "input_select.ms_view": st("Mood"), "sensor.energy": st("80", { brightness: 0.25 }) }, { energy_sensor: "sensor.energy" });
+  assert.ok(el._views.mood);
+  assert.deepEqual(shown(el), ["mood"]);
+  assert.ok(!q(el, ".mood").classList.contains("empty"));
+  assert.equal(q(el, ".mood .family").textContent, "—");
+  assert.equal(q(el, ".mood").style.getPropertyValue("--mood"), moodColour({ genres: [], energy: 0.8, brightness: 0.25 }).css);
+  assert.equal(q(el, ".mood").style.getPropertyValue("--blur"), "78px");
+  el.remove();
+});
+
+test("mood: the previous album's genre and an unknown energy leave it empty, and it says why", async () => {
+  const el = await moodDeck({ "input_select.ms_view": st("Mood"), "sensor.ms_genre": GENRE("Bitches Brew", ["jazz fusion"]),
+    "sensor.energy": st("unavailable") }, { energy_sensor: "sensor.energy" });
+  assert.deepEqual(shown(el), ["mood"]);
+  assert.ok(q(el, ".mood").classList.contains("empty"));
+  assert.equal(q(el, ".mood .why").textContent, "No genre and no measurement for this album");
+  assert.equal(q(el, ".mood .family").textContent, "—", "never the old album's family");
+  el.remove();
+});
+
+test("mood: nothing playing, it says so (the idle round takes the screen)", async () => {
+  const el = await moodDeck({ "input_select.ms_view": st("Mood"), "sensor.ms_genre": GENRE(),
+    "media_player.lr": st("paused", { media_title: "So What", media_album_name: "Kind of Blue" }) });
+  assert.ok(!shown(el).includes("mood"));
+  assert.equal(q(el, ".mood .why").textContent, "Nothing is playing");
+  el.remove();
+});
+
+test("mood: the option Mood and its switch", async () => {
+  const el = await moodDeck({ "input_select.ms_view": st("Mood"), "sensor.ms_genre": GENRE(), "input_boolean.ms_view_mood": st("off") });
+  assert.deepEqual(shown(el), [], "switched off: now playing");
+  el.remove();
+});

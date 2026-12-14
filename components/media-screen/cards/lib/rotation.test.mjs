@@ -96,7 +96,7 @@ test('Genres comes after Listening, and only with genre hours to show', () => {
 
 test('Rhythm comes after Sound and before Listening, only while music plays and the tracker was locked lately', () => {
   assert.equal(VIEWS.indexOf('rhythm'), VIEWS.indexOf('sound') + 1);
-  assert.equal(VIEWS.indexOf('listening'), VIEWS.indexOf('rhythm') + 1);
+  assert.ok(VIEWS.indexOf('listening') > VIEWS.indexOf('rhythm'));   // SPEC-086: Mood between them
   assert.deepEqual(availableViews({ playing: true, rhythm: true }, all), ['now_playing', 'lyrics', 'room', 'sound', 'rhythm', 'listening']);
   assert.ok(!availableViews({ playing: false, rhythm: true }, all).includes('rhythm'), 'nothing plays');
   assert.ok(!availableViews({ playing: true, rhythm: false }, all).includes('rhythm'), 'no lock in the last 10 s');
@@ -108,4 +108,34 @@ test('Rhythm is never in the idle round', () => {
   const avail = ['now_playing', 'room', 'rhythm', 'listening'];
   assert.deepEqual(idleRotation({ rotation: false, chosen: 'rhythm', playing: false, available: avail }),
     { rotation: true, available: ['now_playing', 'room', 'listening'] });
+});
+
+// ---- SPEC-086 §4: the Mood view ---------------------------------------------------------------------
+
+test('Mood comes after Rhythm and before Listening, filled only while music plays with a genre or an energy', () => {
+  assert.equal(VIEWS.indexOf('mood'), VIEWS.indexOf('rhythm') + 1);
+  assert.equal(VIEWS.indexOf('listening'), VIEWS.indexOf('mood') + 1);
+  assert.deepEqual(availableViews({ playing: true, mood: true }, all), ['now_playing', 'lyrics', 'room', 'sound', 'mood', 'listening']);
+  assert.ok(!availableViews({ playing: false, mood: true }, all).includes('mood'), 'nothing plays');
+  assert.ok(!availableViews({ playing: true, mood: false }, all).includes('mood'), 'no genre, no energy');
+  assert.ok(!availableViews({ playing: true }, all).includes('mood'));
+  assert.ok(!availableViews({ playing: true, mood: true }, { ...all, mood: false }).includes('mood'), 'its switch off');
+});
+
+test('Mood is offered with its switch on when the screen has a genre or an energy source', () => {
+  assert.ok(offeredViews({ moodSources: true }, all).includes('mood'));
+  assert.ok(!offeredViews({}, all).includes('mood'), 'no source: no view to show');
+  assert.ok(!offeredViews({ moodSources: true }, { ...all, mood: false }).includes('mood'));
+});
+
+test('Mood is never in the idle round', () => {
+  const avail = ['now_playing', 'room', 'mood', 'listening'];
+  assert.deepEqual(idleRotation({ rotation: false, chosen: 'mood', playing: false, available: avail }),
+    { rotation: true, available: ['now_playing', 'room', 'listening'] });
+});
+
+test('an empty Mood view says why', () => {
+  assert.equal(emptyReason('mood', { playing: false, mood: true }), 'nothing_playing');
+  assert.equal(emptyReason('mood', { playing: true, mood: false }), 'no_mood_data');
+  assert.equal(emptyReason('mood', { playing: true, mood: true }), null);
 });

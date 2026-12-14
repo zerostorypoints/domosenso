@@ -87,7 +87,19 @@
         "name": "Rhythmus"
       },
       "mood": {
-        "name": "Stimmung"
+        "name": "Stimmung",
+        "family": {
+          "electronic": "Elektronik",
+          "dance_soul": "Dance & Soul",
+          "hip_hop": "Hip-Hop",
+          "rock_metal": "Rock & Metal",
+          "jazz_blues": "Jazz & Blues",
+          "classical": "Klassik",
+          "ambient": "Ambient",
+          "folk_world": "Folk & Weltmusik",
+          "reggae": "Reggae",
+          "pop": "Pop"
+        }
       },
       "evening": {
         "name": "Abend"
@@ -98,7 +110,8 @@
         "no_record": "Keine Platte läuft",
         "no_feed": "Kein Live-Ton von den Mikrofonen",
         "too_quiet": "Zu leise, um den Takt zu hören",
-        "searching": "Suche einen festen Takt"
+        "searching": "Suche einen festen Takt",
+        "no_mood_data": "Kein Genre und keine Messung zu diesem Album"
       }
     },
     "side_minutes": "{n} min in die Seite",

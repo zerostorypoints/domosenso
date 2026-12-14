@@ -1,5 +1,5 @@
 // The media screen deck (SPEC-067, prototype): now playing (the unchanged media-screen-card) and the
-// views beside it — Room, Lyrics, Sound, Rhythm, Listening, Vinyl — one at a time, chosen or in rotation from
+// views beside it — Room, Lyrics, Sound, Rhythm, Mood, Listening, Vinyl — one at a time, chosen or in rotation from
 // Home Assistant helpers, in the colours of the current colour scheme. Put it alone in a panel view.
 //
 //   type: custom:media-screen-deck
@@ -13,7 +13,8 @@
 //   vinyl_sources: [Analogue 1]          # turntable inputs (the side timer)
 //   floorplan_area: living_room          # the screen's room: the Sound map view (SPEC-067 Amendment 2)
 //   live_feed: http://screen.local:8124  # the live-sound relay (SPEC-084): live bars and the Rhythm view (SPEC-085)
-//   display_lag_ms: 0                    # Rhythm: a beat is drawn this much before it is predicted (a screen's own lag)
+//   display_lag_ms: 0                    # Rhythm and Mood: a beat is drawn this much before it is predicted (a screen's own lag)
+//   energy_sensor: sensor.live_sound_energy  # the room's energy in % (attribute brightness 0-1): the Mood view (SPEC-086)
 //
 // Helpers (the package): input_select.<prefix>_view, input_boolean.<prefix>_view_<id>,
 // input_boolean.<prefix>_rotation, input_number.<prefix>_rotation_s; sensor.<prefix>_hearing_week.
@@ -29,9 +30,10 @@ import { roomLevel } from "./lib/levels.js";
 import { logoFor, sourceName, macOf, deviceIdOfMac } from "./lib/source.js";
 import { SideTimer } from "./lib/vinyl.js";
 import { genreTotals } from "./lib/genres.js";
+import { genresFromSensor } from "./lib/mood.js";
 import { VIEWS, availableViews, offeredViews, emptyReason, chooseView, stepView, idleRotation } from "./lib/rotation.js";
 import { weekStart, sumChange, evenings } from "./lib/week.js";
-import { viewStyle, modesLead, RoomView, LyricsView, SoundView, ListeningView, GenresView, VinylView, SoundMapView, RhythmView } from "./media-screen-views.js";
+import { viewStyle, modesLead, RoomView, LyricsView, SoundView, ListeningView, GenresView, VinylView, SoundMapView, RhythmView, MoodView } from "./media-screen-views.js";
 import { parseSpectrum } from "./lib/levels.js";
 import { levelFigures, SpectrumWindow, LiveBands } from "./lib/window.js";
 import en from "../translations/en.json" with { type: "json" };
@@ -40,7 +42,7 @@ import pl from "../translations/pl.json" with { type: "json" };
 
 const t = createT({ en, de, pl });
 const nextFrame = (cb) => (globalThis.requestAnimationFrame ? globalThis.requestAnimationFrame(cb) : setTimeout(() => cb(performance.now()), 33));
-const VIEW_OPTIONS = { "Now playing": "now_playing", Lyrics: "lyrics", Room: "room", Sound: "sound", Rhythm: "rhythm", Listening: "listening", Genres: "genres", "Sound map": "sound_map", Vinyl: "vinyl" };
+const VIEW_OPTIONS = { "Now playing": "now_playing", Lyrics: "lyrics", Room: "room", Sound: "sound", Rhythm: "rhythm", Mood: "mood", Listening: "listening", Genres: "genres", "Sound map": "sound_map", Vinyl: "vinyl" };
 // SPEC-067 Amendment 2: the Sound map's helpers' options (English, the helpers' values) to the floor
 // plan's map ids and octaves in Hz.
 const SOUND_MAP_IDS = { "Sound level": "spl", Loudness: "loudness", "Room effect": "effect", Bass: "bass", Band: "band", Tone: "tone", Live: "live", Modes: "modes" };
@@ -156,6 +158,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     this._plan = null; this._planKey = null;
     const holder = root.querySelector(".views");
     for (const v of Object.values(this._views)) holder.appendChild(v.el);
+    this._moodView();
     // a sideways swipe: the next (to the left) or previous view
     this._root.addEventListener("pointerdown", (e) => { this._down = { x: e.clientX, y: e.clientY }; });
     this._root.addEventListener("pointerup", (e) => {
@@ -235,6 +238,26 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     try { feed?.close?.(); } catch { /* already closed */ }
   }
 
+  // SPEC-086: the Mood view needs the album's genre (the genre sensor, which may appear only once
+  // Home Assistant's states arrive) or the room's energy (energy_sensor); made once either is there.
+  _moodView() {
+    const c = this._cfg;
+    if (this._views.mood || !(c.energy_sensor || this._state(`sensor.${c.prefix}_genre`))) return;
+    this._views.mood = new MoodView(this);
+    this._root.querySelector(".views").appendChild(this._views.mood.el);
+  }
+
+  // The Mood view's colour: the album's genres (only while the genre sensor names the album that
+  // plays: at a track change it still holds the previous one) and the room's energy, % to 0-1.
+  _moodData(tr) {
+    const c = this._cfg, en = this._num(c.energy_sensor);
+    const b = Number.parseFloat(this._state(c.energy_sensor)?.attributes?.brightness);
+    return {
+      genres: tr.playing ? genresFromSensor(this._state(`sensor.${c.prefix}_genre`), tr.album) : [],
+      energy: en === null ? null : en / 100, brightness: Number.isFinite(b) ? b : null,
+    };
+  }
+
   _feedStatus() { try { return this._feed?.status() ?? "down"; } catch { return "down"; } }
 
   // SPEC-085: the Rhythm view is available while the tracker was locked or held in the last 10 s; the
@@ -304,6 +327,10 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     this._card.side = side;   // now playing shows the side too (in Record, on the disc)
     this._ctx = { playing: tr.playing && tr.player.state === "playing", vinyl: side.state !== "off", soundMap: this._soundMap(), genres: false,
       rhythm: this._rhythmRecent(), liveFeed: !!this._views.rhythm, vinylSources: (c.vinyl_sources || []).length > 0 };
+    this._moodView();
+    const mood = this._moodData(tr);
+    this._ctx.moodSources = !!this._views.mood;
+    this._ctx.mood = mood.genres.length > 0 || mood.energy !== null;
     if (tr.playing) this._views.lyrics.load(tr);
     const d = {
       player: tr.player, track: tr.playing ? tr : null, levelDb, side,
@@ -315,6 +342,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
       weekShare: this._num(`sensor.${c.prefix}_hearing_week`), peakToday: this._stats.peakToday, evenings: this._stats.evenings,
       // the hours per genre (genre_lookup), as MusicBrainz names them
       genres: genreTotals(this._state(`sensor.${c.prefix}_genre_hours`)?.attributes, new Date(now)),
+      mood,
       hoursWeek: this._num(c.hours_week), tracksWeek: this._num(c.tracks_week), sources: this._stats.sources, quality: this._stats.quality,
     };
     this._ctx.genres = d.genres.allCount > 0;

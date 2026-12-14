@@ -87,7 +87,19 @@
         "name": "Rhythm"
       },
       "mood": {
-        "name": "Mood"
+        "name": "Mood",
+        "family": {
+          "electronic": "electronic",
+          "dance_soul": "dance & soul",
+          "hip_hop": "hip hop",
+          "rock_metal": "rock & metal",
+          "jazz_blues": "jazz & blues",
+          "classical": "classical",
+          "ambient": "ambient",
+          "folk_world": "folk & world",
+          "reggae": "reggae",
+          "pop": "pop"
+        }
       },
       "evening": {
         "name": "Evening"
@@ -98,7 +110,8 @@
         "no_record": "No record is playing",
         "no_feed": "No live sound from the microphones",
         "too_quiet": "Too quiet to hear the beat",
-        "searching": "Listening for a steady beat"
+        "searching": "Listening for a steady beat",
+        "no_mood_data": "No genre and no measurement for this album"
       }
     },
     "side_minutes": "{n} min into the side",
