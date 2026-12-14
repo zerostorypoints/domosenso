@@ -1,0 +1,126 @@
+"""SPEC-086 §1: the energy module on synthetic frames."""
+import random
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "components" / "live-sound" / "host"))
+from live_analysis.energy import EnergyMeter
+from live_analysis.feed import Message
+from live_analysis.tempo import RATE, TempoTracker
+from test_live_analysis_tempo import GRID0, MAC_A, type1, type4
+
+BAND_250, BAND_1K, BAND_4K = 11, 17, 23   # third-octave bands: 1 kHz is band 17, ten to a decade
+
+
+def bands_frame(mac, grid, band, flux=None, dbfs=-40.0):
+    """A type-1 message with all its power in one band (the rest below −127 dBFS)."""
+    bands = bytearray([255] * 31)
+    bands[band] = round(-dbfs * 2)
+    flux = flux or [[0.3, 0.2, 0.1, 0.0]] * 4
+    ons = bytes(min(255, round(f * 8)) for blk in flux for f in blk)
+    return Message(mac, 0.0, 30_000, 1, 1, 0, grid, bytes(bands) + ons)
+
+
+def feed(tracker, meter, seconds, over_db=20.0, frame=None, flux=None, start_s=0.0):
+    """Frames of 4 blocks and a type 4 a second; returns the time after the last one."""
+    n = int(seconds * RATE / 4)
+    now = start_s
+    for i in range(n):
+        now = start_s + i * 4 / RATE
+        grid = GRID0 + 2 * int(round(start_s * RATE / 4)) + 2 * i
+        if i % 23 == 0:
+            m4 = type4(MAC_A, 40.0 + over_db, 40.0)
+            tracker.on_message(m4, now)
+            meter.on_message(m4, now)
+        m1 = frame(grid) if frame else type1(MAC_A, grid, flux(i) if flux else [[0.3, 0.2, 0.1, 0.0]] * 4)
+        tracker.on_message(m1, now)
+        meter.on_message(m1, now)
+    return now
+
+
+def pair():
+    t = TempoTracker()
+    return t, EnergyMeter(t)
+
+
+def test_silent_outside_music():
+    t, m = pair()
+    now = feed(t, m, 5, over_db=0.0)
+    r = m.results(now)
+    assert r["state"] == "silent" and r["energy"] is None
+    assert all(r[k] is None for k in ("loudness", "activity", "brightness"))
+
+
+def test_silent_before_any_frame():
+    assert pair()[1].results(0.0)["state"] == "silent"
+
+
+def test_loudness_maps_6_to_30_db():
+    for over, want in ((6.0, 0.0), (18.0, 0.5), (30.0, 1.0), (40.0, 1.0)):
+        t, m = pair()
+        # start the gate with 20 dB over, then hold the value under test for a whole window
+        feed(t, m, 2, over_db=20.0)
+        now = feed(t, m, 12, over_db=over, start_s=2.0)
+        r = m.results(now)
+        assert r["state"] == "music"
+        assert abs(r["loudness"] - want) < 0.01, (over, r)
+
+
+def test_brightness_from_centroid():
+    for band, want in ((BAND_250, 0.0), (BAND_1K, 0.5), (BAND_4K, 1.0)):
+        t, m = pair()
+        now = feed(t, m, 3, frame=lambda g, b=band: bands_frame(MAC_A, g, b))
+        assert abs(m.results(now)["brightness"] - want) <= 0.02, band
+
+
+def test_activity_click_track():
+    # 120 BPM: a click of three decaying blocks every 46.9 blocks, on the low band
+    shape = (12.0, 8.0, 5.0)
+
+    def click_flux(i):
+        out = []
+        for b in range(4):
+            q = 4 * i + b
+            k = q % 47   # 46.9 blocks a beat at 120 BPM
+            out.append([shape[k] if k < 3 else 0.3, 0.0, 0.0, 0.0])
+        return out
+
+    t, m = pair()
+    now = feed(t, m, 12, flux=click_flux)
+    assert 0.1 <= m.results(now)["activity"] <= 0.4
+
+    rnd = random.Random(3)
+    t, m = pair()
+    now = feed(t, m, 12, flux=lambda i: [[2.0 + rnd.uniform(-0.5, 0.5), 0, 0, 0] for _ in range(4)])
+    assert m.results(now)["activity"] < 0.05
+
+
+def test_energy_weights_and_smoothing():
+    t, m = pair()
+    m._measures = lambda mac, now_s: (0.0, 1.0, 0.0)   # activity 1, loudness 0, brightness 0
+    now = feed(t, m, 2.5)
+    assert m.results(now)["energy"] < 0.35
+    now = feed(t, m, 30, start_s=now)
+    assert abs(m.results(now)["energy"] - 0.5) < 0.01
+
+
+def test_values_clamped():
+    rnd = random.Random(7)
+    t, m = pair()
+    for i in range(400):
+        now = i * 4 / RATE
+        grid = GRID0 + 2 * i
+        if i % 23 == 0:
+            m4 = type4(MAC_A, rnd.uniform(0, 120), rnd.uniform(20, 60))
+            t.on_message(m4, now)
+            m.on_message(m4, now)
+        flux = [[rnd.uniform(0, 30) for _ in range(4)] for _ in range(4)]
+        m1 = type1(MAC_A, grid, flux, level_dbfs=rnd.uniform(-60, -10))
+        t.on_message(m1, now)
+        m.on_message(m1, now)
+        r = m.results(now)
+        if r["state"] == "music":
+            assert all(0.0 <= r[k] <= 1.0 for k in ("energy", "loudness", "activity", "brightness")), r

@@ -100,6 +100,12 @@ boards' clock, so a screen can pulse on the beat itself. It publishes them back 
 16 on `/publish` (accepted only from the screen host itself), and serves `/analysis` (JSON) for Home
 Assistant's `sensor.live_sound_tempo`. It works with one board.
 
+Its second analysis is the **energy** (SPEC-086): loudness, rhythmic activity (how much of the last
+seconds' blocks rise 3 dB over the 10 s median) and brightness (the spectral centroid), smoothed over
+5 s into one value 0-1, served under `energy` on `/analysis` and exposed as `sensor.live_sound_energy`
+(in %, unknown in silence). A home with boards in several rooms sets `RHYTHM_BOARD` (the
+`rhythm_board`) to a board in the listening room, so the energy describes that room.
+
 - **Install** (a human, on the screen host, in `host/`): `sudo ANALYSIS=1 ./install.sh` (adds
   `python3-numpy`; `ANALYSIS_PORT`, default 8125, and `RHYTHM_BOARD`, a board's MAC or empty, go into
   a new `/etc/live-sound/analysis.env`), then once `sudo systemctl start live-sound-analysis`.

@@ -12,6 +12,7 @@ from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidURI
 from websockets.http11 import Response
 
 from .feed import SOURCE, decode
+from .energy import EnergyMeter
 from .tempo import TempoTracker
 
 log = logging.getLogger("live_analysis")
@@ -25,13 +26,16 @@ class Analysis:
     def __init__(self, rhythm_board: "str | None" = None, clock=time.monotonic) -> None:
         self.clock = clock
         self.tempo = TempoTracker(rhythm_board)
+        self.energy = EnergyMeter(self.tempo)
         self.updated_s = None
 
     def on_bytes(self, data: bytes) -> "list[bytes]":
         msg = decode(data)
         if msg is None or msg.mac == SOURCE:   # our own frames come back on /live: skip them
             return []
-        out = self.tempo.on_message(msg, self.clock())
+        now = self.clock()
+        out = self.tempo.on_message(msg, now)   # first: type 4 sets the board's over_db the meter reads
+        self.energy.on_message(msg, now)
         if out:
             self.updated_s = self.clock()
         return out
@@ -42,7 +46,10 @@ class Analysis:
     def results(self) -> dict:
         tempo = self.tempo.results()
         tempo["age_ms"] = None if self.updated_s is None else round((self.clock() - self.updated_s) * 1000)
-        return {"tempo": tempo}
+        now = self.clock()
+        energy = self.energy.results(now)
+        energy["age_ms"] = None if self.energy.updated_s is None else round((now - self.energy.updated_s) * 1000)
+        return {"tempo": tempo, "energy": energy}
 
 
 def _ws_url(relay: str, path: str) -> str:

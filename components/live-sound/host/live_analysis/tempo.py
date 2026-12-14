@@ -90,6 +90,7 @@ class Board:
     level_dbfs: float = -math.inf
     levels_s: float = -math.inf
     music_by_levels: bool = False
+    over_db: "float | None" = None   # the last LAeq minus the room's background (type 4)
     low_since: "float | None" = None
     l90_by_minute: dict = field(default_factory=dict)
 
@@ -167,7 +168,8 @@ class TempoTracker:
             board = self._board(msg.mac)
             lv = levels(msg.body)
             if lv and lv["laeq"] is not None and lv["l90"] is not None:
-                self._levels(board, lv["laeq"] - self._background(board, lv["l90"], now_s), now_s)
+                board.over_db = lv["laeq"] - self._background(board, lv["l90"], now_s)
+                self._levels(board, board.over_db, now_s)
             return []
         if msg.type != 1 or msg.mac.startswith("02:"):   # derived sources (our own) never feed back
             return []
@@ -265,6 +267,11 @@ class TempoTracker:
         if now_s - board.levels_s <= 3.0:
             return board.music_by_levels
         return board.level_dbfs > FALLBACK_MUSIC_DBFS
+
+    def music(self, mac: str, now_s: float) -> bool:
+        """The music gate for other modules (the energy meter): False for a board never heard."""
+        board = self.boards.get(mac)
+        return board is not None and self._music(board, now_s)
 
     def _reset_lock(self) -> None:
         self.state = "none" if self.state == "none" else "searching"

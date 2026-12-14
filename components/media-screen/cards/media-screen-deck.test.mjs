@@ -997,3 +997,180 @@ test("rhythm: a feed without rhythm() (an older relay) never fills the view", as
   el.remove();
 });
 
+
+// ---- SPEC-086 §4: the Mood view ---------------------------------------------------------------------
+
+import { moodColour } from "./lib/mood.js";
+const GENRE = (album = "Kind of Blue", genres = ["jazz", "modal jazz"]) => st(genres[0] ?? "unknown", { genres, album });
+
+// The mood views' switch exists only when the package renders them (mood_views on).
+async function moodDeck(over = {}, cfg = {}) {
+  over = { "input_boolean.ms_view_mood": st("on"), ...over };
+  const el = document.createElement("media-screen-deck");
+  el.setConfig({ ...CONFIG, ...cfg });
+  document.body.appendChild(el);
+  el.hass = hass(over);
+  await wait(60);
+  el.hass = hass(over);
+  return el;
+}
+
+test("mood: no view without an energy sensor or the genre sensor", async () => {
+  const el = await moodDeck({ "input_select.ms_view": st("Mood") });
+  assert.equal(el._views.mood, undefined);
+  assert.deepEqual(shown(el), [], "not offered: now playing");
+  el.remove();
+});
+
+test("mood: the genre sensor alone makes the view; chosen, it shows the album's family and genre", async () => {
+  const el = await moodDeck({ "input_select.ms_view": st("Mood"), "sensor.ms_genre": GENRE() });
+  assert.ok(el._views.mood);
+  assert.deepEqual(shown(el), ["mood"]);
+  assert.ok(!q(el, ".mood").classList.contains("empty"));
+  assert.equal(q(el, ".mood .family").textContent, "jazz & blues");
+  assert.equal(q(el, ".mood .genre").textContent, "jazz");
+  el.remove();
+});
+
+test("mood: energy_sensor alone makes the view; its % and brightness reach the colour", async () => {
+  const el = await moodDeck({ "input_select.ms_view": st("Mood"), "sensor.energy": st("80", { brightness: 0.25 }) }, { energy_sensor: "sensor.energy" });
+  assert.ok(el._views.mood);
+  assert.deepEqual(shown(el), ["mood"]);
+  assert.ok(!q(el, ".mood").classList.contains("empty"));
+  assert.equal(q(el, ".mood .family").textContent, "—");
+  assert.equal(q(el, ".mood").style.getPropertyValue("--mood"), moodColour({ genres: [], energy: 0.8, brightness: 0.25 }).css);
+  assert.equal(q(el, ".mood").style.getPropertyValue("--blur"), "78px");
+  el.remove();
+});
+
+test("mood: the previous album's genre and an unknown energy leave it empty, and it says why", async () => {
+  const el = await moodDeck({ "input_select.ms_view": st("Mood"), "sensor.ms_genre": GENRE("Bitches Brew", ["jazz fusion"]),
+    "sensor.energy": st("unavailable") }, { energy_sensor: "sensor.energy" });
+  assert.deepEqual(shown(el), ["mood"]);
+  assert.ok(q(el, ".mood").classList.contains("empty"));
+  assert.equal(q(el, ".mood .why").textContent, "No genre and no measurement for this album");
+  assert.equal(q(el, ".mood .family").textContent, "—", "never the old album's family");
+  el.remove();
+});
+
+test("mood: nothing playing, it says so (the idle round takes the screen)", async () => {
+  const el = await moodDeck({ "input_select.ms_view": st("Mood"), "sensor.ms_genre": GENRE(),
+    "media_player.lr": st("paused", { media_title: "So What", media_album_name: "Kind of Blue" }) });
+  assert.ok(!shown(el).includes("mood"));
+  assert.equal(q(el, ".mood .why").textContent, "Nothing is playing");
+  el.remove();
+});
+
+test("mood: the option Mood and its switch", async () => {
+  const el = await moodDeck({ "input_select.ms_view": st("Mood"), "sensor.ms_genre": GENRE(), "input_boolean.ms_view_mood": st("off") });
+  assert.deepEqual(shown(el), [], "switched off: now playing");
+  el.remove();
+});
+
+test("mood: mood_views off (no switch rendered) offers no Mood, even with the genre sensor", async () => {
+  const el = document.createElement("media-screen-deck");
+  el.setConfig({ ...CONFIG, energy_sensor: "sensor.energy" });
+  document.body.appendChild(el);
+  const over = { "input_select.ms_view": st("Mood"), "sensor.ms_genre": GENRE(), "sensor.energy": st("60") };
+  el.hass = hass(over);
+  await wait(60);
+  el.hass = hass(over);
+  assert.equal(el._views.mood, undefined);
+  assert.deepEqual(shown(el), [], "now playing");
+  el.remove();
+});
+
+test("mood: a quiet passage keeps the track's last energy; a new track starts over", async () => {
+  const cfg = { energy_sensor: "sensor.energy" };
+  const base = { "input_select.ms_view": st("Mood"), "sensor.ms_genre": GENRE() };
+  const el = await moodDeck({ ...base, "sensor.energy": st("80", { brightness: 0.25 }) }, cfg);
+  const lit = moodColour({ genres: ["jazz", "modal jazz"], energy: 0.8, brightness: 0.25 });
+  assert.equal(q(el, ".mood").style.getPropertyValue("--mood"), lit.css);
+  el.hass = hass({ ...base, "sensor.energy": st("unknown") });
+  await wait(20);
+  assert.equal(q(el, ".mood").style.getPropertyValue("--mood"), lit.css, "silence does not brighten it");
+  assert.equal(q(el, ".mood").style.getPropertyValue("--blur"), `${lit.blurPx}px`);
+  const next = { ...base, "sensor.energy": st("unknown"),
+    "media_player.lr": st("playing", { media_title: "Freddie Freeloader", media_artist: "Miles Davis", media_album_name: "Kind of Blue" }) };
+  el.hass = hass(next);
+  await wait(20);
+  assert.equal(q(el, ".mood").style.getPropertyValue("--mood"), moodColour({ genres: ["jazz", "modal jazz"] }).css, "a new track: unknown again");
+  el.remove();
+});
+
+// ---- SPEC-086 §5: the Evening view and the evening strip ---------------------------------------------
+
+import { eveningDate } from "./lib/evening.js";
+const EVENING = (tracks = [{ minutes: 30, genres: ["jazz"], energy: 40 }, { minutes: 50, genres: ["house"], energy: 70 }],
+  current = { minutes: 38, genres: [], energy_sum: 0, energy_n: 0 }) =>
+  st(String(tracks.length), { date: eveningDate(new Date()), tracks, current });
+
+test("evening: no view without the evening sensor", async () => {
+  const el = await moodDeck({ "input_select.ms_view": st("Evening") });
+  assert.equal(el._views.evening, undefined);
+  assert.deepEqual(shown(el), [], "not offered: now playing");
+  el.remove();
+});
+
+test("evening: with the sensor the option Evening shows the evening's time and tracks", async () => {
+  const el = await moodDeck({ "input_select.ms_view": st("Evening"), "sensor.ms_evening": EVENING() });
+  assert.ok(el._views.evening);
+  assert.deepEqual(shown(el), ["evening"]);
+  assert.ok(!q(el, ".evening").classList.contains("empty"));
+  assert.equal(q(el, ".evening .time").textContent, "1 h 58 min");
+  assert.equal(q(el, ".evening .count").textContent, "3 tracks");
+  assert.equal(el.shadowRoot.querySelectorAll(".evening .bands b").length, 3);
+  el.remove();
+});
+
+test("evening: another evening's attributes leave it empty, and it says why", async () => {
+  const old = EVENING(); old.attributes.date = "2020-01-01";
+  const el = await moodDeck({ "input_select.ms_view": st("Evening"), "sensor.ms_evening": old });
+  assert.deepEqual(shown(el), ["evening"]);
+  assert.ok(q(el, ".evening").classList.contains("empty"));
+  assert.equal(q(el, ".evening .why").textContent, "Nothing played this evening yet");
+  el.remove();
+});
+
+test("evening: its switch off, the option shows now playing", async () => {
+  const el = await moodDeck({ "input_select.ms_view": st("Evening"), "sensor.ms_evening": EVENING(), "input_boolean.ms_view_evening": st("off") });
+  assert.deepEqual(shown(el), []);
+  el.remove();
+});
+
+test("evening strip: off by default, none drawn", async () => {
+  const el = await moodDeck({ "sensor.ms_evening": EVENING() });
+  assert.equal(q(el, ".estrip"), null);
+  el.remove();
+});
+
+test("evening strip: on, 8 px of the same bands along the bottom of every view but Evening", async () => {
+  const el = await moodDeck({ "input_select.ms_view": st("Room"), "sensor.ms_evening": EVENING() }, { evening_strip: true });
+  const strip = q(el, ".estrip");
+  assert.ok(strip, "the strip");
+  assert.equal(strip.parentElement, q(el, ".deck"), "over the views, not in one: no view's layout moves");
+  assert.equal(strip.querySelectorAll("b").length, 3);
+  const css = el.shadowRoot.querySelector("style").textContent;
+  assert.match(css, /\.estrip \{[^}]*position: absolute;[^}]*bottom: 0;[^}]*height: 8px/);
+  assert.ok(!strip.classList.contains("off"), "on Room");
+  // the same colours as the view's own bands
+  const view = [...el.shadowRoot.querySelectorAll(".evening .bands b")].map((b) => b.style.getPropertyValue("--c"));
+  assert.deepEqual([...strip.querySelectorAll("b")].map((b) => b.style.getPropertyValue("--c")), view);
+  el.hass = hass({ "input_select.ms_view": st("Evening"), "sensor.ms_evening": EVENING() });
+  assert.deepEqual(shown(el), ["evening"]);
+  assert.ok(strip.classList.contains("off"), "not on the Evening view");
+  el.hass = hass({ "input_select.ms_view": st("Now playing"), "sensor.ms_evening": EVENING() });
+  assert.ok(!strip.classList.contains("off"), "on now playing too");
+  el.remove();
+});
+
+test("evening strip: redrawn only when the sensor changes", async () => {
+  const ev = EVENING();
+  const el = await moodDeck({ "sensor.ms_evening": ev }, { evening_strip: true });
+  const first = q(el, ".estrip b");
+  el.hass = hass({ "sensor.ms_evening": ev });
+  assert.equal(q(el, ".estrip b"), first, "same attributes: the same nodes");
+  el.hass = hass({ "sensor.ms_evening": EVENING(undefined, { minutes: 39, genres: [], energy_sum: 0, energy_n: 0 }) });
+  assert.notEqual(q(el, ".estrip b"), first, "the current track grew: drawn again");
+  el.remove();
+});

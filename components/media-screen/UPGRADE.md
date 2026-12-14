@@ -2,6 +2,21 @@
 
 Newest first.
 
+## Unreleased — the Mood and Evening views (SPEC-086)
+
+Additive. Two new views: **Mood** (id `mood`, after Rhythm) and **Evening** (id `evening`, after
+Listening). New inputs: `mood_views` (bool, default true), `energy_sensor` (entity id, default none;
+live-sound's `sensor.live_sound_energy`, which needs the updated live-sound) and `evening_strip`
+(bool, default false: the evening's bands along the bottom of the other views). The views render only
+with `mood_views` and either `genre_lookup: musicbrainz` or `energy_sensor`. The package gains the
+options `Mood` and `Evening` in `input_select.<prefix>_view`, the switches
+`input_boolean.<prefix>_view_mood` and `_view_evening`, and `sensor.<prefix>_evening`.
+**The new switches start off**, as every new view's: turn on `input_boolean.<prefix>_view_mood` and
+`_view_evening` on the settings page. The evening starts with the first track after 04:00; a track
+playing across 04:00 starts again at 0 in the new evening. The Evening sensor is excluded from the
+recorder (it restores itself). Pocket gains the two chips. Render and deploy, then reload the kiosk's
+page.
+
 ## Unreleased — empty states and the bar's grid (SPEC-085 Amendment 1)
 
 A view chosen by hand (the view helper, a swipe, a Pocket chip) now stays on screen when it has

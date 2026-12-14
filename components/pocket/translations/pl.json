@@ -955,7 +955,9 @@
           "room": "Pokój",
           "sound": "Dźwięk",
           "rhythm": "Rytm",
+          "mood": "Nastrój",
           "listening": "Słuchanie",
+          "evening": "Wieczór",
           "genres": "Gatunki",
           "vinyl": "Winyl",
           "sound_map": "Mapa dźwięku"
