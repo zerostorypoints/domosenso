@@ -698,7 +698,10 @@ test("spectrum: Rhythm's left column and slots, its own name; the wheel follows 
   const view = new SpectrumView(spectrumDeck(box, frames)), rhythm = new RhythmView(rhythmDeck(box));
   view.frame(0, 1000); rhythm.frame(0, 1000);
   assert.ok(view.el.classList.contains("spectrum") && view.el.classList.contains("rhythm"), "Rhythm's slots by its class");
-  assert.equal(skeleton(view.el).replace(/DIV\.view\.spectrum\.rhythm/, ""), skeleton(rhythm.el).replace(/DIV\.view\.rhythm/, ""));
+  assert.equal(skeleton(view.el).replace(/DIV\.view\.spectrum\.rhythm/, "").replace(" DIV.spl[] SPAN.v[] SMALL.[]", ""), skeleton(rhythm.el).replace(/DIV\.view\.rhythm/, ""),
+    "Rhythm's slots, plus the level under the bar (Amendment 1)");
+  assert.equal(view.el.querySelector(".spl small").textContent, "dB");
+  assert.equal(view.el.querySelector(".spl .v").textContent, "—", "no level frame yet");
   assert.equal(view.el.querySelector(".bpm .v").textContent, "118");
   view.update();
   assert.equal(view.el.getAttribute("aria-label"), "card.views.spectrum.name");
@@ -721,6 +724,7 @@ test("spectrum: too quiet after 3 s of LAeq under 35 dB from the board's levels"
   const view = new SpectrumView(spectrumDeck(box, frames));
   for (let i = 0; i <= 4; i++) { frames.set(`${R_MAC}|4`, levels(30, i)); view.frame(0, 1000 + i * 1000); }
   assert.equal(view.quiet(5000), true);
+  assert.equal(view.el.querySelector(".spl .v").textContent, "30", "the newest LAeq under the bar");
 });
 // ---- SPEC-088 §3: the Boomy notes view, live ----------------------------------------------------------
 

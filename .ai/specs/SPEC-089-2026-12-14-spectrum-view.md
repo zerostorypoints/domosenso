@@ -207,3 +207,34 @@ None: the view tells nothing new beyond its empty-state line.
 3. 64 sectors: enough at 60–180 BPM? (At 180 BPM a bar is 1.33 s, ~31 frames: about two sectors a
    frame; verified by arithmetic only.)
 4. Name: "Spectrum" / "Widmo", or "Sound in time" / "Dźwięk w takcie"?
+
+## Amendment 1 (2026-12-14): the radar, contrast, the level
+
+**Source:** the owner on the screen, after the first deploy: "both BPM and dB are interesting, I miss
+dB on this view"; "it is hard to follow the differences in the sound… maybe the wheel should darken
+after the radar passes". The first screenshot showed nearly every cell lit (open question 2).
+
+- **Each turn replaces the last** (§3 Memory changed): a sector takes the newest frame's value, no
+  longer the maximum of four bars. With the maximum every cell stayed lit and a change never showed.
+  The four-bar decay stays only to clear the wheel after a pause.
+- **The radar:** a sector's strength follows how long ago the hand passed it: full just behind the
+  hand, falling (squared) to 15 % just ahead of it. Ahead of the hand the wheel shows the last turn
+  faintly, so the new turn reads against it: the same groove repaints the same figure, a change shows
+  as colour where last turn's was dim, or the reverse. Reduced motion: no radar (every sector full).
+- **Contrast:** 18 dB under a ring's 10 s top is nothing (was 30 dB), still squared.
+- **The level:** under the confidence bar, in the tempo's column, the board's LAeq (type 4, dB SPL,
+  1/s) as a second number (104 px, "dB" small beside it), `—` without a level for 3 s. In the empty
+  state the reason line takes its place (the number hides). The picture is rebuilt every 50 ms or on a
+  new frame, so the radar moves smoothly.
+
+```mermaid
+flowchart LR
+  F["type 1 frame<br/>31 bands"] --> S["sector at its bar phase<br/>value replaces last turn's"]
+  H["hand phase"] --> R["radar fade per sector<br/>1 behind the hand → 0.15 ahead"]
+  S --> P["pixel alpha = value × fade"]
+  R --> P
+  L["type 4 LAeq, 1/s"] --> N["dB number under the bar"]
+```
+
+Tests: a new turn replaces a cell; the radar's full / floor / order and no radar without a hand; the
+level's 3 s expiry; the view shows the newest LAeq and keeps Rhythm's slots plus the level.

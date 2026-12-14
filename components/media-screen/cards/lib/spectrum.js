@@ -9,10 +9,11 @@ export const WINDOW_MS = 4096 / 48;     // the frame's analysis window ends at i
 export const FREE_TURN_MS = 2000;       // without a beat: one turn per 2 s (a 120 BPM bar; inference)
 export const MEMORY_BARS = 4;           // a sector falls to a quarter over four turns
 export const SCALE_MS = 10000;          // each ring's top: its 95th percentile over 10 s
-export const RANGE_DB = 30;             // and 30 dB under it is nothing
+export const RANGE_DB = 18;             // and 18 dB under it is nothing (Amendment 1: 30 dB lit nearly every cell)
 export const MAX_GAP = 0.25;            // a gap over a quarter turn (a pause, a new lock) is not filled
 export const QUIET_DB = 35;             // LAeq under this for 3 s: too quiet to draw (SPEC-089 §4)
 export const QUIET_MS = 3000;
+export const RADAR_FLOOR = 0.15;        // a cell the hand is about to paint again keeps this much (Amendment 1)
 
 /** The band group of a third octave, the Rhythm rows' split: 0 bass 20-125 Hz (bands 0-8), 1 middle
  * 160 Hz-3.15 kHz (9-21), 2 treble 4-20 kHz (22-30). */
@@ -36,7 +37,7 @@ export class BandScale {
     }
     this.top = top;
   }
-  /** 0..1 for a band's level: 30 dB under its top is 0, the top 1, squared (the grid's contrast rule). */
+  /** 0..1 for a band's level: 18 dB under its top is 0, the top 1, squared (the grid's contrast rule). */
   level(band, db) {
     if (!this.top || !Number.isFinite(db) || db <= -127) return 0;
     const v = Math.max(0, Math.min(1, (db - (this.top[band] - RANGE_DB)) / RANGE_DB));
@@ -82,13 +83,15 @@ export class SpectrumRing {
     return true;
   }
 
-  /** The value v (BANDS) into the sectors from phase a to phase b (round the turn), max with what is there. */
+  /** The value v (BANDS) into the sectors from phase a to phase b (round the turn). The newest turn
+   * replaces the last (Amendment 1: with the four bars' maximum every cell stayed lit and a change did
+   * not show); the radar fade (radarFade) shows the last turn faintly ahead of the hand. */
   paint(a, b, v) {
     const first = Math.floor(a * SECTORS) % SECTORS, last = Math.floor(b * SECTORS) % SECTORS;
     const count = ((last - first) % SECTORS + SECTORS) % SECTORS + 1;
     for (let i = 0; i < count; i++) {
       const s = ((first + i) % SECTORS + SECTORS) % SECTORS, o = s * BANDS;
-      for (let k = 0; k < BANDS; k++) if (v[k] > this.cells[o + k]) this.cells[o + k] = v[k];
+      for (let k = 0; k < BANDS; k++) this.cells[o + k] = v[k];
     }
   }
 
@@ -103,6 +106,15 @@ export class SpectrumRing {
 
   clear() { this.cells.fill(0); this.lastEnd = null; }
   get(sector, band) { return this.cells[sector * BANDS + band]; }
+}
+
+/** The radar (Amendment 1, the owner: "the wheel could darken after the radar passes"): a sector's
+ * strength by how far it lies behind the hand, full just painted, RADAR_FLOOR just before the hand
+ * paints it again. Without a hand (reduced motion) every sector is full. */
+export function radarFade(sector, hand) {
+  if (hand === null || hand === undefined) return 1;
+  const behind = ((hand - (sector + 0.5) / SECTORS) % 1 + 1) % 1;
+  return RADAR_FLOOR + (1 - RADAR_FLOOR) * (1 - behind) ** 2;
 }
 
 /** The board the wheel follows: the one it has while that board's type 1 is live (no hopping), else the
@@ -125,15 +137,17 @@ export function laeqOf(msg) {
 /** Too quiet: every LAeq seen in the last 3 s under 35 dB, and at least one seen. A board's type 4
  * comes once a second and stays fresh only 150 ms in the feed, so the view keeps what it saw. */
 export class QuietWatch {
-  constructor() { this.loudAt = -Infinity; this.seenAt = -Infinity; this.lastGrid = null; }
+  constructor() { this.loudAt = -Infinity; this.seenAt = -Infinity; this.lastGrid = null; this.db = null; }
   note(msg, now) {
     const db = laeqOf(msg);
     if (db === null || msg.grid === this.lastGrid) return this;
-    this.lastGrid = msg.grid; this.seenAt = now;
+    this.lastGrid = msg.grid; this.seenAt = now; this.db = db;
     if (db >= QUIET_DB) this.loudAt = now;
     return this;
   }
   quiet(now) { return now - this.seenAt <= QUIET_MS + 1500 && now - this.loudAt > QUIET_MS; }
+  /** The newest LAeq (dB SPL), or null when none came for 3 s (Amendment 1: the level beside the tempo). */
+  level(now) { return now - this.seenAt <= QUIET_MS ? this.db : null; }
 }
 
 /** A lookup from each pixel of a D × D wheel to its cell (sector × BANDS + band), −1 outside the rings:

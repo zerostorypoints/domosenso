@@ -18,7 +18,7 @@ import { genreTotals, genreShelf } from "./lib/genres.js";
 import { BEATS, OnsetRing, RhythmWatch, barPhase, beatAt, flashEvery, litTick, pickBoard, timed, trusted, gridCells, STEPS, BeatClock, easeCells, rhythmColour, bandColours } from "./lib/rhythm.js";
 import { moodColour } from "./lib/mood.js";
 import { SLOT, traceLayout, tracePath, auraCentre, clock } from "./lib/trace.js";
-import { SpectrumRing, QuietWatch, spectrumBoard, freePhase, wheelMap, FREE_TURN_MS, BANDS, groupOf } from "./lib/spectrum.js";
+import { SpectrumRing, QuietWatch, spectrumBoard, freePhase, wheelMap, radarFade, FREE_TURN_MS, BANDS, SECTORS, groupOf } from "./lib/spectrum.js";
 import { DAYS, NOTES, NOTE_LO, gridRows, historyLine, midiName, noteLabel, spokes } from "./lib/boomy.js";
 import { bandWidths } from "./lib/evening.js";
 import { hoursMinutes } from "./lib/today.js";
@@ -211,6 +211,12 @@ export function viewStyle(g) {
    so its size is set; low (108 px) and its foot on the wheel's, so the left column reads as the number first
    (the owner, 2026-12-14: the left side was crowded) */
 .rhythm .grid { position: absolute; left: ${s(96)}px; top: ${s(532)}px; width: ${s(640)}px; height: ${s(108)}px; }
+/* spectrum (SPEC-089 Amendment 1): the room's level under the tempo's bar, the second number the owner
+   wanted beside the BPM; in the empty state the reason takes its place */
+.spectrum .spl { margin-top: ${s(44)}px; white-space: nowrap; }
+.spectrum .spl .v { display: inline-block; width: ${s(380)}px; text-align: right; font-size: ${s(104)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.02em; color: var(--ink); }
+.spectrum .spl small { font-size: ${s(44)}px; color: var(--ink3); margin-left: ${s(14)}px; }
+.spectrum.empty .spl { display: none; }
 
 /* boomy notes (SPEC-088 §3): the Rhythm view's frame. Left the note the room boosts most and by how
    much, the bar (the week's days, or this evening's minutes while it listens), one line saying which,
@@ -887,7 +893,8 @@ export class RhythmView extends View {
 /** Spectrum (SPEC-089): the Rhythm view's left column as it is (tempo, confidence, the bar's grid), and
  * on the right the bar's spectrogram: one board's 31 third octaves painted at their place in the bar
  * (bass rings inside, treble outside, the Rhythm bands' colours), each ring against its own loudest of
- * the last 10 s, fading over four bars; a steady groove paints a still figure. Without a locked beat the
+ * the last 10 s; each turn replaces the last, and the radar dims what the hand passed, so a change reads
+ * against last turn's faint figure (Amendment 1). Under the bar the room's LAeq. Without a locked beat the
  * wheel turns once every 2 s and shows no ticks. Reduced motion: no hand, no flashes; it still paints. */
 export class SpectrumView extends RhythmView {
   constructor(deck) {
@@ -895,6 +902,9 @@ export class SpectrumView extends RhythmView {
     this.el.classList.add("rhythm");   // the Rhythm view's slots and type, shared
     this.ring = new SpectrumRing(); this.quietWatch = new QuietWatch();
     this.board = null; this.map = null; this.buf = null;
+    // the level under the bar (Amendment 1), inside the tempo's column so it keeps Rhythm's slots
+    const spl = document.createElement("div"); spl.className = "spl"; spl.innerHTML = `<span class="v">—</span><small>dB</small>`;
+    this.$(".conf").after(spl);
   }
   /** Too quiet to draw: the board's LAeq under 35 dB for 3 s (unknown: not quiet). */
   quiet(now = performance.now()) { return this.quietWatch.quiet(now); }
@@ -913,9 +923,12 @@ export class SpectrumView extends RhythmView {
       if (lv) this.quietWatch.note(lv, now);
     }
     this.ring.decay(now, turnMs);
+    const db = this.quietWatch.level(now), text = db === null ? "—" : String(Math.round(db));
+    const v = this.$(".spl .v");
+    if (v.textContent !== text) v.textContent = text;
     const t = now + this.lagMs, still = this.reducedMotion;
     const shownHand = still ? null : phaseOf(t);
-    this.drawn = { ...this.drawn, board: this.board, locked, hand: shownHand };
+    this.drawn = { ...this.drawn, board: this.board, locked, hand: shownHand, db };
     this._paint(state, locked ? lit : -1, shownHand, locked);
   }
   _paint(state, lit, hand, locked) {
@@ -934,16 +947,19 @@ export class SpectrumView extends RhythmView {
     x.clearRect(0, 0, D, D);
     const bands = (this.bands ?? ["#c8560a", "#23864a", "#2a64b0"]).map(rgbOf);
     const rgb = Array.from({ length: BANDS }, (_, b) => bands[groupOf(b)]);
-    // the picture is built again only for a new frame or every 100 ms (the decay): about 23 times a
+    // the picture is built again only for a new frame or every 50 ms (the radar): about 23 times a
     // second, not every animation frame; the hand and the ticks are drawn on it every frame
     const now = this.now ?? 0;
-    if (this.buf && this.off && (this.fresh || !(now - (this.builtAt ?? -Infinity) < 100))) {
+    if (this.buf && this.off && (this.fresh || !(now - (this.builtAt ?? -Infinity) < 50))) {
       this.fresh = false; this.builtAt = now;
       const px = this.buf.data, map = this.map, cells = this.ring.cells;
+      // the radar: what the hand just painted at full strength, the last turn dim ahead of it
+      const fade = new Float32Array(SECTORS);
+      for (let k = 0; k < SECTORS; k++) fade[k] = radarFade(k, hand);
       for (let i = 0, n = map.length; i < n; i++) {
         const k = map[i], o = i * 4;
         if (k < 0) { px[o + 3] = 0; continue; }
-        const v = cells[k], c3 = rgb[k % BANDS];
+        const v = cells[k] * fade[(k / BANDS) | 0], c3 = rgb[k % BANDS];
         px[o] = c3[0]; px[o + 1] = c3[1]; px[o + 2] = c3[2];
         // a faint track under every ring, so the frame reads before the sound fills it
         px[o + 3] = Math.round(255 * (0.07 + 0.93 * v));

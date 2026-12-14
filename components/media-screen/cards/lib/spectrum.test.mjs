@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   BANDS, SECTORS, HOP_MS, WINDOW_MS, RANGE_DB, FREE_TURN_MS, groupOf, BandScale, SpectrumRing, freePhase,
-  spectrumBoard, laeqOf, QuietWatch, wheelMap,
+  spectrumBoard, laeqOf, QuietWatch, wheelMap, radarFade, RADAR_FLOOR,
 } from "./spectrum.js";
 
 const flat = (db) => new Float32Array(BANDS).fill(db);
@@ -17,14 +17,14 @@ test("the band groups split as the Rhythm rows: bass to 125 Hz, middle to 3.15 k
   assert.deepEqual([0, 8, 9, 21, 22, 30].map(groupOf), [0, 0, 1, 1, 2, 2]);
 });
 
-test("each ring against its own loudest of 10 s: 30 dB under it is nothing, the top full, squared", () => {
+test("each ring against its own loudest of 10 s: 18 dB under it is nothing, the top full, squared", () => {
   const s = new BandScale();
   const db = flat(-60); db[0] = -20;
   for (let t = 0; t < 2000; t += 40) s.add(db, t);
   assert.equal(s.level(0, -20), 1);
   assert.equal(s.level(0, -20 - RANGE_DB), 0);
   assert.equal(s.level(5, -60), 1, "a quiet band against its own top, not the bass's");
-  assert.ok(Math.abs(s.level(5, -75) - 0.25) < 1e-6, "half the range: a quarter (squared)");
+  assert.ok(Math.abs(s.level(5, -69) - 0.25) < 1e-6, "half the range: a quarter (squared)");
   assert.equal(s.level(5, -127.5), 0, "below −127 dBFS draws nothing");
 });
 
@@ -114,4 +114,28 @@ test("the wheel's map: bass inside, treble outside, sector 0 at the top, clockwi
   assert.equal(topOuter % BANDS, 30, "outermost ring: band 30");
   const right = at(100 + 60, 101);
   assert.equal(Math.floor(right / BANDS), SECTORS / 4 - 1 + (right / BANDS >= SECTORS / 4 ? 1 : 0), "a quarter turn clockwise");
+});
+
+test("Amendment 1: a new turn replaces the last one's cells, it does not keep their maximum", () => {
+  const ring = new SpectrumRing();
+  ring.paint(0.1, 0.12, new Float32Array(BANDS).fill(1));
+  ring.paint(0.1, 0.12, new Float32Array(BANDS).fill(0.2));
+  assert.ok(Math.abs(ring.get(Math.floor(0.1 * SECTORS), 4) - 0.2) < 1e-6);
+});
+
+test("Amendment 1: the radar dims what the hand passed, full just behind it, the floor just ahead", () => {
+  const hand = 0.5, at = (phase) => radarFade(Math.floor(phase * SECTORS), hand);
+  assert.ok(at(0.49) > 0.95, "just painted");
+  assert.ok(at(0.51) < RADAR_FLOOR + 0.01, "about to be painted again");
+  assert.ok(at(0.0) > at(0.75) && at(0.25) > at(0.0), "dimmer the longer ago");
+  assert.equal(radarFade(3, null), 1, "reduced motion: no radar");
+});
+
+test("Amendment 1: the level is the newest LAeq, none after 3 s without one", () => {
+  const levels = (db) => { const b = new Uint8Array(22); new DataView(b.buffer).setInt16(0, Math.round(db * 10), true); return b; };
+  const q = new QuietWatch();
+  assert.equal(q.level(0), null);
+  q.note({ grid: 1, body: levels(71.6) }, 1000);
+  assert.equal(q.level(1500), 71.6);
+  assert.equal(q.level(4500), null);
 });
