@@ -141,6 +141,11 @@ second; with reduced motion `relief` is drawn at most once a second and the othe
   - **Calm** (the owner, 2026-12-14: the first version strobed): a new hit at least 400 ms after the
     last, at most 3 hits at once, thin rings (5 cm direct, 3.5 cm reflections) at 70 % and 30 % of
     the hit's strength.
+  - **As loud as it is** (the owner, 2026-12-14: quiet music turned the whole plan orange): the
+    relief's colour over the room (the lead's glow, and a hit's ringing on top) is scaled by the
+    lead's own level, 0 at 50 dB and full at 85 dB (smoothstep), because the amplitudes follow a
+    running reference and are full in a quiet room too. A hit's ringing adds at most 0.3 over the
+    glow instead of lighting the whole room.
   - **Then the room rings:** after the front, the lead's level map brightens by the hit's strength and
     fades over the lead's decay (T60: −60 dB). The decay is measured where a board measured it
     (type 3, the reverberation sensors), estimated otherwise. It runs in real time.

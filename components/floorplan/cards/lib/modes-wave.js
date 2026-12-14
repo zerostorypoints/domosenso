@@ -17,6 +17,17 @@ const RING_MS = 150;                     // a board's ring lights up this long
 export const HIT_GAP_MS = 400;           // a new hit at least this long after the last one
 export const MAX_HITS = 3;               // hits kept at once
 export const NEAREST_IMAGES = 2;         // first reflections drawn per speaker: its nearest walls only
+// The room's colour follows how loud the bass really is (the owner, 2026-12-14: quiet music turned the
+// whole plan orange): none at QUIET_DB, full at LOUD_DB, on the lead's own level.
+export const QUIET_DB = 50, LOUD_DB = 85;
+export const RING_LIFT = 0.3;            // a hit's ringing adds at most this much colour over the glow
+
+/** 0 at QUIET_DB or under, 1 at LOUD_DB or over, eased (smoothstep) between. */
+export function loudness(db) {
+  if (!Number.isFinite(db)) return 0;
+  const x = Math.max(0, Math.min(1, (db - QUIET_DB) / (LOUD_DB - QUIET_DB)));
+  return x * x * (3 - 2 * x);
+}
 
 /**
  * Onsets of one board's newest type-1 frames: each new frame's band-0 blocks at ONSET_DB or more, after

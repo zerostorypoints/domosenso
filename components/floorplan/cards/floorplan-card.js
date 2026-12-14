@@ -103,7 +103,7 @@ import { createModesLoader } from "./lib/modes-cache.js";
 import { applyDecays } from "./lib/modes.js";
 import { ModeDrive, fitBass, parseBass, parseDecay, parseReverbBands, roomThirds, thirdOf, mostActive, tickActivity, placeGroups } from "./lib/modes-drive.js";
 import { PALETTES, pickLook, fieldRaster, paintRelief, windState, windStep, paintWind, paintWater, resetWater } from "./lib/modes-looks.js";
-import { Waves, imageSources, SLOW, NEAREST_IMAGES } from "./lib/modes-wave.js";
+import { Waves, imageSources, SLOW, NEAREST_IMAGES, RING_LIFT, loudness } from "./lib/modes-wave.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
   LINK_COLOURS, setPointMac, suggestions, applySuggestion, lastSeen } from "./lib/traffic.js";
 import { resolveReading, appendSamples, removeSample } from "./lib/survey-api.js";
@@ -3252,7 +3252,12 @@ ${STYLE}
         scale: st.scale, loud: st.loud, bright: st.bright, dt, groups }, st.reuse);
       // The measured wave (Amendment 4): relief only, from the live feed's onsets; none without the feed.
       st.wave = relief ? this._modesWave(room, st, out, now) : null;
-      if (st.wave && raster.places?.[0]) raster.places[0].ring = st.wave.ring;
+      // Relief's colour over the room: the lead's glow and a hit's ringing, both as loud as the bass is.
+      if (relief && raster.places?.[0]) {
+        const loud = loudness(out.loudDb);
+        raster.places[0].glow = (raster.places[0].glow ?? 0) * loud;
+        if (st.wave) raster.places[0].ring = RING_LIFT * st.wave.ring * loud;
+      }
       st.scale = raster.scale;
       st.loud = raster.loud;
       st.bright = raster.bright;

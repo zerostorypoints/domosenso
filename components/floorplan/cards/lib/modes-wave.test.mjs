@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { OnsetWatch, Waves, imageSources, C, SLOW, ONSET_DB, HOLD_MS, HIT_GAP_MS, MAX_HITS } from "./modes-wave.js";
+import { OnsetWatch, Waves, imageSources, loudness, C, SLOW, ONSET_DB, HOLD_MS, HIT_GAP_MS, MAX_HITS, QUIET_DB, LOUD_DB } from "./modes-wave.js";
 
 // A type-1 frame whose band-0 onset in block `b` rose by `db` (bytes are block-major, value dB × 8).
 const frame = (seq, { b = 3, db = 6, grid = 1000, ageMs = 50 } = {}) => {
@@ -99,4 +99,12 @@ test("imageSources mirrors each speaker across each wall", () => {
   const box = [[0, 0], [4, 0], [4, 5], [0, 5]];
   const im = imageSources([[1, 0.3]], [box]).map((p) => p.map((v) => +v.toFixed(6)));
   assert.deepEqual(im, [[1, -0.3], [-1, 0.3], [7, 0.3], [1, 9.7]], "nearest wall first");
+});
+
+test("loudness: dark for quiet music, full only when the bass is really loud", () => {
+  assert.equal(loudness(QUIET_DB - 5), 0);
+  assert.equal(loudness(-Infinity), 0);
+  assert.equal(loudness(LOUD_DB + 5), 1);
+  assert.ok(loudness(60) < 0.25, "a quiet piece at 60 dB stays mostly dark");
+  assert.ok(Math.abs(loudness((QUIET_DB + LOUD_DB) / 2) - 0.5) < 1e-9);
 });

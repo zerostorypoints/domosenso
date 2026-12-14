@@ -414,7 +414,9 @@ export class ModeDrive {
     // it and `since` seconds since it moved, for a crossfade; `shape` the amplitudes eased over SHAPE_S,
     // for the field's shape while `amp` gives its loudness; `activity` each mode's energy (amp²) over the
     // last ACT_S, for a list of the most active modes.
-    return { amp, lead, source, sign, shape: this.shape.slice(), activity: this.activity.slice(), held: this.held, prevHeld: this.prevHeld, since: this.since };
+    // `loudDb` the loudest mode's own level (dB SPL): `amp` follows a running reference, so it is full
+    // in a quiet room too; a screen that must stay dark for quiet music reads this.
+    return { amp, lead, source, sign, loudDb: loudest > 0 ? 20 * Math.log10(loudest) : -Infinity, shape: this.shape.slice(), activity: this.activity.slice(), held: this.held, prevHeld: this.prevHeld, since: this.since };
   }
 }
 
