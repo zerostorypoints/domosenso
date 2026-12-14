@@ -86,6 +86,9 @@
       "rhythm": {
         "name": "Rhythm"
       },
+      "spectrum": {
+        "name": "Spectrum"
+      },
       "mood": {
         "name": "Mood",
         "family": {
@@ -124,6 +127,7 @@
         "searching": "Listening for a steady beat",
         "no_mood_data": "No genre and no measurement for this album",
         "no_evening": "Nothing played this evening yet",
+        "spectrum_quiet": "Too quiet to draw the sound",
         "no_bass": "No bass board",
         "no_analysis": "No analysis from the screen host",
         "boomy_listening": "Listening to the room's bass"

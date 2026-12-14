@@ -18,6 +18,7 @@ import { genreTotals, genreShelf } from "./lib/genres.js";
 import { BEATS, OnsetRing, RhythmWatch, barPhase, beatAt, flashEvery, litTick, pickBoard, timed, trusted, gridCells, STEPS, BeatClock, easeCells, rhythmColour, bandColours } from "./lib/rhythm.js";
 import { moodColour } from "./lib/mood.js";
 import { SLOT, traceLayout, tracePath, auraCentre, clock } from "./lib/trace.js";
+import { SpectrumRing, QuietWatch, spectrumBoard, freePhase, wheelMap, FREE_TURN_MS, BANDS, groupOf } from "./lib/spectrum.js";
 import { DAYS, gridRows, noteLabel, progress, spokes } from "./lib/boomy.js";
 import { bandWidths } from "./lib/evening.js";
 import { hoursMinutes } from "./lib/today.js";
@@ -755,8 +756,8 @@ export class SoundMapView extends View {
  * larger when stronger, fading with age. A steady groove draws a still figure. Reduced motion: no hand,
  * no flashes; the dots stay. The deck shows it only while the tracker is locked or held (lib/rhythm.js). */
 export class RhythmView extends View {
-  constructor(deck) {
-    super(deck, "rhythm");
+  constructor(deck, name = "rhythm") {
+    super(deck, name);
     this.el.innerHTML = `<div class="tempo none live"><div class="bpm"><span class="v">—</span><small>BPM</small></div><div class="conf"><b></b></div></div>
       <canvas class="wheel live"></canvas><canvas class="grid live"></canvas>`;
     this.$ = (q) => this.el.querySelector(q);
@@ -770,7 +771,7 @@ export class RhythmView extends View {
   get lagMs() { const v = Number(this.deck._cfg?.display_lag_ms); return Number.isFinite(v) ? v : 0; }
   get reducedMotion() { return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true; }
   update() {
-    this.el.setAttribute("aria-label", this.t("card.views.rhythm.name"));
+    this.el.setAttribute("aria-label", this.t(`card.views.${this.name}.name`));
   }
   /** The left column for one rhythm: the classes and the text change, never a slot. */
   show(r) {
@@ -802,6 +803,7 @@ export class RhythmView extends View {
     this.orange = orange;
     // the wheel and the grid read the smoothed beat; the number and the bar read the tracker
     const r = this.clock.follow(raw, now);
+    this.r = r; this.now = now;   // the shown beat, for a wheel drawn by a view built on this one (Spectrum)
     const dtMs = this.lastAt === null ? 1000 : now - this.lastAt; this.lastAt = now;
     // the onsets of the board the tracker follows (or the loudest), each frame taken once
     const mac = feed ? pickBoard(feed, r, this.deck._rhythmBoards?.() ?? []) : null;
@@ -881,6 +883,96 @@ export class RhythmView extends View {
     x.beginPath(); x.moveTo(c, c); x.lineTo(c + (R - s(18)) * Math.cos(a), c + (R - s(18)) * Math.sin(a)); x.stroke();
   }
 }
+
+/** Spectrum (SPEC-089): the Rhythm view's left column as it is (tempo, confidence, the bar's grid), and
+ * on the right the bar's spectrogram: one board's 31 third octaves painted at their place in the bar
+ * (bass rings inside, treble outside, the Rhythm bands' colours), each ring against its own loudest of
+ * the last 10 s, fading over four bars; a steady groove paints a still figure. Without a locked beat the
+ * wheel turns once every 2 s and shows no ticks. Reduced motion: no hand, no flashes; it still paints. */
+export class SpectrumView extends RhythmView {
+  constructor(deck) {
+    super(deck, "spectrum");
+    this.el.classList.add("rhythm");   // the Rhythm view's slots and type, shared
+    this.ring = new SpectrumRing(); this.quietWatch = new QuietWatch();
+    this.board = null; this.map = null; this.buf = null;
+  }
+  /** Too quiet to draw: the board's LAeq under 35 dB for 3 s (unknown: not quiet). */
+  quiet(now = performance.now()) { return this.quietWatch.quiet(now); }
+  /** Rhythm's wheel replaced: the spectrogram, the ticks and the hand. */
+  _draw(state, dots, hand, lit) {
+    const feed = this.deck._feed, now = this.now ?? performance.now(), r = this.r;
+    const locked = state !== "none" && trusted(r) && timed(r);
+    const turnMs = locked ? BEATS * r.periodMs : FREE_TURN_MS;
+    const phaseOf = locked ? (t) => barPhase(r, t) : freePhase;
+    this.board = feed ? spectrumBoard(feed, this.board, r, this.deck._rhythmBoards?.() ?? []) : null;
+    if (this.locked !== locked) { this.ring.clear(); this.locked = locked; }   // a new time line: start again
+    if (this.board) {
+      let f = null; try { f = feed.latest(this.board, 1); } catch { f = null; }
+      if (f && this.ring.feed(this.board, f, now, phaseOf, turnMs)) this.fresh = true;
+      let lv = null; try { lv = feed.latest(this.board, 4); } catch { lv = null; }
+      if (lv) this.quietWatch.note(lv, now);
+    }
+    this.ring.decay(now, turnMs);
+    const t = now + this.lagMs, still = this.reducedMotion;
+    const shownHand = still ? null : phaseOf(t);
+    this.drawn = { ...this.drawn, board: this.board, locked, hand: shownHand };
+    this._paint(state, locked ? lit : -1, shownHand, locked);
+  }
+  _paint(state, lit, hand, locked) {
+    const s = this.s, D = s(560), cv = this.$(".wheel");
+    if (cv.width !== D) { cv.width = D; cv.height = D; }
+    const x = cv.getContext?.("2d"); if (!x) return;
+    const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
+    const c = D / 2, R = D / 2 - s(12), hole = s(70), gap = s(8);
+    const angle = (phase) => -Math.PI / 2 + phase * Math.PI * 2;
+    // the spectrogram: one pixel lookup per wheel size, the band colours, the level as alpha
+    if (!this.map || this.mapD !== D) {
+      this.map = wheelMap(D, hole, R - s(4), gap); this.mapD = D;
+      this.buf = typeof ImageData === "function" ? new ImageData(D, D) : null;
+      this.off = globalThis.OffscreenCanvas ? new OffscreenCanvas(D, D) : null;
+    }
+    x.clearRect(0, 0, D, D);
+    const bands = (this.bands ?? ["#c8560a", "#23864a", "#2a64b0"]).map(rgbOf);
+    const rgb = Array.from({ length: BANDS }, (_, b) => bands[groupOf(b)]);
+    // the picture is built again only for a new frame or every 100 ms (the decay): about 23 times a
+    // second, not every animation frame; the hand and the ticks are drawn on it every frame
+    const now = this.now ?? 0;
+    if (this.buf && this.off && (this.fresh || !(now - (this.builtAt ?? -Infinity) < 100))) {
+      this.fresh = false; this.builtAt = now;
+      const px = this.buf.data, map = this.map, cells = this.ring.cells;
+      for (let i = 0, n = map.length; i < n; i++) {
+        const k = map[i], o = i * 4;
+        if (k < 0) { px[o + 3] = 0; continue; }
+        const v = cells[k], c3 = rgb[k % BANDS];
+        px[o] = c3[0]; px[o + 1] = c3[1]; px[o + 2] = c3[2];
+        // a faint track under every ring, so the frame reads before the sound fills it
+        px[o + 3] = Math.round(255 * (0.07 + 0.93 * v));
+      }
+      this.off.getContext("2d").putImageData(this.buf, 0, 0);
+    }
+    if (this.off) { x.globalAlpha = 1; x.drawImage(this.off, 0, 0); }
+    // the bar's circle, faint
+    x.strokeStyle = col("--ink3"); x.globalAlpha = 0.35; x.lineWidth = s(2);
+    x.beginPath(); x.arc(c, c, R, 0, Math.PI * 2); x.stroke();
+    // the beat ticks only with a trusted beat (a free turn has no beats)
+    if (locked) {
+      for (let k = 0; k < BEATS; k++) {
+        const a = angle(k / BEATS), on = k === lit;
+        x.globalAlpha = on ? (state === "held" ? 0.6 : 1) : 0.6;
+        x.strokeStyle = on ? (this.orange ?? col("--tint")) : col("--ink3"); x.lineWidth = on ? s(12) : s(6); x.lineCap = "round";
+        x.beginPath(); x.moveTo(c + (R - s(14)) * Math.cos(a), c + (R - s(14)) * Math.sin(a));
+        x.lineTo(c + (R + s(8)) * Math.cos(a), c + (R + s(8)) * Math.sin(a)); x.stroke();
+      }
+    }
+    if (hand === null) return;
+    const a = angle(hand);
+    x.globalAlpha = state === "held" ? 0.5 : locked ? 1 : 0.6; x.strokeStyle = col("--ink"); x.lineWidth = s(5); x.lineCap = "round";
+    x.beginPath(); x.moveTo(c + hole * Math.cos(a), c + hole * Math.sin(a)); x.lineTo(c + (R - s(2)) * Math.cos(a), c + (R - s(2)) * Math.sin(a)); x.stroke();
+  }
+}
+
+/** "#rrggbb" to [r, g, b]. */
+const rgbOf = (hex) => { const m = String(hex).match(/^#?([0-9a-f]{6})$/i); const n = m ? parseInt(m[1], 16) : 0xcccccc; return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
 
 const PULSE_BASE = 0.02, PULSE_ENERGY = 0.04;   // the aura grows on a beat by 2 % + 4 %·e
 const SETTLE_MS = 300;                            // and settles in 300 ms

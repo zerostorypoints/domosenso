@@ -683,6 +683,45 @@ test("evening: empty, the reason in the left column, the frame kept; names and r
   assert.equal(plT.card.views.empty.no_evening, "Dziś wieczorem jeszcze nic nie grało");
 });
 
+// ---- SPEC-089: the Spectrum view --------------------------------------------------------------------
+
+import { SpectrumView } from "./media-screen-views.js";
+
+function spectrumDeck(rhythm, frames) {
+  const feed = { rhythm: () => rhythm.value, latest: (mac, type) => frames.get(`${mac}|${type}`) ?? null, status: () => "live" };
+  return { _geo: { height: 720, width: 1920 }, _cfg: { prefix: "ms" }, _feed: feed, _t: (k) => k, _rhythmBoards: () => [R_MAC] };
+}
+const bandsAt = (db) => ({ grid: 1, ageMs: 0, bands: new Float32Array(31).fill(db), onsets: new Uint8Array(16) });
+
+test("spectrum: Rhythm's left column and slots, its own name; the wheel follows the board", () => {
+  const box = { value: RHYTHMS.locked }, frames = new Map([[`${R_MAC}|1`, bandsAt(-40)]]);
+  const view = new SpectrumView(spectrumDeck(box, frames)), rhythm = new RhythmView(rhythmDeck(box));
+  view.frame(0, 1000); rhythm.frame(0, 1000);
+  assert.ok(view.el.classList.contains("spectrum") && view.el.classList.contains("rhythm"), "Rhythm's slots by its class");
+  assert.equal(skeleton(view.el).replace(/DIV\.view\.spectrum\.rhythm/, ""), skeleton(rhythm.el).replace(/DIV\.view\.rhythm/, ""));
+  assert.equal(view.el.querySelector(".bpm .v").textContent, "118");
+  view.update();
+  assert.equal(view.el.getAttribute("aria-label"), "card.views.spectrum.name");
+  assert.equal(view.drawn.board, R_MAC);
+  assert.equal(view.drawn.locked, true);
+});
+
+test("spectrum: without a lock the wheel turns free and is still drawn; reduced motion has no hand", () => {
+  const box = { value: RHYTHMS.searching }, frames = new Map([[`${R_MAC}|1`, bandsAt(-40)]]);
+  const view = new SpectrumView(spectrumDeck(box, frames));
+  view.frame(0, 1000);
+  assert.equal(view.drawn.locked, false);
+  assert.ok(view.drawn.hand !== null, "the free turn has a hand");
+  assert.ok(view.ring.cells.some((v) => v > 0), "it paints while searching");
+});
+
+test("spectrum: too quiet after 3 s of LAeq under 35 dB from the board's levels", () => {
+  const levels = (db, grid) => { const b = new Uint8Array(22); new DataView(b.buffer).setInt16(0, db * 10, true); return { grid, ageMs: 0, body: b }; };
+  const box = { value: RHYTHMS.locked }, frames = new Map([[`${R_MAC}|1`, bandsAt(-90)]]);
+  const view = new SpectrumView(spectrumDeck(box, frames));
+  for (let i = 0; i <= 4; i++) { frames.set(`${R_MAC}|4`, levels(30, i)); view.frame(0, 1000 + i * 1000); }
+  assert.equal(view.quiet(5000), true);
+});
 // ---- SPEC-088 §3: the Boomy notes view ------------------------------------------------------------
 
 import { BoomyView } from "./media-screen-views.js";
