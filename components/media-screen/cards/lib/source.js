@@ -28,11 +28,11 @@ const macOfDevice = (device) => {
   return entry ? String(entry[1]).toLowerCase() : null;
 };
 
-// Every audio-sensor board Home Assistant knows (its devices of model "audio-sensor"), by MAC: the views'
+// Every audio-sensor board Home Assistant knows (models "audio-sensor", "audio-sensor-pdm", ...), by MAC: the views
 // fallback when the strip's board is silent and the feed's client does not list its boards.
 export function audioSensorMacs(hass) {
   return Object.values(hass?.devices ?? {})
-    .filter((d) => d?.model === "audio-sensor").map(macOfDevice).filter(Boolean);
+    .filter((d) => String(d?.model ?? "").startsWith("audio-sensor")).map(macOfDevice).filter(Boolean);
 }
 
 // macOf in reverse: the device_id whose MAC is `mac` (lower case), or null.

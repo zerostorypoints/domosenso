@@ -42,7 +42,7 @@ test('deviceIdOfMac is macOf in reverse over the devices', () => {
 test("audioSensorMacs: every audio-sensor board Home Assistant knows, by MAC (the views' fallback)", () => {
   const hass = { devices: {
     a: { model: "audio-sensor", connections: [["mac", "AA:BB:CC:00:00:01"]] },
-    b: { model: "audio-sensor", connections: [["mac", "aa:bb:cc:00:00:02"]] },
+    b: { model: "audio-sensor-pdm", connections: [["mac", "aa:bb:cc:00:00:02"]] },
     c: { model: "Naim", connections: [["mac", "aa:bb:cc:00:00:03"]] },
     d: { model: "audio-sensor", connections: [] },
   } };

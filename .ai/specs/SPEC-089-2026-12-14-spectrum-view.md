@@ -342,7 +342,7 @@ the bias; a kick 8 dB over the short average fills the bar within 60 ms and it s
   middle and end. Hidden in the empty state.
 - **Found on the screen:** the strip's board went silent and the views drew nothing although four
   boards sent frames: the relay's feed client has no `macs()`, so the views knew only the strip's
-  board. The deck's board list now adds every Home Assistant device of model `audio-sensor` (by its
+  board. The deck's board list now adds every Home Assistant device whose model starts with `audio-sensor` (`audio-sensor`, `audio-sensor-pdm`; by its
   MAC). Applies to Rhythm's wheel too (the same list).
 
 Tests: the scale's three numbers in the left column's order; `audioSensorMacs` takes the
