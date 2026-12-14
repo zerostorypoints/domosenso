@@ -115,6 +115,8 @@
 [%- if room %][% set _ = listening.update({'hearing_week': 'sensor.' ~ p ~ '_hearing_week', 'hearing_dose': 'sensor.' ~ p ~ '_sound_dose'}) %][% endif -%]
 [%- if inputs.get('screen_host') %][% set _ = listening.update({'screen_power': 'input_boolean.' ~ inputs.screen_host}) %][% endif -%]
 [%- if genre_on %][% set _ = listening.update({'genre': 'sensor.' ~ p ~ '_genre', 'genre_hours': 'sensor.' ~ p ~ '_genre_hours'}) %][% endif -%]
+[#- SPEC-091: live-sound's Room curve buttons (its sensor's object id + _mark / _clear), for Pocket. #]
+[%- if inputs.get('room_curve_sensor') %][% set rc = inputs.room_curve_sensor.split('.', 1)[1] %][% set _ = listening.update({'room_curve_mark': 'input_button.' ~ rc ~ '_mark', 'room_curve_clear': 'input_button.' ~ rc ~ '_clear'}) %][% endif -%]
 [%- set listening_maps = {} -%]
 [%- for key, src in [('sources', 'source_totals'), ('quality', 'quality_totals'), ('colours', 'source_colours'), ('logos', 'source_logos')] -%]
 [%- if inputs.get(src) %][% set _ = listening_maps.update({key: inputs[src]}) %][% endif -%]

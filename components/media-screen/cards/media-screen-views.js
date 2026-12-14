@@ -20,7 +20,7 @@ import { moodColour } from "./lib/mood.js";
 import { SLOT, traceLayout, tracePath, auraCentre, clock } from "./lib/trace.js";
 import { SpectrumRing, SpectrumBars, QuietWatch, spectrumBoard, freePhase, wheelMap, radarFade, barTurn, barAlpha, grain, BarPaint, barPaintMap, PAINT_SUB, PAINT_RAD, FREE_TURN_MS, BANDS, SECTORS, groupOf } from "./lib/spectrum.js";
 import { COLS, FULL_DB, NOTES, NOTE_LO, ROWS, midiName, noteLabel, spokes } from "./lib/boomy.js";
-import { axis, curveRuns, easeCurve, modelFit, trustShare, EASE_S } from "./lib/room-curve.js";
+import { axis, curveRuns, easeCurve, modelFit, trustShare, compareHeadline, EASE_S } from "./lib/room-curve.js";
 import { bandWidths } from "./lib/evening.js";
 import { hoursMinutes } from "./lib/today.js";
 import { createT, language } from "./lib/i18n.js";
@@ -320,6 +320,12 @@ export function viewStyle(g) {
 .rhythm.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
 .boomy.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
 .room_curve.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
+/* SPEC-091: comparing and after still listening, the plot keeps its before curve at full strength (the
+   owner sees what is compared), and the longer reason may take a second line above the chips */
+.room_curve.empty.comparing .curve { opacity: 1; }
+/* the spread change has a decimal ("−1.8 dB"): a little smaller, so it stays inside the same 620 px slot */
+.room_curve.comparing .peak .v { font-size: ${s(176)}px; }
+.room_curve.empty.comparing .why { white-space: normal; max-height: ${s(116)}px; }
 @media (prefers-reduced-motion: reduce) { .view, .lyrics .cur { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .mood .aura { transition: none; } }
 `;
@@ -1259,9 +1265,28 @@ export class BoomyView extends View {
  * deviation, the trust bar (the share of notes with γ² ≥ 0.8), one line naming the board, the model
  * check and the boards as chips, the shown one in the orange; right the curves on the straight
  * semitone axis A0-B3, ±18 dB. The board is fixed (the deck picks it). A new reading eases in over
- * 0.6 s; between readings nothing is drawn. A statistic: shown with nothing playing too. */
+ * 0.6 s; between readings nothing is drawn. A statistic: shown with nothing playing too.
+ *
+ * Compare mode (SPEC-091), while the sensor carries `compare` (a "Mark before" was pressed): the same
+ * slots. The number is the change in spread between the boards (after − before) with "more even" or
+ * "less even" beside it; the bar is after's trust; the line "<board>: after vs before"; the model's
+ * slot lists the notes that clearly changed. The plot holds only the shown board's before (thin, grey)
+ * and after (orange): no model, no other boards. While after is listening, the before curve alone. */
 const MINUS = "\u2212";
 const signedDb = (v) => { const r = Math.round(v); return `${r < 0 ? MINUS : "+"}${Math.abs(r)} dB`; };
+// the spread change to the tenth; from 10 dB whole decibels, so the number keeps within its slot
+const signedDb1 = (v) => { const r = Math.round(v * 10) / 10; return `${r < 0 ? MINUS : "+"}${Math.abs(r) >= 10 ? Math.round(Math.abs(r)) : Math.abs(r).toFixed(1)} dB`; };
+/** A short phrase on two lines, split at the space that keeps the longer line shortest ("more" / "even"). */
+export function twoLines(text) {
+  const words = String(text ?? "").split(" ").filter(Boolean);
+  if (words.length < 2) return [words.join(" "), ""];
+  let best = 1, worst = Infinity;
+  for (let k = 1; k < words.length; k++) {
+    const m = Math.max(words.slice(0, k).join(" ").length, words.slice(k).join(" ").length);
+    if (m < worst) { worst = m; best = k; }
+  }
+  return [words.slice(0, best).join(" "), words.slice(best).join(" ")];
+}
 
 export class RoomCurveView extends View {
   constructor(deck) {
@@ -1270,16 +1295,18 @@ export class RoomCurveView extends View {
       <div class="conf"><b></b></div><div class="line"></div><div class="model"></div></div>
       <div class="chips"></div><canvas class="curve"></canvas>`;
     this.$ = (q) => this.el.querySelector(q);
-    this.target = null;          // the newest reading: {mine, coh, others: [{mac, db, coh}], model}
+    this.target = null;          // the newest reading: {mine, coh, before, beforeCoh, others: [{mac, db, coh}], model}
     this.shown = null;           // the curves as drawn, easing toward the target
     this.key = null;
     this.chipKey = null;
-    this.drawn = { full: 0, faint: 0, others: 0, model: false, mac: null, fit: null };
+    this.drawn = { full: 0, faint: 0, others: 0, model: false, before: 0, mac: null, fit: null, headline: null };
   }
   whyHolder() { return this.$(".head"); }
   _set(q, text) { const e = this.$(q); if (e.textContent !== text) e.textContent = text; }
   update(d) {
     this.el.setAttribute("aria-label", this.t("card.views.room_curve.name"));
+    const compare = d?.roomCurve?.data?.compare ?? null;
+    this.el.classList.toggle("comparing", !!compare);
     const field = getComputedStyle(this.el).getPropertyValue("--field");
     this.orange = rhythmColour(field);
     if (this.el.style.getPropertyValue("--rhythm") !== this.orange) this.el.style.setProperty("--rhythm", this.orange);
@@ -1288,19 +1315,10 @@ export class RoomCurveView extends View {
     const board = data.boards.find((b) => b.mac === rc.mac) ?? null;
     const ready = data.state === "ready" && !!board;
     const names = this.t("card.views.boomy.notes");
-    const peak = ready ? board.peak : null;
-    // no dash without a reading: an empty slot, so nothing looks like a stray bar (the owner, 2026-12-14)
-    this._set(".peak .v", peak ? signedDb(peak.db) : "");
-    this._set(".peak .note", peak ? noteLabel(peak.note, names) : "");
-    this._set(".peak .hz", peak && peak.hz ? `${Math.round(peak.hz)} Hz` : "");
-    const width = `${Math.round((board ? trustShare(board.coherence) : 0) * 100)}%`;
-    if (this.$(".conf b").style.width !== width) this.$(".conf b").style.width = width;
     const name = board ? rc.names?.get?.(board.mac) ?? board.mac.slice(-5) : "";
-    const ref = data.reference ? rc.names?.get?.(data.reference) ?? String(data.reference).slice(-5) : null;
-    this._set(".line", board ? this.t(ref ? "card.views.room_curve.vs_board" : "card.views.room_curve.vs", { board: name, reference: ref, minutes: Math.round(board.minutes) }) : "");
-    const fit = ready && rc.model ? modelFit(board.db, board.coherence, rc.model) : null;
-    this.drawn.fit = fit?.cls ?? null;
-    this._set(".model", fit ? this.t(`card.views.room_curve.model.${fit.cls}`) : "");
+    const cb = compare && board ? compare.boards.find((b) => b.mac === board.mac) ?? null : null;
+    if (compare) this._compareSlots(compare, board, cb, name, names);
+    else this._plainSlots(rc, data, board, ready, name, names);
     // the chips: every board in the sensor's order, the shown one marked; rebuilt only when they change
     const chips = data.boards.map((b) => [b.mac, rc.names?.get?.(b.mac) ?? b.mac.slice(-5)]);
     const chipKey = JSON.stringify([chips, rc.mac]);
@@ -1309,13 +1327,20 @@ export class RoomCurveView extends View {
       this.$(".chips").innerHTML = chips.map(([mac, n]) => `<span class="${mac === rc.mac ? "on" : ""}">${esc(n)}</span>`).join("");
     }
     // Before a curve is ready, the plot holds only its axes: a curve from a few minutes of music is not
-    // yet a measurement, and the empty state's line says how far it is.
-    const target = ready ? {
-      mine: board.db, coh: board.coherence,
+    // yet a measurement, and the empty state's line says how far it is. Comparing, the plot holds the
+    // shown board's before and, once ready, its after: nothing else, so the two read against each other.
+    const empty = { mine: null, coh: null, before: null, beforeCoh: null, others: [], model: null };
+    const target = compare ? {
+      ...empty, before: cb ? cb.before.db : null, beforeCoh: cb ? cb.before.coherence : null,
+      ...(compare.state === "ready" && cb?.ready ? { mine: cb.after.db, coh: cb.after.coherence } : {}),
+    } : ready ? {
+      ...empty, mine: board.db, coh: board.coherence,
       others: data.boards.filter((b) => b !== board).map((b) => ({ mac: b.mac, db: b.db, coh: b.coherence })),
       model: Array.isArray(rc.model) ? rc.model.map((v) => (Number.isFinite(v) ? v : null)) : null,
-    } : { mine: null, coh: null, others: [], model: null };
-    const key = JSON.stringify([target, this.orange, this.s(1)]);
+    } : empty;
+    // the key to the two curves; while after is listening only before is drawn, so only it is named
+    this.legend = compare ? [compare.state === "ready" ? this.t("card.views.room_curve.compare.after") : "", this.t("card.views.room_curve.compare.before")] : null;
+    const key = JSON.stringify([target, this.orange, this.s(1), this.legend]);
     if (key === this.key) return;
     this.key = key;
     this.target = target;
@@ -1324,6 +1349,41 @@ export class RoomCurveView extends View {
     else { this.from = this.shown; this.progress = 0; }
     this.drawn.mac = rc.mac;
   }
+  /** SPEC-091: the slots while comparing; the number and its words only once after is ready. */
+  _compareSlots(compare, board, cb, name, names) {
+    const ready = compare.state === "ready";
+    const head = ready ? compareHeadline(compare) : null;
+    this.drawn.headline = head?.cls ?? null;
+    this.drawn.fit = null;
+    const number = head && (head.cls === "more_even" || head.cls === "less_even");
+    // no clear change and too few notes: no number (a "0.3 dB" would read as a result), the words alone
+    this._set(".peak .v", number ? signedDb1(head.delta) : "");
+    const [one, two] = head ? twoLines(this.t(`card.views.room_curve.compare.${head.cls}`)) : ["", ""];
+    this._set(".peak .note", one);
+    this._set(".peak .hz", two);
+    const width = `${Math.round((cb ? trustShare(cb.after.coherence) : 0) * 100)}%`;
+    if (this.$(".conf b").style.width !== width) this.$(".conf b").style.width = width;
+    this._set(".line", board ? this.t("card.views.room_curve.compare.vs", { board: name, minutes: Math.round(compare.afterMinutes) }) : "");
+    const changed = ready && cb ? (cb.changed.length
+      ? cb.changed.map((n) => `${noteLabel(n.note, names)} ${signedDb(n.db)}`).join(" · ")
+      : this.t("card.views.room_curve.compare.none_changed")) : "";
+    this._set(".model", changed);
+  }
+  _plainSlots(rc, data, board, ready, name, names) {
+    this.drawn.headline = null;
+    const peak = ready ? board.peak : null;
+    // no dash without a reading: an empty slot, so nothing looks like a stray bar (the owner, 2026-12-14)
+    this._set(".peak .v", peak ? signedDb(peak.db) : "");
+    this._set(".peak .note", peak ? noteLabel(peak.note, names) : "");
+    this._set(".peak .hz", peak && peak.hz ? `${Math.round(peak.hz)} Hz` : "");
+    const width = `${Math.round((board ? trustShare(board.coherence) : 0) * 100)}%`;
+    if (this.$(".conf b").style.width !== width) this.$(".conf b").style.width = width;
+    const ref = data.reference ? rc.names?.get?.(data.reference) ?? String(data.reference).slice(-5) : null;
+    this._set(".line", board ? this.t(ref ? "card.views.room_curve.vs_board" : "card.views.room_curve.vs", { board: name, reference: ref, minutes: Math.round(board.minutes) }) : "");
+    const fit = ready && rc.model ? modelFit(board.db, board.coherence, rc.model) : null;
+    this.drawn.fit = fit?.cls ?? null;
+    this._set(".model", fit ? this.t(`card.views.room_curve.model.${fit.cls}`) : "");
+  }
   /** While a new reading eases in (0.6 s, smooth at both ends): the curves a step closer, drawn; then
    * nothing until the next reading. frame(0) draws the target at once. */
   frame(dt) {
@@ -1331,7 +1391,7 @@ export class RoomCurveView extends View {
     if (!t) return;
     if (!dt || !this.shown) {
       this.from = null; this.progress = 1;
-      this.shown = { mine: t.mine, model: t.model, others: t.others };
+      this.shown = { mine: t.mine, before: t.before, model: t.model, others: t.others };
       this._draw(this.shown, t);
       return;
     }
@@ -1341,7 +1401,7 @@ export class RoomCurveView extends View {
     const f = this.from;
     const mix = (a, b) => (b ? easeCurve(a ?? null, b, e) : null);
     this.shown = {
-      mine: mix(f.mine, t.mine), model: mix(f.model, t.model),
+      mine: mix(f.mine, t.mine), before: mix(f.before, t.before), model: mix(f.model, t.model),
       others: t.others.map((o) => ({ ...o, db: mix(f.others.find((p) => p.mac === o.mac)?.db, o.db) })),
     };
     this._draw(this.shown, t);
@@ -1356,6 +1416,8 @@ export class RoomCurveView extends View {
     const mine = shown.mine ? curveRuns(shown.mine, t.coh, ax) : [];
     const others = shown.others.map((o) => curveRuns(o.db, o.coh, ax));
     const model = shown.model ? curveRuns(shown.model, null, ax) : [];
+    const before = shown.before ? curveRuns(shown.before, t.beforeCoh, ax) : [];
+    this.drawn.before = before.length;
     this.drawn.full = mine.filter((r) => r.weight === "full").length;
     this.drawn.faint = mine.filter((r) => r.weight === "faint").length;
     this.drawn.others = others.filter((r) => r.length).length;
@@ -1378,9 +1440,15 @@ export class RoomCurveView extends View {
       x.beginPath(); x.moveTo(L + m.x, T + H + s(14)); x.lineTo(L + m.x, T + H + s(34)); x.stroke();
       x.globalAlpha = 0.8; x.fillStyle = col("--ink3"); x.fillText(m.name, L + m.x, T + H + s(72));
     }
-    // the other boards, thin and grey
+    // the other boards, thin and grey; comparing (SPEC-091), the shown board's before in their place
     x.strokeStyle = col("--ink3"); x.lineWidth = s(3);
-    for (const runs of others) for (const r of runs) { x.globalAlpha = r.weight === "full" ? 0.55 : 0.25; path(r); }
+    for (const runs of [...others, before]) for (const r of runs) { x.globalAlpha = r.weight === "full" ? 0.55 : 0.25; path(r); }
+    // comparing: which curve is which, small, in the plot's top right corner above +12 dB
+    if (this.legend) {
+      x.textAlign = "right"; x.textBaseline = "alphabetic"; x.font = `${s(28)}px Manrope, system-ui, sans-serif`;
+      if (this.legend[0]) { x.globalAlpha = 1; x.fillStyle = this.orange ?? "#f59a4a"; x.fillText(this.legend[0], L + W, T + s(4)); }
+      x.globalAlpha = 0.8; x.fillStyle = col("--ink3"); x.fillText(this.legend[1], L + W, T + s(36));
+    }
     // the model, dashed
     if (model.length) {
       x.globalAlpha = 0.85; x.strokeStyle = col("--ink2"); x.lineWidth = s(3); x.setLineDash?.([s(12), s(10)]);

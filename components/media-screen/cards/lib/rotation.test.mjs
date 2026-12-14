@@ -217,3 +217,13 @@ test('Spectrum (SPEC-089): right after Rhythm, offered with the feed, filled wit
   assert.equal(emptyReason('spectrum', { feedLive: true, playing: true, rhythmState: 'searching' }), null, 'searching: still filled');
   assert.ok(!idleRotation({ rotation: false, chosen: 'now_playing', playing: false, available: ['now_playing', 'spectrum'] }).available.includes('spectrum'));
 });
+
+test("SPEC-091: while comparing, after's state rules the Room curve's empty state", () => {
+  const ctx = { roomCurveState: 'ready', roomCurveNeeded: 10 };
+  assert.equal(emptyReason('room_curve', { ...ctx, roomCurveCompare: 'ready' }), null);
+  assert.equal(emptyReason('room_curve', { ...ctx, roomCurveCompare: 'listening', roomCurveMinutes: 3 }), 'room_curve_compare_listening');
+  assert.equal(emptyReason('room_curve', { ...ctx, roomCurveCompare: 'listening', roomCurveMinutes: 10 }), 'room_curve_compare_unclear',
+    'past the minutes, still not ready');
+  assert.equal(emptyReason('room_curve', { ...ctx, roomCurveCompare: null }), null, 'no comparison: plain Room curve');
+});
+

@@ -50,6 +50,11 @@ export function emptyReason(view, ctx) {
     case 'room_curve':
       // SPEC-090: the room's curve over many minutes of music, not the track's: it stays with nothing
       // playing and does not need the live feed (it reads the sensor); only the analysis' state empties it
+      // SPEC-091: while comparing, after's state rules: ready fills it, listening says how far it is
+      if (ctx.roomCurveCompare === 'ready') return null;
+      if (ctx.roomCurveCompare === 'listening') {
+        return ctx.roomCurveMinutes >= ctx.roomCurveNeeded ? 'room_curve_compare_unclear' : 'room_curve_compare_listening';
+      }
       if (ctx.roomCurveState === 'ready') return null;
       // past the minutes needed and still listening: the music has not yet made the bass clear enough
       if (ctx.roomCurveState === 'listening' && ctx.roomCurveMinutes >= ctx.roomCurveNeeded) return 'room_curve_unclear';

@@ -113,3 +113,38 @@ test("boardNames: a MAC on several devices (a router's host name too) takes the 
   } };
   assert.deepEqual([...boardNames(hass, [SOFA, DESK]).values()], ["sofa", "desk"]);
 });
+
+// ---- SPEC-091: before and after ----------------------------------------------------------------------------
+
+import { compareData, compareHeadline } from "./room-curve.js";
+
+test("compareData: null without a mark; the contract read, MACs lower case, at most five changes", () => {
+  assert.equal(roomCurveData(sensor({})).compare, null);
+  assert.equal(compareData(null), null);
+  assert.equal(compareData({ state: "odd" }), null, "an unknown state: no comparison");
+  const changed = Array.from({ length: 7 }, (_, i) => ({ note: "E1", hz: 41.2, db: -4 + i }));
+  const c = roomCurveData(sensor({ compare: { since: "2026-12-14T21:30:00Z", state: "ready", before_minutes: 42, after_minutes: 14,
+    needed_minutes: 10, spread_before: 4.1, spread_after: 2.3,
+    boards: [{ mac: "AA:BB:CC:DD:EE:11", before: { db: flat(1), coherence: flat(0.9) }, after: { db: flat(2), coherence: flat(0.85) }, changed }] } })).compare;
+  assert.equal(c.state, "ready");
+  assert.deepEqual([c.beforeMinutes, c.afterMinutes, c.needed, c.spreadBefore, c.spreadAfter], [42, 14, 10, 4.1, 2.3]);
+  assert.equal(c.boards[0].mac, SOFA);
+  assert.equal(c.boards[0].after.db[0], 2);
+  assert.equal(c.boards[0].changed.length, 5);
+  const listening = compareData({ state: "listening", spread_after: null, boards: [{ mac: DESK, before: { db: flat(1), coherence: flat(0.9) }, after: { db: [1], coherence: null } }] });
+  assert.equal(listening.spreadAfter, null);
+  assert.ok(listening.boards[0].after.db.every((v) => v === null), "a list of the wrong length: no readings");
+  assert.deepEqual(listening.boards[0].changed, []);
+});
+
+test("compareHeadline: more even, less even, no clear change under 0.5 dB, not enough notes", () => {
+  const h = (b, a) => compareHeadline({ spreadBefore: b, spreadAfter: a });
+  assert.deepEqual(h(4.1, 2.3), { cls: "more_even", delta: -1.8 });
+  assert.deepEqual(h(2.3, 4.1), { cls: "less_even", delta: 1.8 });
+  assert.equal(h(4.1, 3.7).cls, "no_change");
+  assert.equal(h(4.1, 4.5).cls, "no_change");
+  assert.equal(h(4.1, 3.6).cls, "more_even", "−0.5 dB as shown is a change");
+  assert.deepEqual(h(null, 3), { cls: "no_notes", delta: null });
+  assert.equal(h(3, null).cls, "no_notes");
+  assert.equal(compareHeadline(null).cls, "no_notes");
+});

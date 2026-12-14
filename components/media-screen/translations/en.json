@@ -133,7 +133,9 @@
         "boomy_listening": "Listening for the bass",
         "one_board": "One microphone: Boomy notes shows its room",
         "room_curve_unclear": "Listening: the bass is not clear enough yet",
-        "room_curve_listening": "Listening: {n} of {of} minutes"
+        "room_curve_listening": "Listening: {n} of {of} minutes",
+        "room_curve_compare_listening": "Comparing: {n} of {of} minutes after the mark",
+        "room_curve_compare_unclear": "Comparing: the bass is not clear enough yet"
       },
       "boomy": {
         "name": "Boomy notes",
@@ -149,10 +151,27 @@
           "fits": "model: fits ±3 dB",
           "roughly": "model: roughly",
           "no_fit": "model: does not fit"
+        },
+        "compare": {
+          "more_even": "more even",
+          "less_even": "less even",
+          "no_change": "no clear change",
+          "no_notes": "not enough notes to compare",
+          "vs": "{board}: after vs before · {minutes} min",
+          "none_changed": "no note changed clearly",
+          "after": "after",
+          "before": "before"
         }
       }
     },
     "side_minutes": "{n} min into the side",
     "side_ended": "Side finished after {n} min"
+  },
+  "settings": {
+    "room_curve": {
+      "mark": "Mark before",
+      "clear": "End comparison",
+      "help": "Mark, then change the room. Do not move the reference board."
+    }
   }
 }

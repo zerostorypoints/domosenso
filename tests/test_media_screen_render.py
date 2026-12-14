@@ -626,7 +626,7 @@ def test_room_curve_view_only_with_room_curve_sensor(tmp_path):
     assert "initial" not in pkg["input_boolean"]["media_screen_view_room_curve"], "starts off, as Boomy notes"
     content = next(s for s in _sensors(pkg) if s["unique_id"] == "media_screen_screen_content")
     assert "room_curve" in content["attributes"]["views"]
-    settings = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
+    settings = [c.get("entity", "") for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
     switches = [e for e in settings if e.startswith("input_boolean.media_screen_view_")]
     assert switches.index("input_boolean.media_screen_view_room_curve") == switches.index("input_boolean.media_screen_view_boomy") + 1
     card = files["dashboard.en.yaml"]["views"][0]["cards"][0]
@@ -635,3 +635,28 @@ def test_room_curve_view_only_with_room_curve_sensor(tmp_path):
     # without Boomy notes or the live feed: where Boomy notes would be, after Sound
     alone = _package(render(tmp_path / "c", {"media_player": "media_player.x", "room_curve_sensor": "sensor.r"}))
     assert alone["input_select"]["media_screen_view"]["options"][:5] == ["Now playing", "Lyrics", "Room", "Sound", "Room curve"]
+
+
+# --- SPEC-091: the Room curve's before and after -----------------------------------------------------
+
+def test_room_curve_compare_buttons_only_with_room_curve_sensor(tmp_path):
+    """SPEC-091: Mark before and End comparison, with the help line, after the view switches; the ids for Pocket."""
+    plain = render(tmp_path / "a", {"media_player": "media_player.x"})
+    assert "input_button" not in str(plain["media-screen-settings.en.yaml"])
+    listening = next(s for s in _sensors(_package(plain)) if s["unique_id"] == "media_screen_listening")
+    assert "room_curve_mark" not in listening["attributes"]
+    files = render(tmp_path / "b", {"media_player": "media_player.x", "room_curve_sensor": "sensor.live_sound_room_curve"})
+    cards = files["media-screen-settings.en.yaml"]["views"][0]["cards"]
+    at = [c.get("entity") for c in cards].index("input_boolean.media_screen_view_room_curve")
+    help_, mark, clear = (c for c in cards if c["type"] in ("markdown", "button"))
+    assert cards.index(help_) > at
+    assert help_["content"] == "Mark, then change the room. Do not move the reference board."
+    assert (mark["name"], mark["entity"]) == ("Mark before", "input_button.live_sound_room_curve_mark")
+    assert (clear["name"], clear["entity"]) == ("End comparison", "input_button.live_sound_room_curve_clear")
+    for card in (mark, clear):
+        assert card["tap_action"] == {"action": "perform-action", "perform_action": "input_button.press", "target": {"entity_id": card["entity"]}}
+    pl = [c for c in files["media-screen-settings.pl.yaml"]["views"][0]["cards"] if c["type"] == "button"]
+    assert [c["name"] for c in pl] == ["Zaznacz przed", "Zakończ porównanie"]
+    listening = next(s for s in _sensors(_package(files)) if s["unique_id"] == "media_screen_listening")
+    assert listening["attributes"]["room_curve_mark"] == "input_button.live_sound_room_curve_mark"
+    assert listening["attributes"]["room_curve_clear"] == "input_button.live_sound_room_curve_clear"

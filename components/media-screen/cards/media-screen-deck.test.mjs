@@ -1391,3 +1391,33 @@ test("room curve: listening, one board and no analysis say why; nothing playing 
   assert.ok(!q(el, ".room_curve").classList.contains("empty"), "the room's curve with nothing playing");
   el.remove();
 });
+
+// ---- SPEC-091: the Room curve's before and after ------------------------------------------------------------
+
+const RC_CMP = (over = {}) => {
+  const s = RC_STATE();
+  const pair = (db) => ({ db, coherence: new Array(39).fill(0.9) });
+  const board = (mac, at, db) => ({ mac, before: pair(rcBump(at, db)), after: pair(rcBump(at, db / 2)), changed: [{ note: "E1", hz: 41.2, db: -4.2 }] });
+  s.attributes.compare = { since: "2026-12-14T21:30:00Z", state: "ready", before_minutes: 42, after_minutes: 14.6, needed_minutes: 10,
+    spread_before: 4.1, spread_after: 2.3, boards: [board(RCM[1], 7, 9), board(RCM[2], 20, -14), board(RCM[3], 30, 4)], ...over };
+  return s;
+};
+
+test("room curve compare: the deck shows the comparison in the view; listening says how far after the mark it is", async () => {
+  let el = await rcDeck({ "sensor.rc": RC_CMP() });
+  assert.deepEqual(shown(el), ["room_curve"]);
+  assert.ok(!q(el, ".room_curve").classList.contains("empty"));
+  assert.equal(q(el, ".room_curve .peak .v").textContent, "−1.8 dB");
+  assert.equal(q(el, ".room_curve .peak .note").textContent, "more");
+  assert.equal(q(el, ".room_curve .line").textContent, "Desk: after vs before · 15 min");
+  assert.equal(q(el, ".room_curve .model").textContent, "E1 −4 dB");
+  el.remove();
+  el = await rcDeck({ "sensor.rc": RC_CMP({ state: "listening", after_minutes: 3.4, spread_after: null }) });
+  assert.ok(q(el, ".room_curve").classList.contains("empty"));
+  assert.equal(q(el, ".room_curve .why").textContent, "Comparing: 3 of 10 minutes after the mark");
+  assert.ok(q(el, ".room_curve").classList.contains("comparing"));
+  el.remove();
+  el = await rcDeck({ "sensor.rc": RC_CMP({ state: "listening", after_minutes: 12, spread_after: null }) });
+  assert.equal(q(el, ".room_curve .why").textContent, "Comparing: the bass is not clear enough yet");
+  el.remove();
+});

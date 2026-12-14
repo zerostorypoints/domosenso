@@ -133,7 +133,9 @@
         "boomy_listening": "Ich höre auf den Bass",
         "one_board": "Ein Mikrofon: Dröhnende Töne zeigt seinen Raum",
         "room_curve_unclear": "Ich höre zu: der Bass ist noch nicht klar genug",
-        "room_curve_listening": "Ich höre zu: {n} von {of} Minuten"
+        "room_curve_listening": "Ich höre zu: {n} von {of} Minuten",
+        "room_curve_compare_listening": "Vergleich: {n} von {of} Minuten nach der Markierung",
+        "room_curve_compare_unclear": "Vergleich: der Bass ist noch nicht klar genug"
       },
       "boomy": {
         "name": "Dröhnende Töne",
@@ -149,10 +151,27 @@
           "fits": "Modell: passt ±3 dB",
           "roughly": "Modell: ungefähr",
           "no_fit": "Modell: passt nicht"
+        },
+        "compare": {
+          "more_even": "gleichmässiger",
+          "less_even": "weniger gleichmässig",
+          "no_change": "keine klare Änderung",
+          "no_notes": "zu wenige Noten zum Vergleich",
+          "vs": "{board}: nachher vs vorher · {minutes} min",
+          "none_changed": "keine Note hat sich klar geändert",
+          "after": "nachher",
+          "before": "vorher"
         }
       }
     },
     "side_minutes": "{n} min in die Seite",
     "side_ended": "Seite nach {n} min zu Ende"
+  },
+  "settings": {
+    "room_curve": {
+      "mark": "Vorher markieren",
+      "clear": "Vergleich beenden",
+      "help": "Markieren, dann den Raum ändern. Die Referenzplatine nicht verschieben."
+    }
   }
 }

@@ -133,7 +133,9 @@
         "boomy_listening": "Słucham basu",
         "one_board": "Jeden mikrofon: Dudniące nuty pokazują jego pokój",
         "room_curve_unclear": "Słucham: bas jeszcze nie jest dość wyraźny",
-        "room_curve_listening": "Słucham: {n} z {of} minut"
+        "room_curve_listening": "Słucham: {n} z {of} minut",
+        "room_curve_compare_listening": "Porównuję: {n} z {of} minut po zaznaczeniu",
+        "room_curve_compare_unclear": "Porównuję: bas jeszcze nie jest dość wyraźny"
       },
       "boomy": {
         "name": "Dudniące nuty",
@@ -149,10 +151,27 @@
           "fits": "model: pasuje ±3 dB",
           "roughly": "model: z grubsza",
           "no_fit": "model: nie pasuje"
+        },
+        "compare": {
+          "more_even": "równiej",
+          "less_even": "mniej równo",
+          "no_change": "brak wyraźnej zmiany",
+          "no_notes": "za mało nut do porównania",
+          "vs": "{board}: po vs przed · {minutes} min",
+          "none_changed": "żadna nuta nie zmieniła się wyraźnie",
+          "after": "po",
+          "before": "przed"
         }
       }
     },
     "side_minutes": "{n} min tej strony",
     "side_ended": "Strona skończona po {n} min"
+  },
+  "settings": {
+    "room_curve": {
+      "mark": "Zaznacz przed",
+      "clear": "Zakończ porównanie",
+      "help": "Zaznacz, potem zmień pokój. Nie przestawiaj płytki odniesienia."
+    }
   }
 }

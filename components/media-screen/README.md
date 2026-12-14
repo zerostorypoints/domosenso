@@ -132,6 +132,30 @@ eases in over 0.6 s; nothing is drawn between readings. Fixed colours, never the
   from the screen host". It never switches itself to Now playing.
 
 Its switch is `input_boolean.<prefix>_view_room_curve`; it starts off (turn it on on the settings page).
+
+#### Before and after (SPEC-091)
+
+Did moving a speaker, the sofa or a bass trap help the bass? On the settings page, under the view
+switches, **Mark before** freezes live-sound's curves (`input_button.live_sound_room_curve_mark`; the
+buttons share the sensor's object id) and **End comparison** ends it (`…_clear`), with the help line
+"Mark, then change the room. Do not move the reference board." Pocket has the same two buttons. While
+the sensor carries `compare`, the Room curve view compares, in the same slots:
+
+- **the number** is the change in how evenly the boards hear the bass: the spread between their curves
+  after minus before, to the tenth (`−1.8 dB`), with "more even" or "less even" small beside it on two
+  lines. Under 0.5 dB it reads "no clear change", and with too few trusted notes "not enough notes to
+  compare", both in the small slot with no number;
+- the trust bar is after's; the line reads "Sofa: after vs before · 14 min"; the model's slot lists
+  the shown board's clearly changed notes ("E1 −4 dB · A♯1 +2 dB", at most five) or "no note changed
+  clearly";
+- the plot holds only the shown board's before (thin, grey) and after (orange, faint where untrusted),
+  named in its top right corner; no model, no other boards.
+
+Until after has 10 minutes of music, the view says "Comparing: 3 of 10 minutes after the mark" with the
+before curve drawn alone, then "Comparing: the bass is not clear enough yet" until it is ready. End
+comparison turns it back into plain Room curve. The curves are relative to the reference board, so the
+view speaks of evenness between places, never of more bass.
+
 ### The Mood and Evening views (SPEC-086)
 
 Two views that colour the music. They show with `mood_views` (default on) and either

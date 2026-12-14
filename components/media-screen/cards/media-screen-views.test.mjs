@@ -898,3 +898,137 @@ test("room curve: the 200 px number in a fixed slot, the note and Hz beside it, 
   view.empty("Listening: 4 of 10 minutes");
   assert.equal(view.el.querySelector(".head .why").textContent, "Listening: 4 of 10 minutes");
 });
+
+// ---- SPEC-091: the Room curve's before and after -----------------------------------------------------------
+
+import { twoLines } from "./media-screen-views.js";
+
+const CMP_EN = { ...RC_EN, "card.views.room_curve.compare.more_even": "more even", "card.views.room_curve.compare.less_even": "less even",
+  "card.views.room_curve.compare.no_change": "no clear change", "card.views.room_curve.compare.no_notes": "not enough notes to compare",
+  "card.views.room_curve.compare.vs": "{board}: after vs before · {minutes} min", "card.views.room_curve.compare.none_changed": "no note changed clearly",
+  "card.views.room_curve.compare.after": "after", "card.views.room_curve.compare.before": "before" };
+const cmpDeck = () => ({ ...rcDeck(), _t: (k, v = {}) => (CMP_EN[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v[n]) });
+// after: 0-3 no reading, 4-7 faint, 8-38 trusted (31 of 39: 79 %)
+const afterCoh = Array.from({ length: 39 }, (_, i) => (i < 4 ? 0.2 : i < 8 ? 0.6 : 0.9));
+const cmpBoard = (mac, extra = {}) => ({ mac, before: { db: bump(7, 9), coherence: new Array(39).fill(0.9) },
+  after: { db: bump(7, 5), coherence: afterCoh }, changed: [{ note: "E1", hz: 41.2, db: -4.1 }, { note: "A#1", hz: 58.3, db: 2.2 }], ...extra });
+const cmp = (over = {}) => ({ since: "2026-12-14T21:30:00Z", state: "ready", before_minutes: 42, after_minutes: 14.4, needed_minutes: 10,
+  spread_before: 4.1, spread_after: 2.3, boards: [cmpBoard(RC[1]), cmpBoard(RC[2], { changed: [] }), cmpBoard(RC[3])], ...over });
+const cmpData = (compare, mac = RC[1]) => {
+  const d = rcData("ready", RC_BOARDS, bump(7, 9).map((v) => v + 1), mac);
+  d.roomCurve.data = roomCurveData({ ...rcSensor("ready", RC_BOARDS), attributes: { ...rcSensor("ready", RC_BOARDS).attributes, compare } });
+  return d;
+};
+const slots = (view) => {
+  const q = (s) => view.el.querySelector(s).textContent;
+  return { v: q(".peak .v"), note: q(".peak .note"), hz: q(".peak .hz"), bar: view.el.querySelector(".conf b").style.width, line: q(".line"), model: q(".model"),
+    chips: [...view.el.querySelectorAll(".chips span")].map((c) => `${c.textContent}${c.className ? "*" : ""}`),
+    curves: { full: view.drawn.full, faint: view.drawn.faint, before: view.drawn.before, others: view.drawn.others, model: view.drawn.model } };
+};
+
+test("room curve compare: twoLines splits a phrase where the longer line is shortest", () => {
+  assert.deepEqual(twoLines("more even"), ["more", "even"]);
+  assert.deepEqual(twoLines("no clear change"), ["no clear", "change"]);
+  assert.deepEqual(twoLines("not enough notes to compare"), ["not enough", "notes to compare"]);
+  assert.deepEqual(twoLines("równiej"), ["równiej", ""]);
+  assert.deepEqual(twoLines(""), ["", ""]);
+});
+
+test("room curve compare: the slots stay where plain Room curve has them, through every state", () => {
+  const view = new RoomCurveView(cmpDeck());
+  const shapes = new Set();
+  for (const d of [rcData("ready"), cmpData(cmp()), cmpData(cmp({ state: "listening", after_minutes: 3 })),
+    cmpData(cmp({ spread_after: 4.3 })), cmpData(cmp({ spread_after: null })), rcData("listening")]) {
+    view.update(d);
+    shapes.add(rcSkeleton(view.el).replace(/\.comparing/g, ""));
+  }
+  assert.equal(shapes.size, 1, "no slot moves");
+});
+
+test("room curve compare, ready and more even: the spread change, its words on two lines, after's trust, the line, the changed notes", () => {
+  const view = new RoomCurveView(cmpDeck());
+  view.update(cmpData(cmp()));
+  const s = slots(view);
+  assert.ok(view.el.classList.contains("comparing"));
+  assert.equal(view.drawn.headline, "more_even");
+  assert.deepEqual([s.v, s.note, s.hz], ["−1.8 dB", "more", "even"], "after − before with a true minus sign, one decimal");
+  assert.equal(s.bar, "79%", "after's trust: 31 of 39 notes at γ² ≥ 0.8");
+  assert.equal(s.line, "Sofa: after vs before · 14 min");
+  assert.equal(s.model, "E1 −4 dB · A♯1 +2 dB", "the clear changes, note names spelled as Boomy notes spells them");
+  assert.deepEqual(s.chips, ["Sofa*", "Desk", "Door"], "the chips as in plain mode");
+});
+
+test("room curve compare: the headline classes", () => {
+  const view = new RoomCurveView(cmpDeck());
+  const at = (over) => { view.update(cmpData(cmp(over))); const s = slots(view); return [view.drawn.headline, s.v, s.note, s.hz]; };
+  assert.deepEqual(at({ spread_after: 6.2 }), ["less_even", "+2.1 dB", "less", "even"]);
+  assert.deepEqual(at({ spread_before: 14.6, spread_after: 2.3 }), ["more_even", "−12 dB", "more", "even"], "from 10 dB whole decibels");
+  assert.deepEqual(at({ spread_after: 4.5 }), ["no_change", "", "no clear", "change"], "under 0.5 dB: no number, the words in the small slot");
+  assert.deepEqual(at({ spread_after: 3.7 }), ["no_change", "", "no clear", "change"], "−0.4 dB is no clear change too");
+  assert.deepEqual(at({ spread_after: 3.6 }), ["more_even", "−0.5 dB", "more", "even"]);
+  assert.deepEqual(at({ spread_before: null }), ["no_notes", "", "not enough", "notes to compare"]);
+  assert.deepEqual(at({ spread_after: null }), ["no_notes", "", "not enough", "notes to compare"]);
+});
+
+test("room curve compare: the shown board's changes, or that none changed clearly", () => {
+  const view = new RoomCurveView(cmpDeck());
+  view.update(cmpData(cmp(), RC[2]));
+  assert.equal(slots(view).model, "no note changed clearly");
+  assert.equal(slots(view).line, "Desk: after vs before · 14 min");
+  const many = [-6.2, 4.4, -3.1, 2.6, 1.9, 1.6].map((db, i) => ({ note: ["E1", "F1", "G1", "A1", "B1", "C2"][i], hz: 40 + i, db }));
+  view.update(cmpData(cmp({ boards: [cmpBoard(RC[1], { changed: many })] })));
+  assert.equal(slots(view).model, "E1 −6 dB · F1 +4 dB · G1 −3 dB · A1 +3 dB · B1 +2 dB", "at most five, in the sensor's order");
+});
+
+test("room curve compare: the plot holds before (grey) and after (orange) only: no model, no other boards", () => {
+  const view = new RoomCurveView(cmpDeck());
+  view.update(rcData("ready", RC_BOARDS, bump(7, 9).map((v) => v + 1)));
+  assert.deepEqual(slots(view).curves, { full: 1, faint: 1, before: 0, others: 2, model: true }, "plain: the others and the model");
+  view.update(cmpData(cmp()));
+  assert.deepEqual(slots(view).curves, { full: 1, faint: 1, before: 1, others: 0, model: false },
+    "comparing: after full and faint (a gap under γ² 0.3), before one grey run");
+  assert.deepEqual(view.legend, ["after", "before"]);
+  assert.equal(view.drawn.fit, null, "no model verdict while comparing");
+  view.update(cmpData(cmp({ boards: [cmpBoard(RC[1], { ready: false })] })));
+  assert.deepEqual(slots(view).curves, { full: 0, faint: 0, before: 1, others: 0, model: false }, "this board's after not ready: before alone");
+});
+
+test("room curve compare: after eases in as plain mode does", () => {
+  const view = new RoomCurveView(cmpDeck());
+  view.update(cmpData(cmp()));
+  view.el.classList.add("on");
+  const moved = cmp({ boards: [cmpBoard(RC[1], { after: { db: bump(7, 5).map((v) => v + 6), coherence: afterCoh } })] });
+  view.update(cmpData(moved));
+  const first = view.shown.mine[20];
+  view.frame(0.1);
+  assert.ok(view.shown.mine[20] > first && view.shown.mine[20] < first + 6, "part of the way");
+  for (let i = 0; i < 12; i++) view.frame(0.05);
+  assert.ok(Math.abs(view.shown.mine[20] - (bump(7, 5)[20] + 6)) < 0.05);
+});
+
+test("room curve compare, listening: no number, no after; the before curve in grey", () => {
+  const view = new RoomCurveView(cmpDeck());
+  view.update(cmpData(cmp({ state: "listening", after_minutes: 3.2, spread_after: null })));
+  const s = slots(view);
+  assert.deepEqual([s.v, s.note, s.hz, s.model], ["", "", "", ""]);
+  assert.equal(view.drawn.headline, null);
+  assert.deepEqual(s.curves, { full: 0, faint: 0, before: 1, others: 0, model: false }, "the after part shows no measurement (SPEC-090's rule)");
+  assert.deepEqual(view.legend, ["", "before"], "only the curve drawn is named");
+  view.empty("Comparing: 3 of 10 minutes after the mark");
+  assert.equal(view.el.querySelector(".head .why").textContent, "Comparing: 3 of 10 minutes after the mark");
+  const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
+  assert.match(css, /\.room_curve\.empty\.comparing \.curve \{ opacity: 1; \}/, "the before curve not dimmed");
+  assert.ok(css.indexOf(".room_curve.empty.comparing .curve") > css.indexOf(".view.empty > :not(.why)"), "after the dimming rule");
+});
+
+test("room curve compare: without compare the view is plain Room curve again", () => {
+  const view = new RoomCurveView(cmpDeck());
+  view.update(rcData("ready", RC_BOARDS, bump(7, 9).map((v) => v + 1)));
+  const plain = slots(view);
+  view.update(cmpData(cmp()));
+  view.update(cmpData(null));
+  assert.ok(!view.el.classList.contains("comparing"));
+  assert.deepEqual(slots(view), plain);
+  assert.equal(view.legend, null);
+  assert.equal(view.drawn.headline, null);
+});

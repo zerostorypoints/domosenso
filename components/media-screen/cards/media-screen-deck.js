@@ -477,11 +477,14 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     const roomCurve = this._roomCurve();
     this._ctx.roomCurveSource = !!this._views.room_curve;
     this._ctx.roomCurveState = roomCurve.data.state;
-    this._ctx.roomCurve = roomCurve.data.state === "ready";
-    this._ctx.roomCurveMinutes = Math.floor(roomCurve.data.minutes ?? 0);
-    this._ctx.roomCurveNeeded = roomCurve.data.needed ?? 10;
-    // the empty state's numbers: "Listening: {n} of {of} minutes"
-    this._ctx.whyVars = { n: Math.floor(roomCurve.data.minutes ?? 0), of: roomCurve.data.needed ?? 10 };
+    // SPEC-091: a comparison (after "Mark before") is the view's mode; its state rules the empty state
+    const cmp = roomCurve.data.compare ?? null;
+    this._ctx.roomCurveCompare = cmp?.state ?? null;
+    this._ctx.roomCurve = roomCurve.data.state === "ready" || cmp?.state === "ready";
+    this._ctx.roomCurveMinutes = Math.floor(cmp ? cmp.afterMinutes : roomCurve.data.minutes ?? 0);
+    this._ctx.roomCurveNeeded = (cmp ? cmp.needed : roomCurve.data.needed) ?? 10;
+    // the empty state's numbers: "Listening: {n} of {of} minutes", comparing "… after the mark"
+    this._ctx.whyVars = { n: this._ctx.roomCurveMinutes, of: this._ctx.roomCurveNeeded };
     if (tr.playing) this._views.lyrics.load(tr);
     const d = {
       player: tr.player, track: tr.playing ? tr : null, levelDb, side,

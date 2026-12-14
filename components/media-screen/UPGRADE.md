@@ -2,6 +2,14 @@
 
 Newest first.
 
+## Unreleased: Room curve before and after (SPEC-091)
+
+- **Additive.** Needs live-sound with SPEC-091 (its `compare` attribute and the two
+  `input_button`s); render again. With `room_curve_sensor` set, the settings page gains "Mark before",
+  "End comparison" and their help line after the view switches, and `sensor.<prefix>_listening` names
+  the two buttons (`room_curve_mark`, `room_curve_clear`) for Pocket. The Room curve view shows the
+  comparison while the sensor carries one; nothing to set. Reload the screen after the deploy.
+
 ## Unreleased: the Room curve view (SPEC-090)
 
 - **Additive.** Set `room_curve_sensor: sensor.live_sound_room_curve` (live-sound's curves between
