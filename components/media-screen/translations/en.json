@@ -86,6 +86,9 @@
       "rhythm": {
         "name": "Rhythm"
       },
+      "spectrum": {
+        "name": "Spectrum"
+      },
       "mood": {
         "name": "Mood",
         "family": {
@@ -118,7 +121,8 @@
         "too_quiet": "Too quiet to hear the beat",
         "searching": "Listening for a steady beat",
         "no_mood_data": "No genre and no measurement for this album",
-        "no_evening": "Nothing played this evening yet"
+        "no_evening": "Nothing played this evening yet",
+        "spectrum_quiet": "Too quiet to draw the sound"
       }
     },
     "side_minutes": "{n} min into the side",

@@ -86,6 +86,9 @@
       "rhythm": {
         "name": "Rhythmus"
       },
+      "spectrum": {
+        "name": "Spektrum"
+      },
       "mood": {
         "name": "Stimmung",
         "family": {
@@ -118,7 +121,8 @@
         "too_quiet": "Zu leise, um den Takt zu hören",
         "searching": "Suche einen festen Takt",
         "no_mood_data": "Kein Genre und keine Messung zu diesem Album",
-        "no_evening": "Heute Abend lief noch nichts"
+        "no_evening": "Heute Abend lief noch nichts",
+        "spectrum_quiet": "Zu leise, um den Klang zu zeichnen"
       }
     },
     "side_minutes": "{n} min in die Seite",

@@ -28,6 +28,8 @@
 [%- if sound_area %][% set views = views[:-1] + [('sound_map', 'Sound map', 'mdi:floor-plan')] + views[-1:] %][% endif -%]
 [#- SPEC-085: Rhythm, the live feed's tempo and the bar as a wheel, after Sound, with live_feed only. #]
 [%- if inputs.get('live_feed') %][% set views = views[:4] + [('rhythm', 'Rhythm', 'mdi:metronome')] + views[4:] %][% endif -%]
+[#- SPEC-089: Spectrum, the bar's spectrogram beside Rhythm's column, right after Rhythm, with live_feed only. #]
+[%- if inputs.get('live_feed') %][% set views = views[:5] + [('spectrum', 'Spectrum', 'mdi:sine-wave')] + views[5:] %][% endif -%]
 [#- SPEC-086: Mood just before Listening, Evening just after it, with mood_views (on by default) and
     something to colour by: the album's genres (genre_lookup) or the room's energy (energy_sensor). #]
 [%- set mood_on = inputs.get('mood_views', true) and ((inputs.get('genre_lookup') or 'none') == 'musicbrainz' or inputs.get('energy_sensor')) -%]
@@ -45,7 +47,7 @@
 [%- set resume_name = name ~ ' resume' -%]
 [%- set step_name = name ~ ' view step' -%]
 [#- The screen contract's icons: the knob draws only its own subset of mdi icons. #]
-[%- set contract_icons = {'now_playing': 'mdi:music', 'lyrics': 'mdi:book-open-variant', 'room': 'mdi:sofa', 'sound': 'mdi:speaker', 'listening': 'mdi:information', 'genres': 'mdi:palette', 'sound_map': 'mdi:home', 'rhythm': 'mdi:volume-high', 'mood': 'mdi:candle', 'evening': 'mdi:weather-night', 'vinyl': 'mdi:radio'} -%]
+[%- set contract_icons = {'now_playing': 'mdi:music', 'lyrics': 'mdi:book-open-variant', 'room': 'mdi:sofa', 'sound': 'mdi:speaker', 'listening': 'mdi:information', 'genres': 'mdi:palette', 'sound_map': 'mdi:home', 'rhythm': 'mdi:volume-high', 'spectrum': 'mdi:volume-high', 'mood': 'mdi:candle', 'evening': 'mdi:weather-night', 'vinyl': 'mdi:radio'} -%]
 [%- set screen_area = inputs.get('screen_area') -%]
 [%- set genre_on = (inputs.get('genre_lookup') or 'none') == 'musicbrainz' -%]
 [%- set genre_name = name ~ ' genre' -%]

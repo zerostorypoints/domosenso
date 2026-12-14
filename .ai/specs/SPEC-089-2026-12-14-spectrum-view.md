@@ -1,4 +1,4 @@
-# SPEC-088: media-screen Spectrum view, the bar's spectrogram
+# SPEC-089: media-screen Spectrum view, the bar's spectrogram
 
 - **Status:** approved 2026-12-14 by the owner, in session.
 - **Source:** a home owner, 2026-12-14, after the Rhythm view went live: "a view in the Rhythm
@@ -6,7 +6,7 @@
   left, the spectrum in the wheel. One microphone must be enough, no external APIs, the band
   colours as in Rhythm." Four sketched variants (radial spectrum, spectrogram in clock time,
   combined, three level rings); the owner picked **the combined one** (sketches in
-  `SPEC-088-assets/`).
+  `SPEC-089-assets/`).
 - **Builds on:** SPEC-084 (live frames, the relay, `openLiveFeed`), SPEC-085 and its Amendment 1
   (the analysis service's tempo, `rhythm()`, the Rhythm view, its grid and empty states), SPEC-067
   (media-screen views), SPEC-068 (Pocket's view chips).

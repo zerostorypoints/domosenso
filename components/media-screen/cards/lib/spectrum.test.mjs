@@ -1,0 +1,117 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  BANDS, SECTORS, HOP_MS, WINDOW_MS, RANGE_DB, FREE_TURN_MS, groupOf, BandScale, SpectrumRing, freePhase,
+  spectrumBoard, laeqOf, QuietWatch, wheelMap,
+} from "./spectrum.js";
+
+const flat = (db) => new Float32Array(BANDS).fill(db);
+const frame = (grid, bands, ageMs = 0) => ({ grid, ageMs, bands });
+// a turn of 1 600 ms (150 BPM) starting at t = 0
+const TURN = 1600;
+const phaseOf = (t) => ((t / TURN) % 1 + 1) % 1;
+// where a frame first seen at `now` (age 0) is painted: its window's middle hop
+const centreEnd = (now) => now - (WINDOW_MS - HOP_MS) / 2;
+
+test("the band groups split as the Rhythm rows: bass to 125 Hz, middle to 3.15 kHz, treble above", () => {
+  assert.deepEqual([0, 8, 9, 21, 22, 30].map(groupOf), [0, 0, 1, 1, 2, 2]);
+});
+
+test("each ring against its own loudest of 10 s: 30 dB under it is nothing, the top full, squared", () => {
+  const s = new BandScale();
+  const db = flat(-60); db[0] = -20;
+  for (let t = 0; t < 2000; t += 40) s.add(db, t);
+  assert.equal(s.level(0, -20), 1);
+  assert.equal(s.level(0, -20 - RANGE_DB), 0);
+  assert.equal(s.level(5, -60), 1, "a quiet band against its own top, not the bass's");
+  assert.ok(Math.abs(s.level(5, -75) - 0.25) < 1e-6, "half the range: a quarter (squared)");
+  assert.equal(s.level(5, -127.5), 0, "below −127 dBFS draws nothing");
+});
+
+test("a frame lands in the sectors of its place in the turn", () => {
+  const ring = new SpectrumRing();
+  for (let i = 0; i < 20; i++) ring.feed("a", frame(i, flat(-50)), i * 300, phaseOf, TURN);  // a scale first
+  ring.clear();
+  const now = 800 + (WINDOW_MS - HOP_MS) / 2;     // centre end at 800 ms: phase 0.5
+  const db = flat(-50);
+  ring.feed("a", frame(99, db), now, phaseOf, TURN);
+  const sEnd = Math.floor(phaseOf(centreEnd(now)) * SECTORS), sStart = Math.floor(phaseOf(centreEnd(now) - HOP_MS) * SECTORS);
+  assert.equal(sEnd, SECTORS / 2);
+  for (let s = sStart; s <= sEnd; s++) assert.ok(ring.get(s, 3) > 0.9, `sector ${s} painted`);
+  assert.equal(ring.get(sEnd + 2, 3), 0, "past the frame: nothing");
+  assert.equal(ring.get(sStart - 2, 3), 0, "before the frame: nothing");
+});
+
+test("a frame already taken is skipped; a skipped frame's sectors take the next one's value", () => {
+  const ring = new SpectrumRing();
+  assert.equal(ring.feed("a", frame(1, flat(-50)), 100, phaseOf, TURN), true);
+  assert.equal(ring.feed("a", frame(1, flat(-50)), 120, phaseOf, TURN), false);
+  ring.clear();
+  ring.feed("a", frame(2, flat(-50)), 400, phaseOf, TURN);
+  // three hops later (two frames never arrived): the gap from the last end is filled
+  const later = 400 + 3 * HOP_MS;
+  ring.feed("a", frame(5, flat(-50)), later, phaseOf, TURN);
+  const a = Math.floor(phaseOf(centreEnd(400)) * SECTORS), b = Math.floor(phaseOf(centreEnd(later)) * SECTORS);
+  for (let s = a; s <= b; s++) assert.ok(ring.get(s, 10) > 0, `sector ${s} filled`);
+});
+
+test("a gap over a quarter turn (a pause) is not filled", () => {
+  const ring = new SpectrumRing();
+  ring.feed("a", frame(1, flat(-50)), 100, phaseOf, TURN);
+  ring.clear();
+  ring.lastEnd = phaseOf(centreEnd(100));
+  ring.feed("a", frame(30, flat(-50)), 100 + 0.5 * TURN, phaseOf, TURN);
+  const mid = Math.floor(phaseOf(100 + 0.25 * TURN) * SECTORS);
+  assert.equal(ring.get(mid, 10), 0);
+});
+
+test("memory: a cell falls to a quarter over four turns", () => {
+  const ring = new SpectrumRing();
+  ring.cells.fill(1);
+  ring.decay(0, TURN);
+  for (let t = 16; t <= 4 * TURN; t += 16) ring.decay(t, TURN);
+  assert.ok(Math.abs(ring.cells[0] - 0.25) < 0.01, `${ring.cells[0]}`);
+});
+
+test("the free turn: 2 s round without a beat", () => {
+  assert.equal(freePhase(0), 0);
+  assert.equal(freePhase(FREE_TURN_MS / 4), 0.25);
+  assert.equal(freePhase(FREE_TURN_MS * 3 + 500), 0.25);
+});
+
+test("the board: kept while live, else the tracker's, else the first live one", () => {
+  const live = new Set(["a", "b"]);
+  const feed = { latest: (mac) => (live.has(mac) ? { bands: flat(-50) } : null) };
+  assert.equal(spectrumBoard(feed, "b", { boardMac: "a" }, ["a", "b"]), "b", "no hopping");
+  assert.equal(spectrumBoard(feed, null, { boardMac: "a" }, ["b"]), "a");
+  assert.equal(spectrumBoard(feed, "c", null, ["c", "b"]), "b", "the current one went stale");
+  assert.equal(spectrumBoard(feed, null, null, ["x"]), null);
+});
+
+test("LAeq from a type-4 payload; too quiet after 3 s under 35 dB", () => {
+  const levels = (db) => { const b = new Uint8Array(22); new DataView(b.buffer).setInt16(0, db === null ? -32768 : Math.round(db * 10), true); return b; };
+  assert.equal(laeqOf({ body: levels(42.5) }), 42.5);
+  assert.equal(laeqOf({ body: levels(null) }), null);
+  const q = new QuietWatch();
+  assert.equal(q.quiet(0), false, "nothing seen: not quiet (unknown)");
+  q.note({ grid: 1, body: levels(60) }, 0);
+  q.note({ grid: 2, body: levels(30) }, 1000);
+  q.note({ grid: 3, body: levels(30) }, 2000);
+  assert.equal(q.quiet(2500), false, "loud 2.5 s ago");
+  q.note({ grid: 4, body: levels(30) }, 3000);
+  q.note({ grid: 5, body: levels(30) }, 4000);
+  assert.equal(q.quiet(4000), true);
+  assert.equal(q.quiet(20000), false, "no level for long: unknown, not quiet");
+});
+
+test("the wheel's map: bass inside, treble outside, sector 0 at the top, clockwise", () => {
+  const D = 200, map = wheelMap(D, 30, 98, 4);
+  const at = (x, y) => map[y * D + x];
+  assert.equal(at(100, 100), -1, "the hole");
+  assert.equal(at(0, 0), -1, "outside");
+  const top = at(101, 100 - 32), topOuter = at(101, 100 - 97);
+  assert.equal(Math.floor(top / BANDS), 0); assert.equal(top % BANDS, 0, "innermost ring: band 0");
+  assert.equal(topOuter % BANDS, 30, "outermost ring: band 30");
+  const right = at(100 + 60, 101);
+  assert.equal(Math.floor(right / BANDS), SECTORS / 4 - 1 + (right / BANDS >= SECTORS / 4 ? 1 : 0), "a quarter turn clockwise");
+});

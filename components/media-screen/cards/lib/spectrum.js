@@ -1,0 +1,162 @@
+// The Spectrum view's arithmetic (SPEC-089 §3): one board's type-1 third-octave bands painted into a
+// wheel of sectors in the bar's time, with four bars of memory, each ring against its own loudest of
+// the last 10 s. No DOM: the view (media-screen-views.js) draws it.
+
+export const BANDS = 31;                // third octaves, 20 Hz (band 0) to 20 kHz (band 30)
+export const SECTORS = 64;              // four per grid step
+export const HOP_MS = 2048 / 48;        // one type-1 frame per 2 048 samples at 48 kHz (SPEC-084 §1)
+export const WINDOW_MS = 4096 / 48;     // the frame's analysis window ends at its grid
+export const FREE_TURN_MS = 2000;       // without a beat: one turn per 2 s (a 120 BPM bar; inference)
+export const MEMORY_BARS = 4;           // a sector falls to a quarter over four turns
+export const SCALE_MS = 10000;          // each ring's top: its 95th percentile over 10 s
+export const RANGE_DB = 30;             // and 30 dB under it is nothing
+export const MAX_GAP = 0.25;            // a gap over a quarter turn (a pause, a new lock) is not filled
+export const QUIET_DB = 35;             // LAeq under this for 3 s: too quiet to draw (SPEC-089 §4)
+export const QUIET_MS = 3000;
+
+/** The band group of a third octave, the Rhythm rows' split: 0 bass 20-125 Hz (bands 0-8), 1 middle
+ * 160 Hz-3.15 kHz (9-21), 2 treble 4-20 kHz (22-30). */
+export const groupOf = (band) => (band <= 8 ? 0 : band <= 21 ? 1 : 2);
+
+/** Each band's running top: the 95th percentile of the last 10 s of its levels, refreshed once a second. */
+export class BandScale {
+  constructor() { this.rows = []; this.top = null; this.at = -Infinity; }
+  add(db, now) {
+    this.rows.push({ at: now, db: Float32Array.from(db) });
+    while (this.rows.length && this.rows[0].at < now - SCALE_MS) this.rows.shift();
+    if (now - this.at >= 1000 || !this.top) this._refresh(now);
+  }
+  _refresh(now) {
+    this.at = now;
+    const top = new Float32Array(BANDS), col = new Float32Array(this.rows.length);
+    for (let b = 0; b < BANDS; b++) {
+      for (let i = 0; i < this.rows.length; i++) col[i] = this.rows[i].db[b];
+      col.sort();
+      top[b] = col[Math.min(col.length - 1, Math.floor(0.95 * col.length))];
+    }
+    this.top = top;
+  }
+  /** 0..1 for a band's level: 30 dB under its top is 0, the top 1, squared (the grid's contrast rule). */
+  level(band, db) {
+    if (!this.top || !Number.isFinite(db) || db <= -127) return 0;
+    const v = Math.max(0, Math.min(1, (db - (this.top[band] - RANGE_DB)) / RANGE_DB));
+    return v * v;
+  }
+}
+
+/** The bar's phase at performance time t: the rhythm's (lib/rhythm.js barPhase) or the free turn. */
+export const freePhase = (t) => ((t / FREE_TURN_MS) % 1 + 1) % 1;
+
+/** The wheel's cells: SECTORS × BANDS values 0..1, sector-major. */
+export class SpectrumRing {
+  constructor() {
+    this.cells = new Float32Array(SECTORS * BANDS);
+    this.scale = new BandScale();
+    this.seen = new Set();
+    this.lastEnd = null;   // the phase the last painted frame ended on
+    this.at = null;        // the time the decay was last applied
+  }
+
+  /** One frame ({grid, ageMs, bands: 31 dBFS}) first seen at `now`; a frame already taken is skipped.
+   * `phaseOf(t)` places a time in the turn; `turnMs` is the turn's length (the bar, or the free turn). */
+  feed(mac, msg, now, phaseOf, turnMs) {
+    if (!msg?.bands || msg.bands.length < BANDS) return false;
+    const key = `${mac}|${msg.grid}`;
+    if (this.seen.has(key)) return false;
+    this.seen.add(key);
+    if (this.seen.size > 64) this.seen = new Set([...this.seen].slice(-32));
+    this.scale.add(msg.bands, now);
+    // the window's middle hop, so the paint sits where the sound was, not where its frame ended
+    const end = now - Math.max(msg.ageMs ?? 0, 0) - (WINDOW_MS - HOP_MS) / 2;
+    const p1 = phaseOf(end), p0 = phaseOf(end - HOP_MS);
+    // a skipped frame (a slow screen) leaves sectors behind: this frame fills from where the last ended
+    let from = p0;
+    if (this.lastEnd !== null) {
+      const gap = ((p0 - this.lastEnd) % 1 + 1) % 1;
+      if (gap > 0 && gap <= MAX_GAP) from = this.lastEnd;
+    }
+    this.lastEnd = p1;
+    const v = new Float32Array(BANDS);
+    for (let b = 0; b < BANDS; b++) v[b] = this.scale.level(b, msg.bands[b]);
+    this.paint(from, p1, v);
+    return true;
+  }
+
+  /** The value v (BANDS) into the sectors from phase a to phase b (round the turn), max with what is there. */
+  paint(a, b, v) {
+    const first = Math.floor(a * SECTORS) % SECTORS, last = Math.floor(b * SECTORS) % SECTORS;
+    const count = ((last - first) % SECTORS + SECTORS) % SECTORS + 1;
+    for (let i = 0; i < count; i++) {
+      const s = ((first + i) % SECTORS + SECTORS) % SECTORS, o = s * BANDS;
+      for (let k = 0; k < BANDS; k++) if (v[k] > this.cells[o + k]) this.cells[o + k] = v[k];
+    }
+  }
+
+  /** Every cell fades to a quarter over MEMORY_BARS turns of turnMs. */
+  decay(now, turnMs) {
+    if (this.at === null || now < this.at) { this.at = now; return; }
+    const dt = now - this.at; this.at = now;
+    if (!(turnMs > 0) || dt <= 0) return;
+    const k = Math.pow(0.25, dt / (MEMORY_BARS * turnMs));
+    for (let i = 0; i < this.cells.length; i++) this.cells[i] = this.cells[i] < 0.004 ? 0 : this.cells[i] * k;
+  }
+
+  clear() { this.cells.fill(0); this.lastEnd = null; }
+  get(sector, band) { return this.cells[sector * BANDS + band]; }
+}
+
+/** The board the wheel follows: the one it has while that board's type 1 is live (no hopping), else the
+ * tracker's, else the first live one of `macs`. */
+export function spectrumBoard(feed, current, r, macs) {
+  const live = (mac) => { try { return !!feed?.latest?.(mac, 1); } catch { return false; } };
+  if (current && live(current)) return current;
+  if (r?.boardMac && live(r.boardMac)) return r.boardMac;
+  return macs.find((m) => m && live(m)) ?? null;
+}
+
+/** LAeq (dB SPL) from a type-4 payload (SPEC-082 Amendment 3: i16 dB × 10 first), or null. */
+export function laeqOf(msg) {
+  const b = msg?.body;
+  if (!b || b.byteLength < 2) return null;
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength).getInt16(0, true);
+  return v === -32768 ? null : v / 10;
+}
+
+/** Too quiet: every LAeq seen in the last 3 s under 35 dB, and at least one seen. A board's type 4
+ * comes once a second and stays fresh only 150 ms in the feed, so the view keeps what it saw. */
+export class QuietWatch {
+  constructor() { this.loudAt = -Infinity; this.seenAt = -Infinity; this.lastGrid = null; }
+  note(msg, now) {
+    const db = laeqOf(msg);
+    if (db === null || msg.grid === this.lastGrid) return this;
+    this.lastGrid = msg.grid; this.seenAt = now;
+    if (db >= QUIET_DB) this.loudAt = now;
+    return this;
+  }
+  quiet(now) { return now - this.seenAt <= QUIET_MS + 1500 && now - this.loudAt > QUIET_MS; }
+}
+
+/** A lookup from each pixel of a D × D wheel to its cell (sector × BANDS + band), −1 outside the rings:
+ * bands from the hole (radius `hole`) to `outer`, three groups `gap` apart, sector 0 at the top, clockwise. */
+export function wheelMap(D, hole, outer, gap) {
+  const map = new Int16Array(D * D).fill(-1), c = D / 2;
+  const width = (outer - hole - 2 * gap) / BANDS;
+  for (let y = 0; y < D; y++) {
+    for (let x = 0; x < D; x++) {
+      const dx = x + 0.5 - c, dy = y + 0.5 - c, r = Math.hypot(dx, dy);
+      if (r < hole || r >= outer) continue;
+      let rr = r - hole, band = -1;
+      for (let g = 0; g < 3; g++) {
+        const n = g === 0 ? 9 : g === 1 ? 13 : 9, first = g === 0 ? 0 : g === 1 ? 9 : 22, w = n * width;
+        if (rr < w) { band = first + Math.floor(rr / width); break; }
+        rr -= w;
+        if (rr < gap) break;
+        rr -= gap;
+      }
+      if (band < 0 || band >= BANDS) continue;
+      const phase = ((Math.atan2(dy, dx) + Math.PI / 2) / (2 * Math.PI) % 1 + 1) % 1;
+      map[y * D + x] = Math.floor(phase * SECTORS) % SECTORS * BANDS + band;
+    }
+  }
+  return map;
+}
