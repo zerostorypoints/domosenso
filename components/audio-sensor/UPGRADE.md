@@ -3,7 +3,12 @@
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 
 
-## Unreleased: the live path, fine bass, decays and levels (SPEC-084, SPEC-082 §1a and Amendment 3)
+## 0.8.0 — the live path, one time line for all boards, fine bass, decays and levels
+
+New firmware: a board needs a flash to get any of this. A thin device file moves from
+`@audio-sensor/0.7.0` to `@audio-sensor/0.8.0` at that flash.
+
+### The live path, fine bass, decays and levels (SPEC-084, SPEC-082 §1a and Amendment 3)
 
 New ESPHome entities per board, all additive:
 
@@ -48,7 +53,7 @@ What a home does:
   device file's `substitutions:` by hand, and to the inputs item for the record.
 - To watch the stack on the bench: `logger: level: INFO` in the device file.
 
-## Unreleased: one time line for all boards (SPEC-082 Amendment 2)
+### One time line for all boards (SPEC-082 Amendment 2)
 
 The firmware puts every board on its access point's clock (TSF) and cuts its spectrum frames on a
 shared grid. New ESPHome entities per board: `Spectrum time` (the frame index of the Spectrum

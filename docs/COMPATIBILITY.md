@@ -356,7 +356,7 @@ Additive. Per board: `input_boolean.<id_prefix>_sound_map_left_out` and
 the helper is empty); `sensor.music_spl_offset` gains `band_offsets`. Always rendered:
 `input_boolean.audio_sensor_map_watching`. The firmware is unchanged.
 
-### Live frames from the audio-sensor boards (SPEC-084, SPEC-082 Amendment 3; unreleased)
+### Live frames from the audio-sensor boards (SPEC-084, SPEC-082 Amendment 3; audio-sensor 0.8.0)
 
 The frames a board sends by ESP-NOW with `sensors[].live_gateway` set, read by the live-sound
 gateway, relay and browser client. Little endian; a reader ignores an unknown version or type and

@@ -183,6 +183,8 @@ def test_wind_banner_present_and_bound(demo):
         assert len(banners) == 1, lang
         conditions = banners[0]["visibility"]
         assert {"condition": "state", "entity": wind, "state": "on"} in conditions
+        # Only without the notices hub: with it the awnings' own notice says so (0.43.0).
+        assert {"condition": "state", "entity": "sensor.domosenso_notices", "state": ["unknown", "unavailable"]} in conditions
         mode = [c for c in walk(conditions) if c.get("entity") == "input_select.ramka_mode"]
         assert sorted(s for c in mode for s in as_list(c["state"])) == ["ambient", "controls"]
 

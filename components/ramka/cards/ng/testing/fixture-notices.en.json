@@ -1,4 +1,9 @@
 {
+  "awnings": {
+    "notice.wind.body": "The awnings' wind sensor reports wind. The awnings have rolled themselves in and stay in until it clears.",
+    "notice.wind.short": "Wind: awnings rolled in",
+    "notice.wind.title": "Wind: awnings rolled in"
+  },
   "climate-air": {
     "notice.co2_high.body": "{room}: {value} ppm CO₂, above the limit of {limit} ppm. Air the room.",
     "notice.co2_high.short": "{room} CO₂ {value}",

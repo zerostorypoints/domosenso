@@ -1,0 +1,23 @@
+{
+  "notice": 1,
+  "id": "awnings.wind",
+  "kind": "awnings.wind",
+  "class": "condition",
+  "subject": {"type": "home", "key": "home"},
+  "status": "active",
+  "revision": 1,
+  "since": "2026-12-14T15:41:07.220114+01:00",
+  "updated": "2026-12-14T15:52:00.003120+01:00",
+  "time": {"stale_after": "2026-12-14T16:02:00.003120+01:00"},
+  "severity": "info",
+  "attention": "glance",
+  "certainty": "observed",
+  "group": "awnings.wind",
+  "text": {
+    "title_key": "notice.wind.title",
+    "body_key": "notice.wind.body",
+    "short_key": "notice.wind.short",
+    "vars": {}
+  },
+  "facts": [{"role": "wind_alarm", "value": "on", "entity": "binary_sensor.awnings_wind"}]
+}
