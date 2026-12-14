@@ -312,3 +312,84 @@ flowchart LR
 Tests: a band louder than its own top draws at full strength, `barAlpha` 0.25…1, the grain is stable
 per block and changes per frame; the left column's order (level, its bar, tempo) and the bar as the
 level (70 dB = 50 %).
+
+## Amendment 4 (2026-12-14): brush bars, bigger jumps
+
+**Source:** the owner on Amendment 3's screen shot (the blocks read as LED meters): "yes, soften
+them; can the bars jump more?", then "their sensitivity is too low; with a fairly rhythmic track the
+bars do not change dynamically enough with the bass".
+
+- **Brush:** a bar is five bristles side by side (no blocks, no gaps), round ends, each bristle's
+  length ±7 % and strength 75–125 % by a grain that changes every 4 frames; the trail stamps the
+  bars at 16 % with ±17 % bristle lengths changing every frame and fades with a 1.2 s time constant.
+  The peak mark is a short soft dab at 60 % of the bar's strength.
+- **Bars that beat** (the owner, listening to a rhythmic track: "the bars do not move with the bass
+  enough"): 40 % of a bar's length is the spectrum's shape on the common scale (30 dB range, was
+  45); 60 % is the **pulse**, how far the band is over its own short average (a 600 ms exponential
+  mean of its dB): `clamp((dB − mean + 2) / 8)`. A kick that lifts the bass 8 dB fills the bar,
+  between kicks it sinks to the shape's part plus a little (a steady band keeps 2 of 8 dB). The 10 s
+  scales were too slow to follow a beat. A band under the common range stays empty. Rise 15 ms,
+  fall 120 ms (were 30 and 250). A bar's strength is the larger of its own-level and its pulse.
+
+Tests: the length is the shape and the pulse parts (40/60); steady, a bar is the shape's part plus
+the bias; a kick 8 dB over the short average fills the bar within 60 ms and it sinks again within
+300 ms.
+
+## Amendment 5 (2026-12-14): a neutral level bar with its scale; boards from Home Assistant
+
+- **The owner:** "add small numbers under the bar, and no orange bar: too many colours." The level
+  bar is the faint ink colour (`--ink3`); under it 40 · 70 · 100 (dB) in 26 px, at its start,
+  middle and end. Hidden in the empty state.
+- **Found on the screen:** the strip's board went silent and the views drew nothing although four
+  boards sent frames: the relay's feed client has no `macs()`, so the views knew only the strip's
+  board. The deck's board list now adds every Home Assistant device whose model starts with `audio-sensor` (`audio-sensor`, `audio-sensor-pdm`; by its
+  MAC). Applies to Rhythm's wheel too (the same list).
+
+Tests: the scale's three numbers in the left column's order; `audioSensorMacs` takes the
+audio-sensor devices' MACs, lower case, and skips other models and devices without a MAC.
+
+## Amendment 6 (2026-12-14): painted bars, the falling dashes back, the tempo beside the grid
+
+**Source:** the owner on Amendment 5: "the reactivity is good; the brush is not that bad but still not
+the effect the wheel had; from the earlier version I liked the falling dashes. The BPM may overlap
+the visualisation, but now the texts run together: more air on the left, or put the BPM right of
+the squares, between them and the wheel, smaller."
+
+- **Painted bars:** each bar is 3 columns × 16 rings of cells (1 px gaps between rings, 24 % of a
+  bar's angle as the gap between bars), drawn through a pixel → cell lookup as the painted wheel
+  was. A bar lights its cells up to its length at its strength (`0.25 + 0.75 v`); every cell fades
+  to a third in 900 ms, so a falling bar leaves a fading mosaic; a fixed grain per cell (72–100 %)
+  and a 6 % floor (the track) give the painted surface. The bristles and the trail of Amendment 4
+  are gone.
+- **Peaks:** the dashes of Amendment 2 again: 6 px, full strength, square ends, hold 1.2 s, then
+  fall.
+- **Layout:** the tempo leaves the left column: 64 px number with "BPM" at 28 px, its foot on the
+  grid's foot, right of the grid (x 776), between it and the wheel. The left column keeps the level,
+  its bar and its scale, with Rhythm's spacing.
+
+Tests: cells light to the bar's length and fade above it (e⁻¹ after 900 ms); the map's hole, the
+gap at the top between the last and the first bar, band 0 at the first bar's angle; the view's
+skeleton puts the tempo after the grid.
+
+## Amendment 7 (2026-12-14): brush over the mosaic, no peaks, a faint track; steadier boards
+
+**Source:** the owner on Amendment 6: "add a faint background under empty bars; the peak dashes: out
+after all; the earlier brush may have been a bit nicer, only without the dot: something between the
+two. The layout is nice. Now and then the screen loses the measurements and everything disappears,
+or the wheel suddenly resets: why?"
+
+- **The wheel:** the mosaic of Amendment 6 stays at full strength over a 12 % track (`0.12 + 0.88 ·
+  cell · grain`): the owner: "what is nice in these bars is that the music's pulse shows in the
+  changing intensity of the mosaics". Over it, five bristles (Amendment 4) as a light glaze: square
+  ends (no round dot), lengths ±8 %, 40 % × (70–100 %) of `0.25 + 0.75 v`, changing every 4 frames.
+  No peak marks.
+- **Why the screen emptied (measured):** every Home Assistant restart (each deploy: 13 between 16:51
+  and 18:41 UTC that day) drops all boards' entities and the screen's connection for a while; the
+  strip's board was offline from 18:15 UTC (back by 18:45, when it is not known) and, before Amendment 5, the views knew no other
+  board; one PDM board sent no frames at 18:45 UTC. In a 30 s sample of the screen, frames arrived
+  every ≤ 80 ms and the view did not change boards.
+- **Steadier:** the current board is kept through a gap of up to 2 s (`HOLD_BOARD_MS`), so a late
+  frame no longer moves the wheel to another board's levels; the bars fall to nothing only after
+  700 ms without a frame (was 300 ms).
+
+Tests: a 1.9 s gap keeps the board, a 2 s silence moves it.

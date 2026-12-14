@@ -119,9 +119,14 @@ export function radarFade(sector, hand) {
 
 /** The board the wheel follows: the one it has while that board's type 1 is live (no hopping), else the
  * tracker's, else the first live one of `macs`. */
-export function spectrumBoard(feed, current, r, macs) {
+// Amendment 7: the owner saw the wheel "reset now and then": a board's frame older than 150 ms for a
+// moment made the view jump to another board (other levels, other scales). The current board is kept
+// through a gap of up to HOLD_BOARD_MS; only a longer silence moves the view to another board.
+export const HOLD_BOARD_MS = 2000;
+
+export function spectrumBoard(feed, current, r, macs, now = 0, lastLiveAt = -Infinity) {
   const live = (mac) => { try { return !!feed?.latest?.(mac, 1); } catch { return false; } };
-  if (current && live(current)) return current;
+  if (current && (live(current) || now - lastLiveAt < HOLD_BOARD_MS)) return current;
   if (r?.boardMac && live(r.boardMac)) return r.boardMac;
   return macs.find((m) => m && live(m)) ?? null;
 }
@@ -180,12 +185,21 @@ export function wheelMap(D, hole, outer, gap) {
 // scale for all bands (the spectrum's shape stays: bass long, treble short), with a peak mark that holds
 // and falls. The radar of Amendment 1 was "a little annoying"; the painted look stays in the code.
 
-export const BARS_RANGE_DB = 45;        // the loudest band's 10 s top is full length, 45 dB under it nothing
-export const RISE_MS = 30;              // a bar rises in about this long
-export const FALL_MS = 250;             // and falls in about this long
+// Amendment 4 ("bigger jumps"): 30 dB range, and 40 % of the length from the band's own level, so a
+// band that rises above its last 10 s jumps out even when it is not the loudest
+export const BARS_RANGE_DB = 30;        // the loudest band's 10 s top is full length, 30 dB under it nothing
+// the owner on Amendment 3: "the bars do not move with the bass enough": most of the length is the pulse,
+// how far the band is above its own last ~0.6 s; a kick that lifts the bass 8 dB fills the bar, between
+// kicks it sinks to the shape's part (the 10 s scales are too slow to follow a beat)
+export const SHAPE_SHARE = 0.4;         // the length's part on the common scale (the spectrum's shape)
+export const PULSE_DB = 8;              // this far over the short average: the pulse part is full
+export const PULSE_BIAS_DB = 2;         // a steady band keeps a little pulse (2 of 8 dB)
+export const SLOW_MS = 600;             // the short average's time constant
+export const RISE_MS = 15;              // a bar rises in about this long
+export const FALL_MS = 120;             // and falls in about this long
 export const PEAK_HOLD_MS = 1200;       // a peak mark holds this long
 export const PEAK_FALL = 0.6;           // then falls this share of the full length a second
-export const STALE_MS = 300;            // no frame for this long: the bars fall to nothing
+export const STALE_MS = 700;            // no frame for this long: the bars fall to nothing (Amendment 7: was 300)
 
 /** The bars' levels 0..1 and their peak marks, from one board's type-1 frames. */
 export class SpectrumBars {
@@ -196,19 +210,27 @@ export class SpectrumBars {
     // a band louder than it was lately is bright, one that only holds is dim, as the grid's cells
     this.relTarget = new Float32Array(BANDS); this.rel = new Float32Array(BANDS);
     this.peak = new Float32Array(BANDS); this.peakAt = new Float64Array(BANDS).fill(-Infinity);
+    this.slow = new Float32Array(BANDS).fill(NaN); this.pulse = new Float32Array(BANDS);
     this.lastGrid = null; this.frameAt = -Infinity; this.at = null;
   }
   /** A frame ({grid, bands}) first seen at `now`; the same frame again is skipped. */
   feed(msg, now) {
     if (!msg?.bands || msg.bands.length < BANDS || msg.grid === this.lastGrid) return false;
+    const gap = Number.isFinite(this.frameAt) ? Math.min(1000, now - this.frameAt) : 0;
+    const k = 1 - Math.exp(-gap / SLOW_MS);
     this.lastGrid = msg.grid; this.frameAt = now;
     this.scale.add(msg.bands, now);
     const top = Math.max(...this.scale.top);
     for (let b = 0; b < BANDS; b++) {
       const db = msg.bands[b];
-      this.target[b] = !Number.isFinite(db) || db <= -127 ? 0
-        : Math.max(0, Math.min(1, (db - (top - BARS_RANGE_DB)) / BARS_RANGE_DB));
-      this.relTarget[b] = this.scale.level(b, db);
+      const silent = !Number.isFinite(db) || db <= -127;
+      if (!silent && Number.isNaN(this.slow[b])) this.slow[b] = db;
+      const pulse = silent ? 0 : Math.max(0, Math.min(1, (db - this.slow[b] + PULSE_BIAS_DB) / PULSE_DB));
+      if (!silent) this.slow[b] += k * (db - this.slow[b]);
+      this.pulse[b] = pulse;
+      this.relTarget[b] = Math.max(this.scale.level(b, db), pulse);
+      const common = silent ? 0 : Math.max(0, Math.min(1, (db - (top - BARS_RANGE_DB)) / BARS_RANGE_DB));
+      this.target[b] = common <= 0 ? 0 : SHAPE_SHARE * common + (1 - SHAPE_SHARE) * pulse;
     }
     return true;
   }
@@ -241,3 +263,56 @@ export function grain(b, k, n) {
 
 /** The angle of band b's bar, in turns from the top, clockwise: bass first. */
 export const barTurn = (b) => (b + 0.5) / BANDS;
+
+// ---- Amendment 6: the bars painted as the spectrogram wheel was ----------------------------------------
+// The owner: the brush bars are "not the effect the wheel had". The painted wheel's look was a mosaic of
+// small cells, each with its own alpha, that keep what the sound painted and fade. Here each bar is
+// SUB columns × RAD rings of cells: the bar's current length lights its cells at its strength, a cell
+// above it keeps its last value and fades, so a falling bar leaves a fading mosaic behind it; a fixed
+// grain per cell gives the uneven, painted surface.
+
+export const PAINT_SUB = 3;             // cell columns across a bar
+export const PAINT_RAD = 16;            // cell rings along a bar
+export const PAINT_FADE_MS = 900;       // a painted cell fades to a third in this long
+
+export class BarPaint {
+  constructor(sub = PAINT_SUB, rad = PAINT_RAD) {
+    this.sub = sub; this.rad = rad;
+    this.cells = new Float32Array(BANDS * sub * rad);
+    this.grain = Float32Array.from(this.cells, (_, i) => 0.72 + 0.28 * grain(i % BANDS, (i / BANDS) | 0, 3));
+    this.at = null;
+  }
+  /** Fade the cells by the time since the last call, then paint every bar's length at its strength. */
+  update(bars, now) {
+    const dt = this.at === null ? 0 : Math.max(0, Math.min(1000, now - this.at)); this.at = now;
+    const keep = Math.exp(-dt / PAINT_FADE_MS), { sub, rad, cells } = this;
+    for (let i = 0; i < cells.length; i++) cells[i] *= keep;
+    for (let b = 0; b < BANDS; b++) {
+      const lit = Math.round(Math.max(0, Math.min(1, bars.shown[b])) * rad), a = barAlpha(bars.rel[b]);
+      if (bars.shown[b] <= 0.005) continue;
+      for (let j = 0; j < sub; j++) for (let r = 0; r < lit; r++) {
+        const k = (b * sub + j) * rad + r;
+        if (cells[k] < a) cells[k] = a;
+      }
+    }
+    return this;
+  }
+}
+
+/** The pixel → cell lookup of the painted bars (-1: no cell): bar b spans its 1/31 of the turn less a
+ * gap, split into `sub` columns; from radius r0 for L in `rad` rings with a 1 px gap between rings. */
+export function barPaintMap(D, r0, L, sub = PAINT_SUB, rad = PAINT_RAD, gapShare = 0.24) {
+  const map = new Int16Array(D * D).fill(-1), c = D / 2, ring = L / rad;
+  for (let y = 0; y < D; y++) for (let x = 0; x < D; x++) {
+    const dx = x + 0.5 - c, dy = y + 0.5 - c, r = Math.hypot(dx, dy) - r0;
+    if (r < 0 || r >= L) continue;
+    const ri = Math.floor(r / ring);
+    if (r - ri * ring > ring - 1) continue;                    // the gap between rings
+    const turn = ((Math.atan2(dy, dx) + Math.PI / 2) / (2 * Math.PI) % 1 + 1) % 1;
+    const pos = turn * BANDS, b = Math.floor(pos) % BANDS, f = pos - Math.floor(pos);
+    if (f < gapShare / 2 || f >= 1 - gapShare / 2) continue;  // the gap between bars
+    const j = Math.min(sub - 1, Math.floor((f - gapShare / 2) / (1 - gapShare) * sub));
+    map[y * D + x] = (b * sub + j) * rad + ri;
+  }
+  return map;
+}

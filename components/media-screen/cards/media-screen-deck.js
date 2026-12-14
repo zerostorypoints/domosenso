@@ -29,7 +29,7 @@ import { createT, language } from "./lib/i18n.js";
 import { geometry } from "./lib/classes.js";
 import { harvest, toLch } from "./lib/harvest.js";
 import { roomLevel } from "./lib/levels.js";
-import { logoFor, sourceName, macOf, deviceIdOfMac } from "./lib/source.js";
+import { logoFor, sourceName, macOf, audioSensorMacs, deviceIdOfMac } from "./lib/source.js";
 import { SideTimer } from "./lib/vinyl.js";
 import { genreTotals } from "./lib/genres.js";
 import { genresFromSensor } from "./lib/mood.js";
@@ -392,7 +392,9 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
   _rhythmBoards() {
     let listed = [];
     try { listed = this._feed?.macs?.(1) ?? []; } catch { listed = []; }
-    return [macOf(this._hass, this._cfg.spectrum_sensor), ...listed].filter(Boolean);
+    // the feed's client on the relay may not list its boards (no macs()): then every audio-sensor board
+    // Home Assistant knows, so a silent strip board does not leave the views without frames
+    return [...new Set([macOf(this._hass, this._cfg.spectrum_sensor), ...listed, ...audioSensorMacs(this._hass)].filter(Boolean))];
   }
 
   // Dark, Light or Auto (by the sun), the same rule the now playing card follows (lib/scheme.js).

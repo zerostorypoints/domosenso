@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   BANDS, SECTORS, HOP_MS, WINDOW_MS, RANGE_DB, FREE_TURN_MS, groupOf, BandScale, SpectrumRing, freePhase,
-  spectrumBoard, laeqOf, QuietWatch, wheelMap, radarFade, RADAR_FLOOR, SpectrumBars, barTurn, barAlpha, grain, BARS_RANGE_DB, PEAK_HOLD_MS,
+  spectrumBoard, laeqOf, QuietWatch, wheelMap, radarFade, RADAR_FLOOR, SpectrumBars, barTurn, barAlpha, grain, BarPaint, barPaintMap, PAINT_SUB, PAINT_RAD, PAINT_FADE_MS, BARS_RANGE_DB, SHAPE_SHARE, PULSE_BIAS_DB, PULSE_DB, PEAK_HOLD_MS, HOLD_BOARD_MS,
 } from "./spectrum.js";
 
 const flat = (db) => new Float32Array(BANDS).fill(db);
@@ -145,17 +145,19 @@ test("Amendment 2: bars on one scale for all bands, rising fast, falling slower;
   db[2] = -20; db[25] = -20 - BARS_RANGE_DB / 2;
   bars.feed({ grid: 1, bands: db }, 0);
   bars.step(0); bars.step(200);
-  assert.ok(bars.shown[2] > 0.99, "the loudest band full");
-  assert.ok(Math.abs(bars.shown[25] - 0.5) < 0.02, "half the range: half the length (one scale, not per band)");
+  const steady = SHAPE_SHARE + (1 - SHAPE_SHARE) * PULSE_BIAS_DB / PULSE_DB;
+  assert.ok(Math.abs(bars.shown[2] - steady) < 0.01, "the loudest band, steady: the full shape part and a little pulse");
+  assert.ok(Math.abs(bars.shown[25] - (SHAPE_SHARE * 0.5 + (1 - SHAPE_SHARE) * bars.pulse[25])) < 0.02,
+    "half the range: half the shape part, plus the pulse part (Amendment 4)");
   assert.equal(bars.shown[10], 0, "45 dB or more under the top: nothing");
   assert.equal(bars.feed({ grid: 1, bands: db }, 210), false, "the same frame is taken once");
   const quiet = Float32Array.from(db); quiet[2] = -90;
   bars.feed({ grid: 2, bands: quiet }, 220);
   bars.step(300);
-  assert.ok(bars.shown[2] > 0.5, "falls slower than it rose");
-  assert.ok(bars.peak[2] > 0.99, "the peak holds");
+  assert.ok(bars.shown[2] > 0.4 * steady, "falls slower than it rose");
+  assert.ok(bars.peak[2] > steady - 0.01, "the peak holds");
   bars.step(220 + PEAK_HOLD_MS + 500);
-  assert.ok(bars.peak[2] < 0.9 && bars.peak[2] >= bars.shown[2], "then falls, never under the bar");
+  assert.ok(bars.peak[2] < steady - 0.1 && bars.peak[2] >= bars.shown[2], "then falls, never under the bar");
   bars.step(5000);
   assert.ok(bars.shown[25] < 0.01, "no frame for long: the bars fall to nothing");
 });
@@ -173,4 +175,48 @@ test("Amendment 3: a bar's strength by its band's own level, the grid's 0.25 + 0
   assert.equal(barAlpha(0), 0.25); assert.equal(barAlpha(1), 1);
   assert.equal(grain(3, 4, 5), grain(3, 4, 5));
   assert.ok(grain(3, 4, 5) >= 0 && grain(3, 4, 5) < 1 && grain(3, 4, 5) !== grain(3, 4, 6));
+});
+
+test("Amendment 4: the bars beat with the bass: a kick 8 dB over the last 0.6 s fills the bar, between kicks it sinks", () => {
+  const bars = new SpectrumBars(), db = new Float32Array(BANDS).fill(-60); db[2] = -25;
+  let t = 0;
+  for (; t < 3000; t += 43) bars.feed({ grid: t, bands: db }, t);
+  t -= 43; bars.step(t); bars.step(t + 250);
+  const between = bars.shown[2];
+  assert.ok(Math.abs(between - (SHAPE_SHARE + (1 - SHAPE_SHARE) * PULSE_BIAS_DB / PULSE_DB)) < 0.03, `steady: the shape and a little pulse (${between})`);
+  const kick = Float32Array.from(db); kick[2] = -25 + PULSE_DB;
+  bars.feed({ grid: 99999, bands: kick }, t + 290); bars.step(t + 290); bars.step(t + 350);
+  assert.ok(bars.shown[2] > 0.95, `the kick fills the bar within 60 ms (${bars.shown[2]})`);
+  bars.feed({ grid: 99998, bands: db }, t + 333); bars.step(t + 333); bars.step(t + 600);
+  assert.ok(bars.shown[2] < between + 0.05, `and it sinks before the next beat (${bars.shown[2]})`);
+});
+
+test("Amendment 6: painted cells light up to the bar's length at its strength and fade above it", () => {
+  const paint = new BarPaint(), bars = { shown: new Float32Array(BANDS), rel: new Float32Array(BANDS) };
+  bars.shown[4] = 1; bars.rel[4] = 1;
+  paint.update(bars, 0);
+  const cell = (b, j, r) => paint.cells[(b * PAINT_SUB + j) * PAINT_RAD + r];
+  assert.equal(cell(4, 1, PAINT_RAD - 1), 1, "the whole bar lit");
+  assert.equal(cell(5, 1, 0), 0, "the next bar silent");
+  bars.shown[4] = 0.5; paint.update(bars, PAINT_FADE_MS);
+  assert.equal(cell(4, 0, 2), 1, "under the bar: still lit");
+  assert.ok(Math.abs(cell(4, 0, PAINT_RAD - 1) - Math.exp(-1)) < 1e-6, "above it: fading");
+  assert.ok(paint.grain.every((g) => g >= 0.72 && g <= 1));
+});
+
+test("Amendment 6: the painted map: cells inside the ring, gaps between bars, bass at the top", () => {
+  const D = 200, map = barPaintMap(D, 40, 50);
+  const at = (x, y) => map[y * D + x];
+  assert.equal(at(100, 100), -1, "the hole");
+  const a = -Math.PI / 2 + barTurn(0) * Math.PI * 2, r = 40 + 30;
+  const top = at(Math.floor(100 + r * Math.cos(a)), Math.floor(100 + r * Math.sin(a)));
+  assert.ok(top >= 0 && Math.floor(top / (PAINT_SUB * PAINT_RAD)) === 0, "at the first bar's angle, near the top: band 0");
+  assert.equal(at(100, 100 - 40 - 30), -1, "straight up: the gap between the last and the first bar");
+  assert.ok(map.some((k) => k >= 0 && Math.floor(k / (PAINT_SUB * PAINT_RAD)) === 30));
+});
+
+test("Amendment 7: the current board is kept through a short gap, left after a long silence", () => {
+  const feed = { latest: (mac) => (mac === "b" ? {} : null) };
+  assert.equal(spectrumBoard(feed, "a", null, ["a", "b"], 5000, 5000 - HOLD_BOARD_MS + 100), "a", "a gap: keep the board");
+  assert.equal(spectrumBoard(feed, "a", null, ["a", "b"], 5000, 5000 - HOLD_BOARD_MS - 1), "b", "a long silence: move");
 });
