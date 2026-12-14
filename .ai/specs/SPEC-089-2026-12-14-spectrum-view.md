@@ -275,3 +275,40 @@ flowchart LR
 Tests: one scale (half the range is half the length), rise faster than fall, the peak holds then falls
 and never under the bar, stale frames fall to nothing, bass at the top clockwise; the view draws bars by
 default and the painted wheel with the option.
+
+## Amendment 3 (2026-12-14): bars that fade like the grid, a painted trail, dB on top
+
+**Source:** the owner on the screen after Amendment 2: "the wheel's colours look different from the
+grid on the left, another vibe; at least some bars should fade like the squares. Can we get a
+painting effect as with the [painted] wheel? I'd move BPM near the grid and dB to the top."
+
+- **A bar's strength** follows its band's own level (the painted wheel's per-ring scale: 18 dB under
+  the band's 10 s top is nothing, squared), drawn with the grid's rule `alpha = 0.25 + 0.75 v`, with
+  the bars' ballistics. The length stays on the common scale (the spectrum's shape); a band that is
+  loud but no louder than lately is dim, a band that rises is bright, as the grid's cells.
+- **Grain:** a bar is drawn as 6 px blocks along its length with 1.5 px gaps and a fixed ±12 %
+  alpha grain per block, the painted wheel's cell texture.
+- **The painted trail:** every frame stamps the bars at 22 % of their strength, with a fresh grain per
+  block, on a layer that fades with a 600 ms time constant; the wheel draws the layer under the bars.
+  A falling or moving bar leaves soft, uneven strokes past its end, like a brush. No hand, no radar.
+- **Left column:** the room's LAeq on top in Rhythm's large type (200 px, "dB" beside it), its bar
+  under it (orange, 40–100 dB, the bar of sketch A, no scale words); the tempo under the bar at
+  104 px ("BPM" beside it), just above the grid; the confidence is not drawn on this view (Rhythm
+  keeps it). Empty state: the reason takes the tempo's place under the bar.
+
+```mermaid
+flowchart LR
+  F["type 1 frame"] --> Len["length: one scale<br/>(45 dB under the loudest top)"]
+  F --> Rel["strength: the band's own scale<br/>(18 dB under its top, squared)"]
+  Len --> Bars["bars as 6 px blocks<br/>alpha 0.25 + 0.75·v, grain"]
+  Rel --> Bars
+  Bars --> Trail["trail layer: 22 % stamps,<br/>fades in 600 ms"]
+  Trail --> Wheel["wheel: tracks · trail · bars · peaks"]
+  Bars --> Wheel
+  L4["type 4 LAeq"] --> Top["dB 200 px + level bar"]
+  R16["type 16 rhythm"] --> BPM["BPM 104 px above the grid"]
+```
+
+Tests: a band louder than its own top draws at full strength, `barAlpha` 0.25…1, the grain is stable
+per block and changes per frame; the left column's order (level, its bar, tempo) and the bar as the
+level (70 dB = 50 %).

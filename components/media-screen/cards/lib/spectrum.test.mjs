@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   BANDS, SECTORS, HOP_MS, WINDOW_MS, RANGE_DB, FREE_TURN_MS, groupOf, BandScale, SpectrumRing, freePhase,
-  spectrumBoard, laeqOf, QuietWatch, wheelMap, radarFade, RADAR_FLOOR, SpectrumBars, barTurn, BARS_RANGE_DB, PEAK_HOLD_MS,
+  spectrumBoard, laeqOf, QuietWatch, wheelMap, radarFade, RADAR_FLOOR, SpectrumBars, barTurn, barAlpha, grain, BARS_RANGE_DB, PEAK_HOLD_MS,
 } from "./spectrum.js";
 
 const flat = (db) => new Float32Array(BANDS).fill(db);
@@ -162,4 +162,15 @@ test("Amendment 2: bars on one scale for all bands, rising fast, falling slower;
 
 test("Amendment 2: bass at the top, going clockwise", () => {
   assert.ok(barTurn(0) < 0.02 && barTurn(30) > 0.98);
+});
+
+test("Amendment 3: a bar's strength by its band's own level, the grid's 0.25 + 0.75 v; the grain is stable", () => {
+  const bars = new SpectrumBars(), db = new Float32Array(BANDS).fill(-60);
+  for (let t = 0; t < 3000; t += 40) bars.feed({ grid: t, bands: db }, t);
+  const loud = Float32Array.from(db); loud[4] = -50;
+  bars.feed({ grid: 9999, bands: loud }, 3040); bars.step(3040); bars.step(3240);
+  assert.ok(bars.rel[4] > 0.9, "louder than its own top: bright");
+  assert.equal(barAlpha(0), 0.25); assert.equal(barAlpha(1), 1);
+  assert.equal(grain(3, 4, 5), grain(3, 4, 5));
+  assert.ok(grain(3, 4, 5) >= 0 && grain(3, 4, 5) < 1 && grain(3, 4, 5) !== grain(3, 4, 6));
 });

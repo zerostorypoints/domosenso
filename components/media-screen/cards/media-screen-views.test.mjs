@@ -698,8 +698,10 @@ test("spectrum: Rhythm's left column and slots, its own name; the wheel follows 
   const view = new SpectrumView(spectrumDeck(box, frames)), rhythm = new RhythmView(rhythmDeck(box));
   view.frame(0, 1000); rhythm.frame(0, 1000);
   assert.ok(view.el.classList.contains("spectrum") && view.el.classList.contains("rhythm"), "Rhythm's slots by its class");
-  assert.equal(skeleton(view.el).replace(/DIV\.view\.spectrum\.rhythm/, "").replace(" DIV.spl[] SPAN.v[] SMALL.[]", ""), skeleton(rhythm.el).replace(/DIV\.view\.rhythm/, ""),
-    "Rhythm's slots, plus the level under the bar (Amendment 1)");
+  assert.equal(skeleton(view.el).replace(/DIV\.view\.spectrum\.rhythm/, ""),
+    "DIV.tempo.live[] DIV.spl[] SPAN.v[] SMALL.[] DIV.conf[] B. DIV.bpm[] SPAN.v[] SMALL.[] CANVAS.wheel.live[] CANVAS.grid.live[]",
+    "Amendment 3: the level on top, its bar, the tempo above the grid; Rhythm's wheel and grid slots");
+  assert.equal(view.el.querySelector(".conf b").style.width, "0%", "the bar is the level, none yet (not the confidence)");
   assert.equal(view.el.querySelector(".spl small").textContent, "dB");
   assert.equal(view.el.querySelector(".spl .v").textContent, "—", "no level frame yet");
   assert.equal(view.el.querySelector(".bpm .v").textContent, "118");
@@ -725,7 +727,9 @@ test("spectrum: too quiet after 3 s of LAeq under 35 dB from the board's levels"
   const view = new SpectrumView(spectrumDeck(box, frames));
   for (let i = 0; i <= 4; i++) { frames.set(`${R_MAC}|4`, levels(30, i)); view.frame(0, 1000 + i * 1000); }
   assert.equal(view.quiet(5000), true);
-  assert.equal(view.el.querySelector(".spl .v").textContent, "30", "the newest LAeq under the bar");
+  assert.equal(view.el.querySelector(".spl .v").textContent, "30", "the newest LAeq on top");
+  frames.set(`${R_MAC}|4`, levels(70, 9)); view.frame(0, 6000);
+  assert.equal(view.el.querySelector(".conf b").style.width, "50%", "70 dB: half of 40-100 dB");
 });
 // ---- SPEC-088 §3 and Amendment 1: the Boomy notes view, live, the track as its history --------------
 

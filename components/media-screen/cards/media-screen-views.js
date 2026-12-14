@@ -18,7 +18,7 @@ import { genreTotals, genreShelf } from "./lib/genres.js";
 import { BEATS, OnsetRing, RhythmWatch, barPhase, beatAt, flashEvery, litTick, pickBoard, timed, trusted, gridCells, STEPS, BeatClock, easeCells, rhythmColour, bandColours } from "./lib/rhythm.js";
 import { moodColour } from "./lib/mood.js";
 import { SLOT, traceLayout, tracePath, auraCentre, clock } from "./lib/trace.js";
-import { SpectrumRing, SpectrumBars, QuietWatch, spectrumBoard, freePhase, wheelMap, radarFade, barTurn, FREE_TURN_MS, BANDS, SECTORS, groupOf } from "./lib/spectrum.js";
+import { SpectrumRing, SpectrumBars, QuietWatch, spectrumBoard, freePhase, wheelMap, radarFade, barTurn, barAlpha, grain, FREE_TURN_MS, BANDS, SECTORS, groupOf } from "./lib/spectrum.js";
 import { COLS, NOTES, NOTE_LO, ROWS, midiName, noteLabel, spokes } from "./lib/boomy.js";
 import { bandWidths } from "./lib/evening.js";
 import { hoursMinutes } from "./lib/today.js";
@@ -211,12 +211,15 @@ export function viewStyle(g) {
    so its size is set; low (108 px) and its foot on the wheel's, so the left column reads as the number first
    (the owner, 2026-12-14: the left side was crowded) */
 .rhythm .grid { position: absolute; left: ${s(96)}px; top: ${s(532)}px; width: ${s(640)}px; height: ${s(108)}px; }
-/* spectrum (SPEC-089 Amendment 1): the room's level under the tempo's bar, the second number the owner
-   wanted beside the BPM; in the empty state the reason takes its place */
-.spectrum .spl { margin-top: ${s(44)}px; white-space: nowrap; }
-.spectrum .spl .v { display: inline-block; width: ${s(380)}px; text-align: right; font-size: ${s(104)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.02em; color: var(--ink); }
-.spectrum .spl small { font-size: ${s(44)}px; color: var(--ink3); margin-left: ${s(14)}px; }
-.spectrum.empty .spl { display: none; }
+/* spectrum (SPEC-089 Amendment 3): the room's level on top in Rhythm's large type with its bar (40-100 dB),
+   the tempo smaller under the bar, above the grid; in the empty state the reason takes the tempo's place */
+.spectrum .spl { white-space: nowrap; }
+.spectrum .spl .v { display: inline-block; width: ${s(380)}px; text-align: right; font-size: ${s(200)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; color: var(--ink); }
+.spectrum .spl small { font-size: ${s(60)}px; color: var(--ink3); margin-left: ${s(14)}px; }
+.spectrum.rhythm .bpm { margin-top: ${s(44)}px; }
+.spectrum.rhythm .bpm .v { font-size: ${s(104)}px; letter-spacing: -0.02em; }
+.spectrum.rhythm .bpm small { font-size: ${s(44)}px; }
+.spectrum.empty .bpm { display: none; }
 
 /* boomy notes (SPEC-088 §3): the Rhythm view's frame. Left the note the room boosts most and by how
    much, the bar (the week's days, or this evening's minutes while it listens), one line saying which,
@@ -790,6 +793,7 @@ export class RhythmView extends View {
     const text = state !== "none" && bpm > 0 ? String(Math.round(bpm)) : "—";
     const v = this.$(".bpm .v");
     if (v.textContent !== text) v.textContent = text;
+    if (this.barIsLevel) return state;   // Spectrum's bar shows the level (SPEC-089 Amendment 3)
     const conf = state === "none" ? 0 : Math.max(0, Math.min(1, Number(r?.confidence) || 0));
     const width = `${Math.round(conf * 100)}%`;
     const b = this.$(".conf b");
@@ -905,9 +909,12 @@ export class SpectrumView extends RhythmView {
     // Amendment 2: the wheel is the radial spectrum (sketch A) by default; the card option
     // spectrum_wheel: paint keeps Amendment 1's painted spectrogram for comparison
     this.wheel = deck._cfg?.spectrum_wheel === "paint" ? "paint" : "bars";
-    // the level under the bar (Amendment 1), inside the tempo's column so it keeps Rhythm's slots
+    // Amendment 3 (the owner: "dB to the top, BPM near the grid"): the level in large type on top, its
+    // bar under it (40-100 dB), the tempo smaller above the grid; the confidence is not drawn
     const spl = document.createElement("div"); spl.className = "spl"; spl.innerHTML = `<span class="v">—</span><small>dB</small>`;
-    this.$(".conf").after(spl);
+    this.$(".tempo").prepend(spl);
+    this.$(".conf").after(this.$(".bpm"));
+    this.barIsLevel = true;
   }
   /** Too quiet to draw: the board's LAeq under 35 dB for 3 s (unknown: not quiet). */
   quiet(now = performance.now()) { return this.quietWatch.quiet(now); }
@@ -930,6 +937,9 @@ export class SpectrumView extends RhythmView {
     const db = this.quietWatch.level(now), text = db === null ? "—" : String(Math.round(db));
     const v = this.$(".spl .v");
     if (v.textContent !== text) v.textContent = text;
+    const width = `${Math.round(db === null ? 0 : Math.max(0, Math.min(1, (db - LEVEL_LO_DB) / (LEVEL_HI_DB - LEVEL_LO_DB))) * 100)}%`;
+    const bar = this.$(".conf b");
+    if (bar.style.width !== width) bar.style.width = width;
     const t = now + this.lagMs, still = this.reducedMotion;
     const shownHand = still ? null : phaseOf(t);
     this.drawn = { ...this.drawn, board: this.board, locked, hand: shownHand, db, wheel: this.wheel };
@@ -944,22 +954,53 @@ export class SpectrumView extends RhythmView {
     const x = cv.getContext?.("2d"); if (!x) return;
     const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
     const c = D / 2, r0 = s(112), L = s(114), W = s(22), outer = r0 + L + s(14);
+    const block = s(6), gapB = Math.max(1, s(1.5)), n = Math.ceil(L / block);
     const bands = this.bands ?? ["#c8560a", "#23864a", "#2a64b0"];
     const at = (turn, r) => { const a = -Math.PI / 2 + turn * Math.PI * 2; return [c + r * Math.cos(a), c + r * Math.sin(a)]; };
+    // one bar as blocks along its length (Amendment 3: the painted wheel's grain); `alphaOf(k)` per block
+    const bar = (ctx, b, len, alphaOf) => {
+      const turn = barTurn(b), blocks = Math.min(n, Math.round(len * n));
+      for (let k = 0; k < blocks; k++) {
+        const a = alphaOf(k); if (a <= 0.004) continue;
+        ctx.globalAlpha = a;
+        ctx.beginPath(); ctx.moveTo(...at(turn, r0 + k * block)); ctx.lineTo(...at(turn, r0 + (k + 1) * block - gapB)); ctx.stroke();
+      }
+    };
+    // the painted trail (Amendment 3): every frame stamps the bars faintly with grain on a layer that
+    // fades over about 0.6 s, so a moving bar leaves soft, uneven strokes behind its end, as a brush
+    const now = this.now ?? 0, dt = this.trailAt === undefined ? 0 : Math.max(0, now - this.trailAt);
+    this.trailAt = now; this.frameNo = (this.frameNo ?? 0) + 1;
+    if (!this.trail && globalThis.OffscreenCanvas) this.trail = new OffscreenCanvas(D, D);
+    const tr = this.trail?.getContext("2d");
+    if (tr) {
+      if (this.trail.width !== D) { this.trail.width = D; this.trail.height = D; }
+      tr.globalCompositeOperation = "destination-out"; tr.globalAlpha = 1 - Math.exp(-dt / 600);
+      tr.fillStyle = "#000"; tr.fillRect(0, 0, D, D);
+      tr.globalCompositeOperation = "source-over"; tr.lineWidth = W; tr.lineCap = "butt";
+      for (let b = 0; b < BANDS; b++) {
+        tr.strokeStyle = bands[groupOf(b)];
+        const base = 0.22 * barAlpha(this.bars.rel[b]), f = this.frameNo;
+        bar(tr, b, this.bars.shown[b], (k) => base * (0.4 + 1.2 * grain(b, k, f)));
+      }
+    }
     x.clearRect(0, 0, D, D);
     // the frame: the inner ring and the outer circle, faint
     x.strokeStyle = col("--ink3"); x.lineWidth = s(2); x.globalAlpha = 0.3;
     for (const r of [r0 - s(2), outer]) { x.beginPath(); x.arc(c, c, r, 0, Math.PI * 2); x.stroke(); }
-    x.lineCap = "butt";
+    x.lineCap = "butt"; x.lineWidth = W;
+    // the tracks, so an empty band still has its place
+    for (let b = 0; b < BANDS; b++) { x.strokeStyle = bands[groupOf(b)]; bar(x, b, 1, () => 0.07); }
+    if (this.trail) { x.globalAlpha = 1; x.drawImage(this.trail, 0, 0); }
+    // the bars now: length on one scale, strength by the band's own level (the grid's rule), a little grain
     for (let b = 0; b < BANDS; b++) {
-      const turn = barTurn(b), v = this.bars.shown[b], p = this.bars.peak[b];
       x.strokeStyle = bands[groupOf(b)];
-      // the track under each bar, so an empty band still has its place
-      x.globalAlpha = 0.1; x.lineWidth = W;
-      x.beginPath(); x.moveTo(...at(turn, r0)); x.lineTo(...at(turn, r0 + L)); x.stroke();
-      x.globalAlpha = 1;
-      if (v > 0.005) { x.beginPath(); x.moveTo(...at(turn, r0)); x.lineTo(...at(turn, r0 + v * L)); x.stroke(); }
-      if (p > 0.02) { x.beginPath(); x.moveTo(...at(turn, r0 + p * L + s(4))); x.lineTo(...at(turn, r0 + p * L + s(10))); x.stroke(); }
+      const a = barAlpha(this.bars.rel[b]);
+      bar(x, b, this.bars.shown[b], (k) => a * (0.88 + 0.24 * grain(b, k, 7)));
+      const p = this.bars.peak[b];
+      if (p > 0.02) {
+        x.globalAlpha = a; const turn = barTurn(b);
+        x.beginPath(); x.moveTo(...at(turn, r0 + p * L + s(4))); x.lineTo(...at(turn, r0 + p * L + s(10))); x.stroke();
+      }
     }
     // five frequencies, small, outside the bars: 63 Hz, 250 Hz, 1 kHz, 4 kHz, 16 kHz (bands 5, 11, 17, 23, 29)
     x.globalAlpha = 1; x.fillStyle = col("--ink3"); x.font = `${s(24)}px ${cs.fontFamily || "sans-serif"}`;
@@ -1027,6 +1068,7 @@ export class SpectrumView extends RhythmView {
 /** "#rrggbb" to [r, g, b]. */
 const rgbOf = (hex) => { const m = String(hex).match(/^#?([0-9a-f]{6})$/i); const n = m ? parseInt(m[1], 16) : 0xcccccc; return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
 
+const LEVEL_LO_DB = 40, LEVEL_HI_DB = 100;      // Spectrum's level bar (Amendment 3), as sketch A
 const PULSE_BASE = 0.02, PULSE_ENERGY = 0.04;   // the aura grows on a beat by 2 % + 4 %·e
 const SETTLE_MS = 300;                            // and settles in 300 ms
 const BREATH_MS = 6000, BREATH = 0.02;            // without a beat: a slow breath, 6 s, ±2 %

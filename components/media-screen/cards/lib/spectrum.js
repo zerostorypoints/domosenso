@@ -192,6 +192,9 @@ export class SpectrumBars {
   constructor() {
     this.scale = new BandScale();
     this.target = new Float32Array(BANDS); this.shown = new Float32Array(BANDS);
+    // Amendment 3: each band against its own 10 s top (the painted wheel's scale), the bar's strength:
+    // a band louder than it was lately is bright, one that only holds is dim, as the grid's cells
+    this.relTarget = new Float32Array(BANDS); this.rel = new Float32Array(BANDS);
     this.peak = new Float32Array(BANDS); this.peakAt = new Float64Array(BANDS).fill(-Infinity);
     this.lastGrid = null; this.frameAt = -Infinity; this.at = null;
   }
@@ -205,22 +208,35 @@ export class SpectrumBars {
       const db = msg.bands[b];
       this.target[b] = !Number.isFinite(db) || db <= -127 ? 0
         : Math.max(0, Math.min(1, (db - (top - BARS_RANGE_DB)) / BARS_RANGE_DB));
+      this.relTarget[b] = this.scale.level(b, db);
     }
     return true;
   }
   /** Move the bars and the peaks to `now`. */
   step(now) {
     const dt = this.at === null ? 0 : Math.max(0, now - this.at); this.at = now;
-    if (now - this.frameAt > STALE_MS) this.target.fill(0);
+    if (now - this.frameAt > STALE_MS) { this.target.fill(0); this.relTarget.fill(0); }
     const up = 1 - Math.exp(-dt / RISE_MS), down = 1 - Math.exp(-dt / FALL_MS);
     for (let b = 0; b < BANDS; b++) {
       const t = this.target[b], v = this.shown[b];
       this.shown[b] = v + (t > v ? up : down) * (t - v);
+      const rt = this.relTarget[b], rv = this.rel[b];
+      this.rel[b] = rv + (rt > rv ? up : down) * (rt - rv);
       if (this.shown[b] >= this.peak[b]) { this.peak[b] = this.shown[b]; this.peakAt[b] = now; }
       else if (now - this.peakAt[b] > PEAK_HOLD_MS) this.peak[b] = Math.max(this.shown[b], this.peak[b] - PEAK_FALL * dt / 1000);
     }
     return this;
   }
+}
+
+/** A bar's strength (alpha) from its band's own level: the grid's cell rule, 0.25 + 0.75 × v. */
+export const barAlpha = (rel) => 0.25 + 0.75 * Math.max(0, Math.min(1, rel));
+
+/** Grain for the painted trail: a stable 0..1 value per (band, block, frame) (Amendment 3). */
+export function grain(b, k, n) {
+  let h = (b * 374761393 + k * 668265263 + n * 2246822519) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
 /** The angle of band b's bar, in turns from the top, clockwise: bass first. */
