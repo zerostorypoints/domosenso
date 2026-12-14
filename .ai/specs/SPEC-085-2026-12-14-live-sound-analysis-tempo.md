@@ -160,9 +160,14 @@ the state is not 0, and once a second in state 0.
   TSF line (the grid's `frame_start_us` arithmetic of SPEC-084 §4).
 - **Confidence:** the autocorrelation peak over the median of the searched lags, mapped 1.0 → 0 to
   3.0 → 255, smoothed over 2 s. `locked` from 128 for 4 s, back to `searching` under 64 for 2 s.
-- **Music or not:** `no music` when the board's level (type 1, all bands) is within 6 dB of its
-  type-4 background L90, or no type-1 frame came for 1 s. A pause under 4 s keeps the lock
-  (`held`): the beat keeps being predicted, the screen keeps pulsing dimmer.
+  Quiet music in a room reaches only 50–90, as does a room without a beat (measured 2026-12-14);
+  what tells them apart is each window's own estimate: within ±2 % for 10 s (noise wanders off
+  within 7.5 s), which locks from 48 and lets go under 32 for 2 s.
+- **Music or not:** music starts when LAeq (type 4) is 6 dB over the room's background and ends
+  after 5 s under 3 dB over it, or when no type-1 frame came for 1 s. The background is the lowest
+  type-4 L90 of the last hour, at most 45 dB: the board's L90 covers only 60 s, so steady music
+  becomes its own L90 within a minute (measured: LAeq − L90 ≈ 1 dB). A pause under 4 s keeps the
+  lock (`held`): the beat keeps being predicted, the screen keeps pulsing dimmer.
 - Cost: an 750-point autocorrelation 23 times a second, under 1 % of one core of the screen host
   (inference; measured on it).
 
@@ -216,7 +221,7 @@ the state is not 0, and once a second in state 0.
 - Card option `sound_modes_beat` (boolean, default false); the media screen's dashboard sets it on
   its Sound map view. With the feed's rhythm `locked`, relief's lead-level map brightens on each
   predicted beat by at most 8 % of its range, decaying in 150 ms; `held` at half that. Like the lead's glow and the hit's ringing (SPEC-083), the
-  pulse is scaled by the bass loudness: nothing at 50 dB, full at 85 dB, so quiet music leaves the relief calm. The measured
+  pulse is scaled by the bass loudness: nothing at 35 dB, full at 75 dB, so quiet music leaves the relief calm. The measured
   wave (SPEC-083 Amendment 4) is unchanged: it still starts on measured bass onsets, not on beats.
 - The look's flash rule (no more than 3 a second) holds: above 180 BPM every second beat.
 

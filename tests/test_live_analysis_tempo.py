@@ -148,6 +148,68 @@ def test_background_level_means_no_music():
     assert out == [] and tr.state == "none"
 
 
+def test_short_level_dips_keep_the_music():
+    """Quiet music: laeq − l90 swings under the threshold for a few frames; the tempo survives."""
+    tr = TempoTracker()
+    start = 2 * GRID0 - 3
+    line = clicks(120, 16, start)
+    out = []
+    for i in range(int(14 * RATE / 4)):
+        grid = GRID0 + 2 * i
+        now = i * 4 / RATE
+        if i % 23 == 0:
+            dip = (now % 3.0) < 1.0                    # one second in three just over the background
+            tr.on_message(type4(MAC_A, 41.0 if dip else 58.0, 40.0), now)
+        flux = [[line.get(2 * grid - 3 + b, 0.0), 0.3, 0.2, 0.1] for b in range(4)]
+        out += [(now, rhythm_frame.decode(f[19:])) for f in tr.on_message(type1(MAC_A, grid, flux), now)]
+    assert out[-1][1]["state"] == "locked" and abs(out[-1][1]["bpm"] - 120) <= 0.5
+
+
+def test_sustained_background_ends_the_music():
+    tr = TempoTracker()
+    start = 2 * GRID0 - 3
+    out = run(tr, clicks(120, 30, start), 12)
+    assert out[-1][1]["state"] == "locked"
+    t0 = out[-1][0]
+    line = clicks(120, 30, start)
+    for i in range(int(12 * RATE / 4), int(24 * RATE / 4)):
+        grid = GRID0 + 2 * i
+        now = i * 4 / RATE
+        if i % 23 == 0:
+            tr.on_message(type4(MAC_A, 41.0, 40.0), now)
+        flux = [[line.get(2 * grid - 3 + b, 0.0), 0.3, 0.2, 0.1] for b in range(4)]
+        tr.on_message(type1(MAC_A, grid, flux), now)
+        if now - t0 > 11:
+            break
+    assert tr.state == "none"
+
+
+def test_steady_music_is_not_its_own_background():
+    """A minute of steady music lifts the board's 60 s L90 to the music; it is still music."""
+    tr = TempoTracker()
+    start = 2 * GRID0 - 3
+    line = clicks(120, 16, start)
+    out = []
+    for i in range(int(14 * RATE / 4)):
+        grid = GRID0 + 2 * i
+        now = i * 4 / RATE
+        if i % 23 == 0:
+            tr.on_message(type4(MAC_A, 55.0, 54.0), now)
+        flux = [[line.get(2 * grid - 3 + b, 0.0), 0.3, 0.2, 0.1] for b in range(4)]
+        out += [(now, rhythm_frame.decode(f[19:])) for f in tr.on_message(type1(MAC_A, grid, flux), now)]
+    assert out[-1][1]["state"] == "locked"
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_noise_never_locks(seed):
+    """Onsets without a beat (speech, a noisy room) at a music level: the steady rule must not lock."""
+    rnd = random.Random(seed)
+    start = 2 * GRID0 - 3
+    line = {start + q: rnd.expovariate(1 / 3.0) for q in range(int(30 * RATE))}
+    out = run(TempoTracker(), line, 30)
+    assert all(r["state"] != "locked" for _, r in out)
+
+
 def test_board_choice_by_contrast_and_hold():
     start = 2 * GRID0 - 3
     tr = TempoTracker()
