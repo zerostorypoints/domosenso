@@ -1,6 +1,6 @@
 # SPEC-091: Room curve before and after: did a change in the room help the bass?
 
-- **Status:** draft 2026-12-14
+- **Status:** approved 2026-12-15 (the owner, in session)
 - **Source:** the owner, 2026-12-14, choosing what to do with the room curve (SPEC-090): "przed i po".
   It builds on SPEC-090 (the room's bass curve between boards, `sensor.live_sound_room_curve`, the
   Room curve view).
