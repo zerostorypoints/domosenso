@@ -433,9 +433,8 @@ test("mood: three figures: the energy in %, the measured BPM while locked or hel
 
 test("mood: the trace is one smoothed line through the track's points, its end carrying the aura", () => {
   const view = new MoodView(moodDeck({ value: null }));
-  const start = 1_000_000;
-  const points = [{ t: start, e: 0.2 }, { t: start + 60000, e: 0.7 }, { t: start + 120000, e: 0.5 }];
-  const trace = { points, startMs: start, durationS: 360 };
+  const points = [{ t: 0, e: 0.2 }, { t: 20, e: 0.7 }, { t: 40, e: 0.5 }];
+  const trace = { points, durationS: 120 };
   view.update({ mood: { genres: ["house"], energy: 0.5, trace } });
   const xy = traceLayout(points, trace);
   const path = view.el.querySelector(".trace .line");
@@ -448,12 +447,35 @@ test("mood: the trace is one smoothed line through the track's points, its end c
   assert.equal(view.drawn.traces, 1);
   view.update({ mood: { genres: ["jazz"], energy: 0.9, trace } });
   assert.equal(view.drawn.traces, 1, "no new point: not drawn again");
-  view.update({ mood: { genres: ["jazz"], energy: 0.9, trace: { ...trace, points: [...points, { t: start + 130000, e: 0.9 }] } } });
+  view.update({ mood: { genres: ["jazz"], energy: 0.9, trace: { ...trace, points: [...points, { t: 50, e: 0.9 }] } } });
   assert.equal(view.drawn.traces, 2, "a point added: drawn again");
-  view.update({ mood: { genres: ["jazz"], energy: 0.3, trace: { points: [], startMs: null, durationS: null } } });
+  view.update({ mood: { genres: ["jazz"], energy: 0.3, trace: { points: [], durationS: null } } });
   assert.equal(path.getAttribute("d"), "", "a new track: no line yet");
   const none = auraCentre([], 0.3);
   assert.deepEqual([aura.style.left, aura.style.top], [`${Math.round(none.x - 180)}px`, `${Math.round(none.y - 180)}px`], "at the slot's left, at the energy's height");
+});
+
+test("mood: the aura sits on the line's end even at the slot's corner (the screen's edge clips it)", () => {
+  const view = new MoodView(moodDeck({ value: null }));
+  view.update({ mood: { genres: ["house"], energy: 1, trace: { points: [{ t: 0, e: 0.5 }, { t: 10, e: 1 }], durationS: 10 } } });
+  const aura = view.el.querySelector(".aura");
+  assert.deepEqual([aura.style.left, aura.style.top], [`${1840 - 180}px`, `${120 - 180}px`]);
+});
+
+test("mood: frame() writes the position only when its second changes; the label is update()'s", () => {
+  const view = new MoodView(moodDeck({ value: null }));
+  view.update({ mood: { genres: [], energy: 0.5, position: { pos: 100, at: Date.now(), playing: false, duration: 300 } } });
+  view.frame(0, 0);
+  const pos = view.el.querySelector(".fig.pos b"), label = view.el.querySelector(".fig.pos span");
+  assert.equal(pos.textContent, "1:40");
+  pos.textContent = "x"; label.textContent = "y";
+  view.frame(0, 16);
+  assert.equal(pos.textContent, "x", "the same second: not written again");
+  assert.equal(label.textContent, "y", "frame() leaves the label");
+  view.update({ mood: { genres: [], energy: 0.5, position: { pos: 101, at: Date.now(), playing: false, duration: 300 } } });
+  assert.equal(label.textContent, "of 5:00");
+  view.frame(0, 32);
+  assert.equal(pos.textContent, "1:41");
 });
 
 test("mood: locked, the aura grows on the beat by 2 % + 4 %·e and settles in 300 ms; held at half", () => {
@@ -567,6 +589,8 @@ test("mood: empty, the reason sits in the left column, the trace and the aura di
   assert.equal(view.el.querySelector(".feel .why").textContent, "Nothing is playing");
   assert.ok(!view.el.querySelector(".aura").classList.contains("live"), "the aura dims");
   assert.ok(!view.el.querySelector(".trace").classList.contains("live"), "the trace dims");
+  const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
+  assert.match(css, /\.mood\.empty \.trace, \.mood\.empty \.aura \{ opacity: 0\.15; \}/);
   view.empty("");
   assert.ok(!view.el.classList.contains("empty"));
 });

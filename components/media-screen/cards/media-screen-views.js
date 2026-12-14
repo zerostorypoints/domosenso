@@ -232,7 +232,7 @@ export function viewStyle(g) {
 .mood .trace .line { fill: none; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; }
 .mood .trace stop { stop-color: var(--mood); transition: stop-color 4s linear; }
 .mood .trace .base { stroke: var(--ink3); stroke-opacity: 0.3; stroke-width: 2; }
-.mood.empty .feel > :not(.why) { opacity: 0.15; }
+.mood.empty .feel > :not(.why), .mood.empty .trace, .mood.empty .aura { opacity: 0.15; }
 .mood.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
 /* evening (SPEC-086 §5): the evening's time on the left in large type, the count under it; its tracks as
    vertical bands across the 560 px slot on the right. The evening strip is the same bands, 8 px, laid over
@@ -884,6 +884,9 @@ export class MoodView extends View {
         <line class="base" x1="0" y1="${SLOT.height}" x2="${SLOT.width}" y2="${SLOT.height}"></line>
         <path class="line" d="" stroke="url(#mood-trace)"></path></svg>`;
     this.$ = (q) => this.el.querySelector(q);
+    // what frame() writes, found once
+    this.els = { field: this.$(".field"), bpm: this.$(".fig.bpm b"), pos: this.$(".fig.pos b") };
+    this.shown = { bpm: "–", pos: "–" };
     this.e = 0.5; this.position = null; this.traceKey = null;
     // what the last frame set and how often the trace was drawn, for the tests
     this.drawn = { scale: 1, traces: 0 };
@@ -911,16 +914,20 @@ export class MoodView extends View {
     this.set(".fig.e span", this.t("card.views.mood.energy"));
     this.set(".fig.bpm span", this.t("card.views.mood.bpm"));
     this.position = m.position ?? null;
+    const dur = Number(this.position?.duration);
+    this.set(".fig.pos span", dur > 0 ? this.t("card.views.mood.of", { total: clock(dur) }) : this.t("card.views.mood.position"));
     const blur = `${Math.round(c.blurPx * this.g.height / 720 * 10) / 10}px`;
     if (this.el.style.getPropertyValue("--mood") !== c.css) this.el.style.setProperty("--mood", c.css);
     if (this.el.style.getPropertyValue("--blur") !== blur) this.el.style.setProperty("--blur", blur);
     this.trace(m.trace ?? {}, known ? this.e : null);
   }
-  /** The line and the aura's place, drawn again only when a point comes or the track's span changes
-   * (the colour is the CSS --mood, so it drifts without a redraw). */
+  /** The line and the aura's place, drawn again only when a point comes or the track's duration changes
+   * (points are in track seconds, so the player's position jitter cannot move them; the colour is the
+   * CSS --mood, so it drifts without a redraw). The aura's centre is the line's end exactly; the
+   * view's edge clips it. */
   trace(tc, energy) {
     const points = Array.isArray(tc.points) ? tc.points : [];
-    const key = [points, tc.startMs ?? null, tc.durationS ?? null, points.length ? null : energy];
+    const key = [points, tc.durationS ?? null, points.length ? null : energy];
     if (this.traceKey && key.every((v, i) => v === this.traceKey[i])) return;
     this.traceKey = key;
     const xy = traceLayout(points, tc);
@@ -950,15 +957,16 @@ export class MoodView extends View {
     try { r = this.deck._feed?.rhythm?.() ?? null; } catch { r = null; }
     const scale = this.scaleAt(r, now);
     this.drawn.scale = scale;
-    const tf = scale === 1 ? "" : `scale(${scale.toFixed(4)})`, field = this.$(".field");
+    const tf = scale === 1 ? "" : `scale(${scale.toFixed(4)})`, { field } = this.els;
     if (field.style.transform !== tf) field.style.transform = tf;
-    // the measured tempo while the beat is trusted; the position runs on while playing
-    const bpm = Number(r?.bpm);
-    this.set(".fig.bpm b", trusted(r) && bpm > 0 ? String(Math.round(bpm)) : "–");
+    // the measured tempo while the beat is trusted; the position runs on while playing. The DOM is
+    // written only when the text changes (the position once a second).
+    const bpm = Number(r?.bpm), bpmText = trusted(r) && bpm > 0 ? String(Math.round(bpm)) : "–";
+    if (this.shown.bpm !== bpmText) { this.shown.bpm = bpmText; this.els.bpm.textContent = bpmText; }
     const p = this.position, pos = Number(p?.pos), dur = Number(p?.duration);
     const at = pos + (p?.playing && Number.isFinite(p?.at) ? Math.max(0, Date.now() - p.at) / 1000 : 0);
-    this.set(".fig.pos b", Number.isFinite(pos) ? clock(dur > 0 ? Math.min(at, dur) : at) : "–");
-    this.set(".fig.pos span", dur > 0 ? this.t("card.views.mood.of", { total: clock(dur) }) : this.t("card.views.mood.position"));
+    const posText = Number.isFinite(pos) ? clock(dur > 0 ? Math.min(at, dur) : at) : "–";
+    if (this.shown.pos !== posText) { this.shown.pos = posText; this.els.pos.textContent = posText; }
   }
 }
 

@@ -55,7 +55,9 @@ const OCTAVE_HZ = { "31.5 Hz": 31.5, "63 Hz": 63, "125 Hz": 125, "250 Hz": 250, 
 const MAP_FLAG = "input_boolean.audio_sensor_map_watching";
 const FIGURES_MS = 15 * 60000;
 // SPEC-086 Amendment 1: a track that began this much before the deck saw it is read back from the history.
-const HISTORY_GAP_MS = 15000;
+const HISTORY_GAP_S = 15;
+// A position this far back on the same track is a replay or a seek back: the trace starts again.
+const REWIND_S = 5;
 /** The floor plan card is loaded and takes a host's sound map (SPEC-028 Amendment 10). */
 const soundMapReady = () => Array.isArray(globalThis.customElements?.get("floorplan-card")?.soundKeys);
 const OPTION_OF = Object.fromEntries(Object.entries(VIEW_OPTIONS).map(([k, v]) => [v, k]));
@@ -298,42 +300,50 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
   }
 
   // SPEC-086 Amendment 1: the playing track's energy as points, one per change of the energy sensor
-  // while it plays (at most 400), kept per track (title, artist). The track's start is the player's
-  // position counted back; a track that began before the deck knew it (the deck started, or missed its
-  // start) is read back from Home Assistant's history once, from that start.
+  // while it plays (at most 400), each at its position in the track (seconds), so a pause or a seek
+  // does not move it. Kept per track (title, artist); a fresh trace when the player goes idle or off or
+  // the position goes back more than 5 s (a replay, a seek back). A track that began before the deck
+  // knew it (the deck started, or missed its start) is read back from Home Assistant's history once.
   _moodTrace(tr, key, durationS) {
     const c = this._cfg, a = tr.player.attributes || {}, now = Date.now();
-    if (this._trace?.key !== key) this._trace = { key, points: [], seenAt: now, startMs: null, fetched: false, sig: null };
-    const T = this._trace, playing = tr.player.state === "playing";
+    const playing = tr.player.state === "playing";
     const pos = Number(a.media_position), at = Date.parse(a.media_position_updated_at);
-    // only while playing: a paused player's position stands still while its clock runs on
-    if (playing && Number.isFinite(pos) && Number.isFinite(at)) T.startMs = at - pos * 1000;
+    const timed = playing && Number.isFinite(pos) && Number.isFinite(at);
+    // the position now; a paused player's stands still while its clock runs on
+    const posNow = timed ? pos + Math.max(0, now - at) / 1000 : Number.isFinite(pos) ? pos : null;
+    const T0 = this._trace;
+    const back = T0 && posNow !== null && T0.maxPos !== null && posNow < T0.maxPos - REWIND_S;
+    if (!tr.playing || T0?.key !== key || back) this._trace = { key, points: [], firstPos: null, fetched: false, sig: null, maxPos: null };
+    const T = this._trace;
+    if (posNow !== null) T.maxPos = Math.max(T.maxPos ?? 0, posNow);
+    // where the track was when the deck first saw it play: beyond 15 s it began before the deck knew it
+    if (timed && T.firstPos === null) T.firstPos = posNow;
     const s = this._state(c.energy_sensor);
-    if (s && playing) {
+    if (s) {
       const stamp = s.last_updated ?? s.last_changed, sig = `${stamp}|${s.state}`;
+      // a reading seen while paused is used up: it is not placed at the position play resumes from
       if (sig !== T.sig) {
         T.sig = sig;
-        const t = Number.isFinite(Date.parse(stamp)) ? Date.parse(stamp) : now, v = Number.parseFloat(s.state);
-        // a reading from before the track began belongs to the one before it
-        if (Number.isFinite(v) && (T.startMs === null || t >= T.startMs - 1000)) T.points = addPoint(T.points, t, v / 100);
+        const ms = Date.parse(stamp), v = Number.parseFloat(s.state);
+        // the reading's place in the track; one from before the track began is the previous one's (< 0)
+        if (timed && Number.isFinite(v)) T.points = addPoint(T.points, pos + ((Number.isFinite(ms) ? ms : now) - at) / 1000, v / 100);
       }
     }
-    if (!T.fetched && playing && c.energy_sensor && T.startMs !== null && T.startMs < T.seenAt - HISTORY_GAP_MS && this._hass?.callApi) {
+    if (!T.fetched && timed && c.energy_sensor && T.firstPos > HISTORY_GAP_S && this._hass?.callApi) {
       T.fetched = true;
-      this._loadTrace(T);
+      this._loadTrace(T, at - pos * 1000);
     }
-    return { points: T.points, startMs: T.startMs, durationS };
+    return { points: T.points, durationS };
   }
 
-  async _loadTrace(T) {
-    const from = T.startMs;
+  // The history from the track's start (wall time, as known now), its times turned into track positions
+  // by that same start.
+  async _loadTrace(T, startMs) {
     try {
       const rows = await this._hass.callApi("GET",
-        `history/period/${encodeURIComponent(new Date(from).toISOString())}?filter_entity_id=${this._cfg.energy_sensor}&minimal_response&no_attributes`);
+        `history/period/${encodeURIComponent(new Date(startMs).toISOString())}?filter_entity_id=${this._cfg.energy_sensor}&minimal_response&no_attributes`);
       if (this._trace !== T) return;
-      // the start known now (a position sent late with a new title moves it): nothing from before it
-      const start = T.startMs ?? from;
-      const merged = mergePoints(T.points, pointsFromHistory(rows, start).filter((p) => p.t >= start - 1000));
+      const merged = mergePoints(T.points, pointsFromHistory(rows, startMs));
       if (merged !== T.points) { T.points = merged; this._update(); }
     } catch (err) { /* no history: the line starts from what the deck saw */ }
   }
@@ -410,7 +420,9 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     this._moodView();
     const mood = this._moodData(tr);
     this._ctx.moodSources = !!this._views.mood;
-    this._ctx.mood = mood.genres.length > 0 || mood.energy !== null;
+    // something playing with a title is data: an album MusicBrainz does not know still shows its track,
+    // its figures and its trace (SPEC-086 Amendment 1)
+    this._ctx.mood = mood.genres.length > 0 || mood.energy !== null || (tr.playing && !!tr.title);
     this._eveningView();
     const evening = this._evening(now);
     this._ctx.eveningSource = !!this._views.evening;

@@ -102,9 +102,10 @@ track's energy as a trace, one smoothed line in the mood colour from the track's
 there is none), the album's genres (the first three, the family's own name left out), the track, and
 three figures: the energy in %, the measured BPM (while the live feed's beat is locked or held) and
 the position in the track. The deck keeps the points per track (each change of the energy sensor while
-it plays, at most 400); a track that began before the screen saw it (the screen just started) is read
-back from Home Assistant's history, so the line starts at the track's start. A quiet passage adds no
-point. What each source adds: the
+it plays, at most 400, each at its position in the track, so a pause does not move it; a replay or a
+seek back starts a new line); a track that began before the screen saw it (the screen just started) is
+read back from Home Assistant's history, so the line starts at the track's start. A quiet passage adds
+no point, and over 30 s of it breaks the line. The view is filled whenever a track with a title plays. What each source adds: the
 **genre** gives the hue (the table below, the first genre that matches, neutral grey-warm without one or until the genre lookup has answered for the playing album);
 the **room energy** gives light, saturation, the trace and movement (a beat pulse of 2 % + 4 % of
 the energy, a slow breath, none with reduced motion); the **brightness** of the sound gives the aura's

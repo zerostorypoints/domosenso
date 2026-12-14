@@ -332,16 +332,24 @@ carried too little. Replaces §4's Left and Right; the rest of §4 stands.
   at 30 % opacity, as in sketch B.
 - Without a duration the window is the track's first 6 minutes while it is younger (the line grows
   from the left), then the 6 minutes up to the newest point (the newest point at the right edge).
-- The aura's 360 px slot is kept whole on the screen: its centre is clamped to 180 px inside
-  1920 × 720, so at energy 1 or 0, or at the slot's right end, it sits a little off the line's end.
-  It glides to a new end over 1 s (no glide with reduced motion). The trace is drawn over the aura.
-- Points are kept one per second (the newer reading wins); a point's time is the sensor's
-  `last_updated`; a reading from before the track's start (the previous track's) is not taken.
-- The track's start is `media_position_updated_at − media_position`, taken only while playing. The
-  history is read when that start lies more than 15 s before the deck first saw the track, once per
-  track (`history/period/<start>?filter_entity_id=<energy_sensor>&minimal_response&no_attributes`);
-  the state at the start counts from the start; points before the start known at the answer are
-  dropped (a position sent late with a new title).
+- The aura's centre is the line's end exactly; at the slot's edges the screen's edge clips it. It
+  glides to a new end over 1 s (no glide with reduced motion). The trace is drawn over the aura.
+- More than 30 s of the track without a point (a quiet passage) breaks the line: a new subpath.
+  Curve controls stay between their two points across (no loop back) and in the slot up and down.
+- A point's time is its position in the track in seconds (the player's `media_position` plus the
+  reading's `last_updated` minus `media_position_updated_at`), so a pause or a seek does not move it;
+  one per second of the track (the newer reading wins); a negative position (a reading from the
+  previous track) is not taken; a reading that arrived while paused is not placed on resume.
+- The trace starts again when the player goes idle or off, on a new title or artist, and when the
+  position goes back more than 5 s (a replay, a seek back). With a duration, points outside 0 to the
+  duration are dropped.
+- The history is read when the track stood beyond 15 s the first time the deck saw it play, once per
+  track (`history/period/<start>?filter_entity_id=<energy_sensor>&minimal_response&no_attributes`,
+  start = `media_position_updated_at − media_position` at the read); its times become positions by
+  that same start; the state at the start counts from 0.
+- Mood is filled whenever something plays with a title (an album MusicBrainz does not know still
+  shows its track, figures and trace); the reason "no genre and no measurement" is left for a player
+  without a title. The empty state dims the trace and the aura with the left column.
 - The genres line drops a genre equal (case ignored) to the family's English or shown name; the
   energy figure reads "62 %"; the position's label is "of 6:12", or "position" without a duration;
   the position stops at the duration. New keys `card.views.mood.{unknown_genre, energy, bpm, of,
