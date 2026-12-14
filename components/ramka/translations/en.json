@@ -449,6 +449,37 @@
     },
     "trend": {
       "days": "{days} days"
+    },
+    "notices": {
+      "centre": "Notices",
+      "alerts": "{count} alerts",
+      "notices_count": "{count} notices",
+      "active": "Needs attention",
+      "quiet": "Quiet",
+      "hidden": "Hidden",
+      "none": "Nothing needs attention",
+      "later": "Later",
+      "ok": "OK",
+      "dismiss": "Dismiss",
+      "restore": "Show again",
+      "acknowledge": "Acknowledge",
+      "open": "Show {page}",
+      "details": "Details",
+      "close": "Close",
+      "since": "since {time}",
+      "until": "until {time}",
+      "until_end": "Hidden until the problem clears",
+      "stale": "data out of date",
+      "respond_failed": "Answer not sent",
+      "respond_timeout": "No answer from the notices hub",
+      "sound_off": "Sound is off on this screen. Touch it to turn the sound on.",
+      "page": {
+        "climate": "Climate",
+        "air": "Air",
+        "plants": "Plants",
+        "photos": "Photos",
+        "status": "Status"
+      }
     }
   },
   "ui": {
@@ -1038,7 +1069,7 @@
       "hidden_title": "Hidden",
       "quiet_title": "Quiet",
       "until": "until {time}",
-      "until_end": "Hidden until it ends",
+      "until_end": "Hidden until the problem clears",
       "stale": "data out of date",
       "respond_failed": "Answer not sent",
       "respond_timeout": "No answer from the notices hub"

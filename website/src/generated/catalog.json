@@ -3,9 +3,9 @@
   "components": [
     {
       "id": "audio-sensor",
-      "version": "0.6.0",
-      "sourceTag": "audio-sensor/0.6.0",
-      "sourceCommit": "d3e91d1172843f55bc6660b4d9ea024544c3d1de",
+      "version": "0.7.0",
+      "sourceTag": "audio-sensor/0.7.0",
+      "sourceCommit": "e8c6177c14764a8175668f910da037e2ea237cc3",
       "summary": "Room sound level and third-octave spectrum on Atom EchoS3R or ESP32-S3 with IM73D122",
       "requirements": [
         {
@@ -72,8 +72,8 @@
           "required": true
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/d3e91d1172843f55bc6660b4d9ea024544c3d1de/components/audio-sensor",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/d3e91d1172843f55bc6660b4d9ea024544c3d1de/components/audio-sensor/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/e8c6177c14764a8175668f910da037e2ea237cc3/components/audio-sensor",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/e8c6177c14764a8175668f910da037e2ea237cc3/components/audio-sensor/UPGRADE.md"
     },
     {
       "id": "awnings",
@@ -661,9 +661,9 @@
     },
     {
       "id": "floorplan",
-      "version": "0.7.0",
-      "sourceTag": "floorplan/0.7.0",
-      "sourceCommit": "d62fe7f1d816d65f0ec498b8a43aa18555628dd2",
+      "version": "0.8.0",
+      "sourceTag": "floorplan/0.8.0",
+      "sourceCommit": "26b1f69cf5a6c81a72707b0566234c28b2698e5b",
       "summary": "A floor plan of the home with rooms, sensor readings and plants at their positions",
       "requirements": [],
       "integrations": [
@@ -691,8 +691,8 @@
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ],
       "inputs": [],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/d62fe7f1d816d65f0ec498b8a43aa18555628dd2/components/floorplan",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/d62fe7f1d816d65f0ec498b8a43aa18555628dd2/components/floorplan/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/26b1f69cf5a6c81a72707b0566234c28b2698e5b/components/floorplan",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/26b1f69cf5a6c81a72707b0566234c28b2698e5b/components/floorplan/UPGRADE.md"
     },
     {
       "id": "gate-remote",
@@ -988,9 +988,9 @@
     },
     {
       "id": "media-screen",
-      "version": "0.4.1",
-      "sourceTag": "media-screen/0.4.1",
-      "sourceCommit": "01a559be81d7737245206d31be63b99c1f7da7f7",
+      "version": "0.5.0",
+      "sourceTag": "media-screen/0.5.0",
+      "sourceCommit": "63575c7271eb42c04685070c3084296416f8c25b",
       "summary": "Now playing for a screen across the room, calm, coloured by the cover, with the room's sound",
       "requirements": [],
       "integrations": [
@@ -1175,13 +1175,38 @@
           "required": false
         },
         {
+          "name": "floorplan_area",
+          "type": "string",
+          "required": false
+        },
+        {
           "name": "source_colours",
           "type": "map[string, string]",
           "required": false
+        },
+        {
+          "name": "colour_saturation",
+          "type": "int",
+          "required": false
+        },
+        {
+          "name": "colour_contrast",
+          "type": "int",
+          "required": false
+        },
+        {
+          "name": "colour_gamma",
+          "type": "int",
+          "required": false
+        },
+        {
+          "name": "text_tint",
+          "type": "cover | neutral",
+          "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/01a559be81d7737245206d31be63b99c1f7da7f7/components/media-screen",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/01a559be81d7737245206d31be63b99c1f7da7f7/components/media-screen/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/63575c7271eb42c04685070c3084296416f8c25b/components/media-screen",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/63575c7271eb42c04685070c3084296416f8c25b/components/media-screen/UPGRADE.md"
     },
     {
       "id": "music-bar",
@@ -1253,9 +1278,9 @@
     },
     {
       "id": "plants",
-      "version": "0.7.0",
-      "sourceTag": "plants/0.7.0",
-      "sourceCommit": "142695e73d91f8696877670abb44eca0b87b5e01",
+      "version": "0.7.1",
+      "sourceTag": "plants/0.7.1",
+      "sourceCommit": "a38b4cee9f4bc1d294fda5c72ff65c569929722b",
       "summary": "Soil moisture, conductivity, light and temperature of houseplants from Mi Flora sensors",
       "requirements": [
         {
@@ -1349,8 +1374,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/142695e73d91f8696877670abb44eca0b87b5e01/components/plants",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/142695e73d91f8696877670abb44eca0b87b5e01/components/plants/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/a38b4cee9f4bc1d294fda5c72ff65c569929722b/components/plants",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/a38b4cee9f4bc1d294fda5c72ff65c569929722b/components/plants/UPGRADE.md"
     },
     {
       "id": "pocket",
@@ -1451,9 +1476,9 @@
     },
     {
       "id": "ramka",
-      "version": "0.41.0",
-      "sourceTag": "ramka/0.41.0",
-      "sourceCommit": "c9c933d24103479934a7a71a93c44001ac05d9db",
+      "version": "0.42.1",
+      "sourceTag": "ramka/0.42.1",
+      "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
       "summary": "Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar",
       "requirements": [
         {
@@ -1834,8 +1859,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/c9c933d24103479934a7a71a93c44001ac05d9db/components/ramka",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/c9c933d24103479934a7a71a93c44001ac05d9db/components/ramka/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/c3a434fcf1b63b1943c96bc794898b711155f228/components/ramka",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/c3a434fcf1b63b1943c96bc794898b711155f228/components/ramka/UPGRADE.md"
     },
     {
       "id": "roon",
@@ -2115,9 +2140,9 @@
     },
     {
       "id": "weather",
-      "version": "0.4.0",
-      "sourceTag": "weather/0.4.0",
-      "sourceCommit": "142695e73d91f8696877670abb44eca0b87b5e01",
+      "version": "0.5.0",
+      "sourceTag": "weather/0.5.0",
+      "sourceCommit": "5d3fea86388bd961eafde26c5241bcdbaed74d77",
       "summary": "Current weather and forecast from the Norwegian Meteorological Institute (Met.no)",
       "requirements": [],
       "integrations": [
@@ -2189,8 +2214,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/142695e73d91f8696877670abb44eca0b87b5e01/components/weather",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/142695e73d91f8696877670abb44eca0b87b5e01/components/weather/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/5d3fea86388bd961eafde26c5241bcdbaed74d77/components/weather",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/5d3fea86388bd961eafde26c5241bcdbaed74d77/components/weather/UPGRADE.md"
     }
   ]
 }

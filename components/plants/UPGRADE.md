@@ -2,6 +2,20 @@
 
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 
+## 0.7.1 (2026-12-13): the reading status stays out of the recorder
+
+`sensor.<plant>_reading_status`, rendered for a plant with `sources`, is excluded from the
+Recorder. Its `readings` attribute holds each source's last report time and value, so every report
+wrote a new row of attributes: about 75,000 rows and 60 MB per plant in three months of a home's
+history. Cards and templates read only its current state, which Home Assistant restores after a
+restart without the Recorder. Entity ids, states and attributes are unchanged; the History panel no
+longer shows this sensor.
+
+### What a home does
+
+- `update`, `render` and deploy. Rows recorded before stay until the Recorder purges them; to drop
+  them now call `recorder.purge_entities` with `keep_days: 0` for these sensors.
+
 ## 0.7.0 (2026-12-11): a dry plant as a home notice
 
 plants raises its first home notice (SPEC-076, SPEC-078). It declares the kind `plants.dry`

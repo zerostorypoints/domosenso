@@ -31,6 +31,10 @@
 //                                      # the statistics of the plant's moisture sensor)
 //   list: true                         # optional: false drops the list pages
 //   list_rows: 7                       # optional: rows per list page
+//   zone_title: Plants                 # optional (SPEC-083): in the classic Ramka's ambient top zone
+//                                      # "Plants · 2 / 3 · to tend: 1" is the screen's title and the
+//                                      # strip keeps only its dots (each plant's state, the page's
+//                                      # place); without the zone as before
 //
 // "Watered" and "water in" come from sensor.<plant>_last_watered and sensor.<plant>_water_in_days
 // when they exist. A plant in hydroculture (the plants component's domosenso_medium, or `medium:
@@ -40,6 +44,7 @@
 // browser, so the next pass of the ambient loop continues where the last one stopped.
 
 import { createT } from "./lib/i18n.js";
+import { watchZoneTitle } from "./lib/ramka-zone.js";
 import {
   GAUGES, HOUR, DAY, plantsOf, legacyHistory, statisticIds, moistureRows, readingStatus, readingLabels,
   gaugePos, plantRows, plantPages, pageRows, plantName, plantRoom,
@@ -115,6 +120,7 @@ class PlantsCard extends HTMLElement {
   connectedCallback() {
     if (this._config) this._schedule();
     this._scheduleAge();
+    this._zone?.start();
   }
 
   disconnectedCallback() {
@@ -124,6 +130,7 @@ class PlantsCard extends HTMLElement {
     this._ageTimer = null;
     this._readingDialog?.remove();
     this._readingDialog = null;
+    this._zone?.stop();
   }
 
   _scheduleAge() {
@@ -348,6 +355,8 @@ class PlantsCard extends HTMLElement {
         .dots { display: flex; flex-wrap: wrap; gap: 0.35em; flex: 1; }
         .dots i { display: block; width: 0.8em; height: 0.8em; border-radius: 50%; background: var(--c); }
         .dots i.here { outline: 0.15em solid var(--primary-text-color); outline-offset: 0.12em; }
+        /* In the ambient top zone the page and the count are in the screen's title (lib/ramka-zone.js). */
+        :host([data-zone]) .strip .pg, :host([data-zone]) .strip .cnt { display: none; }
         .none { margin: auto; font-size: calc(6 * var(--u)); color: var(--secondary-text-color); }
       </style>
       <ha-card>${this._config.title ? `<div class="title"></div>` : ""}<div class="page"></div></ha-card>`;
@@ -356,6 +365,10 @@ class PlantsCard extends HTMLElement {
     this._pageEl = root.querySelector(".page");
     this._listEl = document.createElement("div");
     this._listEl.className = "list";
+    if (this._config.zone_title) {
+      this._zone = watchZoneTitle(this, () => this._zoneText, () => this);
+      if (this.isConnected) this._zone.start();
+    }
   }
 
   _pos(b, v) {
@@ -455,6 +468,11 @@ class PlantsCard extends HTMLElement {
   }
 
   _strip(rows, page, pages, onPage) {
+    const need = rows.filter((x) => x.r.state === "need").length;
+    // The page only with more than one, the count only when something needs tending; no plants: the bare title.
+    this._zoneText = this._config.zone_title ? [this._config.zone_title, pages > 1 ? `${page + 1} / ${pages}` : "",
+      need ? t(this._hass, "card.plants.needCount", { count: need }) : ""].filter(Boolean).join(" · ") : null;
+    this._zone?.update();
     let strip = this._card.querySelector(".strip");
     if (pages <= 1) { if (strip) strip.remove(); return; }
     if (!strip) {
@@ -474,7 +492,6 @@ class PlantsCard extends HTMLElement {
       dot.dataset.room = grouped[i].p.room || "";
       if (onPage.has(grouped[i].p.entity)) dot.className = "here";
     });
-    const need = rows.filter((x) => x.r.state === "need").length;
     strip.querySelector(".cnt").textContent = `${t(this._hass, "card.plants.needCount", { count: need })} · ${
       t(this._hass, "card.plants.okCount", { count: rows.length - need })}`;
   }

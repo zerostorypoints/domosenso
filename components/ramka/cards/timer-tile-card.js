@@ -136,7 +136,7 @@ class TimerTileCard extends HTMLElement{
   _view(){
     const core=this._hass?.states?.[this._config.entity];
     const sample=this._browser.samples.get(this._config.entity),fact=sample?.timer;
-    if(fact&&fact.state==='idle'&&!fact.acknowledged&&fact.runId&&['completed','inferred_completed'].includes(fact.outcome))
+    if(fact&&this._browser.ringing(fact))
       return {mode:'alarm',fact,core};
     const state=core?.state;
     if(state==='active'||state==='paused'){

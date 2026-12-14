@@ -8,7 +8,9 @@
 //
 // A name is a file name without .png, or its beginning up to a dash ("ambient-far" runs every
 // size and theme of it). Ambient: ambient-{far,near,empty}-{night,day}-<W>x<H>; Settings:
-// settings-{night,day}-<W>x<H>. `empty` is Ambient far with no room sensor in the config;
+// settings-{night,day}-<W>x<H>, settings-pl-night-<W>x<H> (in Polish), settings-system-day-<W>x<H>
+// (the system font; the harness fails a settings button outside its card). `empty` is Ambient far
+// with no room sensor in the config;
 // ambient-short-{night,day}-<W>x<H> the overview across the room on a short WebView (SHORT_SIZES),
 // paused music and a long condition (the harness fails when a card cuts a text off);
 // header-ambient-<screen>-<W>x<H> and header-dash-<page>-<W>x<H> every Ambient screen and Dashboard
@@ -20,6 +22,24 @@
 // header-hub-{one,many,bell}-<W>x<H> (the pill, the bell) and ambient-hub-many-<W>x<H> (no bell).
 // On the top layer (an open sheet, else the header) the harness fails a text cut off without its
 // ellipsis, a sheet scrolling sideways, a button under the touch size or covered, a row's overlap.
+// The classic Ramka's notice layers (SPEC-083) on their own harness (cards/testing/notices-harness.html:
+// the real notices-card, timer-status-card and weather cards over a fake hass, stand-ins for the
+// music view, the tap shield and the pause corner), at CLASSIC_SIZES: classic-<state>-<W>x<H>, <state>
+// one of CLASSIC_STATES. Each fails when an element its state names is not the topmost at its point
+// (every pair of layers that can meet, hit-tested where both cover), an element that must be hidden
+// shows or is missing, the pill covers the page title's stand-in or shows on the controls, the notice
+// banner does not cover that title, the pill and the weather banner at their longest stand less than
+// 16 px apart or the weather banner is off 72 px or over the page title (beside), the pill or the notice banner is not opaque, the notices button is not the
+// compact 44 px one, a centre line rests in the bottom 72 px, the centre's Close is not topmost at rest
+// and scrolled to the end, its scroll cue is wrong, a text is cut off (sideways without an
+// ellipsis, at the bottom, or past the screen's edge), a button is under 44 px high, or the page
+// logged an error. The ambient top zone's cases (cards/testing/zone-pages-harness.html: the real
+// corner-taps-card, notices-card, weather-banner-card and each ambient screen's cards in a stand-in for
+// the sections view), zone-<page>-<kind>-<W>x<H> at CLASSIC_SIZES, fail when the zone is on where it must
+// not be or off where it must, a page box enters the zone, passes the bottom or moves with the notice,
+// the page does not end 8 px above the bottom, the zone's title, the pill or the weather banner is not
+// where the zone puts it, or the title and the pill meet; zone-resize-<page>-<way> run the checks again
+// after the viewport turns.
 import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
@@ -29,6 +49,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const HARNESS = "/components/ramka/cards/ng/testing/harness.html";
+const CLASSIC_HARNESS = "/components/ramka/cards/testing/notices-harness.html";
+const ZONE_HARNESS = "/components/ramka/cards/testing/zone-pages-harness.html";
 export const SIZES = ["1100x720", "1280x800", "1180x820", "820x1180"];
 export const SHORT_SIZES = ["1100x640", "1100x680"];
 export const THEMES = { night: "dark", day: "light" };
@@ -38,10 +60,32 @@ export const HEADER_SIZES = ["1100x680", "820x1180"];
 export const HEADER_SCREENS = ["overview", "climate", "air", "photos", "calendar", "music"];
 // The notice centre's scenes: the wall tablet's WebView and portrait.
 export const CENTRE_SIZES = ["1100x680", "820x1180"];
+// The classic notice layers' scenes: the wall tablet's WebView and the 1280x800 tablet.
+export const CLASSIC_SIZES = ["1100x720", "1280x800"];
+export const CLASSIC_STATES = ["none", "one", "many", "button-none", "centre", "centre-hidden", "centre-pl", "banner", "banner-music",
+  "centre-long", "centre-long-end", "alarm", "alarm-timer", "alarm-acked", "alarm-outage", "beside", "beside-banner", "beside-controls", "legacy"];
+// The classic Ramka's ambient top zone (SPEC-083): every ambient screen without a notice, with one, with
+// the longest; without the hub and with the legacy weather banner on two screens; the calendar and the
+// controls (no zone); a dashboard whose gestures card has no `zone` (as before); Home Assistant's header and a
+// docked sidebar shown (`header`: the title, the weather banner and the pill in the zone below the header;
+// `header-banner`: a notice banner up, the title and the weather banner hidden under it); the HiFiSync view
+// with the weather banner (`music-weather`).
+export const ZONE_PAGES = ["climate", "air", "plants", "status", "photos", "now-playing", "music"];
+export const ZONE_KINDS = ["none", "one", "long"];
+export const ZONE_EXTRA = [["climate", "legacy"], ["plants", "legacy"], ["air", "weather"], ["plants", "weather"],
+  ["calendar", "one"], ["controls", "one"], ["climate", "off"], ["plants", "off"], ["air", "header"], ["plants", "header"],
+  ["music", "weather"], ["air", "header-banner"], ["music", "header"]];
+// The viewport turns or resizes with the longest pill up: the zone and the flexible card follow.
+export const ZONE_RESIZES = { shrink: [[1280, 800], [800, 1280]], grow: [[800, 1280], [1280, 800]] };
+export const ZONE_RESIZE_PAGES = ["climate", "air", "plants", "music"];
+// The hub's strings without a weather entry: the weather cards stand beside the notices. The beside
+// states and centre-long[-end] (the weather button under the open centre) use them.
+const NO_WEATHER = "/components/ramka/cards/testing/notices-strings-no-weather.json";
+const NO_WEATHER_STATES = new Set(["beside", "beside-banner", "beside-controls", "centre-long", "centre-long-end"]);
 export const HEADER_PAGES = ["home", "climate", "air", "music", "photos", "calendar", "plants", "status", "controls", "settings"];
 const AMBIENT = { far: { placement: "far" }, near: { placement: "near" }, empty: { placement: "far", nosensor: true } };
 
-// Every case: {name, query, width, height}.
+// Every case: {name, query, width, height}; a case on another harness than NG's carries `harness`.
 export function matrix() {
   const cases = [];
   const size = (s) => s.split("x").map(Number);
@@ -103,11 +147,39 @@ export function matrix() {
     cases.push({ name: `header-hub-bell-${s}`, query: { ...dash, theme: "dark", ...hub("bell"), expect: ".top .bell", absent: ".top .attn" }, width, height });
     cases.push({ name: `ambient-hub-many-${s}`, query: { ui: "ambient", placement: "far", theme: "dark", music: "paused", ...hub("centre"), expect: ".top .attn", absent: ".top .bell" }, width, height });
   }
+  // The classic Ramka's notice layers (SPEC-083) and every pair of layers that can meet.
+  for (const state of CLASSIC_STATES) {
+    for (const s of CLASSIC_SIZES) {
+      const [width, height] = size(s);
+      const query = { state, size: s, ...(NO_WEATHER_STATES.has(state) ? { notices_strings: NO_WEATHER } : {}) };
+      cases.push({ name: `classic-${state}-${s}`, query, width, height, harness: CLASSIC_HARNESS });
+    }
+  }
+  const zonePairs = [...ZONE_PAGES.flatMap((page) => ZONE_KINDS.map((kind) => [page, kind])), ...ZONE_EXTRA];
+  for (const [page, kind] of zonePairs) {
+    for (const s of CLASSIC_SIZES) {
+      const [width, height] = size(s);
+      cases.push({ name: `zone-${page}-${kind}-${s}`, query: { page, kind, size: s }, width, height, harness: ZONE_HARNESS });
+    }
+  }
+  for (const page of ZONE_RESIZE_PAGES) {
+    for (const [way, resize] of Object.entries(ZONE_RESIZES)) {
+      const [[width, height]] = resize;
+      cases.push({ name: `zone-resize-${page}-${way}`, query: { page, kind: "long" }, width, height, resize, harness: ZONE_HARNESS });
+    }
+  }
   for (const [mode, theme] of Object.entries(THEMES)) {
     for (const s of SIZES) {
       const [width, height] = size(s);
       cases.push({ name: `settings-${mode}-${s}`, query: { ui: "dashboard", page: "settings", placement: "near", theme }, width, height });
     }
+  }
+  // Settings with the longest labels (Polish) and with the system font, wider than Geist on Linux:
+  // every button stays inside its card.
+  for (const s of SIZES) {
+    const [width, height] = size(s);
+    cases.push({ name: `settings-pl-night-${s}`, query: { ui: "dashboard", page: "settings", placement: "near", theme: "dark", lang: "pl" }, width, height });
+    cases.push({ name: `settings-system-day-${s}`, query: { ui: "dashboard", page: "settings", placement: "near", theme: "light", font: "system" }, width, height });
   }
   return cases;
 }
@@ -142,7 +214,7 @@ export function selectCases(all, only) {
 }
 
 export const fileName = (c) => `${c.name}.png`;
-export const caseUrl = (base, c) => `${base}${HARNESS}?${new URLSearchParams(c.query)}`;
+export const caseUrl = (base, c) => `${base}${c.harness ?? HARNESS}?${new URLSearchParams(c.query)}`;
 
 // The verdict the harness wrote into the title, read from a --dump-dom output.
 export function parseVerdict(dom) {
@@ -233,6 +305,158 @@ function chrome(bin, args, profile) {
   });
 }
 
+// Headless Chrome's --dump-dom run lays the page out shorter than --window-size (its window keeps
+// room for a frame: 87 px on macOS), while --screenshot uses the full size. A case on its own harness
+// (the classic layers, whose page checks its viewport against `size`) gets its verdict at the
+// screenshot's size: the dump runs this many pixels taller. NG's cases keep the plain size.
+export async function domPad(bin, profile, height = 720) {
+  const probe = `data:text/html,<title>x</title><script>document.title="vh"+innerHeight</script>`;
+  const r = await chrome(bin, ["--dump-dom", `--window-size=1100,${height}`, probe], profile);
+  const m = /<title>vh(\d+)<\/title>/.exec(r.stdout ?? "");
+  return m ? Math.max(0, height - Number(m[1])) : 0;
+}
+
+// A case that resizes the viewport (`resize: [[w, h], [w, h]]`) runs in one Chrome driven over the
+// DevTools protocol: --dump-dom renders no frames (no requestAnimationFrame, no ResizeObserver), so a
+// resize could never reach the page there. The page loads at the first size and settles; the viewport
+// becomes the second size; after a second, the harness's own check (window.__check) runs again and the
+// screenshot is taken at the second size. Real time, no virtual-time budget.
+//
+// Every step has a timeout (`stepMs`: the DevTools port, the fetch of /json/new, the socket's opening,
+// each command) and the case a deadline (`caseMs`). A socket that closes, a Chrome that exits or fails
+// to start, and a command's error reply fail the case at once, with every command still waiting. The
+// Chrome is killed when the case ends and, while one runs, when this process exits or is interrupted.
+const CDP_PROFILE = "ramka-ng-cdp-";
+const liveChromes = new Set();
+// Profiles not yet removed; the exit handler removes what it still can.
+const leftProfiles = new Set();
+
+// Chrome's helper processes can still write into its profile after the main process has exited (seen on
+// the Linux runner: ENOTEMPTY on rmdir). The removal retries, then warns and goes on: a temporary
+// directory left behind never fails a case or the run.
+export async function removeProfile(dir, { rm = fs.rmSync, attempts = 5, delayMs = 200, warn = (m) => console.warn(m) } = {}) {
+  for (let i = 1; ; i++) {
+    try {
+      rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+      leftProfiles.delete(dir);
+      return true;
+    } catch (e) {
+      if (i >= attempts) {
+        leftProfiles.add(dir);
+        warn(`warn could not remove the temporary profile ${dir}: ${e?.code ?? e?.message ?? e}`);
+        return false;
+      }
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
+  }
+}
+let exitHooks = false;
+function guardChrome(child) {
+  liveChromes.add(child);
+  child.on("exit", () => liveChromes.delete(child));
+  if (exitHooks) return;
+  exitHooks = true;
+  const killAll = () => {
+    for (const c of liveChromes) { try { c.kill("SIGKILL"); } catch { /* gone */ } }
+    for (const dir of leftProfiles) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* still in use */ } }
+  };
+  process.on("exit", killAll);
+  for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]]) process.on(signal, () => { killAll(); process.exit(code); });
+}
+
+const withTimeout = (promise, ms, what) => {
+  let timer;
+  return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${what} timed out after ${ms} ms`)), ms); })])
+    .finally(() => clearTimeout(timer));
+};
+
+export async function resizedCase(bin, url, [first, second], shotPath, { stepMs = 15000, caseMs = 90000 } = {}) {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), CDP_PROFILE));
+  leftProfiles.add(profile);
+  const child = spawn(bin, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
+    `--user-data-dir=${profile}`, "--remote-debugging-port=0", "about:blank"]);
+  guardChrome(child);
+  const exited = new Promise((resolve) => { child.on("exit", resolve); child.on("error", resolve); });
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // The first failure from outside the steps (Chrome gone, socket closed); every waiting step rejects.
+  let broken = null, ws = null;
+  const waiting = new Map();
+  const listeners = new Set();
+  const fail = (error) => {
+    if (broken) return;
+    broken = error;
+    for (const { reject } of waiting.values()) reject(error);
+    waiting.clear();
+    for (const l of listeners) l(error);
+  };
+  const guarded = (promise) => new Promise((resolve, reject) => {
+    if (broken) { reject(broken); return; }
+    listeners.add(reject);
+    promise.then(resolve, reject).finally(() => listeners.delete(reject));
+  });
+  child.on("error", (e) => fail(new Error(`chrome failed to start: ${e.message}`)));
+  child.on("exit", (code, signal) => fail(new Error(`chrome exited (${signal ?? code})`)));
+  const body = async () => {
+    const port = await withTimeout(guarded(new Promise((resolve) => {
+      let err = "";
+      child.stderr.on("data", (d) => { err += d; const m = /DevTools listening on ws:\/\/[^:]+:(\d+)\//.exec(err); if (m) resolve(m[1]); });
+    })), stepMs, "no DevTools port:");
+    const res = await guarded(fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT", signal: AbortSignal.timeout(stepMs) }));
+    const target = await withTimeout(guarded(res.json()), stepMs, "/json/new");
+    ws = new WebSocket(target.webSocketDebuggerUrl);
+    await withTimeout(guarded(new Promise((resolve, reject) => {
+      ws.onopen = resolve;
+      ws.onerror = () => reject(new Error("DevTools socket failed to open"));
+    })), stepMs, "DevTools socket");
+    ws.onclose = () => fail(new Error("DevTools socket closed"));
+    ws.onerror = () => fail(new Error("DevTools socket error"));
+    let id = 0;
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      const w = m.id && waiting.get(m.id);
+      if (!w) return;
+      waiting.delete(m.id);
+      if (m.error) w.reject(new Error(`${w.method}: ${m.error.message ?? JSON.stringify(m.error)}`));
+      else w.resolve(m.result ?? {});
+    };
+    const send = (method, params = {}) => withTimeout(new Promise((resolve, reject) => {
+      if (broken) { reject(broken); return; }
+      const n = ++id;
+      waiting.set(n, { resolve, reject, method });
+      ws.send(JSON.stringify({ id: n, method, params }));
+    }), stepMs, method);
+    const size = ([width, height]) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    const evaluate = async (expression) => {
+      const r = await send("Runtime.evaluate", { expression, returnByValue: true });
+      if (r.exceptionDetails) throw new Error(`page threw: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`);
+      return r.result?.value;
+    };
+    await size(first);
+    await send("Page.navigate", { url });
+    let title = "loading";
+    for (let i = 0; i < 100 && /^loading/.test(title ?? "loading"); i++) { await sleep(100); title = await evaluate("document.title"); }
+    const before = title === "OK" ? [] : [String(title).replace(/^ERR: /, "")];
+    await size(second);
+    await sleep(1000);
+    const after = await evaluate("JSON.stringify(window.__check ? window.__check() : ['no check'])");
+    const shot = await send("Page.captureScreenshot", { format: "png" });
+    if (shot.data) fs.writeFileSync(shotPath, Buffer.from(shot.data, "base64"));
+    const problems = [...before.map((m) => `${first.join("x")}: ${m}`), ...JSON.parse(after ?? "[]").map((m) => `${second.join("x")}: ${m}`)];
+    return { ok: problems.length === 0, message: problems.join(" | ") };
+  };
+  try {
+    return await withTimeout(body(), caseMs, "case");
+  } catch (e) {
+    return { ok: false, message: String(e?.message ?? e) };
+  } finally {
+    fail(new Error("case over"));
+    if (ws) { ws.onclose = ws.onerror = ws.onmessage = null; try { ws.close(); } catch { /* closed */ } }
+    if (child.exitCode == null && child.signalCode == null) child.kill("SIGKILL");
+    await withTimeout(exited, 5000, "chrome exit").catch(() => {});
+    await removeProfile(profile);
+  }
+}
+
 export async function run(args, { bin = args.chrome ?? findChrome() } = {}) {
   if (!bin) throw new Error("Chrome not found (set CHROME_BIN or --chrome)");
   const cases = selectCases(matrix(), args.only);
@@ -243,11 +467,20 @@ export async function run(args, { bin = args.chrome ?? findChrome() } = {}) {
   const failures = [];
   const headers = [];
   try {
+    const pad = cases.some((c) => c.harness) ? await domPad(bin, profile) : 0;
     for (const c of cases) {
       const url = caseUrl(base, c);
+      if (c.resize) {
+        // A Chrome that never opened its DevTools port (seen once in 80 runs) is started once more.
+        let verdict = await resizedCase(bin, url, c.resize, path.join(out, fileName(c)));
+        if (/^no DevTools port/.test(verdict.message)) verdict = await resizedCase(bin, url, c.resize, path.join(out, fileName(c)));
+        if (!verdict.ok) failures.push({ name: c.name, message: verdict.message });
+        console.log(`${verdict.ok ? "ok  " : "FAIL"} ${c.name}${verdict.message ? `: ${verdict.message}` : ""}`);
+        continue;
+      }
       const size = `--window-size=${c.width},${c.height}`;
       const shot = await chrome(bin, [`--screenshot=${path.join(out, fileName(c))}`, size, url], profile);
-      const dom = await chrome(bin, ["--dump-dom", size, url], profile);
+      const dom = await chrome(bin, ["--dump-dom", c.harness ? `--window-size=${c.width},${c.height + pad}` : size, url], profile);
       const verdict = dom.status === 0 ? parseVerdict(dom.stdout) : { ok: false, message: `chrome exited ${dom.status}: ${(dom.stderr || dom.error?.message || "").slice(-200)}` };
       const shotOk = shot.status === 0 && fs.existsSync(path.join(out, fileName(c)));
       const message = !shotOk ? `no screenshot (chrome exited ${shot.status})` : verdict.message;
@@ -261,7 +494,7 @@ export async function run(args, { bin = args.chrome ?? findChrome() } = {}) {
     }
   } finally {
     server.close();
-    fs.rmSync(profile, { recursive: true, force: true });
+    await removeProfile(profile);
   }
   return { cases, failures };
 }
