@@ -45,7 +45,7 @@
 [%- set resume_name = name ~ ' resume' -%]
 [%- set step_name = name ~ ' view step' -%]
 [#- The screen contract's icons: the knob draws only its own subset of mdi icons. #]
-[%- set contract_icons = {'now_playing': 'mdi:music', 'lyrics': 'mdi:book-open-variant', 'room': 'mdi:sofa', 'sound': 'mdi:speaker', 'listening': 'mdi:information', 'genres': 'mdi:palette', 'sound_map': 'mdi:home', 'rhythm': 'mdi:volume-high', 'mood': 'mdi:palette-swatch', 'evening': 'mdi:weather-night', 'vinyl': 'mdi:radio'} -%]
+[%- set contract_icons = {'now_playing': 'mdi:music', 'lyrics': 'mdi:book-open-variant', 'room': 'mdi:sofa', 'sound': 'mdi:speaker', 'listening': 'mdi:information', 'genres': 'mdi:palette', 'sound_map': 'mdi:home', 'rhythm': 'mdi:volume-high', 'mood': 'mdi:candle', 'evening': 'mdi:weather-night', 'vinyl': 'mdi:radio'} -%]
 [%- set screen_area = inputs.get('screen_area') -%]
 [%- set genre_on = (inputs.get('genre_lookup') or 'none') == 'musicbrainz' -%]
 [%- set genre_name = name ~ ' genre' -%]
@@ -56,7 +56,9 @@
 [#- SPEC-086 §2: sensor.<p>_evening's step, shared by its state and attributes (a trigger entity renders
     each from `this`, the entity before the trigger, so each repeats it). The evening is the local date
     of now − 4 h: a new one empties the tracks. A track closes on a new title or artist while playing,
-    or on idle / off, and is kept from 1 minute; paused adds nothing and closes nothing. Genres only
+    or on idle / off, and is kept from 1 minute played: a tick adds 1 minute, or only the seconds
+    since the start in the track's first minute (nothing when the tick itself opened it), so a skip
+    stays under 1; paused adds nothing and closes nothing. Genres only
     once the genre sensor names the playing album (it still holds the last album at a track change);
     energy only from a number (unknown while silent), its mean null without one. #]
 [%- set energy_src = inputs.get('energy_sensor') -%]
@@ -65,14 +67,14 @@
 {% set day = (now() - timedelta(hours=4)).strftime('%Y-%m-%d') %}
 {% set a = this.attributes if this is defined and this.attributes is defined else {} %}
 {% set same = a.get('date') == day %}
-{% set ns = namespace(tracks=(a.get('tracks') or []) if same else [], cur=a.get('current') if same and a.get('current') is mapping else none) %}
+{% set ns = namespace(tracks=(a.get('tracks') or []) if same else [], cur=a.get('current') if same and a.get('current') is mapping else none, opened=false) %}
 {% set title = state_attr(mp, 'media_title') %}{% set artist = state_attr(mp, 'media_artist') %}
 {% if ns.cur is not none and (st in ['idle', 'off'] or (st == 'playing' and (title != ns.cur.get('title') or artist != ns.cur.get('artist')))) %}
 {% set n = ns.cur.get('energy_n') or 0 %}
 {% if (ns.cur.get('minutes') or 0) >= 1 %}{% set ns.tracks = (ns.tracks + [{'start': ns.cur.get('start'), 'minutes': ns.cur.get('minutes'), 'genres': ns.cur.get('genres') or [], 'energy': ((ns.cur.get('energy_sum') or 0) / n) | round(1) if n > 0 else none}])[-60:] %}{% endif %}
 {% set ns.cur = none %}
 {% endif %}
-{% if ns.cur is none and st == 'playing' %}{% set ns.cur = {'start': now().replace(microsecond=0).isoformat(), 'title': title, 'artist': artist, 'minutes': 0, 'genres': [], 'energy_sum': 0, 'energy_n': 0} %}{% endif %}
+{% if ns.cur is none and st == 'playing' %}{% set ns.opened = true %}{% set ns.cur = {'start': now().replace(microsecond=0).isoformat(), 'title': title, 'artist': artist, 'minutes': 0, 'genres': [], 'energy_sum': 0, 'energy_n': 0} %}{% endif %}
 {% if ns.cur is not none and st == 'playing' %}
 [%- if genre_on %]
 {% set album = state_attr(mp, 'media_album_name') %}
@@ -83,7 +85,8 @@
 {% set e = states([[ energy_src | tojson ]]) | float(none) %}
 {% if e is not none %}{% set ns.cur = dict(ns.cur, energy_sum=((ns.cur.get('energy_sum') or 0) + e) | round(1), energy_n=(ns.cur.get('energy_n') or 0) + 1) %}{% endif %}
 [%- endif %]
-{% set ns.cur = dict(ns.cur, minutes=(ns.cur.get('minutes') or 0) + 1) %}
+{% set age = (now() - as_datetime(ns.cur.get('start'), now())).total_seconds() %}
+{% set ns.cur = dict(ns.cur, minutes=((ns.cur.get('minutes') or 0) + (0 if ns.opened else ((age / 60) | round(1) if age < 60 else 1))) | round(1)) %}
 {% endif %}
 {% endif %}
 [%- endset -%]

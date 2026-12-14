@@ -262,7 +262,8 @@ def test_mood_views_with_genre_lookup(tmp_path):
     assert pkg["input_boolean"]["media_screen_view_evening"]["icon"] == "mdi:weather-night"
     sensors = _sensors(pkg)
     screen = next(s for s in sensors if s["unique_id"] == "media_screen_screen")
-    assert "'id': 'mood', 'label': 'Mood', 'icon': 'mdi:palette-swatch'" in screen["attributes"]["screens"]
+    # the knob draws only components/knob/icons.yaml's icons: the contract's differs from the switch's
+    assert "'id': 'mood', 'label': 'Mood', 'icon': 'mdi:candle'" in screen["attributes"]["screens"]
     assert "'id': 'evening', 'label': 'Evening', 'icon': 'mdi:weather-night'" in screen["attributes"]["screens"]
     content = next(s for s in sensors if s["unique_id"] == "media_screen_screen_content")
     assert '"mood", "listening", "evening"' in content["attributes"]["views"]
@@ -479,3 +480,30 @@ def test_evening_keeps_at_most_60_tracks(tmp_path):
     this = _step(s, this, _at(14, 21, 3), _world(title="Next"), trigger="change")
     tracks = this.attributes["tracks"]
     assert len(tracks) == 60 and tracks[0]["minutes"] == 2 and tracks[-1]["minutes"] == 3
+
+
+def test_evening_first_minute_counts_only_the_seconds_played(tmp_path):
+    """A track counts from 1 minute played: the first tick adds only the seconds since its start."""
+    s = _evening(tmp_path)
+    at = lambda m, sec: datetime(2026, 12, 14, 20, m, sec, tzinfo=LOCAL)  # noqa: E731
+    this = _step(s, entity(), at(0, 50), _world(), trigger="change")
+    this = _step(s, this, at(1, 0), _world())
+    assert this.attributes["current"]["minutes"] == 0.2
+    this = _step(s, this, at(1, 10), _world(title="Next"), trigger="change")
+    assert this.attributes["tracks"] == [], "a skip of 20 s is not kept"
+    this = _step(s, this, at(2, 0), _world(title="Next"))
+    this = _step(s, this, at(3, 0), _world(title="Next"))
+    this = _step(s, this, at(3, 5), _world(title="Third"), trigger="change")
+    assert [t["minutes"] for t in this.attributes["tracks"]] == [1.8]
+    # opened at :50, closed two ticks later: 0.2 + 1
+    this = _step(s, entity(), at(0, 50), _world(), trigger="change")
+    this = _step(s, this, at(1, 0), _world())
+    this = _step(s, this, at(2, 0), _world())
+    this = _step(s, this, at(2, 30), _world(state="idle"), trigger="change")
+    assert [t["minutes"] for t in this.attributes["tracks"]] == [1.2]
+
+
+def test_evening_a_track_opened_by_the_tick_starts_at_zero(tmp_path):
+    s = _evening(tmp_path)
+    this = _step(s, entity(), datetime(2026, 12, 14, 20, 1, 0, tzinfo=LOCAL), _world())
+    assert this.attributes["current"]["minutes"] == 0
