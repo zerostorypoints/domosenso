@@ -215,7 +215,8 @@ the state is not 0, and once a second in state 0.
 
 - Card option `sound_modes_beat` (boolean, default false); the media screen's dashboard sets it on
   its Sound map view. With the feed's rhythm `locked`, relief's lead-level map brightens on each
-  predicted beat by at most 8 % of its range, decaying in 150 ms; `held` at half that. The measured
+  predicted beat by at most 8 % of its range, decaying in 150 ms; `held` at half that. Like the lead's glow and the hit's ringing (SPEC-083), the
+  pulse is scaled by the bass loudness: nothing at 50 dB, full at 85 dB, so quiet music leaves the relief calm. The measured
   wave (SPEC-083 Amendment 4) is unchanged: it still starts on measured bass onsets, not on beats.
 - The look's flash rule (no more than 3 a second) holds: above 180 BPM every second beat.
 

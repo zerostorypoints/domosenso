@@ -3258,14 +3258,14 @@ ${STYLE}
         scale: st.scale, loud: st.loud, bright: st.bright, dt, groups }, st.reuse);
       // The measured wave (Amendment 4): relief only, from the live feed's onsets; none without the feed.
       st.wave = relief ? this._modesWave(room, st, out, now) : null;
-      // Relief's colour over the room: the lead's glow and a hit's ringing, both as loud as the bass is.
+      // Relief's colour over the room: the lead's glow, a hit's ringing and the beat pulse (SPEC-085 §8,
+      // only when the host asks for it), all as loud as the bass is: quiet music leaves the relief calm.
       if (relief && raster.places?.[0]) {
         const loud = loudness(out.loudDb);
         raster.places[0].glow = (raster.places[0].glow ?? 0) * loud;
         if (st.wave) raster.places[0].ring = RING_LIFT * st.wave.ring * loud;
+        if (opts.beat) raster.places[0].beat = this._modesBeat(now, opts.lagMs, reduce) * loud;
       }
-      // The beat pulse (SPEC-085 §8): only on relief, only when the host asks for it.
-      if (relief && opts.beat && raster.places?.[0]) raster.places[0].beat = this._modesBeat(now, opts.lagMs, reduce);
       st.scale = raster.scale;
       st.loud = raster.loud;
       st.bright = raster.bright;
