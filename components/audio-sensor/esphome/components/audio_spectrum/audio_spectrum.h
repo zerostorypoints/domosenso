@@ -120,7 +120,9 @@ class AudioSpectrumComponent : public Component {
   uint32_t live_tsf_();
 
   // Per-stage time (cpu-load-analysis F0): the worker's cycle counts per stage, logged once a minute
-  // in us/s. Two cycle reads per stage and hop or chunk, never per sample.
+  // in us/s. Two cycle reads per stage and hop or chunk, never per sample. Wall time in cycles, like
+  // Spectrum load: a higher-priority task (the microphone's, lwIP's) preempting a stage on core 1
+  // lands in that stage.
   enum Stage : uint8_t {
     STAGE_DEC,     // decimator and its ring
     STAGE_ENV,     // octave envelopes, the sink and the decay detector
@@ -258,6 +260,7 @@ class AudioSpectrumComponent : public Component {
   uint32_t slow_frames_{0};
   uint64_t busy_us_{0};
   uint64_t stage_cycles_[STAGES]{};  // since the last slow publish
+  uint64_t radio_us_{0};             // the radio waits left out of busy_us_, since the last slow publish
   int64_t latest_grid_{-1};       // the newest frame's grid index, -1 without a clock
   bands::OnsetPeaks onset_peaks_;
   // Spectrum fine's period (fine thirds and 48 kHz thirds apart) and the octaves' fine thirds.

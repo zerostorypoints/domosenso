@@ -33,17 +33,19 @@ Their ids are guessed like the spectrum's; a board's `entities` can name them (`
 from the recorder; the numbers are recorded.
 
 `Spectrum load` now also counts the decimator, the decay envelopes and the levels, which run while
-the samples are read: it reads higher than before for the same spectrum. It leaves out the
-worker's waits for the radio, the TSF reads for the frames' headers and the ESP-NOW sends: the
-figure is the worker's own work, a few points under a figure with them. The worker logs its
+the samples are read: it reads higher than before for the same spectrum. It leaves out the radio
+calls (the TSF reads for the frames' headers and the ESP-NOW sends): a few points under a figure
+with them. The worker logs its
 stack's never-used bytes once a minute at INFO (a warning under 1 KB), and beside it each stage's
 time: `stages us/s: dec=.. env=.. lev=.. fft=.. bands=.. fft2=.. bands2=.. ons=.. frames=..
-total=..` (microseconds per second; `total` is the worker's timed time with the radio's waits).
+radio=.. total=..` (microseconds per second; `radio` the radio calls' time, `total` the worker's
+timed time with it). The stages are wall time in cycles: preemption by a higher-priority task
+lands in the stage it interrupts.
 
 The worker's work per second is lower than the first builds of this version for the same values
 (cpu-load-analysis F1-F3, F5, F7): the fine path maps only the thirds it reads, the band sums run
-in float (within 1e-5 dB of the double sums), type 1's levels in float (the same bytes but within
-1e-5 dB of a 0.5 dB step), and the envelope and levels loops are split at their 10 ms and 100 ms
+in float (within 1e-4 dB of the double sums), type 1's levels in float (the same bytes but within
+2e-5 dB of a 0.5 dB step), and the envelope and levels loops are split at their 10 ms and 100 ms
 blocks (bit-identical).
 
 New input `sensors[].live_gateway` (SPEC-084): the live-sound gateway's MAC. `domosenso add` writes

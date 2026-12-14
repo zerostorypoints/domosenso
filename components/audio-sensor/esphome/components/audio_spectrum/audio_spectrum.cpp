@@ -292,6 +292,7 @@ void AudioSpectrumComponent::process_frame_(int64_t grid) {
   this->feed_us_ = 0;
   this->lap_(STAGE_TOTAL, start_cycles);
   std::lock_guard<std::mutex> lock(this->mutex_);
+  this->radio_us_ += (uint64_t) wait;
   for (size_t s = 0; s < STAGES; s++) {
     this->stage_cycles_[s] += this->stage_work_[s];
     this->stage_work_[s] = 0;
@@ -803,6 +804,7 @@ void AudioSpectrumComponent::publish_slow_(uint32_t elapsed_ms) {
   uint32_t frames, fine_frames;
   uint64_t busy_us;
   uint64_t stages[STAGES];
+  uint64_t radio_us;
   {
     std::lock_guard<std::mutex> lock(this->mutex_);
     std::memcpy(this->slow_copy_, this->slow_ms_, sizeof(this->slow_ms_));
@@ -817,6 +819,8 @@ void AudioSpectrumComponent::publish_slow_(uint32_t elapsed_ms) {
     this->busy_us_ = 0;
     std::memcpy(stages, this->stage_cycles_, sizeof(stages));
     std::memset(this->stage_cycles_, 0, sizeof(this->stage_cycles_));
+    radio_us = this->radio_us_;
+    this->radio_us_ = 0;
   }
   // The minute's mean per third, 31.5-125 Hz octaves from the fine path's thirds (section 1a).
   double octave_ms[bands::NUM_OCTAVES] = {};
@@ -841,15 +845,19 @@ void AudioSpectrumComponent::publish_slow_(uint32_t elapsed_ms) {
   } else {
     ESP_LOGI(TAG, "Worker stack: %u bytes never used of %" PRIu32, stack_free, WORKER_STACK);
   }
-  // Each stage's time per second of the minute, for the bench (cpu-load-analysis F0). total is the
-  // worker's timed windows with the radio's waits; Spectrum load leaves those out.
+  // Each stage's time per second of the minute, for the bench (cpu-load-analysis F0). Wall time in
+  // cycles: preemption by a higher-priority task lands in the stage it interrupts. radio is the TSF
+  // reads' and ESP-NOW sends' time, which Spectrum load leaves out; total is the worker's timed
+  // windows with it.
   const double cycles_per_us = (double) esp_rom_get_cpu_ticks_per_us();
   auto us_s = [&](Stage s) {
     return (unsigned) ((double) stages[s] / cycles_per_us * 1000.0 / (double) elapsed_ms + 0.5);
   };
-  ESP_LOGI(TAG, "stages us/s: dec=%u env=%u lev=%u fft=%u bands=%u fft2=%u bands2=%u ons=%u frames=%u total=%u",
+  ESP_LOGI(TAG,
+           "stages us/s: dec=%u env=%u lev=%u fft=%u bands=%u fft2=%u bands2=%u ons=%u frames=%u radio=%u total=%u",
            us_s(STAGE_DEC), us_s(STAGE_ENV), us_s(STAGE_LEV), us_s(STAGE_FFT), us_s(STAGE_BANDS), us_s(STAGE_FFT2),
-           us_s(STAGE_BANDS2), us_s(STAGE_ONS), us_s(STAGE_FRAMES), us_s(STAGE_TOTAL));
+           us_s(STAGE_BANDS2), us_s(STAGE_ONS), us_s(STAGE_FRAMES),
+           (unsigned) ((double) radio_us * 1000.0 / (double) elapsed_ms + 0.5), us_s(STAGE_TOTAL));
   if (this->live_enabled_) {
     const uint32_t sent = this->live_sent_.exchange(0);
     const uint32_t refused = this->live_refused_.exchange(0);

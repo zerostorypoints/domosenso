@@ -45,7 +45,7 @@ existing Atom observations below do not establish performance of the PDM assembl
 | Spectrum | 31 comma-separated third-octave levels in dBFS (20 Hz to 20 kHz), as often as Spectrum rate says |
 | Spectrum rate | `eco`, `normal`, `fast` (below); `normal` after a boot and an hour after `fast` |
 | Octave 31.5 Hz to 16 kHz | ten sensors, the 1-minute Leq of each octave |
-| Spectrum load | how much of one core the spectrum worker uses, in % over each minute: its own work (FFTs, band sums, onsets, the decimator, the decay envelopes, the levels, the frames), not its waits for the radio (the TSF reads and the ESP-NOW sends); at INFO the worker also logs each stage once a minute (`stages us/s: dec=.. env=.. lev=.. fft=.. bands=.. fft2=.. bands2=.. ons=.. frames=.. total=..`, `total` with those waits) |
+| Spectrum load | how much of one core the spectrum worker uses, in % over each minute: its timed work (FFTs, band sums, onsets, the decimator, the decay envelopes, the levels, the frames) without the radio calls (TSF reads, ESP-NOW sends); at INFO the worker also logs each stage once a minute (`stages us/s: dec=.. env=.. lev=.. fft=.. bands=.. fft2=.. bands2=.. ons=.. frames=.. radio=.. total=..`, `radio` the radio calls' time, `total` with it). The stage counters are wall time in cycles, so preemption by a higher-priority task lands in the stage it interrupts |
 | Spectrum time | the frame index of the Spectrum beside it on the boards' shared clock; `unknown` without a clock (below) |
 | Onsets | the strongest hit per band since the last Spectrum, with its 10.7 ms step: `step,dB` four times (< 150 Hz, 150–800 Hz, 0.8–4 kHz, > 4 kHz) |
 | Clock | `tsf <access point BSSID>` while the board is on the shared clock, `none` otherwise (diagnostic) |
