@@ -13,9 +13,10 @@ import sys
 from dataclasses import asdict
 from types import SimpleNamespace
 
-from domosenso_cli import target_state
+from domosenso_cli import ha_version, target_state
 from domosenso_cli.deploy import (
-    PRODUCTION, Plan, apply, make_plan, plan_lines, refuse_missing, rollback as rollback_target,
+    PRODUCTION, Plan, apply, make_plan, plan_lines, refuse_missing, refuse_old_ha,
+    rollback as rollback_target,
 )
 from domosenso_cli.errors import DomosensoError
 from domosenso_cli.ha_api import HA
@@ -78,7 +79,10 @@ async def _deploy(args: argparse.Namespace, rep: Reporter) -> int:
         # (SPEC-055). A home whose inputs name no entity or action asks the target nothing more.
         wanted, unchecked = target_state.checks(home, lock)
         missing = target_state.missing(wanted, await target_state.read(ha)) if wanted else []
-        plan = make_plan(home, lock, io, await ha.call("lovelace/resources"), args.prune_resources, missing, unchecked)
+        needs, ha_unchecked = ha_version.needs(home, lock)  # SPEC-081
+        version = await ha_version.read(ha) if needs else ""
+        plan = make_plan(home, lock, io, await ha.call("lovelace/resources"), args.prune_resources, missing, unchecked,
+                         ha_version.too_old(needs, version), version, ha_unchecked)
         for line in plan_lines(plan):
             rep.line(*line)
         rep.data.append({"plan": {
@@ -86,9 +90,11 @@ async def _deploy(args: argparse.Namespace, rep: Reporter) -> int:
             "keep": plan.keep, "dirty": plan.dirty, "resources": [asdict(a) for a in plan.resources],
             "prune": plan.prune, "restart": plan.restart, "hash": plan.hash,
             "missing": [asdict(m) for m in plan.missing],
+            "requires_ha": [asdict(r) for r in plan.requires_ha],
         }})
         if args.plan:
             return rep.ok()
+        refuse_old_ha(plan)
         refuse_missing(plan)  # before the confirmation: nobody is asked to confirm a plan that cannot run
         if args.target == PRODUCTION and plan.dirty and args.allow_dirty and args.confirm is None:
             # the hash binds the exact files the human read; typing `production` is not enough

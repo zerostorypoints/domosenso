@@ -397,6 +397,24 @@ def test_update_prints_notes_and_removes_old_version_files(added, catalog, capsy
     assert (added / HA / "local.yaml").read_text() == "owned_by_home: demo\n"
 
 
+def needs_ha(version: str, ha_min: str) -> dict[str, str]:
+    return {"component.yaml": MANIFEST.format(version=version) + f'host: {{installs: [container], ha_min: "{ha_min}"}}\n'}
+
+
+def test_add_update_and_status_name_the_home_assistant_version(home, catalog, capsys):
+    """SPEC-081: said without asking Home Assistant, and by `update` only when it rises."""
+    release(catalog, "1.1.0", needs_ha("1.1.0", "2026.9"))
+    code, out = run(home, "add", "panel@1.1.0", capsys=capsys)
+    assert code == 0 and out.splitlines()[0] == "requires-ha panel 2026.9", out
+    release(catalog, "1.2.0", {**needs_ha("1.2.0", "2026.9.0"), "cards/panel-card.js": "export const v = 2;\n"})
+    code, out = run(home, "update", "panel", capsys=capsys)
+    assert code == 0 and "requires-ha" not in out, out
+    release(catalog, "1.3.0", {**needs_ha("1.3.0", "2026.12"), "cards/panel-card.js": "export const v = 3;\n"})
+    code, out = run(home, "update", "panel", capsys=capsys)
+    assert code == 0 and out.splitlines()[0] == "requires-ha panel 2026.12", out
+    assert "requires-ha 2026.12 panel" in run(home, "status", capsys=capsys)[1].splitlines()
+
+
 def test_update_to_a_given_version_and_to_the_same_one(added, catalog, capsys):
     release_110(catalog)
     code, out = run(added, "update", "panel", "--to", "1.0.0", capsys=capsys)
