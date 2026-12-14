@@ -4,6 +4,7 @@ import json
 import re
 from pathlib import Path
 
+import jinja2
 import pytest
 import yaml
 
@@ -40,6 +41,27 @@ def without_frontend_condition(package):
     for automation in package.get("automation") or []:
         if first(automation.get("conditions")):
             automation["conditions"] = automation["conditions"][1:]
+    # SPEC-083's alarm hold (macro alarm_held): with a tablet NG screen an `and` of exactly the classic
+    # `_frontend` condition and the demand's alarm; without one, the demand's alarm alone. Nothing else
+    # is folded away.
+    classic = re.compile(r"\{\{ not is_state\('input_select\.\w+_ng_\w+_frontend', 'ng'\) \}\}")
+    alarm = re.compile(r"sensor\.\w+_notice_demand")
+
+    def collapse(node):
+        if isinstance(node, dict):
+            inner = node.get("conditions")
+            if (node.get("condition") == "and" and isinstance(inner, list) and len(inner) == 2
+                    and isinstance(inner[0], dict) and set(inner[0]) == {"condition", "value_template"}
+                    and inner[0]["condition"] == "template" and classic.fullmatch(str(inner[0]["value_template"]))
+                    and isinstance(inner[1], dict) and set(inner[1]) == {"condition", "entity_id", "state"}
+                    and inner[1]["condition"] == "state" and inner[1]["state"] == "alarm"
+                    and alarm.fullmatch(str(inner[1]["entity_id"]))):
+                return collapse(inner[1])
+            return {k: collapse(v) for k, v in node.items()}
+        if isinstance(node, list):
+            return [collapse(v) for v in node]
+        return node
+    package["automation"] = collapse(package.get("automation") or [])
     return package
 
 
@@ -161,6 +183,8 @@ def test_wind_banner_present_and_bound(demo):
         assert len(banners) == 1, lang
         conditions = banners[0]["visibility"]
         assert {"condition": "state", "entity": wind, "state": "on"} in conditions
+        # Only without the notices hub: with it the awnings' own notice says so (0.43.0).
+        assert {"condition": "state", "entity": "sensor.domosenso_notices", "state": ["unknown", "unavailable"]} in conditions
         mode = [c for c in walk(conditions) if c.get("entity") == "input_select.ramka_mode"]
         assert sorted(s for c in mode for s in as_list(c["state"])) == ["ambient", "controls"]
 
@@ -229,6 +253,7 @@ def cards_of(node, kind):
     return [c for c in walk(node) if isinstance(c, dict) and c.get("type") == f"custom:{kind}"]
 
 
+HUB_KEYS = {"notices": "sensor.domosenso_notices", "notices_strings": "/local/domosenso/notices/<lang>.json"}
 CLIMATE_ON_SCREEN = [{"entity": "input_select.ramka_ambient", "state": "climate"},
                      {"entity": "binary_sensor.ramka_music_view", "state": "off"}]
 
@@ -245,7 +270,8 @@ def test_weather_banner_floats_over_the_ambient_pages_but_climate(demo):
         [card] = cards_of(dashboard, "weather-banner-card")
         assert card == {"type": "custom:weather-banner-card", "mode": "input_select.ramka_mode",
                         "modes": ["ambient"], "hide_when": CLIMATE_ON_SCREEN, "awnings": awnings,
-                        "style": "input_select.ramka_weather_banner", "seconds": "input_number.ramka_weather_banner_s"}, lang
+                        "style": "input_select.ramka_weather_banner", "seconds": "input_number.ramka_weather_banner_s",
+                        **HUB_KEYS}, lang
         [climate] = [s for s in sections(dashboard) if cards_of(s, "clock-weather-card") and
                      any(c.get("entity") == "input_select.ramka_ambient" for c in s.get("visibility", []))]
         assert [{"entity": c["entity"], "state": c["state"]} for c in climate["visibility"]] == \
@@ -270,9 +296,276 @@ def test_controls_weather_warnings_button(demo, tmp_path):
     for lang in LANGS:
         [card] = cards_of(demo[f"dashboard.{lang}.yaml"], "weather-warnings-card")
         assert card == {"type": "custom:weather-warnings-card", "mode": "input_select.ramka_mode",
-                        "modes": ["controls"], "keep": "script.ramka_show_controls"}, lang
+                        "modes": ["controls"], "keep": "script.ramka_show_controls", **HUB_KEYS}, lang
     [card] = cards_of(render(tmp_path, with_floorplan())["dashboard.en.yaml"], "weather-warnings-card")
     assert card["hide_when"] == [{"entity": "input_boolean.ramka_controls_plan", "state": "on"}]
+
+
+# ---- SPEC-083: the classic Ramka reads the notices hub ----------------------------------------
+NOTICES_CARD = {"type": "custom:notices-card", "notices": "sensor.domosenso_notices",
+                "notices_respond": "script.domosenso_notice_respond",
+                "notices_strings": "/local/domosenso/notices/<lang>.json", "surface": "ramka",
+                "mode": "input_select.ramka_mode", "keep": "script.ramka_show_controls",
+                "open": "script.ramka_notice_open", "screens": "sensor.ramka_screen", "sheets": ["warnings"]}
+
+
+def test_the_notices_card_is_in_every_dashboard_and_not_in_the_preview(demo):
+    for lang in ("en", "de", "pl"):
+        [card] = cards_of(demo[f"dashboard.{lang}.yaml"], "notices-card")
+        assert {k: v for k, v in card.items() if k != "hide_when"} == NOTICES_CARD
+        for kind in ("weather-banner-card", "weather-warnings-card"):
+            [weather] = cards_of(demo[f"dashboard.{lang}.yaml"], kind)
+            assert {k: weather[k] for k in HUB_KEYS} == HUB_KEYS
+        preview = demo[f"ramka-preview.{lang}.yaml"]
+        assert cards_of(preview, "notices-card") == []
+        assert all("notices" not in c for kind in ("weather-banner-card", "weather-warnings-card") for c in cards_of(preview, kind))
+
+
+def test_the_notices_button_hides_on_the_plan(tmp_path):
+    [card] = cards_of(render(tmp_path, with_floorplan())["dashboard.en.yaml"], "notices-card")
+    assert card["hide_when"] == [{"entity": "input_boolean.ramka_controls_plan", "state": "on"}]
+
+
+def test_notice_open_leaves_the_controls_and_shows_the_page(demo):
+    script = demo["package.yaml"]["script"]["ramka_notice_open"]
+    assert (script["mode"], script["max_exceeded"]) == ("single", "silent")
+    assert set(script["fields"]) == {"page"}
+    guard, loop = script["sequence"]
+    assert guard == {"condition": "template", "value_template":
+                     "{{ page | default('') in (state_attr('sensor.ramka_screen', 'screens') or []) | map(attribute='id') | list }}"}
+    assert loop["repeat"]["sequence"] == [
+        {"action": "timer.cancel", "target": {"entity_id": "timer.ramka_controls"}},
+        {"action": "input_boolean.turn_off", "target": {"entity_id": "input_boolean.ramka_ambient_music"}},
+        {"action": "input_select.select_option", "target": {"entity_id": "input_select.ramka_mode"}, "data": {"option": "ambient"}},
+        {"action": "script.ramka_screen_show", "data": {"screen": "{{ page }}"}}]
+    # Once more when a queued show_controls left screen_show nothing to do; never a third time.
+    [until] = loop["repeat"]["until"]
+    assert until["condition"] == "template"
+    shown = {"input_select.ramka_mode": "ambient", "input_select.ramka_ambient": "air"}
+    cases = [("air", shown, 1, "True"),
+             ("air", {**shown, "input_select.ramka_mode": "controls"}, 1, "False"),  # page already set, mode lost
+             ("air", {**shown, "input_select.ramka_ambient": "climate"}, 1, "False"),
+             ("air", {"input_select.ramka_mode": "controls"}, 2, "True"),             # never a third pass
+             ("music", {"input_select.ramka_mode": "ambient", "input_boolean.ramka_ambient_music": "on"}, 1, "True"),
+             ("music", {"input_select.ramka_mode": "ambient", "input_boolean.ramka_music_turn": "on"}, 1, "True"),
+             ("music", {"input_select.ramka_mode": "ambient", "input_select.ramka_ambient": "music"}, 1, "False"),
+             ("music", {"input_select.ramka_mode": "controls", "input_boolean.ramka_ambient_music": "on"}, 1, "False")]
+    from types import SimpleNamespace
+    for page, states, index, expected in cases:
+        got = jinja2.Environment().from_string(until["value_template"]).render(
+            page=page, repeat=SimpleNamespace(index=index), is_state=lambda e, v: states.get(e) == v).strip()
+        assert got == expected, (page, states, index)
+
+
+def test_notice_open_without_a_player_still_turns_the_music_face_off(tmp_path):
+    inputs = demo_inputs()
+    inputs.pop("media_player", None)
+    script = render(tmp_path, inputs)["package.yaml"]["script"]["ramka_notice_open"]
+    assert {"action": "input_boolean.turn_off", "target": {"entity_id": "input_boolean.ramka_ambient_music"}} \
+        in script["sequence"][1]["repeat"]["sequence"]
+
+
+def _demand(package):
+    [sensor] = [s for block in package["template"] for s in block.get("sensor", [])
+                if s.get("unique_id") == "ramka_notice_demand"]
+    return sensor
+
+
+class _HubStates:
+    """`states('id')` and `states.sensor.<object id>` (None for an entity that does not exist)."""
+
+    def __init__(self, hub_state):
+        self.hub_state = hub_state
+
+    def __call__(self, entity_id):
+        return self.hub_state if entity_id == "sensor.domosenso_notices" and self.hub_state else "unknown"
+
+    @property
+    def sensor(self):
+        from types import SimpleNamespace
+        return SimpleNamespace(domosenso_notices=SimpleNamespace(state=self.hub_state) if self.hub_state else None)
+
+
+def _value(template, notices, hub_state="3", this=None):
+    env = jinja2.Environment(extensions=["jinja2.ext.loopcontrols"])
+    hub = {("sensor.domosenso_notices", "notices"): notices}
+    extra = {} if this is None else {"this": this}
+    return env.from_string(template).render(state_attr=lambda e, a: hub.get((e, a)), states=_HubStates(hub_state),
+                                            **extra).strip()
+
+
+def test_the_demand_is_the_highest_attention_not_hidden(demo):
+    sensor = _demand(demo["package.yaml"])
+    assert (sensor["unique_id"], sensor["default_entity_id"]) == ("ramka_notice_demand", "sensor.ramka_notice_demand")
+    n = lambda attention, hidden=False: {"id": "x", "hub": {"attention": attention, "hidden": hidden}}
+    cases = [(None, "none", "0"), ([], "none", "0"), ([n("glance"), n("silent")], "none", "0"),
+             ([n("interrupt"), n("glance")], "interrupt", "1"), ([n("alarm"), n("interrupt")], "alarm", "2"),
+             ([n("alarm", hidden=True), n("interrupt")], "interrupt", "1"), ([{"id": "no hub"}, "text"], "none", "0"),
+             # the hub's attribute is not a list
+             ("alarm", "none", "0"), ({"hub": {"attention": "alarm"}}, "none", "0"),
+             # a hub block that is no mapping; hidden given as something other than true counts as shown
+             ([{"id": "x", "hub": "alarm"}], "none", "0"), ([n("alarm", hidden="yes")], "alarm", "1"),
+             ([n("interrupt", hidden=1), n("interrupt", hidden=None)], "interrupt", "2")]
+    for notices, state, count in cases:
+        assert _value(sensor["state"], notices) == state, notices
+        assert _value(sensor["attributes"]["count"], notices) == count, notices
+    assert sensor["attributes"]["component"] == "ramka"
+
+
+def test_the_demand_holds_through_a_hub_outage(demo):
+    """While the hub entity exists but is unavailable or unknown, the demand keeps its last state and
+    count (the card keeps an unacknowledged alarm on screen then); a missing hub, or a first evaluation
+    with the hub down, is none."""
+    from types import SimpleNamespace
+    sensor = _demand(demo["package.yaml"])
+    was = lambda state, count: SimpleNamespace(state=state, attributes={"count": count})
+    for down in ("unavailable", "unknown"):
+        for last, count in (("alarm", 2), ("interrupt", 1), ("none", 0)):
+            assert _value(sensor["state"], None, down, was(last, count)) == last, (down, last)
+            assert _value(sensor["attributes"]["count"], None, down, was(last, count)) == str(count), (down, last)
+        # the first evaluation: no previous state of its own
+        assert _value(sensor["state"], None, down, was("unknown", None)) == "none"
+        assert _value(sensor["attributes"]["count"], None, down, was("unknown", None)) == "0"
+        assert _value(sensor["state"], None, down) == "none"
+    # no hub entity at all: none, whatever it said before
+    assert _value(sensor["state"], None, None, was("alarm", 2)) == "none"
+    assert _value(sensor["attributes"]["count"], None, None, was("alarm", 2)) == "0"
+    # the hub back: computed again
+    assert _value(sensor["state"], [], "0", was("alarm", 2)) == "none"
+
+
+def _wake_condition(template, old, new, held=60):
+    """The wake's rise condition against fake trigger states: (state, count) or None. `held`: seconds the
+    old state had lasted when the new one came (its last_changed that long before the new one's)."""
+    from datetime import datetime, timedelta, timezone
+    from types import SimpleNamespace
+    at = datetime(2026, 12, 11, 9, 0, tzinfo=timezone.utc)
+    as_state = lambda v, changed: None if v is None else SimpleNamespace(state=v[0], attributes={"count": v[1]}, last_changed=changed)
+    trigger = SimpleNamespace(from_state=as_state(old, at - timedelta(seconds=held)), to_state=as_state(new, at))
+    return jinja2.Environment().from_string(template).render(trigger=trigger).strip()
+
+
+def test_the_wake_lights_a_dark_screen_on_a_rise_only(demo):
+    automations = {a["id"]: a for a in demo["package.yaml"]["automation"]}
+    wake = automations["ramka_notice_wake"]
+    assert wake["mode"] == "restart"
+    assert wake["triggers"] == [
+        {"trigger": "state", "entity_id": "sensor.ramka_notice_demand", "to": ["interrupt", "alarm"]},
+        {"trigger": "state", "entity_id": "sensor.ramka_notice_demand", "attribute": "count"}]
+    [rise] = wake["conditions"]
+    assert rise["condition"] == "template"
+    cases = [(("none", 0), ("interrupt", 1), "True"), (("interrupt", 1), ("alarm", 2), "True"),
+             (("none", 0), ("alarm", 1), "True"), (("interrupt", 1), ("interrupt", 2), "True"),
+             (("alarm", 2), ("interrupt", 1), "False"), (("interrupt", 2), ("interrupt", 1), "False"),
+             (("alarm", 1), ("alarm", 1), "False"), (("interrupt", 1), ("none", 0), "False"),
+             (None, ("alarm", 1), "False"), (("unknown", None), ("interrupt", 1), "False"),
+             (("unavailable", None), ("alarm", 1), "False")]
+    for old, new, expected in cases:
+        assert _wake_condition(rise["value_template"], old, new) == expected, (old, new)
+
+
+def test_a_template_reload_wakes_nothing(demo):
+    """A template reload re-creates the demand: it reads none for a moment, then rises again. A rise or a
+    count's growth from none counts only when none had lasted NOTICE_SETTLED_S (10 s); from interrupt
+    nothing changes."""
+    [rise] = {a["id"]: a for a in demo["package.yaml"]["automation"]}["ramka_notice_wake"]["conditions"]
+    template = rise["value_template"]
+    for new in (("interrupt", 1), ("alarm", 1), ("alarm", 2)):
+        assert _wake_condition(template, ("none", 0), new, held=1) == "False", new
+        assert _wake_condition(template, ("none", 0), new, held=9.9) == "False", new
+        assert _wake_condition(template, ("none", 0), new, held=10) == "True", new
+        assert _wake_condition(template, ("none", 0), new, held=3600) == "True", new
+    # Not from none: a rise or a further notice wakes however short the state before it lasted.
+    assert _wake_condition(template, ("interrupt", 1), ("alarm", 2), held=1) == "True"
+    assert _wake_condition(template, ("interrupt", 1), ("interrupt", 2), held=0) == "True"
+    src = (COMP / "templates/package.yaml.j2").read_text(encoding="utf-8")
+    assert re.search(r"\[%- set NOTICE_SETTLED_S = 10 -%\]", src)
+    assert src.count("set NOTICE_SETTLED_S") == 1
+    assert "total_seconds() >= [[ NOTICE_SETTLED_S ]]" in src
+
+
+def test_the_wake_sleeps_again_with_presence_offs_own_steps(demo):
+    automations = {a["id"]: a for a in demo["package.yaml"]["automation"]}
+    wake, off = automations["ramka_notice_wake"], automations["ramka_presence_off"]
+    actions = wake["actions"]
+    assert actions[0] == {"if": [{"condition": "state", "entity_id": "input_select.ramka_mode", "state": "off"}],
+                          "then": [{"action": "input_select.select_option", "target": {"entity_id": "input_select.ramka_mode"},
+                                    "data": {"option": "ambient"}}]}
+    assert actions[1] == {"action": "script.ramka_screen_on", "continue_on_error": True}
+    radar = demo_inputs()["radar"]["presence"]
+    assert actions[2] == {"wait_for_trigger": [{"trigger": "state", "entity_id": radar, "to": "on"}],
+                          "timeout": {"seconds": "{{ states('input_number.ramka_off_delay_s') | int(300) }}"},
+                          "continue_on_timeout": True}
+    # presence_off's conditions and steps: not off, not an alarm, nobody. The differences: the radar
+    # condition carries presence_off's trigger `for` (nobody since before the wake), and a radar that is
+    # unavailable or unknown counts as nobody (else the woken screen stays lit until the radar returns).
+    # Then never on the controls.
+    not_off, hold, nobody, controls = actions[3:7]
+    assert [not_off, hold] == off["conditions"][:2]
+    assert nobody["condition"] == "or"
+    radar_off, radar_down = nobody["conditions"]
+    assert {k: v for k, v in radar_off.items() if k != "for"} == off["conditions"][2]
+    assert radar_off["for"] == off["triggers"][0]["for"]
+    assert radar_down == {"condition": "state", "entity_id": radar, "state": ["unavailable", "unknown"]}
+    assert controls == {"condition": "not", "conditions": [
+        {"condition": "state", "entity_id": "input_select.ramka_mode", "state": "controls"}]}
+    assert actions[7:] == off["actions"]
+    assert off["actions"][-1] == {"action": "script.ramka_screen_off"}
+
+
+def test_presence_off_waits_for_an_alarm_and_for_nobody(demo):
+    off = {a["id"]: a for a in demo["package.yaml"]["automation"]}["ramka_presence_off"]
+    radar = demo_inputs()["radar"]["presence"]
+    delay = {"seconds": "{{ states('input_number.ramka_off_delay_s') | int(300) }}"}
+    assert off["triggers"] == [{"trigger": "state", "entity_id": radar, "to": "off", "for": delay},
+                               {"trigger": "state", "entity_id": "sensor.ramka_notice_demand", "from": "alarm", "for": delay}]
+    assert off["conditions"] == [
+        {"condition": "not", "conditions": [{"condition": "state", "entity_id": "input_select.ramka_mode", "state": "off"}]},
+        {"condition": "not", "conditions": [{"condition": "state", "entity_id": "sensor.ramka_notice_demand", "state": "alarm"}]},
+        {"condition": "state", "entity_id": radar, "state": "off"}]
+
+
+def test_reconcile_after_start_wakes_for_an_alarm(demo):
+    """An alarm that rose across the restart is no rise for the wake: the start wakes the screen for it
+    as for someone present, with the same retry, skips the absence wait, and does not sleep under it."""
+    reconcile = {a["id"]: a for a in demo["package.yaml"]["automation"]}["ramka_reconcile_after_start"]
+    presence = demo_inputs()["radar"]["presence"]
+    someone_or_alarm = {"condition": "or", "conditions": [
+        {"condition": "state", "entity_id": presence, "state": "on"}, {"condition": "state", "entity_id": "sensor.ramka_notice_demand", "state": "alarm"}] }
+    no_alarm = {"condition": "not", "conditions": [{"condition": "state", "entity_id": "sensor.ramka_notice_demand", "state": "alarm"}]}
+    _, absence_wait, choose = reconcile["actions"]
+    assert absence_wait["if"] == [{"condition": "state", "entity_id": presence, "state": "off"}, no_alarm]
+    wake, sleep = choose["choose"]
+    assert wake["conditions"] == [someone_or_alarm]
+    [retry] = [n["repeat"] for n in wake["sequence"] if "repeat" in n]
+    assert retry["sequence"][0]["if"] == [someone_or_alarm]
+    assert wake["sequence"][-1]["if"] == [{"condition": "template", "value_template": "{{ not screen_policy_delivered }}"},
+                                          someone_or_alarm]
+    assert sleep["sequence"][1] == no_alarm
+    assert sleep["sequence"][-1] == {"action": "script.ramka_screen_off"}
+
+
+def test_under_ng_an_alarm_holds_nothing_and_the_wake_is_classic_only(tmp_path):
+    """The raw render with the demo's tablet NG screen: the wake starts with the `_frontend` condition, and
+    each alarm hold is an `and` of that condition and the demand's alarm, so under NG none holds."""
+    out = tmp_path / "raw"
+    dr.render_component(COMP, demo_inputs(), out)
+    pkg = yaml.safe_load((out / "package.yaml").read_text(encoding="utf-8"))
+    automations = {a["id"]: a for a in pkg["automation"]}
+    classic = {"condition": "template", "value_template": "{{ not is_state('input_select.ramka_ng_wall_frontend', 'ng') }}"}
+    hold = {"condition": "not", "conditions": [{"condition": "and", "conditions": [
+        classic, {"condition": "state", "entity_id": "sensor.ramka_notice_demand", "state": "alarm"}]}]}
+    wake = automations["ramka_notice_wake"]
+    assert wake["conditions"][0] == classic
+    assert automations["ramka_presence_off"]["conditions"][1] == hold
+    assert wake["actions"][4] == hold
+    reconcile = automations["ramka_reconcile_after_start"]["actions"]
+    assert reconcile[1]["if"][1] == hold
+    start_wake, nobody = reconcile[2]["choose"]
+    assert start_wake["conditions"][0]["conditions"][1] == hold["conditions"][0]
+    assert nobody["sequence"][1] == hold
+    assert pkg["script"]["ramka_notice_open"]["sequence"][0] == classic
+
 
 
 def test_climate_weather_widget_carries_the_warning_line(demo):
@@ -4252,6 +4545,7 @@ def test_music_translations_complete():
 
 PREVIEW_VIEWS = ["climate", "air", "plants", "photos", "status", "calendar", "controls", "music"]
 VIEWPORT = "100dvh - var(--kiosk-header-height, var(--header-height, 0px))"
+ZONE = "var(--ramka-zone-h, 0px)"
 
 
 def ramka_screens(dashboard) -> dict[str, list]:
@@ -4273,9 +4567,14 @@ def ramka_screens(dashboard) -> dict[str, list]:
 def framed(section, height=720):
     """A Ramka section as the preview shows it: no visibility, heights from the frame, the photo
     layer contained instead of switched by show_when, and no live rotation for air or status details."""
-    text = json.dumps({k: v for k, v in section.items() if k != "visibility"}).replace(VIEWPORT, f"{height}px")
-    section = json.loads(text)
+    text = json.dumps({k: v for k, v in section.items() if k != "visibility"})
+    # Climate shares the zone between its rooms and its charts, half each.
+    text = text.replace(f"{VIEWPORT} - {ZONE} / 2", f"{height}px").replace(f"248px - {ZONE} / 2", "248px")
+    text = text.replace(f"{VIEWPORT} - {ZONE}", f"{height}px")
+    section = json.loads(text.replace(VIEWPORT, f"{height}px"))
     for card in section["cards"]:
+        # The ambient top zone (SPEC-083) is the dashboard's: the preview's frames have none.
+        card.pop("zone_title", None)
         if card.get("type") == "custom:photo-frame-card":
             del card["show_when"]
             card["contained"] = True
@@ -4679,16 +4978,18 @@ def test_reconcile_after_start_wakes_or_sleeps_the_restored_frame(demo):
 
     wake, sleep = choose["choose"]
     on, off = automation(package, "presence_on"), automation(package, "presence_off")
-    assert {"condition": "state", "entity_id": presence, "state": "on"} in wake["conditions"]
-    assert wake["conditions"] == [{"condition": "state", "entity_id": presence, "state": "on"}]
+    # SPEC-083: someone present, or a notice at attention alarm (test_reconcile_after_start_wakes_for_an_alarm)
+    assert wake["conditions"] == [{"condition": "or", "conditions": [
+        {"condition": "state", "entity_id": presence, "state": "on"}, off["conditions"][1]["conditions"][0]]}]
     resume = wake["sequence"][0]
     assert resume["if"] == on["conditions"], "only an off view switches to ambient"
     assert resume["then"] == on["actions"][:-1], "preserve controls/calendar when already active"
     assert any(n.get("action") == on["actions"][-1]["action"] for n in walk(wake["sequence"])), "always repair the Android screen policy"
 
-    held, *actions = sleep["sequence"]
+    held, alarm, *actions = sleep["sequence"]
+    assert alarm == off["conditions"][1], "SPEC-083: not under a notice at attention alarm (presence_off's hold)"
     assert sleep["conditions"] == [{"condition": "state", "entity_id": presence, "state": "off"}]
-    assert absence_wait["if"] == sleep["conditions"]
+    assert absence_wait["if"] == [*sleep["conditions"], off["conditions"][1]], "SPEC-083: not under an alarm"
     assert absence_wait["then"][0]["timeout"] == off["triggers"][0]["for"], "off_delay_s, counted from the start"
     assert held == {"condition": "state", "entity_id": presence, "state": "off", "for": off["triggers"][0]["for"]}
     assert actions == off["actions"], "an off helper does not prove the physical screen is asleep"
@@ -4700,15 +5001,19 @@ def test_start_wakes_present_room_despite_restored_lit_mode(demo, restored_mode)
     presence = demo_inputs()["radar"]["presence"]
     wake = automation(demo["package.yaml"], "reconcile_after_start")["actions"][-1]["choose"][0]
     states = {presence: "on", "input_select.ramka_mode": restored_mode}
-    assert all(states[c["entity_id"]] == c["state"] for c in wake["conditions"])
+    [either] = wake["conditions"]
+    assert either["condition"] == "or" and any(states.get(c["entity_id"]) == c["state"] for c in either["conditions"])
     assert any(s.get("action") == "script.ramka_screen_on" for s in walk(wake["sequence"]))
 
 
 def test_start_sleeps_absent_room_despite_restored_off_mode(demo):
     """A restored off helper does not prove that Android's actual screen is asleep."""
     sleep = automation(demo["package.yaml"], "reconcile_after_start")["actions"][-1]["choose"][1]
-    held, *actuation = sleep["sequence"]
+    held, alarm, *actuation = sleep["sequence"]
     assert held["state"] == "off" and "for" in held
+    # SPEC-083: only a notice at attention alarm holds the screen; never the restored mode.
+    assert alarm == {"condition": "not", "conditions": [
+        {"condition": "state", "entity_id": "sensor.ramka_notice_demand", "state": "alarm"}]}
     assert not any("condition" in step for step in actuation)
     assert actuation[-1]["action"] == "script.ramka_screen_off"
 
@@ -5756,3 +6061,64 @@ def test_screen_client_automations_are_listed_as_provided():
     provides = yaml.safe_load((COMP / "component.yaml").read_text(encoding="utf-8"))["provides"]
     for name in ("screen_client_probe", "screen_client_recover", "screen_client_back", "screen_client_failed"):
         assert name in provides["automations"]
+
+
+# ---- SPEC-083: the ambient top zone ----------------------------------------------------------------------
+
+def test_ambient_screens_give_the_zone_its_height_and_the_calendar_keeps_its_own(demo):
+    """Each ambient screen's one flexible card gives up --ramka-zone-h (48 px while the mode is ambient,
+    absent otherwise); the calendar, whose mode has no zone, keeps its height."""
+    screens = ramka_screens(demo["dashboard.en.yaml"])
+    flexible = {
+        "music": ("now-playing-card", "272px"), "air": ("air-card", "272px"),
+        "plants": ("plants-card", "16px"), "status": ("status-card", "16px"),
+    }
+    for screen, (kind, rest) in flexible.items():
+        heights = [c["height"] for s in screens[screen] for c in cards_of(s, kind)]
+        assert heights == [f"calc({VIEWPORT} - {ZONE} - {rest})"], screen
+    # Climate shares it: the rooms and the two charts each give up half (24 px), the clock keeps its rows.
+    [rooms] = [c for s in screens["climate"] for c in cards_of(s, "rooms-card")]
+    assert rooms["height"] == f"calc({VIEWPORT} - {ZONE} / 2 - 464px)"
+    charts = [c for s in screens["climate"] for c in cards_of(s, "line-style-card")]
+    assert [c["height"] for c in charts] == [f"calc(248px - {ZONE} / 2)"] * 2
+    assert all(c["grid_options"] == {"columns": 18, "rows": "auto"} and c["card"]["grid_options"]["rows"] == 4 for c in charts)
+    [clock] = [c for s in screens["climate"] for c in cards_of(s, "clock-weather-card")]
+    assert clock["grid_options"]["rows"] == 3 and "height" not in clock
+    [agenda] = [c for s in screens["calendar"] for c in cards_of(s, "agenda-card")]
+    assert agenda["height"] == f"calc({VIEWPORT} - 16px)"
+    # Every other height on the dashboard is the calendar's or an ambient screen's flexible card.
+    text = json.dumps(demo["dashboard.en.yaml"])
+    assert text.count(ZONE) == len(flexible) + 3
+
+
+def test_the_gestures_card_makes_the_zone_while_the_mode_is_ambient(demo):
+    [corner] = cards_of(demo["dashboard.en.yaml"], "corner-taps-card")
+    assert corner["zone"] == {"entity": "input_select.ramka_mode", "states": ["ambient"]}
+    assert corner["padding"] == 8
+
+
+def test_the_ambient_screens_publish_their_titles(demo, tmp_path):
+    """Climate: the date (the top clock card only, not the music screen's); Plants: its page name; Air:
+    the room's label, when one is configured, also for a single room."""
+    t = translations("en")
+    screens = ramka_screens(demo["dashboard.en.yaml"])
+    [top] = cards_of(screens["climate"][0], "clock-weather-card")
+    assert top["zone_title"] is True
+    assert all("zone_title" not in c for s in screens["music"] for c in cards_of(s, "clock-weather-card"))
+    [plants] = [c for s in screens["plants"] for c in cards_of(s, "plants-card")]
+    assert plants["zone_title"] == t["ui.settings.pages.plants"]
+    assert all("zone_title" not in c for s in screens["air"] for c in cards_of(s, "air-card")), "the demo's one room has no label"
+    labelled = demo_inputs()
+    labelled["air"] = {**labelled["air"], "label": "Dining"}
+    [air] = cards_of(render(tmp_path, labelled)["dashboard.en.yaml"], "air-card")
+    assert air["zone_title"] == "Dining" and "title" not in air
+    rooms = demo_inputs()
+    rooms["air"] = [{**rooms["air"], "label": "Dining"}, {"co2": "sensor.office_co2", "label": "Office"}]
+    many = cards_of(render(tmp_path / "many", rooms)["dashboard.en.yaml"], "air-card")
+    assert [(c["title"], c["zone_title"]) for c in many] == [("Dining", "Dining"), ("Office", "Office")]
+
+
+def test_the_preview_has_no_zone(preview):
+    for lang in LANGS:
+        text = json.dumps(preview[f"ramka-preview.{lang}.yaml"])
+        assert "ramka-zone" not in text and "zone_title" not in text and '"zone"' not in text, lang

@@ -9,7 +9,7 @@
     "id": {"$ref": "#/$defs/notice_id"},
     "occurrence": {"type": ["string", "null"], "maxLength": 100},
     "revision": {"type": "integer", "minimum": 1},
-    "response": {"enum": ["presented", "acknowledge", "snooze", "dismiss", "useful", "not_useful", "wrong", "mute", "answer"]},
+    "response": {"enum": ["presented", "acknowledge", "snooze", "dismiss", "useful", "not_useful", "wrong", "mute", "answer", "restore"]},
     "value": {"type": "string", "maxLength": 200},
     "until": {"$ref": "#/$defs/timestamp"},
     "surface": {"type": "string", "minLength": 1, "maxLength": 100},

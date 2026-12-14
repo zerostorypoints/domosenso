@@ -79,6 +79,41 @@ test('native host before connection never unlocks or claims; dismiss dispatches 
  x.controller.dismiss('subject','run');assert.deepEqual(detail,{subjectId:'subject',runId:'run'});
  assert.equal(x.calls.some(r=>r.type.endsWith('_acknowledge')),false);
 });
+test('0.42.1: a dismissed run stops ringing here at once; a frame host is asked again a second later',async t=>{
+ const x=setup(t,{timer:finished(),host:true});await flush();const run=x.controller.samples.get('timer.demo').timer;
+ assert.equal(x.controller.ringing(run),true);x.win.CustomEvent=class extends Event{constructor(type,{detail}){super(type);this.detail=detail;}};
+ x.controller.dismiss('subject','run');assert.equal(x.controller.ringing(run),false);
+ const before=x.calls.length;await x.advance(999);assert.equal(x.calls.length,before);
+ await x.advance(1);assert.equal(x.calls.length,before+1);assert.match(x.calls.at(-1).type,/_snapshot$/);
+ assert.equal(x.controller.ringing(x.controller.samples.get('timer.demo').timer),false,'the same run stays off');
+ x.setTimer(finished({runId:'later',stateRevision:'later'}));x.controller.refresh();await flush();
+ assert.equal(x.controller.ringing(x.controller.samples.get('timer.demo').timer),true,'a later run rings');
+ assert.equal(x.controller.dismissed.size,0);
+});
+test('0.42.1: a refused browser acknowledgement lets the run ring again; detach drops the follow-up',async t=>{
+ const x=setup(t,{timer:finished(),handler:r=>{if(r.type.endsWith('_acknowledge'))throw Error('refused');return snapshot(finished());}});await flush();
+ const run=x.controller.samples.get('timer.demo').timer;
+ x.controller.dismiss('subject','run');assert.equal(x.controller.ringing(run),false);
+ await flush();assert.equal(x.controller.ringing(x.controller.samples.get('timer.demo').timer),true);
+ const y=setup(t,{timer:finished(),host:true});await flush();y.win.CustomEvent=class extends Event{constructor(type,{detail}){super(type);this.detail=detail;}};y.controller.dismiss('subject','run');
+ y.controller.disconnect();assert.equal(y.jobs.size,0);
+});
+test('0.42.1: a run turned off by one controller is off for another on the same page, and back if refused',async t=>{
+ let refuse=false;const handler=r=>{if(r.type.endsWith('_acknowledge')&&refuse)throw Error('refused');return snapshot(finished());};
+ const x=setup(t,{timer:finished(),handler});await flush();
+ let changes=0;const tile=new TimerBrowser({quiet:true,window:x.win,document:x.doc,sound:x.sound,onChange:()=>changes++,
+   setInterval:()=>0,clearInterval:()=>{},setTimeout:()=>0,clearTimeout:()=>{}});
+ tile.configure(['timer.demo']);tile.connect();tile.updateHass(x.hass);t.after(()=>tile.disconnect());await flush();
+ const run=tile.samples.get('timer.demo').timer;assert.equal(tile.ringing(run),true);
+ const before=changes;x.controller.dismiss('subject','run');
+ assert.equal(tile.ringing(run),false);assert.ok(changes>before,'the other card is told to draw again');
+ await flush();assert.equal(tile.ringing(tile.samples.get('timer.demo').timer),false);
+ x.setTimer(finished({runId:'second',stateRevision:'second'}));
+ refuse=true;const next=finished({runId:'second',stateRevision:'second'});
+ x.controller.samples.set('timer.demo',{...x.controller.samples.get('timer.demo'),timer:next});tile.samples.set('timer.demo',{...tile.samples.get('timer.demo'),timer:next});
+ x.controller.dismiss('subject','second');assert.equal(tile.ringing(next),false);
+ await flush();assert.equal(tile.ringing(next),true);assert.equal(x.controller.ringing(next),true);
+});
 test('old-run dismissal acknowledges only old run and never cancels the replacement',async t=>{
  const x=setup(t,{timer:finished()});await flush();await x.controller.enableSound();await flush();
  x.controller.dismiss('subject','run');x.setTimer(fact({runId:'new-run',stateRevision:'new-rev'}));await flush();x.controller.refresh();await flush();

@@ -5,7 +5,14 @@
    "page": true
   },
   "awnings": {
-   "notices": [],
+   "notices": [
+    {
+     "class": "condition",
+     "id": "awnings.wind",
+     "revision": 1,
+     "stability": "experimental"
+    }
+   ],
    "page": true
   },
   "backup": {
@@ -155,7 +162,7 @@
     {
      "class": "condition",
      "id": "weather.warning",
-     "revision": 1,
+     "revision": 2,
      "stability": "experimental"
     },
     {

@@ -1,10 +1,15 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import './testing/dom-env.mjs';
-import {weatherBanner, styleOf, secondsOf, STYLES, forgetBanner} from './weather-banner-card.js';
+import {weatherBanner, bannerTop, styleOf, secondsOf, STYLES, forgetBanner} from './weather-banner-card.js';
+import {setZone, zoneLeftHeld} from './lib/ramka-zone.js';
 import {beforeEach} from 'node:test';
 beforeEach(() => forgetBanner());
 import {hass as base, NOW, THUNDER, WIND} from './testing/weather-fixtures.mjs';
+import {clearStrings, loadStrings} from './lib/notices.js';
+import {HUB, CO2, RED, STRINGS, stubFetch} from './testing/notices-fixtures.mjs';
+// CO₂ raised to interrupt: the notice banner, full width at the top.
+const CO2_BANNER = {...CO2, attention: 'interrupt', hub: {...CO2.hub, attention: 'interrupt'}};
 
 const MODE = 'input_select.ramka_mode';
 const AMBIENT = 'input_select.ramka_ambient';
@@ -190,4 +195,164 @@ test('in a preview frame the banner stays in the frame (its fixed position is he
   assert.equal(el.layer, el.shadowRoot);
   assert.equal(el.shadowRoot.querySelector('.banner').hidden, false);
   assert.equal([...document.body.children].some(e => e !== frame && e.shadowRoot?.querySelector('.banner')), false);
+});
+
+const HUBBED = {...config, notices: HUB, notices_strings: '/local/domosenso/notices/<lang>.json'};
+const withHub = (notices, rest = {}) => {
+  const h = hass(rest);
+  h.states[HUB] = {state: String(notices.length), attributes: {kinds_index: 7, notices}};
+  return h;
+};
+const strings = async (files) => { clearStrings(); const back = stubFetch(files); await loadStrings('/local/domosenso/notices/en.json', 7); back(); };
+
+test('while the strings load the weather cards are as today', () => {
+  clearStrings();
+  assert.ok(weatherBanner(withHub([RED]), HUBBED));
+  assert.equal(bannerTop(withHub([RED]), HUBBED), 16);
+});
+
+test('replaced: with weather in the hub\'s strings the banner draws nothing', async () => {
+  await strings(STRINGS);
+  assert.equal(weatherBanner(withHub([]), HUBBED), null);
+  assert.ok(weatherBanner(withHub([]), config));            // without the key: as today
+});
+
+// SPEC-083, the ambient top zone: in the zone the banner (legacy or beside) sits in its left half, 4 px from
+// the top, 40 px high, and the zone's quiet title gives way to it; under the notice banner it is simply
+// covered. Without the zone (no Ramka gestures card, the preview's frames) it stays at 16 px as before.
+test('beside: it stays; at 16 px without the zone, 4 px in it, whatever the notices show', async () => {
+  await strings({en: {'climate-air': STRINGS.en['climate-air']}});
+  setZone(false);
+  assert.ok(weatherBanner(withHub([CO2]), HUBBED));
+  for (const h of [withHub([]), withHub([CO2]), withHub([RED, CO2])]) assert.equal(bannerTop(h, HUBBED), 16);
+  setZone(true);
+  try {
+    for (const h of [withHub([]), withHub([CO2]), withHub([RED, CO2])]) assert.equal(bannerTop(h, HUBBED), 4);
+    assert.equal(bannerTop(withHub([CO2]), config), 4, 'legacy in the zone');
+  } finally { setZone(false); }
+});
+
+test('in the zone the banner is 40 px high in its left half and holds it; out of it as before', async (t) => {
+  clearStrings();
+  t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: NOW});
+  setZone(false);
+  const el = document.createElement('weather-banner-card');
+  el.setConfig(config);
+  document.body.append(el);
+  t.after(() => { el.remove(); setZone(false); });
+  el.hass = hass({warnings: [THUNDER]});
+  const host = el.layer.host;
+  const css = el.layer.querySelector('style').textContent.replace(/\s+/g, ' ');
+  assert.equal(el.layer.querySelector('.banner').hidden, false);
+  assert.deepEqual([host.style.top, host.hasAttribute('data-zone'), zoneLeftHeld()], ['16px', false, false]);
+  setZone(true);
+  assert.deepEqual([host.style.top, host.hasAttribute('data-zone'), zoneLeftHeld()], ['calc(var(--ramka-zone-y, 0px) + 4px)', true, true]);
+  // After the zone's title, in what is left of the half, never narrower than its icon.
+  assert.ok(css.includes(':host([data-zone]){left:calc(var(--ramka-zone-title-end,var(--ramka-zone-x,0px)) + 16px);min-width:64px;'), css);
+  assert.ok(css.includes('max-width:calc(var(--ramka-zone-x,0px) + var(--ramka-zone-w,100vw) / 2 - var(--ramka-zone-title-end,var(--ramka-zone-x,0px)) - 32px)'), css);
+  assert.ok(css.includes(':host([data-zone]) .banner{height:40px;box-sizing:border-box;padding:0 16px;font-size:20px}'), css);
+  // Under a notice banner it hides, keeping its place in the half.
+  const {coverZone} = await import('./lib/ramka-zone.js');
+  const notices = {};
+  coverZone(notices, true);
+  assert.deepEqual([host.style.visibility, zoneLeftHeld()], ['hidden', true]);
+  coverZone(notices, false);
+  assert.equal(host.style.visibility, '');
+  el.hass = hass({warnings: [THUNDER], mode: 'controls'});
+  assert.equal(zoneLeftHeld(), false, 'not shown: the whole half is the title\'s');
+  el.hass = hass({warnings: [THUNDER]});
+  assert.equal(zoneLeftHeld(), true);
+  el.remove();
+  assert.equal(zoneLeftHeld(), false, 'gone: let go');
+});
+
+test('the card sets its top from the zone, and redraws when the strings arrive', async () => {
+  clearStrings();
+  const back = stubFetch(STRINGS);
+  const el = document.createElement('weather-banner-card');
+  el.setConfig(HUBBED);
+  document.body.append(el);
+  el.hass = withHub([CO2_BANNER], {warnings: [THUNDER]});
+  const host = el.layer.host;
+  assert.equal(host.style.top, '16px');   // the strings not loaded yet: legacy
+  await loadStrings('/local/domosenso/notices/en.json', 7);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(el.layer.querySelector('.banner').hidden, true, 'replaced once the strings arrive');
+  back();
+  el.remove();
+});
+
+const AIR_ONLY = {en: {'climate-air': STRINGS.en['climate-air']}};
+
+test('replaced: the banner is hidden, its timer cleared, and the message clock keeps running', async (t) => {
+  await strings(AIR_ONLY);
+  t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: NOW});
+  const el = document.createElement('weather-banner-card');
+  el.setConfig(HUBBED);
+  document.body.append(el);
+  t.after(() => el.remove());
+  const banner = () => el.layer.querySelector('.banner');
+  const h = () => withHub([], {seconds: '10', warnings: [THUNDER]});
+  el.hass = h();
+  assert.equal(banner().hidden, false);
+  assert.equal(banner().classList.contains('compact'), false);
+  t.mock.timers.tick(5000);
+  await strings(STRINGS);
+  el.hass = h();
+  assert.equal(banner().hidden, true);
+  assert.equal(el._timer, null);
+  t.mock.timers.tick(4000);
+  await strings(AIR_ONLY);
+  el.hass = h();
+  assert.equal(banner().hidden, false);
+  assert.equal(banner().classList.contains('compact'), false, 'still inside the original 10 s');
+  t.mock.timers.tick(1500);
+  el.hass = h();
+  assert.equal(banner().classList.contains('compact'), true, 'the clock was not restarted');
+});
+
+test('legacy on the card: a failed load, a bad kinds_index, no hub entity, and replaced back to legacy', async (t) => {
+  t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: NOW});
+  const el = document.createElement('weather-banner-card');
+  el.setConfig(HUBBED);
+  document.body.append(el);
+  t.after(() => el.remove());
+  const banner = () => el.layer.querySelector('.banner');
+  const top = () => el.layer.host.style.top;
+  const h = (rest = {}) => withHub([CO2], {warnings: [THUNDER], ...rest});
+  clearStrings();                                  // never loaded
+  el.hass = h();
+  assert.deepEqual([banner().hidden, top()], [false, '16px']);
+  const back = stubFetch({});                       // the load fails
+  await loadStrings('/local/domosenso/notices/en.json', 7);
+  back();
+  el.hass = h();
+  assert.deepEqual([banner().hidden, top()], [false, '16px']);
+  await strings(STRINGS);
+  const bad = h();
+  bad.states[HUB].attributes.kinds_index = 'x';
+  el.hass = bad;
+  assert.deepEqual([banner().hidden, top()], [false, '16px'], 'non-numeric kinds_index');
+  const none = h();
+  delete none.states[HUB];
+  el.hass = none;
+  assert.deepEqual([banner().hidden, top()], [false, '16px'], 'no hub entity');
+  el.hass = h();
+  assert.equal(banner().hidden, true, 'replaced');
+  clearStrings();
+  el.hass = bad;
+  assert.deepEqual([banner().hidden, top()], [false, '16px'], 'back to legacy');
+});
+
+test('a setConfig that drops notices keeps the top: the zone decides it, not the notices', async () => {
+  await strings(AIR_ONLY);
+  setZone(false);
+  const el = document.createElement('weather-banner-card');
+  el.setConfig(HUBBED);
+  document.body.append(el);
+  el.hass = withHub([CO2_BANNER]);
+  assert.equal(el.layer.host.style.top, '16px');
+  el.setConfig(config);
+  assert.equal(el.layer.host.style.top, '16px');
+  el.remove();
 });

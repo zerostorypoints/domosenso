@@ -2,6 +2,237 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.43.0 (2026-12-14): the awnings' wind message is a notice, not a row
+
+With `wind_sensor` set, the dashboard added a heading row ("Wind: awnings rolled in") above every
+ambient page and the controls while the sensor was on. The pages are laid out to fill the screen, so
+that row pushed the bottom of each page off it (64 px of the climate page's charts), and since 0.42.0
+it stood under the top zone's date as a second heading.
+
+In a home with the notices hub the row is gone. The awnings component raises `awnings.wind` from
+0.6.0, and the notices card shows it in the top zone and on the controls like any other notice. A home
+without the hub keeps the row as before.
+
+**To do in a home with the hub and `wind_sensor`:** update `awnings` to 0.6.0 together with this
+version. With an older awnings there is no wind message on the screen.
+
+## 0.42.2 (2026-12-14): Turn off leaves the screen where it was
+
+A tap on **Turn off**, **+1 min**, the sound badge or the dimmed background of the timer alarm no
+longer counts as a tap on the page as well. Before, the same tap also ran the dashboard's tap rule,
+so dismissing an alarm on the ambient pages brought up the controls. The countdown pill still opens
+the controls, as it did. Nothing to change in a home; re-render and deploy.
+
+## 0.42.1 (2026-12-14): Turn off closes the timer alarm at once
+
+A tap on **Turn off** or **+1 min** in the full-screen timer alarm, or on the timer tile, ends the
+alarm on that screen with the tap. Before, the dialog stayed until the card next read Home
+Assistant's receipt: up to five seconds on a Frame tablet, longer while Home Assistant was busy, with
+the sound already off, so it took a second tap to believe it. Inside Frame the card now also reads the
+receipt one second after the tap instead of at its next five-second poll. A browser acknowledgement
+that Home Assistant refuses brings the alarm back; a later run of the same timer rings as before.
+The alarm and the tile on one screen close together; another screen showing the same alarm still
+closes when it reads the receipt.
+
+Nothing to do after `update`: no new entity, input or resource.
+
+## 0.42.0 (2026-12-11): the classic Ramka reads the notices hub
+
+A new card, `custom:notices-card` (`cards/notices-card.js`, a new Lovelace resource), draws the home's
+notices from the notices hub on the classic Ramka (SPEC-083). On the ambient pages a pill in the right
+half of the ambient top zone (below) names the one active notice at attention `glance` by
+its icon and short text, or says "N alerts" for several; its outline and icon take the severity colour
+(info neutral, warning amber, critical red; several: the highest), as the banner and the centre's chip
+do. It is 40 px high, 4 px from the top and 16 px from the right edge, its text 20 px; its touch target
+is the zone's full 48 px. A long text grows it leftwards, at most half the screen less 32 px, and ends in
+an ellipsis. A tap brings up the controls and asks for the centre. The pill shows only on the ambient pages and the
+notices button only on the controls, so the two never meet at the top right. A home whose
+`corner-taps-card` sets the optional `right` (the Ramka's own dashboard sets none) has that 72 px
+top-right target over the pill's right end: a tap there leaves the dashboard. On the controls a 44 px bell button
+at the top right carries the count of active notices as a badge in the alert colour, grey without a
+count when nothing needs attention; it is this compact button with or without the weather warnings
+button beside it (a labelled one covered a header tile's text), and its accessible name says "Notices"
+and the count. The pill and the notice banner are opaque black, so a page title or the music view's
+logo under them does not show through. The pill draws in
+a layer of the page body (`data-ramka-notices="top"`, z-index 9860), above the music view and the
+weather banner, under the timer; the layers' order is `cards/lib/layers.js`. The card draws only in
+the hub mode of SPEC-078 (the hub's state, a numeric `kinds_index`, the strings of the card's language
+loaded): a home without the hub sees none of the notice surfaces. The ambient top zone (below) changes
+every home's ambient screens, with the hub or without.
+
+The pill and the button open the notice centre: full screen over the controls, in its own body layer
+(`data-ramka-notices="centre"`, z-index 9870), the hub's notices in three parts (Needs attention,
+Quiet, Hidden), an empty part left out, in the hub's order except that lines of one kind at the same
+level and severity read in natural order ("Sensor 2" before "Sensor 10"; Ramka NG's list shares the
+rule). A line offers Show {page} when the screen has the notice's page
+(`script.<prefix>_notice_open`), Details when it names the `warnings` sheet (the window event
+`domosenso-ramka-sheet`, which hands over to the weather warnings list), and, for a notice of class
+`condition` whose own attention is not `alarm`, Later (`snooze`) and Dismiss (`dismiss`); a hidden line
+says until when and offers Show again (`restore`) on a hub that has it (notices 0.2.0, attribute
+`responses`). The answers go through `script.domosenso_notice_respond` with the surface; a pressed
+line waits up to 30 s for the hub, and a rejected call or a timeout is said in the line for 6 s. The
+centre closes by its Close button, by Show and Details, and when the mode leaves the controls; opened
+from the pill, it waits up to 3 s for the controls. Every tap in it keeps the controls up.
+
+A notice at attention `interrupt` shows as a banner instead of the pill: full width at the top of the
+ambient pages (72 px, in the pill's body layer), bordered in the notice's severity colour, with its
+icon, title and body, "+N" for the other active notices, Show {page} when the screen has its page, and
+OK. OK sends `acknowledge`; the hub (notices 0.2.0) lowers the notice one level per acknowledgement, so
+it becomes the pill. OK waits for the hub as a centre line does (30 s, a failure said for 6 s); a tap on
+the text or on "+N" acts as the pill.
+
+A notice at attention `alarm` takes the whole screen, in any mode, in its own body layer
+(`data-ramka-notices="alarm"`, z-index 10010, above the timer and the corners): a red flashing veil with
+the notice's title, body and start, "+N" for the other alarms, Show {page} when the screen has its page,
+and Acknowledge; there is no Dismiss. Acknowledge sends `acknowledge` (the hub lowers the alarm one level,
+to the banner) and waits for the hub as OK does; Show sends `acknowledge`, then opens the page. While it
+shows on a visible page the timer alarm's three beeps play in runs of 300 s; they stop when the alarm is
+acknowledged or ends, when the page is hidden and when the card leaves the page. A browser plays only
+after a touch: the page's first touch and any touch of the full screen unlock the sound, and until then
+the full screen says "Sound is off on this screen. Touch it to turn the sound on." When Home Assistant
+rebuilds the dashboard, the new card takes over the layers and an Acknowledge already sent keeps the new
+card's buttons waiting, so one alarm is never lowered twice by a double tap; a card the editor previews
+hands the layers back when it closes, and a page already touched keeps its sound. While the hub's entity
+is unavailable or unknown, an alarm already on the full screen stays with "data out of date" and its
+sound; Acknowledge then only hides it on that screen until the hub is back. No component raises an
+`alarm` notice yet.
+
+Several notices that are all `info` read "N notices" under the info icon instead of "N alerts" under
+the warning triangle (new key `card.notices.notices_count`).
+
+The ambient screens get a 48 px top zone of their own, whether a notice shows or not, so nothing on the
+page moves when one appears. While the mode is `ambient`, `corner-taps-card` (new optional key `zone:
+{entity, states}`, which the dashboard sets to `input_select.<prefix>_mode` / `[ambient]`) sets
+`--ramka-zone-h: 48px` on the document root, adds 48 px to the view's top padding in the same frame, and
+floats the first section (its cards draw nothing in the grid; before, its 16 px row and the gap after it
+pushed every ambient screen 24 px past the bottom of the screen). The flexible card of each ambient
+screen subtracts `var(--ramka-zone-h, 0px)` from its height. The zone holds no control, reading or label
+of the page: in its left half a quiet title (18 px, grey, one line, at most half the screen less 32 px,
+taps pass through), in its right half the pill. The title comes from the screen's card
+(`cards/lib/ramka-zone.js`; new optional key `zone_title`): on the Climate page the date
+(`clock-weather-card` with `zone_title: true`; its own date line goes), on the Air page the room
+(`air-card`, `zone_title: <label>`, also for a single room with a label; its title row goes), on the
+Plants page "Plants · 2 / 3 · to tend: 1" (`plants-card`, `zone_title: Plants`; the strip keeps its
+dots, each plant's state and the page's place, and drops the page counter and the counts). The status,
+photo and music screens have no title; the photo layer and the HiFiSync view still fill the screen.
+In the HiFiSync view the page name now follows the product name in the zone's left half
+("HiFiSync · System") and no longer moves with the pill; the weather banner starts after it. Without the
+zone (Ramka NG, a dashboard without `zone`) its header is as before and keeps its page name left of the
+pill (`--ramka-notice-pill-w`, which `notices-card` still publishes while the pill shows). While the
+notice banner shows, the zone's title and the weather banner are hidden. The calendar, the controls, the preview dashboard's
+frames and a dashboard whose `corner-taps-card` has no `zone` are as before. Outside kiosk mode the
+title, the pill and the weather banner sit in the zone below Home Assistant's header and beside a docked
+sidebar (`corner-taps-card` measures the view's box when the zone turns on, on resize and on navigation).
+
+The flexible card's height before and after, at 1100x720 and 1280x800 (the classic dashboard in Home
+Assistant 2026.9, header hidden; the wind heading off):
+
+| Screen | Card | Before | After |
+| --- | --- | --- | --- |
+| Climate | `rooms-card` | 256 / 336 | 232 / 312 |
+| Climate | the two charts (`line-style-card`) | 248 / 248 | 224 / 224 |
+| Air | `air-card` | 448 / 528 | 400 / 480 |
+| Plants | `plants-card` | 704 / 784 | 656 / 736 |
+| Status | `status-card` | 704 / 784 | 656 / 736 |
+| Music (player) | `now-playing-card` | 448 / 528 | 400 / 480 |
+| Photos | `photo-frame-card` (the whole screen) | unchanged | unchanged |
+| Calendar | `agenda-card` | 704 / 784 | unchanged |
+
+With the zone, `now-playing-card` keeps its side padding above the art and below its last row (the
+source row, or the volume row without one), the art centred in the card's height; its wave strip gives
+way first when the rows need more height than the card has. Without the zone the card is as before.
+
+Before, each ambient screen began 32 px from the top and ran 24 px past the bottom; now it begins at
+56 px and ends 8 px above the bottom. On Climate the rooms and the charts share the zone, 24 px each, so
+the rooms' type shrinks by about 9 % instead of 21 % (the charts take `height:` with `rows: auto`, the
+inner `statistics-graph` keeps `rows: 4` and fills it; `line-style-card`'s new optional key `height`). The
+other fixed cards keep their height (the Climate clock 184 px). With the awnings' wind heading up (56 px and its gap), the screens run 64 px past the
+bottom, as the heading did before (88 px with the old 24). A home whose own card sits in the classic
+dashboard's ambient sections can subtract `var(--ramka-zone-h, 0px)` from its height. Nothing to do.
+
+The two weather cards step aside per family. Given the hub's `notices` and `notices_strings` (the same
+keys as the notices card), `weather-banner-card` and `weather-warnings-card` read the hub's strings:
+while they are not loaded, or without the keys, both behave as before. When the strings hold an entry
+for `weather` (its producer is the hub's), the banner draws nothing and the warnings button is gone;
+the Details button of a weather notice raises the window event `domosenso-ramka-sheet`
+(`{sheet: "warnings"}`), and the warnings card opens its list on it, on the controls and outside
+`hide_when`. When the strings lack `weather`, both stay: the banner stays in the zone's left half (4 px
+from the top, 40 px high, its text 20 px, after the zone's title, which is then capped at 40 % of the
+half so the warning keeps the rest; hidden while the notice banner shows), and the warnings button sits 72 px from the right edge, left of the notices button.
+Without the zone the banner stays at 16 px, as before.
+
+The dashboard renders `custom:notices-card` once, in its first section, with the keys `notices`,
+`notices_respond`, `notices_strings`, `surface`, `mode`, `keep`, `open`, `screens`, `sheets` and, with
+`floorplan`, a `hide_when` that hides the button while the plan is up; both weather cards get `notices`
+and `notices_strings`. The preview dashboard renders none of them and is unchanged. The package gains
+`script.<prefix>_notice_open` (field `page`: only while the tablet shows the classic Ramka and the page
+is among the `screens` of `sensor.<prefix>_screen`, it cancels the controls' hold timer, turns the music
+face off, selects mode `ambient` and calls `script.<prefix>_screen_show`, once more if a controls call
+landed in between), `sensor.<prefix>_notice_demand`
+(`none`, `interrupt` or `alarm`: the highest `hub.attention` among the hub's notices that are not hidden;
+attributes `component` and `count`, the notices at `interrupt` or above) and the automation
+`<prefix>_notice_wake`: when the demand rises or `count` grows, while the tablet shows the classic Ramka,
+mode `off` becomes `ambient` and `script.<prefix>_screen_on` lights the screen. A rise from `none` counts
+only when `none` had lasted 10 s: a template reload re-creates the demand, which reads `none` for a moment
+and then rises again, and wakes nothing; neither does a new notice within 10 s of the last one leaving. When nobody has been present for `off_delay_s` at the end of that delay (a radar
+that is `unavailable` or `unknown` counts as nobody), the mode is not `controls` and the demand is not
+`alarm`, the screen sleeps again with `<prefix>_presence_off`'s own steps, so a banner lights an empty
+room for that delay and then waits for the next wake; someone who leaves during it leaves the screen to
+`<prefix>_presence_off`. When someone the radar misses taps the woken screen into the controls, the wake
+stops there: the controls time out to `ambient` and the screen stays lit until the radar next reads
+`off` for `off_delay_s`. An automation reload during the wait ends the run the same way, as it does for a
+pending `<prefix>_presence_off`. On the classic Ramka a notice at `alarm`
+holds the screen lit: `<prefix>_presence_off` does not sleep it and sleeps it `off_delay_s` after the
+demand leaves `alarm` when nobody is present. After a Home Assistant start, `<prefix>_reconcile_after_start`
+wakes the screen for an `alarm` as for someone present (an `interrupt` that was there before the start
+wakes nothing). While the hub entity is unavailable or unknown the demand keeps its last state and count, with no time limit: under an alarm the screen stays lit until the hub returns, Home Assistant restarts or the template entities reload, also after Acknowledge on that screen (which sends nothing during the outage). Under Ramka NG an alarm notice holds nothing.
+
+Known gap: the Ramka's own three kinds (`ramka.charger`, `ramka.contact_open`,
+`ramka.dishwasher_rinse_aid`) are produced only with the `ng` input. A home that runs only the classic
+Ramka gets none of them from the hub, so neither the pill nor the centre shows them. The classic Ramka
+sends no `presented` receipts, so the hub's daily cap does not count its banners. The card needs the
+strings file of the user's language, the demand does not: with that file missing (a 404, a language the
+kind index did not write) the card draws nothing while the package still wakes the screen and holds it
+lit for an `alarm`.
+
+Dismiss in the centre counts as a strike at the hub, as on Ramka NG (Later does not). Once a kind's
+strikes reach the hub's `strikes` input (default 3), the kind is `silent`: its notices leave the pill and
+the banner and stand only in the centre's Quiet part, until `script.domosenso_notice_set_policy` is
+called for the kind (a policy event clears its strikes). A `critical` notice is not lowered by strikes.
+While `weather` produces notices for the hub, the weather banner and warnings button are gone, so a
+`weather.warning` silenced this way shows nowhere but in the centre's Quiet part.
+
+Ramka NG's centre says a line hidden until its cause ends with the classic Ramka's words: "Hidden until
+the problem clears" (de "Ausgeblendet, bis das Problem vorbei ist", pl "Ukryte, dopóki problem nie
+ustąpi"); it said "Hidden until it ends".
+
+The watchdog's four kinds (watchdog 0.1.0) get an icon each in the pill, the banner and the centre:
+`watchdog.silent` `mdi:timer-sand`, `watchdog.unavailable` `mdi:lan-disconnect`, `watchdog.battery_low`
+`mdi:battery-alert-variant-outline`, `watchdog.watched` `mdi:shield-alert-outline`; before, they drew the
+severity's icon. Ramka NG draws the battery one as its battery line icon and the other three as before.
+
+### What a home does
+
+- Upgrade order: notices 0.2.0 and weather 0.5.0 before ramka 0.42.0 or in the same `update`. With a hub
+  of 0.1.0 the centre offers no Show again and an acknowledged alarm drops straight to the pill; with
+  weather 0.4.0 a red warning stays at `glance`.
+- `update`, `render` and deploy; the installer adds the Lovelace resource of `cards/notices-card.js`.
+  Without the `notices` component nothing else changes: the card draws nothing, the weather cards are
+  as before and `sensor.<prefix>_notice_demand` stays `none`.
+- With the hub, nothing else is needed. While `weather` (0.5.0) produces notices, the weather banner's
+  helper `input_select.<prefix>_weather_banner` has no effect: the hub's notices replace the banner, and
+  the warnings list opens only from a weather notice's Details in the centre.
+- A red weather warning is now a banner and lights a dark screen for `off_delay_s` when nobody is
+  there (weather 0.5.0, attention `interrupt`). A home that does not want that lowers it with the hub's quiet hours or with
+  `script.domosenso_notice_set_policy` (`kind: weather.warning`, `attention: glance`).
+- Sound has limits a browser sets. Nothing plays before the first touch after a page load, so after a
+  deploy or reload the screen stays silent until someone touches it; nothing plays in a hidden page; a
+  page cannot choose the alarm's volume stream. Until the first touch the full screen says "Sound is off
+  on this screen. Touch it to turn the sound on." The page has one sound for all its notices cards: after
+  Home Assistant rebuilds the dashboard on a page already touched, the new card plays at once. Check on the device, after a reload without a touch, in the Companion app's
+  WebView and in Frame's; check that an `interrupt` and an `alarm` light a dark screen, that the screen sleeps
+  again after `off_delay_s` in an empty room for an `interrupt`, and that an alarm keeps it lit.
+
 ## 0.41.1 (2026-12-13): the Ramka NG settings fit a portrait screen
 
 - On a portrait screen (820 px wide) the NG settings page kept two columns of cards about 300 px

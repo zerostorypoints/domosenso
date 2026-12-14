@@ -2,14 +2,15 @@
 # sensor.weather_notices in the package; the hub (components/notices) reads it.
 kinds:
   # An official warning in effect: sensor.weather_warnings above 0 (only with the warnings input).
-  # Text, end and `because` (its level) from the most severe warning; critical for a red one.
+  # Text, end and `because` (its level) from the most severe warning; a red one is critical and
+  # raises attention interrupt (a notice of any other level stays glance).
   - id: weather.warning
     stability: experimental
-    revision: 1
+    revision: 2
     class: condition
     subject: home
     severity: [warning, critical]
-    attention: glance
+    attention: interrupt
     certainty: [observed]
     reasons: [yellow, orange, red]
     actions:

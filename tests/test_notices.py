@@ -217,7 +217,7 @@ def test_the_demo_component_passes_the_catalog_check():
 
 
 def test_manifest_without_notices_is_unchanged():
-    assert cc.check_component(REPO / "components/awnings/component.yaml") == []
+    assert cc.check_component(REPO / "components/lights/component.yaml") == []
 
 
 def test_check_component_reports_a_wrong_kind(tmp_path):
@@ -1089,7 +1089,7 @@ def test_every_declared_kind_has_an_example_that_validates():
             assert validate_notice(example, kinds) == [], example["id"]
         seen.add(kind_id)
     assert {"climate-air.co2_high", "plants.dry", "weather.warning", "weather.wind",
-            "ramka.charger", "ramka.contact_open", "ramka.dishwasher_rinse_aid"} <= seen
+            "ramka.charger", "ramka.contact_open", "ramka.dishwasher_rinse_aid", "awnings.wind"} <= seen
 
 
 def test_the_climate_air_co2_example_is_the_producers_shape():
@@ -1101,3 +1101,12 @@ def test_the_climate_air_co2_example_is_the_producers_shape():
     assert set(example["text"]["vars"]) == {"room", "value", "limit"}
     assert {f["role"] for f in example["facts"]} == {"co2", "limit"}
     assert example["actions"] == [{"id": "open", "type": "open", "page": "air"}]
+
+
+def test_restore_and_an_interrupts_acknowledgement_apply():
+    base = {"id": "weather.warning", "revision": 2, "surface": "ramka", "at": "2026-12-11T09:00:00+01:00"}
+    red = {"id": "weather.warning", "class": "condition", "attention": "interrupt"}
+    assert validate_receipt({**base, "response": "acknowledge"}, red) == []
+    assert validate_receipt({**base, "response": "restore"}, red) == []
+    assert validate_receipt({**base, "response": "acknowledge"}, {**red, "attention": "glance"}) != []
+    assert validate_receipt({**base, "response": "restore"}, {**red, "class": "event"}) != []

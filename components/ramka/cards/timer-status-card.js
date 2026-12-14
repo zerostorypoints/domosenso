@@ -60,6 +60,9 @@ class TimerStatusCard extends HTMLElement {
   constructor(){
     super();this._tick=null;
     this._layer=document.createElement('div');this._layer.setAttribute('data-ramka-timer','');
+    // The layer keeps its own taps and swipes: a tap on Turn off, +1 min, the sound badge or the alarm's
+    // veil is not a tap on the page (corner-taps-card would bring up the controls).
+    this._layer.setAttribute('data-own-tap','');this._layer.setAttribute('data-own-swipe','');
     Object.assign(this._layer.style,{position:'fixed',inset:'0',zIndex:LAYER_Z,pointerEvents:'none'});
     this._root=this._layer.attachShadow({mode:'open'});
     this._browser=new TimerBrowser({onChange:()=>this._render()});
@@ -87,12 +90,13 @@ class TimerStatusCard extends HTMLElement {
       const sample=this._browser.samples.get(item.entity),core=this._hass?.states?.[item.entity];
       const state=sample?.state ?? core?.state ?? 'unknown';
       const fact=sample?.timer;
-      const completed=fact?.state==='idle' && ['completed','inferred_completed'].includes(fact.outcome) && !!fact.runId;
-      if(state==='idle' && (!completed || fact.acknowledged))continue;
+      // Turned off on this screen counts at once (0.42.1); Home Assistant's receipt follows.
+      const ringing=!!fact && this._browser.ringing(fact);
+      if(state==='idle' && !ringing)continue;
       // Core paused remaining is a duration; an active core deadline needs server time.
       const seconds=sample ? (['active','paused'].includes(state)?remainingAt(sample,performance.now()):null) :
         (state==='paused'?duration(core?.attributes?.remaining):null);
-      items.push({entity:item.entity,name:sample?.label ?? item.label,state,seconds,fact,ringing:completed && !fact.acknowledged});
+      items.push({entity:item.entity,name:sample?.label ?? item.label,state,seconds,fact,ringing});
     }
     return items;
   }

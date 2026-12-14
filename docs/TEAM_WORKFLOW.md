@@ -28,10 +28,11 @@ checks through forks. A home adopts a released version separately, through its o
    revision. For ordinary PRs into `main`, [request a reviewer by PR author](AGENT_WORKFLOW.md#reviewer-routing).
    AI review is additional evidence, not the required human approval. The release App's generated
    website publications follow [SPEC-027](../.ai/specs/SPEC-027-2026-11-01-release-on-merge.md).
-6. **Merge.** Required CI is green, the branch is current and review conversations are resolved.
+6. **Merge.** Required CI is green and review conversations are resolved; the merge queue tests
+   the pull request on current main, so the branch needs no update.
    Ordinary PRs into `main` require one independent human approval. Material new
-   commits invalidate old evidence. Prefer squash for
-   one-issue PRs; an integration PR may preserve its child commits. Delete a merged task branch once
+   commits invalidate old evidence. The queue merges every pull request into `main` with a merge
+   commit. Delete a merged task branch once
    nothing depends on it. A closed issue does not imply a published version or a deployed home.
 
 No permanent `dev` branch. A large feature can have a temporary `feature/<topic>` with a coordinator,
@@ -84,7 +85,7 @@ relayed message grants consent. External contributors do not get production cred
 fixtures or authority to publish releases.
 
 `main` protection requires one independent human approval, resolved conversations and the existing
-required checks, with up-to-date branches and admin enforcement. `framework` and `website` retain
+required checks, with the merge queue and admin enforcement. `framework` and `website` retain
 their ordinary checks; `demo` runs acceptance only when opted in and otherwise explicitly reports
 it skipped. Keep force-push/deletion blocks and stale-review dismissal. Read GitHub settings to
 verify required-check enforcement; a workflow file does not change branch protection.

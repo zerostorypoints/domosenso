@@ -123,9 +123,11 @@ views:
                   slots: input_number.ramka_climate_slots
                   key: extra
                   after: [{entity: sensor.outside_humidity, name: "Aussen"}]
-                grid_options: {columns: 18, rows: 4}
+                height: calc(248px)
+                grid_options: {columns: 18, rows: auto}
                 card:
                   type: statistics-graph
+                  grid_options: {columns: full, rows: 4}
                   entities:
                     - entity: sensor.living_room_humidity
                       name: "Living room"
@@ -159,9 +161,11 @@ views:
                   slots: input_number.ramka_climate_slots
                   key: main
                   after: [{entity: sensor.outside_temperature, name: "Aussen"}]
-                grid_options: {columns: 18, rows: 4}
+                height: calc(248px)
+                grid_options: {columns: 18, rows: auto}
                 card:
                   type: statistics-graph
+                  grid_options: {columns: full, rows: 4}
                   entities:
                     - entity: sensor.living_room_temperature
                       name: "Living room"
