@@ -467,3 +467,76 @@ test("mood: empty, the reason sits in the left column, the aura dimmed", () => {
   view.empty("");
   assert.ok(!view.el.classList.contains("empty"));
 });
+
+// ---- SPEC-086 §5: the Evening view ------------------------------------------------------------------
+
+import { EveningView, drawBands } from "./media-screen-views.js";
+import { bandWidths } from "./lib/evening.js";
+
+const EVE = {
+  count: 14, minutes: 118,
+  bands: [
+    ...Array.from({ length: 13 }, (_, i) => ({ minutes: 8, genres: i % 2 ? ["house"] : ["jazz"], energy: 40 + i, current: false })),
+    { minutes: 14, genres: [], energy: null, current: true },
+  ],
+};
+
+test("evening: the evening's time large on the left, the track count under it", () => {
+  const view = new EveningView(moodDeck({ value: null }));
+  view.update({ evening: EVE });
+  assert.equal(view.el.querySelector(".time").textContent, "1 h 58 min");
+  assert.equal(view.el.querySelector(".count").textContent, "14 tracks");
+  view.update({ evening: { count: 3, minutes: 42, bands: EVE.bands.slice(0, 3) } });
+  assert.equal(view.el.querySelector(".time").textContent, "42 min", "under an hour, minutes alone");
+  const pl = new EveningView(moodDeck({ value: null }, {}, "pl"));
+  pl.update({ evening: EVE });
+  assert.equal(pl.el.querySelector(".count").textContent, "14 utworów");
+});
+
+test("evening: bands left to right oldest first, widths from bandWidths, the playing one outlined in the ink", () => {
+  const view = new EveningView(moodDeck({ value: null }));
+  view.update({ evening: EVE });
+  const bands = [...view.el.querySelectorAll(".bands b")];
+  assert.equal(bands.length, 14);
+  const want = bandWidths(EVE.bands.map((b) => b.minutes), 560);
+  assert.deepEqual(bands.map((b) => b.style.width), want.map((w) => `${w}px`));
+  assert.equal(bands[0].style.getPropertyValue("--c"), moodColour({ genres: ["jazz"], energy: 0.4 }).css, "oldest first");
+  assert.equal(bands[1].style.getPropertyValue("--c"), moodColour({ genres: ["house"], energy: 0.41 }).css);
+  assert.deepEqual(bands.map((b) => b.classList.contains("cur")), [...Array(13).fill(false), true], "the playing track last, flagged");
+  const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
+  assert.match(css, /\.bands \.cur \{[^}]*outline: [^;]*var\(--ink\)/);
+  assert.match(css, /\.evening \.bands \{[^}]*left: 1032px; top: 80px; width: 560px; height: 560px/);
+});
+
+test("evening: a band without genres or energy is the neutral colour at e = 0.5", () => {
+  const view = new EveningView(moodDeck({ value: null }));
+  view.update({ evening: EVE });
+  const last = [...view.el.querySelectorAll(".bands b")].at(-1);
+  assert.equal(last.style.getPropertyValue("--c"), moodColour({ genres: [], energy: 0.5, brightness: 0.5 }).css);
+  assert.equal(moodColour({ genres: [], energy: 0.5 }).family, null);
+});
+
+test("evening: drawBands redraws only when the bands change", () => {
+  const el = document.createElement("div");
+  assert.equal(drawBands(el, EVE.bands, 560), true);
+  const first = el.firstElementChild;
+  assert.equal(drawBands(el, EVE.bands.map((b) => ({ ...b })), 560), false, "same bands: nothing drawn");
+  assert.equal(el.firstElementChild, first);
+  assert.equal(drawBands(el, [...EVE.bands.slice(0, 13), { ...EVE.bands[13], minutes: 15 }], 560), true, "the current band grew");
+});
+
+test("evening: empty, the reason in the left column, the frame kept; names and reason in en, de and pl", () => {
+  const view = new EveningView(moodDeck({ value: null }));
+  const skel = () => [...view.el.querySelectorAll("*")].filter((n) => !n.parentElement?.matches(".bands, .time")).map((n) => `${n.tagName}.${n.className}`).join(" ");
+  view.update({ evening: { count: 0, minutes: 0, bands: [] } });
+  view.empty("Nothing played this evening yet");
+  const before = skel();
+  assert.equal(view.el.querySelector(".tally .why").textContent, "Nothing played this evening yet");
+  view.empty(""); view.update({ evening: EVE });
+  assert.equal(skel(), before, "slots unchanged");
+  assert.equal(enT.card.views.empty.no_evening, "Nothing played this evening yet");
+  for (const d of [deT, plT]) assert.equal(typeof d.card.views.empty.no_evening, "string");
+  assert.equal(enT.card.views.evening.name, "Evening"); assert.equal(plT.card.views.evening.name, "Wieczór"); assert.equal(deT.card.views.evening.name, "Abend");
+  assert.equal(enT.card.views.evening.tracks, "{n} tracks");
+  for (const d of [deT, plT]) assert.match(d.card.views.evening.tracks, /\{n\}/);
+});

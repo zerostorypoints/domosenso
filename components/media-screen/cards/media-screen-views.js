@@ -2,6 +2,7 @@
 // evenings, this week's hearing allowance), Lyrics (time-synced lines), Sound (format, dynamics now,
 // level), Rhythm (the tempo and the bar as a wheel, from the live feed's tempo tracker, SPEC-085),
 // Mood (the album's genre family as a coloured aura that breathes with the beat, SPEC-086),
+// Evening (the evening's tracks as colour bands, SPEC-086),
 // Listening (this week's hours per source, each in its own colour, quality share), Genres (this
 // week's hours per genre) and Vinyl (the side
 // timer on a groove spiral). Each view is one calm instrument for 3 m, in the colours of the current
@@ -16,6 +17,8 @@ import { SmoothBands } from "./lib/window.js";
 import { genreTotals, genreShelf } from "./lib/genres.js";
 import { BEATS, OnsetRing, RhythmWatch, barPhase, beatAt, flashEvery, litTick, pickBoard, timed, trusted, gridCells, STEPS } from "./lib/rhythm.js";
 import { moodColour } from "./lib/mood.js";
+import { bandWidths } from "./lib/evening.js";
+import { hoursMinutes } from "./lib/today.js";
 import { createT } from "./lib/i18n.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
@@ -218,6 +221,22 @@ export function viewStyle(g) {
   transition: background-color 4s linear, filter 4s linear; will-change: transform; }
 .mood.empty .feel > :not(.why) { opacity: 0.15; }
 .mood.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
+/* evening (SPEC-086 §5): the evening's time on the left in large type, the count under it; its tracks as
+   vertical bands across the 560 px slot on the right. The evening strip is the same bands, 8 px, laid over
+   the bottom of the deck (not inside a view: no view's layout moves). drawBands() draws both. */
+.evening .tally { position: absolute; left: ${s(96)}px; top: ${s(132)}px; width: ${s(840)}px; }
+.evening .time { font-size: ${s(180)}px; font-weight: 500; line-height: 0.9; letter-spacing: -0.03em; white-space: nowrap; }
+.evening .time small { font-size: ${s(60)}px; color: var(--ink3); letter-spacing: 0; }
+.evening .count { font-size: ${s(60)}px; color: var(--ink2); margin-top: ${s(40)}px; }
+.evening .bands { position: absolute; left: ${s(1032)}px; top: ${s(80)}px; width: ${s(560)}px; height: ${s(560)}px; --cur-w: ${s(4)}px;
+  background: color-mix(in srgb, var(--ink3) 12%, transparent); }
+.evening.empty .tally > :not(.why) { opacity: 0.15; }
+.evening.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
+.bands { display: flex; overflow: hidden; }
+.bands b { flex: none; height: 100%; background-color: var(--c); }
+.bands .cur { outline: var(--cur-w, 2px) solid var(--ink); outline-offset: calc(-1 * var(--cur-w, 2px)); }
+.estrip { position: absolute; left: 0; right: 0; bottom: 0; height: ${s(8)}px; z-index: 4; pointer-events: none; --cur-w: 1px; }
+.estrip.off { display: none; }
 /* empty states (SPEC-085 Amendment 1): an offered view without data keeps its frame, dimmed, and says
    why in one line; what lives (the Rhythm view's wheel and grid) stays as it is */
 .view .why { display: none; }
@@ -877,5 +896,46 @@ export class MoodView extends View {
     this.drawn = { scale };
     const tf = scale === 1 ? "" : `scale(${scale.toFixed(4)})`, field = this.$(".field");
     if (field.style.transform !== tf) field.style.transform = tf;
+  }
+}
+
+/** A band's colour (SPEC-086 §5): the track's genres and its mean energy in % by lib/mood.js; no
+ * brightness is stored, so it counts as 0.5, and a track without a reading as e = 0.5. */
+export const bandColour = (b) => moodColour({ genres: b.genres, energy: typeof b.energy === "number" ? b.energy / 100 : null, brightness: null }).css;
+
+/** The evening's bands (lib/evening.js eveningBands) into `el`, `width` px across: the Evening view and
+ * the evening strip both draw with this, so their colours and widths cannot differ. The DOM is written
+ * only when the bands or the width change (true then). */
+export function drawBands(el, bands, width) {
+  const list = Array.isArray(bands) ? bands : [];
+  const key = JSON.stringify([width, list]);
+  if (el._bandsKey === key) return false;
+  el._bandsKey = key;
+  const w = bandWidths(list.map((b) => b.minutes), width);
+  el.innerHTML = list.map((b, i) => `<b${b.current ? ' class="cur"' : ""} style="width:${w[i]}px;--c:${bandColour(b)}"></b>`).join("");
+  return true;
+}
+
+/** Evening (SPEC-086 §5): on the left the evening's listening time in large type (1 h 58 min; under an
+ * hour the minutes alone) and the track count under it; on the right the tracks as vertical bands across
+ * the 560 px slot, oldest left, as wide as they played, the playing one last and outlined in the ink.
+ * update() takes d.evening = eveningBands(...) ({count, minutes, bands}). */
+export class EveningView extends View {
+  constructor(deck) {
+    super(deck, "evening");
+    this.el.innerHTML = `<div class="tally live"><div class="time">–</div><div class="count"></div></div><div class="bands"></div>`;
+    this.$ = (q) => this.el.querySelector(q);
+  }
+  whyHolder() { return this.$(".tally"); }
+  update(d) {
+    this.el.setAttribute("aria-label", this.t("card.views.evening.name"));
+    const e = d?.evening ?? { count: 0, minutes: 0, bands: [] };
+    const { h, m } = hoursMinutes((Number(e.minutes) || 0) / 60);
+    const time = !e.count ? "–" : h ? `${h}<small> h</small> ${m}<small> min</small>` : `${m}<small> min</small>`;
+    const el = this.$(".time");
+    if (el.innerHTML !== time) el.innerHTML = time;
+    const count = e.count ? this.t("card.views.evening.tracks", { n: fmt(e.count) }) : "";
+    if (this.$(".count").textContent !== count) this.$(".count").textContent = count;
+    drawBands(this.$(".bands"), e.bands, this.s(560));
   }
 }

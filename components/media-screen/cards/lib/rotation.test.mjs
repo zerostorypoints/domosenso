@@ -88,7 +88,7 @@ test('music plays: the helpers decide, as before', () => {
 });
 
 test('Genres comes after Listening, and only with genre hours to show', () => {
-  assert.equal(VIEWS.indexOf('genres'), VIEWS.indexOf('listening') + 1);
+  assert.ok(VIEWS.indexOf('genres') > VIEWS.indexOf('listening'));   // SPEC-086: Evening between them
   assert.deepEqual(availableViews({ playing: false, genres: true }, all), ['now_playing', 'room', 'listening', 'genres']);
   assert.ok(!availableViews({ playing: false, genres: false }, all).includes('genres'));
   assert.ok(!availableViews({ playing: false, genres: true }, { ...all, genres: false }).includes('genres'));
@@ -138,4 +138,32 @@ test('an empty Mood view says why', () => {
   assert.equal(emptyReason('mood', { playing: false, mood: true }), 'nothing_playing');
   assert.equal(emptyReason('mood', { playing: true, mood: false }), 'no_mood_data');
   assert.equal(emptyReason('mood', { playing: true, mood: true }), null);
+});
+
+// ---- SPEC-086 §5: the Evening view ------------------------------------------------------------------
+
+test('Evening comes right after Listening, filled with at least one track this evening', () => {
+  assert.equal(VIEWS.indexOf('evening'), VIEWS.indexOf('listening') + 1);
+  assert.equal(VIEWS.indexOf('genres'), VIEWS.indexOf('evening') + 1);
+  assert.deepEqual(availableViews({ playing: false, evening: true }, all), ['now_playing', 'room', 'listening', 'evening']);
+  assert.ok(!availableViews({ playing: true, evening: false }, all).includes('evening'), 'nothing this evening');
+  assert.ok(!availableViews({ playing: true }, all).includes('evening'));
+  assert.ok(!availableViews({ evening: true }, { ...all, evening: false }).includes('evening'), 'its switch off');
+});
+
+test('Evening is offered with its switch on when the screen has the evening sensor', () => {
+  assert.ok(offeredViews({ eveningSource: true }, all).includes('evening'));
+  assert.ok(!offeredViews({}, all).includes('evening'), 'no sensor: no view to show');
+  assert.ok(!offeredViews({ eveningSource: true }, { ...all, evening: false }).includes('evening'));
+});
+
+test('Evening is in the idle round while filled (a statistic, like Listening)', () => {
+  const avail = ['now_playing', 'room', 'listening', 'evening'];
+  assert.deepEqual(idleRotation({ rotation: false, chosen: 'now_playing', playing: false, available: avail }),
+    { rotation: true, available: avail });
+});
+
+test('an empty Evening view says why', () => {
+  assert.equal(emptyReason('evening', { evening: false }), 'no_evening');
+  assert.equal(emptyReason('evening', { playing: false, evening: true }), null);
 });

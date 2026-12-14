@@ -102,7 +102,8 @@
         }
       },
       "evening": {
-        "name": "Wieczór"
+        "name": "Wieczór",
+        "tracks": "{n} utworów"
       },
       "empty": {
         "nothing_playing": "Nic nie gra",
@@ -111,7 +112,8 @@
         "no_feed": "Brak dźwięku z mikrofonów",
         "too_quiet": "Za cicho, by usłyszeć rytm",
         "searching": "Szukam stałego rytmu",
-        "no_mood_data": "Brak gatunku i pomiaru dla tego albumu"
+        "no_mood_data": "Brak gatunku i pomiaru dla tego albumu",
+        "no_evening": "Tego wieczoru jeszcze nic nie grało"
       }
     },
     "side_minutes": "{n} min tej strony",
