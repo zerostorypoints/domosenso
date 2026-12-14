@@ -13,7 +13,7 @@ import { codecWord, bitDepth, isLossy } from "./lib/format.js";
 import { sourceColour } from "./lib/accents.js";
 import { SmoothBands } from "./lib/window.js";
 import { genreTotals, genreShelf } from "./lib/genres.js";
-import { BEATS, OnsetRing, RhythmWatch, barPhase, litTick, pickBoard, timed, trusted, gridCells, STEPS, BeatClock, easeCells } from "./lib/rhythm.js";
+import { BEATS, OnsetRing, RhythmWatch, barPhase, litTick, pickBoard, timed, trusted, gridCells, STEPS, BeatClock, easeCells, rhythmColour } from "./lib/rhythm.js";
 import { createT } from "./lib/i18n.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
@@ -194,7 +194,7 @@ export function viewStyle(g) {
   background: color-mix(in srgb, var(--ink3) 18%, transparent); }
 .rhythm .conf b { display: block; height: 100%; width: 0; background: var(--ink3); }
 .rhythm .tempo.searching .v { color: var(--ink3); }
-.rhythm .tempo.locked .conf b, .rhythm .tempo.held .conf b { background: var(--tint); }
+.rhythm .tempo.locked .conf b, .rhythm .tempo.held .conf b { background: var(--rhythm, var(--tint)); }
 .rhythm .wheel { position: absolute; left: ${s(1032)}px; top: ${s(80)}px; width: ${s(560)}px; height: ${s(560)}px; }
 /* the bar's grid (SPEC-085 Amendment 1) in the left column under the tempo, the wheel alone on the
    right (the owner, 2026-12-14: both halves filled); a canvas does not stretch between left and right,
@@ -727,6 +727,9 @@ export class RhythmView extends View {
     try { raw = feed?.rhythm?.() ?? null; } catch { raw = null; }
     this.watch.note(raw, now);
     const state = this.show(raw);
+    const orange = rhythmColour(getComputedStyle(this.el).getPropertyValue("--field"));
+    if (this.el.style.getPropertyValue("--rhythm") !== orange) this.el.style.setProperty("--rhythm", orange);
+    this.orange = orange;
     // the wheel and the grid read the smoothed beat; the number and the bar read the tracker
     const r = this.clock.follow(raw, now);
     const dtMs = this.lastAt === null ? 1000 : now - this.lastAt; this.lastAt = now;
@@ -755,7 +758,7 @@ export class RhythmView extends View {
     const x = cv.getContext?.("2d"); if (!x) return;
     const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
     x.clearRect(0, 0, W, H);
-    const tint = col("--tint");
+    const tint = this.orange ?? col("--tint");
     const gap = s(5), beatGap = s(20), rowGap = s(6);
     const cw = (W - (STEPS - 4) * gap - 3 * beatGap) / STEPS, ch = (H - 2 * rowGap) / 3;
     const left = (k) => k * (cw + gap) + Math.floor(k / 4) * (beatGap - gap);
@@ -763,11 +766,11 @@ export class RhythmView extends View {
       const y = (2 - row) * (ch + rowGap);
       for (let k = 0; k < STEPS; k++) {
         const v = cells[row][k];
-        x.fillStyle = col("--ink3"); x.globalAlpha = 0.08;
+        x.fillStyle = col("--ink3"); x.globalAlpha = 0.1;
         x.fillRect(left(k), y, cw, ch);
         // one colour for the grid and the wheel, the accent (the owner, 2026-12-14): the rows are
         // told apart by their place, like the wheel's rings
-        if (v > 0) { x.globalAlpha = 0.12 + 0.88 * v; x.fillStyle = tint; x.fillRect(left(k), y, cw, ch); }
+        if (v > 0) { x.globalAlpha = 0.4 + 0.6 * Math.min(1, v * 1.5); x.fillStyle = tint; x.fillRect(left(k), y, cw, ch); }
       }
     }
     if (step < 0) return;
@@ -788,23 +791,23 @@ export class RhythmView extends View {
     for (const r of rings) { x.globalAlpha = 0.18; x.beginPath(); x.arc(c, c, r, 0, Math.PI * 2); x.stroke(); }
     x.globalAlpha = 0.35; x.lineWidth = s(2); x.beginPath(); x.arc(c, c, R, 0, Math.PI * 2); x.stroke();
     // the onsets: one dot each at its place in the bar, larger when stronger, fading with age
-    x.fillStyle = col("--tint");
+    x.fillStyle = this.orange ?? col("--tint");
     for (const d of dots) {
       const a = angle(d.phase), r = rings[d.ring];
-      x.globalAlpha = Math.max(0, Math.min(1, d.fade)) * 0.85;
-      x.beginPath(); x.arc(c + r * Math.cos(a), c + r * Math.sin(a), s(4) + s(10) * d.size, 0, Math.PI * 2); x.fill();
+      x.globalAlpha = 0.25 + 0.75 * Math.max(0, Math.min(1, d.fade));
+      x.beginPath(); x.arc(c + r * Math.cos(a), c + r * Math.sin(a), s(6) + s(12) * d.size, 0, Math.PI * 2); x.fill();
     }
     // the four beat ticks; the one the hand just passed in the accent (held: the last lock, dimmer)
     for (let k = 0; k < BEATS; k++) {
       const a = angle(k / BEATS), on = k === lit;
       x.globalAlpha = on ? (state === "held" ? 0.6 : 1) : 0.6;
-      x.strokeStyle = on ? col("--tint") : col("--ink3"); x.lineWidth = on ? s(12) : s(6); x.lineCap = "round";
+      x.strokeStyle = on ? (this.orange ?? col("--tint")) : col("--ink3"); x.lineWidth = on ? s(12) : s(6); x.lineCap = "round";
       x.beginPath(); x.moveTo(c + (R - s(30)) * Math.cos(a), c + (R - s(30)) * Math.sin(a));
       x.lineTo(c + (R + s(6)) * Math.cos(a), c + (R + s(6)) * Math.sin(a)); x.stroke();
     }
     if (hand === null) return;
     const a = angle(hand);
-    x.globalAlpha = state === "held" ? 0.5 : 0.9; x.strokeStyle = col("--ink2"); x.lineWidth = s(4); x.lineCap = "round";
+    x.globalAlpha = state === "held" ? 0.5 : 1; x.strokeStyle = col("--ink"); x.lineWidth = s(6); x.lineCap = "round";
     x.beginPath(); x.moveTo(c, c); x.lineTo(c + (R - s(18)) * Math.cos(a), c + (R - s(18)) * Math.sin(a)); x.stroke();
   }
 }

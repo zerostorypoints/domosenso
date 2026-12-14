@@ -153,3 +153,12 @@ test("an onset is a peak over its band's running level, once per hit", async () 
   assert.ok(before < 20, `steady blocks are no onsets (${before})`);
   assert.equal(ring.items.length - before, 3, "one per band for the hit's four blocks");
 });
+
+test("the Rhythm view's orange: deep on a light page, lighter on a dark one, whatever the cover", async () => {
+  const { rhythmColour, RHYTHM_ORANGE } = await import("./rhythm.js");
+  assert.equal(rhythmColour("#f2fbfb"), RHYTHM_ORANGE.light);
+  assert.equal(rhythmColour("rgb(242, 251, 251)"), RHYTHM_ORANGE.light);
+  assert.equal(rhythmColour("#000000"), RHYTHM_ORANGE.dark);
+  assert.equal(rhythmColour("#2b2621"), RHYTHM_ORANGE.dark);
+  assert.equal(rhythmColour(""), RHYTHM_ORANGE.dark);
+});

@@ -403,6 +403,11 @@ is down" notice is worth adding once a second analysis depends on it.)
     The cells ease toward new values over about 250 ms. The number and the confidence bar still
     read the tracker. (Inference: the jumps were the prediction's corrections, each moving the
     hand and every dot at once; not measured.)
+  - **Fixed colours** (the owner, after the accent went grey with a grey cover: "fixed colours, more
+    visible; they blend in from a distance"): the view has its own orange, not the cover's accent:
+    `#c8560a` on a light page (4.2:1), `#f59a4a` on a dark one (≥ 6.8:1), chosen by the page's
+    luminance. Cells, dots, the lit tick and the confidence bar use it. A drawn cell is at least 40 %
+    opaque; dots are larger (6–18 px) with a 25 % floor as they age; the hand is 6 px in `--ink`.
 
 ### A1.3 Reference BPM (withdrawn 2026-12-14)
 
