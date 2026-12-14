@@ -3304,7 +3304,8 @@ ${STYLE}
     const boards = room.sensors.map((sn) => ({ key: macOf(this._hass, sn.spectrum), at: sn.at })).filter((b) => b.key);
     if (!boards.length) { st.waves = null; return null; }
     const sig = JSON.stringify([room.sources, boards]);
-    if (st.wavesSig !== sig) {
+    // A feed that went down dropped the waves: rebuild them even if the signature is unchanged.
+    if (!st.waves || st.wavesSig !== sig) {
       const pts = room.shapes.flat();
       const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
       const diag = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) || 1;
