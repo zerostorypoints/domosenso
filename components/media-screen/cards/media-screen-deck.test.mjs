@@ -1319,7 +1319,7 @@ const RC_STATE = (state = "ready", minutes = 42) => st(String(minutes), { state,
   boards: state === "one_board" ? [] : [rcB(RCM[1], rcBump(7, 9), { note: "E1", hz: 41.2, db: 9 }), rcB(RCM[2], rcBump(20, -14), { note: "F2", hz: 87.3, db: -14 }),
     rcB(RCM[3], rcBump(30, 4), { note: "F#3", hz: 185, db: 4 })] });
 const RC_DEVICES = { d1: { name: "Audio Sofa", connections: [["mac", RCM[1]]] }, d2: { name: "Audio Desk", connections: [["mac", RCM[2]]] },
-  d3: { name: "Audio Door", connections: [["mac", RCM[3]]] } };
+  d3: { name: "Audio Door", connections: [["mac", RCM[3]]] }, d0: { name: "Audio Shelf", connections: [["mac", RCM[0]]] } };
 async function rcDeck(over = {}, cfg = {}) {
   over = { "input_boolean.ms_view_room_curve": st("on"), "input_select.ms_view": st("Room curve"), ...over };
   const el = document.createElement("media-screen-deck");
@@ -1345,13 +1345,13 @@ test("room curve: chosen and ready it shows the board that differs most, named b
   assert.deepEqual(shown(el), ["room_curve"]);
   assert.ok(!q(el, ".room_curve").classList.contains("empty"));
   assert.equal(q(el, ".room_curve .peak .v").textContent, "−14 dB");
-  assert.equal(q(el, ".room_curve .line").textContent, "Desk vs the speakers · 42 min");
+  assert.equal(q(el, ".room_curve .line").textContent, "Desk vs Shelf · 42 min", "the reference named too (SPEC-090 Amendment 2)");
   assert.deepEqual([...el.shadowRoot.querySelectorAll(".room_curve .chips span")].map((c) => c.textContent), ["Sofa", "Desk", "Door"]);
   assert.equal(q(el, ".room_curve .chips span.on").textContent, "Desk");
   assert.equal(q(el, ".room_curve .model").textContent, "", "no floor plan: no model line");
   el.remove();
   el = await rcDeck({ "sensor.rc": RC_STATE() }, { room_curve_board: "AA:BB:CC:DD:EE:11" });
-  assert.equal(q(el, ".room_curve .line").textContent, "Sofa vs the speakers · 42 min");
+  assert.equal(q(el, ".room_curve .line").textContent, "Sofa vs Shelf · 42 min");
   el.remove();
 });
 

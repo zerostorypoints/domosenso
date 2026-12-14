@@ -90,7 +90,7 @@ The Rhythm and Boomy notes frame, with fixed slots:
 - **Left:** the largest deviation of the shown board, as `+9 dB` or `−11 dB` in 200 px, its note and
   Hz small beside it. Under it:
   - a bar of trust (the share of notes with γ² ≥ 0.8);
-  - one line: "<board> vs the speakers · <minutes> of music";
+  - one line: "<board> vs <reference board> · <minutes> of music" (Amendment 2);
   - one line of the model check;
   - small chips of the other boards, the shown one marked.
   The board names come from Home Assistant's device names, matched by MAC.
@@ -259,3 +259,10 @@ host". Every slot keeps its place through all states.
   with the host name). The user's name wins, then a name with spaces, then a host name.
 - **After a deploy, reload the screen:** the kiosk kept the old card code until it was reloaded, so
   the Room curve chosen in the settings showed Now playing.
+
+### Amendment 2 (2026-12-14, the owner)
+
+The line names the reference board instead of "the speakers": "front left vs behind right · 20 min".
+The reference is a board near the speakers, not the speakers, and the owner read "vs the speakers" as
+a comparison with the signal. Without a name for the reference, the line shows its MAC's last five
+characters.

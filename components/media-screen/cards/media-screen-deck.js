@@ -509,7 +509,9 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     const data = roomCurveData(c.room_curve_sensor ? this._state(c.room_curve_sensor) : null);
     const mac = this._roomBoard(data);
     const given = new Map(data.boards.filter((b) => b.name).map((b) => [b.mac, b.name]));
-    const names = boardNames(this._hass, data.boards.map((b) => b.mac), given);
+    // the reference is named too: the line says what each curve is measured against (SPEC-090 Amendment 2)
+    const macs = data.boards.map((b) => b.mac).concat(data.reference && !given.has(data.reference) && !data.boards.some((b) => b.mac === data.reference) ? [data.reference] : []);
+    const names = boardNames(this._hass, macs, given);
     const model = mac && data.reference ? this._roomModel(data.reference, mac, data.notes) : null;
     return { data, mac, names, model };
   }

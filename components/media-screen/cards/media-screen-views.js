@@ -1296,7 +1296,8 @@ export class RoomCurveView extends View {
     const width = `${Math.round((board ? trustShare(board.coherence) : 0) * 100)}%`;
     if (this.$(".conf b").style.width !== width) this.$(".conf b").style.width = width;
     const name = board ? rc.names?.get?.(board.mac) ?? board.mac.slice(-5) : "";
-    this._set(".line", board ? this.t("card.views.room_curve.vs", { board: name, minutes: Math.round(board.minutes) }) : "");
+    const ref = data.reference ? rc.names?.get?.(data.reference) ?? String(data.reference).slice(-5) : null;
+    this._set(".line", board ? this.t(ref ? "card.views.room_curve.vs_board" : "card.views.room_curve.vs", { board: name, reference: ref, minutes: Math.round(board.minutes) }) : "");
     const fit = ready && rc.model ? modelFit(board.db, board.coherence, rc.model) : null;
     this.drawn.fit = fit?.cls ?? null;
     this._set(".model", fit ? this.t(`card.views.room_curve.model.${fit.cls}`) : "");

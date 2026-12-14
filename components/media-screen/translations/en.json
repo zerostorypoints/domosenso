@@ -144,6 +144,7 @@
       "room_curve": {
         "name": "Room curve",
         "vs": "{board} vs the speakers · {minutes} min",
+        "vs_board": "{board} vs {reference} · {minutes} min",
         "model": {
           "fits": "model: fits ±3 dB",
           "roughly": "model: roughly",

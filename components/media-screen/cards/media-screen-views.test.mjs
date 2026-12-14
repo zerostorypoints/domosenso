@@ -811,7 +811,7 @@ test("spectrum Amendment 2: the wheel is the radial spectrum by default, bars ri
 import { RoomCurveView } from "./media-screen-views.js";
 import { roomCurveData, notesHz } from "./lib/room-curve.js";
 
-const RC_EN = { "card.views.boomy.notes": "C C♯ D D♯ E F F♯ G G♯ A A♯ B", "card.views.room_curve.vs": "{board} vs the speakers · {minutes} min",
+const RC_EN = { "card.views.boomy.notes": "C C♯ D D♯ E F F♯ G G♯ A A♯ B", "card.views.room_curve.vs": "{board} vs the speakers · {minutes} min", "card.views.room_curve.vs_board": "{board} vs {reference} · {minutes} min",
   "card.views.room_curve.model.fits": "model: fits ±3 dB", "card.views.room_curve.model.roughly": "model: roughly",
   "card.views.room_curve.model.no_fit": "model: does not fit", "card.views.room_curve.name": "Room curve" };
 const rcDeck = () => ({ _geo: { height: 720, width: 1920 }, _cfg: { prefix: "ms" }, _t: (k, v = {}) => (RC_EN[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v[n]) });
@@ -842,7 +842,7 @@ test("room curve: the slots stay through none, one board, listening and ready; t
   assert.deepEqual([seen.ready.note, seen.ready.hz], ["E1", "41 Hz"]);
   assert.deepEqual(seen.listening.curves, [0, 0, 0, false], "while listening the plot holds only its axes");
   assert.equal(seen.ready.bar, "79%", "31 of 39 notes at γ² ≥ 0.8");
-  assert.equal(seen.ready.line, "Sofa vs the speakers · 42 min");
+  assert.equal(seen.ready.line, "Sofa vs ee:10 · 42 min", "the reference without a name: its MAC's tail");
   assert.equal(seen.ready.model, "model: fits ±3 dB");
   assert.equal(seen.listening.model, "", "no verdict while listening");
   assert.deepEqual(seen.ready.chips, ["Sofa*", "Desk", "Door"], "the shown board marked");
