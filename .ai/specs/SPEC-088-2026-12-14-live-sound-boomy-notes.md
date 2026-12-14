@@ -262,3 +262,15 @@ Where the build differs from the text above, and why:
   fixed icon set).
 - **Not built yet:** the ringing of booming notes from type 3 (§1, optional). It needs the decays
   matched to notes; a later amendment.
+
+## Amendment 1 (2026-12-14): the boomy note live
+
+The owner, on the screen: "dudniąca nuta chciałbym, żeby była na żywo, a nie przedział historyczny".
+The view's leading note is now the note booming **now**: the card computes the module's rule (mean power
+per bin per semitone, levelled against ±5 semitones, 3 dB and a local peak) on the live feed's type-2
+frames of the board the sensor names, averaged over 3 s, with the music rule (the bass's middle 10 dB
+over the quietest seen) and a 1 dB margin before another note takes over. The bar is how far that note
+stands out (full at 12 dB). The evening's and the week's ranking stay as the background: the line under
+the bar, the grid and the wheel's outline. The view is filled while live bass with music arrives; the
+sensor's history alone makes it available, with its reason. The module, the sensor and the NUC are
+unchanged.

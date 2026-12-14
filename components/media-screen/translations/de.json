@@ -121,14 +121,15 @@
         "no_evening": "Heute Abend lief noch nichts",
         "no_bass": "Kein Bass-Board",
         "no_analysis": "Keine Analyse vom Bildschirm-Host",
-        "boomy_listening": "Ich höre den Bass im Raum"
+        "boomy_listening": "Ich höre auf den Bass"
       },
       "boomy": {
         "name": "Dröhnende Töne",
         "notes": "C Cis D Dis E F Fis G Gis A B H",
-        "days": "{n} von {of} Tagen",
-        "evening": "Heute Abend",
-        "nothing": "Nichts dröhnt"
+        "nothing": "Bisher dröhnt nichts",
+        "week": "Diese Woche: {notes}",
+        "tonight": "Heute Abend: {notes}",
+        "collecting": "Abend: {n} von {of} Minuten"
       }
     },
     "side_minutes": "{n} min in die Seite",

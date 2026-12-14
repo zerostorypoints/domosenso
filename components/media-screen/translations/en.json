@@ -121,14 +121,15 @@
         "no_evening": "Nothing played this evening yet",
         "no_bass": "No bass board",
         "no_analysis": "No analysis from the screen host",
-        "boomy_listening": "Listening to the room's bass"
+        "boomy_listening": "Listening for the bass"
       },
       "boomy": {
         "name": "Boomy notes",
         "notes": "C C♯ D D♯ E F F♯ G G♯ A A♯ B",
-        "days": "{n} of {of} days",
-        "evening": "This evening",
-        "nothing": "Nothing booms"
+        "nothing": "Nothing has boomed yet",
+        "week": "This week: {notes}",
+        "tonight": "This evening: {notes}",
+        "collecting": "Evening: {n} of {of} minutes"
       }
     },
     "side_minutes": "{n} min into the side",

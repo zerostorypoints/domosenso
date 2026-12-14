@@ -37,7 +37,7 @@ import { eveningBands, eveningDate } from "./lib/evening.js";
 import { VIEWS, availableViews, offeredViews, emptyReason, chooseView, stepView, idleRotation } from "./lib/rotation.js";
 import { weekStart, sumChange, evenings } from "./lib/week.js";
 import { viewStyle, modesLead, RoomView, LyricsView, SoundView, ListeningView, GenresView, VinylView, SoundMapView, RhythmView, BoomyView, MoodView, EveningView, drawBands } from "./media-screen-views.js";
-import { boomyData } from "./lib/boomy.js";
+import { boomyData, LiveBoomy, bassOf } from "./lib/boomy.js";
 import { parseSpectrum } from "./lib/levels.js";
 import { levelFigures, SpectrumWindow, LiveBands } from "./lib/window.js";
 import en from "../translations/en.json" with { type: "json" };
@@ -217,6 +217,17 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
         return;
       }
       this._feed = feed;
+      // SPEC-088 (the owner: the boomy note live): the bass frames of live-sound's chosen board,
+      // averaged over the last seconds in the browser; the view reads it every frame.
+      if (this._cfg.boomy_sensor) {
+        this._boomyLive = new LiveBoomy();
+        feed.subscribe(2, (grid, frames) => {
+          const bass = [];
+          for (const [mac, view] of frames) { try { bass.push([mac, bassOf(view)]); } catch { /* a short payload is no reading */ } }
+          const board = this._state(this._cfg.boomy_sensor)?.attributes?.board ?? null;
+          this._boomyLive?.put(bass, performance.now(), board);
+        });
+      }
       this._ownSource = { subscribe: (type, cb) => feed.subscribe(type, (grid, frames) => {
         // The feed keys boards by MAC, the floor plan by the HA device; a board Home Assistant does
         // not know is dropped. The DataViews pass through as they are.
@@ -246,7 +257,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     clearTimeout(this._feedRetry);
     this._feedRetry = null;
     const feed = this._feed;
-    this._feed = undefined; this._ownSource = null;
+    this._feed = undefined; this._ownSource = null; this._boomyLive = null;
     if (this._plan) { this._plan.frame_source = this._frameSource ?? null; this._plan.live_source = null; }
     try { feed?.close?.(); } catch { /* already closed */ }
   }
@@ -291,6 +302,12 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
       genres: tr.playing ? genresFromSensor(this._state(`sensor.${c.prefix}_genre`), tr.album) : [],
       energy: this._moodLast.energy, brightness: this._moodLast.brightness,
     };
+  }
+
+  // SPEC-088: live bass with music in it, while something plays.
+  _boomyNow() {
+    this._ctx.boomyLive = !!(this._ctx.playing && this._boomyLive?.read(performance.now()).music);
+    return this._ctx.boomyLive;
   }
 
   _feedStatus() { try { return this._feed?.status() ?? "down"; } catch { return "down"; } }
@@ -374,7 +391,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     const boomy = boomyData(c.boomy_sensor ? this._state(c.boomy_sensor) : null);
     this._ctx.boomySource = !!this._views.boomy;
     this._ctx.boomyState = boomy.state;
-    this._ctx.boomy = boomy.state === "ready";
+    this._ctx.boomy = boomy.state === "ready" || this._boomyNow();
     if (tr.playing) this._views.lyrics.load(tr);
     const d = {
       player: tr.player, track: tr.playing ? tr : null, levelDb, side,
@@ -583,6 +600,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     this._ctx.rhythm = this._rhythmRecent();
     this._ctx.feedLive = this._feedStatus() === "live";
     this._ctx.rhythmState = this._rhythmState ?? null;
+    if (this._ctx.boomySource) this._ctx.boomy = this._ctx.boomyState === "ready" || this._boomyNow();
     const { rotation, available, offered } = this._turn();
     const period = Math.max(15, this._num(`input_number.${p}_rotation_s`) ?? 45) * 1000;
     const next = chooseView({

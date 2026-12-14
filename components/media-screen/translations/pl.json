@@ -121,14 +121,15 @@
         "no_evening": "Dziś wieczorem jeszcze nic nie grało",
         "no_bass": "Brak płytki basu",
         "no_analysis": "Brak analizy z hosta ekranu",
-        "boomy_listening": "Słucham basu w pokoju"
+        "boomy_listening": "Słucham basu"
       },
       "boomy": {
         "name": "Dudniące nuty",
         "notes": "C Cis D Dis E F Fis G Gis A B H",
-        "days": "{n} z {of} dni",
-        "evening": "Dziś wieczorem",
-        "nothing": "Nic nie dudni"
+        "nothing": "Jeszcze nic nie dudniło",
+        "week": "W tym tygodniu: {notes}",
+        "tonight": "Dziś wieczorem: {notes}",
+        "collecting": "Wieczór: {n} z {of} minut"
       }
     },
     "side_minutes": "{n} min tej strony",

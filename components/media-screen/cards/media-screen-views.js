@@ -17,7 +17,7 @@ import { SmoothBands } from "./lib/window.js";
 import { genreTotals, genreShelf } from "./lib/genres.js";
 import { BEATS, OnsetRing, RhythmWatch, barPhase, beatAt, flashEvery, litTick, pickBoard, timed, trusted, gridCells, STEPS, BeatClock, easeCells, rhythmColour, bandColours } from "./lib/rhythm.js";
 import { moodColour } from "./lib/mood.js";
-import { DAYS, gridRows, noteLabel, progress, spokes } from "./lib/boomy.js";
+import { DAYS, NOTES, NOTE_LO, gridRows, historyLine, midiName, noteLabel, spokes } from "./lib/boomy.js";
 import { bandWidths } from "./lib/evening.js";
 import { hoursMinutes } from "./lib/today.js";
 import { createT, language } from "./lib/i18n.js";
@@ -883,8 +883,10 @@ const BREATH_MS = 6000, BREATH = 0.02;            // without a beat: a slow brea
  * second beat, at most three a second), otherwise it breathes slowly. Reduced motion: still, the colour
  * still drifts. update() takes d.mood = {genres, energy, brightness} (0-1 or null). */
 
-/** Boomy notes (SPEC-088 §3): the bass notes this room keeps boosting, from live-sound's long average.
- * Drawn when Home Assistant's sensor changes (the ranking moves over minutes), never per frame. */
+/** Boomy notes (SPEC-088 §3, live since the owner's 2026-12-14 ask): the bass note the room holds now,
+ * from the feed's bass frames (lib/boomy.js LiveBoomy), with what live-sound has kept booming (the
+ * evening, the week) as the background. Left the note now and how far it stands over its neighbours,
+ * the bar of that, one line of the history, the week's grid; right the bass wheel, live. */
 export class BoomyView extends View {
   constructor(deck) {
     super(deck, "boomy");
@@ -892,34 +894,62 @@ export class BoomyView extends View {
       <canvas class="grid live"></canvas><canvas class="wheel live"></canvas>`;
     this.$ = (q) => this.el.querySelector(q);
     this.drawn = { key: null, spokes: 0, booms: 0, rows: 0 };
+    this.hist = { state: "none" };
+    this.shown = null;           // the wheel's eased levels
+    this.playing = false;
   }
   whyHolder() { return this.$(".head"); }
   _set(q, text) { const e = this.$(q); if (e.textContent !== text) e.textContent = text; }
   update(d) {
     this.el.setAttribute("aria-label", this.t("card.views.boomy.name"));
     const b = d?.boomy ?? { state: "none" };
-    const names = this.t("card.views.boomy.notes");
-    const top = b.state === "ready" ? b.top : null;
-    this._set(".note .v", top ? noteLabel(top.note, names) : "—");
-    this._set(".note small", top && Number.isFinite(Number(top.db)) ? `+${Math.round(Number(top.db))} dB` : "");
-    const p = progress(b);
-    const width = `${Math.round(p.value * 100)}%`;
-    if (this.$(".conf b").style.width !== width) this.$(".conf b").style.width = width;
-    const count = b.state !== "ready" ? ""
-      : !top ? this.t("card.views.boomy.nothing")
-      : p.kind === "days" ? this.t("card.views.boomy.days", { n: p.n, of: DAYS })
-      : this.t("card.views.boomy.evening");
-    this._set(".count", count);
+    this.hist = b; this.playing = !!d?.track;
+    this.names = this.t("card.views.boomy.notes");
+    const line = historyLine(b, this.names);
+    this._set(".count", line ? this.t(line.key, line.vars) : "");
     const field = getComputedStyle(this.el).getPropertyValue("--field");
-    const orange = rhythmColour(field);
-    if (this.el.style.getPropertyValue("--rhythm") !== orange) this.el.style.setProperty("--rhythm", orange);
-    // draw only when what is drawn changes: the sensor's object, the scheme or the scale
-    const key = JSON.stringify([b.week?.levels, b.evening?.levels, b.week?.daily, b.week?.notes, b.evening?.notes, orange, this.s(1)]);
-    if (key === this.drawn.key) return;
-    const sp = spokes(b), rows = gridRows(b);
-    this.drawn = { key, spokes: sp.filter((x) => x.week !== null || x.evening !== null).length, booms: sp.filter((x) => x.booms).length, rows: rows.length };
-    this._drawWheel(sp, orange, names);
-    this._drawGrid(rows, orange, names);
+    this.orange = rhythmColour(field);
+    if (this.el.style.getPropertyValue("--rhythm") !== this.orange) this.el.style.setProperty("--rhythm", this.orange);
+    const key = JSON.stringify([b.week?.daily, b.week?.notes, b.evening?.notes, this.orange, this.s(1)]);
+    if (key !== this.drawn.key) {
+      const rows = gridRows(b);
+      this.drawn.key = key; this.drawn.rows = rows.length;
+      this._drawGrid(rows, this.orange, this.names);
+    }
+    this.frame(0);
+  }
+  /** Every frame while shown: the live reading, eased on the wheel (a quarter second). */
+  frame(dt, now = performance.now()) {
+    const live = this.playing ? this.deck._boomyLive?.read(now) : null;
+    const levels = live?.music ? live.levels : null;
+    const leader = live?.music ? live.leader : null;
+    this._set(".note .v", leader ? noteLabel(midiName(NOTE_LO + leader.index), this.names) : "—");
+    this._set(".note small", leader ? `+${Math.round(leader.db)} dB` : "");
+    const width = `${Math.round(Math.min(1, Math.max(0, (leader?.db ?? 0) / 12)) * 100)}%`;
+    if (this.$(".conf b").style.width !== width) this.$(".conf b").style.width = width;
+    const k = dt > 0 ? 1 - Math.exp(-dt / 0.25) : 1;
+    const target = levels ?? new Array(NOTES).fill(null);
+    if (!this.shown) this.shown = target.slice();
+    let moved = !dt;
+    this.shown = this.shown.map((v, i) => {
+      const t = target[i];
+      if (t === null) { if (v !== null) moved = true; return null; }
+      const nv = v === null ? t : v + k * (t - v);
+      if (Math.abs(nv - (v ?? NaN)) > 0.01 || v === null) moved = true;
+      return nv;
+    });
+    if (!moved && !this._histChanged()) return;
+    const booms = new Set(live?.music ? live.booms : []);
+    const hist = this.hist?.week?.ready ? this.hist.week.levels : this.hist?.evening?.levels;
+    const sp = spokes(this.hist).map((p, i) => ({ ...p, now: this.shown[i], booms: booms.has(i), hist: Array.isArray(hist) && Number.isFinite(hist[i]) ? hist[i] : null }));
+    this.drawn.spokes = sp.filter((x) => x.now !== null).length;
+    this.drawn.booms = booms.size;
+    this._drawWheel(sp, this.orange ?? "#f59a4a", this.names);
+  }
+  _histChanged() {
+    const h = this.hist?.week?.levels ?? this.hist?.evening?.levels ?? null;
+    if (h === this._lastHist) return false;
+    this._lastHist = h; return true;
   }
   _ctx(q, W, H) {
     const cv = this.$(q);
@@ -927,32 +957,34 @@ export class BoomyView extends View {
     const x = cv.getContext?.("2d"); if (x) x.clearRect(0, 0, W, H);
     return x;
   }
-  /** One spoke per semitone, A0 at the top, clockwise; its length the week's levelled dB (the evening's
-   * while the week has none), a dot for this evening; booming notes in the orange and named. */
+  /** One spoke per semitone, A0 at the top, clockwise, as long as the note stands over its neighbours
+   * now; booming ones in the orange; what the room kept booming (week, else evening) a thin outline. */
   _drawWheel(sp, orange, names) {
     const s = this.s, D = s(560), x = this._ctx(".wheel", D, D); if (!x) return;
     const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
     const c = D / 2, R = D / 2 - s(48), r0 = R * 0.22;
-    const len = (v) => r0 + (R - r0) * Math.max(0.04, Math.min(1, (v + 3) / 11));
+    const len = (v) => r0 + (R - r0) * Math.max(0.04, Math.min(1, (v + 3) / 15));
     const at = (a, r) => [c + r * Math.sin(a), c - r * Math.cos(a)];
     x.globalAlpha = 0.35; x.strokeStyle = col("--ink3"); x.lineWidth = s(2);
     x.beginPath(); x.arc(c, c, R, 0, Math.PI * 2); x.stroke();
     x.globalAlpha = 0.18; x.lineWidth = 1; x.beginPath(); x.arc(c, c, r0, 0, Math.PI * 2); x.stroke();
-    x.lineCap = "round"; x.font = `${s(30)}px Manrope, system-ui, sans-serif`; x.textAlign = "center"; x.textBaseline = "middle";
+    x.lineCap = "round"; x.lineJoin = "round"; x.font = `${s(30)}px Manrope, system-ui, sans-serif`; x.textAlign = "center"; x.textBaseline = "middle";
+    // the history's outline under the live spokes
+    const hist = sp.filter((p) => p.hist !== null);
+    if (hist.length > 2) {
+      x.globalAlpha = 0.55; x.strokeStyle = col("--ink2"); x.lineWidth = s(3);
+      x.beginPath(); hist.forEach((p, k) => { const [px, py] = at(p.angle, len(p.hist)); k ? x.lineTo(px, py) : x.moveTo(px, py); }); x.stroke();
+    }
     for (const p of sp) {
       if (p.octave) {
         x.globalAlpha = 0.6; x.strokeStyle = col("--ink3"); x.lineWidth = s(4);
         x.beginPath(); x.moveTo(...at(p.angle, R - s(4))); x.lineTo(...at(p.angle, R + s(12))); x.stroke();
         x.fillStyle = col("--ink3"); x.fillText(noteLabel(p.name, names), ...at(p.angle, R + s(32)));
       }
-      const v = p.week ?? p.evening;
-      if (v === null) continue;
-      x.globalAlpha = p.booms ? 1 : 0.45; x.strokeStyle = p.booms ? orange : col("--ink3"); x.lineWidth = p.booms ? s(12) : s(6);
-      x.beginPath(); x.moveTo(...at(p.angle, r0)); x.lineTo(...at(p.angle, len(v))); x.stroke();
-      if (p.week !== null && p.evening !== null) {
-        x.globalAlpha = 0.85; x.fillStyle = col("--ink2");
-        x.beginPath(); x.arc(...at(p.angle, len(p.evening)), s(6), 0, Math.PI * 2); x.fill();
-      }
+      if (p.now === null) continue;
+      x.globalAlpha = p.booms ? 1 : 0.5; x.strokeStyle = p.booms ? orange : col("--ink3"); x.lineWidth = p.booms ? s(12) : s(6);
+      x.beginPath(); x.moveTo(...at(p.angle, r0)); x.lineTo(...at(p.angle, len(p.now))); x.stroke();
+      if (p.booms) { x.fillStyle = orange; x.fillText(noteLabel(p.name, names), ...at(p.angle, Math.min(R - s(20), len(p.now) + s(26)))); }
     }
   }
   /** The week's grid: the top three notes as rows, the last seven days as columns, today's outlined. */

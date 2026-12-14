@@ -39,8 +39,11 @@ export function emptyReason(view, ctx) {
       if (!ctx.playing) return 'nothing_playing';
       return ctx.mood ? null : 'no_mood_data';
     case 'boomy':
-      if (ctx.boomyState === 'ready') return null;
-      return { no_bass: 'no_bass', listening: 'boomy_listening' }[ctx.boomyState] ?? 'no_analysis';
+      // live first (the owner: the boomy note live); without live bass, why
+      if (ctx.boomyLive) return null;
+      if (!ctx.playing) return 'nothing_playing';
+      if (!ctx.feedLive) return 'no_feed';
+      return ctx.boomyState === 'no_bass' ? 'no_bass' : 'boomy_listening';
     case 'rhythm':
       if (!ctx.feedLive) return 'no_feed';
       if (!ctx.playing) return 'nothing_playing';
