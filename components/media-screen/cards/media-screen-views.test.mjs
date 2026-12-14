@@ -663,6 +663,8 @@ test("boomy: the note 200 px, the wheel 560 px on the right, the grid under the 
   assert.match(css, /\.boomy \.wheel \{[^}]*left: 1032px; top: 80px; width: 560px; height: 560px/);
   assert.match(css, /\.boomy \.grid \{[^}]*left: 96px; top: 532px; width: 640px; height: 108px/);
   assert.match(css, /\.boomy\.empty \.count \{ display: none; \}/);
+  // the reason sits under the bar in the head's flow: its rule comes after the generic absolute one
+  assert.ok(css.indexOf(".boomy.empty .why") > css.indexOf(".view.empty .why"), "the view's own rule wins");
   const view = new BoomyView(boomyDeck());
   view.update({ boomy: BOOMY.listening });
   view.empty("Słucham basu w pokoju");
