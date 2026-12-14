@@ -274,3 +274,13 @@ stands out (full at 12 dB). The evening's and the week's ranking stay as the bac
 the bar, the grid and the wheel's outline. The view is filled while live bass with music arrives; the
 sensor's history alone makes it available, with its reason. The module, the sensor and the NUC are
 unchanged.
+
+## Amendment 2 (2026-12-14): the history is the track
+
+The owner: "historia powinna się ograniczać do utworu". The view's background is the playing track, not
+the evening or the week: the line under the bar names the notes that boom in the track's average (each
+frame's levelled notes while there is music, averaged), the wheel's outline is that average, and the
+grid is the track's top three notes over its sixteenths (by the player's position and duration), each
+cell as strong as the note stood out there. A new track (title, artist) starts it over. The view is
+available only with live bass while something plays. live-sound's evening and week ranking (the
+sensor) stays as it is, for Home Assistant and a later view; the card reads only its `board`.

@@ -135,10 +135,8 @@
       "boomy": {
         "name": "Boomy notes",
         "notes": "C C♯ D D♯ E F F♯ G G♯ A A♯ B",
-        "nothing": "Nothing has boomed yet",
-        "week": "This week: {notes}",
-        "tonight": "This evening: {notes}",
-        "collecting": "Evening: {n} of {of} minutes"
+        "track": "In this track: {notes}",
+        "track_none": "Nothing booms in this track"
       }
     },
     "side_minutes": "{n} min into the side",

@@ -91,17 +91,17 @@ earlier, for a screen that shows late.
 
 ### The Boomy notes view (SPEC-088)
 
-With `boomy_sensor` set (live-sound's `sensor.live_sound_boomy_notes`) and `live_feed`, the deck gains
-**Boomy notes** after Rhythm: the bass note the room holds **now**. The view takes the live feed's bass
-frames from live-sound's chosen board and computes, in the browser, the module's rule: each semitone
-A0-B3 levelled against the median of its neighbours, over the last 3 s; a note 3 dB over them that is a
+With `boomy_sensor` set (live-sound's `sensor.live_sound_boomy_notes`, for its chosen board) and
+`live_feed`, the deck gains **Boomy notes** after Rhythm: the bass note the room holds **now**. The view
+takes the live feed's bass frames and computes, in the browser, live-sound's rule: each semitone A0-B3
+levelled against the median of its neighbours, over the last 3 s; a note 3 dB over them that is a
 local peak booms. On the left that note in large type with how far it stands out (`+8 dB`), the bar of
-that (full at 12 dB), one line of what the room kept booming (this week, else this evening, else the
-evening's minutes counted) and the week's grid of the top three notes. On the right the bass wheel,
-live: a spoke per semitone, the booming ones orange and named, the week's (else the evening's) levels
-as a thin outline. Fixed colours, never the cover's. Without live bass it says why (nothing playing,
-no live sound, no bass board, listening). Its switch is `input_boolean.<prefix>_view_boomy`; it starts
-off (turn it on on the settings page).
+that (full at 12 dB), one line naming what has boomed in this track, and the track's grid: its top
+three notes as rows, the track in sixteenths as columns (by the player's position), the part playing
+outlined. On the right the bass wheel, live: a spoke per semitone, the booming ones orange and named,
+the track's average a thin outline. Everything starts over with the next track. Fixed colours, never
+the cover's. Without live bass it says why (nothing playing, no live sound, no bass board, listening).
+Its switch is `input_boolean.<prefix>_view_boomy`; it starts off (turn it on on the settings page).
 ### The Mood and Evening views (SPEC-086)
 
 Two views that colour the music. They show with `mood_views` (default on) and either

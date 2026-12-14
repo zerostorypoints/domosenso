@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boomyData, noteLabel, spokes, gridRows, historyLine, NOTES, NOTE_LO, BIN_HZ, notesFromBass, levelNotes, boomingNotes, LiveBoomy, bassOf } from "./boomy.js";
+import { boomyData, noteLabel, spokes, NOTES, NOTE_LO, BIN_HZ, COLS, notesFromBass, levelNotes, boomingNotes, LiveBoomy, bassOf } from "./boomy.js";
 
 test("the sensor read: none without it, unavailable or an unknown state", () => {
   assert.equal(boomyData(null).state, "none");
@@ -10,42 +10,19 @@ test("the sensor read: none without it, unavailable or an unknown state", () => 
   assert.deepEqual([d.state, d.top.note, d.needed], ["ready", "G1", 20]);
 });
 
+test("spokes: A0 at the top, clockwise; C on the octave ticks", () => {
+  const sp = spokes();
+  assert.equal(sp.length, 39);
+  assert.deepEqual([sp[0].name, sp[0].angle, sp[38].name], ["A0", 0, "B3"]);
+  assert.deepEqual(sp.filter((x) => x.octave).map((x) => x.name), ["C1", "C2", "C3"]);
+});
+
 test("note names in the language's spelling", () => {
   assert.equal(noteLabel("G#1", "C Cis D Dis E F Fis G Gis A B H"), "Gis1");
   assert.equal(noteLabel("A#0", "C Cis D Dis E F Fis G Gis A B H"), "B0");
   assert.equal(noteLabel("B2", "C Cis D Dis E F Fis G Gis A B H"), "H2");
   assert.equal(noteLabel("C#2", "C C♯ D D♯ E F F♯ G G♯ A A♯ B"), "C♯2");
   assert.equal(noteLabel("G1", ""), "G1");
-});
-
-test("spokes: A0 at the top, clockwise, C on the octave ticks; booming from the week once ready, else the evening", () => {
-  const levels = Array.from({ length: NOTES }, (_, i) => i / 10);
-  const sp = spokes({ week: { ready: true, notes: [{ midi: 31 }], levels }, evening: { notes: [{ midi: 40 }], levels } });
-  assert.equal(sp.length, 39);
-  assert.deepEqual([sp[0].name, sp[0].angle, sp[38].name], ["A0", 0, "B3"]);
-  assert.deepEqual(sp.filter((x) => x.octave).map((x) => x.name), ["C1", "C2", "C3"]);
-  assert.deepEqual(sp.filter((x) => x.booms).map((x) => x.name), ["G1"]);
-  const eve = spokes({ week: { ready: false, notes: [], levels: null }, evening: { notes: [{ midi: 40 }], levels } });
-  assert.deepEqual(eve.filter((x) => x.booms).map((x) => x.name), ["E2"]);
-  assert.equal(eve[3].week, null);
-});
-
-test("the grid: the top three notes as rows, the last seven days as columns, today last; days missing are empty", () => {
-  const daily = [{ notes: ["G1"] }, { notes: [] }, { notes: ["G1", "D#2"] }];
-  const rows = gridRows({ week: { notes: [{ note: "G1" }, { note: "D#2" }, { note: "B1" }, { note: "C2" }], daily } });
-  assert.equal(rows.length, 3);
-  assert.deepEqual(rows[0].days, [false, false, false, false, true, false, true]);
-  assert.deepEqual(rows[1].days, [false, false, false, false, false, false, true]);
-  assert.deepEqual(gridRows({ week: { notes: [], daily: [] }, evening: { notes: [{ note: "E2" }] } })[0].note, "E2");
-});
-
-test("the line under the bar: the week once ready, else the evening, else the minutes counted", () => {
-  const names = "C Cis D Dis E F Fis G Gis A B H";
-  assert.deepEqual(historyLine({ week: { ready: true, notes: [{ note: "G#1" }, { note: "D2" }] } }, names), { key: "card.views.boomy.week", vars: { notes: "Gis1, D2" } });
-  assert.deepEqual(historyLine({ week: { ready: false }, evening: { ready: true, notes: [{ note: "E2" }] } }, names).vars.notes, "E2");
-  assert.equal(historyLine({ state: "ready", week: { ready: true, notes: [] }, evening: { ready: true, notes: [] } }, names).key, "card.views.boomy.nothing");
-  assert.deepEqual(historyLine({ state: "listening", evening: { minutes: 12.7 }, needed: 20 }, names), { key: "card.views.boomy.collecting", vars: { n: 12, of: 20 } });
-  assert.equal(historyLine({ state: "none" }, names), null);
 });
 
 // a type-2 frame: every bin 40 dB below ref, the note `boost` dB louder
@@ -102,4 +79,23 @@ test("bassOf reads the payload's ref and magnitudes", () => {
   const b = bassOf(v);
   assert.equal(b.refDb, -12);
   assert.deepEqual([...b.mag], [10, 127.5, 0]);
+});
+
+test("the track: its average and grid over the music it heard; a new track starts over, the same key keeps it", () => {
+  const L = new LiveBoomy();
+  let col = 0;
+  L.track("a\u0000x", () => col);
+  L.put([["a", frame(0, -30)]], 0);
+  for (let t = 1; t <= 20; t++) { col = t <= 10 ? 0 : 5; L.put([["a", frame(t <= 10 ? 9 : 3)]], t * 500); }
+  let tr = L.trackRead();
+  assert.deepEqual(tr.booms, [G1]);
+  assert.ok(Math.abs(tr.levels[G1] - 6) < 1e-6, "the mean of 9 and 3");
+  assert.equal(tr.rows.length, 1);
+  assert.equal(tr.rows[0].cells.length, COLS);
+  assert.ok(Math.abs(tr.rows[0].cells[0] - 9 / 12) < 1e-6 && Math.abs(tr.rows[0].cells[5] - 3 / 12) < 1e-6);
+  assert.equal(tr.rows[0].cells[1], null, "a part not played yet");
+  L.track("a\u0000x", () => col);
+  assert.equal(L.trackRead().booms.length, 1, "the same track keeps its average");
+  L.track("b\u0000y", () => null);
+  assert.deepEqual(L.trackRead(), { levels: null, booms: [], rows: [] }, "the next track starts over");
 });

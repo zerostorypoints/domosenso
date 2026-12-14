@@ -19,7 +19,7 @@ import { BEATS, OnsetRing, RhythmWatch, barPhase, beatAt, flashEvery, litTick, p
 import { moodColour } from "./lib/mood.js";
 import { SLOT, traceLayout, tracePath, auraCentre, clock } from "./lib/trace.js";
 import { SpectrumRing, QuietWatch, spectrumBoard, freePhase, wheelMap, FREE_TURN_MS, BANDS, groupOf } from "./lib/spectrum.js";
-import { DAYS, NOTES, NOTE_LO, gridRows, historyLine, midiName, noteLabel, spokes } from "./lib/boomy.js";
+import { COLS, NOTES, NOTE_LO, ROWS, midiName, noteLabel, spokes } from "./lib/boomy.js";
 import { bandWidths } from "./lib/evening.js";
 import { hoursMinutes } from "./lib/today.js";
 import { createT, language } from "./lib/i18n.js";
@@ -979,18 +979,18 @@ const SETTLE_MS = 300;                            // and settles in 300 ms
 const BREATH_MS = 6000, BREATH = 0.02;            // without a beat: a slow breath, 6 s, ±2 %
 const AURA_HALF = 180;                            // the aura's 360 px slot, centred on the trace's end
 
-/** Boomy notes (SPEC-088 §3, live since the owner's 2026-12-14 ask): the bass note the room holds now,
- * from the feed's bass frames (lib/boomy.js LiveBoomy), with what live-sound has kept booming (the
- * evening, the week) as the background. Left the note now and how far it stands over its neighbours,
- * the bar of that, one line of the history, the week's grid; right the bass wheel, live. */
+/** Boomy notes (SPEC-088 §3, Amendment 1): the bass note the room holds now, from the feed's bass
+ * frames (lib/boomy.js LiveBoomy), and what has boomed in this track. Left the note now, how far it
+ * stands over its neighbours, the bar of that, one line of the track's booming notes and the track's
+ * grid (its top three notes, the track in sixteenths, the part playing outlined); right the bass wheel,
+ * live, the track's average a thin outline. Everything starts over with the next track. */
 export class BoomyView extends View {
   constructor(deck) {
     super(deck, "boomy");
     this.el.innerHTML = `<div class="head live"><div class="note"><span class="v">—</span><small></small></div><div class="conf"><b></b></div><div class="count"></div></div>
       <canvas class="grid live"></canvas><canvas class="wheel live"></canvas>`;
     this.$ = (q) => this.el.querySelector(q);
-    this.drawn = { key: null, spokes: 0, booms: 0, rows: 0 };
-    this.hist = { state: "none" };
+    this.drawn = { spokes: 0, booms: 0, rows: 0, gridAt: -Infinity, gridKey: null };
     this.shown = null;           // the wheel's eased levels
     this.playing = false;
   }
@@ -998,31 +998,34 @@ export class BoomyView extends View {
   _set(q, text) { const e = this.$(q); if (e.textContent !== text) e.textContent = text; }
   update(d) {
     this.el.setAttribute("aria-label", this.t("card.views.boomy.name"));
-    const b = d?.boomy ?? { state: "none" };
-    this.hist = b; this.playing = !!d?.track;
+    this.playing = !!d?.track;
     this.names = this.t("card.views.boomy.notes");
-    const line = historyLine(b, this.names);
-    this._set(".count", line ? this.t(line.key, line.vars) : "");
     const field = getComputedStyle(this.el).getPropertyValue("--field");
     this.orange = rhythmColour(field);
     if (this.el.style.getPropertyValue("--rhythm") !== this.orange) this.el.style.setProperty("--rhythm", this.orange);
-    const key = JSON.stringify([b.week?.daily, b.week?.notes, b.evening?.notes, this.orange, this.s(1)]);
-    if (key !== this.drawn.key) {
-      const rows = gridRows(b);
-      this.drawn.key = key; this.drawn.rows = rows.length;
-      this._drawGrid(rows, this.orange, this.names);
-    }
+    this.drawn.gridAt = -Infinity;
     this.frame(0);
   }
-  /** Every frame while shown: the live reading, eased on the wheel (a quarter second). */
+  /** Every frame while shown: the live reading, eased on the wheel (a quarter second); the track's
+   * line and grid twice a second. */
   frame(dt, now = performance.now()) {
-    const live = this.playing ? this.deck._boomyLive?.read(now) : null;
+    const src = this.deck._boomyLive;
+    const live = this.playing ? src?.read(now) : null;
     const levels = live?.music ? live.levels : null;
     const leader = live?.music ? live.leader : null;
     this._set(".note .v", leader ? noteLabel(midiName(NOTE_LO + leader.index), this.names) : "—");
     this._set(".note small", leader ? `+${Math.round(leader.db)} dB` : "");
     const width = `${Math.round(Math.min(1, Math.max(0, (leader?.db ?? 0) / 12)) * 100)}%`;
     if (this.$(".conf b").style.width !== width) this.$(".conf b").style.width = width;
+    const track = this.playing && src?.trackRead ? src.trackRead() : { levels: null, booms: [], rows: [] };
+    if (now - this.drawn.gridAt >= 500 || !dt) {
+      this.drawn.gridAt = now;
+      const names = track.booms.slice(0, ROWS).map((i) => noteLabel(midiName(NOTE_LO + i), this.names)).join(", ");
+      this._set(".count", !track.levels ? "" : names ? this.t("card.views.boomy.track", { notes: names }) : this.t("card.views.boomy.track_none"));
+      const col = this.playing ? src?.slot?.() ?? null : null;
+      const key = JSON.stringify([track.rows, col, this.orange, this.s(1)]);
+      if (key !== this.drawn.gridKey) { this.drawn.gridKey = key; this.drawn.rows = track.rows.length; this._drawGrid(track.rows, col, this.orange, this.names); }
+    }
     const k = dt > 0 ? 1 - Math.exp(-dt / 0.25) : 1;
     const target = levels ?? new Array(NOTES).fill(null);
     if (!this.shown) this.shown = target.slice();
@@ -1031,21 +1034,16 @@ export class BoomyView extends View {
       const t = target[i];
       if (t === null) { if (v !== null) moved = true; return null; }
       const nv = v === null ? t : v + k * (t - v);
-      if (Math.abs(nv - (v ?? NaN)) > 0.01 || v === null) moved = true;
+      if (v === null || Math.abs(nv - v) > 0.01) moved = true;
       return nv;
     });
-    if (!moved && !this._histChanged()) return;
+    if (track.levels !== this._lastTrack) { this._lastTrack = track.levels; moved = true; }
+    if (!moved) return;
     const booms = new Set(live?.music ? live.booms : []);
-    const hist = this.hist?.week?.ready ? this.hist.week.levels : this.hist?.evening?.levels;
-    const sp = spokes(this.hist).map((p, i) => ({ ...p, now: this.shown[i], booms: booms.has(i), hist: Array.isArray(hist) && Number.isFinite(hist[i]) ? hist[i] : null }));
+    const sp = spokes().map((p, i) => ({ ...p, now: this.shown[i], booms: booms.has(i), hist: track.levels ? track.levels[i] : null }));
     this.drawn.spokes = sp.filter((x) => x.now !== null).length;
     this.drawn.booms = booms.size;
     this._drawWheel(sp, this.orange ?? "#f59a4a", this.names);
-  }
-  _histChanged() {
-    const h = this.hist?.week?.levels ?? this.hist?.evening?.levels ?? null;
-    if (h === this._lastHist) return false;
-    this._lastHist = h; return true;
   }
   _ctx(q, W, H) {
     const cv = this.$(q);
@@ -1054,7 +1052,7 @@ export class BoomyView extends View {
     return x;
   }
   /** One spoke per semitone, A0 at the top, clockwise, as long as the note stands over its neighbours
-   * now; booming ones in the orange; what the room kept booming (week, else evening) a thin outline. */
+   * now; booming ones in the orange and named; the track's average a thin outline. */
   _drawWheel(sp, orange, names) {
     const s = this.s, D = s(560), x = this._ctx(".wheel", D, D); if (!x) return;
     const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
@@ -1066,7 +1064,7 @@ export class BoomyView extends View {
     x.beginPath(); x.arc(c, c, R, 0, Math.PI * 2); x.stroke();
     x.globalAlpha = 0.18; x.lineWidth = 1; x.beginPath(); x.arc(c, c, r0, 0, Math.PI * 2); x.stroke();
     x.lineCap = "round"; x.lineJoin = "round"; x.font = `${s(30)}px Manrope, system-ui, sans-serif`; x.textAlign = "center"; x.textBaseline = "middle";
-    // the history's outline under the live spokes
+    // the track's average, an outline under the live spokes
     const hist = sp.filter((p) => p.hist !== null);
     if (hist.length > 2) {
       x.globalAlpha = 0.55; x.strokeStyle = col("--ink2"); x.lineWidth = s(3);
@@ -1084,39 +1082,29 @@ export class BoomyView extends View {
       if (p.booms) { x.globalAlpha = 1; x.fillStyle = orange; x.fillText(noteLabel(p.name, names), ...at(p.angle, len(p.now) + s(34))); }
     }
   }
-  /** The week's grid: the top three notes as rows, the last seven days as columns, today's outlined. */
-  _drawGrid(rows, orange, names) {
+  /** The track's grid: its top three notes as rows, the track in sixteenths as columns (four groups of
+   * four, as Rhythm's), each cell as strong as the note stood out there; the part playing outlined. */
+  _drawGrid(rows, col, orange, names) {
     const s = this.s, W = s(640), H = s(108), x = this._ctx(".grid", W, H); if (!x) return;
-    const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
-    const label = s(110), gap = s(8), rowGap = s(6);
-    const cw = (W - label - (DAYS - 1) * gap) / DAYS, ch = (H - 2 * rowGap) / 3;
+    const cs = getComputedStyle(this.el), colr = (v) => cs.getPropertyValue(v).trim() || "#ccc";
+    const label = s(110), gap = s(4), group = s(10), rowGap = s(6);
+    const cw = (W - label - (COLS - 1) * gap - 3 * (group - gap)) / COLS, ch = (H - 2 * rowGap) / ROWS;
+    const left = (k) => label + k * (cw + gap) + Math.floor(k / 4) * (group - gap);
     x.font = `${s(30)}px Manrope, system-ui, sans-serif`; x.textBaseline = "middle";
     rows.forEach((row, r) => {
       const y = r * (ch + rowGap);
-      x.globalAlpha = 1; x.fillStyle = col("--ink2"); x.fillText(noteLabel(row.note, names), 0, y + ch / 2);
-      row.days.forEach((on, k) => {
-        const left = label + k * (cw + gap);
-        x.fillStyle = col("--ink3"); x.globalAlpha = 0.1; x.fillRect(left, y, cw, ch);
-        if (on) { x.globalAlpha = 1 - 0.25 * r; x.fillStyle = orange; x.fillRect(left, y, cw, ch); }
+      x.globalAlpha = 1; x.fillStyle = colr("--ink2"); x.fillText(noteLabel(midiName(NOTE_LO + row.index), names), 0, y + ch / 2);
+      row.cells.forEach((v, k) => {
+        x.globalAlpha = 0.1; x.fillStyle = colr("--ink3"); x.fillRect(left(k), y, cw, ch);
+        if (v) { x.globalAlpha = 0.25 + 0.75 * v; x.fillStyle = orange; x.fillRect(left(k), y, cw, ch); }
       });
     });
-    if (!rows.length) return;
-    const left = label + (DAYS - 1) * (cw + gap);
-    x.globalAlpha = 0.8; x.strokeStyle = col("--ink2"); x.lineWidth = s(3);
-    x.strokeRect(left - s(3), s(1.5), cw + s(6), rows.length * (ch + rowGap) - rowGap - s(3) + s(1.5));
+    if (!rows.length || col === null) return;
+    x.globalAlpha = 0.8; x.strokeStyle = colr("--ink2"); x.lineWidth = s(3);
+    x.strokeRect(left(col) - s(3), s(1.5), cw + s(6), rows.length * (ch + rowGap) - rowGap - s(1.5));
   }
 }
 
-
-/** Mood (SPEC-086 §4, Amendment 1): on the left the album's genre family in large type (unknown: says
- * so, quiet), its genres as MusicBrainz names them, the track, and three figures (the energy, the
- * measured BPM, the position); on the right the track's energy as one smoothed line (lib/trace.js) in
- * the mood colour (lib/mood.js: the family's hue, lit by the energy), the aura riding its end, its edge
- * softened by a dark sound. With the live feed's beat locked the aura grows on each predicted beat
- * (held: at half; above 180 BPM every second beat, at most three a second), otherwise it breathes
- * slowly. Reduced motion: still, the colour still drifts. update() takes d.mood = {genres, energy,
- * brightness (0-1 or null), track: {title, artist}, position: {pos, at, playing, duration},
- * trace: {points, durationS}} (the deck's). */
 export class MoodView extends View {
   constructor(deck) {
     super(deck, "mood");
