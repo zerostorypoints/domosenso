@@ -41,7 +41,7 @@ CAPABILITIES = {
     'media': {'now_playing', 'status', 'mains'}, 'lights': {'status'}, 'calendar': {'agenda'},
     'weather': {'current', 'forecast'}, 'bermuda-presence': {'observations'},
     'awnings': {'status', 'wind'}, 'audio-sensor': {'level'}, 'backup': {'status'}, 'ramka': {'status', 'current_time'}, 'timers': {'status'},
-    'remote-access': set(), 'floorplan': set(), 'gate-remote': set(), 'knob': set(), 'pocket': set(), 'roon': set(), 'screen-host': set(), 'media-screen': set(), 'music-bar': set(), 'notices': set(), 'watchdog': set(),
+    'remote-access': set(), 'floorplan': set(), 'gate-remote': set(), 'knob': set(), 'pocket': set(), 'roon': set(), 'screen-host': set(), 'live-sound': set(), 'media-screen': set(), 'music-bar': set(), 'notices': set(), 'watchdog': set(),
 }
 
 
@@ -121,7 +121,8 @@ def test_audio_and_wind_defaults_follow_component_templates(tmp_path):
 def test_all_components_declare_translated_capabilities_and_render_bindings(tmp_path):
     examples = {'calendar': {'calendar': 'calendar.family'}, 'weather': {'weather': 'weather.forecast_home'},
                 'media': {'media_player': 'media_player.living_room_speaker'},
-                'floorplan': {}, 'remote-access': {'hostname': 'ha.example.org', 'token_file': '/secret/token'}}
+                'floorplan': {}, 'remote-access': {'hostname': 'ha.example.org', 'token_file': '/secret/token'},
+                'live-sound': {'bssid': 'aa:bb:cc:dd:ee:01'}}
     assert set(CAPABILITIES) == {p.parent.name for p in (ROOT / 'components').glob('*/component.yaml')}
     for cid, suffixes in CAPABILITIES.items():
         root = ROOT / 'components' / cid
@@ -165,7 +166,7 @@ def test_all_components_declare_translated_capabilities_and_render_bindings(tmp_
         assert set(bindings) == {'subjects', 'policies'}
         roles = {f['role'] for c in definitions for f in c['required_facts'] + c['optional_facts']}
         assert all(set(subject['fields']) <= roles for subject in bindings['subjects'])
-        assert bindings['subjects'] or cid in {'ble-reception', 'audio-sensor', 'remote-access', 'floorplan', 'gate-remote', 'knob', 'pocket', 'roon', 'screen-host', 'media-screen', 'music-bar', 'notices', 'watchdog'}
+        assert bindings['subjects'] or cid in {'ble-reception', 'audio-sensor', 'remote-access', 'floorplan', 'gate-remote', 'knob', 'pocket', 'roon', 'screen-host', 'live-sound', 'media-screen', 'music-bar', 'notices', 'watchdog'}
         if cid == 'remote-access':
             assert bindings == {'subjects': [], 'policies': []}
 

@@ -954,7 +954,12 @@
           "lyrics": "Lyrics",
           "room": "Room",
           "sound": "Sound",
+          "rhythm": "Rhythm",
+          "spectrum": "Spectrum",
+          "boomy": "Boomy notes",
+          "mood": "Mood",
           "listening": "Listening",
+          "evening": "Evening",
           "genres": "Genres",
           "vinyl": "Vinyl",
           "sound_map": "Sound map"
@@ -971,7 +976,8 @@
           "soundMap": "Map",
           "soundOctave": "Octave",
           "soundLive": "Live",
-          "scheme": "Light or dark"
+          "scheme": "Light or dark",
+          "soundModesLook": "Look"
         },
         "option": {
           "sleeve": "Sleeve",
@@ -997,7 +1003,11 @@
           "live": "Live",
           "dark": "Dark",
           "light": "Light",
-          "auto": "By daylight"
+          "auto": "By daylight",
+          "modes": "Room modes",
+          "relief": "Relief",
+          "water": "Water light",
+          "wind": "Wind"
         },
         "sound": "Sound map",
         "left_out": "Left out of the map"

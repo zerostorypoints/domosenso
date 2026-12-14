@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "description": "Jedes Spektrum der Audio-Sensoren innert Millisekunden auf den Bildschirmen: Die Sensoren senden per ESP-NOW an ein Gateway am USB des Bildschirm-PCs, ein Relay dort reicht das neueste Spektrum jedes Sensors an die Karten weiter. Home Assistant behält seinen eigenen Weg als Rückfall und sieht die Diagnosewerte des Gateways.",
+    "assistant": {
+      "explain": {
+        "title": "Über den Live-Klangweg",
+        "description": "Der Live-Klangweg bringt jedes Spektrum der Audio-Sensoren per ESP-NOW, über ein Gateway am USB des Bildschirm-PCs und ein Relay dort, auf die Bildschirme. Die installierten Metadaten sagen nicht, ob gerade Spektren ankommen.",
+        "examples": [
+          "Was macht der Live-Klangweg?"
+        ]
+      }
+    }
+  }
+}

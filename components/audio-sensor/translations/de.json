@@ -30,6 +30,21 @@
           "Was bietet Schallpegel?"
         ]
       }
+    },
+    "entities": {
+      "spectrum_fine": "Spektrum fein: 31 Terzpegel in dBFS einmal pro Sekunde; 20-160 Hz aus einem feineren Pfad mit 1,46-Hz-Bins. Nicht aufgezeichnet.",
+      "reverberation": "Nachhall: Sekunden, der Median der T20 der letzten 20 Abklingvorgänge, die das Board in der Musik bei 500 Hz und 1 kHz gefunden hat.",
+      "reverberation_bands": "Nachhall-Bänder: T20, EDT und die Zahl der Abklingvorgänge je Oktave von 16 Hz bis 16 kHz, als JSON (16 Hz und 16 kHz nur auf dem IM73D122-Board, sonst null). Nicht aufgezeichnet.",
+      "c_peak": "C-Spitze: der grösste C-bewertete Abtastwert der letzten 10 s, in dB SPL.",
+      "crest": "Crest: C-Spitze über dem C-bewerteten Pegel derselben 10 s, in dB; wie impulsreich der Klang ist.",
+      "loudness": "Lautheit: die grösste momentane Lautheit (BS.1770, K-Bewertung, 400 ms) der letzten 10 s, in dB SPL.",
+      "background": "Hintergrund: L90, der Pegel, den der Raum in 90 % der letzten Minute übersteigt, in dB SPL.",
+      "hum": "Brummen: der lauteste der Bins bei 50, 100 und 150 Hz über seinen Nachbarn, in dB; ohne Netzbrummen nahe 0.",
+      "clipping": "Übersteuerung: Abtastwerte am Vollausschlag in den letzten 10 s; über 0 ist das Mikrofon übersteuert.",
+      "live_frames_sent": "Live-Frames gesendet: Frames aller Typen pro Sekunde, die an das Live-Gateway gehen, etwa 35, auf einem ES8311-Board etwa 24 (Diagnose)."
+    },
+    "inputs": {
+      "live_gateway": "Die MAC-Adresse des Live-Sound-Gateways (aa:bb:cc:dd:ee:ff). Damit sendet das Board jeden Frame zusätzlich per ESP-NOW direkt an die Bildschirme; ohne sie wird nichts gesendet."
     }
   },
   "card": {

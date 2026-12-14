@@ -6,7 +6,7 @@ import "../testing/dom-env.mjs";
 import * as page from "./media-page.js";
 import * as screenSheet from "../lib/screen-strip.js";
 import * as trackSheet from "../lib/track-sheet.js";
-import { allowance, listeningWeek, mediaScreenOf, statisticIds, statsStart } from "../lib/listening.js";
+import { SCREEN_VIEWS, allowance, listeningWeek, mediaScreenOf, optionOf, statisticIds, statsStart, viewOf } from "../lib/listening.js";
 import { forgetLyrics, forgetTranslations, parseAnswer, translateLyrics } from "../lib/lyrics.js";
 import { config as demo, baseStates, st, hassOf, ctxOf, text, texts } from "../testing/demo-home.mjs";
 
@@ -49,10 +49,10 @@ const screenStates = (changes = {}) => ({
 
 const states = (changes = {}) => ({ ...baseStates(), [SPEAKER]: speaker(), ...changes });
 
-function ctxWith({ changes = {}, screen = true, settings = {}, cfg = demo, home } = {}) {
+function ctxWith({ changes = {}, screen = true, settings = {}, cfg = demo, home, lang } = {}) {
   const hass = hassOf(states({ ...(screen ? screenStates() : {}), ...changes }));
   hass.callWS = async (m) => { hass.ws = [...(hass.ws ?? []), m]; return hass.answer?.(m) ?? null; };
-  const ctx = ctxOf({ hass, cfg, routeId: "living_room" });
+  const ctx = ctxOf({ hass, cfg, routeId: "living_room", lang });
   ctx.settings = settings;
   ctx.saved = [];
   ctx.saveSettings = (patch) => { ctx.saved.push(patch); Object.assign(ctx.settings, patch); return Promise.resolve(); };
@@ -473,6 +473,36 @@ test("Genres: a chip after Listening when the screen lists the view; it sets the
   assert.deepEqual(ctx.raw.calls.at(-2), ["input_select", "select_option", { entity_id: `input_select.${P}_view`, option: "Genres" }]);
 });
 
+test("Rhythm: a chip after Sound when the screen lists the view; it sets the view to Rhythm (SPEC-085)", () => {
+  const states = soundStates();
+  states[`sensor.${P}_screen_content`].attributes.views = ["now_playing", "room", "sound", "rhythm", "listening", "sound_map"];
+  states[`input_boolean.${P}_view_rhythm`] = st("on");
+  const ctx = ctxWith({ changes: states });
+  const el = mount(ctx);
+  assert.deepEqual(texts(el, ".screen .chip"), ["Now playing", "Room", "Sound", "Rhythm", "Listening", "Sound map"]);
+  el.querySelectorAll(".screen .chip")[3].click();
+  assert.deepEqual(ctx.raw.calls.at(-2), ["input_select", "select_option", { entity_id: `input_select.${P}_view`, option: "Rhythm" }]);
+  assert.ok(shownRows(sheetOf(ctxWith({ changes: states }))).includes("Rhythm"), "its switch in Screen settings");
+});
+
+test("Mood and Evening: chips after Rhythm and Listening when the screen lists the views; they set the view (SPEC-086)", () => {
+  assert.deepEqual(SCREEN_VIEWS, ["now_playing", "lyrics", "room", "sound", "rhythm", "spectrum", "boomy", "mood", "listening", "evening", "genres", "sound_map", "vinyl"]);
+  assert.equal(optionOf("mood"), "Mood");
+  assert.equal(optionOf("boomy"), "Boomy notes");
+  assert.equal(viewOf("Evening"), "evening");
+  const states = soundStates();
+  states[`sensor.${P}_screen_content`].attributes.views = ["now_playing", "mood", "listening", "evening", "sound_map"];
+  states[`input_boolean.${P}_view_mood`] = st("on");
+  states[`input_boolean.${P}_view_evening`] = st("on");
+  const ctx = ctxWith({ changes: states });
+  const el = mount(ctx);
+  assert.deepEqual(texts(el, ".screen .chip"), ["Now playing", "Mood", "Listening", "Evening", "Sound map"]);
+  el.querySelectorAll(".screen .chip")[1].click();
+  assert.deepEqual(ctx.raw.calls.at(-2), ["input_select", "select_option", { entity_id: `input_select.${P}_view`, option: "Mood" }]);
+  const rows = shownRows(sheetOf(ctxWith({ changes: states })));
+  assert.ok(rows.includes("Mood") && rows.includes("Evening"), "their switches in Screen settings");
+});
+
 test("Sound map: Screen settings gain the view's switch, the map and Live; the octave only on Band", () => {
   let sheet = sheetOf(ctxWith({ changes: soundStates() }));
   let rows = shownRows(sheet);
@@ -591,4 +621,57 @@ test("On the screen: no scheme helper, no row; Screen settings list it too", () 
   const el = mount(ctxWith({ changes: soundStates() }));
   assert.ok(el.querySelector(".screen .scheme").hidden);
   assert.ok(shownRows(sheetOf(ctxWith({ changes: withScheme() }))).includes("Light or dark"));
+});
+
+// ---- SPEC-087: the Modes map's look (input_select.<prefix>_sound_modes_look) ---------------------
+
+const withLook = (map, look = "Relief") => ({ ...soundStates(map),
+  [`input_select.${P}_sound_map`]: st(map, { options: ["Room effect", "Sound level", "Loudness", "Bass", "Band", "Tone", "Live", "Modes"] }),
+  [`input_select.${P}_sound_modes_look`]: st(look, { options: ["Relief", "Water", "Wind"] }) });
+
+test("Modes: Screen settings show the look only while the map is Modes, its options translated", () => {
+  assert.ok(!shownRows(sheetOf(ctxWith({ changes: withLook("Tone") }))).includes("Look"), "no look on another map");
+  const sheet = sheetOf(ctxWith({ changes: withLook("Modes", "Water") }));
+  assert.ok(shownRows(sheet).includes("Look"));
+  assert.ok(!shownRows(sheet).includes("Octave"));
+  const select = sheet.querySelector(".pick-soundModesLook select");
+  assert.deepEqual([...select.options].map((o) => o.textContent), ["Relief", "Water light", "Wind"]);
+  assert.equal(select.value, "Water");
+  assert.equal([...sheet.querySelector(".pick-soundMap select").options].at(-1).textContent, "Room modes");
+});
+
+test("Modes: a look picked in Screen settings is sent at once", () => {
+  const ctx = ctxWith({ changes: withLook("Modes") });
+  const select = sheetOf(ctx).querySelector(".pick-soundModesLook select");
+  select.value = "Wind";
+  select.dispatchEvent(new Event("change"));
+  assert.deepEqual(ctx.raw.calls.at(-1), ["input_select", "select_option", { entity_id: `input_select.${P}_sound_modes_look`, option: "Wind" }]);
+});
+
+test("Modes: without the look helper no Look row, on Modes too", () => {
+  const states = withLook("Modes");
+  delete states[`input_select.${P}_sound_modes_look`];
+  assert.ok(!shownRows(sheetOf(ctxWith({ changes: states }))).includes("Look"));
+});
+
+test("On the screen: on Modes the look chips sit under the map chips and send at once; elsewhere hidden", () => {
+  const screen = (map) => ({ ...withLook(map), [`input_select.${P}_view`]: st("Sound map",
+    { options: ["Now playing", "Lyrics", "Room", "Sound", "Listening", "Sound map", "Vinyl"] }) });
+  assert.ok(mount(ctxWith({ changes: screen("Tone") })).querySelector(".screen .sm-look").hidden);
+  const ctx = ctxWith({ changes: screen("Modes") });
+  const el = mount(ctx);
+  const look = el.querySelector(".screen .sm-look");
+  assert.ok(!look.hidden);
+  assert.equal(text(look.querySelector(".sm-label")), "Look");
+  assert.deepEqual(texts(look, ".chip"), ["Relief", "Water light", "Wind"]);
+  look.querySelectorAll(".chip")[2].click();
+  assert.deepEqual(ctx.raw.calls.at(-1), ["input_select", "select_option", { entity_id: `input_select.${P}_sound_modes_look`, option: "Wind" }]);
+});
+
+test("Modes: the look and its options in German and Polish", () => {
+  for (const [lang, name, opts] of [["de", "Darstellung", ["Relief", "Wasserlicht", "Wind"]], ["pl", "Wygląd", ["Rzeźba", "Światło wody", "Wiatr"]]]) {
+    const sheet = sheetOf(ctxWith({ changes: withLook("Modes"), lang }));
+    assert.equal(text(sheet.querySelector(".pick-soundModesLook .name")), name, lang);
+    assert.deepEqual([...sheet.querySelector(".pick-soundModesLook select").options].map((o) => o.textContent), opts, lang);
+  }
 });

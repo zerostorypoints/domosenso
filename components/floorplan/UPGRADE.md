@@ -2,6 +2,28 @@
 
 Newest first. Each entry says what changed and what a home that already runs the floor plan has to do.
 
+## Unreleased: the beat pulse on relief (SPEC-085)
+
+- **Card config, additive:** `sound_modes_beat` (default false) and `display_lag_ms` (default 0).
+  With the live feed and live-sound's analysis, relief's lead level brightens a little (at most 8 %)
+  on each predicted beat; never more than 3 flashes a second, none under reduced motion. The
+  measured wave is unchanged. Both keys are host keys (`soundKeys`): a change does not reload the plan.
+- **What a home does:** nothing; the media screen sets it on its own Sound map view.
+
+## Unreleased: the Live map on the live feed (SPEC-084)
+
+- **Card config, additive:** `live_feed` (the live-sound relay's address, for example
+  `http://screen.local:8124`). The Live map then reads each audio board's newest frame from the relay
+  instead of waiting for Home Assistant; a board the feed lacks, a stale frame or a feed that is down
+  or cannot be loaded falls back to Home Assistant, board by board. A failed load of the relay's
+  client is tried again (0.5 s doubling to 8 s) while the card is on the page. A host that already
+  holds a feed sets the property `live_source` instead (the media screen does).
+- **The rise:** where a room's newest frames came from the feed, its dots and lobes rise near at once
+  (0.03 s). Readings from Home Assistant rise as before (dots 0.25 s, lobes 0.12 s), so a floor plan
+  without `live_feed` looks as it did. The fall is unchanged.
+- **What a home does:** nothing without live-sound. With it, set `live_feed` on a standalone floor
+  plan card, or `live_feed` on the media screen, which hands its feed to its plan.
+
 ## 0.8.0 (2026-12-12): sound maps on the Audio and media layer
 
 - **Sound maps** (SPEC-028 Amendments 8–10): with Audio and media shown alone and audio sensors

@@ -2,6 +2,11 @@
 
 Newest first. Each entry says what changed and what a home that already runs the pocket has to do.
 
+## Unreleased: the Boomy notes chip (SPEC-088)
+
+- **Additive.** With a media screen whose `boomy_sensor` is set, Pocket lists a "Boomy notes" chip after
+  Rhythm, and its switch in Screen settings. Nothing to change.
+
 ## 0.4.0 (2026-12-06): Listening, and the media screen from the phone (SPEC-068)
 
 - Media has views: Media | Lyrics | Sound | Week, each only when the home has its data, with a compact
