@@ -11,6 +11,9 @@ export const NOTES = 39;                // A0 … B3
 export const BOOM_DB = 3;               // a note this far over its neighbours booms (the module's rule)
 export const ROWS = 3;                  // the track grid's rows: its top three notes
 export const COLS = 16;                 // and its columns: the track in sixteen parts
+// The bar's and the grid's full scale: a tonal bass stands 20-27 dB over its neighbours, and at 12 dB
+// the bar sat full (the owner, 2026-12-14: 24 dB).
+export const FULL_DB = 24;
 const SHARPS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
 /** The sensor's attributes as the view reads them; state "none" without a sensor or a reading. */
@@ -164,13 +167,13 @@ export class LiveBoomy {
   }
   /** The track so far: `levels` (its mean levelled dB, or null before any music), `booms` (indices,
    * loudest first), and the grid: its top three notes as rows, a 0-1 value per sixteenth (how far the
-   * note stood over its neighbours there, of 12 dB; null where that part has not played). */
+   * note stood over its neighbours there, of FULL_DB; null where that part has not played). */
   trackRead() {
     const t = this.tr;
     if (!t.n) return { levels: null, booms: [], rows: [] };
     const levels = Array.from(t.sums, (v) => v / t.n);
     const booms = boomingNotes(levels);
-    const rows = booms.slice(0, ROWS).map((index) => ({ index, cells: t.cols.map((c) => (c.n ? Math.max(0, Math.min(1, (c.sums[index] / c.n) / 12)) : null)) }));
+    const rows = booms.slice(0, ROWS).map((index) => ({ index, cells: t.cols.map((c) => (c.n ? Math.max(0, Math.min(1, (c.sums[index] / c.n) / FULL_DB)) : null)) }));
     return { levels, booms, rows };
   }
   /** What the view draws now: `levels` (39 levelled dB, or null), `booms` (indices), the `leader`

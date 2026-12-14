@@ -19,7 +19,7 @@ import { BEATS, OnsetRing, RhythmWatch, barPhase, beatAt, flashEvery, litTick, p
 import { moodColour } from "./lib/mood.js";
 import { SLOT, traceLayout, tracePath, auraCentre, clock } from "./lib/trace.js";
 import { SpectrumRing, SpectrumBars, QuietWatch, spectrumBoard, freePhase, wheelMap, radarFade, barTurn, barAlpha, grain, BarPaint, barPaintMap, PAINT_SUB, PAINT_RAD, FREE_TURN_MS, BANDS, SECTORS, groupOf } from "./lib/spectrum.js";
-import { COLS, NOTES, NOTE_LO, ROWS, midiName, noteLabel, spokes } from "./lib/boomy.js";
+import { COLS, FULL_DB, NOTES, NOTE_LO, ROWS, midiName, noteLabel, spokes } from "./lib/boomy.js";
 import { bandWidths } from "./lib/evening.js";
 import { hoursMinutes } from "./lib/today.js";
 import { createT, language } from "./lib/i18n.js";
@@ -1125,7 +1125,7 @@ export class BoomyView extends View {
     const leader = live?.music ? live.leader : null;
     this._set(".note .v", leader ? noteLabel(midiName(NOTE_LO + leader.index), this.names) : "—");
     this._set(".note small", leader ? `+${Math.round(leader.db)} dB` : "");
-    const width = `${Math.round(Math.min(1, Math.max(0, (leader?.db ?? 0) / 12)) * 100)}%`;
+    const width = `${Math.round(Math.min(1, Math.max(0, (leader?.db ?? 0) / FULL_DB)) * 100)}%`;
     if (this.$(".conf b").style.width !== width) this.$(".conf b").style.width = width;
     const track = this.playing && src?.trackRead ? src.trackRead() : { levels: null, booms: [], rows: [] };
     if (now - this.drawn.gridAt >= 500 || !dt) {
