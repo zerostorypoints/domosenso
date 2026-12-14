@@ -210,3 +210,30 @@ def test_live_feed_reaches_the_deck_only_when_set(tmp_path):
     assert on["dashboard.en.yaml"]["views"][0]["cards"][0]["live_feed"] == "http://screen.local:8124"
     off = render(tmp_path / "b", {"media_player": "media_player.x"})
     assert "live_feed" not in off["dashboard.en.yaml"]["views"][0]["cards"][0]
+
+
+def test_rhythm_view_only_with_live_feed(tmp_path):
+    """SPEC-085: the Rhythm view's option (after Sound), switch, contract entries and settings tile only with live_feed."""
+    plain = render(tmp_path / "a", {"media_player": "media_player.x"})
+    pkg = _package(plain)
+    assert "Rhythm" not in pkg["input_select"]["media_screen_view"]["options"]
+    assert "media_screen_view_rhythm" not in pkg["input_boolean"]
+    assert not any("rhythm" in c.get("entity", "") for c in plain["media-screen-settings.en.yaml"]["views"][0]["cards"])
+    files = render(tmp_path / "b", {"media_player": "media_player.x", "live_feed": "http://screen.local:8124",
+                                    "genre_lookup": "musicbrainz", "floorplan_area": "living_room", "display_lag_ms": 40})
+    pkg = _package(files)
+    options = pkg["input_select"]["media_screen_view"]["options"]
+    assert options == ["Now playing", "Lyrics", "Room", "Sound", "Rhythm", "Listening", "Genres", "Sound map", "Vinyl"]
+    switch = pkg["input_boolean"]["media_screen_view_rhythm"]
+    assert switch["name"] == "Media screen rhythm" and "initial" not in switch
+    sensors = [s for block in pkg["template"] for s in block.get("sensor", [])]
+    content = next(s for s in sensors if s["unique_id"] == "media_screen_screen_content")
+    assert "rhythm" in content["attributes"]["views"]
+    screen = next(s for s in sensors if s["unique_id"] == "media_screen_screen")
+    assert "'rhythm'" in screen["attributes"]["screens"]
+    settings = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
+    switches = [e for e in settings if e.startswith("input_boolean.media_screen_view_")]
+    assert switches.index("input_boolean.media_screen_view_rhythm") == switches.index("input_boolean.media_screen_view_sound") + 1
+    card = files["dashboard.en.yaml"]["views"][0]["cards"][0]
+    assert card["display_lag_ms"] == 40
+    assert "display_lag_ms" not in plain["dashboard.en.yaml"]["views"][0]["cards"][0]

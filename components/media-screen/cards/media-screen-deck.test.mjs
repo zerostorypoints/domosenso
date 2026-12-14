@@ -584,12 +584,15 @@ test("the Modes option maps to sound_map \"modes\" and passes sound_modes_look",
   assert.equal(plan.configs.at(-1).sound_map, "modes");
   assert.equal(plan.configs.at(-1).sound_modes_look, "water");
   assert.equal(plan.configs.at(-1).legend, false, "the panel says it: no small legend on the plan");
+  assert.equal(plan.configs.at(-1).sound_modes_beat, true, "SPEC-085 §8: relief pulses on the beat here");
+  assert.ok(!("display_lag_ms" in plan.configs.at(-1)), "no lag key at 0");
   el.hass = hass({ ...MODES_HELPERS, "input_select.ms_sound_modes_look": st("unavailable") });
   await wait(10);
   assert.equal(plan.configs.at(-1).sound_modes_look, "relief", "relief without the helper");
   el.hass = hass({ ...MODES_HELPERS, "input_select.ms_sound_map": st("Tone") });
   await wait(10);
   assert.ok(!("sound_modes_look" in plan.configs.at(-1)), "no look key on the other maps");
+  assert.ok(!("sound_modes_beat" in plan.configs.at(-1)), "no beat key on the other maps");
   assert.ok(!("legend" in plan.configs.at(-1)), "the other maps keep their legend");
   el.remove();
 });
@@ -931,5 +934,44 @@ test("live feed: a changed live_feed closes the feed and opens the new one", asy
   await wait(10);
   assert.equal(two.closed, 1, "removed: closed");
   assert.equal(el._feed, undefined);
+  el.remove();
+});
+
+// ---- SPEC-085: the Rhythm view ----------------------------------------------------------------------
+
+const LOCKED = { bpm: 121, confidence: 0.9, state: "locked", periodMs: 496, nextBeatAt: 0, beatIndex: 0, ageMs: 20 };
+
+test("rhythm: chosen, it shows while music plays and the tracker was locked within 10 s", async () => {
+  const feed = fakeFeed("live"); feed.rhythm = () => LOCKED;
+  const el = await liveDeck(feed, { "input_select.ms_view": st("Rhythm") });
+  el.hass = el._hass;
+  assert.deepEqual(shown(el), ["rhythm"]);
+  // the lock ends: still available for 10 s, then now playing
+  feed.rhythm = () => null;
+  el._views.rhythm.watch.at = performance.now() - 10001;
+  el._refresh();
+  assert.deepEqual(shown(el), []);
+  el.remove();
+});
+
+test("rhythm: searching only, nothing playing, or no live feed: not available", async () => {
+  const feed = fakeFeed("live"); feed.rhythm = () => ({ ...LOCKED, state: "searching" });
+  let el = await liveDeck(feed, { "input_select.ms_view": st("Rhythm") });
+  assert.deepEqual(shown(el), []);
+  el.remove();
+  const quiet = fakeFeed("live"); quiet.rhythm = () => LOCKED;
+  el = await liveDeck(quiet, { "input_select.ms_view": st("Rhythm"), "media_player.lr": st("paused", { media_title: "So What" }) });
+  assert.deepEqual(shown(el), []);
+  el.remove();
+  el = await deck({ "input_select.ms_view": st("Rhythm") });
+  assert.equal(el._views.rhythm, undefined, "no live_feed: no view");
+  assert.deepEqual(shown(el), []);
+  el.remove();
+});
+
+test("rhythm: a feed without rhythm() (an older relay) never makes the view available", async () => {
+  const feed = fakeFeed("live");
+  const el = await liveDeck(feed, { "input_select.ms_view": st("Rhythm") });
+  assert.deepEqual(shown(el), []);
   el.remove();
 });

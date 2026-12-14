@@ -82,6 +82,9 @@
         "in_all": "Genres insgesamt",
         "all": "Insgesamt: {n} Genres, {h} h",
         "other": "Andere ({n})"
+      },
+      "rhythm": {
+        "name": "Rhythmus"
       }
     },
     "side_minutes": "{n} min in die Seite",

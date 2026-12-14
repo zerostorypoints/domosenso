@@ -82,6 +82,9 @@
         "in_all": "gatunki w sumie",
         "all": "Od początku: gatunki {n}, {h} h",
         "other": "Inne ({n})"
+      },
+      "rhythm": {
+        "name": "Rytm"
       }
     },
     "side_minutes": "{n} min tej strony",

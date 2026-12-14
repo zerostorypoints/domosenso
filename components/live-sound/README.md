@@ -91,6 +91,27 @@ browser client.
   `install.sh` again after an upgrade restarts a running relay on the new code.
 - **Check:** `curl http://<screen host>:<relay_port>/health`.
 
+## The analysis (optional, SPEC-085)
+
+A second service on the screen host, `live-sound-analysis`, reads `/live` like a card and turns the
+boards' frames into facts about the music. Its first analysis is the **tempo and beat**: the onsets
+of the clearest board (or `rhythm_board`) give the tempo, and the next beat is predicted on the
+boards' clock, so a screen can pulse on the beat itself. It publishes them back to the relay as type
+16 on `/publish` (accepted only from the screen host itself), and serves `/analysis` (JSON) for Home
+Assistant's `sensor.live_sound_tempo`. It works with one board.
+
+- **Install** (a human, on the screen host, in `host/`): `sudo ANALYSIS=1 ./install.sh` (adds
+  `python3-numpy`; `ANALYSIS_PORT`, default 8125, and `RHYTHM_BOARD`, a board's MAC or empty, go into
+  a new `/etc/live-sound/analysis.env`), then once `sudo systemctl start live-sound-analysis`.
+- **Home Assistant:** set the inputs `analysis: true` and `screen_host` (the name or address Home
+  Assistant reaches the screen host by), render and deploy: the package adds the `rest` sensor.
+- **Check:** `curl http://<screen host>:8125/analysis`; the relay's `/health` lists the publisher
+  under `publishers` and its frames under `boards` (source id `02:44:53:41:00:00`).
+- **Tuning:** `python3 -m live_analysis.record --seconds 600 --out feed.bin` on the screen host writes
+  the feed (levels, never audio) to a file; `live_analysis.record.replay` feeds it to the tracker.
+- A crash or a stop of the analysis costs only the derived frames: the relay and the boards' frames
+  are not affected.
+
 ### Trust boundary
 
 The cards load `client.js` and `worker.js` from the relay over plain HTTP and run them inside Home

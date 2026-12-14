@@ -2,6 +2,14 @@
 
 Newest first. Each entry says what changed and what a home that already runs the floor plan has to do.
 
+## Unreleased: the beat pulse on relief (SPEC-085)
+
+- **Card config, additive:** `sound_modes_beat` (default false) and `display_lag_ms` (default 0).
+  With the live feed and live-sound's analysis, relief's lead level brightens a little (at most 8 %)
+  on each predicted beat; never more than 3 flashes a second, none under reduced motion. The
+  measured wave is unchanged. Both keys are host keys (`soundKeys`): a change does not reload the plan.
+- **What a home does:** nothing; the media screen sets it on its own Sound map view.
+
 ## Unreleased: the Live map on the live feed (SPEC-084)
 
 - **Card config, additive:** `live_feed` (the live-sound relay's address, for example

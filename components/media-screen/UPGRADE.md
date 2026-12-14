@@ -2,6 +2,18 @@
 
 Newest first.
 
+## Unreleased — the Rhythm view (SPEC-085)
+
+Additive. A new **Rhythm** view (id `rhythm`, after Sound, before Listening): the tempo of the live
+feed's tempo tracker on the left with one bar of its confidence, a wheel of one bar on the right (a
+hand with the predicted beats, the onsets of the last four bars as dots). With `live_feed` set the
+package gains the option `Rhythm` in `input_select.<prefix>_view` and the switch
+`input_boolean.<prefix>_view_rhythm` (on by default, as every view switch); without `live_feed`
+nothing changes. The view shows only while music plays and the tracker has been locked or held in the
+last 10 s, so it needs live-sound's analysis service (`analysis: true`) on the screen host; never in
+the idle round. The optional input `display_lag_ms` (default 0) draws each beat that much earlier on a
+screen that shows late. Pocket gains the view's chip. Render and deploy, then reload the kiosk's page.
+
 ## Unreleased — the live feed (SPEC-084)
 
 Additive. With the new input `live_feed` (the live-sound relay's address, for example

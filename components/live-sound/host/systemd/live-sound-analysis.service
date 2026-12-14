@@ -1,0 +1,17 @@
+# live-sound analysis: tempo and beat from the relay's frames, back to it as type 16 (SPEC-085).
+[Unit]
+Description=Live sound analysis
+After=live-sound-relay.service network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+EnvironmentFile=/etc/live-sound/analysis.env
+Environment=PYTHONUNBUFFERED=1
+WorkingDirectory=/opt/live-sound
+ExecStart=/usr/bin/python3 -m live_analysis --relay http://127.0.0.1:${RELAY_PORT} --port ${ANALYSIS_PORT} --rhythm-board "${RHYTHM_BOARD}"
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

@@ -1,5 +1,5 @@
 // The media screen deck (SPEC-067, prototype): now playing (the unchanged media-screen-card) and the
-// views beside it — Room, Lyrics, Sound, Listening, Vinyl — one at a time, chosen or in rotation from
+// views beside it — Room, Lyrics, Sound, Rhythm, Listening, Vinyl — one at a time, chosen or in rotation from
 // Home Assistant helpers, in the colours of the current colour scheme. Put it alone in a panel view.
 //
 //   type: custom:media-screen-deck
@@ -12,6 +12,8 @@
 //   quality_totals: {label: sensor.*}
 //   vinyl_sources: [Analogue 1]          # turntable inputs (the side timer)
 //   floorplan_area: living_room          # the screen's room: the Sound map view (SPEC-067 Amendment 2)
+//   live_feed: http://screen.local:8124  # the live-sound relay (SPEC-084): live bars and the Rhythm view (SPEC-085)
+//   display_lag_ms: 0                    # Rhythm: a beat is drawn this much before it is predicted (a screen's own lag)
 //
 // Helpers (the package): input_select.<prefix>_view, input_boolean.<prefix>_view_<id>,
 // input_boolean.<prefix>_rotation, input_number.<prefix>_rotation_s; sensor.<prefix>_hearing_week.
@@ -29,7 +31,7 @@ import { SideTimer } from "./lib/vinyl.js";
 import { genreTotals } from "./lib/genres.js";
 import { VIEWS, availableViews, chooseView, stepView, idleRotation } from "./lib/rotation.js";
 import { weekStart, sumChange, evenings } from "./lib/week.js";
-import { viewStyle, modesLead, RoomView, LyricsView, SoundView, ListeningView, GenresView, VinylView, SoundMapView } from "./media-screen-views.js";
+import { viewStyle, modesLead, RoomView, LyricsView, SoundView, ListeningView, GenresView, VinylView, SoundMapView, RhythmView } from "./media-screen-views.js";
 import { parseSpectrum } from "./lib/levels.js";
 import { levelFigures, SpectrumWindow, LiveBands } from "./lib/window.js";
 import en from "../translations/en.json" with { type: "json" };
@@ -38,7 +40,7 @@ import pl from "../translations/pl.json" with { type: "json" };
 
 const t = createT({ en, de, pl });
 const nextFrame = (cb) => (globalThis.requestAnimationFrame ? globalThis.requestAnimationFrame(cb) : setTimeout(() => cb(performance.now()), 33));
-const VIEW_OPTIONS = { "Now playing": "now_playing", Lyrics: "lyrics", Room: "room", Sound: "sound", Listening: "listening", Genres: "genres", "Sound map": "sound_map", Vinyl: "vinyl" };
+const VIEW_OPTIONS = { "Now playing": "now_playing", Lyrics: "lyrics", Room: "room", Sound: "sound", Rhythm: "rhythm", Listening: "listening", Genres: "genres", "Sound map": "sound_map", Vinyl: "vinyl" };
 // SPEC-067 Amendment 2: the Sound map's helpers' options (English, the helpers' values) to the floor
 // plan's map ids and octaves in Hz.
 const SOUND_MAP_IDS = { "Sound level": "spl", Loudness: "loudness", "Room effect": "effect", Bass: "bass", Band: "band", Tone: "tone", Live: "live", Modes: "modes" };
@@ -149,6 +151,8 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     root.querySelector(".np").appendChild(this._card);
     this._views = { room: new RoomView(this), lyrics: new LyricsView(this), sound: new SoundView(this), listening: new ListeningView(this), genres: new GenresView(this), vinyl: new VinylView(this) };
     if (c.floorplan_area) this._views.sound_map = new SoundMapView(this);
+    // SPEC-085: the Rhythm view reads the live feed's tempo tracker: no feed, no view.
+    if (c.live_feed) this._views.rhythm = new RhythmView(this);
     this._plan = null; this._planKey = null;
     const holder = root.querySelector(".views");
     for (const v of Object.values(this._views)) holder.appendChild(v.el);
@@ -233,6 +237,25 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
 
   _feedStatus() { try { return this._feed?.status() ?? "down"; } catch { return "down"; } }
 
+  // SPEC-085: the Rhythm view is available while the tracker was locked or held in the last 10 s; the
+  // view notes every frame while it shows, the deck once a second (_refresh) while it does not.
+  _rhythmRecent() {
+    const view = this._views?.rhythm;
+    if (!view) return false;
+    let r = null;
+    try { r = this._feed?.rhythm?.() ?? null; } catch { r = null; }
+    const now = performance.now();
+    return view.watch.note(r, now).recent(now);
+  }
+
+  // The boards the wheel may take onsets from when the rhythm names none: the strip's board (its MAC
+  // from Home Assistant's device) and every board the feed lists, if it lists them.
+  _rhythmBoards() {
+    let listed = [];
+    try { listed = this._feed?.macs?.(1) ?? []; } catch { listed = []; }
+    return [macOf(this._hass, this._cfg.spectrum_sensor), ...listed].filter(Boolean);
+  }
+
   // Dark, Light or Auto (by the sun), the same rule the now playing card follows (lib/scheme.js).
   _scheme() {
     return schemeOf(this._value(`input_select.${this._cfg.prefix}_scheme`), this._value("sun.sun"));
@@ -278,7 +301,8 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
       || String(this._value(c.source_sensor) || tr.player.attributes?.source || "").toLowerCase().includes(String(v).toLowerCase()));
     const side = this._side.feed(now, levelDb, turntable && tr.player.state !== "off");
     this._card.side = side;   // now playing shows the side too (in Record, on the disc)
-    this._ctx = { playing: tr.playing && tr.player.state === "playing", vinyl: side.state !== "off", soundMap: this._soundMap(), genres: false };
+    this._ctx = { playing: tr.playing && tr.player.state === "playing", vinyl: side.state !== "off", soundMap: this._soundMap(), genres: false,
+      rhythm: this._rhythmRecent() };
     if (tr.playing) this._views.lyrics.load(tr);
     const d = {
       player: tr.player, track: tr.playing ? tr : null, levelDb, side,
@@ -320,6 +344,13 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     // left; on every map, so changing the map never turns the room under the viewer.
     config.sound_turn = "auto";
     if (config.sound_map === "modes") config.sound_modes_look = MODES_LOOKS[this._value(`input_select.${p}_sound_modes_look`)] ?? "relief";
+    // SPEC-085 §8: relief pulses on the analysis' beats on this screen; a plan without the feed's
+    // rhythm draws nothing more. The screen's own lag is the same as the Rhythm view's.
+    if (config.sound_map === "modes") {
+      config.sound_modes_beat = true;
+      const lag = Number(this._cfg?.display_lag_ms);
+      if (Number.isFinite(lag) && lag > 0) config.display_lag_ms = lag;
+    }
     return config;
   }
 
@@ -470,6 +501,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
   _refresh() {
     if (!this._built || !this._ctx) return;
     const p = this._cfg.prefix;
+    this._ctx.rhythm = this._rhythmRecent();
     const { rotation, available } = this._turn();
     const period = Math.max(15, this._num(`input_number.${p}_rotation_s`) ?? 45) * 1000;
     const next = chooseView({

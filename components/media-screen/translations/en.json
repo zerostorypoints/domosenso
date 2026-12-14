@@ -82,6 +82,9 @@
         "in_all": "genres in all",
         "all": "All time: {n} genres, {h} h",
         "other": "Other ({n})"
+      },
+      "rhythm": {
+        "name": "Rhythm"
       }
     },
     "side_minutes": "{n} min into the side",

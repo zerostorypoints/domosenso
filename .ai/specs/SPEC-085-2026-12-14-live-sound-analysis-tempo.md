@@ -1,6 +1,6 @@
 # SPEC-085: live-sound analysis on the screen host, first: tempo and beat
 
-- **Status:** draft 2026-12-14, for the owner's approval.
+- **Status:** approved 2026-12-14 by the owner, in session.
 - **Source:** a home owner, 2026-12-14, after a proposal on new measurements of music in the room
   (the home's design document; its picks: the bass notes the room prolongs, tempo and beat, the
   track's landscape, the room's response between boards, then harmony after the boards' CPU fix).
@@ -243,7 +243,8 @@ the state is not 0, and once a second in state 0.
 | `screen_host` | string (host) | none; required with `analysis` (the `rest` sensor's address) | `screen-host.local` |
 
 `media-screen`: the view needs no input beyond `live_feed`. `floorplan`: `sound_modes_beat`
-(card option). `media-screen` and `floorplan`: `display_lag_ms` (card option, default 0).
+(card option). `media-screen`: `display_lag_ms` (input, int ms, default 0), passed to the deck and,
+on its Sound map, to the plan; `floorplan`: `display_lag_ms` (card option, default 0).
 
 ## Provides
 

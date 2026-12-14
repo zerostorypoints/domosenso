@@ -38,6 +38,9 @@
 //   sound_modes_look: relief           # with modes: relief | water | wind
 //   sound_modes_height: 1.0            # with modes: the listening height, m
 //   sound_modes_fmax: 250              # with modes: the highest mode, Hz (100–300)
+//   sound_modes_beat: false            # with modes, relief and the live feed (SPEC-085 §8): the lead's level
+//                                      # brightens on the analysis' predicted beats (at most 8 %)
+//   display_lag_ms: 0                  # the screen's own delay; beats are drawn that much early
 //   (a host changes these with setConfig at any time without the plan reloading; FloorplanCard.soundKeys)
 //   sound_turn: auto                   # a host's only (SPEC-083, the media screen): the shown space turned by
 //                                      # quarter turns, its longer side across, speakers near a short wall
@@ -104,6 +107,7 @@ import { applyDecays } from "./lib/modes.js";
 import { ModeDrive, fitBass, parseBass, parseDecay, parseReverbBands, roomThirds, thirdOf, mostActive, tickActivity, placeGroups } from "./lib/modes-drive.js";
 import { PALETTES, pickLook, fieldRaster, paintRelief, windState, windStep, paintWind, paintWater, resetWater } from "./lib/modes-looks.js";
 import { Waves, imageSources, SLOW } from "./lib/modes-wave.js";
+import { beatPulse } from "./lib/modes-beat.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
   LINK_COLOURS, setPointMac, suggestions, applySuggestion, lastSeen } from "./lib/traffic.js";
 import { resolveReading, appendSamples, removeSample } from "./lib/survey-api.js";
@@ -270,7 +274,7 @@ function receptionReport(state) {
 // The config keys a host sets while the card is shown (SPEC-028 Amendment 10): a change of these
 // alone takes effect without reloading the plan.
 const SOUND_KEYS = ["sound_map", "sound_octave", "sound_live", "theme", "sound_colors",
-  "sound_modes_look", "sound_modes_height", "sound_modes_fmax", "legend"];
+  "sound_modes_look", "sound_modes_height", "sound_modes_fmax", "sound_modes_beat", "display_lag_ms", "legend"];
 const withoutSound = (config) => JSON.stringify(Object.fromEntries(Object.entries(config ?? {}).filter(([k]) => !SOUND_KEYS.includes(k))));
 
 class FloorplanCard extends HTMLElement {
@@ -3048,7 +3052,9 @@ ${STYLE}
     const fMax = given(c.sound_modes_fmax) ? Math.min(300, Math.max(100, Number(c.sound_modes_fmax))) : 250;
     const height = given(c.sound_modes_height) && Number(c.sound_modes_height) > 0 ? Number(c.sound_modes_height) : 1.0;
     const look = ["relief", "water", "wind"].includes(c.sound_modes_look) ? c.sound_modes_look : "relief";
-    return { look, fMax, height };
+    const beat = c.sound_modes_beat === true;
+    const lagMs = given(c.display_lag_ms) ? Math.max(0, Number(c.display_lag_ms)) : 0;
+    return { look, fMax, height, beat, lagMs };
   }
 
   // A sound space as the solver reads it: its polygons, the floor's ceiling, its own speakers (with
@@ -3253,6 +3259,8 @@ ${STYLE}
       // The measured wave (Amendment 4): relief only, from the live feed's onsets; none without the feed.
       st.wave = relief ? this._modesWave(room, st, out, now) : null;
       if (st.wave && raster.places?.[0]) raster.places[0].ring = st.wave.ring;
+      // The beat pulse (SPEC-085 §8): only on relief, only when the host asks for it.
+      if (relief && opts.beat && raster.places?.[0]) raster.places[0].beat = this._modesBeat(now, opts.lagMs, reduce);
       st.scale = raster.scale;
       st.loud = raster.loud;
       st.bright = raster.bright;
@@ -3277,6 +3285,14 @@ ${STYLE}
       this._soundRelayout = false;
       this._render();
     }
+  }
+
+  // What the analysis' next beat adds to relief now: 0 without the feed, its rhythm or a lock.
+  _modesBeat(now, lagMs, reduce) {
+    const feed = this._liveFeed();
+    let r = null;
+    try { r = feed?.rhythm ? feed.rhythm() : null; } catch { r = null; }
+    return beatPulse(r, now, { lagMs, reduce });
   }
 
   // The space's hits from its boards' newest type-1 frames (by each board's MAC), and what to draw now.

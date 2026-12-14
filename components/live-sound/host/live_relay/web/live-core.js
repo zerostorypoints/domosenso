@@ -11,6 +11,13 @@ export const GROUP_WAIT_MS = 60;
 export const SEEN_WINDOW_MS = 2000;
 export const REGRESSION_STEPS = 64;
 
+export const ANALYSIS_SOURCE = "02:44:53:41:00:00"; // the analysis service's frames (SPEC-085 §2)
+export const DERIVED_MIN = 16;
+export const DERIVED_MAX = 31;
+export const RHYTHM = 16;
+export const RHYTHM_STALE_MS = 1000;
+const RHYTHM_STATES = ["none", "searching", "locked", "held"];
+
 const BANDS = 31;
 const ONSETS = 16;
 
@@ -21,7 +28,8 @@ const hex2 = (b) => b.toString(16).padStart(2, "0");
  * @returns {null | {mac: string, rssi: number, ageMs: number|null, rxMs: number, type: number,
  *   flags: number, grid: number, seq: number, bands?: Float32Array, onsets?: Uint8Array,
  *   body?: Uint8Array}} null for anything this client does not know (version, type, size).
- *   `body` (types 2-4) is the payload after the 19-byte frame header.
+ *   `body` (types 2-4, and the derived types 16-31 of SPEC-085) is the payload after the 19-byte
+ *   frame header.
  */
 export function decodeMessage(buf) {
   if (!buf || buf.byteLength < PREFIX + HEADER) return null;
@@ -29,7 +37,7 @@ export function decodeMessage(buf) {
   const f = PREFIX;
   if (v.getUint8(f) !== 0x44 || v.getUint8(f + 1) !== 0x53 || v.getUint8(f + 2) !== 1) return null;
   const type = v.getUint8(f + 3);
-  if (type < 1 || type > 4) return null;
+  if (!((type >= 1 && type <= 4) || (type >= DERIVED_MIN && type <= DERIVED_MAX))) return null;
   const ageUs = v.getInt32(8, true);
   const mac = Array.from(new Uint8Array(buf, 12, 6), hex2).join(":");
   const msg = {
@@ -82,7 +90,14 @@ export class Latest {
 
   put(msg, nowMs) {
     this._m.set(`${msg.mac}|${msg.type}`, { msg, at: nowMs });
-    this._lastRx = nowMs;
+    // Only the boards' frames keep the feed up: a running analysis must not make a dead room look
+    // live (SPEC-085 §6).
+    if (msg.type <= 4) this._lastRx = nowMs;
+  }
+
+  /** The newest frame of (mac, type) with its receipt time, however old; null when absent. */
+  entry(mac, type) {
+    return this._m.get(`${mac}|${type}`) ?? null;
   }
 
   /** Age in ms at nowMs: the frame's age at the relay (negative = clock skew -> 0) plus the time
@@ -100,7 +115,10 @@ export class Latest {
   /** Boards that have a frame of `type` at all (drawn or not). */
   macs(type = 1) {
     const out = [];
-    for (const k of this._m.keys()) if (k.endsWith(`|${type}`)) out.push(k.slice(0, -2));
+    for (const k of this._m.keys()) {
+      const [mac, t] = k.split("|");
+      if (Number(t) === type) out.push(mac);
+    }
     return out;
   }
 
@@ -179,4 +197,52 @@ export class StepGrouper {
 /** Type-3 frames, one callback per event, a Map of one board. */
 export function decayEvent(msg) {
   return [BigInt(msg.grid), new Map([[msg.mac, payloadView(msg)]])];
+}
+
+/** Type 16's payload (SPEC-085 §3, 24 B); null when shorter. */
+export function decodeRhythm(msg) {
+  if (!msg || msg.type !== RHYTHM || !msg.body || msg.body.byteLength < 24) return null;
+  const v = payloadView(msg);
+  return {
+    bpm: v.getUint16(0, true) / 100,
+    confidence: v.getUint8(2) / 255,
+    state: RHYTHM_STATES[v.getUint8(3)] ?? "none",
+    nextBeatTsfUs: Number(v.getBigUint64(4, true)),
+    periodUs: v.getUint32(12, true),
+    beatIndex: v.getUint32(16, true),
+    boardIndex: v.getUint8(20),
+  };
+}
+
+/**
+ * The rhythm a page uses (SPEC-085 §6), from the newest type-16 message and its receipt time.
+ * `nextBeatAt` is in the page's performance.now() time: the TSF instant of receipt is the frame's
+ * start plus its age, so the next beat lies (next beat − that instant) after receipt; it is rolled
+ * forward by whole periods to the first one after `nowPerf`. Null when absent, older than 1 s, or
+ * without a known age (the beat cannot be placed).
+ * @param {{msg: object, at: number}|null} entry receipt `at` in epoch ms
+ */
+export function rhythmAt(entry, nowEpochMs, timeOrigin) {
+  if (!entry) return null;
+  const { msg, at } = entry;
+  const r = decodeRhythm(msg);
+  if (!r) return null;
+  const ageMs = Math.max(msg.ageMs ?? 0, 0) + (nowEpochMs - at);
+  if (ageMs > RHYTHM_STALE_MS) return null;
+  const out = { bpm: r.bpm, confidence: r.confidence, state: r.state, periodMs: r.periodUs / 1000,
+    nextBeatAt: null, beatIndex: r.beatIndex, ageMs };
+  if (r.state === "none" || msg.ageMs == null || msg.grid < 0 || !r.periodUs || !r.nextBeatTsfUs) return out;
+  const frameStartUs = Math.floor((msg.grid * 128000) / 6);
+  const receiptTsfUs = frameStartUs + msg.ageMs * 1000;
+  let nextEpoch = at + (r.nextBeatTsfUs - receiptTsfUs) / 1000;
+  let index = r.beatIndex;
+  const p = out.periodMs;
+  if (nextEpoch <= nowEpochMs) {
+    const k = Math.floor((nowEpochMs - nextEpoch) / p) + 1;
+    nextEpoch += k * p;
+    index += k;
+  }
+  out.nextBeatAt = nextEpoch - timeOrigin;
+  out.beatIndex = index;
+  return out;
 }

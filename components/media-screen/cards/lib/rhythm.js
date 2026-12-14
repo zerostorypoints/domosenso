@@ -1,0 +1,108 @@
+// The Rhythm view's arithmetic (SPEC-085 §7): where a time falls in the bar the live feed's tempo
+// tracker predicts, which beat tick is lit, whether the view is available, and the onsets of the last
+// bars from the boards' type-1 frames. No DOM: the view (media-screen-views.js) draws it.
+//
+// The rhythm is the live feed's `rhythm()`: null or {bpm, confidence 0..1, state "none" | "searching" |
+// "locked" | "held", periodMs, nextBeatAt (performance.now() time, in the future), beatIndex (the index
+// of the beat at nextBeatAt), ageMs, boardMac?}.
+
+export const BEATS = 4;                 // a bar is four beats; beat 0 of the lock starts a bar (no downbeat detection)
+export const RECENT_MS = 10000;         // available while the tracker was locked or held within 10 s
+export const FLASH_MS = 120;            // a passed tick lights this long
+export const MAX_FLASHES_PER_S = 3;     // above 180 BPM every second tick lights
+export const BARS_SHOWN = 4;            // the wheel's dots: the onsets of the last four bars
+export const BLOCK_MS = 512 / 48;       // one onset block, 512 samples at 48 kHz (SPEC-084 §1)
+export const BLOCKS = 4;                // blocks per type-1 frame, the last of them ending at the frame's grid
+export const ONSET_MIN_DB = 2;          // a block's flux below this is no onset (inference: tune on the screen)
+export const ONSET_FULL_DB = 12;        // a flux at or above this draws the largest dot
+const KEEP_MS = 16000;                  // four bars at 60 BPM, the slowest tempo the tracker reports
+
+/** A rhythm the wheel can place time in: a period and a predicted beat. */
+export const timed = (r) => !!r && r.periodMs > 0 && Number.isFinite(r.nextBeatAt) && Number.isFinite(r.beatIndex);
+/** Locked or held: the beat is trusted (held: music paused under 4 s, the last lock kept). */
+export const trusted = (r) => !!r && (r.state === "locked" || r.state === "held");
+
+/** Beats since the lock began, fractional, at performance time t. */
+export function beatAt(r, t) {
+  return r.beatIndex + (t - r.nextBeatAt) / r.periodMs;
+}
+
+/** Where t falls in its bar, 0 (the bar's first beat) to 1. */
+export function barPhase(r, t) {
+  const b = beatAt(r, t) / BEATS;
+  return b - Math.floor(b);
+}
+
+/** Every how many beats a tick may light: 1, or 2 above 180 BPM (at most 3 flashes a second). */
+export const flashEvery = (periodMs) => (periodMs * MAX_FLASHES_PER_S < 1000 - 1e-9 ? 2 : 1);
+
+/** The tick (0-3) lit at the shown time t, or -1: the hand passed it less than 120 ms ago. */
+export function litTick(r, t) {
+  if (!timed(r) || !trusted(r)) return -1;
+  const b = beatAt(r, t), n = Math.floor(b);
+  if ((b - n) * r.periodMs >= FLASH_MS) return -1;
+  const every = flashEvery(r.periodMs);
+  if (((n % every) + every) % every !== 0) return -1;
+  return ((n % BEATS) + BEATS) % BEATS;
+}
+
+/** Remembers when the tracker was last locked or held: the view's availability (10 s). */
+export class RhythmWatch {
+  constructor() { this.at = -Infinity; }
+  note(r, now) { if (trusted(r)) this.at = now; return this; }
+  recent(now) { return now - this.at <= RECENT_MS; }
+}
+
+/** The onsets of the last bars, each with its performance time, from one board's type-1 frames.
+ * Rings: 0 bass (< 150 Hz), 1 middle (150 Hz-4 kHz, the two bands combined), 2 treble (> 4 kHz). */
+export class OnsetRing {
+  constructor() { this.items = []; this.seen = new Set(); }
+
+  /** One frame ({grid, ageMs, onsets: 16 u8, flux × 8, block-major}) first seen at `now`; a frame
+   * already taken is skipped. Its blocks end at the frame's grid: block b lies (4 − b − ½) blocks before. */
+  feed(mac, msg, now) {
+    if (!msg?.onsets || msg.onsets.length < BLOCKS * 4) return;
+    const key = `${mac}|${msg.grid}`;
+    if (this.seen.has(key)) return;
+    this.seen.add(key);
+    const end = now - Math.max(msg.ageMs ?? 0, 0);
+    for (let b = 0; b < BLOCKS; b++) {
+      const at = end - (BLOCKS - b - 0.5) * BLOCK_MS;
+      const f = (k) => msg.onsets[b * 4 + k] / 8;
+      const rings = [f(0), Math.max(f(1), f(2)), f(3)];
+      rings.forEach((db, ring) => { if (db >= ONSET_MIN_DB) this.items.push({ at, ring, db }); });
+    }
+    this.prune(now);
+  }
+
+  prune(now) {
+    while (this.items.length && this.items[0].at < now - KEEP_MS) this.items.shift();
+    if (this.seen.size > 64) this.seen = new Set([...this.seen].slice(-32));
+  }
+
+  /** The dots to draw at t: {phase, ring, size 0..1, fade 0..1}, the last four bars of the rhythm. */
+  dots(r, t) {
+    if (!timed(r)) return [];
+    const span = BARS_SHOWN * BEATS * r.periodMs;
+    return this.items.filter((o) => o.at <= t && t - o.at < span).map((o) => ({
+      phase: barPhase(r, o.at), ring: o.ring,
+      size: Math.min(1, (o.db - ONSET_MIN_DB) / (ONSET_FULL_DB - ONSET_MIN_DB)),
+      fade: 1 - (t - o.at) / span,
+    }));
+  }
+}
+
+/** The board whose onsets the wheel shows: the one the rhythm names, else the loudest board with a
+ * fresh frame among `macs`. */
+export function pickBoard(feed, r, macs) {
+  const frame = (mac) => { try { return feed?.latest?.(mac, 1) ?? null; } catch { return null; } };
+  if (r?.boardMac && frame(r.boardMac)) return r.boardMac;
+  let best = null, loud = -Infinity;
+  for (const mac of new Set(macs.filter(Boolean))) {
+    const f = frame(mac);
+    if (!f?.bands) continue;
+    const level = Array.from(f.bands).reduce((s, v) => s + (Number.isFinite(v) ? v : -127.5), 0) / f.bands.length;
+    if (level > loud) { loud = level; best = mac; }
+  }
+  return best;
+}
