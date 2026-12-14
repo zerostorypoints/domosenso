@@ -162,3 +162,10 @@ test("the Rhythm view's orange: deep on a light page, lighter on a dark one, wha
   assert.equal(rhythmColour("#2b2621"), RHYTHM_ORANGE.dark);
   assert.equal(rhythmColour(""), RHYTHM_ORANGE.dark);
 });
+
+test("one colour per band, the bass in the orange, distinct on both pages", async () => {
+  const { bandColours, RHYTHM_ORANGE } = await import("./rhythm.js");
+  const light = bandColours("#f6fbfb"), dark = bandColours("#000000");
+  assert.equal(light[0], RHYTHM_ORANGE.light); assert.equal(dark[0], RHYTHM_ORANGE.dark);
+  assert.equal(new Set(light).size, 3); assert.equal(new Set(dark).size, 3);
+});

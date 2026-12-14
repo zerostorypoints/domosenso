@@ -408,6 +408,11 @@ is down" notice is worth adding once a second analysis depends on it.)
     `#c8560a` on a light page (4.2:1), `#f59a4a` on a dark one (≥ 6.8:1), chosen by the page's
     luminance. Cells, dots, the lit tick and the confidence bar use it. A drawn cell is at least 40 %
     opaque; dots are larger (6–18 px) with a 25 % floor as they age; the hand is 6 px in `--ink`.
+  - **One hue per band** (seen live, all orange: "the colours are still too alike to tell apart"):
+    bass orange, middle teal, treble violet, the same in the grid's rows and the wheel's rings
+    (light page `#c8560a`, `#0f7f8f`, `#7350c8`, each ≥ 4.2:1; dark `#f59a4a`, `#4fc9d6`, `#b59cf5`).
+    A cell's opacity runs 25–100 % with its strength again (a 40 % floor made every cell alike); a
+    step under 40 % of its row's strongest is not drawn (a quarter still lit most cells).
 
 ### A1.3 Reference BPM (withdrawn 2026-12-14)
 
