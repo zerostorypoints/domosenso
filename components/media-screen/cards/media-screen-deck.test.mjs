@@ -735,6 +735,25 @@ test("live feed: down, the map flag behaves as today (turned on while the map sh
   el.remove();
 });
 
+test("live feed: a feed that flips live/stale leaves the map flag alone; 5 s of one state moves it", async () => {
+  // A page that paints slowly holds frames until its tick: the feed reads stale between ticks.
+  const feed = fakeFeed("live");
+  const calls = [];
+  const el = await liveDeck(feed, { [MAP_FLAG]: st("off") });
+  el._hass.callService = (...a) => calls.push(a);
+  const t0 = Date.now() + 60000;
+  el._mapAt = 0; clearInterval(el._timer); // only this test's clock reads the feed
+  el._watchMap(t0);
+  for (let i = 1; i <= 20; i++) { feed.state = i % 2 ? "stale" : "live"; el._watchMap(t0 + i * 1000); }
+  assert.deepEqual(calls.filter((c) => c[2]?.entity_id === MAP_FLAG), [], "flapping: no call");
+  feed.state = "stale";
+  el._watchMap(t0 + 21000); el._watchMap(t0 + 24000);
+  assert.deepEqual(calls.filter((c) => c[2]?.entity_id === MAP_FLAG), [], "stale for 4 s: not yet");
+  el._watchMap(t0 + 25500);
+  assert.deepEqual(calls.at(-1), ["input_boolean", "turn_on", { entity_id: MAP_FLAG }], "stale for 5 s: HA's fast data");
+  el.remove();
+});
+
 test("live feed: a frame from a known MAC reaches the plan's source under the device's id, the DataView unchanged", async () => {
   const feed = fakeFeed("live");
   const el = await liveDeck(feed);
