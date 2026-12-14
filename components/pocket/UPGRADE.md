@@ -2,6 +2,11 @@
 
 Newest first. Each entry says what changed and what a home that already runs the pocket has to do.
 
+## Unreleased: the Room curve chip (SPEC-090)
+
+- **Additive.** With a media screen whose `room_curve_sensor` is set, Pocket lists a "Room curve" chip
+  right after Boomy notes, and its switch in Screen settings. Nothing to change.
+
 ## Unreleased: the Boomy notes chip (SPEC-088)
 
 - **Additive.** With a media screen whose `boomy_sensor` is set, Pocket lists a "Boomy notes" chip after

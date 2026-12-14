@@ -604,3 +604,34 @@ def test_boomy_view_only_with_boomy_sensor(tmp_path):
     assert files["dashboard.en.yaml"]["views"][0]["cards"][0]["boomy_sensor"] == "sensor.live_sound_boomy_notes"
     no_feed = _package(render(tmp_path / "c", {"media_player": "media_player.x", "boomy_sensor": "sensor.b"}))
     assert no_feed["input_select"]["media_screen_view"]["options"][:5] == ["Now playing", "Lyrics", "Room", "Sound", "Boomy notes"]
+
+
+# --- SPEC-090: the Room curve view ------------------------------------------------------------------
+
+def test_room_curve_view_only_with_room_curve_sensor(tmp_path):
+    """SPEC-090: the view's option right after Boomy notes, switch, settings tile and the deck's keys only with room_curve_sensor."""
+    plain = render(tmp_path / "a", {"media_player": "media_player.x", "room_curve_board": "aa:bb:cc:dd:ee:12"})
+    pkg = _package(plain)
+    assert "Room curve" not in pkg["input_select"]["media_screen_view"]["options"]
+    assert "media_screen_view_room_curve" not in pkg["input_boolean"]
+    assert "room_curve_sensor" not in plain["dashboard.en.yaml"]["views"][0]["cards"][0]
+    settings = [c["entity"] for c in plain["media-screen-settings.en.yaml"]["views"][0]["cards"]]
+    assert "input_boolean.media_screen_view_room_curve" not in settings
+    files = render(tmp_path / "b", {**FULL, "boomy_sensor": "sensor.live_sound_boomy_notes",
+                                    "room_curve_sensor": "sensor.live_sound_room_curve", "room_curve_board": "aa:bb:cc:dd:ee:12"})
+    pkg = _package(files)
+    options = pkg["input_select"]["media_screen_view"]["options"]
+    assert options == MOOD_ORDER[:6] + ["Boomy notes", "Room curve"] + MOOD_ORDER[6:]
+    assert pkg["input_boolean"]["media_screen_view_room_curve"]["name"] == "Media screen room curve"
+    assert "initial" not in pkg["input_boolean"]["media_screen_view_room_curve"], "starts off, as Boomy notes"
+    content = next(s for s in _sensors(pkg) if s["unique_id"] == "media_screen_screen_content")
+    assert "room_curve" in content["attributes"]["views"]
+    settings = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
+    switches = [e for e in settings if e.startswith("input_boolean.media_screen_view_")]
+    assert switches.index("input_boolean.media_screen_view_room_curve") == switches.index("input_boolean.media_screen_view_boomy") + 1
+    card = files["dashboard.en.yaml"]["views"][0]["cards"][0]
+    assert card["room_curve_sensor"] == "sensor.live_sound_room_curve"
+    assert card["room_curve_board"] == "aa:bb:cc:dd:ee:12"
+    # without Boomy notes or the live feed: where Boomy notes would be, after Sound
+    alone = _package(render(tmp_path / "c", {"media_player": "media_player.x", "room_curve_sensor": "sensor.r"}))
+    assert alone["input_select"]["media_screen_view"]["options"][:5] == ["Now playing", "Lyrics", "Room", "Sound", "Room curve"]

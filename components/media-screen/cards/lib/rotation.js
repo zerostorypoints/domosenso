@@ -1,7 +1,7 @@
 // Which view shows (SPEC-067): the views in their fixed order, which are available now, and the
 // choice with or without rotation.
 
-export const VIEWS = ['now_playing', 'lyrics', 'room', 'sound', 'rhythm', 'spectrum', 'boomy', 'mood', 'listening', 'evening', 'genres', 'sound_map', 'vinyl'];
+export const VIEWS = ['now_playing', 'lyrics', 'room', 'sound', 'rhythm', 'spectrum', 'boomy', 'room_curve', 'mood', 'listening', 'evening', 'genres', 'sound_map', 'vinyl'];
 
 /** The views that are on and have something to show. ctx: {playing, vinyl, soundMap, genres, rhythm, mood, evening}. Lyrics show while
  * music plays, also to say that none were found; the Sound map always, when the screen can draw it
@@ -10,12 +10,13 @@ export const VIEWS = ['now_playing', 'lyrics', 'room', 'sound', 'rhythm', 'spect
  * Spectrum (SPEC-089) while music plays, the feed is live and the board is not too quiet (no lock needed);
  * Mood (SPEC-086) while music plays and the album's genre or the room's energy is known; Evening
  * (SPEC-086) with at least one track this evening, the playing one included; Boomy notes (SPEC-088) once
- * live-sound has heard enough music for a ranking, music or not (a statistic, like Listening). */
+ * live-sound has heard enough music for a ranking, music or not (a statistic, like Listening); Room curve
+ * (SPEC-090) once a board's curve is ready, music or not (the room's, not the track's). */
 export function availableViews(ctx, enabled) {
   const has = {
     now_playing: true, lyrics: ctx.playing, room: true,
     sound: ctx.playing, rhythm: ctx.playing === true && ctx.rhythm === true,
-    spectrum: ctx.playing === true && ctx.feedLive === true && ctx.spectrumQuiet !== true, boomy: ctx.boomy === true, mood: ctx.playing === true && ctx.mood === true, listening: true, evening: ctx.evening === true, genres: ctx.genres === true, sound_map: ctx.soundMap === true, vinyl: ctx.vinyl,
+    spectrum: ctx.playing === true && ctx.feedLive === true && ctx.spectrumQuiet !== true, boomy: ctx.boomy === true, room_curve: ctx.roomCurve === true, mood: ctx.playing === true && ctx.mood === true, listening: true, evening: ctx.evening === true, genres: ctx.genres === true, sound_map: ctx.soundMap === true, vinyl: ctx.vinyl,
   };
   return VIEWS.filter((v) => enabled[v] !== false && has[v]);
 }
@@ -25,7 +26,7 @@ export function availableViews(ctx, enabled) {
  * the Sound map the floor plan card, Vinyl a turntable source). Filled or not: an offered view without
  * data shows its empty state. ctx adds {liveFeed, moodSources, eveningSource, vinylSources}. */
 export function offeredViews(ctx, enabled) {
-  const has = { rhythm: ctx.liveFeed === true, spectrum: ctx.liveFeed === true, boomy: ctx.boomySource === true, mood: ctx.moodSources === true, evening: ctx.eveningSource === true, sound_map: ctx.soundMap === true, vinyl: ctx.vinylSources === true };
+  const has = { rhythm: ctx.liveFeed === true, spectrum: ctx.liveFeed === true, boomy: ctx.boomySource === true, room_curve: ctx.roomCurveSource === true, mood: ctx.moodSources === true, evening: ctx.eveningSource === true, sound_map: ctx.soundMap === true, vinyl: ctx.vinylSources === true };
   return VIEWS.filter((v) => enabled[v] !== false && has[v] !== false);
 }
 
@@ -46,6 +47,11 @@ export function emptyReason(view, ctx) {
       if (!ctx.playing) return 'nothing_playing';
       if (!ctx.feedLive) return 'no_feed';
       return ctx.boomyState === 'no_bass' ? 'no_bass' : 'boomy_listening';
+    case 'room_curve':
+      // SPEC-090: the room's curve over many minutes of music, not the track's: it stays with nothing
+      // playing and does not need the live feed (it reads the sensor); only the analysis' state empties it
+      if (ctx.roomCurveState === 'ready') return null;
+      return { one_board: 'one_board', listening: 'room_curve_listening' }[ctx.roomCurveState] ?? 'no_analysis';
     case 'rhythm':
       if (!ctx.feedLive) return 'no_feed';
       if (!ctx.playing) return 'nothing_playing';

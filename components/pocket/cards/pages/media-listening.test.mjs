@@ -485,8 +485,23 @@ test("Rhythm: a chip after Sound when the screen lists the view; it sets the vie
   assert.ok(shownRows(sheetOf(ctxWith({ changes: states }))).includes("Rhythm"), "its switch in Screen settings");
 });
 
+test("Room curve: a chip right after Boomy notes when the screen lists the view; it sets the view; its switch (SPEC-090)", () => {
+  assert.equal(optionOf("room_curve"), "Room curve");
+  assert.equal(viewOf("Room curve"), "room_curve");
+  const states = soundStates();
+  states[`sensor.${P}_screen_content`].attributes.views = ["now_playing", "room", "sound", "boomy", "room_curve", "listening", "sound_map"];
+  states[`input_boolean.${P}_view_boomy`] = st("on");
+  states[`input_boolean.${P}_view_room_curve`] = st("on");
+  const ctx = ctxWith({ changes: states });
+  const el = mount(ctx);
+  assert.deepEqual(texts(el, ".screen .chip"), ["Now playing", "Room", "Sound", "Boomy notes", "Room curve", "Listening", "Sound map"]);
+  el.querySelectorAll(".screen .chip")[4].click();
+  assert.deepEqual(ctx.raw.calls.at(-2), ["input_select", "select_option", { entity_id: `input_select.${P}_view`, option: "Room curve" }]);
+  assert.ok(shownRows(sheetOf(ctxWith({ changes: states }))).includes("Room curve"), "its switch in Screen settings");
+});
+
 test("Mood and Evening: chips after Rhythm and Listening when the screen lists the views; they set the view (SPEC-086)", () => {
-  assert.deepEqual(SCREEN_VIEWS, ["now_playing", "lyrics", "room", "sound", "rhythm", "spectrum", "boomy", "mood", "listening", "evening", "genres", "sound_map", "vinyl"]);
+  assert.deepEqual(SCREEN_VIEWS, ["now_playing", "lyrics", "room", "sound", "rhythm", "spectrum", "boomy", "room_curve", "mood", "listening", "evening", "genres", "sound_map", "vinyl"]);
   assert.equal(optionOf("mood"), "Mood");
   assert.equal(optionOf("boomy"), "Boomy notes");
   assert.equal(viewOf("Evening"), "evening");

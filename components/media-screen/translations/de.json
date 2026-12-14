@@ -130,13 +130,24 @@
         "spectrum_quiet": "Zu leise, um den Klang zu zeichnen",
         "no_bass": "Kein Bass-Board",
         "no_analysis": "Keine Analyse vom Bildschirm-Host",
-        "boomy_listening": "Ich höre auf den Bass"
+        "boomy_listening": "Ich höre auf den Bass",
+        "one_board": "Ein Mikrofon: Dröhnende Töne zeigt seinen Raum",
+        "room_curve_listening": "Ich höre zu: {n} von {of} Minuten"
       },
       "boomy": {
         "name": "Dröhnende Töne",
         "notes": "C Cis D Dis E F Fis G Gis A B H",
         "track": "In diesem Stück: {notes}",
         "track_none": "In diesem Stück dröhnt nichts"
+      },
+      "room_curve": {
+        "name": "Raumkurve",
+        "vs": "{board} gegen die Lautsprecher · {minutes} min",
+        "model": {
+          "fits": "Modell: passt ±3 dB",
+          "roughly": "Modell: ungefähr",
+          "no_fit": "Modell: passt nicht"
+        }
       }
     },
     "side_minutes": "{n} min in die Seite",
