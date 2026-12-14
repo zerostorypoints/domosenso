@@ -986,8 +986,9 @@ export class SpectrumView extends RhythmView {
         if (k < 0) { px[o + 3] = 0; continue; }
         const c3 = bands[groupOf((k / per) | 0)];
         px[o] = c3[0]; px[o + 1] = c3[1]; px[o + 2] = c3[2];
-        // Amendment 7: a faint track under every bar (12 %), the mosaic at about half strength under the brush
-        px[o + 3] = Math.round(255 * (0.12 + 0.5 * cells[k] * g[k]));
+        // Amendment 7: a faint track under every bar (12 %); the mosaic at full strength, its cells' changing
+        // intensity is the pulse the owner likes ("the music's pulse shows in the mosaics' intensity")
+        px[o + 3] = Math.round(255 * (0.12 + 0.88 * cells[k] * g[k]));
       }
       this.poff.getContext("2d").putImageData(this.pbuf, 0, 0);
       x.globalAlpha = 1; x.drawImage(this.poff, 0, 0);
@@ -995,8 +996,8 @@ export class SpectrumView extends RhythmView {
     // the frame: the outer circle, faint
     x.strokeStyle = col("--ink3"); x.lineWidth = s(2); x.globalAlpha = 0.3;
     x.beginPath(); x.arc(c, c, outer, 0, Math.PI * 2); x.stroke();
-    // Amendment 7 (the owner: "between the brush and the mosaic; no dot; peaks out"): the bar now as five
-    // bristles over the fading mosaic, square ends, each a little longer or shorter, changing every 4 frames
+    // Amendment 7 (the owner: "between the brush and the mosaic; no dot; peaks out"): five bristles as a
+    // light glaze over the mosaic, square ends, each a little longer or shorter, changing every 4 frames
     this.frameNo = (this.frameNo ?? 0) + 1;
     const BR = 5, bw = W / BR, seed = 1000 + (this.frameNo >> 2);
     x.lineCap = "butt"; x.lineWidth = bw * 1.1;
@@ -1008,7 +1009,8 @@ export class SpectrumView extends RhythmView {
       for (let k = 0; k < BR; k++) {
         const off = (k - (BR - 1) / 2) * bw, ox = -sa * off, oy = ca * off;
         const l = Math.max(0, v * L * (1 + 0.16 * (grain(b, k, seed) - 0.5)));
-        x.globalAlpha = strength * (0.7 + 0.3 * grain(b, k + 11, seed));
+        // a light glaze, so the mosaic's cells show through it
+        x.globalAlpha = 0.4 * strength * (0.7 + 0.3 * grain(b, k + 11, seed));
         x.beginPath(); x.moveTo(c + r0 * ca + ox, c + r0 * sa + oy); x.lineTo(c + (r0 + l) * ca + ox, c + (r0 + l) * sa + oy); x.stroke();
       }
     }

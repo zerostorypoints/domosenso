@@ -378,10 +378,11 @@ after all; the earlier brush may have been a bit nicer, only without the dot: so
 two. The layout is nice. Now and then the screen loses the measurements and everything disappears,
 or the wheel suddenly resets: why?"
 
-- **The wheel:** the mosaic of Amendment 6 stays as the memory, at half strength (`0.12 + 0.5 ·
-  cell · grain`), so every bar's place shows a 12 % track; the bar itself is drawn over it as five
-  bristles (Amendment 4) with square ends (no round dot), lengths ±8 %, strength 70–100 % of
-  `0.25 + 0.75 v`, changing every 4 frames. No peak marks.
+- **The wheel:** the mosaic of Amendment 6 stays at full strength over a 12 % track (`0.12 + 0.88 ·
+  cell · grain`): the owner: "what is nice in these bars is that the music's pulse shows in the
+  changing intensity of the mosaics". Over it, five bristles (Amendment 4) as a light glaze: square
+  ends (no round dot), lengths ±8 %, 40 % × (70–100 %) of `0.25 + 0.75 v`, changing every 4 frames.
+  No peak marks.
 - **Why the screen emptied (measured):** every Home Assistant restart (each deploy: 13 between 16:51
   and 18:41 UTC that day) drops all boards' entities and the screen's connection for a while; the
   strip's board was offline from 18:15 UTC (back by 18:45, when it is not known) and, before Amendment 5, the views knew no other
