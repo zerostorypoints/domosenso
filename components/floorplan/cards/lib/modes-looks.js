@@ -364,7 +364,8 @@ const LEVEL_ALPHA = 0.85;
 function levelPixels(raster, lut, gain, accent, out) {
   const { P, GX, GY, inside, places } = raster;
   const map = places[0]?.map;
-  const a0 = map ? LEVEL_ALPHA * clamp(places[0].glow, 0, 1) : 0;
+  // The room ringing after a measured hit (modes-wave) brightens the lead's level over its glow.
+  const a0 = map ? LEVEL_ALPHA * clamp(Math.max(places[0].glow, places[0].ring ?? 0), 0, 1) : 0;
   const [ar, ag, ab] = accent, top = LUT_SIZE - 1;
   for (let k = 0; k < P.length; k++) {
     const o = k * 4;

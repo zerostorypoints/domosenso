@@ -103,6 +103,7 @@ import { createModesLoader } from "./lib/modes-cache.js";
 import { applyDecays } from "./lib/modes.js";
 import { ModeDrive, fitBass, parseBass, parseDecay, parseReverbBands, roomThirds, thirdOf, mostActive, tickActivity, placeGroups } from "./lib/modes-drive.js";
 import { PALETTES, pickLook, fieldRaster, paintRelief, windState, windStep, paintWind, paintWater, resetWater } from "./lib/modes-looks.js";
+import { Waves, imageSources, SLOW } from "./lib/modes-wave.js";
 import { trafficRules, clients, heatCells, apTotals, nodeRates, ringPosition, lineWidth, dotRadius, IDLE_KEY, IDLE_MBPS,
   LINK_COLOURS, setPointMac, suggestions, applySuggestion, lastSeen } from "./lib/traffic.js";
 import { resolveReading, appendSamples, removeSample } from "./lib/survey-api.js";
@@ -3249,6 +3250,9 @@ ${STYLE}
       const raster = fieldRaster(st.room, relief ? out.shape : out.amp, out.sign, { width, height, rotate: false,
         lead: out.held, prevLead: out.prevHeld, mix: Math.min(1, out.since / MODES_FADE_S), fast: relief ? out.amp : undefined,
         scale: st.scale, loud: st.loud, bright: st.bright, dt, groups }, st.reuse);
+      // The measured wave (Amendment 4): relief only, from the live feed's onsets; none without the feed.
+      st.wave = relief ? this._modesWave(room, st, out, now) : null;
+      if (st.wave && raster.places?.[0]) raster.places[0].ring = st.wave.ring;
       st.scale = raster.scale;
       st.loud = raster.loud;
       st.bright = raster.bright;
@@ -3275,6 +3279,34 @@ ${STYLE}
     }
   }
 
+  // The space's hits from its boards' newest type-1 frames (by each board's MAC), and what to draw now.
+  _modesWave(room, st, out, now) {
+    const feed = this._liveFeed();
+    let down = !feed;
+    try { down ||= feed.status() === "down"; } catch { down = true; }
+    if (down || !room.sources?.length) { st.waves = null; return null; }
+    const boards = room.sensors.map((sn) => ({ key: macOf(this._hass, sn.spectrum), at: sn.at })).filter((b) => b.key);
+    if (!boards.length) { st.waves = null; return null; }
+    const sig = JSON.stringify([room.sources, boards]);
+    if (st.wavesSig !== sig) {
+      const pts = room.shapes.flat();
+      const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+      const diag = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) || 1;
+      st.waves = new Waves({ sources: room.sources, boards, diag });
+      st.images = imageSources(room.sources, room.shapes);
+      st.wavesSig = sig;
+    }
+    const frames = new Map();
+    for (const b of boards) {
+      let f = null;
+      try { f = feed.latest(b.key, 1); } catch { f = null; }
+      frames.set(b.key, f);
+    }
+    st.waves.push(frames, now);
+    const lead = out.held >= 0 ? st.room.modes[out.held] : null;
+    return st.waves.frame(now, lead?.decay ?? 0);
+  }
+
   // The look, in device pixels inside the space's clip (the looks' scratch canvases are sized in the
   // pixels they are drawn at), and each board as a ring: no lobes, no dots.
   _modesDraw(ctx, room, st, raster, { s, ox, oy, dpr, dt, now }) {
@@ -3299,17 +3331,62 @@ ${STYLE}
       // drawn
     } else {
       paintRelief(ctx, raster, PALETTES.relief, raster.glow, rect);
+      if (st.wave?.fronts.length) this._modesFronts(ctx, room, st, { s, ox, oy, dpr });
     }
     ctx.restore();
     ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (ox - this._view.x * s), dpr * (oy - this._view.y * s));
     ctx.strokeStyle = palette.light ?? palette.streak;
     ctx.lineWidth = 2 / s;
+    const lit = st.wave?.boards;
     room.sensors.forEach((sensor, i) => {
       if (!room.frames?.[i]) return;
       ctx.beginPath();
       ctx.arc(sensor.at[0], sensor.at[1], 0.12, 0, 2 * Math.PI);
+      const on = lit?.get(macOf(this._hass, sensor.spectrum)) ?? 0;
+      if (on > 0) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, on * 1.5);
+        ctx.fillStyle = PALETTES.relief.accent;
+        ctx.fill();
+        ctx.restore();
+      }
       ctx.stroke();
     });
+    if (st.wave) this._modesSlowLabel(ctx, room, { s, ox, oy, dpr });
+  }
+
+  // The fronts of the live hits: a ring of the accent from each speaker and, as first reflections, from
+  // each speaker's image across each wall (the space's clip keeps the part inside it).
+  _modesFronts(ctx, room, st, { s, ox, oy, dpr }) {
+    ctx.save();
+    ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (ox - this._view.x * s), dpr * (oy - this._view.y * s));
+    ctx.strokeStyle = PALETTES.relief.accent;
+    ctx.lineCap = "round";
+    for (const { r, alpha } of st.wave.fronts) {
+      for (const [pts, a, w] of [[room.sources, alpha, 0.09], [st.images ?? [], alpha * 0.55, 0.06]]) {
+        ctx.globalAlpha = Math.min(1, a);
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        for (const [x, y] of pts) { ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, 2 * Math.PI); }
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  // "× 25 slower", fixed under the space's lower left corner while the wave runs: the front is not real
+  // speed.
+  _modesSlowLabel(ctx, room, { s, ox, oy, dpr }) {
+    const pts = room.shapes.flat();
+    const x = Math.min(...pts.map((p) => p[0])), y = Math.max(...pts.map((p) => p[1]));
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 0.75;
+    ctx.fillStyle = PALETTES.relief.accent;
+    ctx.font = `${Math.round(24 * dpr)}px system-ui, sans-serif`;
+    ctx.textBaseline = "top";
+    ctx.fillText(t(this._hass, "card.floorplan.maps.modes_slow", { n: SLOW }), dpr * (ox + (x - this._view.x) * s), dpr * (oy + (y - this._view.y) * s) + 10 * dpr);
+    ctx.restore();
   }
 
   // Water's WebGL canvas, made once; null where the browser has no WebGL (pickLook then draws relief).

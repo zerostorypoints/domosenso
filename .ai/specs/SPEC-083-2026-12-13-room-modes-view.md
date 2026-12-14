@@ -124,10 +124,30 @@ second; with reduced motion `relief` is drawn at most once a second and the othe
   without WebGL it falls back to `relief`.
 - **Wind:** about 1 500 particles moving along `∇P` (where the air moves in a standing wave) at a speed
   following the loudness, with 1.1 s trails; the lead mode's loudest places faint underneath.
-- **Later (Amendment 3, after the SPEC-082 firmware is flashed):** a ring of the accent leaves the
-  speakers on each bass onset from the fast frames, runs out at the speed of sound slowed for the
-  eye, reflects off the walls and fades: the rhythm and where the sound comes from. An illustration,
-  not a measurement; on HA's one-second data it would arrive late, so it waits for the firmware.
+- **The measured wave** (Amendment 4, approved by the owner 2026-12-14; relief on the media screen,
+  from the live feed only, SPEC-084). It must work with **one** board, and in a one-board home the board
+  usually stands behind the speakers, next to the amplifier. Every extra board adds detail.
+  - **Onset:** a board's type-1 onsets, band 0 (< 150 Hz), per 10.7 ms block. A block at 3 dB of mean
+    rise or more starts a hit; the board then holds off for 150 ms. Strength runs from 0 at 3 dB to 1 at
+    12 dB. Hits from several boards within 40 ms are one hit.
+  - **When:** the hit starts on screen at its measured time. The screen time is now, minus the frame's
+    age, minus the block's place in the frame. The sound left the speakers earlier by the distance from
+    the nearest speaker to the first board that heard it, over c (343 m/s).
+  - **The front, slowed 25 times:** from each of the space's speakers, a ring of the accent runs out at
+    c/25. A room's 20 ms crossing becomes about half a second. Its first reflection off each wall comes
+    from the speaker's image across that wall, as a ring of its own. This is exact for a convex space
+    and approximate otherwise. The fronts fade with distance and are gone after twice the space's
+    diagonal.
+  - **Then the room rings:** after the front, the lead's level map brightens by the hit's strength and
+    fades over the lead's decay (T60: −60 dB). The decay is measured where a board measured it
+    (type 3, the reverberation sensors), estimated otherwise. It runs in real time.
+  - **The boards:** each board's ring lights up when the slowed front reaches it. With one board that
+    is the model's time. With several boards on one clock (all grids ≥ 0) each lights up at its measured
+    arrival, relative to the first board's, × 25. Where model and measurement differ, it shows. The
+    10.7 ms blocks are coarse against a room's ≤ 20 ms: the order is only as good as that (inference;
+    the type-2 phases may refine it later).
+  - **Labels:** the slowing is said on the screen, small and fixed ("× 25 slower").
+  - Without the feed (no gateway, the feed down) there is no wave: HA's rates are too slow for it.
 - Colours: each look's default palette, or from the cover's tint as the Live map does
   (`sound_colors`, open question 1).
 
