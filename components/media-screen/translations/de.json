@@ -85,6 +85,12 @@
       },
       "rhythm": {
         "name": "Rhythmus"
+      },
+      "mood": {
+        "name": "Stimmung"
+      },
+      "evening": {
+        "name": "Abend"
       }
     },
     "side_minutes": "{n} min in die Seite",

@@ -28,6 +28,10 @@
 [%- if sound_area %][% set views = views[:-1] + [('sound_map', 'Sound map', 'mdi:floor-plan')] + views[-1:] %][% endif -%]
 [#- SPEC-085: Rhythm, the live feed's tempo and the bar as a wheel, after Sound, with live_feed only. #]
 [%- if inputs.get('live_feed') %][% set views = views[:4] + [('rhythm', 'Rhythm', 'mdi:metronome')] + views[4:] %][% endif -%]
+[#- SPEC-086: Mood just before Listening, Evening just after it, with mood_views (on by default) and
+    something to colour by: the album's genres (genre_lookup) or the room's energy (energy_sensor). #]
+[%- set mood_on = inputs.get('mood_views', true) and ((inputs.get('genre_lookup') or 'none') == 'musicbrainz' or inputs.get('energy_sensor')) -%]
+[%- if mood_on %][% set ns_views = namespace(l=[]) %][% for v in views %][% if v[0] == 'listening' %][% set ns_views.l = ns_views.l + [('mood', 'Mood', 'mdi:palette-swatch'), v, ('evening', 'Evening', 'mdi:weather-night')] %][% else %][% set ns_views.l = ns_views.l + [v] %][% endif %][% endfor %][% set views = ns_views.l %][% endif -%]
 [%- set sound_map_name = name ~ ' sound map mode' -%]
 [%- set sound_octave_name = name ~ ' sound map octave' -%]
 [%- set sound_live_name = name ~ ' sound map live' -%]
@@ -41,13 +45,48 @@
 [%- set resume_name = name ~ ' resume' -%]
 [%- set step_name = name ~ ' view step' -%]
 [#- The screen contract's icons: the knob draws only its own subset of mdi icons. #]
-[%- set contract_icons = {'now_playing': 'mdi:music', 'lyrics': 'mdi:book-open-variant', 'room': 'mdi:sofa', 'sound': 'mdi:speaker', 'listening': 'mdi:information', 'genres': 'mdi:palette', 'sound_map': 'mdi:home', 'rhythm': 'mdi:volume-high', 'vinyl': 'mdi:radio'} -%]
+[%- set contract_icons = {'now_playing': 'mdi:music', 'lyrics': 'mdi:book-open-variant', 'room': 'mdi:sofa', 'sound': 'mdi:speaker', 'listening': 'mdi:information', 'genres': 'mdi:palette', 'sound_map': 'mdi:home', 'rhythm': 'mdi:volume-high', 'mood': 'mdi:palette-swatch', 'evening': 'mdi:weather-night', 'vinyl': 'mdi:radio'} -%]
 [%- set screen_area = inputs.get('screen_area') -%]
 [%- set genre_on = (inputs.get('genre_lookup') or 'none') == 'musicbrainz' -%]
 [%- set genre_name = name ~ ' genre' -%]
 [%- set genre_alias = name ~ ': genre of the album' -%]
 [%- set genre_hours_name = name ~ ' listening by genre' -%]
 [%- set genre_cache_name = name ~ ' genre cache' -%]
+[%- set evening_name = name ~ ' evening' -%]
+[#- SPEC-086 §2: sensor.<p>_evening's step, shared by its state and attributes (a trigger entity renders
+    each from `this`, the entity before the trigger, so each repeats it). The evening is the local date
+    of now − 4 h: a new one empties the tracks. A track closes on a new title or artist while playing,
+    or on idle / off, and is kept from 1 minute; paused adds nothing and closes nothing. Genres only
+    once the genre sensor names the playing album (it still holds the last album at a track change);
+    energy only from a number (unknown while silent), its mean null without one. #]
+[%- set energy_src = inputs.get('energy_sensor') -%]
+[%- set evening_step -%]
+{% set mp = [[ inputs.media_player | tojson ]] %}{% set st = states(mp) %}
+{% set day = (now() - timedelta(hours=4)).strftime('%Y-%m-%d') %}
+{% set a = this.attributes if this is defined and this.attributes is defined else {} %}
+{% set same = a.get('date') == day %}
+{% set ns = namespace(tracks=(a.get('tracks') or []) if same else [], cur=a.get('current') if same and a.get('current') is mapping else none) %}
+{% set title = state_attr(mp, 'media_title') %}{% set artist = state_attr(mp, 'media_artist') %}
+{% if ns.cur is not none and (st in ['idle', 'off'] or (st == 'playing' and (title != ns.cur.get('title') or artist != ns.cur.get('artist')))) %}
+{% set n = ns.cur.get('energy_n') or 0 %}
+{% if (ns.cur.get('minutes') or 0) >= 1 %}{% set ns.tracks = (ns.tracks + [{'start': ns.cur.get('start'), 'minutes': ns.cur.get('minutes'), 'genres': ns.cur.get('genres') or [], 'energy': ((ns.cur.get('energy_sum') or 0) / n) | round(1) if n > 0 else none}])[-60:] %}{% endif %}
+{% set ns.cur = none %}
+{% endif %}
+{% if ns.cur is none and st == 'playing' %}{% set ns.cur = {'start': now().replace(microsecond=0).isoformat(), 'title': title, 'artist': artist, 'minutes': 0, 'genres': [], 'energy_sum': 0, 'energy_n': 0} %}{% endif %}
+{% if ns.cur is not none and st == 'playing' %}
+[%- if genre_on %]
+{% set album = state_attr(mp, 'media_album_name') %}
+{% if not ns.cur.get('genres') and album not in [none, ''] and state_attr('sensor.[[ p ]]_genre', 'album') == album %}{% set ns.cur = dict(ns.cur, genres=(state_attr('sensor.[[ p ]]_genre', 'genres') or [])[:3]) %}{% endif %}
+[%- endif %]
+{% if trigger.id == 'minute' %}
+[%- if energy_src %]
+{% set e = states([[ energy_src | tojson ]]) | float(none) %}
+{% if e is not none %}{% set ns.cur = dict(ns.cur, energy_sum=((ns.cur.get('energy_sum') or 0) + e) | round(1), energy_n=(ns.cur.get('energy_n') or 0) + 1) %}{% endif %}
+[%- endif %]
+{% set ns.cur = dict(ns.cur, minutes=(ns.cur.get('minutes') or 0) + 1) %}
+{% endif %}
+{% endif %}
+[%- endset -%]
 [#- SPEC-068: sensor.<prefix>_listening's attributes, each only when the home has it. #]
 [%- set listening = {} -%]
 [%- for key, src in [('hours_week', 'hours_week'), ('tracks_week', 'tracks_week'), ('room_level', 'room_level_sensor'),
@@ -254,6 +293,46 @@ template:
             {% set monday = (now().date() - timedelta(days=now().weekday())) | string %}
             {% set w = (this.attributes.week or {}) if this.attributes.week_start == monday else {} %}
             {{ dict(w.items() | list + [(g, ((w[g] if g in w else 0) + 1 / 60) | round(3))]) }}
+[%- endif %]
+[%- if mood_on %]
+  # SPEC-086 §2: the evening's tracks for the Evening view, oldest first, at most 60, each with its
+  # minutes, the album's genres (first 3) and the mean energy; `current` is the playing track,
+  # growing. The state is the count, so Home Assistant restores the attributes after a restart.
+  - trigger:
+      - trigger: time_pattern
+        minutes: "/1"
+        id: minute
+      # the player's state only (to: null), not every attribute: the position changes all the time
+      - trigger: state
+        entity_id: [[ inputs.media_player | tojson ]]
+        to: ~
+        id: change
+      - trigger: state
+        entity_id: [[ inputs.media_player | tojson ]]
+        attribute: media_title
+        id: change
+      - trigger: state
+        entity_id: [[ inputs.media_player | tojson ]]
+        attribute: media_artist
+        id: change
+    sensor:
+      - name: [[ evening_name | yaml ]]
+        unique_id: [[ p ]]_evening
+        default_entity_id: sensor.[[ p ]]_evening
+        icon: mdi:weather-night
+        state: >-
+          [[ evening_step | trim | indent(10) ]]
+          {{ ns.tracks | count }}
+        attributes:
+          date: >-
+            [[ evening_step | trim | indent(12) ]]
+            {{ day }}
+          tracks: >-
+            [[ evening_step | trim | indent(12) ]]
+            {{ ns.tracks }}
+          current: >-
+            [[ evening_step | trim | indent(12) ]]
+            {{ ns.cur }}
 [%- endif %]
   - sensor:
       # The screen content contract (SPEC-065): a screen lists this content and shows its path.
@@ -588,3 +667,11 @@ script:
       - action: "input_select.select_{{ 'next' if (step | int(1)) > 0 else 'previous' }}"
         target: {entity_id: input_select.[[ p ]]_view}
         data: {cycle: true}
+[%- if mood_on %]
+
+# The evening sensor writes its list every minute; it restores itself without the recorder (SPEC-086).
+recorder:
+  exclude:
+    entities:
+      - sensor.[[ p ]]_evening
+[%- endif %]
