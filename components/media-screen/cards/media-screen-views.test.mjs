@@ -834,11 +834,13 @@ test("room curve: the slots stay through none, one board, listening and ready; t
     view.update(d);
     const q = (s) => view.el.querySelector(s);
     seen[name] = { skeleton: rcSkeleton(view.el), v: q(".peak .v").textContent, note: q(".peak .note").textContent, hz: q(".peak .hz").textContent,
+      curves: [view.drawn.full, view.drawn.faint, view.drawn.others, view.drawn.model],
       bar: q(".conf b").style.width, line: q(".line").textContent, model: q(".model").textContent, chips: [...view.el.querySelectorAll(".chips span")].map((c) => `${c.textContent}${c.className ? "*" : ""}`) };
   }
   assert.equal(new Set(Object.values(seen).map((x) => x.skeleton)).size, 1, "no slot moves");
-  assert.deepEqual([seen.none.v, seen.one.v, seen.listening.v, seen.ready.v], ["—", "—", "—", "+9 dB"], "the peak only once ready");
+  assert.deepEqual([seen.none.v, seen.one.v, seen.listening.v, seen.ready.v], ["", "", "", "+9 dB"], "the peak only once ready, and no dash before (it read as a stray bar)");
   assert.deepEqual([seen.ready.note, seen.ready.hz], ["E1", "41 Hz"]);
+  assert.deepEqual(seen.listening.curves, [0, 0, 0, false], "while listening the plot holds only its axes");
   assert.equal(seen.ready.bar, "79%", "31 of 39 notes at γ² ≥ 0.8");
   assert.equal(seen.ready.line, "Sofa vs the speakers · 42 min");
   assert.equal(seen.ready.model, "model: fits ±3 dB");

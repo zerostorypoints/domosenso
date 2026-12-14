@@ -238,3 +238,11 @@ None. The change tells people nothing through the notices hub.
   `room_curve_reference` input when set. Without it, the board with the most bass over the long
   horizon is the reference, and it is kept once chosen (stored), so it does not flip between two
   near-equal boards.
+
+### Empty states (the owner, 2026-12-14)
+
+Until a board's curve is ready, the view shows no measurement at all. The number's slot is empty
+(no dash, which read as a stray bar in Rhythm and Boomy notes), and the plot holds only its axes,
+since a curve from a few minutes of music is not a measurement yet. The line says why: "Listening:
+n of 10 minutes", "One microphone: Boomy notes shows its room", or "No analysis from the screen
+host". Every slot keeps its place through all states.

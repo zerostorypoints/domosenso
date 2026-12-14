@@ -247,7 +247,8 @@ export function viewStyle(g) {
    line naming the board and the minutes; the model line (its slot kept when empty); the boards' chips.
    Right the 560 px slot: the curves on the straight semitone axis. Fixed colours, never the cover's. */
 .room_curve .head { position: absolute; left: ${s(96)}px; top: ${s(132)}px; width: ${s(880)}px; }
-.room_curve .peak { display: flex; align-items: flex-end; white-space: nowrap; }
+/* the peak's slot has its own height: empty (no reading yet) it must not let the bar below move up */
+.room_curve .peak { display: flex; align-items: flex-end; white-space: nowrap; height: ${s(160)}px; }
 .room_curve .peak .v { flex: none; display: inline-block; width: ${s(620)}px; text-align: right; font-size: ${s(200)}px; font-weight: 500;
   line-height: 0.8; letter-spacing: -0.03em; color: var(--ink); }
 .room_curve .peak .at { flex: none; display: flex; flex-direction: column; margin-left: ${s(24)}px; font-size: ${s(44)}px; line-height: 1.15;
@@ -259,7 +260,7 @@ export function viewStyle(g) {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: ${s(880)}px; }
 .room_curve .model { margin-top: ${s(8)}px; height: ${s(48)}px; font-size: ${s(40)}px; line-height: ${s(48)}px; color: var(--ink3); white-space: nowrap; }
 .room_curve.empty .line, .room_curve.empty .model { display: none; }
-.room_curve.empty .peak { opacity: 0.15; }
+.room_curve.empty .peak { visibility: hidden; }
 .room_curve .chips { position: absolute; left: ${s(96)}px; top: ${s(548)}px; width: ${s(880)}px; height: ${s(64)}px; display: flex;
   gap: ${s(20)}px; overflow: hidden; }
 .room_curve .chips span { flex: none; height: ${s(60)}px; line-height: ${s(56)}px; padding: 0 ${s(28)}px; border-radius: ${s(30)}px;
@@ -1288,7 +1289,8 @@ export class RoomCurveView extends View {
     const ready = data.state === "ready" && !!board;
     const names = this.t("card.views.boomy.notes");
     const peak = ready ? board.peak : null;
-    this._set(".peak .v", peak ? signedDb(peak.db) : "—");
+    // no dash without a reading: an empty slot, so nothing looks like a stray bar (the owner, 2026-12-14)
+    this._set(".peak .v", peak ? signedDb(peak.db) : "");
     this._set(".peak .note", peak ? noteLabel(peak.note, names) : "");
     this._set(".peak .hz", peak && peak.hz ? `${Math.round(peak.hz)} Hz` : "");
     const width = `${Math.round((board ? trustShare(board.coherence) : 0) * 100)}%`;
@@ -1305,11 +1307,13 @@ export class RoomCurveView extends View {
       this.chipKey = chipKey;
       this.$(".chips").innerHTML = chips.map(([mac, n]) => `<span class="${mac === rc.mac ? "on" : ""}">${esc(n)}</span>`).join("");
     }
-    const target = {
-      mine: board ? board.db : null, coh: board ? board.coherence : null,
+    // Before a curve is ready, the plot holds only its axes: a curve from a few minutes of music is not
+    // yet a measurement, and the empty state's line says how far it is.
+    const target = ready ? {
+      mine: board.db, coh: board.coherence,
       others: data.boards.filter((b) => b !== board).map((b) => ({ mac: b.mac, db: b.db, coh: b.coherence })),
-      model: board && Array.isArray(rc.model) ? rc.model.map((v) => (Number.isFinite(v) ? v : null)) : null,
-    };
+      model: Array.isArray(rc.model) ? rc.model.map((v) => (Number.isFinite(v) ? v : null)) : null,
+    } : { mine: null, coh: null, others: [], model: null };
     const key = JSON.stringify([target, this.orange, this.s(1)]);
     if (key === this.key) return;
     this.key = key;
