@@ -345,7 +345,7 @@ import deT from "../translations/de.json" with { type: "json" };
 const trT = createT({ en: enT, de: deT, pl: plT });
 function moodDeck(rhythm, over = {}, lang = "en") {
   const feed = { rhythm: () => rhythm.value, latest: () => null, status: () => "live" };
-  return { _geo: { height: 720, width: 1920 }, _cfg: { prefix: "ms", ...over }, _feed: feed, _t: (k, v) => trT({ language: lang }, k, v) };
+  return { _geo: { height: 720, width: 1920 }, _cfg: { prefix: "ms", ...over }, _feed: feed, _hass: { language: lang }, _t: (k, v) => trT({ language: lang }, k, v) };
 }
 const scaleOf = (view) => view.drawn.scale;
 
@@ -493,6 +493,17 @@ test("evening: the evening's time large on the left, the track count under it", 
   assert.equal(pl.el.querySelector(".count").textContent, "14 utworów");
 });
 
+test("evening: the track count in the language's plural forms", () => {
+  const count = (lang, n) => {
+    const v = new EveningView(moodDeck({ value: null }, {}, lang));
+    v.update({ evening: { count: n, minutes: 10 * n, bands: EVE.bands.slice(0, Math.min(n, 14)) } });
+    return v.el.querySelector(".count").textContent;
+  };
+  assert.deepEqual([1, 3, 5, 22].map((n) => count("pl", n)), ["1 utwór", "3 utwory", "5 utworów", "22 utwory"]);
+  assert.deepEqual([1, 2].map((n) => count("en", n)), ["1 track", "2 tracks"]);
+  assert.deepEqual([1, 2].map((n) => count("de", n)), ["1 Titel", "2 Titel"]);
+});
+
 test("evening: bands left to right oldest first, widths from bandWidths, the playing one outlined in the ink", () => {
   const view = new EveningView(moodDeck({ value: null }));
   view.update({ evening: EVE });
@@ -537,6 +548,8 @@ test("evening: empty, the reason in the left column, the frame kept; names and r
   assert.equal(enT.card.views.empty.no_evening, "Nothing played this evening yet");
   for (const d of [deT, plT]) assert.equal(typeof d.card.views.empty.no_evening, "string");
   assert.equal(enT.card.views.evening.name, "Evening"); assert.equal(plT.card.views.evening.name, "Wieczór"); assert.equal(deT.card.views.evening.name, "Abend");
-  assert.equal(enT.card.views.evening.tracks, "{n} tracks");
-  for (const d of [deT, plT]) assert.match(d.card.views.evening.tracks, /\{n\}/);
+  assert.deepEqual(enT.card.views.evening.tracks, { one: "{count} track", other: "{count} tracks" });
+  assert.deepEqual(plT.card.views.evening.tracks, { one: "{count} utwór", few: "{count} utwory", many: "{count} utworów", other: "{count} utworu" });
+  assert.deepEqual(deT.card.views.evening.tracks, { one: "{count} Titel", other: "{count} Titel" });
+  assert.equal(plT.card.views.empty.no_evening, "Dziś wieczorem jeszcze nic nie grało");
 });

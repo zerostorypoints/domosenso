@@ -103,7 +103,10 @@
       },
       "evening": {
         "name": "Abend",
-        "tracks": "{n} Titel"
+        "tracks": {
+          "one": "{count} Titel",
+          "other": "{count} Titel"
+        }
       },
       "empty": {
         "nothing_playing": "Es läuft nichts",

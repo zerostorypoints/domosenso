@@ -19,7 +19,7 @@ import { BEATS, OnsetRing, RhythmWatch, barPhase, beatAt, flashEvery, litTick, p
 import { moodColour } from "./lib/mood.js";
 import { bandWidths } from "./lib/evening.js";
 import { hoursMinutes } from "./lib/today.js";
-import { createT } from "./lib/i18n.js";
+import { createT, language } from "./lib/i18n.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
 import pl from "../translations/pl.json" with { type: "json" };
@@ -934,7 +934,9 @@ export class EveningView extends View {
     const time = !e.count ? "–" : h ? `${h}<small> h</small> ${m}<small> min</small>` : `${m}<small> min</small>`;
     const el = this.$(".time");
     if (el.innerHTML !== time) el.innerHTML = time;
-    const count = e.count ? this.t("card.views.evening.tracks", { n: fmt(e.count) }) : "";
+    // the count in the language's plural forms (Polish has one, few and many)
+    const form = new Intl.PluralRules(language(this.deck._hass)).select(e.count);
+    const count = e.count ? this.t(`card.views.evening.tracks.${form}`, { count: fmt(e.count) }) : "";
     if (this.$(".count").textContent !== count) this.$(".count").textContent = count;
     drawBands(this.$(".bands"), e.bands, this.s(560));
   }

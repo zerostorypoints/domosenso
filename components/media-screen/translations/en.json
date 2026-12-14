@@ -103,7 +103,10 @@
       },
       "evening": {
         "name": "Evening",
-        "tracks": "{n} tracks"
+        "tracks": {
+          "one": "{count} track",
+          "other": "{count} tracks"
+        }
       },
       "empty": {
         "nothing_playing": "Nothing is playing",
