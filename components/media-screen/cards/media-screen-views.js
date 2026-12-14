@@ -192,9 +192,11 @@ export function viewStyle(g) {
 .rhythm .bpm small { font-size: ${s(60)}px; color: var(--ink3); margin-left: ${s(14)}px; }
 .rhythm .conf { margin-top: ${s(56)}px; width: ${s(640)}px; height: ${s(16)}px; border-radius: ${s(8)}px; overflow: hidden;
   background: color-mix(in srgb, var(--ink3) 18%, transparent); }
-.rhythm .conf b { display: block; height: 100%; width: 0; background: var(--ink3); }
-.rhythm .tempo.searching .v { color: var(--ink3); }
-.rhythm .tempo.locked .conf b, .rhythm .tempo.held .conf b { background: var(--rhythm, var(--tint)); }
+/* the number and the bar in full colour in every state, no dimming (the owner, 2026-12-14: the grey
+   searching state looked faded next to the coloured grid and wheel); the line under the bar says
+   whether the beat is still being sought */
+.rhythm .conf b { display: block; height: 100%; width: 0; background: var(--rhythm, var(--tint)); }
+.rhythm .bpm .v { color: var(--ink); }
 .rhythm .wheel { position: absolute; left: ${s(1032)}px; top: ${s(80)}px; width: ${s(560)}px; height: ${s(560)}px; }
 /* the bar's grid (SPEC-085 Amendment 1) in the left column under the tempo, the wheel alone on the
    right (the owner, 2026-12-14: both halves filled); a canvas does not stretch between left and right,
