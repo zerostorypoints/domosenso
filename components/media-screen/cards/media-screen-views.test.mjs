@@ -687,9 +687,9 @@ test("evening: empty, the reason in the left column, the frame kept; names and r
 
 import { SpectrumView } from "./media-screen-views.js";
 
-function spectrumDeck(rhythm, frames) {
+function spectrumDeck(rhythm, frames, cfg = {}) {
   const feed = { rhythm: () => rhythm.value, latest: (mac, type) => frames.get(`${mac}|${type}`) ?? null, status: () => "live" };
-  return { _geo: { height: 720, width: 1920 }, _cfg: { prefix: "ms" }, _feed: feed, _t: (k) => k, _rhythmBoards: () => [R_MAC] };
+  return { _geo: { height: 720, width: 1920 }, _cfg: { prefix: "ms", ...cfg }, _feed: feed, _t: (k) => k, _rhythmBoards: () => [R_MAC] };
 }
 const bandsAt = (db) => ({ grid: 1, ageMs: 0, bands: new Float32Array(31).fill(db), onsets: new Uint8Array(16) });
 
@@ -711,8 +711,9 @@ test("spectrum: Rhythm's left column and slots, its own name; the wheel follows 
 
 test("spectrum: without a lock the wheel turns free and is still drawn; reduced motion has no hand", () => {
   const box = { value: RHYTHMS.searching }, frames = new Map([[`${R_MAC}|1`, bandsAt(-40)]]);
-  const view = new SpectrumView(spectrumDeck(box, frames));
+  const view = new SpectrumView(spectrumDeck(box, frames, { spectrum_wheel: "paint" }));
   view.frame(0, 1000);
+  assert.equal(view.drawn.wheel, "paint");
   assert.equal(view.drawn.locked, false);
   assert.ok(view.drawn.hand !== null, "the free turn has a hand");
   assert.ok(view.ring.cells.some((v) => v > 0), "it paints while searching");
@@ -785,4 +786,15 @@ test("boomy: the note 200 px, the wheel 560 px on the right, the grid under the 
   view.update({});
   view.empty("Słucham basu");
   assert.equal(view.el.querySelector(".head .why").textContent, "Słucham basu");
+});
+
+test("spectrum Amendment 2: the wheel is the radial spectrum by default, bars rise toward the frame's levels", () => {
+  const box = { value: RHYTHMS.locked }, db = new Float32Array(31).fill(-70); db[3] = -30;
+  const frames = new Map([[`${R_MAC}|1`, { grid: 7, ageMs: 0, bands: db, onsets: new Uint8Array(16) }]]);
+  const view = new SpectrumView(spectrumDeck(box, frames));
+  view.frame(0, 1000); view.frame(0, 1200);
+  assert.equal(view.drawn.wheel, "bars");
+  assert.ok(view.bars.shown[3] > 0.9, "the loudest band near full length");
+  assert.ok(view.bars.shown[20] < 0.2, "40 dB under it: short");
+  assert.ok(view.bars.peak[3] >= view.bars.shown[3]);
 });

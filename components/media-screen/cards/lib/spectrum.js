@@ -174,3 +174,54 @@ export function wheelMap(D, hole, outer, gap) {
   }
   return map;
 }
+
+// ---- Amendment 2: the wheel as a radial spectrum (the owner's pick from sketch A) -----------------
+// 31 bars round the wheel, bass at the top going clockwise, each as long as its band is loud on one
+// scale for all bands (the spectrum's shape stays: bass long, treble short), with a peak mark that holds
+// and falls. The radar of Amendment 1 was "a little annoying"; the painted look stays in the code.
+
+export const BARS_RANGE_DB = 45;        // the loudest band's 10 s top is full length, 45 dB under it nothing
+export const RISE_MS = 30;              // a bar rises in about this long
+export const FALL_MS = 250;             // and falls in about this long
+export const PEAK_HOLD_MS = 1200;       // a peak mark holds this long
+export const PEAK_FALL = 0.6;           // then falls this share of the full length a second
+export const STALE_MS = 300;            // no frame for this long: the bars fall to nothing
+
+/** The bars' levels 0..1 and their peak marks, from one board's type-1 frames. */
+export class SpectrumBars {
+  constructor() {
+    this.scale = new BandScale();
+    this.target = new Float32Array(BANDS); this.shown = new Float32Array(BANDS);
+    this.peak = new Float32Array(BANDS); this.peakAt = new Float64Array(BANDS).fill(-Infinity);
+    this.lastGrid = null; this.frameAt = -Infinity; this.at = null;
+  }
+  /** A frame ({grid, bands}) first seen at `now`; the same frame again is skipped. */
+  feed(msg, now) {
+    if (!msg?.bands || msg.bands.length < BANDS || msg.grid === this.lastGrid) return false;
+    this.lastGrid = msg.grid; this.frameAt = now;
+    this.scale.add(msg.bands, now);
+    const top = Math.max(...this.scale.top);
+    for (let b = 0; b < BANDS; b++) {
+      const db = msg.bands[b];
+      this.target[b] = !Number.isFinite(db) || db <= -127 ? 0
+        : Math.max(0, Math.min(1, (db - (top - BARS_RANGE_DB)) / BARS_RANGE_DB));
+    }
+    return true;
+  }
+  /** Move the bars and the peaks to `now`. */
+  step(now) {
+    const dt = this.at === null ? 0 : Math.max(0, now - this.at); this.at = now;
+    if (now - this.frameAt > STALE_MS) this.target.fill(0);
+    const up = 1 - Math.exp(-dt / RISE_MS), down = 1 - Math.exp(-dt / FALL_MS);
+    for (let b = 0; b < BANDS; b++) {
+      const t = this.target[b], v = this.shown[b];
+      this.shown[b] = v + (t > v ? up : down) * (t - v);
+      if (this.shown[b] >= this.peak[b]) { this.peak[b] = this.shown[b]; this.peakAt[b] = now; }
+      else if (now - this.peakAt[b] > PEAK_HOLD_MS) this.peak[b] = Math.max(this.shown[b], this.peak[b] - PEAK_FALL * dt / 1000);
+    }
+    return this;
+  }
+}
+
+/** The angle of band b's bar, in turns from the top, clockwise: bass first. */
+export const barTurn = (b) => (b + 0.5) / BANDS;

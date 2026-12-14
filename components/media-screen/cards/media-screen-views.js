@@ -18,7 +18,7 @@ import { genreTotals, genreShelf } from "./lib/genres.js";
 import { BEATS, OnsetRing, RhythmWatch, barPhase, beatAt, flashEvery, litTick, pickBoard, timed, trusted, gridCells, STEPS, BeatClock, easeCells, rhythmColour, bandColours } from "./lib/rhythm.js";
 import { moodColour } from "./lib/mood.js";
 import { SLOT, traceLayout, tracePath, auraCentre, clock } from "./lib/trace.js";
-import { SpectrumRing, QuietWatch, spectrumBoard, freePhase, wheelMap, radarFade, FREE_TURN_MS, BANDS, SECTORS, groupOf } from "./lib/spectrum.js";
+import { SpectrumRing, SpectrumBars, QuietWatch, spectrumBoard, freePhase, wheelMap, radarFade, barTurn, FREE_TURN_MS, BANDS, SECTORS, groupOf } from "./lib/spectrum.js";
 import { COLS, NOTES, NOTE_LO, ROWS, midiName, noteLabel, spokes } from "./lib/boomy.js";
 import { bandWidths } from "./lib/evening.js";
 import { hoursMinutes } from "./lib/today.js";
@@ -900,8 +900,11 @@ export class SpectrumView extends RhythmView {
   constructor(deck) {
     super(deck, "spectrum");
     this.el.classList.add("rhythm");   // the Rhythm view's slots and type, shared
-    this.ring = new SpectrumRing(); this.quietWatch = new QuietWatch();
+    this.ring = new SpectrumRing(); this.bars = new SpectrumBars(); this.quietWatch = new QuietWatch();
     this.board = null; this.map = null; this.buf = null;
+    // Amendment 2: the wheel is the radial spectrum (sketch A) by default; the card option
+    // spectrum_wheel: paint keeps Amendment 1's painted spectrogram for comparison
+    this.wheel = deck._cfg?.spectrum_wheel === "paint" ? "paint" : "bars";
     // the level under the bar (Amendment 1), inside the tempo's column so it keeps Rhythm's slots
     const spl = document.createElement("div"); spl.className = "spl"; spl.innerHTML = `<span class="v">—</span><small>dB</small>`;
     this.$(".conf").after(spl);
@@ -918,7 +921,8 @@ export class SpectrumView extends RhythmView {
     if (this.locked !== locked) { this.ring.clear(); this.locked = locked; }   // a new time line: start again
     if (this.board) {
       let f = null; try { f = feed.latest(this.board, 1); } catch { f = null; }
-      if (f && this.ring.feed(this.board, f, now, phaseOf, turnMs)) this.fresh = true;
+      if (f && this.wheel === "bars") this.bars.feed(f, now);
+      else if (f && this.ring.feed(this.board, f, now, phaseOf, turnMs)) this.fresh = true;
       let lv = null; try { lv = feed.latest(this.board, 4); } catch { lv = null; }
       if (lv) this.quietWatch.note(lv, now);
     }
@@ -928,8 +932,41 @@ export class SpectrumView extends RhythmView {
     if (v.textContent !== text) v.textContent = text;
     const t = now + this.lagMs, still = this.reducedMotion;
     const shownHand = still ? null : phaseOf(t);
-    this.drawn = { ...this.drawn, board: this.board, locked, hand: shownHand, db };
+    this.drawn = { ...this.drawn, board: this.board, locked, hand: shownHand, db, wheel: this.wheel };
+    if (this.wheel === "bars") { this.bars.step(now); this._paintBars(); return; }
     this._paint(state, locked ? lit : -1, shownHand, locked);
+  }
+  /** Amendment 2 (sketch A): 31 bars from a ring outwards, bass at the top going clockwise, each as long
+   * as its band is loud, a peak mark past it that holds and falls; five frequencies named round it. */
+  _paintBars() {
+    const s = this.s, D = s(560), cv = this.$(".wheel");
+    if (cv.width !== D) { cv.width = D; cv.height = D; }
+    const x = cv.getContext?.("2d"); if (!x) return;
+    const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
+    const c = D / 2, r0 = s(112), L = s(114), W = s(22), outer = r0 + L + s(14);
+    const bands = this.bands ?? ["#c8560a", "#23864a", "#2a64b0"];
+    const at = (turn, r) => { const a = -Math.PI / 2 + turn * Math.PI * 2; return [c + r * Math.cos(a), c + r * Math.sin(a)]; };
+    x.clearRect(0, 0, D, D);
+    // the frame: the inner ring and the outer circle, faint
+    x.strokeStyle = col("--ink3"); x.lineWidth = s(2); x.globalAlpha = 0.3;
+    for (const r of [r0 - s(2), outer]) { x.beginPath(); x.arc(c, c, r, 0, Math.PI * 2); x.stroke(); }
+    x.lineCap = "butt";
+    for (let b = 0; b < BANDS; b++) {
+      const turn = barTurn(b), v = this.bars.shown[b], p = this.bars.peak[b];
+      x.strokeStyle = bands[groupOf(b)];
+      // the track under each bar, so an empty band still has its place
+      x.globalAlpha = 0.1; x.lineWidth = W;
+      x.beginPath(); x.moveTo(...at(turn, r0)); x.lineTo(...at(turn, r0 + L)); x.stroke();
+      x.globalAlpha = 1;
+      if (v > 0.005) { x.beginPath(); x.moveTo(...at(turn, r0)); x.lineTo(...at(turn, r0 + v * L)); x.stroke(); }
+      if (p > 0.02) { x.beginPath(); x.moveTo(...at(turn, r0 + p * L + s(4))); x.lineTo(...at(turn, r0 + p * L + s(10))); x.stroke(); }
+    }
+    // five frequencies, small, outside the bars: 63 Hz, 250 Hz, 1 kHz, 4 kHz, 16 kHz (bands 5, 11, 17, 23, 29)
+    x.globalAlpha = 1; x.fillStyle = col("--ink3"); x.font = `${s(24)}px ${cs.fontFamily || "sans-serif"}`;
+    x.textAlign = "center"; x.textBaseline = "middle";
+    for (const [b, label] of [[5, "63"], [11, "250"], [17, "1k"], [23, "4k"], [29, "16k"]]) {
+      const [lx, ly] = at(barTurn(b), outer + s(20)); x.fillText(label, lx, ly);
+    }
   }
   _paint(state, lit, hand, locked) {
     const s = this.s, D = s(560), cv = this.$(".wheel");

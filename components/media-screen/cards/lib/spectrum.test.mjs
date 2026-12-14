@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   BANDS, SECTORS, HOP_MS, WINDOW_MS, RANGE_DB, FREE_TURN_MS, groupOf, BandScale, SpectrumRing, freePhase,
-  spectrumBoard, laeqOf, QuietWatch, wheelMap, radarFade, RADAR_FLOOR,
+  spectrumBoard, laeqOf, QuietWatch, wheelMap, radarFade, RADAR_FLOOR, SpectrumBars, barTurn, BARS_RANGE_DB, PEAK_HOLD_MS,
 } from "./spectrum.js";
 
 const flat = (db) => new Float32Array(BANDS).fill(db);
@@ -138,4 +138,28 @@ test("Amendment 1: the level is the newest LAeq, none after 3 s without one", ()
   q.note({ grid: 1, body: levels(71.6) }, 1000);
   assert.equal(q.level(1500), 71.6);
   assert.equal(q.level(4500), null);
+});
+
+test("Amendment 2: bars on one scale for all bands, rising fast, falling slower; the peak holds, then falls", () => {
+  const bars = new SpectrumBars(), db = new Float32Array(BANDS).fill(-90);
+  db[2] = -20; db[25] = -20 - BARS_RANGE_DB / 2;
+  bars.feed({ grid: 1, bands: db }, 0);
+  bars.step(0); bars.step(200);
+  assert.ok(bars.shown[2] > 0.99, "the loudest band full");
+  assert.ok(Math.abs(bars.shown[25] - 0.5) < 0.02, "half the range: half the length (one scale, not per band)");
+  assert.equal(bars.shown[10], 0, "45 dB or more under the top: nothing");
+  assert.equal(bars.feed({ grid: 1, bands: db }, 210), false, "the same frame is taken once");
+  const quiet = Float32Array.from(db); quiet[2] = -90;
+  bars.feed({ grid: 2, bands: quiet }, 220);
+  bars.step(300);
+  assert.ok(bars.shown[2] > 0.5, "falls slower than it rose");
+  assert.ok(bars.peak[2] > 0.99, "the peak holds");
+  bars.step(220 + PEAK_HOLD_MS + 500);
+  assert.ok(bars.peak[2] < 0.9 && bars.peak[2] >= bars.shown[2], "then falls, never under the bar");
+  bars.step(5000);
+  assert.ok(bars.shown[25] < 0.01, "no frame for long: the bars fall to nothing");
+});
+
+test("Amendment 2: bass at the top, going clockwise", () => {
+  assert.ok(barTurn(0) < 0.02 && barTurn(30) > 0.98);
 });
