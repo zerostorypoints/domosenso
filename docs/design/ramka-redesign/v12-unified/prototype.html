@@ -1,0 +1,1319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ramka unified</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@200;300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #18191C; --card: #232428; --chip: #303136; --line: rgba(255,255,255,.07);
+    --text: #F4F3EF; --muted: #9D9FA7; --faint: #6C6E76;
+    --tungsten: #FFB25B; --alert: #FF6257; --raised: #F2C14E; --good: #6FCF97;
+    --s1: #5b8def; --s2: #f5c542; --s3: #4fd1b5; --out: #8fd3ff;
+    --font: "Geist", system-ui, sans-serif;
+    /* One scale for values (light weights) and one for text; every number on every page takes a step from these. */
+    --v-hero: 96px; --v-l: 64px; --v-m: 48px; --v-s: 32px; --v-xs: 24px;
+    --t-h1: 30px; --t-title: 18px; --t-body: 16px; --t-sub: 14px; --t-cap: 13px;
+    --t-clock: 30px;
+    --gap: 14px; --r-card: 22px; --r-ctl: 14px;
+  }
+  /* Placement changes sizes, never places: across the room the clock in the header grows. */
+  .stage[data-place="far"] { --t-clock: 40px; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; background: #0a0b0d; color: #F4F3EF; font-family: var(--font); }
+  body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 24px 16px 40px; gap: 12px; }
+  svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  button { font: inherit; color: inherit; }
+
+  .stage-wrap { width: 100%; max-width: 1100px; aspect-ratio: 1100 / 720; position: relative; }
+  .stage { position: absolute; inset: 0 auto auto 0; width: 1100px; height: 720px; transform-origin: 0 0; color: var(--text);
+           background: var(--bg); overflow: hidden; border-radius: 8px; box-shadow: 0 0 0 10px #050506, 0 30px 80px rgba(0,0,0,.6);
+           display: grid; grid-template-columns: 84px 1fr; }
+  .stage[data-mode="day"] { --bg: #E7E9EC; --card: #FFFFFF; --chip: #EEF0F3; --line: rgba(20,22,30,.08);
+    --text: #1A1B1F; --muted: #646872; --faint: #7A7D85; --tungsten: #B8650A; --alert: #D63B2F; --raised: #A87700; --good: #1E9E5A;
+    --s1: #3b6fd6; --s2: #c99500; --s3: #1fa98c; --out: #4aa3e0; }
+
+  /* The rail: one small icon per page, the page on screen in a chip with the accent, a dot where something needs attention. */
+  .rail { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 14px 0 14px; }
+  .rail button { width: 70px; padding: 7px 0 6px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--muted); font-size: 11.5px; letter-spacing: .01em;
+                 background: none; border: 0; padding: 0; cursor: pointer; position: relative; }
+  .rail button { padding: 8px 0 7px; }
+  .rail svg.i { width: 20px; height: 20px; }
+  .rail [aria-current] { background: var(--chip); color: var(--text); }
+  .rail [aria-current] svg.i { color: var(--tungsten); }
+  .stage[data-mode="day"] .rail [aria-current] { background: var(--card); box-shadow: 0 4px 14px rgba(20,22,30,.08); }
+  .rail .dot::after { content: ""; position: absolute; top: 6px; right: 18px; width: 7px; height: 7px; border-radius: 50%; background: var(--alert); box-shadow: 0 0 0 2px var(--bg); }
+  .rail .sep { width: 30px; height: 1px; background: var(--line); margin: 4px 0; }
+  .rail .end { margin-top: auto; }
+
+  .page { display: none; padding: 18px 16px 16px 2px; min-height: 0; grid-template-rows: 56px 1fr; gap: 12px; position: relative; }
+  .page.on { display: grid; }
+  .top { display: flex; align-items: center; gap: 16px; padding: 0 4px; min-width: 0; }
+  .top h1 { margin: 0; font-size: var(--t-h1); font-weight: 500; letter-spacing: -0.02em; white-space: nowrap; }
+  .top p { margin: 0; font-size: 17px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .top .right { margin-left: auto; display: flex; align-items: center; gap: 14px; flex: none; }
+  .now { display: flex; align-items: center; gap: 8px; font-size: 17px; color: var(--muted); white-space: nowrap; }
+  .now b { font-size: var(--t-clock); font-weight: 300; letter-spacing: -0.02em; margin-left: 6px; color: var(--text); font-variant-numeric: tabular-nums; }
+  .now svg.i { width: 20px; height: 20px; }
+  .seg { display: flex; background: var(--chip); border-radius: 14px; padding: 4px; }
+  .seg button { font-size: 15px; color: var(--muted); background: none; border: 0; padding: 9px 16px; border-radius: 11px; cursor: pointer; white-space: nowrap; }
+  .seg button[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+  /* Attention: one pill, always first on the right of the header, on every page. */
+  .attn { display: flex; align-items: center; gap: 8px; border: 0; border-radius: var(--r-ctl); padding: 10px 14px; cursor: pointer; font-size: 15px; font-weight: 500; white-space: nowrap;
+          background: color-mix(in oklab, var(--alert) 16%, transparent); color: var(--alert); }
+  .attn svg.i { width: 18px; height: 18px; }
+  /* A card that leads somewhere shows the same chevron, top right; tiles in Status use it too. */
+  .ct .go { margin-left: auto; color: var(--faint); display: grid; align-self: center; }
+  .ct .go svg.i { width: 18px; height: 18px; }
+  .ct .legend + .go { margin-left: 12px; }
+
+  .body { display: grid; grid-template-columns: 1fr 296px; gap: 14px; min-height: 0; }
+  .col { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .card { background: var(--card); border-radius: 22px; padding: 18px 20px; box-shadow: 0 10px 30px rgba(0,0,0,.22); min-height: 0; position: relative; }
+  .stage[data-mode="day"] .card { box-shadow: 0 1px 2px rgba(20,22,30,.06), 0 12px 28px rgba(20,22,30,.08); }
+  .ct { display: flex; align-items: baseline; gap: 12px; }
+  .ct b { font-size: 18px; font-weight: 600; }
+  .ct span { font-size: 14px; color: var(--muted); }
+  .ct .r { margin-left: auto; }
+  .legend { margin-left: auto; display: flex; gap: 14px; font-size: 14px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .chip { width: 40px; height: 40px; border-radius: 13px; background: var(--chip); display: grid; place-items: center; flex: none; color: var(--text); }
+  .chip svg.i { width: 20px; height: 20px; }
+  .chip.on { color: var(--tungsten); background: color-mix(in oklab, var(--tungsten) 16%, var(--chip)); }
+  .chip.bad { color: var(--alert); background: color-mix(in oklab, var(--alert) 16%, var(--chip)); }
+  .head { display: flex; align-items: center; gap: 11px; }
+  .title { font-size: 18px; font-weight: 600; }
+  .sub { font-size: 14px; color: var(--muted); margin-top: 1px; }
+  .btn { border: 0; border-radius: 14px; background: var(--chip); padding: 12px 0; font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .btn svg.i { width: 18px; height: 18px; }
+
+  /* ---------- Home: the same shell as every page; cards in fixed places, their content never swaps ---------- */
+  .score { display: flex; align-items: baseline; gap: 8px; margin-top: 14px; }
+  .score span { font-size: 20px; color: var(--muted); }
+  .hspark { display: block; width: 100%; height: 50px; margin-top: 12px; }
+  .air-rows { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
+  .air-rows .row .v { font-size: 19px; }
+  .row { display: flex; align-items: baseline; gap: 8px; }
+  .row .n { font-size: 16px; flex: 1; white-space: nowrap; }
+  .row .u { font-size: 13px; color: var(--muted); }
+  .hmusic { color: #fff; }
+  .hmusic .bgart { position: absolute; inset: -40px; background: url("../../../../examples/demo-home/media/cover-glass-hours.png") center/cover; filter: blur(40px) saturate(1.3); opacity: .55; }
+  .hmusic::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20,22,30,.2), rgba(20,22,30,.7)); }
+  .hmusic > * { position: relative; z-index: 1; }
+  .hmusic img { width: 120px; height: 120px; border-radius: 14px; box-shadow: 0 10px 24px rgba(0,0,0,.4); }
+  .track { margin-top: 12px; }
+  .track b { display: block; font-size: 19px; font-weight: 600; }
+  .track span { display: block; font-size: 14px; color: rgba(255,255,255,.72); margin-top: 2px; }
+  .hctl { margin-top: auto; display: flex; align-items: center; gap: 12px; }
+  .prog { flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,.2); }
+  .prog i { display: block; height: 100%; width: 28%; border-radius: 2px; background: #fff; }
+  .hplay { width: 46px; height: 46px; border-radius: 50%; background: #fff; color: #15161a; border: 0; display: grid; place-items: center; flex: none; }
+  .stage[data-mode="day"] .hmusic { color: var(--text); }
+  .stage[data-mode="day"] .hmusic .bgart { opacity: .28; }
+  .stage[data-mode="day"] .hmusic::after { background: linear-gradient(180deg, rgba(255,255,255,.3), rgba(255,255,255,.8)); }
+  .stage[data-mode="day"] .track span { color: var(--muted); }
+  .stage[data-mode="day"] .prog { background: rgba(20,22,30,.12); }
+  .stage[data-mode="day"] .prog i { background: var(--text); }
+  .stage[data-mode="day"] .hplay { background: var(--text); color: #fff; }
+
+  /* Across the room: the photo (the Photos page's frame, smaller), then three things large. */
+  .fgrid { display: grid; grid-template-columns: 1.3fr 1fr 1fr; grid-template-rows: 1fr 1fr 84px; gap: var(--gap); min-height: 0; }
+  .fgrid .card { overflow: hidden; display: flex; flex-direction: column; cursor: pointer; }
+  .fgrid .frame { grid-row: 1 / 4; }
+  .fclim, .fair { grid-column: 2 / 4; }
+  .fv { display: flex; align-items: flex-end; gap: 32px; margin-top: 8px; }
+  .fbig { font-size: var(--v-hero); font-weight: 200; letter-spacing: -0.05em; line-height: .95; font-variant-numeric: tabular-nums; }
+  .fbig small { font-size: 36px; font-weight: 300; color: var(--muted); letter-spacing: 0; }
+  .fout { padding-bottom: 8px; }
+  .fout span, .fout em { display: block; font-size: var(--t-sub); color: var(--muted); font-style: normal; }
+  .fout b { display: block; font-size: var(--v-s); font-weight: 300; letter-spacing: -0.02em; margin: 2px 0; font-variant-numeric: tabular-nums; }
+  svg.fspark { display: block; width: 100%; flex: 1; min-height: 0; margin-top: 10px; overflow: visible; }
+  .arow { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gap); align-items: end; }
+  .ar span, .ar em { display: block; font-size: var(--t-sub); color: var(--muted); font-style: normal; }
+  .ar b { display: block; font-size: var(--v-m); font-weight: 300; letter-spacing: -0.03em; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+  .ar b small { font-size: 16px; color: var(--muted); margin-left: 4px; letter-spacing: 0; }
+  .ar.high b, .ar.high em { color: var(--alert); }
+  /* Each room on one scale, 400 to 1600 ppm, the raised and high limits marked: the same bar for every room. */
+  .abar2 { position: relative; height: 8px; border-radius: 4px; background: var(--chip); margin-top: 12px; }
+  .abar2 i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--muted); }
+  .ar.high .abar2 i { background: var(--alert); }
+  .abar2 u { position: absolute; top: -4px; bottom: -4px; width: 2px; border-radius: 1px; background: var(--faint); }
+  .arl { display: flex; justify-content: space-between; font-size: var(--t-cap); color: var(--faint); margin-top: 6px; }
+  .fmini { flex-direction: row !important; align-items: center; gap: 14px; padding: 12px 20px; }
+  .fmini span { display: block; font-size: var(--t-sub); color: var(--muted); }
+  .fmini b { display: block; font-size: 20px; font-weight: 500; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fmini img { width: 54px; height: 54px; border-radius: 10px; }
+
+  /* ---------- Home near the sofa: this room ---------- */
+  .ngrid { display: grid; grid-template-columns: 1.45fr 1fr 1fr; grid-template-rows: 1fr 1fr 80px; gap: 14px; min-height: 0; }
+  .ngrid .card { overflow: hidden; display: flex; flex-direction: column; }
+  .nclim { grid-row: 1 / 3; cursor: pointer; }
+  .ntag { margin-left: auto; font-size: 13px; color: var(--muted); background: var(--chip); padding: 4px 10px; border-radius: 999px; }
+  .nbig { font-size: var(--v-hero); font-weight: 200; letter-spacing: -0.05em; line-height: 1; margin-top: 14px; font-variant-numeric: tabular-nums; }
+  .nbig small { font-size: 40px; color: var(--muted); font-weight: 300; }
+  .nclim .facts { margin-top: 10px; }
+  svg.nchart { flex: 1; min-height: 0; width: 100%; margin-top: 12px; overflow: visible; }
+  .nair { grid-column: 2; grid-row: 1; cursor: pointer; }
+  .nair .score b { font-size: var(--v-l); }
+  .nair .hspark { height: 46px; }
+  .ngrid .hmusic { grid-column: 3; grid-row: 1; padding: 18px; cursor: pointer; }
+  .ngrid .hmusic img { width: 92px; height: 92px; }
+  .nsw { grid-column: 2 / 4; grid-row: 2; }
+  .nt { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; min-height: 0; }
+  .nstrip { grid-column: 1 / 4; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .nstrip .card { flex-direction: row; align-items: center; gap: 14px; padding: 12px 20px; }
+  .nstrip span { display: block; font-size: 14px; color: var(--muted); }
+  .nstrip b { display: block; font-size: 20px; font-weight: 500; }
+  .nstrip { grid-template-columns: 1.7fr 1fr; }
+  .orooms { cursor: pointer; gap: 26px !important; white-space: nowrap; }
+  .orooms .ol { font-size: var(--t-title); font-weight: 600; }
+  .orooms b em { font-style: normal; font-weight: 400; font-size: 15px; color: var(--muted); margin-left: 8px; }
+  .orooms .high b em { color: var(--alert); }
+  .orooms .go { margin-left: auto; color: var(--faint); }
+
+  /* ---------- Settings ---------- */
+  .sets { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-content: start; }
+  .opt { padding: 18px 20px; }
+  .seg.wide { margin-top: 14px; }
+  .seg.wide button { flex: 1; }
+  .fontrow { display: flex; gap: 10px; margin-top: 14px; }
+  .fontrow button { flex: 1; border: 2px solid transparent; background: var(--chip); border-radius: 14px; padding: 12px 14px; cursor: pointer; text-align: left; }
+  .fontrow button[aria-pressed="true"] { border-color: var(--tungsten); }
+  .fontrow b { display: block; font-size: 30px; font-weight: 300; letter-spacing: -0.02em; }
+  .fontrow span { font-size: 13px; color: var(--muted); }
+  /* ---------- Controls: music under the thumb, the lights as the widest column, awnings and timers ---------- */
+  .ctrl { display: grid; grid-template-columns: 318px minmax(0, 1fr) 292px; gap: 14px; min-height: 0; }
+  .mc { display: flex; flex-direction: column; overflow: hidden; }
+  .mc .bgart { position: absolute; inset: -60px; background: url("../../../../examples/demo-home/media/cover-glass-hours.png") center/cover; filter: blur(50px) saturate(1.3); opacity: .4; }
+  .mc::after { content: ""; position: absolute; inset: 0; border-radius: 22px; background: linear-gradient(180deg, rgba(20,22,30,.1), rgba(20,22,30,.55)); }
+  .stage[data-mode="day"] .mc .bgart { opacity: .22; }
+  .stage[data-mode="day"] .mc::after { background: linear-gradient(180deg, rgba(255,255,255,.2), rgba(255,255,255,.75)); }
+  .mc > * { position: relative; z-index: 1; }
+  .mc .np { display: flex; gap: 14px; align-items: center; margin-top: 12px; }
+  .mc .np img { width: 132px; height: 132px; border-radius: 12px; box-shadow: 0 10px 24px rgba(0,0,0,.35); }
+  .mc .np b { display: block; font-size: 20px; font-weight: 600; }
+  .mc .np span { display: block; font-size: 14px; color: var(--muted); margin-top: 3px; }
+  .tport { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 10px; margin-top: auto; }
+  .mc .qn { display: flex; align-items: center; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 15px; }
+  .mc .qn span { color: var(--muted); }
+  .mc .qn img { width: 30px; height: 30px; border-radius: 6px; margin-left: auto; }
+  .mc .qn b { font-weight: 500; }
+  .mc .np em { display: block; font-style: normal; font-size: 13px; color: var(--muted); margin-top: 10px; }
+  .tport button { height: 58px; border: 0; border-radius: 16px; background: color-mix(in oklab, var(--chip) 85%, transparent); display: grid; place-items: center; cursor: pointer; }
+  .tport .pp { background: var(--text); color: var(--bg); }
+  .tport svg.i { width: 26px; height: 26px; }
+  .volrow { display: grid; grid-template-columns: 58px 1fr 58px; gap: 10px; align-items: center; margin-top: 10px; }
+  .volrow button { height: 58px; border: 0; border-radius: 16px; background: color-mix(in oklab, var(--chip) 85%, transparent); display: grid; place-items: center; cursor: pointer; }
+  .volrow .lv { text-align: center; font-size: var(--v-s); font-weight: 300; font-variant-numeric: tabular-nums; }
+  .volrow .lv small { display: block; font-size: 13px; color: var(--muted); margin-top: -2px; }
+  .vslider { position: relative; height: 12px; border-radius: 6px; background: color-mix(in oklab, var(--text) 14%, transparent); margin-top: 14px; }
+  .vslider i { position: absolute; inset: 0 auto 0 0; width: 25%; border-radius: 6px; background: var(--tungsten); }
+  .vslider i::after { content: ""; position: absolute; right: -9px; top: -6px; width: 24px; height: 24px; border-radius: 50%; background: var(--text); box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+  .mc .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+  .mc .two .btn { background: color-mix(in oklab, var(--chip) 85%, transparent); }
+  .lights { display: flex; flex-direction: column; }
+  .ltiles { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 10px; margin-top: 14px; min-height: 0; }
+  .lt { position: relative; overflow: hidden; border: 0; border-radius: 18px; background: var(--chip); text-align: left; padding: 14px 16px; cursor: pointer; display: flex; flex-direction: column; }
+  .lt svg.i { width: 24px; height: 24px; color: var(--muted); }
+  .lt b { font-size: 18px; font-weight: 500; margin-top: auto; }
+  .lt span { font-size: 14px; color: var(--muted); margin-top: 2px; }
+  .lt .lvl { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--tungsten); }
+  .lt.on { background: color-mix(in oklab, var(--tungsten) 18%, var(--chip)); }
+  .lt.on svg.i, .lt.on span { color: var(--tungsten); }
+  .lt.on::before { content: ""; position: absolute; right: -30px; top: -30px; width: 120px; height: 120px; border-radius: 50%; background: radial-gradient(circle, color-mix(in oklab, var(--tungsten) 40%, transparent), transparent 70%); }
+  .lt.na { background: transparent; border: 1.5px dashed var(--line); cursor: default; }
+  .lt.na b, .lt.na svg.i { color: var(--faint); }
+  .alloff { margin-top: 10px; }
+  .rcol { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .aw { padding: 12px 0; border-top: 1px solid var(--line); }
+  .aw:first-of-type { border-top: 0; }
+  .aw .ah { display: flex; align-items: baseline; font-size: 16px; }
+  .aw .ah span { margin-left: auto; color: var(--muted); font-size: 14px; }
+  .aw .ah span.on { color: var(--tungsten); }
+  .aw .ab { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .aw .ab button { height: 46px; border: 0; border-radius: 13px; background: var(--chip); cursor: pointer; display: grid; place-items: center; }
+  .aw .ab svg.i { width: 20px; height: 20px; }
+  .tm { display: flex; align-items: center; gap: 14px; margin-top: 14px; }
+  .tm svg.ring { width: 64px; height: 64px; flex: none; }
+  .tm b { display: block; font-size: var(--v-s); font-weight: 300; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  .tm span { display: block; font-size: 14px; color: var(--muted); }
+  .tchips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+  .tchips .btn { padding: 11px 0; font-size: 15px; }
+  .approach { display: flex; align-items: center; gap: 12px; margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line); font-size: 15px; }
+  .sw { width: 46px; height: 28px; border-radius: 14px; background: var(--tungsten); position: relative; flex: none; }
+  .sw::after { content: ""; position: absolute; right: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; }
+  .approach .btn { margin-left: auto; padding: 9px 14px; font-size: 15px; }
+
+  /* Plan: the floor plan with one layer at a time, read-only. */
+  .plan { display: grid; grid-template-columns: 1fr 296px; gap: 14px; min-height: 0; }
+  .plan .map { padding: 14px; display: flex; }
+  .plan .map svg { flex: 1; width: 100%; height: 100%; }
+  .plan .map text { font-family: var(--font); }
+  .lyr { display: flex; gap: 8px; margin-top: 14px; }
+  .lyr button { flex: 1; border: 0; border-radius: 12px; background: var(--chip); padding: 10px 0; cursor: pointer; font-size: 15px; color: var(--muted); }
+  .lyr button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+  .pr { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); font-size: 16px; }
+  .pr i { width: 12px; height: 12px; border-radius: 4px; flex: none; }
+  .pr .v { margin-left: auto; font-size: var(--v-xs); font-weight: 300; font-variant-numeric: tabular-nums; }
+  .pr .v small { font-size: 13px; color: var(--muted); }
+  .pr.need .v { color: var(--tungsten); }
+  .scale { margin-top: auto; }
+  .scale .bar { height: 10px; border-radius: 5px; background: linear-gradient(90deg, #5b8def, #4fd1b5 40%, #f5c542 70%, #FF8A5B); }
+  .scale .l { display: flex; justify-content: space-between; font-size: 13px; color: var(--faint); margin-top: 6px; }
+
+  /* Charts */
+  .chart { flex: 1; display: flex; flex-direction: column; }
+  .chart svg { display: block; width: 100%; flex: 1; min-height: 0; overflow: visible; margin-top: 10px; }
+  svg .grid { stroke: var(--line); stroke-width: 1; }
+  svg text { fill: var(--faint); font: 13px var(--font); }
+  .ln { fill: none; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+  .out { stroke-dasharray: 4 5; stroke-width: 2; }
+
+  /* Climate */
+  .rooms { flex: 1; display: flex; flex-direction: column; padding: 8px 20px; }
+  .rm { flex: 1; display: grid; grid-template-columns: 4px 1fr auto; column-gap: 14px; align-items: center; border-top: 1px solid var(--line); }
+  .rm:first-of-type { border-top: 0; }
+  .rm .bar { grid-row: 1 / 3; align-self: stretch; margin: 16px 0; border-radius: 2px; }
+  .rm .n { font-size: 17px; align-self: end; }
+  .rm .h { font-size: 14px; color: var(--muted); align-self: start; margin-top: 4px; white-space: nowrap; }
+  .rm .v { grid-row: 1 / 3; grid-column: 3; font-size: var(--v-m); font-weight: 300; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .rm .v small { font-size: 22px; color: var(--muted); }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; height: 196px; }
+  .big { font-size: var(--v-m); font-weight: 300; letter-spacing: -0.035em; line-height: 1; margin-top: 14px; font-variant-numeric: tabular-nums; }
+  .big small { font-size: 22px; color: var(--muted); letter-spacing: 0; margin-left: 4px; }
+  .facts { margin-top: 14px; display: flex; gap: 18px; font-size: 15px; color: var(--muted); }
+  .facts b { color: var(--text); font-weight: 500; }
+  .note { font-size: 15px; color: var(--muted); margin-top: 10px; line-height: 1.35; }
+  .hband { position: relative; height: 10px; border-radius: 5px; background: var(--chip); margin: 30px 0 8px; }
+  .hband .ok { position: absolute; top: 0; bottom: 0; border-radius: 5px; background: color-mix(in oklab, var(--s3) 35%, transparent); }
+  .hband .mk { position: absolute; top: -6px; width: 4px; height: 22px; border-radius: 2px; }
+  .hband-l { display: flex; justify-content: space-between; font-size: 13px; color: var(--faint); }
+
+  /* Air */
+  .reads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; height: 176px; }
+  .rd { display: flex; flex-direction: column; align-items: flex-start; text-align: left; padding: 16px 18px; cursor: pointer; border: 2px solid transparent; }
+  .rd[aria-pressed="true"] { border-color: var(--text); }
+  .rd .k { font-size: 15px; color: var(--muted); }
+  .rd .v { font-size: var(--v-s); font-weight: 300; letter-spacing: -0.03em; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .rd .v small { font-size: 15px; color: var(--muted); margin-left: 4px; letter-spacing: 0; }
+  .rd .w { font-size: 14px; color: var(--muted); }
+  .rd.high .v, .rd.high .w { color: var(--alert); }
+  .rd svg { display: block; width: 100%; height: 30px; margin-top: auto; overflow: visible; }
+  .verdict { padding: 20px; }
+  .verdict p { margin: 10px 0 0; font-size: 16px; line-height: 1.4; color: var(--muted); }
+  .verdict p b { color: var(--text); font-weight: 500; }
+  .aroom { display: flex; align-items: center; gap: 12px; padding: 13px 0; border-top: 1px solid var(--line); font-size: 17px; }
+  .aroom .sc { margin-left: auto; font-size: var(--v-xs); font-weight: 300; font-variant-numeric: tabular-nums; }
+  .aroom .sub { display: block; font-size: 13px; color: var(--muted); }
+  .aroom.poor .sc, .aroom.poor .sub { color: var(--alert); }
+  .ev { fill: color-mix(in oklab, var(--s1) 22%, transparent); }
+  svg text.ev-l { fill: var(--muted); }
+  .thr { stroke: var(--alert); stroke-dasharray: 3 5; stroke-width: 1.3; opacity: .8; }
+  svg text.thr-l { fill: var(--alert); }
+
+  /* Music */
+  .mus { display: grid; grid-template-columns: 1fr 296px; gap: 14px; min-height: 0; }
+  .player { padding: 0; overflow: hidden; display: grid; grid-template-rows: 1fr 92px; grid-template-columns: minmax(0, 1fr); }
+  .player .bgart, .sys .bgart { position: absolute; inset: -60px; background: url("../../../../examples/demo-home/media/cover-glass-hours.png") center/cover; filter: blur(60px) saturate(1.3); opacity: .5; }
+  .player::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(20,22,30,.15), rgba(20,22,30,.6)); }
+  .stage[data-mode="day"] .player .bgart, .stage[data-mode="day"] .sys .bgart { opacity: .3; }
+  .stage[data-mode="day"] .player::after { background: linear-gradient(90deg, rgba(255,255,255,.25), rgba(255,255,255,.8)); }
+  .player > * { position: relative; z-index: 1; }
+  .pl { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 32px; align-items: center; padding: 26px 28px 0; min-width: 0; }
+  .pl img { width: 300px; height: 300px; border-radius: 22px; box-shadow: 0 24px 50px rgba(0,0,0,.4); display: block; }
+  .where { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); background: var(--chip); padding: 6px 12px 6px 10px; border-radius: 999px; }
+  .where i { width: 8px; height: 8px; border-radius: 50%; background: var(--tungsten); }
+  .tt { font-size: var(--v-m); font-weight: 500; letter-spacing: -0.03em; line-height: 1; margin-top: 16px; }
+  .ta { font-size: 19px; color: var(--muted); margin-top: 8px; }
+  .pbar { margin-top: 30px; height: 5px; border-radius: 3px; background: color-mix(in oklab, var(--text) 18%, transparent); }
+  .pbar i { display: block; height: 100%; width: 28.5%; border-radius: 3px; background: var(--text); }
+  .ptimes { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-top: 8px; font-variant-numeric: tabular-nums; }
+  .pctl { display: flex; align-items: center; gap: 28px; margin-top: 16px; }
+  .pctl button { background: none; border: 0; padding: 0; display: grid; place-items: center; cursor: pointer; }
+  .pctl .play { width: 66px; height: 66px; border-radius: 50%; background: var(--text); color: var(--bg); }
+  .pctl svg.i { width: 28px; height: 28px; }
+  .q { margin-left: auto; font-size: 13px; color: var(--muted); }
+  .wave { display: flex; align-items: center; gap: 16px; padding: 0 28px; border-top: 1px solid var(--line); }
+  .wave svg { flex: 1; min-width: 0; width: 100%; height: 50px; }
+  .wave .lvl { font-size: 15px; color: var(--muted); white-space: nowrap; }
+  .wave .lvl b { font-size: 24px; font-weight: 400; color: var(--text); }
+  .next { display: flex; flex-direction: column; }
+  .qi { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .qi img { width: 54px; height: 54px; border-radius: 10px; }
+  .qi b { display: block; font-size: 16px; font-weight: 500; }
+  .qi span { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .qi em { margin-left: auto; font-style: normal; font-size: 13px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .draw { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); }
+  .draw b { font-size: 20px; font-weight: 400; color: var(--text); font-variant-numeric: tabular-nums; }
+  .vol { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line); }
+  .slider { position: relative; height: 40px; border-radius: 14px; background: var(--chip); margin-top: 10px; overflow: hidden; }
+  .slider i { position: absolute; inset: 0 auto 0 0; width: 25%; background: color-mix(in oklab, var(--tungsten) 55%, transparent); }
+
+  /* Music, System and Room (HiFiSync): the chain of components, then the room seen from above. */
+  .sys { overflow: hidden; display: flex; flex-direction: column; padding: 22px 24px; }
+  .sys::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20,22,30,.35), rgba(20,22,30,.75)); }
+  .stage[data-mode="day"] .sys::after { background: linear-gradient(180deg, rgba(255,255,255,.5), rgba(255,255,255,.85)); }
+  .sys > * { position: relative; z-index: 1; }
+  .chain { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); align-items: center; gap: 30px; margin: 10px 0; }
+  .comp { position: relative; border-radius: 20px; background: color-mix(in oklab, var(--card) 80%, transparent); padding: 18px 16px 16px; text-align: center; border: 2px solid transparent; transition: opacity .4s; }
+  .comp:not(:last-child)::after { content: ""; position: absolute; right: -32px; top: 50%; width: 32px; height: 2px; background: color-mix(in oklab, var(--text) 30%, transparent); }
+  .comp svg.dev { width: 100%; height: 96px; display: block; }
+  .comp b { display: block; font-size: 17px; font-weight: 500; margin-top: 10px; }
+  .comp span { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .chain.focus .comp { opacity: .45; }
+  .chain.focus .comp.hi { opacity: 1; border-color: var(--tungsten); }
+  .turn { display: flex; gap: 6px; justify-content: center; }
+  .turn i { width: 8px; height: 8px; border-radius: 50%; background: color-mix(in oklab, var(--text) 25%, transparent); }
+  .turn i.on { width: 26px; border-radius: 4px; background: var(--text); }
+  .strip { display: flex; align-items: center; gap: 14px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .strip img { width: 52px; height: 52px; border-radius: 10px; }
+  .strip b { display: block; font-size: 17px; font-weight: 500; }
+  .strip span { display: block; font-size: 13px; color: var(--muted); }
+  .strip .pbar { flex: 1; margin: 0 0 0 10px; }
+  .spec { padding: 12px 0; border-top: 1px solid var(--line); display: flex; justify-content: space-between; font-size: 15px; color: var(--muted); }
+  .spec b { color: var(--text); font-weight: 500; }
+  .roomsvg { flex: 1; min-height: 0; width: 100%; }
+  .bigline { font-size: var(--v-s); font-weight: 300; letter-spacing: -0.02em; margin-top: 12px; line-height: 1.15; }
+
+  /* Photos */
+  .ph { display: grid; grid-template-columns: 1fr 296px; gap: 14px; min-height: 0; }
+  .frame { padding: 0; overflow: hidden; }
+  .frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 22px; }
+  .frame::after { content: ""; position: absolute; inset: 0; border-radius: 22px; background: linear-gradient(0deg, rgba(8,9,12,.55), rgba(8,9,12,0) 40%); }
+  .cap { position: absolute; z-index: 1; left: 22px; right: 22px; bottom: 20px; display: flex; align-items: flex-end; gap: 16px; color: #fff; }
+  .cap b { display: block; font-size: 28px; font-weight: 500; letter-spacing: -0.02em; }
+  .cap span { display: block; font-size: 16px; color: rgba(255,255,255,.8); margin-top: 4px; }
+  .dots { margin-left: auto; display: flex; gap: 6px; align-items: center; padding-bottom: 6px; }
+  .dots i { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.4); }
+  .dots i.on { width: 26px; border-radius: 4px; background: #fff; }
+  .pside { display: flex; flex-direction: column; }
+  .ev2 { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); }
+  .ev2 img { width: 64px; height: 48px; border-radius: 9px; object-fit: cover; }
+  .ev2 b { display: block; font-size: 16px; font-weight: 500; }
+  .ev2 span { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .acts { margin-top: auto; display: flex; gap: 10px; }
+  .acts .btn { flex: 1; }
+
+  /* Plants: the ones that need something first; amber, never red. */
+  .plants { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: 1fr 1fr; gap: 14px; min-height: 0; }
+  .pt { display: flex; flex-direction: column; padding: 16px 18px; }
+  .pt .ph2 { display: flex; gap: 14px; align-items: center; }
+  .pt .pic { width: 76px; height: 76px; border-radius: 16px; overflow: hidden; background: color-mix(in oklab, var(--good) 14%, var(--chip)); display: grid; place-items: center; }
+  .pt .pic svg { width: 56px; height: 56px; }
+  .pt.need .pic { background: color-mix(in oklab, var(--tungsten) 16%, var(--chip)); }
+  .pt.idle .pic { background: var(--chip); }
+  .pt b { font-size: 19px; font-weight: 500; }
+  .pt .rmn { display: block; font-size: 14px; color: var(--muted); margin-top: 2px; }
+  .pt .act { display: block; font-size: 16px; margin-top: 8px; color: var(--good); }
+  .pt.need .act { color: var(--tungsten); }
+  .pt.idle .act { color: var(--muted); }
+  .pt svg.ml { flex: 1; min-height: 0; width: 100%; margin-top: 14px; overflow: visible; }
+  .pt .ft { display: flex; justify-content: space-between; font-size: 13px; color: var(--faint); margin-top: 6px; }
+  .pdots { display: flex; gap: 6px; }
+  .pdots i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); opacity: .5; }
+  .pdots i.need { background: var(--tungsten); opacity: 1; }
+  .pdots i.cur { opacity: 1; background: var(--text); }
+  .pdots i.cur.need { background: var(--tungsten); }
+
+  /* Status: the flat in large type; colour only for what is on or open. */
+  .status { display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: 1fr 1fr; gap: 14px; min-height: 0; }
+  .stile { display: flex; flex-direction: column; padding: 18px; cursor: pointer; border: 0; text-align: left; }
+  .stile .sv { font-size: var(--v-m); font-weight: 300; letter-spacing: -0.03em; margin-top: auto; font-variant-numeric: tabular-nums; }
+  .stile .sv small { font-size: 16px; color: var(--muted); margin-left: 4px; letter-spacing: 0; }
+  .stile .sl { font-size: 14px; color: var(--muted); margin-top: 4px; line-height: 1.3; }
+  .stile.on .sv { color: var(--tungsten); }
+  .stile.bad .sv, .stile.bad .sl { color: var(--alert); }
+  .stile .pg { height: 6px; border-radius: 3px; background: var(--chip); margin-top: 12px; overflow: hidden; }
+  .stile .pg i { display: block; height: 100%; background: var(--tungsten); border-radius: 3px; }
+  .stile svg.mini { width: 100%; height: 34px; margin-top: 10px; overflow: visible; }
+  .stile .more { position: absolute; top: 20px; right: 18px; color: var(--faint); }
+  .stile .more svg.i { width: 18px; height: 18px; }
+
+  /* Calendar: today large on the left, the next six days beside it. */
+  .cal { display: grid; grid-template-columns: 1fr 384px; gap: 14px; min-height: 0; }
+  .today { display: flex; flex-direction: column; padding: 22px 24px; }
+  .today .dd { font-size: var(--v-m); font-weight: 300; letter-spacing: -0.03em; }
+  .tev { display: grid; grid-template-columns: 96px 4px 1fr; column-gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); align-items: center; }
+  .tev .tm2 { font-size: var(--v-xs); font-weight: 300; font-variant-numeric: tabular-nums; }
+  .tev .tm2 small { display: block; font-size: 13px; color: var(--muted); }
+  .tev .cb { align-self: stretch; border-radius: 2px; }
+  .tev b { display: block; font-size: 22px; font-weight: 500; }
+  .tev span { display: block; font-size: 15px; color: var(--muted); margin-top: 3px; }
+  .tev.past { opacity: .45; }
+  .tev.now b::after { content: "now"; font-size: 13px; font-weight: 500; color: var(--bg); background: var(--tungsten); border-radius: 999px; padding: 3px 9px; margin-left: 10px; vertical-align: 4px; }
+  .todo { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line); }
+  .todo .ti { display: flex; align-items: center; gap: 10px; font-size: 16px; margin-top: 8px; }
+  .todo .ti i { width: 18px; height: 18px; border-radius: 6px; border: 1.8px solid var(--muted); flex: none; }
+  .week { display: flex; flex-direction: column; padding: 10px 22px; }
+  .wd { flex: 1; display: grid; grid-template-columns: 54px 1fr; column-gap: 12px; align-items: center; border-top: 1px solid var(--line); }
+  .wd:first-child { border-top: 0; }
+  .wd .dn { font-size: 15px; color: var(--muted); line-height: 1.1; }
+  .wd .dn b { display: block; font-size: 24px; font-weight: 400; color: var(--text); }
+  .wd .es { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .wd .e { display: flex; align-items: center; gap: 8px; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wd .e i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .wd .e em { font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .wd .none { font-size: 15px; color: var(--faint); }
+
+  /* Overlays: the sheet over a page, the weather banner, wind and the running timer. */
+  .sheet { position: absolute; inset: 0; z-index: 20; display: none; place-items: center; background: rgba(8,9,12,.5); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .stage[data-mode="day"] .sheet { background: rgba(231,233,236,.55); }
+  .sheet.on { display: grid; }
+  .sheet .card { width: 820px; height: 540px; display: flex; flex-direction: column; padding: 24px 26px; box-shadow: 0 30px 80px rgba(0,0,0,.45); }
+  .sheet .x { margin-left: auto; width: 44px; height: 44px; border-radius: 14px; border: 0; background: var(--chip); display: grid; place-items: center; cursor: pointer; }
+  .sheet .chart svg { margin-top: 16px; }
+  .wl { padding: 16px 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: 40px 1fr; column-gap: 14px; }
+  .wl b { font-size: 19px; font-weight: 600; }
+  .wl p { margin: 4px 0 0; font-size: 16px; color: var(--muted); line-height: 1.4; }
+  .wl .when2 { font-size: 14px; color: var(--alert); margin-top: 6px; }
+  /* Running things (a timer, an automation that just acted) as toasts, always bottom right, stacked. */
+  .toasts { position: absolute; z-index: 15; right: 16px; bottom: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  .toast { display: none; align-items: center; gap: 12px; padding: 10px 18px 10px 10px; border-radius: 999px; background: var(--card); box-shadow: 0 10px 30px rgba(0,0,0,.35); font-size: 16px; white-space: nowrap; }
+  .toast.on { display: flex; }
+  .toast .chip { width: 40px; height: 40px; border-radius: 50%; }
+  .toast svg.ring { width: 40px; height: 40px; }
+  .toast b { font-size: 22px; font-weight: 400; font-variant-numeric: tabular-nums; }
+  .toast span { font-size: 15px; color: var(--muted); }
+  .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 8px; align-items: center; color: #85878f; font-size: 15px; max-width: 1100px; }
+  .controls > span { margin-right: 4px; }
+  .controls button { color: #d8d8d4; background: #15161a; border: 1px solid #2a2b31; padding: 7px 14px; border-radius: 999px; cursor: pointer; }
+  .controls button[aria-pressed="true"] { background: #F4F3EF; color: #18191C; border-color: #F4F3EF; }
+  button:focus-visible { outline: 2px solid #FFB25B; outline-offset: 2px; }
+  .foot { max-width: 780px; color: #85878f; font-size: 14px; line-height: 1.5; text-align: center; margin: 4px 0 0; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></symbol>
+  <symbol id="sliders" viewBox="0 0 24 24"><path d="M5 4v6M5 14v6M12 4v3M12 11v9M19 4v9M19 17v3"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="9" r="2"/><circle cx="19" cy="15" r="2"/></symbol>
+  <symbol id="thermo" viewBox="0 0 24 24"><path d="M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0Z"/><path d="M12 17.5v-6"/></symbol>
+  <symbol id="air" viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h16a3 3 0 1 1-3 3"/><path d="M3 16h7"/></symbol>
+  <symbol id="music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+  <symbol id="photo" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></symbol>
+  <symbol id="leaf" viewBox="0 0 24 24"><path d="M5 19c0-8 5-14 15-14 0 10-6 15-14 15"/><path d="M5 19 13 11"/></symbol>
+  <symbol id="grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></symbol>
+  <symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></symbol>
+  <symbol id="fog" viewBox="0 0 24 24"><path d="M7 13a4 4 0 0 1 .5-7.97A5 5 0 0 1 17 7a3 3 0 0 1 .5 6"/><path d="M4 17h16M7 20.5h10"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><path d="M12 8v5"/><path d="M12 16.5v.01"/><path d="M10.3 3.9 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="door" viewBox="0 0 24 24"><path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18"/><path d="M14 12v.01"/></symbol>
+  <symbol id="awning" viewBox="0 0 24 24"><path d="M3 5h18M4 5l-1 6h18l-1-6M3 11c0 1.5 1.3 2 2.25 2s2.25-.5 2.25-2c0 1.5 1.3 2 2.25 2S12 12.5 12 11c0 1.5 1.3 2 2.25 2s2.25-.5 2.25-2c0 1.5 1.3 2 2.25 2S21 12.5 21 11"/></symbol>
+  <symbol id="blinds" viewBox="0 0 24 24"><path d="M4 4h16M5 4v9h14V4M5 7h14M5 10h14M12 13v4"/><circle cx="12" cy="18.5" r="1.5"/></symbol>
+  <symbol id="dish" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M5 8h14"/><circle cx="12" cy="14.5" r="3.5"/></symbol>
+  <symbol id="printer" viewBox="0 0 24 24"><path d="M5 3h14v4H5zM4 7h16v10H4zM8 17v4h8v-4"/><path d="M12 10v4M10 12l2 2 2-2"/></symbol>
+  <symbol id="bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/></symbol>
+  <symbol id="bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7Z"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M8 5v14l11-7Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3"/></symbol>
+  <symbol id="prev" viewBox="0 0 24 24"><path d="M18 6v12l-9-6Z" fill="currentColor" stroke="none"/><path d="M6 6v12" stroke-width="2.2"/></symbol>
+  <symbol id="next" viewBox="0 0 24 24"><path d="M6 6v12l9-6Z" fill="currentColor" stroke="none"/><path d="M18 6v12" stroke-width="2.2"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="power" viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></symbol>
+  <symbol id="exit" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="wind" viewBox="0 0 24 24"><path d="M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h6"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="plant" viewBox="0 0 64 64"><path d="M20 44h24l-3 14H23Z" fill="currentColor" opacity=".55" stroke="none"/><path d="M32 44V26" stroke-width="2.4"/><path d="M32 30c-10 0-16-6-16-14 9 0 16 5 16 14Z" fill="currentColor" stroke="none"/><path d="M32 34c8 0 14-5 14-12-8 0-14 4-14 12Z" fill="currentColor" opacity=".75" stroke="none"/></symbol>
+</svg>
+
+<template id="hdr">
+  <button class="attn" data-attn hidden><svg class="i"><use href="#alert"/></svg><span></span></button>
+  <div class="now"><svg class="i"><use href="#fog" data-wxicon/></svg><span data-wxt>−2°</span><b data-t>21:13</b></div>
+</template>
+
+<div class="stage-wrap">
+  <div class="stage" id="stage">
+    <nav class="rail" aria-label="Pages">
+      <button data-page="home" aria-label="Home"><svg class="i"><use href="#home"/></svg>Home</button>
+      <button data-page="controls" aria-label="Controls"><svg class="i"><use href="#sliders"/></svg>Controls</button>
+      <span class="sep"></span>
+      <button data-page="climate" aria-label="Climate"><svg class="i"><use href="#thermo"/></svg>Climate</button>
+      <button data-page="air" class="dot" aria-label="Air, needs attention"><svg class="i"><use href="#air"/></svg>Air</button>
+      <button data-page="music" aria-label="Music"><svg class="i"><use href="#music"/></svg>Music</button>
+      <button data-page="photos" aria-label="Photos"><svg class="i"><use href="#photo"/></svg>Photos</button>
+      <button data-page="plants" aria-label="Plants"><svg class="i"><use href="#leaf"/></svg>Plants</button>
+      <button data-page="status" aria-label="Status"><svg class="i"><use href="#grid"/></svg>Status</button>
+      <button data-page="calendar" aria-label="Calendar"><svg class="i"><use href="#cal"/></svg>Calendar</button>
+      <button class="end" data-page="settings" aria-label="Settings"><svg class="i"><use href="#cog"/></svg>Settings</button>
+    </nav>
+
+    <!-- Home, across the room: the same header as every page; the photo is the Photos page's frame; three things large, each always in its place. -->
+    <section class="page" id="p-far" aria-label="Home, across the room">
+      <div class="top"><h1>Home</h1><p>Sunday 6 December</p><div class="right"></div></div>
+      <div class="fgrid">
+        <div class="card frame" data-go="photos">
+          <img id="homeImg" src="../../../../examples/demo-home/media/ambient-sea.jpg" alt="">
+          <div class="cap"><div><b id="homeCap">Summer by the sea</b><span id="homeCapD">Saturday 12 July 2025</span></div></div>
+        </div>
+        <div class="card fclim" data-go="climate">
+          <div class="ct"><b>Inside</b><span>4 rooms, the last 24 hours</span><span class="go"><svg class="i"><use href="#chev"/></svg></span></div>
+          <div class="fv"><span class="fbig">21.7<small>°</small></span>
+            <span class="fout"><span>Outside</span><b data-out>−0.3°</b><em data-wxs>Fog, tomorrow 2°</em></span></div>
+          <svg class="fspark" data-fspark="in" preserveAspectRatio="none" aria-label="Inside temperature over 24 hours"></svg>
+        </div>
+        <div class="card fair" data-go="air">
+          <div class="ct"><b>Air</b><span>CO₂ in every room, always in this order; marks at 800 and 1200 ppm</span><span class="go"><svg class="i"><use href="#chev"/></svg></span></div>
+          <div class="arow">
+            <div class="ar"><span>Living room</span><b>642<small>ppm</small></b><em>good</em><div class="abar2"><i style="width:20.2%"></i><u style="left:33.3%"></u><u style="left:66.7%"></u></div></div>
+            <div class="ar"><span>Bedroom</span><b>710<small>ppm</small></b><em>good</em><div class="abar2"><i style="width:25.8%"></i><u style="left:33.3%"></u><u style="left:66.7%"></u></div></div>
+            <div class="ar" data-office><span>Office</span><b>1240<small>ppm</small></b><em>high, open a window</em><div class="abar2"><i style="width:70.0%"></i><u style="left:33.3%"></u><u style="left:66.7%"></u></div></div>
+          </div>
+        </div>
+        <div class="card fmini" data-go="calendar"><div><span data-ev>Now, until 22:00</span><b>Dinner with friends</b></div></div>
+        <div class="card fmini" data-go="music"><img src="../../../../examples/demo-home/media/cover-glass-hours.png" alt=""><div><span>Playing</span><b>Slow Tide</b></div></div>
+      </div>
+    </section>
+
+    <!-- Home, near the sofa: the same header; the room the Ramka hangs in large, the other rooms in one fixed strip. -->
+    <section class="page" id="p-near" aria-label="Home, near the sofa">
+      <div class="top"><h1>Home</h1><p>Living room, where this Ramka hangs</p><div class="right"></div></div>
+      <div class="ngrid">
+        <div class="card nclim" data-go="climate">
+          <div class="ct"><b>Climate</b><span>comfortable, the last 24 hours</span><span class="go"><svg class="i"><use href="#chev"/></svg></span></div>
+          <div class="nbig">22.0<small>°</small></div>
+          <div class="facts"><span>Humidity <b>39 %</b></span><span>Today <b>21.2–22.6°</b></span><span>Outside <b data-out>−0.3°</b></span></div>
+          <svg class="nchart" id="nchart" aria-label="The living room's temperature over 24 hours, with the outside below"></svg>
+        </div>
+        <div class="card nair" data-go="air">
+          <div class="ct"><b>Air</b><span>good</span><span class="go"><svg class="i"><use href="#chev"/></svg></span></div>
+          <div class="score"><b>642</b><span>ppm CO₂</span></div>
+          <svg class="hspark" data-nspark="co2" preserveAspectRatio="none" aria-label="CO₂ over 24 hours with the 800 ppm limit"></svg>
+          <div class="air-rows">
+            <div class="row"><span class="n">PM2.5</span><span class="v">3</span><span class="u">µg/m³</span></div>
+            <div class="row"><span class="n">VOC index</span><span class="v">96</span><span class="u">good</span></div>
+          </div>
+        </div>
+        <div class="card hmusic" data-go="music">
+          <div class="bgart" aria-hidden="true"></div>
+          <img src="../../../../examples/demo-home/media/cover-glass-hours.png" alt="Cover of Glass Hours">
+          <div class="track"><b>Slow Tide</b><span>The Quiet Meridian</span></div>
+          <div class="hctl"><div class="prog"><i></i></div><button class="hplay" aria-label="Pause"><svg class="i"><use href="#pause"/></svg></button></div>
+        </div>
+        <div class="card nsw">
+          <div class="ct"><b>Lights and blinds</b><span>2 on</span></div>
+          <div class="nt">
+            <button class="lt on"><span class="lvl" style="width:70%"></span><svg class="i"><use href="#bulb"/></svg><b>Ceiling</b><span>70 %</span></button>
+            <button class="lt on"><span class="lvl" style="width:35%"></span><svg class="i"><use href="#bulb"/></svg><b>Reading lamp</b><span>35 %</span></button>
+            <button class="lt"><svg class="i"><use href="#blinds"/></svg><b>Blinds</b><span>Down</span></button>
+          </div>
+        </div>
+        <div class="nstrip">
+          <div class="card orooms" data-go="climate"><span class="ol">Other rooms</span>
+            <div><span>Bedroom</span><b>21.8°<em>710 ppm</em></b></div>
+            <div data-office><span>Office</span><b>21.4°<em>1240 ppm</em></b></div>
+            <div><span>Hallway</span><b>20.6°</b></div><span class="go"><svg class="i"><use href="#chev"/></svg></span></div>
+          <div class="card" data-go="calendar"><div><span data-ev>Now, until 22:00</span><b>Dinner with friends</b></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Settings: where it hangs, its room, what shows when idle, theme and typeface are separate choices. -->
+    <section class="page" id="p-settings" aria-label="Settings">
+      <div class="top"><h1>Settings</h1><p>This Ramka, on this wall</p><div class="right"></div></div>
+      <div class="sets">
+        <div class="card opt"><div class="head"><div class="chip"><svg class="i"><use href="#home"/></svg></div><div><div class="title">Where it hangs</div><div class="sub">What Home shows and how large the clock is; the layout stays</div></div></div>
+          <div class="seg wide" data-set="place"><button data-v="far">Across the room</button><button data-v="near">Near the sofa</button></div></div>
+        <div class="card opt"><div class="head"><div class="chip"><svg class="i"><use href="#sliders"/></svg></div><div><div class="title">Its room</div><div class="sub">Near the sofa, Home is this room</div></div></div>
+          <div class="seg wide"><button aria-pressed="true">Living room</button><button>Bedroom</button><button>Office</button></div></div>
+        <div class="card opt"><div class="head"><div class="chip"><svg class="i"><use href="#photo"/></svg></div><div><div class="title">When nobody uses it</div><div class="sub">The pages turn as today; each keeps its own layout</div></div></div>
+          <div class="seg wide"><button>Stay on Home</button><button aria-pressed="true">Rotate the pages</button><button>Photos only</button></div></div>
+        <div class="card opt"><div class="head"><div class="chip"><svg class="i"><use href="#sun"/></svg></div><div><div class="title">Theme</div><div class="sub">Set by hand, as today; following the sun would be new</div></div></div>
+          <div class="seg wide" data-set="mode"><button data-v="night">Dark</button><button data-v="day">Light</button></div></div>
+        <div class="card opt" style="grid-column:1/3"><div class="head"><div class="chip"><svg class="i"><use href="#cog"/></svg></div><div><div class="title">Typeface</div><div class="sub">Shipped with the Ramka and loaded from it; no request leaves the house. A home can add its own.</div></div></div>
+          <div class="fontrow" id="fonts"><button data-f="geist"><b style="font-family:Geist">21:13 Aa</b><span>Geist, bundled</span></button><button data-f="system"><b style="font-family:system-ui">21:13 Aa</b><span>The system font</span></button><button data-f="serif"><b style="font-family:Georgia,serif">21:13 Aa</b><span>A home's own font</span></button></div></div>
+      </div>
+    </section>
+
+    <!-- Controls: what a hand near the tablet wants. Music, lights, awnings and timers; the plan as the second view. -->
+    <section class="page" id="p-controls" aria-label="Controls">
+      <div class="top">
+        <h1>Controls</h1><p class="csub">Two rooms lit, the awning is in</p>
+        <div class="right">
+          <div class="seg" data-sub="controls"><button data-s="list" aria-pressed="true">Switches</button><button data-s="plan" aria-pressed="false">Plan</button></div>
+        </div>
+      </div>
+      <div class="ctrl" data-view="list">
+        <div class="card mc">
+          <div class="bgart" aria-hidden="true"></div>
+          <div class="ct"><b>Music</b><span>Living room speaker</span></div>
+          <div class="np"><img src="../../../../examples/demo-home/media/cover-glass-hours.png" alt=""><div><b>Slow Tide</b><span>The Quiet Meridian</span><em>1:01 of 3:34</em></div></div>
+          <div class="qn"><span>Up next</span><img src="../../../../examples/demo-home/media/cover-paper-lanterns.png" alt=""><b>Paper Lanterns</b></div>
+          <div class="tport">
+            <button aria-label="Previous"><svg class="i"><use href="#prev"/></svg></button>
+            <button class="pp" aria-label="Pause"><svg class="i"><use href="#pause"/></svg></button>
+            <button aria-label="Next"><svg class="i"><use href="#next"/></svg></button>
+          </div>
+          <div class="volrow">
+            <button aria-label="Quieter"><svg class="i"><use href="#minus"/></svg></button>
+            <div class="lv">25<small>volume</small></div>
+            <button aria-label="Louder"><svg class="i"><use href="#plus"/></svg></button>
+          </div>
+          <div class="vslider" role="slider" aria-label="Volume" aria-valuenow="25"><i></i></div>
+          <div class="two">
+            <button class="btn"><svg class="i"><use href="#power"/></svg>Standby</button>
+            <button class="btn" data-go="calendar"><svg class="i"><use href="#cal"/></svg>Calendar</button>
+          </div>
+        </div>
+        <div class="card lights">
+          <div class="ct"><b>Lights</b><span>2 of 5 on</span></div>
+          <div class="ltiles">
+            <button class="lt on"><span class="lvl" style="width:70%"></span><svg class="i"><use href="#bulb"/></svg><b>Living room</b><span>70 %</span></button>
+            <button class="lt on"><span class="lvl" style="width:40%"></span><svg class="i"><use href="#bulb"/></svg><b>Office</b><span>40 %</span></button>
+            <button class="lt"><svg class="i"><use href="#bulb"/></svg><b>Bedroom</b><span>Off</span></button>
+            <button class="lt"><svg class="i"><use href="#bulb"/></svg><b>Hallway</b><span>Off</span></button>
+            <button class="lt na" aria-disabled="true"><svg class="i"><use href="#bulb"/></svg><b>Terrace</b><span>Not reachable</span></button>
+            <button class="lt"><svg class="i"><use href="#bulb"/></svg><b>Kitchen</b><span>Off</span></button>
+          </div>
+          <button class="btn alloff"><svg class="i"><use href="#power"/></svg>All lights off</button>
+        </div>
+        <div class="rcol">
+          <div class="card">
+            <div class="ct"><b>Awnings</b></div>
+            <div class="aw"><div class="ah">Terrace<span>In</span></div>
+              <div class="ab"><button aria-label="Out"><svg class="i"><use href="#down"/></svg></button><button aria-label="Stop"><svg class="i"><use href="#stop"/></svg></button><button aria-label="In"><svg class="i"><use href="#up"/></svg></button></div></div>
+            <div class="aw"><div class="ah">Office blind<span class="on">40 % down</span></div>
+              <div class="ab"><button aria-label="Down"><svg class="i"><use href="#down"/></svg></button><button aria-label="Stop"><svg class="i"><use href="#stop"/></svg></button><button aria-label="Up"><svg class="i"><use href="#up"/></svg></button></div></div>
+          </div>
+          <div class="card" style="flex:1;display:flex;flex-direction:column">
+            <div class="ct"><b>Timers</b><span>1 running</span></div>
+            <div class="tm"><svg class="ring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" fill="none" stroke="var(--chip)" stroke-width="6"/><circle cx="32" cy="32" r="27" fill="none" stroke="var(--tungsten)" stroke-width="6" stroke-linecap="round" stroke-dasharray="169.6" stroke-dashoffset="72" transform="rotate(-90 32 32)"/></svg>
+              <div><b>4:12</b><span>Kitchen, of 10 min</span></div></div>
+            <div class="tchips"><button class="btn">5 min</button><button class="btn">10 min</button><button class="btn">20 min</button></div>
+            <div class="approach"><span class="sw" role="switch" aria-checked="true" aria-label="Show controls when someone comes near"></span>On approach<button class="btn"><svg class="i"><use href="#exit"/></svg>Exit</button></div>
+          </div>
+        </div>
+      </div>
+      <div class="plan" data-view="plan" hidden>
+        <div class="card map"><svg id="plan" viewBox="-30 -30 1060 760" aria-label="Floor plan"></svg></div>
+        <div class="card" style="display:flex;flex-direction:column">
+          <div class="ct"><b class="lyr-t">Climate</b><span class="lyr-s">now</span></div>
+          <div class="lyr" id="layers"><button data-l="climate" aria-pressed="true">Climate</button><button data-l="plants" aria-pressed="false">Plants</button></div>
+          <div id="planList" style="margin-top:12px"></div>
+          <div class="scale" id="planScale"><div class="bar"></div><div class="l"><span>18°</span><span>21°</span><span>24°</span></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Climate -->
+    <section class="page" id="p-climate" aria-label="Climate">
+      <div class="top">
+        <h1>Climate</h1><p>Inside 21.7° on average, outside −0.3°</p>
+        <div class="right">
+          <div class="seg" data-range="climate"><button data-r="24" aria-pressed="false">24 h</button><button data-r="168" aria-pressed="true">7 days</button></div>
+        </div>
+      </div>
+      <div class="body">
+        <div class="col">
+          <div class="card chart">
+            <div class="ct"><b>Temperature</b><span class="rlabel">last 7 days</span>
+              <div class="legend"><span><i style="background:var(--s1)"></i>Living room</span><span><i style="background:var(--s2)"></i>Bedroom</span><span><i style="background:var(--s3)"></i>Office</span><span><i style="background:var(--out)"></i>Outside, below</span></div></div>
+            <svg id="tchart" role="img" aria-label="Room temperatures over time"></svg>
+          </div>
+          <div class="pair">
+            <div class="card">
+              <div class="ct"><b>Outside</b><span>fog</span></div>
+              <div class="big">−0.3<small>°</small></div>
+              <div class="facts"><span>Feels <b>−4°</b></span><span>Humidity <b>90 %</b></span><span>Wind <b>11 km/h</b></span></div>
+              <div class="note">Frost tonight, lowest −3° around 5:00.</div>
+            </div>
+            <div class="card">
+              <div class="ct"><b>Humidity</b><span>inside</span></div>
+              <div class="big">37–42<small>%</small></div>
+              <div class="hband" aria-hidden="true"><div class="ok" style="left:25%;right:25%"></div>
+                <div class="mk" style="left:calc(45% - 2px);background:var(--s1)"></div><div class="mk" style="left:calc(42.5% - 2px);background:var(--s2)"></div><div class="mk" style="left:calc(52.5% - 2px);background:var(--s3)"></div></div>
+              <div class="hband-l"><span>20 %</span><span>comfortable 30–50 %</span><span>60 %</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="card rooms"><div class="ct" style="padding:12px 0 4px"><b>Rooms</b><span>now, and this week's range</span></div>
+          <div class="rm"><span class="bar" style="background:var(--s1)"></span><span class="n">Living room</span><span class="v">22.0<small>°</small></span><span class="h">39 %, 21.2–22.6°</span></div>
+          <div class="rm"><span class="bar" style="background:var(--s2)"></span><span class="n">Bedroom</span><span class="v">21.8<small>°</small></span><span class="h">37 %, 19.4–22.0°</span></div>
+          <div class="rm"><span class="bar" style="background:var(--s3)"></span><span class="n">Office</span><span class="v">21.4<small>°</small></span><span class="h">39 %, 20.1–23.3°</span></div>
+          <div class="rm"><span class="bar" style="background:var(--out)"></span><span class="n">Outside</span><span class="v">−0.3<small>°</small></span><span class="h">90 %, −4.1 to 6.8°</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Air -->
+    <section class="page" id="p-air" aria-label="Air">
+      <div class="top">
+        <h1>Air</h1><p class="air-sub">Office CO₂ above the 1200 ppm limit for an hour</p>
+        <div class="right">
+          <div class="seg" data-range="air"><button data-r="4" aria-pressed="false">4 h</button><button data-r="24" aria-pressed="true">24 h</button></div>
+        </div>
+      </div>
+      <div class="body">
+        <div class="col">
+          <div class="reads" id="reads">
+            <button class="card rd high" data-k="co2" aria-pressed="true"><span class="k">CO₂, office</span><span class="v">1240<small>ppm</small></span><span class="w">high, open a window</span><svg viewBox="0 0 100 30" preserveAspectRatio="none" data-spark="co2"></svg></button>
+            <button class="card rd" data-k="pm" aria-pressed="false"><span class="k">PM2.5</span><span class="v">3<small>µg/m³</small></span><span class="w">good</span><svg viewBox="0 0 100 30" preserveAspectRatio="none" data-spark="pm"></svg></button>
+            <button class="card rd" data-k="voc" aria-pressed="false"><span class="k">VOC index</span><span class="v">96</span><span class="w">good</span><svg viewBox="0 0 100 30" preserveAspectRatio="none" data-spark="voc"></svg></button>
+            <button class="card rd" data-k="nox" aria-pressed="false"><span class="k">NOx index</span><span class="v">1</span><span class="w">good</span><svg viewBox="0 0 100 30" preserveAspectRatio="none" data-spark="nox"></svg></button>
+          </div>
+          <div class="card chart">
+            <div class="ct"><b class="atitle">CO₂ in the office</b><span class="rlabel">last 24 hours</span>
+              <div class="legend"><span><i style="background:color-mix(in oklab, var(--s1) 40%, transparent)"></i>Window open</span></div></div>
+            <svg id="achart" role="img" aria-label="The chosen reading over time with window events"></svg>
+          </div>
+        </div>
+        <div class="card verdict" style="display:flex;flex-direction:column">
+          <div class="ct"><b>Rooms</b><span>CO₂, in the same order as Home</span></div>
+          <div style="margin-top:8px">
+            <div class="aroom"><span>Living room<span class="sub">good</span></span><span class="sc">642</span></div>
+            <div class="aroom"><span>Bedroom<span class="sub">good</span></span><span class="sc">710</span></div>
+            <div class="aroom poor"><span>Office<span class="sub">high for an hour, open a window</span></span><span class="sc">1240</span></div>
+          </div>
+          <p style="margin-top:auto;padding-top:14px;border-top:1px solid var(--line);font-size:15px">The limits are the Ramka's: raised at 800, high at 1200 ppm. When the window was opened at 12:12 (window contact), CO₂ fell from 806 to 600 ppm in 18 minutes. Whole home score 74.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Music: now playing; with HiFiSync also the system and the room. -->
+    <section class="page" id="p-music" aria-label="Music">
+      <div class="top"><h1>Music</h1><p class="msub">Playing in the living room</p>
+        <div class="right">
+          <div class="seg" data-sub="music"><button data-s="now" aria-pressed="true">Now playing</button><button data-s="system" aria-pressed="false">System</button><button data-s="room" aria-pressed="false">Room</button></div>
+        </div>
+      </div>
+      <div class="mus" data-view="now">
+        <div class="card player">
+          <div class="bgart" aria-hidden="true"></div>
+          <div class="pl">
+            <img src="../../../../examples/demo-home/media/cover-glass-hours.png" alt="Cover of Glass Hours">
+            <div>
+              <span class="where"><i></i>Living room speaker</span>
+              <div class="tt">Slow Tide</div>
+              <div class="ta">The Quiet Meridian, Glass Hours</div>
+              <div class="pbar"><i></i></div>
+              <div class="ptimes"><span>1:01</span><span>3:34</span></div>
+              <div class="pctl">
+                <button aria-label="Previous"><svg class="i"><use href="#prev"/></svg></button>
+                <button class="play" aria-label="Pause"><svg class="i"><use href="#pause"/></svg></button>
+                <button aria-label="Next"><svg class="i"><use href="#next"/></svg></button>
+                <span class="q">24 bit, 96 kHz, from the library</span>
+              </div>
+            </div>
+          </div>
+          <div class="wave"><svg id="wave" viewBox="0 0 600 50" preserveAspectRatio="none" aria-label="The sound in the room"></svg><span class="lvl"><b>62</b> dB in the room</span></div>
+        </div>
+        <div class="card next">
+          <div class="ct"><b>Up next</b><span>2 more</span></div>
+          <div style="margin-top:10px">
+            <div class="qi"><img src="../../../../examples/demo-home/media/cover-paper-lanterns.png" alt=""><div><b>Paper Lanterns</b><span>Ines Halloran</span></div><em>3:07</em></div>
+            <div class="qi"><img src="../../../../examples/demo-home/media/cover-slow-tide.png" alt=""><div><b>Low Water</b><span>The Quiet Meridian</span></div><em>4:02</em></div>
+          </div>
+          <div class="draw"><span>Hi-fi draws</span><b>86 W</b></div>
+          <div class="vol"><div class="ct"><b>Volume</b><span class="r">25 %</span></div><div class="slider" role="slider" aria-label="Volume" aria-valuenow="25"><i></i></div></div>
+        </div>
+      </div>
+      <div class="mus" data-view="system" hidden>
+        <div class="card sys">
+          <div class="bgart" aria-hidden="true"></div>
+          <div class="ct"><b>The system</b><span>each part in turn while it plays</span></div>
+          <div class="chain focus" id="chain">
+            <div class="comp"><svg class="dev" viewBox="0 0 120 96"><rect x="14" y="40" width="92" height="26" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="92" cy="53" r="4" fill="var(--tungsten)"/><path d="M26 53h30" stroke="currentColor" stroke-width="2"/></svg><b>Streamer</b><span>Aurora S1</span></div>
+            <div class="comp"><svg class="dev" viewBox="0 0 120 96"><rect x="14" y="36" width="92" height="32" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="40" cy="52" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M60 47h32M60 57h22" stroke="currentColor" stroke-width="2"/></svg><b>DAC and preamp</b><span>Lumen D2</span></div>
+            <div class="comp hi"><svg class="dev" viewBox="0 0 120 96"><rect x="10" y="28" width="100" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="38" cy="50" r="13" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="82" cy="50" r="13" fill="none" stroke="currentColor" stroke-width="2"/><path d="M38 50l7-6M82 50l7-6" stroke="var(--tungsten)" stroke-width="2.4" stroke-linecap="round"/></svg><b>Power amplifier</b><span>Atlas 300</span></div>
+            <div class="comp"><svg class="dev" viewBox="0 0 120 96"><rect x="22" y="10" width="30" height="76" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="68" y="10" width="30" height="76" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="37" cy="30" r="6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="37" cy="60" r="11" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="83" cy="30" r="6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="83" cy="60" r="11" fill="none" stroke="currentColor" stroke-width="2"/></svg><b>Speakers</b><span>Meridian M5, a pair</span></div>
+          </div>
+          <div class="turn" style="margin-bottom:16px"><i></i><i></i><i class="on"></i><i></i><i></i></div>
+          <div class="strip"><img src="../../../../examples/demo-home/media/cover-glass-hours.png" alt=""><div><b>Slow Tide</b><span>The Quiet Meridian</span></div><div class="pbar"><i></i></div></div>
+        </div>
+        <div class="card next">
+          <div class="ct"><b>Power amplifier</b></div>
+          <div class="bigline">Atlas 300</div>
+          <div style="margin-top:16px">
+            <div class="spec"><span>Output</span><b>2 × 300 W, 8 Ω</b></div>
+            <div class="spec"><span>Draws now</span><b>86 W</b></div>
+            <div class="spec"><span>Input</span><b>balanced, from the D2</b></div>
+            <div class="spec"><span>Feeds</span><b>the M5 pair</b></div>
+          </div>
+          <div class="note" style="margin-top:auto">Each part shows for three seconds, then Now playing comes back. A tap holds the page for 30 s.</div>
+        </div>
+      </div>
+      <div class="mus" data-view="room" hidden>
+        <div class="card sys" style="padding-bottom:18px">
+          <div class="bgart" aria-hidden="true"></div>
+          <div class="ct"><b>Living room</b><span>seen from above, 6 × 4 m</span></div>
+          <svg class="roomsvg" id="room" viewBox="-40 -30 780 500" aria-label="The living room from above with the speakers and the sofa"></svg>
+        </div>
+        <div class="card next">
+          <div class="ct"><b>The pair</b><span>measured together</span></div>
+          <div class="bigline">58° apart, 2.9 and 3.0 m from the sofa</div>
+          <div style="margin-top:16px">
+            <div class="spec"><span>Left speaker</span><b>2.9 m, 29° left</b></div>
+            <div class="spec"><span>Right speaker</span><b>3.0 m, 29° right</b></div>
+            <div class="spec"><span>Toe-in</span><b>12°</b></div>
+            <div class="spec"><span>Listening</span><b>2 on the sofa</b></div>
+          </div>
+          <div class="note" style="margin-top:auto">The ideal triangle is 60°. Moving the sofa 20 cm back would close it.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Photos -->
+    <section class="page" id="p-photos" aria-label="Photos">
+      <div class="top"><h1>Photos</h1><p class="ph-sub">Summer by the sea, photo 2 of 5</p><div class="right"></div></div>
+      <div class="ph">
+        <div class="card frame">
+          <img id="bigphoto" src="../../../../examples/demo-home/media/ambient-sea.jpg" alt="The sea in morning light">
+          <div class="cap"><div><b class="ph-ev">Summer by the sea</b><span class="ph-date">Saturday 12 July 2025</span></div>
+            <div class="dots" aria-hidden="true"><i></i><i class="on"></i><i></i><i></i><i></i></div></div>
+        </div>
+        <div class="card pside">
+          <div class="ct"><b>Coming up</b><span>next events</span></div>
+          <div style="margin-top:10px">
+            <div class="ev2"><img src="../../../../examples/demo-home/media/ambient-dusk.jpg" alt=""><div><b>Evening walks › Hills</b><span>12 photos, September 2025</span></div></div>
+            <div class="ev2"><img src="../../../../examples/demo-home/media/ambient-meadow.jpg" alt=""><div><b>Meadow picnic</b><span>8 photos, June 2025</span></div></div>
+            <div class="ev2"><img src="../../../../examples/demo-home/media/ambient-dawn.jpg" alt=""><div><b>First light</b><span>5 photos, March 2025</span></div></div>
+            <div class="ev2"><img src="../../../../examples/demo-home/media/ambient-night.jpg" alt=""><div><b>Night sky</b><span>21 photos, January 2025</span></div></div>
+          </div>
+          <div class="acts"><button class="btn"><svg class="i"><use href="#pause"/></svg>Stay here</button><button class="btn"><svg class="i"><use href="#next"/></svg>Next event</button></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Plants: those that need something first, a page of six, the rest on the next page. -->
+    <section class="page" id="p-plants" aria-label="Plants">
+      <div class="top"><h1>Plants</h1><p>The monstera needs water today</p>
+        <div class="right">
+          <div class="pdots" aria-label="8 plants, page 1 of 2"><i class="need cur"></i><i class="cur"></i><i class="cur"></i><i class="cur"></i><i class="cur"></i><i class="cur"></i><i></i><i></i></div>
+        </div></div>
+      <div class="plants" id="plantGrid"></div>
+    </section>
+
+    <!-- Status: the flat at a glance; a power meter or the dishwasher opens its detail. -->
+    <section class="page" id="p-status" aria-label="Status">
+      <div class="top"><h1>Status</h1><p>The balcony door has been open for 14 minutes</p><div class="right"></div></div>
+      <div class="status">
+        <button class="card stile on" data-open="dish"><div class="head"><div class="chip on"><svg class="i"><use href="#dish"/></svg></div><div class="title">Dishwasher</div></div><span class="more"><svg class="i"><use href="#chev"/></svg></span>
+          <div class="sv">24<small>min left</small></div><div class="sl">Eco 50°, ready at 21:37</div><div class="pg"><i style="width:68%"></i></div></button>
+        <button class="card stile on"><div class="head"><div class="chip on"><svg class="i"><use href="#printer"/></svg></div><div class="title">3D printer</div></div>
+          <div class="sv">62<small>%</small></div><div class="sl">Printing, 1 h 10 min left</div><div class="pg"><i style="width:62%"></i></div></button>
+        <button class="card stile bad"><div class="head"><div class="chip bad"><svg class="i"><use href="#door"/></svg></div><div class="title">Balcony door</div></div>
+          <div class="sv">Open</div><div class="sl">14 min, at −2° outside. Close it to keep the heat in.</div></button>
+        <button class="card stile"><div class="head"><div class="chip"><svg class="i"><use href="#lock"/></svg></div><div class="title">Front door</div></div>
+          <div class="sv">Locked</div><div class="sl">since 19:02</div></button>
+        <button class="card stile"><div class="head"><div class="chip"><svg class="i"><use href="#awning"/></svg></div><div class="title">Terrace awning</div></div>
+          <div class="sv">In</div><div class="sl">rolled in by the wind at 16:40</div></button>
+        <button class="card stile on"><div class="head"><div class="chip on"><svg class="i"><use href="#bulb"/></svg></div><div class="title">Lights</div></div>
+          <div class="sv">2 on</div><div class="sl">Living room, office</div></button>
+        <button class="card stile" data-open="power"><div class="head"><div class="chip"><svg class="i"><use href="#bolt"/></svg></div><div class="title">Whole home</div></div><span class="more"><svg class="i"><use href="#chev"/></svg></span>
+          <div class="sv">1.42<small>kW</small></div><svg class="mini" viewBox="0 0 200 34" preserveAspectRatio="none" data-mini="mains"></svg><div class="sl">231 V</div></button>
+        <button class="card stile" data-open="power"><div class="head"><div class="chip"><svg class="i"><use href="#bolt"/></svg></div><div class="title">Hi-fi</div></div><span class="more"><svg class="i"><use href="#chev"/></svg></span>
+          <div class="sv">86<small>W</small></div><svg class="mini" viewBox="0 0 200 34" preserveAspectRatio="none" data-mini="hifi"></svg><div class="sl">playing since 20:40</div></button>
+      </div>
+    </section>
+
+    <!-- Calendar: today large, the next six days beside it. -->
+    <section class="page" id="p-calendar" aria-label="Calendar">
+      <div class="top"><h1>Calendar</h1><p>Dinner with friends until 22:00</p><div class="right"></div></div>
+      <div class="cal">
+        <div class="card today">
+          <div class="ct"><b>Today</b><span class="legend"><span><i style="background:var(--s1)"></i>Family</span><span><i style="background:var(--s3)"></i>Work</span></span></div>
+          <div class="dd" style="margin:6px 0 14px">Sunday 6 December</div>
+          <div class="tev past"><span class="tm2">10:00<small>11:30</small></span><span class="cb" style="background:var(--s1)"></span><div><b>Swimming</b><span>City pool</span></div></div>
+          <div class="tev past"><span class="tm2">15:00<small>17:00</small></span><span class="cb" style="background:var(--s1)"></span><div><b>Christmas market</b><span>Old town square</span></div></div>
+          <div class="tev now"><span class="tm2">18:30<small>22:00</small></span><span class="cb" style="background:var(--s1)"></span><div><b>Dinner with friends</b><span>At home, six people</span></div></div>
+          <div class="todo"><div class="ct"><b>To do</b><span>Family list</span></div>
+            <div class="ti"><i></i>Put the bins out for Monday</div>
+            <div class="ti"><i></i>Sign the school trip form</div></div>
+        </div>
+        <div class="card week">
+          <div class="wd"><span class="dn">Mon<b>7</b></span><div class="es"><span class="e"><i style="background:var(--s1)"></i><em>8:15</em>Parents' meeting</span><span class="e"><i style="background:var(--s3)"></i><em>16:00</em>Dentist</span></div></div>
+          <div class="wd"><span class="dn">Tue<b>8</b></span><div class="es"><span class="none">Nothing planned</span></div></div>
+          <div class="wd"><span class="dn">Wed<b>9</b></span><div class="es"><span class="e"><i style="background:var(--s1)"></i><em>17:30</em>Piano lesson</span></div></div>
+          <div class="wd"><span class="dn">Thu<b>10</b></span><div class="es"><span class="e"><i style="background:var(--s3)"></i><em>9:00</em>Quarterly review</span><span class="e"><i style="background:var(--s1)"></i><em>19:00</em>Book club</span></div></div>
+          <div class="wd"><span class="dn">Fri<b>11</b></span><div class="es"><span class="e"><i style="background:var(--s3)"></i><em>18:00</em>Office party</span></div></div>
+          <div class="wd"><span class="dn">Sat<b>12</b></span><div class="es"><span class="e"><i style="background:var(--s1)"></i><em>all day</em>Ski weekend</span></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- The weather warnings from the controls' button, and a power meter's or the dishwasher's detail. -->
+    <div class="sheet" id="sheet" role="dialog" aria-modal="true">
+      <div class="card" data-sheet="attn" style="height:auto">
+        <div class="ct"><b style="font-size:24px">Needs attention</b><span>in the order it started</span><button class="x" aria-label="Close"><svg class="i"><use href="#x"/></svg></button></div>
+        <div style="margin-top:14px">
+          <div class="wl" data-ai="co2"><div class="chip bad"><svg class="i"><use href="#air"/></svg></div><div style="display:flex;gap:16px;align-items:center"><div style="flex:1"><b>Office CO₂ 1240 ppm</b><p>Above the 1200 ppm limit for an hour. Open a window.</p></div><button class="btn" data-go="air" style="padding:12px 18px">Show Air</button></div></div>
+          <div class="wl" data-ai="wind"><div class="chip bad"><svg class="i"><use href="#wind"/></svg></div><div style="display:flex;gap:16px;align-items:center"><div style="flex:1"><b>Strong wind until Monday 06:00</b><p>Gusts up to 75 km/h. The awning is in and stays in.</p></div><button class="btn" data-open="warnings" style="padding:12px 18px">Details</button></div></div>
+        </div>
+      </div>
+      <div class="card" data-sheet="warnings" style="height:auto">
+        <div class="ct"><b style="font-size:24px">Weather warnings</b><span>1 active, from the weather service</span><button class="x" aria-label="Close"><svg class="i"><use href="#x"/></svg></button></div>
+        <div style="margin-top:14px">
+          <div class="wl"><div class="chip bad"><svg class="i"><use href="#wind"/></svg></div><div><b>Strong wind, level 2 of 4</b>
+            <p>Gusts up to 75 km/h from the west. Loose things on the terrace can blow away. The awning was rolled in at 16:40 and stays in while the wind is on.</p>
+            <div class="when2">Until Monday 06:00</div></div></div>
+          <div class="wl"><div class="chip"><svg class="i"><use href="#fog"/></svg></div><div><b>Dense fog, level 1 of 4</b>
+            <p>Visibility under 150 m in the valley until the morning.</p>
+            <div class="when2" style="color:var(--muted)">Until Monday 10:00</div></div></div>
+        </div>
+      </div>
+      <div class="card chart" data-sheet="power">
+        <div class="ct"><b style="font-size:24px">Whole home</b><span>power, last 24 hours</span>
+          <div class="legend" style="margin-right:12px"><span><i style="background:var(--tungsten)"></i>Power</span><span><i style="background:var(--s1)"></i>Voltage, right scale</span></div>
+          <button class="x" aria-label="Close" style="margin-left:0"><svg class="i"><use href="#x"/></svg></button></div>
+        <svg id="pchart" role="img" aria-label="Power and voltage over 24 hours with the events that explain the peaks"></svg>
+      </div>
+      <div class="card" data-sheet="dish">
+        <div class="ct"><b style="font-size:24px">Dishwasher</b><span>Eco 50°</span><button class="x" aria-label="Close"><svg class="i"><use href="#x"/></svg></button></div>
+        <div class="big" style="font-size:var(--v-l);margin-top:20px">24<small>min left, ready at 21:37</small></div>
+        <div class="pg" style="height:10px;border-radius:5px;background:var(--chip);margin-top:22px;overflow:hidden"><i style="display:block;height:100%;width:68%;background:var(--tungsten)"></i></div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:28px">
+          <div><div class="sub">Started</div><div style="font-size:24px;margin-top:4px">20:49</div></div>
+          <div><div class="sub">Phase</div><div style="font-size:24px;margin-top:4px">Drying</div></div>
+          <div><div class="sub">Draws now</div><div style="font-size:24px;margin-top:4px">12 W</div></div>
+          <div><div class="sub">This run</div><div style="font-size:24px;margin-top:4px">0.71 kWh</div></div>
+        </div>
+        <div class="note" style="margin-top:auto">Rinse aid is low: refill it before the next run.</div>
+      </div>
+    </div>
+    <div class="toasts">
+      <div class="toast" id="windToast" role="status"><div class="chip"><svg class="i"><use href="#awning"/></svg></div>Awnings rolled in<span>wind 52 km/h</span></div>
+      <div class="toast" id="timerToast" role="status"><svg class="ring" viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" fill="none" stroke="var(--chip)" stroke-width="5"/><circle cx="20" cy="20" r="16" fill="none" stroke="var(--tungsten)" stroke-width="5" stroke-linecap="round" stroke-dasharray="100.5" stroke-dashoffset="43" transform="rotate(-90 20 20)"/></svg><b>4:12</b><span>Kitchen</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="controls" id="places"><span>Where it hangs</span>
+  <button data-place="far">Across the room</button><button data-place="near">Near the sofa</button></div>
+<div class="controls" id="calm"><span>Office CO₂</span><button data-calm="0">High</button><button data-calm="1">Good</button></div>
+<div class="controls" id="pages"><span>Page</span>
+  <button data-page="home">Home</button><button data-page="controls" data-s="list">Controls</button><button data-page="controls" data-s="plan">Plan</button><button data-page="climate">Climate</button><button data-page="air">Air</button>
+  <button data-page="music" data-s="now">Now playing</button><button data-page="music" data-s="system">System</button><button data-page="music" data-s="room">Room</button>
+  <button data-page="photos">Photos</button><button data-page="plants">Plants</button><button data-page="status">Status</button><button data-page="calendar">Calendar</button><button data-page="settings">Settings</button></div>
+<div class="controls" id="overlays"><span>Also</span>
+  <button data-o="none">Nothing</button><button data-o="weather">Wind warning</button><button data-o="wind">Wind, awning rolled in</button><button data-o="timer">Kitchen timer</button></div>
+<div class="controls" id="pics"><span>Picture</span>
+  <button data-pic="demo">Demo art</button><button data-pic="photo">Home photo</button>
+  <span style="margin-left:14px">Mode</span><button data-mode="night">Night</button><button data-mode="day">Day</button></div>
+<p class="foot">v12 puts every screen in one shell: the rail, the same header (title, a sentence of state, then attention, the page's switch, weather and time), cards in fixed places.
+  Home across the room or near the sofa changes what Home shows and the clock's size, not where things are. Something that needs attention is a pill in the header on every page, never a card that changes.
+  ?place=near, &amp;calm=1, ?page=, &amp;sub=, &amp;open=, &amp;over=, &amp;pic=, &amp;mode=, &amp;font=.</p>
+
+<script>
+  const stage = document.getElementById("stage");
+  // One header cluster for every page: attention first, the page's own switch, then weather and time at the far right.
+  document.querySelectorAll(".page .top .right").forEach(r => {
+    const t = document.getElementById("hdr").content.cloneNode(true);
+    r.prepend(t.querySelector(".attn")); r.append(t.querySelector(".now"));
+  });
+  const wrap = document.querySelector(".stage-wrap");
+  const fit = () => { stage.style.transform = `scale(${wrap.clientWidth / 1100})`; };
+  new ResizeObserver(() => { fit(); drawAll(); }).observe(wrap); fit();
+  const el = (tag, attrs, text) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
+  function path(vals, x0, x1, y0, y1, lo, hi) {
+    const pts = vals.map((v, i) => [x0 + (x1 - x0) * i / (vals.length - 1), y1 - (y1 - y0) * (v - lo) / (hi - lo)]);
+    let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+    for (let i = 1; i < pts.length; i++) {
+      const [p0, p1, p2, p3] = [pts[i - 2] || pts[i - 1], pts[i - 1], pts[i], pts[i + 1] || pts[i]];
+      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+      d += ` C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+    }
+    return d;
+  }
+  // The SVG's own pixel size, so text and strokes are drawn at real size (the stage is scaled as a whole).
+  const size = svg => { const W = svg.clientWidth, H = svg.clientHeight; if (W) svg.setAttribute("viewBox", `0 0 ${W} ${H}`); return [W, H]; };
+
+  // ---------- Climate and Air (as on the v3 pages) ----------
+  const H = 168;
+  const wv = (h, base, amp, phase, drift = 0) => base + amp * Math.sin((h - phase) / 24 * 2 * Math.PI) + drift * Math.sin(h / 37);
+  const series = { s1: Array.from({ length: H }, (_, i) => wv(i, 21.9, 0.3, 8, 0.2)), s2: Array.from({ length: H }, (_, i) => wv(i, 20.9, 0.6, 6, 0.25)),
+                   s3: Array.from({ length: H }, (_, i) => wv(i, 21.6, 0.7, 10, 0.3)), out: Array.from({ length: H }, (_, i) => wv(i, 1.4, 3.6, 9, 1.6)) };
+  const co2 = Array.from({ length: 144 }, (_, i) => { const h = i / 6;
+    if (h < 11) return 470 - 10 * Math.sin(h / 2); if (h < 15.2) return 470 + (h - 11) * 80; if (h < 15.5) return 806 - (h - 15.2) / 0.3 * 206; return 600 + (h - 15.5) * 75; });
+  const sparks = { co2: co2.filter((_, i) => i % 6 === 0), pm: Array.from({ length: 24 }, (_, i) => 3 + 1.2 * Math.sin(i / 3) + (i === 19 ? 4 : 0)),
+                   voc: Array.from({ length: 24 }, (_, i) => 100 + 14 * Math.sin(i / 4)), nox: Array.from({ length: 24 }, (_, i) => 1 + (i > 17 && i < 20 ? 2 : 0)) };
+  let climateHours = 168, airKey = "co2", airHours = 24;
+  function drawClimate() {
+    const svg = document.getElementById("tchart"); svg.replaceChildren(); const [W, HT] = size(svg); if (!W) return;
+    // Inside on top, outside in its own band below; both share one time axis, so their peaks line up honestly.
+    const X0 = 34, X1 = W - 8, Y0 = 8, Y1 = Math.round((HT - 26) * .64), O0 = Y1 + 26, O1 = HT - 26, lo = 18.5, hi = 24, olo = -6, ohi = 10;
+    for (const t of [19, 21, 23]) { const y = Y1 - (Y1 - Y0) * (t - lo) / (hi - lo); svg.append(el("line", { x1: X0, x2: X1, y1: y, y2: y, class: "grid" }), el("text", { x: 0, y: y + 4 }, t + "°")); }
+    for (const t of [-5, 0, 5]) { const y = O1 - (O1 - O0) * (t - olo) / (ohi - olo); svg.append(el("line", { x1: X0, x2: X1, y1: y, y2: y, class: "grid" }), el("text", { x: 0, y: y + 4 }, (t < 0 ? "−" + -t : t) + "°")); }
+    svg.append(el("text", { x: X0, y: O0 - 8, style: "fill:var(--muted)" }, "Outside"));
+    const n = climateHours === 168 ? 7 : 4;
+    for (let i = 1; i < n; i++) { const x = X0 + (X1 - X0) * i / n; svg.append(el("line", { x1: x, x2: x, y1: Y0, y2: O1, class: "grid" })); }
+    if (climateHours === 168) ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].forEach((d, i) => svg.append(el("text", { x: X0 + (X1 - X0) * (i + .5) / 7, y: HT - 2, "text-anchor": "middle" }, d)));
+    else ["21:00", "03:00", "09:00", "15:00", "now"].forEach((d, i) => svg.append(el("text", { x: X0 + (X1 - X0) * i / 4, y: HT - 2, "text-anchor": i === 4 ? "end" : "middle" }, d)));
+    const od = path(series.out.slice(-climateHours), X0, X1, O0, O1, olo, ohi);
+    svg.append(el("path", { d: od + ` L${X1} ${O1} L${X0} ${O1}Z`, fill: "var(--out)", opacity: .1 }), el("path", { d: od, class: "ln", stroke: "var(--out)", "stroke-width": 2 }));
+    for (const k of ["s2", "s3", "s1"]) svg.append(el("path", { d: path(series[k].slice(-climateHours), X0, X1, Y0, Y1, lo, hi), class: "ln", stroke: `var(--${k})` }));
+    document.querySelector("#p-climate .rlabel").textContent = climateHours === 168 ? "last 7 days" : "last 24 hours";
+  }
+  // Home cards: sparks with a soft fill, the room's 24 h with the outside under it.
+  function spark(svg, v, color, lo, hi, limit) {
+    svg.replaceChildren(); const [W, H] = size(svg); if (!W) return;
+    lo = lo ?? Math.min(...v); hi = hi ?? Math.max(...v); const d = path(v, 0, W, 4, H - 2, lo, hi);
+    const id = "g" + Math.random().toString(36).slice(2, 7);
+    const g = el("linearGradient", { id, x1: 0, y1: 0, x2: 0, y2: 1 }); g.append(el("stop", { offset: 0, "stop-color": color, "stop-opacity": .32 }), el("stop", { offset: 1, "stop-color": color, "stop-opacity": 0 }));
+    const defs = el("defs", {}); defs.append(g); svg.append(defs);
+    if (limit != null) { const y = H - 2 - (H - 6) * (limit - lo) / (hi - lo); svg.append(el("line", { x1: 0, x2: W, y1: y, y2: y, stroke: "var(--faint)", "stroke-dasharray": "3 5" }) ); if (H > 70) svg.append(el("text", { x: W, y: y - 5, "text-anchor": "end" }, "limit " + limit)); }
+    svg.append(el("path", { d: d + ` L${W} ${H} L0 ${H}Z`, fill: `url(#${id})` }), el("path", { d, fill: "none", stroke: color, "stroke-width": 2.2, "stroke-linecap": "round" }));
+    const lastY = H - 2 - (H - 6) * (v[v.length - 1] - lo) / (hi - lo); svg.append(el("circle", { cx: W, cy: lastY, r: 4, fill: color }));
+  }
+  function drawHome() {
+    document.querySelectorAll("[data-fspark]").forEach(s => spark(s, series.s1.slice(-24), "var(--s1)"));
+    document.querySelectorAll("[data-nspark]").forEach(s => spark(s, Array.from({ length: 24 }, (_, i) => 520 + 110 * Math.sin(i / 4) + (i > 18 ? 40 : 0)), "var(--s3)", 400, 900, 800));
+    const svg = document.getElementById("nchart"); if (!svg) return; svg.replaceChildren(); const [W, H] = size(svg); if (!W) return;
+    const X0 = 30, X1 = W, Y0 = 6, Y1 = Math.round(H * .62), O0 = Y1 + 22, O1 = H - 20, v = series.s1.slice(-24), o = series.out.slice(-24);
+    for (const t of [21.5, 22.5]) { const y = Y1 - (Y1 - Y0) * (t - 21) / 2; svg.append(el("line", { x1: X0, x2: X1, y1: y, y2: y, class: "grid" }), el("text", { x: 0, y: y + 4 }, t + "°")); }
+    const id = "nc"; const g = el("linearGradient", { id, x1: 0, y1: 0, x2: 0, y2: 1 }); g.append(el("stop", { offset: 0, "stop-color": "var(--s1)", "stop-opacity": .35 }), el("stop", { offset: 1, "stop-color": "var(--s1)", "stop-opacity": 0 }));
+    const defs = el("defs", {}); defs.append(g); svg.append(defs);
+    const d = path(v, X0, X1, Y0, Y1, 21, 23); svg.append(el("path", { d: d + ` L${X1} ${Y1} L${X0} ${Y1}Z`, fill: "url(#nc)" }), el("path", { d, class: "ln", stroke: "var(--s1)" }));
+    const od = path(o, X0, X1, O0, O1, -6, 10); svg.append(el("text", { x: 0, y: O0 + 10 }, "out"), el("path", { d: od, class: "ln", stroke: "var(--out)", "stroke-width": 1.8, opacity: .9 }));
+    ["21:00", "03:00", "09:00", "15:00", "now"].forEach((t, i) => svg.append(el("text", { x: X0 + (X1 - X0) * i / 4, y: H - 2, "text-anchor": i === 4 ? "end" : i ? "middle" : "start" }, t)));
+  }
+  const AIR = { co2: ["CO₂ in the office", co2, 400, 1600, [800, "raised"], [1200, "high"]],
+                pm: ["PM2.5 in the living room", sparks.pm.flatMap(v => Array(6).fill(v)), 0, 40, [15, "raised"], [35, "high"]],
+                voc: ["VOC index in the living room", sparks.voc.flatMap(v => Array(6).fill(v)), 0, 300, [150, "raised"], [250, "high"]],
+                nox: ["NOx index in the living room", sparks.nox.flatMap(v => Array(6).fill(v)), 0, 40, [20, "raised"], null] };
+  function drawAir() {
+    const [title, vals, lo, hi, raised, high] = AIR[airKey]; const data = vals.slice(-airHours * 6);
+    const svg = document.getElementById("achart"); svg.replaceChildren(); const [W, HT] = size(svg); if (!W) return;
+    const X0 = 44, X1 = W - 8, Y0 = 8, Y1 = HT - 26, Y = v => Y1 - (Y1 - Y0) * (v - lo) / (hi - lo);
+    if (airKey === "co2") { const a = (15.2 - (24 - airHours)) / airHours, b = (15.5 - (24 - airHours)) / airHours;
+      if (b > 0) { const x = X0 + (X1 - X0) * Math.max(a, 0), w = (X1 - X0) * (b - Math.max(a, 0));
+        svg.append(el("rect", { x, y: Y0, width: Math.max(w, 3), height: Y1 - Y0, rx: 4, class: "ev" }), el("text", { x: x + 8, y: Y0 + 16, class: "ev-l" }, "window open 12:12, 18 min")); } }
+    for (const t of [.25, .5, .75].map(f => Math.round(lo + (hi - lo) * f))) svg.append(el("line", { x1: X0, x2: X1, y1: Y(t), y2: Y(t), class: "grid" }), el("text", { x: 0, y: Y(t) + 4 }, t));
+    for (const th of [raised, high].filter(Boolean)) svg.append(el("line", { x1: X0, x2: X1, y1: Y(th[0]), y2: Y(th[0]), class: "thr" }), el("text", { x: X0 + 8, y: Y(th[0]) - 6, class: "thr-l" }, th[1]));
+    (airHours === 24 ? ["21:00", "03:00", "09:00", "15:00", "now"] : ["17:00", "18:00", "19:00", "20:00", "now"]).forEach((d, i) => svg.append(el("text", { x: X0 + (X1 - X0) * i / 4 - (i === 4 ? 22 : 16), y: HT - 2 }, d)));
+    const color = airKey === "co2" ? "var(--alert)" : "var(--s1)";
+    svg.append(el("path", { d: path(data, X0, X1, Y0, Y1, lo, hi), class: "ln", stroke: color }), el("circle", { cx: X1, cy: Y(data[data.length - 1]), r: 5, fill: color }));
+    document.querySelector("#p-air .atitle").textContent = title;
+    document.querySelector("#p-air .rlabel").textContent = airHours === 24 ? "last 24 hours" : "last 4 hours";
+  }
+  document.querySelectorAll("[data-spark]").forEach(s => { const v = sparks[s.dataset.spark], lo = Math.min(...v), hi = Math.max(...v);
+    s.append(el("path", { d: path(v, 0, 100, 3, 27, lo, hi === lo ? lo + 1 : hi), fill: "none", stroke: s.dataset.spark === "co2" ? "var(--alert)" : "var(--muted)", "stroke-width": 1.8, "vector-effect": "non-scaling-stroke" })); });
+  (function () { const w = document.getElementById("wave"); let d = "M0 25";
+    for (let x = 0; x <= 600; x += 6) { const a = 9 + 7 * Math.sin(x / 47) + 5 * Math.sin(x / 13); d += ` L${x} ${25 - a * Math.sin(x / 9)}`; }
+    w.append(el("path", { d, fill: "none", stroke: "var(--tungsten)", "stroke-width": 2, "stroke-linejoin": "round", opacity: .85 })); })();
+
+  // ---------- Plan: the demo home's floor plan (examples/demo-home/floorplan.json), metres × 100 ----------
+  const PLAN = [
+    { id: "living", name: "Living room", poly: [0, 0, 600, 400], t: 22.0, plants: [["Monstera", 470, 300, true], ["Olive tree", 90, 330, false]] },
+    { id: "office", name: "Office", poly: [600, 0, 400, 400], t: 21.4, plants: [["Pilea", 900, 320, false]] },
+    { id: "hall", name: "Hallway", poly: [0, 400, 400, 300], t: 20.6, plants: [["Fern", 80, 630, false]] },
+    { id: "bed", name: "Bedroom", poly: [400, 400, 600, 300], t: 21.8, plants: [["Calathea", 840, 520, true], ["Snake plant", 470, 640, false]] },
+  ];
+  const tcol = t => { const f = Math.max(0, Math.min(1, (t - 18) / 6)); const stops = [[91,141,239],[79,209,181],[245,197,66],[255,138,91]];
+    const p = f * 3, i = Math.min(2, Math.floor(p)), k = p - i, a = stops[i], b = stops[i + 1]; return `rgb(${a.map((v, j) => Math.round(v + (b[j] - v) * k)).join(",")})`; };
+  let layer = "climate";
+  function drawPlan() {
+    const svg = document.getElementById("plan"); svg.replaceChildren();
+    const day = stage.dataset.mode === "day";
+    svg.append(el("rect", { x: -8, y: -8, width: 1016, height: 716, rx: 14, fill: "none", stroke: "var(--muted)", "stroke-width": 6, opacity: .5 }));
+    for (const r of PLAN) { const [x, y, w, h] = r.poly;
+      const fill = layer === "climate" ? tcol(r.t) : "var(--chip)";
+      svg.append(el("rect", { x: x + 6, y: y + 6, width: w - 12, height: h - 12, rx: 10, fill, opacity: layer === "climate" ? (day ? .35 : .28) : 1 }));
+      svg.append(el("text", { x: x + 26, y: y + 48, style: "font-size:26px;fill:var(--text)" }, r.name));
+      if (layer === "climate") svg.append(el("text", { x: x + 26, y: y + 110, style: "font-size:56px;font-weight:300;fill:var(--text);letter-spacing:-1px" }, r.t.toFixed(1) + "°"));
+      if (layer === "plants") for (const [n, px, py, need] of r.plants) {
+        svg.append(el("circle", { cx: px, cy: py, r: 18, fill: need ? "var(--tungsten)" : "var(--good)", opacity: need ? 1 : .85 }));
+        svg.append(el("text", { x: px + 28, y: py + 8, style: "font-size:22px;fill:" + (need ? "var(--tungsten)" : "var(--muted)") }, n));
+      }
+    }
+    // Windows on the outer wall, doors as gaps.
+    for (const [x, y, w] of [[220, -8, 160], [740, -8, 120], [680, 700, 140]]) svg.append(el("rect", { x, y: y - 4, width: w, height: 16, rx: 4, fill: "var(--out)", opacity: .7 }));
+    const list = document.getElementById("planList");
+    if (layer === "climate") {
+      list.innerHTML = PLAN.map(r => `<div class="pr"><i style="background:${tcol(r.t)}"></i>${r.name}<span class="v">${r.t.toFixed(1)}<small>°</small></span></div>`).join("");
+      document.getElementById("planScale").style.display = "";
+      document.querySelector(".lyr-t").textContent = "Climate"; document.querySelector(".lyr-s").textContent = "now, every room";
+    } else {
+      list.innerHTML = PLAN.flatMap(r => r.plants.map(p => [p, r.name])).sort((a, b) => b[0][3] - a[0][3]).slice(0, 6)
+        .map(([p, rn]) => `<div class="pr ${p[3] ? "need" : ""}"><i style="background:${p[3] ? "var(--tungsten)" : "var(--good)"};border-radius:50%"></i>${p[0]}<span class="v" style="font-size:15px">${p[3] ? (p[0] === "Monstera" ? "water today" : "more light") : rn}</span></div>`).join("");
+      document.getElementById("planScale").style.display = "none";
+      document.querySelector(".lyr-t").textContent = "Plants"; document.querySelector(".lyr-s").textContent = "two need something";
+    }
+  }
+  document.getElementById("layers").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; layer = b.dataset.l;
+    document.querySelectorAll("#layers button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); drawPlan(); });
+
+  // ---------- Music, Room: the living room from above ----------
+  function drawRoom() {
+    const svg = document.getElementById("room"); svg.replaceChildren();
+    svg.append(el("rect", { x: 0, y: 0, width: 700, height: 440, rx: 12, fill: "color-mix(in oklab, var(--card) 70%, transparent)", stroke: "var(--muted)", "stroke-width": 3, opacity: .9 }));
+    svg.append(el("rect", { x: 250, y: -6, width: 200, height: 12, rx: 4, fill: "var(--out)", opacity: .7 }));
+    const L = [205, 70], R = [495, 70], S = [350, 330], SUB = [600, 60];
+    svg.append(el("path", { d: `M${L[0]} ${L[1]} L${S[0]} ${S[1]} L${R[0]} ${R[1]}`, fill: "none", stroke: "var(--tungsten)", "stroke-width": 2, "stroke-dasharray": "6 6" }));
+    svg.append(el("path", { d: `M${S[0] - 34} ${S[1] - 62} A70 70 0 0 1 ${S[0] + 34} ${S[1] - 62}`, fill: "none", stroke: "var(--tungsten)", "stroke-width": 2 }));
+    svg.append(el("text", { x: S[0] - 18, y: S[1] - 82, style: "font-size:20px;fill:var(--tungsten)" }, "58°"));
+    svg.append(el("text", { x: 262, y: 200, "text-anchor": "end", style: "font-size:20px;fill:var(--text)" }, "2.9 m"), el("text", { x: 440, y: 200, style: "font-size:20px;fill:var(--text)" }, "3.0 m"));
+    for (const [p, rot] of [[L, 12], [R, -12]]) { const g = el("g", { transform: `translate(${p[0]} ${p[1]}) rotate(${rot})` });
+      g.append(el("rect", { x: -24, y: -20, width: 48, height: 40, rx: 8, fill: "var(--card)", stroke: "var(--tungsten)", "stroke-width": 3 }), el("circle", { cx: 0, cy: 6, r: 9, fill: "none", stroke: "var(--tungsten)", "stroke-width": 2 })); svg.append(g); }
+    svg.append(el("rect", { x: SUB[0] - 26, y: SUB[1] - 26, width: 52, height: 52, rx: 8, fill: "var(--card)", stroke: "var(--muted)", "stroke-width": 2 }), el("text", { x: SUB[0] - 16, y: SUB[1] + 52, style: "font-size:16px" }, "sub"));
+    svg.append(el("rect", { x: 230, y: 330, width: 240, height: 74, rx: 18, fill: "var(--chip)", stroke: "var(--muted)", "stroke-width": 2 }));
+    for (const x of [310, 390]) svg.append(el("circle", { cx: x, cy: 366, r: 14, fill: "var(--text)" }));
+    svg.append(el("circle", { cx: S[0], cy: S[1], r: 6, fill: "var(--tungsten)" }));
+    svg.append(el("text", { x: 300, y: 430, style: "font-size:18px" }, "2 on the sofa"));
+  }
+
+  // ---------- Plants: amber where a plant needs something, green when it is fine, grey with no reading ----------
+  const PLANTS = [
+    ["Monstera", "Living room", "need", "Water today", "watered 9 days ago", [38, 33, 29, 25, 21, 17, 14, 12], 15],
+    ["Calathea", "Bedroom", "need", "Move it nearer the window", "light 310 lx, wants 500", [44, 42, 40, 38, 36, 52, 49, 47], 25],
+    ["Pilea", "Office", "good", "All good", "water in about 4 days", [30, 28, 26, 46, 43, 40, 37, 34], 15],
+    ["Fern", "Hallway", "good", "All good", "water in about 2 days", [55, 50, 46, 60, 55, 50, 46, 41], 35],
+    ["Olive tree", "Living room", "good", "All good", "water in about 6 days", [26, 25, 24, 23, 22, 21, 21, 20], 10],
+    ["Snake plant", "Bedroom", "idle", "No reading since Friday", "sensor battery low", [18, 18, 17, 17, 17], 8],
+  ];
+  function drawPlants() {
+    const g = document.getElementById("plantGrid"); g.innerHTML = "";
+    for (const [n, room, st, act, ft, m, min] of PLANTS) {
+      const t = document.createElement("div"); t.className = `card pt ${st}`;
+      const col = st === "need" ? "var(--tungsten)" : st === "good" ? "var(--good)" : "var(--faint)";
+      t.innerHTML = `<div class="ph2"><div class="pic" style="color:${col}"><svg><use href="#plant"/></svg></div><div><b>${n}</b><span class="rmn">${room}</span><span class="act">${act}</span></div></div>
+        <svg class="ml" data-m="${m.join(",")}" data-min="${min}" data-col="${col}"></svg><div class="ft"><span>7 days of soil moisture</span><span>${ft}</span></div>`;
+      g.append(t);
+    }
+    g.querySelectorAll("svg.ml").forEach(svg => { const [W, HT] = size(svg); if (!W) return;
+      const m = svg.dataset.m.split(",").map(Number), min = +svg.dataset.min, lo = 0, hi = 65, Y = v => HT - 4 - (HT - 8) * (v - lo) / (hi - lo);
+      const x1 = W * (m.length - 1) / 7;
+      svg.append(el("rect", { x: 0, y: Y(min), width: W, height: HT - Y(min), fill: "var(--chip)", opacity: .7, rx: 4 }));
+      svg.append(el("text", { x: 8, y: HT - 10 }, `water under ${min} %`));
+      svg.append(el("path", { d: path(m, 0, x1, 4, HT - 4, lo, hi), fill: "none", stroke: svg.dataset.col, "stroke-width": 2.4, "stroke-linecap": "round" }));
+      const last = m[m.length - 1]; svg.append(el("circle", { cx: x1, cy: Y(last), r: 4.5, fill: svg.dataset.col }));
+      svg.append(el("text", { x: x1 - 6, y: Y(last) - 12, "text-anchor": "end", style: `fill:${svg.dataset.col};font-size:20px` }, last + " %"));
+    });
+  }
+
+  // ---------- Status minis and the power detail ----------
+  // Hours since 21:00 yesterday, a step of 15 min: the kettle at 07:10, the oven at 12:05 and 18:05, the dishwasher from 20:49.
+  const mains = Array.from({ length: 97 }, (_, i) => { const h = i / 4; let p = 0.24 + 0.06 * Math.sin(i / 3);
+    if (h >= 10.25 && h < 10.6) p += 2.0; if (h >= 15.25 && h < 16.25) p += 2.2; if (h >= 21.25 && h < 22.5) p += 2.3; if (h >= 23.75) p += 1.15; return p; });
+  const volts = Array.from({ length: 97 }, (_, i) => 231 + 2.2 * Math.sin(i / 9) - (mains[i] > 2 ? 2.5 : 0));
+  document.querySelectorAll("[data-mini]").forEach(s => { const v = s.dataset.mini === "mains" ? mains.slice(-32) : Array.from({ length: 32 }, (_, i) => i < 10 ? 2 : 80 + 8 * Math.sin(i));
+    s.append(el("path", { d: path(v, 0, 200, 3, 31, Math.min(...v), Math.max(...v)), fill: "none", stroke: "var(--muted)", "stroke-width": 1.8, "vector-effect": "non-scaling-stroke" })); });
+  function drawPower() {
+    const svg = document.getElementById("pchart"); svg.replaceChildren(); const [W, HT] = size(svg); if (!W) return;
+    const X0 = 50, X1 = W - 50, Y0 = 34, Y1 = HT - 26, Y = v => Y1 - (Y1 - Y0) * v / 3.5, YV = v => Y1 - (Y1 - Y0) * (v - 220) / 20, X = h => X0 + (X1 - X0) * h / 24;
+    for (const k of [1, 2, 3]) svg.append(el("line", { x1: X0, x2: X1, y1: Y(k), y2: Y(k), class: "grid" }), el("text", { x: 0, y: Y(k) + 4 }, k + " kW"));
+    for (const v of [225, 230, 235]) svg.append(el("text", { x: X1 + 8, y: YV(v) + 4 }, v + " V"));
+    ["21:00", "03:00", "09:00", "15:00", "now"].forEach((d, i) => svg.append(el("text", { x: X0 + (X1 - X0) * i / 4 - (i === 4 ? 22 : 16), y: HT - 2 }, d)));
+    // Trend events: what explains a peak, written on the axis it happened at.
+    for (const [h, t, row] of [[10.25, "kettle 07:10", 0], [15.25, "oven 12:05", 0], [21.25, "oven 18:05", 0], [23.75, "dishwasher 20:49", 1]]) {
+      const right = h > 23;
+      svg.append(el("line", { x1: X(h), x2: X(h), y1: Y0 - 22 + row * 18, y2: Y1, stroke: "var(--faint)", "stroke-dasharray": "2 4" }),
+                 el("text", { x: X(h) + (right ? -6 : 6), y: Y0 - 10 + row * 18, "text-anchor": right ? "end" : "start" }, t)); }
+    const v2 = volts.map((v, i) => v); svg.append(el("path", { d: path(v2, X0, X1, Y0, Y1, 220, 240), class: "ln", stroke: "var(--s1)", "stroke-width": 1.6, opacity: .8 }));
+    const d = mains.map((v, i) => `${i ? "L" : "M"}${(X0 + (X1 - X0) * i / 96).toFixed(1)} ${Y(v).toFixed(1)}`).join(" "); svg.append(el("path", { d: d + ` L${X1} ${Y1} L${X0} ${Y1}Z`, fill: "var(--tungsten)", opacity: .12 }), el("path", { d, class: "ln", stroke: "var(--tungsten)" }));
+  }
+
+  // ---------- State ----------
+  const MEADOW = "../../../../examples/demo-home/media/ambient-meadow.jpg", SEA = "../../../../examples/demo-home/media/ambient-sea.jpg";
+  const PH = { demo: [SEA, "The sea in morning light", "Summer by the sea", "Saturday 12 July 2025", "Summer by the sea, photo 2 of 5"],
+               photo: ["../photos/flamingos-wading.jpg", "Flamingos wading in the Camargue", "Provence › Camargue", "Saturday 16 April 2022", "Provence › Camargue, photo 2 of 3"] };
+  let attn = [];
+  const state = { place: "far", calm: false, font: "geist", page: "home", sub: { controls: "list", music: "now" }, mode: "night", pic: "demo", over: "none", open: null };
+  function drawAll() { drawClimate(); drawAir(); drawPlan(); drawPower(); drawPlants(); drawHome(); }
+  function render() {
+    const day = state.mode === "day"; stage.dataset.mode = state.mode;
+    const pid = state.page === "home" ? state.place : state.page;
+    document.querySelectorAll("[data-ev]").forEach(e => e.textContent = day ? "Tonight, 18:30 to 22:00" : "Now, until 22:00");
+    document.querySelectorAll(".page").forEach(p => p.classList.toggle("on", p.id === "p-" + pid));
+    stage.style.setProperty("--font", { geist: '"Geist", system-ui, sans-serif', system: "system-ui, sans-serif", serif: "Georgia, serif" }[state.font]);
+    stage.dataset.place = state.place;
+    document.querySelectorAll("#places button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.place === state.place)));
+    document.querySelectorAll("#calm button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.calm === (state.calm ? "1" : "0"))));
+    document.querySelectorAll('[data-set="place"] button').forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === state.place)));
+    document.querySelectorAll('[data-set="mode"] button').forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === (day ? "day" : "night"))));
+    document.querySelectorAll("#fonts button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.f === state.font)));
+    // Fixed content: the office is always the third room; only its value and colour follow the reading.
+    document.querySelectorAll("[data-office]").forEach(o => { o.classList.toggle("high", !state.calm);
+      const b = o.querySelector("b"), em = o.querySelector("em");
+      if (o.classList.contains("ar")) { b.innerHTML = (state.calm ? "690" : "1240") + "<small>ppm</small>"; em.textContent = state.calm ? "good" : "high, open a window";
+        o.querySelector(".abar2 i").style.width = ((state.calm ? 690 : 1240) - 400) / 12 + "%"; }
+      else em.textContent = state.calm ? "690 ppm" : "1240 ppm"; });
+    document.querySelector(".rail [data-page=air]").classList.toggle("dot", !state.calm);
+    document.querySelector(".air-sub").textContent = state.calm ? "Every room under its limits" : "Office CO₂ above the 1200 ppm limit for an hour";
+    document.querySelectorAll(".rail [data-page]").forEach(b => b.toggleAttribute("aria-current", b.dataset.page === state.page));
+    for (const pg of ["controls", "music"]) {
+      document.querySelectorAll(`#p-${pg} [data-view]`).forEach(v => v.hidden = v.dataset.view !== state.sub[pg]);
+      document.querySelectorAll(`[data-sub="${pg}"] button`).forEach(b => b.setAttribute("aria-pressed", String(b.dataset.s === state.sub[pg])));
+    }
+    document.querySelector(".msub").textContent = { now: "Playing in the living room", system: "Glass Hours through the system", room: "Where the sound meets the sofa" }[state.sub.music];
+    document.querySelectorAll("#pages button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.page === state.page && (!b.dataset.s || b.dataset.s === state.sub[state.page]))));
+    document.querySelectorAll("#overlays button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.o === state.over)));
+    document.querySelectorAll("#pics [data-pic]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.pic === state.pic)));
+    document.querySelectorAll("#pics [data-mode]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === state.mode)));
+    // Time and weather follow the mode: night is 21:13 in fog, day is 13:40 in sun.
+    document.querySelectorAll("[data-t]").forEach(e => e.textContent = day ? "13:40" : "21:13");
+    document.querySelectorAll("[data-wxt]").forEach(e => e.textContent = day ? "4°" : "−2°");
+    document.querySelectorAll("[data-wxicon]").forEach(e => e.setAttribute("href", day ? "#sun" : "#fog"));
+    document.querySelectorAll("[data-wxs]").forEach(e => e.textContent = day ? "Sunny, tomorrow 2°" : "Fog, tomorrow 2°");
+    const img = document.getElementById("homeImg");
+    img.src = state.pic === "photo" ? "../photos/flamingos-flock.jpg" : (day ? MEADOW : SEA);
+    img.alt = state.pic === "photo" ? "Flamingos and starlings in the Camargue" : (day ? "A green meadow under a bright sun" : "The sea in morning light");
+    document.getElementById("homeCap").textContent = state.pic === "photo" ? "Provence › Camargue" : (day ? "Meadow picnic" : "Summer by the sea");
+    document.getElementById("homeCapD").textContent = state.pic === "photo" ? "Saturday 16 April 2022" : (day ? "June 2025" : "Saturday 12 July 2025");
+    document.querySelectorAll("[data-out]").forEach(e => e.textContent = day ? "4.1°" : "−0.3°");
+    const [src, alt, ev, date, sub] = PH[state.pic]; const bp = document.getElementById("bigphoto"); bp.src = src; bp.alt = alt;
+    document.querySelector(".ph-ev").textContent = ev; document.querySelector(".ph-date").textContent = date; document.querySelector(".ph-sub").textContent = sub;
+    document.querySelectorAll(".dots i").forEach((d, i) => d.style.display = state.pic === "photo" && i > 2 ? "none" : "");
+    // Attention: one pill in every header. One thing names itself and leads to it; more than one opens the list.
+    const weather = state.over === "weather" || state.over === "wind";
+    attn = [...(state.calm ? [] : [{ k: "co2", icon: "#air", t: "Office CO₂ 1240", go: "air" }]), ...(weather ? [{ k: "wind", icon: "#wind", t: "Wind warning", open: "warnings" }] : [])];
+    document.querySelectorAll("[data-attn]").forEach(b => { b.hidden = !attn.length; if (!attn.length) return;
+      b.querySelector("use").setAttribute("href", attn.length > 1 ? "#alert" : attn[0].icon);
+      b.querySelector("span").textContent = attn.length > 1 ? attn.length + " need attention" : attn[0].t; });
+    document.querySelectorAll("[data-ai]").forEach(r => r.hidden = !attn.some(a => a.k === r.dataset.ai));
+    document.getElementById("windToast").classList.toggle("on", state.over === "wind");
+    document.getElementById("timerToast").classList.toggle("on", state.over === "timer" && state.page !== "controls");
+    const sh = document.getElementById("sheet"); sh.classList.toggle("on", !!state.open);
+    sh.querySelectorAll("[data-sheet]").forEach(c => c.style.display = c.dataset.sheet === state.open ? "flex" : "none");
+    drawAll(); drawRoom();
+  }
+  document.addEventListener("click", e => {
+    if (e.target.closest("[data-attn]")) { if (attn.length === 1 && attn[0].go) { state.page = attn[0].go; state.open = null; } else state.open = attn.length === 1 ? attn[0].open : "attn"; render(); return; }
+    const u = e.target.closest("[data-set] button,#fonts button,[data-place],[data-calm]");
+    if (u) {
+      if (u.closest('[data-set="place"]')) state.place = u.dataset.v;
+      else if (u.closest('[data-set="mode"]')) state.mode = u.dataset.v;
+      else if (u.dataset.f) state.font = u.dataset.f;
+      else if (u.dataset.place) { state.place = u.dataset.place; state.page = "home"; }
+      else if (u.dataset.calm) state.calm = u.dataset.calm === "1";
+      render(); return;
+    }
+    const t = e.target.closest("[data-page],[data-go],[data-s],[data-o],[data-pic],[data-mode],[data-open],.x,[data-range] button,.rd");
+    if (!t) return;
+    if (t.matches(".x")) state.open = null;
+    else if (t.closest("[data-range]")) { const seg = t.closest("[data-range]"); seg.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === t)));
+      if (seg.dataset.range === "climate") climateHours = +t.dataset.r; else airHours = +t.dataset.r; }
+    else if (t.matches(".rd")) { airKey = t.dataset.k; document.querySelectorAll(".rd").forEach(x => x.setAttribute("aria-pressed", String(x === t))); }
+    else if (t.dataset.open) state.open = t.dataset.open;
+    else if (t.dataset.o) state.over = t.dataset.o;
+    else if (t.dataset.pic) state.pic = t.dataset.pic;
+    else if (t.dataset.mode) state.mode = t.dataset.mode;
+    else {
+      const page = t.dataset.page || t.dataset.go || (t.closest("[data-sub]") && t.closest("[data-sub]").dataset.sub);
+      if (page) { state.page = page; state.open = null; if (t.dataset.s) state.sub[page] = t.dataset.s; }
+    }
+    render();
+  });
+  const q = new URLSearchParams(location.search);
+  if (document.getElementById("p-" + q.get("page"))) state.page = q.get("page");
+  if (q.get("place") === "near") state.place = "near";
+  if (q.get("calm") === "1") state.calm = true;
+  if (["system", "serif"].includes(q.get("font"))) state.font = q.get("font");
+  if (q.get("sub") && state.sub[state.page]) state.sub[state.page] = q.get("sub");
+  if (q.get("mode") === "day") state.mode = "day";
+  if (q.get("pic") === "photo") state.pic = "photo";
+  if (["weather", "wind", "timer"].includes(q.get("over"))) state.over = q.get("over");
+  if (["warnings", "power", "dish", "attn"].includes(q.get("open"))) state.open = q.get("open");
+  if (q.get("layer") === "plants") { layer = "plants"; document.querySelectorAll("#layers button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.l === "plants"))); }
+  render();
+</script>
+</body>
+</html>
