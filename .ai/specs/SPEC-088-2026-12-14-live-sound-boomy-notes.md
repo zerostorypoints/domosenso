@@ -284,3 +284,25 @@ grid is the track's top three notes over its sixteenths (by the player's positio
 cell as strong as the note stood out there. A new track (title, artist) starts it over. The view is
 available only with live bass while something plays. live-sound's evening and week ranking (the
 sensor) stays as it is, for Home Assistant and a later view; the card reads only its `board`.
+
+## Amendment 3 (2026-12-14): steady on the screen
+
+Seen on the screen with music, after Amendments 1-2, and asked by the owner:
+
+- **No flicker** ("it blinks on and off all the time"). A note starts booming at 3 dB over its
+  neighbours as a local peak, and stops only under 2 dB. Music, a booming note and the leader each hold
+  3 s after they lapse, and a new leader must stand 1 dB higher than the one shown. On the wheel a
+  note's orange fades in and out over 0.4 s.
+- **Three at most.** A tonal bass lit a dozen notes, and their names crowded the wheel. Only the three
+  strongest booming notes are orange and named; the others stay grey spokes.
+- **Labels** stand just past their spoke's end. The spokes stop 58 px short of the ring, so a name stays
+  inside it.
+- **The track's grid** shows every part: unplayed parts are drawn faintly, so the track's length reads.
+- **The quiet floor is kept.** A page loaded while music played took the music for the room's quiet and
+  said "Listening for the bass". The card now keeps each board's floor in the browser's storage, keyed by
+  the board's MAC, stored at most every 10 s. On a load the stored floor is raised by the time since (3 dB
+  an hour, as it rises live). Without storage, or with a broken store, the floor is learnt per page as
+  before.
+
+Not changed: live-sound's evening and week ranking (the sensor). The card reads only its `board`; the
+ranking is for Home Assistant and a later view.
