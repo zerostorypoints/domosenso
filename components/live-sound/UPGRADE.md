@@ -1,5 +1,16 @@
 # live-sound upgrade notes
 
+## Unreleased: the analysis service, tempo and beat (SPEC-085)
+
+- **Optional, additive.** Without the input `analysis` nothing changes. With it: rerun
+  `sudo ANALYSIS=1 ./install.sh` on the screen host (installs `python3-numpy` and the
+  `live-sound-analysis` unit), start the service once, set `screen_host` and render: the package
+  `packages/live_sound.yaml` adds `sensor.live_sound_tempo`.
+- **The relay** gains `/publish` (loopback only; derived frame types 16–31, never a board's) and
+  `/health` keys `publishers` and `refused`. A relay updated without the analysis behaves as before.
+- **The client** decodes types 16–31 and gains `rhythm()`; `status()` still counts the boards'
+  frames only. Old cards ignore type 16.
+
 ## Unreleased: 0.1.0 — gateway, relay and browser client
 
 New component (SPEC-084). The gateway firmware: ESP-NOW in, binary records out on USB-Serial-JTAG,

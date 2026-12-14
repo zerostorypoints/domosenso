@@ -68,3 +68,19 @@ test('Genres comes after Listening, and only with genre hours to show', () => {
   assert.ok(!availableViews({ playing: false, genres: false }, all).includes('genres'));
   assert.ok(!availableViews({ playing: false, genres: true }, { ...all, genres: false }).includes('genres'));
 });
+
+test('Rhythm comes after Sound and before Listening, only while music plays and the tracker was locked lately', () => {
+  assert.equal(VIEWS.indexOf('rhythm'), VIEWS.indexOf('sound') + 1);
+  assert.equal(VIEWS.indexOf('listening'), VIEWS.indexOf('rhythm') + 1);
+  assert.deepEqual(availableViews({ playing: true, rhythm: true }, all), ['now_playing', 'lyrics', 'room', 'sound', 'rhythm', 'listening']);
+  assert.ok(!availableViews({ playing: false, rhythm: true }, all).includes('rhythm'), 'nothing plays');
+  assert.ok(!availableViews({ playing: true, rhythm: false }, all).includes('rhythm'), 'no lock in the last 10 s');
+  assert.ok(!availableViews({ playing: true }, all).includes('rhythm'), 'no live feed');
+  assert.ok(!availableViews({ playing: true, rhythm: true }, { ...all, rhythm: false }).includes('rhythm'), 'its switch off');
+});
+
+test('Rhythm is never in the idle round', () => {
+  const avail = ['now_playing', 'room', 'rhythm', 'listening'];
+  assert.deepEqual(idleRotation({ rotation: false, chosen: 'rhythm', playing: false, available: avail }),
+    { rotation: true, available: ['now_playing', 'room', 'listening'] });
+});

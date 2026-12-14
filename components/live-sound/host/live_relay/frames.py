@@ -4,6 +4,9 @@ from dataclasses import dataclass
 
 HEADER = 19
 SIZES = {1: 66, 2: 439, 3: 35, 4: 41}
+# Derived types (SPEC-085 §2): frames a host analysis publishes on /publish, never a board's.
+# The relay checks only the header; each derived type's readers check its own length.
+DERIVED = range(16, 32)
 V0_SIZE = 45
 INT32_MIN = -(2 ** 31)
 INT32_MAX = 2 ** 31 - 1
@@ -29,11 +32,20 @@ def _v1(type_: int, flags: int, seq: int, grid: int, send_tsf: int, body: bytes)
     return b"DS" + struct.pack("<BBBHqI", 1, type_, flags, seq, grid, send_tsf) + body
 
 
-def parse(payload: bytes) -> "Frame | None":
+def parse(payload: bytes, derived: bool = False) -> "Frame | None":
     """None for anything the relay must ignore: bad magic, unknown version or type, too short.
 
     A payload longer than its type's size is accepted (SPEC-084 section 1: new fields go at the end).
+    `derived`: parse a /publish frame instead: only types 16-31, header of 19 B, any body. A board's
+    path never accepts a derived type, and /publish never a board's (SPEC-085 §2).
     """
+    if derived:
+        if len(payload) < HEADER or payload[:2] != b"DS" or payload[2] != 1:
+            return None
+        _, type_, flags, seq, grid, send_tsf = struct.unpack_from("<BBBHqI", payload, 2)
+        if type_ not in DERIVED:
+            return None
+        return Frame(1, type_, flags, seq, grid, send_tsf, bytes(payload[HEADER:]), bytes(payload))
     if len(payload) < 3 or payload[:2] != b"DS":
         return None
     version = payload[2]

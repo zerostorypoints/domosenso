@@ -4270,7 +4270,22 @@ test("host: a second setConfig with another map keeps the plan and writes nothin
 
 test("host: the card class names the keys a host may set", () => {
   assert.deepEqual(customElements.get("floorplan-card").soundKeys, ["sound_map", "sound_octave", "sound_live", "theme", "sound_colors",
-    "sound_modes_look", "sound_modes_height", "sound_modes_fmax", "legend"]);
+    "sound_modes_look", "sound_modes_height", "sound_modes_fmax", "sound_modes_beat", "display_lag_ms", "legend"]);
+});
+
+test("modes: the beat pulse reads the feed's rhythm, off by default (SPEC-085 §8)", () => {
+  const card = document.createElement("floorplan-card");
+  card.setConfig({ sound_map: "modes" });
+  assert.equal(card._modesOptions().beat, false);
+  card.setConfig({ sound_map: "modes", sound_modes_beat: true, display_lag_ms: 40 });
+  assert.equal(card._modesOptions().beat, true);
+  assert.equal(card._modesOptions().lagMs, 40);
+  card.live_source = { status: () => "live", latest: () => null,
+    rhythm: () => ({ state: "locked", bpm: 120, periodMs: 500, nextBeatAt: 1000, beatIndex: 4 }) };
+  assert.ok(Math.abs(card._modesBeat(500, 0, false) - 0.08) < 1e-9);
+  assert.equal(card._modesBeat(500, 0, true), 0);
+  card.live_source = { status: () => "live", latest: () => null };   // a relay without the analysis
+  assert.equal(card._modesBeat(500, 0, false), 0);
 });
 
 // ---- Amendment 11: the Live map -------------------------------------------------------------------
@@ -4478,7 +4493,7 @@ test("modes: an unknown look paints relief, water without WebGL too; fmax 400 is
   card.setConfig({ ...card._given, sound_modes_fmax: 50 });
   assert.equal(card._modesOptions().fMax, 100);
   card.setConfig({ ...card._given, sound_modes_fmax: undefined, sound_modes_height: undefined });
-  assert.deepEqual(card._modesOptions(), { look: "water", fMax: 250, height: 1 });
+  assert.deepEqual(card._modesOptions(), { look: "water", fMax: 250, height: 1, beat: false, lagMs: 0 });
   card.remove();
 });
 

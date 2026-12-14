@@ -6,3 +6,6 @@ boards:
   - {name: Living room, mac: "aa:bb:cc:dd:ee:10"}
   - {name: Kids room, mac: "aa:bb:cc:dd:ee:11"}
 relay_port: 8124
+# SPEC-085: the analysis service on the screen's PC (tempo and beat) and Home Assistant's tempo sensor.
+analysis: true
+screen_host: screen-host.local

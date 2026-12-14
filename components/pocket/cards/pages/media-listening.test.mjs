@@ -473,6 +473,18 @@ test("Genres: a chip after Listening when the screen lists the view; it sets the
   assert.deepEqual(ctx.raw.calls.at(-2), ["input_select", "select_option", { entity_id: `input_select.${P}_view`, option: "Genres" }]);
 });
 
+test("Rhythm: a chip after Sound when the screen lists the view; it sets the view to Rhythm (SPEC-085)", () => {
+  const states = soundStates();
+  states[`sensor.${P}_screen_content`].attributes.views = ["now_playing", "room", "sound", "rhythm", "listening", "sound_map"];
+  states[`input_boolean.${P}_view_rhythm`] = st("on");
+  const ctx = ctxWith({ changes: states });
+  const el = mount(ctx);
+  assert.deepEqual(texts(el, ".screen .chip"), ["Now playing", "Room", "Sound", "Rhythm", "Listening", "Sound map"]);
+  el.querySelectorAll(".screen .chip")[3].click();
+  assert.deepEqual(ctx.raw.calls.at(-2), ["input_select", "select_option", { entity_id: `input_select.${P}_view`, option: "Rhythm" }]);
+  assert.ok(shownRows(sheetOf(ctxWith({ changes: states }))).includes("Rhythm"), "its switch in Screen settings");
+});
+
 test("Sound map: Screen settings gain the view's switch, the map and Live; the octave only on Band", () => {
   let sheet = sheetOf(ctxWith({ changes: soundStates() }));
   let rows = shownRows(sheet);

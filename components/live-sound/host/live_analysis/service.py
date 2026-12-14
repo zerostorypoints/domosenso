@@ -1,0 +1,103 @@
+"""The analysis service (SPEC-085 §1): /live in, derived frames out on /publish, /analysis for HA."""
+import asyncio
+import json
+import logging
+import time
+from http import HTTPStatus
+
+from websockets.asyncio.client import connect
+from websockets.asyncio.server import serve as ws_serve
+from websockets.datastructures import Headers
+from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidURI
+from websockets.http11 import Response
+
+from .feed import SOURCE, decode
+from .tempo import TempoTracker
+
+log = logging.getLogger("live_analysis")
+SOURCE_BYTES = bytes(int(x, 16) for x in SOURCE.split(":"))
+RETRY_MAX_S = 8.0
+
+
+class Analysis:
+    """The modules behind one interface: each takes messages and ticks, and returns frames."""
+
+    def __init__(self, rhythm_board: "str | None" = None, clock=time.monotonic) -> None:
+        self.clock = clock
+        self.tempo = TempoTracker(rhythm_board)
+        self.updated_s = None
+
+    def on_bytes(self, data: bytes) -> "list[bytes]":
+        msg = decode(data)
+        if msg is None or msg.mac == SOURCE:   # our own frames come back on /live: skip them
+            return []
+        out = self.tempo.on_message(msg, self.clock())
+        if out:
+            self.updated_s = self.clock()
+        return out
+
+    def tick(self) -> "list[bytes]":
+        return self.tempo.tick(self.clock())
+
+    def results(self) -> dict:
+        tempo = self.tempo.results()
+        tempo["age_ms"] = None if self.updated_s is None else round((self.clock() - self.updated_s) * 1000)
+        return {"tempo": tempo}
+
+
+def _ws_url(relay: str, path: str) -> str:
+    base = relay.rstrip("/")
+    if base.startswith("http"):
+        base = "ws" + base[4:]
+    return base + path
+
+
+async def run_feed(relay: str, analysis: Analysis) -> None:
+    """Read /live, publish what the modules return; reconnect with back-off 0.5 → 8 s."""
+    delay = 0.5
+    while True:
+        try:
+            async with connect(_ws_url(relay, "/live"), compression=None, max_queue=64) as live, \
+                    connect(_ws_url(relay, "/publish"), compression=None) as pub:
+                log.info("connected to %s", relay)
+                delay = 0.5
+
+                async def ticker():
+                    while True:
+                        await asyncio.sleep(1.0)
+                        for frame in analysis.tick():
+                            await pub.send(SOURCE_BYTES + frame)
+
+                tick_task = asyncio.create_task(ticker())
+                try:
+                    async for data in live:
+                        if isinstance(data, bytes):
+                            for frame in analysis.on_bytes(data):
+                                await pub.send(SOURCE_BYTES + frame)
+                finally:
+                    tick_task.cancel()
+        except (OSError, ConnectionClosed, InvalidHandshake, InvalidURI) as e:
+            log.warning("relay %s: %s; again in %.1f s", relay, e, delay)
+        await asyncio.sleep(delay)
+        delay = min(RETRY_MAX_S, delay * 2)
+
+
+def _response(status: HTTPStatus, body: bytes, content_type: str) -> Response:
+    headers = Headers([("Content-Type", content_type), ("Content-Length", str(len(body))),
+                       ("Cache-Control", "no-cache"), ("Connection", "close"),
+                       ("Access-Control-Allow-Origin", "*")])
+    return Response(status.value, status.phrase, headers, body)
+
+
+async def serve_results(host: str, port: int, analysis: Analysis):
+    """/analysis: the newest value of each analysis as JSON (SPEC-085 §1)."""
+
+    def process_request(connection, request):
+        if request.path.split("?", 1)[0] == "/analysis":
+            return _response(HTTPStatus.OK, json.dumps(analysis.results()).encode(), "application/json")
+        return _response(HTTPStatus.NOT_FOUND, b"not found\n", "text/plain")
+
+    async def handler(ws):   # never reached: every request is answered over HTTP
+        await ws.close()
+
+    return await ws_serve(handler, host, port, process_request=process_request)

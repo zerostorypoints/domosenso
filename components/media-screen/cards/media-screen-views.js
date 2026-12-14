@@ -1,6 +1,7 @@
 // The media screen's views beside now playing (SPEC-067, prototype): Room (the level now, the last
 // evenings, this week's hearing allowance), Lyrics (time-synced lines), Sound (format, dynamics now,
-// level), Listening (this week's hours per source, each in its own colour, quality share), Genres (this
+// level), Rhythm (the tempo and the bar as a wheel, from the live feed's tempo tracker, SPEC-085),
+// Listening (this week's hours per source, each in its own colour, quality share), Genres (this
 // week's hours per genre) and Vinyl (the side
 // timer on a groove spiral). Each view is one calm instrument for 3 m, in the colours of the current
 // colour scheme; media-screen-deck.js shows one at a time. The now playing card is not touched.
@@ -12,6 +13,7 @@ import { codecWord, bitDepth, isLossy } from "./lib/format.js";
 import { sourceColour } from "./lib/accents.js";
 import { SmoothBands } from "./lib/window.js";
 import { genreTotals, genreShelf } from "./lib/genres.js";
+import { BEATS, OnsetRing, RhythmWatch, barPhase, litTick, pickBoard, timed, trusted } from "./lib/rhythm.js";
 import { createT } from "./lib/i18n.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
@@ -181,6 +183,19 @@ export function viewStyle(g) {
 .modes-panel .hz { position: relative; height: ${s(34)}px; font-size: ${s(28)}px; color: var(--ink3); margin-top: ${s(6)}px; }
 .modes-panel .hz span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
 .modes-panel .hz span:first-child { transform: none; } .modes-panel .hz span:last-child { transform: translateX(-100%); }
+/* rhythm (SPEC-085 §7): the tempo on the left, the bar as a wheel on the right. Every slot is fixed: the
+   number keeps its box whatever its width or state (searching dims it, no music shows a dash), the bar
+   under it its length */
+.rhythm .tempo { position: absolute; left: ${s(96)}px; top: ${s(132)}px; width: ${s(640)}px; }
+.rhythm .bpm { white-space: nowrap; }
+.rhythm .bpm .v { display: inline-block; width: ${s(380)}px; text-align: right; font-size: ${s(200)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; }
+.rhythm .bpm small { font-size: ${s(60)}px; color: var(--ink3); margin-left: ${s(14)}px; }
+.rhythm .conf { margin-top: ${s(56)}px; width: ${s(520)}px; height: ${s(16)}px; border-radius: ${s(8)}px; overflow: hidden;
+  background: color-mix(in srgb, var(--ink3) 18%, transparent); }
+.rhythm .conf b { display: block; height: 100%; width: 0; background: var(--ink3); }
+.rhythm .tempo.searching .v { color: var(--ink3); }
+.rhythm .tempo.locked .conf b, .rhythm .tempo.held .conf b { background: var(--tint); }
+.rhythm .wheel { position: absolute; left: ${s(1012)}px; top: ${s(80)}px; width: ${s(560)}px; height: ${s(560)}px; }
 @media (prefers-reduced-motion: reduce) { .view, .lyrics .cur { transition: none; } }
 `;
 }
@@ -641,5 +656,96 @@ export class SoundMapView extends View {
       const h = Math.max(s(3), H * Math.max(0, Math.min(1, (db - top + 40) / 40)));
       x.fillRect(k * (w + gap), H - h, w, h);
     });
+  }
+}
+
+/** Rhythm (SPEC-085 §7): the tempo the live feed's tracker holds, large on the left with one bar of
+ * its confidence; on the right the rhythm wheel, one bar of four beats: a hand turns once per bar with
+ * the predicted beats, the tick it passes lights in the accent for 120 ms (at most three a second), and
+ * the onsets of the last four bars sit as dots at their place in the bar, bass inside, treble outside,
+ * larger when stronger, fading with age. A steady groove draws a still figure. Reduced motion: no hand,
+ * no flashes; the dots stay. The deck shows it only while the tracker is locked or held (lib/rhythm.js). */
+export class RhythmView extends View {
+  constructor(deck) {
+    super(deck, "rhythm");
+    this.el.innerHTML = `<div class="tempo none"><div class="bpm"><span class="v">—</span><small>BPM</small></div><div class="conf"><b></b></div></div>
+      <canvas class="wheel"></canvas>`;
+    this.$ = (q) => this.el.querySelector(q);
+    this.onsets = new OnsetRing(); this.watch = new RhythmWatch();
+    // what the last frame drew, for the tests (the canvas draws nothing without a 2D context)
+    this.drawn = { state: "none", hand: null, lit: -1, dots: 0 };
+  }
+  get lagMs() { const v = Number(this.deck._cfg?.display_lag_ms); return Number.isFinite(v) ? v : 0; }
+  get reducedMotion() { return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true; }
+  update() {
+    this.el.setAttribute("aria-label", this.t("card.views.rhythm.name"));
+  }
+  /** The left column for one rhythm: the classes and the text change, never a slot. */
+  show(r) {
+    const state = r && ["searching", "locked", "held"].includes(r.state) ? r.state : "none";
+    const tempo = this.$(".tempo");
+    if (!tempo.classList.contains(state)) {
+      tempo.classList.remove("none", "searching", "locked", "held"); tempo.classList.add(state);
+    }
+    const bpm = Number(r?.bpm);
+    const text = state !== "none" && bpm > 0 ? String(Math.round(bpm)) : "—";
+    const v = this.$(".bpm .v");
+    if (v.textContent !== text) v.textContent = text;
+    const conf = state === "none" ? 0 : Math.max(0, Math.min(1, Number(r?.confidence) || 0));
+    const width = `${Math.round(conf * 100)}%`;
+    const b = this.$(".conf b");
+    if (b.style.width !== width) b.style.width = width;
+    return state;
+  }
+  frame(dt, now = performance.now()) {
+    const feed = this.deck._feed;
+    let r = null;
+    try { r = feed?.rhythm?.() ?? null; } catch { r = null; }
+    this.watch.note(r, now);
+    const state = this.show(r);
+    // the onsets of the board the tracker follows (or the loudest), each frame taken once
+    const mac = feed ? pickBoard(feed, r, this.deck._rhythmBoards?.() ?? []) : null;
+    if (mac) { let f = null; try { f = feed.latest(mac, 1); } catch { f = null; } if (f) this.onsets.feed(mac, f, now); }
+    this.onsets.prune(now);
+    // the shown time: a screen that shows late draws each beat display_lag_ms early
+    const t = now + this.lagMs, still = this.reducedMotion;
+    const beat = state !== "none" && timed(r);
+    const dots = beat ? this.onsets.dots(r, now) : [];
+    const hand = beat && trusted(r) && !still ? barPhase(r, t) : null;
+    const lit = beat && !still ? litTick(r, t) : -1;
+    this.drawn = { state, hand, lit, dots: dots.length };
+    this._draw(state, dots, hand, lit);
+  }
+  _draw(state, dots, hand, lit) {
+    const s = this.s, D = s(560), cv = this.$(".wheel");
+    if (cv.width !== D) { cv.width = D; cv.height = D; }
+    const x = cv.getContext?.("2d"); if (!x) return;
+    const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
+    const c = D / 2, R = D / 2 - s(12), rings = [0.42, 0.62, 0.82].map((k) => R * k);
+    const angle = (phase) => -Math.PI / 2 + phase * Math.PI * 2;
+    x.clearRect(0, 0, D, D);
+    // the rings (bass, middle, treble) and the bar's circle, faint: the frame the dots sit in
+    x.strokeStyle = col("--ink3"); x.lineWidth = 1;
+    for (const r of rings) { x.globalAlpha = 0.18; x.beginPath(); x.arc(c, c, r, 0, Math.PI * 2); x.stroke(); }
+    x.globalAlpha = 0.35; x.lineWidth = s(2); x.beginPath(); x.arc(c, c, R, 0, Math.PI * 2); x.stroke();
+    // the onsets: one dot each at its place in the bar, larger when stronger, fading with age
+    x.fillStyle = col("--ink2");
+    for (const d of dots) {
+      const a = angle(d.phase), r = rings[d.ring];
+      x.globalAlpha = Math.max(0, Math.min(1, d.fade)) * 0.85;
+      x.beginPath(); x.arc(c + r * Math.cos(a), c + r * Math.sin(a), s(4) + s(10) * d.size, 0, Math.PI * 2); x.fill();
+    }
+    // the four beat ticks; the one the hand just passed in the accent (held: the last lock, dimmer)
+    for (let k = 0; k < BEATS; k++) {
+      const a = angle(k / BEATS), on = k === lit;
+      x.globalAlpha = on ? (state === "held" ? 0.6 : 1) : 0.6;
+      x.strokeStyle = on ? col("--tint") : col("--ink3"); x.lineWidth = on ? s(12) : s(6); x.lineCap = "round";
+      x.beginPath(); x.moveTo(c + (R - s(30)) * Math.cos(a), c + (R - s(30)) * Math.sin(a));
+      x.lineTo(c + (R + s(6)) * Math.cos(a), c + (R + s(6)) * Math.sin(a)); x.stroke();
+    }
+    if (hand === null) return;
+    const a = angle(hand);
+    x.globalAlpha = state === "held" ? 0.5 : 0.9; x.strokeStyle = col("--ink2"); x.lineWidth = s(4); x.lineCap = "round";
+    x.beginPath(); x.moveTo(c, c); x.lineTo(c + (R - s(18)) * Math.cos(a), c + (R - s(18)) * Math.sin(a)); x.stroke();
   }
 }

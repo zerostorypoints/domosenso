@@ -3,7 +3,7 @@
 // Plain ES module; the worker is started from a Blob of worker.js's text because a page cannot
 // start a cross-origin worker.
 
-import { Latest, StepGrouper, decayEvent, decodeMessage } from "./live-core.js";
+import { ANALYSIS_SOURCE, Latest, RHYTHM, StepGrouper, decayEvent, decodeMessage, rhythmAt } from "./live-core.js";
 
 const epochNow = () => performance.timeOrigin + performance.now();
 
@@ -15,7 +15,12 @@ const epochNow = () => performance.timeOrigin + performance.now();
  * @returns {Promise<{latest(mac: string, type?: number): object|null,
  *   status(): "live"|"stale"|"down",
  *   subscribe(type: 2|3, cb: (grid: bigint, frames: Map<string, DataView>) => void): () => void,
- *   onDecay(cb: (msg: object) => void): () => void, close(): void}>}
+ *   onDecay(cb: (msg: object) => void): () => void,
+ *   rhythm(): null|{bpm: number, confidence: number, state: string, periodMs: number,
+ *     nextBeatAt: number|null, beatIndex: number, ageMs: number},
+ *   close(): void}>}
+ *   rhythm(): the analysis service's tempo and next beat (SPEC-085 §6); nextBeatAt in
+ *   performance.now() time, beatIndex the index of that beat.
  */
 export async function openLiveFeed(baseUrl) {
   const base = baseUrl.replace(/\/+$/, "");
@@ -84,6 +89,7 @@ export async function openLiveFeed(baseUrl) {
       return sub(subs[type], cb);
     },
     onDecay: (cb) => sub(decay, cb),
+    rhythm: () => rhythmAt(latest.entry(ANALYSIS_SOURCE, RHYTHM), epochNow(), performance.timeOrigin),
     close() {
       closed = true;
       clearTimeout(retryTimer);

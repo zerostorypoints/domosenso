@@ -1,15 +1,16 @@
 // Which view shows (SPEC-067): the views in their fixed order, which are available now, and the
 // choice with or without rotation.
 
-export const VIEWS = ['now_playing', 'lyrics', 'room', 'sound', 'listening', 'genres', 'sound_map', 'vinyl'];
+export const VIEWS = ['now_playing', 'lyrics', 'room', 'sound', 'rhythm', 'listening', 'genres', 'sound_map', 'vinyl'];
 
-/** The views that are on and have something to show. ctx: {playing, vinyl, soundMap, genres}. Lyrics show while
+/** The views that are on and have something to show. ctx: {playing, vinyl, soundMap, genres, rhythm}. Lyrics show while
  * music plays, also to say that none were found; the Sound map always, when the screen can draw it
- * (SPEC-067 Amendment 2: the floor plan card with its host keys); Genres with genre hours to show. */
+ * (SPEC-067 Amendment 2: the floor plan card with its host keys); Genres with genre hours to show;
+ * Rhythm (SPEC-085) while music plays and the live feed's tracker was locked or held in the last 10 s. */
 export function availableViews(ctx, enabled) {
   const has = {
     now_playing: true, lyrics: ctx.playing, room: true,
-    sound: ctx.playing, listening: true, genres: ctx.genres === true, sound_map: ctx.soundMap === true, vinyl: ctx.vinyl,
+    sound: ctx.playing, rhythm: ctx.playing === true && ctx.rhythm === true, listening: true, genres: ctx.genres === true, sound_map: ctx.soundMap === true, vinyl: ctx.vinyl,
   };
   return VIEWS.filter((v) => enabled[v] !== false && has[v]);
 }
@@ -39,8 +40,9 @@ export function stepView(available, current, dir) {
 
 /** What rotates (the owner, 2026-12-13): with nothing playing, the clock and the statistics take turns
  * even with the rotation helper off. The Sound map stays out of that idle round (live sound, and it
- * keeps every board at the fast rate), unless rotation is on or it was chosen by hand. */
+ * keeps every board at the fast rate), unless rotation is on or it was chosen by hand. Rhythm is never
+ * in it (SPEC-085: it needs music; availability already says so). */
 export function idleRotation({ rotation, chosen, playing, available }) {
   if (playing || rotation || chosen === 'sound_map') return { rotation, available };
-  return { rotation: true, available: available.filter((v) => v !== 'sound_map') };
+  return { rotation: true, available: available.filter((v) => v !== 'sound_map' && v !== 'rhythm') };
 }

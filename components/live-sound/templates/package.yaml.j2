@@ -1,0 +1,27 @@
+[#
+  live-sound's Home Assistant package (SPEC-085 §5): only with the input `analysis`; without it this
+  renders empty and no file is written. Home Assistant reads the analysis service's /analysis on the
+  screen host every 10 s; it never sees the beat (the cards read that from the relay).
+  Double square brackets are the renderer's; {{ }} stay for Home Assistant.
+#]
+[%- if inputs.analysis | default(false) -%]
+[%- if not inputs.screen_host is defined or not inputs.screen_host -%][[ fail('live-sound: analysis needs screen_host (the address Home Assistant reads /analysis from)') ]][%- endif -%]
+[%- for bad in ['"', '$', '`', '\\', '/', ' ', ':'] if bad in (inputs.screen_host | string) -%][[ fail('live-sound: screen_host is a host name or address, without scheme, port or path') ]][%- endfor -%]
+# The music's tempo from live-sound's analysis service on the screen host (SPEC-085).
+rest:
+  - resource: "http://[[ inputs.screen_host ]]:[[ inputs.analysis_port | default(8125) ]]/analysis"
+    scan_interval: 10
+    timeout: 5
+    sensor:
+      - name: Live sound tempo
+        unique_id: live_sound_tempo
+        icon: mdi:metronome
+        unit_of_measurement: BPM
+        state_class: measurement
+        # unknown unless the tracker holds a lock: a searching guess is not a tempo
+        value_template: >-
+          {% set t = value_json.tempo | default({}) %}
+          {{ (t.bpm | float(0)) | round(0) | int if t.state in ['locked', 'held'] and t.bpm is not none else none }}
+        json_attributes_path: "$.tempo"
+        json_attributes: [component, confidence, state, board]
+[% endif %]
