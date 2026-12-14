@@ -115,6 +115,26 @@ class AudioSpectrumComponent : public Component {
   // The one place a live frame of any type leaves; false when ESP-NOW is not ready or
   // refused it.
   bool live_send_(const uint8_t *data, size_t len);
+  // The TSF time for a live frame's header. Its wait on the Wi-Fi driver, like esp_now_send's, is
+  // left out of Spectrum load (radio_wait_us_).
+  uint32_t live_tsf_();
+
+  // Per-stage time (cpu-load-analysis F0): the worker's cycle counts per stage, logged once a minute
+  // in us/s. Two cycle reads per stage and hop or chunk, never per sample.
+  enum Stage : uint8_t {
+    STAGE_DEC,     // decimator and its ring
+    STAGE_ENV,     // octave envelopes, the sink and the decay detector
+    STAGE_LEV,     // levels (A, C, K)
+    STAGE_FFT,     // main window (int16 to float), FFT, bit reversal, power
+    STAGE_BANDS,   // main band sums
+    STAGE_FFT2,    // fine window from the ring, FFT, bit reversal
+    STAGE_BANDS2,  // fine power, hum, fine band sums
+    STAGE_ONS,     // onsets: 4 x FFT 512 and flux
+    STAGE_FRAMES,  // types 1-4: encode, TSF reads, ESP-NOW sends, the decays' and levels' bookkeeping
+    STAGE_TOTAL,   // the worker's timed windows, radio waits included
+    STAGES
+  };
+  uint32_t lap_(Stage stage, uint32_t since);
 
   microphone::MicrophoneSource *microphone_source_{nullptr};
   text_sensor::TextSensor *spectrum_sensor_{nullptr};
@@ -184,6 +204,8 @@ class AudioSpectrumComponent : public Component {
   uint8_t bass_frame_[bands::LIVE_TYPE2]{};
   double fine_ms_[bands::NUM_BANDS]{};
   uint64_t feed_us_{0};           // the decimator's and the envelopes' time since the last frame
+  uint64_t radio_wait_us_{0};     // this frame's TSF and ESP-NOW waits, out of Spectrum load
+  uint64_t stage_work_[STAGES]{};  // the worker's cycles per stage since its last frame
 
   // Blind decay (type 3), the worker's own; PSRAM. Runs with a gateway or a reverberation sensor,
   // the octaves of range_ (octaves only, no per-bin decays). decay_out_: the events on their way to
@@ -235,6 +257,7 @@ class AudioSpectrumComponent : public Component {
   uint32_t fast_frames_{0};
   uint32_t slow_frames_{0};
   uint64_t busy_us_{0};
+  uint64_t stage_cycles_[STAGES]{};  // since the last slow publish
   int64_t latest_grid_{-1};       // the newest frame's grid index, -1 without a clock
   bands::OnsetPeaks onset_peaks_;
   // Spectrum fine's period (fine thirds and 48 kHz thirds apart) and the octaves' fine thirds.
