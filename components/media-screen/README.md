@@ -96,9 +96,9 @@ default none). Their switches are `input_boolean.<prefix>_view_mood` and `_view_
 off** (turn them on on the settings page). A view with nothing to show says why in one line.
 
 **Mood** (after Rhythm): an aura in the 560 px slot, its colour from the album's genre and its light,
-saturation and movement from the room's measured energy; on the left the title and the genre in large
-type. What each source adds: the **genre** gives the hue (the table below, the first genre that
-matches, neutral grey-warm without one or until the genre lookup has answered for the playing album);
+saturation and movement from the room's measured energy; on the left the genre family's name in large
+type, the album's first genre small under it and one bar of the energy. What each source adds: the
+**genre** gives the hue (the table below, the first genre that matches, neutral grey-warm without one or until the genre lookup has answered for the playing album);
 the **room energy** gives light, saturation and movement (a beat pulse of 2 % + 4 % of the energy,
 a slow breath, none with reduced motion); the **brightness** of the sound gives the aura's edge
 (a dark, bass-heavy sound is a soft cloud, a bright one has a firm edge). Without a measured energy

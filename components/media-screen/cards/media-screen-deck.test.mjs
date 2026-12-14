@@ -1003,7 +1003,9 @@ test("rhythm: a feed without rhythm() (an older relay) never fills the view", as
 import { moodColour } from "./lib/mood.js";
 const GENRE = (album = "Kind of Blue", genres = ["jazz", "modal jazz"]) => st(genres[0] ?? "unknown", { genres, album });
 
+// The mood views' switch exists only when the package renders them (mood_views on).
 async function moodDeck(over = {}, cfg = {}) {
+  over = { "input_boolean.ms_view_mood": st("on"), ...over };
   const el = document.createElement("media-screen-deck");
   el.setConfig({ ...CONFIG, ...cfg });
   document.body.appendChild(el);
@@ -1062,6 +1064,37 @@ test("mood: nothing playing, it says so (the idle round takes the screen)", asyn
 test("mood: the option Mood and its switch", async () => {
   const el = await moodDeck({ "input_select.ms_view": st("Mood"), "sensor.ms_genre": GENRE(), "input_boolean.ms_view_mood": st("off") });
   assert.deepEqual(shown(el), [], "switched off: now playing");
+  el.remove();
+});
+
+test("mood: mood_views off (no switch rendered) offers no Mood, even with the genre sensor", async () => {
+  const el = document.createElement("media-screen-deck");
+  el.setConfig({ ...CONFIG, energy_sensor: "sensor.energy" });
+  document.body.appendChild(el);
+  const over = { "input_select.ms_view": st("Mood"), "sensor.ms_genre": GENRE(), "sensor.energy": st("60") };
+  el.hass = hass(over);
+  await wait(60);
+  el.hass = hass(over);
+  assert.equal(el._views.mood, undefined);
+  assert.deepEqual(shown(el), [], "now playing");
+  el.remove();
+});
+
+test("mood: a quiet passage keeps the track's last energy; a new track starts over", async () => {
+  const cfg = { energy_sensor: "sensor.energy" };
+  const base = { "input_select.ms_view": st("Mood"), "sensor.ms_genre": GENRE() };
+  const el = await moodDeck({ ...base, "sensor.energy": st("80", { brightness: 0.25 }) }, cfg);
+  const lit = moodColour({ genres: ["jazz", "modal jazz"], energy: 0.8, brightness: 0.25 });
+  assert.equal(q(el, ".mood").style.getPropertyValue("--mood"), lit.css);
+  el.hass = hass({ ...base, "sensor.energy": st("unknown") });
+  await wait(20);
+  assert.equal(q(el, ".mood").style.getPropertyValue("--mood"), lit.css, "silence does not brighten it");
+  assert.equal(q(el, ".mood").style.getPropertyValue("--blur"), `${lit.blurPx}px`);
+  const next = { ...base, "sensor.energy": st("unknown"),
+    "media_player.lr": st("playing", { media_title: "Freddie Freeloader", media_artist: "Miles Davis", media_album_name: "Kind of Blue" }) };
+  el.hass = hass(next);
+  await wait(20);
+  assert.equal(q(el, ".mood").style.getPropertyValue("--mood"), moodColour({ genres: ["jazz", "modal jazz"] }).css, "a new track: unknown again");
   el.remove();
 });
 

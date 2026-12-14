@@ -247,11 +247,13 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     try { feed?.close?.(); } catch { /* already closed */ }
   }
 
-  // SPEC-086: the Mood view needs the album's genre (the genre sensor, which may appear only once
-  // Home Assistant's states arrive) or the room's energy (energy_sensor); made once either is there.
+  // SPEC-086: the Mood view needs its switch (rendered only with mood_views on: a missing switch would
+  // count as on) and the album's genre (the genre sensor, which may appear only once Home Assistant's
+  // states arrive) or the room's energy (energy_sensor); made once both are there.
   _moodView() {
     const c = this._cfg;
-    if (this._views.mood || !(c.energy_sensor || this._state(`sensor.${c.prefix}_genre`))) return;
+    if (this._views.mood || !this._state(`input_boolean.${c.prefix}_view_mood`)
+      || !(c.energy_sensor || this._state(`sensor.${c.prefix}_genre`))) return;
     this._views.mood = new MoodView(this);
     this._root.querySelector(".views").appendChild(this._views.mood.el);
   }
@@ -272,13 +274,18 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
   }
 
   // The Mood view's colour: the album's genres (only while the genre sensor names the album that
-  // plays: at a track change it still holds the previous one) and the room's energy, % to 0-1.
+  // plays: at a track change it still holds the previous one) and the room's energy, % to 0-1. The
+  // energy sensor is unknown in silence: a quiet passage keeps the track's last energy and brightness
+  // (unknown would mean 0.5, brighter than the quiet); a new track (title, artist) starts over.
   _moodData(tr) {
-    const c = this._cfg, en = this._num(c.energy_sensor);
+    const c = this._cfg, energyPct = this._num(c.energy_sensor);
     const b = Number.parseFloat(this._state(c.energy_sensor)?.attributes?.brightness);
+    const key = `${tr.title}\u0000${tr.artist}`;
+    if (!tr.playing || this._moodLast?.key !== key) this._moodLast = { key, energy: null, brightness: null };
+    if (energyPct !== null) this._moodLast = { key, energy: energyPct / 100, brightness: Number.isFinite(b) ? b : null };
     return {
       genres: tr.playing ? genresFromSensor(this._state(`sensor.${c.prefix}_genre`), tr.album) : [],
-      energy: en === null ? null : en / 100, brightness: Number.isFinite(b) ? b : null,
+      energy: this._moodLast.energy, brightness: this._moodLast.brightness,
     };
   }
 
@@ -366,7 +373,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
       levelFs: this._num(c.level_sensor), peakFs: this._num(c.peak_sensor),
       codec: known(this._value(c.codec_sensor)) ? this._value(c.codec_sensor) : "", bitrate: this._num(c.bitrate_sensor),
       // the album's genre (genre_lookup), only while it names the album that plays
-      genre: known(this._value(`sensor.${c.prefix}_genre`)) && this._state(`sensor.${c.prefix}_genre`)?.attributes?.album === tr.album
+      genre: known(this._value(`sensor.${c.prefix}_genre`)) && String(this._state(`sensor.${c.prefix}_genre`)?.attributes?.album) === String(tr.album)
         ? this._value(`sensor.${c.prefix}_genre`) : "",
       weekShare: this._num(`sensor.${c.prefix}_hearing_week`), peakToday: this._stats.peakToday, evenings: this._stats.evenings,
       // the hours per genre (genre_lookup), as MusicBrainz names them

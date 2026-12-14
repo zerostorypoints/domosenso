@@ -274,3 +274,11 @@ Facts where the build differs from, or settles, the text above; the approved sec
 - The new view switches start off, by the component convention (as Rhythm and Genres), not on.
 - `minutes` has one decimal, and a track's first minute counts only the seconds actually played.
 - The Mood contract icon is `mdi:candle` (listed among the knobs).
+- A closing track also keeps the seconds it played after the last minute tick (none when the tick
+  closes it or it was paused); `current` carries a `paused` flag for that.
+- Mood and Evening take the same genres: the first 3, else the genre sensor's state; albums are
+  compared as text ("1989" arrives as a number).
+- The Mood view is offered only when its switch exists (`mood_views` on); in a quiet passage it keeps
+  the track's last energy and brightness instead of falling back to 0.5.
+- The Mood view's left column is 880 px (to 56 px before the aura) and the family name 88 px, so
+  the longest translated name fits.

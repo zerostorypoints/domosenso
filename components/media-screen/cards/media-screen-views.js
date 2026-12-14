@@ -206,11 +206,13 @@ export function viewStyle(g) {
    so its size is set */
 .rhythm .grid { position: absolute; left: ${s(96)}px; top: ${s(476)}px; width: ${s(640)}px; height: ${s(176)}px; }
 
-/* mood (SPEC-086 §4): the family and the genre on the left in the Rhythm view's column, the aura alone in
-   the 560 px slot on the right. --mood and --blur come from lib/mood.js; the colour crossfades over 4 s
-   (also with reduced motion: only the pulse stops), the pulse is a transform set each frame, unsmoothed */
-.mood .feel { position: absolute; left: ${s(96)}px; top: ${s(132)}px; width: ${s(640)}px; }
-.mood .family { font-size: ${s(120)}px; line-height: 1; height: ${s(132)}px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* mood (SPEC-086 §4): the family and the genre on the left, the aura alone in the 560 px slot on the
+   right. The column runs to 56 px before the aura, and the family's type is sized so the longest
+   translated name ("Folk & Weltmusik", 16 glyphs at a generous 0.6 em) fits it. --mood and --blur come
+   from lib/mood.js; the colour crossfades over 4 s (also with reduced motion: only the pulse stops),
+   the pulse is a transform set each frame, unsmoothed */
+.mood .feel { position: absolute; left: ${s(96)}px; top: ${s(132)}px; width: ${s(880)}px; }
+.mood .family { font-size: ${s(88)}px; line-height: 1.1; height: ${s(100)}px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mood .genre { font-size: ${s(60)}px; line-height: 1.2; height: ${s(72)}px; margin-top: ${s(22)}px; color: var(--ink2);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mood .energy { margin-top: ${s(56)}px; width: ${s(640)}px; height: ${s(16)}px; border-radius: ${s(8)}px; overflow: hidden;
@@ -246,6 +248,7 @@ export function viewStyle(g) {
 .lyrics.empty .why { left: ${g.cover + g.side}px; }
 .rhythm.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
 @media (prefers-reduced-motion: reduce) { .view, .lyrics .cur { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .mood .energy b { transition: background-color 4s linear; } }
 `;
 }
 

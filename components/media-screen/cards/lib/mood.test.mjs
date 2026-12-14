@@ -66,3 +66,17 @@ test('genresFromSensor: only for the playing album', () => {
   assert.deepEqual(genresFromSensor({ state: 'unknown', attributes: { album: 'A' } }, 'A'), []);
   assert.deepEqual(genresFromSensor(null, 'A'), []);
 });
+
+test('genresFromSensor: the list the evening sensor stores (first 3, else the state)', () => {
+  const s = { state: 'jazz', attributes: { album: 'A', genres: ['jazz', 'soul', 'funk', 'blues'] } };
+  assert.deepEqual(genresFromSensor(s, 'A'), ['jazz', 'soul', 'funk']);
+  assert.deepEqual(genresFromSensor({ state: 'jazz', attributes: { album: 'A', genres: [] } }, 'A'), ['jazz']);
+  assert.deepEqual(genresFromSensor({ state: 'jazz', attributes: {} }, undefined), [], 'no album names no album');
+  assert.deepEqual(genresFromSensor({ state: 'jazz', attributes: { album: '' } }, ''), []);
+});
+
+test('genresFromSensor: a numeric album name (Home Assistant parses "1989" to 1989) still matches', () => {
+  const s = { state: 'pop', attributes: { album: 1989, genres: ['pop'] } };
+  assert.deepEqual(genresFromSensor(s, '1989'), ['pop']);
+  assert.deepEqual(genresFromSensor({ ...s, attributes: { album: '1989', genres: ['pop'] } }, 1989), ['pop']);
+});

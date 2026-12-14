@@ -494,13 +494,81 @@ def test_evening_first_minute_counts_only_the_seconds_played(tmp_path):
     this = _step(s, this, at(2, 0), _world(title="Next"))
     this = _step(s, this, at(3, 0), _world(title="Next"))
     this = _step(s, this, at(3, 5), _world(title="Third"), trigger="change")
-    assert [t["minutes"] for t in this.attributes["tracks"]] == [1.8]
-    # opened at :50, closed two ticks later: 0.2 + 1
+    assert [t["minutes"] for t in this.attributes["tracks"]] == [1.9], "0.2 + 1 + the 5 s after the last tick"
+    # opened at :50, closed two ticks later: 0.2 + 1 + the 30 s after the last tick
     this = _step(s, entity(), at(0, 50), _world(), trigger="change")
     this = _step(s, this, at(1, 0), _world())
     this = _step(s, this, at(2, 0), _world())
     this = _step(s, this, at(2, 30), _world(state="idle"), trigger="change")
+    assert [t["minutes"] for t in this.attributes["tracks"]] == [1.7]
+
+
+def test_evening_close_adds_the_seconds_after_the_last_tick(tmp_path):
+    """Review (final): a closing track keeps the seconds it played after the last minute tick."""
+    s = _evening(tmp_path)
+    at = lambda m, sec: datetime(2026, 12, 14, 20, m, sec, tzinfo=LOCAL)  # noqa: E731
+    # 0:50 -> 1:10: 0.2 + 0.2, still a skip
+    this = _step(s, entity(), at(0, 50), _world(), trigger="change")
+    this = _step(s, this, at(1, 0), _world())
+    this = _step(s, this, at(1, 10), _world(title="Next"), trigger="change")
+    assert this.attributes["tracks"] == []
+    # a 70 s track, 0:30 -> 1:40: 0.5 + 0.7, kept
+    this = _step(s, entity(), at(0, 30), _world(), trigger="change")
+    this = _step(s, this, at(1, 0), _world())
+    this = _step(s, this, at(1, 40), _world(title="Next"), trigger="change")
     assert [t["minutes"] for t in this.attributes["tracks"]] == [1.2]
+    # opened and closed between two ticks: only the seconds since its start
+    this = _step(s, entity(), at(0, 5), _world(), trigger="change")
+    this = _step(s, this, at(0, 50), _world(state="idle"), trigger="change")
+    assert this.attributes["tracks"] == [] and this.attributes["current"] is None
+    # a change caught only by the tick adds nothing extra
+    this = _step(s, entity(), at(0, 0), _world(), trigger="change")
+    this = _step(s, this, at(1, 0), _world())
+    this = _step(s, this, at(2, 0), _world(title="Missed"))
+    assert [t["minutes"] for t in this.attributes["tracks"]] == [1]
+
+
+def test_evening_close_while_paused_adds_no_tail(tmp_path):
+    """A paused track's tail is not playing time: closed from pause, it keeps only its ticks."""
+    s = _evening(tmp_path)
+    at = lambda m, sec: datetime(2026, 12, 14, 20, m, sec, tzinfo=LOCAL)  # noqa: E731
+    this = _step(s, entity(), at(0, 0), _world(), trigger="change")
+    this = _step(s, this, at(1, 0), _world())
+    this = _step(s, this, at(1, 5), _world(state="paused"), trigger="change")
+    this = _step(s, this, at(1, 50), _world(state="idle"), trigger="change")
+    assert [t["minutes"] for t in this.attributes["tracks"]] == [1]
+    # playing again clears the pause: the tail counts once more
+    this = _step(s, entity(), at(0, 0), _world(), trigger="change")
+    this = _step(s, this, at(1, 0), _world())
+    this = _step(s, this, at(1, 5), _world(state="paused"), trigger="change")
+    this = _step(s, this, at(1, 10), _world(), trigger="change")
+    this = _step(s, this, at(1, 40), _world(state="idle"), trigger="change")
+    assert [t["minutes"] for t in this.attributes["tracks"]] == [1.7]
+
+
+def test_evening_genres_fall_back_to_the_state_like_the_mood_view(tmp_path):
+    """Review (final): the same list lib/mood.js genresFromSensor gives: first 3, else the state."""
+    s = _evening(tmp_path)
+    world = _world()
+    world[GENRE] = ("chanson", {"album": "Album", "genres": []})
+    this = _step(s, entity(), _at(14, 20, 0), world, trigger="change")
+    assert this.attributes["current"]["genres"] == ["chanson"]
+    world[GENRE] = ("unknown", {"album": "Album", "genres": []})
+    this = _step(s, entity(), _at(14, 20, 0), world, trigger="change")
+    assert this.attributes["current"]["genres"] == []
+
+
+def test_evening_numeric_album_names_match(tmp_path):
+    """Home Assistant parses an album named "1989" to a number: compared as text."""
+    s = _evening(tmp_path)
+    world = _world(album="1989", genres=("pop",))
+    world[GENRE] = ("pop", {"album": 1989, "genres": ["pop"]})
+    this = _step(s, entity(), _at(14, 20, 0), world, trigger="change")
+    assert this.attributes["current"]["genres"] == ["pop"]
+    world[PLAYER] = ("playing", {"media_title": "Song", "media_artist": "Artist", "media_album_name": 1989})
+    world[GENRE] = ("pop", {"album": "1989", "genres": ["pop"]})
+    this = _step(s, entity(), _at(14, 20, 0), world, trigger="change")
+    assert this.attributes["current"]["genres"] == ["pop"]
 
 
 def test_evening_a_track_opened_by_the_tick_starts_at_zero(tmp_path):

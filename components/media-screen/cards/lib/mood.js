@@ -58,11 +58,13 @@ export function moodColour({ genres = [], energy = null, brightness = null } = {
 }
 
 /** The genre sensor still holds the previous album at a track change: its genres count only while
- *  its album is the playing one, otherwise the colour stays neutral. */
+ *  its album is the playing one, otherwise the colour stays neutral. The same list sensor.<p>_evening
+ *  stores: the first 3 genres, else the state; albums compared as text (Home Assistant parses an
+ *  album named "1989" to a number). */
 export function genresFromSensor(stateObj, playerAlbum) {
   const a = stateObj?.attributes;
-  if (!a || a.album !== playerAlbum) return [];
-  if (Array.isArray(a.genres) && a.genres.length) return a.genres;
+  if (!a || playerAlbum == null || playerAlbum === '' || a.album == null || String(a.album) !== String(playerAlbum)) return [];
+  if (Array.isArray(a.genres) && a.genres.length) return a.genres.slice(0, 3);
   const s = String(stateObj.state ?? '').trim();
   return NAMELESS.has(s.toLowerCase()) ? [] : [s];
 }

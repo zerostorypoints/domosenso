@@ -454,8 +454,26 @@ test("mood: the colour crossfades over 4 s; the aura 560 px on the right, the le
   assert.match(css, /\.mood \.field \{[^}]*background-color: var\(--mood\)[^}]*transition: background-color 4s[^}]*filter 4s/);
   assert.match(css, /\.mood \.energy b \{[^}]*background-color: var\(--mood\)[^}]*transition: background-color 4s/);
   assert.match(css, /\.mood \.aura \{[^}]*left: 1032px; top: 80px; width: 560px; height: 560px/);
-  assert.match(css, /\.mood \.feel \{[^}]*left: 96px; top: 132px; width: 640px/);
+  assert.match(css, /\.mood \.feel \{[^}]*left: 96px; top: 132px; width: 880px/);
   assert.doesNotMatch(css.match(/\.mood \.field \{[^}]*\}/)[0], /transform [0-9]/, "the pulse itself is not smoothed by a transition");
+});
+
+test("mood: every translated family name fits the left column, which ends 40 px or more before the aura", () => {
+  const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
+  const [, left, width] = css.match(/\.mood \.feel \{[^}]*left: (\d+)px; top: \d+px; width: (\d+)px/).map(Number);
+  const aura = Number(css.match(/\.mood \.aura \{[^}]*left: (\d+)px/)[1]);
+  assert.ok(aura - (left + width) >= 40, `gap ${aura - (left + width)} px`);
+  const font = Number(css.match(/\.mood \.family \{[^}]*font-size: (\d+)px/)[1]);
+  // a conservative estimate for the serif: 0.6 em a glyph on average
+  for (const d of [enT, deT, plT]) for (const name of Object.values(d.card.views.mood.family)) {
+    assert.ok(name.length * 0.6 * font <= width, `"${name}" ≈ ${Math.round(name.length * 0.6 * font)} px > ${width} px`);
+  }
+});
+
+test("mood: under reduced motion the energy bar keeps its colour crossfade, not the width's", () => {
+  const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
+  const reduced = css.match(/@media \(prefers-reduced-motion: reduce\) \{[^\n]*/g).join("\n");
+  assert.match(reduced, /\.mood \.energy b \{ transition: background-color 4s linear; \}/);
 });
 
 test("mood: empty, the reason sits in the left column, the aura dimmed", () => {

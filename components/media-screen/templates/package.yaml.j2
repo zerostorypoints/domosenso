@@ -57,10 +57,12 @@
     each from `this`, the entity before the trigger, so each repeats it). The evening is the local date
     of now − 4 h: a new one empties the tracks. A track closes on a new title or artist while playing,
     or on idle / off, and is kept from 1 minute played: a tick adds 1 minute, or only the seconds
-    since the start in the track's first minute (nothing when the tick itself opened it), so a skip
-    stays under 1; paused adds nothing and closes nothing. Genres only
-    once the genre sensor names the playing album (it still holds the last album at a track change);
-    energy only from a number (unknown while silent), its mean null without one. #]
+    since the start in the track's first minute (nothing when the tick itself opened it), and the close
+    adds the seconds played after the last tick (none when the tick closes it or the track was paused),
+    so a skip stays under 1; paused adds nothing and closes nothing. Genres only once the genre sensor
+    names the playing album, compared as text (it still holds the last album at a track change; "1989"
+    arrives as a number): its first 3, else its state, as lib/mood.js genresFromSensor; energy only
+    from a number (unknown while silent), its mean null without one. #]
 [%- set energy_src = inputs.get('energy_sensor') -%]
 [%- set evening_step -%]
 {% set mp = [[ inputs.media_player | tojson ]] %}{% set st = states(mp) %}
@@ -71,14 +73,22 @@
 {% set title = state_attr(mp, 'media_title') %}{% set artist = state_attr(mp, 'media_artist') %}
 {% if ns.cur is not none and (st in ['idle', 'off'] or (st == 'playing' and (title != ns.cur.get('title') or artist != ns.cur.get('artist')))) %}
 {% set n = ns.cur.get('energy_n') or 0 %}
-{% if (ns.cur.get('minutes') or 0) >= 1 %}{% set ns.tracks = (ns.tracks + [{'start': ns.cur.get('start'), 'minutes': ns.cur.get('minutes'), 'genres': ns.cur.get('genres') or [], 'energy': ((ns.cur.get('energy_sum') or 0) / n) | round(1) if n > 0 else none}])[-60:] %}{% endif %}
+{% set age = (now() - as_datetime(ns.cur.get('start'), now())).total_seconds() %}
+{% set tail = 0 if trigger.id == 'minute' or ns.cur.get('paused') else (([now().second, age] | min) / 60) | round(1) %}
+{% set minutes = ((ns.cur.get('minutes') or 0) + tail) | round(1) %}
+{% if minutes >= 1 %}{% set ns.tracks = (ns.tracks + [{'start': ns.cur.get('start'), 'minutes': minutes, 'genres': ns.cur.get('genres') or [], 'energy': ((ns.cur.get('energy_sum') or 0) / n) | round(1) if n > 0 else none}])[-60:] %}{% endif %}
 {% set ns.cur = none %}
 {% endif %}
-{% if ns.cur is none and st == 'playing' %}{% set ns.opened = true %}{% set ns.cur = {'start': now().replace(microsecond=0).isoformat(), 'title': title, 'artist': artist, 'minutes': 0, 'genres': [], 'energy_sum': 0, 'energy_n': 0} %}{% endif %}
+{% if ns.cur is none and st == 'playing' %}{% set ns.opened = true %}{% set ns.cur = {'start': now().replace(microsecond=0).isoformat(), 'title': title, 'artist': artist, 'minutes': 0, 'genres': [], 'energy_sum': 0, 'energy_n': 0, 'paused': false} %}{% endif %}
+{% if ns.cur is not none and (ns.cur.get('paused') or false) != (st != 'playing') %}{% set ns.cur = dict(ns.cur, paused=st != 'playing') %}{% endif %}
 {% if ns.cur is not none and st == 'playing' %}
 [%- if genre_on %]
 {% set album = state_attr(mp, 'media_album_name') %}
-{% if not ns.cur.get('genres') and album not in [none, ''] and state_attr('sensor.[[ p ]]_genre', 'album') == album %}{% set ns.cur = dict(ns.cur, genres=(state_attr('sensor.[[ p ]]_genre', 'genres') or [])[:3]) %}{% endif %}
+{% set galbum = state_attr('sensor.[[ p ]]_genre', 'album') %}
+{% if not ns.cur.get('genres') and album not in [none, ''] and galbum is not none and galbum | string == album | string %}
+{% set gs = (state_attr('sensor.[[ p ]]_genre', 'genres') or [])[:3] %}{% set gstate = states('sensor.[[ p ]]_genre') | trim %}
+{% set ns.cur = dict(ns.cur, genres=gs if gs else ([gstate] if gstate | lower not in ['', 'unknown', 'unavailable', 'none'] else [])) %}
+{% endif %}
 [%- endif %]
 {% if trigger.id == 'minute' %}
 [%- if energy_src %]
