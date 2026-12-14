@@ -58,8 +58,9 @@ def test_silent_before_any_frame():
     assert pair()[1].results(0.0)["state"] == "silent"
 
 
-def test_loudness_maps_6_to_30_db():
-    for over, want in ((6.0, 0.0), (18.0, 0.5), (30.0, 1.0), (40.0, 1.0)):
+def test_loudness_maps_2_to_16_db():
+    # tuned 2026-12-14 on the living room's recording: music sat 3–14 dB over the background
+    for over, want in ((4.0, 2 / 14), (9.0, 0.5), (16.0, 1.0), (25.0, 1.0)):   # below ~3 dB the music gate closes
         t, m = pair()
         # start the gate with 20 dB over, then hold the value under test for a whole window
         feed(t, m, 2, over_db=20.0)
@@ -70,27 +71,34 @@ def test_loudness_maps_6_to_30_db():
 
 
 def test_brightness_from_centroid():
-    for band, want in ((BAND_250, 0.0), (BAND_1K, 0.5), (BAND_4K, 1.0)):
+    # 60 Hz → 0, 1 kHz → 1 on a log scale: the 250 Hz band (log 2.4) sits at 0.509
+    for band, want in ((BAND_250, 0.509), (BAND_1K, 1.0), (BAND_4K, 1.0)):
         t, m = pair()
         now = feed(t, m, 3, frame=lambda g, b=band: bands_frame(MAC_A, g, b))
         assert abs(m.results(now)["brightness"] - want) <= 0.02, band
 
 
 def test_activity_click_track():
-    # 120 BPM: a click of three decaying blocks every 46.9 blocks, on the low band
+    # a click of three decaying blocks, on the low band; two of them top the median by 6 dB
     shape = (12.0, 8.0, 5.0)
 
-    def click_flux(i):
-        out = []
-        for b in range(4):
-            q = 4 * i + b
-            k = q % 47   # 46.9 blocks a beat at 120 BPM
-            out.append([shape[k] if k < 3 else 0.3, 0.0, 0.0, 0.0])
-        return out
+    def clicks(every):
+        def flux(i):
+            out = []
+            for b in range(4):
+                k = (4 * i + b) % every
+                out.append([shape[k] if k < 3 else 0.3, 0.0, 0.0, 0.0])
+            return out
+        return flux
 
+    # 120 BPM quarter notes (every 46.9 blocks): a metronome is sparse, close to no activity
     t, m = pair()
-    now = feed(t, m, 12, flux=click_flux)
-    assert 0.1 <= m.results(now)["activity"] <= 0.4
+    now = feed(t, m, 12, flux=clicks(47))
+    assert m.results(now)["activity"] <= 0.1
+    # a busy pattern, a click every 12 blocks (2 / 12 = 0.167 active): well up the range
+    t, m = pair()
+    now = feed(t, m, 12, flux=clicks(12))
+    assert 0.5 <= m.results(now)["activity"] <= 0.9
 
     rnd = random.Random(3)
     t, m = pair()

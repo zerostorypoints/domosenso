@@ -347,3 +347,10 @@ carried too little. Replaces §4's Left and Right; the rest of §4 stands.
   the position stops at the duration. New keys `card.views.mood.{unknown_genre, energy, bpm, of,
   position}` in en, de, pl.
 - The left column starts at y 120 (the trace's top); the figures are three equal columns.
+- Energy retuned (Amendment 1) on a 10-minute recording of the living room (electronic, one board,
+  2026-12-14 17:25): music sat 3–14 dB over the background, 23–29 % of blocks topped the onset median
+  by 3 dB (a statistical constant, so activity always read 1), 12–17 % by 6 dB, and the
+  power-weighted centroid sat at 75–240 Hz (brightness always ≈ 0). New constants: loudness 2–16 dB;
+  activity = share over median + 6 dB, 0.08 → 0 … 0.20 → 1; brightness 60 Hz → 0 … 1 kHz → 1.
+  Weights unchanged. The same recording now gives energy 0.20–0.58 (p5–p95), was 0.40–0.59. A
+  second recording of quieter, acoustic music remains to be checked (open question 1).
