@@ -166,11 +166,13 @@ limitations of the synthetic devices. The framework's Python floor stays unchang
 runtime runs in its own container.
 
 `tools/release.py` requires a completely clean checkout and a commit already included in `main`.
-With an `origin` remote, its `origin/main` tracking ref must match the current remote tip; run
-`git fetch origin` first. Offline releases cannot silently rely on stale remote information.
+With an `origin` remote, the commit must be contained in the remote's current `main`; the tool
+fetches `origin/main` itself when its tracking ref is behind. Offline releases cannot silently rely
+on stale remote information.
 
 `--skip-checks` now means **skip local execution using verified GitHub CI**, not bypass checks.
-It reads the required checks and their GitHub App IDs from main protection and requires the latest
+It reads the required checks and their GitHub App IDs from main protection (the Release workflow,
+whose token cannot read it, names them with `--required-check NAME=APP_ID`) and requires the latest
 run of each on the exact release commit to have completed successfully. If live protection
 requires `demo`, explicitly dispatch it on that main revision before reusing CI release evidence;
 a PR merge-ref result is not evidence for a different release commit. Missing, pending, stale,

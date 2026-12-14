@@ -247,3 +247,22 @@ builds each entry on top of main and of the entries ahead of it and merges it wh
 
 To turn the queue off, disable the ruleset; nothing else depends on it.
 
+## Amendment 5 (2026-12-14): the commit's CI result is the gate again
+
+Amendment 1 put the full local gate inside the job. It takes about 20 minutes per component, and
+`release.py` refuses when `main` moves meanwhile: on 2026-12-14 three merges in a row each voided
+the release of the one before.
+
+- **The gate.** The workflow runs `release.py <id> --skip-checks --required-check NAME=APP_ID ...`.
+  The required checks come from the workflow's `REQUIRED_CHECKS` instead of main's protection,
+  which its token cannot read; the list must follow main's protection, and a test ties it to the
+  jobs `framework` and `website`. The evidence rule is unchanged: every named check completed and
+  successful, from the named App, on the commit or on the merged pull request's last commit with
+  the same tree. The workflow gains `checks: read`.
+- **Fallback.** When that evidence is missing (a commit that reached `main` without a tested pull
+  request, or a merge whose tree differs from the tested one) the workflow runs `release.py <id>`
+  with the full gate, as before.
+- **A moving main.** `release.py` fetches `origin/main` itself when its tracking ref is behind the
+  remote, then requires the release commit to be contained in it. A merge during the checks no
+  longer voids a release; a commit outside the remote `main` is refused as before.
+

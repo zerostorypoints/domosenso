@@ -145,14 +145,29 @@ def test_origin_main_must_be_current(repo, tmp_path):
     git(repo, "init", "--bare", str(remote))
     git(repo, "remote", "add", "origin", str(remote))
     git(repo, "push", "origin", "main")
-    # A remote advance which the local tracking ref has not fetched must be rejected.
+    # main moved on the remote after the last fetch (a merge during the checks): the tool follows
+    # it, and a commit the remote main contains is released.
     git(repo, "update-ref", "refs/remotes/origin/main", "HEAD~0")
     (repo / "new").write_text("change")
     commit_all(repo, "local next")
     git(repo, "push", "origin", "main")
     git(repo, "update-ref", "refs/remotes/origin/main", "HEAD~1")
-    with pytest.raises(release.ReleaseError, match="fetch"):
+    assert release.release(repo, "radio") == "radio/1.0.0"
+    assert git(repo, "rev-parse", "refs/remotes/origin/main") == git(repo, "rev-parse", "HEAD")
+
+
+def test_commit_outside_the_remote_main_is_refused(repo, tmp_path):
+    remote = tmp_path.with_name(tmp_path.name + "-remote.git")
+    git(repo, "init", "--bare", str(remote))
+    git(repo, "remote", "add", "origin", str(remote))
+    git(repo, "push", "origin", "main")
+    (repo / "new").write_text("change")
+    commit_all(repo, "never pushed")
+    # A tracking ref that claims the commit is on main does not make it so.
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    with pytest.raises(release.ReleaseError, match="not included in main"):
         release.release(repo, "radio")
+    assert git(repo, "tag", "-l") == ""
 
 
 def test_skip_local_checks_requires_ci_evidence(repo, monkeypatch):
@@ -211,6 +226,38 @@ def test_ci_rejects_insufficient_evidence(repo, monkeypatch, kind):
 def test_ci_accepts_current_required_checks(repo, monkeypatch):
     sha = ci_fixture(repo, monkeypatch, lambda sha: [run("framework", sha), run("website", sha)])
     release.verify_ci(repo, sha)
+
+
+def test_given_required_checks_replace_the_protection_lookup(repo, monkeypatch):
+    # The Release workflow's token cannot read main's protection: it names the checks itself.
+    git(repo, "remote", "add", "origin", "https://github.com/example/catalog.git")
+    sha = git(repo, "rev-parse", "HEAD")
+    def api(root, endpoint, paginate=False):
+        assert "protection" not in endpoint
+        return [{"check_runs": [run("framework", sha), run("website", sha, app=999)]}]
+    monkeypatch.setattr(release, "github_json", api, raising=False)
+    release.verify_ci(repo, sha, release.parse_required_checks(["framework=15368"]))
+    with pytest.raises(release.ReleaseError, match="CI website"):
+        release.verify_ci(repo, sha, release.parse_required_checks(["framework=15368", "website=15368"]))
+
+
+@pytest.mark.parametrize("value", ["framework", "framework=", "=15368", "framework=actions"])
+def test_required_check_needs_a_name_and_an_app(value):
+    with pytest.raises(release.ReleaseError, match="NAME=APP_ID"):
+        release.parse_required_checks([value])
+
+
+def test_required_checks_reach_the_ci_evidence(repo, monkeypatch):
+    seen = []
+    monkeypatch.setattr(release, "verify_ci", lambda root, head, requirements: seen.append(requirements), raising=False)
+    given = release.parse_required_checks(["framework=15368"])
+    assert release.release(repo, "radio", skip_checks=True, requirements=given) == "radio/1.0.0"
+    assert seen == [{"checks": [{"context": "framework", "app_id": 15368}]}]
+
+
+def test_required_check_without_skip_checks_is_refused(capsys):
+    assert release.main(["radio", "--required-check", "framework=15368"]) == 1
+    assert "needs --skip-checks" in capsys.readouterr().out
 
 
 def test_release_sees_untracked_files_even_when_user_hides_them(repo):

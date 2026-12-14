@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tag a component release: an annotated git tag `<id>/<version>` at HEAD.
 
-Usage: uv run tools/release.py <id> [--skip-checks]
+Usage: uv run tools/release.py <id> [--skip-checks [--required-check NAME=APP_ID ...]]
 
 The `domosenso` command reads components only from these tags. Refuses when
 - the checkout has uncommitted changes or HEAD has not reached main;
@@ -10,7 +10,9 @@ The `domosenso` command reads components only from these tags. Refuses when
   component and `components/<id>/UPGRADE.md` has no `## <version>` heading;
 - the full local gate fails, or --skip-checks has no successful GitHub CI evidence for HEAD: its own
   checks, or those of the merged pull request's last commit when that commit has the same tree (a
-  squash or merge commit holds exactly the files CI tested; the tree id is their hash).
+  squash or merge commit holds exactly the files CI tested; the tree id is their hash). The
+  required checks are read from main's protection, or given with --required-check where the caller
+  cannot read it (the Release workflow's token).
 
 Prints `tag <id>/<version> at <short sha>` and `ok`, or `FAIL <reason>` (exit 1). Never pushes.
 """
@@ -57,7 +59,12 @@ def checked_head(catalog: Path) -> str:
         local = git(catalog, "rev-parse", "--verify", main)
         if remote.returncode or not remote.stdout.strip():
             raise ReleaseError("cannot verify origin/main; check remote access and fetch origin")
-        if local.returncode or local.stdout.strip() != remote.stdout.split()[0]:
+        tip = remote.stdout.split()[0]
+        if local.returncode or local.stdout.strip() != tip:
+            # main moved since the last fetch (a merge during the checks): follow it, then judge.
+            git(catalog, "fetch", "--quiet", "origin", "+refs/heads/main:refs/remotes/origin/main")
+            local = git(catalog, "rev-parse", "--verify", main)
+        if local.returncode or local.stdout.strip() != tip:
             raise ReleaseError("origin/main is stale or missing: fetch origin before release")
     if git(catalog, "merge-base", "--is-ancestor", head.stdout.strip(), main).returncode:
         raise ReleaseError("HEAD is not included in main: merge the reviewed PR before release")
@@ -77,14 +84,26 @@ def github_json(catalog: Path, endpoint: str, paginate: bool = False):
         raise ReleaseError(f"CI evidence unavailable: {exc}") from exc
 
 
-def verify_ci(catalog: Path, head: str) -> None:
+def parse_required_checks(values: list[str]) -> dict:
+    """`NAME=APP_ID` arguments as the shape main's protection answers with."""
+    checks = []
+    for value in values:
+        name, _, app_id = value.partition("=")
+        if not name or not app_id.isdigit():
+            raise ReleaseError(f"--required-check {value!r}: expected NAME=APP_ID")
+        checks.append({"context": name, "app_id": int(app_id)})
+    return {"checks": checks}
+
+
+def verify_ci(catalog: Path, head: str, requirements: dict | None = None) -> None:
     """Require every protected-branch check for this commit, from its configured GitHub App."""
     origin = git(catalog, "remote", "get-url", "origin")
     match = re.fullmatch(r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([\w.-]+/[\w.-]+?)(?:\.git)?", origin.stdout.strip())
     if origin.returncode or not match:
         raise ReleaseError("CI evidence requires a GitHub origin; run the full local gate instead")
     repo = match[1]
-    requirements = github_json(catalog, f"repos/{repo}/branches/main/protection/required_status_checks")
+    if requirements is None:
+        requirements = github_json(catalog, f"repos/{repo}/branches/main/protection/required_status_checks")
     if not isinstance(requirements, dict) or not requirements.get("checks"):
         raise ReleaseError("CI required checks unavailable: run the full local gate instead")
     pages = github_json(catalog, f"repos/{repo}/commits/{head}/check-runs?filter=all&per_page=100", paginate=True)
@@ -157,7 +176,7 @@ def has_upgrade_entry(upgrade_md: Path, version: str) -> bool:
     return bool(heading.search(upgrade_md.read_text(encoding="utf-8")))
 
 
-def release(catalog: Path, component_id: str, skip_checks: bool = False) -> str:
+def release(catalog: Path, component_id: str, skip_checks: bool = False, requirements: dict | None = None) -> str:
     catalog = Path(catalog)
     head = checked_head(catalog)
     component = catalog / "components" / component_id
@@ -190,7 +209,10 @@ def release(catalog: Path, component_id: str, skip_checks: bool = False) -> str:
             )
 
     if skip_checks:
-        verify_ci(catalog, head)
+        if requirements is None:
+            verify_ci(catalog, head)
+        else:
+            verify_ci(catalog, head, requirements)
     else:
         script = catalog / "tools" / "check-all.sh"
         result = subprocess.run(["bash", str(script)], cwd=catalog, capture_output=True, text=True)
@@ -210,9 +232,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Tag a component release (annotated tag <id>/<version> at HEAD).")
     parser.add_argument("id", help="component id")
     parser.add_argument("--skip-checks", action="store_true", help="use successful exact-HEAD GitHub checks instead of the full local gate")
+    parser.add_argument("--required-check", action="append", default=[], metavar="NAME=APP_ID",
+                        help="with --skip-checks: a required check and its GitHub App, instead of reading main's protection")
     args = parser.parse_args(argv)
     try:
-        tag = release(REPO, args.id, skip_checks=args.skip_checks)
+        if args.required_check and not args.skip_checks:
+            raise ReleaseError("--required-check needs --skip-checks")
+        requirements = parse_required_checks(args.required_check) if args.required_check else None
+        tag = release(REPO, args.id, skip_checks=args.skip_checks, requirements=requirements)
     except ReleaseError as exc:
         print(f"FAIL {exc}")
         return 1
