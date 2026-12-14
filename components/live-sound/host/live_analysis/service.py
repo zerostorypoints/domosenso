@@ -114,8 +114,15 @@ async def serve_results(host: str, port: int, analysis: Analysis):
     """/analysis: the newest value of each analysis as JSON (SPEC-085 §1)."""
 
     def process_request(connection, request):
-        if request.path.split("?", 1)[0] == "/analysis":
+        path = request.path.split("?", 1)[0]
+        if path == "/analysis":
             return _response(HTTPStatus.OK, json.dumps(analysis.results()).encode(), "application/json")
+        # SPEC-091: Home Assistant's rest_command marks "before" and ends the comparison. GET, because
+        # the websockets server parses GET only; both are idempotent enough (a second mark replaces).
+        if path in ("/room_curve/mark", "/room_curve/clear"):
+            ok, why = analysis.room_curve.mark() if path.endswith("mark") else analysis.room_curve.clear()
+            return _response(HTTPStatus.OK if ok else HTTPStatus.CONFLICT,
+                             json.dumps({"ok": ok, "result": why}).encode(), "application/json")
         return _response(HTTPStatus.NOT_FOUND, b"not found\n", "text/plain")
 
     async def handler(ws):   # never reached: every request is answered over HTTP

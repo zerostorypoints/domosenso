@@ -216,3 +216,88 @@ def test_ready_needs_eight_coherent_notes_not_half():
     (res,) = rc.results(0.0)["boards"]
     good = sum(1 for g in res["coherence"] if g is not None and g >= 0.6)
     assert 8 <= good < 20 and res["ready"]
+
+
+# -- SPEC-091: before and after ------------------------------------------------------------------
+
+def bump(hz, at, db, width=0.08):
+    """A filter: `db` at `at` Hz, flat elsewhere."""
+    return 10 ** (db * np.exp(-0.5 * (np.log2(hz / at) / width) ** 2) / 20) + 0j
+
+
+def test_mark_is_refused_without_ten_minutes():
+    rng = np.random.default_rng(20)
+    clock = Clock()
+    rc = RoomCurve(FakeTempo(), reference=REF, wall=clock)
+    play(rc, clock, rng, 300, {SOFA: bump(HZ, 41, 6)})       # about 3.4 minutes
+    assert rc.mark() == (False, "too_early") and rc.results(0.0)["compare"] is None
+
+
+def test_a_change_after_the_mark_is_found_and_nothing_changed_is_quiet():
+    rng = np.random.default_rng(21)
+    clock = Clock()
+    rc = RoomCurve(FakeTempo(), reference=REF, wall=clock)
+    w = play(rc, clock, rng, 900, {SOFA: bump(HZ, 41, 6), DESK: bump(HZ, 110, -6)})
+    assert rc.mark() == (True, "marked")
+    w = play(rc, clock, rng, 900, {SOFA: bump(HZ, 41, 10), DESK: bump(HZ, 110, -6)}, start=w)
+    cmp_ = rc.results(0.0)["compare"]
+    assert cmp_["state"] == "ready" and cmp_["after_minutes"] >= 10 and cmp_["before_minutes"] >= 10
+    sofa = next(b for b in cmp_["boards"] if b["mac"] == SOFA)
+    desk = next(b for b in cmp_["boards"] if b["mac"] == DESK)
+    assert sofa["changed"] and sofa["changed"][0]["note"] in ("D#1", "E1", "F1") and 3.0 <= sofa["changed"][0]["db"] <= 5.0
+    assert desk["changed"] == [], "the same room after the mark: no note changed"
+    assert cmp_["spread_after"] > cmp_["spread_before"], "one board's peak grew: less even"
+
+
+def test_null_comparison_stays_under_half_a_decibel():
+    rng = np.random.default_rng(22)
+    clock = Clock()
+    rc = RoomCurve(FakeTempo(), reference=REF, wall=clock)
+    boards = {SOFA: bump(HZ, 41, 6), DESK: bump(HZ, 110, -6)}
+    w = play(rc, clock, rng, 900, boards)
+    rc.mark()
+    play(rc, clock, rng, 900, boards, start=w)
+    c = rc.results(0.0)["compare"]
+    assert abs(c["spread_after"] - c["spread_before"]) < 0.5
+    assert all(b["changed"] == [] for b in c["boards"])
+
+
+def test_removing_a_peak_makes_the_room_more_even():
+    rng = np.random.default_rng(23)
+    clock = Clock()
+    rc = RoomCurve(FakeTempo(), reference=REF, wall=clock)
+    w = play(rc, clock, rng, 900, {SOFA: bump(HZ, 41, 9), DESK: np.ones(BINS, complex)})
+    rc.mark()
+    play(rc, clock, rng, 900, {SOFA: bump(HZ, 41, 2), DESK: np.ones(BINS, complex)}, start=w)
+    c = rc.results(0.0)["compare"]
+    assert c["spread_after"] < c["spread_before"]
+
+
+def test_a_second_mark_replaces_clear_ends_and_the_comparison_survives_a_restart(tmp_path):
+    rng = np.random.default_rng(24)
+    clock = Clock()
+    rc = RoomCurve(FakeTempo(), str(tmp_path), reference=REF, wall=clock)
+    w = play(rc, clock, rng, 900, {SOFA: bump(HZ, 41, 6)})
+    rc.mark()
+    first = rc.compare_since
+    w = play(rc, clock, rng, 100, {SOFA: bump(HZ, 41, 6)}, start=w)
+    rc.mark()
+    assert rc.compare_since > first and rc.boards[SOFA].after.seconds == 0
+    play(rc, clock, rng, 100, {SOFA: bump(HZ, 41, 6)}, start=w)
+    rc.save()
+    again = RoomCurve(FakeTempo(), str(tmp_path), reference=REF, wall=clock)
+    a, b = again.results(0.0)["compare"], rc.results(0.0)["compare"]
+    assert a["since"] == b["since"] and a["after_minutes"] == b["after_minutes"]
+    assert again.clear() == (True, "cleared") and again.results(0.0)["compare"] is None
+    assert RoomCurve(FakeTempo(), str(tmp_path), reference=REF, wall=clock).results(0.0)["compare"] is None
+
+
+def test_compare_keeps_the_attributes_under_16_kb_with_eight_boards():
+    rng = np.random.default_rng(25)
+    clock = Clock()
+    rc = RoomCurve(FakeTempo(), reference=REF, wall=clock)
+    boards = {f"aa:bb:cc:dd:ee:{20 + i:02x}": bump(HZ, 40 + 8 * i, 6) for i in range(8)}
+    w = play(rc, clock, rng, 900, boards)
+    rc.mark()
+    play(rc, clock, rng, 60, boards, start=w)
+    assert len(json.dumps(rc.results(0.0))) < 16_000

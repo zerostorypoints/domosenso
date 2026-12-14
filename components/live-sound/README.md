@@ -130,6 +130,16 @@ curves, per note A0-B3, in attributes). A board's curve is ready after 10 minute
 2-5°, and about half the bins reached 0.6. With one board the state is `one_board`: Boomy notes is the
 one-microphone answer.
 
+**Before and after** (SPEC-091): `input_button.live_sound_room_curve_mark` freezes every board's long
+curve as "before" (refused, with a notification, under 10 minutes of music) and measures "after" from
+the music since. The sensor's `compare` attribute gives both curves per board, the notes that changed
+by 1.5 dB or more where both are trusted (γ² ≥ 0.8), and the spread: per note, how far the places
+differ (the reference at 0 dB), averaged over the notes every board trusts. Lower is more even. The
+ratio of two boards cancels the music, so the music after need not be the music before. Everything is
+relative to the reference board: do not move it during a comparison.
+`input_button.live_sound_room_curve_clear` ends it. The service answers both on `/room_curve/mark`
+and `/room_curve/clear` (GET), called by the package's `rest_command`s.
+
 - **Install** (a human, on the screen host, in `host/`): `sudo ANALYSIS=1 ./install.sh` (adds
   `python3-numpy`; `ANALYSIS_PORT`, default 8125, `RHYTHM_BOARD` and `ROOM_CURVE_REFERENCE`, a
   board's MAC or empty, go into a new `/etc/live-sound/analysis.env`), then once `sudo systemctl start live-sound-analysis`.

@@ -113,3 +113,26 @@ def test_analysis_results_include_energy():
     assert results["boomy"]["state"] == "none"
     assert results["room_curve"]["state"] == "none"
     assert "age_ms" in results["energy"]
+
+
+@arun
+async def test_room_curve_mark_and_clear_over_http():
+    """SPEC-091: Home Assistant's rest_command marks "before" and ends the comparison with a GET."""
+    import urllib.error
+    analysis = Analysis()
+    srv = await serve_results("127.0.0.1", 0, analysis)
+    port = srv.sockets[0].getsockname()[1]
+    loop = asyncio.get_running_loop()
+
+    def get(path):
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+    try:
+        assert await loop.run_in_executor(None, get, "/room_curve/mark") == (409, {"ok": False, "result": "too_early"})
+        assert await loop.run_in_executor(None, get, "/room_curve/clear") == (200, {"ok": True, "result": "cleared"})
+    finally:
+        srv.close()
+        await srv.wait_closed()

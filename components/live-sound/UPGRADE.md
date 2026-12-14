@@ -1,5 +1,11 @@
 # live-sound upgrade notes
 
+## Unreleased: room curve before and after (SPEC-091)
+
+- **Additive, with `analysis`.** Rerun `sudo ANALYSIS=1 ./install.sh` on the screen host, then
+  render: the package adds two `input_button`s, two `rest_command`s and two automations. Until the
+  service is reinstalled, a press answers with a notification asking to reinstall it.
+
 ## Unreleased: the room's bass curve between boards (SPEC-090)
 
 - **Additive, with `analysis`.** Rerun `sudo ANALYSIS=1 ./install.sh` in `services/live-sound/` on

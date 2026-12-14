@@ -55,5 +55,58 @@ rest:
           {% set r = value_json.room_curve | default({}) %}
           {{ r.minutes | float(0) | round(1) if r.state in ['listening', 'ready'] else none }}
         json_attributes_path: "$.room_curve"
-        json_attributes: [state, reference, horizon, minutes, needed_minutes, notes, boards]
+        json_attributes: [state, reference, horizon, minutes, needed_minutes, notes, boards, compare]
+
+# Room curve before and after (SPEC-091): a press marks "before" (or ends the comparison) in the
+# analysis service; a refused mark is answered with a notification.
+input_button:
+  live_sound_room_curve_mark:
+    name: Room curve mark before
+    icon: mdi:flag-variant
+  live_sound_room_curve_clear:
+    name: Room curve end comparison
+    icon: mdi:flag-off
+
+rest_command:
+  live_sound_room_curve_mark:
+    url: "http://[[ inputs.screen_host ]]:[[ inputs.analysis_port | default(8125) ]]/room_curve/mark"
+    method: GET
+    timeout: 10
+  live_sound_room_curve_clear:
+    url: "http://[[ inputs.screen_host ]]:[[ inputs.analysis_port | default(8125) ]]/room_curve/clear"
+    method: GET
+    timeout: 10
+
+automation:
+[%- for act in ['mark', 'clear'] %][% set alias = 'Live sound: room curve ' ~ ('mark before' if act == 'mark' else 'end comparison') %]
+  - id: live_sound_room_curve_[[ act ]]
+    alias: [[ alias | yaml ]]
+    description: "SPEC-091: the button tells the analysis service on the screen host."
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: input_button.live_sound_room_curve_[[ act ]]
+        not_from: [unknown, unavailable]
+    actions:
+      - action: rest_command.live_sound_room_curve_[[ act ]]
+        response_variable: reply
+        continue_on_error: true
+      - if:
+          - condition: template
+            value_template: "{{ reply is not defined or reply.status | default(0) != 200 }}"
+        then:
+          - action: persistent_notification.create
+            data:
+              notification_id: live_sound_room_curve
+              title: Room curve
+              message: >-
+                {% set st = reply.status | default(0) if reply is defined else 0 %}
+                {% if st == 409 %}Not enough music yet to mark "before": the room curve needs 10 minutes of music first.
+                {% elif st == 404 %}The analysis service is older than this button: reinstall it on the screen host (sudo ANALYSIS=1 ./install.sh).
+                {% else %}The analysis service on the screen host did not answer.{% endif %}
+        else:
+          - action: persistent_notification.dismiss
+            data:
+              notification_id: live_sound_room_curve
+[%- endfor %]
 [% endif %]
