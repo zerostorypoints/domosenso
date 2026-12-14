@@ -384,7 +384,7 @@ or the wheel suddenly resets: why?"
   `0.25 + 0.75 v`, changing every 4 frames. No peak marks.
 - **Why the screen emptied (measured):** every Home Assistant restart (each deploy: 13 between 16:51
   and 18:41 UTC that day) drops all boards' entities and the screen's connection for a while; the
-  strip's board was offline 18:15–about 18:35 UTC and, before Amendment 5, the views knew no other
+  strip's board was offline from 18:15 UTC (back by 18:45, when it is not known) and, before Amendment 5, the views knew no other
   board; one PDM board sent no frames at 18:45 UTC. In a 30 s sample of the screen, frames arrived
   every ≤ 80 ms and the view did not change boards.
 - **Steadier:** the current board is kept through a gap of up to 2 s (`HOLD_BOARD_MS`), so a late
