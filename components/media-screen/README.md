@@ -100,7 +100,7 @@ the right the bass wheel: the 39 semitones A0-B3 once round, a spoke per note as
 its neighbours, the booming ones in the bass orange, a dot for this evening. The colours are fixed,
 never the cover's. It is a statistic: shown with nothing playing too, and in the idle round once
 ready; until then it says why (listening, no bass board, no analysis). Its switch is
-`input_boolean.<prefix>_view_boomy`.
+`input_boolean.<prefix>_view_boomy`; it starts off (turn it on on the settings page).
 ### The Mood and Evening views (SPEC-086)
 
 Two views that colour the music. They show with `mood_views` (default on) and either

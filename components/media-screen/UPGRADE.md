@@ -6,7 +6,7 @@ Newest first.
 
 - **Additive.** Set `boomy_sensor: sensor.live_sound_boomy_notes` (live-sound's ranking, with its
   updated analysis service) and render: the deck gains the **Boomy notes** view after Rhythm (or
-  Sound), its `input_select` option, `input_boolean.<prefix>_view_boomy` (on) and a settings tile. The
+  Sound), its `input_select` option, `input_boolean.<prefix>_view_boomy` (starts off: turn it on on the settings page) and a settings tile. The
   view is a statistic: shown with nothing playing too, rotated in once live-sound has heard enough
   music; until then it says why (listening, no bass board, no analysis).
 
