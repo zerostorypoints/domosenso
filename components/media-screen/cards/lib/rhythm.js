@@ -198,9 +198,10 @@ export function easeCells(shown, cells, dtMs, tauMs = 250) {
 // the view keeps one orange whatever plays: deep on a light page, lighter on a dark one (both at
 // least 3:1 against their page, the contrast a graphic needs).
 export const RHYTHM_ORANGE = { light: "#c8560a", dark: "#f59a4a" };
-// One hue per band, the bass in the orange (the owner, 2026-12-14, after seeing it all in orange:
-// "the colours are still too alike to tell apart"): bass, middle, treble; each at least 4:1 on its page.
-export const BAND_COLOURS = { light: ["#c8560a", "#0f7f8f", "#7350c8"], dark: ["#f59a4a", "#4fc9d6", "#b59cf5"] };
+// One hue per band (the owner, 2026-12-14, after seeing it all in orange: "the colours are still too
+// alike to tell apart"; then from four sketches: blue with an orange bass, but a third colour, two
+// blues blend from a distance): bass orange, middle green, treble blue; each at least 4.2:1 on its page.
+export const BAND_COLOURS = { light: ["#c8560a", "#23864a", "#2a64b0"], dark: ["#f59a4a", "#5fcf8a", "#6fa6f0"] };
 
 /** The three band colours (bass, middle, treble) for a page colour. */
 export const bandColours = (field) => BAND_COLOURS[rhythmColour(field) === RHYTHM_ORANGE.light ? "light" : "dark"];

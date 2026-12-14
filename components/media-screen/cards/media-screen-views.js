@@ -809,8 +809,8 @@ export class RhythmView extends View {
         const v = cells[row][k];
         x.fillStyle = col("--ink3"); x.globalAlpha = 0.1;
         x.fillRect(left(k), y, cw, ch);
-        // the grid's rows and the wheel's rings share a colour per band (bass orange, middle teal,
-        // treble violet), fixed whatever the cover (the owner, 2026-12-14)
+        // the grid's rows and the wheel's rings share a colour per band (bass orange, middle green,
+        // treble blue), fixed whatever the cover (the owner, 2026-12-14)
         if (v > 0) { x.globalAlpha = 0.25 + 0.75 * v; x.fillStyle = this.bands?.[row] ?? tint; x.fillRect(left(k), y, cw, ch); }
       }
     }
