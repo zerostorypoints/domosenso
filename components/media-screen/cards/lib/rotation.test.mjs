@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { VIEWS, availableViews, chooseView, stepView, idleRotation } from './rotation.js';
+import { VIEWS, availableViews, offeredViews, emptyReason, chooseView, stepView, idleRotation } from './rotation.js';
 
 const all = Object.fromEntries(VIEWS.map((v) => [v, true]));
 
@@ -10,10 +10,35 @@ test('what each view needs to be available', () => {
   assert.deepEqual(availableViews({ playing: true, lyrics: false, vinyl: true }, { ...all, sound: false }), ['now_playing', 'lyrics', 'room', 'listening', 'vinyl']);   // lyrics while playing, found or not (it says so)
 });
 
-test('without rotation the chosen view if available, else now playing', () => {
+test('without rotation the chosen view stays while offered, filled or not; else now playing', () => {
   assert.equal(chooseView({ rotation: false, chosen: 'room', available: ['now_playing', 'room'] }), 'room');
-  assert.equal(chooseView({ rotation: false, chosen: 'lyrics', available: ['now_playing', 'room'] }), 'now_playing');
-  assert.equal(chooseView({ rotation: false, chosen: 'lyrics', available: ['room'] }), 'room');
+  assert.equal(chooseView({ rotation: false, chosen: 'rhythm', available: ['now_playing', 'room'], offered: ['now_playing', 'room', 'rhythm'] }), 'rhythm');
+  assert.equal(chooseView({ rotation: false, chosen: 'rhythm', available: ['now_playing'], offered: ['now_playing', 'room'] }), 'now_playing', 'not offered: its switch is off');
+  assert.equal(chooseView({ rotation: false, chosen: 'lyrics', available: [], offered: ['lyrics'] }), 'lyrics');
+});
+
+test('rotation skips an empty view', () => {
+  assert.equal(chooseView({ rotation: true, current: 'room', available: ['now_playing', 'room', 'listening'], offered: VIEWS, elapsedMs: 45000, periodMs: 45000 }), 'listening');
+});
+
+test('offered: switched on and built in; Rhythm needs the live feed, Vinyl a turntable', () => {
+  assert.deepEqual(offeredViews({}, all), ['now_playing', 'lyrics', 'room', 'sound', 'listening', 'genres']);
+  assert.deepEqual(offeredViews({ liveFeed: true, soundMap: true, vinylSources: true }, { ...all, genres: false }),
+    ['now_playing', 'lyrics', 'room', 'sound', 'rhythm', 'listening', 'sound_map', 'vinyl']);
+});
+
+test('each empty view says why', () => {
+  assert.equal(emptyReason('lyrics', { playing: false }), 'nothing_playing');
+  assert.equal(emptyReason('lyrics', { playing: true }), null);
+  assert.equal(emptyReason('genres', {}), 'no_genres');
+  assert.equal(emptyReason('vinyl', { vinyl: false }), 'no_record');
+  assert.equal(emptyReason('room', {}), null);
+  assert.equal(emptyReason('rhythm', { feedLive: false, playing: true }), 'no_feed');
+  assert.equal(emptyReason('rhythm', { feedLive: true, playing: false }), 'nothing_playing');
+  assert.equal(emptyReason('rhythm', { feedLive: true, playing: true, rhythmState: 'none' }), 'too_quiet');
+  assert.equal(emptyReason('rhythm', { feedLive: true, playing: true, rhythmState: null }), 'too_quiet');
+  assert.equal(emptyReason('rhythm', { feedLive: true, playing: true, rhythmState: 'searching' }), 'searching');
+  assert.equal(emptyReason('rhythm', { feedLive: true, playing: true, rhythm: true, rhythmState: 'searching' }), null);
 });
 
 test('rotation steps to the next available view when the period is over', () => {

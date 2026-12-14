@@ -91,6 +91,14 @@
       },
       "evening": {
         "name": "Abend"
+      },
+      "empty": {
+        "nothing_playing": "Es läuft nichts",
+        "no_genres": "Noch keine Hörstunden",
+        "no_record": "Keine Platte läuft",
+        "no_feed": "Kein Live-Ton von den Mikrofonen",
+        "too_quiet": "Zu leise, um den Takt zu hören",
+        "searching": "Suche einen festen Takt"
       }
     },
     "side_minutes": "{n} min in die Seite",

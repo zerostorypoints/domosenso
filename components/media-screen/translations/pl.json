@@ -91,6 +91,14 @@
       },
       "evening": {
         "name": "Wieczór"
+      },
+      "empty": {
+        "nothing_playing": "Nic nie gra",
+        "no_genres": "Brak godzin słuchania",
+        "no_record": "Nie gra żadna płyta",
+        "no_feed": "Brak dźwięku z mikrofonów",
+        "too_quiet": "Za cicho, by usłyszeć rytm",
+        "searching": "Szukam stałego rytmu"
       }
     },
     "side_minutes": "{n} min tej strony",

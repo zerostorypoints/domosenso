@@ -15,7 +15,9 @@ export const BLOCK_MS = 512 / 48;       // one onset block, 512 samples at 48 kH
 export const BLOCKS = 4;                // blocks per type-1 frame, the last of them ending at the frame's grid
 export const ONSET_MIN_DB = 2;          // a block's flux below this is no onset (inference: tune on the screen)
 export const ONSET_FULL_DB = 12;        // a flux at or above this draws the largest dot
-const KEEP_MS = 16000;                  // four bars at 60 BPM, the slowest tempo the tracker reports
+const KEEP_MS = 16000;
+const PEAK_SD = 1.5;                    // an onset stands this many spreads over its band's running mean
+const REFRACTORY_MS = 90;               // one hit per band in this time (inference: 16ths at 160 BPM are 94 ms)                  // four bars at 60 BPM, the slowest tempo the tracker reports
 
 /** A rhythm the wheel can place time in: a period and a predicted beat. */
 export const timed = (r) => !!r && r.periodMs > 0 && Number.isFinite(r.nextBeatAt) && Number.isFinite(r.beatIndex);
@@ -56,7 +58,7 @@ export class RhythmWatch {
 /** The onsets of the last bars, each with its performance time, from one board's type-1 frames.
  * Rings: 0 bass (< 150 Hz), 1 middle (150 Hz-4 kHz, the two bands combined), 2 treble (> 4 kHz). */
 export class OnsetRing {
-  constructor() { this.items = []; this.seen = new Set(); }
+  constructor() { this.items = []; this.seen = new Set(); this.bg = [0, 1, 2].map(() => ({ mean: 0, varr: 1, last: -Infinity })); }
 
   /** One frame ({grid, ageMs, onsets: 16 u8, flux × 8, block-major}) first seen at `now`; a frame
    * already taken is skipped. Its blocks end at the frame's grid: block b lies (4 − b − ½) blocks before. */
@@ -70,9 +72,20 @@ export class OnsetRing {
       const at = end - (BLOCKS - b - 0.5) * BLOCK_MS;
       const f = (k) => msg.onsets[b * 4 + k] / 8;
       const rings = [f(0), Math.max(f(1), f(2)), f(3)];
-      rings.forEach((db, ring) => { if (db >= ONSET_MIN_DB) this.items.push({ at, ring, db }); });
+      rings.forEach((db, ring) => { if (this._peak(ring, db, at)) this.items.push({ at, ring, db }); });
     }
     this.prune(now);
+  }
+
+  /** An onset is a clear peak in its band: over the band's running mean by 1.5 of its spread, at least
+   * ONSET_MIN_DB, and not within 90 ms of the band's last one (one hit, not its every block). Without
+   * this every block of steady music counted and the wheel filled up with dots. */
+  _peak(ring, db, at) {
+    const b = this.bg[ring], over = db - b.mean, sd = Math.sqrt(b.varr);
+    b.mean += 0.02 * over; b.varr += 0.02 * (over * over - b.varr);
+    if (db < ONSET_MIN_DB || over < PEAK_SD * sd || at - b.last < REFRACTORY_MS) return false;
+    b.last = at;
+    return true;
   }
 
   prune(now) {
@@ -105,4 +118,34 @@ export function pickBoard(feed, r, macs) {
     if (level > loud) { loud = level; best = mac; }
   }
   return best;
+}
+
+// The bar's grid (SPEC-085 Amendment 1, the owner's pick over a scrolling strip): a drum machine's
+// view, 16 steps (4 beats of 4) in three rows (bass, middle, treble); each cell the onsets of the
+// last four bars that fell on that step, so a steady groove draws a still pattern.
+export const STEPS = 16;
+
+/** The grid at t: {cells: 3 rows of 16 values 0..1, step: the step "now" is in, or -1}. Empty
+ * without a period and a predicted beat. */
+export function gridCells(ring, r, t) {
+  const cells = [0, 1, 2].map(() => new Array(STEPS).fill(0));
+  if (!timed(r)) return { cells, step: -1 };
+  const span = BARS_SHOWN * BEATS * r.periodMs, sums = [0, 1, 2].map(() => new Array(STEPS).fill(0));
+  for (const o of ring.items) {
+    if (o.at > t || t - o.at >= span) continue;
+    const k = Math.floor(barPhase(r, o.at) * STEPS) % STEPS;
+    const size = 0.3 + 0.7 * Math.min(1, (o.db - ONSET_MIN_DB) / (ONSET_FULL_DB - ONSET_MIN_DB));
+    // the oldest bar counts half: a pattern is what repeats, not the last hit
+    sums[o.ring][k] += size * (1 - 0.5 * (t - o.at) / span);
+  }
+  // each row against its own strongest step, squared, so the groove's steps stand out from the
+  // scattered hits around them (the owner, 2026-12-14: every cell a mid grey hid the pattern); a row
+  // with little in it stays faint (its strongest step under one full hit is scaled down with it)
+  for (let ring = 0; ring < 3; ring++) {
+    const top = Math.max(...sums[ring]);
+    if (!(top > 0)) continue;
+    const weight = Math.min(1, top / 2);
+    for (let k = 0; k < STEPS; k++) cells[ring][k] = weight * (sums[ring][k] / top) ** 2;
+  }
+  return { cells, step: Math.floor(barPhase(r, t) * STEPS) % STEPS };
 }

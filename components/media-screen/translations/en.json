@@ -91,6 +91,14 @@
       },
       "evening": {
         "name": "Evening"
+      },
+      "empty": {
+        "nothing_playing": "Nothing is playing",
+        "no_genres": "No listening hours yet",
+        "no_record": "No record is playing",
+        "no_feed": "No live sound from the microphones",
+        "too_quiet": "Too quiet to hear the beat",
+        "searching": "Listening for a steady beat"
       }
     },
     "side_minutes": "{n} min into the side",
