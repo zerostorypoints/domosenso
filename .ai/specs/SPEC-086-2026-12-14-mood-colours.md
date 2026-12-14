@@ -263,3 +263,14 @@ its own step before the release, and the tuned values replace §1's.
 2. The family table and hues are a first proposal; the owner judges them on the screen.
 3. 04:00 as the start of an evening suits late listening; a home that listens in the morning gets a
    "morning" in the same view. Its name stays "Evening" (inference: acceptable).
+
+## Implementation notes (2026-12-14)
+
+Facts where the build differs from, or settles, the text above; the approved sections stand.
+
+- `evening_strip` is a component input (default false), declared so the dashboard can pass it to the
+  deck; it is not only a card option.
+- `sensor.live_sound_energy`'s attributes carry the service's precision, three decimals (not two).
+- The new view switches start off, by the component convention (as Rhythm and Genres), not on.
+- `minutes` has one decimal, and a track's first minute counts only the seconds actually played.
+- The Mood contract icon is `mdi:candle` (listed among the knobs).

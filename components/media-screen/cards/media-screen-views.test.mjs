@@ -548,8 +548,8 @@ test("evening: empty, the reason in the left column, the frame kept; names and r
   assert.equal(enT.card.views.empty.no_evening, "Nothing played this evening yet");
   for (const d of [deT, plT]) assert.equal(typeof d.card.views.empty.no_evening, "string");
   assert.equal(enT.card.views.evening.name, "Evening"); assert.equal(plT.card.views.evening.name, "Wieczór"); assert.equal(deT.card.views.evening.name, "Abend");
-  assert.deepEqual(enT.card.views.evening.tracks, { one: "{count} track", other: "{count} tracks" });
+  assert.deepEqual(enT.card.views.evening.tracks, { one: "{count} track", few: "{count} tracks", many: "{count} tracks", other: "{count} tracks" });
   assert.deepEqual(plT.card.views.evening.tracks, { one: "{count} utwór", few: "{count} utwory", many: "{count} utworów", other: "{count} utworu" });
-  assert.deepEqual(deT.card.views.evening.tracks, { one: "{count} Titel", other: "{count} Titel" });
+  assert.deepEqual(deT.card.views.evening.tracks, { one: "{count} Titel", few: "{count} Titel", many: "{count} Titel", other: "{count} Titel" });
   assert.equal(plT.card.views.empty.no_evening, "Dziś wieczorem jeszcze nic nie grało");
 });

@@ -105,6 +105,8 @@
         "name": "Abend",
         "tracks": {
           "one": "{count} Titel",
+          "few": "{count} Titel",
+          "many": "{count} Titel",
           "other": "{count} Titel"
         }
       },

@@ -105,6 +105,8 @@
         "name": "Evening",
         "tracks": {
           "one": "{count} track",
+          "few": "{count} tracks",
+          "many": "{count} tracks",
           "other": "{count} tracks"
         }
       },

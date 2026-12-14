@@ -4,7 +4,7 @@
 
 - **Additive, with `analysis`.** Rerun `sudo ANALYSIS=1 ./install.sh` in `services/live-sound/` on the
   screen host and restart `live-sound-analysis`, then render: the package adds
-  `sensor.live_sound_energy`. Without the new service the sensor stays unknown.
+  `sensor.live_sound_energy`. Without the updated service the sensor stays unknown.
 
 ## Unreleased: the analysis service, tempo and beat (SPEC-085)
 
