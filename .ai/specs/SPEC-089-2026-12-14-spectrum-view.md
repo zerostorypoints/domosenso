@@ -312,3 +312,20 @@ flowchart LR
 Tests: a band louder than its own top draws at full strength, `barAlpha` 0.25…1, the grain is stable
 per block and changes per frame; the left column's order (level, its bar, tempo) and the bar as the
 level (70 dB = 50 %).
+
+## Amendment 4 (2026-12-14): brush bars, bigger jumps
+
+**Source:** the owner on Amendment 3's screen shot (the blocks read as LED meters): "yes, soften
+them; can the bars jump more?"
+
+- **Brush:** a bar is five bristles side by side (no blocks, no gaps), round ends, each bristle's
+  length ±7 % and strength 75–125 % by a grain that changes every 4 frames; the trail stamps the
+  bars at 16 % with ±17 % bristle lengths changing every frame and fades with a 1.2 s time constant.
+  The peak mark is a short soft dab at 60 % of the bar's strength.
+- **Bigger jumps:** the common scale's range is 30 dB (was 45); 40 % of a bar's length follows the
+  band's own level (its 10 s top, 18 dB, squared), so a band rising above its recent level jumps
+  out even when it is not the loudest; a band under the common range stays empty. Rise 20 ms,
+  fall 180 ms (were 30 and 250).
+
+Tests: the length mixes the common and own parts (60/40); a band 20 dB above its own top jumps by
+more than half the length within 200 ms.

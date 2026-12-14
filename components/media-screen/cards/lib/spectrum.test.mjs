@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   BANDS, SECTORS, HOP_MS, WINDOW_MS, RANGE_DB, FREE_TURN_MS, groupOf, BandScale, SpectrumRing, freePhase,
-  spectrumBoard, laeqOf, QuietWatch, wheelMap, radarFade, RADAR_FLOOR, SpectrumBars, barTurn, barAlpha, grain, BARS_RANGE_DB, PEAK_HOLD_MS,
+  spectrumBoard, laeqOf, QuietWatch, wheelMap, radarFade, RADAR_FLOOR, SpectrumBars, barTurn, barAlpha, grain, BARS_RANGE_DB, OWN_SHARE, PEAK_HOLD_MS,
 } from "./spectrum.js";
 
 const flat = (db) => new Float32Array(BANDS).fill(db);
@@ -146,7 +146,8 @@ test("Amendment 2: bars on one scale for all bands, rising fast, falling slower;
   bars.feed({ grid: 1, bands: db }, 0);
   bars.step(0); bars.step(200);
   assert.ok(bars.shown[2] > 0.99, "the loudest band full");
-  assert.ok(Math.abs(bars.shown[25] - 0.5) < 0.02, "half the range: half the length (one scale, not per band)");
+  assert.ok(Math.abs(bars.shown[25] - ((1 - OWN_SHARE) * 0.5 + OWN_SHARE * bars.relTarget[25])) < 0.02,
+    "half the range: half the common part, plus the band's own share (Amendment 4)");
   assert.equal(bars.shown[10], 0, "45 dB or more under the top: nothing");
   assert.equal(bars.feed({ grid: 1, bands: db }, 210), false, "the same frame is taken once");
   const quiet = Float32Array.from(db); quiet[2] = -90;
@@ -173,4 +174,14 @@ test("Amendment 3: a bar's strength by its band's own level, the grid's 0.25 + 0
   assert.equal(barAlpha(0), 0.25); assert.equal(barAlpha(1), 1);
   assert.equal(grain(3, 4, 5), grain(3, 4, 5));
   assert.ok(grain(3, 4, 5) >= 0 && grain(3, 4, 5) < 1 && grain(3, 4, 5) !== grain(3, 4, 6));
+});
+
+test("Amendment 4: a band rising above its own last 10 s jumps out though it is not the loudest", () => {
+  const bars = new SpectrumBars(), db = new Float32Array(BANDS).fill(-60); db[2] = -20;
+  for (let t = 0; t < 3000; t += 40) bars.feed({ grid: t, bands: db }, t);
+  bars.step(3000); bars.step(3400);
+  const before = bars.shown[20];
+  const up = Float32Array.from(db); up[20] = -40;
+  bars.feed({ grid: 9999, bands: up }, 3440); bars.step(3440); bars.step(3640);
+  assert.ok(bars.shown[20] - before > 0.5, `20 dB over its own top: a big jump (${before} -> ${bars.shown[20]})`);
 });

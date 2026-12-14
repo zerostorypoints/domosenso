@@ -180,9 +180,12 @@ export function wheelMap(D, hole, outer, gap) {
 // scale for all bands (the spectrum's shape stays: bass long, treble short), with a peak mark that holds
 // and falls. The radar of Amendment 1 was "a little annoying"; the painted look stays in the code.
 
-export const BARS_RANGE_DB = 45;        // the loudest band's 10 s top is full length, 45 dB under it nothing
-export const RISE_MS = 30;              // a bar rises in about this long
-export const FALL_MS = 250;             // and falls in about this long
+// Amendment 4 ("bigger jumps"): 30 dB range, and 40 % of the length from the band's own level, so a
+// band that rises above its last 10 s jumps out even when it is not the loudest
+export const BARS_RANGE_DB = 30;        // the loudest band's 10 s top is full length, 30 dB under it nothing
+export const OWN_SHARE = 0.4;           // the share of the length that follows the band's own level
+export const RISE_MS = 20;              // a bar rises in about this long
+export const FALL_MS = 180;             // and falls in about this long
 export const PEAK_HOLD_MS = 1200;       // a peak mark holds this long
 export const PEAK_FALL = 0.6;           // then falls this share of the full length a second
 export const STALE_MS = 300;            // no frame for this long: the bars fall to nothing
@@ -206,9 +209,10 @@ export class SpectrumBars {
     const top = Math.max(...this.scale.top);
     for (let b = 0; b < BANDS; b++) {
       const db = msg.bands[b];
-      this.target[b] = !Number.isFinite(db) || db <= -127 ? 0
-        : Math.max(0, Math.min(1, (db - (top - BARS_RANGE_DB)) / BARS_RANGE_DB));
       this.relTarget[b] = this.scale.level(b, db);
+      const common = !Number.isFinite(db) || db <= -127 ? 0
+        : Math.max(0, Math.min(1, (db - (top - BARS_RANGE_DB)) / BARS_RANGE_DB));
+      this.target[b] = common <= 0 ? 0 : (1 - OWN_SHARE) * common + OWN_SHARE * this.relTarget[b];
     }
     return true;
   }

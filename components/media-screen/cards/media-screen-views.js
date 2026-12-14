@@ -954,59 +954,65 @@ export class SpectrumView extends RhythmView {
     const x = cv.getContext?.("2d"); if (!x) return;
     const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
     const c = D / 2, r0 = s(112), L = s(114), W = s(22), outer = r0 + L + s(14);
-    const block = s(6), gapB = Math.max(1, s(1.5)), n = Math.ceil(L / block);
     const bands = this.bands ?? ["#c8560a", "#23864a", "#2a64b0"];
-    const at = (turn, r) => { const a = -Math.PI / 2 + turn * Math.PI * 2; return [c + r * Math.cos(a), c + r * Math.sin(a)]; };
-    // one bar as blocks along its length (Amendment 3: the painted wheel's grain); `alphaOf(k)` per block
-    const bar = (ctx, b, len, alphaOf) => {
-      const turn = barTurn(b), blocks = Math.min(n, Math.round(len * n));
-      for (let k = 0; k < blocks; k++) {
-        const a = alphaOf(k); if (a <= 0.004) continue;
-        ctx.globalAlpha = a;
-        ctx.beginPath(); ctx.moveTo(...at(turn, r0 + k * block)); ctx.lineTo(...at(turn, r0 + (k + 1) * block - gapB)); ctx.stroke();
+    const BRISTLES = 5, bw = W / BRISTLES;
+    // Amendment 4 (brush): a bar is five bristles side by side, each a little longer or shorter than the
+    // bar and a little lighter or darker, so its end is ragged as a brush stroke's; no blocks, no gaps
+    const stroke = (ctx, b, len, alpha, seed, jitter) => {
+      if (len <= 0.005 || alpha <= 0.004) return;
+      const a = -Math.PI / 2 + barTurn(b) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      ctx.lineWidth = bw * 1.15;
+      for (let k = 0; k < BRISTLES; k++) {
+        const off = (k - (BRISTLES - 1) / 2) * bw, ox = -sa * off, oy = ca * off;
+        const g = grain(b, k, seed), l = Math.max(0, len * L * (1 + jitter * (g - 0.5)));
+        ctx.globalAlpha = alpha * (0.75 + 0.5 * grain(b, k + 11, seed));
+        ctx.beginPath(); ctx.moveTo(c + r0 * ca + ox, c + r0 * sa + oy); ctx.lineTo(c + (r0 + l) * ca + ox, c + (r0 + l) * sa + oy); ctx.stroke();
       }
     };
-    // the painted trail (Amendment 3): every frame stamps the bars faintly with grain on a layer that
-    // fades over about 0.6 s, so a moving bar leaves soft, uneven strokes behind its end, as a brush
+    // the painted trail: every frame stamps the bars faintly with fresh bristle lengths on a layer that
+    // fades over about 1.2 s, so a falling bar leaves soft, uneven strokes behind its end
     const now = this.now ?? 0, dt = this.trailAt === undefined ? 0 : Math.max(0, now - this.trailAt);
     this.trailAt = now; this.frameNo = (this.frameNo ?? 0) + 1;
     if (!this.trail && globalThis.OffscreenCanvas) this.trail = new OffscreenCanvas(D, D);
     const tr = this.trail?.getContext("2d");
     if (tr) {
       if (this.trail.width !== D) { this.trail.width = D; this.trail.height = D; }
-      tr.globalCompositeOperation = "destination-out"; tr.globalAlpha = 1 - Math.exp(-dt / 600);
+      tr.globalCompositeOperation = "destination-out"; tr.globalAlpha = 1 - Math.exp(-dt / 1200);
       tr.fillStyle = "#000"; tr.fillRect(0, 0, D, D);
-      tr.globalCompositeOperation = "source-over"; tr.lineWidth = W; tr.lineCap = "butt";
+      tr.globalCompositeOperation = "source-over"; tr.lineCap = "round";
       for (let b = 0; b < BANDS; b++) {
         tr.strokeStyle = bands[groupOf(b)];
-        const base = 0.22 * barAlpha(this.bars.rel[b]), f = this.frameNo;
-        bar(tr, b, this.bars.shown[b], (k) => base * (0.4 + 1.2 * grain(b, k, f)));
+        stroke(tr, b, this.bars.shown[b], 0.16 * barAlpha(this.bars.rel[b]), this.frameNo, 0.35);
       }
     }
     x.clearRect(0, 0, D, D);
     // the frame: the inner ring and the outer circle, faint
     x.strokeStyle = col("--ink3"); x.lineWidth = s(2); x.globalAlpha = 0.3;
     for (const r of [r0 - s(2), outer]) { x.beginPath(); x.arc(c, c, r, 0, Math.PI * 2); x.stroke(); }
-    x.lineCap = "butt"; x.lineWidth = W;
     // the tracks, so an empty band still has its place
-    for (let b = 0; b < BANDS; b++) { x.strokeStyle = bands[groupOf(b)]; bar(x, b, 1, () => 0.07); }
+    x.lineCap = "butt";
+    for (let b = 0; b < BANDS; b++) { x.strokeStyle = bands[groupOf(b)]; stroke(x, b, 1, 0.06, 1, 0); }
     if (this.trail) { x.globalAlpha = 1; x.drawImage(this.trail, 0, 0); }
-    // the bars now: length on one scale, strength by the band's own level (the grid's rule), a little grain
+    // the bars now: strength by the band's own level (the grid's rule), bristles that change every 4 frames
+    x.lineCap = "round";
+    const seed = 1000 + (this.frameNo >> 2);
     for (let b = 0; b < BANDS; b++) {
       x.strokeStyle = bands[groupOf(b)];
       const a = barAlpha(this.bars.rel[b]);
-      bar(x, b, this.bars.shown[b], (k) => a * (0.88 + 0.24 * grain(b, k, 7)));
+      stroke(x, b, this.bars.shown[b], a, seed, 0.14);
       const p = this.bars.peak[b];
       if (p > 0.02) {
-        x.globalAlpha = a; const turn = barTurn(b);
-        x.beginPath(); x.moveTo(...at(turn, r0 + p * L + s(4))); x.lineTo(...at(turn, r0 + p * L + s(10))); x.stroke();
+        const turn = barTurn(b), [px, py] = [(r) => c + r * Math.cos(-Math.PI / 2 + turn * Math.PI * 2), (r) => c + r * Math.sin(-Math.PI / 2 + turn * Math.PI * 2)];
+        x.globalAlpha = 0.6 * a; x.lineWidth = W * 0.8;
+        x.beginPath(); x.moveTo(px(r0 + p * L + s(6)), py(r0 + p * L + s(6))); x.lineTo(px(r0 + p * L + s(9)), py(r0 + p * L + s(9))); x.stroke();
       }
     }
     // five frequencies, small, outside the bars: 63 Hz, 250 Hz, 1 kHz, 4 kHz, 16 kHz (bands 5, 11, 17, 23, 29)
     x.globalAlpha = 1; x.fillStyle = col("--ink3"); x.font = `${s(24)}px ${cs.fontFamily || "sans-serif"}`;
     x.textAlign = "center"; x.textBaseline = "middle";
     for (const [b, label] of [[5, "63"], [11, "250"], [17, "1k"], [23, "4k"], [29, "16k"]]) {
-      const [lx, ly] = at(barTurn(b), outer + s(20)); x.fillText(label, lx, ly);
+      const a = -Math.PI / 2 + barTurn(b) * Math.PI * 2;
+      x.fillText(label, c + (outer + s(20)) * Math.cos(a), c + (outer + s(20)) * Math.sin(a));
     }
   }
   _paint(state, lit, hand, locked) {
