@@ -59,7 +59,8 @@ inline void hann(float *w, size_t n) {
 // Adds each band's share of mean(x^2) in int16 units^2; power[k] = re^2 + im^2, k = 0..fft_size/2.
 // Each band sums in float and joins the double total once: double is software on the S3, and per
 // bin it was the largest single cost of the worker. Against a double sum a band moves by about
-// 1e-6 dB (host test: within 1e-5 dB).
+// 1e-6 dB, up to a few 1e-5 dB when one loud bin at a wide band's bottom swallows the low bins
+// after it (host test: within 1e-4 dB; published steps are 0.1 dB and 0.5 dB).
 inline void accumulate_bands(const float *power, const BandMap &map, size_t fft_size, double *band_ms) {
   const double norm = 1.0 / ((double) fft_size * (double) fft_size * (double) HANN_POWER);
   const size_t half = fft_size / 2;
@@ -96,8 +97,10 @@ inline float to_dbfs(double mean_square) {
 }
 
 // to_dbfs in float, for the live type 1 frame's 23 x 31 values a second (log10 in double is
-// software on the S3). Its 0.5 dB bytes match to_dbfs's except within about 1e-5 dB of a step's
-// edge (host test). Home Assistant's values keep to_dbfs.
+// software on the S3). Its 0.5 dB bytes match to_dbfs's except within 2e-5 dB of a step's edge
+// (host test: within 2e-5 dB of to_dbfs). The host test runs the host's log10f; newlib's on the S3
+// may differ from it by an ulp (7.6e-6 dB at -64 to -127 dBFS), inside that margin. Home
+// Assistant's values keep to_dbfs.
 inline float to_dbfs_float(double mean_square) {
   if (!(mean_square > 0)) return -120.0f;
   // 1 / 32768^2 is a power of two: the product is exact.
