@@ -152,7 +152,7 @@ def test_sound_map_helpers_have_distinct_names(tmp_path):
 
 
 def test_sound_modes_look_helper(tmp_path):
-    """SPEC-083: the Modes map's look, Relief first (the default), no initial so a choice survives a restart."""
+    """SPEC-087: the Modes map's look, Relief first (the default), no initial so a choice survives a restart."""
     pkg = _package(render(tmp_path, {"media_player": "media_player.x", "floorplan_area": "living_room"}))
     look = pkg["input_select"]["media_screen_sound_modes_look"]
     assert look["options"] == ["Relief", "Water", "Wind"] and "initial" not in look

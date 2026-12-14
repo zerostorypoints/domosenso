@@ -140,7 +140,7 @@ export function viewStyle(g) {
   --ha-card-background: transparent; --card-background-color: var(--field, #000); --ha-card-box-shadow: none; --ha-card-border-width: 0;
   /* the plan's lines and labels in the screen's inks, so the light scheme reaches it too */
   --primary-text-color: var(--ink); --secondary-text-color: var(--ink3); --divider-color: color-mix(in srgb, var(--ink3) 45%, transparent); }
-/* the room's modes (SPEC-083): its tones on the left, the space on the right (the screen's rule:
+/* the room's modes (SPEC-087): its tones on the left, the space on the right (the screen's rule:
    what is read on the left, what is seen on the right), read from the sofa */
 .sound_map.modes .strip { display: none; }
 .sound_map.modes .plan { left: ${s(96 + 780 + 48)}px; right: ${s(24)}px; top: ${s(8)}px; bottom: ${s(8)}px; }
@@ -572,7 +572,7 @@ export class VinylView extends View {
  * spectrum over the map's window; on the right the screen's room as the floor plan's sound map, the
  * floorplan-card the deck places in .plan. */
 
-// The modes panel (SPEC-083): the floor plan card's `floorplan-modes` detail as the panel's lines.
+// The modes panel (SPEC-087): the floor plan card's `floorplan-modes` detail as the panel's lines.
 const TICK_LIT = 0.01;          // a tone above 1 % of full drive counts as playing
 const TICK_W = 1000;            // the tick strip's own units; the SVG stretches them to the column
 const fixed = (n, digits, decimal) => n.toFixed(digits).replace(".", decimal);

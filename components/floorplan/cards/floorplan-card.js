@@ -34,7 +34,7 @@
 //                                      # board's newest frame from it, a board it lacks (or a feed that is down)
 //                                      # from Home Assistant. A host that holds a feed sets `live_source` instead.
 //   theme: light                       # optional, a host's: light | dark over the theme's dark mode (sound map colours)
-//   sound_map: modes                   # a host's only (SPEC-083): the room's modes, never among the map buttons
+//   sound_map: modes                   # a host's only (SPEC-087): the room's modes, never among the map buttons
 //   sound_modes_look: relief           # with modes: relief | water | wind
 //   sound_modes_height: 1.0            # with modes: the listening height, m
 //   sound_modes_fmax: 250              # with modes: the highest mode, Hz (100–300)
@@ -42,7 +42,7 @@
 //                                      # brightens on the analysis' predicted beats (at most 8 %)
 //   display_lag_ms: 0                  # the screen's own delay; beats are drawn that much early
 //   (a host changes these with setConfig at any time without the plan reloading; FloorplanCard.soundKeys)
-//   sound_turn: auto                   # a host's only (SPEC-083, the media screen): the shown space turned by
+//   sound_turn: auto                   # a host's only (SPEC-087, the media screen): the shown space turned by
 //                                      # quarter turns, its longer side across, speakers near a short wall
 //                                      # on the left, on a long wall at the top;
 //                                      # text stays upright. Not in edit mode. A change reloads the plan.
@@ -171,7 +171,7 @@ function macOf(hass, entityId) {
 
 const LIVE_FPS = 30;              // the Live map paints at most this often
 const HIT_S = 0.7;                 // a hit ring's life, seconds
-// The modes map (SPEC-083). Relief at about 480 × 384 costs some 10 ms a frame on a Mac: the field is
+// The modes map (SPEC-087). Relief at about 480 × 384 costs some 10 ms a frame on a Mac: the field is
 // computed on a raster about 400 px on its long side and the canvas scales it to the plan.
 const MODES_RASTER_PX = 400;
 const MODES_EVENT_MS = 100;        // `floorplan-modes` at most 10 times a second
@@ -905,7 +905,7 @@ class FloorplanCard extends HTMLElement {
     return this._turned(this._config.area ? this._scope(visible) : visible);
   }
 
-  // A host's turn (sound_turn: auto, SPEC-083): the shown floor in turned coordinates, so the walls,
+  // A host's turn (sound_turn: auto, SPEC-087): the shown floor in turned coordinates, so the walls,
   // the fields, the speakers, the markers, the labels' layout, the fit and the taps all share one
   // frame. Kept per floor object (the memos downstream are keyed on it). Never while editing: an
   // edit writes plan coordinates back.
@@ -1273,7 +1273,7 @@ ${STYLE}
     if (map.layer === "radio") return this._wifiLegendHtml(map);
     if (map.cls === "lamps") return `<span class="legend">${esc(t(h, "card.floorplan.maps.lamps_legend"))}</span>`;
     if (SOUND[map.cls]?.modes) {
-      // The room's modes (SPEC-083): no scale; the live part names the lead tone, note or third.
+      // The room's modes (SPEC-087): no scale; the live part names the lead tone, note or third.
       const look = t(h, `card.floorplan.maps.modes_look.${this._modesOptions().look}`);
       return `<span class="legend" title="${esc(`${t(h, "card.floorplan.maps.modes")} (${look}), ${t(h, "card.floorplan.maps.modes_legend")}`)}">`
         + `<span class="live">${esc(this._soundLive ?? "")}</span>`
@@ -3021,7 +3021,7 @@ ${STYLE}
     return this._liveLobeNow;
   }
 
-  // ---- the room's modes (SPEC-083) --------------------------------------------------------------
+  // ---- the room's modes (SPEC-087) --------------------------------------------------------------
 
   // A host's boards transport (lib/modes-drive.js FrameSource), set as a property, not in the config:
   // its type-2 frames drive the fine fit, its type-3 events measure the decays. Without one the map

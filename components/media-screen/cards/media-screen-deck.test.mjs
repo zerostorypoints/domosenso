@@ -584,7 +584,7 @@ test("live: the strip's mapline names the map", async () => {
   el.remove();
 });
 
-// SPEC-083: the room's modes on the Sound map view.
+// SPEC-087: the room's modes on the Sound map view.
 const MODES_HELPERS = { ...SOUND_HELPERS, "input_select.ms_sound_map": st("Modes"), "input_select.ms_sound_modes_look": st("Water") };
 const MODES_DETAIL = { lead: { f: 97, note: "G2", third: 100, index: 14, decay: 0.8, decaySource: "estimated", left: 0.6 },
   ticks: [{ f: 34.3, amp: 0.2 }, { f: 97, amp: 0.4 }], source: "fine", poorFit: false, quietLines: true };

@@ -21,7 +21,7 @@ namespace audio_spectrum {
 
 constexpr size_t BASS_FFT = 4096;
 constexpr double BASS_RATE = 6000.0;
-// 1.46-300 Hz: up to the highest sound_modes_fmax SPEC-083 allows.
+// 1.46-300 Hz: up to the highest sound_modes_fmax SPEC-087 allows.
 constexpr size_t BASS_BINS = 205;
 constexpr size_t BASS_PAYLOAD = 8 + 1 + 1 + 2 * BASS_BINS;  // 420
 constexpr size_t LIVE_TYPE2 = LIVE_HEADER + BASS_PAYLOAD;  // 439: one ESP-NOW v2 packet

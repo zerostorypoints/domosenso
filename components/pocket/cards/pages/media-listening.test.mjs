@@ -622,7 +622,7 @@ test("On the screen: no scheme helper, no row; Screen settings list it too", () 
   assert.ok(shownRows(sheetOf(ctxWith({ changes: withScheme() }))).includes("Light or dark"));
 });
 
-// ---- SPEC-083: the Modes map's look (input_select.<prefix>_sound_modes_look) ---------------------
+// ---- SPEC-087: the Modes map's look (input_select.<prefix>_sound_modes_look) ---------------------
 
 const withLook = (map, look = "Relief") => ({ ...soundStates(map),
   [`input_select.${P}_sound_map`]: st(map, { options: ["Room effect", "Sound level", "Loudness", "Bass", "Band", "Tone", "Live", "Modes"] }),

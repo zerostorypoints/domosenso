@@ -141,7 +141,7 @@ Pocket's Screen settings set them. The view shows whenever its switch is on, mus
 the floorplan component's card (a version with `soundKeys`, SPEC-028 Amendment 10) on the screen's
 browser; without it the view is skipped.
 
-**Modes** (SPEC-083) shows the room's own tones instead: the panel on the left, the space on the
+**Modes** (SPEC-087) shows the room's own tones instead: the panel on the left, the space on the
 right in the look of `input_select.<prefix>_sound_modes_look` (Relief, Water or Wind), each of the
 lead tone in orange over the whole room, as loud as it is in each place (12 dB from full to none; above about 150 Hz nearly even, as a room's many close modes are). The panel, read from the floor plan's `floorplan-modes` event, keeps
 every line in a fixed place and no small words: the lead tone's note beside its frequency (with the

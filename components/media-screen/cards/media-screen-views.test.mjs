@@ -1,4 +1,4 @@
-// The Sound map view's room-modes panel (SPEC-083): modesPanel turns the floor plan card's
+// The Sound map view's room-modes panel (SPEC-087): modesPanel turns the floor plan card's
 // `floorplan-modes` detail into the panel's lines, in the screen's language and decimal separator.
 import "./testing/dom-env.mjs";
 import { test } from "node:test";

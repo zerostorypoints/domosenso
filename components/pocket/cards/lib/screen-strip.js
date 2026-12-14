@@ -5,7 +5,7 @@
 //       `views`), the one the screen is set to filled; a row with the screen's switch (with
 //       screen-host), Rotation and "Screen settings ›"
 //       While the screen is set to the Sound map (SPEC-067 Amendment 2), its Map chips, the Band map's
-//       Octave chips (only on Band), the Modes map's Look chips (only on Modes, SPEC-083) and Live sit
+//       Octave chips (only on Band), the Modes map's Look chips (only on Modes, SPEC-087) and Live sit
 //       right under the view chips: the maintainer found
 //       them too deep in the sheet alone. Above them, whatever the view, Light or dark: Dark, Light,
 //       By daylight (the screen's `<prefix>_scheme`; a glossy screen cannot be read dark in the sun).
@@ -16,7 +16,7 @@
 //       drop-down row (light or dark, layout, colour scheme, accent, cover margin, rotation interval, lyrics timing)
 //       or a switch (rotation, grain, each view), each only when its helper exists; then the Sound map's
 //       group (SPEC-067 Amendment 2): Map, Octave (only while the map is Band), Look (only while it is
-//       Modes, SPEC-083) and Live
+//       Modes, SPEC-087) and Live
 //
 // spec = {kind: "screen", prefix, title}
 
@@ -239,7 +239,7 @@ const SWITCHES = ["rotation", "grain"];
 // The Sound map's group: its picks and its switch, below the views.
 const SOUND_PICKS = ["soundMap", "soundOctave", "soundModesLook"];
 const BAND = "Band";
-// The one map with looks (SPEC-083): its Look shows only while it is chosen, as the Octave on Band.
+// The one map with looks (SPEC-087): its Look shows only while it is chosen, as the Octave on Band.
 const MODES = "Modes";
 
 function stepsOf(attrs) {

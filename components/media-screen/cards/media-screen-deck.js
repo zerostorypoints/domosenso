@@ -48,7 +48,7 @@ const VIEW_OPTIONS = { "Now playing": "now_playing", Lyrics: "lyrics", Room: "ro
 // SPEC-067 Amendment 2: the Sound map's helpers' options (English, the helpers' values) to the floor
 // plan's map ids and octaves in Hz.
 const SOUND_MAP_IDS = { "Sound level": "spl", Loudness: "loudness", "Room effect": "effect", Bass: "bass", Band: "band", Tone: "tone", Live: "live", Modes: "modes" };
-// SPEC-083: the Modes map's look helper's options to the floor plan's looks.
+// SPEC-087: the Modes map's look helper's options to the floor plan's looks.
 const MODES_LOOKS = { Relief: "relief", Water: "water", Wind: "wind" };
 const OCTAVE_HZ = { "31.5 Hz": 31.5, "63 Hz": 63, "125 Hz": 125, "250 Hz": 250, "500 Hz": 500, "1 kHz": 1000, "2 kHz": 2000, "4 kHz": 4000, "8 kHz": 8000, "16 kHz": 16000 };
 const MAP_FLAG = "input_boolean.audio_sensor_map_watching";
@@ -405,7 +405,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     // The modes panel says the lead tone in large type: the plan's own small legend would only repeat it,
     // unreadable from the sofa (the owner: fewer small words).
     if (config.sound_map === "modes") config.legend = false;
-    // SPEC-083: the wide screen shows the space turned, its longer side across, the speakers on the
+    // SPEC-087: the wide screen shows the space turned, its longer side across, the speakers on the
     // left; on every map, so changing the map never turns the room under the viewer.
     config.sound_turn = "auto";
     if (config.sound_map === "modes") config.sound_modes_look = MODES_LOOKS[this._value(`input_select.${p}_sound_modes_look`)] ?? "relief";
@@ -446,7 +446,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     const created = !this._plan;
     if (created) {
       this._plan = document.createElement("floorplan-card");
-      // The modes map's lead tone for the panel (SPEC-083), up to 10 a second from the card.
+      // The modes map's lead tone for the panel (SPEC-087), up to 10 a second from the card.
       this._plan.addEventListener("floorplan-modes", (e) => view.modes(e.detail, language(this._hass), this._decimal()));
       if (this._planSource()) this._plan.frame_source = this._planSource();
       if (this._feed) this._plan.live_source = this._feed;
