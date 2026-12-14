@@ -105,6 +105,6 @@ test("loudness: dark for quiet music, full only when the bass is really loud", (
   assert.equal(loudness(QUIET_DB - 5), 0);
   assert.equal(loudness(-Infinity), 0);
   assert.equal(loudness(LOUD_DB + 5), 1);
-  assert.ok(loudness(60) < 0.25, "a quiet piece at 60 dB stays mostly dark");
+  assert.ok(loudness(55) > 0.25 && loudness(60) < 0.6, "quiet listening (55–60 dB) shows colour, not a full-orange room");
   assert.ok(Math.abs(loudness((QUIET_DB + LOUD_DB) / 2) - 0.5) < 1e-9);
 });
