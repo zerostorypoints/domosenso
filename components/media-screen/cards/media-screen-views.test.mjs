@@ -264,7 +264,7 @@ test("rhythm: the number is 200 px at 720 px high, the wheel 560 px, the bar's g
   assert.match(css, /\.rhythm \.wheel \{[^}]*width: 560px; height: 560px/);
   assert.match(css, /\.rhythm \.grid \{[^}]*left: 96px; top: 532px; width: 640px; height: 108px/);
   assert.match(css, /\.rhythm \.tempo\.searching \.v \{ color: var\(--ink3\); \}/);
-  assert.match(css, /\.rhythm \.tempo\.locked \.conf b, \.rhythm \.tempo\.held \.conf b \{ background: var\(--tint\); \}/);
+  assert.match(css, /\.rhythm \.tempo\.locked \.conf b, \.rhythm \.tempo\.held \.conf b \{ background: var\(--rhythm, var\(--tint\)\); \}/);
 });
 
 test("rhythm: the grid fills from the onsets on their steps; the step now is outlined only while the beat is trusted", () => {

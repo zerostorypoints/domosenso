@@ -192,3 +192,20 @@ export function easeCells(shown, cells, dtMs, tauMs = 250) {
     return next < 0.01 && v === 0 ? 0 : next;
   }));
 }
+
+// The Rhythm view's own colour (the owner, 2026-12-14: fixed colours, visible from the sofa; the
+// orange was liked). The screen's accent follows the album cover and went grey with a grey cover, so
+// the view keeps one orange whatever plays: deep on a light page, lighter on a dark one (both at
+// least 3:1 against their page, the contrast a graphic needs).
+export const RHYTHM_ORANGE = { light: "#c8560a", dark: "#f59a4a" };
+
+/** The orange for a page colour ("#rrggbb" or "rgb(r, g, b)"); dark when it cannot be read. */
+export function rhythmColour(field) {
+  const m = String(field || "").trim().match(/^#([0-9a-f]{6})$/i);
+  const rgb = m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16))
+    : (String(field || "").match(/\d+(\.\d+)?/g) || []).slice(0, 3).map(Number);
+  if (rgb.length < 3) return RHYTHM_ORANGE.dark;
+  const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const L = 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
+  return L > 0.4 ? RHYTHM_ORANGE.light : RHYTHM_ORANGE.dark;
+}
