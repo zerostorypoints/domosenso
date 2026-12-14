@@ -301,14 +301,18 @@ views:
             grid_options: {columns: full, rows: 1}
 [%- if inputs.wind_sensor is defined %]
 
-      # ---- Wind: the awnings were rolled in. Over the ambient pages and the controls, while the
-      # wind sensor is on; one heading row, so the pages below it scroll by that much.
+      # ---- Wind: the awnings were rolled in. Only in a home without the notices hub (0.43.0): with it
+      # the awnings component raises awnings.wind, which the notices card shows in the top zone and on
+      # the controls, and no row is added. Without the hub: over the ambient pages and the controls,
+      # while the wind sensor is on; one heading row, so the pages below it scroll by that much.
       - type: grid
         column_span: 3
         visibility:
           - condition: state
             entity: [[ inputs.wind_sensor ]]
             state: "on"
+          # A missing entity reads as unavailable.
+          - {condition: state, entity: sensor.domosenso_notices, state: [unknown, unavailable]}
           - condition: or
             conditions:
               - {condition: state, entity: input_select.[[ p ]]_mode, state: ambient}

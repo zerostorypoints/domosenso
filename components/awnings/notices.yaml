@@ -1,0 +1,20 @@
+# The notice awnings raises (SPEC-076, SPEC-078), from its own wind sensor. The producer is
+# sensor.awnings_notices in the package; the hub (components/notices) reads it.
+kinds:
+  # The awnings' wind sensor reports an alarm: the awnings have rolled themselves in.
+  - id: awnings.wind
+    stability: experimental
+    revision: 1
+    class: condition
+    subject: home
+    severity: [info]
+    attention: glance
+    certainty: [observed]
+    facts:
+      - {role: wind_alarm}
+    stale_after: PT10M
+    text:
+      title_key: notice.wind.title
+      body_key: notice.wind.body
+      short_key: notice.wind.short
+    attention_legacy: null

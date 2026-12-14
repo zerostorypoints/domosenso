@@ -9,7 +9,7 @@
 # from templates/, ramka-preview.<lang>.yaml (unless preview_dashboard is false) and, with ng,
 # ramka-ng.<lang>.yaml and ramka-start.<lang>.yaml. Upgrade notes for an existing home: UPGRADE.md.
 id: ramka
-version: 0.42.1
+version: 0.43.0
 summary: Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar
 description_key: meta.description
 photo: null
@@ -111,7 +111,8 @@ inputs:
     type: "list[{entity, label, room?, status_label?, icon?}]"   # status_label: the name on the status page
     default: []
     example: [{entity: cover.awning_living_room, label: Living room, room: living_room}]
-  wind_sensor:                  # binary_sensor; while on, the Wind banner over ambient and controls
+  wind_sensor:                  # binary_sensor; while on, the Wind banner over ambient and controls in a home
+                                # without the notices hub (0.43.0: with the hub, awnings 0.6.0 raises awnings.wind)
     type: entity_id
     default: null
     example: binary_sensor.awnings_wind

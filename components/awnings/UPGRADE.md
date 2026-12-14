@@ -3,6 +3,22 @@
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 
 
+## 0.6.0 (2026-12-14): the wind alarm as a home notice
+
+The component raises one kind of home notice, `awnings.wind` (SPEC-076, SPEC-078), while the wind
+sensor is on: the time the awnings have rolled themselves in. The package gains the producer
+`sensor.awnings_notices`, which the notices hub reads; it is rendered without a wind sensor too, with
+an empty list, and is excluded from the Recorder. Covers, the wind sensor, its watch and the sunset
+retract are unchanged.
+
+### What a home does
+
+`domosenso update awnings --to 0.6.0` and a deploy. In a home with the notices hub and the Ramka, take
+ramka 0.43.0 with it: that version drops its own wind row in favour of this notice.
+
+A home on the ESPHome node: the device file's package references move to `awnings/0.6.0` at the next
+`add`; the packages are the same as 0.5.0's except the project version, so re-flashing can wait.
+
 ## 0.5.0 (2026-11-28): an ESPHome radio node as the second firmware
 
 Adds the node as ESPHome firmware (SPEC-058): remote packages `esphome/node.yaml` and

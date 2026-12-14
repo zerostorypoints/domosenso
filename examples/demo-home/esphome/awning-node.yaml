@@ -1,5 +1,5 @@
 # awning-node: the Somfy RTS radio node of the awnings, on ESPHome. Written once by `domosenso add`
-# from awnings 0.5.0, this home's file from now on; the packages are the catalog's at that tag.
+# from awnings 0.6.0, this home's file from now on; the packages are the catalog's at that tag.
 #
 # Before the first command, set each virtual remote's rolling code (set_rolling_code_<shade_id>,
 # components/awnings/UPGRADE.md). To make the same board a Bluetooth proxy, add bermuda-presence's
@@ -15,11 +15,11 @@ esphome:
   area: "Living room"
 
 packages:
-  node: github://zerostorypoints/domosenso/components/awnings/esphome/node.yaml@awnings/0.5.0
+  node: github://zerostorypoints/domosenso/components/awnings/esphome/node.yaml@awnings/0.6.0
   # Awning Living room
   shade_1:
     url: https://github.com/zerostorypoints/domosenso
-    ref: awnings/0.5.0
+    ref: awnings/0.6.0
     files:
       - path: components/awnings/esphome/shade.yaml
         vars:
@@ -32,7 +32,7 @@ packages:
   # Awning Kitchen
   shade_2:
     url: https://github.com/zerostorypoints/domosenso
-    ref: awnings/0.5.0
+    ref: awnings/0.6.0
     files:
       - path: components/awnings/esphome/shade.yaml
         vars:
