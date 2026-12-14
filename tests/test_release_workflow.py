@@ -31,6 +31,19 @@ def test_release_runs_after_the_website_check_on_main_one_at_a_time():
     assert workflow("website.yml")["name"] == "Framework website"
 
 
+def test_required_checks_answer_the_merge_queue():
+    # `framework` and `website` are main's required checks: the merge queue waits for both on its
+    # own event, and a workflow that does not run there leaves every queued pull request waiting.
+    for name, job in (("check.yml", "framework"), ("website.yml", "website")):
+        data = workflow(name)
+        assert {"pull_request", "merge_group", "push"} <= set(data["on"])
+        assert job in data["jobs"] and "if" not in data["jobs"][job]
+    # The preflight compares a pull request with its base branch; a merge group has none to name.
+    preflight = next(step for step in workflow("check.yml")["jobs"]["framework"]["steps"]
+                     if step.get("name") == "Release preflight")
+    assert preflight["if"] == "github.event_name == 'pull_request'"
+
+
 def test_release_has_only_the_permissions_it_uses():
     assert workflow("release.yml")["permissions"] == {"contents": "write", "pull-requests": "write", "actions": "write"}
 

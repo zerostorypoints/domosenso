@@ -29,6 +29,9 @@ def test_automatic_merge_uses_both_checks_and_protected_environment():
     assert "steps.token.outputs.app-slug" in merge["steps"][1]["env"]["MERGE_APP_SLUG"]
     merge_script = merge["steps"][1]["run"]
     assert "-f sha=\"$PR_SHA\"" in merge_script
+    # Main has a merge queue (SPEC-027 amendment 4): the plain merge endpoint does not work with one.
+    assert 'pulls/$PR_NUMBER/merge-async"' in merge_script and 'pulls/$PR_NUMBER/merge"' not in merge_script
+    assert ".headRefOid == env.PR_SHA" in merge_script and "mergeQueueEntry" in merge_script
     for condition in ('.base.ref == "main"', '.base.repo.full_name == $repo', '.head.sha == $head'):
         assert condition in merge_script.split('gh api --method PUT')[0]
     assert not any(step.get("uses", "").startswith("actions/checkout") for step in merge["steps"])
