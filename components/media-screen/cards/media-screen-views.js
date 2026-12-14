@@ -197,7 +197,8 @@ export function viewStyle(g) {
 .rhythm .tempo.locked .conf b, .rhythm .tempo.held .conf b { background: var(--tint); }
 .rhythm .wheel { position: absolute; left: ${s(1122)}px; top: ${s(36)}px; width: ${s(440)}px; height: ${s(440)}px; }
 /* the onset strip (SPEC-085 Amendment 1) under the wheel (440 px, centred over it) */
-.rhythm .strip { position: absolute; left: ${s(860)}px; right: ${s(96)}px; top: ${s(512)}px; height: ${s(150)}px; }
+/* a canvas does not stretch between left and right: its width is set (the right column, 860 to 1824) */
+.rhythm .strip { position: absolute; left: ${s(860)}px; top: ${s(512)}px; width: ${s(964)}px; height: ${s(150)}px; }
 
 /* empty states (SPEC-085 Amendment 1): an offered view without data keeps its frame, dimmed, and says
    why in one line; what lives (the Rhythm view's wheel and strip) stays as it is */
@@ -740,7 +741,7 @@ export class RhythmView extends View {
   }
   /** The onset strip: three lanes (bass at the foot), a bar per onset, the predicted beats as lines. */
   _drawStrip(state, bars, lines) {
-    const s = this.s, cv = this.$(".strip"), W = cv.clientWidth || s(964), H = s(150);
+    const s = this.s, cv = this.$(".strip"), W = s(964), H = s(150);
     if (cv.width !== W) cv.width = W; if (cv.height !== H) cv.height = H;
     const x = cv.getContext?.("2d"); if (!x) return;
     const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
