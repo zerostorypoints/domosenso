@@ -105,3 +105,9 @@ def test_record_file_roundtrip_and_replay(tmp_path):
 
 def slots_message(f):
     return struct.pack("<di", 0.0, 30_000) + bytes.fromhex(MAC.replace(":", "")) + b"\xce" + f.wire
+
+
+def test_analysis_results_include_energy():
+    results = Analysis().results()
+    assert set(results) == {"tempo", "energy"}
+    assert "age_ms" in results["energy"]

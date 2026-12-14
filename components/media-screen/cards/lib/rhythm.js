@@ -15,7 +15,9 @@ export const BLOCK_MS = 512 / 48;       // one onset block, 512 samples at 48 kH
 export const BLOCKS = 4;                // blocks per type-1 frame, the last of them ending at the frame's grid
 export const ONSET_MIN_DB = 2;          // a block's flux below this is no onset (inference: tune on the screen)
 export const ONSET_FULL_DB = 12;        // a flux at or above this draws the largest dot
-const KEEP_MS = 16000;                  // four bars at 60 BPM, the slowest tempo the tracker reports
+const KEEP_MS = 16000;
+const PEAK_SD = 1.5;                    // an onset stands this many spreads over its band's running mean
+const REFRACTORY_MS = 90;               // one hit per band in this time (inference: 16ths at 160 BPM are 94 ms)                  // four bars at 60 BPM, the slowest tempo the tracker reports
 
 /** A rhythm the wheel can place time in: a period and a predicted beat. */
 export const timed = (r) => !!r && r.periodMs > 0 && Number.isFinite(r.nextBeatAt) && Number.isFinite(r.beatIndex);
@@ -56,7 +58,7 @@ export class RhythmWatch {
 /** The onsets of the last bars, each with its performance time, from one board's type-1 frames.
  * Rings: 0 bass (< 150 Hz), 1 middle (150 Hz-4 kHz, the two bands combined), 2 treble (> 4 kHz). */
 export class OnsetRing {
-  constructor() { this.items = []; this.seen = new Set(); }
+  constructor() { this.items = []; this.seen = new Set(); this.bg = [0, 1, 2].map(() => ({ mean: 0, varr: 1, last: -Infinity })); }
 
   /** One frame ({grid, ageMs, onsets: 16 u8, flux × 8, block-major}) first seen at `now`; a frame
    * already taken is skipped. Its blocks end at the frame's grid: block b lies (4 − b − ½) blocks before. */
@@ -70,9 +72,20 @@ export class OnsetRing {
       const at = end - (BLOCKS - b - 0.5) * BLOCK_MS;
       const f = (k) => msg.onsets[b * 4 + k] / 8;
       const rings = [f(0), Math.max(f(1), f(2)), f(3)];
-      rings.forEach((db, ring) => { if (db >= ONSET_MIN_DB) this.items.push({ at, ring, db }); });
+      rings.forEach((db, ring) => { if (this._peak(ring, db, at)) this.items.push({ at, ring, db }); });
     }
     this.prune(now);
+  }
+
+  /** An onset is a clear peak in its band: over the band's running mean by 1.5 of its spread, at least
+   * ONSET_MIN_DB, and not within 90 ms of the band's last one (one hit, not its every block). Without
+   * this every block of steady music counted and the wheel filled up with dots. */
+  _peak(ring, db, at) {
+    const b = this.bg[ring], over = db - b.mean, sd = Math.sqrt(b.varr);
+    b.mean += 0.02 * over; b.varr += 0.02 * (over * over - b.varr);
+    if (db < ONSET_MIN_DB || over < PEAK_SD * sd || at - b.last < REFRACTORY_MS) return false;
+    b.last = at;
+    return true;
   }
 
   prune(now) {
@@ -105,4 +118,101 @@ export function pickBoard(feed, r, macs) {
     if (level > loud) { loud = level; best = mac; }
   }
   return best;
+}
+
+// The bar's grid (SPEC-085 Amendment 1, the owner's pick over a scrolling strip): a drum machine's
+// view, 16 steps (4 beats of 4) in three rows (bass, middle, treble); each cell the onsets of the
+// last four bars that fell on that step, so a steady groove draws a still pattern.
+export const STEPS = 16;
+export const WEAK_SHARE = 0.4;          // a step under this share of its row's strongest is not drawn
+
+/** The grid at t: {cells: 3 rows of 16 values 0..1, step: the step "now" is in, or -1}. Empty
+ * without a period and a predicted beat. */
+export function gridCells(ring, r, t) {
+  const cells = [0, 1, 2].map(() => new Array(STEPS).fill(0));
+  if (!timed(r)) return { cells, step: -1 };
+  const span = BARS_SHOWN * BEATS * r.periodMs, sums = [0, 1, 2].map(() => new Array(STEPS).fill(0));
+  for (const o of ring.items) {
+    if (o.at > t || t - o.at >= span) continue;
+    const k = Math.floor(barPhase(r, o.at) * STEPS) % STEPS;
+    const size = 0.3 + 0.7 * Math.min(1, (o.db - ONSET_MIN_DB) / (ONSET_FULL_DB - ONSET_MIN_DB));
+    // the oldest bar counts half: a pattern is what repeats, not the last hit
+    sums[o.ring][k] += size * (1 - 0.5 * (t - o.at) / span);
+  }
+  // each row against its own strongest step, squared, so the groove's steps stand out from the
+  // scattered hits around them (the owner, 2026-12-14: every cell a mid grey hid the pattern); a row
+  // with little in it stays faint (its strongest step under one full hit is scaled down with it)
+  for (let ring = 0; ring < 3; ring++) {
+    const top = Math.max(...sums[ring]);
+    if (!(top > 0)) continue;
+    const weight = Math.min(1, top / 2);
+    for (let k = 0; k < STEPS; k++) {
+      const share = sums[ring][k] / top;
+      // a step under 40 % of the row's strongest is a stray hit, not the groove: not drawn (the
+      // owner, 2026-12-14: the busy treble left every cell lit; a quarter still left most of them)
+      cells[ring][k] = share < WEAK_SHARE ? 0 : weight * share ** 2;
+    }
+  }
+  return { cells, step: Math.floor(barPhase(r, t) * STEPS) % STEPS };
+}
+
+// The shown beat (the owner, 2026-12-14: the wheel jumped and lagged). The tracker's prediction is
+// corrected with every rhythm frame; drawing it as it comes moved the hand and every dot by the
+// correction at once. The clock below runs on its own period and is pulled toward the prediction a
+// little each frame, so a correction turns into a short speed change, never a jump.
+export const CLOCK_TAU_MS = 400;        // a correction is taken up over about this long
+export const CLOCK_SNAP_BEATS = 0.5;    // further off than half a beat: a new lock, jump to it
+
+export class BeatClock {
+  constructor() { this.ref = null; }
+  /** The rhythm with its beat smoothed at `now`: the same fields, its `beatIndex` the clock's beat at
+   * `nextBeatAt = now` (so beatAt and barPhase read the clock), `periodMs` eased toward the tracker's. */
+  follow(r, now) {
+    if (!timed(r)) { this.ref = null; return r; }
+    const target = beatAt(r, now);
+    const ref = this.ref;
+    if (!ref || now < ref.at) {
+      this.ref = { beat: target, at: now, periodMs: r.periodMs };
+    } else {
+      const mine = ref.beat + (now - ref.at) / ref.periodMs, e = target - mine;
+      const k = Math.min(1, (now - ref.at) / CLOCK_TAU_MS);
+      this.ref = Math.abs(e) > CLOCK_SNAP_BEATS
+        ? { beat: target, at: now, periodMs: r.periodMs }
+        : { beat: mine + k * e, at: now, periodMs: ref.periodMs + k * (r.periodMs - ref.periodMs) };
+    }
+    return { ...r, beatIndex: this.ref.beat, nextBeatAt: now, periodMs: this.ref.periodMs };
+  }
+}
+
+/** Cells eased toward their new values (about 250 ms), so a hit fades in instead of flicking on. */
+export function easeCells(shown, cells, dtMs, tauMs = 250) {
+  const k = Math.min(1, Math.max(0, dtMs) / tauMs);
+  return cells.map((row, i) => row.map((v, j) => {
+    const was = shown?.[i]?.[j] ?? 0, next = was + k * (v - was);
+    return next < 0.01 && v === 0 ? 0 : next;
+  }));
+}
+
+// The Rhythm view's own colour (the owner, 2026-12-14: fixed colours, visible from the sofa; the
+// orange was liked). The screen's accent follows the album cover and went grey with a grey cover, so
+// the view keeps one orange whatever plays: deep on a light page, lighter on a dark one (both at
+// least 3:1 against their page, the contrast a graphic needs).
+export const RHYTHM_ORANGE = { light: "#c8560a", dark: "#f59a4a" };
+// One hue per band (the owner, 2026-12-14, after seeing it all in orange: "the colours are still too
+// alike to tell apart"; then from four sketches: blue with an orange bass, but a third colour, two
+// blues blend from a distance): bass orange, middle green, treble blue; each at least 4.2:1 on its page.
+export const BAND_COLOURS = { light: ["#c8560a", "#23864a", "#2a64b0"], dark: ["#f59a4a", "#5fcf8a", "#6fa6f0"] };
+
+/** The three band colours (bass, middle, treble) for a page colour. */
+export const bandColours = (field) => BAND_COLOURS[rhythmColour(field) === RHYTHM_ORANGE.light ? "light" : "dark"];
+
+/** The orange for a page colour ("#rrggbb" or "rgb(r, g, b)"); dark when it cannot be read. */
+export function rhythmColour(field) {
+  const m = String(field || "").trim().match(/^#([0-9a-f]{6})$/i);
+  const rgb = m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16))
+    : (String(field || "").match(/\d+(\.\d+)?/g) || []).slice(0, 3).map(Number);
+  if (rgb.length < 3) return RHYTHM_ORANGE.dark;
+  const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const L = 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
+  return L > 0.4 ? RHYTHM_ORANGE.light : RHYTHM_ORANGE.dark;
 }

@@ -955,7 +955,9 @@
           "room": "Raum",
           "sound": "Klang",
           "rhythm": "Rhythmus",
+          "mood": "Stimmung",
           "listening": "Hören",
+          "evening": "Abend",
           "genres": "Genres",
           "vinyl": "Vinyl",
           "sound_map": "Klangkarte"

@@ -253,17 +253,41 @@ test("rhythm: the slots stay the same through no music, searching and locked; th
   assert.equal(seen.none.skeleton, seen.searching.skeleton);
   assert.equal(seen.searching.skeleton, seen.locked.skeleton);
   assert.deepEqual([seen.none.v, seen.searching.v, seen.locked.v], ["—", "118", "118"], "the number alone, rounded; no music a dash");
-  assert.deepEqual([seen.none.cls, seen.searching.cls, seen.locked.cls], ["tempo none", "tempo searching", "tempo locked"]);
+  assert.deepEqual([seen.none.cls, seen.searching.cls, seen.locked.cls], ["tempo none live", "tempo live searching", "tempo live locked"]);
   assert.deepEqual([seen.none.bar, seen.searching.bar, seen.locked.bar], ["0%", "30%", "90%"]);
   assert.equal(view.el.querySelector(".bpm small").textContent, "BPM");
 });
 
-test("rhythm: the number is 200 px at 720 px high, the wheel 560 px; searching dims the number, locked fills the bar in the accent", () => {
+test("rhythm: the number is 200 px at 720 px high, the wheel 560 px, the bar's grid under the tempo; the number and the bar in full colour in every state", () => {
   const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
   assert.match(css, /\.rhythm \.bpm \.v \{[^}]*font-size: 200px/);
   assert.match(css, /\.rhythm \.wheel \{[^}]*width: 560px; height: 560px/);
-  assert.match(css, /\.rhythm \.tempo\.searching \.v \{ color: var\(--ink3\); \}/);
-  assert.match(css, /\.rhythm \.tempo\.locked \.conf b, \.rhythm \.tempo\.held \.conf b \{ background: var\(--tint\); \}/);
+  assert.match(css, /\.rhythm \.grid \{[^}]*left: 96px; top: 532px; width: 640px; height: 108px/);
+  assert.match(css, /\.rhythm \.bpm \.v \{ color: var\(--ink\); \}/);
+  assert.doesNotMatch(css, /\.rhythm \.tempo\.searching \.v/);
+  assert.match(css, /\.rhythm \.conf b \{[^}]*background: var\(--rhythm, var\(--tint\)\); \}/);
+});
+
+test("rhythm: the grid fills from the onsets on their steps; the step now is outlined only while the beat is trusted", () => {
+  const box = { value: RHYTHMS.locked }, view = new RhythmView(rhythmDeck(box));
+  view.onsets.items = [{ at: 500, ring: 0, db: 12 }, { at: 900, ring: 1, db: 4 }];
+  view.frame(0, 1000);
+  assert.equal(view.drawn.cells, 2);
+  assert.ok(view.drawn.step >= 0);
+  box.value = RHYTHMS.searching; view.frame(0, 1000);
+  assert.equal(view.drawn.step, -1);
+  box.value = null; view.frame(0, 1000);
+  assert.equal(view.drawn.cells, 0, "no beat: an empty grid");
+});
+
+test("rhythm: empty, the reason sits under the tempo and the wheel and the strip stay live", () => {
+  const view = new RhythmView(rhythmDeck({ value: null }));
+  view.empty("Too quiet to hear the beat");
+  assert.ok(view.el.classList.contains("empty"));
+  assert.equal(view.el.querySelector(".tempo .why").textContent, "Too quiet to hear the beat");
+  assert.ok(view.el.querySelector(".wheel").classList.contains("live") && view.el.querySelector(".grid").classList.contains("live"));
+  view.empty("");
+  assert.ok(!view.el.classList.contains("empty"));
 });
 
 test("rhythm: the hand turns with the beats and the passed tick lights; display_lag_ms draws it early", () => {
@@ -308,4 +332,243 @@ test("rhythm: reduced motion stops the hand and the flashes, the dots stay", () 
   } finally { globalThis.matchMedia = prev; }
   view.frame(0, 1100);
   assert.notEqual(view.drawn.hand, null, "without it the hand turns");
+});
+
+// ---- SPEC-086 §4: the Mood view ---------------------------------------------------------------------
+
+import { MoodView } from "./media-screen-views.js";
+import { moodColour } from "./lib/mood.js";
+import { createT } from "./lib/i18n.js";
+import enT from "../translations/en.json" with { type: "json" };
+import plT from "../translations/pl.json" with { type: "json" };
+import deT from "../translations/de.json" with { type: "json" };
+
+const trT = createT({ en: enT, de: deT, pl: plT });
+function moodDeck(rhythm, over = {}, lang = "en") {
+  const feed = { rhythm: () => rhythm.value, latest: () => null, status: () => "live" };
+  return { _geo: { height: 720, width: 1920 }, _cfg: { prefix: "ms", ...over }, _feed: feed, _hass: { language: lang }, _t: (k, v) => trT({ language: lang }, k, v) };
+}
+const scaleOf = (view) => view.drawn.scale;
+
+test("mood: the family large on the left, the album's first genre under it, the aura in the mood colour", () => {
+  const view = new MoodView(moodDeck({ value: null }));
+  view.update({ mood: { genres: ["house", "deep house"], energy: 0.8, brightness: 0.3 } });
+  assert.equal(view.el.querySelector(".family").textContent, "electronic");
+  assert.equal(view.el.querySelector(".genre").textContent, "house");
+  const c = moodColour({ genres: ["house", "deep house"], energy: 0.8, brightness: 0.3 });
+  assert.equal(view.el.style.getPropertyValue("--mood"), c.css);
+  assert.equal(view.el.style.getPropertyValue("--blur"), `${c.blurPx}px`);
+  assert.equal(view.el.querySelector(".energy b").style.width, "80%");
+  assert.ok(view.el.querySelector(".aura .field"), "the aura's field");
+  const pl = new MoodView(moodDeck({ value: null }, {}, "pl"));
+  pl.update({ mood: { genres: ["house"], energy: 0.8, brightness: null } });
+  assert.equal(pl.el.querySelector(".family").textContent, plT.card.views.mood.family.electronic);
+});
+
+test("mood: every family has its name in en, de and pl", () => {
+  const ids = ["electronic", "dance_soul", "hip_hop", "rock_metal", "jazz_blues", "classical", "ambient", "folk_world", "reggae", "pop"];
+  for (const d of [enT, deT, plT]) for (const id of ids) assert.equal(typeof d.card.views.mood.family[id], "string", id);
+  assert.deepEqual(ids.map((id) => enT.card.views.mood.family[id]),
+    ["electronic", "dance & soul", "hip hop", "rock & metal", "jazz & blues", "classical", "ambient", "folk & world", "reggae", "pop"]);
+  assert.equal(enT.card.views.mood.name, "Mood"); assert.equal(plT.card.views.mood.name, "Nastrój"); assert.equal(deT.card.views.mood.name, "Stimmung");
+  assert.equal(enT.card.views.empty.no_mood_data, "No genre and no measurement for this album");
+  for (const d of [deT, plT]) assert.equal(typeof d.card.views.empty.no_mood_data, "string");
+});
+
+test("mood: without a genre the family slot is a dash and the colour neutral; the slots never change", () => {
+  const view = new MoodView(moodDeck({ value: null }));
+  const skel = () => [...view.el.querySelectorAll("*")].map((n) => `${n.tagName}.${n.className}`).join(" ");
+  view.update({ mood: { genres: ["house"], energy: 0.8, brightness: 0.3 } });
+  const filled = skel();
+  view.update({ mood: { genres: [], energy: null, brightness: null } });
+  assert.equal(view.el.querySelector(".family").textContent, "—");
+  assert.equal(view.el.querySelector(".genre").textContent, "");
+  assert.equal(view.el.style.getPropertyValue("--mood"), moodColour({}).css);
+  assert.equal(view.el.querySelector(".energy b").style.width, "0%");
+  assert.equal(skel(), filled);
+});
+
+test("mood: locked, the aura grows on the beat by 2 % + 4 %·e and settles in 300 ms; held at half", () => {
+  const box = { value: { bpm: 120, confidence: 0.9, state: "locked", periodMs: 500, nextBeatAt: 1000, beatIndex: 0, ageMs: 10 } };
+  const view = new MoodView(moodDeck(box));
+  view.update({ mood: { genres: ["house"], energy: 0.8, brightness: 0.5 } });
+  view.frame(0, 1000);
+  assert.ok(Math.abs(scaleOf(view) - (1 + 0.02 + 0.04 * 0.8)) < 1e-9, String(scaleOf(view)));
+  view.frame(0, 1150);
+  assert.ok(scaleOf(view) > 1 && scaleOf(view) < 1.052, "settling");
+  view.frame(0, 1300);
+  assert.equal(scaleOf(view), 1);
+  view.frame(0, 1499);
+  assert.equal(scaleOf(view), 1, "still until the next beat");
+  view.frame(0, 1500);
+  assert.ok(Math.abs(scaleOf(view) - 1.052) < 1e-9, "the next beat");
+  assert.match(view.el.querySelector(".field").style.transform, /scale\(1\.052/);
+  box.value = { ...box.value, state: "held" };
+  view.frame(0, 1000);
+  assert.ok(Math.abs(scaleOf(view) - 1.026) < 1e-9, "held: at half");
+  view.update({ mood: { genres: [], energy: null, brightness: null } });
+  box.value = { ...box.value, state: "locked" };
+  view.frame(0, 1000);
+  assert.ok(Math.abs(scaleOf(view) - 1.04) < 1e-9, "unknown energy counts as 0.5");
+});
+
+test("mood: above 180 BPM every second beat pulses, never more than three a second", () => {
+  const box = { value: { bpm: 200, confidence: 0.9, state: "locked", periodMs: 300, nextBeatAt: 1000, beatIndex: 0, ageMs: 10 } };
+  const view = new MoodView(moodDeck(box));
+  view.update({ mood: { genres: ["techno"], energy: 1, brightness: 0.5 } });
+  view.frame(0, 1000); assert.ok(scaleOf(view) > 1.05, "beat 0");
+  view.frame(0, 1300); assert.ok(scaleOf(view) < 1.001, "beat 1 is skipped");
+  view.frame(0, 1600); assert.ok(scaleOf(view) > 1.05, "beat 2");
+  const starts = []; let was = 1;
+  for (let t = 1000; t < 4000; t += 1000 / 60) { view.frame(1 / 60, t); if (scaleOf(view) > was + 0.01) starts.push(t); was = scaleOf(view); }
+  const most = Math.max(...starts.map((t0) => starts.filter((t) => t >= t0 && t < t0 + 1000).length));
+  assert.ok(most <= 3, `${most} pulses within one second`);
+});
+
+test("mood: without a trusted beat a slow breath, 6 s, ±2 %", () => {
+  const view = new MoodView(moodDeck({ value: { state: "searching", periodMs: 500, nextBeatAt: 1000, beatIndex: 0 } }));
+  view.update({ mood: { genres: ["jazz"], energy: 0.5, brightness: 0.5 } });
+  const seen = [];
+  for (let t = 0; t < 6000; t += 100) { view.frame(0.1, t); seen.push(scaleOf(view)); }
+  assert.ok(Math.abs(Math.max(...seen) - 1.02) < 0.001 && Math.abs(Math.min(...seen) - 0.98) < 0.001, `${Math.min(...seen)}..${Math.max(...seen)}`);
+  view.frame(0, 6000); const a = scaleOf(view); view.frame(0, 12000);
+  assert.ok(Math.abs(scaleOf(view) - a) < 1e-9, "a 6 s period");
+});
+
+test("mood: reduced motion keeps the aura still, the colour still drifts", () => {
+  const box = { value: { bpm: 120, confidence: 0.9, state: "locked", periodMs: 500, nextBeatAt: 1000, beatIndex: 0, ageMs: 10 } };
+  const view = new MoodView(moodDeck(box));
+  view.update({ mood: { genres: ["house"], energy: 0.8, brightness: 0.5 } });
+  const prev = globalThis.matchMedia;
+  try {
+    globalThis.matchMedia = (q) => ({ matches: q.includes("reduce") });
+    for (const t of [1000, 1100, 2500, 4000]) { view.frame(0, t); assert.equal(scaleOf(view), 1); }
+    box.value = null;
+    for (const t of [1500, 3000]) { view.frame(0, t); assert.equal(scaleOf(view), 1, "no breath either"); }
+  } finally { globalThis.matchMedia = prev; }
+  const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
+  assert.doesNotMatch(css.match(/@media \(prefers-reduced-motion: reduce\) \{[^\n]*/)[0], /mood/, "the colour's crossfade is kept");
+});
+
+test("mood: the colour crossfades over 4 s; the aura 560 px on the right, the left column as Rhythm's", () => {
+  const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
+  assert.match(css, /\.mood \.field \{[^}]*background-color: var\(--mood\)[^}]*transition: background-color 4s[^}]*filter 4s/);
+  assert.match(css, /\.mood \.energy b \{[^}]*background-color: var\(--mood\)[^}]*transition: background-color 4s/);
+  assert.match(css, /\.mood \.aura \{[^}]*left: 1032px; top: 80px; width: 560px; height: 560px/);
+  assert.match(css, /\.mood \.feel \{[^}]*left: 96px; top: 132px; width: 880px/);
+  assert.doesNotMatch(css.match(/\.mood \.field \{[^}]*\}/)[0], /transform [0-9]/, "the pulse itself is not smoothed by a transition");
+});
+
+test("mood: every translated family name fits the left column, which ends 40 px or more before the aura", () => {
+  const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
+  const [, left, width] = css.match(/\.mood \.feel \{[^}]*left: (\d+)px; top: \d+px; width: (\d+)px/).map(Number);
+  const aura = Number(css.match(/\.mood \.aura \{[^}]*left: (\d+)px/)[1]);
+  assert.ok(aura - (left + width) >= 40, `gap ${aura - (left + width)} px`);
+  const font = Number(css.match(/\.mood \.family \{[^}]*font-size: (\d+)px/)[1]);
+  // a conservative estimate for the serif: 0.6 em a glyph on average
+  for (const d of [enT, deT, plT]) for (const name of Object.values(d.card.views.mood.family)) {
+    assert.ok(name.length * 0.6 * font <= width, `"${name}" ≈ ${Math.round(name.length * 0.6 * font)} px > ${width} px`);
+  }
+});
+
+test("mood: under reduced motion the energy bar keeps its colour crossfade, not the width's", () => {
+  const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
+  const reduced = css.match(/@media \(prefers-reduced-motion: reduce\) \{[^\n]*/g).join("\n");
+  assert.match(reduced, /\.mood \.energy b \{ transition: background-color 4s linear; \}/);
+});
+
+test("mood: empty, the reason sits in the left column, the aura dimmed", () => {
+  const view = new MoodView(moodDeck({ value: null }));
+  view.empty("Nothing is playing");
+  assert.ok(view.el.classList.contains("empty"));
+  assert.equal(view.el.querySelector(".feel .why").textContent, "Nothing is playing");
+  assert.ok(!view.el.querySelector(".aura").classList.contains("live"), "the aura dims");
+  view.empty("");
+  assert.ok(!view.el.classList.contains("empty"));
+});
+
+// ---- SPEC-086 §5: the Evening view ------------------------------------------------------------------
+
+import { EveningView, drawBands } from "./media-screen-views.js";
+import { bandWidths } from "./lib/evening.js";
+
+const EVE = {
+  count: 14, minutes: 118,
+  bands: [
+    ...Array.from({ length: 13 }, (_, i) => ({ minutes: 8, genres: i % 2 ? ["house"] : ["jazz"], energy: 40 + i, current: false })),
+    { minutes: 14, genres: [], energy: null, current: true },
+  ],
+};
+
+test("evening: the evening's time large on the left, the track count under it", () => {
+  const view = new EveningView(moodDeck({ value: null }));
+  view.update({ evening: EVE });
+  assert.equal(view.el.querySelector(".time").textContent, "1 h 58 min");
+  assert.equal(view.el.querySelector(".count").textContent, "14 tracks");
+  view.update({ evening: { count: 3, minutes: 42, bands: EVE.bands.slice(0, 3) } });
+  assert.equal(view.el.querySelector(".time").textContent, "42 min", "under an hour, minutes alone");
+  const pl = new EveningView(moodDeck({ value: null }, {}, "pl"));
+  pl.update({ evening: EVE });
+  assert.equal(pl.el.querySelector(".count").textContent, "14 utworów");
+});
+
+test("evening: the track count in the language's plural forms", () => {
+  const count = (lang, n) => {
+    const v = new EveningView(moodDeck({ value: null }, {}, lang));
+    v.update({ evening: { count: n, minutes: 10 * n, bands: EVE.bands.slice(0, Math.min(n, 14)) } });
+    return v.el.querySelector(".count").textContent;
+  };
+  assert.deepEqual([1, 3, 5, 22].map((n) => count("pl", n)), ["1 utwór", "3 utwory", "5 utworów", "22 utwory"]);
+  assert.deepEqual([1, 2].map((n) => count("en", n)), ["1 track", "2 tracks"]);
+  assert.deepEqual([1, 2].map((n) => count("de", n)), ["1 Titel", "2 Titel"]);
+});
+
+test("evening: bands left to right oldest first, widths from bandWidths, the playing one outlined in the ink", () => {
+  const view = new EveningView(moodDeck({ value: null }));
+  view.update({ evening: EVE });
+  const bands = [...view.el.querySelectorAll(".bands b")];
+  assert.equal(bands.length, 14);
+  const want = bandWidths(EVE.bands.map((b) => b.minutes), 560);
+  assert.deepEqual(bands.map((b) => b.style.width), want.map((w) => `${w}px`));
+  assert.equal(bands[0].style.getPropertyValue("--c"), moodColour({ genres: ["jazz"], energy: 0.4 }).css, "oldest first");
+  assert.equal(bands[1].style.getPropertyValue("--c"), moodColour({ genres: ["house"], energy: 0.41 }).css);
+  assert.deepEqual(bands.map((b) => b.classList.contains("cur")), [...Array(13).fill(false), true], "the playing track last, flagged");
+  const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
+  assert.match(css, /\.bands \.cur \{[^}]*outline: [^;]*var\(--ink\)/);
+  assert.match(css, /\.evening \.bands \{[^}]*left: 1032px; top: 80px; width: 560px; height: 560px/);
+});
+
+test("evening: a band without genres or energy is the neutral colour at e = 0.5", () => {
+  const view = new EveningView(moodDeck({ value: null }));
+  view.update({ evening: EVE });
+  const last = [...view.el.querySelectorAll(".bands b")].at(-1);
+  assert.equal(last.style.getPropertyValue("--c"), moodColour({ genres: [], energy: 0.5, brightness: 0.5 }).css);
+  assert.equal(moodColour({ genres: [], energy: 0.5 }).family, null);
+});
+
+test("evening: drawBands redraws only when the bands change", () => {
+  const el = document.createElement("div");
+  assert.equal(drawBands(el, EVE.bands, 560), true);
+  const first = el.firstElementChild;
+  assert.equal(drawBands(el, EVE.bands.map((b) => ({ ...b })), 560), false, "same bands: nothing drawn");
+  assert.equal(el.firstElementChild, first);
+  assert.equal(drawBands(el, [...EVE.bands.slice(0, 13), { ...EVE.bands[13], minutes: 15 }], 560), true, "the current band grew");
+});
+
+test("evening: empty, the reason in the left column, the frame kept; names and reason in en, de and pl", () => {
+  const view = new EveningView(moodDeck({ value: null }));
+  const skel = () => [...view.el.querySelectorAll("*")].filter((n) => !n.parentElement?.matches(".bands, .time")).map((n) => `${n.tagName}.${n.className}`).join(" ");
+  view.update({ evening: { count: 0, minutes: 0, bands: [] } });
+  view.empty("Nothing played this evening yet");
+  const before = skel();
+  assert.equal(view.el.querySelector(".tally .why").textContent, "Nothing played this evening yet");
+  view.empty(""); view.update({ evening: EVE });
+  assert.equal(skel(), before, "slots unchanged");
+  assert.equal(enT.card.views.empty.no_evening, "Nothing played this evening yet");
+  for (const d of [deT, plT]) assert.equal(typeof d.card.views.empty.no_evening, "string");
+  assert.equal(enT.card.views.evening.name, "Evening"); assert.equal(plT.card.views.evening.name, "Wieczór"); assert.equal(deT.card.views.evening.name, "Abend");
+  assert.deepEqual(enT.card.views.evening.tracks, { one: "{count} track", few: "{count} tracks", many: "{count} tracks", other: "{count} tracks" });
+  assert.deepEqual(plT.card.views.evening.tracks, { one: "{count} utwór", few: "{count} utwory", many: "{count} utworów", other: "{count} utworu" });
+  assert.deepEqual(deT.card.views.evening.tracks, { one: "{count} Titel", few: "{count} Titel", many: "{count} Titel", other: "{count} Titel" });
+  assert.equal(plT.card.views.empty.no_evening, "Dziś wieczorem jeszcze nic nie grało");
 });

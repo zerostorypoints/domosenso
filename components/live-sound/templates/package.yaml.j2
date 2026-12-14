@@ -24,4 +24,15 @@ rest:
           {{ (t.bpm | float(0)) | round(0) | int if t.state in ['locked', 'held'] and t.bpm is not none else none }}
         json_attributes_path: "$.tempo"
         json_attributes: [component, confidence, state, board]
+      # The room's musical energy in % (SPEC-086): unknown in silence, so the cards fall back to neutral
+      - name: Live sound energy
+        unique_id: live_sound_energy
+        icon: mdi:palette
+        unit_of_measurement: "%"
+        state_class: measurement
+        value_template: >-
+          {% set e = value_json.energy | default({}) %}
+          {{ ((e.energy | float(0)) * 100) | round(0) | int if e.state == 'music' and e.energy is not none else none }}
+        json_attributes_path: "$.energy"
+        json_attributes: [loudness, activity, brightness]
 [% endif %]

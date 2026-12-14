@@ -1,6 +1,8 @@
 // The media screen's views beside now playing (SPEC-067, prototype): Room (the level now, the last
 // evenings, this week's hearing allowance), Lyrics (time-synced lines), Sound (format, dynamics now,
 // level), Rhythm (the tempo and the bar as a wheel, from the live feed's tempo tracker, SPEC-085),
+// Mood (the album's genre family as a coloured aura that breathes with the beat, SPEC-086),
+// Evening (the evening's tracks as colour bands, SPEC-086),
 // Listening (this week's hours per source, each in its own colour, quality share), Genres (this
 // week's hours per genre) and Vinyl (the side
 // timer on a groove spiral). Each view is one calm instrument for 3 m, in the colours of the current
@@ -13,8 +15,11 @@ import { codecWord, bitDepth, isLossy } from "./lib/format.js";
 import { sourceColour } from "./lib/accents.js";
 import { SmoothBands } from "./lib/window.js";
 import { genreTotals, genreShelf } from "./lib/genres.js";
-import { BEATS, OnsetRing, RhythmWatch, barPhase, litTick, pickBoard, timed, trusted } from "./lib/rhythm.js";
-import { createT } from "./lib/i18n.js";
+import { BEATS, OnsetRing, RhythmWatch, barPhase, beatAt, flashEvery, litTick, pickBoard, timed, trusted, gridCells, STEPS, BeatClock, easeCells, rhythmColour, bandColours } from "./lib/rhythm.js";
+import { moodColour } from "./lib/mood.js";
+import { bandWidths } from "./lib/evening.js";
+import { hoursMinutes } from "./lib/today.js";
+import { createT, language } from "./lib/i18n.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
 import pl from "../translations/pl.json" with { type: "json" };
@@ -190,13 +195,63 @@ export function viewStyle(g) {
 .rhythm .bpm { white-space: nowrap; }
 .rhythm .bpm .v { display: inline-block; width: ${s(380)}px; text-align: right; font-size: ${s(200)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; }
 .rhythm .bpm small { font-size: ${s(60)}px; color: var(--ink3); margin-left: ${s(14)}px; }
-.rhythm .conf { margin-top: ${s(56)}px; width: ${s(520)}px; height: ${s(16)}px; border-radius: ${s(8)}px; overflow: hidden;
+.rhythm .conf { margin-top: ${s(56)}px; width: ${s(640)}px; height: ${s(16)}px; border-radius: ${s(8)}px; overflow: hidden;
   background: color-mix(in srgb, var(--ink3) 18%, transparent); }
-.rhythm .conf b { display: block; height: 100%; width: 0; background: var(--ink3); }
-.rhythm .tempo.searching .v { color: var(--ink3); }
-.rhythm .tempo.locked .conf b, .rhythm .tempo.held .conf b { background: var(--tint); }
-.rhythm .wheel { position: absolute; left: ${s(1012)}px; top: ${s(80)}px; width: ${s(560)}px; height: ${s(560)}px; }
+/* the number and the bar in full colour in every state, no dimming (the owner, 2026-12-14: the grey
+   searching state looked faded next to the coloured grid and wheel); the line under the bar says
+   whether the beat is still being sought */
+.rhythm .conf b { display: block; height: 100%; width: 0; background: var(--rhythm, var(--tint)); }
+.rhythm .bpm .v { color: var(--ink); }
+.rhythm .wheel { position: absolute; left: ${s(1032)}px; top: ${s(80)}px; width: ${s(560)}px; height: ${s(560)}px; }
+/* the bar's grid (SPEC-085 Amendment 1) in the left column under the tempo, the wheel alone on the
+   right (the owner, 2026-12-14: both halves filled); a canvas does not stretch between left and right,
+   so its size is set; low (108 px) and its foot on the wheel's, so the left column reads as the number first
+   (the owner, 2026-12-14: the left side was crowded) */
+.rhythm .grid { position: absolute; left: ${s(96)}px; top: ${s(532)}px; width: ${s(640)}px; height: ${s(108)}px; }
+
+/* mood (SPEC-086 §4): the family and the genre on the left, the aura alone in the 560 px slot on the
+   right. The column runs to 56 px before the aura, and the family's type is sized so the longest
+   translated name ("Folk & Weltmusik", 16 glyphs at a generous 0.6 em) fits it. --mood and --blur come
+   from lib/mood.js; the colour crossfades over 4 s (also with reduced motion: only the pulse stops),
+   the pulse is a transform set each frame, unsmoothed */
+.mood .feel { position: absolute; left: ${s(96)}px; top: ${s(132)}px; width: ${s(880)}px; }
+.mood .family { font-size: ${s(88)}px; line-height: 1.1; height: ${s(100)}px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mood .genre { font-size: ${s(60)}px; line-height: 1.2; height: ${s(72)}px; margin-top: ${s(22)}px; color: var(--ink2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mood .energy { margin-top: ${s(56)}px; width: ${s(640)}px; height: ${s(16)}px; border-radius: ${s(8)}px; overflow: hidden;
+  background: color-mix(in srgb, var(--ink3) 18%, transparent); }
+.mood .energy b { display: block; height: 100%; width: 0; background-color: var(--mood); transition: background-color 4s linear, width 4s linear; }
+.mood .aura { position: absolute; left: ${s(1032)}px; top: ${s(80)}px; width: ${s(560)}px; height: ${s(560)}px; }
+.mood .field { position: absolute; inset: ${s(96)}px; border-radius: 50%; background-color: var(--mood); filter: blur(var(--blur, ${s(60)}px));
+  transition: background-color 4s linear, filter 4s linear; will-change: transform; }
+.mood.empty .feel > :not(.why) { opacity: 0.15; }
+.mood.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
+/* evening (SPEC-086 §5): the evening's time on the left in large type, the count under it; its tracks as
+   vertical bands across the 560 px slot on the right. The evening strip is the same bands, 8 px, laid over
+   the bottom of the deck (not inside a view: no view's layout moves). drawBands() draws both. */
+.evening .tally { position: absolute; left: ${s(96)}px; top: ${s(132)}px; width: ${s(840)}px; }
+.evening .time { font-size: ${s(180)}px; font-weight: 500; line-height: 0.9; letter-spacing: -0.03em; white-space: nowrap; }
+.evening .time small { font-size: ${s(60)}px; color: var(--ink3); letter-spacing: 0; }
+.evening .count { font-size: ${s(60)}px; color: var(--ink2); margin-top: ${s(40)}px; }
+.evening .bands { position: absolute; left: ${s(1032)}px; top: ${s(80)}px; width: ${s(560)}px; height: ${s(560)}px; --cur-w: ${s(4)}px;
+  background: color-mix(in srgb, var(--ink3) 12%, transparent); }
+.evening.empty .tally > :not(.why) { opacity: 0.15; }
+.evening.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
+.bands { display: flex; overflow: hidden; }
+.bands b { flex: none; height: 100%; background-color: var(--c); }
+.bands .cur { outline: var(--cur-w, 2px) solid var(--ink); outline-offset: calc(-1 * var(--cur-w, 2px)); }
+.estrip { position: absolute; left: 0; right: 0; bottom: 0; height: ${s(8)}px; z-index: 4; pointer-events: none; --cur-w: 1px; }
+.estrip.off { display: none; }
+/* empty states (SPEC-085 Amendment 1): an offered view without data keeps its frame, dimmed, and says
+   why in one line; what lives (the Rhythm view's wheel and grid) stays as it is */
+.view .why { display: none; }
+.view.empty .why { display: block; position: absolute; left: ${s(96)}px; right: ${s(96)}px; bottom: ${s(52)}px; font-size: ${s(64)}px;
+  line-height: 1.1; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.view.empty > :not(.why):not(.live) { opacity: 0.15; }
+.lyrics.empty .why { left: ${g.cover + g.side}px; }
+.rhythm.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
 @media (prefers-reduced-motion: reduce) { .view, .lyrics .cur { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .mood .energy b { transition: background-color 4s linear; } }
 `;
 }
 
@@ -207,6 +262,13 @@ class View {
     this.s = (v) => Math.round(v * this.g.height / 720);
   }
   t(key, vars) { return this.deck._t(key, vars); }
+  /** The empty state: "" fills the view again, a reason dims it and says why (SPEC-085 Amendment 1). */
+  empty(why) {
+    let el = this.el.querySelector(".why");
+    if (!el) { el = document.createElement("div"); el.className = "why serif"; (this.whyHolder?.() ?? this.el).appendChild(el); }
+    if (el.textContent !== why) el.textContent = why;
+    this.el.classList.toggle("empty", !!why);
+  }
   caption(track) {
     if (!track?.title) return "";
     return `<div class="caption"><span class="serif">${esc(track.title)}</span>${esc(track.artist || "")}</div>`;
@@ -668,13 +730,16 @@ export class SoundMapView extends View {
 export class RhythmView extends View {
   constructor(deck) {
     super(deck, "rhythm");
-    this.el.innerHTML = `<div class="tempo none"><div class="bpm"><span class="v">—</span><small>BPM</small></div><div class="conf"><b></b></div></div>
-      <canvas class="wheel"></canvas>`;
+    this.el.innerHTML = `<div class="tempo none live"><div class="bpm"><span class="v">—</span><small>BPM</small></div><div class="conf"><b></b></div></div>
+      <canvas class="wheel live"></canvas><canvas class="grid live"></canvas>`;
     this.$ = (q) => this.el.querySelector(q);
-    this.onsets = new OnsetRing(); this.watch = new RhythmWatch();
+    this.onsets = new OnsetRing(); this.watch = new RhythmWatch(); this.clock = new BeatClock();
+    this.cellsShown = null; this.lastAt = null;
     // what the last frame drew, for the tests (the canvas draws nothing without a 2D context)
-    this.drawn = { state: "none", hand: null, lit: -1, dots: 0 };
+    this.drawn = { state: "none", hand: null, lit: -1, dots: 0, cells: 0, step: -1 };
   }
+  /** The reason sits in the left column, under the tempo, so the wheel and the strip stay whole. */
+  whyHolder() { return this.$(".tempo"); }
   get lagMs() { const v = Number(this.deck._cfg?.display_lag_ms); return Number.isFinite(v) ? v : 0; }
   get reducedMotion() { return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true; }
   update() {
@@ -699,10 +764,18 @@ export class RhythmView extends View {
   }
   frame(dt, now = performance.now()) {
     const feed = this.deck._feed;
-    let r = null;
-    try { r = feed?.rhythm?.() ?? null; } catch { r = null; }
-    this.watch.note(r, now);
-    const state = this.show(r);
+    let raw = null;
+    try { raw = feed?.rhythm?.() ?? null; } catch { raw = null; }
+    this.watch.note(raw, now);
+    const state = this.show(raw);
+    const field = getComputedStyle(this.el).getPropertyValue("--field");
+    const orange = rhythmColour(field);
+    this.bands = bandColours(field);
+    if (this.el.style.getPropertyValue("--rhythm") !== orange) this.el.style.setProperty("--rhythm", orange);
+    this.orange = orange;
+    // the wheel and the grid read the smoothed beat; the number and the bar read the tracker
+    const r = this.clock.follow(raw, now);
+    const dtMs = this.lastAt === null ? 1000 : now - this.lastAt; this.lastAt = now;
     // the onsets of the board the tracker follows (or the loudest), each frame taken once
     const mac = feed ? pickBoard(feed, r, this.deck._rhythmBoards?.() ?? []) : null;
     if (mac) { let f = null; try { f = feed.latest(mac, 1); } catch { f = null; } if (f) this.onsets.feed(mac, f, now); }
@@ -713,9 +786,41 @@ export class RhythmView extends View {
     const dots = beat ? this.onsets.dots(r, now) : [];
     const hand = beat && trusted(r) && !still ? barPhase(r, t) : null;
     const lit = beat && !still ? litTick(r, t) : -1;
-    this.drawn = { state, hand, lit, dots: dots.length };
+    const grid = beat ? gridCells(this.onsets, r, t) : gridCells(this.onsets, null, t);
+    const step = trusted(r) && !still ? grid.step : -1;
+    this.cellsShown = still ? grid.cells : easeCells(this.cellsShown, grid.cells, dtMs);
+    this.drawn = { state, hand, lit, dots: dots.length, cells: grid.cells.flat().filter((v) => v > 0).length, step };
     this._draw(state, dots, hand, lit);
+    this._drawGrid(state, this.cellsShown, step);
   }
+  /** The bar's grid: 16 steps in four groups (the beats), three rows (treble on top, bass at the foot);
+   * a cell's ink its share of the last four bars' hits, the step "now" is in outlined in the accent. */
+  _drawGrid(state, cells, step) {
+    const s = this.s, cv = this.$(".grid"), W = s(640), H = s(108);
+    if (cv.width !== W) cv.width = W; if (cv.height !== H) cv.height = H;
+    const x = cv.getContext?.("2d"); if (!x) return;
+    const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
+    x.clearRect(0, 0, W, H);
+    const tint = this.orange ?? col("--tint");
+    const gap = s(5), beatGap = s(20), rowGap = s(6);
+    const cw = (W - (STEPS - 4) * gap - 3 * beatGap) / STEPS, ch = (H - 2 * rowGap) / 3;
+    const left = (k) => k * (cw + gap) + Math.floor(k / 4) * (beatGap - gap);
+    for (let row = 0; row < 3; row++) {
+      const y = (2 - row) * (ch + rowGap);
+      for (let k = 0; k < STEPS; k++) {
+        const v = cells[row][k];
+        x.fillStyle = col("--ink3"); x.globalAlpha = 0.1;
+        x.fillRect(left(k), y, cw, ch);
+        // the grid's rows and the wheel's rings share a colour per band (bass orange, middle green,
+        // treble blue), fixed whatever the cover (the owner, 2026-12-14)
+        if (v > 0) { x.globalAlpha = 0.25 + 0.75 * v; x.fillStyle = this.bands?.[row] ?? tint; x.fillRect(left(k), y, cw, ch); }
+      }
+    }
+    if (step < 0) return;
+    x.globalAlpha = state === "held" ? 0.4 : 0.8; x.strokeStyle = col("--ink2"); x.lineWidth = s(3);
+    x.strokeRect(left(step) - s(3), s(1.5), cw + s(6), H - s(3));
+  }
+
   _draw(state, dots, hand, lit) {
     const s = this.s, D = s(560), cv = this.$(".wheel");
     if (cv.width !== D) { cv.width = D; cv.height = D; }
@@ -729,23 +834,129 @@ export class RhythmView extends View {
     for (const r of rings) { x.globalAlpha = 0.18; x.beginPath(); x.arc(c, c, r, 0, Math.PI * 2); x.stroke(); }
     x.globalAlpha = 0.35; x.lineWidth = s(2); x.beginPath(); x.arc(c, c, R, 0, Math.PI * 2); x.stroke();
     // the onsets: one dot each at its place in the bar, larger when stronger, fading with age
-    x.fillStyle = col("--ink2");
     for (const d of dots) {
       const a = angle(d.phase), r = rings[d.ring];
-      x.globalAlpha = Math.max(0, Math.min(1, d.fade)) * 0.85;
-      x.beginPath(); x.arc(c + r * Math.cos(a), c + r * Math.sin(a), s(4) + s(10) * d.size, 0, Math.PI * 2); x.fill();
+      x.fillStyle = this.bands?.[d.ring] ?? col("--tint");
+      x.globalAlpha = 0.25 + 0.75 * Math.max(0, Math.min(1, d.fade));
+      x.beginPath(); x.arc(c + r * Math.cos(a), c + r * Math.sin(a), s(6) + s(12) * d.size, 0, Math.PI * 2); x.fill();
     }
     // the four beat ticks; the one the hand just passed in the accent (held: the last lock, dimmer)
     for (let k = 0; k < BEATS; k++) {
       const a = angle(k / BEATS), on = k === lit;
       x.globalAlpha = on ? (state === "held" ? 0.6 : 1) : 0.6;
-      x.strokeStyle = on ? col("--tint") : col("--ink3"); x.lineWidth = on ? s(12) : s(6); x.lineCap = "round";
+      x.strokeStyle = on ? (this.orange ?? col("--tint")) : col("--ink3"); x.lineWidth = on ? s(12) : s(6); x.lineCap = "round";
       x.beginPath(); x.moveTo(c + (R - s(30)) * Math.cos(a), c + (R - s(30)) * Math.sin(a));
       x.lineTo(c + (R + s(6)) * Math.cos(a), c + (R + s(6)) * Math.sin(a)); x.stroke();
     }
     if (hand === null) return;
     const a = angle(hand);
-    x.globalAlpha = state === "held" ? 0.5 : 0.9; x.strokeStyle = col("--ink2"); x.lineWidth = s(4); x.lineCap = "round";
+    x.globalAlpha = state === "held" ? 0.5 : 1; x.strokeStyle = col("--ink"); x.lineWidth = s(6); x.lineCap = "round";
     x.beginPath(); x.moveTo(c, c); x.lineTo(c + (R - s(18)) * Math.cos(a), c + (R - s(18)) * Math.sin(a)); x.stroke();
+  }
+}
+
+const PULSE_BASE = 0.02, PULSE_ENERGY = 0.04;   // the aura grows on a beat by 2 % + 4 %·e
+const SETTLE_MS = 300;                            // and settles in 300 ms
+const BREATH_MS = 6000, BREATH = 0.02;            // without a beat: a slow breath, 6 s, ±2 %
+
+/** Mood (SPEC-086 §4): on the left the album's genre family in large type, its first genre as
+ * MusicBrainz names it under it, and one bar of the room's energy; on the right an aura in the mood
+ * colour (lib/mood.js: the family's hue, lit by the energy, its edge softened by a dark sound). With the
+ * live feed's beat locked the aura grows on each predicted beat (held: at half; above 180 BPM every
+ * second beat, at most three a second), otherwise it breathes slowly. Reduced motion: still, the colour
+ * still drifts. update() takes d.mood = {genres, energy, brightness} (0-1 or null). */
+export class MoodView extends View {
+  constructor(deck) {
+    super(deck, "mood");
+    this.el.innerHTML = `<div class="feel live"><div class="family serif">—</div><div class="genre"></div><div class="energy"><b></b></div></div>
+      <div class="aura"><div class="field"></div></div>`;
+    this.$ = (q) => this.el.querySelector(q);
+    this.e = 0.5;
+    // what the last frame set, for the tests
+    this.drawn = { scale: 1 };
+  }
+  /** The reason sits in the left column, under the energy bar; the aura dims. */
+  whyHolder() { return this.$(".feel"); }
+  get lagMs() { const v = Number(this.deck._cfg?.display_lag_ms); return Number.isFinite(v) ? v : 0; }
+  get reducedMotion() { return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true; }
+  update(d) {
+    this.el.setAttribute("aria-label", this.t("card.views.mood.name"));
+    const m = d?.mood ?? {}, genres = Array.isArray(m.genres) ? m.genres : [];
+    const c = moodColour({ genres, energy: m.energy, brightness: m.brightness });
+    const set = (q, text) => { const el = this.$(q); if (el.textContent !== text) el.textContent = text; };
+    set(".family", c.family ? this.t(`card.views.mood.family.${c.family}`) : "—");
+    set(".genre", genres.length ? String(genres[0]) : "");
+    const known = typeof m.energy === "number" && Number.isFinite(m.energy);
+    this.e = known ? Math.min(1, Math.max(0, m.energy)) : 0.5;
+    const width = `${Math.round((known ? this.e : 0) * 100)}%`, bar = this.$(".energy b");
+    if (bar.style.width !== width) bar.style.width = width;
+    const blur = `${Math.round(c.blurPx * this.g.height / 720 * 10) / 10}px`;
+    if (this.el.style.getPropertyValue("--mood") !== c.css) this.el.style.setProperty("--mood", c.css);
+    if (this.el.style.getPropertyValue("--blur") !== blur) this.el.style.setProperty("--blur", blur);
+  }
+  /** The aura's scale at performance time `now`. */
+  scaleAt(r, now) {
+    if (this.reducedMotion) return 1;
+    const t = now + this.lagMs;
+    if (trusted(r) && timed(r)) {
+      // the last beat that may pulse (every second one above 180 BPM) and how long ago it was
+      const b = beatAt(r, t), n = Math.floor(b), every = flashEvery(r.periodMs);
+      const k = n - (((n % every) + every) % every), since = (b - k) * r.periodMs;
+      if (since >= SETTLE_MS) return 1;
+      const amp = (PULSE_BASE + PULSE_ENERGY * this.e) * (r.state === "held" ? 0.5 : 1);
+      return 1 + amp * (1 - since / SETTLE_MS) ** 2;
+    }
+    return 1 + BREATH * Math.sin(2 * Math.PI * t / BREATH_MS);
+  }
+  frame(dt, now = performance.now()) {
+    let r = null;
+    try { r = this.deck._feed?.rhythm?.() ?? null; } catch { r = null; }
+    const scale = this.scaleAt(r, now);
+    this.drawn = { scale };
+    const tf = scale === 1 ? "" : `scale(${scale.toFixed(4)})`, field = this.$(".field");
+    if (field.style.transform !== tf) field.style.transform = tf;
+  }
+}
+
+/** A band's colour (SPEC-086 §5): the track's genres and its mean energy in % by lib/mood.js; no
+ * brightness is stored, so it counts as 0.5, and a track without a reading as e = 0.5. */
+export const bandColour = (b) => moodColour({ genres: b.genres, energy: typeof b.energy === "number" ? b.energy / 100 : null, brightness: null }).css;
+
+/** The evening's bands (lib/evening.js eveningBands) into `el`, `width` px across: the Evening view and
+ * the evening strip both draw with this, so their colours and widths cannot differ. The DOM is written
+ * only when the bands or the width change (true then). */
+export function drawBands(el, bands, width) {
+  const list = Array.isArray(bands) ? bands : [];
+  const key = JSON.stringify([width, list]);
+  if (el._bandsKey === key) return false;
+  el._bandsKey = key;
+  const w = bandWidths(list.map((b) => b.minutes), width);
+  el.innerHTML = list.map((b, i) => `<b${b.current ? ' class="cur"' : ""} style="width:${w[i]}px;--c:${bandColour(b)}"></b>`).join("");
+  return true;
+}
+
+/** Evening (SPEC-086 §5): on the left the evening's listening time in large type (1 h 58 min; under an
+ * hour the minutes alone) and the track count under it; on the right the tracks as vertical bands across
+ * the 560 px slot, oldest left, as wide as they played, the playing one last and outlined in the ink.
+ * update() takes d.evening = eveningBands(...) ({count, minutes, bands}). */
+export class EveningView extends View {
+  constructor(deck) {
+    super(deck, "evening");
+    this.el.innerHTML = `<div class="tally live"><div class="time">–</div><div class="count"></div></div><div class="bands"></div>`;
+    this.$ = (q) => this.el.querySelector(q);
+  }
+  whyHolder() { return this.$(".tally"); }
+  update(d) {
+    this.el.setAttribute("aria-label", this.t("card.views.evening.name"));
+    const e = d?.evening ?? { count: 0, minutes: 0, bands: [] };
+    const { h, m } = hoursMinutes((Number(e.minutes) || 0) / 60);
+    const time = !e.count ? "–" : h ? `${h}<small> h</small> ${m}<small> min</small>` : `${m}<small> min</small>`;
+    const el = this.$(".time");
+    if (el.innerHTML !== time) el.innerHTML = time;
+    // the count in the language's plural forms (Polish has one, few and many)
+    const form = new Intl.PluralRules(language(this.deck._hass)).select(e.count);
+    const count = e.count ? this.t(`card.views.evening.tracks.${form}`, { count: fmt(e.count) }) : "";
+    if (this.$(".count").textContent !== count) this.$(".count").textContent = count;
+    drawBands(this.$(".bands"), e.bands, this.s(560));
   }
 }

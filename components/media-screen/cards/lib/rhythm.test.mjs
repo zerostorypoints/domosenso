@@ -89,3 +89,83 @@ test("the board: the one the rhythm names, else the loudest with a frame", () =>
   assert.equal(pickBoard(feed, null, ["a", "b", null]), "b");
   assert.equal(pickBoard(feed, null, []), null);
 });
+
+test("the grid: onsets of the last four bars land on their step; empty without a beat", async () => {
+  const { gridCells, STEPS } = await import("./rhythm.js");
+  const r = { state: "locked", periodMs: 500, nextBeatAt: 10000, beatIndex: 16 };   // a bar starts at 10000
+  const ring = { items: [] };
+  for (let bar = 1; bar <= 4; bar++) ring.items.push({ at: 10000 - bar * 2000, ring: 0, db: 12 }, { at: 10000 - bar * 2000 + 500, ring: 1, db: 12 });
+  const g = gridCells(ring, r, 10000 - 1);
+  assert.equal(g.cells[0].length, STEPS);
+  assert.ok(g.cells[0][0] > 0.5, "the bass on beat 1");
+  assert.ok(g.cells[1][4] > 0.5, "the middle on beat 2");
+  assert.equal(g.cells[2].reduce((a, b) => a + b, 0), 0);
+  assert.equal(g.step, 15, "just before the bar's end");
+  assert.equal(Math.max(...g.cells[0]), g.cells[0][0], "each row against its strongest step");
+  assert.deepEqual(gridCells(ring, null, 10000).step, -1);
+});
+
+test("the grid's contrast: the groove's step full, a scattered hit faint", async () => {
+  const { gridCells } = await import("./rhythm.js");
+  const r = { state: "locked", periodMs: 500, nextBeatAt: 10000, beatIndex: 16 };
+  const ring = { items: [] };
+  for (let bar = 1; bar <= 4; bar++) ring.items.push({ at: 10000 - bar * 2000, ring: 0, db: 12 });
+  ring.items.push({ at: 10000 - 2000 + 250, ring: 0, db: 4 });    // once, softly, on the second eighth
+  const g = gridCells(ring, r, 9999);
+  assert.ok(g.cells[0][0] > 0.9);
+  assert.equal(g.cells[0][2], 0, "a stray hit under a quarter of the row's strongest is not drawn");
+});
+
+test("the shown beat follows a corrected prediction smoothly, jumps on a new lock", async () => {
+  const { BeatClock, beatAt } = await import("./rhythm.js");
+  const c = new BeatClock();
+  const r = { state: "locked", periodMs: 500, nextBeatAt: 1000, beatIndex: 4 };
+  assert.equal(beatAt(c.follow(r, 1000), 1000), 4);
+  // the tracker moves its beat 50 ms later (0.1 beat): one 16 ms frame takes up only a little of it
+  const later = { ...r, nextBeatAt: 1050 };
+  const b = beatAt(c.follow(later, 1016), 1016), target = beatAt(later, 1016), free = 4 + 16 / 500;
+  assert.ok(Math.abs(b - free) < Math.abs(target - free) * 0.1, `no jump: ${b} vs ${target}`);
+  // after two seconds at 60 frames a second the clock sits on the prediction
+  let at = 1016; while (at < 3016) { at += 16; c.follow(later, at); }
+  assert.ok(Math.abs(beatAt(c.follow(later, at + 16), at + 16) - beatAt(later, at + 16)) < 0.005);
+  // a new lock half a bar off: taken at once
+  const relock = { ...r, nextBeatAt: at + 16, beatIndex: 100 };
+  assert.equal(beatAt(c.follow(relock, at + 32), at + 32), beatAt(relock, at + 32));
+  assert.equal(c.follow(null, at + 48), null);
+});
+
+test("cells ease toward their new value, an emptied cell goes to zero", async () => {
+  const { easeCells } = await import("./rhythm.js");
+  const one = easeCells(null, [[1, 0]], 50);
+  assert.ok(one[0][0] > 0.1 && one[0][0] < 0.3, `fades in: ${one[0][0]}`);
+  let shown = [[1, 1]];
+  for (let i = 0; i < 40; i++) shown = easeCells(shown, [[1, 0]], 50);
+  assert.deepEqual(shown, [[1, 0]]);
+});
+
+test("an onset is a peak over its band's running level, once per hit", async () => {
+  const ring = new OnsetRing();
+  // steady music: every block's flux 3 dB; then one hit of 12 dB over two blocks
+  const frame = (grid, db) => ({ grid, ageMs: 0, onsets: Uint8Array.from({ length: 16 }, () => db * 8) });
+  for (let g = 0; g < 200; g++) ring.feed("m", frame(g, 3), g * 43);
+  const before = ring.items.length;
+  ring.feed("m", frame(200, 12), 200 * 43);
+  assert.ok(before < 20, `steady blocks are no onsets (${before})`);
+  assert.equal(ring.items.length - before, 3, "one per band for the hit's four blocks");
+});
+
+test("the Rhythm view's orange: deep on a light page, lighter on a dark one, whatever the cover", async () => {
+  const { rhythmColour, RHYTHM_ORANGE } = await import("./rhythm.js");
+  assert.equal(rhythmColour("#f2fbfb"), RHYTHM_ORANGE.light);
+  assert.equal(rhythmColour("rgb(242, 251, 251)"), RHYTHM_ORANGE.light);
+  assert.equal(rhythmColour("#000000"), RHYTHM_ORANGE.dark);
+  assert.equal(rhythmColour("#2b2621"), RHYTHM_ORANGE.dark);
+  assert.equal(rhythmColour(""), RHYTHM_ORANGE.dark);
+});
+
+test("one colour per band, the bass in the orange, distinct on both pages", async () => {
+  const { bandColours, RHYTHM_ORANGE } = await import("./rhythm.js");
+  const light = bandColours("#f6fbfb"), dark = bandColours("#000000");
+  assert.equal(light[0], RHYTHM_ORANGE.light); assert.equal(dark[0], RHYTHM_ORANGE.dark);
+  assert.equal(new Set(light).size, 3); assert.equal(new Set(dark).size, 3);
+});

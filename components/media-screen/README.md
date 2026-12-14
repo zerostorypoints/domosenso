@@ -75,9 +75,9 @@ time in one line beneath. A new week with nothing yet shows all time. Its switch
 ### The Rhythm view (SPEC-085)
 
 With `live_feed` set the deck gains a **Rhythm** view after Sound: on the left the tempo in large type
-(the number alone, "BPM" beside it) and under it one bar of the tracker's confidence, grey while it
-searches and in the accent once locked; searching dims the number, no music shows a dash, and nothing
-moves between these states. On the right the rhythm wheel: one circle is one bar of four beats, a hand
+(the number alone, "BPM" beside it) and under it one bar of the tracker's confidence in the view's own
+orange; the number and the bar keep their full colour while the tracker searches (a line under the bar
+says so), no music shows a dash, and nothing moves between these states. On the right the rhythm wheel: one circle is one bar of four beats, a hand
 turns once per bar in time with the predicted beats, the tick it passes lights in the accent for
 120 ms (at most three a second: above 180 BPM every second tick), and every onset of the last four
 bars is a dot at its place in the bar, bass inside, the middle bands between, treble outside, larger
@@ -87,6 +87,47 @@ only while music plays and live-sound's tempo tracker (its `analysis` service) h
 held in the last 10 s; its switch is `input_boolean.<prefix>_view_rhythm`. With reduced motion the
 hand and the flashes stop, the dots stay. `display_lag_ms` (default 0) draws each beat that much
 earlier, for a screen that shows late.
+
+### The Mood and Evening views (SPEC-086)
+
+Two views that colour the music. They show with `mood_views` (default on) and either
+`genre_lookup: musicbrainz` or `energy_sensor` (the entity of live-sound's `sensor.live_sound_energy`,
+default none). Their switches are `input_boolean.<prefix>_view_mood` and `_view_evening`; **both start
+off** (turn them on on the settings page). A view with nothing to show says why in one line.
+
+**Mood** (after Rhythm): an aura in the 560 px slot, its colour from the album's genre and its light,
+saturation and movement from the room's measured energy; on the left the genre family's name in large
+type, the album's first genre small under it and one bar of the energy. What each source adds: the
+**genre** gives the hue (the table below, the first genre that matches, neutral grey-warm without one or until the genre lookup has answered for the playing album);
+the **room energy** gives light, saturation and movement (a beat pulse of 2 % + 4 % of the energy,
+a slow breath, none with reduced motion); the **brightness** of the sound gives the aura's edge
+(a dark, bass-heavy sound is a soft cloud, a bright one has a firm edge). Without a measured energy
+the view uses 0.5. Colours crossfade over 4 s.
+
+**Evening** (after Listening): the evening's time in large type with the track count beneath, and on
+the right the evening's tracks as vertical bands, oldest left, width by minutes played, each in the
+colour Mood would give it; the playing track is the last band, outlined, and widens as it plays. At
+most 60 tracks; a track counts from one minute. The evening starts with the first track after
+04:00; a track playing across 04:00 starts again at 0 in the new evening. It is kept by
+`sensor.<prefix>_evening` (a trigger template sensor that restores itself and is excluded from the
+recorder). With `evening_strip: true` the same bands run 8 px high along the bottom of every other
+view (default off).
+
+| family | keywords | hue (OKLCH degrees) |
+|---|---|---|
+| electronic | electronic, electro, techno, house, trance, idm, edm, drum and bass, dubstep, garage, synth, breakbeat | 305 |
+| dance & soul | disco, funk, soul, r&b, rhythm and blues, dance, groove, boogie | 35 |
+| hip hop | hip hop, rap, trap, grime | 55 |
+| rock & metal | rock, metal, punk, grunge, hardcore, shoegaze | 15 |
+| jazz & blues | jazz, blues, swing, bossa, bebop, fusion | 75 |
+| classical | classical, opera, baroque, romantic, orchestral, symphony, chamber, choral, minimalism | 265 |
+| ambient | ambient, new age, downtempo, chill, lo-fi, drone, trip hop | 220 |
+| folk & world | folk, country, acoustic, americana, singer-songwriter, world, latin, flamenco, fado | 120 |
+| reggae | reggae, dub, ska, dancehall, afrobeat | 145 |
+| pop | pop, indie, alternative | 350 |
+
+Matching is case-insensitive, on whole words or hyphen parts, families in the table's order (so
+"electro swing" is electronic). Pocket offers both views as chips.
 
 ### The Sound map view (SPEC-067 Amendment 2)
 
