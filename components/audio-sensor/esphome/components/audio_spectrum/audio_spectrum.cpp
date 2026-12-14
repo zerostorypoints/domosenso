@@ -124,8 +124,9 @@ void AudioSpectrumComponent::setup() {
   bands::hann(this->onset_window_, bands::ONSET_FFT);
   this->onsets_ = std::make_unique<bands::OnsetDetector>((float) SAMPLE_RATE);
   this->band_map_ = std::make_unique<bands::BandMap>(FFT_SIZE, (float) SAMPLE_RATE);
+  // Only thirds 0-9 of the fine path are read (combine_fine), so only they are mapped.
   if (this->fine_enabled_)
-    this->fine_map_ = std::make_unique<bands::BandMap>(bands::BASS_FFT, (float) bands::BASS_RATE);
+    this->fine_map_ = std::make_unique<bands::BandMap>(bands::BASS_FFT, (float) bands::BASS_RATE, bands::FINE_BANDS);
 
   // The microphone's task only copies; everything slow happens in the worker.
   // It also counts the samples it hands on and when: the sample clock's pairs. Only what was
@@ -642,7 +643,7 @@ void AudioSpectrumComponent::send_live_type1_(int64_t grid, const double frame_m
     return;
   float dbfs[bands::NUM_BANDS];
   for (size_t i = 0; i < bands::NUM_BANDS; i++)
-    dbfs[i] = bands::to_dbfs(frame_ms[i]);
+    dbfs[i] = bands::to_dbfs_float(frame_ms[i]);
   // Flags bit 0: the frame was cut on the shared clock, so its grid is real.
   const uint8_t flags = grid >= 0 ? 0x01 : 0x00;
   uint8_t frame[bands::LIVE_TYPE1];

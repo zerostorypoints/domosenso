@@ -27,12 +27,14 @@ struct BinWeight {
   float weight;
 };
 
+// num_bands: only thirds 0..num_bands-1 get bins, the others stay empty and sum to 0. The fine path
+// reads thirds 0-9 only; mapping all 31 summed 2059 bins a frame of which 119 were read.
 class BandMap {
  public:
-  BandMap(size_t fft_size, float sample_rate) {
+  BandMap(size_t fft_size, float sample_rate, size_t num_bands = NUM_BANDS) {
     const double df = (double) sample_rate / (double) fft_size;
     const size_t half = fft_size / 2;
-    for (size_t i = 0; i < NUM_BANDS; i++) {
+    for (size_t i = 0; i < num_bands && i < NUM_BANDS; i++) {
       const double n = (double) i - BAND_ONE_KHZ;
       const double lo = 1000.0 * std::pow(2.0, (n - 0.5) / 3.0);
       const double hi = 1000.0 * std::pow(2.0, (n + 0.5) / 3.0);
@@ -55,17 +57,25 @@ inline void hann(float *w, size_t n) {
 }
 
 // Adds each band's share of mean(x^2) in int16 units^2; power[k] = re^2 + im^2, k = 0..fft_size/2.
+// Each band sums in float and joins the double total once: double is software on the S3, and per
+// bin it was the largest single cost of the worker. Against a double sum a band moves by about
+// 1e-6 dB (host test: within 1e-5 dB).
 inline void accumulate_bands(const float *power, const BandMap &map, size_t fft_size, double *band_ms) {
   const double norm = 1.0 / ((double) fft_size * (double) fft_size * (double) HANN_POWER);
   const size_t half = fft_size / 2;
   for (size_t i = 0; i < NUM_BANDS; i++) {
-    double acc = 0;
-    for (const BinWeight &bw : map.band(i)) {
-      // Interior bins stand for a positive and a negative frequency.
-      const double scale = (bw.bin == 0 || bw.bin == half) ? norm : 2.0 * norm;
-      acc += (double) bw.weight * scale * (double) power[bw.bin];
+    const std::vector<BinWeight> &b = map.band(i);
+    size_t n = b.size();
+    // Interior bins stand for a positive and a negative frequency; the Nyquist bin, the top band's
+    // last if it reaches it, for one. Bin 0 (DC) is in no band.
+    float edge = 0.0f;
+    if (n > 0 && b[n - 1].bin == half) {
+      n--;
+      edge = b[n].weight * power[half];
     }
-    band_ms[i] += acc;
+    float acc = 0.0f;
+    for (size_t k = 0; k < n; k++) acc += b[k].weight * power[b[k].bin];
+    band_ms[i] += norm * (2.0 * (double) acc + (double) edge);
   }
 }
 
@@ -82,6 +92,16 @@ inline float to_dbfs(double mean_square) {
   const double full_scale = 32768.0 * 32768.0;
   if (!(mean_square > 0)) return -120.0f;
   const float db = (float) (10.0 * std::log10(mean_square / full_scale));
+  return db < -120.0f ? -120.0f : db;
+}
+
+// to_dbfs in float, for the live type 1 frame's 23 x 31 values a second (log10 in double is
+// software on the S3). Its 0.5 dB bytes match to_dbfs's except within about 1e-5 dB of a step's
+// edge (host test). Home Assistant's values keep to_dbfs.
+inline float to_dbfs_float(double mean_square) {
+  if (!(mean_square > 0)) return -120.0f;
+  // 1 / 32768^2 is a power of two: the product is exact.
+  const float db = 10.0f * std::log10((float) mean_square * (1.0f / 1073741824.0f));
   return db < -120.0f ? -120.0f : db;
 }
 

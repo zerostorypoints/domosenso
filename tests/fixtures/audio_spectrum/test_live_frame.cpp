@@ -6,6 +6,7 @@
 #include <string>
 
 #include "live_frame.h"
+#include "spectrum_bands.h"
 
 using namespace audio_spectrum;
 
@@ -83,6 +84,47 @@ int main(int argc, char **argv) {
     v[2].on[i] = (i % 3) * 0.3f;
   }
   v[0].db[30] = -140.0f;  // below the floor: 255
+
+  // Type 1's dBFS in float (to_dbfs_float) against the double path (to_dbfs): the same byte, but
+  // within 1e-5 dB of a 0.5 dB step's edge (x.25 or x.75 dB), where float rounding may pick the
+  // neighbour.
+  {
+    // The vectors' levels as mean squares: every byte the same.
+    int vec_diff = 0;
+    for (int k = 0; k < 3; k++)
+      for (int i = 0; i < 31; i++) {
+        if (std::isnan(v[k].db[i])) continue;
+        const double ms = 1073741824.0 * std::pow(10.0, (double) v[k].db[i] / 10.0);
+        if (dbfs_byte(to_dbfs_float(ms)) != dbfs_byte(to_dbfs(ms))) vec_diff++;
+      }
+    CHECK(vec_diff == 0);
+    CHECK(to_dbfs_float(0.0) == to_dbfs(0.0) && to_dbfs_float(-1.0) == to_dbfs(-1.0));
+    CHECK(to_dbfs_float(NAN) == to_dbfs(NAN) && to_dbfs_float(1e-30) == to_dbfs(1e-30));
+    // A sweep of every level from -130 to +6 dBFS in 1e-4 dB steps.
+    int diff = 0, off_edge = 0;
+    double worst = 0;
+    for (long n = -1300000; n <= 60000; n++) {
+      const double ms = 1073741824.0 * std::pow(10.0, (double) n * 1e-5);
+      const float d = to_dbfs(ms), f = to_dbfs_float(ms);
+      worst = std::fmax(worst, std::fabs((double) d - (double) f));
+      if (dbfs_byte(d) == dbfs_byte(f)) continue;
+      diff++;
+      const double db = 10.0 * std::log10(ms / 1073741824.0);
+      const double edge = std::fabs(db * 2.0 - std::floor(db * 2.0) - 0.5) / 2.0;  // dB to the nearest x.25/x.75
+      if (edge > 1e-5) off_edge++;
+    }
+    std::printf("type 1 dBFS in float: %d of 1360001 sweep levels change byte, %d off a step edge, "
+                "worst %.2e dB\n", diff, off_edge, worst);
+    CHECK(off_edge == 0);
+    // Just off each of the 255 step edges (2e-5 dB either side): the same byte.
+    int near_edge = 0;
+    for (int k = 0; k < 255; k++)
+      for (double side : {-2e-5, 2e-5}) {
+        const double ms = 1073741824.0 * std::pow(10.0, (-(k + 0.5) / 2.0 + side) / 10.0);
+        if (dbfs_byte(to_dbfs(ms)) != dbfs_byte(to_dbfs_float(ms))) near_edge++;
+      }
+    CHECK(near_edge == 0);
+  }
   if (argc > 1) write_vectors(argv[1], v, 3);
 
   if (failures) return 1;
