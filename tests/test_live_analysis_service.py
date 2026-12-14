@@ -109,6 +109,7 @@ def slots_message(f):
 
 def test_analysis_results_include_energy():
     results = Analysis().results()
-    assert set(results) == {"tempo", "energy", "boomy"}
+    assert set(results) == {"tempo", "energy", "boomy", "room_curve"}
     assert results["boomy"]["state"] == "none"
+    assert results["room_curve"]["state"] == "none"
     assert "age_ms" in results["energy"]

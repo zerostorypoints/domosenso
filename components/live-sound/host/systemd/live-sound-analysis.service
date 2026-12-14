@@ -1,5 +1,6 @@
 # live-sound analysis: tempo and beat from the relay's frames, back to it as type 16 (SPEC-085);
-# the bass notes the room prolongs, kept in its state directory (SPEC-088).
+# the bass notes the room prolongs (SPEC-088) and the room's bass curve between boards (SPEC-090), kept
+# in its state directory. ROOM_CURVE_REFERENCE is read from the environment file.
 [Unit]
 Description=Live sound analysis
 After=live-sound-relay.service network-online.target
