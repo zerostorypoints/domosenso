@@ -1,6 +1,6 @@
 # SPEC-086: mood colours — the Mood view and the Evening palette
 
-- **Status:** draft 2026-12-14.
+- **Status:** approved 2026-12-14 by the owner, in session.
 - **Source:** a home owner, 2026-12-14, in a brainstorming session about music data sources
   (Songdata.io and similar). The owner liked mood colours and picked, from three sketches, **B** (a
   view with an aura that breathes with the music) and **C** (the evening's palette). Web sources for
