@@ -13,7 +13,7 @@ import { codecWord, bitDepth, isLossy } from "./lib/format.js";
 import { sourceColour } from "./lib/accents.js";
 import { SmoothBands } from "./lib/window.js";
 import { genreTotals, genreShelf } from "./lib/genres.js";
-import { BEATS, OnsetRing, RhythmWatch, barPhase, litTick, pickBoard, timed, trusted } from "./lib/rhythm.js";
+import { BEATS, OnsetRing, RhythmWatch, barPhase, litTick, pickBoard, timed, trusted, stripBars, beatLines, STRIP_NOW } from "./lib/rhythm.js";
 import { createT } from "./lib/i18n.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
@@ -195,7 +195,18 @@ export function viewStyle(g) {
 .rhythm .conf b { display: block; height: 100%; width: 0; background: var(--ink3); }
 .rhythm .tempo.searching .v { color: var(--ink3); }
 .rhythm .tempo.locked .conf b, .rhythm .tempo.held .conf b { background: var(--tint); }
-.rhythm .wheel { position: absolute; left: ${s(1012)}px; top: ${s(80)}px; width: ${s(560)}px; height: ${s(560)}px; }
+.rhythm .wheel { position: absolute; left: ${s(1122)}px; top: ${s(36)}px; width: ${s(440)}px; height: ${s(440)}px; }
+/* the onset strip (SPEC-085 Amendment 1) under the wheel (440 px, centred over it) */
+.rhythm .strip { position: absolute; left: ${s(860)}px; right: ${s(96)}px; top: ${s(512)}px; height: ${s(150)}px; }
+
+/* empty states (SPEC-085 Amendment 1): an offered view without data keeps its frame, dimmed, and says
+   why in one line; what lives (the Rhythm view's wheel and strip) stays as it is */
+.view .why { display: none; }
+.view.empty .why { display: block; position: absolute; left: ${s(96)}px; right: ${s(96)}px; bottom: ${s(52)}px; font-size: ${s(64)}px;
+  line-height: 1.1; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.view.empty > :not(.why):not(.live) { opacity: 0.15; }
+.lyrics.empty .why { left: ${g.cover + g.side}px; }
+.rhythm.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(56)}px; white-space: normal; }
 @media (prefers-reduced-motion: reduce) { .view, .lyrics .cur { transition: none; } }
 `;
 }
@@ -207,6 +218,13 @@ class View {
     this.s = (v) => Math.round(v * this.g.height / 720);
   }
   t(key, vars) { return this.deck._t(key, vars); }
+  /** The empty state: "" fills the view again, a reason dims it and says why (SPEC-085 Amendment 1). */
+  empty(why) {
+    let el = this.el.querySelector(".why");
+    if (!el) { el = document.createElement("div"); el.className = "why serif"; (this.whyHolder?.() ?? this.el).appendChild(el); }
+    if (el.textContent !== why) el.textContent = why;
+    this.el.classList.toggle("empty", !!why);
+  }
   caption(track) {
     if (!track?.title) return "";
     return `<div class="caption"><span class="serif">${esc(track.title)}</span>${esc(track.artist || "")}</div>`;
@@ -668,13 +686,15 @@ export class SoundMapView extends View {
 export class RhythmView extends View {
   constructor(deck) {
     super(deck, "rhythm");
-    this.el.innerHTML = `<div class="tempo none"><div class="bpm"><span class="v">—</span><small>BPM</small></div><div class="conf"><b></b></div></div>
-      <canvas class="wheel"></canvas>`;
+    this.el.innerHTML = `<div class="tempo none live"><div class="bpm"><span class="v">—</span><small>BPM</small></div><div class="conf"><b></b></div></div>
+      <canvas class="wheel live"></canvas><canvas class="strip live"></canvas>`;
     this.$ = (q) => this.el.querySelector(q);
     this.onsets = new OnsetRing(); this.watch = new RhythmWatch();
     // what the last frame drew, for the tests (the canvas draws nothing without a 2D context)
-    this.drawn = { state: "none", hand: null, lit: -1, dots: 0 };
+    this.drawn = { state: "none", hand: null, lit: -1, dots: 0, bars: 0, lines: 0 };
   }
+  /** The reason sits in the left column, under the tempo, so the wheel and the strip stay whole. */
+  whyHolder() { return this.$(".tempo"); }
   get lagMs() { const v = Number(this.deck._cfg?.display_lag_ms); return Number.isFinite(v) ? v : 0; }
   get reducedMotion() { return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true; }
   update() {
@@ -713,11 +733,39 @@ export class RhythmView extends View {
     const dots = beat ? this.onsets.dots(r, now) : [];
     const hand = beat && trusted(r) && !still ? barPhase(r, t) : null;
     const lit = beat && !still ? litTick(r, t) : -1;
-    this.drawn = { state, hand, lit, dots: dots.length };
+    const bars = stripBars(this.onsets, still ? Math.floor(t / 1000) * 1000 : t), lines = beatLines(r, t);
+    this.drawn = { state, hand, lit, dots: dots.length, bars: bars.length, lines: lines.length };
     this._draw(state, dots, hand, lit);
+    this._drawStrip(state, bars, lines);
+  }
+  /** The onset strip: three lanes (bass at the foot), a bar per onset, the predicted beats as lines. */
+  _drawStrip(state, bars, lines) {
+    const s = this.s, cv = this.$(".strip"), W = cv.clientWidth || s(964), H = s(150);
+    if (cv.width !== W) cv.width = W; if (cv.height !== H) cv.height = H;
+    const x = cv.getContext?.("2d"); if (!x) return;
+    const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
+    x.clearRect(0, 0, W, H);
+    const lane = H / 3, bw = Math.max(2, s(5));
+    // the lanes' baselines, faint, and "now"
+    x.strokeStyle = col("--ink3"); x.lineWidth = 1; x.globalAlpha = 0.25;
+    for (let k = 0; k < 3; k++) { const y = H - k * lane - 0.5; x.beginPath(); x.moveTo(0, y); x.lineTo(W, y); x.stroke(); }
+    x.globalAlpha = 0.6; x.lineWidth = s(2);
+    x.beginPath(); x.moveTo(STRIP_NOW * W, 0); x.lineTo(STRIP_NOW * W, H); x.stroke();
+    // the predicted beats: locked in the accent, held dimmer, the next one ahead fainter still
+    x.strokeStyle = col("--tint"); x.lineWidth = s(3);
+    for (const l of lines) {
+      x.globalAlpha = (state === "held" ? 0.5 : 0.9) * (l.ahead ? 0.45 : 1);
+      x.beginPath(); x.moveTo(l.x * W, 0); x.lineTo(l.x * W, H); x.stroke();
+    }
+    // the onsets: bass in the bottom lane, treble at the top, as tall as they are strong
+    x.fillStyle = col("--ink2"); x.globalAlpha = 0.9;
+    for (const b of bars) {
+      const h = Math.max(s(4), (lane - s(8)) * (0.15 + 0.85 * b.size)), base = H - b.ring * lane;
+      x.fillRect(b.x * W - bw / 2, base - h, bw, h);
+    }
   }
   _draw(state, dots, hand, lit) {
-    const s = this.s, D = s(560), cv = this.$(".wheel");
+    const s = this.s, D = s(440), cv = this.$(".wheel");
     if (cv.width !== D) { cv.width = D; cv.height = D; }
     const x = cv.getContext?.("2d"); if (!x) return;
     const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";

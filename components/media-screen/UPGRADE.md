@@ -2,6 +2,16 @@
 
 Newest first.
 
+## Unreleased — empty states and the onset strip (SPEC-085 Amendment 1)
+
+A view chosen by hand (the view helper, a swipe, a Pocket chip) now stays on screen when it has
+nothing to show: it keeps its frame, dimmed, and says why in one line ("Nothing is playing", "No
+listening hours yet", "No record is playing"; Rhythm: "No live sound from the microphones", "Too
+quiet to hear the beat", "Listening for a steady beat"). Before, it switched itself to Now playing.
+Rotation and the idle round still skip empty views; Vinyl is offered only with `vinyl_sources`. The
+Rhythm view's wheel is 440 px and has the onset strip under it: the last 4 s of onsets in three lanes
+and the predicted beats as lines. No input or entity changes; render, deploy, reload the kiosk's page.
+
 ## Unreleased — the Rhythm view (SPEC-085)
 
 Additive. A new **Rhythm** view (id `rhythm`, after Sound, before Listening): the tempo of the live

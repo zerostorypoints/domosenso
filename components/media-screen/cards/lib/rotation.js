@@ -15,10 +15,35 @@ export function availableViews(ctx, enabled) {
   return VIEWS.filter((v) => enabled[v] !== false && has[v]);
 }
 
-/** The view to show now. */
-export function chooseView({ rotation, chosen, current, available, elapsedMs = 0, periodMs = 45000 }) {
+/** The views the owner can be shown (SPEC-085 Amendment 1): on, and what the screen is built with
+ * (Rhythm needs the live feed, the Sound map the floor plan card, Vinyl a turntable source). Filled or
+ * not: an offered view without data shows its empty state. ctx adds {liveFeed, vinylSources}. */
+export function offeredViews(ctx, enabled) {
+  const has = { rhythm: ctx.liveFeed === true, sound_map: ctx.soundMap === true, vinyl: ctx.vinylSources === true };
+  return VIEWS.filter((v) => enabled[v] !== false && has[v] !== false);
+}
+
+/** Why an offered view has nothing to show (its empty state's line), or null when it is filled.
+ * ctx adds {feedLive, rhythmState: "none" | "searching" | "locked" | "held" | null}. */
+export function emptyReason(view, ctx) {
+  switch (view) {
+    case 'lyrics': case 'sound': return ctx.playing ? null : 'nothing_playing';
+    case 'genres': return ctx.genres ? null : 'no_genres';
+    case 'vinyl': return ctx.vinyl ? null : 'no_record';
+    case 'rhythm':
+      if (!ctx.feedLive) return 'no_feed';
+      if (!ctx.playing) return 'nothing_playing';
+      if (ctx.rhythm) return null;
+      return ctx.rhythmState === 'searching' ? 'searching' : 'too_quiet';
+    default: return null;
+  }
+}
+
+/** The view to show now. Without rotation the chosen view stays while it is offered, filled or not (the
+ * owner, 2026-12-14: a view never switches itself to Now playing); rotation walks the filled views. */
+export function chooseView({ rotation, chosen, current, available, offered = available, elapsedMs = 0, periodMs = 45000 }) {
+  if (!rotation) return offered.includes(chosen) ? chosen : 'now_playing';
   if (!available.length) return 'now_playing';
-  if (!rotation) return available.includes(chosen) ? chosen : (available.includes('now_playing') ? 'now_playing' : available[0]);
   if (!available.includes(current)) {
     const after = VIEWS.slice(VIEWS.indexOf(current) + 1).find((v) => available.includes(v));
     return after ?? available[0];

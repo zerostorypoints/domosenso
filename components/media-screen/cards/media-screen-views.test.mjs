@@ -253,17 +253,38 @@ test("rhythm: the slots stay the same through no music, searching and locked; th
   assert.equal(seen.none.skeleton, seen.searching.skeleton);
   assert.equal(seen.searching.skeleton, seen.locked.skeleton);
   assert.deepEqual([seen.none.v, seen.searching.v, seen.locked.v], ["—", "118", "118"], "the number alone, rounded; no music a dash");
-  assert.deepEqual([seen.none.cls, seen.searching.cls, seen.locked.cls], ["tempo none", "tempo searching", "tempo locked"]);
+  assert.deepEqual([seen.none.cls, seen.searching.cls, seen.locked.cls], ["tempo none live", "tempo live searching", "tempo live locked"]);
   assert.deepEqual([seen.none.bar, seen.searching.bar, seen.locked.bar], ["0%", "30%", "90%"]);
   assert.equal(view.el.querySelector(".bpm small").textContent, "BPM");
 });
 
-test("rhythm: the number is 200 px at 720 px high, the wheel 560 px; searching dims the number, locked fills the bar in the accent", () => {
+test("rhythm: the number is 200 px at 720 px high, the wheel 440 px over the onset strip; searching dims the number, locked fills the bar in the accent", () => {
   const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
   assert.match(css, /\.rhythm \.bpm \.v \{[^}]*font-size: 200px/);
-  assert.match(css, /\.rhythm \.wheel \{[^}]*width: 560px; height: 560px/);
+  assert.match(css, /\.rhythm \.wheel \{[^}]*width: 440px; height: 440px/);
+  assert.match(css, /\.rhythm \.strip \{[^}]*top: 512px; height: 150px/);
   assert.match(css, /\.rhythm \.tempo\.searching \.v \{ color: var\(--ink3\); \}/);
   assert.match(css, /\.rhythm \.tempo\.locked \.conf b, \.rhythm \.tempo\.held \.conf b \{ background: var\(--tint\); \}/);
+});
+
+test("rhythm: the strip draws the onsets of the last 4 s; beat lines only while the beat is trusted", () => {
+  const box = { value: RHYTHMS.locked }, view = new RhythmView(rhythmDeck(box));
+  view.onsets.items = [{ at: 500, ring: 0, db: 12 }, { at: 900, ring: 1, db: 4 }];
+  view.frame(0, 1000);
+  assert.equal(view.drawn.bars, 2);
+  assert.ok(view.drawn.lines > 0);
+  box.value = RHYTHMS.searching; view.frame(0, 1000);
+  assert.equal(view.drawn.lines, 0);
+});
+
+test("rhythm: empty, the reason sits under the tempo and the wheel and the strip stay live", () => {
+  const view = new RhythmView(rhythmDeck({ value: null }));
+  view.empty("Too quiet to hear the beat");
+  assert.ok(view.el.classList.contains("empty"));
+  assert.equal(view.el.querySelector(".tempo .why").textContent, "Too quiet to hear the beat");
+  assert.ok(view.el.querySelector(".wheel").classList.contains("live") && view.el.querySelector(".strip").classList.contains("live"));
+  view.empty("");
+  assert.ok(!view.el.classList.contains("empty"));
 });
 
 test("rhythm: the hand turns with the beats and the passed tick lights; display_lag_ms draws it early", () => {

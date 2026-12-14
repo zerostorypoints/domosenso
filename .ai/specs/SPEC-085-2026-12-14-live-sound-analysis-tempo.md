@@ -330,15 +330,15 @@ is down" notice is worth adding once a second analysis depends on it.)
 4. (settled 2026-12-14: the transport's session agrees to `/publish`, the range 16–31 and the
    age rule; its review is folded into §2 and §6.)
 
-## Amendment 1 (draft 2026-12-14): empty states, a live onset strip, a reference BPM
+## Amendment 1 (2026-12-14): empty states, a live onset strip
 
-- **Status:** draft 2026-12-14, waiting for approval.
+- **Status:** approved 2026-12-14 by the owner, in session ("Zatwierdzam, implementuj").
 - **Source:** the home owner, 2026-12-14, after seeing the Rhythm view live: "every view should have
   an empty state when its information is unavailable, preferably saying why, instead of switching
   itself to Now playing: that pattern is bad and confusing"; "I missed a real-time view of the
   rhythm: bars or something"; "detect the BPM from songdata.io or other sources and set it beside
   the BPM measured in the room". Picks: an onset strip; the idle rotation skips empty views;
-  GetSongBPM's API.
+  GetSongBPM's API (withdrawn the same day, A1.3).
 
 ### A1.1 Empty states (media-screen, all views; changes SPEC-067's availability)
 
@@ -365,8 +365,9 @@ is down" notice is worth adding once a second analysis depends on it.)
 - **Rotation** (the rotation helper on, or the idle round) walks only filled views, as today: an
   empty view is skipped, never shown by the clock. A swipe steps through offered views (filled or
   not), so the owner can reach a view to see why it is empty.
-- Pocket's chips list offered views; an unfilled one is drawn dimmed (inference: Pocket lists the
-  available views today; checked in implementation, DESIGN.md updated).
+- Pocket's chips already list the views that are switched on (`sensor.<prefix>_screen`'s `views`),
+  not the filled ones (checked in implementation): they are the offered views, unchanged. Pocket has
+  no data to dim an empty one, so it does not.
 
 ### A1.2 Rhythm view: the onset strip
 
@@ -384,37 +385,20 @@ is down" notice is worth adding once a second analysis depends on it.)
 - Cost: 3 × 94 rects a frame on the canvas the wheel already uses (inference: well under the
   view's budget; measured on the NUC).
 
-### A1.3 Reference BPM from GetSongBPM (media-screen)
+### A1.3 Reference BPM (withdrawn 2026-12-14)
 
-- New optional input of media-screen: `reference_bpm: getsongbpm` (default off). A human requests a
-  free API key at getsongbpm.com and puts it in `secrets.yaml` as `getsongbpm_api_key`.
-- The package adds `sensor.<prefix>_reference_bpm` (`additive-only`): a REST sensor on
-  `https://api.getsong.co/search/?api_key=…&type=both&lookup=song:<title> artist:<artist>`, its
-  title and artist from the screen's media player, polled only when the track changes (a trigger on
-  the player's `media_title`), state the first result's `tempo` or `unknown`, attributes `title`,
-  `artist`, `uri` (the result's GetSongBPM page).
-- The Rhythm view's left column, under the confidence bar: one small line, "track 110" (pl
-  "nagranie", de "Aufnahme"), in `--ink3`; it turns into the accent when the measured tempo agrees
-  within 2 % or at half or double (the octave the tracker may pick). No reference: the slot stays
-  empty. The data is CC BY 4.0: a small "BPM: GetSongBPM" credit in the view's footer while a
-  reference shows.
-- Privacy: each track's title and artist go to GetSongBPM. That is the reason the input is off by
-  default; the README says so.
-- Not in this amendment: feeding the reference to the tracker as a prior (open question 5).
+- Withdrawn by the owner before implementation: "we must be careful with access to getsongbpm; in
+  another session we decided to keep to the information available now, which needs no API". The
+  Rhythm view shows only what the room measures; no track's title or artist leaves the home for it.
 
 ### Compatibility, notices, tests
 
 - Homes keep every view; the visible change is that a chosen view no longer jumps to Now playing.
-  `UPGRADE.md`: the empty states, the new optional input. No notice kinds change.
+  `UPGRADE.md`: the empty states. No notice kinds change.
 - Tests: rotation (`lib/rotation.test.mjs`): a chosen empty view stays, rotation skips it, a swipe
   reaches it; each view's empty state keeps its slots (cards test); the strip's bars and beat lines
-  from synthetic frames; the REST sensor's template with a recorded GetSongBPM answer
-  (`ha-check`); screenshots of every empty state for the PR.
+  from synthetic frames; screenshots of every empty state for the PR.
 
 ### Open questions (Amendment 1)
 
-5. Feed the reference BPM to the tracker as its prior (instead of 120), so a known track locks in a
-   few seconds and picks the right octave? Needs a way for Home Assistant to tell the analysis service
-   (a POST to `/analysis`, inference).
-6. The rate limit of GetSongBPM's API is not published where we read it (inference: one call per
-   track change is far below any limit).
+5. (withdrawn with A1.3.)

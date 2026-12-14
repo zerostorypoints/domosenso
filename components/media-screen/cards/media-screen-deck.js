@@ -29,7 +29,7 @@ import { roomLevel } from "./lib/levels.js";
 import { logoFor, sourceName, macOf, deviceIdOfMac } from "./lib/source.js";
 import { SideTimer } from "./lib/vinyl.js";
 import { genreTotals } from "./lib/genres.js";
-import { VIEWS, availableViews, chooseView, stepView, idleRotation } from "./lib/rotation.js";
+import { VIEWS, availableViews, offeredViews, emptyReason, chooseView, stepView, idleRotation } from "./lib/rotation.js";
 import { weekStart, sumChange, evenings } from "./lib/week.js";
 import { viewStyle, modesLead, RoomView, LyricsView, SoundView, ListeningView, GenresView, VinylView, SoundMapView, RhythmView } from "./media-screen-views.js";
 import { parseSpectrum } from "./lib/levels.js";
@@ -244,6 +244,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     if (!view) return false;
     let r = null;
     try { r = this._feed?.rhythm?.() ?? null; } catch { r = null; }
+    this._rhythmState = r?.state ?? null;
     const now = performance.now();
     return view.watch.note(r, now).recent(now);
   }
@@ -302,7 +303,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     const side = this._side.feed(now, levelDb, turntable && tr.player.state !== "off");
     this._card.side = side;   // now playing shows the side too (in Record, on the disc)
     this._ctx = { playing: tr.playing && tr.player.state === "playing", vinyl: side.state !== "off", soundMap: this._soundMap(), genres: false,
-      rhythm: this._rhythmRecent() };
+      rhythm: this._rhythmRecent(), liveFeed: !!this._views.rhythm, vinylSources: (c.vinyl_sources || []).length > 0 };
     if (tr.playing) this._views.lyrics.load(tr);
     const d = {
       player: tr.player, track: tr.playing ? tr : null, levelDb, side,
@@ -474,21 +475,27 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     return availableViews(this._ctx, enabled);
   }
 
+  _offered() {
+    const p = this._cfg.prefix;
+    const enabled = Object.fromEntries(VIEWS.map((v) => [v, this._value(`input_boolean.${p}_view_${v}`) !== "off"]));
+    return offeredViews(this._ctx, enabled);
+  }
+
   _chosen() { return VIEW_OPTIONS[this._value(`input_select.${this._cfg.prefix}_view`)] || "now_playing"; }
 
   // Rotation and the views it walks: the helpers, or with nothing playing the idle round (lib/rotation.js).
   _turn() {
-    return idleRotation({
+    return { ...idleRotation({
       rotation: this._value(`input_boolean.${this._cfg.prefix}_rotation`) === "on",
       chosen: this._chosen(), playing: this._ctx.playing, available: this._available(),
-    });
+    }), offered: this._offered() };
   }
 
   /** The next (1) or previous (-1) view. With rotation it moves and restarts the clock; without, it
    * sets the view helper (shown at once, the helper following). */
   swipe(dir) {
     if (!this._built || !this._ctx) return;
-    const p = this._cfg.prefix, turn = this._turn(), next = stepView(turn.available, this._current, dir);
+    const p = this._cfg.prefix, turn = this._turn(), next = stepView(turn.rotation ? turn.available : turn.offered, this._current, dir);
     this._current = next; this._since = Date.now();
     if (!turn.rotation) {
       this._held = { view: next, until: Date.now() + 8000 };
@@ -502,17 +509,24 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     if (!this._built || !this._ctx) return;
     const p = this._cfg.prefix;
     this._ctx.rhythm = this._rhythmRecent();
-    const { rotation, available } = this._turn();
+    this._ctx.feedLive = this._feedStatus() === "live";
+    this._ctx.rhythmState = this._rhythmState ?? null;
+    const { rotation, available, offered } = this._turn();
     const period = Math.max(15, this._num(`input_number.${p}_rotation_s`) ?? 45) * 1000;
     const next = chooseView({
       rotation, chosen: this._chosen(),
-      current: this._current, available, elapsedMs: Date.now() - this._since, periodMs: period,
+      current: this._current, available, offered, elapsedMs: Date.now() - this._since, periodMs: period,
     });
-    const held = this._held && Date.now() < this._held.until && available.includes(this._held.view) ? this._held.view : null;
+    const held = this._held && Date.now() < this._held.until && (rotation ? available : offered).includes(this._held.view) ? this._held.view : null;
     if (held) this._current = held;
     else if (next !== this._current) { this._current = next; this._since = Date.now(); }
     this._root.querySelector(".np").classList.toggle("off", this._current !== "now_playing");
-    for (const [id, v] of Object.entries(this._views)) v.el.classList.toggle("on", id === this._current);
+    for (const [id, v] of Object.entries(this._views)) {
+      v.el.classList.toggle("on", id === this._current);
+      // SPEC-085 Amendment 1: an offered view without data shows why, in its own frame
+      const why = emptyReason(id, this._ctx);
+      v.empty(why ? this._t(`card.views.empty.${why}`) : "");
+    }
     if (this._current === "sound_map" && Date.now() - this._rowsAt > 300000) { this._rowsAt = Date.now(); this._loadFigures(); }
     this._watchMap();
     this._syncColours();

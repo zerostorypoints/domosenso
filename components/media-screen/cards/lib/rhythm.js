@@ -106,3 +106,31 @@ export function pickBoard(feed, r, macs) {
   }
   return best;
 }
+
+// The onset strip (SPEC-085 Amendment 1): the last 4 s, "now" a fixed line near the right edge, the
+// past scrolling left; the predicted beats as lines, the next one ahead of "now".
+export const STRIP_MS = 4000;          // the past the strip shows
+export const STRIP_NOW = 0.88;         // where "now" stands, as a share of the width: the next beat shows ahead of it
+
+/** The strip's bars at t: {x 0..1, ring, size 0..1}, the onsets of the last 4 s. */
+export function stripBars(ring, t) {
+  return ring.items.filter((o) => o.at <= t && t - o.at < STRIP_MS).map((o) => ({
+    x: STRIP_NOW * (1 - (t - o.at) / STRIP_MS), ring: o.ring,
+    size: Math.min(1, (o.db - ONSET_MIN_DB) / (ONSET_FULL_DB - ONSET_MIN_DB)),
+  }));
+}
+
+/** The predicted beats on the strip at t: {x 0..1, ahead}; none unless the beat is trusted. */
+export function beatLines(r, t) {
+  if (!timed(r) || !trusted(r)) return [];
+  const aheadMs = (1 - STRIP_NOW) / STRIP_NOW * STRIP_MS, out = [];
+  // the first beat at or after the strip's left edge, then every period to the right edge
+  const first = Math.ceil(beatAt(r, t - STRIP_MS));
+  for (let n = first; ; n++) {
+    const at = r.nextBeatAt + (n - r.beatIndex) * r.periodMs;
+    if (at > t + aheadMs) break;
+    out.push({ x: STRIP_NOW * (1 - (t - at) / STRIP_MS), ahead: at > t });
+  }
+  return out;
+}
+

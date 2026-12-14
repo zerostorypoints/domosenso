@@ -89,3 +89,23 @@ test("the board: the one the rhythm names, else the loudest with a frame", () =>
   assert.equal(pickBoard(feed, null, ["a", "b", null]), "b");
   assert.equal(pickBoard(feed, null, []), null);
 });
+
+test("the strip: onsets of the last 4 s, now near the right edge", async () => {
+  const { stripBars, STRIP_NOW } = await import("./rhythm.js");
+  const ring = { items: [{ at: 1000, ring: 0, db: 12 }, { at: 9000, ring: 2, db: 2 }, { at: 10000, ring: 1, db: 7 }] };
+  const bars = stripBars(ring, 10000);
+  assert.equal(bars.length, 2, "the one 9 s old is gone");
+  assert.ok(Math.abs(bars[1].x - STRIP_NOW) < 1e-9 && Math.abs(bars[1].size - 0.5) < 1e-9);
+  assert.ok(Math.abs(bars[0].x - STRIP_NOW * 0.75) < 1e-9 && bars[0].size === 0);
+});
+
+test("the strip's beat lines: only for a trusted beat, the next one ahead of now", async () => {
+  const { beatLines, STRIP_NOW } = await import("./rhythm.js");
+  const r = { state: "locked", periodMs: 500, nextBeatAt: 10200, beatIndex: 20 };
+  const lines = beatLines(r, 10000);
+  assert.equal(lines.filter((l) => !l.ahead).length, 8, "4 s at 120 BPM");
+  assert.equal(lines.filter((l) => l.ahead).length, 1);
+  assert.ok(lines.every((l) => l.x >= 0 && l.x <= 1));
+  assert.ok(lines.find((l) => l.ahead).x > STRIP_NOW);
+  assert.deepEqual(beatLines({ ...r, state: "searching" }, 10000), []);
+});

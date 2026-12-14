@@ -60,11 +60,22 @@ test("the chosen view shows; the room view has the level, its word and this week
   el.remove();
 });
 
-test("a view that is off, or has nothing to show, falls back to now playing", async () => {
+test("a view that is off falls back to now playing; one with nothing to show stays and says why", async () => {
   let el = await deck({ "input_select.ms_view": st("Room"), "input_boolean.ms_view_room": st("off") });
   assert.deepEqual(shown(el), []); el.remove();
   el = await deck({ "input_select.ms_view": st("Vinyl") });
-  assert.deepEqual(shown(el), []); el.remove();
+  assert.deepEqual(shown(el), ["vinyl"]);
+  assert.ok(q(el, ".vinyl").classList.contains("empty"));
+  assert.equal(q(el, ".vinyl .why").textContent, "No record is playing");
+  el.remove();
+  el = await deck({ "input_select.ms_view": st("Vinyl") }); el.setConfig({ ...CONFIG, vinyl_sources: [] }); el.hass = el._hass;
+  assert.deepEqual(shown(el), [], "no turntable: no Vinyl view to offer"); el.remove();
+});
+
+test("a filled view has no empty state", async () => {
+  const el = await deck({ "input_select.ms_view": st("Room") });
+  assert.ok(!q(el, ".room").classList.contains("empty"));
+  el.remove();
 });
 
 test("lyrics: asked once from LRCLIB, the line at the player's position", async () => {
@@ -135,11 +146,12 @@ test("genres: Other has its hours but no bar, so many small genres never dwarf t
   assert.equal(otherHours, "25 h");
 });
 
-test("genres: no view without the genre hours sensor", async () => {
+test("genres: without genre hours the view stays empty and says why", async () => {
   const el = await deck({ "input_select.ms_view": st("Genres") });
-  const got = shown(el);
+  const got = shown(el), why = q(el, ".genres .why")?.textContent;
   el.remove();
-  assert.deepEqual(got, []);
+  assert.deepEqual(got, ["genres"]);
+  assert.equal(why, "No listening hours yet");
 });
 
 test("genres: a new week with nothing yet shows the genres of all time, and says so", async () => {
@@ -946,22 +958,31 @@ test("rhythm: chosen, it shows while music plays and the tracker was locked with
   const el = await liveDeck(feed, { "input_select.ms_view": st("Rhythm") });
   el.hass = el._hass;
   assert.deepEqual(shown(el), ["rhythm"]);
-  // the lock ends: still available for 10 s, then now playing
+  assert.ok(!q(el, ".rhythm").classList.contains("empty"));
+  // the lock ends: filled for 10 s, then the view stays and says why (never now playing)
   feed.rhythm = () => null;
   el._views.rhythm.watch.at = performance.now() - 10001;
   el._refresh();
-  assert.deepEqual(shown(el), []);
+  assert.deepEqual(shown(el), ["rhythm"]);
+  assert.equal(q(el, ".rhythm .why").textContent, "Too quiet to hear the beat");
   el.remove();
 });
 
-test("rhythm: searching only, nothing playing, or no live feed: not available", async () => {
+test("rhythm: searching, nothing playing or no microphones: the view stays and says why; no live feed: no view", async () => {
   const feed = fakeFeed("live"); feed.rhythm = () => ({ ...LOCKED, state: "searching" });
   let el = await liveDeck(feed, { "input_select.ms_view": st("Rhythm") });
-  assert.deepEqual(shown(el), []);
+  assert.deepEqual(shown(el), ["rhythm"]);
+  assert.equal(q(el, ".rhythm .why").textContent, "Listening for a steady beat");
   el.remove();
   const quiet = fakeFeed("live"); quiet.rhythm = () => LOCKED;
+  // nothing playing: the idle round (the clock and the statistics) takes the screen, Rhythm is not in it
   el = await liveDeck(quiet, { "input_select.ms_view": st("Rhythm"), "media_player.lr": st("paused", { media_title: "So What" }) });
-  assert.deepEqual(shown(el), []);
+  assert.ok(!shown(el).includes("rhythm"));
+  assert.equal(q(el, ".rhythm .why").textContent, "Nothing is playing");
+  el.remove();
+  const down = fakeFeed("down"); down.rhythm = () => null;
+  el = await liveDeck(down, { "input_select.ms_view": st("Rhythm") });
+  assert.equal(q(el, ".rhythm .why").textContent, "No live sound from the microphones");
   el.remove();
   el = await deck({ "input_select.ms_view": st("Rhythm") });
   assert.equal(el._views.rhythm, undefined, "no live_feed: no view");
@@ -969,9 +990,10 @@ test("rhythm: searching only, nothing playing, or no live feed: not available", 
   el.remove();
 });
 
-test("rhythm: a feed without rhythm() (an older relay) never makes the view available", async () => {
+test("rhythm: a feed without rhythm() (an older relay) never fills the view", async () => {
   const feed = fakeFeed("live");
   const el = await liveDeck(feed, { "input_select.ms_view": st("Rhythm") });
-  assert.deepEqual(shown(el), []);
+  assert.ok(q(el, ".rhythm").classList.contains("empty"));
   el.remove();
 });
+
