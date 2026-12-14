@@ -306,3 +306,5 @@ Seen on the screen with music, after Amendments 1-2, and asked by the owner:
 
 Not changed: live-sound's evening and week ranking (the sensor). The card reads only its `board`; the
 ranking is for Home Assistant and a later view.
+- **The bar's scale is 24 dB** (the owner, 2026-12-14). A tonal bass stood 20-27 dB over its
+  neighbours, so at 12 dB the bar sat full. The track grid's cells use the same scale.

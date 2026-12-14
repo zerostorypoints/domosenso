@@ -96,7 +96,7 @@ With `boomy_sensor` set (live-sound's `sensor.live_sound_boomy_notes`, for its c
 takes the live feed's bass frames and computes, in the browser, live-sound's rule: each semitone A0-B3
 levelled against the median of its neighbours, over the last 3 s; a note 3 dB over them that is a
 local peak booms. On the left that note in large type with how far it stands out (`+8 dB`), the bar of
-that (full at 12 dB), one line naming what has boomed in this track, and the track's grid: its top
+that (full at 24 dB), one line naming what has boomed in this track, and the track's grid: its top
 three notes as rows, the track in sixteenths as columns (by the player's position), the part playing
 outlined. On the right the bass wheel, live: a spoke per semitone, the booming ones orange and named,
 the track's average a thin outline. Everything starts over with the next track. Fixed colours, never

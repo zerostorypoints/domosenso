@@ -92,7 +92,7 @@ test("the track: its average and grid over the music it heard; a new track start
   assert.ok(Math.abs(tr.levels[G1] - 6) < 1e-6, "the mean of 9 and 3");
   assert.equal(tr.rows.length, 1);
   assert.equal(tr.rows[0].cells.length, COLS);
-  assert.ok(Math.abs(tr.rows[0].cells[0] - 9 / 12) < 1e-6 && Math.abs(tr.rows[0].cells[5] - 3 / 12) < 1e-6);
+  assert.ok(Math.abs(tr.rows[0].cells[0] - 9 / 24) < 1e-6 && Math.abs(tr.rows[0].cells[5] - 3 / 24) < 1e-6);
   assert.equal(tr.rows[0].cells[1], null, "a part not played yet");
   L.track("a\u0000x", () => col);
   assert.equal(L.trackRead().booms.length, 1, "the same track keeps its average");

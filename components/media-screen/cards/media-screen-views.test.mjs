@@ -763,7 +763,7 @@ test("boomy: the slots stay through no feed, quiet and a live note; the note now
   }
   assert.equal(new Set(Object.values(seen).map((x) => x.skeleton)).size, 1, "no slot moves");
   assert.deepEqual([seen.none.v, seen.quiet.v, seen.gis1.v], ["—", "—", "Gis1"], "the note now, in the language's spelling");
-  assert.deepEqual([seen.gis1.db, seen.gis1.bar, seen.quiet.bar], ["+8 dB", "63%", "0%"], "the bar: how far it stands out, of 12 dB");
+  assert.deepEqual([seen.gis1.db, seen.gis1.bar, seen.quiet.bar], ["+8 dB", "32%", "0%"], "the bar: how far it stands out, of 24 dB");
   assert.equal(seen.gis1.count, "W tym utworze: G1, Dis2");
   const quietTrack = new BoomyView(boomyDeck({ value: LIVE.gis1 }, { value: { levels: liveLevels(0, 1), booms: [], rows: [] } }));
   quietTrack.update({ track: { title: "x" } });
