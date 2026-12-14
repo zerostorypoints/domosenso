@@ -238,3 +238,40 @@ flowchart LR
 
 Tests: a new turn replaces a cell; the radar's full / floor / order and no radar without a hand; the
 level's 3 s expiry; the view shows the newest LAeq and keeps Rhythm's slots plus the level.
+
+## Amendment 2 (2026-12-14): the wheel as a radial spectrum (sketch A), a prototype
+
+**Source:** the owner after Amendment 1 on the screen: "something is still missing; make a prototype
+of the wheel from option A (leave the rest). The radar is a little annoying, though from a distance
+the picture looks great, as if painted with a brush; I like that effect a lot."
+
+- **The wheel (default):** 31 bars, one per third octave, from a ring (radius 112 px) outwards, up to
+  114 px long, 22 px wide; bass at the top, going clockwise; band-group colours as before. A faint
+  track under each bar keeps its place when the band is silent. Five frequencies small outside the
+  bars: 63, 250, 1k, 4k, 16k. No hand, no ticks (the tempo stays on the left).
+- **Scale: one for all bands** (not per ring, as the painted wheel): the loudest band's 10 s top
+  (95th percentile) is full length, 45 dB under it is nothing, linear. The spectrum's shape stays
+  (bass long, treble short), as in the sketch.
+- **Ballistics:** a bar rises with a 30 ms time constant and falls with 250 ms; its peak mark (6 px,
+  4 px past the bar) holds 1.2 s, then falls 60 % of the length a second, never under the bar. No
+  frame for 300 ms: the bars fall to nothing.
+- **The painted wheel stays** (Amendment 1) behind the card option `spectrum_wheel: paint`
+  (default `bars`), so the two can be compared; open question 5 decides whether it stays, goes, or
+  returns as a texture under the bars (the owner liked its brush look from afar).
+- The left column (tempo, confidence, dB, grid) is unchanged.
+
+```mermaid
+flowchart LR
+  F["type 1 frame<br/>31 bands, dBFS"] --> T["one scale: top of all bands (10 s)<br/>45 dB range → 0..1"]
+  T --> B["ballistics<br/>rise 30 ms · fall 250 ms"]
+  B --> W["31 radial bars<br/>bass at the top, clockwise"]
+  B --> P["peak marks<br/>hold 1.2 s, then fall"]
+  P --> W
+```
+
+5. Open question: the painted wheel (Amendment 1): drop it, keep it as the option, or bring its brush
+   texture back under the bars?
+
+Tests: one scale (half the range is half the length), rise faster than fall, the peak holds then falls
+and never under the bar, stale frames fall to nothing, bass at the top clockwise; the view draws bars by
+default and the painted wheel with the option.
