@@ -190,15 +190,16 @@ export function viewStyle(g) {
 .rhythm .bpm { white-space: nowrap; }
 .rhythm .bpm .v { display: inline-block; width: ${s(380)}px; text-align: right; font-size: ${s(200)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; }
 .rhythm .bpm small { font-size: ${s(60)}px; color: var(--ink3); margin-left: ${s(14)}px; }
-.rhythm .conf { margin-top: ${s(56)}px; width: ${s(520)}px; height: ${s(16)}px; border-radius: ${s(8)}px; overflow: hidden;
+.rhythm .conf { margin-top: ${s(56)}px; width: ${s(640)}px; height: ${s(16)}px; border-radius: ${s(8)}px; overflow: hidden;
   background: color-mix(in srgb, var(--ink3) 18%, transparent); }
 .rhythm .conf b { display: block; height: 100%; width: 0; background: var(--ink3); }
 .rhythm .tempo.searching .v { color: var(--ink3); }
 .rhythm .tempo.locked .conf b, .rhythm .tempo.held .conf b { background: var(--tint); }
-.rhythm .wheel { position: absolute; left: ${s(1122)}px; top: ${s(36)}px; width: ${s(440)}px; height: ${s(440)}px; }
-/* the bar's grid (SPEC-085 Amendment 1) under the wheel (440 px, centred over it); a canvas does not
-   stretch between left and right, so its width is set (the right column, 860 to 1824) */
-.rhythm .grid { position: absolute; left: ${s(860)}px; top: ${s(512)}px; width: ${s(964)}px; height: ${s(150)}px; }
+.rhythm .wheel { position: absolute; left: ${s(1032)}px; top: ${s(80)}px; width: ${s(560)}px; height: ${s(560)}px; }
+/* the bar's grid (SPEC-085 Amendment 1) in the left column under the tempo, the wheel alone on the
+   right (the owner, 2026-12-14: both halves filled); a canvas does not stretch between left and right,
+   so its size is set */
+.rhythm .grid { position: absolute; left: ${s(96)}px; top: ${s(476)}px; width: ${s(640)}px; height: ${s(176)}px; }
 
 /* empty states (SPEC-085 Amendment 1): an offered view without data keeps its frame, dimmed, and says
    why in one line; what lives (the Rhythm view's wheel and grid) stays as it is */
@@ -207,7 +208,7 @@ export function viewStyle(g) {
   line-height: 1.1; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .view.empty > :not(.why):not(.live) { opacity: 0.15; }
 .lyrics.empty .why { left: ${g.cover + g.side}px; }
-.rhythm.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(56)}px; white-space: normal; }
+.rhythm.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
 @media (prefers-reduced-motion: reduce) { .view, .lyrics .cur { transition: none; } }
 `;
 }
@@ -743,12 +744,12 @@ export class RhythmView extends View {
   /** The bar's grid: 16 steps in four groups (the beats), three rows (treble on top, bass at the foot);
    * a cell's ink its share of the last four bars' hits, the step "now" is in outlined in the accent. */
   _drawGrid(state, cells, step) {
-    const s = this.s, cv = this.$(".grid"), W = s(964), H = s(150);
+    const s = this.s, cv = this.$(".grid"), W = s(640), H = s(176);
     if (cv.width !== W) cv.width = W; if (cv.height !== H) cv.height = H;
     const x = cv.getContext?.("2d"); if (!x) return;
     const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
     x.clearRect(0, 0, W, H);
-    const gap = s(8), beatGap = s(28), rowGap = s(10);
+    const gap = s(6), beatGap = s(22), rowGap = s(10);
     const cw = (W - (STEPS - 4) * gap - 3 * beatGap) / STEPS, ch = (H - 2 * rowGap) / 3;
     const left = (k) => k * (cw + gap) + Math.floor(k / 4) * (beatGap - gap);
     for (let row = 0; row < 3; row++) {
@@ -766,7 +767,7 @@ export class RhythmView extends View {
   }
 
   _draw(state, dots, hand, lit) {
-    const s = this.s, D = s(440), cv = this.$(".wheel");
+    const s = this.s, D = s(560), cv = this.$(".wheel");
     if (cv.width !== D) { cv.width = D; cv.height = D; }
     const x = cv.getContext?.("2d"); if (!x) return;
     const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";

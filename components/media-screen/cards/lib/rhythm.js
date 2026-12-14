@@ -135,9 +135,17 @@ export function gridCells(ring, r, t) {
     if (o.at > t || t - o.at >= span) continue;
     const k = Math.floor(barPhase(r, o.at) * STEPS) % STEPS;
     const size = 0.3 + 0.7 * Math.min(1, (o.db - ONSET_MIN_DB) / (ONSET_FULL_DB - ONSET_MIN_DB));
-    sums[o.ring][k] += size * (1 - (t - o.at) / span);
+    // the oldest bar counts half: a pattern is what repeats, not the last hit
+    sums[o.ring][k] += size * (1 - 0.5 * (t - o.at) / span);
   }
-  // four bars that hit a step every time, at full strength, fill it
-  for (let ring = 0; ring < 3; ring++) for (let k = 0; k < STEPS; k++) cells[ring][k] = Math.min(1, sums[ring][k] / 2);
+  // each row against its own strongest step, squared, so the groove's steps stand out from the
+  // scattered hits around them (the owner, 2026-12-14: every cell a mid grey hid the pattern); a row
+  // with little in it stays faint (its strongest step under one full hit is scaled down with it)
+  for (let ring = 0; ring < 3; ring++) {
+    const top = Math.max(...sums[ring]);
+    if (!(top > 0)) continue;
+    const weight = Math.min(1, top / 2);
+    for (let k = 0; k < STEPS; k++) cells[ring][k] = weight * (sums[ring][k] / top) ** 2;
+  }
   return { cells, step: Math.floor(barPhase(r, t) * STEPS) % STEPS };
 }

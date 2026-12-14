@@ -101,7 +101,19 @@ test("the grid: onsets of the last four bars land on their step; empty without a
   assert.ok(g.cells[1][4] > 0.5, "the middle on beat 2");
   assert.equal(g.cells[2].reduce((a, b) => a + b, 0), 0);
   assert.equal(g.step, 15, "just before the bar's end");
+  assert.equal(Math.max(...g.cells[0]), g.cells[0][0], "each row against its strongest step");
   assert.deepEqual(gridCells(ring, null, 10000).step, -1);
+});
+
+test("the grid's contrast: the groove's step full, a scattered hit faint", async () => {
+  const { gridCells } = await import("./rhythm.js");
+  const r = { state: "locked", periodMs: 500, nextBeatAt: 10000, beatIndex: 16 };
+  const ring = { items: [] };
+  for (let bar = 1; bar <= 4; bar++) ring.items.push({ at: 10000 - bar * 2000, ring: 0, db: 12 });
+  ring.items.push({ at: 10000 - 2000 + 250, ring: 0, db: 12 });   // once, on the second eighth
+  const g = gridCells(ring, r, 9999);
+  assert.ok(g.cells[0][0] > 0.9);
+  assert.ok(g.cells[0][2] < 0.25, `scattered: ${g.cells[0][2]}`);
 });
 
 test("an onset is a peak over its band's running level, once per hit", async () => {

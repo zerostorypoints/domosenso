@@ -9,7 +9,7 @@ nothing to show: it keeps its frame, dimmed, and says why in one line ("Nothing 
 listening hours yet", "No record is playing"; Rhythm: "No live sound from the microphones", "Too
 quiet to hear the beat", "Listening for a steady beat"). Before, it switched itself to Now playing.
 Rotation and the idle round still skip empty views; Vinyl is offered only with `vinyl_sources`. The
-Rhythm view's wheel is 440 px and has the bar's grid under it: 16 steps in three rows (bass, middle,
+Rhythm view has the bar's grid in its left column under the tempo, the wheel alone on the right: 16 steps in three rows (bass, middle,
 treble), the last four bars' hits on their steps, the step "now" outlined. Onsets are now peaks over
 their band's running level, so steady music no longer fills the wheel with dots. No input or entity changes; render, deploy, reload the kiosk's page.
 

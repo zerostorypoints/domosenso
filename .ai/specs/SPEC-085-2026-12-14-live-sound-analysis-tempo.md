@@ -373,10 +373,14 @@ is down" notice is worth adding once a second analysis depends on it.)
 
 - First built as a strip of the last 4 s of onsets scrolling left; the owner saw it live: "I do not
   like this scrolling spectrogram, I expected something else", and picked a drum machine's grid.
-- Right column, under the wheel (440 px, centred over the grid). 16 steps (4 beats of 4, the beats
+- Left column, under the tempo and its confidence bar (both 640 px wide); the wheel alone on the
+  right at 560 px (the owner, 2026-12-14, after seeing it under a 440 px wheel on the right: both
+  halves filled; the grid reads as the tempo's detail). 16 steps (4 beats of 4, the beats
   set apart by a wider gap), three rows (treble on top, bass at the foot, as a mixer reads). A
   cell's ink is the sum of the last four bars' onsets that fell on that step (larger when stronger,
-  fading with age); four bars hitting a step at full strength fill it. The bass row in the accent,
+  the oldest bar counting half), against its row's strongest step and squared, so the groove's
+  steps stand out from scattered hits (first drawn against a fixed sum: every cell a mid grey); a
+  row whose strongest step holds under two full hits stays fainter. The bass row in the accent,
   the others in `--ink2`. A steady groove draws a still pattern, as the wheel does, but read like a
   drum machine.
 - The step "now" is in is outlined in the accent while the beat is trusted (held: at half); while
