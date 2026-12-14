@@ -2,6 +2,14 @@
 
 Newest first.
 
+## Unreleased: the Boomy notes view (SPEC-088)
+
+- **Additive.** Set `boomy_sensor: sensor.live_sound_boomy_notes` (live-sound's ranking, with its
+  updated analysis service) and render: the deck gains the **Boomy notes** view after Rhythm (or
+  Sound), its `input_select` option, `input_boolean.<prefix>_view_boomy` (starts off: turn it on on the settings page) and a settings tile. The
+  view is a statistic: shown with nothing playing too, rotated in once live-sound has heard enough
+  music; until then it says why (listening, no bass board, no analysis).
+
 ## 0.6.0 — the live feed, the Rhythm, Mood and Evening views
 
 ### The Mood and Evening views (SPEC-086)

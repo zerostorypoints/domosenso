@@ -1028,7 +1028,7 @@ test("mood: the genre sensor alone makes the view; chosen, it shows the album's 
   assert.deepEqual(shown(el), ["mood"]);
   assert.ok(!q(el, ".mood").classList.contains("empty"));
   assert.equal(q(el, ".mood .family").textContent, "jazz & blues");
-  assert.equal(q(el, ".mood .genre").textContent, "jazz");
+  assert.equal(q(el, ".mood .genres").textContent, "jazz · modal jazz");
   el.remove();
 });
 
@@ -1037,19 +1037,30 @@ test("mood: energy_sensor alone makes the view; its % and brightness reach the c
   assert.ok(el._views.mood);
   assert.deepEqual(shown(el), ["mood"]);
   assert.ok(!q(el, ".mood").classList.contains("empty"));
-  assert.equal(q(el, ".mood .family").textContent, "—");
+  assert.equal(q(el, ".mood .family").textContent, "unknown genre");
   assert.equal(q(el, ".mood").style.getPropertyValue("--mood"), moodColour({ genres: [], energy: 0.8, brightness: 0.25 }).css);
   assert.equal(q(el, ".mood").style.getPropertyValue("--blur"), "78px");
   el.remove();
 });
 
-test("mood: the previous album's genre and an unknown energy leave it empty, and it says why", async () => {
-  const el = await moodDeck({ "input_select.ms_view": st("Mood"), "sensor.ms_genre": GENRE("Bitches Brew", ["jazz fusion"]),
+test("mood: an album nobody knows and no energy still fill it while a titled track plays (only the track and its time)", async () => {
+  let el = await moodDeck({ "input_select.ms_view": st("Mood"), "sensor.ms_genre": GENRE("Bitches Brew", ["jazz fusion"]),
     "sensor.energy": st("unavailable") }, { energy_sensor: "sensor.energy" });
   assert.deepEqual(shown(el), ["mood"]);
+  assert.ok(!q(el, ".mood").classList.contains("empty"), "the track is data");
+  assert.equal(q(el, ".mood .family").textContent, "unknown genre", "never the old album's family");
+  assert.equal(q(el, ".mood .track").textContent, "So What · Miles Davis");
+  el.remove();
+  // no energy_sensor at all: the genre sensor makes the view, the track fills it
+  el = await moodDeck({ "input_select.ms_view": st("Mood"), "sensor.ms_genre": GENRE("Bitches Brew", ["jazz fusion"]) });
+  assert.ok(el._views.mood);
+  assert.ok(!q(el, ".mood").classList.contains("empty"));
+  el.remove();
+  // playing without a title, genre or energy: nothing to show, it says why
+  el = await moodDeck({ "input_select.ms_view": st("Mood"), "sensor.ms_genre": GENRE("Bitches Brew", ["jazz fusion"]),
+    "media_player.lr": st("playing", { media_album_name: "Kind of Blue" }) });
   assert.ok(q(el, ".mood").classList.contains("empty"));
   assert.equal(q(el, ".mood .why").textContent, "No genre and no measurement for this album");
-  assert.equal(q(el, ".mood .family").textContent, "—", "never the old album's family");
   el.remove();
 });
 
@@ -1095,6 +1106,129 @@ test("mood: a quiet passage keeps the track's last energy; a new track starts ov
   el.hass = hass(next);
   await wait(20);
   assert.equal(q(el, ".mood").style.getPropertyValue("--mood"), moodColour({ genres: ["jazz", "modal jazz"] }).css, "a new track: unknown again");
+  el.remove();
+});
+
+// ---- SPEC-086 Amendment 1: the trace's points, kept per track and read back from the history --------
+
+const iso = (ms) => new Date(ms).toISOString();
+const ENERGY = (v, ms) => ({ state: String(v), attributes: { brightness: 0.5 }, last_updated: iso(ms), last_changed: iso(ms) });
+const PLAYER = (title = "So What", posS = 12, state = "playing", at = Date.now()) => st(state, { media_title: title, media_artist: "Miles Davis",
+  media_album_name: "Kind of Blue", media_duration: 562, media_position: posS, media_position_updated_at: iso(at) });
+
+// A deck whose hass answers the history calls from `history` (and records them).
+async function traceDeck(over, history = () => [[]]) {
+  const calls = [];
+  const make = (o) => ({ ...hass({ "input_boolean.ms_view_mood": st("on"), "input_select.ms_view": st("Mood"), "sensor.ms_genre": GENRE(), ...o }),
+    callApi: async (method, path) => { calls.push([method, path]); return history(path); } });
+  const el = document.createElement("media-screen-deck");
+  el.setConfig({ ...CONFIG, energy_sensor: "sensor.energy" });
+  document.body.appendChild(el);
+  el.hass = make(over);
+  await wait(60);
+  el.hass = make(over);
+  return { el, calls, set: async (o) => { el.hass = make(o); await wait(10); } };
+}
+const tracePoints = (el) => el._views.mood.traceKey[0];
+
+test("mood trace: every change of the energy sensor while the track plays is a point at its place in the track; unknown and paused add none", async () => {
+  // the player reports its position now; a reading's place is that position plus the reading's age
+  const P = (pos, state = "playing", title = "So What") => PLAYER(title, pos, state, Date.now());
+  const E = (v, agoS = 0) => ENERGY(v, Date.now() - agoS * 1000);
+  const { el, calls, set } = await traceDeck({ "sensor.energy": E(40, 2), "media_player.lr": P(12) });
+  const pts = () => tracePoints(el).map((p) => [Math.round(p.t), p.e]);
+  assert.deepEqual(pts(), [[10, 0.4]]);
+  await set({ "sensor.energy": el._hass.states["sensor.energy"], "media_player.lr": P(12) });
+  assert.equal(tracePoints(el).length, 1, "the same reading once");
+  await set({ "sensor.energy": E(55), "media_player.lr": P(22) });
+  await set({ "sensor.energy": E("unknown"), "media_player.lr": P(32) });
+  assert.deepEqual(pts(), [[10, 0.4], [22, 0.55]], "a quiet passage adds no point");
+  await set({ "sensor.energy": E(70), "media_player.lr": P(40, "paused") });
+  assert.equal(tracePoints(el).length, 2, "paused: no point");
+  await set({ "sensor.energy": el._hass.states["sensor.energy"], "media_player.lr": P(40) });
+  assert.equal(tracePoints(el).length, 2, "a reading taken while paused is not placed where play resumes");
+  await set({ "sensor.energy": E(80, 5), "media_player.lr": P(0, "playing", "Freddie Freeloader") });
+  assert.deepEqual(tracePoints(el), [], "a new track starts its own line (the reading from before it is not its)");
+  await set({ "sensor.energy": E(60), "media_player.lr": P(3, "playing", "Freddie Freeloader") });
+  assert.equal(tracePoints(el).length, 1);
+  assert.equal(calls.length, 0, "the deck saw these tracks begin: no history read");
+  assert.equal(q(el, ".mood .fig.e b").textContent, "60 %");
+  el.remove();
+});
+
+test("mood trace: a pause of 2 minutes keeps the line where it was", async () => {
+  const P = (pos, state = "playing") => PLAYER("So What", pos, state, Date.now());
+  const E = (v) => ENERGY(v, Date.now());
+  const { el, set } = await traceDeck({ "sensor.energy": E(50), "media_player.lr": { ...P(0), attributes: { ...P(0).attributes, media_duration: 300 } } });
+  const P300 = (pos, state) => { const p = P(pos, state); return { ...p, attributes: { ...p.attributes, media_duration: 300 } }; };
+  // each reading a little later than the last, so no two share a stamp
+  let k = 1;
+  const at = async (pos, state = "playing") => { await set({ "sensor.energy": ENERGY(50, Date.now() + k++), "media_player.lr": P300(pos, state) }); };
+  for (const pos of [20, 40, 60]) await at(pos);
+  await at(60, "paused");
+  // two minutes later by the wall clock: the player says where it is, the deck believes it
+  for (const pos of [80, 100, 120, 140, 160, 180]) await at(pos);
+  assert.deepEqual(tracePoints(el).map((p) => Math.round(p.t)), [0, 20, 40, 60, 80, 100, 120, 140, 160, 180]);
+  const d = q(el, ".mood .trace .line").getAttribute("d");
+  assert.equal((d.match(/M/g) || []).length, 1, "one line");
+  // the curve's end points (each segment's last pair), to the pixel: a slow machine adds milliseconds
+  const ends = [d.match(/^M([\d.]+)/)[1], ...[...d.matchAll(/C(?:[\d.]+ [\d.]+ ){2}([\d.]+) [\d.]+/g)].map((m) => m[1])].map((x) => Math.round(Number(x)));
+  for (const x of [0, 160, 320, 480]) assert.ok(ends.includes(x), `${x} in ${ends}`);
+  el.remove();
+});
+
+test("mood trace: a replay of the same track (the player idle between, or the position back) starts a fresh trace", async () => {
+  const P = (pos, state = "playing") => PLAYER("So What", pos, state, Date.now());
+  let k = 1;
+  const { el, set } = await traceDeck({ "sensor.energy": ENERGY(50, Date.now()), "media_player.lr": P(0) });
+  const at = (pos, state = "playing") => set({ "sensor.energy": ENERGY(50, Date.now() + k++), "media_player.lr": P(pos, state) });
+  await at(120); await at(240);
+  assert.equal(tracePoints(el).length, 3);
+  await at(0, "idle");
+  await at(2);
+  assert.deepEqual(tracePoints(el).map((p) => Math.round(p.t)), [2], "after idle: fresh");
+  await at(100); await at(200);
+  await at(30);
+  assert.deepEqual(tracePoints(el).map((p) => Math.round(p.t)), [30], "a seek back: fresh");
+  await at(28);
+  assert.equal(tracePoints(el).length, 2, "under 5 s back is jitter, kept");
+  el.remove();
+});
+
+test("mood trace: a track that began before the deck knew it is read back from its start, once, and merged", async () => {
+  const now = Date.now(), start = now - 120000;
+  const rows = [[{ entity_id: "sensor.energy", state: "30", last_changed: iso(start - 5000) }, { state: "unknown", last_changed: iso(start + 20000) },
+    { state: "50", last_changed: iso(start + 40000) }, { state: "65", last_changed: iso(now - 1000) }]];
+  const { el, calls, set } = await traceDeck({ "sensor.energy": ENERGY(65, now - 1000), "media_player.lr": PLAYER("So What", 120, "playing", now) }, () => rows);
+  await wait(20);
+  assert.equal(calls.length, 1);
+  const [method, path] = calls[0];
+  assert.equal(method, "GET");
+  assert.equal(path, `history/period/${encodeURIComponent(iso(start))}?filter_entity_id=sensor.energy&minimal_response&no_attributes`);
+  assert.deepEqual(tracePoints(el).map((p) => [Math.round(p.t), p.e]), [[0, 0.3], [40, 0.5], [119, 0.65]], "in track seconds, sorted, the double once");
+  await set({ "sensor.energy": ENERGY(70, now + 9000), "media_player.lr": PLAYER("So What", 120, "playing", now) });
+  assert.equal(calls.length, 1, "once per track");
+  assert.equal(tracePoints(el).length, 4);
+  assert.match(q(el, ".mood .trace .line").getAttribute("d"), /^M0 /, "the line starts at the track's start");
+  el.remove();
+});
+
+test("mood trace: a failed history read leaves the live line", async () => {
+  const now = Date.now();
+  const { el, calls } = await traceDeck({ "sensor.energy": ENERGY(65, now), "media_player.lr": PLAYER("So What", 200, "playing", now) },
+    () => { throw new Error("401"); });
+  await wait(20);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(tracePoints(el).map((p) => [Math.round(p.t), p.e]), [[200, 0.65]]);
+  el.remove();
+});
+
+test("mood: the left column shows the track and its position of the duration", async () => {
+  const { el } = await traceDeck({ "sensor.energy": ENERGY(65, Date.now()), "media_player.lr": PLAYER("So What", 220, "playing", Date.now()) });
+  el._views.mood.frame(0, performance.now());
+  assert.equal(q(el, ".mood .track").textContent, "So What · Miles Davis");
+  assert.equal(q(el, ".mood .fig.pos b").textContent, "3:40");
+  assert.equal(q(el, ".mood .fig.pos span").textContent, "of 9:22");
   el.remove();
 });
 

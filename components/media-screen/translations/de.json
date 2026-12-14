@@ -86,6 +86,9 @@
       "rhythm": {
         "name": "Rhythmus"
       },
+      "spectrum": {
+        "name": "Spektrum"
+      },
       "mood": {
         "name": "Stimmung",
         "family": {
@@ -99,7 +102,12 @@
           "folk_world": "Folk & Weltmusik",
           "reggae": "Reggae",
           "pop": "Pop"
-        }
+        },
+        "unknown_genre": "Genre unbekannt",
+        "energy": "Energie",
+        "bpm": "BPM",
+        "of": "von {total}",
+        "position": "Position"
       },
       "evening": {
         "name": "Abend",
@@ -118,7 +126,17 @@
         "too_quiet": "Zu leise, um den Takt zu hören",
         "searching": "Suche einen festen Takt",
         "no_mood_data": "Kein Genre und keine Messung zu diesem Album",
-        "no_evening": "Heute Abend lief noch nichts"
+        "no_evening": "Heute Abend lief noch nichts",
+        "spectrum_quiet": "Zu leise, um den Klang zu zeichnen",
+        "no_bass": "Kein Bass-Board",
+        "no_analysis": "Keine Analyse vom Bildschirm-Host",
+        "boomy_listening": "Ich höre auf den Bass"
+      },
+      "boomy": {
+        "name": "Dröhnende Töne",
+        "notes": "C Cis D Dis E F Fis G Gis A B H",
+        "track": "In diesem Stück: {notes}",
+        "track_none": "In diesem Stück dröhnt nichts"
       }
     },
     "side_minutes": "{n} min in die Seite",

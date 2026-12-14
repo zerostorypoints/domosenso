@@ -88,6 +88,20 @@ held in the last 10 s; its switch is `input_boolean.<prefix>_view_rhythm`. With 
 hand and the flashes stop, the dots stay. `display_lag_ms` (default 0) draws each beat that much
 earlier, for a screen that shows late.
 
+
+### The Boomy notes view (SPEC-088)
+
+With `boomy_sensor` set (live-sound's `sensor.live_sound_boomy_notes`, for its chosen board) and
+`live_feed`, the deck gains **Boomy notes** after Rhythm: the bass note the room holds **now**. The view
+takes the live feed's bass frames and computes, in the browser, live-sound's rule: each semitone A0-B3
+levelled against the median of its neighbours, over the last 3 s; a note 3 dB over them that is a
+local peak booms. On the left that note in large type with how far it stands out (`+8 dB`), the bar of
+that (full at 12 dB), one line naming what has boomed in this track, and the track's grid: its top
+three notes as rows, the track in sixteenths as columns (by the player's position), the part playing
+outlined. On the right the bass wheel, live: a spoke per semitone, the booming ones orange and named,
+the track's average a thin outline. Everything starts over with the next track. Fixed colours, never
+the cover's. Without live bass it says why (nothing playing, no live sound, no bass board, listening).
+Its switch is `input_boolean.<prefix>_view_boomy`; it starts off (turn it on on the settings page).
 ### The Mood and Evening views (SPEC-086)
 
 Two views that colour the music. They show with `mood_views` (default on) and either
@@ -95,14 +109,22 @@ Two views that colour the music. They show with `mood_views` (default on) and ei
 default none). Their switches are `input_boolean.<prefix>_view_mood` and `_view_evening`; **both start
 off** (turn them on on the settings page). A view with nothing to show says why in one line.
 
-**Mood** (after Rhythm): an aura in the 560 px slot, its colour from the album's genre and its light,
-saturation and movement from the room's measured energy; on the left the genre family's name in large
-type, the album's first genre small under it and one bar of the energy. What each source adds: the
+**Mood** (after Rhythm), on a plain black field (white on the light scheme): on the right the playing
+track's energy as a trace, one smoothed line in the mood colour from the track's first second to now
+(the track's duration spans the slot; without one the last 6 minutes), faint at its start, with a
+360 px aura riding its end; on the left the genre family's name in large type ("unknown genre" when
+there is none), the album's genres (the first three, the family's own name left out), the track, and
+three figures: the energy in %, the measured BPM (while the live feed's beat is locked or held) and
+the position in the track. The deck keeps the points per track (each change of the energy sensor while
+it plays, at most 400, each at its position in the track, so a pause does not move it; a replay or a
+seek back starts a new line); a track that began before the screen saw it (the screen just started) is
+read back from Home Assistant's history, so the line starts at the track's start. A quiet passage adds
+no point, and over 30 s of it breaks the line. The view is filled whenever a track with a title plays. What each source adds: the
 **genre** gives the hue (the table below, the first genre that matches, neutral grey-warm without one or until the genre lookup has answered for the playing album);
-the **room energy** gives light, saturation and movement (a beat pulse of 2 % + 4 % of the energy,
-a slow breath, none with reduced motion); the **brightness** of the sound gives the aura's edge
-(a dark, bass-heavy sound is a soft cloud, a bright one has a firm edge). Without a measured energy
-the view uses 0.5. Colours crossfade over 4 s.
+the **room energy** gives light, saturation, the trace and movement (a beat pulse of 2 % + 4 % of
+the energy, a slow breath, none with reduced motion); the **brightness** of the sound gives the aura's
+edge (a dark, bass-heavy sound is a soft cloud, a bright one has a firm edge). Without a measured
+energy the colour uses 0.5 and there is no trace. Colours crossfade over 4 s.
 
 **Evening** (after Listening): the evening's time in large type with the track count beneath, and on
 the right the evening's tracks as vertical bands, oldest left, width by minutes played, each in the

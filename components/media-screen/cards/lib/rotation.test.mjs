@@ -24,7 +24,7 @@ test('rotation skips an empty view', () => {
 test('offered: switched on and built in; Rhythm needs the live feed, Vinyl a turntable', () => {
   assert.deepEqual(offeredViews({}, all), ['now_playing', 'lyrics', 'room', 'sound', 'listening', 'genres']);
   assert.deepEqual(offeredViews({ liveFeed: true, soundMap: true, vinylSources: true }, { ...all, genres: false }),
-    ['now_playing', 'lyrics', 'room', 'sound', 'rhythm', 'listening', 'sound_map', 'vinyl']);
+    ['now_playing', 'lyrics', 'room', 'sound', 'rhythm', 'spectrum', 'listening', 'sound_map', 'vinyl']);
 });
 
 test('each empty view says why', () => {
@@ -112,14 +112,28 @@ test('Rhythm is never in the idle round', () => {
 
 // ---- SPEC-086 §4: the Mood view ---------------------------------------------------------------------
 
-test('Mood comes after Rhythm and before Listening, filled only while music plays with a genre or an energy', () => {
-  assert.equal(VIEWS.indexOf('mood'), VIEWS.indexOf('rhythm') + 1);
+test('Mood comes after Rhythm, Spectrum and Boomy notes and before Listening, filled only while music plays with a genre or an energy', () => {
+  assert.equal(VIEWS.indexOf('mood'), VIEWS.indexOf('boomy') + 1, 'after Rhythm, Spectrum and Boomy notes');
+  assert.equal(VIEWS.indexOf('boomy'), VIEWS.indexOf('spectrum') + 1);
   assert.equal(VIEWS.indexOf('listening'), VIEWS.indexOf('mood') + 1);
   assert.deepEqual(availableViews({ playing: true, mood: true }, all), ['now_playing', 'lyrics', 'room', 'sound', 'mood', 'listening']);
   assert.ok(!availableViews({ playing: false, mood: true }, all).includes('mood'), 'nothing plays');
   assert.ok(!availableViews({ playing: true, mood: false }, all).includes('mood'), 'no genre, no energy');
   assert.ok(!availableViews({ playing: true }, all).includes('mood'));
   assert.ok(!availableViews({ playing: true, mood: true }, { ...all, mood: false }).includes('mood'), 'its switch off');
+});
+
+test('Boomy notes (SPEC-088): offered with its sensor, filled with live bass, available once ready too; each empty state says why', () => {
+  assert.ok(offeredViews({ boomySource: true }, all).includes('boomy'));
+  assert.ok(!offeredViews({}, all).includes('boomy'), 'no sensor: no view');
+  assert.ok(!availableViews({ playing: true, boomy: false }, all).includes('boomy'));
+  assert.ok(!availableViews({ boomy: true }, { ...all, boomy: false }).includes('boomy'), 'its switch off');
+  assert.equal(emptyReason('boomy', { boomyLive: true }), null, 'live bass: filled');
+  assert.equal(emptyReason('boomy', { boomyState: 'ready' }), 'nothing_playing', 'nothing plays: nothing live');
+  assert.equal(emptyReason('boomy', { playing: true, feedLive: false }), 'no_feed');
+  assert.equal(emptyReason('boomy', { playing: true, feedLive: true, boomyState: 'no_bass' }), 'no_bass');
+  assert.equal(emptyReason('boomy', { playing: true, feedLive: true, boomyState: 'listening' }), 'boomy_listening');
+  assert.ok(idleRotation({ rotation: false, chosen: 'now_playing', playing: false, available: ['now_playing', 'boomy', 'listening'] }).available.includes('boomy'), 'in the idle round');
 });
 
 test('Mood is offered with its switch on when the screen has a genre or an energy source', () => {
@@ -166,4 +180,19 @@ test('Evening is in the idle round while filled (a statistic, like Listening)', 
 test('an empty Evening view says why', () => {
   assert.equal(emptyReason('evening', { evening: false }), 'no_evening');
   assert.equal(emptyReason('evening', { playing: false, evening: true }), null);
+});
+
+test('Spectrum (SPEC-089): right after Rhythm, offered with the feed, filled without a lock', () => {
+  assert.equal(VIEWS.indexOf('spectrum'), VIEWS.indexOf('rhythm') + 1);
+  assert.ok(offeredViews({ liveFeed: true }, all).includes('spectrum'));
+  assert.ok(!offeredViews({}, all).includes('spectrum'), 'no feed: no view');
+  assert.ok(availableViews({ playing: true, feedLive: true, rhythm: false }, all).includes('spectrum'), 'no lock needed');
+  assert.ok(!availableViews({ playing: true, feedLive: true, spectrumQuiet: true }, all).includes('spectrum'));
+  assert.ok(!availableViews({ playing: false, feedLive: true }, all).includes('spectrum'));
+  assert.ok(!availableViews({ playing: true, feedLive: false }, all).includes('spectrum'));
+  assert.equal(emptyReason('spectrum', { feedLive: false, playing: true }), 'no_feed');
+  assert.equal(emptyReason('spectrum', { feedLive: true, playing: false }), 'nothing_playing');
+  assert.equal(emptyReason('spectrum', { feedLive: true, playing: true, spectrumQuiet: true }), 'spectrum_quiet');
+  assert.equal(emptyReason('spectrum', { feedLive: true, playing: true, rhythmState: 'searching' }), null, 'searching: still filled');
+  assert.ok(!idleRotation({ rotation: false, chosen: 'now_playing', playing: false, available: ['now_playing', 'spectrum'] }).available.includes('spectrum'));
 });

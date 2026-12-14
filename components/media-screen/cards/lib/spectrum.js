@@ -1,0 +1,243 @@
+// The Spectrum view's arithmetic (SPEC-089 §3): one board's type-1 third-octave bands painted into a
+// wheel of sectors in the bar's time, with four bars of memory, each ring against its own loudest of
+// the last 10 s. No DOM: the view (media-screen-views.js) draws it.
+
+export const BANDS = 31;                // third octaves, 20 Hz (band 0) to 20 kHz (band 30)
+export const SECTORS = 64;              // four per grid step
+export const HOP_MS = 2048 / 48;        // one type-1 frame per 2 048 samples at 48 kHz (SPEC-084 §1)
+export const WINDOW_MS = 4096 / 48;     // the frame's analysis window ends at its grid
+export const FREE_TURN_MS = 2000;       // without a beat: one turn per 2 s (a 120 BPM bar; inference)
+export const MEMORY_BARS = 4;           // a sector falls to a quarter over four turns
+export const SCALE_MS = 10000;          // each ring's top: its 95th percentile over 10 s
+export const RANGE_DB = 18;             // and 18 dB under it is nothing (Amendment 1: 30 dB lit nearly every cell)
+export const MAX_GAP = 0.25;            // a gap over a quarter turn (a pause, a new lock) is not filled
+export const QUIET_DB = 35;             // LAeq under this for 3 s: too quiet to draw (SPEC-089 §4)
+export const QUIET_MS = 3000;
+export const RADAR_FLOOR = 0.15;        // a cell the hand is about to paint again keeps this much (Amendment 1)
+
+/** The band group of a third octave, the Rhythm rows' split: 0 bass 20-125 Hz (bands 0-8), 1 middle
+ * 160 Hz-3.15 kHz (9-21), 2 treble 4-20 kHz (22-30). */
+export const groupOf = (band) => (band <= 8 ? 0 : band <= 21 ? 1 : 2);
+
+/** Each band's running top: the 95th percentile of the last 10 s of its levels, refreshed once a second. */
+export class BandScale {
+  constructor() { this.rows = []; this.top = null; this.at = -Infinity; }
+  add(db, now) {
+    this.rows.push({ at: now, db: Float32Array.from(db) });
+    while (this.rows.length && this.rows[0].at < now - SCALE_MS) this.rows.shift();
+    if (now - this.at >= 1000 || !this.top) this._refresh(now);
+  }
+  _refresh(now) {
+    this.at = now;
+    const top = new Float32Array(BANDS), col = new Float32Array(this.rows.length);
+    for (let b = 0; b < BANDS; b++) {
+      for (let i = 0; i < this.rows.length; i++) col[i] = this.rows[i].db[b];
+      col.sort();
+      top[b] = col[Math.min(col.length - 1, Math.floor(0.95 * col.length))];
+    }
+    this.top = top;
+  }
+  /** 0..1 for a band's level: 18 dB under its top is 0, the top 1, squared (the grid's contrast rule). */
+  level(band, db) {
+    if (!this.top || !Number.isFinite(db) || db <= -127) return 0;
+    const v = Math.max(0, Math.min(1, (db - (this.top[band] - RANGE_DB)) / RANGE_DB));
+    return v * v;
+  }
+}
+
+/** The bar's phase at performance time t: the rhythm's (lib/rhythm.js barPhase) or the free turn. */
+export const freePhase = (t) => ((t / FREE_TURN_MS) % 1 + 1) % 1;
+
+/** The wheel's cells: SECTORS × BANDS values 0..1, sector-major. */
+export class SpectrumRing {
+  constructor() {
+    this.cells = new Float32Array(SECTORS * BANDS);
+    this.scale = new BandScale();
+    this.seen = new Set();
+    this.lastEnd = null;   // the phase the last painted frame ended on
+    this.at = null;        // the time the decay was last applied
+  }
+
+  /** One frame ({grid, ageMs, bands: 31 dBFS}) first seen at `now`; a frame already taken is skipped.
+   * `phaseOf(t)` places a time in the turn; `turnMs` is the turn's length (the bar, or the free turn). */
+  feed(mac, msg, now, phaseOf, turnMs) {
+    if (!msg?.bands || msg.bands.length < BANDS) return false;
+    const key = `${mac}|${msg.grid}`;
+    if (this.seen.has(key)) return false;
+    this.seen.add(key);
+    if (this.seen.size > 64) this.seen = new Set([...this.seen].slice(-32));
+    this.scale.add(msg.bands, now);
+    // the window's middle hop, so the paint sits where the sound was, not where its frame ended
+    const end = now - Math.max(msg.ageMs ?? 0, 0) - (WINDOW_MS - HOP_MS) / 2;
+    const p1 = phaseOf(end), p0 = phaseOf(end - HOP_MS);
+    // a skipped frame (a slow screen) leaves sectors behind: this frame fills from where the last ended
+    let from = p0;
+    if (this.lastEnd !== null) {
+      const gap = ((p0 - this.lastEnd) % 1 + 1) % 1;
+      if (gap > 0 && gap <= MAX_GAP) from = this.lastEnd;
+    }
+    this.lastEnd = p1;
+    const v = new Float32Array(BANDS);
+    for (let b = 0; b < BANDS; b++) v[b] = this.scale.level(b, msg.bands[b]);
+    this.paint(from, p1, v);
+    return true;
+  }
+
+  /** The value v (BANDS) into the sectors from phase a to phase b (round the turn). The newest turn
+   * replaces the last (Amendment 1: with the four bars' maximum every cell stayed lit and a change did
+   * not show); the radar fade (radarFade) shows the last turn faintly ahead of the hand. */
+  paint(a, b, v) {
+    const first = Math.floor(a * SECTORS) % SECTORS, last = Math.floor(b * SECTORS) % SECTORS;
+    const count = ((last - first) % SECTORS + SECTORS) % SECTORS + 1;
+    for (let i = 0; i < count; i++) {
+      const s = ((first + i) % SECTORS + SECTORS) % SECTORS, o = s * BANDS;
+      for (let k = 0; k < BANDS; k++) this.cells[o + k] = v[k];
+    }
+  }
+
+  /** Every cell fades to a quarter over MEMORY_BARS turns of turnMs. */
+  decay(now, turnMs) {
+    if (this.at === null || now < this.at) { this.at = now; return; }
+    const dt = now - this.at; this.at = now;
+    if (!(turnMs > 0) || dt <= 0) return;
+    const k = Math.pow(0.25, dt / (MEMORY_BARS * turnMs));
+    for (let i = 0; i < this.cells.length; i++) this.cells[i] = this.cells[i] < 0.004 ? 0 : this.cells[i] * k;
+  }
+
+  clear() { this.cells.fill(0); this.lastEnd = null; }
+  get(sector, band) { return this.cells[sector * BANDS + band]; }
+}
+
+/** The radar (Amendment 1, the owner: "the wheel could darken after the radar passes"): a sector's
+ * strength by how far it lies behind the hand, full just painted, RADAR_FLOOR just before the hand
+ * paints it again. Without a hand (reduced motion) every sector is full. */
+export function radarFade(sector, hand) {
+  if (hand === null || hand === undefined) return 1;
+  const behind = ((hand - (sector + 0.5) / SECTORS) % 1 + 1) % 1;
+  return RADAR_FLOOR + (1 - RADAR_FLOOR) * (1 - behind) ** 2;
+}
+
+/** The board the wheel follows: the one it has while that board's type 1 is live (no hopping), else the
+ * tracker's, else the first live one of `macs`. */
+export function spectrumBoard(feed, current, r, macs) {
+  const live = (mac) => { try { return !!feed?.latest?.(mac, 1); } catch { return false; } };
+  if (current && live(current)) return current;
+  if (r?.boardMac && live(r.boardMac)) return r.boardMac;
+  return macs.find((m) => m && live(m)) ?? null;
+}
+
+/** LAeq (dB SPL) from a type-4 payload (SPEC-082 Amendment 3: i16 dB × 10 first), or null. */
+export function laeqOf(msg) {
+  const b = msg?.body;
+  if (!b || b.byteLength < 2) return null;
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength).getInt16(0, true);
+  return v === -32768 ? null : v / 10;
+}
+
+/** Too quiet: every LAeq seen in the last 3 s under 35 dB, and at least one seen. A board's type 4
+ * comes once a second and stays fresh only 150 ms in the feed, so the view keeps what it saw. */
+export class QuietWatch {
+  constructor() { this.loudAt = -Infinity; this.seenAt = -Infinity; this.lastGrid = null; this.db = null; }
+  note(msg, now) {
+    const db = laeqOf(msg);
+    if (db === null || msg.grid === this.lastGrid) return this;
+    this.lastGrid = msg.grid; this.seenAt = now; this.db = db;
+    if (db >= QUIET_DB) this.loudAt = now;
+    return this;
+  }
+  quiet(now) { return now - this.seenAt <= QUIET_MS + 1500 && now - this.loudAt > QUIET_MS; }
+  /** The newest LAeq (dB SPL), or null when none came for 3 s (Amendment 1: the level beside the tempo). */
+  level(now) { return now - this.seenAt <= QUIET_MS ? this.db : null; }
+}
+
+/** A lookup from each pixel of a D × D wheel to its cell (sector × BANDS + band), −1 outside the rings:
+ * bands from the hole (radius `hole`) to `outer`, three groups `gap` apart, sector 0 at the top, clockwise. */
+export function wheelMap(D, hole, outer, gap) {
+  const map = new Int16Array(D * D).fill(-1), c = D / 2;
+  const width = (outer - hole - 2 * gap) / BANDS;
+  for (let y = 0; y < D; y++) {
+    for (let x = 0; x < D; x++) {
+      const dx = x + 0.5 - c, dy = y + 0.5 - c, r = Math.hypot(dx, dy);
+      if (r < hole || r >= outer) continue;
+      let rr = r - hole, band = -1;
+      for (let g = 0; g < 3; g++) {
+        const n = g === 0 ? 9 : g === 1 ? 13 : 9, first = g === 0 ? 0 : g === 1 ? 9 : 22, w = n * width;
+        if (rr < w) { band = first + Math.floor(rr / width); break; }
+        rr -= w;
+        if (rr < gap) break;
+        rr -= gap;
+      }
+      if (band < 0 || band >= BANDS) continue;
+      const phase = ((Math.atan2(dy, dx) + Math.PI / 2) / (2 * Math.PI) % 1 + 1) % 1;
+      map[y * D + x] = Math.floor(phase * SECTORS) % SECTORS * BANDS + band;
+    }
+  }
+  return map;
+}
+
+// ---- Amendment 2: the wheel as a radial spectrum (the owner's pick from sketch A) -----------------
+// 31 bars round the wheel, bass at the top going clockwise, each as long as its band is loud on one
+// scale for all bands (the spectrum's shape stays: bass long, treble short), with a peak mark that holds
+// and falls. The radar of Amendment 1 was "a little annoying"; the painted look stays in the code.
+
+export const BARS_RANGE_DB = 45;        // the loudest band's 10 s top is full length, 45 dB under it nothing
+export const RISE_MS = 30;              // a bar rises in about this long
+export const FALL_MS = 250;             // and falls in about this long
+export const PEAK_HOLD_MS = 1200;       // a peak mark holds this long
+export const PEAK_FALL = 0.6;           // then falls this share of the full length a second
+export const STALE_MS = 300;            // no frame for this long: the bars fall to nothing
+
+/** The bars' levels 0..1 and their peak marks, from one board's type-1 frames. */
+export class SpectrumBars {
+  constructor() {
+    this.scale = new BandScale();
+    this.target = new Float32Array(BANDS); this.shown = new Float32Array(BANDS);
+    // Amendment 3: each band against its own 10 s top (the painted wheel's scale), the bar's strength:
+    // a band louder than it was lately is bright, one that only holds is dim, as the grid's cells
+    this.relTarget = new Float32Array(BANDS); this.rel = new Float32Array(BANDS);
+    this.peak = new Float32Array(BANDS); this.peakAt = new Float64Array(BANDS).fill(-Infinity);
+    this.lastGrid = null; this.frameAt = -Infinity; this.at = null;
+  }
+  /** A frame ({grid, bands}) first seen at `now`; the same frame again is skipped. */
+  feed(msg, now) {
+    if (!msg?.bands || msg.bands.length < BANDS || msg.grid === this.lastGrid) return false;
+    this.lastGrid = msg.grid; this.frameAt = now;
+    this.scale.add(msg.bands, now);
+    const top = Math.max(...this.scale.top);
+    for (let b = 0; b < BANDS; b++) {
+      const db = msg.bands[b];
+      this.target[b] = !Number.isFinite(db) || db <= -127 ? 0
+        : Math.max(0, Math.min(1, (db - (top - BARS_RANGE_DB)) / BARS_RANGE_DB));
+      this.relTarget[b] = this.scale.level(b, db);
+    }
+    return true;
+  }
+  /** Move the bars and the peaks to `now`. */
+  step(now) {
+    const dt = this.at === null ? 0 : Math.max(0, now - this.at); this.at = now;
+    if (now - this.frameAt > STALE_MS) { this.target.fill(0); this.relTarget.fill(0); }
+    const up = 1 - Math.exp(-dt / RISE_MS), down = 1 - Math.exp(-dt / FALL_MS);
+    for (let b = 0; b < BANDS; b++) {
+      const t = this.target[b], v = this.shown[b];
+      this.shown[b] = v + (t > v ? up : down) * (t - v);
+      const rt = this.relTarget[b], rv = this.rel[b];
+      this.rel[b] = rv + (rt > rv ? up : down) * (rt - rv);
+      if (this.shown[b] >= this.peak[b]) { this.peak[b] = this.shown[b]; this.peakAt[b] = now; }
+      else if (now - this.peakAt[b] > PEAK_HOLD_MS) this.peak[b] = Math.max(this.shown[b], this.peak[b] - PEAK_FALL * dt / 1000);
+    }
+    return this;
+  }
+}
+
+/** A bar's strength (alpha) from its band's own level: the grid's cell rule, 0.25 + 0.75 × v. */
+export const barAlpha = (rel) => 0.25 + 0.75 * Math.max(0, Math.min(1, rel));
+
+/** Grain for the painted trail: a stable 0..1 value per (band, block, frame) (Amendment 3). */
+export function grain(b, k, n) {
+  let h = (b * 374761393 + k * 668265263 + n * 2246822519) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** The angle of band b's bar, in turns from the top, clockwise: bass first. */
+export const barTurn = (b) => (b + 0.5) / BANDS;

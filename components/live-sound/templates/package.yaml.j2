@@ -35,4 +35,14 @@ rest:
           {{ ((e.energy | float(0)) * 100) | round(0) | int if e.state == 'music' and e.energy is not none else none }}
         json_attributes_path: "$.energy"
         json_attributes: [loudness, activity, brightness]
+      # The bass notes the room prolongs (SPEC-088): the week's top note, or the evening's while the
+      # week has under 3 days; unknown until enough music. The view reads the attributes.
+      - name: Live sound boomy notes
+        unique_id: live_sound_boomy_notes
+        icon: mdi:music-clef-bass
+        value_template: >-
+          {% set b = value_json.boomy | default({}) %}
+          {{ b.top.note if b.top is mapping else none }}
+        json_attributes_path: "$.boomy"
+        json_attributes: [state, board, top, evening, week, needed_minutes]
 [% endif %]

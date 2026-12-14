@@ -106,6 +106,17 @@ seconds' blocks rise 3 dB over the 10 s median) and brightness (the spectral cen
 (in %, unknown in silence). A home with boards in several rooms sets `RHYTHM_BOARD` (the
 `rhythm_board`) to a board in the listening room, so the energy describes that room.
 
+Its third analysis is the **bass notes the room prolongs** (SPEC-088). Per board that sends type 2,
+it sums the bass into the 39 semitones A0-B3, levels each against its neighbours (±5 semitones) and
+averages that over this evening and each of the last 7 days while music plays. Any one track has its
+own bass line and key; after an evening of different music what still stands 3 dB over its
+neighbours is the room. A note counts once the evening (or day) holds 20 minutes of music from 5
+stretches of music, or 60 minutes; the week takes the median of its days and a note booms on 3 of
+them, so one album in one key does not make the week. The module keeps its days in the service's
+state directory, and serves them under `boomy` on `/analysis`, exposed as
+`sensor.live_sound_boomy_notes` (the top note; the rest in attributes). The thresholds are first
+guesses, to be tuned on recorded evenings.
+
 - **Install** (a human, on the screen host, in `host/`): `sudo ANALYSIS=1 ./install.sh` (adds
   `python3-numpy`; `ANALYSIS_PORT`, default 8125, and `RHYTHM_BOARD`, a board's MAC or empty, go into
   a new `/etc/live-sound/analysis.env`), then once `sudo systemctl start live-sound-analysis`.

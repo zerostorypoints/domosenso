@@ -338,6 +338,7 @@ test("rhythm: reduced motion stops the hand and the flashes, the dots stay", () 
 
 import { MoodView } from "./media-screen-views.js";
 import { moodColour } from "./lib/mood.js";
+import { traceLayout, tracePath, auraCentre } from "./lib/trace.js";
 import { createT } from "./lib/i18n.js";
 import enT from "../translations/en.json" with { type: "json" };
 import plT from "../translations/pl.json" with { type: "json" };
@@ -350,19 +351,25 @@ function moodDeck(rhythm, over = {}, lang = "en") {
 }
 const scaleOf = (view) => view.drawn.scale;
 
-test("mood: the family large on the left, the album's first genre under it, the aura in the mood colour", () => {
+test("mood: the family large on the left, the genres under it without the family's own name, the track, the colour", () => {
   const view = new MoodView(moodDeck({ value: null }));
-  view.update({ mood: { genres: ["house", "deep house"], energy: 0.8, brightness: 0.3 } });
+  view.update({ mood: { genres: ["electronic", "deep house", "house", "techno"], energy: 0.8, brightness: 0.3,
+    track: { title: "No One Gets Left Behind", artist: "DJ Yellow" } } });
   assert.equal(view.el.querySelector(".family").textContent, "electronic");
-  assert.equal(view.el.querySelector(".genre").textContent, "house");
-  const c = moodColour({ genres: ["house", "deep house"], energy: 0.8, brightness: 0.3 });
+  assert.ok(!view.el.querySelector(".family").classList.contains("quiet"));
+  assert.equal(view.el.querySelector(".genres").textContent, "deep house · house", "the first 3, the family's name left out");
+  assert.equal(view.el.querySelector(".track").textContent, "No One Gets Left Behind · DJ Yellow");
+  const c = moodColour({ genres: ["electronic", "deep house", "house"], energy: 0.8, brightness: 0.3 });
   assert.equal(view.el.style.getPropertyValue("--mood"), c.css);
   assert.equal(view.el.style.getPropertyValue("--blur"), `${c.blurPx}px`);
-  assert.equal(view.el.querySelector(".energy b").style.width, "80%");
-  assert.ok(view.el.querySelector(".aura .field"), "the aura's field");
+  assert.equal(view.el.querySelector(".energy"), null, "the energy bar is gone");
+  view.update({ mood: { genres: ["Hip Hop", "trap"], energy: 0.5, track: { title: "Alone", artist: "" } } });
+  assert.equal(view.el.querySelector(".genres").textContent, "trap", "case ignored");
+  assert.equal(view.el.querySelector(".track").textContent, "Alone");
   const pl = new MoodView(moodDeck({ value: null }, {}, "pl"));
-  pl.update({ mood: { genres: ["house"], energy: 0.8, brightness: null } });
+  pl.update({ mood: { genres: ["house", "Elektronika"], energy: 0.8, brightness: null } });
   assert.equal(pl.el.querySelector(".family").textContent, plT.card.views.mood.family.electronic);
+  assert.equal(pl.el.querySelector(".genres").textContent, "house", "the translated name is left out too");
 });
 
 test("mood: every family has its name in en, de and pl", () => {
@@ -373,19 +380,103 @@ test("mood: every family has its name in en, de and pl", () => {
   assert.equal(enT.card.views.mood.name, "Mood"); assert.equal(plT.card.views.mood.name, "Nastrój"); assert.equal(deT.card.views.mood.name, "Stimmung");
   assert.equal(enT.card.views.empty.no_mood_data, "No genre and no measurement for this album");
   for (const d of [deT, plT]) assert.equal(typeof d.card.views.empty.no_mood_data, "string");
+  assert.deepEqual([enT, plT, deT].map((d) => d.card.views.mood.unknown_genre), ["unknown genre", "gatunek nieznany", "Genre unbekannt"]);
+  for (const d of [enT, deT, plT]) for (const k of ["energy", "bpm", "of", "position"]) assert.equal(typeof d.card.views.mood[k], "string", k);
 });
 
-test("mood: without a genre the family slot is a dash and the colour neutral; the slots never change", () => {
+test("mood: an unknown genre says so in the third ink, never a dash; the colour neutral; the slots never change", () => {
   const view = new MoodView(moodDeck({ value: null }));
-  const skel = () => [...view.el.querySelectorAll("*")].map((n) => `${n.tagName}.${n.className}`).join(" ");
-  view.update({ mood: { genres: ["house"], energy: 0.8, brightness: 0.3 } });
+  const skel = () => [...view.el.querySelectorAll("*")].map((n) => `${n.tagName}.${n.getAttribute("class") ?? ""}`.replace(/ ?quiet/, "")).join(" ");
+  view.update({ mood: { genres: ["house"], energy: 0.8, brightness: 0.3, track: { title: "A", artist: "B" } } });
   const filled = skel();
   view.update({ mood: { genres: [], energy: null, brightness: null } });
-  assert.equal(view.el.querySelector(".family").textContent, "—");
-  assert.equal(view.el.querySelector(".genre").textContent, "");
+  assert.equal(view.el.querySelector(".family").textContent, "unknown genre");
+  assert.ok(view.el.querySelector(".family").classList.contains("quiet"), "the third ink");
+  assert.equal(view.el.querySelector(".genres").textContent, "", "an empty line keeps its slot");
+  assert.equal(view.el.querySelector(".track").textContent, "");
+  assert.equal(view.el.querySelector(".fig.e b").textContent, "–");
   assert.equal(view.el.style.getPropertyValue("--mood"), moodColour({}).css);
-  assert.equal(view.el.querySelector(".energy b").style.width, "0%");
   assert.equal(skel(), filled);
+  const pl = new MoodView(moodDeck({ value: null }, {}, "pl"));
+  pl.update({ mood: { genres: [] } });
+  assert.equal(pl.el.querySelector(".family").textContent, "gatunek nieznany");
+});
+
+test("mood: three figures: the energy in %, the measured BPM while locked or held, the position of the duration", () => {
+  const box = { value: { bpm: 121.6, confidence: 0.9, state: "locked", periodMs: 493, nextBeatAt: 1000, beatIndex: 0 } };
+  const view = new MoodView(moodDeck(box));
+  const now = Date.now();
+  view.update({ mood: { genres: ["house"], energy: 0.62, position: { pos: 200, at: now - 20000, playing: true, duration: 372 } } });
+  view.frame(0, 1000);
+  const fig = (k) => [view.el.querySelector(`.fig.${k} b`).textContent, view.el.querySelector(`.fig.${k} span`).textContent];
+  assert.deepEqual(fig("e"), ["62 %", "energy"]);
+  assert.deepEqual(fig("bpm"), ["122", "BPM"]);
+  assert.deepEqual(fig("pos"), ["3:40", "of 6:12"]);
+  box.value = { ...box.value, state: "held" }; view.frame(0, 1000);
+  assert.equal(fig("bpm")[0], "122", "held: still the last lock");
+  box.value = { ...box.value, state: "searching" }; view.frame(0, 1000);
+  assert.equal(fig("bpm")[0], "–", "not trusted: a dash");
+  box.value = null; view.frame(0, 1000);
+  assert.equal(fig("bpm")[0], "–", "no feed: a dash");
+  view.update({ mood: { genres: ["house"], energy: 0.62, position: { pos: 200, at: now - 20000, playing: false, duration: 372 } } });
+  view.frame(0, 1000);
+  assert.deepEqual(fig("pos"), ["3:20", "of 6:12"], "paused: the position does not run");
+  view.update({ mood: { genres: ["house"], energy: 0.62, position: { pos: 30, at: now, playing: true, duration: null } } });
+  view.frame(0, 1000);
+  assert.deepEqual(fig("pos"), ["0:30", "position"], "no duration");
+  view.update({ mood: { genres: ["house"], energy: 0.62, position: null } });
+  view.frame(0, 1000);
+  assert.equal(fig("pos")[0], "–", "no position: a dash");
+  const de = new MoodView(moodDeck({ value: null }, {}, "de"));
+  de.update({ mood: { genres: [], energy: 0.5, position: { pos: 10, at: Date.now(), playing: true, duration: 372 } } }); de.frame(0, 0);
+  assert.equal(de.el.querySelector(".fig.pos span").textContent, "von 6:12");
+});
+
+test("mood: the trace is one smoothed line through the track's points, its end carrying the aura", () => {
+  const view = new MoodView(moodDeck({ value: null }));
+  const points = [{ t: 0, e: 0.2 }, { t: 20, e: 0.7 }, { t: 40, e: 0.5 }];
+  const trace = { points, durationS: 120 };
+  view.update({ mood: { genres: ["house"], energy: 0.5, trace } });
+  const xy = traceLayout(points, trace);
+  const path = view.el.querySelector(".trace .line");
+  assert.equal(path.getAttribute("d"), tracePath(xy));
+  const grad = view.el.querySelector(".trace linearGradient");
+  assert.equal(grad.getAttribute("x1"), "0"); assert.equal(grad.getAttribute("x2"), String(xy[2].x));
+  assert.deepEqual([...grad.querySelectorAll("stop")].map((s) => s.getAttribute("stop-opacity")), ["0.25", "1"], "faint at its start, full at its end");
+  const c = auraCentre(xy, 0.5), aura = view.el.querySelector(".aura");
+  assert.equal(aura.style.left, `${Math.round(c.x - 180)}px`); assert.equal(aura.style.top, `${Math.round(c.y - 180)}px`);
+  assert.equal(view.drawn.traces, 1);
+  view.update({ mood: { genres: ["jazz"], energy: 0.9, trace } });
+  assert.equal(view.drawn.traces, 1, "no new point: not drawn again");
+  view.update({ mood: { genres: ["jazz"], energy: 0.9, trace: { ...trace, points: [...points, { t: 50, e: 0.9 }] } } });
+  assert.equal(view.drawn.traces, 2, "a point added: drawn again");
+  view.update({ mood: { genres: ["jazz"], energy: 0.3, trace: { points: [], durationS: null } } });
+  assert.equal(path.getAttribute("d"), "", "a new track: no line yet");
+  const none = auraCentre([], 0.3);
+  assert.deepEqual([aura.style.left, aura.style.top], [`${Math.round(none.x - 180)}px`, `${Math.round(none.y - 180)}px`], "at the slot's left, at the energy's height");
+});
+
+test("mood: the aura sits on the line's end even at the slot's corner (the screen's edge clips it)", () => {
+  const view = new MoodView(moodDeck({ value: null }));
+  view.update({ mood: { genres: ["house"], energy: 1, trace: { points: [{ t: 0, e: 0.5 }, { t: 10, e: 1 }], durationS: 10 } } });
+  const aura = view.el.querySelector(".aura");
+  assert.deepEqual([aura.style.left, aura.style.top], [`${1840 - 180}px`, `${120 - 180}px`]);
+});
+
+test("mood: frame() writes the position only when its second changes; the label is update()'s", () => {
+  const view = new MoodView(moodDeck({ value: null }));
+  view.update({ mood: { genres: [], energy: 0.5, position: { pos: 100, at: Date.now(), playing: false, duration: 300 } } });
+  view.frame(0, 0);
+  const pos = view.el.querySelector(".fig.pos b"), label = view.el.querySelector(".fig.pos span");
+  assert.equal(pos.textContent, "1:40");
+  pos.textContent = "x"; label.textContent = "y";
+  view.frame(0, 16);
+  assert.equal(pos.textContent, "x", "the same second: not written again");
+  assert.equal(label.textContent, "y", "frame() leaves the label");
+  view.update({ mood: { genres: [], energy: 0.5, position: { pos: 101, at: Date.now(), playing: false, duration: 300 } } });
+  assert.equal(label.textContent, "of 5:00");
+  view.frame(0, 32);
+  assert.equal(pos.textContent, "1:41");
 });
 
 test("mood: locked, the aura grows on the beat by 2 % + 4 %·e and settles in 300 ms; held at half", () => {
@@ -450,42 +541,61 @@ test("mood: reduced motion keeps the aura still, the colour still drifts", () =>
   assert.doesNotMatch(css.match(/@media \(prefers-reduced-motion: reduce\) \{[^\n]*/)[0], /mood/, "the colour's crossfade is kept");
 });
 
-test("mood: the colour crossfades over 4 s; the aura 560 px on the right, the left column as Rhythm's", () => {
+test("mood: the trace's slot x 1040-1840, y 120-600, the line 8 px in the mood colour, a faint baseline; the aura 360 px", () => {
   const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
+  assert.match(css, /\.mood \.trace \{[^}]*left: 1040px; top: 120px; width: 800px; height: 480px/);
+  assert.match(css, /\.mood \.trace \.line \{[^}]*stroke-width: 8;/);
+  assert.match(css, /\.mood \.trace stop \{[^}]*stop-color: var\(--mood\)[^}]*transition: stop-color 4s/);
+  assert.match(css, /\.mood \.trace \.base \{[^}]*stroke: var\(--ink3\)[^}]*stroke-opacity: 0\.3/);
+  assert.match(css, /\.mood \.aura \{[^}]*width: 360px; height: 360px/);
   assert.match(css, /\.mood \.field \{[^}]*background-color: var\(--mood\)[^}]*transition: background-color 4s[^}]*filter 4s/);
-  assert.match(css, /\.mood \.energy b \{[^}]*background-color: var\(--mood\)[^}]*transition: background-color 4s/);
-  assert.match(css, /\.mood \.aura \{[^}]*left: 1032px; top: 80px; width: 560px; height: 560px/);
-  assert.match(css, /\.mood \.feel \{[^}]*left: 96px; top: 132px; width: 880px/);
+  assert.match(css, /\.mood \.feel \{[^}]*left: 96px; top: 120px; width: 880px/);
   assert.doesNotMatch(css.match(/\.mood \.field \{[^}]*\}/)[0], /transform [0-9]/, "the pulse itself is not smoothed by a transition");
+  assert.match(css, /\.mood \.family \{[^}]*font-size: 88px/);
+  assert.match(css, /\.mood \.genres \{[^}]*font-size: 48px[^}]*color: var\(--ink2\)/);
+  assert.match(css, /\.mood \.track \{[^}]*font-size: 36px[^}]*color: var\(--ink3\)[^}]*text-overflow: ellipsis/);
+  assert.match(css, /\.mood \.fig b \{[^}]*font-size: 60px/);
+  assert.match(css, /\.mood \.fig span \{[^}]*font-size: 26px[^}]*color: var\(--ink3\)/);
 });
 
-test("mood: every translated family name fits the left column, which ends 40 px or more before the aura", () => {
+test("mood: the field is black on the dark screen, white on the light one, not the cover's colour", () => {
+  const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
+  assert.match(css, /\.view\.mood \{ --field: #000; \}/);
+  assert.match(css, /\.light \.view\.mood \{ --field: #fff; \}/);
+});
+
+test("mood: every translated family name fits the left column, which ends before the trace", () => {
   const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
   const [, left, width] = css.match(/\.mood \.feel \{[^}]*left: (\d+)px; top: \d+px; width: (\d+)px/).map(Number);
-  const aura = Number(css.match(/\.mood \.aura \{[^}]*left: (\d+)px/)[1]);
-  assert.ok(aura - (left + width) >= 40, `gap ${aura - (left + width)} px`);
+  const trace = Number(css.match(/\.mood \.trace \{[^}]*left: (\d+)px/)[1]);
+  assert.ok(trace - (left + width) >= 40, `gap ${trace - (left + width)} px`);
   const font = Number(css.match(/\.mood \.family \{[^}]*font-size: (\d+)px/)[1]);
   // a conservative estimate for the serif: 0.6 em a glyph on average
-  for (const d of [enT, deT, plT]) for (const name of Object.values(d.card.views.mood.family)) {
+  for (const d of [enT, deT, plT]) for (const name of [...Object.values(d.card.views.mood.family), d.card.views.mood.unknown_genre]) {
     assert.ok(name.length * 0.6 * font <= width, `"${name}" ≈ ${Math.round(name.length * 0.6 * font)} px > ${width} px`);
   }
 });
 
-test("mood: under reduced motion the energy bar keeps its colour crossfade, not the width's", () => {
+test("mood: under reduced motion the aura moves without gliding; the colour's crossfade stays", () => {
   const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
   const reduced = css.match(/@media \(prefers-reduced-motion: reduce\) \{[^\n]*/g).join("\n");
-  assert.match(reduced, /\.mood \.energy b \{ transition: background-color 4s linear; \}/);
+  assert.match(reduced, /\.mood \.aura \{ transition: none; \}/);
+  assert.doesNotMatch(reduced, /stop-color|background-color: none/);
 });
 
-test("mood: empty, the reason sits in the left column, the aura dimmed", () => {
+test("mood: empty, the reason sits in the left column, the trace and the aura dimmed", () => {
   const view = new MoodView(moodDeck({ value: null }));
   view.empty("Nothing is playing");
   assert.ok(view.el.classList.contains("empty"));
   assert.equal(view.el.querySelector(".feel .why").textContent, "Nothing is playing");
   assert.ok(!view.el.querySelector(".aura").classList.contains("live"), "the aura dims");
+  assert.ok(!view.el.querySelector(".trace").classList.contains("live"), "the trace dims");
+  const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
+  assert.match(css, /\.mood\.empty \.trace, \.mood\.empty \.aura \{ opacity: 0\.15; \}/);
   view.empty("");
   assert.ok(!view.el.classList.contains("empty"));
 });
+
 
 // ---- SPEC-086 §5: the Evening view ------------------------------------------------------------------
 
@@ -571,4 +681,126 @@ test("evening: empty, the reason in the left column, the frame kept; names and r
   assert.deepEqual(plT.card.views.evening.tracks, { one: "{count} utwór", few: "{count} utwory", many: "{count} utworów", other: "{count} utworu" });
   assert.deepEqual(deT.card.views.evening.tracks, { one: "{count} Titel", few: "{count} Titel", many: "{count} Titel", other: "{count} Titel" });
   assert.equal(plT.card.views.empty.no_evening, "Dziś wieczorem jeszcze nic nie grało");
+});
+
+// ---- SPEC-089: the Spectrum view --------------------------------------------------------------------
+
+import { SpectrumView } from "./media-screen-views.js";
+
+function spectrumDeck(rhythm, frames, cfg = {}) {
+  const feed = { rhythm: () => rhythm.value, latest: (mac, type) => frames.get(`${mac}|${type}`) ?? null, status: () => "live" };
+  return { _geo: { height: 720, width: 1920 }, _cfg: { prefix: "ms", ...cfg }, _feed: feed, _t: (k) => k, _rhythmBoards: () => [R_MAC] };
+}
+const bandsAt = (db) => ({ grid: 1, ageMs: 0, bands: new Float32Array(31).fill(db), onsets: new Uint8Array(16) });
+
+test("spectrum: Rhythm's left column and slots, its own name; the wheel follows the board", () => {
+  const box = { value: RHYTHMS.locked }, frames = new Map([[`${R_MAC}|1`, bandsAt(-40)]]);
+  const view = new SpectrumView(spectrumDeck(box, frames)), rhythm = new RhythmView(rhythmDeck(box));
+  view.frame(0, 1000); rhythm.frame(0, 1000);
+  assert.ok(view.el.classList.contains("spectrum") && view.el.classList.contains("rhythm"), "Rhythm's slots by its class");
+  assert.equal(skeleton(view.el).replace(/DIV\.view\.spectrum\.rhythm/, ""),
+    "DIV.tempo.live[] DIV.spl[] SPAN.v[] SMALL.[] DIV.conf[] B. DIV.bpm[] SPAN.v[] SMALL.[] CANVAS.wheel.live[] CANVAS.grid.live[]",
+    "Amendment 3: the level on top, its bar, the tempo above the grid; Rhythm's wheel and grid slots");
+  assert.equal(view.el.querySelector(".conf b").style.width, "0%", "the bar is the level, none yet (not the confidence)");
+  assert.equal(view.el.querySelector(".spl small").textContent, "dB");
+  assert.equal(view.el.querySelector(".spl .v").textContent, "—", "no level frame yet");
+  assert.equal(view.el.querySelector(".bpm .v").textContent, "118");
+  view.update();
+  assert.equal(view.el.getAttribute("aria-label"), "card.views.spectrum.name");
+  assert.equal(view.drawn.board, R_MAC);
+  assert.equal(view.drawn.locked, true);
+});
+
+test("spectrum: without a lock the wheel turns free and is still drawn; reduced motion has no hand", () => {
+  const box = { value: RHYTHMS.searching }, frames = new Map([[`${R_MAC}|1`, bandsAt(-40)]]);
+  const view = new SpectrumView(spectrumDeck(box, frames, { spectrum_wheel: "paint" }));
+  view.frame(0, 1000);
+  assert.equal(view.drawn.wheel, "paint");
+  assert.equal(view.drawn.locked, false);
+  assert.ok(view.drawn.hand !== null, "the free turn has a hand");
+  assert.ok(view.ring.cells.some((v) => v > 0), "it paints while searching");
+});
+
+test("spectrum: too quiet after 3 s of LAeq under 35 dB from the board's levels", () => {
+  const levels = (db, grid) => { const b = new Uint8Array(22); new DataView(b.buffer).setInt16(0, db * 10, true); return { grid, ageMs: 0, body: b }; };
+  const box = { value: RHYTHMS.locked }, frames = new Map([[`${R_MAC}|1`, bandsAt(-90)]]);
+  const view = new SpectrumView(spectrumDeck(box, frames));
+  for (let i = 0; i <= 4; i++) { frames.set(`${R_MAC}|4`, levels(30, i)); view.frame(0, 1000 + i * 1000); }
+  assert.equal(view.quiet(5000), true);
+  assert.equal(view.el.querySelector(".spl .v").textContent, "30", "the newest LAeq on top");
+  frames.set(`${R_MAC}|4`, levels(70, 9)); view.frame(0, 6000);
+  assert.equal(view.el.querySelector(".conf b").style.width, "50%", "70 dB: half of 40-100 dB");
+});
+// ---- SPEC-088 §3 and Amendment 1: the Boomy notes view, live, the track as its history --------------
+
+import { BoomyView } from "./media-screen-views.js";
+
+const T_PL = { "card.views.boomy.notes": "C Cis D Dis E F Fis G Gis A B H", "card.views.boomy.track": "W tym utworze: {notes}",
+  "card.views.boomy.track_none": "W tym utworze nic nie dudni" };
+const liveLevels = (i, db) => Array.from({ length: 39 }, (_, k) => (k === i ? db : 0));
+const TRACK = { levels: liveLevels(10, 5), booms: [10, 18], rows: [{ index: 10, cells: Array.from({ length: 16 }, (_, k) => (k < 6 ? 0.5 : null)) }, { index: 18, cells: new Array(16).fill(null) }] };
+const NO_TRACK = { levels: null, booms: [], rows: [] };
+function boomyDeck(live, track = { value: TRACK }) {
+  return { _geo: { height: 720, width: 1920 }, _cfg: { prefix: "ms" },
+    _boomyLive: { read: () => live.value, trackRead: () => track.value, slot: () => 5 },
+    _t: (k, v = {}) => (T_PL[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v[n]) };
+}
+const LIVE = {
+  none: null,
+  quiet: { levels: liveLevels(11, 5), booms: [], leader: null, music: false },
+  gis1: { levels: liveLevels(11, 7.6), booms: [11], leader: { index: 11, db: 7.6 }, music: true },
+};
+
+test("boomy: the slots stay through no feed, quiet and a live note; the note now, its dB and the bar change; the line names the track's notes", () => {
+  const live = { value: null }, view = new BoomyView(boomyDeck(live));
+  const seen = {};
+  for (const [state, r] of Object.entries(LIVE)) {
+    live.value = r; view.update({ track: { title: "x" } });
+    seen[state] = { skeleton: skeleton(view.el).replace(/\[--rhythm: [^\]]*\]/g, "[]"), v: view.el.querySelector(".note .v").textContent,
+      db: view.el.querySelector(".note small").textContent, bar: view.el.querySelector(".conf b").style.width,
+      count: view.el.querySelector(".count").textContent };
+  }
+  assert.equal(new Set(Object.values(seen).map((x) => x.skeleton)).size, 1, "no slot moves");
+  assert.deepEqual([seen.none.v, seen.quiet.v, seen.gis1.v], ["—", "—", "Gis1"], "the note now, in the language's spelling");
+  assert.deepEqual([seen.gis1.db, seen.gis1.bar, seen.quiet.bar], ["+8 dB", "63%", "0%"], "the bar: how far it stands out, of 12 dB");
+  assert.equal(seen.gis1.count, "W tym utworze: G1, Dis2");
+  const quietTrack = new BoomyView(boomyDeck({ value: LIVE.gis1 }, { value: { levels: liveLevels(0, 1), booms: [], rows: [] } }));
+  quietTrack.update({ track: { title: "x" } });
+  assert.equal(quietTrack.el.querySelector(".count").textContent, "W tym utworze nic nie dudni");
+  view.update({ track: null });
+  assert.deepEqual([view.el.querySelector(".note .v").textContent, view.el.querySelector(".count").textContent], ["—", ""], "nothing playing: no note, no line");
+});
+
+test("boomy: the wheel draws the live spokes and marks the booming ones; the grid a row per track note", () => {
+  const live = { value: LIVE.gis1 }, track = { value: TRACK }, view = new BoomyView(boomyDeck(live, track));
+  view.update({ track: { title: "x" } });
+  assert.deepEqual([view.drawn.spokes, view.drawn.booms, view.drawn.rows], [39, 1, 2]);
+  live.value = { ...LIVE.gis1, booms: [11, 4, 20, 30, 2] }; view.update({ track: { title: "x" } });
+  assert.equal(view.drawn.booms, 3, "only the three strongest in orange");
+  live.value = null; track.value = NO_TRACK; view.update({ track: { title: "x" } });
+  assert.deepEqual([view.drawn.spokes, view.drawn.booms, view.drawn.rows], [0, 0, 0]);
+});
+
+test("boomy: the note 200 px, the wheel 560 px on the right, the grid under the bar; the reason under the bar", () => {
+  const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
+  assert.match(css, /\.boomy \.note \.v \{[^}]*font-size: 200px/);
+  assert.match(css, /\.boomy \.wheel \{[^}]*left: 1032px; top: 80px; width: 560px; height: 560px/);
+  assert.match(css, /\.boomy \.grid \{[^}]*left: 96px; top: 532px; width: 640px; height: 108px/);
+  assert.match(css, /\.boomy\.empty \.count \{ display: none; \}/);
+  assert.ok(css.indexOf(".boomy.empty .why") > css.indexOf(".view.empty .why"), "the view's own rule wins");
+  const view = new BoomyView(boomyDeck({ value: null }, { value: NO_TRACK }));
+  view.update({});
+  view.empty("Słucham basu");
+  assert.equal(view.el.querySelector(".head .why").textContent, "Słucham basu");
+});
+
+test("spectrum Amendment 2: the wheel is the radial spectrum by default, bars rise toward the frame's levels", () => {
+  const box = { value: RHYTHMS.locked }, db = new Float32Array(31).fill(-70); db[3] = -30;
+  const frames = new Map([[`${R_MAC}|1`, { grid: 7, ageMs: 0, bands: db, onsets: new Uint8Array(16) }]]);
+  const view = new SpectrumView(spectrumDeck(box, frames));
+  view.frame(0, 1000); view.frame(0, 1200);
+  assert.equal(view.drawn.wheel, "bars");
+  assert.ok(view.bars.shown[3] > 0.9, "the loudest band near full length");
+  assert.ok(view.bars.shown[20] < 0.2, "40 dB under it: short");
+  assert.ok(view.bars.peak[3] >= view.bars.shown[3]);
 });

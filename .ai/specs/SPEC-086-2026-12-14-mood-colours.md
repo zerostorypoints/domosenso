@@ -282,3 +282,83 @@ Facts where the build differs from, or settles, the text above; the approved sec
   the track's last energy and brightness instead of falling back to 0.5.
 - The Mood view's left column is 880 px (to 56 px before the aura) and the family name 88 px, so
   the longest translated name fits.
+
+## Amendment 1 (2026-12-14): the Mood view as a trace of energy
+
+Status: approved 2026-12-14 (the owner chose sketch B, "Ślad energii", after the prototype on the
+home's screen). Source: the owner's photos of the prototype: Mood showed nothing for an album
+MusicBrainz does not know, the background was not black, "electronic" appeared twice, and the view
+carried too little. Replaces §4's Left and Right; the rest of §4 stands.
+
+- **Background:** the Mood view's field is plain black on the dark screen (white on the light one),
+  not the cover's colour: the colour on this view is the music's, only.
+- **Left** (fixed slots, x 96, 880 px wide), top to bottom:
+  - the family's name, 88 px serif. Unknown genre: "unknown genre" (pl "gatunek nieznany", de
+    "Genre unbekannt") in the third ink, never `—`;
+  - the album's genres (the same first 3 as the evening), joined by " · ", 48 px, second ink;
+    a genre that equals the family's name (case ignored, en or translated) is left out; an empty
+    line keeps its slot;
+  - the track: "title · artist", 36 px, third ink, one line with an ellipsis;
+  - three figures, numbers 60 px, labels 26 px under them in the third ink: the energy in %
+    ("energy"), the measured tempo ("BPM", from `rhythm()` while locked or held, else "–"), and the
+    position in the track ("of 6:12": position from the player's `media_position` plus the time since
+    `media_position_updated_at`, while playing; "–" without one).
+  - The energy bar goes; the figure and the trace replace it.
+- **Right: the trace** (slot x 1040–1840, y 120–600): the playing track's energy from its first
+  second to now, as one line in the mood colour, 8 px, fading from 25 % at its start to full at its
+  end; a thin baseline in the third ink at 30 %. x: the track's duration spans the slot (the line
+  grows across as the track plays); without a duration the last 6 minutes span it. y: energy 0 at
+  the slot's bottom, 1 at its top. The line is smoothed (a curve through the points), drawn again
+  only when a point is added.
+- **The aura** keeps §3 and §4's breath and pulse, at 360 px, centred on the trace's end, so it
+  rides the line; without a point yet it sits at the slot's left, at the energy's height.
+- **Points:** every change of the energy sensor while the track plays (≈ 10 s apart), kept by the
+  deck per track (title and artist), at most 400. When the deck starts, or the track it shows began
+  before the deck knew it, it reads the energy sensor's history in Home Assistant from the track's
+  start (the player's position tells it) and draws that first. A quiet passage adds no point (the
+  sensor is unknown); the line resumes when the music does.
+- **Energy (§1) retuned** on a 10-minute recording of the room (`record`, levels only), because the
+  prototype's first readings sat in 45–62 %: activity saturated, loudness and brightness near 0. The
+  new constants replace §1's and are listed in the Implementation notes with the recording's ranges.
+
+### Implementation notes (Amendment 1, media-screen)
+
+- The trace's arithmetic is `cards/lib/trace.js` (points, history, layout, path, aura centre), pure
+  and tested; the view only places it.
+- The line is an SVG path in a `viewBox` of the slot's 800 × 480 design px, a Catmull-Rom curve as
+  cubic Béziers with its controls clamped to the slot; one point draws a dot. Its colour is the CSS
+  `--mood` on the gradient's stops (crossfading over 4 s), so a colour change needs no redraw.
+- "A thin baseline in the third ink at 30 %" is read as a 2 px line along the slot's foot (energy 0)
+  at 30 % opacity, as in sketch B.
+- Without a duration the window is the track's first 6 minutes while it is younger (the line grows
+  from the left), then the 6 minutes up to the newest point (the newest point at the right edge).
+- The aura's centre is the line's end exactly; at the slot's edges the screen's edge clips it. It
+  glides to a new end over 1 s (no glide with reduced motion). The trace is drawn over the aura.
+- More than 30 s of the track without a point (a quiet passage) breaks the line: a new subpath.
+  Curve controls stay between their two points across (no loop back) and in the slot up and down.
+- A point's time is its position in the track in seconds (the player's `media_position` plus the
+  reading's `last_updated` minus `media_position_updated_at`), so a pause or a seek does not move it;
+  one per second of the track (the newer reading wins); a negative position (a reading from the
+  previous track) is not taken; a reading that arrived while paused is not placed on resume.
+- The trace starts again when the player goes idle or off, on a new title or artist, and when the
+  position goes back more than 5 s (a replay, a seek back). With a duration, points outside 0 to the
+  duration are dropped.
+- The history is read when the track stood beyond 15 s the first time the deck saw it play, once per
+  track (`history/period/<start>?filter_entity_id=<energy_sensor>&minimal_response&no_attributes`,
+  start = `media_position_updated_at − media_position` at the read); its times become positions by
+  that same start; the state at the start counts from 0.
+- Mood is filled whenever something plays with a title (an album MusicBrainz does not know still
+  shows its track, figures and trace); the reason "no genre and no measurement" is left for a player
+  without a title. The empty state dims the trace and the aura with the left column.
+- The genres line drops a genre equal (case ignored) to the family's English or shown name; the
+  energy figure reads "62 %"; the position's label is "of 6:12", or "position" without a duration;
+  the position stops at the duration. New keys `card.views.mood.{unknown_genre, energy, bpm, of,
+  position}` in en, de, pl.
+- The left column starts at y 120 (the trace's top); the figures are three equal columns.
+- Energy retuned (Amendment 1) on a 10-minute recording of the living room (electronic, one board,
+  2026-12-14 17:25): music sat 3–14 dB over the background, 23–29 % of blocks topped the onset median
+  by 3 dB (a statistical constant, so activity always read 1), 12–17 % by 6 dB, and the
+  power-weighted centroid sat at 75–240 Hz (brightness always ≈ 0). New constants: loudness 2–16 dB;
+  activity = share over median + 6 dB, 0.08 → 0 … 0.20 → 1; brightness 60 Hz → 0 … 1 kHz → 1.
+  Weights unchanged. The same recording now gives energy 0.20–0.58 (p5–p95), was 0.40–0.59. A
+  second recording of quieter, acoustic music remains to be checked (open question 1).

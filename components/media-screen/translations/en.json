@@ -86,6 +86,9 @@
       "rhythm": {
         "name": "Rhythm"
       },
+      "spectrum": {
+        "name": "Spectrum"
+      },
       "mood": {
         "name": "Mood",
         "family": {
@@ -99,7 +102,12 @@
           "folk_world": "folk & world",
           "reggae": "reggae",
           "pop": "pop"
-        }
+        },
+        "unknown_genre": "unknown genre",
+        "energy": "energy",
+        "bpm": "BPM",
+        "of": "of {total}",
+        "position": "position"
       },
       "evening": {
         "name": "Evening",
@@ -118,7 +126,17 @@
         "too_quiet": "Too quiet to hear the beat",
         "searching": "Listening for a steady beat",
         "no_mood_data": "No genre and no measurement for this album",
-        "no_evening": "Nothing played this evening yet"
+        "no_evening": "Nothing played this evening yet",
+        "spectrum_quiet": "Too quiet to draw the sound",
+        "no_bass": "No bass board",
+        "no_analysis": "No analysis from the screen host",
+        "boomy_listening": "Listening for the bass"
+      },
+      "boomy": {
+        "name": "Boomy notes",
+        "notes": "C C♯ D D♯ E F F♯ G G♯ A A♯ B",
+        "track": "In this track: {notes}",
+        "track_none": "Nothing booms in this track"
       }
     },
     "side_minutes": "{n} min into the side",

@@ -486,8 +486,9 @@ test("Rhythm: a chip after Sound when the screen lists the view; it sets the vie
 });
 
 test("Mood and Evening: chips after Rhythm and Listening when the screen lists the views; they set the view (SPEC-086)", () => {
-  assert.deepEqual(SCREEN_VIEWS, ["now_playing", "lyrics", "room", "sound", "rhythm", "mood", "listening", "evening", "genres", "sound_map", "vinyl"]);
+  assert.deepEqual(SCREEN_VIEWS, ["now_playing", "lyrics", "room", "sound", "rhythm", "spectrum", "boomy", "mood", "listening", "evening", "genres", "sound_map", "vinyl"]);
   assert.equal(optionOf("mood"), "Mood");
+  assert.equal(optionOf("boomy"), "Boomy notes");
   assert.equal(viewOf("Evening"), "evening");
   const states = soundStates();
   states[`sensor.${P}_screen_content`].attributes.views = ["now_playing", "mood", "listening", "evening", "sound_map"];
