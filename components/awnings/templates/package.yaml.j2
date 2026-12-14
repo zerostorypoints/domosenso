@@ -26,6 +26,8 @@
 [%- set heard = inputs.wind_last_heard | default(wind_last_heard) -%]
 [%- set silent_hours = inputs.wind_silent_hours | default(wind_silent_hours) -%]
 [%- set check_time = inputs.wind_check_time | default('10:00:00') -%]
+[#- The timestamp a restored `started` entry must match: a time with a time zone, as in the notice schema. -#]
+[%- set TIMESTAMP = "'^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'" -%]
 [%- set ns = namespace(covers=[]) -%]
 [%- for cover in inputs.covers -%]
 [%- set ns.covers = ns.covers + [cover.entity_id | default('cover.' ~ slug(cover.name))] -%]
@@ -114,6 +116,66 @@ mqtt:
       device: *node_device
 [%- endif %]
 [%- endfor %]
+
+[#- The notices producer (SPEC-076, SPEC-078), rendered whenever the component is: the hub reports a
+    missing producer as producer_unavailable. Without a wind sensor its list is the literal empty one. -#]
+[%- set judged %]
+{%- set o = this.attributes.get('started') if this is defined and this is not none and this.attributes is defined else none -%}
+{%- set previous = o if o is mapping else {} -%}
+{%- set id = 'awnings.wind' -%}
+{%- set kept = previous.get(id) -%}
+{%- set kept = kept if kept is string and kept is match([[ TIMESTAMP ]]) and as_datetime(kept, none) is not none else none -%}
+{%- set v = states('[[ wind ]]') -%}
+{%- set since = kept if kept is not none else stamp -%}
+{%- set stale = (as_datetime(stamp) + timedelta(minutes=10)).isoformat() -%}
+{%- set notices = [{'notice': 1, 'id': id, 'kind': id, 'class': 'condition',
+    'subject': {'type': 'home', 'key': 'home'}, 'status': 'active', 'revision': 1,
+    'since': since, 'updated': stamp, 'time': {'stale_after': stale},
+    'severity': 'info', 'attention': 'glance', 'certainty': 'observed', 'group': id,
+    'text': {'title_key': 'notice.wind.title', 'body_key': 'notice.wind.body', 'short_key': 'notice.wind.short', 'vars': {}},
+    'facts': [{'role': 'wind_alarm', 'value': 'on', 'entity': '[[ wind ]]'}]}] if v == 'on' else [] -%}
+{#- Neither on nor off (unknown, unavailable): nothing is raised, but a start that was kept stays. -#}
+{%- set started = {id: since} if v == 'on' or (v != 'off' and kept is not none) else {} -%}
+[%- endset %]
+template:
+  # The notice awnings raises (notices.yaml): awnings.wind while the wind sensor is on, the time the
+  # awnings have rolled themselves in. The sensor's own off_delay ends it. A state that is neither on
+  # nor off raises nothing. The notice keeps the time it started (`since`): `started` remembers it,
+  # read back through `this`. Home Assistant renders a block's `variables` without `this`, so each
+  # template renders the same definitions; `stamp`, one time per trigger, is `updated` and a new
+  # notice's `since`.
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: "/1"
+[%- if wind %]
+      - trigger: state
+        entity_id: [[ wind ]]
+[%- endif %]
+    variables:
+      stamp: "{{ now().isoformat() }}"
+    sensor:
+      - name: Awnings notices
+        unique_id: awnings_notices
+        default_entity_id: sensor.awnings_notices
+        icon: mdi:bell-outline
+[%- if wind %]
+        state: >-
+          [[ judged | trim | indent(10) ]]{{ notices | count }}
+        attributes:
+          component: awnings
+          notices: >-
+            [[ judged | trim | indent(12) ]]{{ notices }}
+          started: >-
+            [[ judged | trim | indent(12) ]]{{ started }}
+[%- else %]
+        state: "{{ 0 }}"
+        attributes:
+          component: awnings
+          notices: "{{ [] }}"
+          started: "{{ {} }}"
+[%- endif %]
 
 automation:
 [%- if inputs.retract_at_sunset | default(true) %]
@@ -220,3 +282,10 @@ input_datetime:
     has_date: true
     has_time: true
 [%- endif %]
+
+# The notices sensor changes every minute while a notice stands (`updated`), and nothing reads it back
+# from history.
+recorder:
+  exclude:
+    entities:
+      - sensor.awnings_notices
