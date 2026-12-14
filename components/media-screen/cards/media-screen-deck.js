@@ -227,7 +227,9 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
       // SPEC-088 (the owner: the boomy note live): the bass frames of live-sound's chosen board,
       // averaged over the last seconds in the browser; the view reads it every frame.
       if (this._cfg.boomy_sensor) {
-        this._boomyLive = new LiveBoomy();
+        let store = null;
+        try { store = window.localStorage; } catch { /* no storage: the floor is learnt per page */ }
+        this._boomyLive = new LiveBoomy({ store });
         feed.subscribe(2, (grid, frames) => {
           const bass = [];
           for (const [mac, view] of frames) { try { bass.push([mac, bassOf(view)]); } catch { /* a short payload is no reading */ } }
