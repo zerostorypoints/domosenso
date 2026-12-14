@@ -124,7 +124,7 @@ export function pickBoard(feed, r, macs) {
 // view, 16 steps (4 beats of 4) in three rows (bass, middle, treble); each cell the onsets of the
 // last four bars that fell on that step, so a steady groove draws a still pattern.
 export const STEPS = 16;
-export const WEAK_SHARE = 0.25;         // a step under this share of its row's strongest is not drawn
+export const WEAK_SHARE = 0.4;          // a step under this share of its row's strongest is not drawn
 
 /** The grid at t: {cells: 3 rows of 16 values 0..1, step: the step "now" is in, or -1}. Empty
  * without a period and a predicted beat. */
@@ -148,8 +148,8 @@ export function gridCells(ring, r, t) {
     const weight = Math.min(1, top / 2);
     for (let k = 0; k < STEPS; k++) {
       const share = sums[ring][k] / top;
-      // a step under a quarter of the row's strongest is a stray hit, not the groove: not drawn
-      // (the owner, 2026-12-14: the busy treble left every cell grey)
+      // a step under 40 % of the row's strongest is a stray hit, not the groove: not drawn (the
+      // owner, 2026-12-14: the busy treble left every cell lit; a quarter still left most of them)
       cells[ring][k] = share < WEAK_SHARE ? 0 : weight * share ** 2;
     }
   }
@@ -198,6 +198,12 @@ export function easeCells(shown, cells, dtMs, tauMs = 250) {
 // the view keeps one orange whatever plays: deep on a light page, lighter on a dark one (both at
 // least 3:1 against their page, the contrast a graphic needs).
 export const RHYTHM_ORANGE = { light: "#c8560a", dark: "#f59a4a" };
+// One hue per band, the bass in the orange (the owner, 2026-12-14, after seeing it all in orange:
+// "the colours are still too alike to tell apart"): bass, middle, treble; each at least 4:1 on its page.
+export const BAND_COLOURS = { light: ["#c8560a", "#0f7f8f", "#7350c8"], dark: ["#f59a4a", "#4fc9d6", "#b59cf5"] };
+
+/** The three band colours (bass, middle, treble) for a page colour. */
+export const bandColours = (field) => BAND_COLOURS[rhythmColour(field) === RHYTHM_ORANGE.light ? "light" : "dark"];
 
 /** The orange for a page colour ("#rrggbb" or "rgb(r, g, b)"); dark when it cannot be read. */
 export function rhythmColour(field) {

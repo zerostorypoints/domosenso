@@ -13,7 +13,7 @@ import { codecWord, bitDepth, isLossy } from "./lib/format.js";
 import { sourceColour } from "./lib/accents.js";
 import { SmoothBands } from "./lib/window.js";
 import { genreTotals, genreShelf } from "./lib/genres.js";
-import { BEATS, OnsetRing, RhythmWatch, barPhase, litTick, pickBoard, timed, trusted, gridCells, STEPS, BeatClock, easeCells, rhythmColour } from "./lib/rhythm.js";
+import { BEATS, OnsetRing, RhythmWatch, barPhase, litTick, pickBoard, timed, trusted, gridCells, STEPS, BeatClock, easeCells, rhythmColour, bandColours } from "./lib/rhythm.js";
 import { createT } from "./lib/i18n.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
@@ -727,7 +727,9 @@ export class RhythmView extends View {
     try { raw = feed?.rhythm?.() ?? null; } catch { raw = null; }
     this.watch.note(raw, now);
     const state = this.show(raw);
-    const orange = rhythmColour(getComputedStyle(this.el).getPropertyValue("--field"));
+    const field = getComputedStyle(this.el).getPropertyValue("--field");
+    const orange = rhythmColour(field);
+    this.bands = bandColours(field);
     if (this.el.style.getPropertyValue("--rhythm") !== orange) this.el.style.setProperty("--rhythm", orange);
     this.orange = orange;
     // the wheel and the grid read the smoothed beat; the number and the bar read the tracker
@@ -768,9 +770,9 @@ export class RhythmView extends View {
         const v = cells[row][k];
         x.fillStyle = col("--ink3"); x.globalAlpha = 0.1;
         x.fillRect(left(k), y, cw, ch);
-        // one colour for the grid and the wheel, the accent (the owner, 2026-12-14): the rows are
-        // told apart by their place, like the wheel's rings
-        if (v > 0) { x.globalAlpha = 0.4 + 0.6 * Math.min(1, v * 1.5); x.fillStyle = tint; x.fillRect(left(k), y, cw, ch); }
+        // the grid's rows and the wheel's rings share a colour per band (bass orange, middle teal,
+        // treble violet), fixed whatever the cover (the owner, 2026-12-14)
+        if (v > 0) { x.globalAlpha = 0.25 + 0.75 * v; x.fillStyle = this.bands?.[row] ?? tint; x.fillRect(left(k), y, cw, ch); }
       }
     }
     if (step < 0) return;
@@ -791,9 +793,9 @@ export class RhythmView extends View {
     for (const r of rings) { x.globalAlpha = 0.18; x.beginPath(); x.arc(c, c, r, 0, Math.PI * 2); x.stroke(); }
     x.globalAlpha = 0.35; x.lineWidth = s(2); x.beginPath(); x.arc(c, c, R, 0, Math.PI * 2); x.stroke();
     // the onsets: one dot each at its place in the bar, larger when stronger, fading with age
-    x.fillStyle = this.orange ?? col("--tint");
     for (const d of dots) {
       const a = angle(d.phase), r = rings[d.ring];
+      x.fillStyle = this.bands?.[d.ring] ?? col("--tint");
       x.globalAlpha = 0.25 + 0.75 * Math.max(0, Math.min(1, d.fade));
       x.beginPath(); x.arc(c + r * Math.cos(a), c + r * Math.sin(a), s(6) + s(12) * d.size, 0, Math.PI * 2); x.fill();
     }
