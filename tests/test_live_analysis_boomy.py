@@ -14,7 +14,7 @@ from live_analysis.boomy import NOTE_LO, NOTES, BoomyNotes, levelled, note_name,
 from live_analysis.feed import Message, bass
 
 MAC = "aa:bb:cc:00:00:01"
-G1 = 43                                       # MIDI G1, 49.0 Hz
+G1 = 31                                       # MIDI G1, 49.0 Hz
 DAY0 = 1_797_000_000.0                         # a wall time; days are cut in local time
 
 
@@ -99,6 +99,8 @@ def test_a_room_mode_under_many_tracks_is_ranked():
     assert r["evening"]["notes"][0]["db"] >= 3
     assert r["top"]["note"] == "G1"
     assert r["evening"]["tracks"] == 30
+    levels = r["evening"]["levels"]
+    assert len(levels) == 39 and levels[G1 - NOTE_LO] == max(levels)
 
 
 def test_without_the_mode_nothing_booms():

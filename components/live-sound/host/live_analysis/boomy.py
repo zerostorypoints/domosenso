@@ -229,7 +229,9 @@ class BoomyNotes:
         ev = b.evening
         ev_mean = ev.mean()
         evening = {"notes": _notes(ev_mean, booming(ev_mean)[:5]) if ev.ready() else [],
-                   "minutes": round(ev.minutes, 1), "tracks": ev.tracks, "ready": ev.ready()}
+                   "minutes": round(ev.minutes, 1), "tracks": ev.tracks, "ready": ev.ready(),
+                   # every note's levelled dB, A0 first: the view's wheel (SPEC-088 §3)
+                   "levels": [round(float(v), 1) for v in ev_mean] if ev.frames else None}
         daily, means, boomed = [], [], np.zeros(NOTES)
         for d in range(WEEK_DAYS - 1, -1, -1):
             key = _day(wall - 86400 * d)
@@ -242,7 +244,10 @@ class BoomyNotes:
                 boomed[idx] += 1
                 row["notes"] = [note_name(NOTE_LO + i) for i in idx[:5]]
             daily.append(row)
-        week = {"notes": [], "days": len(means), "daily": daily, "ready": len(means) >= WEEK_MIN_DAYS}
+        week = {"notes": [], "days": len(means), "daily": daily, "ready": len(means) >= WEEK_MIN_DAYS,
+                "levels": None}
+        if means:
+            week["levels"] = [round(float(v), 1) for v in np.median(np.array(means), axis=0)]
         if week["ready"]:
             med = np.median(np.array(means), axis=0)
             idx = [i for i in booming(med) if boomed[i] >= WEEK_MIN_DAYS]

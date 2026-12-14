@@ -25,8 +25,8 @@ export { evenings };
 
 // The screen's views in its own order (media-screen lib/rotation.js) and the options of its
 // input_select (English, the helper's values).
-export const SCREEN_VIEWS = ["now_playing", "lyrics", "room", "sound", "rhythm", "mood", "listening", "evening", "genres", "sound_map", "vinyl"];
-const OPTIONS = { now_playing: "Now playing", lyrics: "Lyrics", room: "Room", sound: "Sound", rhythm: "Rhythm", mood: "Mood", listening: "Listening", evening: "Evening", genres: "Genres", sound_map: "Sound map", vinyl: "Vinyl" };
+export const SCREEN_VIEWS = ["now_playing", "lyrics", "room", "sound", "rhythm", "boomy", "mood", "listening", "evening", "genres", "sound_map", "vinyl"];
+const OPTIONS = { now_playing: "Now playing", lyrics: "Lyrics", room: "Room", sound: "Sound", rhythm: "Rhythm", boomy: "Boomy notes", mood: "Mood", listening: "Listening", evening: "Evening", genres: "Genres", sound_map: "Sound map", vinyl: "Vinyl" };
 export const optionOf = (view) => OPTIONS[view];
 export const viewOf = (option) => Object.keys(OPTIONS).find((k) => OPTIONS[k] === option);
 

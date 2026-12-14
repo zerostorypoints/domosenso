@@ -242,3 +242,23 @@ None. The view reports in place and nothing needs a person's attention.
 3. Whether the week should be per board, which matters for multi-board homes, or one summary over
    all PDM boards. The draft goes per board, and the view shows one.
 4. The view's sketch, left grid and right wheel, comes before code, as with Rhythm's palette.
+
+## Implementation notes (2026-12-14)
+
+Where the build differs from the text above, and why:
+
+- **Enough music:** an evening (or a day) counts with 20 minutes from 5 stretches of music, **or 60
+  minutes in fewer stretches**. The music rule ends a stretch only after 5 s under the background, and
+  gapless albums play an hour as one stretch; without the second clause such an evening would never
+  count. A stretch counts as a track from 30 s.
+- **Per note: the mean power per bin**, not the sum. A low semitone holds one or two 1.465 Hz bins, a
+  high one a dozen; summing made the wider notes boom whatever the room did.
+- **The sensor** reads `/analysis` on the existing resource every 10 s (one `rest` resource for the
+  three sensors), not every 60 s.
+- **Attributes** add `evening.levels` and `week.levels` (every note's levelled dB, A0 first), which the
+  wheel draws; `week.levels` is the median over the days counted so far.
+- **media-screen** gains the input `boomy_sensor` (as Mood has `energy_sensor`): the view exists only
+  when it names the sensor. The knob's contract icon for the view is `mdi:speaker` (the knob draws a
+  fixed icon set).
+- **Not built yet:** the ringing of booming notes from type 3 (§1, optional). It needs the decays
+  matched to notes; a later amendment.
