@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   BANDS, SECTORS, HOP_MS, WINDOW_MS, RANGE_DB, FREE_TURN_MS, groupOf, BandScale, SpectrumRing, freePhase,
-  spectrumBoard, laeqOf, QuietWatch, wheelMap, radarFade, RADAR_FLOOR, SpectrumBars, barTurn, barAlpha, grain, BARS_RANGE_DB, OWN_SHARE, PEAK_HOLD_MS,
+  spectrumBoard, laeqOf, QuietWatch, wheelMap, radarFade, RADAR_FLOOR, SpectrumBars, barTurn, barAlpha, grain, BARS_RANGE_DB, SHAPE_SHARE, PULSE_BIAS_DB, PULSE_DB, PEAK_HOLD_MS,
 } from "./spectrum.js";
 
 const flat = (db) => new Float32Array(BANDS).fill(db);
@@ -145,18 +145,19 @@ test("Amendment 2: bars on one scale for all bands, rising fast, falling slower;
   db[2] = -20; db[25] = -20 - BARS_RANGE_DB / 2;
   bars.feed({ grid: 1, bands: db }, 0);
   bars.step(0); bars.step(200);
-  assert.ok(bars.shown[2] > 0.99, "the loudest band full");
-  assert.ok(Math.abs(bars.shown[25] - ((1 - OWN_SHARE) * 0.5 + OWN_SHARE * bars.relTarget[25])) < 0.02,
-    "half the range: half the common part, plus the band's own share (Amendment 4)");
+  const steady = SHAPE_SHARE + (1 - SHAPE_SHARE) * PULSE_BIAS_DB / PULSE_DB;
+  assert.ok(Math.abs(bars.shown[2] - steady) < 0.01, "the loudest band, steady: the full shape part and a little pulse");
+  assert.ok(Math.abs(bars.shown[25] - (SHAPE_SHARE * 0.5 + (1 - SHAPE_SHARE) * bars.pulse[25])) < 0.02,
+    "half the range: half the shape part, plus the pulse part (Amendment 4)");
   assert.equal(bars.shown[10], 0, "45 dB or more under the top: nothing");
   assert.equal(bars.feed({ grid: 1, bands: db }, 210), false, "the same frame is taken once");
   const quiet = Float32Array.from(db); quiet[2] = -90;
   bars.feed({ grid: 2, bands: quiet }, 220);
   bars.step(300);
-  assert.ok(bars.shown[2] > 0.5, "falls slower than it rose");
-  assert.ok(bars.peak[2] > 0.99, "the peak holds");
+  assert.ok(bars.shown[2] > 0.4 * steady, "falls slower than it rose");
+  assert.ok(bars.peak[2] > steady - 0.01, "the peak holds");
   bars.step(220 + PEAK_HOLD_MS + 500);
-  assert.ok(bars.peak[2] < 0.9 && bars.peak[2] >= bars.shown[2], "then falls, never under the bar");
+  assert.ok(bars.peak[2] < steady - 0.1 && bars.peak[2] >= bars.shown[2], "then falls, never under the bar");
   bars.step(5000);
   assert.ok(bars.shown[25] < 0.01, "no frame for long: the bars fall to nothing");
 });
@@ -176,12 +177,16 @@ test("Amendment 3: a bar's strength by its band's own level, the grid's 0.25 + 0
   assert.ok(grain(3, 4, 5) >= 0 && grain(3, 4, 5) < 1 && grain(3, 4, 5) !== grain(3, 4, 6));
 });
 
-test("Amendment 4: a band rising above its own last 10 s jumps out though it is not the loudest", () => {
-  const bars = new SpectrumBars(), db = new Float32Array(BANDS).fill(-60); db[2] = -20;
-  for (let t = 0; t < 3000; t += 40) bars.feed({ grid: t, bands: db }, t);
-  bars.step(3000); bars.step(3400);
-  const before = bars.shown[20];
-  const up = Float32Array.from(db); up[20] = -40;
-  bars.feed({ grid: 9999, bands: up }, 3440); bars.step(3440); bars.step(3640);
-  assert.ok(bars.shown[20] - before > 0.5, `20 dB over its own top: a big jump (${before} -> ${bars.shown[20]})`);
+test("Amendment 4: the bars beat with the bass: a kick 8 dB over the last 0.6 s fills the bar, between kicks it sinks", () => {
+  const bars = new SpectrumBars(), db = new Float32Array(BANDS).fill(-60); db[2] = -25;
+  let t = 0;
+  for (; t < 3000; t += 43) bars.feed({ grid: t, bands: db }, t);
+  t -= 43; bars.step(t); bars.step(t + 250);
+  const between = bars.shown[2];
+  assert.ok(Math.abs(between - (SHAPE_SHARE + (1 - SHAPE_SHARE) * PULSE_BIAS_DB / PULSE_DB)) < 0.03, `steady: the shape and a little pulse (${between})`);
+  const kick = Float32Array.from(db); kick[2] = -25 + PULSE_DB;
+  bars.feed({ grid: 99999, bands: kick }, t + 290); bars.step(t + 290); bars.step(t + 350);
+  assert.ok(bars.shown[2] > 0.95, `the kick fills the bar within 60 ms (${bars.shown[2]})`);
+  bars.feed({ grid: 99998, bands: db }, t + 333); bars.step(t + 333); bars.step(t + 600);
+  assert.ok(bars.shown[2] < between + 0.05, `and it sinks before the next beat (${bars.shown[2]})`);
 });

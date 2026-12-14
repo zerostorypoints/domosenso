@@ -316,16 +316,21 @@ level (70 dB = 50 %).
 ## Amendment 4 (2026-12-14): brush bars, bigger jumps
 
 **Source:** the owner on Amendment 3's screen shot (the blocks read as LED meters): "yes, soften
-them; can the bars jump more?"
+them; can the bars jump more?", then "their sensitivity is too low; with a fairly rhythmic track the
+bars do not change dynamically enough with the bass".
 
 - **Brush:** a bar is five bristles side by side (no blocks, no gaps), round ends, each bristle's
   length ±7 % and strength 75–125 % by a grain that changes every 4 frames; the trail stamps the
   bars at 16 % with ±17 % bristle lengths changing every frame and fades with a 1.2 s time constant.
   The peak mark is a short soft dab at 60 % of the bar's strength.
-- **Bigger jumps:** the common scale's range is 30 dB (was 45); 40 % of a bar's length follows the
-  band's own level (its 10 s top, 18 dB, squared), so a band rising above its recent level jumps
-  out even when it is not the loudest; a band under the common range stays empty. Rise 20 ms,
-  fall 180 ms (were 30 and 250).
+- **Bars that beat** (the owner, listening to a rhythmic track: "the bars do not move with the bass
+  enough"): 40 % of a bar's length is the spectrum's shape on the common scale (30 dB range, was
+  45); 60 % is the **pulse**, how far the band is over its own short average (a 600 ms exponential
+  mean of its dB): `clamp((dB − mean + 2) / 8)`. A kick that lifts the bass 8 dB fills the bar,
+  between kicks it sinks to the shape's part plus a little (a steady band keeps 2 of 8 dB). The 10 s
+  scales were too slow to follow a beat. A band under the common range stays empty. Rise 15 ms,
+  fall 120 ms (were 30 and 250). A bar's strength is the larger of its own-level and its pulse.
 
-Tests: the length mixes the common and own parts (60/40); a band 20 dB above its own top jumps by
-more than half the length within 200 ms.
+Tests: the length is the shape and the pulse parts (40/60); steady, a bar is the shape's part plus
+the bias; a kick 8 dB over the short average fills the bar within 60 ms and it sinks again within
+300 ms.

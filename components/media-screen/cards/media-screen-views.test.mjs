@@ -800,7 +800,7 @@ test("spectrum Amendment 2: the wheel is the radial spectrum by default, bars ri
   const view = new SpectrumView(spectrumDeck(box, frames));
   view.frame(0, 1000); view.frame(0, 1200);
   assert.equal(view.drawn.wheel, "bars");
-  assert.ok(view.bars.shown[3] > 0.9, "the loudest band near full length");
-  assert.ok(view.bars.shown[20] < 0.2, "40 dB under it: short");
+  assert.ok(view.bars.shown[3] > 0.5, "the loudest band: the full shape part (Amendment 4: the rest is the pulse)");
+  assert.ok(view.bars.shown[20] < 0.05, "40 dB under it: nothing");
   assert.ok(view.bars.peak[3] >= view.bars.shown[3]);
 });

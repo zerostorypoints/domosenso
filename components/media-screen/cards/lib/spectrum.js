@@ -183,9 +183,15 @@ export function wheelMap(D, hole, outer, gap) {
 // Amendment 4 ("bigger jumps"): 30 dB range, and 40 % of the length from the band's own level, so a
 // band that rises above its last 10 s jumps out even when it is not the loudest
 export const BARS_RANGE_DB = 30;        // the loudest band's 10 s top is full length, 30 dB under it nothing
-export const OWN_SHARE = 0.4;           // the share of the length that follows the band's own level
-export const RISE_MS = 20;              // a bar rises in about this long
-export const FALL_MS = 180;             // and falls in about this long
+// the owner on Amendment 3: "the bars do not move with the bass enough": most of the length is the pulse,
+// how far the band is above its own last ~0.6 s; a kick that lifts the bass 8 dB fills the bar, between
+// kicks it sinks to the shape's part (the 10 s scales are too slow to follow a beat)
+export const SHAPE_SHARE = 0.4;         // the length's part on the common scale (the spectrum's shape)
+export const PULSE_DB = 8;              // this far over the short average: the pulse part is full
+export const PULSE_BIAS_DB = 2;         // a steady band keeps a little pulse (2 of 8 dB)
+export const SLOW_MS = 600;             // the short average's time constant
+export const RISE_MS = 15;              // a bar rises in about this long
+export const FALL_MS = 120;             // and falls in about this long
 export const PEAK_HOLD_MS = 1200;       // a peak mark holds this long
 export const PEAK_FALL = 0.6;           // then falls this share of the full length a second
 export const STALE_MS = 300;            // no frame for this long: the bars fall to nothing
@@ -199,20 +205,27 @@ export class SpectrumBars {
     // a band louder than it was lately is bright, one that only holds is dim, as the grid's cells
     this.relTarget = new Float32Array(BANDS); this.rel = new Float32Array(BANDS);
     this.peak = new Float32Array(BANDS); this.peakAt = new Float64Array(BANDS).fill(-Infinity);
+    this.slow = new Float32Array(BANDS).fill(NaN); this.pulse = new Float32Array(BANDS);
     this.lastGrid = null; this.frameAt = -Infinity; this.at = null;
   }
   /** A frame ({grid, bands}) first seen at `now`; the same frame again is skipped. */
   feed(msg, now) {
     if (!msg?.bands || msg.bands.length < BANDS || msg.grid === this.lastGrid) return false;
+    const gap = Number.isFinite(this.frameAt) ? Math.min(1000, now - this.frameAt) : 0;
+    const k = 1 - Math.exp(-gap / SLOW_MS);
     this.lastGrid = msg.grid; this.frameAt = now;
     this.scale.add(msg.bands, now);
     const top = Math.max(...this.scale.top);
     for (let b = 0; b < BANDS; b++) {
       const db = msg.bands[b];
-      this.relTarget[b] = this.scale.level(b, db);
-      const common = !Number.isFinite(db) || db <= -127 ? 0
-        : Math.max(0, Math.min(1, (db - (top - BARS_RANGE_DB)) / BARS_RANGE_DB));
-      this.target[b] = common <= 0 ? 0 : (1 - OWN_SHARE) * common + OWN_SHARE * this.relTarget[b];
+      const silent = !Number.isFinite(db) || db <= -127;
+      if (!silent && Number.isNaN(this.slow[b])) this.slow[b] = db;
+      const pulse = silent ? 0 : Math.max(0, Math.min(1, (db - this.slow[b] + PULSE_BIAS_DB) / PULSE_DB));
+      if (!silent) this.slow[b] += k * (db - this.slow[b]);
+      this.pulse[b] = pulse;
+      this.relTarget[b] = Math.max(this.scale.level(b, db), pulse);
+      const common = silent ? 0 : Math.max(0, Math.min(1, (db - (top - BARS_RANGE_DB)) / BARS_RANGE_DB));
+      this.target[b] = common <= 0 ? 0 : SHAPE_SHARE * common + (1 - SHAPE_SHARE) * pulse;
     }
     return true;
   }
