@@ -2,6 +2,20 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.43.0 (2026-12-14): the awnings' wind message is a notice, not a row
+
+With `wind_sensor` set, the dashboard added a heading row ("Wind: awnings rolled in") above every
+ambient page and the controls while the sensor was on. The pages are laid out to fill the screen, so
+that row pushed the bottom of each page off it (64 px of the climate page's charts), and since 0.42.0
+it stood under the top zone's date as a second heading.
+
+In a home with the notices hub the row is gone. The awnings component raises `awnings.wind` from
+0.6.0, and the notices card shows it in the top zone and on the controls like any other notice. A home
+without the hub keeps the row as before.
+
+**To do in a home with the hub and `wind_sensor`:** update `awnings` to 0.6.0 together with this
+version. With an older awnings there is no wind message on the screen.
+
 ## 0.42.2 (2026-12-14): Turn off leaves the screen where it was
 
 A tap on **Turn off**, **+1 min**, the sound badge or the dimmed background of the timer alarm no

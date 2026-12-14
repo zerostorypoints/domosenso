@@ -36,7 +36,7 @@ def test_each_cover_is_one_shade_package_with_its_vars():
     assert sorted(shades) == ["shade_1", "shade_2"]
     one = shades["shade_1"]["files"][0]
     assert one["path"] == "components/awnings/esphome/shade.yaml"
-    assert shades["shade_1"]["ref"] == "awnings/0.5.0"
+    assert shades["shade_1"]["ref"] == "awnings/0.6.0"
     assert one["vars"] == {"shade_id": "1", "address": "0x1A0001", "open_duration": "30s",
                            "close_duration": "31s", "handsets": "{0xB0A001, 0xB0A004}", "wind_retract": "true"}
     assert shades["shade_2"]["files"][0]["vars"]["wind_retract"] == "false"
