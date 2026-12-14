@@ -18,7 +18,7 @@ import { genreTotals, genreShelf } from "./lib/genres.js";
 import { BEATS, OnsetRing, RhythmWatch, barPhase, beatAt, flashEvery, litTick, pickBoard, timed, trusted, gridCells, STEPS, BeatClock, easeCells, rhythmColour, bandColours } from "./lib/rhythm.js";
 import { moodColour } from "./lib/mood.js";
 import { SLOT, traceLayout, tracePath, auraCentre, clock } from "./lib/trace.js";
-import { SpectrumRing, SpectrumBars, QuietWatch, spectrumBoard, freePhase, wheelMap, radarFade, barTurn, barAlpha, grain, FREE_TURN_MS, BANDS, SECTORS, groupOf } from "./lib/spectrum.js";
+import { SpectrumRing, SpectrumBars, QuietWatch, spectrumBoard, freePhase, wheelMap, radarFade, barTurn, barAlpha, grain, BarPaint, barPaintMap, PAINT_SUB, PAINT_RAD, FREE_TURN_MS, BANDS, SECTORS, groupOf } from "./lib/spectrum.js";
 import { COLS, NOTES, NOTE_LO, ROWS, midiName, noteLabel, spokes } from "./lib/boomy.js";
 import { bandWidths } from "./lib/evening.js";
 import { hoursMinutes } from "./lib/today.js";
@@ -216,15 +216,14 @@ export function viewStyle(g) {
 .spectrum .spl { white-space: nowrap; }
 .spectrum .spl .v { display: inline-block; width: ${s(380)}px; text-align: right; font-size: ${s(200)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; color: var(--ink); }
 .spectrum .spl small { font-size: ${s(60)}px; color: var(--ink3); margin-left: ${s(14)}px; }
-.spectrum.rhythm .conf { margin-top: ${s(30)}px; }
 .spectrum.rhythm .conf b { background: var(--ink3); }
-.spectrum .scale { width: ${s(640)}px; display: flex; justify-content: space-between; margin-top: ${s(10)}px;
+.spectrum .scale { width: ${s(640)}px; display: flex; justify-content: space-between; margin-top: ${s(14)}px;
   font-size: ${s(26)}px; line-height: 1; color: var(--ink3); }
 .spectrum.empty .scale { display: none; }
-.spectrum.rhythm .bpm { margin-top: ${s(4)}px; }
-.spectrum.rhythm .bpm .v { line-height: 0.75; }
-.spectrum.rhythm .bpm .v { font-size: ${s(104)}px; letter-spacing: -0.02em; }
-.spectrum.rhythm .bpm small { font-size: ${s(44)}px; }
+.spectrum.rhythm .bpm { position: absolute; left: ${s(776)}px; top: ${s(588)}px; width: ${s(230)}px; }
+.spectrum.rhythm .bpm .v { width: ${s(130)}px; line-height: 0.8; }
+.spectrum.rhythm .bpm .v { font-size: ${s(64)}px; letter-spacing: -0.01em; }
+.spectrum.rhythm .bpm small { font-size: ${s(28)}px; margin-left: ${s(10)}px; }
 .spectrum.empty .bpm { display: none; }
 
 /* boomy notes (SPEC-088 §3): the Rhythm view's frame. Left the note the room boosts most and by how
@@ -910,7 +909,7 @@ export class SpectrumView extends RhythmView {
   constructor(deck) {
     super(deck, "spectrum");
     this.el.classList.add("rhythm");   // the Rhythm view's slots and type, shared
-    this.ring = new SpectrumRing(); this.bars = new SpectrumBars(); this.quietWatch = new QuietWatch();
+    this.ring = new SpectrumRing(); this.bars = new SpectrumBars(); this.paint = new BarPaint(); this.quietWatch = new QuietWatch();
     this.board = null; this.map = null; this.buf = null;
     // Amendment 2: the wheel is the radial spectrum (sketch A) by default; the card option
     // spectrum_wheel: paint keeps Amendment 1's painted spectrogram for comparison
@@ -923,7 +922,9 @@ export class SpectrumView extends RhythmView {
     const scale = document.createElement("div"); scale.className = "scale";
     scale.innerHTML = `<span>${LEVEL_LO_DB}</span><span>${(LEVEL_LO_DB + LEVEL_HI_DB) / 2}</span><span>${LEVEL_HI_DB}</span>`;
     this.$(".conf").after(scale);
-    scale.after(this.$(".bpm"));
+    // Amendment 6 (the owner: "more air on the left; the BPM right of the squares, between them and the
+    // wheel, smaller"): the tempo leaves the column for its own slot at the grid's foot
+    this.el.append(this.$(".bpm"));
     this.barIsLevel = true;
   }
   /** Too quiet to draw: the board's LAeq under 35 dB for 3 s (unknown: not quiet). */
@@ -958,64 +959,46 @@ export class SpectrumView extends RhythmView {
   }
   /** Amendment 2 (sketch A): 31 bars from a ring outwards, bass at the top going clockwise, each as long
    * as its band is loud, a peak mark past it that holds and falls; five frequencies named round it. */
+  /** Amendment 6: the bars as a mosaic of painted cells that fade (the painted wheel's look), the falling
+   * peak dashes of Amendment 2, five frequencies round it. */
   _paintBars() {
     const s = this.s, D = s(560), cv = this.$(".wheel");
     if (cv.width !== D) { cv.width = D; cv.height = D; }
     const x = cv.getContext?.("2d"); if (!x) return;
     const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
     const c = D / 2, r0 = s(112), L = s(114), W = s(22), outer = r0 + L + s(14);
-    const bands = this.bands ?? ["#c8560a", "#23864a", "#2a64b0"];
-    const BRISTLES = 5, bw = W / BRISTLES;
-    // Amendment 4 (brush): a bar is five bristles side by side, each a little longer or shorter than the
-    // bar and a little lighter or darker, so its end is ragged as a brush stroke's; no blocks, no gaps
-    const stroke = (ctx, b, len, alpha, seed, jitter) => {
-      if (len <= 0.005 || alpha <= 0.004) return;
-      const a = -Math.PI / 2 + barTurn(b) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
-      ctx.lineWidth = bw * 1.15;
-      for (let k = 0; k < BRISTLES; k++) {
-        const off = (k - (BRISTLES - 1) / 2) * bw, ox = -sa * off, oy = ca * off;
-        const g = grain(b, k, seed), l = Math.max(0, len * L * (1 + jitter * (g - 0.5)));
-        ctx.globalAlpha = alpha * (0.75 + 0.5 * grain(b, k + 11, seed));
-        ctx.beginPath(); ctx.moveTo(c + r0 * ca + ox, c + r0 * sa + oy); ctx.lineTo(c + (r0 + l) * ca + ox, c + (r0 + l) * sa + oy); ctx.stroke();
-      }
-    };
-    // the painted trail: every frame stamps the bars faintly with fresh bristle lengths on a layer that
-    // fades over about 1.2 s, so a falling bar leaves soft, uneven strokes behind its end
-    const now = this.now ?? 0, dt = this.trailAt === undefined ? 0 : Math.max(0, now - this.trailAt);
-    this.trailAt = now; this.frameNo = (this.frameNo ?? 0) + 1;
-    if (!this.trail && globalThis.OffscreenCanvas) this.trail = new OffscreenCanvas(D, D);
-    const tr = this.trail?.getContext("2d");
-    if (tr) {
-      if (this.trail.width !== D) { this.trail.width = D; this.trail.height = D; }
-      tr.globalCompositeOperation = "destination-out"; tr.globalAlpha = 1 - Math.exp(-dt / 1200);
-      tr.fillStyle = "#000"; tr.fillRect(0, 0, D, D);
-      tr.globalCompositeOperation = "source-over"; tr.lineCap = "round";
-      for (let b = 0; b < BANDS; b++) {
-        tr.strokeStyle = bands[groupOf(b)];
-        stroke(tr, b, this.bars.shown[b], 0.16 * barAlpha(this.bars.rel[b]), this.frameNo, 0.35);
-      }
+    const now = this.now ?? 0;
+    this.paint.update(this.bars, now);
+    if (!this.pmap || this.pmapD !== D) {
+      this.pmap = barPaintMap(D, r0, L); this.pmapD = D;
+      this.pbuf = typeof ImageData === "function" ? new ImageData(D, D) : null;
+      this.poff = globalThis.OffscreenCanvas ? new OffscreenCanvas(D, D) : null;
     }
+    const bandsHex = this.bands ?? ["#c8560a", "#23864a", "#2a64b0"], bands = bandsHex.map(rgbOf);
     x.clearRect(0, 0, D, D);
-    // the frame: the inner ring and the outer circle, faint
-    x.strokeStyle = col("--ink3"); x.lineWidth = s(2); x.globalAlpha = 0.3;
-    for (const r of [r0 - s(2), outer]) { x.beginPath(); x.arc(c, c, r, 0, Math.PI * 2); x.stroke(); }
-    // the tracks, so an empty band still has its place
-    x.lineCap = "butt";
-    for (let b = 0; b < BANDS; b++) { x.strokeStyle = bands[groupOf(b)]; stroke(x, b, 1, 0.06, 1, 0); }
-    if (this.trail) { x.globalAlpha = 1; x.drawImage(this.trail, 0, 0); }
-    // the bars now: strength by the band's own level (the grid's rule), bristles that change every 4 frames
-    x.lineCap = "round";
-    const seed = 1000 + (this.frameNo >> 2);
-    for (let b = 0; b < BANDS; b++) {
-      x.strokeStyle = bands[groupOf(b)];
-      const a = barAlpha(this.bars.rel[b]);
-      stroke(x, b, this.bars.shown[b], a, seed, 0.14);
-      const p = this.bars.peak[b];
-      if (p > 0.02) {
-        const turn = barTurn(b), [px, py] = [(r) => c + r * Math.cos(-Math.PI / 2 + turn * Math.PI * 2), (r) => c + r * Math.sin(-Math.PI / 2 + turn * Math.PI * 2)];
-        x.globalAlpha = 0.6 * a; x.lineWidth = W * 0.8;
-        x.beginPath(); x.moveTo(px(r0 + p * L + s(6)), py(r0 + p * L + s(6))); x.lineTo(px(r0 + p * L + s(9)), py(r0 + p * L + s(9))); x.stroke();
+    if (this.pbuf && this.poff) {
+      const px = this.pbuf.data, map = this.pmap, cells = this.paint.cells, g = this.paint.grain, per = PAINT_SUB * PAINT_RAD;
+      for (let i = 0, n = map.length; i < n; i++) {
+        const k = map[i], o = i * 4;
+        if (k < 0) { px[o + 3] = 0; continue; }
+        const c3 = bands[groupOf((k / per) | 0)];
+        px[o] = c3[0]; px[o + 1] = c3[1]; px[o + 2] = c3[2];
+        px[o + 3] = Math.round(255 * (0.06 + 0.94 * cells[k] * g[k]));
       }
+      this.poff.getContext("2d").putImageData(this.pbuf, 0, 0);
+      x.globalAlpha = 1; x.drawImage(this.poff, 0, 0);
+    }
+    // the frame: the outer circle, faint
+    x.strokeStyle = col("--ink3"); x.lineWidth = s(2); x.globalAlpha = 0.3;
+    x.beginPath(); x.arc(c, c, outer, 0, Math.PI * 2); x.stroke();
+    // the peak dashes (Amendment 2, the owner liked them falling): hold, then fall
+    x.lineCap = "butt"; x.lineWidth = W * 0.76; x.globalAlpha = 1;
+    for (let b = 0; b < BANDS; b++) {
+      const p = this.bars.peak[b]; if (p <= 0.02) continue;
+      const a = -Math.PI / 2 + barTurn(b) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      x.strokeStyle = bandsHex[groupOf(b)];
+      x.beginPath(); x.moveTo(c + (r0 + p * L + s(4)) * ca, c + (r0 + p * L + s(4)) * sa);
+      x.lineTo(c + (r0 + p * L + s(10)) * ca, c + (r0 + p * L + s(10)) * sa); x.stroke();
     }
     // five frequencies, small, outside the bars: 63 Hz, 250 Hz, 1 kHz, 4 kHz, 16 kHz (bands 5, 11, 17, 23, 29)
     x.globalAlpha = 1; x.fillStyle = col("--ink3"); x.font = `${s(24)}px ${cs.fontFamily || "sans-serif"}`;

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   BANDS, SECTORS, HOP_MS, WINDOW_MS, RANGE_DB, FREE_TURN_MS, groupOf, BandScale, SpectrumRing, freePhase,
-  spectrumBoard, laeqOf, QuietWatch, wheelMap, radarFade, RADAR_FLOOR, SpectrumBars, barTurn, barAlpha, grain, BARS_RANGE_DB, SHAPE_SHARE, PULSE_BIAS_DB, PULSE_DB, PEAK_HOLD_MS,
+  spectrumBoard, laeqOf, QuietWatch, wheelMap, radarFade, RADAR_FLOOR, SpectrumBars, barTurn, barAlpha, grain, BarPaint, barPaintMap, PAINT_SUB, PAINT_RAD, PAINT_FADE_MS, BARS_RANGE_DB, SHAPE_SHARE, PULSE_BIAS_DB, PULSE_DB, PEAK_HOLD_MS,
 } from "./spectrum.js";
 
 const flat = (db) => new Float32Array(BANDS).fill(db);
@@ -189,4 +189,28 @@ test("Amendment 4: the bars beat with the bass: a kick 8 dB over the last 0.6 s 
   assert.ok(bars.shown[2] > 0.95, `the kick fills the bar within 60 ms (${bars.shown[2]})`);
   bars.feed({ grid: 99998, bands: db }, t + 333); bars.step(t + 333); bars.step(t + 600);
   assert.ok(bars.shown[2] < between + 0.05, `and it sinks before the next beat (${bars.shown[2]})`);
+});
+
+test("Amendment 6: painted cells light up to the bar's length at its strength and fade above it", () => {
+  const paint = new BarPaint(), bars = { shown: new Float32Array(BANDS), rel: new Float32Array(BANDS) };
+  bars.shown[4] = 1; bars.rel[4] = 1;
+  paint.update(bars, 0);
+  const cell = (b, j, r) => paint.cells[(b * PAINT_SUB + j) * PAINT_RAD + r];
+  assert.equal(cell(4, 1, PAINT_RAD - 1), 1, "the whole bar lit");
+  assert.equal(cell(5, 1, 0), 0, "the next bar silent");
+  bars.shown[4] = 0.5; paint.update(bars, PAINT_FADE_MS);
+  assert.equal(cell(4, 0, 2), 1, "under the bar: still lit");
+  assert.ok(Math.abs(cell(4, 0, PAINT_RAD - 1) - Math.exp(-1)) < 1e-6, "above it: fading");
+  assert.ok(paint.grain.every((g) => g >= 0.72 && g <= 1));
+});
+
+test("Amendment 6: the painted map: cells inside the ring, gaps between bars, bass at the top", () => {
+  const D = 200, map = barPaintMap(D, 40, 50);
+  const at = (x, y) => map[y * D + x];
+  assert.equal(at(100, 100), -1, "the hole");
+  const a = -Math.PI / 2 + barTurn(0) * Math.PI * 2, r = 40 + 30;
+  const top = at(Math.floor(100 + r * Math.cos(a)), Math.floor(100 + r * Math.sin(a)));
+  assert.ok(top >= 0 && Math.floor(top / (PAINT_SUB * PAINT_RAD)) === 0, "at the first bar's angle, near the top: band 0");
+  assert.equal(at(100, 100 - 40 - 30), -1, "straight up: the gap between the last and the first bar");
+  assert.ok(map.some((k) => k >= 0 && Math.floor(k / (PAINT_SUB * PAINT_RAD)) === 30));
 });

@@ -258,3 +258,56 @@ export function grain(b, k, n) {
 
 /** The angle of band b's bar, in turns from the top, clockwise: bass first. */
 export const barTurn = (b) => (b + 0.5) / BANDS;
+
+// ---- Amendment 6: the bars painted as the spectrogram wheel was ----------------------------------------
+// The owner: the brush bars are "not the effect the wheel had". The painted wheel's look was a mosaic of
+// small cells, each with its own alpha, that keep what the sound painted and fade. Here each bar is
+// SUB columns × RAD rings of cells: the bar's current length lights its cells at its strength, a cell
+// above it keeps its last value and fades, so a falling bar leaves a fading mosaic behind it; a fixed
+// grain per cell gives the uneven, painted surface.
+
+export const PAINT_SUB = 3;             // cell columns across a bar
+export const PAINT_RAD = 16;            // cell rings along a bar
+export const PAINT_FADE_MS = 900;       // a painted cell fades to a third in this long
+
+export class BarPaint {
+  constructor(sub = PAINT_SUB, rad = PAINT_RAD) {
+    this.sub = sub; this.rad = rad;
+    this.cells = new Float32Array(BANDS * sub * rad);
+    this.grain = Float32Array.from(this.cells, (_, i) => 0.72 + 0.28 * grain(i % BANDS, (i / BANDS) | 0, 3));
+    this.at = null;
+  }
+  /** Fade the cells by the time since the last call, then paint every bar's length at its strength. */
+  update(bars, now) {
+    const dt = this.at === null ? 0 : Math.max(0, Math.min(1000, now - this.at)); this.at = now;
+    const keep = Math.exp(-dt / PAINT_FADE_MS), { sub, rad, cells } = this;
+    for (let i = 0; i < cells.length; i++) cells[i] *= keep;
+    for (let b = 0; b < BANDS; b++) {
+      const lit = Math.round(Math.max(0, Math.min(1, bars.shown[b])) * rad), a = barAlpha(bars.rel[b]);
+      if (bars.shown[b] <= 0.005) continue;
+      for (let j = 0; j < sub; j++) for (let r = 0; r < lit; r++) {
+        const k = (b * sub + j) * rad + r;
+        if (cells[k] < a) cells[k] = a;
+      }
+    }
+    return this;
+  }
+}
+
+/** The pixel → cell lookup of the painted bars (-1: no cell): bar b spans its 1/31 of the turn less a
+ * gap, split into `sub` columns; from radius r0 for L in `rad` rings with a 1 px gap between rings. */
+export function barPaintMap(D, r0, L, sub = PAINT_SUB, rad = PAINT_RAD, gapShare = 0.24) {
+  const map = new Int16Array(D * D).fill(-1), c = D / 2, ring = L / rad;
+  for (let y = 0; y < D; y++) for (let x = 0; x < D; x++) {
+    const dx = x + 0.5 - c, dy = y + 0.5 - c, r = Math.hypot(dx, dy) - r0;
+    if (r < 0 || r >= L) continue;
+    const ri = Math.floor(r / ring);
+    if (r - ri * ring > ring - 1) continue;                    // the gap between rings
+    const turn = ((Math.atan2(dy, dx) + Math.PI / 2) / (2 * Math.PI) % 1 + 1) % 1;
+    const pos = turn * BANDS, b = Math.floor(pos) % BANDS, f = pos - Math.floor(pos);
+    if (f < gapShare / 2 || f >= 1 - gapShare / 2) continue;  // the gap between bars
+    const j = Math.min(sub - 1, Math.floor((f - gapShare / 2) / (1 - gapShare) * sub));
+    map[y * D + x] = (b * sub + j) * rad + ri;
+  }
+  return map;
+}

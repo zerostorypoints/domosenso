@@ -347,3 +347,26 @@ the bias; a kick 8 dB over the short average fills the bar within 60 ms and it s
 
 Tests: the scale's three numbers in the left column's order; `audioSensorMacs` takes the
 audio-sensor devices' MACs, lower case, and skips other models and devices without a MAC.
+
+## Amendment 6 (2026-12-14): painted bars, the falling dashes back, the tempo beside the grid
+
+**Source:** the owner on Amendment 5: "the reactivity is good; the brush is not that bad but still not
+the effect the wheel had; from the earlier version I liked the falling dashes. The BPM may overlap
+the visualisation, but now the texts run together: more air on the left, or put the BPM right of
+the squares, between them and the wheel, smaller."
+
+- **Painted bars:** each bar is 3 columns × 16 rings of cells (1 px gaps between rings, 24 % of a
+  bar's angle as the gap between bars), drawn through a pixel → cell lookup as the painted wheel
+  was. A bar lights its cells up to its length at its strength (`0.25 + 0.75 v`); every cell fades
+  to a third in 900 ms, so a falling bar leaves a fading mosaic; a fixed grain per cell (72–100 %)
+  and a 6 % floor (the track) give the painted surface. The bristles and the trail of Amendment 4
+  are gone.
+- **Peaks:** the dashes of Amendment 2 again: 6 px, full strength, square ends, hold 1.2 s, then
+  fall.
+- **Layout:** the tempo leaves the left column: 64 px number with "BPM" at 28 px, its foot on the
+  grid's foot, right of the grid (x 776), between it and the wheel. The left column keeps the level,
+  its bar and its scale, with Rhythm's spacing.
+
+Tests: cells light to the bar's length and fade above it (e⁻¹ after 900 ms); the map's hole, the
+gap at the top between the last and the first bar, band 0 at the first bar's angle; the view's
+skeleton puts the tempo after the grid.
