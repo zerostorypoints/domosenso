@@ -4,6 +4,9 @@
 
 export const PALETTES = {
   relief: { ground: "#0D0F10", mid: "#3B4648", light: "#EDE3CC", accent: "#E07A3F" },
+  // Relief on a light page (the owner, 2026-12-14: a black plan on a light screen does not fit): a light
+  // warm ground just under the page, hillshade towards ink, a deeper accent that reads on light.
+  reliefLight: { ground: "#E8E2D6", mid: "#C4BCAD", light: "#5E574C", accent: "#D2581E" },
   water: { deep: "#03161b", light: "#c9fff4", accent: "#f0c27a" },
   wind: { ground: "#0e1116", streak: "#e2e8ee", accent: "#E07A3F" },
 };

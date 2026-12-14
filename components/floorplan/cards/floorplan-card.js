@@ -1521,6 +1521,11 @@ ${STYLE}
     return !!this._hass?.themes?.darkMode;
   }
 
+  // Relief's palette: dark on a dark page, light on a light one (the media screen's Light/Dark wins).
+  get _reliefPalette() {
+    return this._dark ? PALETTES.relief : PALETTES.reliefLight;
+  }
+
   get _wifiOn() {
     return this._config.wifi !== false;
   }
@@ -3336,7 +3341,7 @@ ${STYLE}
     } else if (st.look === "water" && this._modesWater(ctx, raster, rect, now)) {
       // drawn
     } else {
-      paintRelief(ctx, raster, PALETTES.relief, raster.glow, rect);
+      paintRelief(ctx, raster, this._reliefPalette, raster.glow, rect);
       if (st.wave?.fronts.length) this._modesFronts(ctx, room, st, { s, ox, oy, dpr });
     }
     ctx.restore();
@@ -3352,7 +3357,7 @@ ${STYLE}
       if (on > 0) {
         ctx.save();
         ctx.globalAlpha = Math.min(1, on * 1.5);
-        ctx.fillStyle = PALETTES.relief.accent;
+        ctx.fillStyle = this._reliefPalette.accent;
         ctx.fill();
         ctx.restore();
       }
@@ -3367,7 +3372,7 @@ ${STYLE}
   _modesFronts(ctx, room, st, { s, ox, oy, dpr }) {
     ctx.save();
     ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (ox - this._view.x * s), dpr * (oy - this._view.y * s));
-    ctx.strokeStyle = PALETTES.relief.accent;
+    ctx.strokeStyle = this._reliefPalette.accent;
     ctx.lineCap = "round";
     for (const { r, alpha } of st.wave.fronts) {
       for (const [pts, a, w] of [[room.sources, alpha * 0.7, 0.05], [st.images ?? [], alpha * 0.3, 0.035]]) {
@@ -3389,7 +3394,7 @@ ${STYLE}
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 0.75;
-    ctx.fillStyle = PALETTES.relief.accent;
+    ctx.fillStyle = this._reliefPalette.accent;
     ctx.font = `${Math.round(24 * dpr)}px system-ui, sans-serif`;
     ctx.textBaseline = "top";
     ctx.fillText(t(this._hass, "card.floorplan.maps.modes_slow", { n: SLOW }), dpr * (ox + (x - this._view.x) * s), dpr * (oy + (y - this._view.y) * s) + 10 * dpr);

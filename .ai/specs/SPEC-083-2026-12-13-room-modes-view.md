@@ -146,6 +146,10 @@ second; with reduced motion `relief` is drawn at most once a second and the othe
     lead's own level, 0 at 35 dB and full at 75 dB (smoothstep; 50–85 and 40–80 were too dark), because the amplitudes follow a
     running reference and are full in a quiet room too. A hit's ringing adds at most 0.3 over the
     glow instead of lighting the whole room.
+  - **Light and dark** (the owner, 2026-12-14: a black plan on a light screen does not fit): relief
+    takes the page's mode (a host's Light/Dark wins over the theme's). On a light page the ground is a
+    light warm grey just under the page, the hillshade leans towards ink and the accent is a deeper
+    orange (#D2581E), so the level map, the rings and the boards read on light. Dark is unchanged.
   - **Then the room rings:** after the front, the lead's level map brightens by the hit's strength and
     fades over the lead's decay (T60: −60 dB). The decay is measured where a board measured it
     (type 3, the reverberation sensors), estimated otherwise. It runs in real time.

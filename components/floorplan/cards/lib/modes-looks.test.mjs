@@ -245,6 +245,7 @@ test("water: false without WebGL, shader sources exist, the idle swell is at mos
 test("PALETTES are the plan's", () => {
   assert.deepEqual(PALETTES, {
     relief: { ground: "#0D0F10", mid: "#3B4648", light: "#EDE3CC", accent: "#E07A3F" },
+    reliefLight: { ground: "#E8E2D6", mid: "#C4BCAD", light: "#5E574C", accent: "#D2581E" },
     water: { deep: "#03161b", light: "#c9fff4", accent: "#f0c27a" },
     wind: { ground: "#0e1116", streak: "#e2e8ee", accent: "#E07A3F" },
   });
@@ -544,4 +545,10 @@ test("the level is worked out again every 0.25 s; the glow every frame; a new le
   assert.ok(differ > 0 && between / differ > 0.9, `${between}/${differ} between the old and the new lead at 0.3 s`);
   const done = run(0.01, 0.6, other, 1).places[0].map;
   for (let i = 0; i < done.length; i += 97) assert.ok(Math.abs(done[i] - target[i]) < 1e-5);
+});
+
+test("reliefLight: a light ground under a light page, and an accent that reads on it", () => {
+  const ramp = reliefRamp(PALETTES.reliefLight);
+  assert.ok(lum(...ramp(0)) > 200, "the quiet room is light, not black");
+  assert.ok(lum(...hexRgb(PALETTES.reliefLight.accent)) < lum(...ramp(0)) - 60, "the accent stands out from the ground");
 });
