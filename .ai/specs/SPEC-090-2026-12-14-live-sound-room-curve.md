@@ -1,6 +1,6 @@
 # SPEC-090: live-sound analysis, the room's bass curve between boards, from the music; a Room curve view
 
-- **Status:** draft 2026-12-14
+- **Status:** approved 2026-12-14 (the owner, in session: the straight semitone axis)
 - **Source:** the owner's picks of 2026-12-14 (the room-music ideas, P2 "the room's response between
   boards, from the music": yes; order 4 after tempo, boomy notes and the track landscape; the owner
   chose it next, in session, on 2026-12-14). Builds on SPEC-082 (type-2 frames on one TSF time line),
@@ -219,6 +219,5 @@ None. The change tells people nothing through the notices hub.
   - the phase stability between two boards since the ESP-NOW path (2026-12-14), checked with a
     steady 50 Hz tone for 60 s: the phase difference should drift under 5°;
   - whether "most bass" picks the board nearest the speakers.
-- **The view's axis:** a straight semitone axis (as sketched), or a circle like Boomy notes' wheel.
-  The sketch above uses the straight axis, because a curve reads more easily than a ring. Which does
-  the owner want?
+- **The view's axis:** decided by the owner on 2026-12-14: the straight semitone axis, as
+  sketched.
