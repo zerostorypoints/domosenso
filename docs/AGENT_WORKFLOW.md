@@ -205,8 +205,8 @@ write access, an authorised upstream maintainer enables it. Opening a task PR st
 task-scoped authorisation. The default applies to newly opened PRs.
 
 After independent agent review and local checks, verify the reviewer request and run
-`gh pr merge <number> --auto --squash --match-head-commit <reviewed-head>`. Use `--merge`
-when an integration PR needs its child history. Verify that GitHub reports auto-merge enabled
+`gh pr merge <number> --auto --match-head-commit <reviewed-head>`: on `main` this adds the pull
+request to the merge queue once its requirements are met, and the queue sets the merge method. Verify that GitHub reports auto-merge enabled
 or that it merged the approved revision. If GitHub disables auto-merge after a new push,
 refresh the review evidence before re-enabling it.
 

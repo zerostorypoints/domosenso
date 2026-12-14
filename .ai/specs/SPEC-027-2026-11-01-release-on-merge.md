@@ -206,3 +206,44 @@ still enforced at merge time.
    the verifier matches its entire tree and the PR is merged by the App. Verify a
    regular PR still reports a required review. The normal main push runs the website
    and Search engines workflows.
+
+## Amendment 4 (2026-12-14): a merge queue on main
+
+Main required a branch that is up to date, `framework` takes about 25 minutes, and every release
+merges a website publication. Each merge therefore sent every other open pull request back to
+update its branch and wait for both checks again. A merge queue gives the same guarantee, a pull
+request tested on the main it will merge into, without the author updating the branch: GitHub
+builds each entry on top of main and of the entries ahead of it and merges it when `framework` and
+`website` pass there.
+
+- `check.yml` and `website.yml` also run on `merge_group`. The release preflight stays a pull
+  request step: a merge group names no base branch, and the pull request already ran it.
+- The queue is a separate main-only ruleset with one `merge_queue` rule and no bypass actor. The
+  release App keeps its one exception, the approval, and waits in the queue like any other entry.
+- The queue merges with a merge commit, the one method that keeps an integration pull request's
+  child commits and a publication's verified commits. `docs/TEAM_WORKFLOW.md`'s preference for
+  squash no longer applies to main.
+- The merge job asks for the asynchronous merge of the verified head (`merge-async` with its `sha`)
+  and succeeds when the pull request is merged or holds a queue entry at that head. What reaches
+  main is then the verified head on top of the entries ahead of it, no longer the exact tree the
+  verifier compared; `website` checks the export on that merge group, as it does on every push.
+- The verifier's update of a stale publication head stays. With the queue it costs one more pair
+  of checks; whether to drop it is left until the queue has carried a few releases.
+
+### Activation
+
+1. Merge this change, so both required checks answer `merge_group` on main.
+2. An administrator adds the ruleset: target `refs/heads/main`, enforcement active, no bypass
+   actors, rule `merge_queue` with `merge_method: MERGE`, `grouping_strategy: ALLGREEN`,
+   `max_entries_to_build: 5`, `min_entries_to_merge: 1`, `max_entries_to_merge: 5`,
+   `min_entries_to_merge_wait_minutes: 1`, `check_response_timeout_minutes: 60`.
+3. On the first ordinary pull request verify that it enters the queue behind main without an
+   update, that both checks run on the merge group and that it merges. If GitHub still asks for an
+   update, turn off "require branches to be up to date" in the classic protection: the queue
+   replaces it.
+4. On the first release verify that the App's request puts the publication in the queue and that
+   it merges. GitHub does not document which permissions the request needs; if it is refused, the
+   publication stays open for a maintainer to queue, and the App's permissions are reviewed.
+
+To turn the queue off, disable the ruleset; nothing else depends on it.
+
