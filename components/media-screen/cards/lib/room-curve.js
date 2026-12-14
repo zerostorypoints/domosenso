@@ -154,9 +154,17 @@ export function boardNames(hass, macs, given = new Map()) {
   const byMac = new Map();
   for (const device of Object.values(hass?.devices ?? {})) {
     const entry = (device?.connections ?? []).find((c) => Array.isArray(c) && c[0] === "mac" && c[1]);
-    if (entry) byMac.set(String(entry[1]).toLowerCase(), device.name_by_user || device.name || null);
+    if (!entry) continue;
+    // Several devices may carry one MAC (the board's own, and a router's or a tracker's with its host
+    // name): the user's name wins, then a name with spaces (a person's words), then a host name.
+    const mac = String(entry[1]).toLowerCase();
+    const name = device.name_by_user || device.name || null;
+    const rank = (n, user) => (user ? 2 : n && /\s/.test(n) ? 1 : 0);
+    const old = byMac.get(mac);
+    const r = rank(name, !!device.name_by_user);
+    if (name && (!old || r > old.rank)) byMac.set(mac, { name, rank: r });
   }
-  const raw = macs.map((m) => byMac.get(m) || given.get(m) || null);
+  const raw = macs.map((m) => byMac.get(m)?.name || given.get(m) || null);
   const named = raw.filter(Boolean);
   let cut = 0;
   if (named.length > 1) {

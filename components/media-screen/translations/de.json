@@ -132,6 +132,7 @@
         "no_analysis": "Keine Analyse vom Bildschirm-Host",
         "boomy_listening": "Ich höre auf den Bass",
         "one_board": "Ein Mikrofon: Dröhnende Töne zeigt seinen Raum",
+        "room_curve_unclear": "Ich höre zu: der Bass ist noch nicht klar genug",
         "room_curve_listening": "Ich höre zu: {n} von {of} Minuten"
       },
       "boomy": {

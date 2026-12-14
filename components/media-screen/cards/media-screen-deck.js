@@ -478,6 +478,8 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     this._ctx.roomCurveSource = !!this._views.room_curve;
     this._ctx.roomCurveState = roomCurve.data.state;
     this._ctx.roomCurve = roomCurve.data.state === "ready";
+    this._ctx.roomCurveMinutes = Math.floor(roomCurve.data.minutes ?? 0);
+    this._ctx.roomCurveNeeded = roomCurve.data.needed ?? 10;
     // the empty state's numbers: "Listening: {n} of {of} minutes"
     this._ctx.whyVars = { n: Math.floor(roomCurve.data.minutes ?? 0), of: roomCurve.data.needed ?? 10 };
     if (tr.playing) this._views.lyrics.load(tr);

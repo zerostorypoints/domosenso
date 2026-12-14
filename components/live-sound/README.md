@@ -126,8 +126,7 @@ ratio is how the bass at each board differs from the bass at the reference, and 
 which notes to trust. The music is the test signal; no sweep is played. Two horizons: `now` forgets
 with a 10-minute time constant, `long` keeps all music and is stored (`room_curve.json`). It is served
 under `room_curve` on `/analysis`, exposed as `sensor.live_sound_room_curve` (the minutes of music; the
-curves, per note A0-B3, in attributes). A board's curve is ready after 10 minutes of music with half
-its notes at a coherence of 0.6. On 3 minutes of real music the phases between four boards held to
+curves, per note A0-B3, in attributes). A board's curve is ready after 10 minutes of music with 8 of its notes at a coherence of 0.6. On 3 minutes of real music the phases between four boards held to
 2-5°, and about half the bins reached 0.6. With one board the state is `one_board`: Boomy notes is the
 one-microphone answer.
 

@@ -199,3 +199,20 @@ def test_attributes_stay_small_with_many_boards():
     res = rc.results(0.0)
     assert len(res["boards"]) == room_curve.MAX_BOARDS
     assert len(json.dumps(res)) < 16_000
+
+
+def test_ready_needs_eight_coherent_notes_not_half():
+    """Amendment 1: in a real room a third of the notes reach 0.6; eight of them make a curve."""
+    rng = np.random.default_rng(10)
+    clock = Clock()
+    rc = RoomCurve(FakeTempo(), reference=REF, wall=clock)
+    h = np.ones(BINS, complex)
+    clean = (HZ >= 40) & (HZ <= 70)                        # about 9 notes heard cleanly, the rest buried
+    play(rc, clock, rng, 900, {SOFA: h})
+    b = rc.boards[SOFA]
+    # replace the noise-buried result with a mix: coherent only in the clean band
+    b.long.s_bb = np.where(clean, b.long.s_bb, b.long.s_bb * 50)
+    b.now.s_bb = np.where(clean, b.now.s_bb, b.now.s_bb * 50)
+    (res,) = rc.results(0.0)["boards"]
+    good = sum(1 for g in res["coherence"] if g is not None and g >= 0.6)
+    assert 8 <= good < 20 and res["ready"]

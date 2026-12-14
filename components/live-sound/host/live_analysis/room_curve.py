@@ -29,7 +29,9 @@ MAX_HZ = 300.0                          # type 2 ends here (SPEC-082 Amendment 3
 NOW_TAU_S = 600.0                       # the `now` horizon: a 10-minute time constant
 LONG_AFTER_MIN = 30.0                   # the view shows `long` once it holds this much music
 READY_MIN = 10.0                        # a board's curve is ready after this much music ...
-READY_COHERENT = 0.6                    # ... with half of its notes at least this coherent
+READY_COHERENT = 0.6                    # ... with this many notes at least this coherent: in a real room
+READY_NOTES = 8                         # (2026-12-14, 4 boards, 12 minutes) 12-16 of 39 notes reach 0.6
+                                        # and more music does not raise that, it only firms it up
 TRUST = 0.8                             # a note this coherent is trusted (the peak, the delay)
 DELAY_LO_HZ, DELAY_HI_HZ, DELAY_MIN_BINS = 40.0, 200.0, 8
 REFERENCE_AFTER_S = 60.0                # without an input, pick the reference after this much music
@@ -217,8 +219,7 @@ class RoomCurve:
             s = b.long if horizon == "long" else b.now
             c = s.curve()
             known = [g for g in c["coherence"] if g is not None]
-            ready = (b.long.minutes >= READY_MIN and bool(known)
-                     and sum(g >= READY_COHERENT for g in known) >= len(known) / 2)
+            ready = b.long.minutes >= READY_MIN and sum(g >= READY_COHERENT for g in known) >= READY_NOTES
             out.append({"mac": mac, **c, "ready": ready, "minutes": round(b.long.minutes, 1),
                         "peak": _peak(c["db"], c["coherence"])})
         if not self.seen:

@@ -51,6 +51,8 @@ export function emptyReason(view, ctx) {
       // SPEC-090: the room's curve over many minutes of music, not the track's: it stays with nothing
       // playing and does not need the live feed (it reads the sensor); only the analysis' state empties it
       if (ctx.roomCurveState === 'ready') return null;
+      // past the minutes needed and still listening: the music has not yet made the bass clear enough
+      if (ctx.roomCurveState === 'listening' && ctx.roomCurveMinutes >= ctx.roomCurveNeeded) return 'room_curve_unclear';
       return { one_board: 'one_board', listening: 'room_curve_listening' }[ctx.roomCurveState] ?? 'no_analysis';
     case 'rhythm':
       if (!ctx.feedLive) return 'no_feed';

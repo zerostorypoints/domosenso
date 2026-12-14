@@ -103,3 +103,13 @@ test("boardNames: Home Assistant's device names by MAC, the shared words cut; th
   assert.deepEqual([...none.values()], ["Shelf", "ee:14"]);
   assert.deepEqual([...boardNames(hass, [SOFA]).values()], ["Audio sensor Sofa"], "one name: nothing to cut");
 });
+
+test("boardNames: a MAC on several devices (a router's host name too) takes the board's own name (SPEC-090 Amendment 1)", () => {
+  const hass = { devices: {
+    r1: { name: "audio-sensor-sofa", connections: [["mac", SOFA]] },
+    d1: { name: "Audio sensor Living room · sofa", connections: [["mac", SOFA]] },
+    d2: { name: "Audio sensor Living room · desk", connections: [["mac", DESK]] },
+    r2: { name: "audio-sensor-desk", connections: [["mac", DESK]] },
+  } };
+  assert.deepEqual([...boardNames(hass, [SOFA, DESK]).values()], ["sofa", "desk"]);
+});

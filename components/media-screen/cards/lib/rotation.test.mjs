@@ -147,6 +147,9 @@ test('Room curve (SPEC-090): right after Boomy notes; offered with its sensor; a
   assert.equal(emptyReason('room_curve', { roomCurveState: 'ready', playing: true, feedLive: false }), null, 'no feed: the sensor is enough');
   assert.equal(emptyReason('room_curve', { roomCurveState: 'one_board' }), 'one_board');
   assert.equal(emptyReason('room_curve', { roomCurveState: 'listening', playing: true }), 'room_curve_listening');
+  assert.equal(emptyReason('room_curve', { roomCurveState: 'listening', roomCurveMinutes: 4, roomCurveNeeded: 10 }), 'room_curve_listening');
+  assert.equal(emptyReason('room_curve', { roomCurveState: 'listening', roomCurveMinutes: 11, roomCurveNeeded: 10 }), 'room_curve_unclear',
+    'past the minutes: not "11 of 10 minutes" (SPEC-090 Amendment 1)');
   assert.equal(emptyReason('room_curve', { roomCurveState: 'none' }), 'no_analysis');
   assert.equal(emptyReason('room_curve', {}), 'no_analysis', 'no sensor reading');
   assert.ok(idleRotation({ rotation: false, chosen: 'now_playing', playing: false, available: ['now_playing', 'room_curve', 'listening'] }).available.includes('room_curve'), 'in the idle round');

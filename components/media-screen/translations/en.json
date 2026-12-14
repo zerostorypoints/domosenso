@@ -132,6 +132,7 @@
         "no_analysis": "No analysis from the screen host",
         "boomy_listening": "Listening for the bass",
         "one_board": "One microphone: Boomy notes shows its room",
+        "room_curve_unclear": "Listening: the bass is not clear enough yet",
         "room_curve_listening": "Listening: {n} of {of} minutes"
       },
       "boomy": {

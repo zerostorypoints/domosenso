@@ -246,3 +246,16 @@ Until a board's curve is ready, the view shows no measurement at all. The number
 since a curve from a few minutes of music is not a measurement yet. The line says why: "Listening:
 n of 10 minutes", "One microphone: Boomy notes shows its room", or "No analysis from the screen
 host". Every slot keeps its place through all states.
+
+### Amendment 1 (2026-12-14, after the first evening on the owner's screen)
+
+- **Ready:** 10 minutes of music and **8 notes** at γ² ≥ 0.6, not half of them. In the owner's room
+  after 12 minutes, 12-16 of 39 notes reached 0.6 (median 0.45-0.49). More music does not raise a
+  coherence, it only makes the estimate firmer, so "half" would never have been met. The view already
+  draws the less coherent notes faint and leaves out those under 0.3.
+- **Past the minutes, still listening:** the line says "Listening: the bass is not clear enough yet"
+  instead of "11 of 10 minutes".
+- **Board names:** a MAC may belong to several Home Assistant devices (the board's own, and a router's
+  with the host name). The user's name wins, then a name with spaces, then a host name.
+- **After a deploy, reload the screen:** the kiosk kept the old card code until it was reloaded, so
+  the Room curve chosen in the settings showed Now playing.

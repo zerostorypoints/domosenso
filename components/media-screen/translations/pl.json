@@ -132,6 +132,7 @@
         "no_analysis": "Brak analizy z hosta ekranu",
         "boomy_listening": "Słucham basu",
         "one_board": "Jeden mikrofon: Dudniące nuty pokazują jego pokój",
+        "room_curve_unclear": "Słucham: bas jeszcze nie jest dość wyraźny",
         "room_curve_listening": "Słucham: {n} z {of} minut"
       },
       "boomy": {
