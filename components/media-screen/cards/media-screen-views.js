@@ -216,7 +216,11 @@ export function viewStyle(g) {
 .spectrum .spl { white-space: nowrap; }
 .spectrum .spl .v { display: inline-block; width: ${s(380)}px; text-align: right; font-size: ${s(200)}px; font-weight: 500; line-height: 0.8; letter-spacing: -0.03em; color: var(--ink); }
 .spectrum .spl small { font-size: ${s(60)}px; color: var(--ink3); margin-left: ${s(14)}px; }
-.spectrum.rhythm .bpm { margin-top: ${s(44)}px; }
+.spectrum.rhythm .conf b { background: var(--ink3); }
+.spectrum .scale { width: ${s(640)}px; display: flex; justify-content: space-between; margin-top: ${s(10)}px;
+  font-size: ${s(26)}px; line-height: 1; color: var(--ink3); }
+.spectrum.empty .scale { display: none; }
+.spectrum.rhythm .bpm { margin-top: ${s(30)}px; }
 .spectrum.rhythm .bpm .v { font-size: ${s(104)}px; letter-spacing: -0.02em; }
 .spectrum.rhythm .bpm small { font-size: ${s(44)}px; }
 .spectrum.empty .bpm { display: none; }
@@ -913,7 +917,11 @@ export class SpectrumView extends RhythmView {
     // bar under it (40-100 dB), the tempo smaller above the grid; the confidence is not drawn
     const spl = document.createElement("div"); spl.className = "spl"; spl.innerHTML = `<span class="v">—</span><small>dB</small>`;
     this.$(".tempo").prepend(spl);
-    this.$(".conf").after(this.$(".bpm"));
+    // the owner: small numbers under the bar, and no orange bar (too many colours): a neutral bar
+    const scale = document.createElement("div"); scale.className = "scale";
+    scale.innerHTML = `<span>${LEVEL_LO_DB}</span><span>${(LEVEL_LO_DB + LEVEL_HI_DB) / 2}</span><span>${LEVEL_HI_DB}</span>`;
+    this.$(".conf").after(scale);
+    scale.after(this.$(".bpm"));
     this.barIsLevel = true;
   }
   /** Too quiet to draw: the board's LAeq under 35 dB for 3 s (unknown: not quiet). */

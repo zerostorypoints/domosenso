@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { logoFor, sourceName, macOf, deviceIdOfMac } from './source.js';
+import { logoFor, sourceName, macOf, audioSensorMacs, deviceIdOfMac } from './source.js';
 
 test('the part a person names the source by', () => {
   assert.equal(sourceName('Naim Uniti Star · TV (Apple TV)'), 'Apple TV');
@@ -37,4 +37,15 @@ test('deviceIdOfMac is macOf in reverse over the devices', () => {
   assert.equal(deviceIdOfMac(HASS, 'aa:bb:cc:dd:ee:01'), 'dev1');
   assert.equal(deviceIdOfMac(HASS, 'aa:bb:cc:dd:ee:99'), null);
   assert.equal(deviceIdOfMac({}, 'aa:bb:cc:dd:ee:01'), null);
+});
+
+test("audioSensorMacs: every audio-sensor board Home Assistant knows, by MAC (the views' fallback)", () => {
+  const hass = { devices: {
+    a: { model: "audio-sensor", connections: [["mac", "AA:BB:CC:00:00:01"]] },
+    b: { model: "audio-sensor", connections: [["mac", "aa:bb:cc:00:00:02"]] },
+    c: { model: "Naim", connections: [["mac", "aa:bb:cc:00:00:03"]] },
+    d: { model: "audio-sensor", connections: [] },
+  } };
+  assert.deepEqual(audioSensorMacs(hass), ["aa:bb:cc:00:00:01", "aa:bb:cc:00:00:02"]);
+  assert.deepEqual(audioSensorMacs({}), []);
 });

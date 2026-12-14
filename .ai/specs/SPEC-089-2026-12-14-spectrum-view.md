@@ -334,3 +334,16 @@ bars do not change dynamically enough with the bass".
 Tests: the length is the shape and the pulse parts (40/60); steady, a bar is the shape's part plus
 the bias; a kick 8 dB over the short average fills the bar within 60 ms and it sinks again within
 300 ms.
+
+## Amendment 5 (2026-12-14): a neutral level bar with its scale; boards from Home Assistant
+
+- **The owner:** "add small numbers under the bar, and no orange bar: too many colours." The level
+  bar is the faint ink colour (`--ink3`); under it 40 · 70 · 100 (dB) in 26 px, at its start,
+  middle and end. Hidden in the empty state.
+- **Found on the screen:** the strip's board went silent and the views drew nothing although four
+  boards sent frames: the relay's feed client has no `macs()`, so the views knew only the strip's
+  board. The deck's board list now adds every Home Assistant device of model `audio-sensor` (by its
+  MAC). Applies to Rhythm's wheel too (the same list).
+
+Tests: the scale's three numbers in the left column's order; `audioSensorMacs` takes the
+audio-sensor devices' MACs, lower case, and skips other models and devices without a MAC.

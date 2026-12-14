@@ -699,9 +699,10 @@ test("spectrum: Rhythm's left column and slots, its own name; the wheel follows 
   view.frame(0, 1000); rhythm.frame(0, 1000);
   assert.ok(view.el.classList.contains("spectrum") && view.el.classList.contains("rhythm"), "Rhythm's slots by its class");
   assert.equal(skeleton(view.el).replace(/DIV\.view\.spectrum\.rhythm/, ""),
-    "DIV.tempo.live[] DIV.spl[] SPAN.v[] SMALL.[] DIV.conf[] B. DIV.bpm[] SPAN.v[] SMALL.[] CANVAS.wheel.live[] CANVAS.grid.live[]",
+    "DIV.tempo.live[] DIV.spl[] SPAN.v[] SMALL.[] DIV.conf[] B. DIV.scale[] SPAN.[] SPAN.[] SPAN.[] DIV.bpm[] SPAN.v[] SMALL.[] CANVAS.wheel.live[] CANVAS.grid.live[]",
     "Amendment 3: the level on top, its bar, the tempo above the grid; Rhythm's wheel and grid slots");
   assert.equal(view.el.querySelector(".conf b").style.width, "0%", "the bar is the level, none yet (not the confidence)");
+  assert.equal(view.el.querySelector(".scale").textContent, "4070100", "small numbers under the bar: 40, 70, 100 dB");
   assert.equal(view.el.querySelector(".spl small").textContent, "dB");
   assert.equal(view.el.querySelector(".spl .v").textContent, "—", "no level frame yet");
   assert.equal(view.el.querySelector(".bpm .v").textContent, "118");
