@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ramka by placement</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@200;300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* The tokens are scoped to the Ramka's own stage, not :root: other dashboards keep their theme. */
+  .stage {
+    --bg: #18191C; --card: #232428; --chip: #303136; --line: rgba(255,255,255,.08);
+    --text: #F4F3EF; --muted: #A3A5AD; --faint: #7C7E86;
+    --tungsten: #FFB25B; --alert: #FF6257; --good: #6FCF97;
+    --s1: #5b8def; --s2: #f5c542; --s3: #4fd1b5; --out: #8fd3ff;
+    --font: "Geist", system-ui, sans-serif;
+  }
+  .stage[data-mode="day"] { --bg: #E7E9EC; --card: #FFFFFF; --chip: #EEF0F3; --line: rgba(20,22,30,.09);
+    --text: #1A1B1F; --muted: #5C6069; --faint: #7A7D85; --tungsten: #B8650A; --alert: #D63B2F; --good: #1E8F52;
+    --s1: #3b6fd6; --s2: #c99500; --s3: #1fa98c; --out: #2f86c4; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; background: #0a0b0d; color: #F4F3EF; font-family: "Geist", system-ui, sans-serif; }
+  body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 24px 16px 40px; gap: 12px; }
+  svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  button { font: inherit; color: inherit; }
+
+  .stage-wrap { width: 100%; max-width: 1100px; aspect-ratio: 1100 / 720; position: relative; }
+  .stage { position: absolute; inset: 0 auto auto 0; width: 1100px; height: 720px; transform-origin: 0 0; color: var(--text); font-family: var(--font);
+           background: var(--bg); overflow: hidden; border-radius: 8px; box-shadow: 0 0 0 10px #050506, 0 30px 80px rgba(0,0,0,.6); }
+  .scr { position: absolute; inset: 0; display: none; }
+  .scr.on { display: grid; }
+  .card { background: var(--card); border-radius: 22px; padding: 18px 20px; box-shadow: 0 10px 30px rgba(0,0,0,.22); position: relative; min-height: 0; }
+  .stage[data-mode="day"] .card { box-shadow: 0 1px 2px rgba(20,22,30,.06), 0 12px 28px rgba(20,22,30,.08); }
+  .ct { display: flex; align-items: baseline; gap: 12px; }
+  .ct b { font-size: 18px; font-weight: 600; }
+  .ct span { font-size: 14px; color: var(--muted); }
+  .chip { width: 40px; height: 40px; border-radius: 13px; background: var(--chip); display: grid; place-items: center; flex: none; }
+  .chip.bad { color: var(--alert); background: color-mix(in oklab, var(--alert) 16%, var(--chip)); }
+  .photo { position: relative; overflow: hidden; }
+  .photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+  /* ---------- Far: read from across the room. Few things, very large, each always in the same place. ---------- */
+  .far { grid-template-columns: 470px 1fr; gap: 16px; padding: 16px; }
+  .far .photo { border-radius: 24px; color: #fff; }
+  .far .photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(10,11,14,.55) 0%, rgba(10,11,14,.05) 42%, rgba(10,11,14,0) 70%, rgba(10,11,14,.5) 100%); }
+  .far .when { position: absolute; z-index: 1; left: 28px; top: 22px; text-shadow: 0 1px 14px rgba(0,0,0,.35); }
+  .far .clock { font-size: 150px; font-weight: 200; letter-spacing: -0.05em; line-height: .9; font-variant-numeric: tabular-nums; }
+  .far .date { font-size: 24px; margin-top: 10px; color: rgba(255,255,255,.88); }
+  .far .cap { position: absolute; z-index: 1; left: 28px; bottom: 22px; font-size: 15px; color: rgba(255,255,255,.8); }
+  .far .right { display: grid; grid-template-rows: 1fr 1fr 1fr 96px; gap: 14px; min-height: 0; }
+  .big { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 18px 28px; }
+  .big .k { font-size: 22px; color: var(--muted); }
+  .big .k b { display: block; font-size: 30px; font-weight: 500; color: var(--text); margin-bottom: 4px; }
+  .big .v { font-size: 96px; font-weight: 300; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; line-height: 1; }
+  .big .v small { font-size: 40px; color: var(--muted); letter-spacing: 0; }
+  .big.alert { background: color-mix(in oklab, var(--alert) 14%, var(--card)); }
+  .big.alert .k b, .big.alert .v { color: var(--alert); }
+  .big.alert .k { color: color-mix(in oklab, var(--alert) 60%, var(--text)); }
+  .nn { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .nn .card { padding: 14px 22px; display: flex; flex-direction: column; justify-content: center; }
+  .nn span { font-size: 16px; color: var(--muted); }
+  .nn b { font-size: 24px; font-weight: 500; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* ---------- Near: the room the Ramka hangs in, read from the sofa ---------- */
+  .near { grid-template-rows: 64px 1fr 92px; gap: 14px; padding: 16px 18px; }
+  .near .top { display: flex; align-items: center; gap: 16px; padding: 0 6px; }
+  .near .top h1 { margin: 0; font-size: 34px; font-weight: 500; letter-spacing: -0.02em; }
+  .near .top p { margin: 0; font-size: 18px; color: var(--muted); }
+  .near .top .now { margin-left: auto; display: flex; align-items: center; gap: 12px; font-size: 20px; color: var(--muted); }
+  .near .top .now b { font-size: 44px; font-weight: 300; color: var(--text); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .tiles { display: grid; grid-template-columns: 1.25fr 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 14px; min-height: 0; }
+  .tile { display: flex; flex-direction: column; padding: 18px 22px; }
+  .tile .k { font-size: 18px; color: var(--muted); }
+  .tile .v { font-size: 64px; font-weight: 300; letter-spacing: -0.04em; line-height: 1; margin-top: 8px; font-variant-numeric: tabular-nums; }
+  .tile .v small { font-size: 22px; color: var(--muted); letter-spacing: 0; margin-left: 4px; }
+  .tile .w { font-size: 16px; color: var(--good); margin-top: 6px; }
+  .tile .w.raised { color: var(--tungsten); }
+  .tile svg { flex: 1; min-height: 0; width: 100%; margin-top: 10px; overflow: visible; }
+  .tile.hero { grid-row: 1 / 3; }
+  .tile.hero .v { font-size: 120px; margin-top: 14px; }
+  .tile.hero .v small { font-size: 40px; }
+  .tile text { fill: var(--faint); font: 13px var(--font); }
+  .strip { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 14px; }
+  .strip .card { display: flex; align-items: center; gap: 14px; padding: 14px 20px; }
+  .strip .card.bad { background: color-mix(in oklab, var(--alert) 12%, var(--card)); }
+  .strip span { display: block; font-size: 15px; color: var(--muted); }
+  .strip b { display: block; font-size: 20px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .strip .bad b { color: var(--alert); }
+
+  /* ---------- Ambient: the photo full size, clock and status on two stable bars ---------- */
+  .amb { grid-template-rows: 76px 1fr 76px; background: #0c0d10; }
+  .stage[data-mode="day"] .amb { background: #F3F2EE; }
+  .bar { display: flex; align-items: center; gap: 22px; padding: 0 30px; color: #EDEBE6; }
+  .stage[data-mode="day"] .bar { color: #1A1B1F; }
+  .bar .t { font-size: 40px; font-weight: 300; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .bar .s { font-size: 18px; color: #A3A5AD; }
+  .stage[data-mode="day"] .bar .s { color: #5C6069; }
+  .bar .r { margin-left: auto; text-align: right; }
+  .bar .st { display: flex; align-items: center; gap: 8px; font-size: 18px; }
+  .bar .st svg.i { width: 20px; height: 20px; color: #A3A5AD; }
+  .bar .alrt { display: flex; align-items: center; gap: 10px; font-size: 19px; color: var(--alert); font-weight: 500; }
+  .amb .photo img { object-fit: cover; }
+
+  /* ---------- Detail pages: the rail with labels ---------- */
+  .det { grid-template-columns: 84px 1fr; }
+  .rail { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 0; }
+  .rail a { width: 72px; padding: 8px 0 7px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; text-decoration: none; position: relative; }
+  .rail a svg.i { width: 21px; height: 21px; }
+  .rail a[aria-current] { background: var(--chip); color: var(--text); }
+  .rail a[aria-current] svg.i { color: var(--tungsten); }
+  .stage[data-mode="day"] .rail a[aria-current] { background: var(--card); box-shadow: 0 4px 14px rgba(20,22,30,.08); }
+  .rail a.dot::after { content: ""; position: absolute; top: 7px; right: 17px; width: 7px; height: 7px; border-radius: 50%; background: var(--alert); box-shadow: 0 0 0 2px var(--bg); }
+  .rail .end { margin-top: auto; }
+  .page { display: grid; grid-template-rows: 56px 1fr; gap: 12px; padding: 16px 16px 16px 4px; min-height: 0; }
+  .ptop { display: flex; align-items: center; gap: 16px; padding: 0 4px; }
+  .ptop h1 { margin: 0; font-size: 30px; font-weight: 500; letter-spacing: -0.02em; }
+  .ptop h1.bad { color: var(--alert); }
+  .ptop p { margin: 0; font-size: 17px; color: var(--muted); }
+  .ptop .now { margin-left: auto; font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .body { display: grid; grid-template-columns: 1fr 300px; gap: 14px; min-height: 0; }
+  .chart { display: flex; flex-direction: column; }
+  .chart svg { flex: 1; min-height: 0; width: 100%; margin-top: 10px; overflow: visible; }
+  svg .grid { stroke: var(--line); }
+  svg text { fill: var(--faint); font: 13px var(--font); }
+  .ln { fill: none; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+  .thr { stroke-dasharray: 3 5; stroke-width: 1.4; }
+  .ev { fill: color-mix(in oklab, var(--s1) 26%, transparent); }
+  .lead { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .lead .card { padding: 16px 20px; }
+  .lead .k { font-size: 15px; color: var(--muted); }
+  .lead .v { font-size: 40px; font-weight: 300; letter-spacing: -0.03em; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .lead .v small { font-size: 16px; color: var(--muted); margin-left: 4px; }
+  .lead .bad .v { color: var(--alert); }
+  .side { display: flex; flex-direction: column; }
+  .rw { display: flex; align-items: center; gap: 12px; padding: 13px 0; border-top: 1px solid var(--line); font-size: 17px; }
+  .rw .sub { display: block; font-size: 13px; color: var(--muted); }
+  .rw .v { margin-left: auto; font-size: 24px; font-weight: 300; font-variant-numeric: tabular-nums; }
+  .rw.bad .v, .rw.bad .sub { color: var(--alert); }
+  .foot2 { margin-top: auto; font-size: 14px; color: var(--muted); line-height: 1.45; padding-top: 12px; border-top: 1px solid var(--line); }
+  .stack { display: grid; grid-template-rows: 1fr 168px; gap: 0; }
+  .legend { margin-left: auto; display: flex; gap: 14px; font-size: 14px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+
+  /* ---------- Settings: placement, room, layout, theme, font are separate choices ---------- */
+  .set { grid-template-columns: 84px 1fr; }
+  .sets { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-content: start; }
+  .opt { padding: 18px 20px; }
+  .opt .q { font-size: 18px; font-weight: 600; }
+  .opt .h { font-size: 14px; color: var(--muted); margin-top: 3px; line-height: 1.4; }
+  .seg { display: flex; background: var(--chip); border-radius: 14px; padding: 4px; margin-top: 14px; }
+  .seg button { flex: 1; font-size: 15px; color: var(--muted); background: none; border: 0; padding: 10px 8px; border-radius: 11px; cursor: pointer; white-space: nowrap; }
+  .seg button[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+  .fontrow { display: flex; gap: 10px; margin-top: 14px; }
+  .fontrow button { flex: 1; border: 2px solid transparent; background: var(--chip); border-radius: 14px; padding: 12px; cursor: pointer; text-align: left; }
+  .fontrow button[aria-pressed="true"] { border-color: var(--tungsten); }
+  .fontrow b { display: block; font-size: 30px; font-weight: 300; letter-spacing: -0.02em; }
+  .fontrow span { font-size: 13px; color: var(--muted); }
+
+  .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 8px; align-items: center; color: #85878f; font-size: 15px; max-width: 1100px; }
+  .controls > span { margin: 0 4px 0 10px; }
+  .controls button { color: #d8d8d4; background: #15161a; border: 1px solid #2a2b31; padding: 7px 14px; border-radius: 999px; cursor: pointer; }
+  .controls button[aria-pressed="true"] { background: #F4F3EF; color: #18191C; border-color: #F4F3EF; }
+  button:focus-visible, a:focus-visible { outline: 2px solid #FFB25B; outline-offset: 2px; }
+  .foot { max-width: 800px; color: #85878f; font-size: 14px; line-height: 1.5; text-align: center; margin: 4px 0 0; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></symbol>
+  <symbol id="sliders" viewBox="0 0 24 24"><path d="M5 4v6M5 14v6M12 4v3M12 11v9M19 4v9M19 17v3"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="9" r="2"/><circle cx="19" cy="15" r="2"/></symbol>
+  <symbol id="thermo" viewBox="0 0 24 24"><path d="M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0Z"/><path d="M12 17.5v-6"/></symbol>
+  <symbol id="air" viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h16a3 3 0 1 1-3 3"/><path d="M3 16h7"/></symbol>
+  <symbol id="music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+  <symbol id="photo" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></symbol>
+  <symbol id="leaf" viewBox="0 0 24 24"><path d="M5 19c0-8 5-14 15-14 0 10-6 15-14 15"/><path d="M5 19 13 11"/></symbol>
+  <symbol id="grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></symbol>
+  <symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="fog" viewBox="0 0 24 24"><path d="M7 13a4 4 0 0 1 .5-7.97A5 5 0 0 1 17 7a3 3 0 0 1 .5 6"/><path d="M4 17h16M7 20.5h10"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><path d="M12 8v5"/><path d="M12 16.5v.01"/><path d="M10.3 3.9 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/></symbol>
+</svg>
+
+<div class="stage-wrap">
+  <div class="stage" id="stage">
+
+    <!-- Far: across the room. The clock on the photo; three readings in fixed places; now and next. -->
+    <section class="scr far" id="s-far">
+      <div class="photo"><img data-pic alt="">
+        <div class="when"><div class="clock" data-t>21:13</div><div class="date">Sunday 6 December</div></div>
+        <div class="cap" data-cap></div></div>
+      <div class="right">
+        <div class="card big" id="farTop"><div class="k"><b>Inside</b>average of 4 rooms</div><div class="v">21.7<small>°</small></div></div>
+        <div class="card big"><div class="k"><b>Outside</b><span data-wxs>fog, frost tonight</span></div><div class="v" data-wxt>−0.3<small>°</small></div></div>
+        <div class="card big" id="farAir"><div class="k"><b>Air</b>every room under its limits</div><div class="v" style="font-size:64px;color:var(--good)">Good</div></div>
+        <div class="nn"><div class="card"><span>Now</span><b>Dinner with friends</b></div><div class="card"><span>Next, tomorrow 8:15</span><b>Parents' meeting</b></div></div>
+      </div>
+    </section>
+
+    <!-- Near: the room the Ramka is in, as the home screen. The rest of the home as one strip. -->
+    <section class="scr near" id="s-near">
+      <div class="top"><h1>Living room</h1><p>where this Ramka hangs</p>
+        <div class="now"><svg class="i"><use href="#fog" data-wxicon/></svg><span data-wxt2>−0.3°</span><b data-t>21:13</b></div></div>
+      <div class="tiles">
+        <div class="card tile hero"><span class="k">Temperature</span><span class="v">22.0<small>°</small></span><span class="w">comfortable, 21.2–22.6° today</span><svg data-mini="t"></svg></div>
+        <div class="card tile"><span class="k">CO₂</span><span class="v">642<small>ppm</small></span><span class="w">good, limit 800</span><svg data-mini="co2"></svg></div>
+        <div class="card tile"><span class="k">Humidity</span><span class="v">39<small>%</small></span><span class="w">comfortable, 30–50 %</span><svg data-mini="rh"></svg></div>
+        <div class="card tile"><span class="k">PM2.5</span><span class="v">3<small>µg/m³</small></span><span class="w">good, limit 15</span><svg data-mini="pm"></svg></div>
+        <div class="card tile"><span class="k">Sound</span><span class="v">38<small>dB</small></span><span class="w raised">music at 62 dB earlier</span><svg data-mini="db"></svg></div>
+      </div>
+      <div class="strip">
+        <div class="card bad" id="nearAlert"><div class="chip bad"><svg class="i"><use href="#alert"/></svg></div><div><span>Another room</span><b>Office CO₂ is high, 1240 ppm</b></div></div>
+        <div class="card"><div class="chip"><svg class="i"><use href="#bulb"/></svg></div><div><span>Here</span><b>Lights 70 %, blinds down</b></div></div>
+        <div class="card"><div class="chip"><svg class="i"><use href="#cal"/></svg></div><div><span>Next, tomorrow 8:15</span><b>Parents' meeting</b></div></div>
+      </div>
+    </section>
+
+    <!-- Ambient: nobody is interacting. The photo full size between two stable bars; the alert in a bar, never on the photo. -->
+    <section class="scr amb" id="s-amb">
+      <div class="bar"><span class="t" data-t>21:13</span><span class="s" data-wxs2>−0.3°, fog</span><span class="r s" data-cap2></span></div>
+      <div class="photo"><img data-pic alt=""></div>
+      <div class="bar"><span class="alrt" id="ambAlert"><svg class="i"><use href="#alert"/></svg>Office CO₂ is high, 1240 ppm</span>
+        <span class="st r"><svg class="i"><use href="#thermo"/></svg>21.7° inside</span><span class="st"><svg class="i"><use href="#lock"/></svg>Locked</span><span class="st"><svg class="i"><use href="#bulb"/></svg>2 rooms lit</span></div>
+    </section>
+
+    <!-- Air detail: the affected room and reading first; the configured limits, the trend and the recorded window event. -->
+    <section class="scr det" id="s-air">
+      <nav class="rail" aria-label="Pages"></nav>
+      <div class="page">
+        <div class="ptop"><h1 class="bad">Office CO₂ is high</h1><p>1240 ppm, above the 1200 ppm limit for an hour</p><span class="now" data-t>21:13</span></div>
+        <div class="body">
+          <div style="display:grid;grid-template-rows:auto 1fr;gap:14px;min-height:0">
+            <div class="lead">
+              <div class="card bad"><div class="k">CO₂ now</div><div class="v">1240<small>ppm</small></div></div>
+              <div class="card"><div class="k">High limit, set in the Ramka</div><div class="v">1200<small>ppm</small></div><div class="k" style="font-size:13px">raised from 800</div></div>
+              <div class="card"><div class="k">Last 2 hours</div><div class="v">+150<small>ppm per hour</small></div></div>
+            </div>
+            <div class="card chart"><div class="ct"><b>CO₂ in the office</b><span>last 24 hours</span>
+              <div class="legend"><span><i style="background:color-mix(in oklab, var(--s1) 45%, transparent)"></i>Window open, recorded</span></div></div>
+              <svg id="achart" role="img" aria-label="Office CO₂ over 24 hours with the limits and the recorded window event"></svg></div>
+          </div>
+          <div class="card side">
+            <div class="ct"><b>Rooms</b><span>CO₂ now</span></div>
+            <div style="margin-top:8px">
+              <div class="rw bad"><span>Office<span class="sub">high for an hour</span></span><span class="v">1240</span></div>
+              <div class="rw"><span>Bedroom<span class="sub">good</span></span><span class="v">710</span></div>
+              <div class="rw"><span>Living room<span class="sub">good</span></span><span class="v">642</span></div>
+            </div>
+            <div class="foot2">The window open at 12:12 for 18 min brought it from 806 to 600 ppm (window contact and CO₂ sensor). Whole home score 74.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Climate detail: inside and outside on two charts that share one time axis, so their peaks line up honestly. -->
+    <section class="scr det" id="s-climate">
+      <nav class="rail" aria-label="Pages"></nav>
+      <div class="page">
+        <div class="ptop"><h1>Climate</h1><p>Inside 21.7° on average, outside −0.3°</p><span class="now" data-t>21:13</span></div>
+        <div class="body">
+          <div class="card chart stack" style="display:grid">
+            <div style="display:flex;flex-direction:column;min-height:0"><div class="ct"><b>Inside</b><span>last 7 days</span>
+              <div class="legend"><span><i style="background:var(--s1)"></i>Living room</span><span><i style="background:var(--s2)"></i>Bedroom</span><span><i style="background:var(--s3)"></i>Office</span></div></div>
+              <svg id="tin" role="img" aria-label="Room temperatures over 7 days"></svg></div>
+            <div style="display:flex;flex-direction:column;min-height:0;border-top:1px solid var(--line);margin-top:12px;padding-top:10px"><div class="ct"><b>Outside</b><span>the same days, its own scale</span></div>
+              <svg id="tout" role="img" aria-label="Outside temperature over the same 7 days"></svg></div>
+          </div>
+          <div class="card side">
+            <div class="ct"><b>Rooms</b><span>now</span></div>
+            <div style="margin-top:8px">
+              <div class="rw"><span>Living room<span class="sub">39 %, 21.2–22.6°</span></span><span class="v">22.0°</span></div>
+              <div class="rw"><span>Bedroom<span class="sub">37 %, 19.4–22.0°</span></span><span class="v">21.8°</span></div>
+              <div class="rw"><span>Office<span class="sub">39 %, 20.1–23.3°</span></span><span class="v">21.4°</span></div>
+              <div class="rw"><span>Outside<span class="sub">90 %, −4.1 to 6.8°</span></span><span class="v">−0.3°</span></div>
+            </div>
+            <div class="foot2">The office follows the outside most: it peaks a few hours after the afternoon sun.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Settings: placement, room, layouts and theme are separate choices; the font is shipped with the Ramka. -->
+    <section class="scr set" id="s-set">
+      <nav class="rail" aria-label="Pages"></nav>
+      <div class="page">
+        <div class="ptop"><h1>Screen</h1><p>Ramka settings, one tablet</p></div>
+        <div class="sets">
+          <div class="card opt"><div class="q">Where it hangs</div><div class="h">Sets how large the home screen draws and how much it shows.</div>
+            <div class="seg" data-set="place"><button data-v="far">Across the room</button><button data-v="near">Near the sofa</button></div></div>
+          <div class="card opt"><div class="q">Its room</div><div class="h">Near the sofa, the home screen is this room's summary.</div>
+            <div class="seg"><button aria-pressed="true">Living room</button><button>Bedroom</button><button>Office</button></div></div>
+          <div class="card opt"><div class="q">When nobody is using it</div><div class="h">The ambient rotation, as today; Photos can use the two-bar layout.</div>
+            <div class="seg"><button>Home screen</button><button aria-pressed="true">Photos between bars</button><button>Rotation</button></div></div>
+          <div class="card opt"><div class="q">Theme</div><div class="h">Set by hand, as today. Switching with the sun would be a separate, new choice.</div>
+            <div class="seg" data-set="mode"><button data-v="night">Dark</button><button data-v="day">Light</button></div></div>
+          <div class="card opt" style="grid-column:1/3"><div class="q">Typeface</div><div class="h">Shipped with the Ramka as font files under its own folder and loaded with @font-face; no request to an outside server. A home can add its own.</div>
+            <div class="fontrow" id="fonts"><button data-f="geist"><b style="font-family:Geist">21:13 Aa</b><span>Geist, bundled</span></button><button data-f="system"><b style="font-family:system-ui">21:13 Aa</b><span>The system font</span></button><button data-f="serif"><b style="font-family:Georgia,serif">21:13 Aa</b><span>A home's own font</span></button></div></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="controls" id="screens"><span>Screen</span>
+  <button data-s="far">Across the room</button><button data-s="near">Near the sofa</button><button data-s="amb">Photos between bars</button><button data-s="air">Air detail</button><button data-s="climate">Climate detail</button><button data-s="set">Settings</button></div>
+<div class="controls"><span>Alert</span><button data-alert="0">Nothing needs attention</button><button data-alert="1">Office CO₂ high</button>
+  <span>Picture</span><button data-pic="photo">Home photo</button><button data-pic="demo">Demo art</button>
+  <span>Mode</span><button data-mode="night">Night</button><button data-mode="day">Day</button></div>
+<p class="foot">A reply to the review on the pull request: the home screen depends on where the Ramka hangs. Static prototype at 1100 × 720 CSS px, demo home and made-up readings.
+  ?screen=, &amp;alert=1, &amp;pic=demo and &amp;mode=day open a given state.</p>
+
+<script>
+  const stage = document.getElementById("stage"), wrap = document.querySelector(".stage-wrap");
+  const fit = () => { stage.style.transform = `scale(${wrap.clientWidth / 1100})`; };
+  new ResizeObserver(() => { fit(); draw(); }).observe(wrap); fit();
+  const el = (tag, a, t) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  function path(v, x0, x1, y0, y1, lo, hi) {
+    const p = v.map((y, i) => [x0 + (x1 - x0) * i / (v.length - 1), y1 - (y1 - y0) * (y - lo) / (hi - lo)]);
+    let d = `M${p[0][0].toFixed(1)} ${p[0][1].toFixed(1)}`;
+    for (let i = 1; i < p.length; i++) { const [a, b, c, e] = [p[i - 2] || p[i - 1], p[i - 1], p[i], p[i + 1] || p[i]];
+      d += ` C${(b[0] + (c[0] - a[0]) / 6).toFixed(1)} ${(b[1] + (c[1] - a[1]) / 6).toFixed(1)} ${(c[0] - (e[0] - b[0]) / 6).toFixed(1)} ${(c[1] - (e[1] - b[1]) / 6).toFixed(1)} ${c[0].toFixed(1)} ${c[1].toFixed(1)}`; }
+    return d;
+  }
+  const size = s => { const W = s.clientWidth, H = s.clientHeight; if (W) s.setAttribute("viewBox", `0 0 ${W} ${H}`); return [W, H]; };
+
+  // The rail with labels on every destination; the same on every detail page.
+  const RAIL = [["home", "Home", "far"], ["sliders", "Controls"], ["thermo", "Climate", "climate"], ["air", "Air", "air", "dot"], ["music", "Music"], ["photo", "Photos", "amb"], ["leaf", "Plants"], ["grid", "Status"], ["cal", "Calendar"]];
+  document.querySelectorAll(".rail").forEach(r => { r.innerHTML = RAIL.map(([i, l, s, c]) => `<a href="#" data-s="${s || ""}" class="${c || ""}"><svg class="i"><use href="#${i}"/></svg>${l}</a>`).join("") + `<a href="#" class="end" data-s="set"><svg class="i"><use href="#cog"/></svg>Settings</a>`; });
+
+  const wv = (h, b, a, ph, dr = 0) => b + a * Math.sin((h - ph) / 24 * 2 * Math.PI) + dr * Math.sin(h / 37);
+  const S = { s1: Array.from({ length: 168 }, (_, i) => wv(i, 21.9, .3, 8, .2)), s2: Array.from({ length: 168 }, (_, i) => wv(i, 20.9, .6, 6, .25)),
+              s3: Array.from({ length: 168 }, (_, i) => wv(i, 21.6, .7, 10, .3)), out: Array.from({ length: 168 }, (_, i) => wv(i, 1.4, 3.6, 9, 1.6)) };
+  const co2 = Array.from({ length: 145 }, (_, i) => { const h = i / 6; if (h < 11) return 470 - 10 * Math.sin(h / 2); if (h < 15.2) return 470 + (h - 11) * 80; if (h < 15.5) return 806 - (h - 15.2) / .3 * 206; return 600 + (h - 15.5) * 75; });
+  const MINI = { t: [S.s1.slice(-24), 20, 24, [[22.6, "today's high"]]], co2: [Array.from({ length: 24 }, (_, i) => 520 + 120 * Math.sin(i / 4) + (i > 18 ? 40 : 0)), 400, 900, [[800, "limit"]]],
+                 rh: [Array.from({ length: 24 }, (_, i) => 39 + 3 * Math.sin(i / 5)), 25, 60, [[30, ""], [50, ""]]], pm: [Array.from({ length: 24 }, (_, i) => 3 + 1.2 * Math.sin(i / 3) + (i === 18 ? 5 : 0)), 0, 20, [[15, "limit"]]],
+                 db: [Array.from({ length: 24 }, (_, i) => i > 19 && i < 23 ? 60 + 3 * Math.sin(i) : 36 + 3 * Math.sin(i / 2)), 25, 75, []] };
+  function draw() {
+    document.querySelectorAll("[data-mini]").forEach(s => { s.replaceChildren(); const [W, H] = size(s); if (!W) return; const [v, lo, hi, th] = MINI[s.dataset.mini];
+      for (const [y, l] of th) { const Y = H - 4 - (H - 8) * (y - lo) / (hi - lo); s.append(el("line", { x1: 0, x2: W, y1: Y, y2: Y, class: "grid thr", stroke: "var(--faint)" })); if (l) s.append(el("text", { x: W, y: Y - 5, "text-anchor": "end" }, l)); }
+      s.append(el("path", { d: path(v, 0, W, 4, H - 4, lo, hi), class: "ln", stroke: "var(--muted)", "stroke-width": 2 }));
+      s.append(el("text", { x: 0, y: H + 14 }, "24 h ago"), el("text", { x: W, y: H + 14, "text-anchor": "end" }, "now")); });
+    // Air
+    const a = document.getElementById("achart"); a.replaceChildren(); let [W, H] = size(a);
+    if (W) { const X0 = 44, X1 = W - 8, Y0 = 8, Y1 = H - 26, lo = 400, hi = 1600, Y = v => Y1 - (Y1 - Y0) * (v - lo) / (hi - lo), X = h => X0 + (X1 - X0) * h / 24;
+      a.append(el("rect", { x: X(15.2), y: Y0, width: X(15.5) - X(15.2), height: Y1 - Y0, rx: 3, class: "ev" }), el("text", { x: X(15.5) + 8, y: Y0 + 16 }, "window open 12:12, 18 min"));
+      for (const t of [700, 1000, 1300]) a.append(el("line", { x1: X0, x2: X1, y1: Y(t), y2: Y(t), class: "grid" }), el("text", { x: 0, y: Y(t) + 4 }, t));
+      for (const [t, l, c] of [[800, "raised 800", "var(--tungsten)"], [1200, "high 1200", "var(--alert)"]]) a.append(el("line", { x1: X0, x2: X1, y1: Y(t), y2: Y(t), class: "thr", stroke: c }), el("text", { x: X0 + 8, y: Y(t) - 6, style: `fill:${c}` }, l));
+      ["21:00", "03:00", "09:00", "15:00", "now"].forEach((d, i) => a.append(el("text", { x: X0 + (X1 - X0) * i / 4 - (i === 4 ? 22 : 16), y: H - 2 }, d)));
+      a.append(el("path", { d: path(co2, X0, X1, Y0, Y1, lo, hi), class: "ln", stroke: "var(--alert)" }), el("circle", { cx: X1, cy: Y(co2[co2.length - 1]), r: 5, fill: "var(--alert)" })); }
+    // Climate: one X for both charts
+    for (const [id, keys, lo, hi, ticks] of [["tin", ["s2", "s3", "s1"], 18.5, 24, [19, 21, 23]], ["tout", ["out"], -6, 10, [-5, 0, 5]]]) {
+      const s = document.getElementById(id); s.replaceChildren(); [W, H] = size(s); if (!W) continue;
+      const X0 = 40, X1 = W - 8, Y0 = 6, Y1 = H - (id === "tout" ? 24 : 6);
+      for (const t of ticks) { const y = Y1 - (Y1 - Y0) * (t - lo) / (hi - lo); s.append(el("line", { x1: X0, x2: X1, y1: y, y2: y, class: "grid" }), el("text", { x: 0, y: y + 4 }, (t < 0 ? "−" + -t : t) + "°")); }
+      for (let d = 1; d < 7; d++) { const x = X0 + (X1 - X0) * d / 7; s.append(el("line", { x1: x, x2: x, y1: Y0, y2: Y1, class: "grid" })); }
+      if (id === "tout") ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].forEach((d, i) => s.append(el("text", { x: X0 + (X1 - X0) * (i + .5) / 7, y: H - 2, "text-anchor": "middle" }, d)));
+      for (const k of keys) s.append(el("path", { d: path(S[k], X0, X1, Y0, Y1, lo, hi), class: "ln", stroke: `var(--${k})`, "stroke-width": k === "out" ? 2.2 : 2.4 }));
+    }
+  }
+
+  const PIC = { photo: { night: ["../photos/flamingos-dusk.jpg", "Provence › Camargue, April 2022"], day: ["../photos/flamingos-wading.jpg", "Provence › Camargue, April 2022"] },
+                demo: { night: ["../../../../examples/demo-home/media/ambient-dusk.jpg", "Dusk, from the ambient album"], day: ["../../../../examples/demo-home/media/ambient-meadow.jpg", "Meadow, from the ambient album"] } };
+  const st = { s: "far", alert: false, pic: "photo", mode: "night", font: "geist" };
+  function render() {
+    const day = st.mode === "day"; stage.dataset.mode = st.mode;
+    stage.style.setProperty("--font", { geist: '"Geist", system-ui, sans-serif', system: "system-ui, sans-serif", serif: "Georgia, serif" }[st.font]);
+    document.querySelectorAll(".scr").forEach(x => x.classList.toggle("on", x.id === "s-" + st.s));
+    document.querySelectorAll("#screens button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.s === st.s)));
+    document.querySelectorAll("[data-alert]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.alert === (st.alert ? "1" : "0"))));
+    document.querySelectorAll(".controls [data-pic]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.pic === st.pic)));
+    document.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === st.mode)));
+    document.querySelectorAll('[data-set="mode"] button').forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === (day ? "day" : "night"))));
+    document.querySelectorAll('[data-set="place"] button').forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === (st.s === "near" ? "near" : "far"))));
+    document.querySelectorAll("#fonts button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.f === st.font)));
+    document.querySelectorAll(".rail a").forEach(a => a.toggleAttribute("aria-current", a.dataset.s === st.s));
+    const [src, cap] = PIC[st.pic][st.mode];
+    document.querySelectorAll("img[data-pic]").forEach(i => { i.src = src; i.alt = cap; });
+    document.querySelectorAll("[data-cap],[data-cap2]").forEach(e => e.textContent = cap);
+    document.querySelectorAll("[data-t]").forEach(e => e.textContent = day ? "13:40" : "21:13");
+    document.querySelector("#s-far [data-wxt]").innerHTML = day ? "4.1<small>°</small>" : "−0.3<small>°</small>";
+    document.querySelector("[data-wxs]").textContent = day ? "sunny, 2° tomorrow" : "fog, frost tonight";
+    document.querySelectorAll("[data-wxicon]").forEach(e => e.setAttribute("href", day ? "#sun" : "#fog"));
+    document.querySelector("[data-wxt2]").textContent = day ? "4.1°" : "−0.3°";
+    document.querySelector("[data-wxs2]").textContent = day ? "4.1°, sunny" : "−0.3°, fog";
+    // The one alert takes a fixed place: the top reading across the room, the strip near the sofa, the bottom bar on the photo.
+    const top = document.getElementById("farTop");
+    top.classList.toggle("alert", st.alert);
+    top.innerHTML = st.alert ? `<div class="k"><b>Office CO₂ high</b>for an hour, open a window</div><div class="v">1240<small> ppm</small></div>`
+                             : `<div class="k"><b>Inside</b>average of 4 rooms</div><div class="v">21.7<small>°</small></div>`;
+    document.getElementById("farAir").innerHTML = st.alert ? `<div class="k"><b>Inside</b>average of 4 rooms</div><div class="v">21.7<small>°</small></div>`
+                             : `<div class="k"><b>Air</b>every room under its limits</div><div class="v" style="font-size:64px;color:var(--good)">Good</div>`;
+    document.getElementById("nearAlert").hidden = !st.alert;
+    document.querySelector("#s-near .strip").style.gridTemplateColumns = st.alert ? "1.3fr 1fr 1fr" : "1fr 1fr";
+    document.getElementById("ambAlert").hidden = !st.alert;
+    draw();
+  }
+  document.addEventListener("click", e => {
+    const t = e.target.closest("[data-s],[data-alert],[data-pic],[data-mode],[data-set] button,#fonts button"); if (!t) return; e.preventDefault();
+    if (t.closest('[data-set="mode"]')) st.mode = t.dataset.v;
+    else if (t.closest('[data-set="place"]')) st.s = t.dataset.v;
+    else if (t.dataset.f) st.font = t.dataset.f;
+    else if (t.dataset.s !== undefined) { if (t.dataset.s) st.s = t.dataset.s; }
+    else if (t.dataset.alert) st.alert = t.dataset.alert === "1";
+    else if (t.dataset.pic) st.pic = t.dataset.pic;
+    else if (t.dataset.mode) st.mode = t.dataset.mode;
+    render();
+  });
+  const q = new URLSearchParams(location.search);
+  if (document.getElementById("s-" + q.get("screen"))) st.s = q.get("screen");
+  st.alert = q.get("alert") === "1"; if (q.get("pic") === "demo") st.pic = "demo"; if (q.get("mode") === "day") st.mode = "day";
+  if (["system", "serif"].includes(q.get("font"))) st.font = q.get("font");
+  render();
+</script>
+</body>
+</html>

@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ramka cinematic prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --nightfall: #161D33;
+    --projector: #F1EADF;
+    --haze: #9AA3B8;
+    --signal: #FF6B4A;
+    --glow: #6676C2;           /* set from the sky phase */
+    --glow-2: #2A3566;
+    --serif: "Fraunces", Georgia, serif;
+    --sans: "Instrument Sans", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #05070d; color: var(--projector); font-family: var(--sans); }
+  body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 24px 16px 40px; gap: 20px; }
+
+  /* The tablet: a fixed 1100 × 720 CSS-px stage, scaled to fit the viewer. */
+  .stage-wrap { width: 100%; max-width: 1100px; aspect-ratio: 1100 / 720; position: relative; }
+  .stage {
+    position: absolute; top: 0; left: 0; width: 1100px; height: 720px; transform-origin: 0 0;
+    overflow: hidden; border-radius: 6px; background: var(--nightfall);
+    box-shadow: 0 0 0 10px #0b0d12, 0 30px 80px rgba(0,0,0,.6);
+  }
+
+  /* The light: one backdrop shared by every page; its colour follows the sky or the cover. */
+  .light, .light::after { position: absolute; inset: 0; transition: background 1.2s ease; }
+  .light {
+    background:
+      radial-gradient(120% 80% at 85% 115%, var(--glow) 0%, transparent 60%),
+      radial-gradient(90% 70% at 10% 120%, var(--glow-2) 0%, transparent 65%),
+      linear-gradient(180deg, var(--nightfall) 0%, var(--nightfall) 35%, color-mix(in oklab, var(--nightfall), var(--glow) 25%) 100%);
+  }
+  /* Film grain keeps large gradients from banding on the tablet's panel. */
+  .light::after {
+    content: ""; opacity: .07; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+
+  .page { position: absolute; inset: 0; padding: 48px; opacity: 0; transition: opacity 1.2s ease; pointer-events: none; }
+  .page.on { opacity: 1; pointer-events: auto; }
+
+  .num { font-family: var(--serif); font-weight: 300; font-variant-numeric: tabular-nums lining-nums;
+         font-optical-sizing: auto; letter-spacing: -0.02em; line-height: .9; }
+  .cap { font-size: 20px; color: var(--haze); line-height: 1.3; }
+  .name { font-size: 26px; font-weight: 500; line-height: 1.2; }
+
+  /* Climate page */
+  .clim-top { display: flex; justify-content: space-between; align-items: flex-start; }
+  .time { font-size: 168px; }
+  .date { margin-top: 14px; font-size: 26px; color: var(--haze); }
+  .wx { text-align: right; }
+  .wx-now { display: flex; align-items: baseline; gap: 18px; justify-content: flex-end; }
+  .wx-now .num { font-size: 88px; }
+  .wx-now .name { color: var(--haze); font-weight: 400; }
+  .wx-days { margin-top: 18px; display: flex; gap: 28px; justify-content: flex-end; }
+  .wx-days div { font-size: 22px; color: var(--haze); }
+  .wx-days b { font-family: var(--serif); font-weight: 400; color: var(--projector); font-size: 30px; margin-left: 6px; }
+
+  .rooms { position: absolute; left: 48px; right: 48px; bottom: 48px;
+           display: grid; grid-template-columns: repeat(3, 1fr) 1.15fr; column-gap: 32px; }
+  .room .num { font-size: 88px; margin-top: 8px; }
+  .room .num small { font-size: 44px; color: var(--haze); margin-left: 2px; }
+  .room svg { display: block; width: 100%; height: 34px; margin-top: 14px; overflow: visible; }
+  .room .cap { margin-top: 6px; }
+  .room.outside { padding-left: 32px; border-left: 1px solid rgba(241,234,223,.14); }
+  /* Only something that wants attention gets colour, placed where the eye lands after the time. */
+  .notice { margin-top: 22px; font-size: 24px; color: var(--signal); display: flex; align-items: center; gap: 12px; }
+  .notice .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--signal); box-shadow: 0 0 18px var(--signal); }
+
+  /* Now playing */
+  .np { display: grid; grid-template-columns: 440px 1fr; gap: 56px; align-items: center; height: 540px; }
+  .cover { width: 440px; height: 440px; border-radius: 4px; position: relative; overflow: hidden;
+           background: radial-gradient(70% 70% at 30% 30%, #E9A36B, transparent 70%),
+                       radial-gradient(80% 80% at 80% 90%, #3D5A8A, transparent 70%), #1d2440;
+           box-shadow: 0 24px 60px rgba(0,0,0,.45); }
+  .cover::before { content: ""; position: absolute; left: 50%; top: 58%; width: 140px; height: 140px; margin: -70px; border-radius: 50%;
+                   background: #F6D6A8; opacity: .85; filter: blur(1px); }
+  .cover::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 38%;
+                  background: linear-gradient(180deg, #2B3B63, #121a33); }
+  .track { font-family: var(--serif); font-weight: 300; font-size: 96px; line-height: .95; letter-spacing: -0.02em; }
+  .artist { font-size: 32px; color: var(--haze); margin-top: 14px; }
+  .bar { margin-top: 40px; height: 3px; background: rgba(241,234,223,.18); border-radius: 2px; position: relative; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 55%; background: var(--projector); border-radius: 2px; }
+  .bar i::after { content: ""; position: absolute; right: -7px; top: -6px; width: 15px; height: 15px; border-radius: 50%; background: var(--projector); }
+  .bar-times { display: flex; justify-content: space-between; margin-top: 12px; }
+  .np-foot { position: absolute; left: 48px; right: 48px; bottom: 44px; display: flex; justify-content: space-between; align-items: baseline; }
+  .np-foot .num { font-size: 56px; }
+  .np-foot .num + .num { margin-left: 28px; color: var(--haze); }
+
+  /* Viewer controls, outside the tablet */
+  .controls { display: flex; flex-wrap: wrap; gap: 24px; justify-content: center; font-size: 15px; }
+  .controls fieldset { border: 0; padding: 0; margin: 0; display: flex; gap: 6px; align-items: center; }
+  .controls legend { float: left; margin-right: 8px; color: #8a93a6; }
+  .controls button { font: inherit; color: #d8d2c8; background: #141824; border: 1px solid #262c3d;
+                     padding: 7px 14px; border-radius: 999px; cursor: pointer; }
+  .controls button[aria-pressed="true"] { background: #F1EADF; color: #161D33; border-color: #F1EADF; }
+  .controls button:focus-visible { outline: 2px solid #8FB8E0; outline-offset: 2px; }
+  .note { max-width: 760px; color: #8a93a6; font-size: 14px; line-height: 1.5; text-align: center; }
+
+  @media (prefers-reduced-motion: reduce) { .light, .page { transition: none; } }
+</style>
+</head>
+<body>
+  <div class="stage-wrap">
+    <div class="stage" id="stage">
+      <div class="light"></div>
+
+      <section class="page on" id="p-climate" aria-label="Climate">
+        <div class="clim-top">
+          <div>
+            <div class="num time">21:13</div>
+            <div class="date">Sunday 6 December</div>
+            <div class="notice"><span class="dot"></span>Office air is stale: CO₂ 1240 ppm</div>
+          </div>
+          <div class="wx">
+            <div class="wx-now"><span class="name">Fog</span><span class="num">−2°</span></div>
+            <div class="wx-days"><div>Mon<b>2°</b></div><div>Tue<b>5°</b></div><div>Wed<b>4°</b></div></div>
+          </div>
+        </div>
+        <div class="rooms">
+          <div class="room"><div class="name">Living room</div><div class="num">22.0<small>°</small></div>
+            <svg viewBox="0 0 100 30" preserveAspectRatio="none"><path d="M0 18 C12 10 20 22 32 16 S52 6 64 14 S86 20 100 12" fill="none" stroke="#5b8def" stroke-width="2.2" vector-effect="non-scaling-stroke"/></svg>
+            <div class="cap">39 % humidity</div></div>
+          <div class="room"><div class="name">Bedroom</div><div class="num">21.8<small>°</small></div>
+            <svg viewBox="0 0 100 30" preserveAspectRatio="none"><path d="M0 12 C14 14 24 18 36 20 S60 16 72 18 S90 22 100 20" fill="none" stroke="#f5c542" stroke-width="2.2" vector-effect="non-scaling-stroke"/></svg>
+            <div class="cap">37 % humidity</div></div>
+          <div class="room"><div class="name">Office</div><div class="num">21.4<small>°</small></div>
+            <svg viewBox="0 0 100 30" preserveAspectRatio="none"><path d="M0 22 C10 22 22 18 34 12 S56 10 70 12 S88 14 100 13" fill="none" stroke="#4fd1b5" stroke-width="2.2" vector-effect="non-scaling-stroke"/></svg>
+            <div class="cap">39 % humidity</div></div>
+          <div class="room outside"><div class="name">Outside</div><div class="num">−0.3<small>°</small></div>
+            <svg viewBox="0 0 100 30" preserveAspectRatio="none"><path d="M0 8 C14 10 26 16 40 20 S62 26 76 24 S92 22 100 24" fill="none" stroke="#8fd3ff" stroke-width="2.2" vector-effect="non-scaling-stroke"/></svg>
+            <div class="cap">90 % humidity</div></div>
+        </div>
+      </section>
+
+      <section class="page" id="p-music" aria-label="Now playing">
+        <div class="np">
+          <div class="cover" role="img" aria-label="Album cover"></div>
+          <div>
+            <div class="track">Slow Tide</div>
+            <div class="artist">The Quiet Meridian</div>
+            <div class="bar"><i></i></div>
+            <div class="bar-times cap"><span>2:01</span><span>3:37</span></div>
+          </div>
+        </div>
+        <div class="np-foot">
+          <div><span class="num">21:13</span><span class="num">−2°</span></div>
+          <div class="cap">24 bit, 96 kHz</div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div class="controls">
+    <fieldset id="pages"><legend>Page</legend>
+      <button data-page="climate" aria-pressed="true">Climate</button>
+      <button data-page="music" aria-pressed="false">Now playing</button>
+    </fieldset>
+    <fieldset id="sky"><legend>Sky</legend>
+      <button data-sky="dawn" aria-pressed="false">Dawn</button>
+      <button data-sky="day" aria-pressed="false">Day</button>
+      <button data-sky="dusk" aria-pressed="false">Dusk</button>
+      <button data-sky="night" aria-pressed="true">Night</button>
+    </fieldset>
+  </div>
+  <p class="note">A static prototype at the tablet's 1100 × 720 CSS px with made-up values. The backdrop's light follows the sun's
+    elevation; while music plays it takes the cover's colours instead. Nothing here talks to Home Assistant.</p>
+
+<script>
+  const SKY = {
+    dawn:  { glow: "#F0B27A", glow2: "#7A4B6B", base: "#1B1E33" },
+    day:   { glow: "#8FB8E0", glow2: "#3E6A9A", base: "#1A2640" },
+    dusk:  { glow: "#D9707E", glow2: "#5B3A78", base: "#1A1A33" },
+    night: { glow: "#6676C2", glow2: "#2A3566", base: "#161D33" },
+  };
+  const COVER = { glow: "#E9A36B", glow2: "#3D5A8A", base: "#171C31" };
+  const root = document.documentElement.style;
+  let sky = "night", page = "climate";
+
+  function paint() {
+    const c = page === "music" ? COVER : SKY[sky];
+    root.setProperty("--glow", c.glow);
+    root.setProperty("--glow-2", c.glow2);
+    root.setProperty("--nightfall", c.base);
+  }
+  function press(group, attr, value) {
+    document.querySelectorAll(`#${group} button`).forEach(b => b.setAttribute("aria-pressed", String(b.dataset[attr] === value)));
+  }
+  document.getElementById("pages").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    page = b.dataset.page; press("pages", "page", page);
+    document.querySelectorAll(".page").forEach(p => p.classList.toggle("on", p.id === "p-" + page));
+    paint();
+  });
+  document.getElementById("sky").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    sky = b.dataset.sky; press("sky", "sky", sky); paint();
+  });
+
+  const wrap = document.querySelector(".stage-wrap"), stage = document.getElementById("stage");
+  const fit = () => { stage.style.transform = `scale(${wrap.clientWidth / 1100})`; };
+  new ResizeObserver(fit).observe(wrap); fit(); paint();
+  // #music or #climate-dusk opens a given state (used for screenshots).
+  const [hPage, hSky] = location.hash.slice(1).split("-");
+  if (hSky) document.querySelector(`[data-sky="${hSky}"]`)?.click();
+  if (hPage) document.querySelector(`[data-page="${hPage}"]`)?.click();
+</script>
+</body>
+</html>
