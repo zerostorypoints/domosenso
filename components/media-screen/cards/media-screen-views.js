@@ -259,6 +259,7 @@ export function viewStyle(g) {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: ${s(880)}px; }
 .room_curve .model { margin-top: ${s(8)}px; height: ${s(48)}px; font-size: ${s(40)}px; line-height: ${s(48)}px; color: var(--ink3); white-space: nowrap; }
 .room_curve.empty .line, .room_curve.empty .model { display: none; }
+.room_curve.empty .peak { opacity: 0.15; }
 .room_curve .chips { position: absolute; left: ${s(96)}px; top: ${s(548)}px; width: ${s(880)}px; height: ${s(64)}px; display: flex;
   gap: ${s(20)}px; overflow: hidden; }
 .room_curve .chips span { flex: none; height: ${s(60)}px; line-height: ${s(56)}px; padding: 0 ${s(28)}px; border-radius: ${s(30)}px;
