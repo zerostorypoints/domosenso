@@ -51,5 +51,12 @@
         ]
       }
     }
+  },
+  "notice": {
+    "wind": {
+      "title": "Wind: Markisen eingefahren",
+      "body": "Der Windsensor der Markisen meldet Wind. Die Markisen sind von selbst eingefahren und bleiben es, bis der Wind nachlässt.",
+      "short": "Wind: Markisen eingefahren"
+    }
   }
 }

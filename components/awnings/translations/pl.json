@@ -51,5 +51,12 @@
         ]
       }
     }
+  },
+  "notice": {
+    "wind": {
+      "title": "Wiatr: markizy zwinięte",
+      "body": "Czujnik wiatru markiz zgłasza wiatr. Markizy zwinęły się same i zostają zwinięte, dopóki wiatr nie ustanie.",
+      "short": "Wiatr: markizy zwinięte"
+    }
   }
 }

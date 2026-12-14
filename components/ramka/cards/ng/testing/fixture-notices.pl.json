@@ -1,4 +1,9 @@
 {
+  "awnings": {
+    "notice.wind.body": "Czujnik wiatru markiz zgłasza wiatr. Markizy zwinęły się same i zostają zwinięte, dopóki wiatr nie ustanie.",
+    "notice.wind.short": "Wiatr: markizy zwinięte",
+    "notice.wind.title": "Wiatr: markizy zwinięte"
+  },
   "climate-air": {
     "notice.co2_high.body": "{room}: {value} ppm CO₂, powyżej limitu {limit} ppm. Przewietrz pomieszczenie.",
     "notice.co2_high.short": "{room} CO₂ {value}",
