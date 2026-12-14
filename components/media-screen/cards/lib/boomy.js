@@ -53,6 +53,10 @@ const NEIGHBOURS = 5;
 const OVER_FLOOR_DB = 10;               // music: the bass this far over the quietest seen (the module's rule)
 const FLOOR_RISE_DB = 3 / 3600;         // the floor creeps up 3 dB an hour, so a louder room re-learns it
 const SWITCH_DB = 1;                    // a new leader must stand this much higher than the one shown
+// Against flicker (the owner, 2026-12-14: "it blinks on and off all the time"): a note starts booming
+// at 3 dB and stops under 2 dB; music, a booming note and the leader each hold 3 s after they lapse.
+const OFF_DB = 2;
+const HOLD_MS = 3000;
 const NO_READING = 127.5;               // the u8 255: no reading in that bin
 
 const noteIndex = (hz) => Math.round(12 * Math.log2(hz / 440)) + 69 - NOTE_LO;
@@ -146,12 +150,26 @@ export class LiveBoomy {
   /** What the view draws now: `levels` (39 levelled dB, or null), `booms` (indices), the `leader`
    * {index, db} held against small changes (or null), `music`. */
   read(now) {
-    if (!this.power || now - this.at > LIVE_STALE_MS) { this.leader = null; return { levels: null, booms: [], leader: null, music: false }; }
+    if (!this.power || now - this.at > LIVE_STALE_MS) {
+      this.leader = null; this.on = new Map(); this.musicAt = -Infinity;
+      return { levels: null, booms: [], leader: null, music: false };
+    }
     const levels = levelNotes(this.power.map((v) => 10 * Math.log10(v)));
-    const music = this.level - this.floor >= OVER_FLOOR_DB;
-    const booms = music ? boomingNotes(levels) : [];
+    if (this.level - this.floor >= OVER_FLOOR_DB) this.musicAt = now;
+    const music = now - (this.musicAt ?? -Infinity) <= HOLD_MS;
+    // booming notes with hysteresis: in at 3 dB as a local peak, kept while over 2 dB, then 3 s more
+    this.on ??= new Map();
+    if (!music) this.on.clear();
+    else {
+      for (const i of boomingNotes(levels)) this.on.set(i, now);
+      for (const [i, t] of this.on) {
+        if (levels[i] >= OFF_DB) this.on.set(i, Math.max(t, now));
+        else if (now - t > HOLD_MS) this.on.delete(i);
+      }
+    }
+    const booms = [...this.on.keys()].sort((a, b) => levels[b] - levels[a]);
     const best = booms[0];
-    const held = this.leader && booms.includes(this.leader.index) ? this.leader.index : null;
+    const held = this.leader && this.on.has(this.leader.index) ? this.leader.index : null;
     const index = best === undefined ? null
       : held !== null && levels[best] < levels[held] + SWITCH_DB ? held : best;
     this.leader = index === null ? null : { index, db: levels[index] };

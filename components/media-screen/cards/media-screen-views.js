@@ -1054,9 +1054,13 @@ export class BoomyView extends View {
       return nv;
     });
     if (track.levels !== this._lastTrack) { this._lastTrack = track.levels; moved = true; }
-    if (!moved) return;
+    // each note's orange fades in and out (0.4 s) instead of switching
     const booms = new Set(live?.music ? live.booms : []);
-    const sp = spokes().map((p, i) => ({ ...p, now: this.shown[i], booms: booms.has(i), hist: track.levels ? track.levels[i] : null }));
+    this.heat ??= new Array(NOTES).fill(0);
+    const kh = dt > 0 ? 1 - Math.exp(-dt / 0.4) : 1;
+    this.heat = this.heat.map((h, i) => { const nh = h + kh * ((booms.has(i) ? 1 : 0) - h); if (Math.abs(nh - h) > 0.005) moved = true; return nh; });
+    if (!moved) return;
+    const sp = spokes().map((p, i) => ({ ...p, now: this.shown[i], booms: booms.has(i), heat: this.heat[i], hist: track.levels ? track.levels[i] : null }));
     this.drawn.spokes = sp.filter((x) => x.now !== null).length;
     this.drawn.booms = booms.size;
     this._drawWheel(sp, this.orange ?? "#f59a4a", this.names);
@@ -1093,9 +1097,14 @@ export class BoomyView extends View {
         x.fillStyle = col("--ink3"); x.fillText(noteLabel(p.name, names), ...at(p.angle, R + s(32)));
       }
       if (p.now === null) continue;
-      x.globalAlpha = p.booms ? 1 : 0.5; x.strokeStyle = p.booms ? orange : col("--ink3"); x.lineWidth = p.booms ? s(12) : s(6);
+      const h = p.heat ?? (p.booms ? 1 : 0), w = s(6) + h * s(6);
+      x.globalAlpha = 0.5 * (1 - h); x.strokeStyle = col("--ink3"); x.lineWidth = w;
       x.beginPath(); x.moveTo(...at(p.angle, r0)); x.lineTo(...at(p.angle, len(p.now))); x.stroke();
-      if (p.booms) { x.globalAlpha = 1; x.fillStyle = orange; x.fillText(noteLabel(p.name, names), ...at(p.angle, len(p.now) + s(34))); }
+      if (h > 0.02) {
+        x.globalAlpha = h; x.strokeStyle = orange;
+        x.beginPath(); x.moveTo(...at(p.angle, r0)); x.lineTo(...at(p.angle, len(p.now))); x.stroke();
+        x.fillStyle = orange; x.fillText(noteLabel(p.name, names), ...at(p.angle, len(p.now) + s(34)));
+      }
     }
   }
   /** The track's grid: its top three notes as rows, the track in sixteenths as columns (four groups of
@@ -1111,7 +1120,8 @@ export class BoomyView extends View {
       const y = r * (ch + rowGap);
       x.globalAlpha = 1; x.fillStyle = colr("--ink2"); x.fillText(noteLabel(midiName(NOTE_LO + row.index), names), 0, y + ch / 2);
       row.cells.forEach((v, k) => {
-        x.globalAlpha = 0.1; x.fillStyle = colr("--ink3"); x.fillRect(left(k), y, cw, ch);
+        // every part of the track shows, played or not, so its length reads (the owner, 2026-12-14)
+        x.globalAlpha = 0.22; x.fillStyle = colr("--ink3"); x.fillRect(left(k), y, cw, ch);
         if (v) { x.globalAlpha = 0.25 + 0.75 * v; x.fillStyle = orange; x.fillRect(left(k), y, cw, ch); }
       });
     });

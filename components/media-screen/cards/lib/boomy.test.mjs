@@ -99,3 +99,25 @@ test("the track: its average and grid over the music it heard; a new track start
   L.track("b\u0000y", () => null);
   assert.deepEqual(L.trackRead(), { levels: null, booms: [], rows: [] }, "the next track starts over");
 });
+
+test("live, against flicker: a booming note stays over 2 dB and 3 s after it drops; music and the leader hold 3 s", () => {
+  const L = new LiveBoomy();
+  L.put([["a", frame(0, -30)]], 0);
+  for (let t = 1; t <= 20; t++) L.put([["a", frame(6)]], t * 500);
+  assert.equal(L.read(10000).leader.index, G1);
+  for (let t = 21; t <= 40; t++) L.put([["a", frame(2.5)]], t * 500);   // under 3 dB, over 2 dB
+  assert.deepEqual(L.read(20000).booms, [G1], "kept while over 2 dB");
+  for (let t = 41; t <= 60; t++) L.put([["a", frame(0)]], t * 500);
+  const at = (ms) => L.read(ms).booms.includes(G1);
+  // the average falls under 2 dB within a few seconds of flat frames; the note then holds 3 s more
+  let gone = null;
+  for (let ms = 20500; ms <= 30000; ms += 500) { if (!at(ms)) { gone = ms; break; } }
+  assert.ok(gone !== null, "it does go");
+  const Q = new LiveBoomy();
+  Q.put([["a", frame(0, -30)]], 0);
+  for (let t = 1; t <= 10; t++) Q.put([["a", frame(6)]], t * 500);
+  assert.equal(Q.read(5000).music, true);
+  Q.put([["a", frame(6, -30)]], 5500);                                   // one quiet frame
+  assert.equal(Q.read(5600).music, true, "a moment's quiet: music holds");
+  assert.equal(Q.read(5600).leader?.index, G1, "the note holds");
+});
