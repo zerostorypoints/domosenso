@@ -775,6 +775,8 @@ test("boomy: the wheel draws the live spokes and marks the booming ones; the gri
   const live = { value: LIVE.gis1 }, track = { value: TRACK }, view = new BoomyView(boomyDeck(live, track));
   view.update({ track: { title: "x" } });
   assert.deepEqual([view.drawn.spokes, view.drawn.booms, view.drawn.rows], [39, 1, 2]);
+  live.value = { ...LIVE.gis1, booms: [11, 4, 20, 30, 2] }; view.update({ track: { title: "x" } });
+  assert.equal(view.drawn.booms, 3, "only the three strongest in orange");
   live.value = null; track.value = NO_TRACK; view.update({ track: { title: "x" } });
   assert.deepEqual([view.drawn.spokes, view.drawn.booms, view.drawn.rows], [0, 0, 0]);
 });

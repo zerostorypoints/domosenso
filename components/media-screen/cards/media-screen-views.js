@@ -1079,6 +1079,8 @@ const AURA_HALF = 180;                            // the aura's 360 px slot, cen
  * stands over its neighbours, the bar of that, one line of the track's booming notes and the track's
  * grid (its top three notes, the track in sixteenths, the part playing outlined); right the bass wheel,
  * live, the track's average a thin outline. Everything starts over with the next track. */
+const LIVE_TOP = 3;   // the wheel's orange, named notes at most
+
 export class BoomyView extends View {
   constructor(deck) {
     super(deck, "boomy");
@@ -1134,7 +1136,8 @@ export class BoomyView extends View {
     });
     if (track.levels !== this._lastTrack) { this._lastTrack = track.levels; moved = true; }
     // each note's orange fades in and out (0.4 s) instead of switching
-    const booms = new Set(live?.music ? live.booms : []);
+    // only the three strongest in orange and named (the owner, 2026-12-14: a tonal bass lit a dozen)
+    const booms = new Set(live?.music ? live.booms.slice(0, LIVE_TOP) : []);
     this.heat ??= new Array(NOTES).fill(0);
     const kh = dt > 0 ? 1 - Math.exp(-dt / 0.4) : 1;
     this.heat = this.heat.map((h, i) => { const nh = h + kh * ((booms.has(i) ? 1 : 0) - h); if (Math.abs(nh - h) > 0.005) moved = true; return nh; });
