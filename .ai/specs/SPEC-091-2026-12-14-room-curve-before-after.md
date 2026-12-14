@@ -199,3 +199,35 @@ is a reply to a press, not a notice.
 - **Spread over boards with the reference at 0 dB:** chosen so that the number does not need an
   absolute level. If the owner finds it hard to read, the alternative is "the largest gap between
   boards".
+
+## Implementation notes: the view and the controls (2026-12-15)
+
+Screenshots, fictional boards: [more even](SPEC-091-assets/view-more-even.png),
+[after listening](SPEC-091-assets/view-listening.png), [no clear change](SPEC-091-assets/view-no-change.png).
+
+- **The number** is 176 px while comparing, not 200 px: "−1.8 dB" with its decimal is wider than the
+  620 px slot at 200 px and ran into "more even". The slot stays where it is. From 10 dB the change is
+  shown in whole decibels, so it still fits.
+- **The headline is classed on the change to the tenth** that the screen shows. A "−0.5 dB" on the
+  screen is therefore "more even", never "no clear change".
+- **No clear change and not enough notes** show no number, only their words in the small slot, split
+  over two lines where the longer line is shortest ("no clear" / "change").
+- **The key to the curves:** "after" in orange and "before" in grey, small, in the plot's top right
+  corner. While after is listening only "before" is named.
+- **A board's own `ready`:** the analysis also sends `ready` per compared board. An after curve that is
+  not ready is not drawn, under SPEC-090's rule, even when another board made the comparison ready.
+  The number and the line still show.
+- **While after is listening** the plot is not dimmed as other empty states are, so the before curve
+  reads at full strength. The longer reason ("Comparing: 3 of 10 minutes after the mark") may wrap to
+  a second line above the chips.
+- **The help line** has no reference board name ("Do not move the reference board."). The settings page
+  is rendered once and does not know which board the analysis chose as reference.
+- **The settings page:** the help line and the two buttons follow the view switches. The buttons'
+  ids come from `room_curve_sensor`'s object id (`sensor.live_sound_room_curve` →
+  `input_button.live_sound_room_curve_mark` / `_clear`). media-screen's `sensor.<prefix>_listening`
+  names them (`room_curve_mark`, `room_curve_clear`), so Pocket keeps no ids of its own.
+- **Pocket:** the Room curve chip has no sheet; a chip sets the screen's view. The two buttons therefore
+  sit under the view chips while the screen shows Room curve, the way the Sound map's rows do, and in
+  Screen settings under "Room curve: before and after", whatever the view. "End comparison" drops the
+  before curves, so it confirms in place (DESIGN.md's rule for risky acts). "Mark before" presses at
+  once.
