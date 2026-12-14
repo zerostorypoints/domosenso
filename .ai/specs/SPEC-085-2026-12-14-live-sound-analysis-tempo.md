@@ -82,18 +82,41 @@ flowchart LR
 
 ### 2. The relay (SPEC-084 Amendment 1, owned with the live-sound transport)
 
-- New endpoint **`/publish`**, WebSocket, accepted only from a loopback address (403 otherwise).
-  A message is a frame of header version 1 whose type is in the **derived range 16–31**, preceded
-  by a 6-byte source id. The relay treats it as a frame from that source: slot per (source, type),
-  newest wins, sent to `/live` clients with the usual 19-byte prefix (rssi 0).
-- **Age of a derived frame:** the relay keeps the gateway's clock line from the records it reads
-  (the newest record's `rx_tsf` and its monotonic receipt time) and computes `age_us` for a derived
-  frame as for any other: `now_tsf − frame_start_us(grid)`, with `now_tsf` the line's newest
-  `rx_tsf` plus the monotonic time since. Without a record in the last 2 s, `INT32_MIN`.
-- The relay still computes nothing about the music. `/health` lists the publisher (connected,
-  frames/s per derived type).
+Based on catalog `feature/live-sound` (0006edc2 or later). Reviewed by the transport's session
+2026-12-14: no objection to `/publish`, the range or the age rule; its points are folded in below.
+
+- New endpoint **`/publish`**, WebSocket. **The gate is the socket's peer address**
+  (`ws.remote_address` in 127.0.0.0/8 or ::1), never a Host or Origin header: the relay serves the
+  LAN on the same port, so this check is the only one. Anything else gets 403.
+- A message is a 6-byte source id followed by a frame of header version 1. Accepted only when the
+  type is in the **derived range 16–31**; a type 1–4 (or any other) is refused and counted, so no
+  publisher can impersonate a board. `frames.parse` accepts 16–31 with a header of 19 B and any
+  body length ("longer is fine"); a derived type's own minimum is checked by its readers, not the
+  relay.
+- Derived frames enter the slots through **their own entry point** (not `put(record, frame)`, which
+  takes a gateway record): mac = the source id, rssi = 0, `rx_ms` the relay's wall clock at receipt,
+  age as below. Slot per (source, type), newest wins, to every `/live` client with the usual 19-byte
+  prefix. A second publisher with the same source id: both are accepted and the newest frame wins
+  per (source, type), as for a board; `/health` counts publishers per source id, so a duplicate
+  shows.
+- **Event-like derived types:** none in this spec. A later derived type whose every frame must
+  arrive needs the type-3 queue path in both `server.py`'s client and `worker.js`; its spec says so.
+- **Age of a derived frame** refers to the header's `grid` (for type 16, the newest type-1 frame
+  the estimate used), never to a field such as the next beat, which lies in the future. The relay
+  keeps the gateway's clock line (the newest record's `rx_tsf` and its monotonic receipt time);
+  `now_tsf` = that `rx_tsf` plus the monotonic time since (its error is one record's USB transit, a
+  few ms). `age_us = now_tsf − frame_start_us(grid)`, with the same plausibility window as
+  `frames.age_us` (−0.5 s … +5 s, else `INT32_MIN`). **No gateway record within 1 s** (gateway
+  unplugged, boards silent): `INT32_MIN`.
+- The relay still computes nothing about the music. `/health` lists the source id under `boards`
+  as any sender, plus `publishers` (connected, per source id) and `refused` (counts).
 - **Source id:** `02:44:53:41:00:00` (locally administered; `DSA`, then the analysis' instance,
   0); the client knows it as `ANALYSIS_SOURCE`.
+- **Feedback:** the analysis service receives its own derived frames on `/live` and skips every
+  frame from its source id (the relay does not filter `/live`).
+- **Kept true:** cards map known MACs from their inputs, so the source id is ignored by the deck
+  and the Live map; the type-2 `StepGrouper` counts only type-2 senders, so a derived source never
+  delays a step.
 
 ### 3. Type 16, rhythm (derived)
 
@@ -153,6 +176,12 @@ the state is not 0, and once a second in state 0.
 
 ### 6. The client (`client.js`)
 
+- `live-core.js` `decodeMessage` today returns null for a type above 4: it decodes 16–31 as the
+  header plus `body` (the bytes after it), and type 16's fields from `body` when it holds at least
+  24 B. `worker.js` keeps type 16 in its newest-wins slots (everything except types 2 and 3 goes
+  there), which is right for rhythm.
+- `status()` keeps counting **type 1 only**: a running analysis service must not make a dead room
+  look `live`.
 - `rhythm()` → `null` or `{ bpm, confidence, state, periodMs, nextBeatAt, beatIndex, ageMs }`;
   `nextBeatAt` in the page's `performance.now()` time: receipt − age + (next beat − frame start),
   rolled forward by whole periods to the next one in the future. The page draws a beat when
@@ -261,10 +290,10 @@ is down" notice is worth adding once a second analysis depends on it.)
   beats within ±1 block of the true ones; a tempo change 100 → 130 BPM followed within 3 s; a
   half/double case resolves to the prior's octave; silence → `no music`, a 3 s pause → `held`, 5 s
   → `no music`; board choice and its 30 s hold.
-- **pytest, relay:** `/publish` from loopback accepted, from another address 403; derived frames
-  slot per (source, type), newest wins; age from the clock line; `INT32_MIN` without records;
+- **pytest, relay:** `/publish` from loopback accepted, from another peer address 403 (whatever the Host header); a type 1–4 on `/publish` refused and counted; derived frames
+  slot per (source, type), newest wins; age from the clock line; `INT32_MIN` with no gateway record for 1 s and outside −0.5 s … +5 s;
   `/health` shows the publisher.
-- **node --test, client:** type 16 decodes; `nextBeatAt` from receipt, age and next beat, rolled
+- **node --test, client:** types 16–31 decode (type 16's fields with ≥ 24 B); `status()` stays `down` with only derived frames; `nextBeatAt` from receipt, age and next beat, rolled
   forward; stale after 1 s.
 - **Replay:** a 10-minute recording of the home's feed (the recorder) replayed through the module
   in CI as a fixture only if the owner agrees to commit it (it is levels, not audio); else a
@@ -291,5 +320,5 @@ is down" notice is worth adding once a second analysis depends on it.)
    JSON from another process)? Proposed: its own port.
 3. Downbeat: the wheel's rotation is arbitrary; a later step could take beat 1 from the bass
    onsets' pattern (inference: kick on 1 and 3 in most pop).
-4. The relay is owned by the live-sound transport's session: `/publish` needs its agreement before
-   implementation.
+4. (settled 2026-12-14: the transport's session agrees to `/publish`, the range 16–31 and the
+   age rule; its review is folded into §2 and §6.)
