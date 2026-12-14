@@ -118,9 +118,9 @@
     },
     {
       "id": "media-screen",
-      "version": "0.5.0",
-      "tag": "media-screen/0.5.0",
-      "commit": "63575c7271eb42c04685070c3084296416f8c25b",
+      "version": "0.6.0",
+      "tag": "media-screen/0.6.0",
+      "commit": "67845c9ec921338c78975a338adf94faf2b27e25",
       "limitations": [
         "The catalog records one prototype installation on a 1920 × 720 screen. Other layouts, screens and player integrations need their own checks.",
         "The deck hides optional views when their input data is absent. Volume, progress and sound readings depend on the player and sensors configured.",
