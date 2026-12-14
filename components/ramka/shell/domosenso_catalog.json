@@ -58,6 +58,10 @@
    "notices": [],
    "page": true
   },
+  "live-sound": {
+   "notices": [],
+   "page": false
+  },
   "media": {
    "notices": [],
    "page": true

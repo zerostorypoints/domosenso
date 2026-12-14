@@ -64,7 +64,7 @@ Two optional fields under `artifacts.esphome`:
 
 | field | meaning |
 |---|---|
-| `devices: {template, each, file}` | `template` a Jinja file outside `templates/` (`esphome/device.yaml.j2`); `each` the name of a list input; `file` the device file name with `<field>` placeholders from each item (`ble-proxy-<room>.yaml`) |
+| `devices: {template, each?, file}` | `template` a Jinja file outside `templates/` (`esphome/device.yaml.j2`); `each` the name of a list input; `file` the device file name with `<field>` placeholders from each item (`ble-proxy-<room>.yaml`). Without `each` (added for SPEC-084's gateway, one device per home): exactly one file, `item` is the component's inputs and `<field>` takes a top-level input (`<gateway_name>.yaml`); a missing or non-slug field is refused as for an item |
 | `secrets: [<key>, ...]` | the keys the device files read with `!secret` |
 
 The device template renders with the renderer's delimiters and globals plus `item` (one element of
@@ -79,7 +79,7 @@ template with the demo home's inputs and compares each file with it, as `ha_inst
 
 Additive; the lines are the existing STABLE `instance` / `instance-kept`.
 
-- Renders `artifacts.esphome.devices` once per item into `<esphome_dir>/<file>`, layer `instance`.
+- Renders `artifacts.esphome.devices` once per item (once, without `each`) into `<esphome_dir>/<file>`, layer `instance`.
 - Copies each `container` service's `compose`, `files` and `env_example` into the home at
   `services/<name>/<file name>`, layer `instance` (SPEC-012 already called the cloudflared compose
   file an instance file; nothing copied it).

@@ -76,7 +76,7 @@ export class LiveBands {
   }
 }
 
-/** What the bars show, eased towards each new spectrum frame by frame: a rise in about 60 ms (still
+/** What the bars show, eased towards each new spectrum frame by frame: a rise in about 60 ms (0: at once, as on the live feed; still
  *  quick enough to follow a beat), a fall in 150 ms (short: the owner found slow-falling bars lagging),
  *  and the scale's top (the loudest band) in seconds, so one band jumping does not rescale every other bar at once. dt in ms. */
 export class SmoothBands {
@@ -90,7 +90,11 @@ export class SmoothBands {
       this.shown = null; this.top = null; this.settled = true;
       return null;
     }
-    const ease = (from, to, upMs, downMs) => from + (to - from) * (1 - Math.exp(-Math.max(0, dt) / (to > from ? upMs : downMs)));
+    // A time constant of 0 (an instant rise) arrives at once; 0 / 0 would be NaN.
+    const ease = (from, to, upMs, downMs) => {
+      const ms = to > from ? upMs : downMs;
+      return ms <= 0 ? to : from + (to - from) * (1 - Math.exp(-Math.max(0, dt) / ms));
+    };
     const peak = Math.max(...target);
     if (!this.shown || this.shown.length !== target.length) { this.shown = target.slice(); this.top = peak; }
     else {

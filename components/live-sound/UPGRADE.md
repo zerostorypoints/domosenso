@@ -1,0 +1,34 @@
+# live-sound upgrade notes
+
+## Unreleased: the bass notes the room prolongs (SPEC-088)
+
+- **Additive, with `analysis`.** Rerun `sudo ANALYSIS=1 ./install.sh` in `services/live-sound/` on
+  the screen host: the unit gains `StateDirectory=live-sound-analysis`, where the module keeps its
+  evening and its last 7 days (`boomy.json`, saved every minute and on stop). Then render: the package
+  adds `sensor.live_sound_boomy_notes`. It needs a board that sends type 2 (the PDM boards); without
+  one its `state` attribute says `no_bass`.
+
+## Unreleased: the energy module (SPEC-086)
+
+- **Additive, with `analysis`.** Rerun `sudo ANALYSIS=1 ./install.sh` in `services/live-sound/` on the
+  screen host and restart `live-sound-analysis`, then render: the package adds
+  `sensor.live_sound_energy`. Without the updated service the sensor stays unknown.
+
+## Unreleased: the analysis service, tempo and beat (SPEC-085)
+
+- **Optional, additive.** Without the input `analysis` nothing changes. With it: rerun
+  `sudo ANALYSIS=1 ./install.sh` on the screen host (installs `python3-numpy` and the
+  `live-sound-analysis` unit), start the service once, set `screen_host` and render: the package
+  `packages/live_sound.yaml` adds `sensor.live_sound_tempo`.
+- **The relay** gains `/publish` (loopback only; derived frame types 16–31, never a board's) and
+  `/health` keys `publishers` and `refused`. A relay updated without the analysis behaves as before.
+- **The client** decodes types 16–31 and gains `rhythm()`; `status()` still counts the boards'
+  frames only. Old cards ignore type 16.
+
+## Unreleased: 0.1.0 — gateway, relay and browser client
+
+New component (SPEC-084). The gateway firmware: ESP-NOW in, binary records out on USB-Serial-JTAG,
+diagnostics per board in Home Assistant. The relay on the screen host (`host/`, `sudo ./install.sh`)
+passes the newest frame per board to the cards by WebSocket and serves their client. Flash a
+gateway (README.md), install the relay, then set `live_gateway` on the audio-sensor boards and
+`live_feed` on the media screen (or a floor plan card). Nothing to migrate.

@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "description": "Każde widmo z czujników dźwięku na ekranach w ciągu milisekund: czujniki wysyłają je przez ESP-NOW do bramki podłączonej do USB komputera ekranu, a działający tam przekaźnik podaje kartom najnowszą ramkę każdego czujnika. Home Assistant zachowuje własną drogę jako zapasową i widzi dane diagnostyczne bramki.",
+    "assistant": {
+      "explain": {
+        "title": "O ścieżce dźwięku na żywo",
+        "description": "Ścieżka dźwięku na żywo przenosi każdą ramkę widma z czujników dźwięku na ekrany przez ESP-NOW, bramkę podłączoną do USB komputera ekranu i działający tam przekaźnik. Zainstalowane metadane nie mówią, czy ramki właśnie docierają.",
+        "examples": [
+          "Co robi ścieżka dźwięku na żywo?"
+        ]
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # SPEC-082: Measurement firmware for the PDM audio-sensor board
 
-- **Status:** approved 2026-12-12 (the owner, in session). Amendment 1 (below): approved 2026-12-12.
+- **Status:** approved 2026-12-12 (the owner, in session). Amendments 1 and 2 (below): approved 2026-12-12. Amendment 3: approved 2026-12-13.
 - **Source:** a home owner, 2026-12-12, with several PDM boards and an Atom in one listening room
   (SPEC-080). The owner approved a measuring plan: a pink-noise calibration with a reference
   microphone and REW (no firmware change), then recorded sweeps, which need this firmware. The end
@@ -79,8 +79,9 @@ Today: 4096 points at 48 kHz, bins 11.7 Hz wide. The 20 Hz third (17.8–22.4 Hz
 50 Hz are smeared over each other.
 
 Proposed: a second path in the same worker. The 48 kHz stream is low-pass filtered and decimated by
-8 to 6 kHz (a 32-tap FIR, esp-dsp `dsps_fird_s16` or float equivalent; aliasing into 0–180 Hz needs
-attenuation only near 6, 12, 18 kHz ± 180 Hz), then a **4096-point FFT at 6 kHz: bins 1.46 Hz,
+8 to 6 kHz (a 97-tap FIR, esp-dsp `dsps_fird_s16` or float equivalent: ripple < 0.1 dB to 250 Hz and
+≥ 80 dB above 3 kHz, which 32 taps do not reach; measured ≤ 0.001 dB and ≥ 87 dB for about 1 % of a
+core), then a **4096-point FFT at 6 kHz: bins 1.46 Hz,
 window 683 ms, hop 341 ms** (50 % overlap). The 20 Hz third gets 3 bins, the 31.5 Hz third 5, the
 160 Hz third 25. It reuses the same FFT size, so esp-dsp's single global radix-2 table stays valid
 (the reason the worker refuses a second size, `audio_spectrum.cpp`).
@@ -404,3 +405,288 @@ connections once).
   `media_stop` called once each, `--apply` writes only with the flag); the `--max-spl` stop.
 - **Out of scope:** controlling the player's volume, DSP or input; a playback chain other than a
   Home Assistant media player.
+
+## Amendment 2 (one time line for all boards)
+
+- Status: approved 2026-12-12 (the owner, in session). Source: the owner, 2026-12-12: the boards'
+  measurements must be time-aligned, above all with five boards in one room; and a music-
+  visualisation design session that found what the room's live map cannot show today (listed under
+  "Why", each a fact read from the firmware or Home Assistant).
+- **Change:** the shared clock moves from "later" into this spec. Every board knows the same time
+  to well under one millisecond; spectrum frames are cut on the same instants on every board and
+  carry that time; captures start on the same sample instant. Parts 1c and "Not blocking the shared
+  clock" are replaced by this amendment; the rest of Part 2 stands.
+
+### Why (what is wrong today)
+
+| today | effect |
+|---|---|
+| each board cuts its 4096-sample frames (hop 2048, 42.7 ms) from its own boot; the start is arbitrary | two boards' "same" frame can be up to 42.7 ms apart: a kick drum lands in one board's frame and the next frame of another |
+| a frame's time is the moment Home Assistant receives it (native API over TCP, Wi-Fi) | jitter of tens of ms, more under load (inference); nothing can say which board heard a hit first |
+| each board's sample clock runs on its own crystal (±10–20 ppm, inference) | the boards drift apart by up to ~70 ms an hour |
+| only band energies leave the board; the phase is thrown away | no node line of a bass mode, no arrival times, no measured RT60 per spot |
+
+### The time base: the access point's TSF
+
+Every Wi-Fi station keeps the timer of the access point it is connected to: the 64-bit **TSF**
+(µs), corrected from every beacon by the radio's hardware. `esp_wifi_get_tsf_time(WIFI_IF_STA)`
+reads it (ESP-IDF 5.5.5 `esp_wifi.h`; ESP32-S3; the boards already run `power_save_mode: none`,
+which the API needs for accuracy). Boards connected to the **same BSSID** share one time line
+without any message between them. Verified 2026-12-12 on one home: all five boards of a room were
+on one BSSID. Accuracy between two boards: tens of µs reported elsewhere (inference, not measured
+here; the bench below decides).
+
+- The firmware pairs `(tsf_us, esp_timer_us)` every 100 ms and keeps a linear fit over the last
+  10 s (offset and rate): reading the TSF in the microphone callback is avoided, as it takes the
+  Wi-Fi lock.
+- Each microphone callback records `(sample_index, esp_timer_us)`, so every sample maps to TSF.
+  Over 10 s the board also measures its **effective sample rate** in TSF time (48 000 × (1 + ppm)),
+  published as a diagnostic sensor `Sample rate error` (ppm).
+- **Sync state:** a diagnostic `text_sensor` **Clock**: `tsf <bssid>` while the fit holds,
+  `none` (not connected, no beacon yet, or a jump: a roam to another BSSID, an AP restart) until
+  10 s of new pairs. A roam resets the fit; data stamped across a roam are never compared.
+- **Mesh networks:** nodes of a mesh are separate BSSIDs with separate TSFs. A home whose boards
+  sit on different nodes either pins them to one BSSID (ESPHome `wifi: networks: bssid:`) or uses
+  the fallback below.
+- **Fallback, not built now:** one board sends an ESP-NOW broadcast every 100 ms with its own TSF;
+  the others pair it as above. Built only if a home needs it (open question 6).
+
+### Aligned frames (spectrum)
+
+- The worker cuts frames on a **TSF grid**: a frame ends at a sample whose TSF is a multiple of
+  the hop in µs (2048 / 48 000 s = 42 666.67 µs; the grid counts hops since TSF 0, in integer
+  arithmetic on 3 × µs to stay exact). After a fit (re)starts, the worker drops or repeats a few
+  samples once to land on the grid, then follows it: with the clock error measured, it shifts the
+  cut by one sample whenever the error passes half a sample. So frame *n* covers the same 85 ms
+  on every board, to within one sample (21 µs) plus the TSF error.
+- **Each published frame carries its grid index**: `Spectrum time` (text sensor, replacing 1c's
+  wall-clock version) is `<frame index>` of the frame the `Spectrum` beside it holds (MEAN profiles:
+  of the newest frame in the mean); published in the same `loop()` pass, so both leave in one API
+  batch. The cards and the floor plan join the boards' spectra by frame index, not by arrival
+  time: a frame shown is the same instant in every board. Not opt-in any more: the Fast profile
+  doubles the state changes (one more entity per frame); a home that minds turns the entity off in
+  Home Assistant (its stamp is then unused).
+- Without a clock (`Clock: none`) the worker cuts frames as today and `Spectrum time` is
+  `unknown`; consumers then fall back to arrival time.
+
+### Synchronous capture (Part 2, changed)
+
+- The `capture` action gains `start_tsf_ms` (optional, int): the recording starts at the first
+  sample at or after that TSF time; at most 10 s ahead, refused without a clock. The measuring tool
+  starts every board with the same `start_tsf_ms` (now + 1 s, read from one board's `Clock` /
+  a new `tsf_now` response of the action). Without it the action works as before.
+- The JSON gains `clock` (`tsf <bssid>` or `none`), `first_sample_tsf_us` (fractional) and
+  `sample_rate_tsf` (the effective rate over the capture). The tool resamples each recording to the
+  shared 48 000 in TSF time and needs the chirps only as a check (alignment error printed per
+  board; FAIL over 100 µs).
+
+### Faster than a frame: onsets on the board
+
+A frame every 42.7 ms loses hits shorter than that (a snare in fast sixteenths). The worker adds
+per hop of 512 samples (10.7 ms) a **spectral flux** in four bands (< 150 Hz, 150–800 Hz,
+0.8–4 kHz, > 4 kHz) and publishes, at most every 85 ms, a `text_sensor` **Onsets**: the grid
+index and, per band, the strongest flux peak since the last publish with its sub-frame offset
+(10.7 ms steps). Same clock, so a hit is placed on the shared time line on every board. Cost: four
+512-point FFTs per 42.7 ms on core 1 (about the cost of today's one 4096 FFT, inference).
+
+**Implemented 2026-12-12** (firmware, not flashed): the clock (`clock_fit.h`: the TSF line, and the
+sample line through the on-time callbacks), the grid (`frame_grid.h`), `Spectrum time`, `Clock`,
+`Sample rate error` and `Onsets` (`onsets.h`), host-tested. Onsets are published as `step,dB` per
+band, the step an absolute quarter-hop index on the grid (`-1` without a clock), which carries the
+grid index and the sub-frame offset in one number. Synchronous capture waits for Part 2.
+
+Measured on the first board, 2026-12-12: `esp_wifi_get_tsf_time` is a running µs counter (about 90
+days on the home's access point) but the call waits on the Wi-Fi driver, 0.23–1.3 ms. Every read
+is paired with the time the call started and the TSF line is a lower envelope, like the sample
+line; reads then sit 130–400 µs above it (where that spread comes from, the driver or the TSF, is
+not measured). The shortest wait is the same firmware on the same chip on every board, so it
+cancels between boards (inference); the bench measures what is left. The board locks in about
+20 s; Sample rate error read 13 ppm; the onsets in float add about 10 % of a core (a first build
+in double precision added 41 %).
+
+### Bench (decides before the room)
+
+1. Two boards side by side, 10 cm apart, a click from one speaker 2 m away (the arrival difference
+   is under 0.3 ms): synchronous capture of 10 clicks; the arrival times agree within **50 µs**
+   (target; FAIL over 100 µs). Repeated after 1 h.
+2. Frame grid: the same click in `Spectrum` of both boards in the same frame index in ≥ 95 % of
+   1000 clicks.
+3. Roam: power-cycle the AP; `Clock` goes `none` and back, no stamped frame in between.
+
+### Not in this amendment (later specs, listed so nothing blocks them)
+
+- **Live raw audio** (the phase in real time): a UDP stream of 48 kHz 16-bit mono with grid
+  index and sample offset, about 0.8 Mbit/s per board, only while a view asks for it; needs a
+  receiver service next to Home Assistant. Its timestamps are this amendment's.
+- **A reference signal** for live transfer functions: a digital tap of the player, or one board
+  at the speaker.
+- **Direction of arrival:** needs a board with 4 microphones 1–5 cm apart, not five boards in a
+  room.
+
+- **Compatibility:** `Spectrum time` changes meaning (frame index instead of wall-clock ms); 1c
+  was never released, so nothing breaks. New entities: `Clock`, `Sample rate error`, `Onsets`.
+  `UPGRADE.md`: a note that boards on different mesh nodes need a BSSID pin to align.
+- **Tests:** host tests of the grid arithmetic (exact over 30 days of TSF, the half-sample
+  correction, re-entry after a jump), of the TSF/esp_timer fit (a synthetic drift of 20 ppm and
+  beacon jitter), of the onset detector on a synthetic click train (each click found once, in the
+  right 10.7 ms step); `esphome config` and `compile` at 2026.9.1; the bench above.
+- **Open questions:** 5. Onsets: four bands enough, or the 31 bands' flux? 6. Build the ESP-NOW
+  fallback now, or only when a home needs it (proposed: when needed)?
+
+## Amendment 3 (the room's bass, decays and levels as typed frames)
+
+- Status: approved 2026-12-13 (the owner, in session). Source: the owner, 2026-12-13, picking "path B"
+  for the room-modes view (SPEC-087): the boards send what third-octaves cannot carry, in one
+  firmware release together with the fast transport (the latency design, to become a catalog spec;
+  called **the transport** below). Items picked by the owner: fine complex bass bins, blind decay,
+  levels and background (the fourth, onsets, belongs to the transport's live frame).
+- **Interface:** the transport's frame header (magic, version, type, flags, seq, grid index (i64,
+  shared TSF grid), send TSF) and its type table. This amendment owns what types 2–4 compute and
+  carry; the transport owns framing, rates on the radio, the gateway and the relay's policy
+  (type 2 and 4: newest per board, grouped by grid; type 3: queued, never overwritten).
+
+### Type 2: bass, complex
+
+Why: a third-octave holds several room modes (a 5 × 6 × 2.5 m room has about ten in the 100 Hz third,
+inference from Weyl's count), so neither the playing mode nor its note can be read from thirds.
+Phase lined up across boards gives each mode's **sign** at each board, so a fit can tell which
+modes play (SPEC-087).
+
+- **Path:** the decimated path of §1a (48 kHz → 6 kHz, 4096-point FFT, bins 1.46 Hz, Hann, window
+  683 ms), with the **hop shortened from 341 ms to 85 ms** (512 samples at 6 kHz), about 12 frames a
+  second. Each window starts on a sample tied to the shared grid: every board windows the same
+  instant. The grid is the transport's header field `grid`: steps of 1 024 samples at 48 kHz
+  (128 000/6 µs, about 21.3 ms) counted from TSF 0, a fixed unit that does not change when the live
+  hop does; a type-2 window starts on every 4th step (`grid % 4 == 0`).
+- **Payload:** bins 1–205 (1.46–300 Hz, the highest `sound_modes_fmax` SPEC-087 allows; the owner's
+  call 2026-12-13: the IM73D122 boards measure the full range they can). Per bin: magnitude **u8**, 0.5 dB steps under a per-frame
+  reference level (i8 dBFS in the payload), 0 = at the reference, 255 = 127.5 dB or more below; phase
+  **i8**, 360°/256 = 1.4° (39 µs at 100 Hz): the DFT phase of bin k of the periodic-Hann window that
+  starts at `window_tsf_us` (the FIR's delay removed), the same convention on every board. 420 B, one ESP-NOW v2 packet.
+- **Only the IM73D122 board sends type 2.** The fit compares phase across boards, and a microphone of
+  another type has another low-frequency phase response (its high-pass and package), which would
+  bias the signs. An ES8311 board sends none until a bench check measures its phase against a PDM
+  board on a 20–300 Hz sweep at a shared spot; a stable difference then becomes a fixed per-type
+  correction and the board joins.
+- **What the phase is good for:** the difference of one bin's phase between two boards of the same
+  grid window. A drift of the board's audio clock against TSF of 20 ppm moves a 683 ms window by
+  14 µs (0.5° at 100 Hz): no correction needed (inference; the bench measures it).
+- `Spectrum fine` and the octave sensors of §1a (never built before) are added with this release, fed from the same FFTs (the 1 s mean over
+  about 12 frames instead of 3).
+- Cost: 12 long FFTs a second instead of 3, about +40 % FFT work over today's 23 short ones
+  (inference; the transport's phase 3 shares the budget, measured on a board before the single flash).
+
+### Type 3: decay, when the music lets go
+
+Blind: no test signal; the board waits for the music to stop or a note to end.
+
+- **Envelopes:** octave bands **16 Hz–16 kHz (11 bands)** on the IM73D122 board (−3 dB at 20 Hz and
+  19 kHz; a decay time does not depend on the band's gain, so the roll-off at 16 Hz needs no
+  correction), band-passes at 48 kHz (the 16, 31.5 and 63 Hz octaves from the 6 kHz path), in dB. A
+  microphone with a narrower datasheet range sends only the octaves it covers. The range follows
+  from the board type, fixed here, no option: the IM73D122 (PDM) board octaves 0–10; the ES8311
+  boards octaves 1–9 (31.5 Hz–8 kHz, today's range: their microphone's datasheet is not read), and
+  the same for any other microphone until its datasheet is. Octaves a board does not send stay `null`
+  in its `_reverberation_bands`.
+- **Event:** a band held for at least 300 ms (within 3 dB) then falling at least 20 dB within 2 s, the
+  fall ending at least 10 dB above the band's own **noise floor**: per octave, an estimate that
+  sustained music does not raise: the minimum over the last 10 minutes of consecutive
+  (non-overlapping) 5 s Leq windows, 120 of them, each the energy mean of its envelope frames
+  (frames at −140, digital silence, skipped; a window with fewer than 250 of its 500 frames left
+  is not counted), allowed to rise at most 3 dB a minute and falling at once, so the stop after a
+  long passage counts. Windows not counted do not age the ring: the 10 minutes and the 3 dB a
+  minute count counted windows, not wall time. Why 5 s: a 1 s Leq in a narrow low band spreads
+  several dB, and the minimum of 600 of them reads low (3–5 dB under the noise at 16 Hz); the
+  minimum of 5 s Leqs stays about 2 dB under the noise's mean or closer at 16, 31.5 and 63 Hz.
+  Accepted rejections: no event in a board's first 5 s of sound (no floor yet); a board that
+  reboots during music starts with the music as its floor, so its first stop is rejected; and after more than 10 minutes plus
+  (music − noise)/3 minutes of music with no quiet 5 s, the floor has risen to the music and the
+  stop is rejected. Type 4's broadband L90 is no octave floor. The fit, least squares on the dB
+  envelope: **EDT** (0 to −10 dB, from the first frame below the hold) and **T20** (−5 to −25 dB, when the range allows), each as
+  seconds to −60 dB, with the fit's r². Rejected when r² < 0.9 or the slope bends by more than 30 %
+  between halves (a new note came in).
+- **No per-bin decays** (review 2026-12-13): the 683 ms window of type 2 smears a fall to a floor of
+  about T60 1.2 s, longer than most rooms' modes, so a per-bin T20 would describe the window. Modes
+  take the octave values (SPEC-087); a per-mode decay waits for a measurement with a known stimulus.
+- **Payload** (under 100 B): octave (kind 0; kind 1 reserved), the start's TSF, EDT, T20 (0 when absent), r², range in dB.
+- **In Home Assistant** (history, not live): `sensor.<device>_reverberation` (s): the median T20 of
+  the last 20 events of the 500 Hz and 1 kHz octaves; and `sensor.<device>_reverberation_bands`, a
+  text sensor (ESPHome entities carry no attributes) whose state is compact JSON under 255
+  characters, the eleven octaves 16 Hz–16 kHz in order: `{"t20":[…],"edt":[…],"n":[…]}`, seconds
+  with two decimals (`null` with no events), `n` the events counted. Both published when a value
+  changes by 0.02 s, at most once a minute.
+- **Band-pass:** each octave is two second-order sections, −3 dB edges at f0·2^±1/3 (the 16 kHz
+  octave's upper edge at 18 kHz, where the bilinear transform at 48 kHz would otherwise let 8 kHz in),
+  a tone at a neighbouring octave's centre ≥ 18 dB down, so its fall does not count there.
+- **The filter's own ringing** sets a floor. Its T60 is that of the slower of the two cascaded
+  pole pairs (the tail, where T20 fits, follows it): T60 = −6 / log10(a2) / fs from the running
+  coefficients (|p|² = a2), measured from them 0.51 s at 16 Hz, 0.26 s at 31.5 Hz, 0.13 s at 63 Hz,
+  0.064 s at 125 Hz, the same method for every octave above. (The mean of the two pairs, about
+  0.43 s at 16 Hz, sits below the tail; with it the 5 % accuracy just above the floor fails.) An
+  event is rejected when its EDT or its T20 is under twice that floor: 1.02 s at 16 Hz, 0.51 s at
+  31.5 Hz, 0.26 s at 63 Hz, 0.13 s at 125 Hz. Time-reversed filtering of the captured fall
+  (Jacobsen) may lower the floor later, with tests proving the lower one (after the first flash).
+- **Start time:** `start_tsf_us` is the stop with the band's group delay at f0 and half its envelope
+  smoothing removed, within 25 ms of the true stop in every octave. The envelope smoothing is at least one period of the band's
+  lower edge (≥ 90 ms at 16 Hz, ≥ 45 ms at 31.5 Hz), which keeps its ripple under ±0.5 dB.
+
+### Type 4: levels and background
+
+- **Every second:** LAeq and LCeq (1 s), LCpeak (the largest C-weighted sample in that second),
+  crest (LCpeak − LCeq), momentary loudness (K-weighting of ITU-R BS.1770 on this one channel, 400 ms,
+  in dB like the others: not LUFS, the signal is acoustic), background L90 (the 10th percentile of
+  the last 60 LAeq values), hum (each of 50, 100 and 150 Hz: the largest of the 3 type-2 bins
+  nearest it, above the mean of the bins ±3 and ±4 away, dB; ±1 and ±2 lie in the Hann main lobe and
+  would read about 6 dB low), clipped samples counted. The frame's loudness is the 400 ms window
+  ending at that second. An i16 field with no value is −32768; others are clamped to ±32767.
+- Calibration: the board imports the home's SPL offset (`input_number.<id_prefix>_spl_offset`,
+  through ESPHome's `homeassistant` sensor) and sends dB SPL; the frame carries the offset it used.
+- **In Home Assistant:** `sensor.<device>_c_peak`, `_crest`, `_loudness`, `_background`, `_hum`,
+  `_clipping`. Published every 10 s: LCpeak the 10 s maximum, loudness the largest momentary value
+  in the 10 s, hum each harmonic averaged over the 10 s and the loudest of the three published.
+  `_c_peak`, `_loudness` and `_background` in dB SPL with the imported offset (the existing
+  `Sound level` stays dBFS). The kiosk's backlog on the fast
+  spectrum (9–14 s measured by the transport's session, 2026-12-13) says Home Assistant takes only
+  slow values.
+
+### Payload layouts (little endian, after the transport's 19-byte header)
+
+| type | offset | field | type | meaning |
+|---|---|---|---|---|
+| 2 | 0 | `window_tsf_us` | u64 | the grid instant the window is aligned to (a step with `grid % 4 == 0`, in TSF µs); every phase is referred to it, with the FIR's group delay removed, so boards compare without knowing the filter |
+| 2 | 8 | `ref_dbfs` | i8 | the frame's reference level |
+| 2 | 9 | `bins` | u8 | number of bins that follow (205); bin k is `k × 6000/4096` Hz, k = 1… |
+| 2 | 10 | `mag[bins]` | u8 | dB below `ref_dbfs` in 0.5 dB steps (0 = at the reference; 255 = 127.5 dB or more below) |
+| 2 | 10 + bins | `phase[bins]` | i8 | `phase × 256 / 2π`, referred to `window_tsf_us` as above |
+| 3 | 0 | `kind` | u8 | 0 octave band, 1 type-2 bin |
+| 3 | 1 | `index` | u8 | octave 0–10 (16 Hz–16 kHz); `kind` 1 (bin) reserved |
+| 3 | 2 | `start_tsf_us` | u64 | start of the fall |
+| 3 | 10 | `edt_ms`, `t20_ms` | u16, u16 | seconds to −60 dB × 1000; `t20_ms` 0 when absent |
+| 3 | 14 | `r2`, `range_db` | u8, u8 | r² × 255; the fall's range in dB |
+| 4 | 0 | `laeq, lceq, lcpeak, crest, loudness, l90, hum50, hum100, hum150` | 9 × i16 | dB × 10 (SPL for levels, dB above neighbours for hum) |
+| 4 | 18 | `clips` | u16 | clipped samples in the second |
+| 4 | 20 | `spl_offset` | i16 | dB × 10, the offset applied |
+
+Type 2 is 420 B, type 3 16 B, type 4 22 B. New fields go at the end; a reader takes the length it
+knows.
+
+### Devices, compatibility, tests
+
+- Both boards (PDM and the Atom) through the common package; the Atom's PSRAM is enough
+  (inference, checked at implementation). One release with the transport; a human flashes each
+  board, after the owner's go-ahead in the session doing it.
+- **Compatibility:** additive. New entities (`additive`, then `stable`); `Spectrum fine` and the
+  octaves keep ids and meaning. Without the transport's gateway the frames go nowhere and the HA
+  sensors still work. `docs/COMPATIBILITY.md` gains the payloads of types 2–4 (`additive-only`:
+  new fields at the end, the version byte for anything else).
+- **Tests (host, pytest):** type 2 pack and unpack; two synthetic boards with a known delay give the
+  phase difference within 2° at 40–240 Hz; the grid-tied window start. The decay fitter on synthetic
+  exponentials with noise (T60 0.25–1.5 s within 5 %, rejected when a second note starts), and the
+  whole chain through the filters per octave (within 5 % above each octave's floor, rejected below
+  it); three minutes of steady music then a stop gives one event. C and K
+  weighting against the IEC 61672 and BS.1770 tables within tolerance; L90; hum on a synthetic 50 Hz.
+  `esphome-check` for every board. **Bench** (after a go-ahead): CPU (`Spectrum load`) with the
+  transport's phase 3, airtime, TSF still valid; a clap's decay against the capture tool's T20 on the
+  same spot.
+- **Out of scope:** clarity (C50/C80), impulse response, polarity, distortion: they need a
+  reference of the signal played (later, with a digital tap); direction (one microphone per board).

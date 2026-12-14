@@ -4,6 +4,11 @@ substitutions:
   area: ${room}
   name: audio-sensor-${room}
   friendly_name: Audio sensor ${area}
+  # The live gateway's MAC (SPEC-084), e.g. aa:bb:cc:dd:ee:ff; empty: no ESP-NOW.
+  live_gateway: ""
+  # The prefix of the board's helpers in Home Assistant (the inputs' id_prefix): by default the
+  # room with _ for -, as the package renders it. A device file sets it when the inputs do.
+  id_prefix: ${ room | replace('-', '_') }
 
 esphome:
   name: ${name}
@@ -36,7 +41,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/zerostorypoints/domosenso
-      ref: audio-sensor/0.7.0
+      ref: audio-sensor/0.8.0
       path: components/audio-sensor/esphome/components
 
 # Unweighted (no A or C weighting): a broadband level, comparable with REW's Z-weighted SPL.
@@ -89,6 +94,13 @@ sensor:
   - platform: uptime
     name: Uptime
     update_interval: 60s
+  # The home's SPL offset for this board (SPEC-082 Amendment 3): type 4 and the level sensors below
+  # are dB SPL by it. Read from Home Assistant, so calibrating still needs no flash; until Home
+  # Assistant sends it, 0 (the levels stay dBFS, and the frame says it applied 0).
+  - platform: homeassistant
+    id: spl_offset
+    entity_id: input_number.${id_prefix}_spl_offset
+    internal: true
 
 # Third-octave spectrum for the ambient wave card.
 # Passive, like the 100 ms meter: it only listens while the 1-second meter keeps the microphone
@@ -108,6 +120,53 @@ audio_spectrum:
     name_prefix: Octave
   load:
     name: Spectrum load
+  # One time line for all boards (SPEC-082 Amendment 2): frames cut on the access point's clock,
+  # each spectrum named by its frame index, hits every 10.7 ms on the same clock.
+  spectrum_time:
+    name: Spectrum time
+  clock:
+    name: Clock
+  sample_rate_error:
+    name: Sample rate error
+  onsets:
+    name: Onsets
+  # The low thirds finer (SPEC-082 section 1a): 20-160 Hz from a 6 kHz path with 1.46 Hz bins, the
+  # rest as Spectrum; the mean of each second, once a second. The octaves' 31.5-125 Hz come from it.
+  spectrum_fine:
+    name: Spectrum fine
+  # The live path (SPEC-084): with a gateway, every frame also goes out by ESP-NOW from the worker,
+  # before Home Assistant hears of it. Empty: nothing is sent and the sensor does not exist.
+  live_gateway: ${live_gateway}
+  live_frames_sent:
+    name: Live frames sent
+  # Blind decay (SPEC-082 Amendment 3, type 3): when the music lets go, the board fits each
+  # octave's fall (EDT, T20). Reverberation is the median T20 of the last 20 at 500 Hz and 1 kHz,
+  # at most once a minute; Reverberation bands per octave (median T20, median EDT, count) as JSON,
+  # {"t20":[...],"edt":[...],"n":[...]}, 16 Hz-16 kHz in order (the IM73D122 board all eleven,
+  # other microphones 31.5 Hz-8 kHz, the rest null). With a gateway each decay also goes out as a
+  # type 3 frame.
+  reverberation:
+    name: Reverberation
+  reverberation_bands:
+    name: Reverberation bands
+  # Levels and background (SPEC-082 Amendment 3, type 4): A, C and K weighting of every sample. With
+  # a gateway a type 4 frame every second; Home Assistant every 10 s: C peak (the 10 s maximum),
+  # Crest (that peak over the 10 s LCeq), Loudness (the largest momentary 400 ms value), Background
+  # (L90 of the last minute's LAeq), Hum (50/100/150 Hz over their neighbours, the loudest) and
+  # Clipping (clipped samples in the 10 s). Levels in dB SPL by the offset above.
+  spl_offset: spl_offset
+  c_peak:
+    name: C peak
+  crest:
+    name: Crest
+  loudness:
+    name: Loudness
+  background:
+    name: Background
+  hum:
+    name: Hum
+  clipping:
+    name: Clipping
 
 switch:
   # Turns the fast readings on. Off after a boot, and off by itself after an hour, so a forgotten

@@ -188,6 +188,7 @@ def test_every_existing_catalog_capability_has_a_canonical_projection_without_op
             'remote-access': {'hostname': 'ha.example.org', 'token_file': '/secret/token'},
             'floorplan': {}, 'calendar': {'calendar': 'calendar.family'},
             'weather': {'weather': 'weather.forecast_home'}, 'media': {'media_player': 'media_player.player'},
+            'live-sound': {'bssid': 'aa:bb:cc:dd:ee:01'},
         }[source.name]
         # A component that uses the shared home inputs (uses_home) renders with the demo home's.
         home = ({'home': yaml.safe_load((ROOT / 'examples/demo-home/home.inputs.yaml').read_text())}
@@ -197,7 +198,7 @@ def test_every_existing_catalog_capability_has_a_canonical_projection_without_op
         artifact = metadata((root, manifest, definitions, bindings))
         assert {x['id'] for x in artifact['definitions']['capabilities']} == {x['id'] for x in definitions['capabilities']}
         total += len(definitions['capabilities'])
-    assert total == 48  # 42 prior capabilities plus ble-reception.explain (SPEC-060), screen-host.explain (SPEC-064), media-screen.explain (SPEC-065), music-bar.explain (SPEC-063), notices.explain (SPEC-077) and watchdog.explain (SPEC-079)
+    assert total == 49  # 42 prior capabilities plus ble-reception.explain (SPEC-060), screen-host.explain (SPEC-064), media-screen.explain (SPEC-065), music-bar.explain (SPEC-063), notices.explain (SPEC-077), watchdog.explain (SPEC-079) and live-sound.explain (SPEC-084)
 
 
 def test_catalog_accepts_only_declared_anchor_phrase_lists(component):

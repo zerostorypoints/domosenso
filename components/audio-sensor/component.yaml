@@ -4,7 +4,7 @@
 # two cards, `ambient-wave-card` and `room-meter-card`. No dashboard of its own: Ramka 0.4.0 shows the
 # music visual and its settings. Upgrade notes: UPGRADE.md; how a home uses it: README.md.
 id: audio-sensor
-version: 0.7.0
+version: 0.8.0
 summary: Room sound level and third-octave spectrum on Atom EchoS3R or ESP32-S3 with IM73D122
 description_key: meta.description
 photo: null
@@ -33,7 +33,7 @@ integrations:
 # Values the home supplies; `domosenso add` writes the inputs skeleton, the add-component skill fills it.
 inputs:
   sensors:                                # one item per board; one device file each
-    type: "list[{room: slug, area: area_name, label?: str, music: bool, id_prefix: slug, name: str, friendly_name: str, mic_gain: str, board?: enum, oled?: bool, entities: map, online?: entity_id, strip?: map}]"
+    type: "list[{room: slug, area: area_name, label?: str, music: bool, id_prefix: slug, name: str, friendly_name: str, mic_gain: str, board?: enum, oled?: bool, live_gateway?: mac, entities: map, online?: entity_id, strip?: map}]"
     example:
       - {room: living-room, area: Living room, music: true}
       - {room: kids-room, area: "Kids' room"}
@@ -49,6 +49,7 @@ inputs:
       oled: {type: bool, default: false, note: "SSD1306 128x64 on PDM only; SCL GPIO6, SDA GPIO7"}
       mic_gain: {type: str, default: 24DB, note: "Atom-only ES8311 gain, 0DB to 42DB; changing it means calibrating again"}
       online: {type: entity_id, default: null, note: "Explicit optional availability sensor for assistant answers."}
+      live_gateway: {type: mac, default: null, note: "SPEC-084: the live-sound gateway's MAC (aa:bb:cc:dd:ee:ff); the device file gets the substitution and the board sends every frame (types 1-4) to it by ESP-NOW; none: no ESP-NOW, the firmware unchanged. An existing device file gets it by hand (UPGRADE.md)"}
       strip:
         type: "{leds?: int, pin?: str, follow?: entity_id, ambient_light?: entity_id, entities?: map}"
         default: null
@@ -90,6 +91,20 @@ inputs:
           restart: button.<..>_restart
           load: sensor.<..>_spectrum_load
           spectrum_rate: select.<..>_spectrum_rate
+          spectrum_time: sensor.<..>_spectrum_time
+          onsets: sensor.<..>_onsets
+          clock: sensor.<..>_clock
+          sample_rate_error: sensor.<..>_sample_rate_error
+          spectrum_fine: sensor.<..>_spectrum_fine
+          live_frames_sent: sensor.<..>_live_frames_sent
+          reverberation: sensor.<..>_reverberation
+          reverberation_bands: sensor.<..>_reverberation_bands
+          c_peak: sensor.<..>_c_peak
+          crest: sensor.<..>_crest
+          loudness: sensor.<..>_loudness
+          background: sensor.<..>_background
+          hum: sensor.<..>_hum
+          clipping: sensor.<..>_clipping
 
 assistant:
   version: 1
@@ -198,6 +213,19 @@ provides:                                 # contract surface; placeholders in <>
     - {entity_key: uptime, owner: esphome, stability: additive-only}
     - {entity_key: bssid, owner: esphome, stability: additive-only}
     - {entity_key: restart, owner: esphome, stability: additive-only}
+    # SPEC-082 section 1a and Amendment 3, SPEC-084: additive (new), stable once released.
+    - {entity_key: spectrum_fine, owner: esphome, stability: additive-only,
+       state: "31 comma-separated third-octave levels in dBFS, every 1 s, the mean of that second; 20-160 Hz from the 1.46 Hz fine path; excluded from the recorder"}
+    - {entity_key: live_frames_sent, owner: esphome, stability: additive-only, note: "only with live_gateway; live frames of all types queued for ESP-NOW per second (about 35; about 24 on an ES8311 board, no type 2), each minute; diagnostic"}
+    - {entity_key: reverberation, owner: esphome, stability: additive-only, note: "s; the median T20 of the last 20 decays at 500 Hz and 1 kHz; on a change of 0.02 s, at most once a minute"}
+    - {entity_key: reverberation_bands, owner: esphome, stability: additive-only,
+       state: "JSON under 255 characters, {\"t20\":[11],\"edt\":[11],\"n\":[11]}, octaves 16 Hz-16 kHz, seconds with two decimals or null, n events counted; null throughout for an octave the board does not cover (the IM73D122 board covers all, others 31.5 Hz-8 kHz); excluded from the recorder"}
+    - {entity_key: c_peak, owner: esphome, stability: additive-only, note: "dB SPL (dBFS + the board's SPL offset), every 10 s: the 10 s maximum of LCpeak"}
+    - {entity_key: crest, owner: esphome, stability: additive-only, note: "dB, every 10 s: C peak over the 10 s LCeq"}
+    - {entity_key: loudness, owner: esphome, stability: additive-only, note: "dB SPL, every 10 s: the largest momentary loudness (BS.1770 K weighting, 400 ms, -0.691 dB, not LUFS)"}
+    - {entity_key: background, owner: esphome, stability: additive-only, note: "dB SPL, every 10 s: L90, the 10th percentile of the last 60 one-second LAeq values"}
+    - {entity_key: hum, owner: esphome, stability: additive-only, note: "dB, every 10 s: the loudest of the 50, 100 and 150 Hz bins over their neighbours, each the 10 s mean"}
+    - {entity_key: clipping, owner: esphome, stability: additive-only, note: "clipped samples (at full scale) in the 10 s"}
 
 consumes: []
 

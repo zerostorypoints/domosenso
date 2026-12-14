@@ -130,3 +130,77 @@ def test_external_components_url_points_at_the_local_remote(catalog, tmp_path):
         assert (copy / "other.yaml").read_text() == before["other.yaml"]  # a different url is left alone
         assert (copy / "node.factory.yaml").read_text() == before["node.factory.yaml"]  # no url, no change
     assert {p.name: p.read_text() for p in esphome.glob("*.yaml")} == before  # the source is untouched
+
+
+# ---- audio-sensor's `live_gateway` (SPEC-084 section 2), through a real `esphome config` ----------
+# The package from the working tree, its external components loaded locally (not from the tag).
+# Slow (ESPHome validates the whole board), so only these few cases; skipped without uv.
+AUDIO = REPO / "components" / "audio-sensor" / "esphome"
+needs_uvx = pytest.mark.skipif(shutil.which("uvx") is None, reason="needs uv (uvx esphome)")
+
+
+def _audio_config(tmp_path, live_gateway, package="audio-sensor-pdm.yaml", command=("config",)):
+    pkg = tmp_path / "pkg"
+    shutil.copytree(AUDIO, pkg, ignore=shutil.ignore_patterns(".esphome", "*.factory.yaml"))
+    common = pkg / "audio-sensor-common.yaml"
+    text = common.read_text()
+    source = "  - source:\n      type: git\n      url: https://github.com/zerostorypoints/domosenso\n"
+    assert source in text
+    start = text.index(source)
+    end = text.index("path: components/audio-sensor/esphome/components\n", start)
+    end += len("path: components/audio-sensor/esphome/components\n")
+    common.write_text(text[:start] + f"  - source:\n      type: local\n      path: {pkg / 'components'}\n" + text[end:])
+    subs = f'  live_gateway: "{live_gateway}"\n' if live_gateway is not None else ""
+    device = tmp_path / "audio-sensor-test.yaml"
+    device.write_text(
+        "substitutions:\n  room: test\n" + subs +
+        f"packages:\n  sensor: !include {pkg / package}\n"
+        "wifi:\n  ssid: check\n  password: check-password\n")
+    return subprocess.run(["uvx", "--from", "esphome==2026.9.1", "esphome", *command, str(device)],
+                          capture_output=True, text=True, timeout=600)
+
+
+@needs_uvx
+def test_audio_sensor_without_live_gateway_sends_nothing(tmp_path):
+    result = _audio_config(tmp_path, None)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Live frames sent" not in result.stdout
+    assert "aa:bb:cc:dd:ee:ff" not in result.stdout.lower()
+
+
+@needs_uvx
+def test_audio_sensor_with_live_gateway(tmp_path):
+    result = _audio_config(tmp_path, "aa:bb:cc:dd:ee:ff")
+    assert result.returncode == 0, result.stdout + result.stderr
+    # Validated as a MAC (ESPHome prints it in capitals; the substitution keeps the lower case).
+    assert "live_gateway: AA:BB:CC:DD:EE:FF" in result.stdout
+    assert "Live frames sent" in result.stdout
+
+
+@needs_uvx
+def test_audio_sensor_refuses_an_invalid_live_gateway(tmp_path):
+    result = _audio_config(tmp_path, "aa:bb:cc:dd:ee")
+    assert result.returncode != 0
+    assert "live_gateway" in result.stdout + result.stderr
+
+
+# The board type (SPEC-082 Amendment 3: the IM73D122 board sends type 2 and octaves 16 Hz-16 kHz,
+# any other microphone no type 2 and 31.5 Hz-8 kHz) is read from the package's microphone, no
+# option: the generated code says which.
+def _generated_microphone(tmp_path, package):
+    result = _audio_config(tmp_path, None, package, ("compile", "--only-generate"))
+    assert result.returncode == 0, result.stdout + result.stderr
+    (main,) = (tmp_path / ".esphome" / "build").glob("*/src/main.cpp")
+    return [line.strip() for line in main.read_text().splitlines() if "set_microphone(" in line]
+
+
+@needs_uvx
+def test_audio_sensor_pdm_board_is_the_im73d122(tmp_path):
+    lines = _generated_microphone(tmp_path, "audio-sensor-pdm.yaml")
+    assert len(lines) == 1 and "::audio_spectrum::Microphone::IM73D122" in lines[0]
+
+
+@needs_uvx
+def test_audio_sensor_es8311_board_sends_no_type_2(tmp_path):
+    lines = _generated_microphone(tmp_path, "audio-sensor.yaml")
+    assert len(lines) == 1 and "::audio_spectrum::Microphone::OTHER" in lines[0]

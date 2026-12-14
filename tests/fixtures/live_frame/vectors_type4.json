@@ -1,0 +1,11 @@
+[
+  {"hex": "44530104010b0002a7020b00000000efcdab89200262024503e3002702860120004e000b000000af03",
+    "type": 4, "seq": 11, "grid": 184723202, "send_tsf": 2309737967, "flags": 1,
+    "laeq": 54.4, "lceq": 61.0, "lcpeak": 83.7, "crest": 22.7, "loudness": 55.1, "l90": 39.0, "hum50": 3.2, "hum100": 7.8, "hum150": 1.1, "clips": 0, "spl_offset": 94.3},
+  {"hex": "4453010400ffffffffffffffffffffd2040000c8fe09ff0000f600d3fe1dfe008000800080d2040000",
+    "type": 4, "seq": 65535, "grid": -1, "send_tsf": 1234, "flags": 0,
+    "laeq": -31.2, "lceq": -24.7, "lcpeak": 0.0, "crest": 24.6, "loudness": -30.1, "l90": -48.3, "hum50": null, "hum100": null, "hum150": null, "clips": 1234, "spl_offset": 0.0},
+  {"hex": "44530104012c0164a7020b00000000ffffffffb400ff0093019400aa00b300e7ff00003601ffffddff",
+    "type": 4, "seq": 300, "grid": 184723300, "send_tsf": 4294967295, "flags": 1,
+    "laeq": 18.0, "lceq": 25.5, "lcpeak": 40.3, "crest": 14.8, "loudness": 17.0, "l90": 17.9, "hum50": -2.5, "hum100": 0.0, "hum150": 31.0, "clips": 65535, "spl_offset": -3.5}
+]

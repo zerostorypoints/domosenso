@@ -124,6 +124,7 @@ and a manifest that says what it needs and which versions it was tested on.
 - **remote-access** — Home Assistant from anywhere through a Cloudflare Tunnel, no open port. Tested in 0 homes.
 - **roon** — a Roon Core's zones as media players through the core roon integration, with Roon's volume buttons bridged to an amplifier Roon cannot control. Tested in 1 home; the volume bridge only in checks so far.
 - **screen-host** — a touch screen on a Linux PC showing one app full screen (a page in Chromium or any app), its power switched by Home Assistant, with a heartbeat: the device layer for a media screen or a picture frame. Tested in 1 home as a prototype.
+- **live-sound** — every audio-sensor frame on the screens within milliseconds: the boards send by ESP-NOW to an ESP32-S3 gateway on the screen host's USB, a relay passes the newest frame per board to the cards; Home Assistant stays the fallback. Unreleased: the gateway firmware so far, not yet on a board.
 
 Every component except remote-access, knob and music-bar runs in one home so far. Yours would be the second.
 

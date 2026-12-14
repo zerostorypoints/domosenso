@@ -63,12 +63,18 @@
           "bass": "Bass",
           "band": "Oktavband",
           "tone": "Klang",
-          "live": "Live"
+          "live": "Live",
+          "modes": "Raummoden"
         },
         "mark": {
           "31_hz": "31 Hz",
           "1_khz": "1 kHz",
           "16_khz": "16 kHz"
+        },
+        "modes": {
+          "quiet": "der Bass ist still",
+          "third": "Bass um {f} Hz",
+          "poor_fit": "das Modell passt hier schlecht"
         }
       },
       "genres": {
@@ -76,6 +82,61 @@
         "in_all": "Genres insgesamt",
         "all": "Insgesamt: {n} Genres, {h} h",
         "other": "Andere ({n})"
+      },
+      "rhythm": {
+        "name": "Rhythmus"
+      },
+      "spectrum": {
+        "name": "Spektrum"
+      },
+      "mood": {
+        "name": "Stimmung",
+        "family": {
+          "electronic": "Elektronik",
+          "dance_soul": "Dance & Soul",
+          "hip_hop": "Hip-Hop",
+          "rock_metal": "Rock & Metal",
+          "jazz_blues": "Jazz & Blues",
+          "classical": "Klassik",
+          "ambient": "Ambient",
+          "folk_world": "Folk & Weltmusik",
+          "reggae": "Reggae",
+          "pop": "Pop"
+        },
+        "unknown_genre": "Genre unbekannt",
+        "energy": "Energie",
+        "bpm": "BPM",
+        "of": "von {total}",
+        "position": "Position"
+      },
+      "evening": {
+        "name": "Abend",
+        "tracks": {
+          "one": "{count} Titel",
+          "few": "{count} Titel",
+          "many": "{count} Titel",
+          "other": "{count} Titel"
+        }
+      },
+      "empty": {
+        "nothing_playing": "Es läuft nichts",
+        "no_genres": "Noch keine Hörstunden",
+        "no_record": "Keine Platte läuft",
+        "no_feed": "Kein Live-Ton von den Mikrofonen",
+        "too_quiet": "Zu leise, um den Takt zu hören",
+        "searching": "Suche einen festen Takt",
+        "no_mood_data": "Kein Genre und keine Messung zu diesem Album",
+        "no_evening": "Heute Abend lief noch nichts",
+        "spectrum_quiet": "Zu leise, um den Klang zu zeichnen",
+        "no_bass": "Kein Bass-Board",
+        "no_analysis": "Keine Analyse vom Bildschirm-Host",
+        "boomy_listening": "Ich höre auf den Bass"
+      },
+      "boomy": {
+        "name": "Dröhnende Töne",
+        "notes": "C Cis D Dis E F Fis G Gis A B H",
+        "track": "In diesem Stück: {notes}",
+        "track_none": "In diesem Stück dröhnt nichts"
       }
     },
     "side_minutes": "{n} min in die Seite",

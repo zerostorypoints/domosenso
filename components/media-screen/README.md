@@ -72,6 +72,85 @@ first, six rows at most with the rest as "Other (n)"; how many genres this week 
 time in one line beneath. A new week with nothing yet shows all time. Its switch is
 `input_boolean.<prefix>_view_genres`.
 
+### The Rhythm view (SPEC-085)
+
+With `live_feed` set the deck gains a **Rhythm** view after Sound: on the left the tempo in large type
+(the number alone, "BPM" beside it) and under it one bar of the tracker's confidence in the view's own
+orange; the number and the bar keep their full colour while the tracker searches (a line under the bar
+says so), no music shows a dash, and nothing moves between these states. On the right the rhythm wheel: one circle is one bar of four beats, a hand
+turns once per bar in time with the predicted beats, the tick it passes lights in the accent for
+120 ms (at most three a second: above 180 BPM every second tick), and every onset of the last four
+bars is a dot at its place in the bar, bass inside, the middle bands between, treble outside, larger
+when stronger, fading with age. A steady groove draws a still figure; a fill or a new groove shows as
+dots off it. The bar's first beat is the lock's first beat (no downbeat detection). The view shows
+only while music plays and live-sound's tempo tracker (its `analysis` service) has been locked or
+held in the last 10 s; its switch is `input_boolean.<prefix>_view_rhythm`. With reduced motion the
+hand and the flashes stop, the dots stay. `display_lag_ms` (default 0) draws each beat that much
+earlier, for a screen that shows late.
+
+
+### The Boomy notes view (SPEC-088)
+
+With `boomy_sensor` set (live-sound's `sensor.live_sound_boomy_notes`, for its chosen board) and
+`live_feed`, the deck gains **Boomy notes** after Rhythm: the bass note the room holds **now**. The view
+takes the live feed's bass frames and computes, in the browser, live-sound's rule: each semitone A0-B3
+levelled against the median of its neighbours, over the last 3 s; a note 3 dB over them that is a
+local peak booms. On the left that note in large type with how far it stands out (`+8 dB`), the bar of
+that (full at 24 dB), one line naming what has boomed in this track, and the track's grid: its top
+three notes as rows, the track in sixteenths as columns (by the player's position), the part playing
+outlined. On the right the bass wheel, live: a spoke per semitone, the booming ones orange and named,
+the track's average a thin outline. Everything starts over with the next track. Fixed colours, never
+the cover's. Without live bass it says why (nothing playing, no live sound, no bass board, listening).
+Its switch is `input_boolean.<prefix>_view_boomy`; it starts off (turn it on on the settings page).
+### The Mood and Evening views (SPEC-086)
+
+Two views that colour the music. They show with `mood_views` (default on) and either
+`genre_lookup: musicbrainz` or `energy_sensor` (the entity of live-sound's `sensor.live_sound_energy`,
+default none). Their switches are `input_boolean.<prefix>_view_mood` and `_view_evening`; **both start
+off** (turn them on on the settings page). A view with nothing to show says why in one line.
+
+**Mood** (after Rhythm), on a plain black field (white on the light scheme): on the right the playing
+track's energy as a trace, one smoothed line in the mood colour from the track's first second to now
+(the track's duration spans the slot; without one the last 6 minutes), faint at its start, with a
+360 px aura riding its end; on the left the genre family's name in large type ("unknown genre" when
+there is none), the album's genres (the first three, the family's own name left out), the track, and
+three figures: the energy in %, the measured BPM (while the live feed's beat is locked or held) and
+the position in the track. The deck keeps the points per track (each change of the energy sensor while
+it plays, at most 400, each at its position in the track, so a pause does not move it; a replay or a
+seek back starts a new line); a track that began before the screen saw it (the screen just started) is
+read back from Home Assistant's history, so the line starts at the track's start. A quiet passage adds
+no point, and over 30 s of it breaks the line. The view is filled whenever a track with a title plays. What each source adds: the
+**genre** gives the hue (the table below, the first genre that matches, neutral grey-warm without one or until the genre lookup has answered for the playing album);
+the **room energy** gives light, saturation, the trace and movement (a beat pulse of 2 % + 4 % of
+the energy, a slow breath, none with reduced motion); the **brightness** of the sound gives the aura's
+edge (a dark, bass-heavy sound is a soft cloud, a bright one has a firm edge). Without a measured
+energy the colour uses 0.5 and there is no trace. Colours crossfade over 4 s.
+
+**Evening** (after Listening): the evening's time in large type with the track count beneath, and on
+the right the evening's tracks as vertical bands, oldest left, width by minutes played, each in the
+colour Mood would give it; the playing track is the last band, outlined, and widens as it plays. At
+most 60 tracks; a track counts from one minute. The evening starts with the first track after
+04:00; a track playing across 04:00 starts again at 0 in the new evening. It is kept by
+`sensor.<prefix>_evening` (a trigger template sensor that restores itself and is excluded from the
+recorder). With `evening_strip: true` the same bands run 8 px high along the bottom of every other
+view (default off).
+
+| family | keywords | hue (OKLCH degrees) |
+|---|---|---|
+| electronic | electronic, electro, techno, house, trance, idm, edm, drum and bass, dubstep, garage, synth, breakbeat | 305 |
+| dance & soul | disco, funk, soul, r&b, rhythm and blues, dance, groove, boogie | 35 |
+| hip hop | hip hop, rap, trap, grime | 55 |
+| rock & metal | rock, metal, punk, grunge, hardcore, shoegaze | 15 |
+| jazz & blues | jazz, blues, swing, bossa, bebop, fusion | 75 |
+| classical | classical, opera, baroque, romantic, orchestral, symphony, chamber, choral, minimalism | 265 |
+| ambient | ambient, new age, downtempo, chill, lo-fi, drone, trip hop | 220 |
+| folk & world | folk, country, acoustic, americana, singer-songwriter, world, latin, flamenco, fado | 120 |
+| reggae | reggae, dub, ska, dancehall, afrobeat | 145 |
+| pop | pop, indie, alternative | 350 |
+
+Matching is case-insensitive, on whole words or hyphen parts, families in the table's order (so
+"electro swing" is electronic). Pocket offers both views as chips.
+
 ### The Sound map view (SPEC-067 Amendment 2)
 
 With the input `floorplan_area` (the area the screen stands in) the deck gains a **Sound map** view:
@@ -84,10 +163,36 @@ Pocket's Screen settings set them. The view shows whenever its switch is on, mus
 the floorplan component's card (a version with `soundKeys`, SPEC-028 Amendment 10) on the screen's
 browser; without it the view is skipped.
 
+**Modes** (SPEC-087) shows the room's own tones instead: the panel on the left, the space on the
+right in the look of `input_select.<prefix>_sound_modes_look` (Relief, Water or Wind), each of the
+lead tone in orange over the whole room, as loud as it is in each place (12 dB from full to none; above about 150 Hz nearly even, as a room's many close modes are). The panel, read from the floor plan's `floorplan-modes` event, keeps
+every line in a fixed place and no small words: the lead tone's note beside its frequency (with the
+boards' fine bass; with thirds only, "bass around 100 Hz"), a bar for how long it keeps ringing, a
+poor fit when the model does not match, the room's level in dB over its most active tones, and every
+tone from 20 Hz to 250 Hz on a log axis, taller where more active, the lead in the accent (orange
+when the screen's tint is grey). The plan's own legend is off (`legend: false`). On every map the
+plan is turned (`sound_turn: auto`): its longer side across, speakers near a short wall on the left,
+on a long wall at the top. A host sets the boards'
+transport on the deck as the property `frame_source`; the deck hands it to the floor plan.
+
+**Live feed (SPEC-084).** With the input `live_feed` (the live-sound relay's address, for example
+`http://screen.local:8124`) the deck loads the relay's browser client and, while the feed is live, wherever
+the bars show the newest frame (the Live map, or `sound_live` on) they follow the newest frame of the board `spectrum_sensor` belongs to (its MAC is read
+from its device; the same calibration offsets as Home Assistant's data), a rise at once, a fall in 150 ms, and the deck leaves the map flag below off. Otherwise the bars keep Home Assistant's 10 s mean. The feed
+down or stale, or no fresh frame from that board, the bars come from Home Assistant as without it. If
+the client cannot be loaded (no relay installed) the deck logs once and stays on Home Assistant. The
+deck also hands the feed to the floor plan as its `frame_source`, boards keyed by their device id; a
+`frame_source` a host sets itself wins. The same feed object is the floor plan's `live_source`: its
+Live map reads it, and the plan opens no second socket. A failed load of the client (the relay not up
+yet) is tried again, 0.5 s doubling to 8 s, while the deck is on the page.
+The client is code fetched over plain HTTP from the relay and run inside Home Assistant's frontend
+with the signed-in user's rights: point `live_feed` only at a relay on the home's LAN whose files are
+root-owned ([live-sound, Trust boundary](../live-sound/README.md#trust-boundary)).
+
 While the view shows, the screen turns audio-sensor's `input_boolean.audio_sensor_map_watching` on, so
 every board sends its fast data (about twelve spectra a second), and off when the view leaves; on Live
-the bars follow the newest frame with a slow fall. Every drawn bar glides to its new height (a rise in
-about 60 ms, a fall in 150 ms) and the scale's top moves over seconds, so the bars stay lively but calm. The kiosk user needs no admin rights for it.
+the bars follow the newest frame with a slow fall (Home Assistant's, or the live feed's when set). Every drawn bar glides to its new height (a rise in
+about 60 ms, at once on the live feed, a fall in 150 ms) and the scale's top moves over seconds, so the bars stay lively but calm. The kiosk user needs no admin rights for it.
 
 ## Screen classes
 

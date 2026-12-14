@@ -20,7 +20,17 @@ export const BALLISTICS = {
   lobes: { up: 0.12, down: 0.5 },
   rings: { up: 0.04, fall: 20 },        // fall in dB a second
   reduced: { up: 3, down: 3 },
+  // The rise of dots and lobes when the room's newest frames came from the live feed (SPEC-084): near
+  // instant, the feed's frames are the news. Readings from Home Assistant keep the rises above.
+  feed: { up: 0.03 },
 };
+
+// The rise (seconds to 63 %) of the dots or the lobes: the feed's when the reading came from the live
+// feed, the layer's own otherwise; reduced motion wins.
+export function riseOf(layer, fromFeed, reduce = false) {
+  if (reduce) return BALLISTICS.reduced.up;
+  return fromFeed ? BALLISTICS.feed.up : BALLISTICS[layer].up;
+}
 
 // One energy eased towards another in dB: a quiet note is as calm as a loud one.
 export function ease(cur, target, dt, up, down) {
@@ -207,6 +217,10 @@ export function noteScale(low, high, steps = 33) {
 // hue. `grey`: lightness alone, the colour left to the speakers.
 const FIXED = [[0.42, 0.17, 290], [0.6, 0.21, 345], [0.75, 0.17, 50], [0.92, 0.16, 100]];
 export const NOTE_KINDS = ["fixed", "grey", "cover"];
+// How the speakers are drawn: "lobe" (a filled reach with an edge), "waves" (wavefronts leaving the
+// speaker, bright where it radiates), "beams" (a lit wedge aimed at the stereo seat), "rays" (a fan of
+// strokes, one per direction).
+export const SPEAKER_KINDS = ["lobe", "waves", "beams", "rays"];
 export function notePalette(kind, scheme, steps = 33) {
   const dark = toLch(scheme.field).L <= 0.6;
   if (kind === "cover") return noteScale(scheme.low, scheme.high, steps);
@@ -273,6 +287,7 @@ export function liveScheme(config, theme) {
     if (c) out[name] = c;
   }
   if (NOTE_KINDS.includes(config?.notes)) out.notes = config.notes;
+  if (SPEAKER_KINDS.includes(config?.speakers)) out.speakers = config.speakers;
   const a = Number(config?.fill_alpha);
   if (Number.isFinite(a) && a >= 0 && a <= 1) out.fillAlpha = a;
   return out;
