@@ -1,6 +1,9 @@
 name: Framework website
 on:
   pull_request:
+  # The merge queue tests each pull request on top of main and of the entries ahead of it; a
+  # required check that does not answer this event leaves the queue waiting.
+  merge_group:
   push:
     branches: [main]
 permissions:

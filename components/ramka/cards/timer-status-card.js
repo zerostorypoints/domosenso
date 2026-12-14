@@ -60,6 +60,9 @@ class TimerStatusCard extends HTMLElement {
   constructor(){
     super();this._tick=null;
     this._layer=document.createElement('div');this._layer.setAttribute('data-ramka-timer','');
+    // The layer keeps its own taps and swipes: a tap on Turn off, +1 min, the sound badge or the alarm's
+    // veil is not a tap on the page (corner-taps-card would bring up the controls).
+    this._layer.setAttribute('data-own-tap','');this._layer.setAttribute('data-own-swipe','');
     Object.assign(this._layer.style,{position:'fixed',inset:'0',zIndex:LAYER_Z,pointerEvents:'none'});
     this._root=this._layer.attachShadow({mode:'open'});
     this._browser=new TimerBrowser({onChange:()=>this._render()});

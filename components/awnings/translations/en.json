@@ -51,5 +51,12 @@
         ]
       }
     }
+  },
+  "notice": {
+    "wind": {
+      "title": "Wind: awnings rolled in",
+      "body": "The awnings' wind sensor reports wind. The awnings have rolled themselves in and stay in until it clears.",
+      "short": "Wind: awnings rolled in"
+    }
   }
 }

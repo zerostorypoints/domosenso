@@ -140,3 +140,14 @@ an agent prepares the commands without running them (AGENTS.md, Boundaries).
 - **Silent automations** (for a home's `domosenso/silent.yaml`): `automation.awnings_wind_sensor_heard`
   (`loaded_on`, `triggered_within` longer than the longest gap the node shows, 48 h in the first
   home) and `automation.awnings_wind_sensor_silent` (`loaded_on`).
+
+## Home notice
+
+awnings raises one kind of home notice (SPEC-076, SPEC-078), declared in `notices.yaml`; the notices
+hub (component `notices`) reads it from `sensor.awnings_notices`.
+
+- `awnings.wind`: while the wind sensor is on. Severity info, attention glance, subject the home. It
+  ends when the sensor goes off (its `off_delay` after the last alarm frame).
+- A sensor state that is neither on nor off raises nothing; a notice that stood keeps its start time.
+- Without `wind_sensor` the producer is still rendered, with an empty list.
+- The sensor is excluded from the Recorder.

@@ -58,6 +58,7 @@ export const KIND_ICONS = Object.freeze({
   "plants.dry": "mdi:watering-can",
   "weather.warning": "mdi:weather-windy",
   "weather.wind": "mdi:weather-windy",
+  "awnings.wind": "mdi:weather-windy",
   "ramka.charger": "mdi:battery-alert",
   "ramka.contact_open": "mdi:door-open",
   "ramka.dishwasher_rinse_aid": "mdi:dishwasher-alert",

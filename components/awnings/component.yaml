@@ -3,7 +3,7 @@
 # bridge as a compose service (SPEC-007). From 0.5.0 the node can run ESPHome instead, built from
 # this component's packages, which serves the same MQTT topics without the frame bridge (SPEC-058).
 id: awnings
-version: 0.5.0
+version: 0.6.0
 summary: Somfy RTS awnings through a radio node (ESP32 + CC1101) on ESPSomfy-RTS or ESPHome, with the awnings' wind sensor
 description_key: meta.description
 photo: null
@@ -105,6 +105,10 @@ assistant_actions:
   definition: assistant-actions.yaml
   bindings: templates/assistant-actions-bindings.yaml.j2
 
+notices:                        # the kind of notice this component raises (SPEC-076, SPEC-078)
+  version: 1
+  definition: notices.yaml
+
 artifacts:
   templates:
     - templates/assistant-actions-bindings.yaml.j2
@@ -141,6 +145,8 @@ provides:
     - {id: "cover.<awning>", unique_id: "<node_id>_shade<shade_id>", stability: stable, note: "device_class awning; position 0 retracted to 100 extended; extend, retract, stop"}
     - {id: "binary_sensor.<wind>", unique_id: "<node_id>_windy", stability: stable, feature: wind, note: "on while the wind sensor reports an alarm; the awnings have then retracted themselves. The sensor reports about every 19.5 minutes and on an alarm, but the node can miss reports for hours (README.md), so a missed all-clear needs an off delay"}
     - {id: "input_datetime.<wind_last_heard.id>", stability: additive-only, feature: wind, note: "time of the latest frame from the wind sensor"}
+    # The notices producer (0.6.0, SPEC-078), always rendered; the hub reads it. Kept out of the recorder.
+    - {id: sensor.awnings_notices, unique_id: awnings_notices, stability: additive-only, note: "state the number of notices; attributes component (awnings), notices (awnings.wind while the wind sensor is on; an empty list otherwise and without a wind sensor) and started (the time the notice began)"}
     - {id: automation.awnings_retract_at_sunset, unique_id: awnings_retract_at_sunset, stability: stable}
     - {id: automation.awnings_wind_sensor_heard, unique_id: awnings_wind_sensor_heard, stability: stable, feature: wind}
     - {id: automation.awnings_wind_sensor_silent, unique_id: awnings_wind_sensor_silent, stability: stable, feature: wind}
