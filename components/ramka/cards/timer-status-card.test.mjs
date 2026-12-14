@@ -203,3 +203,11 @@ test('beside the HiFiSync tabs the pill and the sound button end before them',()
  assert.equal(dock.style.flexWrap,'');
  card.remove();
 });
+
+test('the timer layer keeps its own taps and swipes, so Turn off does not count as a tap on the page',t=>{
+ const card=document.createElement('timer-status-card');
+ card.setConfig({timers:[{entity:'timer.demo',label:'Tea'}]});
+ document.body.append(card);t.after(()=>card.remove());
+ const layer=document.body.querySelector('[data-ramka-timer]');
+ assert.ok(layer.hasAttribute('data-own-tap')&&layer.hasAttribute('data-own-swipe'));
+});

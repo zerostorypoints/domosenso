@@ -2,6 +2,13 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.42.2 (2026-12-14): Turn off leaves the screen where it was
+
+A tap on **Turn off**, **+1 min**, the sound badge or the dimmed background of the timer alarm no
+longer counts as a tap on the page as well. Before, the same tap also ran the dashboard's tap rule,
+so dismissing an alarm on the ambient pages brought up the controls. The countdown pill still opens
+the controls, as it did. Nothing to change in a home; re-render and deploy.
+
 ## 0.42.1 (2026-12-14): Turn off closes the timer alarm at once
 
 A tap on **Turn off** or **+1 min** in the full-screen timer alarm, or on the timer tile, ends the
