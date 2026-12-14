@@ -203,8 +203,9 @@ the state is not 0, and once a second in state 0.
   or `held` in the last 10 s. Not in the idle round.
 - **Left** (fixed slots): the tempo in large type (200 px, the number alone, e.g. `118`), "BPM"
   small beside it as the level view's "dB"; under it one bar of the confidence (no words), drawn in
-  `--ink3` while searching, the accent while locked. Searching: the number dims to `--ink3` and keeps
-  its slot; no music: `—`.
+  the view's orange in every state, and the number in `--ink` in every state (Amendment 1: first
+  drawn dimmed to `--ink3` while searching; the owner found it faded beside the coloured grid and
+  wheel and wanted no transparency); the line under the bar says it is still searching; no music: `—`.
 - **Right: the rhythm wheel** (prior art: Toussaint's rhythm necklaces, *The Geometry of Musical
   Rhythm*; the fixed "now" of the Music Animation Machine). A circle (diameter 560 px) is one bar of
   four beats; a hand turns once per bar, in time with the predicted beats; four beat ticks, the one
@@ -403,6 +404,18 @@ is down" notice is worth adding once a second analysis depends on it.)
     The cells ease toward new values over about 250 ms. The number and the confidence bar still
     read the tracker. (Inference: the jumps were the prediction's corrections, each moving the
     hand and every dot at once; not measured.)
+  - **Fixed colours** (the owner, after the accent went grey with a grey cover: "fixed colours, more
+    visible; they blend in from a distance"): the view has its own orange, not the cover's accent:
+    `#c8560a` on a light page (4.2:1), `#f59a4a` on a dark one (≥ 6.8:1), chosen by the page's
+    luminance. Cells, dots, the lit tick and the confidence bar use it. A drawn cell is at least 40 %
+    opaque; dots are larger (6–18 px) with a 25 % floor as they age; the hand is 6 px in `--ink`.
+  - **One hue per band** (seen live, all orange: "the colours are still too alike to tell apart"):
+    the same in the grid's rows and the wheel's rings. Chosen from four sketches: "B as a good
+    direction (blue, orange bass), but we need a third colour; two blues blend from a distance":
+    bass orange, middle green, treble blue (light page `#c8560a`, `#23864a`, `#2a64b0`, each ≥ 4.2:1;
+    dark `#f59a4a`, `#5fcf8a`, `#6fa6f0`).
+    A cell's opacity runs 25–100 % with its strength again (a 40 % floor made every cell alike); a
+    step under 40 % of its row's strongest is not drawn (a quarter still lit most cells).
 
 ### A1.3 Reference BPM (withdrawn 2026-12-14)
 

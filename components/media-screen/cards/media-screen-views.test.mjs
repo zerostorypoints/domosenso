@@ -258,13 +258,14 @@ test("rhythm: the slots stay the same through no music, searching and locked; th
   assert.equal(view.el.querySelector(".bpm small").textContent, "BPM");
 });
 
-test("rhythm: the number is 200 px at 720 px high, the wheel 560 px, the bar's grid under the tempo; searching dims the number, locked fills the bar in the accent", () => {
+test("rhythm: the number is 200 px at 720 px high, the wheel 560 px, the bar's grid under the tempo; the number and the bar in full colour in every state", () => {
   const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
   assert.match(css, /\.rhythm \.bpm \.v \{[^}]*font-size: 200px/);
   assert.match(css, /\.rhythm \.wheel \{[^}]*width: 560px; height: 560px/);
   assert.match(css, /\.rhythm \.grid \{[^}]*left: 96px; top: 532px; width: 640px; height: 108px/);
-  assert.match(css, /\.rhythm \.tempo\.searching \.v \{ color: var\(--ink3\); \}/);
-  assert.match(css, /\.rhythm \.tempo\.locked \.conf b, \.rhythm \.tempo\.held \.conf b \{ background: var\(--tint\); \}/);
+  assert.match(css, /\.rhythm \.bpm \.v \{ color: var\(--ink\); \}/);
+  assert.doesNotMatch(css, /\.rhythm \.tempo\.searching \.v/);
+  assert.match(css, /\.rhythm \.conf b \{[^}]*background: var\(--rhythm, var\(--tint\)\); \}/);
 });
 
 test("rhythm: the grid fills from the onsets on their steps; the step now is outlined only while the beat is trusted", () => {

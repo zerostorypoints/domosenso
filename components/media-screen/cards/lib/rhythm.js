@@ -124,7 +124,7 @@ export function pickBoard(feed, r, macs) {
 // view, 16 steps (4 beats of 4) in three rows (bass, middle, treble); each cell the onsets of the
 // last four bars that fell on that step, so a steady groove draws a still pattern.
 export const STEPS = 16;
-export const WEAK_SHARE = 0.25;         // a step under this share of its row's strongest is not drawn
+export const WEAK_SHARE = 0.4;          // a step under this share of its row's strongest is not drawn
 
 /** The grid at t: {cells: 3 rows of 16 values 0..1, step: the step "now" is in, or -1}. Empty
  * without a period and a predicted beat. */
@@ -148,8 +148,8 @@ export function gridCells(ring, r, t) {
     const weight = Math.min(1, top / 2);
     for (let k = 0; k < STEPS; k++) {
       const share = sums[ring][k] / top;
-      // a step under a quarter of the row's strongest is a stray hit, not the groove: not drawn
-      // (the owner, 2026-12-14: the busy treble left every cell grey)
+      // a step under 40 % of the row's strongest is a stray hit, not the groove: not drawn (the
+      // owner, 2026-12-14: the busy treble left every cell lit; a quarter still left most of them)
       cells[ring][k] = share < WEAK_SHARE ? 0 : weight * share ** 2;
     }
   }
@@ -191,4 +191,28 @@ export function easeCells(shown, cells, dtMs, tauMs = 250) {
     const was = shown?.[i]?.[j] ?? 0, next = was + k * (v - was);
     return next < 0.01 && v === 0 ? 0 : next;
   }));
+}
+
+// The Rhythm view's own colour (the owner, 2026-12-14: fixed colours, visible from the sofa; the
+// orange was liked). The screen's accent follows the album cover and went grey with a grey cover, so
+// the view keeps one orange whatever plays: deep on a light page, lighter on a dark one (both at
+// least 3:1 against their page, the contrast a graphic needs).
+export const RHYTHM_ORANGE = { light: "#c8560a", dark: "#f59a4a" };
+// One hue per band (the owner, 2026-12-14, after seeing it all in orange: "the colours are still too
+// alike to tell apart"; then from four sketches: blue with an orange bass, but a third colour, two
+// blues blend from a distance): bass orange, middle green, treble blue; each at least 4.2:1 on its page.
+export const BAND_COLOURS = { light: ["#c8560a", "#23864a", "#2a64b0"], dark: ["#f59a4a", "#5fcf8a", "#6fa6f0"] };
+
+/** The three band colours (bass, middle, treble) for a page colour. */
+export const bandColours = (field) => BAND_COLOURS[rhythmColour(field) === RHYTHM_ORANGE.light ? "light" : "dark"];
+
+/** The orange for a page colour ("#rrggbb" or "rgb(r, g, b)"); dark when it cannot be read. */
+export function rhythmColour(field) {
+  const m = String(field || "").trim().match(/^#([0-9a-f]{6})$/i);
+  const rgb = m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16))
+    : (String(field || "").match(/\d+(\.\d+)?/g) || []).slice(0, 3).map(Number);
+  if (rgb.length < 3) return RHYTHM_ORANGE.dark;
+  const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const L = 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
+  return L > 0.4 ? RHYTHM_ORANGE.light : RHYTHM_ORANGE.dark;
 }
