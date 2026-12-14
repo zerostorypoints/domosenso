@@ -330,7 +330,7 @@ is down" notice is worth adding once a second analysis depends on it.)
 4. (settled 2026-12-14: the transport's session agrees to `/publish`, the range 16–31 and the
    age rule; its review is folded into §2 and §6.)
 
-## Amendment 1 (2026-12-14): empty states, a live onset strip
+## Amendment 1 (2026-12-14): empty states, the bar's grid
 
 - **Status:** approved 2026-12-14 by the owner, in session ("Zatwierdzam, implementuj").
 - **Source:** the home owner, 2026-12-14, after seeing the Rhythm view live: "every view should have
@@ -360,7 +360,7 @@ is down" notice is worth adding once a second analysis depends on it.)
 
   Rhythm's reasons come from the feed and the tracker: no type-1 frame (`status()` not `live`);
   nothing playing; tracker state `none` while something plays (under the level rule of §4);
-  `searching`. While searching, the wheel shows the dots without the hand and the onset strip runs
+  `searching`. While searching, the wheel shows the dots without the hand and the grid fills
   (A1.2): the empty state is still a live picture.
 - **Rotation** (the rotation helper on, or the idle round) walks only filled views, as today: an
   empty view is skipped, never shown by the clock. A swipe steps through offered views (filled or
@@ -369,21 +369,23 @@ is down" notice is worth adding once a second analysis depends on it.)
   not the filled ones (checked in implementation): they are the offered views, unchanged. Pocket has
   no data to dim an empty one, so it does not.
 
-### A1.2 Rhythm view: the onset strip
+### A1.2 Rhythm view: the bar's grid (replaces the onset strip, 2026-12-14)
 
-- Right column, under the wheel; the wheel shrinks from 560 to 440 px so the column keeps its
-  height. A strip 4 s wide (the last 4 s, "now" a fixed line at its right edge, the past scrolling
-  left), three lanes (bass, middle, treble, as the wheel's rings), one bar per type-1 frame
-  (4 blocks, 42.7 ms; about 94 bars per lane), height from that frame's weighted onset strength
-  (§4 `WEIGHTS`), the chosen board's onsets.
-- The tracker's predicted beats are vertical lines across the lanes: past beats where they were
-  predicted, the next one ahead of "now" fading in. While locked the lines are the accent; held at
-  half; searching: no lines (nothing predicted).
-- Reading it: when the bars stand on the lines, the beat is right; bars between the lines are
-  off-beats or a groove the tracker has not caught. Reduced motion: the strip updates once a second
-  without scrolling.
-- Cost: 3 × 94 rects a frame on the canvas the wheel already uses (inference: well under the
-  view's budget; measured on the NUC).
+- First built as a strip of the last 4 s of onsets scrolling left; the owner saw it live: "I do not
+  like this scrolling spectrogram, I expected something else", and picked a drum machine's grid.
+- Right column, under the wheel (440 px, centred over the grid). 16 steps (4 beats of 4, the beats
+  set apart by a wider gap), three rows (treble on top, bass at the foot, as a mixer reads). A
+  cell's ink is the sum of the last four bars' onsets that fell on that step (larger when stronger,
+  fading with age); four bars hitting a step at full strength fill it. The bass row in the accent,
+  the others in `--ink2`. A steady groove draws a still pattern, as the wheel does, but read like a
+  drum machine.
+- The step "now" is in is outlined in the accent while the beat is trusted (held: at half); while
+  searching the cells fill (they need a period and a predicted beat) without the outline; no beat:
+  the empty cells. Reduced motion: no outline.
+- **Onsets are peaks** (the wheel's dots and the grid's cells; found on the screen: every block of
+  steady music counted, the wheel filled with dots): an onset is a block whose flux stands 1.5
+  spreads over its band's running mean (EMA, α 0.02), at least 2 dB, and not within 90 ms of the
+  band's last onset.
 
 ### A1.3 Reference BPM (withdrawn 2026-12-14)
 
@@ -396,8 +398,8 @@ is down" notice is worth adding once a second analysis depends on it.)
 - Homes keep every view; the visible change is that a chosen view no longer jumps to Now playing.
   `UPGRADE.md`: the empty states. No notice kinds change.
 - Tests: rotation (`lib/rotation.test.mjs`): a chosen empty view stays, rotation skips it, a swipe
-  reaches it; each view's empty state keeps its slots (cards test); the strip's bars and beat lines
-  from synthetic frames; screenshots of every empty state for the PR.
+  reaches it; each view's empty state keeps its slots (cards test); the grid's cells
+  from synthetic frames (the grid's steps and the peak rule); screenshots of every empty state for the PR.
 
 ### Open questions (Amendment 1)
 

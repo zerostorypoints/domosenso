@@ -13,7 +13,7 @@ import { codecWord, bitDepth, isLossy } from "./lib/format.js";
 import { sourceColour } from "./lib/accents.js";
 import { SmoothBands } from "./lib/window.js";
 import { genreTotals, genreShelf } from "./lib/genres.js";
-import { BEATS, OnsetRing, RhythmWatch, barPhase, litTick, pickBoard, timed, trusted, stripBars, beatLines, STRIP_NOW } from "./lib/rhythm.js";
+import { BEATS, OnsetRing, RhythmWatch, barPhase, litTick, pickBoard, timed, trusted, gridCells, STEPS } from "./lib/rhythm.js";
 import { createT } from "./lib/i18n.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
@@ -196,12 +196,12 @@ export function viewStyle(g) {
 .rhythm .tempo.searching .v { color: var(--ink3); }
 .rhythm .tempo.locked .conf b, .rhythm .tempo.held .conf b { background: var(--tint); }
 .rhythm .wheel { position: absolute; left: ${s(1122)}px; top: ${s(36)}px; width: ${s(440)}px; height: ${s(440)}px; }
-/* the onset strip (SPEC-085 Amendment 1) under the wheel (440 px, centred over it) */
-/* a canvas does not stretch between left and right: its width is set (the right column, 860 to 1824) */
-.rhythm .strip { position: absolute; left: ${s(860)}px; top: ${s(512)}px; width: ${s(964)}px; height: ${s(150)}px; }
+/* the bar's grid (SPEC-085 Amendment 1) under the wheel (440 px, centred over it); a canvas does not
+   stretch between left and right, so its width is set (the right column, 860 to 1824) */
+.rhythm .grid { position: absolute; left: ${s(860)}px; top: ${s(512)}px; width: ${s(964)}px; height: ${s(150)}px; }
 
 /* empty states (SPEC-085 Amendment 1): an offered view without data keeps its frame, dimmed, and says
-   why in one line; what lives (the Rhythm view's wheel and strip) stays as it is */
+   why in one line; what lives (the Rhythm view's wheel and grid) stays as it is */
 .view .why { display: none; }
 .view.empty .why { display: block; position: absolute; left: ${s(96)}px; right: ${s(96)}px; bottom: ${s(52)}px; font-size: ${s(64)}px;
   line-height: 1.1; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -688,11 +688,11 @@ export class RhythmView extends View {
   constructor(deck) {
     super(deck, "rhythm");
     this.el.innerHTML = `<div class="tempo none live"><div class="bpm"><span class="v">—</span><small>BPM</small></div><div class="conf"><b></b></div></div>
-      <canvas class="wheel live"></canvas><canvas class="strip live"></canvas>`;
+      <canvas class="wheel live"></canvas><canvas class="grid live"></canvas>`;
     this.$ = (q) => this.el.querySelector(q);
     this.onsets = new OnsetRing(); this.watch = new RhythmWatch();
     // what the last frame drew, for the tests (the canvas draws nothing without a 2D context)
-    this.drawn = { state: "none", hand: null, lit: -1, dots: 0, bars: 0, lines: 0 };
+    this.drawn = { state: "none", hand: null, lit: -1, dots: 0, cells: 0, step: -1 };
   }
   /** The reason sits in the left column, under the tempo, so the wheel and the strip stay whole. */
   whyHolder() { return this.$(".tempo"); }
@@ -734,37 +734,37 @@ export class RhythmView extends View {
     const dots = beat ? this.onsets.dots(r, now) : [];
     const hand = beat && trusted(r) && !still ? barPhase(r, t) : null;
     const lit = beat && !still ? litTick(r, t) : -1;
-    const bars = stripBars(this.onsets, still ? Math.floor(t / 1000) * 1000 : t), lines = beatLines(r, t);
-    this.drawn = { state, hand, lit, dots: dots.length, bars: bars.length, lines: lines.length };
+    const grid = beat ? gridCells(this.onsets, r, t) : gridCells(this.onsets, null, t);
+    const step = trusted(r) && !still ? grid.step : -1;
+    this.drawn = { state, hand, lit, dots: dots.length, cells: grid.cells.flat().filter((v) => v > 0).length, step };
     this._draw(state, dots, hand, lit);
-    this._drawStrip(state, bars, lines);
+    this._drawGrid(state, grid.cells, step);
   }
-  /** The onset strip: three lanes (bass at the foot), a bar per onset, the predicted beats as lines. */
-  _drawStrip(state, bars, lines) {
-    const s = this.s, cv = this.$(".strip"), W = s(964), H = s(150);
+  /** The bar's grid: 16 steps in four groups (the beats), three rows (treble on top, bass at the foot);
+   * a cell's ink its share of the last four bars' hits, the step "now" is in outlined in the accent. */
+  _drawGrid(state, cells, step) {
+    const s = this.s, cv = this.$(".grid"), W = s(964), H = s(150);
     if (cv.width !== W) cv.width = W; if (cv.height !== H) cv.height = H;
     const x = cv.getContext?.("2d"); if (!x) return;
     const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
     x.clearRect(0, 0, W, H);
-    const lane = H / 3, bw = Math.max(2, s(5));
-    // the lanes' baselines, faint, and "now"
-    x.strokeStyle = col("--ink3"); x.lineWidth = 1; x.globalAlpha = 0.25;
-    for (let k = 0; k < 3; k++) { const y = H - k * lane - 0.5; x.beginPath(); x.moveTo(0, y); x.lineTo(W, y); x.stroke(); }
-    x.globalAlpha = 0.6; x.lineWidth = s(2);
-    x.beginPath(); x.moveTo(STRIP_NOW * W, 0); x.lineTo(STRIP_NOW * W, H); x.stroke();
-    // the predicted beats: locked in the accent, held dimmer, the next one ahead fainter still
-    x.strokeStyle = col("--tint"); x.lineWidth = s(3);
-    for (const l of lines) {
-      x.globalAlpha = (state === "held" ? 0.5 : 0.9) * (l.ahead ? 0.45 : 1);
-      x.beginPath(); x.moveTo(l.x * W, 0); x.lineTo(l.x * W, H); x.stroke();
+    const gap = s(8), beatGap = s(28), rowGap = s(10);
+    const cw = (W - (STEPS - 4) * gap - 3 * beatGap) / STEPS, ch = (H - 2 * rowGap) / 3;
+    const left = (k) => k * (cw + gap) + Math.floor(k / 4) * (beatGap - gap);
+    for (let row = 0; row < 3; row++) {
+      const y = (2 - row) * (ch + rowGap);
+      for (let k = 0; k < STEPS; k++) {
+        const v = cells[row][k];
+        x.globalAlpha = 1; x.fillStyle = col("--ink3"); x.globalAlpha = 0.14;
+        x.fillRect(left(k), y, cw, ch);
+        if (v > 0) { x.globalAlpha = 0.15 + 0.85 * v; x.fillStyle = row === 0 ? col("--tint") : col("--ink2"); x.fillRect(left(k), y, cw, ch); }
+      }
     }
-    // the onsets: bass in the bottom lane, treble at the top, as tall as they are strong
-    x.fillStyle = col("--ink2"); x.globalAlpha = 0.9;
-    for (const b of bars) {
-      const h = Math.max(s(4), (lane - s(8)) * (0.15 + 0.85 * b.size)), base = H - b.ring * lane;
-      x.fillRect(b.x * W - bw / 2, base - h, bw, h);
-    }
+    if (step < 0) return;
+    x.globalAlpha = state === "held" ? 0.5 : 1; x.strokeStyle = col("--tint"); x.lineWidth = s(4);
+    x.strokeRect(left(step) - s(2), -s(0) + s(2), cw + s(4), H - s(4));
   }
+
   _draw(state, dots, hand, lit) {
     const s = this.s, D = s(440), cv = this.$(".wheel");
     if (cv.width !== D) { cv.width = D; cv.height = D; }

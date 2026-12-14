@@ -258,23 +258,25 @@ test("rhythm: the slots stay the same through no music, searching and locked; th
   assert.equal(view.el.querySelector(".bpm small").textContent, "BPM");
 });
 
-test("rhythm: the number is 200 px at 720 px high, the wheel 440 px over the onset strip; searching dims the number, locked fills the bar in the accent", () => {
+test("rhythm: the number is 200 px at 720 px high, the wheel 440 px over the bar's grid; searching dims the number, locked fills the bar in the accent", () => {
   const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
   assert.match(css, /\.rhythm \.bpm \.v \{[^}]*font-size: 200px/);
   assert.match(css, /\.rhythm \.wheel \{[^}]*width: 440px; height: 440px/);
-  assert.match(css, /\.rhythm \.strip \{[^}]*top: 512px; width: 964px; height: 150px/);
+  assert.match(css, /\.rhythm \.grid \{[^}]*top: 512px; width: 964px; height: 150px/);
   assert.match(css, /\.rhythm \.tempo\.searching \.v \{ color: var\(--ink3\); \}/);
   assert.match(css, /\.rhythm \.tempo\.locked \.conf b, \.rhythm \.tempo\.held \.conf b \{ background: var\(--tint\); \}/);
 });
 
-test("rhythm: the strip draws the onsets of the last 4 s; beat lines only while the beat is trusted", () => {
+test("rhythm: the grid fills from the onsets on their steps; the step now is outlined only while the beat is trusted", () => {
   const box = { value: RHYTHMS.locked }, view = new RhythmView(rhythmDeck(box));
   view.onsets.items = [{ at: 500, ring: 0, db: 12 }, { at: 900, ring: 1, db: 4 }];
   view.frame(0, 1000);
-  assert.equal(view.drawn.bars, 2);
-  assert.ok(view.drawn.lines > 0);
+  assert.equal(view.drawn.cells, 2);
+  assert.ok(view.drawn.step >= 0);
   box.value = RHYTHMS.searching; view.frame(0, 1000);
-  assert.equal(view.drawn.lines, 0);
+  assert.equal(view.drawn.step, -1);
+  box.value = null; view.frame(0, 1000);
+  assert.equal(view.drawn.cells, 0, "no beat: an empty grid");
 });
 
 test("rhythm: empty, the reason sits under the tempo and the wheel and the strip stay live", () => {
@@ -282,7 +284,7 @@ test("rhythm: empty, the reason sits under the tempo and the wheel and the strip
   view.empty("Too quiet to hear the beat");
   assert.ok(view.el.classList.contains("empty"));
   assert.equal(view.el.querySelector(".tempo .why").textContent, "Too quiet to hear the beat");
-  assert.ok(view.el.querySelector(".wheel").classList.contains("live") && view.el.querySelector(".strip").classList.contains("live"));
+  assert.ok(view.el.querySelector(".wheel").classList.contains("live") && view.el.querySelector(".grid").classList.contains("live"));
   view.empty("");
   assert.ok(!view.el.classList.contains("empty"));
 });

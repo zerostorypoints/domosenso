@@ -90,22 +90,27 @@ test("the board: the one the rhythm names, else the loudest with a frame", () =>
   assert.equal(pickBoard(feed, null, []), null);
 });
 
-test("the strip: onsets of the last 4 s, now near the right edge", async () => {
-  const { stripBars, STRIP_NOW } = await import("./rhythm.js");
-  const ring = { items: [{ at: 1000, ring: 0, db: 12 }, { at: 9000, ring: 2, db: 2 }, { at: 10000, ring: 1, db: 7 }] };
-  const bars = stripBars(ring, 10000);
-  assert.equal(bars.length, 2, "the one 9 s old is gone");
-  assert.ok(Math.abs(bars[1].x - STRIP_NOW) < 1e-9 && Math.abs(bars[1].size - 0.5) < 1e-9);
-  assert.ok(Math.abs(bars[0].x - STRIP_NOW * 0.75) < 1e-9 && bars[0].size === 0);
+test("the grid: onsets of the last four bars land on their step; empty without a beat", async () => {
+  const { gridCells, STEPS } = await import("./rhythm.js");
+  const r = { state: "locked", periodMs: 500, nextBeatAt: 10000, beatIndex: 16 };   // a bar starts at 10000
+  const ring = { items: [] };
+  for (let bar = 1; bar <= 4; bar++) ring.items.push({ at: 10000 - bar * 2000, ring: 0, db: 12 }, { at: 10000 - bar * 2000 + 500, ring: 1, db: 12 });
+  const g = gridCells(ring, r, 10000 - 1);
+  assert.equal(g.cells[0].length, STEPS);
+  assert.ok(g.cells[0][0] > 0.5, "the bass on beat 1");
+  assert.ok(g.cells[1][4] > 0.5, "the middle on beat 2");
+  assert.equal(g.cells[2].reduce((a, b) => a + b, 0), 0);
+  assert.equal(g.step, 15, "just before the bar's end");
+  assert.deepEqual(gridCells(ring, null, 10000).step, -1);
 });
 
-test("the strip's beat lines: only for a trusted beat, the next one ahead of now", async () => {
-  const { beatLines, STRIP_NOW } = await import("./rhythm.js");
-  const r = { state: "locked", periodMs: 500, nextBeatAt: 10200, beatIndex: 20 };
-  const lines = beatLines(r, 10000);
-  assert.equal(lines.filter((l) => !l.ahead).length, 8, "4 s at 120 BPM");
-  assert.equal(lines.filter((l) => l.ahead).length, 1);
-  assert.ok(lines.every((l) => l.x >= 0 && l.x <= 1));
-  assert.ok(lines.find((l) => l.ahead).x > STRIP_NOW);
-  assert.deepEqual(beatLines({ ...r, state: "searching" }, 10000), []);
+test("an onset is a peak over its band's running level, once per hit", async () => {
+  const ring = new OnsetRing();
+  // steady music: every block's flux 3 dB; then one hit of 12 dB over two blocks
+  const frame = (grid, db) => ({ grid, ageMs: 0, onsets: Uint8Array.from({ length: 16 }, () => db * 8) });
+  for (let g = 0; g < 200; g++) ring.feed("m", frame(g, 3), g * 43);
+  const before = ring.items.length;
+  ring.feed("m", frame(200, 12), 200 * 43);
+  assert.ok(before < 20, `steady blocks are no onsets (${before})`);
+  assert.equal(ring.items.length - before, 3, "one per band for the hit's four blocks");
 });
