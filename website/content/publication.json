@@ -160,9 +160,9 @@
     },
     {
       "id": "ramka",
-      "version": "0.41.1",
-      "tag": "ramka/0.41.1",
-      "commit": "02c19a477da8cbde72b639498ce710e7d92ffb6b",
+      "version": "0.42.0",
+      "tag": "ramka/0.42.0",
+      "commit": "5d3fea86388bd961eafde26c5241bcdbaed74d77",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ]
@@ -213,9 +213,9 @@
     },
     {
       "id": "weather",
-      "version": "0.4.0",
-      "tag": "weather/0.4.0",
-      "commit": "142695e73d91f8696877670abb44eca0b87b5e01",
+      "version": "0.5.0",
+      "tag": "weather/0.5.0",
+      "commit": "5d3fea86388bd961eafde26c5241bcdbaed74d77",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ]
