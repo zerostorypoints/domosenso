@@ -222,7 +222,6 @@ export function viewStyle(g) {
 .boomy .conf b { display: block; height: 100%; width: 0; background: var(--rhythm, var(--tint)); }
 .boomy .count { margin-top: ${s(20)}px; font-size: ${s(44)}px; color: var(--ink2); white-space: nowrap; }
 .boomy.empty .count { display: none; }
-.boomy.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
 .boomy .grid { position: absolute; left: ${s(96)}px; top: ${s(532)}px; width: ${s(640)}px; height: ${s(108)}px; }
 .boomy .wheel { position: absolute; left: ${s(1032)}px; top: ${s(80)}px; width: ${s(560)}px; height: ${s(560)}px; }
 
@@ -267,6 +266,7 @@ export function viewStyle(g) {
 .view.empty > :not(.why):not(.live) { opacity: 0.15; }
 .lyrics.empty .why { left: ${g.cover + g.side}px; }
 .rhythm.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
+.boomy.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
 @media (prefers-reduced-motion: reduce) { .view, .lyrics .cur { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .mood .energy b { transition: background-color 4s linear; } }
 `;
