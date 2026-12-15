@@ -495,3 +495,28 @@ neutral; a ground under the chart would read better from a distance."
 
 On the kiosk (a GIF after A11's deploy) the lanes' 7 % ground was black: the screen's `colour_gamma` (1.3)
 and `colour_contrast` (1.08) push such a dark grey to 0. The ground is ink at 20 % (≈ #181818 after both).
+
+## Amendment 13 (2026-12-15): the bass lane as bars
+
+**Status:** the owner chose **A** of three variants (2026-12-15): A, only the bass lane as bars; B, the same
+in a lane twice as tall; C, all three lanes as bars.
+
+The owner: "the bass should be drawn as bars, not as a line." The bass is the lane at the foot of the
+`bands` curve (A9–A12). The wheel's bass bars stay as they are.
+
+![A13: the bass lane as bars](SPEC-089-assets/a13-bass-bars.png)
+
+- **The bass lane (low):** one bar per 4 s landscape column, from the lane's foot, with a 2 px gap
+  between columns. A bar's height is the column's bass level, **unsmoothed**, on the lane's own scale
+  (its 5th–98th percentile over the track, at least 3 dB). The 12 s smoothing of the lines would blur
+  the breakdowns and drops the bars are meant to show. The lowest bar is 3 px, so a quiet column still
+  shows. A bar's opacity is `0.4 + 0.6 · n` (louder is brighter, the grid's rule). A column outside
+  music leaves a gap, as the lines break there.
+- **Middle and treble** stay lines with a faint fill (A9). The lanes' sizes, grounds, names, the present
+  line and the progress bar are unchanged: nothing moves.
+- **No ballistics:** a column is 4 s of the analysis's landscape, published once per column. The live
+  motion stays in the wheel.
+
+Tests: one bar per column; the column outside music is a gap; a breakdown sinks to the foot and a drop
+fills the lane; the column before a breakdown keeps its level (unsmoothed) where the smoothed line
+would dip; the view's lanes carry each column's raw level and the bass's own raw scale.

@@ -23,7 +23,7 @@ import { COLS, FULL_DB, NOTES, NOTE_LO, ROWS, midiName, noteLabel, spokes } from
 import { axis, curveRuns, easeCurve, modelFit, trustShare, compareHeadline, EASE_S } from "./lib/room-curve.js";
 import { bandWidths, fingerprintLevels, mosaicLayout, FP_COLS, FP_ROWS, FP_GROUPS } from "./lib/evening.js";
 import { footerModel, trackLine, fillTrackLine, progressBar, fillProgress, positionAt, clockOf } from "./lib/footer.js";
-import { bandLanes, curveBars } from "./lib/track-curve.js";
+import { bandLanes, curveBars, laneBars } from "./lib/track-curve.js";
 import { keyRuns, nowFacts, timeAxis, trackStart, trackTop, levelOf, trackRange, balance, isMusic, cellAt, trackKey, columnKey, realLoudness } from "./lib/landscape.js";
 import { GROUPS, ramp, rampAt, cellColour, keyColour, chordColour, clearKey, oklchRgb } from "./lib/key-colour.js";
 import { hoursMinutes } from "./lib/today.js";
@@ -1185,13 +1185,14 @@ export class SpectrumView extends RhythmView {
         x.fillRect(x0, yOf(b.h), Math.max(1, x1 - x0 - s(1)), b.h * ch);
       }
     } else if (this.curve === "bands") {
-      // treble on top, bass at the foot; each lane a line on its own scale with a faint fill under it
+      // treble on top, bass at the foot; middle and treble a line on its own scale with a faint fill under it
+      // Amendment 13 (the owner: "the bass as bars, not as a line"): the bass lane is one bar per column
       const gap = s(14), lh = (ch - 2 * gap) / 3, cs3 = m.lanes.cols.filter((c) => c.t1 > ax.t0);
       // Amendment 11: each lane on a faint ground (A12: 20 %) (readable from the sofa), named at its right end; a lane
       // without data (a quiet track's treble under the mic's floor) a dashed base, so it reads as empty
       const names = [this.t("card.views.spectrum.lane_bass"), this.t("card.views.spectrum.lane_middle"), this.t("card.views.spectrum.lane_treble")];
       [2, 1, 0].forEach((g, k) => {
-        const r = m.lanes.range[g], base = top + k * (lh + gap) + lh;
+        const base = top + k * (lh + gap) + lh, r = g === 0 ? m.lanes.rawRange[g] : m.lanes.range[g];
         // 20 %: the screens' tone curve and contrast (colour_gamma, colour_contrast) crushed 7 % to black
         x.globalAlpha = 0.2; x.fillStyle = col("--ink"); x.fillRect(0, base - lh, cw, lh);
         x.globalAlpha = 1; x.fillStyle = r ? bands[g] : col("--ink3");
@@ -1203,6 +1204,18 @@ export class SpectrumView extends RhythmView {
           return;
         }
         const yOf3 = (v) => base - Math.max(0, Math.min(1, (v - r.lo) / (r.hi - r.lo))) * (lh - s(4));
+        if (g === 0) {
+          // a bar per 4 s column from the lane's foot (3 px at its lowest, so a quiet column still shows),
+          // brighter when louder (the grid's rule); a 2 px gap between columns
+          for (const b of laneBars(m.lanes, 0)) {
+            if (b.t1 <= ax.t0) continue;
+            const x0 = Math.max(0, ax.x(b.t0)), x1 = Math.min(px, ax.x(b.t1)); if (x1 <= x0) continue;
+            const h = s(3) + b.n * (lh - s(7));
+            x.globalAlpha = 0.4 + 0.6 * b.n; x.fillStyle = bands[0];
+            x.fillRect(x0, base - h, Math.max(1, x1 - x0 - s(2)), h);
+          }
+          return;
+        }
         let run = [];
         const flush = () => {
           if (run.length > 1) {
