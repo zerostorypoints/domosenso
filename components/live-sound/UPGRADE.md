@@ -2,6 +2,22 @@
 
 ## 0.2.0 — the analysis: energy, boomy notes, room curve, before/after, track landscape and harmony
 
+### the room source (SPEC-093)
+
+- **Additive, with `analysis`.** Rerun `sudo ANALYSIS=1 ./install.sh` on the screen host, then render:
+  the package adds `sensor.live_sound_room_level`, `rest_command.live_sound_room_offsets` and the
+  automation that sends each listed board's calibration (audio-sensor's `sensor.<board>_spl_offset`
+  and its `band_offsets`) at start and every 5 minutes. The analysis then publishes type 17 (the room's
+  calibrated bands) on the relay; a client that does not know it ignores it. The offsets are kept in
+  `room_offsets.json` in the service's state directory.
+- **The boards in `boards:` must be calibrated** (audio-sensor's SPEC-080 offset): a board without
+  an offset sensor stays out of the room source; with none, no type 17 is sent and the screens keep
+  their board.
+- To change how boards combine, add `ROOM_AVERAGE=power` or `ROOM_WEIGHTS=<mac>=<weight>,...` to an
+  existing `/etc/live-sound/analysis.env` by hand and restart the service.
+- The track landscape's columns are the room's while type 17 is live (its levels shift by about the
+  boards' offset difference once, as when the chosen board changes); the key stays the chosen board's.
+
 ### the track landscape and the harmony (SPEC-092)
 
 - **Additive, with `analysis`.** Rerun `sudo ANALYSIS=1 ./install.sh` in `services/live-sound/` on

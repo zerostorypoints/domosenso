@@ -140,6 +140,20 @@ relative to the reference board: do not move it during a comparison.
 `input_button.live_sound_room_curve_clear` ends it. The service answers both on `/room_curve/mark`
 and `/room_curve/clear` (GET), called by the package's `rest_command`s.
 
+**The room source** (SPEC-093): one spectrum for the screens from every calibrated board. Home
+Assistant sends each listed board's calibration (audio-sensor's SPL offset and its 31 band offsets)
+to `/room/offsets` at start and every 5 minutes. For each grid step the module waits for every board
+that sent in the last second, at most 60 ms past the step's first frame, and combines their dB SPL per
+band: the mean in dB by default (`room_average: power` for the energy average; a power average is ruled
+by the board at a room mode), optionally weighted (`room_weights`). A board within 3 dB of its own
+floor in a band (its 2nd percentile over the last hour) leaves that band; where every board is at its
+floor the band is flagged, so a screen draws nothing rather than a microphone's self-noise. The result
+goes back on the relay as **type 17**: 31 bands in half-dB SPL, the floor mask and the count of boards.
+With one calibrated board it is that board; with none, nothing is sent. `sensor.live_sound_room_level`
+is its A-weighted level over 10 s; the track landscape's columns come from it while it is live.
+Measured before building (2026-12-15, at quiet listening): calibrated boards agreed within about
+±4 dB from 1 to 4 kHz, and boards at a room mode read 10-13 dB more at 160-315 Hz.
+
 Its fifth is the **track landscape** (SPEC-092), for the media screen's view of the playing track.
 From the tempo module's board it writes a column every 2 s while the music gate is open (a pause
 writes none) and keeps 15 minutes: the 31 bands' mean power, the 3 s loudness (K-weighting

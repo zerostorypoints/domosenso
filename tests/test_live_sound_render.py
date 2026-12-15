@@ -48,7 +48,7 @@ def test_energy_sensor(tmp_path):
     """SPEC-086 §2: a second sensor on the same resource, the room's energy in %, unknown unless music."""
     pkg = render(tmp_path, analysis=True, screen_host="screen-host.local")
     sensors = pkg["rest"][0]["sensor"]
-    assert len(sensors) == 4
+    assert len(sensors) == 5
     s = sensors[1]
     assert s["unique_id"] == "live_sound_energy" and s["unit_of_measurement"] == "%"
     assert s["state_class"] == "measurement" and s["icon"] == "mdi:palette"
@@ -100,7 +100,7 @@ def test_room_curve_before_and_after_controls(tmp_path):
     assert pkg["rest_command"]["live_sound_room_curve_mark"]["url"] == "http://screen-host.local:8125/room_curve/mark"
     assert pkg["rest_command"]["live_sound_room_curve_clear"]["url"] == "http://screen-host.local:8125/room_curve/clear"
     autos = {a["id"]: a for a in pkg["automation"]}
-    assert set(autos) == {"live_sound_room_curve_mark", "live_sound_room_curve_clear"}
+    assert set(autos) == {"live_sound_room_curve_mark", "live_sound_room_curve_clear", "live_sound_room_offsets"}
     a = autos["live_sound_room_curve_mark"]
     assert a["triggers"][0]["entity_id"] == "input_button.live_sound_room_curve_mark"
     assert "unknown" not in str(a["triggers"][0].get("not_from")), "the first press goes from unknown"
@@ -136,3 +136,26 @@ def test_landscape_sensor_volume_command_and_recorder(tmp_path):
     env.filters["float"] = lambda v, d=0: float(v) if v is not None else d
     assert env.from_string(cmd["url"]).render(level=0.35) == "http://screen-host.local:8125/landscape/volume?level=0.35"
     assert pkg["recorder"]["exclude"]["entities"] == ["sensor.live_sound_landscape"]
+
+
+def test_room_level_sensor_and_offsets_push(tmp_path):
+    """SPEC-093: the room's level from /analysis, and each listed board's calibration pushed to it."""
+    pkg = render(tmp_path, analysis=True, screen_host="screen-host.local",
+                 boards=[{"name": "Sofa", "mac": "AA:BB:CC:DD:EE:10"}, {"name": "Desk", "mac": "aa:bb:cc:dd:ee:11"}])
+    s = pkg["rest"][0]["sensor"][4]
+    assert s["unique_id"] == "live_sound_room_level" and s["device_class"] == "sound_pressure"
+    assert s["state_class"] == "measurement" and s["json_attributes_path"] == "$.room"
+    env = jinja2.Environment()
+    env.filters["float"] = lambda v, d=0: float(v) if v is not None else d
+    value = lambda js: env.from_string(s["value_template"]).render(value_json=js).strip()
+    assert value({"room": {"state": "live", "level_db": 63.27}}) == "63.3"
+    assert value({"room": {"state": "none", "level_db": None}}) == "None"
+    assert value({}) == "None"
+    cmd = pkg["rest_command"]["live_sound_room_offsets"]
+    assert cmd["url"].startswith("http://screen-host.local:8125/room/offsets?mac=") and cmd["method"] == "GET"
+    a = {x["id"]: x for x in pkg["automation"]}["live_sound_room_offsets"]
+    assert a["actions"][0]["repeat"]["for_each"] == ["aa:bb:cc:dd:ee:10", "aa:bb:cc:dd:ee:11"]
+    call = a["actions"][0]["repeat"]["sequence"][1]["then"][0]
+    assert call["action"] == "rest_command.live_sound_room_offsets" and call["continue_on_error"]
+    bands = lambda b: env.from_string(call["data"]["bands"]).render(state_attr=lambda e, k: b).strip()
+    assert bands([0.5, -1, 2]) == "0.5,-1,2" and bands("1,2") == "1,2" and bands(None) == ""

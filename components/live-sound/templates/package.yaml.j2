@@ -56,6 +56,20 @@ rest:
           {{ r.minutes | float(0) | round(1) if r.state in ['listening', 'ready'] else none }}
         json_attributes_path: "$.room_curve"
         json_attributes: [state, reference, horizon, minutes, needed_minutes, notes, boards, compare]
+      # The room's level from all calibrated boards (SPEC-093): A-weighted dB SPL over the last 10 s,
+      # without the bands at the microphones' floor; unknown while no board is calibrated or none sends.
+      # A home may point media-screen's room_level_sensor at it.
+      - name: Live sound room level
+        unique_id: live_sound_room_level
+        icon: mdi:ear-hearing
+        unit_of_measurement: dB
+        device_class: sound_pressure
+        state_class: measurement
+        value_template: >-
+          {% set r = value_json.room | default({}) %}
+          {{ r.level_db | float(0) | round(1) if r.state == 'live' and r.level_db is not none else none }}
+        json_attributes_path: "$.room"
+        json_attributes: [state, mode, boards, floor_bands, calibrated]
   # The track landscape (SPEC-092): the last 15 minutes of the room, a column every 4 s, for the media
   # screen's view. Its own resource, every 5 s; the state is the number of columns. About 15 KB of
   # attributes: kept out of the recorder below.
@@ -89,6 +103,11 @@ rest_command:
     url: "http://[[ inputs.screen_host ]]:[[ inputs.analysis_port | default(8125) ]]/landscape/volume?level={{ level | float(-1) }}"
     method: GET
     timeout: 5
+  # SPEC-093: one board's calibration for the room source; the analysis keeps it in its state directory
+  live_sound_room_offsets:
+    url: "http://[[ inputs.screen_host ]]:[[ inputs.analysis_port | default(8125) ]]/room/offsets?mac={{ mac | urlencode }}&offset={{ offset | float(0) }}&bands={{ bands | urlencode }}"
+    method: GET
+    timeout: 5
   live_sound_room_curve_mark:
     url: "http://[[ inputs.screen_host ]]:[[ inputs.analysis_port | default(8125) ]]/room_curve/mark"
     method: GET
@@ -99,6 +118,46 @@ rest_command:
     timeout: 10
 
 automation:
+  # SPEC-093: each listed board's calibration (audio-sensor's sensor.<board>_spl_offset, found by the
+  # board's MAC in the device registry) to the analysis, at start and every 5 minutes; a board without
+  # an offset sensor stays out of the room source.
+  - id: live_sound_room_offsets
+    alias: "Live sound: room source calibration"
+    description: "SPEC-093: the boards' SPL offsets and band offsets to the analysis service on the screen host."
+    mode: single
+    triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: "/5"
+    actions:
+      - repeat:
+          for_each:
+[%- for b in inputs.boards | default([]) %]
+            - [[ b.mac | string | lower | yaml ]]
+[%- else %] []
+[%- endfor %]
+          sequence:
+            - variables:
+                sensor: >-
+                  {%- set ns = namespace(id='') -%}
+                  {%- for s in states.sensor if s.entity_id.endswith('_spl_offset') and ns.id == '' -%}
+                    {%- for c in (device_attr(device_id(s.entity_id), 'connections') or []) -%}
+                      {%- if c[0] == 'mac' and (c[1] | lower) == repeat.item -%}{%- set ns.id = s.entity_id -%}{%- endif -%}
+                    {%- endfor -%}
+                  {%- endfor -%}{{ ns.id }}
+            - if:
+                - condition: template
+                  value_template: "{{ sensor != '' and states(sensor) | is_number }}"
+              then:
+                - action: rest_command.live_sound_room_offsets
+                  continue_on_error: true
+                  data:
+                    mac: "{{ repeat.item }}"
+                    offset: "{{ states(sensor) }}"
+                    bands: >-
+                      {% set b = state_attr(sensor, 'band_offsets') %}
+                      {{ (b if b is iterable and b is not string else (b or '').split(',')) | join(',') }}
 [%- for act in ['mark', 'clear'] %][% set alias = 'Live sound: room curve ' ~ ('mark before' if act == 'mark' else 'end comparison') %]
   - id: live_sound_room_curve_[[ act ]]
     alias: [[ alias | yaml ]]

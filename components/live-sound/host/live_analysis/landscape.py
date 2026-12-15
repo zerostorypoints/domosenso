@@ -25,6 +25,8 @@ COLUMN_S = 2.0
 RING_S = 900.0                     # 15 minutes: 450 columns
 OUT_COLUMN_S = 4.0
 OUT_MAX = int(RING_S / OUT_COLUMN_S)   # 225
+ROOM_STALE_S = 1.0                 # SPEC-093: the room source counts as live this long after a step
+ROOM_SHIFT_DB = 120.0              # room dB SPL to the cells' dBFS scale (a PDM board's offset is about 123)
 LOUDNESS_S = 3.0                   # the loudness of a column: the 3 s up to its end
 STEP_S = 3.0                       # volume steps: the windows before and after, and the merging
 STEP_FRAMES_MIN = 10               # frames each window needs (about 0.4 s)
@@ -121,6 +123,7 @@ class Landscape:
         self.steps: "list[dict]" = []      # {"at": wall, "db": step}
         self.level: "float | None" = None
         self.updated_s: "float | None" = None
+        self.room_s: "float | None" = None   # the last room step (SPEC-093)
 
     # -- input -------------------------------------------------------------------------------
     def on_message(self, msg: Message, now_s: float) -> None:
@@ -132,19 +135,37 @@ class Landscape:
         if msg.type == 2:
             self.harmony.on_message(msg, now_s, wall)
             return
-        if self.board != msg.mac:          # another board: its levels are not comparable
+        # SPEC-093: while the room source is live, its bands make the columns; the chosen board's frames
+        # still carry the harmony and the music gate
+        room = self.room_s is not None and now_s - self.room_s <= ROOM_STALE_S
+        if room:
+            self.harmony.on_message(msg, now_s, wall)
+            return
+        self._add(msg.mac, 10 ** (np.array(bands_dbfs(msg.body)) / 10), self.tempo.music(msg.mac, now_s), now_s, wall, msg)
+
+    def on_room(self, spl, floor, now_s: float) -> None:
+        """A room step (SPEC-093): its dB SPL as the columns' levels, ROOM_SHIFT_DB under, so they keep the
+        cells' dBFS scale (a band at its floor counts nothing)."""
+        self.room_s = now_s
+        chosen = self.tempo.chosen
+        music = bool(chosen) and self.tempo.music(chosen, now_s)
+        lv = np.where(np.isfinite(spl) & ~np.asarray(floor, dtype=bool), np.asarray(spl, dtype=float) - ROOM_SHIFT_DB, -200.0)
+        self._add("room", 10 ** (lv / 10), music, now_s, self.wall(), None)
+
+    def _add(self, source: str, power, music: bool, now_s: float, wall: float, msg) -> None:
+        if self.board != source:           # another board or the room: its levels are not comparable
             self._drop_current()
-            self.board = msg.mac
+            self.board = source
         slot = int(wall // COLUMN_S)
         if self.cur is not None and slot != self.cur.slot:
             self._close()
-        self.harmony.on_message(msg, now_s, wall)
+        if msg is not None:
+            self.harmony.on_message(msg, now_s, wall)
         if self.cur is None:
             self.cur = Column(slot)
-        power = 10 ** (np.array(bands_dbfs(msg.body)) / 10)
         self.cur.power += power
         self.cur.frames += 1
-        if self.tempo.music(msg.mac, now_s):
+        if music:
             self.cur.music_frames += 1
         self.kpower.append((wall, float(power @ K_GAIN)))
         self.recent.append((wall, bands24(power)))

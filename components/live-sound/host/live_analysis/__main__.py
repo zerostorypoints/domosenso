@@ -1,5 +1,5 @@
 """python3 -m live_analysis --relay http://127.0.0.1:8124 --port 8125 [--rhythm-board <mac>]
-[--state-dir <dir>] [--room-curve-reference <mac>]"""
+[--state-dir <dir>] [--room-curve-reference <mac>] [--room-average mean_db|power] [--room-weights mac=w,...]"""
 import argparse
 import asyncio
 import logging
@@ -26,10 +26,19 @@ def cli() -> None:
     p.add_argument("--room-curve-reference", default=os.environ.get("ROOM_CURVE_REFERENCE", ""),
                    help="the board near the speakers the room curve compares the others with (SPEC-090); "
                         "empty: the board with the most bass")
+    p.add_argument("--room-average", default=os.environ.get("ROOM_AVERAGE", "mean_db"), choices=("mean_db", "power"),
+                   help="SPEC-093: how the room source combines the boards per band")
+    p.add_argument("--room-weights", default=os.environ.get("ROOM_WEIGHTS", ""),
+                   help="SPEC-093: mac=weight,... (default 1 each)")
     args = p.parse_args()
+    weights = {}
+    for part in filter(None, args.room_weights.split(",")):
+        mac, _, w = part.partition("=")
+        weights[mac.strip()] = float(w)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     analysis = Analysis(args.rhythm_board or None, state_dir=args.state_dir or None,
-                        room_reference=args.room_curve_reference or None)
+                        room_reference=args.room_curve_reference or None,
+                        room_average=args.room_average, room_weights=weights)
 
     def stop(*_):
         raise SystemExit(0)

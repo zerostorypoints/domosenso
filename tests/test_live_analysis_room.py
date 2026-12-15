@@ -1,0 +1,182 @@
+"""SPEC-093 Part A: the room source from several calibrated boards, on synthetic type-1 frames."""
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "components" / "live-sound" / "host"))
+from live_analysis import room as rm
+from live_analysis.feed import Message
+from live_analysis.room import BANDS, Room, decode, encode
+
+A, B, C = "aa:bb:cc:00:00:01", "aa:bb:cc:00:00:02", "aa:bb:cc:00:00:03"
+HEADER = 19
+
+
+def frame(mac, dbfs, grid, flags=1):
+    db = np.broadcast_to(np.asarray(dbfs, dtype=float), (BANDS,))
+    body = bytes(min(255, max(0, round(-v * 2))) for v in db) + bytes(16) + bytes([255] * 12)
+    return Message(mac, 0.0, 30_000, 1, flags, 0, grid, body)
+
+
+def room(**kw):
+    r = Room(**kw)
+    for mac in (A, B, C):
+        assert r.set_offsets(mac, 120.0, [0] * BANDS) == (True, "stored")
+    return r
+
+
+def warm(r, macs, t=-1.0):
+    """One step with every board, so each counts as fresh (a board not yet seen is not waited for)."""
+    for mac in macs:
+        r.on_message(frame(mac, -60.0, 0), t)
+
+
+def body(out):
+    assert len(out) == 1 and out[0][3] == rm.TYPE
+    return decode(out[0][HEADER:])
+
+
+def test_encode_decode_roundtrip():
+    spl = np.array([40.0 + i for i in range(BANDS)])
+    spl[30] = np.nan
+    floor = np.zeros(BANDS, dtype=bool)
+    floor[[27, 29]] = True
+    f = encode(5, 1234, True, spl, floor, 3)
+    assert len(f) == HEADER + rm.BODY
+    assert f[:2] == b"DS" and f[2] == 1 and f[3] == 17 and f[4] == 1
+    d = decode(f[HEADER:])
+    assert d["spl"][:30] == [40.0 + i for i in range(30)] and np.isnan(d["spl"][30])
+    assert [i for i, x in enumerate(d["floor"]) if x] == [27, 29] and d["boards"] == 3
+
+
+def test_mean_in_db_by_default_and_power_as_option():
+    for mode, want in (("mean_db", 70.0), ("power", 10 * np.log10((10 ** 6.0 + 10 ** 8.0) / 2))):
+        r = room(mode=mode)
+        warm(r, (A, B))
+        r.on_message(frame(A, -60.0, 10), 0.0)               # 60 dB SPL
+        out = r.on_message(frame(B, -40.0, 10), 0.01)        # 80 dB SPL; C has never sent: not waited for
+        assert body(out)["spl"][5] == pytest.approx(want, abs=0.5)
+        assert body(out)["boards"] == 2
+
+
+def test_waits_for_fresh_boards_then_sends_after_60_ms():
+    r = room()
+    for g in range(3):                                         # all three are fresh
+        for mac in (A, B, C):
+            r.on_message(frame(mac, -50.0, g), g * 0.0427)
+    assert r.on_message(frame(A, -50.0, 3), 0.20) == []        # B and C still owed
+    assert r.on_message(frame(B, -50.0, 3), 0.21) == []
+    assert r.tick(0.25) == []                                  # 50 ms: still waiting for C
+    out = r.tick(0.261)
+    assert body(out)["boards"] == 2
+    assert r.on_message(frame(C, -50.0, 3), 0.27) == []        # late: its step went out
+
+
+def test_a_silent_board_is_out_after_a_second():
+    r = room()
+    for g in range(2):
+        for mac in (A, B):
+            r.on_message(frame(mac, -50.0, g), g * 0.04)
+    out = r.on_message(frame(A, -50.0, 40), 1.2)               # B last sent at 0.04 s: out, A alone
+    assert body(out)["boards"] == 1
+
+
+def test_one_board_is_that_board_and_offsets_apply():
+    r = Room()
+    r.set_offsets(A, 100.0, [0] * 30 + [5])
+    out = r.on_message(frame(A, -50.0, 1), 0.0)
+    d = body(out)
+    assert d["spl"][0] == 50.0 and d["spl"][30] == 55.0 and d["boards"] == 1
+
+
+def test_a_board_without_offsets_stays_out():
+    r = Room()
+    assert r.on_message(frame(A, -50.0, 1), 0.0) == []
+    assert r.results(0.1)["state"] == "no_offsets"
+
+
+def test_floor_learned_per_board_leaves_the_band_and_flags_it():
+    r = room()
+    t, g = 0.0, 0
+    # 40 s (the floor needs 30 one-second samples): A and B quiet treble at their floor (band 28 at 30 dB SPL), music in band 5
+    for _ in range(40):
+        for k in range(23):
+            for mac in (A, B):
+                db = np.full(BANDS, -60.0 + 10 * np.sin(g / 7))   # music moves; the treble sits at the floor
+                db[28] = -90.0
+                r.on_message(frame(mac, db, g), t)
+            g += 1
+            t += 0.0427
+    assert r.boards[A].floor is not None
+    db_music = np.full(BANDS, -60.0)
+    db_music[28] = -90.0
+    db_hot = db_music.copy()
+    db_hot[28] = -60.0                                         # B hears treble now; A stays at its floor
+    r.on_message(frame(A, db_music, g), t)
+    d = body(r.on_message(frame(B, db_hot, g), t + 0.01))
+    assert d["spl"][28] == 60.0 and not d["floor"][28]         # A left the band: B alone
+    g += 1
+    r.on_message(frame(A, db_music, g), t + 0.05)
+    d = body(r.on_message(frame(B, db_music, g), t + 0.06))
+    assert d["floor"][28] and not d["floor"][5]
+
+
+def test_weights_tilt_the_mean():
+    r = room(weights={A: 3.0})
+    warm(r, (A, B))
+    r.on_message(frame(A, -60.0, 1), 0.0)
+    d = body(r.on_message(frame(B, -40.0, 1), 0.01))
+    assert d["spl"][0] == pytest.approx((3 * 60 + 80) / 4, abs=0.5)
+
+
+def test_offsets_are_checked_and_kept(tmp_path):
+    r = Room(state_dir=str(tmp_path))
+    assert r.set_offsets("nope", 1, [0] * BANDS)[0] is False
+    assert r.set_offsets(A, "x", [0] * BANDS)[0] is False
+    assert r.set_offsets(A, 120, [0] * 30)[0] is False
+    assert r.set_offsets(A.upper(), 120, ["0"] * 30 + [""]) == (True, "stored")
+    again = Room(state_dir=str(tmp_path))
+    assert list(again.offsets) == [A] and again.offsets[A][0] == 120.0
+
+
+def test_results_level_and_state():
+    r = Room()
+    assert r.results(0.0)["state"] == "no_offsets"
+    r.set_offsets(A, 120.0, [0] * BANDS)
+    for g in range(30):
+        r.on_message(frame(A, -50.0, g), g * 0.0427)
+    res = r.results(1.3)
+    assert res["state"] == "live" and res["boards"] == [A]
+    # 70 dB SPL in every band, A-weighted and summed: about 81 dB(A)
+    assert res["level_db"] == pytest.approx(10 * np.log10((10 ** ((70 + rm.A_WEIGHT[:30]) / 10)).sum()
+                                                          + 10 ** ((70 + rm.A_WEIGHT[30]) / 10)), abs=0.2)
+    assert r.results(5.0)["state"] == "none" and r.results(5.0)["level_db"] is None
+    json.dumps(res)
+
+
+def test_the_landscape_takes_the_room_while_it_is_live():
+    from live_analysis.landscape import ROOM_SHIFT_DB, Landscape
+
+    class Tempo:
+        chosen = A
+        boards = {A: object()}
+
+        def music(self, mac, now_s):
+            return True
+
+        def results(self):
+            return {"bpm": None, "state": "searching"}
+
+    land = Landscape(Tempo(), wall=lambda: 1_800_000_001.0)
+    r = room(on_step=land.on_room)
+    warm(r, (A, B))
+    r.on_message(frame(A, -50.0, 1), 0.0)
+    r.on_message(frame(B, -30.0, 1), 0.01)
+    assert land.board == "room" and land.cur.frames == 2
+    want = 10 ** ((80.0 - ROOM_SHIFT_DB) / 10)
+    assert land.cur.power[0] == pytest.approx((want + 10 ** ((60.0 - ROOM_SHIFT_DB) / 10)) , rel=0.01)
+    land.on_message(frame(A, -50.0, 2), 0.05)                 # the chosen board's own frame: not a column
+    assert land.cur.frames == 2

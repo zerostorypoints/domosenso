@@ -17,6 +17,7 @@ from .feed import SOURCE, decode
 from .boomy import BoomyNotes
 from .energy import EnergyMeter
 from .landscape import Landscape
+from .room import Room
 from .room_curve import RoomCurve
 from .tempo import TempoTracker
 
@@ -29,13 +30,15 @@ class Analysis:
     """The modules behind one interface: each takes messages and ticks, and returns frames."""
 
     def __init__(self, rhythm_board: "str | None" = None, clock=time.monotonic,
-                 state_dir: "str | None" = None, room_reference: "str | None" = None) -> None:
+                 state_dir: "str | None" = None, room_reference: "str | None" = None,
+                 room_average: str = "mean_db", room_weights: "dict | None" = None) -> None:
         self.clock = clock
         self.tempo = TempoTracker(rhythm_board)
         self.energy = EnergyMeter(self.tempo)
         self.boomy = BoomyNotes(self.tempo, state_dir)
         self.room_curve = RoomCurve(self.tempo, state_dir, room_reference)
         self.landscape = Landscape(self.tempo, self.boomy.excess_db)
+        self.room = Room(room_average, room_weights, state_dir, on_step=self.landscape.on_room)
         self.updated_s = None
 
     def on_bytes(self, data: bytes) -> "list[bytes]":
@@ -50,14 +53,18 @@ class Analysis:
         self.landscape.on_message(msg, now)
         if out:
             self.updated_s = self.clock()
-        return out
+        return out + self.room.on_message(msg, now)
 
     def tick(self) -> "list[bytes]":
         now = self.clock()
         self.boomy.tick(now)
         self.room_curve.tick(now)
         self.landscape.tick(now)
-        return self.tempo.tick(now)
+        return self.tempo.tick(now) + self.room.tick(now)
+
+    def tick_room(self) -> "list[bytes]":
+        """SPEC-093: the room's steps whose last board is late go out 60 ms after their first frame."""
+        return self.room.tick(self.clock())
 
     def results(self) -> dict:
         tempo = self.tempo.results()
@@ -71,7 +78,10 @@ class Analysis:
         room["age_ms"] = None if self.room_curve.updated_s is None else round((now - self.room_curve.updated_s) * 1000)
         landscape = self.landscape.results(now)
         landscape["age_ms"] = None if self.landscape.updated_s is None else round((now - self.landscape.updated_s) * 1000)
-        return {"tempo": tempo, "energy": energy, "boomy": boomy, "room_curve": room, "landscape": landscape}
+        room_avg = self.room.results(now)
+        room_avg["age_ms"] = None if self.room.updated_s is None else round((now - self.room.updated_s) * 1000)
+        return {"tempo": tempo, "energy": energy, "boomy": boomy, "room_curve": room, "landscape": landscape,
+                "room": room_avg}
 
 
 def _ws_url(relay: str, path: str) -> str:
@@ -92,9 +102,13 @@ async def run_feed(relay: str, analysis: Analysis) -> None:
                 delay = 0.5
 
                 async def ticker():
+                    # every 50 ms for the room's late steps (SPEC-093), once a second for the rest
+                    n = 0
                     while True:
-                        await asyncio.sleep(1.0)
-                        for frame in analysis.tick():
+                        await asyncio.sleep(0.05)
+                        n += 1
+                        frames = analysis.tick() if n % 20 == 0 else analysis.tick_room()
+                        for frame in frames:
                             await pub.send(SOURCE_BYTES + frame)
 
                 tick_task = asyncio.create_task(ticker())
@@ -134,6 +148,13 @@ async def serve_results(host: str, port: int, analysis: Analysis):
             except ValueError:
                 level = math.nan
             ok, why = analysis.landscape.volume(level)
+            return _response(HTTPStatus.OK if ok else HTTPStatus.BAD_REQUEST,
+                             json.dumps({"ok": ok, "result": why}).encode(), "application/json")
+        # SPEC-093: Home Assistant pushes a board's calibration: mac, offset, bands (31, comma-separated)
+        if path == "/room/offsets":
+            q = parse_qs(query)
+            ok, why = analysis.room.set_offsets(q.get("mac", [""])[0], q.get("offset", [""])[0],
+                                                q.get("bands", [""])[0].split(","))
             return _response(HTTPStatus.OK if ok else HTTPStatus.BAD_REQUEST,
                              json.dumps({"ok": ok, "result": why}).encode(), "application/json")
         # SPEC-091: Home Assistant's rest_command marks "before" and ends the comparison. GET, because

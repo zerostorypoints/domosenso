@@ -1,6 +1,6 @@
 # SPEC-093: one room source for the music views, and treble that shows
 
-Status: draft, 2026-12-15. Waiting for the owner's approval; nothing is built.
+Status: approved 2026-12-15 (the owner, typed in this session: "A and B1"): Part A and Part B1.
 Source: the owner, 2026-12-15, via the coordinating session: "average the microphones". When the
 owner plays quietly the treble rarely shows. Today the live dB and spectrum come from one board, and
 the landscape and key from another.
@@ -82,7 +82,7 @@ flowchart LR
     B2[board 2 type 1] --> R
     Bn[board n type 1] --> R
   end
-  HA[Home Assistant<br/>SPL offset + band_offsets per board] -- "rest_command at start and on change<br/>POST /room/offsets" --> A
+  HA[Home Assistant<br/>SPL offset + band_offsets per board] -- "rest_command at start and every 5 min<br/>GET /room/offsets" --> A
   R[live-sound relay :8124] -- /live --> A[analysis :8125<br/>room.py]
   A -- "/publish: type 17 room<br/>(grid = the frames' grid)" --> R
   R -- "/live: type 17" --> S[media-screen deck<br/>Spectrum, Rhythm bars, Sound]
@@ -92,28 +92,33 @@ flowchart LR
 
 **In the analysis** (`live_analysis/room.py`, new):
 - **Calibrated levels:** each board's type 1 bands, plus its offsets. Home Assistant pushes those
-  per board MAC to `POST /room/offsets`, at start and when they change, as the volume is pushed
-  (SPEC-092 §2). A board without offsets is left out: uncalibrated, it would be 18 dB off (Atom
+  per board MAC to `GET /room/offsets?mac=&offset=&bands=`, at start and every 5 minutes (as built:
+  GET, as the volume is pushed, SPEC-092 §2; the websockets server parses GET only). The analysis
+  keeps them in `room_offsets.json` in its state directory. A board without offsets is left out: uncalibrated, it would be 18 dB off (Atom
   104.8 vs PDM 122.7–124.1 here).
 - **Each grid step** (the shared clock's 2048-sample hop, 42.7 ms), from the boards whose frame for
   that step has arrived.
-  - It waits at most 60 ms past the step for the rest; a late frame is dropped, not waited for.
+  - It waits at most 60 ms past the step's first frame for the rest (a 50 ms tick sends a late
+    step); a late frame is dropped, not waited for. A board not seen yet is not waited for.
   - A board with no frame for 1 s is out until it sends again.
 - **Per band, a level from the boards in, and a floor flag:**
   - default `mean_db`, the mean in dB (finding 5); option `power`, the energy average, the textbook
     spatial average;
-  - each board's own **floor** per band: the 5th percentile of its levels over the last 10 min. A
+  - each board's own **floor** per band: its 2nd percentile over the last hour, sampled once a second
+    (as built: 10 min of continuous music would make the music's quiet moments the floor; an hour holds
+    the pauses between tracks). A
     board at its floor (within 3 dB) leaves the band. Where every board is at its floor, the band is
     flagged `floor`, so a view draws nothing there rather than self-noise (finding 2);
-  - **weights:** equal by default; optional weights by distance to the listening position.
+  - **weights:** equal by default; optional weights per board MAC (`room_weights`).
 - **Type 17 frame** (SPEC-085's derived types 16–31; 16 is rhythm). Source id `02:44:53:41:00:00`,
   the header of SPEC-084 with the step's grid. Body:
   - 31 bands, each `round(dB SPL × 2)`, u8, 0–127.5 dB; 255 = no board;
   - a 4-byte floor bitmask;
   - the count of boards in, 1 byte;
-  - a 1-byte bitmask of which listed boards are in (by `boards:` order).
+  - 4 reserved bytes, 0 (as built: the analysis does not know the `boards:` order, so no board mask).
   - 40 bytes, about 23 a second.
-- **The room level for Home Assistant:** an A-weighted sum of the room bands, 1 s means, in
+- **The room level for Home Assistant:** an A-weighted sum of the room bands (floor bands left out), the
+  mean over the last 10 s, in
   `GET /analysis` under `room`. A REST sensor `sensor.live_sound_room_level` (recorder kept, with
   statistics) can take the place of `room_level_sensor`.
 - **Landscape cells:** from the room bands instead of the chosen board's, so the picture is the
@@ -155,8 +160,8 @@ Spectrum bars (Rhythm's rows already scale per group):
 
 ## Inputs
 
-- live-sound: `room_average: mean_db | power` (default `mean_db`); `room_weights:` optional, per
-  board MAC, a number (default 1).
+- live-sound: `room_average: mean_db | power` (default `mean_db`); `room_weights:` optional,
+  `mac=weight,...` (default 1 each); both reach `analysis.env` as `ROOM_AVERAGE` and `ROOM_WEIGHTS`.
 - media-screen: `room_source: bool` (default true with `live_feed`); `spectrum_scale: group | tilt
   | common` (Part B, default `group` once approved).
 
