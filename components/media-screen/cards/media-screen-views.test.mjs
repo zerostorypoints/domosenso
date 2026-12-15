@@ -1233,7 +1233,7 @@ function curveView(cfg = {}, { started = 40, n = 20 } = {}) {
 test("spectrum A8: the curve replaces the grid, the track line on top; no footer bar", () => {
   const { view } = curveView();
   view.frame(0, 1000);
-  assert.ok(view.el.classList.contains("curve-bars"));
+  assert.ok(view.el.classList.contains("curve-bands"), "A9: the lanes are the default");
   assert.equal(view.el.querySelector(".tfoot"), null);
   assert.equal(view.el.querySelector(".tline .tt").textContent, "Night Drive");
   assert.equal(view.el.querySelector(".tline .ta").textContent, "Harbour Lights");
@@ -1280,4 +1280,16 @@ test("spectrum A8: an untitled source (an analogue input) still draws the last m
   assert.equal(m.durationS, null);
   assert.equal(m.elapsed, "");
   assert.equal(view.el.querySelector(".tline .tt").textContent, "");
+});
+
+test("spectrum A9: three lanes by default; bars (A8) and line (B) stay options", () => {
+  const { view, now } = curveView();
+  const m = view.curveModel(now);
+  assert.equal(m.lanes.cols.length, 10, "the track's columns");
+  assert.equal(m.lanes.cols[0].lv.length, 3);
+  assert.ok(m.lanes.range.every((r) => r && r.hi > r.lo));
+  const bars = curveView({ spectrum_curve: "bars" }).view;
+  assert.ok(bars.el.classList.contains("curve-bars") && bars.el.classList.contains("curve-top"));
+  assert.equal(bars.curveModel(now).lanes, null);
+  assert.ok(!curveView({ spectrum_curve: "line" }).view.el.classList.contains("curve-top"));
 });

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseLandscape, landscapeState } from "./landscape.js";
-import { curveBars, dominantGroup, CURVE_SPAN_DB } from "./track-curve.js";
+import { bandLanes, curveBars, dominantGroup, CURVE_SPAN_DB } from "./track-curve.js";
 import { landscapeSensor, playerAt, BANDS_HZ } from "../testing/landscape-fixture.mjs";
 
 const UNTIL = Date.UTC(2026, 11, 15, 20, 4, 0);
@@ -41,4 +41,25 @@ test("no columns, no bars; a missing loudness is a zero bar", () => {
   const bars = curveBars(L, [0, 1]);
   assert.equal(bars[1].h, 0);
   assert.equal(bars[1].db, null);
+});
+
+test("lanes: each group's own level, volume steps added back, each on its own scale", () => {
+  // bass loud and steady, treble 40 dB under it and rising 6 dB a column
+  const L = parseLandscape(landscapeSensor({ n: 5, until: UNTIL,
+    cell: (i, b) => (bassBand(b) ? -20 : trebleBand(b) ? -60 + 6 * i : -50), steps: [{ at: UNTIL - 10000, db: 6 }] }));
+  const { cols, range } = bandLanes(L, [0, 1, 2, 3, 4]);
+  assert.equal(cols.length, 5);
+  assert.equal(cols[4].t1, UNTIL);
+  assert.ok(Math.abs(cols[0].lv[0] - -20) < 0.6);              // the bass, alone in its bands
+  assert.ok(Math.abs(cols[4].lv[0] - -14) < 0.6);              // the last column after the +6 dB step
+  assert.ok(cols[3].lv[2] > cols[1].lv[2]);                    // the treble rises
+  assert.ok(range[2].hi - range[2].lo > 10);                   // its own scale, not the bass's
+  assert.ok(range[0].hi - range[0].lo >= 3);                   // a flat lane keeps a 3 dB span
+});
+
+test("lanes: nothing outside music, nothing without columns", () => {
+  assert.deepEqual(bandLanes(null, [0]), { cols: [], range: [null, null, null] });
+  const L = parseLandscape(landscapeSensor({ n: 2, until: UNTIL, music: (i) => (i ? 0 : 1) }));
+  const { cols } = bandLanes(L, [0, 1]);
+  assert.deepEqual(cols[1].lv, [null, null, null]);
 });
