@@ -490,3 +490,8 @@ neutral; a ground under the chart would read better from a distance."
 - **Pace (an answer, no change):** the landscape publishes a 4 s column every 4 s and the deck redraws on
   each; on a 4–5 min track a column is ~11 px, and the lanes' 12 s smoothing makes the end move gently. The
   live part of the view is the wheel.
+
+## Amendment 12 (2026-12-15): the lanes' ground survives the screen's tone curve
+
+On the kiosk (a GIF after A11's deploy) the lanes' 7 % ground was black: the screen's `colour_gamma` (1.3)
+and `colour_contrast` (1.08) push such a dark grey to 0. The ground is ink at 20 % (≈ #181818 after both).
