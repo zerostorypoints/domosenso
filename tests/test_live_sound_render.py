@@ -201,3 +201,39 @@ def test_room_check_sensor_calibrated_push_and_notices(tmp_path):
     assert kept[0]["since"] == earlier
     states["sensor.live_sound_room_check"] = ("ok", {"findings": [], "boards": []})
     assert ev("state") == 0 and ev("notices") == [] and ev("started") == {}
+
+
+def test_offsets_found_through_the_spectrum_sensors_device(tmp_path):
+    """audio-sensor's offset sensors are template sensors without a device (found in a home on
+    2026-12-15): the board is found through the `spectrum` attribute, whose sensor's device carries the
+    MAC; a sensor with neither a device nor a spectrum is skipped, not an error."""
+    from types import SimpleNamespace as NS
+    pkg = render(tmp_path, analysis=True, screen_host="screen-host.local",
+                 boards=[{"name": "Sofa", "mac": "AA:BB:CC:DD:EE:10"}, {"name": "Desk", "mac": "aa:bb:cc:dd:ee:11"}])
+    a = {x["id"]: x for x in pkg["automation"]}["live_sound_room_offsets"]
+    tpl = a["actions"][0]["repeat"]["sequence"][0]["variables"]["sensor"]
+    sensors = [
+        NS(entity_id="sensor.music_spl_offset", attributes={"component": "audio-sensor"}),   # an alias, no spectrum
+        NS(entity_id="sensor.room_spl_offset", attributes={}),                                # not audio-sensor's
+        NS(entity_id="sensor.desk_spl_offset", attributes={"component": "audio-sensor", "spectrum": "sensor.desk_spectrum"}),
+        NS(entity_id="sensor.sofa_spl_offset", attributes={"component": "audio-sensor", "spectrum": "sensor.sofa_spectrum"}),
+    ]
+    devices = {"sensor.sofa_spectrum": "dev1", "sensor.desk_spectrum": "dev2"}
+    conns = {"dev1": {("mac", "AA:BB:CC:DD:EE:10")}, "dev2": {("mac", "aa:bb:cc:dd:ee:11")}}
+
+    def device_id(e):
+        if not e:
+            raise ValueError("Must provide a device or entity ID")      # as Home Assistant does
+        return devices.get(e)
+
+    def device_attr(d, k):
+        if not d:
+            raise ValueError("Must provide a device or entity ID")
+        return conns.get(d) if k == "connections" else None
+
+    env = jinja2.Environment()
+    render_for = lambda mac: env.from_string(tpl).render(
+        states=NS(sensor=sensors), device_id=device_id, device_attr=device_attr, repeat=NS(item=mac)).strip()
+    assert render_for("aa:bb:cc:dd:ee:10") == "sensor.sofa_spl_offset"
+    assert render_for("aa:bb:cc:dd:ee:11") == "sensor.desk_spl_offset"
+    assert render_for("aa:bb:cc:dd:ee:99") == ""

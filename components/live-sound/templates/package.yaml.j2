@@ -153,9 +153,10 @@ rest_command:
     timeout: 10
 
 automation:
-  # SPEC-093: each listed board's calibration (audio-sensor's sensor.<board>_spl_offset, found by the
-  # board's MAC in the device registry) to the analysis, at start and every 5 minutes; a board without
-  # an offset sensor, or whose calibrated flag is off (SPEC-094), stays out of the room source.
+  # SPEC-093: each listed board's calibration (audio-sensor's sensor.<board>_spl_offset, found through
+  # its `spectrum` attribute: the spectrum sensor's device carries the board's MAC) to the analysis, at
+  # start and every 5 minutes; a board without an offset sensor, or whose calibrated flag is off
+  # (SPEC-094), stays out of the room source.
   - id: live_sound_room_offsets
     alias: "Live sound: room source calibration"
     description: "SPEC-093: the boards' SPL offsets and band offsets to the analysis service on the screen host."
@@ -176,8 +177,13 @@ automation:
             - variables:
                 sensor: >-
                   {%- set ns = namespace(id='') -%}
-                  {%- for s in states.sensor if s.entity_id.endswith('_spl_offset') and ns.id == '' -%}
-                    {%- for c in (device_attr(device_id(s.entity_id), 'connections') or []) -%}
+                  {%- for s in states.sensor if s.entity_id.endswith('_spl_offset') and s.attributes.component | default('') == 'audio-sensor' and ns.id == '' -%}
+                    {#- audio-sensor's offset sensor is a template sensor without a device: its `spectrum`
+                        attribute names the board's spectrum sensor, whose device carries the MAC -#}
+                    {%- set spectrum = s.attributes.spectrum | default('') -%}
+                    {%- set did = device_id(spectrum) if spectrum is string and spectrum != '' else none -%}
+                    {%- set did = did if did else device_id(s.entity_id) -%}
+                    {%- for c in ((device_attr(did, 'connections') if did else none) or []) -%}
                       {%- if c[0] == 'mac' and (c[1] | lower) == repeat.item -%}{%- set ns.id = s.entity_id -%}{%- endif -%}
                     {%- endfor -%}
                   {%- endfor -%}{{ ns.id }}
