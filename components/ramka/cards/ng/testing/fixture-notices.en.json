@@ -9,6 +9,15 @@
     "notice.co2_high.short": "{room} CO₂ {value}",
     "notice.co2_high.title": "CO₂ is high in {room}"
   },
+  "live-sound": {
+    "notice.room_check.because.calibration": "its level is {agree} dB off the other boards between 1 and 4 kHz; calibrate it again (audio-sensor's measuring tool).",
+    "notice.room_check.because.not_calibrated": "it is not calibrated, so it stays out of the room's level and spectrum; calibrate it or turn on its calibrated flag.",
+    "notice.room_check.because.old_firmware": "it runs firmware with the old chroma, so the key leaves it out; flash the current audio-sensor firmware.",
+    "notice.room_check.because.own_noise": "it hears mostly its own noise in {floor} bands; it may stand too far from the music or be covered.",
+    "notice.room_check.body": "The room check found something about the sound board {board}: {because}",
+    "notice.room_check.short": "Board {board}",
+    "notice.room_check.title": "Check the board {board}"
+  },
   "plants": {
     "notice.dry.body": "{plant} ({room}): soil moisture {value} %, below its minimum of {limit} %. Water it.",
     "notice.dry.short": "{plant} {value} %",
