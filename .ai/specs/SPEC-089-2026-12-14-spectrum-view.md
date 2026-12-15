@@ -623,3 +623,5 @@ Asked by the owner: the dB in the wheel's hole is hard to read with the bars lit
 glow in the field's colour sits behind the value and over the wheel's inner end: 400 px across,
 solid to 50 % of its radius, 85 % at 68 %, gone at the edge. The number and the wheel are unchanged;
 the glow is drawn under the number, above the wheel.
+- **Smaller (2026-12-16, the owner: "too big"):** 300 px across, solid to 62 % of its radius (just
+  inside the hole), 70 % at 78 %, gone at the edge: it reaches about 40 px into the bars.

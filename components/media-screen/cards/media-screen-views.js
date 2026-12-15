@@ -297,8 +297,8 @@ export function viewStyle(g) {
 .key_spectrum .kname { width: ${s(410)}px; overflow: hidden; text-overflow: ellipsis; font-size: ${s(84)}px; line-height: ${s(104)}px; font-weight: 500; color: var(--ink); white-space: nowrap; letter-spacing: -0.01em; }
 .key_spectrum.curve-top.rhythm .bpm { left: ${s(520)}px; }
 .key_spectrum .ringdb { position: absolute; left: ${s(1200 + 280 - 110)}px; top: ${s(80 + 280 - 62)}px; width: ${s(220)}px; text-align: center; color: var(--ink); isolation: isolate; }
-.key_spectrum .ringdb::before { content: ""; position: absolute; left: 50%; top: 50%; width: ${s(400)}px; height: ${s(400)}px; transform: translate(-50%, -50%); z-index: -1; border-radius: 50%; pointer-events: none;
-  background: radial-gradient(circle closest-side, var(--field, #000) 0 50%, color-mix(in srgb, var(--field, #000) 85%, transparent) 68%, transparent 100%); }
+.key_spectrum .ringdb::before { content: ""; position: absolute; left: 50%; top: 50%; width: ${s(300)}px; height: ${s(300)}px; transform: translate(-50%, -50%); z-index: -1; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle closest-side, var(--field, #000) 0 62%, color-mix(in srgb, var(--field, #000) 70%, transparent) 78%, transparent 100%); }
 .key_spectrum .ringdb .v { display: block; font-size: ${s(96)}px; line-height: ${s(96)}px; font-weight: 500; letter-spacing: -0.03em; }
 .key_spectrum .ringdb small { display: block; font-size: ${s(30)}px; line-height: ${s(30)}px; color: var(--ink3); }
 .key_spectrum.rhythm .wheel { left: ${s(1200)}px; }
