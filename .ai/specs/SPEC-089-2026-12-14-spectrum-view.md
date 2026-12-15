@@ -393,3 +393,105 @@ or the wheel suddenly resets: why?"
   700 ms without a frame (was 300 ms).
 
 Tests: a 1.9 s gap keeps the board, a 2 s silence moves it.
+
+## Amendment 8 (2026-12-15): the track's loudness curve replaces the rhythm grid; title on top
+
+**Status:** the owner chose **A** (default) with **B** as an option (2026-12-15); built on SPEC-092's
+`landscape.js` and `footer.js` (merged from claude/track-landscape e190fc36): `lib/track-curve.js`,
+the card option `spectrum_curve: bars | line | none`; a screen without `landscape_sensor` keeps
+Amendment 7's grid.
+
+**Source:** the owner: "replace the BPM visualization with a curve of loudness over the track; I miss
+title, album, artist and progress on views like this one". On the sketches: "A and B from the first
+series, not unified with the landscape: a full-width progress bar would repeat the progress the
+curve already shows". SPEC-092 §6 was changed to match (27504a14): views whose picture runs along the
+track's time (Track landscape, Spectrum) get no footer bar.
+
+![A: bars](SPEC-089-assets/a8-curve-bars.png)
+![B: line](SPEC-089-assets/a8-curve-line.png)
+
+```mermaid
+flowchart LR
+  B[live-sound board<br/>type 1 bands] --> N[NUC analysis<br/>SPEC-092 landscape<br/>4 s columns, 15 min]
+  N --> S[sensor.live_sound_landscape<br/>loudness, cells, until]
+  P[media_player<br/>title, artist, position, duration] --> V
+  S -->|landscape.js parser| V[Spectrum view<br/>curve = progress]
+  R[relay frames<br/>type 1 / 4 / 16] --> V
+```
+
+- **Out:** the rhythm grid (16 steps × 3 bands) on the left.
+- **Top left:** title and artist with SPEC-092's `trackLine` (title ~48 px primary ink, artist
+  secondary ink, one line, cut with "…"). An empty slot when nothing plays.
+- **A (default), `spectrum_curve: bars`:** the level (big dB) and the tempo (BPM) in their own fixed
+  slots under the title; under them the curve: one bar per 4 s column, height = the column's
+  `loudness` (with the volume steps added back: the room's real level), colour = the band group
+  (bass / middle / treble, Rhythm's colours) holding most of the column's `cells` energy, opacity by
+  level.
+- **B, `spectrum_curve: line`:** a cover thumbnail before the title, a white line with a faint fill,
+  no tempo; the level number rides on the line's tip (left of the present line near the end).
+- **Both:** the x axis is the whole track (`media_duration`); the present line in the accent with the
+  elapsed time under it, the duration at the right end; the unplayed part is a faint baseline. The
+  curve's height is relative (dBFS from the mic, its own 30 dB window over the track), the big number
+  stays the calibrated room level. Without a duration: the last 6 minutes scroll from the right, no
+  duration label. Columns are those ending after the track's start
+  (`media_position_updated_at − media_position`), so a reload shows the whole track at once.
+- **Empty:** no sensor, or the track started before the analysis: the curve slot stays empty with a
+  short reason; the wheel and the level still work.
+
+Tests: column → bar height and colour, the cut at the track start, the present line from an
+extrapolated position, no duration, the option switching A/B, the skeleton (no grid, the title line).
+
+## Amendment 9 (2026-12-15): three lanes (bass, middle, treble) become the default curve
+
+- **Why:** on the kiosk A8's bars came out almost all orange and flat (the owner: "mostly orange low
+  bass… this direction makes little sense"). Bass carries most power in nearly all music, so the
+  dominant group says little; mastered music varies little in loudness. Three sketches on the room's own
+  data (one dB scale; each line against its mean; three lanes each on its own scale); the owner picked
+  **the lanes** as the next direction, not yet as final.
+- **`spectrum_curve: bands` (new default):** three lanes in the A layout's curve slot (level and tempo
+  stay above), treble on top, middle, bass at the foot, Rhythm's band colours. Each lane is a line with
+  a faint fill: the group's level per 4 s column (mean power of its bands in dB, the volume steps added
+  back, smoothed over 3 columns), scaled to its own 5th–98th percentile over the track (at least 3 dB,
+  so a flat lane stays flat). A column outside music breaks the line. No dot on the present line.
+- **Options kept:** `bars` (A8's loudness bars), `line` (B), `none` (the grid).
+- **Fix:** the elapsed time under the present line keeps clear of the duration at the right end (they
+  overlapped near a track's end).
+
+Tests: the lanes' levels, volume steps and own scales; no music, no lanes; the default and the options.
+
+## Amendment 10 (2026-12-15): a progress bar under the curve, a bigger title, no "too quiet" flicker
+
+The owner, on A9: "this view needs a dedicated track progress bar as first planned, at the bottom under
+the chart; the title and artist bigger, at the cost of a smaller dB and chart; a text sometimes flashes
+under the dB, unreadable anyway: remove it."
+
+- **Layout (`bands` and `bars`):** the title (64 px) over the artist (44 px), each cut with "…"; the level
+  (104 px) and the tempo (56 px) smaller on one row under them; the curve shorter (226 px). Under it
+  SPEC-092's progress bar (`progressBar` / `fillProgress`) as wide as the curve's time axis, the elapsed time
+  in the accent at its left, the duration at its right; the curve no longer draws the times. Without a title
+  or a duration the bar hides (as the footer's). `line` (B) is unchanged.
+- **No "too quiet" reason** while the view has a curve: it flickered under the dB in quiet passages; the
+  level and the curve say it. `no_feed` and `nothing_playing` stay.
+
+Tests: the bar and its times under the curve, none in B.
+
+## Amendment 11 (2026-12-15): named lanes on a ground, one accent
+
+The owner on A10 on the kiosk (a quiet track: every band above ~600 Hz under the mic's floor, an empty top
+lane): "lane labels; too much orange on the left: either the vertical or the horizontal line must be
+neutral; a ground under the chart would read better from a distance."
+
+- **Lanes:** each on a faint ground (ink at 7 %), named at its right end in its band colour (en low / mid /
+  high, de Tiefen / Mitten / Höhen, pl niskie / średnie / wysokie); the canvas is 100 px wider for the
+  names, the time axis keeps its 760 px. A lane without data: its name in the faint ink and a dashed base
+  up to the present.
+- **One accent:** the present line keeps the accent; the progress bar's fill and the elapsed time go
+  neutral (secondary ink).
+- **Pace (an answer, no change):** the landscape publishes a 4 s column every 4 s and the deck redraws on
+  each; on a 4–5 min track a column is ~11 px, and the lanes' 12 s smoothing makes the end move gently. The
+  live part of the view is the wheel.
+
+## Amendment 12 (2026-12-15): the lanes' ground survives the screen's tone curve
+
+On the kiosk (a GIF after A11's deploy) the lanes' 7 % ground was black: the screen's `colour_gamma` (1.3)
+and `colour_contrast` (1.08) push such a dark grey to 0. The ground is ink at 20 % (≈ #181818 after both).

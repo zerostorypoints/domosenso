@@ -257,6 +257,25 @@ class BoomyNotes:
         return {"state": state, "top": top[0] if top else None, "evening": evening, "week": week,
                 "needed_minutes": MIN_MINUTES}
 
+    def excess_db(self, mac: str) -> "np.ndarray | None":
+        """Per note A0-B3, how far a booming note stands over its neighbours (0 for the others):
+        the week's when ready, else this evening's when ready; None before either. SPEC-092 §3b
+        weights these notes down so the room's modes do not vote for the key."""
+        b = self.boards.get(mac)
+        if b is None:
+            return None
+        means = [a.mean() for a in b.days.values() if a.minutes >= MIN_MINUTES]
+        if len(means) >= WEEK_MIN_DAYS:
+            mean = np.median(np.array(means), axis=0)
+        elif b.evening.ready():
+            mean = b.evening.mean()
+        else:
+            return None
+        out = np.zeros(NOTES)
+        idx = booming(mean)
+        out[idx] = np.maximum(0.0, mean[idx])
+        return out
+
     def chosen(self) -> "str | None":
         """The board the view shows: the tempo's board when it sends type 2, else the one with the
         most music this week."""

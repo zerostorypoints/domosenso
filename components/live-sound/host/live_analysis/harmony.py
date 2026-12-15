@@ -1,0 +1,369 @@
+"""Key and chords from the boards' chroma (SPEC-092 §3b).
+
+The tempo module's board sends 12 pitch classes in every type-1 frame (200 Hz-5 kHz); its type-2
+bass bins, folded into 12 classes through Boomy's semitone map, add the bass at half weight, with
+the notes the room makes boom weighted down by their excess. Chords are found per beat (per 0.5 s
+without a tempo lock) against 24 triads and "no chord", smoothed by Viterbi over the last 8 beats.
+The key is Krumhansl-Kessler over chroma summed over a range of columns the caller chooses: the
+analysis does not know where a track starts, the view does.
+
+The thresholds are inference, to be tuned on this home's music (SPEC-092, open question 2).
+"""
+import math
+from collections import deque
+
+import numpy as np
+
+from .boomy import NOTE_LO, NOTES, notes_db
+from .feed import FLAG_CHROMA_V2, Message, bass, chroma, has_chroma
+
+NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+BASS_WEIGHT = 0.5                  # the folded bass next to the board's 12 classes (inference)
+SEGMENT_S = 0.5                    # a chord segment without a tempo lock
+VITERBI_BEATS = 8                  # the chords' smoothing window
+CHANGE_PENALTY = 0.12              # a chord change costs this much cosine similarity (inference)
+NO_CHORD = 24                      # the 25th state; chords are root + 12 for minor
+NO_CHORD_SCORE = 0.7               # flat chroma scores 0.5 against a triad, a clean triad 1.0
+KEY_MIN_CONFIDENCE = 0.15          # best minus the best other key that is not its relative
+KEY_MIN_CLARITY = 0.15             # chroma flatter than this (std / mean) has no key: drums, noise
+LOCAL_WINDOW = 15                  # columns of 2 s: the local key's 30 s
+LOCAL_MIN_COLUMNS = 8              # music columns with chroma a local key needs in its window
+SEGMENTS_KEPT_S = 960.0            # a little over the landscape's ring
+
+# Krumhansl & Kessler (1982), C major and C minor; the other keys are rotations.
+KK_MAJOR = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88])
+KK_MINOR = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17])
+PROFILES = np.array([np.roll(KK_MAJOR, k) for k in range(12)] + [np.roll(KK_MINOR, k) for k in range(12)])
+_P = PROFILES - PROFILES.mean(axis=1, keepdims=True)
+_P /= np.linalg.norm(_P, axis=1, keepdims=True)
+
+
+def _triad(root: int, minor: bool) -> np.ndarray:
+    t = np.zeros(12)
+    t[[root % 12, (root + (3 if minor else 4)) % 12, (root + 7) % 12]] = 1.0
+    return t / np.linalg.norm(t)
+
+
+TRIADS = np.array([_triad(r, False) for r in range(12)] + [_triad(r, True) for r in range(12)])
+CLASS_OF_NOTE = np.array([(NOTE_LO + i) % 12 for i in range(NOTES)])
+
+
+def name(code: "int | None") -> "str | None":
+    """A key or chord code (tonic + 12 for minor) as text: 2 → "D", 14 → "Dm"."""
+    if code is None or not 0 <= code < 24:
+        return None
+    return NAMES[code % 12] + ("m" if code >= 12 else "")
+
+
+def _shares(v: np.ndarray) -> "np.ndarray | None":
+    s = float(v.sum())
+    return v / s if s > 0 else None
+
+
+def bass_chroma(db: np.ndarray, excess: "np.ndarray | None" = None) -> "np.ndarray | None":
+    """Boomy's 39 semitones (dB) folded into 12 classes, as shares. A booming note's power is
+    divided by its excess over its neighbours, so the room's mode does not vote."""
+    power = 10 ** (np.asarray(db, dtype=float) / 10)
+    if excess is not None:
+        power = power / 10 ** (np.asarray(excess, dtype=float) / 10)
+    amp = np.sqrt(power)                 # the board's classes sum magnitudes, not power
+    out = np.zeros(12)
+    np.add.at(out, CLASS_OF_NOTE, amp)
+    return _shares(out)
+
+
+def _board_map_bias(tilt: float = -0.5) -> np.ndarray:
+    """How much each class weighs in the board's chroma map (audio_spectrum/chroma.h: bins 18-426 of a
+    4096-point FFT at 48 kHz, a triangular weight in cents, half under 400 Hz), for a spectrum whose
+    magnitude falls as f^tilt (music is roughly pink). The map ends at 5 kHz, in the middle of the top
+    octave, so C to D# and A# to B hold more bins than E to G (D 1.2x, E 0.8x): measured live
+    2026-12-15, where that pattern read as B minor whatever played. Mean 1."""
+    w = np.zeros(12)
+    for k in range(18, 427):
+        f = k * 48000.0 / 4096.0
+        m = 69.0 + 12.0 * np.log2(f / 440.0)
+        n = int(round(m))
+        wt = max(0.0, 1.0 - abs(m - n) * 100.0 / 50.0) * (0.5 if f < 400.0 else 1.0)
+        w[n % 12] += wt * f ** tilt
+    return w / w.mean()
+
+
+BOARD_MAP_BIAS = _board_map_bias()
+
+# The v2 map's bias (whitened chroma, frames with FLAG_CHROMA_V2): pink noise through the firmware's
+# own code in the host test (tests/fixtures/audio_spectrum/test_live_frame.cpp, which checks this
+# table within 0.03). Whitening leaves noise only its peaks above the local mean, so the bias is not
+# a sum of weights as in v1, but the shape is the same: the 5 kHz edge in the top octave. Mean 1.
+BOARD_MAP_BIAS_V2 = np.array([1.1148, 1.1342, 1.2143, 1.0594, 0.7740, 0.8224,
+                              0.8404, 0.8539, 0.9858, 1.0230, 1.0724, 1.1056])
+
+
+def map_bias(flags: int) -> np.ndarray:
+    """The bias of the map a type 1 frame's chroma came from, by its header flags."""
+    return BOARD_MAP_BIAS_V2 if flags & FLAG_CHROMA_V2 else BOARD_MAP_BIAS
+
+
+def combine(board: "np.ndarray | None", bass_: "np.ndarray | None",
+            bias: "np.ndarray | None" = BOARD_MAP_BIAS) -> "np.ndarray | None":
+    """The board's classes plus the bass at half weight, as shares; the board's alone without
+    bass. None without the board's: the bass alone (under 250 Hz) is no harmony. bias: the map's
+    bias to divide out; None when the caller has already (Harmony, per frame, by its map)."""
+    if board is None:
+        return None
+    board = np.asarray(board, dtype=float)
+    b = _shares(board / bias if bias is not None else board)
+    if b is None:
+        return None
+    # No floor is taken away: with the map's bias divided out, what is left of v1's live frames is the
+    # music's true contrast (a few % on 2026-12-15); stretching it found keys in noise. key_of's
+    # flatness rule then says "unclear", which is the truth for v1; v2 boards whiten on the board.
+    if bass_ is not None:
+        b = b + BASS_WEIGHT * bass_
+    return _shares(b)
+
+
+class ChromaAcc:
+    """Board and bass chroma summed separately over a stretch, combined at the end."""
+
+    def __init__(self) -> None:
+        self.board = np.zeros(12)
+        self.nb = 0
+        self.bass = np.zeros(12)
+        self.nl = 0
+
+    def add_board(self, c) -> None:
+        self.board += c
+        self.nb += 1
+
+    def add_bass(self, c: np.ndarray) -> None:
+        self.bass += c
+        self.nl += 1
+
+    def combined(self) -> "np.ndarray | None":
+        if not self.nb:
+            return None
+        # The board's frames were divided by their map's bias as they came (Harmony.on_message).
+        return combine(self.board / self.nb, self.bass / self.nl if self.nl else None, bias=None)
+
+
+def key_of(chroma_sum) -> "dict | None":
+    """The key of chroma summed over any stretch: Krumhansl-Kessler correlation with the 24 keys.
+    confidence = best minus the best other key that is not its relative; `clear` when that is at
+    least 0.15 and the chroma is not flat. None without chroma."""
+    c = np.asarray(chroma_sum, dtype=float)
+    if c.shape != (12,) or c.sum() <= 0:
+        return None
+    clarity = float(c.std() / c.mean())
+    x = c - c.mean()
+    n = np.linalg.norm(x)
+    if n <= 0:
+        return {"tonic": 0, "mode": "major", "confidence": 0.0, "code": None, "clear": False}
+    r = _P @ (x / n)
+    best = int(np.argmax(r))
+    relative = (best + 9) % 12 + 12 if best < 12 else (best - 12 + 3) % 12
+    others = np.delete(r, [best, relative])
+    conf = max(0.0, float(r[best] - others.max()))
+    clear = conf >= KEY_MIN_CONFIDENCE and clarity >= KEY_MIN_CLARITY
+    return {"tonic": best % 12, "mode": "minor" if best >= 12 else "major",
+            "confidence": round(conf, 3), "code": best if clear else None, "clear": clear}
+
+
+def local_keys(chromas: "list[np.ndarray | None]", slots: "list[int]") -> "list[int | None]":
+    """Per 2 s column, the key of the 30 s around it (centred; the newest columns use the last
+    30 s), as a code or None (unclear). A key, or an unclear stretch, that holds under 30 s gives
+    way to the key before it, so a modulation must hold to show."""
+    n = len(chromas)
+    if not n:
+        return []
+    have = np.array([c is not None for c in chromas])
+    mat = np.array([c if c is not None else np.zeros(12) for c in chromas])
+    slot = np.asarray(slots)
+    half = LOCAL_WINDOW // 2
+    newest = slot[-1]
+    out: "list[int | None]" = []
+    lo = hi = 0
+    for i in range(n):
+        a = min(slot[i] - half, newest - LOCAL_WINDOW + 1)
+        b = a + LOCAL_WINDOW - 1
+        while lo < n and slot[lo] < a:
+            lo += 1
+        while hi < n and slot[hi] <= b:
+            hi += 1
+        k = key_of(mat[lo:hi].sum(axis=0)) if have[lo:hi].sum() >= LOCAL_MIN_COLUMNS else None
+        if k is None:
+            out.append(None)
+            continue
+        best = k["tonic"] + 12 * (k["mode"] == "minor")
+        held = out[-1] if out else None
+        # a clear key starts; one already sounding stays while it is still the best, clear or not
+        out.append(best if k["clear"] or best == held else None)
+    # runs shorter than 30 s (another key, or unclear) give way to the key before them
+    runs, start = [], 0
+    for i in range(1, n + 1):
+        if i == n or out[i] != out[start]:
+            runs.append((start, i, out[start]))
+            start = i
+    prev = None
+    for a, b, k in runs:
+        if prev is not None and k != prev and slot[b - 1] - slot[a] + 1 < LOCAL_WINDOW:
+            for i in range(a, b):
+                out[i] = prev
+            continue
+        prev = k
+    return out
+
+
+def chord_scores(c: "np.ndarray | None") -> np.ndarray:
+    """Cosine similarity with the 24 triads, and "no chord" at a fixed score."""
+    s = np.zeros(25)
+    s[NO_CHORD] = NO_CHORD_SCORE
+    if c is None:
+        s[NO_CHORD] = 1.0
+        return s
+    n = np.linalg.norm(c)
+    if n > 0:
+        s[:24] = TRIADS @ (c / n)
+    return s
+
+
+def viterbi(scores: np.ndarray, penalty: float = CHANGE_PENALTY) -> "list[int]":
+    """The path through the states that maximises the summed scores minus a penalty per change."""
+    t, k = scores.shape
+    if t == 0:
+        return []
+    total = scores[0].copy()
+    back = np.zeros((t, k), dtype=int)
+    for i in range(1, t):
+        j = int(np.argmax(total))
+        stay = total
+        move = total[j] - penalty
+        back[i] = np.where(stay >= move, np.arange(k), j)
+        total = np.maximum(stay, move) + scores[i]
+    path = [int(np.argmax(total))]
+    for i in range(t - 1, 0, -1):
+        path.append(int(back[i][path[-1]]))
+    return path[::-1]
+
+
+class Segment:
+    __slots__ = ("start", "end", "chroma", "label")
+
+    def __init__(self, start: float, end: float, c: "np.ndarray | None") -> None:
+        self.start, self.end, self.chroma, self.label = start, end, c, NO_CHORD
+
+
+class Harmony:
+    """Fed by the landscape with the chosen board's messages; keeps the chord segments and the
+    chroma of the current column."""
+
+    def __init__(self, tempo, excess=None) -> None:
+        self.tempo = tempo
+        self.excess = excess                 # mac -> Boomy's excess per note, or None
+        self.segments: "deque[Segment]" = deque()
+        self.seg = ChromaAcc()
+        self.seg_start: "float | None" = None
+        self.beat = None
+        self.col = ChromaAcc()
+        self.no_chroma = False               # the chosen board's last type 1 was 66 bytes
+
+    def on_message(self, msg: Message, now_s: float, wall: float) -> None:
+        if msg.mac != self.tempo.chosen or msg.mac.startswith("02:"):
+            return
+        if msg.type == 2:
+            if not self.tempo.music(msg.mac, now_s):
+                return
+            bins = bass(msg.body)
+            db = notes_db(bins) if bins else None
+            if db is None:
+                return
+            c = bass_chroma(db, self.excess(msg.mac) if self.excess else None)
+            if c is not None:
+                self.seg.add_bass(c)
+                self.col.add_bass(c)
+            return
+        if msg.type != 1:
+            return
+        self.no_chroma = not has_chroma(msg.body)
+        self._boundary(wall)
+        if not self.tempo.music(msg.mac, now_s):
+            return
+        c = chroma(msg.body)
+        if c is not None:
+            c = np.array(c) / map_bias(msg.flags)       # v1 and v2 boards may mix during a reflash
+            self.seg.add_board(c)
+            self.col.add_board(c)
+
+    def _boundary(self, wall: float) -> None:
+        """Close the segment on each beat while the tempo is locked, else every 0.5 s."""
+        if self.seg_start is None:
+            self.seg_start = wall
+            return
+        locked = self.tempo.state in ("locked", "held") and self.tempo.period is not None
+        beat = self.tempo.beat_index if locked else None
+        if locked:
+            close = self.beat is not None and beat != self.beat
+        else:
+            close = wall - self.seg_start >= SEGMENT_S
+        self.beat = beat
+        if close:
+            self._close(wall)
+
+    def _close(self, wall: float) -> None:
+        self.segments.append(Segment(self.seg_start, wall, self.seg.combined()))
+        self.seg = ChromaAcc()
+        self.seg_start = wall
+        while self.segments and wall - self.segments[0].end > SEGMENTS_KEPT_S:
+            self.segments.popleft()
+        last = list(self.segments)[-VITERBI_BEATS:]
+        path = viterbi(np.array([chord_scores(s.chroma) for s in last]))
+        for s, p in zip(last, path):
+            s.label = p
+
+    def take_column(self) -> "np.ndarray | None":
+        """The combined chroma since the last call (the landscape's column), as shares."""
+        c = self.col.combined()
+        self.col = ChromaAcc()
+        return c
+
+    def chord_between(self, start: float, end: float) -> "int | None":
+        """The chord that held longest between two wall times (code, or None for no chord)."""
+        held: "dict[int, float]" = {}
+        for s in reversed(self.segments):
+            if s.end <= start:
+                break
+            d = min(end, s.end) - max(start, s.start)
+            if d > 0:
+                held[s.label] = held.get(s.label, 0.0) + d
+        if not held:
+            return None
+        best = max(held, key=held.get)
+        return None if best == NO_CHORD else best
+
+    def current_chord(self) -> "int | None":
+        if not self.segments:
+            return None
+        lab = self.segments[-1].label
+        return None if lab == NO_CHORD else lab
+
+
+B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+CHROMA_CHAR_SCALE = 126            # a share of 0.5 or more is "/" (63)
+
+
+def chroma_chars(c: "np.ndarray | None") -> str:
+    """A column's chroma for the sensor: one base64 digit per class (6 bits), round(share × 126),
+    saturating at a share of 0.5; "AAAAAAAAAAAA" (all 0) without chroma. 12 characters, not 16 as
+    base64 of 12 bytes: the sensor stays under 16 KB with 225 columns."""
+    if c is None:
+        return "A" * 12
+    return "".join(B64[max(0, min(63, int(math.floor(v * CHROMA_CHAR_SCALE + 0.5))))] for v in c)
+
+
+def chroma_from_chars(s: str) -> "list[np.ndarray | None]":
+    """The sensor's chroma string back to shares per column (None for a column without chroma):
+    the reference for the view's decoder."""
+    out = []
+    for i in range(0, len(s), 12):
+        v = np.array([B64.index(ch) for ch in s[i:i + 12]], dtype=float) / CHROMA_CHAR_SCALE
+        out.append(v if v.any() else None)
+    return out

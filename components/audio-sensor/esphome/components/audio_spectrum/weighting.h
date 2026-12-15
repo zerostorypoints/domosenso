@@ -12,6 +12,14 @@
 #include <cmath>
 #include <complex>
 
+// Forced inline: at -Os GCC kept the sections out of line, seven calls a sample, each loading and
+// storing its state in the caller's object (in PSRAM on the board).
+#if defined(__GNUC__) || defined(__clang__)
+#define AUDIO_SPECTRUM_ALWAYS_INLINE __attribute__((always_inline))
+#else
+#define AUDIO_SPECTRUM_ALWAYS_INLINE
+#endif
+
 namespace audio_spectrum {
 
 constexpr float K_OFFSET_DB = -0.691f;
@@ -22,7 +30,7 @@ struct WeightingSection {
   float b0{1}, b1{0}, b2{0}, a1{0}, a2{0};
   float z1{0}, z2{0};
 
-  float process(float x) {
+  AUDIO_SPECTRUM_ALWAYS_INLINE inline float process(float x) {
     const float y = this->b0 * x + this->z1;
     this->z1 = this->b1 * x - this->a1 * y + this->z2;
     this->z2 = this->b2 * x - this->a2 * y;
@@ -39,7 +47,7 @@ struct WeightingSection {
 template<int N> struct Weighting {
   WeightingSection s[N];
 
-  float process(float x) {
+  AUDIO_SPECTRUM_ALWAYS_INLINE inline float process(float x) {
     for (int i = 0; i < N; i++) x = this->s[i].process(x);
     return x;
   }

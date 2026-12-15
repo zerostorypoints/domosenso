@@ -102,6 +102,95 @@ outlined. On the right the bass wheel, live: a spoke per semitone, the booming o
 the track's average a thin outline. Everything starts over with the next track. Fixed colours, never
 the cover's. Without live bass it says why (nothing playing, no live sound, no bass board, listening).
 Its switch is `input_boolean.<prefix>_view_boomy`; it starts off (turn it on on the settings page).
+
+### The Room curve view (SPEC-090)
+
+With `room_curve_sensor` set (live-sound's `sensor.live_sound_room_curve`: two or more boards and its
+analysis service) the deck gains **Room curve** right after Boomy notes: how the bass at one board
+differs from the bass at the reference board near the speakers, note by note, learnt from the music
+over many minutes. On the left the shown board's largest deviation in large type (`+9 dB`, `−11 dB`)
+with its note and Hz small beside it, the trust bar (the share of the 39 notes with coherence γ² ≥ 0.8),
+one line naming the board and the minutes of music, the model line, and the boards as chips, the shown
+one in the orange. On the right the curves on a straight semitone axis A0-B3, −18 to +18 dB, with
+0 and ±12 dB lines and C1, C2, C3 marked: the shown board orange (full where γ² ≥ 0.8, faint from 0.3,
+a gap under 0.3), the other boards thin and grey, the model dashed. A new reading (about every 10 s)
+eases in over 0.6 s; nothing is drawn between readings. Fixed colours, never the cover's.
+
+- **The board shown** is `room_curve_board` when set; else the board farthest from the reference on
+  the floor plan (the Sound map's `floorplan_area` plan, both boards placed); else the board whose curve
+  differs most from the reference (the largest mean |dB|). Ready boards come first. It stays: it is
+  picked again only when it leaves the sensor, when the plan's places arrive, or when the first board
+  turns ready. Board names are Home Assistant's device names by MAC (the words every board's name
+  shares cut), else the MAC's last five characters.
+- **The model line** needs the Sound map's floor plan card on the screen (`floorplan_area`): the card's
+  `modelTransfer` predicts the same curve from the room's modes, and the RMS difference over the trusted
+  notes reads `model: fits ±3 dB` (≤ 3 dB), `model: roughly` (≤ 6 dB) or `model: does not fit`.
+  Without a plan there is no model line and no dashed curve; their slots stay empty.
+- **A statistic:** it is the room's, not the track's, so it shows with nothing playing and without the
+  live feed, and is in the idle round once ready. Until then it says why: "One microphone: Boomy notes
+  shows its room", "Listening: 4 of 10 minutes" (the curves drawn dimmed behind it) or "No analysis
+  from the screen host". It never switches itself to Now playing.
+
+Its switch is `input_boolean.<prefix>_view_room_curve`; it starts off (turn it on on the settings page).
+
+#### Before and after (SPEC-091)
+
+Did moving a speaker, the sofa or a bass trap help the bass? On the settings page, under the view
+switches, **Mark before** freezes live-sound's curves (`input_button.live_sound_room_curve_mark`; the
+buttons share the sensor's object id) and **End comparison** ends it (`…_clear`), with the help line
+"Mark, then change the room. Do not move the reference board." Pocket has the same two buttons. While
+the sensor carries `compare`, the Room curve view compares, in the same slots:
+
+- **the number** is the change in how evenly the boards hear the bass: the spread between their curves
+  after minus before, to the tenth (`−1.8 dB`), with "more even" or "less even" small beside it on two
+  lines. Under 0.5 dB it reads "no clear change", and with too few trusted notes "not enough notes to
+  compare", both in the small slot with no number;
+- the trust bar is after's; the line reads "Sofa: after vs before · 14 min"; the model's slot lists
+  the shown board's clearly changed notes ("E1 −4 dB · A♯1 +2 dB", at most five) or "no note changed
+  clearly";
+- the plot holds only the shown board's before (thin, grey) and after (orange, faint where untrusted),
+  named in its top right corner; no model, no other boards.
+
+Until after has 10 minutes of music, the view says "Comparing: 3 of 10 minutes after the mark" with the
+before curve drawn alone, then "Comparing: the bass is not clear enough yet" until it is ready. End
+comparison turns it back into plain Room curve. The curves are relative to the reference board, so the
+view speaks of evenness between places, never of more bass.
+
+### The Track landscape view and the track footer (SPEC-092)
+
+With `landscape_sensor` set (live-sound's `sensor.live_sound_landscape`, from its analysis service with
+boards that send chroma) the deck gains **Track landscape** after Rhythm and Spectrum (or Sound): the
+playing track as a picture of how it sounded in the room. Its switch is
+`input_boolean.<prefix>_view_track_landscape`.
+
+- **Right, the picture:** the track's columns (cut at its start, `media_position_updated_at −
+  media_position`), x the track's time (the whole duration, or the last 6 minutes of a stream), y the 24
+  bands with the bass at the foot, each cell's light its level against the track's 95th-percentile cell
+  over 30 dB. A pause is a gap. Above it a key strip (the local key's colour, its name where it changes)
+  and a chord strip; under it the room's loudness with a tick where the volume was turned; the present
+  as a thin light line; the position and the duration at the picture's ends.
+- **The colours come from the key:** the circle of fifths around the wheel (C at the orange accent, a
+  key and its relative minor share a hue), and each key gives three colours, so bass, middle and treble
+  read apart: bass turned −30°, deeper; middle the key's hue; treble turned +30°, paler. Major is
+  lighter, minor deeper. An unclear key is warm, neutral and cool greys.
+- **Left:** the range in dB (the 10th to 95th percentile of the loudness over the track's music, the
+  volume knob's steps taken out; "volume not followed" when the analysis has no player volume); the
+  balance of bass, middle and treble in the key's three colours; "D minor · Gm · 118 BPM" (the track's
+  key from its chroma, the chord now, the tempo).
+- **Empty states:** nothing playing, too quiet to draw, no live-sound board, the track started before
+  the analysis did. In rotation only while a track plays with 30 s of columns.
+
+The package then also sends each change of the player's `volume_level` to
+`rest_command.live_sound_landscape_volume` (live-sound's), and the Evening view's bands carry each
+track's **fingerprint** (16 × 8 cells in the track's key colours, or its mood colour when the key is
+unclear).
+
+**The track footer** (`track_footer`, default true): Rhythm, Boomy notes, Mood, Sound and Lyrics show the
+playing track's title (about 48 px) and artist along their foot, with a progress bar and the times; its
+slot is kept whether a track plays or not, and each picture sits above it. Track landscape shows the
+title and artist only (its present line is the progress). Spectrum lays out its own. `track_footer:
+false` keeps the older layout.
+
 ### The Mood and Evening views (SPEC-086)
 
 Two views that colour the music. They show with `mood_views` (default on) and either

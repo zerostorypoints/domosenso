@@ -1,5 +1,5 @@
 # live-sound-gateway: the live-sound gateway on the screen host's USB. Written once by `domosenso add`
-# from live-sound 0.1.0, this home's file from now on; the package is the catalog's at that tag.
+# from live-sound 0.2.0, this home's file from now on; the package is the catalog's at that tag.
 substitutions:
   gateway_name: "live-sound-gateway"
   # The access point the audio boards use: the gateway joins it to share their channel.
@@ -10,7 +10,7 @@ substitutions:
     - {name: "Kids room", mac: "aa:bb:cc:dd:ee:11"}
 
 packages:
-  gateway: github://zerostorypoints/domosenso/components/live-sound/esphome/live-sound-gateway.yaml@live-sound/0.1.0
+  gateway: github://zerostorypoints/domosenso/components/live-sound/esphome/live-sound-gateway.yaml@live-sound/0.2.0
 
 api:
   encryption:

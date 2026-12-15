@@ -1,5 +1,5 @@
 // The media screen deck (SPEC-067, prototype): now playing (the unchanged media-screen-card) and the
-// views beside it — Room, Lyrics, Sound, Rhythm, Boomy notes, Mood, Listening, Evening, Vinyl — one at a time, chosen or in rotation from
+// views beside it — Room, Lyrics, Sound, Rhythm, Boomy notes, Room curve, Mood, Listening, Evening, Vinyl — one at a time, chosen or in rotation from
 // Home Assistant helpers, in the colours of the current colour scheme. Put it alone in a panel view.
 //
 //   type: custom:media-screen-deck
@@ -17,6 +17,11 @@
 //   energy_sensor: sensor.live_sound_energy  # the room's energy in % (attribute brightness 0-1): the Mood view (SPEC-086)
 //   evening_strip: false                 # the evening's bands, 8 px, along the bottom of every view but Evening (SPEC-086 §5)
 //   boomy_sensor: sensor.live_sound_boomy_notes  # the bass notes the room prolongs: the Boomy notes view (SPEC-088)
+//   room_curve_sensor: sensor.live_sound_room_curve  # the bass between boards: the Room curve view (SPEC-090)
+//   room_curve_board: aa:bb:cc:dd:ee:12  # the board it shows (default: the farthest from the reference)
+//   landscape_sensor: sensor.live_sound_landscape  # the playing track as a picture: the Track landscape view (SPEC-092)
+//   spectrum_curve: bands  # with landscape_sensor, Spectrum's track curve: bands (bass, middle, treble lanes; default, A9), bars (loudness, A8), line, none (SPEC-089)
+//   track_footer: true                   # the title, artist and progress bar along the music views' foot (SPEC-092 §6)
 //
 // Helpers (the package): input_select.<prefix>_view, input_boolean.<prefix>_view_<id>,
 // input_boolean.<prefix>_rotation, input_number.<prefix>_rotation_s; sensor.<prefix>_hearing_week.
@@ -37,9 +42,11 @@ import { addPoint, mergePoints, pointsFromHistory } from "./lib/trace.js";
 import { eveningBands, eveningDate } from "./lib/evening.js";
 import { VIEWS, availableViews, offeredViews, emptyReason, chooseView, stepView, idleRotation } from "./lib/rotation.js";
 import { weekStart, sumChange, evenings } from "./lib/week.js";
-import { viewStyle, modesLead, RoomView, LyricsView, SoundView, ListeningView, GenresView, VinylView, SoundMapView, RhythmView, SpectrumView, BoomyView, MoodView, EveningView, drawBands } from "./media-screen-views.js";
+import { viewStyle, modesLead, RoomView, LyricsView, SoundView, ListeningView, GenresView, VinylView, SoundMapView, RhythmView, SpectrumView, BoomyView, RoomCurveView, MoodView, EveningView, TrackLandscapeView, drawBands } from "./media-screen-views.js";
 import { boomyData, LiveBoomy, bassOf } from "./lib/boomy.js";
+import { roomCurveData, pickBoard, boardNames } from "./lib/room-curve.js";
 import { parseSpectrum } from "./lib/levels.js";
+import { parseLandscape, landscapeState } from "./lib/landscape.js";
 import { levelFigures, SpectrumWindow, LiveBands } from "./lib/window.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
@@ -47,7 +54,7 @@ import pl from "../translations/pl.json" with { type: "json" };
 
 const t = createT({ en, de, pl });
 const nextFrame = (cb) => (globalThis.requestAnimationFrame ? globalThis.requestAnimationFrame(cb) : setTimeout(() => cb(performance.now()), 33));
-const VIEW_OPTIONS = { "Now playing": "now_playing", Lyrics: "lyrics", Room: "room", Sound: "sound", Rhythm: "rhythm", Spectrum: "spectrum", "Boomy notes": "boomy", Mood: "mood", Listening: "listening", Evening: "evening", Genres: "genres", "Sound map": "sound_map", Vinyl: "vinyl" };
+const VIEW_OPTIONS = { "Now playing": "now_playing", Lyrics: "lyrics", Room: "room", Sound: "sound", Rhythm: "rhythm", Spectrum: "spectrum", "Track landscape": "track_landscape", "Boomy notes": "boomy", "Room curve": "room_curve", Mood: "mood", Listening: "listening", Evening: "evening", Genres: "genres", "Sound map": "sound_map", Vinyl: "vinyl" };
 // SPEC-067 Amendment 2: the Sound map's helpers' options (English, the helpers' values) to the floor
 // plan's map ids and octaves in Hz.
 const SOUND_MAP_IDS = { "Sound level": "spl", Loudness: "loudness", "Room effect": "effect", Bass: "bass", Band: "band", Tone: "tone", Live: "live", Modes: "modes" };
@@ -60,6 +67,8 @@ const FIGURES_MS = 15 * 60000;
 const HISTORY_GAP_S = 15;
 // A position this far back on the same track is a replay or a seek back: the trace starts again.
 const REWIND_S = 5;
+// The live feed's state moves the map flag only after holding this long (_feedLive).
+const FEED_HOLD_MS = 5000;
 /** The floor plan card is loaded and takes a host's sound map (SPEC-028 Amendment 10). */
 const soundMapReady = () => Array.isArray(globalThis.customElements?.get("floorplan-card")?.soundKeys);
 const OPTION_OF = Object.fromEntries(Object.entries(VIEW_OPTIONS).map(([k, v]) => [v, k]));
@@ -168,6 +177,10 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     if (c.live_feed) this._views.spectrum = new SpectrumView(this);
     // SPEC-088: the Boomy notes view reads live-sound's ranking: no sensor named, no view.
     if (c.boomy_sensor) this._views.boomy = new BoomyView(this);
+    // SPEC-090: the Room curve view reads live-sound's curves between boards: no sensor named, no view.
+    if (c.room_curve_sensor) this._views.room_curve = new RoomCurveView(this);
+    // SPEC-092: the Track landscape reads live-sound's landscape: no sensor named, no view.
+    if (c.landscape_sensor) this._views.track_landscape = new TrackLandscapeView(this);
     this._plan = null; this._planKey = null;
     const holder = root.querySelector(".views");
     for (const v of Object.values(this._views)) holder.appendChild(v.el);
@@ -223,7 +236,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
         this._forgetOpen(token);
         return;
       }
-      this._feed = feed;
+      this._feed = feed; this._feedHeld = undefined;
       // SPEC-088 (the owner: the boomy note live): the bass frames of live-sound's chosen board,
       // averaged over the last seconds in the browser; the view reads it every frame.
       if (this._cfg.boomy_sensor) {
@@ -266,9 +279,21 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     clearTimeout(this._feedRetry);
     this._feedRetry = null;
     const feed = this._feed;
-    this._feed = undefined; this._ownSource = null; this._boomyLive = null;
+    this._feed = undefined; this._ownSource = null; this._boomyLive = null; this._feedHeld = undefined;
     if (this._plan) { this._plan.frame_source = this._frameSource ?? null; this._plan.live_source = null; }
     try { feed?.close?.(); } catch { /* already closed */ }
+  }
+
+  // Live or not, as the map flag reads it: the first reading after the feed opens counts at once, a
+  // change only once it has held FEED_HOLD_MS. A page that paints slowly holds the feed's frames until
+  // its next tick, so the feed reads stale between ticks; each flip would switch every board's fast data.
+  _feedLive(now = Date.now()) {
+    const live = this._feedStatus() === "live";
+    const h = this._feedHeld;
+    if (!h) { this._feedHeld = { live, since: now, agreed: now }; return live; }
+    if (live === h.live) h.agreed = now;
+    else if (now - h.agreed >= FEED_HOLD_MS) { h.live = live; h.since = now; h.agreed = now; }
+    return h.live;
   }
 
   // SPEC-086: the Mood view needs its switch (rendered only with mood_views on: a missing switch would
@@ -469,6 +494,18 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
       });
     }
     this._ctx.boomy = this._boomyNow();
+    const roomCurve = this._roomCurve();
+    this._ctx.roomCurveSource = !!this._views.room_curve;
+    this._ctx.roomCurveState = roomCurve.data.state;
+    // SPEC-091: a comparison (after "Mark before") is the view's mode; its state rules the empty state
+    const cmp = roomCurve.data.compare ?? null;
+    this._ctx.roomCurveCompare = cmp?.state ?? null;
+    this._ctx.roomCurve = roomCurve.data.state === "ready" || cmp?.state === "ready";
+    this._ctx.roomCurveMinutes = Math.floor(cmp ? cmp.afterMinutes : roomCurve.data.minutes ?? 0);
+    this._ctx.roomCurveNeeded = (cmp ? cmp.needed : roomCurve.data.needed) ?? 10;
+    // the empty state's numbers: "Listening: {n} of {of} minutes", comparing "… after the mark"
+    this._ctx.whyVars = { n: this._ctx.roomCurveMinutes, of: this._ctx.roomCurveNeeded };
+    const landscape = this._landscape(tr.player);
     if (tr.playing) this._views.lyrics.load(tr);
     const d = {
       player: tr.player, track: tr.playing ? tr : null, levelDb, side,
@@ -480,13 +517,71 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
       weekShare: this._num(`sensor.${c.prefix}_hearing_week`), peakToday: this._stats.peakToday, evenings: this._stats.evenings,
       // the hours per genre (genre_lookup), as MusicBrainz names them
       genres: genreTotals(this._state(`sensor.${c.prefix}_genre_hours`)?.attributes, new Date(now)),
-      mood, evening, boomy,
+      mood, evening, boomy, roomCurve, landscape,
       hoursWeek: this._num(c.hours_week), tracksWeek: this._num(c.tracks_week), sources: this._stats.sources, quality: this._stats.quality,
     };
     this._ctx.genres = d.genres.allCount > 0;
     if (this._views.sound_map) Object.assign(d, this._soundMapData(this._num(c.room_level_sensor) ?? levelDb, now));
-    for (const v of Object.values(this._views)) v.update(d);
+    for (const v of Object.values(this._views)) { v.update(d); v.footer?.(tr.player); }
     this._refresh();
+  }
+
+  // SPEC-092: the landscape sensor parsed once per state object, cut at the playing track's start; the
+  // view's state (its empty reason, rotation) worked out again each second, since it moves with time.
+  _landscape(player = this._track().player) {
+    const c = this._cfg;
+    this._ctx.landscapeSource = !!this._views.track_landscape;
+    if (!c.landscape_sensor) return null;
+    const st = this._state(c.landscape_sensor);
+    if (this._lsMemo?.st !== st) this._lsMemo = { st, L: parseLandscape(st) };
+    const L = this._lsMemo.L, state = landscapeState(L, player, Date.now());
+    this._ctx.landscape = state.rotate;
+    this._ctx.landscapeReason = state.reason;
+    // the analysis says whether it follows the volume (volume_level null: not followed); an analysis that
+    // does not say: the player's own volume (SPEC-092 §2)
+    const followed = L && L.volumeLevel !== undefined ? L.volumeLevel !== null : Number.isFinite(Number.parseFloat(player?.attributes?.volume_level));
+    return { L, state, player, followed };
+  }
+
+  // SPEC-090: the Room curve's reading, the board it shows and their names, and the model's curve
+  // from the Sound map's floor plan when the screen has one.
+  _roomCurve() {
+    const c = this._cfg;
+    const data = roomCurveData(c.room_curve_sensor ? this._state(c.room_curve_sensor) : null);
+    const mac = this._roomBoard(data);
+    const given = new Map(data.boards.filter((b) => b.name).map((b) => [b.mac, b.name]));
+    // the reference is named too: the line says what each curve is measured against (SPEC-090 Amendment 2)
+    const macs = data.boards.map((b) => b.mac).concat(data.reference && !given.has(data.reference) && !data.boards.some((b) => b.mac === data.reference) ? [data.reference] : []);
+    const names = boardNames(this._hass, macs, given);
+    const model = mac && data.reference ? this._roomModel(data.reference, mac, data.notes) : null;
+    return { data, mac, names, model };
+  }
+
+  // The shown board stays (the layout rule: nothing jumps). It is picked again only when it leaves the
+  // sensor, when room_curve_board names another, when the plan's places arrive for a pick made by level,
+  // or when the first board turns ready and the shown one is not.
+  _roomBoard(data) {
+    if (!data.boards.length) return null;
+    let positions = null;
+    try { positions = this._plan?.boardPositions?.() ?? null; } catch { positions = null; }
+    const placed = !!(positions && data.reference && positions.get(data.reference));
+    const kept = this._roomPick, now = data.boards.find((b) => b.mac === kept?.mac);
+    const override = this._cfg.room_curve_board ? String(this._cfg.room_curve_board).toLowerCase() : null;
+    const stale = !now || kept.override !== override || (placed && !kept.placed) || (!now.ready && data.boards.some((b) => b.ready));
+    if (stale) this._roomPick = { mac: pickBoard(data, { override, positions }), override, placed };
+    return this._roomPick.mac;
+  }
+
+  // The model's curve for the pair, asked of the floor plan card: kept a minute once known; while the
+  // card has none (no plan yet, still solving) asked again every 2 s.
+  _roomModel(ref, mac, notes) {
+    if (typeof this._plan?.modelTransfer !== "function") return null;
+    const key = `${ref}|${mac}`, m = this._roomModelMemo, age = Date.now() - (m?.at ?? -Infinity);
+    if (m && m.key === key && age < (m.curve ? 60000 : 2000)) return m.curve;
+    let curve = null;
+    try { curve = this._plan.modelTransfer(ref, mac, notes); } catch { curve = null; }
+    this._roomModelMemo = { key, curve: Array.isArray(curve) ? curve : null, at: Date.now() };
+    return this._roomModelMemo.curve;
   }
 
   // SPEC-067 Amendment 2: the floor plan of the screen's room, built once the card is defined and
@@ -680,7 +775,10 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     if (this._ctx.boomySource) this._ctx.boomy = this._boomyNow();
     // SPEC-089 §4: the Spectrum view's "too quiet", from the levels it saw while it showed (the feed is
     // read only by a view on screen; unknown counts as not quiet)
-    this._ctx.spectrumQuiet = this._views.spectrum?.quiet() ?? false;
+    // Amendment 10: with the track curve the level and the curve say it; the reason only flickered under the dB
+    const sv = this._views.spectrum;
+    this._ctx.spectrumQuiet = sv && !sv.curve ? sv.quiet() : false;
+    if (this._views.track_landscape) this._landscape();
     const { rotation, available, offered } = this._turn();
     const period = Math.max(15, this._num(`input_number.${p}_rotation_s`) ?? 45) * 1000;
     const next = chooseView({
@@ -696,7 +794,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
       v.el.classList.toggle("on", id === this._current);
       // SPEC-085 Amendment 1: an offered view without data shows why, in its own frame
       const why = emptyReason(id, this._ctx);
-      v.empty(why ? this._t(`card.views.empty.${why}`) : "");
+      v.empty(why ? this._t(`card.views.empty.${why}`, this._ctx.whyVars) : "");
     }
     if (this._current === "sound_map" && Date.now() - this._rowsAt > 300000) { this._rowsAt = Date.now(); this._loadFigures(); }
     this._watchMap();
@@ -706,13 +804,13 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
   // audio-sensor sends every board's fast data only while someone looks: the map flag is on while the
   // Sound map shows here (asked again every 5 s at most, so a restart of Home Assistant is caught), and
   // off when it leaves, but only if this screen turned it on. No audio-sensor, no flag: nothing.
-  _watchMap() {
+  _watchMap(now = Date.now()) {
     const v = this._value(MAP_FLAG);
     if (v === undefined || v === "unavailable" || v === "unknown" || !this._hass.callService) return;
     // The live feed carries the fast data itself: the flag stays off while it is live.
-    const want = this._current === "sound_map" && !document.hidden && this._feedStatus() !== "live";
-    if (want && v !== "on" && Date.now() - (this._mapAt ?? 0) > 5000) {
-      this._mapAt = Date.now(); this._mapOn = true;
+    const want = this._current === "sound_map" && !document.hidden && !this._feedLive(now);
+    if (want && v !== "on" && now - (this._mapAt ?? 0) > 5000) {
+      this._mapAt = now; this._mapOn = true;
       this._hass.callService("input_boolean", "turn_on", { entity_id: MAP_FLAG });
     } else if (!want && this._mapOn) {
       this._mapOn = false;
@@ -724,7 +822,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     if (!this._loop) return;
     const dt = Math.min(0.1, (now - this._last) / 1000); this._last = now;
     const v = this._views?.[this._current];
-    if (v) v.frame(dt);
+    if (v) { v.frame(dt); v.footerFrame?.(); }
     nextFrame((n) => this._frame(n));
   }
 

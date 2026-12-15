@@ -904,7 +904,163 @@ static void write_vectors(const char *path) {
   std::fclose(f);
 }
 
+// ---- the envelope loop's shape (cpu-load-analysis F2) ------------------------------------------
+
+// OctaveEnvelopes as it was before its loop was split at the frame boundary: the frame check and
+// the sink inside the per-sample loop. The reference the split loop is held to, bit for bit.
+struct OldEnvelopes {
+  Biquad f[DECAY_OCTAVES][2];
+  float acc[DECAY_OCTAVES]{};
+  size_t cnt[DECAY_OCTAVES]{};
+  int smooth[DECAY_OCTAVES]{};
+  int64_t delay[DECAY_OCTAVES]{};
+  float ring[DECAY_OCTAVES][MAX_SMOOTH_FRAMES]{};
+  int pos[DECAY_OCTAVES]{};
+  int filled[DECAY_OCTAVES]{};
+  int64_t count48 = 0, count6 = 0;
+  OldEnvelopes() {
+    for (int j = 0; j < DECAY_OCTAVES; j++) {
+      octave_sections(decay_octave_hz(j), octave_rate(j), f[j]);
+      smooth[j] = std::min(octave_smooth_frames(j), MAX_SMOOTH_FRAMES);
+      delay[j] = (int64_t) std::llround(octave_delay_s(j) * 48000.0);
+    }
+  }
+  float smoothed(int j, float frame_ms) {
+    ring[j][pos[j]] = frame_ms;
+    pos[j] = (pos[j] + 1) % smooth[j];
+    if (filled[j] < smooth[j]) filled[j]++;
+    float sum = 0.0f;
+    for (int k = 0; k < filled[j]; k++) sum += ring[j][k];
+    return env_db(sum / (float) filled[j]);
+  }
+  static void store(Biquad &q, float z1, float z2) {
+    q.z1 = std::fabs(z1) < 1e-15f ? 0.0f : z1;
+    q.z2 = std::fabs(z2) < 1e-15f ? 0.0f : z2;
+  }
+  template<typename T, typename Index, typename Sink>
+  void run(int j, const T *in, size_t n, size_t frame, Index &&index, Sink &&sink) {
+    Biquad &F = f[j][0];
+    Biquad &G = f[j][1];
+    const float fb0 = F.b0, fb2 = F.b2, fa1 = F.a1, fa2 = F.a2;
+    const float gb0 = G.b0, gb2 = G.b2, ga1 = G.a1, ga2 = G.a2;
+    float f1 = F.z1, f2 = F.z2, g1 = G.z1, g2 = G.z2, a = acc[j];
+    size_t c = cnt[j];
+    for (size_t i = 0; i < n; i++) {
+      const float x = (float) in[i];
+      const float u = fb0 * x + f1;
+      f1 = f2 - fa1 * u;
+      f2 = fb2 * x - fa2 * u;
+      const float y = gb0 * u + g1;
+      g1 = g2 - ga1 * y;
+      g2 = gb2 * u - ga2 * y;
+      a += y * y;
+      if (++c == frame) {
+        sink(j, smoothed(j, a / (float) frame), index(i) - delay[j]);
+        a = 0.0f;
+        c = 0;
+      }
+    }
+    store(F, f1, f2);
+    store(G, g1, g2);
+    acc[j] = a;
+    cnt[j] = c;
+  }
+  template<typename Sink> void push48(const int16_t *in, size_t n, Sink &&sink) {
+    for (int j = DECAY_LOW_OCTAVES; j < DECAY_OCTAVES; j++)
+      run(j, in, n, ENV_48K, [&](size_t i) { return count48 + (int64_t) i; }, sink);
+    count48 += (int64_t) n;
+  }
+  template<typename Sink> void push6(const float *in, size_t n, Sink &&sink) {
+    for (int j = 0; j < DECAY_LOW_OCTAVES; j++)
+      run(j, in, n, ENV_6K, [&](size_t i) { return Decimator8::input_index(count6 + (int64_t) i); }, sink);
+    count6 += (int64_t) n;
+  }
+};
+
+struct EnvCall {
+  int band;
+  float db;
+  int64_t index;
+  bool operator==(const EnvCall &o) const {
+    return band == o.band && index == o.index && std::memcmp(&db, &o.db, sizeof(float)) == 0;
+  }
+};
+
+// The split loop gives the same sink calls, bit for bit, as the old loop, and the same for any read
+// chunk size: 1, 7, 480 (one frame), 481 and 2048 (the worker's hop) samples at 48 kHz.
+static void test_envelope_split() {
+  // 3 s of music-like sound (noise, a bass tone, a mid tone), then 1 s of a fall.
+  const size_t N = 4 * 48000;
+  std::mt19937 rng(11);
+  std::normal_distribution<float> noise(0.0f, 300.0f);
+  std::vector<int16_t> in(N);
+  for (size_t i = 0; i < N; i++) {
+    const double t = (double) i / 48000.0;
+    const double g = t < 3.0 ? 1.0 : std::exp(-(t - 3.0) * 6.9);
+    const double v = g * (noise(rng) + 4000.0 * std::sin(2 * M_PI * 47.0 * t) + 2500.0 * std::sin(2 * M_PI * 1100.0 * t)) +
+                     noise(rng) * 0.01;
+    in[i] = (int16_t) std::lround(std::max(-32768.0, std::min(32767.0, v)));
+  }
+  Decimator8 dec;
+  std::vector<float> d6(N / 8 + 1);
+  size_t n6 = 0;
+  dec.push(in.data(), N, d6.data(), n6);
+
+  auto run_new = [&](size_t chunk) {
+    std::vector<EnvCall> calls;
+    OctaveEnvelopes env(FULL_RANGE);
+    auto sink = [&](int band, float db, int64_t index) { calls.push_back({band, db, index}); };
+    const size_t chunk6 = std::max<size_t>(1, chunk / 8);
+    for (size_t i = 0, k = 0; i < N; i += chunk) {
+      const size_t m = std::min(chunk, N - i);
+      env.push48(in.data() + i, m, sink);
+      // The decimator's outputs of this chunk, as the worker hands them on.
+      const size_t until = std::min(n6, (i + m) / 8);
+      while (k < until) {
+        const size_t q = std::min(chunk6, until - k);
+        env.push6(d6.data() + k, q, sink);
+        k += q;
+      }
+    }
+    return calls;
+  };
+  auto run_old = [&](size_t chunk) {
+    std::vector<EnvCall> calls;
+    OldEnvelopes env;
+    auto sink = [&](int band, float db, int64_t index) { calls.push_back({band, db, index}); };
+    const size_t chunk6 = std::max<size_t>(1, chunk / 8);
+    for (size_t i = 0, k = 0; i < N; i += chunk) {
+      const size_t m = std::min(chunk, N - i);
+      env.push48(in.data() + i, m, sink);
+      const size_t until = std::min(n6, (i + m) / 8);
+      while (k < until) {
+        const size_t q = std::min(chunk6, until - k);
+        env.push6(d6.data() + k, q, sink);
+        k += q;
+      }
+    }
+    return calls;
+  };
+  // Calls arrive per push, band by band: compare per band, in order.
+  auto by_band = [](const std::vector<EnvCall> &c) {
+    std::vector<std::vector<EnvCall>> b(DECAY_OCTAVES);
+    for (const EnvCall &e : c) b[e.band].push_back(e);
+    return b;
+  };
+  const auto ref = by_band(run_new(2048));
+  size_t frames = 0;
+  for (const auto &b : ref) frames += b.size();
+  CHECK(frames >= 11 * 390);
+  for (size_t chunk : {(size_t) 1, (size_t) 7, (size_t) 480, (size_t) 481, (size_t) 2048}) {
+    const auto got = by_band(run_new(chunk)), old = by_band(run_old(chunk));
+    CHECK(got == old);  // the split loop against the old one, same chunks
+    CHECK(got == ref);  // any chunk size against the hop
+  }
+  std::printf("envelope split loop: %zu frames, identical to the old loop and across chunk sizes\n", frames);
+}
+
 int main(int argc, char **argv) {
+  test_envelope_split();
   test_fit();
   test_t60_table();
   test_short_decays_not_bent();

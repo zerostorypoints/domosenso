@@ -31,6 +31,16 @@ def test_message_layout():
     assert u.message[19:] == f.wire and len(u.message) == 19 + 66
 
 
+def test_type1_with_chroma_passes_unchanged():
+    """SPEC-092 §3a: type 1 grows to 78 bytes (12 chroma bytes at the end); the relay passes it whole."""
+    old = frame_of("vectors.json")
+    wire = old.wire + bytes(range(100, 112))
+    f = frames.parse(wire)
+    assert f is not None and f.type == 1 and len(f.body) == 59
+    u = Slots().put(rec(f), f)
+    assert u.message[19:] == wire and len(u.message) == 19 + 78
+
+
 def test_message_unknown_age():
     s = Slots()
     f = frame_of("vectors.json", 2)

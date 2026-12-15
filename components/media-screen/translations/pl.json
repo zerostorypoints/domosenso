@@ -87,7 +87,12 @@
         "name": "Rytm"
       },
       "spectrum": {
-        "name": "Widmo"
+        "name": "Widmo",
+        "curve_none": "Brak danych o utworze z analizy",
+        "curve_late": "Utwór zaczął się przed analizą",
+        "lane_bass": "niskie",
+        "lane_middle": "średnie",
+        "lane_treble": "wysokie"
       },
       "mood": {
         "name": "Nastrój",
@@ -130,16 +135,70 @@
         "spectrum_quiet": "Za cicho, by narysować dźwięk",
         "no_bass": "Brak płytki basu",
         "no_analysis": "Brak analizy z hosta ekranu",
-        "boomy_listening": "Słucham basu"
+        "boomy_listening": "Słucham basu",
+        "one_board": "Jeden mikrofon: Dudniące nuty pokazują jego pokój",
+        "room_curve_unclear": "Słucham: bas jeszcze nie jest dość wyraźny",
+        "room_curve_listening": "Słucham: {n} z {of} minut",
+        "room_curve_compare_listening": "Porównuję: {n} z {of} minut po zaznaczeniu",
+        "room_curve_compare_unclear": "Porównuję: bas jeszcze nie jest dość wyraźny",
+        "landscape_quiet": "Za cicho, by rysować",
+        "landscape_no_board": "Brak płytki live-sound",
+        "landscape_late": "Utwór zaczął się przed analizą"
       },
       "boomy": {
         "name": "Dudniące nuty",
         "notes": "C Cis D Dis E F Fis G Gis A B H",
         "track": "W tym utworze: {notes}",
         "track_none": "W tym utworze nic nie dudni"
+      },
+      "room_curve": {
+        "name": "Krzywa pokoju",
+        "vs": "{board} a głośniki · {minutes} min",
+        "vs_board": "{board} względem {reference} · {minutes} min",
+        "model": {
+          "fits": "model: pasuje ±3 dB",
+          "roughly": "model: z grubsza",
+          "no_fit": "model: nie pasuje"
+        },
+        "compare": {
+          "more_even": "równiej",
+          "less_even": "mniej równo",
+          "no_change": "brak wyraźnej zmiany",
+          "no_notes": "za mało nut do porównania",
+          "vs": "{board}: po vs przed · {minutes} min",
+          "none_changed": "żadna nuta nie zmieniła się wyraźnie",
+          "after": "po",
+          "before": "przed"
+        }
+      },
+      "track_landscape": {
+        "name": "Pejzaż utworu",
+        "range": "zakres",
+        "volume_not_followed": "głośność nieśledzona",
+        "balance": "bas {bass} % · środek {middle} % · góra {treble} %",
+        "key_unclear": "tonacja niejasna",
+        "no_chroma": "harmonia wymaga aktualizacji firmware płytki",
+        "major": "{tonic}-dur",
+        "minor": "{tonic}-moll",
+        "tonic": {
+          "major": "C Des D Es E F Fis G As A B H",
+          "minor": "c cis d es e f fis g gis a b h"
+        },
+        "roots": "C Cis D Es E F Fis G As A B H",
+        "chord": {
+          "maj": "{root}",
+          "min": "{low}"
+        }
       }
     },
     "side_minutes": "{n} min tej strony",
     "side_ended": "Strona skończona po {n} min"
+  },
+  "settings": {
+    "room_curve": {
+      "mark": "Zaznacz przed",
+      "clear": "Zakończ porównanie",
+      "help": "Zaznacz, potem zmień pokój. Nie przestawiaj płytki odniesienia."
+    }
   }
 }

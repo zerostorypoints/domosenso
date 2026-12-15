@@ -750,6 +750,25 @@ test("live feed: down, the map flag behaves as today (turned on while the map sh
   el.remove();
 });
 
+test("live feed: a feed that flips live/stale leaves the map flag alone; 5 s of one state moves it", async () => {
+  // A page that paints slowly holds frames until its tick: the feed reads stale between ticks.
+  const feed = fakeFeed("live");
+  const calls = [];
+  const el = await liveDeck(feed, { [MAP_FLAG]: st("off") });
+  el._hass.callService = (...a) => calls.push(a);
+  const t0 = Date.now() + 60000;
+  el._mapAt = 0; clearInterval(el._timer); // only this test's clock reads the feed
+  el._watchMap(t0);
+  for (let i = 1; i <= 20; i++) { feed.state = i % 2 ? "stale" : "live"; el._watchMap(t0 + i * 1000); }
+  assert.deepEqual(calls.filter((c) => c[2]?.entity_id === MAP_FLAG), [], "flapping: no call");
+  feed.state = "stale";
+  el._watchMap(t0 + 21000); el._watchMap(t0 + 24000);
+  assert.deepEqual(calls.filter((c) => c[2]?.entity_id === MAP_FLAG), [], "stale for 4 s: not yet");
+  el._watchMap(t0 + 25500);
+  assert.deepEqual(calls.at(-1), ["input_boolean", "turn_on", { entity_id: MAP_FLAG }], "stale for 5 s: HA's fast data");
+  el.remove();
+});
+
 test("live feed: a frame from a known MAC reaches the plan's source under the device's id, the DataView unchanged", async () => {
   const feed = fakeFeed("live");
   const el = await liveDeck(feed);
@@ -1306,5 +1325,178 @@ test("evening strip: redrawn only when the sensor changes", async () => {
   assert.equal(q(el, ".estrip b"), first, "same attributes: the same nodes");
   el.hass = hass({ "sensor.ms_evening": EVENING(undefined, { minutes: 39, genres: [], energy_sum: 0, energy_n: 0 }) });
   assert.notEqual(q(el, ".estrip b"), first, "the current track grew: drawn again");
+  el.remove();
+});
+
+// ---- SPEC-090: the Room curve view ------------------------------------------------------------------------
+
+const RCM = ["aa:bb:cc:dd:ee:10", "aa:bb:cc:dd:ee:11", "aa:bb:cc:dd:ee:12", "aa:bb:cc:dd:ee:13"];
+const rcBump = (at, db) => Array.from({ length: 39 }, (_, i) => +(db * Math.exp(-(((i - at) / 2) ** 2))).toFixed(2));
+const rcB = (mac, db, peak) => ({ mac, db, coherence: new Array(39).fill(0.9), delay_ms: 2, ready: true, minutes: 42, peak });
+const RC_STATE = (state = "ready", minutes = 42) => st(String(minutes), { state, reference: RCM[0], horizon: "long", minutes, needed_minutes: 10,
+  notes: Array.from({ length: 39 }, (_, i) => +(440 * 2 ** ((21 + i - 69) / 12)).toFixed(1)),
+  boards: state === "one_board" ? [] : [rcB(RCM[1], rcBump(7, 9), { note: "E1", hz: 41.2, db: 9 }), rcB(RCM[2], rcBump(20, -14), { note: "F2", hz: 87.3, db: -14 }),
+    rcB(RCM[3], rcBump(30, 4), { note: "F#3", hz: 185, db: 4 })] });
+const RC_DEVICES = { d1: { name: "Audio Sofa", connections: [["mac", RCM[1]]] }, d2: { name: "Audio Desk", connections: [["mac", RCM[2]]] },
+  d3: { name: "Audio Door", connections: [["mac", RCM[3]]] }, d0: { name: "Audio Shelf", connections: [["mac", RCM[0]]] } };
+async function rcDeck(over = {}, cfg = {}) {
+  over = { "input_boolean.ms_view_room_curve": st("on"), "input_select.ms_view": st("Room curve"), ...over };
+  const el = document.createElement("media-screen-deck");
+  el.setConfig({ ...CONFIG, room_curve_sensor: "sensor.rc", ...cfg });
+  document.body.appendChild(el);
+  const h = () => ({ ...hass(over), devices: RC_DEVICES });
+  el.hass = h();
+  await wait(60);
+  el.hass = h();
+  el.again = () => { el.hass = h(); };
+  return el;
+}
+
+test("room curve: no view without room_curve_sensor; the option shows now playing", async () => {
+  const el = await moodDeck({ "input_select.ms_view": st("Room curve") });
+  assert.equal(el._views.room_curve, undefined);
+  assert.deepEqual(shown(el), []);
+  el.remove();
+});
+
+test("room curve: chosen and ready it shows the board that differs most, named by Home Assistant; room_curve_board overrides", async () => {
+  let el = await rcDeck({ "sensor.rc": RC_STATE() });
+  assert.deepEqual(shown(el), ["room_curve"]);
+  assert.ok(!q(el, ".room_curve").classList.contains("empty"));
+  assert.equal(q(el, ".room_curve .peak .v").textContent, "−14 dB");
+  assert.equal(q(el, ".room_curve .line").textContent, "Desk vs Shelf · 42 min", "the reference named too (SPEC-090 Amendment 2)");
+  assert.deepEqual([...el.shadowRoot.querySelectorAll(".room_curve .chips span")].map((c) => c.textContent), ["Sofa", "Desk", "Door"]);
+  assert.equal(q(el, ".room_curve .chips span.on").textContent, "Desk");
+  assert.equal(q(el, ".room_curve .model").textContent, "", "no floor plan: no model line");
+  el.remove();
+  el = await rcDeck({ "sensor.rc": RC_STATE() }, { room_curve_board: "AA:BB:CC:DD:EE:11" });
+  assert.equal(q(el, ".room_curve .line").textContent, "Sofa vs Shelf · 42 min");
+  el.remove();
+});
+
+test("room curve: the floor plan's places pick the farthest board once; its model gives the model line", async () => {
+  const el = await rcDeck({ "sensor.rc": RC_STATE() });
+  const asked = [];
+  el._plan = {
+    boardPositions: () => new Map([[RCM[0], { x: 0, y: 0 }], [RCM[1], { x: 1, y: 1 }], [RCM[2], { x: 2, y: 0 }], [RCM[3], { x: 5, y: 4 }]]),
+    modelTransfer: (ref, mac, notes) => { asked.push([ref, mac, notes.length]); return rcBump(30, 4).map((v) => v + 1); },
+  };
+  el.again();
+  assert.equal(q(el, ".room_curve .chips span.on").textContent, "Door", "the farthest from the reference");
+  assert.deepEqual(asked[0], [RCM[0], RCM[3], 39]);
+  assert.equal(q(el, ".room_curve .model").textContent, "model: fits ±3 dB");
+  el._plan.boardPositions = () => new Map([[RCM[0], { x: 0, y: 0 }], [RCM[1], { x: 9, y: 9 }], [RCM[3], { x: 5, y: 4 }]]);
+  el.again();
+  assert.equal(q(el, ".room_curve .chips span.on").textContent, "Door", "fixed: it does not move to another board");
+  el.remove();
+});
+
+test("room curve: listening, one board and no analysis say why; nothing playing keeps the curve", async () => {
+  let el = await rcDeck({ "sensor.rc": RC_STATE("listening", 4.6) });
+  assert.deepEqual(shown(el), ["room_curve"]);
+  assert.ok(q(el, ".room_curve").classList.contains("empty"));
+  assert.equal(q(el, ".room_curve .why").textContent, "Listening: 4 of 10 minutes");
+  el.remove();
+  el = await rcDeck({ "sensor.rc": RC_STATE("one_board") });
+  assert.equal(q(el, ".room_curve .why").textContent, "One microphone: Boomy notes shows its room");
+  el.remove();
+  el = await rcDeck({});
+  assert.deepEqual(shown(el), ["room_curve"], "offered without a reading: it stays chosen");
+  assert.equal(q(el, ".room_curve .why").textContent, "No analysis from the screen host");
+  el.remove();
+  // nothing playing: the idle round takes the screen, with Room curve among its views, filled
+  el = await rcDeck({ "sensor.rc": RC_STATE(), "media_player.lr": st("idle") });
+  assert.ok(el._turn().available.includes("room_curve"), "in the idle round");
+  assert.ok(!q(el, ".room_curve").classList.contains("empty"), "the room's curve with nothing playing");
+  el.remove();
+});
+
+// ---- SPEC-091: the Room curve's before and after ------------------------------------------------------------
+
+const RC_CMP = (over = {}) => {
+  const s = RC_STATE();
+  const pair = (db) => ({ db, coherence: new Array(39).fill(0.9) });
+  const board = (mac, at, db) => ({ mac, before: pair(rcBump(at, db)), after: pair(rcBump(at, db / 2)), changed: [{ note: "E1", hz: 41.2, db: -4.2 }] });
+  s.attributes.compare = { since: "2026-12-14T21:30:00Z", state: "ready", before_minutes: 42, after_minutes: 14.6, needed_minutes: 10,
+    spread_before: 4.1, spread_after: 2.3, boards: [board(RCM[1], 7, 9), board(RCM[2], 20, -14), board(RCM[3], 30, 4)], ...over };
+  return s;
+};
+
+test("room curve compare: the deck shows the comparison in the view; listening says how far after the mark it is", async () => {
+  let el = await rcDeck({ "sensor.rc": RC_CMP() });
+  assert.deepEqual(shown(el), ["room_curve"]);
+  assert.ok(!q(el, ".room_curve").classList.contains("empty"));
+  assert.equal(q(el, ".room_curve .peak .v").textContent, "−1.8 dB");
+  assert.equal(q(el, ".room_curve .peak .note").textContent, "more");
+  assert.equal(q(el, ".room_curve .line").textContent, "Desk: after vs before · 15 min");
+  assert.equal(q(el, ".room_curve .model").textContent, "E1 −4 dB");
+  el.remove();
+  el = await rcDeck({ "sensor.rc": RC_CMP({ state: "listening", after_minutes: 3.4, spread_after: null }) });
+  assert.ok(q(el, ".room_curve").classList.contains("empty"));
+  assert.equal(q(el, ".room_curve .why").textContent, "Comparing: 3 of 10 minutes after the mark");
+  assert.ok(q(el, ".room_curve").classList.contains("comparing"));
+  el.remove();
+  el = await rcDeck({ "sensor.rc": RC_CMP({ state: "listening", after_minutes: 12, spread_after: null }) });
+  assert.equal(q(el, ".room_curve .why").textContent, "Comparing: the bass is not clear enough yet");
+  el.remove();
+});
+
+// ---- SPEC-092: the Track landscape and the track footer ---------------------------------------------
+
+import { landscapeSensor } from "./testing/landscape-fixture.mjs";
+
+async function landscapeDeck(over = {}, cfg = {}) {
+  const el = document.createElement("media-screen-deck");
+  el.setConfig({ ...CONFIG, landscape_sensor: "sensor.live_sound_landscape", ...cfg });
+  document.body.appendChild(el);
+  el.hass = hass(over); await wait(30); el.hass = hass(over);
+  return el;
+}
+// the deck's player started 12 s before now; a landscape of 15 columns up to now
+const lsNow = () => landscapeSensor({ n: 15, until: Date.now() });
+
+test("track landscape: no view without landscape_sensor; the option shows now playing", async () => {
+  const el = await deck({ "input_select.ms_view": st("Track landscape") });
+  assert.equal(el._views.track_landscape, undefined);
+  assert.deepEqual(shown(el), []);
+  el.remove();
+});
+
+test("track landscape: chosen it shows the track's picture; unavailable it says why and stays", async () => {
+  let el = await landscapeDeck({ "input_select.ms_view": st("Track landscape"), "sensor.live_sound_landscape": lsNow() });
+  assert.deepEqual(shown(el), ["track_landscape"]);
+  assert.ok(!q(el, ".track_landscape").classList.contains("empty"));
+  assert.equal(q(el, ".track_landscape .tfoot .tt").textContent, "So What", "the footer's line");
+  assert.equal(el._views.track_landscape.drawn.columns, 3, "the 3 columns since the track began 12 s ago");
+  el.remove();
+  el = await landscapeDeck({ "input_select.ms_view": st("Track landscape"), "sensor.live_sound_landscape": st("unavailable") });
+  assert.deepEqual(shown(el), ["track_landscape"]);
+  assert.equal(q(el, ".track_landscape .why").textContent, "No live-sound board");
+  el.remove();
+});
+
+test("track landscape: rotation takes it only with 30 s of the track's columns", async () => {
+  const el = await landscapeDeck({ "sensor.live_sound_landscape": lsNow() });
+  assert.equal(el._ctx.landscape, false, "12 s: not yet");
+  assert.ok(!el._available().includes("track_landscape"));
+  const later = hass({ "sensor.live_sound_landscape": lsNow() });
+  later.states["media_player.lr"].attributes.media_position = 40;
+  el.hass = later;
+  assert.equal(el._ctx.landscape, true);
+  assert.ok(el._available().includes("track_landscape"));
+  el.remove();
+});
+
+test("track footer: the music views show the playing track; track_footer false keeps the old caption", async () => {
+  let el = await deck({ "input_select.ms_view": st("Sound") });
+  assert.equal(q(el, ".sound .tfoot .tt").textContent, "So What");
+  assert.equal(q(el, ".sound .tfoot .ta").textContent, "Miles Davis");
+  assert.equal(q(el, ".sound .tfoot .t1").textContent, "9:22");
+  el.remove();
+  el = document.createElement("media-screen-deck");
+  el.setConfig({ ...CONFIG, track_footer: false });
+  document.body.appendChild(el); el.hass = hass({ "input_select.ms_view": st("Sound") });
+  assert.equal(q(el, ".sound .tfoot"), null);
+  assert.ok(q(el, ".sound .caption"), "the old caption");
   el.remove();
 });

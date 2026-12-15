@@ -50,9 +50,24 @@ def test_onsets(tmp_path):
 
 @pytest.mark.skipif(shutil.which("c++") is None, reason="needs a C++ compiler")
 def test_live_frame(tmp_path):
-    # Also writes the shared vectors that the relay and the browser client decode.
+    # Also writes the shared vectors that the relay and the browser client decode: vectors.json an
+    # older board's 66-byte type 1, vectors_type1_chroma.json the 78-byte one (SPEC-092 §3a).
     vectors = FIXTURES.parent / "live_frame" / "vectors.json"
-    _build_and_run(tmp_path, FIXTURES / "test_live_frame.cpp", [vectors])
+    chroma = FIXTURES.parent / "live_frame" / "vectors_type1_chroma.json"
+    bias = tmp_path / "chroma_v2_bias.json"
+    _build_and_run(tmp_path, FIXTURES / "test_live_frame.cpp", [vectors, chroma, bias])
+    old, new = json.loads(vectors.read_text()), json.loads(chroma.read_text())
+    assert [len(bytes.fromhex(v["hex"])) for v in old] == [66, 66, 66]
+    assert [len(bytes.fromhex(v["hex"])) for v in new] == [78, 78, 78]
+    for o, n in zip(old, new):
+        assert n["hex"].startswith(o["hex"])
+    assert new[0]["chroma"] == [255] * 12 and new[2]["chroma"][0] == 254
+    # The analysis divides v2 chroma by the v2 map's bias: its table is this test's measurement.
+    import sys
+    sys.path.insert(0, str(REPO / "components" / "live-sound" / "host"))
+    from live_analysis.harmony import BOARD_MAP_BIAS_V2
+    measured = json.loads(bias.read_text())["bias"]
+    assert max(abs(a - b) for a, b in zip(measured, BOARD_MAP_BIAS_V2)) < 0.03, measured
 
 
 @pytest.mark.skipif(shutil.which("c++") is None, reason="needs a C++ compiler")
