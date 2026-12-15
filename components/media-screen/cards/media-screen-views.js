@@ -239,6 +239,7 @@ export function viewStyle(g) {
 .spectrum .tline .ta { color: var(--ink2); font-weight: 400; margin-left: ${s(28)}px; }
 .spectrum.curve .grid { display: none; }
 .spectrum.curve .tcurve { position: absolute; left: ${s(96)}px; width: ${s(820)}px; }
+.spectrum.curve-bands .tcurve { width: ${s(920)}px; }
 .spectrum.curve-top.rhythm .tempo { top: ${s(150)}px; }
 .spectrum.curve-top .spl .v { width: auto; min-width: ${s(200)}px; font-size: ${s(170)}px; }
 .spectrum.curve-top .conf, .spectrum.curve-top .scale { display: none; }
@@ -261,10 +262,10 @@ export function viewStyle(g) {
 .spectrum.curve-top .tcurve { top: ${s(330)}px; height: ${s(250)}px; }
 .spectrum .tprog { position: absolute; left: ${s(96)}px; top: ${s(600)}px; width: ${s(760)}px; }
 .spectrum .tprog .tbar { height: ${s(6)}px; border-radius: ${s(3)}px; overflow: hidden; background: color-mix(in srgb, var(--ink3) 28%, transparent); }
-.spectrum .tprog .tbar b { display: block; height: 100%; width: 0; background: var(--rhythm, var(--tint)); }
+.spectrum .tprog .tbar b { display: block; height: 100%; width: 0; background: var(--ink2); }   /* A11: neutral; the present line keeps the accent */
 .spectrum .tprog.nodur .tbar { visibility: hidden; }
 .spectrum .tprog .ttimes { display: flex; justify-content: space-between; margin-top: ${s(10)}px; font-size: ${s(30)}px; line-height: ${s(34)}px; color: var(--ink3); }
-.spectrum .tprog .t0 { color: var(--rhythm, var(--tint)); }
+.spectrum .tprog .t0 { color: var(--ink2); }
 .spectrum.curve-line .tline { top: ${s(64)}px; }
 .spectrum.curve-line.art .tline { left: ${s(220)}px; width: ${s(680)}px; }
 .spectrum.curve-line .cover { position: absolute; left: ${s(96)}px; top: ${s(40)}px; width: ${s(100)}px; height: ${s(100)}px; object-fit: cover; border-radius: ${s(6)}px; }
@@ -1139,7 +1140,7 @@ export class SpectrumView extends RhythmView {
   }
   _drawCurve() {
     const cv = this.$(".tcurve"); if (!cv) return;
-    const s = this.s, W = s(820), H = this.curve === "line" ? s(500) : s(250);
+    const s = this.s, W = this.curve === "bands" ? s(920) : s(820), H = this.curve === "line" ? s(500) : s(250);
     if (cv.width !== W) cv.width = W; if (cv.height !== H) cv.height = H;
     const m = this.curveModel();
     // Amendment 10: with the level on top the times sit under the progress bar, not on the curve
@@ -1160,7 +1161,7 @@ export class SpectrumView extends RhythmView {
     const px = Math.max(0, Math.min(cw, ax.x(m.nowMs)));
     const accent = this.orange ?? col("--tint"), bands = this.bands ?? ["#c8560a", "#23864a", "#2a64b0"];
     // the rest of the track: a faint base line
-    x.globalAlpha = 0.3; x.fillStyle = col("--ink3"); x.fillRect(px, foot - s(3), cw - px, s(3));
+    if (this.curve !== "bands") { x.globalAlpha = 0.3; x.fillStyle = col("--ink3"); x.fillRect(px, foot - s(3), cw - px, s(3)); }
     const yOf = (h) => foot - h * ch;
     // without a duration the axis is the last 6 minutes: older columns are off it
     const bars = m.bars.filter((b) => b.t1 > ax.t0);
@@ -1175,10 +1176,20 @@ export class SpectrumView extends RhythmView {
     } else if (this.curve === "bands") {
       // treble on top, bass at the foot; each lane a line on its own scale with a faint fill under it
       const gap = s(14), lh = (ch - 2 * gap) / 3, cs3 = m.lanes.cols.filter((c) => c.t1 > ax.t0);
+      // Amendment 11: each lane on a faint ground (readable from the sofa), named at its right end; a lane
+      // without data (a quiet track's treble under the mic's floor) a dashed base, so it reads as empty
+      const names = [this.t("card.views.spectrum.lane_bass"), this.t("card.views.spectrum.lane_middle"), this.t("card.views.spectrum.lane_treble")];
       [2, 1, 0].forEach((g, k) => {
         const r = m.lanes.range[g], base = top + k * (lh + gap) + lh;
-        x.globalAlpha = 0.25; x.fillStyle = col("--ink3"); x.fillRect(0, base, cw, s(1));
-        if (!r) return;
+        x.globalAlpha = 0.07; x.fillStyle = col("--ink"); x.fillRect(0, base - lh, cw, lh);
+        x.globalAlpha = 1; x.fillStyle = r ? bands[g] : col("--ink3");
+        x.font = `${s(26)}px ${font}`; x.textAlign = "left"; x.textBaseline = "middle";
+        x.fillText(names[g], cw + s(16), base - lh / 2);
+        if (!r) {
+          x.globalAlpha = 0.5; x.strokeStyle = col("--ink3"); x.lineWidth = s(2); x.setLineDash?.([s(8), s(8)]);
+          x.beginPath(); x.moveTo(0, base - s(1)); x.lineTo(px, base - s(1)); x.stroke(); x.setLineDash?.([]);
+          return;
+        }
         const yOf3 = (v) => base - Math.max(0, Math.min(1, (v - r.lo) / (r.hi - r.lo))) * (lh - s(4));
         let run = [];
         const flush = () => {
