@@ -103,11 +103,14 @@ def test_required_workflows_keep_jobs_and_cancel_only_superseded_prs(name, job):
     data = yaml.safe_load((ROOT / f".github/workflows/{name}.yml").read_text())
     assert all(data[True][key] is None for key in ("pull_request", "merge_group"))
     assert "schedule" in data[True] and "workflow_dispatch" in data[True]
-    assert "if" not in data["jobs"][job]
+    if job == "framework":
+        assert data["jobs"][job]["if"] == "always()"
+    else:
+        assert "if" not in data["jobs"][job]
     concurrency = data["concurrency"]
     assert "github.event_name == 'pull_request'" in concurrency["cancel-in-progress"]
     assert all(key in concurrency["group"] for key in ("github.workflow", "pull_request.number", "github.run_id"))
-    steps = data["jobs"][job]["steps"]
+    steps = data["jobs"]["catalog" if job == "framework" else job]["steps"]
     assert any("ci_scope.py" in step.get("run", "") for step in steps)
     if job == "framework":
         proof = data["jobs"]["catalog-proof"]
@@ -350,3 +353,21 @@ def test_both_agents_share_commit_and_pr_commands():
         text = (ROOT / path).read_text()
         assert "python3 tools/ci_scope.py --commit" in text
         assert "python3 tools/ci_scope.py --plan" in text
+
+
+@pytest.mark.parametrize("scope", ["full", "ramka", "ramka-air", "lights", "version", "docs"])
+def test_ci_runs_chrome_only_in_its_own_part(scope, monkeypatch):
+    calls = []
+    monkeypatch.setattr(ci, "run", lambda *args, **kwargs: calls.append(args))
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    ci.check(scope, part="catalog")
+    assert not any("node" in cmd for cmd in calls)
+    if scope in ("full", "ramka"):
+        assert ("tools/check-all.sh", "--ci-catalog") in calls
+    calls.clear()
+    ci.check(scope, part="browser")
+    if scope in ("full", "ramka", "ramka-air"):
+        assert len(calls) == 1 and "tools/ramka_ng_browser_check.mjs" in calls[0]
+        assert ("--only" in calls[0]) == (scope == "ramka-air")
+    else:
+        assert not calls

@@ -150,13 +150,23 @@ def check_website():
         run("npm", *args, cwd="website", env=dict(os.environ, NEXT_PUBLIC_GOOGLE_ANALYTICS_ID="G-DOMOTEST01"))
 
 
-def check(scope, paths=(), *, commit=False):
+def browser_checks(scope):
+    if scope not in ("full", "ramka", "ramka-air"):
+        print(f"No browser checks for {scope}")
+        return
+    only = ["--only", AIR_CASES] if scope == "ramka-air" else []
+    with tempfile.TemporaryDirectory() as shots:
+        run("node", "tools/ramka_ng_browser_check.mjs", "--out", shots, *only)
+
+
+def check(scope, paths=(), *, commit=False, part=None):
     print(f"Check scope: {scope}" + (" (local edits)" if commit else ""), flush=True)
+    if part == "browser":
+        return browser_checks(scope)
     if scope in ("version", "local") or (scope == "ramka-air" and not commit):
         run("tools/check-all.sh", "--local", env=dict(os.environ, CHECK_COMPONENT="", CHECK_FAIL_FAST="1"))
-        if scope == "ramka-air":
-            with tempfile.TemporaryDirectory() as shots:
-                run("node", "tools/ramka_ng_browser_check.mjs", "--out", shots, "--only", AIR_CASES)
+        if scope == "ramka-air" and part is None:
+            browser_checks(scope)
         if commit and any(map(website_input, paths)):
             check_web_edits()
         print(f"partial checks passed ({scope})")
@@ -181,7 +191,8 @@ def check(scope, paths=(), *, commit=False):
             check_website()
             # As in Actions the website was checked separately. Do not build it twice.
             env["CI"] = "true"
-        run("tools/check-all.sh", env=env)
+        args = ["--ci-catalog"] if part == "catalog" else []
+        run("tools/check-all.sh", *args, env=env)
         return
     tests = ["tests/test_docs.py", "tests/test_catalog_content.py", "tests/test_agents_check.py",
              "tests/test_ci_scope.py"]
@@ -214,7 +225,10 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--commit", action="store_true", help="check current local edits against HEAD, without deployment tests")
     mode.add_argument("--full", action="store_true", help="select the full catalog and website checks locally")
+    mode.add_argument("--ci-part", choices=("catalog", "browser"), help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.ci_part and (os.getenv("GITHUB_ACTIONS") != "true" or os.getenv("GITHUB_JOB") != args.ci_part):
+        parser.error("--ci-part requires the matching Actions job")
     try:
         scope, paths = ("full", None) if args.full else select_scope(os.environ, commit=args.commit)
     except ValueError as error:
@@ -223,7 +237,7 @@ if __name__ == "__main__":
         print(scope)
     else:
         try:
-            check(scope, paths, commit=args.commit)
+            check(scope, paths, commit=args.commit, part=args.ci_part)
             if os.getenv("GITHUB_ACTIONS") == "true":
                 tree = git("rev-parse", "HEAD^{tree}").strip()
                 with open(os.environ["GITHUB_OUTPUT"], "a") as output:

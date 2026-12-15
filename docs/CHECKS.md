@@ -78,7 +78,7 @@ evidence. To check the entire catalog or investigate multiple failures, run `too
 without scheduler overrides. The selected run stops at a failed sequential prerequisite. Once
 the parallel runtime checks start, they finish together and report elapsed seconds individually.
 A successful `tools/check-all.sh --local` still omits the browser and container checks.
-Browser and container scenarios share the `CHECK_JOBS` limit (a positive integer, default four).
+Locally, browser and container scenarios share the `CHECK_JOBS` limit (a positive integer, default four).
 Actions requires Chrome for full and Ramka runs, including the release fallback.
 The Air profile requires Chrome locally and on Actions.
 
@@ -89,6 +89,12 @@ untracked files. A rename counts both paths. GitHub checks the actual checkout a
 base SHA, merge group base SHA or push's previous SHA. Empty or unreadable comparisons, manual
 dispatches and nightly runs at 02:17 UTC select full verification. Only older runs of the same
 workflow for the same PR are cancelled.
+
+Actions runs the catalog and browser jobs on separate runners to keep Chrome independent of HA
+container load. Each selects its scope from the same event. The browser job runs the full matrix
+for full and Ramka checks, the Air subset for `ramka-air`, and reports when Chrome is unnecessary.
+The required `framework` job fails unless both succeed for the same nonempty scope and Git tree.
+Neither part alone provides release evidence.
 
 The required jobs stay named `framework` and `website` even on a short run. A full framework
 success also records `full-catalog-<git-tree-id>`. Only this combination can replace the local

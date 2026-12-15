@@ -198,3 +198,11 @@ def test_invalid_concurrency_is_rejected_before_checks(checks, jobs):
     result, calls = checks("--local", CHECK_JOBS=jobs)
     assert result.returncode == 2 and "CHECK_JOBS" in result.stderr
     assert not calls
+
+
+def test_ci_catalog_part_never_certifies_a_standalone_pass(checks):
+    assert checks("--ci-catalog")[0].returncode != 0
+    result, calls = checks("--ci-catalog", GITHUB_ACTIONS="true", GITHUB_JOB="catalog", CHROME_BIN="chrome")
+    assert result.returncode == 0 and "ha-check.sh radio" in calls
+    assert "started ramka ng browser check" not in result.stdout
+    assert "partial checks passed" in result.stdout and "all checks passed" not in result.stdout

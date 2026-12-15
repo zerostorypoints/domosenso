@@ -22,6 +22,7 @@
 # nothing and uses only a generated, isolated Home Assistant instance.
 set -uo pipefail
 mode=full
+ci_catalog=0
 # Internal scheduler hints. A narrowed run must never print the release sentinel.
 component=${CHECK_COMPONENT:-}
 # Do not pass the selected scope into nested test fixtures or release checks.
@@ -32,6 +33,8 @@ case "$component" in
 esac
 if [ "$#" -gt 0 ]; then
   if [ "$#" -eq 1 ] && [ "$1" = --local ]; then mode=local
+  elif [ "$#" -eq 1 ] && [ "$1" = --ci-catalog ] && [ "${GITHUB_ACTIONS:-}" = true ] && [ "${GITHUB_JOB:-}" = catalog ]; then
+    ci_catalog=1
   else echo "usage: tools/check-all.sh [--local]" >&2; exit 2
   fi
 fi
@@ -122,7 +125,9 @@ step "Home Assistant image" ha_image
 # Start the two longest scenarios first, sharing the same CHECK_JOBS limit.
 background "lights presence behaviour" uv run tools/lights-presence-check.py
 # Ramka NG screenshots: only where Chrome is installed (CHROME_BIN, macOS app or PATH).
-if [ -n "$component" ] && [ "$component" != ramka ]; then
+if [ "$ci_catalog" = 1 ]; then
+  echo "Ramka browser coverage is required separately by the framework job"
+elif [ -n "$component" ] && [ "$component" != ramka ]; then
   echo "skip ramka ng browser check (scope: $component)"
 elif [ -f tools/ramka_ng_browser_check.mjs ] && { [ -n "${CHROME_BIN:-}" ] || [ -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ] || command -v google-chrome >/dev/null || command -v chromium >/dev/null; }; then
   background "ramka ng browser check" node tools/ramka_ng_browser_check.mjs --out "$LOGS/ramka-ng-shots"
@@ -164,7 +169,8 @@ echo "skip demo acceptance (opt-in: run-demo PR label or explicit local demo com
 
 echo
 if [ ${#failed[@]} -eq 0 ]; then
-  if [ -n "$component" ]; then echo "partial checks passed ($component)"
+  if [ "$ci_catalog" = 1 ]; then echo "partial checks passed (catalog job)"
+  elif [ -n "$component" ]; then echo "partial checks passed ($component)"
   elif [ "$mode" = full ]; then echo "all checks passed"
   else echo "partial checks passed (HA/ESPHome not run)"
   fi
