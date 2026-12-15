@@ -22,8 +22,9 @@ import { SpectrumRing, SpectrumBars, QuietWatch, spectrumBoard, freePhase, wheel
 import { COLS, FULL_DB, NOTES, NOTE_LO, ROWS, midiName, noteLabel, spokes } from "./lib/boomy.js";
 import { axis, curveRuns, easeCurve, modelFit, trustShare, compareHeadline, EASE_S } from "./lib/room-curve.js";
 import { bandWidths, fingerprintLevels, FP_COLS, FP_ROWS, FP_GROUPS } from "./lib/evening.js";
-import { footerModel, trackLine, fillTrackLine, progressBar, fillProgress } from "./lib/footer.js";
-import { keyRuns, nowFacts, timeAxis, trackTop, levelOf, trackRange, balance, isMusic, cellAt, trackKey, columnKey, realLoudness } from "./lib/landscape.js";
+import { footerModel, trackLine, fillTrackLine, progressBar, fillProgress, positionAt, clockOf } from "./lib/footer.js";
+import { curveBars } from "./lib/track-curve.js";
+import { keyRuns, nowFacts, timeAxis, trackStart, trackTop, levelOf, trackRange, balance, isMusic, cellAt, trackKey, columnKey, realLoudness } from "./lib/landscape.js";
 import { GROUPS, ramp, rampAt, cellColour, keyColour, chordColour, clearKey, oklchRgb } from "./lib/key-colour.js";
 import { hoursMinutes } from "./lib/today.js";
 import { createT, language } from "./lib/i18n.js";
@@ -229,6 +230,27 @@ export function viewStyle(g) {
 .spectrum.rhythm .bpm .v { font-size: ${s(64)}px; letter-spacing: -0.01em; }
 .spectrum.rhythm .bpm small { font-size: ${s(28)}px; margin-left: ${s(10)}px; }
 .spectrum.empty .bpm { display: none; }
+/* Amendment 8: the track's loudness curve replaces the bar's grid; the title and artist on top (SPEC-092's
+   track line, here in the view: the curve is the progress, so no footer bar). A (bars): the level and the
+   tempo under the title, the curve under them; B (line, spectrum_curve: line): a cover, the curve tall with
+   the level riding on its tip, no tempo. The wheel stays where it was. */
+.spectrum .tline { position: absolute; left: ${s(96)}px; top: ${s(48)}px; width: ${s(800)}px; height: ${s(56)}px; font-size: ${s(48)}px;
+  line-height: ${s(56)}px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spectrum .tline .ta { color: var(--ink2); font-weight: 400; margin-left: ${s(28)}px; }
+.spectrum.curve .grid { display: none; }
+.spectrum.curve .tcurve { position: absolute; left: ${s(96)}px; width: ${s(820)}px; }
+.spectrum.curve-bars.rhythm .tempo { top: ${s(150)}px; }
+.spectrum.curve-bars .spl .v { width: auto; min-width: ${s(200)}px; font-size: ${s(170)}px; }
+.spectrum.curve-bars .conf, .spectrum.curve-bars .scale { display: none; }
+.spectrum.curve-bars.rhythm .bpm { left: ${s(520)}px; top: ${s(222)}px; }
+.spectrum.curve-bars.rhythm .bpm .v { font-size: ${s(72)}px; width: auto; }
+.spectrum.curve-bars .tcurve { top: ${s(372)}px; height: ${s(300)}px; }
+.spectrum.curve-line .tline { top: ${s(64)}px; }
+.spectrum.curve-line.art .tline { left: ${s(220)}px; width: ${s(680)}px; }
+.spectrum.curve-line .cover { position: absolute; left: ${s(96)}px; top: ${s(40)}px; width: ${s(100)}px; height: ${s(100)}px; object-fit: cover; border-radius: ${s(6)}px; }
+.spectrum.curve-line .tempo .spl, .spectrum.curve-line .conf, .spectrum.curve-line .scale, .spectrum.curve-line .bpm { display: none; }
+.spectrum.curve-line .tcurve { top: ${s(180)}px; height: ${s(500)}px; }
+.spectrum.curve-line.rhythm .tempo { top: ${s(200)}px; }
 
 /* boomy notes (SPEC-088 §3): the Rhythm view's frame. Left the note the room boosts most and by how
    much, the bar (the week's days, or this evening's minutes while it listens), one line saying which,
@@ -1042,6 +1064,106 @@ export class SpectrumView extends RhythmView {
     // wheel, smaller"): the tempo leaves the column for its own slot at the grid's foot
     this.el.append(this.$(".bpm"));
     this.barIsLevel = true;
+    // Amendment 8: the track's loudness curve (live-sound's landscape, SPEC-092) in the grid's place, and the
+    // track line on top; spectrum_curve: line is sketch B (a cover, a tall line, the level on its tip),
+    // spectrum_curve: none keeps Amendment 7's grid
+    const cfg = deck._cfg ?? {};
+    // spectrum_curve: none keeps Amendment 7's grid; so does a screen without live-sound's landscape
+    this.curve = !cfg.landscape_sensor || cfg.spectrum_curve === "none" ? null : cfg.spectrum_curve === "line" ? "line" : "bars";
+    this.player = null; this.ls = null; this.art = "";
+    if (this.curve) {
+      this.el.classList.add("curve", `curve-${this.curve}`);
+      const tl = trackLine(); tl.classList.add("live"); this.el.append(tl);
+      const cv = document.createElement("canvas"); cv.className = "tcurve live"; this.el.append(cv);
+      if (this.curve === "line") { const img = document.createElement("img"); img.className = "cover live"; img.alt = ""; img.style.display = "none"; this.el.prepend(img); }
+    }
+  }
+  update(d) {
+    super.update(d);
+    if (!this.curve) return;
+    this.ls = d?.landscape ?? null;
+    const art = d?.track?.art || "";
+    const img = this.$(".cover");
+    if (img && art !== this.art) { this.art = art; if (art) img.src = art; img.style.display = art ? "" : "none"; this.el.classList.toggle("art", !!art); }
+  }
+  /** No footer here (SPEC-092 §6 amended): the track line is the view's own, the curve its progress. */
+  footer(player) {
+    this.player = player ?? null;
+    if (!this.curve) return;
+    const m = footerModel(this.player);
+    fillTrackLine(this.$(".tline"), m);
+  }
+  /** Amendment 8 drops the bar's grid (spectrum_curve: none keeps it). */
+  _drawGrid(...args) { if (!this.curve) super._drawGrid(...args); }
+  /** What the curve draws at wall time `now`: the bars, the axis, the present and the times; null when
+   * nothing plays. Exposed for the tests. */
+  curveModel(now = Date.now()) {
+    const p = this.player, a = p?.attributes ?? {};
+    if (!p || p.state !== "playing" && p.state !== "paused" || !a.media_title) return null;
+    const startMs = trackStart(a), pos = positionAt(p, now);
+    const dur = Number(a.media_duration), hasDur = Number.isFinite(dur) && dur > 0;
+    const L = this.ls?.L ?? null, cols = this.ls?.state?.cols ?? [];
+    const bars = curveBars(L, cols);
+    const nowMs = Number.isFinite(startMs) && pos !== null ? startMs + pos * 1000 : now;
+    const reason = !L ? "none" : !bars.length && pos !== null && pos > 10 ? "late" : null;
+    return { bars, startMs, durationS: hasDur ? dur : null, nowMs, elapsed: pos === null ? "" : clockOf(pos), total: hasDur ? clockOf(dur) : "", reason };
+  }
+  _drawCurve() {
+    const cv = this.$(".tcurve"); if (!cv) return;
+    const s = this.s, W = s(820), H = this.curve === "line" ? s(500) : s(300);
+    if (cv.width !== W) cv.width = W; if (cv.height !== H) cv.height = H;
+    const m = this.curveModel();
+    this.drawn = { ...this.drawn, curve: m ? { bars: m.bars.length, reason: m.reason } : null };
+    const x = cv.getContext?.("2d"); if (!x) return;
+    x.clearRect(0, 0, W, H);
+    if (!m) return;
+    const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
+    const font = cs.fontFamily || "sans-serif";
+    const cw = s(760), top = this.curve === "line" ? s(70) : s(18), ch = this.curve === "line" ? s(330) : s(200), foot = top + ch;
+    const ax = timeAxis({ startMs: m.startMs, durationS: m.durationS, nowMs: m.nowMs, x0: 0, width: cw });
+    const px = Math.max(0, Math.min(cw, ax.x(m.nowMs)));
+    const accent = this.orange ?? col("--tint"), bands = this.bands ?? ["#c8560a", "#23864a", "#2a64b0"];
+    // the rest of the track: a faint base line
+    x.globalAlpha = 0.3; x.fillStyle = col("--ink3"); x.fillRect(px, foot - s(3), cw - px, s(3));
+    const yOf = (h) => foot - h * ch;
+    if (this.curve === "bars") {
+      for (const b of m.bars) {
+        const x0 = Math.max(0, ax.x(b.t0)), x1 = Math.min(px, ax.x(b.t1));
+        if (x1 <= x0) continue;
+        x.globalAlpha = b.music ? 0.25 + 0.75 * b.h : 0.15;
+        x.fillStyle = b.group === null ? col("--ink3") : bands[b.group];
+        x.fillRect(x0, yOf(b.h), Math.max(1, x1 - x0 - s(1)), b.h * ch);
+      }
+    } else if (m.bars.length) {
+      x.beginPath();
+      m.bars.forEach((b, k) => { const X = Math.min(px, Math.max(0, ax.x((b.t0 + b.t1) / 2))); k ? x.lineTo(X, yOf(b.h)) : x.moveTo(X, yOf(b.h)); });
+      const last = m.bars[m.bars.length - 1];
+      x.lineTo(Math.min(px, ax.x(last.t1)), yOf(last.h));
+      x.globalAlpha = 1; x.strokeStyle = col("--ink"); x.lineWidth = s(3); x.lineJoin = "round"; x.stroke();
+      x.lineTo(Math.min(px, ax.x(last.t1)), foot); x.lineTo(Math.max(0, ax.x((m.bars[0].t0 + m.bars[0].t1) / 2)), foot); x.closePath();
+      x.globalAlpha = 0.1; x.fillStyle = col("--ink"); x.fill();
+    }
+    // the present: the accent line with a dot where the curve is now, the elapsed time under it
+    const tip = m.bars.length ? yOf(m.bars[m.bars.length - 1].h) : foot;
+    x.globalAlpha = 1; x.fillStyle = accent; x.fillRect(px - s(1.5), top - s(8), s(3), ch + s(12));
+    x.beginPath(); x.arc(px, tip, s(8), 0, Math.PI * 2); x.fill();
+    x.font = `${s(28)}px ${font}`; x.textBaseline = "top";
+    const ty = foot + s(26);
+    if (m.elapsed) { x.textAlign = "center"; x.fillText(m.elapsed, Math.max(s(30), Math.min(cw - s(90), px)), ty); }
+    if (m.total) { x.fillStyle = col("--ink3"); x.textAlign = "right"; x.fillText(m.total, cw, ty); }
+    // B: the room's level rides on the tip, left of the present near the end
+    if (this.curve === "line") {
+      const db = this.drawn?.db, text = db === null || db === undefined ? "—" : String(Math.round(db));
+      x.font = `500 ${s(80)}px ${font}`; x.textBaseline = "alphabetic"; x.fillStyle = col("--ink");
+      const wNum = x.measureText(text).width, right = px + s(20) + wNum + s(60) > W;
+      const nx = right ? px - s(20) - s(48) - wNum : px + s(20), ny = Math.max(s(70), tip - s(20));
+      x.textAlign = "left"; x.fillText(text, nx, ny);
+      x.font = `${s(30)}px ${font}`; x.fillStyle = col("--ink3"); x.fillText("dB", nx + wNum + s(8), ny);
+    }
+    if (m.reason) {
+      x.font = `${s(30)}px ${font}`; x.fillStyle = col("--ink3"); x.textAlign = "left"; x.textBaseline = "alphabetic";
+      x.fillText(m.reason === "late" ? this.t("card.views.spectrum.curve_late") : this.t("card.views.spectrum.curve_none"), 0, foot - s(16));
+    }
   }
   /** Too quiet to draw: the board's LAeq under 35 dB for 3 s (unknown: not quiet). */
   quiet(now = performance.now()) { return this.quietWatch.quiet(now); }
@@ -1073,6 +1195,7 @@ export class SpectrumView extends RhythmView {
     const t = now + this.lagMs, still = this.reducedMotion;
     const shownHand = still ? null : phaseOf(t);
     this.drawn = { ...this.drawn, board: this.board, locked, hand: shownHand, db, wheel: this.wheel };
+    if (this.curve) this._drawCurve();
     if (this.wheel === "bars") { this.bars.step(now); this._paintBars(); return; }
     this._paint(state, locked ? lit : -1, shownHand, locked);
   }

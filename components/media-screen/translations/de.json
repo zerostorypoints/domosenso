@@ -87,7 +87,9 @@
         "name": "Rhythmus"
       },
       "spectrum": {
-        "name": "Spektrum"
+        "name": "Spektrum",
+        "curve_none": "Keine Titeldaten aus der Analyse",
+        "curve_late": "Der Titel begann vor der Analyse"
       },
       "mood": {
         "name": "Stimmung",

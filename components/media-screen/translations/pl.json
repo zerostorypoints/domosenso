@@ -87,7 +87,9 @@
         "name": "Rytm"
       },
       "spectrum": {
-        "name": "Widmo"
+        "name": "Widmo",
+        "curve_none": "Brak danych o utworze z analizy",
+        "curve_late": "Utwór zaczął się przed analizą"
       },
       "mood": {
         "name": "Nastrój",

@@ -87,7 +87,9 @@
         "name": "Rhythm"
       },
       "spectrum": {
-        "name": "Spectrum"
+        "name": "Spectrum",
+        "curve_none": "No track data from the analysis",
+        "curve_late": "The track started before the analysis"
       },
       "mood": {
         "name": "Mood",

@@ -1215,3 +1215,59 @@ test("evening fingerprints: the view paints a canvas in each band that has one; 
   drawBands(strip, bands, 1920);
   assert.equal(strip.querySelector("canvas"), null, "the evening strip keeps plain bands");
 });
+
+// ---- SPEC-089 Amendment 8: the track's loudness curve in Spectrum --------------------------------------
+
+
+function curveView(cfg = {}, { started = 40, n = 20 } = {}) {
+  const now = Date.now();
+  const L = parseLandscape(landscapeSensor({ n, until: now, loudness: (i) => -40 - (i % 3) }));
+  const player = playerAt(now, started);
+  const box = { value: RHYTHMS.locked }, frames = new Map([[`${R_MAC}|1`, bandsAt(-40)]]);
+  const view = new SpectrumView(spectrumDeck(box, frames, { landscape_sensor: "sensor.live_sound_landscape", ...cfg }));
+  view.update({ landscape: { L, state: landscapeState(L, player, now), player }, track: { art: "/cover.jpg" } });
+  view.footer(player);
+  return { view, now };
+}
+
+test("spectrum A8: the curve replaces the grid, the track line on top; no footer bar", () => {
+  const { view } = curveView();
+  view.frame(0, 1000);
+  assert.ok(view.el.classList.contains("curve-bars"));
+  assert.equal(view.el.querySelector(".tfoot"), null);
+  assert.equal(view.el.querySelector(".tline .tt").textContent, "Night Drive");
+  assert.equal(view.el.querySelector(".tline .ta").textContent, "Harbour Lights");
+  assert.ok(view.el.querySelector("canvas.tcurve"));
+  assert.equal(view.drawn.cells, view.drawn.cells, "the grid's model still runs");
+  assert.deepEqual(view.drawn.curve, { bars: 10, reason: null }, "the track's last 40 s: 10 columns");
+});
+
+test("spectrum A8: the model's present and times run on from the player", () => {
+  const { view, now } = curveView();
+  const m = view.curveModel(now + 5000);
+  assert.equal(m.elapsed, "0:45");
+  assert.equal(m.total, "4:05");
+  assert.equal(m.durationS, 245);
+  assert.ok(Math.abs(m.nowMs - (now + 5000)) < 1000, "within the position's second");
+});
+
+test("spectrum A8: B is an option (a cover, no tempo); none and no landscape keep the grid", () => {
+  const b = curveView({ spectrum_curve: "line" }).view;
+  assert.ok(b.el.classList.contains("curve-line"));
+  assert.equal(b.el.querySelector("img.cover").getAttribute("src"), "/cover.jpg");
+  for (const cfg of [{ spectrum_curve: "none" }, { landscape_sensor: null }]) {
+    const v = curveView(cfg).view;
+    assert.equal(v.curve, null);
+    assert.equal(v.el.querySelector(".tcurve"), null);
+    assert.equal(v.el.querySelector(".tline"), null);
+  }
+});
+
+test("spectrum A8: a track that began before the analysis says so; nothing playing draws nothing", () => {
+  const { view } = curveView({}, { started: 200, n: 0 });
+  view.frame(0, 1000);
+  assert.equal(view.drawn.curve.reason, "late");
+  view.footer({ state: "idle", attributes: {} });
+  view.frame(0, 1100);
+  assert.equal(view.drawn.curve, null);
+});

@@ -396,7 +396,7 @@ Tests: a 1.9 s gap keeps the board, a 2 s silence moves it.
 
 ## Amendment 8 (2026-12-15): the track's loudness curve replaces the rhythm grid; title on top
 
-**Status:** sketched, the owner chose **A**, with B as an option (2026-12-15). Built once SPEC-092's
+X
 `cards/lib/landscape.js` and `cards/lib/footer.js` are on its branch; nothing built yet.
 
 **Source:** the owner: "replace the BPM visualization with a curve of loudness over the track; I miss
