@@ -436,6 +436,8 @@ Three pieces, each a pull request of its own in the catalog, then the consumers.
 4. Kinds: `activity`, `effects`, levers, the `3d-printer` and `opening` kinds.
 5. Outside the catalog: the Frame bridge as producer and consumer; the knowledge base; the
    assistant.
+   *Added 2026-12-14:* the direction agreed for it is recorded in domosenso-frame-ha,
+   [The home's assistant](https://github.com/zerostorypoints/domosenso-frame-ha/blob/main/docs/superpowers/specs/2026-12-14-home-assistant-design.md).
 
 Both installations of a home (the NAS and the standalone tablet) get the same components; the
 standalone tablet's hub runs in its own Home Assistant.
