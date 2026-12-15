@@ -616,3 +616,10 @@ like the music being too quiet to find the BPM."
 Tests: the level in the wheel, the key's name and colour, a dash for an unclear key, the 880 px axis,
 Spectrum without these; the 3 s hold, filled again at once, per view, not for views without the feed;
 Rhythm's reason after 3 s.
+
+## Amendment 16 (2026-12-16): a dark glow under Key spectrum's level
+
+Asked by the owner: the dB in the wheel's hole is hard to read with the bars lit around it. A round
+glow in the field's colour sits behind the value and over the wheel's inner end: 400 px across,
+solid to 50 % of its radius, 85 % at 68 %, gone at the edge. The number and the wheel are unchanged;
+the glow is drawn under the number, above the wheel.
