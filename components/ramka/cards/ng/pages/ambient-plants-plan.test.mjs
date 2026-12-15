@@ -248,3 +248,16 @@ test("a window with no sensor of its own shows open by its room's window sensor,
   handle.destroy();
   clearPlan();
 });
+
+test("a hidden air source cannot tint the plan or prompt airing", async () => {
+  const {roomStates} = await import("../widgets/plan-far.js");
+  const ctx = farCtx({"input_boolean.visible":st("off")});
+  ctx.config.rooms = [{id:"office", co2:"sensor.office_co2"}];
+  ctx.config.air = {rooms:[{room:"office",tiles:[
+    {name:"CO₂",entity:"sensor.office_co2",show:"input_boolean.visible"}]}]};
+  const {handle} = mountPlan(ctx);
+  assert.equal(roomStates(ctx,["office"]).get("office").co2,null);
+  assert.equal(todoOf(ctx).length,0);
+  assert.ok(handle.entities.includes("input_boolean.visible"));
+  handle.destroy();
+});

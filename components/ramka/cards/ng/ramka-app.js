@@ -125,7 +125,7 @@ class RamkaApp extends HTMLElement {
     const sessionChanged = prev?.connection !== hass?.connection || prev?.user?.id !== hass?.user?.id;
     if (sessionChanged) this._airSelection = {};
     if (sessionChanged || prev?.entities !== hass?.entities || prev?.devices !== hass?.devices) {
-      if (this._shown.page === "air" || this._shown.page === "ambient") this._shown.page = null;
+      if (["air","ambient","home"].includes(this._shown.page)) this._shown.page = null;
     }
     this._hass = hass;
     if (this._maybeLeave(hass)) return;

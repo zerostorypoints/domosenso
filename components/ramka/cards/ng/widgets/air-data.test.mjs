@@ -274,3 +274,36 @@ test("a configured missing switch does not authorize initial display", () => {
   assert.equal(air.shown(ctx,{entity:"sensor.pm",show:"input_boolean.pm"}),false);
   assert.equal(air.shown(ctx,{entity:"sensor.pm"}),true);
 });
+
+test("a hidden sole measurement also hides its score on Ambient", () => {
+  const src = source([{room:"office",score:{entity:"sensor.score"},
+    tiles:[{name:"CO₂",entity:"sensor.c",show:"input_boolean.show"}]}]);
+  const ctx = {state:id=>({value:id === "input_boolean.show" ? "off" : "88",available:true})};
+  assert.deepEqual(roomTiles(ctx,src,"office"),[]);
+});
+
+test("conflicting legacy assignments flag the stations and do not identify either room", () => {
+  const src = source(["office","hall"].map(room=>({room,tiles:[{name:"CO₂",entity:"sensor.c"}]})));
+  assert.ok(src.stations.every(s=>s.conflict));
+  assert.equal(src.rooms.length,0);
+});
+
+test("an HA move invalidates displayed placement and the in-flight history scope", () => {
+  const layout={id:"office",co2:"sensor.c"};
+  const ctx = {airSelection:{},config:{rooms:[layout], air:{rooms:[{tiles:[{name:"CO₂",entity:"sensor.c"}]}]}},
+    hass:{states:{"sensor.c":{state:"700"}},entities:{"sensor.c":{area_id:"office"}}}};
+  const view = air.overviewAir(ctx);
+  const before = view.scope(ctx);
+  assert.ok(view.visible(ctx,layout));
+  ctx.hass.entities = {"sensor.c":{area_id:"bedroom"}};
+  assert.equal(view.visible(ctx,layout),false);
+  assert.notEqual(view.scope(ctx),before);
+});
+
+test("an observed gap breaks the hourly run even before Recorder catches up", async () => {
+  const {hourly,HOUR} = await import("./history.js");
+  const now = 30*HOUR;
+  const hass = {callWS:async()=>({"sensor.c":[2,1,0].map(i=>({start:now-i*HOUR,mean:1300}))})};
+  const rows = await hourly(hass,["sensor.c"],now+60000,{starts:{},gaps:{"sensor.c":[now]}});
+  assert.deepEqual(rows["sensor.c"],[]);
+});

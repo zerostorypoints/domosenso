@@ -87,7 +87,7 @@ export function airSources(config = {}, metadata = {}) {
       const invalid = !!((m.metric && m.metric !== kind) || (m.unit && !VALID_UNITS[kind].includes(m.unit)));
       const { levels: lv = [] } = tile;
       const scoreLimits = policy.score ?? (lv[0]?.[0] != null && lv[1]?.[0] != null ? [lv[0][0], lv[1][0]] : SCORE_DEFAULTS);
-      channels.push({ kind, entity, room, misplaced, invalid, show: tile.show ?? null, unit: tile.unit ?? UNITS[kind] ?? "",
+      channels.push({ kind, entity, room, declaredRoom: group.room ?? null, misplaced, invalid, show: tile.show ?? null, unit: tile.unit ?? UNITS[kind] ?? "",
         digits: tile.digits ?? 0, limits: kind === "score" ? scoreLimits : limits[kind], fromMs: m.fromMs ?? null });
     }
     const devices = new Set(channels.map(c => metadata[c.entity]?.deviceId).filter(Boolean));
@@ -117,12 +117,14 @@ export function airSources(config = {}, metadata = {}) {
   const readings = Object.fromEntries([...KINDS, "score"].map(k => [k, []]));
   const stations = [];
   for (const g of groups) {
-    const { room, channels, device, conflict, misplaced } = g;
+    const { room, channels, device, misplaced } = g;
+    const conflict = g.conflict || channels.some(c => groups.some(other =>
+      other !== g && other.channels.some(x => x.entity === c.entity && x.room !== c.room)));
     const unique = device && groups.filter(other => other.device === device).length === 1;
     const key = g.explicit && !g.split ? g.explicit : unique ? "device:" + device : "group:" + JSON.stringify(g.pairs);
     const binding = JSON.stringify([key, room, device, g.membership, misplaced, conflict]);
     const roomLabel = home.find(r => room && r.id === room);
-    const name = roomLabel ? roomName(roomLabel) : room;
+    const name = roomLabel ? roomName(roomLabel) : g.label || room;
     const label = g.label || name;
     const competing = groups.some(other => other !== g && other.room === room);
     const suffix = g.split ? g.pairs.map(([kind]) => ({ co2:"CO₂", pm2_5:"PM2.5", voc:"VOC", nox:"NOx", score:"/100" })[kind]).join(" + ") : g.explicit;
@@ -143,7 +145,6 @@ export function airSources(config = {}, metadata = {}) {
     // Only the permitted channel itself is safe to use as a discriminator.
     const collisions = list.filter(c => list.some(o => o !== c && o.room === c.room && o.label === c.label));
     for (const c of collisions) c.caption = c.label += " · " + c.entity;
-    for (const c of list) if (list.some(o => o !== c && o.entity === c.entity && o.room !== c.room)) c.misplaced = true;
   }
   const order = new Map(home.map((r, i) => [r.co2, i]));
   readings.co2.sort((a,b) => (order.get(a.entity) ?? Infinity) - (order.get(b.entity) ?? Infinity));
@@ -201,6 +202,12 @@ export function shown(ctx, r) {
   if (!r || r.invalid || r.conflict || (r.show && ctx.state(r.show).value !== "on")) return false;
   const states = ctx.hass?.states;
   if (!states) return true;
+  const raw = states[r.entity]?.state;
+  if (raw != null && raw !== "unknown" && raw !== "unavailable") {
+    const n = Number(raw);
+    if (!String(raw).trim() || !Number.isFinite(n) || n < 0 ||
+        (r.kind === "co2" && n === 0) || (r.kind === "score" && n > 100)) return false;
+  }
   const report = states[r.entity]?.last_reported;
   if (report != null) {
     const age = (ctx.now?.().getTime() ?? Date.now()) - Date.parse(report);
@@ -238,14 +245,19 @@ export function tilesOf(ctx, src, room, station = null) {
   return out;
 }
 
+function scoreShown(ctx, src, score) {
+  return shown(ctx, score) && KINDS.some(k => src.readings[k].some(c =>
+    c.station === score.station && shown(ctx, c)));
+}
+
 export function scoreTile(ctx, src, station = null) {
-  const scores = src.readings.score.filter(c => (!station || c.station === station) && shown(ctx,c));
+  const scores = src.readings.score.filter(c => (!station || c.station === station) && scoreShown(ctx,src,c));
   return scores.length === 1 ? tileFor(ctx, src, scores[0]) : null;
 }
 
 export function roomTiles(ctx, src, room) {
   return [...KINDS.slice(1), "score"].flatMap(k => src.readings[k]
-    .filter(c => c.room === room && shown(ctx,c)).map(c => tileFor(ctx, src, c)));
+    .filter(c => c.room === room && (k === "score" ? scoreShown(ctx,src,c) : shown(ctx,c))).map(c => tileFor(ctx, src, c)));
 }
 
 const RANK = { high: 3, raised: 2, good: 1 };
@@ -394,13 +406,30 @@ export function lastOpening(data) {
 // Overview cards share the same scope, grants and helper rules as the Air page.
 export function overviewAir(ctx, rooms) {
   const config = { ...ctx.config, rooms:ctx.config?.rooms ?? rooms };
-  const src = airSources(config, airMetadata(config, ctx.hass, ctx.airSelection));
-  const visible = (context, room, kind = "co2") => {
+  let entities, devices, src;
+  function current(context) {
+    const hass = context.hass;
+    if (!src || entities !== hass?.entities || devices !== hass?.devices) {
+      entities = hass?.entities;
+      devices = hass?.devices;
+      src = airSources(config, airMetadata(config, hass, context.airSelection));
+    }
+    return src;
+  }
+  function visible(context, room, kind = "co2") {
     const id = room?.[kind === "pm2_5" ? "pm25" : kind];
-    // The layout ID may have a positional suffix or be a generated fallback.
-    const matches = src.readings[kind].filter(c => c.entity === id);
-    return matches.length === 1 && !matches[0].misplaced && shown(context, matches[0]);
-  };
-  const switches = src.stations.flatMap(s => s.channels).map(c => c.show).filter(Boolean);
-  return { visible, switches:[...new Set(switches)], scope:context => airScope(context, src) };
+    const matches = current(context).readings[kind].filter(c => c.entity === id);
+    const c = matches[0];
+    // Generated layout keys can have positional suffixes. A declared room
+    // verifies the source independently. A label cannot override HA placement.
+    return matches.length === 1 && !c.misplaced && shown(context, c)
+      && !!(c.declaredRoom || !c.room || c.room === room.id);
+  }
+  function onPlan(context, area, id) {
+    const channels = current(context).readings.co2;
+    if (!channels.length) return shown(context, {entity:id, kind:"co2"});
+    return channels.some(c => c.entity === id && c.room === area && !c.misplaced && shown(context,c));
+  }
+  const switches = current(ctx).stations.flatMap(s => s.channels).map(c => c.show).filter(Boolean);
+  return { visible, onPlan, switches:[...new Set(switches)], scope:context => airScope(context, current(context)) };
 }

@@ -55,7 +55,10 @@ export function hourly(hass, ids, now = Date.now(), scope = {}) {
       .map((r) => ({ t: millis(r.start), mean: numeric(r.mean), min: numeric(r.min), max: numeric(r.max) }))
       .filter((r) => Number.isFinite(r.t) && r.mean != null && r.t >= (scope.starts?.[id] ?? scope.fromMs ?? 0))
       .sort((a, b) => a.t - b.t);
-    return [id, scope.starts ? contiguous(rows, now) : rows];
+    // Hourly means straddling an outage cannot prove a continuous run.
+    const gap = scope.gaps?.[id]?.at(-1);
+    const run = gap == null ? rows : rows.filter(r => r.t > gap);
+    return [id, scope.starts ? contiguous(run, now) : rows];
   })))
     .catch(() => {
       entry.failed = true;   // asked again after FAIL_AGE, not with the next update

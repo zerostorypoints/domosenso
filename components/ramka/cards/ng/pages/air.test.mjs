@@ -360,3 +360,18 @@ test("stale, misplaced or duplicated evidence cannot describe the room", () => {
     assert.equal(page.sentence(ctxOf(hass,{config:{air:{rooms}}})),"No current readings",scenario);
   }
 });
+
+test("invalid numeric input cannot establish an all-clear", () => {
+  const config = {rooms:[{id:"office",co2:"sensor.c"}]};
+  for (const value of ["","   ","-99","Infinity","0"]) {
+    assert.equal(page.sentence(ctxOf(hassOf({"sensor.c":st(value)}),{config})),"No current readings");
+  }
+});
+
+test("unresolved selection gives a visible prompt and labels do not expose area slugs", () => {
+  const config = structuredClone(officeAir);
+  config.air.rooms[0].room = config.air.rooms[1].room = config.screen.room = "internal_area";
+  const {shadow} = mountPage(ctxOf(hassOf(officeStates),{config}));
+  assert.match(txt(shadow(".air-chart")),/choose a station/i);
+  assert.doesNotMatch(txt(shadow(".air-rooms")),/internal_area/);
+});

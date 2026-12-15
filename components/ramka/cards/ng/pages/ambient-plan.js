@@ -1,3 +1,4 @@
+import { overviewAir } from "../widgets/air-data.js";
 // Ambient's Plan screen (`ambient-plan`, the rotation's `plan`; design 2026-12-10, far plan): the
 // home's floor plan read from across the room. Ramka draws it itself from the floorplan component's
 // plan (the plan the home keeps in Home Assistant): the floorplan card's own plan, unchanged in its
@@ -245,9 +246,10 @@ export function planSvg(doc, states, w, h, { floor = null, hass = null, sizes = 
 export function todoOf(ctx) {
   const cfg = ctx.config ?? {};
   const items = [];
+  const access = overviewAir(ctx);
   const limits = limitsOf(ctx, cfg.air_limits);
   for (const r of cfg.rooms ?? []) {
-    if (!r.co2) continue;
+    if (!r.co2 || !access.visible(ctx,r)) continue;
     if (co2Level(numberOf(ctx.state(r.co2)), limits) === "high") items.push({ kind: "high", text: ctx.t("ng.ambient.plan.air_room", { room: r.name || r.id }) });
   }
   for (const it of cfg.status?.items ?? []) {
@@ -325,7 +327,7 @@ export const AMBIENT_PLAN = {
       destroy() { gone = true; unobserve(); out.destroy(); host.replaceChildren(); },
       get entities() {
         const cfg = ctx.config ?? {};
-        return [...(cfg.rooms ?? []).map((r) => r.co2), ...statusIds(cfg),
+        return [...overviewAir(ctx).switches, ...(cfg.rooms ?? []).map((r) => r.co2), ...statusIds(cfg),
           ...(cfg.plants ? plantRowsOf(ctx).map((x) => x.p.entity) : []), ...(doc ? [...entitiesOf(ctx, areas()), ...(plan().floor.openings ?? []).map((o) => o?.entity)] : []),
           ...(out.entities ?? [])].filter(Boolean);
       },

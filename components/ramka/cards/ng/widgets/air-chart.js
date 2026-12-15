@@ -16,6 +16,8 @@ const CSS = `
 .ct .legend { margin-left: auto; display: flex; gap: 14px; font-size: var(--t-sub); color: var(--muted); white-space: nowrap; flex: none; }
 .ct .legend:empty { display: none; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; background: color-mix(in oklab, var(--s1) 40%, transparent); }
+.prompt { margin: auto; font-size: var(--t-body); color: var(--muted); }
+.prompt:not([hidden]) + svg.ach { display: none; }
 svg.ach { display: block; width: 100%; flex: 1; min-height: 0; overflow: visible; margin-top: 10px; }
 .ev { fill: color-mix(in oklab, var(--s1) 22%, transparent); }
 svg text.ev-l { fill: var(--muted); }
@@ -51,7 +53,7 @@ export function stretches(points, start, end, width) {
 export function mount(host, ctx, opts = {}) {
   const body = attach(host, CSS);
   const now = () => opts.now?.() ?? new Date();
-  body.innerHTML = `<div class="ct"><b data-title></b><span data-note></span><div class="legend"></div></div><svg class="ach" role="img"></svg>`;
+  body.innerHTML = `<div class="ct"><b data-title></b><span data-note></span><div class="legend"></div></div><div class="prompt" role="status" hidden></div><svg class="ach" role="img"></svg>`;
   const svg = body.querySelector("svg.ach");
   let data = null, dataKey = null, asked = null, reading = null, hours = 4;
 
@@ -111,6 +113,9 @@ export function mount(host, ctx, opts = {}) {
   function update(c) {
     ctx = c;
     reading = opts.reading?.() ?? null;
+    const prompt = body.querySelector(".prompt");
+    prompt.hidden = !!reading;
+    prompt.textContent = reading ? "" : ctx.t("ng.air.choose");
     hours = opts.hours?.() ?? 4;
     body.querySelector("[data-title]").textContent = reading ? nameOf(ctx, reading) : "";
     const note = () => {
