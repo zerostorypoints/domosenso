@@ -1,6 +1,7 @@
 # M1 · One air source from the room to the chart
 
-**Draft for review · 15 December 2026.** The maintainers selected option A during design.
+**Approved for planning · 15 December 2026.** The maintainer approved option A and this design.
+See the [M1 implementation plan](../plans/2026-12-15-m1-air-sources.md).
 The example below is synthetic. This design covers implementation order and acceptance.
 Changing the component's public inputs requires a numbered, approved contract specification
 under `.ai/specs/` before implementation. No release, migration or change in a home is implied.
