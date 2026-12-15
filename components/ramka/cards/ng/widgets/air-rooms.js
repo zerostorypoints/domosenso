@@ -36,8 +36,9 @@ export function forHours(ctx, hours) {
 }
 
 // Whole hours a room's CO₂ has been above the high limit (0 below an hour or without history).
-export function hoursHigh(rows, entity, high, nowMs) {
-  const since = highSince(rows?.[entity], high);
+export function hoursHigh(rows, entity, high, nowMs, fromMs) {
+  if (fromMs == null) return 0;
+  const since = highSince(rows?.[entity]?.filter(r => r.t >= fromMs), high);
   return since == null || nowMs - rows[entity].at(-1).t >= 2 * HOUR ? 0 : Math.floor((nowMs - since) / HOUR);
 }
 
@@ -77,12 +78,13 @@ export function mount(host, ctx, opts = {}) {
       const visible = r.channels.filter(c => c.kind !== "score" && shown(ctx, c));
       el.hidden = !visible.length;
       el.querySelector(".caption").textContent = visible.length ? caption(r, visible[0]) : "";
-      const co2 = visible.find(c => c.kind === "co2")?.entity;
+      const channel = visible.find(c => c.kind === "co2");
+      const co2 = channel?.entity;
       const v = co2 ? numberOf(ctx.state(co2)) : null;
       const level = levelOf(v, limits);
       el.classList.toggle("high", level === "high");
       el.setAttribute("aria-pressed", String(r.key === selection?.station && r.binding === selection.binding));
-      el.querySelector(".sub").textContent = roomWord(ctx, level, level === "high" ? hoursHigh(rows, co2, limits.high, now().getTime()) : 0);
+      el.querySelector(".sub").textContent = roomWord(ctx, level, level === "high" ? hoursHigh(rows, co2, limits.high, now().getTime(), channel.room && !channel.misplaced ? channel.fromMs : null) : 0);
       el.querySelector(".sc").textContent = co2 ? value(v, 0) : "";
     });
     body.querySelector(".note").textContent = opts.note?.() ?? "";

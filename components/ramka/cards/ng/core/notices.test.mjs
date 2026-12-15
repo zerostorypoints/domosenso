@@ -49,12 +49,13 @@ const ctxOf = (notices, { lang = "en", index = 7, state = String(notices.length)
   hass: {
     language: lang,
     states: {
+      "sensor.office_co2": {state:"1240", attributes:{}},
       "sensor.domosenso_notices": { state, attributes: { component: "notices", notices, dropped: [], kinds_index: index } },
       "sensor.r_attention": { state: String(items.length), attributes: { items } },
     },
     callService: (d, s, data) => { calls?.push([d, s, data]); return Promise.resolve(); },
   },
-  config: { attention: "sensor.r_attention", notices: "sensor.domosenso_notices", notices_respond: "script.domosenso_notice_respond",
+  config: { rooms: [{id:"office", co2:"sensor.office_co2"}], attention: "sensor.r_attention", notices: "sensor.domosenso_notices", notices_respond: "script.domosenso_notice_respond",
     notices_strings: URL_TEMPLATE, screen: { id: "wall" }, ...config },
   navigate() {}, openSheet() {}, size: { w: 1180, h: 820 },
 });

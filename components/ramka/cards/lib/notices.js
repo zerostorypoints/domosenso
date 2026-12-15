@@ -323,7 +323,7 @@ export function weatherPlace(ctx) {
 // the order they started.
 export function attentionSensorItems(ctx) {
   const s = ctx?.config?.attention ? ctx.state(ctx.config.attention) : null;
-  const items = Array.isArray(s?.attrs?.items) ? s.attrs.items.filter((i) => i && i.label_key) : [];
+  const items = Array.isArray(s?.attrs?.items) ? s.attrs.items.filter((i) => i && i.label_key && ctx.allowAttention?.(i) !== false) : [];
   const at = (i) => { const d = Date.parse(i.since); return Number.isFinite(d) ? d : Infinity; };
   return items.map((item, n) => ({ item, n })).sort((a, b) => at(a.item) - at(b.item) || a.n - b.n).map((x) => x.item);
 }

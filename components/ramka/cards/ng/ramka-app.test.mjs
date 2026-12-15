@@ -18,7 +18,7 @@ const helpers = { ui: "input_select.r_ui", page: "input_text.r_page", placement:
   back: "input_select.r_back", approach: "input_select.r_ap", rotate: "input_boolean.r_rot",
   rotation: "input_text.r_rots", hidden: "input_text.r_hid", theme: "input_select.r_theme", font: "input_select.r_font", look: "input_select.r_look" };
 const CONFIG = { prefix: "r", lang: "en", screen: { id: "wall", label: "Wall", placement: "far", room: "living", tablet: false, stand: null },
-  helpers, attention: "sensor.r_attention", weather: "weather.home", rooms: [], reload: "input_button.r_reload" };
+  helpers, attention: "sensor.r_attention", weather: "weather.home", rooms: [{id:"office", co2:"sensor.office_co2"}], reload: "input_button.r_reload" };
 
 const st = (state, attributes = {}) => ({ state: String(state), attributes });
 const CO2 = { key: "air_office", icon: "mdi:molecule-co2", label_key: "ng.attention.air", vars: { room: "Office", value: 1240 }, page: "air", sheet: null, since: "2026-12-06T19:00:00Z" };
@@ -31,7 +31,7 @@ function hassOf({ ui = "ambient", page = "home", items = [], over = {}, drop = [
     "input_select.r_back": st("60"), "input_select.r_ap": st("home"), "input_boolean.r_rot": st("off"),
     "input_text.r_rots": st(""), "input_text.r_hid": st(""), "input_select.r_theme": st("dark"), "input_select.r_font": st("geist"), "input_select.r_look": st("unknown"),
     "sensor.r_attention": st(items.length, { items }), "weather.home": st("fog", { temperature: -2.3 }),
-    "sensor.unrelated": st("1"), ...over,
+    "sensor.office_co2": st("1240"), "sensor.unrelated": st("1"), ...over,
   };
   for (const id of drop) delete states[id];
   return { language: "en", states, calls, callService: (d, s, data) => calls.push([d, s, data]) };

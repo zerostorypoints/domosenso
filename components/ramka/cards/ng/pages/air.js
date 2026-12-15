@@ -49,11 +49,11 @@ const withUnit = (v, unit) => (unit ? `${v} ${unit}` : v);
 export function sentence(ctx) {
   const src = airSources(ctx.config, airMetadata(ctx.config, ctx.hass, ctx.airSelection));
   const co2 = limitsFor(ctx, src, "co2");
-  const levels = src.rooms.filter(r => shown(ctx, src.readings.co2.find(c => c.entity === r.co2))).map((r) => [r, levelOf(numberOf(ctx.state(r.co2)), co2)]);
+  const levels = src.rooms.filter(r => r.id && shown(ctx, src.readings.co2.find(c => c.entity === r.co2 && !c.misplaced))).map((r) => [r, levelOf(numberOf(ctx.state(r.co2)), co2)]);
   const high = levels.filter(([, l]) => l === "high").map(([r]) => r);
   if (high.length) {
     const room = high.map((r) => r.name).join(", ");
-    const hours = high.length === 1 ? hoursHigh(rowsFor(ctx), high[0].co2, co2.high, nowOf(ctx).getTime()) : 0;
+    const hours = high.length === 1 ? hoursHigh(rowsFor(ctx), high[0].co2, co2.high, nowOf(ctx).getTime(), high[0].fromMs) : 0;
     return hours >= 1
       ? ctx.t("ng.air.sub_high_for", { room, limit: co2.high, duration: forHours(ctx, hours) })
       : ctx.t("ng.air.sub_high", { room, limit: co2.high });
@@ -70,7 +70,7 @@ export function sentence(ctx) {
   const raised = levels.filter(([, l]) => l === "raised").map(([r]) => r.name);
   if (raised.length) return ctx.t("ng.air.sub_raised", { room: raised.join(", "), limit: co2.raised });
   const complete = KINDS.flatMap(k => src.readings[k]).every(c =>
-    shown(ctx, c) && numberOf(ctx.state(c.entity)) != null);
+    !!c.room && !c.misplaced && shown(ctx, c) && numberOf(ctx.state(c.entity)) != null);
   if (!complete || !levels.length) return ctx.t("ng.air.no_current");
   return ctx.t("ng.air.sub_fine");
 }

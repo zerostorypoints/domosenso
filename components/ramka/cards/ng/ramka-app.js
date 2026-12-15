@@ -17,7 +17,7 @@ import { esc } from "./widgets/base.js";
 import { pageOf, hasPage } from "./shell/pages.js";
 import { railHtml, RAIL_CSS } from "./shell/rail.js";
 import { headerHtml, timeText, HEADER_CSS } from "./shell/header.js";
-import { attentionItems, pillAction, markCompact, PILL_CSS } from "./shell/pill.js";
+import { attentionEntities, attentionItems, pillAction, markCompact, PILL_CSS } from "./shell/pill.js";
 import { sheetOf, sheetHtml, SHEET_CSS } from "./shell/sheets.js";
 import { createToasts, TOAST_CSS } from "./shell/toasts.js";
 import { attachGestures } from "./shell/gestures.js";
@@ -332,7 +332,7 @@ class RamkaApp extends HTMLElement {
     st.toggleAttribute("data-bleed", !missing && ui === "ambient" && !!this._page && !!pageOf(this._page.id)?.bleed?.(ctx));
 
     // Header and rail: on a new mode, route or size, or when what they read changed.
-    const own = [this._config.attention, this._config.notices, this._config.weather, ...Object.values(this._config.helpers)];
+    const own = [...attentionEntities(this._config), this._config.weather, ...Object.values(this._config.helpers)];
     if (force || modeChanged || routeChanged || changed(own) || changed(this._page?.handle.entities)) {
       this._items = missing ? [] : attentionItems(ctx);
       this._drawChrome(ctx, pageId ? pageOf(pageId) : null);

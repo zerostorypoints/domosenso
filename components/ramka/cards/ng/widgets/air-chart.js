@@ -120,7 +120,7 @@ export function mount(host, ctx, opts = {}) {
     };
     svg.setAttribute("aria-label", reading ? ctx.t("ng.air.chart_label", { reading: nameOf(ctx, reading), hours }) : "");
     const scope = opts.scope?.();
-    const request = { binding: reading?.binding, epoch: scope?.epoch, fromMs: scope?.starts?.[reading?.entity] ?? reading?.fromMs };
+    const request = { binding: reading?.binding, epoch: scope?.epoch, gaps: scope?.gaps?.[reading?.entity], fromMs: scope?.starts?.[reading?.entity] ?? reading?.fromMs };
     const ask = reading ? airSeries(ctx.hass, reading.entity, opts.src.events, hours, now().getTime(), request) : null;
     if (ask !== asked) {
       failed = false;

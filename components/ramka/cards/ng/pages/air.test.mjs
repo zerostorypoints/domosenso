@@ -33,7 +33,9 @@ const CONFIG = {
   },
 };
 
-const states = (over = {}) => ({ ...demoStates(), "sensor.living_pm": st("3.2"), "sensor.living_voc": st("96"), "sensor.living_nox": st("1"),
+const states = (over = {}) => ({ ...demoStates(),
+  ...Object.fromEntries(["CO₂","PM2.5","VOC","NOx","score"].map(k => ["input_boolean.r_air_"+k,st("on")])),
+  "sensor.living_pm": st("3.2"), "sensor.living_voc": st("96"), "sensor.living_nox": st("1"),
   "sensor.air_score": st("74"), "binary_sensor.patio": st("off"), ...over });
 
 // The Recorder: the office's CO₂ fell while the patio window was open 20:00–20:18; hourly means with
@@ -99,12 +101,12 @@ test("without a sub the page charts 24 hours, as the design does", () => {
   assert.equal(hoursOf({ route: { page: "air", sub: "4h" } }), 4);
 });
 
-test("the sentence names a room above the high limit, then for how long once the hourly means are in", async () => {
+test("hourly means without a verified binding start do not establish a room duration", async () => {
   const hass = hassOf();
   assert.equal(page.sentence(ctxOf(hass)), "Office CO₂ above the 1200 ppm limit");
   mountPage(ctxOf(hass));
   await flush();
-  assert.equal(page.sentence(ctxOf(hass)), "Office CO₂ above the 1200 ppm limit for an hour");
+  assert.equal(page.sentence(ctxOf(hass)), "Office CO₂ above the 1200 ppm limit");
   assert.equal(page.sentence(ctxOf(hassOf({ "sensor.office_co2": st(700) }))), "Every room under its limits");
   assert.equal(page.sentence(ctxOf(hassOf({ "sensor.office_co2": st(900) }))), "Office CO₂ above 800 ppm, under the high limit");
   assert.equal(page.sentence(ctxOf(hassOf({ "sensor.office_co2": st(700), "sensor.living_pm": st(40) }))), "PM2.5 above the 35.0 µg/m³ limit");
@@ -178,7 +180,7 @@ test("the chart: limits as dashed lines, the window as a band with its time and 
   assert.ok(offs[1][0] < offs[3][0] && offs[1][0] === offs[2][0] && offs[3][0] === offs[4][0]);
   assert.equal(txt(shadow(".air-rooms").querySelector(".note")),
     "The limits are the Ramka's: raised at 800, high at 1200 ppm. Patio window opened at 20:00: CO₂ fell from 806 to 600 ppm in 18 minutes.");
-  assert.equal(txt(shadow(".air-rooms").querySelector('[data-room="office"] .sub')), "high for an hour, open a window");
+  assert.equal(txt(shadow(".air-rooms").querySelector('[data-room="office"] .sub')), "high, open a window");
 });
 
 test("history: fetched at most once per 5 min per series set, never on every hass update", async () => {
@@ -341,5 +343,20 @@ test("equal live values across an outage invalidate the old line", async () => {
     await flush();
   }
   assert.ok(calls.filter(c=>c.type === "history/history_during_period").length > 1);
-  assert.doesNotMatch(shadow(".air-chart").querySelector("path.ln")?.getAttribute("d") ?? "", /L/);
+  const lines = shadow(".air-chart").querySelectorAll("path.ln");
+  assert.equal(lines.length, 2, "the recovered value starts a new stretch");
+  assert.match(lines[0]?.getAttribute("d") ?? "", /L/, "pre-outage history survives");
+});
+
+test("stale, misplaced or duplicated evidence cannot describe the room", () => {
+  const id = "sensor.c";
+  const room = {room:"office",tiles:[{name:"CO₂",entity:id}]};
+  for (const scenario of ["stale","area","duplicate"]) {
+    const hass = hassOf({[id]:st(scenario === "area" ? 700 : 1300)});
+    const rooms = [room];
+    if (scenario === "stale") hass.states[id].last_reported = "2020-01-01T00:00:00Z";
+    if (scenario === "area") hass.entities = {[id]:{area_id:"other"}};
+    if (scenario === "duplicate") rooms.push({...room,room:"other"});
+    assert.equal(page.sentence(ctxOf(hass,{config:{air:{rooms}}})),"No current readings",scenario);
+  }
 });

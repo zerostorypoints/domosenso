@@ -237,3 +237,40 @@ test("a visibility helper disappearing after off does not restore the tile", () 
   value = null;
   assert.equal(air.shown(ctx,c),false);
 });
+
+test("overview matches the exact measurement independently of the generated layout key", () => {
+  for (const room of ["office", null]) {
+    const layout = { id:room ? "office_2" : "home", co2:"sensor.window" };
+    const ctx = { config:{rooms:[layout], air:{rooms:[{room, tiles:[{name:"CO₂", entity:layout.co2}]}]}},
+      hass:{states:{[layout.co2]:{state:"700"}}} };
+    assert.ok(air.overviewAir(ctx).visible(ctx,layout));
+  }
+});
+
+test("loss of registry evidence cannot merge a separate PM source with a score", () => {
+  const config = { air:{rooms:[{...multi[1], station:null}]} };
+  const hass = {entities:{"sensor.w":{device_id:"desk"},"sensor.c":{device_id:"window"},"sensor.s":{device_id:"window"}}};
+  const screen = {};
+  const check = () => {
+    const src = airSources(config, air.airMetadata(config,hass,screen));
+    assert.notEqual(src.readings.pm2_5[0].station,src.readings.score[0].station);
+  };
+  check();
+  hass.entities = {};
+  check();
+});
+
+test("permitted choices remain distinct after a partial registry split", () => {
+  const src = source(["a","b"].map(id => ({ room:"office", label:"Desk", tiles:[
+    {name:"CO₂",entity:"sensor.hidden_"+id},{name:"PM2.5",entity:"sensor.pm_"+id}] })),
+    {"sensor.pm_a":{deviceId:"one"},"sensor.pm_b":{deviceId:"two"}});
+  const {choices} = air.resolveAir(src,pm,id => id.startsWith("sensor.pm_"));
+  assert.equal(new Set(choices.map(c=>c.label)).size,2);
+  assert.doesNotMatch(JSON.stringify(choices),/hidden/);
+});
+
+test("a configured missing switch does not authorize initial display", () => {
+  const ctx = { hass:{states:{"sensor.pm":{state:"2"}}}, state:()=>({value:null}) };
+  assert.equal(air.shown(ctx,{entity:"sensor.pm",show:"input_boolean.pm"}),false);
+  assert.equal(air.shown(ctx,{entity:"sensor.pm"}),true);
+});
