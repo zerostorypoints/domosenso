@@ -50,6 +50,26 @@ def onsets(body: bytes) -> "list[list[float]]":
     return [[raw[b * 4 + k] / 8 for k in range(4)] for b in range(4)]
 
 
+CHROMA_AT, CHROMA_NONE = 47, 255   # type 1's 12 chroma bytes after the onsets (SPEC-092 §3a)
+CHROMA_SCALE = 254 * 4             # a byte is round(share × 254 × 4): shares above 0.25 saturate
+
+
+def has_chroma(body: bytes) -> bool:
+    """A board with the SPEC-092 firmware sends 78-byte type 1 (body 59); older ones 66 (body 47)."""
+    return len(body) >= CHROMA_AT + 12
+
+
+def chroma(body: bytes) -> "list[float] | None":
+    """Type 1's pitch classes, C first, each its share of the 12-class sum (200 Hz-5 kHz on the
+    board). None for an older board's frame and for "no value" (silence: 255)."""
+    if not has_chroma(body):
+        return None
+    raw = body[CHROMA_AT:CHROMA_AT + 12]
+    if CHROMA_NONE in raw:
+        return None
+    return [b / CHROMA_SCALE for b in raw]
+
+
 def levels(body: bytes) -> "dict | None":
     """Type 4's levels (SPEC-082 Amendment 3), dB; None when the body is short."""
     if len(body) < 22:

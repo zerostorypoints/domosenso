@@ -379,8 +379,10 @@ None: this change tells people nothing.
   - rotation;
   - Part B's fingerprint and the Evening view drawing it.
 - **Firmware (host test, as the encoder's existing ones):**
-  - the chroma of test tones lands in the right class: A4, C5, a C major triad, a 196 Hz G3 with
-    leakage under the limit;
+  - the chroma of test tones lands in the right class: A4, C5, a C major triad, a 392 Hz G4 with
+    leakage under 30 % (Amendment: under 200 Hz a bin is a semitone wide, so a 196 Hz G3 cannot be
+    placed from the board's FFT; the board's chroma sees notes under 200 Hz only through their
+    harmonics, and the type-2 bass in §3b covers them);
   - the 78-byte encoding and the 255 "no value";
   - `esphome config` and `compile` for the PDM board;
   - on one board, the load sensor before and after.

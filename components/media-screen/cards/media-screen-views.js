@@ -21,7 +21,10 @@ import { SLOT, traceLayout, tracePath, auraCentre, clock } from "./lib/trace.js"
 import { SpectrumRing, SpectrumBars, QuietWatch, spectrumBoard, freePhase, wheelMap, radarFade, barTurn, barAlpha, grain, BarPaint, barPaintMap, PAINT_SUB, PAINT_RAD, FREE_TURN_MS, BANDS, SECTORS, groupOf } from "./lib/spectrum.js";
 import { COLS, FULL_DB, NOTES, NOTE_LO, ROWS, midiName, noteLabel, spokes } from "./lib/boomy.js";
 import { axis, curveRuns, easeCurve, modelFit, trustShare, compareHeadline, EASE_S } from "./lib/room-curve.js";
-import { bandWidths } from "./lib/evening.js";
+import { bandWidths, fingerprintLevels, FP_COLS, FP_ROWS, FP_GROUPS } from "./lib/evening.js";
+import { footerModel } from "./lib/footer.js";
+import { parseLandscape, keyRuns, nowFacts, timeAxis, trackTop, levelOf, trackRange, balance, isMusic, cellAt, offsetAt } from "./lib/landscape.js";
+import { GROUPS, ramp, rampAt, cellColour, keyColour, chordColour, clearKey } from "./lib/key-colour.js";
 import { hoursMinutes } from "./lib/today.js";
 import { createT, language } from "./lib/i18n.js";
 import en from "../translations/en.json" with { type: "json" };
@@ -326,6 +329,50 @@ export function viewStyle(g) {
 /* the spread change has a decimal ("−1.8 dB"): a little smaller, so it stays inside the same 620 px slot */
 .room_curve.comparing .peak .v { font-size: ${s(176)}px; }
 .room_curve.empty.comparing .why { white-space: normal; max-height: ${s(116)}px; }
+/* the track footer (SPEC-092 §6): title and artist readable from the sofa, the progress bar across, the
+   times at both ends. Its slot (592-698 at 720) is kept on the music views whether a track plays or not,
+   so nothing moves when one starts; each view's picture is laid out above it (.tf) */
+.tfoot { position: absolute; left: ${s(96)}px; right: ${s(96)}px; bottom: ${s(22)}px; height: ${s(106)}px; z-index: 2; }
+.tfoot .tline { height: ${s(56)}px; font-size: ${s(48)}px; line-height: ${s(56)}px; font-weight: 500; color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tfoot .ta { color: var(--ink2); font-weight: 400; margin-left: ${s(28)}px; }
+.tfoot .tbar { margin-top: ${s(12)}px; height: ${s(6)}px; border-radius: ${s(3)}px; overflow: hidden;
+  background: color-mix(in srgb, var(--ink3) 28%, transparent); }
+.tfoot .tbar b { display: block; height: 100%; width: 0; background: var(--tf-bar, var(--rhythm, var(--tint))); }
+.tfoot.nodur .tbar { visibility: hidden; }
+.tfoot .ttimes { display: flex; justify-content: space-between; margin-top: ${s(6)}px; height: ${s(26)}px; font-size: ${s(24)}px;
+  line-height: ${s(26)}px; color: var(--ink3); }
+.lyrics .tfoot { left: ${g.cover + g.side}px; right: ${g.side}px; }
+.view.tf .caption { display: none; }
+.view.tf.empty .why { bottom: ${s(150)}px; }
+/* the pictures above the footer: Rhythm, Spectrum and Boomy notes move up and their wheels take 520 px */
+.rhythm.tf .tempo, .boomy.tf .head { top: ${s(72)}px; }
+.rhythm.tf .wheel, .boomy.tf .wheel { left: ${s(1052)}px; top: ${s(48)}px; width: ${s(520)}px; height: ${s(520)}px; }
+.rhythm.tf .grid, .boomy.tf .grid { top: ${s(462)}px; }
+.spectrum.rhythm.tf .bpm { top: ${s(518)}px; }
+.mood.tf .feel { top: ${s(64)}px; }
+.mood.tf .track { display: none; }
+.mood.tf .trace { top: ${s(64)}px; height: ${s(440)}px; }
+.lyrics.tf .lines { bottom: ${s(150)}px; }
+.sound.tf .row { bottom: ${s(160)}px; }
+/* track landscape (SPEC-092 §5): left the range, the balance and the key, chord and tempo in fixed slots;
+   right the picture (one canvas: the key strip, the chord strip, the cells, the loudness ribbon, the minutes) */
+.track_landscape .facts { position: absolute; left: ${s(96)}px; top: ${s(72)}px; width: ${s(780)}px; }
+.track_landscape .rng { display: flex; align-items: baseline; white-space: nowrap; height: ${s(170)}px; }
+.track_landscape .rng .v { display: inline-block; min-width: ${s(120)}px; font-size: ${s(200)}px; font-weight: 500; line-height: 0.8;
+  letter-spacing: -0.03em; }
+.track_landscape .rng small { font-size: ${s(60)}px; color: var(--ink3); margin-left: ${s(14)}px; }
+.track_landscape .rng .lab { font-size: ${s(40)}px; color: var(--ink3); margin-left: ${s(32)}px; }
+.track_landscape .bal { display: flex; gap: ${s(6)}px; height: ${s(16)}px; margin-top: ${s(40)}px; width: ${s(640)}px; }
+.track_landscape .bal b { display: block; height: 100%; border-radius: ${s(8)}px; background: var(--c); }
+.track_landscape .bal.none b { background: color-mix(in srgb, var(--ink3) 18%, transparent); }
+.track_landscape .baltext { font-size: ${s(38)}px; line-height: ${s(48)}px; height: ${s(48)}px; color: var(--ink2); margin-top: ${s(18)}px; white-space: nowrap; }
+.track_landscape .key { font-size: ${s(56)}px; line-height: ${s(64)}px; height: ${s(128)}px; margin-top: ${s(26)}px; color: var(--ink);
+  overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.track_landscape .key.long { font-size: ${s(40)}px; line-height: ${s(52)}px; color: var(--ink2); }
+.track_landscape .pic { position: absolute; left: ${s(936)}px; top: ${s(20)}px; width: ${s(904)}px; height: ${s(560)}px; }
+.track_landscape.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; white-space: normal; }
+.track_landscape.empty .key { display: none; }
 @media (prefers-reduced-motion: reduce) { .view, .lyrics .cur { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .mood .aura { transition: none; } }
 `;
@@ -344,6 +391,37 @@ class View {
     if (!el) { el = document.createElement("div"); el.className = "why serif"; (this.whyHolder?.() ?? this.el).appendChild(el); }
     if (el.textContent !== why) el.textContent = why;
     this.el.classList.toggle("empty", !!why);
+  }
+  /** SPEC-092 §6: the track footer, on the music views unless track_footer is false (`always`: the
+   * Track landscape, which has no older layout). Its slot is kept whether a track plays or not. */
+  mountFooter(always = false) {
+    if (!always && this.deck._cfg?.track_footer === false) return;
+    const f = document.createElement("div");
+    f.className = "tfoot live nodur";
+    f.innerHTML = `<div class="tline"><span class="tt"></span><span class="ta"></span></div><div class="tbar"><b></b></div><div class="ttimes"><span class="t0"></span><span class="t1"></span></div>`;
+    this.el.appendChild(f);
+    this.el.classList.add("tf");
+    this.tfoot = f; this.tfShown = null; this.tfPlayer = null;
+  }
+  /** The player the footer follows (the deck's update); drawn at once. */
+  footer(player) {
+    if (!this.tfoot) return;
+    this.tfPlayer = player ?? null;
+    this.footerFrame();
+  }
+  /** Every frame while shown: the texts and the bar, written only when they change (the time once a second). */
+  footerFrame(now = Date.now()) {
+    if (!this.tfoot) return;
+    const m = footerModel(this.tfPlayer, now);
+    const width = m.frac === null ? "0%" : `${(m.frac * 100).toFixed(2)}%`;
+    const key = `${m.title}\u0000${m.artist}\u0000${m.elapsed}\u0000${m.total}\u0000${width}`;
+    if (key === this.tfShown) return;
+    this.tfShown = key;
+    const q = (sel) => this.tfoot.querySelector(sel);
+    q(".tt").textContent = m.title; q(".ta").textContent = m.artist;
+    q(".t0").textContent = m.elapsed; q(".t1").textContent = m.total;
+    q(".tbar b").style.width = width;
+    this.tfoot.classList.toggle("nodur", m.frac === null);
   }
   caption(track) {
     if (!track?.title) return "";
@@ -414,6 +492,7 @@ export class LyricsView extends View {
     super(deck, "lyrics");
     this.el.innerHTML = `<img class="art" alt=""><div class="lines"><div class="cur serif"></div><div class="count"><i></i><i></i><i></i></div><div class="next serif"></div><div class="note quiet"></div></div><div class="cap"></div>`;
     this.$ = (q) => this.el.querySelector(q);
+    this.mountFooter();
     this.$$ = (q) => this.el.querySelectorAll(q);
     this.cache = new Map(); this.key = null; this.lines = null; this.plain = null; this.shown = -2; this.status = "";
   }
@@ -509,6 +588,7 @@ export class SoundView extends View {
       <div class="inst"><div class="big lnow"></div><div class="label llabel"></div><div class="label lsession"></div></div>
     </div><div class="cap"></div>`;
     this.$ = (q) => this.el.querySelector(q);
+    this.mountFooter();
   }
   update(d) {
     const now = Date.now();
@@ -813,6 +893,7 @@ export class RhythmView extends View {
     this.cellsShown = null; this.lastAt = null;
     // what the last frame drew, for the tests (the canvas draws nothing without a 2D context)
     this.drawn = { state: "none", hand: null, lit: -1, dots: 0, cells: 0, step: -1 };
+    this.mountFooter();
   }
   /** The reason sits in the left column, under the tempo, so the wheel and the strip stay whole. */
   whyHolder() { return this.$(".tempo"); }
@@ -1120,6 +1201,7 @@ const PULSE_BASE = 0.02, PULSE_ENERGY = 0.04;   // the aura grows on a beat by 2
 const SETTLE_MS = 300;                            // and settles in 300 ms
 const BREATH_MS = 6000, BREATH = 0.02;            // without a beat: a slow breath, 6 s, ±2 %
 const AURA_HALF = 180;                            // the aura's 360 px slot, centred on the trace's end
+const TF_TRACE = { top: 64, height: 440 };          // the trace's slot above the track footer (CSS .mood.tf .trace)
 
 /** Boomy notes (SPEC-088 §3, Amendment 1): the bass note the room holds now, from the feed's bass
  * frames (lib/boomy.js LiveBoomy), and what has boomed in this track. Left the note now, how far it
@@ -1137,6 +1219,7 @@ export class BoomyView extends View {
     this.drawn = { spokes: 0, booms: 0, rows: 0, gridAt: -Infinity, gridKey: null };
     this.shown = null;           // the wheel's eased levels
     this.playing = false;
+    this.mountFooter();
   }
   whyHolder() { return this.$(".head"); }
   _set(q, text) { const e = this.$(q); if (e.textContent !== text) e.textContent = text; }
@@ -1481,6 +1564,7 @@ export class MoodView extends View {
     this.e = 0.5; this.position = null; this.traceKey = null;
     // what the last frame set and how often the trace was drawn, for the tests
     this.drawn = { scale: 1, traces: 0 };
+    this.mountFooter();
   }
   /** The reason sits in the left column, under the figures; the trace and the aura dim. */
   whyHolder() { return this.$(".feel"); }
@@ -1526,7 +1610,9 @@ export class MoodView extends View {
     const grad = this.$(".trace linearGradient");
     if (xy.length) { grad.setAttribute("x1", String(xy[0].x)); grad.setAttribute("x2", String(Math.max(xy[xy.length - 1].x, xy[0].x + 1))); }
     const c = auraCentre(xy, energy), aura = this.$(".aura"), half = AURA_HALF;
-    aura.style.left = `${this.s(c.x - half)}px`; aura.style.top = `${this.s(c.y - half)}px`;
+    // with the track footer the trace's slot is y 64-504 (SPEC-092 §6): the aura rides the line there
+    const y = this.tfoot ? TF_TRACE.top + ((c.y - SLOT.top) * TF_TRACE.height) / SLOT.height : c.y;
+    aura.style.left = `${this.s(c.x - half)}px`; aura.style.top = `${this.s(y - half)}px`;
     this.drawn.traces += 1;
   }
   /** The aura's scale at performance time `now`. */
