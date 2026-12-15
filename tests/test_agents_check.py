@@ -131,6 +131,15 @@ def test_the_repository_passes():
     assert ac.check_all(REPO) == []
 
 
+def test_audit_home_available_to_both_agents():
+    src = REPO / ".ai/skills/audit-home/SKILL.md"
+    assert src.is_file()
+    for client in (".agents", ".claude"):
+        link = REPO / client / "skills/audit-home"
+        assert link.is_symlink()
+        assert (link / "SKILL.md").samefile(src)
+
+
 def test_cli_exit_codes(home):
     script = REPO / "tools" / "install_skills.py"
     ok = subprocess.run([sys.executable, script, "--check", "--root", home], capture_output=True, text=True)
