@@ -24,7 +24,6 @@ import { axis, curveRuns, easeCurve, modelFit, trustShare, compareHeadline, EASE
 import { bandWidths, fingerprintLevels, mosaicLayout, FP_COLS, FP_ROWS, FP_GROUPS } from "./lib/evening.js";
 import { footerModel, trackLine, fillTrackLine, progressBar, fillProgress, positionAt, clockOf } from "./lib/footer.js";
 import { bandLanes, curveBars, laneBars } from "./lib/track-curve.js";
-import { LiveEdge } from "./lib/key-curve.js";
 import { keyRuns, nowFacts, timeAxis, trackStart, trackTop, levelOf, trackRange, balance, isMusic, cellAt, trackKey, columnKey, realLoudness } from "./lib/landscape.js";
 import { GROUPS, ramp, rampAt, cellColour, keyColour, chordColour, clearKey, oklchRgb } from "./lib/key-colour.js";
 import { hoursMinutes } from "./lib/today.js";
@@ -1105,10 +1104,7 @@ export class SpectrumView extends RhythmView {
     const cfg = deck._cfg ?? {};
     // spectrum_curve: none keeps Amendment 7's grid; so does a screen without live-sound's landscape
     const want = cfg.spectrum_curve;
-    // Amendment 14: the key curve (Track landscape's mosaic, its live edge, the wheel in the key's colours) is
-    // the default; the lanes (A9-A13), the bars (A8) and the line (B) stay options
-    this.curve = !cfg.landscape_sensor || want === "none" ? null : ["line", "bars", "bands"].includes(want) ? want : "key";
-    this.edge = new LiveEdge();
+    this.curve = !cfg.landscape_sensor || want === "none" ? null : want === "line" || want === "bars" ? want : "bands";
     this.player = null; this.ls = null; this.art = "";
     if (this.curve) {
       this.el.classList.add("curve", `curve-${this.curve}`);
@@ -1178,7 +1174,7 @@ export class SpectrumView extends RhythmView {
     const px = Math.max(0, Math.min(cw, ax.x(m.nowMs)));
     const accent = this.orange ?? col("--tint"), bands = this.bands ?? ["#c8560a", "#23864a", "#2a64b0"];
     // the rest of the track: a faint base line
-    if (this.curve !== "bands" && this.curve !== "key") { x.globalAlpha = 0.3; x.fillStyle = col("--ink3"); x.fillRect(px, foot - s(3), cw - px, s(3)); }
+    if (this.curve !== "bands") { x.globalAlpha = 0.3; x.fillStyle = col("--ink3"); x.fillRect(px, foot - s(3), cw - px, s(3)); }
     const yOf = (h) => foot - h * ch;
     // without a duration the axis is the last 6 minutes: older columns are off it
     const bars = m.bars.filter((b) => b.t1 > ax.t0);
@@ -1190,8 +1186,6 @@ export class SpectrumView extends RhythmView {
         x.fillStyle = b.group === null ? col("--ink3") : bands[b.group];
         x.fillRect(x0, yOf(b.h), Math.max(1, x1 - x0 - s(1)), b.h * ch);
       }
-    } else if (this.curve === "key") {
-      this._drawKeyCurve(x, m, ax, px, top, ch, cw, col, font);
     } else if (this.curve === "bands") {
       // treble on top, bass at the foot; middle and treble a line on its own scale with a faint fill under it
       // Amendment 13 (the owner: "the bass as bars, not as a line"): the bass lane is one bar per column
@@ -1253,7 +1247,7 @@ export class SpectrumView extends RhythmView {
     // the present: the accent line with a dot where the curve is now, the elapsed time under it
     const tip = bars.length ? yOf(bars[bars.length - 1].h) : foot;
     x.globalAlpha = 1; x.fillStyle = accent; x.fillRect(px - s(1.5), top - s(8), s(3), ch + s(12));
-    if (this.curve !== "bands" && this.curve !== "key") { x.beginPath(); x.arc(px, tip, s(8), 0, Math.PI * 2); x.fill(); }
+    if (this.curve !== "bands") { x.beginPath(); x.arc(px, tip, s(8), 0, Math.PI * 2); x.fill(); }
     x.font = `${s(28)}px ${font}`; x.textBaseline = "top";
     const ty = foot + s(26);
     // the elapsed time under the present, kept clear of the total at the right (they met near the end)
@@ -1274,101 +1268,11 @@ export class SpectrumView extends RhythmView {
       x.fillText(m.reason === "late" ? this.t("card.views.spectrum.curve_late") : this.t("card.views.spectrum.curve_none"), 0, foot - s(16));
     }
   }
-  /** Amendment 14: the key curve. On top the key strip (the local key's colour) with the key's name where it
-   * changes (the key now always named), the chords under it; under them Track landscape's mosaic, each
-   * column in its local key's family, the light by level; at the present line the live edge, the column
-   * being formed, from the wheel's frames. The strips and the mosaic are kept in a layer redrawn when the
-   * landscape or the axis changes; the edge is drawn on every frame. */
-  _drawKeyCurve(x, m, ax, px, top, ch, cw, col, font) {
-    const s = this.s, L = this.ls?.L ?? null, cols = (this.ls?.state?.cols ?? []).filter((i) => L && L.ends[i] > ax.t0);
-    this.drawn = { ...this.drawn, edge: false };
-    if (!L) return;
-    const tk = trackKey(L, cols), keyAt = (i) => columnKey(L, i, tk);
-    const LAB = top + s(20), KEY_Y = top + s(30), KEY_H = s(8), CH_Y = KEY_Y + KEY_H + s(4), CH_H = s(5), BODY = CH_Y + CH_H + s(10);
-    const foot = top + ch, bh = foot - BODY, groups = L.groups;
-    const changes = groups.reduce((n, g, b) => n + (b > 0 && g !== groups[b - 1] ? 1 : 0), 0);
-    const rowH = (bh - changes * s(2)) / groups.length, rowY = [];
-    { let y = foot; groups.forEach((g, b) => { if (b > 0 && g !== groups[b - 1]) y -= s(2); y -= rowH; rowY.push(y); }); }
-    const top30 = trackTop(L, cols);
-    const span = (i) => { const a = Math.max(0, ax.x(L.ends[i] - L.columnS * 1000)), b = Math.min(cw, ax.x(L.ends[i])); return b > a ? [a, b] : null; };
-    const W = x.canvas.width, H = x.canvas.height;
-    const layerKey = `${L.until}|${L.n}|${cols.length}|${m.startMs}|${m.durationS}|${W}|${H}|${m.durationS ? "" : Math.floor(m.nowMs / 1000)}`;
-    if (layerKey !== this.keyLayerKey) {
-      this.keyLayerKey = layerKey;
-      const c = this.keyLayer ?? (globalThis.OffscreenCanvas ? new OffscreenCanvas(W, H) : document.createElement("canvas"));
-      if (c.width !== W) c.width = W; if (c.height !== H) c.height = H;
-      this.keyLayer = c;
-      const y = c.getContext?.("2d");
-      if (y) {
-        y.clearRect(0, 0, W, H);
-        // the key strip and its names, the chord strip
-        const shown = { ...L, key: L.key.map((_, i) => keyAt(i)) }, labels = [];
-        for (const run of keyRuns(shown, cols)) {
-          const a = span(run.from), b = span(run.to); if (!a || !b) continue;
-          y.globalAlpha = run.key ? 1 : 0.5; y.fillStyle = keyColour(run.key); y.fillRect(a[0], KEY_Y, b[1] - a[0], KEY_H);
-          if (run.key) {
-            const names = this.t(`card.views.track_landscape.tonic.${run.key.mode}`).split(" ");
-            labels.push([a[0], this.t(`card.views.track_landscape.${run.key.mode}`, { tonic: names[run.key.tonic] ?? "?" })]);
-          }
-        }
-        // the key now is always named; an earlier name it would run into is left out
-        y.globalAlpha = 1; y.fillStyle = col("--ink2"); y.font = `${s(26)}px ${font}`; y.textAlign = "left"; y.textBaseline = "alphabetic";
-        let right = Infinity;
-        for (let j = labels.length - 1; j >= 0; j--) {
-          const [lx, name] = labels[j], w = y.measureText(name).width;
-          if (lx + w + s(16) > right) continue;
-          y.fillText(name, lx, LAB); right = lx;
-        }
-        for (const i of cols) { const ch2 = L.chord[i], sp = span(i); if (!ch2 || !sp) continue; y.fillStyle = chordColour(ch2); y.fillRect(sp[0], CH_Y, sp[1] - sp[0] - s(1), CH_H); }
-        // the mosaic on its ground (A12: ink at 20 %, which the screen's tone curve keeps above black)
-        y.globalAlpha = 0.2; y.fillStyle = col("--ink"); y.fillRect(0, BODY, cw, bh); y.globalAlpha = 1;
-        for (const i of cols) {
-          if (!isMusic(L, i)) continue; const sp = span(i); if (!sp) continue;
-          const k = keyAt(i), fam = { bass: ramp(k, "bass"), middle: ramp(k, "middle"), treble: ramp(k, "treble") };
-          for (let b = 0; b < L.bandsHz.length; b++) {
-            const u = cellAt(L, i, b); if (!u) continue;
-            const [r, g, bl] = rampAt(fam[groups[b]], levelOf(u, top30));
-            y.fillStyle = `rgb(${r},${g},${bl})`; y.fillRect(sp[0], rowY[b], sp[1] - sp[0] - s(0.6), rowH - s(0.6));
-          }
-        }
-      }
-    }
-    if (this.keyLayer?.getContext) x.drawImage(this.keyLayer, 0, 0);
-    // the live edge: from the last published column to the present line (at least 6 px), in the key now
-    const cells = this.edge.cells(L, performance.now(), m.nowMs);
-    const last = cols.length ? L.ends[cols[cols.length - 1]] : m.startMs;
-    if (!cells || top30 === null || !Number.isFinite(last)) return;
-    const x1 = px, x0 = Math.max(0, Math.min(ax.x(last), px - s(6)));
-    if (x1 - x0 < 1) return;
-    const k = this._keyNow(), fam = { bass: ramp(k, "bass"), middle: ramp(k, "middle"), treble: ramp(k, "treble") };
-    for (let b = 0; b < groups.length && b < cells.length; b++) {
-      if (!cells[b]) continue;
-      const [r, g, bl] = rampAt(fam[groups[b]], levelOf(cells[b], top30));
-      x.fillStyle = `rgb(${r},${g},${bl})`; x.fillRect(x0, rowY[b], x1 - x0, rowH - s(0.6));
-    }
-    this.drawn = { ...this.drawn, edge: true };
-  }
   /** Too quiet to draw: the board's LAeq under 35 dB for 3 s (unknown: not quiet). */
   quiet(now = performance.now()) { return this.quietWatch.quiet(now); }
   /** Rhythm's wheel replaced: the spectrogram, the ticks and the hand. */
-  /** Amendment 14: the key now, the strip's right end (its local key, else the track's when clear); null
-   * when unclear or without the landscape. */
-  _keyNow() {
-    const L = this.ls?.L ?? null, cols = this.ls?.state?.cols ?? [];
-    if (!L || !cols.length) return null;
-    const tk = trackKey(L, cols);
-    return columnKey(L, cols[cols.length - 1], tk);
-  }
   _draw(state, dots, hand, lit) {
     const feed = this.deck._feed, now = this.now ?? performance.now(), r = this.r;
-    // Amendment 14: the wheel and the accent in the key's family (bass deep, middle the key's own colour,
-    // treble pale); an unclear key keeps Rhythm's band colours rather than three greys on a live picture
-    const key = this.curve === "key" ? this._keyNow() : null;
-    if (clearKey(key)) {
-      this.bands = [cellColour(key, "bass", 1), cellColour(key, "middle", 0.85), cellColour(key, "treble", 0.7)];
-      this.orange = keyColour(key);
-    }
-    this.drawn = { ...this.drawn, key: clearKey(key) ? { tonic: key.tonic, mode: key.mode } : null };
     const locked = state !== "none" && trusted(r) && timed(r);
     const turnMs = locked ? BEATS * r.periodMs : FREE_TURN_MS;
     const phaseOf = locked ? (t) => barPhase(r, t) : freePhase;
@@ -1381,14 +1285,12 @@ export class SpectrumView extends RhythmView {
     const room = this.deck._liveChoice?.()?.room ?? null, source = room ? "room" : "board";
     if (source !== this.source) { if (this.source) { this.bars.reset(); this.ring.rescale(); } this.source = source; }
     if (room) {
-      if (this.curve === "key") this.edge.feed(room, true, now);
       if (this.wheel === "bars") this.bars.feed(room, now);
       else if (this.ring.feed("room", room, now, phaseOf, turnMs)) this.fresh = true;
     }
     if (this.board) {
       let f = null; try { f = feed.latest(this.board, 1); } catch { f = null; }
       if (f) this.boardLiveAt = now;
-      if (!room && f && this.curve === "key") this.edge.feed(f, false, now);
       if (room) { /* the board keeps the fallback and the quiet test; the bars and the number are the room's */ }
       else if (f && this.wheel === "bars") this.bars.feed(f, now);
       else if (f && this.ring.feed(this.board, f, now, phaseOf, turnMs)) this.fresh = true;
