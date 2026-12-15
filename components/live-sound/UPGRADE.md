@@ -10,6 +10,10 @@
   and its `band_offsets`) at start and every 5 minutes. The analysis then publishes type 17 (the room's
   calibrated bands) on the relay; a client that does not know it ignores it. The offsets are kept in
   `room_offsets.json` in the service's state directory.
+- **Fix (2026-12-15):** the calibration push finds each board's offset sensor through its `spectrum`
+  attribute (audio-sensor's offset sensors are template sensors without a device). The first version
+  stopped with "Must provide a device or entity ID" and the room stayed `no_offsets`. Render again; the
+  inputs do not change.
 - **The boards in `boards:` must be calibrated** (audio-sensor's SPEC-080 offset): a board without
   an offset sensor stays out of the room source; with none, no type 17 is sent and the screens keep
   their board.
