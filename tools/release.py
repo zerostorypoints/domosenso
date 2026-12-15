@@ -106,6 +106,13 @@ def verify_ci(catalog: Path, head: str, requirements: dict | None = None) -> Non
         requirements = github_json(catalog, f"repos/{repo}/branches/main/protection/required_status_checks")
     if not isinstance(requirements, dict) or not requirements.get("checks"):
         raise ReleaseError("CI required checks unavailable: run the full local gate instead")
+    # Required jobs can pass after scoped checks. Require the additional full-run
+    # result for this exact tree even when the workflow supplied the protection list.
+    tree = git(catalog, "rev-parse", f"{head}^{{tree}}")
+    if tree.returncode or not re.fullmatch("[0-9a-f]{40}", tree.stdout.strip()):
+        raise ReleaseError("CI cannot identify the release tree")
+    proof = {"context": f"full-catalog-{tree.stdout.strip()}", "app_id": 15368}
+    requirements = {"checks": [*requirements["checks"], proof]}
     pages = github_json(catalog, f"repos/{repo}/commits/{head}/check-runs?filter=all&per_page=100", paginate=True)
     if not isinstance(pages, list) or not all(isinstance(page, dict) and isinstance(page.get("check_runs"), list) for page in pages):
         raise ReleaseError("CI check response is malformed")

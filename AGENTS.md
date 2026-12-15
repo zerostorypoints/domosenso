@@ -153,7 +153,8 @@ Docker for `ha-check`. Every tool, the `domosenso` command's subcommands and the
 [docs/COMMANDS.md](docs/COMMANDS.md).
 
 ```bash
-tools/check-all.sh                              # everything; before every commit
+python3 tools/ci_scope.py                       # required before committing, same selection as CI
+tools/check-all.sh                              # full diagnostics and release gate
 uv run pytest -q -n auto                        # the tools, the catalog's data, the privacy scan
 npm test                                        # every card
 uv run tools/catalog_check.py --strict          # manifests, artifact paths, translations, devices, scenes
@@ -182,10 +183,16 @@ tested**, which is not runtime evidence. When to run it and how:
 
 ## Validation
 
+Codex and Claude Code follow [Choosing checks](docs/CHECKS.md). Fetch origin/main and run
+`python3 tools/ci_scope.py` before committing. Record the scope and any omitted checks in the PR.
+A partial result is valid only for that change. Use the full suite when the base is uncertain,
+the impact exceeds the selected scope, or the user asks whether the entire catalog is green.
+Keep all required staging, demo and review evidence.
+
 `tools/check-all.sh` runs every check, keeps going after a failure, prints `ok   <step>` or
 `FAIL <step>` per step and ends with `all checks passed` (exit 0) or `failed: <step>` lines (exit
 1). It flashes nothing and uses only the generated, isolated demo Home Assistant. pytest runs on every
-CPU and the Docker steps `CHECK_JOBS` at a time (default 4). Run it before every commit; the
+CPU and the Docker steps `CHECK_JOBS` at a time (default 4). The
 skill `check` explains how to read it. Card tests do no layout: [screen changes](docs/HOME_STAGING.md#screen-changes).
 
 Steps: `agents_check`, `pytest`, `npm test`, `catalog_check --strict`, `ha-check <id>`,

@@ -16,7 +16,7 @@
 <!-- Commands and actual results; regression failing before/passing after where applicable.
      Distinguish partial checks, full CI, running HA, browser and physical-device evidence. -->
 
-- Full catalog checks:
+- Selected scope, results and omitted checks (state whether the full catalog ran):
 - Demo decision (`skip` / `run`) and concrete reason:
 - If running: `run-demo` label, scenario, tested revision and result/evidence:
 - Applicable staging scenarios (first install, upgrade, restart, reconnect):
