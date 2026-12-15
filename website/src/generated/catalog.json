@@ -3,9 +3,9 @@
   "components": [
     {
       "id": "audio-sensor",
-      "version": "0.7.0",
-      "sourceTag": "audio-sensor/0.7.0",
-      "sourceCommit": "e8c6177c14764a8175668f910da037e2ea237cc3",
+      "version": "0.8.0",
+      "sourceTag": "audio-sensor/0.8.0",
+      "sourceCommit": "cbaf7298a9f66c3a34810ad5b01b12aff1a1a983",
       "summary": "Room sound level and third-octave spectrum on Atom EchoS3R or ESP32-S3 with IM73D122",
       "requirements": [
         {
@@ -68,12 +68,12 @@
       "inputs": [
         {
           "name": "sensors",
-          "type": "list[{room: slug, area: area_name, label?: str, music: bool, id_prefix: slug, name: str, friendly_name: str, mic_gain: str, board?: enum, oled?: bool, entities: map, online?: entity_id, strip?: map}]",
+          "type": "list[{room: slug, area: area_name, label?: str, music: bool, id_prefix: slug, name: str, friendly_name: str, mic_gain: str, board?: enum, oled?: bool, live_gateway?: mac, entities: map, online?: entity_id, strip?: map}]",
           "required": true
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/e8c6177c14764a8175668f910da037e2ea237cc3/components/audio-sensor",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/e8c6177c14764a8175668f910da037e2ea237cc3/components/audio-sensor/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/cbaf7298a9f66c3a34810ad5b01b12aff1a1a983/components/audio-sensor",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/cbaf7298a9f66c3a34810ad5b01b12aff1a1a983/components/audio-sensor/UPGRADE.md"
     },
     {
       "id": "awnings",
@@ -988,9 +988,9 @@
     },
     {
       "id": "media-screen",
-      "version": "0.5.0",
-      "sourceTag": "media-screen/0.5.0",
-      "sourceCommit": "63575c7271eb42c04685070c3084296416f8c25b",
+      "version": "0.6.0",
+      "sourceTag": "media-screen/0.6.0",
+      "sourceCommit": "67845c9ec921338c78975a338adf94faf2b27e25",
       "summary": "Now playing for a screen across the room, calm, coloured by the cover, with the room's sound",
       "requirements": [],
       "integrations": [
@@ -1180,6 +1180,16 @@
           "required": false
         },
         {
+          "name": "live_feed",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "display_lag_ms",
+          "type": "int",
+          "required": false
+        },
+        {
           "name": "source_colours",
           "type": "map[string, string]",
           "required": false
@@ -1203,10 +1213,30 @@
           "name": "text_tint",
           "type": "cover | neutral",
           "required": false
+        },
+        {
+          "name": "mood_views",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "energy_sensor",
+          "type": "entity_id",
+          "required": false
+        },
+        {
+          "name": "evening_strip",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "boomy_sensor",
+          "type": "entity_id",
+          "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/63575c7271eb42c04685070c3084296416f8c25b/components/media-screen",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/63575c7271eb42c04685070c3084296416f8c25b/components/media-screen/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/67845c9ec921338c78975a338adf94faf2b27e25/components/media-screen",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/67845c9ec921338c78975a338adf94faf2b27e25/components/media-screen/UPGRADE.md"
     },
     {
       "id": "music-bar",

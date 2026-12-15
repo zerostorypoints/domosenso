@@ -335,8 +335,9 @@ For printable parts, enclosures or mounts, follow [3D-print setup](docs/3D_PRINT
 
 Each agent lists the skills with their descriptions at session start; read a skill before the work
 it names:
-`add-component`, `check`, `check-home-upgrades`, `domosenso-website-audit`, `floorplan-from-image`,
-`new-component`, `new-integration`, `onboard-home`, `preview-pr`, `render-and-stage`, `review-
+`add-component`, `audit-home`, `check`, `check-home-upgrades`, `domosenso-website-audit`,
+`floorplan-from-image`, `new-component`, `new-integration`, `onboard-home`, `preview-pr`,
+`render-and-stage`, `review-
 issue`, `set-up-areas`, `set-up-ramka-ng`, `stage-home-update`, `triage-issues`, `write-component-
 spec`, `write-issue`.
 

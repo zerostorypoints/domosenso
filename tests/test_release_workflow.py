@@ -45,12 +45,21 @@ def test_required_checks_answer_the_merge_queue():
 
 
 def test_release_has_only_the_permissions_it_uses():
-    assert workflow("release.yml")["permissions"] == {"contents": "write", "pull-requests": "write", "actions": "write"}
+    assert workflow("release.yml")["permissions"] == {
+        "contents": "write", "pull-requests": "write", "actions": "write", "checks": "read"}
 
 
-def test_release_tags_with_the_full_gate_and_never_forces():
-    text = "\n".join(scripts(workflow("release.yml")))
-    assert 'uv run tools/release.py "$id"' in text and "--skip-checks" not in text.replace("not --skip-checks", "")
+def test_release_tags_on_the_commits_ci_result_and_never_forces():
+    data = workflow("release.yml")
+    text = "\n".join(scripts(data))
+    # The commit's own checks are the gate; the 20-minute local gate runs only without them.
+    fast = text.index('uv run tools/release.py "$id" --skip-checks $required')
+    full = text.index('uv run tools/release.py "$id"; then echo "::error::release.py refused $tag"')
+    assert fast < full
+    # The checks it names are main's required ones: the jobs the merge queue waits for, by GitHub Actions.
+    required = dict(item.split("=") for item in data["jobs"]["release"]["env"]["REQUIRED_CHECKS"].split())
+    assert required == {"framework": "15368", "website": "15368"}
+    assert "framework" in workflow("check.yml")["jobs"] and "website" in workflow("website.yml")["jobs"]
     assert 'git push origin "refs/tags/$tag"' in text
     assert 'uv run tools/publish_release.py "$id" --no-export' in text
     assert "gh workflow run release-reminder.yml" in text
