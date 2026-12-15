@@ -69,7 +69,7 @@ def test_boomy_notes_sensor(tmp_path):
     assert s["unique_id"] == "live_sound_boomy_notes" and s["icon"] == "mdi:music-clef-bass"
     assert "state_class" not in s and "unit_of_measurement" not in s
     assert s["json_attributes_path"] == "$.boomy"
-    assert s["json_attributes"] == ["state", "board", "top", "evening", "week", "needed_minutes"]
+    assert s["json_attributes"] == ["state", "board", "source", "top", "evening", "week", "needed_minutes"]
     value = lambda js: jinja2.Environment().from_string(s["value_template"]).render(value_json=js).strip()
     assert value({"boomy": {"state": "ready", "top": {"note": "G1", "db": 6.1}}}) == "G1"
     assert value({"boomy": {"state": "listening", "top": None}}) == "None"

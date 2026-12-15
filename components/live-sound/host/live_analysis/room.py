@@ -20,7 +20,7 @@ from collections import deque
 
 import numpy as np
 
-from .feed import Message, bands_dbfs
+from .feed import Message, bands_dbfs, levels
 
 TYPE = 17
 BODY = 40
@@ -34,24 +34,29 @@ FLOOR_REFRESH_S = 10.0
 FLOOR_PERCENTILE = 2.0
 FLOOR_MIN_SAMPLES = 30           # under this, no floor yet: nothing is left out
 FLOOR_MARGIN_DB = 3.0
-LEVEL_S = 10.0                   # the room level for Home Assistant: the last 10 s, A-weighted
+LEVEL_S = 10.0                   # the room level for Home Assistant: the energy mean of the last 10 s
 HOP_S = 2048 / 48000             # one type 1 per hop; frames without the shared clock bucket by arrival
 # IEC 61672 A-weighting at the 31 third-octave centres, 20 Hz to 20 kHz
 A_WEIGHT = np.array([-50.5, -44.7, -39.4, -34.6, -30.2, -26.2, -22.5, -19.1, -16.1, -13.4, -10.9, -8.6, -6.6,
                      -4.8, -3.2, -1.9, -0.8, 0.0, 0.6, 1.0, 1.2, 1.3, 1.2, 1.0, 0.5, -0.1, -1.1, -2.5, -4.3,
                      -6.6, -9.3])
 MODES = ("mean_db", "power")
+LAEQ_NONE = 0xFFFF
+CREST_FRESH_S = 3.0              # a board's type 4 crest counts this long (type 4 comes once a second)
 
 
-def encode(seq: int, grid: int, clock: bool, spl: np.ndarray, floor: np.ndarray, boards: int) -> bytes:
-    """Header v1 (SPEC-084) + 40 bytes: 31 × round(dB SPL × 2) (255 none), floor bitmask u32, boards."""
+def encode(seq: int, grid: int, clock: bool, spl: np.ndarray, floor: np.ndarray, boards: int,
+           laeq: "float | None" = None) -> bytes:
+    """Header v1 (SPEC-084) + 40 bytes: 31 × round(dB SPL × 2) (255 none), floor bitmask u32, boards,
+    the room's LAeq × 10 u16 (0xFFFF none; Amendment 1), 2 reserved."""
     header = b"DS" + struct.pack("<BBBHqI", 1, TYPE, 1 if clock else 0, seq & 0xFFFF, grid, 0)
     bands = bytes(NONE if not math.isfinite(v) else max(0, min(254, round(v * 2))) for v in spl)
     mask = 0
     for i, f in enumerate(floor):
         if f:
             mask |= 1 << i
-    return header + bands + struct.pack("<IB4x", mask, max(0, min(255, boards)))
+    la = LAEQ_NONE if laeq is None or not math.isfinite(laeq) else max(0, min(LAEQ_NONE - 1, round(laeq * 10)))
+    return header + bands + struct.pack("<IBH2x", mask, max(0, min(255, boards)), la)
 
 
 def decode(body: bytes) -> "dict | None":
@@ -59,7 +64,9 @@ def decode(body: bytes) -> "dict | None":
         return None
     spl = [math.nan if b == NONE else b / 2 for b in body[:BANDS]]
     mask, boards = struct.unpack_from("<IB", body, BANDS)
-    return {"spl": spl, "floor": [bool(mask >> i & 1) for i in range(BANDS)], "boards": boards}
+    la = struct.unpack_from("<H", body, 36)[0] if len(body) >= 38 else LAEQ_NONE
+    return {"spl": spl, "floor": [bool(mask >> i & 1) for i in range(BANDS)], "boards": boards,
+            "laeq": None if la == LAEQ_NONE else la / 10}
 
 
 class _Board:
@@ -69,6 +76,7 @@ class _Board:
         self.sampled_s = -math.inf
         self.floor: "np.ndarray | None" = None
         self.floor_s = -math.inf
+        self.crest: "tuple[float, float] | None" = None   # (time, crest dB) from type 4
 
 
 class Room:
@@ -110,7 +118,14 @@ class Room:
 
     # -- input ---------------------------------------------------------------------------------
     def on_message(self, msg: Message, now_s: float) -> "list[bytes]":
-        if msg.type != 1 or msg.mac.startswith("02:"):
+        if msg.mac.startswith("02:"):
+            return []
+        if msg.type == 4:
+            lv = levels(msg.body)
+            if lv and lv["crest"] is not None and msg.mac in self.offsets:
+                self.boards.setdefault(msg.mac, _Board()).crest = (now_s, lv["crest"])
+            return []
+        if msg.type != 1:
             return []
         cal = self.offsets.get(msg.mac)
         if cal is None:
@@ -176,6 +191,16 @@ class Room:
         spl = np.where(tot > 0, spl, np.nan)
         return spl, floor
 
+    def level_power(self, frames: "dict[str, np.ndarray]") -> float:
+        """The energy mean over the boards of each board's A-weighted power (all bands with a value)."""
+        per = [np.nansum(10 ** ((v + A_WEIGHT) / 10)) for v in frames.values() if np.isfinite(v).any()]
+        return float(np.mean(per)) if per else 0.0
+
+    def crest(self, now_s: float) -> "float | None":
+        """The median of the fresh boards' crest factors (type 4): a property of the music."""
+        c = [b.crest[1] for b in self.boards.values() if b.crest and now_s - b.crest[0] <= CREST_FRESH_S]
+        return round(float(np.median(c)), 1) if c else None
+
     def _send(self, key: int, now_s: float) -> "list[bytes]":
         step = self.pending.pop(key, None)
         if step is None or not step["frames"]:
@@ -186,8 +211,11 @@ class Room:
         spl, floor = self.combine(step["frames"])
         n = len(step["frames"])
         self.seq += 1
-        frame = encode(self.seq, key if step["clock"] else -1, step["clock"], spl, floor, n)
-        p = np.where(np.isfinite(spl) & ~floor, 10 ** ((spl + A_WEIGHT) / 10), 0.0).sum()
+        # Amendment 1: the level is the energy mean over the boards of each board's A-weighted level
+        # (ISO 3382-2's spatial average); the bands' shape stays the dB mean
+        p = self.level_power(step["frames"])
+        laeq = 10 * math.log10(p) if p > 0 else None
+        frame = encode(self.seq, key if step["clock"] else -1, step["clock"], spl, floor, n, laeq)
         self.levels.append((now_s, p))
         while self.levels and now_s - self.levels[0][0] > LEVEL_S:
             self.levels.popleft()
@@ -204,6 +232,7 @@ class Room:
         return {"state": "live" if live else ("no_offsets" if not self.offsets else "none"), "mode": self.mode,
                 "level_db": level, "boards": (self.last or {}).get("boards", []) if live else [],
                 "floor_bands": (self.last or {}).get("floor") if live else None,
+                "crest": self.crest(now_s) if live else None,
                 "calibrated": sorted(self.offsets)}
 
     def _path(self) -> "str | None":

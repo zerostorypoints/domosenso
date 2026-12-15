@@ -188,3 +188,40 @@ def test_days_older_than_a_week_are_dropped():
     clock.t += 8 * 86400
     m.tick(clock.t)
     assert all(a.seconds == 0 for a in m.boards[MAC].days.values()) or not m.boards[MAC].days
+
+
+def test_the_room_is_the_median_of_the_boards():
+    """SPEC-093 Amendment 1: three boards; G1 booms at two of them, D2 (73.4 Hz) only at the third.
+    The room's note is G1: one board at a mode is that position's, not the room's."""
+    import dataclasses
+    clock = Clock(DAY0)
+    tempo = FakeTempo()
+    macs = [MAC, "aa:bb:cc:00:00:02", "aa:bb:cc:00:00:03"]
+    tempo.boards = {m: object() for m in macs}
+    m = BoomyNotes(tempo, wall=clock)
+    rng = np.random.default_rng(3)
+    for _ in range(30):
+        k = int(rng.integers(28, 40))
+        tempo.on = True
+        for _ in range(90):
+            clock.t += 1
+            for mac, hz in zip(macs, (49.0, 49.0, 73.4)):
+                msg = type2(spectrum(rng, k, 6.0, hz))
+                m.on_message(dataclasses.replace(msg, mac=mac), clock.t)
+        tempo.on = False
+        for _ in range(6):
+            clock.t += 1
+            for mac in macs:
+                m.on_message(dataclasses.replace(type2(spectrum(rng, k, -30) - 40), mac=mac), clock.t)
+    r = m.results(clock.t)
+    assert r["source"] == "room" and r["board"] == MAC and r["boards"] == sorted(macs)
+    assert r["top"]["note"] == "G1"
+    assert "D2" not in [n["note"] for n in r["evening"]["notes"]]
+    assert m.board_results(macs[2])["evening"]["notes"][0]["note"] == "D2"   # that position's own
+
+
+def test_one_board_is_that_board():
+    clock = Clock(DAY0)
+    m = BoomyNotes(FakeTempo(), wall=clock)
+    evening(m, clock, np.random.default_rng(1), tracks=30)
+    assert m.results(clock.t)["source"] == "board"

@@ -30,6 +30,10 @@ def _unit(x: float) -> float:
     return max(0.0, min(1.0, x))
 
 
+ROOM = "room"                 # the room source's centroids (SPEC-093 Amendment 1)
+ROOM_STALE_S = 1.0
+
+
 class EnergyMeter:
     """Feed it the same /live messages as the tempo tracker, after it; read `results(now_s)`."""
 
@@ -86,13 +90,25 @@ class EnergyMeter:
         while d and now_s - d[0][0] > WINDOW_S:
             d.popleft()
 
+    def on_room(self, spl, floor, now_s: float) -> None:
+        """A room step (SPEC-093 Amendment 1): its calibrated bands give the brightness, the room's
+        balance rather than one position's; bands at the microphones' floor count nothing."""
+        db = np.asarray(spl, dtype=float)
+        keep = np.isfinite(db) & ~np.asarray(floor, dtype=bool)
+        value = self._centroid(np.nan_to_num(db), keep)
+        if value is not None:
+            self._push(self.centroid, ROOM, now_s, value)
+
     @staticmethod
     def _brightness_of(body: bytes) -> "float | None":
         """One frame's centroid, power-weighted on a log-frequency scale, 60 Hz → 0, 1 kHz → 1."""
         db = np.array(bands_dbfs(body))
         if len(db) < 31:
             return None
-        keep = np.array(list(body[:31])) < BAND_BELOW
+        return EnergyMeter._centroid(db, np.array(list(body[:31])) < BAND_BELOW)
+
+    @staticmethod
+    def _centroid(db: np.ndarray, keep: np.ndarray) -> "float | None":
         if not keep.any():
             return None
         power = np.where(keep, 10 ** (db / 10), 0.0)
@@ -101,10 +117,13 @@ class EnergyMeter:
         return _unit((centre - lo) / (hi - lo))
 
     def _measures(self, mac: str, now_s: float) -> "tuple[float, float, float]":
-        """(loudness, activity, brightness) of the chosen board over the last 10 s, each 0–1."""
+        """(loudness, activity, brightness) over the last 10 s, each 0–1: the chosen board's loudness
+        and activity, the room's brightness while the room source is live."""
         over = [v for _, v in self.over.get(mac, ())]
         loudness = _unit((float(np.mean(over)) - LOUD_LO_DB) / (LOUD_HI_DB - LOUD_LO_DB)) if over else 0.0
-        bright = [v for _, v in self.centroid.get(mac, ())]
+        room = self.centroid.get(ROOM)
+        live = room and now_s - room[-1][0] <= ROOM_STALE_S
+        bright = [v for _, v in (room if live else self.centroid.get(mac, ()))]
         brightness = float(np.mean(bright)) if bright else 0.5
         o = self.tempo.boards[mac].onset.window(int(WINDOW_S * RATE))
         activity = 0.0

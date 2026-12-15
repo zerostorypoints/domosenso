@@ -224,8 +224,42 @@ class BoomyNotes:
     # -- results -----------------------------------------------------------------------------
     def board_results(self, mac: str) -> dict:
         b = self.boards[mac]
+        self._prune(b, self.wall())
+        return self._results_of(b)
+
+    def room_bass(self) -> "BoardBass | None":
+        """SPEC-093 Amendment 1: the room's bass from every board that sends type 2, per note the
+        median of the boards' levelled means (a note that booms at most positions is the room's; one
+        board at a mode is that position's). Each stretch (the evening, each day) takes the boards
+        that have it; minutes and tracks are their medians. None with fewer than 2 boards."""
+        if len(self.boards) < 2:
+            return None
         wall = self.wall()
-        self._prune(b, wall)
+        for b in self.boards.values():
+            self._prune(b, wall)
+
+        def median(accs: "list[Acc]") -> "Acc | None":
+            accs = [a for a in accs if a is not None and a.frames]
+            if not accs:
+                return None
+            frames = int(np.median([a.frames for a in accs]))
+            med = np.median(np.array([a.mean() for a in accs]), axis=0)
+            return Acc([float(v) * max(1, frames) for v in med], max(1, frames),
+                       float(np.median([a.seconds for a in accs])), int(np.median([a.tracks for a in accs])))
+
+        ready = [b.evening for b in self.boards.values() if b.evening.ready()]
+        room = BoardBass()
+        room.evening = median(ready or [b.evening for b in self.boards.values()]) or Acc()
+        days = {k for b in self.boards.values() for k in b.days}
+        for k in days:
+            full = [b.days[k] for b in self.boards.values() if k in b.days and b.days[k].minutes >= MIN_MINUTES]
+            acc = median(full or [b.days.get(k) for b in self.boards.values()])
+            if acc is not None:
+                room.days[k] = acc
+        return room
+
+    def _results_of(self, b: BoardBass) -> dict:
+        wall = self.wall()
         ev = b.evening
         ev_mean = ev.mean()
         evening = {"notes": _notes(ev_mean, booming(ev_mean)[:5]) if ev.ready() else [],
@@ -290,8 +324,10 @@ class BoomyNotes:
         if mac is None:
             return {"state": "no_bass" if self.tempo.boards else "none", "board": None, "top": None,
                     "evening": None, "week": None, "boards": []}
-        out = self.board_results(mac)
-        out["board"] = mac
+        room = self.room_bass()
+        out = self._results_of(room) if room is not None else self.board_results(mac)
+        out["board"] = mac                  # the board whose live bass frames the view draws
+        out["source"] = "room" if room is not None else "board"
         out["boards"] = sorted(self.boards)
         return out
 

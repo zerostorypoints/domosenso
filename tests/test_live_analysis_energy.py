@@ -132,3 +132,22 @@ def test_values_clamped():
         r = m.results(now)
         if r["state"] == "music":
             assert all(0.0 <= r[k] <= 1.0 for k in ("energy", "loudness", "activity", "brightness")), r
+
+
+def test_brightness_from_the_room_while_it_is_live():
+    """SPEC-093 Amendment 1: the room spectrum's centroid replaces the chosen board's; a floor band
+    counts nothing; when the room stops, the board's again."""
+    t, m = pair()
+    now = feed(t, m, 3, frame=lambda g: bands_frame(MAC_A, g, BAND_250))
+    spl = np.full(31, np.nan)
+    spl[BAND_1K] = 60.0
+    spl[30] = 70.0                                      # at the floor: left out
+    floor = np.zeros(31, dtype=bool)
+    floor[30] = True
+    for i in range(30):
+        m.on_room(spl, floor, now - 1.0 + i / 30)
+    now = feed(t, m, 0.3, frame=lambda g: bands_frame(MAC_A, g, BAND_250), start_s=now)
+    m.on_room(spl, floor, now)
+    assert abs(m.results(now)["brightness"] - 1.0) <= 0.02
+    later = feed(t, m, 12, frame=lambda g: bands_frame(MAC_A, g, BAND_250), start_s=now + 0.1)
+    assert abs(m.results(later)["brightness"] - 0.509) <= 0.02

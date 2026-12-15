@@ -38,8 +38,12 @@ class Analysis:
         self.boomy = BoomyNotes(self.tempo, state_dir)
         self.room_curve = RoomCurve(self.tempo, state_dir, room_reference)
         self.landscape = Landscape(self.tempo, self.boomy.excess_db)
-        self.room = Room(room_average, room_weights, state_dir, on_step=self.landscape.on_room)
+        self.room = Room(room_average, room_weights, state_dir, on_step=self._on_room)
         self.updated_s = None
+
+    def _on_room(self, spl, floor, now_s: float) -> None:
+        self.landscape.on_room(spl, floor, now_s)
+        self.energy.on_room(spl, floor, now_s)
 
     def on_bytes(self, data: bytes) -> "list[bytes]":
         msg = decode(data)

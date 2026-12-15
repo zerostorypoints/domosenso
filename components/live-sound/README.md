@@ -154,6 +154,19 @@ is its A-weighted level over 10 s; the track landscape's columns come from it wh
 Measured before building (2026-12-15, at quiet listening): calibrated boards agreed within about
 ±4 dB from 1 to 4 kHz, and boards at a room mode read 10-13 dB more at 160-315 Hz.
 
+**Every measurement from all boards** (SPEC-093 Amendment 1), each by the method that fits it:
+
+| measurement | from the boards | why |
+|---|---|---|
+| level (type 17 bytes 36-37, `sensor.live_sound_room_level`) | the energy mean of each board's A-weighted level | the spatial average of a sound level (ISO 3382-2); a dB mean under-reads a room with modes |
+| spectrum shape (type 17 bands) | the dB mean | one board at a mode does not rule the picture |
+| crest | the median | the music's property; within 1 dB on every board |
+| key, chords, landscape harmony | the sum of the v2 boards' chroma, each frame as shares | the harmony is the same everywhere; v1 chroma are too flat to add |
+| brightness (energy) | the room spectrum's centroid | the room's balance |
+| boomy notes | per note the median over the boards that send type 2 | a note booming at most positions is the room's |
+| tempo, beat, activity | the board with the clearest onsets, chosen among all | measured: near the speakers the direct sound gives the clearest onsets, and an average of all boards is no clearer (0.149 against 0.155) |
+| room curve, sound map | each board | the differences between boards are the point |
+
 Its fifth is the **track landscape** (SPEC-092), for the media screen's view of the playing track.
 From the tempo module's board it writes a column every 2 s while the music gate is open (a pause
 writes none) and keeps 15 minutes: the 31 bands' mean power, the 3 s loudness (K-weighting

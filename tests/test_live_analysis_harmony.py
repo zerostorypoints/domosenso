@@ -219,3 +219,39 @@ def test_each_frame_is_corrected_by_its_own_maps_bias():
     # Both maps end at 5 kHz mid-octave, so their biases share a shape (within about 4 %): the
     # per-frame choice is exact, not decisive.
     assert np.abs(h.BOARD_MAP_BIAS_V2 / h.BOARD_MAP_BIAS - 1).max() < 0.1
+
+
+def test_the_chroma_of_every_v2_board_is_summed_and_v1_boards_stay_out():
+    """SPEC-093 Amendment 1: the harmony is the same at every position, so every v2 board adds its
+    frames (each as shares); a v1 board that is not chosen is too flat to add; without a v2 board the
+    chosen board alone counts, as before."""
+    import dataclasses
+    from live_analysis import harmony as h
+    from live_analysis.feed import FLAG_CHROMA_V2
+    other, old = "aa:bb:cc:00:00:08", "aa:bb:cc:00:00:09"
+    tempo = FakeTempo(locked=False)
+    tempo.music = lambda mac, now_s: mac == tempo.chosen     # the gate is the chosen board's
+    hm = Harmony(tempo)
+
+    def send(mac, shape, v2, t):
+        msg = dataclasses.replace(frame(chroma=shape * (h.BOARD_MAP_BIAS_V2 if v2 else h.BOARD_MAP_BIAS), mac=mac),
+                                  flags=1 | (FLAG_CHROMA_V2 if v2 else 0))
+        hm.on_message(msg, t, t)
+
+    c_major, a_flat = triad(0, False), triad(8, False)
+    for i in range(50):
+        t = i / 23.4
+        send(MAC, c_major + 0.01, True, t)               # the chosen board
+        send(other, a_flat + 0.01, True, t + 0.001)       # another v2 board: added, as much as the chosen one
+        send(old, triad(6, False) + 0.01, False, t + 0.002)   # v1, not chosen: out
+    col = hm.take_column()
+    assert hm.boards_in == 2
+    assert abs(col[7] - col[3]) < 0.02 and col[6] < 0.02  # G (C major) and Eb (Ab major) equal, F# absent
+
+    solo = Harmony(FakeTempo(locked=False))               # no v2 board: the chosen board alone
+    for i in range(50):
+        msg = frame(chroma=c_major * h.BOARD_MAP_BIAS + 0.01)
+        solo.on_message(msg, i / 23.4, i / 23.4)
+        solo.on_message(frame(chroma=a_flat * h.BOARD_MAP_BIAS + 0.01, mac=other), i / 23.4, i / 23.4)
+    col = solo.take_column()
+    assert col[0] > 0.2 and col[8] < 0.05 and solo.boards_in == 1

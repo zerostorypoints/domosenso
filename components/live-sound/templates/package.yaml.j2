@@ -44,7 +44,7 @@ rest:
           {% set b = value_json.boomy | default({}) %}
           {{ b.top.note if b.top is mapping else none }}
         json_attributes_path: "$.boomy"
-        json_attributes: [state, board, top, evening, week, needed_minutes]
+        json_attributes: [state, board, source, top, evening, week, needed_minutes]
       # The room's bass curve between boards, from the music (SPEC-090): the minutes of music counted;
       # the view reads the curves from the attributes (about 3 KB with four boards).
       - name: Live sound room curve

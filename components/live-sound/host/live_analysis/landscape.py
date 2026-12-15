@@ -129,9 +129,10 @@ class Landscape:
     def on_message(self, msg: Message, now_s: float) -> None:
         if msg.mac.startswith("02:") or msg.type not in (1, 2):
             return
-        if msg.mac != self.tempo.chosen:
-            return
         wall = self.wall()
+        if msg.mac != self.tempo.chosen:     # SPEC-093 Amendment 1: other boards' chroma and bass
+            self.harmony.on_message(msg, now_s, wall)
+            return
         if msg.type == 2:
             self.harmony.on_message(msg, now_s, wall)
             return

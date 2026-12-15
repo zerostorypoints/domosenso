@@ -193,4 +193,28 @@ def test_encoder_matches_the_clients_shared_vector():
     spl[30] = np.nan
     floor = np.zeros(BANDS, dtype=bool)
     floor[[22, 29, 30]] = True
-    assert encode(7, 123456, True, spl, floor, 3).hex() == want
+    assert encode(7, 123456, True, spl, floor, 3, laeq=61.0).hex() == want
+
+
+def test_level_is_the_energy_mean_of_the_boards_a_weighted_levels():
+    """Amendment 1: ISO 3382-2's spatial average, not the dB mean the bands' shape uses."""
+    r = room()
+    warm(r, (A, B))
+    r.on_message(frame(A, -60.0, 10), 0.0)
+    d = body(r.on_message(frame(B, -40.0, 10), 0.01))
+    la = lambda spl: 10 * np.log10((10 ** ((spl + rm.A_WEIGHT) / 10)).sum())
+    want = 10 * np.log10((10 ** (la(60.0) / 10) + 10 ** (la(80.0) / 10)) / 2)
+    assert d["laeq"] == pytest.approx(want, abs=0.06)
+    assert d["laeq"] > la(70.0) + 2                       # the dB mean would under-read the room
+    assert decode(encode(1, 1, True, np.full(BANDS, 50.0), np.zeros(BANDS, bool), 1)[HEADER:])["laeq"] is None
+
+
+def test_crest_is_the_median_of_the_fresh_boards():
+    import struct as st
+    r = room()
+    for mac, crest, t in ((A, 12.0, 0.0), (B, 13.0, 0.0), (C, 20.0, -10.0)):   # C's is stale
+        body4 = st.pack("<9h", 700, 750, 900, round(crest * 10), 0, 400, 0, 0, 0) + bytes(4)
+        r.on_message(Message(mac, 0.0, 0, 4, 1, 0, 0, body4), t)
+    warm(r, (A, B), t=0.5)
+    assert r.crest(1.0) == 12.5
+    assert r.results(1.0)["crest"] == 12.5

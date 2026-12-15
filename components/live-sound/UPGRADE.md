@@ -15,6 +15,12 @@
   their board.
 - To change how boards combine, add `ROOM_AVERAGE=power` or `ROOM_WEIGHTS=<mac>=<weight>,...` to an
   existing `/etc/live-sound/analysis.env` by hand and restart the service.
+- **Amendment 1, every measurement from all boards:** `sensor.live_sound_room_level` is the energy
+  mean of the boards' levels and gains `crest`; type 17 carries the room's LAeq in bytes 36-37;
+  the harmony sums every v2 board's chroma; the energy's brightness is the room's; Boomy's results
+  are the median over 2 or more boards (`source: room`), and `board` stays the board whose live
+  bass the view draws. A home that points `room_level_sensor` at the room level starts new
+  statistics: about 2 dB more than the board near the speakers read in one living room.
 - The track landscape's columns are the room's while type 17 is live (its levels shift by about the
   boards' offset difference once, as when the chosen board changes); the key stays the chosen board's.
 

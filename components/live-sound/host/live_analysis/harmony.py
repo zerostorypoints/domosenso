@@ -20,6 +20,7 @@ from .feed import FLAG_CHROMA_V2, Message, bass, chroma, has_chroma
 NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 BASS_WEIGHT = 0.5                  # the folded bass next to the board's 12 classes (inference)
 SEGMENT_S = 0.5                    # a chord segment without a tempo lock
+V2_FRESH_S = 1.0                   # a board whose last v2 chroma is older is out of the sum (SPEC-093 A1)
 VITERBI_BEATS = 8                  # the chords' smoothing window
 CHANGE_PENALTY = 0.12              # a chord change costs this much cosine similarity (inference)
 NO_CHORD = 24                      # the 25th state; chords are root + 12 for minor
@@ -253,8 +254,8 @@ class Segment:
 
 
 class Harmony:
-    """Fed by the landscape with the chosen board's messages; keeps the chord segments and the
-    chroma of the current column."""
+    """Fed by the landscape with every board's messages; keeps the chord segments and the chroma of
+    the current column."""
 
     def __init__(self, tempo, excess=None) -> None:
         self.tempo = tempo
@@ -265,12 +266,25 @@ class Harmony:
         self.beat = None
         self.col = ChromaAcc()
         self.no_chroma = False               # the chosen board's last type 1 was 66 bytes
+        self.v2: "dict[str, float]" = {}     # mac -> the last v2 chroma frame (SPEC-093 Amendment 1)
+        self.boards_in = 0                   # how many boards the chroma came from, last frame
 
     def on_message(self, msg: Message, now_s: float, wall: float) -> None:
-        if msg.mac != self.tempo.chosen or msg.mac.startswith("02:"):
+        """SPEC-093 Amendment 1: the chroma (and the bass) of every board that sends whitened v2 chroma,
+        each frame as shares, so a louder board does not outweigh the others; the harmony is the same
+        at every position, the sum evens out the notes one position's room modes lift. Without a v2
+        board, the chosen board's alone (v1 chroma are too flat to add). The segments' timing and the
+        music gate stay the chosen board's."""
+        if msg.mac.startswith("02:"):
             return
+        chosen = self.tempo.chosen
+        if msg.type == 1 and msg.flags & FLAG_CHROMA_V2 and has_chroma(msg.body):
+            self.v2[msg.mac] = now_s
+        v2 = {m for m, t in self.v2.items() if now_s - t <= V2_FRESH_S}
+        use = msg.mac in v2 if v2 else msg.mac == chosen
+        music = chosen is not None and self.tempo.music(chosen, now_s)
         if msg.type == 2:
-            if not self.tempo.music(msg.mac, now_s):
+            if not use or not music:
                 return
             bins = bass(msg.body)
             db = notes_db(bins) if bins else None
@@ -283,15 +297,18 @@ class Harmony:
             return
         if msg.type != 1:
             return
-        self.no_chroma = not has_chroma(msg.body)
-        self._boundary(wall)
-        if not self.tempo.music(msg.mac, now_s):
+        if msg.mac == chosen:
+            self.no_chroma = not has_chroma(msg.body)
+            self._boundary(wall)
+        if not use or not music:
             return
         c = chroma(msg.body)
         if c is not None:
-            c = np.array(c) / map_bias(msg.flags)       # v1 and v2 boards may mix during a reflash
-            self.seg.add_board(c)
-            self.col.add_board(c)
+            c = _shares(np.array(c) / map_bias(msg.flags))   # v1 and v2 boards may mix during a reflash
+            if c is not None:
+                self.seg.add_board(c)
+                self.col.add_board(c)
+        self.boards_in = len(v2) if v2 else 1
 
     def _boundary(self, wall: float) -> None:
         """Close the segment on each beat while the tempo is locked, else every 0.5 s."""
