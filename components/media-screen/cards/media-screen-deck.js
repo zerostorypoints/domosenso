@@ -775,7 +775,9 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     if (this._ctx.boomySource) this._ctx.boomy = this._boomyNow();
     // SPEC-089 §4: the Spectrum view's "too quiet", from the levels it saw while it showed (the feed is
     // read only by a view on screen; unknown counts as not quiet)
-    this._ctx.spectrumQuiet = this._views.spectrum?.quiet() ?? false;
+    // Amendment 10: with the track curve the level and the curve say it; the reason only flickered under the dB
+    const sv = this._views.spectrum;
+    this._ctx.spectrumQuiet = sv && !sv.curve ? sv.quiet() : false;
     if (this._views.track_landscape) this._landscape();
     const { rotation, available, offered } = this._turn();
     const period = Math.max(15, this._num(`input_number.${p}_rotation_s`) ?? 45) * 1000;

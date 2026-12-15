@@ -247,6 +247,24 @@ export function viewStyle(g) {
 .spectrum.curve-top .tcurve { top: ${s(372)}px; height: ${s(300)}px; }
 /* Amendment 9 (sketch C, the default): three lanes, treble over middle over bass, each its own course */
 .spectrum.curve-bands .tcurve { top: ${s(330)}px; height: ${s(360)}px; }
+/* Amendment 10 (the owner: "a dedicated progress bar under the chart; title and artist bigger, at the cost
+   of a smaller dB and chart"): title over artist, the level and tempo smaller, the curve shorter, and
+   SPEC-092's progress bar with its times under the curve, as wide as the curve's time axis */
+.spectrum.curve-top .tline { top: ${s(36)}px; width: ${s(840)}px; height: auto; font-size: ${s(64)}px; line-height: ${s(76)}px; }
+.spectrum.curve-top .tline .tt, .spectrum.curve-top .tline .ta { display: block; overflow: hidden; text-overflow: ellipsis; }
+.spectrum.curve-top .tline .ta { margin-left: 0; font-size: ${s(44)}px; line-height: ${s(56)}px; }
+.spectrum.curve-top.rhythm .tempo { top: ${s(196)}px; }
+.spectrum.curve-top .spl .v { font-size: ${s(104)}px; min-width: 0; }
+.spectrum.curve-top .spl small { font-size: ${s(40)}px; }
+.spectrum.curve-top.rhythm .bpm { left: ${s(400)}px; top: ${s(228)}px; }
+.spectrum.curve-top.rhythm .bpm .v { font-size: ${s(56)}px; }
+.spectrum.curve-top .tcurve { top: ${s(330)}px; height: ${s(250)}px; }
+.spectrum .tprog { position: absolute; left: ${s(96)}px; top: ${s(600)}px; width: ${s(760)}px; }
+.spectrum .tprog .tbar { height: ${s(6)}px; border-radius: ${s(3)}px; overflow: hidden; background: color-mix(in srgb, var(--ink3) 28%, transparent); }
+.spectrum .tprog .tbar b { display: block; height: 100%; width: 0; background: var(--rhythm, var(--tint)); }
+.spectrum .tprog.nodur .tbar { visibility: hidden; }
+.spectrum .tprog .ttimes { display: flex; justify-content: space-between; margin-top: ${s(10)}px; font-size: ${s(30)}px; line-height: ${s(34)}px; color: var(--ink3); }
+.spectrum .tprog .t0 { color: var(--rhythm, var(--tint)); }
 .spectrum.curve-line .tline { top: ${s(64)}px; }
 .spectrum.curve-line.art .tline { left: ${s(220)}px; width: ${s(680)}px; }
 .spectrum.curve-line .cover { position: absolute; left: ${s(96)}px; top: ${s(40)}px; width: ${s(100)}px; height: ${s(100)}px; object-fit: cover; border-radius: ${s(6)}px; }
@@ -1076,7 +1094,10 @@ export class SpectrumView extends RhythmView {
     this.player = null; this.ls = null; this.art = "";
     if (this.curve) {
       this.el.classList.add("curve", `curve-${this.curve}`);
-      if (this.curve !== "line") this.el.classList.add("curve-top");   // the level and the tempo over the curve
+      if (this.curve !== "line") {
+        this.el.classList.add("curve-top");   // the level and the tempo over the curve
+        const pb = progressBar(); pb.classList.add("live"); this.el.append(pb);   // Amendment 10
+      }
       const tl = trackLine(); tl.classList.add("live"); this.el.append(tl);
       const cv = document.createElement("canvas"); cv.className = "tcurve live"; this.el.append(cv);
       if (this.curve === "line") { const img = document.createElement("img"); img.className = "cover live"; img.alt = ""; img.style.display = "none"; this.el.prepend(img); }
@@ -1118,16 +1139,23 @@ export class SpectrumView extends RhythmView {
   }
   _drawCurve() {
     const cv = this.$(".tcurve"); if (!cv) return;
-    const s = this.s, W = s(820), H = this.curve === "line" ? s(500) : this.curve === "bands" ? s(360) : s(300);
+    const s = this.s, W = s(820), H = this.curve === "line" ? s(500) : s(250);
     if (cv.width !== W) cv.width = W; if (cv.height !== H) cv.height = H;
     const m = this.curveModel();
+    // Amendment 10: with the level on top the times sit under the progress bar, not on the curve
+    const pb = this.$(".tprog");
+    if (pb) {
+      const f = footerModel(this.player), key = `${f.elapsed}|${f.total}|${f.frac === null ? "" : f.frac.toFixed(4)}`;
+      if (key !== this.progKey) { this.progKey = key; fillProgress(pb, f); }
+      if (m) { m.elapsed = ""; m.total = ""; }
+    }
     this.drawn = { ...this.drawn, curve: m ? { bars: m.bars.length, reason: m.reason } : null };
     const x = cv.getContext?.("2d"); if (!x) return;
     x.clearRect(0, 0, W, H);
     if (!m) return;
     const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
     const font = cs.fontFamily || "sans-serif";
-    const cw = s(760), top = this.curve === "line" ? s(70) : s(18), ch = this.curve === "line" ? s(330) : this.curve === "bands" ? s(260) : s(200), foot = top + ch;
+    const cw = s(760), top = this.curve === "line" ? s(70) : s(12), ch = this.curve === "line" ? s(330) : s(226), foot = top + ch;
     const ax = timeAxis({ startMs: m.startMs, durationS: m.durationS, nowMs: m.nowMs, x0: 0, width: cw });
     const px = Math.max(0, Math.min(cw, ax.x(m.nowMs)));
     const accent = this.orange ?? col("--tint"), bands = this.bands ?? ["#c8560a", "#23864a", "#2a64b0"];
