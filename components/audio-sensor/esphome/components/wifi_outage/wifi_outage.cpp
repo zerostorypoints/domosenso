@@ -10,6 +10,8 @@
 #include <esp_timer.h>
 #include <esp_wifi.h>
 #include <esp_heap_caps.h>
+#include <esp_netif.h>
+#include <ping/ping_sock.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
@@ -23,9 +25,53 @@ static const char *const TAG = "wifi_outage";
 RTC_NOINIT_ATTR static ::wifi_outage::Log rtc_log;
 // The event loop task writes, loop() reads: short critical sections around both.
 static portMUX_TYPE log_lock = portMUX_INITIALIZER_UNLOCKED;
+static uint32_t now_ms() { return (uint32_t) (esp_timer_get_time() / 1000); }
 static volatile bool got_back = false;
 // The watch task asks, the main loop restarts Wi-Fi (the wifi component is not thread-safe).
 static volatile bool wifi_restart_asked = false;
+// Every address (not only after an outage): the loop points the gateway ping at the new gateway.
+static volatile bool ip_up = false;
+static esp_ping_handle_t ping = nullptr;
+
+static void on_ping_reply(esp_ping_handle_t, void *) {
+  portENTER_CRITICAL(&log_lock);
+  ::wifi_outage::on_ping(rtc_log, now_ms(), true);
+  portEXIT_CRITICAL(&log_lock);
+}
+static void on_ping_timeout(esp_ping_handle_t, void *) {
+  portENTER_CRITICAL(&log_lock);
+  ::wifi_outage::on_ping(rtc_log, now_ms(), false);
+  portEXIT_CRITICAL(&log_lock);
+}
+
+// One ping every 10 s to the gateway, for as long as the address lasts.
+static void ping_gateway() {
+  if (ping != nullptr) {
+    esp_ping_stop(ping);
+    esp_ping_delete_session(ping);
+    ping = nullptr;
+  }
+  esp_netif_t *sta = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+  esp_netif_ip_info_t ip;
+  if (sta == nullptr || esp_netif_get_ip_info(sta, &ip) != ESP_OK || ip.gw.addr == 0) return;
+  esp_ping_config_t config = ESP_PING_DEFAULT_CONFIG();
+  // lwIP macros: the build may be IPv4-only, where ip_addr_t is a plain ip4_addr
+  ip4_addr_set_u32(ip_2_ip4(&config.target_addr), ip.gw.addr);
+  IP_SET_TYPE_VAL(config.target_addr, IPADDR_TYPE_V4);
+  config.count = ESP_PING_COUNT_INFINITE;
+  config.interval_ms = 10000;
+  config.timeout_ms = 2000;
+  config.task_prio = 1;
+  esp_ping_callbacks_t cbs = {};
+  cbs.on_ping_success = on_ping_reply;
+  cbs.on_ping_timeout = on_ping_timeout;
+  if (esp_ping_new_session(&config, &cbs, &ping) == ESP_OK) {
+    esp_ping_start(ping);
+  } else {
+    ping = nullptr;
+    ESP_LOGW(TAG, "Gateway ping: no session");
+  }
+}
 
 static ::wifi_outage::Reset reset_of(esp_reset_reason_t r) {
   using ::wifi_outage::Reset;
@@ -41,7 +87,6 @@ static ::wifi_outage::Reset reset_of(esp_reset_reason_t r) {
   }
 }
 
-static uint32_t now_ms() { return (uint32_t) (esp_timer_get_time() / 1000); }
 
 void WifiOutageComponent::on_event_(void *arg, const char *base, int32_t id, void *data) {
   if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
@@ -61,6 +106,7 @@ void WifiOutageComponent::on_event_(void *arg, const char *base, int32_t id, voi
     const bool ended = ::wifi_outage::on_got_ip(rtc_log, now_ms());
     portEXIT_CRITICAL(&log_lock);
     if (ended) got_back = true;
+    ip_up = true;
   }
 }
 
@@ -85,12 +131,18 @@ void WifiOutageComponent::watch_task_(void *arg) {
     const auto action = ::wifi_outage::decide(rtc_log, now);
     if (action == ::wifi_outage::Action::RESTART_WIFI) ::wifi_outage::mark_wifi_asked(rtc_log, now);
     if (action == ::wifi_outage::Action::RESTART_BOARD) ::wifi_outage::mark_board_restart(rtc_log, now);
+    if (action == ::wifi_outage::Action::RESTART_SILENT) ::wifi_outage::mark_silent_restart(rtc_log, now);
     portEXIT_CRITICAL(&log_lock);
     if (action == ::wifi_outage::Action::RESTART_WIFI) {
       ESP_LOGW(TAG, "Wi-Fi does not come back: restarting Wi-Fi");
       wifi_restart_asked = true;
     } else if (action == ::wifi_outage::Action::RESTART_BOARD) {
       ESP_LOGW(TAG, "Wi-Fi still down a minute after its restart: restarting the board");
+      vTaskDelay(pdMS_TO_TICKS(100));
+      esp_restart();
+    } else if (action == ::wifi_outage::Action::RESTART_SILENT) {
+      // connected but nothing gets through, and a Wi-Fi restart did not help in the records
+      ESP_LOGW(TAG, "The gateway does not answer while connected: restarting the board");
       vTaskDelay(pdMS_TO_TICKS(100));
       esp_restart();
     }
@@ -126,6 +178,10 @@ void WifiOutageComponent::loop() {
       ::wifi_outage::on_rssi(rtc_log, ap.rssi);
       portEXIT_CRITICAL(&log_lock);
     }
+  }
+  if (ip_up) {
+    ip_up = false;
+    ping_gateway();
   }
   if (got_back) {
     got_back = false;
