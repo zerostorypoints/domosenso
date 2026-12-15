@@ -1271,3 +1271,13 @@ test("spectrum A8: a track that began before the analysis says so; nothing playi
   view.frame(0, 1100);
   assert.equal(view.drawn.curve, null);
 });
+
+test("spectrum A8: an untitled source (an analogue input) still draws the last minutes, no elapsed time", () => {
+  const { view, now } = curveView();
+  view.footer({ state: "playing", attributes: { media_title: "", media_position: 5848, media_duration: 0, media_position_updated_at: new Date(now).toISOString() } });
+  const m = view.curveModel(now);
+  assert.ok(m, "drawn");
+  assert.equal(m.durationS, null);
+  assert.equal(m.elapsed, "");
+  assert.equal(view.el.querySelector(".tline .tt").textContent, "");
+});

@@ -1099,14 +1099,17 @@ export class SpectrumView extends RhythmView {
    * nothing plays. Exposed for the tests. */
   curveModel(now = Date.now()) {
     const p = this.player, a = p?.attributes ?? {};
-    if (!p || p.state !== "playing" && p.state !== "paused" || !a.media_title) return null;
+    // a source without a title (an analogue input, a stream) still draws: the last 6 minutes scroll
+    if (!p || p.state !== "playing" && p.state !== "paused") return null;
+    const titled = !!a.media_title;
     const startMs = trackStart(a), pos = positionAt(p, now);
     const dur = Number(a.media_duration), hasDur = Number.isFinite(dur) && dur > 0;
     const L = this.ls?.L ?? null, cols = this.ls?.state?.cols ?? [];
     const bars = curveBars(L, cols);
     const nowMs = Number.isFinite(startMs) && pos !== null ? startMs + pos * 1000 : now;
     const reason = !L ? "none" : !bars.length && pos !== null && pos > 10 ? "late" : null;
-    return { bars, startMs, durationS: hasDur ? dur : null, nowMs, elapsed: pos === null ? "" : clockOf(pos), total: hasDur ? clockOf(dur) : "", reason };
+    // the elapsed time only for a track (an untitled input's position is how long the input has been on)
+    return { bars, startMs, durationS: hasDur ? dur : null, nowMs, elapsed: pos === null || !titled ? "" : clockOf(pos), total: hasDur ? clockOf(dur) : "", reason };
   }
   _drawCurve() {
     const cv = this.$(".tcurve"); if (!cv) return;
@@ -1126,25 +1129,27 @@ export class SpectrumView extends RhythmView {
     // the rest of the track: a faint base line
     x.globalAlpha = 0.3; x.fillStyle = col("--ink3"); x.fillRect(px, foot - s(3), cw - px, s(3));
     const yOf = (h) => foot - h * ch;
+    // without a duration the axis is the last 6 minutes: older columns are off it
+    const bars = m.bars.filter((b) => b.t1 > ax.t0);
     if (this.curve === "bars") {
-      for (const b of m.bars) {
+      for (const b of bars) {
         const x0 = Math.max(0, ax.x(b.t0)), x1 = Math.min(px, ax.x(b.t1));
         if (x1 <= x0) continue;
         x.globalAlpha = b.music ? 0.25 + 0.75 * b.h : 0.15;
         x.fillStyle = b.group === null ? col("--ink3") : bands[b.group];
         x.fillRect(x0, yOf(b.h), Math.max(1, x1 - x0 - s(1)), b.h * ch);
       }
-    } else if (m.bars.length) {
+    } else if (bars.length) {
       x.beginPath();
-      m.bars.forEach((b, k) => { const X = Math.min(px, Math.max(0, ax.x((b.t0 + b.t1) / 2))); k ? x.lineTo(X, yOf(b.h)) : x.moveTo(X, yOf(b.h)); });
-      const last = m.bars[m.bars.length - 1];
+      bars.forEach((b, k) => { const X = Math.min(px, Math.max(0, ax.x((b.t0 + b.t1) / 2))); k ? x.lineTo(X, yOf(b.h)) : x.moveTo(X, yOf(b.h)); });
+      const last = bars[bars.length - 1];
       x.lineTo(Math.min(px, ax.x(last.t1)), yOf(last.h));
       x.globalAlpha = 1; x.strokeStyle = col("--ink"); x.lineWidth = s(3); x.lineJoin = "round"; x.stroke();
-      x.lineTo(Math.min(px, ax.x(last.t1)), foot); x.lineTo(Math.max(0, ax.x((m.bars[0].t0 + m.bars[0].t1) / 2)), foot); x.closePath();
+      x.lineTo(Math.min(px, ax.x(last.t1)), foot); x.lineTo(Math.max(0, ax.x((bars[0].t0 + bars[0].t1) / 2)), foot); x.closePath();
       x.globalAlpha = 0.1; x.fillStyle = col("--ink"); x.fill();
     }
     // the present: the accent line with a dot where the curve is now, the elapsed time under it
-    const tip = m.bars.length ? yOf(m.bars[m.bars.length - 1].h) : foot;
+    const tip = bars.length ? yOf(bars[bars.length - 1].h) : foot;
     x.globalAlpha = 1; x.fillStyle = accent; x.fillRect(px - s(1.5), top - s(8), s(3), ch + s(12));
     x.beginPath(); x.arc(px, tip, s(8), 0, Math.PI * 2); x.fill();
     x.font = `${s(28)}px ${font}`; x.textBaseline = "top";
