@@ -86,7 +86,9 @@ automation:
     triggers:
       - trigger: state
         entity_id: input_button.live_sound_room_curve_[[ act ]]
-        not_from: [unknown, unavailable]
+        # a button never pressed is `unknown`: its first press must count
+        not_from: unavailable
+        not_to: unavailable
     actions:
       - action: rest_command.live_sound_room_curve_[[ act ]]
         response_variable: reply

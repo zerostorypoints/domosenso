@@ -103,6 +103,7 @@ def test_room_curve_before_and_after_controls(tmp_path):
     assert set(autos) == {"live_sound_room_curve_mark", "live_sound_room_curve_clear"}
     a = autos["live_sound_room_curve_mark"]
     assert a["triggers"][0]["entity_id"] == "input_button.live_sound_room_curve_mark"
+    assert "unknown" not in str(a["triggers"][0].get("not_from")), "the first press goes from unknown"
     assert a["actions"][0]["action"] == "rest_command.live_sound_room_curve_mark" and a["actions"][0]["continue_on_error"]
     msg = a["actions"][1]["then"][0]["data"]["message"]
     env = jinja2.Environment()
