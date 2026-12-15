@@ -139,8 +139,9 @@ rest_command:
     method: GET
     timeout: 5
   # SPEC-093: one board's calibration for the room source; the analysis keeps it in its state directory
+  # (Home Assistant hands `bands` over as a tuple: "3.8,5.2,..." parses as one; joined back here)
   live_sound_room_offsets:
-    url: "http://[[ inputs.screen_host ]]:[[ inputs.analysis_port | default(8125) ]]/room/offsets?mac={{ mac | urlencode }}&offset={{ offset | float(0) }}&bands={{ bands | urlencode }}&calibrated={{ 'true' if calibrated | default(false) | bool else 'false' }}"
+    url: "http://[[ inputs.screen_host ]]:[[ inputs.analysis_port | default(8125) ]]/room/offsets?mac={{ mac | urlencode }}&offset={{ offset | float(0) }}&bands={{ (bands if bands is string else (bands | join(',') if bands is iterable else bands | string)) | urlencode }}&calibrated={{ 'true' if calibrated | default(false) | bool else 'false' }}"
     method: GET
     timeout: 5
   live_sound_room_curve_mark:

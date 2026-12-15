@@ -237,3 +237,17 @@ def test_offsets_found_through_the_spectrum_sensors_device(tmp_path):
     assert render_for("aa:bb:cc:dd:ee:10") == "sensor.sofa_spl_offset"
     assert render_for("aa:bb:cc:dd:ee:11") == "sensor.desk_spl_offset"
     assert render_for("aa:bb:cc:dd:ee:99") == ""
+
+
+def test_offsets_url_takes_bands_as_text_or_as_the_tuple_home_assistant_makes(tmp_path):
+    """Home Assistant renders the automation's "3.8,5.2,..." to a native tuple before the rest_command
+    sees it; urlencode of a tuple failed ("cannot unpack non-iterable float object")."""
+    pkg = render(tmp_path, analysis=True, screen_host="screen-host.local")
+    url = pkg["rest_command"]["live_sound_room_offsets"]["url"]
+    env = jinja2.Environment()
+    env.filters["float"] = lambda v, d=0: float(v)
+    env.filters["bool"] = lambda v, d=False: str(v).lower() in ("true", "on", "yes", "1")   # Home Assistant's
+    go = lambda bands: env.from_string(url).render(mac="aa:bb:cc:dd:ee:10", offset=104.8, bands=bands)
+    want = "bands=3.8%2C5.2%2C-1"
+    assert want in go((3.8, 5.2, -1)) and want in go([3.8, 5.2, -1]) and want in go("3.8,5.2,-1")
+    assert "bands=4.5" in go(4.5)
