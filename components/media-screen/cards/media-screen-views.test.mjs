@@ -1293,3 +1293,14 @@ test("spectrum A9: three lanes by default; bars (A8) and line (B) stay options",
   assert.equal(bars.curveModel(now).lanes, null);
   assert.ok(!curveView({ spectrum_curve: "line" }).view.el.classList.contains("curve-top"));
 });
+
+test("spectrum A10: its own progress bar under the curve, times there, not on the curve", () => {
+  const { view, now } = curveView();
+  view.frame(0, 1000);
+  const pb = view.el.querySelector(".tprog");
+  assert.ok(pb, "the bar");
+  assert.equal(pb.querySelector(".t1").textContent, "4:05");
+  assert.ok(!pb.classList.contains("nodur"));
+  assert.equal(view.el.querySelector(".tfoot"), null, "still no footer");
+  assert.equal(curveView({ spectrum_curve: "line" }).view.el.querySelector(".tprog"), null, "B keeps its own times");
+});

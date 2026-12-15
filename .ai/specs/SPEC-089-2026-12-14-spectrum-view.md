@@ -458,3 +458,19 @@ extrapolated position, no duration, the option switching A/B, the skeleton (no g
   overlapped near a track's end).
 
 Tests: the lanes' levels, volume steps and own scales; no music, no lanes; the default and the options.
+
+## Amendment 10 (2026-12-15): a progress bar under the curve, a bigger title, no "too quiet" flicker
+
+The owner, on A9: "this view needs a dedicated track progress bar as first planned, at the bottom under
+the chart; the title and artist bigger, at the cost of a smaller dB and chart; a text sometimes flashes
+under the dB, unreadable anyway: remove it."
+
+- **Layout (`bands` and `bars`):** the title (64 px) over the artist (44 px), each cut with "…"; the level
+  (104 px) and the tempo (56 px) smaller on one row under them; the curve shorter (226 px). Under it
+  SPEC-092's progress bar (`progressBar` / `fillProgress`) as wide as the curve's time axis, the elapsed time
+  in the accent at its left, the duration at its right; the curve no longer draws the times. Without a title
+  or a duration the bar hides (as the footer's). `line` (B) is unchanged.
+- **No "too quiet" reason** while the view has a curve: it flickered under the dB in quiet passages; the
+  level and the curve say it. `no_feed` and `nothing_playing` stay.
+
+Tests: the bar and its times under the curve, none in B.
