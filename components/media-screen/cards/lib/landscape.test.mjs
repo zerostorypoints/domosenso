@@ -48,16 +48,34 @@ test("the track's key ports harmony.key_of: the Python results for fixed chroma"
   assert.equal(keyOf(Array(12).fill(0)), null);
 });
 
-test("the track's key over its columns; unclear under 30 s of music; a column's colour key falls back to it", () => {
+test("the track's key over its columns: the summed chroma without local keys; unclear under 30 s of music; a column's colour key falls back to it", () => {
   const L = parseLandscape(landscapeSensor({ n: 30, chroma: () => scaleChroma(2, true), key: (i) => (i < 10 ? null : G_MAJOR) }));
   const cols = trackColumns(L, UNTIL - 200000);
+  const noLocal = parseLandscape(landscapeSensor({ n: 30, chroma: () => scaleChroma(2, true), key: () => null }));
+  const sum = trackKey(noLocal, trackColumns(noLocal, UNTIL - 200000));
+  assert.deepEqual([sum.tonic, sum.mode, sum.clear], [2, "minor", true], "no local key anywhere: the chroma summed");
+  assert.equal(trackKey(noLocal, trackColumns(noLocal, UNTIL - 200000).slice(-7)).clear, false, "28 s of music: not yet");
+  assert.deepEqual(columnKey(noLocal, 3, sum), { tonic: 2, mode: "minor" }, "no local key: the track's");
+  assert.equal(columnKey(noLocal, 3, { ...sum, clear: false }), null);
   const tk = trackKey(L, cols);
-  assert.deepEqual([tk.tonic, tk.mode, tk.clear], [2, "minor", true]);
-  assert.equal(trackKey(L, cols.slice(-7)).clear, false, "28 s of music: not yet");
-  assert.deepEqual(columnKey(L, 3, tk), { tonic: 2, mode: "minor" }, "no local key: the track's");
   assert.deepEqual(columnKey(L, 12, tk), { tonic: 7, mode: "major" }, "the local key first");
-  assert.equal(columnKey(L, 3, { ...tk, clear: false }), null);
-  assert.deepEqual(nowFacts(L, cols).key, { tonic: 2, mode: "minor" }, "the left column names the track's key");
+  assert.deepEqual(nowFacts(noLocal, trackColumns(noLocal, UNTIL - 200000)).key, { tonic: 2, mode: "minor" }, "the left column names the track's key");
+});
+
+test("the track's key is the local key the strip shows longest, even where the summed chroma names its neighbour", () => {
+  // 2026-12-15 17:31, "Good As I Wanted": the line said A minor (the chroma summed), the strip E minor
+  const E_MINOR = 4 + 12, A_MINOR = 9 + 12;
+  const L = parseLandscape(landscapeSensor({ n: 30, chroma: () => scaleChroma(9, true), key: (i) => (i < 6 ? null : i < 12 ? A_MINOR : E_MINOR) }));
+  const cols = trackColumns(L, UNTIL - 200000);
+  const tk = trackKey(L, cols);
+  assert.deepEqual([tk.tonic, tk.mode, tk.clear, tk.code], [4, "minor", true, E_MINOR], "18 columns of E minor against 6 of A minor");
+  const f = nowFacts(L, cols);
+  assert.deepEqual([f.key, f.now], [{ tonic: 4, mode: "minor" }, null], "the strip ends in the track's key: no 'now'");
+  // the strip's end differs: the line names both
+  const M = parseLandscape(landscapeSensor({ n: 30, chroma: () => scaleChroma(9, true), key: (i) => (i < 24 ? E_MINOR : A_MINOR) }));
+  const g = nowFacts(M, trackColumns(M, UNTIL - 200000));
+  assert.deepEqual([g.key, g.now], [{ tonic: 4, mode: "minor" }, { tonic: 9, mode: "minor" }]);
+  assert.equal(trackKey(M, trackColumns(M, UNTIL - 200000).slice(-7)).clear, false, "28 s of music: not yet");
 });
 
 test("the track's start is media_position_updated_at − media_position; its columns end after it", () => {
@@ -123,7 +141,8 @@ test("key runs, the chord now, the tempo", () => {
     chord: (i) => (i < 8 ? 19 : 0), bpm: (i) => (i < 11 ? 118 : null) }));
   const cols = trackColumns(L, UNTIL - 60000);
   assert.deepEqual(keyRuns(L, cols).map((r) => [r.from, r.to, r.key?.mode ?? null]), [[0, 3, null], [4, 7, "minor"], [8, 11, "major"]]);
-  assert.deepEqual(nowFacts(L, cols), { key: null, chord: { root: 0, quality: "maj" }, bpm: null, harmony: "ok" }, "no chroma: no track key; the tempo not locked: null");
+  assert.deepEqual(nowFacts(L, cols), { key: { tonic: 2, mode: "minor" }, now: { tonic: 7, mode: "major" }, chord: { root: 0, quality: "maj" }, bpm: null, harmony: "ok" },
+    "no chroma, but local keys: a tie goes to the first; the strip ends in G major; the tempo not locked: null");
   assert.equal(nowFacts(L, cols.slice(0, -1)).bpm, 118);
   assert.equal(nowFacts(L, []).key, null);
 });

@@ -177,6 +177,7 @@
         "volume_not_followed": "Lautstärke nicht verfolgt",
         "balance": "Bass {bass} % · Mitte {middle} % · Höhen {treble} %",
         "key_unclear": "Tonart unklar",
+        "key_now": "{key}, jetzt {now}",
         "no_chroma": "Harmonie braucht ein Firmware-Update der Platine",
         "major": "{tonic}-Dur",
         "minor": "{tonic}-Moll",

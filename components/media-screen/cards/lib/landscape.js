@@ -175,11 +175,29 @@ export const realLoudness = (L, i) => (L.loudness[i] === null ? null : L.loudnes
  * summed over them, keyOf; unclear (clear false) under 30 s of music. Null without chroma. */
 export function trackKey(L, cols) {
   if (!L) return null;
-  const sum = new Array(12).fill(0);
-  let any = false;
-  for (const i of cols) { const c = L.chroma?.[i]; if (c) { c.forEach((v, k) => { sum[k] += v; }); any = true; } }
-  if (!any) return null;
-  const k = keyOf(sum);
+  // The key the strip shows longest: the local key over the most music columns. The chroma summed over
+  // the whole track can name a neighbour of every local key (2026-12-15: A minor over a strip of
+  // E minor), and a line that names a key the picture does not show reads as a fault. Without any
+  // local key, the summed chroma (harmony.key_of's port).
+  const votes = new Map();
+  for (const i of cols) {
+    const k = L.key?.[i];
+    if (!k || !isMusic(L, i)) continue;
+    const code = k.tonic + (k.mode === "minor" ? 12 : 0);
+    votes.set(code, (votes.get(code) ?? 0) + 1);
+  }
+  let k = null;
+  if (votes.size) {
+    let best = null;
+    for (const [code, n] of votes) if (best === null || n > votes.get(best)) best = code;
+    k = { ...keyOfCode(best), code: best, clear: true, columns: votes.get(best) };
+  } else {
+    const sum = new Array(12).fill(0);
+    let any = false;
+    for (const i of cols) { const c = L.chroma?.[i]; if (c) { c.forEach((v, j) => { sum[j] += v; }); any = true; } }
+    if (!any) return null;
+    k = keyOf(sum);
+  }
   if (k && k.clear && musicSeconds(L, cols) < ROTATE_MIN_S) return { ...k, code: null, clear: false };
   return k;
 }
@@ -224,13 +242,16 @@ export function keyRuns(L, cols) {
   return runs;
 }
 
-/** What the left column says: the track's key (trackKey; null when unclear), and the newest track
+/** What the left column says: the track's key (trackKey; null when unclear), the newest column's local
+ * key when it differs from the track's (`now`, else null: the strip's right end), and the newest track
  * column's chord and tempo (each null when unknown). */
 export function nowFacts(L, cols) {
   const i = cols.length ? cols[cols.length - 1] : -1;
-  if (i < 0) return { key: null, chord: null, bpm: null, harmony: L?.harmony ?? "ok" };
+  if (i < 0) return { key: null, now: null, chord: null, bpm: null, harmony: L?.harmony ?? "ok" };
   const bpm = L.bpm[i], tk = trackKey(L, cols);
-  return { key: tk?.clear ? { tonic: tk.tonic, mode: tk.mode } : null, chord: L.chord[i], bpm: bpm !== null && bpm > 0 ? Math.round(bpm) : null, harmony: L.harmony };
+  const key = tk?.clear ? { tonic: tk.tonic, mode: tk.mode } : null, local = L.key[i] ?? null;
+  const now = key && local && !sameKey(key, local) ? local : null;
+  return { key, now, chord: L.chord[i], bpm: bpm !== null && bpm > 0 ? Math.round(bpm) : null, harmony: L.harmony };
 }
 
 /** The x axis (§5): with a duration the whole track from its start, else the last 6 minutes to now.

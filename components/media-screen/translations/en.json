@@ -177,6 +177,7 @@
         "volume_not_followed": "volume not followed",
         "balance": "bass {bass} % · middle {middle} % · treble {treble} %",
         "key_unclear": "key unclear",
+        "key_now": "{key}, now {now}",
         "no_chroma": "harmony needs the board's firmware update",
         "major": "{tonic} major",
         "minor": "{tonic} minor",

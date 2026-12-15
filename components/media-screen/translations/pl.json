@@ -177,6 +177,7 @@
         "volume_not_followed": "głośność nieśledzona",
         "balance": "bas {bass} % · środek {middle} % · góra {treble} %",
         "key_unclear": "tonacja niejasna",
+        "key_now": "{key}, teraz {now}",
         "no_chroma": "harmonia wymaga aktualizacji firmware płytki",
         "major": "{tonic}-dur",
         "minor": "{tonic}-moll",

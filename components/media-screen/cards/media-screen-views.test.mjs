@@ -1122,16 +1122,16 @@ test("landscape: the range, the balance in the key's three colours, key · chord
   assert.match(q(".rng .v"), /^\d+$/);
   assert.equal(q(".rng .lab"), "zakres");
   assert.match(q(".baltext"), /^bas \d+ % · środek \d+ % · góra \d+ %$/);
-  assert.equal(q(".key"), "d-moll · G · 118 BPM", "the track's key from its chroma (most of it D minor); the chord now");
+  assert.equal(q(".key"), "d-moll, teraz G-dur\nG · 118 BPM", "the track's key (most of the strip D minor), the strip's end; the chord now");
   const bars = [...view.el.querySelectorAll(".bal b")].map((b) => b.style.getPropertyValue("--c"));
   assert.deepEqual(bars, ["bass", "middle", "treble"].map((g) => cellColour({ tonic: 2, mode: "minor" }, g, 0.8)));
   assert.equal(view.drawn.keyColour, keyColour({ tonic: 2, mode: "minor" }));
   const en = new TrackLandscapeView(moodDeck({ value: null }, {}, "en"));
   en.update(lsData(lsSensor({ chord: () => 19 }), lsPlayer(240)));
-  assert.equal(en.el.querySelector(".key").textContent, "D minor · Gm · 118 BPM");
+  assert.equal(en.el.querySelector(".key").textContent, "D minor, now G major\nGm · 118 BPM");
   const de = new TrackLandscapeView(moodDeck({ value: null }, {}, "de"));
   de.update(lsData(lsSensor({ chord: () => 19 }), lsPlayer(240)));
-  assert.equal(de.el.querySelector(".key").textContent, "d-Moll · g · 118 BPM");
+  assert.equal(de.el.querySelector(".key").textContent, "d-Moll, jetzt G-Dur\ng · 118 BPM");
 });
 
 test("landscape: the picture's runs name the local keys, the present line, the gaps, the volume step's tick, the times at its ends", () => {
@@ -1146,10 +1146,20 @@ test("landscape: the picture's runs name the local keys, the present line, the g
   assert.equal(d.minutes, 4);
 });
 
+test("landscape: the line names the track's key and, where the strip ends in another, that one", () => {
+  const view = new TrackLandscapeView(moodDeck({ value: null }, {}, "pl"));
+  view.update(lsData(lsSensor(), lsPlayer(240)));
+  // lsSensor: d-moll over columns 0-39, G-dur over 40-59: the track's key is d-moll, the strip ends in G-dur
+  assert.match(view.el.querySelector(".key").textContent, /^d-moll, teraz G-dur\n/);
+  const one = new TrackLandscapeView(moodDeck({ value: null }, {}, "pl"));
+  one.update(lsData(lsSensor({ key: () => 14, chord: () => null, bpm: () => null }), lsPlayer(240)));
+  assert.equal(one.el.querySelector(".key").textContent, "d-moll");
+});
+
 test("landscape: an unclear key says so, a grey picture; no chroma asks for the firmware; volume not followed", () => {
   const unclear = new TrackLandscapeView(moodDeck({ value: null }, {}, "pl"));
   unclear.update(lsData(lsSensor({ key: () => null, chroma: () => null, chord: () => null, bpm: () => null }), lsPlayer(240)));
-  assert.equal(unclear.el.querySelector(".key").textContent, "tonacja niejasna · — · —");
+  assert.equal(unclear.el.querySelector(".key").textContent, "tonacja niejasna", "nothing unknown shown as —");
   assert.deepEqual(unclear.drawn.runs.map((r) => r.key), [null]);
   assert.equal(unclear.el.querySelector(".bal b").style.getPropertyValue("--c"), cellColour(null, "bass", 0.8));
   const old = new TrackLandscapeView(moodDeck({ value: null }, {}, "pl"));

@@ -561,3 +561,19 @@ load`'s `bands` stage shows it after the flash).
 integrates, compiles and asks the owner. The Atom strip board is not flashed in a batch. After the
 flash: `flags & 4` on the live type 1 frames, and the analysis's key clear on a titled track whose key
 is known.
+
+## Amendment 2026-12-15: one key on the line and the strip
+
+Live at 17:31 ("Good As I Wanted", 1:28) the left line said "A minor · — · —" while the key strip
+over the picture said E minor.
+- **Why:** they were two measures. The line's key came from the chroma summed over the whole track
+  (the card's port of `key_of`). The strip shows the analysis's local keys per column. A summed key
+  can name a neighbour of every local key; here A minor against E minor, which share six notes.
+- **The track's key is now the local key over the most music columns** (`trackKey`). The summed
+  chroma is used only when no column has a local key. The 30 s gate is kept.
+- **When the strip ends in another key,** the line names both: "d-moll, teraz G-dur" ("D minor,
+  now G major", "d-Moll, jetzt G-Dur").
+- **Two fixed lines in the slot:** the key, then chord · tempo. What is unknown is left out instead
+  of "—", which read as broken. Unclear reads "tonacja niejasna" alone.
+- **Not changed:** the Evening view's fingerprints keep their own key, computed in Jinja from the
+  summed chroma (Part B).

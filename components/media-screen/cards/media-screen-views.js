@@ -413,7 +413,7 @@ export function viewStyle(g) {
 .track_landscape .bal.none b { background: color-mix(in srgb, var(--ink3) 18%, transparent); }
 .track_landscape .baltext { font-size: ${s(38)}px; line-height: ${s(48)}px; height: ${s(48)}px; color: var(--ink2); margin-top: ${s(18)}px; white-space: nowrap; }
 .track_landscape .key { font-size: ${s(56)}px; line-height: ${s(64)}px; height: ${s(128)}px; margin-top: ${s(26)}px; color: var(--ink);
-  overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: pre-line; }
 .track_landscape .key.long { font-size: ${s(40)}px; line-height: ${s(52)}px; color: var(--ink2); }
 .track_landscape .pic { position: absolute; left: ${s(936)}px; top: ${s(20)}px; width: ${s(904)}px; height: ${s(600)}px; }
 .track_landscape.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; white-space: normal; }
@@ -1985,11 +1985,19 @@ export class TrackLandscapeView extends View {
     });
     this._set(".baltext", bal ? this.t("card.views.track_landscape.balance", bal) : "");
     // key, chord and tempo
-    const bpm = facts.bpm === null ? "—" : `${facts.bpm} BPM`;
+    // what is not known is left out, not shown as "—" (which read as broken)
+    const bpm = facts.bpm === null ? null : `${facts.bpm} BPM`;
     let line, long = false;
-    if (facts.harmony === "no_chroma") { line = `${this.t("card.views.track_landscape.no_chroma")} · ${bpm}`; long = true; }
-    else line = [facts.key ? this.keyName(facts.key) : this.t("card.views.track_landscape.key_unclear"),
-      facts.chord ? this.chordName(facts.chord) : "—", bpm].join(" · ");
+    if (facts.harmony === "no_chroma") { line = [this.t("card.views.track_landscape.no_chroma"), bpm].filter(Boolean).join(" · "); long = true; }
+    else {
+      // the track's key, and the strip's right end when it differs: the two keys on screen are named
+      const key = !facts.key ? this.t("card.views.track_landscape.key_unclear")
+        : facts.now ? this.t("card.views.track_landscape.key_now", { key: this.keyName(facts.key), now: this.keyName(facts.now) })
+        : this.keyName(facts.key);
+      // two fixed lines: the key, then the chord and the tempo (a long key no longer breaks inside them)
+      const beat = [facts.chord ? this.chordName(facts.chord) : null, bpm].filter(Boolean).join(" · ");
+      line = beat ? `${key}\n${beat}` : key;
+    }
     this._set(".key", cols.length ? line : "");
     this.$(".key").classList.toggle("long", long);
     // the key's colour (key_colour), for the footer's bar and later views
