@@ -1,0 +1,265 @@
+{
+  "own": {
+    "subjects": [
+      {
+        "key": "frame",
+        "kind": "frame",
+        "label": "frame",
+        "fields": {
+          "mode": {
+            "entity": "input_select.frame_mode"
+          },
+          "page": {
+            "entity": "input_select.frame_ambient"
+          },
+          "theme": {
+            "entity": "input_select.frame_theme_mode"
+          },
+          "radar_wake": {
+            "entity": "input_boolean.frame_near_enabled"
+          },
+          "rotation": {
+            "entity": "sensor.frame_ambient_pages",
+            "attribute": "pages"
+          }
+        }
+      }
+    ],
+    "policies": [
+      {
+        "owner": "ramka",
+        "metric": "score",
+        "entity": "sensor.office_window_score",
+        "unit": "/100",
+        "levels": [
+          80,
+          60
+        ],
+        "higher_is_better": true,
+        "helpers": {
+          "fair": "input_number.frame_air_score_fair",
+          "poor": "input_number.frame_air_score_poor"
+        }
+      },
+      {
+        "owner": "ramka",
+        "metric": "co2",
+        "entity": "sensor.office_window_co2",
+        "unit": "ppm",
+        "levels": [
+          800,
+          1200
+        ],
+        "higher_is_better": false,
+        "helpers": {
+          "raised": "input_number.frame_air_co2_raised",
+          "high": "input_number.frame_air_co2_high"
+        }
+      },
+      {
+        "owner": "ramka",
+        "metric": "pm2_5",
+        "entity": "sensor.office_window_pm",
+        "unit": "µg/m³",
+        "levels": [
+          15,
+          35
+        ],
+        "higher_is_better": false,
+        "helpers": {
+          "raised": "input_number.frame_air_pm2_5_raised",
+          "high": "input_number.frame_air_pm2_5_high"
+        }
+      },
+      {
+        "owner": "ramka",
+        "metric": "pm2_5",
+        "entity": "sensor.office_desk_pm",
+        "unit": "µg/m³",
+        "levels": [
+          15,
+          35
+        ],
+        "higher_is_better": false,
+        "helpers": {
+          "raised": "input_number.frame_air_pm2_5_raised",
+          "high": "input_number.frame_air_pm2_5_high"
+        }
+      },
+      {
+        "owner": "ramka",
+        "metric": "voc",
+        "entity": "sensor.office_desk_voc",
+        "unit": "index",
+        "levels": [
+          150,
+          250
+        ],
+        "higher_is_better": false,
+        "helpers": {
+          "raised": "input_number.frame_air_voc_raised",
+          "high": "input_number.frame_air_voc_high"
+        }
+      },
+      {
+        "owner": "ramka",
+        "metric": "co2",
+        "entity": "sensor.bedroom_co2",
+        "unit": "ppm",
+        "levels": [
+          800,
+          1200
+        ],
+        "higher_is_better": false,
+        "helpers": {
+          "raised": "input_number.frame_air_co2_raised",
+          "high": "input_number.frame_air_co2_high"
+        }
+      }
+    ]
+  },
+  "shared": {
+    "subjects": [
+      {
+        "key": "frame",
+        "kind": "frame",
+        "label": "frame",
+        "fields": {
+          "mode": {
+            "entity": "input_select.frame_mode"
+          },
+          "page": {
+            "entity": "input_select.frame_ambient"
+          },
+          "theme": {
+            "entity": "input_select.frame_theme_mode"
+          },
+          "radar_wake": {
+            "entity": "input_boolean.frame_near_enabled"
+          },
+          "rotation": {
+            "entity": "sensor.frame_ambient_pages",
+            "attribute": "pages"
+          }
+        }
+      }
+    ],
+    "policies": [
+      {
+        "owner": "ramka",
+        "metric": "score",
+        "entity": "sensor.office_window_score",
+        "unit": "/100",
+        "levels": [
+          80,
+          60
+        ],
+        "higher_is_better": true,
+        "helpers": {
+          "fair": "input_number.climate_air_score_fair",
+          "poor": "input_number.climate_air_score_poor"
+        }
+      },
+      {
+        "owner": "ramka",
+        "metric": "co2",
+        "entity": "sensor.office_window_co2",
+        "unit": "ppm",
+        "levels": [
+          800,
+          1200
+        ],
+        "higher_is_better": false,
+        "helpers": {
+          "raised": "input_number.climate_air_co2_fair",
+          "high": "input_number.climate_air_co2_poor"
+        }
+      },
+      {
+        "owner": "ramka",
+        "metric": "pm2_5",
+        "entity": "sensor.office_window_pm",
+        "unit": "µg/m³",
+        "levels": [
+          15,
+          35
+        ],
+        "higher_is_better": false,
+        "helpers": {
+          "raised": "input_number.climate_air_pm2_5_fair",
+          "high": "input_number.climate_air_pm2_5_poor"
+        }
+      },
+      {
+        "owner": "ramka",
+        "metric": "pm2_5",
+        "entity": "sensor.office_desk_pm",
+        "unit": "µg/m³",
+        "levels": [
+          15,
+          35
+        ],
+        "higher_is_better": false,
+        "helpers": {
+          "raised": "input_number.climate_air_pm2_5_fair",
+          "high": "input_number.climate_air_pm2_5_poor"
+        }
+      },
+      {
+        "owner": "ramka",
+        "metric": "voc",
+        "entity": "sensor.office_desk_voc",
+        "unit": "index",
+        "levels": [
+          150,
+          250
+        ],
+        "higher_is_better": false,
+        "helpers": {
+          "raised": "input_number.climate_air_voc_fair",
+          "high": "input_number.climate_air_voc_poor"
+        }
+      },
+      {
+        "owner": "ramka",
+        "metric": "co2",
+        "entity": "sensor.bedroom_co2",
+        "unit": "ppm",
+        "levels": [
+          800,
+          1200
+        ],
+        "higher_is_better": false,
+        "helpers": {
+          "raised": "input_number.climate_air_co2_fair",
+          "high": "input_number.climate_air_co2_poor"
+        }
+      }
+    ]
+  },
+  "climate": {
+    "subjects": [
+      {
+        "key": "sensor.office_desk_pm",
+        "kind": "room",
+        "label": "pm2_5",
+        "fields": {
+          "pm2_5": {
+            "entity": "sensor.office_desk_pm"
+          }
+        }
+      },
+      {
+        "key": "sensor.office_desk_voc",
+        "kind": "room",
+        "label": "voc",
+        "fields": {
+          "voc": {
+            "entity": "sensor.office_desk_voc"
+          }
+        }
+      }
+    ],
+    "policies": []
+  }
+}

@@ -7,13 +7,14 @@
 //   opts: { src, room: () => id, onSelect(id), rows: () => hourly rows (history.js) or null,
 //           note: () => string, now?: () => Date }
 import { attach, esc, header, value, numberOf } from "./base.js";
-import { limitsFor, levelOf, highSince, entitiesOf } from "./air-data.js";
+import { limitsFor, levelOf, shown, highSince, entitiesOf } from "./air-data.js";
 import { HOUR } from "./history.js";
 
 const CSS = `
 .ct { flex-wrap: wrap; row-gap: 2px; }
 .ct span[data-note] { white-space: normal; }
-.rows { margin-top: 8px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.rows { margin-top: 8px; display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+.aroom[hidden] { display: none; }
 .aroom { display: flex; align-items: center; gap: 12px; padding: 13px 0; border: 0; border-top: 1px solid var(--line); background: none;
   color: var(--text); font: inherit; font-size: var(--t-body); text-align: left; cursor: pointer; width: 100%; -webkit-tap-highlight-color: transparent; }
 .aroom .nm { min-width: 0; }
@@ -49,29 +50,39 @@ export function mount(host, ctx, opts = {}) {
   const body = attach(host, CSS);
   const src = opts.src;
   const now = () => opts.now?.() ?? new Date();
-  body.innerHTML = `${header(ctx.t("ng.air.rooms"), ctx.t("ng.air.rooms_sub"), false)}
-    <div class="rows">${src.rooms.map((r) => `<button class="aroom" type="button" data-room="${esc(r.id)}" aria-pressed="false">`
-      + `<span class="nm">${esc(r.name)}<span class="sub"></span></span><span class="sc"></span></button>`).join("")}</div><p class="note"></p>`;
+  const stations = src.stations.filter(s => s.channels.some(c => c.kind !== "score"));
+  const stationMode = stations.some(s => s.channels.some(c => c.named) || !s.channels.some(c => c.kind === "co2"));
+  const caption = s => {
+    const channel = s.channels[0];
+    if (!s.room) return s.label + " · " + ctx.t("ng.air.unplaced");
+    return channel.roomName && channel.roomName !== s.label ? channel.roomName + " · " + s.label : s.label;
+  };
+  body.innerHTML = `${header(ctx.t("ng.air.rooms"), ctx.t(stationMode ? "ng.air.stations" : "ng.air.rooms_sub"), false)}
+    <div class="rows">${stations.map(s => `<button class="aroom" type="button" data-room="${esc(s.room ?? "")}" data-station="${esc(s.key)}" aria-pressed="false">`
+      + `<span class="nm">${esc(caption(s))}<span class="sub"></span></span><span class="sc"></span></button>`).join("")}</div><p class="note" data-air-note></p>`;
   const rowsEl = [...body.querySelectorAll(".aroom")];
   body.querySelector(".rows").addEventListener("click", (e) => {
     const b = e.composedPath().find((n) => n?.dataset?.room != null);
-    if (b) opts.onSelect?.(b.dataset.room);
+    if (b) opts.onSelect?.(b.dataset.room || null, b.dataset.station);
   });
 
   function update(c) {
     ctx = c;
     const limits = limitsFor(ctx, src, "co2");
     const rows = opts.rows?.() ?? null;
-    const room = opts.room?.();
+    const selection = opts.selection?.();
     // The rows were built once in Home's order; only their contents change.
-    src.rooms.forEach((r, i) => {
+    stations.forEach((r, i) => {
       const el = rowsEl[i];
-      const v = numberOf(ctx.state(r.co2));
+      const visible = r.channels.filter(c => c.kind !== "score" && shown(ctx, c));
+      el.hidden = !visible.length;
+      const co2 = visible.find(c => c.kind === "co2")?.entity;
+      const v = co2 ? numberOf(ctx.state(co2)) : null;
       const level = levelOf(v, limits);
       el.classList.toggle("high", level === "high");
-      el.setAttribute("aria-pressed", String(r.id === room));
-      el.querySelector(".sub").textContent = roomWord(ctx, level, level === "high" ? hoursHigh(rows, r.co2, limits.high, now().getTime()) : 0);
-      el.querySelector(".sc").textContent = value(v, 0);
+      el.setAttribute("aria-pressed", String(r.key === selection?.station && r.binding === selection.binding));
+      el.querySelector(".sub").textContent = roomWord(ctx, level, level === "high" ? hoursHigh(rows, co2, limits.high, now().getTime()) : 0);
+      el.querySelector(".sc").textContent = co2 ? value(v, 0) : "";
     });
     body.querySelector(".note").textContent = opts.note?.() ?? "";
   }

@@ -11,7 +11,7 @@ import pl from "../../../translations/pl.json" with { type: "json" };
 const translate = createT({ en, de, pl });
 const GONE = new Set(["unknown", "unavailable"]);
 
-export function makeContext({ hass, config, navigate, openSheet, size }) {
+export function makeContext({ hass, config, navigate, openSheet, size, airSelection }) {
   const state = (entityId) => {
     const s = hass?.states?.[entityId];
     if (!s || GONE.has(s.state)) {
@@ -20,7 +20,7 @@ export function makeContext({ hass, config, navigate, openSheet, size }) {
     return { value: String(s.state), attrs: s.attributes ?? {}, available: true, changed: s.last_changed ? new Date(s.last_changed) : null };
   };
   return {
-    hass, config,
+    hass, config, airSelection,
     t: (key, vars) => translate(hass, key, vars),
     state, navigate, openSheet,
     size: { w: size.w, h: size.h, orientation: size.w >= size.h ? "landscape" : "portrait" },

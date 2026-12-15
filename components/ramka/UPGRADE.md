@@ -2,6 +2,15 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.44.0 (2026-12-15) · Air sources in NG
+
+Existing profiles need no edits. NG stops filling missing readings and scores from
+other rooms. When several groups compete, check their HA device and area assignments.
+If needed, save the old profile, add optional `station` keys to the Ramka `air` list
+as shown in the README and render again. A key stays local to this profile.
+To roll back, restore the old inputs together with the previous managed version.
+Classic controls and shared threshold helpers retain their meaning.
+
 ## 0.43.0 (2026-12-14): the awnings' wind message is a notice, not a row
 
 With `wind_sensor` set, the dashboard added a heading row ("Wind: awnings rolled in") above every

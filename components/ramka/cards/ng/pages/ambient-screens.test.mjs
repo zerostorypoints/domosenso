@@ -533,3 +533,11 @@ test("calendar: nothing planned today: a large line and the next event's day", a
   await settle(); await settle();
   assert.equal(empty.host.querySelector(".acal-next").textContent, "Tomorrow: nothing planned");
 });
+
+test("M1 Ambient labels competing sources even without CO₂", () => {
+  const config = { air: { rooms: ["Desk", "Window"].map(label => ({ room: "office", label,
+    tiles: [{ name: "PM2.5", entity: "sensor." + label.toLowerCase() }] })) } };
+  const { host } = mountScreen("ambient-air", ctxOf(demoHass({ "sensor.desk": st(33), "sensor.window": st(7) }), { config }));
+  assert.deepEqual(texts(host, ".asa-read .n"), ["PM2.5 · Desk", "PM2.5 · Window"]);
+  assert.deepEqual(texts(host, ".asa-read .v"), ["33", "7"]);
+});

@@ -14,12 +14,17 @@
 [%- if ng_tablet %][% set _ = fields.update({'frontend': {'entity': 'input_select.' ~ p ~ '_ng_' ~ ng_tablet.id ~ '_frontend'}}) %][% endif -%]
 [%- endif -%]
 [%- set policies = [] -%]
-[%- for metric, entity in inputs.get('air',{}).items() if metric in air_limits and entity -%]
+[%- set seen = [] -%]
+[%- for group in inputs.get('air_rooms', []) -%]
+[%- for metric in air_limits if group.get(metric) and (metric, group[metric]) not in seen -%]
+[%- set entity = group[metric] -%]
+[%- set _ = seen.append((metric, entity)) -%]
 [%- set first, second, lower, upper, minimum, maximum, step, unit = air_limits[metric] -%]
+[%- set ids = inputs.air_limit_ids[metric] -%]
 [%- set _ = policies.append({'owner':'ramka','metric':metric,'entity':entity,
  'unit':unit or ('/100' if metric == 'score' else 'index'), 'levels':[lower,upper],
- 'higher_is_better':metric == 'score', 'helpers':{first:'input_number.' ~ p ~ '_air_' ~ metric ~ '_' ~ first,
- second:'input_number.' ~ p ~ '_air_' ~ metric ~ '_' ~ second}}) -%]
+ 'higher_is_better':metric == 'score', 'helpers':{first:ids[0], second:ids[1]}}) -%]
+[%- endfor -%]
 [%- endfor -%]
 [%- set label = inputs.get('name',p) -%]
 [%- if label is mapping -%][%- set normalized = {'en':label.values() | first} -%][%- for k,v in label.items() if k in ('en','de','pl') -%][%- set _ = normalized.update({k:v}) -%][%- endfor -%][%- set label = normalized -%][%- endif -%]

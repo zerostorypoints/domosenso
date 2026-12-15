@@ -8,7 +8,7 @@
 // number, `air.trend_events` (the classic air card's), `air_limits` {raised, high} (input_number ids).
 import { airHistory, eventsOf } from "../../lib/air-trend-data.js";
 import { numberOf, roomName, CO2_SCALE } from "./base.js";
-import { MAX_AGE, FAIL_AGE, HOUR } from "./history.js";
+import { MAX_AGE, FAIL_AGE, HOUR, sessionCache, sessionOf } from "./history.js";
 
 // The readings in the order of their tiles.
 export const KINDS = ["co2", "pm2_5", "voc", "nox"];
@@ -30,40 +30,43 @@ function kindOf(tile, policy) {
   return BY_NAME[tile?.name] ?? null;
 }
 
-// Everything the page reads from the config: the rooms with CO₂ (Home's order), the readings by kind
-// (each [{entity, room, roomName, show, unit, digits}]), the limits by kind, the score, the events.
-export function airSources(config = {}) {
-  const air = config.air ?? {};
-  const policy = air.policy ?? {};
-  const rooms = (config.rooms ?? []).filter((r) => r?.co2).map((r) => ({ id: String(r.id ?? ""), name: roomName(r), co2: r.co2 }));
-  const readings = Object.fromEntries(KINDS.map((k) => [k, []]));
-  const shows = {};
-  let score = null;
-  const airRooms = Array.isArray(air.rooms) ? air.rooms : [];
-  for (const ar of airRooms) {
-    const tiles = Array.isArray(ar?.tiles) ? ar.tiles : [];
-    // The air room's place among Home's rooms: the one with its CO₂ sensor, else its `room` id.
-    const co2 = tiles.find((t) => kindOf(t, policy) === "co2")?.entity;
-    const home = rooms.find((r) => co2 && r.co2 === co2) ?? (config.rooms ?? []).find((r) => ar?.room && r?.id === ar.room);
-    const id = home ? String(home.id) : ar?.room ?? null;
-    const name = home ? roomName(home) : ar?.label ?? null;
-    for (const t of tiles) {
-      const k = kindOf(t, policy);
-      if (!k || !t?.entity) continue;
-      if (t.show && !shows[k]) shows[k] = t.show;
-      if (k === "co2") continue;   // CO₂ comes from Home's rooms, one per room
-      readings[k].push({ entity: t.entity, room: id, roomName: name, show: t.show ?? null, unit: t.unit ?? UNITS[k] ?? "", digits: t.digits ?? 0 });
-    }
-    if (!score && ar?.score?.entity) {
-      // The score's limits (higher is better): the policy's, else its first two levels', else 80/60.
-      const lv = Array.isArray(ar.score.levels) ? ar.score.levels : [];
-      const lims = Array.isArray(policy.score) && policy.score.length >= 2 ? policy.score
-        : lv.length >= 2 && lv[0]?.[0] != null && lv[1]?.[0] != null ? [lv[0][0], lv[1][0]] : SCORE_DEFAULTS;
-      score = { entity: ar.score.entity, show: ar.score.show ?? null, room: id, roomName: name,
-        unit: ar.score.unit ?? "", digits: ar.score.digits ?? 0, limits: [lims[0], lims[1]] };
-    }
+// HA exposes only part of the registry to a dashboard. Never infer an area from
+// a generated layout ID. Keep the exact entity even when a registry ID exists.
+const VALID_UNITS = { co2: ["ppm"], pm2_5: ["µg/m³", "μg/m³", "µg/m3", "μg/m3"], score: ["/100", "%"], voc: ["index"], nox: ["index"] };
+const deviceClasses = { carbon_dioxide: "co2", pm25: "pm2_5", nitrogen_oxide: "nox", volatile_organic_compounds: "voc" };
+
+// Retain only known identifiers within the current screen session. A detected
+// replacement has no trustworthy history before its first observation.
+const observations = new WeakMap();
+export function airMetadata(config, hass, screen, now = Date.now()) {
+  if (screen && !observations.has(screen)) observations.set(screen, new Map());
+  const observed = observations.get(screen);
+  const metadata = {};
+  function read(entity) {
+    if (!entity) return;
+    const e = hass?.entities?.[entity];
+    const attrs = hass?.states?.[entity]?.attributes;
+    const prev = observed?.get(entity);
+    const identity = { device: e?.device_id, registry: e?.id, area: e?.area_id || hass?.devices?.[e?.device_id]?.area_id };
+    const changed = Object.keys(identity).some(k => identity[k] && prev?.[k] && identity[k] !== prev[k]);
+    const fromMs = changed ? now : prev?.fromMs;
+    observed?.set(entity, { ...prev, ...Object.fromEntries(Object.entries(identity).filter(([,v]) => v)), fromMs });
+    metadata[entity] = { fromMs, deviceId: e?.device_id, registryId: e?.id, entityArea: e?.area_id,
+      deviceArea: hass?.devices?.[e?.device_id]?.area_id, unit: attrs?.unit_of_measurement,
+      metric: deviceClasses[attrs?.device_class] };
   }
-  readings.co2 = rooms.map((r) => ({ entity: r.co2, room: r.id, roomName: r.name, show: shows.co2 ?? null, unit: "ppm", digits: 0 }));
+  for (const r of config?.rooms ?? []) read(r.co2);
+  for (const g of config?.air?.rooms ?? []) {
+    read(g.score?.entity);
+    for (const t of g.tiles ?? []) read(t.entity);
+  }
+  return metadata;
+}
+
+export function airSources(config = {}, metadata = {}) {
+  const air = config.air ?? {}, policy = air.policy ?? {};
+  const home = config.rooms ?? [];
+  const groups = [], seen = new Set();
   const limits = {};
   for (const k of KINDS) {
     const p = policy[k];
@@ -71,7 +74,87 @@ export function airSources(config = {}) {
     else if (k === "co2" && config.air_limits) limits[k] = [{ entity: config.air_limits.raised, default: DEFAULTS.co2[0] }, { entity: config.air_limits.high, default: DEFAULTS.co2[1] }];
     else limits[k] = DEFAULTS[k];
   }
-  return { rooms, readings, limits, score, events: air.trend_events ?? null };
+  function add(group, tiles) {
+    const channels = [];
+    for (const tile of tiles) {
+      const kind = tile === group.score ? "score" : kindOf(tile, policy);
+      if (!kind || !tile?.entity) continue;
+      const entity = tile.entity, m = metadata[entity] ?? {};
+      seen.add(entity);
+      const area = m.entityArea || m.deviceArea;
+      const misplaced = !!(group.room && area && group.room !== area);
+      const room = misplaced ? null : group.room || area || null;
+      const invalid = !!((m.metric && m.metric !== kind) || (m.unit && !VALID_UNITS[kind].includes(m.unit)));
+      const { levels: lv = [] } = tile;
+      const scoreLimits = policy.score ?? (lv[0]?.[0] != null && lv[1]?.[0] != null ? [lv[0][0], lv[1][0]] : SCORE_DEFAULTS);
+      channels.push({ kind, entity, room, misplaced, invalid, show: tile.show ?? null, unit: tile.unit ?? UNITS[kind] ?? "",
+        digits: tile.digits ?? 0, limits: kind === "score" ? scoreLimits : limits[kind], fromMs: m.fromMs ?? null });
+    }
+    const devices = new Set(channels.map(c => metadata[c.entity]?.deviceId).filter(Boolean));
+    // With partial registry evidence an unverified reading cannot inherit a producer's score.
+    const parts = new Map();
+    for (const c of channels) {
+      const device = metadata[c.entity]?.deviceId;
+      const part = JSON.stringify([c.room, c.misplaced, device || (devices.size ? c.entity : null)]);
+      if (!parts.has(part)) parts.set(part, []);
+      parts.get(part).push(c);
+    }
+    for (const part of parts.values()) {
+      const room = part[0].room, device = metadata[part[0].entity]?.deviceId;
+      const conflict = !!group.station && devices.size > 1;
+      const pairs = part.map(c => [c.kind, c.entity]).sort();
+      const membership = pairs.map(([kind, id]) => [kind, id, metadata[id]?.registryId, metadata[id]?.fromMs]);
+      groups.push({ room, device, explicit: group.station, label: group.label, channels: part, pairs, membership,
+        conflict, misplaced: part[0].misplaced, split: parts.size > 1 });
+    }
+  }
+  for (const g of Array.isArray(air.rooms) ? air.rooms : []) {
+    if (g) add(g, [...(Array.isArray(g.tiles) ? g.tiles : []), ...(g.score?.entity ? [g.score] : [])]);
+  }
+  for (const r of home) if (r?.co2 && !seen.has(r.co2)) add({ room: r.id }, [{ name: "CO₂", entity: r.co2 }]);
+
+  const readings = Object.fromEntries([...KINDS, "score"].map(k => [k, []]));
+  const stations = [];
+  for (const g of groups) {
+    const { room, channels, device, conflict, misplaced } = g;
+    const unique = device && groups.filter(other => other.device === device).length === 1;
+    const key = g.explicit && !g.split ? g.explicit : unique ? "device:" + device : "group:" + JSON.stringify(g.pairs);
+    const binding = JSON.stringify([key, room, device, g.membership, misplaced, conflict]);
+    const roomLabel = home.find(r => room && r.id === room);
+    const name = roomLabel ? roomName(roomLabel) : room;
+    const label = g.label || name || channels[0].entity;
+    const competing = groups.some(other => other !== g && other.room === room);
+    const suffix = g.split ? g.pairs.map(([kind]) => ({ co2:"CO₂", pm2_5:"PM2.5", voc:"VOC", nox:"NOx", score:"/100" })[kind]).join(" + ") : g.explicit;
+    const caption = competing && groups.some(o => o !== g && o.room === room && (o.label || name) === label)
+      ? label + " · " + (suffix || channels[0].entity) : label;
+    const station = { key, binding, label: caption, room, channels, conflict, misplaced };
+    stations.push(station);
+    for (const c of channels) {
+      const duplicate = competing && groups.some(o => o !== g && o.room === room && o.channels.some(x => x.kind === c.kind));
+      Object.assign(c, { station: key, binding, label: caption, roomName: name, conflict,
+        named: duplicate || !!g.label || !room, caption: duplicate || g.label ? caption : null });
+      readings[c.kind].push(c);
+    }
+  }
+  const order = new Map(home.map((r, i) => [r.co2, i]));
+  readings.co2.sort((a,b) => (order.get(a.entity) ?? Infinity) - (order.get(b.entity) ?? Infinity));
+  const rooms = readings.co2.filter(c => !c.conflict && !c.invalid).map(c => ({
+    id: c.room, name: c.roomName || c.label, co2: c.entity, station: c.station }));
+  const rank = s => rooms.findIndex(r => r.id === s.room);
+  const index = s => rank(s) < 0 ? rooms.length : rank(s);
+  stations.sort((a, b) => index(a) - index(b));
+  return { rooms, stations, readings, limits, events: air.trend_events ?? null };
+}
+
+export function resolveAir(src, { room, station, kind }, allowed = () => true) {
+  const result = (status, choices = [], channel = null) => ({ status, choices, channel });
+  const matches = (src.readings[kind] ?? []).filter(c => c.room === room && (!station || c.station === station));
+  if (!matches.length) return result("absent");
+  const permitted = matches.filter(c => allowed(c.entity));
+  if (!permitted.length) return result("denied");
+  if (permitted.some(c => c.invalid || c.conflict)) return result("conflict");
+  if (permitted.length > 1) return result("choose", permitted.map(c => ({ station: c.station, label: c.label })));
+  return result("selected", [], permitted[0]);
 }
 
 // At least one reading: the Air page exists only then.
@@ -84,7 +167,8 @@ export function entitiesOf(src) {
     for (const r of src.readings[k]) ids.push(r.entity, r.show);
     for (const l of src.limits[k]) ids.push(entityOfLimit(l));
   }
-  if (src.score) ids.push(src.score.entity, src.score.show, ...(src.score.limits ?? []).map(entityOfLimit));
+  for (const score of src.readings.score) ids.push(score.entity, score.show, ...score.limits.map(entityOfLimit));
+  for (const pair of src.events ?? []) ids.push(...(eventsOf(src.events, pair.measurement)?.sources ?? []));
   return [...new Set(ids.filter(Boolean))];
 }
 
@@ -103,63 +187,50 @@ export function limitsFor(ctx, src, kind) {
 // Colour is state: only above the high limit is a reading "high" (coral); above raised it is named.
 export const levelOf = (v, { raised, high }) => (v == null ? null : v > high ? "high" : v > raised ? "raised" : "good");
 
-const shown = (ctx, r) => !r.show || ctx.state(r.show).value !== "off";
+export function shown(ctx, r) {
+  if (r.invalid || r.conflict || (r.show && ctx.state(r.show).value === "off")) return false;
+  const states = ctx.hass?.states;
+  if (!states) return true;
+  const attrs = states[r.entity]?.attributes;
+  const metric = deviceClasses[attrs?.device_class];
+  return !!states[r.entity] && (!metric || metric === r.kind)
+    && (!attrs?.unit_of_measurement || VALID_UNITS[r.kind].includes(attrs.unit_of_measurement));
+}
 
-// The room the page opens on: the first room above its high limit (Home's order), else the screen's
-// room, else the first room.
 export function defaultRoom(ctx, src) {
   const lim = limitsFor(ctx, src, "co2");
-  const high = src.rooms.find((r) => levelOf(numberOf(ctx.state(r.co2)), lim) === "high");
-  const own = src.rooms.find((r) => r.id === ctx.config?.screen?.room);
-  return (high ?? own ?? src.rooms[0])?.id ?? null;
+  const visible = src.readings.co2.filter(c => shown(ctx, c));
+  const high = visible.find(c => levelOf(numberOf(ctx.state(c.entity)), lim) === "high");
+  const own = src.stations.find(s => s.room === ctx.config?.screen?.room && s.channels.some(c => shown(ctx,c)));
+  return (high ?? own ?? visible[0] ?? src.stations.find(s => s.channels.some(c => shown(ctx,c))))?.room ?? null;
 }
 
-// The tiles for the selected room, in KINDS order: per kind that room's sensor, else the first one;
-// a kind whose show helper is off is left out. Each {kind, entity, room, roomName, unit, digits, value, level, limits}.
-export function tilesOf(ctx, src, room) {
+function tileFor(ctx, src, c) {
+  const score = c.kind === "score";
+  const limits = score ? { raised: limitValue(ctx, c.limits[0], SCORE_DEFAULTS[0]), high: limitValue(ctx, c.limits[1], SCORE_DEFAULTS[1]) }
+    : limitsFor(ctx, src, c.kind);
+  const value = numberOf(ctx.state(c.entity));
+  const level = !score || value == null ? levelOf(value, limits) : value >= limits.raised ? "good" : value >= limits.high ? "raised" : "high";
+  return { ...c, value, limits, level };
+}
+
+export function tilesOf(ctx, src, room, station = null) {
   const out = [];
   for (const kind of KINDS) {
-    const list = src.readings[kind].filter((r) => shown(ctx, r));
-    const r = list.find((x) => x.room === room) ?? list[0];
-    if (!r) continue;
-    const limits = limitsFor(ctx, src, kind);
-    const value = numberOf(ctx.state(r.entity));
-    out.push({ kind, ...r, value, limits, level: levelOf(value, limits) });
+    const { channel } = resolveAir(src, { room, station, kind }, id => src.readings[kind].some(c => c.entity === id && shown(ctx,c)));
+    if (channel) out.push(tileFor(ctx, src, channel));
   }
   return out;
 }
 
-// The air-quality score as a tile like tilesOf's, or null (no score, or its show helper off). Higher
-// is better: "good" at or above its first limit, "raised" (fair) down to its second, "high" (poor)
-// below it; `limits` {raised: the fair limit, high: the poor one}.
-export function scoreTile(ctx, src) {
-  const s = src.score;
-  if (!s || !shown(ctx, s)) return null;
-  const [f, p] = s.limits ?? SCORE_DEFAULTS;
-  const limits = { raised: limitValue(ctx, f, SCORE_DEFAULTS[0]), high: limitValue(ctx, p, SCORE_DEFAULTS[1]) };
-  const value = numberOf(ctx.state(s.entity));
-  const level = value == null ? null : value >= limits.raised ? "good" : value >= limits.high ? "raised" : "high";
-  return { kind: "score", entity: s.entity, room: s.room, roomName: s.roomName, unit: s.unit, digits: s.digits, value, limits, level };
+export function scoreTile(ctx, src, station = null) {
+  const scores = src.readings.score.filter(c => (!station || c.station === station) && shown(ctx,c));
+  return scores.length === 1 ? tileFor(ctx, src, scores[0]) : null;
 }
 
-// The other readings (not CO₂) of one of the screen's rooms, in KINDS order, then its score: per kind
-// the room's own sensor; a sensor of no room among `rooms` counts for the first of them, and with
-// one room every sensor is its own.
-export function roomTiles(ctx, src, room, rooms) {
-  const ids = new Set(rooms.map((r) => r.id));
-  const own = (x) => rooms.length <= 1 || x.room === room || (!ids.has(x.room) && room === rooms[0]?.id);
-  const out = [];
-  for (const kind of KINDS) {
-    if (kind === "co2") continue;
-    const r = src.readings[kind].find((x) => shown(ctx, x) && own(x));
-    if (!r) continue;
-    const limits = limitsFor(ctx, src, kind);
-    const value = numberOf(ctx.state(r.entity));
-    out.push({ kind, ...r, value, limits, level: levelOf(value, limits) });
-  }
-  const score = scoreTile(ctx, src);
-  if (score && own(score)) out.push(score);
-  return out;
+export function roomTiles(ctx, src, room) {
+  return [...KINDS.slice(1), "score"].flatMap(k => src.readings[k]
+    .filter(c => c.room === room && shown(ctx,c)).map(c => tileFor(ctx, src, c)));
 }
 
 const RANK = { high: 3, raised: 2, good: 1 };
@@ -227,23 +298,42 @@ export function highSince(rows, high) {
 
 // ---- History: one series set = a measurement with its event sources, over 4 or 24 hours ----
 
-const cache = new Map();
-export const clearAirSeries = () => cache.clear();
+let sessions = new WeakMap();
+export const clearAirSeries = () => { sessions = new WeakMap(); };
+
+// A changed visible set invalidates late replies even after a hide → show cycle.
+const scopes = new WeakMap();
+let generation = 0;
+export function airScope(ctx, src) {
+  const channels = src.stations.flatMap(s => s.channels).filter(c => shown(ctx, c));
+  const eventIds = entitiesOf(src).filter(id => ctx.hass?.states?.[id]);
+  const binding = JSON.stringify([channels.map(c => [c.entity, c.binding]), eventIds]);
+  const session = sessionOf(ctx.hass), user = ctx.hass?.user?.id;
+  const owner = ctx.airSelection ?? src;
+  const prev = scopes.get(owner);
+  if (prev && prev.session === session && prev.user === user && prev.scope.binding === binding) return prev.scope;
+  const starts = Object.fromEntries(channels.filter(c => c.fromMs != null).map(c => [c.entity, c.fromMs]));
+  const scope = { binding, starts, epoch: ++generation };
+  scopes.set(owner, { session, user, scope });
+  return scope;
+}
 
 // {points: [{t, v}], intervals: [{state, from, to}], pair, start, end}; the same promise for the same
 // set within 5 minutes (30 s after a failure), so neither updates nor redraws ask the database again.
-export function airSeries(hass, entity, events, hours, now = Date.now()) {
+export function airSeries(hass, entity, events, hours, now = Date.now(), scope = {}) {
   if (!entity || typeof hass?.callWS !== "function") return Promise.resolve(null);
-  const pair = eventsOf(events, entity);
-  const key = [entity, ...(pair?.sources ?? []).slice().sort()].join(",") + `|${hours}`;
+  const overlay = eventsOf(events, entity);
+  const pair = overlay && overlay.sources.every(id => !hass.states || hass.states[id]) ? overlay : null;
+  const cache = sessionCache(sessions, hass, now);
+  const key = JSON.stringify([entity, pair, hours, scope]);
   const hit = cache.get(key);
   if (hit && now - hit.at < (hit.failed ? FAIL_AGE : MAX_AGE)) return hit.promise;
   const end = now;
-  const start = now - hours * HOUR;
+  const start = Math.max(now - hours * HOUR, scope.fromMs ?? 0);
   const entry = { at: now, failed: false, promise: null };
   entry.promise = Promise.resolve()
     .then(() => airHistory(hass, entity, pair, start, end))
-    .then((r) => ({ points: r.points, intervals: r.intervals, pair, start, end }))
+    .then((r) => ({ points: scope.fromMs == null ? r.points : r.points.filter(p => p.t >= scope.fromMs), intervals: r.intervals, pair, start, end }))
     .catch(() => { entry.failed = true; return null; });
   cache.set(key, entry);
   return entry.promise;

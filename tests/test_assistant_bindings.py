@@ -364,3 +364,51 @@ def test_lights_room_and_explicit_source_compile_as_one_subject():
     subjects = profile['bindings']['subjects']
     assert [s['key'] for s in subjects] == ['light.room_office', 'light.desk']
     assert subjects[0]['label'] == 'Office'
+
+
+def m1_bindings(groups):
+    inputs = {"prefix": "frame", "air": groups}
+    desk = {k: v for k, v in groups[1].items() if k in air_limits()}
+    return {"own": component_bindings("ramka", inputs),
+            "shared": component_bindings("ramka", {**inputs, "thresholds": "climate-air"}),
+            "climate": component_bindings("climate-air", {"air": desk})}
+
+
+def test_m1_air_policy_coverage():
+    groups = json.loads((ROOT / "tests/fixtures/ramka-air-sources.json").read_text())["air"]
+    expected = set()
+    for group in groups:
+        metrics = {k: v for k, v in group.items() if k in air_limits()}
+        climate = component_bindings("climate-air", {"air": metrics})
+        for subject in climate["subjects"]:
+            for metric, field in subject["fields"].items():
+                expected.add((metric, field["entity"]))
+    assert len(expected) == 6
+    bundles = m1_bindings(groups)
+    for result in (bundles["own"], bundles["shared"], m1_bindings(groups[::-1])["own"]):
+        rows = result["policies"]
+        assert len(rows) == 6
+        assert {(p["metric"], p["entity"]) for p in rows} == expected
+        assert {p["entity"] for p in rows if p["metric"] == "pm2_5"} == {"sensor.office_window_pm", "sensor.office_desk_pm"}
+        assert {p["entity"] for p in rows if p["higher_is_better"]} == {"sensor.office_window_score"}
+        assert [s["kind"] for s in result["subjects"]] == ["frame"]
+    assert bundles == json.loads((ROOT / "tests/fixtures/ramka-air-bindings.json").read_text())
+    repeated = [{"label": label, "co2": "sensor.c"} for label in ("One", "Two")]
+    assert len(air_policies({"prefix": "frame", "air": repeated}, air_limits())) == 1
+
+
+def test_m1_threshold_owner(tmp_path):
+    groups = json.loads((ROOT / "tests/fixtures/ramka-air-sources.json").read_text())["air"]
+    for shared in (False, True):
+        inputs = yaml.safe_load((ROOT / "examples/demo-home/inputs/ramka.yaml").read_text())
+        inputs.update(prefix="frame", air=groups, thresholds="climate-air" if shared else "own")
+        out = tmp_path / inputs["thresholds"]
+        render_component(ROOT / "components/ramka", inputs, out)
+        policy = yaml.safe_load((out / "ramka-ng.en.yaml").read_text())["views"][0]["cards"][0]["air"]["policy"]
+        rows = yaml.safe_load((out / "assistant-bindings.yaml").read_text())["policies"]
+        co2 = next(p for p in rows if p["metric"] == "co2")
+        assert co2["helpers"]["raised"] == ("input_number.climate_air_co2_fair" if shared else "input_number.frame_air_co2_raised")
+        for row in rows:
+            bounds = policy[row["metric"]]
+            assert list(row["helpers"].values()) == [b["entity"] for b in bounds]
+            assert row["levels"] == [b["default"] for b in bounds]

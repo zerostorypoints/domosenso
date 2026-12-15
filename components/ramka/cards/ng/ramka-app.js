@@ -111,6 +111,7 @@ class RamkaApp extends HTMLElement {
   setConfig(config) {
     if (!config || typeof config !== "object" || !config.helpers) throw new Error("ramka-app: helpers are missing in the card config");
     this._teardown();
+    if (!this._airSelection || this._config?.prefix !== config.prefix || this._config?.screen?.id !== config.screen?.id) this._airSelection = {};
     this._config = config;
     this._deviceChecked = false;
     this._frontendSeen = undefined;
@@ -121,6 +122,11 @@ class RamkaApp extends HTMLElement {
 
   set hass(hass) {
     const prev = this._hass;
+    const sessionChanged = prev?.connection !== hass?.connection || prev?.user?.id !== hass?.user?.id;
+    if (sessionChanged) this._airSelection = {};
+    if (sessionChanged || prev?.entities !== hass?.entities || prev?.devices !== hass?.devices) {
+      if (this._shown.page === "air" || this._shown.page === "ambient") this._shown.page = null;
+    }
     this._hass = hass;
     if (this._maybeLeave(hass)) return;
     this._maybeOpenDeviceScreen();
@@ -258,7 +264,7 @@ class RamkaApp extends HTMLElement {
   }
 
   _ctx(s, ui) {
-    const ctx = makeContext({ hass: this._hass, config: this._config, navigate: (r) => this._go(r), openSheet: (id) => this._openSheet(id), size: this._size });
+    const ctx = makeContext({ hass: this._hass, airSelection: this._airSelection, config: this._config, navigate: (r) => this._go(r), openSheet: (id) => this._openSheet(id), size: this._size });
     return Object.assign(ctx, {
       route: s.route, ui, settings: s,
       placement: s.placement || this._config.screen?.placement || "near",

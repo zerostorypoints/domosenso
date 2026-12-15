@@ -7,7 +7,7 @@ import { stretches } from "./air-chart.js";
 test("sources: CO₂ from Home's rooms in their order, the other readings from the air rooms' tiles", () => {
   const src = airSources({
     rooms: [{ id: "b", name: "B", co2: "sensor.b_co2" }, { id: "a", name: "A", co2: "sensor.a_co2" }, { id: "c", name: "C" }],
-    air: { rooms: [{ label: null, room: null, tiles: [{ name: "CO₂", entity: "sensor.a_co2", levels: [[{ entity: "input_number.co2_r", default: 800 }]] },
+    air: { rooms: [{ label: null, room: "a", tiles: [{ name: "CO₂", entity: "sensor.a_co2", levels: [[{ entity: "input_number.co2_r", default: 800 }]] },
       { name: "PM2.5", entity: "sensor.a_pm", unit: "µg/m³", digits: 1, levels: [[{ entity: "input_number.pm_r", default: 15 }]] }] }],
       policy: { co2: [{ entity: "input_number.co2_r", default: 800 }, { entity: "input_number.co2_h", default: 1200 }], pm2_5: [{ entity: "input_number.pm_r", default: 15 }, { entity: "input_number.pm_h", default: 35 }] } },
   });
@@ -57,12 +57,12 @@ test("stretches: a gap breaks the line, a dense series is thinned per few pixels
 test("score: its air room, unit and limits (higher is better); good, fair (raised) and poor (high)", () => {
   const config = {
     rooms: [{ id: "living", name: "Living room", co2: "sensor.co2" }],
-    air: { rooms: [{ label: null, room: null, score: { entity: "sensor.score", unit: "/100", show: "input_boolean.s",
+    air: { rooms: [{ label: null, room: "living", score: { entity: "sensor.score", unit: "/100", show: "input_boolean.s",
       levels: [[{ entity: "input_number.fair", default: 80 }, "good"], [{ entity: "input_number.poor", default: 60 }, "fair"], [0, "poor"]] },
     tiles: [{ name: "CO₂", entity: "sensor.co2" }] }] },
   };
   const src = airSources(config);
-  assert.deepEqual([src.score.entity, src.score.room, src.score.unit], ["sensor.score", "living", "/100"]);
+  assert.deepEqual([src.readings.score[0].entity, src.readings.score[0].room, src.readings.score[0].unit], ["sensor.score", "living", "/100"]);
   const ctx = (v, show = "on") => ({ state: (id) => ({ "sensor.score": { value: v, available: true }, "input_boolean.s": { value: show, available: true } })[id] ?? { value: null, available: false } });
   assert.deepEqual([86, 80, 79, 60, 59].map((v) => scoreTile(ctx(String(v)), src).level), ["good", "good", "raised", "raised", "high"]);
   assert.deepEqual(scoreTile(ctx("86"), src).limits, { raised: 80, high: 60 });
@@ -90,7 +90,7 @@ test("above since: how long the latest points have stayed above the limit, in mi
   assert.equal(aboveSince(null, 1000, end), null);
 });
 
-test("room tiles: a room's own readings and score; a reading of no CO₂ room counts for the first", () => {
+test("room tiles: a room's own readings and score; an unrelated reading stays out", () => {
   const src = airSources({
     rooms: [{ id: "a", name: "A", co2: "sensor.a_co2" }, { id: "b", name: "B", co2: "sensor.b_co2" }],
     air: { rooms: [
@@ -99,11 +99,115 @@ test("room tiles: a room's own readings and score; a reading of no CO₂ room co
   });
   const states = { "sensor.b_pm": "40", "sensor.b_voc": "100", "sensor.x_nox": "1", "sensor.b_score": "70" };
   const ctx = { state: (id) => (id in states ? { value: states[id], available: true } : { value: null, available: false }) };
-  assert.deepEqual(roomTiles(ctx, src, "a", src.rooms).map((t) => t.kind), ["nox"]);
+  assert.deepEqual(roomTiles(ctx, src, "a", src.rooms).map((t) => t.kind), []);
   assert.deepEqual(roomTiles(ctx, src, "b", src.rooms).map((t) => t.kind), ["pm2_5", "voc", "score"]);
-  // One room: every reading is its own.
-  assert.deepEqual(roomTiles(ctx, src, "a", src.rooms.slice(0, 1)).map((t) => t.kind), ["pm2_5", "voc", "nox", "score"]);
+  // Reducing the visible room set does not transfer readings.
+  assert.deepEqual(roomTiles(ctx, src, "a", src.rooms.slice(0, 1)).map((t) => t.kind), []);
   // The worst: the highest level, then the furthest past its raised limit; the score counts too.
   assert.equal(worstOf(roomTiles(ctx, src, "b", src.rooms)).kind, "pm2_5");
   assert.equal(worstOf([]), null);
+});
+
+import * as air from "./air-data.js";
+
+const multi = [
+  { label: "Air A", room: "office", station: "desk", tiles: [{ name: "PM2.5", entity: "sensor.d" }] },
+  { label: "Air-A", room: "office", station: "window", tiles: [{ name: "PM2.5", entity: "sensor.w" },
+    { name: "CO₂", entity: "sensor.c" }], score: { entity: "sensor.s" } },
+];
+const pm = { room: "office", station: null, kind: "pm2_5" };
+const source = (rooms, metadata) => airSources({ air: { rooms } }, metadata);
+
+test("M1 resolves a single channel only with a unique permitted source", () => {
+  for (const groups of [multi, multi.toReversed()]) {
+    const src = source(groups);
+    assert.equal(air.resolveAir(src, pm).status, "choose");
+    assert.equal(air.resolveAir(src, { ...pm, station: "desk" }).channel.entity, "sensor.d");
+    assert.equal(air.resolveAir(src, { ...pm, room: "bedroom" }).status, "absent");
+    const denied = air.resolveAir(src, { ...pm, station: "desk" }, id => id !== "sensor.d");
+    assert.deepEqual([denied.status, denied.choices, denied.channel], ["denied", [], null]);
+    assert.equal(air.resolveAir(src, { ...pm, station: "desk", kind: "score" }).channel, null);
+  }
+});
+
+test("M1 groups by evidence, with stable keys and no score across devices", () => {
+  const legacy = multi.map(({ station, ...g }) => g);
+  const keys = groups => source(groups).stations.map(s => s.key).sort();
+  assert.deepEqual(keys(legacy), keys(legacy.toReversed().map(g => ({ ...g, label: "Same" }))));
+  assert.notDeepEqual(keys(legacy), keys([legacy[0], { ...legacy[1], score: null }]));
+  const meta = { "sensor.d": { deviceId: "board" }, "sensor.w": { deviceId: "board" },
+    "sensor.c": { deviceId: "board" }, "sensor.s": { deviceId: "board" } };
+  assert.equal(new Set(source(multi, meta).stations.map(s => s.key)).size, 2);
+  const mixed = { ...meta, "sensor.s": { deviceId: "other" }, "sensor.c": {} };
+  assert.equal(source([legacy[1]], mixed).stations.length, 3);
+  assert.equal(air.resolveAir(source([multi[1]], mixed), pm).status, "conflict");
+  assert.equal(source([legacy[1]], { "sensor.s": meta["sensor.s"] }).stations.length, 3);
+  const extra = { label: "More", room: "office", tiles: [{ name: "CO₂", entity: "sensor.more" }] };
+  assert.equal(air.resolveAir(source([multi[1], extra]), { ...pm, kind: "co2" }).status, "choose");
+});
+
+test("M1 placement and replacement use evidence, never a label or a sample", () => {
+  const group = { ...multi[0], room: null };
+  const read = (g, fields) => source([g], { "sensor.d": fields }).stations[0];
+  assert.equal(read(group, {}).room, null);
+  assert.equal(read(multi[0], {}).room, "office");
+  const a = read(group, { deviceArea: "living", entityArea: "office", registryId: "a" });
+  assert.equal(a.room, "office");
+  assert.notEqual(a.binding, read(group, { deviceArea: "living", registryId: "a" }).binding);
+  assert.notEqual(a.binding, read(group, { entityArea: "office", registryId: "b" }).binding);
+  assert.equal(read(multi[0], { deviceArea: "living" }).room, null);
+  for (const fields of [{ unit: "ppm" }, { metric: "co2" }])
+    assert.equal(air.resolveAir(source([multi[0]], { "sensor.d": fields }), pm).status, "conflict");
+});
+
+import { readFileSync } from "node:fs";
+
+test("M1 CO2 replay preserves strict NG boundaries", () => {
+  const { co2Replay } = JSON.parse(readFileSync(new URL("../../../../../tests/fixtures/ramka-air-sources.json", import.meta.url)));
+  assert.deepEqual(co2Replay.map(v => levelOf(v, { raised: 800, high: 1200 })),
+    ["good", "good", "raised", "raised", "raised", "high", "raised"]);
+});
+
+test("M1 equal values across a gap", () => {
+  assert.equal(stretches([{t:1,v:33},{t:2,v:null},{t:3,v:33}],0,4,100).length, 2);
+});
+
+test("M1 history cache includes session, binding, event rules and range", async () => {
+  const requests = [];
+  const a = { user: { id: "a" }, connection: {}, callWS: async req => { requests.push(req); return {}; } };
+  const events = [{ measurement: "sensor.p", label: "Door", display: "bands",
+    rules: [{ state: "open", when: { "binary_sensor.d": ["on"] } }] }];
+  const read = (hass, scope, hours = 4) => air.airSeries(hass, "sensor.p", events, hours, 30000000, scope);
+  const ask = read(a);
+  assert.equal(read({ ...a }), ask);
+  assert.notEqual(read({ ...a, connection: {} }), ask);
+  assert.notEqual(read({ ...a, user: { id: "b" } }), ask);
+  assert.notEqual(read(a, { epoch: 1 }), ask);
+  assert.notEqual(read(a, undefined, 24), ask);
+  events[0].rules[0].state = "closed";
+  assert.notEqual(read(a), ask);
+  await read(a, { binding: "replacement", fromMs: 29900000 });
+  assert.equal(Date.parse(requests.at(-1).start_time), 29900000);
+});
+
+test("a remount reuses history until a known device changes, then excludes pre-change samples", async () => {
+  const { airMetadata, airScope } = await import("./air-data.js");
+  const config = { rooms: [{ id: "office", co2: "sensor.air" }] };
+  const hass = { entities: { "sensor.air": { device_id: "one" } } };
+  const ctx = { hass, airSelection: {} };
+  const read = now => airSources(config, airMetadata(config, hass, ctx.airSelection, now));
+  const first = read(100);
+  assert.equal(airScope(ctx, first), airScope(ctx, read(200)));
+  hass.entities["sensor.air"].device_id = "two";
+  const next = read(300);
+  assert.equal(next.readings.co2[0].fromMs, 300);
+  assert.equal(read(400).readings.co2[0].fromMs, 300);
+  assert.equal(read(400).score, undefined);
+});
+
+test("split stations have distinct captions and a changed live unit cannot inherit the previous scale", () => {
+  const src = source([{ ...multi[1], score: null }], { "sensor.c": { deviceId: "first" } });
+  assert.equal(new Set(src.stations.map(s => s.label)).size, 2);
+  const ctx = { hass: { states: { "sensor.c": { attributes: {unit_of_measurement:"ppb"} } } } };
+  assert.equal(air.shown(ctx, src.readings.co2[0]), false);
 });

@@ -10,6 +10,24 @@ With `home_inputs:` in `domosenso.yaml`, the Ramka can leave out `lights`, `clim
 as Pocket and the floor plan do (`templates/_home.jinja`). A list the Ramka's inputs give still
 wins. See `UPGRADE.md`, "rooms from the shared home inputs".
 
+## Air stations in one room
+
+Start with the existing air mapping or list. One group can stand alone, for example
+`air: {co2: sensor.bedroom_co2}`. If device assignments cannot distinguish groups,
+give each a stable key in the Ramka list. Keep the room ID independent of the label.
+
+```yaml
+air:
+  - {label: Window, room: office, station: window, co2: sensor.window_co2, pm2_5: sensor.window_pm}
+  - {label: Desk, room: office, station: desk, pm2_5: sensor.desk_pm, voc: sensor.desk_voc}
+```
+
+Use lowercase letters a–z, digits and underscores. Each key is unique in this profile.
+Keep assignments disjoint. A key neither grants access nor selects a default. NG offers
+a choice when several stations report the same reading. A station with no confirmed
+room keeps its source history. Resolve conflicting areas in HA or correct the room in
+the input and render again. An assistant endpoint needs its own authorized mapping.
+
 ## A panel without music or calendars
 
 Leave out `media_player` (or set it to null/empty text) to omit player controls, the now-playing

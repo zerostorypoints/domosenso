@@ -793,3 +793,16 @@ test("the centre's title follows the mode when it flips while the sheet is open"
   assert.equal($(app, ".sheet .sh span").textContent, "");
   assert.ok($(app, '.sheet [data-part="active"]'));
 });
+
+test("air choices survive Ambient only within the selecting app and connection", () => {
+  const hass = { ...hassOf({ ui: "dashboard", page: "air" }), connection: {}, user: { id: "a" } };
+  const app = appOf(hass);
+  app._ctxNow.airSelection.station = "desk";
+  app.hass = changed(hass, helpers.page, "air/24h");
+  app.hass = changed(hass, helpers.ui, "ambient");
+  app.hass = hass;
+  assert.equal(app._ctxNow.airSelection.station, "desk");
+  assert.equal(appOf(hass)._ctxNow.airSelection.station, undefined);
+  app.hass = { ...hass, connection: {} };
+  assert.equal(app._ctxNow.airSelection.station, undefined);
+});

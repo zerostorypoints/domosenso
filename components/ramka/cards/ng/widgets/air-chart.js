@@ -55,6 +55,7 @@ export function mount(host, ctx, opts = {}) {
   const svg = body.querySelector("svg.ach");
   let data = null, dataKey = null, asked = null, reading = null, hours = 4;
 
+  let failed = false;
   function draw() {
     svg.replaceChildren();
     const [W, H] = size(svg);
@@ -112,18 +113,32 @@ export function mount(host, ctx, opts = {}) {
     reading = opts.reading?.() ?? null;
     hours = opts.hours?.() ?? 4;
     body.querySelector("[data-title]").textContent = reading ? nameOf(ctx, reading) : "";
-    body.querySelector("[data-note]").textContent = ctx.t(hours === 24 ? "ng.air.last_24h" : "ng.air.last_4h");
+    const note = () => {
+      const range = ctx.t(hours === 24 ? "ng.air.last_24h" : "ng.air.last_4h");
+      body.querySelector("[data-note]").textContent = !reading ? "" : failed
+        ? ctx.t("ng.air.history_missing") : ctx.t("ng.air.source_history") + " · " + range;
+    };
     svg.setAttribute("aria-label", reading ? ctx.t("ng.air.chart_label", { reading: nameOf(ctx, reading), hours }) : "");
-    const ask = reading ? airSeries(ctx.hass, reading.entity, opts.src.events, hours, now().getTime()) : null;
+    const scope = opts.scope?.();
+    const request = { binding: reading?.binding, epoch: scope?.epoch, fromMs: reading?.fromMs };
+    const ask = reading ? airSeries(ctx.hass, reading.entity, opts.src.events, hours, now().getTime(), request) : null;
     if (ask !== asked) {
+      failed = false;
       asked = ask;
       // The same series asked again (every 5 minutes) keeps drawing what it had until the answer is in;
       // another reading or range has nothing to show yet.
-      const key = reading ? `${reading.entity}|${hours}` : null;
-      if (key !== dataKey) data = null;
+      const key = reading ? JSON.stringify([reading.entity, hours, request, opts.src.events]) : null;
+      if (key !== dataKey) {
+        data = null;
+        dataKey = key;
+        body.querySelector(".legend").replaceChildren();
+        opts.onData?.(null, reading);
+      }
       ask?.then((d) => {
-        if (asked !== ask) return;
+        if (asked !== ask || scope !== opts.scope?.() || !opts.reading?.()) return;
         data = d;
+        failed = !d?.points?.length;
+        note();
         dataKey = key;
         const legend = body.querySelector(".legend");
         legend.innerHTML = d?.pair?.display === "bands" ? `<span><i></i>${esc(ctx.t("ng.air.legend", { label: d.pair.label }))}</span>` : "";
@@ -132,6 +147,7 @@ export function mount(host, ctx, opts = {}) {
       });
       if (!ask) body.querySelector(".legend").innerHTML = "";
     }
+    note();
     draw();
   }
 
@@ -139,7 +155,7 @@ export function mount(host, ctx, opts = {}) {
   const stopResize = onResize(svg, draw);
   return {
     update,
-    destroy() { stopResize(); body.remove(); },
+    destroy() { asked = null; stopResize(); body.remove(); },
     entities: entitiesOf(opts.src),
   };
 }

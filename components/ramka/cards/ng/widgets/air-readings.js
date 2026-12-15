@@ -32,6 +32,7 @@ const WORDS = { good: "ng.ambient.air_good", raised: "ng.ambient.air_raised", hi
 export const wordOf = (ctx, t) => (!t.level ? "" : t.kind === "co2" && t.level === "high" ? ctx.t("ng.ambient.air_high") : ctx.t(WORDS[t.level]));
 export function nameOf(ctx, t, withRoom = true) {
   const name = ctx.t(NAME_KEYS[t.kind]);
+  if (withRoom && t.named) return name + " · " + t.label;
   return withRoom && t.kind === "co2" && t.roomName ? ctx.t("ng.air.in_room", { reading: name, room: t.roomName }) : name;
 }
 
@@ -39,7 +40,7 @@ export function mount(host, ctx, opts = {}) {
   const body = attach(host, CSS);
   const src = opts.src;
   const now = () => opts.now?.() ?? new Date();
-  let rows = null, asked = null, tiles = [];
+  let lastScope = null, rows = null, asked = null, tiles = [];
   body.innerHTML = `<div class="reads"></div>`;
   const grid = body.querySelector(".reads");
 
@@ -65,7 +66,7 @@ export function mount(host, ctx, opts = {}) {
 
   function update(c) {
     ctx = c;
-    tiles = tilesOf(ctx, src, opts.room?.());
+    tiles = opts.tiles?.() ?? tilesOf(ctx, src, opts.room?.());
     const kind = opts.kind?.();
     const keys = tiles.map((t) => t.kind).join(",");
     if (grid.dataset.keys !== keys) {
@@ -83,11 +84,14 @@ export function mount(host, ctx, opts = {}) {
       b.querySelector("small").textContent = t.unit;
       b.querySelector(".w").textContent = wordOf(ctx, t);
     });
+    const scope = opts.scope?.();
+    if (scope !== lastScope) { rows = null; lastScope = scope; opts.onRows?.(null); }
     sparks();
-    const ask = hourly(ctx.hass, opts.sparkIds ?? tiles.map((t) => t.entity), now().getTime());
+    const ids = typeof opts.sparkIds === "function" ? opts.sparkIds() : opts.sparkIds ?? tiles.map(t => t.entity);
+    const ask = hourly(ctx.hass, ids, now().getTime(), scope);
     if (ask !== asked) {
       asked = ask;
-      ask.then((r) => { if (asked === ask) { rows = r; sparks(); opts.onRows?.(r); } });
+      ask.then((r) => { if (asked === ask && opts.scope?.() === scope) { rows = r; sparks(); opts.onRows?.(r); } });
     }
   }
 
@@ -95,7 +99,7 @@ export function mount(host, ctx, opts = {}) {
   const stopResize = onResize(grid, sparks);
   return {
     update,
-    destroy() { stopResize(); body.remove(); },
+    destroy() { asked = null; stopResize(); body.remove(); },
     entities: entitiesOf(src),
   };
 }

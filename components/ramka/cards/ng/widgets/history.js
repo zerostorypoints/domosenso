@@ -7,17 +7,30 @@ export const MAX_AGE = 5 * 60 * 1000;
 // connection is not hammered with every update.
 export const FAIL_AGE = 30 * 1000;
 
-const cache = new Map();
-export const clearHistory = () => cache.clear();
+// HA replaces the hass facade on state updates. Its connection lives for the session.
+export const sessionOf = hass => hass?.connection ?? hass;
+export function sessionCache(store, hass, now) {
+  const owner = sessionOf(hass);
+  const user = hass.user?.id;
+  if (store.get(owner)?.user !== user || !store.has(owner)) store.set(owner, { user, entries: new Map() });
+  const { entries } = store.get(owner);
+  for (const [key, value] of entries) if (now - value.at >= MAX_AGE) entries.delete(key);
+  return entries;
+}
+
+const EMPTY_ROWS = Promise.resolve({});
+let sessions = new WeakMap();
+export const clearHistory = () => { sessions = new WeakMap(); };
 
 const millis = (v) => (typeof v === "number" ? v : typeof v === "string" ? Date.parse(v) : NaN);
 const numeric = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 
 // {[id]: [{t, mean, min, max}]} in time order; an empty object when there is no callWS.
-export function hourly(hass, ids, now = Date.now()) {
+export function hourly(hass, ids, now = Date.now(), scope = {}) {
   ids = [...new Set(ids.filter(Boolean))].sort();
-  if (!ids.length || typeof hass?.callWS !== "function") return Promise.resolve({});
-  const key = ids.join(",");
+  if (!ids.length || typeof hass?.callWS !== "function") return EMPTY_ROWS;
+  const cache = sessionCache(sessions, hass, now);
+  const key = JSON.stringify([ids, scope]);
   const hit = cache.get(key);
   if (hit && now - hit.at < (hit.failed ? FAIL_AGE : MAX_AGE)) return hit.promise;
   const end = now;
@@ -32,7 +45,7 @@ export function hourly(hass, ids, now = Date.now()) {
   })).then((result) => Object.fromEntries(ids.map((id) => [id,
     (Array.isArray(result?.[id]) ? result[id] : [])
       .map((r) => ({ t: millis(r.start), mean: numeric(r.mean), min: numeric(r.min), max: numeric(r.max) }))
-      .filter((r) => Number.isFinite(r.t) && r.mean != null)
+      .filter((r) => Number.isFinite(r.t) && r.mean != null && r.t >= (scope.starts?.[id] ?? scope.fromMs ?? 0))
       .sort((a, b) => a.t - b.t)])))
     .catch(() => {
       entry.failed = true;   // asked again after FAIL_AGE, not with the next update
