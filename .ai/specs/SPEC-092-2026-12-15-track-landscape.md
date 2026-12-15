@@ -262,22 +262,30 @@ Same slots as every media-screen view: info on the left, picture on the right, n
 
 ## 6. The track footer on the music views
 
-The owner: title and artist are hard to see, and a progress bar is missing, here and in Spectrum.
+The owner: title and artist are hard to see, and a progress bar is missing. Amendment 2026-12-15
+(the owner, in the frequency-view session): "pasek postępu na całą długość będzie się pokrywał z
+postępem albo na spektrogramie albo wykresie głośności od czasu". A view whose picture already runs
+along the track's time shows the progress itself; a second bar would repeat it.
 
-- **Where:** the views about the playing music: Track landscape, Spectrum, Rhythm, Boomy, Mood,
-  Sound and Lyrics. Sound and Lyrics replace their present caption with it. Now playing keeps its
-  own layout. The room and statistics views (Room curve, Sound map, Evening, Listening, Genres,
-  Vinyl, Room) have none: they are not about one track.
+- **Where:**
+  - **With the bar:** Rhythm, Boomy, Mood, Sound and Lyrics, whose pictures are of the moment.
+    Sound and Lyrics replace their present caption with it.
+  - **Title and artist only, no bar:** Track landscape. Its picture's x axis is the track; the
+    present line is the progress, and the times stand at the picture's ends ("2:31", "4:05").
+  - **Spectrum:** its own layout (frequency-view session, the owner's pick): title and artist at
+    the top left, and its loudness-over-track curve is the progress. It reuses `footer.js`'s
+    title/artist part and time formatting, not the bar.
+  - Now playing keeps its own layout. The room and statistics views (Room curve, Sound map,
+    Evening, Listening, Genres, Vinyl, Room) have none: they are not about one track.
 - **What:**
   - **title** in the primary ink, about 48 px (today's caption is 40 px in the third ink), then
     **artist** in the secondary ink, on one line, cut with "…";
-  - under it, the **progress bar**: full width between the side margins, 6 px, the played part
-    in the accent (in Track landscape, the key's colour), with the times at both ends in small
-    text ("2:31", "4:05");
-  - without a duration: no bar, only the elapsed time.
-- **The slot is fixed:** the footer's height is reserved on these views whether a track plays or not,
-  so the picture never jumps when a track starts. Each view's picture is laid out above it: the
-  views get about 90 px less height (at 720 px; scaled as every size is).
+  - where there is a bar: under the title, full width between the side margins, 6 px, the played
+    part in the accent, the times at both ends in small text; without a duration, only the
+    elapsed time.
+- `footer.js` exports both parts (`trackLine`, `progressBar`) so a view can place them itself.
+- **The slot is fixed:** the footer's height is reserved on these views whether a track plays or
+  not, so nothing jumps when a track starts (about 90 px with the bar, about 60 px without).
 - **The time moves smoothly:** the position is extrapolated from `media_position_updated_at` each
   second, as Now playing does today.
 - **Empty:** nothing playing leaves the slot empty. The view's own empty state still says why.
@@ -339,7 +347,7 @@ All of these are managed:
 ## Compatibility
 
 - **Additive:** a home without `landscape_sensor` gets no new view.
-- **The footer changes the music views' layout for every home:** pictures get about 90 px less
+- **The footer changes the music views' layout for every home:** pictures get about 60–90 px less
   height. `track_footer: false` keeps today's layout for one minor version, and the `UPGRADE.md`
   entry says so. Sound and Lyrics lose their old caption.
 - **Firmware:** type 1 grows to 78 bytes. The relay and the analysis accept both lengths. A board
