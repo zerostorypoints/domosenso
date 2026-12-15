@@ -1,12 +1,15 @@
 # SPEC-092: Track landscape: the playing track as a picture of how it sounded in the room
 
-- **Status:** draft 2026-12-15, revision 2 (the owner's notes the same day)
+- **Status:** approved 2026-12-15, revision 3 (the owner: "uwzględnij te uwagi i jedziemy z tematem")
 - **Source:**
   - 2026-12-14: the owner picked "track landscape / evening fingerprint" from the room music proposal
     (ideas M2–M4, "Pejzaż utworu", "Odcisk wieczoru").
   - 2026-12-15, on draft 1: "uważać na zmianę głośności w trakcie utworu"; "brakuje tonacji /
     harmonii / rytmu; tonacja / harmonia mogłyby rzutować na paletę kolorów"; "pasek postępu utworu
     na dole; tytuł i artysta są mało widoczne, to samo w innych widokach, jak Spectrum".
+  - 2026-12-15, on revision 2: a key from the bass alone is risky; "do tego feature'a potrzebujemy
+    pełnej harmonii na płytkach". So the boards compute the harmony (§3a), and this feature waits
+    for it.
   - It builds on:
     - SPEC-084: live-sound type 1 and 2;
     - SPEC-085: the analysis service, tempo, the music gate;
@@ -26,8 +29,8 @@ from left to right, as long as the track:
 The present moment is the right edge. When the track ends, the picture is finished: a
 **fingerprint** of how this track sounded in this room.
 
-**The colours come from the track's key.** The key is estimated from the bass notes. Its place on the
-circle of fifths gives the hue, and major or minor gives the light. A track in D minor and one in
+**The colours come from the track's key.** The boards measure the harmony across the whole range
+(§3a); the analysis finds the key and the chords from it. The key's place on the circle of fifths gives the hue, and major or minor gives the light. A track in D minor and one in
 A major look different at a glance, and related keys look related. A key change during the track
 shows as a change of colour from that moment.
 
@@ -36,7 +39,7 @@ The left side gives the track's facts:
 - **range**, the big number: how far the room's loudness moved with the music, with the volume
   knob's changes taken out (§2);
 - **balance**: bass, middle and treble;
-- **key and tempo**: "D minor · 118 BPM".
+- **key, chord and tempo**: "D minor · Gm · 118 BPM".
 
 A **track footer**, shared by the music views (§6), shows the title and artist, readable from the
 sofa, and a progress bar across the bottom.
@@ -57,7 +60,7 @@ Placement test:
 
 ```mermaid
 flowchart LR
-  B[live-sound board<br/>type 1: 31 bands, 23/s<br/>type 2: bass bins] --> R[relay :8124]
+  B[live-sound board<br/>type 1: 31 bands + 12 chroma, 23/s<br/>type 2: bass bins] --> R[relay :8124]
   R --> A[analysis :8125<br/>landscape.py, key.py]
   P[media_player<br/>volume_level] -- "volume change<br/>(media-screen automation)" --> A
   A -- "/analysis: landscape" --> S[sensor.live_sound_landscape<br/>REST, every 5 s]
@@ -82,7 +85,7 @@ writes no column.
   - the 3 s loudness (the energy module's K-weighted sum);
   - the music gate's share of the 2 s;
   - the tempo (BPM, or null when not locked);
-  - the **bass chroma** (§3);
+  - the **chroma** (§3: 12 pitch classes, the board's and the bass's combined);
   - the **volume offset** in force (§2).
 - **Memory:** the last 15 minutes (450 columns) in a ring with each column's wall time. A longer
   track shows its last 15 minutes.
@@ -99,6 +102,7 @@ writes no column.
   landscape: {board, column_s: 4, bands_hz: [24], until: ISO, columns: n, cells: base64,
               loudness: [n dB|null], music: [n 0–1], bpm: [n|null],
               key: [n {tonic: 0–11, mode: "major"|"minor", confidence: 0–1}|null],
+              chord: [n {root: 0–11, quality: "maj"|"min"}|null], harmony: "ok"|"no_chroma",
               volume_steps: [{at: ISO, db}]}
   ```
 
@@ -128,33 +132,68 @@ music. Uncorrected, the range would count the knob, and the picture would bright
 **The range:** the spread of the corrected 3 s loudness over the track's music columns, from the
 10th to the 95th percentile (LRA-like), in whole dB. It is empty until 60 s of music.
 
-## 3. Key and harmony from the bass
+## 3. Harmony: chroma from the boards, key and chords in the analysis
 
-The boards send no pitch above 300 Hz today: type 1 is third octaves, and type 2 holds the bass bins
-that Boomy (SPEC-088) turns into 39 semitones A0–B3. That is enough for a first harmony: the **bass
-line's pitch classes**.
+**Why the boards have to change.** The boards already run a 4096-point FFT at 48 kHz every 43 ms,
+with 11.7 Hz bins up to 24 kHz. They send only:
+- type 1: 31 third-octave bands, whose energies carry no pitch;
+- type 2: fine complex bins up to 300 Hz (1.46 Hz apart), which Boomy and the room curve need.
 
-- **Bass chroma:** per column, the energy of each of the 39 notes, folded into 12 pitch classes and
-  normalised. Notes the room makes boom (Boomy's long-term "booms" list) are weighted down by their
-  excess, so the room's own mode does not vote for a key.
+Sending every FFT bin would be about 2 000 values per frame per board, far too much. The pitch
+classes summed on the board are 12 bytes. Until now this waited for the boards' CPU fix; that fix is
+in (feature/live-sound 0776e964: the PDM boards at about 61 % of a core).
+
+### 3a. Firmware: 12 chroma bytes at the end of type 1
+
+- **On every type-1 frame,** from the FFT the frame already computes:
+  - the magnitude of each bin from 200 Hz to 5 kHz (about 410 bins) is added into its pitch class,
+    A4 = 440 Hz;
+  - a bin's weight is triangular in its distance from the nearest semitone centre: full at 0 cents,
+    none at ±50 cents;
+  - bins under 400 Hz are about a semitone wide, so they leak into their neighbour. Weighting them
+    half is inference, tuned on test tones;
+  - the bin → (class, weight) table is built once at boot, like the band map.
+- **Encoding:** 12 bytes after the onsets. Each is the class's share of the 12-class sum, 0–254
+  (round(share × 254 × 4), clamped: shares above 0.25 saturate). 255 means no value (silence, a sum
+  under −80 dBFS). Type 1 grows from 66 to 78 bytes. The version stays 1.
+  - A decoder that reads `body[31:47]` keeps working.
+  - A frame of 66 bytes means "an older board: no chroma".
+- **Cost:** about 410 multiply-adds and 410 table reads per 43 ms. Inference: under 1 % of a core
+  next to the FFT; measured on the board with the existing load sensor.
+- **ESP-NOW:** 78 bytes is well inside the 250-byte payload.
+- **Coordination:**
+  - the firmware branch is feature/live-sound, shared with the viz-latency work;
+  - the change is a separate commit on top of it, agreed with that session before the build, so
+    the Wi-Fi dropout debugging on the same boards is not mixed up with it;
+  - flashing is per board and needs the owner's go-ahead. The four PDM boards go over the air.
+    The Atom (the music strip board) is asked for separately and is not needed: harmony uses the
+    tempo module's board.
+
+### 3b. The analysis: key and chords
+
+- **Combined chroma per frame:**
+  - the board's 12 classes cover 200 Hz–5 kHz;
+  - under 250 Hz, the type-2 bass bins (Boomy's 39 notes, A0–B3, sharp at 1.46 Hz) are folded
+    into 12 classes and added with a weight of 0.5 (inference: the bass helps tell a chord's root
+    from its inversion, but must not drown the harmony above it);
+  - notes the room makes boom (Boomy's "booms") are weighted down by their excess, so the room's
+    mode does not vote;
+  - without type 2 (a board that sends none), the board's chroma alone.
+- **Chords**, per beat when the tempo is locked, otherwise per 0.5 s:
+  - the chroma of that beat is correlated with 24 triad templates (12 major, 12 minor) and "no
+    chord";
+  - the result is smoothed with a short HMM (Viterbi over the last 8 beats, a penalty for changing),
+    the usual method in MIREX-style chord finders;
+  - the 24 major/minor triads only. Sevenths and others are out of scope.
 - **Key:**
-  - The track's chroma so far is correlated with the 24 major and minor key profiles
-    (Krumhansl–Kessler, with a bass-weighted variant; inference: the tonic and fifth dominate a
-    bass line).
-  - **Confidence** is the margin between the best and the second-best key that is not its relative
-    (relative major/minor share notes, so that pair is reported as the better of the two).
-  - Under 0.15, or with under 30 s of music, the key is unclear (inference, tuned on this home's
-    recordings).
-  - A **local key** per 30 s window shows modulations: a local key that holds for 30 s with
-    confidence becomes the colour from where it began.
-- **Honesty:**
-  - Bass-only key finding is weaker than full chroma, and fails on music without a tonal bass
-    (drums, ambient, a solo voice).
-  - The view says "key unclear" then, and colours neutrally.
-  - Inference, to be measured: right on most tonal pop and rock with a clear bass.
-- **Later, without a spec change:** full chroma (12 bytes added to type 1, after the boards' CPU
-  fix, coordinated with the viz-latency work) feeds the same estimator through the same per-column
-  chroma, and the confidence will rise.
+  - the track's chroma so far is correlated with the 24 Krumhansl–Kessler profiles;
+  - confidence is the margin between the best and the second-best key that is not its relative;
+  - under 0.15, or under 30 s of music, the key is unclear (inference, tuned on this home's music);
+  - a **local key** per 30 s window shows modulations: one that holds for 30 s with confidence
+    becomes the colour from where it began.
+- **Per column (2 s):** the chroma's mean, the local key and the chord that held longest.
+- **Old boards:** without chroma (a 66-byte type 1), there is no key and no chord. The view says
+  "harmony needs the board's firmware update" in the key slot and colours neutrally.
 
 ## 4. The palette from the key
 
@@ -186,7 +225,9 @@ Same slots as every media-screen view: info on the left, picture on the right, n
 - **The present column** is a thin light line.
 - **Pauses:** a column where the music gate was closed for most of the 4 s is a gap, not black.
 - **Above the picture, a key strip:** a 6 px band in the local key's colour, with the key's name
-  where it changes ("D minor" … "F major").
+  where it changes ("D minor" … "G major").
+- **Under it, a chord strip:** one 4 px segment per column, in the colour of the chord's root on the
+  same wheel, major lighter and minor deeper. The harmonic rhythm is visible without letters.
 - **Under the picture, the loudness ribbon** (§2), on the same x axis.
 
 **Left: three fixed slots.**
@@ -194,8 +235,9 @@ Same slots as every media-screen view: info on the left, picture on the right, n
    followed").
 2. **Balance:** a bar split into bass, middle and treble, in three lightness steps of the key's
    colour, and under it "bass 38 % · middle 51 % · treble 11 %".
-3. **Key and tempo:** "D minor · 118 BPM". When unclear: "key unclear · 118 BPM", and "—" for the
-   tempo when it is not locked.
+3. **Key, chord and tempo:** "D minor · Gm · 118 BPM". The chord is the one sounding now. When
+   unclear: "key unclear"; "—" for a chord or for the tempo when not locked. Without chroma, "harmony
+   needs a firmware update".
 
 **The bottom:** the track footer (§6).
 
@@ -273,8 +315,12 @@ The owner: title and artist are hard to see, and a progress bar is missing, here
 ## Artifacts and ownership
 
 All of these are managed:
-- `live-sound`: `host/live_analysis/landscape.py`, `key.py`, `service.py`, the package template
-  (sensor, rest_command);
+- `audio-sensor`: the board firmware's `audio_spectrum` (the chroma map, the type-1 encoder),
+  released with the component;
+- `live-sound`:
+  - `host/live_analysis/landscape.py`, `harmony.py` (chroma, chords, key), `feed.py`,
+    `service.py`;
+  - the package template (sensor, rest_command);
 - `media-screen`:
   - `cards/lib/landscape.js`, `cards/lib/key-colour.js`, `cards/lib/footer.js`;
   - the view, the deck, rotation;
@@ -287,6 +333,9 @@ All of these are managed:
 - **The footer changes the music views' layout for every home:** pictures get about 90 px less
   height. `track_footer: false` keeps today's layout for one minor version, and the `UPGRADE.md`
   entry says so. Sound and Lyrics lose their old caption.
+- **Firmware:** type 1 grows to 78 bytes. The relay and the analysis accept both lengths. A board
+  that is not updated gives no harmony and nothing breaks. `UPGRADE.md` in `audio-sensor` says to
+  update the boards.
 - The screen host's analysis has to be reinstalled (`sudo ANALYSIS=1 ./install.sh`); until then the
   view says "No live-sound board".
 
@@ -302,11 +351,13 @@ None: this change tells people nothing.
   - **volume steps:** a synthetic track with a +6 dB step in the middle gives a step of 6 ± 0.5 dB
     and the same range as without it; a real crescendo with no volume event is not touched; merged
     changes;
-  - **key.py:**
-    - synthetic bass lines in all 24 keys are found;
-    - a booming note does not move the key;
+  - **harmony.py:**
+    - synthetic chroma from triads and scales in all 24 keys;
+    - chords at 120 BPM found per beat;
+    - a booming bass note does not move the key;
     - drums only are unclear;
     - a modulation after 60 s shows in the local keys;
+    - frames of 66 bytes give `no_chroma`;
   - the service's `landscape` key and `/landscape/volume`; the package render.
 - **node:**
   - `lib/landscape.js`: cutting at the track start, the x axis with and without a duration,
@@ -318,9 +369,15 @@ None: this change tells people nothing.
   - the footer on each music view, and that no picture moves when a track starts;
   - rotation;
   - Part B's fingerprint and the Evening view drawing it.
+- **Firmware (host test, as the encoder's existing ones):**
+  - the chroma of test tones lands in the right class: A4, C5, a C major triad, a 196 Hz G3 with
+    leakage under the limit;
+  - the 78-byte encoding and the 255 "no value";
+  - `esphome config` and `compile` for the PDM board;
+  - on one board, the load sensor before and after.
 - **On this home's screen:**
-  - whole tracks of known keys (the owner names a few), with the key the view shows written
-    down: the first real accuracy figure;
+  - whole tracks of known keys and chords (the owner names a few), with the key and chords the view
+    shows written down: the first real accuracy figure;
   - a volume change mid-track;
   - Polish screenshots of the view mid-track, at a key change, at the end, the footer on Spectrum
     and Rhythm, and the Evening view with fingerprints.
@@ -330,9 +387,8 @@ None: this change tells people nothing.
 
 - Section boundaries (verse/chorus) from a self-similarity matrix: later, if the picture asks for
   it.
-- Chords: the bass alone gives roots at best; this waits for full chroma.
-- The boards' full chroma in type 1: firmware, after the CPU fix and with the viz-latency work. §3
-  is built so it plugs in.
+- Chords beyond major and minor triads (sevenths, suspended, extended).
+- Chroma on the Atom: not needed (harmony uses the tempo module's board); possible later.
 - Re-colouring the other views by key (idea "the room plays the track"): it can use `key_colour`
   later.
 - An export or poster of the evening; any lookup of the track outside the home.
@@ -341,7 +397,9 @@ None: this change tells people nothing.
 
 - **Columns of 4 s:** a 4-minute track is 60 columns across about 600 px, 10 px each. Inference: the
   eye reads structure, not beats. 2 s columns stay on the analysis if it should be finer.
-- **The key's accuracy from the bass alone** is unknown until measured on this home's music. If it is
-  poor, the view shows "key unclear" often and colours grey; the threshold is the lever.
+- **The accuracy** of key and chords from a microphone in a room (not a clean recording) is unknown
+  until measured on this home's music. Published chroma chord finders reach about 70–80 % on clean
+  audio (inference for a room: lower). If the key is unclear often, the view colours grey; the
+  threshold is the lever.
 - **The step measurement** confuses a knob turn that coincides with a big change in the music
   (inference: rare, and a wrong step is at most a few dB of range).
