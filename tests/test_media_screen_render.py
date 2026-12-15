@@ -692,7 +692,7 @@ def test_track_landscape_view_only_with_landscape_sensor(tmp_path):
     assert not any(a.get("id") == "media_screen_landscape_volume" for a in pkg.get("automation", []))
     files = render(tmp_path / "b", {**FULL, "boomy_sensor": "sensor.b", "landscape_sensor": LANDSCAPE})
     pkg = _package(files)
-    assert pkg["input_select"]["media_screen_view"]["options"] == MOOD_ORDER[:6] + ["Track landscape", "Boomy notes"] + MOOD_ORDER[6:]
+    assert pkg["input_select"]["media_screen_view"]["options"] == MOOD_ORDER[:6] + ["Track landscape", "Key spectrum", "Boomy notes"] + MOOD_ORDER[6:]
     assert pkg["input_boolean"]["media_screen_view_track_landscape"]["name"] == "Media screen track landscape"
     content = next(s for s in _sensors(pkg) if s["unique_id"] == "media_screen_screen_content")
     assert "track_landscape" in content["attributes"]["views"]
