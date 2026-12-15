@@ -461,10 +461,10 @@ test("mood: the aura sits on the line's end even at the slot's corner (the scree
   view.update({ mood: { genres: ["house"], energy: 1, trace: { points: [{ t: 0, e: 0.5 }, { t: 10, e: 1 }], durationS: 10 } } });
   const aura = view.el.querySelector(".aura");
   assert.deepEqual([aura.style.left, aura.style.top], [`${1840 - 180}px`, `${120 - 180}px`]);
-  // SPEC-092 §6: with the track footer the trace's slot is y 64-504; the aura rides the line there
+  // SPEC-092 §6: with the track footer the trace's slot is y 64-544 (fitted to the one-row footer); the aura rides the line there
   const tf = new MoodView(moodDeck({ value: null }));
   tf.update({ mood: { genres: ["house"], energy: 1, trace: { points: [{ t: 0, e: 0.5 }, { t: 10, e: 0 }], durationS: 10 } } });
-  assert.deepEqual([tf.el.querySelector(".aura").style.left, tf.el.querySelector(".aura").style.top], [`${1840 - 180}px`, `${504 - 180}px`]);
+  assert.deepEqual([tf.el.querySelector(".aura").style.left, tf.el.querySelector(".aura").style.top], [`${1840 - 180}px`, `${544 - 180}px`]);
 });
 
 test("mood: frame() writes the position only when its second changes; the label is update()'s", () => {
@@ -1089,20 +1089,22 @@ test("footer: title, artist, the time and the bar; nothing playing leaves the sl
   }
 });
 
-test("footer: about 48 px title in the primary ink, artist in the secondary, cut with an ellipsis; each picture above its slot", () => {
-  assert.match(css720, /\.tfoot \.tline \{[^}]*font-size: 48px;[^}]*color: var\(--ink\);[^}]*text-overflow: ellipsis/);
+test("footer: one row, a 44 px title in the primary ink, artist in the secondary, cut with an ellipsis; each picture above its slot", () => {
+  assert.match(css720, /\.tfoot \.tline \{[^}]*font-size: 44px;[^}]*color: var\(--ink\);[^}]*text-overflow: ellipsis/);
   assert.match(css720, /\.tfoot \.ta \{ color: var\(--ink2\)/);
-  assert.match(css720, /\.tfoot \{[^}]*bottom: 22px; height: 106px/);
-  const top = 720 - 22 - 106;
+  assert.match(css720, /\.tfoot \{[^}]*bottom: 26px; height: 70px/);
+  // the times sit at the row's right end, not in a row of their own
+  assert.match(css720, /\.tfoot \.ttimes \{ position: absolute; right: 0; top: 0;/);
+  const top = 720 - 26 - 70;
   // the lowest picture slot of each view with the footer, at 720
   const grid = px(/\.rhythm\.tf \.grid, \.boomy\.tf \.grid \{ top: (\d+)px/) + 108;
   const wheel = px(/\.rhythm\.tf \.wheel, \.boomy\.tf \.wheel \{[^}]*top: (\d+)px/) + px(/\.rhythm\.tf \.wheel, \.boomy\.tf \.wheel \{[^}]*height: (\d+)px/);
   const trace = px(/\.mood\.tf \.trace \{ top: (\d+)px/) + px(/\.mood\.tf \.trace \{[^}]*height: (\d+)px/);
-  const sound = 720 - px(/\.sound\.tf \.row \{ bottom: (\d+)px/);
+  const sound = 720 - px(/\.sound\.tf \.row \{[^}]*bottom: (\d+)px/);
   const lyrics = 720 - px(/\.lyrics\.tf \.lines \{ bottom: (\d+)px/);
   for (const [name, bottom] of Object.entries({ grid, wheel, trace, sound, lyrics })) assert.ok(bottom <= top - 8, `${name} ends at ${bottom}, the footer starts at ${top}`);
   const landscape = 20 + px(/\.track_landscape \.pic \{[^}]*height: (\d+)px/);
-  assert.ok(landscape <= 720 - 22 - 56, `the landscape's picture ends at ${landscape}, above its 56 px line`);
+  assert.ok(landscape <= 720 - 26 - 52, `the landscape's picture ends at ${landscape}, above its 52 px line`);
 });
 
 // a track in D minor turning to G major at column 40 of 60, with a pause at 20-22 and a volume step at 45
