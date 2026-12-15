@@ -1886,7 +1886,8 @@ export function drawBands(el, bands, width, { fingerprints = false } = {}) {
 export function fingerprintColours(band) {
   const levels = fingerprintLevels(band?.fingerprint);
   if (!levels) return null;
-  const key = band.key && clearKey(band.key) && (Number(band.key.confidence) || 0) > 0 ? band.key : null;
+  // a key from the strip's local keys carries `columns`, one from the chroma summed `confidence` (package.yaml.j2)
+  const key = band.key && clearKey(band.key) && ((Number(band.key.confidence) || 0) > 0 || (Number(band.key.columns) || 0) > 0) ? band.key : null;
   const m = bandMood(band), [mr, mg, mb] = oklchRgb(m.l, m.c, m.hue);
   return levels.map((v, k) => {
     if (v < 0) return null;

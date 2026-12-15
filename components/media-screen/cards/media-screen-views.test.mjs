@@ -1207,6 +1207,8 @@ test("evening fingerprints: in the track's key colours by group when the key is 
   assert.equal(keyed[15 * 8], `rgb(${r},${g},${b})`, "the loudest column's bass at the top of the bass ramp");
   const [r2, g2, b2] = rampAt(ramp({ tonic: 2, mode: "minor" }, "treble"), 1);
   assert.equal(keyed[15 * 8 + 7], `rgb(${r2},${g2},${b2})`, "the top rows treble");
+  const local = fingerprintColours({ minutes: 4, genres: ["jazz"], energy: 50, fingerprint: print, key: { tonic: 2, mode: "minor", columns: 35 } });
+  assert.deepEqual(local, keyed, "a key from the strip's local keys (columns, no confidence) colours the same");
   const moody = fingerprintColours({ minutes: 4, genres: ["jazz"], energy: 50, fingerprint: print, key: null });
   assert.match(moody[15 * 8], /^rgba\(\d+,\d+,\d+,1\.00\)$/, "no key: the mood colour, full where loudest");
   assert.equal(fingerprintColours({ minutes: 4, genres: [], energy: null }), null);
