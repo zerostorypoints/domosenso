@@ -204,8 +204,17 @@ in (feature/live-sound 0776e964: the PDM boards at about 61 % of a core).
   (inference: the usual bright/dark reading; tested on the screen with the owner).
 - **The cells:**
   - one hue per moment (the local key at that column), its lightness from the cell's level;
-  - bass, middle and treble are told apart by a small lightness step and by the y axis, not by
-    hue.
+  - **bass, middle and treble must read apart at a glance** (the owner, 2026-12-15). Each key
+    gives a family of three colours, not one:
+    - bass is the key's hue turned 30° one way, deeper and more saturated;
+    - middle is the key's hue;
+    - treble is turned 30° the other way, lighter and paler, towards white;
+    - each group's lightness ramp (by level) stays inside its own band of lightness, so a loud
+      bass cell never looks like a quiet treble one;
+    - a 2 px dark gap separates the three groups on the y axis;
+    - a test checks that the three colours stay apart (CIEDE2000 ≥ 15 between groups at the same
+      level) for all 24 keys, and the screenshots show it for a minor and a major key;
+  - the balance bar on the left uses the same three colours.
 - **Unclear key:** a warm neutral grey ramp, so a picture never claims a key it does not know.
 - **The same colours elsewhere:** the key colour is exposed as `key_colour` in the view's data, for
   Part B and for later views (idea "the room plays the track"). Mood colours (SPEC-086) stay what
