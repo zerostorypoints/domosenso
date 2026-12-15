@@ -27,6 +27,7 @@
       &attn=centre (legacy: three attention items from three components, one with a long label)
       &sheet=<id> (that sheet open, e.g. attn: the notice centre) &tap=<selector> (then a tap on the
       first element of the card matching it, e.g. a line's Later)
+      &aircheck=overview|ambient|dashboard (require visible Air content)
       &expect=<selectors> / &absent=<selectors> (comma-separated: the scene fails unless each is
       present / while any is present in the card)
   When the page has settled it writes its verdict into the title: "OK", or "ERR: ..." for a logged
@@ -387,6 +388,10 @@
     extra.push(...layers(app.shadowRoot));
     for (const sel of (q.get("expect") || "").split(",").filter(Boolean)) if (!app.shadowRoot.querySelector(sel)) extra.push(`expected ${sel}`);
     for (const sel of (q.get("absent") || "").split(",").filter(Boolean)) if (app.shadowRoot.querySelector(sel)) extra.push(`unexpected ${sel}`);
+    if (q.has("aircheck")) {
+      const { airErrors } = await import("./air-check.mjs");
+      extra.push(...airErrors(app.shadowRoot, q.get("aircheck"), innerWidth, innerHeight));
+    }
     extra.push(...headerInset(app.shadowRoot));
     finish(extra);
   } catch (e) {

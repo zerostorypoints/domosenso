@@ -5,11 +5,13 @@ description: Select Domosenso checks for the current diff and explain the scope,
 
 # check
 
-Before committing, follow [Choosing checks](../../../docs/CHECKS.md) from the task worktree.
-Fetch origin/main. Preview with `python3 tools/ci_scope.py --plan` and run
-`python3 tools/ci_scope.py`. Repeat after edits. Use `python3 tools/ci_scope.py --full` for an uncertain
-base, wider impact or a request to check the entire repository. Use the full catalog command
-below for release verification.
+Follow [Choosing checks](../../../docs/CHECKS.md) from the task worktree in Codex and Claude Code.
+During edits run the affected tests first. Before each commit run `python3 tools/ci_scope.py --commit`.
+Fetch origin/main and preview the branch with `python3 tools/ci_scope.py --plan`. Once independent
+review is complete, run `python3 tools/ci_scope.py` once on the final revision before opening or
+updating the PR. Repeat for a changed revision or base. Reuse evidence for an identical successful
+run. Use `python3 tools/ci_scope.py --full` for uncertain bases, broader risks or a whole-repository
+health check. Use the full catalog command below for release verification.
 Never narrow a failed run to obtain a pass. Preserve staging and demo requirements.
 Report the selected scope, omitted checks and extra evidence. A partial result can satisfy
 the selected PR checks. It cannot establish full catalog health or certify a release.
@@ -17,9 +19,9 @@ the selected PR checks. It cannot establish full catalog health or certify a rel
 ## Full diagnostics
 
 Run from the repository root. It needs `uv`, node 22 or newer (`npm install` once) and Docker; it
-flashes nothing and talks to no Home Assistant instance. A full run takes a few minutes (each
+flashes nothing and talks to no Home Assistant instance. A full run can exceed ten minutes (each
 `ha-check` starts a container), so run it in the background where the tool allows. pytest runs on
-every CPU; the `ha-check`, `esphome-check` and home staging steps run side by side, `CHECK_JOBS` at a
+every CPU; browser, HA, ESPHome and staging steps run side by side, `CHECK_JOBS` at a
 time (default 4, `CHECK_JOBS=1` one by one): `started <step>` as each begins, then their blocks in
 order once all have finished.
 

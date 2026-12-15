@@ -44,4 +44,5 @@ from a real home goes in.
    tools/esphome-check.sh <id>     # when it has esphome/
    ```
 
-   Then the whole of `tools/check-all.sh` (skill `check`) before the commit.
+   Follow skill `check` for the local commit and the reviewed branch. A new component needs
+   full verification before the PR.

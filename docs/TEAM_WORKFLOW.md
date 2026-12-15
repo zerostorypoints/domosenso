@@ -18,11 +18,13 @@ checks through forks. A home adopts a released version separately, through its o
    contributors push upstream; external contributors push to their fork. Examples:
    `codex/53-weather-reconnect`, `claude/53-weather-reconnect`, `fix/53-weather-reconnect`.
 4. **Implement and prove.** Write the failing regression first. Keep the change within its approved
-   scope. Run relevant tests during development and [the selected checks](CHECKS.md) before committing. Record actual
+   scope. Run relevant tests during development and [local checks](CHECKS.md) with
+   `python3 tools/ci_scope.py --commit` before committing. Record actual
    staging behaviour for changes to automations or dashboards when relevant, including first
    install and restart. Select demo conservatively using the `run-demo` policy in `AGENTS.md`;
    record the decision and reason even when skipping.
-5. **Review.** Open a normal, ready-for-review PR when authorised and complete, with test evidence,
+5. **Review.** After independent review run `python3 tools/ci_scope.py` once on the final
+   branch revision. Open a normal, ready-for-review PR when authorised and complete, with test evidence,
    compatibility notes and applicable screenshots. Do not create a draft PR unless explicitly
    requested; unfinished work stays on its task branch. An independent agent reviews the current
    revision. For ordinary PRs into `main`, [request a reviewer by PR author](AGENT_WORKFLOW.md#reviewer-routing).
@@ -152,7 +154,7 @@ For a short, human-facing walkthrough, use [Preview a PR before accepting it](ST
 ## Local checks and release evidence
 
 `tools/check-all.sh --local` runs agent, Python, website-content, card and catalog checks without
-Docker/ESPHome. It prints `partial checks passed (HA/ESPHome not run)` on success. Use it for fast
+Docker, ESPHome or browser checks. It prints `partial checks passed (HA/ESPHome not run)` on success. Use it for fast
 iteration or a machine without Docker; it never substitutes for the full `tools/check-all.sh` gate.
 The full catalog gate retains HA/ESPHome configuration and home-staging runtime checks but does
 not launch the catalog demo. The separate `demo` CI job runs both runtime acceptance and actual
