@@ -34,7 +34,8 @@
         "open": "Otwarte",
         "openings": "Drzwi i okna",
         "walls": "Ściany",
-        "reading": "Dodaj pomiar"
+        "reading": "Dodaj pomiar",
+        "seat": "Miejsce odsłuchu"
       },
       "hint": {
         "empty": "To piętro nie ma jeszcze pomieszczeń ani czujników.",
@@ -44,7 +45,14 @@
         "open": "Stuknij dwa pomieszczenia otwarte na siebie, bez drzwi: ich mapy dzielą odczyty.",
         "openings": "Dotknij ściany, aby dodać drzwi; dotknij drzwi lub okna, aby je zmienić, i przeciągnij wzdłuż ściany.",
         "walls": "Dotknij ściany, aby wybrać jej materiał. Poniżej: wysokość tego piętra i strop pod nim.",
-        "reading": "Dotknij miejsca, w którym skaner Wi-Fi telefonu zmierzył sygnał, a potem wpisz dBm, pasmo i punkt dostępu."
+        "reading": "Dotknij miejsca, w którym skaner Wi-Fi telefonu zmierzył sygnał, a potem wpisz dBm, pasmo i punkt dostępu.",
+        "seat": "Stuknij w pokoju, by ustawić tam miejsce odsłuchu; stuknij w nie, by je usunąć."
+      },
+      "placement": {
+        "corner": "Narożnik {m} m: bas wychodzi za wysoko",
+        "wall": "Ściana {m} m: bas wychodzi za wysoko",
+        "speakers": "Przy głośnikach: ta płytka łapie rytm",
+        "seat": "Przy miejscu odsłuchu"
       },
       "area": {
         "label": "Obszar tego pomieszczenia",

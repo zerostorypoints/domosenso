@@ -45,7 +45,7 @@ export function editFloor(doc, floorId, fn) {
   if (i < 0) return null;
   const floor = fn(doc.floors[i]);
   if (!floor) return null;
-  return { ...doc, floors: doc.floors.map((f, j) => (j === i ? pruneWalls(floor) : f)) };
+  return { ...doc, floors: doc.floors.map((f, j) => (j === i ? pruneSeats(pruneWalls(floor)) : f)) };
 }
 
 // lib/openings.js SHARED_M and floorplan_doc.py _WALL_TOLERANCE: a wall's point this close to an edge is on it.
@@ -58,6 +58,22 @@ function pruneWalls(floor) {
   if (walls.length === floor.walls.length) return floor;
   const { walls: _, ...rest } = floor;
   return walls.length ? { ...rest, walls } : rest;
+}
+
+// Listening seats (SPEC-094): one per room, standing in it. A seat a reshape left outside every room
+// goes, and of two in one room (two rooms joined) the first stays.
+function pruneSeats(floor) {
+  if (!Array.isArray(floor.listening_seats)) return floor;
+  const taken = new Set();
+  const seats = floor.listening_seats.filter((s) => {
+    const room = floor.rooms.find((r) => pointInPolygon([s.x, s.y], r.polygon));
+    if (!room || taken.has(room.area_id)) return false;
+    taken.add(room.area_id);
+    return true;
+  });
+  if (seats.length === floor.listening_seats.length) return floor;
+  const { listening_seats: _, ...rest } = floor;
+  return seats.length ? { ...rest, listening_seats: seats } : rest;
 }
 
 function editRoom(doc, floorId, areaId, fn) {
@@ -493,6 +509,29 @@ export function removeCorner(doc, floorId, areaId, index) {
 }
 
 // The first half keeps the area, the second becomes newAreaId (which must not have a room on this floor).
+// ---- listening seats (SPEC-094): a point per room, `{x, y}` on the floor like the speakers --------
+
+// The room's listening seat moved to `pt` (put there when it had none); null outside every room.
+export function setSeat(doc, floorId, pt) {
+  return editFloor(doc, floorId, (floor) => {
+    const room = floor.rooms.find((r) => pointInPolygon(pt, r.polygon));
+    if (!room) return null;
+    const others = (floor.listening_seats || []).filter((s) => !pointInPolygon([s.x, s.y], room.polygon));
+    return { ...floor, listening_seats: [...others, { x: mm(pt[0]), y: mm(pt[1]) }] };
+  });
+}
+
+// The floor without its seat number `index`; null when there is none.
+export function removeSeat(doc, floorId, index) {
+  return editFloor(doc, floorId, (floor) => {
+    const seats = floor.listening_seats || [];
+    if (!seats[index]) return null;
+    const { listening_seats: _, ...rest } = floor;
+    const kept = seats.filter((_s, i) => i !== index);
+    return kept.length ? { ...rest, listening_seats: kept } : rest;
+  });
+}
+
 // ---- open spaces (Amendment 7): rooms open to each other without doors -------------------------
 
 // A floor's open spaces that hold: areas that are rooms of the floor, each once, groups of two or more.

@@ -107,13 +107,14 @@ test("turnPoint: the turned box keeps its top-left corner; no mirror", () => {
   assert.deepEqual(turnPoint({ k: 0, x0: 0, y0: 0, x1: 6, y1: 3 }, [5.8, 1]), [5.8, 1]);
 });
 
-test("turnFloor: rooms, points, speakers, openings and walls turned; everything else kept", () => {
+test("turnFloor: rooms, points, speakers, seats, openings and walls turned; everything else kept", () => {
   const floor = { ...tall([{ x: 1.5, y: 0.2 }]), ceiling: 2.6, open_spaces: [["r", "s"]],
     points: [{ device_id: "d", x: 1, y: 5, placed: true, z: 1.2 }],
     openings: [{ rooms: ["r", null], at: [3, 3], kind: "door", hinge: "left", opens: "r" }],
-    walls: [{ at: [0, 3], material: "brick" }] };
+    walls: [{ at: [0, 3], material: "brick" }], listening_seats: [{ x: 1, y: 5 }] };
   const turn = turnFor(floor);
   const out = turnFloor(floor, turn);
+  assert.deepEqual(out.listening_seats, [{ x: 5, y: 2 }]);
   assert.deepEqual(out.rooms[0].polygon, [[0, 3], [0, 0], [6, 0], [6, 3]]);
   assert.deepEqual(out.points[0], { device_id: "d", x: 5, y: 2, placed: true, z: 1.2 });
   assert.deepEqual(out.speakers, [{ x: 0.2, y: 1.5 }]);

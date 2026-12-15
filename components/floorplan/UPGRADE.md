@@ -2,6 +2,20 @@
 
 Newest first. Each entry says what changed and what a home that already runs the floor plan has to do.
 
+## Unreleased: the listening seat and the placement check (SPEC-094)
+
+- **Plan, additive:** a floor may carry `listening_seats: [{"x": 2.5, "y": 2.8}]`, one per room at
+  most (the room is the one it stands in). Edit mode's **Listening seat** tool (shown with the Audio
+  and media layer on and an audio sensor on the floor) puts, moves and removes it; the Audio and
+  media layer draws it as a small seat mark.
+- **Placement check, additive:** `lib/placement.js` gives each audio sensor's distance to the nearest
+  wall, corner, speaker and seat, its role (speakers / seat / room) and notes; in edit mode a board's
+  tooltip and point panel say it in one line. `cards/lib/placement-cli.mjs <plan.json>` prints it for
+  a skill (README "Placing audio sensors").
+- **What a home does:** nothing. To use it, mark the listening seat and look at the boards' lines.
+  A `domosenso` command whose `schemas/floorplan.schema.json` lacks `listening_seats` refuses a plan
+  file that has them (`floorplan push`).
+
 ## Unreleased: the model's room curve for a host (SPEC-090)
 
 - **Card API, additive:** `modelTransfer(refMac, boardMac, notesHz)` returns, per note, the room-modes

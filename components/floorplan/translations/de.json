@@ -34,7 +34,8 @@
         "open": "Offen",
         "openings": "Türen & Fenster",
         "walls": "Wände",
-        "reading": "Messwert erfassen"
+        "reading": "Messwert erfassen",
+        "seat": "Hörplatz"
       },
       "hint": {
         "empty": "Dieses Stockwerk hat noch keine Räume und keine Sensoren.",
@@ -44,7 +45,14 @@
         "open": "Tippen Sie auf zwei Räume, die ohne Tür ineinander übergehen: ihre Wärmekarten teilen die Messwerte.",
         "openings": "Tippe auf eine Wand, um eine Tür hinzuzufügen; tippe auf eine Tür oder ein Fenster, um sie zu ändern, und ziehe sie an der Wand entlang.",
         "walls": "Tippe auf eine Wand, um ihr Material zu wählen. Darunter: die Höhe dieses Stockwerks und die Decke darunter.",
-        "reading": "Tippe dort, wo der WLAN-Scanner eines Telefons das Signal gemessen hat, und gib dann dBm, Band und Zugangspunkt ein."
+        "reading": "Tippe dort, wo der WLAN-Scanner eines Telefons das Signal gemessen hat, und gib dann dBm, Band und Zugangspunkt ein.",
+        "seat": "Tippe in einen Raum, um seinen Hörplatz dorthin zu setzen; tippe auf den Hörplatz, um ihn zu entfernen."
+      },
+      "placement": {
+        "corner": "Ecke {m} m: Bass zu hoch gemessen",
+        "wall": "Wand {m} m: Bass zu hoch gemessen",
+        "speakers": "Nahe den Lautsprechern: misst den Beat",
+        "seat": "Am Hörplatz"
       },
       "area": {
         "label": "Bereich dieses Raums",
