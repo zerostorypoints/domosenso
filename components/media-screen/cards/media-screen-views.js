@@ -1176,12 +1176,13 @@ export class SpectrumView extends RhythmView {
     } else if (this.curve === "bands") {
       // treble on top, bass at the foot; each lane a line on its own scale with a faint fill under it
       const gap = s(14), lh = (ch - 2 * gap) / 3, cs3 = m.lanes.cols.filter((c) => c.t1 > ax.t0);
-      // Amendment 11: each lane on a faint ground (readable from the sofa), named at its right end; a lane
+      // Amendment 11: each lane on a faint ground (A12: 20 %) (readable from the sofa), named at its right end; a lane
       // without data (a quiet track's treble under the mic's floor) a dashed base, so it reads as empty
       const names = [this.t("card.views.spectrum.lane_bass"), this.t("card.views.spectrum.lane_middle"), this.t("card.views.spectrum.lane_treble")];
       [2, 1, 0].forEach((g, k) => {
         const r = m.lanes.range[g], base = top + k * (lh + gap) + lh;
-        x.globalAlpha = 0.07; x.fillStyle = col("--ink"); x.fillRect(0, base - lh, cw, lh);
+        // 20 %: the screens' tone curve and contrast (colour_gamma, colour_contrast) crushed 7 % to black
+        x.globalAlpha = 0.2; x.fillStyle = col("--ink"); x.fillRect(0, base - lh, cw, lh);
         x.globalAlpha = 1; x.fillStyle = r ? bands[g] : col("--ink3");
         x.font = `${s(26)}px ${font}`; x.textAlign = "left"; x.textBaseline = "middle";
         x.fillText(names[g], cw + s(16), base - lh / 2);
