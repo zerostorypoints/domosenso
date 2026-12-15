@@ -1,5 +1,6 @@
 """The same conservative change selection protects local and hosted checks."""
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -46,7 +47,7 @@ def git(*args):
 
 
 def select(env):
-    return ci.classify(ci.changed_paths(env))
+    return ci.select_scope(env)[0]
 
 
 def test_local_includes_commits_index_worktree_untracked_and_rename_source(tmp_path, monkeypatch):
@@ -186,11 +187,15 @@ def test_mixed_local_changes_run_website_for_untracked_and_staged_files(tmp_path
     for staged in (False, True):
         if staged:
             git("add", ".")
-        paths = ci.changed_paths({})
-        assert ci.classify(paths) == "full"
+        scope, paths = ci.select_scope({})
+        assert scope == "full"
         ci.check("full", paths)
         assert "tools/check-all.sh" in calls
         assert "npm run build" in calls and "npm run e2e" in calls
+        calls.clear()
+        ci.check(*ci.select_scope({}, commit=True), commit=True)
+        assert "tools/check-all.sh --local" in calls and "npm run typecheck" in calls
+        assert "npm run build" not in calls and "npm run e2e" not in calls
         calls.clear()
 
 
@@ -202,6 +207,144 @@ def test_missing_local_base_runs_both_suites(tmp_path, monkeypatch):
     Path("website/edit.ts").touch()
     calls = []
     monkeypatch.setattr(ci, "run", lambda *args, **kwargs: calls.append(" ".join(args)))
-    paths = ci.changed_paths({})
-    ci.check(ci.classify(paths), paths)
+    ci.check(*ci.select_scope({}))
     assert "tools/check-all.sh" in calls and "npm run e2e" in calls
+
+
+@pytest.fixture
+def catalog(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    git("init", "-q", "-b", "main")
+    git("config", "user.name", "test")
+    git("config", "user.email", "test@example.com")
+    manifest = Path("components/ramka/component.yaml")
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text("id: ramka\nversion: 1.2.3\ninputs: {}\n")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    return manifest
+
+
+def test_commit_checks_only_the_new_edits_but_pr_keeps_shared_renderer(catalog):
+    Path("tools").mkdir()
+    Path("tools/domosenso_render.py").touch()
+    git("add", ".")
+    git("commit", "-qm", "shared renderer")
+    page = catalog.parent / "cards/ng/pages/air.js"
+    page.parent.mkdir(parents=True)
+    page.touch()
+    for staged in (False, True):
+        if staged:
+            git("add", ".")
+        assert ci.select_scope({}, commit=True)[0] == "ramka-air"
+        assert ci.select_scope({})[0] == "full"
+    Path("another.py").touch()
+    assert ci.select_scope({}, commit=True)[0] == "local"
+
+
+def test_version_only_across_worktree_index_branch_and_actions(catalog):
+    base = git("rev-parse", "HEAD")
+    catalog.write_text(catalog.read_text().replace("1.2.3", "1.3.0"))
+    (catalog.parent / "UPGRADE.md").touch()
+    assert ci.select_scope({})[0] == "version"
+    git("add", ".")
+    assert ci.select_scope({})[0] == "version"
+    git("commit", "-qm", "version")
+    assert ci.select_scope({})[0] == "version"
+    payload = Path(".git/event.json")
+    payload.write_text(json.dumps({"pull_request": {"base": {"sha": base}}, "merge_group": {"base_sha": base}}))
+    env = {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "pull_request", "GITHUB_EVENT_PATH": str(payload)}
+    assert ci.select_scope(env)[0] == "version"
+    assert ci.select_scope(dict(env, GITHUB_EVENT_NAME="merge_group"))[0] == "version"
+    assert ci.select_scope(dict(env, GITHUB_EVENT_NAME="schedule"))[0] == "full"
+    (catalog.parent / "templates").mkdir()
+    (catalog.parent / "templates/package.yaml.j2").touch()
+    assert ci.select_scope({})[0] == "ramka"
+    catalog.write_text(catalog.read_text().replace("inputs:", "outputs:"))
+    assert ci.select_scope({})[0] == "full"
+
+
+@pytest.mark.parametrize("change", ["schema", "staged", "delete", "untracked", "duplicate", "mode", "symlink"])
+def test_contract_changes_cannot_hide_behind_a_version(catalog, change):
+    bump = catalog.read_text().replace("1.2.3", "1.3.0")
+    catalog.write_text(bump)
+    if change in ("schema", "staged"):
+        catalog.write_text(bump + "provides: {}\n")
+        if change == "staged":
+            git("add", ".")
+            catalog.write_text(bump)
+    if change == "delete":
+        catalog.unlink()
+    if change == "untracked":
+        git("rm", "-f", "--cached", str(catalog))
+    if change == "duplicate":
+        catalog.write_text(bump + "version: 1.3.1\n")
+    if change == "mode":
+        git("update-index", "--chmod=+x", str(catalog))
+    if change == "symlink":
+        catalog.unlink()
+        catalog.symlink_to("elsewhere")
+    assert ci.select_scope({})[0] == "full"
+
+
+def test_commit_is_local_only_and_cannot_create_release_proof(tmp_path):
+    output = tmp_path / "out"
+    result = subprocess.run([sys.executable, "tools/ci_scope.py", "--commit", "--plan"],
+                            env=dict(os.environ, GITHUB_ACTIONS="true", GITHUB_OUTPUT=str(output)))
+    assert result.returncode != 0
+    assert not output.exists()
+
+
+def test_air_only_requires_a_known_view_file():
+    page = "components/ramka/cards/ng/pages/air.js"
+    assert ci.classify({page, "components/ramka/cards/ng/widgets/co2-bars.test.mjs"}) == "ramka-air"
+    assert ci.classify({page, "components/ramka/cards/ng/widgets/history.js"}) == "ramka"
+    assert ci.classify({page, "components/ramka/templates/_home.jinja"}) == "ramka"
+    assert ci.classify({page, "tools/domosenso_render.py"}) == "full"
+    assert ci.classify({page, "components/lights/templates/room.jinja"}) == "full"
+
+
+@pytest.mark.parametrize("scope", ["version", "ramka-air", "local"])
+def test_short_checks_are_partial_and_browser_is_limited_to_air(scope, monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(ci, "run", lambda *a, **kw: calls.append(a))
+    ci.check(scope, {"components/ramka/cards/ng/pages/air.js"})
+    assert ("tools/check-all.sh", "--local") in calls
+    assert any("--only" in c for c in calls) == (scope == "ramka-air")
+    assert "partial" in capsys.readouterr().out
+
+
+def test_fast_component_commit_has_tests_without_containers_or_browser(monkeypatch):
+    calls = []
+    monkeypatch.setattr(ci, "run", lambda *a, **kw: calls.append(" ".join(a)))
+    ci.check("ramka-air", {"components/ramka/cards/ng/pages/air.js"}, commit=True)
+    assert any("node --test" in c and "ramka" in c for c in calls)
+    assert any("test_catalog_content.py" in c for c in calls)
+    assert not any("check-all.sh" in c or "browser_check" in c for c in calls)
+
+
+def test_air_with_release_notes_and_plain_bump_keeps_air_coverage(catalog):
+    page = catalog.parent / "cards/ng/pages/air.js"
+    page.parent.mkdir(parents=True)
+    page.touch()
+    (catalog.parent / "README.md").touch()
+    assert ci.select_scope({})[0] == "ramka-air"
+    catalog.write_text(catalog.read_text().replace("1.2.3", "1.3.0"))
+    assert ci.select_scope({})[0] == "ramka-air"
+    catalog.write_text(catalog.read_text() + "provides: {}\n")
+    assert ci.select_scope({})[0] == "full"
+
+
+def test_air_cases_cover_overviews_and_dashboard():
+    assert {"header-dash-home", "header-ambient-air", "header-dash-air", "zone-air",
+            "zone-resize-air", "ambient-near", "ambient-far", "ambient-short"} <= set(ci.AIR_CASES.split(","))
+
+
+def test_both_agents_share_commit_and_pr_commands():
+    assert (ROOT / "CLAUDE.md").read_text().strip() == "@AGENTS.md"
+    for path in ("AGENTS.md", ".ai/skills/check/SKILL.md", "docs/CHECKS.md"):
+        text = (ROOT / path).read_text()
+        assert "python3 tools/ci_scope.py --commit" in text
+        assert "python3 tools/ci_scope.py --plan" in text

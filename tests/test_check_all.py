@@ -180,3 +180,14 @@ def test_actions_full_catalog_cannot_pass_without_browser_checks(checks):
     r, _ = checks(GITHUB_ACTIONS="true")
     assert r.returncode == 1
     assert "Chrome" in r.stdout and "all checks passed" not in r.stdout
+
+
+def test_browser_joins_bounded_pool_and_failure_blocks_proof(checks, tmp_path):
+    (tmp_path / "tools/ramka_ng_browser_check.mjs").touch()
+    node = tmp_path / "bin/node"
+    node.write_text("#!/bin/sh\nexit 1\n")
+    node.chmod(0o755)
+    r, _ = checks(CHROME_BIN="chrome", CHECK_JOBS="2")
+    assert "started ramka ng browser check" in r.stdout
+    assert r.returncode == 1 and "failed: ramka ng browser check" in r.stdout
+    assert "all checks passed" not in r.stdout

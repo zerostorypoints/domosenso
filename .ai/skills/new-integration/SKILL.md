@@ -43,6 +43,6 @@ Rules, all steps:
    - if the integration is not yet in the component's `integrations`: that is a contract change
      (the guide's step 4), spec first.
 
-   Then `tools/check-all.sh` green, and `recommend --catalog <this branch> --from-ha` on their Home
+   Follow skill `check` for the commit and reviewed branch. Verify that `recommend --catalog <this branch> --from-ha` on their Home
    Assistant lists the device under the component. **Stop** before pushing and opening the pull
    request; they say yes.
