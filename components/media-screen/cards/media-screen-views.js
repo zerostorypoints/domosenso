@@ -1851,14 +1851,24 @@ export class TrackLandscapeView extends View {
     // the times at the picture's ends (§6 amended): the position now on the left, the duration on the
     // right; the minutes' labels keep clear of them
     x.font = font(28); x.textBaseline = "alphabetic"; x.fillStyle = col("--ink2");
-    x.textAlign = "left"; x.fillText(m.elapsed, LS.X0, LS.MIN_Y);
-    x.textAlign = "right"; x.fillText(m.total, LS.X0 + LS.PW, LS.MIN_Y);
+    // the whole track: 0:00 at the left end, the position under the present line, the duration at the
+    // right end (a stream: the position at the right end, nothing at the left)
+    const nowX = ax.whole ? Math.max(LS.X0, Math.min(LS.X0 + LS.PW, ax.x(now))) : LS.X0 + LS.PW;
+    const keep = [];
+    if (ax.whole) {
+      x.textAlign = "left"; x.fillText("0:00", LS.X0, LS.MIN_Y); keep.push(LS.X0 + 30);
+      x.textAlign = "right"; x.fillText(m.total, LS.X0 + LS.PW, LS.MIN_Y); keep.push(LS.X0 + LS.PW - 30);
+      if (nowX - LS.X0 > 110 && LS.X0 + LS.PW - nowX > 110) {
+        x.fillStyle = col("--ink"); x.textAlign = "center"; x.fillText(m.elapsed, nowX, LS.MIN_Y); keep.push(nowX);
+        x.fillStyle = col("--ink2");
+      }
+    } else { x.textAlign = "right"; x.fillText(m.elapsed, LS.X0 + LS.PW, LS.MIN_Y); keep.push(LS.X0 + LS.PW - 30); }
     x.font = font(24); x.textAlign = "center";
     for (const t of ax.minutes) {
       const px = ax.x(t);
       if (px <= LS.X0 || px >= LS.X0 + LS.PW) continue;
       x.globalAlpha = 0.18; x.fillStyle = col("--ink3"); x.fillRect(px - 0.5, LS.PIC_Y, 1, LS.RIB_Y + LS.RIB_H - LS.PIC_Y);
-      if (px - LS.X0 < 90 || LS.X0 + LS.PW - px < 90) continue;
+      if (keep.some((k) => Math.abs(px - k) < 90)) continue;
       x.globalAlpha = 0.8; x.fillText(clock(Math.round((t - startMs) / 1000)), px, LS.MIN_Y);
     }
     x.globalAlpha = 1;
