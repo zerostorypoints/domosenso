@@ -12,11 +12,11 @@ owner. Confirm a neutral profile code, which client types to cover, and one addi
 owner needs to preserve. Audit each Home Assistant backend separately and use the same profile
 code for all clients of that backend. Confirm which hardware and screens are present.
 
-Keep raw configurations, snapshots, logs and Home Assistant responses on the installation's side
-of the audit. Only the owner or an approved local process may inspect them without sending them
-to an external model. Give a session with an external model only owner-approved values from the
-categories below. If local processing is unavailable, interview the owner using those categories
-and record the evidence gaps locally. Never ask the owner to paste secrets or home files.
+Only the owner or an approved local process may inspect raw configurations, snapshots, logs and
+Home Assistant responses. Never send raw evidence to an external model. Give a session with an
+external model only owner-approved values from the categories below. If local processing is
+unavailable, interview the owner using those categories and record the evidence gaps locally.
+Never ask the owner to paste secrets or home files.
 
 Use read-only access throughout. Do not change repositories, Home Assistant, devices or
 permissions. Leave rendering, installation, restarts, disconnect tests and any other action that
@@ -51,8 +51,8 @@ locked and running versions, assignments, dependencies, overrides, evidence and 
 requirements and open questions. Omit secrets. In interview mode, keep findings to confirmed
 categories and note evidence gaps.
 
-Build `extract.csv` from scratch in that same directory using the allowed values below. Keep the
-profile mapping and all private details in the local report. Let the owner omit any sensitive
+Build `extract.csv` from scratch in that same directory using the allowed values below. Keep any
+profile mapping and evidence details local. Let the owner omit any sensitive
 row. An omitted row gives no evidence about need or use. Validate the entire extract before
 presenting it to the owner. If local file writing is unavailable, give the owner only the
 validated extract and state the limitation. The owner decides whether to hand off the extract.
