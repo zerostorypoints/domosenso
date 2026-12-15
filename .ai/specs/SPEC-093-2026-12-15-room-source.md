@@ -212,3 +212,76 @@ None: a source that drops out falls back silently, as the live feed does today.
 - **Normal listening volume** was not measured. The owner could play a track at their usual level
   for a minute, and the same capture runs again.
 - **Front right was offline in both captures** (the Wi-Fi dropout); its numbers are missing.
+
+## Amendment 1 (draft, 2026-12-15): every measurement from all boards, each by its proper method
+
+Source: the owner, 2026-12-15, after Part A was built: no measurement should come from one board
+while there are several, as long as the method is correct. Waiting for the owner's approval.
+
+**Measured first** (read-only, 18:53 UTC, 90 s of all five boards, volume 0.30, a vocal electronic
+track; each board calibrated as in Step 1):
+
+| measurement | Atom | FL | FR | RL | RR | all boards |
+|---|---|---|---|---|---|---|
+| level, dB(A), 90 s mean | 59.6 | 58.2 | 59.0 | 64.8 | 62.7 | energy mean 61.8; dB mean 60.9 |
+| crest (type 4), dB, median | 12.8 | 12.9 | 12.0 | 12.9 | 12.7 | median 12.8 |
+| tempo clarity (onset autocorrelation peak, 60-180 BPM) | **0.155** at 108 | 0.069 at 72 | 0.071 at 108 | 0.079 at 72 | 0.053 at 110 | fused 0.149 at 108 |
+| key, 8 s windows found clear (of 12); mean confidence | 0; 0.000 (v1 chroma) | 4; 0.140 | 6; 0.166 | 9; 0.175 | 5; 0.131 | fused 7; 0.176 |
+
+What it says:
+1. **Level:** today's number (the Atom, behind the speakers) reads 2.1 dB under the room's energy mean;
+   the boards span 7.3 dB (median, second by second; rear left at the room's modes). One board is not
+   the room: the spread is larger than any calibration error (±4 dB 1-4 kHz).
+2. **Crest** is the music's, not the position's: all boards within 0.9 dB.
+3. **Tempo:** the onsets are clearest near the speakers. The direct sound beats the reverberant field
+   that the far boards hear, and averaging the onset flux of all boards (0.149) is no better than the
+   clearest board (0.155). The far boards blur it, and two of them lock to 72 BPM (2/3 of the
+   tempo). The tempo module already chooses, among all boards, the one with the clearest onsets
+   (SPEC-085). That is the correct use of several microphones for timing, and it stays.
+4. **Key:** combining the v2 boards' chroma is as confident as the best single board (0.176 against
+   0.131-0.175) and does not depend on which board was chosen. The Atom sends v1 chroma (not
+   whitened): its contrast is too low to find a key, and it would only flatten a combination.
+
+**The method per measurement** (each one is said in the views' Info):
+
+| measurement | used in | today | proposed | why this method |
+|---|---|---|---|---|
+| level dB(A) | Spectrum's number, Sound, Room view, evenings, hearing week | the Atom (`sensor.music_level`, type 4) | **energy mean** of the calibrated boards' LAeq, per second | Sound energy adds: the spatial average of a sound pressure level is the energy mean over positions (ISO 3382-2, ISO 3741; REW's "RMS average"). A dB mean under-reads a room with modes. |
+| spectrum shape | Spectrum bars, Sound map strip, landscape | room, dB mean (Part A) | unchanged | A picture of the shape. A dB mean keeps one board at a mode from ruling it (Step 1, finding 5; REW's "dB average" for the same reason). |
+| crest, peak | Sound (dynamics) | the Atom | **median** of the boards | A property of the music. The median ignores a board that clips or drops a frame. |
+| tempo, beat, Rhythm rows, activity | Rhythm, BPM, Mood | the clearest board of all (SPEC-085) | unchanged; the Info says which board and why | Measured: the clearest board beats the average. Averaging onset flux mixes reverberant boards into the timing. |
+| key, chords, landscape harmony, Evening key | landscape, Evening | the tempo's board | **sum of the v2 boards' chroma** (each a share, after its map's bias); v1 boards out | The harmony is the same everywhere; positions differ only in which bass notes the room lifts, and a sum evens that out. Measured: as confident as the best board, never the worst. |
+| brightness | Mood | the tempo's board | the room spectrum's centroid (type 17) | The spectrum's balance, as the room hears it. |
+| boomy notes | Boomy | one board's bass (type 2) | per note, the **median** excess over the boards that send type 2 | A note that booms at most positions is the room's. One board at a mode is that position's. The view keeps a per-board line. |
+| room curve, sound map | Room curve, Sound map | per board | unchanged | The differences between boards are what these show. |
+
+```mermaid
+flowchart LR
+  B[all calibrated boards] --> L[level: energy mean of LAeq<br/>type 17 bytes 36-37]
+  B --> S[spectrum: dB mean<br/>type 17 bands]
+  B --> C[crest: median]
+  B --> K[key and chords: sum of v2 chroma]
+  B --> Bo[boomy: median excess per note]
+  B --> T{tempo: the clearest board's onsets}
+  L --> V1[Spectrum number, Sound, Room,<br/>sensor.live_sound_room_level]
+  S --> V2[Spectrum bars, Sound map strip, landscape]
+  K --> V3[landscape key, Evening]
+  T --> V4[Rhythm, BPM, Mood activity]
+```
+
+**Changes:**
+- **Type 17:** bytes 36-37 carry the room's LAeq of the step: the energy mean of the boards' A-weighted
+  sum, ×10, u16 LE; 0xFFFF for none. The Spectrum's number reads it while the room is fresh.
+- **`sensor.live_sound_room_level`:** the energy mean instead of the A-weighted sum of the dB-mean
+  bands, and a `crest` attribute (the median).
+- **Home Assistant:** the home points media-screen's `level_sensor`/`room_level_sensor` at
+  `sensor.live_sound_room_level`. This is the home's inputs, so the owner's choice.
+  - Its statistics start new: the evenings and the hearing week show about 2 dB more than the Atom
+    did at this volume. That is the room's level, not a jump in the music. The old sensor's history
+    stays.
+- **Harmony:** sums the v2 boards' chroma per frame step, not only the chosen board's.
+- **Boomy:** per board, the median per note is the room's.
+- **Info texts** (en, de, pl): each view says what it measures and from how many boards.
+
+**Out of scope:** a listening position (the floor plan has none): it would let the level be the
+seat's, weighted by distance, instead of the room's.
