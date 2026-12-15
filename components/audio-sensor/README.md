@@ -641,7 +641,8 @@ this repository at the component's tag, so the `ref` in `external_components` is
 `spectrum_bands.h` with no ESPHome dependency, so `tests/test_audio_spectrum_bands.py` builds and
 checks them on the host. When the spectrum goes out (the profiles and the publish rule) is in
 `publish_policy.h`, the shared clock's line fits in `clock_fit.h`, the frame grid in `frame_grid.h`
-and the onset detector in `onsets.h`; the live frames in `live_frame.h` (header, type 1),
+and the onset detector in `onsets.h`; the live frames in `live_frame.h` (header, type 1) and
+`chroma.h` (type 1's pitch classes),
 `bass_frame.h` and `decimator.h` (type 2), `board_type.h` (what each microphone sends), `decay_fit.h` and `decay_frame.h` (type 3),
 `weighting.h`, `levels.h` and `levels_frame.h` (type 4); all host-tested the same way.
 
@@ -677,7 +678,8 @@ Onsets steps are quarter hops on the same grid: step *s* ends at *s* × 10 666.6
 **`live_gateway`.** A board whose inputs item sets `live_gateway: aa:bb:cc:dd:ee:ff` (the
 `live-sound` gateway's MAC) gets the substitution in its device file and sends every frame by
 ESP-NOW, unicast at 24 Mbps, from the spectrum worker, before Home Assistant hears of it. Types:
-1 (the bands and onsets of every hop, about 23 a second), 2 (the room's bass as 205 complex bins,
+1 (the bands, onsets and 12 chroma bytes of every hop, about 23 a second; unreleased, SPEC-092
+§3a: 78 bytes, a 66-byte type 1 is an older board's with no chroma), 2 (the room's bass as 205 complex bins,
 1.46–300 Hz, every 85 ms on the shared grid; only the IM73D122 (PDM) board sends it), 3 (a decay,
 when one is found), 4 (levels, once a second). Each type has its own sequence number. The byte layouts are in SPEC-084 (header, type 1)
 and SPEC-082 Amendment 3 (types 2–4); `tests/fixtures/live_frame/vectors*.json` are worked
