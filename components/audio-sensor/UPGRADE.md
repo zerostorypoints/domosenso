@@ -10,6 +10,13 @@ access point and never finds it again is restarted by `reboot_timeout` (15 min) 
 why; the record lives in RTC memory a software restart keeps and is published once the board is
 back. A power-on or a brownout starts it over.
 
+The board also recovers by itself: after 5 WPA handshake failures in a row, or a minute without a
+connection, it restarts Wi-Fi (the wifi component's own off and on); if Wi-Fi is still down a minute
+later, a watch task restarts the board. `reboot_timeout` (15 min) stays the last resort. The first
+record had shown the access point dropping a board and 72 handshake failures that only a fresh start
+ended. The record says which path ran ("Wi-Fi restart at …", "own restart after …") and, when the
+main loop stopped ticking during the outage, "loop stuck at …", with the least free heap seen.
+
 ## Unreleased: chroma in live type 1
 
 New firmware (SPEC-092 §3a); a board needs a flash. Nothing else changes for a home.

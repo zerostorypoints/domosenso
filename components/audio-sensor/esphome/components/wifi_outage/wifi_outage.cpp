@@ -1,6 +1,7 @@
 #include "wifi_outage.h"
 
 #include "esphome/core/hal.h"
+#include "esphome/components/wifi/wifi_component.h"
 #include "esphome/core/log.h"
 
 #include <esp_attr.h>
@@ -8,7 +9,9 @@
 #include <esp_system.h>
 #include <esp_timer.h>
 #include <esp_wifi.h>
+#include <esp_heap_caps.h>
 #include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 
 namespace esphome {
 namespace wifi_outage {
@@ -21,6 +24,8 @@ RTC_NOINIT_ATTR static ::wifi_outage::Log rtc_log;
 // The event loop task writes, loop() reads: short critical sections around both.
 static portMUX_TYPE log_lock = portMUX_INITIALIZER_UNLOCKED;
 static volatile bool got_back = false;
+// The watch task asks, the main loop restarts Wi-Fi (the wifi component is not thread-safe).
+static volatile bool wifi_restart_asked = false;
 
 static ::wifi_outage::Reset reset_of(esp_reset_reason_t r) {
   using ::wifi_outage::Reset;
@@ -67,6 +72,29 @@ void WifiOutageComponent::setup() {
   esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, &WifiOutageComponent::on_event_, this);
   esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_SCAN_DONE, &WifiOutageComponent::on_event_, this);
   esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &WifiOutageComponent::on_event_, this);
+  // Low priority, small stack: one tick a second, independent of the main loop.
+  xTaskCreate(&WifiOutageComponent::watch_task_, "wifi_outage", 3072, this, 1, nullptr);
+}
+
+void WifiOutageComponent::watch_task_(void *arg) {
+  for (;;) {
+    vTaskDelay(pdMS_TO_TICKS(1000));
+    const uint32_t now = now_ms();
+    portENTER_CRITICAL(&log_lock);
+    ::wifi_outage::on_watch(rtc_log, now, heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+    const auto action = ::wifi_outage::decide(rtc_log, now);
+    if (action == ::wifi_outage::Action::RESTART_WIFI) ::wifi_outage::mark_wifi_asked(rtc_log, now);
+    if (action == ::wifi_outage::Action::RESTART_BOARD) ::wifi_outage::mark_board_restart(rtc_log, now);
+    portEXIT_CRITICAL(&log_lock);
+    if (action == ::wifi_outage::Action::RESTART_WIFI) {
+      ESP_LOGW(TAG, "Wi-Fi does not come back: restarting Wi-Fi");
+      wifi_restart_asked = true;
+    } else if (action == ::wifi_outage::Action::RESTART_BOARD) {
+      ESP_LOGW(TAG, "Wi-Fi still down a minute after its restart: restarting the board");
+      vTaskDelay(pdMS_TO_TICKS(100));
+      esp_restart();
+    }
+  }
 }
 
 void WifiOutageComponent::loop() {
@@ -74,8 +102,21 @@ void WifiOutageComponent::loop() {
   if (now - this->last_tick_ms_ >= 1000) {
     this->last_tick_ms_ = now;
     portENTER_CRITICAL(&log_lock);
-    ::wifi_outage::on_alive(rtc_log, now_ms());
+    ::wifi_outage::on_loop(rtc_log, now_ms());
     portEXIT_CRITICAL(&log_lock);
+  }
+  if (wifi_restart_asked) {
+    wifi_restart_asked = false;
+    auto *wifi = wifi::global_wifi_component;
+    if (wifi != nullptr && !wifi->is_disabled()) {
+      // the wifi component's own off and on: its state machine stays in step, the radio and the
+      // supplicant start clean
+      wifi->disable();
+      this->set_timeout("wifi_on", 1000, [wifi]() { wifi->enable(); });
+      portENTER_CRITICAL(&log_lock);
+      ::wifi_outage::mark_wifi_done(rtc_log);
+      portEXIT_CRITICAL(&log_lock);
+    }
   }
   if (now - this->last_rssi_ms_ >= 10000) {
     this->last_rssi_ms_ = now;

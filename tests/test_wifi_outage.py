@@ -19,4 +19,4 @@ def test_outage_log(tmp_path):
     run = subprocess.run([str(exe)], capture_output=True, text=True)
     assert run.returncode == 0, run.stdout + run.stderr
     assert "FAIL" not in run.stdout
-    assert run.stdout.count("ok ") >= 14
+    assert run.stdout.count("ok ") >= 26
