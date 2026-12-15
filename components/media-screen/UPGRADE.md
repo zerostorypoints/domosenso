@@ -4,6 +4,15 @@ Newest first.
 
 ## 0.7.0 — the track landscape, the Spectrum curve, Room curve and Boomy notes
 
+### Key spectrum and Spectrum's bass bars (SPEC-089 Amendments 13, 14)
+
+- **A new view, Key spectrum** (with `live_feed` and `landscape_sensor`): Spectrum's layout with the
+  track's key strip, its chords and Track landscape's mosaic in place of the curve, a live edge at the
+  present line, and the wheel in the key's colours. A new switch
+  `input_boolean.<prefix>_view_key_spectrum` (on by default) and option "Key spectrum"; switch it off
+  there. Spectrum and Track landscape are unchanged.
+- **Spectrum's lanes:** the bass lane is drawn as bars, one per 4 s column (A13).
+
 ### The room source and per-group bars (SPEC-093)
 
 - **On by default with `live_feed`.** Once live-sound's analysis sends the room source (type 17,

@@ -171,6 +171,9 @@
           "before": "before"
         }
       },
+      "key_spectrum": {
+        "name": "Key spectrum"
+      },
       "track_landscape": {
         "name": "Track landscape",
         "range": "range",

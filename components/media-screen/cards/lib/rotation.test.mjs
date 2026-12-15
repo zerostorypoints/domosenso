@@ -114,7 +114,7 @@ test('Rhythm is never in the idle round', () => {
 
 test('Mood comes after Rhythm, Spectrum and Boomy notes and before Listening, filled only while music plays with a genre or an energy', () => {
   assert.equal(VIEWS.indexOf('mood'), VIEWS.indexOf('room_curve') + 1, 'after Rhythm, Spectrum, Boomy notes and Room curve');
-  assert.equal(VIEWS.indexOf('boomy'), VIEWS.indexOf('spectrum') + 2, 'SPEC-092: Track landscape between them');
+  assert.equal(VIEWS.indexOf('boomy'), VIEWS.indexOf('spectrum') + 3, 'SPEC-092: Track landscape between them, and Key spectrum (SPEC-089 A14)');
   assert.equal(VIEWS.indexOf('track_landscape'), VIEWS.indexOf('spectrum') + 1);
   assert.equal(VIEWS.indexOf('listening'), VIEWS.indexOf('mood') + 1);
   assert.deepEqual(availableViews({ playing: true, mood: true }, all), ['now_playing', 'lyrics', 'room', 'sound', 'mood', 'listening']);
@@ -228,3 +228,22 @@ test("SPEC-091: while comparing, after's state rules the Room curve's empty stat
   assert.equal(emptyReason('room_curve', { ...ctx, roomCurveCompare: null }), null, 'no comparison: plain Room curve');
 });
 
+
+// ---- SPEC-089 Amendment 14: Key spectrum ----------------------------------------------------------------
+
+test('Key spectrum: right after Track landscape; offered with the feed and the landscape, filled while the feed is live and the track has its columns', () => {
+  assert.equal(VIEWS.indexOf('key_spectrum'), VIEWS.indexOf('track_landscape') + 1);
+  assert.ok(!offeredViews({}, all).includes('key_spectrum'), 'not built: not offered');
+  assert.ok(offeredViews({ keySpectrumSource: true }, all).includes('key_spectrum'));
+  assert.ok(!offeredViews({ keySpectrumSource: true }, { ...all, key_spectrum: false }).includes('key_spectrum'), 'its switch');
+  assert.ok(availableViews({ playing: true, feedLive: true, landscape: true }, all).includes('key_spectrum'));
+  for (const ctx of [{ playing: false, feedLive: true, landscape: true }, { playing: true, feedLive: false, landscape: true }, { playing: true, feedLive: true, landscape: false }]) {
+    assert.ok(!availableViews(ctx, all).includes('key_spectrum'), JSON.stringify(ctx));
+  }
+  assert.equal(emptyReason('key_spectrum', { feedLive: false, playing: true }), 'no_feed');
+  assert.equal(emptyReason('key_spectrum', { feedLive: true, playing: false }), 'nothing_playing');
+  assert.equal(emptyReason('key_spectrum', { feedLive: true, playing: true, landscapeReason: 'late' }), 'late');
+  assert.equal(emptyReason('key_spectrum', { feedLive: true, playing: true, landscapeReason: null }), null);
+  const idle = idleRotation({ rotation: false, chosen: 'now_playing', playing: false, available: ['now_playing', 'key_spectrum', 'listening'] });
+  assert.deepEqual(idle.available, ['now_playing', 'listening'], 'not in the idle round');
+});

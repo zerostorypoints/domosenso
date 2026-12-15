@@ -171,6 +171,9 @@
           "before": "przed"
         }
       },
+      "key_spectrum": {
+        "name": "Widmo tonacji"
+      },
       "track_landscape": {
         "name": "Pejzaż utworu",
         "range": "zakres",

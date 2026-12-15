@@ -501,9 +501,10 @@ test("Room curve: a chip right after Boomy notes when the screen lists the view;
 });
 
 test("Mood and Evening: chips after Rhythm and Listening when the screen lists the views; they set the view (SPEC-086)", () => {
-  assert.deepEqual(SCREEN_VIEWS, ["now_playing", "lyrics", "room", "sound", "rhythm", "spectrum", "track_landscape", "boomy", "room_curve", "mood", "listening", "evening", "genres", "sound_map", "vinyl"]);
+  assert.deepEqual(SCREEN_VIEWS, ["now_playing", "lyrics", "room", "sound", "rhythm", "spectrum", "track_landscape", "key_spectrum", "boomy", "room_curve", "mood", "listening", "evening", "genres", "sound_map", "vinyl"]);
   assert.equal(optionOf("mood"), "Mood");
   assert.equal(optionOf("track_landscape"), "Track landscape");
+  assert.equal(optionOf("key_spectrum"), "Key spectrum");
   assert.equal(optionOf("boomy"), "Boomy notes");
   assert.equal(viewOf("Evening"), "evening");
   const states = soundStates();

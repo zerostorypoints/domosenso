@@ -1079,9 +1079,9 @@ export class RhythmView extends View {
 const LEVEL_HOLD_MS = 250;       // the Spectrum's number: 4 changes a second at most (alive, no flicker)
 
 export class SpectrumView extends RhythmView {
-  constructor(deck) {
-    super(deck, "spectrum", { footer: false });
-    this.el.classList.add("rhythm");   // the Rhythm view's slots and type, shared
+  constructor(deck, name = "spectrum", { curve = null } = {}) {
+    super(deck, name, { footer: false });
+    this.el.classList.add("rhythm", "spectrum");   // the Rhythm view's slots and type, shared; Key spectrum shares Spectrum's
     this.ring = new SpectrumRing(); this.bars = new SpectrumBars(); this.paint = new BarPaint(); this.quietWatch = new QuietWatch();
     this.board = null; this.map = null; this.buf = null;
     // Amendment 2: the wheel is the radial spectrum (sketch A) by default; the card option
@@ -1105,9 +1105,8 @@ export class SpectrumView extends RhythmView {
     const cfg = deck._cfg ?? {};
     // spectrum_curve: none keeps Amendment 7's grid; so does a screen without live-sound's landscape
     const want = cfg.spectrum_curve;
-    // Amendment 14: the key curve (Track landscape's mosaic, its live edge, the wheel in the key's colours) is
-    // the default; the lanes (A9-A13), the bars (A8) and the line (B) stay options
-    this.curve = !cfg.landscape_sensor || want === "none" ? null : ["line", "bars", "bands"].includes(want) ? want : "key";
+    // Amendment 14: Key spectrum (its own view, built on this one) draws the key curve; Spectrum's options stay
+    this.curve = curve ?? (!cfg.landscape_sensor || want === "none" ? null : want === "line" || want === "bars" ? want : "bands");
     this.edge = new LiveEdge();
     this.player = null; this.ls = null; this.art = "";
     if (this.curve) {
@@ -1536,6 +1535,13 @@ export class SpectrumView extends RhythmView {
     x.globalAlpha = state === "held" ? 0.5 : locked ? 1 : 0.6; x.strokeStyle = col("--ink"); x.lineWidth = s(5); x.lineCap = "round";
     x.beginPath(); x.moveTo(c + hole * Math.cos(a), c + hole * Math.sin(a)); x.lineTo(c + (R - s(2)) * Math.cos(a), c + (R - s(2)) * Math.sin(a)); x.stroke();
   }
+}
+
+/** Key spectrum (SPEC-089 Amendment 14): Spectrum and Track landscape in one view, as its own view: Spectrum's
+ * left column and wheel, the key curve in the curve slot (the key strip, the chords, Track landscape's
+ * mosaic with a live edge at the present line) and the wheel and the accent in the key now's colours. */
+export class KeySpectrumView extends SpectrumView {
+  constructor(deck) { super(deck, "key_spectrum", { curve: "key" }); }
 }
 
 /** "#rrggbb" to [r, g, b]. */

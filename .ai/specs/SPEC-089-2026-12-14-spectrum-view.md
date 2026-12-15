@@ -521,10 +521,11 @@ Tests: one bar per column; the column outside music is a gap; a breakdown sinks 
 fills the lane; the column before a breakdown keeps its level (unsmoothed) where the smoothed line
 would dip; the view's lanes carry each column's raw level and the bass's own raw scale.
 
-## Amendment 14 (2026-12-15): the key curve, Track landscape's mosaic with a live edge; the wheel in the key's colours
+## Amendment 14 (2026-12-15): Key spectrum, a new view: Spectrum with Track landscape's key, a live edge
 
 **Status:** the owner chose **A** of three sketches (A, Track landscape's mosaic; B, A13's lanes in each
-column's key colour; C, the loudness bars in each column's key colour), with the live edge (2026-12-15).
+column's key colour; C, the loudness bars in each column's key colour), with the live edge (2026-12-15), then: "as an additional, independent view; do not change Spectrum or
+Landscape".
 
 The owner: "join Spectrum with Track landscape: replace the chart on the left with the course of the key
 from the landscape; the colours of the wheel and the rest from the key." Then: "can the left side refresh
@@ -542,8 +543,17 @@ flowchart LR
   K["the key now<br/>(the strip's right end)"] --> W["wheel: bass deep, middle the key's colour,<br/>treble pale; the present line in the key's colour"]
 ```
 
-- **`spectrum_curve: key` (new default with `landscape_sensor`):** in the curve slot (760 px of time,
-  the A10 progress bar under it unchanged):
+- **The view:**
+  - **Identity:** id `key_spectrum`, option "Key spectrum" (pl "Widmo tonacji", de "Tonartspektrum"),
+    switch `input_boolean.<prefix>_view_key_spectrum` (on by default), Pocket chip, right after
+    Track landscape.
+  - **Built with** `live_feed` and `landscape_sensor`.
+  - **Filled** while something plays, the feed is live and the track has its landscape columns (Track
+    landscape's rule). Empty reasons: no feed, nothing playing, then the landscape's reason.
+  - **Not in the idle round.**
+  - **Layout:** Spectrum's slots and code (a subclass): title, level, tempo, the wheel, the A10
+    progress bar. Spectrum and Track landscape themselves are unchanged.
+- **The key curve,** in the curve slot (760 px of time):
   - **the key strip** (8 px, the local key's colour, `keyColour`), the key's name over it where it
     changes (26 px, secondary ink). The key now is always named; an earlier name it would run into is
     left out;
@@ -566,14 +576,14 @@ flowchart LR
   clear) colours the wheel (bass `cellColour(key, bass, 1)`, middle at 0.85, treble at 0.7) and the
   present line (`keyColour`). An unclear key keeps Rhythm's band colours and orange. Three greys would
   read as broken on a live picture.
-- **Kept as options:** `bands` (A9–A13), `bars` (A8), `line` (B), `none`.
-- **Track landscape** is unchanged. The curve uses its lib (`landscape.js`, `key-colour.js`) and its
-  translations for the key names.
+- **Spectrum** keeps its curves (`spectrum_curve`: `bands`, `bars`, `line`, `none`) and its colours;
+  it cannot pick the key curve. **Track landscape** is unchanged. The new view uses its lib
+  (`landscape.js`, `key-colour.js`) and its translations for the key names.
 - **Cost:** the strips and the mosaic are a layer drawn again only when the landscape, the axis or the
   size changes. Each frame copies the layer and draws the edge's 24 cells.
 
-Tests: the 31 → 24 grouping; the room's level 120 dB under and a board's dBFS as is; the volume steps
+Tests: the view's place, offer, fill, empty reasons and idle round; Pocket's chip; the 31 → 24 grouping; the room's level 120 dB under and a board's dBFS as is; the volume steps
 taken out; the edge's time constant, one take per frame, staleness and a source change; the default
-`key` class; the wheel and the accent from the key now (not the track's); an unclear key keeps
-Rhythm's colours; the edge fed from the room, from a board without the room, and not with other
-curves.
+view's classes and name; the wheel and the accent from the key now (not the track's); an unclear key
+keeps Rhythm's colours; the edge fed from the room, from a board without the room, and not in
+Spectrum; Spectrum's curve and colours unchanged.

@@ -21,7 +21,7 @@
 //   room_curve_sensor: sensor.live_sound_room_curve  # the bass between boards: the Room curve view (SPEC-090)
 //   room_curve_board: aa:bb:cc:dd:ee:12  # the board it shows (default: the farthest from the reference)
 //   landscape_sensor: sensor.live_sound_landscape  # the playing track as a picture: the Track landscape view (SPEC-092)
-//   spectrum_curve: key    # with landscape_sensor, Spectrum's track curve: key (the key strip and Track landscape's mosaic with a live edge; default, A14), bands (lanes, A9-A13), bars (loudness, A8), line, none (SPEC-089)
+//   spectrum_curve: bands  # with landscape_sensor, Spectrum's track curve: bands (bass, middle, treble lanes; default, A9), bars (loudness, A8), line, none (SPEC-089)
 //   track_footer: true                   # the title, artist and progress bar along the music views' foot (SPEC-092 §6)
 //
 // Helpers (the package): input_select.<prefix>_view, input_boolean.<prefix>_view_<id>,
@@ -43,7 +43,7 @@ import { addPoint, mergePoints, pointsFromHistory } from "./lib/trace.js";
 import { eveningBands, eveningDate } from "./lib/evening.js";
 import { VIEWS, availableViews, offeredViews, emptyReason, chooseView, stepView, idleRotation } from "./lib/rotation.js";
 import { weekStart, sumChange, evenings } from "./lib/week.js";
-import { viewStyle, modesLead, RoomView, LyricsView, SoundView, ListeningView, GenresView, VinylView, SoundMapView, RhythmView, SpectrumView, BoomyView, RoomCurveView, MoodView, EveningView, TrackLandscapeView, drawBands } from "./media-screen-views.js";
+import { viewStyle, modesLead, RoomView, LyricsView, SoundView, ListeningView, GenresView, VinylView, SoundMapView, RhythmView, SpectrumView, KeySpectrumView, BoomyView, RoomCurveView, MoodView, EveningView, TrackLandscapeView, drawBands } from "./media-screen-views.js";
 import { boomyData, LiveBoomy, bassOf } from "./lib/boomy.js";
 import { roomCurveData, pickBoard, boardNames } from "./lib/room-curve.js";
 import { parseSpectrum } from "./lib/levels.js";
@@ -56,7 +56,7 @@ import pl from "../translations/pl.json" with { type: "json" };
 
 const t = createT({ en, de, pl });
 const nextFrame = (cb) => (globalThis.requestAnimationFrame ? globalThis.requestAnimationFrame(cb) : setTimeout(() => cb(performance.now()), 33));
-const VIEW_OPTIONS = { "Now playing": "now_playing", Lyrics: "lyrics", Room: "room", Sound: "sound", Rhythm: "rhythm", Spectrum: "spectrum", "Track landscape": "track_landscape", "Boomy notes": "boomy", "Room curve": "room_curve", Mood: "mood", Listening: "listening", Evening: "evening", Genres: "genres", "Sound map": "sound_map", Vinyl: "vinyl" };
+const VIEW_OPTIONS = { "Now playing": "now_playing", Lyrics: "lyrics", Room: "room", Sound: "sound", Rhythm: "rhythm", Spectrum: "spectrum", "Track landscape": "track_landscape", "Key spectrum": "key_spectrum", "Boomy notes": "boomy", "Room curve": "room_curve", Mood: "mood", Listening: "listening", Evening: "evening", Genres: "genres", "Sound map": "sound_map", Vinyl: "vinyl" };
 // SPEC-067 Amendment 2: the Sound map's helpers' options (English, the helpers' values) to the floor
 // plan's map ids and octaves in Hz.
 const SOUND_MAP_IDS = { "Sound level": "spl", Loudness: "loudness", "Room effect": "effect", Bass: "bass", Band: "band", Tone: "tone", Live: "live", Modes: "modes" };
@@ -184,6 +184,8 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     if (c.room_curve_sensor) this._views.room_curve = new RoomCurveView(this);
     // SPEC-092: the Track landscape reads live-sound's landscape: no sensor named, no view.
     if (c.landscape_sensor) this._views.track_landscape = new TrackLandscapeView(this);
+    // SPEC-089 Amendment 14: Key spectrum, Spectrum with the track's key, needs both the feed and the landscape.
+    if (c.live_feed && c.landscape_sensor) this._views.key_spectrum = new KeySpectrumView(this);
     this._plan = null; this._planKey = null;
     const holder = root.querySelector(".views");
     for (const v of Object.values(this._views)) holder.appendChild(v.el);
@@ -553,6 +555,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
   _landscape(player = this._track().player) {
     const c = this._cfg;
     this._ctx.landscapeSource = !!this._views.track_landscape;
+    this._ctx.keySpectrumSource = !!this._views.key_spectrum;
     if (!c.landscape_sensor) return null;
     const st = this._state(c.landscape_sensor);
     if (this._lsMemo?.st !== st) this._lsMemo = { st, L: parseLandscape(st) };
@@ -809,7 +812,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     // Amendment 10: with the track curve the level and the curve say it; the reason only flickered under the dB
     const sv = this._views.spectrum;
     this._ctx.spectrumQuiet = sv && !sv.curve ? sv.quiet() : false;
-    if (this._views.track_landscape) this._landscape();
+    if (this._views.track_landscape || this._views.key_spectrum) this._landscape();
     const { rotation, available, offered } = this._turn();
     const period = Math.max(15, this._num(`input_number.${p}_rotation_s`) ?? 45) * 1000;
     const next = chooseView({

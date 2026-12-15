@@ -689,7 +689,7 @@ test("evening: empty, the reason in the left column, the frame kept; names and r
 
 // ---- SPEC-089: the Spectrum view --------------------------------------------------------------------
 
-import { SpectrumView } from "./media-screen-views.js";
+import { SpectrumView, KeySpectrumView } from "./media-screen-views.js";
 
 function spectrumDeck(rhythm, frames, cfg = {}) {
   const feed = { rhythm: () => rhythm.value, latest: (mac, type) => frames.get(`${mac}|${type}`) ?? null, status: () => "live" };
@@ -1303,12 +1303,12 @@ test("evening mosaic (SPEC-092 Amendment, option B): with a fingerprint the view
 // ---- SPEC-089 Amendment 8: the track's loudness curve in Spectrum --------------------------------------
 
 
-function curveView(cfg = {}, { started = 40, n = 20, sensor = {} } = {}) {
+function curveView(cfg = {}, { started = 40, n = 20, sensor = {}, View = SpectrumView } = {}) {
   const now = Date.now();
   const L = parseLandscape(landscapeSensor({ n, until: now, loudness: (i) => -40 - (i % 3), ...sensor }));
   const player = playerAt(now, started);
   const box = { value: RHYTHMS.locked }, frames = new Map([[`${R_MAC}|1`, bandsAt(-40)]]);
-  const view = new SpectrumView(spectrumDeck(box, frames, { landscape_sensor: "sensor.live_sound_landscape", ...cfg }));
+  const view = new View(spectrumDeck(box, frames, { landscape_sensor: "sensor.live_sound_landscape", ...cfg }));
   view.update({ landscape: { L, state: landscapeState(L, player, now), player }, track: { art: "/cover.jpg" } });
   view.footer(player);
   return { view, now };
@@ -1317,7 +1317,7 @@ function curveView(cfg = {}, { started = 40, n = 20, sensor = {} } = {}) {
 test("spectrum A8: the curve replaces the grid, the track line on top; no footer bar", () => {
   const { view } = curveView();
   view.frame(0, 1000);
-  assert.ok(view.el.classList.contains("curve-key"), "A14: the key curve is the default");
+  assert.ok(view.el.classList.contains("curve-bands"), "A9: the lanes are the default");
   assert.equal(view.el.querySelector(".tfoot"), null);
   assert.equal(view.el.querySelector(".tline .tt").textContent, "Night Drive");
   assert.equal(view.el.querySelector(".tline .ta").textContent, "Harbour Lights");
@@ -1366,8 +1366,8 @@ test("spectrum A8: an untitled source (an analogue input) still draws the last m
   assert.equal(view.el.querySelector(".tline .tt").textContent, "");
 });
 
-test("spectrum A9: three lanes (now an option); bars (A8) and line (B) stay options", () => {
-  const { view, now } = curveView({ spectrum_curve: "bands" });
+test("spectrum A9: three lanes by default; bars (A8) and line (B) stay options", () => {
+  const { view, now } = curveView();
   const m = view.curveModel(now);
   assert.equal(m.lanes.cols.length, 10, "the track's columns");
   assert.equal(m.lanes.cols[0].lv.length, 3);
@@ -1379,7 +1379,7 @@ test("spectrum A9: three lanes (now an option); bars (A8) and line (B) stay opti
 });
 
 test("spectrum A13: the lanes carry each column's raw level and its own scale for the bass bars", () => {
-  const { view, now } = curveView({ spectrum_curve: "bands" });
+  const { view, now } = curveView();
   const m = view.curveModel(now);
   assert.equal(m.lanes.cols[0].raw.length, 3);
   assert.ok(m.lanes.rawRange[0] && m.lanes.rawRange[0].hi > m.lanes.rawRange[0].lo);
@@ -1387,10 +1387,12 @@ test("spectrum A13: the lanes carry each column's raw level and its own scale fo
   assert.deepEqual(view.drawn.curve, { bars: 10, reason: null }, "the slots and the model are unchanged");
 });
 
-test("spectrum A14: the key curve is the default; the wheel and the accent take the key now's family", () => {
+test("key spectrum A14: its own view on Spectrum's slots with the key curve; the wheel and the accent take the key now's family", () => {
   // D minor, then G major at the strip's right end
-  const { view } = curveView({}, { sensor: { key: (i) => (i < 15 ? 14 : 7) } });
-  assert.ok(view.el.classList.contains("curve-key") && view.el.classList.contains("curve-top"));
+  const { view } = curveView({}, { sensor: { key: (i) => (i < 15 ? 14 : 7) }, View: KeySpectrumView });
+  assert.equal(view.name, "key_spectrum");
+  assert.ok(["key_spectrum", "spectrum", "rhythm", "curve-key", "curve-top"].every((c) => view.el.classList.contains(c)));
+  assert.equal(view.el.querySelector(".tfoot"), null, "no footer, its own progress bar");
   assert.equal(view.curveModel().lanes, null, "no lanes");
   view.frame(0, 1000);
   assert.deepEqual(view.drawn.key, { tonic: 7, mode: "major" }, "the key now, not the track's");
@@ -1398,10 +1400,12 @@ test("spectrum A14: the key curve is the default; the wheel and the accent take 
   assert.deepEqual(view.bands, [cellColour(g, "bass", 1), cellColour(g, "middle", 0.85), cellColour(g, "treble", 0.7)]);
   assert.equal(view.orange, keyColour(g));
   assert.ok(view.el.querySelector(".tprog"), "the progress bar stays");
+  view.update();
+  assert.equal(view.el.getAttribute("aria-label"), "card.views.key_spectrum.name");
 });
 
-test("spectrum A14: an unclear key keeps Rhythm's band colours on the wheel", () => {
-  const { view } = curveView();
+test("key spectrum A14: an unclear key keeps Rhythm's band colours on the wheel", () => {
+  const { view } = curveView({}, { View: KeySpectrumView });
   view.frame(0, 1000);
   assert.equal(view.drawn.key, null);
   const rhythm = new RhythmView(rhythmDeck({ value: RHYTHMS.locked }));
@@ -1409,19 +1413,24 @@ test("spectrum A14: an unclear key keeps Rhythm's band colours on the wheel", ()
   assert.deepEqual(view.bands, rhythm.bands);
 });
 
-test("spectrum A14: the live edge takes the room's frames (and a board's without the room); other curves do not", () => {
-  const { view } = curveView();
+test("key spectrum A14: the live edge takes the room's frames (and a board's without the room); Spectrum does not", () => {
+  const { view } = curveView({}, { View: KeySpectrumView });
   view.deck._liveChoice = () => ({ source: "room", room: { grid: 7, ageMs: 0, bands: new Float32Array(31).fill(80), floor: Array(31).fill(false) } });
   view.frame(0, 1000);
   assert.equal(view.edge.room, true);
   const cells = view.edge.cells(view.ls.L, performance.now(), Date.now());
   assert.ok(cells && cells.every((u) => u === (80 - 120 + 90) * 2), "the room's level 120 dB under, on the cells' scale");
-  const board = curveView().view;
+  const board = curveView({}, { View: KeySpectrumView }).view;
   board.frame(0, 1000);
   assert.equal(board.edge.room, false, "the board's dBFS frame without the room");
-  const lanes = curveView({ spectrum_curve: "bands" }).view;
-  lanes.frame(0, 1000);
-  assert.equal(lanes.edge.p, null);
+  const spectrum = curveView().view;
+  spectrum.frame(0, 1000);
+  assert.equal(spectrum.edge.p, null);
+  assert.equal(spectrum.drawn.key, null, "Spectrum keeps its colours");
+});
+
+test("spectrum A14: Spectrum is unchanged; spectrum_curve cannot pick the key curve", () => {
+  assert.equal(curveView({ spectrum_curve: "key" }).view.curve, "bands");
 });
 
 test("spectrum A10: its own progress bar under the curve, times there, not on the curve", () => {

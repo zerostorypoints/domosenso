@@ -171,6 +171,9 @@
           "before": "vorher"
         }
       },
+      "key_spectrum": {
+        "name": "Tonartspektrum"
+      },
       "track_landscape": {
         "name": "Titellandschaft",
         "range": "Umfang",

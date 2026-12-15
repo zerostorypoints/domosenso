@@ -38,6 +38,8 @@
 [%- set landscape = inputs.get('landscape_sensor') -%]
 [%- set volume_alias = name ~ ': volume for the track landscape' -%]
 [%- if landscape %][% set at = 6 if inputs.get('live_feed') else 4 %][% set views = views[:at] + [('track_landscape', 'Track landscape', 'mdi:image-filter-hdr')] + views[at:] %][% endif -%]
+[#- SPEC-089 Amendment 14: Key spectrum, Spectrum with the track's key, right after Track landscape, with live_feed and landscape_sensor. #]
+[%- if landscape and inputs.get('live_feed') %][% set views = views[:7] + [('key_spectrum', 'Key spectrum', 'mdi:palette')] + views[7:] %][% endif -%]
 [#- SPEC-086: Mood just before Listening, Evening just after it, with mood_views (on by default) and
     something to colour by: the album's genres (genre_lookup) or the room's energy (energy_sensor). #]
 [%- set mood_on = inputs.get('mood_views', true) and ((inputs.get('genre_lookup') or 'none') == 'musicbrainz' or inputs.get('energy_sensor')) -%]
@@ -55,7 +57,7 @@
 [%- set resume_name = name ~ ' resume' -%]
 [%- set step_name = name ~ ' view step' -%]
 [#- The screen contract's icons: the knob draws only its own subset of mdi icons. #]
-[%- set contract_icons = {'now_playing': 'mdi:music', 'lyrics': 'mdi:book-open-variant', 'room': 'mdi:sofa', 'sound': 'mdi:speaker', 'listening': 'mdi:information', 'genres': 'mdi:palette', 'sound_map': 'mdi:home', 'rhythm': 'mdi:volume-high', 'spectrum': 'mdi:volume-high', 'boomy': 'mdi:speaker', 'room_curve': 'mdi:speaker', 'track_landscape': 'mdi:palette', 'mood': 'mdi:candle', 'evening': 'mdi:weather-night', 'vinyl': 'mdi:radio'} -%]
+[%- set contract_icons = {'now_playing': 'mdi:music', 'lyrics': 'mdi:book-open-variant', 'room': 'mdi:sofa', 'sound': 'mdi:speaker', 'listening': 'mdi:information', 'genres': 'mdi:palette', 'sound_map': 'mdi:home', 'rhythm': 'mdi:volume-high', 'spectrum': 'mdi:volume-high', 'boomy': 'mdi:speaker', 'room_curve': 'mdi:speaker', 'track_landscape': 'mdi:palette', 'key_spectrum': 'mdi:palette', 'mood': 'mdi:candle', 'evening': 'mdi:weather-night', 'vinyl': 'mdi:radio'} -%]
 [%- set screen_area = inputs.get('screen_area') -%]
 [%- set genre_on = (inputs.get('genre_lookup') or 'none') == 'musicbrainz' -%]
 [%- set genre_name = name ~ ' genre' -%]

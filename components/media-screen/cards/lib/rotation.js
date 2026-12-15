@@ -1,7 +1,7 @@
 // Which view shows (SPEC-067): the views in their fixed order, which are available now, and the
 // choice with or without rotation.
 
-export const VIEWS = ['now_playing', 'lyrics', 'room', 'sound', 'rhythm', 'spectrum', 'track_landscape', 'boomy', 'room_curve', 'mood', 'listening', 'evening', 'genres', 'sound_map', 'vinyl'];
+export const VIEWS = ['now_playing', 'lyrics', 'room', 'sound', 'rhythm', 'spectrum', 'track_landscape', 'key_spectrum', 'boomy', 'room_curve', 'mood', 'listening', 'evening', 'genres', 'sound_map', 'vinyl'];
 
 /** The views that are on and have something to show. ctx: {playing, vinyl, soundMap, genres, rhythm, mood, evening}. Lyrics show while
  * music plays, also to say that none were found; the Sound map always, when the screen can draw it
@@ -12,12 +12,14 @@ export const VIEWS = ['now_playing', 'lyrics', 'room', 'sound', 'rhythm', 'spect
  * (SPEC-086) with at least one track this evening, the playing one included; Boomy notes (SPEC-088) once
  * live-sound has heard enough music for a ranking, music or not (a statistic, like Listening); Room curve
  * (SPEC-090) once a board's curve is ready, music or not (the room's, not the track's); Track landscape
- * (SPEC-092) while music plays and the track has 30 s of the analysis' columns. */
+ * (SPEC-092) while music plays and the track has 30 s of the analysis' columns; Key spectrum (SPEC-089
+ * Amendment 14) as Track landscape, and the feed live. */
 export function availableViews(ctx, enabled) {
   const has = {
     now_playing: true, lyrics: ctx.playing, room: true,
     sound: ctx.playing, rhythm: ctx.playing === true && ctx.rhythm === true,
-    spectrum: ctx.playing === true && ctx.feedLive === true && ctx.spectrumQuiet !== true, track_landscape: ctx.playing === true && ctx.landscape === true, boomy: ctx.boomy === true, room_curve: ctx.roomCurve === true, mood: ctx.playing === true && ctx.mood === true, listening: true, evening: ctx.evening === true, genres: ctx.genres === true, sound_map: ctx.soundMap === true, vinyl: ctx.vinyl,
+    spectrum: ctx.playing === true && ctx.feedLive === true && ctx.spectrumQuiet !== true, track_landscape: ctx.playing === true && ctx.landscape === true,
+    key_spectrum: ctx.playing === true && ctx.feedLive === true && ctx.landscape === true, boomy: ctx.boomy === true, room_curve: ctx.roomCurve === true, mood: ctx.playing === true && ctx.mood === true, listening: true, evening: ctx.evening === true, genres: ctx.genres === true, sound_map: ctx.soundMap === true, vinyl: ctx.vinyl,
   };
   return VIEWS.filter((v) => enabled[v] !== false && has[v]);
 }
@@ -27,7 +29,7 @@ export function availableViews(ctx, enabled) {
  * the Sound map the floor plan card, Vinyl a turntable source). Filled or not: an offered view without
  * data shows its empty state. ctx adds {liveFeed, moodSources, eveningSource, vinylSources}. */
 export function offeredViews(ctx, enabled) {
-  const has = { rhythm: ctx.liveFeed === true, spectrum: ctx.liveFeed === true, track_landscape: ctx.landscapeSource === true, boomy: ctx.boomySource === true, room_curve: ctx.roomCurveSource === true, mood: ctx.moodSources === true, evening: ctx.eveningSource === true, sound_map: ctx.soundMap === true, vinyl: ctx.vinylSources === true };
+  const has = { rhythm: ctx.liveFeed === true, spectrum: ctx.liveFeed === true, track_landscape: ctx.landscapeSource === true, key_spectrum: ctx.keySpectrumSource === true, boomy: ctx.boomySource === true, room_curve: ctx.roomCurveSource === true, mood: ctx.moodSources === true, evening: ctx.eveningSource === true, sound_map: ctx.soundMap === true, vinyl: ctx.vinylSources === true };
   return VIEWS.filter((v) => enabled[v] !== false && has[v] !== false);
 }
 
@@ -68,6 +70,11 @@ export function emptyReason(view, ctx) {
     case 'track_landscape':
       // SPEC-092 §5: lib/landscape.js landscapeState's reason, worked out by the deck each second
       return ctx.landscapeReason ?? null;
+    case 'key_spectrum':
+      // SPEC-089 Amendment 14: the feed (the wheel and the live edge), then the landscape's reason
+      if (!ctx.feedLive) return 'no_feed';
+      if (!ctx.playing) return 'nothing_playing';
+      return ctx.landscapeReason ?? null;
     case 'spectrum':
       if (!ctx.feedLive) return 'no_feed';
       if (!ctx.playing) return 'nothing_playing';
@@ -107,5 +114,5 @@ export function stepView(available, current, dir) {
  * filled (a statistic, like Listening). */
 export function idleRotation({ rotation, chosen, playing, available }) {
   if (playing || rotation || chosen === 'sound_map') return { rotation, available };
-  return { rotation: true, available: available.filter((v) => v !== 'sound_map' && v !== 'rhythm' && v !== 'spectrum' && v !== 'mood' && v !== 'track_landscape') };
+  return { rotation: true, available: available.filter((v) => v !== 'sound_map' && v !== 'rhythm' && v !== 'spectrum' && v !== 'mood' && v !== 'track_landscape' && v !== 'key_spectrum') };
 }
