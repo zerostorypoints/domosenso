@@ -343,6 +343,20 @@ def test_push_plan_sound_line(home, capsys):
     lines = out(capsys)
     assert lines[0] == "sound change ground" and lines[-1] == "ok", lines
 
+
+def test_push_plan_a_listening_seat_is_a_sound_change(home, capsys):
+    """SPEC-094: the schema takes a floor's listening seats, and a seat shows as a sound change."""
+    root, box = home
+    dash = Dashboards(PLAN)
+    box["ha"] = dash.ha
+    record(root, "staging", PLAN)
+    floors = [{**f, "listening_seats": [{"x": 1.5, "y": 1.0}]} for f in PLAN["floors"]]
+    write_plan(root, {**PLAN, "floors": floors})
+    assert cli(root, "push", "staging", "--plan") == 0
+    lines = out(capsys)
+    assert lines[0] == "sound change ground" and lines[-1] == "ok", lines
+
+
 def test_push_plan_openings_have_their_own_line_and_name_rooms_of_the_floor(home, capsys):
     root, box = home
     dash = Dashboards(PLAN)

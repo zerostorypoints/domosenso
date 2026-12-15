@@ -85,6 +85,11 @@
           "items": {"type": "object", "additionalProperties": false, "required": ["x", "y"],
                     "properties": {"x": {"$ref": "#/$defs/number"}, "y": {"$ref": "#/$defs/number"}}}
         },
+        "listening_seats": {
+          "type": "array", "description": "Listening seats in metres, at most one per room: the placement check's seat (SPEC-094)",
+          "items": {"type": "object", "additionalProperties": false, "required": ["x", "y"],
+                    "properties": {"x": {"$ref": "#/$defs/number"}, "y": {"$ref": "#/$defs/number"}}}
+        },
         "ceiling": {"type": "number", "exclusiveMinimum": 0, "description": "Ceiling height in metres, for the sound maps' room model (SPEC-028 Amendment 8)"},
         "height": {"type": "number", "description": "Metres, default 2.7; 2 to 10 (SPEC-044)"},
         "slab": {"type": "string", "minLength": 1, "description": "The floor under this one: a material id of components/floorplan/cards/lib/materials.json (SPEC-044)"},
