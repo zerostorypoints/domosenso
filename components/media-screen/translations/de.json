@@ -89,7 +89,10 @@
       "spectrum": {
         "name": "Spektrum",
         "curve_none": "Keine Titeldaten aus der Analyse",
-        "curve_late": "Der Titel begann vor der Analyse"
+        "curve_late": "Der Titel begann vor der Analyse",
+        "lane_bass": "Tiefen",
+        "lane_middle": "Mitten",
+        "lane_treble": "Höhen"
       },
       "mood": {
         "name": "Stimmung",
