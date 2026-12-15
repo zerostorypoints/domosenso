@@ -78,7 +78,7 @@ evidence. To check the entire catalog or investigate multiple failures, run `too
 without scheduler overrides. The selected run stops at a failed sequential prerequisite. Once
 the parallel runtime checks start, they finish together and report elapsed seconds individually.
 A successful `tools/check-all.sh --local` still omits the browser and container checks.
-Browser and container scenarios share the `CHECK_JOBS` limit (default four).
+Browser and container scenarios share the `CHECK_JOBS` limit (a positive integer, default four).
 Actions requires Chrome for full and Ramka runs, including the release fallback.
 The Air profile requires Chrome locally and on Actions.
 

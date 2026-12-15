@@ -294,8 +294,19 @@ test("Air overview checks require a visible reading in both placements without m
       for (const { query } of found) {
         assert.equal(query.music, "paused");
         assert.equal(query.co2, "1");
-        assert.equal(query.airscore, "1");
+        assert.equal(query.aircheck, "overview");
       }
     }
   }
+});
+
+test("Air checks reject a hidden chart even when all three widget hosts exist", async () => {
+  const { airErrors } = await import("../components/ramka/cards/ng/testing/air-check.mjs");
+  const item = { textContent: "840", checkVisibility: () => true,
+    getBoundingClientRect: () => ({ width: 40, height: 16, top: 20, bottom: 36, left: 0, right: 40 }) };
+  const chart = { ...item };
+  const root = { querySelector: (host) => ({ shadowRoot: { querySelector: () => host === ".air-chart" ? chart : item } }) };
+  assert.deepEqual(airErrors(root, "dashboard", 800, 600), []);
+  chart.checkVisibility = () => false;
+  assert.match(airErrors(root, "dashboard", 800, 600).join(" "), /chart/);
 });

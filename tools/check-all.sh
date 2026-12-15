@@ -38,6 +38,10 @@ fi
 ROOT=$(pwd)
 [ -f "$ROOT/tools/catalog_check.py" ] || { echo "run from the repository root" >&2; exit 2; }
 JOBS=${CHECK_JOBS:-4}
+if ! [[ "$JOBS" =~ ^[1-9][0-9]*$ ]] || ! [ "$JOBS" -gt 0 ] 2>/dev/null; then
+  echo "CHECK_JOBS must be a positive integer" >&2
+  exit 2
+fi
 failed=()
 queued=()
 LOGS=$(mktemp -d "${TMPDIR:-/tmp}/domosenso-check-all.XXXXXX")

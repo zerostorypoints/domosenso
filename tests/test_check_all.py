@@ -191,3 +191,10 @@ def test_browser_joins_bounded_pool_and_failure_blocks_proof(checks, tmp_path):
     assert "started ramka ng browser check" in r.stdout
     assert r.returncode == 1 and "failed: ramka ng browser check" in r.stdout
     assert "all checks passed" not in r.stdout
+
+
+@pytest.mark.parametrize("jobs", ["0", "-1", "many", "9" * 25])
+def test_invalid_concurrency_is_rejected_before_checks(checks, jobs):
+    result, calls = checks("--local", CHECK_JOBS=jobs)
+    assert result.returncode == 2 and "CHECK_JOBS" in result.stderr
+    assert not calls
