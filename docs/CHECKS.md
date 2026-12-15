@@ -12,8 +12,8 @@ python3 tools/ci_scope.py
 
 The first Python command previews the selection. The second recalculates it and runs the checks.
 Run it before committing. Repeat after changing the files or updating the branch. If the base
-cannot be refreshed, run `tools/check-all.sh` directly. For a PR targeting another branch, run
-the full suite locally. Keep the existing [screen acceptance](HOME_STAGING.md#screen-changes)
+cannot be refreshed or the PR targets another branch, use `python3 tools/ci_scope.py --full`.
+This runs the website and catalog locally, as does an unreadable comparison. Keep the existing [screen acceptance](HOME_STAGING.md#screen-changes)
 and [demo decision](LOCAL_DEVELOPMENT.md) for changes that need them.
 
 ## What runs

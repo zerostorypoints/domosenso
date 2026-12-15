@@ -1,4 +1,6 @@
 """Internal check selection shared by Actions and local contributors. Run from the catalog root."""
+from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -15,7 +17,7 @@ def website_input(path):
     return path.startswith("website/") or path == "README.md"
 
 
-def classify(paths: set[str]) -> str:
+def classify(paths: set[str] | None) -> str:
     # Only shorten checks for a homogeneous, known set of paths. A move includes both sides.
     if not paths or any("\n" in p or "\r" in p for p in paths):
         return "full"
@@ -45,7 +47,7 @@ def git(*args):
     return subprocess.check_output(["git", *args], stderr=subprocess.PIPE).decode("utf-8")
 
 
-def changed_paths(env) -> set[str]:
+def changed_paths(env) -> set[str] | None:
     try:
         if env.get("GITHUB_ACTIONS") == "true":
             event = env["GITHUB_EVENT_NAME"]
@@ -57,9 +59,9 @@ def changed_paths(env) -> set[str]:
             elif event == "push":
                 base = payload["before"]
             else:
-                return set()
+                return None
             if not re.fullmatch("[0-9a-f]{40}", base):
-                return set()
+                return None
             # Actions checks out the PR merge, the merge group or the pushed commit.
             git("merge-base", "--is-ancestor", base, "HEAD")
         else:
@@ -72,7 +74,7 @@ def changed_paths(env) -> set[str]:
         paths.update(git("ls-files", "-z", "--others", "--exclude-standard").split("\0"))
         return paths - {""}
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError):
-        return set()
+        return None
 
 
 def run(*args, **kwargs):
@@ -89,7 +91,7 @@ def check(scope, paths=()):
     print(f"Check scope: {scope}", flush=True)
     if scope in ("full", *COMPONENTS):
         env = dict(os.environ, CHECK_COMPONENT="" if scope == "full" else scope, CHECK_FAIL_FAST="1")
-        if os.getenv("GITHUB_ACTIONS") != "true" and any(map(website_input, paths)):
+        if os.getenv("GITHUB_ACTIONS") != "true" and (paths is None or any(map(website_input, paths))):
             check_website()
             # As in Actions the website was checked separately. Do not build it twice.
             env["CI"] = "true"
@@ -120,8 +122,9 @@ def check(scope, paths=()):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plan", action="store_true", help="print the selected scope without running it")
+    parser.add_argument("--full", action="store_true", help="select the full catalog and website checks locally")
     args = parser.parse_args()
-    paths = changed_paths(os.environ)
+    paths = None if args.full else changed_paths(os.environ)
     scope = classify(paths)
     if args.plan:
         print(scope)

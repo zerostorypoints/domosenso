@@ -192,3 +192,16 @@ def test_mixed_local_changes_run_website_for_untracked_and_staged_files(tmp_path
         assert "tools/check-all.sh" in calls
         assert "npm run build" in calls and "npm run e2e" in calls
         calls.clear()
+
+
+def test_missing_local_base_runs_both_suites(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    git("init", "-q", "-b", "main")
+    Path("website").mkdir()
+    Path("website/edit.ts").touch()
+    calls = []
+    monkeypatch.setattr(ci, "run", lambda *args, **kwargs: calls.append(" ".join(args)))
+    paths = ci.changed_paths({})
+    ci.check(ci.classify(paths), paths)
+    assert "tools/check-all.sh" in calls and "npm run e2e" in calls

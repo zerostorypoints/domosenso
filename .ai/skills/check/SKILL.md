@@ -7,8 +7,9 @@ description: Select Domosenso checks for the current diff and explain the scope,
 
 Before committing, follow [Choosing checks](../../../docs/CHECKS.md) from the task worktree.
 Fetch origin/main. Preview with `python3 tools/ci_scope.py --plan` and run
-`python3 tools/ci_scope.py`. Repeat after edits. Use the full command below for an uncertain
-base, wider impact, release verification or a request to check the entire repository.
+`python3 tools/ci_scope.py`. Repeat after edits. Use `python3 tools/ci_scope.py --full` for an uncertain
+base, wider impact or a request to check the entire repository. Use the full catalog command
+below for release verification.
 Never narrow a failed run to obtain a pass. Preserve staging and demo requirements.
 Report the selected scope, omitted checks and extra evidence. A partial result can satisfy
 the selected PR checks. It cannot establish full catalog health or certify a release.
