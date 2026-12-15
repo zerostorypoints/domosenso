@@ -1075,7 +1075,7 @@ export class RhythmView extends View {
  * the last 10 s; each turn replaces the last, and the radar dims what the hand passed, so a change reads
  * against last turn's faint figure (Amendment 1). Under the bar the room's LAeq. Without a locked beat the
  * wheel turns once every 2 s and shows no ticks. Reduced motion: no hand, no flashes; it still paints. */
-const LEVEL_HOLD_MS = 1000;      // the Spectrum's number: at most one change a second
+const LEVEL_HOLD_MS = 250;       // the Spectrum's number: 4 changes a second at most (alive, no flicker)
 
 export class SpectrumView extends RhythmView {
   constructor(deck) {
@@ -1302,8 +1302,8 @@ export class SpectrumView extends RhythmView {
     // of the calibrated boards); otherwise, or when the room sends none, the board's as before
     const from = room && Number.isFinite(room.laeq) ? "room" : "board";
     const next = from === "room" ? room.laeq : this.quietWatch.level(now);
-    // read from the sofa: the number changes at most once a second (a board's LAeq comes 1/s; the room's
-    // frames ~23/s), at once when its source changes or it starts or stops
+    // read from the sofa: the number changes at most 4 times a second (the room's frames come ~23/s, each a
+    // 1 s LAeq, so a step between updates stays small), at once when its source changes or it starts or stops
     const held = this.dbHeld;
     const keep = held && held.from === from && (held.db === null) === (next === null) && now - held.at < LEVEL_HOLD_MS;
     if (!keep) this.dbHeld = { from, db: next, at: now };

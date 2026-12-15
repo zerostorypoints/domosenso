@@ -852,22 +852,20 @@ test("spectrum SPEC-093 Amendment 1: the number is the room's LAeq while the roo
   assert.equal(shown(), "60", "the board is the source: the board's");
 });
 
-test("spectrum: the room's number changes at most once a second over a burst of frames", () => {
+test("spectrum: the room's number changes at most 4 times a second over a burst of frames", () => {
   const box = { value: RHYTHMS.locked }, frames = new Map([[`${R_MAC}|1`, bandsAt(-40)]]);
   const deck = spectrumDeck(box, frames);
   let room = { grid: 9, ageMs: 20, bands: new Float32Array(31).fill(60), floor: new Array(31).fill(false), boards: 3, laeq: 60 };
   deck._liveChoice = () => ({ source: "room", room });
   const view = new SpectrumView(deck), shown = () => view.el.querySelector(".spl .v").textContent;
-  const seen = new Set();
-  for (let i = 0; i < 23; i++) {                       // ~23 room frames in a second, 6 dB apart
-    room = { ...room, grid: 10 + i, laeq: i % 2 ? 66 : 60 };
+  let changes = 0, last = null;
+  for (let i = 0; i < 23; i++) {                       // ~23 room frames in a second, each a new value
+    room = { ...room, grid: 10 + i, laeq: 60 + i };
     view.frame(0, 1000 + i * 43);
-    seen.add(shown());
+    if (shown() !== last) { changes++; last = shown(); }
   }
-  assert.deepEqual([...seen], ["60"], "held for the second");
-  room = { ...room, grid: 40, laeq: 63 };
-  view.frame(0, 2001);
-  assert.equal(shown(), "63", "then the newest");
+  assert.ok(changes <= 4, `${changes} changes in a second`);
+  assert.ok(changes >= 3, "but it moves: about 4 a second");
 });
 
 // ---- SPEC-090: the Room curve view ------------------------------------------------------------------------
