@@ -130,13 +130,26 @@
         "spectrum_quiet": "Za cicho, by narysować dźwięk",
         "no_bass": "Brak płytki basu",
         "no_analysis": "Brak analizy z hosta ekranu",
-        "boomy_listening": "Słucham basu"
+        "boomy_listening": "Słucham basu",
+        "one_board": "Jeden mikrofon: Dudniące nuty pokazują jego pokój",
+        "room_curve_unclear": "Słucham: bas jeszcze nie jest dość wyraźny",
+        "room_curve_listening": "Słucham: {n} z {of} minut"
       },
       "boomy": {
         "name": "Dudniące nuty",
         "notes": "C Cis D Dis E F Fis G Gis A B H",
         "track": "W tym utworze: {notes}",
         "track_none": "W tym utworze nic nie dudni"
+      },
+      "room_curve": {
+        "name": "Krzywa pokoju",
+        "vs": "{board} a głośniki · {minutes} min",
+        "vs_board": "{board} względem {reference} · {minutes} min",
+        "model": {
+          "fits": "model: pasuje ±3 dB",
+          "roughly": "model: z grubsza",
+          "no_fit": "model: nie pasuje"
+        }
       }
     },
     "side_minutes": "{n} min tej strony",

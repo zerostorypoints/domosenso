@@ -117,9 +117,22 @@ state directory, and serves them under `boomy` on `/analysis`, exposed as
 `sensor.live_sound_boomy_notes` (the top note; the rest in attributes). The thresholds are first
 guesses, to be tuned on recorded evenings.
 
+Its fourth is the **room's bass curve between boards** (SPEC-090), for a home with two or more boards
+that send type 2 on one TSF time line. Every window the boards cut on the same grid gives both boards'
+bass as complex bins up to 300 Hz. Over minutes of music the module sums the cross spectrum against a
+reference board near the speakers (`room_curve_reference`, `ROOM_CURVE_REFERENCE` in
+`analysis.env`; empty: the board with the most bass after a minute of music, kept once chosen). Their
+ratio is how the bass at each board differs from the bass at the reference, and the coherence says
+which notes to trust. The music is the test signal; no sweep is played. Two horizons: `now` forgets
+with a 10-minute time constant, `long` keeps all music and is stored (`room_curve.json`). It is served
+under `room_curve` on `/analysis`, exposed as `sensor.live_sound_room_curve` (the minutes of music; the
+curves, per note A0-B3, in attributes). A board's curve is ready after 10 minutes of music with 8 of its notes at a coherence of 0.6. On 3 minutes of real music the phases between four boards held to
+2-5°, and about half the bins reached 0.6. With one board the state is `one_board`: Boomy notes is the
+one-microphone answer.
+
 - **Install** (a human, on the screen host, in `host/`): `sudo ANALYSIS=1 ./install.sh` (adds
-  `python3-numpy`; `ANALYSIS_PORT`, default 8125, and `RHYTHM_BOARD`, a board's MAC or empty, go into
-  a new `/etc/live-sound/analysis.env`), then once `sudo systemctl start live-sound-analysis`.
+  `python3-numpy`; `ANALYSIS_PORT`, default 8125, `RHYTHM_BOARD` and `ROOM_CURVE_REFERENCE`, a
+  board's MAC or empty, go into a new `/etc/live-sound/analysis.env`), then once `sudo systemctl start live-sound-analysis`.
 - **Home Assistant:** set the inputs `analysis: true` and `screen_host` (the name or address Home
   Assistant reaches the screen host by), render and deploy: the package adds the `rest` sensor.
 - **Check:** `curl http://<screen host>:8125/analysis`; the relay's `/health` lists the publisher

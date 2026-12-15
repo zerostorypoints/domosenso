@@ -805,3 +805,96 @@ test("spectrum Amendment 2: the wheel is the radial spectrum by default, bars ri
   assert.ok(view.bars.shown[20] < 0.05, "40 dB under it: nothing");
   assert.ok(view.bars.peak[3] >= view.bars.shown[3]);
 });
+
+// ---- SPEC-090: the Room curve view ------------------------------------------------------------------------
+
+import { RoomCurveView } from "./media-screen-views.js";
+import { roomCurveData, notesHz } from "./lib/room-curve.js";
+
+const RC_EN = { "card.views.boomy.notes": "C C♯ D D♯ E F F♯ G G♯ A A♯ B", "card.views.room_curve.vs": "{board} vs the speakers · {minutes} min", "card.views.room_curve.vs_board": "{board} vs {reference} · {minutes} min",
+  "card.views.room_curve.model.fits": "model: fits ±3 dB", "card.views.room_curve.model.roughly": "model: roughly",
+  "card.views.room_curve.model.no_fit": "model: does not fit", "card.views.room_curve.name": "Room curve" };
+const rcDeck = () => ({ _geo: { height: 720, width: 1920 }, _cfg: { prefix: "ms" }, _t: (k, v = {}) => (RC_EN[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v[n]) });
+const RC = ["aa:bb:cc:dd:ee:10", "aa:bb:cc:dd:ee:11", "aa:bb:cc:dd:ee:12", "aa:bb:cc:dd:ee:13"];
+const bump = (at, db) => Array.from({ length: 39 }, (_, i) => +(db * Math.exp(-(((i - at) / 2) ** 2))).toFixed(2));
+const rcBoard = (mac, db, extra = {}) => ({ mac, db, coherence: db.map((_, i) => (i < 4 ? 0.2 : i < 8 ? 0.6 : 0.9)), delay_ms: 2, ready: true, minutes: 42.4,
+  peak: { note: "E1", hz: 41.2, db: 9.1 }, ...extra });
+const rcSensor = (state, boards = []) => ({ state: "42", attributes: { state, reference: RC[0], horizon: "long", notes: notesHz(), needed_minutes: 10, minutes: 4, boards } });
+const RC_BOARDS = [rcBoard(RC[1], bump(7, 9)), rcBoard(RC[2], bump(20, -8), { peak: { note: "F2", hz: 87.3, db: -11.4 } }), rcBoard(RC[3], bump(30, 5))];
+const rcData = (state, boards = RC_BOARDS, model = null, mac = RC[1]) => ({ roomCurve: {
+  data: roomCurveData(rcSensor(state, boards)), mac: boards.length ? mac : null, model,
+  names: new Map([[RC[1], "Sofa"], [RC[2], "Desk"], [RC[3], "Door"]]) } });
+const rcSkeleton = (el) => skeleton(el).replace(/SPAN\.(on)?\[\] /g, "").replace(/\[--rhythm: [^\]]*\]/g, "[]");
+
+test("room curve: the slots stay through none, one board, listening and ready; the peak, its note and Hz, the bar, the line, the model", () => {
+  const view = new RoomCurveView(rcDeck());
+  const seen = {};
+  const model = bump(7, 9).map((v) => v + 1);
+  for (const [name, d] of Object.entries({ none: rcData("none", []), one: rcData("one_board", []), listening: rcData("listening"), ready: rcData("ready", RC_BOARDS, model) })) {
+    view.update(d);
+    const q = (s) => view.el.querySelector(s);
+    seen[name] = { skeleton: rcSkeleton(view.el), v: q(".peak .v").textContent, note: q(".peak .note").textContent, hz: q(".peak .hz").textContent,
+      curves: [view.drawn.full, view.drawn.faint, view.drawn.others, view.drawn.model],
+      bar: q(".conf b").style.width, line: q(".line").textContent, model: q(".model").textContent, chips: [...view.el.querySelectorAll(".chips span")].map((c) => `${c.textContent}${c.className ? "*" : ""}`) };
+  }
+  assert.equal(new Set(Object.values(seen).map((x) => x.skeleton)).size, 1, "no slot moves");
+  assert.deepEqual([seen.none.v, seen.one.v, seen.listening.v, seen.ready.v], ["", "", "", "+9 dB"], "the peak only once ready, and no dash before (it read as a stray bar)");
+  assert.deepEqual([seen.ready.note, seen.ready.hz], ["E1", "41 Hz"]);
+  assert.deepEqual(seen.listening.curves, [0, 0, 0, false], "while listening the plot holds only its axes");
+  assert.equal(seen.ready.bar, "79%", "31 of 39 notes at γ² ≥ 0.8");
+  assert.equal(seen.ready.line, "Sofa vs ee:10 · 42 min", "the reference without a name: its MAC's tail");
+  assert.equal(seen.ready.model, "model: fits ±3 dB");
+  assert.equal(seen.listening.model, "", "no verdict while listening");
+  assert.deepEqual(seen.ready.chips, ["Sofa*", "Desk", "Door"], "the shown board marked");
+  assert.deepEqual(seen.none.chips, []);
+  view.update(rcData("ready", RC_BOARDS, null, RC[2]));
+  assert.equal(view.el.querySelector(".peak .v").textContent, "−11 dB", "a dip with a true minus sign");
+  assert.equal(view.el.querySelector(".model").textContent, "", "no plan: no model line, its slot kept");
+});
+
+test("room curve: the model classes on the screen; the orange runs full and faint, the gap, the others grey, the model dashed", () => {
+  const view = new RoomCurveView(rcDeck());
+  const mine = bump(7, 9);
+  view.update(rcData("ready", RC_BOARDS, mine.map((v) => v + 4.5)));
+  assert.equal(view.el.querySelector(".model").textContent, "model: roughly");
+  view.update(rcData("ready", RC_BOARDS, mine.map((v) => v - 8)));
+  assert.equal(view.el.querySelector(".model").textContent, "model: does not fit");
+  assert.equal(view.drawn.fit, "no_fit");
+  // notes 0-3 under γ² 0.3 (a gap), 4-7 faint, 8-38 full: one faint run, one full run
+  assert.deepEqual([view.drawn.full, view.drawn.faint, view.drawn.others, view.drawn.model], [1, 1, 2, true]);
+  view.update(rcData("ready", RC_BOARDS, null));
+  assert.equal(view.drawn.model, false, "no plan: no dashed curve");
+});
+
+test("room curve: a new reading eases in over about 0.6 s on screen, then nothing is drawn; off screen it is drawn at once", () => {
+  const view = new RoomCurveView(rcDeck());
+  view.update(rcData("ready"));
+  view.el.classList.add("on");
+  const moved = RC_BOARDS.map((b, k) => (k ? b : { ...b, db: b.db.map((v) => v + 6) }));
+  view.update(rcData("ready", moved));
+  const first = view.shown.mine[20];
+  view.frame(0.1);
+  const step = view.shown.mine[20];
+  assert.ok(step > first && step < first + 6, `part of the way: ${first} → ${step}`);
+  for (let i = 0; i < 12; i++) view.frame(0.05);
+  assert.ok(Math.abs(view.shown.mine[20] - moved[0].db[20]) < 0.05, "there after 0.7 s");
+  let draws = 0; const was = view._draw.bind(view); view._draw = (...a) => { draws++; was(...a); };
+  view.frame(0.05); view.frame(0.05);
+  assert.equal(draws, 0, "settled: no drawing per frame");
+  view.el.classList.remove("on");
+  view.update(rcData("ready", RC_BOARDS));
+  assert.equal(view.shown.mine[20], RC_BOARDS[0].db[20], "off screen: at once");
+});
+
+test("room curve: the 200 px number in a fixed slot, the note and Hz beside it, the curve in the 560 px slot; the reason under the bar", () => {
+  const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
+  assert.match(css, /\.room_curve \.peak \.v \{[^}]*width: 620px; text-align: right; font-size: 200px/);
+  assert.match(css, /\.room_curve \.peak \.at \{[^}]*flex: none/);
+  assert.match(css, /\.room_curve \.curve \{[^}]*left: 1032px; top: 80px; width: 560px; height: 560px/);
+  assert.match(css, /\.room_curve\.empty \.line, \.room_curve\.empty \.model \{ display: none; \}/);
+  assert.ok(css.indexOf(".room_curve.empty .why") > css.indexOf(".view.empty .why"), "the view's own rule wins");
+  const view = new RoomCurveView(rcDeck());
+  view.update(rcData("listening"));
+  view.empty("Listening: 4 of 10 minutes");
+  assert.equal(view.el.querySelector(".head .why").textContent, "Listening: 4 of 10 minutes");
+});

@@ -102,6 +102,36 @@ outlined. On the right the bass wheel, live: a spoke per semitone, the booming o
 the track's average a thin outline. Everything starts over with the next track. Fixed colours, never
 the cover's. Without live bass it says why (nothing playing, no live sound, no bass board, listening).
 Its switch is `input_boolean.<prefix>_view_boomy`; it starts off (turn it on on the settings page).
+
+### The Room curve view (SPEC-090)
+
+With `room_curve_sensor` set (live-sound's `sensor.live_sound_room_curve`: two or more boards and its
+analysis service) the deck gains **Room curve** right after Boomy notes: how the bass at one board
+differs from the bass at the reference board near the speakers, note by note, learnt from the music
+over many minutes. On the left the shown board's largest deviation in large type (`+9 dB`, `−11 dB`)
+with its note and Hz small beside it, the trust bar (the share of the 39 notes with coherence γ² ≥ 0.8),
+one line naming the board and the minutes of music, the model line, and the boards as chips, the shown
+one in the orange. On the right the curves on a straight semitone axis A0-B3, −18 to +18 dB, with
+0 and ±12 dB lines and C1, C2, C3 marked: the shown board orange (full where γ² ≥ 0.8, faint from 0.3,
+a gap under 0.3), the other boards thin and grey, the model dashed. A new reading (about every 10 s)
+eases in over 0.6 s; nothing is drawn between readings. Fixed colours, never the cover's.
+
+- **The board shown** is `room_curve_board` when set; else the board farthest from the reference on
+  the floor plan (the Sound map's `floorplan_area` plan, both boards placed); else the board whose curve
+  differs most from the reference (the largest mean |dB|). Ready boards come first. It stays: it is
+  picked again only when it leaves the sensor, when the plan's places arrive, or when the first board
+  turns ready. Board names are Home Assistant's device names by MAC (the words every board's name
+  shares cut), else the MAC's last five characters.
+- **The model line** needs the Sound map's floor plan card on the screen (`floorplan_area`): the card's
+  `modelTransfer` predicts the same curve from the room's modes, and the RMS difference over the trusted
+  notes reads `model: fits ±3 dB` (≤ 3 dB), `model: roughly` (≤ 6 dB) or `model: does not fit`.
+  Without a plan there is no model line and no dashed curve; their slots stay empty.
+- **A statistic:** it is the room's, not the track's, so it shows with nothing playing and without the
+  live feed, and is in the idle round once ready. Until then it says why: "One microphone: Boomy notes
+  shows its room", "Listening: 4 of 10 minutes" (the curves drawn dimmed behind it) or "No analysis
+  from the screen host". It never switches itself to Now playing.
+
+Its switch is `input_boolean.<prefix>_view_room_curve`; it starts off (turn it on on the settings page).
 ### The Mood and Evening views (SPEC-086)
 
 Two views that colour the music. They show with `mood_views` (default on) and either

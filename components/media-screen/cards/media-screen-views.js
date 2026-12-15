@@ -20,6 +20,7 @@ import { moodColour } from "./lib/mood.js";
 import { SLOT, traceLayout, tracePath, auraCentre, clock } from "./lib/trace.js";
 import { SpectrumRing, SpectrumBars, QuietWatch, spectrumBoard, freePhase, wheelMap, radarFade, barTurn, barAlpha, grain, BarPaint, barPaintMap, PAINT_SUB, PAINT_RAD, FREE_TURN_MS, BANDS, SECTORS, groupOf } from "./lib/spectrum.js";
 import { COLS, FULL_DB, NOTES, NOTE_LO, ROWS, midiName, noteLabel, spokes } from "./lib/boomy.js";
+import { axis, curveRuns, easeCurve, modelFit, trustShare, EASE_S } from "./lib/room-curve.js";
 import { bandWidths } from "./lib/evening.js";
 import { hoursMinutes } from "./lib/today.js";
 import { createT, language } from "./lib/i18n.js";
@@ -241,6 +242,32 @@ export function viewStyle(g) {
 .boomy .grid { position: absolute; left: ${s(96)}px; top: ${s(532)}px; width: ${s(640)}px; height: ${s(108)}px; }
 .boomy .wheel { position: absolute; left: ${s(1032)}px; top: ${s(80)}px; width: ${s(560)}px; height: ${s(560)}px; }
 
+/* room curve (SPEC-090): the Rhythm and Boomy notes frame. Left the shown board's largest deviation in
+   200 px, a fixed slot right-aligned so its note and Hz beside it never overlap it; the trust bar; one
+   line naming the board and the minutes; the model line (its slot kept when empty); the boards' chips.
+   Right the 560 px slot: the curves on the straight semitone axis. Fixed colours, never the cover's. */
+.room_curve .head { position: absolute; left: ${s(96)}px; top: ${s(132)}px; width: ${s(880)}px; }
+/* the peak's slot has its own height: empty (no reading yet) it must not let the bar below move up */
+.room_curve .peak { display: flex; align-items: flex-end; white-space: nowrap; height: ${s(160)}px; }
+.room_curve .peak .v { flex: none; display: inline-block; width: ${s(620)}px; text-align: right; font-size: ${s(200)}px; font-weight: 500;
+  line-height: 0.8; letter-spacing: -0.03em; color: var(--ink); }
+.room_curve .peak .at { flex: none; display: flex; flex-direction: column; margin-left: ${s(24)}px; font-size: ${s(44)}px; line-height: 1.15;
+  color: var(--ink3); }
+.room_curve .conf { margin-top: ${s(56)}px; width: ${s(640)}px; height: ${s(16)}px; border-radius: ${s(8)}px; overflow: hidden;
+  background: color-mix(in srgb, var(--ink3) 18%, transparent); }
+.room_curve .conf b { display: block; height: 100%; width: 0; background: var(--rhythm, var(--tint)); transition: width 0.6s ease; }
+.room_curve .line { margin-top: ${s(20)}px; height: ${s(52)}px; font-size: ${s(44)}px; line-height: ${s(52)}px; color: var(--ink2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: ${s(880)}px; }
+.room_curve .model { margin-top: ${s(8)}px; height: ${s(48)}px; font-size: ${s(40)}px; line-height: ${s(48)}px; color: var(--ink3); white-space: nowrap; }
+.room_curve.empty .line, .room_curve.empty .model { display: none; }
+.room_curve.empty .peak { visibility: hidden; }
+.room_curve .chips { position: absolute; left: ${s(96)}px; top: ${s(548)}px; width: ${s(880)}px; height: ${s(64)}px; display: flex;
+  gap: ${s(20)}px; overflow: hidden; }
+.room_curve .chips span { flex: none; height: ${s(60)}px; line-height: ${s(56)}px; padding: 0 ${s(28)}px; border-radius: ${s(30)}px;
+  border: ${s(2)}px solid color-mix(in srgb, var(--ink3) 55%, transparent); font-size: ${s(36)}px; color: var(--ink2); box-sizing: border-box; }
+.room_curve .chips span.on { border-color: var(--rhythm, var(--tint)); color: var(--rhythm, var(--tint)); }
+.room_curve .curve { position: absolute; left: ${s(1032)}px; top: ${s(80)}px; width: ${s(560)}px; height: ${s(560)}px; }
+
 /* mood (SPEC-086 §4, Amendment 1): on the left, in fixed slots, the family, the genres, the track and
    three figures; on the right the track's energy as a trace (x 1040-1840, y 120-600), the aura riding
    its end. The field is plain black (white on the light screen): the colour here is the music's only.
@@ -292,6 +319,7 @@ export function viewStyle(g) {
 .lyrics.empty .why { left: ${g.cover + g.side}px; }
 .rhythm.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
 .boomy.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
+.room_curve.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
 @media (prefers-reduced-motion: reduce) { .view, .lyrics .cur { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .mood .aura { transition: none; } }
 `;
@@ -1225,6 +1253,147 @@ export class BoomyView extends View {
     x.strokeRect(left(col) - s(3), s(1.5), cw + s(6), rows.length * (ch + rowGap) - rowGap - s(1.5));
   }
 }
+
+/** Room curve (SPEC-090): how the bass at one board differs from the bass at the reference board near
+ * the speakers, note by note, from live-sound's long average of the music. Left the board's largest
+ * deviation, the trust bar (the share of notes with γ² ≥ 0.8), one line naming the board, the model
+ * check and the boards as chips, the shown one in the orange; right the curves on the straight
+ * semitone axis A0-B3, ±18 dB. The board is fixed (the deck picks it). A new reading eases in over
+ * 0.6 s; between readings nothing is drawn. A statistic: shown with nothing playing too. */
+const MINUS = "\u2212";
+const signedDb = (v) => { const r = Math.round(v); return `${r < 0 ? MINUS : "+"}${Math.abs(r)} dB`; };
+
+export class RoomCurveView extends View {
+  constructor(deck) {
+    super(deck, "room_curve");
+    this.el.innerHTML = `<div class="head live"><div class="peak"><span class="v">—</span><span class="at"><small class="note"></small><small class="hz"></small></span></div>
+      <div class="conf"><b></b></div><div class="line"></div><div class="model"></div></div>
+      <div class="chips"></div><canvas class="curve"></canvas>`;
+    this.$ = (q) => this.el.querySelector(q);
+    this.target = null;          // the newest reading: {mine, coh, others: [{mac, db, coh}], model}
+    this.shown = null;           // the curves as drawn, easing toward the target
+    this.key = null;
+    this.chipKey = null;
+    this.drawn = { full: 0, faint: 0, others: 0, model: false, mac: null, fit: null };
+  }
+  whyHolder() { return this.$(".head"); }
+  _set(q, text) { const e = this.$(q); if (e.textContent !== text) e.textContent = text; }
+  update(d) {
+    this.el.setAttribute("aria-label", this.t("card.views.room_curve.name"));
+    const field = getComputedStyle(this.el).getPropertyValue("--field");
+    this.orange = rhythmColour(field);
+    if (this.el.style.getPropertyValue("--rhythm") !== this.orange) this.el.style.setProperty("--rhythm", this.orange);
+    const rc = d?.roomCurve ?? { data: { state: "none", boards: [] }, mac: null, names: new Map(), model: null };
+    const data = rc.data ?? { state: "none", boards: [] };
+    const board = data.boards.find((b) => b.mac === rc.mac) ?? null;
+    const ready = data.state === "ready" && !!board;
+    const names = this.t("card.views.boomy.notes");
+    const peak = ready ? board.peak : null;
+    // no dash without a reading: an empty slot, so nothing looks like a stray bar (the owner, 2026-12-14)
+    this._set(".peak .v", peak ? signedDb(peak.db) : "");
+    this._set(".peak .note", peak ? noteLabel(peak.note, names) : "");
+    this._set(".peak .hz", peak && peak.hz ? `${Math.round(peak.hz)} Hz` : "");
+    const width = `${Math.round((board ? trustShare(board.coherence) : 0) * 100)}%`;
+    if (this.$(".conf b").style.width !== width) this.$(".conf b").style.width = width;
+    const name = board ? rc.names?.get?.(board.mac) ?? board.mac.slice(-5) : "";
+    const ref = data.reference ? rc.names?.get?.(data.reference) ?? String(data.reference).slice(-5) : null;
+    this._set(".line", board ? this.t(ref ? "card.views.room_curve.vs_board" : "card.views.room_curve.vs", { board: name, reference: ref, minutes: Math.round(board.minutes) }) : "");
+    const fit = ready && rc.model ? modelFit(board.db, board.coherence, rc.model) : null;
+    this.drawn.fit = fit?.cls ?? null;
+    this._set(".model", fit ? this.t(`card.views.room_curve.model.${fit.cls}`) : "");
+    // the chips: every board in the sensor's order, the shown one marked; rebuilt only when they change
+    const chips = data.boards.map((b) => [b.mac, rc.names?.get?.(b.mac) ?? b.mac.slice(-5)]);
+    const chipKey = JSON.stringify([chips, rc.mac]);
+    if (chipKey !== this.chipKey) {
+      this.chipKey = chipKey;
+      this.$(".chips").innerHTML = chips.map(([mac, n]) => `<span class="${mac === rc.mac ? "on" : ""}">${esc(n)}</span>`).join("");
+    }
+    // Before a curve is ready, the plot holds only its axes: a curve from a few minutes of music is not
+    // yet a measurement, and the empty state's line says how far it is.
+    const target = ready ? {
+      mine: board.db, coh: board.coherence,
+      others: data.boards.filter((b) => b !== board).map((b) => ({ mac: b.mac, db: b.db, coh: b.coherence })),
+      model: Array.isArray(rc.model) ? rc.model.map((v) => (Number.isFinite(v) ? v : null)) : null,
+    } : { mine: null, coh: null, others: [], model: null };
+    const key = JSON.stringify([target, this.orange, this.s(1)]);
+    if (key === this.key) return;
+    this.key = key;
+    this.target = target;
+    // Off screen, the first reading or another board: drawn at once. On screen, frame() eases it in.
+    if (!this.shown || !this.el.classList.contains("on") || this.drawn.mac !== rc.mac) this.frame(0);
+    else { this.from = this.shown; this.progress = 0; }
+    this.drawn.mac = rc.mac;
+  }
+  /** While a new reading eases in (0.6 s, smooth at both ends): the curves a step closer, drawn; then
+   * nothing until the next reading. frame(0) draws the target at once. */
+  frame(dt) {
+    const t = this.target;
+    if (!t) return;
+    if (!dt || !this.shown) {
+      this.from = null; this.progress = 1;
+      this.shown = { mine: t.mine, model: t.model, others: t.others };
+      this._draw(this.shown, t);
+      return;
+    }
+    if (this.progress >= 1) return;
+    this.progress = Math.min(1, this.progress + dt / EASE_S);
+    const e = this.progress * this.progress * (3 - 2 * this.progress);
+    const f = this.from;
+    const mix = (a, b) => (b ? easeCurve(a ?? null, b, e) : null);
+    this.shown = {
+      mine: mix(f.mine, t.mine), model: mix(f.model, t.model),
+      others: t.others.map((o) => ({ ...o, db: mix(f.others.find((p) => p.mac === o.mac)?.db, o.db) })),
+    };
+    this._draw(this.shown, t);
+  }
+  _draw(shown, t) {
+    const s = this.s, D = s(560), cv = this.$(".curve");
+    if (cv.width !== D) cv.width = D; if (cv.height !== D) cv.height = D;
+    const x = cv.getContext?.("2d");
+    const L = s(84), R = s(12), T = s(36), H = s(420), W = D - L - R;
+    const ax = axis(W, H);
+    const at = (p) => [L + p[0], T + p[1]];
+    const mine = shown.mine ? curveRuns(shown.mine, t.coh, ax) : [];
+    const others = shown.others.map((o) => curveRuns(o.db, o.coh, ax));
+    const model = shown.model ? curveRuns(shown.model, null, ax) : [];
+    this.drawn.full = mine.filter((r) => r.weight === "full").length;
+    this.drawn.faint = mine.filter((r) => r.weight === "faint").length;
+    this.drawn.others = others.filter((r) => r.length).length;
+    this.drawn.model = model.length > 0;
+    if (!x) return;
+    x.clearRect(0, 0, D, D);
+    const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
+    const path = (run) => { x.beginPath(); run.points.forEach((p, k) => (k ? x.lineTo(...at(p)) : x.moveTo(...at(p)))); x.stroke(); };
+    x.lineCap = "round"; x.lineJoin = "round"; x.setLineDash?.([]);
+    // the grid: 0 and ±12 dB across, their labels left; C1, C2, C3 under the axis
+    x.font = `${s(30)}px Manrope, system-ui, sans-serif`; x.textBaseline = "middle"; x.textAlign = "right";
+    for (const g of ax.grid) {
+      x.globalAlpha = g.db === 0 ? 0.45 : 0.22; x.strokeStyle = col("--ink3"); x.lineWidth = s(2);
+      x.beginPath(); x.moveTo(L, T + g.y); x.lineTo(L + W, T + g.y); x.stroke();
+      x.globalAlpha = 0.8; x.fillStyle = col("--ink3"); x.fillText(g.db > 0 ? `+${g.db}` : g.db < 0 ? `${MINUS}${-g.db}` : "0", L - s(16), T + g.y);
+    }
+    x.textAlign = "center"; x.textBaseline = "alphabetic";
+    for (const m of ax.marks) {
+      x.globalAlpha = 0.6; x.strokeStyle = col("--ink3"); x.lineWidth = s(3);
+      x.beginPath(); x.moveTo(L + m.x, T + H + s(14)); x.lineTo(L + m.x, T + H + s(34)); x.stroke();
+      x.globalAlpha = 0.8; x.fillStyle = col("--ink3"); x.fillText(m.name, L + m.x, T + H + s(72));
+    }
+    // the other boards, thin and grey
+    x.strokeStyle = col("--ink3"); x.lineWidth = s(3);
+    for (const runs of others) for (const r of runs) { x.globalAlpha = r.weight === "full" ? 0.55 : 0.25; path(r); }
+    // the model, dashed
+    if (model.length) {
+      x.globalAlpha = 0.85; x.strokeStyle = col("--ink2"); x.lineWidth = s(3); x.setLineDash?.([s(12), s(10)]);
+      for (const r of model) path(r);
+      x.setLineDash?.([]);
+    }
+    // the shown board in the orange: full where trusted, faint where not, a gap under γ² 0.3
+    x.strokeStyle = this.orange ?? "#f59a4a";
+    for (const r of mine) { x.globalAlpha = r.weight === "full" ? 1 : 0.3; x.lineWidth = r.weight === "full" ? s(7) : s(5); path(r); }
+    x.globalAlpha = 1;
+  }
+}
+
 
 export class MoodView extends View {
   constructor(deck) {

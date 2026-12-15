@@ -1308,3 +1308,86 @@ test("evening strip: redrawn only when the sensor changes", async () => {
   assert.notEqual(q(el, ".estrip b"), first, "the current track grew: drawn again");
   el.remove();
 });
+
+// ---- SPEC-090: the Room curve view ------------------------------------------------------------------------
+
+const RCM = ["aa:bb:cc:dd:ee:10", "aa:bb:cc:dd:ee:11", "aa:bb:cc:dd:ee:12", "aa:bb:cc:dd:ee:13"];
+const rcBump = (at, db) => Array.from({ length: 39 }, (_, i) => +(db * Math.exp(-(((i - at) / 2) ** 2))).toFixed(2));
+const rcB = (mac, db, peak) => ({ mac, db, coherence: new Array(39).fill(0.9), delay_ms: 2, ready: true, minutes: 42, peak });
+const RC_STATE = (state = "ready", minutes = 42) => st(String(minutes), { state, reference: RCM[0], horizon: "long", minutes, needed_minutes: 10,
+  notes: Array.from({ length: 39 }, (_, i) => +(440 * 2 ** ((21 + i - 69) / 12)).toFixed(1)),
+  boards: state === "one_board" ? [] : [rcB(RCM[1], rcBump(7, 9), { note: "E1", hz: 41.2, db: 9 }), rcB(RCM[2], rcBump(20, -14), { note: "F2", hz: 87.3, db: -14 }),
+    rcB(RCM[3], rcBump(30, 4), { note: "F#3", hz: 185, db: 4 })] });
+const RC_DEVICES = { d1: { name: "Audio Sofa", connections: [["mac", RCM[1]]] }, d2: { name: "Audio Desk", connections: [["mac", RCM[2]]] },
+  d3: { name: "Audio Door", connections: [["mac", RCM[3]]] }, d0: { name: "Audio Shelf", connections: [["mac", RCM[0]]] } };
+async function rcDeck(over = {}, cfg = {}) {
+  over = { "input_boolean.ms_view_room_curve": st("on"), "input_select.ms_view": st("Room curve"), ...over };
+  const el = document.createElement("media-screen-deck");
+  el.setConfig({ ...CONFIG, room_curve_sensor: "sensor.rc", ...cfg });
+  document.body.appendChild(el);
+  const h = () => ({ ...hass(over), devices: RC_DEVICES });
+  el.hass = h();
+  await wait(60);
+  el.hass = h();
+  el.again = () => { el.hass = h(); };
+  return el;
+}
+
+test("room curve: no view without room_curve_sensor; the option shows now playing", async () => {
+  const el = await moodDeck({ "input_select.ms_view": st("Room curve") });
+  assert.equal(el._views.room_curve, undefined);
+  assert.deepEqual(shown(el), []);
+  el.remove();
+});
+
+test("room curve: chosen and ready it shows the board that differs most, named by Home Assistant; room_curve_board overrides", async () => {
+  let el = await rcDeck({ "sensor.rc": RC_STATE() });
+  assert.deepEqual(shown(el), ["room_curve"]);
+  assert.ok(!q(el, ".room_curve").classList.contains("empty"));
+  assert.equal(q(el, ".room_curve .peak .v").textContent, "−14 dB");
+  assert.equal(q(el, ".room_curve .line").textContent, "Desk vs Shelf · 42 min", "the reference named too (SPEC-090 Amendment 2)");
+  assert.deepEqual([...el.shadowRoot.querySelectorAll(".room_curve .chips span")].map((c) => c.textContent), ["Sofa", "Desk", "Door"]);
+  assert.equal(q(el, ".room_curve .chips span.on").textContent, "Desk");
+  assert.equal(q(el, ".room_curve .model").textContent, "", "no floor plan: no model line");
+  el.remove();
+  el = await rcDeck({ "sensor.rc": RC_STATE() }, { room_curve_board: "AA:BB:CC:DD:EE:11" });
+  assert.equal(q(el, ".room_curve .line").textContent, "Sofa vs Shelf · 42 min");
+  el.remove();
+});
+
+test("room curve: the floor plan's places pick the farthest board once; its model gives the model line", async () => {
+  const el = await rcDeck({ "sensor.rc": RC_STATE() });
+  const asked = [];
+  el._plan = {
+    boardPositions: () => new Map([[RCM[0], { x: 0, y: 0 }], [RCM[1], { x: 1, y: 1 }], [RCM[2], { x: 2, y: 0 }], [RCM[3], { x: 5, y: 4 }]]),
+    modelTransfer: (ref, mac, notes) => { asked.push([ref, mac, notes.length]); return rcBump(30, 4).map((v) => v + 1); },
+  };
+  el.again();
+  assert.equal(q(el, ".room_curve .chips span.on").textContent, "Door", "the farthest from the reference");
+  assert.deepEqual(asked[0], [RCM[0], RCM[3], 39]);
+  assert.equal(q(el, ".room_curve .model").textContent, "model: fits ±3 dB");
+  el._plan.boardPositions = () => new Map([[RCM[0], { x: 0, y: 0 }], [RCM[1], { x: 9, y: 9 }], [RCM[3], { x: 5, y: 4 }]]);
+  el.again();
+  assert.equal(q(el, ".room_curve .chips span.on").textContent, "Door", "fixed: it does not move to another board");
+  el.remove();
+});
+
+test("room curve: listening, one board and no analysis say why; nothing playing keeps the curve", async () => {
+  let el = await rcDeck({ "sensor.rc": RC_STATE("listening", 4.6) });
+  assert.deepEqual(shown(el), ["room_curve"]);
+  assert.ok(q(el, ".room_curve").classList.contains("empty"));
+  assert.equal(q(el, ".room_curve .why").textContent, "Listening: 4 of 10 minutes");
+  el.remove();
+  el = await rcDeck({ "sensor.rc": RC_STATE("one_board") });
+  assert.equal(q(el, ".room_curve .why").textContent, "One microphone: Boomy notes shows its room");
+  el.remove();
+  el = await rcDeck({});
+  assert.deepEqual(shown(el), ["room_curve"], "offered without a reading: it stays chosen");
+  assert.equal(q(el, ".room_curve .why").textContent, "No analysis from the screen host");
+  el.remove();
+  // nothing playing: the idle round takes the screen, with Room curve among its views, filled
+  el = await rcDeck({ "sensor.rc": RC_STATE(), "media_player.lr": st("idle") });
+  assert.ok(el._turn().available.includes("room_curve"), "in the idle round");
+  assert.ok(!q(el, ".room_curve").classList.contains("empty"), "the room's curve with nothing playing");
+  el.remove();
+});

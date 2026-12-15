@@ -192,6 +192,12 @@ live_feed: http://screen.local:8124   # optional (SPEC-084): the live-sound rela
   it is 60 dB down), every mode's `ticks` (`f`, `amp` 0–1, `index` as the lead's), the `source` (`fine` or `thirds`),
   `poorFit` (the fit's residual above half the bins' energy) and `quietLines` (the look draws the
   lead's quiet lines). Under reduced motion it draws relief at most once a second.
+- For a host (SPEC-090), two methods read the plan without drawing: `modelTransfer(refMac, boardMac,
+  notesHz)` gives, per note, the level the room-modes model predicts at one placed audio board against
+  another, in dB (the modal sum of the speakers' drive at each board, each mode damped by its decay,
+  plus the room's uniform pressure; a note is the power over its semitone), or null while unknown (the
+  first call starts the solve, in the worker, cached as the modes map's); `boardPositions()` gives the
+  placed audio boards' `{x, y}` by MAC. The media screen's Room curve view uses both.
 - With `area`, `context: true` also draws the floor's other rooms faded (outline and name only: no
   points, readings or taps) and fits 1.5 m more on every side, so the room is seen among its
   neighbours.

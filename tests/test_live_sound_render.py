@@ -48,7 +48,7 @@ def test_energy_sensor(tmp_path):
     """SPEC-086 §2: a second sensor on the same resource, the room's energy in %, unknown unless music."""
     pkg = render(tmp_path, analysis=True, screen_host="screen-host.local")
     sensors = pkg["rest"][0]["sensor"]
-    assert len(sensors) == 3
+    assert len(sensors) == 4
     s = sensors[1]
     assert s["unique_id"] == "live_sound_energy" and s["unit_of_measurement"] == "%"
     assert s["state_class"] == "measurement" and s["icon"] == "mdi:palette"
@@ -73,4 +73,21 @@ def test_boomy_notes_sensor(tmp_path):
     value = lambda js: jinja2.Environment().from_string(s["value_template"]).render(value_json=js).strip()
     assert value({"boomy": {"state": "ready", "top": {"note": "G1", "db": 6.1}}}) == "G1"
     assert value({"boomy": {"state": "listening", "top": None}}) == "None"
+    assert value({}) == "None"
+
+
+def test_room_curve_sensor(tmp_path):
+    """SPEC-090: a fourth sensor on the same resource, the minutes of music counted; the view reads
+    the curves from the attributes."""
+    s = render(tmp_path, analysis=True, screen_host="screen-host.local")["rest"][0]["sensor"][3]
+    assert s["unique_id"] == "live_sound_room_curve" and s["icon"] == "mdi:chart-bell-curve"
+    assert s["unit_of_measurement"] == "min" and "state_class" not in s
+    assert s["json_attributes_path"] == "$.room_curve"
+    assert s["json_attributes"] == ["state", "reference", "horizon", "minutes", "needed_minutes", "notes", "boards"]
+    env = jinja2.Environment()
+    env.filters["float"] = lambda v, d=0: float(v) if v is not None else d
+    value = lambda js: env.from_string(s["value_template"]).render(value_json=js).strip()
+    assert value({"room_curve": {"state": "ready", "minutes": 42.27}}) == "42.3"
+    assert value({"room_curve": {"state": "listening", "minutes": 3}}) == "3.0"
+    assert value({"room_curve": {"state": "one_board", "minutes": 0}}) == "None"
     assert value({}) == "None"

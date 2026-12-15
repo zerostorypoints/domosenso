@@ -45,4 +45,15 @@ rest:
           {{ b.top.note if b.top is mapping else none }}
         json_attributes_path: "$.boomy"
         json_attributes: [state, board, top, evening, week, needed_minutes]
+      # The room's bass curve between boards, from the music (SPEC-090): the minutes of music counted;
+      # the view reads the curves from the attributes (about 3 KB with four boards).
+      - name: Live sound room curve
+        unique_id: live_sound_room_curve
+        icon: mdi:chart-bell-curve
+        unit_of_measurement: min
+        value_template: >-
+          {% set r = value_json.room_curve | default({}) %}
+          {{ r.minutes | float(0) | round(1) if r.state in ['listening', 'ready'] else none }}
+        json_attributes_path: "$.room_curve"
+        json_attributes: [state, reference, horizon, minutes, needed_minutes, notes, boards]
 [% endif %]

@@ -1,5 +1,14 @@
 # live-sound upgrade notes
 
+## Unreleased: the room's bass curve between boards (SPEC-090)
+
+- **Additive, with `analysis`.** Rerun `sudo ANALYSIS=1 ./install.sh` in `services/live-sound/` on
+  the screen host (a running analysis restarts on the new code), then render: the package adds
+  `sensor.live_sound_room_curve`. It keeps `room_curve.json` in the same state directory. To name the
+  reference board, add `ROOM_CURVE_REFERENCE=<mac>` to an existing `/etc/live-sound/analysis.env` by
+  hand (a new one gets the line from the variable) and restart the service. A home with one board sees
+  the state `one_board`.
+
 ## Unreleased: the bass notes the room prolongs (SPEC-088)
 
 - **Additive, with `analysis`.** Rerun `sudo ANALYSIS=1 ./install.sh` in `services/live-sound/` on

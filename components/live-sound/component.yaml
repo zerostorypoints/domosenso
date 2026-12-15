@@ -37,6 +37,7 @@ inputs:
     note: "the boards whose frames the gateway counts; name prefixes their diagnostics, mac is the board's Wi-Fi station MAC. Frames from a board not listed still reach the relay"
   analysis: {type: bool, default: false, note: "SPEC-085: the analysis service next to the relay (tempo and beat, type 16 on the feed) and sensor.live_sound_tempo; install it on the screen host with sudo ANALYSIS=1 ./install.sh"}
   analysis_port: {type: int, default: 8125, note: "the analysis service's /analysis port on the screen host (ANALYSIS_PORT in install.sh)"}
+  room_curve_reference: {type: mac, default: null, example: "aa:bb:cc:dd:ee:10", note: "SPEC-090, with analysis: the board near the speakers the room curve compares the other boards with (ROOM_CURVE_REFERENCE in install.sh); none: the board with the most bass, kept once chosen"}
   rhythm_board: {type: mac, default: null, example: "aa:bb:cc:dd:ee:10", note: "the board whose onsets set the tempo (RHYTHM_BOARD in install.sh); none: the service picks the clearest"}
   screen_host: {type: str, default: null, example: "screen-host.local", note: "with analysis: the screen host's name or address, as Home Assistant reaches it (no scheme, no port)"}
   relay_port: {type: int, default: 8124, note: "the relay's port on the screen host's LAN address: install.sh writes it into /etc/live-sound/relay.env (sudo RELAY_PORT=<port> ./install.sh), and the cards' live_feed URL names it"}
@@ -72,6 +73,7 @@ provides:
     - {id: sensor.live_sound_tempo, stability: additive-only, note: "SPEC-085, with analysis: the tempo in BPM while the tracker holds a lock (unknown otherwise); attributes component, confidence (0-1), state (none | searching | locked | held), board (the MAC whose onsets set it)"}
     - {id: sensor.live_sound_energy, stability: additive-only, note: "SPEC-086, with analysis: the room's musical energy in % (0.5 activity + 0.3 loudness + 0.2 brightness, smoothed over 5 s); unknown in silence; attributes loudness, activity, brightness (0-1)"}
     - {id: sensor.live_sound_boomy_notes, stability: additive-only, note: "SPEC-088, with analysis: the bass note the room boosts most (the week's, or this evening's while the week has under 3 days), unknown until 20 minutes of music; attributes state (none|no_bass|listening|ready), board, top, evening, week (daily rows of the last 7 days), needed_minutes"}
+    - {id: sensor.live_sound_room_curve, stability: additive-only, note: "SPEC-090, with analysis: the room's bass curve between boards from the music; state the minutes of music counted (unknown with fewer than 2 boards); attributes state (none|one_board|listening|ready), reference, horizon (now|long), minutes, needed_minutes, notes (39 Hz values, A0-B3), boards (per board against the reference: mac, db[39], coherence[39], delay_ms, ready, minutes, peak)"}
     - {id: "sensor.<gw>_live_drops", stability: additive-only, note: "packets dropped since boot: the ring was full (the host not reading) or a packet over 512 bytes"}
 
 consumes: []

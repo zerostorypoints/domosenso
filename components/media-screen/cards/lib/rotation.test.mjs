@@ -113,7 +113,7 @@ test('Rhythm is never in the idle round', () => {
 // ---- SPEC-086 §4: the Mood view ---------------------------------------------------------------------
 
 test('Mood comes after Rhythm, Spectrum and Boomy notes and before Listening, filled only while music plays with a genre or an energy', () => {
-  assert.equal(VIEWS.indexOf('mood'), VIEWS.indexOf('boomy') + 1, 'after Rhythm, Spectrum and Boomy notes');
+  assert.equal(VIEWS.indexOf('mood'), VIEWS.indexOf('room_curve') + 1, 'after Rhythm, Spectrum, Boomy notes and Room curve');
   assert.equal(VIEWS.indexOf('boomy'), VIEWS.indexOf('spectrum') + 1);
   assert.equal(VIEWS.indexOf('listening'), VIEWS.indexOf('mood') + 1);
   assert.deepEqual(availableViews({ playing: true, mood: true }, all), ['now_playing', 'lyrics', 'room', 'sound', 'mood', 'listening']);
@@ -134,6 +134,27 @@ test('Boomy notes (SPEC-088): offered with its sensor, filled with live bass, av
   assert.equal(emptyReason('boomy', { playing: true, feedLive: true, boomyState: 'no_bass' }), 'no_bass');
   assert.equal(emptyReason('boomy', { playing: true, feedLive: true, boomyState: 'listening' }), 'boomy_listening');
   assert.ok(idleRotation({ rotation: false, chosen: 'now_playing', playing: false, available: ['now_playing', 'boomy', 'listening'] }).available.includes('boomy'), 'in the idle round');
+});
+
+test('Room curve (SPEC-090): right after Boomy notes; offered with its sensor; a statistic: filled once ready, music or not, live feed or not', () => {
+  assert.equal(VIEWS.indexOf('room_curve'), VIEWS.indexOf('boomy') + 1);
+  assert.ok(offeredViews({ roomCurveSource: true }, all).includes('room_curve'));
+  assert.ok(!offeredViews({}, all).includes('room_curve'), 'no sensor: no view');
+  assert.ok(availableViews({ playing: false, roomCurve: true }, all).includes('room_curve'), 'nothing plays: still the room');
+  assert.ok(!availableViews({ playing: true, roomCurve: false }, all).includes('room_curve'), 'not ready: not in the rotation');
+  assert.ok(!availableViews({ roomCurve: true }, { ...all, room_curve: false }).includes('room_curve'), 'its switch off');
+  assert.equal(emptyReason('room_curve', { roomCurveState: 'ready' }), null, 'nothing playing does not blank it');
+  assert.equal(emptyReason('room_curve', { roomCurveState: 'ready', playing: true, feedLive: false }), null, 'no feed: the sensor is enough');
+  assert.equal(emptyReason('room_curve', { roomCurveState: 'one_board' }), 'one_board');
+  assert.equal(emptyReason('room_curve', { roomCurveState: 'listening', playing: true }), 'room_curve_listening');
+  assert.equal(emptyReason('room_curve', { roomCurveState: 'listening', roomCurveMinutes: 4, roomCurveNeeded: 10 }), 'room_curve_listening');
+  assert.equal(emptyReason('room_curve', { roomCurveState: 'listening', roomCurveMinutes: 11, roomCurveNeeded: 10 }), 'room_curve_unclear',
+    'past the minutes: not "11 of 10 minutes" (SPEC-090 Amendment 1)');
+  assert.equal(emptyReason('room_curve', { roomCurveState: 'none' }), 'no_analysis');
+  assert.equal(emptyReason('room_curve', {}), 'no_analysis', 'no sensor reading');
+  assert.ok(idleRotation({ rotation: false, chosen: 'now_playing', playing: false, available: ['now_playing', 'room_curve', 'listening'] }).available.includes('room_curve'), 'in the idle round');
+  // without rotation a chosen Room curve stays, filled or not: never back to Now playing by itself
+  assert.equal(chooseView({ rotation: false, chosen: 'room_curve', current: 'room_curve', available: ['now_playing'], offered: ['now_playing', 'room_curve'] }), 'room_curve');
 });
 
 test('Mood is offered with its switch on when the screen has a genre or an energy source', () => {

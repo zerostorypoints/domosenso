@@ -130,13 +130,26 @@
         "spectrum_quiet": "Too quiet to draw the sound",
         "no_bass": "No bass board",
         "no_analysis": "No analysis from the screen host",
-        "boomy_listening": "Listening for the bass"
+        "boomy_listening": "Listening for the bass",
+        "one_board": "One microphone: Boomy notes shows its room",
+        "room_curve_unclear": "Listening: the bass is not clear enough yet",
+        "room_curve_listening": "Listening: {n} of {of} minutes"
       },
       "boomy": {
         "name": "Boomy notes",
         "notes": "C C♯ D D♯ E F F♯ G G♯ A A♯ B",
         "track": "In this track: {notes}",
         "track_none": "Nothing booms in this track"
+      },
+      "room_curve": {
+        "name": "Room curve",
+        "vs": "{board} vs the speakers · {minutes} min",
+        "vs_board": "{board} vs {reference} · {minutes} min",
+        "model": {
+          "fits": "model: fits ±3 dB",
+          "roughly": "model: roughly",
+          "no_fit": "model: does not fit"
+        }
       }
     },
     "side_minutes": "{n} min into the side",

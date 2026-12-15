@@ -2,6 +2,15 @@
 
 Newest first.
 
+## Unreleased: the Room curve view (SPEC-090)
+
+- **Additive.** Set `room_curve_sensor: sensor.live_sound_room_curve` (live-sound's curves between
+  boards, with its updated analysis service and two or more boards) and render: the deck gains the
+  **Room curve** view right after Boomy notes, its `input_select` option,
+  `input_boolean.<prefix>_view_room_curve` (starts off: turn it on on the settings page) and a settings
+  tile. Optional `room_curve_board` (a MAC) fixes the board shown. With `floorplan_area` set, the view
+  adds the room-modes model's line and dashed curve. A statistic: shown with nothing playing too.
+
 ## Unreleased: the Boomy notes view (SPEC-088)
 
 - **Additive.** Set `boomy_sensor: sensor.live_sound_boomy_notes` (live-sound's ranking, with its
