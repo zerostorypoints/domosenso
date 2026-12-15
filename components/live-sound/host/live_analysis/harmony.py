@@ -15,7 +15,7 @@ from collections import deque
 import numpy as np
 
 from .boomy import NOTE_LO, NOTES, notes_db
-from .feed import Message, bass, chroma, has_chroma
+from .feed import FLAG_CHROMA_V2, Message, bass, chroma, has_chroma
 
 NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 BASS_WEIGHT = 0.5                  # the folded bass next to the board's 12 classes (inference)
@@ -90,18 +90,33 @@ def _board_map_bias(tilt: float = -0.5) -> np.ndarray:
 
 BOARD_MAP_BIAS = _board_map_bias()
 
+# The v2 map's bias (whitened chroma, frames with FLAG_CHROMA_V2): pink noise through the firmware's
+# own code in the host test (tests/fixtures/audio_spectrum/test_live_frame.cpp, which checks this
+# table within 0.03). Whitening leaves noise only its peaks above the local mean, so the bias is not
+# a sum of weights as in v1, but the shape is the same: the 5 kHz edge in the top octave. Mean 1.
+BOARD_MAP_BIAS_V2 = np.array([1.1148, 1.1342, 1.2143, 1.0594, 0.7740, 0.8224,
+                              0.8404, 0.8539, 0.9858, 1.0230, 1.0724, 1.1056])
 
-def combine(board: "np.ndarray | None", bass_: "np.ndarray | None") -> "np.ndarray | None":
+
+def map_bias(flags: int) -> np.ndarray:
+    """The bias of the map a type 1 frame's chroma came from, by its header flags."""
+    return BOARD_MAP_BIAS_V2 if flags & FLAG_CHROMA_V2 else BOARD_MAP_BIAS
+
+
+def combine(board: "np.ndarray | None", bass_: "np.ndarray | None",
+            bias: "np.ndarray | None" = BOARD_MAP_BIAS) -> "np.ndarray | None":
     """The board's classes plus the bass at half weight, as shares; the board's alone without
-    bass. None without the board's: the bass alone (under 250 Hz) is no harmony."""
+    bass. None without the board's: the bass alone (under 250 Hz) is no harmony. bias: the map's
+    bias to divide out; None when the caller has already (Harmony, per frame, by its map)."""
     if board is None:
         return None
-    b = _shares(np.asarray(board, dtype=float) / BOARD_MAP_BIAS)
+    board = np.asarray(board, dtype=float)
+    b = _shares(board / bias if bias is not None else board)
     if b is None:
         return None
-    # No floor is taken away: with the map's bias divided out, what is left of the live frames is the
+    # No floor is taken away: with the map's bias divided out, what is left of v1's live frames is the
     # music's true contrast (a few % on 2026-12-15); stretching it found keys in noise. key_of's
-    # flatness rule then says "unclear", which is the truth until the board sends sharper chroma.
+    # flatness rule then says "unclear", which is the truth for v1; v2 boards whiten on the board.
     if bass_ is not None:
         b = b + BASS_WEIGHT * bass_
     return _shares(b)
@@ -127,7 +142,8 @@ class ChromaAcc:
     def combined(self) -> "np.ndarray | None":
         if not self.nb:
             return None
-        return combine(self.board / self.nb, self.bass / self.nl if self.nl else None)
+        # The board's frames were divided by their map's bias as they came (Harmony.on_message).
+        return combine(self.board / self.nb, self.bass / self.nl if self.nl else None, bias=None)
 
 
 def key_of(chroma_sum) -> "dict | None":
@@ -273,7 +289,7 @@ class Harmony:
             return
         c = chroma(msg.body)
         if c is not None:
-            c = np.array(c)
+            c = np.array(c) / map_bias(msg.flags)       # v1 and v2 boards may mix during a reflash
             self.seg.add_board(c)
             self.col.add_board(c)
 

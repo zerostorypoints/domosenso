@@ -701,8 +701,11 @@ void AudioSpectrumComponent::send_live_type1_(int64_t grid, const double frame_m
   float dbfs[bands::NUM_BANDS];
   for (size_t i = 0; i < bands::NUM_BANDS; i++)
     dbfs[i] = bands::to_dbfs_float(frame_ms[i]);
-  // Flags bit 0: the frame was cut on the shared clock, so its grid is real.
-  const uint8_t flags = grid >= 0 ? 0x01 : 0x00;
+  // Flags bit 0: the frame was cut on the shared clock, so its grid is real. Bit 2: the chroma are
+  // whitened (v2), so the analysis takes the v2 map's bias.
+  uint8_t flags = grid >= 0 ? bands::LIVE_FLAG_CLOCK : 0x00;
+  if (this->chroma_map_ != nullptr)
+    flags |= bands::LIVE_FLAG_CHROMA_V2;
   uint8_t frame[bands::LIVE_TYPE1];
   const uint32_t send_tsf = this->live_tsf_();
   // Every attempt takes a number, so the receiver sees a refused frame as a gap.

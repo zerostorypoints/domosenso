@@ -10,6 +10,11 @@
 namespace audio_spectrum {
 
 constexpr size_t LIVE_HEADER = 19;
+// Header flags: bit 0 the grid is on the shared clock; bit 1 calibrated offsets (SPEC-084, 0 so
+// far); bit 2 the type 1 chroma are v2, whitened (chroma.h, SPEC-092 Amendment "chroma v2"), which
+// the analysis corrects with the v2 map's own bias.
+constexpr uint8_t LIVE_FLAG_CLOCK = 0x01;
+constexpr uint8_t LIVE_FLAG_CHROMA_V2 = 0x04;
 // header + 31 bands + 16 onsets + 12 chroma (SPEC-092 section 3a). A 66-byte type 1 is an older
 // board's: no chroma. The version stays 1: new fields go at the end.
 constexpr size_t LIVE_TYPE1_NO_CHROMA = 66;

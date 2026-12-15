@@ -18,6 +18,11 @@ New firmware (SPEC-092 §3a); a board needs a flash. Nothing else changes for a 
   holds the same frames at 78 bytes, with their `chroma`.
 - Cost: about 410 square roots and multiply-adds per 43 ms frame, counted in `Spectrum load`'s
   `bands` stage; only with `live_gateway`.
+- Chroma v2 (SPEC-092 Amendment "chroma v2"): each bin counts only what it stands above the mean of
+  the bins within ±12 % of its frequency, so drums and noise no longer flatten the classes. The
+  classes are scaled to the unwhitened sum, so the bytes, the floor and the frame length stay as
+  above. Type 1 sets header flags bit 2 (0x04); the live-sound analysis divides each frame by its own
+  map's bias, so boards with and without v2 can mix. Cost: about 22 000 additions more per frame.
 - What a home does: nothing until the release; then flash each board that sends live frames.
 
 

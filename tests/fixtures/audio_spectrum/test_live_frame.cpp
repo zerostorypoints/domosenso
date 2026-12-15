@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <random>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -48,13 +49,16 @@ static void fft(float *x, size_t n) {
   }
 }
 
+static float sum12(const float c[12]) { float s = 0; for (int i = 0; i < 12; i++) s += c[i]; return s; }
+
 // The firmware's path for a frame of sines: int16 samples, the periodic Hann, the 4096-point FFT,
 // then ChromaMap::accumulate on the complex spectrum. Each tone: frequency in Hz, level in dBFS on
 // the bands' scale (a full-scale sine is -3 dBFS).
 struct Tone { double hz; double dbfs; };
-static void chroma_of_tones(const ChromaMap &map, const std::vector<Tone> &tones, float out[12]) {
+static void spectrum_of_tones(const std::vector<Tone> &tones, std::vector<float> &x) {
   const size_t n = CHROMA_FFT;
-  std::vector<float> window(n), x(2 * n);
+  std::vector<float> window(n);
+  x.assign(2 * n, 0.0f);
   hann(window.data(), n);
   for (size_t i = 0; i < n; i++) {
     double v = 0.0;
@@ -68,12 +72,61 @@ static void chroma_of_tones(const ChromaMap &map, const std::vector<Tone> &tones
     x[2 * i + 1] = 0.0f;
   }
   fft(x.data(), n);
+}
+static void chroma_of_tones(ChromaMap &map, const std::vector<Tone> &tones, float out[12], bool whiten = true) {
+  std::vector<float> x;
+  spectrum_of_tones(tones, x);
   for (int c = 0; c < 12; c++) out[c] = 0.0f;
-  map.accumulate(x.data(), out);
+  map.accumulate(x.data(), out, whiten);
 }
 
+// Noise straight in the frequency domain: each bin complex Gaussian with magnitude ~ f^tilt (pink
+// is -0.5), then the periodic Hann as its 3-tap kernel (0.5, -0.25, -0.25), which is what the
+// window does to a stationary noise's spectrum. rms_bin: the unwindowed bins' rms at 1 kHz.
+static void add_noise(std::mt19937 &rng, double tilt, double rms_bin, std::vector<float> &x) {
+  const size_t n = CHROMA_FFT, half = n / 2;
+  std::normal_distribution<double> g(0.0, std::sqrt(0.5));
+  std::vector<std::complex<double>> raw(half + 2);
+  for (size_t k = 1; k <= half; k++) {
+    const double f = (double) k * 48000.0 / (double) n;
+    raw[k] = std::complex<double>(g(rng), g(rng)) * rms_bin * std::pow(f / 1000.0, tilt);
+  }
+  for (size_t k = 1; k < half; k++) {
+    const std::complex<double> w = 0.5 * raw[k] - 0.25 * raw[k - 1] - 0.25 * raw[k + 1];
+    x[2 * k] += (float) w.real();
+    x[2 * k + 1] += (float) w.imag();
+  }
+}
+
+// The C, E, G share of a C major chord (C3 C4 E4 G4, five harmonics each at 1/h) in pink noise at
+// snr dB (the chord's bins against the noise's, 200 Hz - 5 kHz), averaged over frames.
+static double triad_share(ChromaMap &map, double snr_db, bool whiten, std::mt19937 &rng) {
+  std::vector<Tone> tones;
+  for (double f0 : {130.8128, 261.6256, 329.6276, 391.9954})
+    for (int h = 1; h <= 5; h++) tones.push_back({f0 * h, -30.0 - 20.0 * std::log10((double) h)});
+  std::vector<float> chord;
+  spectrum_of_tones(tones, chord);
+  const size_t lo = map.first_bin(), hi = map.first_bin() + map.bins() - 1;
+  double pc = 0.0;
+  for (size_t k = lo; k <= hi; k++) pc += (double) chord[2 * k] * chord[2 * k] + (double) chord[2 * k + 1] * chord[2 * k + 1];
+  // Pink noise's power over the same bins at rms_bin 1 (windowed: x 0.375).
+  double pn = 0.0;
+  for (size_t k = lo; k <= hi; k++) pn += 0.375 * std::pow((double) k * 48000.0 / 4096.0 / 1000.0, -1.0);
+  const double rms = std::sqrt(pc / pn * std::pow(10.0, -snr_db / 10.0));
+  double share = 0.0;
+  const int frames = 40;
+  for (int t = 0; t < frames; t++) {
+    std::vector<float> x = chord;
+    add_noise(rng, -0.5, rms, x);
+    float out[12] = {};
+    map.accumulate(x.data(), out, whiten);
+    share += (out[0] + out[4] + out[7]) / sum12(out);
+  }
+  return share / frames;
+}
+
+static double v2_bias[12];
 static int top_class(const float c[12]) { return (int) (std::max_element(c, c + 12) - c); }
-static float sum12(const float c[12]) { float s = 0; for (int i = 0; i < 12; i++) s += c[i]; return s; }
 
 // with_chroma false: the frames an older board sends, the first 66 bytes (the chroma go at the
 // end, so an older frame is the newer one cut short); true: the 78-byte frames with "chroma".
@@ -177,7 +230,7 @@ int main(int argc, char **argv) {
 
   // ---- the chroma map ----
   {
-    const ChromaMap map(CHROMA_FFT, 48000.0f);
+    ChromaMap map(CHROMA_FFT, 48000.0f);
     // 11.72 Hz bins: 200 Hz is bin 17.07, 5 kHz bin 426.7.
     CHECK(map.first_bin() == 18 && map.bins() == 409);
     bool half_low = true, in_range = true;
@@ -222,16 +275,18 @@ int main(int argc, char **argv) {
     }
     // Leakage of a lone tone into its neighbour classes, as a share of its own class. G3 (196 Hz)
     // lies under the map's 200 Hz: only its main lobe's upper skirt reaches bin 18 (210.9 Hz, G#),
-    // so it reads as G#. With the range lowered to take bins 16-17 it reads as G, but F# gets
+    // so v1 reads it as G#. With the range lowered to take bins 16-17 it reads as G, but F# gets
     // about 90 % of it: at 11.7 Hz bins a semitone there is one bin, and a fixed table cannot split
     // it. Its octave, G4 (392 Hz, still at half weight), is the lowest G that stays under 30 %.
-    const struct { double hz; int cls; float max_leak; } lone[] = {
-        {196.0, 8, 1.0f}, {392.0, 7, 0.30f}, {440.0, 9, 0.30f}, {1046.5, 0, 0.30f}};
+    // v2 whitens that skirt away (bins 16-17 raise bin 18's floor), so G3 is checked on v1 only.
+    const struct { double hz; int cls; float max_leak; bool whiten; } lone[] = {
+        {196.0, 8, 1.0f, false}, {392.0, 7, 0.30f, true}, {440.0, 9, 0.30f, true}, {1046.5, 0, 0.30f, true},
+        {392.0, 7, 0.30f, false}, {440.0, 9, 0.30f, false}, {1046.5, 0, 0.30f, false}};
     for (const auto &l : lone) {
-      chroma_of_tones(map, {{l.hz, -20.0}}, ch12);
+      chroma_of_tones(map, {{l.hz, -20.0}}, ch12, l.whiten);
       const int k = top_class(ch12);
       const float lo = ch12[(k + 11) % 12] / ch12[k], hi = ch12[(k + 1) % 12] / ch12[k];
-      std::printf("%.1f Hz: class %d, neighbours %.0f %% and %.0f %% of it\n", l.hz, k, 100.0 * lo, 100.0 * hi);
+      std::printf("%s %.1f Hz: class %d, neighbours %.0f %% and %.0f %% of it\n", l.whiten ? "v2" : "v1", l.hz, k, 100.0 * lo, 100.0 * hi);
       CHECK(k == l.cls);
       CHECK(lo < l.max_leak && hi < l.max_leak);
     }
@@ -245,6 +300,56 @@ int main(int argc, char **argv) {
     }
     std::printf("tones at -80 dBFS, 400 Hz - 4.8 kHz: class sum %.2f - %.2f x the floor\n", lo_ratio, hi_ratio);
     CHECK(lo_ratio > 0.6 && hi_ratio < 1.7);  // chroma.h's comment
+
+    // ---- chroma v2: whitening ----
+    // The floor's window: +-12 % of the bin's frequency, at least +-2 bins, inside 16..477.
+    CHECK(map.half(0) == 2 && map.half(map.bins() - 1) == 51);
+    CHECK(map.lowest_read() == 16 && map.highest_read() == 477);
+    // accumulate returns the unwhitened sum, and the whitened classes are scaled to it.
+    {
+      std::vector<float> x;
+      spectrum_of_tones({{440.0, -40.0}, {659.2551, -46.0}}, x);
+      float a[12] = {}, b[12] = {};
+      const float ra = map.accumulate(x.data(), a, false), rb = map.accumulate(x.data(), b, true);
+      CHECK(std::fabs(ra - rb) < 1e-3f * ra);
+      CHECK(std::fabs(sum12(a) - ra) < 1e-3f * ra && std::fabs(sum12(b) - ra) < 1e-3f * ra);
+      CHECK(top_class(b) == 9 && b[4] > b[9] * 0.3f);
+    }
+    // A chord in pink noise: whitening keeps the chord's classes where v1 drowns them (SPEC-092
+    // Amendment "chroma v2": 2-3 times the contrast in the simulation). Flat is 3/12 = 0.25.
+    {
+      std::mt19937 rng(20261215);
+      for (double snr : {0.0, 10.0}) {
+        const double v1 = triad_share(map, snr, false, rng), v2 = triad_share(map, snr, true, rng);
+        std::printf("C major in pink noise at %.0f dB: C+E+G share v1 %.3f, v2 %.3f (flat 0.250)\n", snr, v1, v2);
+        CHECK(v2 - 0.25 > 1.5 * (v1 - 0.25));
+      }
+    }
+    // The v2 map's own bias, pink noise alone: what the analysis divides out (harmony.py,
+    // BOARD_MAP_BIAS_V2 against chroma_v2_bias.json). Mean 1.
+    {
+      std::mt19937 rng(7);
+      double acc[12] = {};
+      for (int t = 0; t < 2000; t++) {
+        std::vector<float> x(2 * CHROMA_FFT, 0.0f);
+        add_noise(rng, -0.5, 1e5, x);
+        float out[12] = {};
+        map.accumulate(x.data(), out, true);
+        const float s12 = sum12(out);
+        for (int c = 0; c < 12; c++) acc[c] += out[c] / s12;
+      }
+      double mean = 0.0, lo = 1e9, hi = 0.0;
+      for (int c = 0; c < 12; c++) mean += acc[c] / 12.0;
+      std::printf("v2 map bias, pink noise:");
+      for (int c = 0; c < 12; c++) {
+        v2_bias[c] = acc[c] / mean;
+        lo = std::fmin(lo, v2_bias[c]);
+        hi = std::fmax(hi, v2_bias[c]);
+        std::printf(" %.3f", v2_bias[c]);
+      }
+      std::printf("\n");
+      CHECK(lo > 0.5 && hi < 1.6);
+    }
   }
 
   Vec v[3] = {};
@@ -310,6 +415,13 @@ int main(int argc, char **argv) {
   }
   if (argc > 1) write_vectors(argv[1], v, 3, false);
   if (argc > 2) write_vectors(argv[2], v, 3, true);
+  if (argc > 3) {
+    FILE *f = std::fopen(argv[3], "w");
+    std::fprintf(f, "{\n  \"about\": \"chroma v2 map bias for pink noise, mean 1, C first (test_live_frame.cpp)\",\n  \"bias\": [");
+    for (int c = 0; c < 12; c++) std::fprintf(f, "%s%.4f", c ? ", " : "", v2_bias[c]);
+    std::fprintf(f, "]\n}\n");
+    std::fclose(f);
+  }
 
   if (failures) return 1;
   std::printf("ok live_frame\n");

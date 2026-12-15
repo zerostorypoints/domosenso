@@ -499,3 +499,65 @@ bins than E to G: for pink noise D weighs 1.2× and E 0.8×.
   - each semitone takes its strongest bin, not the sum of all its bins;
   - over whole octaves (C3–B7, 131 Hz–3.95 kHz);
   - with log compression, the usual chroma practice.
+
+## Amendment 2026-12-15: chroma v2, whitened on the board
+
+The owner asked for the firmware step above, flashed together with viz-latency's Wi-Fi change.
+Before building it, the proposed design was simulated, and the simulation rejected it.
+
+**The simulation** (numpy: the board's 4096-point FFT and Hann window at 48 kHz, C major chords,
+scales and an A minor voicing, five harmonics each at 1/h, in pink noise). Clarity is the
+classes' std/mean, the same measure as `key_of`'s flatness rule. Noise bias is the max − min of a
+map's classes on pink noise alone.
+
+| map | noise bias | clarity at 0 dB SNR | clarity at 10 dB SNR |
+|---|---|---|---|
+| v1 (today), bias divided out | 0.07 | 0.29–0.48 | 0.48–0.83 |
+| strongest bin per semitone, C3–B7 | 0.21 | 0.30–0.46 | 0.45–0.74 |
+| the same + log(1 + 100·x/max) (the proposal) | 0.06 | 0.09–0.12 | 0.16–0.24 |
+| v1 on bins whitened by their local mean (±12 % of f) | 0.42 (divided out) | 0.41–0.53 | 0.61–1.04 |
+
+- **Log compression flattens:** log(1 + 100·x) lifts a noise floor 30 dB down to a third of the
+  loudest note, so contrast drops about 3×. It helps a template matcher that has to see weak
+  harmonics; here the problem is the floor, and log compression raises the floor.
+- **The strongest bin** alone gains nothing over v1's weighted sum, and the number of bins per
+  semitone biases it.
+- **Whitening** works: each bin counts only what it stands above the mean of its neighbours. That
+  takes out what has no pitch (drums, breath, the room's noise), so contrast rises 2–3× at
+  0–10 dB SNR.
+
+**Chroma v2, as built** (`chroma.h`):
+- the v1 map unchanged: bins 18–426 (200 Hz–5 kHz), triangular weight in cents, half under 400 Hz;
+- each bin's magnitude minus the mean of the bins within ±max(2, round(0.12·k)) of it (about
+  ±2 semitones; bins 16–477 are read), clipped at 0;
+- the 12 classes are then scaled so that they sum to the unwhitened sum. The "no value" floor
+  (about −80 dBFS) still reads the sound's level, and `chroma_bytes`, the 78-byte frame and the
+  shared vectors are unchanged.
+- Host test, with the firmware's own code: in pink noise at 0 dB, the C major chord's C+E+G share
+  rises from 0.294 (v1) to 0.419, and at 10 dB from 0.411 to 0.604 (flat is 0.25). Lone tones from
+  392 Hz up no longer leak into the neighbouring classes (0 % against 9–23 %).
+- A tone under 200 Hz, such as G3 at 196 Hz, is whitened away rather than read as G#; the bass's
+  notes still come from type 2.
+
+**The frame says which map it carries:** header flags bit 2 (`LIVE_FLAG_CHROMA_V2`, 0x04), set by v2
+firmware on every type 1. The version stays 1; the relay and the gateway pass flags through
+unchanged.
+
+**The analysis** divides each frame by its own map's bias as it comes (`harmony.map_bias(flags)`).
+v1 and v2 boards may therefore mix during a reflash.
+- `BOARD_MAP_BIAS_V2` is the v2 map's bias on pink noise, measured by the host test through the
+  firmware code. `test_live_frame` writes it, and `test_audio_spectrum_bands` checks the analysis
+  table against it within 0.03.
+- It has v1's shape within about 4 % (the same 5 kHz edge), so the bias is not 1. Ending the map
+  at a whole octave does not make it 1 either: tried at B7 (4.07 kHz), the bias only turns into a
+  C-to-B ramp (0.80 to 1.28) from the 200 Hz edge and the half weight under 400 Hz. Dividing the
+  bias out is exact either way, so the map keeps v1's range.
+
+**Cost:** about 22 000 float additions and 460 square roots per 43 ms frame, against v1's 410 square
+roots. That is under 1 % of one core at 240 MHz (inference: not yet timed on a board; `Spectrum
+load`'s `bands` stage shows it after the flash).
+
+**Rollout:** the 4 PDM boards in one flash with viz-latency's Wi-Fi recorder; the coordinator
+integrates, compiles and asks the owner. The Atom strip board is not flashed in a batch. After the
+flash: `flags & 4` on the live type 1 frames, and the analysis's key clear on a titled track whose key
+is known.

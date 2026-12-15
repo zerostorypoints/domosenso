@@ -52,6 +52,7 @@ def onsets(body: bytes) -> "list[list[float]]":
 
 CHROMA_AT, CHROMA_NONE = 47, 255   # type 1's 12 chroma bytes after the onsets (SPEC-092 §3a)
 CHROMA_SCALE = 254 * 4             # a byte is round(share × 254 × 4): shares above 0.25 saturate
+FLAG_CHROMA_V2 = 0x04              # header flags bit 2: the chroma are whitened (SPEC-092 Amendment "chroma v2")
 
 
 def has_chroma(body: bytes) -> bool:

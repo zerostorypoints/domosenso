@@ -181,3 +181,41 @@ def test_the_board_maps_own_bias_is_no_key():
     k = h.key_of(total)
     assert k is None or not k["clear"]
     assert 1.15 < h.BOARD_MAP_BIAS[2] < 1.3 and 0.75 < h.BOARD_MAP_BIAS[4] < 0.85
+
+
+def test_each_frame_is_corrected_by_its_own_maps_bias():
+    """SPEC-092 Amendment "chroma v2": a frame with flags bit 2 has whitened chroma, whose map has its
+    own bias (BOARD_MAP_BIAS_V2, measured in the firmware's host test). During a reflash v1 and v2
+    frames mix, so the bias is taken per frame: noise from either map reads as no key, and a scale
+    sent through either map reads as its key."""
+    import dataclasses
+    from live_analysis import harmony as h
+    from live_analysis.feed import FLAG_CHROMA_V2
+    assert h.map_bias(1) is h.BOARD_MAP_BIAS and h.map_bias(1 | FLAG_CHROMA_V2) is h.BOARD_MAP_BIAS_V2
+    assert abs(h.BOARD_MAP_BIAS_V2.mean() - 1) < 1e-3
+
+    d_major = np.zeros(12)
+    for pc, w in ((2, 1.0), (4, 0.6), (6, 0.8), (7, 0.6), (9, 0.9), (11, 0.6), (1, 0.6)):
+        d_major[pc] = w
+    d_major = d_major / d_major.sum() + 0.5 / 12
+    rng = np.random.default_rng(5)
+
+    def column(shape, v2_share):
+        hm = Harmony(FakeTempo(locked=False))
+        for i in range(200):
+            v2 = i < v2_share * 200
+            sent = shape * (h.BOARD_MAP_BIAS_V2 if v2 else h.BOARD_MAP_BIAS) * (1 + 0.03 * rng.standard_normal(12))
+            msg = frame(chroma=sent)
+            if v2:
+                msg = dataclasses.replace(msg, flags=msg.flags | FLAG_CHROMA_V2)
+            hm.on_message(msg, i / 23.4, i / 23.4)
+        return hm.take_column()
+
+    for share in (0.0, 0.5, 1.0):
+        k = key_of(column(np.ones(12), share))
+        assert k is None or not k["clear"], share
+        k = key_of(column(d_major, share))
+        assert k["clear"] and k["tonic"] == 2 and k["mode"] == "major", share
+    # Both maps end at 5 kHz mid-octave, so their biases share a shape (within about 4 %): the
+    # per-frame choice is exact, not decisive.
+    assert np.abs(h.BOARD_MAP_BIAS_V2 / h.BOARD_MAP_BIAS - 1).max() < 0.1

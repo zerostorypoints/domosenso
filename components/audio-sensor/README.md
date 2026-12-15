@@ -679,7 +679,7 @@ Onsets steps are quarter hops on the same grid: step *s* ends at *s* × 10 666.6
 `live-sound` gateway's MAC) gets the substitution in its device file and sends every frame by
 ESP-NOW, unicast at 24 Mbps, from the spectrum worker, before Home Assistant hears of it. Types:
 1 (the bands, onsets and 12 chroma bytes of every hop, about 23 a second; unreleased, SPEC-092
-§3a: 78 bytes, a 66-byte type 1 is an older board's with no chroma), 2 (the room's bass as 205 complex bins,
+§3a: 78 bytes, a 66-byte type 1 is an older board's with no chroma; header flags bit 2: the chroma are v2, whitened), 2 (the room's bass as 205 complex bins,
 1.46–300 Hz, every 85 ms on the shared grid; only the IM73D122 (PDM) board sends it), 3 (a decay,
 when one is found), 4 (levels, once a second). Each type has its own sequence number. The byte layouts are in SPEC-084 (header, type 1)
 and SPEC-082 Amendment 3 (types 2–4); `tests/fixtures/live_frame/vectors*.json` are worked
