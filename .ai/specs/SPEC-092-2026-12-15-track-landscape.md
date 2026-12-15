@@ -655,3 +655,15 @@ last tile, outlined in the ink.
   `view-evening-fingerprints.png` shows the bands it replaces.
 - Not done: the evening's true totals past 60 tracks (`total_minutes`, `total_tracks`) and the most
   frequent key on the left; neither was chosen.
+
+## Amendment 2026-12-15: the footer fitted, one row
+
+The owner: with the footer, several views (Rhythm, Sound, Boomy notes) "can't look like this": they were
+squeezed into the 0–592 px left above a 106 px footer.
+
+- **Footer (§6):** one row: title (44 px) and artist on the left, the times at the row's right end
+  ("1:14 / 4:59", 30 px, elapsed in the secondary ink); the bar under the row, across. The slot is
+  624–694 at 720 (bottom 26, 70 px; was 592–698). Without a bar (Track landscape) the row alone, 52 px.
+- **Views above it:** Rhythm and Boomy notes put their tempo / note column at 92 and the grid at 468–576,
+  the wheel 540 px at 40 (560 without the footer); Mood's trace 64–544; Sound's row 80–592 with the bitrate
+  closer to the format; Lyrics' lines end at 596. Evening is untouched (its own change is under way).

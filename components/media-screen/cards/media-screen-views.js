@@ -377,32 +377,39 @@ export function viewStyle(g) {
 /* the spread change has a decimal ("−1.8 dB"): a little smaller, so it stays inside the same 620 px slot */
 .room_curve.comparing .peak .v { font-size: ${s(176)}px; }
 .room_curve.empty.comparing .why { white-space: normal; max-height: ${s(116)}px; }
-/* the track footer (SPEC-092 §6): title and artist readable from the sofa, the progress bar across, the
-   times at both ends. Its slot (592-698 at 720) is kept on the music views whether a track plays or not,
-   so nothing moves when one starts; each view's picture is laid out above it (.tf) */
-.tfoot { position: absolute; left: ${s(96)}px; right: ${s(96)}px; bottom: ${s(22)}px; height: ${s(106)}px; z-index: 2; }
-.tfoot .tline { height: ${s(56)}px; font-size: ${s(48)}px; line-height: ${s(56)}px; font-weight: 500; color: var(--ink);
+/* the track footer (SPEC-092 §6): title and artist readable from the sofa, the progress bar across. Fitted
+   (the owner: "it can't look like this", the views squeezed): one row, the times at its right end ("1:14 / 4:59")
+   instead of a row of their own under the bar, so the slot is 624-694 at 720 (was 592-698). It is kept on the
+   music views whether a track plays or not, so nothing moves when one starts; each view's picture is laid out
+   above it (.tf) */
+.tfoot { position: absolute; left: ${s(96)}px; right: ${s(96)}px; bottom: ${s(26)}px; height: ${s(70)}px; z-index: 2; }
+.tfoot .tline { height: ${s(52)}px; font-size: ${s(44)}px; line-height: ${s(52)}px; font-weight: 500; color: var(--ink);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tfoot:not(.nobar) .tline { padding-right: ${s(240)}px; }
 .tfoot .ta { color: var(--ink2); font-weight: 400; margin-left: ${s(28)}px; }
-.tfoot.nobar { height: ${s(56)}px; }
+.tfoot.nobar { height: ${s(52)}px; }
 .tfoot .tbar { margin-top: ${s(12)}px; height: ${s(6)}px; border-radius: ${s(3)}px; overflow: hidden;
   background: color-mix(in srgb, var(--ink3) 28%, transparent); }
 .tfoot .tbar b { display: block; height: 100%; width: 0; background: var(--tf-bar, var(--rhythm, var(--tint))); }
 .tfoot .nodur .tbar { visibility: hidden; }
-.tfoot .ttimes { display: flex; justify-content: space-between; margin-top: ${s(6)}px; height: ${s(26)}px; font-size: ${s(24)}px;
-  line-height: ${s(26)}px; color: var(--ink3); }
+.tfoot .ttimes { position: absolute; right: 0; top: 0; height: ${s(52)}px; display: flex; align-items: baseline; justify-content: flex-end;
+  font-size: ${s(30)}px; line-height: ${s(52)}px; color: var(--ink3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tfoot .ttimes .t0 { color: var(--ink2); }
+.tfoot .ttimes .t0:not(:empty) + .t1:not(:empty)::before { content: "/"; margin: 0 ${s(10)}px; color: var(--ink3); }
 .lyrics .tfoot { left: ${g.cover + g.side}px; right: ${g.side}px; }
 .view.tf .caption { display: none; }
-.view.tf.empty .why { bottom: ${s(150)}px; }
-/* the pictures above the footer: Rhythm, Spectrum and Boomy notes move up and their wheels take 520 px */
-.rhythm.tf .tempo, .boomy.tf .head { top: ${s(72)}px; }
-.rhythm.tf .wheel, .boomy.tf .wheel { left: ${s(1052)}px; top: ${s(48)}px; width: ${s(520)}px; height: ${s(520)}px; }
-.rhythm.tf .grid, .boomy.tf .grid { top: ${s(462)}px; }
-.mood.tf .feel { top: ${s(64)}px; }
+.view.tf.empty .why { bottom: ${s(126)}px; }
+/* the pictures above the footer: Rhythm and Boomy notes keep their tempo / note column and a 540 px wheel
+   (560 without the footer), the grid just above the footer's row */
+.rhythm.tf .tempo, .boomy.tf .head { top: ${s(92)}px; }
+.rhythm.tf .wheel, .boomy.tf .wheel { left: ${s(1042)}px; top: ${s(40)}px; width: ${s(540)}px; height: ${s(540)}px; }
+.rhythm.tf .grid, .boomy.tf .grid { top: ${s(468)}px; }
+.mood.tf .feel { top: ${s(72)}px; }
 .mood.tf .track { display: none; }
-.mood.tf .trace { top: ${s(64)}px; height: ${s(440)}px; }
-.lyrics.tf .lines { bottom: ${s(150)}px; }
-.sound.tf .row { bottom: ${s(160)}px; }
+.mood.tf .trace { top: ${s(64)}px; height: ${s(480)}px; }
+.lyrics.tf .lines { bottom: ${s(124)}px; }
+.sound.tf .row { top: ${s(80)}px; bottom: ${s(128)}px; }
+.sound.tf .kbps { margin-top: ${s(44)}px; }
 /* track landscape (SPEC-092 §5): left the range, the balance and the key, chord and tempo in fixed slots;
    right the picture (one canvas: the key strip, the chord strip, the cells, the loudness ribbon, the minutes) */
 .track_landscape .facts { position: absolute; left: ${s(96)}px; top: ${s(72)}px; width: ${s(780)}px; }
@@ -1405,7 +1412,7 @@ const PULSE_BASE = 0.02, PULSE_ENERGY = 0.04;   // the aura grows on a beat by 2
 const SETTLE_MS = 300;                            // and settles in 300 ms
 const BREATH_MS = 6000, BREATH = 0.02;            // without a beat: a slow breath, 6 s, ±2 %
 const AURA_HALF = 180;                            // the aura's 360 px slot, centred on the trace's end
-const TF_TRACE = { top: 64, height: 440 };          // the trace's slot above the track footer (CSS .mood.tf .trace)
+const TF_TRACE = { top: 64, height: 480 };          // the trace's slot above the track footer (CSS .mood.tf .trace)
 
 /** Boomy notes (SPEC-088 §3, Amendment 1): the bass note the room holds now, from the feed's bass
  * frames (lib/boomy.js LiveBoomy), and what has boomed in this track. Left the note now, how far it
