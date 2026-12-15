@@ -36,6 +36,8 @@ static_assert(bands::NUM_BANDS == 31 && bands::STEPS_PER_HOP * bands::NUM_ONSET_
               "the live type 1 frame holds 31 bands and 4 x 4 onsets (SPEC-084)");
 // The fine path's long FFT reuses this transform's buffer, window and esp-dsp's one twiddle table.
 static_assert(FFT_SIZE == bands::BASS_FFT, "the fine path's FFT is the same size");
+// The type 1 chroma's "no value" floor is a magnitude sum for this FFT size (chroma.h).
+static_assert(FFT_SIZE == bands::CHROMA_FFT, "the chroma floor is set for this FFT size");
 // Bins 0..HALF of the real input's spectrum.
 static constexpr size_t HALF = FFT_SIZE / 2;
 // One second of int16 samples: room for the worker to fall a few frames behind without a gap.
@@ -126,6 +128,8 @@ void AudioSpectrumComponent::setup() {
   bands::hann(this->onset_window_, bands::ONSET_FFT);
   this->onsets_ = std::make_unique<bands::OnsetDetector>((float) SAMPLE_RATE);
   this->band_map_ = std::make_unique<bands::BandMap>(FFT_SIZE, (float) SAMPLE_RATE);
+  if (this->live_enabled_)
+    this->chroma_map_ = std::make_unique<bands::ChromaMap>(FFT_SIZE, (float) SAMPLE_RATE);
   // Only thirds 0-9 of the fine path are read (combine_fine), so only they are mapped.
   if (this->fine_enabled_)
     this->fine_map_ = std::make_unique<bands::BandMap>(bands::BASS_FFT, (float) bands::BASS_RATE, bands::FINE_BANDS);
@@ -236,6 +240,15 @@ void AudioSpectrumComponent::process_frame_(int64_t grid) {
     return;
   }
 
+  // Chroma (SPEC-092 section 3a) reads the bins' magnitudes from the complex spectrum, so before
+  // the power pass below overwrites it in place (and the onsets reuse x). Counted with the bands.
+  float chroma[bands::NUM_CHROMA] = {};
+  if (this->chroma_map_ != nullptr) {
+    t = this->lap_(STAGE_FFT, t);
+    this->chroma_map_->accumulate(x, chroma);
+    t = this->lap_(STAGE_BANDS, t);
+  }
+
   // Power in place: power[k] lands at index k, which every later read (2k and up) is past.
   for (size_t k = 0; k <= HALF; k++) {
     x[k] = x[2 * k] * x[2 * k] + x[2 * k + 1] * x[2 * k + 1];
@@ -269,7 +282,7 @@ void AudioSpectrumComponent::process_frame_(int64_t grid) {
 
   // Type 1 leaves here, in the worker, before the Home Assistant path takes the frame (SPEC-084).
   if (this->live_enabled_)
-    this->send_live_type1_(grid, frame_ms, &block_flux[0][0]);
+    this->send_live_type1_(grid, frame_ms, &block_flux[0][0], chroma);
   t = this->lap_(STAGE_FRAMES, t);
   // Then the long FFT on every 4th grid step: types 2-4 never ahead of type 1 (SPEC-084). It counts
   // its own stages.
@@ -681,7 +694,8 @@ void AudioSpectrumComponent::update_live_() {
 }
 
 void AudioSpectrumComponent::send_live_type1_(int64_t grid, const double frame_ms[bands::NUM_BANDS],
-                                              const float onsets[bands::STEPS_PER_HOP * bands::NUM_ONSET_BANDS]) {
+                                              const float onsets[bands::STEPS_PER_HOP * bands::NUM_ONSET_BANDS],
+                                              const float chroma[bands::NUM_CHROMA]) {
   if (!this->live_ready_.load())
     return;
   float dbfs[bands::NUM_BANDS];
@@ -693,7 +707,7 @@ void AudioSpectrumComponent::send_live_type1_(int64_t grid, const double frame_m
   const uint32_t send_tsf = this->live_tsf_();
   // Every attempt takes a number, so the receiver sees a refused frame as a gap.
   const size_t len = bands::encode_live_type1(frame, this->live_seq_type1_++, bands::grid_steps(grid, (int64_t) HOP),
-                                              send_tsf, flags, dbfs, onsets);
+                                              send_tsf, flags, dbfs, onsets, chroma);
   this->live_send_(frame, len);
 }
 

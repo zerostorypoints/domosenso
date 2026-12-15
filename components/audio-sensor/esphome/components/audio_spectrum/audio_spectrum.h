@@ -4,6 +4,7 @@
 
 #include "bass_frame.h"
 #include "board_type.h"
+#include "chroma.h"
 #include "clock_fit.h"
 #include "decay_fit.h"
 #include "decay_frame.h"
@@ -111,7 +112,8 @@ class AudioSpectrumComponent : public Component {
   void publish_slow_(uint32_t elapsed_ms);
   void update_live_();
   void send_live_type1_(int64_t grid, const double frame_ms[bands::NUM_BANDS],
-                        const float onsets[bands::STEPS_PER_HOP * bands::NUM_ONSET_BANDS]);
+                        const float onsets[bands::STEPS_PER_HOP * bands::NUM_ONSET_BANDS],
+                        const float chroma[bands::NUM_CHROMA]);
   // The one place a live frame of any type leaves; false when ESP-NOW is not ready or
   // refused it.
   bool live_send_(const uint8_t *data, size_t len);
@@ -128,7 +130,7 @@ class AudioSpectrumComponent : public Component {
     STAGE_ENV,     // octave envelopes, the sink and the decay detector
     STAGE_LEV,     // levels (A, C, K)
     STAGE_FFT,     // main window (int16 to float), FFT, bit reversal, power
-    STAGE_BANDS,   // main band sums
+    STAGE_BANDS,   // main band sums and, when live, the chroma
     STAGE_FFT2,    // fine window from the ring, FFT, bit reversal
     STAGE_BANDS2,  // fine power, hum, fine band sums
     STAGE_ONS,     // onsets: 4 x FFT 512 and flux
@@ -176,6 +178,8 @@ class AudioSpectrumComponent : public Component {
 
   std::unique_ptr<ring_buffer::RingBuffer> ring_buffer_;
   std::unique_ptr<bands::BandMap> band_map_;
+  // Live only: the type 1 frame's 12 pitch classes (SPEC-092 section 3a).
+  std::unique_ptr<bands::ChromaMap> chroma_map_;
   TaskHandle_t worker_handle_{nullptr};
 
   // PSRAM, 16-byte aligned for esp-dsp's SIMD paths. Owned for the device's lifetime.
