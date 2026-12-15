@@ -1,6 +1,8 @@
 # live-sound upgrade notes
 
-## Unreleased: the track landscape and the harmony (SPEC-092)
+## 0.2.0 — the analysis: energy, boomy notes, room curve, before/after, track landscape and harmony
+
+### the track landscape and the harmony (SPEC-092)
 
 - **Additive, with `analysis`.** Rerun `sudo ANALYSIS=1 ./install.sh` in `services/live-sound/` on
   the screen host, then render: the package adds `sensor.live_sound_landscape` (its own `rest`
@@ -12,13 +14,13 @@
   SPEC-092 firmware). The relay passes both lengths unchanged; with an older board the landscape
   says `harmony: no_chroma` and nothing breaks.
 
-## Unreleased: room curve before and after (SPEC-091)
+### room curve before and after (SPEC-091)
 
 - **Additive, with `analysis`.** Rerun `sudo ANALYSIS=1 ./install.sh` on the screen host, then
   render: the package adds two `input_button`s, two `rest_command`s and two automations. Until the
   service is reinstalled, a press answers with a notification asking to reinstall it.
 
-## Unreleased: the room's bass curve between boards (SPEC-090)
+### the room's bass curve between boards (SPEC-090)
 
 - **Additive, with `analysis`.** Rerun `sudo ANALYSIS=1 ./install.sh` in `services/live-sound/` on
   the screen host (a running analysis restarts on the new code), then render: the package adds
@@ -27,7 +29,7 @@
   hand (a new one gets the line from the variable) and restart the service. A home with one board sees
   the state `one_board`.
 
-## Unreleased: the bass notes the room prolongs (SPEC-088)
+### the bass notes the room prolongs (SPEC-088)
 
 - **Additive, with `analysis`.** Rerun `sudo ANALYSIS=1 ./install.sh` in `services/live-sound/` on
   the screen host: the unit gains `StateDirectory=live-sound-analysis`, where the module keeps its
@@ -35,13 +37,13 @@
   adds `sensor.live_sound_boomy_notes`. It needs a board that sends type 2 (the PDM boards); without
   one its `state` attribute says `no_bass`.
 
-## Unreleased: the energy module (SPEC-086)
+### the energy module (SPEC-086)
 
 - **Additive, with `analysis`.** Rerun `sudo ANALYSIS=1 ./install.sh` in `services/live-sound/` on the
   screen host and restart `live-sound-analysis`, then render: the package adds
   `sensor.live_sound_energy`. Without the updated service the sensor stays unknown.
 
-## Unreleased: the analysis service, tempo and beat (SPEC-085)
+### the analysis service, tempo and beat (SPEC-085)
 
 - **Optional, additive.** Without the input `analysis` nothing changes. With it: rerun
   `sudo ANALYSIS=1 ./install.sh` on the screen host (installs `python3-numpy` and the

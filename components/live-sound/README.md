@@ -32,7 +32,7 @@ flowchart LR
       - {name: Sofa, mac: "aa:bb:cc:dd:ee:10"}
       - {name: Window, mac: "aa:bb:cc:dd:ee:11"}
   packages:
-    gateway: github://zerostorypoints/domosenso/components/live-sound/esphome/live-sound-gateway.yaml@live-sound/0.1.0
+    gateway: github://zerostorypoints/domosenso/components/live-sound/esphome/live-sound-gateway.yaml@live-sound/0.2.0
   api:
     encryption:
       key: !secret api_encryption_key

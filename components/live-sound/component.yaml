@@ -3,7 +3,7 @@
 # USB); a relay on the screen host passes the newest frame per board to the cards by WebSocket.
 # Home Assistant sees only the gateway's diagnostics; its own path stays the cards' fallback.
 id: live-sound
-version: 0.1.0
+version: 0.2.0
 summary: Every audio-sensor frame to the screens within milliseconds, by ESP-NOW, a USB gateway and a relay
 description_key: meta.description
 photo: null

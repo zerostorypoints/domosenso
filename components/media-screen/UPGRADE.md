@@ -2,7 +2,9 @@
 
 Newest first.
 
-## Unreleased: Track landscape and the track footer (SPEC-092)
+## 0.7.0 — the track landscape, the Spectrum curve, Room curve and Boomy notes
+
+### Track landscape and the track footer (SPEC-092)
 
 - **The footer changes the music views' layout for every home.** Rhythm, Boomy notes, Mood, Sound and
   Lyrics get a track footer (title, artist, progress bar) along their foot; their pictures move up and
@@ -15,7 +17,7 @@ Newest first.
   sends the player's volume to live-sound, and fingerprints in the Evening view (with the mood views on).
   Reload the screen after the deploy.
 
-## Unreleased: Room curve before and after (SPEC-091)
+### Room curve before and after (SPEC-091)
 
 - **Additive.** Needs live-sound with SPEC-091 (its `compare` attribute and the two
   `input_button`s); render again. With `room_curve_sensor` set, the settings page gains "Mark before",
@@ -23,7 +25,7 @@ Newest first.
   the two buttons (`room_curve_mark`, `room_curve_clear`) for Pocket. The Room curve view shows the
   comparison while the sensor carries one; nothing to set. Reload the screen after the deploy.
 
-## Unreleased: the Room curve view (SPEC-090)
+### the Room curve view (SPEC-090)
 
 - **Additive.** Set `room_curve_sensor: sensor.live_sound_room_curve` (live-sound's curves between
   boards, with its updated analysis service and two or more boards) and render: the deck gains the
@@ -32,7 +34,7 @@ Newest first.
   tile. Optional `room_curve_board` (a MAC) fixes the board shown. With `floorplan_area` set, the view
   adds the room-modes model's line and dashed curve. A statistic: shown with nothing playing too.
 
-## Unreleased: the Boomy notes view (SPEC-088)
+### the Boomy notes view (SPEC-088)
 
 - **Additive.** Set `boomy_sensor: sensor.live_sound_boomy_notes` (live-sound's ranking, with its
   updated analysis service) and render: the deck gains the **Boomy notes** view after Rhythm (or
