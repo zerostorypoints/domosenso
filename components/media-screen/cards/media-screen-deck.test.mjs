@@ -1562,3 +1562,21 @@ test("track footer: the music views show the playing track; track_footer false k
   assert.ok(q(el, ".sound .caption"), "the old caption");
   el.remove();
 });
+
+test("a view that throws in its frame does not stop the loop", () => {
+  const el = document.createElement("media-screen-deck");
+  let calls = 0;
+  const asked = [];
+  const raf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = (cb) => { asked.push(cb); return asked.length; };
+  const quiet = console.error; console.error = () => {};
+  try {
+    el._views = { boom: { frame() { calls += 1; throw new Error("boom"); } } };
+    el._current = "boom"; el._loop = true; el._last = 0;
+    el._frame(16);
+    assert.equal(calls, 1);
+    assert.equal(asked.length, 1, "the next frame is still asked for");
+    asked.shift()(32);
+    assert.equal(calls, 2);
+  } finally { globalThis.requestAnimationFrame = raf; console.error = quiet; el._loop = false; }
+});

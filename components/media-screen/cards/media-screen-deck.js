@@ -852,9 +852,14 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
   _frame(now) {
     if (!this._loop) return;
     const dt = Math.min(0.1, (now - this._last) / 1000); this._last = now;
-    const v = this._views?.[this._current];
-    if (v) { v.frame(dt); v.footerFrame?.(); }
+    // The next frame is asked for first: one view's error must not stop the screen for good.
     nextFrame((n) => this._frame(n));
+    const v = this._views?.[this._current];
+    try {
+      if (v) { v.frame(dt); v.footerFrame?.(); }
+    } catch (err) {
+      if (!this._frameErrorAt || now - this._frameErrorAt > 60000) { this._frameErrorAt = now; console.error("media-screen: frame", err); }
+    }
   }
 
   // Long-term statistics (hourly): the evenings and today's peak of the room level, this week's
