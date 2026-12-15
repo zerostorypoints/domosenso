@@ -396,8 +396,10 @@ Tests: a 1.9 s gap keeps the board, a 2 s silence moves it.
 
 ## Amendment 8 (2026-12-15): the track's loudness curve replaces the rhythm grid; title on top
 
-X
-`cards/lib/landscape.js` and `cards/lib/footer.js` are on its branch; nothing built yet.
+**Status:** the owner chose **A** (default) with **B** as an option (2026-12-15); built on SPEC-092's
+`landscape.js` and `footer.js` (merged from claude/track-landscape e190fc36): `lib/track-curve.js`,
+the card option `spectrum_curve: bars | line | none`; a screen without `landscape_sensor` keeps
+Amendment 7's grid.
 
 **Source:** the owner: "replace the BPM visualization with a curve of loudness over the track; I miss
 title, album, artist and progress on views like this one". On the sketches: "A and B from the first
