@@ -578,9 +578,9 @@ over the picture said E minor.
 - **Not changed:** the Evening view's fingerprints keep their own key, computed in Jinja from the
   summed chroma (Part B).
 
-## Amendment 2026-12-15: the Evening fingerprints' key, and the Evening as a mosaic (draft)
+## Amendment 2026-12-15: the Evening fingerprints' key, and the Evening as a mosaic
 
-Status: the key change is built; **the mosaic is a draft, waiting for the owner's choice of sketch.**
+Status: built. The owner chose **B, tiles as long as they played** (2026-12-15, typed in this session: "B: tiles by length"). As built, see the end of this amendment.
 
 **Key (built, owner's go-ahead).** The fingerprint's key follows the rule of the amendment above: the
 local key over the most music columns, a tie to the first. It is stored as `{tonic, mode, columns}`.
@@ -631,3 +631,27 @@ last tile, outlined in the ink.
   - B instead of A;
   - the evening's most frequent key as a third line on the left ("najczęściej a-moll");
   - whether the 2:1 tile should follow the landscape's aspect (904:600) instead.
+
+**As built (B):**
+- Tiles are as wide as they played, in rows of equal height, oldest top left (`lib/evening.js mosaicLayout`).
+- A row holds a fixed number of minutes at each step. Steps: 3 rows of 30 min, 4 of 45, 5 of 60, 6 of 80;
+  the next step is taken when the evening no longer fits.
+- A track that does not fit what is left of a row opens the next row. The row it leaves is closed and
+  justified to the 904 px slot, and stays where it is. Only the last, open row grows (at the step's
+  scale), so a new or growing track does not reflow the evening.
+- A long track is held to a third of a row (the untitled 54 min input). A short one keeps at least a
+  24 px tile.
+- Past the last step, the oldest tracks drop off the mosaic.
+- **A tile:**
+  - its fingerprint, in its key's three colours (2 px between the groups, bass at the foot), or in
+    its mood colour without a key;
+  - a track without a fingerprint is a faint tile in its mood colour, not removed;
+  - the playing track is outlined in the ink.
+  - No text on tiles. The left column is unchanged.
+- The mosaic replaces the bands once the evening has a fingerprint. A home without live-sound's
+  landscape keeps the bands, and the evening strip keeps plain bands.
+- Screenshots (fictional demo): `view-evening-mosaic.png` (12 tracks, 1 h 1 min) and
+  `view-evening-mosaic-long.png` (41 tracks, 3 h 40 min, the five-row step).
+  `view-evening-fingerprints.png` shows the bands it replaces.
+- Not done: the evening's true totals past 60 tracks (`total_minutes`, `total_tracks`) and the most
+  frequent key on the left; neither was chosen.

@@ -1215,15 +1215,26 @@ test("evening fingerprints: in the track's key colours by group when the key is 
   assert.equal(fingerprintColours({ minutes: 4, fingerprint: "short" }), null);
 });
 
-test("evening fingerprints: the view paints a canvas in each band that has one; the strip and the others stay plain", () => {
+test("evening mosaic (SPEC-092 Amendment, option B): with a fingerprint the view is a mosaic of tiles as long as they played; without, the bands; the strip stays plain", () => {
   const print = fp((col) => 50 + col);
   const view = new EveningView(moodDeck({ value: null }));
-  const bands = [{ minutes: 4, genres: ["jazz"], energy: 50, current: false, fingerprint: print, key: { tonic: 7, mode: "major", confidence: 0.3 } },
-    { minutes: 5, genres: ["house"], energy: 60, current: false }, { minutes: 3, genres: [], energy: null, current: true }];
-  view.update({ evening: { count: 3, minutes: 12, bands } });
-  const b = [...view.el.querySelectorAll(".bands b")];
-  assert.deepEqual(b.map((x) => !!x.querySelector("canvas")), [true, false, false]);
-  assert.ok(b[0].classList.contains("fp"));
+  const bands = [{ minutes: 4, genres: ["jazz"], energy: 50, current: false, fingerprint: print, key: { tonic: 7, mode: "major", columns: 30 } },
+    { minutes: 8, genres: ["house"], energy: 60, current: false }, { minutes: 3, genres: [], energy: null, current: true }];
+  view.update({ evening: { count: 3, minutes: 15, bands } });
+  assert.ok(view.el.classList.contains("mosaic"));
+  assert.equal(view.drawn.mode, "mosaic");
+  assert.deepEqual(view.drawn.tiles.map((t) => t.i), [0, 1, 2], "every track a tile, oldest first");
+  assert.ok(view.drawn.tiles[1].w > view.drawn.tiles[0].w * 1.8, "8 min about twice as wide as 4");
+  assert.equal(view.el.querySelector(".bands").children.length, 0, "the bands are not drawn");
+  // nothing new, nothing drawn again
+  const drawn = view.drawn;
+  view.update({ evening: { count: 3, minutes: 15, bands } });
+  assert.equal(view.drawn, drawn);
+  // an evening without fingerprints (no landscape): the bands, as before
+  const plain = new EveningView(moodDeck({ value: null }));
+  plain.update({ evening: { count: 2, minutes: 9, bands: bands.slice(1) } });
+  assert.ok(!plain.el.classList.contains("mosaic"));
+  assert.equal(plain.el.querySelectorAll(".bands b").length, 2);
   const strip = document.createElement("div");
   drawBands(strip, bands, 1920);
   assert.equal(strip.querySelector("canvas"), null, "the evening strip keeps plain bands");

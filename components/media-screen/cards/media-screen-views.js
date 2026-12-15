@@ -21,7 +21,7 @@ import { SLOT, traceLayout, tracePath, auraCentre, clock } from "./lib/trace.js"
 import { SpectrumRing, SpectrumBars, QuietWatch, spectrumBoard, freePhase, wheelMap, radarFade, barTurn, barAlpha, grain, BarPaint, barPaintMap, PAINT_SUB, PAINT_RAD, FREE_TURN_MS, BANDS, SECTORS, groupOf } from "./lib/spectrum.js";
 import { COLS, FULL_DB, NOTES, NOTE_LO, ROWS, midiName, noteLabel, spokes } from "./lib/boomy.js";
 import { axis, curveRuns, easeCurve, modelFit, trustShare, compareHeadline, EASE_S } from "./lib/room-curve.js";
-import { bandWidths, fingerprintLevels, FP_COLS, FP_ROWS, FP_GROUPS } from "./lib/evening.js";
+import { bandWidths, fingerprintLevels, mosaicLayout, FP_COLS, FP_ROWS, FP_GROUPS } from "./lib/evening.js";
 import { footerModel, trackLine, fillTrackLine, progressBar, fillProgress, positionAt, clockOf } from "./lib/footer.js";
 import { bandLanes, curveBars } from "./lib/track-curve.js";
 import { keyRuns, nowFacts, timeAxis, trackStart, trackTop, levelOf, trackRange, balance, isMusic, cellAt, trackKey, columnKey, realLoudness } from "./lib/landscape.js";
@@ -349,6 +349,9 @@ export function viewStyle(g) {
 .evening .count { font-size: ${s(60)}px; color: var(--ink2); margin-top: ${s(40)}px; }
 .evening .bands { position: absolute; left: ${s(1032)}px; top: ${s(80)}px; width: ${s(560)}px; height: ${s(560)}px; --cur-w: ${s(4)}px;
   background: color-mix(in srgb, var(--ink3) 12%, transparent); }
+.evening .mosaic { position: absolute; left: ${s(936)}px; top: ${s(60)}px; width: ${s(904)}px; height: ${s(600)}px; display: none; }
+.evening.mosaic .mosaic { display: block; }
+.evening.mosaic .bands { display: none; }
 .evening.empty .tally > :not(.why) { opacity: 0.15; }
 .evening.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
 .bands { display: flex; overflow: hidden; }
@@ -1904,10 +1907,43 @@ export function fingerprintColours(band) {
 export class EveningView extends View {
   constructor(deck) {
     super(deck, "evening");
-    this.el.innerHTML = `<div class="tally live"><div class="time">–</div><div class="count"></div></div><div class="bands"></div>`;
+    this.el.innerHTML = `<div class="tally live"><div class="time">–</div><div class="count"></div></div><div class="bands"></div><canvas class="mosaic"></canvas>`;
     this.$ = (q) => this.el.querySelector(q);
+    this.drawn = { mode: "bands", tiles: [], step: null };
   }
   whyHolder() { return this.$(".tally"); }
+  /** SPEC-092 Amendment "the Evening as a mosaic" (option B): with fingerprints, each track a tile as wide as
+   * it played (lib/evening.js mosaicLayout) in the picture slot, painted with its fingerprint in its key's
+   * colours (the groups 2 px apart, bass at the foot); a track without one in its mood colour, faint; the
+   * playing one outlined in the ink. Drawn again only when the bands or the size change. */
+  drawMosaic(bands) {
+    const cv = this.$(".mosaic"), s = this.s, W = s(904), H = s(600);
+    const key = JSON.stringify([W, H, bands]);
+    if (this.mosaicKey === key) return;
+    this.mosaicKey = key;
+    if (cv.width !== W) cv.width = W; if (cv.height !== H) cv.height = H;
+    const lay = mosaicLayout(bands.map((b) => b.minutes), { width: 904, height: 600, gap: 8 });
+    this.drawn = { mode: "mosaic", step: lay.step, from: lay.from, tiles: lay.tiles };
+    const x = cv.getContext?.("2d"); if (!x) return;
+    x.clearRect(0, 0, W, H);
+    const cs = getComputedStyle(this.el), ink = cs.getPropertyValue("--ink").trim() || "#f2efe9";
+    const gapOf = (row) => (FP_GROUPS[row] === "treble" ? 2 : FP_GROUPS[row] === "middle" ? 1 : 0) * s(2);
+    for (const t of lay.tiles) {
+      const b = bands[t.i], X = s(t.x), Y = s(t.y), w = s(t.w), h = s(t.h), c = fingerprintColours(b);
+      x.globalAlpha = 1;
+      if (!c) { x.globalAlpha = 0.35; x.fillStyle = bandColour(b); x.fillRect(X, Y, w, h); x.globalAlpha = 1; }
+      else {
+        const inner = h - 2 * s(2);
+        for (let col = 0; col < FP_COLS; col++) for (let row = 0; row < FP_ROWS; row++) {
+          const v = c[col * FP_ROWS + row]; if (!v) continue;
+          const x0 = X + Math.round((col * w) / FP_COLS), x1 = X + Math.round(((col + 1) * w) / FP_COLS);
+          const y1 = Y + h - Math.round((row * inner) / FP_ROWS) - gapOf(row), y0 = Y + h - Math.round(((row + 1) * inner) / FP_ROWS) - gapOf(row);
+          x.fillStyle = v; x.fillRect(x0, y0, x1 - x0, y1 - y0);
+        }
+      }
+      if (b.current) { const lw = s(3); x.strokeStyle = ink; x.lineWidth = lw; x.strokeRect(X + lw / 2, Y + lw / 2, w - lw, h - lw); }
+    }
+  }
   update(d) {
     this.el.setAttribute("aria-label", this.t("card.views.evening.name"));
     const e = d?.evening ?? { count: 0, minutes: 0, bands: [] };
@@ -1919,7 +1955,11 @@ export class EveningView extends View {
     const form = new Intl.PluralRules(language(this.deck._hass)).select(e.count);
     const count = e.count ? this.t(`card.views.evening.tracks.${form}`, { count: fmt(e.count) }) : "";
     if (this.$(".count").textContent !== count) this.$(".count").textContent = count;
-    drawBands(this.$(".bands"), e.bands, this.s(560), { fingerprints: true });
+    // the mosaic once the evening has a fingerprint (a home with live-sound's landscape); the bands before
+    const mosaic = (e.bands ?? []).some((b) => b.fingerprint);
+    this.el.classList.toggle("mosaic", mosaic);
+    if (mosaic) this.drawMosaic(e.bands);
+    else { this.drawn = { mode: "bands", tiles: [], step: null }; this.mosaicKey = null; drawBands(this.$(".bands"), e.bands, this.s(560), { fingerprints: true }); }
   }
 }
 

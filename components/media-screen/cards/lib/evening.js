@@ -96,3 +96,58 @@ export function fingerprintLevels(b64) {
   const top = lit[lo] + (lit[Math.ceil(r)] - lit[lo]) * (r - lo);
   return Array.from(bytes, (v) => (v > 0 ? Math.min(1, Math.max(0, (v - (top - 60)) / 60)) : -1));
 }
+
+// SPEC-092 Amendment "the Evening as a mosaic" (the owner's option B): each track a tile as wide as it
+// played, in rows of equal height filled oldest first. A row holds a fixed number of minutes at each
+// step, so a row once closed (justified to the slot) never moves; only the last, open row grows. An
+// evening longer than a step's rows takes the next step; past the last step the oldest drop off.
+export const MOSAIC_STEPS = Object.freeze([
+  Object.freeze({ rows: 3, perRow: 30 }), Object.freeze({ rows: 4, perRow: 45 }),
+  Object.freeze({ rows: 5, perRow: 60 }), Object.freeze({ rows: 6, perRow: 80 }),
+]);
+const MOSAIC_MIN_W = 24;        // px: a short track stays a readable tile
+const MOSAIC_LONG = 1 / 3;      // a long track (an untitled input, 54 min) is held to a third of a row
+
+function packMosaic(minutes, from, step, width, gap) {
+  const perPx = step.perRow / width;
+  const lo = (MOSAIC_MIN_W + gap) * perPx, hi = step.perRow * MOSAIC_LONG;
+  const rows = [[]];
+  let used = 0;
+  for (let i = from; i < minutes.length; i++) {
+    const m = Math.min(hi, Math.max(lo, Number(minutes[i]) || 0));
+    if (used > 0 && used + m > step.perRow + 1e-9) { rows.push([]); used = 0; }
+    rows[rows.length - 1].push({ i, m });
+    used += m;
+  }
+  return rows;
+}
+
+/** The mosaic's tiles: {step, from (the oldest track drawn), tiles: [{i, x, y, w, h}]} in px of a
+ * width × height slot, gap px apart. */
+export function mosaicLayout(minutes, { width, height, gap = 8 }) {
+  const list = Array.isArray(minutes) ? minutes : [];
+  let step = MOSAIC_STEPS[MOSAIC_STEPS.length - 1], from = 0, rows = null;
+  for (const s of MOSAIC_STEPS) {
+    const r = packMosaic(list, 0, s, width, gap);
+    if (r.length <= s.rows) { step = s; rows = r; break; }
+  }
+  if (!rows) {
+    // the last step full: the oldest drop off until the rest fits
+    for (from = 1; from < list.length; from++) { rows = packMosaic(list, from, step, width, gap); if (rows.length <= step.rows) break; }
+    if (!rows || rows.length > step.rows) rows = packMosaic(list, list.length - 1, step, width, gap);
+  }
+  if (!list.length) return { step: MOSAIC_STEPS[0], from: 0, tiles: [] };
+  const h = (height - (step.rows - 1) * gap) / step.rows, pxPerMin = width / step.perRow, tiles = [];
+  rows.forEach((row, r) => {
+    const closed = r < rows.length - 1;
+    const free = width - (row.length - 1) * gap, sum = row.reduce((a, t) => a + t.m, 0);
+    let x = 0;
+    row.forEach((t, k) => {
+      // a closed row justified to the slot (its last tile takes the rounding); the open row at the step's scale
+      const w = closed ? (k === row.length - 1 ? width - x : Math.round((free * t.m) / sum)) : Math.max(1, Math.round(t.m * pxPerMin - gap));
+      tiles.push({ i: t.i, x, y: Math.round(r * (h + gap)), w, h: Math.round(h) });
+      x += w + gap;
+    });
+  });
+  return { step, from: rows[0]?.[0]?.i ?? from, tiles };
+}
