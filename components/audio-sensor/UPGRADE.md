@@ -2,6 +2,14 @@
 
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 
+## Unreleased: the Wi-Fi outage record
+
+New firmware; a board needs a flash. Three new diagnostic entities, nothing to set: **Wi-Fi last
+outage** (text), **Wi-Fi disconnects** and **Wi-Fi restarts offline**. A board that loses its
+access point and never finds it again is restarted by `reboot_timeout` (15 min) and used to forget
+why; the record lives in RTC memory a software restart keeps and is published once the board is
+back. A power-on or a brownout starts it over.
+
 ## Unreleased: chroma in live type 1
 
 New firmware (SPEC-092 §3a); a board needs a flash. Nothing else changes for a home.

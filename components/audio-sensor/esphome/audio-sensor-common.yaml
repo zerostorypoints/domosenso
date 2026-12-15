@@ -229,6 +229,17 @@ script:
           id: spectrum_rate
           option: normal
 
+# Why the board lost Wi-Fi: each outage's disconnect reasons, scans and how it ended, kept over the
+# restart that reboot_timeout makes when the access point never comes back, and published once the
+# board is back (Wi-Fi last outage); the counters run since power-on.
+wifi_outage:
+  last_outage:
+    name: Wi-Fi last outage
+  disconnects:
+    name: Wi-Fi disconnects
+  restarts:
+    name: Wi-Fi restarts offline
+
 text_sensor:
   - platform: wifi_info
     bssid:
