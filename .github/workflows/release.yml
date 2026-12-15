@@ -5,9 +5,12 @@ name: Release
 # then `tools/publish_release.py` for every tag pushed on one branch, and one pull request for the
 # website's texts.
 #
-# release.py runs its full local gate here (check-all), not --skip-checks: reading main's required
-# checks needs the Administration permission, which the workflow's token cannot have. It waits for
-# "Framework website" (the other required check) to pass on the commit first.
+# release.py takes the commit's own CI result as the gate (--skip-checks): main's required checks,
+# named below with their GitHub App, each completed and successful on the commit or on the merged
+# pull request's last commit with the same tree. Reading the list from main's protection needs the
+# Administration permission, which the workflow's token cannot have, so the list is given here and
+# REQUIRED_CHECKS must follow main's protection. Without that evidence (a commit pushed to main
+# with no tested pull request) it runs the full local gate (check-all) instead.
 on:
   workflow_run:
     workflows: [Framework website]
@@ -21,6 +24,7 @@ permissions:
   contents: write
   pull-requests: write
   actions: write
+  checks: read
 concurrency:
   group: release
   cancel-in-progress: false
@@ -38,6 +42,8 @@ jobs:
       GH_REPO: ${{ github.repository }}
       SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
       ONLY: ${{ github.event.inputs.component }}
+      # main's required checks as NAME=APP_ID (15368 is GitHub Actions).
+      REQUIRED_CHECKS: framework=15368 website=15368
     # Scratch files go to $RUNNER_TEMP: release.py refuses a checkout with untracked files.
     steps:
       - uses: actions/checkout@v4
@@ -94,8 +100,14 @@ jobs:
           while read -r id version; do
             tag="$id/$version"
             git checkout -q --detach "$SHA"
-            # The full gate (check-all), the UPGRADE.md entry and an unused tag; never moves a tag.
-            if ! uv run tools/release.py "$id"; then echo "::error::release.py refused $tag"; status=1; continue; fi
+            # The commit's CI result, the UPGRADE.md entry and an unused tag; never moves a tag.
+            required=""
+            for check in $REQUIRED_CHECKS; do required="$required --required-check $check"; done
+            if ! uv run tools/release.py "$id" --skip-checks $required; then
+              echo "::notice::no CI evidence for $tag: running the full gate"
+              git fetch origin main
+              if ! uv run tools/release.py "$id"; then echo "::error::release.py refused $tag"; status=1; continue; fi
+            fi
             if ! git push origin "refs/tags/$tag"; then echo "::error::push of $tag failed (on the remote already?)"; status=1; continue; fi
             echo "$id $version" >> "$RUNNER_TEMP/pushed.txt"
           done < "$RUNNER_TEMP/untagged.txt"
