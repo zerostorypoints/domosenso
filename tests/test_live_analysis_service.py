@@ -109,7 +109,61 @@ def slots_message(f):
 
 def test_analysis_results_include_energy():
     results = Analysis().results()
-    assert set(results) == {"tempo", "energy", "boomy", "room_curve"}
+    assert set(results) == {"tempo", "energy", "boomy", "room_curve", "landscape"}
     assert results["boomy"]["state"] == "none"
     assert results["room_curve"]["state"] == "none"
     assert "age_ms" in results["energy"]
+    land = results["landscape"]
+    assert land["columns"] == 0 and land["harmony"] == "ok" and land["column_s"] == 4
+    assert len(land["bands_hz"]) == 24 and land["age_ms"] is None
+
+
+@arun
+async def test_room_curve_mark_and_clear_over_http():
+    """SPEC-091: Home Assistant's rest_command marks "before" and ends the comparison with a GET."""
+    import urllib.error
+    analysis = Analysis()
+    srv = await serve_results("127.0.0.1", 0, analysis)
+    port = srv.sockets[0].getsockname()[1]
+    loop = asyncio.get_running_loop()
+
+    def get(path):
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+    try:
+        assert await loop.run_in_executor(None, get, "/room_curve/mark") == (409, {"ok": False, "result": "too_early"})
+        assert await loop.run_in_executor(None, get, "/room_curve/clear") == (200, {"ok": True, "result": "cleared"})
+    finally:
+        srv.close()
+        await srv.wait_closed()
+
+
+@arun
+async def test_landscape_volume_over_http():
+    """SPEC-092 §2: Home Assistant reports the player's volume with a GET; a bad level is refused."""
+    import urllib.error
+    analysis = Analysis()
+    srv = await serve_results("127.0.0.1", 0, analysis)
+    port = srv.sockets[0].getsockname()[1]
+    loop = asyncio.get_running_loop()
+
+    def get(path):
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+    try:
+        assert await loop.run_in_executor(None, get, "/landscape/volume?level=0.35") == (200, {"ok": True, "result": "measuring"})
+        assert analysis.landscape.level == 0.35
+        for bad in ("?level=1.5", "?level=abc", "", "?level=-1.0"):
+            status, body = await loop.run_in_executor(None, get, "/landscape/volume" + bad)
+            assert status == 400 and body["ok"] is False, bad
+        status, body = await loop.run_in_executor(None, get, "/analysis")
+        assert status == 200 and body["landscape"]["volume_level"] == 0.35
+    finally:
+        srv.close()
+        await srv.wait_closed()

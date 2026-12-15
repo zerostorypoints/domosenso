@@ -1011,7 +1011,14 @@
           "wind": "Wind"
         },
         "sound": "Sound map",
-        "left_out": "Left out of the map"
+        "left_out": "Left out of the map",
+        "room_curve": {
+          "title": "Room curve: before and after",
+          "help": "Mark, then change the room. Do not move the reference board.",
+          "mark": "Mark before",
+          "clear": "End comparison",
+          "confirm_clear": "Tap again to end"
+        }
       },
       "lyrics": {
         "looking": "Looking for the lyrics…",

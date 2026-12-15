@@ -626,7 +626,7 @@ def test_room_curve_view_only_with_room_curve_sensor(tmp_path):
     assert "initial" not in pkg["input_boolean"]["media_screen_view_room_curve"], "starts off, as Boomy notes"
     content = next(s for s in _sensors(pkg) if s["unique_id"] == "media_screen_screen_content")
     assert "room_curve" in content["attributes"]["views"]
-    settings = [c["entity"] for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
+    settings = [c.get("entity", "") for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
     switches = [e for e in settings if e.startswith("input_boolean.media_screen_view_")]
     assert switches.index("input_boolean.media_screen_view_room_curve") == switches.index("input_boolean.media_screen_view_boomy") + 1
     card = files["dashboard.en.yaml"]["views"][0]["cards"][0]
@@ -635,3 +635,147 @@ def test_room_curve_view_only_with_room_curve_sensor(tmp_path):
     # without Boomy notes or the live feed: where Boomy notes would be, after Sound
     alone = _package(render(tmp_path / "c", {"media_player": "media_player.x", "room_curve_sensor": "sensor.r"}))
     assert alone["input_select"]["media_screen_view"]["options"][:5] == ["Now playing", "Lyrics", "Room", "Sound", "Room curve"]
+
+
+# --- SPEC-091: the Room curve's before and after -----------------------------------------------------
+
+def test_room_curve_compare_buttons_only_with_room_curve_sensor(tmp_path):
+    """SPEC-091: Mark before and End comparison, with the help line, after the view switches; the ids for Pocket."""
+    plain = render(tmp_path / "a", {"media_player": "media_player.x"})
+    assert "input_button" not in str(plain["media-screen-settings.en.yaml"])
+    listening = next(s for s in _sensors(_package(plain)) if s["unique_id"] == "media_screen_listening")
+    assert "room_curve_mark" not in listening["attributes"]
+    files = render(tmp_path / "b", {"media_player": "media_player.x", "room_curve_sensor": "sensor.live_sound_room_curve"})
+    cards = files["media-screen-settings.en.yaml"]["views"][0]["cards"]
+    at = [c.get("entity") for c in cards].index("input_boolean.media_screen_view_room_curve")
+    help_, mark, clear = (c for c in cards if c["type"] in ("markdown", "button"))
+    assert cards.index(help_) > at
+    assert help_["content"] == "Mark, then change the room. Do not move the reference board."
+    assert (mark["name"], mark["entity"]) == ("Mark before", "input_button.live_sound_room_curve_mark")
+    assert (clear["name"], clear["entity"]) == ("End comparison", "input_button.live_sound_room_curve_clear")
+    for card in (mark, clear):
+        assert card["tap_action"] == {"action": "perform-action", "perform_action": "input_button.press", "target": {"entity_id": card["entity"]}}
+    pl = [c for c in files["media-screen-settings.pl.yaml"]["views"][0]["cards"] if c["type"] == "button"]
+    assert [c["name"] for c in pl] == ["Zaznacz przed", "Zakończ porównanie"]
+    listening = next(s for s in _sensors(_package(files)) if s["unique_id"] == "media_screen_listening")
+    assert listening["attributes"]["room_curve_mark"] == "input_button.live_sound_room_curve_mark"
+    assert listening["attributes"]["room_curve_clear"] == "input_button.live_sound_room_curve_clear"
+
+
+# --- SPEC-092: the Track landscape, the track footer, the volume automation and the fingerprints ---------
+
+import base64  # noqa: E402
+
+import test_notices_hub as hub  # noqa: E402
+
+LANDSCAPE = "sensor.live_sound_landscape"
+
+
+def test_track_landscape_view_only_with_landscape_sensor(tmp_path):
+    """SPEC-092 §5: the option after Rhythm and Spectrum (or Sound), before Boomy notes; switch, settings tile, the deck's key."""
+    plain = render(tmp_path / "a", {"media_player": "media_player.x"})
+    pkg = _package(plain)
+    assert "Track landscape" not in pkg["input_select"]["media_screen_view"]["options"]
+    assert "media_screen_view_track_landscape" not in pkg["input_boolean"]
+    assert "landscape_sensor" not in plain["dashboard.en.yaml"]["views"][0]["cards"][0]
+    assert not any(a.get("id") == "media_screen_landscape_volume" for a in pkg.get("automation", []))
+    files = render(tmp_path / "b", {**FULL, "boomy_sensor": "sensor.b", "landscape_sensor": LANDSCAPE})
+    pkg = _package(files)
+    assert pkg["input_select"]["media_screen_view"]["options"] == MOOD_ORDER[:6] + ["Track landscape", "Boomy notes"] + MOOD_ORDER[6:]
+    assert pkg["input_boolean"]["media_screen_view_track_landscape"]["name"] == "Media screen track landscape"
+    content = next(s for s in _sensors(pkg) if s["unique_id"] == "media_screen_screen_content")
+    assert "track_landscape" in content["attributes"]["views"]
+    settings = [c.get("entity", "") for c in files["media-screen-settings.en.yaml"]["views"][0]["cards"]]
+    switches = [e for e in settings if e.startswith("input_boolean.media_screen_view_")]
+    assert switches.index("input_boolean.media_screen_view_track_landscape") == switches.index("input_boolean.media_screen_view_spectrum") + 1
+    assert files["dashboard.en.yaml"]["views"][0]["cards"][0]["landscape_sensor"] == LANDSCAPE
+    alone = _package(render(tmp_path / "c", {"media_player": "media_player.x", "landscape_sensor": LANDSCAPE}))
+    assert alone["input_select"]["media_screen_view"]["options"][:5] == ["Now playing", "Lyrics", "Room", "Sound", "Track landscape"]
+
+
+def test_track_footer_reaches_the_card_only_when_false(tmp_path):
+    card = lambda files: files["dashboard.en.yaml"]["views"][0]["cards"][0]  # noqa: E731
+    assert "track_footer" not in card(render(tmp_path / "a", {"media_player": "media_player.x"}))
+    assert "track_footer" not in card(render(tmp_path / "b", {"media_player": "media_player.x", "track_footer": True}))
+    assert card(render(tmp_path / "c", {"media_player": "media_player.x", "track_footer": False}))["track_footer"] is False
+
+
+def test_volume_automation_with_landscape_sensor_beside_the_genre_lookup(tmp_path):
+    """SPEC-092 §2: a volume change goes to live-sound's rest_command with the level; one automation list with the genre lookup."""
+    for name, extra in [("a", {}), ("b", {"genre_lookup": "musicbrainz"})]:
+        out = tmp_path / name / "out"
+        dr.render_component(COMP, {"media_player": "media_player.x", "landscape_sensor": LANDSCAPE, **extra}, out)
+        text = (out / "package.yaml").read_text(encoding="utf-8")
+        assert text.count("\nautomation:") == 1, "one automation key"
+        autos = yaml.safe_load(text)["automation"]
+        ids = [a["id"] for a in autos]
+        assert "media_screen_landscape_volume" in ids
+        assert ("media_screen_genre_lookup" in ids) == bool(extra)
+        a = next(a for a in autos if a["id"] == "media_screen_landscape_volume")
+        assert a["triggers"] == [{"trigger": "state", "entity_id": "media_player.x", "attribute": "volume_level"}]
+        assert a["actions"][0]["action"] == "rest_command.live_sound_landscape_volume"
+        assert a["actions"][0]["data"] == {"level": "{{ trigger.to_state.attributes.volume_level }}"}
+
+
+def _with_base64(monkeypatch):
+    """Home Assistant's base64_decode (encoding None: bytes), added to the notices hub's harness."""
+    made = hub.environment
+
+    def environment(*args, **kwargs):
+        env, glob = made(*args, **kwargs)
+        env.filters["base64_decode"] = lambda v, encoding="utf-8": base64.b64decode(v) if encoding is None else base64.b64decode(v).decode(encoding)
+        return env, glob
+    monkeypatch.setattr(hub, "environment", environment)
+
+
+KK_D_MINOR = "LBfBLUBLBXLB"          # live-sound's chroma chars of a D minor scale (harmony.key_of over 60 of them: D minor, 0.381)
+
+
+def _landscape_world(start, n=60, music=lambda i: 1.0, chroma=KK_D_MINOR, cell=lambda i, b: 100 + i):
+    until = start + timedelta(seconds=4 * n - 2)      # column i ends at until - (n-1-i)·4 s
+    cells = bytes(cell(i, b) for i in range(n) for b in range(24))
+    attrs = {"board": None, "column_s": 4, "bands_hz": [22.4] * 24, "until": until.isoformat(), "columns": n,
+             "cells": base64.b64encode(cells).decode(), "music": [music(i) for i in range(n)], "chroma": chroma * n}
+    return ("%d" % n, attrs)
+
+
+def test_evening_fingerprint_and_key_at_the_track_close(tmp_path, monkeypatch):
+    """SPEC-092 §7: 16 columns x 8 bands of the track's music columns as 172 base64 characters, and the
+    track's key by the analysis' rule; a track under 30 s of music keeps neither."""
+    _with_base64(monkeypatch)
+    s = _evening(tmp_path, landscape_sensor=LANDSCAPE)
+    start = _at(14, 20, 0)
+    world = {**_world(), LANDSCAPE: _landscape_world(start)}
+    this = _step(s, entity(), start, world, trigger="change")
+    for m in (1, 2, 3, 4):
+        this = _step(s, this, _at(14, 20, m), world)
+    this = _step(s, this, _at(14, 20, 4), {**world, PLAYER: ("playing", {"media_title": "Next", "media_artist": "Artist", "media_album_name": "Album"})}, trigger="change")
+    track = this.attributes["tracks"][0]
+    assert len(track["fingerprint"]) == 172
+    raw = base64.b64decode(track["fingerprint"])
+    assert len(raw) == 128
+    # 60 music columns in 16 slices (3 or 4 each), each row the mean of its cells (100 + column)
+    assert raw[0] == round(sum(100 + i for i in range(3)) / 3) and raw[7] == raw[0], "slice 0: columns 0-2, every row"
+    assert raw[15 * 8] == round(sum(100 + i for i in range(56, 60)) / 4), "slice 15: columns 56-59"
+    assert track["key"]["tonic"] == 2 and track["key"]["mode"] == "minor" and track["key"]["confidence"] == 0.381, "harmony.key_of on the same chroma: D minor, 0.381"
+    # only the columns after the track's start count: a landscape that began 40 s earlier gives the same print
+    early = {**world, LANDSCAPE: _landscape_world(start - timedelta(seconds=40), n=70, cell=lambda i, b: 100 + max(0, i - 10))}
+    this2 = _step(s, entity(), start, early, trigger="change")
+    for m in (1, 2, 3, 4):
+        this2 = _step(s, this2, _at(14, 20, m), early)
+    this2 = _step(s, this2, _at(14, 20, 4), {**early, PLAYER: ("idle", {})}, trigger="change")
+    assert this2.attributes["tracks"][0]["fingerprint"] == track["fingerprint"]
+    # under 30 s of music (7 columns): no fingerprint, no key
+    quiet = {**world, LANDSCAPE: _landscape_world(start, music=lambda i: 1.0 if i < 7 else 0.2)}
+    this3 = _step(s, entity(), start, quiet, trigger="change")
+    this3 = _step(s, this3, _at(14, 20, 2), quiet)
+    this3 = _step(s, this3, _at(14, 20, 2), {**quiet, PLAYER: ("idle", {})}, trigger="change")
+    assert this3.attributes["tracks"][0]["fingerprint"] is None and this3.attributes["tracks"][0]["key"] is None
+
+
+def test_evening_without_landscape_rows_are_unchanged(tmp_path):
+    s = _evening(tmp_path)
+    this = _step(s, entity(), _at(14, 20, 0), _world(), trigger="change")
+    this = _step(s, this, _at(14, 20, 2), _world())
+    this = _step(s, this, _at(14, 20, 2), _world(state="idle"), trigger="change")
+    assert set(this.attributes["tracks"][0]) == {"start", "minutes", "genres", "energy"}

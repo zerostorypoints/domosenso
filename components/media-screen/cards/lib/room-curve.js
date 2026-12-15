@@ -6,6 +6,11 @@
 // reference (a MAC), horizon "now" | "long", notes [39 Hz], needed_minutes, minutes, boards [{mac,
 // name?, db[39], coherence[39], delay_ms, ready, minutes, peak {note, hz, db} | null}]. The reference
 // is not in boards: every curve is relative to it.
+//
+// SPEC-091 adds `compare`, null without a mark: {since, state "listening" | "ready", before_minutes,
+// after_minutes, needed_minutes, spread_before, spread_after (dB | null), boards [{mac, ready, before {db[39],
+// coherence[39]}, after {db[39], coherence[39]}, changed [{note, hz, db}]}]}: the curves frozen at
+// "Mark before" and the ones measured since, per board.
 
 export const NOTE_LO = 21;              // A0
 export const NOTES = 39;                // A0 … B3
@@ -15,6 +20,7 @@ export const FAINT = 0.3;               // γ² from here to TRUST: drawn faint;
 export const FITS_DB = 3;               // the model's RMS difference: fits within 3 dB …
 export const ROUGHLY_DB = 6;            // … roughly within 6 dB, above that it does not fit
 export const EASE_S = 0.6;              // a new reading eases in over about this long
+export const CLEAR_DB = 0.5;            // SPEC-091: a spread change under this is "no clear change"
 
 const STATES = ["none", "one_board", "listening", "ready"];
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -36,7 +42,39 @@ export function roomCurveData(stateObj) {
     state, reference: normMac(a.reference), horizon: a.horizon === "long" ? "long" : "now",
     notes: Array.isArray(a.notes) && a.notes.length === NOTES ? a.notes.map(num) : notesHz(),
     needed: num(a.needed_minutes) ?? 10, minutes: num(a.minutes) ?? num(Number(stateObj.state)) ?? 0, boards,
+    compare: compareData(a.compare),
   };
+}
+
+const curvePair = (c) => ({ db: list39(c?.db), coherence: list39(c?.coherence) });
+
+/** SPEC-091: the sensor's `compare` as the view reads it; null without a mark or with an unknown state. */
+export function compareData(c) {
+  if (!c || typeof c !== "object" || !["listening", "ready"].includes(c.state)) return null;
+  return {
+    since: c.since ? String(c.since) : null, state: c.state,
+    beforeMinutes: num(c.before_minutes) ?? 0, afterMinutes: num(c.after_minutes) ?? 0, needed: num(c.needed_minutes) ?? 10,
+    spreadBefore: num(c.spread_before), spreadAfter: num(c.spread_after),
+    boards: (Array.isArray(c.boards) ? c.boards : []).filter((b) => b && b.mac).map((b) => ({
+      // a board's own `ready` (the analysis sends it; absent: ready): an unready after is not drawn
+      mac: normMac(b.mac), ready: b.ready !== false, before: curvePair(b.before), after: curvePair(b.after),
+      changed: (Array.isArray(b.changed) ? b.changed : []).filter((n) => n && num(n.db) !== null)
+        .map((n) => ({ note: String(n.note ?? ""), hz: num(n.hz), db: n.db })).slice(0, 5),
+    })),
+  };
+}
+
+/**
+ * SPEC-091's headline: the change in spread (after − before, dB) and its class: "more_even" (negative),
+ * "less_even" (positive), "no_change" (|change| < 0.5 dB) or "no_notes" (either spread unknown).
+ */
+export function compareHeadline(compare) {
+  const b = compare?.spreadBefore, a = compare?.spreadAfter;
+  if (b === null || b === undefined || a === null || a === undefined) return { cls: "no_notes", delta: null };
+  // to the tenth the view shows, so a "−0.5 dB" on the screen is never called "no clear change"
+  const delta = Math.round((a - b) * 10) / 10;
+  if (Math.abs(delta) < CLEAR_DB) return { cls: "no_change", delta };
+  return { cls: delta < 0 ? "more_even" : "less_even", delta };
 }
 
 /** The 39 semitones' frequencies, A0 … B3, when the sensor does not list them. */
@@ -154,9 +192,17 @@ export function boardNames(hass, macs, given = new Map()) {
   const byMac = new Map();
   for (const device of Object.values(hass?.devices ?? {})) {
     const entry = (device?.connections ?? []).find((c) => Array.isArray(c) && c[0] === "mac" && c[1]);
-    if (entry) byMac.set(String(entry[1]).toLowerCase(), device.name_by_user || device.name || null);
+    if (!entry) continue;
+    // Several devices may carry one MAC (the board's own, and a router's or a tracker's with its host
+    // name): the user's name wins, then a name with spaces (a person's words), then a host name.
+    const mac = String(entry[1]).toLowerCase();
+    const name = device.name_by_user || device.name || null;
+    const rank = (n, user) => (user ? 2 : n && /\s/.test(n) ? 1 : 0);
+    const old = byMac.get(mac);
+    const r = rank(name, !!device.name_by_user);
+    if (name && (!old || r > old.rank)) byMac.set(mac, { name, rank: r });
   }
-  const raw = macs.map((m) => byMac.get(m) || given.get(m) || null);
+  const raw = macs.map((m) => byMac.get(m)?.name || given.get(m) || null);
   const named = raw.filter(Boolean);
   let cut = 0;
   if (named.length > 1) {

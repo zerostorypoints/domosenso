@@ -33,9 +33,24 @@ views:
 [%- set genre_on = (inputs.get('genre_lookup') or 'none') == 'musicbrainz' %]
 [#- SPEC-086: Mood and Evening around Listening, as the package renders them. #]
 [%- set mood_on = inputs.get('mood_views', true) and (genre_on or inputs.get('energy_sensor')) %]
-[%- for id in ['now_playing', 'lyrics', 'room', 'sound'] + (['rhythm', 'spectrum'] if inputs.get('live_feed') else []) + (['boomy'] if inputs.get('boomy_sensor') else []) + (['room_curve'] if inputs.get('room_curve_sensor') else []) + (['mood'] if mood_on else []) + ['listening'] + (['evening'] if mood_on else []) + (['genres'] if genre_on else []) + (['sound_map'] if sound_area else []) + ['vinyl'] %]
+[%- for id in ['now_playing', 'lyrics', 'room', 'sound'] + (['rhythm', 'spectrum'] if inputs.get('live_feed') else []) + (['track_landscape'] if inputs.get('landscape_sensor') else []) + (['boomy'] if inputs.get('boomy_sensor') else []) + (['room_curve'] if inputs.get('room_curve_sensor') else []) + (['mood'] if mood_on else []) + ['listening'] + (['evening'] if mood_on else []) + (['genres'] if genre_on else []) + (['sound_map'] if sound_area else []) + ['vinyl'] %]
       - {type: tile, entity: input_boolean.[[ p ]]_view_[[ id ]]}
 [%- endfor %]
+[%- if inputs.get('room_curve_sensor') %]
+[#- SPEC-091: before and after for the Room curve. live-sound's buttons share its sensor's object id:
+    sensor.live_sound_room_curve -> input_button.live_sound_room_curve_mark and _clear. #]
+[%- set rc = inputs.room_curve_sensor.split('.', 1)[1] %]
+      - type: markdown
+        content: [[ t('settings.room_curve.help') | yaml ]]
+[%- for act, icon in [('mark', 'mdi:flag-variant-outline'), ('clear', 'mdi:flag-off-outline')] %]
+      - type: button
+        entity: input_button.[[ rc ]]_[[ act ]]
+        name: [[ t('settings.room_curve.' ~ act) | yaml ]]
+        icon: [[ icon ]]
+        show_state: false
+        tap_action: {action: perform-action, perform_action: input_button.press, target: {entity_id: input_button.[[ rc ]]_[[ act ]]}}
+[%- endfor %]
+[%- endif %]
 [%- if sound_area %]
       # SPEC-067 Amendment 2: the Sound map's map, the Band map's octave and Live.
       - {type: tile, entity: input_select.[[ p ]]_sound_map, features_position: bottom, features: [{type: select-options}]}

@@ -25,7 +25,7 @@
           "preview": "/previews/music.svg",
           "previewType": "illustration",
           "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-          "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
+          "sourceCommit": "54679288c60fb295ccd52392e992dfebe32ce733",
           "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
         }
       ],
@@ -136,7 +136,7 @@
           "preview": "/previews/controls.svg",
           "previewType": "illustration",
           "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-          "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
+          "sourceCommit": "54679288c60fb295ccd52392e992dfebe32ce733",
           "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
         }
       ],
@@ -146,8 +146,8 @@
         "Verify open, stop and close, handset behavior and existing wind protection before using automations."
       ],
       "id": "awnings",
-      "version": "0.5.0",
-      "sourceCommit": "ed5e4e02130e39b617f8595e9dfa31a9291d9a5a",
+      "version": "0.6.0",
+      "sourceCommit": "879822242a7182c65b07409363c000db5dddee8a",
       "evidencePaths": [
         "components/awnings/component.yaml"
       ],
@@ -475,7 +475,7 @@
           "preview": "/previews/calendar.svg",
           "previewType": "illustration",
           "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-          "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
+          "sourceCommit": "54679288c60fb295ccd52392e992dfebe32ce733",
           "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
         }
       ],
@@ -561,7 +561,7 @@
           "preview": "/previews/climate.svg",
           "previewType": "illustration",
           "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-          "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
+          "sourceCommit": "54679288c60fb295ccd52392e992dfebe32ce733",
           "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
         },
         {
@@ -576,7 +576,7 @@
           "preview": "/previews/air.svg",
           "previewType": "illustration",
           "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-          "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
+          "sourceCommit": "54679288c60fb295ccd52392e992dfebe32ce733",
           "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
         }
       ],
@@ -673,7 +673,7 @@
           "preview": "/previews/floorplan.svg",
           "previewType": "illustration",
           "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-          "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
+          "sourceCommit": "54679288c60fb295ccd52392e992dfebe32ce733",
           "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
         }
       ],
@@ -781,7 +781,7 @@
           "preview": "/previews/controls.svg",
           "previewType": "illustration",
           "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-          "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
+          "sourceCommit": "54679288c60fb295ccd52392e992dfebe32ce733",
           "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
         }
       ],
@@ -997,7 +997,7 @@
           "preview": "/previews/controls.svg",
           "previewType": "illustration",
           "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-          "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
+          "sourceCommit": "54679288c60fb295ccd52392e992dfebe32ce733",
           "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
         }
       ],
@@ -1169,7 +1169,7 @@
           "preview": "/previews/music.svg",
           "previewType": "illustration",
           "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-          "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
+          "sourceCommit": "54679288c60fb295ccd52392e992dfebe32ce733",
           "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
         },
         {
@@ -1188,7 +1188,7 @@
           "preview": "/previews/controls.svg",
           "previewType": "illustration",
           "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-          "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
+          "sourceCommit": "54679288c60fb295ccd52392e992dfebe32ce733",
           "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
         }
       ],
@@ -1358,7 +1358,7 @@
           "preview": "/previews/plants.svg",
           "previewType": "illustration",
           "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-          "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
+          "sourceCommit": "54679288c60fb295ccd52392e992dfebe32ce733",
           "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
         }
       ],
@@ -1546,7 +1546,7 @@
           "preview": "/previews/climate.svg",
           "previewType": "illustration",
           "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-          "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
+          "sourceCommit": "54679288c60fb295ccd52392e992dfebe32ce733",
           "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
         },
         {
@@ -1561,7 +1561,7 @@
           "preview": "/previews/air.svg",
           "previewType": "illustration",
           "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-          "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
+          "sourceCommit": "54679288c60fb295ccd52392e992dfebe32ce733",
           "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
         },
         {
@@ -1576,7 +1576,7 @@
           "preview": "/previews/plants.svg",
           "previewType": "illustration",
           "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-          "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
+          "sourceCommit": "54679288c60fb295ccd52392e992dfebe32ce733",
           "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
         },
         {
@@ -1591,7 +1591,7 @@
           "preview": "/previews/photos.svg",
           "previewType": "illustration",
           "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-          "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
+          "sourceCommit": "54679288c60fb295ccd52392e992dfebe32ce733",
           "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
         },
         {
@@ -1606,7 +1606,7 @@
           "preview": "/previews/status.svg",
           "previewType": "illustration",
           "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-          "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
+          "sourceCommit": "54679288c60fb295ccd52392e992dfebe32ce733",
           "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
         },
         {
@@ -1625,7 +1625,7 @@
           "preview": "/previews/controls.svg",
           "previewType": "illustration",
           "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-          "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
+          "sourceCommit": "54679288c60fb295ccd52392e992dfebe32ce733",
           "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
         },
         {
@@ -1640,7 +1640,7 @@
           "preview": "/previews/floorplan.svg",
           "previewType": "illustration",
           "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-          "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
+          "sourceCommit": "54679288c60fb295ccd52392e992dfebe32ce733",
           "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
         },
         {
@@ -1656,7 +1656,7 @@
           "preview": "/previews/music.svg",
           "previewType": "illustration",
           "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-          "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
+          "sourceCommit": "54679288c60fb295ccd52392e992dfebe32ce733",
           "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
         },
         {
@@ -1671,7 +1671,7 @@
           "preview": "/previews/calendar.svg",
           "previewType": "illustration",
           "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-          "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
+          "sourceCommit": "54679288c60fb295ccd52392e992dfebe32ce733",
           "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
         },
         {
@@ -1686,7 +1686,7 @@
           "preview": "/previews/clock-weather.svg",
           "previewType": "illustration",
           "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-          "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
+          "sourceCommit": "54679288c60fb295ccd52392e992dfebe32ce733",
           "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
         }
       ],
@@ -1699,8 +1699,8 @@
         "On the tablet: tap to show the controls, swipe up or down for the next or previous page, swipe left or right through a page's plant pages or photos, and tap the bottom-right corner to pause the rotation (a play button resumes it)."
       ],
       "id": "ramka",
-      "version": "0.42.1",
-      "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
+      "version": "0.43.0",
+      "sourceCommit": "54679288c60fb295ccd52392e992dfebe32ce733",
       "evidencePaths": [
         "components/ramka/component.yaml"
       ],
@@ -1968,7 +1968,7 @@
           "preview": "/previews/controls.svg",
           "previewType": "illustration",
           "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-          "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
+          "sourceCommit": "54679288c60fb295ccd52392e992dfebe32ce733",
           "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
         }
       ],
@@ -2180,7 +2180,7 @@
           "preview": "/previews/clock-weather.svg",
           "previewType": "illustration",
           "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-          "sourceCommit": "c3a434fcf1b63b1943c96bc794898b711155f228",
+          "sourceCommit": "54679288c60fb295ccd52392e992dfebe32ce733",
           "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
         }
       ],
@@ -2255,7 +2255,7 @@
       "compatibility": [
         {
           "id": "awnings",
-          "version": "0.5.0"
+          "version": "0.6.0"
         }
       ],
       "body": "# CC1101 radio module: wiring and setup\n\nA CC1101 433 MHz transceiver, the Ebyte **E07-M1101D** with an SMA antenna socket, on an M5Stack\nAtom Lite: the `awnings` component's node, which sends and hears Somfy RTS. The node runs\nESPSomfy-RTS or, from awnings 0.5.0, the component's ESPHome firmware; the wiring is the same.\nDevice file: [cc1101.yaml](https://github.com/zerostorypoints/domosenso/blob/24187aa85769f4dadb6018a3eb9414bf31823622/devices/cc1101.yaml).\n\n## Wiring\n\n![E07-M1101D on an M5Stack Atom Lite: eight wires from G, 3V3, G22, G21, G33, G23, G19, G25 to module pins 1 to 8, and a 433 MHz antenna on the SMA socket](/wiring/cc1101-atom-lite.svg)\n\n| E07-M1101D pin | signal | Atom Lite (bottom header) | wire | ESPSomfy-RTS, Radio page | ESPHome substitution |\n|---|---|---|---|---|---|\n| 1 | GND | G | black | | |\n| 2 | VCC | 3V3 (**never 5V**) | red | | |\n| 3 | GDO0 | G22 | purple | TX 22 | `pin_gdo0` (TX data into the chip) |\n| 4 | CSN | G21 | orange | CSN 21 | `pin_cs` |\n| 5 | SCK | G33 | yellow | SCLK 33 | `pin_clk` |\n| 6 | MOSI | G23 | blue | MOSI 23 | `pin_mosi` |\n| 7 | MISO | G19 | green | MISO 19 | `pin_miso` |\n| 8 | GDO2 | G25 | white | RX 25 | `pin_gdo2` (RX data out of the chip) |\n\nPin 1 has the square pad. The pinout is the one the ESPSomfy-RTS wiki gives for this module; it is\nthe wiring of the first home's node and the default of `components/awnings/esphome/node.yaml`.\nThe Atom's 5V and the Grove port stay free. Another CC1101 board (a different maker) can number its\npins differently: go by the signal names printed on it, not by the numbers.\n\n## The antenna\n\n- Screw a **433 MHz** antenna onto the SMA socket before the node transmits. A CC1101 sending into\n  an open socket can damage its output stage (general radio practice, not seen here).\n- The antenna decides what the node hears. One home's wind sensor reached the node at −83 to\n  −86 dBm and only part of its reports arrived, with gaps of hours (`components/awnings/README.md`).\n  Stand the antenna upright and move the node, or the antenna on a short cable, towards the\n  sensor and the awnings; keep it clear of metal.\n\n## Firmware and first start\n\n**ESPSomfy-RTS** is a release binary flashed over USB with `esptool`, then set up in its own web\npage: the network, then on the Radio page the pins of the ESPSomfy column above, then MQTT and a\nvirtual remote per awning. The commands and steps: `components/awnings/README.md`, \"Flashing the\nnode\". The radio answers when `GET http://<node>/controller` shows\n`transceiver.config.radioInit: true`; `false` means the CC1101 did not answer on SPI with these pins\n(a wire on the wrong socket, or VCC missing).\n\n**ESPHome** (awnings 0.5.0) is built on the owner's computer from the home's device file; the pins\nare substitutions with the defaults above. Start with the listen image,\n`components/awnings/esphome/listen.factory.yaml`: it transmits nothing and logs every burst it\nhears. That is how a home finds its handsets' and wind sensor's addresses and checks the frequency\n(`components/awnings/README.md`, \"ESPHome node\").\n\n## Frequency correction\n\nSomfy RTS sends at 433.42 MHz, but a module's crystal can be off by enough that the CC1101 hears the\nsignal and decodes nothing. Under ESPHome at `433.42MHz`, the first home's E07-M1101D heard a\nhandset 1 m away at −40 dBm but put out almost no data, and the wind sensor went unheard. At\n`433.4755MHz` every press decoded (2026-11-27). That is 433.42 MHz plus 35 steps of the CC1101's\nfrequency offset register: FSCTRL0 = 35, 1.587 kHz a step with a 26 MHz crystal. ESPSomfy-RTS's\nCC1101 library had applied that correction on this module for years without showing it. ESPHome\n2026.11.0 has no setting for FSCTRL0, so the correction goes into `frequency`.\n\nThe offset belongs to the module: another E07-M1101D may need another value, or none. To find it:\n\n1. Flash the listen image and watch its log over USB (`esphome logs … --device <port>`). Adding it\n   to Home Assistant gives you its actions.\n2. Hold a handset 1–2 m from the antenna and press one channel a few times at each step. Retune with\n   the node's action `set_frequency` (`khz`; lasts until the next restart; Developer tools →\n   Actions). Go up and down from 433420 kHz in steps of about 16 kHz (10 register steps).\n3. Note where every press logs a `frame address …` line and take the middle of that range. Check\n   that the wind sensor is heard there too (one `command 0xE` frame about every 20 minutes). Put\n   the value in the node's `frequency` input.\n\nA module that ran ESPSomfy-RTS had its correction applied by that firmware; on the tested one it\nwas 433.42 MHz + 35 × 1.587 kHz. Whether ESPSomfy-RTS applies the same 35 steps on every module is\nnot known. The procedure is inference from the CC1101 datasheet and the one tested module.\n\nThe tested module also runs the ESPHome package's defaults `filter_bandwidth: 102kHz` (closest to\nESPSomfy-RTS's 99.97 kHz) and `output_power: 10` (dBm). Its other receiver settings are ESPHome's\nown defaults.\n\n## When it does not work\n\n| what you see | likely cause |\n|---|---|\n| `radioInit: false` (ESPSomfy-RTS), or the `cc1101` component failing at boot (ESPHome) | a wire on the wrong socket, the pins not matching the wiring, or VCC not on 3V3 |\n| a handset close by logs no frames (ESPHome) | the module's frequency correction (above) |\n| awnings do not move, the node logs sending | no antenna, the virtual remote not paired with the awning, or (ESPHome) its rolling code not taken over from the old node |\n| the node hears the handsets only sometimes | reception: antenna position and distance |\n\nThe first home saw the causes in the second and fourth rows. The third row is inference from how\nRTS works.",
@@ -2340,7 +2340,7 @@
       "compatibility": [
         {
           "id": "ramka",
-          "version": "0.42.1"
+          "version": "0.43.0"
         },
         {
           "id": "bermuda-presence",
@@ -2417,7 +2417,7 @@
         },
         {
           "id": "awnings",
-          "version": "0.5.0"
+          "version": "0.6.0"
         },
         {
           "id": "climate-air",
@@ -2429,7 +2429,7 @@
         },
         {
           "id": "ramka",
-          "version": "0.42.1"
+          "version": "0.43.0"
         },
         {
           "id": "gate-remote",
@@ -2541,7 +2541,7 @@
       "compatibility": [
         {
           "id": "ramka",
-          "version": "0.42.1"
+          "version": "0.43.0"
         },
         {
           "id": "climate-air",
@@ -2650,7 +2650,7 @@
       "compatibility": [
         {
           "id": "ramka",
-          "version": "0.42.1"
+          "version": "0.43.0"
         }
       ],
       "body": "# Setting up the Ramka's tablet\n\nFrom a reset Android tablet to the Ramka on screen, with the TCL NXTPAPER 11 Plus (9469X,\nAndroid 16, `devices/tcl-9469x.yaml`) as the worked example. Other makers name the menus\ndifferently; what each setting is for is said next to it, so the same switch can be found\nelsewhere. The reasons behind the settings and the Companion app's quirks:\n[the ramka field notes](https://github.com/zerostorypoints/domosenso/blob/24187aa85769f4dadb6018a3eb9414bf31823622/components/ramka/README.md#the-tablet).\n\nThe paths for the screen lock, the WebView version, app pinning and the Companion app's own\nsettings were written down on the tested TCL. The others (system update, special app access,\ndeveloper options) are stock Android 16 paths, not checked on it. The `adb` line next to a setting\ndoes the same from a computer, with USB debugging on (Settings → About tablet → tap *Build\nnumber* seven times, then Settings → System → Developer options → *USB debugging*).\n\n## 1. In Home Assistant, before the tablet\n\n- **A user for the tablet.** Settings → People → Add person, *Allow login* on, *Administrator*\n  off, *Can only log in from the local network* on if the tablet never leaves home. The tablet\n  signs in as this user, never as you: the device and its entities get registered under it, and\n  kiosk-mode hides the header and sidebar for this user only. Its user name goes into the\n  `kiosk_user` input.\n- **kiosk-mode** (optional): HACS → Frontend → *kiosk-mode* (NemesisRE). Without it the Ramka\n  shows Home Assistant's header and sidebar. `?disable_km` on a URL shows them again.\n\n## 2. Android\n\n| what | where on the TCL | why | `adb` instead |\n|---|---|---|---|\n| Android updates | Settings → System → System update | the WebView below needs a current Android | — |\n| *Android System WebView* 123 or newer | Play Store → update; the version: Settings → Apps → See all apps → Android System WebView, at the bottom | the cards import JSON modules; older WebViews do not load them | `adb shell dumpsys package com.google.android.webview \\| grep versionName` |\n| **Screen lock: None** | Settings → Security → Screen lock → None | the package wakes the screen; with a PIN or a swipe it stops on the lock screen | `adb shell locksettings set-disabled true` (only while no PIN is set) |\n| NXTPAPER key: **Color Paper** | the NXTPAPER key at the right end of the top edge | Ink Paper turns photos and album art grey; Home Assistant cannot switch the mode | — |\n| charge limit | none on this model; it stops at 80 % on the charger by itself | protects the battery on a tablet that never leaves the charger; on a tablet without a limit, use its battery-protection setting or a smart plug | — |\n\n## 3. The Companion app\n\nInstall *Home Assistant* (`io.homeassistant.companion.android`) from the Play Store. 2026.8.4 or\nnewer if the Play Store offers it: 2026.6.5 can keep the screen on for good (field notes).\n\n**Permissions**, Settings → Apps → Home Assistant (the app asks for the first two while it is set up;\nif they were refused, they are under *Advanced* or Settings → Apps → Special app access):\n\n| permission | value | without it | `adb` instead |\n|---|---|---|---|\n| *Modify system settings* | allowed | brightness and screen-timeout commands are dropped without a word | `adb shell appops set io.homeassistant.companion.android WRITE_SETTINGS allow` |\n| *Display over other apps* | allowed | the app cannot come to the front after a wake; `app_importance` reads `cached` | `adb shell appops set io.homeassistant.companion.android SYSTEM_ALERT_WINDOW allow` |\n| Battery → *Unrestricted* (battery optimisation **off**) | unrestricted | Android stops the app in the background and the commands stop arriving | `adb shell dumpsys deviceidle whitelist +io.homeassistant.companion.android` |\n| Notifications | allowed | — | — |\n| Location | may be denied | — | — |\n\n**Sign in** to your Home Assistant's local URL as the tablet's user (section 1).\n\n**App settings**, in the app: Settings → Companion app:\n\n| setting | value | why |\n|---|---|---|\n| Device name | short, lower case, e.g. `ramka` | becomes `notify.mobile_app_<slug>` and `sensor.<slug>_*`, which go into the `tablet_device` input; set it before the first sign-in finishes, or rename the entities afterwards |\n| **Keep screen on** | **off** | with it on the screen never sleeps; the package keeps the screen awake through Android's screen timeout instead |\n| Fullscreen | on | hides Android's status and navigation bars |\n| Screen orientation | Landscape | the tested layout is landscape |\n| Always show first view on app start | on | after Android kills the app it comes back on the Ramka, not on the last page |\n| Persistent connection | Always | commands arrive over the local websocket, not Firebase: no internet dependency, no delay |\n| Manage sensors | on: `light_sensor`, `battery_level`, `app_importance`, `charger_type`, `battery_temperature`, `is_charging`; for your own view also `interactive`, `battery_state`, `battery_health` | the package reads the first six; a disabled sensor is missing from Home Assistant |\n| Sensor update frequency | Fast always | once a minute; the slower settings drop to 15 minutes and brightness lags behind the room |\n\n**Profile**, in the app as the tablet's user (the person icon at the bottom of the sidebar):\n*Dashboard* = the Ramka's (`dashboard_path`, `dashboard-ramka` by default), *Language* and *Time\nformat* as the dashboard's language, *Theme* dark. Once kiosk-mode is active the profile page is\nhidden: set these first, or open the profile with `?disable_km`.\n\n**App pinning: leave it off.** Pinning (Settings → Security → App pinning) keeps a guest inside\nthe app, but it also blocks the way to unstick a screen that will not sleep (`command_launch_app`\nto Android's Settings and back, field notes). The Ramka's Exit button on the controls is its way out\ninstead: a tap opens `exit_left`, a long press reloads the Ramka with kiosk-mode off.\n\n## 4. Measure, render, check\n\n1. `domosenso probe <target> --install`, open `<HA URL>/domosenso-probe/0` in the Companion app\n   with the tablet in its final orientation, `domosenso probe <target> --read`, then\n   `domosenso probe <target> --remove`. The `viewport` goes into the `screen` input; `webview`\n   under 123 or `json-modules no` means the cards will not load; `user admin` means the app is\n   signed in as an administrator (section 1).\n2. Fill the inputs (`tablet_device`, `screen`, `kiosk_user`, the radar), render, deploy to staging,\n   look at the shots, then production. Press `input_button.<prefix>_reload` once the tablet shows\n   the dashboard.\n3. With nobody near the radar for `off_delay_s` the screen goes dark; walking in wakes it on the\n   ambient page. `sensor.<slug>_app_importance` reads `foreground` while the screen is on and\n   `top_sleeping` while it sleeps.\n\n| symptom | look at |\n|---|---|\n| the screen never sleeps | *Keep screen on* (section 3); on Companion 2026.6.5 see the field notes |\n| it wakes onto the lock screen | Screen lock (section 2) |\n| brightness never changes, the screen never times out | *Modify system settings* |\n| it wakes on the launcher or another app, `app_importance` = `cached` | *Display over other apps* |\n| commands arrive late or not at all after a while | battery *Unrestricted*, *Persistent connection* |\n| a sensor the package needs is `unavailable` or missing | Manage sensors |\n| the cards stay empty or show \"Custom element doesn't exist\" | the WebView version |\n| English words on a Polish (or German) dashboard | the profile's language |\n\n\n## A separate dashboard application\n\nFrom Ramka 0.14.0, set the installation input `tablet_wake_package: com.domosenso.frame` when\nFrame is the dashboard application. The default remains Home Assistant Companion. Keep Companion\ninstalled, signed in and allowed to deliver its existing screen/launch notification commands.\nInstall and pair Frame separately before selecting it. Render, stage and review the deployment\nplan, then verify a real radar wake restores the chosen app. Do not enable competing native radar\ncontrol when HA already owns sleep and brightness. This does not change any live HA preferences.\n\n### Home Assistant on the tablet\n\nFor an on-device HA Server pilot, Frame and Companion remain separate apps. The optional\n[official minimal Companion](https://companion.home-assistant.io/docs/core/android-flavors/)\nuses package `io.homeassistant.companion.android.minimal`. Register its local server at\n`http://127.0.0.1:8123` with a regular kiosk account. Enable `mobile_app` in local HA.\nAn existing full Companion can retain its NAS registration while the minimal client serves\nlocal HA. During isolation, disable the old Android package locally. Removing a server inside\nCompanion can revoke its session on that HA.\n\nName the new device, for example, `Frame local`, then confirm the generated notify service\nand sensor slugs. Put the actual values in this installation's Ramka inputs and render again.\nFor example:\n\n```yaml\ntablet_device:\n  notify: notify.mobile_app_frame_local\n  sensors: frame_local\ntablet_wake_package: com.domosenso.frame\n```\n\nUse the installed Frame package for `tablet_wake_package`, including a pilot suffix when\napplicable. Keep Frame as the default Home app and save the classic HA dashboard selection.\nLocal HA must receive the radar states directly. Its generated screen scripts then own sleep,\nbrightness and the launch of Frame.\n\nIn the minimal client's server settings, set **Persistent connection** to **Always** and\nconfirm Local Push is connected. Apply the permissions and battery settings from section 3.\nUnder **Manage sensors**, enable the listed sensors and enable **Interactive** and\n**Screen off timeout** for verification. Confirm that local HA receives their updates.\nMatch the account's display name, language, time format, backend-selected theme and default\ndashboard to the rendered kiosk configuration.\n\nAfter continuous radar absence for the configured delay, verify an actual screen-off report.\nApproach the tablet, verify radar presence and screen-on, then observe a reading page followed\nby a decoded photo without touching the screen. Repeat after reboot and with USB disconnected.\nTest LAN Wi-Fi with WAN unavailable separately from switching Wi-Fi off. Companion's persistent\nconnection can depend on Android reporting an active network even for a loopback server.\n[Local Push requirements](https://companion.home-assistant.io/docs/notifications/notification-local/)",

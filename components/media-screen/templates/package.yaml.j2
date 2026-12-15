@@ -34,6 +34,10 @@
 [%- if inputs.get('boomy_sensor') %][% set at = 6 if inputs.get('live_feed') else 4 %][% set views = views[:at] + [('boomy', 'Boomy notes', 'mdi:music-clef-bass')] + views[at:] %][% endif -%]
 [#- SPEC-090: Room curve, the room's bass between boards, right after Boomy notes (or where it would be), with room_curve_sensor only. #]
 [%- if inputs.get('room_curve_sensor') %][% set at = (6 if inputs.get('live_feed') else 4) + (1 if inputs.get('boomy_sensor') else 0) %][% set views = views[:at] + [('room_curve', 'Room curve', 'mdi:chart-bell-curve')] + views[at:] %][% endif -%]
+[#- SPEC-092: Track landscape, the playing track as a picture, after Rhythm and Spectrum (or Sound), before Boomy notes, with landscape_sensor only. #]
+[%- set landscape = inputs.get('landscape_sensor') -%]
+[%- set volume_alias = name ~ ': volume for the track landscape' -%]
+[%- if landscape %][% set at = 6 if inputs.get('live_feed') else 4 %][% set views = views[:at] + [('track_landscape', 'Track landscape', 'mdi:image-filter-hdr')] + views[at:] %][% endif -%]
 [#- SPEC-086: Mood just before Listening, Evening just after it, with mood_views (on by default) and
     something to colour by: the album's genres (genre_lookup) or the room's energy (energy_sensor). #]
 [%- set mood_on = inputs.get('mood_views', true) and ((inputs.get('genre_lookup') or 'none') == 'musicbrainz' or inputs.get('energy_sensor')) -%]
@@ -51,7 +55,7 @@
 [%- set resume_name = name ~ ' resume' -%]
 [%- set step_name = name ~ ' view step' -%]
 [#- The screen contract's icons: the knob draws only its own subset of mdi icons. #]
-[%- set contract_icons = {'now_playing': 'mdi:music', 'lyrics': 'mdi:book-open-variant', 'room': 'mdi:sofa', 'sound': 'mdi:speaker', 'listening': 'mdi:information', 'genres': 'mdi:palette', 'sound_map': 'mdi:home', 'rhythm': 'mdi:volume-high', 'spectrum': 'mdi:volume-high', 'boomy': 'mdi:speaker', 'room_curve': 'mdi:speaker', 'mood': 'mdi:candle', 'evening': 'mdi:weather-night', 'vinyl': 'mdi:radio'} -%]
+[%- set contract_icons = {'now_playing': 'mdi:music', 'lyrics': 'mdi:book-open-variant', 'room': 'mdi:sofa', 'sound': 'mdi:speaker', 'listening': 'mdi:information', 'genres': 'mdi:palette', 'sound_map': 'mdi:home', 'rhythm': 'mdi:volume-high', 'spectrum': 'mdi:volume-high', 'boomy': 'mdi:speaker', 'room_curve': 'mdi:speaker', 'track_landscape': 'mdi:palette', 'mood': 'mdi:candle', 'evening': 'mdi:weather-night', 'vinyl': 'mdi:radio'} -%]
 [%- set screen_area = inputs.get('screen_area') -%]
 [%- set genre_on = (inputs.get('genre_lookup') or 'none') == 'musicbrainz' -%]
 [%- set genre_name = name ~ ' genre' -%]
@@ -70,6 +74,60 @@
     arrives as a number): its first 3, else its state, as lib/mood.js genresFromSensor; energy only
     from a number (unknown while silent), its mean null without one. #]
 [%- set energy_src = inputs.get('energy_sensor') -%]
+[#- SPEC-092 §7: at a track's close, its fingerprint and key from the landscape sensor (with landscape_sensor):
+    the track's columns are those ending after the track's start (column i ends at until − (n−1−i)·column_s);
+    over its music columns (music > 0.5, at least 30 s), 16 equal slices of them by 8 rows of bands (the
+    24 bands three to a row, the lowest first), each the mean of the cells that hold something (u8, 0 none),
+    as 128 bytes in base64 (172 characters, written here: a template cannot make bytes). The key is the
+    analysis' rule (harmony.key_of) over the track's chroma summed: Pearson correlation with the 24
+    Krumhansl-Kessler profiles (centred, normalised: the constants below), confidence the best minus the best
+    key that is not its relative, kept only when clear (confidence and std / mean both >= 0.15). #]
+[%- set fp_step -%]
+{% set fp = namespace(b64=none, key=none) %}
+{% set ls = [[ landscape | tojson ]] %}
+{% set cells = state_attr(ls, 'cells') %}{% set nb = (state_attr(ls, 'bands_hz') or []) | count %}{% set lsn = state_attr(ls, 'columns') | int(0) %}
+{% set cs = state_attr(ls, 'column_s') | float(4) %}{% set until = as_datetime(state_attr(ls, 'until')) %}{% set t0 = as_datetime(ns.cur.get('start')) %}
+{% if cells and nb >= 8 and lsn > 0 and cs > 0 and until is not none and t0 is not none %}
+{% set raw = cells | base64_decode(none) %}
+{% set music = state_attr(ls, 'music') or [] %}
+{% set first = [0, ((lsn - 1 - (until - t0).total_seconds() / cs) | round(0, 'floor') | int) + 1] | max %}
+{% set cols = namespace(all=[], m=[]) %}
+{% for i in range(first, lsn) %}{% set cols.all = cols.all + [i] %}{% if i < music | count and music[i] | float(0) > 0.5 %}{% set cols.m = cols.m + [i] %}{% endif %}{% endfor %}
+{% set m = cols.m | count %}
+{% if m * cs >= 30 and raw | count >= lsn * nb %}
+{% set out = namespace(b=[]) %}
+{% for j in range(16) %}{% set s0 = (j * m) // 16 %}{% set s1 = [s0 + 1, ((j + 1) * m) // 16] | max %}
+{% for r in range(8) %}{% set acc = namespace(t=0, k=0) %}
+{% for c in cols.m[s0:s1] %}{% for b in range((r * nb) // 8, ((r + 1) * nb) // 8) %}{% set v = raw[c * nb + b] %}{% if v > 0 %}{% set acc.t = acc.t + v %}{% set acc.k = acc.k + 1 %}{% endif %}{% endfor %}{% endfor %}
+{% set out.b = out.b + [((acc.t / acc.k) | round(0) | int) if acc.k else 0] %}
+{% endfor %}{% endfor %}
+{% set A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/' %}
+{% set enc = namespace(s='') %}
+{% for k in range(0, 128, 3) %}{% set b1 = out.b[k + 1] if k + 1 < 128 else 0 %}{% set b2 = out.b[k + 2] if k + 2 < 128 else 0 %}{% set v = out.b[k] * 65536 + b1 * 256 + b2 %}
+{% set enc.s = enc.s ~ A[v // 262144] ~ A[(v // 4096) % 64] ~ (A[(v // 64) % 64] if k + 1 < 128 else '=') ~ (A[v % 64] if k + 2 < 128 else '=') %}{% endfor %}
+{% set fp.b64 = enc.s %}
+{% set chroma = state_attr(ls, 'chroma') or '' %}
+{% set sums = namespace(c=[0] * 12, any=false) %}
+{% for i in cols.all %}{% set part = chroma[i * 12:i * 12 + 12] %}{% if part | length == 12 and part != 'AAAAAAAAAAAA' %}{% set sums.any = true %}{% set add = namespace(c=[]) %}{% for q in range(12) %}{% set add.c = add.c + [sums.c[q] + ([A.find(part[q]), 0] | max) / 126] %}{% endfor %}{% set sums.c = add.c %}{% endif %}{% endfor %}
+{% set total = sums.c | sum %}
+{% if sums.any and total > 0 %}
+{% set mean = total / 12 %}{% set x = namespace(v=[], ss=0) %}
+{% for q in range(12) %}{% set x.v = x.v + [sums.c[q] - mean] %}{% set x.ss = x.ss + (sums.c[q] - mean) ** 2 %}{% endfor %}
+{% set nrm = x.ss ** 0.5 %}{% set clarity = (x.ss / 12) ** 0.5 / mean %}
+{% if nrm > 0 %}
+{% set P = [ [0.655333, -0.286244, -0.000571, -0.26339, 0.205113, 0.138837, -0.219968, 0.390229, -0.249678, 0.040565, -0.272532, -0.137694], [0.655063, -0.257235, -0.047281, 0.417616, -0.27723, -0.044782, -0.292227, 0.260151, 0.067693, -0.254735, -0.092271, -0.134762] ] %}
+{% set rr = namespace(v=[]) %}
+{% for key in range(24) %}{% set acc = namespace(t=0) %}{% for q in range(12) %}{% set acc.t = acc.t + P[key // 12][(q - key % 12) % 12] * x.v[q] / nrm %}{% endfor %}{% set rr.v = rr.v + [acc.t] %}{% endfor %}
+{% set best = namespace(i=0) %}{% for key in range(24) %}{% if rr.v[key] > rr.v[best.i] %}{% set best.i = key %}{% endif %}{% endfor %}
+{% set rel = ((best.i + 9) % 12 + 12) if best.i < 12 else ((best.i - 12 + 3) % 12) %}
+{% set other = namespace(v=-2) %}{% for key in range(24) %}{% if key != best.i and key != rel and rr.v[key] > other.v %}{% set other.v = rr.v[key] %}{% endif %}{% endfor %}
+{% set conf = [0, rr.v[best.i] - other.v] | max %}
+{% if conf >= 0.15 and clarity >= 0.15 %}{% set fp.key = {'tonic': best.i % 12, 'mode': 'minor' if best.i >= 12 else 'major', 'confidence': conf | round(3)} %}{% endif %}
+{% endif %}
+{% endif %}
+{% endif %}
+{% endif %}
+[%- endset -%]
 [%- set evening_step -%]
 {% set mp = [[ inputs.media_player | tojson ]] %}{% set st = states(mp) %}
 {% set day = (now() - timedelta(hours=4)).strftime('%Y-%m-%d') %}
@@ -82,7 +140,14 @@
 {% set age = (now() - as_datetime(ns.cur.get('start'), now())).total_seconds() %}
 {% set tail = 0 if trigger.id == 'minute' or ns.cur.get('paused') else (([now().second, age] | min) / 60) | round(1) %}
 {% set minutes = ((ns.cur.get('minutes') or 0) + tail) | round(1) %}
-{% if minutes >= 1 %}{% set ns.tracks = (ns.tracks + [{'start': ns.cur.get('start'), 'minutes': minutes, 'genres': ns.cur.get('genres') or [], 'energy': ((ns.cur.get('energy_sum') or 0) / n) | round(1) if n > 0 else none}])[-60:] %}{% endif %}
+{% set row = {'start': ns.cur.get('start'), 'minutes': minutes, 'genres': ns.cur.get('genres') or [], 'energy': ((ns.cur.get('energy_sum') or 0) / n) | round(1) if n > 0 else none} %}
+[%- if landscape %]
+{% if minutes >= 1 %}
+[[ fp_step | trim ]]
+{% set row = dict(row, fingerprint=fp.b64, key=fp.key) %}
+{% endif %}
+[%- endif %]
+{% if minutes >= 1 %}{% set ns.tracks = (ns.tracks + [row])[-60:] %}{% endif %}
 {% set ns.cur = none %}
 {% endif %}
 {% if ns.cur is none and st == 'playing' %}{% set ns.opened = true %}{% set ns.cur = {'start': now().replace(microsecond=0).isoformat(), 'title': title, 'artist': artist, 'minutes': 0, 'genres': [], 'energy_sum': 0, 'energy_n': 0, 'paused': false} %}{% endif %}
@@ -115,6 +180,8 @@
 [%- if room %][% set _ = listening.update({'hearing_week': 'sensor.' ~ p ~ '_hearing_week', 'hearing_dose': 'sensor.' ~ p ~ '_sound_dose'}) %][% endif -%]
 [%- if inputs.get('screen_host') %][% set _ = listening.update({'screen_power': 'input_boolean.' ~ inputs.screen_host}) %][% endif -%]
 [%- if genre_on %][% set _ = listening.update({'genre': 'sensor.' ~ p ~ '_genre', 'genre_hours': 'sensor.' ~ p ~ '_genre_hours'}) %][% endif -%]
+[#- SPEC-091: live-sound's Room curve buttons (its sensor's object id + _mark / _clear), for Pocket. #]
+[%- if inputs.get('room_curve_sensor') %][% set rc = inputs.room_curve_sensor.split('.', 1)[1] %][% set _ = listening.update({'room_curve_mark': 'input_button.' ~ rc ~ '_mark', 'room_curve_clear': 'input_button.' ~ rc ~ '_clear'}) %][% endif -%]
 [%- set listening_maps = {} -%]
 [%- for key, src in [('sources', 'source_totals'), ('quality', 'quality_totals'), ('colours', 'source_colours'), ('logos', 'source_logos')] -%]
 [%- if inputs.get(src) %][% set _ = listening_maps.update({key: inputs[src]}) %][% endif -%]
@@ -636,6 +703,30 @@ automation:
           genre: "{{ (genres + [''])[0] | title }}"
           keys: "{{ keys }}"
           store: true
+[%- endif %]
+[%- if landscape %]
+[%- if not genre_on %]
+
+automation:
+[%- endif %]
+  # SPEC-092 §2: the volume knob during a track, for live-sound's analysis to measure and take out of
+  # the landscape (its rest_command); several turns within 3 s merge there.
+  - id: [[ p ]]_landscape_volume
+    alias: [[ volume_alias | yaml ]]
+    description: "The player's volume changes, sent to live-sound's analysis (SPEC-092)."
+    mode: queued
+    max: 10
+    triggers:
+      - trigger: state
+        entity_id: [[ inputs.media_player | tojson ]]
+        attribute: volume_level
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.to_state is not none and trigger.to_state.attributes.volume_level is number }}"
+    actions:
+      - action: rest_command.live_sound_landscape_volume
+        data:
+          level: "{{ trigger.to_state.attributes.volume_level }}"
 [%- endif %]
 
 script:

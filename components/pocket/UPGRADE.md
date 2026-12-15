@@ -2,6 +2,13 @@
 
 Newest first. Each entry says what changed and what a home that already runs the pocket has to do.
 
+## Unreleased: Room curve before and after (SPEC-091)
+
+- **Additive.** With a media screen whose `room_curve_sensor` is set and live-sound's SPEC-091 buttons,
+  "Mark before" and "End comparison" (it confirms in place) sit under the view chips while the screen
+  shows Room curve, and in Screen settings under "Room curve: before and after". Needs media-screen
+  rendered again (its listening sensor names the buttons). Nothing to change in Pocket.
+
 ## Unreleased: the Room curve chip (SPEC-090)
 
 - **Additive.** With a media screen whose `room_curve_sensor` is set, Pocket lists a "Room curve" chip

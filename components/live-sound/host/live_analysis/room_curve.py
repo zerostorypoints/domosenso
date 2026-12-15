@@ -29,7 +29,9 @@ MAX_HZ = 300.0                          # type 2 ends here (SPEC-082 Amendment 3
 NOW_TAU_S = 600.0                       # the `now` horizon: a 10-minute time constant
 LONG_AFTER_MIN = 30.0                   # the view shows `long` once it holds this much music
 READY_MIN = 10.0                        # a board's curve is ready after this much music ...
-READY_COHERENT = 0.6                    # ... with half of its notes at least this coherent
+READY_COHERENT = 0.6                    # ... with this many notes at least this coherent: in a real room
+READY_NOTES = 8                         # (2026-12-14, 4 boards, 12 minutes) 12-16 of 39 notes reach 0.6
+                                        # and more music does not raise that, it only firms it up
 TRUST = 0.8                             # a note this coherent is trusted (the peak, the delay)
 DELAY_LO_HZ, DELAY_HI_HZ, DELAY_MIN_BINS = 40.0, 200.0, 8
 REFERENCE_AFTER_S = 60.0                # without an input, pick the reference after this much music
@@ -37,6 +39,11 @@ MAX_BOARDS = 8                          # the attributes stay under Home Assista
 MAX_STEP_S = 1.0                        # the time one window adds, at most (a gap adds nothing)
 PENDING_GRIDS = 4                       # a window is used once the grid has moved this far past it
 SAVE_EVERY_S = 60.0
+# SPEC-091, before and after: a note counts when both are this coherent, and changed past this much
+COMPARE_TRUST = 0.8
+CHANGED_DB = 1.5
+CHANGED_MAX = 5
+SPREAD_MIN_NOTES = 5
 
 
 def complex_bins(body: bytes) -> "np.ndarray | None":
@@ -125,6 +132,17 @@ class Spectra:
 class BoardCurve:
     now: Spectra = field(default_factory=Spectra)
     long: Spectra = field(default_factory=Spectra)
+    before: "Spectra | None" = None          # SPEC-091: `long` frozen at the mark
+    after: "Spectra | None" = None           # ... and the music since
+
+
+def _copy(s: Spectra) -> Spectra:
+    return Spectra(s.s_rb.copy(), s.s_rr.copy(), s.s_bb.copy(), s.seconds)
+
+
+def _ready(s: Spectra, curve: dict) -> bool:
+    known = [g for g in curve["coherence"] if g is not None]
+    return s.minutes >= READY_MIN and sum(g >= READY_COHERENT for g in known) >= READY_NOTES
 
 
 def _peak(db: list, coh: list) -> "dict | None":
@@ -156,6 +174,7 @@ class RoomCurve:
         self.path = Path(state_dir) / "room_curve.json" if state_dir else None
         self.saved_s = -math.inf
         self.updated_s: "float | None" = None
+        self.compare_since: "float | None" = None     # wall time of the mark (SPEC-091)
         self.load()
 
     # -- input -------------------------------------------------------------------------------
@@ -199,12 +218,83 @@ class RoomCurve:
             b = self.boards.setdefault(mac, BoardCurve())
             b.now.add(r, x, dt, keep)
             b.long.add(r, x, dt)
+            if b.after is not None:
+                b.after.add(r, x, dt)
         self.updated_s = now_s
 
     def tick(self, now_s: float) -> None:
         if now_s - self.saved_s >= SAVE_EVERY_S:
             self.saved_s = now_s
             self.save()
+
+    # -- before and after (SPEC-091) ---------------------------------------------------------
+    def mark(self) -> "tuple[bool, str]":
+        """Freeze every board's long curve as `before` and start `after`. Refused while no board holds
+        10 minutes of music: there is no before yet. Boards under 10 minutes stay out of it."""
+        boards = [b for b in self.boards.values() if b.long.minutes >= READY_MIN]
+        if not boards:
+            return False, "too_early"
+        for b in self.boards.values():
+            b.before, b.after = (_copy(b.long), Spectra()) if b.long.minutes >= READY_MIN else (None, None)
+        self.compare_since = self.wall()
+        self.save()
+        return True, "marked"
+
+    def clear(self) -> "tuple[bool, str]":
+        for b in self.boards.values():
+            b.before = b.after = None
+        self.compare_since = None
+        self.save()
+        return True, "cleared"
+
+    def compare(self, macs: "list[str]") -> "dict | None":
+        if self.compare_since is None:
+            return None
+        rows, curves = [], {}
+        for mac in macs:
+            b = self.boards.get(mac)
+            if b is None or b.before is None or b.after is None:
+                continue
+            cb, ca = b.before.curve(), b.after.curve()
+            curves[mac] = (cb, ca)
+            changed = []
+            for i in range(NOTES):
+                db0, db1, g0, g1 = cb["db"][i], ca["db"][i], cb["coherence"][i], ca["coherence"][i]
+                if None in (db0, db1, g0, g1) or g0 < COMPARE_TRUST or g1 < COMPARE_TRUST:
+                    continue
+                if abs(db1 - db0) >= CHANGED_DB:
+                    midi = NOTE_LO + i
+                    changed.append({"note": note_name(midi), "hz": round(note_hz(midi), 1), "db": round(db1 - db0, 1)})
+            changed.sort(key=lambda c: -abs(c["db"]))
+            rows.append({"mac": mac, "ready": _ready(b.after, ca),
+                         "before": {"db": cb["db"], "coherence": cb["coherence"]},
+                         "after": {"db": ca["db"], "coherence": ca["coherence"]},
+                         "changed": changed[:CHANGED_MAX]})
+        spread_before, spread_after = self._spread(curves)
+        after_min = max((self.boards[r["mac"]].after.minutes for r in rows), default=0.0)
+        before_min = max((self.boards[r["mac"]].before.minutes for r in rows), default=0.0)
+        return {"since": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.compare_since)),
+                "state": "ready" if any(r["ready"] for r in rows) else "listening",
+                "before_minutes": round(before_min, 1), "after_minutes": round(after_min, 1),
+                "needed_minutes": READY_MIN, "spread_before": spread_before, "spread_after": spread_after,
+                "boards": rows}
+
+    @staticmethod
+    def _spread(curves: dict) -> "tuple[float | None, float | None]":
+        """How far the places' bass spreads, per note the standard deviation of the boards' dB with the
+        reference at 0 dB, averaged over the notes every board trusts both before and after."""
+        if not curves:
+            return None, None
+        notes = [i for i in range(NOTES) if all(
+            c[k]["db"][i] is not None and c[k]["coherence"][i] is not None and c[k]["coherence"][i] >= COMPARE_TRUST
+            for c in curves.values() for k in (0, 1))]
+        if len(notes) < SPREAD_MIN_NOTES:
+            return None, None
+        out = []
+        for k in (0, 1):
+            per = [float(np.std([0.0] + [c[k]["db"][i] for c in curves.values()])) for i in notes]
+            out.append(round(float(np.mean(per)), 2))
+        return out[0], out[1]
 
     # -- results -----------------------------------------------------------------------------
     def results(self, now_s: float) -> dict:
@@ -217,8 +307,7 @@ class RoomCurve:
             s = b.long if horizon == "long" else b.now
             c = s.curve()
             known = [g for g in c["coherence"] if g is not None]
-            ready = (b.long.minutes >= READY_MIN and bool(known)
-                     and sum(g >= READY_COHERENT for g in known) >= len(known) / 2)
+            ready = b.long.minutes >= READY_MIN and sum(g >= READY_COHERENT for g in known) >= READY_NOTES
             out.append({"mac": mac, **c, "ready": ready, "minutes": round(b.long.minutes, 1),
                         "peak": _peak(c["db"], c["coherence"])})
         if not self.seen:
@@ -230,14 +319,18 @@ class RoomCurve:
         else:
             state = "listening"
         return {"state": state, "reference": self.reference, "horizon": horizon,
-                "minutes": round(minutes, 1), "needed_minutes": READY_MIN, "notes": notes, "boards": out}
+                "minutes": round(minutes, 1), "needed_minutes": READY_MIN, "notes": notes, "boards": out,
+                "compare": self.compare([b["mac"] for b in out])}
 
     # -- the state file ----------------------------------------------------------------------
     def save(self) -> None:
         if self.path is None:
             return
         data = {"version": 1, "reference": self.reference, "music_s": round(self.music_s, 1),
-                "boards": {mac: {"long": b.long.to_json(), "now": b.now.to_json()} for mac, b in self.boards.items()}}
+                "compare_since": self.compare_since,
+                "boards": {mac: {"long": b.long.to_json(), "now": b.now.to_json(),
+                                 **({"before": b.before.to_json(), "after": b.after.to_json()} if b.before is not None and b.after is not None else {})}
+                           for mac, b in self.boards.items()}}
         tmp = self.path.with_suffix(".tmp")
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -254,8 +347,11 @@ class RoomCurve:
             stored = data.get("reference")
             if self.fixed_reference and stored != self.fixed_reference:
                 return   # the input names another reference: the stored curves are against the old one
-            boards = {mac: BoardCurve(Spectra.from_json(d["now"]), Spectra.from_json(d["long"]))
+            boards = {mac: BoardCurve(Spectra.from_json(d["now"]), Spectra.from_json(d["long"]),
+                                      Spectra.from_json(d["before"]) if "before" in d else None,
+                                      Spectra.from_json(d["after"]) if "after" in d else None)
                       for mac, d in data.get("boards", {}).items()}
+            self.compare_since = data.get("compare_since") if any(b.before is not None for b in boards.values()) else None
             self.boards, self.reference = boards, stored
             self.music_s = float(data.get("music_s", 0.0))
             self.seen.update(boards)

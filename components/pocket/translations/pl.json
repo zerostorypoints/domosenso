@@ -1011,7 +1011,14 @@
           "wind": "Wiatr"
         },
         "sound": "Mapa dźwięku",
-        "left_out": "Pominięte na mapie"
+        "left_out": "Pominięte na mapie",
+        "room_curve": {
+          "title": "Krzywa pokoju: przed i po",
+          "help": "Zaznacz, potem zmień pokój. Nie przestawiaj płytki odniesienia.",
+          "mark": "Zaznacz przed",
+          "clear": "Zakończ porównanie",
+          "confirm_clear": "Stuknij ponownie, aby zakończyć"
+        }
       },
       "lyrics": {
         "looking": "Szukam tekstu…",

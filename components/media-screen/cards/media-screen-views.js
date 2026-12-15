@@ -20,8 +20,11 @@ import { moodColour } from "./lib/mood.js";
 import { SLOT, traceLayout, tracePath, auraCentre, clock } from "./lib/trace.js";
 import { SpectrumRing, SpectrumBars, QuietWatch, spectrumBoard, freePhase, wheelMap, radarFade, barTurn, barAlpha, grain, BarPaint, barPaintMap, PAINT_SUB, PAINT_RAD, FREE_TURN_MS, BANDS, SECTORS, groupOf } from "./lib/spectrum.js";
 import { COLS, FULL_DB, NOTES, NOTE_LO, ROWS, midiName, noteLabel, spokes } from "./lib/boomy.js";
-import { axis, curveRuns, easeCurve, modelFit, trustShare, EASE_S } from "./lib/room-curve.js";
-import { bandWidths } from "./lib/evening.js";
+import { axis, curveRuns, easeCurve, modelFit, trustShare, compareHeadline, EASE_S } from "./lib/room-curve.js";
+import { bandWidths, fingerprintLevels, FP_COLS, FP_ROWS, FP_GROUPS } from "./lib/evening.js";
+import { footerModel, trackLine, fillTrackLine, progressBar, fillProgress } from "./lib/footer.js";
+import { keyRuns, nowFacts, timeAxis, trackTop, levelOf, trackRange, balance, isMusic, cellAt, trackKey, columnKey, realLoudness } from "./lib/landscape.js";
+import { GROUPS, ramp, rampAt, cellColour, keyColour, chordColour, clearKey, oklchRgb } from "./lib/key-colour.js";
 import { hoursMinutes } from "./lib/today.js";
 import { createT, language } from "./lib/i18n.js";
 import en from "../translations/en.json" with { type: "json" };
@@ -247,7 +250,8 @@ export function viewStyle(g) {
    line naming the board and the minutes; the model line (its slot kept when empty); the boards' chips.
    Right the 560 px slot: the curves on the straight semitone axis. Fixed colours, never the cover's. */
 .room_curve .head { position: absolute; left: ${s(96)}px; top: ${s(132)}px; width: ${s(880)}px; }
-.room_curve .peak { display: flex; align-items: flex-end; white-space: nowrap; }
+/* the peak's slot has its own height: empty (no reading yet) it must not let the bar below move up */
+.room_curve .peak { display: flex; align-items: flex-end; white-space: nowrap; height: ${s(160)}px; }
 .room_curve .peak .v { flex: none; display: inline-block; width: ${s(620)}px; text-align: right; font-size: ${s(200)}px; font-weight: 500;
   line-height: 0.8; letter-spacing: -0.03em; color: var(--ink); }
 .room_curve .peak .at { flex: none; display: flex; flex-direction: column; margin-left: ${s(24)}px; font-size: ${s(44)}px; line-height: 1.15;
@@ -259,7 +263,7 @@ export function viewStyle(g) {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: ${s(880)}px; }
 .room_curve .model { margin-top: ${s(8)}px; height: ${s(48)}px; font-size: ${s(40)}px; line-height: ${s(48)}px; color: var(--ink3); white-space: nowrap; }
 .room_curve.empty .line, .room_curve.empty .model { display: none; }
-.room_curve.empty .peak { opacity: 0.15; }
+.room_curve.empty .peak { visibility: hidden; }
 .room_curve .chips { position: absolute; left: ${s(96)}px; top: ${s(548)}px; width: ${s(880)}px; height: ${s(64)}px; display: flex;
   gap: ${s(20)}px; overflow: hidden; }
 .room_curve .chips span { flex: none; height: ${s(60)}px; line-height: ${s(56)}px; padding: 0 ${s(28)}px; border-radius: ${s(30)}px;
@@ -306,6 +310,8 @@ export function viewStyle(g) {
 .evening.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
 .bands { display: flex; overflow: hidden; }
 .bands b { flex: none; height: 100%; background-color: var(--c); }
+.bands b.fp { background-color: color-mix(in srgb, var(--c) 14%, var(--field, #000)); }
+.bands b.fp canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
 .bands .cur { outline: var(--cur-w, 2px) solid var(--ink); outline-offset: calc(-1 * var(--cur-w, 2px)); }
 .estrip { position: absolute; left: 0; right: 0; bottom: 0; height: ${s(8)}px; z-index: 4; pointer-events: none; --cur-w: 1px; }
 .estrip.off { display: none; }
@@ -319,6 +325,56 @@ export function viewStyle(g) {
 .rhythm.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
 .boomy.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
 .room_curve.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; }
+/* SPEC-091: comparing and after still listening, the plot keeps its before curve at full strength (the
+   owner sees what is compared), and the longer reason may take a second line above the chips */
+.room_curve.empty.comparing .curve { opacity: 1; }
+/* the spread change has a decimal ("−1.8 dB"): a little smaller, so it stays inside the same 620 px slot */
+.room_curve.comparing .peak .v { font-size: ${s(176)}px; }
+.room_curve.empty.comparing .why { white-space: normal; max-height: ${s(116)}px; }
+/* the track footer (SPEC-092 §6): title and artist readable from the sofa, the progress bar across, the
+   times at both ends. Its slot (592-698 at 720) is kept on the music views whether a track plays or not,
+   so nothing moves when one starts; each view's picture is laid out above it (.tf) */
+.tfoot { position: absolute; left: ${s(96)}px; right: ${s(96)}px; bottom: ${s(22)}px; height: ${s(106)}px; z-index: 2; }
+.tfoot .tline { height: ${s(56)}px; font-size: ${s(48)}px; line-height: ${s(56)}px; font-weight: 500; color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tfoot .ta { color: var(--ink2); font-weight: 400; margin-left: ${s(28)}px; }
+.tfoot.nobar { height: ${s(56)}px; }
+.tfoot .tbar { margin-top: ${s(12)}px; height: ${s(6)}px; border-radius: ${s(3)}px; overflow: hidden;
+  background: color-mix(in srgb, var(--ink3) 28%, transparent); }
+.tfoot .tbar b { display: block; height: 100%; width: 0; background: var(--tf-bar, var(--rhythm, var(--tint))); }
+.tfoot .nodur .tbar { visibility: hidden; }
+.tfoot .ttimes { display: flex; justify-content: space-between; margin-top: ${s(6)}px; height: ${s(26)}px; font-size: ${s(24)}px;
+  line-height: ${s(26)}px; color: var(--ink3); }
+.lyrics .tfoot { left: ${g.cover + g.side}px; right: ${g.side}px; }
+.view.tf .caption { display: none; }
+.view.tf.empty .why { bottom: ${s(150)}px; }
+/* the pictures above the footer: Rhythm, Spectrum and Boomy notes move up and their wheels take 520 px */
+.rhythm.tf .tempo, .boomy.tf .head { top: ${s(72)}px; }
+.rhythm.tf .wheel, .boomy.tf .wheel { left: ${s(1052)}px; top: ${s(48)}px; width: ${s(520)}px; height: ${s(520)}px; }
+.rhythm.tf .grid, .boomy.tf .grid { top: ${s(462)}px; }
+.mood.tf .feel { top: ${s(64)}px; }
+.mood.tf .track { display: none; }
+.mood.tf .trace { top: ${s(64)}px; height: ${s(440)}px; }
+.lyrics.tf .lines { bottom: ${s(150)}px; }
+.sound.tf .row { bottom: ${s(160)}px; }
+/* track landscape (SPEC-092 §5): left the range, the balance and the key, chord and tempo in fixed slots;
+   right the picture (one canvas: the key strip, the chord strip, the cells, the loudness ribbon, the minutes) */
+.track_landscape .facts { position: absolute; left: ${s(96)}px; top: ${s(72)}px; width: ${s(780)}px; }
+.track_landscape .rng { display: flex; align-items: baseline; white-space: nowrap; height: ${s(170)}px; }
+.track_landscape .rng .v { display: inline-block; min-width: ${s(120)}px; font-size: ${s(200)}px; font-weight: 500; line-height: 0.8;
+  letter-spacing: -0.03em; }
+.track_landscape .rng small { font-size: ${s(60)}px; color: var(--ink3); margin-left: ${s(14)}px; }
+.track_landscape .rng .lab { font-size: ${s(40)}px; color: var(--ink3); margin-left: ${s(32)}px; }
+.track_landscape .bal { display: flex; gap: ${s(6)}px; height: ${s(16)}px; margin-top: ${s(40)}px; width: ${s(640)}px; }
+.track_landscape .bal b { display: block; height: 100%; border-radius: ${s(8)}px; background: var(--c); }
+.track_landscape .bal.none b { background: color-mix(in srgb, var(--ink3) 18%, transparent); }
+.track_landscape .baltext { font-size: ${s(38)}px; line-height: ${s(48)}px; height: ${s(48)}px; color: var(--ink2); margin-top: ${s(18)}px; white-space: nowrap; }
+.track_landscape .key { font-size: ${s(56)}px; line-height: ${s(64)}px; height: ${s(128)}px; margin-top: ${s(26)}px; color: var(--ink);
+  overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.track_landscape .key.long { font-size: ${s(40)}px; line-height: ${s(52)}px; color: var(--ink2); }
+.track_landscape .pic { position: absolute; left: ${s(936)}px; top: ${s(20)}px; width: ${s(904)}px; height: ${s(600)}px; }
+.track_landscape.empty .why { position: static; margin-top: ${s(20)}px; font-size: ${s(52)}px; white-space: normal; }
+.track_landscape.empty .key { display: none; }
 @media (prefers-reduced-motion: reduce) { .view, .lyrics .cur { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .mood .aura { transition: none; } }
 `;
@@ -337,6 +393,35 @@ class View {
     if (!el) { el = document.createElement("div"); el.className = "why serif"; (this.whyHolder?.() ?? this.el).appendChild(el); }
     if (el.textContent !== why) el.textContent = why;
     this.el.classList.toggle("empty", !!why);
+  }
+  /** SPEC-092 §6: the track footer, on the music views unless track_footer is false (`always`: the
+   * Track landscape, which has no older layout). Its slot is kept whether a track plays or not. */
+  mountFooter(always = false, { bar = true } = {}) {
+    if (!always && this.deck._cfg?.track_footer === false) return;
+    const f = document.createElement("div");
+    f.className = `tfoot live${bar ? "" : " nobar"}`;
+    f.appendChild(trackLine());
+    if (bar) f.appendChild(progressBar());
+    this.el.appendChild(f);
+    this.el.classList.add("tf");
+    this.tfoot = f; this.tfShown = null; this.tfPlayer = null;
+  }
+  /** The player the footer follows (the deck's update); drawn at once. */
+  footer(player) {
+    if (!this.tfoot) return;
+    this.tfPlayer = player ?? null;
+    this.footerFrame();
+  }
+  /** Every frame while shown: the texts and the bar, written only when they change (the time once a second). */
+  footerFrame(now = Date.now()) {
+    if (!this.tfoot) return;
+    const m = footerModel(this.tfPlayer, now);
+    const key = `${m.title}\u0000${m.artist}\u0000${m.elapsed}\u0000${m.total}\u0000${m.frac === null ? "" : m.frac.toFixed(4)}`;
+    if (key === this.tfShown) return;
+    this.tfShown = key;
+    fillTrackLine(this.tfoot.querySelector(".tline"), m);
+    const prog = this.tfoot.querySelector(".tprog");
+    if (prog) fillProgress(prog, m);
   }
   caption(track) {
     if (!track?.title) return "";
@@ -407,6 +492,7 @@ export class LyricsView extends View {
     super(deck, "lyrics");
     this.el.innerHTML = `<img class="art" alt=""><div class="lines"><div class="cur serif"></div><div class="count"><i></i><i></i><i></i></div><div class="next serif"></div><div class="note quiet"></div></div><div class="cap"></div>`;
     this.$ = (q) => this.el.querySelector(q);
+    this.mountFooter();
     this.$$ = (q) => this.el.querySelectorAll(q);
     this.cache = new Map(); this.key = null; this.lines = null; this.plain = null; this.shown = -2; this.status = "";
   }
@@ -502,6 +588,7 @@ export class SoundView extends View {
       <div class="inst"><div class="big lnow"></div><div class="label llabel"></div><div class="label lsession"></div></div>
     </div><div class="cap"></div>`;
     this.$ = (q) => this.el.querySelector(q);
+    this.mountFooter();
   }
   update(d) {
     const now = Date.now();
@@ -797,7 +884,7 @@ export class SoundMapView extends View {
  * larger when stronger, fading with age. A steady groove draws a still figure. Reduced motion: no hand,
  * no flashes; the dots stay. The deck shows it only while the tracker is locked or held (lib/rhythm.js). */
 export class RhythmView extends View {
-  constructor(deck, name = "rhythm") {
+  constructor(deck, name = "rhythm", { footer = true } = {}) {
     super(deck, name);
     this.el.innerHTML = `<div class="tempo none live"><div class="bpm"><span class="v">—</span><small>BPM</small></div><div class="conf"><b></b></div></div>
       <canvas class="wheel live"></canvas><canvas class="grid live"></canvas>`;
@@ -806,6 +893,8 @@ export class RhythmView extends View {
     this.cellsShown = null; this.lastAt = null;
     // what the last frame drew, for the tests (the canvas draws nothing without a 2D context)
     this.drawn = { state: "none", hand: null, lit: -1, dots: 0, cells: 0, step: -1 };
+    // SPEC-092 §6 (amended): Spectrum lays out its own track line and progress; it gets no footer here
+    if (footer) this.mountFooter();
   }
   /** The reason sits in the left column, under the tempo, so the wheel and the strip stay whole. */
   whyHolder() { return this.$(".tempo"); }
@@ -934,7 +1023,7 @@ export class RhythmView extends View {
  * wheel turns once every 2 s and shows no ticks. Reduced motion: no hand, no flashes; it still paints. */
 export class SpectrumView extends RhythmView {
   constructor(deck) {
-    super(deck, "spectrum");
+    super(deck, "spectrum", { footer: false });
     this.el.classList.add("rhythm");   // the Rhythm view's slots and type, shared
     this.ring = new SpectrumRing(); this.bars = new SpectrumBars(); this.paint = new BarPaint(); this.quietWatch = new QuietWatch();
     this.board = null; this.map = null; this.buf = null;
@@ -1113,6 +1202,7 @@ const PULSE_BASE = 0.02, PULSE_ENERGY = 0.04;   // the aura grows on a beat by 2
 const SETTLE_MS = 300;                            // and settles in 300 ms
 const BREATH_MS = 6000, BREATH = 0.02;            // without a beat: a slow breath, 6 s, ±2 %
 const AURA_HALF = 180;                            // the aura's 360 px slot, centred on the trace's end
+const TF_TRACE = { top: 64, height: 440 };          // the trace's slot above the track footer (CSS .mood.tf .trace)
 
 /** Boomy notes (SPEC-088 §3, Amendment 1): the bass note the room holds now, from the feed's bass
  * frames (lib/boomy.js LiveBoomy), and what has boomed in this track. Left the note now, how far it
@@ -1130,6 +1220,7 @@ export class BoomyView extends View {
     this.drawn = { spokes: 0, booms: 0, rows: 0, gridAt: -Infinity, gridKey: null };
     this.shown = null;           // the wheel's eased levels
     this.playing = false;
+    this.mountFooter();
   }
   whyHolder() { return this.$(".head"); }
   _set(q, text) { const e = this.$(q); if (e.textContent !== text) e.textContent = text; }
@@ -1258,9 +1349,28 @@ export class BoomyView extends View {
  * deviation, the trust bar (the share of notes with γ² ≥ 0.8), one line naming the board, the model
  * check and the boards as chips, the shown one in the orange; right the curves on the straight
  * semitone axis A0-B3, ±18 dB. The board is fixed (the deck picks it). A new reading eases in over
- * 0.6 s; between readings nothing is drawn. A statistic: shown with nothing playing too. */
+ * 0.6 s; between readings nothing is drawn. A statistic: shown with nothing playing too.
+ *
+ * Compare mode (SPEC-091), while the sensor carries `compare` (a "Mark before" was pressed): the same
+ * slots. The number is the change in spread between the boards (after − before) with "more even" or
+ * "less even" beside it; the bar is after's trust; the line "<board>: after vs before"; the model's
+ * slot lists the notes that clearly changed. The plot holds only the shown board's before (thin, grey)
+ * and after (orange): no model, no other boards. While after is listening, the before curve alone. */
 const MINUS = "\u2212";
 const signedDb = (v) => { const r = Math.round(v); return `${r < 0 ? MINUS : "+"}${Math.abs(r)} dB`; };
+// the spread change to the tenth; from 10 dB whole decibels, so the number keeps within its slot
+const signedDb1 = (v) => { const r = Math.round(v * 10) / 10; return `${r < 0 ? MINUS : "+"}${Math.abs(r) >= 10 ? Math.round(Math.abs(r)) : Math.abs(r).toFixed(1)} dB`; };
+/** A short phrase on two lines, split at the space that keeps the longer line shortest ("more" / "even"). */
+export function twoLines(text) {
+  const words = String(text ?? "").split(" ").filter(Boolean);
+  if (words.length < 2) return [words.join(" "), ""];
+  let best = 1, worst = Infinity;
+  for (let k = 1; k < words.length; k++) {
+    const m = Math.max(words.slice(0, k).join(" ").length, words.slice(k).join(" ").length);
+    if (m < worst) { worst = m; best = k; }
+  }
+  return [words.slice(0, best).join(" "), words.slice(best).join(" ")];
+}
 
 export class RoomCurveView extends View {
   constructor(deck) {
@@ -1269,16 +1379,18 @@ export class RoomCurveView extends View {
       <div class="conf"><b></b></div><div class="line"></div><div class="model"></div></div>
       <div class="chips"></div><canvas class="curve"></canvas>`;
     this.$ = (q) => this.el.querySelector(q);
-    this.target = null;          // the newest reading: {mine, coh, others: [{mac, db, coh}], model}
+    this.target = null;          // the newest reading: {mine, coh, before, beforeCoh, others: [{mac, db, coh}], model}
     this.shown = null;           // the curves as drawn, easing toward the target
     this.key = null;
     this.chipKey = null;
-    this.drawn = { full: 0, faint: 0, others: 0, model: false, mac: null, fit: null };
+    this.drawn = { full: 0, faint: 0, others: 0, model: false, before: 0, mac: null, fit: null, headline: null };
   }
   whyHolder() { return this.$(".head"); }
   _set(q, text) { const e = this.$(q); if (e.textContent !== text) e.textContent = text; }
   update(d) {
     this.el.setAttribute("aria-label", this.t("card.views.room_curve.name"));
+    const compare = d?.roomCurve?.data?.compare ?? null;
+    this.el.classList.toggle("comparing", !!compare);
     const field = getComputedStyle(this.el).getPropertyValue("--field");
     this.orange = rhythmColour(field);
     if (this.el.style.getPropertyValue("--rhythm") !== this.orange) this.el.style.setProperty("--rhythm", this.orange);
@@ -1287,17 +1399,10 @@ export class RoomCurveView extends View {
     const board = data.boards.find((b) => b.mac === rc.mac) ?? null;
     const ready = data.state === "ready" && !!board;
     const names = this.t("card.views.boomy.notes");
-    const peak = ready ? board.peak : null;
-    this._set(".peak .v", peak ? signedDb(peak.db) : "—");
-    this._set(".peak .note", peak ? noteLabel(peak.note, names) : "");
-    this._set(".peak .hz", peak && peak.hz ? `${Math.round(peak.hz)} Hz` : "");
-    const width = `${Math.round((board ? trustShare(board.coherence) : 0) * 100)}%`;
-    if (this.$(".conf b").style.width !== width) this.$(".conf b").style.width = width;
     const name = board ? rc.names?.get?.(board.mac) ?? board.mac.slice(-5) : "";
-    this._set(".line", board ? this.t("card.views.room_curve.vs", { board: name, minutes: Math.round(board.minutes) }) : "");
-    const fit = ready && rc.model ? modelFit(board.db, board.coherence, rc.model) : null;
-    this.drawn.fit = fit?.cls ?? null;
-    this._set(".model", fit ? this.t(`card.views.room_curve.model.${fit.cls}`) : "");
+    const cb = compare && board ? compare.boards.find((b) => b.mac === board.mac) ?? null : null;
+    if (compare) this._compareSlots(compare, board, cb, name, names);
+    else this._plainSlots(rc, data, board, ready, name, names);
     // the chips: every board in the sensor's order, the shown one marked; rebuilt only when they change
     const chips = data.boards.map((b) => [b.mac, rc.names?.get?.(b.mac) ?? b.mac.slice(-5)]);
     const chipKey = JSON.stringify([chips, rc.mac]);
@@ -1305,12 +1410,21 @@ export class RoomCurveView extends View {
       this.chipKey = chipKey;
       this.$(".chips").innerHTML = chips.map(([mac, n]) => `<span class="${mac === rc.mac ? "on" : ""}">${esc(n)}</span>`).join("");
     }
-    const target = {
-      mine: board ? board.db : null, coh: board ? board.coherence : null,
+    // Before a curve is ready, the plot holds only its axes: a curve from a few minutes of music is not
+    // yet a measurement, and the empty state's line says how far it is. Comparing, the plot holds the
+    // shown board's before and, once ready, its after: nothing else, so the two read against each other.
+    const empty = { mine: null, coh: null, before: null, beforeCoh: null, others: [], model: null };
+    const target = compare ? {
+      ...empty, before: cb ? cb.before.db : null, beforeCoh: cb ? cb.before.coherence : null,
+      ...(compare.state === "ready" && cb?.ready ? { mine: cb.after.db, coh: cb.after.coherence } : {}),
+    } : ready ? {
+      ...empty, mine: board.db, coh: board.coherence,
       others: data.boards.filter((b) => b !== board).map((b) => ({ mac: b.mac, db: b.db, coh: b.coherence })),
-      model: board && Array.isArray(rc.model) ? rc.model.map((v) => (Number.isFinite(v) ? v : null)) : null,
-    };
-    const key = JSON.stringify([target, this.orange, this.s(1)]);
+      model: Array.isArray(rc.model) ? rc.model.map((v) => (Number.isFinite(v) ? v : null)) : null,
+    } : empty;
+    // the key to the two curves; while after is listening only before is drawn, so only it is named
+    this.legend = compare ? [compare.state === "ready" ? this.t("card.views.room_curve.compare.after") : "", this.t("card.views.room_curve.compare.before")] : null;
+    const key = JSON.stringify([target, this.orange, this.s(1), this.legend]);
     if (key === this.key) return;
     this.key = key;
     this.target = target;
@@ -1319,6 +1433,41 @@ export class RoomCurveView extends View {
     else { this.from = this.shown; this.progress = 0; }
     this.drawn.mac = rc.mac;
   }
+  /** SPEC-091: the slots while comparing; the number and its words only once after is ready. */
+  _compareSlots(compare, board, cb, name, names) {
+    const ready = compare.state === "ready";
+    const head = ready ? compareHeadline(compare) : null;
+    this.drawn.headline = head?.cls ?? null;
+    this.drawn.fit = null;
+    const number = head && (head.cls === "more_even" || head.cls === "less_even");
+    // no clear change and too few notes: no number (a "0.3 dB" would read as a result), the words alone
+    this._set(".peak .v", number ? signedDb1(head.delta) : "");
+    const [one, two] = head ? twoLines(this.t(`card.views.room_curve.compare.${head.cls}`)) : ["", ""];
+    this._set(".peak .note", one);
+    this._set(".peak .hz", two);
+    const width = `${Math.round((cb ? trustShare(cb.after.coherence) : 0) * 100)}%`;
+    if (this.$(".conf b").style.width !== width) this.$(".conf b").style.width = width;
+    this._set(".line", board ? this.t("card.views.room_curve.compare.vs", { board: name, minutes: Math.round(compare.afterMinutes) }) : "");
+    const changed = ready && cb ? (cb.changed.length
+      ? cb.changed.map((n) => `${noteLabel(n.note, names)} ${signedDb(n.db)}`).join(" · ")
+      : this.t("card.views.room_curve.compare.none_changed")) : "";
+    this._set(".model", changed);
+  }
+  _plainSlots(rc, data, board, ready, name, names) {
+    this.drawn.headline = null;
+    const peak = ready ? board.peak : null;
+    // no dash without a reading: an empty slot, so nothing looks like a stray bar (the owner, 2026-12-14)
+    this._set(".peak .v", peak ? signedDb(peak.db) : "");
+    this._set(".peak .note", peak ? noteLabel(peak.note, names) : "");
+    this._set(".peak .hz", peak && peak.hz ? `${Math.round(peak.hz)} Hz` : "");
+    const width = `${Math.round((board ? trustShare(board.coherence) : 0) * 100)}%`;
+    if (this.$(".conf b").style.width !== width) this.$(".conf b").style.width = width;
+    const ref = data.reference ? rc.names?.get?.(data.reference) ?? String(data.reference).slice(-5) : null;
+    this._set(".line", board ? this.t(ref ? "card.views.room_curve.vs_board" : "card.views.room_curve.vs", { board: name, reference: ref, minutes: Math.round(board.minutes) }) : "");
+    const fit = ready && rc.model ? modelFit(board.db, board.coherence, rc.model) : null;
+    this.drawn.fit = fit?.cls ?? null;
+    this._set(".model", fit ? this.t(`card.views.room_curve.model.${fit.cls}`) : "");
+  }
   /** While a new reading eases in (0.6 s, smooth at both ends): the curves a step closer, drawn; then
    * nothing until the next reading. frame(0) draws the target at once. */
   frame(dt) {
@@ -1326,7 +1475,7 @@ export class RoomCurveView extends View {
     if (!t) return;
     if (!dt || !this.shown) {
       this.from = null; this.progress = 1;
-      this.shown = { mine: t.mine, model: t.model, others: t.others };
+      this.shown = { mine: t.mine, before: t.before, model: t.model, others: t.others };
       this._draw(this.shown, t);
       return;
     }
@@ -1336,7 +1485,7 @@ export class RoomCurveView extends View {
     const f = this.from;
     const mix = (a, b) => (b ? easeCurve(a ?? null, b, e) : null);
     this.shown = {
-      mine: mix(f.mine, t.mine), model: mix(f.model, t.model),
+      mine: mix(f.mine, t.mine), before: mix(f.before, t.before), model: mix(f.model, t.model),
       others: t.others.map((o) => ({ ...o, db: mix(f.others.find((p) => p.mac === o.mac)?.db, o.db) })),
     };
     this._draw(this.shown, t);
@@ -1351,6 +1500,8 @@ export class RoomCurveView extends View {
     const mine = shown.mine ? curveRuns(shown.mine, t.coh, ax) : [];
     const others = shown.others.map((o) => curveRuns(o.db, o.coh, ax));
     const model = shown.model ? curveRuns(shown.model, null, ax) : [];
+    const before = shown.before ? curveRuns(shown.before, t.beforeCoh, ax) : [];
+    this.drawn.before = before.length;
     this.drawn.full = mine.filter((r) => r.weight === "full").length;
     this.drawn.faint = mine.filter((r) => r.weight === "faint").length;
     this.drawn.others = others.filter((r) => r.length).length;
@@ -1373,9 +1524,15 @@ export class RoomCurveView extends View {
       x.beginPath(); x.moveTo(L + m.x, T + H + s(14)); x.lineTo(L + m.x, T + H + s(34)); x.stroke();
       x.globalAlpha = 0.8; x.fillStyle = col("--ink3"); x.fillText(m.name, L + m.x, T + H + s(72));
     }
-    // the other boards, thin and grey
+    // the other boards, thin and grey; comparing (SPEC-091), the shown board's before in their place
     x.strokeStyle = col("--ink3"); x.lineWidth = s(3);
-    for (const runs of others) for (const r of runs) { x.globalAlpha = r.weight === "full" ? 0.55 : 0.25; path(r); }
+    for (const runs of [...others, before]) for (const r of runs) { x.globalAlpha = r.weight === "full" ? 0.55 : 0.25; path(r); }
+    // comparing: which curve is which, small, in the plot's top right corner above +12 dB
+    if (this.legend) {
+      x.textAlign = "right"; x.textBaseline = "alphabetic"; x.font = `${s(28)}px Manrope, system-ui, sans-serif`;
+      if (this.legend[0]) { x.globalAlpha = 1; x.fillStyle = this.orange ?? "#f59a4a"; x.fillText(this.legend[0], L + W, T + s(4)); }
+      x.globalAlpha = 0.8; x.fillStyle = col("--ink3"); x.fillText(this.legend[1], L + W, T + s(36));
+    }
     // the model, dashed
     if (model.length) {
       x.globalAlpha = 0.85; x.strokeStyle = col("--ink2"); x.lineWidth = s(3); x.setLineDash?.([s(12), s(10)]);
@@ -1408,6 +1565,7 @@ export class MoodView extends View {
     this.e = 0.5; this.position = null; this.traceKey = null;
     // what the last frame set and how often the trace was drawn, for the tests
     this.drawn = { scale: 1, traces: 0 };
+    this.mountFooter();
   }
   /** The reason sits in the left column, under the figures; the trace and the aura dim. */
   whyHolder() { return this.$(".feel"); }
@@ -1453,7 +1611,9 @@ export class MoodView extends View {
     const grad = this.$(".trace linearGradient");
     if (xy.length) { grad.setAttribute("x1", String(xy[0].x)); grad.setAttribute("x2", String(Math.max(xy[xy.length - 1].x, xy[0].x + 1))); }
     const c = auraCentre(xy, energy), aura = this.$(".aura"), half = AURA_HALF;
-    aura.style.left = `${this.s(c.x - half)}px`; aura.style.top = `${this.s(c.y - half)}px`;
+    // with the track footer the trace's slot is y 64-504 (SPEC-092 §6): the aura rides the line there
+    const y = this.tfoot ? TF_TRACE.top + ((c.y - SLOT.top) * TF_TRACE.height) / SLOT.height : c.y;
+    aura.style.left = `${this.s(c.x - half)}px`; aura.style.top = `${this.s(y - half)}px`;
     this.drawn.traces += 1;
   }
   /** The aura's scale at performance time `now`. */
@@ -1490,19 +1650,50 @@ export class MoodView extends View {
 
 /** A band's colour (SPEC-086 §5): the track's genres and its mean energy in % by lib/mood.js; no
  * brightness is stored, so it counts as 0.5, and a track without a reading as e = 0.5. */
-export const bandColour = (b) => moodColour({ genres: b.genres, energy: typeof b.energy === "number" ? b.energy / 100 : null, brightness: null }).css;
+const bandMood = (b) => moodColour({ genres: b.genres, energy: typeof b.energy === "number" ? b.energy / 100 : null, brightness: null });
+export const bandColour = (b) => bandMood(b).css;
 
 /** The evening's bands (lib/evening.js eveningBands) into `el`, `width` px across: the Evening view and
  * the evening strip both draw with this, so their colours and widths cannot differ. The DOM is written
  * only when the bands or the width change (true then). */
-export function drawBands(el, bands, width) {
+export function drawBands(el, bands, width, { fingerprints = false } = {}) {
   const list = Array.isArray(bands) ? bands : [];
-  const key = JSON.stringify([width, list]);
+  const key = JSON.stringify([width, list, fingerprints]);
   if (el._bandsKey === key) return false;
   el._bandsKey = key;
   const w = bandWidths(list.map((b) => b.minutes), width);
-  el.innerHTML = list.map((b, i) => `<b${b.current ? ' class="cur"' : ""} style="width:${w[i]}px;--c:${bandColour(b)}"></b>`).join("");
+  const fp = list.map((b) => (fingerprints ? fingerprintColours(b) : null));
+  el.innerHTML = list.map((b, i) => {
+    const cls = [b.current ? "cur" : "", fp[i] ? "fp" : ""].filter(Boolean).join(" ");
+    return `<b${cls ? ` class="${cls}"` : ""} style="width:${w[i]}px;--c:${bandColour(b)}">${fp[i] ? `<canvas width="${FP_COLS}" height="${FP_ROWS}"></canvas>` : ""}</b>`;
+  }).join("");
+  // SPEC-092 §7: each fingerprint painted cell by cell into its band's small canvas (scaled up by CSS)
+  if (fingerprints) [...el.children].forEach((b, i) => {
+    const c = fp[i]; if (!c) return;
+    const x = b.firstElementChild?.getContext?.("2d"); if (!x) return;
+    x.clearRect(0, 0, FP_COLS, FP_ROWS);
+    for (let col = 0; col < FP_COLS; col++) for (let row = 0; row < FP_ROWS; row++) {
+      const v = c[col * FP_ROWS + row]; if (!v) continue;
+      x.fillStyle = v; x.fillRect(col, FP_ROWS - 1 - row, 1, 1);
+    }
+  });
   return true;
+}
+
+/** SPEC-092 §7: a band's fingerprint as 128 CSS colours (index col * 8 + row, row 0 the lowest band;
+ * null where it holds nothing): in the track's key colours by group when the key is clear, else in its
+ * mood colour, fainter where quieter. Null without a fingerprint. */
+export function fingerprintColours(band) {
+  const levels = fingerprintLevels(band?.fingerprint);
+  if (!levels) return null;
+  const key = band.key && clearKey(band.key) && (Number(band.key.confidence) || 0) > 0 ? band.key : null;
+  const m = bandMood(band), [mr, mg, mb] = oklchRgb(m.l, m.c, m.hue);
+  return levels.map((v, k) => {
+    if (v < 0) return null;
+    const row = k % FP_ROWS;
+    if (key) { const [r, g, b] = rampAt(ramp(key, FP_GROUPS[row]), v); return `rgb(${r},${g},${b})`; }
+    return `rgba(${mr},${mg},${mb},${(0.25 + 0.75 * v).toFixed(2)})`;
+  });
 }
 
 /** Evening (SPEC-086 §5): on the left the evening's listening time in large type (1 h 58 min; under an
@@ -1527,6 +1718,227 @@ export class EveningView extends View {
     const form = new Intl.PluralRules(language(this.deck._hass)).select(e.count);
     const count = e.count ? this.t(`card.views.evening.tracks.${form}`, { count: fmt(e.count) }) : "";
     if (this.$(".count").textContent !== count) this.$(".count").textContent = count;
-    drawBands(this.$(".bands"), e.bands, this.s(560));
+    drawBands(this.$(".bands"), e.bands, this.s(560), { fingerprints: true });
+  }
+}
+
+/** Track landscape (SPEC-092 §5): the playing track as a picture of how it sounded in the room. Right,
+ * the track's columns from live-sound's landscape (x the track's time, y the bands with bass at the
+ * foot, the light each cell's level against the track's loudest), coloured by the local key in three
+ * colours per key (bass, middle, treble), the key strip and the chord strip above, the loudness ribbon
+ * under it with a tick at each volume step, the minutes faint. Left, in fixed slots: the range (the big
+ * number), the balance bar and its words, and "key · chord · tempo". The track footer at the bottom,
+ * its bar in the key's colour. update() takes d.landscape = {L (lib/landscape.js parseLandscape),
+ * state (landscapeState), player, followed}; the picture is drawn again when the data or the second
+ * changes. */
+// the picture's canvas in 720 px units (its CSS slot x 936-1840, y 20-620; the footer line below 642)
+const LS = { W: 904, H: 600, X0: 64, PW: 824, LABEL_Y: 40, KEY_Y: 50, KEY_H: 6, CHORD_Y: 62, CHORD_H: 4, PIC_Y: 74, PIC_H: 420,
+  RIB_Y: 506, RIB_H: 40, MIN_Y: 582, GROUP_GAP: 2 };
+const BAND_MARKS = [63, 1000, 8000];
+const kLabel = (hz) => (hz >= 1000 ? `${Math.round(hz / 1000)}k` : String(Math.round(hz)));
+
+export class TrackLandscapeView extends View {
+  constructor(deck) {
+    super(deck, "track_landscape");
+    this.el.innerHTML = `<div class="facts"><div class="rng"><span class="v">–</span><small>dB</small><span class="lab"></span></div>
+      <div class="bal none"><b style="flex: 1"></b><b style="flex: 1"></b><b style="flex: 1"></b></div><div class="baltext"></div>
+      <div class="key"></div></div><canvas class="pic"></canvas>`;
+    this.$ = (q) => this.el.querySelector(q);
+    this.data = null; this.drawnKey = null;
+    this.drawn = { columns: 0, gaps: 0, runs: [], chords: 0, ticks: 0, present: null, minutes: 0, keyColour: null };
+    // SPEC-092 §6 (amended): the title and artist alone; the present line is the progress, the times at
+    // the picture's ends
+    this.mountFooter(true, { bar: false });
+  }
+  whyHolder() { return this.$(".facts"); }
+  _set(q, text) { const e = this.$(q); if (e.textContent !== text) e.textContent = text; }
+  /** "D minor", "d-moll": a key's name in the screen's language. */
+  keyName(key) {
+    const names = this.t(`card.views.track_landscape.tonic.${key.mode}`).split(" ");
+    return this.t(`card.views.track_landscape.${key.mode}`, { tonic: names[key.tonic] ?? "?" });
+  }
+  /** "Gm" / "g", "G": a chord's name. */
+  chordName(chord) {
+    const root = this.t("card.views.track_landscape.roots").split(" ")[chord.root] ?? "?";
+    return this.t(`card.views.track_landscape.chord.${chord.quality}`, { root, low: root.toLowerCase() });
+  }
+  update(d) {
+    this.el.setAttribute("aria-label", this.t("card.views.track_landscape.name"));
+    const ls = d?.landscape ?? null;
+    this.data = ls;
+    const L = ls?.L ?? null, cols = ls?.state?.cols ?? [];
+    const facts = L && cols.length ? nowFacts(L, cols) : { key: null, chord: null, bpm: null, harmony: L?.harmony ?? "ok" };
+    this.facts = facts;
+    // the range: the big number, its word (or that the volume is not followed)
+    const followed = ls?.followed !== false;
+    const r = L ? trackRange(L, cols, { followed }) : { db: null };
+    this._set(".rng .v", r.db === null ? "–" : String(r.db));
+    this._set(".rng .lab", this.t(followed ? "card.views.track_landscape.range" : "card.views.track_landscape.volume_not_followed"));
+    // the balance: the key's three colours, as the picture's rows
+    const bal = L ? balance(L, cols) : null;
+    const barEl = this.$(".bal");
+    barEl.classList.toggle("none", !bal);
+    [...barEl.children].forEach((b, k) => {
+      const g = GROUPS[k], grow = bal ? String(Math.max(1, bal[g])) : "1", c = cellColour(facts.key, g, 0.8);
+      if (b.style.flexGrow !== grow) b.style.flexGrow = grow;
+      if (b.style.getPropertyValue("--c") !== c) b.style.setProperty("--c", c);
+    });
+    this._set(".baltext", bal ? this.t("card.views.track_landscape.balance", bal) : "");
+    // key, chord and tempo
+    const bpm = facts.bpm === null ? "—" : `${facts.bpm} BPM`;
+    let line, long = false;
+    if (facts.harmony === "no_chroma") { line = `${this.t("card.views.track_landscape.no_chroma")} · ${bpm}`; long = true; }
+    else line = [facts.key ? this.keyName(facts.key) : this.t("card.views.track_landscape.key_unclear"),
+      facts.chord ? this.chordName(facts.chord) : "—", bpm].join(" · ");
+    this._set(".key", cols.length ? line : "");
+    this.$(".key").classList.toggle("long", long);
+    // the key's colour (key_colour), for the footer's bar and later views
+    const kc = keyColour(facts.key);
+    this.drawn.keyColour = kc;
+    if (this.el.style.getPropertyValue("--tf-bar") !== kc) this.el.style.setProperty("--tf-bar", kc);
+    this.drawnKey = null;
+    this.frame();
+  }
+  frame() {
+    const ls = this.data, now = Date.now();
+    const key = `${ls?.L?.until ?? 0}|${ls?.L?.n ?? 0}|${ls?.state?.startMs ?? 0}|${Math.floor(now / 1000)}|${this.s(1)}|${!!ls?.L}`;
+    if (key === this.drawnKey) return;
+    this.drawnKey = key;
+    this._draw(ls, now);
+  }
+  _draw(ls, now) {
+    const s = this.s, cv = this.$(".pic"), W = s(LS.W), H = s(LS.H);
+    if (cv.width !== W) cv.width = W; if (cv.height !== H) cv.height = H;
+    const x = cv.getContext?.("2d");
+    const L = ls?.L ?? null, cols = ls?.state?.cols ?? [], startMs = ls?.state?.startMs ?? null;
+    const dur = Number(ls?.player?.attributes?.media_duration);
+    const ax = timeAxis({ startMs, durationS: dur, nowMs: now, x0: LS.X0, width: LS.PW });
+    const drawn = { columns: 0, gaps: 0, runs: [], chords: 0, ticks: 0, present: null, minutes: ax.minutes.length, keyColour: this.drawn.keyColour,
+      times: ["", ""], trackKey: null };
+    const tk = L ? trackKey(L, cols) : null;
+    drawn.trackKey = tk;
+    // the rows: bass at the foot, a 2 px gap between the groups
+    const groups = L?.groups ?? [];
+    const changes = groups.reduce((n, g, b) => n + (b > 0 && g !== groups[b - 1] ? 1 : 0), 0);
+    const rowH = groups.length ? (LS.PIC_H - changes * LS.GROUP_GAP) / groups.length : 0;
+    const rowY = [];
+    { let y = LS.PIC_Y + LS.PIC_H; groups.forEach((g, b) => { if (b > 0 && g !== groups[b - 1]) y -= LS.GROUP_GAP; y -= rowH; rowY.push(y); }); }
+    const top = L ? trackTop(L, cols) : null;
+    const span = (i) => {
+      const end = L.ends[i], from = Math.max(end - L.columnS * 1000, startMs ?? -Infinity);
+      const a = Math.max(LS.X0, ax.x(from)), b = Math.min(LS.X0 + LS.PW, ax.x(end));
+      return b > a ? [a, b] : null;
+    };
+    if (L) {
+      for (const i of cols) { if (isMusic(L, i)) drawn.columns++; else drawn.gaps++; }
+      // the strip follows the colours: a column without a local key takes the track's when it is clear
+      const shown = { ...L, key: L.key.map((_, i) => columnKey(L, i, tk)) };
+      drawn.runs = keyRuns(shown, cols).map((r) => ({ from: r.from, to: r.to, key: r.key, name: r.key ? this.keyName(r.key) : null }));
+      drawn.chords = cols.filter((i) => L.chord[i]).length;
+      drawn.ticks = L.volumeSteps.filter((v) => startMs !== null && v.at > startMs && v.at <= now).length;
+      if (cols.length) drawn.present = ax.x(Math.min(now, L.ends[cols[cols.length - 1]]));
+    }
+    const m = footerModel(ls?.player ?? null, now);
+    drawn.times = [m.elapsed, m.total];
+    this.drawn = drawn;
+    if (!x) return;
+    const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
+    const k = s(1000) / 1000;
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H); x.setTransform(k, 0, 0, k, 0, 0);
+    const font = (px) => `${px}px Manrope, system-ui, sans-serif`;
+    // the picture's frame: a faint field, the minutes as faint lines with their times under the ribbon
+    x.globalAlpha = 0.06; x.fillStyle = col("--ink3"); x.fillRect(LS.X0, LS.PIC_Y, LS.PW, LS.PIC_H); x.globalAlpha = 1;
+    // the times at the picture's ends (§6 amended): the position now on the left, the duration on the
+    // right; the minutes' labels keep clear of them
+    x.font = font(28); x.textBaseline = "alphabetic"; x.fillStyle = col("--ink2");
+    // the whole track: 0:00 at the left end, the position under the present line, the duration at the
+    // right end (a stream: the position at the right end, nothing at the left)
+    const nowX = ax.whole ? Math.max(LS.X0, Math.min(LS.X0 + LS.PW, ax.x(now))) : LS.X0 + LS.PW;
+    const keep = [];
+    if (ax.whole) {
+      x.textAlign = "left"; x.fillText("0:00", LS.X0, LS.MIN_Y); keep.push(LS.X0 + 30);
+      x.textAlign = "right"; x.fillText(m.total, LS.X0 + LS.PW, LS.MIN_Y); keep.push(LS.X0 + LS.PW - 30);
+      if (nowX - LS.X0 > 110 && LS.X0 + LS.PW - nowX > 110) {
+        x.fillStyle = col("--ink"); x.textAlign = "center"; x.fillText(m.elapsed, nowX, LS.MIN_Y); keep.push(nowX);
+        x.fillStyle = col("--ink2");
+      }
+    } else { x.textAlign = "right"; x.fillText(m.elapsed, LS.X0 + LS.PW, LS.MIN_Y); keep.push(LS.X0 + LS.PW - 30); }
+    x.font = font(24); x.textAlign = "center";
+    for (const t of ax.minutes) {
+      const px = ax.x(t);
+      if (px <= LS.X0 || px >= LS.X0 + LS.PW) continue;
+      x.globalAlpha = 0.18; x.fillStyle = col("--ink3"); x.fillRect(px - 0.5, LS.PIC_Y, 1, LS.RIB_Y + LS.RIB_H - LS.PIC_Y);
+      if (keep.some((k) => Math.abs(px - k) < 90)) continue;
+      x.globalAlpha = 0.8; x.fillText(clock(Math.round((t - startMs) / 1000)), px, LS.MIN_Y);
+    }
+    x.globalAlpha = 1;
+    if (!L) return;
+    // the bands' marks, small, left of the picture
+    x.font = font(24); x.textAlign = "right"; x.textBaseline = "middle"; x.fillStyle = col("--ink3"); x.globalAlpha = 0.8;
+    const marked = new Set();
+    for (const hz of BAND_MARKS) {
+      let best = -1; L.bandsHz.forEach((f, b) => { if (best < 0 || Math.abs(Math.log(f / hz)) < Math.abs(Math.log(L.bandsHz[best] / hz))) best = b; });
+      if (best < 0 || marked.has(best)) continue; marked.add(best);
+      x.fillText(kLabel(L.bandsHz[best]), LS.X0 - 12, rowY[best] + rowH / 2);
+    }
+    x.globalAlpha = 1;
+    // the cells: one colour family per column (its local key), the light by level; a pause is a gap
+    const gap = (b) => (b - 1 > 0.6 ? 0.6 : 0);
+    for (const i of cols) {
+      if (!isMusic(L, i)) continue;
+      const sp = span(i); if (!sp) continue;
+      const w = sp[1] - sp[0] - gap(sp[1] - sp[0]);
+      const ck = columnKey(L, i, tk);
+      const fam = { bass: ramp(ck, "bass"), middle: ramp(ck, "middle"), treble: ramp(ck, "treble") };
+      for (let b = 0; b < L.bandsHz.length; b++) {
+        const u = cellAt(L, i, b); if (!u) continue;
+        const [r, g, bl] = rampAt(fam[L.groups[b]], levelOf(u, top));
+        x.fillStyle = `rgb(${r},${g},${bl})`;
+        x.fillRect(sp[0], rowY[b], w, rowH - (rowH > 6 ? 0.6 : 0));
+      }
+    }
+    // the key strip (the middle colour) with the key's name where it changes; the chord strip under it
+    let lastLabel = -Infinity;
+    x.font = font(26); x.textAlign = "left"; x.textBaseline = "alphabetic";
+    for (const run of drawn.runs) {
+      const a = span(run.from), b = span(run.to); if (!a || !b) continue;
+      x.fillStyle = keyColour(run.key); x.globalAlpha = run.key ? 1 : 0.5;
+      x.fillRect(a[0], LS.KEY_Y, b[1] - a[0], LS.KEY_H);
+      if (run.name && a[0] - lastLabel > 150) { x.globalAlpha = 1; x.fillStyle = col("--ink2"); x.fillText(run.name, a[0], LS.LABEL_Y); lastLabel = a[0]; }
+    }
+    x.globalAlpha = 1;
+    for (const i of cols) {
+      const c = L.chord[i]; if (!c) continue;
+      const sp = span(i); if (!sp) continue;
+      x.fillStyle = chordColour(c); x.fillRect(sp[0], LS.CHORD_Y, sp[1] - sp[0] - gap(sp[1] - sp[0]), LS.CHORD_H);
+    }
+    // the loudness ribbon: the room's real loudness, a tick where the volume was turned
+    const loud = cols.filter((i) => isMusic(L, i) && L.loudness[i] !== null).map((i) => realLoudness(L, i));
+    if (loud.length) {
+      const lo = Math.min(...loud) - 2, hi = Math.max(...loud) + 2;
+      const y = (v) => LS.RIB_Y + LS.RIB_H * (1 - (v - lo) / Math.max(1, hi - lo));
+      x.strokeStyle = col("--ink2"); x.globalAlpha = 0.7; x.lineWidth = 2; x.lineJoin = "round";
+      let open = false; x.beginPath();
+      for (const i of cols) {
+        const sp = span(i);
+        if (!sp || !isMusic(L, i) || L.loudness[i] === null) { open = false; continue; }
+        const px = (sp[0] + sp[1]) / 2, py = y(realLoudness(L, i));
+        if (open) x.lineTo(px, py); else x.moveTo(px, py);
+        open = true;
+      }
+      x.stroke();
+      x.globalAlpha = 1; x.strokeStyle = col("--ink"); x.lineWidth = 2;
+      for (const v of L.volumeSteps) {
+        if (startMs === null || v.at <= startMs || v.at > now) continue;
+        const px = ax.x(v.at); if (px < LS.X0 || px > LS.X0 + LS.PW) continue;
+        x.beginPath(); x.moveTo(px, LS.RIB_Y - 4); x.lineTo(px, LS.RIB_Y + LS.RIB_H + 4); x.stroke();
+      }
+    }
+    // the present: a thin light line from the key strip to the ribbon's foot
+    if (drawn.present !== null) {
+      x.globalAlpha = 0.9; x.fillStyle = col("--ink");
+      x.fillRect(Math.min(drawn.present, LS.X0 + LS.PW) - 1, LS.KEY_Y, 2, LS.RIB_Y + LS.RIB_H - LS.KEY_Y);
+      x.globalAlpha = 1;
+    }
   }
 }

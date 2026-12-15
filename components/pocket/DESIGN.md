@@ -238,6 +238,13 @@ feed; Pocket does not translate them.
   four as a group under the views' switches, for when another view shows. Below
   them, "Left out of the map": one switch per audio board (audio-sensor's "… left out of sound maps"),
   by the board's name, for a board that misleads the map; shown with the Sound map's group.
+  While the screen is set to Room curve (SPEC-091), its before-and-after buttons sit under the view
+  chips with their help line ("Mark, then change the room. Do not move the reference board."): "Mark
+  before" presses at once, "End comparison" drops the before curves and so confirms in place
+  (`lib/confirm.js`); they are presses, not choices, so they are styled as chips but are not `.chip`.
+  The view chips have no sheet of their own, so Screen settings carries the same two buttons under
+  "Room curve: before and after", whatever the view. Both only when media-screen's listening sensor
+  names the buttons (`room_curve_mark`, `room_curve_clear`) and they exist.
   Under the view chips, whatever the view, "Light or dark" as chips (Dark, Light, By daylight: the
   screen's `<prefix>_scheme`), and the same as the first drop-down row of Screen settings.
   Each only when its helper exists.

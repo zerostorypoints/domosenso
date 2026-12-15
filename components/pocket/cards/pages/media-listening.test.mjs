@@ -690,3 +690,68 @@ test("Modes: the look and its options in German and Polish", () => {
     assert.deepEqual([...sheet.querySelector(".pick-soundModesLook select").options].map((o) => o.textContent), opts, lang);
   }
 });
+
+// ---- SPEC-091: Room curve's before and after ------------------------------------------------------------
+
+const onRoomCurve = (view = "Room curve", buttons = true) => {
+  const states = soundStates();
+  states[`sensor.${P}_screen_content`].attributes.views = ["now_playing", "room", "room_curve", "listening", "sound_map"];
+  states[`input_boolean.${P}_view_room_curve`] = st("on");
+  states[`input_select.${P}_view`] = st(view, { options: ["Now playing", "Room", "Room curve", "Listening", "Sound map"] });
+  const listening = { ...LISTENING };
+  if (buttons) {
+    listening.room_curve_mark = "input_button.live_sound_room_curve_mark";
+    listening.room_curve_clear = "input_button.live_sound_room_curve_clear";
+    states["input_button.live_sound_room_curve_mark"] = st("2026-12-14T21:30:00+00:00");
+    states["input_button.live_sound_room_curve_clear"] = st("unknown");
+  }
+  states[`sensor.${P}_listening`] = st("12.5", listening);
+  return states;
+};
+
+test("Room curve: while the screen shows it, Mark before and End comparison under the view chips with the help line", () => {
+  const ctx = ctxWith({ changes: onRoomCurve() });
+  const el = mount(ctx);
+  const box = el.querySelector(".screen .roomcurve");
+  assert.ok(box && !box.hidden);
+  assert.equal(text(box.querySelector(".sm-label")), "Mark, then change the room. Do not move the reference board.");
+  assert.deepEqual(texts(box, ".rc-btn"), ["Mark before", "End comparison"]);
+  box.querySelector(".rc-mark").click();
+  assert.deepEqual(ctx.raw.calls.at(-1), ["input_button", "press", { entity_id: "input_button.live_sound_room_curve_mark" }]);
+});
+
+test("Room curve: End comparison confirms in place, then presses", () => {
+  const ctx = ctxWith({ changes: onRoomCurve() });
+  const el = mount(ctx);
+  const clear = el.querySelector(".screen .rc-clear");
+  const calls = ctx.raw.calls.length;
+  clear.click();
+  assert.equal(ctx.raw.calls.length, calls, "the first tap only arms it");
+  assert.equal(text(clear), "Tap again to end");
+  clear.click();
+  assert.deepEqual(ctx.raw.calls.at(-1), ["input_button", "press", { entity_id: "input_button.live_sound_room_curve_clear" }]);
+  assert.equal(text(clear), "End comparison");
+});
+
+test("Room curve: no buttons on another view, or without live-sound's buttons", () => {
+  assert.ok(mount(ctxWith({ changes: onRoomCurve("Room") })).querySelector(".screen .roomcurve").hidden);
+  assert.ok(mount(ctxWith({ changes: onRoomCurve("Room curve", false) })).querySelector(".screen .roomcurve").hidden);
+});
+
+test("Room curve: Screen settings hold the same two buttons, whatever the view; none without them", () => {
+  const ctx = ctxWith({ changes: onRoomCurve("Room") });
+  const sheet = sheetOf(ctx);
+  assert.equal(text(sheet.querySelector(".rc-h")), "Room curve: before and after");
+  assert.ok(!sheet.querySelector(".roomcurve").hidden);
+  assert.deepEqual(texts(sheet, ".roomcurve .rc-btn"), ["Mark before", "End comparison"]);
+  sheet.querySelector(".roomcurve .rc-mark").click();
+  assert.deepEqual(ctx.raw.calls.at(-1), ["input_button", "press", { entity_id: "input_button.live_sound_room_curve_mark" }]);
+  const none = sheetOf(ctxWith({ changes: onRoomCurve("Room", false) }));
+  assert.ok(none.querySelector(".rc-h").hidden && none.querySelector(".roomcurve").hidden);
+});
+
+test("Room curve: the buttons in Polish", () => {
+  const el = mount(ctxWith({ changes: onRoomCurve(), lang: "pl" }));
+  assert.deepEqual(texts(el, ".screen .roomcurve .rc-btn"), ["Zaznacz przed", "Zakończ porównanie"]);
+  assert.equal(text(el.querySelector(".screen .roomcurve .sm-label")), "Zaznacz, potem zmień pokój. Nie przestawiaj płytki odniesienia.");
+});

@@ -9,6 +9,9 @@
 //       right under the view chips: the maintainer found
 //       them too deep in the sheet alone. Above them, whatever the view, Light or dark: Dark, Light,
 //       By daylight (the screen's `<prefix>_scheme`; a glossy screen cannot be read dark in the sun).
+//       While the screen is set to Room curve (SPEC-091), "Mark before" and "End comparison" under the
+//       view chips with their help line: live-sound's input_buttons, named by media-screen's listening
+//       sensor (room_curve_mark, room_curve_clear); End comparison confirms in place.
 //   showOnScreen(el, ctx, screen, view)             sets the screen's view: input_select.<prefix>_view
 //       at once (optimistic, rolled back with a toast), and rotation off when it is on: a person's
 //       choice wins over the clock (SPEC-068 decision)
@@ -16,12 +19,14 @@
 //       drop-down row (light or dark, layout, colour scheme, accent, cover margin, rotation interval, lyrics timing)
 //       or a switch (rotation, grain, each view), each only when its helper exists; then the Sound map's
 //       group (SPEC-067 Amendment 2): Map, Octave (only while the map is Band), Look (only while it is
-//       Modes, SPEC-087) and Live
+//       Modes, SPEC-087) and Live; then Room curve's before and after (SPEC-091): the help line and
+//       the same two buttons, whatever the view
 //
 // spec = {kind: "screen", prefix, title}
 
 import { SCREEN_VIEWS, helperIds, optionOf, screenViewOf } from "./listening.js";
 import { el, number, operable, setAttr, setText } from "./page-kit.js";
+import { armed } from "./confirm.js";
 
 export const STRIP_STYLE = `
   .media .screen[hidden] { display: none; }
@@ -39,6 +44,13 @@ export const STRIP_STYLE = `
   .media .screen .scheme { padding: 4px 0 6px; }
   .media .screen .sm-label { font-size: 12.5px; color: var(--mut); margin: 8px 2px 6px; }
   .media .screen .soundmap .chips { padding-bottom: 2px; }
+  .media .screen .roomcurve[hidden] { display: none; }
+  .media .screen .roomcurve { padding: 4px 0 6px; }
+  /* not .chip: a press, not a choice that stays (and the view chips' own queries stay theirs) */
+  .media .screen .rc-btn { min-width: 44px; min-height: 44px; margin: 0; padding: 0 16px; border: 0; border-radius: 22px;
+                           background: var(--chip); color: var(--fg); font: inherit; font-size: 14.5px; cursor: pointer; }
+  .media .screen .rc-btn:disabled { opacity: .5; cursor: default; }
+  .media .screen .rc-btn[data-armed] { background: var(--poor, #e5484d); color: #fff; font-weight: 600; }
   ${switchStyle(".media .screen")}
   .media .screen .more { width: 100%; justify-content: space-between; border: 0; background: none; color: var(--fg);
                          font: inherit; font-size: 15px; text-align: left; cursor: pointer; padding: 0; --mdc-icon-size: 20px; }
@@ -113,9 +125,11 @@ export function renderStrip(ctx) {
   sound.append(live.row);
   // Light or dark (2026-12-12): under the view chips whatever the view, for a glossy screen in the sun.
   const scheme = el("div", "scheme", `<div class="sm-label"></div><div class="chips" role="group"></div>`);
-  box.append(scheme, sound, power.row, rotation.row, more);
   const parts = { ctx, screen: null, chips: new Map(), power, rotation, more, sec: root.querySelector(".sec"), list: root.querySelector(".chips"),
     sound, live, scheme, smKey: null, octKey: null, lookKey: null, schemeKey: null };
+  // SPEC-091: Room curve's before and after, while the screen shows Room curve
+  parts.roomCurve = compareBox(root, () => parts.ctx, () => parts.screen?.listening);
+  box.append(scheme, sound, parts.roomCurve.el, power.row, rotation.row, more);
   live.button.addEventListener("click", () => parts.screen && toggle(root, parts.ctx, helperIds(parts.screen.prefix).soundLive));
 
   power.button.addEventListener("click", () => toggle(root, parts.ctx, parts.screen?.listening?.screen_power));
@@ -160,6 +174,7 @@ export function renderStrip(ctx) {
     if (!rotation.row.hidden) setSwitch(next, rotation, t("card.pocket.screen.rotation"), hass.states[ids.rotation]);
     setText(more.querySelector(".name"), t("card.pocket.screen.settings"));
     updateSound(root, parts, next, screen, current);
+    parts.roomCurve.update(current === "room_curve");
     parts.scheme.hidden = !hass?.states?.[ids.scheme];
     if (!parts.scheme.hidden) {
       setText(parts.scheme.querySelector(".sm-label"), t("card.pocket.screen.helper.scheme"));
@@ -168,6 +183,36 @@ export function renderStrip(ctx) {
   };
   update(ctx, null);
   return { el: root, update, parts };
+}
+
+// SPEC-091: Room curve's "Mark before" and "End comparison" with their help line: live-sound's
+// input_buttons as media-screen's listening sensor names them (room_curve_mark, room_curve_clear). A
+// press is sent at once; End comparison drops the before curves, so it confirms in place. Hidden
+// without the buttons (no room_curve_sensor, or live-sound without SPEC-091) or when `shown` is false.
+function compareBox(root, ctxOf, listeningOf) {
+  const box = el("div", "roomcurve", `<div class="sm-label"></div><div class="chips rc-acts" role="group">
+    <button class="rc-btn rc-mark" type="button"></button><button class="rc-btn rc-clear" type="button"></button></div>`);
+  const mark = box.querySelector(".rc-mark"), clear = box.querySelector(".rc-clear");
+  const press = (key) => {
+    const ctx = ctxOf(), id = listeningOf()?.[key];
+    if (!id || ctx.offline || !operable(ctx.hass?.states?.[id])) return;
+    send(root, ctx, "input_button", "press", { entity_id: id }, { [id]: { changed: true } });
+  };
+  mark.addEventListener("click", () => press("room_curve_mark"));
+  const disarm = armed(clear, () => ctxOf().t("card.pocket.screen.room_curve.confirm_clear"), () => press("room_curve_clear"));
+  const update = (shown) => {
+    const { t, hass, offline } = ctxOf();
+    const ids = listeningOf() ?? {};
+    const markState = hass?.states?.[ids.room_curve_mark], clearState = hass?.states?.[ids.room_curve_clear];
+    box.hidden = !shown || !markState || !clearState;
+    if (box.hidden) { disarm(); return; }
+    setText(box.querySelector(".sm-label"), t("card.pocket.screen.room_curve.help"));
+    setText(mark, t("card.pocket.screen.room_curve.mark"));
+    if (!clear.hasAttribute("data-armed")) setText(clear, t("card.pocket.screen.room_curve.clear"));
+    mark.disabled = !operable(markState) || !!offline;
+    clear.disabled = !operable(clearState) || !!offline;
+  };
+  return { el: box, update };
 }
 
 // The Sound map's rows under the view chips: a chip group per helper (its options), shown while the
@@ -230,6 +275,13 @@ const SHEET_STYLE = `
   .scr .row select { flex: 0 1 auto; max-width: 55%; min-height: 44px; border: 0; background: none; color: var(--mut);
                      font: inherit; font-size: 15px; text-align: right; text-align-last: right; cursor: pointer; }
   .scr .row select:disabled { opacity: .5; }
+  .scr .roomcurve[hidden] { display: none; }
+  .scr .roomcurve .sm-label { font-size: 13px; color: var(--mut); margin: 4px 0 8px; }
+  .scr .roomcurve .rc-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .scr .roomcurve .rc-btn { min-width: 44px; min-height: 44px; margin: 0; padding: 0 16px; border: 0; border-radius: 22px;
+                          background: var(--chip); color: var(--fg); font: inherit; font-size: 14.5px; cursor: pointer; }
+  .scr .roomcurve .rc-btn:disabled { opacity: .5; cursor: default; }
+  .scr .roomcurve .rc-btn[data-armed] { background: var(--poor, #e5484d); color: #fff; font-weight: 600; }
   ${switchStyle(".scr")}
 `;
 
@@ -258,7 +310,7 @@ function numberText(ctx, value, unit) {
 export function render(ctx, spec) {
   const root = el("div", "scr");
   root.innerHTML = `<style>${SHEET_STYLE}</style><h3></h3><div class="looks"></div><div class="gh views-h"></div><div class="views"></div>
-    <div class="gh sound-h"></div><div class="sound"></div><div class="gh left-h"></div><div class="left"></div>`;
+    <div class="gh sound-h"></div><div class="sound"></div><div class="gh left-h"></div><div class="left"></div><div class="gh rc-h"></div>`;
   const ids = helperIds(spec.prefix);
   const parts = { ctx, spec, ids, picks: {}, switches: {}, views: {}, left: new Map() };
   const looks = root.querySelector(".looks"), sound = root.querySelector(".sound");
@@ -285,6 +337,9 @@ export function render(ctx, spec) {
   parts.switches.soundLive = switchRow("soundLive");
   parts.switches.soundLive.button.addEventListener("click", () => toggle(root, parts.ctx, ids.soundLive));
   sound.append(parts.switches.soundLive.row);
+  // SPEC-091: the listening sensor names live-sound's buttons
+  parts.roomCurve = compareBox(root, () => parts.ctx, () => listeningOf(parts.ctx.hass, spec.prefix));
+  root.append(parts.roomCurve.el);
   root._screen = parts;
   update(root, ctx);
   return root;
@@ -355,7 +410,13 @@ export function update(root, ctx) {
   soundHeading.hidden = !hass?.states?.[parts.ids.soundMap];
   setText(soundHeading, t("card.pocket.screen.sound"));
   updateLeftOut(root, ctx, !soundHeading.hidden);
+  parts.roomCurve.update(true);
+  const rcHeading = root.querySelector(".rc-h");
+  rcHeading.hidden = parts.roomCurve.el.hidden;
+  setText(rcHeading, t("card.pocket.screen.room_curve.title"));
 }
+
+const listeningOf = (hass, prefix) => hass?.states?.[`sensor.${prefix}_listening`]?.attributes;
 
 // audio-sensor's per-board switch "… left out of sound maps", one row each, by the board's name: shown
 // with the Sound map's group. A board is found by its switch's id, so a home's boards need no listing.
