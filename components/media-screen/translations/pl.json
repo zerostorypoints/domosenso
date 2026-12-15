@@ -89,7 +89,10 @@
       "spectrum": {
         "name": "Widmo",
         "curve_none": "Brak danych o utworze z analizy",
-        "curve_late": "Utwór zaczął się przed analizą"
+        "curve_late": "Utwór zaczął się przed analizą",
+        "lane_bass": "niskie",
+        "lane_middle": "średnie",
+        "lane_treble": "wysokie"
       },
       "mood": {
         "name": "Nastrój",

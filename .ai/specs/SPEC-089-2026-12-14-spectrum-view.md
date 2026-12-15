@@ -474,3 +474,19 @@ under the dB, unreadable anyway: remove it."
   level and the curve say it. `no_feed` and `nothing_playing` stay.
 
 Tests: the bar and its times under the curve, none in B.
+
+## Amendment 11 (2026-12-15): named lanes on a ground, one accent
+
+The owner on A10 on the kiosk (a quiet track: every band above ~600 Hz under the mic's floor, an empty top
+lane): "lane labels; too much orange on the left: either the vertical or the horizontal line must be
+neutral; a ground under the chart would read better from a distance."
+
+- **Lanes:** each on a faint ground (ink at 7 %), named at its right end in its band colour (en low / mid /
+  high, de Tiefen / Mitten / Höhen, pl niskie / średnie / wysokie); the canvas is 100 px wider for the
+  names, the time axis keeps its 760 px. A lane without data: its name in the faint ink and a dashed base
+  up to the present.
+- **One accent:** the present line keeps the accent; the progress bar's fill and the elapsed time go
+  neutral (secondary ink).
+- **Pace (an answer, no change):** the landscape publishes a 4 s column every 4 s and the deck redraws on
+  each; on a 4–5 min track a column is ~11 px, and the lanes' 12 s smoothing makes the end move gently. The
+  live part of the view is the wheel.
