@@ -19,7 +19,7 @@ import { BEATS, OnsetRing, RhythmWatch, barPhase, beatAt, flashEvery, litTick, p
 import { moodColour } from "./lib/mood.js";
 import { SLOT, traceLayout, tracePath, auraCentre, clock } from "./lib/trace.js";
 import { SpectrumRing, SpectrumBars, QuietWatch, spectrumBoard, freePhase, wheelMap, radarFade, barTurn, barAlpha, grain, BarPaint, barPaintMap, PAINT_SUB, PAINT_RAD, FREE_TURN_MS, BANDS, SECTORS, groupOf } from "./lib/spectrum.js";
-import { COLS, FULL_DB, NOTES, NOTE_LO, ROWS, midiName, noteLabel, spokes } from "./lib/boomy.js";
+import { BOOM_DB, COLS, FULL_DB, NOTES, NOTE_LO, ROWS, midiName, noteLabel, spokes } from "./lib/boomy.js";
 import { axis, curveRuns, easeCurve, modelFit, trustShare, compareHeadline, EASE_S } from "./lib/room-curve.js";
 import { bandWidths, fingerprintLevels, mosaicLayout, FP_COLS, FP_ROWS, FP_GROUPS } from "./lib/evening.js";
 import { footerModel, trackLine, fillTrackLine, progressBar, fillProgress, positionAt, clockOf } from "./lib/footer.js";
@@ -324,6 +324,25 @@ export function viewStyle(g) {
 .boomy.empty .count { display: none; }
 .boomy .grid { position: absolute; left: ${s(96)}px; top: ${s(532)}px; width: ${s(640)}px; height: ${s(108)}px; }
 .boomy .wheel { position: absolute; left: ${s(1032)}px; top: ${s(80)}px; width: ${s(560)}px; height: ${s(560)}px; }
+/* SPEC-088 Amendment 4 (the owner picked sketch B, 2026-12-15): Rhythm's frame (SPEC-085 A2): the track on top,
+   the note under it, the track's grid wider, the progress at the foot; the note wheel at x 1200. No bar and
+   no line naming the track's notes (the grid's rows name them) */
+.boomy .tline { position: absolute; left: ${s(96)}px; top: ${s(36)}px; width: ${s(900)}px; font-size: ${s(64)}px; line-height: ${s(76)}px;
+  font-weight: 500; color: var(--ink); }
+.boomy .tline .tt, .boomy .tline .ta { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.boomy .tline .ta { font-size: ${s(44)}px; line-height: ${s(56)}px; font-weight: 400; color: var(--ink2); }
+.boomy .head { top: ${s(216)}px; width: ${s(880)}px; }
+.boomy .note .v { min-width: 0; }
+.boomy .note small { margin-left: ${s(28)}px; }
+.boomy .conf, .boomy .count { display: none; }
+.boomy .grid { top: ${s(430)}px; width: ${s(880)}px; height: ${s(140)}px; }
+.boomy .wheel { left: ${s(1200)}px; }
+.boomy .tprog { position: absolute; left: ${s(96)}px; top: ${s(600)}px; width: ${s(880)}px; }
+.boomy .tprog .tbar { height: ${s(6)}px; border-radius: ${s(3)}px; overflow: hidden; background: color-mix(in srgb, var(--ink3) 28%, transparent); }
+.boomy .tprog .tbar b { display: block; height: 100%; width: 0; background: var(--ink2); }
+.boomy .tprog.nodur .tbar { visibility: hidden; }
+.boomy .tprog .ttimes { display: flex; justify-content: space-between; margin-top: ${s(10)}px; font-size: ${s(30)}px; line-height: ${s(34)}px;
+  color: var(--ink3); font-variant-numeric: tabular-nums; }
 
 /* room curve (SPEC-090): the Rhythm and Boomy notes frame. Left the shown board's largest deviation in
    200 px, a fixed slot right-aligned so its note and Hz beside it never overlap it; the trust bar; one
@@ -973,6 +992,22 @@ export class SoundMapView extends View {
  * the onsets of the last four bars sit as dots at their place in the bar, bass inside, treble outside,
  * larger when stronger, fading with age. A steady groove draws a still figure. Reduced motion: no hand,
  * no flashes; the dots stay. The deck shows it only while the tracker is locked or held (lib/rhythm.js). */
+/** The track on top and its progress at the foot of the left column (Rhythm A2, Boomy notes A4, as
+ * Spectrum's): the view's own, in place of SPEC-092's footer. */
+function mountTop(view) {
+  const tl = trackLine(); tl.classList.add("live"); view.el.prepend(tl);
+  const pb = progressBar(); pb.classList.add("live"); view.el.append(pb);
+  view.player = null; view.topShown = null;
+}
+function fillTop(view, now) {
+  const m = footerModel(view.player, now);
+  const key = `${m.title}\u0000${m.artist}\u0000${m.elapsed}\u0000${m.total}\u0000${m.frac === null ? "" : m.frac.toFixed(4)}`;
+  if (key === view.topShown) return;
+  view.topShown = key;
+  fillTrackLine(view.el.querySelector(".tline"), m);
+  fillProgress(view.el.querySelector(".tprog"), m);
+}
+
 export class RhythmView extends View {
   constructor(deck, name = "rhythm", { footer = true } = {}) {
     super(deck, name);
@@ -991,9 +1026,7 @@ export class RhythmView extends View {
       const pips = document.createElement("div"); pips.className = "pips";
       pips.innerHTML = [1, 2, 3, 4].map((n) => `<i>${n}</i>`).join("");
       this.$(".tempo").append(pips);
-      const tl = trackLine(); tl.classList.add("live"); this.el.prepend(tl);
-      const pb = progressBar(); pb.classList.add("live"); this.el.append(pb);
-      this.player = null; this.seqShown = null;
+      mountTop(this);
     } else if (footer) this.mountFooter();   // SPEC-092 §6 (amended): Spectrum lays out its own; no footer here
   }
   footer(player, now = Date.now()) {
@@ -1003,12 +1036,7 @@ export class RhythmView extends View {
   }
   footerFrame(now = Date.now()) {
     if (!this.seq) return super.footerFrame(now);
-    const m = footerModel(this.player, now);
-    const key = `${m.title}\u0000${m.artist}\u0000${m.elapsed}\u0000${m.total}\u0000${m.frac === null ? "" : m.frac.toFixed(4)}`;
-    if (key === this.seqShown) return;
-    this.seqShown = key;
-    fillTrackLine(this.$(".tline"), m);
-    fillProgress(this.$(".tprog"), m);
+    fillTop(this, now);
   }
   /** The reason sits in the left column, under the tempo, so the wheel and the strip stay whole. */
   whyHolder() { return this.$(".tempo"); }
@@ -1684,8 +1712,10 @@ export class BoomyView extends View {
     this.drawn = { spokes: 0, booms: 0, rows: 0, gridAt: -Infinity, gridKey: null };
     this.shown = null;           // the wheel's eased levels
     this.playing = false;
-    this.mountFooter();
+    mountTop(this);              // Amendment 4: the track on top, its progress at the foot (no SPEC-092 footer)
   }
+  footer(player, now = Date.now()) { this.player = player ?? null; this.footerFrame(now); }
+  footerFrame(now = Date.now()) { fillTop(this, now); }
   whyHolder() { return this.$(".head"); }
   _set(q, text) { const e = this.$(q); if (e.textContent !== text) e.textContent = text; }
   update(d) {
@@ -1748,63 +1778,61 @@ export class BoomyView extends View {
     const x = cv.getContext?.("2d"); if (x) x.clearRect(0, 0, W, H);
     return x;
   }
-  /** One spoke per semitone, A0 at the top, clockwise, as long as the note stands over its neighbours
-   * now; booming ones in the orange and named; the track's average a thin outline. */
+  /** Amendment 4 (the owner picked sketch B, 2026-12-15): the note wheel. The twelve notes around (C at the
+   * top, clockwise), the octaves 0-3 as rings (the lowest inside), so a note and its octaves share one wedge,
+   * as a room's modes do. A cell is as bright as the note stands over its neighbours now (0-12 dB); the
+   * booming ones (the three strongest) in the orange and named; a note the track's average holds 3 dB or
+   * more over its neighbours outlined. */
   _drawWheel(sp, orange, names) {
     const s = this.s, D = s(560), x = this._ctx(".wheel", D, D); if (!x) return;
     const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
-    // the spokes stop short of the ring, so a booming note's name fits past its end, inside the ring
-    const c = D / 2, R = D / 2 - s(48), r0 = R * 0.22, top = R - s(58);
-    const len = (v) => r0 + (top - r0) * Math.max(0.04, Math.min(1, (v + 3) / 15));
-    const at = (a, r) => [c + r * Math.sin(a), c - r * Math.cos(a)];
-    x.globalAlpha = 0.35; x.strokeStyle = col("--ink3"); x.lineWidth = s(2);
-    x.beginPath(); x.arc(c, c, R, 0, Math.PI * 2); x.stroke();
-    x.globalAlpha = 0.18; x.lineWidth = 1; x.beginPath(); x.arc(c, c, r0, 0, Math.PI * 2); x.stroke();
-    x.lineCap = "round"; x.lineJoin = "round"; x.font = `${s(30)}px Manrope, system-ui, sans-serif`; x.textAlign = "center"; x.textBaseline = "middle";
-    // the track's average, an outline under the live spokes
-    const hist = sp.filter((p) => p.hist !== null);
-    if (hist.length > 2) {
-      x.globalAlpha = 0.55; x.strokeStyle = col("--ink2"); x.lineWidth = s(3);
-      x.beginPath(); hist.forEach((p, k) => { const [px, py] = at(p.angle, len(p.hist)); k ? x.lineTo(px, py) : x.moveTo(px, py); }); x.stroke();
-    }
-    for (const p of sp) {
-      if (p.octave) {
-        x.globalAlpha = 0.6; x.strokeStyle = col("--ink3"); x.lineWidth = s(4);
-        x.beginPath(); x.moveTo(...at(p.angle, R - s(4))); x.lineTo(...at(p.angle, R + s(12))); x.stroke();
-        x.fillStyle = col("--ink3"); x.fillText(noteLabel(p.name, names), ...at(p.angle, R + s(32)));
+    const c = D / 2, rIn = [s(62), s(110), s(160), s(210)], rOut = [s(100), s(152), s(202), s(252)];
+    const ang = (k) => -Math.PI / 2 + (k / 12) * Math.PI * 2;
+    const pcs = String(names || "C C♯ D D♯ E F F♯ G G♯ A A♯ B").split(" ");
+    x.textAlign = "center"; x.textBaseline = "middle";
+    x.globalAlpha = 1; x.fillStyle = col("--ink3"); x.font = `${s(26)}px Manrope, system-ui, sans-serif`;
+    for (let k = 0; k < 12; k++) { const a = ang(k + 0.5); x.fillText(pcs[k] ?? "", c + s(270) * Math.cos(a), c + s(270) * Math.sin(a)); }
+    x.globalAlpha = 0.8; x.font = `${s(22)}px Manrope, system-ui, sans-serif`;
+    for (let o = 0; o < 4; o++) x.fillText(String(o), c, c - (rIn[o] + rOut[o]) / 2);
+    sp.forEach((p, i) => {
+      const midi = NOTE_LO + i, pc = midi % 12, oct = Math.floor(midi / 12) - 1;
+      if (oct < 0 || oct > 3) return;
+      const pad = 0.035, a0 = ang(pc) + pad, a1 = ang(pc + 1) - pad;
+      const arc = () => { x.beginPath(); x.arc(c, c, rOut[oct], a0, a1); x.arc(c, c, rIn[oct], a1, a0, true); x.closePath(); };
+      x.globalAlpha = 0.2; x.fillStyle = col("--ink3"); arc(); x.fill();
+      const h = p.heat ?? (p.booms ? 1 : 0), lvl = p.now === null ? 0 : Math.max(0, Math.min(1, p.now / 12));
+      if (lvl > 0) { x.globalAlpha = (0.15 + 0.6 * lvl) * (1 - h); x.fillStyle = col("--ink2"); arc(); x.fill(); }
+      if (h > 0.02) { x.globalAlpha = (0.35 + 0.65 * lvl) * h; x.fillStyle = orange; arc(); x.fill(); }
+      if (p.hist !== null && p.hist >= BOOM_DB) { x.globalAlpha = 0.7; x.strokeStyle = col("--ink2"); x.lineWidth = s(3); arc(); x.stroke(); }
+      if (h > 0.5) {
+        const am = (a0 + a1) / 2, rm = (rIn[oct] + rOut[oct]) / 2;
+        x.globalAlpha = 1; x.fillStyle = col("--field") || "#000"; x.font = `500 ${s(24)}px Manrope, system-ui, sans-serif`;
+        x.fillText(noteLabel(p.name, names), c + rm * Math.cos(am), c + rm * Math.sin(am));
       }
-      if (p.now === null) continue;
-      const h = p.heat ?? (p.booms ? 1 : 0), w = s(6) + h * s(6);
-      x.globalAlpha = 0.5 * (1 - h); x.strokeStyle = col("--ink3"); x.lineWidth = w;
-      x.beginPath(); x.moveTo(...at(p.angle, r0)); x.lineTo(...at(p.angle, len(p.now))); x.stroke();
-      if (h > 0.02) {
-        x.globalAlpha = h; x.strokeStyle = orange;
-        x.beginPath(); x.moveTo(...at(p.angle, r0)); x.lineTo(...at(p.angle, len(p.now))); x.stroke();
-        x.fillStyle = orange; x.fillText(noteLabel(p.name, names), ...at(p.angle, len(p.now) + s(34)));
-      }
-    }
+    });
   }
   /** The track's grid: its top three notes as rows, the track in sixteenths as columns (four groups of
    * four, as Rhythm's), each cell as strong as the note stood out there; the part playing outlined. */
   _drawGrid(rows, col, orange, names) {
-    const s = this.s, W = s(640), H = s(108), x = this._ctx(".grid", W, H); if (!x) return;
+    const s = this.s, W = s(880), H = s(140), x = this._ctx(".grid", W, H); if (!x) return;
     const cs = getComputedStyle(this.el), colr = (v) => cs.getPropertyValue(v).trim() || "#ccc";
-    const label = s(110), gap = s(4), group = s(10), rowGap = s(6);
+    const label = s(110), gap = s(6), group = s(18), rowGap = s(10);
     const cw = (W - label - (COLS - 1) * gap - 3 * (group - gap)) / COLS, ch = (H - 2 * rowGap) / ROWS;
     const left = (k) => label + k * (cw + gap) + Math.floor(k / 4) * (group - gap);
-    x.font = `${s(30)}px Manrope, system-ui, sans-serif`; x.textBaseline = "middle";
+    x.font = `${s(34)}px Manrope, system-ui, sans-serif`; x.textBaseline = "middle";
+    const cell = (k, y) => { x.beginPath(); x.roundRect ? x.roundRect(left(k), y, cw, ch, s(5)) : x.rect(left(k), y, cw, ch); };
     rows.forEach((row, r) => {
       const y = r * (ch + rowGap);
       x.globalAlpha = 1; x.fillStyle = colr("--ink2"); x.fillText(noteLabel(midiName(NOTE_LO + row.index), names), 0, y + ch / 2);
       row.cells.forEach((v, k) => {
         // every part of the track shows, played or not, so its length reads (the owner, 2026-12-14)
-        x.globalAlpha = 0.22; x.fillStyle = colr("--ink3"); x.fillRect(left(k), y, cw, ch);
-        if (v) { x.globalAlpha = 0.25 + 0.75 * v; x.fillStyle = orange; x.fillRect(left(k), y, cw, ch); }
+        x.globalAlpha = 0.22; x.fillStyle = colr("--ink3"); cell(k, y); x.fill();
+        if (v) { x.globalAlpha = 0.25 + 0.75 * v; x.fillStyle = orange; cell(k, y); x.fill(); }
       });
     });
     if (!rows.length || col === null) return;
-    x.globalAlpha = 0.8; x.strokeStyle = colr("--ink2"); x.lineWidth = s(3);
-    x.strokeRect(left(col) - s(3), s(1.5), cw + s(6), rows.length * (ch + rowGap) - rowGap - s(1.5));
+    x.globalAlpha = 0.85; x.strokeStyle = colr("--ink"); x.lineWidth = s(4);
+    x.strokeRect(left(col) - s(4), s(2), cw + s(8), rows.length * (ch + rowGap) - rowGap - s(2));
   }
 }
 

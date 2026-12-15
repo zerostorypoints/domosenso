@@ -825,11 +825,26 @@ test("boomy: the wheel draws the live spokes and marks the booming ones; the gri
   assert.deepEqual([view.drawn.spokes, view.drawn.booms, view.drawn.rows], [0, 0, 0]);
 });
 
+test("boomy A4: the track on top and its progress at the foot; the note wheel keeps a cell per note A0-B3", () => {
+  const live = { value: LIVE.gis1 }, view = new BoomyView(boomyDeck(live));
+  view.update({ track: { title: "x" } });
+  assert.equal(view.drawn.spokes, 39, "every note A0-B3 drawn");
+  view.footer(lsPlayer(151), LS_NOW);
+  const q = (sel) => view.el.querySelector(sel);
+  assert.deepEqual([q(".tline .tt").textContent, q(".tline .ta").textContent, q(".tprog .t0").textContent, q(".tprog .t1").textContent], ["Night Drive", "Harbour Lights", "2:31", "4:05"]);
+  assert.match(q(".tprog .tbar b").style.width, /^61\.\d+%$/);
+  view.footer(null, LS_NOW);
+  assert.equal(q(".tline .tt").textContent, "", "nothing playing: the slot stays, empty");
+});
+
 test("boomy: the note 200 px, the wheel 560 px on the right, the grid under the bar; the reason under the bar", () => {
   const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
   assert.match(css, /\.boomy \.note \.v \{[^}]*font-size: 200px/);
   assert.match(css, /\.boomy \.wheel \{[^}]*left: 1032px; top: 80px; width: 560px; height: 560px/);
-  assert.match(css, /\.boomy \.grid \{[^}]*left: 96px; top: 532px; width: 640px; height: 108px/);
+  assert.match(css, /\.boomy \.wheel \{ left: 1200px; \}/, "A4: at x 1200");
+  assert.match(css, /\.boomy \.grid \{ top: 430px; width: 880px; height: 140px; \}/, "A4: the grid wider");
+  assert.match(css, /\.boomy \.conf, \.boomy \.count \{ display: none; \}/, "A4: no bar, no line");
+  assert.match(css, /\.boomy \.tprog \{[^}]*top: 600px; width: 880px/);
   assert.match(css, /\.boomy\.empty \.count \{ display: none; \}/);
   assert.ok(css.indexOf(".boomy.empty .why") > css.indexOf(".view.empty .why"), "the view's own rule wins");
   const view = new BoomyView(boomyDeck({ value: null }, { value: NO_TRACK }));
@@ -1146,9 +1161,9 @@ const lsPlayer = (startedS, over) => playerAt(LS_NOW, startedS, over);
 const css720 = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
 const px = (re) => Number(css720.match(re)?.[1]);
 
-test("footer: on Boomy, Mood, Sound and Lyrics, not on Spectrum or Rhythm; track_footer false gives the old layout", () => {
+test("footer: on Mood, Sound and Lyrics, not on Spectrum, Rhythm or Boomy notes; track_footer false gives the old layout", () => {
   const box = { value: null };
-  const views = { boomy: new BoomyView(moodDeck(box)), mood: new MoodView(moodDeck(box)),
+  const views = { mood: new MoodView(moodDeck(box)),
     sound: new SoundView(moodDeck(box)), lyrics: new LyricsView(moodDeck(box)) };
   for (const [id, v] of Object.entries(views)) {
     assert.ok(v.el.querySelector(".tfoot .tline .tt") && v.el.querySelector(".tfoot .tprog .tbar"), `${id}: the footer with its bar`);
@@ -1160,7 +1175,10 @@ test("footer: on Boomy, Mood, Sound and Lyrics, not on Spectrum or Rhythm; track
   const rhythm = new RhythmView(rhythmDeck(box));
   assert.equal(rhythm.el.querySelector(".tfoot"), null, "Rhythm lays out its own (SPEC-085 Amendment 2)");
   assert.ok(rhythm.el.querySelector(".tline.live .tt") && rhythm.el.querySelector(".tprog.live .tbar"));
-  const off = new BoomyView(moodDeck(box, { track_footer: false }));
+  const boomy = new BoomyView(moodDeck(box));
+  assert.equal(boomy.el.querySelector(".tfoot"), null, "Boomy notes lays out its own (SPEC-088 Amendment 4)");
+  assert.ok(boomy.el.querySelector(".tline.live .tt") && boomy.el.querySelector(".tprog.live .tbar"));
+  const off = new MoodView(moodDeck(box, { track_footer: false }));
   assert.equal(off.el.querySelector(".tfoot"), null);
   assert.ok(!off.el.classList.contains("tf"));
   const ls = new TrackLandscapeView(moodDeck(box, { track_footer: false }, "pl"));

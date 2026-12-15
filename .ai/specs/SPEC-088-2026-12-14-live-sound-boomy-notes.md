@@ -308,3 +308,41 @@ Not changed: live-sound's evening and week ranking (the sensor). The card reads 
 ranking is for Home Assistant and a later view.
 - **The bar's scale is 24 dB** (the owner, 2026-12-14). A tonal bass stood 20-27 dB over its
   neighbours, so at 12 dB the bar sat full. The track grid's cells use the same scale.
+
+## Amendment 4 (2026-12-15): the note wheel, Rhythm's frame
+
+The owner asked to improve the view and chose **B** of two sketches (A: Rhythm's frame with the
+spoke wheel kept). Why it changed:
+- the 39 semitones on one turn put a note and its octave (E1, E2) in different places, so a room
+  mode's family did not read;
+- most spokes were a small knot in the middle;
+- the confidence bar and the track's progress were two orange bars;
+- the line naming the track's notes repeated the grid's rows;
+- the track line sat at the foot, while Rhythm (SPEC-085 A2) and Spectrum have it on top.
+
+![A4: Boomy notes](SPEC-088-assets/a4-note-wheel.png)
+
+- **The note wheel** (560 px at x 1200):
+  - the twelve notes around, C at the top and clockwise, named in the language's spelling;
+  - the octaves 0–3 as rings, the lowest inside, so a note and its octaves share one wedge;
+  - each cell is a note A0–B3 and is as bright as the note stands over its neighbours now
+    (0–12 dB, eased as before);
+  - the booming notes (the three strongest, Amendment 3) fade into the orange, named inside
+    their cell;
+  - a note that the track's average holds at least `BOOM_DB` (3 dB) over its neighbours is
+    outlined.
+- **Left, in Rhythm's frame:**
+  - the track on top: title at 64 px over the artist at 44 px;
+  - the note now with its dB;
+  - the track's grid, wider: 880 × 140 at y 430 (rounded cells, the part now outlined in the
+    ink);
+  - the progress: a neutral bar 880 px wide at y 600, with its times.
+- **Removed:**
+  - the bar of how far the note stands out (the dB says it);
+  - the line naming the track's notes (the grid's rows name them; it stays in the DOM, hidden);
+  - SPEC-092's footer: `track_footer: false` no longer changes Boomy notes.
+- **Tests:**
+  - the wheel draws every note;
+  - the track line and the progress are filled;
+  - the layout's CSS;
+  - no footer.

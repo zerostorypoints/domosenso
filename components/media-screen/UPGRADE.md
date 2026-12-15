@@ -4,6 +4,13 @@ Newest first.
 
 ## 0.7.0 — the track landscape, the Spectrum curve, Room curve and Boomy notes
 
+### Boomy notes' note wheel (SPEC-088 Amendment 4)
+
+- The wheel shows the twelve notes around and the octaves as rings, so a note and its octaves share one
+  wedge. The view's frame is Rhythm's: the track on top, a wider grid, the progress at the foot. There is
+  no bar and no line naming the track's notes. Boomy notes has no SPEC-092 footer any more, so
+  `track_footer: false` no longer changes it. Nothing to do.
+
 ### Rhythm's new layout (SPEC-085 Amendment 2)
 
 - The bar's grid is drawn on the wheel (16 steps on three rings); the dots and the strip under the tempo
