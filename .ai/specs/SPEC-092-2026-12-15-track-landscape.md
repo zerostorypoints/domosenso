@@ -667,3 +667,27 @@ squeezed into the 0–592 px left above a 106 px footer.
 - **Views above it:** Rhythm and Boomy notes put their tempo / note column at 92 and the grid at 468–576,
   the wheel 540 px at 40 (560 without the footer); Mood's trace 64–544; Sound's row 80–592 with the bitrate
   closer to the format; Lyrics' lines end at 596. Evening is untouched (its own change is under way).
+
+## Amendment 2026-12-16: the key tracked, changes shown sooner
+
+Asked by the owner: key changes inside a track are what is interesting, and they showed late or not
+at all. Measured offline on one evening of this home's landscape chroma (35-60 min of music), with
+synthetic modulations (the second half of a 4-minute stretch rotated by 1, 2, 5 or 7 semitones):
+the 30 s window rule showed 32 of 180 on the screen, a median 60 s after the change, with about
+2 key changes per 4 minutes where the stretch had none added (part of them real track changes).
+
+- **The local key is tracked** (`harmony.tracked_keys`, replacing `local_keys`): a hidden Markov
+  model over the 24 keys fed one 2 s column at a time. A column votes with its correlations to the
+  Krumhansl-Kessler profiles, weighted down when its chroma is flat (full weight from std / mean 0.3);
+  a key change costs more the further the keys are apart on the circle of fifths.
+- **Shown** when the key is at least 80 % likely for 12 s running (60 % for a track's first key, so
+  it still shows in about 20 s). When it takes over, the columns since it first led take its colour:
+  the strip changes where the music did, the screen says so later.
+- **A pause over 4 s** (no column) starts again: probably a new track.
+- **Result on the same data:** 68 of 180 shown, median 46 s, 1.2 changes per 4 minutes without one.
+  Faster settings found more changes that were not there: one column of room chroma tells the scale,
+  not its tonic (A minor, C, F and G read alike), so about 40 s is the limit of this signal.
+  Thresholds are inference from one evening; a 2 s column's weight (2.0) is the 4 s one's (4.0)
+  halved, not measured at 2 s.
+- **Unchanged:** the sensor's fields, the view's `trackKey` (the local key over the most music
+  columns) and the 30 s gate on the track's key.

@@ -4,8 +4,8 @@ The tempo module's board sends 12 pitch classes in every type-1 frame (200 Hz-5 
 bass bins, folded into 12 classes through Boomy's semitone map, add the bass at half weight, with
 the notes the room makes boom weighted down by their excess. Chords are found per beat (per 0.5 s
 without a tempo lock) against 24 triads and "no chord", smoothed by Viterbi over the last 8 beats.
-The key is Krumhansl-Kessler over chroma summed over a range of columns the caller chooses: the
-analysis does not know where a track starts, the view does.
+The key is tracked column by column over the Krumhansl-Kessler profiles (tracked_keys), so a change
+shows in about 40 s; key_of gives the key of chroma summed over any stretch.
 
 The thresholds are inference, to be tuned on this home's music (SPEC-092, open question 2).
 """
@@ -27,8 +27,16 @@ NO_CHORD = 24                      # the 25th state; chords are root + 12 for mi
 NO_CHORD_SCORE = 0.7               # flat chroma scores 0.5 against a triad, a clean triad 1.0
 KEY_MIN_CONFIDENCE = 0.15          # best minus the best other key that is not its relative
 KEY_MIN_CLARITY = 0.15             # chroma flatter than this (std / mean) has no key: drums, noise
-LOCAL_WINDOW = 15                  # columns of 2 s: the local key's 30 s
-LOCAL_MIN_COLUMNS = 8              # music columns with chroma a local key needs in its window
+# The tracked key (SPEC-092 Amendment, 2026-12-16): a hidden Markov model over the 24 keys, fed one
+# 2 s column at a time. Tuned offline on this kind of room chroma (4 s columns, one evening); inference.
+KEY_BETA = 2.0                     # how sharply one 2 s column votes (4.0 per 4 s column offline)
+KEY_CLARITY_FULL = 0.3             # a column this clear (std / mean) votes in full; flatter ones less
+KEY_CHANGE_P = 0.00025             # the chance per column of a key change (near keys more, below)
+KEY_FIFTH_COST = 0.5               # each step on the circle of fifths makes a change e^-0.5 less likely
+KEY_SHOW_P = 0.8                   # a key shows once its probability reaches this ...
+KEY_FIRST_P = 0.6                  # (the first key of a track: nothing shown yet to hold against)
+KEY_HOLD_COLUMNS = 6               # ... for 12 s running
+KEY_GAP_COLUMNS = 2                # a pause longer than this (4 s) starts again: likely a new track
 SEGMENTS_KEPT_S = 960.0            # a little over the landscape's ring
 
 # Krumhansl & Kessler (1982), C major and C minor; the other keys are rotations.
@@ -169,48 +177,66 @@ def key_of(chroma_sum) -> "dict | None":
             "confidence": round(conf, 3), "code": best if clear else None, "clear": clear}
 
 
-def local_keys(chromas: "list[np.ndarray | None]", slots: "list[int]") -> "list[int | None]":
-    """Per 2 s column, the key of the 30 s around it (centred; the newest columns use the last
-    30 s), as a code or None (unclear). A key, or an unclear stretch, that holds under 30 s gives
-    way to the key before it, so a modulation must hold to show."""
-    n = len(chromas)
-    if not n:
-        return []
-    have = np.array([c is not None for c in chromas])
-    mat = np.array([c if c is not None else np.zeros(12) for c in chromas])
-    slot = np.asarray(slots)
-    half = LOCAL_WINDOW // 2
-    newest = slot[-1]
+def _fifths(a: int, b: int) -> float:
+    """Distance of two key codes on the circle of fifths (a minor key at its relative major), half a
+    step more between major and minor."""
+    def pos(c: int) -> int:
+        return ((c % 12 if c < 12 else (c - 12 + 3) % 12) * 7) % 12
+    d = abs(pos(a) - pos(b))
+    return min(d, 12 - d) + (0.0 if (a < 12) == (b < 12) else 0.5)
+
+
+_TRANS = np.array([[1.0 if i == j else KEY_CHANGE_P * math.exp(-KEY_FIFTH_COST * _fifths(i, j))
+                    for j in range(24)] for i in range(24)])
+_TRANS /= _TRANS.sum(axis=1, keepdims=True)
+
+
+def _likelihood(c: "np.ndarray | None") -> "np.ndarray | None":
+    if c is None:
+        return None
+    c = np.asarray(c, dtype=float)
+    if c.sum() <= 0 or c.std() <= 0:
+        return None
+    x = c - c.mean()
+    r = _P @ (x / np.linalg.norm(x))
+    w = min(1.0, float(c.std() / c.mean()) / KEY_CLARITY_FULL)
+    return np.exp(KEY_BETA * w * (r - r.max()))
+
+
+def tracked_keys(chromas: "list[np.ndarray | None]", slots: "list[int]") -> "list[int | None]":
+    """Per 2 s column, the key as code or None (not yet sure). Causal: the newest column's key is
+    what the screen shows now, decided only from what came before it. A key shows once its
+    probability holds at 0.8 (a track's first key at 0.6) for 12 s; when it takes over, its columns go back to where it first
+    led, so the strip's colour changes where the music did. A column without chroma votes for
+    nothing; a pause over 4 s starts again (probably a new track)."""
     out: "list[int | None]" = []
-    lo = hi = 0
-    for i in range(n):
-        a = min(slot[i] - half, newest - LOCAL_WINDOW + 1)
-        b = a + LOCAL_WINDOW - 1
-        while lo < n and slot[lo] < a:
-            lo += 1
-        while hi < n and slot[hi] <= b:
-            hi += 1
-        k = key_of(mat[lo:hi].sum(axis=0)) if have[lo:hi].sum() >= LOCAL_MIN_COLUMNS else None
-        if k is None:
-            out.append(None)
-            continue
-        best = k["tonic"] + 12 * (k["mode"] == "minor")
-        held = out[-1] if out else None
-        # a clear key starts; one already sounding stays while it is still the best, clear or not
-        out.append(best if k["clear"] or best == held else None)
-    # runs shorter than 30 s (another key, or unclear) give way to the key before them
-    runs, start = [], 0
-    for i in range(1, n + 1):
-        if i == n or out[i] != out[start]:
-            runs.append((start, i, out[start]))
-            start = i
-    prev = None
-    for a, b, k in runs:
-        if prev is not None and k != prev and slot[b - 1] - slot[a] + 1 < LOCAL_WINDOW:
-            for i in range(a, b):
-                out[i] = prev
-            continue
-        prev = k
+    post = np.full(24, 1 / 24)
+    shown = cand = None
+    held = 0
+    lead_since: "dict[int, int]" = {}       # key -> the index from which it has led without a break
+    leader = None
+    for i, c in enumerate(chromas):
+        if i and slots[i] - slots[i - 1] > KEY_GAP_COLUMNS:
+            post, shown, cand, held, leader = np.full(24, 1 / 24), None, None, 0, None
+        post = post @ _TRANS
+        lik = _likelihood(c)
+        if lik is not None:
+            post = post * lik
+        post /= post.sum()
+        best = int(np.argmax(post))
+        if best != leader:
+            leader, lead_since = best, {best: i}
+        if post[best] >= (KEY_SHOW_P if shown is not None else KEY_FIRST_P) and best != shown:
+            held = held + 1 if best == cand else 1
+            cand = best
+            if held >= KEY_HOLD_COLUMNS:
+                start = lead_since.get(best, i)
+                for j in range(start, i):
+                    out[j] = best
+                shown = best
+        elif best == shown:
+            cand, held = None, 0
+        out.append(shown)
     return out
 
 

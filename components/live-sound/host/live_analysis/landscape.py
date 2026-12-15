@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 import numpy as np
 
 from .feed import Message, bands_dbfs
-from .harmony import Harmony, chroma_chars, local_keys
+from .harmony import Harmony, chroma_chars, tracked_keys
 
 COLUMN_S = 2.0
 RING_S = 900.0                     # 15 minutes: 450 columns
@@ -262,7 +262,7 @@ class Landscape:
         cols = list(self.columns)
         if not cols:
             return empty
-        keys = local_keys([c.chroma for c in cols], [c.slot for c in cols])
+        keys = tracked_keys([c.chroma for c in cols], [c.slot for c in cols])
         by_slot = {c.slot: (c, k) for c, k in zip(cols, keys)}
         last4 = cols[-1].slot // 2
         first4 = max(cols[0].slot // 2, last4 - OUT_MAX + 1)

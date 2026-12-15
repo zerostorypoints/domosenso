@@ -186,8 +186,9 @@ the SPEC-092 firmware send 12 pitch classes in each type-1 frame (78 bytes); the
 into 12 classes through Boomy's semitone map, is added at half weight, with the notes the room makes
 boom weighted down by their excess. Chords (24 triads and "no chord") are found per beat while the
 tempo is locked, otherwise per 0.5 s, and smoothed by Viterbi over the last 8 beats. The local key
-per column is Krumhansl-Kessler over the 30 s around it; a key that holds under 30 s gives way to the
-one before it. A board with the older firmware (66-byte type 1) gives `harmony: no_chroma`.
+per column is tracked by a hidden Markov model over the 24 Krumhansl-Kessler keys, one 2 s column at
+a time: a key shows once it is 80 % likely for 12 s (a track's first key 60 %), and its colour goes back
+to where it took the lead; a pause over 4 s starts again. A modulation shows in about 45 s. A board with the older firmware (66-byte type 1) gives `harmony: no_chroma`.
 
 The service serves it under `landscape` on `/analysis`, merged to 4 s columns and 24 bands, exposed
 as `sensor.live_sound_landscape` (the number of columns; read every 5 s, excluded from the recorder):

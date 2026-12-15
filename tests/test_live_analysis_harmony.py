@@ -10,7 +10,7 @@ from live_analysis import harmony
 from live_analysis.boomy import NOTE_LO, NOTES
 from live_analysis.feed import chroma, has_chroma
 from live_analysis.harmony import (NO_CHORD, Harmony, bass_chroma, chord_scores, combine, key_of,
-                                   local_keys, name, viterbi)
+                                   name, tracked_keys, viterbi)
 from test_live_analysis_landscape import FakeTempo, MAC, frame, triad
 
 MAJOR_SCALE, HARMONIC_MINOR = (0, 2, 4, 5, 7, 9, 11), (0, 2, 3, 5, 7, 8, 11)
@@ -118,37 +118,52 @@ def test_a_booming_bass_note_does_not_move_the_key():
     assert k["clear"] and k["code"] == 0
 
 
-def test_a_modulation_shows_in_the_local_keys():
+def _stretch(tonics, noise, seed):
+    rng = np.random.default_rng(seed)
+    out = []
+    for t in tonics:
+        c = in_key(t, False) + noise * rng.random(12)
+        out.append(c / c.sum())
+    return out
+
+
+def test_a_modulation_shows_live_within_40_s_and_the_strip_where_it_began():
     """60 s in C major, then 60 s in E flat major, as 2 s columns with a little noise."""
-    rng = np.random.default_rng(7)
-    chromas, slots = [], []
-    for i in range(60):
-        tonic = 0 if i < 30 else 3
-        c = in_key(tonic, False) + 0.3 * rng.random(12)
-        chromas.append(c / c.sum())
-        slots.append(1000 + i)
-    keys = local_keys(chromas, slots)
-    assert keys[:20] == [0] * 20
-    assert keys[-20:] == [3] * 20
+    chromas = _stretch([0] * 30 + [3] * 30, 0.3, 7)
+    slots = list(range(1000, 1060))
+    keys = tracked_keys(chromas, slots)
+    assert keys[5:25] == [0] * 20 and keys[-20:] == [3] * 20
     change = next(i for i, k in enumerate(keys) if k == 3)
-    assert 25 <= change <= 35, keys          # the new key's colour starts where it began
+    assert 28 <= change <= 37, keys           # the new key's colour starts near where it began
+    live = [tracked_keys(chromas[:n], slots[:n])[-1] for n in range(31, 61)]
+    shown = next(i for i, k in enumerate(live) if k == 3)
+    assert shown * 2 <= 40, live              # on the screen within 40 s
 
 
 def test_a_short_excursion_does_not_become_a_key():
-    rng = np.random.default_rng(8)
-    chromas = []
-    for i in range(60):
-        tonic = 7 if 28 <= i < 33 else 0         # 10 s of G major in a C major piece
-        c = in_key(tonic, False) + 0.2 * rng.random(12)
-        chromas.append(c / c.sum())
-    keys = local_keys(chromas, list(range(60)))
-    # the windows over it are unclear (C and G are neighbours), but G never becomes the colour
-    assert 7 not in keys and keys[:20] == [0] * 20 and keys[-20:] == [0] * 20
+    chromas = _stretch([7 if 28 <= i < 33 else 0 for i in range(60)], 0.2, 8)   # 10 s of G in C
+    keys = tracked_keys(chromas, list(range(60)))
+    assert 7 not in keys and keys[10:] == [0] * 50
 
 
-def test_local_key_needs_music():
-    chromas = [None] * 10 + [in_key(0, False) / 20] * 4
-    assert local_keys(chromas, list(range(14))) == [None] * 14
+def test_a_key_needs_12_s_of_music_to_show():
+    chromas = [None] * 10 + [in_key(0, False) / 20] * 5
+    assert tracked_keys(chromas, list(range(15))) == [None] * 15
+    chromas = [None] * 10 + [in_key(0, False) / 20] * 10
+    assert tracked_keys(chromas, list(range(20)))[-1] == 0
+
+
+def test_a_pause_starts_again():
+    chromas = _stretch([0] * 30 + [9] * 12, 0.2, 9)
+    slots = list(range(30)) + list(range(40, 52))           # 20 s of silence, then 24 s of A major
+    keys = tracked_keys(chromas, slots)
+    assert keys[29] == 0 and keys[30:] == [9] * 12     # the new track's key from its start
+
+
+def test_minor_keys_are_tracked():
+    rng = np.random.default_rng(10)
+    chromas = [(lambda c: c / c.sum())(in_key(9, True) + 0.2 * rng.random(12)) for _ in range(20)]
+    assert tracked_keys(chromas, list(range(20)))[-1] == 21
 
 
 def test_names():
