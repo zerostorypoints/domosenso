@@ -5125,3 +5125,55 @@ test("modelTransfer: null until the space is solved, then dB per note between tw
   assert.deepEqual(at.get("aa:bb:cc:dd:ee:11"), { x: 4, y: 3 });
   assert.equal(at.size, 2, "a board without a MAC is not listed");
 });
+
+// ---- SPEC-094: the listening seat and the placement check -------------------------------------------
+
+// A fictional audio board in the living room's corner, by its speakers.
+function seatCard() {
+  window.localStorage.clear();
+  const hass = mapsHass();
+  hass.entities["sensor.board_spectrum"] = { entity_id: "sensor.board_spectrum", device_id: "d_audio" };
+  hass.states["sensor.board_spectrum"] = { state: Array(31).fill("-50").join(","), attributes: {} };
+  hass.devices.d_audio = { id: "d_audio", name: "Audio sensor" };
+  const plan = planOf([{ ...pt("d_audio", 0.4, 0.3), category: "media" }]);
+  plan.floors[0].speakers = [{ x: 1.5, y: 0.5 }];
+  return make({ plan, layers: ["media"] }, hass);
+}
+
+test("Listening seat: a tap in a room puts its seat, another moves it, a tap on it takes it away", async () => {
+  const card = await seatCard();
+  click($(card, "[data-action=edit]"));
+  click($(card, '[data-action=tool][data-tool="seat"]'));
+  assert.equal($(card, ".hint").textContent, EN("card.floorplan.hint.seat"));
+  tap(card, 2.5, 2.5, $(card, 'polygon.room[data-area="living_room"]'));
+  assert.deepEqual(card._doc.floors[0].listening_seats, [{ x: 2.5, y: 2.5 }]);
+  tap(card, 3, 3, $(card, 'polygon.room[data-area="living_room"]'));
+  assert.deepEqual(card._doc.floors[0].listening_seats, [{ x: 3, y: 3 }]);
+  assert.equal(card.shadowRoot.querySelectorAll("g.seat").length, 1, "drawn as a seat mark");
+  tap(card, 3, 3);
+  assert.equal("listening_seats" in card._doc.floors[0], false);
+  window.localStorage.clear();
+});
+
+test("the seat shows on the Audio and media layer in view mode, not on another", async () => {
+  const card = await seatCard();
+  card._doc = { ...card._doc, floors: [{ ...card._doc.floors[0], listening_seats: [{ x: 2.5, y: 2.5 }] }] };
+  card._render();
+  assert.equal(card.shadowRoot.querySelectorAll("g.seat").length, 1);
+  const other = await make({ plan: card._doc, layers: ["climate"] }, mapsHass());
+  assert.equal(other.shadowRoot.querySelectorAll("g.seat").length, 0);
+  window.localStorage.clear();
+});
+
+test("an audio board in a corner says so in edit mode: tooltip and point panel", async () => {
+  const card = await seatCard();
+  click($(card, "[data-action=edit]"));
+  const [mx, my] = clientAt(card, 0.4, 0.3);
+  pointer($(card, 'g.marker[data-key="d_audio"]'), "pointermove", mx, my);
+  const line = `${EN("card.floorplan.placement.corner").replace("{m}", "0.5")} · ${EN("card.floorplan.placement.speakers")}`;
+  assert.ok(tip(card).textContent.includes(line), tip(card).textContent);
+  card._picked = "d_audio";
+  card._render();
+  assert.equal($(card, ".point-panel .placement")?.textContent, line);
+  window.localStorage.clear();
+});

@@ -59,7 +59,14 @@
    "page": true
   },
   "live-sound": {
-   "notices": [],
+   "notices": [
+    {
+     "class": "condition",
+     "id": "live-sound.room_check",
+     "revision": 1,
+     "stability": "experimental"
+    }
+   ],
    "page": false
   },
   "media": {

@@ -34,7 +34,8 @@
         "open": "Open",
         "openings": "Doors & windows",
         "walls": "Walls",
-        "reading": "Add reading"
+        "reading": "Add reading",
+        "seat": "Listening seat"
       },
       "hint": {
         "empty": "This floor has no rooms or sensors yet.",
@@ -44,7 +45,14 @@
         "open": "Tap two rooms open to each other without a door: their heat maps share readings.",
         "openings": "Tap a wall to add a door; tap a door or window to change it, drag it along the walls.",
         "walls": "Tap a wall to set its material. Below: this floor's height and the floor under it.",
-        "reading": "Tap where a phone's Wi-Fi scanner read the signal, then enter its dBm, band and access point."
+        "reading": "Tap where a phone's Wi-Fi scanner read the signal, then enter its dBm, band and access point.",
+        "seat": "Tap in a room to put its listening seat there; tap the seat to take it away."
+      },
+      "placement": {
+        "corner": "Corner {m} m: its bass reads high",
+        "wall": "Wall {m} m: its bass reads high",
+        "speakers": "Near the speakers: the beat's board",
+        "seat": "At the listening seat"
       },
       "area": {
         "label": "Area of this room",

@@ -1,0 +1,26 @@
+{
+  "notice": 1,
+  "id": "live-sound.room_check/device:aabbccddee12",
+  "kind": "live-sound.room_check",
+  "class": "condition",
+  "subject": {"type": "device", "key": "aabbccddee12"},
+  "status": "active",
+  "revision": 1,
+  "since": "2026-12-15T20:10:00.120000+01:00",
+  "updated": "2026-12-15T20:31:00.004211+01:00",
+  "time": {"stale_after": "2026-12-15T20:41:00.004211+01:00"},
+  "severity": "info",
+  "attention": "glance",
+  "certainty": "observed",
+  "group": "live-sound.room_check",
+  "because": ["calibration"],
+  "text": {
+    "title_key": "notice.room_check.title",
+    "body_key": "notice.room_check.body",
+    "short_key": "notice.room_check.short",
+    "vars": {"board": "aa:bb:cc:dd:ee:12", "agree": -8.2, "floor": 1}
+  },
+  "facts": [
+    {"role": "board", "value": "aa:bb:cc:dd:ee:12", "entity": "sensor.live_sound_room_check"}
+  ]
+}

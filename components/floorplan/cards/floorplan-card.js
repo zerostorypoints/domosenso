@@ -77,8 +77,9 @@ import {
   splitRoom, joinRooms, linkRoom, withPlan, extract, addPoint, addPoints, candidateName, pointName,
   candidates, pointCategory, setPointCategory, joinPoint, separatePoint, registryLinks, presenceEntities,
   openSpaces, openRooms, closeRoom, facingWalls, plantProbeOwners, plantSourceStamp,
-  registryDeviceEntities, hidePlantProbePlaceholders,
+  registryDeviceEntities, hidePlantProbePlaceholders, setSeat, removeSeat,
 } from "./lib/plan.js";
+import { placement, spacesOf } from "./lib/placement.js";
 import { categoryById, categoryName, colourOf, PLACEABLE } from "./lib/categories.js";
 import { esc, dotHtml } from "./lib/html.js";
 import { HOUSEHOLD_RANGES, householdReport, roomMinutes, roomShares, roomGradient } from "./lib/household.js";
@@ -971,7 +972,9 @@ class FloorplanCard extends HTMLElement {
     const openings = (floor.openings || []).filter((o) => room && o.rooms.includes(area)).map((o) =>
       (o.rooms.find((x) => x !== null) === area ? o
         : { ...o, rooms: [area, ...o.rooms.filter((x) => x !== area)], opens: opensInto(o) ?? "outside" }));
-    scoped = { ...floor, rooms: room ? [room] : [], points: floor.points.filter(inside), openings, open_spaces: [] };
+    const seats = (floor.listening_seats || []).filter(inside);
+    scoped = { ...floor, rooms: room ? [room] : [], points: floor.points.filter(inside), openings, open_spaces: [],
+      listening_seats: seats };
     byArea.set(area, scoped);
     return scoped;
   }
@@ -1119,7 +1122,7 @@ ${STYLE}
         `<option value="${esc(f.floor_id)}" ${f.floor_id === this._floorId ? "selected" : ""}>${esc(name(f.floor_id))}</option>`).join("")}</select>`;
     }
     const wifiTools = this._wifiOn ? ["walls", ...(offeredBands(this._doc).length ? ["reading"] : [])] : [];
-    for (const tool of ["move", "split", "join", "open", "openings", ...wifiTools]) {
+    for (const tool of ["move", "split", "join", "open", "openings", ...(this._seatTool() ? ["seat"] : []), ...wifiTools]) {
       html += btn("tool", t(h, `card.floorplan.tool.${tool}`), "", `data-tool="${tool}" class="${tool === this._tool ? "on" : ""}"`);
     }
     const dirty = this._doc !== this._base;
@@ -1476,6 +1479,48 @@ ${STYLE}
       + legend;
   }
 
+  // ---- the listening seat and the placement check (SPEC-094) -----------------------------------
+
+  // The Listening seat tool: with the Audio and media layer on and an audio sensor or a seat on the floor.
+  _seatTool() {
+    const floor = this._floor;
+    return !!floor && this._visible("media") && (this._floorSoundSensors().length > 0 || !!floor.listening_seats?.length);
+  }
+
+  // Each room's listening seat: a small seat mark in the Audio and media colour. Taps go through to the room.
+  _drawSeats(svg, floor, px) {
+    const colour = colourOf(categoryById("media"));
+    for (const s of floor.listening_seats || []) {
+      const g = el("g", { class: "seat", style: `--seat: ${colour}` }, svg);
+      const r = 7 * px;
+      el("rect", { x: fmt(s.x - r), y: fmt(s.y - r), width: fmt(2 * r), height: fmt(2 * r), rx: fmt(2 * px) }, g);
+      el("line", { x1: fmt(s.x - r), y1: fmt(s.y - r - 3 * px), x2: fmt(s.x + r), y2: fmt(s.y - r - 3 * px) }, g);
+    }
+  }
+
+  // The placement line of an audio sensor's tooltip in edit mode: its corner or wall, then its role
+  // (lib/placement.js); null for any other point, or with nothing to say.
+  _placementLine(point) {
+    const h = this._hass;
+    const floor = this._floor;
+    if (this._mode !== "edit" || !floor || !this._visible("media")) return null;
+    const sensors = this._floorSoundSensors();
+    const at = (p) => sensors.some((s) => s.at[0] === p.x && s.at[1] === p.y
+      && [p.device_id, ...(p.also || [])].includes(s.device_id));
+    if (!at(point)) return null;
+    const space = spacesOf(floor).find((areas) => floor.rooms.some((r) => areas.includes(r.area_id)
+      && pointInPolygon([point.x, point.y], r.polygon)));
+    const mine = space && placement(floor, space, { isSensor: at }).sensors.find((s) => s.key === keyOf(point));
+    if (!mine) return null;
+    const m = (v) => numberText(h, v, 1);
+    const parts = [];
+    if (mine.notes.includes("in_corner")) parts.push(t(h, "card.floorplan.placement.corner", { m: m(mine.corner_m) }));
+    else if (mine.notes.includes("near_wall")) parts.push(t(h, "card.floorplan.placement.wall", { m: m(mine.wall_m) }));
+    if (mine.role === "speakers") parts.push(t(h, "card.floorplan.placement.speakers"));
+    else if (mine.role === "seat") parts.push(t(h, "card.floorplan.placement.seat"));
+    return parts.length ? parts.join(" · ") : null;
+  }
+
   // The tapped point's category: what the catalog says it is, or an override.
   _pointPanelHtml() {
     const point = this._picked && this._floor?.points.find((p) => keyOf(p) === this._picked);
@@ -1485,11 +1530,13 @@ ${STYLE}
     const options = PLACEABLE.map((c) =>
       `<option value="${esc(c.id)}" ${c.id === current ? "selected" : ""}>${esc(categoryName(c, h?.language))}</option>`).join("");
     const [, ...names] = this._pointNames(point);
+    const placed = this._placementLine(point);
     const joined = (point.also || []).map((id, i) => `<span class="joined">${esc(names[i])}`
       + `<button data-action="separate" data-device="${esc(id)}">${esc(t(h, "card.floorplan.point.separate"))}</button></span>`).join("");
     return `<div class="point-panel"><label>${esc(pointName(h, point))}: ${esc(t(h, "card.floorplan.point.category"))}</label>`
       + `<select class="category">${options}</select>`
       + (joined ? `<span class="joined-label">${esc(t(h, "card.floorplan.point.joined"))}</span>${joined}` : "")
+      + (placed ? `<span class="placement">${esc(placed)}</span>` : "")
       + this._clientFieldsHtml(point)
       + this._apFieldsHtml(point)
       + "</div>";
@@ -1752,6 +1799,7 @@ ${STYLE}
       }
     }
     this._drawOpenings(svg, floor, px, editing);
+    if (!reception && !household && (this._visible("media") || (editing && this._tool === "seat"))) this._drawSeats(svg, floor, px);
     if (editing && this._tool === "walls" && this._wall) this._drawWall(svg, px);
     this._drawSamples(svg, px, editing, map);
     // Room names. In edit mode they stay in the middle of the room, the floor area under them, and
@@ -4439,6 +4487,8 @@ ${STYLE}
     const point = this._floor?.points.find((p) => keyOf(p) === pointKey);
     if (!point) return null;
     const rows = this._mapNow?.cls === "traffic_links" ? this._trafficRows(point) : [];
+    const placed = this._placementLine(point);
+    if (placed) rows.push(placed);
     return { key: `m:${pointKey}`, name: this._pointNames(point).join(" + "), ids: pointEntities(point, this._entities),
       presence: presenceEntities(this._hass, point), roles: this._cat(point).roles, rows };
   }
@@ -4710,6 +4760,11 @@ ${STYLE}
         this._edit(next);
         this._opening = this._floor.openings.length - 1;
       } else this._opening = null;
+    } else if (this._tool === "seat") {
+      // A tap on the room's seat takes it away; anywhere else in a room puts the room's seat there.
+      const reach = PICK_PX * this._px();
+      const index = (this._floor.listening_seats || []).findIndex((s) => Math.hypot(s.x - pt[0], s.y - pt[1]) <= reach);
+      this._edit(index >= 0 ? removeSeat(this._doc, this._floorId, index) : setSeat(this._doc, this._floorId, pt));
     } else if (this._tool === "reading") {
       this._reading = this._floor.rooms.some((r) => pointInPolygon(pt, r.polygon)) ? pt : null;
     } else if (this._tool === "walls") {

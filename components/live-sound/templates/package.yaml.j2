@@ -4,6 +4,32 @@
   screen host every 10 s; it never sees the beat (the cards read that from the relay).
   Double square brackets are the renderer's; {{ }} stay for Home Assistant.
 #]
+[%- macro notices_judged() %]
+{%- set o = this.attributes.get('started') if this is defined and this is not none and this.attributes is defined else none -%}
+{%- set previous = o if o is mapping else {} -%}
+{%- set ns = namespace(notices=[], started={}) -%}
+{%- set stale = (as_datetime(stamp) + timedelta(minutes=10)).isoformat() -%}
+{%- set checked = state_attr('sensor.live_sound_room_check', 'boards') or [] -%}
+{%- for f in (state_attr('sensor.live_sound_room_check', 'findings') or []) if f is mapping and f.board is string -%}
+{%- set key = f.board | replace(':', '') -%}
+{%- set id = 'live-sound.room_check/device:' ~ key -%}
+{%- set kept = previous.get(id) -%}
+{%- set since = kept if kept is string and as_datetime(kept, none) is not none else stamp -%}
+{%- set row = (checked | selectattr('mac', 'eq', f.board) | list | first) or {} -%}
+{%- set ns.started = dict(ns.started, **{id: since}) -%}
+{%- set ns.notices = ns.notices + [{'notice': 1, 'id': id, 'kind': 'live-sound.room_check', 'class': 'condition',
+    'subject': {'type': 'device', 'key': key}, 'status': 'active', 'revision': 1,
+    'since': since, 'updated': stamp, 'time': {'stale_after': stale},
+    'severity': 'info', 'attention': 'glance', 'certainty': 'observed', 'group': 'live-sound.room_check',
+    'because': [f.finding],
+    'text': {'title_key': 'notice.room_check.title', 'body_key': 'notice.room_check.body', 'short_key': 'notice.room_check.short',
+      'vars': {'board': f.board, 'agree': row.agree_db if row.agree_db is defined and row.agree_db is not none else '?',
+        'floor': row.floor_bands if row.floor_bands is defined and row.floor_bands is not none else '?'}},
+    'facts': [{'role': 'board', 'value': f.board, 'entity': 'sensor.live_sound_room_check'}]}] -%}
+{%- endfor -%}
+{%- set notices = ns.notices -%}
+{%- set started = ns.started -%}
+[%- endmacro %]
 [%- if inputs.analysis | default(false) -%]
 [%- if not inputs.screen_host is defined or not inputs.screen_host -%][[ fail('live-sound: analysis needs screen_host (the address Home Assistant reads /analysis from)') ]][%- endif -%]
 [%- for bad in ['"', '$', '`', '\\', '/', ' ', ':'] if bad in (inputs.screen_host | string) -%][[ fail('live-sound: screen_host is a host name or address, without scheme, port or path') ]][%- endfor -%]
@@ -69,7 +95,16 @@ rest:
           {% set r = value_json.room | default({}) %}
           {{ r.level_db | float(0) | round(1) if r.state == 'live' and r.level_db is not none else none }}
         json_attributes_path: "$.room"
-        json_attributes: [state, mode, boards, floor_bands, calibrated]
+        json_attributes: [state, mode, boards, floor_bands, calibrated, crest]
+      # The room check (SPEC-094): are the boards fit for the room source; the notices below read it.
+      - name: Live sound room check
+        unique_id: live_sound_room_check
+        icon: mdi:clipboard-check-outline
+        value_template: >-
+          {% set r = value_json.room | default({}) %}
+          {{ (r.check | default({})).state | default('none') }}
+        json_attributes_path: "$.room.check"
+        json_attributes: [boards, findings, calibrated, needed_minutes]
   # The track landscape (SPEC-092): the last 15 minutes of the room, a column every 4 s, for the media
   # screen's view. Its own resource, every 5 s; the state is the number of columns. About 15 KB of
   # attributes: kept out of the recorder below.
@@ -104,8 +139,9 @@ rest_command:
     method: GET
     timeout: 5
   # SPEC-093: one board's calibration for the room source; the analysis keeps it in its state directory
+  # (Home Assistant hands `bands` over as a tuple: "3.8,5.2,..." parses as one; joined back here)
   live_sound_room_offsets:
-    url: "http://[[ inputs.screen_host ]]:[[ inputs.analysis_port | default(8125) ]]/room/offsets?mac={{ mac | urlencode }}&offset={{ offset | float(0) }}&bands={{ bands | urlencode }}"
+    url: "http://[[ inputs.screen_host ]]:[[ inputs.analysis_port | default(8125) ]]/room/offsets?mac={{ mac | urlencode }}&offset={{ offset | float(0) }}&bands={{ (bands if bands is string else (bands | join(',') if bands is iterable else bands | string)) | urlencode }}&calibrated={{ 'true' if calibrated | default(false) | bool else 'false' }}"
     method: GET
     timeout: 5
   live_sound_room_curve_mark:
@@ -119,8 +155,9 @@ rest_command:
 
 automation:
   # SPEC-093: each listed board's calibration (audio-sensor's sensor.<board>_spl_offset, found through
-  # its `spectrum` attribute: the spectrum sensor's device carries the board's MAC) to the analysis, at start and every 5 minutes; a board without
-  # an offset sensor stays out of the room source.
+  # its `spectrum` attribute: the spectrum sensor's device carries the board's MAC) to the analysis, at
+  # start and every 5 minutes; a board without an offset sensor, or whose calibrated flag is off
+  # (SPEC-094), stays out of the room source.
   - id: live_sound_room_offsets
     alias: "Live sound: room source calibration"
     description: "SPEC-093: the boards' SPL offsets and band offsets to the analysis service on the screen host."
@@ -160,6 +197,8 @@ automation:
                   data:
                     mac: "{{ repeat.item }}"
                     offset: "{{ states(sensor) }}"
+                    # SPEC-094: an estimated offset (the flag off) takes the board out of the room
+                    calibrated: "{{ state_attr(sensor, 'calibrated') | default(false) }}"
                     bands: >-
                       {% set b = state_attr(sensor, 'band_offsets') %}
                       {{ (b if b is iterable and b is not string else (b or '').split(',')) | join(',') }}
@@ -196,6 +235,32 @@ automation:
             data:
               notification_id: live_sound_room_curve
 [%- endfor %]
+
+template:
+  # The notices live-sound raises (notices.yaml, SPEC-094): live-sound.room_check per board the room
+  # check names, as the plants producer does (`started` read back through `this` keeps `since`).
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: "/1"
+      - trigger: state
+        entity_id: sensor.live_sound_room_check
+    variables:
+      stamp: "{{ now().isoformat() }}"
+    sensor:
+      - name: Live sound notices
+        unique_id: live_sound_notices
+        default_entity_id: sensor.live_sound_notices
+        icon: mdi:bell-outline
+        state: >-
+          [[ notices_judged() | trim | indent(10) ]]{{ notices | count }}
+        attributes:
+          component: live-sound
+          notices: >-
+            [[ notices_judged() | trim | indent(12) ]]{{ notices }}
+          started: >-
+            [[ notices_judged() | trim | indent(12) ]]{{ started }}
 
 # The landscape's attributes change every 5 s and hold about 15 KB: no history (SPEC-092 §1). Packages'
 # recorder excludes merge: Home Assistant joins their lists.

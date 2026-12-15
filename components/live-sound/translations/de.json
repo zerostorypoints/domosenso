@@ -10,5 +10,18 @@
         ]
       }
     }
+  },
+  "notice": {
+    "room_check": {
+      "title": "Board {board} prüfen",
+      "body": "Die Raumprüfung hat am Klangboard {board} etwas gefunden: {because}",
+      "short": "Board {board}",
+      "because": {
+        "calibration": "Sein Pegel weicht zwischen 1 und 4 kHz um {agree} dB von den anderen Boards ab; neu kalibrieren (Messwerkzeug von audio-sensor).",
+        "own_noise": "Es hört in {floor} Bändern vor allem sein eigenes Rauschen; vielleicht steht es zu weit von der Musik oder ist abgedeckt.",
+        "old_firmware": "Es läuft mit Firmware mit dem alten Chroma, die Tonart lässt es daher aus; die aktuelle audio-sensor-Firmware flashen.",
+        "not_calibrated": "Es ist nicht kalibriert und bleibt daher aus Pegel und Spektrum des Raums; kalibrieren oder seinen Kalibriert-Schalter einschalten."
+      }
+    }
   }
 }

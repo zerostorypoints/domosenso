@@ -265,6 +265,7 @@ room on a small circle there), drawn faded (`placed: false`) until it is dragged
 | Move | drag a marker (it becomes `placed: true`); drag a room corner (a corner shared with a neighbouring room moves with it, and a corner dropped within 5 cm of another room's corner or wall snaps onto it, so the walls stay shared; otherwise it lands on a 5 cm grid); double-click a wall to add a corner (on the grid along a level or plumb wall), a corner to remove it; tap a room to link it to another area or to create a new area by name |
 | Split | tap two points on the walls of one room; then pick the area of the new half (or create one). The first half keeps the room's area |
 | Join | tap two neighbouring rooms; the first keeps its area. Rooms join only along a shared wall |
+| Listening seat | with the Audio and media layer on and an audio sensor (or a seat) on the floor: tap in a room to put its listening seat there (one per room; a tap elsewhere in the room moves it), tap the seat to take it away. Stored on the floor as `listening_seats: [{"x": 2.5, "y": 2.8}]`; the room is the one it stands in (SPEC-094) |
 
 - The tray lists the devices not on the plan yet (no area, or an area without a room on this floor):
   every enabled device with an entity that is not a diagnostic, a computed sensor or a light group
@@ -611,6 +612,38 @@ board, since each board has its own offset. A board whose offset sensor lacks th
 set; a few dB is normal. A large value on the bass or one octave says the box model misses that
 room's modes there (an L-shaped room, a big sofa, an open door), or a speaker or sensor is not
 where the plan puts it.
+
+## Placing audio sensors (SPEC-094)
+
+Where an audio sensor (audio-sensor) stands decides what it hears. The rules, per room or open
+space:
+
+- **At least 0.5 m from walls and 1 m from corners**, where the room allows. Near a wall or in a
+  corner the room's modes pile the bass up: a board at the rear wall of one measured living room read
+  10–13 dB high at 160–315 Hz (SPEC-093). The distances come from measurement practice (ISO 3382-2
+  asks for positions away from surfaces); they were not measured here. A board that cannot stand so
+  still counts: the room's dB mean and medians keep it from ruling.
+- **One board within 1.5 m of the speakers**: the beat's board, whose onsets come first and clearest.
+- **One board at the listening seat** (within 1 m): it hears what the listener hears.
+- **Three or more boards in the room.** One works and is that position.
+
+**The check.** Mark the seat with the Listening seat tool. In edit mode, with the Audio and media
+layer on, a board's tooltip and its point panel add one line when it has something to say:
+"Corner 0.4 m: its bass reads high", "Wall 0.3 m: its bass reads high", "Near the speakers: the
+beat's board", "At the listening seat". A corner is where two walls meet at an inside angle under
+150°; in an open space the walls the rooms share are open, not walls.
+
+For a skill or a terminal, the same check on the plan file:
+
+```
+node components/floorplan/cards/lib/placement-cli.mjs domosenso/floorplan.json [--floor <floor_id>] [--sensor <device id>]...
+```
+
+It prints one line per board (`sensor <key> area=<area> role=<speakers|seat|room> wall_m=… corner_m=…
+speaker_m=… seat_m=… notes=near_wall,in_corner`) and one per room note (`room <area> note=<code>`:
+`no_speaker_board`, `no_speakers`, `few_boards`, `no_seat`). Without `--sensor`, a placed point counts
+as an audio sensor when its category is set to media or it has a height (`z`); name the boards'
+device ids to be sure. `-` is a distance that does not apply (no speaker or no seat in the room).
 
 ## Limits
 

@@ -84,6 +84,8 @@ class Analysis:
         landscape["age_ms"] = None if self.landscape.updated_s is None else round((now - self.landscape.updated_s) * 1000)
         room_avg = self.room.results(now)
         room_avg["age_ms"] = None if self.room.updated_s is None else round((now - self.room.updated_s) * 1000)
+        contrast = {mac: self.tempo._contrast(b) for mac, b in self.tempo.boards.items()}
+        room_avg["check"] = self.room.check(now, contrast)
         return {"tempo": tempo, "energy": energy, "boomy": boomy, "room_curve": room, "landscape": landscape,
                 "room": room_avg}
 
@@ -157,8 +159,10 @@ async def serve_results(host: str, port: int, analysis: Analysis):
         # SPEC-093: Home Assistant pushes a board's calibration: mac, offset, bands (31, comma-separated)
         if path == "/room/offsets":
             q = parse_qs(query)
+            # SPEC-094: calibrated=false (the board's flag off) takes it out of the room
+            calibrated = q.get("calibrated", ["true"])[0].strip().lower() not in ("false", "off", "0")
             ok, why = analysis.room.set_offsets(q.get("mac", [""])[0], q.get("offset", [""])[0],
-                                                q.get("bands", [""])[0].split(","))
+                                                q.get("bands", [""])[0].split(","), calibrated)
             return _response(HTTPStatus.OK if ok else HTTPStatus.BAD_REQUEST,
                              json.dumps({"ok": ok, "result": why}).encode(), "application/json")
         # SPEC-091: Home Assistant's rest_command marks "before" and ends the comparison. GET, because
