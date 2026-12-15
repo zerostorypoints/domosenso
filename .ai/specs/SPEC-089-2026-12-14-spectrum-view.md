@@ -393,3 +393,48 @@ or the wheel suddenly resets: why?"
   700 ms without a frame (was 300 ms).
 
 Tests: a 1.9 s gap keeps the board, a 2 s silence moves it.
+
+## Amendment 8 (2026-12-15): the track's loudness curve replaces the rhythm grid; title on top
+
+**Status:** sketched, the owner chose **A**, with B as an option (2026-12-15). Built once SPEC-092's
+`cards/lib/landscape.js` and `cards/lib/footer.js` are on its branch; nothing built yet.
+
+**Source:** the owner: "replace the BPM visualization with a curve of loudness over the track; I miss
+title, album, artist and progress on views like this one". On the sketches: "A and B from the first
+series, not unified with the landscape: a full-width progress bar would repeat the progress the
+curve already shows". SPEC-092 §6 was changed to match (27504a14): views whose picture runs along the
+track's time (Track landscape, Spectrum) get no footer bar.
+
+![A: bars](SPEC-089-assets/a8-curve-bars.png)
+![B: line](SPEC-089-assets/a8-curve-line.png)
+
+```mermaid
+flowchart LR
+  B[live-sound board<br/>type 1 bands] --> N[NUC analysis<br/>SPEC-092 landscape<br/>4 s columns, 15 min]
+  N --> S[sensor.live_sound_landscape<br/>loudness, cells, until]
+  P[media_player<br/>title, artist, position, duration] --> V
+  S -->|landscape.js parser| V[Spectrum view<br/>curve = progress]
+  R[relay frames<br/>type 1 / 4 / 16] --> V
+```
+
+- **Out:** the rhythm grid (16 steps × 3 bands) on the left.
+- **Top left:** title and artist with SPEC-092's `trackLine` (title ~48 px primary ink, artist
+  secondary ink, one line, cut with "…"). An empty slot when nothing plays.
+- **A (default), `spectrum_curve: bars`:** the level (big dB) and the tempo (BPM) in their own fixed
+  slots under the title; under them the curve: one bar per 4 s column, height = the column's
+  `loudness` (with the volume steps added back: the room's real level), colour = the band group
+  (bass / middle / treble, Rhythm's colours) holding most of the column's `cells` energy, opacity by
+  level.
+- **B, `spectrum_curve: line`:** a cover thumbnail before the title, a white line with a faint fill,
+  no tempo; the level number rides on the line's tip (left of the present line near the end).
+- **Both:** the x axis is the whole track (`media_duration`); the present line in the accent with the
+  elapsed time under it, the duration at the right end; the unplayed part is a faint baseline. The
+  curve's height is relative (dBFS from the mic, its own 30 dB window over the track), the big number
+  stays the calibrated room level. Without a duration: the last 6 minutes scroll from the right, no
+  duration label. Columns are those ending after the track's start
+  (`media_position_updated_at − media_position`), so a reload shows the whole track at once.
+- **Empty:** no sensor, or the track started before the analysis: the curve slot stays empty with a
+  short reason; the wheel and the level still work.
+
+Tests: column → bar height and colour, the cut at the track start, the present line from an
+extrapolated position, no duration, the option switching A/B, the skeleton (no grid, the title line).
