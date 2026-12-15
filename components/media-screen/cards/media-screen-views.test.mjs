@@ -1073,16 +1073,17 @@ test("footer: title, artist, the time and the bar; nothing playing leaves the sl
   for (const v of [new RhythmView(rhythmDeck(box)), new MoodView(moodDeck(box)), new SoundView(moodDeck(box))]) {
     // every element's tag, classes and inline style, outside the footer: the picture's slots
     const slots = () => [...v.el.querySelectorAll("*")].filter((n) => !n.closest(".tfoot")).map((n) => `${n.tagName}.${n.className}[${n.matches(".conf b, .field, .aura") ? "" : n.getAttribute("style") ?? ""}]`).join(" ");
-    v.footer(null);
+    // the footer drawn at LS_NOW, not the wall clock: under load the position moved on (62.03 %)
+    v.footer(null, LS_NOW);
     const before = slots();
     assert.equal(v.el.querySelector(".tfoot .tt").textContent, "");
-    v.footer(lsPlayer(151));
+    v.footer(lsPlayer(151), LS_NOW);
     assert.equal(slots(), before, `${v.name}: nothing outside the footer changed`);
     const q = (s) => v.el.querySelector(s);
     assert.deepEqual([q(".tt").textContent, q(".ta").textContent, q(".t0").textContent, q(".t1").textContent], ["Night Drive", "Harbour Lights", "2:31", "4:05"]);
     assert.match(q(".tbar b").style.width, /^61\.\d+%$/);
     assert.ok(!q(".tprog").classList.contains("nodur"));
-    v.footer(lsPlayer(151, { media_duration: null }));
+    v.footer(lsPlayer(151, { media_duration: null }), LS_NOW);
     assert.ok(q(".tprog").classList.contains("nodur"), "no duration: no bar");
     assert.equal(q(".t1").textContent, "");
   }

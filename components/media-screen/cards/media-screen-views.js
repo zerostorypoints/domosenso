@@ -448,11 +448,11 @@ class View {
     this.el.classList.add("tf");
     this.tfoot = f; this.tfShown = null; this.tfPlayer = null;
   }
-  /** The player the footer follows (the deck's update); drawn at once. */
-  footer(player) {
+  /** The player the footer follows (the deck's update); drawn at once, at `now` (tests pin it). */
+  footer(player, now = Date.now()) {
     if (!this.tfoot) return;
     this.tfPlayer = player ?? null;
-    this.footerFrame();
+    this.footerFrame(now);
   }
   /** Every frame while shown: the texts and the bar, written only when they change (the time once a second). */
   footerFrame(now = Date.now()) {
