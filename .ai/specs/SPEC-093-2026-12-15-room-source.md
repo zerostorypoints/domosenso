@@ -213,10 +213,10 @@ None: a source that drops out falls back silently, as the live feed does today.
   for a minute, and the same capture runs again.
 - **Front right was offline in both captures** (the Wi-Fi dropout); its numbers are missing.
 
-## Amendment 1 (draft, 2026-12-15): every measurement from all boards, each by its proper method
+## Amendment 1 (approved 2026-12-15, the owner typed "Zbuduj tak jak jest"): every measurement from all boards, each by its proper method
 
 Source: the owner, 2026-12-15, after Part A was built: no measurement should come from one board
-while there are several, as long as the method is correct. Waiting for the owner's approval.
+while there are several, as long as the method is correct.
 
 **Measured first** (read-only, 18:53 UTC, 90 s of all five boards, volume 0.30, a vocal electronic
 track; each board calibrated as in Step 1):
@@ -242,14 +242,14 @@ What it says:
    0.131-0.175) and does not depend on which board was chosen. The Atom sends v1 chroma (not
    whitened): its contrast is too low to find a key, and it would only flatten a combination.
 
-**The method per measurement** (each one is said in the views' Info):
+**The method per measurement:**
 
 | measurement | used in | today | proposed | why this method |
 |---|---|---|---|---|
 | level dB(A) | Spectrum's number, Sound, Room view, evenings, hearing week | the Atom (`sensor.music_level`, type 4) | **energy mean** of the calibrated boards' LAeq, per second | Sound energy adds: the spatial average of a sound pressure level is the energy mean over positions (ISO 3382-2, ISO 3741; REW's "RMS average"). A dB mean under-reads a room with modes. |
 | spectrum shape | Spectrum bars, Sound map strip, landscape | room, dB mean (Part A) | unchanged | A picture of the shape. A dB mean keeps one board at a mode from ruling it (Step 1, finding 5; REW's "dB average" for the same reason). |
 | crest, peak | Sound (dynamics) | the Atom | **median** of the boards | A property of the music. The median ignores a board that clips or drops a frame. |
-| tempo, beat, Rhythm rows, activity | Rhythm, BPM, Mood | the clearest board of all (SPEC-085) | unchanged; the Info says which board and why | Measured: the clearest board beats the average. Averaging onset flux mixes reverberant boards into the timing. |
+| tempo, beat, Rhythm rows, activity | Rhythm, BPM, Mood | the clearest board of all (SPEC-085) | unchanged | Measured: the clearest board beats the average. Averaging onset flux mixes reverberant boards into the timing. |
 | key, chords, landscape harmony, Evening key | landscape, Evening | the tempo's board | **sum of the v2 boards' chroma** (each a share, after its map's bias); v1 boards out | The harmony is the same everywhere; positions differ only in which bass notes the room lifts, and a sum evens that out. Measured: as confident as the best board, never the worst. |
 | brightness | Mood | the tempo's board | the room spectrum's centroid (type 17) | The spectrum's balance, as the room hears it. |
 | boomy notes | Boomy | one board's bass (type 2) | per note, the **median** excess over the boards that send type 2 | A note that booms at most positions is the room's. One board at a mode is that position's. The view keeps a per-board line. |
@@ -281,7 +281,8 @@ flowchart LR
     stays.
 - **Harmony:** sums the v2 boards' chroma per frame step, not only the chosen board's.
 - **Boomy:** per board, the median per note is the room's.
-- **Info texts** (en, de, pl): each view says what it measures and from how many boards.
+- **Docs, not screens:** the views have no Info texts and the layout keeps texts few, so the
+  README of live-sound and media-screen says what each measurement takes from which boards.
 
 **Out of scope:** a listening position (the floor plan has none): it would let the level be the
 seat's, weighted by distance, instead of the room's.
