@@ -156,6 +156,41 @@ before curve drawn alone, then "Comparing: the bass is not clear enough yet" unt
 comparison turns it back into plain Room curve. The curves are relative to the reference board, so the
 view speaks of evenness between places, never of more bass.
 
+### The Track landscape view and the track footer (SPEC-092)
+
+With `landscape_sensor` set (live-sound's `sensor.live_sound_landscape`, from its analysis service with
+boards that send chroma) the deck gains **Track landscape** after Rhythm and Spectrum (or Sound): the
+playing track as a picture of how it sounded in the room. Its switch is
+`input_boolean.<prefix>_view_track_landscape`.
+
+- **Right, the picture:** the track's columns (cut at its start, `media_position_updated_at −
+  media_position`), x the track's time (the whole duration, or the last 6 minutes of a stream), y the 24
+  bands with the bass at the foot, each cell's light its level against the track's 95th-percentile cell
+  over 30 dB. A pause is a gap. Above it a key strip (the local key's colour, its name where it changes)
+  and a chord strip; under it the room's loudness with a tick where the volume was turned; the present
+  as a thin light line; the position and the duration at the picture's ends.
+- **The colours come from the key:** the circle of fifths around the wheel (C at the orange accent, a
+  key and its relative minor share a hue), and each key gives three colours, so bass, middle and treble
+  read apart: bass turned −30°, deeper; middle the key's hue; treble turned +30°, paler. Major is
+  lighter, minor deeper. An unclear key is warm, neutral and cool greys.
+- **Left:** the range in dB (the 10th to 95th percentile of the loudness over the track's music, the
+  volume knob's steps taken out; "volume not followed" when the analysis has no player volume); the
+  balance of bass, middle and treble in the key's three colours; "D minor · Gm · 118 BPM" (the track's
+  key from its chroma, the chord now, the tempo).
+- **Empty states:** nothing playing, too quiet to draw, no live-sound board, the track started before
+  the analysis did. In rotation only while a track plays with 30 s of columns.
+
+The package then also sends each change of the player's `volume_level` to
+`rest_command.live_sound_landscape_volume` (live-sound's), and the Evening view's bands carry each
+track's **fingerprint** (16 × 8 cells in the track's key colours, or its mood colour when the key is
+unclear).
+
+**The track footer** (`track_footer`, default true): Rhythm, Boomy notes, Mood, Sound and Lyrics show the
+playing track's title (about 48 px) and artist along their foot, with a progress bar and the times; its
+slot is kept whether a track plays or not, and each picture sits above it. Track landscape shows the
+title and artist only (its present line is the progress). Spectrum lays out its own. `track_footer:
+false` keeps the older layout.
+
 ### The Mood and Evening views (SPEC-086)
 
 Two views that colour the music. They show with `mood_views` (default on) and either

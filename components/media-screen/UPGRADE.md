@@ -2,6 +2,19 @@
 
 Newest first.
 
+## Unreleased: Track landscape and the track footer (SPEC-092)
+
+- **The footer changes the music views' layout for every home.** Rhythm, Boomy notes, Mood, Sound and
+  Lyrics get a track footer (title, artist, progress bar) along their foot; their pictures move up and
+  the wheels are a little smaller (520 px). Sound and Lyrics lose their old caption. Set
+  `track_footer: false` to keep the older layout; that option stays for one minor version.
+- **Additive.** Set `landscape_sensor: sensor.live_sound_landscape` (live-sound with SPEC-092: its
+  analysis reinstalled with `sudo ANALYSIS=1 ./install.sh`, and boards with the chroma firmware for the
+  key and chords) and render: the deck gains **Track landscape**, its `input_select` option and
+  `input_boolean.<prefix>_view_track_landscape` (turn it on on the settings page), an automation that
+  sends the player's volume to live-sound, and fingerprints in the Evening view (with the mood views on).
+  Reload the screen after the deploy.
+
 ## Unreleased: Room curve before and after (SPEC-091)
 
 - **Additive.** Needs live-sound with SPEC-091 (its `compare` attribute and the two

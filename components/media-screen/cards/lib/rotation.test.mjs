@@ -114,7 +114,8 @@ test('Rhythm is never in the idle round', () => {
 
 test('Mood comes after Rhythm, Spectrum and Boomy notes and before Listening, filled only while music plays with a genre or an energy', () => {
   assert.equal(VIEWS.indexOf('mood'), VIEWS.indexOf('room_curve') + 1, 'after Rhythm, Spectrum, Boomy notes and Room curve');
-  assert.equal(VIEWS.indexOf('boomy'), VIEWS.indexOf('spectrum') + 1);
+  assert.equal(VIEWS.indexOf('boomy'), VIEWS.indexOf('spectrum') + 2, 'SPEC-092: Track landscape between them');
+  assert.equal(VIEWS.indexOf('track_landscape'), VIEWS.indexOf('spectrum') + 1);
   assert.equal(VIEWS.indexOf('listening'), VIEWS.indexOf('mood') + 1);
   assert.deepEqual(availableViews({ playing: true, mood: true }, all), ['now_playing', 'lyrics', 'room', 'sound', 'mood', 'listening']);
   assert.ok(!availableViews({ playing: false, mood: true }, all).includes('mood'), 'nothing plays');

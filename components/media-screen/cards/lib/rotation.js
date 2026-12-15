@@ -1,7 +1,7 @@
 // Which view shows (SPEC-067): the views in their fixed order, which are available now, and the
 // choice with or without rotation.
 
-export const VIEWS = ['now_playing', 'lyrics', 'room', 'sound', 'rhythm', 'spectrum', 'boomy', 'room_curve', 'mood', 'listening', 'evening', 'genres', 'sound_map', 'vinyl'];
+export const VIEWS = ['now_playing', 'lyrics', 'room', 'sound', 'rhythm', 'spectrum', 'track_landscape', 'boomy', 'room_curve', 'mood', 'listening', 'evening', 'genres', 'sound_map', 'vinyl'];
 
 /** The views that are on and have something to show. ctx: {playing, vinyl, soundMap, genres, rhythm, mood, evening}. Lyrics show while
  * music plays, also to say that none were found; the Sound map always, when the screen can draw it
@@ -11,12 +11,13 @@ export const VIEWS = ['now_playing', 'lyrics', 'room', 'sound', 'rhythm', 'spect
  * Mood (SPEC-086) while music plays and the album's genre or the room's energy is known; Evening
  * (SPEC-086) with at least one track this evening, the playing one included; Boomy notes (SPEC-088) once
  * live-sound has heard enough music for a ranking, music or not (a statistic, like Listening); Room curve
- * (SPEC-090) once a board's curve is ready, music or not (the room's, not the track's). */
+ * (SPEC-090) once a board's curve is ready, music or not (the room's, not the track's); Track landscape
+ * (SPEC-092) while music plays and the track has 30 s of the analysis' columns. */
 export function availableViews(ctx, enabled) {
   const has = {
     now_playing: true, lyrics: ctx.playing, room: true,
     sound: ctx.playing, rhythm: ctx.playing === true && ctx.rhythm === true,
-    spectrum: ctx.playing === true && ctx.feedLive === true && ctx.spectrumQuiet !== true, boomy: ctx.boomy === true, room_curve: ctx.roomCurve === true, mood: ctx.playing === true && ctx.mood === true, listening: true, evening: ctx.evening === true, genres: ctx.genres === true, sound_map: ctx.soundMap === true, vinyl: ctx.vinyl,
+    spectrum: ctx.playing === true && ctx.feedLive === true && ctx.spectrumQuiet !== true, track_landscape: ctx.playing === true && ctx.landscape === true, boomy: ctx.boomy === true, room_curve: ctx.roomCurve === true, mood: ctx.playing === true && ctx.mood === true, listening: true, evening: ctx.evening === true, genres: ctx.genres === true, sound_map: ctx.soundMap === true, vinyl: ctx.vinyl,
   };
   return VIEWS.filter((v) => enabled[v] !== false && has[v]);
 }
@@ -26,7 +27,7 @@ export function availableViews(ctx, enabled) {
  * the Sound map the floor plan card, Vinyl a turntable source). Filled or not: an offered view without
  * data shows its empty state. ctx adds {liveFeed, moodSources, eveningSource, vinylSources}. */
 export function offeredViews(ctx, enabled) {
-  const has = { rhythm: ctx.liveFeed === true, spectrum: ctx.liveFeed === true, boomy: ctx.boomySource === true, room_curve: ctx.roomCurveSource === true, mood: ctx.moodSources === true, evening: ctx.eveningSource === true, sound_map: ctx.soundMap === true, vinyl: ctx.vinylSources === true };
+  const has = { rhythm: ctx.liveFeed === true, spectrum: ctx.liveFeed === true, track_landscape: ctx.landscapeSource === true, boomy: ctx.boomySource === true, room_curve: ctx.roomCurveSource === true, mood: ctx.moodSources === true, evening: ctx.eveningSource === true, sound_map: ctx.soundMap === true, vinyl: ctx.vinylSources === true };
   return VIEWS.filter((v) => enabled[v] !== false && has[v] !== false);
 }
 
@@ -64,6 +65,9 @@ export function emptyReason(view, ctx) {
       if (!ctx.playing) return 'nothing_playing';
       if (ctx.rhythm) return null;
       return ctx.rhythmState === 'searching' ? 'searching' : 'too_quiet';
+    case 'track_landscape':
+      // SPEC-092 §5: lib/landscape.js landscapeState's reason, worked out by the deck each second
+      return ctx.landscapeReason ?? null;
     case 'spectrum':
       if (!ctx.feedLive) return 'no_feed';
       if (!ctx.playing) return 'nothing_playing';
@@ -98,10 +102,10 @@ export function stepView(available, current, dir) {
 
 /** What rotates (the owner, 2026-12-13): with nothing playing, the clock and the statistics take turns
  * even with the rotation helper off. The Sound map stays out of that idle round (live sound, and it
- * keeps every board at the fast rate), unless rotation is on or it was chosen by hand. Rhythm, Spectrum
- * and Mood are never in it (SPEC-085, SPEC-086: they need music; availability already says so); Evening is, while
+ * keeps every board at the fast rate), unless rotation is on or it was chosen by hand. Rhythm, Spectrum,
+ * Mood and Track landscape are never in it (SPEC-085, SPEC-086, SPEC-092: they need music; availability already says so); Evening is, while
  * filled (a statistic, like Listening). */
 export function idleRotation({ rotation, chosen, playing, available }) {
   if (playing || rotation || chosen === 'sound_map') return { rotation, available };
-  return { rotation: true, available: available.filter((v) => v !== 'sound_map' && v !== 'rhythm' && v !== 'spectrum' && v !== 'mood') };
+  return { rotation: true, available: available.filter((v) => v !== 'sound_map' && v !== 'rhythm' && v !== 'spectrum' && v !== 'mood' && v !== 'track_landscape') };
 }

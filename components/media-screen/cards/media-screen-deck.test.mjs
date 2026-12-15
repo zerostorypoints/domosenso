@@ -1421,3 +1421,63 @@ test("room curve compare: the deck shows the comparison in the view; listening s
   assert.equal(q(el, ".room_curve .why").textContent, "Comparing: the bass is not clear enough yet");
   el.remove();
 });
+
+// ---- SPEC-092: the Track landscape and the track footer ---------------------------------------------
+
+import { landscapeSensor } from "./testing/landscape-fixture.mjs";
+
+async function landscapeDeck(over = {}, cfg = {}) {
+  const el = document.createElement("media-screen-deck");
+  el.setConfig({ ...CONFIG, landscape_sensor: "sensor.live_sound_landscape", ...cfg });
+  document.body.appendChild(el);
+  el.hass = hass(over); await wait(30); el.hass = hass(over);
+  return el;
+}
+// the deck's player started 12 s before now; a landscape of 15 columns up to now
+const lsNow = () => landscapeSensor({ n: 15, until: Date.now() });
+
+test("track landscape: no view without landscape_sensor; the option shows now playing", async () => {
+  const el = await deck({ "input_select.ms_view": st("Track landscape") });
+  assert.equal(el._views.track_landscape, undefined);
+  assert.deepEqual(shown(el), []);
+  el.remove();
+});
+
+test("track landscape: chosen it shows the track's picture; unavailable it says why and stays", async () => {
+  let el = await landscapeDeck({ "input_select.ms_view": st("Track landscape"), "sensor.live_sound_landscape": lsNow() });
+  assert.deepEqual(shown(el), ["track_landscape"]);
+  assert.ok(!q(el, ".track_landscape").classList.contains("empty"));
+  assert.equal(q(el, ".track_landscape .tfoot .tt").textContent, "So What", "the footer's line");
+  assert.equal(el._views.track_landscape.drawn.columns, 3, "the 3 columns since the track began 12 s ago");
+  el.remove();
+  el = await landscapeDeck({ "input_select.ms_view": st("Track landscape"), "sensor.live_sound_landscape": st("unavailable") });
+  assert.deepEqual(shown(el), ["track_landscape"]);
+  assert.equal(q(el, ".track_landscape .why").textContent, "No live-sound board");
+  el.remove();
+});
+
+test("track landscape: rotation takes it only with 30 s of the track's columns", async () => {
+  const el = await landscapeDeck({ "sensor.live_sound_landscape": lsNow() });
+  assert.equal(el._ctx.landscape, false, "12 s: not yet");
+  assert.ok(!el._available().includes("track_landscape"));
+  const later = hass({ "sensor.live_sound_landscape": lsNow() });
+  later.states["media_player.lr"].attributes.media_position = 40;
+  el.hass = later;
+  assert.equal(el._ctx.landscape, true);
+  assert.ok(el._available().includes("track_landscape"));
+  el.remove();
+});
+
+test("track footer: the music views show the playing track; track_footer false keeps the old caption", async () => {
+  let el = await deck({ "input_select.ms_view": st("Sound") });
+  assert.equal(q(el, ".sound .tfoot .tt").textContent, "So What");
+  assert.equal(q(el, ".sound .tfoot .ta").textContent, "Miles Davis");
+  assert.equal(q(el, ".sound .tfoot .t1").textContent, "9:22");
+  el.remove();
+  el = document.createElement("media-screen-deck");
+  el.setConfig({ ...CONFIG, track_footer: false });
+  document.body.appendChild(el); el.hass = hass({ "input_select.ms_view": st("Sound") });
+  assert.equal(q(el, ".sound .tfoot"), null);
+  assert.ok(q(el, ".sound .caption"), "the old caption");
+  el.remove();
+});

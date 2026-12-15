@@ -135,7 +135,10 @@
         "room_curve_unclear": "Ich höre zu: der Bass ist noch nicht klar genug",
         "room_curve_listening": "Ich höre zu: {n} von {of} Minuten",
         "room_curve_compare_listening": "Vergleich: {n} von {of} Minuten nach der Markierung",
-        "room_curve_compare_unclear": "Vergleich: der Bass ist noch nicht klar genug"
+        "room_curve_compare_unclear": "Vergleich: der Bass ist noch nicht klar genug",
+        "landscape_quiet": "Zu leise zum Zeichnen",
+        "landscape_no_board": "Keine Live-Sound-Platine",
+        "landscape_late": "Der Titel begann vor der Analyse"
       },
       "boomy": {
         "name": "Dröhnende Töne",
@@ -161,6 +164,25 @@
           "none_changed": "keine Note hat sich klar geändert",
           "after": "nachher",
           "before": "vorher"
+        }
+      },
+      "track_landscape": {
+        "name": "Titellandschaft",
+        "range": "Umfang",
+        "volume_not_followed": "Lautstärke nicht verfolgt",
+        "balance": "Bass {bass} % · Mitte {middle} % · Höhen {treble} %",
+        "key_unclear": "Tonart unklar",
+        "no_chroma": "Harmonie braucht ein Firmware-Update der Platine",
+        "major": "{tonic}-Dur",
+        "minor": "{tonic}-Moll",
+        "tonic": {
+          "major": "C Des D Es E F Fis G As A B H",
+          "minor": "c cis d es e f fis g gis a b h"
+        },
+        "roots": "C Cis D Es E F Fis G As A B H",
+        "chord": {
+          "maj": "{root}",
+          "min": "{low}"
         }
       }
     },

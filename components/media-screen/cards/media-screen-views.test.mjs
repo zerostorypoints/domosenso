@@ -433,7 +433,7 @@ test("mood: three figures: the energy in %, the measured BPM while locked or hel
 });
 
 test("mood: the trace is one smoothed line through the track's points, its end carrying the aura", () => {
-  const view = new MoodView(moodDeck({ value: null }));
+  const view = new MoodView(moodDeck({ value: null }, { track_footer: false }));
   const points = [{ t: 0, e: 0.2 }, { t: 20, e: 0.7 }, { t: 40, e: 0.5 }];
   const trace = { points, durationS: 120 };
   view.update({ mood: { genres: ["house"], energy: 0.5, trace } });
@@ -457,10 +457,14 @@ test("mood: the trace is one smoothed line through the track's points, its end c
 });
 
 test("mood: the aura sits on the line's end even at the slot's corner (the screen's edge clips it)", () => {
-  const view = new MoodView(moodDeck({ value: null }));
+  const view = new MoodView(moodDeck({ value: null }, { track_footer: false }));
   view.update({ mood: { genres: ["house"], energy: 1, trace: { points: [{ t: 0, e: 0.5 }, { t: 10, e: 1 }], durationS: 10 } } });
   const aura = view.el.querySelector(".aura");
   assert.deepEqual([aura.style.left, aura.style.top], [`${1840 - 180}px`, `${120 - 180}px`]);
+  // SPEC-092 §6: with the track footer the trace's slot is y 64-504; the aura rides the line there
+  const tf = new MoodView(moodDeck({ value: null }));
+  tf.update({ mood: { genres: ["house"], energy: 1, trace: { points: [{ t: 0, e: 0.5 }, { t: 10, e: 0 }], durationS: 10 } } });
+  assert.deepEqual([tf.el.querySelector(".aura").style.left, tf.el.querySelector(".aura").style.top], [`${1840 - 180}px`, `${504 - 180}px`]);
 });
 
 test("mood: frame() writes the position only when its second changes; the label is update()'s", () => {
@@ -1031,4 +1035,183 @@ test("room curve compare: without compare the view is plain Room curve again", (
   assert.deepEqual(slots(view), plain);
   assert.equal(view.legend, null);
   assert.equal(view.drawn.headline, null);
+});
+
+// ---- SPEC-092: the track footer, the Track landscape and the Evening's fingerprints ------------------
+
+import { TrackLandscapeView, SoundView, LyricsView, fingerprintColours } from "./media-screen-views.js";
+import { parseLandscape, landscapeState } from "./lib/landscape.js";
+import { landscapeSensor, playerAt, scaleChroma } from "./testing/landscape-fixture.mjs";
+import { ramp, rampAt, cellColour, keyColour } from "./lib/key-colour.js";
+
+const LS_NOW = Date.now();
+const lsPlayer = (startedS, over) => playerAt(LS_NOW, startedS, over);
+const css720 = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
+const px = (re) => Number(css720.match(re)?.[1]);
+
+test("footer: on Rhythm, Boomy, Mood, Sound and Lyrics, not on Spectrum; track_footer false gives the old layout", () => {
+  const box = { value: null };
+  const views = { rhythm: new RhythmView(rhythmDeck(box)), boomy: new BoomyView(moodDeck(box)), mood: new MoodView(moodDeck(box)),
+    sound: new SoundView(moodDeck(box)), lyrics: new LyricsView(moodDeck(box)) };
+  for (const [id, v] of Object.entries(views)) {
+    assert.ok(v.el.querySelector(".tfoot .tline .tt") && v.el.querySelector(".tfoot .tprog .tbar"), `${id}: the footer with its bar`);
+    assert.ok(v.el.classList.contains("tf"), id);
+  }
+  const spectrum = new SpectrumView(spectrumDeck(box, new Map()));
+  assert.equal(spectrum.el.querySelector(".tfoot"), null, "Spectrum lays out its own (SPEC-092 §6 amended)");
+  assert.ok(!spectrum.el.classList.contains("tf"));
+  const off = new RhythmView(rhythmDeck(box, { track_footer: false }));
+  assert.equal(off.el.querySelector(".tfoot"), null);
+  assert.ok(!off.el.classList.contains("tf"));
+  const ls = new TrackLandscapeView(moodDeck(box, { track_footer: false }, "pl"));
+  assert.ok(ls.el.querySelector(".tfoot .tline"), "the landscape keeps its line: it has no older layout");
+  assert.equal(ls.el.querySelector(".tfoot .tprog"), null, "and no bar: the present line is the progress");
+});
+
+test("footer: title, artist, the time and the bar; nothing playing leaves the slot empty; no picture moves when a track starts", () => {
+  const box = { value: null };
+  for (const v of [new RhythmView(rhythmDeck(box)), new MoodView(moodDeck(box)), new SoundView(moodDeck(box))]) {
+    // every element's tag, classes and inline style, outside the footer: the picture's slots
+    const slots = () => [...v.el.querySelectorAll("*")].filter((n) => !n.closest(".tfoot")).map((n) => `${n.tagName}.${n.className}[${n.matches(".conf b, .field, .aura") ? "" : n.getAttribute("style") ?? ""}]`).join(" ");
+    v.footer(null);
+    const before = slots();
+    assert.equal(v.el.querySelector(".tfoot .tt").textContent, "");
+    v.footer(lsPlayer(151));
+    assert.equal(slots(), before, `${v.name}: nothing outside the footer changed`);
+    const q = (s) => v.el.querySelector(s);
+    assert.deepEqual([q(".tt").textContent, q(".ta").textContent, q(".t0").textContent, q(".t1").textContent], ["Night Drive", "Harbour Lights", "2:31", "4:05"]);
+    assert.match(q(".tbar b").style.width, /^61\.\d+%$/);
+    assert.ok(!q(".tprog").classList.contains("nodur"));
+    v.footer(lsPlayer(151, { media_duration: null }));
+    assert.ok(q(".tprog").classList.contains("nodur"), "no duration: no bar");
+    assert.equal(q(".t1").textContent, "");
+  }
+});
+
+test("footer: about 48 px title in the primary ink, artist in the secondary, cut with an ellipsis; each picture above its slot", () => {
+  assert.match(css720, /\.tfoot \.tline \{[^}]*font-size: 48px;[^}]*color: var\(--ink\);[^}]*text-overflow: ellipsis/);
+  assert.match(css720, /\.tfoot \.ta \{ color: var\(--ink2\)/);
+  assert.match(css720, /\.tfoot \{[^}]*bottom: 22px; height: 106px/);
+  const top = 720 - 22 - 106;
+  // the lowest picture slot of each view with the footer, at 720
+  const grid = px(/\.rhythm\.tf \.grid, \.boomy\.tf \.grid \{ top: (\d+)px/) + 108;
+  const wheel = px(/\.rhythm\.tf \.wheel, \.boomy\.tf \.wheel \{[^}]*top: (\d+)px/) + px(/\.rhythm\.tf \.wheel, \.boomy\.tf \.wheel \{[^}]*height: (\d+)px/);
+  const trace = px(/\.mood\.tf \.trace \{ top: (\d+)px/) + px(/\.mood\.tf \.trace \{[^}]*height: (\d+)px/);
+  const sound = 720 - px(/\.sound\.tf \.row \{ bottom: (\d+)px/);
+  const lyrics = 720 - px(/\.lyrics\.tf \.lines \{ bottom: (\d+)px/);
+  for (const [name, bottom] of Object.entries({ grid, wheel, trace, sound, lyrics })) assert.ok(bottom <= top - 8, `${name} ends at ${bottom}, the footer starts at ${top}`);
+  const landscape = 20 + px(/\.track_landscape \.pic \{[^}]*height: (\d+)px/);
+  assert.ok(landscape <= 720 - 22 - 56, `the landscape's picture ends at ${landscape}, above its 56 px line`);
+});
+
+// a track in D minor turning to G major at column 40 of 60, with a pause at 20-22 and a volume step at 45
+const lsSensor = (over = {}) => landscapeSensor({ n: 60, until: LS_NOW,
+  cell: (i, b) => -70 + (i / 60) * 30 + (b < 5 ? 8 : b > 17 ? -10 : 0), music: (i) => (i >= 20 && i <= 22 ? 0 : 1),
+  loudness: (i) => 60 + (i % 9), key: (i) => (i < 40 ? 14 : 7), chord: (i) => (i < 40 ? 19 : 7),
+  chroma: (i) => (i < 52 ? scaleChroma(2, true) : scaleChroma(7, false)), steps: [{ at: LS_NOW - 14 * 4000 - 1000, db: 4 }], ...over });
+function lsData(sensor, player) {
+  const L = parseLandscape(sensor);
+  return { landscape: { L, state: landscapeState(L, player, LS_NOW), player, followed: L ? L.volumeLevel !== null : true } };
+}
+
+test("landscape: the range, the balance in the key's three colours, key · chord · tempo in Polish", () => {
+  const view = new TrackLandscapeView(moodDeck({ value: null }, {}, "pl"));
+  view.update(lsData(lsSensor(), lsPlayer(240)));
+  const q = (s) => view.el.querySelector(s).textContent;
+  assert.match(q(".rng .v"), /^\d+$/);
+  assert.equal(q(".rng .lab"), "zakres");
+  assert.match(q(".baltext"), /^bas \d+ % · środek \d+ % · góra \d+ %$/);
+  assert.equal(q(".key"), "d-moll · G · 118 BPM", "the track's key from its chroma (most of it D minor); the chord now");
+  const bars = [...view.el.querySelectorAll(".bal b")].map((b) => b.style.getPropertyValue("--c"));
+  assert.deepEqual(bars, ["bass", "middle", "treble"].map((g) => cellColour({ tonic: 2, mode: "minor" }, g, 0.8)));
+  assert.equal(view.drawn.keyColour, keyColour({ tonic: 2, mode: "minor" }));
+  const en = new TrackLandscapeView(moodDeck({ value: null }, {}, "en"));
+  en.update(lsData(lsSensor({ chord: () => 19 }), lsPlayer(240)));
+  assert.equal(en.el.querySelector(".key").textContent, "D minor · Gm · 118 BPM");
+  const de = new TrackLandscapeView(moodDeck({ value: null }, {}, "de"));
+  de.update(lsData(lsSensor({ chord: () => 19 }), lsPlayer(240)));
+  assert.equal(de.el.querySelector(".key").textContent, "d-Moll · g · 118 BPM");
+});
+
+test("landscape: the picture's runs name the local keys, the present line, the gaps, the volume step's tick, the times at its ends", () => {
+  const view = new TrackLandscapeView(moodDeck({ value: null }, {}, "pl"));
+  view.update(lsData(lsSensor(), lsPlayer(240)));
+  const d = view.drawn;
+  assert.deepEqual(d.runs.map((r) => r.name), ["d-moll", "G-dur"], "the key strip names each key where it begins");
+  assert.equal(d.columns, 57); assert.equal(d.gaps, 3, "a pause is a gap, not black");
+  assert.equal(d.ticks, 1);
+  assert.ok(d.present > 64 && d.present <= 64 + 824);
+  assert.deepEqual(d.times, ["4:00", "4:05"]);
+  assert.equal(d.minutes, 4);
+});
+
+test("landscape: an unclear key says so, a grey picture; no chroma asks for the firmware; volume not followed", () => {
+  const unclear = new TrackLandscapeView(moodDeck({ value: null }, {}, "pl"));
+  unclear.update(lsData(lsSensor({ key: () => null, chroma: () => null, chord: () => null, bpm: () => null }), lsPlayer(240)));
+  assert.equal(unclear.el.querySelector(".key").textContent, "tonacja niejasna · — · —");
+  assert.deepEqual(unclear.drawn.runs.map((r) => r.key), [null]);
+  assert.equal(unclear.el.querySelector(".bal b").style.getPropertyValue("--c"), cellColour(null, "bass", 0.8));
+  const old = new TrackLandscapeView(moodDeck({ value: null }, {}, "pl"));
+  old.update(lsData(lsSensor({ harmony: "no_chroma", key: () => null, chroma: () => null, volumeLevel: null }), lsPlayer(240)));
+  assert.equal(old.el.querySelector(".key").textContent, "harmonia wymaga aktualizacji firmware płytki · 118 BPM");
+  assert.ok(old.el.querySelector(".key").classList.contains("long"));
+  assert.equal(old.el.querySelector(".rng .lab").textContent, "głośność nieśledzona");
+});
+
+test("landscape: the slots stay through every empty state and a full picture; the reasons in Polish", () => {
+  const view = new TrackLandscapeView(moodDeck({ value: null }, {}, "pl"));
+  const skel = () => [...view.el.querySelectorAll("*")].filter((n) => !n.closest(".why")).map((n) => `${n.tagName}.${[...n.classList].filter((c) => c !== "none" && c !== "long").join(".")}`).join(" ");
+  view.update(lsData(lsSensor(), lsPlayer(240)));
+  const full = skel();
+  const cases = [
+    [lsData(null, lsPlayer(40)), "landscape_no_board", "Brak płytki live-sound"],
+    [lsData(lsSensor(), { state: "idle", attributes: {} }), "nothing_playing", "Nic nie gra"],
+    [lsData(lsSensor({ music: () => 0.1 }), lsPlayer(40)), "landscape_quiet", "Za cicho, by rysować"],
+    [lsData(landscapeSensor({ n: 0, until: LS_NOW }), lsPlayer(40)), "landscape_late", "Utwór zaczął się przed analizą"],
+  ];
+  for (const [data, reason, text] of cases) {
+    assert.equal(data.landscape.state.reason, reason);
+    view.update(data);
+    view.empty(trT({ language: "pl" }, `card.views.empty.${reason}`));
+    assert.equal(view.el.querySelector(".facts .why").textContent, text);
+    assert.equal(skel(), full, `${reason}: slots unchanged`);
+    view.empty("");
+  }
+  assert.equal(plT.card.views.track_landscape.name, "Pejzaż utworu");
+  for (const d of [enT, deT, plT]) for (const k of ["landscape_quiet", "landscape_no_board", "landscape_late"]) assert.equal(typeof d.card.views.empty[k], "string");
+  assert.doesNotMatch(JSON.stringify(deT), /ß/, "Swiss German");
+});
+
+// ---- SPEC-092 §7: fingerprints in the Evening view ----
+
+const fp = (f) => Buffer.from(Uint8Array.from({ length: 128 }, (_, k) => f(Math.floor(k / 8), k % 8))).toString("base64");
+
+test("evening fingerprints: in the track's key colours by group when the key is clear, else its mood colour; plain without one", () => {
+  const print = fp((col, row) => (col === 3 && row === 0 ? 0 : 60 + col * 4));
+  assert.equal(print.length, 172);
+  const keyed = fingerprintColours({ minutes: 4, genres: ["jazz"], energy: 50, fingerprint: print, key: { tonic: 2, mode: "minor", confidence: 0.4 } });
+  assert.equal(keyed.length, 128);
+  assert.equal(keyed[3 * 8], null, "nothing: unpainted");
+  const [r, g, b] = rampAt(ramp({ tonic: 2, mode: "minor" }, "bass"), 1);
+  assert.equal(keyed[15 * 8], `rgb(${r},${g},${b})`, "the loudest column's bass at the top of the bass ramp");
+  const [r2, g2, b2] = rampAt(ramp({ tonic: 2, mode: "minor" }, "treble"), 1);
+  assert.equal(keyed[15 * 8 + 7], `rgb(${r2},${g2},${b2})`, "the top rows treble");
+  const moody = fingerprintColours({ minutes: 4, genres: ["jazz"], energy: 50, fingerprint: print, key: null });
+  assert.match(moody[15 * 8], /^rgba\(\d+,\d+,\d+,1\.00\)$/, "no key: the mood colour, full where loudest");
+  assert.equal(fingerprintColours({ minutes: 4, genres: [], energy: null }), null);
+  assert.equal(fingerprintColours({ minutes: 4, fingerprint: "short" }), null);
+});
+
+test("evening fingerprints: the view paints a canvas in each band that has one; the strip and the others stay plain", () => {
+  const print = fp((col) => 50 + col);
+  const view = new EveningView(moodDeck({ value: null }));
+  const bands = [{ minutes: 4, genres: ["jazz"], energy: 50, current: false, fingerprint: print, key: { tonic: 7, mode: "major", confidence: 0.3 } },
+    { minutes: 5, genres: ["house"], energy: 60, current: false }, { minutes: 3, genres: [], energy: null, current: true }];
+  view.update({ evening: { count: 3, minutes: 12, bands } });
+  const b = [...view.el.querySelectorAll(".bands b")];
+  assert.deepEqual(b.map((x) => !!x.querySelector("canvas")), [true, false, false]);
+  assert.ok(b[0].classList.contains("fp"));
+  const strip = document.createElement("div");
+  drawBands(strip, bands, 1920);
+  assert.equal(strip.querySelector("canvas"), null, "the evening strip keeps plain bands");
 });
