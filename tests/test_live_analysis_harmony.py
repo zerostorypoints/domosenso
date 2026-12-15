@@ -154,3 +154,17 @@ def test_local_key_needs_music():
 def test_names():
     assert name(2) == "D" and name(14) == "Dm" and name(None) is None and name(NO_CHORD) is None
     assert harmony.CHANGE_PENALTY > 0
+
+
+def test_a_flat_live_frame_still_gives_the_key():
+    """2026-12-15, live: the boards' chroma reads 1/12 ± 20 % under broadband sound. A D-major scale
+    buried under a floor four times its size is still found once the floor is taken away."""
+    from live_analysis import harmony as h
+    scale = np.zeros(12)
+    for pc, w in ((2, 1.0), (4, 0.6), (6, 0.8), (7, 0.6), (9, 0.9), (11, 0.6), (1, 0.6)):
+        scale[pc] = w
+    floored = scale / scale.sum() + 4.0 / 12
+    total = sum(h.combine(floored, None) for _ in range(20))
+    k = h.key_of(total)
+    assert k["clear"] and k["tonic"] in (2, 11) and (k["mode"] == "major") == (k["tonic"] == 2)
+    assert h.combine(np.ones(12), None) is None, "a perfectly flat frame says nothing"
