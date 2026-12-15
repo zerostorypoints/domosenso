@@ -110,5 +110,46 @@ int main() {
   mark_board_restart(m, 4000000000u);
   on_boot(m, Reset::SOFTWARE);
   check(text(m.last).size() < 255 && text(m.last).find("heap 1024 kB") != std::string::npos, "the longest text fits", std::to_string(text(m.last).size()));
+  // silence: connected, the gateway answered once, then no reply for 40 s restarts the board
+  Log q;
+  clear(q);
+  on_boot(q, Reset::POWER_ON);
+  on_rssi(q, -50);
+  on_got_ip(q, 5000);
+  check(decide(q, 100000) == Action::NONE, "no restart before a first reply (gateway may ignore pings)");
+  on_ping(q, 10000, true);
+  on_ping(q, 20000, true);
+  on_ping(q, 30000, false);
+  check(decide(q, 59999) == Action::NONE, "silent under 40 s waits");
+  check(decide(q, 60000) == Action::RESTART_SILENT, "silent 40 s restarts");
+  mark_silent_restart(q, 60000);
+  check(in_outage(q), "silence is an outage");
+  Log qk = q;
+  on_boot(qk, Reset::SOFTWARE);
+  check(qk.restarts_offline == 1 && !qk.connected && decide(qk, 200000) == Action::NONE, "after the restart: not armed");
+  check(text(qk.last) == "silent at 20 s, -50 dBm; own restart after 40 s", "silent restart text", text(qk.last));
+  on_got_ip(qk, 3000);
+  check(!qk.armed && decide(qk, 90000) == Action::NONE, "address alone does not arm");
+  // a kick during the silence (the pre-WFO4 records): the outage says it began silent
+  Log k;
+  clear(k);
+  on_boot(k, Reset::POWER_ON);
+  on_rssi(k, -56);
+  on_got_ip(k, 1000);
+  on_ping(k, 900000, true);
+  on_disconnect(k, 1510000, 7);
+  check(k.open.silent == 1 && k.open.silent_ms == 900000, "kick after silence");
+  check(!k.connected && decide(k, 1511000) == Action::NONE, "the outage path takes over");
+  on_disconnect(k, 1515000, 15);
+  on_got_ip(k, 1530000);
+  check(text(k.last) == "silent at 900 s, -56 dBm; not assoc (7) at 1510 s; then 4-way handshake timeout (15) x1; scans 0 (0 empty); back after 630 s",
+        "silent then kicked text", text(k.last));
+  // a kick with recent replies is not silent
+  on_ping(k, 1540000, true);
+  on_disconnect(k, 1545000, 7);
+  check(k.open.silent == 0, "recent reply: not silent");
+  // pings while disconnected count for nothing
+  on_ping(k, 1550000, true);
+  check(k.last_reply_ms == 1540000, "pings ignored offline");
   return failures ? 1 : 0;
 }

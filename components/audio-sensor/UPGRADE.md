@@ -17,6 +17,11 @@ record had shown the access point dropping a board and 72 handshake failures tha
 ended. The record says which path ran ("Wi-Fi restart at …", "own restart after …") and, when the
 main loop stopped ticking during the outage, "loop stuck at …", with the least free heap seen.
 
+While connected, the board pings its gateway every 10 s; once the gateway has answered, 40 s without
+a reply restarts the board ("silent at …; own restart after …"). The records had shown boards staying
+associated but passing no traffic for ~10 min before the access point dropped them, and a Wi-Fi
+restart not helping. A gateway that never answers pings restarts nothing.
+
 ## Unreleased: chroma in live type 1
 
 New firmware (SPEC-092 §3a); a board needs a flash. Nothing else changes for a home.

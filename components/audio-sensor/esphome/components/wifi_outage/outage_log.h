@@ -9,6 +9,12 @@
 // out in a row until the restart, and the fresh start connected at once. So the board now recovers
 // itself: it restarts Wi-Fi after a run of handshake failures or a minute without a connection, and
 // restarts itself a minute after that if Wi-Fi did not come back. reboot_timeout stays the last resort.
+//
+// The first records after that showed the kick is not the start: for ~10 min before it the board
+// stayed associated but passed no traffic, and the Wi-Fi restart did not help, only the board
+// restart. So while connected the board pings its gateway, and restarts itself after SILENT_AFTER_MS
+// without a reply (only once a reply came since the address: a gateway that never answers pings
+// restarts nothing).
 
 #include <cstdint>
 #include <cstdio>
@@ -16,12 +22,14 @@
 
 namespace wifi_outage {
 
-constexpr uint32_t MAGIC = 0x57464f33;  // "WFO3"; anything else is a power-on (RTC memory is random)
+constexpr uint32_t MAGIC = 0x57464f34;  // "WFO4"; anything else is a power-on (RTC memory is random)
 constexpr int REASON_SLOTS = 6;
 
 constexpr uint16_t HANDSHAKE_STREAK = 5;   // handshake failures in a row before Wi-Fi restarts
 constexpr uint32_t WIFI_AFTER_MS = 60000;  // or this long without a connection
 constexpr uint32_t BOARD_AFTER_MS = 60000; // after the Wi-Fi restart, this long before the board restarts
+constexpr uint32_t SILENT_AFTER_MS = 40000;  // connected, no ping reply this long: restart the board
+constexpr uint32_t SILENT_MIN_MS = 20000;    // a kick after this long without a reply began silent
 inline bool is_handshake_failure(uint8_t reason) { return reason == 15 || reason == 204; }
 
 // How the board started: the ESP-IDF reset reasons this record tells apart.
@@ -30,7 +38,7 @@ enum class Reset : uint8_t { OTHER, POWER_ON, SOFTWARE, PANIC, WATCHDOG, BROWNOU
 // What the outage's recovery did so far.
 enum class Recovery : uint8_t { NONE, WIFI_ASKED, WIFI_DONE };
 
-enum class Action : uint8_t { NONE, RESTART_WIFI, RESTART_BOARD };
+enum class Action : uint8_t { NONE, RESTART_WIFI, RESTART_BOARD, RESTART_SILENT };
 
 struct ReasonCount {
   uint8_t reason;
@@ -56,6 +64,8 @@ struct Outage {
   Reset reset;              // with ended == 2: how the board restarted
   Recovery recovery;
   uint8_t own_restart;      // 1: the watch task restarted the board
+  uint8_t silent;           // 1: it began with the gateway silent while still connected
+  uint32_t silent_ms;       // with silent: the last ping reply before it
   ReasonCount reasons[REASON_SLOTS];
 };
 
@@ -65,6 +75,9 @@ struct Log {
   uint32_t total_disconnects;
   uint32_t restarts_offline;   // outages that only a restart ended
   int8_t rssi;                 // the newest signal while connected
+  uint8_t connected;           // an address, no disconnect since
+  uint8_t armed;               // the gateway answered a ping since the address
+  uint32_t last_reply_ms;      // the newest ping reply (or the address)
   Outage open;                 // the outage now, if any (open.disconnects > 0 and ended == 0)
   Outage last;                 // the newest finished one
 };
@@ -74,7 +87,9 @@ inline void clear(Log &log) {
   log.magic = MAGIC;
 }
 
-inline bool in_outage(const Log &log) { return log.open.disconnects > 0 && log.open.ended == 0; }
+inline bool in_outage(const Log &log) {
+  return (log.open.disconnects > 0 || log.open.silent) && log.open.ended == 0;
+}
 
 // At boot: a stale or power-on record starts over; an outage still open when the board restarted
 // ended with that restart.
@@ -84,6 +99,8 @@ inline void on_boot(Log &log, Reset reset) {
     log.last.reset = reset == Reset::BROWNOUT ? Reset::BROWNOUT : Reset::POWER_ON;
   }
   log.boots++;
+  log.connected = 0;
+  log.armed = 0;
   if (in_outage(log)) {
     log.open.ended = 2;
     log.open.reset = reset;
@@ -106,7 +123,12 @@ inline void on_disconnect(Log &log, uint32_t now_ms, uint8_t reason) {
     o.last_loop_ms = now_ms;
     o.first_reason = reason;
     o.rssi_before = log.rssi;
+    if (log.connected && log.armed && now_ms - log.last_reply_ms >= SILENT_MIN_MS) {
+      o.silent = 1;
+      o.silent_ms = log.last_reply_ms;
+    }
   }
+  log.connected = 0;
   o.last_event_ms = now_ms;
   o.last_reason = reason;
   if (o.disconnects < UINT16_MAX) o.disconnects++;
@@ -137,6 +159,13 @@ inline void on_scan_done(Log &log, uint16_t aps) {
   if (!aps && o.scans_empty < UINT16_MAX) o.scans_empty++;
 }
 
+// A ping to the gateway answered (ok) or timed out, while connected.
+inline void on_ping(Log &log, uint32_t now_ms, bool ok) {
+  if (!log.connected || in_outage(log) || !ok) return;
+  log.last_reply_ms = now_ms;
+  log.armed = 1;
+}
+
 // The watch task's tick (its own task, so it runs on when the main loop is stuck).
 inline void on_watch(Log &log, uint32_t now_ms, uint32_t free_heap) {
   if (!in_outage(log)) return;
@@ -156,7 +185,9 @@ inline void on_loop(Log &log, uint32_t now_ms) {
 // offline; restart the board a minute after the Wi-Fi restart was asked for (done or not: a stuck
 // main loop never does it).
 inline Action decide(const Log &log, uint32_t now_ms) {
-  if (!in_outage(log)) return Action::NONE;
+  if (!in_outage(log))
+    return log.connected && log.armed && now_ms - log.last_reply_ms >= SILENT_AFTER_MS ? Action::RESTART_SILENT
+                                                                                       : Action::NONE;
   const Outage &o = log.open;
   if (o.recovery == Recovery::NONE &&
       (o.handshake_streak >= HANDSHAKE_STREAK || now_ms - o.start_ms >= WIFI_AFTER_MS))
@@ -177,6 +208,20 @@ inline void mark_wifi_done(Log &log) {
   if (in_outage(log) && log.open.recovery == Recovery::WIFI_ASKED) log.open.recovery = Recovery::WIFI_DONE;
 }
 
+// Connected but the gateway silent: an outage of its own, ended by the board's restart.
+inline void mark_silent_restart(Log &log, uint32_t now_ms) {
+  if (in_outage(log) || !log.connected) return;
+  Outage &o = log.open;
+  std::memset(&o, 0, sizeof(o));
+  o.silent = 1;
+  o.silent_ms = log.last_reply_ms;
+  o.start_ms = log.last_reply_ms;
+  o.last_alive_ms = now_ms;
+  o.last_loop_ms = now_ms;
+  o.rssi_before = log.rssi;
+  o.own_restart = 1;
+}
+
 inline void mark_board_restart(Log &log, uint32_t now_ms) {
   if (!in_outage(log)) return;
   log.open.own_restart = 1;
@@ -185,6 +230,9 @@ inline void mark_board_restart(Log &log, uint32_t now_ms) {
 
 // An address again: the outage is over. Returns true when one was open.
 inline bool on_got_ip(Log &log, uint32_t now_ms) {
+  log.connected = 1;
+  log.armed = 0;
+  log.last_reply_ms = now_ms;
   if (!in_outage(log)) return false;
   log.open.end_ms = now_ms;
   log.open.last_alive_ms = now_ms;
@@ -248,13 +296,20 @@ inline const char *reset_name(Reset r) {
 // "not assoc (7) at 2784 s, -46 dBm; then 4-way handshake timeout (15) x5; scans 6 (0 empty);
 //  Wi-Fi restart at 2809 s; back after 31 s; heap 61 kB".
 inline void format(const Outage &o, char *out, size_t size) {
-  if (!o.disconnects) {
+  if (!o.disconnects && !o.silent) {
     std::snprintf(out, size, "%s", o.reset == Reset::BROWNOUT ? "none since a brownout" : "none since power-on");
     return;
   }
   int n = 0;
-  WIFI_OUTAGE_APPEND("%s (%u) at %u s", reason_name(o.first_reason), o.first_reason, (unsigned) (o.start_ms / 1000));
-  if (o.rssi_before) WIFI_OUTAGE_APPEND(", %d dBm", o.rssi_before);
+  if (o.silent) {
+    WIFI_OUTAGE_APPEND("silent at %u s", (unsigned) (o.silent_ms / 1000));
+    if (o.rssi_before) WIFI_OUTAGE_APPEND(", %d dBm", o.rssi_before);
+    if (o.disconnects)
+      WIFI_OUTAGE_APPEND("; %s (%u) at %u s", reason_name(o.first_reason), o.first_reason, (unsigned) (o.start_ms / 1000));
+  } else {
+    WIFI_OUTAGE_APPEND("%s (%u) at %u s", reason_name(o.first_reason), o.first_reason, (unsigned) (o.start_ms / 1000));
+    if (o.rssi_before) WIFI_OUTAGE_APPEND(", %d dBm", o.rssi_before);
+  }
   // the other reasons, most counted first
   ReasonCount sorted[REASON_SLOTS];
   std::memcpy(sorted, o.reasons, sizeof(sorted));
@@ -276,11 +331,12 @@ inline void format(const Outage &o, char *out, size_t size) {
     then = true;
     shown++;
   }
-  WIFI_OUTAGE_APPEND("; scans %u (%u empty)", o.scans, o.scans_empty);
+  if (o.disconnects) WIFI_OUTAGE_APPEND("; scans %u (%u empty)", o.scans, o.scans_empty);
   if (o.recovery != Recovery::NONE)
     WIFI_OUTAGE_APPEND("; Wi-Fi restart %sat %u s", o.recovery == Recovery::WIFI_ASKED ? "asked " : "",
                        (unsigned) (o.wifi_restart_ms / 1000));
-  const unsigned lasted = (unsigned) (((o.ended == 1 ? o.end_ms : o.last_alive_ms) - o.start_ms) / 1000);
+  const uint32_t from = o.silent ? o.silent_ms : o.start_ms;
+  const unsigned lasted = (unsigned) (((o.ended == 1 ? o.end_ms : o.last_alive_ms) - from) / 1000);
   if (o.ended == 1)
     WIFI_OUTAGE_APPEND("; back after %u s", lasted);
   else if (o.ended == 2 && o.own_restart)
