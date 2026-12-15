@@ -280,7 +280,9 @@ calibrated bands averaged, in dB SPL, no offsets added here) while it is under 5
 board's frames as above, then Home Assistant. A switch between the room and a board holds 3 s unless
 the source it is on is gone, so the bars do not flicker. A band the room flags at the microphones'
 noise floor draws nothing. Rhythm's grid and dots stay on a board's onsets (the room frame carries none);
-the Spectrum's level stays the board's LAeq.
+while the room is the source, the Spectrum's number is the room's LAeq from the same frame, else the
+board's LAeq. The number is the energy mean of the calibrated boards' levels (ISO 3382-2), the bars'
+shape the dB mean of their bands.
 The client is code fetched over plain HTTP from the relay and run inside Home Assistant's frontend
 with the signed-in user's rights: point `live_feed` only at a relay on the home's LAN whose files are
 root-owned ([live-sound, Trust boundary](../live-sound/README.md#trust-boundary)).

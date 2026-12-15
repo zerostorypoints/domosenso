@@ -833,6 +833,25 @@ test("spectrum SPEC-093: the deck's room frame feeds the bars (floor bands empty
   assert.equal(view.bars.scale.rows.length, 1, "the board's frame on fresh scales");
 });
 
+test("spectrum SPEC-093 Amendment 1: the number is the room's LAeq while the room is the source; the board's otherwise", () => {
+  const levels = (db, grid) => { const b = new Uint8Array(22); new DataView(b.buffer).setInt16(0, db * 10, true); return { grid, ageMs: 0, body: b }; };
+  const box = { value: RHYTHMS.locked }, frames = new Map([[`${R_MAC}|1`, bandsAt(-40)], [`${R_MAC}|4`, levels(59.6, 1)]]);
+  const deck = spectrumDeck(box, frames);
+  let room = { grid: 9, ageMs: 20, bands: new Float32Array(31).fill(60), floor: new Array(31).fill(false), boards: 5, laeq: 61.8 };
+  deck._liveChoice = () => ({ source: room ? "room" : "board", room });
+  const view = new SpectrumView(deck), shown = () => view.el.querySelector(".spl .v").textContent;
+  view.frame(0, 1000);
+  assert.equal(shown(), "62", "the room's energy mean, not the board's 59.6");
+  assert.equal(view.drawn.db, 61.8);
+  assert.equal(view.el.querySelector(".conf b").style.width, "36%", "the bar follows the number");
+  room = { ...room, grid: 10, laeq: null };
+  view.frame(0, 1100);
+  assert.equal(shown(), "60", "the room sends none: the board's");
+  room = null;
+  view.frame(0, 1200);
+  assert.equal(shown(), "60", "the board is the source: the board's");
+});
+
 // ---- SPEC-090: the Room curve view ------------------------------------------------------------------------
 
 import { RoomCurveView } from "./media-screen-views.js";

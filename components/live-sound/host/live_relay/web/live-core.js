@@ -250,7 +250,9 @@ export function rhythmAt(entry, nowEpochMs, timeOrigin) {
 
 /** Type 17's payload (SPEC-093 Part A, 40 B; a body under 36 B is ignored): 31 bands in dB SPL, already
  * calibrated (round(dB × 2) as u8, 255 = no value -> NaN), the floor bitmask (bit i: band i is at every
- * board's noise floor) and the count of boards averaged. Null for anything else. */
+ * board's noise floor), the count of boards averaged and (Amendment 1, bytes 36-37) `laeq`, the room's
+ * LAeq of the step: the energy mean over the boards of each one's calibrated A-weighted level (dB × 10,
+ * u16; 0xFFFF or a body without it -> null). Null for anything else. */
 export function decodeRoom(msg) {
   if (!msg || msg.type !== ROOM || !msg.body || msg.body.byteLength < 36) return null;
   const v = payloadView(msg);
@@ -261,7 +263,8 @@ export function decodeRoom(msg) {
   }
   const mask = v.getUint32(BANDS, true);
   const floor = Array.from({ length: BANDS }, (_, i) => ((mask >>> i) & 1) === 1);
-  return { bands, floor, boards: v.getUint8(35) };
+  const raw = msg.body.byteLength >= 38 ? v.getUint16(36, true) : 0xffff;
+  return { bands, floor, boards: v.getUint8(35), laeq: raw === 0xffff ? null : raw / 10 };
 }
 
 /**

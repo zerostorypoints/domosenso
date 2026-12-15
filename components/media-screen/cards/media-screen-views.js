@@ -1276,14 +1276,17 @@ export class SpectrumView extends RhythmView {
     if (this.board) {
       let f = null; try { f = feed.latest(this.board, 1); } catch { f = null; }
       if (f) this.boardLiveAt = now;
-      if (room) { /* the board keeps the level and the fallback; the bars are the room's */ }
+      if (room) { /* the board keeps the fallback and the quiet test; the bars and the number are the room's */ }
       else if (f && this.wheel === "bars") this.bars.feed(f, now);
       else if (f && this.ring.feed(this.board, f, now, phaseOf, turnMs)) this.fresh = true;
       let lv = null; try { lv = feed.latest(this.board, 4); } catch { lv = null; }
       if (lv) this.quietWatch.note(lv, now);
     }
     this.ring.decay(now, turnMs);
-    const db = this.quietWatch.level(now), text = db === null ? "—" : String(Math.round(db));
+    // SPEC-093 Amendment 1: while the room is the source, the number is the room's LAeq (the energy mean
+    // of the calibrated boards); otherwise, or when the room sends none, the board's as before
+    const db = room && Number.isFinite(room.laeq) ? room.laeq : this.quietWatch.level(now);
+    const text = db === null ? "—" : String(Math.round(db));
     const v = this.$(".spl .v");
     if (v.textContent !== text) v.textContent = text;
     const width = `${Math.round(db === null ? 0 : Math.max(0, Math.min(1, (db - LEVEL_LO_DB) / (LEVEL_HI_DB - LEVEL_LO_DB))) * 100)}%`;

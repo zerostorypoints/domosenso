@@ -22,11 +22,12 @@ function header(type, grid, seq = 1) {
 
 // The vector shared with the analysis's encoder (live_analysis tests): a frame at grid 123456, seq 7.
 // Bands: band i = 20 + i dB SPL (u8 40 + 2i), band 3 = 60.5 dB (121), band 30 no value (255);
-// floor bits 22, 29 and 30 (0x60400000); 3 boards; 4 reserved zero bytes.
+// floor bits 22, 29 and 30 (0x60400000); 3 boards; the room's LAeq 61.0 dB (610 = 0x0262, Amendment 1);
+// 2 reserved zero bytes.
 export const ROOM_VECTOR_HEX =
   "44530111" + "01" + "0700" + "40e2010000000000" + "00000000" +
   "282a2c7930323436383a3c3e40424446484a4c4e50525456585a5c5e6062ff" +
-  "00004060" + "03" + "00000000";
+  "00004060" + "03" + "62020000";
 
 test("SPEC-093: type 17 decodes from the shared vector: dB SPL as sent, NaN for 255, the floor bits, the boards", () => {
   const frame = Buffer.from(ROOM_VECTOR_HEX, "hex");
@@ -44,6 +45,16 @@ test("SPEC-093: type 17 decodes from the shared vector: dB SPL as sent, NaN for 
   assert.ok(Number.isNaN(r.bands[30]), "255: no value");
   assert.deepEqual(r.floor.flatMap((f, i) => (f ? [i] : [])), [22, 29, 30]);
   assert.equal(r.boards, 3);
+  assert.equal(r.laeq, 61, "bytes 36-37: the room's LAeq × 10 (Amendment 1)");
+});
+
+test("SPEC-093 Amendment 1: LAeq 0xFFFF is none; a 36 B body has none", () => {
+  const frame = Buffer.from(ROOM_VECTOR_HEX, "hex");
+  frame.writeUInt16LE(0xffff, 19 + 36);
+  assert.equal(decodeRoom(decodeMessage(relay(frame))).laeq, null);
+  assert.equal(decodeRoom(decodeMessage(relay(Buffer.concat([header(17, 5), Buffer.alloc(36)])))).laeq, null);
+  const r = roomAt({ msg: decodeMessage(relay(Buffer.from(ROOM_VECTOR_HEX, "hex"))), at: 1000 }, 1000);
+  assert.equal(r.laeq, 61, "roomAt carries it");
 });
 
 test("SPEC-093: a type 17 body under 36 B is ignored; another type is not a room", () => {

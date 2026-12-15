@@ -18,13 +18,14 @@ const epochNow = () => performance.timeOrigin + performance.now();
  *   onDecay(cb: (msg: object) => void): () => void,
  *   rhythm(): null|{bpm: number, confidence: number, state: string, periodMs: number,
  *     nextBeatAt: number|null, beatIndex: number, ageMs: number},
- *   room(): null|{bands: Float32Array, floor: boolean[], boards: number, grid: number, flags: number,
- *     at: number, ageMs: number},
+ *   room(): null|{bands: Float32Array, floor: boolean[], boards: number, laeq: number|null,
+ *     grid: number, flags: number, at: number, ageMs: number},
  *   close(): void}>}
  *   rhythm(): the analysis service's tempo and next beat (SPEC-085 §6); nextBeatAt in
  *   performance.now() time, beatIndex the index of that beat.
  *   room(): the newest room frame (SPEC-093 Part A, type 17): 31 bands in dB SPL, already calibrated
- *   (NaN: no value), the bands at the microphones' floor, the boards averaged, the receipt time (epoch
+ *   (NaN: no value), the bands at the microphones' floor, the boards averaged, the room's LAeq (dB, the
+ *   energy mean of the boards' calibrated levels; null when none, Amendment 1), the receipt time (epoch
  *   ms) and its age; however old (the page decides what is fresh), null when none came.
  */
 export async function openLiveFeed(baseUrl) {
