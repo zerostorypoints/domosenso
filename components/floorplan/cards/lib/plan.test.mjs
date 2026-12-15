@@ -5,6 +5,7 @@ import {
   movePoint, moveCorner, insertCorner, removeCorner, splitRoom, joinRooms, linkRoom, withPlan,
   extract, addPoint, addPoints, DERIVED_PLATFORMS, roomHint, trayGroups, candidateName, keysOf, joinPoint,
   separatePoint, registryLinks, pointCategory, presenceEntities, openSpaces, openRooms, closeRoom, facingWalls,
+  setSeat, removeSeat,
 } from "./plan.js";
 import { joinPolygons, centroid, pointInPolygon } from "./geometry.js";
 
@@ -615,4 +616,33 @@ test("facingWalls: the walls two rooms of a group show each other, within 0.3 m"
     assert.ok(Math.abs(Math.abs(a[0] - b[0]) - 4) < 1e-9, "along the living room's 4 m");
   }
   assert.deepEqual(facingWalls(threeRooms().floors[0]), [], "no open space: none");
+});
+
+// ---- listening seats (SPEC-094) ----
+
+const seatDoc = () => ({ schema: 1, floors: [{ floor_id: "g", points: [],
+  rooms: [{ area_id: "a", polygon: sq(0, 0, 4, 4) }, { area_id: "b", polygon: sq(4, 0, 4, 4) }] }] });
+const seats = (d) => d.floors[0].listening_seats;
+
+test("setSeat puts a room's seat, moves it within the room, keeps other rooms' seats", () => {
+  let d = setSeat(seatDoc(), "g", [1.23456, 2]);
+  assert.deepEqual(seats(d), [{ x: 1.235, y: 2 }]);
+  d = setSeat(d, "g", [5, 1]);
+  d = setSeat(d, "g", [3, 3]);
+  assert.deepEqual(seats(d), [{ x: 5, y: 1 }, { x: 3, y: 3 }]);
+  assert.equal(setSeat(d, "g", [9, 9]), null);
+});
+
+test("removeSeat takes it away, the key with the last one", () => {
+  const d = setSeat(seatDoc(), "g", [1, 1]);
+  assert.equal("listening_seats" in removeSeat(d, "g", 0).floors[0], false);
+  assert.equal(removeSeat(d, "g", 3), null);
+});
+
+test("a seat left outside every room by a reshape goes; of two rooms joined, the first seat stays", () => {
+  let d = setSeat(setSeat(seatDoc(), "g", [3.8, 1]), "g", [5, 1]);
+  const joined = joinRooms(d, "g", "a", "b");
+  assert.deepEqual(seats(joined), [{ x: 3.8, y: 1 }]);
+  d = moveCorner(setSeat(seatDoc(), "g", [3.8, 3.8]), "g", "a", 2, [3, 3]);
+  assert.equal("listening_seats" in d.floors[0], false);
 });

@@ -48,7 +48,7 @@ def test_energy_sensor(tmp_path):
     """SPEC-086 §2: a second sensor on the same resource, the room's energy in %, unknown unless music."""
     pkg = render(tmp_path, analysis=True, screen_host="screen-host.local")
     sensors = pkg["rest"][0]["sensor"]
-    assert len(sensors) == 5
+    assert len(sensors) == 6
     s = sensors[1]
     assert s["unique_id"] == "live_sound_energy" and s["unit_of_measurement"] == "%"
     assert s["state_class"] == "measurement" and s["icon"] == "mdi:palette"
@@ -161,6 +161,48 @@ def test_room_level_sensor_and_offsets_push(tmp_path):
     assert bands([0.5, -1, 2]) == "0.5,-1,2" and bands("1,2") == "1,2" and bands(None) == ""
 
 
+def test_room_check_sensor_calibrated_push_and_notices(tmp_path):
+    """SPEC-094: the check from /analysis, the calibrated flag in the push, and live-sound.room_check
+    per board the check names, valid against notices.yaml."""
+    import sys
+    from datetime import timedelta
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from notices import load_notices, validate_notice
+    from test_notices_hub import NOW, entity, evaluate
+    pkg = render(tmp_path, analysis=True, screen_host="screen-host.local",
+                 boards=[{"name": "Sofa", "mac": "aa:bb:cc:dd:ee:10"}])
+    s = pkg["rest"][0]["sensor"][5]
+    assert s["unique_id"] == "live_sound_room_check" and s["json_attributes_path"] == "$.room.check"
+    env = jinja2.Environment()
+    assert env.from_string(s["value_template"]).render(value_json={"room": {"check": {"state": "check"}}}).strip() == "check"
+    assert env.from_string(s["value_template"]).render(value_json={}).strip() == "none"
+    assert pkg["rest_command"]["live_sound_room_offsets"]["url"].endswith(
+        "&calibrated={{ 'true' if calibrated | default(false) | bool else 'false' }}")
+    a = {x["id"]: x for x in pkg["automation"]}["live_sound_room_offsets"]
+    assert "calibrated" in a["actions"][0]["repeat"]["sequence"][1]["then"][0]["data"]
+
+    sensor = [x for b in pkg["template"] for x in b.get("sensor", []) if x.get("unique_id") == "live_sound_notices"][0]
+    stamp = NOW.isoformat()
+    check = {"findings": [{"board": "aa:bb:cc:dd:ee:10", "finding": "calibration"}],
+             "boards": [{"mac": "aa:bb:cc:dd:ee:10", "agree_db": -8.2, "floor_bands": 1}]}
+    states = {"sensor.live_sound_room_check": ("check", check)}
+    ev = lambda key, this=None: evaluate(sensor["attributes"][key] if key != "state" else sensor["state"], NOW, states,
+                                         this=this or entity(), stamp=stamp)
+    notices = ev("notices")
+    assert ev("state") == 1 and len(notices) == 1
+    n = notices[0]
+    assert n["id"] == "live-sound.room_check/device:aabbccddee10" and n["subject"]["key"] == "aabbccddee10" and n["because"] == ["calibration"]
+    assert n["text"]["vars"] == {"board": "aa:bb:cc:dd:ee:10", "agree": -8.2, "floor": 1}
+    assert n["time"]["stale_after"] == (NOW + timedelta(minutes=10)).isoformat()
+    manifest = yaml.safe_load((COMPONENT / "component.yaml").read_text(encoding="utf-8"))
+    assert validate_notice(n, load_notices(COMPONENT, manifest, COMPONENT.parents[1])) == []
+    earlier = "2026-01-01T00:00:00+00:00"
+    kept = ev("notices", this=entity("1", {"started": {n["id"]: earlier}}))
+    assert kept[0]["since"] == earlier
+    states["sensor.live_sound_room_check"] = ("ok", {"findings": [], "boards": []})
+    assert ev("state") == 0 and ev("notices") == [] and ev("started") == {}
+
+
 def test_offsets_found_through_the_spectrum_sensors_device(tmp_path):
     """audio-sensor's offset sensors are template sensors without a device (found in a home on
     2026-12-15): the board is found through the `spectrum` attribute, whose sensor's device carries the
@@ -204,6 +246,7 @@ def test_offsets_url_takes_bands_as_text_or_as_the_tuple_home_assistant_makes(tm
     url = pkg["rest_command"]["live_sound_room_offsets"]["url"]
     env = jinja2.Environment()
     env.filters["float"] = lambda v, d=0: float(v)
+    env.filters["bool"] = lambda v, d=False: str(v).lower() in ("true", "on", "yes", "1")   # Home Assistant's
     go = lambda bands: env.from_string(url).render(mac="aa:bb:cc:dd:ee:10", offset=104.8, bands=bands)
     want = "bands=3.8%2C5.2%2C-1"
     assert want in go((3.8, 5.2, -1)) and want in go([3.8, 5.2, -1]) and want in go("3.8,5.2,-1")

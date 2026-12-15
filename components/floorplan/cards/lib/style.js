@@ -107,7 +107,7 @@ export const STYLE = `
   .ring-legend { color: var(--secondary-text-color); font-size: 12px; margin-left: 8px; }
   .tip-roles { color: var(--secondary-text-color); margin: 2px 0; }
   .point-panel { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .joined-label { color: var(--secondary-text-color); }
+  .joined-label, .point-panel .placement { color: var(--secondary-text-color); }
   .joined button { margin-left: 4px; font-size: 12px; padding: 2px 8px; }
   .link { stroke: var(--primary-color); stroke-width: 1.5; stroke-opacity: 0.7; vector-effect: non-scaling-stroke;
           pointer-events: none; }
@@ -174,6 +174,9 @@ export const STYLE = `
   .legend .hatch { display: inline-block; width: 10px; height: 10px; margin-left: 6px;
                    background: repeating-linear-gradient(45deg, var(--divider-color, #888) 0 2px, transparent 2px 5px); }
   .opening line, .opening path { vector-effect: non-scaling-stroke; fill: none; }
+  .seat { pointer-events: none; }
+  .seat rect { fill: var(--card-background-color, #fff); fill-opacity: 0.6; stroke: var(--seat); stroke-width: 2; vector-effect: non-scaling-stroke; }
+  .seat line { stroke: var(--seat); stroke-width: 3; stroke-linecap: round; vector-effect: non-scaling-stroke; }
   .opening .gap { stroke: var(--card-background-color, #fff); stroke-width: 4; }
   .opening .leaf, .opening .pane { stroke: var(--primary-text-color); stroke-width: 1.5; }
   .opening .sash { stroke: var(--primary-text-color); stroke-width: 1; }

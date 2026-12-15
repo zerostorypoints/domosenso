@@ -10,5 +10,18 @@
         ]
       }
     }
+  },
+  "notice": {
+    "room_check": {
+      "title": "Check the board {board}",
+      "body": "The room check found something about the sound board {board}: {because}",
+      "short": "Board {board}",
+      "because": {
+        "calibration": "its level is {agree} dB off the other boards between 1 and 4 kHz; calibrate it again (audio-sensor's measuring tool).",
+        "own_noise": "it hears mostly its own noise in {floor} bands; it may stand too far from the music or be covered.",
+        "old_firmware": "it runs firmware with the old chroma, so the key leaves it out; flash the current audio-sensor firmware.",
+        "not_calibrated": "it is not calibrated, so it stays out of the room's level and spectrum; calibrate it or turn on its calibrated flag."
+      }
+    }
   }
 }

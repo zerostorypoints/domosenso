@@ -9,6 +9,15 @@
     "notice.co2_high.short": "{room} CO₂ {value}",
     "notice.co2_high.title": "Wysokie stężenie CO₂: {room}"
   },
+  "live-sound": {
+    "notice.room_check.because.calibration": "jej poziom różni się od pozostałych płytek o {agree} dB między 1 a 4 kHz; skalibruj ją ponownie (narzędzie pomiarowe audio-sensor).",
+    "notice.room_check.because.not_calibrated": "nie jest skalibrowana, więc nie wchodzi do poziomu i widma pokoju; skalibruj ją albo włącz jej przełącznik kalibracji.",
+    "notice.room_check.because.old_firmware": "ma firmware ze starym chroma, więc tonacja ją pomija; wgraj aktualny firmware audio-sensor.",
+    "notice.room_check.because.own_noise": "w {floor} pasmach słyszy głównie własny szum; może stoi za daleko od muzyki albo jest zasłonięta.",
+    "notice.room_check.body": "Sprawdzenie pokoju znalazło coś w płytce dźwiękowej {board}: {because}",
+    "notice.room_check.short": "Płytka {board}",
+    "notice.room_check.title": "Sprawdź płytkę {board}"
+  },
   "plants": {
     "notice.dry.body": "{plant} ({room}): wilgotność gleby {value} %, poniżej minimum {limit} %. Podlej roślinę.",
     "notice.dry.short": "{plant} {value} %",

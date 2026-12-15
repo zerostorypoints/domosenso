@@ -49,6 +49,10 @@ assistant:
   definition: assistant.yaml
   bindings: templates/assistant-bindings.yaml.j2
 
+notices:                        # the kinds of notice this component raises (SPEC-076, SPEC-078, SPEC-094)
+  version: 1
+  definition: notices.yaml
+
 artifacts:
   templates:
     - templates/assistant-bindings.yaml.j2
@@ -81,7 +85,9 @@ provides:
     - {id: sensor.live_sound_landscape, stability: additive-only, note: "SPEC-092, with analysis: the track landscape, the last 15 minutes of the tempo module's board, a column every 4 s; state the number of columns; attributes board, column_s (4), bands_hz (24), until (ISO, the last column's end), columns, cells (base64, columns x 24 u8, 0.5 dB steps from -90 dBFS, volume steps taken out), loudness (dBFS K-weighted, steps taken out, null in a gap), music (0-1), bpm (int|null), key (local key 0-23: tonic, +12 minor; null unclear), chord (0-23|null), chroma (12 base64 digits per column, share x 126), harmony (ok|no_chroma), volume_steps [{at, db}], volume_level; about 15 KB, excluded from the recorder; scan_interval 5 s"}
     - {id: rest_command.live_sound_landscape_volume, stability: stable, note: "SPEC-092 §2, with analysis: data level (the player's new volume_level, 0-1); the analysis measures the step in the room (GET /landscape/volume?level=)"}
     - {id: sensor.live_sound_room_level, stability: additive-only, note: "SPEC-093, with analysis: the room's level from all calibrated boards, dB SPL A-weighted over the last 10 s without the bands at the microphones' floor; unknown while no board is calibrated or none sends; the energy mean over the boards (ISO 3382-2; Amendment 1); attributes state (live|none|no_offsets), mode, boards, floor_bands, calibrated, crest (the median of the boards' crest factors, dB); a home may point media-screen's room_level_sensor at it"}
-    - {id: rest_command.live_sound_room_offsets, stability: stable, note: "SPEC-093, with analysis: data mac, offset, bands (31, comma-separated): one board's calibration for the room source (GET /room/offsets); the automation live_sound_room_offsets sends each listed board's sensor.<board>_spl_offset at start and every 5 minutes"}
+    - {id: rest_command.live_sound_room_offsets, stability: stable, note: "SPEC-093, with analysis: data mac, offset, bands (31, comma-separated): one board's calibration for the room source (GET /room/offsets); the automation live_sound_room_offsets sends each listed board's sensor.<board>_spl_offset at start and every 5 minutes, with calibrated (SPEC-094: a board whose flag is off leaves the room)"}
+    - {id: sensor.live_sound_room_check, stability: additive-only, note: "SPEC-094, with analysis: the room check over the last 10 minutes of music; state none | one_board | listening | check | ok; attributes boards (mac, agree_db: 1-4 kHz minus the room, floor_bands: bands under 8 kHz at its own floor, onset_contrast, minutes, findings), findings [{board, finding: calibration | own_noise | old_firmware | not_calibrated}], calibrated, needed_minutes"}
+    - {id: sensor.live_sound_notices, stability: additive-only, note: "SPEC-094, with analysis: the notices producer; state the number of notices; attributes component (live-sound), notices (live-sound.room_check per board with a finding), started"}
     - {id: "sensor.<gw>_live_drops", stability: additive-only, note: "packets dropped since boot: the ring was full (the host not reading) or a packet over 512 bytes"}
 
 consumes: []

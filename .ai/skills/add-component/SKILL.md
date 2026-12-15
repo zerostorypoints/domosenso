@@ -169,6 +169,10 @@ and whether it is the music source (`music: true`; at most one sensor).
 - **Calibration:** the offset starts at 0, so `sensor.music_level` is dBFS plus 0 until measured.
   The Music page's Advanced block (measured offset, note, Apply) sets it against a reference meter
   (`audio-sensor/README.md`, "The music source and calibration").
+- **A board in a listening room, or a second board in a room** (live-sound with `analysis`): run
+  skill `set-up-room-sound` for that room: choose, place on the floor plan with the placement check,
+  calibrate every board in one run, then the room check after 5 minutes of music. A board whose
+  calibrated flag is off stays out of the room's level and spectrum (SPEC-094).
 
 ## 5.2 Plants (only for `plants`)
 

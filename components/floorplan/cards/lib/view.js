@@ -185,7 +185,7 @@ export function turnFor(floor) {
 }
 
 /**
- * The floor turned: rooms' polygons, points, speakers, openings' and walls' `at`; every other key
+ * The floor turned: rooms' polygons, points, speakers, listening seats, openings' and walls' `at`; every other key
  * kept. A turn of 0 gives the floor itself.
  */
 export function turnFloor(floor, turn) {
@@ -195,6 +195,7 @@ export function turnFloor(floor, turn) {
   const out = { ...floor, rooms: (floor.rooms || []).map((r) => ({ ...r, polygon: r.polygon.map(at) })),
     points: (floor.points || []).map(xy) };
   if (floor.speakers) out.speakers = floor.speakers.map(xy);
+  if (floor.listening_seats) out.listening_seats = floor.listening_seats.map(xy);
   if (floor.openings) out.openings = floor.openings.map((o) => ({ ...o, at: at(o.at) }));
   if (floor.walls) out.walls = floor.walls.map((w) => ({ ...w, at: at(w.at) }));
   return out;

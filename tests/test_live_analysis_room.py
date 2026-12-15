@@ -218,3 +218,62 @@ def test_crest_is_the_median_of_the_fresh_boards():
     warm(r, (A, B), t=0.5)
     assert r.crest(1.0) == 12.5
     assert r.results(1.0)["crest"] == 12.5
+
+
+def _play(r, macs, seconds, db_of, t0=0.0):
+    """Steps on the shared grid, 23.4 a second, each board's frame from db_of(mac, step)."""
+    t, g = t0, int(t0 / rm.HOP_S) + 1
+    for _ in range(int(seconds / rm.HOP_S)):
+        for mac in macs:
+            r.on_message(frame(mac, db_of(mac, g), g), t)
+        g += 1
+        t += rm.HOP_S
+    return t
+
+
+def test_check_listens_first_then_finds_a_board_off_by_8_db():
+    """SPEC-094: after 5 minutes of music, a board whose 1-4 kHz is 8 dB from the room is to check;
+    the boards that agree are not."""
+    r = room()
+    off = {A: 0.0, B: 0.0, C: -12.0}                  # C reads 12 dB low: the room's dB mean moves 4 dB
+    music = lambda mac, g: -50.0 + off[mac] + 5 * np.sin(g / 9)
+    t = _play(r, (A, B, C), 60, music)
+    assert r.check(t)["state"] == "listening"
+    t = _play(r, (A, B, C), 300, music, t0=t)
+    c = r.check(t)
+    assert c["state"] == "check" and c["calibrated"] == 3
+    assert c["findings"] == [{"board": C, "finding": "calibration"}]
+    by = {b["mac"]: b for b in c["boards"]}
+    assert by[C]["agree_db"] == pytest.approx(-8.0, abs=0.3) and by[A]["agree_db"] == pytest.approx(4.0, abs=0.3)
+    assert by[A]["minutes"] >= 5
+
+
+def test_check_ok_one_board_and_none():
+    r = room()
+    music = lambda mac, g: -50.0 + 5 * np.sin(g / 9)
+    t = _play(r, (A, B), 330, music)
+    assert r.check(t)["state"] == "ok"
+    assert r.check(t + 5)["state"] == "none"           # every board silent for a second
+    solo = room()
+    t = _play(solo, (A,), 10, music)
+    assert solo.check(t)["state"] == "one_board"
+
+
+def test_quiet_rooms_and_uncalibrated_boards():
+    """Under 45 dB(A) nothing is sampled; a board without offsets is named; a calibrated flag
+    turned off takes a board out of the room."""
+    r = room()
+    t = _play(r, (A, B), 20, lambda mac, g: -110.0)   # 10 dB SPL: silence
+    assert all(b["minutes"] == 0 for b in r.check(t)["boards"])
+    stranger = "aa:bb:cc:00:00:09"
+    r.on_message(frame(stranger, -50.0, 99999), t)
+    assert {"board": stranger, "finding": "not_calibrated"} in r.check(t)["findings"]
+    assert r.set_offsets(B, 120, [0] * BANDS, calibrated=False) == (True, "not_calibrated")
+    assert B not in r.offsets and B not in r.boards
+
+
+def test_old_chroma_firmware_is_named():
+    import dataclasses
+    r = room()
+    r.on_message(dataclasses.replace(frame(A, -50.0, 1), body=frame(A, -50.0, 1).body[:47] + bytes([10] * 12)), 0.0)
+    assert {"board": A, "finding": "old_firmware"} in r.check(0.1)["findings"]

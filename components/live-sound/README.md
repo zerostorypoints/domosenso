@@ -167,6 +167,17 @@ Measured before building (2026-12-15, at quiet listening): calibrated boards agr
 | tempo, beat, activity | the board with the clearest onsets, chosen among all | measured: near the speakers the direct sound gives the clearest onsets, and an average of all boards is no clearer (0.149 against 0.155) |
 | room curve, sound map | each board | the differences between boards are the point |
 
+**The room check** (SPEC-094) says whether the boards are fit for the room source. Over the last
+10 minutes of music (the room over 45 dB(A)), one sample a second per board: its 1-4 kHz against the
+room (calibrated boards agreed within ±4 dB; over ±6 dB is `calibration`), the bands under 8 kHz at its
+own floor (over 6 is `own_noise`), its onset contrast (reported, not judged: the threshold needs more
+rooms), whether it sends the old chroma (`old_firmware`) and boards that send but are not calibrated
+(`not_calibrated`). Served under `room.check` on `/analysis`, exposed as
+`sensor.live_sound_room_check` (`none | one_board | listening | check | ok`; findings after 5 minutes),
+and as the notice `live-sound.room_check` per board (`sensor.live_sound_notices`, info, glance). Only
+boards whose calibrated flag is on join the room source; the push sends the flag, and a board whose
+flag goes off leaves it.
+
 Its fifth is the **track landscape** (SPEC-092), for the media screen's view of the playing track.
 From the tempo module's board it writes a column every 2 s while the music gate is open (a pause
 writes none) and keeps 15 minutes: the 31 bands' mean power, the 3 s loudness (K-weighting
