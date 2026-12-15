@@ -35,6 +35,7 @@ FLOOR_PERCENTILE = 2.0
 FLOOR_MIN_SAMPLES = 30           # under this, no floor yet: nothing is left out
 FLOOR_MARGIN_DB = 3.0
 LEVEL_S = 10.0                   # the room level for Home Assistant: the energy mean of the last 10 s
+LAEQ_FRAME_S = 1.0               # the frame's laeq: a 1 s LAeq, the energy mean of the last 1 s of steps
 HOP_S = 2048 / 48000             # one type 1 per hop; frames without the shared clock bucket by arrival
 # IEC 61672 A-weighting at the 31 third-octave centres, 20 Hz to 20 kHz
 A_WEIGHT = np.array([-50.5, -44.7, -39.4, -34.6, -30.2, -26.2, -22.5, -19.1, -16.1, -13.4, -10.9, -8.6, -6.6,
@@ -234,16 +235,19 @@ class Room:
         # Amendment 1: the level is the energy mean over the boards of each board's A-weighted level
         # (ISO 3382-2's spatial average); the bands' shape stays the dB mean
         p = self.level_power(step["frames"])
-        laeq = 10 * math.log10(p) if p > 0 else None
-        frame = encode(self.seq, key if step["clock"] else -1, step["clock"], spl, floor, n, laeq)
         self.levels.append((now_s, p))
         while self.levels and now_s - self.levels[0][0] > LEVEL_S:
             self.levels.popleft()
+        # the frame carries a 1 s LAeq like a board's type 4, not one step's level (~23 a second)
+        last = [x for t, x in self.levels if now_s - t <= LAEQ_FRAME_S]
+        p1 = sum(last) / len(last) if last else 0.0
+        laeq = 10 * math.log10(p1) if p1 > 0 else None
+        frame = encode(self.seq, key if step["clock"] else -1, step["clock"], spl, floor, n, laeq)
         self.last = {"boards": sorted(step["frames"]), "floor": int(floor.sum())}
         self.updated_s = now_s
         if self.on_step is not None:
             self.on_step(spl, floor, now_s)
-        if laeq is not None and laeq >= CHECK_SOUND_DB:
+        if p > 0 and 10 * math.log10(p) >= CHECK_SOUND_DB:
             self._sample_check(step["frames"], spl, now_s)
         return [frame]
 

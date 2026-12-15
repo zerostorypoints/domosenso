@@ -209,6 +209,22 @@ def test_level_is_the_energy_mean_of_the_boards_a_weighted_levels():
     assert decode(encode(1, 1, True, np.full(BANDS, 50.0), np.zeros(BANDS, bool), 1)[HEADER:])["laeq"] is None
 
 
+
+def test_frame_laeq_is_a_1_s_laeq_that_stays_calm_over_a_burst():
+    """The screen's number: a step's level swings with the music (~23 steps a second); the frame
+    carries the energy mean of the last second, like a board's own LAeq."""
+    r = room()
+    warm(r, (A,), t=-5.0)
+    shown = []
+    for i in range(46):                                    # 2 s of steps, 10 dB up and down each step
+        t = i / 23
+        shown.append(body(r.on_message(frame(A, -60.0 if i % 2 else -50.0, 2 * (i + 1)), t))["laeq"])
+    late = shown[23:]                                      # a full second in the window
+    assert max(late) - min(late) <= 0.6                    # one step moved it by 10 dB before
+    la = lambda spl: 10 * np.log10((10 ** ((spl + rm.A_WEIGHT) / 10)).sum())
+    want = 10 * np.log10((10 ** (la(60.0) / 10) + 10 ** (la(70.0) / 10)) / 2)
+    assert late[-1] == pytest.approx(want, abs=0.6)
+
 def test_crest_is_the_median_of_the_fresh_boards():
     import struct as st
     r = room()

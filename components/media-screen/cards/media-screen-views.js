@@ -1075,6 +1075,8 @@ export class RhythmView extends View {
  * the last 10 s; each turn replaces the last, and the radar dims what the hand passed, so a change reads
  * against last turn's faint figure (Amendment 1). Under the bar the room's LAeq. Without a locked beat the
  * wheel turns once every 2 s and shows no ticks. Reduced motion: no hand, no flashes; it still paints. */
+const LEVEL_HOLD_MS = 1000;      // the Spectrum's number: at most one change a second
+
 export class SpectrumView extends RhythmView {
   constructor(deck) {
     super(deck, "spectrum", { footer: false });
@@ -1298,7 +1300,14 @@ export class SpectrumView extends RhythmView {
     this.ring.decay(now, turnMs);
     // SPEC-093 Amendment 1: while the room is the source, the number is the room's LAeq (the energy mean
     // of the calibrated boards); otherwise, or when the room sends none, the board's as before
-    const db = room && Number.isFinite(room.laeq) ? room.laeq : this.quietWatch.level(now);
+    const from = room && Number.isFinite(room.laeq) ? "room" : "board";
+    const next = from === "room" ? room.laeq : this.quietWatch.level(now);
+    // read from the sofa: the number changes at most once a second (a board's LAeq comes 1/s; the room's
+    // frames ~23/s), at once when its source changes or it starts or stops
+    const held = this.dbHeld;
+    const keep = held && held.from === from && (held.db === null) === (next === null) && now - held.at < LEVEL_HOLD_MS;
+    if (!keep) this.dbHeld = { from, db: next, at: now };
+    const db = this.dbHeld.db;
     const text = db === null ? "—" : String(Math.round(db));
     const v = this.$(".spl .v");
     if (v.textContent !== text) v.textContent = text;

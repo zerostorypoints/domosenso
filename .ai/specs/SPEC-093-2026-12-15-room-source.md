@@ -270,8 +270,10 @@ flowchart LR
 ```
 
 **Changes:**
-- **Type 17:** bytes 36-37 carry the room's LAeq of the step: the energy mean of the boards' A-weighted
-  sum, ×10, u16 LE; 0xFFFF for none. The Spectrum's number reads it while the room is fresh.
+- **Type 17:** bytes 36-37 carry the room's 1 s LAeq: the energy mean over the last second's steps of
+  the boards' energy-mean A-weighted sum, ×10, u16 LE; 0xFFFF for none. The Spectrum's number reads it
+  while the room is fresh and changes at most once a second. (As first built it carried one step's
+  level, ~23 changes a second; fixed 2026-12-15.)
 - **`sensor.live_sound_room_level`:** the energy mean instead of the A-weighted sum of the dB-mean
   bands, and a `crest` attribute (the median).
 - **Home Assistant:** the home points media-screen's `level_sensor`/`room_level_sensor` at
