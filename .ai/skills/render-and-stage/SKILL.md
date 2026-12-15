@@ -12,8 +12,8 @@ Boundaries). Read the home repository's own `AGENTS.md` first: it says where its
 staging live. Commands run from the home's root: `uv run --project <catalog> domosenso <command>`,
 written `domosenso <command>`; read the last line, `ok` or `FAIL <reason>`.
 
-1. **Catalog green.** `tools/check-all.sh` passes here (skill `check`), the change committed on its
-   branch.
+1. **Prepare the catalog.** Follow skill `check` for the local commit and reviewed branch.
+   Stage the committed revision. Preserve any additional checks required by the home.
 2. **Render the working tree into the home:**
 
    ```bash

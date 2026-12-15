@@ -37,9 +37,10 @@ def test_required_checks_answer_the_merge_queue():
     for name, job in (("check.yml", "framework"), ("website.yml", "website")):
         data = workflow(name)
         assert {"pull_request", "merge_group", "push"} <= set(data["on"])
-        assert job in data["jobs"] and "if" not in data["jobs"][job]
+        assert job in data["jobs"]
+        assert data["jobs"][job].get("if", "always()") == "always()"
     # The preflight compares a pull request with its base branch; a merge group has none to name.
-    preflight = next(step for step in workflow("check.yml")["jobs"]["framework"]["steps"]
+    preflight = next(step for step in workflow("check.yml")["jobs"]["catalog"]["steps"]
                      if step.get("name") == "Release preflight")
     assert preflight["if"] == "github.event_name == 'pull_request'"
 
@@ -109,9 +110,27 @@ def test_both_workflows_read_the_one_hold_list():
 
 
 def test_release_proof_is_separate_from_protected_checks():
-    job = workflow("check.yml")["jobs"]["framework"]
-    assert job["outputs"]["scope"] == "${{ steps.verify.outputs.scope }}"
-    assert job["outputs"]["tree"] == "${{ steps.verify.outputs.tree }}"
-    verify = next(step for step in job["steps"] if step.get("id") == "verify")
-    assert verify["run"] == "python3 tools/ci_scope.py"
-    assert "continue-on-error" not in verify
+    jobs = workflow("check.yml")["jobs"]
+    for part in ("catalog", "browser"):
+        job = jobs[part]
+        assert "needs" not in job and "if" not in job
+        assert job["outputs"]["scope"] == "${{ steps.verify.outputs.scope }}"
+        assert job["outputs"]["tree"] == "${{ steps.verify.outputs.tree }}"
+        verify = next(step for step in job["steps"] if step.get("id") == "verify")
+        assert verify["run"] == f"python3 tools/ci_scope.py --ci-part {part}"
+        assert "continue-on-error" not in verify
+    gate = jobs["framework"]
+    assert set(gate["needs"]) == {"catalog", "browser"} and gate["if"] == "always()"
+    assert gate["outputs"] == {key: "${{ needs.catalog.outputs." + key + " }}" for key in ("scope", "tree")}
+    step, = gate["steps"]
+    for part in ("catalog", "browser"):
+        for field in ("result", "outputs.scope", "outputs.tree"):
+            assert "${{ needs." + part + "." + field + " }}" in step["env"].values()
+    valid = {name: ("success" if ".result" in expr else "full" if ".scope" in expr else "a" * 40)
+             for name, expr in step["env"].items()}
+    def passes(values):
+        return subprocess.run(["bash", "-e", "-c", step["run"]], env=values).returncode == 0
+    assert passes(valid)
+    for name in valid:
+        assert not passes({**valid, name: ""})
+        assert not passes({**valid, name: "failure"})

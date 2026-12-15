@@ -15,7 +15,7 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  framework:
+  catalog:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -54,7 +54,49 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
       - name: Run selected checks
         id: verify
-        run: python3 tools/ci_scope.py
+        run: python3 tools/ci_scope.py --ci-part catalog
+
+  # Chrome needs a separate runner from the concurrent HA containers.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      scope: ${{ steps.verify.outputs.scope }}
+      tree: ${{ steps.verify.outputs.tree }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run selected browser checks
+        id: verify
+        run: python3 tools/ci_scope.py --ci-part browser
+
+  # A skipped required job could allow a merge. Always report both outcomes.
+  framework:
+    needs: [catalog, browser]
+    if: always()
+    runs-on: ubuntu-latest
+    outputs:
+      scope: ${{ needs.catalog.outputs.scope }}
+      tree: ${{ needs.catalog.outputs.tree }}
+    steps:
+      - name: Require matching successful checks
+        env:
+          CATALOG_RESULT: ${{ needs.catalog.result }}
+          BROWSER_RESULT: ${{ needs.browser.result }}
+          CATALOG_SCOPE: ${{ needs.catalog.outputs.scope }}
+          BROWSER_SCOPE: ${{ needs.browser.outputs.scope }}
+          CATALOG_TREE: ${{ needs.catalog.outputs.tree }}
+          BROWSER_TREE: ${{ needs.browser.outputs.tree }}
+        run: |
+          set -eu
+          test "$CATALOG_RESULT" = success
+          test "$BROWSER_RESULT" = success
+          test -n "$CATALOG_SCOPE" && test "$CATALOG_SCOPE" = "$BROWSER_SCOPE" || exit 1
+          test -n "$CATALOG_TREE" && test "$CATALOG_TREE" = "$BROWSER_TREE" || exit 1
 
   # Only the full run issues proof for this exact checkout, independently of the
   # required framework status. An abbreviated successful PR cannot certify a tag.

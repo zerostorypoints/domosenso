@@ -180,3 +180,29 @@ def test_actions_full_catalog_cannot_pass_without_browser_checks(checks):
     r, _ = checks(GITHUB_ACTIONS="true")
     assert r.returncode == 1
     assert "Chrome" in r.stdout and "all checks passed" not in r.stdout
+
+
+def test_browser_joins_bounded_pool_and_failure_blocks_proof(checks, tmp_path):
+    (tmp_path / "tools/ramka_ng_browser_check.mjs").touch()
+    node = tmp_path / "bin/node"
+    node.write_text("#!/bin/sh\nexit 1\n")
+    node.chmod(0o755)
+    r, _ = checks(CHROME_BIN="chrome", CHECK_JOBS="2")
+    assert "started ramka ng browser check" in r.stdout
+    assert r.returncode == 1 and "failed: ramka ng browser check" in r.stdout
+    assert "all checks passed" not in r.stdout
+
+
+@pytest.mark.parametrize("jobs", ["0", "-1", "many", "9" * 25])
+def test_invalid_concurrency_is_rejected_before_checks(checks, jobs):
+    result, calls = checks("--local", CHECK_JOBS=jobs)
+    assert result.returncode == 2 and "CHECK_JOBS" in result.stderr
+    assert not calls
+
+
+def test_ci_catalog_part_never_certifies_a_standalone_pass(checks):
+    assert checks("--ci-catalog")[0].returncode != 0
+    result, calls = checks("--ci-catalog", GITHUB_ACTIONS="true", GITHUB_JOB="catalog", CHROME_BIN="chrome")
+    assert result.returncode == 0 and "ha-check.sh radio" in calls
+    assert "started ramka ng browser check" not in result.stdout
+    assert "partial checks passed" in result.stdout and "all checks passed" not in result.stdout

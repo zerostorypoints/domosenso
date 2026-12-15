@@ -26,6 +26,7 @@ test("short WebViews: the far overview at 1100x640 and 1100x680 with a long cond
   const q = new URL(caseUrl("http://h", picked[0])).searchParams;
   assert.equal(q.get("placement"), "far"); assert.equal(q.get("music"), "paused"); assert.equal(q.get("cond"), "partlycloudy");
   assert.deepEqual([picked[0].width, picked[0].height], [1100, 640]);
+  assert.ok(picked.every(({ query }) => query.co2 === "1" && query.aircheck === "overview"));
 });
 
 test("a name prefix selects its group; an unknown name is an error", () => {
@@ -283,4 +284,30 @@ test("a profile Chrome still writes into is removed on a later attempt; one that
   assert.equal(await removeProfile("/nonexistent-profile", { rm: busy, attempts: 3, delayMs: 1, warn: (m) => warnings.push(m) }), false);
   assert.equal(warnings.length, 1);
   assert.match(warnings[0], /ENOTEMPTY/);
+});
+
+test("Air overview checks require a visible reading in both placements without music takeover", () => {
+  const cases = selectCases(matrix(), ["air-overview"]);
+  for (const placement of ["near", "far"]) {
+    for (const theme of ["dark", "light"]) {
+      const found = cases.filter(({ query: q }) => q.placement === placement && q.theme === theme);
+      assert.equal(found.length, HEADER_SIZES.length);
+      for (const { query } of found) {
+        assert.equal(query.music, "paused");
+        assert.equal(query.co2, "1");
+        assert.equal(query.aircheck, "overview");
+      }
+    }
+  }
+});
+
+test("Air checks reject a hidden chart even when all three widget hosts exist", async () => {
+  const { airErrors } = await import("../components/ramka/cards/ng/testing/air-check.mjs");
+  const item = { textContent: "840", checkVisibility: () => true,
+    getBoundingClientRect: () => ({ width: 40, height: 16, top: 20, bottom: 36, left: 0, right: 40 }) };
+  const chart = { ...item };
+  const root = { querySelector: (host) => ({ shadowRoot: { querySelector: () => host === ".air-chart" ? chart : item } }) };
+  assert.deepEqual(airErrors(root, "dashboard", 800, 600), []);
+  chart.checkVisibility = () => false;
+  assert.match(airErrors(root, "dashboard", 800, 600).join(" "), /chart/);
 });
