@@ -22,8 +22,7 @@ AIR_VIEW = re.compile(
     r"components/ramka/cards/ng/(?:pages/(?:ambient-)?air|"
     r"widgets/(?:air-(?:data|chart|readings|rooms|far)|co2-bars))(?:\.js|\.test\.mjs)"
 )
-AIR_CASES = ("header-ambient-air,header-dash-air,header-dash-home,zone-air,zone-resize-air,"
-             "ambient-near,ambient-far,ambient-short")
+AIR_CASES = "header-ambient-air,header-ambient-overview,header-dash-air,header-dash-home,air-overview,ambient-short"
 
 
 def classify(paths: set[str] | None, versions=frozenset()) -> str:
@@ -79,6 +78,9 @@ def version_only(path, comparisons):
         if (len(patch) != 8 or not patch[1].endswith(" 100644") or
                 not re.fullmatch(r"-version: [0-9]+\.[0-9]+\.[0-9]+", patch[5]) or
                 not re.fullmatch(r"\+version: [0-9]+\.[0-9]+\.[0-9]+", patch[6])):
+            return False
+        before, after = (tuple(map(int, line.split()[1].split("."))) for line in patch[5:7])
+        if after <= before:
             return False
         changed = True
     return changed

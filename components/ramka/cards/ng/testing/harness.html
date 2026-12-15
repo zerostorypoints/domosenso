@@ -27,6 +27,7 @@
       &attn=centre (legacy: three attention items from three components, one with a long label)
       &sheet=<id> (that sheet open, e.g. attn: the notice centre) &tap=<selector> (then a tap on the
       first element of the card matching it, e.g. a line's Later)
+      &airscore=1 (the overview must show a numeric CO₂ value)
       &expect=<selectors> / &absent=<selectors> (comma-separated: the scene fails unless each is
       present / while any is present in the card)
   When the page has settled it writes its verdict into the title: "OK", or "ERR: ..." for a logged
@@ -387,6 +388,14 @@
     extra.push(...layers(app.shadowRoot));
     for (const sel of (q.get("expect") || "").split(",").filter(Boolean)) if (!app.shadowRoot.querySelector(sel)) extra.push(`expected ${sel}`);
     for (const sel of (q.get("absent") || "").split(",").filter(Boolean)) if (app.shadowRoot.querySelector(sel)) extra.push(`unexpected ${sel}`);
+    if (q.get("airscore") === "1") {
+      const score = app.shadowRoot.querySelector('[data-go="air"]')?.shadowRoot?.querySelector(".score b");
+      const box = score?.getBoundingClientRect();
+      if (!score?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ||
+          !box.width || !box.height || box.bottom <= 0 || box.top >= innerHeight || !/\d/.test(score.textContent)) {
+        extra.push("expected a visible CO₂ reading");
+      }
+    }
     extra.push(...headerInset(app.shadowRoot));
     finish(extra);
   } catch (e) {

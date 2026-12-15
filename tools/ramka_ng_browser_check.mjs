@@ -108,13 +108,24 @@ export function matrix() {
   }
   for (const s of HEADER_SIZES) {
     const [width, height] = size(s);
+    // The default Ambient fixture has a music takeover and no CO₂ in the selected room.
+    for (const placement of ["near", "far"]) {
+      for (const [mode, theme] of Object.entries(THEMES)) {
+        const query = { ui: "ambient", placement, theme, music: "paused", co2: "1", airscore: "1" };
+        cases.push({ name: `air-overview-${placement}-${mode}-${s}`, query, width, height });
+      }
+    }
     for (const screen of HEADER_SCREENS) {
       const query = { ui: "ambient", placement: "far", theme: "dark", attn: "2",
         ...(screen === "music" ? {} : { music: "paused" }), ...(screen === "overview" || screen === "music" ? {} : { screen }) };
+      if (screen === "air") query.expect = ".asa-tile";
       cases.push({ name: `header-ambient-${screen}-${s}`, query, width, height });
     }
     for (const page of HEADER_PAGES) {
-      cases.push({ name: `header-dash-${page}-${s}`, query: { ui: "dashboard", page, placement: "near", theme: "dark", attn: "2" }, width, height });
+      const query = { ui: "dashboard", page, placement: "near", theme: "dark", attn: "2" };
+      if (page === "air") query.expect = ".air-reads,.air-rooms,.air-chart";
+      if (page === "home") Object.assign(query, { co2: "1", airscore: "1" });
+      cases.push({ name: `header-dash-${page}-${s}`, query, width, height });
     }
   }
   // The notice centre (SPEC-078) on the wall tablet's WebView and in portrait: open over the

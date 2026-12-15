@@ -56,11 +56,11 @@ the renderer. A local commit check cannot provide release evidence.
 | agents | AGENTS.md, CLAUDE.md, skill instructions, their discovery links and tests/test_agents_check.py | Content and selection checks, agent workspace, strict catalog and export |
 | website | Files under website/ or root README.md | Content checks plus website, IndexNow and publication tests. The website workflow runs lint, types, tests, build and browser checks. |
 | version | Only a supported component's version line and optional README/UPGRADE | All checks in `tools/check-all.sh --local` |
-| ramka-air | Only NG Air pages, their dedicated widgets and tests, optionally with the same notes and version bump | All `--local` checks plus Chrome for the Air headers, dashboard home, zones and resizing, near, far and short Ambient views (currently 40 of 212 cases) |
+| ramka-air | Only NG Air pages, their dedicated widgets and tests, optionally with the same notes and version bump | All `--local` checks plus Chrome for the Air headers, dashboard home, near and far views with visible CO₂ readings, and short Ambient views (currently 20 of 220 cases) |
 | plants, lights, ramka | One component's templates, cards, themes or translations, optionally with its README, upgrade notes and render test or version bump | All Python and Node tests, strict catalog, exports, staging, Recorder, Ramka configuration and the scenarios below |
 | full | Any other change, including structural manifest changes, shared tools, workflows, schemas, mixed scopes and unknown impact | All catalog checks plus the website workflow in CI |
 
-Only lights, plants and ramka qualify for version detection. Each Git delta must replace only
+Only lights, plants and ramka qualify for version detection. Each Git delta must increase only
 one top-level `version: X.Y.Z` line in an existing regular manifest. Other source edits keep
 their own coverage. Changes to shared Ramka widgets or templates expand Air to Ramka.
 The allowlist and Chrome case prefixes live in `tools/ci_scope.py`.

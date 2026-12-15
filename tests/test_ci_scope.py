@@ -266,7 +266,7 @@ def test_version_only_across_worktree_index_branch_and_actions(catalog):
     assert ci.select_scope({})[0] == "full"
 
 
-@pytest.mark.parametrize("change", ["schema", "staged", "delete", "untracked", "duplicate", "mode", "symlink"])
+@pytest.mark.parametrize("change", ["schema", "staged", "delete", "untracked", "duplicate", "mode", "symlink", "downgrade", "equal"])
 def test_contract_changes_cannot_hide_behind_a_version(catalog, change):
     bump = catalog.read_text().replace("1.2.3", "1.3.0")
     catalog.write_text(bump)
@@ -275,6 +275,8 @@ def test_contract_changes_cannot_hide_behind_a_version(catalog, change):
         if change == "staged":
             git("add", ".")
             catalog.write_text(bump)
+    if change in ("downgrade", "equal"):
+        catalog.write_text(bump.replace("1.3.0", "1.2.2" if change == "downgrade" else "1.2.03"))
     if change == "delete":
         catalog.unlink()
     if change == "untracked":
@@ -338,8 +340,8 @@ def test_air_with_release_notes_and_plain_bump_keeps_air_coverage(catalog):
 
 
 def test_air_cases_cover_overviews_and_dashboard():
-    assert {"header-dash-home", "header-ambient-air", "header-dash-air", "zone-air",
-            "zone-resize-air", "ambient-near", "ambient-far", "ambient-short"} <= set(ci.AIR_CASES.split(","))
+    assert {"header-dash-home", "header-ambient-air", "header-dash-air", "header-ambient-overview",
+            "air-overview", "ambient-short"} <= set(ci.AIR_CASES.split(","))
 
 
 def test_both_agents_share_commit_and_pr_commands():

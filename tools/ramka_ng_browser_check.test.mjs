@@ -284,3 +284,18 @@ test("a profile Chrome still writes into is removed on a later attempt; one that
   assert.equal(warnings.length, 1);
   assert.match(warnings[0], /ENOTEMPTY/);
 });
+
+test("Air overview checks require a visible reading in both placements without music takeover", () => {
+  const cases = selectCases(matrix(), ["air-overview"]);
+  for (const placement of ["near", "far"]) {
+    for (const theme of ["dark", "light"]) {
+      const found = cases.filter(({ query: q }) => q.placement === placement && q.theme === theme);
+      assert.equal(found.length, HEADER_SIZES.length);
+      for (const { query } of found) {
+        assert.equal(query.music, "paused");
+        assert.equal(query.co2, "1");
+        assert.equal(query.airscore, "1");
+      }
+    }
+  }
+});
