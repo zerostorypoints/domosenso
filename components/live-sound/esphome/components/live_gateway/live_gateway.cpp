@@ -17,7 +17,7 @@ namespace live_gateway {
 static const char *const TAG = "live_gateway";
 static constexpr uint32_t PUBLISH_MS = 10000;   // diagnostics: rates over the last 10 s
 static constexpr uint32_t START_RETRY_MS = 2000;
-static constexpr size_t USB_TX_BUFFER = 4096;   // about 8 type 2 records, 47 type 1
+static constexpr size_t USB_TX_BUFFER = 4096;   // about 8 type 2 records, 41 type 1 (99 bytes)
 
 static LiveGateway *instance = nullptr;  // esp_now's receive callback takes no context
 

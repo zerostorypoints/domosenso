@@ -67,6 +67,8 @@ const FIGURES_MS = 15 * 60000;
 const HISTORY_GAP_S = 15;
 // A position this far back on the same track is a replay or a seek back: the trace starts again.
 const REWIND_S = 5;
+// The live feed's state moves the map flag only after holding this long (_feedLive).
+const FEED_HOLD_MS = 5000;
 /** The floor plan card is loaded and takes a host's sound map (SPEC-028 Amendment 10). */
 const soundMapReady = () => Array.isArray(globalThis.customElements?.get("floorplan-card")?.soundKeys);
 const OPTION_OF = Object.fromEntries(Object.entries(VIEW_OPTIONS).map(([k, v]) => [v, k]));
@@ -234,7 +236,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
         this._forgetOpen(token);
         return;
       }
-      this._feed = feed;
+      this._feed = feed; this._feedHeld = undefined;
       // SPEC-088 (the owner: the boomy note live): the bass frames of live-sound's chosen board,
       // averaged over the last seconds in the browser; the view reads it every frame.
       if (this._cfg.boomy_sensor) {
@@ -277,9 +279,21 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     clearTimeout(this._feedRetry);
     this._feedRetry = null;
     const feed = this._feed;
-    this._feed = undefined; this._ownSource = null; this._boomyLive = null;
+    this._feed = undefined; this._ownSource = null; this._boomyLive = null; this._feedHeld = undefined;
     if (this._plan) { this._plan.frame_source = this._frameSource ?? null; this._plan.live_source = null; }
     try { feed?.close?.(); } catch { /* already closed */ }
+  }
+
+  // Live or not, as the map flag reads it: the first reading after the feed opens counts at once, a
+  // change only once it has held FEED_HOLD_MS. A page that paints slowly holds the feed's frames until
+  // its next tick, so the feed reads stale between ticks; each flip would switch every board's fast data.
+  _feedLive(now = Date.now()) {
+    const live = this._feedStatus() === "live";
+    const h = this._feedHeld;
+    if (!h) { this._feedHeld = { live, since: now, agreed: now }; return live; }
+    if (live === h.live) h.agreed = now;
+    else if (now - h.agreed >= FEED_HOLD_MS) { h.live = live; h.since = now; h.agreed = now; }
+    return h.live;
   }
 
   // SPEC-086: the Mood view needs its switch (rendered only with mood_views on: a missing switch would
@@ -788,13 +802,13 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
   // audio-sensor sends every board's fast data only while someone looks: the map flag is on while the
   // Sound map shows here (asked again every 5 s at most, so a restart of Home Assistant is caught), and
   // off when it leaves, but only if this screen turned it on. No audio-sensor, no flag: nothing.
-  _watchMap() {
+  _watchMap(now = Date.now()) {
     const v = this._value(MAP_FLAG);
     if (v === undefined || v === "unavailable" || v === "unknown" || !this._hass.callService) return;
     // The live feed carries the fast data itself: the flag stays off while it is live.
-    const want = this._current === "sound_map" && !document.hidden && this._feedStatus() !== "live";
-    if (want && v !== "on" && Date.now() - (this._mapAt ?? 0) > 5000) {
-      this._mapAt = Date.now(); this._mapOn = true;
+    const want = this._current === "sound_map" && !document.hidden && !this._feedLive(now);
+    if (want && v !== "on" && now - (this._mapAt ?? 0) > 5000) {
+      this._mapAt = now; this._mapOn = true;
       this._hass.callService("input_boolean", "turn_on", { entity_id: MAP_FLAG });
     } else if (!want && this._mapOn) {
       this._mapOn = false;

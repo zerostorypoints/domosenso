@@ -2,6 +2,24 @@
 
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 
+## Unreleased: chroma in live type 1
+
+New firmware (SPEC-092 §3a); a board needs a flash. Nothing else changes for a home.
+
+- Live type 1 grows from 66 to 78 bytes: after the 16 onset bytes come 12 pitch-class bytes,
+  C = 0 … A = 9 … B = 11 (A4 = 440 Hz), from the FFT the bands already use. Each FFT bin from
+  200 Hz to 5 kHz counts its magnitude into the class of its nearest semitone, weighted 1 at the
+  semitone's centre down to 0 at ±50 cents, half below 400 Hz. Each byte is that class's share of
+  the 12-class sum, `min(254, round(share × 1016))` (shares of 0.25 and more read 254); all 12
+  are 255 when the sum is under about −80 dBFS (no value: silence). The version stays 1.
+- Receivers: a decoder that reads the bands and onsets (`body[0:47]`) keeps working. A 66-byte type 1
+  is an older board's: no chroma. The live-sound gateway and relay pass the longer frame unchanged.
+- `tests/fixtures/live_frame/vectors.json` stays the 66-byte frame; `vectors_type1_chroma.json`
+  holds the same frames at 78 bytes, with their `chroma`.
+- Cost: about 410 square roots and multiply-adds per 43 ms frame, counted in `Spectrum load`'s
+  `bands` stage; only with `live_gateway`.
+- What a home does: nothing until the release; then flash each board that sends live frames.
+
 
 ## 0.8.0 — the live path, one time line for all boards, fine bass, decays and levels
 
@@ -38,8 +56,20 @@ Their ids are guessed like the spectrum's; a board's `entities` can name them (`
 from the recorder; the numbers are recorded.
 
 `Spectrum load` now also counts the decimator, the decay envelopes and the levels, which run while
-the samples are read: it reads higher than before for the same spectrum. The worker logs its
-stack's never-used bytes once a minute at INFO (a warning under 1 KB).
+the samples are read: it reads higher than before for the same spectrum. It leaves out the radio
+calls (the TSF reads for the frames' headers and the ESP-NOW sends): a few points under a figure
+with them. The worker logs its
+stack's never-used bytes once a minute at INFO (a warning under 1 KB), and beside it each stage's
+time: `stages us/s: dec=.. env=.. lev=.. fft=.. bands=.. fft2=.. bands2=.. ons=.. frames=..
+radio=.. total=..` (microseconds per second; `radio` the radio calls' time, `total` the worker's
+timed time with it). The stages are wall time in cycles: preemption by a higher-priority task
+lands in the stage it interrupts.
+
+The worker's work per second is lower than the first builds of this version for the same values
+(cpu-load-analysis F1-F3, F5, F7): the fine path maps only the thirds it reads, the band sums run
+in float (within 1e-4 dB of the double sums), type 1's levels in float (the same bytes but within
+2e-5 dB of a 0.5 dB step), and the envelope and levels loops are split at their 10 ms and 100 ms
+blocks (bit-identical).
 
 New input `sensors[].live_gateway` (SPEC-084): the live-sound gateway's MAC. `domosenso add` writes
 it into a new device file; nothing is sent without it.

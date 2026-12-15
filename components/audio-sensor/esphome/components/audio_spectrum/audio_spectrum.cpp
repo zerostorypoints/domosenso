@@ -5,9 +5,11 @@
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 
+#include <esp_cpu.h>
 #include <esp_dsp.h>
 #include <esp_heap_caps.h>
 #include <esp_now.h>
+#include <esp_rom_sys.h>
 #include <esp_timer.h>
 #include <esp_wifi.h>
 
@@ -34,6 +36,8 @@ static_assert(bands::NUM_BANDS == 31 && bands::STEPS_PER_HOP * bands::NUM_ONSET_
               "the live type 1 frame holds 31 bands and 4 x 4 onsets (SPEC-084)");
 // The fine path's long FFT reuses this transform's buffer, window and esp-dsp's one twiddle table.
 static_assert(FFT_SIZE == bands::BASS_FFT, "the fine path's FFT is the same size");
+// The type 1 chroma's "no value" floor is a magnitude sum for this FFT size (chroma.h).
+static_assert(FFT_SIZE == bands::CHROMA_FFT, "the chroma floor is set for this FFT size");
 // Bins 0..HALF of the real input's spectrum.
 static constexpr size_t HALF = FFT_SIZE / 2;
 // One second of int16 samples: room for the worker to fall a few frames behind without a gap.
@@ -124,8 +128,11 @@ void AudioSpectrumComponent::setup() {
   bands::hann(this->onset_window_, bands::ONSET_FFT);
   this->onsets_ = std::make_unique<bands::OnsetDetector>((float) SAMPLE_RATE);
   this->band_map_ = std::make_unique<bands::BandMap>(FFT_SIZE, (float) SAMPLE_RATE);
+  if (this->live_enabled_)
+    this->chroma_map_ = std::make_unique<bands::ChromaMap>(FFT_SIZE, (float) SAMPLE_RATE);
+  // Only thirds 0-9 of the fine path are read (combine_fine), so only they are mapped.
   if (this->fine_enabled_)
-    this->fine_map_ = std::make_unique<bands::BandMap>(bands::BASS_FFT, (float) bands::BASS_RATE);
+    this->fine_map_ = std::make_unique<bands::BandMap>(bands::BASS_FFT, (float) bands::BASS_RATE, bands::FINE_BANDS);
 
   // The microphone's task only copies; everything slow happens in the worker.
   // It also counts the samples it hands on and when: the sample clock's pairs. Only what was
@@ -153,6 +160,14 @@ void AudioSpectrumComponent::setup() {
 }
 
 void AudioSpectrumComponent::worker_task_(void *arg) { static_cast<AudioSpectrumComponent *>(arg)->worker_loop_(); }
+
+// Adds the cycles since `since` to a stage; returns now, the next stage's start. The worker is
+// pinned to core 1, so its cycle counter is one clock (it wraps after 17 s; a stage is far shorter).
+uint32_t AudioSpectrumComponent::lap_(Stage stage, uint32_t since) {
+  const uint32_t now = (uint32_t) esp_cpu_get_cycle_count();
+  this->stage_work_[stage] += (uint32_t) (now - since);
+  return now;
+}
 
 void AudioSpectrumComponent::worker_loop_() {
   int64_t grid = -1;
@@ -201,6 +216,9 @@ void AudioSpectrumComponent::advance_(int64_t samples) {
 
 void AudioSpectrumComponent::process_frame_(int64_t grid) {
   const int64_t start = esp_timer_get_time();
+  const uint32_t start_cycles = (uint32_t) esp_cpu_get_cycle_count();
+  uint32_t t = start_cycles;
+  this->radio_wait_us_ = 0;
 
   // Complex radix-2 FFT of the real frame (imaginary parts 0). Not radix-4: esp-dsp's fft4r takes
   // only lengths with an even log2, and its real-FFT split would run it at FFT_SIZE / 2 = 2048.
@@ -222,13 +240,24 @@ void AudioSpectrumComponent::process_frame_(int64_t grid) {
     return;
   }
 
+  // Chroma (SPEC-092 section 3a) reads the bins' magnitudes from the complex spectrum, so before
+  // the power pass below overwrites it in place (and the onsets reuse x). Counted with the bands.
+  float chroma[bands::NUM_CHROMA] = {};
+  if (this->chroma_map_ != nullptr) {
+    t = this->lap_(STAGE_FFT, t);
+    this->chroma_map_->accumulate(x, chroma);
+    t = this->lap_(STAGE_BANDS, t);
+  }
+
   // Power in place: power[k] lands at index k, which every later read (2k and up) is past.
   for (size_t k = 0; k <= HALF; k++) {
     x[k] = x[2 * k] * x[2 * k] + x[2 * k + 1] * x[2 * k + 1];
   }
+  t = this->lap_(STAGE_FFT, t);
 
   double frame_ms[bands::NUM_BANDS] = {};
   bands::accumulate_bands(x, *this->band_map_, FFT_SIZE, frame_ms);
+  t = this->lap_(STAGE_BANDS, t);
 
   // Onsets: the newest hop in four blocks of 512, each its own small FFT, x reused.
   float block_flux[bands::STEPS_PER_HOP][bands::NUM_ONSET_BANDS] = {};
@@ -249,25 +278,38 @@ void AudioSpectrumComponent::process_frame_(int64_t grid) {
       this->onsets_->block(x, block_flux[j]);
     }
   }
+  t = this->lap_(STAGE_ONS, t);
 
   // Type 1 leaves here, in the worker, before the Home Assistant path takes the frame (SPEC-084).
   if (this->live_enabled_)
-    this->send_live_type1_(grid, frame_ms, &block_flux[0][0]);
-  // Then the long FFT on every 4th grid step: types 2-4 never ahead of type 1 (SPEC-084).
+    this->send_live_type1_(grid, frame_ms, &block_flux[0][0], chroma);
+  t = this->lap_(STAGE_FRAMES, t);
+  // Then the long FFT on every 4th grid step: types 2-4 never ahead of type 1 (SPEC-084). It counts
+  // its own stages.
   if (this->fine_enabled_)
     this->process_fine_(bands::grid_steps(grid, (int64_t) HOP));
+  t = (uint32_t) esp_cpu_get_cycle_count();
   // Then the decays found while the samples came in.
   if (this->decay_enabled_)
     this->send_decays_(bands::grid_steps(grid, (int64_t) HOP));
   // Then the second of levels, if one ended while the samples came in.
   if (this->levels_enabled_)
     this->process_levels_(bands::grid_steps(grid, (int64_t) HOP));
+  this->lap_(STAGE_FRAMES, t);
 
   // The decimator, the decay envelopes and the levels ran in advance_(), before this frame: counted
-  // here too.
-  const uint64_t busy = (uint64_t) (esp_timer_get_time() - start) + this->feed_us_;
+  // here too. The radio's waits (TSF reads, ESP-NOW sends) are not the worker's work: left out.
+  const int64_t window = esp_timer_get_time() - start;
+  const int64_t wait = (int64_t) this->radio_wait_us_ < window ? (int64_t) this->radio_wait_us_ : window;
+  const uint64_t busy = (uint64_t) (window - wait) + this->feed_us_;
   this->feed_us_ = 0;
+  this->lap_(STAGE_TOTAL, start_cycles);
   std::lock_guard<std::mutex> lock(this->mutex_);
+  this->radio_us_ += (uint64_t) wait;
+  for (size_t s = 0; s < STAGES; s++) {
+    this->stage_cycles_[s] += this->stage_work_[s];
+    this->stage_work_[s] = 0;
+  }
   this->latest_grid_ = grid;
   if (onsets) {
     // Block j ends a quarter hop later than block j - 1; the frame's last block ends on the grid.
@@ -295,6 +337,8 @@ void AudioSpectrumComponent::feed_fine_(const int16_t *samples, size_t count) {
   if (!this->fine_enabled_)
     return;
   const int64_t start = esp_timer_get_time();
+  const uint32_t start_cycles = (uint32_t) esp_cpu_get_cycle_count();
+  uint32_t t = start_cycles;
   // Type 3's envelope frames, each stamped with the TSF time of the instant it stands for: the
   // sample index OctaveEnvelopes hands over, the frame's end less the octave's delay (0 without a
   // clock).
@@ -313,16 +357,21 @@ void AudioSpectrumComponent::feed_fine_(const int16_t *samples, size_t count) {
         this->dec_pos_ = 0;
     }
     this->dec_count_ += (int64_t) n;
+    t = this->lap_(STAGE_DEC, t);
     if (this->decay_enabled_) {
       this->envelopes_->push48(samples, chunk, envelope);
       this->envelopes_->push6(this->dec_out_, n, envelope);
+      t = this->lap_(STAGE_ENV, t);
     }
-    if (this->levels_enabled_)
+    if (this->levels_enabled_) {
       this->levels_->push(samples, chunk);
+      t = this->lap_(STAGE_LEV, t);
+    }
     samples += chunk;
     count -= chunk;
   }
   this->feed_us_ += (uint64_t) (esp_timer_get_time() - start);
+  this->lap_(STAGE_TOTAL, start_cycles);
 }
 
 // SPEC-082 Amendment 3, type 2, and section 1a: a 4096-point FFT of the newest 683 ms at 6 kHz,
@@ -333,6 +382,7 @@ void AudioSpectrumComponent::process_fine_(int64_t steps) {
   if (!bands::bass_due(steps, this->unclocked_frames_) || this->dec_count_ < (int64_t) bands::BASS_FFT)
     return;
 
+  uint32_t t = (uint32_t) esp_cpu_get_cycle_count();
   // The ring oldest first (dec_pos_ is the oldest once full), Hann-windowed, into the 48 kHz
   // path's buffer, free again now that type 1 is out.
   float *const x = this->fft_;
@@ -355,6 +405,7 @@ void AudioSpectrumComponent::process_fine_(int64_t steps) {
     }
     return;
   }
+  t = this->lap_(STAGE_FFT2, t);
 
   // Type 2 only from a board whose microphone's phase the fit can trust (board_type.h).
   const bool ready = bands::sends_bass(this->range_, this->live_ready_.load());
@@ -370,12 +421,13 @@ void AudioSpectrumComponent::process_fine_(int64_t steps) {
     bands::bass_levels(re, im, this->bass_level_);
     // Phases onto the grid instant the window starts on, the same TSF time on every board.
     bands::shift_bins(re, im, bands::BASS_BINS, w.shift_us);
-    const uint32_t send_tsf = (uint32_t) esp_wifi_get_tsf_time(WIFI_IF_STA);
+    const uint32_t send_tsf = this->live_tsf_();
     bands::encode_live_header(this->bass_frame_, 2, this->live_seq_type2_++, steps, send_tsf,
                               steps >= 0 ? 0x01 : 0x00);
     const size_t len = bands::encode_bass_levels(this->bass_frame_, re, im, w.tsf_us, this->bass_level_);
     this->live_send_(this->bass_frame_, len);
   }
+  t = this->lap_(STAGE_FRAMES, t);
 
   // Section 1a: the fine thirds 0-9, for Spectrum fine and the 31.5-125 Hz octaves.
   for (size_t k = 0; k <= bands::BASS_FFT / 2; k++) {
@@ -393,6 +445,7 @@ void AudioSpectrumComponent::process_fine_(int64_t steps) {
   }
   this->fine_period_frames_++;
   this->fine_slow_frames_++;
+  this->lap_(STAGE_BANDS2, t);
 }
 
 // SPEC-082 Amendment 3, type 3 (octaves only). steps: this frame's end in grid steps, -1 without a
@@ -419,7 +472,7 @@ void AudioSpectrumComponent::send_decays_(int64_t steps) {
 }
 
 bool AudioSpectrumComponent::send_decay_(const bands::DecayEvent &e, uint16_t seq, int64_t steps) {
-  const uint32_t send_tsf = (uint32_t) esp_wifi_get_tsf_time(WIFI_IF_STA);
+  const uint32_t send_tsf = this->live_tsf_();
   bands::encode_live_header(this->decay_frame_, 3, seq, steps, send_tsf, steps >= 0 ? 0x01 : 0x00);
   const size_t len = bands::encode_decay(this->decay_frame_, e);
   return this->live_send_(this->decay_frame_, len);
@@ -443,7 +496,7 @@ void AudioSpectrumComponent::process_levels_(int64_t steps) {
   }
   if (!this->live_ready_.load())
     return;
-  const uint32_t send_tsf = (uint32_t) esp_wifi_get_tsf_time(WIFI_IF_STA);
+  const uint32_t send_tsf = this->live_tsf_();
   bands::encode_live_header(this->levels_frame_, 4, this->live_seq_type4_++, steps, send_tsf, steps >= 0 ? 0x01 : 0x00);
   const size_t len = bands::encode_levels(this->levels_frame_, bands::levels_values(second, hum, offset));
   this->live_send_(this->levels_frame_, len);
@@ -508,6 +561,10 @@ void AudioSpectrumComponent::update_clock_(uint32_t now) {
       this->tsf_fit_.reset();
       changed = true;
       this->live_readd_ = true;
+      // Not associated: stop sending until update_live_ adds the gateway again. Every esp_now_send
+      // pulls the radio back to the old channel, so the station's reconnect scan never finds an
+      // access point and reboot_timeout restarts the board after 15 min.
+      this->live_ready_.store(false);
     }
   }
   if (now - this->last_tsf_ms_ >= TSF_PAIR_MS) {
@@ -637,26 +694,37 @@ void AudioSpectrumComponent::update_live_() {
 }
 
 void AudioSpectrumComponent::send_live_type1_(int64_t grid, const double frame_ms[bands::NUM_BANDS],
-                                              const float onsets[bands::STEPS_PER_HOP * bands::NUM_ONSET_BANDS]) {
+                                              const float onsets[bands::STEPS_PER_HOP * bands::NUM_ONSET_BANDS],
+                                              const float chroma[bands::NUM_CHROMA]) {
   if (!this->live_ready_.load())
     return;
   float dbfs[bands::NUM_BANDS];
   for (size_t i = 0; i < bands::NUM_BANDS; i++)
-    dbfs[i] = bands::to_dbfs(frame_ms[i]);
+    dbfs[i] = bands::to_dbfs_float(frame_ms[i]);
   // Flags bit 0: the frame was cut on the shared clock, so its grid is real.
   const uint8_t flags = grid >= 0 ? 0x01 : 0x00;
   uint8_t frame[bands::LIVE_TYPE1];
-  const uint32_t send_tsf = (uint32_t) esp_wifi_get_tsf_time(WIFI_IF_STA);
+  const uint32_t send_tsf = this->live_tsf_();
   // Every attempt takes a number, so the receiver sees a refused frame as a gap.
   const size_t len = bands::encode_live_type1(frame, this->live_seq_type1_++, bands::grid_steps(grid, (int64_t) HOP),
-                                              send_tsf, flags, dbfs, onsets);
+                                              send_tsf, flags, dbfs, onsets, chroma);
   this->live_send_(frame, len);
+}
+
+uint32_t AudioSpectrumComponent::live_tsf_() {
+  const int64_t start = esp_timer_get_time();
+  const uint32_t tsf = (uint32_t) esp_wifi_get_tsf_time(WIFI_IF_STA);
+  this->radio_wait_us_ += (uint64_t) (esp_timer_get_time() - start);
+  return tsf;
 }
 
 bool AudioSpectrumComponent::live_send_(const uint8_t *data, size_t len) {
   if (!this->live_ready_.load())
     return false;
-  if (esp_now_send(this->live_gateway_.data(), data, len) != ESP_OK) {
+  const int64_t start = esp_timer_get_time();
+  const esp_err_t err = esp_now_send(this->live_gateway_.data(), data, len);
+  this->radio_wait_us_ += (uint64_t) (esp_timer_get_time() - start);
+  if (err != ESP_OK) {
     this->live_refused_++;
     return false;
   }
@@ -753,6 +821,8 @@ void AudioSpectrumComponent::publish_fine_(uint32_t now) {
 void AudioSpectrumComponent::publish_slow_(uint32_t elapsed_ms) {
   uint32_t frames, fine_frames;
   uint64_t busy_us;
+  uint64_t stages[STAGES];
+  uint64_t radio_us;
   {
     std::lock_guard<std::mutex> lock(this->mutex_);
     std::memcpy(this->slow_copy_, this->slow_ms_, sizeof(this->slow_ms_));
@@ -765,6 +835,10 @@ void AudioSpectrumComponent::publish_slow_(uint32_t elapsed_ms) {
     this->fine_slow_frames_ = 0;
     busy_us = this->busy_us_;
     this->busy_us_ = 0;
+    std::memcpy(stages, this->stage_cycles_, sizeof(stages));
+    std::memset(this->stage_cycles_, 0, sizeof(this->stage_cycles_));
+    radio_us = this->radio_us_;
+    this->radio_us_ = 0;
   }
   // The minute's mean per third, 31.5-125 Hz octaves from the fine path's thirds (section 1a).
   double octave_ms[bands::NUM_OCTAVES] = {};
@@ -789,6 +863,19 @@ void AudioSpectrumComponent::publish_slow_(uint32_t elapsed_ms) {
   } else {
     ESP_LOGI(TAG, "Worker stack: %u bytes never used of %" PRIu32, stack_free, WORKER_STACK);
   }
+  // Each stage's time per second of the minute, for the bench (cpu-load-analysis F0). Wall time in
+  // cycles: preemption by a higher-priority task lands in the stage it interrupts. radio is the TSF
+  // reads' and ESP-NOW sends' time, which Spectrum load leaves out; total is the worker's timed
+  // windows with it.
+  const double cycles_per_us = (double) esp_rom_get_cpu_ticks_per_us();
+  auto us_s = [&](Stage s) {
+    return (unsigned) ((double) stages[s] / cycles_per_us * 1000.0 / (double) elapsed_ms + 0.5);
+  };
+  ESP_LOGI(TAG,
+           "stages us/s: dec=%u env=%u lev=%u fft=%u bands=%u fft2=%u bands2=%u ons=%u frames=%u radio=%u total=%u",
+           us_s(STAGE_DEC), us_s(STAGE_ENV), us_s(STAGE_LEV), us_s(STAGE_FFT), us_s(STAGE_BANDS), us_s(STAGE_FFT2),
+           us_s(STAGE_BANDS2), us_s(STAGE_ONS), us_s(STAGE_FRAMES),
+           (unsigned) ((double) radio_us * 1000.0 / (double) elapsed_ms + 0.5), us_s(STAGE_TOTAL));
   if (this->live_enabled_) {
     const uint32_t sent = this->live_sent_.exchange(0);
     const uint32_t refused = this->live_refused_.exchange(0);
