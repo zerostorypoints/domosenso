@@ -140,6 +140,42 @@ relative to the reference board: do not move it during a comparison.
 `input_button.live_sound_room_curve_clear` ends it. The service answers both on `/room_curve/mark`
 and `/room_curve/clear` (GET), called by the package's `rest_command`s.
 
+Its fifth is the **track landscape** (SPEC-092), for the media screen's view of the playing track.
+From the tempo module's board it writes a column every 2 s while the music gate is open (a pause
+writes none) and keeps 15 minutes: the 31 bands' mean power, the 3 s loudness (K-weighting
+approximated per third octave), the music gate's share, the tempo, and the **harmony**. Boards with
+the SPEC-092 firmware send 12 pitch classes in each type-1 frame (78 bytes); their type-2 bass, folded
+into 12 classes through Boomy's semitone map, is added at half weight, with the notes the room makes
+boom weighted down by their excess. Chords (24 triads and "no chord") are found per beat while the
+tempo is locked, otherwise per 0.5 s, and smoothed by Viterbi over the last 8 beats. The local key
+per column is Krumhansl-Kessler over the 30 s around it; a key that holds under 30 s gives way to the
+one before it. A board with the older firmware (66-byte type 1) gives `harmony: no_chroma`.
+
+The service serves it under `landscape` on `/analysis`, merged to 4 s columns and 24 bands, exposed
+as `sensor.live_sound_landscape` (the number of columns; read every 5 s, excluded from the recorder):
+
+| attribute | content |
+|---|---|
+| `board`, `column_s` (4), `bands_hz` (24 centres), `columns` (n, at most 225) | |
+| `until` | ISO time of the last column's end; column i ends at `until − (n−1−i)·4 s` |
+| `cells` | base64 of n × 24 bytes, column after column, bass first: (dBFS + 90) × 2; 0 is "−90 or nothing" |
+| `loudness` | n × dBFS or null (a gap) |
+| `music` | n × the music gate's share, 0-1 |
+| `bpm` | n × int or null |
+| `key`, `chord` | n × code or null: tonic or root 0-11 (C = 0), +12 for minor; `key` null is unclear, `chord` null is no chord |
+| `chroma` | 12 base64 digits per column (`A` = 0 … `/` = 63), each the class's share × 126 |
+| `harmony` | `ok` or `no_chroma` |
+| `volume_steps`, `volume_level` | [{at (ISO), db}], the last level reported (null: never) |
+
+Cells and loudness have the **volume steps** taken out: Home Assistant reports a change of the
+player's volume with `rest_command.live_sound_landscape_volume` (`level`, 0-1; the service's
+`GET /landscape/volume?level=`); the step is the median over the 24 bands of the 3 s after minus the 3 s
+before, changes within 3 s are one step, and a step against the knob's direction is not taken. The
+room's real loudness is `loudness` plus the steps before that column. The analysis does not know
+where a track starts: the view cuts the columns at the track's start and computes the **track's key**
+itself from `chroma` over those columns (`harmony.key_of` is the reference). The landscape is kept in
+memory only: a restart of the service starts an empty picture.
+
 - **Install** (a human, on the screen host, in `host/`): `sudo ANALYSIS=1 ./install.sh` (adds
   `python3-numpy`; `ANALYSIS_PORT`, default 8125, `RHYTHM_BOARD` and `ROOM_CURVE_REFERENCE`, a
   board's MAC or empty, go into a new `/etc/live-sound/analysis.env`), then once `sudo systemctl start live-sound-analysis`.

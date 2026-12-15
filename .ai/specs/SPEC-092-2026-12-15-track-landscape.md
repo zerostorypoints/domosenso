@@ -414,3 +414,61 @@ None: this change tells people nothing.
   threshold is the lever.
 - **The step measurement** confuses a knob turn that coincides with a big change in the music
   (inference: rare, and a wrong step is at most a few dB of range).
+
+## Implementation notes: analysis
+
+Written with the analysis half (`components/live-sound/host/live_analysis/landscape.py`,
+`harmony.py`, `feed.chroma`, `boomy.excess_db`, the service's `/landscape/volume`, the package).
+
+- **The track's key is computed by the view.** The analysis does not know where a track starts, so
+  the sensor carries each 4 s column's combined chroma (`chroma`, below) and the view sums it over the
+  track's columns and correlates the sum with the 24 Krumhansl-Kessler profiles
+  (`harmony.key_of` is the reference: Pearson correlation; confidence = best minus the best other key
+  that is not its relative; clear when ≥ 0.15 **and** the summed chroma is not flat, std/mean ≥ 0.15,
+  which keeps drums and noise unclear; `key_of` does not count time: the view calls a key over
+  under 30 s of music columns unclear). Profiles, C first:
+  major 6.35 2.23 3.48 2.33 4.38 4.09 2.52 5.19 2.39 3.66 2.29 2.88;
+  minor 6.33 2.68 3.52 5.38 2.60 3.53 2.54 4.75 3.98 2.69 3.34 3.17.
+- **The local key per column** is computed in the analysis: Krumhansl-Kessler over the 30 s centred
+  on the column (the newest columns use the last 30 s), needing 8 columns of chroma. A clear key
+  starts; a key already sounding stays while it is still the best, clear or not; a run (another key,
+  or unclear) shorter than 30 s gives way to the key before it. So a modulation that holds shows from
+  where it began, and a 10 s excursion to a neighbouring key does not.
+- **The `landscape` object as built** differs from §1 to stay under 16 KB with 225 columns (measured
+  15.3 KB at 225 full columns with ten volume steps, compact JSON):
+  - `key` and `chord` are integer codes, not objects: tonic or root 0-11 (C = 0), + 12 for minor;
+    `key` null = unclear, `chord` null = no chord. Objects would have cost about 16 KB alone. There is
+    no per-column confidence: the local key is null when unclear.
+  - `chroma` (new): 12 base64 digits per column (`A` = 0 … `/` = 63), each class's share × 126,
+    saturating at 0.5; `AAAAAAAAAAAA` for a column without chroma (12 characters per column instead
+    of 16 for base64 of 12 bytes). `harmony.chroma_from_chars` is the reference decoder.
+  - `loudness` has the volume steps taken out, like the cells; the ribbon's real loudness is
+    `loudness[i]` plus the `db` of every step whose `at` is before column i's end.
+  - `music` is 0-1 in tenths, `0` and `1` written as integers.
+  - `volume_level` (new): the last level reported, null when Home Assistant never reported one, for
+    "volume not followed".
+  - `age_ms` as the other keys.
+- **Bands 31 → 24:** pairs from 20 to 160 Hz (five pairs), one each from 200 Hz to 10 kHz, and
+  12.5-20 kHz as one, as mean power. §1's "below 40 Hz in pairs" cannot give 24 bands.
+- **4 s columns** are aligned to wall time (multiples of 4 s), so pairs never re-form as time passes;
+  `until` is the end of the newest 4 s slot, up to 2 s ahead of the newest 2 s column.
+- **Loudness:** the energy module has no K-weighted sum; the landscape computes it from type 1's
+  bands with BS.1770's K-weighting approximated at each band's centre (+4 dB shelf above about
+  2 kHz, the 38 Hz high-pass), in dBFS. The range (`landscape.loudness_range`: 10th-95th percentile
+  over columns with music > 0.5, whole dB, null under 15 columns) is the reference for the view.
+- **Volume steps:** the step's `at` is the first change's time; the steps are kept while the ring
+  holds columns after them, so a step older than 15 minutes drops out and shifts nothing within any
+  track the ring still holds. A step whose sign disagrees with the knob's direction (level up, room
+  down) is not taken (inference: the music changed). On synthetic music with each band wandering
+  ±2 dB, 20 seeds gave 5.5-6.6 dB for a 6 dB step.
+- **Chords:** cosine similarity of the segment's chroma with the 24 triads, "no chord" at a fixed
+  0.7 (flat chroma scores 0.5, a clean triad 1.0), change penalty 0.12; the labels of the last 8
+  segments are rewritten by each Viterbi pass, older ones are final. A column's chord is the label
+  that held longest in it. Inference, to be tuned on recordings.
+- **Booming notes:** `BoomyNotes.excess_db(mac)` gives the week's (or ready evening's) excess per
+  note; a booming note's power is divided by it before folding. Before Boomy is ready nothing is
+  weighted down.
+- **Not persisted:** the landscape lives in memory; a restart of the service starts an empty ring.
+- **Recorder:** the package excludes `sensor.live_sound_landscape` with its own `recorder: exclude:`;
+  Home Assistant's package merge joins lists, as audio-sensor's, media-screen's and ramka's excludes
+  already rely on. No instance step.

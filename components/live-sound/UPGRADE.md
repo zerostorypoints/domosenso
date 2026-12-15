@@ -1,5 +1,17 @@
 # live-sound upgrade notes
 
+## Unreleased: the track landscape and the harmony (SPEC-092)
+
+- **Additive, with `analysis`.** Rerun `sudo ANALYSIS=1 ./install.sh` in `services/live-sound/` on
+  the screen host, then render: the package adds `sensor.live_sound_landscape` (its own `rest`
+  resource, every 5 s), `rest_command.live_sound_landscape_volume` and a `recorder: exclude:` for the
+  sensor (about 15 KB of attributes). Home Assistant merges the package's exclude list with the
+  home's and other packages' lists; a home whose own `recorder:` sets `exclude: entities:` needs
+  nothing else. Until the service is reinstalled the sensor is unknown.
+- **Harmony needs the boards' firmware** with 12 chroma bytes in type 1 (78 bytes; audio-sensor's
+  SPEC-092 firmware). The relay passes both lengths unchanged; with an older board the landscape
+  says `harmony: no_chroma` and nothing breaks.
+
 ## Unreleased: room curve before and after (SPEC-091)
 
 - **Additive, with `analysis`.** Rerun `sudo ANALYSIS=1 ./install.sh` on the screen host, then

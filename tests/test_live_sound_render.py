@@ -111,3 +111,28 @@ def test_room_curve_before_and_after_controls(tmp_path):
     assert "10 minutes of music" in text({"status": 409})
     assert "reinstall" in text({"status": 404})
     assert "did not answer" in text({"status": 0})
+
+
+def test_landscape_sensor_volume_command_and_recorder(tmp_path):
+    """SPEC-092: the landscape on its own 5 s resource, the volume rest_command, no history."""
+    pkg = render(tmp_path, analysis=True, screen_host="screen-host.local")
+    assert [r["scan_interval"] for r in pkg["rest"]] == [10, 5]
+    rest = pkg["rest"][1]
+    assert rest["resource"] == "http://screen-host.local:8125/analysis"
+    s = rest["sensor"][0]
+    assert s["unique_id"] == "live_sound_landscape" and "unit_of_measurement" not in s
+    assert s["json_attributes_path"] == "$.landscape"
+    assert s["json_attributes"] == ["board", "column_s", "bands_hz", "until", "columns", "cells", "loudness",
+                                    "music", "bpm", "key", "chord", "chroma", "harmony", "volume_steps",
+                                    "volume_level"]
+    env = jinja2.Environment()
+    env.filters["int"] = lambda v, d=0: int(v) if v is not None else d
+    value = lambda js: env.from_string(s["value_template"]).render(value_json=js).strip()
+    assert value({"landscape": {"columns": 87}}) == "87"
+    assert value({"landscape": {"columns": 0}}) == "0"
+    assert value({}) == "None", "an analysis older than the landscape: unknown"
+    cmd = pkg["rest_command"]["live_sound_landscape_volume"]
+    assert cmd["method"] == "GET"
+    env.filters["float"] = lambda v, d=0: float(v) if v is not None else d
+    assert env.from_string(cmd["url"]).render(level=0.35) == "http://screen-host.local:8125/landscape/volume?level=0.35"
+    assert pkg["recorder"]["exclude"]["entities"] == ["sensor.live_sound_landscape"]

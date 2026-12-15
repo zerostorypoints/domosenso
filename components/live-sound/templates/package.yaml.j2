@@ -56,6 +56,21 @@ rest:
           {{ r.minutes | float(0) | round(1) if r.state in ['listening', 'ready'] else none }}
         json_attributes_path: "$.room_curve"
         json_attributes: [state, reference, horizon, minutes, needed_minutes, notes, boards, compare]
+  # The track landscape (SPEC-092): the last 15 minutes of the room, a column every 4 s, for the media
+  # screen's view. Its own resource, every 5 s; the state is the number of columns. About 15 KB of
+  # attributes: kept out of the recorder below.
+  - resource: "http://[[ inputs.screen_host ]]:[[ inputs.analysis_port | default(8125) ]]/analysis"
+    scan_interval: 5
+    timeout: 4
+    sensor:
+      - name: Live sound landscape
+        unique_id: live_sound_landscape
+        icon: mdi:image-filter-hdr
+        value_template: >-
+          {% set l = value_json.landscape | default(none) %}
+          {{ l.columns | default(0) | int(0) if l is mapping else none }}
+        json_attributes_path: "$.landscape"
+        json_attributes: [board, column_s, bands_hz, until, columns, cells, loudness, music, bpm, key, chord, chroma, harmony, volume_steps, volume_level]
 
 # Room curve before and after (SPEC-091): a press marks "before" (or ends the comparison) in the
 # analysis service; a refused mark is answered with a notification.
@@ -68,6 +83,12 @@ input_button:
     icon: mdi:flag-off
 
 rest_command:
+  # SPEC-092 §2: media-screen's automation reports the player's new volume_level (0-1); the analysis
+  # measures the step from the room and takes it out of the landscape.
+  live_sound_landscape_volume:
+    url: "http://[[ inputs.screen_host ]]:[[ inputs.analysis_port | default(8125) ]]/landscape/volume?level={{ level | float(-1) }}"
+    method: GET
+    timeout: 5
   live_sound_room_curve_mark:
     url: "http://[[ inputs.screen_host ]]:[[ inputs.analysis_port | default(8125) ]]/room_curve/mark"
     method: GET
@@ -111,4 +132,11 @@ automation:
             data:
               notification_id: live_sound_room_curve
 [%- endfor %]
+
+# The landscape's attributes change every 5 s and hold about 15 KB: no history (SPEC-092 §1). Packages'
+# recorder excludes merge: Home Assistant joins their lists.
+recorder:
+  exclude:
+    entities:
+      - sensor.live_sound_landscape
 [% endif %]
