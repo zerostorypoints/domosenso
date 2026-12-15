@@ -26,6 +26,7 @@ test("short WebViews: the far overview at 1100x640 and 1100x680 with a long cond
   const q = new URL(caseUrl("http://h", picked[0])).searchParams;
   assert.equal(q.get("placement"), "far"); assert.equal(q.get("music"), "paused"); assert.equal(q.get("cond"), "partlycloudy");
   assert.deepEqual([picked[0].width, picked[0].height], [1100, 640]);
+  assert.ok(picked.every(({ query }) => query.co2 === "1" && query.aircheck === "overview"));
 });
 
 test("a name prefix selects its group; an unknown name is an error", () => {

@@ -1156,14 +1156,19 @@ test("mood trace: every change of the energy sensor while the track plays is a p
   el.remove();
 });
 
-test("mood trace: a pause of 2 minutes keeps the line where it was", async () => {
-  const P = (pos, state = "playing") => PLAYER("So What", pos, state, Date.now());
-  const E = (v) => ENERGY(v, Date.now());
-  const { el, set } = await traceDeck({ "sensor.energy": E(50), "media_player.lr": { ...P(0), attributes: { ...P(0).attributes, media_duration: 300 } } });
-  const P300 = (pos, state) => { const p = P(pos, state); return { ...p, attributes: { ...p.attributes, media_duration: 300 } }; };
-  // each reading a little later than the last, so no two share a stamp
-  let k = 1;
-  const at = async (pos, state = "playing") => { await set({ "sensor.energy": ENERGY(50, Date.now() + k++), "media_player.lr": P300(pos, state) }); };
+// Each sensor sample and player position describe the same instant. Separate clock reads
+// can put the first point just before the track starts, so it is correctly discarded.
+function traceSample(pos, state, stamp, duration) {
+  const player = PLAYER("So What", pos, state, stamp);
+  if (duration != null) player.attributes.media_duration = duration;
+  return { "sensor.energy": ENERGY(50, stamp), "media_player.lr": player };
+}
+
+test("mood trace: a pause of 2 minutes keeps the line where it was", async (t) => {
+  let stamp = Date.now();
+  const { el, set } = await traceDeck(traceSample(0, "playing", stamp, 300));
+  t.after(() => el.remove());
+  const at = (pos, state = "playing") => set(traceSample(pos, state, ++stamp, 300));
   for (const pos of [20, 40, 60]) await at(pos);
   await at(60, "paused");
   // two minutes later by the wall clock: the player says where it is, the deck believes it
@@ -1174,14 +1179,13 @@ test("mood trace: a pause of 2 minutes keeps the line where it was", async () =>
   // the curve's end points (each segment's last pair), to the pixel: a slow machine adds milliseconds
   const ends = [d.match(/^M([\d.]+)/)[1], ...[...d.matchAll(/C(?:[\d.]+ [\d.]+ ){2}([\d.]+) [\d.]+/g)].map((m) => m[1])].map((x) => Math.round(Number(x)));
   for (const x of [0, 160, 320, 480]) assert.ok(ends.includes(x), `${x} in ${ends}`);
-  el.remove();
 });
 
-test("mood trace: a replay of the same track (the player idle between, or the position back) starts a fresh trace", async () => {
-  const P = (pos, state = "playing") => PLAYER("So What", pos, state, Date.now());
-  let k = 1;
-  const { el, set } = await traceDeck({ "sensor.energy": ENERGY(50, Date.now()), "media_player.lr": P(0) });
-  const at = (pos, state = "playing") => set({ "sensor.energy": ENERGY(50, Date.now() + k++), "media_player.lr": P(pos, state) });
+test("mood trace: a replay of the same track (the player idle between, or the position back) starts a fresh trace", async (t) => {
+  let stamp = Date.now();
+  const { el, set } = await traceDeck(traceSample(0, "playing", stamp));
+  t.after(() => el.remove());
+  const at = (pos, state = "playing") => set(traceSample(pos, state, ++stamp));
   await at(120); await at(240);
   assert.equal(tracePoints(el).length, 3);
   await at(0, "idle");
@@ -1192,7 +1196,6 @@ test("mood trace: a replay of the same track (the player idle between, or the po
   assert.deepEqual(tracePoints(el).map((p) => Math.round(p.t)), [30], "a seek back: fresh");
   await at(28);
   assert.equal(tracePoints(el).length, 2, "under 5 s back is jitter, kept");
-  el.remove();
 });
 
 test("mood trace: a track that began before the deck knew it is read back from its start, once, and merged", async () => {

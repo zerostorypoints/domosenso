@@ -103,7 +103,7 @@ export function matrix() {
   for (const [mode, theme] of Object.entries(THEMES)) {
     for (const s of SHORT_SIZES) {
       const [width, height] = size(s);
-      cases.push({ name: `ambient-short-${mode}-${s}`, query: { ui: "ambient", placement: "far", theme, music: "paused", cond: "partlycloudy" }, width, height });
+      cases.push({ name: `ambient-short-${mode}-${s}`, query: { ui: "ambient", placement: "far", theme, music: "paused", cond: "partlycloudy", co2: "1", aircheck: "overview" }, width, height });
     }
   }
   for (const s of HEADER_SIZES) {
