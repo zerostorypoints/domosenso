@@ -180,3 +180,17 @@ def test_the_landscape_takes_the_room_while_it_is_live():
     assert land.cur.power[0] == pytest.approx((want + 10 ** ((60.0 - ROOM_SHIFT_DB) / 10)) , rel=0.01)
     land.on_message(frame(A, -50.0, 2), 0.05)                 # the chosen board's own frame: not a column
     assert land.cur.frames == 2
+
+
+def test_encoder_matches_the_clients_shared_vector():
+    """The same bytes the browser client decodes (live_relay/web/room.test.mjs, ROOM_VECTOR_HEX)."""
+    import re
+    src = (Path(__file__).resolve().parents[1] / "components/live-sound/host/live_relay/web/room.test.mjs").read_text()
+    block = src[src.index("ROOM_VECTOR_HEX ="):src.index(";", src.index("ROOM_VECTOR_HEX ="))]
+    want = "".join(re.findall(r'"([0-9a-f]+)"', block))
+    spl = np.array([20.0 + i for i in range(BANDS)])
+    spl[3] = 60.5
+    spl[30] = np.nan
+    floor = np.zeros(BANDS, dtype=bool)
+    floor[[22, 29, 30]] = True
+    assert encode(7, 123456, True, spl, floor, 3).hex() == want

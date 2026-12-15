@@ -85,7 +85,7 @@ flowchart LR
   HA[Home Assistant<br/>SPL offset + band_offsets per board] -- "rest_command at start and every 5 min<br/>GET /room/offsets" --> A
   R[live-sound relay :8124] -- /live --> A[analysis :8125<br/>room.py]
   A -- "/publish: type 17 room<br/>(grid = the frames' grid)" --> R
-  R -- "/live: type 17" --> S[media-screen deck<br/>Spectrum, Rhythm bars, Sound]
+  R -- "/live: type 17" --> S[media-screen deck<br/>Spectrum, Sound map strip]
   A -- "GET /analysis: room level, 1 s" --> HA2[sensor.live_sound_room_level<br/>Sound, Mood energy, Room]
   A -- "landscape cells from the room" --> L[sensor.live_sound_landscape]
 ```
@@ -134,8 +134,12 @@ flowchart LR
 sent, and the deck falls back.
 
 **In media-screen** (input `room_source`, default on when `live_feed` is set):
-- **Spectrum bars and Rhythm's rows:** type 17 when it is fresh (age under 500 ms), else the
-  `spectrum_sensor` board's type 1, as today. The switch holds for 3 s, so it does not flicker.
+- **Spectrum bars and wheel, the Sound map's strip:** type 17 when it is fresh (age under 500 ms),
+  else the board as today. Back to the room only 3 s after the last switch, so it does not flicker;
+  the scales restart on a switch (dB SPL and dBFS do not share tops).
+  - As built: **Rhythm's rows stay on a board.** They are drawn from type 1's onset flux, which
+    type 17 does not carry.
+  - As built: the Spectrum's large dB number stays the board's own level (its type 4).
 - **Sound (dB), Mood energy, the Room view's level:** `sensor.live_sound_room_level` when the home
   sets `room_level_sensor` to it. That is the home's choice in its inputs: nothing changes on its
   own.
@@ -162,8 +166,8 @@ Spectrum bars (Rhythm's rows already scale per group):
 
 - live-sound: `room_average: mean_db | power` (default `mean_db`); `room_weights:` optional,
   `mac=weight,...` (default 1 each); both reach `analysis.env` as `ROOM_AVERAGE` and `ROOM_WEIGHTS`.
-- media-screen: `room_source: bool` (default true with `live_feed`); `spectrum_scale: group | tilt
-  | common` (Part B, default `group` once approved).
+- media-screen: `room_source: bool` (default true with `live_feed`); as built, the
+  per-group scale (B1) is the Spectrum bars' only behaviour: no `spectrum_scale` switch.
 
 ## Provides
 
