@@ -239,7 +239,7 @@ const RHYTHMS = {
   locked: { bpm: 118.4, confidence: 0.9, state: "locked", periodMs: 60000 / 118.4, nextBeatAt: 1000, beatIndex: 4, ageMs: 20 },
 };
 // Every element's tag, classes (minus the state's) and inline style but the bar's width: the slots.
-const skeleton = (el) => [...el.querySelectorAll("*")].map((n) => `${n.tagName}.${[...n.classList].filter((c) => !["none", "searching", "locked", "held"].includes(c)).join(".")}`
+const skeleton = (el) => [...el.querySelectorAll("*")].map((n) => `${n.tagName}.${[...n.classList].filter((c) => !["none", "searching", "locked", "held", "on"].includes(c)).join(".")}`
   + (n.matches(".conf b") ? "" : `[${n.getAttribute("style") ?? ""}]`)).join(" ");
 
 test("rhythm: the slots stay the same through no music, searching and locked; the number, its dimming and the bar change", () => {
@@ -256,6 +256,45 @@ test("rhythm: the slots stay the same through no music, searching and locked; th
   assert.deepEqual([seen.none.cls, seen.searching.cls, seen.locked.cls], ["tempo none live", "tempo live searching", "tempo live locked"]);
   assert.deepEqual([seen.none.bar, seen.searching.bar, seen.locked.bar], ["0%", "30%", "90%"]);
   assert.equal(view.el.querySelector(".bpm small").textContent, "BPM");
+});
+
+test("rhythm A2: the bar's grid on the wheel, the beat counted under the tempo, the track on top and its progress at the foot", () => {
+  const box = { value: RHYTHMS.locked }, view = new RhythmView(rhythmDeck(box));
+  assert.ok(view.el.classList.contains("seq"));
+  const pips = [...view.el.querySelectorAll(".tempo .pips i")];
+  assert.deepEqual(pips.map((p) => p.textContent), ["1", "2", "3", "4"]);
+  view.onsets.items = [{ at: 500, ring: 0, db: 12 }, { at: 900, ring: 1, db: 4 }];
+  view.frame(0, 1000);
+  assert.equal(view.drawn.cells, 2, "the cells as before, drawn on the wheel");
+  assert.equal(view.drawn.beat, Math.floor(view.drawn.step / 4));
+  assert.deepEqual(pips.map((p) => p.classList.contains("on")), [0, 1, 2, 3].map((i) => i === view.drawn.beat), "the beat now lit");
+  view.frame(0, 1000 + RHYTHMS.locked.periodMs);
+  assert.equal(view.drawn.beat, (Math.floor(view.drawn.step / 4)), "it moves with the beat");
+  box.value = RHYTHMS.searching; view.frame(0, 3000);
+  assert.equal(view.drawn.beat, -1); assert.ok(pips.every((p) => !p.classList.contains("on")), "searching: none lit");
+  const prev = globalThis.matchMedia;
+  try {
+    globalThis.matchMedia = (q) => ({ matches: q.includes("reduce") });
+    box.value = RHYTHMS.locked; view.frame(0, 4000);
+    assert.equal(view.drawn.beat, -1, "reduced motion: none lit");
+  } finally { globalThis.matchMedia = prev; }
+  view.footer(lsPlayer(151), LS_NOW);
+  const q = (sel) => view.el.querySelector(sel);
+  assert.deepEqual([q(".tline .tt").textContent, q(".tline .ta").textContent, q(".tprog .t0").textContent, q(".tprog .t1").textContent], ["Night Drive", "Harbour Lights", "2:31", "4:05"]);
+  assert.match(q(".tprog .tbar b").style.width, /^61\.\d+%$/);
+  for (const other of [new SpectrumView(spectrumDeck(box, new Map())), new KeySpectrumView(spectrumDeck(box, new Map()))]) {
+    assert.ok(!other.el.classList.contains("seq") && !other.el.querySelector(".pips"), `${other.name} keeps its wheel and grid`);
+  }
+});
+
+test("rhythm A2: the layout at 720 px: the wheel at x 1200, a 220 px tempo, no confidence bar or grid strip, the counter hidden in the empty state", () => {
+  const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
+  assert.match(css, /\.rhythm\.seq \.wheel \{ left: 1200px; \}/);
+  assert.match(css, /\.rhythm\.seq \.bpm \.v \{[^}]*font-size: 220px/);
+  assert.match(css, /\.rhythm\.seq \.conf, \.rhythm\.seq \.grid \{ display: none; \}/);
+  assert.match(css, /\.rhythm\.seq\.empty \.pips \{ display: none; \}/);
+  assert.match(css, /\.rhythm\.seq \.tprog \{[^}]*top: 600px; width: 880px/);
+  assert.match(css, /\.rhythm\.seq \.pips i\.on \{ background: var\(--rhythm/);
 });
 
 test("rhythm: the number is 200 px at 720 px high, the wheel 560 px, the bar's grid under the tempo; the number and the bar in full colour in every state", () => {
@@ -1107,9 +1146,9 @@ const lsPlayer = (startedS, over) => playerAt(LS_NOW, startedS, over);
 const css720 = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
 const px = (re) => Number(css720.match(re)?.[1]);
 
-test("footer: on Rhythm, Boomy, Mood, Sound and Lyrics, not on Spectrum; track_footer false gives the old layout", () => {
+test("footer: on Boomy, Mood, Sound and Lyrics, not on Spectrum or Rhythm; track_footer false gives the old layout", () => {
   const box = { value: null };
-  const views = { rhythm: new RhythmView(rhythmDeck(box)), boomy: new BoomyView(moodDeck(box)), mood: new MoodView(moodDeck(box)),
+  const views = { boomy: new BoomyView(moodDeck(box)), mood: new MoodView(moodDeck(box)),
     sound: new SoundView(moodDeck(box)), lyrics: new LyricsView(moodDeck(box)) };
   for (const [id, v] of Object.entries(views)) {
     assert.ok(v.el.querySelector(".tfoot .tline .tt") && v.el.querySelector(".tfoot .tprog .tbar"), `${id}: the footer with its bar`);
@@ -1118,7 +1157,10 @@ test("footer: on Rhythm, Boomy, Mood, Sound and Lyrics, not on Spectrum; track_f
   const spectrum = new SpectrumView(spectrumDeck(box, new Map()));
   assert.equal(spectrum.el.querySelector(".tfoot"), null, "Spectrum lays out its own (SPEC-092 §6 amended)");
   assert.ok(!spectrum.el.classList.contains("tf"));
-  const off = new RhythmView(rhythmDeck(box, { track_footer: false }));
+  const rhythm = new RhythmView(rhythmDeck(box));
+  assert.equal(rhythm.el.querySelector(".tfoot"), null, "Rhythm lays out its own (SPEC-085 Amendment 2)");
+  assert.ok(rhythm.el.querySelector(".tline.live .tt") && rhythm.el.querySelector(".tprog.live .tbar"));
+  const off = new BoomyView(moodDeck(box, { track_footer: false }));
   assert.equal(off.el.querySelector(".tfoot"), null);
   assert.ok(!off.el.classList.contains("tf"));
   const ls = new TrackLandscapeView(moodDeck(box, { track_footer: false }, "pl"));
@@ -1128,7 +1170,7 @@ test("footer: on Rhythm, Boomy, Mood, Sound and Lyrics, not on Spectrum; track_f
 
 test("footer: title, artist, the time and the bar; nothing playing leaves the slot empty; no picture moves when a track starts", () => {
   const box = { value: null };
-  for (const v of [new RhythmView(rhythmDeck(box)), new MoodView(moodDeck(box)), new SoundView(moodDeck(box))]) {
+  for (const v of [new MoodView(moodDeck(box)), new SoundView(moodDeck(box))]) {
     // every element's tag, classes and inline style, outside the footer: the picture's slots
     const slots = () => [...v.el.querySelectorAll("*")].filter((n) => !n.closest(".tfoot")).map((n) => `${n.tagName}.${n.className}[${n.matches(".conf b, .field, .aura") ? "" : n.getAttribute("style") ?? ""}]`).join(" ");
     // the footer drawn at LS_NOW, not the wall clock: under load the position moved on (62.03 %)

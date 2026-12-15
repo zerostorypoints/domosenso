@@ -217,6 +217,30 @@ export function viewStyle(g) {
    so its size is set; low (108 px) and its foot on the wheel's, so the left column reads as the number first
    (the owner, 2026-12-14: the left side was crowded) */
 .rhythm .grid { position: absolute; left: ${s(96)}px; top: ${s(532)}px; width: ${s(640)}px; height: ${s(108)}px; }
+/* SPEC-085 Amendment 2 (the owner picked sketch B, 2026-12-15): the bar's grid folded into the wheel (16 steps on
+   three rings, bass inside), so the rhythm is drawn once; left the track on top, the tempo large, the bar's four
+   beats counted under it, and the track's progress at the foot; no confidence bar (two orange bars read alike) */
+.rhythm.seq .tline { position: absolute; left: ${s(96)}px; top: ${s(36)}px; width: ${s(900)}px; font-size: ${s(64)}px; line-height: ${s(76)}px;
+  font-weight: 500; color: var(--ink); }
+.rhythm.seq .tline .tt, .rhythm.seq .tline .ta { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rhythm.seq .tline .ta { font-size: ${s(44)}px; line-height: ${s(56)}px; font-weight: 400; color: var(--ink2); }
+.rhythm.seq .tempo { top: ${s(230)}px; width: ${s(880)}px; }
+.rhythm.seq .bpm .v { width: auto; text-align: left; font-size: ${s(220)}px; }
+.rhythm.seq .bpm small { font-size: ${s(64)}px; }
+.rhythm.seq .conf, .rhythm.seq .grid { display: none; }
+.rhythm.seq .pips { display: flex; gap: ${s(22)}px; margin-top: ${s(64)}px; }
+.rhythm.seq .pips i { font-style: normal; width: ${s(78)}px; height: ${s(78)}px; border-radius: 50%; display: grid; place-items: center;
+  font-size: ${s(34)}px; color: var(--ink3); background: color-mix(in srgb, var(--ink3) 18%, transparent); }
+.rhythm.seq .pips i.on { background: var(--rhythm, var(--tint)); color: var(--field, #000); }
+.rhythm.seq .tempo.held .pips i.on { opacity: 0.6; }
+.rhythm.seq.empty .pips { display: none; }
+.rhythm.seq .wheel { left: ${s(1200)}px; }
+.rhythm.seq .tprog { position: absolute; left: ${s(96)}px; top: ${s(600)}px; width: ${s(880)}px; }
+.rhythm.seq .tprog .tbar { height: ${s(6)}px; border-radius: ${s(3)}px; overflow: hidden; background: color-mix(in srgb, var(--ink3) 28%, transparent); }
+.rhythm.seq .tprog .tbar b { display: block; height: 100%; width: 0; background: var(--ink2); }
+.rhythm.seq .tprog.nodur .tbar { visibility: hidden; }
+.rhythm.seq .tprog .ttimes { display: flex; justify-content: space-between; margin-top: ${s(10)}px; font-size: ${s(30)}px; line-height: ${s(34)}px;
+  color: var(--ink3); font-variant-numeric: tabular-nums; }
 /* spectrum (SPEC-089 Amendment 3): the room's level on top in Rhythm's large type with its bar (40-100 dB),
    the tempo smaller under the bar, above the grid; in the empty state the reason takes the tempo's place */
 .spectrum .spl { white-space: nowrap; }
@@ -959,8 +983,32 @@ export class RhythmView extends View {
     this.cellsShown = null; this.lastAt = null;
     // what the last frame drew, for the tests (the canvas draws nothing without a 2D context)
     this.drawn = { state: "none", hand: null, lit: -1, dots: 0, cells: 0, step: -1 };
-    // SPEC-092 §6 (amended): Spectrum lays out its own track line and progress; it gets no footer here
-    if (footer) this.mountFooter();
+    // SPEC-085 Amendment 2: Rhythm itself (not the views built on it) draws the grid on the wheel, counts the
+    // beats under the tempo and lays out its own track line and progress, as Spectrum does (no footer)
+    this.seq = name === "rhythm";
+    if (this.seq) {
+      this.el.classList.add("seq");
+      const pips = document.createElement("div"); pips.className = "pips";
+      pips.innerHTML = [1, 2, 3, 4].map((n) => `<i>${n}</i>`).join("");
+      this.$(".tempo").append(pips);
+      const tl = trackLine(); tl.classList.add("live"); this.el.prepend(tl);
+      const pb = progressBar(); pb.classList.add("live"); this.el.append(pb);
+      this.player = null; this.seqShown = null;
+    } else if (footer) this.mountFooter();   // SPEC-092 §6 (amended): Spectrum lays out its own; no footer here
+  }
+  footer(player, now = Date.now()) {
+    if (!this.seq) return super.footer(player, now);
+    this.player = player ?? null;
+    this.footerFrame(now);
+  }
+  footerFrame(now = Date.now()) {
+    if (!this.seq) return super.footerFrame(now);
+    const m = footerModel(this.player, now);
+    const key = `${m.title}\u0000${m.artist}\u0000${m.elapsed}\u0000${m.total}\u0000${m.frac === null ? "" : m.frac.toFixed(4)}`;
+    if (key === this.seqShown) return;
+    this.seqShown = key;
+    fillTrackLine(this.$(".tline"), m);
+    fillProgress(this.$(".tprog"), m);
   }
   /** The reason sits in the left column, under the tempo, so the wheel and the strip stay whole. */
   whyHolder() { return this.$(".tempo"); }
@@ -1016,8 +1064,40 @@ export class RhythmView extends View {
     const step = trusted(r) && !still ? grid.step : -1;
     this.cellsShown = still ? grid.cells : easeCells(this.cellsShown, grid.cells, dtMs);
     this.drawn = { state, hand, lit, dots: dots.length, cells: grid.cells.flat().filter((v) => v > 0).length, step };
+    if (this.seq) {
+      // the beat now in the bar, lit under the tempo while the beat is trusted (not with reduced motion)
+      const beatNow = step >= 0 ? Math.floor(step / 4) : -1;
+      this.$$pips ??= [...this.el.querySelectorAll(".pips i")];
+      this.$$pips.forEach((p, i) => { if (p.classList.contains("on") !== (i === beatNow)) p.classList.toggle("on", i === beatNow); });
+      this.drawn.beat = beatNow;
+      this._drawSeq(state, this.cellsShown, step, hand);
+      return;
+    }
     this._draw(state, dots, hand, lit);
     this._drawGrid(state, this.cellsShown, step);
+  }
+  /** SPEC-085 Amendment 2: the bar's grid on the wheel, 16 steps on three rings (bass inside, treble
+   * outside, the bands' colours), the beats set apart by wider gaps, the step now outlined, the hand. */
+  _drawSeq(state, cells, step, hand) {
+    const s = this.s, D = s(560), cv = this.$(".wheel");
+    if (cv.width !== D) { cv.width = D; cv.height = D; }
+    const x = cv.getContext?.("2d"); if (!x) return;
+    const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
+    const c = D / 2, rIn = [s(92), s(166), s(232)], rOut = [s(156), s(224), s(276)];
+    const ang = (k) => -Math.PI / 2 + (k / STEPS) * Math.PI * 2;
+    x.clearRect(0, 0, D, D);
+    for (let ring = 0; ring < 3; ring++) for (let k = 0; k < STEPS; k++) {
+      const pad = k % 4 === 0 ? 0.045 : 0.03, a0 = ang(k) + pad, a1 = ang(k + 1) - pad;
+      const arc = () => { x.beginPath(); x.arc(c, c, rOut[ring], a0, a1); x.arc(c, c, rIn[ring], a1, a0, true); x.closePath(); };
+      x.globalAlpha = k % 4 === 0 ? 0.3 : 0.2; x.fillStyle = col("--ink3"); arc(); x.fill();
+      const v = cells?.[ring]?.[k] ?? 0;
+      if (v > 0) { x.globalAlpha = 0.25 + 0.75 * v; x.fillStyle = this.bands?.[ring] ?? col("--tint"); arc(); x.fill(); }
+      if (k === step) { x.globalAlpha = state === "held" ? 0.4 : 0.9; x.strokeStyle = col("--ink"); x.lineWidth = s(4); arc(); x.stroke(); }
+    }
+    if (hand === null) return;
+    const a = -Math.PI / 2 + hand * Math.PI * 2;
+    x.globalAlpha = state === "held" ? 0.5 : 1; x.strokeStyle = col("--ink"); x.lineWidth = s(5); x.lineCap = "round";
+    x.beginPath(); x.moveTo(c + s(40) * Math.cos(a), c + s(40) * Math.sin(a)); x.lineTo(c + s(276) * Math.cos(a), c + s(276) * Math.sin(a)); x.stroke();
   }
   /** The bar's grid: 16 steps in four groups (the beats), three rows (treble on top, bass at the foot);
    * a cell's ink its share of the last four bars' hits, the step "now" is in outlined in the accent. */

@@ -4,6 +4,19 @@ Newest first.
 
 ## 0.7.0 — the track landscape, the Spectrum curve, Room curve and Boomy notes
 
+### Rhythm's new layout (SPEC-085 Amendment 2)
+
+- The bar's grid is drawn on the wheel (16 steps on three rings); the dots and the strip under the tempo
+  are gone. The track's title is on top, the bar's four beats are counted under the tempo, and the
+  progress is at the foot. There is no confidence bar. Rhythm has no SPEC-092 footer any more, so
+  `track_footer: false` no longer changes it. Nothing to do.
+
+### Key spectrum: the level in the wheel, held empty reasons (SPEC-089 Amendment 15)
+
+- Key spectrum shows the level in the wheel, the key now in the level's slot, and a wider curve.
+  Rhythm, Spectrum and Key spectrum show an empty reason only after it has held for 3 s once they
+  have been filled.
+
 ### Key spectrum and Spectrum's bass bars (SPEC-089 Amendments 13, 14)
 
 - **A new view, Key spectrum** (with `live_feed` and `landscape_sensor`): Spectrum's layout with the

@@ -434,3 +434,35 @@ is down" notice is worth adding once a second analysis depends on it.)
 ### Open questions (Amendment 1)
 
 5. (withdrawn with A1.3.)
+
+## Amendment 2 (2026-12-15): the bar's grid on the wheel, the beat counted, the track on top
+
+- **Status:** the owner asked for a better Rhythm view and chose **B** of two sketches, 2026-12-15
+  ("B"). Sketch A kept the wheel's dots and moved a larger grid into a chart slot.
+- **Why:** the grid and the wheel's dots drew the same onsets twice. The wide middle of the screen
+  stayed empty. The confidence bar and the track's progress were two orange bars that read alike.
+  The track line sat at the foot, while Spectrum and Key spectrum have it on top.
+
+![A2: Rhythm](SPEC-085-assets/a2-rhythm-wheel.png)
+
+- **The wheel** (560 px, at x 1200) is A1.2's grid folded into a circle: 16 steps on three rings,
+  with the bass inside and the treble outside. The steps start at the top and run clockwise, and
+  each beat's four steps are set apart by a wider gap. A cell's strength, colour, easing and
+  stray-hit rule are A1.2's; an empty cell is a faint `--ink3`. The step now is outlined in `--ink`
+  (held: dimmer), and the hand turns as before. The onset dots and the four beat ticks are gone:
+  the cells are the onsets.
+- **Left column:**
+  - **The track** on top: title at 64 px over artist at 44 px, as Spectrum's.
+  - **The tempo** at 220 px, left-aligned.
+  - **A counter of the bar's four beats** under the tempo. The beat now is filled in the view's
+    orange (held: dimmer). Searching, no beat or reduced motion: none is filled.
+  - **The track's progress:** a neutral bar 880 px wide at y 600, with the elapsed and total times
+    under it.
+- **No confidence bar.** Searching is said by the empty state's reason, which takes the counter's
+  slot (the counter hides while the view is empty).
+- **No SPEC-092 footer:** Rhythm lays out its own track line, as Spectrum does. `track_footer:
+  false` no longer changes Rhythm.
+- Spectrum and Key spectrum, which are built on Rhythm, keep their wheel and grid.
+- **Tests:** the counter follows the step's beat, none is lit while searching or with reduced
+  motion; the track line and progress are filled; Spectrum and Key spectrum have neither; the
+  layout's CSS; the slots stay the same through every state.
