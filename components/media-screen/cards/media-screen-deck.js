@@ -21,7 +21,7 @@
 //   room_curve_sensor: sensor.live_sound_room_curve  # the bass between boards: the Room curve view (SPEC-090)
 //   room_curve_board: aa:bb:cc:dd:ee:12  # the board it shows (default: the farthest from the reference)
 //   landscape_sensor: sensor.live_sound_landscape  # the playing track as a picture: the Track landscape view (SPEC-092)
-//   spectrum_curve: bands  # with landscape_sensor, Spectrum's track curve: bands (bass, middle, treble lanes; default, A9), bars (loudness, A8), line, none (SPEC-089)
+//   spectrum_curve: key    # with landscape_sensor, Spectrum's track curve: key (the key strip and Track landscape's mosaic with a live edge; default, A14), bands (lanes, A9-A13), bars (loudness, A8), line, none (SPEC-089)
 //   track_footer: true                   # the title, artist and progress bar along the music views' foot (SPEC-092 §6)
 //
 // Helpers (the package): input_select.<prefix>_view, input_boolean.<prefix>_view_<id>,
