@@ -208,7 +208,9 @@ Present, in this order:
   device, say plainly: "the catalog names no tested model for <kind>". `optional ... lacks` lines are
   "would add <feature>". Never order or buy anything;
 - a sound sensor or an `m5stack-atom-echos3r` token: name `audio-sensor` (level and spectrum per room;
-  with the Ramka its music visual);
+  with the Ramka its music visual). For a listening room, say that the boards are chosen, placed and
+  calibrated as one stage once they arrive (skill `set-up-room-sound`): one board works, three or
+  more (one near the speakers, one at the seat) make the room's level and spectrum the room's;
 - a home with media players and lights whose owner wants something in the hand (the sofa, a
   bedside table) rather than a phone or the wall tablet: name `knob`, a handheld round knob with a
   touch screen (Guition JC3636K718C, sold as a "1.85-inch knob screen", ESP32-S3; `--have

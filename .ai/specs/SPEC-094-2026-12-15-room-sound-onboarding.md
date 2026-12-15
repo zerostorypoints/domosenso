@@ -1,6 +1,6 @@
 # SPEC-094: room sound onboarding: choosing, placing, calibrating and checking the boards
 
-Status: draft, 2026-12-15. Waiting for the owner's approval; nothing is built.
+Status: approved 2026-12-15 (the owner, typed: "Tak, zbuduj").
 Source: the owner, 2026-12-15, after SPEC-093 Amendment 1: "these conclusions belong in the
 onboarding. Many people may use this, so calibration and the choice of boards must be a stage of
 onboarding the system, and of adding new boards to a room."
@@ -26,7 +26,7 @@ trusted, and says so.
 | Boards at the rear wall read 10–13 dB more at 160–315 Hz (room modes) | Placement: at least 0.5 m from walls and 1 m from corners where the room allows. A board that cannot be placed so still counts; the dB mean and the medians keep it from ruling. |
 | The board near the speakers has the clearest onsets (0.155 against 0.05–0.08), and two far boards locked to 2/3 of the tempo | Role: one board near the speakers, for the beat. The tempo module already picks it; the onboarding makes sure there is one. |
 | Boards span 7.3 dB(A) of level at one moment | The room level needs boards at several positions; one board is that position, and the views say "one board". |
-| Older chroma firmware (v1) never found a key | Firmware: every board on the current audio-sensor firmware; `domosenso status` lists a board on old firmware. |
+| Older chroma firmware (v1) never found a key | Firmware: every board on the current audio-sensor firmware; the room check names a board on old firmware. |
 | A board's own noise reached 34 dB at 16 kHz | The check (below) reports each board's floor; floor bands are left out automatically (SPEC-093). |
 
 ## The stage, in onboarding and when a board is added
@@ -62,8 +62,8 @@ flowchart TD
    - The others relative to it in one run, with all boards beside the measurement microphone.
    - Without a microphone: the manual offset against a phone's SPL meter. The flag stays off and
      the note says "estimate".
-   - Uncalibrated boards stay out of the room source. Each board's view in the settings page says
-     so.
+   - Uncalibrated boards stay out of the room source; the room check names them
+     (`not_calibrated`).
 5. **Check** (new, in live-sound's analysis, read-only): after calibration and 5 minutes of music,
    `GET /analysis` → `room.check`, and `sensor.live_sound_room_check`:
    - **Agreement:** per board, its median difference from the room in 1–4 kHz over the last
@@ -73,9 +73,13 @@ flowchart TD
    - **Onsets:** per board, the tempo clarity. No board over a threshold (to be measured): "no
      board near the speakers".
    - **Count:** calibrated boards in the room source.
-   - The state `ok | check | one_board | none`, with one line per finding.
-   - A repair notice (`notices.yaml`, class `setup`, severity `info`) only while the state is
-     `check`.
+   - The state `ok | check | one_board | listening | none`, with one line per finding.
+   - As built: the onsets are reported per board (`onset_contrast`, the tempo module's measure)
+     but not judged, so "no board near the speakers" comes from the placement check instead.
+   - As built: the check also names `old_firmware` (old chroma) and `not_calibrated` (a board that
+     sends but has no calibration).
+   - A notice (`notices.yaml`, class `condition`, severity `info`, attention `glance`) per board
+     with a finding (the schema has no `setup` class).
 
 ## Changes, by component
 
@@ -86,7 +90,8 @@ flowchart TD
 - **audio-sensor:**
   - README: "Nothing combines them" becomes a pointer to SPEC-093;
   - the placement table gains the room-source rules;
-  - `domosenso status` lists a board that sends v1 chroma (the board's firmware version is in HA).
+  - as built: the room check, not `domosenso status`, names a board that sends the old chroma (the
+    analysis sees each frame's flags; Home Assistant has no chroma version).
 - **floorplan:** a `listening_seat` point (one per room, optional) for the placement check, and
   later weights by distance (SPEC-093's out of scope).
 - **Skills:** `onboard-home` and `add-component` 5.1 follow the stage above. The new
@@ -102,9 +107,9 @@ flowchart TD
 
 ## Notices
 
-- New kind `live_sound_room_check`: class `setup`, severity `info`, attention ceiling: the settings
-  page. Facts: the board and the finding. Actions: open the calibration (audio-sensor's Music page)
-  or the floor plan.
+- New kind `live-sound.room_check` (kind ids take the component's id): class `condition`, subject
+  `device`, severity `info`, attention `glance`. Facts: the board; `because` is the finding. As built,
+  no action: the notice's text says what to do (calibrate, reflash, move).
 
 ## Tests
 

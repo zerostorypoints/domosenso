@@ -1,0 +1,24 @@
+# The notices live-sound raises (SPEC-076, SPEC-078, SPEC-094). The producer is sensor.live_sound_notices
+# in the package; the hub (components/notices) reads it.
+kinds:
+  # The room check (SPEC-094) found a board to look at: its calibration is off the room by over 6 dB in
+  # 1-4 kHz, it hears mostly its own noise, it runs firmware with old chroma, or it is not calibrated
+  # and so out of the room. One notice per board; `because` names the finding.
+  - id: live-sound.room_check
+    stability: experimental
+    revision: 1
+    class: condition
+    subject: device
+    severity: [info]
+    attention: glance
+    certainty: [observed]
+    facts:
+      - {role: board}
+    reasons: [calibration, own_noise, old_firmware, not_calibrated]
+    stale_after: PT10M
+    text:
+      title_key: notice.room_check.title
+      body_key: notice.room_check.body
+      short_key: notice.room_check.short
+      reasons_prefix: notice.room_check.because
+    attention_legacy: null

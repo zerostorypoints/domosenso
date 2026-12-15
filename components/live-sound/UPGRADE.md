@@ -2,6 +2,14 @@
 
 ## 0.2.0 — the analysis: energy, boomy notes, room curve, before/after, track landscape and harmony
 
+### the room check and onboarding (SPEC-094)
+
+- **Only calibrated boards join the room source.** A board whose offset sensor has `calibrated: false`
+  leaves it at the next push (every 5 minutes). Calibrate every board you want in the room
+  (audio-sensor's measuring tool), or turn on its calibrated flag if its offset is known.
+- Additive: `sensor.live_sound_room_check`, `sensor.live_sound_notices` and the notice kind
+  `live-sound.room_check`; rerun `sudo ANALYSIS=1 ./install.sh` and render.
+
 ### the room source (SPEC-093)
 
 - **Additive, with `analysis`.** Rerun `sudo ANALYSIS=1 ./install.sh` on the screen host, then render:

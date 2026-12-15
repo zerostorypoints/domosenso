@@ -338,7 +338,7 @@ it names:
 `add-component`, `audit-home`, `check`, `check-home-upgrades`, `domosenso-website-audit`,
 `floorplan-from-image`, `new-component`, `new-integration`, `onboard-home`, `preview-pr`,
 `render-and-stage`, `review-
-issue`, `set-up-areas`, `set-up-ramka-ng`, `stage-home-update`, `triage-issues`, `write-component-
+issue`, `set-up-areas`, `set-up-ramka-ng`, `set-up-room-sound`, `stage-home-update`, `triage-issues`, `write-component-
 spec`, `write-issue`.
 
 ## Conventions

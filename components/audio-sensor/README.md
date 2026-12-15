@@ -200,6 +200,21 @@ The package is a remote ESPHome package; a home's device file is thin (its heade
 Wi-Fi and the API key come from the device file, never from the package: a remote package cannot
 read a home's secrets. With wrong Wi-Fi credentials the fix is a USB flash again (no fallback AP).
 
+### Several boards in one room (SPEC-094)
+
+Measured in one furnished living room with five boards (live-sound SPEC-093): calibrated boards
+agreed within ±4 dB from 1 to 4 kHz; boards near the rear wall and corners read 10 to 13 dB more at
+160-315 Hz (the room's modes are strongest in corners); the board near the speakers gave the clearest
+beat. So, for a room of several boards:
+
+- one board within about 1.5 m of the speakers (the beat), one at the listening seat, three or more
+  in the room; one board works and is that position;
+- each at least 0.5 m from a wall and 1 m from a corner where the room allows (inference from
+  measurement practice, ISO 3382-2; not measured here). A board that must stand in a corner still
+  counts: the room's dB mean and medians keep it from ruling;
+- place them on the floor plan (floorplan's placement check names a board too close to a wall or a
+  corner) and calibrate them all, then let live-sound's room check listen to 5 minutes of music.
+
 ## The music source and calibration
 
 `input_select.audio_sensor_music_source` lists the boards' areas, the `music: true` board first and
@@ -224,8 +239,11 @@ sensors:
   - {room: lounge-right, area: Lounge, board: esp32-s3-im73d122, label: "Lounge · behind right"}
 ```
 
-Each board stays separate: its own calibration, entities and selectable music source. Nothing
-combines them (no average, no comparison between positions).
+Each board stays separate here: its own calibration, entities and selectable music source. With
+live-sound's analysis, its room source combines every **calibrated** board into one level and spectrum
+for the music views (live-sound SPEC-093), and its room check says which board to look at (SPEC-094).
+A board whose calibrated flag is off stays out of that room, so calibrate every board you place in a
+listening room: the measuring tool below calibrates them all in one run.
 There is no `initial:` on any helper: a restart keeps the choice.
 
 Every board has `input_boolean.<id_prefix>_spl_calibrated` (off = the offset is an estimate) and

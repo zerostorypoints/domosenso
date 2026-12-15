@@ -20,7 +20,7 @@ from collections import deque
 
 import numpy as np
 
-from .feed import Message, bands_dbfs, levels
+from .feed import FLAG_CHROMA_V2, Message, bands_dbfs, chroma, levels
 
 TYPE = 17
 BODY = 40
@@ -41,6 +41,14 @@ A_WEIGHT = np.array([-50.5, -44.7, -39.4, -34.6, -30.2, -26.2, -22.5, -19.1, -16
                      -4.8, -3.2, -1.9, -0.8, 0.0, 0.6, 1.0, 1.2, 1.3, 1.2, 1.0, 0.5, -0.1, -1.1, -2.5, -4.3,
                      -6.6, -9.3])
 MODES = ("mean_db", "power")
+# SPEC-094: the room check, over the last 10 minutes of music, one sample a second per board
+CHECK_WINDOW_S = 600.0
+CHECK_MIN_S = 300.0              # 5 minutes of samples before a finding
+CHECK_AGREE_BANDS = range(17, 24)   # 1 to 4 kHz: calibrated boards agreed within ±4 dB (SPEC-093)
+CHECK_AGREE_DB = 6.0
+CHECK_FLOOR_BANDS = 26           # bands under 8 kHz (0-25)
+CHECK_FLOOR_MAX = 6              # more bands at its floor: the board hears mostly itself
+CHECK_SOUND_DB = 45.0            # a sample counts while the room is over this, dB(A): music, not silence
 LAEQ_NONE = 0xFFFF
 CREST_FRESH_S = 3.0              # a board's type 4 crest counts this long (type 4 comes once a second)
 
@@ -77,6 +85,9 @@ class _Board:
         self.floor: "np.ndarray | None" = None
         self.floor_s = -math.inf
         self.crest: "tuple[float, float] | None" = None   # (time, crest dB) from type 4
+        self.check: "deque[tuple[float, float, int]]" = deque()   # (time, 1-4 kHz minus room, bands at floor)
+        self.check_s = -math.inf
+        self.chroma_v1 = False           # its last type 1 carried chroma without the v2 flag
 
 
 class Room:
@@ -90,6 +101,7 @@ class Room:
         self.state_dir = state_dir
         self.on_step = on_step                 # called with (spl, floor, now_s) per step sent: the landscape
         self.offsets: "dict[str, np.ndarray]" = {}
+        self.uncalibrated: "dict[str, float]" = {}   # mac -> last frame from a board without offsets
         self.boards: "dict[str, _Board]" = {}
         self.pending: "dict[int, dict]" = {}  # step key -> {"first": now, "clock": bool, "frames": {mac: spl}}
         self.sent_key: "int | None" = None
@@ -100,11 +112,17 @@ class Room:
         self._load()
 
     # -- Home Assistant ------------------------------------------------------------------------
-    def set_offsets(self, mac: str, offset, bands) -> "tuple[bool, str]":
-        """The board's SPL offset and its 31 band offsets (a band without a value counts 0)."""
+    def set_offsets(self, mac: str, offset, bands, calibrated: bool = True) -> "tuple[bool, str]":
+        """The board's SPL offset and its 31 band offsets (a band without a value counts 0). A board
+        whose calibrated flag is off leaves the room (SPEC-094): an estimated offset would move it."""
         mac = str(mac or "").lower()
         if len(mac) != 17 or mac.count(":") != 5:
             return False, "mac must be aa:bb:cc:dd:ee:ff"
+        if not calibrated:
+            if self.offsets.pop(mac, None) is not None:
+                self.boards.pop(mac, None)
+                self._save()
+            return True, "not_calibrated"
         try:
             base = float(offset)
             per = [float(x) if str(x).strip() not in ("", "None", "nan") else 0.0 for x in bands]
@@ -129,11 +147,13 @@ class Room:
             return []
         cal = self.offsets.get(msg.mac)
         if cal is None:
+            self.uncalibrated[msg.mac] = now_s       # SPEC-094: seen, but not in the room
             return []
         db = np.array(bands_dbfs(msg.body), dtype=float)
         spl = np.where(db <= -127.0, np.nan, db + cal)     # 255 on the wire: below -127 dBFS, or none
         b = self.boards.setdefault(msg.mac, _Board())
         b.seen_s = now_s
+        b.chroma_v1 = chroma(msg.body) is not None and not msg.flags & FLAG_CHROMA_V2
         self._learn_floor(b, spl, now_s)
         key = msg.grid if msg.clock else int(now_s // HOP_S)
         out = self._flush(now_s)
@@ -223,7 +243,71 @@ class Room:
         self.updated_s = now_s
         if self.on_step is not None:
             self.on_step(spl, floor, now_s)
+        if laeq is not None and laeq >= CHECK_SOUND_DB:
+            self._sample_check(step["frames"], spl, now_s)
         return [frame]
+
+    # -- SPEC-094: the room check ----------------------------------------------------------------
+    def _sample_check(self, frames: "dict[str, np.ndarray]", spl: np.ndarray, now_s: float) -> None:
+        idx = list(CHECK_AGREE_BANDS)
+        for mac, v in frames.items():
+            b = self.boards.get(mac)
+            if b is None or now_s - b.check_s < 1.0:
+                continue
+            b.check_s = now_s
+            d = v[idx] - spl[idx]
+            d = d[np.isfinite(d)]
+            at_floor = 0
+            if b.floor is not None:
+                low = v[:CHECK_FLOOR_BANDS]
+                at_floor = int(np.sum(np.isfinite(low) & (low <= b.floor[:CHECK_FLOOR_BANDS] + FLOOR_MARGIN_DB)))
+            b.check.append((now_s, float(np.median(d)) if len(d) else math.nan, at_floor))
+            while b.check and now_s - b.check[0][0] > CHECK_WINDOW_S:
+                b.check.popleft()
+
+    def check(self, now_s: float, contrast: "dict | None" = None) -> dict:
+        """The room check (SPEC-094): per board its agreement with the room in 1-4 kHz, the bands under
+        8 kHz at its own floor and its onset contrast (the tempo module's, reported, not judged: the
+        threshold is not measured yet); findings per board and for the room; state none | one_board |
+        listening | check | ok."""
+        contrast = contrast or {}
+        live = {m: b for m, b in self.boards.items() if now_s - b.seen_s <= STALE_S}
+        boards, findings = [], []
+        listening = False
+        for mac, b in sorted(live.items()):
+            rows = [r for r in b.check if now_s - r[0] <= CHECK_WINDOW_S]
+            enough = len(rows) >= CHECK_MIN_S          # one sample a second
+            diff = [r[1] for r in rows if math.isfinite(r[1])]
+            agree = round(float(np.median(diff)), 1) if diff else None
+            floor_bands = int(np.median([r[2] for r in rows])) if rows else None
+            own = []
+            if enough and agree is not None and abs(agree) > CHECK_AGREE_DB:
+                own.append("calibration")
+            if enough and floor_bands is not None and floor_bands > CHECK_FLOOR_MAX:
+                own.append("own_noise")
+            if b.chroma_v1:
+                own.append("old_firmware")
+            listening |= not enough
+            c = contrast.get(mac)
+            boards.append({"mac": mac, "agree_db": agree, "floor_bands": floor_bands,
+                           "onset_contrast": None if c is None else round(float(c), 3),
+                           "minutes": round(len(rows) / 60, 1), "findings": own})
+            findings += [{"board": mac, "finding": f} for f in own]
+        for mac, t in sorted(self.uncalibrated.items()):
+            if now_s - t <= STALE_S and mac not in self.offsets:
+                findings.append({"board": mac, "finding": "not_calibrated"})
+        if not live:
+            state = "none"
+        elif findings:
+            state = "check"
+        elif len(live) == 1:
+            state = "one_board"
+        elif listening:
+            state = "listening"
+        else:
+            state = "ok"
+        return {"state": state, "boards": boards, "findings": findings, "calibrated": len(live),
+                "needed_minutes": round(CHECK_MIN_S / 60)}
 
     def results(self, now_s: float) -> dict:
         live = self.updated_s is not None and now_s - self.updated_s <= STALE_S
