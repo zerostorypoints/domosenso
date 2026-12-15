@@ -72,21 +72,36 @@ def bass_chroma(db: np.ndarray, excess: "np.ndarray | None" = None) -> "np.ndarr
     return _shares(out)
 
 
+def _board_map_bias(tilt: float = -0.5) -> np.ndarray:
+    """How much each class weighs in the board's chroma map (audio_spectrum/chroma.h: bins 18-426 of a
+    4096-point FFT at 48 kHz, a triangular weight in cents, half under 400 Hz), for a spectrum whose
+    magnitude falls as f^tilt (music is roughly pink). The map ends at 5 kHz, in the middle of the top
+    octave, so C to D# and A# to B hold more bins than E to G (D 1.2x, E 0.8x): measured live
+    2026-12-15, where that pattern read as B minor whatever played. Mean 1."""
+    w = np.zeros(12)
+    for k in range(18, 427):
+        f = k * 48000.0 / 4096.0
+        m = 69.0 + 12.0 * np.log2(f / 440.0)
+        n = int(round(m))
+        wt = max(0.0, 1.0 - abs(m - n) * 100.0 / 50.0) * (0.5 if f < 400.0 else 1.0)
+        w[n % 12] += wt * f ** tilt
+    return w / w.mean()
+
+
+BOARD_MAP_BIAS = _board_map_bias()
+
+
 def combine(board: "np.ndarray | None", bass_: "np.ndarray | None") -> "np.ndarray | None":
     """The board's classes plus the bass at half weight, as shares; the board's alone without
     bass. None without the board's: the bass alone (under 250 Hz) is no harmony."""
     if board is None:
         return None
-    b = _shares(np.asarray(board, dtype=float))
+    b = _shares(np.asarray(board, dtype=float) / BOARD_MAP_BIAS)
     if b is None:
         return None
-    # The board sums every bin from 200 Hz to 5 kHz, and a semitone at 4 kHz spans 20 bins against one
-    # at 300 Hz: broadband sound (cymbals, noise, the room) adds nearly the same to every class, so a
-    # live frame reads 1/12 ± 20 % (measured 2026-12-15 on all four boards). Taking that common floor
-    # away (each class minus the mean, never under 0) leaves the notes.
-    b = _shares(np.clip(b - b.mean(), 0.0, None))
-    if b is None:
-        return None
+    # No floor is taken away: with the map's bias divided out, what is left of the live frames is the
+    # music's true contrast (a few % on 2026-12-15); stretching it found keys in noise. key_of's
+    # flatness rule then says "unclear", which is the truth until the board sends sharper chroma.
     if bass_ is not None:
         b = b + BASS_WEIGHT * bass_
     return _shares(b)

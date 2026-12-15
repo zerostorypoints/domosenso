@@ -156,15 +156,28 @@ def test_names():
     assert harmony.CHANGE_PENALTY > 0
 
 
-def test_a_flat_live_frame_still_gives_the_key():
-    """2026-12-15, live: the boards' chroma reads 1/12 ± 20 % under broadband sound. A D-major scale
-    buried under a floor four times its size is still found once the floor is taken away."""
+def test_a_clear_scale_through_the_boards_map_is_found_and_a_weak_one_is_not():
+    """With the map's bias divided out, a D-major scale the board sends is D major; the same scale at a
+    few % over a broadband floor (the live level on 2026-12-15) stays unclear rather than guessed."""
     from live_analysis import harmony as h
     scale = np.zeros(12)
     for pc, w in ((2, 1.0), (4, 0.6), (6, 0.8), (7, 0.6), (9, 0.9), (11, 0.6), (1, 0.6)):
         scale[pc] = w
-    floored = scale / scale.sum() + 4.0 / 12
-    total = sum(h.combine(floored, None) for _ in range(20))
+    strong = (scale / scale.sum() + 0.5 / 12) * h.BOARD_MAP_BIAS
+    k = h.key_of(sum(h.combine(strong, None) for _ in range(20)))
+    assert k["clear"] and k["tonic"] == 2 and k["mode"] == "major"
+    weak = (0.05 * scale / scale.sum() + 1.0 / 12) * h.BOARD_MAP_BIAS
+    k = h.key_of(sum(h.combine(weak, None) for _ in range(20)))
+    assert not k["clear"]
+
+
+def test_the_board_maps_own_bias_is_no_key():
+    """2026-12-15, live: noise through the board's chroma map has D high and E-G low, which read as
+    B minor for every record. With the map's bias divided out, noise says nothing."""
+    from live_analysis import harmony as h
+    noise = h.BOARD_MAP_BIAS * 1.0          # what pink noise sends
+    rng = np.random.default_rng(3)
+    total = sum(h.combine(noise * (1 + 0.03 * rng.standard_normal(12)), None) for _ in range(200))
     k = h.key_of(total)
-    assert k["clear"] and k["tonic"] in (2, 11) and (k["mode"] == "major") == (k["tonic"] == 2)
-    assert h.combine(np.ones(12), None) is None, "a perfectly flat frame says nothing"
+    assert k is None or not k["clear"]
+    assert 1.15 < h.BOARD_MAP_BIAS[2] < 1.3 and 0.75 < h.BOARD_MAP_BIAS[4] < 0.85

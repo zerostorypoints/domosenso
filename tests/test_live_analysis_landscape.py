@@ -184,14 +184,15 @@ def test_older_board_gives_no_chroma():
 def test_column_chroma_and_key():
     land, clock, _ = make()
     c_major = triad(0, False) * 2 + triad(5, False) + triad(7, False)
-    play(land, clock, 60.0, chroma=lambda t: c_major)
+    from live_analysis.harmony import BOARD_MAP_BIAS, combine
+    sent = c_major * BOARD_MAP_BIAS                          # as the board's map sends it
+    play(land, clock, 60.0, chroma=lambda t: sent)
     r = land.results(0)
     got = chroma_from_chars(r["chroma"])
     assert len(got) == r["columns"]
-    share = c_major / c_major.sum()
-    share = np.clip(share - share.mean(), 0, None)      # the common floor taken away (harmony.combine)
-    share = share / share.sum()
-    assert np.all(np.abs(got[-1] - np.minimum(share, 0.5)) <= 0.5 / 126 + 0.005)
+    wire = np.array([min(254, round(v * 254 * 4)) for v in sent / sent.sum()]) / 1016.0
+    want = combine(wire, None)
+    assert np.all(np.abs(got[-1] - np.minimum(want, 0.5)) <= 0.5 / 126 + 0.005)
     assert r["key"][-1] == 0 and r["chord"][-1] == 0
 
 

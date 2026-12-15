@@ -481,13 +481,21 @@ Written with the analysis half (`components/live-sound/host/live_analysis/landsc
   Home Assistant's package merge joins lists, as audio-sensor's, media-screen's and ramka's excludes
   already rely on. No instance step.
 
-## Amendment 2026-12-15: the board's chroma floor
+## Amendment 2026-12-15: the board's chroma map bias
 
-Live, after the boards were flashed, `harmony` read `ok` but no column had a key: on all four boards
-each pitch class read 1/12 ± 20 % (std/mean of a frame about 0.2). The pattern was the same across
-boards, so the music is in it, under a common floor. The board sums every bin from 200 Hz to 5 kHz,
-and a semitone at 4 kHz spans 20 bins against one at 300 Hz, so broadband sound adds nearly the same
-to every class. The analysis now takes the floor away per frame (each class minus the frame's mean,
-never under 0) before combining with the bass. On the captured live mean the key goes from unclear
-(confidence 0.07) to clear (0.26). The firmware is unchanged; a per-semitone mean on the board would
-reduce the floor at the source, and is the next step if the key stays weak.
+Live, after the boards were flashed, every class read 1/12 ± 20 %, with the same pattern on all four
+boards: D high, E to G low. That pattern is the board's map, not the music. The map ends at 5 kHz in
+the middle of the top octave, where a semitone holds about 20 bins, so C to D# and A# to B hold more
+bins than E to G: for pink noise D weighs 1.2× and E 0.8×.
+
+- A first fix took the frame's mean away from every class. It turned the bias into a steady
+  "B minor" whatever played, so it is withdrawn.
+- The analysis now divides the board's classes by the map's own weight (`harmony.BOARD_MAP_BIAS`,
+  computed from the same bins and weights, for a pink spectrum).
+- What is left of the live frames is the music's true contrast, only ±5–10 %. `key_of`'s flatness
+  rule then says "unclear", which is honest.
+- **Next step, firmware:** sharper chroma at the source, so the music stands out of the broadband
+  floor:
+  - each semitone takes its strongest bin, not the sum of all its bins;
+  - over whole octaves (C3–B7, 131 Hz–3.95 kHz);
+  - with log compression, the usual chroma practice.
