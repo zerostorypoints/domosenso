@@ -577,3 +577,57 @@ over the picture said E minor.
   of "—", which read as broken. Unclear reads "tonacja niejasna" alone.
 - **Not changed:** the Evening view's fingerprints keep their own key, computed in Jinja from the
   summed chroma (Part B).
+
+## Amendment 2026-12-15: the Evening fingerprints' key, and the Evening as a mosaic (draft)
+
+Status: the key change is built; **the mosaic is a draft, waiting for the owner's choice of sketch.**
+
+**Key (built, owner's go-ahead).** The fingerprint's key follows the rule of the amendment above: the
+local key over the most music columns, a tie to the first. It is stored as `{tonic, mode, columns}`.
+`harmony.key_of` over the summed chroma is used only when no column has a local key, and is stored
+with `confidence` as before. The Evening colours accept either form. Live on 2026-12-15, 16 of 25
+fingerprinted tracks had no key under the summed rule.
+
+**Is each track's landscape kept in the background?**
+- **Yes, as a fingerprint.** The NUC computes the landscape all the time, whatever the screen
+  shows, but keeps only 15 minutes (`RING_S` 900).
+- **What survives the evening:** what Home Assistant's `sensor.<prefix>_evening` copies at each
+  track's close (§7). That is 16 time slices × 8 band rows of the track's music columns, 128 bytes,
+  plus the key.
+- The mosaic needs no new analysis and no new storage: each tile is that fingerprint. A track
+  longer than 15 minutes keeps only its last 15 (the ring).
+- **Not stored, and the limits that stop it:** finer pictures, local key changes within a track,
+  and titles. The sensor caps the evening at 60 tracks, and live its attributes are 11.9 KB with 60
+  tracks, against the recorder's 16 KB limit. A 24×12 print, or a title per row, does not fit in
+  this sensor. It would need its own store, which is out of scope.
+
+**The owner's picture.** The evening as a mosaic of its tracks, each tile that track's own landscape
+(time × bands, coloured by its key), in place of the bands on a time axis.
+
+Sketches were drawn on real fingerprints and keys from the evening of 2026-12-15 (26 tracks,
+anonymous). They are not kept in the catalog: its screenshots come from the fictional demo when the
+view is built. In all three the slot is the picture slot of Track landscape (x 936–1840, y 60–660,
+904 × 600), the left column keeps the evening's time and track count, and the playing track is the
+last tile, outlined in the ink.
+- **A, equal tiles:** every track one 2:1 tile, oldest top left, reading like text. 26 tracks:
+  5 × 6 tiles of 174 × 87 px, 8 px apart.
+- **B, tiles as long as they played:** rows of equal height, each tile as wide as its minutes, the
+  rows justified. Shows long and short tracks, but adding a track reflows the rows. One untitled
+  54 min input had to be held to 12 min, or it would take a row alone.
+- **C, a long evening, A at 60 tiles** (the sensor's cap; fingerprints repeated to fill it):
+  8 × 8 of 106 × 53 px. A cell is then 6–7 px, still readable from the sofa (inference).
+
+**Proposal (A):**
+- **Order:** oldest first, left to right, top to bottom.
+- **Tile size in fixed steps, so nothing moves until a step fills:** 4 × 3 tiles of 220 × 110
+  (up to 12 tracks), 5 × 6 of 174 × 87 (30), 6 × 7 of 144 × 72 (42), 8 × 8 of 106 × 53 (60).
+- **A tile without a fingerprint** (under 30 s of music, or the landscape was off) is a dark empty
+  tile, not removed, so the count matches.
+- **No title or time on a tile:** none is stored, and small text breaks the screen's few-texts rule.
+- **Long evenings:** past 60 tracks the oldest drop off, as the sensor already does. The left column
+  should then read the evening's total, not the 60 kept. That means two small attributes in the
+  evening sensor (`total_minutes`, `total_tracks`).
+- **Open for the owner:**
+  - B instead of A;
+  - the evening's most frequent key as a third line on the left ("najczęściej a-moll");
+  - whether the 2:1 tile should follow the landscape's aspect (904:600) instead.
