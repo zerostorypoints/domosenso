@@ -1045,6 +1045,9 @@ test("rhythm: chosen, it shows while music plays and the tracker was locked with
   el._views.rhythm.watch.at = performance.now() - 10001;
   el._refresh();
   assert.deepEqual(shown(el), ["rhythm"]);
+  assert.equal(q(el, ".rhythm .why").textContent, "", "SPEC-089 A15: held 3 s before it is said");
+  el._whyHold.rhythm.since -= 3000;
+  el._refresh();
   assert.equal(q(el, ".rhythm .why").textContent, "Too quiet to hear the beat");
   el.remove();
 });
@@ -1579,4 +1582,20 @@ test("a view that throws in its frame does not stop the loop", () => {
     asked.shift()(32);
     assert.equal(calls, 2);
   } finally { globalThis.requestAnimationFrame = raf; console.error = quiet; el._loop = false; }
+});
+
+test("SPEC-089 A15: a live view that was filled says why only after the reason held 3 s; filled again, at once", () => {
+  const el = document.createElement("media-screen-deck");
+  assert.equal(el._heldWhy("spectrum", "no_feed", 0), "no_feed", "never filled yet: at once");
+  assert.equal(el._heldWhy("spectrum", null, 100), null);
+  assert.equal(el._heldWhy("spectrum", "no_feed", 200), null, "a moment's gap: nothing flashes");
+  assert.equal(el._heldWhy("spectrum", null, 400), null, "the frames are back");
+  assert.equal(el._heldWhy("spectrum", "no_feed", 500), null);
+  assert.equal(el._heldWhy("spectrum", "no_feed", 3400), null, "under 3 s");
+  assert.equal(el._heldWhy("spectrum", "no_feed", 3500), "no_feed", "held 3 s: said");
+  assert.equal(el._heldWhy("spectrum", "nothing_playing", 3600), "nothing_playing", "then any reason at once");
+  assert.equal(el._heldWhy("key_spectrum", null, 0), null);
+  assert.equal(el._heldWhy("key_spectrum", "no_feed", 10), null, "each view on its own");
+  assert.equal(el._heldWhy("lyrics", null, 0), null);
+  assert.equal(el._heldWhy("lyrics", "nothing_playing", 10), "nothing_playing", "views without a live feed: as before");
 });

@@ -1404,6 +1404,22 @@ test("key spectrum A14: its own view on Spectrum's slots with the key curve; the
   assert.equal(view.el.getAttribute("aria-label"), "card.views.key_spectrum.name");
 });
 
+test("key spectrum A15: the level in the wheel's hole, the key now in the level's slot, a wider time axis", () => {
+  const { view } = curveView({}, { sensor: { key: (i) => (i < 15 ? 14 : 7) }, View: KeySpectrumView });
+  view.deck._liveChoice = () => ({ source: "room", room: { grid: 3, ageMs: 0, bands: new Float32Array(31).fill(60), floor: Array(31).fill(false), laeq: 63.6 } });
+  view.frame(0, 1000);
+  assert.equal(view.el.querySelector(".ringdb .v").textContent, "64");
+  assert.equal(view.el.querySelector(".ringdb small").textContent, "dB");
+  const kn = view.el.querySelector(".tempo .kname");
+  assert.equal(kn.textContent, "card.views.track_landscape.major", "the key's name (the test's translator gives the key)");
+  assert.ok(kn.style.color, "in the key's colour");
+  assert.equal(view.axisW, 880);
+  assert.equal(new SpectrumView(spectrumDeck({ value: RHYTHMS.locked }, new Map())).el.querySelector(".ringdb, .kname"), null, "Spectrum keeps its layout");
+  const unclear = curveView({}, { View: KeySpectrumView }).view;
+  unclear.frame(0, 1000);
+  assert.equal(unclear.el.querySelector(".kname").textContent, "—", "an unclear key: a dash");
+});
+
 test("key spectrum A14: an unclear key keeps Rhythm's band colours on the wheel", () => {
   const { view } = curveView({}, { View: KeySpectrumView });
   view.frame(0, 1000);

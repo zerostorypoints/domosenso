@@ -56,6 +56,8 @@ import pl from "../translations/pl.json" with { type: "json" };
 
 const t = createT({ en, de, pl });
 const nextFrame = (cb) => (globalThis.requestAnimationFrame ? globalThis.requestAnimationFrame(cb) : setTimeout(() => cb(performance.now()), 33));
+const WHY_HOLD_MS = 3000;
+const LIVE_WHY = new Set(["rhythm", "spectrum", "key_spectrum"]);
 const VIEW_OPTIONS = { "Now playing": "now_playing", Lyrics: "lyrics", Room: "room", Sound: "sound", Rhythm: "rhythm", Spectrum: "spectrum", "Track landscape": "track_landscape", "Key spectrum": "key_spectrum", "Boomy notes": "boomy", "Room curve": "room_curve", Mood: "mood", Listening: "listening", Evening: "evening", Genres: "genres", "Sound map": "sound_map", Vinyl: "vinyl" };
 // SPEC-067 Amendment 2: the Sound map's helpers' options (English, the helpers' values) to the floor
 // plan's map ids and octaves in Hz.
@@ -550,6 +552,19 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     this._refresh();
   }
 
+  // SPEC-089 Amendment 15 (the owner: a text kept flashing on the live views): a live view that was filled
+  // shows its empty reason only once the reason has held WHY_HOLD_MS (a late frame, a feed status that
+  // flips for a moment); filled again, the reason goes at once. A view not yet filled says why at once.
+  _heldWhy(id, why, now) {
+    if (!LIVE_WHY.has(id)) return why;
+    const h = (this._whyHold ??= {})[id] ??= { filled: false, since: null };
+    if (!why) { h.filled = true; h.since = null; return why; }
+    if (!h.filled) return why;
+    h.since ??= now;
+    if (now - h.since >= WHY_HOLD_MS) { h.filled = false; return why; }
+    return null;
+  }
+
   // SPEC-092: the landscape sensor parsed once per state object, cut at the playing track's start; the
   // view's state (its empty reason, rotation) worked out again each second, since it moves with time.
   _landscape(player = this._track().player) {
@@ -827,7 +842,7 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     for (const [id, v] of Object.entries(this._views)) {
       v.el.classList.toggle("on", id === this._current);
       // SPEC-085 Amendment 1: an offered view without data shows why, in its own frame
-      const why = emptyReason(id, this._ctx);
+      const why = this._heldWhy(id, emptyReason(id, this._ctx), Date.now());
       v.empty(why ? this._t(`card.views.empty.${why}`, this._ctx.whyVars) : "");
     }
     if (this._current === "sound_map" && Date.now() - this._rowsAt > 300000) { this._rowsAt = Date.now(); this._loadFigures(); }

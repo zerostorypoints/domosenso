@@ -267,6 +267,18 @@ export function viewStyle(g) {
 .spectrum .tprog.nodur .tbar { visibility: hidden; }
 .spectrum .tprog .ttimes { display: flex; justify-content: space-between; margin-top: ${s(10)}px; font-size: ${s(30)}px; line-height: ${s(34)}px; color: var(--ink3); }
 .spectrum .tprog .t0 { color: var(--ink2); }
+/* Key spectrum (SPEC-089 Amendment 15): the level in the wheel's hole, the key now in the level's slot; the
+   wheel further right, the curve and its progress bar wider */
+.key_spectrum .tempo .spl { display: none; }
+.key_spectrum .kname { width: ${s(410)}px; overflow: hidden; text-overflow: ellipsis; font-size: ${s(84)}px; line-height: ${s(104)}px; font-weight: 500; color: var(--ink); white-space: nowrap; letter-spacing: -0.01em; }
+.key_spectrum.curve-top.rhythm .bpm { left: ${s(520)}px; }
+.key_spectrum .ringdb { position: absolute; left: ${s(1200 + 280 - 110)}px; top: ${s(80 + 280 - 62)}px; width: ${s(220)}px; text-align: center; color: var(--ink); }
+.key_spectrum .ringdb .v { display: block; font-size: ${s(96)}px; line-height: ${s(96)}px; font-weight: 500; letter-spacing: -0.03em; }
+.key_spectrum .ringdb small { display: block; font-size: ${s(30)}px; line-height: ${s(30)}px; color: var(--ink3); }
+.key_spectrum.rhythm .wheel { left: ${s(1200)}px; }
+.key_spectrum.curve .tcurve { width: ${s(880 + 60)}px; }
+.key_spectrum .tprog { width: ${s(880)}px; }
+.key_spectrum.curve-top .tline { width: ${s(960)}px; }
 .spectrum.curve-line .tline { top: ${s(64)}px; }
 .spectrum.curve-line.art .tline { left: ${s(220)}px; width: ${s(680)}px; }
 .spectrum.curve-line .cover { position: absolute; left: ${s(96)}px; top: ${s(40)}px; width: ${s(100)}px; height: ${s(100)}px; object-fit: cover; border-radius: ${s(6)}px; }
@@ -1156,7 +1168,7 @@ export class SpectrumView extends RhythmView {
   }
   _drawCurve() {
     const cv = this.$(".tcurve"); if (!cv) return;
-    const s = this.s, W = this.curve === "bands" ? s(920) : s(820), H = this.curve === "line" ? s(500) : s(250);
+    const s = this.s, cw = s(this.axisW ?? 760), W = this.curve === "bands" ? cw + s(160) : cw + s(60), H = this.curve === "line" ? s(500) : s(250);
     if (cv.width !== W) cv.width = W; if (cv.height !== H) cv.height = H;
     const m = this.curveModel();
     // Amendment 10: with the level on top the times sit under the progress bar, not on the curve
@@ -1172,7 +1184,7 @@ export class SpectrumView extends RhythmView {
     if (!m) return;
     const cs = getComputedStyle(this.el), col = (v) => cs.getPropertyValue(v).trim() || "#ccc";
     const font = cs.fontFamily || "sans-serif";
-    const cw = s(760), top = this.curve === "line" ? s(70) : s(12), ch = this.curve === "line" ? s(330) : s(226), foot = top + ch;
+    const top = this.curve === "line" ? s(70) : s(12), ch = this.curve === "line" ? s(330) : s(226), foot = top + ch;
     const ax = timeAxis({ startMs: m.startMs, durationS: m.durationS, nowMs: m.nowMs, x0: 0, width: cw });
     const px = Math.max(0, Math.min(cw, ax.x(m.nowMs)));
     const accent = this.orange ?? col("--tint"), bands = this.bands ?? ["#c8560a", "#23864a", "#2a64b0"];
@@ -1540,8 +1552,30 @@ export class SpectrumView extends RhythmView {
 /** Key spectrum (SPEC-089 Amendment 14): Spectrum and Track landscape in one view, as its own view: Spectrum's
  * left column and wheel, the key curve in the curve slot (the key strip, the chords, Track landscape's
  * mosaic with a live edge at the present line) and the wheel and the accent in the key now's colours. */
+const KEY_AXIS_W = 880;   // Amendment 15: B, "not quite so wide" (the wheel at x 1200 in the CSS)
 export class KeySpectrumView extends SpectrumView {
-  constructor(deck) { super(deck, "key_spectrum", { curve: "key" }); }
+  constructor(deck) {
+    super(deck, "key_spectrum", { curve: "key" });
+    // Amendment 15: the level in the wheel's hole, the key now in the level's slot (in its colour); the wheel
+    // further right and the curve's time axis wider (880 px)
+    const k = document.createElement("div"); k.className = "kname"; this.$(".tempo").prepend(k);
+    const r = document.createElement("div"); r.className = "ringdb live"; r.innerHTML = `<span class="v">—</span><small>dB</small>`; this.el.append(r);
+    this.axisW = KEY_AXIS_W;
+  }
+  _draw(...args) {
+    super._draw(...args);
+    const k = this._keyNow(), kn = this.$(".kname");
+    let name = "—";
+    if (clearKey(k)) {
+      const names = this.t(`card.views.track_landscape.tonic.${k.mode}`).split(" ");
+      name = this.t(`card.views.track_landscape.${k.mode}`, { tonic: names[k.tonic] ?? "?" });
+    }
+    if (kn.textContent !== name) kn.textContent = name;
+    const kc = clearKey(k) ? keyColour(k) : "";
+    if (kn.style.color !== kc) kn.style.color = kc;
+    const db = this.drawn?.db, text = db === null || db === undefined ? "—" : String(Math.round(db));
+    const v = this.$(".ringdb .v"); if (v.textContent !== text) v.textContent = text;
+  }
 }
 
 /** "#rrggbb" to [r, g, b]. */

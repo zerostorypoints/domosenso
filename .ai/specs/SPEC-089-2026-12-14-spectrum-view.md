@@ -587,3 +587,32 @@ taken out; the edge's time constant, one take per frame, staleness and a source 
 view's classes and name; the wheel and the accent from the key now (not the track's); an unclear key
 keeps Rhythm's colours; the edge fed from the room, from a board without the room, and not in
 Spectrum; Spectrum's curve and colours unchanged.
+
+## Amendment 15 (2026-12-15): Key spectrum's level in the wheel, the key in its slot; a wider curve; no flashing reasons
+
+**Status:** the owner chose **B** of two sketches, "but not quite so wide" (A: the level in the wheel and the
+key in its slot; B: the same with the wheel at the right margin and a 1000 px time axis).
+
+The owner: "move dB into the middle of the wheel, and let dB's current place show the key now. Maybe move
+the wheel a little to the right and widen the left side. A text keeps flashing on this view, something
+like the music being too quiet to find the BPM."
+
+![A15: Key spectrum](SPEC-089-assets/a15-key-spectrum.png)
+
+- **Key spectrum only** (Spectrum and Track landscape unchanged):
+  - **The level** (the room's LAeq, as Spectrum's number) is drawn in the wheel's hole: 96 px with "dB"
+    small under it.
+  - **The key now** (the strip's right end) takes the level's slot under the title: 84 px, in the key's
+    colour, at most 410 px with "…". An unclear key shows a dash. The tempo moves to x 520 on the same
+    row.
+  - **The wheel** moves to x 1200 (was 1032).
+  - **The curve's time axis** is 880 px (was 760), and its progress bar is as wide.
+- **No flashing reasons** (Rhythm, Spectrum, Key spectrum). The text could not be read on the kiosk.
+  By inference from the code, it was an empty-state reason flipping for a moment: a late frame or the
+  feed's status. Once a live view has been filled, its empty reason shows only after it has held for
+  3 s; when the view is filled again, the reason goes at once. A view that has not yet been filled
+  says why at once. The other views are as before.
+
+Tests: the level in the wheel, the key's name and colour, a dash for an unclear key, the 880 px axis,
+Spectrum without these; the 3 s hold, filled again at once, per view, not for views without the feed;
+Rhythm's reason after 3 s.
