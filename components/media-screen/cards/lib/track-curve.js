@@ -66,5 +66,23 @@ export function bandLanes(L, cols) {
     const lo = percentile(v, 0.05), hi = percentile(v, 0.98);
     return { lo, hi: Math.max(hi, lo + 3) };   // a flat lane stays flat, not blown up to full height
   });
-  return { cols: cols.map((i, j) => ({ t0: L.ends[i] - L.columnS * 1000, t1: L.ends[i], lv: smooth[j] })), range };
+  // SPEC-089 Amendment 13: the bass lane's bars take the unsmoothed level on its own scale: a bar per 4 s
+  // column shows each column, the 12 s smoothing would blur the steps the bars are there to show
+  const rawRange = [0, 1, 2].map((g) => {
+    const v = raw.map((c) => c[g]).filter((x) => x !== null);
+    if (!v.length) return null;
+    const lo = percentile(v, 0.05), hi = percentile(v, 0.98);
+    return { lo, hi: Math.max(hi, lo + 3) };
+  });
+  return { cols: cols.map((i, j) => ({ t0: L.ends[i] - L.columnS * 1000, t1: L.ends[i], lv: smooth[j], raw: raw[j] })), range, rawRange };
+}
+
+/** SPEC-089 Amendment 13: a lane drawn as bars, one per 4 s column: [{t0, t1, n 0-1}] for group g from
+ * bandLanes' result, n the column's unsmoothed level on the group's own raw scale; columns outside music
+ * are left out (a gap, as the lines break there). */
+export function laneBars(lanes, g) {
+  const r = lanes?.rawRange?.[g];
+  if (!r) return [];
+  return lanes.cols.filter((c) => c.raw[g] !== null)
+    .map((c) => ({ t0: c.t0, t1: c.t1, n: Math.max(0, Math.min(1, (c.raw[g] - r.lo) / (r.hi - r.lo))) }));
 }

@@ -1362,6 +1362,15 @@ test("spectrum A9: three lanes by default; bars (A8) and line (B) stay options",
   assert.ok(!curveView({ spectrum_curve: "line" }).view.el.classList.contains("curve-top"));
 });
 
+test("spectrum A13: the lanes carry each column's raw level and its own scale for the bass bars", () => {
+  const { view, now } = curveView();
+  const m = view.curveModel(now);
+  assert.equal(m.lanes.cols[0].raw.length, 3);
+  assert.ok(m.lanes.rawRange[0] && m.lanes.rawRange[0].hi > m.lanes.rawRange[0].lo);
+  view.frame(0, 1000);
+  assert.deepEqual(view.drawn.curve, { bars: 10, reason: null }, "the slots and the model are unchanged");
+});
+
 test("spectrum A10: its own progress bar under the curve, times there, not on the curve", () => {
   const { view, now } = curveView();
   view.frame(0, 1000);

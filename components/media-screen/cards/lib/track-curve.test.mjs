@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseLandscape, landscapeState } from "./landscape.js";
-import { bandLanes, curveBars, dominantGroup, CURVE_SPAN_DB } from "./track-curve.js";
+import { bandLanes, curveBars, dominantGroup, laneBars, CURVE_SPAN_DB } from "./track-curve.js";
 import { landscapeSensor, playerAt, BANDS_HZ } from "../testing/landscape-fixture.mjs";
 
 const UNTIL = Date.UTC(2026, 11, 15, 20, 4, 0);
@@ -62,4 +62,20 @@ test("lanes: nothing outside music, nothing without columns", () => {
   const L = parseLandscape(landscapeSensor({ n: 2, until: UNTIL, music: (i) => (i ? 0 : 1) }));
   const { cols } = bandLanes(L, [0, 1]);
   assert.deepEqual(cols[1].lv, [null, null, null]);
+});
+
+test("A13: the bass lane's bars: one per column, unsmoothed, on the lane's own scale, none outside music", () => {
+  // the bass steady, then gone for one column (a breakdown), then back 10 dB louder (a drop)
+  const bass = [-30, -30, -30, -60, -20, -20, -30, -30];
+  const L = parseLandscape(landscapeSensor({ n: 8, until: UNTIL, music: (i) => (i === 7 ? 0 : 1),
+    cell: (i, b) => (bassBand(b) ? bass[i] : -50) }));
+  const lanes = bandLanes(L, [0, 1, 2, 3, 4, 5, 6, 7]);
+  const bars = laneBars(lanes, 0);
+  assert.equal(bars.length, 7, "the column outside music is a gap");
+  assert.equal(bars[0].t1 - bars[0].t0, 4000);
+  assert.ok(bars[3].n < 0.05, "the breakdown sinks to the foot");
+  assert.ok(bars[4].n > 0.95, "the drop fills the lane");
+  assert.ok(bars[2].n > bars[3].n + 0.5, "unsmoothed: the column before the breakdown keeps its level");
+  assert.ok(lanes.cols[2].lv[0] < bass[2], "while the smoothed line would have pulled it down");
+  assert.deepEqual(laneBars(bandLanes(null, [0]), 0), []);
 });
