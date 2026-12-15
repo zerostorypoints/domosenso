@@ -1,9 +1,20 @@
 ---
 name: check
-description: Run every check of the Domosenso catalog (tools/check-all.sh) and report pass or fail per step with the cause. Use before a commit, after changing a component, a tool, a schema, AGENTS.md or a skill, and whenever asked whether the repository is green.
+description: Select Domosenso checks for the current diff and explain the scope, results and any failures. Use before a commit, after changing a component, a tool, a schema, AGENTS.md or a skill, and whenever asked whether the repository is green.
 ---
 
 # check
+
+Before committing, follow [Choosing checks](../../../docs/CHECKS.md) from the task worktree.
+Fetch origin/main. Preview with `python3 tools/ci_scope.py --plan` and run
+`python3 tools/ci_scope.py`. Repeat after edits. Use `python3 tools/ci_scope.py --full` for an uncertain
+base, wider impact or a request to check the entire repository. Use the full catalog command
+below for release verification.
+Never narrow a failed run to obtain a pass. Preserve staging and demo requirements.
+Report the selected scope, omitted checks and extra evidence. A partial result can satisfy
+the selected PR checks. It cannot establish full catalog health or certify a release.
+
+## Full diagnostics
 
 Run from the repository root. It needs `uv`, node 22 or newer (`npm install` once) and Docker; it
 flashes nothing and talks to no Home Assistant instance. A full run takes a few minutes (each

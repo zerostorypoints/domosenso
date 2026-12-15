@@ -18,7 +18,7 @@ checks through forks. A home adopts a released version separately, through its o
    contributors push upstream; external contributors push to their fork. Examples:
    `codex/53-weather-reconnect`, `claude/53-weather-reconnect`, `fix/53-weather-reconnect`.
 4. **Implement and prove.** Write the failing regression first. Keep the change within its approved
-   scope. Run relevant tests during development and the full gate before committing. Record actual
+   scope. Run relevant tests during development and [the selected checks](CHECKS.md) before committing. Record actual
    staging behaviour for changes to automations or dashboards when relevant, including first
    install and restart. Select demo conservatively using the `run-demo` policy in `AGENTS.md`;
    record the decision and reason even when skipping.
@@ -52,7 +52,7 @@ the plan's **coordinator**:
   feature branch**, never into `main`.
 - The coordinator may do tasks itself, but its first job is checking: before merging a sub-session's
   pull request it reads the diff against the plan and the spec (scope, the files named, the
-  interfaces promised, tests and `tools/check-all.sh` green) and sends back what does not match.
+  interfaces promised, tests and [selected checks](CHECKS.md) green) and sends back what does not match.
   It merges into the feature branch in the order the plan gives and keeps the branch green.
 - When the plan is done, the coordinator opens one pull request from the feature branch into
   `main` for the human, with a summary per task.
@@ -173,7 +173,9 @@ on stale remote information.
 `--skip-checks` now means **skip local execution using verified GitHub CI**, not bypass checks.
 It reads the required checks and their GitHub App IDs from main protection (the Release workflow,
 whose token cannot read it, names them with `--required-check NAME=APP_ID`) and requires the latest
-run of each on the exact release commit to have completed successfully. If live protection
+run of each and a successful Actions check named `full-catalog-<git-tree-id>`. Evidence must
+come from the release commit or the merged PR head with the identical tree. Only the
+[full scope](CHECKS.md) issues that check. If live protection
 requires `demo`, explicitly dispatch it on that main revision before reusing CI release evidence;
 a PR merge-ref result is not evidence for a different release commit. Missing, pending, stale,
 failed or unbound check evidence refuses the release. A local-only repo must run its full local
@@ -184,7 +186,7 @@ gate. HEAD and cleanliness are checked again before the explicit verified commit
 1. The release owner opens the version-bump PR (semantic version and upgrade notes). Its review and
    merge are the authorisation to publish the tag.
 2. The `Release` workflow (SPEC-027) runs after "Framework website" passes on the merged commit:
-   `tools/release.py <component>` with its full local gate, one push of the immutable tag per
+   `tools/release.py <component>` with full CI evidence or its full local gate, one push of the immutable tag per
    component, then `tools/publish_release.py` for every tag of the run and one `website: publish …`
    pull request whose texts an agent or a maintainer finishes (skill `domosenso-website-audit`). If it fails, its run says why;
    `uv run tools/release.py <component>` by hand follows the same checks. Develop unreleased code

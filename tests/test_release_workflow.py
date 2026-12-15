@@ -106,3 +106,12 @@ def test_both_workflows_read_the_one_hold_list():
         text = "\n".join(scripts(workflow(name)))
         assert "grep -v '^#' .github/release-hold" in text, name
         assert "HOLD" not in text, name
+
+
+def test_release_proof_is_separate_from_protected_checks():
+    job = workflow("check.yml")["jobs"]["framework"]
+    assert job["outputs"]["scope"] == "${{ steps.verify.outputs.scope }}"
+    assert job["outputs"]["tree"] == "${{ steps.verify.outputs.tree }}"
+    verify = next(step for step in job["steps"] if step.get("id") == "verify")
+    assert verify["run"] == "python3 tools/ci_scope.py"
+    assert "continue-on-error" not in verify

@@ -38,7 +38,7 @@ def checks(tmp_path):
         script = tools / name
         script.write_text(f'#!/bin/sh\necho "{name} $*" >> "$CHECK_TRACE"\n')
         script.chmod(0o755)
-    env = {**os.environ, 'PATH': f'{commands}:{os.environ["PATH"]}', 'CHECK_TRACE': str(trace), 'CHECK_FAIL': '', 'CHECK_IMAGE': ''}
+    env = {**os.environ, 'GITHUB_ACTIONS': '', 'CHECK_FAIL_FAST': '', 'PATH': f'{commands}:{os.environ["PATH"]}', 'CHECK_TRACE': str(trace), 'CHECK_FAIL': '', 'CHECK_IMAGE': ''}
     def run(*args, fail='', **extra):
         result = subprocess.run(['bash', 'tools/check-all.sh', *args], cwd=tmp_path,
                                 env={**env, 'CHECK_FAIL': fail, **extra}, capture_output=True, text=True)
@@ -147,3 +147,36 @@ def test_the_image_is_pulled_before_home_staging_starts(checks):
     assert pull < calls.index('home-staging-check.py')
     _, calls = checks(CHECK_IMAGE='present')
     assert calls.count('docker pull') == 1  # the first run's only
+
+
+@pytest.mark.parametrize("component", ["plants", "lights", "ramka"])
+def test_scoped_runtime_preserves_dependencies_and_reports_partial(checks, component, tmp_path):
+    for name in ("plants", "lights", "ramka"):
+        root = tmp_path / "components" / name
+        (root / "templates").mkdir(parents=True)
+        (root / "component.yaml").write_text(f"id: {name}\n")
+    r, calls = checks(CHECK_COMPONENT=component)
+    assert r.returncode == 0
+    assert "partial checks passed" in r.stdout and "all checks passed" not in r.stdout
+    assert "home-staging-check.py" in calls and "recorder-check.sh" in calls
+    assert "ha-check.sh radio" not in calls and "esphome-check.sh radio" not in calls
+    assert f"started ha-check {component}\n" in r.stdout
+    assert "ha-check.sh ramka" in calls
+    assert ("notices-hub-check.py" in calls) == (component in ("plants", "ramka"))
+    assert ("lights-presence-check.py" in calls) == (component == "lights")
+    assert ("ha-check.sh plants" in calls) == (component in ("plants", "ramka"))
+    assert ("check-ramka-startup.sh" in calls) == (component == "ramka")
+    assert "elapsed" in r.stdout
+
+
+def test_ci_failed_prerequisite_prevents_new_runtime_checks(checks):
+    r, calls = checks(CHECK_FAIL_FAST="1", fail="pytest")
+    assert r.returncode == 1 and "FAIL pytest" in r.stdout
+    assert "home-staging-check.py" not in calls and "npm" not in calls
+    assert "checks passed" not in r.stdout
+
+
+def test_actions_full_catalog_cannot_pass_without_browser_checks(checks):
+    r, _ = checks(GITHUB_ACTIONS="true")
+    assert r.returncode == 1
+    assert "Chrome" in r.stdout and "all checks passed" not in r.stdout
