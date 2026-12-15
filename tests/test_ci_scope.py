@@ -45,6 +45,10 @@ def git(*args):
     return subprocess.check_output(["git", *args], text=True).strip()
 
 
+def select(env):
+    return ci.classify(ci.changed_paths(env))
+
+
 def test_local_includes_commits_index_worktree_untracked_and_rename_source(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     git("init", "-q", "-b", "main")
@@ -54,19 +58,19 @@ def test_local_includes_commits_index_worktree_untracked_and_rename_source(tmp_p
     Path("source.py").touch()
     git("add", ".")
     git("commit", "-qm", "base")
-    assert ci.select({}) == "full"
+    assert select({}) == "full"
     git("update-ref", "refs/remotes/origin/main", "HEAD")
     Path("docs/a.md").touch()
-    assert ci.select({}) == "docs"
+    assert select({}) == "docs"
     git("add", ".")
-    assert ci.select({}) == "docs"
+    assert select({}) == "docs"
     git("commit", "-qm", "documentation")
-    assert ci.select({}) == "docs"
+    assert select({}) == "docs"
     Path("source.py").write_text("changed")
-    assert ci.select({}) == "full"
+    assert select({}) == "full"
     git("restore", "source.py")
     git("mv", "source.py", "docs/b.md")
-    assert ci.select({}) == "full"
+    assert select({}) == "full"
 
 
 @pytest.mark.parametrize("event", ["pull_request", "push", "merge_group"])
@@ -83,14 +87,14 @@ def test_event_uses_immutable_base_and_full_on_missing_or_untrusted_input(event,
     git("commit", "-qm", "documentation")
     payload = tmp_path / ".git/event.json"
     env = {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": event, "GITHUB_EVENT_PATH": str(payload)}
-    assert ci.select(env) == "full"
+    assert select(env) == "full"
     payload.write_text(json.dumps({"pull_request": {"base": {"sha": base}}, "before": base,
                                    "merge_group": {"base_sha": base}}))
-    assert ci.select(env) == "docs"
+    assert select(env) == "docs"
     for name in ("schedule", "workflow_dispatch", "other"):
-        assert ci.select(dict(env, GITHUB_EVENT_NAME=name)) == "full"
+        assert select(dict(env, GITHUB_EVENT_NAME=name)) == "full"
     payload.write_text('{"before":"--help"}')
-    assert ci.select(env) == "full"
+    assert select(env) == "full"
 
 
 @pytest.mark.parametrize("name,job", [("check", "framework"), ("website", "website")])
@@ -148,3 +152,43 @@ def test_successful_framework_output_uses_actual_tree_and_failure_writes_nothing
     script.write_text("#!/bin/sh\nexit 1\n")
     assert subprocess.run(cmd).returncode == 1
     assert not output.exists()
+
+
+def test_readme_runs_website_install_contract():
+    assert ci.classify({"README.md"}) == "website"
+
+
+@pytest.mark.parametrize("scope,required", [
+    ("docs", "test_settings_dashboard_is_documented"),
+    ("docs", "test_preview_dashboard_is_documented_and_its_card_is_a_resource"),
+    ("website", "test_indexnow.py"),
+])
+def test_content_scope_retains_consumers(scope, required, monkeypatch):
+    calls = []
+    monkeypatch.setattr(ci, "run", lambda *args, **kwargs: calls.append(" ".join(args)))
+    ci.check(scope)
+    assert any(required in call for call in calls)
+
+
+def test_mixed_local_changes_run_website_for_untracked_and_staged_files(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    git("init", "-q", "-b", "main")
+    git("config", "user.name", "test")
+    git("config", "user.email", "test@example.com")
+    git("commit", "--allow-empty", "-qm", "base")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    Path("website").mkdir()
+    Path("website/page.tsx").touch()
+    Path("other.py").touch()
+    calls = []
+    monkeypatch.setattr(ci, "run", lambda *args, **kwargs: calls.append(" ".join(args)))
+    for staged in (False, True):
+        if staged:
+            git("add", ".")
+        paths = ci.changed_paths({})
+        assert ci.classify(paths) == "full"
+        ci.check("full", paths)
+        assert "tools/check-all.sh" in calls
+        assert "npm run build" in calls and "npm run e2e" in calls
+        calls.clear()

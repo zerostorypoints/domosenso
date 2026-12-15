@@ -20,9 +20,9 @@ and [demo decision](LOCAL_DEVELOPMENT.md) for changes that need them.
 
 | Scope | Paths | Checks |
 | --- | --- | --- |
-| docs | README.md, CONTRIBUTING.md, component README and UPGRADE files, Markdown under docs/, design HTML and images under docs/design/ | Agent files, docs, catalog content including privacy, selection and release preflight tests, strict catalog and website export |
+| docs | CONTRIBUTING.md, component README and UPGRADE files, Markdown under docs/, design HTML and images under docs/design/ | Agent files, docs, catalog content including privacy, selection, Ramka dashboard documentation and release preflight tests, strict catalog and website export |
 | agents | AGENTS.md, CLAUDE.md, skill instructions, their discovery links and tests/test_agents_check.py | Content and selection checks, agent workspace, strict catalog and export |
-| website | Files under website/ | Content checks plus website and publication tests. The website workflow runs lint, types, tests, build and browser checks. |
+| website | Files under website/ or root README.md | Content checks plus website, IndexNow and publication tests. The website workflow runs lint, types, tests, build and browser checks. |
 | plants, lights, ramka | One component's templates, cards, themes or translations, optionally with its README, upgrade notes and render test | All Python and Node tests, strict catalog, exports, staging, Recorder, Ramka configuration and the scenarios below |
 | full | Any other change, including version manifests, shared tools, workflows, schemas, mixed scopes and unknown impact | All catalog checks plus the website workflow in CI |
 
@@ -30,7 +30,8 @@ Component selection keeps the Ramka configuration variants for consumers. Plants
 hydroculture and the notices hub. Lights keeps the long presence test and real time windows. Ramka keeps the full
 browser matrix, startup, notices hub and plant configuration. Other components use the full suite.
 The website job always verifies the export against remote tags. Locally the website scope installs
-the website dependencies and runs the web checks. Install Chromium first with
+the website dependencies and runs the web checks. This includes mixed changes with website files
+or the root README, whose installation commands must match the site. Install Chromium first with
 `(cd website && npm ci && npx playwright install chromium)`.
 
 Report the scope, failures, omitted checks and any extra verification. A scoped success is partial
