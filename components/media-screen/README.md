@@ -274,6 +274,13 @@ deck also hands the feed to the floor plan as its `frame_source`, boards keyed b
 `frame_source` a host sets itself wins. The same feed object is the floor plan's `live_source`: its
 Live map reads it, and the plan opens no second socket. A failed load of the client (the relay not up
 yet) is tried again, 0.5 s doubling to 8 s, while the deck is on the page.
+**Room source (SPEC-093).** With `live_feed` and `room_source` on (the default), the live bars (the
+Spectrum view's wheel and the strip's Live bars) draw live-sound's room frame (type 17: every board's
+calibrated bands averaged, in dB SPL, no offsets added here) while it is under 500 ms old; otherwise the
+board's frames as above, then Home Assistant. A switch between the room and a board holds 3 s unless
+the source it is on is gone, so the bars do not flicker. A band the room flags at the microphones'
+noise floor draws nothing. Rhythm's grid and dots stay on a board's onsets (the room frame carries none);
+the Spectrum's level stays the board's LAeq.
 The client is code fetched over plain HTTP from the relay and run inside Home Assistant's frontend
 with the signed-in user's rights: point `live_feed` only at a relay on the home's LAN whose files are
 root-owned ([live-sound, Trust boundary](../live-sound/README.md#trust-boundary)).

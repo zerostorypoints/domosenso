@@ -1,6 +1,6 @@
-// The Spectrum view's arithmetic (SPEC-089 §3): one board's type-1 third-octave bands painted into a
-// wheel of sectors in the bar's time, with four bars of memory, each ring against its own loudest of
-// the last 10 s. No DOM: the view (media-screen-views.js) draws it.
+// The Spectrum view's arithmetic (SPEC-089 §3): one board's type-1 third-octave bands, or the room's
+// (SPEC-093), painted into a wheel of sectors in the bar's time, with four bars of memory, each ring
+// against its own loudest of the last 10 s. No DOM: the view (media-screen-views.js) draws it.
 
 export const BANDS = 31;                // third octaves, 20 Hz (band 0) to 20 kHz (band 30)
 export const SECTORS = 64;              // four per grid step
@@ -58,7 +58,8 @@ export class SpectrumRing {
     this.at = null;        // the time the decay was last applied
   }
 
-  /** One frame ({grid, ageMs, bands: 31 dBFS}) first seen at `now`; a frame already taken is skipped.
+  /** One frame ({grid, ageMs, bands: 31 dBFS, or the room's dB SPL with `floor` flags}) first seen at
+   * `now`; a frame already taken is skipped.
    * `phaseOf(t)` places a time in the turn; `turnMs` is the turn's length (the bar, or the free turn). */
   feed(mac, msg, now, phaseOf, turnMs) {
     if (!msg?.bands || msg.bands.length < BANDS) return false;
@@ -66,7 +67,10 @@ export class SpectrumRing {
     if (this.seen.has(key)) return false;
     this.seen.add(key);
     if (this.seen.size > 64) this.seen = new Set([...this.seen].slice(-32));
-    this.scale.add(msg.bands, now);
+    // SPEC-093: a band at the room's floor paints nothing and stays out of its ring's scale
+    const floor = msg.floor ?? null;
+    const heard = Float32Array.from(msg.bands, (db, b) => (floor?.[b] || !Number.isFinite(db) ? -127.5 : db));
+    this.scale.add(heard, now);
     // the window's middle hop, so the paint sits where the sound was, not where its frame ended
     const end = now - Math.max(msg.ageMs ?? 0, 0) - (WINDOW_MS - HOP_MS) / 2;
     const p1 = phaseOf(end), p0 = phaseOf(end - HOP_MS);
@@ -78,7 +82,7 @@ export class SpectrumRing {
     }
     this.lastEnd = p1;
     const v = new Float32Array(BANDS);
-    for (let b = 0; b < BANDS; b++) v[b] = this.scale.level(b, msg.bands[b]);
+    for (let b = 0; b < BANDS; b++) v[b] = this.scale.level(b, heard[b]);
     this.paint(from, p1, v);
     return true;
   }
@@ -105,6 +109,8 @@ export class SpectrumRing {
   }
 
   clear() { this.cells.fill(0); this.lastEnd = null; }
+  /** A new source (SPEC-093): its levels are on another scale; the cells stay and fade. */
+  rescale() { this.scale = new BandScale(); this.seen.clear(); }
   get(sector, band) { return this.cells[sector * BANDS + band]; }
 }
 
@@ -181,17 +187,20 @@ export function wheelMap(D, hole, outer, gap) {
 }
 
 // ---- Amendment 2: the wheel as a radial spectrum (the owner's pick from sketch A) -----------------
-// 31 bars round the wheel, bass at the top going clockwise, each as long as its band is loud on one
-// scale for all bands (the spectrum's shape stays: bass long, treble short), with a peak mark that holds
-// and falls. The radar of Amendment 1 was "a little annoying"; the painted look stays in the code.
+// 31 bars round the wheel, bass at the top going clockwise, each as long as its band is loud, with a peak
+// mark that holds and falls. The radar of Amendment 1 was "a little annoying"; the painted look stays in
+// the code. Amendment 2 drew every band on one scale (the spectrum's shape: bass long, treble short);
+// SPEC-093 B1 scales each group on its own (groupTops), because at quiet listening one 30 dB window lost
+// the treble.
 
 // Amendment 4 ("bigger jumps"): 30 dB range, and 40 % of the length from the band's own level, so a
 // band that rises above its last 10 s jumps out even when it is not the loudest
-export const BARS_RANGE_DB = 30;        // the loudest band's 10 s top is full length, 30 dB under it nothing
+// SPEC-093 B1: the group's 10 s top (the loudest of its bands' tops) is full length, 30 dB under it nothing
+export const BARS_RANGE_DB = 30;
 // the owner on Amendment 3: "the bars do not move with the bass enough": most of the length is the pulse,
 // how far the band is above its own last ~0.6 s; a kick that lifts the bass 8 dB fills the bar, between
 // kicks it sinks to the shape's part (the 10 s scales are too slow to follow a beat)
-export const SHAPE_SHARE = 0.4;         // the length's part on the common scale (the spectrum's shape)
+export const SHAPE_SHARE = 0.4;         // the length's part on the group's scale (B1; Amendment 4: the common one)
 export const PULSE_DB = 8;              // this far over the short average: the pulse part is full
 export const PULSE_BIAS_DB = 2;         // a steady band keeps a little pulse (2 of 8 dB)
 export const SLOW_MS = 600;             // the short average's time constant
@@ -201,36 +210,64 @@ export const PEAK_HOLD_MS = 1200;       // a peak mark holds this long
 export const PEAK_FALL = 0.6;           // then falls this share of the full length a second
 export const STALE_MS = 700;            // no frame for this long: the bars fall to nothing (Amendment 7: was 300)
 
-/** The bars' levels 0..1 and their peak marks, from one board's type-1 frames. */
+/** Each band group's 10 s top (SPEC-093 B1, the Rhythm rows' split by groupOf): the loudest of its
+ * bands' running tops; null for a group with no band heard (every top silent or unknown). */
+export function groupTops(top) {
+  const out = [null, null, null];
+  if (!top) return out;
+  for (let b = 0; b < BANDS; b++) {
+    const v = top[b], g = groupOf(b);
+    if (Number.isFinite(v) && v > -127 && (out[g] === null || v > out[g])) out[g] = v;
+  }
+  return out;
+}
+
+/** The bars' levels 0..1 and their peak marks, from type-1 frames of one board or from the room's
+ * frames (SPEC-093: dB SPL with a floor flag per band; a band at the floor draws nothing). */
 export class SpectrumBars {
   constructor() {
-    this.scale = new BandScale();
-    this.target = new Float32Array(BANDS); this.shown = new Float32Array(BANDS);
-    // Amendment 3: each band against its own 10 s top (the painted wheel's scale), the bar's strength:
-    // a band louder than it was lately is bright, one that only holds is dim, as the grid's cells
-    this.relTarget = new Float32Array(BANDS); this.rel = new Float32Array(BANDS);
-    this.peak = new Float32Array(BANDS); this.peakAt = new Float64Array(BANDS).fill(-Infinity);
-    this.slow = new Float32Array(BANDS).fill(NaN); this.pulse = new Float32Array(BANDS);
-    this.lastGrid = null; this.frameAt = -Infinity; this.at = null;
+    this.reset();
   }
-  /** A frame ({grid, bands}) first seen at `now`; the same frame again is skipped. */
+  /** Start the scales again: a new source (SPEC-093, the room's dB SPL against a board's dBFS) does not
+   * share the old one's tops. The bars shown fall from where they are. */
+  reset() {
+    this.scale = new BandScale();
+    if (!this.target) {
+      this.target = new Float32Array(BANDS); this.shown = new Float32Array(BANDS);
+      // Amendment 3: each band against its own 10 s top (the painted wheel's scale), the bar's strength:
+      // a band louder than it was lately is bright, one that only holds is dim, as the grid's cells
+      this.relTarget = new Float32Array(BANDS); this.rel = new Float32Array(BANDS);
+      this.peak = new Float32Array(BANDS); this.peakAt = new Float64Array(BANDS).fill(-Infinity);
+      this.at = null;
+    }
+    this.slow = new Float32Array(BANDS).fill(NaN); this.pulse = new Float32Array(BANDS);
+    this.floor = new Uint8Array(BANDS);
+    this.lastGrid = null; this.frameAt = -Infinity;
+  }
+  /** A frame ({grid, bands, floor?}) first seen at `now`; the same frame again is skipped. `floor`
+   * (SPEC-093, the room's): 31 flags, a band at the microphones' floor, drawn empty and kept out of the
+   * scales (its level is the microphones' own noise, not music). */
   feed(msg, now) {
     if (!msg?.bands || msg.bands.length < BANDS || msg.grid === this.lastGrid) return false;
     const gap = Number.isFinite(this.frameAt) ? Math.min(1000, now - this.frameAt) : 0;
     const k = 1 - Math.exp(-gap / SLOW_MS);
     this.lastGrid = msg.grid; this.frameAt = now;
-    this.scale.add(msg.bands, now);
-    const top = Math.max(...this.scale.top);
+    const floor = msg.floor ?? null;
+    const heard = Float32Array.from(msg.bands, (db, b) => (floor?.[b] || !Number.isFinite(db) ? -127.5 : db));
+    this.scale.add(heard, now);
+    const tops = groupTops(this.scale.top);
     for (let b = 0; b < BANDS; b++) {
-      const db = msg.bands[b];
-      const silent = !Number.isFinite(db) || db <= -127;
+      const db = heard[b], top = tops[groupOf(b)];
+      this.floor[b] = floor?.[b] ? 1 : 0;
+      const silent = db <= -127 || top === null;
       if (!silent && Number.isNaN(this.slow[b])) this.slow[b] = db;
       const pulse = silent ? 0 : Math.max(0, Math.min(1, (db - this.slow[b] + PULSE_BIAS_DB) / PULSE_DB));
       if (!silent) this.slow[b] += k * (db - this.slow[b]);
       this.pulse[b] = pulse;
       this.relTarget[b] = Math.max(this.scale.level(b, db), pulse);
-      const common = silent ? 0 : Math.max(0, Math.min(1, (db - (top - BARS_RANGE_DB)) / BARS_RANGE_DB));
-      this.target[b] = common <= 0 ? 0 : SHAPE_SHARE * common + (1 - SHAPE_SHARE) * pulse;
+      // B1: against the group's top, not the loudest band's; the pulse part as before
+      const own = silent ? 0 : Math.max(0, Math.min(1, (db - (top - BARS_RANGE_DB)) / BARS_RANGE_DB));
+      this.target[b] = own <= 0 ? 0 : SHAPE_SHARE * own + (1 - SHAPE_SHARE) * pulse;
     }
     return true;
   }
@@ -240,6 +277,8 @@ export class SpectrumBars {
     if (now - this.frameAt > STALE_MS) { this.target.fill(0); this.relTarget.fill(0); }
     const up = 1 - Math.exp(-dt / RISE_MS), down = 1 - Math.exp(-dt / FALL_MS);
     for (let b = 0; b < BANDS; b++) {
+      // SPEC-093: a band at the microphones' floor draws nothing, no peak mark either
+      if (this.floor[b]) { this.shown[b] = 0; this.rel[b] = 0; this.peak[b] = 0; continue; }
       const t = this.target[b], v = this.shown[b];
       this.shown[b] = v + (t > v ? up : down) * (t - v);
       const rt = this.relTarget[b], rv = this.rel[b];

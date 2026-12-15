@@ -94,6 +94,9 @@ inputs:
   # SPEC-092 §6: the title, artist and progress bar along the foot of the music views (Rhythm, Boomy
   # notes, Mood, Sound, Lyrics); false keeps their older layout for one minor version.
   track_footer: {type: bool, default: true, example: false}
+  # SPEC-093: with live_feed, the live bars (Spectrum, the Sound map's strip) from live-sound's room source
+  # (every board averaged, calibrated) while it is fresh, else the board's as before; false: the board's always.
+  room_source: {type: bool, default: true, example: false}
 
 assistant:
   version: 1

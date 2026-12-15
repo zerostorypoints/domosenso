@@ -870,6 +870,68 @@ test("live feed: the feed's bars get the same calibration as Home Assistant's, a
   el.remove();
 });
 
+// ---- SPEC-093 Part A: the room source --------------------------------------------------------------
+
+const roomOf = (db, { ageMs = 20, floor = [] } = {}) => ({ grid: 5, ageMs, boards: 3,
+  bands: Float32Array.from({ length: 31 }, () => db), floor: Array.from({ length: 31 }, (_, i) => floor.includes(i)) });
+
+test("SPEC-093: with a fresh room frame the strip's bars are the room's dB SPL, no offsets added; a floor band draws nothing", async () => {
+  const feed = fakeFeed("live"); feed.frames.set(MAC, bandsOf(-33));
+  feed.room = () => roomOf(52, { floor: [30] });
+  const el = await liveDeck(feed);
+  const view = el._views.sound_map;
+  const bars = Array.from(view.spectrumAt(Date.now()));
+  assert.deepEqual(bars.slice(0, 30), Array(30).fill(52));
+  assert.equal(bars[30], -127.5);
+  assert.equal(el._liveSource, "room");
+  assert.equal(view.feedBars(), true);
+  assert.equal(view.floorAt()[30], true, "the floor flags are passed along");
+  el.remove();
+});
+
+test("SPEC-093: room frames stop: the board's frame at once, as today; the room again only after 3 s", async () => {
+  const feed = fakeFeed("live"); feed.frames.set(MAC, bandsOf(-33));
+  let room = roomOf(52);
+  feed.room = () => room;
+  const el = await liveDeck(feed);
+  const view = el._views.sound_map;
+  assert.equal(el._liveChoice(10000).source, "room");
+  room = roomOf(52, { ageMs: 600 });   // stale: older than 500 ms
+  assert.equal(el._liveChoice(10100).source, "board");
+  assert.equal(el._liveSource, "board");
+  assert.equal(el._liveChoice(10100).room, null);
+  room = roomOf(52);
+  assert.equal(el._liveChoice(10200).source, "board", "the room back within 3 s: the board holds");
+  assert.equal(el._liveChoice(13099).source, "board");
+  assert.equal(el._liveChoice(13100).source, "room");
+  room = null;
+  // the paint reads the deck's clock; held on the board, the strip is today's path exactly
+  el._sourceChoice.since = performance.now();
+  assert.deepEqual(Array.from(view.spectrumAt(Date.now())), Array(31).fill(-33 + 95));
+  assert.equal(el._liveSource, "board");
+  assert.equal(view.floorAt(), null, "no floor flags from a board");
+  feed.state = "down";
+  assert.deepEqual(Array.from(view.spectrumAt(Date.now())).map(Math.round), Array(31).fill(45), "then Home Assistant's");
+  el.remove();
+});
+
+test("SPEC-093: room_source: false keeps the board's frames whatever the room sends", async () => {
+  const feed = fakeFeed("live"); feed.frames.set(MAC, bandsOf(-33));
+  let asked = 0;
+  feed.room = () => { asked++; return roomOf(52); };
+  definePlan();
+  const el = document.createElement("media-screen-deck");
+  el._importer = async () => ({ openLiveFeed: async () => feed });
+  el.setConfig({ ...SOUND_CFG, live_feed: "http://screen.local:8124", room_source: false });
+  document.body.appendChild(el);
+  const h = () => withDevices(hass({ ...SOUND_HELPERS, "input_select.ms_sound_map": st("Live") }));
+  el.hass = h(); await wait(60); el.hass = h();
+  assert.deepEqual(Array.from(el._views.sound_map.spectrumAt(Date.now())), Array(31).fill(-33 + 95));
+  assert.equal(el._liveSource, "board");
+  assert.equal(asked, 0, "the room is not read");
+  el.remove();
+});
+
 test("live feed: sound_live on with another map selected uses the feed", async () => {
   const feed = fakeFeed("live"); feed.frames.set(MAC, bandsOf(-33));
   const el = await liveDeck(feed, { "input_select.ms_sound_map": st("Tone"), "input_boolean.ms_sound_live": st("on") });

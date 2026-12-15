@@ -895,7 +895,7 @@ export class SoundMapView extends View {
     const m = d.soundMap;
     const name = m ? this.t(`card.views.soundmap.map.${m.id}`) : "";
     this.$(".mapline").textContent = m?.id === "band" && m.octave ? this.t("card.views.soundmap.band", { map: name, octave: m.octave }) : name;
-    this.spectrum = d.spectrum; this.spectrumAt = d.spectrumAt; this.feedBars = d.feedBars; this.dirty = true;
+    this.spectrum = d.spectrum; this.spectrumAt = d.spectrumAt; this.feedBars = d.feedBars; this.floorAt = d.floorAt; this.dirty = true;
     const modes = m?.id === "modes";
     this.el.classList.toggle("modes", modes);
     if (!modes && this._modesHtml) { this._modesHtml = ""; this.$(".modes-panel").innerHTML = ""; }
@@ -1069,7 +1069,8 @@ export class RhythmView extends View {
 }
 
 /** Spectrum (SPEC-089): the Rhythm view's left column as it is (tempo, confidence, the bar's grid), and
- * on the right the bar's spectrogram: one board's 31 third octaves painted at their place in the bar
+ * on the right the bar's spectrogram: one board's 31 third octaves (SPEC-093: the room's, every board
+ * averaged, while the deck has it fresh; a band at the microphones' floor empty) painted at their place in the bar
  * (bass rings inside, treble outside, the Rhythm bands' colours), each ring against its own loudest of
  * the last 10 s; each turn replaces the last, and the radar dims what the hand passed, so a change reads
  * against last turn's faint figure (Amendment 1). Under the bar the room's LAeq. Without a locked beat the
@@ -1264,10 +1265,19 @@ export class SpectrumView extends RhythmView {
     this.board = feed ? spectrumBoard(feed, this.board, r, this.deck._rhythmBoards?.() ?? [], now, this.boardLiveAt) : null;
     if (this.board !== was) this.boardLiveAt = now;
     if (this.locked !== locked) { this.ring.clear(); this.locked = locked; }   // a new time line: start again
+    // SPEC-093 Part A: the room's frame (every board, dB SPL, floor flags) while the deck chooses it; the
+    // board's frames as before otherwise. A new source starts the scales again (dB SPL is not dBFS).
+    const room = this.deck._liveChoice?.()?.room ?? null, source = room ? "room" : "board";
+    if (source !== this.source) { if (this.source) { this.bars.reset(); this.ring.rescale(); } this.source = source; }
+    if (room) {
+      if (this.wheel === "bars") this.bars.feed(room, now);
+      else if (this.ring.feed("room", room, now, phaseOf, turnMs)) this.fresh = true;
+    }
     if (this.board) {
       let f = null; try { f = feed.latest(this.board, 1); } catch { f = null; }
       if (f) this.boardLiveAt = now;
-      if (f && this.wheel === "bars") this.bars.feed(f, now);
+      if (room) { /* the board keeps the level and the fallback; the bars are the room's */ }
+      else if (f && this.wheel === "bars") this.bars.feed(f, now);
       else if (f && this.ring.feed(this.board, f, now, phaseOf, turnMs)) this.fresh = true;
       let lv = null; try { lv = feed.latest(this.board, 4); } catch { lv = null; }
       if (lv) this.quietWatch.note(lv, now);
@@ -1281,13 +1291,14 @@ export class SpectrumView extends RhythmView {
     if (bar.style.width !== width) bar.style.width = width;
     const t = now + this.lagMs, still = this.reducedMotion;
     const shownHand = still ? null : phaseOf(t);
-    this.drawn = { ...this.drawn, board: this.board, locked, hand: shownHand, db, wheel: this.wheel };
+    this.drawn = { ...this.drawn, board: this.board, source, locked, hand: shownHand, db, wheel: this.wheel };
     if (this.curve) this._drawCurve();
     if (this.wheel === "bars") { this.bars.step(now); this._paintBars(); return; }
     this._paint(state, locked ? lit : -1, shownHand, locked);
   }
   /** Amendment 2 (sketch A): 31 bars from a ring outwards, bass at the top going clockwise, each as long
-   * as its band is loud, a peak mark past it that holds and falls; five frequencies named round it. */
+   * as its band is loud, a peak mark past it that holds and falls; five frequencies named round it.
+   * SPEC-093 B1: the length on its group's own scale (bass, middle, treble; lib/spectrum.js groupTops). */
   /** Amendments 6-7: a faint track and a fading mosaic of painted cells (the painted wheel's look), the
    * bars now as brush bristles over it, five frequencies round it; no peak marks. */
   _paintBars() {

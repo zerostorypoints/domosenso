@@ -13,6 +13,7 @@
 //   vinyl_sources: [Analogue 1]          # turntable inputs (the side timer)
 //   floorplan_area: living_room          # the screen's room: the Sound map view (SPEC-067 Amendment 2)
 //   live_feed: http://screen.local:8124  # the live-sound relay (SPEC-084): live bars and the Rhythm view (SPEC-085)
+//   room_source: true                    # with live_feed, the live bars from the room (every board averaged, SPEC-093) while it is fresh
 //   display_lag_ms: 0                    # Rhythm and Mood: a beat is drawn this much before it is predicted (a screen's own lag)
 //   energy_sensor: sensor.live_sound_energy  # the room's energy in % (attribute brightness 0-1): the Mood view (SPEC-086)
 //   evening_strip: false                 # the evening's bands, 8 px, along the bottom of every view but Evening (SPEC-086 §5)
@@ -48,6 +49,7 @@ import { roomCurveData, pickBoard, boardNames } from "./lib/room-curve.js";
 import { parseSpectrum } from "./lib/levels.js";
 import { parseLandscape, landscapeState } from "./lib/landscape.js";
 import { levelFigures, SpectrumWindow, LiveBands } from "./lib/window.js";
+import { SourceChoice, freshRoom } from "./lib/live-source.js";
 import en from "../translations/en.json" with { type: "json" };
 import de from "../translations/de.json" with { type: "json" };
 import pl from "../translations/pl.json" with { type: "json" };
@@ -115,6 +117,7 @@ class MediaScreenDeck extends HTMLElement {
     this._built = false; this._current = "now_playing"; this._since = Date.now();
     this._side = new SideTimer(); this._stats = {}; this._statsAt = 0;
     this._samples = []; this._rows5 = []; this._rowsAt = 0; this._spec = new SpectrumWindow(10000); this._liveBands = new LiveBands(); this._specState = undefined;
+    this._sourceChoice = new SourceChoice(); this._liveSource = null;
     if (this.isConnected) this._build();
   }
 
@@ -400,6 +403,25 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
 
   _feedStatus() { try { return this._feed?.status() ?? "down"; } catch { return "down"; } }
 
+  // SPEC-093 Part A: room_source (default on with live_feed) draws the live bars from the room's frame.
+  _roomOn() { return !!this._cfg?.live_feed && this._cfg.room_source !== false; }
+
+  /** The live bars' source now: {source: "room" | "board", room}. `room` is the fresh room frame (dB SPL,
+   * already calibrated, with its floor flags) when the room is chosen, else null and the caller reads a
+   * board as before. A switch holds 3 s (lib/live-source.js); `_liveSource` tells which one is in use. */
+  _liveChoice(now = performance.now()) {
+    if (!this._feed || !this._roomOn()) {
+      this._liveSource = this._feed ? "board" : null;
+      return { source: "board", room: null };
+    }
+    let room = null;
+    try { room = freshRoom(this._feed.room?.() ?? null); } catch { room = null; }
+    const picked = this._sourceChoice.pick(!!room, this._feedStatus() === "live", now);
+    const source = picked === "room" && room ? "room" : "board";
+    this._liveSource = source;
+    return { source, room: source === "room" ? room : null };
+  }
+
   // SPEC-085: the Rhythm view is available while the tracker was locked or held in the last 10 s; the
   // view notes every frame while it shows, the deck once a second (_refresh) while it does not.
   _rhythmRecent() {
@@ -678,12 +700,19 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
     const id = SOUND_MAP_IDS[this._value(`input_select.${p}_sound_map`)] ?? "effect";
     const ha = live ? (t) => this._liveBands.bands(t) : (t) => this._spec.bands(t);
     // SPEC-084: with the feed up and a fresh frame from the strip's board, the bars follow that frame
-    // (read once per paint); otherwise Home Assistant's data as before.
+    // (read once per paint); otherwise Home Assistant's data as before. SPEC-093: the room's frame
+    // first while it is fresh (already dB SPL: no offsets; a band at the floor drawn as nothing).
     const mac = this._feed && live ? macOf(this._hass, c.spectrum_sensor) : null;
-    let fromFeed = false;
-    const spectrumAt = mac ? (t) => {
-      fromFeed = false;
-      if (this._feedStatus() !== "down") {
+    const roomOn = !!this._feed && live && this._roomOn();
+    let fromFeed = false, floor = null;
+    const spectrumAt = mac || roomOn ? (t) => {
+      fromFeed = false; floor = null;
+      const { room } = this._liveChoice();
+      if (room) {
+        fromFeed = true; floor = room.floor;
+        return Array.from(room.bands, (v, i) => (room.floor[i] || !Number.isFinite(v) ? -127.5 : v));
+      }
+      if (mac && this._feedStatus() !== "down") {
         const f = this._feed.latest(mac);
         if (f?.bands) {
           fromFeed = true;
@@ -702,6 +731,8 @@ ${toneFilter(c)}<div class="deck"><div class="np"></div><div class="views"></div
       // Live: the newest frame with a slow fall, asked again on every drawn frame; else the 10 s mean.
       spectrumAt: spectrumAt ?? ((t) => this._spec.bands(t)),
       feedBars: () => fromFeed,
+      // SPEC-093: the last paint's floor flags (31 booleans) with the room, null with a board or HA
+      floorAt: () => floor,
       soundMap: { id, octave: this._value(`input_select.${p}_sound_octave`) },
     };
   }

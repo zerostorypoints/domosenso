@@ -91,6 +91,19 @@ test("worker: armed by a tick, the first frame per (mac, type) is posted at once
   assert.equal(posted.length, 0); // close disarms
 });
 
+test("worker: the room frame (type 17, SPEC-093) is kept newest-wins like the rhythm", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  send({ url: "ws://x/live" });
+  const ws = sockets[0];
+  send({ tick: true });
+  posted.length = 0;
+  deliver(ws, relay(17, 10, { mac: 1 })); deliver(ws, relay(17, 11, { mac: 1 })); deliver(ws, relay(17, 12, { mac: 1 }));
+  assert.equal(posted.length, 1, "the first at once, the rest held");
+  send({ tick: true });
+  assert.equal(posted.length, 2);
+  assert.equal(new DataView(posted[1].msg).getBigInt64(19 + 7, true), 12n, "the newest of the held ones");
+});
+
 test("worker: types 2 and 3 are posted at once, every one", () => {
   mock.timers.enable({ apis: ["setTimeout"] });
   send({ url: "ws://x/live" });
@@ -198,6 +211,17 @@ test("client: end to end latest, status, subscribe(2), subscribe(3), close", asy
   assert.equal(decays.length, 2);
   un();
   assert.throws(() => feed.subscribe(1, () => {}));
+
+  // SPEC-093: the room frame, from the analysis's source id, read back by room()
+  assert.equal(feed.room(), null);
+  const room = Buffer.alloc(19 + 19 + 40);
+  room.writeInt32LE(1000, 8); Buffer.from([0x02, 0x44, 0x53, 0x41, 0, 0]).copy(room, 12);
+  room.write("DS", 19); room[21] = 1; room[22] = 17; room.writeBigInt64LE(77n, 26);
+  room.fill(120, 38, 38 + 31); room[38 + 35] = 2;
+  w.onmessage({ data: { msg: room.buffer.slice(room.byteOffset, room.byteOffset + room.length), at: nowAt() } });
+  const r = feed.room();
+  assert.equal(r.bands[0], 60); assert.equal(r.boards, 2); assert.equal(r.grid, 77);
+  assert.ok(r.ageMs >= 1 && r.ageMs < 100);
 
   feed.close();
   assert.equal(w.terminated, true);

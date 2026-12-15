@@ -13,6 +13,8 @@
 [%- for k in ['colour_saturation', 'colour_contrast', 'colour_gamma'] %][% if inputs.get(k) and inputs[k] != 100 %][% set _ = card.update({k: inputs[k]}) %][% endif %][% endfor -%]
 [#- SPEC-092 §6: the track footer is on by default; only false reaches the card. #]
 [%- if inputs.get('track_footer', true) is sameas false %][% set _ = card.update({'track_footer': false}) %][% endif -%]
+[#- SPEC-093: the room source is on by default with live_feed; only false reaches the card. #]
+[%- if inputs.get('live_feed') and inputs.get('room_source', true) is sameas false %][% set _ = card.update({'room_source': false}) %][% endif -%]
 [%- if inputs.get('text_tint') == 'neutral' %][% set _ = card.update({'text_tint': 'neutral'}) %][% endif -%]
 kiosk_mode:
   kiosk: true

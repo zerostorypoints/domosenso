@@ -3,7 +3,7 @@
 // Plain ES module; the worker is started from a Blob of worker.js's text because a page cannot
 // start a cross-origin worker.
 
-import { ANALYSIS_SOURCE, Latest, RHYTHM, StepGrouper, decayEvent, decodeMessage, rhythmAt } from "./live-core.js";
+import { ANALYSIS_SOURCE, Latest, RHYTHM, ROOM, StepGrouper, decayEvent, decodeMessage, rhythmAt, roomAt } from "./live-core.js";
 
 const epochNow = () => performance.timeOrigin + performance.now();
 
@@ -18,9 +18,14 @@ const epochNow = () => performance.timeOrigin + performance.now();
  *   onDecay(cb: (msg: object) => void): () => void,
  *   rhythm(): null|{bpm: number, confidence: number, state: string, periodMs: number,
  *     nextBeatAt: number|null, beatIndex: number, ageMs: number},
+ *   room(): null|{bands: Float32Array, floor: boolean[], boards: number, grid: number, flags: number,
+ *     at: number, ageMs: number},
  *   close(): void}>}
  *   rhythm(): the analysis service's tempo and next beat (SPEC-085 §6); nextBeatAt in
  *   performance.now() time, beatIndex the index of that beat.
+ *   room(): the newest room frame (SPEC-093 Part A, type 17): 31 bands in dB SPL, already calibrated
+ *   (NaN: no value), the bands at the microphones' floor, the boards averaged, the receipt time (epoch
+ *   ms) and its age; however old (the page decides what is fresh), null when none came.
  */
 export async function openLiveFeed(baseUrl) {
   const base = baseUrl.replace(/\/+$/, "");
@@ -90,6 +95,7 @@ export async function openLiveFeed(baseUrl) {
     },
     onDecay: (cb) => sub(decay, cb),
     rhythm: () => rhythmAt(latest.entry(ANALYSIS_SOURCE, RHYTHM), epochNow(), performance.timeOrigin),
+    room: () => roomAt(latest.entry(ANALYSIS_SOURCE, ROOM), epochNow()),
     close() {
       closed = true;
       clearTimeout(retryTimer);

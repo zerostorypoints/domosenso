@@ -212,6 +212,17 @@ def test_live_feed_reaches_the_deck_only_when_set(tmp_path):
     assert "live_feed" not in off["dashboard.en.yaml"]["views"][0]["cards"][0]
 
 
+def test_room_source_reaches_the_deck_only_when_off(tmp_path):
+    """SPEC-093: the room source is the deck's default with live_feed; only false reaches the card."""
+    on = render(tmp_path / "a", {"media_player": "media_player.x", "live_feed": "http://screen.local:8124"})
+    assert "room_source" not in on["dashboard.en.yaml"]["views"][0]["cards"][0]
+    off = render(tmp_path / "b", {"media_player": "media_player.x", "live_feed": "http://screen.local:8124",
+                                  "room_source": False})
+    assert off["dashboard.en.yaml"]["views"][0]["cards"][0]["room_source"] is False
+    alone = render(tmp_path / "c", {"media_player": "media_player.x", "room_source": False})
+    assert "room_source" not in alone["dashboard.en.yaml"]["views"][0]["cards"][0]
+
+
 def test_rhythm_view_only_with_live_feed(tmp_path):
     """SPEC-085: the Rhythm view's option (after Sound), switch, contract entries and settings tile only with live_feed."""
     plain = render(tmp_path / "a", {"media_player": "media_player.x"})

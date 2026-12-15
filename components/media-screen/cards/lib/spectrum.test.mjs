@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   BANDS, SECTORS, HOP_MS, WINDOW_MS, RANGE_DB, FREE_TURN_MS, groupOf, BandScale, SpectrumRing, freePhase,
-  spectrumBoard, laeqOf, QuietWatch, wheelMap, radarFade, RADAR_FLOOR, SpectrumBars, barTurn, barAlpha, grain, BarPaint, barPaintMap, PAINT_SUB, PAINT_RAD, PAINT_FADE_MS, BARS_RANGE_DB, SHAPE_SHARE, PULSE_BIAS_DB, PULSE_DB, PEAK_HOLD_MS, HOLD_BOARD_MS,
+  spectrumBoard, laeqOf, QuietWatch, wheelMap, radarFade, RADAR_FLOOR, SpectrumBars, barTurn, barAlpha, grain, BarPaint, barPaintMap, PAINT_SUB, PAINT_RAD, PAINT_FADE_MS, BARS_RANGE_DB, SHAPE_SHARE, PULSE_BIAS_DB, PULSE_DB, PEAK_HOLD_MS, HOLD_BOARD_MS, groupTops,
 } from "./spectrum.js";
 
 const flat = (db) => new Float32Array(BANDS).fill(db);
@@ -140,16 +140,17 @@ test("Amendment 1: the level is the newest LAeq, none after 3 s without one", ()
   assert.equal(q.level(4500), null);
 });
 
-test("Amendment 2: bars on one scale for all bands, rising fast, falling slower; the peak holds, then falls", () => {
+test("Amendment 2 (scaled per group, SPEC-093 B1): bars rising fast, falling slower; the peak holds, then falls", () => {
   const bars = new SpectrumBars(), db = new Float32Array(BANDS).fill(-90);
-  db[2] = -20; db[25] = -20 - BARS_RANGE_DB / 2;
+  // the bass group: band 2 its top, band 6 half the range under it, band 4 out of it
+  db[2] = -20; db[6] = -20 - BARS_RANGE_DB / 2; db[4] = -20 - 45;
   bars.feed({ grid: 1, bands: db }, 0);
   bars.step(0); bars.step(200);
   const steady = SHAPE_SHARE + (1 - SHAPE_SHARE) * PULSE_BIAS_DB / PULSE_DB;
   assert.ok(Math.abs(bars.shown[2] - steady) < 0.01, "the loudest band, steady: the full shape part and a little pulse");
-  assert.ok(Math.abs(bars.shown[25] - (SHAPE_SHARE * 0.5 + (1 - SHAPE_SHARE) * bars.pulse[25])) < 0.02,
+  assert.ok(Math.abs(bars.shown[6] - (SHAPE_SHARE * 0.5 + (1 - SHAPE_SHARE) * bars.pulse[6])) < 0.02,
     "half the range: half the shape part, plus the pulse part (Amendment 4)");
-  assert.equal(bars.shown[10], 0, "45 dB or more under the top: nothing");
+  assert.equal(bars.shown[4], 0, "45 dB or more under the group's top: nothing");
   assert.equal(bars.feed({ grid: 1, bands: db }, 210), false, "the same frame is taken once");
   const quiet = Float32Array.from(db); quiet[2] = -90;
   bars.feed({ grid: 2, bands: quiet }, 220);
@@ -159,7 +160,45 @@ test("Amendment 2: bars on one scale for all bands, rising fast, falling slower;
   bars.step(220 + PEAK_HOLD_MS + 500);
   assert.ok(bars.peak[2] < steady - 0.1 && bars.peak[2] >= bars.shown[2], "then falls, never under the bar");
   bars.step(5000);
-  assert.ok(bars.shown[25] < 0.01, "no frame for long: the bars fall to nothing");
+  assert.ok(bars.shown[6] < 0.01, "no frame for long: the bars fall to nothing");
+});
+
+test("SPEC-093 B1: a quiet treble fills against its own group's top, not the bass's", () => {
+  const bars = new SpectrumBars(), db = new Float32Array(BANDS).fill(-127.5);
+  // quiet listening: bass at 70 dB SPL, middle 55, treble 30-34 (40 dB under the bass)
+  for (let b = 0; b <= 8; b++) db[b] = 70;
+  for (let b = 9; b <= 21; b++) db[b] = 55;
+  for (let b = 22; b <= 30; b++) db[b] = 30 + (b % 2) * 4;
+  assert.deepEqual(groupTops(Float32Array.from(db)), [70, 55, 34]);
+  let t = 0;
+  for (; t < 2000; t += 43) bars.feed({ grid: t, bands: db }, t);
+  bars.step(t); bars.step(t + 300);
+  const steady = SHAPE_SHARE + (1 - SHAPE_SHARE) * PULSE_BIAS_DB / PULSE_DB;
+  assert.ok(Math.abs(bars.shown[23] - steady) < 0.02, `the treble's loudest band is full (${bars.shown[23]})`);
+  assert.ok(bars.shown[22] > 0.5 * steady, `4 dB under it still shows (${bars.shown[22]})`);
+  assert.ok(Math.abs(bars.shown[4] - steady) < 0.02, "the bass is full too");
+  assert.deepEqual(groupTops(null), [null, null, null]);
+});
+
+test("SPEC-093: a band at the room's floor draws nothing, no peak, and stays out of its group's top", () => {
+  const bars = new SpectrumBars(), db = new Float32Array(BANDS).fill(50), floor = new Array(BANDS).fill(false);
+  db[30] = 80; floor[30] = true;   // the microphones' self-noise, louder than the treble's music
+  let t = 0;
+  for (; t < 2000; t += 43) bars.feed({ grid: t, bands: db, floor }, t);
+  bars.step(t); bars.step(t + 300);
+  assert.equal(bars.shown[30], 0);
+  assert.equal(bars.peak[30], 0);
+  assert.ok(bars.shown[25] > 0.5, `the treble's other bands scale on their own top, not the floor's 80 dB (${bars.shown[25]})`);
+  const ring = new SpectrumRing();
+  ring.feed("room", { grid: 1, ageMs: 0, bands: db, floor }, 0, freePhase, 2000);
+  const sector = ring.cells.findIndex((v) => v > 0) / BANDS | 0;
+  assert.ok(ring.get(sector, 25) > 0, "the painted wheel paints the treble");
+  assert.equal(ring.get(sector, 30), 0, "and leaves the floor band empty");
+  ring.rescale();
+  assert.equal(ring.scale.top, null, "a new source starts its scales again");
+  bars.reset();
+  assert.equal(bars.scale.top, null);
+  assert.equal(bars.feed({ grid: t - 43, bands: db }, t + 400), true, "after a reset the same grid is a new frame");
 });
 
 test("Amendment 2: bass at the top, going clockwise", () => {

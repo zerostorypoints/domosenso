@@ -806,8 +806,31 @@ test("spectrum Amendment 2: the wheel is the radial spectrum by default, bars ri
   view.frame(0, 1000); view.frame(0, 1200);
   assert.equal(view.drawn.wheel, "bars");
   assert.ok(view.bars.shown[3] > 0.5, "the loudest band: the full shape part (Amendment 4: the rest is the pulse)");
-  assert.ok(view.bars.shown[20] < 0.05, "40 dB under it: nothing");
+  assert.ok(view.bars.shown[5] < 0.05, "40 dB under its group's top: nothing (SPEC-093 B1)");
   assert.ok(view.bars.peak[3] >= view.bars.shown[3]);
+  assert.equal(view.drawn.source, "board");
+});
+
+test("spectrum SPEC-093: the deck's room frame feeds the bars (floor bands empty); without it the board's again, scales started over", () => {
+  const box = { value: RHYTHMS.locked }, db = new Float32Array(31).fill(-70); db[3] = -30;
+  const frames = new Map([[`${R_MAC}|1`, { grid: 7, ageMs: 0, bands: db, onsets: new Uint8Array(16) }]]);
+  const deck = spectrumDeck(box, frames);
+  const bands = new Float32Array(31).fill(60); bands[27] = 25; bands[30] = NaN;
+  const floor = Array.from({ length: 31 }, (_, i) => i === 28);
+  let room = { grid: 9, ageMs: 20, bands, floor, boards: 3 };
+  deck._liveChoice = () => ({ source: room ? "room" : "board", room });
+  const view = new SpectrumView(deck);
+  view.frame(0, 1000); view.frame(0, 1200);
+  assert.equal(view.drawn.source, "room");
+  assert.equal(view.drawn.board, R_MAC, "the board still gives the level");
+  assert.ok(view.bars.shown[3] > 0.5 && view.bars.shown[25] > 0.5, "the room's levels, not the board's");
+  assert.equal(view.bars.shown[28], 0, "a floor band draws nothing");
+  assert.equal(view.bars.peak[28], 0, "and no peak mark");
+  assert.equal(view.bars.shown[30], 0, "no value: nothing");
+  room = null;
+  view.frame(0, 1300);
+  assert.equal(view.drawn.source, "board");
+  assert.equal(view.bars.scale.rows.length, 1, "the board's frame on fresh scales");
 });
 
 // ---- SPEC-090: the Room curve view ------------------------------------------------------------------------

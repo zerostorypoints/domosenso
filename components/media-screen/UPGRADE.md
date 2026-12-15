@@ -4,6 +4,19 @@ Newest first.
 
 ## 0.7.0 — the track landscape, the Spectrum curve, Room curve and Boomy notes
 
+### The room source and per-group bars (SPEC-093)
+
+- **On by default with `live_feed`.** Once live-sound's analysis sends the room source (type 17,
+  live-sound with SPEC-093 and calibrated boards), the Spectrum bars and the Sound map's live strip
+  draw the room (every board averaged, in dB SPL) while it is fresh; without it they draw the board as
+  before. `room_source: false` keeps the board always. Nothing to set; reload the screen after the
+  deploy.
+- **The Spectrum bars change for every home:** bass, middle and treble each scale against their own
+  loudest of the last 10 s (B1), so a quiet treble shows; the bars no longer draw the spectrum's tilt.
+  With the room source a band at the microphones' noise floor draws nothing.
+- To show the room's level in Sound, Mood and the Room view, point `room_level_sensor` at
+  `sensor.live_sound_room_level`; that stays the home's choice.
+
 ### Track landscape and the track footer (SPEC-092)
 
 - **The footer changes the music views' layout for every home.** Rhythm, Boomy notes, Mood, Sound and

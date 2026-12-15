@@ -16,6 +16,7 @@ export const DERIVED_MIN = 16;
 export const DERIVED_MAX = 31;
 export const RHYTHM = 16;
 export const RHYTHM_STALE_MS = 1000;
+export const ROOM = 17;            // the room's calibrated bands, averaged over the boards (SPEC-093 Part A)
 const RHYTHM_STATES = ["none", "searching", "locked", "held"];
 
 const BANDS = 31;
@@ -245,4 +246,35 @@ export function rhythmAt(entry, nowEpochMs, timeOrigin) {
   out.nextBeatAt = nextEpoch - timeOrigin;
   out.beatIndex = index;
   return out;
+}
+
+/** Type 17's payload (SPEC-093 Part A, 40 B; a body under 36 B is ignored): 31 bands in dB SPL, already
+ * calibrated (round(dB × 2) as u8, 255 = no value -> NaN), the floor bitmask (bit i: band i is at every
+ * board's noise floor) and the count of boards averaged. Null for anything else. */
+export function decodeRoom(msg) {
+  if (!msg || msg.type !== ROOM || !msg.body || msg.body.byteLength < 36) return null;
+  const v = payloadView(msg);
+  const bands = new Float32Array(BANDS);
+  for (let i = 0; i < BANDS; i++) {
+    const u = v.getUint8(i);
+    bands[i] = u === 255 ? NaN : u / 2;
+  }
+  const mask = v.getUint32(BANDS, true);
+  const floor = Array.from({ length: BANDS }, (_, i) => ((mask >>> i) & 1) === 1);
+  return { bands, floor, boards: v.getUint8(35) };
+}
+
+/**
+ * The room source a page draws from (SPEC-093 Part A), from the newest type-17 message and its receipt
+ * time: the decoded payload with the frame's grid, its receipt `at` (epoch ms) and its age at
+ * `nowEpochMs` (the relay's age plus the time since receipt, as Latest ages a frame). Null when absent or
+ * not a room frame; the page decides how old is too old.
+ * @param {{msg: object, at: number}|null} entry
+ */
+export function roomAt(entry, nowEpochMs) {
+  if (!entry) return null;
+  const { msg, at } = entry;
+  const r = decodeRoom(msg);
+  if (!r) return null;
+  return { ...r, grid: msg.grid, flags: msg.flags, at, ageMs: Math.max(msg.ageMs ?? 0, 0) + (nowEpochMs - at) };
 }
