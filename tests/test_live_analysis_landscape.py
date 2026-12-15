@@ -189,7 +189,9 @@ def test_column_chroma_and_key():
     got = chroma_from_chars(r["chroma"])
     assert len(got) == r["columns"]
     share = c_major / c_major.sum()
-    assert np.all(np.abs(got[-1] - share) <= 0.5 / 126 + 0.005)
+    share = np.clip(share - share.mean(), 0, None)      # the common floor taken away (harmony.combine)
+    share = share / share.sum()
+    assert np.all(np.abs(got[-1] - np.minimum(share, 0.5)) <= 0.5 / 126 + 0.005)
     assert r["key"][-1] == 0 and r["chord"][-1] == 0
 
 

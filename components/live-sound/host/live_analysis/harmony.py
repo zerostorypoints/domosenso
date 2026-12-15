@@ -80,6 +80,13 @@ def combine(board: "np.ndarray | None", bass_: "np.ndarray | None") -> "np.ndarr
     b = _shares(np.asarray(board, dtype=float))
     if b is None:
         return None
+    # The board sums every bin from 200 Hz to 5 kHz, and a semitone at 4 kHz spans 20 bins against one
+    # at 300 Hz: broadband sound (cymbals, noise, the room) adds nearly the same to every class, so a
+    # live frame reads 1/12 ± 20 % (measured 2026-12-15 on all four boards). Taking that common floor
+    # away (each class minus the mean, never under 0) leaves the notes.
+    b = _shares(np.clip(b - b.mean(), 0.0, None))
+    if b is None:
+        return None
     if bass_ is not None:
         b = b + BASS_WEIGHT * bass_
     return _shares(b)

@@ -480,3 +480,14 @@ Written with the analysis half (`components/live-sound/host/live_analysis/landsc
 - **Recorder:** the package excludes `sensor.live_sound_landscape` with its own `recorder: exclude:`;
   Home Assistant's package merge joins lists, as audio-sensor's, media-screen's and ramka's excludes
   already rely on. No instance step.
+
+## Amendment 2026-12-15: the board's chroma floor
+
+Live, after the boards were flashed, `harmony` read `ok` but no column had a key: on all four boards
+each pitch class read 1/12 ± 20 % (std/mean of a frame about 0.2). The pattern was the same across
+boards, so the music is in it, under a common floor. The board sums every bin from 200 Hz to 5 kHz,
+and a semitone at 4 kHz spans 20 bins against one at 300 Hz, so broadband sound adds nearly the same
+to every class. The analysis now takes the floor away per frame (each class minus the frame's mean,
+never under 0) before combining with the bass. On the captured live mean the key goes from unclear
+(confidence 0.07) to clear (0.26). The firmware is unchanged; a per-semitone mean on the board would
+reduce the floor at the source, and is the next step if the key stays weak.
