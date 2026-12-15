@@ -122,17 +122,19 @@ export function airSources(config = {}, metadata = {}) {
     const binding = JSON.stringify([key, room, device, g.membership, misplaced, conflict]);
     const roomLabel = home.find(r => room && r.id === room);
     const name = roomLabel ? roomName(roomLabel) : room;
-    const label = g.label || name || channels[0].entity;
+    const label = g.label || name;
     const competing = groups.some(other => other !== g && other.room === room);
     const suffix = g.split ? g.pairs.map(([kind]) => ({ co2:"CO₂", pm2_5:"PM2.5", voc:"VOC", nox:"NOx", score:"/100" })[kind]).join(" + ") : g.explicit;
-    const caption = competing && groups.some(o => o !== g && o.room === room && (o.label || name) === label)
-      ? label + " · " + (suffix || channels[0].entity) : label;
-    const station = { key, binding, label: caption, room, channels, conflict, misplaced };
+    const collision = competing && groups.some(o => o !== g && o.room === room && (o.label || name) === label);
+    const caption = collision && suffix ? label + " · " + suffix : label;
+    const captionOf = c => !caption ? c.entity : collision && !suffix ? caption + " · " + c.entity : caption;
+    const station = { key, binding, label: caption, explicit: g.split ? null : g.explicit, room, channels, conflict, misplaced };
     stations.push(station);
     for (const c of channels) {
       const duplicate = competing && groups.some(o => o !== g && o.room === room && o.channels.some(x => x.kind === c.kind));
-      Object.assign(c, { station: key, binding, label: caption, roomName: name, conflict,
-        named: duplicate || !!g.label || !room, caption: duplicate || g.label ? caption : null });
+      Object.assign(c, { station: key, binding, label: captionOf(c), roomName: name, conflict,
+        choice: station.explicit || "channel:" + c.entity,
+        named: duplicate || !!g.label || !room, caption: duplicate || g.label ? captionOf(c) : null });
       readings[c.kind].push(c);
     }
   }
@@ -148,12 +150,12 @@ export function airSources(config = {}, metadata = {}) {
 
 export function resolveAir(src, { room, station, kind }, allowed = () => true) {
   const result = (status, choices = [], channel = null) => ({ status, choices, channel });
-  const matches = (src.readings[kind] ?? []).filter(c => c.room === room && (!station || c.station === station));
+  const matches = (src.readings[kind] ?? []).filter(c => c.room === room && (!station || c.station === station || c.choice === station));
   if (!matches.length) return result("absent");
   const permitted = matches.filter(c => allowed(c.entity));
   if (!permitted.length) return result("denied");
   if (permitted.some(c => c.invalid || c.conflict)) return result("conflict");
-  if (permitted.length > 1) return result("choose", permitted.map(c => ({ station: c.station, label: c.label })));
+  if (permitted.length > 1) return result("choose", permitted.map(c => ({ station: c.choice, label: c.label })));
   return result("selected", [], permitted[0]);
 }
 
@@ -187,13 +189,24 @@ export function limitsFor(ctx, src, kind) {
 // Colour is state: only above the high limit is a reading "high" (coral); above raised it is named.
 export const levelOf = (v, { raised, high }) => (v == null ? null : v > high ? "high" : v > raised ? "raised" : "good");
 
+// Some legacy cards have no visibility helpers. Once observed, a missing
+// switch cannot restore access after the screen has hidden a reading.
+const knownSwitches = new WeakMap();
 export function shown(ctx, r) {
-  if (r.invalid || r.conflict || (r.show && ctx.state(r.show).value === "off")) return false;
+  if (r.invalid || r.conflict) return false;
+  if (r.show) {
+    const owner = ctx.airSelection ?? r;
+    if (!knownSwitches.has(owner)) knownSwitches.set(owner, new Set());
+    const known = knownSwitches.get(owner);
+    const value = ctx.state(r.show).value;
+    if (value != null || ctx.hass?.states?.[r.show]) known.add(r.show);
+    if (known.has(r.show) && value !== "on") return false;
+  }
   const states = ctx.hass?.states;
   if (!states) return true;
   const attrs = states[r.entity]?.attributes;
   const metric = deviceClasses[attrs?.device_class];
-  return !!states[r.entity] && (!metric || metric === r.kind)
+  return !!states[r.entity] && !attrs?.restored && (!metric || metric === r.kind)
     && (!attrs?.unit_of_measurement || VALID_UNITS[r.kind].includes(attrs.unit_of_measurement));
 }
 
@@ -267,8 +280,7 @@ export function aboveSince(points, limit, end) {
   let since = null;
   for (let i = points.length - 1; i >= 0; i--) {
     const v = points[i].v;
-    if (v == null) continue;
-    if (!(v > limit)) break;
+    if (v == null || !(v > limit)) break;
     since = points[i].t;
   }
   return since == null ? null : Math.max(1, Math.round((end - since) / 60000));
@@ -292,7 +304,10 @@ export function scaleOf(kind, vals, { raised, high }) {
 export function highSince(rows, high) {
   if (!Array.isArray(rows) || !rows.length) return null;
   let since = null;
-  for (let i = rows.length - 1; i >= 0 && rows[i].mean > high; i--) since = rows[i].t;
+  for (let i = rows.length - 1; i >= 0 && rows[i].mean > high; i--) {
+    if (since != null && since - rows[i].t > HOUR) break;
+    since = rows[i].t;
+  }
   return since;
 }
 
@@ -307,14 +322,20 @@ let generation = 0;
 export function airScope(ctx, src) {
   const channels = src.stations.flatMap(s => s.channels).filter(c => shown(ctx, c));
   const eventIds = entitiesOf(src).filter(id => ctx.hass?.states?.[id]);
-  const binding = JSON.stringify([channels.map(c => [c.entity, c.binding]), eventIds]);
+  const lost = channels.filter(c => ["unavailable","unknown"].includes(ctx.hass?.states?.[c.entity]?.state)).map(c => c.entity);
+  const binding = JSON.stringify([channels.map(c => [c.entity, c.binding]), eventIds, lost]);
   const session = sessionOf(ctx.hass), user = ctx.hass?.user?.id;
   const owner = ctx.airSelection ?? src;
   const prev = scopes.get(owner);
   if (prev && prev.session === session && prev.user === user && prev.scope.binding === binding) return prev.scope;
   const starts = Object.fromEntries(channels.filter(c => c.fromMs != null).map(c => [c.entity, c.fromMs]));
+  // Recorder can lag behind live updates. Never connect a recovered reading
+  // to cached pre-outage points, even if the numeric value is unchanged.
+  const cutoffs = prev?.session === session && prev?.user === user ? { ...prev.cutoffs } : {};
+  for (const entity of lost) cutoffs[entity] = ctx.now?.().getTime() ?? Date.now();
+  for (const c of channels) if (cutoffs[c.entity]) starts[c.entity] = Math.max(starts[c.entity] ?? 0, cutoffs[c.entity]);
   const scope = { binding, starts, epoch: ++generation };
-  scopes.set(owner, { session, user, scope });
+  scopes.set(owner, { session, user, scope, cutoffs });
   return scope;
 }
 
@@ -355,4 +376,17 @@ export function lastOpening(data) {
   if (!last) return null;
   return { from: last.from, to: last.to, before: valueAt(data.points, last.from), after: valueAt(data.points, last.to),
     minutes: Math.max(1, Math.round((last.to - last.from) / 60000)), label: data.pair.label };
+}
+
+// Overview cards share the same scope, grants and helper rules as the Air page.
+export function overviewAir(ctx, rooms) {
+  const config = { ...ctx.config, rooms:ctx.config?.rooms ?? rooms };
+  const src = airSources(config, airMetadata(config, ctx.hass, ctx.airSelection));
+  const visible = (context, room, kind = "co2") => {
+    const id = room?.[kind === "pm2_5" ? "pm25" : kind];
+    const channel = src.readings[kind].find(c => c.entity === id && c.room === room?.id);
+    return !!channel && shown(context, channel);
+  };
+  const switches = src.stations.flatMap(s => s.channels).map(c => c.show).filter(Boolean);
+  return { visible, switches:[...new Set(switches)], scope:context => airScope(context, src) };
 }

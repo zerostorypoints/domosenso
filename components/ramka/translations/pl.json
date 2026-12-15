@@ -1026,6 +1026,7 @@
       "stations": "Stacje pomiarowe",
       "unplaced": "Pokój niepotwierdzony",
       "conflict": "Sprawdź przypisanie stacji i pokoju",
+      "no_current": "Brak aktualnych odczytów",
       "history_missing": "Historia niedostępna",
       "source_history": "Historia czujnika",
       "last_4h": "ostatnie 4 godziny",

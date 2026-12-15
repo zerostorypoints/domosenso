@@ -152,7 +152,7 @@ export const AMBIENT_AIR = {
       const roomCells = g.shown + (g.more ? 1 : 0);
       const roomFill = (i) => (i === roomCells - 1 ? roomSpan * (g.cols * g.rows - roomCells + 1) : roomSpan);
       const html = rooms.slice(0, g.shown).map((r, i) => tileHtml(rooms.length === 1 ? "asa-room asa-main" : "asa-room", "co2",
-        src.readings.co2.find(c => c.entity === r.co2)?.named ? nameOf(ctx, "co2") + " · " + src.stations.find(s => s.key === r.station).label : rooms.length === 1 ? nameOf(ctx, "co2") : roomName(r), "ppm", roomFill(i)));
+        src.readings.co2.find(c => c.entity === r.co2)?.named ? nameOf(ctx, "co2") + " · " + src.readings.co2.find(c => c.entity === r.co2).label : rooms.length === 1 ? nameOf(ctx, "co2") : roomName(r), "ppm", roomFill(i)));
       if (g.more) html.push(`<div class="asa-tile asa-more" style="grid-column: span ${roomFill(roomCells - 1)}"><div class="asa-in"><span class="mv">${esc(ctx.t("ng.ambient.more_rooms", { count: g.more }))}</span><span class="ml">${esc(ctx.t("ng.ambient.more_rooms_note"))}</span></div></div>`);
       // A reading's room is named when the readings come from more than one room.
       const named = new Set(reads.map((t) => t.room)).size > 1;

@@ -321,3 +321,25 @@ test("history unavailable retains the current value, unavailable is a gap, zero 
   refresh(ctx);
   assert.equal(reading(), "0");
 });
+
+test("neither restored nor unavailable CO₂ can establish the room status", () => {
+  const config = { rooms:[{id:"office", name:"Office", co2:"sensor.office_co2"}] };
+  for (const state of [st("unavailable"), {...st(1300),attributes:{restored:true}}]) {
+    const ctx = ctxOf(hassOf({"sensor.office_co2": state}), {config});
+    assert.equal(page.sentence(ctx),"No current readings");
+  }
+});
+
+test("equal live values across an outage invalidate the old line", async () => {
+  const calls = [], key = "sensor.office_co2", hass = hassOf({[key]:st(1300)},calls);
+  const ctx = ctxOf(hass);
+  const { refresh, shadow } = mountPage(ctx);
+  await flush();
+  for (const value of ["unavailable",1300]) {
+    hass.states[key] = st(value);
+    refresh(ctx);
+    await flush();
+  }
+  assert.ok(calls.filter(c=>c.type === "history/history_during_period").length > 1);
+  assert.doesNotMatch(shadow(".air-chart").querySelector("path.ln")?.getAttribute("d") ?? "", /L/);
+});

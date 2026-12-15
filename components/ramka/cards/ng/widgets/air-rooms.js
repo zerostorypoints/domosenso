@@ -38,7 +38,7 @@ export function forHours(ctx, hours) {
 // Whole hours a room's CO₂ has been above the high limit (0 below an hour or without history).
 export function hoursHigh(rows, entity, high, nowMs) {
   const since = highSince(rows?.[entity], high);
-  return since == null ? 0 : Math.floor((nowMs - since) / HOUR);
+  return since == null || nowMs - rows[entity].at(-1).t >= 2 * HOUR ? 0 : Math.floor((nowMs - since) / HOUR);
 }
 
 export function roomWord(ctx, level, hours) {
@@ -52,18 +52,18 @@ export function mount(host, ctx, opts = {}) {
   const now = () => opts.now?.() ?? new Date();
   const stations = src.stations.filter(s => s.channels.some(c => c.kind !== "score"));
   const stationMode = stations.some(s => s.channels.some(c => c.named) || !s.channels.some(c => c.kind === "co2"));
-  const caption = s => {
-    const channel = s.channels[0];
-    if (!s.room) return s.label + " · " + ctx.t("ng.air.unplaced");
-    return channel.roomName && channel.roomName !== s.label ? channel.roomName + " · " + s.label : s.label;
+  const caption = (s, channel) => {
+    if (!s.room) return channel.label + " · " + ctx.t("ng.air.unplaced");
+    return channel.roomName && channel.roomName !== channel.label ? channel.roomName + " · " + channel.label : channel.label;
   };
   body.innerHTML = `${header(ctx.t("ng.air.rooms"), ctx.t(stationMode ? "ng.air.stations" : "ng.air.rooms_sub"), false)}
-    <div class="rows">${stations.map(s => `<button class="aroom" type="button" data-room="${esc(s.room ?? "")}" data-station="${esc(s.key)}" aria-pressed="false">`
-      + `<span class="nm">${esc(caption(s))}<span class="sub"></span></span><span class="sc"></span></button>`).join("")}</div><p class="note" data-air-note></p>`;
+    <div class="rows">${stations.map(s => `<button class="aroom" type="button" data-room="${esc(s.room ?? "")}" data-station="${esc(s.explicit ?? "")}" aria-pressed="false">`
+      + `<span class="nm"><span class="caption"></span><span class="sub"></span></span><span class="sc"></span></button>`).join("")}</div><p class="note" data-air-note></p>`;
   const rowsEl = [...body.querySelectorAll(".aroom")];
   body.querySelector(".rows").addEventListener("click", (e) => {
     const b = e.composedPath().find((n) => n?.dataset?.room != null);
-    if (b) opts.onSelect?.(b.dataset.room || null, b.dataset.station);
+    const target = stations[rowsEl.indexOf(b)];
+    if (target && !b.hidden) opts.onSelect?.(target.room, target.key);
   });
 
   function update(c) {
@@ -76,6 +76,7 @@ export function mount(host, ctx, opts = {}) {
       const el = rowsEl[i];
       const visible = r.channels.filter(c => c.kind !== "score" && shown(ctx, c));
       el.hidden = !visible.length;
+      el.querySelector(".caption").textContent = visible.length ? caption(r, visible[0]) : "";
       const co2 = visible.find(c => c.kind === "co2")?.entity;
       const v = co2 ? numberOf(ctx.state(co2)) : null;
       const level = levelOf(v, limits);

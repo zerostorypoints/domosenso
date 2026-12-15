@@ -104,7 +104,8 @@ class AirDemo(Demo):
     def seed(self):
         for eid, state in json.loads(FIXTURE.read_text())["states"].items():
             if eid == DUST:
-                self.api("/api/states/" + eid, {"state": "31", "attributes": {"unit_of_measurement": state["unit"]}})
+                for sample in ("31", "unavailable", "31"):
+                    self.api("/api/states/" + eid, {"state": sample, "attributes": {"unit_of_measurement": state["unit"]}})
             self.api("/api/states/" + eid, {"state": str(state["value"]), "attributes": {"unit_of_measurement": state["unit"]}})
         for key, value in [("input_select.ramka_ng_wall_ui", "dashboard"), ("input_text.ramka_ng_wall_page", "air/4h")]:
             select = key.startswith("input_select.")

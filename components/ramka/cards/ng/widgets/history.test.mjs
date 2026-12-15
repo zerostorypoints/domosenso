@@ -42,3 +42,9 @@ test("hourly partitions identical entities by connection, user and binding", asy
 test("empty or disconnected history cannot trigger a new Ambient update forever", () => {
   assert.equal(hourly({}, []), hourly({}, ["sensor.air"]));
 });
+
+test("Air sparks cannot bridge missing hours", async () => {
+  const hass = {callWS:async () => ({ x:[{start:T-4*HOUR,mean:1300}, {start:T-HOUR,mean:1300}] })};
+  const {x} = await hourly(hass,["x"],T,{starts:{}});
+  assert.deepEqual(x,[{t:T-HOUR,mean:1300,min:null,max:null}]);
+});

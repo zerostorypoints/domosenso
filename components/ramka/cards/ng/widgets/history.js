@@ -25,6 +25,14 @@ export const clearHistory = () => { sessions = new WeakMap(); };
 const millis = (v) => (typeof v === "number" ? v : typeof v === "string" ? Date.parse(v) : NaN);
 const numeric = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 
+// Air sparks have no time axis. Only connect the last contiguous run.
+function contiguous(rows, now) {
+  if (!rows.length || now - rows.at(-1).t >= 2 * HOUR) return [];
+  let i = rows.length - 1;
+  while (i && rows[i].t - rows[i-1].t <= HOUR) i--;
+  return rows.slice(i);
+}
+
 // {[id]: [{t, mean, min, max}]} in time order; an empty object when there is no callWS.
 export function hourly(hass, ids, now = Date.now(), scope = {}) {
   ids = [...new Set(ids.filter(Boolean))].sort();
@@ -42,11 +50,13 @@ export function hourly(hass, ids, now = Date.now(), scope = {}) {
     statistic_ids: ids,
     period: "hour",
     types: ["mean", "min", "max"],
-  })).then((result) => Object.fromEntries(ids.map((id) => [id,
-    (Array.isArray(result?.[id]) ? result[id] : [])
+  })).then((result) => Object.fromEntries(ids.map((id) => {
+    const rows = (Array.isArray(result?.[id]) ? result[id] : [])
       .map((r) => ({ t: millis(r.start), mean: numeric(r.mean), min: numeric(r.min), max: numeric(r.max) }))
       .filter((r) => Number.isFinite(r.t) && r.mean != null && r.t >= (scope.starts?.[id] ?? scope.fromMs ?? 0))
-      .sort((a, b) => a.t - b.t)])))
+      .sort((a, b) => a.t - b.t);
+    return [id, scope.starts ? contiguous(rows, now) : rows];
+  })))
     .catch(() => {
       entry.failed = true;   // asked again after FAIL_AGE, not with the next update
       return {};

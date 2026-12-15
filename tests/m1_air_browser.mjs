@@ -114,15 +114,24 @@ async function proveCandidate() {
   });
   assert.ok(Math.abs(plotted - 33) < 0.1, String(plotted));
   await snap("desk");
-  await helper("page","air/24h");
-  await waitForText(app.locator(".air-chart [data-note]"), "24");
-  await waitPlot();
   for (const hours of [4,24]) {
+    if (hours === 24) {
+      await helper("page","air/24h");
+      await waitForText(app.locator(".air-chart [data-note]"), "24");
+    }
     const matching = () => history.find(r => r.hours === hours && r.entities.includes(series));
     for (let attempt = 0; !matching() && attempt < 100; attempt++) await new Promise(r => setTimeout(r, 50));
     const req = matching();
     assert.deepEqual(req?.entities, [series], JSON.stringify(history));
-    assert.ok(req.values[series].includes("33"));
+    assert.deepEqual(req.values[series].slice(-4), ["31","unavailable","31","33"]);
+    await app.locator(".air-chart path.ln").nth(1).waitFor({state:"attached"});
+    const historical = await app.locator(".air-chart svg.ach").evaluate(svg => {
+      const [raised, high] = [...svg.querySelectorAll(".thr")].map(el => Number(el.getAttribute("y1")));
+      const first = svg.querySelector("path.ln").getPointAtLength(0);
+      return 15 + 20 * (raised - first.y) / (raised - high);
+    });
+    assert.ok(Math.abs(historical - 31) < 0.1);
+    req.firstPlotted = Math.round(historical);
   }
   await helper("ui","ambient");
   await app.locator('.stage[data-ui="ambient"]').waitFor();

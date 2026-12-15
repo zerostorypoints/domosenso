@@ -211,3 +211,29 @@ test("split stations have distinct captions and a changed live unit cannot inher
   const ctx = { hass: { states: { "sensor.c": { attributes: {unit_of_measurement:"ppb"} } } } };
   assert.equal(air.shown(ctx, src.readings.co2[0]), false);
 });
+
+test("duration evidence stops at unavailable samples and missing hours", () => {
+  const hour = 3600000;
+  assert.equal(highSince([{t:0, mean:1300}, {t:3*hour, mean:1300}],1200), 3*hour);
+  assert.equal(aboveSince([{t:0,v:1300},{t:hour,v:null},{t:2*hour,v:1300}],1200,3*hour),60);
+});
+
+test("legacy choices expose only authorized measurements even when labels collide", () => {
+  const src = source(["a","b"].map(id => ({ room:"office", label:"Desk", tiles:[
+    {name:"CO₂",entity:"sensor.restricted_" + id},{name:"PM2.5",entity:"sensor.pm_" + id}] })));
+  const allow = id => id.startsWith("sensor.pm_");
+  const choices = air.resolveAir(src,pm,allow).choices;
+  assert.equal(choices.length,2);
+  assert.doesNotMatch(JSON.stringify(choices), /restricted/);
+  assert.equal(new Set(choices.map(c=>c.label)).size,2);
+  for (const c of choices) assert.equal(air.resolveAir(src,{...pm,station:c.station},allow).status,"selected");
+});
+
+test("a visibility helper disappearing after off does not restore the tile", () => {
+  const c = { entity:"sensor.co2", kind:"co2", show:"input_boolean.visible" };
+  let value = "off";
+  const ctx = {state: () => ({value})};
+  assert.equal(air.shown(ctx,c),false);
+  value = null;
+  assert.equal(air.shown(ctx,c),false);
+});

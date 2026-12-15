@@ -1026,6 +1026,7 @@
       "stations": "Luftmessstationen",
       "unplaced": "Raum unbestätigt",
       "conflict": "Station und Raum prüfen",
+      "no_current": "Keine aktuellen Messwerte",
       "history_missing": "Verlauf nicht verfügbar",
       "source_history": "Sensorverlauf",
       "last_4h": "letzte 4 Stunden",
