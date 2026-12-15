@@ -3,7 +3,7 @@
 // its colour the band group that carried most of the column's power. The curve runs along the track's
 // time, so it is the view's progress too (SPEC-092 §6 amended: no footer bar there). No DOM.
 
-import { cellAt, cellDb, isMusic, percentile, realLoudness } from "./landscape.js";
+import { cellAt, cellDb, isMusic, offsetAt, percentile, realLoudness } from "./landscape.js";
 import { GROUPS } from "./key-colour.js";
 
 export const CURVE_SPAN_DB = 30;   // the curve's height: the track's loudest 30 dB
@@ -35,4 +35,36 @@ export function curveBars(L, cols) {
     const h = db === null || top === null ? 0 : Math.min(1, Math.max(0, (db - (top - CURVE_SPAN_DB)) / CURVE_SPAN_DB));
     return { t0: L.ends[i] - L.columnS * 1000, t1: L.ends[i], db, h, group: dominantGroup(L, i), music: isMusic(L, i) };
   });
+}
+
+/** Amendment 9 (the owner's sketch C): each band group's level over the track, one lane each. A column's
+ * group level is the mean power of the group's bands in dB, the volume steps before it added back (the room
+ * did get louder); null outside music. Smoothed over three columns (12 s) so a lane reads as a course, not
+ * noise. Returns [{t0, t1, lv: [bass, middle, treble]}] and each group's own scale {lo (5th), hi (98th
+ * percentile)}, so every lane shows its own movement whatever the bass carries. */
+export function bandLanes(L, cols) {
+  if (!L || !cols?.length) return { cols: [], range: [null, null, null] };
+  const raw = cols.map((i) => {
+    if (!isMusic(L, i)) return [null, null, null];
+    const sum = [0, 0, 0], k = [0, 0, 0];
+    for (let b = 0; b < L.bandsHz.length; b++) {
+      const db = cellDb(cellAt(L, i, b));
+      if (db === null) continue;
+      const g = GROUPS.indexOf(L.groups[b]); sum[g] += 10 ** (db / 10); k[g]++;
+    }
+    const off = offsetAt(L, L.ends[i]);
+    return sum.map((s, g) => (k[g] ? 10 * Math.log10(s / k[g]) + off : null));
+  });
+  const smooth = raw.map((v, j) => v.map((x, g) => {
+    if (x === null) return null;
+    const w = [raw[j - 1]?.[g], x, raw[j + 1]?.[g]].filter((y) => y !== null && y !== undefined);
+    return w.reduce((p, q) => p + q, 0) / w.length;
+  }));
+  const range = [0, 1, 2].map((g) => {
+    const v = smooth.map((c) => c[g]).filter((x) => x !== null);
+    if (!v.length) return null;
+    const lo = percentile(v, 0.05), hi = percentile(v, 0.98);
+    return { lo, hi: Math.max(hi, lo + 3) };   // a flat lane stays flat, not blown up to full height
+  });
+  return { cols: cols.map((i, j) => ({ t0: L.ends[i] - L.columnS * 1000, t1: L.ends[i], lv: smooth[j] })), range };
 }

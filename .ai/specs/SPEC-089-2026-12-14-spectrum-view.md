@@ -440,3 +440,21 @@ flowchart LR
 
 Tests: column → bar height and colour, the cut at the track start, the present line from an
 extrapolated position, no duration, the option switching A/B, the skeleton (no grid, the title line).
+
+## Amendment 9 (2026-12-15): three lanes (bass, middle, treble) become the default curve
+
+- **Why:** on the kiosk A8's bars came out almost all orange and flat (the owner: "mostly orange low
+  bass… this direction makes little sense"). Bass carries most power in nearly all music, so the
+  dominant group says little; mastered music varies little in loudness. Three sketches on the room's own
+  data (one dB scale; each line against its mean; three lanes each on its own scale); the owner picked
+  **the lanes** as the next direction, not yet as final.
+- **`spectrum_curve: bands` (new default):** three lanes in the A layout's curve slot (level and tempo
+  stay above), treble on top, middle, bass at the foot, Rhythm's band colours. Each lane is a line with
+  a faint fill: the group's level per 4 s column (mean power of its bands in dB, the volume steps added
+  back, smoothed over 3 columns), scaled to its own 5th–98th percentile over the track (at least 3 dB,
+  so a flat lane stays flat). A column outside music breaks the line. No dot on the present line.
+- **Options kept:** `bars` (A8's loudness bars), `line` (B), `none` (the grid).
+- **Fix:** the elapsed time under the present line keeps clear of the duration at the right end (they
+  overlapped near a track's end).
+
+Tests: the lanes' levels, volume steps and own scales; no music, no lanes; the default and the options.
