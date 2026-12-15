@@ -78,8 +78,10 @@
     the track's columns are those ending after the track's start (column i ends at until − (n−1−i)·column_s);
     over its music columns (music > 0.5, at least 30 s), 16 equal slices of them by 8 rows of bands (the
     24 bands three to a row, the lowest first), each the mean of the cells that hold something (u8, 0 none),
-    as 128 bytes in base64 (172 characters, written here: a template cannot make bytes). The key is the
-    analysis' rule (harmony.key_of) over the track's chroma summed: Pearson correlation with the 24
+    as 128 bytes in base64 (172 characters, written here: a template cannot make bytes). The key is Track
+    landscape's (lib/landscape.js trackKey, SPEC-092 Amendment "one key on the line and the strip"): the
+    local key over the most music columns, a tie to the first, with `columns` its count. Without any local
+    key, the analysis' rule (harmony.key_of) over the track's chroma summed: Pearson correlation with the 24
     Krumhansl-Kessler profiles (centred, normalised: the constants below), confidence the best minus the best
     key that is not its relative, kept only when clear (confidence and std / mean both >= 0.15). #]
 [%- set fp_step -%]
@@ -106,6 +108,13 @@
 {% for k in range(0, 128, 3) %}{% set b1 = out.b[k + 1] if k + 1 < 128 else 0 %}{% set b2 = out.b[k + 2] if k + 2 < 128 else 0 %}{% set v = out.b[k] * 65536 + b1 * 256 + b2 %}
 {% set enc.s = enc.s ~ A[v // 262144] ~ A[(v // 4096) % 64] ~ (A[(v // 64) % 64] if k + 1 < 128 else '=') ~ (A[v % 64] if k + 2 < 128 else '=') %}{% endfor %}
 {% set fp.b64 = enc.s %}
+{% set lk = state_attr(ls, 'key') or [] %}{% set kc = namespace(l=[]) %}
+{% for i in cols.m %}{% if i < lk | count and lk[i] is number and 0 <= lk[i] < 24 %}{% set kc.l = kc.l + [lk[i] | int] %}{% endif %}{% endfor %}
+{% if kc.l %}
+{% set kb = namespace(k=none, n=0) %}
+{% for k in kc.l | unique %}{% set c = kc.l | select('equalto', k) | list | count %}{% if c > kb.n %}{% set kb.k = k %}{% set kb.n = c %}{% endif %}{% endfor %}
+{% set fp.key = {'tonic': kb.k % 12, 'mode': 'minor' if kb.k >= 12 else 'major', 'columns': kb.n} %}
+{% else %}
 {% set chroma = state_attr(ls, 'chroma') or '' %}
 {% set sums = namespace(c=[0] * 12, any=false) %}
 {% for i in cols.all %}{% set part = chroma[i * 12:i * 12 + 12] %}{% if part | length == 12 and part != 'AAAAAAAAAAAA' %}{% set sums.any = true %}{% set add = namespace(c=[]) %}{% for q in range(12) %}{% set add.c = add.c + [sums.c[q] + ([A.find(part[q]), 0] | max) / 126] %}{% endfor %}{% set sums.c = add.c %}{% endif %}{% endfor %}
@@ -123,6 +132,7 @@
 {% set other = namespace(v=-2) %}{% for key in range(24) %}{% if key != best.i and key != rel and rr.v[key] > other.v %}{% set other.v = rr.v[key] %}{% endif %}{% endfor %}
 {% set conf = [0, rr.v[best.i] - other.v] | max %}
 {% if conf >= 0.15 and clarity >= 0.15 %}{% set fp.key = {'tonic': best.i % 12, 'mode': 'minor' if best.i >= 12 else 'major', 'confidence': conf | round(3)} %}{% endif %}
+{% endif %}
 {% endif %}
 {% endif %}
 {% endif %}

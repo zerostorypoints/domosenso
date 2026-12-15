@@ -731,11 +731,12 @@ def _with_base64(monkeypatch):
 KK_D_MINOR = "LBfBLUBLBXLB"          # live-sound's chroma chars of a D minor scale (harmony.key_of over 60 of them: D minor, 0.381)
 
 
-def _landscape_world(start, n=60, music=lambda i: 1.0, chroma=KK_D_MINOR, cell=lambda i, b: 100 + i):
+def _landscape_world(start, n=60, music=lambda i: 1.0, chroma=KK_D_MINOR, cell=lambda i, b: 100 + i, key=lambda i: None):
     until = start + timedelta(seconds=4 * n - 2)      # column i ends at until - (n-1-i)·4 s
     cells = bytes(cell(i, b) for i in range(n) for b in range(24))
     attrs = {"board": None, "column_s": 4, "bands_hz": [22.4] * 24, "until": until.isoformat(), "columns": n,
-             "cells": base64.b64encode(cells).decode(), "music": [music(i) for i in range(n)], "chroma": chroma * n}
+             "cells": base64.b64encode(cells).decode(), "music": [music(i) for i in range(n)], "chroma": chroma * n,
+             "key": [key(i) for i in range(n)]}
     return ("%d" % n, attrs)
 
 
@@ -771,6 +772,28 @@ def test_evening_fingerprint_and_key_at_the_track_close(tmp_path, monkeypatch):
     this3 = _step(s, this3, _at(14, 20, 2), quiet)
     this3 = _step(s, this3, _at(14, 20, 2), {**quiet, PLAYER: ("idle", {})}, trigger="change")
     assert this3.attributes["tracks"][0]["fingerprint"] is None and this3.attributes["tracks"][0]["key"] is None
+
+
+def test_evening_key_is_the_strips_longest_local_key(tmp_path, monkeypatch):
+    """SPEC-092 Amendment "one key on the line and the strip": as Track landscape's trackKey, the local key
+    over the most music columns, even where the chroma summed says another (D minor here); a tie goes to
+    the first; quiet columns do not vote."""
+    _with_base64(monkeypatch)
+    s = _evening(tmp_path, landscape_sensor=LANDSCAPE)
+    start = _at(14, 20, 0)
+
+    def close(key, music=lambda i: 1.0):
+        world = {**_world(), LANDSCAPE: _landscape_world(start, key=key, music=music)}
+        this = _step(s, entity(), start, world, trigger="change")
+        for m in (1, 2, 3, 4):
+            this = _step(s, this, _at(14, 20, m), world)
+        this = _step(s, this, _at(14, 20, 4), {**world, PLAYER: ("idle", {})}, trigger="change")
+        return this.attributes["tracks"][0]["key"]
+
+    assert close(lambda i: None if i < 10 else (16 if i < 45 else 9)) == {"tonic": 4, "mode": "minor", "columns": 35}, "E minor over 35 columns, A major over 15"
+    assert close(lambda i: 7 if i < 30 else 16) == {"tonic": 7, "mode": "major", "columns": 30}, "a tie: the first"
+    assert close(lambda i: 16 if i < 40 else 9, music=lambda i: 0.2 if i < 40 else 1.0) == {"tonic": 9, "mode": "major", "columns": 20}, "quiet columns do not vote"
+    assert close(lambda i: None)["confidence"] == 0.381, "no local key: the chroma summed (D minor)"
 
 
 def test_evening_without_landscape_rows_are_unchanged(tmp_path):
