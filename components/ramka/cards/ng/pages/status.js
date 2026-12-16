@@ -522,7 +522,7 @@ export const STATUS = {
         if (dishConfig) dishState(dishConfig).onRead = null;
         host.replaceChildren();
       },
-      entities: entitiesOf(ctx),
+      get entities() { return entitiesOf(ctx); },
     };
   },
 };
@@ -811,7 +811,9 @@ registerSheet("status.printer", {
     return {
       update(c) { ctx = c; hassRef.hass = c.hass; draw(); },
       destroy() { dialog?.close(false); dialog = null; host.replaceChildren(); },
-      entities: [tile?.entity, p.remaining, p.progress, p.task, ...Object.values(printerSources(ctx.hass, tile?.item ?? {}))].filter(Boolean),
+      get entities() {
+        return tile ? [tile.entity, p.remaining, p.progress, p.task, ...Object.values(printerSources(ctx.hass, tile.item))].filter(Boolean) : [];
+      },
     };
   },
 });

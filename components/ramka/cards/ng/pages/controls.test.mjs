@@ -263,6 +263,7 @@ test("appliances alone show phase, layer and progress and honour screen exclusio
 
 test("all-off never operates a hidden group via a shared scene", () => {
   const hass = hassOf({hidden:"light.office"});
+  hass.states["scene.all_off"] = st("unknown");
   const app = appOf(hass);
   click(inner(app,"[data-alloff]"));
   assert.deepEqual(hass.calls,[["light.turn_off",{entity_id:["light.living"]}]]);
@@ -275,4 +276,18 @@ test("a player with volume only offers no unsupported transport or power", () =>
   assert.ok(inner(app,"[data-do=play]").disabled);
   assert.ok(inner(app,"[data-do=standby]").disabled);
   assert.match(inner(app,"[data-go=music]").textContent,/Optical/);
+});
+
+test("the registry arriving after mount refreshes Controls and the open printer sheet", () => {
+  const hass = hassOf();
+  Object.assign(hass.states, {"sensor.job":st("running"), "sensor.layer":st(4), "sensor.total":st(20)});
+  const app = appOf(hass, {...CONFIG,status:{items:[{entity:"sensor.job",name:"Printer",printer:{entity:"sensor.job"}}]}});
+  click($(app, "[data-machine=printer]"));
+  const entities = Object.fromEntries([["sensor.job","job"],["sensor.layer","current_layer"],["sensor.total","total_layers"]]
+    .map(([entity_id,translation_key]) => [entity_id,{entity_id,translation_key,device_id:"printer"}]));
+  app.hass = {...hass,entities};
+  assert.match($(app,".sheet .cells").textContent,/4 \/ 20/);
+  app.hass = {...hass,entities,states:{...hass.states,"sensor.layer":st(5)}};
+  assert.match($(app,".sheet .cells").textContent,/5 \/ 20/);
+  assert.match($(app,"[data-machine=printer]").textContent,/5.*20/);
 });
