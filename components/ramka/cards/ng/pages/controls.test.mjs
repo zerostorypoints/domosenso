@@ -291,3 +291,62 @@ test("the registry arriving after mount refreshes Controls and the open printer 
   assert.match($(app,".sheet .cells").textContent,/5 \/ 20/);
   assert.match($(app,"[data-machine=printer]").textContent,/5.*20/);
 });
+
+test("NG follows a timer across pages and never resets a running timer with a preset", () => {
+  const h = hassOf(), app = appOf(h);
+  click(inner(app, "[data-timers]"));
+  click($(app, "[data-min='10']"));
+  assert.deepEqual(services(h), [["timer.start", {entity_id:"timer.kitchen", duration:"00:10:00"}]]);
+  const set = (state) => {
+    app.hass = { ...h, states: { ...h.states, "timer.kitchen": st(state, {remaining:"0:04:12"}) } };
+  };
+  set("active");
+  assert.ok(!$(app, "[data-min]"));
+  click($(app, "[data-timer-pill]"));
+  click($(app, "[data-do=pause]"));
+  set("paused");
+  assert.match($(app, "[data-timer-pill]").textContent, /4:12/);
+  click($(app, "[data-timer-pill]"));
+  click($(app, "[data-do=resume]"));
+  set("active");
+  click($(app, "[data-timer-pill]"));
+  click($(app, "[data-do=cancel]"));
+  assert.deepEqual(services(h).slice(1), ["pause","start","cancel"].map(action=>["timer."+action, {entity_id:"timer.kitchen"}]));
+  set("idle");
+  assert.ok(!$(app, "dialog[open]"));
+  assert.ok(!$(app, "[data-timer-pill]"));
+});
+
+test("a late Frame host exposes Settings, owns audio and receives only the displayed alarm run", async () => {
+  const h = hassOf({page:"settings"});
+  const messages = [], collect = e => messages.push(e.detail);
+  const timer = { subjectId:"test", runId:"run1", state:"idle", outcome:"completed", acknowledged:false,
+    alarmDeviceId:null, remainingSeconds:0, deadline:null, stateRevision:"rev" };
+  h.callWS = async () => ({version:1, installationId:"example",asOf:new Date().toISOString(),
+    timers:[{entity:"timer.kitchen",label:"Tea",timer}]});
+  const app = appOf(h);
+  assert.ok(!$(app, "[data-frame-open]"));
+  window.addEventListener("domosenso-frame-ng", collect);
+  window.addEventListener("domosenso-frame-timer-dismiss", collect);
+  try {
+    window.__domosensoFrameShell = {version:1};
+    window.__domosensoFrameTimerHost = {version:1,managed:true,badgeHandoff:true};
+    window.dispatchEvent(new window.CustomEvent("domosenso-frame-timer-host", {detail:window.__domosensoFrameTimerHost}));
+    await settle();
+    assert.ok($(app, "dialog[open] [data-do=dismiss]"));
+    assert.ok(messages.some(m => m.shown?.[0]?.runId === "run1"));
+    click($(app, "[data-do=dismiss]"));
+    assert.ok(messages.some(m=>m.subjectId==="test" && m.runId==="run1"));
+    assert.ok(!$(app,"dialog[open]"));
+    click($(app, "[data-frame-open]"));
+    assert.equal(messages.at(-1).action, "open");
+    app.remove();
+    assert.equal(messages.at(-1).action, "release");
+  } finally {
+    app.remove();
+    delete window.__domosensoFrameShell;
+    delete window.__domosensoFrameTimerHost;
+    window.removeEventListener("domosenso-frame-ng", collect);
+    window.removeEventListener("domosenso-frame-timer-dismiss", collect);
+  }
+});

@@ -1194,6 +1194,8 @@
       }
     },
     "settings": {
+      "frame": "Verbindung, Assistent und App-Einstellungen",
+      "open_frame": "Panel öffnen",
       "title": "Einstellungen",
       "sub": "Diese Ramka, an der Wand: {room}",
       "screen": {

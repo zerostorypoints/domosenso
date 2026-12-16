@@ -21,7 +21,7 @@ const CSS = `
 .ctrl [data-machine] small { font-size:var(--t-sub); color:var(--muted); }
 .ctrl [data-machine] progress { width:100%; height:6px; accent-color:var(--tungsten); }
 .ctrl [data-machine]:disabled { opacity:.6; cursor:default; }
-.ctrl [data-widget=timers] { min-height:112px; }
+.ctrl [data-widget=timers] { flex:none; min-height:52px; }
 .ctrl > [data-area="player"] { grid-area: player; }
 .ctrl > [data-area="lights"] { grid-area: lights; }
 .ctrl > .rcol { grid-area: side; gap:10px; }
@@ -31,7 +31,6 @@ const CSS = `
   .ctrl .stack > [data-widget][compact] { min-height: 202px; }
   .ctrl [data-machine] { flex-basis: 98px; padding: 8px 14px; gap: 3px; line-height:1.15; }
   .ctrl [data-machine] progress { flex-shrink:0; }
-  .ctrl [data-widget=timers] { min-height: 108px; }
 }
 .plan { height: 100%; min-height: 0; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card); padding: 14px; overflow: hidden; display: flex; flex-direction: column; }
 .plan > * { flex: 1; min-height: 0; }

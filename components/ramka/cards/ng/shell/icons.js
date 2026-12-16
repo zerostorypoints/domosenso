@@ -1,6 +1,7 @@
 // The shell's line icons (the v13 prototype's set), drawn in currentColor. `icon(name)` gives the
 // <svg>; an attention item's Material Design name (mdi:…) maps onto the nearest of these.
 const PATHS = {
+  timer: '<circle cx="12" cy="14" r="8"/><path d="M9 2h6m-3 0v4m0 8V9m6-1 2-2"/>',
   home: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/>',
   controls: '<path d="M5 4v6M5 14v6M12 4v3M12 11v9M19 4v9M19 17v3"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="9" r="2"/><circle cx="19" cy="15" r="2"/>',
   climate: '<path d="M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0Z"/><path d="M12 17.5v-6"/>',

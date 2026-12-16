@@ -138,24 +138,18 @@ test("player panel: the slider sets the volume once, when the finger lifts", () 
   assert.deepEqual(calls, [["media_player.volume_set", { entity_id: "media_player.living", volume_level: 0.5 }]]);
 });
 
-test("timers: the running one with its ring; a quick start calls timer.start with the duration", () => {
-  const end = new Date(Date.parse("2026-12-06T20:13:00Z") + 252e3).toISOString();
-  const { ctx, calls } = ctxWith({ "timer.kitchen": st("active", { duration: "0:10:00", finishes_at: end }) });
-  const host = hostOf();
-  const w = timers.mount(host, ctx, { timers: [{ entity: "timer.tea", label: "Tea" }, { entity: "timer.kitchen", label: "Kitchen" }], now: () => new Date("2026-12-06T20:13:00Z") });
-  assert.equal(text(host), "Timers 1 running 4:12 Kitchen, of 10 min 5 min 10 min 20 min");
-  tap(host, '[data-min="5"]');
-  assert.deepEqual(calls, [["timer.start", { entity_id: "timer.kitchen", duration: "00:05:00" }]]);
-  w.destroy();
-});
-
-test("timers: none running, the quick starts start the first timer", () => {
+test("timers: a single compact launcher opens the sheet without starting anything", () => {
   const { ctx, calls } = ctxWith();
-  const host = hostOf();
-  timers.mount(host, ctx, { timers: [{ entity: "timer.tea", label: "Tea" }] });
-  assert.equal(text(host), "Timers No timer running 5 min 10 min 20 min");
-  tap(host, '[data-min="20"]');
-  assert.deepEqual(calls, [["timer.start", { entity_id: "timer.tea", duration: "00:20:00" }]]);
+  const host = hostOf(), opened = [];
+  ctx.openSheet = id => opened.push(id);
+  const w = timers.mount(host, ctx, { timers: [{ entity: "timer.tea", label: "Tea" }] });
+  assert.equal(text(host), "Tea");
+  tap(host, "[data-timers]");
+  assert.deepEqual(opened, ["timers"]);
+  assert.deepEqual(calls, []);
+  w.update(ctxWith({ "timer.tea": st("paused") }).ctx);
+  assert.equal(host.hidden, true);
+  w.destroy();
 });
 
 test("actions: a tap calls the service; one marked confirm asks first", () => {

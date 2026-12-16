@@ -28,6 +28,20 @@ a choice when several stations report the same reading. A station with no confir
 room keeps its source history. Resolve conflicting areas in HA or correct the room in
 the input and render again. An assistant endpoint needs its own authorized mapping.
 
+## Timers and Frame settings in Ramka NG
+
+Configure existing HA helpers in `timers` as for Classic. Controls shows one compact
+launcher. Select a helper and 5, 10 or 20 minutes. The header shows the nearest
+running deadline, or a paused timer, plus the number of others. Tap it on any page
+to pause, resume or cancel. Presets only start idle helpers.
+
+With the existing Frame HA timer mapping, a confirmed completion opens over
+Dashboard or Ambient. Dismiss it or start another minute. Idle alone never raises
+an alarm. A browser can opt in to foreground sound in the timer dialog. Frame
+keeps Android sound and offline delivery. Compatible hosts expose their existing
+panel under Settings. Other browsers do not show a native shortcut. No input,
+assistant grant or helper change is required.
+
 ## Controls in Ramka NG
 
 Controls uses the existing screen settings and inputs. A configured timer, action,

@@ -49,6 +49,8 @@ export class TimerBrowser {
     this.onChange = options.onChange ?? (() => {});
     // A quiet controller (a tile) reads the same facts but never claims or plays the alarm.
     this.quiet = options.quiet === true;
+    // An NG browser mapping need not have a matching native receipt on this device.
+    this.acknowledgeInBrowser = options.acknowledgeInBrowser === true;
     this.entities = [];
     this.samples = new Map();
     this.attempted = new Set();
@@ -350,7 +352,8 @@ export class TimerBrowser {
       this.env.window.dispatchEvent(new this.env.window.CustomEvent('domosenso-frame-timer-dismiss', {detail: {subjectId, runId}}));
       this.env.clearTimeout(this.followUp);
       this.followUp = this.env.setTimeout(() => { this.followUp = null; this.refresh(); }, FOLLOW_UP_MS);
-    } else if (this._connected()) {
+    }
+    if ((!this.managed || this.acknowledgeInBrowser) && this._connected()) {
       this.acks.push({subjectId, runId, key});
       void this._drain();
     }

@@ -116,6 +116,8 @@ registerPage("settings", {
       const screens = rotationPages(ctx).filter((p) => rotation.includes(p)).map((p) => t(p === "overview" ? "ng.settings.turn.overview" : `ng.rail.${p}`));
 
       const cards = [
+        ...(ctx.frame ? [card("controls", "Frame Pilot", t("ng.settings.frame"),
+          `<div class="seg wide"><button data-frame-open>${esc(t("ng.settings.open_frame"))}</button></div>`)] : []),
         card("home", t("ng.settings.screen.title"), t("ng.settings.screen.sub"),
           seg("placement", ["far", "near", "hand"].map((v) => [v, t(`ng.settings.screen.${v}`)]), place)),
         card("ambient", t("ng.settings.back.title"), t(hand ? "ng.settings.back.sub_hand" : "ng.settings.back.sub"),
@@ -168,6 +170,7 @@ registerPage("settings", {
     const onClick = (e) => {
       const path = e.composedPath?.() ?? [e.target];
       const hit = (sel) => path.find((n) => n?.nodeType === 1 && n.matches?.(sel));
+      if (hit("[data-frame-open]")) { ctx.frame?.(); return; }
       if (hit("[data-exit]")) {
         if (held) held = false;
         else NAV.go(exitLeft(ctx.config));
