@@ -311,3 +311,18 @@ test("a new live ID resolves a collision without a changed timeline", async t =>
   handle.update(fresh);
   assert.ok(root.querySelector("[data-action=mark_empty]"));
 });
+
+test("returning from statistics resolves a previously ambiguous run by its live ID", async t => {
+  const {root, gate, handle, load} = await duty(t);
+  const fresh = await load();
+  fresh.cycles.unshift({...fresh.cycles[0],cycle_id:"other"});
+  delete gate.attributes.cycle_id;
+  handle.update({...fresh, cycles:[]});
+  handle.update(fresh);
+  const tabs = root.querySelectorAll("nav button");
+  tabs[2].click();
+  gate.attributes.cycle_id = "latest";
+  handle.update(fresh);
+  tabs[0].click();
+  assert.ok(root.querySelector("[data-action=mark_empty]"));
+});

@@ -243,6 +243,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     firstScreen = false;
     announce();
     page = name;
+    if (name === "cycle" && !selected && snapshot && !unreadable) return showFirst();
     if (name === "cycle" && selected) {
       const cycle = resolveDishwasherCycle(getHass(), config, snapshot.cycles, selected);
       show(cycle, Boolean(dishwasherCycleAction(getHass(), config, cycle)));
@@ -757,7 +758,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
       const data = element?.dataset;
       return data?.day ?? data?.month ?? data?.cycle;
     };
-    if (firstScreen && !selected) showFirst();
+    if (page === "cycle" && !selected) showFirst();
     else if (page !== "cycle" || !selected) render();
     else {
       const cycle = resolveDishwasherCycle(getHass(), config, fresh.cycles, selected);
