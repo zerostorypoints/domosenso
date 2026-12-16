@@ -1,9 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { matrix, parseArgs, selectCases, fileName, caseUrl, parseVerdict, findChrome, parseHeader, headerMismatches, SIZES, SHORT_SIZES, CENTRE_SIZES, CLASSIC_SIZES, HEADER_SIZES, HEADER_SCREENS, HEADER_PAGES, ZONE_PAGES, ZONE_KINDS, ZONE_EXTRA, ZONE_RESIZES, ZONE_RESIZE_PAGES, resizedCase, removeProfile } from "./ramka_ng_browser_check.mjs";
+import { NOW, statesFor } from "../components/ramka/cards/ng/testing/fixture-hass.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
+test("the Air fixture is fresh relative to the local browser clock", () => {
+  const id = "sensor.office_co2";
+  const reading = statesFor({ rooms: [{ co2: id }] }, {})[id];
+  const age = NOW.getTime() - Date.parse(reading.last_updated);
+  assert.ok(age >= 0 && age < 15 * 60_000, `reading age: ${age / 60_000} minutes`);
+  assert.equal(reading.last_changed, reading.last_updated);
+});
 
 test("--only a full name selects exactly that one file", () => {
   const picked = selectCases(matrix(), ["ambient-far-night-1100x720"]);

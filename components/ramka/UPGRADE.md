@@ -2,7 +2,7 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## 0.44.0 (2026-12-15) · Air sources in NG
+## 0.45.0 (2026-12-16) · Air sources in NG
 
 Existing profiles need no edits. NG stops filling missing readings and scores from
 other rooms. When several groups compete, check their HA device and area assignments.
@@ -10,6 +10,30 @@ If needed, save the old profile, add optional `station` keys to the Ramka `air` 
 as shown in the README and render again. A key stays local to this profile.
 To roll back, restore the old inputs together with the previous managed version.
 Classic controls and shared threshold helpers retain their meaning.
+
+## 0.44.0 (2026-12-16): shared dishwasher results and Ramka NG Controls
+
+Classic and NG keep the selected cycle open after an unload and show the monthly
+participation count. A shared unload can still be pending. With a compatible
+Dishwasher Duty installation, a cleaning run can be marked empty and undone.
+It stays in the history without earning credit.
+
+In NG, Controls brings together the dishwasher, printer, player, lights, covers,
+actions and timers. A timer, action or visible appliance can make the page
+available on its own. Check the visible groups before using All lights off.
+A wind warning or unavailable reading requires a configured wind sensor.
+Home Assistant continues to enforce the cover automations.
+
+**For an existing home** run `domosenso update ramka --to 0.44.0`, deploy the
+rendered package, dashboards and versioned resources together, then reload the
+display. The update preserves the current frontend. To opt into NG, follow
+[Ramka NG setup](README.md#ramka-ng-preview) and keep the start page for
+switching back. No new required inputs.
+
+For shared Duty, update the authority before its clients and verify the same
+active cycle and totals on each. Empty and undo require the corresponding
+actions in the statistics response. Keep the compatible authority and its
+ledger when rolling back a display.
 
 ## 0.43.0 (2026-12-14): the awnings' wind message is a notice, not a row
 

@@ -28,6 +28,25 @@ a choice when several stations report the same reading. A station with no confir
 room keeps its source history. Resolve conflicting areas in HA or correct the room in
 the input and render again. An assistant endpoint needs its own authorized mapping.
 
+## Controls in Ramka NG
+
+Controls uses the existing screen settings and inputs. A configured timer, action,
+printer or dishwasher can also make the page available on its own. In landscape,
+the appliances and player stay together, beside lights and the column for
+covers, actions and timers. The floor plan switch, calendar shortcut and
+notification centre use the existing pages and sheets.
+
+- Set `status.printer.stage`, `layer` and `layers` if Home Assistant cannot discover
+  those entities on the printer device. Tap the printer for its current job
+  and the history from the same Home Assistant.
+- Tap a completed dishwasher awaiting assignment to go straight to the
+  shared unload dialog. The Status page retains the full detail sheet.
+- With hidden or unavailable light groups, All lights off targets only the
+  reachable visible groups. A configured all-off scene is used when every
+  configured light group is available on that screen.
+- With covers and a `wind_sensor`, the card reports a wind warning or missing
+  telemetry. Home Assistant remains responsible for automation and interlocks.
+
 ## A panel without music or calendars
 
 Leave out `media_player` (or set it to null/empty text) to omit player controls, the now-playing
@@ -356,6 +375,19 @@ race counts unloads by the recorded assignment date in Home Assistant's configur
 Use the arrows in Statistics to see the podium for an earlier month. The podium shows
 shared places on a tie. A successful assignment plays a brief celebration
 when the browser allows motion.
+Classic and NG keep the selected cycle open after an unload. The monthly number counts
+each participant once, including when Duty splits the credit. During the sharing window
+the pending participation stays separate from the confirmed number. A failed read blocks
+further decisions until a refresh succeeds.
+
+For empty loads, install a Duty build advertising `mark_empty` and `undo_empty` in
+`get_statistics.cycle_actions` on the recording HA and any remote HA, then update
+the dashboard. No additional input is required. An empty run stays in History with
+its measurements and no participant. Undo returns it to the unassigned list.
+Withdrawal of a pending participation also requires cycle-scoped `cancel_claim`.
+Older servers keep the existing claim controls. Roll back the dashboard first and
+retain the compatible Duty build while there are empty records.
+
 History shows a monthly calendar with daily leaders' initials. Select a day to open a recorded
 cycle or assign an unclaimed one. Older unclaimed cycles that can still be assigned also
 appear alongside the calendar, including when they belong to a different month.

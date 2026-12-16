@@ -97,3 +97,274 @@ test("a price read that fails leaves the reading unchanged", async (t) => {
   assert.match(view.text(), /0\.9 kWh/);
   assert.doesNotMatch(view.text(), /CHF/);
 });
+
+async function duty(t, { compatible = true, status = "unclaimed", offline = false, lost = false, disconnected = false } = {}) {
+  const { hass } = fixture({});
+  const timestamp = new Date(Date.now() - 1000).toISOString();
+  hass.entities = {};
+  for (const name of ["alex", "lee"]) {
+    hass.entities["sensor." + name] = { platform: "dishwasher_duty", device_id: "d" };
+    hass.states["sensor." + name] = { attributes: { person: "person." + name } };
+    hass.states["person." + name] = { attributes: { friendly_name: name } };
+  }
+  const target = { cycle_id: "latest", finished_timestamp: timestamp, status, claimers: [], claimed_at: null };
+  const old = Array.from({ length: 6 }, (_, i) => ({
+    ...cycle, cycle_id: "past-" + i, claimed_at: timestamp, finished_timestamp: new Date(Date.now() - 10000 - i).toISOString(),
+  }));
+  const writes = [];
+  const actions = ["mark_empty", "undo_empty", "cancel_claim"];
+  hass.services.dishwasher_duty = { claim: { fields: { cycle_id: {} } }, claim_past_cycle: {},
+    mark_empty: {}, undo_empty: {}, cancel_claim: {} };
+  const registry = { id: "e", deviceId: "d" };
+  const reader = hass.callWS;
+  hass.callWS = async (msg) => msg.type === "call_service"
+    ? { response: { total_cycles: 7, timeline: [target, ...old], cycle_actions: compatible ? actions : [] } }
+    : reader(msg);
+  const { readDishwasherCycles } = await import("./dishwasher-data.js");
+  const load = async () => {
+    if (disconnected && writes.length) throw new Error("Lost connection");
+    return { entry: registry, cycles: await readDishwasherCycles(hass, registry) };
+  };
+  const gate = hass.states[config.claimable];
+  const sync = () => {
+    gate.state = target.status === "unclaimed" ? "on" : "off";
+    gate.last_updated = new Date().toISOString();
+    gate.attributes = { cycle_id: target.cycle_id, claim_open_since: timestamp, current_claimers: target.claimers };
+  };
+  sync();
+  hass.callService = async (domain, action, data) => {
+    writes.push([domain, action, data]);
+    if (offline) throw new Error("No response");
+    if (action === "mark_empty") target.status = "empty";
+    if (action === "undo_empty") target.status = "unclaimed";
+    if (action === "claim") target.claimers = [...target.claimers, data.person];
+    if (action === "cancel_claim") target.claimers = target.claimers.filter(id => id !== data.person);
+    sync();
+    if (lost) throw new Error("Reply lost after commit");
+  };
+  const trigger = document.createElement("button");
+  const handle = openDishwasher({ getHass: () => hass, config, lang: "en", trigger, initial: await load(),
+    t: (_, key) => key.split(".").at(-1), load, onClose: () => {} });
+  t.after(() => handle.close(false));
+  await settle();
+  const root = document.querySelector("[data-ramka-dishwasher]").shadowRoot;
+  return { root, writes, target, gate, sync, old, handle, hass, load, refresh: async () => handle.update(await load()) };
+}
+
+test("empty and undo select exactly one run and history never offers it for assignment", async t => {
+  const { root, writes } = await duty(t);
+  const mark = root.querySelector("[data-action=mark_empty]");
+  assert.ok(mark);
+  mark.click();
+  mark.click();
+  await settle();
+  assert.deepEqual(writes, [["dishwasher_duty", "mark_empty", { config_entry_id: "e", cycle_id: "latest" }]]);
+  assert.equal(root.querySelector(".choices"), null);
+  assert.match(root.querySelector("main").textContent, /empty_cycle/);
+  const tabs = root.querySelectorAll("nav button");
+  tabs[1].click();
+  assert.match(root.querySelector(".history").textContent, /empty_cycle/);
+  assert.equal(root.querySelector(".history .pending"), null);
+  tabs[0].click();
+  root.querySelector("[data-action=undo_empty]").click();
+  await settle();
+  assert.equal(writes[1][1], "undo_empty");
+  assert.ok(root.querySelector(".choices"));
+});
+
+test("month tally stays on Cycle while one participation settles, then updates only once", async t => {
+  const { root, target, sync, refresh } = await duty(t);
+  assert.equal(root.querySelector(".choices .count")?.textContent, "6");
+  root.querySelector(".choices button").click();
+  await settle();
+  assert.match(root.querySelector(".unload-credit").textContent, /6.*pending/);
+  assert.ok(root.querySelector("[data-action=cancel_claim]"));
+  assert.equal(root.querySelectorAll(".join button").length, 1);
+  target.claimed_at = new Date().toISOString();
+  target.status = "claimed";
+  sync();
+  await refresh();
+  await refresh();
+  assert.equal(root.querySelector("nav button").getAttribute("aria-pressed"), "true");
+  assert.equal(root.querySelector(".unload-credit .count").textContent, "7");
+  assert.equal(root.querySelector("[data-action=cancel_claim]"), null);
+});
+
+test("another participant can join and withdraw only from the selected open cycle", async t => {
+  const { root, writes } = await duty(t);
+  root.querySelector(".choices button").click();
+  await settle();
+  assert.ok(root.querySelector(".join button"));
+  root.querySelector(".join button").click();
+  await settle();
+  assert.equal(writes[1][2].person, "person.lee");
+  root.querySelector("[data-action=cancel_claim]").click();
+  await settle();
+  assert.deepEqual(writes[2], ["dishwasher_duty", "cancel_claim", { config_entry_id: "e", cycle_id: "latest", person: "person.alex" }]);
+  assert.equal(root.querySelector(".unload-names strong").textContent, "lee");
+});
+
+test("a legacy authority never enables an empty action through a newer client", async t => {
+  const { root } = await duty(t, { compatible: false });
+  assert.equal(root.querySelector("[data-action=mark_empty]"), null);
+  assert.ok(root.querySelector(".choices button"));
+});
+
+test("a failed decision does not close the run or announce a successful unload", async t => {
+  const { root, writes } = await duty(t, { offline: true });
+  assert.ok(root.querySelector("[data-action=mark_empty]"));
+  root.querySelector("[data-action=mark_empty]").click();
+  await settle();
+  assert.equal(writes.length, 1);
+  assert.ok(root.querySelector(".choices"));
+  assert.equal(root.querySelector(".notice").hidden, false);
+  assert.equal(root.querySelector(".unload-credit"), null);
+});
+
+test("an interrupted write locks the dialog until the cycle can be read again", async t => {
+  const { root, writes } = await duty(t, { offline: true, disconnected: true });
+  root.querySelector("[data-action=mark_empty]").click();
+  await settle();
+  assert.equal(root.querySelector(".choices button:not(:disabled)"), null);
+  assert.equal(root.querySelector("[data-action=mark_empty]:not(:disabled)"), null);
+  root.querySelector("[data-action=refresh]").click();
+  await settle();
+  assert.equal(writes.length, 1);
+});
+
+test("a lost claim response is reconciled by reading, with no second write", async t => {
+  const { root, writes } = await duty(t, { lost: true });
+  root.querySelector(".choices button").click();
+  await settle();
+  assert.equal(writes.length, 1);
+  assert.match(root.querySelector(".unload-credit").textContent, /6.*pending/);
+  assert.equal(root.querySelector(".notice").hidden, true);
+});
+
+test("a background change never redirects a person choice to an older wash", async t => {
+  const {root, old, target, sync, refresh} = await duty(t);
+  Object.assign(old[0], {status:"unclaimed", claimed_at:null, claimers:[]});
+  target.status = "empty";
+  sync();
+  await refresh();
+  assert.ok(root.querySelector("[data-action=undo_empty]"));
+  assert.equal(root.querySelector(".choices"), null);
+});
+
+test("an interrupted background read blocks decisions until refreshed", async t => {
+  const {root, handle, refresh} = await duty(t);
+  handle.unavailable();
+  assert.ok(root.querySelector("[data-action=refresh]"));
+  assert.equal(root.querySelector(".choices"), null);
+  await refresh();
+  assert.ok(root.querySelector(".choices"));
+});
+
+test("a newer empty decision wins over a queued refresh during a rejected claim", async t => {
+  const {root, target, sync, refresh, hass} = await duty(t);
+  hass.callService = async () => {
+    await refresh();
+    target.status = "empty";
+    sync();
+    throw Error("conflict");
+  };
+  root.querySelector(".choices button").click();
+  await settle();
+  assert.ok(root.querySelector("[data-action=undo_empty]"));
+});
+
+test("undo on another client restores the chooser for the same cycle", async t => {
+  const {root, target, sync, refresh} = await duty(t, {status: "empty"});
+  target.status = "unclaimed";
+  sync();
+  await refresh();
+  assert.ok(root.querySelector(".choices button"));
+});
+
+test("the closing click cannot rearm the dialog idle timer", async t => {
+  const { root } = await duty(t);
+  const timers = t.mock.method(globalThis, "setTimeout", () => 0);
+  root.querySelector(".close").click();
+  assert.equal(timers.mock.calls.filter(({ arguments: args }) => args[1] === 45000).length, 0);
+});
+
+test("return from statistics keeps the pending participant even with older duties", async t => {
+  const {root, old} = await duty(t);
+  Object.assign(old[0], {status:"unclaimed", claimed_at:null, claimers:[]});
+  root.querySelector(".choices button").click();
+  await settle();
+  const tabs = root.querySelectorAll("nav button");
+  tabs[2].click();
+  tabs[0].click();
+  assert.ok(root.querySelector("[data-action=cancel_claim]"));
+});
+
+test("a new live ID resolves a collision without a changed timeline", async t => {
+  const {root, gate, handle, load} = await duty(t);
+  const fresh = await load();
+  fresh.cycles.unshift({...fresh.cycles[0],cycle_id:"other"});
+  delete gate.attributes.cycle_id;
+  const before = await load();
+  handle.update({...before, cycles:[]});
+  handle.update(fresh);
+  gate.attributes.cycle_id = "latest";
+  handle.update(fresh);
+  assert.ok(root.querySelector("[data-action=mark_empty]"));
+});
+
+test("returning from statistics resolves a previously ambiguous run by its live ID", async t => {
+  const {root, gate, handle, load} = await duty(t);
+  const fresh = await load();
+  fresh.cycles.unshift({...fresh.cycles[0],cycle_id:"other"});
+  delete gate.attributes.cycle_id;
+  handle.update({...fresh, cycles:[]});
+  handle.update(fresh);
+  const tabs = root.querySelectorAll("nav button");
+  tabs[2].click();
+  gate.attributes.cycle_id = "latest";
+  handle.update(fresh);
+  tabs[0].click();
+  assert.ok(root.querySelector("[data-action=mark_empty]"));
+});
+
+test("a live participant takes priority over a different run at the same time", async t => {
+  const {root, gate, handle, load, target, sync} = await duty(t);
+  const fresh = await load();
+  fresh.cycles.unshift({...fresh.cycles[0],cycle_id:"other"});
+  delete gate.attributes.cycle_id;
+  handle.update({...fresh, cycles:[]});
+  handle.update(fresh);
+  const tabs = root.querySelectorAll("nav button");
+  tabs[2].click();
+  target.claimers = ["person.lee"];
+  sync();
+  const joined = await load();
+  joined.cycles.unshift(fresh.cycles[0]);
+  handle.update(joined);
+  tabs[0].click();
+  assert.ok(root.querySelector("[data-action=cancel_claim]"));
+});
+
+test("a pending share does not displace the advertised older assignment on entry", async t => {
+  const {root, gate, handle, load, target, sync, old} = await duty(t);
+  target.claimers = ["person.lee"];
+  sync();
+  Object.assign(old[0], {status:"unclaimed", claimed_at:null, claimers:[]});
+  handle.update({...await load(),cycles:[]});
+  handle.update(await load());
+  assert.ok(root.querySelector(".choices"));
+  assert.equal(root.querySelector("[data-action=cancel_claim]"), null);
+});
+
+test("a tied open cycle without an ID directs the user to history", async t => {
+  const {root, gate, handle, load, target, sync} = await duty(t);
+  target.claimers = ["person.lee"];
+  sync();
+  delete gate.attributes.cycle_id;
+  const fresh = await load();
+  fresh.cycles.unshift({...fresh.cycles[0],cycle_id:"other"});
+  handle.update({...fresh,cycles:[]});
+  handle.update(fresh);
+  assert.match(root.querySelector("main").textContent, /changed/);
+  assert.equal(root.querySelector("[data-action]"), null);
+});
