@@ -200,7 +200,7 @@
     }
     config.screen = { ...config.screen, placement: opts.placement };
     // ?screen=plan: the home has the floorplan component: its own card, with the demo home's plan.
-    if (q.get("screen") === "plan" && !config.floorplan) {
+    if ((q.get("screen") === "plan" || q.has("ambientC")) && !config.floorplan) {
       await import("../../../../floorplan/cards/floorplan-card.js");
       const plan = await (await fetch("../../../../../examples/demo-home/floorplan.json")).json();
       config.floorplan = { config: { type: "custom:floorplan-card", plan }, layers: ["climate", "plants"] };
@@ -209,6 +209,17 @@
     // The app and its pages: a page registers itself when its module loads.
     await Promise.all(["../ramka-app.js", "../pages/ambient.js", "../pages/settings.js"].map((m) => import(m)));
     const app = document.querySelector("ramka-app");
+    opts.ambientC = q.get("ambientC");
+    if (opts.ambientC) {
+      opts.rotate = "on";
+      opts.list = "overview,climate,air,status,plants,photos,plan";
+      config.timers = [{entity:"timer.kitchen",label:"Kitchen"}];
+      const pl = opts.lang === "pl";
+      if (pl) config.status.items[0].name = "Drukarka 3D";
+      config.status.items.unshift({entity:"sensor.dish", name:pl ? "Zmywarka" : "Dishwasher",dishwasher:{entity:"sensor.dish",claimable:"binary_sensor.duty",cycles:"sensor.dish_cycles"}});
+      config.plants.plants = Array.from({length:11}, (_,i) => ({entity:"plant.leaf_"+i,name:"Leaf "+(i+1)}));
+      config.photos.index = "/local/ambient-c/index.json";
+    }
     app.setConfig(config);
     // ?clockw=<weight>: the clock's weight to compare (the page's style wins over the card's :host token).
     const clockw = q.get("clockw");
@@ -279,6 +290,12 @@
       return { ...h, states, entities, areas, devices: {} }; };
     const patch = (h) => withPlanAreas(withMusicMode(withCond(withVoc(withOutsideRoom(withAttn(pausePlayer(h)))))));
     app.hass = patch(makeHass(config, opts, (h) => { app.hass = patch(h); }));
+    if (opts.ambientC) {
+      await new Promise(r => setTimeout(r,300));
+      const count = {break:3,status:4,plants:5}[opts.ambientC] ?? 0;
+      for (let i=0; i<count; i++) app._onSwipe("up");
+      if (opts.ambientC === "plants") app._onSwipe("left");
+    }
     // ?screen=<id>: the rotation list is that screen alone; one move up shows it.
     if (opts.rotation && !opts.list) app._page?.handle.screen?.(1);
     // ?up=<n>: n moves up through the rotation list (e.g. to its music step).
@@ -385,6 +402,47 @@
     };
     clip(document);
     if (cut.length) extra.push(`clipped: ${cut.slice(0, 3).join("; ")}`);
+    if (opts.ambientC) {
+      const root = app.shadowRoot, stage = root.querySelector(".stage").getBoundingClientRect();
+      if (opts.ambientC === "home") {
+        const boxes = [];
+        for (const selector of ["[data-widget=event]", "[data-timer-pill]", "[data-quick]"]) {
+          const targets = root.querySelectorAll(selector);
+          if (!targets.length) extra.push("missing " + selector);
+          for (const el of targets) {
+            const r = el.getBoundingClientRect();
+            if (!r.width || !r.height || r.top < stage.top-1 || r.left < stage.left-1 ||
+                r.bottom > stage.bottom+1 || r.right > stage.right+1) extra.push("outside " + selector);
+            if (boxes.some(b => b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom))
+              extra.push("overlap " + selector);
+            boxes.push(r);
+          }
+        }
+      }
+      if (opts.ambientC === "empty" && root.querySelector("[data-widget=photo]")) extra.push("invalid album preview");
+      if (opts.ambientC === "plants") {
+        const tiles = root.querySelectorAll(".asp-tile");
+        if (tiles.length !== 5) extra.push("final plant group");
+        for (const tile of tiles) {
+          const advice = tile.querySelector(".big").getBoundingClientRect();
+          const moisture = tile.querySelector(".pct")?.getBoundingClientRect();
+          if (!moisture || advice.bottom > moisture.top) extra.push("missing or overlapping moisture");
+        }
+      }
+      for (const el of root.querySelectorAll("[data-quick],.as-all,.as-machine,.as-group,.as-row,.as-machine strong,.amb-shortcuts strong")) {
+        const r = el.getBoundingClientRect();
+        if (r.width < 1 || r.height < 1 || r.left < stage.left-1 || r.top < stage.top-1 || r.right > stage.right+1 ||
+            r.bottom > stage.bottom+1 || el.scrollWidth > el.clientWidth+1 || el.scrollHeight > el.clientHeight+1)
+          extra.push("Ambient overflow " + el.className + " " + el.textContent.trim().slice(0,25));
+      }
+    }
+    for (const key of ["photo_mode","event_preview"]) {
+      const options = app.shadowRoot.querySelector(`[data-set="${key}"]`);
+      if (!options) continue;
+      const label = options.previousElementSibling.getBoundingClientRect();
+      const group = options.getBoundingClientRect();
+      if (Math.abs(label.top + label.height/2 - group.top - group.height/2) > 2) extra.push("off-centre " + key);
+    }
     extra.push(...layers(app.shadowRoot));
     for (const sel of (q.get("expect") || "").split(",").filter(Boolean)) if (!app.shadowRoot.querySelector(sel)) extra.push(`expected ${sel}`);
     for (const sel of (q.get("absent") || "").split(",").filter(Boolean)) if (app.shadowRoot.querySelector(sel)) extra.push(`unexpected ${sel}`);

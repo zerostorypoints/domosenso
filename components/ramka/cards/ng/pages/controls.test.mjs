@@ -365,3 +365,20 @@ test("older Frame has its native badge but can still control a running helper fr
     app.remove();
   } finally { delete window.__domosensoFrameTimerHost; }
 });
+
+test("Ambient machine navigation consumes a request once and cancels on navigation", async () => {
+  registerPage("status",(await import("./status.js")).STATUS);
+  const hass = hassOf({ui:"ambient"});
+  hass.states["input_text.r_rots"] = st("overview,status");
+  hass.states["sensor.job"] = st("running");
+  const target = {kind:"printer",entity:"sensor.job"};
+  const app = appOf(hass, {...CONFIG,status:{items:[{entity:target.entity,name:"Printer",printer:{entity:target.entity}}]}});
+  app._goMachine(target);
+  app._go("controls");
+  await Promise.resolve();
+  assert.equal(app._sheet,null);
+  app._goMachine(target);
+  await Promise.resolve();
+  assert.equal(app._sheet?.id,"status.printer");
+  assert.equal(hass.calls.some(([domain])=>domain==="switch"),false);
+});

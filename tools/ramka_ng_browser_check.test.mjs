@@ -23,7 +23,9 @@ test("the matrix: ambient far/near/empty x night/day x four sizes, then settings
   const names = matrix().map(fileName);
   assert.equal(new Set(names).size, names.length);
   for (const k of ["far", "near", "empty"]) for (const m of ["night", "day"]) for (const s of SIZES) assert.ok(names.includes(`ambient-${k}-${m}-${s}.png`));
-  assert.equal(names.filter((n) => n.startsWith("ambient-") && !n.startsWith("ambient-hub-")).length, 24 + 4);
+  assert.equal(names.filter((n) => n.startsWith("ambient-") && !n.startsWith("ambient-hub-")).length, 24 + 4 + 7);
+  assert.deepEqual(selectCases(matrix(),["ambient-c"]).map(c => c.query.ambientC),
+    ["home","home","status","break","plants","plants","empty"]);
   assert.equal(names.filter((n) => n.startsWith("header-") && !n.startsWith("header-hub-")).length, (HEADER_SCREENS.length + HEADER_PAGES.length) * HEADER_SIZES.length);
   assert.ok(names.filter((n) => n.startsWith("settings-")).length >= 1);
 });

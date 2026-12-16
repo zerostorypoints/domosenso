@@ -32,17 +32,35 @@ export const AMBIENT_PHOTOS = {
   title: () => "",
   views: PHOTOS.views,
   step(dir) { LIVE?.step(dir); },
-  mount(host, ctx) {
+  mount(host, ctx, { local, batch, pass } = {}) {
     const c = ctx.config?.photos ?? {};
     const style = document.createElement("style");
     style.textContent = CSS;
     const root = document.createElement("div");
     root.className = "aph";
-    root.dataset.go = "photos";
+    if (local) root.dataset.localPhoto = "";
+    else root.dataset.go = "photos";
     root.innerHTML = `${fillHtml(null)}${fillHtml(null)}<div class="aph-shade"></div><div class="aph-cap"><b></b><span></span></div>`;
     host.append(style, root);
     const layers = [...root.querySelectorAll(".pf")];
     const fg = (layer) => layer.querySelector(".pf-fg");
+    if (local) {
+      const image = fg(layers[0]);
+      // Slow media must not consume the reading time or stall the rotation indefinitely.
+      const finish = pass.waitForPhoto(() => batch.failed(local));
+      image.onload = () => finish();
+      image.onerror = () => finish(true);
+      layers[0].classList.add("on");
+      setFill(layers[0], local.url);
+      function caption(next) {
+        const cap = captionFor(next, c, local.entry);
+        root.querySelector("b").textContent = cap?.title ?? "";
+        root.querySelector("span").textContent = cap?.date ?? "";
+      }
+      caption(ctx);
+      return { update: caption, entities:[c.caption_levels].filter(Boolean),
+        destroy() { image.onload = image.onerror = null; finish(); host.replaceChildren(); } };
+    }
     let front = 0, shownUrl = null;
     const live = { step: (dir) => stepPhoto(ctx, dir) };
     LIVE = live;
@@ -69,6 +87,7 @@ export const AMBIENT_PHOTOS = {
     loadIndex(c.index, () => update(ctx), c.path && ctx.state(c.path).value);
     update(ctx);
     return {
+      step: live.step,
       update(c2) { update(c2); loadIndex(c.index, () => update(ctx), c.path && ctx.state(c.path).value); },
       destroy() { if (LIVE === live) LIVE = null; host.replaceChildren(); },
       entities: [c.image, c.path, c.series, c.caption_levels].filter(Boolean),

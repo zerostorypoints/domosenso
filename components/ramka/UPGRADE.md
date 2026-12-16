@@ -2,6 +2,14 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.47.0 · Ambient preferences (SPEC-091)
+
+No input changes. Existing screens keep their list and rotation switch.
+NG adds optional per-screen photo mode and event preview selectors when their
+sources exist. They default to the separate show and following Calendar.
+To revert, select Separate show, restore the previous list and set the
+preview to follow Calendar before restoring the previous release.
+
 ## 0.46.0 (2026-12-16) · NG timers and Frame controls
 
 No input or grant changes. In NG, tap the timer in Controls to pick a duration.

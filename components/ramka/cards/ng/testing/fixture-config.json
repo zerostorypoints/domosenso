@@ -22,6 +22,8 @@
     "approach": "input_select.ramka_ng_wall_approach",
     "rotate": "input_boolean.ramka_ng_wall_rotate",
     "rotation": "input_text.ramka_ng_wall_rotation",
+    "photo_mode": "input_select.ramka_ng_wall_photo_mode",
+    "event_preview": "input_select.ramka_ng_wall_event_preview",
     "hidden": "input_text.ramka_ng_wall_hidden",
     "theme": "input_select.ramka_ng_wall_theme",
     "font": "input_select.ramka_ng_wall_font",
@@ -190,7 +192,6 @@
     }
   ],
   "lights_all_off": "scene.all_lights_off",
-  "wind_sensor": "binary_sensor.awnings_wind",
   "covers": [
     {
       "entity": "cover.awning_living_room",
@@ -205,6 +206,7 @@
       "status_label": "Kitchen"
     }
   ],
+  "wind_sensor": "binary_sensor.awnings_wind",
   "actions": [
     {
       "entity": "button.hall_gate_remote_garage",

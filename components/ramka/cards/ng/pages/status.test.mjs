@@ -34,7 +34,7 @@ const BASE = {
 
 function states(over = {}) {
   return {
-    [DISH.entity]: st("in_use", {}, at(20, 49)), [DISH.claimable]: st("off"), [DISH.program]: st("eco_50"), [DISH.phase]: st("drying"),
+    [DISH.entity]: st("in_use", {}, at(20, 49)), [DISH.cycles]: st(2), [DISH.claimable]: st("off"), [DISH.program]: st("eco_50"), [DISH.phase]: st("drying"),
     [DISH.duration]: st(52, { unit_of_measurement: "min" }), [DISH.remaining]: st(24, { unit_of_measurement: "min" }),
     [DISH.energy]: st(0.71, { unit_of_measurement: "kWh" }),
     [PRINTER.entity]: st("running"), [PRINTER.progress]: st(62), [PRINTER.remaining]: st(70, { unit_of_measurement: "min" }), [PRINTER.task]: st("Gear"),
@@ -278,4 +278,197 @@ test("printer registry fallback subscribes to layer changes on both page and she
   t.after(() => { handle.destroy(); sheet.destroy(); });
   assert.ok(handle.entities.includes(layer));
   assert.ok(sheet.entities.includes(layer));
+});
+
+test("failed printer wins without reordering kinds, hidden or denied targets disappear", async () => {
+  const {quickTargets, visibleStatusTiles, resolveTarget} = await import("./status.js");
+  const hass = hassOf({[DISH.entity]:st("program_ended"), [DISH.claimable]:st("on"), "sensor.second":st("failed")});
+  const items = [...BASE.status.items,{entity:"sensor.second",printer:{entity:"sensor.second"}}];
+  const make = (list, hidden=[]) => Object.assign(ctxOf(hass,{config:{status:{items:list}}}),{settings:{rotation:["status"],hidden}});
+  const targets = quickTargets(make(items));
+  assert.deepEqual(targets,[{kind:"dish",entity:DISH.entity},{kind:"printer",entity:"sensor.second"}]);
+  assert.equal(resolveTarget(make([...items].reverse()),targets[1]).entity,"sensor.second");
+  assert.equal(resolveTarget(make(items.slice(0,-1)),targets[1]),null);
+  assert.equal(resolveTarget(make(items,["sensor.second"]),targets[1]),null);
+  delete hass.states["sensor.second"];
+  assert.equal(resolveTarget(make(items),targets[1]),null);
+  assert.equal(visibleStatusTiles(make(items,["light.office"])).find(t=>t.kind==="lights").items.length,2);
+  hass.states[DISH.claimable] = st("on",{current_claimers:["Alex"]});
+  for (const key of ["finish","idle","cancelled","unknown","unavailable"]) {
+    hass.states[PRINTER.entity] = st(key);
+    assert.deepEqual(quickTargets(make(items)),[]);
+  }
+  hass.states[PRINTER.entity] = st("pause");
+  assert.equal(quickTargets(make(items))[0].entity,PRINTER.entity);
+  assert.deepEqual(quickTargets(ctxOf(hass)),[]);
+});
+
+test("opening an Ambient duty request waits for an explicit choice and closes on lost access", () => {
+  const hass = hassOf({[DISH.entity]:st("program_ended"),[DISH.claimable]:st("on")});
+  const ctx = Object.assign(ctxOf(hass),{settings:{rotation:["status"]}});
+  const {handle} = mountPage(ctx);
+  try {
+    handle.openTarget({entity:DISH.entity,kind:"dish",quick:true},ctx);
+    assert.ok(document.querySelector("[data-ramka-dishwasher]"));
+    assert.equal(hass.calls.filter(Array.isArray).length,0);
+    delete hass.states[DISH.claimable];
+    handle.update(ctx);
+    assert.equal(document.querySelector("[data-ramka-dishwasher]"),null);
+  } finally {handle.destroy();}
+});
+
+test("Ambient reads duty on its own and discards data on access or session changes", async () => {
+  const {watchDuty,quickTargets}=await import("./status.js");
+  const make=id=>{
+    const hass=hassOf({[DISH.entity]:st("program_ended"),[DISH.claimable]:st("off"),[DISH.cycles]:st(2)});
+    hass.user={id};
+    hass.services={dishwasher_duty:{claim_past_cycle:{}}};
+    hass.callWS=async m=>{
+      if(id!=="a")throw Error("denied");
+      if(m.type==="config/entity_registry/get")return {platform:"dishwasher_duty",config_entry_id:"a",device_id:"x"};
+      return {response:{timeline:[{cycle_id:"x",status:"unclaimed",finished_timestamp:at(12).toISOString(),claimers:[]}]}};
+    };
+    return Object.assign(ctxOf(hass),{settings:{rotation:["status"],hidden:[]}});
+  };
+  const hasDuty=c=>quickTargets(c).some(t=>t.kind==="dish");
+  const watch=watchDuty(()=>{});
+  const first=make("a");
+  watch.update(first);
+  await new Promise(r=>setImmediate(r));
+  assert.ok(hasDuty(first));
+  const second=make("b");
+  assert.ok(!hasDuty(second));
+  watch.update(second);
+  await new Promise(r=>setImmediate(r));
+  assert.ok(!hasDuty(second));
+  watch.update(first);
+  await new Promise(r=>setImmediate(r));
+  assert.ok(hasDuty(first));
+  delete first.hass.states[DISH.cycles];
+  watch.update(first);
+  assert.ok(!hasDuty(first));
+  watch.destroy();
+});
+
+test("a queued shortcut follows its entity across in-place reordering", () => {
+  const items=[{entity:PRINTER.entity,printer:PRINTER},{entity:"sensor.second",printer:{entity:"sensor.second"}}];
+  const config={status:{items}};
+  const h=hassOf({"sensor.second":st("idle")});
+  const ctx=Object.assign(ctxOf(h,{config}),{settings:{rotation:["status"],hidden:[]}});
+  const host=hostOf(), handle=page.mount(host,ctx);
+  try {
+    items.reverse();
+    handle.openTarget({kind:"printer",entity:PRINTER.entity},ctx);
+    assert.equal(sheetOf("status.printer").sub(ctx), "Printing");
+  } finally {handle.destroy()}
+});
+
+test("a statistics dialog closes if HA withdraws the cycles entity", () => {
+  const hass=hassOf({[DISH.cycles]:st(3)});
+  const host=hostOf(), ctx=ctxOf(hass);
+  const sheet=sheetOf("status.dish").mount(host,ctx);
+  try {
+    host.querySelector("[data-duty]").click();
+    assert.ok(document.querySelector("[data-ramka-dishwasher]"));
+    delete hass.states[DISH.cycles];
+    sheet.update(ctx);
+    assert.equal(document.querySelector("[data-ramka-dishwasher]"),null);
+  } finally {sheet.destroy()}
+});
+test("failed duty refresh backs off and retries on the next Ambient pass",async t=>{
+  const {watchDuty}=await import("./status.js");
+  let count=0;
+  const h=hassOf({[DISH.cycles]:st(2)});
+  h.user={id:"test"};
+  h.callWS=async m=>{
+    if (m.type==="config/entity_registry/get") { count++; throw Error("offline"); }
+    return {};
+  };
+  const ctx=Object.assign(ctxOf(h),{settings:{rotation:["status"],hidden:[]}});
+  const watch=watchDuty(()=>{});
+  let now=1;
+  t.mock.method(Date,"now",()=>now);
+  try{
+    watch.update(ctx);
+    await new Promise(r=>setImmediate(r));
+    watch.update(ctx);
+    assert.equal(count,1);
+    watch.destroy();
+    const {handle}=mountPage(ctx);
+    await new Promise(r=>setImmediate(r));
+    handle.destroy();
+    watch.update(ctx);
+    await new Promise(r=>setImmediate(r));
+    assert.equal(count,1,"a page switch preserves the retry deadline");
+    now+=61000;
+    watch.update(ctx);
+    await new Promise(r=>setImmediate(r));
+    assert.equal(count,2);
+  }finally{watch.destroy()}
+});
+
+test("Controls drops a previously loaded name and score when cycle access vanishes", async () => {
+  const {mountMachine} = await import("./status.js");
+  const host=hostOf(), hass=hassOf({[DISH.entity]:st("program_ended"),[DISH.cycles]:st(1)});
+  hass.user={id:"test-controls"};
+  hass.callWS=async m=>m.type==="config/entity_registry/get"
+    ? {platform:"dishwasher_duty",config_entry_id:"a",device_id:"x"}
+    : {response:{timeline:[{cycle_id:"one",status:"claimed",finished_timestamp:at(10).toISOString(),
+        claimed_at:at(11).toISOString(),claimers:["person.alex"]}]}};
+  const ctx=ctxOf(hass);
+  const handle=mountMachine(host,ctx,tilesOf(ctx.config).find(t=>t.kind==="dish"));
+  try {
+    await new Promise(r=>setImmediate(r));
+    assert.match(host.textContent,/alex · 1/i);
+    delete hass.states[DISH.cycles];
+    handle.update(ctx);
+    assert.doesNotMatch(host.textContent,/alex/i);
+  } finally {handle.destroy()}
+});
+
+test("a pending Duty registry lookup never advances after withdrawal or unmount", async () => {
+  const {watchDuty}=await import("./status.js");
+  for (const change of ["cycles","machine","hidden","session","destroy"]) {
+    const h=hassOf({[DISH.cycles]:st(2)});
+    h.user={id:"before-"+change};
+    let resolve, calls=0;
+    h.callWS=msg=>{
+      if(msg.type==="config/entity_registry/get")return new Promise(r=>{resolve=r});
+      calls++;
+      return Promise.resolve({response:{timeline:[]}});
+    };
+    const ctx=Object.assign(ctxOf(h),{settings:{rotation:["status"],hidden:[]}});
+    const watch=watchDuty(()=>{});
+    watch.update(ctx);
+    const release=resolve;
+    if(change==="destroy")watch.destroy();
+    else{
+      if(change==="cycles")delete h.states[DISH.cycles];
+      if(change==="machine")delete h.states[DISH.entity];
+      if(change==="hidden")ctx.settings.hidden=[DISH.entity];
+      if(change==="session")h.user={id:"after"};
+      watch.update(ctx);
+    }
+    release({platform:"dishwasher_duty",config_entry_id:"a",device_id:"x"});
+    await new Promise(r=>setImmediate(r));
+    assert.equal(calls,0,change);
+    watch.destroy();
+  }
+});
+
+test("a completed cycle without readable history offers live details only", async () => {
+  const {quickTargets}=await import("./status.js");
+  const h=hassOf({[DISH.entity]:st("program_ended"),[DISH.claimable]:st("on")});
+  delete h.states[DISH.cycles];
+  const ctx=Object.assign(ctxOf(h),{settings:{rotation:["status"]}});
+  const host=hostOf(), sheet=sheetOf("status.dish").mount(host,ctx);
+  try {
+    assert.ok(!quickTargets(ctx).some(t=>t.kind==="dish"));
+    assert.ok(host.querySelector(".big"));
+    assert.equal(host.querySelector("[data-duty]"),null);
+    h.states[DISH.cycles]=st(1);
+    sheet.update(ctx);
+    assert.ok(quickTargets(ctx).some(t=>t.kind==="dish"));
+    assert.ok(host.querySelector("[data-duty]"));
+  } finally { sheet.destroy(); }
 });

@@ -180,34 +180,34 @@ test("climate (A): left/right walk the rooms one at a time, the overview first; 
   const ctx = ctxOf(demoHass());
   const page = pageOf("ambient-climate");
   assert.equal(page.views(ctx), 5, "four rooms and the overview");
-  const { host } = mountScreen("ambient-climate", ctx);
+  const { host, handle } = mountScreen("ambient-climate", ctx);
   const root = host.querySelector(".asc");
   assert.equal(root.dataset.view, "overview");
-  page.step(1);
+  handle.step(1);
   assert.equal(root.dataset.view, "room");
   const one = host.querySelector(".asc-one");
   assert.equal(one.querySelector(".n").textContent, "Living room");
   assert.equal(one.querySelector(".t").textContent, "22.0°");
   assert.equal(one.querySelector(".hum").textContent, "39 % humidity");
   assert.equal(one.querySelector(".hum b").textContent, "39 %");
-  assert.equal(page.view(ctx), 1, "the app's pager shows the first room");
+  assert.equal(handle.view(), 1, "the app's pager shows the first room");
   assert.equal(one.querySelector(".one-dots"), null);
   await tick(); await tick();
   assert.match(one.querySelector(".today").textContent, /^Today \d+\.\d–\d+\.\d°$/);
-  page.step(1);
+  handle.step(1);
   assert.equal(one.querySelector(".n").textContent, "Bedroom");
   assert.equal(one.querySelector(".hum").hidden, true, "no humidity sensor: no line");
-  page.step(-1); page.step(-1);
+  handle.step(-1); handle.step(-1);
   assert.equal(root.dataset.view, "overview");
-  page.step(-1);
+  handle.step(-1);
   assert.equal(one.querySelector(".n").textContent, "Hallway", "from the overview back to the last room");
 });
 
 test("climate: the one-room chart marks the low and the high with their times and ends at now", async () => {
   const ctx = ctxOf(demoHass());
   const page = pageOf("ambient-climate");
-  const { host } = mountScreen("ambient-climate", ctx);
-  page.step(1);
+  const { host, handle } = mountScreen("ambient-climate", ctx);
+  handle.step(1);
   await tick(); await tick();
   const svg = host.querySelector("svg.one-c");
   assert.match(svg.querySelector("path.one-line").getAttribute("d"), /^M/);
@@ -540,4 +540,13 @@ test("M1 Ambient labels competing sources even without CO₂", () => {
   const { host } = mountScreen("ambient-air", ctxOf(demoHass({ "sensor.desk": st(33), "sensor.window": st(7) }), { config }));
   assert.deepEqual(texts(host, ".asa-read .n"), ["PM2.5 · Desk", "PM2.5 · Window"]);
   assert.deepEqual(texts(host, ".asa-read .v"), ["33", "7"]);
+});
+
+test("two Climate screens step and report their own room", () => {
+  const a = mountScreen("ambient-climate",ctxOf(demoHass()));
+  const b = mountScreen("ambient-climate",ctxOf(demoHass()));
+  a.handle.step(1);
+  assert.equal(a.handle.view(),1);
+  assert.equal(b.handle.view(),0);
+  assert.equal(b.host.querySelector(".asc").dataset.view,"overview");
 });

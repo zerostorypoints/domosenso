@@ -31,7 +31,7 @@ import "./pages/climate.js";
 import "./pages/controls.js";
 import "./pages/music.js";
 import "./pages/plants.js";
-import "./pages/status.js";
+import { resolveTarget } from "./pages/status.js";
 import "./pages/settings.js";
 import "./pages/photos.js";
 import "./pages/calendar.js";
@@ -113,7 +113,12 @@ class RamkaApp extends HTMLElement {
     if (!config || typeof config !== "object" || !config.helpers) throw new Error("ramka-app: helpers are missing in the card config");
     this._teardown();
     if (!this._airSelection || this._config?.prefix !== config.prefix || this._config?.screen?.id !== config.screen?.id) this._airSelection = {};
-    this._config = config;
+    // Each mounted card owns its pager, selection and duty observers, even for a reused config.
+    this._config = { ...config };
+    if (config.status?.items) {
+      this._config.status = { ...config.status, items: config.status.items.map(item =>
+        item.dishwasher ? { ...item, dishwasher: { ...item.dishwasher } } : item) };
+    }
     this._airIds = [...(config.rooms ?? []).map(r => r.co2),
       ...(config.air?.rooms ?? []).flatMap(r => [r.score?.entity, ...(r.tiles ?? []).map(t => t.entity)])].filter(Boolean);
     this._deviceChecked = false;
@@ -126,7 +131,14 @@ class RamkaApp extends HTMLElement {
   set hass(hass) {
     const prev = this._hass;
     const sessionChanged = prev?.connection !== hass?.connection || prev?.user?.id !== hass?.user?.id;
-    if (sessionChanged) this._airSelection = {};
+    const mode = "input_select." + this._config?.prefix + "_mode";
+    const powerChanged = this._config?.screen?.tablet &&
+      (prev?.states?.[mode]?.state === "off") !== (hass?.states?.[mode]?.state === "off");
+    if (sessionChanged || powerChanged) {
+      this._shown.page = null;
+      this._airSelection = {};
+      this._resetAmbient();
+    }
     const metadataChanged = this._airIds?.some(id => {
       const a = prev?.states?.[id]?.attributes, b = hass?.states?.[id]?.attributes;
       return a?.unit_of_measurement !== b?.unit_of_measurement || a?.device_class !== b?.device_class;
@@ -240,6 +252,7 @@ class RamkaApp extends HTMLElement {
     this._ro = null;
     this._closeSheet(false);
     this._unmountPage();
+    this._resetAmbient();
     this._el?.body.replaceChildren();
     this._shown = {};
   }
@@ -360,7 +373,7 @@ class RamkaApp extends HTMLElement {
       this._timers?.destroy();
       this._timers = null;
     } else {
-      this._timers ??= screenTimers(st);
+      this._timers ??= screenTimers(st, open => this._ambient?.pass?.hold("timer", open));
       this._timers.update(ctx);
     }
   }
@@ -396,7 +409,7 @@ class RamkaApp extends HTMLElement {
     host.className = "view";
     this._el.body.append(host);
     const widget = (name, el, opts) => this._mountWidget(name, el, opts, ctx);
-    const handle = pageOf(id).mount(host, ctx, { widget }) ?? {};
+    const handle = pageOf(id).mount(host, ctx, { widget, session: this._ambient }) ?? {};
     this._page = { id, handle };
   }
 
@@ -434,17 +447,38 @@ class RamkaApp extends HTMLElement {
     this._sheet.handle.update?.(ctx);
   }
 
+  _resetAmbient() {
+    this._pendingMachine = null;
+    this._ambient?.batch?.destroy();
+    this._ambient?.pass?.destroy();
+    this._ambient = {};
+  }
+
   _teardown() {
     this._timers?.destroy();
     this._timers = null;
     this._closeSheet(false);
     this._unmountPage();
+    this._resetAmbient();
     this._toasts?.clear();
     this._chrome = null;
     if (this._el) { this._el.body.replaceChildren(); this._el.side.replaceChildren(); this._el.top.replaceChildren(); }
   }
 
+  _goMachine(target) {
+    if (!hasPage("status",this._ctxNow) || !resolveTarget(this._ctxNow,target)) return;
+    this._store.setUi(this._hass, "dashboard");
+    this._go("status");
+    const request = this._pendingMachine = { ...target };
+    queueMicrotask(() => {
+      if (this._pendingMachine !== request) return;
+      this._pendingMachine = null;
+      if (this._page?.id === "status" && !this._sheet) this._page.handle.openTarget(request,this._ctxNow);
+    });
+  }
+
   _go(route) {
+    this._pendingMachine = null;
     if (!this._hass) return;
     this._closeSheet(false);
     this._store.go(this._hass, route);
@@ -462,6 +496,7 @@ class RamkaApp extends HTMLElement {
     el.dataset.sheet = realId;
     el.classList.add("on");
     const handle = sheet.mount(el.querySelector(".sb"), ctx) ?? {};
+    this._ambient?.pass?.hold("sheet", true);
     this._sheet = { id: realId, handle };
     if (this._ctxNow) this._ctxNow.sheet = realId;
   }
@@ -470,6 +505,7 @@ class RamkaApp extends HTMLElement {
     if (!this._sheet) return;
     this._sheet.handle.destroy?.();
     this._sheet = null;
+    this._ambient?.pass?.hold("sheet", false);
     const el = this._el.sheet;
     el.classList.remove("on");
     el.replaceChildren();
@@ -494,13 +530,14 @@ class RamkaApp extends HTMLElement {
   // views of the screen on show. Dashboard: left / right step the page's views. A page with one view
   // ignores a step. A swipe never switches a device (it never clicks) and is ignored under a sheet.
   _onSwipe(dir) {
-    if (this._el?.stage.querySelector(".timer-dialog[open]")) return;
+    if (this._el?.stage.querySelector(".timer-dialog[open], .amb dialog[open]")) return;
     if (!this._hass || this._shown.missing !== false || this._sheet) return;
     const ambient = this._shown.ui === "ambient";
     if (dir === "up" || dir === "down") {
       if (ambient) this._page?.handle.screen?.(dir === "up" ? 1 : -1);
       return;
     }
+    if (ambient) { this._page?.handle.step?.(dir === "left" ? 1 : -1); return; }
     const page = this._shown.page ? pageOf(this._shown.page) : null;
     if ((page?.views?.(this._ctxNow) ?? 1) > 1) page.step?.(dir === "left" ? 1 : -1);
   }
@@ -517,6 +554,14 @@ class RamkaApp extends HTMLElement {
     const hit = (sel) => path.find((n) => n.matches(sel));
 
     if (this._shown.ui === "ambient") {
+      const machine = hit("[data-machine-target]");
+      if (machine) {
+        this._goMachine({ kind:machine.dataset.kind, entity:machine.dataset.machineTarget, quick:machine.hasAttribute("data-quick") });
+        return;
+      }
+      if (hit("[data-local-photo]")) { this._page.handle.enlarge(); return; }
+      if (hit("[data-close-photo]")) { this._page.handle.closePicture(); return; }
+      if (hit(".amb dialog") && !hit("[data-go]")) return;
       // A tap anywhere opens the Dashboard's Home; a card its page, Controls the controls, the pill its item.
       let target = "home", sheet = null;
       if (hit("[data-tocontrols]")) target = hasPage("controls", this._ctxNow) ? "controls" : "home";

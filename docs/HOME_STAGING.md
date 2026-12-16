@@ -330,3 +330,25 @@ confirmation. Keep an interactive preview running while its human review is pend
 
 For framework-only acceptance with fictional inputs and built-in scenes, use
 the framework's `preview-pr` skill and `docs/STAGING_QUICKSTART.md`.
+
+### NG Ambient passes (SPEC-091)
+
+Run `node tools/ramka_ng_browser_check.mjs --out "$SHOTS" --only ambient-c,settings`
+with a fresh local output directory. The fictional scenes exercise the short
+Home with both machine shortcuts and a timer, Status, an album break,
+the final plant group and an empty album. Inspect the caption, timer, event,
+labels and touch targets in the images. These fixtures reuse one demo image.
+They verify placement. The batch tests use distinct paths to verify selection.
+
+For each installation use an isolated staging profile and record its original
+settings. Check a fresh screen and one with the NG seed already set. Toggle
+the photo preference on one screen, restart and verify the other screen kept
+its selection. Try Overview, Climate, Air, Status, Plants, Photos and Plan
+with eleven plants, 10 s per plant group and 10 s per picture. Check the
+140 s separate pass, then the 170 s interleaved pass. Pause during the last
+plant group, resume and verify the remainder. Verify that Home shows the
+next event without a Calendar stop. Open both machine details, change
+visibility and check that no claim or device action occurs on entry.
+Use a second client to verify the shared series still follows its own clock.
+Restore the former settings, confirm manual Photos and Classic, and keep
+installation screenshots outside the catalog.

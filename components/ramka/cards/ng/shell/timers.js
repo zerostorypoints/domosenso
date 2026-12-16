@@ -49,7 +49,7 @@ function remaining(ctx, item, sample) {
   return value === "active" && Number.isFinite(end) ? Math.ceil((end - Date.now()) / 1000) : seconds(attrs.remaining);
 }
 
-export function screenTimers(stage) {
+export function screenTimers(stage, onModal = () => {}) {
   let ctx, browser, key, alarm, open = false, html, lastSignal, lastAt = 0;
   const dialog = document.createElement("dialog");
   dialog.className = "timer-dialog";
@@ -144,6 +144,7 @@ export function screenTimers(stage) {
       html = null;
     }
 
+    onModal(!!dialog.open);
     // A document without a reachable Settings page must not take away the escape button.
     const ready = ctx.frame && online() && document.visibilityState !== "hidden" && top;
     const fingerprint = ready ? JSON.stringify(shown) : "";
@@ -216,6 +217,7 @@ export function screenTimers(stage) {
       ctx = null;
       browser?.disconnect();
       dialog.remove();
+      onModal(false);
       if (lastSignal) signal("release");
     },
   };

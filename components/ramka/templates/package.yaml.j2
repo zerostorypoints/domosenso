@@ -102,6 +102,20 @@
     entity_id: input_text.[[ p ]]_ng_[[ ng.id ]]_rotation
   data:
     value: overview,climate,air,photos
+[%- if inputs.photo_dir | default(none) %]
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_photo_mode
+  data:
+    option: separate
+[%- endif %]
+[%- if calendars %]
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_event_preview
+  data:
+    option: follow_rotation
+[%- endif %]
 - action: input_text.set_value
   target:
     entity_id: input_text.[[ p ]]_ng_[[ ng.id ]]_hidden
@@ -544,6 +558,16 @@ input_select:
       - home
       - controls
       - stay
+  [%- if inputs.photo_dir | default(none) %]
+  [[ p ]]_ng_[[ ng.id ]]_photo_mode:
+    name: [[ named(' ng ' ~ ng.label ~ ' photo mode') ]]
+    options: [separate, interleaved]
+  [%- endif %]
+  [%- if calendars %]
+  [[ p ]]_ng_[[ ng.id ]]_event_preview:
+    name: [[ named(' ng ' ~ ng.label ~ ' event preview') ]]
+    options: [follow_rotation, show, hide]
+  [%- endif %]
   [[ p ]]_ng_[[ ng.id ]]_theme:
     name: [[ named(' ng ' ~ ng.label ~ ' theme') ]]
     icon: mdi:theme-light-dark

@@ -960,6 +960,9 @@
       "sub_unlocked": "{name} otwarty od {time}",
       "sub_dish_who": "Zmywarka skończyła: kto ją rozładował?",
       "sub_dish_ready": "Zmywarka skończy o {time}",
+      "full": "Pełny stan",
+      "unknown": "Brak danych",
+      "unavailable": "Offline",
       "sub_printing": "{name} drukuje, zostało {time}",
       "sub_fine": "Wszystko zamknięte, nic nie pracuje",
       "now": "teraz",
@@ -1232,11 +1235,19 @@
         "device_player": "{name}"
       },
       "turn": {
+        "photo_mode": "Zdjęcia",
+        "separate": "Osobny pokaz",
+        "interleaved": "Album na cały obieg",
+        "event_preview": "Wydarzenie",
+        "follow_rotation": "Z kalendarzem",
+        "show": "Pokaż",
+        "hide": "Ukryj",
         "title": "Przełączaj ekrany",
         "sub_off": "Wyłączone: Ambient zostaje na jednym ekranie",
         "sub_on": "Włączone: {screens} po kolei",
         "off": "Wyłączone",
-        "every": "Co {seconds} s",
+        "every": "Zwykle {seconds} s",
+        "too_long": "Lista ekranów przekracza 255 znaków.",
         "overview": "Przegląd"
       },
       "look": {

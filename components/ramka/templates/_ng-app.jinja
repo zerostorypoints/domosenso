@@ -285,6 +285,12 @@ helpers:
   approach: input_select.[[ p ]]_[[ h ]]approach
   rotate: input_boolean.[[ p ]]_[[ h ]]rotate
   rotation: input_text.[[ p ]]_[[ h ]]rotation
+[%- if inputs.photo_dir | default(none) %]
+  photo_mode: input_select.[[ p ]]_[[ h ]]photo_mode
+[%- endif %]
+[%- if calendars %]
+  event_preview: input_select.[[ p ]]_[[ h ]]event_preview
+[%- endif %]
   hidden: input_text.[[ p ]]_[[ h ]]hidden
   theme: input_select.[[ p ]]_[[ h ]]theme
   font: input_select.[[ p ]]_[[ h ]]font

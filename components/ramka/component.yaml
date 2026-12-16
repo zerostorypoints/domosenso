@@ -9,7 +9,7 @@
 # from templates/, ramka-preview.<lang>.yaml (unless preview_dashboard is false) and, with ng,
 # ramka-ng.<lang>.yaml and ramka-start.<lang>.yaml. Upgrade notes for an existing home: UPGRADE.md.
 id: ramka
-version: 0.46.0
+version: 0.47.0
 summary: Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar
 description_key: meta.description
 photo: null
@@ -356,7 +356,9 @@ provides:                       # <prefix> from inputs
     - {id: "input_boolean.<prefix>_ambient_music", stability: stable}
     - {id: "input_select.<prefix>_ng_<s>_ui", stability: stable, options: [ambient, dashboard], note: "with ng; one set per ng screen <s> (SPEC-072); what the screen shows when not off; first value ambient, seeded once by <prefix>_ng_seed"}
     - {id: "input_text.<prefix>_ng_<s>_page", stability: stable, note: "with ng; max 64, the Dashboard page and sub-view, first value home; page ids are additive (SPEC-072)"}
-    - {id: "input_text.<prefix>_ng_<s>_{rotation,hidden}", stability: stable, note: "with ng; rotation max 255, overview,climate,air,photos; hidden max 255, the entity ids of the inputs' devices left out of this screen's Controls, first value empty (every device) (SPEC-072)"}
+    - {id: "input_select.<prefix>_ng_<s>_photo_mode", stability: stable, options: [separate, interleaved], note: "with ng and photo_dir, separate by default (SPEC-091)"}
+    - {id: "input_select.<prefix>_ng_<s>_event_preview", stability: stable, options: [follow_rotation, show, hide], note: "with ng and calendar, follow_rotation by default (SPEC-091)"}
+    - {id: "input_text.<prefix>_ng_<s>_{rotation,hidden}", stability: stable, note: "with ng; rotation max 255, initially overview,climate,air,photos, accepts status (SPEC-091); hidden max 255, the entity ids of the inputs' devices left out of this screen's Controls, first value empty (every device) (SPEC-072)"}
     - {id: "input_select.<prefix>_ng_<s>_placement", stability: stable, options: [far, near, hand], note: "with ng; first value the screen's input (SPEC-072)"}
     - {id: "input_select.<prefix>_ng_<s>_back", stability: stable, options: ["30", "60", "300", stand], note: "with ng; seconds back to Ambient, or stand; first value 60, stand for placement hand (SPEC-072)"}
     - {id: "input_select.<prefix>_ng_<s>_approach", stability: stable, options: [home, controls, stay], note: "with ng; what a person arriving gets; first value home (SPEC-072)"}

@@ -58,3 +58,16 @@ test("the photo card follows the levels helper and shows a new level on the phot
   assert.ok(w.entities.includes("input_select.r_levels"));
   w.destroy();
 });
+
+test("two subscribers share an in-flight read, failed reads can retry", async () => {
+  const { readIndex } = await import("./photo-caption.js");
+  const [a,b] = await Promise.all([readIndex("/idx.json"),readIndex("/idx.json")]);
+  assert.deepEqual(a, IDX.photos);
+  assert.equal(a,b);
+  assert.equal(fetched,1);
+  const good = globalThis.fetch;
+  globalThis.fetch = async () => ({ok:false});
+  await assert.rejects(readIndex("/retry.json"));
+  globalThis.fetch = good;
+  assert.deepEqual(await readIndex("/retry.json"), IDX.photos);
+});
