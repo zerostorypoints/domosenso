@@ -26,11 +26,13 @@ const CSS = `${CONTROL_CSS}
 .lt.na b, .lt.na svg.i { color: var(--faint); }
 .alloff { margin-top: 10px; }
 :host([data-area="lights"]) { container-type:inline-size; }
+:host([data-area="lights"]) .lt { line-height:1.2; }
+:host([data-area="lights"]) .lt b { flex-shrink:0; }
 @container (min-width: 560px) {
   .ltiles { grid-template-columns:repeat(3, minmax(0, 1fr)); }
   .lt { padding:10px 12px; }
 }
-@media (max-height: 660px) and (orientation: landscape) {
+@media (max-height: 660px) and (orientation: landscape), (max-height: 1150px) and (orientation: portrait) {
   .ltiles { margin-top: 8px; gap: 7px; }
   .lt { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-content: center;
     align-items: center; gap: 2px 6px; padding: 6px 9px; line-height: 1.15; }

@@ -49,6 +49,9 @@ export class TimerBrowser {
     this.onChange = options.onChange ?? (() => {});
     // A quiet controller (a tile) reads the same facts but never claims or plays the alarm.
     this.quiet = options.quiet === true;
+    // An NG browser mapping need not have a matching native receipt on this device.
+    this.acknowledgeInBrowser = options.acknowledgeInBrowser === true;
+    this.offlineDismissals = new Set();
     this.entities = [];
     this.samples = new Map();
     this.attempted = new Set();
@@ -89,6 +92,7 @@ export class TimerBrowser {
     if (!Array.isArray(entities) || entities.length > 16 || new Set(entities).size !== entities.length ||
         entities.some(entity => typeof entity !== 'string' || !/^timer\.[a-z0-9_]+$/.test(entity))) throw Error('Invalid timer mapping');
     if (JSON.stringify(this.entities) === JSON.stringify(entities)) return;
+    this.offlineDismissals.clear();
     this.entities = [...entities];
     this._invalidate(true);
     this.refresh();
@@ -107,6 +111,7 @@ export class TimerBrowser {
   disconnect() {
     if (!this.attached) return;
     this.attached = false;
+    this.offlineDismissals.clear();
     this._invalidate(true);
     this.online = false;
     this.enabled = false;
@@ -124,6 +129,8 @@ export class TimerBrowser {
     const changedConnection = this.hass?.connection !== hass?.connection || this.hass?.user?.id !== hass?.user?.id;
     this.hass = hass;
     if (changedConnection) {
+      this.offlineDismissals.clear();
+      this.dismissed.clear();
       this._invalidate(true);
       this._unlistenConnection();
       if (this.attached) this._listenConnection();
@@ -232,9 +239,17 @@ export class TimerBrowser {
         if (!this.entities.length || typeof this.hass?.callWS !== 'function') break;
         const epoch = this.epoch;
         if (this.acks.length) {
-          const {subjectId, runId, key} = this.acks.shift();
-          try { await this.hass.callWS({type: PREFIX + 'acknowledge', version: 1, subjectId, runId}); }
-          catch {
+          const {subjectId, runId, key, afterAck} = this.acks.shift();
+          try {
+            const reply = await this.hass.callWS({type: PREFIX + 'acknowledge', version: 1, subjectId, runId});
+            if (!this._valid(epoch)) continue;
+            this.offlineDismissals.delete(key);
+            const fact = reply?.timer;
+            if (reply?.version === 1 && fact?.acknowledged === true && fact.state === 'idle' &&
+                fact.subjectId === subjectId && fact.runId === runId) afterAck?.();
+          } catch {
+            if (!this._valid(epoch)) continue;
+            this.offlineDismissals.delete(key);
             // No successful acknowledgement is asserted; the next snapshot is authoritative,
             // so the run rings here again if it still says "not acknowledged".
             this._markDismissed(key, false);
@@ -284,6 +299,14 @@ export class TimerBrowser {
     this.samples = samples;
     this.available = true;
     const currentKeys = new Set([...samples.values()].map(sample => this._key(sample.timer)));
+    // Retry only the receipt after reconnect. Never replay an action like snooze.
+    for (const key of this.offlineDismissals) {
+      const current = [...samples.values()].find(s => this._key(s.timer) === key)?.timer;
+      if (!completed(current)) this.offlineDismissals.delete(key);
+      else if (!this.acks.some(a => a.key === key)) {
+        this.acks.push({subjectId: current.subjectId, runId: current.runId, key});
+      }
+    }
     this.attempted = new Set([...this.attempted].filter(key => currentKeys.has(key)));
     this.dismissed = new Set([...this.dismissed].filter(key => currentKeys.has(key)));
     if (this.playing) {
@@ -336,7 +359,7 @@ export class TimerBrowser {
     pending.timer = result.timer;
     this.dirty = true;
   }
-  dismiss(subjectId, runId) {
+  dismiss(subjectId, runId, afterAck) {
     if (!this.attached) return;
     // Capture the clicked run, never whichever run exists when the request completes.
     const sample = [...this.samples.values()].find(value => value.timer.subjectId === subjectId && value.timer.runId === runId);
@@ -350,8 +373,10 @@ export class TimerBrowser {
       this.env.window.dispatchEvent(new this.env.window.CustomEvent('domosenso-frame-timer-dismiss', {detail: {subjectId, runId}}));
       this.env.clearTimeout(this.followUp);
       this.followUp = this.env.setTimeout(() => { this.followUp = null; this.refresh(); }, FOLLOW_UP_MS);
-    } else if (this._connected()) {
-      this.acks.push({subjectId, runId, key});
+    }
+    if (this.acknowledgeInBrowser) this.offlineDismissals.add(key);
+    if ((!this.managed || this.acknowledgeInBrowser) && this._connected()) {
+      this.acks.push({subjectId, runId, key, afterAck});
       void this._drain();
     }
     this.onChange();

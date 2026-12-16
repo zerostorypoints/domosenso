@@ -6,6 +6,7 @@
 //
 // Re-render discipline: every mounted page, widget and sheet lists its `entities`; a new hass
 // updates only those whose state objects changed. A new size, route or mode updates them all.
+import { frameAvailable, screenTimers, signal, TIMER_CSS } from "./shell/timers.js";
 import { makeContext } from "./core/context.js";
 import { hubStrings, loadStrings } from "./core/notices.js";
 import { language } from "../lib/i18n.js";
@@ -71,7 +72,7 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
   display: flex; flex-direction: column; gap: 10px; }
 .notice b { font-size: var(--t-title); font-weight: 500; color: var(--alert); }
 .notice span { font-size: var(--t-sub); color: var(--muted); overflow-wrap: anywhere; }
-${RAIL_CSS}${HEADER_CSS}${PILL_CSS}${SHEET_CSS}${TOAST_CSS}${PAGER_CSS}`;
+${TIMER_CSS}${RAIL_CSS}${HEADER_CSS}${PILL_CSS}${SHEET_CSS}${TOAST_CSS}${PAGER_CSS}`;
 
 // The look (design/tokens.js): `?look=` on the page's address, for trying one on a screen, wins
 // over the screen's look helper, which wins over the card config's optional `look`.
@@ -221,6 +222,8 @@ class RamkaApp extends HTMLElement {
       });
       this._ro.observe(this);
     }
+    this._frameChanged = () => this._render(this._hass, { force: true });
+    window.addEventListener("domosenso-frame-timer-host", this._frameChanged);
     this._startClock();
     this._render(null);
   }
@@ -228,6 +231,9 @@ class RamkaApp extends HTMLElement {
   // Off the page nothing runs: the page (and Ambient's rotation timer) is unmounted, a sheet closed,
   // and what was on screen forgotten, so connectedCallback mounts afresh.
   disconnectedCallback() {
+    window.removeEventListener("domosenso-frame-timer-host", this._frameChanged);
+    this._timers?.destroy();
+    this._timers = null;
     clearTimeout(this._tick);
     this._tick = null;
     this._ro?.disconnect();
@@ -273,6 +279,7 @@ class RamkaApp extends HTMLElement {
   _ctx(s, ui) {
     const ctx = makeContext({ hass: this._hass, airSelection: this._airSelection, config: this._config, navigate: (r) => this._go(r), openSheet: (id) => this._openSheet(id), size: this._size });
     return Object.assign(ctx, {
+      frame: frameAvailable() && hasPage("settings", ctx) ? () => signal("open") : null,
       route: s.route, ui, settings: s,
       placement: s.placement || this._config.screen?.placement || "near",
       sheet: this._sheet?.id ?? null,
@@ -349,6 +356,13 @@ class RamkaApp extends HTMLElement {
     }
     Object.assign(shown, { ui, missing, page: pageId, sub: s.route.sub ?? null });
     this._drawPager();
+    if (missing || !pageId) {
+      this._timers?.destroy();
+      this._timers = null;
+    } else {
+      this._timers ??= screenTimers(st);
+      this._timers.update(ctx);
+    }
   }
 
   // Ambient's pager (shell/pager.js): the screens and the views of the one on show, as the page says.
@@ -421,6 +435,8 @@ class RamkaApp extends HTMLElement {
   }
 
   _teardown() {
+    this._timers?.destroy();
+    this._timers = null;
     this._closeSheet(false);
     this._unmountPage();
     this._toasts?.clear();
@@ -436,6 +452,7 @@ class RamkaApp extends HTMLElement {
   }
 
   _openSheet(id) {
+    if (id === "timers") { this._timers?.show(); return; }
     const sheet = sheetOf(id) ?? sheetOf("attn");
     const realId = sheetOf(id) ? id : "attn";
     this._closeSheet(false);
@@ -477,6 +494,7 @@ class RamkaApp extends HTMLElement {
   // views of the screen on show. Dashboard: left / right step the page's views. A page with one view
   // ignores a step. A swipe never switches a device (it never clicks) and is ignored under a sheet.
   _onSwipe(dir) {
+    if (this._el?.stage.querySelector(".timer-dialog[open]")) return;
     if (!this._hass || this._shown.missing !== false || this._sheet) return;
     const ambient = this._shown.ui === "ambient";
     if (dir === "up" || dir === "down") {

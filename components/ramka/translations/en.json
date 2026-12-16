@@ -1194,6 +1194,8 @@
       }
     },
     "settings": {
+      "frame": "Connection, assistant and app settings",
+      "open_frame": "Open panel",
       "title": "Settings",
       "sub": "This Ramka, on the {room} wall",
       "screen": {

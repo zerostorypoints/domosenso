@@ -355,3 +355,28 @@ test('SPEC-073: a quiet controller reads facts but never claims or plays',async 
  assert.equal(x.controller.samples.get('timer.demo').timer.outcome,'completed');
  assert.equal(x.calls.filter(r=>r.type.endsWith('_claim')).length,0);assert.deepEqual(x.sound.plays,[]);
 });
+
+test('NG rechecks a locally silenced alarm before acknowledging it after reconnect',async t=>{
+ const x=setup(t,{timer:finished()});x.controller.acknowledgeInBrowser=true;await flush();
+ x.offline();x.controller.dismiss('subject','run');await flush();
+ assert.equal(x.calls.length,1);
+ x.hass.connection.connected=true;x.hass.connection.dispatchEvent(new Event('ready'));await flush();
+ assert.deepEqual(x.calls.slice(1,3).map(c=>c.type),['domosenso_frame/timer_browser_snapshot','domosenso_frame/timer_browser_acknowledge']);
+ assert.equal(x.calls[2].runId,'run');
+});
+test('NG never applies a queued acknowledgement to a replacement',async t=>{
+ const x=setup(t,{timer:finished()});x.controller.acknowledgeInBrowser=true;await flush();
+ x.offline();x.controller.dismiss('subject','run');
+ x.setTimer(finished({runId:'next'}));
+ x.hass.connection.connected=true;x.hass.connection.dispatchEvent(new Event('ready'));await flush();
+ assert.ok(!x.calls.some(c=>c.type.endsWith('_acknowledge')));
+ assert.ok(x.controller.ringing(finished({runId:'next'})));
+});
+for(const replaced of [true,false])test('NG snooze waits for an acknowledged, unchanged run: replacement '+replaced,async t=>{
+ const ack=defer(), events=[];
+ const x=setup(t,{timer:finished(),handler:r=>r.type.endsWith('_acknowledge')?ack.promise:snapshot(finished())});
+ await flush();x.controller.dismiss('subject','run',()=>events.push('snooze'));
+ assert.deepEqual(events,[]);
+ ack.resolve({version:1,timer:finished({acknowledged:true,runId:replaced?'later':'run'})});await flush();
+ assert.deepEqual(events,replaced?[]:['snooze']);
+});

@@ -1194,6 +1194,8 @@
       }
     },
     "settings": {
+      "frame": "Połączenie, asystent i ustawienia aplikacji",
+      "open_frame": "Otwórz panel",
       "title": "Ustawienia",
       "sub": "Ta Ramka, na ścianie: {room}",
       "screen": {
