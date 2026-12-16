@@ -26,6 +26,8 @@ const CSS = `${CONTROL_CSS}
 .lt.na b, .lt.na svg.i { color: var(--faint); }
 .alloff { margin-top: 10px; }
 :host([data-area="lights"]) { container-type:inline-size; }
+:host([data-area="lights"]) .lt { line-height:1.2; }
+:host([data-area="lights"]) .lt b { flex-shrink:0; }
 @container (min-width: 560px) {
   .ltiles { grid-template-columns:repeat(3, minmax(0, 1fr)); }
   .lt { padding:10px 12px; }
