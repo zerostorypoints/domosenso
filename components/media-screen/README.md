@@ -170,6 +170,11 @@ playing track as a picture of how it sounded in the room. Its switch is
   over 30 dB. A pause is a gap. Above it a key strip (the local key's colour, its name where it changes)
   and a chord strip; under it the room's loudness with a tick where the volume was turned; the present
   as a thin light line; the position and the duration at the picture's ends.
+- **The key's source (SPEC-095):** with live-sound's reference signal, a column's key is the one found
+  in the player's own signal (`key_ref`) where it is known, else the room's. Once the player's key is
+  in the analysis' memory, every key the left column names says whose it is ("A major · player", "D
+  minor · room"), and the strip draws the room's runs lighter. Without a reference the view is as
+  before. A column the boards missed but the player played still counts as music.
 - **The colours come from the key:** the circle of fifths around the wheel (C at the orange accent, a
   key and its relative minor share a hue), and each key gives three colours, so bass, middle and treble
   read apart: bass turned −30°, deeper; middle the key's hue; treble turned +30°, paler. Major is

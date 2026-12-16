@@ -1537,3 +1537,27 @@ test("spectrum A10: its own progress bar under the curve, times there, not on th
   assert.equal(view.el.querySelector(".tfoot"), null, "still no footer");
   assert.equal(curveView({ spectrum_curve: "line" }).view.el.querySelector(".tprog"), null, "B keeps its own times");
 });
+
+test("landscape (SPEC-095): the key line names the key's source when the player's key is in the ring", () => {
+  const en = new TrackLandscapeView(moodDeck({ value: null }, {}, "en"));
+  en.update(lsData(lsSensor({ key: () => 14, keyRef: () => 9, chord: () => 19 }), lsPlayer(240)));
+  assert.equal(en.el.querySelector(".key").textContent, "A major · player\nGm · 118 BPM");
+  const runs = en.drawn.runs;
+  assert.ok(runs.every((r) => r.source === "player"));
+  // the player for the first 40 columns, then the room: two sources, the room's run drawn lighter
+  const mixed = new TrackLandscapeView(moodDeck({ value: null }, {}, "pl"));
+  mixed.update(lsData(lsSensor({ keyRef: (i) => (i < 40 ? 14 : null) }), lsPlayer(240)));
+  assert.equal(mixed.el.querySelector(".key").textContent.split("\n")[0], "d-moll · odtwarzacz, teraz G-dur · pokój");
+  assert.deepEqual([...new Set(mixed.drawn.runs.map((r) => r.source))].filter(Boolean), ["player", "room"]);
+  const de = new TrackLandscapeView(moodDeck({ value: null }, {}, "de"));
+  de.update(lsData(lsSensor({ keyRef: () => 14, chord: () => 19 }), lsPlayer(240)));
+  assert.equal(de.el.querySelector(".key").textContent.split("\n")[0], "d-Moll · Player");
+});
+
+test("landscape (SPEC-095): a sensor without key_ref, or with only empty ones, renders as before", () => {
+  for (const over of [{}, { keyRef: () => null }]) {
+    const en = new TrackLandscapeView(moodDeck({ value: null }, {}, "en"));
+    en.update(lsData(lsSensor({ chord: () => 19, ...over }), lsPlayer(240)));
+    assert.equal(en.el.querySelector(".key").textContent, "D minor, now G major\nGm · 118 BPM");
+  }
+});

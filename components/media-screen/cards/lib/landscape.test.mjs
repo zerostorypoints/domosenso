@@ -141,7 +141,7 @@ test("key runs, the chord now, the tempo", () => {
     chord: (i) => (i < 8 ? 19 : 0), bpm: (i) => (i < 11 ? 118 : null) }));
   const cols = trackColumns(L, UNTIL - 60000);
   assert.deepEqual(keyRuns(L, cols).map((r) => [r.from, r.to, r.key?.mode ?? null]), [[0, 3, null], [4, 7, "minor"], [8, 11, "major"]]);
-  assert.deepEqual(nowFacts(L, cols), { key: { tonic: 2, mode: "minor" }, now: { tonic: 7, mode: "major" }, chord: { root: 0, quality: "maj" }, bpm: null, harmony: "ok" },
+  assert.deepEqual(nowFacts(L, cols), { key: { tonic: 2, mode: "minor" }, now: { tonic: 7, mode: "major" }, source: "room", nowSource: "room", chord: { root: 0, quality: "maj" }, bpm: null, harmony: "ok" },
     "no chroma, but local keys: a tie goes to the first; the strip ends in G major; the tempo not locked: null");
   assert.equal(nowFacts(L, cols.slice(0, -1)).bpm, 118);
   assert.equal(nowFacts(L, []).key, null);
@@ -161,4 +161,37 @@ test("the view's state: nothing playing, no board, too quiet, started before the
   assert.equal(s.reason, null); assert.equal(s.cols.length, 10); assert.equal(s.rotate, true);
   assert.equal(landscapeState(L, playerAt(UNTIL, 20), UNTIL).rotate, false, "20 s of columns: not yet in rotation");
   assert.equal(BANDS_HZ.length, 24);
+});
+
+// -- SPEC-095: the key from the player's signal ------------------------------------------------
+const A_MAJOR = 9, E_MINOR = 16;
+
+test("reference: key_ref wins per column, keySource names it, the room's key is kept", () => {
+  const L = parseLandscape(landscapeSensor({ n: 3, key: () => E_MINOR, keyRef: (i) => [A_MAJOR, null, null][i],
+    musicRef: (i) => [1, 0, 0][i] }));
+  assert.deepEqual(L.key, [{ tonic: 9, mode: "major" }, { tonic: 4, mode: "minor" }, { tonic: 4, mode: "minor" }]);
+  assert.deepEqual(L.keySource, ["player", "room", "room"]);
+  assert.deepEqual(L.keyRoom[0], { tonic: 4, mode: "minor" });
+  assert.deepEqual(L.musicRef, [1, 0, 0]);
+  const plain = parseLandscape(landscapeSensor({ n: 2, key: () => E_MINOR }));
+  assert.deepEqual(plain.keySource, ["room", "room"]);
+  assert.deepEqual(plain.keyRef, [null, null]);
+});
+
+test("reference: player columns, then room columns, give two runs with their sources", () => {
+  const L = parseLandscape(landscapeSensor({ n: 20, key: () => A_MAJOR, keyRef: (i) => (i < 10 ? A_MAJOR : null) }));
+  const cols = [...Array(20).keys()];
+  const runs = keyRuns(L, cols);
+  assert.deepEqual(runs.map((r) => [r.from, r.to, r.source]), [[0, 9, "player"], [10, 19, "room"]]);
+  const f = nowFacts(L, cols);
+  assert.equal(f.source, "player", "the track key's winning votes are the player's (10 to 10: the player's wins a tie)");
+  assert.equal(f.nowSource, "room");
+});
+
+test("reference: a column the boards missed but the player played counts as music", () => {
+  const L = parseLandscape(landscapeSensor({ n: 12, music: () => 0, key: () => null, keyRef: () => A_MAJOR, musicRef: () => 1 }));
+  const cols = [...Array(12).keys()];
+  assert.equal(musicSeconds(L, cols), 48);
+  const tk = trackKey(L, cols);
+  assert.equal(tk.code, A_MAJOR); assert.equal(tk.source, "player");
 });

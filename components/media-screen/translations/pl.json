@@ -193,6 +193,10 @@
           "maj": "{root}",
           "min": "{low}"
         }
+      },
+      "key_source": {
+        "player": "odtwarzacz",
+        "room": "pokój"
       }
     },
     "side_minutes": "{n} min tej strony",

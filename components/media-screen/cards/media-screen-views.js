@@ -25,7 +25,7 @@ import { bandWidths, fingerprintLevels, mosaicLayout, FP_COLS, FP_ROWS, FP_GROUP
 import { footerModel, trackLine, fillTrackLine, progressBar, fillProgress, positionAt, clockOf } from "./lib/footer.js";
 import { bandLanes, curveBars, laneBars } from "./lib/track-curve.js";
 import { LiveEdge } from "./lib/key-curve.js";
-import { keyRuns, nowFacts, timeAxis, trackStart, trackTop, levelOf, trackRange, balance, isMusic, cellAt, trackKey, columnKey, realLoudness } from "./lib/landscape.js";
+import { keyRuns, nowFacts, timeAxis, trackStart, trackTop, levelOf, trackRange, balance, isMusic, cellAt, trackKey, columnKey, columnSource, realLoudness } from "./lib/landscape.js";
 import { GROUPS, ramp, rampAt, cellColour, keyColour, chordColour, clearKey, oklchRgb } from "./lib/key-colour.js";
 import { hoursMinutes } from "./lib/today.js";
 import { createT, language } from "./lib/i18n.js";
@@ -1426,10 +1426,12 @@ export class SpectrumView extends RhythmView {
       if (y) {
         y.clearRect(0, 0, W, H);
         // the key strip and its names, the chord strip
-        const shown = { ...L, key: L.key.map((_, i) => keyAt(i)) }, labels = [];
+        const shown = { ...L, key: L.key.map((_, i) => keyAt(i)), keySource: L.key.map((_, i) => columnSource(L, i, tk)) }, labels = [];
+        const lighter = L.keyRef?.some(Boolean);
         for (const run of keyRuns(shown, cols)) {
           const a = span(run.from), b = span(run.to); if (!a || !b) continue;
-          y.globalAlpha = run.key ? 1 : 0.5; y.fillStyle = keyColour(run.key); y.fillRect(a[0], KEY_Y, b[1] - a[0], KEY_H);
+          y.globalAlpha = (run.key ? 1 : 0.5) * (lighter && run.source === "room" ? 0.55 : 1);
+          y.fillStyle = keyColour(run.key); y.fillRect(a[0], KEY_Y, b[1] - a[0], KEY_H);
           if (run.key) {
             const names = this.t(`card.views.track_landscape.tonic.${run.key.mode}`).split(" ");
             labels.push([a[0], this.t(`card.views.track_landscape.${run.key.mode}`, { tonic: names[run.key.tonic] ?? "?" })]);
@@ -2341,9 +2343,12 @@ export class TrackLandscapeView extends View {
     if (facts.harmony === "no_chroma") { line = [this.t("card.views.track_landscape.no_chroma"), bpm].filter(Boolean).join(" · "); long = true; }
     else {
       // the track's key, and the strip's right end when it differs: the two keys on screen are named
+      // SPEC-095: once the player's key is in the ring, every key named says whose it is
+      const named = (k, source) => (L?.keyRef?.some(Boolean) && source
+        ? `${this.keyName(k)} · ${this.t(`card.views.key_source.${source}`)}` : this.keyName(k));
       const key = !facts.key ? this.t("card.views.track_landscape.key_unclear")
-        : facts.now ? this.t("card.views.track_landscape.key_now", { key: this.keyName(facts.key), now: this.keyName(facts.now) })
-        : this.keyName(facts.key);
+        : facts.now ? this.t("card.views.track_landscape.key_now", { key: named(facts.key, facts.source), now: named(facts.now, facts.nowSource) })
+        : named(facts.key, facts.source);
       // two fixed lines: the key, then the chord and the tempo (a long key no longer breaks inside them)
       const beat = [facts.chord ? this.chordName(facts.chord) : null, bpm].filter(Boolean).join(" · ");
       line = beat ? `${key}\n${beat}` : key;
@@ -2390,8 +2395,9 @@ export class TrackLandscapeView extends View {
     if (L) {
       for (const i of cols) { if (isMusic(L, i)) drawn.columns++; else drawn.gaps++; }
       // the strip follows the colours: a column without a local key takes the track's when it is clear
-      const shown = { ...L, key: L.key.map((_, i) => columnKey(L, i, tk)) };
-      drawn.runs = keyRuns(shown, cols).map((r) => ({ from: r.from, to: r.to, key: r.key, name: r.key ? this.keyName(r.key) : null }));
+      const shown = { ...L, key: L.key.map((_, i) => columnKey(L, i, tk)), keySource: L.key.map((_, i) => columnSource(L, i, tk)) };
+      drawn.runs = keyRuns(shown, cols).map((r) => ({ from: r.from, to: r.to, key: r.key, source: r.source,
+        name: r.key ? this.keyName(r.key) : null }));
       drawn.chords = cols.filter((i) => L.chord[i]).length;
       drawn.ticks = L.volumeSteps.filter((v) => startMs !== null && v.at > startMs && v.at <= now).length;
       if (cols.length) drawn.present = ax.x(Math.min(now, L.ends[cols[cols.length - 1]]));
@@ -2460,7 +2466,8 @@ export class TrackLandscapeView extends View {
     x.font = font(26); x.textAlign = "left"; x.textBaseline = "alphabetic";
     for (const run of drawn.runs) {
       const a = span(run.from), b = span(run.to); if (!a || !b) continue;
-      x.fillStyle = keyColour(run.key); x.globalAlpha = run.key ? 1 : 0.5;
+      // SPEC-095: with the player's key in the ring, the room's runs are drawn lighter
+      x.fillStyle = keyColour(run.key); x.globalAlpha = (run.key ? 1 : 0.5) * (run.source === "room" && L?.keyRef?.some(Boolean) ? 0.55 : 1);
       x.fillRect(a[0], LS.KEY_Y, b[1] - a[0], LS.KEY_H);
       if (run.name && a[0] - lastLabel > 150) { x.globalAlpha = 1; x.fillStyle = col("--ink2"); x.fillText(run.name, a[0], LS.LABEL_Y); lastLabel = a[0]; }
     }

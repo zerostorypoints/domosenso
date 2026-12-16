@@ -96,13 +96,17 @@ export function parseLandscape(sensor) {
   const nb = bandsHz.length;
   const n = Math.min(Math.floor(raw.length / nb), num(a.columns) ?? Math.floor(raw.length / nb));
   const list = (v, f = num) => Array.from({ length: n }, (_, i) => (Array.isArray(v) ? f(v[i]) : null));
+  // SPEC-095: the key from the player's signal wins where it is known; keySource says whose each is
+  const keyRoom = list(a.key, keyOfCode), keyRef = list(a.key_ref, keyOfCode);
+  const key = keyRoom.map((k, i) => keyRef[i] ?? k);
+  const keySource = keyRoom.map((k, i) => (keyRef[i] ? "player" : k ? "room" : null));
   return {
     board: a.board ?? null, columnS, bandsHz, n, until,
     groups: bandsHz.map(groupOfHz),
     ends: Array.from({ length: n }, (_, i) => until - (n - 1 - i) * columnS * 1000),
     cells: raw.subarray(0, n * nb),
     loudness: list(a.loudness), music: list(a.music), bpm: list(a.bpm),
-    key: list(a.key, keyOfCode), chord: list(a.chord, chordOfCode),
+    key, keyRoom, keyRef, keySource, musicRef: list(a.music_ref), chord: list(a.chord, chordOfCode),
     harmony: a.harmony === "no_chroma" ? "no_chroma" : "ok",
     volumeSteps: (Array.isArray(a.volume_steps) ? a.volume_steps : [])
       .map((s) => ({ at: Date.parse(s?.at), db: num(s?.db) })).filter((s) => Number.isFinite(s.at) && s.db !== null)
@@ -128,7 +132,8 @@ export function trackColumns(L, startMs) {
   return out;
 }
 
-export const isMusic = (L, i) => (L.music[i] ?? 0) > MUSIC;
+// music in the room, or (SPEC-095) from the player while the boards heard nothing
+export const isMusic = (L, i) => (L.music[i] ?? 0) > MUSIC || (L.musicRef?.[i] ?? 0) > MUSIC;
 export const cellAt = (L, i, b) => L.cells[i * L.bandsHz.length + b];
 /** A cell in dBFS, or null for "nothing" (0). */
 export const cellDb = (u8) => (u8 > 0 ? -90 + u8 / 2 : null);
@@ -179,24 +184,27 @@ export function trackKey(L, cols) {
   // the whole track can name a neighbour of every local key (2026-12-15: A minor over a strip of
   // E minor), and a line that names a key the picture does not show reads as a fault. Without any
   // local key, the summed chroma (harmony.key_of's port).
-  const votes = new Map();
+  const votes = new Map(), player = new Map();
   for (const i of cols) {
     const k = L.key?.[i];
     if (!k || !isMusic(L, i)) continue;
     const code = k.tonic + (k.mode === "minor" ? 12 : 0);
     votes.set(code, (votes.get(code) ?? 0) + 1);
+    if (L.keySource?.[i] === "player") player.set(code, (player.get(code) ?? 0) + 1);
   }
   let k = null;
   if (votes.size) {
     let best = null;
     for (const [code, n] of votes) if (best === null || n > votes.get(best)) best = code;
-    k = { ...keyOfCode(best), code: best, clear: true, columns: votes.get(best) };
+    // the source of the winning votes, the player's on a tie (SPEC-095)
+    const p = player.get(best) ?? 0, source = p * 2 >= votes.get(best) ? "player" : "room";
+    k = { ...keyOfCode(best), code: best, clear: true, columns: votes.get(best), source };
   } else {
     const sum = new Array(12).fill(0);
     let any = false;
     for (const i of cols) { const c = L.chroma?.[i]; if (c) { c.forEach((v, j) => { sum[j] += v; }); any = true; } }
     if (!any) return null;
-    k = keyOf(sum);
+    k = { ...keyOf(sum), source: "room" };      // the summed chroma is the room's
   }
   if (k && k.clear && musicSeconds(L, cols) < ROTATE_MIN_S) return { ...k, code: null, clear: false };
   return k;
@@ -205,6 +213,8 @@ export function trackKey(L, cols) {
 /** The key a column is coloured by: its local key, else the track's when that is clear, else null
  * (the grey family). */
 export const columnKey = (L, i, track) => L.key[i] ?? (track?.clear ? { tonic: track.tonic, mode: track.mode } : null);
+/** Whose that colour is (SPEC-095): "player", "room" or null. */
+export const columnSource = (L, i, track) => (L.key[i] ? L.keySource?.[i] ?? "room" : track?.clear ? track.source ?? "room" : null);
 
 /** The balance (§5): each group's share of the track's power over its music columns, whole % summing
  * to 100; null without music. */
@@ -230,28 +240,31 @@ export function balance(L, cols) {
 
 const sameKey = (a, b) => (a === null && b === null) || (!!a && !!b && a.tonic === b.tonic && a.mode === b.mode);
 
-/** The key strip's runs over the track's columns: [{from, to (column indices, inclusive), key}]; a new
- * run where the local key changes (null: unclear). */
+/** The key strip's runs over the track's columns: [{from, to (column indices, inclusive), key, source}];
+ * a new run where the local key or its source (SPEC-095: "player", "room", null) changes (null key:
+ * unclear). */
 export function keyRuns(L, cols) {
   const runs = [];
   for (const i of cols) {
-    const k = L.key[i], last = runs[runs.length - 1];
-    if (last && sameKey(last.key, k)) last.to = i;
-    else runs.push({ from: i, to: i, key: k });
+    const k = L.key[i], source = k ? L.keySource?.[i] ?? "room" : null, last = runs[runs.length - 1];
+    if (last && sameKey(last.key, k) && last.source === source) last.to = i;
+    else runs.push({ from: i, to: i, key: k, source });
   }
   return runs;
 }
 
 /** What the left column says: the track's key (trackKey; null when unclear), the newest column's local
  * key when it differs from the track's (`now`, else null: the strip's right end), and the newest track
- * column's chord and tempo (each null when unknown). */
+ * column's chord and tempo (each null when unknown); `source` and `nowSource` (SPEC-095) say whose
+ * each key is. */
 export function nowFacts(L, cols) {
   const i = cols.length ? cols[cols.length - 1] : -1;
-  if (i < 0) return { key: null, now: null, chord: null, bpm: null, harmony: L?.harmony ?? "ok" };
+  if (i < 0) return { key: null, now: null, source: null, nowSource: null, chord: null, bpm: null, harmony: L?.harmony ?? "ok" };
   const bpm = L.bpm[i], tk = trackKey(L, cols);
   const key = tk?.clear ? { tonic: tk.tonic, mode: tk.mode } : null, local = L.key[i] ?? null;
   const now = key && local && !sameKey(key, local) ? local : null;
-  return { key, now, chord: L.chord[i], bpm: bpm !== null && bpm > 0 ? Math.round(bpm) : null, harmony: L.harmony };
+  return { key, now, source: key ? tk.source ?? "room" : null, nowSource: local ? L.keySource?.[i] ?? "room" : null,
+    chord: L.chord[i], bpm: bpm !== null && bpm > 0 ? Math.round(bpm) : null, harmony: L.harmony };
 }
 
 /** The x axis (§5): with a duration the whole track from its start, else the last 6 minutes to now.

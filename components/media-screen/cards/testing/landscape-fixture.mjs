@@ -22,7 +22,7 @@ const b64 = (bytes) => (typeof Buffer !== "undefined" ? Buffer.from(bytes).toStr
  * bpm(i); chroma(i) 12 shares or null; steps [{at ms, db}]; volumeLevel (null: not followed). */
 export function landscapeSensor({ n = 60, until = Date.UTC(2026, 11, 15, 20, 4, 0), columnS = 4, bandsHz = BANDS_HZ,
   cell = () => -40, music = () => 1, loudness = () => 70, key = () => null, chord = () => null, bpm = () => 118,
-  chroma = () => null, steps = [], harmony = "ok", volumeLevel = 0.4, state } = {}) {
+  chroma = () => null, steps = [], harmony = "ok", volumeLevel = 0.4, state, keyRef, musicRef } = {}) {
   const bytes = new Uint8Array(n * bandsHz.length);
   for (let i = 0; i < n; i++) for (let b = 0; b < bandsHz.length; b++) {
     const db = cell(i, b);
@@ -36,6 +36,8 @@ export function landscapeSensor({ n = 60, until = Date.UTC(2026, 11, 15, 20, 4, 
       cells: b64(bytes), loudness: list(loudness), music: list(music), bpm: list(bpm), key: list(key), chord: list(chord),
       chroma: list((i) => chromaChars(chroma(i))).join(""),
       harmony, volume_steps: steps.map((s) => ({ at: new Date(s.at).toISOString(), db: s.db })), volume_level: volumeLevel,
+      // SPEC-095: only when a test gives them, so a sensor without the reference stays as before
+      ...(keyRef ? { key_ref: list(keyRef) } : {}), ...(musicRef ? { music_ref: list(musicRef) } : {}),
     },
   };
 }

@@ -193,6 +193,10 @@
           "maj": "{root}",
           "min": "{root}m"
         }
+      },
+      "key_source": {
+        "player": "player",
+        "room": "room"
       }
     },
     "side_minutes": "{n} min into the side",
