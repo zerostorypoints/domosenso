@@ -1,13 +1,13 @@
 // Ambient's Plants screen (`ambient-plants`, the rotation's `plants`; design v15 P-A): built to be
 // read from across the room, in the Climate and Air screens' tile language. One tile per plant,
-// those that need something first: its photo (else the plant drawing), its name and room, and one
-// big line that answers "what now": "Water now" or what it needs (amber), else when it wants water
+// those that need something first: its photo (else the plant drawing), its name and room, and a
+// large label that answers "what now": "Water now" or what it needs (amber), else when it wants water
 // next ("in 4 days", "Tomorrow"), else "All good". Along the foot the soil moisture of the last
 // days against the watering band (plants.js drawMoisture, quiet: neutral when fine, amber when
 // not), the moisture now in the corner. A plant that needs something gets a faint amber corner
 // glow; nothing else carries colour. Hydroculture plants have no moisture line.
 //
-// Six tiles a page (three by two, fewer plants fewer columns); more plants turn pages every
+// Six tiles a page (two columns in portrait, up to three in landscape); more plants turn pages every
 // `page_s` seconds and on a swipe left or right (`views`, `step`, `view`), the app's pager under the grid. The
 // data is the Plants page's (cards/lib/plants.js through pages/plants.js); a tap opens Plants.
 import { registerPage } from "../shell/pages.js";
@@ -36,15 +36,21 @@ ${tileCss("asp")}
 .asp-tile .nm { min-width: 0; }
 .asp-tile .nm .n { display: block; }
 .asp-tile .nm .r { display: block; font-size: var(--t-scr-min); color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* The answer, as large as the tile allows on one line. */
-.asp-tile .big { position: relative; flex: none; margin-top: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.05;
-  font-weight: 250; letter-spacing: -0.04em; font-size: max(34px, min(64px, 15cqw, 22cqh)); }
+/* Reserve real space for moisture. A translated instruction can take a second line. */
+.asp-tile .big { position: relative; flex: none; margin-top: clamp(6px, 4cqh, 14px); overflow-wrap: anywhere; line-height: 1.28;
+  font-weight: 300; letter-spacing: -0.035em; font-size: clamp(20px, min(9.2cqw, 16cqh), 48px); }
 .asp-tile .big small { font-size: .45em; letter-spacing: 0; color: var(--muted); margin-left: .25em; font-weight: 400; }
-.asp-tile.need .big { color: var(--tungsten); font-weight: 300; font-size: max(30px, min(54px, 13cqw, 20cqh)); }
-.asp-tile.idle .big { color: var(--muted); font-size: max(28px, min(40px, 11cqw)); }
+.asp-tile.need .big { color: var(--tungsten); }
+.asp-tile.idle .big { color: var(--muted); }
 .asp-tile .band { max-height: min(96px, 34cqh); }
 .asp-tile .band svg.ml { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.asp-tile .pct { position: absolute; right: calc(var(--pad) + 4px); bottom: calc(min(96px, 34cqh) + 4px); font-size: var(--t-scr-min); color: var(--muted); }
+.asp-tile .pct { flex: none; align-self: flex-end; margin: 2px 0 4px; line-height: 1.15; font-size: var(--t-scr-min); color: var(--muted); }
+@container tile (max-height: 235px) {
+  .asp-in { --pad: 14px; }
+  .asp-tile .pic { width: clamp(36px, 24cqh, 52px); }
+  .asp-tile .hd { gap: 10px; }
+  .asp-tile .nm .n { font-size: clamp(18px, 7cqw, 24px); }
+}
 .asp-tile.need .pct { color: var(--tungsten); }
 `;
 
@@ -109,7 +115,7 @@ export const AMBIENT_PLANTS = {
       if (page >= pages) { page = 0; PAGE.set(config, 0); }
       shown = rows.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE);
       const n = shown.length;
-      const cols = n <= 1 ? 1 : n <= 4 ? 2 : 3;
+      const cols = n <= 1 ? 1 : n <= 4 || ctx.size?.orientation === "portrait" ? 2 : 3;
       const html = shown.map(({ p, r }) => {
         const [big, unit] = answerOf(ctx, r);
         const pic = r.a?.entity_picture
@@ -121,8 +127,9 @@ export const AMBIENT_PLANTS = {
           <div class="big">${esc(big)}${unit ? `<small>${esc(unit)}</small>` : ""}</div>${pct}${band}</div></div>`;
       }).join("");
       // Rebuilt only when what it shows changes: the charts keep their pixels otherwise.
-      if (html !== drawn) {
+      if (html !== drawn || grid.dataset.cols !== String(cols)) {
         drawn = html;
+        grid.dataset.cols = String(cols);
         grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
         grid.style.gridTemplateRows = `repeat(${Math.max(1, Math.ceil(n / cols))}, minmax(0, 1fr))`;
         grid.innerHTML = html;
