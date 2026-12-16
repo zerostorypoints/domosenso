@@ -1561,3 +1561,13 @@ test("landscape (SPEC-095): a sensor without key_ref, or with only empty ones, r
     assert.equal(en.el.querySelector(".key").textContent, "D minor, now G major\nGm · 118 BPM");
   }
 });
+
+test("key spectrum (SPEC-095): the key now names its source once the player's key is in the ring", () => {
+  const { view } = curveView({}, { sensor: { key: () => 14, keyRef: (i) => (i < 15 ? 14 : null) }, View: KeySpectrumView });
+  view.frame(0, 1000);
+  assert.equal(view.el.querySelector(".ksrc").textContent, "card.views.key_source.room", "the newest column is the room's");
+  assert.equal(view._keySourceNow(), "room", "the source the strip's rightmost name gets (the canvas is not drawn here)");
+  const plain = curveView({}, { sensor: { key: () => 14 }, View: KeySpectrumView }).view;
+  plain.frame(0, 1000);
+  assert.equal(plain.el.querySelector(".ksrc").textContent, "", "without the player's key: nothing");
+});

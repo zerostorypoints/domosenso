@@ -8,9 +8,11 @@ only while the playback side is RUNNING, with the playback's format, rate and ch
 (SPEC-095 part D: an audio interface on the amplifier's pre-out) is read all the time, at the
 format given. `arecord` reads it, so the host needs no new Python package.
 """
+import logging
 import os
 import re
 import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -19,7 +21,13 @@ import numpy as np
 from .reference_chroma import SILENCE_DBFS, SLOT_S, PcmChroma
 
 RING_S = 900.0
-SILENT_AFTER_S = 10.0        # under -60 dBFS this long with the playback open: silent
+SILENT_AFTER_S = 10.0        # under -60 dBFS (or no data) this long with the playback open: silent
+LEVEL_FRESH_S = 3.0          # a level older than this is no level
+DIED_WITHIN_S = 2.0          # a capture that ends this soon after its start ...
+RETRY_AFTER_S = 10.0         # ... is tried again only after this
+PIPE_BYTES = 1 << 20         # Linux F_SETPIPE_SZ: room for about 2.7 s at 96 kHz S32 stereo
+F_SETPIPE_SZ = 1031
+log = logging.getLogger("live_analysis.reference")
 SLOT_READY_S = 1.6           # a slot is complete once its last frame (1.5 s long) has ended
 READ_BYTES = 1 << 20
 DEFAULT_CAPTURE = {"format": "S32_LE", "rate": 48000, "channels": 2}
@@ -66,19 +74,39 @@ def playback_params(proc_root: Path, card: str, pcm: int, sub: int = 0) -> "dict
 
 
 class _Arecord:
-    """`arecord` raw on a non-blocking pipe."""
+    """`arecord` raw, its pipe drained by a thread: a pipe left full between the analysis' polls makes
+    arecord block, its ALSA buffer overrun and audio go missing without a word."""
 
-    def __init__(self, device: str, params: dict) -> None:
+    def __init__(self, device: str, params: dict, cmd: "list[str] | None" = None) -> None:
         self.p = subprocess.Popen(
-            ["arecord", "-q", "-D", device, "-t", "raw", "-f", params["format"], "-r", str(params["rate"]),
-             "-c", str(params["channels"])], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        os.set_blocking(self.p.stdout.fileno(), False)
+            cmd or ["arecord", "-q", "-D", device, "-t", "raw", "-f", params["format"], "-r", str(params["rate"]),
+                    "-c", str(params["channels"])], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        try:
+            import fcntl
+            fcntl.fcntl(self.p.stdout.fileno(), F_SETPIPE_SZ, PIPE_BYTES)
+        except (ImportError, OSError):
+            pass                         # not Linux: the thread alone keeps the pipe empty
+        self._buf = bytearray()
+        self._lock = threading.Lock()
+        threading.Thread(target=self._drain, name="reference-capture", daemon=True).start()
+
+    def _drain(self) -> None:
+        fd = self.p.stdout.fileno()
+        while True:
+            try:
+                part = os.read(fd, 65536)
+            except OSError:
+                return
+            if not part:
+                return
+            with self._lock:
+                self._buf += part
 
     def read(self, nbytes: int) -> bytes:
-        try:
-            return os.read(self.p.stdout.fileno(), nbytes) or b""
-        except (BlockingIOError, OSError):
-            return b""
+        with self._lock:
+            out = bytes(self._buf[:nbytes])
+            del self._buf[:nbytes]
+        return out
 
     @property
     def ended(self) -> bool:
@@ -113,6 +141,9 @@ class Reference:
         self._rest = b""
         self._next_slot: "int | None" = None
         self._quiet_since: "float | None" = None
+        self._opened_at: "float | None" = None
+        self._data_at: "float | None" = None      # when bytes last arrived
+        self._retry_at = float("-inf")
         self.state = "off" if self.device is None else "idle"
 
     @property
@@ -128,15 +159,21 @@ class Reference:
         now = self.wall() if now is None else now
         want = (playback_params(self.proc_root, self.card, self.play_pcm, self.sub) if self.loopback
                 else self.capture)
-        if self.proc is not None and (want != self.params or getattr(self.proc, "ended", False)):
+        if self.proc is not None and getattr(self.proc, "ended", False):
+            if self._opened_at is not None and now - self._opened_at < DIED_WITHIN_S:
+                log.warning("reference: the capture on %s ended at once; again in %.0f s", self.device, RETRY_AFTER_S)
+                self._retry_at = now + RETRY_AFTER_S
             self._close()
-        if want is not None and self.proc is None:
+        elif self.proc is not None and want != self.params:
+            self._close()
+        if want is not None and self.proc is None and now >= self._retry_at:
             try:
                 self.proc = self.spawn(self.device, want)
             except OSError:
                 self.proc = None
+                self._retry_at = now + RETRY_AFTER_S
             else:
-                self.params = want
+                self.params, self._opened_at, self._data_at = want, now, None
                 if self.chroma is None or self.chroma.rate != want["rate"]:
                     self.chroma = PcmChroma(want["rate"])
                 self._rest = b""
@@ -155,8 +192,12 @@ class Reference:
     def music(self, slot: int) -> float:
         return 1.0 if self.columns.get(slot) is not None else 0.0
 
-    def level_dbfs(self) -> "float | None":
-        return self.chroma.level_dbfs() if self.chroma is not None and self.proc is not None else None
+    def level_dbfs(self, now: "float | None" = None) -> "float | None":
+        """The input's level over the last 3 s; None without a capture or without data that recent."""
+        now = self.wall() if now is None else now
+        if self.chroma is None or self.proc is None or self._data_at is None or now - self._data_at > LEVEL_FRESH_S:
+            return None
+        return self.chroma.level_dbfs()
 
     # -- internals -----------------------------------------------------------------------------
     def _close(self) -> None:
@@ -176,6 +217,8 @@ class Reference:
             if not part:
                 break
             data += part
+        if len(data) > len(self._rest):
+            self._data_at = now
         usable = len(data) - len(data) % width
         self._rest = data[usable:]
         if not usable:
@@ -204,8 +247,9 @@ class Reference:
         if self.proc is None:
             self.state, self._quiet_since = "idle", None
             return
-        level = self.chroma.level_dbfs() if self.chroma is not None else None
-        if level is not None and level < SILENCE_DBFS:
+        level = self.level_dbfs(now)
+        # no data is as silent as quiet data: arecord may be open and stalled
+        if level is None or level < SILENCE_DBFS:
             self._quiet_since = now if self._quiet_since is None else self._quiet_since
         else:
             self._quiet_since = None

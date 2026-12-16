@@ -145,3 +145,79 @@ def test_silent_after_10_s_under_minus_60(tmp_path):
     ref, clock, spawner = make(tmp_path, amp=10 ** (-70 / 20) * np.sqrt(2))
     run(ref, clock, spawner, 14)
     assert ref.state == "silent"
+
+
+# -- final review fixes -----------------------------------------------------------------------
+class Mute(FakeProc):
+    """arecord that is open but delivers nothing (stalled)."""
+
+    def read(self, nbytes):
+        return b""
+
+
+class Dead(FakeProc):
+    """arecord that exits at once (device busy, format refused)."""
+    ended = True
+
+
+def test_open_without_data_turns_silent_not_live(tmp_path):
+    proc_tree(tmp_path, "RUNNING")
+    clock = Clock()
+    ref = Reference("hw:Loopback,1,0", wall=clock, proc_root=tmp_path, spawn=lambda d, p: Mute(p))
+    for _ in range(12):
+        clock.t += 1.0
+        ref.poll(clock.t)
+    assert ref.state == "silent" and ref.level_dbfs() is None
+
+
+def test_level_is_none_once_the_data_stops(tmp_path):
+    proc_tree(tmp_path, "RUNNING")
+    ref, clock, spawner = make(tmp_path)
+    run(ref, clock, spawner, 6)
+    assert ref.level_dbfs() is not None
+    spawner.made[-1].give = lambda seconds: None          # the stream stalls
+    run(ref, clock, spawner, 5)
+    assert ref.level_dbfs() is None
+
+
+def test_a_capture_that_dies_at_once_is_retried_slowly(tmp_path):
+    proc_tree(tmp_path, "RUNNING")
+    clock, made = Clock(), []
+
+    def spawn(d, p):
+        made.append(Dead(p))
+        return made[-1]
+    ref = Reference("hw:Loopback,1,0", wall=clock, proc_root=tmp_path, spawn=spawn)
+    for _ in range(20):
+        clock.t += 1.0
+        ref.poll(clock.t)
+    assert 1 <= len(made) <= 3, len(made)
+    assert ref.state == "idle"
+
+
+def test_arecord_pipe_is_drained_while_nobody_polls(tmp_path):
+    """A full pipe makes arecord overrun and drop audio: the reader keeps it empty between polls."""
+    import time as _time
+    from live_analysis.reference import _Arecord
+    out = tmp_path / "count"
+    child = (
+        "import os,sys,time\n"
+        "os.set_blocking(1, False); sent = drop = 0; chunk = b'x' * 10000; t = time.time()\n"
+        "while time.time() - t < 1.0:\n"
+        "    try:\n"
+        "        n = os.write(1, chunk); sent += n; drop += len(chunk) - n\n"
+        "    except BlockingIOError:\n"
+        "        drop += len(chunk)\n"
+        "    time.sleep(0.01)\n"
+        f"open({str(out)!r}, 'w').write(f'{{sent}} {{drop}}')\n")
+    a = _Arecord("x", {"format": "S16_LE", "rate": 44100, "channels": 2}, cmd=[sys.executable, "-c", child])
+    _time.sleep(1.5)
+    got = b""
+    while True:
+        part = a.read(1 << 20)
+        if not part:
+            break
+        got += part
+    a.close()
+    sent, drop = map(int, out.read_text().split())
+    assert drop == 0 and len(got) == sent and sent > 500_000

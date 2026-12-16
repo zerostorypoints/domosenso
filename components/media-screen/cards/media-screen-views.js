@@ -294,6 +294,7 @@ export function viewStyle(g) {
 /* Key spectrum (SPEC-089 Amendment 15): the level in the wheel's hole, the key now in the level's slot; the
    wheel further right, the curve and its progress bar wider */
 .key_spectrum .tempo .spl { display: none; }
+.key_spectrum .ksrc { font-size: ${s(26)}px; line-height: ${s(32)}px; color: var(--ink2); }
 .key_spectrum .kname { width: ${s(410)}px; overflow: hidden; text-overflow: ellipsis; font-size: ${s(84)}px; line-height: ${s(104)}px; font-weight: 500; color: var(--ink); white-space: nowrap; letter-spacing: -0.01em; }
 .key_spectrum.curve-top.rhythm .bpm { left: ${s(520)}px; }
 .key_spectrum .ringdb { position: absolute; left: ${s(1200 + 280 - 110)}px; top: ${s(80 + 280 - 62)}px; width: ${s(220)}px; text-align: center; color: var(--ink); isolation: isolate; }
@@ -1434,12 +1435,15 @@ export class SpectrumView extends RhythmView {
           y.fillStyle = keyColour(run.key); y.fillRect(a[0], KEY_Y, b[1] - a[0], KEY_H);
           if (run.key) {
             const names = this.t(`card.views.track_landscape.tonic.${run.key.mode}`).split(" ");
-            labels.push([a[0], this.t(`card.views.track_landscape.${run.key.mode}`, { tonic: names[run.key.tonic] ?? "?" })]);
+            labels.push([a[0], this.t(`card.views.track_landscape.${run.key.mode}`, { tonic: names[run.key.tonic] ?? "?" }), run.source]);
           }
         }
         // the key now is always named; an earlier name it would run into is left out
         y.globalAlpha = 1; y.fillStyle = col("--ink2"); y.font = `${s(26)}px ${font}`; y.textAlign = "left"; y.textBaseline = "alphabetic";
         let right = Infinity;
+        // SPEC-095: the rightmost name (the key now) says whose it is once the player's key is in the ring
+        const last = labels[labels.length - 1];
+        if (last && lighter && last[2]) last[1] = `${last[1]} · ${this.t(`card.views.key_source.${last[2]}`)}`;
         for (let j = labels.length - 1; j >= 0; j--) {
           const [lx, name] = labels[j], w = y.measureText(name).width;
           if (lx + w + s(16) > right) continue;
@@ -1484,6 +1488,12 @@ export class SpectrumView extends RhythmView {
     if (!L || !cols.length) return null;
     const tk = trackKey(L, cols);
     return columnKey(L, cols[cols.length - 1], tk);
+  }
+  /** SPEC-095: whose the key now is ("player" | "room"), null without the player's key in the ring. */
+  _keySourceNow() {
+    const L = this.ls?.L ?? null, cols = this.ls?.state?.cols ?? [];
+    if (!L || !cols.length || !L.keyRef?.some(Boolean)) return null;
+    return columnSource(L, cols[cols.length - 1], trackKey(L, cols));
   }
   _draw(state, dots, hand, lit) {
     const feed = this.deck._feed, now = this.now ?? performance.now(), r = this.r;
@@ -1674,6 +1684,8 @@ export class KeySpectrumView extends SpectrumView {
     // Amendment 15: the level in the wheel's hole, the key now in the level's slot (in its colour); the wheel
     // further right and the curve's time axis wider (880 px)
     const k = document.createElement("div"); k.className = "kname"; this.$(".tempo").prepend(k);
+    // SPEC-095: under the key now, whose it is (empty without the player's key)
+    const src = document.createElement("div"); src.className = "ksrc"; k.after(src);
     const r = document.createElement("div"); r.className = "ringdb live"; r.innerHTML = `<span class="v">—</span><small>dB</small>`; this.el.append(r);
     this.axisW = KEY_AXIS_W;
   }
@@ -1686,6 +1698,9 @@ export class KeySpectrumView extends SpectrumView {
       name = this.t(`card.views.track_landscape.${k.mode}`, { tonic: names[k.tonic] ?? "?" });
     }
     if (kn.textContent !== name) kn.textContent = name;
+    const source = clearKey(k) ? this._keySourceNow() : null, ks = this.$(".ksrc");
+    const st = source ? this.t(`card.views.key_source.${source}`) : "";
+    if (ks.textContent !== st) ks.textContent = st;
     const kc = clearKey(k) ? keyColour(k) : "";
     if (kn.style.color !== kc) kn.style.color = kc;
     const db = this.drawn?.db, text = db === null || db === undefined ? "—" : String(Math.round(db));

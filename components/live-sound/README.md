@@ -252,7 +252,10 @@ with it; Roon is never held to a rate.
    `snd-aloop` now and at every boot and adds `REFERENCE_DEVICE` to `/etc/live-sound/analysis.env`.
 2. If the Roon Core runs on another machine, install Roon Bridge on the screen host first.
 3. In Roon (Settings → Audio), enable the loopback's playback device (`hw:CARD=Loopback,DEV=0`) and
-   give it a name. After a Roon restart check that it is still enabled: twice it was not, and the
+   give it a name. In that zone's DSP settings turn on sample rate conversion to a fixed 48 kHz: the
+   loopback's two sides share one format, so a capture still open when the zone changes rate between
+   tracks would hold the zone to the old rate. A fixed rate never changes; the home player's own zone is not
+   affected. After a Roon restart check that it is still enabled: twice it was not, and the
    notice `live-sound.reference_silent` says so.
 4. In the inputs: `reference_device: hw:Loopback,1,0`, `reference_zone` (that zone's entity, for
    example `media_player.analysis_reference`) and `reference_with` (the home's player, for example

@@ -98,7 +98,9 @@ class Analysis:
 
 
 async def run_reference(analysis: Analysis) -> None:
-    """SPEC-095: the reference follows the loopback once a second, whether or not the relay is up."""
+    """SPEC-095: the reference follows the loopback four times a second, whether or not the relay is up:
+    after the player closes the loopback (a new sample rate), the capture must let go of it before the
+    player opens it again, or the loopback holds the player to the old rate."""
     if analysis.reference.device is None:
         return
     while True:
@@ -106,7 +108,7 @@ async def run_reference(analysis: Analysis) -> None:
             analysis.reference.poll()
         except Exception:      # noqa: BLE001 - the reference must never stop the analysis
             log.exception("reference")
-        await asyncio.sleep(1.0)
+        await asyncio.sleep(0.25)
 
 
 def _ws_url(relay: str, path: str) -> str:
