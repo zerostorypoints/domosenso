@@ -159,6 +159,7 @@ export function statesFor(config, o) {
   if (o.ambientC) {
     states[config.photos.albums] = st(1,{chosen:[o.ambientC === "empty" ? "Missing" : "Sea"]});
     states[config.photos.seconds] = st(10);
+    states["sensor.dish_cycles"] = st(2);
     states["sensor.dish"] = st("program_ended");
     states["binary_sensor.duty"] = st("on");
     const printer = config.status.items.find(t => t.printer);

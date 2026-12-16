@@ -216,7 +216,7 @@
       config.timers = [{entity:"timer.kitchen",label:"Kitchen"}];
       const pl = opts.lang === "pl";
       if (pl) config.status.items[0].name = "Drukarka 3D";
-      config.status.items.unshift({entity:"sensor.dish", name:pl ? "Zmywarka" : "Dishwasher",dishwasher:{entity:"sensor.dish",claimable:"binary_sensor.duty"}});
+      config.status.items.unshift({entity:"sensor.dish", name:pl ? "Zmywarka" : "Dishwasher",dishwasher:{entity:"sensor.dish",claimable:"binary_sensor.duty",cycles:"sensor.dish_cycles"}});
       config.plants.plants = Array.from({length:11}, (_,i) => ({entity:"plant.leaf_"+i,name:"Leaf "+(i+1)}));
       config.photos.index = "/local/ambient-c/index.json";
     }
@@ -420,7 +420,15 @@
         }
       }
       if (opts.ambientC === "empty" && root.querySelector("[data-widget=photo]")) extra.push("invalid album preview");
-      if (opts.ambientC === "plants" && root.querySelectorAll(".asp-tile").length !== 5) extra.push("final plant group");
+      if (opts.ambientC === "plants") {
+        const tiles = root.querySelectorAll(".asp-tile");
+        if (tiles.length !== 5) extra.push("final plant group");
+        for (const tile of tiles) {
+          const advice = tile.querySelector(".big").getBoundingClientRect();
+          const moisture = tile.querySelector(".pct")?.getBoundingClientRect();
+          if (!moisture || advice.bottom > moisture.top) extra.push("missing or overlapping moisture");
+        }
+      }
       for (const el of root.querySelectorAll("[data-quick],.as-all,.as-machine,.as-group,.as-row,.as-machine strong,.amb-shortcuts strong")) {
         const r = el.getBoundingClientRect();
         if (r.width < 1 || r.height < 1 || r.left < stage.left-1 || r.top < stage.top-1 || r.right > stage.right+1 ||

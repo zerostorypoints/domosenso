@@ -69,3 +69,33 @@ test("losing the last picture advances instead of replaying the first", () => {
   p.sync(album(1),"a");
   assert.equal(p.snapshot().key,"plants");
 });
+
+test("loading timeout and image errors respect overlapping interruptions and teardown", () => {
+  const p=start(), failed=mock.fn();
+  p.sync(stops,"a");
+  const finish=p.waitForPhoto(failed);
+  mock.timers.tick(8000);
+  p.hold("hidden",true);
+  p.hold("timer",true);
+  mock.timers.tick(15000);
+  p.hold("hidden",false);
+  mock.timers.tick(15000);
+  p.hold("timer",false);
+  mock.timers.tick(3999);
+  assert.equal(failed.mock.callCount(),0);
+  mock.timers.tick(1);
+  assert.equal(failed.mock.callCount(),1);
+  const broken=p.waitForPhoto(failed);
+  finish(true);
+  p.hold("timer",true);
+  broken(true);
+  mock.timers.tick(15000);
+  assert.equal(failed.mock.callCount(),1);
+  p.hold("timer",false);
+  mock.timers.tick(1);
+  assert.equal(failed.mock.callCount(),2);
+  p.waitForPhoto(failed);
+  p.destroy();
+  mock.timers.tick(60000);
+  assert.equal(failed.mock.callCount(),2);
+});

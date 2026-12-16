@@ -654,12 +654,12 @@ test("mounted passes give loaded photos full dwell and never step the shared HA 
   registerPage("ambient-photos",(await import("./ambient-photos.js")).AMBIENT_PHOTOS);
   const photos={...CONFIG.photo,albums:"sensor.albums",index:"/local/pass/index.json",seconds:"input_number.secs"};
   const plants=Array.from({length:11},(_,i)=>({entity:"plant.leaf_"+i,name:"Leaf "+i}));
-  const cfg={...CONFIG,photos,plants:{plants},helpers:{...helpers,photo_mode:"input_select.photos"}};
+  const cfg={...CONFIG,timers:[{label:"Kitchen",entity:"timer.test"}],photos,plants:{plants},helpers:{...helpers,photo_mode:"input_select.photos"}};
   const entries=Array.from({length:5},(_,i)=>({folder:"Trip/Sea",path:"Trip/Sea/"+i+".jpg"}));
   t.mock.method(globalThis,"fetch",async()=>({ok:true,json:async()=>({photos:entries})}));
   for(const mode of ["separate","interleaved"]){
     const h=hassOf({rotate:"on",rotation:"overview,climate,air,status,plants,photos,plan",over:{
-      "media_player.living":st("idle"),"input_select.photos":st(mode),
+      "timer.test":st("paused",{remaining:"0:04:12"}),"media_player.living":st("idle"),"input_select.photos":st(mode),
       "sensor.albums":st(1,{chosen:["Trip/Sea"],available:["Trip","Trip/Sea"]}),"input_number.secs":st(10)}});
     for(const p of plants) h.states[p.entity]=st("ok");
     const app=appOf(h,cfg);
@@ -675,6 +675,12 @@ test("mounted passes give loaded photos full dwell and never step the shared HA 
           const image=$(app,".aph .pf-fg");
           if(key==="break-2" && view===0){
             mock.timers.tick(8000);
+            $(app,"[data-timer-pill]").click();
+            mock.timers.tick(25000);
+            assert.equal($(app,".aph .pf-fg"),image);
+            $(app,"[data-do=close]").click();
+            mock.timers.tick(3999);
+            assert.equal($(app,".aph .pf-fg"),image);
             assert.equal(snap().remainingMs,10000);
           }
           image.dispatchEvent(new Event("load"));

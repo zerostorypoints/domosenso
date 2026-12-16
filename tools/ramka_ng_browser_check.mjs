@@ -95,10 +95,12 @@ export function matrix() {
     ["status","light","1100x720",".as-machine,.as-all"],
     ["break","light","820x1180",".aph[data-local-photo] .pf-fg"],
     ["plants","dark","1100x720",".asp-grid"],
+    ["plants","light","1100x600",".asp-grid"],
     ["empty","dark","820x1180",".amb-base"],
   ]) {
     const [width,height] = size(s);
     const query = {ambientC:scene,ui:"ambient",placement:scene==="home" && theme==="light" ? "near" : "far",theme,music:"paused",expect};
+    if (scene === "plants" && height === 600) query.lang = "pl";
     cases.push({name:`ambient-c-${scene}-${theme}-${s}`,query,width,height});
   }
   for (const [kind, extra] of Object.entries(AMBIENT)) {

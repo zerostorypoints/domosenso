@@ -34,7 +34,7 @@ const BASE = {
 
 function states(over = {}) {
   return {
-    [DISH.entity]: st("in_use", {}, at(20, 49)), [DISH.claimable]: st("off"), [DISH.program]: st("eco_50"), [DISH.phase]: st("drying"),
+    [DISH.entity]: st("in_use", {}, at(20, 49)), [DISH.cycles]: st(2), [DISH.claimable]: st("off"), [DISH.program]: st("eco_50"), [DISH.phase]: st("drying"),
     [DISH.duration]: st(52, { unit_of_measurement: "min" }), [DISH.remaining]: st(24, { unit_of_measurement: "min" }),
     [DISH.energy]: st(0.71, { unit_of_measurement: "kWh" }),
     [PRINTER.entity]: st("running"), [PRINTER.progress]: st(62), [PRINTER.remaining]: st(70, { unit_of_measurement: "min" }), [PRINTER.task]: st("Gear"),
@@ -414,4 +414,51 @@ test("Controls drops a previously loaded name and score when cycle access vanish
     handle.update(ctx);
     assert.doesNotMatch(host.textContent,/alex/i);
   } finally {handle.destroy()}
+});
+
+test("a pending Duty registry lookup never advances after withdrawal or unmount", async () => {
+  const {watchDuty}=await import("./status.js");
+  for (const change of ["cycles","machine","hidden","session","destroy"]) {
+    const h=hassOf({[DISH.cycles]:st(2)});
+    h.user={id:"before-"+change};
+    let resolve, calls=0;
+    h.callWS=msg=>{
+      if(msg.type==="config/entity_registry/get")return new Promise(r=>{resolve=r});
+      calls++;
+      return Promise.resolve({response:{timeline:[]}});
+    };
+    const ctx=Object.assign(ctxOf(h),{settings:{rotation:["status"],hidden:[]}});
+    const watch=watchDuty(()=>{});
+    watch.update(ctx);
+    const release=resolve;
+    if(change==="destroy")watch.destroy();
+    else{
+      if(change==="cycles")delete h.states[DISH.cycles];
+      if(change==="machine")delete h.states[DISH.entity];
+      if(change==="hidden")ctx.settings.hidden=[DISH.entity];
+      if(change==="session")h.user={id:"after"};
+      watch.update(ctx);
+    }
+    release({platform:"dishwasher_duty",config_entry_id:"a",device_id:"x"});
+    await new Promise(r=>setImmediate(r));
+    assert.equal(calls,0,change);
+    watch.destroy();
+  }
+});
+
+test("a completed cycle without readable history offers live details only", async () => {
+  const {quickTargets}=await import("./status.js");
+  const h=hassOf({[DISH.entity]:st("program_ended"),[DISH.claimable]:st("on")});
+  delete h.states[DISH.cycles];
+  const ctx=Object.assign(ctxOf(h),{settings:{rotation:["status"]}});
+  const host=hostOf(), sheet=sheetOf("status.dish").mount(host,ctx);
+  try {
+    assert.ok(!quickTargets(ctx).some(t=>t.kind==="dish"));
+    assert.ok(host.querySelector(".big"));
+    assert.equal(host.querySelector("[data-duty]"),null);
+    h.states[DISH.cycles]=st(1);
+    sheet.update(ctx);
+    assert.ok(quickTargets(ctx).some(t=>t.kind==="dish"));
+    assert.ok(host.querySelector("[data-duty]"));
+  } finally { sheet.destroy(); }
 });

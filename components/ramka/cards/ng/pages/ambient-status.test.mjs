@@ -8,12 +8,12 @@ import { stepsOf } from "./ambient.js";
 const state = s => ({state:s,attributes:{}});
 const items = [
   {name:"Printer",entity:"sensor.print",printer:{entity:"sensor.print"}},
-  {name:"Dishwasher",entity:"sensor.dish",dishwasher:{entity:"sensor.dish",claimable:"binary_sensor.duty"}},
+  {name:"Dishwasher",entity:"sensor.dish",dishwasher:{entity:"sensor.dish",claimable:"binary_sensor.duty",cycles:"sensor.cycles"}},
   ...Array.from({length:16},(_,i)=>({name:"Meter "+i,entity:"sensor.meter"+i,history:true})),
 ];
 function context(mode, over={}) {
   const hass = demoHass({...Object.fromEntries(items.map(t=>[t.entity,state("12")])),
-    "sensor.print":state("running"),"sensor.dish":state("program_ended"), "binary_sensor.duty":state("on"),...over});
+    "sensor.print":state("running"),"sensor.dish":state("program_ended"), "sensor.cycles":state("2"), "binary_sensor.duty":state("on"),...over});
   const config = {calendar:{entities:["calendar.family"]},status:{items},rooms:[{temperature:"sensor.temp"}]};
   return Object.assign(makeContext({hass,config,size:{w:1100,h:600}}),
     {settings:{event_preview:mode,rotation:["overview","status"]},placement:"far"});
