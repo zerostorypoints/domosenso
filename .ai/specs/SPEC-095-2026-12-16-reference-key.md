@@ -1,6 +1,6 @@
 # SPEC-095: a reference signal for live-sound, and the key from it
 
-Status: draft 2026-12-16.
+Status: approved 2026-12-16 (the owner, typed: "Akceptuje, buduj"), with open question 2 decided: the views show where the key came from.
 Source: the owner, 2026-12-16 (in Polish). The key from the room was too often wrong, and the owner
 asked for a better method. Of the options laid out to the owner, the owner chose two: "option 1 + 2
 working in parallel and complementing each other". Option 1 is better analysis of the room
@@ -172,7 +172,13 @@ flowchart LR
 - **Track landscape and the footer line** (`lib/landscape.js` `trackKey`, `columnKey`,
   `keyRuns`): use `key_ref` for a column where it is not null, else `key`.
   - The track's key and the strip read the reference wherever it was live.
-  - Track landscape gets no new visible marker of the source (open question 2).
+  - **The source is shown** (the owner, 2026-12-16: "the views should show where the key comes
+    from, especially for a later comparison of sources"):
+    - every key label (the footer line, Track landscape's key, Key spectrum's key) names its
+      source after the key, in the screen's language: "player" (`key_ref`) or "room" (`key`);
+    - in the key strip, runs from the room are drawn lighter (or hatched) than runs from the
+      player, so a track that switched source shows where;
+    - the words go into media-screen's translations (en, de, pl) and Pocket's.
 - **Key spectrum:** still draws the room's chroma, because it shows what the room hears. Its key
   label follows the rule above.
 - Pocket reads the same library, so it follows.
@@ -280,7 +286,6 @@ One new kind, `live-sound.reference_silent`:
    group changes what the Roon app shows (the zone reads "Player + reference") and starts playback
    a few hundred ms later. Verified: the group plays in sync. Inference: the start delay is Roon's
    multi-device start.
-2. Should the views say where the key came from? For example, a small "from the player" marker.
-   Default: no.
+2. ~~Should the views say where the key came from?~~ Decided 2026-12-16: yes (above).
 3. Whether to keep the screen host's "System Output" zone, which Roon re-enabled. It is not
    needed. Default: leave it to the human.
