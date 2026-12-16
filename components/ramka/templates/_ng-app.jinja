@@ -83,6 +83,7 @@
 [%- set covers = inputs.covers | default([]) or [] -%]
 [%- if covers -%]
 [%- set _ = pages.update({'covers': []}) -%]
+[%- if inputs.wind_sensor | default(none) %][% set _ = pages.update({'wind_sensor': inputs.wind_sensor}) %][% endif -%]
 [%- for c in covers -%]
 [%- set _ = pages.covers.append({'entity': c.entity, 'label': c.label, 'room': c.room | default(none), 'status_label': c.status_label | default(c.label)}) -%]
 [%- endfor -%]

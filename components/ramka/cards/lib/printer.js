@@ -66,8 +66,18 @@ export function stateWords(hass, reading) {
   return text && text !== value ? text : value.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 }
 
+export function printerSources(hass, item) {
+  const p = item.printer ?? {};
+  return {
+    stage: deviceEntity(hass, item, p.stage, "stage", "_current_stage"),
+    layer: deviceEntity(hass, item, p.layer, "current_layer", "_current_layer"),
+    layers: deviceEntity(hass, item, p.layers, "total_layers", "_total_layer_count"),
+    error: deviceEntity(hass, item, null, "print_error", "_print_error"),
+  };
+}
+
 function cancelled(hass, item) {
-  const reading = hass?.states?.[deviceEntity(hass, item, null, "print_error", "_print_error")];
+  const reading = hass?.states?.[printerSources(hass, item).error];
   return reading?.state === "on" && reading.attributes?.code === CANCEL_CODE;
 }
 
@@ -80,13 +90,13 @@ export function printerStatus(hass, item) {
   if (!ACTIVE.has(key)) return { key, remaining: null, progress: null, stage: null, layer: null };
 
   const progress = numberReading(states?.[item.printer?.progress]);
-  const printer = item.printer ?? {};
-  const stageReading = states?.[deviceEntity(hass, item, printer.stage, "stage", "_current_stage")];
-  const current = numberReading(states?.[deviceEntity(hass, item, printer.layer, "current_layer", "_current_layer")]);
-  const total = numberReading(states?.[deviceEntity(hass, item, printer.layers, "total_layers", "_total_layer_count")]);
+  const printer = printerSources(hass, item);
+  const stageReading = states?.[printer.stage];
+  const current = numberReading(states?.[printer.layer]);
+  const total = numberReading(states?.[printer.layers]);
   return {
     key,
-    remaining: remainingTime(states?.[printer.remaining]),
+    remaining: remainingTime(states?.[item.printer?.remaining]),
     progress: progress !== null && progress <= 100 ? progress : null,
     stage: stageReading?.state === "printing" ? null : stateWords(hass, stageReading),
     layer: current !== null && total ? [current, total] : null,

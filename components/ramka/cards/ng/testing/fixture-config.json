@@ -190,6 +190,7 @@
     }
   ],
   "lights_all_off": "scene.all_lights_off",
+  "wind_sensor": "binary_sensor.awnings_wind",
   "covers": [
     {
       "entity": "cover.awning_living_room",

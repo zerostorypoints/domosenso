@@ -21,7 +21,7 @@ function ctxWith(over = {}, hidden = []) {
       media_position: 61, media_duration: 214, media_position_updated_at: "2026-12-06T20:13:00Z" }),
     "sensor.service": st("Qobuz"),
     "timer.kitchen": st("idle", { duration: "0:10:00" }), "timer.tea": st("idle", { duration: "0:04:00" }),
-    "button.gate": st("unknown"), ...over,
+    "button.gate": st("unknown"), "button.garage": st("unknown"), ...over,
   });
   hass.callService = (d, s, data) => calls.push([`${d}.${s}`, data]);
   const ctx = Object.assign(ctxOf(hass), { config: { helpers: { hidden: HIDDEN } }, settings: { hidden } });
@@ -53,7 +53,7 @@ test("light tiles: a tap calls exactly one service; an unreachable tile none", (
 });
 
 test("light tiles: All lights off turns on the scene, else turns off the lights shown", () => {
-  let { ctx, calls } = ctxWith();
+  let { ctx, calls } = ctxWith({"light.terrace": st("off"), "scene.all_off": st("unknown")});
   let host = hostOf();
   lights.mount(host, ctx, { items: LIGHTS, all_off: "scene.all_off" });
   tap(host, "[data-alloff]");
@@ -217,4 +217,62 @@ test("player panel: the same button survives a position tick and a volume change
   w.update(ctxWith({ "media_player.living": st("playing", { media_title: "Slow Tide", volume_level: 0.5, media_position: 70, media_duration: 214, media_position_updated_at: "2026-12-06T20:13:00Z" }) }).ctx);
   assert.equal(host.shadowRoot.querySelector("[data-do=pause]"), btn);
   assert.notEqual(text(host), before);
+});
+
+test("cover wind warning distinguishes missing telemetry and makes no calls", () => {
+  const {ctx,calls} = ctxWith({"binary_sensor.wind":st("unavailable")});
+  const host = hostOf();
+  const panel = covers.mount(host,ctx,{covers:[{entity:"cover.terrace"}], wind:"binary_sensor.wind"});
+  assert.match(text(host),/Wind.*Not reachable/);
+  ctx.hass.states["binary_sensor.wind"]=st("on");
+  panel.update(ctx);
+  assert.match(text(host),/Wind warning/);
+  assert.deepEqual(calls,[]);
+});
+
+test("a gate becoming unavailable cancels confirmation and a second tap cannot resubmit", () => {
+  const { ctx, calls } = ctxWith();
+  const host = hostOf();
+  const card = actions.mount(host, ctx, { actions: [
+    { entity: "button.gate", label: "Open garage gate", service: "button.press", confirm: true },
+  ] });
+  tap(host, "[data-a]");
+  ctx.hass.states["button.gate"] = st("unavailable");
+  card.update(ctx);
+  assert.equal(host.shadowRoot.querySelector("[data-yes]"), null);
+  assert.equal(host.shadowRoot.querySelector("[data-a]").disabled, true);
+  tap(host, "[data-a]");
+  assert.deepEqual(calls, []);
+  ctx.hass.states["button.gate"] = st("unknown");
+  card.update(ctx);
+  tap(host, "[data-a]");
+  const yes = host.shadowRoot.querySelector("[data-yes]");
+  yes.click();
+  yes.click();
+  assert.deepEqual(calls, [["button.press", { entity_id: "button.gate" }]]);
+});
+
+test("an unavailable timer alone cannot be started", () => {
+  const { ctx, calls } = ctxWith({ "timer.kitchen": st("unavailable") });
+  const host = hostOf();
+  timers.mount(host, ctx, { timers: [{ entity: "timer.kitchen" }] });
+  assert.equal(host.shadowRoot.querySelector("[data-min]"), null);
+  assert.deepEqual(calls, []);
+});
+
+test("an unused scene supports first activation", () => {
+  const {ctx, calls} = ctxWith({"scene.movie":st("unknown")});
+  const host = hostOf();
+  actions.mount(host,ctx,{actions:[{entity:"scene.movie",service:"scene.turn_on"}]});
+  tap(host,"[data-a]");
+  assert.deepEqual(calls,[["scene.turn_on",{entity_id:"scene.movie"}]]);
+});
+
+test("unreachable all-off scene falls back to accessible lights", () => {
+  const {ctx,calls} = ctxWith({"scene.all_off":st("unavailable")});
+  const host = hostOf();
+  const handle = lights.mount(host,ctx,{items:LIGHTS.slice(0,2),all_off:"scene.all_off"});
+  tap(host,"[data-alloff]");
+  assert.deepEqual(calls,[["light.turn_off",{entity_id:["light.living","light.office"]}]]);
+  assert.ok(handle.entities.includes("scene.all_off"));
 });
