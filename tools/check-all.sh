@@ -28,7 +28,7 @@ component=${CHECK_COMPONENT:-}
 # Do not pass the selected scope into nested test fixtures or release checks.
 unset CHECK_COMPONENT
 case "$component" in
-  ""|ramka|lights|plants) ;;
+  ""|ramka|ramka-ng|ramka-ng-ha|lights|plants) ;;
   *) echo "unknown check component: $component" >&2; exit 2 ;;
 esac
 if [ "$#" -gt 0 ]; then
@@ -66,13 +66,15 @@ step() {  # $1 = label, rest = command
 
 background() {  # $1 = label, rest = command; started once fewer than $JOBS are running
   local label=$1 n=${#queued[@]}; shift
-  # The shared staging, Recorder and Ramka configuration checks cover consumers.
+  # Keep shared staging and Ramka configuration checks for consumers.
   if [ -n "$component" ]; then
     case "$label" in
       "ha-check ramka"|"ha-check ramka ("*) ;;
       "lights presence behaviour"|"ha-check lights") [ "$component" = lights ] || return 0 ;;
-      "ha-check plants"|"ha-check plants ("*|"notices hub behaviour") [ "$component" != lights ] || return 0 ;;
-      "Ramka startup screen runtime") [ "$component" = ramka ] || return 0 ;;
+      "ha-check plants"|"ha-check plants ("*) [ "$component" = plants ] || [ "$component" = ramka ] || return 0 ;;
+      "notices hub behaviour") [[ "$component" != lights && "$component" != ramka-ng ]] || return 0 ;;
+      "recorder-check "*) [[ "$component" != ramka-ng* ]] || return 0 ;;
+      "Ramka startup screen runtime") [[ "$component" = ramka* ]] || return 0 ;;
       "ha-check "*|"esphome-check "*|"BLE reception recorder runtime") return 0 ;;
       # Keep new shared scenarios unless they are explicitly excluded.
     esac
@@ -104,9 +106,19 @@ ha_image() {  # home staging needs the image present and pulls nothing; ha-check
 }
 
 step agents_check uv run tools/agents_check.py
-step pytest uv run pytest -q -n auto
+if [[ "$component" = ramka-ng* ]]; then
+  step pytest uv run pytest -q -n auto tests/test_ramka_*.py tests/test_assistant_*.py \
+    tests/test_catalog_*.py tests/test_render*.py tests/test_docs.py tests/test_ci_scope.py \
+    tests/test_release_preflight.py tests/test_check_all.py
+else
+  step pytest uv run pytest -q -n auto
+fi
 step "website content" uv run tools/export_website.py --check
-step "npm test" npm test --silent
+if [[ "$component" = ramka-ng* ]]; then
+  step "Ramka tests" node --test 'components/ramka/**/*.test.mjs' tools/ramka_ng_browser_check.test.mjs
+else
+  step "npm test" npm test --silent
+fi
 if [ "$mode" = full ] && git diff --name-only origin/main...HEAD 2>/dev/null | grep -q '^website/'; then
   if [ -n "${CI:-}" ]; then
     echo "skip website build+e2e (CI: covered by the website workflow)"
@@ -127,6 +139,9 @@ background "lights presence behaviour" uv run tools/lights-presence-check.py
 # Ramka NG screenshots: only where Chrome is installed (CHROME_BIN, macOS app or PATH).
 if [ "$ci_catalog" = 1 ]; then
   echo "Ramka browser coverage is required separately by the framework job"
+elif [[ "$component" = ramka-ng* ]]; then
+  cases=$(python3 -c 'from tools.ci_scope import NG_CASES; print(NG_CASES)') || exit 1
+  background "ramka ng browser check" node tools/ramka_ng_browser_check.mjs --out "$LOGS/ramka-ng-shots" --only "$cases"
 elif [ -n "$component" ] && [ "$component" != ramka ]; then
   echo "skip ramka ng browser check (scope: $component)"
 elif [ -f tools/ramka_ng_browser_check.mjs ] && { [ -n "${CHROME_BIN:-}" ] || [ -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ] || command -v google-chrome >/dev/null || command -v chromium >/dev/null; }; then

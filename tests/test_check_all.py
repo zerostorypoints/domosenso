@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 def checks(tmp_path):
     tools = tmp_path / 'tools'
     tools.mkdir()
+    shutil.copyfile(ROOT / 'tools/ci_scope.py', tools / 'ci_scope.py')
     shutil.copyfile(ROOT / 'tools/check-all.sh', tools / 'check-all.sh')
     (tools / 'catalog_check.py').touch()
     (tools / 'dev_home').mkdir()
@@ -24,7 +25,7 @@ def checks(tmp_path):
     commands = tmp_path / 'bin'
     commands.mkdir()
     trace = tmp_path / 'calls'
-    for name in ('uv', 'npm'):
+    for name in ('uv', 'npm', 'node'):
         script = commands / name
         script.write_text('#!/bin/sh\necho "$*" >> "$CHECK_TRACE"\n'
                           'case "$*" in *"$CHECK_FAIL"*) [ -z "$CHECK_FAIL" ] || exit 1;; esac\nexit 0\n')
@@ -206,3 +207,22 @@ def test_ci_catalog_part_never_certifies_a_standalone_pass(checks):
     assert result.returncode == 0 and "ha-check.sh radio" in calls
     assert "started ramka ng browser check" not in result.stdout
     assert "partial checks passed" in result.stdout and "all checks passed" not in result.stdout
+
+
+def test_ng_keeps_config_startup_and_staging_without_unrelated_runtimes(checks):
+    result, calls = checks(CHECK_COMPONENT="ramka-ng", CHROME_BIN="chrome")
+    assert result.returncode == 0
+    assert "partial checks passed" in result.stdout and "all checks passed" not in result.stdout
+    for required in ("test_ramka", "test_assistant", "test_render", "test_docs", "test_catalog",
+                     "ramka_ng_browser_check.test.mjs", "ha-check.sh ramka", "home-staging-check.py",
+                     "check-ramka-startup.sh", "--only"):
+        assert required in calls
+    for unrelated in ("notices-hub-check", "recorder-check", "lights-presence", "esphome-check", "ble-reception", "ha-check.sh plants"):
+        assert unrelated not in calls
+
+
+def test_ng_ha_changes_also_exercise_notice_producer(checks):
+    result, calls = checks(CHECK_COMPONENT="ramka-ng-ha")
+    assert result.returncode == 0
+    assert "notices-hub-check.py" in calls and "check-ramka-startup.sh" in calls
+    assert "recorder-check.sh" not in calls and "lights-presence-check.py" not in calls
