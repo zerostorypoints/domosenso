@@ -326,3 +326,21 @@ test("returning from statistics resolves a previously ambiguous run by its live 
   tabs[0].click();
   assert.ok(root.querySelector("[data-action=mark_empty]"));
 });
+
+test("a live participant takes priority over a different run at the same time", async t => {
+  const {root, gate, handle, load, target, sync} = await duty(t);
+  const fresh = await load();
+  fresh.cycles.unshift({...fresh.cycles[0],cycle_id:"other"});
+  delete gate.attributes.cycle_id;
+  handle.update({...fresh, cycles:[]});
+  handle.update(fresh);
+  const tabs = root.querySelectorAll("nav button");
+  tabs[2].click();
+  target.claimers = ["person.lee"];
+  sync();
+  const joined = await load();
+  joined.cycles.unshift(fresh.cycles[0]);
+  handle.update(joined);
+  tabs[0].click();
+  assert.ok(root.querySelector("[data-action=cancel_claim]"));
+});

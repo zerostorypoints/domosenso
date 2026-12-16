@@ -720,6 +720,12 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
 
   function showFirst() {
     const pending = pendingDishwasherCycles(getHass(), config, snapshot.cycles);
+    const gate = getHass().states[config.claimable];
+    if (gate?.state === "on" && gate.attributes?.current_claimers?.length) {
+      const live = resolveDishwasherCycle(getHass(), config, snapshot.cycles,
+        { finished_timestamp: gate.attributes.claim_open_since });
+      return show(live?.cycle_id ? live : null, false);
+    }
     if (pending.current) show(pending.current, true);
     else if (pending.older.length === 1) show(pending.older[0], true);
     else if (pending.older.length) show(null, false);
