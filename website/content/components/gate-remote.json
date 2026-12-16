@@ -26,7 +26,7 @@
       "preview": "/previews/controls.svg",
       "previewType": "illustration",
       "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-      "sourceCommit": "3991d93b116ece7c7e6a263640406c52d55f2c1e",
+      "sourceCommit": "4db15dabcb3ccb8aa04fff8bad7558005bc0b8e6",
       "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
     }
   ],
