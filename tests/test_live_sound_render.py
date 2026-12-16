@@ -48,7 +48,7 @@ def test_energy_sensor(tmp_path):
     """SPEC-086 §2: a second sensor on the same resource, the room's energy in %, unknown unless music."""
     pkg = render(tmp_path, analysis=True, screen_host="screen-host.local")
     sensors = pkg["rest"][0]["sensor"]
-    assert len(sensors) == 6
+    assert len(sensors) == 7
     s = sensors[1]
     assert s["unique_id"] == "live_sound_energy" and s["unit_of_measurement"] == "%"
     assert s["state_class"] == "measurement" and s["icon"] == "mdi:palette"
@@ -124,7 +124,7 @@ def test_landscape_sensor_volume_command_and_recorder(tmp_path):
     assert s["json_attributes_path"] == "$.landscape"
     assert s["json_attributes"] == ["board", "column_s", "bands_hz", "until", "columns", "cells", "loudness",
                                     "music", "bpm", "key", "chord", "chroma", "harmony", "volume_steps",
-                                    "volume_level"]
+                                    "volume_level", "key_ref", "chroma_ref", "music_ref"]
     env = jinja2.Environment()
     env.filters["int"] = lambda v, d=0: int(v) if v is not None else d
     value = lambda js: env.from_string(s["value_template"]).render(value_json=js).strip()
@@ -254,3 +254,56 @@ def test_offsets_url_takes_bands_as_text_or_as_the_tuple_home_assistant_makes(tm
     want = "bands=3.8%2C5.2%2C-1"
     assert want in go((3.8, 5.2, -1)) and want in go([3.8, 5.2, -1]) and want in go("3.8,5.2,-1")
     assert "bands=4.5" in go(4.5)
+
+
+REF = {"analysis": True, "screen_host": "screen-host.local", "reference_device": "hw:Loopback,1,0",
+       "reference_zone": "media_player.analysis_reference", "reference_with": "media_player.living_room"}
+
+
+def test_reference_sensor_and_landscape_fields(tmp_path):
+    """SPEC-095: sensor.live_sound_reference from $.reference; the landscape carries the player's key."""
+    pkg = render(tmp_path, **REF)
+    s = {x["unique_id"]: x for x in pkg["rest"][0]["sensor"]}["live_sound_reference"]
+    assert s["json_attributes_path"] == "$.reference"
+    assert s["json_attributes"] == ["device", "rate", "level_dbfs", "key", "agree"]
+    env = jinja2.Environment()
+    assert env.from_string(s["value_template"]).render(value_json={"reference": {"state": "live"}}).strip() == "live"
+    assert env.from_string(s["value_template"]).render(value_json={}).strip() == "unknown"
+    land = {x["unique_id"]: x for x in pkg["rest"][1]["sensor"]}["live_sound_landscape"]
+    assert {"key_ref", "chroma_ref", "music_ref"} <= set(land["json_attributes"])
+
+
+def test_reference_join_automation(tmp_path):
+    pkg = render(tmp_path, **REF)
+    a = {x["id"]: x for x in pkg["automation"]}["live_sound_reference_join"]
+    assert a["triggers"] == [{"trigger": "state", "entity_id": "media_player.living_room", "to": "playing"}]
+    cond = a["conditions"][0]["value_template"]
+    assert "media_player.analysis_reference" in cond and "group_members" in cond
+    assert a["actions"] == [{"action": "media_player.join", "target": {"entity_id": "media_player.living_room"},
+                             "data": {"group_members": ["media_player.analysis_reference"]}}]
+    pkg = render(tmp_path / "b", **{**REF, "reference_zone": None})
+    assert "live_sound_reference_join" not in {x["id"] for x in pkg["automation"]}
+
+
+def test_reference_silent_notice(tmp_path):
+    import sys
+    from datetime import timedelta
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from notices import load_notices, validate_notice
+    from test_notices_hub import NOW, entity, evaluate
+    pkg = render(tmp_path, **REF)
+    sensor = [x for b in pkg["template"] for x in b.get("sensor", []) if x.get("unique_id") == "live_sound_notices"][0]
+    manifest = yaml.safe_load((COMPONENT / "component.yaml").read_text(encoding="utf-8"))
+    kinds = load_notices(COMPONENT, manifest, COMPONENT.parents[1])
+
+    def notices(ref_state, played_min):
+        states = {"sensor.live_sound_reference": (ref_state, {}),
+                  "media_player.living_room": ("playing", {}, NOW - timedelta(minutes=played_min))}
+        return evaluate(sensor["attributes"]["notices"], NOW, states, this=entity(), stamp=NOW.isoformat())
+
+    for state in ("idle", "silent"):
+        n = notices(state, 3)
+        assert len(n) == 1 and n[0]["kind"] == "live-sound.reference_silent", n
+        assert validate_notice(n[0], kinds) == []
+        assert n[0]["because"] == [state]
+    assert notices("live", 3) == [] and notices("idle", 1) == []

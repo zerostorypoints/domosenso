@@ -22,6 +22,15 @@
         "old_firmware": "Es läuft mit Firmware mit dem alten Chroma, die Tonart lässt es daher aus; die aktuelle audio-sensor-Firmware flashen.",
         "not_calibrated": "Es ist nicht kalibriert und bleibt daher aus Pegel und Spektrum des Raums; kalibrieren oder seinen Kalibriert-Schalter einschalten."
       }
+    },
+    "reference_silent": {
+      "title": "Die Referenz hört nichts",
+      "body": "{player} spielt seit 2 Minuten, aber die Analyse hört nichts von der Referenzzone {zone}: {because}",
+      "short": "Referenz stumm",
+      "because": {
+        "idle": "ihre Wiedergabe ist geschlossen: Die Zone hat die Gruppe vielleicht verlassen, oder der Ausgang ist in den Einstellungen des Players deaktiviert (Roon: Einstellungen → Audio).",
+        "silent": "sie ist offen, aber leiser als -60 dBFS: Lautstärke und Stummschaltung der Zone prüfen."
+      }
     }
   }
 }

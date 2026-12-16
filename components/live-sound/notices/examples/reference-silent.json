@@ -1,0 +1,27 @@
+{
+  "notice": 1,
+  "id": "live-sound.reference_silent/device:reference",
+  "kind": "live-sound.reference_silent",
+  "class": "condition",
+  "subject": {"type": "device", "key": "reference"},
+  "status": "active",
+  "revision": 1,
+  "since": "2026-12-16T21:10:00.120000+01:00",
+  "updated": "2026-12-16T21:12:00.004211+01:00",
+  "time": {"stale_after": "2026-12-16T21:22:00.004211+01:00"},
+  "severity": "warning",
+  "attention": "glance",
+  "certainty": "observed",
+  "group": "live-sound.reference_silent",
+  "because": ["idle"],
+  "text": {
+    "title_key": "notice.reference_silent.title",
+    "body_key": "notice.reference_silent.body",
+    "short_key": "notice.reference_silent.short",
+    "vars": {"player": "media_player.living_room", "zone": "media_player.analysis_reference"}
+  },
+  "facts": [
+    {"role": "player", "value": "media_player.living_room", "entity": "media_player.living_room"},
+    {"role": "reference", "value": "idle", "entity": "sensor.live_sound_reference"}
+  ]
+}

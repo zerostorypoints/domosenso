@@ -58,8 +58,9 @@ class States:
         return self._states.get(entity_id, ("unknown", {}))[0]
 
     def __getattr__(self, domain):
-        return [SimpleNamespace(entity_id=e, state=s, attributes=a)
-                for e, (s, a) in self._states.items() if e.startswith(domain + ".")]
+        # an entry may carry a third item, its last_changed (default NOW)
+        return [SimpleNamespace(entity_id=e, state=v[0], attributes=v[1], last_changed=v[2] if len(v) > 2 else NOW)
+                for e, v in self._states.items() if e.startswith(domain + ".")]
 
 
 def _as_datetime(value, default=None):

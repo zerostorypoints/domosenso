@@ -1,6 +1,7 @@
 # live-sound analysis: tempo and beat from the relay's frames, back to it as type 16 (SPEC-085);
 # the bass notes the room prolongs (SPEC-088) and the room's bass curve between boards (SPEC-090), kept
-# in its state directory. ROOM_CURVE_REFERENCE is read from the environment file.
+# in its state directory. ROOM_CURVE_REFERENCE is read from the environment file; so is REFERENCE_DEVICE
+# (SPEC-095), the player's signal, read with arecord: the audio group opens it.
 [Unit]
 Description=Live sound analysis
 After=live-sound-relay.service network-online.target
@@ -8,6 +9,7 @@ Wants=network-online.target
 
 [Service]
 DynamicUser=yes
+SupplementaryGroups=audio
 StateDirectory=live-sound-analysis
 EnvironmentFile=/etc/live-sound/analysis.env
 Environment=PYTHONUNBUFFERED=1

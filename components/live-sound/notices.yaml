@@ -1,4 +1,4 @@
-# The notices live-sound raises (SPEC-076, SPEC-078, SPEC-094). The producer is sensor.live_sound_notices
+# The notices live-sound raises (SPEC-076, SPEC-078, SPEC-094, SPEC-095). The producer is sensor.live_sound_notices
 # in the package; the hub (components/notices) reads it.
 kinds:
   # The room check (SPEC-094) found a board to look at: its calibration is off the room by over 6 dB in
@@ -21,4 +21,26 @@ kinds:
       body_key: notice.room_check.body
       short_key: notice.room_check.short
       reasons_prefix: notice.room_check.because
+    attention_legacy: null
+  # SPEC-095: the home's player has played for 2 minutes and the reference hears nothing (idle: the
+  # loopback's playback is closed; silent: open, under -60 dBFS). Two Roon restarts left the output
+  # disabled without a sign. `because` is the reference's state.
+  - id: live-sound.reference_silent
+    stability: experimental
+    revision: 1
+    class: condition
+    subject: device
+    severity: [warning]
+    attention: glance
+    certainty: [observed]
+    facts:
+      - {role: player}
+      - {role: reference}
+    reasons: [idle, silent]
+    stale_after: PT10M
+    text:
+      title_key: notice.reference_silent.title
+      body_key: notice.reference_silent.body
+      short_key: notice.reference_silent.short
+      reasons_prefix: notice.reference_silent.because
     attention_legacy: null

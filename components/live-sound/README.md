@@ -235,3 +235,29 @@ Assistant's frontend, with the rights of the signed-in user. Whoever can change 
 answer on the relay's address can therefore act in Home Assistant as that user. Keep the relay on
 the home's LAN, never reachable from outside, and its files root-owned (`install.sh` puts them in
 `/opt/live-sound` as root; the service runs as an unprivileged dynamic user and cannot write them).
+
+## Reference signal (optional, SPEC-095)
+
+The room's microphones hear the music after the speakers and the room, with a weak low end, so the
+key they find is often late or wrong. With a reference the analysis also reads the player's own
+signal on the screen host and finds the key from that: `key_ref` per landscape column, and
+`sensor.live_sound_reference` (state `off`, `idle`, `live` or `silent`). The media screen then shows
+the player's key and names its source ("player" or "room").
+
+Today the reference is a Roon zone that plays into an ALSA loopback on the screen host, grouped with
+the home's player. The capture opens only while that zone plays, in the format Roon chose, and closes
+with it; Roon is never held to a rate.
+
+1. On the screen host: `sudo ANALYSIS=1 REFERENCE_DEVICE=hw:Loopback,1,0 ./install.sh`. It loads
+   `snd-aloop` now and at every boot and adds `REFERENCE_DEVICE` to `/etc/live-sound/analysis.env`.
+2. If the Roon Core runs on another machine, install Roon Bridge on the screen host first.
+3. In Roon (Settings → Audio), enable the loopback's playback device (`hw:CARD=Loopback,DEV=0`) and
+   give it a name. After a Roon restart check that it is still enabled: twice it was not, and the
+   notice `live-sound.reference_silent` says so.
+4. In the inputs: `reference_device: hw:Loopback,1,0`, `reference_zone` (that zone's entity, for
+   example `media_player.analysis_reference`) and `reference_with` (the home's player, for example
+   `media_player.living_room`). Render: the automation `live_sound_reference_join` groups the zone
+   with the player whenever the player starts.
+
+Later the reference can be the amplifier's pre-out on an audio interface: the same input, with the
+interface's capture device.

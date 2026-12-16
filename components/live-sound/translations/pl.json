@@ -22,6 +22,15 @@
         "old_firmware": "ma firmware ze starym chroma, więc tonacja ją pomija; wgraj aktualny firmware audio-sensor.",
         "not_calibrated": "nie jest skalibrowana, więc nie wchodzi do poziomu i widma pokoju; skalibruj ją albo włącz jej przełącznik kalibracji."
       }
+    },
+    "reference_silent": {
+      "title": "Referencja nic nie słyszy",
+      "body": "{player} gra od 2 minut, ale analiza nie słyszy nic ze strefy referencyjnej {zone}: {because}",
+      "short": "Referencja cicha",
+      "because": {
+        "idle": "jej odtwarzanie jest zamknięte: strefa mogła opuścić grupę albo wyjście jest wyłączone w ustawieniach odtwarzacza (Roon: Ustawienia → Audio).",
+        "silent": "jest otwarta, ale ciszej niż -60 dBFS: sprawdź głośność i wyciszenie strefy."
+      }
     }
   }
 }

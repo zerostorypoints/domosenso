@@ -22,6 +22,15 @@
         "old_firmware": "it runs firmware with the old chroma, so the key leaves it out; flash the current audio-sensor firmware.",
         "not_calibrated": "it is not calibrated, so it stays out of the room's level and spectrum; calibrate it or turn on its calibrated flag."
       }
+    },
+    "reference_silent": {
+      "title": "The reference hears nothing",
+      "body": "{player} has been playing for 2 minutes, but the analysis hears nothing from the reference zone {zone}: {because}",
+      "short": "Reference silent",
+      "because": {
+        "idle": "its playback is closed: the zone may have left the group, or the output is disabled in the player's settings (Roon: Settings → Audio).",
+        "silent": "it is open but quieter than -60 dBFS: check the zone's volume and mute."
+      }
     }
   }
 }

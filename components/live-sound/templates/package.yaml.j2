@@ -27,6 +27,29 @@
         'floor': row.floor_bands if row.floor_bands is defined and row.floor_bands is not none else '?'}},
     'facts': [{'role': 'board', 'value': f.board, 'entity': 'sensor.live_sound_room_check'}]}] -%}
 {%- endfor -%}
+[%- if inputs.reference_with | default(none) %]
+{%- set pid = [[ inputs.reference_with | yaml ]] -%}
+{%- set zid = [[ inputs.reference_zone | default('', true) | yaml ]] -%}
+{%- set ref = states('sensor.live_sound_reference') -%}
+{%- set player = states.media_player | selectattr('entity_id', 'eq', pid) | list | first -%}
+{%- if player is defined and player and player.state == 'playing' and ref in ['idle', 'silent']
+    and now() - player.last_changed >= timedelta(minutes=2) -%}
+{%- set id = 'live-sound.reference_silent/device:reference' -%}
+{%- set kept = previous.get(id) -%}
+{%- set since = kept if kept is string and as_datetime(kept, none) is not none else stamp -%}
+{%- set ns.started = dict(ns.started, **{id: since}) -%}
+{%- set ns.notices = ns.notices + [{'notice': 1, 'id': id, 'kind': 'live-sound.reference_silent', 'class': 'condition',
+    'subject': {'type': 'device', 'key': 'reference'}, 'status': 'active', 'revision': 1,
+    'since': since, 'updated': stamp, 'time': {'stale_after': stale},
+    'severity': 'warning', 'attention': 'glance', 'certainty': 'observed', 'group': 'live-sound.reference_silent',
+    'because': [ref],
+    'text': {'title_key': 'notice.reference_silent.title', 'body_key': 'notice.reference_silent.body',
+      'short_key': 'notice.reference_silent.short',
+      'vars': {'player': pid, 'zone': zid}},
+    'facts': [{'role': 'player', 'value': pid, 'entity': pid},
+      {'role': 'reference', 'value': ref, 'entity': 'sensor.live_sound_reference'}]}] -%}
+{%- endif -%}
+[%- endif %]
 {%- set notices = ns.notices -%}
 {%- set started = ns.started -%}
 [%- endmacro %]
@@ -105,6 +128,14 @@ rest:
           {{ (r.check | default({})).state | default('none') }}
         json_attributes_path: "$.room.check"
         json_attributes: [boards, findings, calibrated, needed_minutes]
+      # The reference signal (SPEC-095): the player's music before the room; state off | idle | live | silent.
+      - name: Live sound reference
+        unique_id: live_sound_reference
+        icon: mdi:waveform
+        value_template: >-
+          {{ (value_json.reference | default({})).state | default('unknown') }}
+        json_attributes_path: "$.reference"
+        json_attributes: [device, rate, level_dbfs, key, agree]
   # The track landscape (SPEC-092): the last 15 minutes of the room, a column every 4 s, for the media
   # screen's view. Its own resource, every 5 s; the state is the number of columns. About 15 KB of
   # attributes: kept out of the recorder below.
@@ -119,7 +150,7 @@ rest:
           {% set l = value_json.landscape | default(none) %}
           {{ l.columns | default(0) | int(0) if l is mapping else none }}
         json_attributes_path: "$.landscape"
-        json_attributes: [board, column_s, bands_hz, until, columns, cells, loudness, music, bpm, key, chord, chroma, harmony, volume_steps, volume_level]
+        json_attributes: [board, column_s, bands_hz, until, columns, cells, loudness, music, bpm, key, chord, chroma, harmony, volume_steps, volume_level, key_ref, chroma_ref, music_ref]
 
 # Room curve before and after (SPEC-091): a press marks "before" (or ends the comparison) in the
 # analysis service; a refused mark is answered with a notification.
@@ -160,6 +191,29 @@ rest_command:
     timeout: 10
 
 automation:
+[%- if inputs.reference_zone | default(none) and inputs.reference_with | default(none) %]
+  # SPEC-095: the reference zone plays along with the home's player (Roon: a group), so the analysis
+  # hears what the room hears, before the room.
+  - id: live_sound_reference_join
+    alias: "Live sound: the reference joins the player"
+    description: "SPEC-095: groups the reference zone with the player when it starts."
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: [[ inputs.reference_with | yaml ]]
+        to: playing
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ [[ inputs.reference_zone | yaml ]] not in (state_attr([[ inputs.reference_with | yaml ]], 'group_members') or []) }}
+    actions:
+      - action: media_player.join
+        target:
+          entity_id: [[ inputs.reference_with | yaml ]]
+        data:
+          group_members:
+            - [[ inputs.reference_zone | yaml ]]
+[%- endif %]
   # SPEC-093: each listed board's calibration (audio-sensor's sensor.<board>_spl_offset, found through
   # its `spectrum` attribute: the spectrum sensor's device carries the board's MAC) to the analysis, at
   # start and every 5 minutes; a board without an offset sensor, or whose calibrated flag is off

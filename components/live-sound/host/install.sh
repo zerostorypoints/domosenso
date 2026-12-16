@@ -32,10 +32,20 @@ fi
 if [ "${ANALYSIS:-0}" = 1 ]; then
   install -m 644 systemd/live-sound-analysis.service /etc/systemd/system/
   if [ ! -f /etc/live-sound/analysis.env ]; then
-    printf 'RELAY_PORT=%s\nANALYSIS_PORT=%s\nRHYTHM_BOARD=%s\nROOM_CURVE_REFERENCE=%s\nROOM_AVERAGE=%s\nROOM_WEIGHTS=%s\n' \
+    printf 'RELAY_PORT=%s\nANALYSIS_PORT=%s\nRHYTHM_BOARD=%s\nROOM_CURVE_REFERENCE=%s\nROOM_AVERAGE=%s\nROOM_WEIGHTS=%s\nREFERENCE_DEVICE=%s\n' \
       "${RELAY_PORT:-8124}" "${ANALYSIS_PORT:-8125}" "${RHYTHM_BOARD:-}" "${ROOM_CURVE_REFERENCE:-}" \
-      "${ROOM_AVERAGE:-mean_db}" "${ROOM_WEIGHTS:-}" > /etc/live-sound/analysis.env
+      "${ROOM_AVERAGE:-mean_db}" "${ROOM_WEIGHTS:-}" "${REFERENCE_DEVICE:-}" > /etc/live-sound/analysis.env
+  elif [ -n "${REFERENCE_DEVICE:-}" ] && ! grep -q '^REFERENCE_DEVICE=' /etc/live-sound/analysis.env; then
+    # SPEC-095: an existing environment file gains the reference; the rest of it stays the home's
+    printf 'REFERENCE_DEVICE=%s\n' "$REFERENCE_DEVICE" >> /etc/live-sound/analysis.env
   fi
+  case "${REFERENCE_DEVICE:-}" in
+    *Loopback*)
+      # SPEC-095: the ALSA loopback a player zone plays into, loaded now and at every boot
+      echo snd-aloop > /etc/modules-load.d/live-sound-loopback.conf
+      modprobe snd-aloop
+      ;;
+  esac
 fi
 
 systemctl daemon-reload

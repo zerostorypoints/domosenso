@@ -2,6 +2,15 @@
 
 ## 0.2.0 — the analysis: energy, boomy notes, room curve, before/after, track landscape and harmony
 
+### the reference signal (SPEC-095)
+
+- **Optional and additive.** Without `reference_device` nothing changes: `sensor.live_sound_reference`
+  reads `off` and the landscape's `key_ref`, `chroma_ref` and `music_ref` stay empty.
+- To use it: the steps in the README's "Reference signal" (install.sh with `REFERENCE_DEVICE`, the
+  Roon output, the inputs `reference_device`, `reference_zone`, `reference_with`), then render.
+- The analysis service now runs with the `audio` group: rerun `sudo ANALYSIS=1 ./install.sh`.
+- New notice kind `live-sound.reference_silent`.
+
 ### the room check and onboarding (SPEC-094)
 
 - **Only calibrated boards join the room source.** A board whose offset sensor has `calibrated: false`
