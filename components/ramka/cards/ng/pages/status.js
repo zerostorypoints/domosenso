@@ -755,7 +755,7 @@ registerSheet("status.dish", {
       if (!b || !config || dialog) return;
       dialog = openDishwasher({
         getHass: () => hassRef.hass, config, lang: statusOf(ctx).lang, t: classicT(ctx), trigger: b,
-        initial: dishState(config).read, load: () => loadDish({ hass: hassRef.hass }, config), energy: statusOf(ctx).energy,
+        load: () => loadDish({ hass: hassRef.hass }, config), energy: statusOf(ctx).energy,
         onClose: () => { dialog = null; },
       });
     });

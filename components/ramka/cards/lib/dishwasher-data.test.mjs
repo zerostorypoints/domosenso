@@ -288,3 +288,12 @@ test("an incomplete ledger cannot be mistaken for a zero monthly score", async (
   const hass = { callWS: async () => ({ response: { total_cycles: 8, timeline: [current] } }) };
   await assert.rejects(readDishwasherCycles(hass, { id: "entry" }));
 });
+
+test("a live timestamp shared by two runs requires the matching live ID", () => {
+  const hass = liveClaim("on", current);
+  const other = {...current, cycle_id: "another"};
+  assert.equal(pendingDishwasherCycles(hass, config, [other, current]).current, null);
+  hass.states[config.claimable].attributes.cycle_id = current.cycle_id;
+  assert.equal(pendingDishwasherCycles(hass, config, [other, current]).current, current);
+  assert.equal(dishwasherCycleAction(hass, config, other), null);
+});

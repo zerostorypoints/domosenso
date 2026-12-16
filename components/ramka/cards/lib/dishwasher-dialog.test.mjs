@@ -272,3 +272,11 @@ test("a newer empty decision wins over a queued refresh during a rejected claim"
   await settle();
   assert.ok(root.querySelector("[data-action=undo_empty]"));
 });
+
+test("undo on another client restores the chooser for the same cycle", async t => {
+  const {root, target, sync, refresh} = await duty(t, {status: "empty"});
+  target.status = "unclaimed";
+  sync();
+  await refresh();
+  assert.ok(root.querySelector(".choices button"));
+});

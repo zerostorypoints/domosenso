@@ -137,6 +137,8 @@ export function dishwasherCycleAction(hass, config, cycle) {
     const openSince = Date.parse(openTimestamp);
     if (!Number.isFinite(openSince) || finished > openSince) return null;
     if (finished === openSince) {
+      const liveId = claimable.attributes?.cycle_id;
+      if (liveId && cycle.cycle_id && liveId !== cycle.cycle_id) return null;
       return cycle.finished_timestamp === openTimestamp && services?.claim && !claimable.attributes?.current_claimers?.length &&
         !isRunning(hass?.states?.[config.entity]?.state, config) ? "claim" : null;
     }
@@ -149,13 +151,25 @@ export function dishwasherCycleAction(hass, config, cycle) {
   return services?.claim_past_cycle && cycle.cycle_id ? "claim_past_cycle" : null;
 }
 
+// An exact selection stays pinned after the window moves. A live placeholder may
+// acquire an ID only from one unambiguous row for that same window.
+export function resolveDishwasherCycle(hass, config, cycles, target) {
+  const gate = hass?.states?.[config.claimable]?.attributes;
+  const stamp = target?.finished_timestamp;
+  const id = target?.cycle_id || (gate?.claim_open_since === stamp && gate?.cycle_id);
+  const rows = cycles.filter((row) => row.finished_timestamp === stamp);
+  if (!rows.length) return target?.cycle_id ? null : target;
+  const matching = id ? rows.filter((row) => row.cycle_id === id) : rows;
+  return matching.length === 1 ? matching[0] : null;
+}
+
 export function pendingDishwasherCycles(hass, config, statistics) {
   const timeline = Array.isArray(statistics) ? statistics : statistics?.timeline;
   const cycles = Array.isArray(timeline) ? timeline : [];
   const finished = hass?.states?.[config.claimable]?.attributes?.claim_open_since;
   // The live entity can publish the new window before a statistics refresh reaches the card.
-  const live = cycles.find((cycle) => cycle.finished_timestamp === finished) ??
-    { finished_timestamp: finished, status: "unclaimed", claimers: [] };
+  const live = resolveDishwasherCycle(hass, config, cycles,
+    { finished_timestamp: finished, status: "unclaimed", claimers: [] });
   return {
     current: dishwasherCycleAction(hass, config, live) === "claim" ? live : null,
     older: cycles.filter((cycle) => dishwasherCycleAction(hass, config, cycle) === "claim_past_cycle").sort(newestFirst),

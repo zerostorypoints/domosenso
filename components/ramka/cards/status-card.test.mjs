@@ -468,10 +468,14 @@ test("dishwasher navigation waits for the first Duty response", (context) => {
     states: {},
     callWS: () => new Promise(() => {}),
   };
+  card._dishwasherRead = { entry: { id: "e" }, cycles: [] };
+  card.shadowRoot.querySelector("button.dishwasher").click();
+  document.body.querySelector("[data-ramka-dishwasher]").shadowRoot.querySelector(".close").click();
   card.shadowRoot.querySelector("button.dishwasher").click();
   const root = document.body.querySelector("[data-ramka-dishwasher]").shadowRoot;
   const tabs = [...root.querySelectorAll("nav button")];
   assert.ok(tabs.length > 0 && tabs.every((tab) => tab.disabled));
+  root.querySelector(".close").click();
 });
 
 test("a guarded current dishwasher claim uses the exact cycle selected", async (context) => {

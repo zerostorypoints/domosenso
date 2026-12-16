@@ -1,7 +1,7 @@
 import { formatDate } from "./i18n.js";
 import {
   dishwasherCalendar, dishwasherCycleAction, dishwasherDayFormatter, dishwasherMonthlyRace, dishwasherPeople, liveDishwasherMeasurements,
-  dishwasherRunCosts, pendingDishwasherCycles, readDishwasherMeasurements,
+  dishwasherRunCosts, pendingDishwasherCycles, resolveDishwasherCycle, readDishwasherMeasurements,
 } from "./dishwasher-data.js";
 
 const PAGES = ["cycle", "history", "stats"];
@@ -243,8 +243,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     announce();
     page = name;
     if (name === "cycle") {
-      const pending = pendingDishwasherCycles(getHass(), config, snapshot?.cycles ?? []);
-      if (snapshot) show(pending.current ?? snapshot.cycles[0], Boolean(pending.current));
+      if (snapshot) showFirst();
       else render();
     } else {
       selected = null;
@@ -726,7 +725,11 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     if (pending.current) show(pending.current, true);
     else if (pending.older.length === 1) show(pending.older[0], true);
     else if (pending.older.length) show(null, false);
-    else show(snapshot.cycles[0], false);
+    else {
+      const latest = snapshot.cycles[0];
+      const ambiguous = latest && dishwasherCycleAction(getHass(), config, latest) === "claim";
+      show(ambiguous ? null : latest, false);
+    }
   }
 
   function unavailable() {
@@ -760,9 +763,8 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     if (firstScreen && !selected) showFirst();
     else if (page !== "cycle" || !selected) render();
     else {
-      const cycle = fresh.cycles.find((item) => matches(selected, item)) ??
-        (selected.cycle_id ? null : selected);
-      show(cycle, choosing && Boolean(dishwasherCycleAction(getHass(), config, cycle)));
+      const cycle = resolveDishwasherCycle(getHass(), config, fresh.cycles, selected);
+      show(cycle, (firstScreen || choosing) && Boolean(dishwasherCycleAction(getHass(), config, cycle)));
     }
     if (focused && !focused.isConnected) {
       const key = focusKey(focused);
@@ -851,6 +853,10 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     const target = selected;
     const joining = sharing(target) && !target.claimers.includes(person);
     const action = joining ? "claim" : dishwasherCycleAction(getHass(), config, target);
+    if (action === "claim" && !joining && !pendingDishwasherCycles(getHass(), config, snapshot.cycles).current) {
+      announce(label("changed"));
+      return;
+    }
     if (!action) {
       announce(label("changed"));
       return;
@@ -870,9 +876,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
           // The open-window entity can arrive before the matching timeline row.
           const fresh = await load();
           if (closed) return;
-          const liveId = getHass().states[config.claimable]?.attributes?.cycle_id;
-          const candidates = fresh.cycles.filter((row) => matches(target, row) && (!liveId || liveId === row.cycle_id));
-          const cycle = candidates.length === 1 ? candidates[0] : null;
+          const cycle = resolveDishwasherCycle(getHass(), config, fresh.cycles, target);
           if (!cycle?.cycle_id || dishwasherCycleAction(getHass(), config, cycle) !== action) {
             claimFailed("changed", fresh);
             return;
@@ -893,7 +897,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     if (closed) return;
     const fresh = await readBack();
     if (closed || !fresh) return;
-    const saved = fresh.cycles.find((cycle) => matches(selected, cycle));
+    const saved = resolveDishwasherCycle(getHass(), config, fresh.cycles, selected);
     if (!saved?.claimers?.includes(person)) {
       claimFailed("claim_error", fresh);
       return;
