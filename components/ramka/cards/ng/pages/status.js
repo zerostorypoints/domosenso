@@ -343,7 +343,9 @@ function dishState(config, ctx) {
 }
 function loadDish(ctx, config) {
   const s = dishState(config, ctx);
+  if (!s.readable) return Promise.reject(new Error("Duty unavailable"));
   const hass = ctx.hass;
+  s.retryAt = null;
   const snapshot = async () => {
     const entry = s.read?.entry ?? await readDishwasherEntry(hass, config);
     return { entry, cycles: await readDishwasherCycles(hass, entry) };
@@ -358,6 +360,8 @@ function loadDish(ctx, config) {
   }, (error) => {
     if (s.load !== load) return s.load;
     s.read = null;
+    // Retrying synchronously from the redraw would loop when HA rejects the read.
+    s.retryAt = Date.now() + 30000;
     s.onAmbient?.();
     throw error;
   });
@@ -372,7 +376,7 @@ function prefetchDish(ctx, config) {
   const source = raw(ctx, config.cycles);
   const open = raw(ctx, config.claimable);
   const key = [source.state, source.last_updated, open?.state, open?.last_updated].join("|");
-  if (key === s.key) return;
+  if (key === s.key && (!s.retryAt || Date.now() < s.retryAt)) return;
   s.key = key;
   s.read = null;
   loadDish(ctx, config).catch(() => {
@@ -625,7 +629,7 @@ export const STATUS = {
       },
       update(c) {
         ctx = c;
-        if (claim && (!ctx.state(dishConfig.entity).available || !ctx.state(dishConfig.claimable).available)) claim.close(false);
+        if (claim && !dishState(dishConfig, ctx).readable) claim.close(false);
         draw();
         fetchMinis();
         if (dishConfig) prefetchDish(ctx, dishConfig);
@@ -881,7 +885,12 @@ registerSheet("status.dish", {
     };
     draw();
     return {
-      update(c) { ctx = c; hassRef.hass = c.hass; draw(); },
+      update(c) {
+        ctx = c;
+        hassRef.hass = c.hass;
+        if (dialog && !dishState(config, ctx).readable) dialog.close(false);
+        draw();
+      },
       destroy() { dialog?.close(false); dialog = null; if (config) dishState(config, ctx).onSheet = null; host.replaceChildren(); },
       entities: config ? [config.entity, config.claimable, config.cycles, config.remaining, config.duration, config.phase, config.program, config.energy, config.water, config.power, config.rinse_aid].filter(Boolean) : [],
     };
@@ -945,7 +954,7 @@ export function mountMachine(host, ctx, tile) {
   let dialog = null;
 
   function draw() {
-    const d = config && dishOf(ctx, config, state.read);
+    const d = config && dishOf(ctx, config, dishState(config, ctx).read);
     const face = faceOf(ctx, tile, { dish: d });
     const printer = !config && printerStatus(ctx.hass, tile.item);
     const details = printer?.layer
@@ -964,8 +973,9 @@ export function mountMachine(host, ctx, tile) {
   if (state) state.onRead = (fresh) => { draw(); if (fresh) dialog?.update(fresh); else dialog?.unavailable(); };
   const update = (c) => {
     ctx = c;
-    draw();
+    if (dialog && !dishState(config, ctx).readable) dialog.close(false);
     if (config) prefetchDish(ctx, config);
+    draw();
   };
   update(ctx);
   return { update, destroy() {

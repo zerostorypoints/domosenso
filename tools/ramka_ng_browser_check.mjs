@@ -91,13 +91,14 @@ export function matrix() {
   const size = (s) => s.split("x").map(Number);
   for (const [scene,theme,s,expect] of [
     ["home","dark","1100x600",".amb-shortcuts button + button"],
+    ["home","light","1100x720",".amb-shortcuts button + button"],
     ["status","light","1100x720",".as-machine,.as-all"],
     ["break","light","820x1180",".aph[data-local-photo] .pf-fg"],
     ["plants","dark","1100x720",".asp-grid"],
     ["empty","dark","820x1180",".amb-base"],
   ]) {
     const [width,height] = size(s);
-    const query = {ambientC:scene,ui:"ambient",placement:"far",theme,music:"paused",expect};
+    const query = {ambientC:scene,ui:"ambient",placement:scene==="home" && theme==="light" ? "near" : "far",theme,music:"paused",expect};
     cases.push({name:`ambient-c-${scene}-${theme}-${s}`,query,width,height});
   }
   for (const [kind, extra] of Object.entries(AMBIENT)) {

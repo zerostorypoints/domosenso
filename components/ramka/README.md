@@ -1000,7 +1000,10 @@ Ambient's screens, each built to be read from across the room:
 | `overview` | the layout above |
 | `climate` | every room as a tinted tile with its range and the curve of the day, the outside on its sky; left and right step to one room |
 | `air` | one or two rooms: the CO₂ large with its last 12 hours and the other readings; three or more: CO₂ by room |
-| `photos` | the series' photo, whole, over a blurred copy of itself, with its caption |
+| `status` | active machines, grouped summaries and a link to the full Status page |
+| `plants` | groups of up to six plants, including the final partial group |
+| `plan` | the configured floor plan |
+| `photos` | the shared series or short breaks from one local album per pass |
 | `calendar` | today's and the next days' events |
 
 **Gestures on Ambient**: swipe up or down for the next or previous screen of the rotation list; swipe
@@ -1008,7 +1011,9 @@ left or right for the views of the screen on show (one room on Climate, the next
 the HiFiSync views on the music); tap for the Dashboard. A swipe restarts the rotation's timer.
 
 **Rotation is opt-in** (*Turn through screens* in Settings, `input_boolean.<p>_ng_<s>_rotate`): on,
-Ambient turns every 20 s through the list in `input_text.<p>_ng_<s>_rotation` (first value
+Ambient normally gives each screen 20 s. Plants stays for at least 20 s and finishes
+every group. In the optional interleaved mode each photo gets its configured time after loading.
+A stalled load times out after 12 s. The screen list lives in `input_text.<p>_ng_<s>_rotation` (first value
 `overview,climate,air,photos`; `calendar` can be added). Off, Ambient stays on one screen, and the
 swipes still move through the same list. A list without `overview` starts on the overview and leaves
 it after the first 20 s for good. **The overview's cards follow the list**: the Climate cards (Inside,

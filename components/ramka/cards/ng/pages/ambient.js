@@ -361,7 +361,8 @@ export const AMBIENT = {
       const takeover = takeoverOn(c);
       if (!takeover) dismissed = false;
       const music = takeover && !dismissed;
-      const rotate = !!c.settings?.rotate && next !== "empty" && c.state("input_select." + c.config.prefix + "_mode").value !== "off";
+      const asleep = c.config.screen?.tablet && c.state("input_select." + c.config.prefix + "_mode").value === "off";
+      const rotate = !!c.settings?.rotate && next !== "empty" && !asleep;
       pass.hold("manual", !rotate);
       pass.hold("music", music);
       pass.hold("sheet", !!c.sheet);

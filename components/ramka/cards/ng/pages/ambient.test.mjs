@@ -632,3 +632,61 @@ test("Ambient Status buttons allow vertical navigation and swallow the release c
   btn.click();
   assert.equal(app._page.id,"ambient");
 });
+
+test("a wall tablet sleeping does not interrupt the independent screen", () => {
+  stubPage("ambient-climate");
+  const h=hassOf({rotate:"on",rotation:"overview,climate",over:{"input_select.r_mode":st("ambient")}});
+  const other=appOf(h,{...CONFIG,screen:{...CONFIG.screen,id:"hand",tablet:false}});
+  mock.timers.tick(20000);
+  mock.timers.tick(5000);
+  other.hass={...h,states:{...h.states,"input_select.r_mode":st("off")}};
+  assert.equal(amb(other).dataset.step,"climate");
+  mock.timers.tick(15000);
+  assert.equal(amb(other).dataset.step,"overview");
+  mock.timers.tick(20000);
+  assert.equal(amb(other).dataset.step,"climate");
+});
+
+test("mounted passes give loaded photos full dwell and never step the shared HA series", async t => {
+  t.mock.method(performance,"now",()=>Date.now());
+  for (const name of ["climate","air","status","plan"]) stubPage("ambient-"+name);
+  registerPage("ambient-plants",(await import("./ambient-plants.js")).AMBIENT_PLANTS);
+  registerPage("ambient-photos",(await import("./ambient-photos.js")).AMBIENT_PHOTOS);
+  const photos={...CONFIG.photo,albums:"sensor.albums",index:"/local/pass/index.json",seconds:"input_number.secs"};
+  const plants=Array.from({length:11},(_,i)=>({entity:"plant.leaf_"+i,name:"Leaf "+i}));
+  const cfg={...CONFIG,photos,plants:{plants},helpers:{...helpers,photo_mode:"input_select.photos"}};
+  const entries=Array.from({length:5},(_,i)=>({folder:"Trip/Sea",path:"Trip/Sea/"+i+".jpg"}));
+  t.mock.method(globalThis,"fetch",async()=>({ok:true,json:async()=>({photos:entries})}));
+  for(const mode of ["separate","interleaved"]){
+    const h=hassOf({rotate:"on",rotation:"overview,climate,air,status,plants,photos,plan",over:{
+      "media_player.living":st("idle"),"input_select.photos":st(mode),
+      "sensor.albums":st(1,{chosen:["Trip/Sea"],available:["Trip","Trip/Sea"]}),"input_number.secs":st(10)}});
+    for(const p of plants) h.states[p.entity]=st("ok");
+    const app=appOf(h,cfg);
+    const snap=()=>app._ambient.pass.snapshot();
+    for(let i=0;i<2;i++){
+      const start=snap().passId, groups=[];
+      let elapsed=0;
+      for(let j=0;j<14 && snap().passId===start;j++){
+        await new Promise(r=>setImmediate(r));
+        const {key,view,remainingMs}=snap();
+        if(key==="plants")groups.push(app.shadowRoot.querySelectorAll(".asp-tile").length);
+        if(key.startsWith("break-")){
+          const image=$(app,".aph .pf-fg");
+          if(key==="break-2" && view===0){
+            mock.timers.tick(8000);
+            assert.equal(snap().remainingMs,10000);
+          }
+          image.dispatchEvent(new Event("load"));
+        }
+        elapsed+=remainingMs;
+        mock.timers.tick(remainingMs);
+      }
+      assert.deepEqual(groups,[6,5]);
+      assert.equal(elapsed,mode==="separate"?140000:170000);
+      assert.equal(snap().passId,start+1);
+    }
+    assert.deepEqual(h.calls,[]);
+    app.remove();
+  }
+});

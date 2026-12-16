@@ -362,3 +362,56 @@ test("a queued shortcut follows its entity across in-place reordering", () => {
     assert.equal(sheetOf("status.printer").sub(ctx), "Printing");
   } finally {handle.destroy()}
 });
+
+test("a statistics dialog closes if HA withdraws the cycles entity", () => {
+  const hass=hassOf({[DISH.cycles]:st(3)});
+  const host=hostOf(), ctx=ctxOf(hass);
+  const sheet=sheetOf("status.dish").mount(host,ctx);
+  try {
+    host.querySelector("[data-duty]").click();
+    assert.ok(document.querySelector("[data-ramka-dishwasher]"));
+    delete hass.states[DISH.cycles];
+    sheet.update(ctx);
+    assert.equal(document.querySelector("[data-ramka-dishwasher]"),null);
+  } finally {sheet.destroy()}
+});
+test("failed duty refresh backs off and retries on the next Ambient pass",async t=>{
+  const {watchDuty}=await import("./status.js");
+  let count=0;
+  const h=hassOf({[DISH.cycles]:st(2)});
+  h.user={id:"test"};
+  h.callWS=async()=>{count++;throw Error("offline")};
+  const ctx=Object.assign(ctxOf(h),{settings:{rotation:["status"],hidden:[]}});
+  const watch=watchDuty(()=>{});
+  let now=1;
+  t.mock.method(Date,"now",()=>now);
+  try{
+    watch.update(ctx);
+    await new Promise(r=>setImmediate(r));
+    watch.update(ctx);
+    assert.equal(count,1);
+    now+=61000;
+    watch.update(ctx);
+    await new Promise(r=>setImmediate(r));
+    assert.equal(count,2);
+  }finally{watch.destroy()}
+});
+
+test("Controls drops a previously loaded name and score when cycle access vanishes", async () => {
+  const {mountMachine} = await import("./status.js");
+  const host=hostOf(), hass=hassOf({[DISH.entity]:st("program_ended"),[DISH.cycles]:st(1)});
+  hass.user={id:"test-controls"};
+  hass.callWS=async m=>m.type==="config/entity_registry/get"
+    ? {platform:"dishwasher_duty",config_entry_id:"a",device_id:"x"}
+    : {response:{timeline:[{cycle_id:"one",status:"claimed",finished_timestamp:at(10).toISOString(),
+        claimed_at:at(11).toISOString(),claimers:["person.alex"]}]}};
+  const ctx=ctxOf(hass);
+  const handle=mountMachine(host,ctx,tilesOf(ctx.config).find(t=>t.kind==="dish"));
+  try {
+    await new Promise(r=>setImmediate(r));
+    assert.match(host.textContent,/alex · 1/i);
+    delete hass.states[DISH.cycles];
+    handle.update(ctx);
+    assert.doesNotMatch(host.textContent,/alex/i);
+  } finally {handle.destroy()}
+});

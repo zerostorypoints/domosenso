@@ -32,7 +32,7 @@ export const AMBIENT_PHOTOS = {
   title: () => "",
   views: PHOTOS.views,
   step(dir) { LIVE?.step(dir); },
-  mount(host, ctx, { local, batch } = {}) {
+  mount(host, ctx, { local, batch, pass } = {}) {
     const c = ctx.config?.photos ?? {};
     const style = document.createElement("style");
     style.textContent = CSS;
@@ -46,7 +46,20 @@ export const AMBIENT_PHOTOS = {
     const fg = (layer) => layer.querySelector(".pf-fg");
     if (local) {
       const image = fg(layers[0]);
-      image.onerror = () => batch.failed(local);
+      // Slow media must not consume the reading time or stall the rotation indefinitely.
+      pass.hold("photo-load", true);
+      let pending = true;
+      const settle = (failed = false) => {
+        if (!pending) return;
+        pending = false;
+        clearTimeout(timeout);
+        image.onload = image.onerror = null;
+        pass.hold("photo-load", false);
+        if (failed) batch.failed(local);
+      };
+      const timeout = setTimeout(() => settle(true), 12000);
+      image.onload = () => settle();
+      image.onerror = () => settle(true);
       layers[0].classList.add("on");
       setFill(layers[0], local.url);
       function caption(next) {
@@ -56,7 +69,7 @@ export const AMBIENT_PHOTOS = {
       }
       caption(ctx);
       return { update: caption, entities:[c.caption_levels].filter(Boolean),
-        destroy() { image.onerror = null; host.replaceChildren(); } };
+        destroy() { settle(); host.replaceChildren(); } };
     }
     let front = 0, shownUrl = null;
     const live = { step: (dir) => stepPhoto(ctx, dir) };

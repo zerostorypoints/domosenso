@@ -132,7 +132,8 @@ class RamkaApp extends HTMLElement {
     const prev = this._hass;
     const sessionChanged = prev?.connection !== hass?.connection || prev?.user?.id !== hass?.user?.id;
     const mode = "input_select." + this._config?.prefix + "_mode";
-    const powerChanged = (prev?.states?.[mode]?.state === "off") !== (hass?.states?.[mode]?.state === "off");
+    const powerChanged = this._config?.screen?.tablet &&
+      (prev?.states?.[mode]?.state === "off") !== (hass?.states?.[mode]?.state === "off");
     if (sessionChanged || powerChanged) {
       this._shown.page = null;
       this._airSelection = {};
