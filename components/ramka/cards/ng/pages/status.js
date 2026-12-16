@@ -325,25 +325,40 @@ function tileHtml(ctx, tile, face) {
 // ---- The dishwasher's cycles (Duty), read as the classic card reads them ---------------------
 
 const DISH = new WeakMap();
-function dishState(config) {
-  if (!DISH.has(config)) DISH.set(config, { key: null, read: null, load: null });
-  return DISH.get(config);
+function dishState(config, ctx) {
+  const h = ctx.hass;
+  let state = DISH.get(config);
+  if (!state || state.connection !== h?.connection || state.user !== h?.user?.id) {
+    if (state) state.load = state.read = null;
+    state = { connection:h?.connection, user:h?.user?.id };
+    DISH.set(config,state);
+  }
+  const readable = [config.entity,config.cycles,config.claimable].every(id => {
+    const value = raw(ctx,id)?.state;
+    return value != null && value !== "unknown" && value !== "unavailable";
+  });
+  if (!readable) state.key = state.load = state.read = null;
+  state.readable = readable;
+  return state;
 }
 function loadDish(ctx, config) {
-  const s = dishState(config);
+  const s = dishState(config, ctx);
   const hass = ctx.hass;
   const snapshot = async () => {
     const entry = s.read?.entry ?? await readDishwasherEntry(hass, config);
     return { entry, cycles: await readDishwasherCycles(hass, entry) };
   };
   const load = snapshot().then((result) => {
-    if (s.load !== load) return s.load ?? result;
+    if (s.load !== load) return s.load;
     s.read = result;
     s.onRead?.(result);
     s.onSheet?.(result);
+    s.onAmbient?.();
     return result;
   }, (error) => {
     if (s.load !== load) return s.load;
+    s.read = null;
+    s.onAmbient?.();
     throw error;
   });
   s.load = load;
@@ -352,15 +367,16 @@ function loadDish(ctx, config) {
 // A new read when the cycles or the open claim changed.
 function prefetchDish(ctx, config) {
   if (!config || typeof ctx.hass?.callWS !== "function" || !raw(ctx, config.cycles)) return;
-  const s = dishState(config);
+  const s = dishState(config, ctx);
+  if (!s.readable) return;
   const source = raw(ctx, config.cycles);
   const open = raw(ctx, config.claimable);
   const key = [source.state, source.last_updated, open?.state, open?.last_updated].join("|");
   if (key === s.key) return;
   s.key = key;
+  s.read = null;
   loadDish(ctx, config).catch(() => {
     if (s.key !== key) return;
-    s.key = null;
     s.onSheet?.(null);
     s.onRead?.(null);
   });
@@ -380,7 +396,7 @@ function sentence(ctx) {
   if (unlocked) return ctx.t("ng.status.sub_unlocked", { name: unlocked.name, time: clock(ctx, changedAt(ctx, unlocked.entity), now) });
   const dishTile = tiles.find((t) => t.kind === "dish");
   if (dishTile) {
-    const d = dishOf(ctx, dishTile.item.dishwasher, dishState(dishTile.item.dishwasher).read, now);
+    const d = dishOf(ctx, dishTile.item.dishwasher, dishState(dishTile.item.dishwasher, ctx).read, now);
     if (d.current) return ctx.t("ng.status.sub_dish_who");
     if (d.running && d.ready) return ctx.t("ng.status.sub_dish_ready", { time: clock(ctx, d.ready, now) });
   }
@@ -432,10 +448,32 @@ export function visibleStatusTiles(ctx) {
   });
 }
 
+// Subscribe only while the wall surface can actually offer duty information.
+export function watchDuty(refresh) {
+  const states = new Set();
+  function destroy() {
+    for (const state of states) if (state.onAmbient === refresh) state.onAmbient = null;
+    states.clear();
+  }
+  return { destroy, update(ctx) {
+    destroy();
+    if (!ctx.settings?.rotation?.includes("status")) return;
+    for (const tile of visibleStatusTiles(ctx)) {
+      if (tile.kind !== "dish") continue;
+      const config = tile.item.dishwasher;
+      const state = dishState(config,ctx);
+      if (!state.readable) continue;
+      states.add(state);
+      state.onAmbient = refresh;
+      prefetchDish(ctx,config);
+    }
+  }};
+}
+
 export function machineReading(ctx, tile) {
   const d = tile.item?.dishwasher;
   if (!d) return null;
-  return dishOf(ctx, d, ctx.state(d.cycles).available ? dishState(d).read : null);
+  return dishOf(ctx, d, ctx.state(d.cycles).available ? dishState(d, ctx).read : null);
 }
 
 export function quickTargets(ctx) {
@@ -497,7 +535,7 @@ export const STATUS = {
     const dishTile = tiles.find((t) => t.kind === "dish");
     const dishConfig = dishTile?.item.dishwasher ?? null;
     let claim = null;
-    if (dishConfig) dishState(dishConfig).onRead = fresh => {
+    if (dishConfig) dishState(dishConfig, ctx).onRead = fresh => {
       draw();
       if (fresh) claim?.update(fresh);
       else claim?.unavailable();
@@ -533,7 +571,7 @@ export const STATUS = {
     const shown = new Map();
     function draw() {
       const now = nowOf(ctx);
-      const dish = dishConfig ? dishOf(ctx, dishConfig, dishState(dishConfig).read, now) : null;
+      const dish = dishConfig ? dishOf(ctx, dishConfig, dishState(dishConfig, ctx).read, now) : null;
       for (const t of tiles) {
         const slot = root.querySelector(`[data-slot="${t.id}"]`);
         if (!slot) continue;
@@ -579,7 +617,8 @@ export const STATUS = {
     return {
       openTarget(target, latest) {
         ctx = latest;
-        const tile = resolveTarget(ctx, target);
+        const current = resolveTarget(ctx, target);
+        const tile = current && tiles.find(t => t.kind === current.kind && t.entity === current.entity);
         if (!tile || claim) return;
         const trigger = root.querySelector(`[data-tile="${tile.id}"]`);
         if (trigger) claim = openMachine(() => ctx, tile, trigger, () => { claim = null; });
@@ -594,7 +633,7 @@ export const STATUS = {
       destroy() {
         claim?.close(false);
         clearInterval(timer);
-        if (dishConfig) dishState(dishConfig).onRead = null;
+        if (dishConfig) dishState(dishConfig, ctx).onRead = null;
         host.replaceChildren();
       },
       get entities() { return entitiesOf(ctx); },
@@ -801,7 +840,7 @@ registerSheet("status.dish", {
     function draw() {
       if (!config) { box.replaceChildren(); return; }
       const now = nowOf(ctx);
-      const d = dishOf(ctx, config, dishState(config).read, now);
+      const d = dishOf(ctx, config, dishState(config, ctx).read, now);
       const reading = (id) => { const s = raw(ctx, id); if (!s || ["unknown", "unavailable"].includes(s.state)) return null; const u = s.attributes?.unit_of_measurement; return u ? `${s.state} ${u}` : s.state; };
       const big = d.running && d.remaining != null
         ? `${esc(value(Math.ceil(d.remaining), 0))}<small>${esc([ctx.t("ng.status.min_left"), d.ready ? ctx.t("ng.status.ready_at", { time: clock(ctx, d.ready, now) }) : ""].filter(Boolean).join(", "))}</small>`
@@ -835,7 +874,7 @@ registerSheet("status.dish", {
         onClose: () => { dialog = null; },
       });
     });
-    if (config) dishState(config).onSheet = (fresh) => {
+    if (config) dishState(config, ctx).onSheet = (fresh) => {
       if (fresh) dialog?.update(fresh);
       else dialog?.unavailable();
       draw();
@@ -843,7 +882,7 @@ registerSheet("status.dish", {
     draw();
     return {
       update(c) { ctx = c; hassRef.hass = c.hass; draw(); },
-      destroy() { dialog?.close(false); dialog = null; if (config) dishState(config).onSheet = null; host.replaceChildren(); },
+      destroy() { dialog?.close(false); dialog = null; if (config) dishState(config, ctx).onSheet = null; host.replaceChildren(); },
       entities: config ? [config.entity, config.claimable, config.cycles, config.remaining, config.duration, config.phase, config.program, config.energy, config.water, config.power, config.rinse_aid].filter(Boolean) : [],
     };
   },
@@ -902,7 +941,7 @@ export function mountMachine(host, ctx, tile) {
   button.dataset.machine = tile.kind;
   host.append(button);
   const config = tile.item.dishwasher;
-  const state = config && dishState(config);
+  const state = config && dishState(config, ctx);
   let dialog = null;
 
   function draw() {

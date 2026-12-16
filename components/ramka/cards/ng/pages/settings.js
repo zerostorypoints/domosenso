@@ -94,7 +94,7 @@ registerPage("settings", {
   mount(host, ctx) {
     host.innerHTML = `<style>${CSS}</style><div class="sets"></div>`;
     const root = host.querySelector(".sets");
-    let warn = false;
+    let warn = false, rotationWarning = false;
 
     // A setting as the store reads it (its optimistic value included).
     const eff = (key) => ctx.settings[key];
@@ -145,6 +145,7 @@ registerPage("settings", {
           seg("rotate", [["off", t("ng.settings.turn.off")], ["on", t("ng.settings.turn.every", { seconds: ROTATION_S })]], rotate ? "on" : "off")
           + `<div class="ckl">${rotationPages(ctx).map((p) =>
             `<button data-rot="${p}" class="${rotation.includes(p) ? "on" : ""}">${esc(t(p === "overview" ? "ng.settings.turn.overview" : `ng.rail.${p}`))}</button>`).join("")}</div>`
+          + (rotationWarning ? `<div class="warn" role="alert">${esc(t("ng.settings.turn.too_long"))}</div>` : "")
           + choice("photo_mode", ["separate", "interleaved"])
           + choice("event_preview", ["follow_rotation", "show", "hide"])),
         card("sun", t("ng.settings.look.title"), t("ng.settings.look.sub"),
@@ -227,7 +228,8 @@ registerPage("settings", {
         const id = rot.dataset.rot;
         const on = eff("rotation") ?? [];
         const next = editRotation(on, id);
-        if (next.join(",").length <= 255) write("rotation", next);
+        rotationWarning = next.join(",").length > 255;
+        if (!rotationWarning) write("rotation", next);
         warn = false;
         draw();
       }

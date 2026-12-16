@@ -405,8 +405,18 @@
     if (opts.ambientC) {
       const root = app.shadowRoot, stage = root.querySelector(".stage").getBoundingClientRect();
       if (opts.ambientC === "home") {
+        const boxes = [];
         for (const selector of ["[data-widget=event]", "[data-timer-pill]", "[data-quick]"]) {
-          if (!root.querySelector(selector)?.getBoundingClientRect().width) extra.push("missing " + selector);
+          const targets = root.querySelectorAll(selector);
+          if (!targets.length) extra.push("missing " + selector);
+          for (const el of targets) {
+            const r = el.getBoundingClientRect();
+            if (!r.width || !r.height || r.top < stage.top-1 || r.left < stage.left-1 ||
+                r.bottom > stage.bottom+1 || r.right > stage.right+1) extra.push("outside " + selector);
+            if (boxes.some(b => b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom))
+              extra.push("overlap " + selector);
+            boxes.push(r);
+          }
         }
       }
       if (opts.ambientC === "empty" && root.querySelector("[data-widget=photo]")) extra.push("invalid album preview");

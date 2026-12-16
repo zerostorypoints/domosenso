@@ -1237,7 +1237,7 @@
       "turn": {
         "photo_mode": "Photos",
         "separate": "Separate show",
-        "interleaved": "Between screens",
+        "interleaved": "One album per pass",
         "event_preview": "Next event",
         "follow_rotation": "With calendar",
         "show": "Show",
@@ -1246,7 +1246,8 @@
         "sub_off": "Off: Ambient stays on one screen",
         "sub_on": "On: {screens} in turn",
         "off": "Off",
-        "every": "Every {seconds} s",
+        "every": "Usually {seconds} s",
+        "too_long": "The screen list exceeds 255 characters.",
         "overview": "Overview"
       },
       "look": {

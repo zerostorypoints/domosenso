@@ -119,7 +119,7 @@ test("turning through screens: the switch and the page chips", () => {
   click('[data-rot="climate"]');
   assert.equal(calls.pop()[2].value, "overview,air,photos,calendar");
   refresh();
-  assert.match(host.textContent, /Every 20 s/);
+  assert.match(host.textContent, /Usually 20 s/);
 });
 
 test("Controls on this screen: every device of the config, chosen = not hidden", () => {
@@ -277,9 +277,10 @@ test("rotation preserves custom order and only explicit choices write", () => {
 });
 test("rotation never truncates an id", () => {
   for (const n of [251,252]) {
-    const {calls, click} = setup({states:baseStates({rotation:"x".repeat(n)})});
+    const {calls, click, host} = setup({states:baseStates({rotation:"x".repeat(n)})});
     click('[data-rot="air"]');
     assert.equal(calls.length,n===251?1:0);
     if (calls.length) assert.equal(calls[0][2].value.length,255);
+    else assert.ok(host.querySelector("[role=alert]"));
   }
 });

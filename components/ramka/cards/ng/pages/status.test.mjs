@@ -316,3 +316,49 @@ test("opening an Ambient duty request waits for an explicit choice and closes on
     assert.equal(document.querySelector("[data-ramka-dishwasher]"),null);
   } finally {handle.destroy();}
 });
+
+test("Ambient reads duty on its own and discards data on access or session changes", async () => {
+  const {watchDuty,quickTargets}=await import("./status.js");
+  const make=id=>{
+    const hass=hassOf({[DISH.entity]:st("program_ended"),[DISH.claimable]:st("off"),[DISH.cycles]:st(2)});
+    hass.user={id};
+    hass.services={dishwasher_duty:{claim_past_cycle:{}}};
+    hass.callWS=async m=>{
+      if(id!=="a")throw Error("denied");
+      if(m.type==="config/entity_registry/get")return {platform:"dishwasher_duty",config_entry_id:"a",device_id:"x"};
+      return {response:{timeline:[{cycle_id:"x",status:"unclaimed",finished_timestamp:at(12).toISOString(),claimers:[]}]}};
+    };
+    return Object.assign(ctxOf(hass),{settings:{rotation:["status"],hidden:[]}});
+  };
+  const hasDuty=c=>quickTargets(c).some(t=>t.kind==="dish");
+  const watch=watchDuty(()=>{});
+  const first=make("a");
+  watch.update(first);
+  await new Promise(r=>setImmediate(r));
+  assert.ok(hasDuty(first));
+  const second=make("b");
+  assert.ok(!hasDuty(second));
+  watch.update(second);
+  await new Promise(r=>setImmediate(r));
+  assert.ok(!hasDuty(second));
+  watch.update(first);
+  await new Promise(r=>setImmediate(r));
+  assert.ok(hasDuty(first));
+  delete first.hass.states[DISH.cycles];
+  watch.update(first);
+  assert.ok(!hasDuty(first));
+  watch.destroy();
+});
+
+test("a queued shortcut follows its entity across in-place reordering", () => {
+  const items=[{entity:PRINTER.entity,printer:PRINTER},{entity:"sensor.second",printer:{entity:"sensor.second"}}];
+  const config={status:{items}};
+  const h=hassOf({"sensor.second":st("idle")});
+  const ctx=Object.assign(ctxOf(h,{config}),{settings:{rotation:["status"],hidden:[]}});
+  const host=hostOf(), handle=page.mount(host,ctx);
+  try {
+    items.reverse();
+    handle.openTarget({kind:"printer",entity:PRINTER.entity},ctx);
+    assert.equal(sheetOf("status.printer").sub(ctx), "Printing");
+  } finally {handle.destroy()}
+});

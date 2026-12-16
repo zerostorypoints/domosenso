@@ -34,7 +34,6 @@ const CSS = `
 `;
 
 // The mounted screen, for the page-level `views` and `step`.
-let LIVE = null;
 
 // The Ambient step that shows this screen in the rotation list.
 export const MUSIC_STEP = "music";
@@ -44,8 +43,6 @@ export const AMBIENT_MUSIC = {
   available,
   title: (ctx) => ctx.t("ng.rail.music"),
   views: (ctx) => (hifiOn(ctx) ? 3 : 1),
-  step(dir) { LIVE?.step(dir); },
-  view: () => LIVE?.view() ?? 0,
 
   mount(host, ctx) {
     const style = document.createElement("style");
@@ -92,9 +89,9 @@ export const AMBIENT_MUSIC = {
     feed?.sync(ctx.hass);
 
     const live = { step(dir) { feed?.step(dir); }, view: () => (feed?.ready ? Math.max(0, feed.pages.indexOf(feed.page)) : 0) };
-    LIVE = live;
 
     return {
+      ...live,
       update(c) {
         ctx = c;
         player.update(ctx);
@@ -102,7 +99,6 @@ export const AMBIENT_MUSIC = {
       },
       onHass(h) { player.onHass(h); feed?.sync(h); },
       destroy() {
-        if (LIVE === live) LIVE = null;
         feed?.destroy();
         hifi?.destroy();
         player.destroy();

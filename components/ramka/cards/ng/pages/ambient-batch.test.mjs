@@ -66,3 +66,14 @@ test("preload stays inside the chosen group, drops references on permission chan
   assert.deepEqual(preloads,[preloads[0],null]);
   b.destroy();
 });
+
+test("a removed folder invalidates a pending nested selection, even if chosen survived", async () => {
+  let done;
+  const b = make(() => new Promise(r => { done = r; }));
+  const nested = available => ({...ctx(), state:()=>({available:true,attrs:{chosen:["A/B"],all:false,available}})});
+  b.sync(nested(["A","A/B"]),1,ids);
+  b.sync(nested(["A"]),1,ids);
+  done([{folder:"A/B",path:"A/B/leaf.jpg"}]);
+  await Promise.resolve();
+  assert.equal(b.picture("overview",0),null);
+});

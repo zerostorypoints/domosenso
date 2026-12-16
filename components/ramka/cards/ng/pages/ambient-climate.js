@@ -180,15 +180,12 @@ function drawCurve(tile, pts) {
 let gradients = 0;
 
 // The mounted screen, for the page-level `views` and `step`.
-let LIVE = null;
 
 export const AMBIENT_CLIMATE = {
   available: (ctx) => screenRooms(ctx).length > 0,
   title: (ctx) => ctx.t("ng.rail.climate"),
   // The overview, then each room.
   views: (ctx) => screenRooms(ctx).length + 1,
-  step(dir) { LIVE?.step(dir); },
-  view: () => LIVE?.view() ?? 0,
 
   mount(host, ctx) {
     const style = document.createElement("style");
@@ -369,7 +366,6 @@ export const AMBIENT_CLIMATE = {
       if (view) drawOne();
     }
     const live = { step(dir) { show(view + dir); root.dispatchEvent(new Event("ramka-view", { bubbles: true, composed: true })); }, view: () => view };
-    LIVE = live;
 
     const stopForecast = watchForecast(ctx.hass, weather, "daily", (f) => { daily = f; if (shape) drawOutside(); });
 
@@ -393,8 +389,9 @@ export const AMBIENT_CLIMATE = {
 
     update(ctx);
     return {
+      ...live,
       update,
-      destroy() { if (LIVE === live) LIVE = null; stopForecast(); stopResize(); stopGrid(); host.replaceChildren(); },
+      destroy() { stopForecast(); stopResize(); stopGrid(); host.replaceChildren(); },
       entities: [...rooms.flatMap((r) => [r.temperature, r.humidity]), outside, weather, "sun.sun"].filter(Boolean),
     };
   },

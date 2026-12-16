@@ -113,7 +113,12 @@ class RamkaApp extends HTMLElement {
     if (!config || typeof config !== "object" || !config.helpers) throw new Error("ramka-app: helpers are missing in the card config");
     this._teardown();
     if (!this._airSelection || this._config?.prefix !== config.prefix || this._config?.screen?.id !== config.screen?.id) this._airSelection = {};
-    this._config = config;
+    // Each mounted card owns its pager, selection and duty observers, even for a reused config.
+    this._config = { ...config };
+    if (config.status?.items) {
+      this._config.status = { ...config.status, items: config.status.items.map(item =>
+        item.dishwasher ? { ...item, dishwasher: { ...item.dishwasher } } : item) };
+    }
     this._airIds = [...(config.rooms ?? []).map(r => r.co2),
       ...(config.air?.rooms ?? []).flatMap(r => [r.score?.entity, ...(r.tiles ?? []).map(t => t.entity)])].filter(Boolean);
     this._deviceChecked = false;
@@ -126,7 +131,10 @@ class RamkaApp extends HTMLElement {
   set hass(hass) {
     const prev = this._hass;
     const sessionChanged = prev?.connection !== hass?.connection || prev?.user?.id !== hass?.user?.id;
-    if (sessionChanged) {
+    const mode = "input_select." + this._config?.prefix + "_mode";
+    const powerChanged = (prev?.states?.[mode]?.state === "off") !== (hass?.states?.[mode]?.state === "off");
+    if (sessionChanged || powerChanged) {
+      this._shown.page = null;
       this._airSelection = {};
       this._resetAmbient();
     }

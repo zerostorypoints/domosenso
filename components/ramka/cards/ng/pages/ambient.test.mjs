@@ -605,3 +605,30 @@ test("timer badge lets the pass run and a modal freezes the remaining time", t =
   mock.timers.tick(1);
   assert.equal(amb(app).dataset.step,"climate");
 });
+
+test("hide on an empty screen and reset on tablet power-off", () => {
+  const h=hassOf({rotate:"on",rotation:"overview,climate",over:{"input_select.preview":st("hide"),"input_select.r_mode":st("ambient")}});
+  const cfg={...CONFIG,helpers:{...helpers,event_preview:"input_select.preview"}};
+  const empty=appOf(h,{...cfg,rooms:[]});
+  assert.equal($(empty,"[data-widget=event]"),null);
+  empty.remove();
+  stubPage("ambient-climate");
+  const app=appOf(h,{...cfg,screen:{...cfg.screen,tablet:true}});
+  app._onSwipe("up");
+  assert.equal(amb(app).dataset.step,"climate");
+  app.hass={...h,states:{...h.states,"input_select.r_mode":st("off")}};
+  app.hass=h;
+  assert.equal(amb(app).dataset.step,"overview");
+});
+
+test("Ambient Status buttons allow vertical navigation and swallow the release click", () => {
+  stubPage("ambient-climate");
+  const app=appOf(hassOf({rotate:"on",rotation:"overview,climate"}));
+  const btn=document.createElement("button");
+  btn.dataset.quick="";
+  amb(app).append(btn);
+  swipe(app,...UP,btn,false);
+  assert.equal(amb(app).dataset.step,"climate");
+  btn.click();
+  assert.equal(app._page.id,"ambient");
+});

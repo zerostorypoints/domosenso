@@ -37,7 +37,7 @@ import "./ambient-photos.js";
 import "./ambient-calendar.js";
 import { plantTimes } from "./ambient-plants.js";
 import { STATUS_CSS, eventVisible, shortcutHtml } from "./ambient-status.js";
-import { entitiesOf as statusEntities } from "./status.js";
+import { watchDuty, entitiesOf as statusEntities } from "./status.js";
 import { createBatch } from "./ambient-batch.js";
 import { createPass, STEP_MS } from "../core/ambient-pass.js";
 import "./ambient-plan.js";
@@ -244,7 +244,7 @@ export const AMBIENT = {
   },
   // Which of them is on show, for the app's pager.
   view(ctx) {
-    return SHOWN.get(ctx.config)?.progress?.at ?? stepPage(ctx)?.view?.(ctx) ?? -1;
+    return SHOWN.get(ctx.config)?.progress?.at ?? SHOWN.get(ctx.config)?.view?.() ?? stepPage(ctx)?.view?.(ctx) ?? -1;
   },
   // The screens and the one on show, for the app's pager: null while they do not turn.
   screens(ctx) {
@@ -258,6 +258,7 @@ export const AMBIENT = {
 
   mount(host, ctx, { widget, session = {} }) {
     const shown = { step: "overview" };
+    const duty = watchDuty(refresh);
     SHOWN.set(ctx.config, shown);
     const style = document.createElement("style");
     style.dataset.ambient = "";
@@ -313,7 +314,8 @@ export const AMBIENT = {
       const mount = (name, host, opts) => widget(name, host, name === "photo" && preview
         ? { ...opts, local:preview, failed:batch.failed } : opts);
       const config = c.config ?? {};
-      const layoutConfig = next !== "empty" && !screens && !eventVisible(c) ? { ...config, calendar:null } : config;
+      const hideEvent = next === "empty" ? c.settings?.event_preview === "hide" : !screens && !eventVisible(c);
+      const layoutConfig = hideEvent ? { ...config, calendar:null } : config;
       cards = buildLayout({ root, base, style }, LAYOUTS[next], layoutConfig, mount, screens);
       kind = next;
       shows = signature;
@@ -331,6 +333,7 @@ export const AMBIENT = {
       if (id === shown.step && (id === "overview" || (step && step.local === local?.entry))) return;
       leaveStep();
       shown.step = id;
+      shown.view = null;
       root.dataset.step = id;
       if (id === "overview") {
         base.hidden = false;
@@ -344,6 +347,7 @@ export const AMBIENT = {
       const tracked = (name, el, opts) => { const h = widget(name, el, opts); widgets.push(h); return h; };
       const handle = pageOf(screenOf(id)).mount(view, c, { widget: tracked, pass, batch, local }) ?? {};
       step = { id, handle, widgets, local:local?.entry };
+      shown.view = handle.view;
       base.hidden = true;
       stepEl.hidden = false;
     }
@@ -353,10 +357,11 @@ export const AMBIENT = {
       const next = kindOf(c);
       root.dataset.orient = c.size?.orientation ?? "landscape";
       const ids = stepsOf(c, next);
+      duty.update(c);
       const takeover = takeoverOn(c);
       if (!takeover) dismissed = false;
       const music = takeover && !dismissed;
-      const rotate = !!c.settings?.rotate && next !== "empty";
+      const rotate = !!c.settings?.rotate && next !== "empty" && c.state("input_select." + c.config.prefix + "_mode").value !== "off";
       pass.hold("manual", !rotate);
       pass.hold("music", music);
       pass.hold("sheet", !!c.sheet);
@@ -364,7 +369,7 @@ export const AMBIENT = {
         dwellsMs: id === "plants" && rotate ? plantTimes(c) : [STEP_MS] }));
       let interleaved, stops;
       pass.sync(raw, JSON.stringify([rotate, c.settings.rotation, c.settings.photo_mode]), (list, passId, current) => {
-        interleaved = batch.sync(c, passId, ids);
+        interleaved = batch.sync(c, passId, rotate ? ids : []);
         stops = batch.arrange(list, current);
         return stops;
       });
@@ -386,7 +391,7 @@ export const AMBIENT = {
       }
       const actions = id === "overview" && next !== "empty" ? shortcutHtml(c) : "";
       if (actions !== lastShortcuts) shortcuts.innerHTML = lastShortcuts = actions;
-      const signature = JSON.stringify([screensKey(screens), eventVisible(c), preview?.url, preview?.generation]);
+      const signature = JSON.stringify([screensKey(screens), eventVisible(c), c.settings?.event_preview, preview?.url, preview?.generation]);
       if (next !== kind || shows !== signature) build(c, next, screens, signature);
       const same = id === shown.step;
       show(id, c);
@@ -434,6 +439,7 @@ export const AMBIENT = {
         batch.prepare();
         pass.hold("dashboard", true);
         closePicture();
+        duty.destroy();
         session.refresh = null;
         document.removeEventListener("visibilitychange", visibility);
         step?.handle.destroy?.();

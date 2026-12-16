@@ -8,7 +8,9 @@ function selection(ctx, c) {
   const { all, chosen } = source.attrs;
   if (!Array.isArray(chosen) || chosen.some(x => typeof x !== "string" || !x)) return null;
   if (all !== undefined && typeof all !== "boolean") return null;
-  return { all:all ?? chosen.length === 0, chosen };
+  const available = source.attrs.available;
+  if (available !== undefined && (!Array.isArray(available) || available.some(x => typeof x !== "string"))) return null;
+  return { all:all ?? chosen.length === 0, chosen, available };
 }
 
 // A batch never invokes the shared next/previous script. Stale loads only fill the index cache.
@@ -60,7 +62,9 @@ export function createBatch({ readIndex = fetchIndex, random = Math.random, refr
     readIndex(index).then(entries => {
       if (mine !== generation) return;
       pending = false;
-      draw = drawAlbum(entries, selected, previous, cuts.length, random);
+      const folders = selected.available && new Set(selected.available);
+      const allowed = folders ? entries.filter(x => folders.has(x?.folder)) : entries;
+      draw = drawAlbum(allowed, selected, previous, cuts.length, random);
       if (draw) previous = draw.album;
       refresh();
     }, () => { if (mine === generation) pending = false; });
@@ -77,7 +81,7 @@ export function createBatch({ readIndex = fetchIndex, random = Math.random, refr
       result.push(stop);
       const n = cuts.indexOf(i+1);
       const group = draw?.groups[n];
-      if (group?.length) result.push({key:"break-"+(n+1),page:"photos",dwellsMs:group.map(()=>ms)});
+      if (group?.length) result.push({key:"break-"+(n+1),page:"photos",dwellsMs:group.map(()=>ms), entries:group.slice()});
     });
     return result;
   }

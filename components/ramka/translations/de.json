@@ -1237,7 +1237,7 @@
       "turn": {
         "photo_mode": "Fotos",
         "separate": "Diashow",
-        "interleaved": "Dazwischen",
+        "interleaved": "Ein Album pro Runde",
         "event_preview": "Nächster Termin",
         "follow_rotation": "Mit Kalender",
         "show": "An",
@@ -1246,7 +1246,8 @@
         "sub_off": "Aus: Ambient bleibt auf einer Ansicht",
         "sub_on": "An: {screens} im Wechsel",
         "off": "Aus",
-        "every": "Alle {seconds} s",
+        "every": "Meist {seconds} s",
+        "too_long": "Die Liste überschreitet 255 Zeichen.",
         "overview": "Übersicht"
       },
       "look": {

@@ -720,6 +720,8 @@ def test_ng_reset_script_sets_the_seed_values(tmp_path):
         assert choice["conditions"][0]["value_template"] == f"{{{{ screen == '{s}' }}}}"
         sets = _sets(choice["sequence"])
         assert sets and all(f"_ng_{s}_" in e for e, _, _ in sets)
+        for field, default in [("photo_mode", "separate"), ("event_preview", "follow_rotation")]:
+            assert (f"input_select.{p}_ng_{s}_{field}", "input_select.select_option", default) in sets
         union |= sets
     # The reset leaves the frontend select alone: switching frontends is its own choice.
     assert not [x for x in union if x[0].endswith("_frontend")]

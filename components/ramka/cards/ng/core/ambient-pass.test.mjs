@@ -59,3 +59,13 @@ test("shortened stop list skips a failed break without losing the next view", ()
   assert.equal(p.snapshot().remainingMs,10000);
   p.destroy();
 });
+
+test("losing the last picture advances instead of replaying the first", () => {
+  const p = start();
+  const album = n => [stops[0],{key:"break-1",page:"photos",dwellsMs:Array(n).fill(10000)},stops[1]];
+  p.sync(album(2),"a");
+  p.move("screen",1);
+  p.move("view",1);
+  p.sync(album(1),"a");
+  assert.equal(p.snapshot().key,"plants");
+});

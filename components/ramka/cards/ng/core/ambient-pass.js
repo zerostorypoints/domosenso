@@ -67,9 +67,10 @@ export function createPass({ now = () => performance.now(), schedule = setTimeou
         view = 0;
         restart();
       } else if (view >= (current()?.dwellsMs.length ?? 1)) {
-        view = 0;
-        restart();
-      } else arm();
+        if (prior?.page === "photos") move("screen", 1);
+        else { view = 0; restart(); }
+      } else if (prior?.entries && prior.entries[view] !== current()?.entries?.[view]) restart();
+      else arm();
     },
     hold(reason, active) {
       if (!!active === holds.has(reason)) return;

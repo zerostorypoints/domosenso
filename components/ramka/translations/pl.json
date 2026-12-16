@@ -1237,7 +1237,7 @@
       "turn": {
         "photo_mode": "Zdjęcia",
         "separate": "Osobny pokaz",
-        "interleaved": "Między ekranami",
+        "interleaved": "Album na cały obieg",
         "event_preview": "Wydarzenie",
         "follow_rotation": "Z kalendarzem",
         "show": "Pokaż",
@@ -1246,7 +1246,8 @@
         "sub_off": "Wyłączone: Ambient zostaje na jednym ekranie",
         "sub_on": "Włączone: {screens} po kolei",
         "off": "Wyłączone",
-        "every": "Co {seconds} s",
+        "every": "Zwykle {seconds} s",
+        "too_long": "Lista ekranów przekracza 255 znaków.",
         "overview": "Przegląd"
       },
       "look": {
