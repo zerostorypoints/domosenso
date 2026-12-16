@@ -25,7 +25,19 @@ AIR_VIEW = re.compile(
 AIR_CASES = "header-ambient-air,header-ambient-overview,header-dash-air,header-dash-home,air-overview,ambient-short"
 
 
-def classify(paths: set[str] | None, versions=frozenset()) -> str:
+NG_SCOPES = ("ramka-ng", "ramka-ng-ha", "ramka-ng-runner")
+NG_CASES = "ambient,header,centre,settings,air,warnings"
+NG_RUNNER = {"tools/ramka_ng_browser_check.mjs", "tools/ramka_ng_browser_check.test.mjs"}
+
+
+def ng_companion(path):
+    return (path in NG_RUNNER or path == "docs/HOME_STAGING.md" or
+            re.fullmatch(r"docs/superpowers/(plans|specs)/[^/]+[.]md|"
+                         r"[.]ai/specs/SPEC-[0-9]+-[^/]+[.]md|"
+                         r"tests/fixtures/ramka_golden/ramka-settings[.](de|en|pl)[.]yaml", path))
+
+
+def classify(paths: set[str] | None, versions=frozenset(), *, ng_helpers=False, ng_translations=frozenset()) -> str:
     # Only shorten checks for a homogeneous, known set of paths. A move includes both sides.
     if not paths or any("\n" in p or "\r" in p for p in paths):
         return "full"
@@ -55,6 +67,20 @@ def classify(paths: set[str] | None, versions=frozenset()) -> str:
         if name == "ramka":
             related.update({"tests/test_ramka_home.py", "tests/test_ramka_ng.py", "tests/test_ramka_shell.py",
                             "tests/test_ramka_strip_palette.py"})
+            # Do not shorten a runner-only change or a change to a shared/Classic card.
+            ng = root + "cards/ng/"
+            if any(p.startswith(ng) for p in paths):
+                allowed = related | {root + "templates/_ng-app.jinja", root + "templates/package.yaml.j2"}
+                if ng_helpers:
+                    allowed.add(manifest)
+                if all(p in allowed or p in ng_translations or p.startswith(ng) or
+                       ng_companion(p) for p in paths):
+                    if paths & NG_RUNNER:
+                        return "ramka-ng-runner"
+                    if ng_helpers or root + "templates/package.yaml.j2" in paths:
+                        return "ramka-ng-ha"
+                    return "ramka-ng"
+                related.update(p for p in paths if ng_companion(p))
         if any(p.startswith(sources) for p in paths) and all(
             p.startswith(sources) or p in related for p in paths
         ):
@@ -84,6 +110,71 @@ def version_only(path, comparisons):
             return False
         changed = True
     return changed
+
+
+# The selector also runs before dependency installation. Match the existing literal
+# one-line entity format only. Everything else, including a changed option, stays full.
+NG_ENTITY = re.compile(
+    r'    - [\{]id: "input_(?:text|select|boolean)[.]<prefix>_ng_<s>_[a-z_,{}]+", '
+    r'stability: stable(?:, options: \[[a-z_, ]+\])?, note: "[^"\\]*"\}'
+)
+
+
+def ng_helper_delta(path, comparisons):
+    added = bumped = False
+    for args in comparisons:
+        patch = git("diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color",
+                    "--unified=1000000", *args, "--", path).splitlines()
+        if not patch:
+            continue
+        if len(patch) < 6 or not patch[1].endswith(" 100644") or not patch[4].startswith("@@ -1,"):
+            return False
+        provides = entities = False
+        versions, removed, inserted = {}, set(), set()
+        for line in patch[5:]:
+            sign, body = line[:1], line[1:]
+            if sign == " ":
+                if body and not body.startswith((" ", "#")):
+                    provides = body.split("#")[0].rstrip() == "provides:"
+                    entities = False
+                if body.startswith("  ") and not body.startswith("   "):
+                    entities = provides and body == "  entities:"
+            elif sign in ("+", "-") and re.fullmatch(r"version: [0-9]+[.][0-9]+[.][0-9]+", body):
+                if sign in versions:
+                    return False
+                versions[sign] = tuple(map(int, body.split()[1].split(".")))
+            elif entities and sign in ("+", "-") and NG_ENTITY.fullmatch(body):
+                (inserted if sign == "+" else removed).add(body.split(", note: ")[0])
+            else:
+                return False
+        if versions and (len(versions) != 2 or versions["+"] <= versions["-"]):
+            return False
+        if not removed <= inserted:
+            return False
+        added |= bool(inserted - removed)
+        bumped |= bool(versions)
+    return added and bumped
+
+
+def ng_translation(path, comparisons):
+    # Inspect both committed snapshots, the index and the actual file. A staged
+    # change to Classic text must not disappear behind an unstaged correction.
+    if not re.fullmatch(r"components/ramka/translations/(de|en|pl)[.]json", path):
+        return False
+    file = Path(path)
+    if not file.is_file() or file.is_symlink():
+        return False
+    current = json.loads(file.read_text())
+    if not isinstance(current, dict) or not isinstance(current.pop("ng", None), dict):
+        return False
+    refs = ["HEAD", ""]
+    if len(comparisons) == 3:
+        refs.append(comparisons[0][0])
+    for ref in refs:
+        previous = json.loads(git("show", f"{ref}:{path}"))
+        if not isinstance(previous, dict) or not isinstance(previous.pop("ng", None), dict) or previous != current:
+            return False
+    return True
 
 
 def comparison(env, *, commit=False):
@@ -129,10 +220,31 @@ def select_scope(env, *, commit=False):
     try:
         manifests = {f"components/{name}/component.yaml" for name in COMPONENTS}
         versions = {p for p in paths & manifests if version_only(p, comparisons)}
+        manifest = "components/ramka/component.yaml"
+        helpers = manifest in paths - versions and ng_helper_delta(manifest, comparisons)
+        translations = {p for p in paths if p.startswith("components/ramka/translations/") and
+                        ng_translation(p, comparisons)}
     except (OSError, ValueError, subprocess.CalledProcessError):
         return "full", None
-    scope = classify(paths, versions)
+    scope = classify(paths, versions, ng_helpers=helpers, ng_translations=translations)
     return ("local" if commit and scope == "full" else scope), paths
+
+
+def verified_push(env):
+    # A main push can repeat the PR's full run. Use the release verifier itself:
+    # it checks the merged PR association, tree, app IDs and latest conclusions.
+    if (env.get("GITHUB_ACTIONS") != "true" or env.get("GITHUB_EVENT_NAME") != "push" or
+            env.get("GITHUB_REF") != "refs/heads/main"):
+        return False
+    from release import ReleaseError, parse_required_checks, verify_ci
+    try:
+        head = git("rev-parse", "HEAD").strip()
+        if head != env.get("GITHUB_SHA"):
+            return False
+        verify_ci(Path.cwd(), head, parse_required_checks(["framework=15368", "website=15368"]))
+    except (ReleaseError, OSError, ValueError, subprocess.CalledProcessError):
+        return False
+    return True
 
 
 def run(*args, **kwargs):
@@ -151,18 +263,30 @@ def check_website():
 
 
 def browser_checks(scope):
-    if scope not in ("full", "ramka", "ramka-air"):
+    if scope not in ("full", "ramka", "ramka-air", *NG_SCOPES):
         print(f"No browser checks for {scope}")
         return
-    only = ["--only", AIR_CASES] if scope == "ramka-air" else []
+    cases = {"ramka-ng": NG_CASES, "ramka-ng-ha": NG_CASES, "ramka-air": AIR_CASES}.get(scope)
+    only = ["--only", cases] if cases else []
     with tempfile.TemporaryDirectory() as shots:
         run("node", "tools/ramka_ng_browser_check.mjs", "--out", shots, *only)
 
 
 def check(scope, paths=(), *, commit=False, part=None):
     print(f"Check scope: {scope}" + (" (local edits)" if commit else ""), flush=True)
+    if scope == "verified-push":
+        print("Using full CI evidence for this main tree. No new proof issued.")
+        return
     if part == "browser":
         return browser_checks(scope)
+    if not commit and os.getenv("GITHUB_ACTIONS") != "true" and (paths is None or any(
+            p.startswith("components/") for p in paths)):
+        hold_file = Path(".github/release-hold")
+        lines = hold_file.read_text().splitlines() if hold_file.exists() else []
+        holds = [arg for line in lines
+                 if (name := line.split("#")[0].strip()) for arg in ("--hold", name)]
+        base = [] if paths is None else ["--changed-since", "origin/main"]
+        run("uv", "run", "tools/release_preflight.py", *base, *holds)
     if scope in ("version", "local") or (scope == "ramka-air" and not commit):
         run("tools/check-all.sh", "--local", env=dict(os.environ, CHECK_COMPONENT="", CHECK_FAIL_FAST="1"))
         if scope == "ramka-air" and part is None:
@@ -171,21 +295,24 @@ def check(scope, paths=(), *, commit=False, part=None):
             check_web_edits()
         print(f"partial checks passed ({scope})")
         return
-    if commit and scope in (*COMPONENTS, "ramka-air"):
+    if commit and scope in (*COMPONENTS, "ramka-air", *NG_SCOPES):
         name = scope.split("-")[0]
         run("uv", "run", "tools/agents_check.py")
         tests = ["tests/test_catalog_content.py", "tests/test_ci_scope.py"]
         if scope != "ramka-air":
             tests += sorted(map(str, Path("tests").glob(f"test_{name}_*.py")))
+            if scope in NG_SCOPES:
+                tests.extend(["tests/test_docs.py", "tests/test_release_preflight.py", "tests/test_timers.py"])
             if name == "ramka":
                 tests.append("tests/test_assistant_bindings.py")
         run("uv", "run", "pytest", "-q", "-n", "auto", *tests)
         if name == "ramka":
-            run("node", "--test", "components/ramka/**/*.test.mjs")
+            extra = ["tools/ramka_ng_browser_check.test.mjs"] if scope in NG_SCOPES else []
+            run("node", "--test", "components/ramka/**/*.test.mjs", *extra)
         run("uv", "run", "tools/catalog_check.py", "--strict")
         print(f"partial checks passed ({scope} edits)")
         return
-    if scope in ("full", *COMPONENTS):
+    if scope in ("full", *NG_SCOPES, *COMPONENTS):
         env = dict(os.environ, CHECK_COMPONENT="" if scope == "full" else scope, CHECK_FAIL_FAST="1")
         if os.getenv("GITHUB_ACTIONS") != "true" and (paths is None or any(map(website_input, paths))):
             check_website()
@@ -237,6 +364,10 @@ if __name__ == "__main__":
         print(scope)
     else:
         try:
+            if args.ci_part and scope == "full" and paths and verified_push(os.environ):
+                scope = "verified-push"
+            if args.ci_part:
+                os.environ.pop("GH_TOKEN", None)
             check(scope, paths, commit=args.commit, part=args.ci_part)
             if os.getenv("GITHUB_ACTIONS") == "true":
                 tree = git("rev-parse", "HEAD^{tree}").strip()

@@ -305,7 +305,7 @@ def test_commit_is_local_only_and_cannot_create_release_proof(tmp_path):
 def test_air_only_requires_a_known_view_file():
     page = "components/ramka/cards/ng/pages/air.js"
     assert ci.classify({page, "components/ramka/cards/ng/widgets/co2-bars.test.mjs"}) == "ramka-air"
-    assert ci.classify({page, "components/ramka/cards/ng/widgets/history.js"}) == "ramka"
+    assert ci.classify({page, "components/ramka/cards/ng/widgets/history.js"}) == "ramka-ng"
     assert ci.classify({page, "components/ramka/templates/_home.jinja"}) == "ramka"
     assert ci.classify({page, "tools/domosenso_render.py"}) == "full"
     assert ci.classify({page, "components/lights/templates/room.jinja"}) == "full"
@@ -371,3 +371,160 @@ def test_ci_runs_chrome_only_in_its_own_part(scope, monkeypatch):
         assert ("--only" in calls[0]) == (scope == "ramka-air")
     else:
         assert not calls
+
+
+def test_ng_release_with_documentation_fixtures_and_runner(catalog):
+    old = '    - {id: "input_text.<prefix>_ng_<s>_rotation", stability: stable, note: "initial"}\n'
+    extra = '    - {id: "input_select.<prefix>_ng_<s>_photos", stability: stable, options: [one, two], note: "new"}\n'
+    catalog.write_text(catalog.read_text() + "provides:\n  entities:\n" + old)
+    language = catalog.parent / "translations/en.json"
+    language.parent.mkdir()
+    language.write_text('{"ng":{}}')
+    git("add", ".")
+    git("commit", "-qam", "existing contract")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    for name in ("components/ramka/cards/ng/ramka-app.js", "components/ramka/templates/package.yaml.j2",
+                 "components/ramka/templates/_ng-app.jinja", "components/ramka/translations/en.json",
+                 ".ai/specs/SPEC-123-ramka-fixture.md", "docs/superpowers/plans/ramka.md", "docs/HOME_STAGING.md",
+                 "tests/test_ramka_ng.py", "tests/fixtures/ramka_golden/ramka-settings.pl.yaml",
+                 "tools/ramka_ng_browser_check.mjs", "tools/ramka_ng_browser_check.test.mjs"):
+        path = Path(name)
+        path.parent.mkdir(exist_ok=True, parents=True)
+        path.touch()
+    language.write_text('{"ng":{"new":"text"}}')
+    updated = catalog.read_text().replace("1.2.3", "1.3.0").replace(old, extra + old.replace("initial", "updated"))
+    catalog.write_text(updated)
+    assert ci.select_scope({}, commit=True)[0] == "ramka-ng-runner"
+    git("add", ".")
+    assert ci.select_scope({})[0] == "ramka-ng-runner"
+    for bad in (updated.replace("inputs: {}", "inputs: {new: true}"), updated.replace("stable", "deprecated"),
+                updated.replace("1.3.0", "1.2.2"), updated.replace("_rotation", "_removed"),
+                updated.replace("_ng_", "_global_"), updated + "artifacts: {}\n"):
+        catalog.write_text(bad)
+        assert ci.select_scope({})[0] == "full"
+    git("add", ".")
+    catalog.write_text(updated)
+    assert ci.select_scope({})[0] == "full"
+
+
+def test_ng_selection_respects_boundaries():
+    page = "components/ramka/cards/ng/pages/ambient.js"
+    assert ci.classify({page}) == "ramka-ng"
+    assert ci.classify({page, "components/ramka/cards/weather.js"}) == "ramka"
+    for other in ["tools/ci_scope.py", "components/plants/README.md", "tools/other.mjs",
+                  "schemas/component.yaml", "components/ramka/notices.yaml", "docs/runner.py"]:
+        assert ci.classify({page, other}) == "full"
+    assert ci.classify({"tools/ramka_ng_browser_check.mjs"}) == "full"
+
+
+def test_ng_pr_and_local_browser_keep_all_ng_groups(monkeypatch):
+    calls = []
+    monkeypatch.setattr(ci, "run", lambda *a, **kw: calls.append((a, kw)))
+    ci.check("ramka-ng", part="browser")
+    args, _ = calls.pop()
+    assert set(args[args.index("--only")+1].split(",")) == {
+        "ambient", "header", "centre", "settings", "air", "warnings"}
+    ci.check("ramka-ng", part="catalog")
+    args, kwargs = calls.pop()
+    assert args == ("tools/check-all.sh", "--ci-catalog")
+    assert kwargs["env"]["CHECK_COMPONENT"] == "ramka-ng"
+    ci.check("ramka-ng", commit=True)
+    assert any("tools/ramka_ng_browser_check.test.mjs" in args for args, _ in calls)
+    assert not any("tools/check-all.sh" in args for args, _ in calls)
+
+
+def test_local_branch_preflight_uses_release_holds(monkeypatch):
+    calls = []
+    monkeypatch.setattr(ci, "run", lambda *a, **kw: calls.append(a))
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    paths = {"components/ramka/templates/package.yaml.j2"}
+    ci.check("ramka", paths)
+    assert calls[0] == ("uv", "run", "tools/release_preflight.py", "--changed-since", "origin/main",
+                        "--hold", "remote-access")
+    calls.clear()
+    ci.check("ramka", paths, commit=True)
+    assert all("tools/release_preflight.py" not in args for args in calls)
+
+
+def test_reuse_full_only_for_verified_main_push(monkeypatch):
+    import release
+    calls = []
+    monkeypatch.setattr(release, "verify_ci", lambda *args: calls.append(args))
+    sha = "1" * 40
+    monkeypatch.setattr(ci, "git", lambda *args: sha)
+    push = dict(GITHUB_ACTIONS="true", GITHUB_REF="refs/heads/main", GITHUB_SHA=sha, GITHUB_EVENT_NAME="push")
+    for event in ("pull_request", "merge_group", "schedule", "workflow_dispatch"):
+        assert not ci.verified_push(dict(push, GITHUB_EVENT_NAME=event))
+    assert not ci.verified_push(dict(push, GITHUB_SHA="2" * 40))
+    assert not ci.verified_push(dict(push, GITHUB_REF="refs/heads/other"))
+    assert not calls
+    assert ci.verified_push(push)
+    assert calls == [(Path.cwd(), sha, release.parse_required_checks(["framework=15368", "website=15368"]))]
+
+    def unavailable(*args):
+        raise release.ReleaseError("no proof")
+
+    monkeypatch.setattr(release, "verify_ci", unavailable)
+    assert not ci.verified_push(push)
+
+
+def test_reuse_never_mints_release_evidence(monkeypatch):
+    monkeypatch.setattr(ci, "run", lambda *args, **kwargs: pytest.fail("unexpected suite"))
+    for part in ("catalog", "browser"):
+        ci.check("verified-push", part=part)
+    jobs = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text())["jobs"]
+    assert jobs["catalog-proof"]["if"] == "needs.framework.outputs.scope == 'full'"
+
+
+def test_ng_package_promotes_view_to_ha_coverage(monkeypatch):
+    paths = {"components/ramka/cards/ng/pages/ambient.js", "components/ramka/templates/package.yaml.j2"}
+    assert ci.classify(paths) == "ramka-ng-ha"
+    calls = []
+    monkeypatch.setattr(ci, "run", lambda *a, **kw: calls.append(a))
+    ci.check("ramka-ng-ha", part="browser")
+    assert ci.NG_CASES in calls[0]
+
+
+def test_shared_ramka_card_keeps_classic_coverage_with_settings_goldens():
+    paths = {"components/ramka/cards/ng/pages/settings.js", "components/ramka/cards/timer-browser.js",
+             "tests/fixtures/ramka_golden/ramka-settings.en.yaml", ".ai/specs/SPEC-123-ramka.md"}
+    assert ci.classify(paths) == "ramka"
+    assert ci.classify(paths | {"components/ramka/component.yaml"}) == "full"
+    assert ci.classify(paths | {"tools/other.py"}) == "full"
+
+
+def test_shared_browser_runner_with_ng_needs_every_case(monkeypatch):
+    paths = {"components/ramka/cards/ng/pages/ambient.js", "tools/ramka_ng_browser_check.mjs"}
+    scope = ci.classify(paths)
+    assert scope == "ramka-ng-runner"
+    calls = []
+    monkeypatch.setattr(ci, "run", lambda *a, **kw: calls.append(a))
+    ci.check(scope, paths, part="browser")
+    assert len(calls) == 1 and "--only" not in calls[0]
+
+
+def test_ng_with_shared_translation_keeps_classic(catalog):
+    path = catalog.parent / "translations/en.json"
+    path.parent.mkdir()
+    path.write_text('{"ng":{"test":"a"},"ui":{"timers":"a"}}')
+    git("add", ".")
+    git("commit", "-qm", "translation baseline")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    page = catalog.parent / "cards/ng/pages/ambient.js"
+    page.parent.mkdir(parents=True)
+    page.touch()
+    path.write_text('{"ng":{"test":"b"},"ui":{"timers":"a"}}')
+    assert ci.select_scope({})[0] == "ramka-ng"
+    path.write_text('{"ng":{"test":"b"},"ui":{"timers":"c"}}')
+    assert ci.select_scope({})[0] == "ramka"
+    git("add", ".")
+    path.write_text('{"ng":{"test":"b"},"ui":{"timers":"a"}}')
+    assert ci.select_scope({})[0] == "ramka"
+
+
+def test_explicit_full_includes_release_preflight(monkeypatch):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    calls = []
+    monkeypatch.setattr(ci, "run", lambda *a, **kw: calls.append(a))
+    ci.check("full", None)
+    assert calls[0] == ("uv", "run", "tools/release_preflight.py", "--hold", "remote-access")

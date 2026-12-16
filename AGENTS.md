@@ -188,7 +188,12 @@ Codex and Claude Code follow [Choosing checks](docs/CHECKS.md). Keep this timing
 
 1. While editing, run focused regression tests. Before each commit run
    `python3 tools/ci_scope.py --commit` on the intended edits. This is partial local evidence.
-2. Fetch origin/main and preview the whole branch with `python3 tools/ci_scope.py --plan`.
+2. Run `git fetch origin main --tags` and preview the whole branch with `python3 tools/ci_scope.py --plan`.
+   Resolve tag conflicts without moving tags. The local branch check includes release preflight for
+   changed components. Check the selection against the actual dependencies. For NG-only work use
+   the selected `ramka-ng` checks. Package changes also exercise the hub in `ramka-ng-ha`.
+   Changes to the browser runner keep all Chrome cases in `ramka-ng-runner`.
+   Keep screen staging and any extra scenarios justified by the diff. Escalate missed risks to full.
    After independent review, run `python3 tools/ci_scope.py` once on the final revision before
    opening or updating a PR. Recheck after edits or a base change. Record the revision, scope,
    results and omissions. Never narrow a failed run to obtain a pass.

@@ -25,7 +25,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import yaml
 
 REPO = Path(__file__).resolve().parent.parent
 CONTRACT_KEYS = ("inputs", "provides", "artifacts")
@@ -184,6 +183,8 @@ def has_upgrade_entry(upgrade_md: Path, version: str) -> bool:
 
 
 def release(catalog: Path, component_id: str, skip_checks: bool = False, requirements: dict | None = None) -> str:
+    import yaml  # CI evidence lookup also runs on the dependency-free browser runner.
+
     catalog = Path(catalog)
     head = checked_head(catalog)
     component = catalog / "components" / component_id

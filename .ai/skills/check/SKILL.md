@@ -7,7 +7,12 @@ description: Select Domosenso checks for the current diff and explain the scope,
 
 Follow [Choosing checks](../../../docs/CHECKS.md) from the task worktree in Codex and Claude Code.
 During edits run the affected tests first. Before each commit run `python3 tools/ci_scope.py --commit`.
-Fetch origin/main and preview the branch with `python3 tools/ci_scope.py --plan`. Once independent
+Run `git fetch origin main --tags` before branch checks. Stop on conflicting tags and investigate.
+Check that the profile covers all consumers. For NG expect `ramka-ng` for views and
+`ramka-ng-ha` for changes that also affect the package. Keep every Chrome case for
+`ramka-ng-runner`. Keep integration coverage for changes
+to HA behavior. Check the branch release preflight and report any refusal before publishing.
+Preview the branch with `python3 tools/ci_scope.py --plan`. Once independent
 review is complete, run `python3 tools/ci_scope.py` once on the final revision before opening or
 updating the PR. Repeat for a changed revision or base. Reuse evidence for an identical successful
 run. Use `python3 tools/ci_scope.py --full` for uncertain bases, broader risks or a whole-repository

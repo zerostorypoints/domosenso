@@ -21,10 +21,14 @@ with Codex, Claude Code or a terminal.
    independent review, fix any findings and run the selected checks on the final clean revision.
 
    ```sh
-   git fetch origin main
+   git fetch origin main --tags
    python3 tools/ci_scope.py --plan
    python3 tools/ci_scope.py
    ```
+
+The local branch command runs the release preflight against `origin/main` for component changes.
+Explicit full checks run preflight on all components. Both use the same hold list as the PR. Fetch tags without force. Investigate conflicts and leave
+published tags intact. A dirty tree or an unfetched tag can make the preflight incomplete.
 
 Record the revision, base, scope, results and omissions. Reuse a successful run only with the
 same revision, base, scope and environment. Repeat after changes. Never narrow a failed check
@@ -57,13 +61,26 @@ the renderer. A local commit check cannot provide release evidence.
 | website | Files under website/ or root README.md | Content checks plus website, IndexNow and publication tests. The website workflow runs lint, types, tests, build and browser checks. |
 | version | Only a supported component's version line and optional README/UPGRADE | All checks in `tools/check-all.sh --local` |
 | ramka-air | Only NG Air pages, their dedicated widgets and tests, optionally with the same notes and version bump | All `--local` checks plus Chrome for the Air headers, dashboard home, near and far views with visible CO₂ readings, and short Ambient views (currently 20 of 220 cases) |
+| ramka-ng | NG card changes and their dedicated companions below | Ramka and browser-runner Node tests, targeted Python tests, strict catalog, export, NG Chrome, home staging, Ramka startup and HA configurations |
+| ramka-ng-ha | Same with the HA package or additive NG screen helpers | Same plus the notices hub scenario, which exercises the Ramka producer |
+| ramka-ng-runner | NG cards with changes to the shared browser runner or its tests | NG package checks plus every Chrome case, including Classic and zone resize |
 | plants, lights, ramka | One component's templates, cards, themes or translations, optionally with its README, upgrade notes and render test or version bump | All Python and Node tests, strict catalog, exports, staging, Recorder, Ramka configuration and the scenarios below |
 | full | Any other change, including structural manifest changes, shared tools, workflows, schemas, mixed scopes and unknown impact | All catalog checks plus the website workflow in CI |
 
 Only lights, plants and ramka qualify for version detection. Each Git delta must increase only
 one top-level `version: X.Y.Z` line in an existing regular manifest. Other source edits keep
 their own coverage. Changes to shared Ramka widgets or templates expand Air to Ramka.
-The allowlist and Chrome case prefixes live in `tools/ci_scope.py`.
+NG card changes can travel with the NG app template, NG-only translations, Ramka tests, settings golden files,
+the NG browser runner and its tests, Markdown specs, implementation plans and HOME_STAGING.md.
+Runner-only edits still select full. Shared translations keep general Ramka or full coverage. The manifest exception accepts only new stable per-screen NG
+helpers in the existing literal entity list, with optional note edits and a version increase.
+A removal, changed option, other contract change or uncertain delta keeps the full suite.
+Preflight still enforces version and upgrade notes. NG Python coverage includes render,
+assistant bindings, catalog, documentation, release preflight and scheduler tests.
+The allowlist and Chrome case prefixes live in `tools/ci_scope.py`. For these NG scopes,
+Chrome always covers Ambient, Air, headers, notices, warnings and settings. Classic and zone cases
+also run for runner changes, broader Ramka and full runs. Cross-check the actual impact before relying on the
+selection. Keep private screen staging and run full if the change affects additional consumers.
 
 Component selection keeps the Ramka configuration variants for consumers. Plants also checks
 hydroculture and the notices hub. Lights keeps the long presence test and real time windows. Ramka keeps the full
@@ -92,9 +109,15 @@ workflow for the same PR are cancelled.
 
 Actions runs the catalog and browser jobs on separate runners to keep Chrome independent of HA
 container load. Each selects its scope from the same event. The browser job runs the full matrix
-for full and Ramka checks, the Air subset for `ramka-air`, and reports when Chrome is unnecessary.
+for full and general Ramka checks, all cases for runner edits, NG cases for other NG scopes, the Air subset for `ramka-air`, and reports when Chrome is unnecessary.
 The required `framework` job fails unless both succeed for the same nonempty scope and Git tree.
 Neither part alone provides release evidence.
+
+On a push to main that would repeat a full run, both jobs consult the release verifier.
+A successful app-bound framework, website and full-catalog result for the same tree permits
+`verified-push`. It issues no new proof. Missing evidence runs the selected checks. Disagreement
+fails the required job. Release verifies evidence independently and falls back to full checks
+for an abbreviated PR. Manual and nightly runs always perform fresh checks.
 
 The required jobs stay named `framework` and `website` even on a short run. A full framework
 success also records `full-catalog-<git-tree-id>`. Only this combination can replace the local
