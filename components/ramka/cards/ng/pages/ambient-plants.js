@@ -16,6 +16,9 @@ import { tileCss } from "../widgets/tile-curve.js";
 import { plantName, plantRoom, statisticIds } from "../../lib/plants.js";
 import { available, rowsOf, plantStats, drawMoisture, tone } from "./plants.js";
 
+import { plantDwells } from "../core/ambient-pass.js";
+
+export const plantTimes = ctx => plantDwells(rowsOf(ctx).length, numberOf(ctx, ctx.config?.plants?.page_s, PAGE_S) * 1000);
 export const PER_PAGE = 6;
 const PAGE_S = 10;
 const DAYS = 7;
@@ -78,7 +81,7 @@ export const AMBIENT_PLANTS = {
   views: (ctx) => pagesOf(rowsOf(ctx).length),
   step(dir) { LIVE?.step(dir); },
   view: (ctx) => PAGE.get(ctx.config ?? {}) ?? 0,
-  mount(host, ctx) {
+  mount(host, ctx, { pass } = {}) {
     const style = document.createElement("style");
     style.textContent = CSS;
     const root = document.createElement("div");
@@ -101,6 +104,7 @@ export const AMBIENT_PLANTS = {
     function draw() {
       const rows = rowsOf(ctx);
       const pages = pagesOf(rows.length);
+      if (pass && ctx.settings?.rotate) PAGE.set(config, pass.snapshot().view);
       let page = PAGE.get(config) ?? 0;
       if (page >= pages) { page = 0; PAGE.set(config, 0); }
       shown = rows.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE);
@@ -142,6 +146,7 @@ export const AMBIENT_PLANTS = {
     }
 
     function schedule() {
+      if (pass && ctx.settings?.rotate) { clearInterval(timer); every = null; return; }
       const ms = numberOf(ctx, ctx.config?.plants?.page_s, PAGE_S) * 1000;
       if (ms === every) return;
       clearInterval(timer);
@@ -154,6 +159,7 @@ export const AMBIENT_PLANTS = {
     draw();
     schedule();
     return {
+      step,
       update(c) { ctx = c; draw(); schedule(); },
       destroy() { clearInterval(timer); if (LIVE === live) LIVE = null; host.replaceChildren(); },
       get entities() {

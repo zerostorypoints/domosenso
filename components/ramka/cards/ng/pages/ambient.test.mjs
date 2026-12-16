@@ -514,3 +514,94 @@ test("the pager's screen column sits at the same place on every screen; on a pho
   const amb = readFileSync(new URL("./ambient.js", import.meta.url), "utf8");
   assert.match(amb, /\.amb \{ padding-right: var\(--rot-gutter, 0px\)/);
 });
+
+test("sheet pauses only the remaining dwell, independently on two screens", t => {
+  t.mock.method(performance, "now", () => Date.now());
+  stubPage("ambient-climate");
+  const a = appOf(hassOf({ rotate:"on", rotation:"overview,climate" }));
+  const b = appOf(hassOf({ rotate:"on", rotation:"overview,climate" }));
+  mock.timers.tick(13000);
+  a._openSheet("attn");
+  mock.timers.tick(7000);
+  assert.equal(amb(b).dataset.step,"climate");
+  mock.timers.tick(3000);
+  a._closeSheet();
+  mock.timers.tick(6999);
+  assert.equal(amb(a).dataset.step,"overview");
+  mock.timers.tick(1);
+  assert.equal(amb(a).dataset.step,"climate");
+});
+
+test("a local break consumes no HA steps and revocation clears every picture", async t => {
+  const { AMBIENT_PHOTOS } = await import("./ambient-photos.js");
+  registerPage("ambient-photos",AMBIENT_PHOTOS);
+  stubPage("ambient-air");
+  stubPage("ambient-plan");
+  const photos = {...CONFIG.photo, albums:"sensor.albums", index:"/local/batch/index.json",seconds:"input_number.secs"};
+  const config = {...CONFIG,photos,helpers:{...helpers,photo_mode:"input_select.photos"}};
+  const entries = Array.from({length:5},(_,i)=>({folder:"Trip",path:"Trip/"+i+".jpg"}));
+  t.mock.method(globalThis,"fetch", async()=>({ok:true,json:async()=>({photos:entries})}));
+  const hass = hassOf({rotate:"on",rotation:"overview,air,photos,plan",over:{
+    "input_select.photos":st("interleaved"),"sensor.albums":st(1,{chosen:["Trip"]}),
+    "image.r_photo":st("ok"),"input_number.secs":st(10)
+  }});
+  const app = appOf(hass,config);
+  await new Promise(resolve=>setImmediate(resolve));
+  const home = $(app,'[data-widget="photo"]').shadowRoot.querySelector("img").src;
+  app._onSwipe("up");
+  assert.equal($(app,".aph .pf-fg").src,home);
+  app._onSwipe("left");
+  assert.notEqual($(app,".aph .pf-fg").src,home);
+  app._onSwipe("up");
+  assert.equal(amb(app).dataset.step,"air");
+  app._onSwipe("up");
+  assert.equal(amb(app).dataset.step,"photos");
+  app.hass = {...hass,states:{...hass.states,"sensor.albums":undefined}};
+  assert.equal($(app,".aph"),null);
+  assert.equal($(app,'[data-widget="photo"]'),null);
+  assert.deepEqual(writes(hass),[]);
+});
+
+test("shortcuts disappear without moving the deadline", async () => {
+  const { AMBIENT_STATUS } = await import("./ambient-status.js");
+  registerPage("ambient-status",AMBIENT_STATUS);
+  const h = hassOf({rotate:"on",rotation:"overview,status",over:{"sensor.job":st("running")}});
+  const app = appOf(h,{...CONFIG,status:{items:[{name:"Printer",entity:"sensor.job",printer:{entity:"sensor.job"}}]}});
+  assert.ok($(app,"[data-quick]"));
+  mock.timers.tick(15000);
+  app.hass = {...h,states:{...h.states,"sensor.job":st("finish")}};
+  assert.equal($(app,"[data-quick]"),null);
+  mock.timers.tick(5000);
+  assert.equal(amb(app).dataset.step,"status");
+});
+
+test("detour to Dashboard preserves the remaining time across unmounts", t => {
+  t.mock.method(performance, "now", () => Date.now());
+  stubPage("ambient-climate");
+  const hass = hassOf({rotate:"on",rotation:"overview,climate"});
+  const app = appOf(hass);
+  mock.timers.tick(20000);
+  mock.timers.tick(13000);
+  app.hass = {...hass, states:{...hass.states, "input_select.r_ui":st("dashboard"),"input_text.r_page":st("home")}};
+  mock.timers.tick(55000);
+  app.hass = hass;
+  assert.equal(amb(app).dataset.step,"climate");
+  mock.timers.tick(7000);
+  assert.equal(amb(app).dataset.step,"overview");
+});
+
+test("timer badge lets the pass run and a modal freezes the remaining time", t => {
+  t.mock.method(performance, "now", () => Date.now());
+  stubPage("ambient-climate");
+  const h = hassOf({rotate:"on",rotation:"overview,climate",over:{"timer.test":st("paused",{remaining:"0:04:12"})}});
+  const app = appOf(h,{...CONFIG,timers:[{label:"Kitchen",entity:"timer.test"}]});
+  mock.timers.tick(13000);
+  $(app,"[data-timer-pill]").click();
+  mock.timers.tick(70000);
+  assert.equal(amb(app).dataset.step,"overview");
+  $(app,"[data-do=close]").click();
+  mock.timers.tick(6999);
+  assert.equal(amb(app).dataset.step,"overview");
+  mock.timers.tick(1);
+  assert.equal(amb(app).dataset.step,"climate");
+});

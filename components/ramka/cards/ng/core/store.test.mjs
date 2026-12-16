@@ -86,3 +86,11 @@ test("a preview store writes nothing to Home Assistant and keeps its local value
   assert.equal(r.ui, "classic");
   assert.equal(r.rotate, false);
 });
+
+test("seeded screen tolerates absent and invalid optional helpers", () => {
+  const refs = { ...helpers, photo_mode:"input_select.photos", event_preview:"input_select.events" };
+  for (const over of [{}, { "input_select.photos":"bad", "input_select.events":"unknown" }]) {
+    const s = createStore({ helpers:refs }).read(mkHass(over));
+    assert.deepEqual([s.photo_mode, s.event_preview, s.missing], ["separate", "follow_rotation", []]);
+  }
+});

@@ -89,6 +89,17 @@ const AMBIENT = { far: { placement: "far" }, near: { placement: "near" }, empty:
 export function matrix() {
   const cases = [];
   const size = (s) => s.split("x").map(Number);
+  for (const [scene,theme,s,expect] of [
+    ["home","dark","1100x600",".amb-shortcuts button + button"],
+    ["status","light","1100x720",".as-machine,.as-all"],
+    ["break","light","820x1180",".aph[data-local-photo] .pf-fg"],
+    ["plants","dark","1100x720",".asp-grid"],
+    ["empty","dark","820x1180",".amb-base"],
+  ]) {
+    const [width,height] = size(s);
+    const query = {ambientC:scene,ui:"ambient",placement:"far",theme,music:"paused",expect};
+    cases.push({name:`ambient-c-${scene}-${theme}-${s}`,query,width,height});
+  }
   for (const [kind, extra] of Object.entries(AMBIENT)) {
     for (const [mode, theme] of Object.entries(THEMES)) {
       for (const s of SIZES) {
@@ -292,6 +303,16 @@ const NOTICES_FIXTURE = (lang) => `/components/ramka/cards/ng/testing/fixture-no
 export function serve(root = ROOT) {
   const server = http.createServer((req, res) => {
     const asked = decodeURIComponent(new URL(req.url, "http://x").pathname);
+    if (asked === "/local/ambient-c/index.json") {
+      const photos = Array.from({length:5},(_,i)=>({folder:"Sea", event:"Summer by the sea",path:i+".jpg"}));
+      res.writeHead(200,{"content-type":"application/json"}).end(JSON.stringify({photos}));
+      return;
+    }
+    if (/^\/local\/ambient-c\/[0-4]\.jpg$/.test(asked)) {
+      res.writeHead(200,{"content-type":"image/jpeg"});
+      fs.createReadStream(path.join(root,"examples/demo-home/media/ambient-sea.jpg")).pipe(res);
+      return;
+    }
     const strings = NOTICES_STRINGS.exec(asked);
     const file = path.join(root, path.normalize(strings ? NOTICES_FIXTURE(strings[1]) : asked));
     if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404).end("not found"); return; }

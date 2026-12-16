@@ -3,20 +3,13 @@
 // with no room sensor in the config (ambient-empty.js); each in landscape and in portrait, which
 // is CSS only, so turning the iPad keeps every card mounted and the route as it was.
 //
-// The screens are the `rotation` list (Ambient's chrome), whether rotation is on or off: a swipe up
-// or down (shell/gestures.js, through the app) moves to the next or previous one, and the current
-// screen is `shown.step`, the one state that rotation and swipes both move. A swipe restarts the
-// rotation's 20 s timer. Left and right step the views of the screen on show (a page's `views` and
-// `step`; the overview has one); a screen that steps its views says so with a `ramka-view` event,
-// which restarts the timer too. A screen is mounted afresh each time it is shown, so it starts on
-// its first view.
-//
+// One pass controller survives navigation to the Dashboard. Ambient owns the mounted view.
 // One design, two distances: the screens are Ambient's own, built to be read from across the room
 // (pages/ambient-climate.js, -air, -photos, -calendar, each registered as `ambient-<id>`); the
 // Dashboard's pages are never shown here. A list id names its screen (`climate` is ambient-climate),
 // so the helpers and Settings keep their ids; a tap on a screen opens its Dashboard page (data-go).
 //
-// Rotation is opt-in (the screen's `rotate` helper): on, Ambient turns every 20 s through the
+// Rotation is opt-in (the screen's `rotate` helper): normal stops get 20 s in the
 // `rotation` list in Ambient's chrome, `overview` being the layout above and every other id an
 // Ambient screen (an id without a registered, available screen is skipped). A list without `overview`
 // still starts on the overview (the layout above) and leaves it at the first turn, after 20 s, for
@@ -42,13 +35,24 @@ import "./ambient-climate.js";
 import "./ambient-air.js";
 import "./ambient-photos.js";
 import "./ambient-calendar.js";
-import "./ambient-plants.js";
+import { plantTimes } from "./ambient-plants.js";
+import { STATUS_CSS, eventVisible, shortcutHtml } from "./ambient-status.js";
+import { entitiesOf as statusEntities } from "./status.js";
+import { createBatch } from "./ambient-batch.js";
+import { createPass, STEP_MS } from "../core/ambient-pass.js";
 import "./ambient-plan.js";
 
-export const STEP_MS = 20000;
+export { STEP_MS };
 const LAYOUTS = { far: FAR, near: NEAR, empty: EMPTY };
 
 const CSS = `
+${STATUS_CSS}
+.amb { display: flex; flex-direction: column; gap: var(--gap); }
+.amb-base, .amb-step { flex: 1; }
+.amb-shortcuts[hidden] { display: none; }
+.amb dialog { width: 90%; height: 90%; padding: var(--gap); border: none; background: var(--card); color: var(--text); }
+.amb dialog img { width: 100%; height: calc(100% - 60px); object-fit: contain; display: block; }
+.amb dialog button { min-height: 48px; padding: 0 24px; font: inherit; }
 .amb { position: relative; height: 100%; min-height: 0; }
 .amb-base { display: grid; gap: var(--gap); height: 100%; min-height: 0; }
 .amb-base > *, .amb-group > * { min-width: 0; min-height: 0; }
@@ -222,9 +226,6 @@ export function buildLayout({ root, base, style }, layout, config, widget, scree
   return cards;
 }
 
-// The mounted Ambient's controls, for the page-level `views` and `step` the app calls.
-let LIVE = null;
-
 const stepPage = (ctx) => {
   const id = SHOWN.get(ctx.config)?.step;
   return id && id !== "overview" ? pageOf(screenOf(id)) : null;
@@ -239,18 +240,15 @@ export const AMBIENT = {
   // The views of the screen on show: its page's, else one.
   views(ctx) {
     const page = stepPage(ctx);
-    return page?.views?.(ctx) ?? 1;
+    return SHOWN.get(ctx.config)?.progress?.n ?? page?.views?.(ctx) ?? 1;
   },
   // Which of them is on show, for the app's pager.
   view(ctx) {
-    return stepPage(ctx)?.view?.(ctx) ?? -1;
+    return SHOWN.get(ctx.config)?.progress?.at ?? stepPage(ctx)?.view?.(ctx) ?? -1;
   },
   // The screens and the one on show, for the app's pager: null while they do not turn.
   screens(ctx) {
     return SHOWN.get(ctx.config)?.dots ?? null;
-  },
-  step(dir) {
-    LIVE?.stepView(dir);
   },
   title(ctx) {
     const page = stepPage(ctx);
@@ -258,7 +256,7 @@ export const AMBIENT = {
     return formatDate(ctx.hass, new Date(), { weekday: "long", day: "numeric", month: "long" });
   },
 
-  mount(host, ctx, { widget }) {
+  mount(host, ctx, { widget, session = {} }) {
     const shown = { step: "overview" };
     SHOWN.set(ctx.config, shown);
     const style = document.createElement("style");
@@ -271,24 +269,54 @@ export const AMBIENT = {
     stepEl.className = "amb-step";
     stepEl.hidden = true;
     root.append(base, stepEl);
+    const shortcuts = document.createElement("div");
+    shortcuts.className = "amb-shortcuts";
+    root.append(shortcuts);
+    let lastShortcuts = "";
     host.append(style, root);
 
-    let kind = null, shows = null, cards = [], step = null, due = false, goto = null, wasRotate = !!ctx.settings?.rotate, timer = null;
-    // The takeover: the screen it stands in for, and a swipe that left it (until the player stops).
-    let left = null, dismissed = false;
+    let kind = null, shows = null, cards = [], step = null, dismissed = false;
+    const pass = session.pass ??= createPass({ refresh: () => session.refresh?.() });
+    session.refresh = refresh;
+    const batch = session.batch ??= createBatch({ refresh: () => session.refresh?.() });
+    let preview, local, popup;
+    function closePicture() {
+      popup?.remove();
+      popup = null;
+      pass.hold("picture", false);
+    }
+    function enlarge() {
+      const pic = local ?? preview;
+      if (!pic || popup) return;
+      pass.hold("picture", true);
+      popup = document.createElement("dialog");
+      popup.innerHTML = '<img alt=""><button data-close-photo></button><button data-go="photos"></button>';
+      popup.querySelector("img").src = pic.url;
+      popup.querySelector("[data-close-photo]").textContent = ctx.t("ng.shell.close");
+      popup.querySelector("[data-go]").textContent = ctx.t("ng.rail.photos");
+      popup.addEventListener("cancel", closePicture);
+      root.append(popup);
+      popup.showModal();
+    }
+    const visibility = () => pass.hold("hidden", document.visibilityState === "hidden");
+    document.addEventListener("visibilitychange", visibility);
+    visibility();
     const sensorIds = () => {
       const config = ctx.config ?? {};
       return [...sensorRooms(config).map((r) => r.co2), config.air_limits?.raised, config.air_limits?.high].filter(Boolean);
     };
-    const helperIds = () => ["placement", "rotate", "rotation"].map((k) => ctx.config?.helpers?.[k]).filter(Boolean);
+    const helperIds = () => ["placement", "rotate", "rotation", "photo_mode", "event_preview", "hidden"].map((k) => ctx.config?.helpers?.[k]).filter(Boolean);
 
     // The layout's cards, mounted through the app; the grid follows the cards the config has.
-    function build(c, next) {
+    function build(c, next, screens, signature) {
       for (const h of cards) h.destroy();
-      const screens = next === "empty" ? null : overviewScreens(c);
-      cards = buildLayout({ root, base, style }, LAYOUTS[next], c.config ?? {}, widget, screens);
+      const mount = (name, host, opts) => widget(name, host, name === "photo" && preview
+        ? { ...opts, local:preview, failed:batch.failed } : opts);
+      const config = c.config ?? {};
+      const layoutConfig = next !== "empty" && !screens && !eventVisible(c) ? { ...config, calendar:null } : config;
+      cards = buildLayout({ root, base, style }, LAYOUTS[next], layoutConfig, mount, screens);
       kind = next;
-      shows = screensKey(screens);
+      shows = signature;
     }
 
     // A rotation step: overview shows the layout; another id mounts that page in its place.
@@ -300,7 +328,7 @@ export const AMBIENT = {
       stepEl.replaceChildren();
     }
     function show(id, c) {
-      if (id === shown.step && (id === "overview" || step)) return;
+      if (id === shown.step && (id === "overview" || (step && step.local === local?.entry))) return;
       leaveStep();
       shown.step = id;
       root.dataset.step = id;
@@ -314,8 +342,8 @@ export const AMBIENT = {
       stepEl.append(view);
       const widgets = [];
       const tracked = (name, el, opts) => { const h = widget(name, el, opts); widgets.push(h); return h; };
-      const handle = pageOf(screenOf(id)).mount(view, c, { widget: tracked }) ?? {};
-      step = { id, handle, widgets };
+      const handle = pageOf(screenOf(id)).mount(view, c, { widget: tracked, pass, batch, local }) ?? {};
+      step = { id, handle, widgets, local:local?.entry };
       base.hidden = true;
       stepEl.hidden = false;
     }
@@ -323,79 +351,100 @@ export const AMBIENT = {
     function update(c) {
       ctx = c;
       const next = kindOf(c);
-      if (next !== kind || (next !== "empty" && screensKey(overviewScreens(c)) !== shows)) build(c, next);
       root.dataset.orient = c.size?.orientation ?? "landscape";
-      const steps = stepsOf(c, next);
+      const ids = stepsOf(c, next);
       const takeover = takeoverOn(c);
       if (!takeover) dismissed = false;
       const music = takeover && !dismissed;
-      let id = shown.step === TAKEOVER ? left ?? "overview" : shown.step;
-      if (music) due = false;                             // the rotation waits under the music
-      const rotate = !!c.settings?.rotate;
-      if (wasRotate && !rotate) id = "overview";          // turning rotation off goes back to the overview
-      wasRotate = rotate;
-      if (goto) { id = goto; goto = null; due = false; }
-      else if (due) {
-        due = false;
-        if (!c.sheet && steps.length > 1) id = steps[(steps.indexOf(id) + 1) % steps.length];
+      const rotate = !!c.settings?.rotate && next !== "empty";
+      pass.hold("manual", !rotate);
+      pass.hold("music", music);
+      pass.hold("sheet", !!c.sheet);
+      const raw = ids.map(id => ({ key:id, page:id,
+        dwellsMs: id === "plants" && rotate ? plantTimes(c) : [STEP_MS] }));
+      let interleaved, stops;
+      pass.sync(raw, JSON.stringify([rotate, c.settings.rotation, c.settings.photo_mode]), (list, passId, current) => {
+        interleaved = batch.sync(c, passId, ids);
+        stops = batch.arrange(list, current);
+        return stops;
+      });
+      pass.hold("dashboard", false);
+      const { key, view } = pass.snapshot();
+      const stop = stops.find(s => s.key === key);
+      const id = music ? TAKEOVER : stop?.page ?? "overview";
+      const old = local ?? preview;
+      local = interleaved && id === "photos" ? batch.picture(key,view) : null;
+      batch.prepare(local ? key : null, view);
+      preview = interleaved && id === "overview" ? batch.picture("overview",0) : null;
+      if (popup && old?.entry !== (local ?? preview)?.entry) closePicture();
+      shown.progress = local ? { n:stop.dwellsMs.length, at:view } : null;
+      const screens = next === "empty" ? null : overviewScreens(c);
+      if (interleaved && !preview) screens?.delete("photos");
+      if (screens) {
+        if (eventVisible(c)) screens.add("calendar");
+        else screens.delete("calendar");
       }
-      if (id !== "overview" && !steps.includes(id)) id = "overview";
-      if (music) { left = id; id = TAKEOVER; } else left = null;
+      const actions = id === "overview" && next !== "empty" ? shortcutHtml(c) : "";
+      if (actions !== lastShortcuts) shortcuts.innerHTML = lastShortcuts = actions;
+      const signature = JSON.stringify([screensKey(screens), eventVisible(c), preview?.url, preview?.generation]);
+      if (next !== kind || shows !== signature) build(c, next, screens, signature);
       const same = id === shown.step;
       show(id, c);
       if (same) step?.handle.update?.(c);
-      shown.dots = steps.length < 2 || !rotate || music ? null : { n: steps.length, at: steps.indexOf(id) };
+      shown.dots = stops.length < 2 || !rotate || music ? null : { n:stops.length, at:stops.findIndex(s => s.key === key) };
     }
 
-    // Each turn asks the app for a full render: a fresh ctx (is a sheet open?) and a new header.
-    const startTimer = () => {
-      clearInterval(timer);
-      timer = setInterval(() => {
-        if (!ctx.settings?.rotate) return;
-        due = true;
-        if (typeof ctx.refresh === "function") ctx.refresh(); else update(ctx);
-      }, STEP_MS);
-    };
-    startTimer();
-    // A screen stepped its own views (a left/right swipe, a tap on its "+N"): the 20 s count from now.
-    root.addEventListener("ramka-view", () => startTimer());
-
-    // A manual move (a swipe up or down): to the next or previous screen of the list, the rotation's
-    // 20 s counted from now. From the overview when it is not in the list: the first or the last.
+    function refresh() {
+      if (typeof ctx.refresh === "function") ctx.refresh();
+      else update(ctx);
+    }
+    root.addEventListener("ramka-view", () => pass.move("view", 0));
     function moveScreen(delta) {
-      const steps = stepsOf(ctx);
-      const from = shown.step === TAKEOVER ? left : shown.step;
       if (shown.step === TAKEOVER) dismissed = true;
-      else if (steps.length < 2 && steps[0] === from) return;
-      const at = steps.indexOf(from);
-      const n = steps.length;
-      goto = steps[at < 0 ? (delta > 0 ? 0 : n - 1) : (at + delta + n) % n];
-      startTimer();
-      if (typeof ctx.refresh === "function") ctx.refresh(); else update(ctx);
+      pass.move("screen", delta);
+      refresh();
     }
     function stepView(dir) {
       const page = pageOf(screenOf(shown.step));
-      if ((page?.views?.(ctx) ?? 1) > 1) page.step?.(dir);
+      if (local) {
+        pass.move("view", dir);
+        refresh();
+        return;
+      }
+      if ((page?.views?.(ctx) ?? 1) < 2) return;
+      if (shown.step === "plants" && ctx.settings.rotate) {
+        pass.move("view", dir);
+        refresh();
+      } else {
+        if (step?.handle.step) step.handle.step(dir);
+        else page.step?.(dir);
+        pass.move("view", 0);
+      }
     }
-    const live = { stepView };
-    LIVE = live;
 
     root.dataset.step = "overview";
     update(ctx);
     return {
       update,
-      screen: moveScreen,
+      screen: moveScreen, step: stepView, enlarge, closePicture,
       // A hosted card on the step on show (the music's visual) gets every hass.
       onHass(h) { step?.handle.onHass?.(h); },
       // The app destroys the widgets it mounted (the layout's and a step's) before this.
       destroy() {
-        clearInterval(timer);
-        if (LIVE === live) LIVE = null;
+        batch.prepare();
+        pass.hold("dashboard", true);
+        closePicture();
+        session.refresh = null;
+        document.removeEventListener("visibilitychange", visibility);
         step?.handle.destroy?.();
         step = null;
         if (SHOWN.get(ctx.config) === shown) SHOWN.delete(ctx.config);
       },
-      get entities() { return [...sensorIds(), ...helperIds(), ...musicHelperIds(ctx.config), ...(step?.handle.entities ?? [])]; },
+      get entities() {
+        return [...sensorIds(), ...helperIds(), ...(ctx.config.calendar?.entities ?? []),
+          ...statusEntities(ctx), ctx.config.photos?.image, ctx.config.photos?.albums,
+          ctx.config.plants?.page_s, ...musicHelperIds(ctx.config), ...(step?.handle.entities ?? [])].filter(Boolean);
+      },
     };
   },
 };

@@ -107,6 +107,7 @@ export function entityIds(config) {
 function helperValues(o) {
   return {
     ui: o.ui, page: o.page, placement: o.placement, back: "60", approach: "home", rotate: o.rotate === "on" ? "on" : "off",
+    photo_mode: o.ambientC && o.ambientC !== "separate" ? "interleaved" : "separate", event_preview: o.ambientC ? "show" : "follow_rotation",
     rotation: o.list || o.rotation || "overview,climate,air,photos", hidden: "", theme: o.theme, font: o.font || "geist", look: o.look || "sharp", frontend: "ramka-ng",
   };
 }
@@ -155,6 +156,21 @@ export function statesFor(config, o) {
     } else states[id] = st("on");
   }
   if (o.notices === "hub" && o.hub === "centre") Object.assign(states, sceneWeather(o.lang));
+  if (o.ambientC) {
+    states[config.photos.albums] = st(1,{chosen:[o.ambientC === "empty" ? "Missing" : "Sea"]});
+    states[config.photos.seconds] = st(10);
+    states["sensor.dish"] = st("program_ended");
+    states["binary_sensor.duty"] = st("on");
+    const printer = config.status.items.find(t => t.printer);
+    states[printer.entity] = st("running");
+    states[printer.printer.remaining] = st(67,{unit_of_measurement:"min"});
+    states[printer.printer.progress] = st(42,{unit_of_measurement:"%"});
+    config.status.items.filter(t=>t.history).forEach((t,i) => {
+      states[t.entity] = st([83,127][i] ?? 8,{unit_of_measurement:"W"});
+    });
+    states["timer.kitchen"] = st("paused",{remaining:"0:04:12"});
+    states["calendar.family"] = st("on",{message:o.lang === "pl" ? "Kolacja z przyjaciółmi" : "Dinner with friends", start_time:iso(30),end_time:iso(90)});
+  }
   return states;
 }
 

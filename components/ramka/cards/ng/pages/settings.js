@@ -14,10 +14,15 @@ import { registerPage } from "../shell/pages.js";
 import { readDeviceScreen, writeDeviceScreen } from "../core/device-screen.js";
 
 const MAX_HIDDEN = 255;           // the `hidden` helper's input_text max
-const ROTATION_PAGES = ["overview", "climate", "air", "photos", "calendar", "plants", "plan"];
+const ROTATION_PAGES = ["overview", "climate", "air", "status", "plants", "photos", "plan", "calendar"];
 // Plants and Plan are offered only to a home that has them (its plants, the floorplan component).
-const NEEDS = { plants: "plants", plan: "floorplan" };
-const rotationPages = (ctx) => ROTATION_PAGES.filter((p) => !NEEDS[p] || !!ctx.config?.[NEEDS[p]]);
+const NEEDS = { calendar: "calendar", plants: "plants", plan: "floorplan" };
+const rotationPages = ({ config: c }) => ROTATION_PAGES.filter((p) =>
+  p === "status" ? c?.status?.items?.length || c?.mains?.power || c?.power_meters?.length
+    : !NEEDS[p] || !!c?.[NEEDS[p]]);
+export function editRotation(ids, id) {
+  return [...new Set(ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id])];
+}
 const ROTATION_S = 20;
 const HOLD_MS = 600;              // a long press, as the classic Exit button's (tap-button-card)
 const DEVICE_KEY = { light: "ng.settings.controls.device_light", cover: "ng.settings.controls.device_cover", player: "ng.settings.controls.device_player" };
@@ -46,6 +51,8 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .ckl button.on::before { content: "\\2713"; }
 .warn { margin-top: 10px; font-size: var(--t-sub); color: var(--alert); }
 .segrow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 10px; }
+.segrow.preference { align-items: center; margin-top: 12px; grid-template-columns: minmax(0,1fr) minmax(0,2fr); }
+.segrow.preference .seg { margin-top: 0; }
 .segrow .seg button { padding-left: 8px; padding-right: 8px; }
 .fontrow { display: flex; gap: 10px; margin-top: 10px; }
 .fontrow button { flex: 1; border: 2px solid transparent; background: var(--chip); border-radius: var(--r-ctl); padding: 12px 14px; cursor: pointer; text-align: left; color: var(--text); font: inherit; }
@@ -113,7 +120,13 @@ registerPage("settings", {
         return twin && DEVICE_KEY[d.kind] ? t(DEVICE_KEY[d.kind], { name }) : name;
       };
       const hasFrontend = !!ctx.config?.helpers?.frontend && ctx.settings.frontend != null;
-      const screens = rotationPages(ctx).filter((p) => rotation.includes(p)).map((p) => t(p === "overview" ? "ng.settings.turn.overview" : `ng.rail.${p}`));
+      const choice = (key, values) => {
+        const state = ctx.hass?.states?.[ctx.config?.helpers?.[key]]?.state;
+        if (!values.includes(state)) return "";
+        return `<div class="segrow preference"><span>${esc(t(`ng.settings.turn.${key}`))}</span>`
+          + seg(key, values.map(v => [v, t(`ng.settings.turn.${v}`)]), eff(key)) + "</div>";
+      };
+      const screens = rotation.filter((p) => rotationPages(ctx).includes(p)).map((p) => t(p === "overview" ? "ng.settings.turn.overview" : `ng.rail.${p}`));
 
       const cards = [
         ...(ctx.frame ? [card("controls", "Frame Pilot", t("ng.settings.frame"),
@@ -131,7 +144,9 @@ registerPage("settings", {
         card("photos", t("ng.settings.turn.title"), rotate ? t("ng.settings.turn.sub_on", { screens: screens.join(", ") }) : t("ng.settings.turn.sub_off"),
           seg("rotate", [["off", t("ng.settings.turn.off")], ["on", t("ng.settings.turn.every", { seconds: ROTATION_S })]], rotate ? "on" : "off")
           + `<div class="ckl">${rotationPages(ctx).map((p) =>
-            `<button data-rot="${p}" class="${rotation.includes(p) ? "on" : ""}">${esc(t(p === "overview" ? "ng.settings.turn.overview" : `ng.rail.${p}`))}</button>`).join("")}</div>`),
+            `<button data-rot="${p}" class="${rotation.includes(p) ? "on" : ""}">${esc(t(p === "overview" ? "ng.settings.turn.overview" : `ng.rail.${p}`))}</button>`).join("")}</div>`
+          + choice("photo_mode", ["separate", "interleaved"])
+          + choice("event_preview", ["follow_rotation", "show", "hide"])),
         card("sun", t("ng.settings.look.title"), t("ng.settings.look.sub"),
           `<div class="segrow">${seg("theme", [["dark", t("ng.settings.look.dark")], ["light", t("ng.settings.look.light")]], theme)}`
           + `${seg("look", ["sharp", "editorial", "warm"].map((v) => [v, t(`ng.settings.look.${v}`)]), look)}</div>`
@@ -211,8 +226,8 @@ registerPage("settings", {
       if (rot) {
         const id = rot.dataset.rot;
         const on = eff("rotation") ?? [];
-        const next = ROTATION_PAGES.filter((p) => (p === id ? !on.includes(id) : on.includes(p)));
-        write("rotation", next);
+        const next = editRotation(on, id);
+        if (next.join(",").length <= 255) write("rotation", next);
         warn = false;
         draw();
       }

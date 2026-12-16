@@ -91,6 +91,8 @@ ${skyCss(':host([data-sky="&"])')}
 :host([data-far]) .sk-hd, :host([data-far]) .sk-v, :host([data-far]) .sk-c, :host([data-far]) .sk-t { flex: none; }
 /* A short card (a WebView under its bars): tomorrow goes first, the value keeps its room. */
 @container sky (max-height: 160px) {
+  :host([data-far]) .sk-v + .sk-c { padding-top: 2px; }
+  :host([data-far]) .sk-v { margin-top: 4px; }
   :host([data-far]) .sk-t { display: none; }
   :host([data-far]) .sk-v { font-size: min(var(--v-sky-far), calc(100cqw / 2.4), calc(100cqh - 1.2 * var(--t-title-far) - 1.3 * var(--t-label-far) - 20px)); }
 }

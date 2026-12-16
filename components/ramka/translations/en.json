@@ -960,6 +960,9 @@
       "sub_unlocked": "{name} unlocked since {time}",
       "sub_dish_who": "The dishwasher has finished: who unloaded it?",
       "sub_dish_ready": "The dishwasher is ready at {time}",
+      "full": "Full status",
+      "unknown": "Unknown",
+      "unavailable": "Offline",
       "sub_printing": "{name} printing, {time} left",
       "sub_fine": "Everything closed, nothing running",
       "now": "now",
@@ -1232,6 +1235,13 @@
         "device_player": "{name}"
       },
       "turn": {
+        "photo_mode": "Photos",
+        "separate": "Separate show",
+        "interleaved": "Between screens",
+        "event_preview": "Next event",
+        "follow_rotation": "With calendar",
+        "show": "Show",
+        "hide": "Hide",
         "title": "Turn through screens",
         "sub_off": "Off: Ambient stays on one screen",
         "sub_on": "On: {screens} in turn",

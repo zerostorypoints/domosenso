@@ -544,6 +544,16 @@ input_select:
       - home
       - controls
       - stay
+  [%- if inputs.photo_dir | default(none) %]
+  [[ p ]]_ng_[[ ng.id ]]_photo_mode:
+    name: [[ named(' ng ' ~ ng.label ~ ' photo mode') ]]
+    options: [separate, interleaved]
+  [%- endif %]
+  [%- if calendars %]
+  [[ p ]]_ng_[[ ng.id ]]_event_preview:
+    name: [[ named(' ng ' ~ ng.label ~ ' event preview') ]]
+    options: [follow_rotation, show, hide]
+  [%- endif %]
   [[ p ]]_ng_[[ ng.id ]]_theme:
     name: [[ named(' ng ' ~ ng.label ~ ' theme') ]]
     icon: mdi:theme-light-dark

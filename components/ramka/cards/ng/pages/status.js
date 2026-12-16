@@ -21,7 +21,7 @@
 import { registerPage } from "../shell/pages.js";
 import { registerSheet } from "../shell/sheets.js";
 import { icon } from "../shell/icons.js";
-import { esc, value, onResize } from "../widgets/base.js";
+import { esc, value, onResize, shownDevices } from "../widgets/base.js";
 import { el, size, path } from "../widgets/chart.js";
 import { hourly } from "../widgets/history.js";
 import { formatDate, language } from "../../lib/i18n.js";
@@ -304,7 +304,8 @@ export function faceOf(ctx, tile, { now = nowOf(ctx), dish = null } = {}) {
 const TILE_ICON = { lights: () => icon("bulb"), power: () => icon("bolt"), cover: () => own("awning"), contact: () => own("door"),
   lock: () => own("lock"), dish: () => own("dish"), printer: () => own("printer"), state: () => own("dot") };
 
-function tileName(ctx, tile) {
+export const tileIcon = tile => TILE_ICON[tile.kind]();
+export function tileName(ctx, tile) {
   if (tile.kind === "lights") return ctx.t("ng.status.lights");
   return tile.name ?? (tile.kind === "power" ? ctx.t("ng.status.mains") : "");
 }
@@ -420,6 +421,66 @@ function drawMini(svg, rows) {
   svg.append(el("path", { d: path(vals, 0, 200, 3, 31, lo, hi === lo ? lo + 1 : hi), fill: "none", stroke: "var(--muted)", "stroke-width": 1.8, "vector-effect": "non-scaling-stroke" }));
 }
 
+// Ambient can only narrow the configured list. Missing state means no disclosure,
+// while a readable unavailable state still belongs on the Status screen.
+export function visibleStatusTiles(ctx) {
+  const visible = items => shownDevices(ctx,items).filter(i => raw(ctx,i.entity));
+  return tilesOf(ctx.config).flatMap(tile => {
+    if (tile.kind !== "lights") return visible([tile]);
+    const items = visible(tile.items);
+    return items.length ? [{ ...tile, items }] : [];
+  });
+}
+
+export function machineReading(ctx, tile) {
+  const d = tile.item?.dishwasher;
+  if (!d) return null;
+  return dishOf(ctx, d, ctx.state(d.cycles).available ? dishState(d).read : null);
+}
+
+export function quickTargets(ctx) {
+  if (!ctx.settings?.rotation?.includes("status")) return [];
+  const byKind = new Map();
+  for (const tile of visibleStatusTiles(ctx)) {
+    const { kind, entity } = tile;
+    if (!ctx.state(entity).available) continue;
+    if (kind === "dish") {
+      if (!ctx.state(tile.item.dishwasher.claimable).available || !machineReading(ctx,tile)?.needs) continue;
+    } else if (kind === "printer") {
+      const key = printerStatus(ctx.hass,tile.item).key;
+      if (!["running","pause","failed"].includes(key)) continue;
+      if (key === "failed" && byKind.get(kind)?.failed !== true) {
+        byKind.set(kind,{kind,entity,failed:true});
+        continue;
+      }
+    } else continue;
+    if (!byKind.has(kind)) byKind.set(kind,{kind,entity});
+  }
+  return [...byKind.values()].map(({kind,entity}) => ({kind,entity}));
+}
+
+export function resolveTarget(ctx, target) {
+  if (!target || !ctx.settings?.rotation?.includes("status")) return null;
+  const matches = t => t.kind === target.kind && t.entity === target.entity;
+  if (target.quick && !quickTargets(ctx).some(matches)) return null;
+  return visibleStatusTiles(ctx).find(t => matches(t) && ctx.state(t.entity).available) ?? null;
+}
+
+function openMachine(current, tile, trigger, onClose) {
+  const ctx = current();
+  if (ctx.ui !== "dashboard" || !ctx.state(tile.entity).available) return null;
+  const config = tile.item.dishwasher;
+  if (config && ctx.state(config.claimable).available && machineReading(ctx,tile).needs) {
+    return openDishwasher({
+      getHass: () => current().hass, config, lang: statusOf(ctx).lang, t: classicT(ctx), trigger, closeLabel: "close_controls",
+      load: () => loadDish(current(), config), energy: statusOf(ctx).energy, onClose,
+    });
+  }
+  selOf(ctx.config).tile = tile.id;
+  ctx.openSheet?.("status." + tile.kind);
+  return null;
+}
+
 export const STATUS = {
   available,
   title: (ctx) => ctx.t("ng.rail.status"),
@@ -435,7 +496,12 @@ export const STATUS = {
     const tiles = tilesFor(config);
     const dishTile = tiles.find((t) => t.kind === "dish");
     const dishConfig = dishTile?.item.dishwasher ?? null;
-    if (dishConfig) dishState(dishConfig).onRead = () => draw();
+    let claim = null;
+    if (dishConfig) dishState(dishConfig).onRead = fresh => {
+      draw();
+      if (fresh) claim?.update(fresh);
+      else claim?.unavailable();
+    };
     const powerIds = tiles.filter((t) => t.kind === "power").map((t) => t.entity);
     let minis = {};
 
@@ -511,13 +577,22 @@ export const STATUS = {
     const timer = setInterval(() => { draw(); fetchMinis(); }, 60000);
 
     return {
+      openTarget(target, latest) {
+        ctx = latest;
+        const tile = resolveTarget(ctx, target);
+        if (!tile || claim) return;
+        const trigger = root.querySelector(`[data-tile="${tile.id}"]`);
+        if (trigger) claim = openMachine(() => ctx, tile, trigger, () => { claim = null; });
+      },
       update(c) {
         ctx = c;
+        if (claim && (!ctx.state(dishConfig.entity).available || !ctx.state(dishConfig.claimable).available)) claim.close(false);
         draw();
         fetchMinis();
         if (dishConfig) prefetchDish(ctx, dishConfig);
       },
       destroy() {
+        claim?.close(false);
         clearInterval(timer);
         if (dishConfig) dishState(dishConfig).onRead = null;
         host.replaceChildren();
@@ -845,16 +920,7 @@ export function mountMachine(host, ctx, tile) {
   }
   button.onclick = () => {
     if (button.disabled || dialog || ctx.ui !== "dashboard") return;
-    if (config && dishOf(ctx, config, state.read).needs) {
-      dialog = openDishwasher({
-        getHass: () => ctx.hass, config, lang: statusOf(ctx).lang, t: classicT(ctx), trigger: button, closeLabel: "close_controls",
-        load: () => loadDish(ctx, config), energy: statusOf(ctx).energy,
-        onClose: () => { dialog = null; },
-      });
-      return;
-    }
-    selOf(ctx.config).tile = tile.id;
-    ctx.openSheet?.("status." + tile.kind);
+    dialog = openMachine(() => ctx, tile, button, () => { dialog = null; });
   };
   if (state) state.onRead = (fresh) => { draw(); if (fresh) dialog?.update(fresh); else dialog?.unavailable(); };
   const update = (c) => {

@@ -279,3 +279,40 @@ test("printer registry fallback subscribes to layer changes on both page and she
   assert.ok(handle.entities.includes(layer));
   assert.ok(sheet.entities.includes(layer));
 });
+
+test("failed printer wins without reordering kinds, hidden or denied targets disappear", async () => {
+  const {quickTargets, visibleStatusTiles, resolveTarget} = await import("./status.js");
+  const hass = hassOf({[DISH.entity]:st("program_ended"), [DISH.claimable]:st("on"), "sensor.second":st("failed")});
+  const items = [...BASE.status.items,{entity:"sensor.second",printer:{entity:"sensor.second"}}];
+  const make = (list, hidden=[]) => Object.assign(ctxOf(hass,{config:{status:{items:list}}}),{settings:{rotation:["status"],hidden}});
+  const targets = quickTargets(make(items));
+  assert.deepEqual(targets,[{kind:"dish",entity:DISH.entity},{kind:"printer",entity:"sensor.second"}]);
+  assert.equal(resolveTarget(make([...items].reverse()),targets[1]).entity,"sensor.second");
+  assert.equal(resolveTarget(make(items.slice(0,-1)),targets[1]),null);
+  assert.equal(resolveTarget(make(items,["sensor.second"]),targets[1]),null);
+  delete hass.states["sensor.second"];
+  assert.equal(resolveTarget(make(items),targets[1]),null);
+  assert.equal(visibleStatusTiles(make(items,["light.office"])).find(t=>t.kind==="lights").items.length,2);
+  hass.states[DISH.claimable] = st("on",{current_claimers:["Alex"]});
+  for (const key of ["finish","idle","cancelled","unknown","unavailable"]) {
+    hass.states[PRINTER.entity] = st(key);
+    assert.deepEqual(quickTargets(make(items)),[]);
+  }
+  hass.states[PRINTER.entity] = st("pause");
+  assert.equal(quickTargets(make(items))[0].entity,PRINTER.entity);
+  assert.deepEqual(quickTargets(ctxOf(hass)),[]);
+});
+
+test("opening an Ambient duty request waits for an explicit choice and closes on lost access", () => {
+  const hass = hassOf({[DISH.entity]:st("program_ended"),[DISH.claimable]:st("on")});
+  const ctx = Object.assign(ctxOf(hass),{settings:{rotation:["status"]}});
+  const {handle} = mountPage(ctx);
+  try {
+    handle.openTarget({entity:DISH.entity,kind:"dish",quick:true},ctx);
+    assert.ok(document.querySelector("[data-ramka-dishwasher]"));
+    assert.equal(hass.calls.filter(Array.isArray).length,0);
+    delete hass.states[DISH.claimable];
+    handle.update(ctx);
+    assert.equal(document.querySelector("[data-ramka-dishwasher]"),null);
+  } finally {handle.destroy();}
+});

@@ -3,6 +3,16 @@
 What a home needs to know beyond `component.yaml` and the comments in `templates/package.yaml.j2`.
 Breaking changes and the steps for an existing home: [UPGRADE.md](UPGRADE.md).
 
+## Ambient on NG screens
+
+In Settings, enable rotation on each screen and select pages in the desired order.
+For example, choose Overview, Climate, Air, Status, Plants, Photos and Plan.
+Keep the separate shared show or choose photos between screens. The latter
+draws from one selected album per pass on this screen. With enough photos,
+two follow Air and three follow Plants. Normal steps last 20 s. Each plant
+group and each picture keeps its configured time. The next event can follow
+Calendar in the list, always appear on Overview or stay hidden.
+
 ## The home's rooms (shared home inputs)
 
 With `home_inputs:` in `domosenso.yaml`, the Ramka can leave out `lights`, `climate`, `outside`,
