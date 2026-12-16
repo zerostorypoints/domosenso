@@ -17,6 +17,7 @@ from .feed import SOURCE, decode
 from .boomy import BoomyNotes
 from .energy import EnergyMeter
 from .landscape import Landscape
+from .reference import Reference
 from .room import Room
 from .room_curve import RoomCurve
 from .tempo import TempoTracker
@@ -31,13 +32,15 @@ class Analysis:
 
     def __init__(self, rhythm_board: "str | None" = None, clock=time.monotonic,
                  state_dir: "str | None" = None, room_reference: "str | None" = None,
-                 room_average: str = "mean_db", room_weights: "dict | None" = None) -> None:
+                 room_average: str = "mean_db", room_weights: "dict | None" = None,
+                 reference_device: "str | None" = None) -> None:
         self.clock = clock
+        self.reference = Reference(reference_device)        # SPEC-095: off without a device
         self.tempo = TempoTracker(rhythm_board)
         self.energy = EnergyMeter(self.tempo)
         self.boomy = BoomyNotes(self.tempo, state_dir)
         self.room_curve = RoomCurve(self.tempo, state_dir, room_reference)
-        self.landscape = Landscape(self.tempo, self.boomy.excess_db)
+        self.landscape = Landscape(self.tempo, self.boomy.excess_db, reference=self.reference)
         self.room = Room(room_average, room_weights, state_dir, on_step=self._on_room)
         self.updated_s = None
 
@@ -86,8 +89,24 @@ class Analysis:
         room_avg["age_ms"] = None if self.room.updated_s is None else round((now - self.room.updated_s) * 1000)
         contrast = {mac: self.tempo._contrast(b) for mac, b in self.tempo.boards.items()}
         room_avg["check"] = self.room.check(now, contrast)
+        r = self.reference
+        reference = {"state": r.state, "device": r.device, "rate": r.rate, "level_dbfs": r.level_dbfs(),
+                     "key": self.landscape.key_ref_now if r.state == "live" else None,
+                     "agree": self.landscape.agree()}
         return {"tempo": tempo, "energy": energy, "boomy": boomy, "room_curve": room, "landscape": landscape,
-                "room": room_avg}
+                "room": room_avg, "reference": reference}
+
+
+async def run_reference(analysis: Analysis) -> None:
+    """SPEC-095: the reference follows the loopback once a second, whether or not the relay is up."""
+    if analysis.reference.device is None:
+        return
+    while True:
+        try:
+            analysis.reference.poll()
+        except Exception:      # noqa: BLE001 - the reference must never stop the analysis
+            log.exception("reference")
+        await asyncio.sleep(1.0)
 
 
 def _ws_url(relay: str, path: str) -> str:

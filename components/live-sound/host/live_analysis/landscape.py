@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 import numpy as np
 
 from .feed import Message, bands_dbfs
-from .harmony import Harmony, chroma_chars, tracked_keys
+from .harmony import REF_KEY, Harmony, chroma_chars, tracked_keys
 
 COLUMN_S = 2.0
 RING_S = 900.0                     # 15 minutes: 450 columns
@@ -31,6 +31,7 @@ OUT_COLUMN_S = 4.0
 OUT_MAX = int(RING_S / OUT_COLUMN_S)   # 225
 ROOM_STALE_S = 1.0                 # SPEC-093: the room source counts as live this long after a step
 ROOM_SHIFT_DB = 120.0              # room dB SPL to the cells' dBFS scale (a PDM board's offset is about 123)
+AGREE_MIN_COLUMNS = 15             # SPEC-095: 30 s of 2 s columns with both keys before `agree` says anything
 TRACK_AHEAD_S = 5.0                # a track start may be a little ahead of this clock (two hosts)
 LOUDNESS_S = 3.0                   # the loudness of a column: the 3 s up to its end
 STEP_S = 3.0                       # volume steps: the windows before and after, and the merging
@@ -115,8 +116,11 @@ class Landscape:
     """Feed it the /live messages after the tempo tracker; `tick` about once a second; `volume`
     on a change of the player's volume; read `results`."""
 
-    def __init__(self, tempo, excess=None, wall=time.time) -> None:
+    def __init__(self, tempo, excess=None, wall=time.time, reference=None) -> None:
         self.tempo = tempo
+        self.reference = reference           # SPEC-095: the player's signal (reference.Reference), or None
+        self._agree: "float | None" = None
+        self.key_ref_now: "int | None" = None
         self.wall = wall
         self.harmony = Harmony(tempo, excess)
         self.columns: "deque[Column]" = deque()
@@ -213,6 +217,8 @@ class Landscape:
             return False, "start must be wall seconds within the last 15 minutes"
         if start not in self.starts:
             self.starts.append(start)
+        if self.reference is not None:
+            self.reference.track(start)
         return True, "start"
 
     # -- internals ---------------------------------------------------------------------------
@@ -272,23 +278,36 @@ class Landscape:
     def results(self, now_s: float) -> dict:
         empty = {"board": self.board, "column_s": int(OUT_COLUMN_S), "bands_hz": BANDS_HZ,
                  "until": None, "columns": 0, "cells": "", "loudness": [], "music": [], "bpm": [],
-                 "key": [], "chord": [], "chroma": "",
+                 "key": [], "chord": [], "chroma": "", "key_ref": [], "chroma_ref": "", "music_ref": [],
                  "harmony": "no_chroma" if self.harmony.no_chroma else "ok",
                  "volume_steps": [{"at": iso(s["at"]), "db": s["db"]} for s in self.steps],
                  "volume_level": self.level}
         cols = list(self.columns)
-        if not cols:
+        starts = [int(s // COLUMN_S) for s in self.starts]
+        ref = self._ref_columns(starts)                 # slot -> (chroma, key) of the player's signal
+        self._agree, self.key_ref_now = None, None
+        if not cols and not ref:
             return empty
-        keys = tracked_keys([c.chroma for c in cols], [c.slot for c in cols],
-                            starts=[int(s // COLUMN_S) for s in self.starts])
+        keys = tracked_keys([c.chroma for c in cols], [c.slot for c in cols], starts=starts) if cols else []
         by_slot = {c.slot: (c, k) for c, k in zip(cols, keys)}
-        last4 = cols[-1].slot // 2
-        first4 = max(cols[0].slot // 2, last4 - OUT_MAX + 1)
+        slots = sorted(set(by_slot) | set(ref))
+        last4 = slots[-1] // 2
+        first4 = max(slots[0] // 2, last4 - OUT_MAX + 1)
+        self._agree = self._agreement(by_slot, ref, starts)
+        if ref:
+            self.key_ref_now = ref[max(ref)][1]
         cells, chroma = bytearray(), []
         loud, music, bpm, key, chord = [], [], [], [], []
+        key_ref, chroma_ref, music_ref = [], [], []
         for s4 in range(first4, last4 + 1):
             members = [by_slot[s] for s in (2 * s4, 2 * s4 + 1) if s in by_slot]
             start, end = s4 * OUT_COLUMN_S, (s4 + 1) * OUT_COLUMN_S
+            if ref:
+                rm = [ref[s] for s in (2 * s4, 2 * s4 + 1) if s in ref]
+                key_ref.append(rm[-1][1] if rm else None)
+                chroma_ref.append(chroma_chars(np.mean([c for c, _ in rm], axis=0) if rm else None))
+                share = len(rm) / 2
+                music_ref.append(int(share) if share in (0.0, 1.0) else share)
             if not members:
                 cells += bytes(len(GROUPS))
                 chroma.append(chroma_chars(None))
@@ -316,5 +335,29 @@ class Landscape:
         empty.update({"until": iso((last4 + 1) * OUT_COLUMN_S), "columns": n,
                       "cells": base64.b64encode(bytes(cells)).decode(), "loudness": loud,
                       "music": music, "bpm": bpm, "key": key, "chord": chord,
-                      "chroma": "".join(chroma)})
+                      "chroma": "".join(chroma), "key_ref": key_ref, "chroma_ref": "".join(chroma_ref),
+                      "music_ref": music_ref})
         return empty
+
+    def agree(self) -> "float | None":
+        """SPEC-095: of the current track's 2 s columns with both keys, the share where the room's key is
+        the player's; None under 30 s of such columns (as of the last `results`)."""
+        return self._agree
+
+    def _ref_columns(self, starts: "list[int]") -> "dict[int, tuple[np.ndarray, int | None]]":
+        if self.reference is None:
+            return {}
+        live = sorted((s, c) for s, c in self.reference.columns.items() if c is not None)
+        if not live:
+            return {}
+        keys = tracked_keys([c for _, c in live], [s for s, _ in live], starts=starts, params=REF_KEY)
+        return {s: (c, k) for (s, c), k in zip(live, keys)}
+
+    @staticmethod
+    def _agreement(by_slot: dict, ref: dict, starts: "list[int]") -> "float | None":
+        since = max(starts) if starts else None
+        both = [(by_slot[s][1], ref[s][1]) for s in by_slot if s in ref and (since is None or s >= since)
+                and by_slot[s][1] is not None and ref[s][1] is not None]
+        if len(both) < AGREE_MIN_COLUMNS:
+            return None
+        return round(sum(a == b for a, b in both) / len(both), 2)

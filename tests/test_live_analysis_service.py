@@ -109,7 +109,7 @@ def slots_message(f):
 
 def test_analysis_results_include_energy():
     results = Analysis().results()
-    assert set(results) == {"tempo", "energy", "boomy", "room_curve", "landscape", "room"}
+    assert set(results) == {"tempo", "energy", "boomy", "room_curve", "landscape", "room", "reference"}
     assert results["boomy"]["state"] == "none"
     assert results["room_curve"]["state"] == "none"
     assert results["room"]["state"] == "no_offsets" and results["room"]["level_db"] is None
@@ -165,6 +165,8 @@ async def test_landscape_volume_over_http():
             assert status == 400 and body["ok"] is False, bad
         status, body = await loop.run_in_executor(None, get, "/analysis")
         assert status == 200 and body["landscape"]["volume_level"] == 0.35
+        assert body["reference"] == {"state": "off", "device": None, "rate": None, "level_dbfs": None,
+                                     "key": None, "agree": None}
         start = analysis.landscape.wall() - 5
         assert await loop.run_in_executor(None, get, f"/landscape/track?start={start}") == (200, {"ok": True, "result": "start"})
         for bad in ("?start=abc", ""):

@@ -312,3 +312,82 @@ def test_loudness_range_needs_a_minute_of_music():
     assert loudness_range(v, [1.0] * 41) == 17       # 95th minus 10th percentile of a 20 dB ramp
     assert loudness_range(v + [None] * 5, [1.0] * 41 + [0.0] * 5) == 17
     assert ls.OUT_MAX == 225
+
+
+# -- SPEC-095: the reference ------------------------------------------------------------------
+def scale_chroma(tonic, minor=False):
+    steps = (0, 2, 3, 5, 7, 8, 11) if minor else (0, 2, 4, 5, 7, 9, 11)
+    c = np.full(12, 0.02)
+    for s in steps:
+        c[(tonic + s) % 12] = 1.0
+    c[tonic % 12] += 1.0
+    return c / c.sum()
+
+
+class FakeReference:
+    def __init__(self, columns=None, state="live"):
+        self.columns, self.state, self.device, self.rate = dict(columns or {}), state, "hw:Loopback,1,0", 44100
+        self.starts = []
+
+    def track(self, start):
+        self.starts.append(start)
+
+    def music(self, slot):
+        return 1.0 if self.columns.get(slot) is not None else 0.0
+
+    def level_dbfs(self):
+        return -18.0
+
+
+def test_reference_columns_carry_key_ref_and_music_ref():
+    s0 = int(WALL0 // ls.COLUMN_S)
+    ref = FakeReference({s0 + i: scale_chroma(9) for i in range(40)})
+    land, clock, _ = make()
+    land.reference = ref
+    play(land, clock, 80.0, chroma=lambda t: triad(9, False))
+    res = land.results(0)
+    n = res["columns"]
+    assert len(res["key_ref"]) == n and len(res["music_ref"]) == n
+    assert res["key_ref"][-1] == 9 and res["music_ref"][-1] == 1
+    assert len(res["chroma_ref"]) == 12 * n
+
+
+def test_a_reference_only_column_keeps_the_room_fields_empty():
+    s0 = int(WALL0 // ls.COLUMN_S)
+    land, clock, _ = make()
+    play(land, clock, 20.0, chroma=lambda t: triad(9, False))          # the room for 20 s ...
+    land.reference = FakeReference({s0 + i: scale_chroma(9) for i in range(30)})   # ... the player for 60 s
+    clock.t = WALL0 + 60.0
+    res = land.results(0)
+    last = res["columns"] - 1
+    assert res["music_ref"][last] == 1 and res["music"][last] == 0
+    assert res["loudness"][last] is None and res["key"][last] is None and res["chord"][last] is None
+    assert base64.b64decode(res["cells"])[last * len(GROUPS):] == bytes(len(GROUPS))
+
+
+def test_no_reference_adds_nothing():
+    land, clock, _ = make()
+    play(land, clock, 20.0, chroma=lambda t: triad(9, False))
+    res = land.results(0)
+    assert res["key_ref"] == [] and res["music_ref"] == [] and res["chroma_ref"] == ""
+    assert land.agree() is None
+
+
+def test_agree_needs_30_s_and_counts_matching_columns():
+    s0 = int(WALL0 // ls.COLUMN_S)
+    land, clock, _ = make()
+    land.reference = FakeReference({s0 + i: scale_chroma(9) for i in range(60)})
+    play(land, clock, 20.0, chroma=lambda t: triad(9, False))
+    land.results(0)
+    assert land.agree() is None                                   # under 30 s with both keys
+    play(land, clock, 100.0, start=20.0, chroma=lambda t: triad(9, False))
+    land.results(0)
+    a = land.agree()
+    assert a is not None and 0.0 <= a <= 1.0
+
+
+def test_track_start_reaches_the_reference():
+    land, _, _ = make()
+    land.reference = FakeReference()
+    ok, _ = land.track(land.wall() - 2.0)
+    assert ok and land.reference.starts == [land.wall() - 2.0]

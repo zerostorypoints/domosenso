@@ -1,18 +1,19 @@
 """python3 -m live_analysis --relay http://127.0.0.1:8124 --port 8125 [--rhythm-board <mac>]
-[--state-dir <dir>] [--room-curve-reference <mac>] [--room-average mean_db|power] [--room-weights mac=w,...]"""
+[--state-dir <dir>] [--room-curve-reference <mac>] [--room-average mean_db|power] [--room-weights mac=w,...]
+[--reference-device hw:Loopback,1,0]"""
 import argparse
 import asyncio
 import logging
 import os
 import signal
 
-from .service import Analysis, run_feed, serve_results
+from .service import Analysis, run_feed, run_reference, serve_results
 
 
 async def main(args, analysis: Analysis) -> None:
     srv = await serve_results(args.host, args.port, analysis)
     logging.getLogger("live_analysis").info("/analysis on %s:%d", args.host, args.port)
-    await asyncio.gather(run_feed(args.relay, analysis), srv.serve_forever())
+    await asyncio.gather(run_feed(args.relay, analysis), run_reference(analysis), srv.serve_forever())
 
 
 def cli() -> None:
@@ -30,6 +31,8 @@ def cli() -> None:
                    help="SPEC-093: how the room source combines the boards per band")
     p.add_argument("--room-weights", default=os.environ.get("ROOM_WEIGHTS", ""),
                    help="SPEC-093: mac=weight,... (default 1 each)")
+    p.add_argument("--reference-device", default=os.environ.get("REFERENCE_DEVICE", ""),
+                   help="SPEC-095: the capture device with the player's signal (e.g. hw:Loopback,1,0); empty: none")
     args = p.parse_args()
     weights = {}
     for part in filter(None, args.room_weights.split(",")):
@@ -38,7 +41,8 @@ def cli() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     analysis = Analysis(args.rhythm_board or None, state_dir=args.state_dir or None,
                         room_reference=args.room_curve_reference or None,
-                        room_average=args.room_average, room_weights=weights)
+                        room_average=args.room_average, room_weights=weights,
+                        reference_device=args.reference_device or None)
 
     def stop(*_):
         raise SystemExit(0)
