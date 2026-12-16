@@ -108,12 +108,13 @@ Its switch is `input_boolean.<prefix>_view_boomy`; it starts off (turn it on on 
 With `room_curve_sensor` set (live-sound's `sensor.live_sound_room_curve`: two or more boards and its
 analysis service) the deck gains **Room curve** right after Boomy notes: how the bass at one board
 differs from the bass at the reference board near the speakers, note by note, learnt from the music
-over many minutes. On the left the shown board's largest deviation in large type (`+9 dB`, `−11 dB`)
-with its note and Hz small beside it, the trust bar (the share of the 39 notes with coherence γ² ≥ 0.8),
-one line naming the board and the minutes of music, the model line, and the boards as chips, the shown
-one in the orange. On the right the curves on a straight semitone axis A0-B3, −18 to +18 dB, with
-0 and ±12 dB lines and C1, C2, C3 marked: the shown board orange (full where γ² ≥ 0.8, faint from 0.3,
-a gap under 0.3), the other boards thin and grey, the model dashed. A new reading (about every 10 s)
+over many minutes. The track's title is on top and its progress at the foot, as in Rhythm. On the left
+the shown board's largest deviation in large type (`+9 dB`, `−11 dB`) with its note and Hz beside it,
+one line naming the board and the minutes of music, and the model line. On the right a straight
+semitone axis A0-B3 with C1, C2, C3 marked, its range fitted to the curves (at least ±12 dB, in 6 dB
+steps, at most ±36), with a line at 0 and every 12 dB. Each note of the shown board is an orange bar
+from 0 dB: filled where γ² ≥ 0.8, an outline from 0.3, none under 0.3. The other boards are thin grey
+lines and the model is dashed. A new reading (about every 10 s)
 eases in over 0.6 s; nothing is drawn between readings. Fixed colours, never the cover's.
 
 - **The board shown** is `room_curve_board` when set; else the board farthest from the reference on
@@ -145,11 +146,11 @@ the sensor carries `compare`, the Room curve view compares, in the same slots:
   after minus before, to the tenth (`−1.8 dB`), with "more even" or "less even" small beside it on two
   lines. Under 0.5 dB it reads "no clear change", and with too few trusted notes "not enough notes to
   compare", both in the small slot with no number;
-- the trust bar is after's; the line reads "Sofa: after vs before · 14 min"; the model's slot lists
+- without a number, the words stand large in its place; the line reads "Sofa: after vs before · 14 min"; the model's slot lists
   the shown board's clearly changed notes ("E1 −4 dB · A♯1 +2 dB", at most five) or "no note changed
   clearly";
-- the plot holds only the shown board's before (thin, grey) and after (orange, faint where untrusted),
-  named in its top right corner; no model, no other boards.
+- the plot holds only the shown board's after (its bars) and before (a light tick per note where it
+  stood), named in its top right corner; no model, no other boards.
 
 Until after has 10 minutes of music, the view says "Comparing: 3 of 10 minutes after the mark" with the
 before curve drawn alone, then "Comparing: the bass is not clear enough yet" until it is ready. End

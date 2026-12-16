@@ -4,6 +4,15 @@ Newest first.
 
 ## 0.7.0 — the track landscape, the Spectrum curve, Room curve and Boomy notes
 
+### Room curve as bars per note (SPEC-090 Amendment 3)
+
+- Room curve shows one bar per note from 0 dB: filled where the measurement is trusted, an outline
+  where it is faint. While comparing, a light tick marks where each note stood before. The plot's
+  range follows the curves, so a board far quieter than the reference is no longer cut at the floor.
+  The view's frame is Rhythm's: the track on top, the progress at the foot. Without a number, the
+  headline's words stand large in its place. The trust bar and the boards' chips are gone, because the
+  line names the board. Nothing to do.
+
 ### Boomy notes' note wheel (SPEC-088 Amendment 4)
 
 - The wheel shows the twelve notes around and the octaves as rings, so a note and its octaves share one

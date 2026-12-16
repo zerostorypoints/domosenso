@@ -940,9 +940,9 @@ const RC_BOARDS = [rcBoard(RC[1], bump(7, 9)), rcBoard(RC[2], bump(20, -8), { pe
 const rcData = (state, boards = RC_BOARDS, model = null, mac = RC[1]) => ({ roomCurve: {
   data: roomCurveData(rcSensor(state, boards)), mac: boards.length ? mac : null, model,
   names: new Map([[RC[1], "Sofa"], [RC[2], "Desk"], [RC[3], "Door"]]) } });
-const rcSkeleton = (el) => skeleton(el).replace(/SPAN\.(on)?\[\] /g, "").replace(/\[--rhythm: [^\]]*\]/g, "[]");
+const rcSkeleton = (el) => skeleton(el).replace(/\[--rhythm: [^\]]*\]/g, "[]");
 
-test("room curve: the slots stay through none, one board, listening and ready; the peak, its note and Hz, the bar, the line, the model", () => {
+test("room curve: the slots stay through none, one board, listening and ready; the peak, its note and Hz, the line, the model", () => {
   const view = new RoomCurveView(rcDeck());
   const seen = {};
   const model = bump(7, 9).map((v) => v + 1);
@@ -951,18 +951,17 @@ test("room curve: the slots stay through none, one board, listening and ready; t
     const q = (s) => view.el.querySelector(s);
     seen[name] = { skeleton: rcSkeleton(view.el), v: q(".peak .v").textContent, note: q(".peak .note").textContent, hz: q(".peak .hz").textContent,
       curves: [view.drawn.full, view.drawn.faint, view.drawn.others, view.drawn.model],
-      bar: q(".conf b").style.width, line: q(".line").textContent, model: q(".model").textContent, chips: [...view.el.querySelectorAll(".chips span")].map((c) => `${c.textContent}${c.className ? "*" : ""}`) };
+      line: q(".line").textContent, model: q(".model").textContent, noval: view.el.classList.contains("noval") };
   }
   assert.equal(new Set(Object.values(seen).map((x) => x.skeleton)).size, 1, "no slot moves");
   assert.deepEqual([seen.none.v, seen.one.v, seen.listening.v, seen.ready.v], ["", "", "", "+9 dB"], "the peak only once ready, and no dash before (it read as a stray bar)");
   assert.deepEqual([seen.ready.note, seen.ready.hz], ["E1", "41 Hz"]);
   assert.deepEqual(seen.listening.curves, [0, 0, 0, false], "while listening the plot holds only its axes");
-  assert.equal(seen.ready.bar, "79%", "31 of 39 notes at γ² ≥ 0.8");
+  assert.deepEqual([seen.listening.noval, seen.ready.noval], [true, false], "Amendment 3: noval while the number's slot is empty");
   assert.equal(seen.ready.line, "Sofa vs ee:10 · 42 min", "the reference without a name: its MAC's tail");
   assert.equal(seen.ready.model, "model: fits ±3 dB");
   assert.equal(seen.listening.model, "", "no verdict while listening");
-  assert.deepEqual(seen.ready.chips, ["Sofa*", "Desk", "Door"], "the shown board marked");
-  assert.deepEqual(seen.none.chips, []);
+  assert.equal(view.el.querySelector(".chips, .conf"), null, "Amendment 3: no chips, no trust bar");
   view.update(rcData("ready", RC_BOARDS, null, RC[2]));
   assert.equal(view.el.querySelector(".peak .v").textContent, "−11 dB", "a dip with a true minus sign");
   assert.equal(view.el.querySelector(".model").textContent, "", "no plan: no model line, its slot kept");
@@ -976,8 +975,8 @@ test("room curve: the model classes on the screen; the orange runs full and fain
   view.update(rcData("ready", RC_BOARDS, mine.map((v) => v - 8)));
   assert.equal(view.el.querySelector(".model").textContent, "model: does not fit");
   assert.equal(view.drawn.fit, "no_fit");
-  // notes 0-3 under γ² 0.3 (a gap), 4-7 faint, 8-38 full: one faint run, one full run
-  assert.deepEqual([view.drawn.full, view.drawn.faint, view.drawn.others, view.drawn.model], [1, 1, 2, true]);
+  // Amendment 3: a bar per note: 0-3 under γ² 0.3 none, 4-7 faint (outlines), 8-38 full (filled); the others as lines
+  assert.deepEqual([view.drawn.full, view.drawn.faint, view.drawn.others, view.drawn.model], [31, 4, 2, true]);
   view.update(rcData("ready", RC_BOARDS, null));
   assert.equal(view.drawn.model, false, "no plan: no dashed curve");
 });
@@ -1002,11 +1001,16 @@ test("room curve: a new reading eases in over about 0.6 s on screen, then nothin
   assert.equal(view.shown.mine[20], RC_BOARDS[0].db[20], "off screen: at once");
 });
 
-test("room curve: the 200 px number in a fixed slot, the note and Hz beside it, the curve in the 560 px slot; the reason under the bar", () => {
+test("room curve: the 176 px number left-aligned, the note and Hz beside it, the words large without it, the 760 px plot; the reason under the number", () => {
   const css = viewStyle({ height: 720, width: 1920, cover: 720, side: 96, inset: 36 });
-  assert.match(css, /\.room_curve \.peak \.v \{[^}]*width: 620px; text-align: right; font-size: 200px/);
+  assert.match(css, /\.room_curve \.head \{[^}]*left: 96px; top: 196px; width: 880px/);
+  assert.match(css, /\.room_curve \.peak \.v \{[^}]*font-size: 176px/);
   assert.match(css, /\.room_curve \.peak \.at \{[^}]*flex: none/);
-  assert.match(css, /\.room_curve \.curve \{[^}]*left: 1032px; top: 80px; width: 560px; height: 560px/);
+  assert.match(css, /\.room_curve\.noval \.peak \.at \{[^}]*margin-left: 0;[^}]*font-size: 84px/);
+  assert.match(css, /\.room_curve \.curve \{[^}]*left: 1100px; top: 48px; width: 760px; height: 624px/);
+  assert.match(css, /\.room_curve \.tline \{[^}]*left: 96px; top: 36px/);
+  assert.match(css, /\.room_curve \.tprog \{[^}]*left: 96px; top: 600px; width: 880px/);
+  assert.doesNotMatch(css, /\.room_curve \.(chips|conf)/);
   assert.match(css, /\.room_curve\.empty \.line, \.room_curve\.empty \.model \{ display: none; \}/);
   assert.ok(css.indexOf(".room_curve.empty .why") > css.indexOf(".view.empty .why"), "the view's own rule wins");
   const view = new RoomCurveView(rcDeck());
@@ -1037,8 +1041,7 @@ const cmpData = (compare, mac = RC[1]) => {
 };
 const slots = (view) => {
   const q = (s) => view.el.querySelector(s).textContent;
-  return { v: q(".peak .v"), note: q(".peak .note"), hz: q(".peak .hz"), bar: view.el.querySelector(".conf b").style.width, line: q(".line"), model: q(".model"),
-    chips: [...view.el.querySelectorAll(".chips span")].map((c) => `${c.textContent}${c.className ? "*" : ""}`),
+  return { v: q(".peak .v"), note: q(".peak .note"), hz: q(".peak .hz"), line: q(".line"), model: q(".model"), noval: view.el.classList.contains("noval"),
     curves: { full: view.drawn.full, faint: view.drawn.faint, before: view.drawn.before, others: view.drawn.others, model: view.drawn.model } };
 };
 
@@ -1061,17 +1064,16 @@ test("room curve compare: the slots stay where plain Room curve has them, throug
   assert.equal(shapes.size, 1, "no slot moves");
 });
 
-test("room curve compare, ready and more even: the spread change, its words on two lines, after's trust, the line, the changed notes", () => {
+test("room curve compare, ready and more even: the spread change, its words on two lines, the line, the changed notes", () => {
   const view = new RoomCurveView(cmpDeck());
   view.update(cmpData(cmp()));
   const s = slots(view);
   assert.ok(view.el.classList.contains("comparing"));
   assert.equal(view.drawn.headline, "more_even");
   assert.deepEqual([s.v, s.note, s.hz], ["−1.8 dB", "more", "even"], "after − before with a true minus sign, one decimal");
-  assert.equal(s.bar, "79%", "after's trust: 31 of 39 notes at γ² ≥ 0.8");
+  assert.equal(s.noval, false);
   assert.equal(s.line, "Sofa: after vs before · 14 min");
   assert.equal(s.model, "E1 −4 dB · A♯1 +2 dB", "the clear changes, note names spelled as Boomy notes spells them");
-  assert.deepEqual(s.chips, ["Sofa*", "Desk", "Door"], "the chips as in plain mode");
 });
 
 test("room curve compare: the headline classes", () => {
@@ -1083,6 +1085,7 @@ test("room curve compare: the headline classes", () => {
   assert.deepEqual(at({ spread_after: 3.7 }), ["no_change", "", "no clear", "change"], "−0.4 dB is no clear change too");
   assert.deepEqual(at({ spread_after: 3.6 }), ["more_even", "−0.5 dB", "more", "even"]);
   assert.deepEqual(at({ spread_before: null }), ["no_notes", "", "not enough", "notes to compare"]);
+  assert.ok(view.el.classList.contains("noval"), "Amendment 3: the words take the number's slot, large");
   assert.deepEqual(at({ spread_after: null }), ["no_notes", "", "not enough", "notes to compare"]);
 });
 
@@ -1099,14 +1102,14 @@ test("room curve compare: the shown board's changes, or that none changed clearl
 test("room curve compare: the plot holds before (grey) and after (orange) only: no model, no other boards", () => {
   const view = new RoomCurveView(cmpDeck());
   view.update(rcData("ready", RC_BOARDS, bump(7, 9).map((v) => v + 1)));
-  assert.deepEqual(slots(view).curves, { full: 1, faint: 1, before: 0, others: 2, model: true }, "plain: the others and the model");
+  assert.deepEqual(slots(view).curves, { full: 31, faint: 4, before: 0, others: 2, model: true }, "plain: the others and the model");
   view.update(cmpData(cmp()));
-  assert.deepEqual(slots(view).curves, { full: 1, faint: 1, before: 1, others: 0, model: false },
-    "comparing: after full and faint (a gap under γ² 0.3), before one grey run");
+  assert.deepEqual(slots(view).curves, { full: 31, faint: 4, before: 39, others: 0, model: false },
+    "comparing: after's bars full and faint (none under γ² 0.3), a before tick per note");
   assert.deepEqual(view.legend, ["after", "before"]);
   assert.equal(view.drawn.fit, null, "no model verdict while comparing");
   view.update(cmpData(cmp({ boards: [cmpBoard(RC[1], { ready: false })] })));
-  assert.deepEqual(slots(view).curves, { full: 0, faint: 0, before: 1, others: 0, model: false }, "this board's after not ready: before alone");
+  assert.deepEqual(slots(view).curves, { full: 0, faint: 0, before: 39, others: 0, model: false }, "this board's after not ready: before alone");
 });
 
 test("room curve compare: after eases in as plain mode does", () => {
@@ -1128,7 +1131,7 @@ test("room curve compare, listening: no number, no after; the before curve in gr
   const s = slots(view);
   assert.deepEqual([s.v, s.note, s.hz, s.model], ["", "", "", ""]);
   assert.equal(view.drawn.headline, null);
-  assert.deepEqual(s.curves, { full: 0, faint: 0, before: 1, others: 0, model: false }, "the after part shows no measurement (SPEC-090's rule)");
+  assert.deepEqual(s.curves, { full: 0, faint: 0, before: 39, others: 0, model: false }, "the after part shows no measurement (SPEC-090's rule)");
   assert.deepEqual(view.legend, ["", "before"], "only the curve drawn is named");
   view.empty("Comparing: 3 of 10 minutes after the mark");
   assert.equal(view.el.querySelector(".head .why").textContent, "Comparing: 3 of 10 minutes after the mark");
@@ -1147,6 +1150,21 @@ test("room curve compare: without compare the view is plain Room curve again", (
   assert.deepEqual(slots(view), plain);
   assert.equal(view.legend, null);
   assert.equal(view.drawn.headline, null);
+});
+
+test("room curve, Amendment 3: the track on top and its progress at the foot, no SPEC-092 footer; the range fits the curves", () => {
+  const view = new RoomCurveView(rcDeck());
+  assert.equal(view.el.querySelector(".tfoot"), null);
+  assert.ok(view.el.querySelector(".tline.live .tt") && view.el.querySelector(".tprog.live .tbar"));
+  const now = Date.parse("2026-12-16T20:00:00Z");
+  view.footer({ state: "playing", attributes: { media_title: "Low Tide Signals", media_artist: "Harbour Lights", media_duration: 245,
+    media_position: 171, media_position_updated_at: new Date(now).toISOString() } }, now);
+  assert.equal(view.el.querySelector(".tline .tt").textContent, "Low Tide Signals");
+  view.update(rcData("ready", RC_BOARDS));
+  assert.deepEqual(view.drawn.range, [-12, 12], "the fixture's curves fit in ±12");
+  const deep = RC_BOARDS.map((b, k) => (k ? b : { ...b, db: b.db.map((v, i) => (i === 30 ? -19.4 : v)) }));
+  view.update(rcData("ready", deep));
+  assert.deepEqual(view.drawn.range, [-24, 12], "a note at −19 dB widens the floor to −24, so it is not cut");
 });
 
 // ---- SPEC-092: the track footer, the Track landscape and the Evening's fingerprints ------------------

@@ -14,7 +14,8 @@
 
 export const NOTE_LO = 21;              // A0
 export const NOTES = 39;                // A0 … B3
-export const RANGE_DB = 18;             // the axis: −18 … +18 dB
+export const RANGE_DB = 18;             // the axis by default: −18 … +18 dB
+export const MAX_RANGE_DB = 36;         // Amendment 3: the fitted axis reaches at most ±36 dB
 export const TRUST = 0.8;               // γ² from here: trusted, drawn full
 export const FAINT = 0.3;               // γ² from here to TRUST: drawn faint; under it, a gap
 export const FITS_DB = 3;               // the model's RMS difference: fits within 3 dB …
@@ -124,15 +125,51 @@ export function noteWeight(db, coherence) {
 
 /**
  * The axis in a box of `width` × `height` (the plot, without its labels): x per note (A0 left, B3
- * right, one step per semitone), y per dB (+18 top, −18 bottom), clamped to the axis.
+ * right, one step per semitone), y per dB (`range.hi` top, `range.lo` bottom; ±18 by default),
+ * clamped to the axis. A line at 0 and at every 12 dB inside the range.
  */
-export function axis(width, height) {
+export function axis(width, height, range = { lo: -RANGE_DB, hi: RANGE_DB }) {
+  const { lo, hi } = range;
   const x = (i) => (i / (NOTES - 1)) * width;
-  const y = (db) => ((RANGE_DB - Math.max(-RANGE_DB, Math.min(RANGE_DB, db))) / (2 * RANGE_DB)) * height;
-  const grid = [12, 0, -12].map((db) => ({ db, y: y(db) }));
+  const y = (db) => ((hi - Math.max(lo, Math.min(hi, db))) / (hi - lo)) * height;
+  const grid = [];
+  for (let db = Math.floor(hi / 12) * 12; db >= lo; db -= 12) grid.push({ db, y: y(db) });
   // C1, C2, C3: MIDI 24, 36, 48
   const marks = [24, 36, 48].map((midi) => ({ name: `C${midi / 12 - 1}`, x: x(midi - NOTE_LO) }));
-  return { x, y, grid, marks };
+  return { x, y, grid, marks, lo, hi };
+}
+
+/**
+ * SPEC-090 Amendment 3: the plot's range, fitted to what it draws. Every note drawn (γ² ≥ 0.3; with
+ * coherence null every known note) widens it, in 6 dB steps, from ±12 up to ±36: a board far quieter
+ * than the reference stays on the plot instead of lying on its floor.
+ * @param {{db: (number|null)[], coherence: (number|null)[] | null}[]} curves
+ */
+export function dbRange(curves) {
+  let lo = -12, hi = 12;
+  for (const c of curves) {
+    if (!c?.db) continue;
+    c.db.forEach((v, i) => {
+      if (v === null || v === undefined || !Number.isFinite(v)) return;
+      if (c.coherence && !noteWeight(v, c.coherence[i])) return;
+      lo = Math.min(lo, v); hi = Math.max(hi, v);
+    });
+  }
+  return { lo: Math.max(-MAX_RANGE_DB, Math.floor(lo / 6) * 6), hi: Math.min(MAX_RANGE_DB, Math.ceil(hi / 6) * 6) };
+}
+
+/**
+ * SPEC-090 Amendment 3: a curve as one bar per note, from 0 dB to its level: "full" (γ² ≥ 0.8, drawn
+ * filled) or "faint" (0.3 … 0.8, drawn as an outline); a note under γ² 0.3 or without a reading has none.
+ * @returns {{i: number, weight: "full" | "faint", x: number, y0: number, y: number}[]}
+ */
+export function noteBars(db, coherence, ax) {
+  const bars = [];
+  for (let i = 0; i < NOTES; i++) {
+    const weight = noteWeight(db?.[i], coherence?.[i]);
+    if (weight) bars.push({ i, weight, x: ax.x(i), y0: ax.y(0), y: ax.y(db[i]) });
+  }
+  return bars;
 }
 
 /**

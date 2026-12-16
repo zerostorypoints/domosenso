@@ -1430,8 +1430,6 @@ test("room curve: chosen and ready it shows the board that differs most, named b
   assert.ok(!q(el, ".room_curve").classList.contains("empty"));
   assert.equal(q(el, ".room_curve .peak .v").textContent, "−14 dB");
   assert.equal(q(el, ".room_curve .line").textContent, "Desk vs Shelf · 42 min", "the reference named too (SPEC-090 Amendment 2)");
-  assert.deepEqual([...el.shadowRoot.querySelectorAll(".room_curve .chips span")].map((c) => c.textContent), ["Sofa", "Desk", "Door"]);
-  assert.equal(q(el, ".room_curve .chips span.on").textContent, "Desk");
   assert.equal(q(el, ".room_curve .model").textContent, "", "no floor plan: no model line");
   el.remove();
   el = await rcDeck({ "sensor.rc": RC_STATE() }, { room_curve_board: "AA:BB:CC:DD:EE:11" });
@@ -1447,12 +1445,12 @@ test("room curve: the floor plan's places pick the farthest board once; its mode
     modelTransfer: (ref, mac, notes) => { asked.push([ref, mac, notes.length]); return rcBump(30, 4).map((v) => v + 1); },
   };
   el.again();
-  assert.equal(q(el, ".room_curve .chips span.on").textContent, "Door", "the farthest from the reference");
+  assert.match(q(el, ".room_curve .line").textContent, /^Door vs /, "the farthest from the reference");
   assert.deepEqual(asked[0], [RCM[0], RCM[3], 39]);
   assert.equal(q(el, ".room_curve .model").textContent, "model: fits ±3 dB");
   el._plan.boardPositions = () => new Map([[RCM[0], { x: 0, y: 0 }], [RCM[1], { x: 9, y: 9 }], [RCM[3], { x: 5, y: 4 }]]);
   el.again();
-  assert.equal(q(el, ".room_curve .chips span.on").textContent, "Door", "fixed: it does not move to another board");
+  assert.match(q(el, ".room_curve .line").textContent, /^Door vs /, "fixed: it does not move to another board");
   el.remove();
 });
 

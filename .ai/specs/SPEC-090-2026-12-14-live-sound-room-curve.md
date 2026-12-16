@@ -266,3 +266,35 @@ The line names the reference board instead of "the speakers": "front left vs beh
 The reference is a board near the speakers, not the speakers, and the owner read "vs the speakers" as
 a comparison with the signal. Without a name for the reference, the line shows its MAC's last five
 characters.
+
+### Amendment 3 (2026-12-16, the owner: "Room curve looks strange", variant B)
+
+The owner saw the view during a comparison and found it strange. There were three causes:
+- without a number (no clear change, or too few notes), the headline's words stood where the
+  right-aligned number ends, in the middle of the screen;
+- most of the curve is faint (γ² 0.3-0.8), and the faint orange at 30 % read as brown on black;
+- a board 15-20 dB below the reference lay on the plot's floor, cut at −18 dB.
+
+The owner chose bars over lines (variant B, of two sketched on the owner's own curves):
+
+![Room curve as bars per note, comparing](SPEC-090-assets/a3-room-curve-bars.png)
+
+- **Bars:** one bar per note from 0 dB to the board's level. The bar is filled where γ² ≥ 0.8 and an
+  outline where it is 0.3-0.8; a note under 0.3 has no bar. Both are full orange, so the trust shows
+  in the bar's form, not in a dimmer colour.
+- **Comparing (SPEC-091):** after is the bars, and before is a light tick per note at the level it
+  had. A note that moved shows as a bar ending away from its tick. The key above the plot shows a bar
+  for "after" and a tick for "before".
+- **Plain:** the other boards stay thin grey lines behind the bars, and the model stays a dashed line
+  over them.
+- **The range fits the curves:** it is at least ±12 dB and widens in 6 dB steps to every drawn note,
+  up to ±36. It is computed from each new reading (not from the eased curves), so it changes once per
+  reading. Lines are drawn at 0 and at every 12 dB.
+- **The frame is Rhythm's and Boomy notes'** (SPEC-085 A2, SPEC-088 A4):
+  - the track's title and artist on top;
+  - the progress at the foot (x 96, y 600, 880 px wide);
+  - the plot at x 1100-1860, y 48-672.
+- **The headline:** the number is left-aligned in 176 px, with its note and Hz (or its two words)
+  beside it in 52 px. Without a number the words take its slot at 84 px.
+- **Removed:** the trust bar (the bars show the trust) and the boards' chips (the line names the
+  board shown). Neither could be touched, and both were extra texts.

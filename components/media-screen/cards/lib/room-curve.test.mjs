@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { roomCurveData, pickBoard, trustShare, noteWeight, axis, curveRuns, modelFit, easeCurve, boardNames, notesHz, NOTES } from "./room-curve.js";
+import { roomCurveData, pickBoard, trustShare, noteWeight, axis, curveRuns, modelFit, easeCurve, boardNames, notesHz, NOTES, dbRange, noteBars } from "./room-curve.js";
 
 // Fictional boards: the reference near the speakers, three others.
 const REF = "aa:bb:cc:dd:ee:10";
@@ -59,6 +59,34 @@ test("axis: A0 left, B3 right, one step per semitone; +18 top, −18 bottom, cla
   assert.deepEqual(ax.grid.map((g) => [g.db, g.y]), [[12, 60], [0, 180], [-12, 300]]);
   assert.deepEqual(ax.marks.map((m) => m.name), ["C1", "C2", "C3"]);
   assert.deepEqual(ax.marks.map((m) => m.x), [3, 15, 27].map((i) => (i / 38) * 380));
+});
+
+test("axis, Amendment 3: a fitted range; a line at 0 and every 12 dB inside it", () => {
+  const ax = axis(380, 360, { lo: -24, hi: 12 });
+  assert.deepEqual([ax.y(12), ax.y(0), ax.y(-24), ax.y(-30)], [0, 120, 360, 360]);
+  assert.deepEqual(ax.grid.map((g) => g.db), [12, 0, -12, -24]);
+  assert.deepEqual([ax.lo, ax.hi], [-24, 12]);
+});
+
+test("dbRange: ±12 at least, widened in 6 dB steps by every drawn note, at most ±36; gaps and unknown notes do not count", () => {
+  const one = (db, coherence = flat(0.9)) => dbRange([{ db, coherence }]);
+  assert.deepEqual(one(flat(0)), { lo: -12, hi: 12 });
+  assert.deepEqual(one(flat(0).map((v, i) => (i === 3 ? -19.4 : i === 9 ? 13 : v))), { lo: -24, hi: 18 });
+  assert.deepEqual(one(flat(0).map((v, i) => (i === 3 ? -19.4 : v)), flat(0.9).map((v, i) => (i === 3 ? 0.2 : v))), { lo: -12, hi: 12 }, "a gap (γ² < 0.3) is not drawn");
+  assert.deepEqual(one(flat(0).map((v, i) => (i === 3 ? -19.4 : v)), flat(0.9).map((v, i) => (i === 3 ? 0.5 : v))), { lo: -24, hi: 12 }, "a faint note is drawn");
+  assert.deepEqual(one(flat(-50)), { lo: -36, hi: 12 });
+  assert.deepEqual(dbRange([{ db: flat(0).map((v, i) => (i === 0 ? 20 : v)), coherence: null }, null, { db: null }]), { lo: -12, hi: 24 }, "the model: every known note");
+});
+
+test("noteBars: a bar per drawn note from 0 dB, full or faint, none for a gap", () => {
+  const ax = axis(380, 360);
+  const db = flat(0).map((_, i) => i - 19);
+  const coh = flat(0.9).map((v, i) => (i < 2 ? 0.1 : i < 5 ? 0.5 : v));
+  const bars = noteBars(db, coh, ax);
+  assert.equal(bars.length, 37);
+  assert.deepEqual(bars.slice(0, 4).map((b) => [b.i, b.weight]), [[2, "faint"], [3, "faint"], [4, "faint"], [5, "full"]]);
+  assert.deepEqual([bars[0].x, bars[0].y0, bars[0].y], [ax.x(2), ax.y(0), ax.y(-17)]);
+  assert.deepEqual(noteBars(null, null, ax), []);
 });
 
 test("curveRuns: the shown board's drawing data: full runs, faint runs, gaps; the model all full", () => {
