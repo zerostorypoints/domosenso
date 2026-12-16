@@ -2,7 +2,7 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## Unreleased · Ambient preferences (SPEC-091)
+## 0.47.0 · Ambient preferences (SPEC-091)
 
 No input changes. Existing screens keep their list and rotation switch.
 NG adds optional per-screen photo mode and event preview selectors when their
