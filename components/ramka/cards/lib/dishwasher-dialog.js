@@ -387,7 +387,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     if (!selected) {
       const { older } = pendingDishwasherCycles(getHass(), config, snapshot.cycles);
       if (older.length) panel.append(element("h3", label("needs_history")), historyList(older));
-      else panel.append(element("p", label("no_cycles")));
+      else panel.append(element("p", label(snapshot.cycles.length ? "changed" : "no_cycles")));
       return;
     }
     const eligible = dishwasherPeople(getHass(), snapshot.entry);
@@ -721,7 +721,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
   function showFirst() {
     const pending = pendingDishwasherCycles(getHass(), config, snapshot.cycles);
     const gate = getHass().states[config.claimable];
-    if (gate?.state === "on" && gate.attributes?.current_claimers?.length) {
+    if (!pending.older.length && gate?.state === "on" && gate.attributes?.current_claimers?.length) {
       const live = resolveDishwasherCycle(getHass(), config, snapshot.cycles,
         { finished_timestamp: gate.attributes.claim_open_since });
       return show(live?.cycle_id ? live : null, false);

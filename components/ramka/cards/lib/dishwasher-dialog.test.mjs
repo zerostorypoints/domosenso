@@ -344,3 +344,27 @@ test("a live participant takes priority over a different run at the same time", 
   tabs[0].click();
   assert.ok(root.querySelector("[data-action=cancel_claim]"));
 });
+
+test("a pending share does not displace the advertised older assignment on entry", async t => {
+  const {root, gate, handle, load, target, sync, old} = await duty(t);
+  target.claimers = ["person.lee"];
+  sync();
+  Object.assign(old[0], {status:"unclaimed", claimed_at:null, claimers:[]});
+  handle.update({...await load(),cycles:[]});
+  handle.update(await load());
+  assert.ok(root.querySelector(".choices"));
+  assert.equal(root.querySelector("[data-action=cancel_claim]"), null);
+});
+
+test("a tied open cycle without an ID directs the user to history", async t => {
+  const {root, gate, handle, load, target, sync} = await duty(t);
+  target.claimers = ["person.lee"];
+  sync();
+  delete gate.attributes.cycle_id;
+  const fresh = await load();
+  fresh.cycles.unshift({...fresh.cycles[0],cycle_id:"other"});
+  handle.update({...fresh,cycles:[]});
+  handle.update(fresh);
+  assert.match(root.querySelector("main").textContent, /changed/);
+  assert.equal(root.querySelector("[data-action]"), null);
+});
