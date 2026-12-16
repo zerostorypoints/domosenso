@@ -11,7 +11,7 @@ import NOTICES_EN from "./testing/fixture-notices.en.json" with { type: "json" }
 import LEGACY_SNAPSHOT from "./testing/legacy-attention.snapshot.json" with { type: "json" };
 
 // The pages the app registers on import (Ambient, Home, Controls, Settings), kept before the tests clear the registry for their stubs.
-const REAL = { ambient: pageOf("ambient"), home: pageOf("home"), settings: pageOf("settings") };
+const REAL = { air: pageOf("air"), ambient: pageOf("ambient"), home: pageOf("home"), settings: pageOf("settings") };
 
 // A screen's helpers, the attention sensor and the weather, as Task 6 renders the card config.
 const helpers = { ui: "input_select.r_ui", page: "input_text.r_page", placement: "input_select.r_pl",
@@ -805,4 +805,16 @@ test("air choices survive Ambient only within the selecting app and connection",
   assert.equal(appOf(hass)._ctxNow.airSelection.station, undefined);
   app.hass = { ...hass, connection: {} };
   assert.equal(app._ctxNow.airSelection.station, undefined);
+});
+
+test("a corrected unit restores the same air source without a reload", () => {
+  clearPages(); registerPage("air", REAL.air);
+  const cfg = {...CONFIG,air:{rooms:[{room:"office",label:"Office",tiles:[{name:"CO₂",entity:"sensor.office_co2"}]}]}};
+  const hass=hassOf({ui:"dashboard",page:"air",over:{"sensor.office_co2":st("800",{unit_of_measurement:"ppb"})}});
+  const app=appOf(hass,cfg);
+  const visible=()=>app.shadowRoot.querySelector(".air-rooms")?.shadowRoot.querySelector(".aroom")?.hidden===false;
+  assert.equal(visible(),false);
+  app.hass={...hass,states:{...hass.states,"sensor.office_co2":st("800",{unit_of_measurement:"ppm"})}};
+  assert.equal(visible(),true);
+  app.remove();
 });

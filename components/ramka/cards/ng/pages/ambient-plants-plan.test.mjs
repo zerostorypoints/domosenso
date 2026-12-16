@@ -276,3 +276,11 @@ test("plan needs no CO₂ limits for a particulate-only profile", async () => {
   assert.doesNotThrow(()=>todoOf(ctx));
   assert.doesNotThrow(()=>roomStates(ctx,["office"]));
 });
+
+test("a layout suffix cannot turn the next climate room into a station placement", () => {
+  const ctx = planCtx({"sensor.office_co2":st("1300")});
+  ctx.config.rooms = [{id:"office_2",name:"Bedroom",temperature:"sensor.bed",co2:"sensor.office_co2"}];
+  ctx.config.air = {rooms:[{room:"office",tiles:[{name:"CO₂",entity:"sensor.office_co2"}]}]};
+  assert.ok(!todoOf(ctx).some(item=>item.kind==="high"));
+  assert.equal(ctx.allowAttention({key:"air_office_2",vars:{room:"Bedroom",value:1300}}),false);
+});

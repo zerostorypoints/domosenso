@@ -37,6 +37,7 @@ const deviceClasses = { carbon_dioxide: "co2", pm25: "pm2_5", nitrogen_oxide: "n
 
 // Retain only known identifiers within the current screen session. A detected
 // replacement has no trustworthy history before its first observation.
+const classMetric = cls => cls ? deviceClasses[cls] ?? "other" : undefined;
 const observations = new WeakMap();
 export function airMetadata(config, hass, screen, now = Date.now()) {
   if (screen && !observations.has(screen)) observations.set(screen, new Map());
@@ -53,7 +54,7 @@ export function airMetadata(config, hass, screen, now = Date.now()) {
     observed?.set(entity, { ...prev, ...Object.fromEntries(Object.entries(identity).filter(([,v]) => v)), fromMs });
     metadata[entity] = { fromMs, lostDevice: !!prev?.device && !identity.device, deviceId: e?.device_id, registryId: e?.id, entityArea: e?.area_id,
       deviceArea: hass?.devices?.[e?.device_id]?.area_id, unit: attrs?.unit_of_measurement,
-      metric: deviceClasses[attrs?.device_class] };
+      metric: classMetric(attrs?.device_class) };
   }
   for (const r of config?.rooms ?? []) read(r.co2);
   for (const g of config?.air?.rooms ?? []) {
@@ -92,10 +93,10 @@ export function airSources(config = {}, metadata = {}) {
     }
     const devices = new Set(channels.map(c => metadata[c.entity]?.deviceId).filter(Boolean));
     // With partial registry evidence an unverified reading cannot inherit a producer's score.
+    const isolate = devices.size > 0 || channels.some(c => metadata[c.entity]?.lostDevice);
     const parts = new Map();
     for (const c of channels) {
       const device = metadata[c.entity]?.deviceId;
-      const isolate = devices.size || metadata[c.entity]?.lostDevice;
       const part = JSON.stringify([c.room, c.misplaced, device || (isolate ? c.entity : null)]);
       if (!parts.has(part)) parts.set(part, []);
       parts.get(part).push(c);
@@ -214,7 +215,7 @@ export function shown(ctx, r) {
     if (!Number.isFinite(age) || age < 0 || age > 15 * 60000) return false;
   }
   const attrs = states[r.entity]?.attributes;
-  const metric = deviceClasses[attrs?.device_class];
+  const metric = classMetric(attrs?.device_class);
   return !!states[r.entity] && !attrs?.restored && (!metric || metric === r.kind)
     && (!attrs?.unit_of_measurement || VALID_UNITS[r.kind].includes(attrs.unit_of_measurement));
 }
@@ -334,9 +335,10 @@ export const clearAirSeries = () => { sessions = new WeakMap(); };
 const scopes = new WeakMap();
 let generation = 0;
 export function airScope(ctx, src) {
-  const channels = src.stations.flatMap(s => s.channels).filter(c => shown(ctx, c));
+  const configured = src.stations.flatMap(s => s.channels);
+  const channels = configured.filter(c => shown(ctx, c));
   const eventIds = entitiesOf(src).filter(id => ctx.hass?.states?.[id]);
-  const lost = channels.filter(c => ["unavailable","unknown"].includes(ctx.hass?.states?.[c.entity]?.state)).map(c => c.entity);
+  const lost = configured.filter(c => ["unavailable","unknown"].includes(ctx.hass?.states?.[c.entity]?.state)).map(c => c.entity);
   const binding = JSON.stringify([channels.map(c => [c.entity, c.binding]), eventIds, lost]);
   const session = sessionOf(ctx.hass), user = ctx.hass?.user?.id;
   const owner = ctx.airSelection ?? src;
@@ -348,7 +350,7 @@ export function airScope(ctx, src) {
   const now = ctx.now?.().getTime() ?? Date.now();
   const same = prev?.session === session && prev?.user === user;
   const gaps = {};
-  for (const c of channels) {
+  for (const c of configured) {
     const id = c.entity;
     const times = same ? (prev.scope.gaps[id] ?? []).filter(t => t >= now - 24 * HOUR) : [];
     if (lost.includes(id) && !(same && prev.lost.includes(id))) times.push(now);
@@ -423,16 +425,22 @@ export function overviewAir(ctx, rooms) {
     // Generated layout keys can have positional suffixes. A declared room
     // verifies the source independently. A label cannot override HA placement.
     return matches.length === 1 && !c.misplaced && shown(context, c)
-      && !!(c.declaredRoom || !c.room || c.room === room.id);
+      && (!c.room || c.room === room.id || (!!c.declaredRoom && !room.temperature && !room.humidity));
   }
   function placed(context, room) {
-    return visible(context, room) && current(context).readings.co2.some(c => c.entity === room.co2 && c.room);
+    return visible(context, room) && current(context).readings.co2.some(c => c.entity === room.co2 && c.room && c.room === room.id);
   }
   function onPlan(context, area, id) {
     const channels = current(context).readings.co2;
     if (!channels.length) return shown(context, {entity:id, kind:"co2"});
     return channels.some(c => c.entity === id && c.room === area && !c.misplaced && shown(context,c));
   }
+  function allowsFact(context, id, area) {
+    const matches = current(context).readings.co2.filter(c => c.entity === id);
+    const [c] = matches;
+    return matches.length === 1 && !!c.room && (!area || area === c.room) &&
+      !c.misplaced && shown(context, c) && context.state(id).available;
+  }
   const switches = current(ctx).stations.flatMap(s => s.channels).map(c => c.show).filter(Boolean);
-  return { visible, placed, onPlan, switches:[...new Set(switches)], scope:context => airScope(context, current(context)) };
+  return { visible, placed, onPlan, allowsFact, switches:[...new Set(switches)], scope:context => airScope(context, current(context)) };
 }

@@ -21,6 +21,10 @@ const CSS = `
 .air { display: grid; grid-template-columns: minmax(0, 1fr) 296px; gap: var(--gap); height: 100%; min-height: 0; }
 .air-col { display: grid; grid-template-rows: 176px minmax(0, 1fr); gap: var(--gap); min-width: 0; min-height: 0; }
 .air-col > *, .air > * { min-width: 0; min-height: 0; }
+.stage:has(.air[data-orient="portrait"]) .tl { flex-direction: column; gap: 2px; }
+.stage:has(.air[data-orient="portrait"]) .tl > * { max-width: 100%; }
+.stage:has(.air[data-orient="portrait"]) .tl h1 { font-size: var(--t-body); }
+.stage:has(.air[data-orient="portrait"]) .tl p { font-size: var(--t-ctl); }
 .air[data-orient="portrait"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
 .air[data-orient="portrait"] .air-col { grid-template-rows: 176px minmax(0, 1fr); }
 .air[data-orient="portrait"] > .air-rooms { min-height: auto; max-height: 46vh; }

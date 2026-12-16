@@ -265,6 +265,7 @@ function hubParts(ctx) {
   const notices = Array.isArray(s.attributes.notices) ? s.attributes.notices : [];
   for (const n of notices) {
     if (!n || typeof n !== "object" || typeof n.id !== "string") continue;
+    if (ctx.allowNotice?.(n) === false) continue;
     const item = itemOf(strings, n);
     const attention = ATTENTION[n.hub?.attention ?? n.attention] ?? ATTENTION.glance;
     if (n.hub?.hidden === true) parts.hidden.push(item);

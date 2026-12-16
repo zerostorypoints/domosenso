@@ -18,7 +18,7 @@ test("a reading tile keeps its label whole: rows label, value, word, then the sp
   mount(host, ctx, { src, room: () => "living", kind: () => "co2" });
   const css = cssOf(host.shadowRoot);
   assert.match(css, /\.rd \{[^}]*display: grid;[^}]*grid-template-rows: auto auto auto minmax\(0, 1fr\);[^}]*align-content: start;/);
-  assert.match(css, /\.rd \.k \{[^}]*line-height: 1\.3;[^}]*text-overflow: ellipsis;/);
+  assert.match(css, /\.rd \.k \{[^}]*line-height: 1\.3;[^}]*white-space: normal;[^}]*max-height: 2\.6em;/);
   assert.match(css, /\.rd svg \{[^}]*align-self: end;[^}]*max-height: 30px;/);
   assert.doesNotMatch(css, /\.rd \{[^}]*flex-direction/);
   const labels = [...host.shadowRoot.querySelectorAll(".rd .k")].map((k) => k.textContent);

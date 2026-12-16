@@ -20,7 +20,8 @@ const CSS = `
   border: 2px solid transparent; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card);
   color: var(--text); font: inherit; cursor: pointer; overflow: hidden; -webkit-tap-highlight-color: transparent; }
 .rd[aria-pressed="true"] { border-color: var(--text); }
-.rd .k { font-size: var(--t-ctl); line-height: 1.3; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.rd .k { font-size: var(--t-ctl); line-height: 1.3; color: var(--muted); white-space: normal; text-wrap: balance; overflow-wrap: anywhere; overflow: hidden; max-width: 100%; max-height: 2.6em; }
+.reads:has(.rd .k[data-source]) .k { min-height: 2.6em; }
 .rd .v { font-size: var(--v-s); line-height: 1.15; font-weight: 300; letter-spacing: -0.03em; margin-top: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rd .v small { font-size: var(--t-ctl); color: var(--muted); margin-left: 4px; letter-spacing: 0; }
 .rd .w { font-size: var(--t-sub); line-height: 1.3; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
@@ -80,6 +81,7 @@ export function mount(host, ctx, opts = {}) {
       b.setAttribute("aria-pressed", String(t.kind === kind));
       b.classList.toggle("high", t.level === "high");
       b.querySelector(".k").textContent = nameOf(ctx, t);
+      b.querySelector(".k").toggleAttribute("data-source", !!t.named);
       b.querySelector(".n").textContent = value(t.value, t.digits);
       b.querySelector("small").textContent = t.unit;
       b.querySelector(".w").textContent = wordOf(ctx, t);

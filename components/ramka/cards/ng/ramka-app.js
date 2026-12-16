@@ -113,6 +113,8 @@ class RamkaApp extends HTMLElement {
     this._teardown();
     if (!this._airSelection || this._config?.prefix !== config.prefix || this._config?.screen?.id !== config.screen?.id) this._airSelection = {};
     this._config = config;
+    this._airIds = [...(config.rooms ?? []).map(r => r.co2),
+      ...(config.air?.rooms ?? []).flatMap(r => [r.score?.entity, ...(r.tiles ?? []).map(t => t.entity)])].filter(Boolean);
     this._deviceChecked = false;
     this._frontendSeen = undefined;
     this._store = createStore(config);
@@ -124,14 +126,19 @@ class RamkaApp extends HTMLElement {
     const prev = this._hass;
     const sessionChanged = prev?.connection !== hass?.connection || prev?.user?.id !== hass?.user?.id;
     if (sessionChanged) this._airSelection = {};
-    if (sessionChanged || prev?.entities !== hass?.entities || prev?.devices !== hass?.devices) {
+    const metadataChanged = this._airIds?.some(id => {
+      const a = prev?.states?.[id]?.attributes, b = hass?.states?.[id]?.attributes;
+      return a?.unit_of_measurement !== b?.unit_of_measurement || a?.device_class !== b?.device_class;
+    });
+    const refreshAir = sessionChanged || metadataChanged || prev?.entities !== hass?.entities || prev?.devices !== hass?.devices;
+    if (refreshAir) {
       if (["air","ambient","home"].includes(this._shown.page)) this._shown.page = null;
     }
     this._hass = hass;
     if (this._maybeLeave(hass)) return;
     this._maybeOpenDeviceScreen();
     this._maybeLoadNotices(hass);
-    this._render(prev);
+    this._render(prev, { force: !!refreshAir });
   }
 
   // The notices strings of the card's language, again whenever the hub's kinds_index changes; drawn

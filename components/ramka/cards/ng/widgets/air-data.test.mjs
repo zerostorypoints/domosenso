@@ -307,3 +307,30 @@ test("an observed gap breaks the hourly run even before Recorder catches up", as
   const rows = await hourly(hass,["sensor.c"],now+60000,{starts:{},gaps:{"sensor.c":[now]}});
   assert.deepEqual(rows["sensor.c"],[]);
 });
+
+test("PM and score with no registry identity stay separate after the sole device vanishes", () => {
+  const config = {air:{rooms:[{...multi[1],station:null}]}};
+  const screen={}, hass={entities:{"sensor.c":{device_id:"one"}}};
+  const read = () => airSources(config,air.airMetadata(config,hass,screen));
+  assert.equal(read().stations.length,3);
+  hass.entities={};
+  assert.equal(read().stations.length,3);
+});
+
+test("a prolonged outage keeps its original gap even after freshness expires", () => {
+  const src = airSources({rooms:[{id:"office",co2:"sensor.c"}]});
+  let now = 10000000;
+  const state = {state:"unavailable",last_updated:new Date(now).toISOString()};
+  const ctx = {hass:{states:{"sensor.c":state}},now:()=>new Date(now)};
+  const gap = air.airScope(ctx,src).gaps["sensor.c"];
+  now += 16*60000;
+  air.airScope(ctx,src);
+  state.state="1300";
+  state.last_updated=new Date(now).toISOString();
+  assert.deepEqual(air.airScope(ctx,src).gaps["sensor.c"],gap);
+});
+
+test("a conflicting device class cannot be overridden by the CO₂ unit", () => {
+  const ctx={hass:{states:{"sensor.c":{state:"1300",attributes:{device_class:"carbon_monoxide",unit_of_measurement:"ppm"}}}}};
+  assert.equal(air.shown(ctx,{entity:"sensor.c",kind:"co2"}),false);
+});

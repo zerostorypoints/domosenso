@@ -11,7 +11,7 @@ import { hubMode, hubItems, attentionSensorItems } from "../core/notices.js";
 export function attentionEntities(config) {
   const tiles = (config.air?.rooms ?? []).flatMap(g => g.tiles ?? []);
   return [config.attention, config.notices, ...(config.rooms ?? []).map(r => r.co2),
-    ...tiles.map(t => t.show)].filter(Boolean);
+    ...tiles.flatMap(t => [t.entity, t.show])].filter(Boolean);
 }
 
 export function attentionItems(ctx) {

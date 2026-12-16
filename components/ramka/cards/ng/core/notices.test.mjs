@@ -372,3 +372,19 @@ test("hub mode keeps the legacy items of a family whose owner has no strings at 
   // Legacy mode is unchanged: no hub items at all.
   assert.deepEqual(hubItems(ctxOf([CO2], { items, index: null })), []);
 });
+
+test("air notice facts follow measurement access in both the pill and the centre", async () => {
+  const id = "sensor.office_co2", show = "input_boolean.show";
+  const notice = { ...CO2, id:"climate-air.co2_high/room:office",subject:{type:"room",key:"office"},
+    facts:[{role:"co2",entity:id,unit:"ppm",value:1240}] };
+  const ctx = ctxOf([notice,DRY], {config:{rooms:[{id:"office",co2:id}],
+    air:{rooms:[{room:"office",tiles:[{name:"CO₂",entity:id,show}]}]}}});
+  await loadStrings(stringsUrl(ctx),7);
+  ctx.hass.states[show]={state:"on"};
+  assert.equal(hubItems(ctx).length,2);
+  ctx.hass.states[show].state="off";
+  assert.deepEqual(hubItems(ctx).map(i=>i.key),[DRY.id]);
+  ctx.hass.states[show].state="on";
+  delete ctx.hass.states[id];
+  assert.deepEqual(centreParts(ctx).active.map(i=>i.key),[DRY.id]);
+});

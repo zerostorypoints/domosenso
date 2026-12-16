@@ -22,6 +22,18 @@ export function makeContext({ hass, config, navigate, openSheet, size, airSelect
   };
   const ctx = {
     hass, config, airSelection,
+    allowNotice(notice) {
+      if (notice.kind !== "climate-air.co2_high") return true;
+      // Current producers include a fact. For older hub items without
+      // facts, recheck any local binding to the subject of the notice.
+      if (!Array.isArray(notice.facts)) {
+        if (notice.subject?.key) return false;
+        const room = ctx.config?.rooms?.find(r => r.id === notice.subject?.id);
+        return !room?.co2 || overviewAir(ctx).placed(ctx, room) && state(room.co2).available;
+      }
+      const readings = notice.facts.filter(f => f?.role === "co2" || f?.quantity === "co2");
+      return readings.length === 1 && overviewAir(ctx).allowsFact(ctx, readings[0].entity, notice.subject?.key);
+    },
     allowAttention(item) {
       if (!item.key?.startsWith?.("air_")) return true;
       const rooms = ctx.config?.rooms?.filter(r => "air_" + r.id === item.key) ?? [];
