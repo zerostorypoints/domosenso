@@ -338,6 +338,19 @@ race counts unloads by the recorded assignment date in Home Assistant's configur
 Use the arrows in Statistics to see the podium for an earlier month. The podium shows
 shared places on a tie. A successful assignment plays a brief celebration
 when the browser allows motion.
+Classic and NG keep the selected cycle open after an unload. The monthly number counts
+each participant once, including when Duty splits the credit. During the sharing window
+the pending participation stays separate from the confirmed number. A failed read blocks
+further decisions until a refresh succeeds.
+
+For empty loads, install a Duty build advertising `mark_empty` and `undo_empty` in
+`get_statistics.cycle_actions` on the recording HA and any remote HA, then update
+the dashboard. No additional input is required. An empty run stays in History with
+its measurements and no participant. Undo returns it to the unassigned list.
+Withdrawal of a pending participation also requires cycle-scoped `cancel_claim`.
+Older servers keep the existing claim controls. Roll back the dashboard first and
+retain the compatible Duty build while there are empty records.
+
 History shows a monthly calendar with daily leaders' initials. Select a day to open a recorded
 cycle or assign an unclaimed one. Older unclaimed cycles that can still be assigned also
 appear alongside the calendar, including when they belong to a different month.
