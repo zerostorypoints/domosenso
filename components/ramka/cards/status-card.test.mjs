@@ -400,7 +400,7 @@ test("a tile opens the HA person choices and a successful claim shows cycle deta
   card.shadowRoot.querySelector("button.dishwasher").click();
   await new Promise(setImmediate);
   const root = document.body.querySelector("[data-ramka-dishwasher]").shadowRoot;
-  assert.deepEqual([...root.querySelectorAll(".choices button")].map((choice) => choice.textContent), ["Alice"]);
+  assert.deepEqual([...root.querySelectorAll(".choices button .person-name")].map((choice) => choice.textContent), ["Alice"]);
   assert.ok(root.querySelector(".choices button.primary .heart[aria-hidden=true]"));
   assert.equal(root.querySelector(".choices button").className, "primary");
   assert.ok(root.querySelector("[data-cycle-heading]").textContent);
@@ -720,7 +720,8 @@ test("dishwasher callers never receive a superseded timeline", async () => {
   const old = card._loadDishwasher();
   const recent = card._loadDishwasher();
   await new Promise(setImmediate);
-  const cycle = { cycle_id: "cycle", finished_timestamp: "2026-12-04T09:00:00Z", status: "claimed" };
+  const cycle = { cycle_id: "cycle", finished_timestamp: "2026-12-04T09:00:00Z", status: "claimed",
+    claimed_at: "2026-12-04T09:10:00Z", claimers: ["person.alice"] };
   queues[1]({ response: { timeline: [cycle] } });
   assert.deepEqual((await recent).cycles, [cycle]);
   queues[0]({ response: { timeline: [] } });

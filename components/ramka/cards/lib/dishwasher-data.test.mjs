@@ -270,3 +270,21 @@ test("omit measurements when Recorder cannot identify the selected run", async (
   const disabledRecorder = { callWS: async () => { throw new Error("Recorder unavailable"); } };
   assert.deepEqual(await readDishwasherMeasurements(disabledRecorder, metricConfig, current), {});
 });
+
+test("the latest duty summary counts a shared unload once per person and never assigns an empty run", async () => {
+  const { dishwasherSummary } = await import("./dishwasher-data.js");
+  const now = new Date("2026-12-01T01:00:00Z");
+  const hass = { config: { time_zone: "Europe/Zurich" }, states: {
+    "person.alex": { attributes: { friendly_name: "Alex" } },
+    "person.lee": { attributes: { friendly_name: "Lee" } },
+  }};
+  const run = { status: "claimed", claimers: ["person.alex", "person.lee"], claimed_at: "2026-11-30T23:10:00Z" };
+  assert.equal(typeof dishwasherSummary, "function");
+  assert.equal(dishwasherSummary(hass, [run, { ...run, claimers: ["person.lee"] }], now), "Alex · 1, Lee · 2");
+  assert.equal(dishwasherSummary(hass, [{ status: "empty", claimers: [] }, run], now), "");
+});
+
+test("an incomplete ledger cannot be mistaken for a zero monthly score", async () => {
+  const hass = { callWS: async () => ({ response: { total_cycles: 8, timeline: [current] } }) };
+  await assert.rejects(readDishwasherCycles(hass, { id: "entry" }));
+});

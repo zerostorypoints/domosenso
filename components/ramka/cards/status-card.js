@@ -33,7 +33,7 @@
 import { createT, language } from "./lib/i18n.js";
 import { eventsOf, POWER_RANGES } from "./lib/air-trend-data.js";
 import { openAirTrend } from "./lib/air-trend-dialog.js";
-import { pendingDishwasherCycles, readDishwasherCycles, readDishwasherEntry } from "./lib/dishwasher-data.js";
+import { dishwasherSummary, pendingDishwasherCycles, readDishwasherCycles, readDishwasherEntry } from "./lib/dishwasher-data.js";
 import { openDishwasher } from "./lib/dishwasher-dialog.js";
 import { openPrinter, printerStatus, stateWords } from "./lib/printer.js";
 import en from "../translations/en.json" with { type: "json" };
@@ -362,7 +362,11 @@ class StatusCard extends HTMLElement {
           current ? "who" : older ? "needs_history" :
             live?.state === "on" || state === "program_ended" ? "finished" :
               ["unavailable", "unknown"].includes(state) ? "unavailable" : "idle";
-        const description = t(lang, `card.dishwasher.${key}`, { time });
+        const history = this._dishwasherRead?.cycles;
+        const resolved = !needsAction && !running && !paused && live?.state === "off" && key !== "unavailable";
+        const summary = resolved && (history?.[0]?.status === "empty"
+          ? t(lang, "card.dishwasher.empty_cycle") : dishwasherSummary(this._hass, history, new Date()));
+        const description = summary || t(lang, `card.dishwasher.${key}`, { time });
         const progress = running || paused ? cycleProgress(this._hass, config) : null;
         const percent = progress === null ? "" : new Intl.NumberFormat(language(lang), { style: "percent" }).format(progress / 100);
         const phaseReading = this._hass.states[config.phase];

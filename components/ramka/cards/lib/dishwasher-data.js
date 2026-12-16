@@ -26,8 +26,15 @@ export async function readDishwasherCycles(hass, entry) {
     return_response: true,
   });
   if (!Array.isArray(response?.timeline)) throw new Error("Dishwasher Duty returned no timeline");
-  return response.timeline
-    .filter((cycle) => cycle?.cycle_id && Number.isFinite(Date.parse(cycle.finished_timestamp)))
+  const actions = Array.isArray(response.cycle_actions) ? response.cycle_actions : [];
+  const rows = response.timeline;
+  if ((response.total_cycles != null && response.total_cycles !== rows.length) ||
+      rows.some((row) => !row?.cycle_id || !Number.isFinite(Date.parse(row.finished_timestamp)) ||
+        (row.status === "claimed" && (!Number.isFinite(Date.parse(row.claimed_at)) || !row.claimers?.length)))) {
+    throw new Error("Dishwasher Duty returned an incomplete timeline");
+  }
+  return rows
+    .map((cycle) => actions.length ? { ...cycle, cycle_actions: actions } : cycle)
     .sort(newestFirst);
 }
 
@@ -72,6 +79,18 @@ export function dishwasherMonthlyRace(people, cycles, now, timeZone, month) {
     }
   });
   return standings;
+}
+
+// Count participations, not fractional credits. A pending share has no recorded month yet.
+export function dishwasherSummary(hass, cycles, now) {
+  const latest = cycles?.[0];
+  if (latest?.status !== "claimed" || !latest.claimed_at) return "";
+  const people = (latest.claimers ?? []).map((id) => ({
+    id, name: hass.states[id]?.attributes?.friendly_name ?? id.split(".").pop(),
+  }));
+  const counts = new Map(dishwasherMonthlyRace(people, cycles, now, hass.config?.time_zone)
+    .map(({ id, count }) => [id, count]));
+  return people.map(({ id, name }) => `${name} · ${counts.get(id)}`).join(", ");
 }
 
 export function dishwasherDayFormatter(timeZone) {
