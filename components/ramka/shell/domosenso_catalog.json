@@ -65,6 +65,12 @@
      "id": "live-sound.room_check",
      "revision": 1,
      "stability": "experimental"
+    },
+    {
+     "class": "condition",
+     "id": "live-sound.reference_silent",
+     "revision": 1,
+     "stability": "experimental"
     }
    ],
    "page": false

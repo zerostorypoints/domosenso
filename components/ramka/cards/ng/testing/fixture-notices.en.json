@@ -10,6 +10,11 @@
     "notice.co2_high.title": "CO₂ is high in {room}"
   },
   "live-sound": {
+    "notice.reference_silent.because.idle": "its playback is closed: the zone may have left the group, or the output is disabled in the player's settings (Roon: Settings → Audio).",
+    "notice.reference_silent.because.silent": "it is open but quieter than -60 dBFS: check the zone's volume and mute.",
+    "notice.reference_silent.body": "{player} has been playing for 2 minutes, but the analysis hears nothing from the reference zone {zone}: {because}",
+    "notice.reference_silent.short": "Reference silent",
+    "notice.reference_silent.title": "The reference hears nothing",
     "notice.room_check.because.calibration": "its level is {agree} dB off the other boards between 1 and 4 kHz; calibrate it again (audio-sensor's measuring tool).",
     "notice.room_check.because.not_calibrated": "it is not calibrated, so it stays out of the room's level and spectrum; calibrate it or turn on its calibrated flag.",
     "notice.room_check.because.old_firmware": "it runs firmware with the old chroma, so the key leaves it out; flash the current audio-sensor firmware.",

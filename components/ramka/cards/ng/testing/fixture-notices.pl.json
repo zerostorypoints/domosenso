@@ -10,6 +10,11 @@
     "notice.co2_high.title": "Wysokie stężenie CO₂: {room}"
   },
   "live-sound": {
+    "notice.reference_silent.because.idle": "jej odtwarzanie jest zamknięte: strefa mogła opuścić grupę albo wyjście jest wyłączone w ustawieniach odtwarzacza (Roon: Ustawienia → Audio).",
+    "notice.reference_silent.because.silent": "jest otwarta, ale ciszej niż -60 dBFS: sprawdź głośność i wyciszenie strefy.",
+    "notice.reference_silent.body": "{player} gra od 2 minut, ale analiza nie słyszy nic ze strefy referencyjnej {zone}: {because}",
+    "notice.reference_silent.short": "Referencja cicha",
+    "notice.reference_silent.title": "Referencja nic nie słyszy",
     "notice.room_check.because.calibration": "jej poziom różni się od pozostałych płytek o {agree} dB między 1 a 4 kHz; skalibruj ją ponownie (narzędzie pomiarowe audio-sensor).",
     "notice.room_check.because.not_calibrated": "nie jest skalibrowana, więc nie wchodzi do poziomu i widma pokoju; skalibruj ją albo włącz jej przełącznik kalibracji.",
     "notice.room_check.because.old_firmware": "ma firmware ze starym chroma, więc tonacja ją pomija; wgraj aktualny firmware audio-sensor.",

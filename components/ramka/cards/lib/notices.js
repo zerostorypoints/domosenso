@@ -60,6 +60,7 @@ export const KIND_ICONS = Object.freeze({
   "weather.wind": "mdi:weather-windy",
   "awnings.wind": "mdi:weather-windy",
   "live-sound.room_check": "mdi:microphone-settings",
+  "live-sound.reference_silent": "mdi:waveform",
   "ramka.charger": "mdi:battery-alert",
   "ramka.contact_open": "mdi:door-open",
   "ramka.dishwasher_rinse_aid": "mdi:dishwasher-alert",
