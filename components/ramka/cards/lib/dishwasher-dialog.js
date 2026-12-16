@@ -225,6 +225,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
   };
   const navigation = () => close(false);
   const renew = () => {
+    if (closed) return;
     clearTimeout(idle);
     idle = setTimeout(close, IDLE_MS);
     if (!rotationHold?.start || Date.now() - (lastHold ?? 0) < HOLD_REFRESH_MS) return;

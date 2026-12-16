@@ -280,3 +280,10 @@ test("undo on another client restores the chooser for the same cycle", async t =
   await refresh();
   assert.ok(root.querySelector(".choices button"));
 });
+
+test("the closing click cannot rearm the dialog idle timer", async t => {
+  const { root } = await duty(t);
+  const timers = t.mock.method(globalThis, "setTimeout", () => 0);
+  root.querySelector(".close").click();
+  assert.equal(timers.mock.calls.filter(({ arguments: args }) => args[1] === 45000).length, 0);
+});
