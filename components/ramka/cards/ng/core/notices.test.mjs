@@ -49,12 +49,13 @@ const ctxOf = (notices, { lang = "en", index = 7, state = String(notices.length)
   hass: {
     language: lang,
     states: {
+      "sensor.office_co2": {state:"1240", attributes:{}},
       "sensor.domosenso_notices": { state, attributes: { component: "notices", notices, dropped: [], kinds_index: index } },
       "sensor.r_attention": { state: String(items.length), attributes: { items } },
     },
     callService: (d, s, data) => { calls?.push([d, s, data]); return Promise.resolve(); },
   },
-  config: { attention: "sensor.r_attention", notices: "sensor.domosenso_notices", notices_respond: "script.domosenso_notice_respond",
+  config: { rooms: [{id:"office", co2:"sensor.office_co2"}], attention: "sensor.r_attention", notices: "sensor.domosenso_notices", notices_respond: "script.domosenso_notice_respond",
     notices_strings: URL_TEMPLATE, screen: { id: "wall" }, ...config },
   navigate() {}, openSheet() {}, size: { w: 1180, h: 820 },
 });
@@ -370,4 +371,33 @@ test("hub mode keeps the legacy items of a family whose owner has no strings at 
   assert.equal(hubItems(none)[1].label, "Charger");
   // Legacy mode is unchanged: no hub items at all.
   assert.deepEqual(hubItems(ctxOf([CO2], { items, index: null })), []);
+});
+
+test("air notice facts follow measurement access in both the pill and the centre", async () => {
+  const id = "sensor.office_co2", show = "input_boolean.show";
+  const notice = { ...CO2, id:"climate-air.co2_high/room:office",subject:{type:"room",key:"office"},
+    facts:[{role:"co2",entity:id,unit:"ppm",value:1240}] };
+  const ctx = ctxOf([notice,DRY], {config:{rooms:[{id:"office",co2:id}],
+    air:{rooms:[{room:"office",tiles:[{name:"CO₂",entity:id,show}]}]}}});
+  await loadStrings(stringsUrl(ctx),7);
+  ctx.hass.states[show]={state:"on"};
+  assert.equal(hubItems(ctx).length,2);
+  ctx.hass.states[show].state="off";
+  assert.deepEqual(hubItems(ctx).map(i=>i.key),[DRY.id]);
+  ctx.hass.states[show].state="on";
+  delete ctx.hass.states[id];
+  assert.deepEqual(centreParts(ctx).active.map(i=>i.key),[DRY.id]);
+});
+
+test("a hub warning cannot replay a superseded CO₂ sample after an outage", async () => {
+  const id = "sensor.office_co2";
+  const notice = { ...CO2, subject:{type:"room",key:"office"},
+    facts:[{role:"co2",entity:id,unit:"ppm",value:1240}] };
+  const ctx = await ready(ctxOf([notice]));
+  assert.equal(hubItems(ctx).length,1);
+  for (const state of ["unavailable","720"]) {
+    ctx.hass.states[id]={state};
+    assert.equal(hubItems(ctx).length,0);
+    assert.equal(centreParts(ctx).active.length,0);
+  }
 });

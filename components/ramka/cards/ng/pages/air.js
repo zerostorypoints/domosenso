@@ -9,9 +9,9 @@
 // switches nothing; a tap on a tile or a room only changes what the page shows.
 import { registerPage } from "../shell/pages.js";
 import { numberOf, value } from "../widgets/base.js";
-import { hourly } from "../widgets/history.js";
+import { sessionOf } from "../widgets/history.js";
 import { formatDate } from "../../lib/i18n.js";
-import { airSources, hasReadings, entitiesOf, limitsFor, levelOf, tilesOf, defaultRoom, lastOpening, KINDS, NAME_KEYS } from "../widgets/air-data.js";
+import { airSources, airMetadata, airScope, shown, scoreTile, hasReadings, entitiesOf, limitsFor, levelOf, tilesOf, defaultRoom, lastOpening, KINDS, NAME_KEYS } from "../widgets/air-data.js";
 import * as readingsWidget from "../widgets/air-readings.js";
 import * as chartWidget from "../widgets/air-chart.js";
 import * as roomsWidget from "../widgets/air-rooms.js";
@@ -21,6 +21,10 @@ const CSS = `
 .air { display: grid; grid-template-columns: minmax(0, 1fr) 296px; gap: var(--gap); height: 100%; min-height: 0; }
 .air-col { display: grid; grid-template-rows: 176px minmax(0, 1fr); gap: var(--gap); min-width: 0; min-height: 0; }
 .air-col > *, .air > * { min-width: 0; min-height: 0; }
+.stage:has(.air[data-orient="portrait"]) .tl { flex-direction: column; gap: 2px; }
+.stage:has(.air[data-orient="portrait"]) .tl > * { max-width: 100%; }
+.stage:has(.air[data-orient="portrait"]) .tl h1 { font-size: var(--t-body); }
+.stage:has(.air[data-orient="portrait"]) .tl p { font-size: var(--t-ctl); }
 .air[data-orient="portrait"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
 .air[data-orient="portrait"] .air-col { grid-template-rows: 176px minmax(0, 1fr); }
 .air[data-orient="portrait"] > .air-rooms { min-height: auto; max-height: 46vh; }
@@ -37,25 +41,30 @@ export function sourcesOf(config) {
 }
 // The hourly means the page last got, per config: the sentence says how long a room has been high.
 const ROWS = new WeakMap();
+function rowsFor(ctx) {
+  const last = ROWS.get(ctx.config);
+  return last && last.session === sessionOf(ctx.hass) && last.user === ctx.hass?.user?.id ? last.rows : null;
+}
 
 export const hoursOf = (ctx) => (ctx.route?.sub === "4h" ? 4 : 24);
 const nowOf = (ctx) => (typeof ctx.now === "function" ? ctx.now() : new Date());
 const withUnit = (v, unit) => (unit ? `${v} ${unit}` : v);
 
 export function sentence(ctx) {
-  const src = sourcesOf(ctx.config);
+  const src = airSources(ctx.config, airMetadata(ctx.config, ctx.hass, ctx.airSelection));
   const co2 = limitsFor(ctx, src, "co2");
-  const levels = src.rooms.map((r) => [r, levelOf(numberOf(ctx.state(r.co2)), co2)]);
+  const levels = src.rooms.filter(r => r.id && shown(ctx, src.readings.co2.find(c => c.entity === r.co2 && !c.misplaced))).map((r) => [r, levelOf(numberOf(ctx.state(r.co2)), co2)]);
   const high = levels.filter(([, l]) => l === "high").map(([r]) => r);
   if (high.length) {
     const room = high.map((r) => r.name).join(", ");
-    const hours = high.length === 1 ? hoursHigh(ROWS.get(ctx.config ?? NO_CONFIG), high[0].co2, co2.high, nowOf(ctx).getTime()) : 0;
+    const hours = high.length === 1 ? hoursHigh(rowsFor(ctx), high[0].co2, co2.high, nowOf(ctx).getTime(), high[0].fromMs) : 0;
     return hours >= 1
       ? ctx.t("ng.air.sub_high_for", { room, limit: co2.high, duration: forHours(ctx, hours) })
       : ctx.t("ng.air.sub_high", { room, limit: co2.high });
   }
   for (const kind of KINDS.filter((k) => k !== "co2")) {
     for (const r of src.readings[kind]) {
+      if (!shown(ctx, r)) continue;
       const limits = limitsFor(ctx, src, kind);
       if (levelOf(numberOf(ctx.state(r.entity)), limits) === "high") {
         return ctx.t("ng.air.sub_reading_high", { reading: ctx.t(NAME_KEYS[kind]), limit: withUnit(value(limits.high, r.digits), r.unit) });
@@ -64,6 +73,11 @@ export function sentence(ctx) {
   }
   const raised = levels.filter(([, l]) => l === "raised").map(([r]) => r.name);
   if (raised.length) return ctx.t("ng.air.sub_raised", { room: raised.join(", "), limit: co2.raised });
+  const complete = KINDS.flatMap(k => src.readings[k]).every(c =>
+    !!c.room && !c.misplaced && shown(ctx, c) && numberOf(ctx.state(c.entity)) != null);
+  if (!levels.length && KINDS.slice(1).some(k => src.readings[k].some(c =>
+    shown(ctx,c) && numberOf(ctx.state(c.entity)) != null))) return ctx.t("ng.air.sensor_readings");
+  if (!complete || !levels.length) return ctx.t("ng.air.no_current");
   return ctx.t("ng.air.sub_fine");
 }
 
@@ -78,7 +92,7 @@ export function footnote(ctx, src, reading, data) {
     parts.push(ctx.t("ng.air.note_event", { label: ev.label, time: formatDate(ctx.hass, new Date(ev.from), { hour: "2-digit", minute: "2-digit" }),
       reading: ctx.t(NAME_KEYS[reading.kind]), from: value(ev.before, reading.digits), to: withUnit(value(ev.after, reading.digits), reading.unit), minutes: ev.minutes }));
   }
-  const score = src.score && (!src.score.show || ctx.state(src.score.show).value !== "off") ? numberOf(ctx.state(src.score.entity)) : null;
+  const score = scoreTile(ctx, src, reading.station)?.value;
   if (score != null) parts.push(ctx.t("ng.air.note_score", { score: value(score, 0) }));
   return parts.join(" ");
 }
@@ -89,7 +103,7 @@ export const AIR = {
   available: (ctx) => hasReadings(sourcesOf(ctx?.config)),
   switch: (ctx) => [{ sub: "24h", label: ctx.t("ng.air.range_24h") }, { sub: "4h", label: ctx.t("ng.air.range_4h") }],
   mount(host, ctx, { widget }) {
-    const src = sourcesOf(ctx.config);
+    const src = airSources(ctx.config, airMetadata(ctx.config, ctx.hass, ctx.airSelection));
     const config = ctx.config ?? NO_CONFIG;
     const style = document.createElement("style");
     style.textContent = CSS;
@@ -99,33 +113,47 @@ export const AIR = {
     root.innerHTML = `<div class="air-col"><div class="air-reads"></div><div class="air-chart"></div></div><div class="air-rooms"></div>`;
     host.append(style, root);
 
-    const sel = { room: defaultRoom(ctx, src), kind: null, data: null };
-    const tiles = () => tilesOf(ctx, src, sel.room);
-    const reading = () => { const t = tiles(); return t.find((x) => x.kind === sel.kind) ?? t[0] ?? null; };
-    sel.kind = reading()?.kind ?? null;
+    const sel = ctx.airSelection ?? {};
+    let data = null;
+    const selected = () => src.stations.find(s => s.key === sel.station && s.binding === sel.binding);
+    const tiles = () => selected() ? tilesOf(ctx, src, sel.room, sel.station) : [];
+    const reading = () => tiles().find(t => t.kind === sel.kind) ?? null;
+    const choose = (room, station) => {
+      const choices = src.stations.filter(s => s.room === room && s.channels.some(c => c.kind !== "score" && shown(ctx,c)));
+      const target = station ? choices.find(s => s.key === station) : choices.length === 1 ? choices[0] : null;
+      Object.assign(sel, { room, station: target?.key, binding: target?.binding });
+      sel.kind = tiles()[0]?.kind ?? null;
+      data = null;
+    };
+    if (!("room" in sel)) choose(defaultRoom(ctx, src));
+    const note = () => {
+      if (src.stations.some(s => s.conflict || s.misplaced || s.channels.some(c => c.invalid))) return ctx.t("ng.air.conflict");
+      if (!selected()) return ctx.t("ng.air.choose");
+      return footnote(ctx, src, reading(), data);
+    };
     const now = () => nowOf(ctx);
     // One hourly set for the sparks and the rooms' "high for an hour": every reading and every room.
-    const sparkIds = [...new Set(KINDS.flatMap((k) => src.readings[k].map((r) => r.entity)))];
+    const scope = () => airScope(ctx, src);
+    const sparkIds = () => KINDS.flatMap(k => src.readings[k].filter(r => shown(ctx,r)).map(r => r.entity));
     const $ = (s) => root.querySelector(s);
     let readings = null, chart = null, rooms = null;
     const redraw = () => { readings?.update(ctx); chart?.update(ctx); rooms?.update(ctx); };
 
     readings = widget(readingsWidget, $(".air-reads"), {
-      src, sparkIds, now, room: () => sel.room, kind: () => sel.kind,
+      src, scope, sparkIds, tiles, now, room: () => sel.room, kind: () => sel.kind,
       onSelect: (kind) => { if (kind !== sel.kind) { sel.kind = kind; redraw(); } },
-      onRows: (rows) => { ROWS.set(config, rows); rooms?.update(ctx); },
+      onRows: (rows) => { ROWS.set(config, { session: sessionOf(ctx.hass), user: ctx.hass?.user?.id, rows }); rooms?.update(ctx); },
     });
     chart = widget(chartWidget, $(".air-chart"), {
-      src, now, reading, hours: () => hoursOf(ctx),
-      onData: (d, r) => { sel.data = d ? { ...d, reading: r?.entity } : null; rooms?.update(ctx); },
+      src, scope, now, reading, hours: () => hoursOf(ctx),
+      onData: (d, r) => { data = d ? { ...d, reading: r?.entity } : null; rooms?.update(ctx); },
     });
     rooms = widget(roomsWidget, $(".air-rooms"), {
-      src, now, room: () => sel.room, rows: () => ROWS.get(config) ?? null,
-      onSelect: (id) => { if (id !== sel.room || sel.kind !== "co2") { sel.room = id; sel.kind = "co2"; redraw(); } },
-      note: () => footnote(ctx, src, reading(), sel.data),
+      src, now, room: () => sel.room, rows: () => rowsFor(ctx),
+      selection: () => sel,
+      onSelect: (room, station) => { choose(room, station); redraw(); },
+      note,
     });
-    // The first hourly read starts with the tiles; the rows also serve the header's sentence.
-    hourly(ctx.hass, sparkIds, now().getTime()).then((r) => ROWS.set(config, r));
 
     return {
       update(c) { ctx = c; root.dataset.orient = c.size?.orientation ?? "landscape"; },

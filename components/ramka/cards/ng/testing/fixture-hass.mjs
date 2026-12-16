@@ -4,7 +4,10 @@
 
 export const NOW = new Date(2026, 11, 6, 21, 13);
 
-const st = (state, attributes = {}) => ({ state: String(state), attributes, last_changed: "2026-12-06T20:00:00Z", last_updated: "2026-12-06T20:00:00Z" });
+const iso = (minutes) => new Date(NOW.getTime() + minutes * 60e3).toISOString();
+// Keep the readings fresh relative to the harness's local clock in every time zone.
+const reported = iso(-13);
+const st = (state, attributes = {}) => ({ state: String(state), attributes, last_changed: reported, last_updated: reported });
 const local = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:00`;
 
 const TEMPERATURE = ["21.7", "21.2", "20.9", "21.4", "19.8", "20.3", "19.5"];
@@ -28,7 +31,6 @@ function calendarEvents(none) {
 // The notices hub's list (SPEC-077), in its order (attention, severity, since): an active CO₂ notice,
 // a stale wind notice, a snoozed plant (hidden until), a dismissed door (hidden, no until) and a quiet
 // (silent) dishwasher. Texts come from fixture-notices.<lang>.json, which make_fixture.py writes.
-const iso = (minutes) => new Date(NOW.getTime() + minutes * 60e3).toISOString();
 const hubOf = (o = {}) => ({ attention: "glance", hidden: false, hidden_until: null, acknowledged: false, stale: false, ...o });
 const noticeOf = (id, severity, since, open, vars, hub, more = {}) => {
   const kind = id.split("/")[0];

@@ -2,6 +2,15 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.45.0 (2026-12-16) · Air sources in NG
+
+Existing profiles need no edits. NG stops filling missing readings and scores from
+other rooms. When several groups compete, check their HA device and area assignments.
+If needed, save the old profile, add optional `station` keys to the Ramka `air` list
+as shown in the README and render again. A key stays local to this profile.
+To roll back, restore the old inputs together with the previous managed version.
+Classic controls and shared threshold helpers retain their meaning.
+
 ## 0.44.0 (2026-12-16): shared dishwasher results and Ramka NG Controls
 
 Classic and NG keep the selected cycle open after an unload and show the monthly

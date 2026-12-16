@@ -162,6 +162,7 @@
 [%- set air_pages = [] -%]
 [%- for room in inputs.air_rooms -%]
 [%- set item = {'label': room.label | default(none), 'room': room.room | default(none)} -%]
+[%- if room.station is defined %][% set _ = item.update({'station': room.station}) %][% endif -%]
 [%- if room.score is defined -%]
 [%- set _ = item.update({'score': {'name': t('ui.air.score'), 'entity': room.score, 'unit': '/100', 'higher_is_better': true, 'show': 'input_boolean.' ~ p ~ '_air_score',
     'levels': [ [policy.score[0], t('ui.air.score_good')], [policy.score[1], t('ui.air.score_fair')], [0, t('ui.air.score_poor')]]}}) -%]

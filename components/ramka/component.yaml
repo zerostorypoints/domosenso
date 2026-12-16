@@ -9,7 +9,7 @@
 # from templates/, ramka-preview.<lang>.yaml (unless preview_dashboard is false) and, with ng,
 # ramka-ng.<lang>.yaml and ramka-start.<lang>.yaml. Upgrade notes for an existing home: UPGRADE.md.
 id: ramka
-version: 0.44.0
+version: 0.45.0
 summary: Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar
 description_key: meta.description
 photo: null
@@ -138,7 +138,7 @@ inputs:
     default: own                # for the wall and Pocket; the Ramka's air helpers follow them for one release (P3)
   rooms_columns: {type: int, default: 5}
   air:                          # at least one tile: the air page; absent: no air page (0.2.0). A list (0.19.0): a page
-    type: "{score?, co2?, pm2_5?, voc?, nox?} | list[{label, room?, score?, co2?, pm2_5?, voc?, nox?}]"   # per room, each
+    type: "{score?, co2?, pm2_5?, voc?, nox?} | list[{label, room?, station?, score?, co2?, pm2_5?, voc?, nox?}]"   # per room, each
     default: null               # with at least one reading, titled with its label; the switches and limits are shared
     example: [{label: Dining, score: sensor.dining_air_quality_score, co2: sensor.dining_air_carbon_dioxide}, {label: Bedroom, co2: sensor.bedroom_co2}]
   trend_events:                 # optional Recorder history and state bands/track for an Air tile, a power meter, the mains card or a status power tile

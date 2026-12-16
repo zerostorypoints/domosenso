@@ -16,6 +16,8 @@ const CSS = `
 .ct .legend { margin-left: auto; display: flex; gap: 14px; font-size: var(--t-sub); color: var(--muted); white-space: nowrap; flex: none; }
 .ct .legend:empty { display: none; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; background: color-mix(in oklab, var(--s1) 40%, transparent); }
+.prompt { margin: auto; font-size: var(--t-body); color: var(--muted); }
+.prompt:not([hidden]) + svg.ach { display: none; }
 svg.ach { display: block; width: 100%; flex: 1; min-height: 0; overflow: visible; margin-top: 10px; }
 .ev { fill: color-mix(in oklab, var(--s1) 22%, transparent); }
 svg text.ev-l { fill: var(--muted); }
@@ -51,10 +53,11 @@ export function stretches(points, start, end, width) {
 export function mount(host, ctx, opts = {}) {
   const body = attach(host, CSS);
   const now = () => opts.now?.() ?? new Date();
-  body.innerHTML = `<div class="ct"><b data-title></b><span data-note></span><div class="legend"></div></div><svg class="ach" role="img"></svg>`;
+  body.innerHTML = `<div class="ct"><b data-title></b><span data-note></span><div class="legend"></div></div><div class="prompt" role="status" hidden></div><svg class="ach" role="img"></svg>`;
   const svg = body.querySelector("svg.ach");
   let data = null, dataKey = null, asked = null, reading = null, hours = 4;
 
+  let failed = false;
   function draw() {
     svg.replaceChildren();
     const [W, H] = size(svg);
@@ -102,7 +105,8 @@ export function mount(host, ctx, opts = {}) {
     const paint = levelPaint(svg, Y, { lo, hi, raised: limits.raised, high: limits.high, base: "var(--s1)" });
     for (const s of stretches(points, start, end, X1 - X0)) {
       const d = s.map((p, i) => `${i ? "L" : "M"}${X(p.t).toFixed(1)} ${Y(p.v).toFixed(1)}`).join(" ");
-      svg.append(el("path", { d, class: "ln", stroke: paint }));
+      // A move alone paints nothing. A zero-length segment draws the round cap.
+      svg.append(el("path", { d: s.length === 1 ? d + " l0 0" : d, class: "ln", stroke: paint }));
     }
     if (reading.value != null) svg.append(el("circle", { cx: X1, cy: Y(reading.value), r: 5, fill: color }));
   }
@@ -110,20 +114,37 @@ export function mount(host, ctx, opts = {}) {
   function update(c) {
     ctx = c;
     reading = opts.reading?.() ?? null;
+    const prompt = body.querySelector(".prompt");
+    prompt.hidden = !!reading;
+    prompt.textContent = reading ? "" : ctx.t("ng.air.choose");
     hours = opts.hours?.() ?? 4;
     body.querySelector("[data-title]").textContent = reading ? nameOf(ctx, reading) : "";
-    body.querySelector("[data-note]").textContent = ctx.t(hours === 24 ? "ng.air.last_24h" : "ng.air.last_4h");
+    const note = () => {
+      const range = ctx.t(hours === 24 ? "ng.air.last_24h" : "ng.air.last_4h");
+      body.querySelector("[data-note]").textContent = !reading ? "" : failed
+        ? ctx.t("ng.air.history_missing") : ctx.t("ng.air.source_history") + " · " + range;
+    };
     svg.setAttribute("aria-label", reading ? ctx.t("ng.air.chart_label", { reading: nameOf(ctx, reading), hours }) : "");
-    const ask = reading ? airSeries(ctx.hass, reading.entity, opts.src.events, hours, now().getTime()) : null;
+    const scope = opts.scope?.();
+    const request = { binding: reading?.binding, epoch: scope?.epoch, gaps: scope?.gaps?.[reading?.entity], fromMs: scope?.starts?.[reading?.entity] ?? reading?.fromMs };
+    const ask = reading ? airSeries(ctx.hass, reading.entity, opts.src.events, hours, now().getTime(), request) : null;
     if (ask !== asked) {
+      failed = false;
       asked = ask;
       // The same series asked again (every 5 minutes) keeps drawing what it had until the answer is in;
       // another reading or range has nothing to show yet.
-      const key = reading ? `${reading.entity}|${hours}` : null;
-      if (key !== dataKey) data = null;
+      const key = reading ? JSON.stringify([reading.entity, hours, request, opts.src.events]) : null;
+      if (key !== dataKey) {
+        data = null;
+        dataKey = key;
+        body.querySelector(".legend").replaceChildren();
+        opts.onData?.(null, reading);
+      }
       ask?.then((d) => {
-        if (asked !== ask) return;
+        if (asked !== ask || scope !== opts.scope?.() || !opts.reading?.()) return;
         data = d;
+        failed = !d?.points?.length;
+        note();
         dataKey = key;
         const legend = body.querySelector(".legend");
         legend.innerHTML = d?.pair?.display === "bands" ? `<span><i></i>${esc(ctx.t("ng.air.legend", { label: d.pair.label }))}</span>` : "";
@@ -132,6 +153,7 @@ export function mount(host, ctx, opts = {}) {
       });
       if (!ask) body.querySelector(".legend").innerHTML = "";
     }
+    note();
     draw();
   }
 
@@ -139,7 +161,7 @@ export function mount(host, ctx, opts = {}) {
   const stopResize = onResize(svg, draw);
   return {
     update,
-    destroy() { stopResize(); body.remove(); },
+    destroy() { asked = null; stopResize(); body.remove(); },
     entities: entitiesOf(opts.src),
   };
 }

@@ -7,7 +7,7 @@
 // The app mounts a registered sheet like a widget, so it updates only when its entities change.
 import { esc } from "../widgets/base.js";
 import { icon, mdiIcon } from "./icons.js";
-import { attentionItems, labelOf } from "./pill.js";
+import { attentionEntities, attentionItems, labelOf } from "./pill.js";
 import { centreOf, openButton, CENTRE_CSS } from "./centre.js";
 import { hubMode } from "../core/notices.js";
 import { hasPage } from "./pages.js";
@@ -49,7 +49,7 @@ const ATTN = {
     const drawn = (c) => { draw(c); cue(); };
     drawn(ctx);
     return { update: drawn, destroy() { card?.removeEventListener("scroll", cue); resize?.disconnect(); centre.destroy(); host.replaceChildren(); },
-      entities: [ctx.config?.attention, ctx.config?.notices].filter(Boolean) };
+      entities: attentionEntities(ctx.config) };
   },
 };
 

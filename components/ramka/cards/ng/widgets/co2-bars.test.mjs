@@ -110,3 +110,35 @@ test("across the room with three rooms or fewer: no +N", () => {
   assert.equal(rows(host).length, 3);
   assert.equal(host.shadowRoot.querySelector("[data-note]").textContent, "ppm CO₂");
 });
+
+import { mount as farAir } from "./air-far.js";
+for (const [name, render] of [["near", mount], ["far", farAir]]) {
+  test("M1 " + name + " overview discards hidden CO₂ and rejects late statistics", async () => {
+    const key = "sensor.office_co2", show = "input_boolean.visible";
+    const hass = demoHass({ [show]: st("off"), [key]: st("1300") });
+    let finish;
+    hass.callWS = () => new Promise(resolve => { finish = resolve; });
+    const ctx = ctxOf(hass), host = hostOf(300,46);
+    ctx.config = { air: { rooms: [{ room:"office", tiles:[{ name:"CO₂", entity:key, show }] }] } };
+    const widget = render(host, ctx, { ...opts, rooms:ROOMS.filter(r => r.id === "office"), room:"office" });
+    assert.ok(widget.entities.includes(show));
+    assert.doesNotMatch(text(host), /1300/);
+    hass.states[show] = st("on");
+    widget.update(ctx);
+    assert.match(text(host), /1300/);
+    delete hass.states[key];
+    widget.update(ctx);
+    finish({[key]:[{start:1,mean:1234},{start:3600001,mean:1300}]});
+    await tick();
+    assert.equal(host.shadowRoot.querySelector("svg.spark path"),null);
+    widget.destroy();
+  });
+}
+
+test("one live CO₂ sample is a marker, not an invented flat history", () => {
+  const host = hostOf(300,46);
+  mount(host,ctxOf(demoHass()),{...opts,room:"office"});
+  const svg = host.shadowRoot.querySelector("svg.spark");
+  assert.ok(svg.querySelector("circle"));
+  assert.equal(svg.querySelector("path.ln"),null);
+});

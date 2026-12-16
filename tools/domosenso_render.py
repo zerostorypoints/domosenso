@@ -256,7 +256,6 @@ def render_component(
     shared inputs for a component that uses them (None: it may do without); left out, templates have no `home`."""
     component_dir, out_dir = Path(component_dir), Path(out_dir)
     first_line = stamp_text if stamp_text is not None else stamp_line(component_dir) if stamp else ""
-    inputs = drop_none(inputs)  # so that `is defined` in a template means "the home gave a value"
     if isinstance(home, dict):
         home = drop_none(home)
     templates_dir = component_dir / "templates"
@@ -264,6 +263,16 @@ def render_component(
     en = _load_translations(component_dir, "en")
     manifest_file = component_dir / "component.yaml"
     manifest = (yaml.safe_load(manifest_file.read_text(encoding="utf-8")) or {}) if manifest_file.is_file() else {}
+    # SPEC-090: a null station would silently discard explicit identity during normalization.
+    if manifest.get("id") == "ramka" and isinstance(inputs, dict):
+        air = inputs.get("air")
+        if isinstance(air, dict) and "station" in air:
+            raise RenderError("ramka: air.station needs the air list form")
+        if isinstance(air, list):
+            for i, group in enumerate(air):
+                if isinstance(group, dict) and "station" in group and group["station"] is None:
+                    raise RenderError(f"ramka: air[{i}].station needs a key or must be omitted")
+    inputs = drop_none(inputs)  # so that `is defined` in a template means "the home gave a value"
     if home is _NO_HOME and manifest.get("uses_home") is True:
         raise RenderError(f"{manifest.get('id')}: uses_home is true but no home inputs were given")
     if home is _NO_HOME and manifest.get("uses_home") == "optional":

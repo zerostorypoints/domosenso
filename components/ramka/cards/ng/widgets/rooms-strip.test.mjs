@@ -88,3 +88,26 @@ test("the strip fills the width: one pixel more fits the next room", () => {
     delete window.HTMLElement.prototype.offsetWidth;
   }
 });
+
+test("the room strip and legacy air attention both follow CO₂ access", async () => {
+  const { attentionItems } = await import("../shell/pill.js");
+  const host = hostOf(), hass = demoHass(), ctx = ctxOf(hass);
+  const co2 = "sensor.office_co2", show = "input_boolean.show_co2";
+  ctx.config = {rooms:ROOMS, attention:"sensor.attention", air:{rooms:[
+    {room:"office", tiles:[{entity:co2, name:"CO₂", show}]}]}};
+  hass.states["sensor.attention"] = {state:"2", attributes:{items:[
+    {key:"air_office",label_key:"ng.attention.air",vars:{room:"Office",value:1240}},
+    {key:"weather",label_key:"ng.attention.weather"}]}};
+  hass.states[show] = {state:"on"};
+  const w = mount(host,ctx,opts);
+  assert.match(text(host),/1240/);
+  assert.equal(attentionItems(ctx).length,2);
+  for (const toggle of ["off","on"]) {
+    hass.states[show].state = toggle;
+    if (toggle === "on") delete hass.states[co2];
+    w.update(ctx);
+    assert.doesNotMatch(text(host),/1240/);
+    assert.deepEqual(attentionItems(ctx).map(i=>i.key),["weather"]);
+  }
+  assert.ok(w.entities.includes(show));
+});

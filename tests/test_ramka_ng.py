@@ -1522,6 +1522,96 @@ def test_ng_fixtures_follow_the_catalog(tmp_path):
     assert {"climate-air", "plants", "weather", "ramka"} <= set(en)
 
 
+def air_fixture():
+    return json.loads((REPO / "tests/fixtures/ramka-air-sources.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_m1_legacy_groups(tmp_path, reverse):
+    groups = air_fixture()["air"]
+    for group in groups:
+        group.pop("station", None)
+    if reverse:
+        groups.reverse()
+    inputs = {**demo_inputs(), "air": groups}
+    card = render_all(tmp_path, inputs)["ramka-ng.en.yaml"]["views"][0]["cards"][0]
+    rooms = card["air"]["rooms"]
+    assert [r["label"] for r in rooms] == (["Bedroom", "Desk", "Window"] if reverse else ["Window", "Desk", "Bedroom"])
+    assert [t["entity"] for t in rooms[1]["tiles"]] == ["sensor.office_desk_pm", "sensor.office_desk_voc"]
+    assert {t["entity"] for r in rooms for t in r["tiles"]} == {
+        "sensor.office_window_co2", "sensor.office_window_pm", "sensor.office_desk_pm",
+        "sensor.office_desk_voc", "sensor.bedroom_co2"}
+    assert [r["score"]["entity"] for r in rooms if "score" in r] == ["sensor.office_window_score"]
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_m1_station_render(tmp_path, reverse):
+    groups = air_fixture()["air"]
+    groups[0]["label"], groups[1]["label"] = "Air A", "Air-A"
+    groups[2].pop("room")
+    if reverse:
+        groups.reverse()
+    inputs = {**demo_inputs(), "air": groups}
+    files = render_all(tmp_path / "keyed", inputs, home=yaml.safe_load(HOME.read_text()))
+    for lang in ("en", "de", "pl"):
+        rooms = files[f"ramka-ng.{lang}.yaml"]["views"][0]["cards"][0]["air"]["rooms"]
+        assert len(rooms) == 3
+        assert {r["station"]: r["room"] for r in rooms if "station" in r} == {"desk": "office", "window": "office"}
+        assert next(r for r in rooms if r["label"] == "Bedroom")["room"] is None
+    for group in groups:
+        group.pop("station", None)
+    old = render_all(tmp_path / "legacy", inputs, home=yaml.safe_load(HOME.read_text()))
+    for name, content in old.items():
+        if name.startswith("ramka-preview."):
+            # The preview contains Classic views and the actual NG app card for each screen.
+            def classic(doc):
+                return [v for v in doc["views"] if not v["path"].startswith("ng-")]
+            assert classic(files[name]) == classic(content)
+        elif not name.startswith("ramka-ng."):
+            assert files[name] == content, name
+
+
+def test_m1_shared_air_room(tmp_path):
+    inputs = demo_inputs()
+    inputs.pop("air")
+    home = yaml.safe_load(HOME.read_text())
+    card = render_all(tmp_path, inputs, home=home)["ramka-ng.en.yaml"]["views"][0]["cards"][0]
+    assert [r["room"] for r in card["air"]["rooms"]] == [r["id"] for r in home["rooms"] if "air" in r]
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_m1_render_to_node(tmp_path, reverse):
+    import subprocess
+
+    fixture = air_fixture()
+    groups = fixture["air"][::-1] if reverse else fixture["air"]
+    card = render_all(tmp_path, {**demo_inputs(), "air": groups})["ramka-ng.en.yaml"]["views"][0]["cards"][0]
+    js = """
+        import { airSources, resolveAir } from "./components/ramka/cards/ng/widgets/air-data.js";
+        import { readFileSync } from "node:fs";
+        const {card, cases} = JSON.parse(readFileSync(0, "utf8"));
+        const src = airSources(card);
+        console.log(JSON.stringify(cases.map(({request, deny}) => {
+          const {status, channel} = resolveAir(src, request, id => id !== deny);
+          return [status, channel?.entity ?? null];
+        })));
+    """
+    data = json.dumps({"card": card, "cases": fixture["cases"]})
+    result = subprocess.run(["node", "--input-type=module", "-e", js], input=data, cwd=REPO,
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == [[case["status"], case.get("entity")] for case in fixture["cases"]]
+
+
+def test_air_attention_keys_cannot_overwrite_an_existing_suffix(tmp_path):
+    groups = [{"room": room, "label": label, "co2": "sensor." + label.lower()}
+              for room, label in (("office_3", "Hall"), ("office", "Window"), ("office", "Desk"))]
+    card = render_all(tmp_path, {**demo_inputs(), "air": groups})["ramka-ng.en.yaml"]["views"][0]["cards"][0]
+    mapping = {room["id"]: room["co2"] for room in card["rooms"] if room.get("co2")}
+    assert mapping["office_3"] == "sensor.hall"
+    assert set(mapping.values()) == {"sensor.hall", "sensor.window", "sensor.desk"}
+
+
 def test_ng_controls_only_source_is_addressable(tmp_path):
     """screen_show checks this exact list before accepting a route."""
     from test_ramka_render import ha

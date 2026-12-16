@@ -1,0 +1,23 @@
+{
+  "air": [
+    {"label":"Window", "room":"office", "station":"window", "co2":"sensor.office_window_co2", "pm2_5":"sensor.office_window_pm", "score":"sensor.office_window_score"},
+    {"label":"Desk", "room":"office", "station":"desk", "pm2_5":"sensor.office_desk_pm", "voc":"sensor.office_desk_voc"},
+    {"label":"Bedroom", "room":"bedroom", "co2":"sensor.bedroom_co2"}
+  ],
+  "states": {
+    "sensor.office_window_co2": {"value":711, "unit":"ppm"},
+    "sensor.office_window_pm": {"value":7, "unit":"µg/m³"},
+    "sensor.office_window_score": {"value":88, "unit":"/100"},
+    "sensor.office_desk_pm": {"value":33, "unit":"µg/m³"},
+    "sensor.office_desk_voc": {"value":190, "unit":"index"},
+    "sensor.bedroom_co2": {"value":1133, "unit":"ppm"}
+  },
+  "cases": [
+    {"request":{"room":"office","station":null,"kind":"pm2_5"}, "status":"choose"},
+    {"request":{"room":"office","station":"desk","kind":"pm2_5"}, "status":"selected", "entity":"sensor.office_desk_pm"},
+    {"request":{"room":"office","station":"window","kind":"pm2_5"}, "status":"selected", "entity":"sensor.office_window_pm"},
+    {"request":{"room":"bedroom","station":null,"kind":"pm2_5"}, "status":"absent"},
+    {"request":{"room":"office","station":"desk","kind":"pm2_5"}, "deny":"sensor.office_desk_pm", "status":"denied"}
+  ],
+  "co2Replay": [799,800,801,1199,1200,1201,1200]
+}

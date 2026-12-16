@@ -10,6 +10,7 @@
 //   opts: { rooms: [{id, name, co2?}], limits?: {raised, high} (input_number ids), now?: () => Date }
 import { attach, esc, header, value, numberOf, limitsOf, co2Level, onResize, roomName, CO2_SCALE } from "./base.js";
 import { spark } from "./chart.js";
+import { overviewAir } from "./air-data.js";
 import { hourly } from "./history.js";
 
 const CSS = `
@@ -38,7 +39,9 @@ export function mount(host, ctx, opts = {}) {
   host.dataset.go = "air";
   host.dataset.far = "";
   const rooms = (opts.rooms ?? []).filter((r) => r.co2);
-  const limitIds = [opts.limits?.raised, opts.limits?.high].filter(Boolean);
+  const access = overviewAir(ctx, opts.rooms ?? []);
+  let lastScope;
+  const limitIds = [opts.limits?.raised, opts.limits?.high, ...access.switches].filter(Boolean);
   const now = () => opts.now?.() ?? new Date();
   let rows = null, asked = null, worst = null;
   body.innerHTML = `${header(ctx.t("ng.rail.air"), "")}
@@ -53,14 +56,15 @@ export function mount(host, ctx, opts = {}) {
   function worstRoom() {
     let best = null, bestV = -Infinity;
     for (const r of rooms) {
+      if (!access.visible(ctx, r)) continue;
       const v = numberOf(ctx.state(r.co2));
       if (v != null && v > bestV) { best = r; bestV = v; }
     }
-    return best ?? rooms[0] ?? null;
+    return best ?? null;
   }
 
   function draw() {
-    if (!worst) { svg.replaceChildren(); return; }
+    if (!worst || !access.visible(ctx,worst)) { svg.replaceChildren(); return; }
     const { raised, high } = limitsOf(ctx, opts.limits);
     const v = numberOf(ctx.state(worst.co2));
     const vals = [...(rows?.[worst.co2] ?? []).map((r) => r.mean), ...(v == null ? [] : [v])];
@@ -71,6 +75,8 @@ export function mount(host, ctx, opts = {}) {
 
   function update(c) {
     ctx = c;
+    const scope = access.scope(ctx);
+    if (scope !== lastScope) { rows = null; asked = null; lastScope = scope; }
     const limits = limitsOf(ctx, opts.limits);
     const next = worstRoom();
     if (next !== worst) { worst = next; rows = null; asked = null; }
@@ -80,25 +86,25 @@ export function mount(host, ctx, opts = {}) {
     // limit is named, so the value has its room.
     const past = level === "raised" || level === "high";
     q("[data-note]").textContent = rooms.length > 1 && worst && past ? roomName(worst) : "";
-    const vals = rooms.map((r) => numberOf(ctx.state(r.co2))).filter((x) => x != null);
+    const vals = rooms.filter(r => access.visible(ctx,r)).map((r) => numberOf(ctx.state(r.co2))).filter((x) => x != null);
     q("[data-range]").textContent = rooms.length > 1 && vals.length > 1
       ? ctx.t("ng.ambient.ppm_range", { lo: value(Math.min(...vals), 0), hi: value(Math.max(...vals), 0) }) : "";
     q(".score").classList.toggle("high", level === "high");
     q(".score b").textContent = value(v, 0);
     draw();
     // The worst room's 24 hours, at most every 5 minutes (history.js keeps the answer).
-    const ask = worst ? hourly(ctx.hass, [worst.co2], now().getTime()) : null;
+    const ask = worst ? hourly(ctx.hass, [worst.co2], now().getTime(), lastScope) : null;
     if (ask && ask !== asked) {
       asked = ask;
       const room = worst;
-      ask.then((r) => { if (asked === ask && worst === room) { rows = r; draw(); } });
+      ask.then((r) => { if (asked === ask && worst === room && lastScope === access.scope(ctx)) { rows = r; draw(); } });
     }
   }
 
   update(ctx);
   return {
     update,
-    destroy() { stopResize(); body.remove(); },
+    destroy() { asked = null; stopResize(); body.remove(); },
     entities: [...rooms.map((r) => r.co2), ...limitIds],
   };
 }

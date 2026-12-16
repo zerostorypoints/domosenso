@@ -248,3 +248,54 @@ test("a window with no sensor of its own shows open by its room's window sensor,
   handle.destroy();
   clearPlan();
 });
+
+test("a hidden air source cannot tint the plan or prompt airing", async () => {
+  const {roomStates} = await import("../widgets/plan-far.js");
+  const ctx = farCtx({"input_boolean.visible":st("off")});
+  ctx.config.rooms = [{id:"office", co2:"sensor.office_co2"}];
+  ctx.config.air = {rooms:[{room:"office",tiles:[
+    {name:"CO₂",entity:"sensor.office_co2",show:"input_boolean.visible"}]}]};
+  const {handle} = mountPlan(ctx);
+  assert.equal(roomStates(ctx,["office"]).get("office").co2,null);
+  assert.equal(todoOf(ctx).length,0);
+  assert.ok(handle.entities.includes("input_boolean.visible"));
+  handle.destroy();
+});
+
+test("unplaced CO₂ alone cannot justify an instruction or an attention label", () => {
+  const ctx = planCtx();
+  ctx.config.air = {rooms:[{label:"Living room",tiles:[{name:"CO₂",entity:"sensor.lr_co2"}]}]};
+  assert.ok(!todoOf(ctx).some(item=>item.kind==="high"));
+  assert.equal(ctx.allowAttention({key:"air_living_room",vars:{room:"Living room",value:1240}}),false);
+});
+
+test("plan needs no CO₂ limits for a particulate-only profile", async () => {
+  const {roomStates} = await import("../widgets/plan-far.js");
+  const ctx = farCtx();
+  ctx.config.air_limits = null;
+  assert.doesNotThrow(()=>todoOf(ctx));
+  assert.doesNotThrow(()=>roomStates(ctx,["office"]));
+});
+
+test("a layout suffix cannot turn the next climate room into a station placement", () => {
+  const ctx = planCtx({"sensor.office_co2":st("1300")});
+  ctx.config.rooms = [{id:"office_2",name:"Bedroom",temperature:"sensor.bed",co2:"sensor.office_co2"}];
+  ctx.config.air = {rooms:[{room:"office",tiles:[{name:"CO₂",entity:"sensor.office_co2"}]}]};
+  assert.ok(!todoOf(ctx).some(item=>item.kind==="high"));
+  assert.equal(ctx.allowAttention({key:"air_office_2",vars:{room:"Bedroom",value:1300}}),false);
+});
+
+test("a particulate-only station before a CO₂ station keeps the air-only layout entry eligible", () => {
+  for (const reverse of [false,true]) {
+    const ctx = planCtx({"sensor.office_co2":st("1300")});
+    const row = {id:reverse ? "office_2" : "office",name:"Window",co2:"sensor.office_co2"};
+    ctx.config.rooms = [row];
+    const groups = [
+      {room:"office",label:"Window",tiles:[{name:"CO₂",entity:row.co2}]},
+      {room:"office",label:"Desk",tiles:[{name:"PM2.5",entity:"sensor.desk_pm"}]},
+    ];
+    ctx.config.air = {rooms:reverse ? groups.reverse() : groups};
+    assert.equal(ctx.allowAttention({key:"air_"+row.id,vars:{room:"Window",value:1300}}),true);
+    assert.ok(todoOf(ctx).some(item=>item.kind==="high" && item.text.includes("Window")));
+  }
+});

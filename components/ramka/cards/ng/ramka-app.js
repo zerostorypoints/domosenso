@@ -17,7 +17,7 @@ import { esc } from "./widgets/base.js";
 import { pageOf, hasPage } from "./shell/pages.js";
 import { railHtml, RAIL_CSS } from "./shell/rail.js";
 import { headerHtml, timeText, HEADER_CSS } from "./shell/header.js";
-import { attentionItems, pillAction, markCompact, PILL_CSS } from "./shell/pill.js";
+import { attentionEntities, attentionItems, pillAction, markCompact, PILL_CSS } from "./shell/pill.js";
 import { sheetOf, sheetHtml, SHEET_CSS } from "./shell/sheets.js";
 import { createToasts, TOAST_CSS } from "./shell/toasts.js";
 import { attachGestures } from "./shell/gestures.js";
@@ -111,7 +111,10 @@ class RamkaApp extends HTMLElement {
   setConfig(config) {
     if (!config || typeof config !== "object" || !config.helpers) throw new Error("ramka-app: helpers are missing in the card config");
     this._teardown();
+    if (!this._airSelection || this._config?.prefix !== config.prefix || this._config?.screen?.id !== config.screen?.id) this._airSelection = {};
     this._config = config;
+    this._airIds = [...(config.rooms ?? []).map(r => r.co2),
+      ...(config.air?.rooms ?? []).flatMap(r => [r.score?.entity, ...(r.tiles ?? []).map(t => t.entity)])].filter(Boolean);
     this._deviceChecked = false;
     this._frontendSeen = undefined;
     this._store = createStore(config);
@@ -121,11 +124,21 @@ class RamkaApp extends HTMLElement {
 
   set hass(hass) {
     const prev = this._hass;
+    const sessionChanged = prev?.connection !== hass?.connection || prev?.user?.id !== hass?.user?.id;
+    if (sessionChanged) this._airSelection = {};
+    const metadataChanged = this._airIds?.some(id => {
+      const a = prev?.states?.[id]?.attributes, b = hass?.states?.[id]?.attributes;
+      return a?.unit_of_measurement !== b?.unit_of_measurement || a?.device_class !== b?.device_class;
+    });
+    const refreshAir = sessionChanged || metadataChanged || prev?.entities !== hass?.entities || prev?.devices !== hass?.devices;
+    if (refreshAir) {
+      if (["air","ambient","home"].includes(this._shown.page)) this._shown.page = null;
+    }
     this._hass = hass;
     if (this._maybeLeave(hass)) return;
     this._maybeOpenDeviceScreen();
     this._maybeLoadNotices(hass);
-    this._render(prev);
+    this._render(prev, { force: !!refreshAir });
   }
 
   // The notices strings of the card's language, again whenever the hub's kinds_index changes; drawn
@@ -258,7 +271,7 @@ class RamkaApp extends HTMLElement {
   }
 
   _ctx(s, ui) {
-    const ctx = makeContext({ hass: this._hass, config: this._config, navigate: (r) => this._go(r), openSheet: (id) => this._openSheet(id), size: this._size });
+    const ctx = makeContext({ hass: this._hass, airSelection: this._airSelection, config: this._config, navigate: (r) => this._go(r), openSheet: (id) => this._openSheet(id), size: this._size });
     return Object.assign(ctx, {
       route: s.route, ui, settings: s,
       placement: s.placement || this._config.screen?.placement || "near",
@@ -329,7 +342,7 @@ class RamkaApp extends HTMLElement {
     st.toggleAttribute("data-bleed", !missing && ui === "ambient" && !!this._page && !!pageOf(this._page.id)?.bleed?.(ctx));
 
     // Header and rail: on a new mode, route or size, or when what they read changed.
-    const own = [this._config.attention, this._config.notices, this._config.weather, ...Object.values(this._config.helpers)];
+    const own = [...attentionEntities(this._config), this._config.weather, ...Object.values(this._config.helpers)];
     if (force || modeChanged || routeChanged || changed(own) || changed(this._page?.handle.entities)) {
       this._items = missing ? [] : attentionItems(ctx);
       this._drawChrome(ctx, pageId ? pageOf(pageId) : null);
@@ -454,6 +467,8 @@ class RamkaApp extends HTMLElement {
     this._tick = setTimeout(() => {
       const t = this.shadowRoot?.querySelector(".time");
       if (t && this._ctxNow) t.textContent = timeText(this._ctxNow, new Date());
+      // A quiet sensor can expire without a HA change event.
+      if (this._config?.air || this._config?.rooms?.some(r => r.co2)) this._render(this._hass, { force: true });
       this._startClock();
     }, 60000 - (now.getSeconds() * 1000 + now.getMilliseconds()) + 50);
   }
