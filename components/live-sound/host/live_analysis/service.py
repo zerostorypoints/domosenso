@@ -156,6 +156,15 @@ async def serve_results(host: str, port: int, analysis: Analysis):
             ok, why = analysis.landscape.volume(level)
             return _response(HTTPStatus.OK if ok else HTTPStatus.BAD_REQUEST,
                              json.dumps({"ok": ok, "result": why}).encode(), "application/json")
+        # SPEC-092 Amendment 2026-12-16: Home Assistant reports where a track began (wall seconds)
+        if path == "/landscape/track":
+            try:
+                start = float(parse_qs(query).get("start", [""])[0])
+            except ValueError:
+                start = math.nan
+            ok, why = analysis.landscape.track(start)
+            return _response(HTTPStatus.OK if ok else HTTPStatus.BAD_REQUEST,
+                             json.dumps({"ok": ok, "result": why}).encode(), "application/json")
         # SPEC-093: Home Assistant pushes a board's calibration: mac, offset, bands (31, comma-separated)
         if path == "/room/offsets":
             q = parse_qs(query)

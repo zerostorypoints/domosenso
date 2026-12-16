@@ -8,6 +8,10 @@ single frame of music is not written. Home Assistant reads the columns merged to
 Volume steps (§2): Home Assistant reports a change of the player's volume; the step is measured
 from the bands (the median over 24 bands of the 3 s after minus the 3 s before) and taken out of
 the cells and the loudness of every later column.
+
+Track starts (SPEC-092 Amendment 2026-12-16): Home Assistant reports where a track began (the
+player's position, read back to wall time); the key tracker starts again there, since back to back
+tracks, or a pause the room still hears as music, leave no gap to tell them apart.
 """
 import base64
 import math
@@ -27,6 +31,7 @@ OUT_COLUMN_S = 4.0
 OUT_MAX = int(RING_S / OUT_COLUMN_S)   # 225
 ROOM_STALE_S = 1.0                 # SPEC-093: the room source counts as live this long after a step
 ROOM_SHIFT_DB = 120.0              # room dB SPL to the cells' dBFS scale (a PDM board's offset is about 123)
+TRACK_AHEAD_S = 5.0                # a track start may be a little ahead of this clock (two hosts)
 LOUDNESS_S = 3.0                   # the loudness of a column: the 3 s up to its end
 STEP_S = 3.0                       # volume steps: the windows before and after, and the merging
 STEP_FRAMES_MIN = 10               # frames each window needs (about 0.4 s)
@@ -124,6 +129,7 @@ class Landscape:
         self.level: "float | None" = None
         self.updated_s: "float | None" = None
         self.room_s: "float | None" = None   # the last room step (SPEC-093)
+        self.starts: "list[float]" = []      # wall seconds where the player says a track began
 
     # -- input -------------------------------------------------------------------------------
     def on_message(self, msg: Message, now_s: float) -> None:
@@ -199,6 +205,16 @@ class Landscape:
         self.level = level
         return True, "measuring"
 
+    def track(self, start: float) -> "tuple[bool, str]":
+        """A track began at `start` (wall seconds), within the ring and not in the future."""
+        wall = self.wall()
+        if not (isinstance(start, (int, float)) and math.isfinite(start)
+                and wall - RING_S <= start <= wall + TRACK_AHEAD_S):
+            return False, "start must be wall seconds within the last 15 minutes"
+        if start not in self.starts:
+            self.starts.append(start)
+        return True, "start"
+
     # -- internals ---------------------------------------------------------------------------
     def _drop_current(self) -> None:
         self.cur = None
@@ -225,6 +241,7 @@ class Landscape:
             self.columns.popleft()
         oldest = self.columns[0].start if self.columns else wall - RING_S
         self.steps = [s for s in self.steps if s["at"] >= oldest - COLUMN_S]
+        self.starts = [s for s in self.starts if s >= oldest - COLUMN_S]
 
     def _measure(self, wall: float, force: bool = False) -> None:
         p = self.pending
@@ -262,7 +279,8 @@ class Landscape:
         cols = list(self.columns)
         if not cols:
             return empty
-        keys = tracked_keys([c.chroma for c in cols], [c.slot for c in cols])
+        keys = tracked_keys([c.chroma for c in cols], [c.slot for c in cols],
+                            starts=[int(s // COLUMN_S) for s in self.starts])
         by_slot = {c.slot: (c, k) for c, k in zip(cols, keys)}
         last4 = cols[-1].slot // 2
         first4 = max(cols[0].slot // 2, last4 - OUT_MAX + 1)

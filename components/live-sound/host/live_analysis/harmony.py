@@ -203,12 +203,14 @@ def _likelihood(c: "np.ndarray | None") -> "np.ndarray | None":
     return np.exp(KEY_BETA * w * (r - r.max()))
 
 
-def tracked_keys(chromas: "list[np.ndarray | None]", slots: "list[int]") -> "list[int | None]":
+def tracked_keys(chromas: "list[np.ndarray | None]", slots: "list[int]",
+                 starts: "list[int]" = ()) -> "list[int | None]":
     """Per 2 s column, the key as code or None (not yet sure). Causal: the newest column's key is
     what the screen shows now, decided only from what came before it. A key shows once its
     probability holds at 0.8 (a track's first key at 0.6) for 12 s; when it takes over, its columns go back to where it first
     led, so the strip's colour changes where the music did. A column without chroma votes for
-    nothing; a pause over 4 s starts again (probably a new track)."""
+    nothing; a pause over 4 s starts again (probably a new track), and so does `starts`: the slots
+    where the player says a track began (a pause the room still hears as music is no pause)."""
     out: "list[int | None]" = []
     post = np.full(24, 1 / 24)
     shown = cand = None
@@ -216,7 +218,8 @@ def tracked_keys(chromas: "list[np.ndarray | None]", slots: "list[int]") -> "lis
     lead_since: "dict[int, int]" = {}       # key -> the index from which it has led without a break
     leader = None
     for i, c in enumerate(chromas):
-        if i and slots[i] - slots[i - 1] > KEY_GAP_COLUMNS:
+        if i and (slots[i] - slots[i - 1] > KEY_GAP_COLUMNS
+                  or any(slots[i - 1] < s <= slots[i] for s in starts)):
             post, shown, cand, held, leader = np.full(24, 1 / 24), None, None, 0, None
         post = post @ _TRANS
         lik = _likelihood(c)

@@ -160,6 +160,21 @@ def test_a_pause_starts_again():
     assert keys[29] == 0 and keys[30:] == [9] * 12     # the new track's key from its start
 
 
+def test_a_new_track_starts_again_without_a_pause():
+    """Back to back (a crossfade, or a pause the room still hears as music): at the track's start the
+    player reports, the old key is dropped and the new one shows as fast as a first key does."""
+    chromas = _stretch([9] * 40 + [4] * 20, 0.2, 11)        # 80 s of A major, then E major at once
+    slots = list(range(2000, 2060))
+    keys = tracked_keys(chromas, slots, starts=[2040])
+    assert keys[39] == 9 and 9 not in keys[40:]              # nothing of A in the new track
+    assert keys[-1] == 4 and keys[40] == 4                   # E, back-dated to the track's start
+    live = [tracked_keys(chromas[:n], slots[:n], starts=[2040])[-1] for n in range(41, 61)]
+    assert next(i for i, k in enumerate(live) if k == 4) * 2 <= 18, live   # on the screen within 18 s
+    old = tracked_keys(chromas, slots)                       # without the start: A holds on
+    assert old[44] == 9
+    assert tracked_keys(chromas, slots, starts=[1000, 3000]) == old   # starts outside change nothing
+
+
 def test_minor_keys_are_tracked():
     rng = np.random.default_rng(10)
     chromas = [(lambda c: c / c.sum())(in_key(9, True) + 0.2 * rng.random(12)) for _ in range(20)]

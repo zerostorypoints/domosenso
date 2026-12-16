@@ -726,6 +726,19 @@ def test_volume_automation_with_landscape_sensor_beside_the_genre_lookup(tmp_pat
         assert a["triggers"] == [{"trigger": "state", "entity_id": "media_player.x", "attribute": "volume_level"}]
         assert a["actions"][0]["action"] == "rest_command.live_sound_landscape_volume"
         assert a["actions"][0]["data"] == {"level": "{{ trigger.to_state.attributes.volume_level }}"}
+        t = next(a for a in autos if a["id"] == "media_screen_landscape_track")
+        assert t["triggers"] == [{"trigger": "state", "entity_id": "media_player.x", "attribute": "media_title"}]
+        assert t["actions"][0]["action"] == "rest_command.live_sound_landscape_track"
+        import jinja2
+        env = jinja2.Environment()
+        env.globals["as_timestamp"] = lambda v, d=None: (datetime.fromisoformat(v) if isinstance(v, str) else v).timestamp() if isinstance(v, (str, datetime)) else d
+        env.globals["now"] = lambda: datetime.fromtimestamp(1000.0, timezone.utc)
+        start = lambda attrs: float(env.from_string(t["actions"][0]["data"]["start"]).render(
+            trigger={"to_state": {"attributes": attrs}}))
+        at = "1970-01-01T00:16:00+00:00"                              # 960 s
+        assert start({"media_position": 12, "media_position_updated_at": at}) == 948.0
+        assert start({"media_position": 250, "media_position_updated_at": at}) == 1000.0, "the last track's position"
+        assert start({}) == 1000.0
 
 
 def _with_base64(monkeypatch):

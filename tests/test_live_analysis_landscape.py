@@ -279,6 +279,33 @@ def test_volume_level_is_checked():
     assert land.volume(1.5)[0] is False and land.volume(float("nan"))[0] is False
 
 
+def test_a_track_start_is_checked_kept_and_pruned_with_the_ring():
+    """Home Assistant reports a track's start (wall seconds); the tracker starts again there."""
+    land, clock, _ = make()
+    now = clock()
+    assert land.track(now - 3.0) == (True, "start")
+    assert land.track(float("nan"))[0] is False and land.track(now + 60)[0] is False
+    assert land.track(now - ls.RING_S - 10)[0] is False
+    assert land.track(now - 3.0) == (True, "start") and land.starts == [now - 3.0]   # once
+    clock.t += ls.RING_S + 10
+    land.tick(0)
+    assert land.starts == []
+
+
+def test_the_tracker_gets_the_track_starts_as_slots(monkeypatch):
+    land, clock, _ = make()
+    play(land, clock, 20.0, chroma=lambda t: triad(0, False))
+    seen = {}
+
+    def spy(chromas, slots, starts=()):
+        seen["starts"] = list(starts)
+        return [None] * len(chromas)
+    monkeypatch.setattr(ls, "tracked_keys", spy)
+    land.track(WALL0 + 10.0)
+    land.results(0)
+    assert seen["starts"] == [int((WALL0 + 10.0) // ls.COLUMN_S)]
+
+
 def test_loudness_range_needs_a_minute_of_music():
     assert loudness_range([-20.0] * 14, [1.0] * 14) is None
     v = list(np.linspace(-30.0, -10.0, 41))

@@ -37,6 +37,7 @@
 [#- SPEC-092: Track landscape, the playing track as a picture, after Rhythm and Spectrum (or Sound), before Boomy notes, with landscape_sensor only. #]
 [%- set landscape = inputs.get('landscape_sensor') -%]
 [%- set volume_alias = name ~ ': volume for the track landscape' -%]
+[%- set track_alias = name ~ ': track start for the key' -%]
 [%- if landscape %][% set at = 6 if inputs.get('live_feed') else 4 %][% set views = views[:at] + [('track_landscape', 'Track landscape', 'mdi:image-filter-hdr')] + views[at:] %][% endif -%]
 [#- SPEC-089 Amendment 14: Key spectrum, Spectrum with the track's key, right after Track landscape, with live_feed and landscape_sensor. #]
 [%- if landscape and inputs.get('live_feed') %][% set views = views[:7] + [('key_spectrum', 'Key spectrum', 'mdi:palette')] + views[7:] %][% endif -%]
@@ -739,6 +740,29 @@ automation:
       - action: rest_command.live_sound_landscape_volume
         data:
           level: "{{ trigger.to_state.attributes.volume_level }}"
+  # SPEC-092 Amendment 2026-12-16: where a new track began, so live-sound's key tracker starts again
+  # there instead of carrying the last track's key over. The position read back to wall time; a
+  # position over a minute is the last track's, not yet updated: then now.
+  - id: [[ p ]]_landscape_track
+    alias: [[ track_alias | yaml ]]
+    description: "A new track's start, sent to live-sound's analysis (SPEC-092)."
+    mode: queued
+    max: 5
+    triggers:
+      - trigger: state
+        entity_id: [[ inputs.media_player | tojson ]]
+        attribute: media_title
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.to_state is not none and trigger.to_state.attributes.media_title not in (none, '') }}"
+    actions:
+      - action: rest_command.live_sound_landscape_track
+        data:
+          start: >-
+            {% set a = trigger.to_state.attributes %}
+            {% set at = as_timestamp(a.media_position_updated_at, none) %}
+            {{ at - a.media_position if a.media_position is number and at is not none and 0 <= a.media_position < 60
+               else as_timestamp(now()) }}
 [%- endif %]
 
 script:

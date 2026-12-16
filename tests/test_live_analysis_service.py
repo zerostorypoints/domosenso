@@ -165,6 +165,11 @@ async def test_landscape_volume_over_http():
             assert status == 400 and body["ok"] is False, bad
         status, body = await loop.run_in_executor(None, get, "/analysis")
         assert status == 200 and body["landscape"]["volume_level"] == 0.35
+        start = analysis.landscape.wall() - 5
+        assert await loop.run_in_executor(None, get, f"/landscape/track?start={start}") == (200, {"ok": True, "result": "start"})
+        for bad in ("?start=abc", ""):
+            status, body = await loop.run_in_executor(None, get, "/landscape/track" + bad)
+            assert status == 400 and body["ok"] is False, bad
     finally:
         srv.close()
         await srv.wait_closed()

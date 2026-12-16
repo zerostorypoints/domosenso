@@ -138,6 +138,12 @@ rest_command:
     url: "http://[[ inputs.screen_host ]]:[[ inputs.analysis_port | default(8125) ]]/landscape/volume?level={{ level | float(-1) }}"
     method: GET
     timeout: 5
+  # SPEC-092 Amendment 2026-12-16: media-screen's automation reports where a track began (Unix seconds);
+  # the key tracker starts again there.
+  live_sound_landscape_track:
+    url: "http://[[ inputs.screen_host ]]:[[ inputs.analysis_port | default(8125) ]]/landscape/track?start={{ start | float(-1) }}"
+    method: GET
+    timeout: 5
   # SPEC-093: one board's calibration for the room source; the analysis keeps it in its state directory
   # (Home Assistant hands `bands` over as a tuple: "3.8,5.2,..." parses as one; joined back here)
   live_sound_room_offsets:

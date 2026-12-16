@@ -135,6 +135,9 @@ def test_landscape_sensor_volume_command_and_recorder(tmp_path):
     assert cmd["method"] == "GET"
     env.filters["float"] = lambda v, d=0: float(v) if v is not None else d
     assert env.from_string(cmd["url"]).render(level=0.35) == "http://screen-host.local:8125/landscape/volume?level=0.35"
+    cmd = pkg["rest_command"]["live_sound_landscape_track"]
+    assert cmd["method"] == "GET"
+    assert env.from_string(cmd["url"]).render(start=1797447557.5) == "http://screen-host.local:8125/landscape/track?start=1797447557.5"
     assert pkg["recorder"]["exclude"]["entities"] == ["sensor.live_sound_landscape"]
 
 

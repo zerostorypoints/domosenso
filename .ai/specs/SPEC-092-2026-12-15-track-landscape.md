@@ -691,3 +691,26 @@ the 30 s window rule showed 32 of 180 on the screen, a median 60 s after the cha
   halved, not measured at 2 s.
 - **Unchanged:** the sensor's fields, the view's `trackKey` (the local key over the most music
   columns) and the 30 s gate on the track's key.
+
+## Amendment 2026-12-16: a new track starts the key again
+
+Asked by the owner: the key often did not show at a track's start. A controlled test the same
+evening (11 tracks with published keys played one after another through the player, each from its
+start for 80 s with 14 s of pause between, then two whole tracks with key changes) showed why: the
+pauses never reached the analysis as a gap (the music gate held through them, the room was not
+silent), so in 9 of 11 tracks the previous track's key stood on the screen at the start and the new
+one needed 30-120 s to overtake it, or never did. The right key showed in 2 of 11.
+
+- **Home Assistant reports a track's start:** media-screen's automation (`<prefix>_landscape_track`,
+  with a landscape sensor) sends each change of the player's `media_title` to live-sound's
+  `rest_command.live_sound_landscape_track` with the start in Unix seconds: the position read back
+  to wall time (`media_position_updated_at − media_position`), or now when the position is over a
+  minute (still the last track's) or missing.
+- **The analysis** (`GET /landscape/track?start=`, within the last 15 minutes, up to 5 s ahead)
+  keeps the starts with the ring; `tracked_keys` starts again at the first column at or after each,
+  as after a pause: the new track's first key shows in about 16-20 s and its colour reaches back to
+  the start; the strip before it keeps the old track's key.
+- **Unchanged:** the sensor's fields; a seek or a pause inside a track starts nothing.
+- **Known limits** (the same test): a key change every 20 s (verse and chorus in different keys) is
+  under what room chroma resolves; major and minor of one tonic and the dominant are the usual errors.
+

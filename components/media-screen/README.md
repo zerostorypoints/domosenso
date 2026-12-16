@@ -181,7 +181,8 @@ playing track as a picture of how it sounded in the room. Its switch is
   the analysis did. In rotation only while a track plays with 30 s of columns.
 
 The package then also sends each change of the player's `volume_level` to
-`rest_command.live_sound_landscape_volume` (live-sound's), and the Evening view's bands carry each
+`rest_command.live_sound_landscape_volume` (live-sound's), each new track's start (from `media_title`
+and the position) to `rest_command.live_sound_landscape_track`, so the key starts again with the track, and the Evening view's bands carry each
 track's **fingerprint** (16 × 8 cells in the track's key colours, or its mood colour when the key is
 unclear).
 
