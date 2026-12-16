@@ -28,7 +28,7 @@ component=${CHECK_COMPONENT:-}
 # Do not pass the selected scope into nested test fixtures or release checks.
 unset CHECK_COMPONENT
 case "$component" in
-  ""|ramka|ramka-ng|ramka-ng-ha|lights|plants) ;;
+  ""|ramka|ramka-ng|ramka-ng-ha|ramka-ng-runner|lights|plants) ;;
   *) echo "unknown check component: $component" >&2; exit 2 ;;
 esac
 if [ "$#" -gt 0 ]; then
@@ -109,7 +109,7 @@ step agents_check uv run tools/agents_check.py
 if [[ "$component" = ramka-ng* ]]; then
   step pytest uv run pytest -q -n auto tests/test_ramka_*.py tests/test_assistant_*.py \
     tests/test_catalog_*.py tests/test_render*.py tests/test_docs.py tests/test_ci_scope.py \
-    tests/test_release_preflight.py tests/test_check_all.py
+    tests/test_release_preflight.py tests/test_check_all.py tests/test_timers.py tests/test_m1_air_demo.py
 else
   step pytest uv run pytest -q -n auto
 fi
@@ -139,10 +139,10 @@ background "lights presence behaviour" uv run tools/lights-presence-check.py
 # Ramka NG screenshots: only where Chrome is installed (CHROME_BIN, macOS app or PATH).
 if [ "$ci_catalog" = 1 ]; then
   echo "Ramka browser coverage is required separately by the framework job"
-elif [[ "$component" = ramka-ng* ]]; then
+elif [[ "$component" = ramka-ng || "$component" = ramka-ng-ha ]]; then
   cases=$(python3 -c 'from tools.ci_scope import NG_CASES; print(NG_CASES)') || exit 1
   background "ramka ng browser check" node tools/ramka_ng_browser_check.mjs --out "$LOGS/ramka-ng-shots" --only "$cases"
-elif [ -n "$component" ] && [ "$component" != ramka ]; then
+elif [[ -n "$component" && "$component" != ramka* ]]; then
   echo "skip ramka ng browser check (scope: $component)"
 elif [ -f tools/ramka_ng_browser_check.mjs ] && { [ -n "${CHROME_BIN:-}" ] || [ -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ] || command -v google-chrome >/dev/null || command -v chromium >/dev/null; }; then
   background "ramka ng browser check" node tools/ramka_ng_browser_check.mjs --out "$LOGS/ramka-ng-shots"

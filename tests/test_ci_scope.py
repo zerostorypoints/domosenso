@@ -377,6 +377,10 @@ def test_ng_release_with_documentation_fixtures_and_runner(catalog):
     old = '    - {id: "input_text.<prefix>_ng_<s>_rotation", stability: stable, note: "initial"}\n'
     extra = '    - {id: "input_select.<prefix>_ng_<s>_photos", stability: stable, options: [one, two], note: "new"}\n'
     catalog.write_text(catalog.read_text() + "provides:\n  entities:\n" + old)
+    language = catalog.parent / "translations/en.json"
+    language.parent.mkdir()
+    language.write_text('{"ng":{}}')
+    git("add", ".")
     git("commit", "-qam", "existing contract")
     git("update-ref", "refs/remotes/origin/main", "HEAD")
     for name in ("components/ramka/cards/ng/ramka-app.js", "components/ramka/templates/package.yaml.j2",
@@ -387,11 +391,12 @@ def test_ng_release_with_documentation_fixtures_and_runner(catalog):
         path = Path(name)
         path.parent.mkdir(exist_ok=True, parents=True)
         path.touch()
+    language.write_text('{"ng":{"new":"text"}}')
     updated = catalog.read_text().replace("1.2.3", "1.3.0").replace(old, extra + old.replace("initial", "updated"))
     catalog.write_text(updated)
-    assert ci.select_scope({}, commit=True)[0] == "ramka-ng-ha"
+    assert ci.select_scope({}, commit=True)[0] == "ramka-ng-runner"
     git("add", ".")
-    assert ci.select_scope({})[0] == "ramka-ng-ha"
+    assert ci.select_scope({})[0] == "ramka-ng-runner"
     for bad in (updated.replace("inputs: {}", "inputs: {new: true}"), updated.replace("stable", "deprecated"),
                 updated.replace("1.3.0", "1.2.2"), updated.replace("_rotation", "_removed"),
                 updated.replace("_ng_", "_global_"), updated + "artifacts: {}\n"):
@@ -486,3 +491,40 @@ def test_shared_ramka_card_keeps_classic_coverage_with_settings_goldens():
     assert ci.classify(paths) == "ramka"
     assert ci.classify(paths | {"components/ramka/component.yaml"}) == "full"
     assert ci.classify(paths | {"tools/other.py"}) == "full"
+
+
+def test_shared_browser_runner_with_ng_needs_every_case(monkeypatch):
+    paths = {"components/ramka/cards/ng/pages/ambient.js", "tools/ramka_ng_browser_check.mjs"}
+    scope = ci.classify(paths)
+    assert scope == "ramka-ng-runner"
+    calls = []
+    monkeypatch.setattr(ci, "run", lambda *a, **kw: calls.append(a))
+    ci.check(scope, paths, part="browser")
+    assert len(calls) == 1 and "--only" not in calls[0]
+
+
+def test_ng_with_shared_translation_keeps_classic(catalog):
+    path = catalog.parent / "translations/en.json"
+    path.parent.mkdir()
+    path.write_text('{"ng":{"test":"a"},"ui":{"timers":"a"}}')
+    git("add", ".")
+    git("commit", "-qm", "translation baseline")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    page = catalog.parent / "cards/ng/pages/ambient.js"
+    page.parent.mkdir(parents=True)
+    page.touch()
+    path.write_text('{"ng":{"test":"b"},"ui":{"timers":"a"}}')
+    assert ci.select_scope({})[0] == "ramka-ng"
+    path.write_text('{"ng":{"test":"b"},"ui":{"timers":"c"}}')
+    assert ci.select_scope({})[0] == "ramka"
+    git("add", ".")
+    path.write_text('{"ng":{"test":"b"},"ui":{"timers":"a"}}')
+    assert ci.select_scope({})[0] == "ramka"
+
+
+def test_explicit_full_includes_release_preflight(monkeypatch):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    calls = []
+    monkeypatch.setattr(ci, "run", lambda *a, **kw: calls.append(a))
+    ci.check("full", None)
+    assert calls[0] == ("uv", "run", "tools/release_preflight.py", "--hold", "remote-access")

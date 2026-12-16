@@ -27,7 +27,7 @@ with Codex, Claude Code or a terminal.
    ```
 
 The local branch command runs the release preflight against `origin/main` for component changes.
-It uses the same hold list as the PR. Fetch tags without force. Investigate conflicts and leave
+Explicit full checks run preflight on all components. Both use the same hold list as the PR. Fetch tags without force. Investigate conflicts and leave
 published tags intact. A dirty tree or an unfetched tag can make the preflight incomplete.
 
 Record the revision, base, scope, results and omissions. Reuse a successful run only with the
@@ -62,23 +62,24 @@ the renderer. A local commit check cannot provide release evidence.
 | version | Only a supported component's version line and optional README/UPGRADE | All checks in `tools/check-all.sh --local` |
 | ramka-air | Only NG Air pages, their dedicated widgets and tests, optionally with the same notes and version bump | All `--local` checks plus Chrome for the Air headers, dashboard home, near and far views with visible CO₂ readings, and short Ambient views (currently 20 of 220 cases) |
 | ramka-ng | NG card changes and their dedicated companions below | Ramka and browser-runner Node tests, targeted Python tests, strict catalog, export, NG Chrome, home staging, Ramka startup and HA configurations |
-| ramka-ng-ha | Same with the HA package, translations or additive NG screen helpers | Same plus the notices hub scenario, which exercises the Ramka producer |
+| ramka-ng-ha | Same with the HA package or additive NG screen helpers | Same plus the notices hub scenario, which exercises the Ramka producer |
+| ramka-ng-runner | NG cards with changes to the shared browser runner or its tests | NG package checks plus every Chrome case, including Classic and zone resize |
 | plants, lights, ramka | One component's templates, cards, themes or translations, optionally with its README, upgrade notes and render test or version bump | All Python and Node tests, strict catalog, exports, staging, Recorder, Ramka configuration and the scenarios below |
 | full | Any other change, including structural manifest changes, shared tools, workflows, schemas, mixed scopes and unknown impact | All catalog checks plus the website workflow in CI |
 
 Only lights, plants and ramka qualify for version detection. Each Git delta must increase only
 one top-level `version: X.Y.Z` line in an existing regular manifest. Other source edits keep
 their own coverage. Changes to shared Ramka widgets or templates expand Air to Ramka.
-NG card changes can travel with the NG app template, Ramka tests, settings golden files,
+NG card changes can travel with the NG app template, NG-only translations, Ramka tests, settings golden files,
 the NG browser runner and its tests, Markdown specs, implementation plans and HOME_STAGING.md.
-Runner-only edits still select full. The manifest exception accepts only new stable per-screen NG
+Runner-only edits still select full. Shared translations keep general Ramka or full coverage. The manifest exception accepts only new stable per-screen NG
 helpers in the existing literal entity list, with optional note edits and a version increase.
 A removal, changed option, other contract change or uncertain delta keeps the full suite.
 Preflight still enforces version and upgrade notes. NG Python coverage includes render,
 assistant bindings, catalog, documentation, release preflight and scheduler tests.
 The allowlist and Chrome case prefixes live in `tools/ci_scope.py`. For these NG scopes,
-Chrome covers Ambient, Air, headers, notices, warnings and settings. Classic and zone cases
-remain in broader Ramka and full runs. Cross-check the actual impact before relying on the
+Chrome always covers Ambient, Air, headers, notices, warnings and settings. Classic and zone cases
+also run for runner changes, broader Ramka and full runs. Cross-check the actual impact before relying on the
 selection. Keep private screen staging and run full if the change affects additional consumers.
 
 Component selection keeps the Ramka configuration variants for consumers. Plants also checks
@@ -108,7 +109,7 @@ workflow for the same PR are cancelled.
 
 Actions runs the catalog and browser jobs on separate runners to keep Chrome independent of HA
 container load. Each selects its scope from the same event. The browser job runs the full matrix
-for full and general Ramka checks, NG cases for both NG scopes, the Air subset for `ramka-air`, and reports when Chrome is unnecessary.
+for full and general Ramka checks, all cases for runner edits, NG cases for other NG scopes, the Air subset for `ramka-air`, and reports when Chrome is unnecessary.
 The required `framework` job fails unless both succeed for the same nonempty scope and Git tree.
 Neither part alone provides release evidence.
 

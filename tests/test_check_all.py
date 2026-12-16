@@ -226,3 +226,11 @@ def test_ng_ha_changes_also_exercise_notice_producer(checks):
     assert result.returncode == 0
     assert "notices-hub-check.py" in calls and "check-ramka-startup.sh" in calls
     assert "recorder-check.sh" not in calls and "lights-presence-check.py" not in calls
+
+
+def test_runner_changes_keep_all_views_and_timer_translations(checks, tmp_path):
+    (tmp_path / "tools/ramka_ng_browser_check.mjs").touch()
+    result, calls = checks(CHECK_COMPONENT="ramka-ng-runner", CHROME_BIN="chrome")
+    assert result.returncode == 0
+    assert "ramka_ng_browser_check.mjs --out" in calls and "--only" not in calls
+    assert "tests/test_timers.py" in calls and "notices-hub-check.py" in calls

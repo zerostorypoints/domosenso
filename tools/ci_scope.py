@@ -25,7 +25,7 @@ AIR_VIEW = re.compile(
 AIR_CASES = "header-ambient-air,header-ambient-overview,header-dash-air,header-dash-home,air-overview,ambient-short"
 
 
-NG_SCOPES = ("ramka-ng", "ramka-ng-ha")
+NG_SCOPES = ("ramka-ng", "ramka-ng-ha", "ramka-ng-runner")
 NG_CASES = "ambient,header,centre,settings,air,warnings"
 NG_RUNNER = {"tools/ramka_ng_browser_check.mjs", "tools/ramka_ng_browser_check.test.mjs"}
 
@@ -37,7 +37,7 @@ def ng_companion(path):
                          r"tests/fixtures/ramka_golden/ramka-settings[.](de|en|pl)[.]yaml", path))
 
 
-def classify(paths: set[str] | None, versions=frozenset(), *, ng_helpers=False) -> str:
+def classify(paths: set[str] | None, versions=frozenset(), *, ng_helpers=False, ng_translations=frozenset()) -> str:
     # Only shorten checks for a homogeneous, known set of paths. A move includes both sides.
     if not paths or any("\n" in p or "\r" in p for p in paths):
         return "full"
@@ -73,10 +73,11 @@ def classify(paths: set[str] | None, versions=frozenset(), *, ng_helpers=False) 
                 allowed = related | {root + "templates/_ng-app.jinja", root + "templates/package.yaml.j2"}
                 if ng_helpers:
                     allowed.add(manifest)
-                if all(p in allowed or p.startswith((ng, root + "translations/")) or
+                if all(p in allowed or p in ng_translations or p.startswith(ng) or
                        ng_companion(p) for p in paths):
-                    if ng_helpers or root + "templates/package.yaml.j2" in paths or any(
-                            p.startswith(root + "translations/") for p in paths):
+                    if paths & NG_RUNNER:
+                        return "ramka-ng-runner"
+                    if ng_helpers or root + "templates/package.yaml.j2" in paths:
                         return "ramka-ng-ha"
                     return "ramka-ng"
                 related.update(p for p in paths if ng_companion(p))
@@ -120,7 +121,7 @@ NG_ENTITY = re.compile(
 
 
 def ng_helper_delta(path, comparisons):
-    added = False
+    added = bumped = False
     for args in comparisons:
         patch = git("diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color",
                     "--unified=1000000", *args, "--", path).splitlines()
@@ -151,7 +152,29 @@ def ng_helper_delta(path, comparisons):
         if not removed <= inserted:
             return False
         added |= bool(inserted - removed)
-    return added
+        bumped |= bool(versions)
+    return added and bumped
+
+
+def ng_translation(path, comparisons):
+    # Inspect both committed snapshots, the index and the actual file. A staged
+    # change to Classic text must not disappear behind an unstaged correction.
+    if not re.fullmatch(r"components/ramka/translations/(de|en|pl)[.]json", path):
+        return False
+    file = Path(path)
+    if not file.is_file() or file.is_symlink():
+        return False
+    current = json.loads(file.read_text())
+    if not isinstance(current, dict) or not isinstance(current.pop("ng", None), dict):
+        return False
+    refs = ["HEAD", ""]
+    if len(comparisons) == 3:
+        refs.append(comparisons[0][0])
+    for ref in refs:
+        previous = json.loads(git("show", f"{ref}:{path}"))
+        if not isinstance(previous, dict) or not isinstance(previous.pop("ng", None), dict) or previous != current:
+            return False
+    return True
 
 
 def comparison(env, *, commit=False):
@@ -199,9 +222,11 @@ def select_scope(env, *, commit=False):
         versions = {p for p in paths & manifests if version_only(p, comparisons)}
         manifest = "components/ramka/component.yaml"
         helpers = manifest in paths - versions and ng_helper_delta(manifest, comparisons)
+        translations = {p for p in paths if p.startswith("components/ramka/translations/") and
+                        ng_translation(p, comparisons)}
     except (OSError, ValueError, subprocess.CalledProcessError):
         return "full", None
-    scope = classify(paths, versions, ng_helpers=helpers)
+    scope = classify(paths, versions, ng_helpers=helpers, ng_translations=translations)
     return ("local" if commit and scope == "full" else scope), paths
 
 
@@ -241,7 +266,7 @@ def browser_checks(scope):
     if scope not in ("full", "ramka", "ramka-air", *NG_SCOPES):
         print(f"No browser checks for {scope}")
         return
-    cases = NG_CASES if scope in NG_SCOPES else AIR_CASES if scope == "ramka-air" else None
+    cases = {"ramka-ng": NG_CASES, "ramka-ng-ha": NG_CASES, "ramka-air": AIR_CASES}.get(scope)
     only = ["--only", cases] if cases else []
     with tempfile.TemporaryDirectory() as shots:
         run("node", "tools/ramka_ng_browser_check.mjs", "--out", shots, *only)
@@ -254,11 +279,14 @@ def check(scope, paths=(), *, commit=False, part=None):
         return
     if part == "browser":
         return browser_checks(scope)
-    if not commit and os.getenv("GITHUB_ACTIONS") != "true" and paths and any(
-            p.startswith("components/") for p in paths):
-        holds = [arg for line in Path(".github/release-hold").read_text().splitlines()
+    if not commit and os.getenv("GITHUB_ACTIONS") != "true" and (paths is None or any(
+            p.startswith("components/") for p in paths)):
+        hold_file = Path(".github/release-hold")
+        lines = hold_file.read_text().splitlines() if hold_file.exists() else []
+        holds = [arg for line in lines
                  if (name := line.split("#")[0].strip()) for arg in ("--hold", name)]
-        run("uv", "run", "tools/release_preflight.py", "--changed-since", "origin/main", *holds)
+        base = [] if paths is None else ["--changed-since", "origin/main"]
+        run("uv", "run", "tools/release_preflight.py", *base, *holds)
     if scope in ("version", "local") or (scope == "ramka-air" and not commit):
         run("tools/check-all.sh", "--local", env=dict(os.environ, CHECK_COMPONENT="", CHECK_FAIL_FAST="1"))
         if scope == "ramka-air" and part is None:
@@ -274,7 +302,7 @@ def check(scope, paths=(), *, commit=False, part=None):
         if scope != "ramka-air":
             tests += sorted(map(str, Path("tests").glob(f"test_{name}_*.py")))
             if scope in NG_SCOPES:
-                tests.extend(["tests/test_docs.py", "tests/test_release_preflight.py"])
+                tests.extend(["tests/test_docs.py", "tests/test_release_preflight.py", "tests/test_timers.py"])
             if name == "ramka":
                 tests.append("tests/test_assistant_bindings.py")
         run("uv", "run", "pytest", "-q", "-n", "auto", *tests)
