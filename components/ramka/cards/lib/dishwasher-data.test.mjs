@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  dishwasherCalendar, dishwasherCycleAction, dishwasherPeople, dishwasherMonthlyRace, liveDishwasherMeasurements, pendingDishwasherCycles,
+  dishwasherCalendar, dishwasherCycleAction, resolveDishwasherCycle, dishwasherPeople, dishwasherMonthlyRace, liveDishwasherMeasurements, pendingDishwasherCycles,
   readDishwasherCycles, readDishwasherEntry, readDishwasherMeasurements,
 } from "./dishwasher-data.js";
 
@@ -296,4 +296,13 @@ test("a live timestamp shared by two runs requires the matching live ID", () => 
   hass.states[config.claimable].attributes.cycle_id = current.cycle_id;
   assert.equal(pendingDishwasherCycles(hass, config, [other, current]).current, current);
   assert.equal(dishwasherCycleAction(hass, config, other), null);
+});
+
+test("a live placeholder preserves the original ID until its row arrives", () => {
+  const hass = liveClaim("on", current);
+  hass.states[config.claimable].attributes.cycle_id = "expected";
+  const placeholder = pendingDishwasherCycles(hass, config, []).current;
+  hass.states[config.claimable].attributes.cycle_id = current.cycle_id;
+  assert.equal(resolveDishwasherCycle(hass, config, [current], placeholder), null);
+  assert.equal(dishwasherCycleAction(hass, config, placeholder), null);
 });

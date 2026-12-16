@@ -287,3 +287,27 @@ test("the closing click cannot rearm the dialog idle timer", async t => {
   root.querySelector(".close").click();
   assert.equal(timers.mock.calls.filter(({ arguments: args }) => args[1] === 45000).length, 0);
 });
+
+test("return from statistics keeps the pending participant even with older duties", async t => {
+  const {root, old} = await duty(t);
+  Object.assign(old[0], {status:"unclaimed", claimed_at:null, claimers:[]});
+  root.querySelector(".choices button").click();
+  await settle();
+  const tabs = root.querySelectorAll("nav button");
+  tabs[2].click();
+  tabs[0].click();
+  assert.ok(root.querySelector("[data-action=cancel_claim]"));
+});
+
+test("a new live ID resolves a collision without a changed timeline", async t => {
+  const {root, gate, handle, load} = await duty(t);
+  const fresh = await load();
+  fresh.cycles.unshift({...fresh.cycles[0],cycle_id:"other"});
+  delete gate.attributes.cycle_id;
+  const before = await load();
+  handle.update({...before, cycles:[]});
+  handle.update(fresh);
+  gate.attributes.cycle_id = "latest";
+  handle.update(fresh);
+  assert.ok(root.querySelector("[data-action=mark_empty]"));
+});

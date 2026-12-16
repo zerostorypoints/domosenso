@@ -243,14 +243,10 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     firstScreen = false;
     announce();
     page = name;
-    if (name === "cycle") {
-      if (snapshot) showFirst();
-      else render();
-    } else {
-      selected = null;
-      lastReading += 1;
-      render();
-    }
+    if (name === "cycle" && selected) {
+      const cycle = resolveDishwasherCycle(getHass(), config, snapshot.cycles, selected);
+      show(cycle, Boolean(dishwasherCycleAction(getHass(), config, cycle)));
+    } else render();
   }));
   get("h2").textContent = label("title");
   get("nav").setAttribute("aria-label", label("title"));
@@ -465,7 +461,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
       const row = element("li");
       const claimers = cycle.claimers ?? [];
       const canClaim = Boolean(dishwasherCycleAction(getHass(), config, cycle));
-      const action = button(null, () => show(cycle, canClaim), "row");
+      const action = button(null, () => { firstScreen = false; show(cycle, canClaim); }, "row");
       action.dataset.cycle = cycle.cycle_id;
       action.classList.toggle("assigned", Boolean(claimers.length));
       action.classList.toggle("pending", canClaim);
@@ -695,7 +691,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
   function claimKey() {
     const hass = getHass();
     const open = hass.states[config.claimable];
-    return [hass.states[config.entity]?.state, open?.state, open?.attributes?.claim_open_since,
+    return [hass.states[config.entity]?.state, open?.state, open?.attributes?.cycle_id, open?.attributes?.claim_open_since,
       open?.attributes?.current_claimers?.join(), Boolean(hass.services?.dishwasher_duty?.claim_past_cycle)].join("|");
   }
 

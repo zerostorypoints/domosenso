@@ -138,7 +138,8 @@ export function dishwasherCycleAction(hass, config, cycle) {
     if (!Number.isFinite(openSince) || finished > openSince) return null;
     if (finished === openSince) {
       const liveId = claimable.attributes?.cycle_id;
-      if (liveId && cycle.cycle_id && liveId !== cycle.cycle_id) return null;
+      const expectedId = cycle.cycle_id ?? cycle.expectedId;
+      if (liveId && expectedId && liveId !== expectedId) return null;
       return cycle.finished_timestamp === openTimestamp && services?.claim && !claimable.attributes?.current_claimers?.length &&
         !isRunning(hass?.states?.[config.entity]?.state, config) ? "claim" : null;
     }
@@ -156,9 +157,12 @@ export function dishwasherCycleAction(hass, config, cycle) {
 export function resolveDishwasherCycle(hass, config, cycles, target) {
   const gate = hass?.states?.[config.claimable]?.attributes;
   const stamp = target?.finished_timestamp;
-  const id = target?.cycle_id || (gate?.claim_open_since === stamp && gate?.cycle_id);
+  const id = target?.cycle_id || target?.expectedId || (gate?.claim_open_since === stamp && gate?.cycle_id);
   const rows = cycles.filter((row) => row.finished_timestamp === stamp);
-  if (!rows.length) return target?.cycle_id ? null : target;
+  if (!rows.length) {
+    if (target?.cycle_id) return null;
+    return id ? { ...target, expectedId: id } : target;
+  }
   const matching = id ? rows.filter((row) => row.cycle_id === id) : rows;
   return matching.length === 1 ? matching[0] : null;
 }
