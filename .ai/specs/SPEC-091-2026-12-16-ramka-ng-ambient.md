@@ -1,6 +1,6 @@
 # SPEC-091 · Ramka NG Ambient rotation, Status and photo breaks
 
-Status: draft, 2026-12-16. Source: owner request for M1.1-C and the [design](../../docs/superpowers/specs/2026-12-16-ramka-ng-ambient-design.md). Extends SPEC-072. Approval is pending.
+Status: approved, 2026-12-16. Source: owner request for M1.1-C and the [design](../../docs/superpowers/specs/2026-12-16-ramka-ng-ambient-design.md). Extends SPEC-072.
 
 ## Goal and placement
 
@@ -8,7 +8,7 @@ Home Assistant owns device state, calendar, albums and the existing slideshow. R
 
 ## Devices and integrations
 
-No required new hardware, firmware, HACS component or service. Target the catalog's HA Container 2026.12.2 and the existing NG client. Reuse configured optional Status, calendar, photos, plants, media and timer sources. Existing screenshots and code establish the current behaviour only. The proposed behaviour has not been tested.
+No required new hardware, firmware, HACS component or service. Target the catalog's HA Container 2026.12.2 and the existing NG client. Reuse configured optional Status, calendar, photos, plants, media and timer sources. Existing screenshots and code establish the current behaviour only. Runtime acceptance is pending.
 
 ## Inputs and contract
 
@@ -40,4 +40,4 @@ No notice kinds, revisions, new attention policies, event acknowledgements or au
 
 Use render tests with and without optional sources, a seeded upgrade and a clean installation, catalog_check --strict, scoped card and browser checks, HA runtime checks including logs, and the scenarios in the design. Verify both photo modes, restored helpers, selection filtering, no slideshow interference, and the combined timer shell before release. No ESPHome changes. No automatic enablement, cross-screen synchronisation of interleaved pictures or new album editor.
 
-Decisions for approval: helper names and defaults, local selection instead of advancing the HA series, the 2 + 3 split and the short-album rules. Implementation and release are separate.
+Approved decisions include helper names and defaults, local selection instead of advancing the HA series, the 2 + 3 split and the short-album rules. Implementation and release are separate.

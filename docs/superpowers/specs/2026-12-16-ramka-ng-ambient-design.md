@@ -1,12 +1,12 @@
 # Ramka NG Ambient for everyday use
 
-Design proposal, 2026-12-16. M1.1-C. See [SPEC-091](../../../.ai/specs/SPEC-091-2026-12-16-ramka-ng-ambient.md) for the proposed HA contract. Examples are fictional. The reference is main at 06eae546 plus the timer behaviour under review in #528. Reconcile with the landed shell before building.
+Design approved, 2026-12-16. M1.1-C. See [SPEC-091](../../../.ai/specs/SPEC-091-2026-12-16-ramka-ng-ambient.md) for the approved HA contract. Examples are fictional. The design used main at 06eae546 plus #528. The implementation plan targets the landed shell at 4db15dab.
 
 ## Intent and decisions
 
 Someone crossing the room should see what needs attention, then reach the right detail with one tap. Keep a predictable loop, space for photographs and a way back to Classic.
 
-The owner chose a regular Status stop plus contextual Home shortcuts (A). A Status stop alone (B) leaves a long wait. Reordering on an event (C) disrupts the sequence and competes with the notices hub. The owner also chose to add a second photo mode now, with one random album for a whole pass and two or three photos between groups. Keep the separate show. The precise timing, controls, selection policy and exceptions below are proposals.
+The owner chose a regular Status stop plus contextual Home shortcuts (A). A Status stop alone (B) leaves a long wait. Reordering on an event (C) disrupts the sequence and competes with the notices hub. The owner also chose to add a second photo mode now, with one random album for a whole pass and two or three photos between groups. Keep the separate show. The precise timing, controls, selection policy and exceptions below are approved.
 
 ## A pass on a wall screen
 
