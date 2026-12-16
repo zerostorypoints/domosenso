@@ -25,6 +25,11 @@ const CSS = `${CONTROL_CSS}
 .lt.na { background: transparent; border: 1.5px dashed var(--line); cursor: default; }
 .lt.na b, .lt.na svg.i { color: var(--faint); }
 .alloff { margin-top: 10px; }
+:host([data-area="lights"]) { container-type:inline-size; }
+@container (min-width: 560px) {
+  .ltiles { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+  .lt { padding:10px 12px; }
+}
 `;
 
 const GONE = new Set(["unknown", "unavailable"]);
@@ -77,8 +82,8 @@ export function mount(host, ctx, opts = {}) {
     if (!el) return;
     e.stopPropagation();
     if (el.matches("[data-alloff]")) {
-      const lights = shownDevices(ctx, items).filter((d) => d.kind === "light").map((d) => d.entity);
-      if (typeof opts.all_off === "string") callService(ctx, "scene.turn_on", { entity_id: opts.all_off });
+      const lights = shownDevices(ctx, items).filter((d) => d.kind === "light" && ctx.state(d.entity).available).map((d) => d.entity);
+      if (typeof opts.all_off === "string" && lights.length && lights.length === items.filter(d => d.kind === "light").length) callService(ctx, "scene.turn_on", { entity_id: opts.all_off });
       else if (lights.length) callService(ctx, "light.turn_off", { entity_id: lights });
       return;
     }

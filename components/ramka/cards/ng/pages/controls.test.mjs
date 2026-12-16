@@ -97,13 +97,13 @@ test("a tile tap in Controls calls exactly one service and does not navigate", (
   assert.deepEqual(hass.calls, [["light.toggle", { entity_id: "light.office" }]]);
 });
 
-test("Controls is not registered for a screen with every device hidden, nor without devices", () => {
+test("Controls is not registered for a screen with all targets hidden or absent", () => {
   const all = CONFIG.devices.map((d) => d.entity).join(",");
-  let app = appOf(hassOf({ page: "controls", hidden: all }));
+  let app = appOf(hassOf({ page: "controls", hidden: all + ",timer.kitchen" }));
   assert.deepEqual(rail(app), ["home", "settings"]);
   assert.equal($(app, ".top h1").textContent, "Home");
   app.remove();
-  app = appOf(hassOf({ page: "home" }), { ...CONFIG, devices: [] });
+  app = appOf(hassOf({ page: "home" }), { helpers, prefix: "r", screen: CONFIG.screen });
   assert.deepEqual(rail(app), ["home", "settings"]);
 });
 
@@ -112,7 +112,7 @@ test("the Ambient Controls entry appears with an available Controls page", () =>
   let app = appOf(hassOf({ ui: "ambient" }));
   assert.ok($(app, "[data-tocontrols]"));
   app.remove();
-  app = appOf(hassOf({ ui: "ambient", hidden: CONFIG.devices.map((d) => d.entity).join(",") }));
+  app = appOf(hassOf({ ui: "ambient", hidden: CONFIG.devices.map((d) => d.entity).join(",") + ",timer.kitchen" }));
   assert.equal($(app, "[data-tocontrols]"), null);
 });
 
@@ -222,4 +222,56 @@ test("Home: a room without lights or blinds shows the photo in their place", () 
   const app = appOf(hassOf({ page: "home" }), config);
   const photo = $(app, '.body [data-widget="photo"]');
   assert.equal(photo?.dataset.area, "devices");
+});
+
+test("a timer or confirmed action alone keeps Controls reachable", () => {
+  const hidden = CONFIG.devices.map(d => d.entity).join(",");
+  assert.ok(rail(appOf(hassOf({hidden}))).includes("controls"));
+  const hass = hassOf({hidden});
+  hass.states["button.gate"] = st("2026-12-01");
+  const app = appOf(hass, {...CONFIG, timers: [], actions: [{entity:"button.gate", label:"Open gate", service:"button.press", confirm:true}]});
+  click(inner(app, "[data-a]"));
+  click(inner(app, "[data-no]"));
+  assert.deepEqual(hass.calls, []);
+  click(inner(app, "[data-a]"));
+  click(inner(app, "[data-yes]"));
+  assert.deepEqual(hass.calls, [["button.press", {entity_id:"button.gate"}]]);
+});
+
+test("appliances alone show phase, layer and progress and honour screen exclusions", () => {
+  const hass = hassOf();
+  for (const [k,v] of Object.entries({wash:"in_use",phase:"Rinse",program:"Eco",elapsed:25,left:75,print:"running",percent:45,layer:5,layers:40,stage:"Printing"}))
+    hass.states["sensor."+k] = st(v);
+  const config = {helpers, prefix:"r", screen:CONFIG.screen, status:{items:[
+    {name:"Washer",entity:"sensor.wash",dishwasher:{entity:"sensor.wash",phase:"sensor.phase",program:"sensor.program",duration:"sensor.elapsed",remaining:"sensor.left"}},
+    {name:"Printer",entity:"sensor.print",printer:{progress:"sensor.percent",layer:"sensor.layer",layers:"sensor.layers",stage:"sensor.stage"}}
+  ]}};
+  const app = appOf(hass, config);
+  assert.match($(app,"[data-machine=dish]").textContent,/Rinse/);
+  assert.match($(app,"[data-machine=dish]").textContent,/Eco/);
+  assert.match($(app,"[data-machine=printer]").textContent,/5.*40/);
+  assert.equal($(app,"[data-machine=printer] progress").value,45);
+  assert.deepEqual(hass.calls,[]);
+  click($(app,"[data-machine=printer]"));
+  assert.ok($(app,".sheet.on [data-history]"));
+  app.hass = {...hass,states:{...hass.states,"sensor.print":st("failed")}};
+  assert.equal($(app,".sheet .sh span").textContent,$(app,".sheet .big").textContent);
+  app.remove();
+  assert.ok(!rail(appOf(hassOf({hidden:"sensor.print,sensor.wash"}),config)).includes("controls"));
+});
+
+test("all-off never operates a hidden group via a shared scene", () => {
+  const hass = hassOf({hidden:"light.office"});
+  const app = appOf(hass);
+  click(inner(app,"[data-alloff]"));
+  assert.deepEqual(hass.calls,[["light.turn_off",{entity_id:["light.living"]}]]);
+});
+
+test("a player with volume only offers no unsupported transport or power", () => {
+  const hass = hassOf();
+  hass.states["media_player.living"] = st("idle",{source:"Optical",supported_features:4});
+  const app = appOf(hass);
+  assert.ok(inner(app,"[data-do=play]").disabled);
+  assert.ok(inner(app,"[data-do=standby]").disabled);
+  assert.match(inner(app,"[data-go=music]").textContent,/Optical/);
 });

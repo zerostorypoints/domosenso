@@ -10,6 +10,25 @@ With `home_inputs:` in `domosenso.yaml`, the Ramka can leave out `lights`, `clim
 as Pocket and the floor plan do (`templates/_home.jinja`). A list the Ramka's inputs give still
 wins. See `UPGRADE.md`, "rooms from the shared home inputs".
 
+## Controls in Ramka NG
+
+Controls uses the existing screen settings and inputs. A configured timer, action,
+printer or dishwasher can also make the page available on its own. In landscape,
+the appliances and player stay together, beside lights and the column for
+covers, actions and timers. The floor plan switch, calendar shortcut and
+notification centre use the existing pages and sheets.
+
+- Set `status.printer.stage`, `layer` and `layers` if Home Assistant cannot discover
+  those entities on the printer device. Tap the printer for its current job
+  and the history from the same Home Assistant.
+- Tap a completed dishwasher awaiting assignment to go straight to the
+  shared unload dialog. The Status page retains the full detail sheet.
+- With hidden or unavailable light groups, All lights off targets only the
+  reachable visible groups. A configured all-off scene is used when every
+  configured light group is available on that screen.
+- With covers and a `wind_sensor`, the card reports a wind warning or missing
+  telemetry. Home Assistant remains responsible for automation and interlocks.
+
 ## A panel without music or calendars
 
 Leave out `media_player` (or set it to null/empty text) to omit player controls, the now-playing

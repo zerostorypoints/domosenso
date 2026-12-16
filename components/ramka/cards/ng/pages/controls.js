@@ -1,15 +1,6 @@
-// Controls (`controls`, v13 #p-controls): what this screen may switch, in two views.
-//
-// Switches: the music panel, the lights with "All lights off", and a column of blinds and awnings,
-// actions and timers; only the devices the screen shows (the `hidden` helper lists those left out),
-// each card absent when it has nothing. Plan: the floorplan component's card (the config's
-// `floorplan.config`, its Climate and Plants layers), hosted as Home Assistant creates it; without
-// the card installed, a line says so. Opening Controls, or changing the view, calls no service; a tap
-// on one control calls one.
-//
-// The page is available only while at least one of the config's `devices` (lights, covers, the
-// player) is not hidden; otherwise it is absent from the rail and the Controls entry. A swipe left or
-// right in the Dashboard steps between Switches and Plan (when there is a plan).
+// Controls shows the devices and actions enabled for this screen.
+// The optional Plan is hosted by Home Assistant and handles its own gestures.
+import { mountMachine, tilesOf, entitiesOf } from "./status.js";
 import { registerPage } from "../shell/pages.js";
 import { shownDevices } from "../widgets/base.js";
 import { mountHosted } from "../shell/hosted.js";
@@ -17,10 +8,23 @@ import { mountHosted } from "../shell/hosted.js";
 const CSS = `
 .ctl { height: 100%; min-height: 0; }
 .ctrl { display: grid; gap: var(--gap); height: 100%; min-height: 0; }
-.ctrl > *, .rcol > * { min-width: 0; min-height: 0; }
+.ctrl > * { min-width: 0; min-height: 0; }
+.ctrl .stack, .ctrl .rcol { display:flex; flex-direction:column; gap:var(--gap); overflow:auto; }
+.ctrl .stack > [data-widget] { flex:1; min-height:284px; }
+.ctrl [data-machine] { box-sizing:border-box; flex:1 0 108px; min-height:0; line-height:1.18; display:flex; flex-direction:column; justify-content:center; gap:4px;
+  background:var(--card-bg); color:var(--text); font:inherit; text-align:left; padding:10px 16px; cursor:pointer;
+  border:0; border-radius:var(--r-grid); box-shadow:var(--shadow-card); }
+.ctrl [data-machine] span { display:flex; gap:8px; align-items:center; font-size:var(--t-body); }
+.ctrl [data-machine] svg { width:20px; height:20px; color:var(--tungsten); }
+.ctrl [data-machine] svg:last-child { margin-left:auto; color:var(--muted); }
+.ctrl [data-machine] strong { font-size:var(--v-xs); font-weight:500; }
+.ctrl [data-machine] small { font-size:var(--t-sub); color:var(--muted); }
+.ctrl [data-machine] progress { width:100%; height:6px; accent-color:var(--tungsten); }
+.ctrl [data-machine]:disabled { opacity:.6; cursor:default; }
+.ctrl [data-widget=timers] { min-height:112px; }
 .ctrl > [data-area="player"] { grid-area: player; }
 .ctrl > [data-area="lights"] { grid-area: lights; }
-.ctrl > .rcol { grid-area: side; display: flex; flex-direction: column; gap: var(--gap); }
+.ctrl > .rcol { grid-area: side; gap:10px; }
 .plan { height: 100%; min-height: 0; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card); padding: 14px; overflow: hidden; display: flex; flex-direction: column; }
 .plan > * { flex: 1; min-height: 0; }
 .plan .hosted-empty { flex: none; margin: auto; font-size: var(--t-body); color: var(--muted); }
@@ -42,7 +46,7 @@ export function switchesGrid(has, orient) {
   return { columns: columns.join(" "), rows: "minmax(0, 1fr)", areas: [cols.join(" ")] };
 }
 
-const devicesOf = (config) => (config?.devices ?? []).filter((d) => d?.entity);
+
 const hasPlan = (config) => !!config?.floorplan?.config?.type;
 
 // What the Switches view shows now: the shown player, lights and covers, the actions and timers.
@@ -51,14 +55,17 @@ function present(ctx) {
   const player = c.media?.player && shownDevices(ctx, [{ entity: c.media.player }]).length ? c.media.player : null;
   const lights = shownDevices(ctx, c.lights);
   const covers = shownDevices(ctx, c.covers);
-  return { player, lights, covers, actions: c.actions ?? [], timers: c.timers ?? [] };
+  const machines = shownDevices(ctx, tilesOf(c).filter(t => t.kind === "printer" || t.kind === "dish"))
+    .sort((a,b) => a.kind.localeCompare(b.kind));
+  const actions = shownDevices(ctx, c.actions).filter(a => a.service);
+  return { player, lights, covers, machines, actions, timers: shownDevices(ctx, c.timers) };
 }
 
 // The mounted page, for the page-level `step` the app calls on a swipe.
 let LIVE = null;
 
 export const CONTROLS = {
-  available: (ctx) => shownDevices(ctx, devicesOf(ctx.config)).length > 0,
+  available: (ctx) => Object.values(present(ctx)).some(items => items?.length),
   title: (ctx) => ctx.t("ng.rail.controls"),
   sentence: (ctx) => ctx.t("ng.controls.sentence"),
   switch: (ctx) => (hasPlan(ctx.config)
@@ -83,14 +90,16 @@ export const CONTROLS = {
     root.append(sw, plan);
     host.append(style, root);
 
-    let key = null, handles = [], hosted = null;
+    let key = null, handles = [], machines = [], hosted = null;
 
     function build() {
       const p = present(ctx);
-      const k = JSON.stringify([p.player, p.lights.map((d) => d.entity), p.covers.map((d) => d.entity)]);
-      if (k === key) return;
+      const k = JSON.stringify([p.player, p.lights.map((d) => d.entity), p.covers.map((d) => d.entity), p.machines.map(t => t.id), p.actions, p.timers]);
+      if (k === key) { for (const m of machines) m.update(ctx); return; }
       key = k;
       for (const h of handles) h.destroy();
+      for (const m of machines) m.destroy();
+      machines = [];
       handles = [];
       sw.replaceChildren();
       const c = ctx.config ?? {};
@@ -101,9 +110,13 @@ export const CONTROLS = {
         parent.append(el);
         handles.push(widget(name, el, opts));
       };
-      if (p.player) {
-        const m = c.media;
-        card("player", "player", { player: m.player, label: m.label, service_sensor: m.service_sensor, no_skip: m.no_skip, calendar: !!c.calendar?.entities?.length });
+      if (p.player || p.machines.length) {
+        const col = document.createElement("div");
+        col.className = "stack";
+        col.dataset.area = "player";
+        sw.append(col);
+        machines = p.machines.map(tile => mountMachine(col, ctx, tile));
+        if (p.player) card("player", "player", { ...c.media, compact: machines.length > 0 }, col);
       }
       if (p.lights.length) card("lights", "lights", { items: c.lights.map((d) => ({ ...d, kind: "light" })), all_off: c.lights_all_off ?? true });
       if (p.covers.length || p.actions.length || p.timers.length) {
@@ -111,7 +124,7 @@ export const CONTROLS = {
         col.className = "rcol";
         col.dataset.area = "side";
         sw.append(col);
-        if (p.covers.length) card("covers", "covers", { covers: c.covers }, col);
+        if (p.covers.length) card("covers", "covers", { covers: c.covers, wind: c.wind_sensor }, col);
         if (p.actions.length) card("actions", "actions", { actions: p.actions }, col);
         if (p.timers.length) card("timers", "timers", { timers: p.timers }, col);
       }
@@ -159,6 +172,7 @@ export const CONTROLS = {
       update,
       destroy() {
         if (LIVE === live) LIVE = null;
+        for (const m of machines) m.destroy();
         hosted?.destroy();
         hosted = null;
         host.replaceChildren();
@@ -167,7 +181,7 @@ export const CONTROLS = {
       // (listing them would re-render the header and rail on every state change).
       onHass(h) { hosted?.update(h); },
       // The hidden helper rebuilds the view.
-      get entities() { return [ctx.config?.helpers?.hidden].filter(Boolean); },
+      get entities() { return [ctx.config?.helpers?.hidden, ...(machines.length ? entitiesOf(ctx) : [])].filter(Boolean); },
     };
   },
 };

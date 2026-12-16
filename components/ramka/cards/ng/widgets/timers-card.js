@@ -6,13 +6,16 @@
 import { attach, esc, header, callService, CONTROL_CSS } from "./base.js";
 
 const CSS = `${CONTROL_CSS}
-:host { flex: 1; }
-.tm { display: flex; align-items: center; gap: 14px; margin-top: 14px; min-width: 0; }
-.tm svg.ring { width: 64px; height: 64px; flex: none; }
-.tm b { display: block; font-size: var(--v-s); font-weight: 300; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+:host { flex:1; container-type:size; padding:9px 14px; justify-content:space-between; }
+.tm > div { min-width:0; }
+@container (max-height:138px) { .ct { display:none; } }
+.tm svg.ring { max-height:38px; max-width:38px; }
+.tm { display: flex; align-items: center; gap: 14px; margin-top:2px; min-width: 0; }
+.tm svg.ring { width: 44px; height: 44px; flex: none; }
+.tm b { display: block; font-size:var(--t-amb-now); font-weight: 300; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .tm span { display: block; font-size: var(--t-sub); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tchips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: auto; padding-top: 14px; }
-.tchips .btn { padding: 11px 0; font-size: var(--t-ctl); }
+.tchips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: auto; padding-top:4px; }
+.tchips .btn { padding: 8px 0; font-size: var(--t-ctl); }
 `;
 
 export const QUICK = [5, 10, 20];
@@ -64,7 +67,7 @@ export function mount(host, ctx, opts = {}) {
         + `<circle cx="32" cy="32" r="${R}" fill="none" stroke="var(--tungsten)" stroke-width="6" stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - frac)).toFixed(1)}" transform="rotate(-90 32 32)"/></svg>`
         + `<div><b class="tab">${esc(clock(rest))}</b><span>${esc(sub)}</span></div></div>`;
     }
-    const target = first?.t ?? timers[0];
+    const target = first?.t ?? timers.find(t => ctx.state(t.entity).available);
     const chips = target ? `<div class="tchips">${QUICK.map((m) =>
       `<button class="btn" data-min="${m}" data-e="${esc(target.entity)}" aria-label="${esc(ctx.t("ng.controls.timer_start", { label: target.label ?? target.entity, count: m }))}">${esc(ctx.t("ng.controls.minutes", { count: m }))}</button>`).join("")}</div>` : "";
     const note = run.length ? ctx.t("ng.controls.timers_running", { count: run.length }) : "";
@@ -94,6 +97,7 @@ export function mount(host, ctx, opts = {}) {
     const el = e.target.closest?.("[data-min]");
     if (!el) return;
     e.stopPropagation();
+    if (!ctx.state(el.dataset.e).available) return;
     callService(ctx, "timer.start", { entity_id: el.dataset.e, duration: hhmmss(Number(el.dataset.min)) });
   });
 
