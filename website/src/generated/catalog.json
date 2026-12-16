@@ -1506,9 +1506,9 @@
     },
     {
       "id": "ramka",
-      "version": "0.46.0",
-      "sourceTag": "ramka/0.46.0",
-      "sourceCommit": "4db15dabcb3ccb8aa04fff8bad7558005bc0b8e6",
+      "version": "0.47.0",
+      "sourceTag": "ramka/0.47.0",
+      "sourceCommit": "27758829e14518ad87ebac554aa331a8cc6c1c64",
       "summary": "Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar",
       "requirements": [
         {
@@ -1889,8 +1889,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/4db15dabcb3ccb8aa04fff8bad7558005bc0b8e6/components/ramka",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/4db15dabcb3ccb8aa04fff8bad7558005bc0b8e6/components/ramka/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/27758829e14518ad87ebac554aa331a8cc6c1c64/components/ramka",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/27758829e14518ad87ebac554aa331a8cc6c1c64/components/ramka/UPGRADE.md"
     },
     {
       "id": "roon",
