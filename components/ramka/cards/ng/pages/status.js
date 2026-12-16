@@ -343,7 +343,7 @@ function dishState(config, ctx) {
 }
 function releaseDuty(state, observer) {
   state[observer] = null;
-  if (!state.onAmbient && !state.onRead && !state.onSheet && !state.read) state.key = state.load = null;
+  if (!state.onAmbient && !state.onRead && !state.onSheet && !state.read && !state.retryAt) state.key = state.load = null;
 }
 function loadDish(ctx, config) {
   const s = dishState(config, ctx);

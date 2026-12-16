@@ -99,3 +99,21 @@ test("loading timeout and image errors respect overlapping interruptions and tea
   mock.timers.tick(60000);
   assert.equal(failed.mock.callCount(),2);
 });
+
+test("swiping the only photo cannot spend its dwell before it loads", () => {
+  const p=start(), failed=mock.fn();
+  p.sync([stops[0],{key:"break-1",page:"photos",dwellsMs:[3000]}],"a");
+  p.move("screen",1);
+  const finish=p.waitForPhoto(failed);
+  mock.timers.tick(4000);
+  p.move("view",1);
+  mock.timers.tick(4000);
+  assert.equal(p.snapshot().key,"break-1");
+  finish();
+  mock.timers.tick(2999);
+  assert.equal(p.snapshot().key,"break-1");
+  mock.timers.tick(1);
+  assert.equal(p.snapshot().key,"overview");
+  assert.equal(failed.mock.callCount(),0);
+  p.destroy();
+});

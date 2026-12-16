@@ -380,7 +380,10 @@ test("failed duty refresh backs off and retries on the next Ambient pass",async 
   let count=0;
   const h=hassOf({[DISH.cycles]:st(2)});
   h.user={id:"test"};
-  h.callWS=async()=>{count++;throw Error("offline")};
+  h.callWS=async m=>{
+    if (m.type==="config/entity_registry/get") { count++; throw Error("offline"); }
+    return {};
+  };
   const ctx=Object.assign(ctxOf(h),{settings:{rotation:["status"],hidden:[]}});
   const watch=watchDuty(()=>{});
   let now=1;
@@ -390,6 +393,13 @@ test("failed duty refresh backs off and retries on the next Ambient pass",async 
     await new Promise(r=>setImmediate(r));
     watch.update(ctx);
     assert.equal(count,1);
+    watch.destroy();
+    const {handle}=mountPage(ctx);
+    await new Promise(r=>setImmediate(r));
+    handle.destroy();
+    watch.update(ctx);
+    await new Promise(r=>setImmediate(r));
+    assert.equal(count,1,"a page switch preserves the retry deadline");
     now+=61000;
     watch.update(ctx);
     await new Promise(r=>setImmediate(r));

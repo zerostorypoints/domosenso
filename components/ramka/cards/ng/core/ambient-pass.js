@@ -54,7 +54,10 @@ export function createPass({ now = () => performance.now(), schedule = setTimeou
       view = 0;
     } else {
       const n = current()?.dwellsMs.length ?? 1;
-      view = (view + delta + n) % n;
+      const next = (view + delta + n) % n;
+      // A swipe within a one-photo break keeps the same mounted image.
+      if (loading && next === view) return;
+      view = next;
     }
     restart();
   }

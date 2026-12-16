@@ -696,3 +696,34 @@ test("mounted passes give loaded photos full dwell and never step the shared HA 
     app.remove();
   }
 });
+
+test("a one-photo break still handles load and error after a horizontal swipe", async t => {
+  t.mock.method(performance,"now",()=>Date.now());
+  stubPage("ambient-climate");
+  registerPage("ambient-photos",(await import("./ambient-photos.js")).AMBIENT_PHOTOS);
+  const photos={...CONFIG.photo,albums:"sensor.albums",index:"/local/one/index.json",seconds:"input_number.secs"};
+  const cfg={...CONFIG,photos,helpers:{...helpers,photo_mode:"input_select.photos"}};
+  t.mock.method(globalThis,"fetch",async()=>({ok:true,json:async()=>({photos:[{folder:"Trip",path:"Trip/1.jpg"}]})}));
+  for(const event of ["load","error"]){
+    const h=hassOf({rotate:"on",rotation:"overview,photos,climate",over:{
+      "input_select.photos":st("interleaved"),"sensor.albums":st(1,{chosen:["Trip"]}),
+      "image.r_photo":st("ok"),"input_number.secs":st(10)}});
+    const app=appOf(h,cfg);
+    await new Promise(r=>setImmediate(r));
+    app._onSwipe("up");
+    const image=$(app,".aph .pf-fg");
+    mock.timers.tick(1000);
+    app._onSwipe("left");
+    mock.timers.tick(8000);
+    assert.equal($(app,".aph .pf-fg"),image);
+    image.dispatchEvent(new Event(event));
+    if(event==="load"){
+      mock.timers.tick(9999);
+      assert.equal(amb(app).dataset.step,"photos");
+    }
+    mock.timers.tick(1);
+    assert.equal(amb(app).dataset.step,"climate");
+    assert.deepEqual(writes(h),[]);
+    app.remove();
+  }
+});
