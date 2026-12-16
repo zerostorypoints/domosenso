@@ -28,7 +28,7 @@ import { formatDate, language } from "../../lib/i18n.js";
 import { eventsOf, trendHistory, POWER_RANGES } from "../../lib/air-trend-data.js";
 import { dishwasherSummary, pendingDishwasherCycles, readDishwasherCycles, readDishwasherEntry, dishwasherRunCosts } from "../../lib/dishwasher-data.js";
 import { openDishwasher } from "../../lib/dishwasher-dialog.js";
-import { openPrinter, printerStatus, stateWords } from "../../lib/printer.js";
+import { openPrinter, printerSources, printerStatus, stateWords } from "../../lib/printer.js";
 import { formatCost, formatEnergy, meterForPower, meterRange, readMeters, readPrice } from "../../lib/energy-cost.js";
 
 const CSS = `
@@ -361,6 +361,7 @@ function prefetchDish(ctx, config) {
     if (s.key !== key) return;
     s.key = null;
     s.onSheet?.(null);
+    s.onRead?.(null);
   });
 }
 
@@ -398,7 +399,7 @@ export function entitiesOf(ctx) {
     const d = t.item?.dishwasher;
     if (d) ids.push(d.entity, d.claimable, d.cycles, d.remaining, d.duration, d.phase, d.program, d.energy, d.water, d.power, d.rinse_aid);
     const p = t.item?.printer;
-    if (p) ids.push(p.entity, p.remaining, p.progress, p.task, p.stage, p.layer, p.layers);
+    if (p) ids.push(p.entity, p.remaining, p.progress, p.task, ...Object.values(printerSources(ctx.hass, t.item)));
   }
   return [...new Set(ids.filter(Boolean))];
 }
@@ -521,7 +522,7 @@ export const STATUS = {
         if (dishConfig) dishState(dishConfig).onRead = null;
         host.replaceChildren();
       },
-      entities: entitiesOf(ctx),
+      get entities() { return entitiesOf(ctx); },
     };
   },
 };
@@ -810,9 +811,61 @@ registerSheet("status.printer", {
     return {
       update(c) { ctx = c; hassRef.hass = c.hass; draw(); },
       destroy() { dialog?.close(false); dialog = null; host.replaceChildren(); },
-      entities: [tile?.entity, p.remaining, p.progress, p.task, p.stage, p.layer, p.layers].filter(Boolean),
+      get entities() {
+        return tile ? [tile.entity, p.remaining, p.progress, p.task, ...Object.values(printerSources(ctx.hass, tile.item))].filter(Boolean) : [];
+      },
     };
   },
 });
 
 registerPage("status", STATUS);
+
+// Controls uses the same selected tile, readings and duty timeline as Status.
+// Keep a stable button while the machine advances or the modal holds focus.
+export function mountMachine(host, ctx, tile) {
+  const button = document.createElement("button");
+  button.dataset.machine = tile.kind;
+  host.append(button);
+  const config = tile.item.dishwasher;
+  const state = config && dishState(config);
+  let dialog = null;
+
+  function draw() {
+    const d = config && dishOf(ctx, config, state.read);
+    const face = faceOf(ctx, tile, { dish: d });
+    const printer = !config && printerStatus(ctx.hass, tile.item);
+    const details = printer?.layer
+      ? [ctx.t("card.printer.layer", { current: printer.layer[0], total: printer.layer[1] }), printer.remaining]
+      : [d?.running && d.remaining != null && d.phase, face.sl];
+    button.disabled = !ctx.state(tile.entity).available;
+    button.innerHTML = `<span>${TILE_ICON[tile.kind]()} ${esc(tileName(ctx, tile))}${CHEV}</span>
+      <strong>${esc(face.sv)} ${esc(face.unit ?? "")}</strong>
+      <small>${esc(details.filter(Boolean).join(" · "))}</small>
+      ${face.progress == null ? "" : `<progress value="${face.progress}" max="100"></progress>`}`;
+  }
+  button.onclick = () => {
+    if (button.disabled || dialog || ctx.ui !== "dashboard") return;
+    if (config && dishOf(ctx, config, state.read).needs) {
+      dialog = openDishwasher({
+        getHass: () => ctx.hass, config, lang: statusOf(ctx).lang, t: classicT(ctx), trigger: button, closeLabel: "close_controls",
+        load: () => loadDish(ctx, config), energy: statusOf(ctx).energy,
+        onClose: () => { dialog = null; },
+      });
+      return;
+    }
+    selOf(ctx.config).tile = tile.id;
+    ctx.openSheet?.("status." + tile.kind);
+  };
+  if (state) state.onRead = (fresh) => { draw(); if (fresh) dialog?.update(fresh); else dialog?.unavailable(); };
+  const update = (c) => {
+    ctx = c;
+    draw();
+    if (config) prefetchDish(ctx, config);
+  };
+  update(ctx);
+  return { update, destroy() {
+    dialog?.close(false);
+    if (state) state.onRead = null;
+    button.remove();
+  } };
+}

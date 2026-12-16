@@ -30,10 +30,10 @@ function switchHtml(ctx, page) {
 }
 
 // The notice centre's entry without a pill (SPEC-078): a bell in the Dashboard header while the
-// centre holds quiet or hidden notices and no pill is shown; never in Ambient. Its look is CENTRE_CSS
+// centre holds quiet or hidden notices and no pill is shown. Controls always offers the shortcut. Its look is CENTRE_CSS
 // `.bell` (shell/centre.js).
 function bellHtml(ctx, items) {
-  if (ctx.ui === "ambient" || items.length || !centreHolds(ctx)) return "";
+  if (ctx.ui === "ambient" || (ctx.route?.page !== "controls" && (items.length || !centreHolds(ctx)))) return "";
   const label = esc(ctx.t("ng.attention.centre"));
   return `<button class="bell" data-centre title="${label}" aria-label="${label}">${icon("bell")}</button>`;
 }
@@ -44,10 +44,11 @@ export function headerHtml(ctx, { page, items, now }) {
   const label = esc(ctx.t("ng.ambient.controls"));
   const middle = ambient
     ? (hasPage("controls", ctx) ? `<button class="cbtn" data-tocontrols title="${label}" aria-label="${label}">${icon("controls")}</button>` : "")
-    : switchHtml(ctx, page);
+    : (ctx.route?.page === "controls" && hasPage("calendar", ctx)
+      ? `<button class="bell" data-go="calendar" aria-label="${esc(ctx.t("ng.rail.calendar"))}">${icon("calendar")}</button>` : "") + switchHtml(ctx, page);
   const title = page?.title?.(ctx) ?? "";
   // Ambient is read from across the room: the title only. The Dashboard keeps its sentence.
-  const sentence = ambient ? "" : `<p>${esc(page?.sentence?.(ctx) ?? "")}</p>`;
+  const sentence = ambient || (ctx.route?.page === "controls" && ctx.size?.orientation === "portrait") ? "" : `<p>${esc(page?.sentence?.(ctx) ?? "")}</p>`;
   return `<div class="tl"><h1>${esc(title)}</h1>${sentence}</div>
     <div class="right">${pillHtml(ctx, items)}${bellHtml(ctx, items)}${middle}${weatherHtml(ctx)}<b class="time">${esc(timeText(ctx, now))}</b></div>`;
 }

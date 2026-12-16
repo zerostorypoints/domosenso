@@ -264,3 +264,18 @@ test("a change to one tile's entity rewrites only that tile", () => {
   assert.equal(replaced.length, 1);
   handle.destroy();
 });
+
+test("printer registry fallback subscribes to layer changes on both page and sheet", t => {
+  const hass = hassOf();
+  const layer = "sensor.print_current_layer";
+  hass.entities = {
+    [PRINTER.entity]: {device_id:"p"},
+    [layer]: {device_id:"p",entity_id:layer,translation_key:"current_layer"},
+  };
+  const ctx = ctxOf(hass);
+  const {handle} = mountPage(ctx);
+  const sheet = sheetOf("status.printer").mount(hostOf(),ctx);
+  t.after(() => { handle.destroy(); sheet.destroy(); });
+  assert.ok(handle.entities.includes(layer));
+  assert.ok(sheet.entities.includes(layer));
+});

@@ -13,6 +13,18 @@ import { clock } from "./timers-card.js";
 
 const CSS = `${CONTROL_CSS}
 :host { overflow: hidden; }
+.music-link { background:none; border:0; cursor:pointer; color:inherit; padding:0; text-align:left; font:inherit; }
+:host([compact]) { padding:10px 16px; line-height:1.15; }
+:host([compact]) .np { gap:10px; margin-top:6px; }
+:host([compact]) .np img, :host([compact]) .np .nocover { width:42px; height:42px; }
+:host([compact]) .np b { font-size:var(--t-body); -webkit-line-clamp:1; }
+:host([compact]) .np em, :host([compact]) .lv small { display:none; }
+:host([compact]) .tport { padding-top:6px; }
+:host([compact]) .tport button, :host([compact]) .volrow button { height:40px; }
+:host([compact]) .volrow { margin-top:5px; }
+:host([compact]) .lv { font-size:var(--t-amb-now); }
+:host([compact]) .two .btn { padding:8px; }
+:host([compact]) .vslider { margin-top:11px; height:7px; }
 .bgart { position: absolute; inset: -60px; background: center / cover no-repeat; filter: blur(50px) saturate(1.3); opacity: .4; pointer-events: none; }
 .veil { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, color-mix(in srgb, var(--card-tone) 10%, transparent), color-mix(in srgb, var(--card-tone) 65%, transparent)); }
 .fg { position: relative; z-index: 1; display: flex; flex-direction: column; flex: 1; min-height: 0; }
@@ -39,6 +51,13 @@ const CSS = `${CONTROL_CSS}
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
 .two.one { grid-template-columns: 1fr; }
 .two .btn { background: color-mix(in oklab, var(--chip) 85%, transparent); }
+@media (max-height: 660px) and (orientation: landscape) {
+  :host([compact]) .np { display: none; }
+  :host([compact]) .two { margin-top: 13px; }
+  :host([compact]) .two .btn { padding: 6px 0; }
+  :host([compact]) .tport { padding-top: 4px; }
+  :host([compact]) .vslider { margin-top: 9px; }
+}
 `;
 
 const GONE = new Set(["unknown", "unavailable"]);
@@ -54,6 +73,13 @@ export function noSkip(ctx, opts) {
 export function mount(host, ctx, opts = {}) {
   const body = attach(host, CSS);
   const now = () => opts.now?.() ?? new Date();
+  host.toggleAttribute("compact", !!opts.compact);
+  // MediaPlayerEntityFeature. Older integrations may omit the mask.
+  const features = { pause:1, volume:4, prev:16, next:32, turn_on:128, standby:256, quieter:1024, louder:1024, play:16384 };
+  const supports = (what) => {
+    const mask = ctx.state(opts.player).attrs.supported_features;
+    return mask == null || Boolean(mask & features[what]);
+  };
   let drag = null;        // the volume while a finger is on the slider
 
   function update(c) {
@@ -76,20 +102,21 @@ export function mount(host, ctx, opts = {}) {
     }
     const vol = live && a.volume_level != null ? Math.round(Number(a.volume_level) * 100) : null;
     const skip = !noSkip(ctx, opts);
-    const dis = live ? "" : " disabled";
-    const b = (what, ic, cls = "") => `<button${cls ? ` class="${cls}"` : ""} data-do="${what}" aria-label="${esc(ctx.t(`ng.controls.${what}`))}"${dis}>${icon(ic)}</button>`;
+    const source = (opts.source_sensor && ctx.state(opts.source_sensor).available && ctx.state(opts.source_sensor).value) || a.source;
+    const dis = what => live && supports(what) ? "" : " disabled";
+    const b = (what, ic, cls = "") => `<button${cls ? ` class="${cls}"` : ""} data-do="${what}" aria-label="${esc(ctx.t(`ng.controls.${what}`))}"${dis(what)}>${icon(ic)}</button>`;
     const pp = playing ? b("pause", "pause", "pp") : b("play", "play", "pp");
     const standby = live
-      ? `<button class="btn" data-do="standby">${icon("power")}${esc(ctx.t("ng.controls.standby"))}</button>`
-      : `<button class="btn" data-do="turn_on"${s.available ? "" : " disabled"}>${icon("power")}${esc(ctx.t("ng.controls.turn_on"))}</button>`;
+      ? `<button class="btn" data-do="standby"${dis("standby")}>${icon("power")}${esc(ctx.t("ng.controls.standby"))}</button>`
+      : `<button class="btn" data-do="turn_on"${s.available && supports("turn_on") ? "" : " disabled"}>${icon("power")}${esc(ctx.t("ng.controls.turn_on"))}</button>`;
     const cal = opts.calendar ? `<button class="btn" data-go="calendar">${icon("calendar")}${esc(ctx.t("ng.rail.calendar"))}</button>` : "";
     morph(body, `<div class="bgart" aria-hidden="true"${cover ? ` style="background-image:url(&quot;${esc(cover.replace(/["\\]/g, "\\$&"))}&quot;)"` : ""}></div><div class="veil"></div><div class="fg">`
-      + header(ctx.t("ng.rail.music"), opts.label ?? "", false)
+      + `<button class="music-link" data-go="music">${header(ctx.t("ng.rail.music"), [opts.label, live && source].filter(Boolean).join(" · "), true)}</button>`
       + `<div class="np">${cover ? `<img alt=""${art.logo ? ' class="logo"' : ""} src="${esc(cover)}">` : noCover(has ? s : null)}`
       + `<div><b>${esc(title)}</b><span>${esc(has ? a.media_artist ?? "" : "")}</span>${where ? `<em>${esc(where)}</em>` : ""}</div></div>`
       + `<div class="tport${skip ? "" : " one"}">${skip ? b("prev", "prev") : ""}${pp}${skip ? b("next", "next") : ""}</div>`
       + `<div class="volrow">${b("quieter", "minus")}<div class="lv tab">${vol ?? "—"}<small>${esc(ctx.t("ng.controls.volume"))}</small></div>${b("louder", "plus")}</div>`
-      + `<div class="vslider" role="slider" aria-label="${esc(ctx.t("ng.controls.volume_label"))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${vol ?? 0}"${live ? "" : ' aria-disabled="true"'}><i style="width:${vol ?? 0}%"></i></div>`
+      + `<div class="vslider" role="slider" aria-label="${esc(ctx.t("ng.controls.volume_label"))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${vol ?? 0}"${live && supports("volume") ? "" : ' aria-disabled="true"'}><i style="width:${vol ?? 0}%"></i></div>`
       + `<div class="two${cal ? "" : " one"}">${standby}${cal}</div></div>`);
   }
 
@@ -137,7 +164,7 @@ export function mount(host, ctx, opts = {}) {
     if (drag == null) return;
     const v = drag;
     drag = null;
-    if (!cancel) callService(ctx, "media_player.volume_set", { entity_id: opts.player, volume_level: Math.round(v * 100) / 100 });
+    if (!cancel && supports("volume") && ctx.state(opts.player).available && ctx.state(opts.player).value !== "off") callService(ctx, "media_player.volume_set", { entity_id: opts.player, volume_level: Math.round(v * 100) / 100 });
     update(ctx);
   };
   body.addEventListener("pointerup", (e) => end(e, false));
@@ -146,5 +173,5 @@ export function mount(host, ctx, opts = {}) {
   body.addEventListener("click", (e) => { if (e.target.closest?.(".vslider")) e.stopPropagation(); });
 
   update(ctx);
-  return { update, destroy() { body.remove(); }, entities: [opts.player, opts.service_sensor].filter(Boolean) };
+  return { update, destroy() { body.remove(); }, entities: [opts.player, opts.service_sensor, opts.source_sensor].filter(Boolean) };
 }
