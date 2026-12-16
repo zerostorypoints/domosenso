@@ -341,6 +341,9 @@ function loadDish(ctx, config) {
     s.onRead?.(result);
     s.onSheet?.(result);
     return result;
+  }, (error) => {
+    if (s.load !== load) return s.load;
+    throw error;
   });
   s.load = load;
   return load;
@@ -354,7 +357,11 @@ function prefetchDish(ctx, config) {
   const key = [source.state, source.last_updated, open?.state, open?.last_updated].join("|");
   if (key === s.key) return;
   s.key = key;
-  loadDish(ctx, config).catch(() => { if (s.key === key) s.key = null; });
+  loadDish(ctx, config).catch(() => {
+    if (s.key !== key) return;
+    s.key = null;
+    s.onSheet?.(null);
+  });
 }
 
 // ---- The page -------------------------------------------------------------------------------
@@ -753,7 +760,8 @@ registerSheet("status.dish", {
       });
     });
     if (config) dishState(config).onSheet = (fresh) => {
-      dialog?.update(fresh);
+      if (fresh) dialog?.update(fresh);
+      else dialog?.unavailable();
       draw();
     };
     draw();

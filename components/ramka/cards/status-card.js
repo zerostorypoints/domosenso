@@ -429,7 +429,9 @@ class StatusCard extends HTMLElement {
     this._loadDishwasher().then((fresh) => {
       if (this._dishwasherRead === fresh) this._dishwasherDialog?.update(fresh);
     }).catch(() => {
-      if (this._dishwasherKey === key) this._dishwasherKey = null;
+      if (this._dishwasherKey !== key) return;
+      this._dishwasherKey = null;
+      this._dishwasherDialog?.unavailable();
     });
   }
 

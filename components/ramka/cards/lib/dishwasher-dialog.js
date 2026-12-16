@@ -388,7 +388,9 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
 
   function cycleView(panel) {
     if (!selected) {
-      panel.append(element("p", label("no_cycles")));
+      const { older } = pendingDishwasherCycles(getHass(), config, snapshot.cycles);
+      if (older.length) panel.append(element("h3", label("needs_history")), historyList(older));
+      else panel.append(element("p", label("no_cycles")));
       return;
     }
     const eligible = dishwasherPeople(getHass(), snapshot.entry);
@@ -722,8 +724,15 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
   function showFirst() {
     const pending = pendingDishwasherCycles(getHass(), config, snapshot.cycles);
     if (pending.current) show(pending.current, true);
-    else if (pending.older.length) show(pending.older[0], true);
+    else if (pending.older.length === 1) show(pending.older[0], true);
+    else if (pending.older.length) show(null, false);
     else show(snapshot.cycles[0], false);
+  }
+
+  function unavailable() {
+    if (closed || sending) return;
+    unreadable = true;
+    render();
   }
 
   function update(fresh, repaint = false) {
@@ -748,9 +757,9 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
       const data = element?.dataset;
       return data?.day ?? data?.month ?? data?.cycle;
     };
-    if (firstScreen) showFirst();
-    else if (page !== "cycle") render();
-    else if (selected) {
+    if (firstScreen && !selected) showFirst();
+    else if (page !== "cycle" || !selected) render();
+    else {
       const cycle = fresh.cycles.find((item) => matches(selected, item)) ??
         (selected.cycle_id ? null : selected);
       show(cycle, choosing && Boolean(dishwasherCycleAction(getHass(), config, cycle)));
@@ -787,6 +796,9 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
   async function readBack() {
     try {
       const fresh = await load();
+      // A loader can return the previous cached object. A newer pushed snapshot wins
+      // only in that case. A fresh read after the write supersedes all queued updates.
+      if (fresh === snapshot && pendingRefresh?.entry.id === snapshot.entry.id) return pendingRefresh;
       if (fresh?.entry.id === snapshot.entry.id) return fresh;
     } catch { /* Wait for a new read, never replay the write. */ }
     if (!closed) {
@@ -800,7 +812,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
   }
 
   async function changeCycle(target, action, person) {
-    if (closed || sending || target !== selected || !available(action)) return;
+    if (closed || sending || unreadable || target !== selected || !available(action)) return;
     if (action === "mark_empty" && !dishwasherCycleAction(getHass(), config, target)) return;
     if (action === "cancel_claim" && !sharing(target)) return;
     const entryId = snapshot.entry.id;
@@ -834,7 +846,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
   }
 
   async function claim(person) {
-    if (sending || !selected) return;
+    if (closed || sending || unreadable || !selected) return;
     firstScreen = false;
     const target = selected;
     const joining = sharing(target) && !target.claimers.includes(person);
@@ -858,13 +870,16 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
           // The open-window entity can arrive before the matching timeline row.
           const fresh = await load();
           if (closed) return;
-          const cycle = fresh.cycles.find(({ finished_timestamp }) => finished_timestamp === target.finished_timestamp);
+          const liveId = getHass().states[config.claimable]?.attributes?.cycle_id;
+          const candidates = fresh.cycles.filter((row) => matches(target, row) && (!liveId || liveId === row.cycle_id));
+          const cycle = candidates.length === 1 ? candidates[0] : null;
           if (!cycle?.cycle_id || dishwasherCycleAction(getHass(), config, cycle) !== action) {
             claimFailed("changed", fresh);
             return;
           }
           snapshot = fresh;
           cycleId = cycle.cycle_id;
+          selected = cycle;
         }
         data.cycle_id = cycleId;
       }
@@ -878,9 +893,9 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     if (closed) return;
     const fresh = await readBack();
     if (closed || !fresh) return;
-    const saved = fresh.cycles.find((cycle) => matches(target, cycle));
+    const saved = fresh.cycles.find((cycle) => matches(selected, cycle));
     if (!saved?.claimers?.includes(person)) {
-      claimFailed("claim_error", saved?.claimers?.length ? fresh : pendingRefresh ?? fresh);
+      claimFailed("claim_error", fresh);
       return;
     }
     sending = false;
@@ -901,13 +916,11 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
   else render();
   load().then((fresh) => {
     if (closed || claimStarted) return;
-    snapshot = fresh;
-    if (firstScreen) showFirst();
-    else if (page !== "cycle") render();
+    update(fresh, true);
   }).catch(() => {
     if (closed || claimStarted) return;
     unreadable = true;
     render();
   });
-  return { close, update };
+  return { close, update, unavailable };
 }

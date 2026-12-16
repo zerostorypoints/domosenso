@@ -148,7 +148,7 @@ async function duty(t, { compatible = true, status = "unclaimed", offline = fals
   t.after(() => handle.close(false));
   await settle();
   const root = document.querySelector("[data-ramka-dishwasher]").shadowRoot;
-  return { root, writes, target, gate, sync, refresh: async () => handle.update(await load()) };
+  return { root, writes, target, gate, sync, old, handle, hass, load, refresh: async () => handle.update(await load()) };
 }
 
 test("empty and undo select exactly one run and history never offers it for assignment", async t => {
@@ -239,4 +239,36 @@ test("a lost claim response is reconciled by reading, with no second write", asy
   assert.equal(writes.length, 1);
   assert.match(root.querySelector(".unload-credit").textContent, /6.*pending/);
   assert.equal(root.querySelector(".notice").hidden, true);
+});
+
+test("a background change never redirects a person choice to an older wash", async t => {
+  const {root, old, target, sync, refresh} = await duty(t);
+  Object.assign(old[0], {status:"unclaimed", claimed_at:null, claimers:[]});
+  target.status = "empty";
+  sync();
+  await refresh();
+  assert.ok(root.querySelector("[data-action=undo_empty]"));
+  assert.equal(root.querySelector(".choices"), null);
+});
+
+test("an interrupted background read blocks decisions until refreshed", async t => {
+  const {root, handle, refresh} = await duty(t);
+  handle.unavailable();
+  assert.ok(root.querySelector("[data-action=refresh]"));
+  assert.equal(root.querySelector(".choices"), null);
+  await refresh();
+  assert.ok(root.querySelector(".choices"));
+});
+
+test("a newer empty decision wins over a queued refresh during a rejected claim", async t => {
+  const {root, target, sync, refresh, hass} = await duty(t);
+  hass.callService = async () => {
+    await refresh();
+    target.status = "empty";
+    sync();
+    throw Error("conflict");
+  };
+  root.querySelector(".choices button").click();
+  await settle();
+  assert.ok(root.querySelector("[data-action=undo_empty]"));
 });
