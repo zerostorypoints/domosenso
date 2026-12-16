@@ -32,7 +32,9 @@ export function makeContext({ hass, config, navigate, openSheet, size, airSelect
         return !room?.co2 || overviewAir(ctx).placed(ctx, room) && state(room.co2).available;
       }
       const readings = notice.facts.filter(f => f?.role === "co2" || f?.quantity === "co2");
-      return readings.length === 1 && overviewAir(ctx).allowsFact(ctx, readings[0].entity, notice.subject?.key);
+      const [fact] = readings;
+      return readings.length === 1 && overviewAir(ctx).allowsFact(ctx, fact.entity, notice.subject?.key)
+        && Number.isFinite(fact.value) && fact.value === Number(state(fact.entity).value);
     },
     allowAttention(item) {
       if (!item.key?.startsWith?.("air_")) return true;

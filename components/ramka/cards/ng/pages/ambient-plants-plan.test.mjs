@@ -284,3 +284,18 @@ test("a layout suffix cannot turn the next climate room into a station placement
   assert.ok(!todoOf(ctx).some(item=>item.kind==="high"));
   assert.equal(ctx.allowAttention({key:"air_office_2",vars:{room:"Bedroom",value:1300}}),false);
 });
+
+test("a particulate-only station before a CO₂ station keeps the air-only layout entry eligible", () => {
+  for (const reverse of [false,true]) {
+    const ctx = planCtx({"sensor.office_co2":st("1300")});
+    const row = {id:reverse ? "office_2" : "office",name:"Window",co2:"sensor.office_co2"};
+    ctx.config.rooms = [row];
+    const groups = [
+      {room:"office",label:"Window",tiles:[{name:"CO₂",entity:row.co2}]},
+      {room:"office",label:"Desk",tiles:[{name:"PM2.5",entity:"sensor.desk_pm"}]},
+    ];
+    ctx.config.air = {rooms:reverse ? groups.reverse() : groups};
+    assert.equal(ctx.allowAttention({key:"air_"+row.id,vars:{room:"Window",value:1300}}),true);
+    assert.ok(todoOf(ctx).some(item=>item.kind==="high" && item.text.includes("Window")));
+  }
+});

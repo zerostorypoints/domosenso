@@ -388,3 +388,16 @@ test("air notice facts follow measurement access in both the pill and the centre
   delete ctx.hass.states[id];
   assert.deepEqual(centreParts(ctx).active.map(i=>i.key),[DRY.id]);
 });
+
+test("a hub warning cannot replay a superseded CO₂ sample after an outage", async () => {
+  const id = "sensor.office_co2";
+  const notice = { ...CO2, subject:{type:"room",key:"office"},
+    facts:[{role:"co2",entity:id,unit:"ppm",value:1240}] };
+  const ctx = await ready(ctxOf([notice]));
+  assert.equal(hubItems(ctx).length,1);
+  for (const state of ["unavailable","720"]) {
+    ctx.hass.states[id]={state};
+    assert.equal(hubItems(ctx).length,0);
+    assert.equal(centreParts(ctx).active.length,0);
+  }
+});

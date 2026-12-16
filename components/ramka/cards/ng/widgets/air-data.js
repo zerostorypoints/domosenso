@@ -428,7 +428,13 @@ export function overviewAir(ctx, rooms) {
       && (!c.room || c.room === room.id || (!!c.declaredRoom && !room.temperature && !room.humidity));
   }
   function placed(context, room) {
-    return visible(context, room) && current(context).readings.co2.some(c => c.entity === room.co2 && c.room && c.room === room.id);
+    // Only an air-only slot may carry a generated suffix. Never use a
+    // conflicting climate room as the location of that source.
+    if (!visible(context, room)) return false;
+    const source = current(context).readings.co2.find(c => c.entity === room.co2);
+    if (!source?.room) return false;
+    return source.room === room.id || (!!source.declaredRoom && !room.temperature && !room.humidity
+      && room.id?.startsWith(source.room + "_") && /^(_[0-9]+)+$/.test(room.id.slice(source.room.length)));
   }
   function onPlan(context, area, id) {
     const channels = current(context).readings.co2;
