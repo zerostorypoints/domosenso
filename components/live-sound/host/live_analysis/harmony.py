@@ -12,6 +12,8 @@ The thresholds are inference, to be tuned on this home's music (SPEC-092, open q
 import math
 from collections import deque
 
+from dataclasses import dataclass
+
 import numpy as np
 
 from .boomy import NOTE_LO, NOTES, notes_db
@@ -186,12 +188,41 @@ def _fifths(a: int, b: int) -> float:
     return min(d, 12 - d) + (0.0 if (a < 12) == (b < 12) else 0.5)
 
 
-_TRANS = np.array([[1.0 if i == j else KEY_CHANGE_P * math.exp(-KEY_FIFTH_COST * _fifths(i, j))
-                    for j in range(24)] for i in range(24)])
-_TRANS /= _TRANS.sum(axis=1, keepdims=True)
+@dataclass(frozen=True)
+class KeyParams:
+    """The tracker's settings (SPEC-095): the room's chroma and the player's clean chroma differ in how
+    much one column can be trusted."""
+    beta: float
+    clarity_full: float
+    change_p: float
+    fifth_cost: float
+    show_p: float
+    first_p: float
+    hold_columns: int
+    gap_columns: int
 
 
-def _likelihood(c: "np.ndarray | None") -> "np.ndarray | None":
+ROOM_KEY = KeyParams(KEY_BETA, KEY_CLARITY_FULL, KEY_CHANGE_P, KEY_FIFTH_COST, KEY_SHOW_P, KEY_FIRST_P,
+                     KEY_HOLD_COLUMNS, KEY_GAP_COLUMNS)
+# The reference's starting values (SPEC-095 Tests: fitted on the benchmark, inference until then)
+REF_KEY = KeyParams(beta=4.0, clarity_full=0.3, change_p=0.00025, fifth_cost=0.5, show_p=0.8, first_p=0.6,
+                    hold_columns=4, gap_columns=2)
+_TRANS_CACHE: "dict[tuple[float, float], np.ndarray]" = {}
+
+
+def _trans(p: KeyParams) -> np.ndarray:
+    key = (p.change_p, p.fifth_cost)
+    if key not in _TRANS_CACHE:
+        t = np.array([[1.0 if i == j else p.change_p * math.exp(-p.fifth_cost * _fifths(i, j))
+                       for j in range(24)] for i in range(24)])
+        _TRANS_CACHE[key] = t / t.sum(axis=1, keepdims=True)
+    return _TRANS_CACHE[key]
+
+
+_TRANS = _trans(ROOM_KEY)
+
+
+def _likelihood(c: "np.ndarray | None", p: KeyParams = ROOM_KEY) -> "np.ndarray | None":
     if c is None:
         return None
     c = np.asarray(c, dtype=float)
@@ -199,12 +230,12 @@ def _likelihood(c: "np.ndarray | None") -> "np.ndarray | None":
         return None
     x = c - c.mean()
     r = _P @ (x / np.linalg.norm(x))
-    w = min(1.0, float(c.std() / c.mean()) / KEY_CLARITY_FULL)
-    return np.exp(KEY_BETA * w * (r - r.max()))
+    w = min(1.0, float(c.std() / c.mean()) / p.clarity_full)
+    return np.exp(p.beta * w * (r - r.max()))
 
 
 def tracked_keys(chromas: "list[np.ndarray | None]", slots: "list[int]",
-                 starts: "list[int]" = ()) -> "list[int | None]":
+                 starts: "list[int]" = (), params: KeyParams = ROOM_KEY) -> "list[int | None]":
     """Per 2 s column, the key as code or None (not yet sure). Causal: the newest column's key is
     what the screen shows now, decided only from what came before it. A key shows once its
     probability holds at 0.8 (a track's first key at 0.6) for 12 s; when it takes over, its columns go back to where it first
@@ -212,27 +243,28 @@ def tracked_keys(chromas: "list[np.ndarray | None]", slots: "list[int]",
     nothing; a pause over 4 s starts again (probably a new track), and so does `starts`: the slots
     where the player says a track began (a pause the room still hears as music is no pause)."""
     out: "list[int | None]" = []
+    trans = _trans(params)
     post = np.full(24, 1 / 24)
     shown = cand = None
     held = 0
     lead_since: "dict[int, int]" = {}       # key -> the index from which it has led without a break
     leader = None
     for i, c in enumerate(chromas):
-        if i and (slots[i] - slots[i - 1] > KEY_GAP_COLUMNS
+        if i and (slots[i] - slots[i - 1] > params.gap_columns
                   or any(slots[i - 1] < s <= slots[i] for s in starts)):
             post, shown, cand, held, leader = np.full(24, 1 / 24), None, None, 0, None
-        post = post @ _TRANS
-        lik = _likelihood(c)
+        post = post @ trans
+        lik = _likelihood(c, params)
         if lik is not None:
             post = post * lik
         post /= post.sum()
         best = int(np.argmax(post))
         if best != leader:
             leader, lead_since = best, {best: i}
-        if post[best] >= (KEY_SHOW_P if shown is not None else KEY_FIRST_P) and best != shown:
+        if post[best] >= (params.show_p if shown is not None else params.first_p) and best != shown:
             held = held + 1 if best == cand else 1
             cand = best
-            if held >= KEY_HOLD_COLUMNS:
+            if held >= params.hold_columns:
                 start = lead_since.get(best, i)
                 for j in range(start, i):
                     out[j] = best

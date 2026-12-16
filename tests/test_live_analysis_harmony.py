@@ -10,7 +10,7 @@ from live_analysis import harmony
 from live_analysis.boomy import NOTE_LO, NOTES
 from live_analysis.feed import chroma, has_chroma
 from live_analysis.harmony import (NO_CHORD, Harmony, bass_chroma, chord_scores, combine, key_of,
-                                   name, tracked_keys, viterbi)
+                                   name, tracked_keys, viterbi, KeyParams, ROOM_KEY, REF_KEY)
 from test_live_analysis_landscape import FakeTempo, MAC, frame, triad
 
 MAJOR_SCALE, HARMONIC_MINOR = (0, 2, 4, 5, 7, 9, 11), (0, 2, 3, 5, 7, 8, 11)
@@ -173,6 +173,19 @@ def test_a_new_track_starts_again_without_a_pause():
     old = tracked_keys(chromas, slots)                       # without the start: A holds on
     assert old[44] == 9
     assert tracked_keys(chromas, slots, starts=[1000, 3000]) == old   # starts outside change nothing
+
+
+def test_reference_params_show_a_key_sooner():
+    """SPEC-095: clean chroma from the player votes harder and holds shorter than the room's."""
+    rng = np.random.default_rng(12)
+    chromas = [(lambda c: c / c.sum())(in_key(9, False) + 0.2 * rng.random(12)) for _ in range(20)]
+    slots = list(range(20))
+    live = lambda p: [tracked_keys(chromas[:n], slots[:n], params=p)[-1] for n in range(1, 21)]
+    ref, room = live(REF_KEY), live(ROOM_KEY)
+    assert 9 in ref[:10], ref
+    assert 9 not in room[:8], room
+    assert isinstance(REF_KEY, KeyParams) and ROOM_KEY.beta == 2.0 and ROOM_KEY.hold_columns == 6
+    assert tracked_keys(chromas, slots) == tracked_keys(chromas, slots, params=ROOM_KEY)
 
 
 def test_minor_keys_are_tracked():
