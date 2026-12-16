@@ -29,9 +29,12 @@ export function mount(host, ctx, opts = {}) {
   const update = (c) => {
     ctx = c;
     const states = timers.map(t => c.state(t.entity).value);
-    host.hidden = states.some(value => value === "active" || value === "paused");
+    // Legacy Frame may own a badge without having a mapping for this helper.
+    const native = window.__domosensoFrameTimerHost;
+    const legacy = native?.managed === true && native.badgeHandoff !== true;
+    host.hidden = !legacy && states.some(value => value === "active" || value === "paused");
     const name = timers.length === 1 ? timers[0].label : null;
-    const disabled = !states.includes("idle");
+    const disabled = !states.some(state => ["idle","active","paused"].includes(state));
     const label = disabled ? ctx.t("card.timers.unavailable") : name || ctx.t("ng.controls.timers");
     body.innerHTML = `<button class="btn" data-timers${disabled ? " disabled" : ""}>${icon("timer")}<span>${esc(label)}</span>${icon("plus")}</button>`;
   };

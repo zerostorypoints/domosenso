@@ -24,7 +24,11 @@ export const TIMER_CSS = `
 .timer-dialog section { margin-top:18px; overflow-wrap:anywhere; }
 .timer-dialog strong { display:block; margin:12px 0; color:var(--tungsten); font-size:var(--t-clock); font-variant-numeric:tabular-nums; }
 .timer-dialog .sound { margin-top:18px; font-size:var(--t-sub); }
+.top:has(.timer-pill) h1 { flex-shrink:0; max-width:100%; }
 @media (max-width: 870px) {
+  .top:has(.timer-pill) { gap:6px; }
+  .top:has(.timer-pill) .seg button { padding-inline:9px; }
+  .top:has(.timer-pill) .timer-pill { padding-inline:10px; gap:4px; }
   .top:has(.timer-pill) .wx { display:none; }
   .top:has(.timer-pill) .right { gap:6px; }
 }
@@ -56,7 +60,7 @@ export function screenTimers(stage) {
   const label = item => esc(item.label || item.entity);
   const action = (id, name, disabled = false) => '<button data-do="' + id + '" class="' + id + '"' +
     (disabled ? ' disabled' : '') + '>' + name + '</button>';
-  const online = () => ctx.hass.connection?.connected !== false;
+  const online = () => ctx.hass.connection?.connected !== false && (!browser || browser.online);
 
   function panel(item, i) {
     const {value} = ctx.state(item.entity);
@@ -84,7 +88,7 @@ export function screenTimers(stage) {
       const state = ctx.state(item.entity).value;
       const active = state === "active" || state === "paused";
       if (active) running.push({ item, state, left:remaining(ctx, item, sample) });
-      if (!active && fact && browser.ringing(fact) && !next) next = { item, fact };
+      if (state === "idle" && fact && browser.ringing(fact) && !next) next = { item, fact };
       if (fact?.runId && ((active && state === fact.state) || next?.fact === fact)) {
         shown.push({subjectId:fact.subjectId, runId:fact.runId, state:active ? state : "alarm"});
       }
@@ -160,9 +164,9 @@ export function screenTimers(stage) {
     if (alarm) {
       const {item,fact} = alarm;
       if (op !== "dismiss" && op !== "snooze") return;
-      browser.dismiss(fact.subjectId, fact.runId);
-      if (op === "snooze" && online() && ctx.state(item.entity).value === "idle")
-        start(item.entity, 1);
+      browser.dismiss(fact.subjectId, fact.runId, op !== "snooze" ? undefined : () => {
+        if (ctx && online() && ctx.state(item.entity).value === "idle") start(item.entity, 1);
+      });
       return;
     }
     if (op === "sound") {

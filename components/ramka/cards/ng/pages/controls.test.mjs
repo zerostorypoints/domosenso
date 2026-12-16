@@ -350,3 +350,18 @@ test("a late Frame host exposes Settings, owns audio and receives only the displ
     window.removeEventListener("domosenso-frame-timer-dismiss", collect);
   }
 });
+
+test("older Frame has its native badge but can still control a running helper from NG", () => {
+  window.__domosensoFrameTimerHost = {version:1,managed:true};
+  try {
+    const h=hassOf();
+    h.states["timer.kitchen"]=st("active",{remaining:"0:04:12"});
+    const app=appOf(h);
+    assert.equal($(app,"[data-timer-pill]"),null);
+    assert.equal($(app,"[data-widget=timers]").hidden,false);
+    click(inner(app,"[data-timers]"));
+    click($(app,"[data-do=pause]"));
+    assert.deepEqual(services(h),[["timer.pause",{entity_id:"timer.kitchen"}]]);
+    app.remove();
+  } finally { delete window.__domosensoFrameTimerHost; }
+});
