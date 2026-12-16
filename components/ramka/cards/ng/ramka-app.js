@@ -317,9 +317,12 @@ class RamkaApp extends HTMLElement {
     } else {
       // `onHass` is the page's optional hook for a hass it does not list entities for (a hosted card).
       this._page?.handle.onHass?.(hass);
-      if (this._page && changed(this._page.handle.entities)) this._page.handle.update?.(ctx);
+      // HA can deliver the device registry after the first state snapshot.
+      const registryChanged = prev?.entities !== hass.entities;
+      const printerPage = pageId === "controls" || pageId === "status";
+      if (this._page && ((printerPage && registryChanged) || changed(this._page.handle.entities))) this._page.handle.update?.(ctx);
       for (const w of this._widgets) if (changed(w.entities)) w.update?.(ctx);
-      if (this._sheet && changed(this._sheet.handle.entities)) this._sheet.handle.update?.(ctx);
+      if (this._sheet && ((this._sheet.id === "status.printer" && registryChanged) || changed(this._sheet.handle.entities))) this._updateSheet(ctx);
     }
 
     // A screen that bleeds (Ambient's photo) takes the whole stage; asked after the page moved its step.
@@ -394,7 +397,14 @@ class RamkaApp extends HTMLElement {
   _updateAll(ctx) {
     this._page?.handle.update?.(ctx);
     for (const w of this._widgets) w.update?.(ctx);
-    this._sheet?.handle.update?.(ctx);
+    this._updateSheet(ctx);
+  }
+
+  _updateSheet(ctx) {
+    if (!this._sheet) return;
+    const sheet = sheetOf(this._sheet.id);
+    if (sheet?.sub) this._el.sheet.querySelector(".sh span").textContent = sheet.sub(ctx) ?? "";
+    this._sheet.handle.update?.(ctx);
   }
 
   _teardown() {

@@ -176,7 +176,9 @@ before one of the owners loses no item.
 - A response the hub rejects, or one it has not shown after 30 seconds, gives the line its buttons
   back and says so in a toast.
 - **Entry without a pill**: a bell button in the Dashboard header, in the chip colour, shown only while
-  the quiet or the hidden part is not empty and the pill is not shown. Never in Ambient.
+  the quiet or the hidden part is not empty and the pill is not shown. The Controls page keeps a
+  dedicated shortcut even with an empty centre or an active pill. A tap on the pill can navigate
+  straight to a device, while the shortcut always opens the centre. Never in Ambient.
 
 The sheet `warnings`, which both weather kinds open, lists the wind level's line first when the level
 is `strong` or `gale`, then every official warning, also in a home without the `warnings` input. With

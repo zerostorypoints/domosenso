@@ -2,6 +2,30 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.44.0 (2026-12-16): shared dishwasher results and Ramka NG Controls
+
+Classic and NG keep the selected cycle open after an unload and show the monthly
+participation count. A shared unload can still be pending. With a compatible
+Dishwasher Duty installation, a cleaning run can be marked empty and undone.
+It stays in the history without earning credit.
+
+In NG, Controls brings together the dishwasher, printer, player, lights, covers,
+actions and timers. A timer, action or visible appliance can make the page
+available on its own. Check the visible groups before using All lights off.
+A wind warning or unavailable reading requires a configured wind sensor.
+Home Assistant continues to enforce the cover automations.
+
+**For an existing home** run `domosenso update ramka --to 0.44.0`, deploy the
+rendered package, dashboards and versioned resources together, then reload the
+display. The update preserves the current frontend. To opt into NG, follow
+[Ramka NG setup](README.md#ramka-ng-preview) and keep the start page for
+switching back. No new required inputs.
+
+For shared Duty, update the authority before its clients and verify the same
+active cycle and totals on each. Empty and undo require the corresponding
+actions in the statistics response. Keep the compatible authority and its
+ledger when rolling back a display.
+
 ## 0.43.0 (2026-12-14): the awnings' wind message is a notice, not a row
 
 With `wind_sensor` set, the dashboard added a heading row ("Wind: awnings rolled in") above every

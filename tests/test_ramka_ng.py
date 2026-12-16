@@ -785,7 +785,7 @@ def test_every_ng_key_is_in_every_language():
 
 # ---- Task 1 of the pages plan: every page's sources in the ramka-app config ------------------------
 
-PAGE_KEYS = {"lights", "lights_all_off", "covers", "actions", "timers", "power_meters", "mains", "climate", "air",
+PAGE_KEYS = {"wind_sensor", "lights", "lights_all_off", "covers", "actions", "timers", "power_meters", "mains", "climate", "air",
              "plants", "status", "energy", "photos", "floorplan", "exit_left", "kiosk_user"}
 # Entities other components own (audio-sensor's music aliases), which the music visual reads.
 FOREIGN = {"sensor.music_spectrum", "sensor.music_spl_offset", "sensor.music_level",
@@ -835,6 +835,7 @@ def full_inputs() -> dict:
 
 def test_ng_config_carries_every_page_source(tmp_path):
     inputs = full_inputs()
+    inputs["wind_sensor"] = "binary_sensor.wind"
     home = yaml.safe_load(HOME.read_text(encoding="utf-8"))
     for lang in ("en", "de", "pl"):
         files = render_all(tmp_path / lang, inputs, home=home)
@@ -844,6 +845,7 @@ def test_ng_config_carries_every_page_source(tmp_path):
         assert not missing, missing
         assert card["lights"] == [{"entity": d["entity"], "label": d["label"], "room": d["room"]} for d in inputs["lights"]]
         assert card["lights_all_off"] == inputs["lights_all_off"]
+        assert card["wind_sensor"] == inputs["wind_sensor"]
         assert card["covers"] == [{"entity": d["entity"], "label": d["label"], "room": d["room"], "status_label": d["label"]}
                                   for d in inputs["covers"]]
         # actions: what the classic buttons perform, with HA's confirmation text where they ask
@@ -1518,3 +1520,23 @@ def test_ng_fixtures_follow_the_catalog(tmp_path):
         assert (testing / f"fixture-notices.{lang}.json").read_text(encoding="utf-8") == text, lang
     en = json.loads(mf.notices_strings()["en"])
     assert {"climate-air", "plants", "weather", "ramka"} <= set(en)
+
+
+def test_ng_controls_only_source_is_addressable(tmp_path):
+    """screen_show checks this exact list before accepting a route."""
+    from test_ramka_render import ha
+
+    base = demo_inputs()
+    for key in ("media_player", "covers", "lights", "lights_all_off", "actions", "timers", "status", "music_visual"):
+        base.pop(key, None)
+    for source, values in {
+        "timer": {"timers": [{"entity": "timer.kitchen", "label": "Kitchen"}]},
+        "action": {"actions": [{"entity": "scene.first", "label": "First"}]},
+        "printer": {"status": {"printer": {"entity": "sensor.job", "remaining": "sensor.left"}}},
+        "dish": {"status": {"dishwasher": {"entity": "sensor.dish", "claimable": "binary_sensor.ready",
+                                           "cycles": "counter.dishes"}}},
+    }.items():
+        pkg = ng_package(tmp_path / source, {**base, **values, "status_page": True})
+        pages = _template_sensor(pkg, "ramka_screen")["attributes"]["screens"]
+        listed = json.loads(ha(pages, {"input_select.ramka_ng_wall_frontend": "ng"}))
+        assert "controls" in [x["id"] for x in listed], source
