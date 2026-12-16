@@ -105,7 +105,8 @@ export function mount(host, ctx, opts = {}) {
     const paint = levelPaint(svg, Y, { lo, hi, raised: limits.raised, high: limits.high, base: "var(--s1)" });
     for (const s of stretches(points, start, end, X1 - X0)) {
       const d = s.map((p, i) => `${i ? "L" : "M"}${X(p.t).toFixed(1)} ${Y(p.v).toFixed(1)}`).join(" ");
-      svg.append(el("path", { d, class: "ln", stroke: paint }));
+      // A move alone paints nothing. A zero-length segment draws the round cap.
+      svg.append(el("path", { d: s.length === 1 ? d + " l0 0" : d, class: "ln", stroke: paint }));
     }
     if (reading.value != null) svg.append(el("circle", { cx: X1, cy: Y(reading.value), r: 5, fill: color }));
   }

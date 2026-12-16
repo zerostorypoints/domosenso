@@ -1599,3 +1599,12 @@ def test_m1_render_to_node(tmp_path, reverse):
                             capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == [[case["status"], case.get("entity")] for case in fixture["cases"]]
+
+
+def test_air_attention_keys_cannot_overwrite_an_existing_suffix(tmp_path):
+    groups = [{"room": room, "label": label, "co2": "sensor." + label.lower()}
+              for room, label in (("office_3", "Hall"), ("office", "Window"), ("office", "Desk"))]
+    card = render_all(tmp_path, {**demo_inputs(), "air": groups})["ramka-ng.en.yaml"]["views"][0]["cards"][0]
+    mapping = {room["id"]: room["co2"] for room in card["rooms"] if room.get("co2")}
+    assert mapping["office_3"] == "sensor.hall"
+    assert set(mapping.values()) == {"sensor.hall", "sensor.window", "sensor.desk"}

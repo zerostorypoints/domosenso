@@ -54,6 +54,9 @@ ${tileCss("asa")}
 .asa-tile[data-level="raised"] .t .v { color: var(--raised); }
 .asa-tile[data-level="high"] .t .v { color: var(--alert); }
 .asa-tile .h { display: none; }
+/* Keep the producer legible with a longer localized score name. */
+.asa-read[data-kind="score"] .n { font-size: clamp(14px, 6.4cqw, var(--t-scr-name)); }
+
 .asa-tile svg.crv .lim { stroke: var(--faint); stroke-opacity: .7; stroke-width: 1px; vector-effect: non-scaling-stroke; }
 /* A narrow, short tile: the value alone, no curve. */
 @container tile (max-width: 290px) and (max-height: 160px) {

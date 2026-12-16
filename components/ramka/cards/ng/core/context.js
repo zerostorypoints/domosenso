@@ -24,8 +24,11 @@ export function makeContext({ hass, config, navigate, openSheet, size, airSelect
     hass, config, airSelection,
     allowAttention(item) {
       if (!item.key?.startsWith?.("air_")) return true;
-      const room = ctx.config?.rooms?.find(r => "air_" + r.id === item.key);
-      return !!room?.co2 && state(room.co2).available && overviewAir(ctx).visible(ctx, room);
+      const rooms = ctx.config?.rooms?.filter(r => "air_" + r.id === item.key) ?? [];
+      const [room] = rooms;
+      if (rooms.length !== 1 || !room.co2 || !overviewAir(ctx).placed(ctx, room)) return false;
+      const sample = state(room.co2);
+      return sample.available && Math.round(Number(sample.value)) === item.vars?.value;
     },
     t: (key, vars) => translate(hass, key, vars),
     state, navigate, openSheet,

@@ -344,6 +344,7 @@ test("equal live values across an outage invalidate the old line", async () => {
   }
   assert.ok(calls.filter(c=>c.type === "history/history_during_period").length > 1);
   const lines = shadow(".air-chart").querySelectorAll("path.ln");
+  assert.match(lines[1]?.getAttribute("d") ?? "", /l0 0$/, "a single point has a round stroke cap");
   assert.equal(lines.length, 2, "the recovered value starts a new stretch");
   assert.match(lines[0]?.getAttribute("d") ?? "", /L/, "pre-outage history survives");
 });
@@ -374,4 +375,15 @@ test("unresolved selection gives a visible prompt and labels do not expose area 
   const {shadow} = mountPage(ctxOf(hassOf(officeStates),{config}));
   assert.match(txt(shadow(".air-chart")),/choose a station/i);
   assert.doesNotMatch(txt(shadow(".air-rooms")),/internal_area/);
+});
+
+test("a PM-only screen acknowledges the permitted measurement", () => {
+  const config = {air_limits:null, air:{rooms:[{label:"Desk",tiles:[{name:"PM2.5",entity:"sensor.dust"}]}]}};
+  assert.equal(page.sentence(ctxOf(hassOf({"sensor.dust":st(7)}),{config})),"Sensor readings");
+});
+
+test("HA update timestamp limits freshness if report time is absent", () => {
+  const hass = hassOf({"sensor.office_co2":{...st(1300),last_updated:"2020-01-01T00:00:00Z"}});
+  const config = {rooms:[{id:"office",co2:"sensor.office_co2"}]};
+  assert.equal(page.sentence(ctxOf(hass,{config})),"No current readings");
 });

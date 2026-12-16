@@ -1026,6 +1026,7 @@
       "stations": "Air stations",
       "unplaced": "Room unconfirmed",
       "conflict": "Check station and area assignments",
+      "sensor_readings": "Sensor readings",
       "no_current": "No current readings",
       "history_missing": "History unavailable",
       "source_history": "Source history",

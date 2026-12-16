@@ -208,7 +208,7 @@ export function shown(ctx, r) {
     if (!String(raw).trim() || !Number.isFinite(n) || n < 0 ||
         (r.kind === "co2" && n === 0) || (r.kind === "score" && n > 100)) return false;
   }
-  const report = states[r.entity]?.last_reported;
+  const report = states[r.entity]?.last_reported ?? states[r.entity]?.last_updated;
   if (report != null) {
     const age = (ctx.now?.().getTime() ?? Date.now()) - Date.parse(report);
     if (!Number.isFinite(age) || age < 0 || age > 15 * 60000) return false;
@@ -425,11 +425,14 @@ export function overviewAir(ctx, rooms) {
     return matches.length === 1 && !c.misplaced && shown(context, c)
       && !!(c.declaredRoom || !c.room || c.room === room.id);
   }
+  function placed(context, room) {
+    return visible(context, room) && current(context).readings.co2.some(c => c.entity === room.co2 && c.room);
+  }
   function onPlan(context, area, id) {
     const channels = current(context).readings.co2;
     if (!channels.length) return shown(context, {entity:id, kind:"co2"});
     return channels.some(c => c.entity === id && c.room === area && !c.misplaced && shown(context,c));
   }
   const switches = current(ctx).stations.flatMap(s => s.channels).map(c => c.show).filter(Boolean);
-  return { visible, onPlan, switches:[...new Set(switches)], scope:context => airScope(context, current(context)) };
+  return { visible, placed, onPlan, switches:[...new Set(switches)], scope:context => airScope(context, current(context)) };
 }

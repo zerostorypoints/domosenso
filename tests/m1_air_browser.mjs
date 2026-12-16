@@ -127,7 +127,9 @@ async function proveCandidate() {
     await app.locator(".air-chart path.ln").nth(1).waitFor({state:"attached"});
     const historical = await app.locator(".air-chart svg.ach").evaluate(svg => {
       const [raised, high] = [...svg.querySelectorAll(".thr")].map(el => Number(el.getAttribute("y1")));
-      const first = svg.querySelector("path.ln").getPointAtLength(0);
+      const segment = svg.querySelector("path.ln");
+      if (!segment.getTotalLength() && !(segment.getAttribute("d").endsWith("l0 0") && getComputedStyle(segment).strokeLinecap === "round")) throw new Error("Invisible history point");
+      const first = segment.getPointAtLength(0);
       return 15 + 20 * (raised - first.y) / (raised - high);
     });
     assert.ok(Math.abs(historical - 31) < 0.1);

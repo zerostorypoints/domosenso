@@ -261,3 +261,18 @@ test("a hidden air source cannot tint the plan or prompt airing", async () => {
   assert.ok(handle.entities.includes("input_boolean.visible"));
   handle.destroy();
 });
+
+test("unplaced CO₂ alone cannot justify an instruction or an attention label", () => {
+  const ctx = planCtx();
+  ctx.config.air = {rooms:[{label:"Living room",tiles:[{name:"CO₂",entity:"sensor.lr_co2"}]}]};
+  assert.ok(!todoOf(ctx).some(item=>item.kind==="high"));
+  assert.equal(ctx.allowAttention({key:"air_living_room",vars:{room:"Living room",value:1240}}),false);
+});
+
+test("plan needs no CO₂ limits for a particulate-only profile", async () => {
+  const {roomStates} = await import("../widgets/plan-far.js");
+  const ctx = farCtx();
+  ctx.config.air_limits = null;
+  assert.doesNotThrow(()=>todoOf(ctx));
+  assert.doesNotThrow(()=>roomStates(ctx,["office"]));
+});

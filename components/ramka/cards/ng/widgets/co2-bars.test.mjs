@@ -134,3 +134,11 @@ for (const [name, render] of [["near", mount], ["far", farAir]]) {
     widget.destroy();
   });
 }
+
+test("one live CO₂ sample is a marker, not an invented flat history", () => {
+  const host = hostOf(300,46);
+  mount(host,ctxOf(demoHass()),{...opts,room:"office"});
+  const svg = host.shadowRoot.querySelector("svg.spark");
+  assert.ok(svg.querySelector("circle"));
+  assert.equal(svg.querySelector("path.ln"),null);
+});

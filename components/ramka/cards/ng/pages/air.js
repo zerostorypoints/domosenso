@@ -71,6 +71,8 @@ export function sentence(ctx) {
   if (raised.length) return ctx.t("ng.air.sub_raised", { room: raised.join(", "), limit: co2.raised });
   const complete = KINDS.flatMap(k => src.readings[k]).every(c =>
     !!c.room && !c.misplaced && shown(ctx, c) && numberOf(ctx.state(c.entity)) != null);
+  if (!levels.length && KINDS.slice(1).some(k => src.readings[k].some(c =>
+    shown(ctx,c) && numberOf(ctx.state(c.entity)) != null))) return ctx.t("ng.air.sensor_readings");
   if (!complete || !levels.length) return ctx.t("ng.air.no_current");
   return ctx.t("ng.air.sub_fine");
 }

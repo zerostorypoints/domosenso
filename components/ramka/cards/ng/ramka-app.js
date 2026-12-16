@@ -450,6 +450,8 @@ class RamkaApp extends HTMLElement {
     this._tick = setTimeout(() => {
       const t = this.shadowRoot?.querySelector(".time");
       if (t && this._ctxNow) t.textContent = timeText(this._ctxNow, new Date());
+      // A quiet sensor can expire without a HA change event.
+      if (this._config?.air || this._config?.rooms?.some(r => r.co2)) this._render(this._hass, { force: true });
       this._startClock();
     }, 60000 - (now.getSeconds() * 1000 + now.getMilliseconds()) + 50);
   }

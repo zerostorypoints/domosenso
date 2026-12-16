@@ -167,6 +167,10 @@ export function spark(svg, vals, color, { lo, hi, limit, label, levels } = {}) {
     svg.append(el("line", { x1: 0, x2: W, y1: Y(limit), y2: Y(limit), stroke: "var(--faint)", "stroke-dasharray": "3 5" }));
     if (label && H > 70) svg.append(el("text", { x: W, y: Y(limit) - 5, "text-anchor": "end" }, label));
   }
+  if (levels && vals.length === 1) {
+    svg.append(el("circle", { cx: W - 4, cy: Y(vals[0]), r: 4, fill: color }));
+    return true;
+  }
   const paint = levels ? levelPaint(svg, Y, { lo, hi, ...levels }) : color;
   const n = vals.length;
   const xs = vals.map((_, i) => (n > 1 ? (W * i) / (n - 1) : W));

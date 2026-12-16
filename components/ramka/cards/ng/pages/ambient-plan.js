@@ -249,7 +249,7 @@ export function todoOf(ctx) {
   const access = overviewAir(ctx);
   const limits = limitsOf(ctx, cfg.air_limits);
   for (const r of cfg.rooms ?? []) {
-    if (!r.co2 || !access.visible(ctx,r)) continue;
+    if (!r.co2 || !access.placed(ctx,r)) continue;
     if (co2Level(numberOf(ctx.state(r.co2)), limits) === "high") items.push({ kind: "high", text: ctx.t("ng.ambient.plan.air_room", { room: r.name || r.id }) });
   }
   for (const it of cfg.status?.items ?? []) {
