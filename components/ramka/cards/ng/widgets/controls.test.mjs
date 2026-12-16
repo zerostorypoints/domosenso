@@ -53,7 +53,7 @@ test("light tiles: a tap calls exactly one service; an unreachable tile none", (
 });
 
 test("light tiles: All lights off turns on the scene, else turns off the lights shown", () => {
-  let { ctx, calls } = ctxWith({"light.terrace": st("off")});
+  let { ctx, calls } = ctxWith({"light.terrace": st("off"), "scene.all_off": st("unknown")});
   let host = hostOf();
   lights.mount(host, ctx, { items: LIGHTS, all_off: "scene.all_off" });
   tap(host, "[data-alloff]");
@@ -258,4 +258,21 @@ test("an unavailable timer alone cannot be started", () => {
   timers.mount(host, ctx, { timers: [{ entity: "timer.kitchen" }] });
   assert.equal(host.shadowRoot.querySelector("[data-min]"), null);
   assert.deepEqual(calls, []);
+});
+
+test("an unused scene supports first activation", () => {
+  const {ctx, calls} = ctxWith({"scene.movie":st("unknown")});
+  const host = hostOf();
+  actions.mount(host,ctx,{actions:[{entity:"scene.movie",service:"scene.turn_on"}]});
+  tap(host,"[data-a]");
+  assert.deepEqual(calls,[["scene.turn_on",{entity_id:"scene.movie"}]]);
+});
+
+test("unreachable all-off scene falls back to accessible lights", () => {
+  const {ctx,calls} = ctxWith({"scene.all_off":st("unavailable")});
+  const host = hostOf();
+  const handle = lights.mount(host,ctx,{items:LIGHTS.slice(0,2),all_off:"scene.all_off"});
+  tap(host,"[data-alloff]");
+  assert.deepEqual(calls,[["light.turn_off",{entity_id:["light.living","light.office"]}]]);
+  assert.ok(handle.entities.includes("scene.all_off"));
 });

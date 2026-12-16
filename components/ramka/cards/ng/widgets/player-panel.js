@@ -51,6 +51,13 @@ const CSS = `${CONTROL_CSS}
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
 .two.one { grid-template-columns: 1fr; }
 .two .btn { background: color-mix(in oklab, var(--chip) 85%, transparent); }
+@media (max-height: 660px) and (orientation: landscape) {
+  :host([compact]) .np { display: none; }
+  :host([compact]) .two { margin-top: 13px; }
+  :host([compact]) .two .btn { padding: 6px 0; }
+  :host([compact]) .tport { padding-top: 4px; }
+  :host([compact]) .vslider { margin-top: 9px; }
+}
 `;
 
 const GONE = new Set(["unknown", "unavailable"]);

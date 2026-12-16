@@ -1520,3 +1520,23 @@ def test_ng_fixtures_follow_the_catalog(tmp_path):
         assert (testing / f"fixture-notices.{lang}.json").read_text(encoding="utf-8") == text, lang
     en = json.loads(mf.notices_strings()["en"])
     assert {"climate-air", "plants", "weather", "ramka"} <= set(en)
+
+
+def test_ng_controls_only_source_is_addressable(tmp_path):
+    """screen_show checks this exact list before accepting a route."""
+    from test_ramka_render import ha
+
+    base = demo_inputs()
+    for key in ("media_player", "covers", "lights", "lights_all_off", "actions", "timers", "status", "music_visual"):
+        base.pop(key, None)
+    for source, values in {
+        "timer": {"timers": [{"entity": "timer.kitchen", "label": "Kitchen"}]},
+        "action": {"actions": [{"entity": "scene.first", "label": "First"}]},
+        "printer": {"status": {"printer": {"entity": "sensor.job", "remaining": "sensor.left"}}},
+        "dish": {"status": {"dishwasher": {"entity": "sensor.dish", "claimable": "binary_sensor.ready",
+                                           "cycles": "counter.dishes"}}},
+    }.items():
+        pkg = ng_package(tmp_path / source, {**base, **values, "status_page": True})
+        pages = _template_sensor(pkg, "ramka_screen")["attributes"]["screens"]
+        listed = json.loads(ha(pages, {"input_select.ramka_ng_wall_frontend": "ng"}))
+        assert "controls" in [x["id"] for x in listed], source

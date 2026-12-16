@@ -25,6 +25,14 @@ const CSS = `
 .ctrl > [data-area="player"] { grid-area: player; }
 .ctrl > [data-area="lights"] { grid-area: lights; }
 .ctrl > .rcol { grid-area: side; gap:10px; }
+/* Chrome and the HA toolbar can leave just 442px for the Controls grid. */
+@media (max-height: 660px) and (orientation: landscape) {
+  .ctrl .stack, .ctrl .rcol { gap: 8px; }
+  .ctrl .stack > [data-widget][compact] { min-height: 202px; }
+  .ctrl [data-machine] { flex-basis: 98px; padding: 8px 14px; gap: 3px; line-height:1.15; }
+  .ctrl [data-machine] progress { flex-shrink:0; }
+  .ctrl [data-widget=timers] { min-height: 108px; }
+}
 .plan { height: 100%; min-height: 0; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card); padding: 14px; overflow: hidden; display: flex; flex-direction: column; }
 .plan > * { flex: 1; min-height: 0; }
 .plan .hosted-empty { flex: none; margin: auto; font-size: var(--t-body); color: var(--muted); }

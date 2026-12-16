@@ -30,6 +30,16 @@ const CSS = `${CONTROL_CSS}
   .ltiles { grid-template-columns:repeat(3, minmax(0, 1fr)); }
   .lt { padding:10px 12px; }
 }
+@media (max-height: 660px) and (orientation: landscape) {
+  .ltiles { margin-top: 8px; gap: 7px; }
+  .lt { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-content: center;
+    align-items: center; gap: 2px 6px; padding: 6px 9px; line-height: 1.15; }
+  .lt span:not(.lvl) { grid-column: 2; margin: 0; }
+  .lt b { margin: 0; }
+  .lt b { font-size: var(--t-body); flex-shrink: 0; }
+  .lt svg.i { width: 18px; height: 18px; }
+  .alloff { margin-top: 8px; }
+}
 `;
 
 const GONE = new Set(["unknown", "unavailable"]);
@@ -83,7 +93,9 @@ export function mount(host, ctx, opts = {}) {
     e.stopPropagation();
     if (el.matches("[data-alloff]")) {
       const lights = shownDevices(ctx, items).filter((d) => d.kind === "light" && ctx.state(d.entity).available).map((d) => d.entity);
-      if (typeof opts.all_off === "string" && lights.length && lights.length === items.filter(d => d.kind === "light").length) callService(ctx, "scene.turn_on", { entity_id: opts.all_off });
+      const scene = typeof opts.all_off === "string" && ctx.hass?.states?.[opts.all_off];
+      const all = lights.length && lights.length === items.filter(d => d.kind === "light").length;
+      if (all && scene && scene.state !== "unavailable") callService(ctx, "scene.turn_on", { entity_id: opts.all_off });
       else if (lights.length) callService(ctx, "light.turn_off", { entity_id: lights });
       return;
     }
@@ -92,5 +104,5 @@ export function mount(host, ctx, opts = {}) {
   });
 
   update(ctx);
-  return { update, destroy() { body.remove(); }, get entities() { return [...items.map((d) => d.entity), hiddenHelper(ctx)].filter(Boolean); } };
+  return { update, destroy() { body.remove(); }, get entities() { return [...items.map((d) => d.entity), typeof opts.all_off === "string" && opts.all_off, hiddenHelper(ctx)].filter(Boolean); } };
 }

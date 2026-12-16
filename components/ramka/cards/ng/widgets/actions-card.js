@@ -16,15 +16,19 @@ const CSS = `${CONTROL_CSS}
 .ask p { margin: 0; font-size: var(--t-body); }
 .ask div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ask .yes { background: var(--text); color: var(--bg); }
+@media (max-height: 660px) and (orientation: landscape) {
+  :host { padding: 6px 12px; }
+  .ask .btn { padding: 9px 0; }
+}
 `;
 
 export function mount(host, ctx, opts = {}) {
   const body = attach(host, CSS);
   const actions = (opts.actions ?? []).filter((a) => a?.entity && a?.service);
-  // An unused HA button has state "unknown" until first pressed.
+  // An unused HA scene or button has state "unknown" until first pressed.
   const enabled = a => {
     const value = ctx.hass?.states?.[a.entity]?.state;
-    return !!value && value !== "unavailable" && (value !== "unknown" || /^(input_)?button\./.test(a.entity));
+    return !!value && value !== "unavailable" && (value !== "unknown" || /^((input_)?button|scene)\./.test(a.entity));
   };
   let asking = null;    // the index of the action that asks
 

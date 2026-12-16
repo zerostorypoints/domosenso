@@ -22,6 +22,14 @@ const CSS = `${CONTROL_CSS}
 .ab { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 3px; }
 .ab button { height: 40px; border: 0; border-radius: 13px; background: var(--chip); cursor: pointer; display: grid; place-items: center; color: var(--text); }
 .ab svg.i { width: 20px; height: 20px; }
+@media (max-height: 660px) and (orientation: landscape) {
+  :host { padding: 8px 12px; }
+  .aw { display: grid; grid-template-columns: minmax(0, 1fr) 152px; align-items: center; gap: 6px; padding: 2px 0; }
+  .ah { display: grid; gap: 1px; line-height:1.2; }
+  .ah span { margin-left: 0; }
+  .ab { margin: 0; gap: 4px; }
+  .ab button { height: 44px; }
+}
 `;
 
 const SERVICES = { open: "cover.open_cover", stop: "cover.stop_cover", close: "cover.close_cover" };

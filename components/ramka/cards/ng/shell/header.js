@@ -30,7 +30,7 @@ function switchHtml(ctx, page) {
 }
 
 // The notice centre's entry without a pill (SPEC-078): a bell in the Dashboard header while the
-// centre holds quiet or hidden notices and no pill is shown; never in Ambient. Its look is CENTRE_CSS
+// centre holds quiet or hidden notices and no pill is shown. Controls always offers the shortcut. Its look is CENTRE_CSS
 // `.bell` (shell/centre.js).
 function bellHtml(ctx, items) {
   if (ctx.ui === "ambient" || (ctx.route?.page !== "controls" && (items.length || !centreHolds(ctx)))) return "";

@@ -28,7 +28,7 @@ import { formatDate, language } from "../../lib/i18n.js";
 import { eventsOf, trendHistory, POWER_RANGES } from "../../lib/air-trend-data.js";
 import { dishwasherSummary, pendingDishwasherCycles, readDishwasherCycles, readDishwasherEntry, dishwasherRunCosts } from "../../lib/dishwasher-data.js";
 import { openDishwasher } from "../../lib/dishwasher-dialog.js";
-import { openPrinter, printerStatus, stateWords } from "../../lib/printer.js";
+import { openPrinter, printerSources, printerStatus, stateWords } from "../../lib/printer.js";
 import { formatCost, formatEnergy, meterForPower, meterRange, readMeters, readPrice } from "../../lib/energy-cost.js";
 
 const CSS = `
@@ -399,7 +399,7 @@ export function entitiesOf(ctx) {
     const d = t.item?.dishwasher;
     if (d) ids.push(d.entity, d.claimable, d.cycles, d.remaining, d.duration, d.phase, d.program, d.energy, d.water, d.power, d.rinse_aid);
     const p = t.item?.printer;
-    if (p) ids.push(p.entity, p.remaining, p.progress, p.task, p.stage, p.layer, p.layers);
+    if (p) ids.push(p.entity, p.remaining, p.progress, p.task, ...Object.values(printerSources(ctx.hass, t.item)));
   }
   return [...new Set(ids.filter(Boolean))];
 }
@@ -811,7 +811,7 @@ registerSheet("status.printer", {
     return {
       update(c) { ctx = c; hassRef.hass = c.hass; draw(); },
       destroy() { dialog?.close(false); dialog = null; host.replaceChildren(); },
-      entities: [tile?.entity, p.remaining, p.progress, p.task, p.stage, p.layer, p.layers].filter(Boolean),
+      entities: [tile?.entity, p.remaining, p.progress, p.task, ...Object.values(printerSources(ctx.hass, tile?.item ?? {}))].filter(Boolean),
     };
   },
 });

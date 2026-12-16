@@ -16,6 +16,13 @@ const CSS = `${CONTROL_CSS}
 .tm span { display: block; font-size: var(--t-sub); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tchips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: auto; padding-top:4px; }
 .tchips .btn { padding: 8px 0; font-size: var(--t-ctl); }
+@media (max-height: 660px) and (orientation: landscape) {
+  :host { padding: 6px 12px; }
+  .tm { margin-top:0; }
+  .tm > div { display: flex; align-items: center; gap: 8px; }
+  .tm > div span { margin: 0; }
+  .tm { gap: 8px; }
+}
 `;
 
 export const QUICK = [5, 10, 20];

@@ -75,6 +75,7 @@ test("opening Controls calls no service and shows the switches of the screen", (
   const hass = hassOf();
   const app = appOf(hass);
   assert.equal($(app, ".top h1").textContent, "Controls");
+  assert.ok($(app, ".top [data-centre]"), "Controls keeps the direct shortcut with no pill");
   assert.equal($(app, ".top p").textContent, "Only the devices chosen for this screen");
   assert.deepEqual([...app.shadowRoot.querySelectorAll(".ctrl [data-widget]")].map((e) => e.dataset.widget), ["player", "lights", "covers", "timers"]);
   assert.deepEqual(services(hass), []);
