@@ -2,6 +2,15 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.46.0 (2026-12-16) · NG timers and Frame controls
+
+No input or grant changes. In NG, tap the timer in Controls to pick a duration.
+An active timer moves to the header, including in Ambient. Tap it to manage
+the run. Completion alerts require the existing Frame HA timer mapping.
+Compatible Frame apps move their panel into Settings while NG is available.
+Older apps keep the native launcher. Classic remains available. Refresh the
+dashboard after upgrading. Restore the previous component tag to roll back.
+
 ## 0.45.0 (2026-12-16) · Air sources in NG
 
 Existing profiles need no edits. NG stops filling missing readings and scores from
