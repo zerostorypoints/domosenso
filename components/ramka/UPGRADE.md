@@ -9,7 +9,9 @@ unload dates and undo, update Dishwasher Duty on the recording HA first and on
 any remote display next. The action list in `get_statistics` must include
 `set_unload`. Older versions retain the single-person path with confirmation.
 The widget now reports the current machine. Use History for missed unloads.
-Existing entries keep their assignment dates. Older dashboards do not use
+Both Classic and NG use the same unload day in History and Statistics. Only
+NG adds the selection editor. Existing entries keep their assignment dates.
+Older dashboards do not use
 explicit unload dates when grouping totals. Reverting the dashboard does
 not remove the ledger. The rainbow scene now includes a cat and a dog.
 

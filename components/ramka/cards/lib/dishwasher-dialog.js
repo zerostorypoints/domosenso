@@ -396,7 +396,11 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
   // Selection stays in this dialog until one explicit confirmation. A legacy
   // Duty can still accept a single person, but never emulate a batch with taps.
   function editor(cycle, eligible, shared) {
-    const batch = available("set_unload");
+    const batch = Boolean(available("set_unload"));
+    if (draft && draft.batch !== batch) {
+      draft = null;
+      announce(label("changed"));
+    }
     const saved = cycle.claimers ?? [];
     if (cycle.status === "empty" || (!batch && !choosing && !(shared && eligible.some(p => !saved.includes(p.id)))) ||
         saved.some(id => !eligible.some(person => person.id === id))) return null;
@@ -414,7 +418,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
       if (closed || sending || cycle !== selected || unreadable) return;
       announce();
       view.reset();
-      draft = { persons: next, when: date };
+      draft = { persons: next, when: date, batch };
       render();
       main.querySelector(focus)?.focus({ preventScroll: true });
     }
@@ -430,7 +434,8 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
       clear() { change([], original, "[data-action=confirm-selection]"); },
       confirm() {
         if (!dirty || sending || closed || unreadable || cycle !== selected || !draft ||
-            persons !== draft.persons || when !== draft.when) return;
+            persons !== draft.persons || when !== draft.when ||
+            batch !== Boolean(available("set_unload"))) return;
         if (batch) saveSelection(cycle, persons, when);
         else {
           const added = persons.find(id => !saved.includes(id));
@@ -733,7 +738,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
         if (!rank) position.setAttribute("aria-hidden", "true");
         name.prepend(position);
       }
-      const score = element("strong", person.count, "score");
+      const score = element("strong", String(person.count), "score");
       score.setAttribute("aria-hidden", "true");
       line.append(name, score, element("span", label("score", {count: person.count}), "visually-hidden"));
       return line;
@@ -811,7 +816,8 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     // Duty sensors can appear or disappear without a change to the gate or ledger.
     const roster = view ? JSON.stringify(dishwasherPeople(hass, snapshot?.entry)) : "";
     return [roster, hass.states[config.entity]?.state, open?.state, open?.attributes?.cycle_id, open?.attributes?.claim_open_since,
-      open?.attributes?.current_claimers?.join(), Boolean(hass.services?.dishwasher_duty?.claim_past_cycle)].join("|");
+      open?.attributes?.current_claimers?.join(), Boolean(hass.services?.dishwasher_duty?.claim_past_cycle),
+      Boolean(hass.services?.dishwasher_duty?.set_unload)].join("|");
   }
 
   function render() {
@@ -859,7 +865,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     else if (view) {
       // Backlog belongs to History. Never substitute an older run for the live one.
       const latest = snapshot.cycles[0];
-      show(latest?.status === "unclaimed" ? null : latest, false);
+      show(gate?.state === "on" || latest?.status === "unclaimed" ? null : latest, false);
     }
     else if (pending.older.length === 1) show(pending.older[0], true);
     else if (pending.older.length) show(null, false);

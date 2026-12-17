@@ -721,3 +721,59 @@ test("NG does not offer an inert confirmation for an unchanged open co-claim", a
   assert.equal(Boolean(confirm()), false);
   assert.equal(writes.length, 0);
 });
+
+test("NG drops staged participants if Duty loses batch support", async t => {
+  const { panorama } = await import("../ng/widgets/dishwasher.js");
+  const { root, target, writes, hass, refresh } = await duty(t, { panorama });
+  hass.services.dishwasher_duty.set_unload = {};
+  target.cycle_actions = ["set_unload"];
+  await refresh();
+  for (let i = 0; i < 2; i++) root.querySelectorAll(".board button.person")[i].click();
+  const confirm = () => root.querySelector("[data-action=confirm-selection]");
+  const old = confirm();
+  assert.ok(old);
+  target.cycle_actions = [];
+  await refresh();
+  old.click();
+  confirm()?.click();
+  await settle();
+  assert.equal(writes.length, 0);
+  assert.equal(confirm(), null);
+});
+
+test("NG cannot edit a different claim with the current window timestamp", async t => {
+  const { panorama } = await import("../ng/widgets/dishwasher.js");
+  const { root, target, hass, gate, load, handle } = await duty(t, { panorama });
+  handle.close(false);
+  hass.services.dishwasher_duty.set_unload = {};
+  Object.assign(target, { cycle_actions:["set_unload"], claimers:["person.lee"],
+    status:"claimed", claimed_at: new Date().toISOString() });
+  gate.attributes.cycle_id = "not-yet-loaded";
+  const next = openDishwasher({ getHass: () => hass, config, panorama, lang:"en",
+    trigger: document.createElement("button"), initial: await load(), load, onClose: () => {},
+    t: (_, key) => key.split(".").at(-1) });
+  t.after(() => next.close(false));
+  await settle();
+  const visible = document.querySelector("[data-ramka-dishwasher]").shadowRoot;
+  assert.notEqual(root, visible);
+  assert.equal(Boolean(visible.querySelector(".board button.person")), false);
+  assert.equal(Boolean(visible.querySelector("[data-action=undo-selection]")), false);
+});
+
+for (const ng of [false, true]) {
+  test((ng ? "NG" : "Classic") + " counts last month's unload in its own month after a later edit", async t => {
+    const panorama = ng ? (await import("../ng/widgets/dishwasher.js")).panorama : undefined;
+    const { root, old, refresh } = await duty(t, { panorama });
+    const now = new Date();
+    const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0, 12)).toISOString();
+    Object.assign(old[0], { finished_timestamp: day, unloaded_on: day.slice(0, 10),
+      claimers: ["person.lee"], claimed_at: now.toISOString() });
+    await refresh();
+    root.querySelectorAll("nav button")[2].click();
+    const score = () => [...root.querySelectorAll(".score")].find(el =>
+      el.parentElement.textContent.includes("lee"))?.textContent;
+    assert.equal(score(), "0");
+    root.querySelector('[data-month="-1"]').click();
+    assert.equal(score(), "1");
+  });
+}
