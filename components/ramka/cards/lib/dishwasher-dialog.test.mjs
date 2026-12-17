@@ -600,9 +600,11 @@ test("NG keeps elapsed transition time and the mounted live region across a gate
   await set(5, 5, 1, 0);
   const fading = () => stage().querySelector(".outgoing");
   assert.ok(fading());
+  const initialCanvas = fading();
   clock += 400;
   gate.state = gate.state === "on" ? "off" : "on";
   await refresh();
+  assert.notEqual(fading(), initialCanvas);
   assert.equal(region.closest('[aria-hidden="true"]'), null);
   assert.ok(fading());
   assert.ok(Number(fading().style.opacity) < .75);
@@ -614,4 +616,21 @@ test("NG keeps elapsed transition time and the mounted live region across a gate
   assert.equal(fading(), null);
   tab(1);
   assert.equal(region.textContent, "");
+});
+
+test("NG refresh clears the podium when Duty removes participants without a ledger change", async t => {
+  const { root, set, tab, stage, hass, refresh } = await podiumFixture(t);
+  tab(2);
+  await set(5, 5, 1, 0);
+  const status = root.querySelector(".leader-status");
+  assert.equal(status.textContent, "two_leaders");
+  const people = hass.entities;
+  hass.entities = {};
+  await refresh();
+  assert.equal(status.textContent, "");
+  assert.equal(stage(), null);
+  assert.match(root.querySelector(".race").textContent, /no_people/);
+  hass.entities = people;
+  await refresh();
+  assert.equal(stage().querySelectorAll('[data-rank="1"]').length, 2);
 });

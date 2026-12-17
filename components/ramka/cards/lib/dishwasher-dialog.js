@@ -711,7 +711,9 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
   function claimKey() {
     const hass = getHass();
     const open = hass.states[config.claimable];
-    return [hass.states[config.entity]?.state, open?.state, open?.attributes?.cycle_id, open?.attributes?.claim_open_since,
+    // Duty sensors can appear or disappear without a change to the gate or ledger.
+    const roster = view ? JSON.stringify(dishwasherPeople(hass, snapshot?.entry)) : "";
+    return [roster, hass.states[config.entity]?.state, open?.state, open?.attributes?.cycle_id, open?.attributes?.claim_open_since,
       open?.attributes?.current_claimers?.join(), Boolean(hass.services?.dishwasher_duty?.claim_past_cycle)].join("|");
   }
 
