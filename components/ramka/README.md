@@ -295,6 +295,14 @@ media screen.
 
 ## Air reading history with events
 
+NG Air shows a window's state beside CO₂ for a single-contact band.
+When Recorder confirms the opening and has a fresh baseline, the card shows
+the change since opening. With [Home Memory](https://github.com/zerostorypoints/domosenso-frame-ha/blob/main/docs/home-memory.md)
+enabled on the same Home Assistant, the card also shows the mean change
+after 15 minutes across at least three complete observations in 30 days.
+A rise counts just as a fall does. These are observed changes and cannot
+establish what caused them. Live readings work without the integration.
+
 Tap any Air tile to chart its reading alongside the available readings for that room. Tiles with
 an event overlay show a layers icon. Add `trend_events` to the Ramka inputs using the same
 format as [Pocket's reading pairs](../pocket/README.md#pair-a-reading-with-events). Match the
@@ -412,6 +420,34 @@ Classic and NG keep the selected cycle open after an unload. The monthly number 
 each participant once, including when Duty splits the credit. During the sharing window
 the pending participation stays separate from the confirmed number. A failed read blocks
 further decisions until a refresh succeeds.
+
+In NG, Status and Controls show a panorama with the current monthly counts.
+To personalize the illustration and confirmation after an unload, add an
+optional map to the existing dishwasher settings in the Ramka inputs:
+
+```yaml
+status:
+  dishwasher:
+    # Keep the existing appliance and Duty sensor bindings here.
+    rewards:
+      person.alex: {scene: rockets, message: "Great job, Alex!"}
+      person.sam: {scene: rainbow}
+```
+
+Use the local HA person IDs on each display, including any aliases on a
+remote Duty entry. Scenes are `rockets`, `sweets`, `rainbow` and `strength`.
+A message is plain text in the home's language. Missing messages use the
+translated thank-you. Unmapped participants get stars. The map neither
+enrols people nor changes credit. Re-render Ramka after changing it.
+Replay draws the scene locally. Reduced motion shows a still image. Empty
+loads have no reward. Classic ignores the setting.
+
+NG Statistics uses the same themes on the monthly podium. Tied leaders
+share first place and a combined background. The next place after two
+leaders is third. Counts reflect recorded participations in the Home
+Assistant time zone. A change of leaders observed while the dialog is
+open animates on the current month's podium. Browsing past months keeps
+the illustration still. This presentation adds no service calls or storage.
 
 For empty loads, install a Duty build advertising `mark_empty` and `undo_empty` in
 `get_statistics.cycle_actions` on the recording HA and any remote HA, then update

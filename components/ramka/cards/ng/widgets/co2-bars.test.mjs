@@ -142,3 +142,16 @@ test("one live CO₂ sample is a marker, not an invented flat history", () => {
   assert.ok(svg.querySelector("circle"));
   assert.equal(svg.querySelector("path.ln"),null);
 });
+
+test("overview never prompts opening an already open contact", () => {
+  const host = hostOf();
+  const ctx = ctxOf(demoHass({"binary_sensor.window":st("on")}));
+  ctx.config.air = {trend_events:[{measurement:"sensor.office_co2",label:"Office window",display:"bands",
+    rules:[{state:"open",when:{"binary_sensor.window":["on"]}},{state:"closed",when:{"binary_sensor.window":["off"]}}]}]};
+  const widget = mount(host,ctx,opts);
+  assert.doesNotMatch(text(host), /open a window/);
+  assert.ok(widget.entities.includes("binary_sensor.window"));
+  ctx.hass.states["binary_sensor.window"]=st("off");
+  widget.update(ctx);
+  assert.match(text(host),/open a window/);
+});

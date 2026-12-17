@@ -98,7 +98,7 @@ test("a price read that fails leaves the reading unchanged", async (t) => {
   assert.doesNotMatch(view.text(), /CHF/);
 });
 
-async function duty(t, { compatible = true, status = "unclaimed", offline = false, lost = false, disconnected = false } = {}) {
+async function duty(t, { panorama, rewards, compatible = true, status = "unclaimed", offline = false, lost = false, disconnected = false } = {}) {
   const { hass } = fixture({});
   const timestamp = new Date(Date.now() - 1000).toISOString();
   hass.entities = {};
@@ -143,7 +143,7 @@ async function duty(t, { compatible = true, status = "unclaimed", offline = fals
     if (lost) throw new Error("Reply lost after commit");
   };
   const trigger = document.createElement("button");
-  const handle = openDishwasher({ getHass: () => hass, config, lang: "en", trigger, initial: await load(),
+  const handle = openDishwasher({ getHass: () => hass, config: { ...config, rewards }, panorama, lang: "en", trigger, initial: await load(),
     t: (_, key) => key.split(".").at(-1), load, onClose: () => {} });
   t.after(() => handle.close(false));
   await settle();
@@ -367,4 +367,270 @@ test("a tied open cycle without an ID directs the user to history", async t => {
   handle.update(fresh);
   assert.match(root.querySelector("main").textContent, /changed/);
   assert.equal(root.querySelector("[data-action]"), null);
+});
+
+const rewards = {
+  "person.alex": { scene: "rockets", message: "Great job, <Alex>!" },
+  "person.extra": { scene: "strength" },
+};
+
+test("NG rewards only the verified cycle, separates pending credit and never writes on replay", async t => {
+  const { panorama } = await import("../ng/widgets/dishwasher.js");
+  const { root, target, sync, refresh, writes } = await duty(t, { panorama, rewards, lost: true });
+  const get = selector => root.querySelector(selector);
+  assert.equal(root.querySelectorAll(".choices button").length, 2);
+  assert.equal(get(".replay"), null);
+  const choose = get(".choices button");
+  choose.click();
+  choose.click();
+  assert.equal(get(".replay"), null);
+  await settle();
+  assert.equal(get(".reward-title").textContent, rewards["person.alex"].message);
+  assert.equal(get(".reward-title alex"), null);
+  assert.equal(get(".duty-result .count").textContent, "6");
+  assert.ok(get(".pending"));
+  get(".replay").click();
+  get(".replay").click();
+  target.claimed_at = new Date().toISOString();
+  target.status = "claimed";
+  sync();
+  await refresh();
+  await refresh();
+  assert.equal(get(".duty-result .count").textContent, "7");
+  assert.equal(get(".pending"), null);
+  assert.equal(get("nav button").getAttribute("aria-pressed"), "true");
+  assert.equal(writes.length, 1);
+});
+
+test("NG empty and undo are quiet and preserve the monthly tally", async t => {
+  const { panorama } = await import("../ng/widgets/dishwasher.js");
+  const { root, writes } = await duty(t, { panorama, rewards });
+  root.querySelector("[data-action=mark_empty]").click();
+  await settle();
+  assert.equal(root.querySelector("canvas, .replay, .celebration"), null);
+  root.querySelector("[data-action=undo_empty]").click();
+  await settle();
+  assert.equal(root.querySelector(".choices .count").textContent, "6");
+  assert.equal(writes.length, 2);
+});
+
+test("NG does not award on failed readback", async t => {
+  const { panorama } = await import("../ng/widgets/dishwasher.js");
+  const { root } = await duty(t, { panorama, rewards, disconnected: true });
+  root.querySelector(".choices button").click();
+  await settle();
+  assert.ok(root.querySelector("[data-action=refresh]"));
+  assert.equal(root.querySelector(".replay, .celebration, canvas"), null);
+});
+
+test("NG reduced motion, shared participation, withdrawal and Classic isolation", async t => {
+  const { panorama } = await import("../ng/widgets/dishwasher.js");
+  const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+  Object.defineProperty(media, "matches", { value: true });
+  t.mock.method(window, "matchMedia", () => media);
+  const { root, writes, handle } = await duty(t, { panorama, rewards });
+  const choose = () => root.querySelector(".choices button").click();
+  choose();
+  await settle();
+  assert.ok(root.querySelector("canvas"));
+  assert.ok(root.querySelector(".replay").hidden);
+  choose();
+  await settle();
+  assert.equal(root.querySelectorAll(".duty-result").length, 2);
+  assert.equal(root.querySelector(".reward-title").textContent, "thanks");
+  root.querySelectorAll("[data-action=cancel_claim]")[1].click();
+  await settle();
+  assert.equal(writes.length, 3);
+  assert.equal(root.querySelectorAll(".duty-result").length, 1);
+  assert.equal(root.querySelector(".replay"), null);
+  handle.close(false);
+  const classic = await duty(t, { rewards });
+  classic.root.querySelector(".choices button").click();
+  await settle();
+  assert.ok(classic.root.querySelector(".unload-credit"));
+  assert.equal(classic.root.querySelector(".panorama"), null);
+});
+
+test("NG invalidates a local reward when another client withdraws and reassigns it", async t => {
+  const { panorama } = await import("../ng/widgets/dishwasher.js");
+  const { root, target, refresh, sync, writes } = await duty(t, { panorama, rewards });
+  root.querySelector(".choices button").click();
+  await settle();
+  assert.ok(root.querySelector(".replay"));
+  target.claimers = [];
+  sync();
+  await refresh();
+  assert.equal(root.querySelector(".panorama .choices .count")?.textContent, "6");
+  assert.equal(root.querySelector(".replay"), null);
+  target.claimers = ["person.alex"];
+  sync();
+  await refresh();
+  assert.equal(root.querySelector(".replay, canvas"), null);
+  assert.equal(root.querySelector(".reward-title").textContent, "done_by");
+  assert.equal(writes.length, 1);
+});
+
+test("NG distinguishes finish from recording and counts only this month", async t => {
+  const { panorama } = await import("../ng/widgets/dishwasher.js");
+  const { root, old, target, refresh, sync } = await duty(t, { panorama, rewards });
+  old[0].claimed_at = new Date(Date.now() - 40 * 86400000).toISOString();
+  await refresh();
+  assert.equal(root.querySelector(".person .count").textContent, "5");
+  root.querySelector(".choices button").click();
+  await settle();
+  target.claimed_at = new Date().toISOString();
+  target.status = "claimed";
+  sync();
+  await refresh();
+  assert.equal(root.querySelector(".receipt strong").textContent, "finished");
+  assert.match(root.querySelector("details").textContent, /recorded/);
+  assert.equal(root.querySelector(".duty-result .count").textContent, "6");
+});
+
+test("NG labels the available actions and reserves the chooser artwork for selection", async t => {
+  const { panorama } = await import("../ng/widgets/dishwasher.js");
+  const { root } = await duty(t, { panorama, rewards: {
+    "person.alex": { scene: "plates", message: "Unexpected" },
+    "person.lee": { scene: "unknown", message: "Unexpected" },
+  } });
+  for (const prompt of ["choose", "join"]) {
+    const group = root.querySelector(".choices[role=group]");
+    assert.ok(group);
+    assert.equal(root.getElementById(group.getAttribute("aria-labelledby")).textContent, prompt);
+    const choice = group.querySelector("button");
+    assert.match(choice.getAttribute("aria-label"), /monthly_unloads/);
+    choice.click();
+    await settle();
+    assert.equal(root.querySelector(".reward-title").textContent, "thanks");
+  }
+  assert.equal(root.querySelector(".choices"), null);
+  assert.equal(root.querySelector(".legend strong").textContent, "shared");
+});
+
+async function podiumFixture(t) {
+  const { panorama } = await import("../ng/widgets/dishwasher.js");
+  const result = await duty(t, { panorama, rewards: {
+    ...rewards, "person.lee": { scene: "rainbow" }, "person.sam": { scene: "sweets" },
+  } });
+  const { root, hass, old, refresh } = result;
+  for (const name of ["sam", "extra"]) {
+    hass.entities["sensor." + name] = { platform: "dishwasher_duty", device_id: "d" };
+    hass.states["sensor." + name] = { attributes: { person: "person." + name } };
+  }
+  const set = async (...counts) => {
+    const ids = ["person.alex", "person.lee", "person.sam", "person.extra"];
+    for (const [i, row] of old.entries()) {
+      row.claimers = ids.filter((_, j) => i < counts[j]);
+      row.status = row.claimers.length ? "claimed" : "empty";
+      row.claimed_at = row.claimers.length ? new Date(Date.now() - 1000).toISOString() : null;
+    }
+    await refresh();
+  };
+  const tab = i => root.querySelectorAll("nav button")[i].click();
+  return { ...result, set, tab, stage: () => root.querySelector(".podium-sky") };
+}
+
+test("NG podium shares first place, preserves competition ranks and has no winner at zero", async t => {
+  const { root, set, tab, stage, writes } = await podiumFixture(t);
+  await set(6, 6, 4, 3);
+  tab(2);
+  const ranks = () => Array.from(root.querySelectorAll(".race [data-rank]"), el => el.dataset.rank);
+  assert.deepEqual(ranks(), ["1", "1", "3", "4"]);
+  assert.match(stage().textContent, /alex.*6.*lee.*6/s);
+  assert.equal(stage().querySelectorAll("canvas.incoming").length, 1);
+  await set(6, 6, 6, 4);
+  assert.deepEqual(ranks(), ["1", "1", "1", "4"]);
+  await set(6, 6, 6, 6);
+  assert.deepEqual(ranks(), ["1", "1", "1", "1"]);
+  await set(0, 0, 0, 0);
+  assert.equal(stage().querySelectorAll('[data-rank="1"]').length, 0);
+  assert.match(stage().textContent, /no_month_claims/);
+  assert.equal(root.querySelector(".leader-status").textContent, "");
+  assert.deepEqual(writes, []);
+});
+
+test("NG hands off once per confirmed change, including a tie reached outside statistics", async t => {
+  const { root, stage, set, tab, target, sync, refresh, writes } = await podiumFixture(t);
+  tab(2);
+  const fading = () => stage().querySelector(".outgoing");
+  assert.equal(fading(), null);
+  target.claimers = ["person.lee"];
+  sync();
+  await refresh();
+  assert.equal(fading(), null);
+  await set(5, 1, 0, 0);
+  assert.equal(fading(), null);
+  tab(0);
+  await set(5, 5, 0, 0);
+  assert.equal(stage(), null);
+  tab(2);
+  assert.ok(fading());
+  tab(1);
+  tab(2);
+  assert.equal(fading(), null);
+  await set(5, 6, 0, 0);
+  assert.ok(fading());
+  assert.equal(stage().querySelector('[data-rank="1"] .score').textContent, "6");
+  assert.deepEqual(writes, []);
+});
+
+test("NG reduced motion and historical months use still podiums", async t => {
+  const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+  Object.defineProperty(media, "matches", { value: true, configurable: true });
+  t.mock.method(window, "matchMedia", () => media);
+  const { root, old, set, tab, stage, refresh } = await podiumFixture(t);
+  tab(2);
+  await set(4, 5, 1, 1);
+  assert.equal(stage().querySelector(".outgoing"), null);
+  Object.defineProperty(media, "matches", { value: false });
+  old[4].claimed_at = new Date(Date.now() - 32 * 86400000).toISOString();
+  await refresh();
+  root.querySelector('[data-month="-1"]').click();
+  assert.equal(stage().querySelector(".outgoing"), null);
+  root.querySelector('[data-month="1"]').click();
+  assert.equal(stage().querySelector(".outgoing"), null);
+});
+
+test("NG keeps elapsed transition time and the mounted live region across a gate refresh", async t => {
+  const { root, stage, tab, set, handle, load, gate, refresh } = await podiumFixture(t);
+  let clock = 100;
+  t.mock.method(performance, "now", () => clock);
+  tab(2);
+  const region = root.querySelector(".leader-status");
+  await set(5, 5, 1, 0);
+  const fading = () => stage().querySelector(".outgoing");
+  assert.ok(fading());
+  const initialCanvas = fading();
+  clock += 400;
+  gate.state = gate.state === "on" ? "off" : "on";
+  await refresh();
+  assert.notEqual(fading(), initialCanvas);
+  assert.equal(region.closest('[aria-hidden="true"]'), null);
+  assert.ok(fading());
+  assert.ok(Number(fading().style.opacity) < .75);
+  assert.equal(stage().querySelector("h3").hasAttribute("role"), false);
+  assert.ok(region && region === root.querySelector(".leader-status"));
+  assert.equal(region.textContent, "two_leaders");
+  clock += 1900;
+  handle.update(await load(), true);
+  assert.equal(fading(), null);
+  tab(1);
+  assert.equal(region.textContent, "");
+});
+
+test("NG refresh clears the podium when Duty removes participants without a ledger change", async t => {
+  const { root, set, tab, stage, hass, refresh } = await podiumFixture(t);
+  tab(2);
+  await set(5, 5, 1, 0);
+  const status = root.querySelector(".leader-status");
+  assert.equal(status.textContent, "two_leaders");
+  const people = hass.entities;
+  hass.entities = {};
+  await refresh();
+  assert.equal(status.textContent, "");
+  assert.equal(stage(), null);
+  assert.match(root.querySelector(".race").textContent, /no_people/);
+  hass.entities = people;
+  await refresh();
+  assert.equal(stage().querySelectorAll('[data-rank="1"]').length, 2);
 });

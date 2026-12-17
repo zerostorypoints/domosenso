@@ -9,7 +9,7 @@
 # from templates/, ramka-preview.<lang>.yaml (unless preview_dashboard is false) and, with ng,
 # ramka-ng.<lang>.yaml and ramka-start.<lang>.yaml. Upgrade notes for an existing home: UPGRADE.md.
 id: ramka
-version: 0.49.0
+version: 0.50.0
 summary: Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar
 description_key: meta.description
 photo: null
@@ -167,7 +167,7 @@ inputs:
                                 # makes it an attention item after that long open; the dishwasher's rinse_aid
                                 # (on/low/empty = low) and power show on NG's Status page, rinse_aid low after a
                                 # finished run is an attention item
-    type: "{contacts?: list[{entity, label, icon?, open_limit?: minutes}], power?: list[{entity, label, icon?}], locks?: list[{entity, label, icon?}], grouped?: bool, dishwasher?: {entity, claimable, cycles, program?, phase?, duration?, remaining?, water?, energy?, running_state?, highlight_person?, rinse_aid?: entity_id, power?: entity_id}, printer?: {entity, label?, remaining, progress?, task?, serial?, history_entity?, stage?, layer?, layers?}}"
+    type: "{contacts?: list[{entity, label, icon?, open_limit?: minutes}], power?: list[{entity, label, icon?}], locks?: list[{entity, label, icon?}], grouped?: bool, dishwasher?: {entity, claimable, cycles, program?, phase?, duration?, remaining?, water?, energy?, running_state?, highlight_person?, rewards?: map[person.* -> {scene: rockets|sweets|rainbow|strength, message?}], rinse_aid?: entity_id, power?: entity_id}, printer?: {entity, label?, remaining, progress?, task?, serial?, history_entity?, stage?, layer?, layers?}}"
     default: {}
   status_columns: {type: int, default: 4}
   controls_layout:

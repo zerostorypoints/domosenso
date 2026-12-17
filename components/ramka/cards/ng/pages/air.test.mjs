@@ -387,3 +387,146 @@ test("HA update timestamp limits freshness if report time is absent", () => {
   const config = {rooms:[{id:"office",co2:"sensor.office_co2"}]};
   assert.equal(page.sentence(ctxOf(hass,{config})),"No current readings");
 });
+
+test("live contact and climate use the exact CO₂ pair without requiring Bridge or a drop", async () => {
+  const contact = "binary_sensor.patio";
+  const hass = hassOf({ [contact]: { ...st("on"), last_changed: new Date(at(21,10)).toISOString() } });
+  const base = hass.callWS;
+  hass.callWS = async msg => {
+    if (msg.type.endsWith("home_memory_window")) throw Error("old Bridge");
+    const reply = await base(msg);
+    if (msg.type === "history/history_during_period" && reply[contact]) {
+      reply[contact] = [{s:"off",lu:at(17)/1000},{s:"on",lu:at(21,10)/1000}];
+      reply["sensor.office_co2"] = [{s:"1100",lu:at(21,9)/1000}];
+    }
+    return reply;
+  };
+  const { host, shadow, refresh } = mountPage(ctxOf(hass));
+  const side = shadow(".air-rooms");
+  await flush();
+  assert.match(txt(side.querySelector('[data-room="office"]')), /open/i);
+  assert.match(txt(host.querySelector(".air-top .vent")), /Patio window/);
+  assert.match(txt(host.querySelector(".air-top .vent")), /21.4/);
+  assert.match(txt(host.querySelector(".air-top .vent")), /\+140 ppm/);
+  side.querySelector('[data-room="office"]').click();
+  await flush();
+  assert.match(txt(host.querySelector(".air-top .vent")), /\+140 ppm/);
+  hass.states[contact]=st("unavailable");
+  refresh(ctxOf(hass));
+  assert.doesNotMatch(txt(host.querySelector(".air-top .vent")), /\+140|closed/i);
+  assert.match(txt(host.querySelector(".air-top .vent")), /unavailable/i);
+  delete hass.states[contact];
+  refresh(ctxOf(hass));
+  assert.equal(host.querySelector(".air-top .vent"), null);
+  assert.equal(txt(side.querySelector(".vent")), "");
+});
+
+test("optional history is per pair, separate from today, and clears on room changes", async () => {
+  const hass = hassOf();
+  hass.user = {id:"display"};
+  const base = hass.callWS;
+  const requests = [];
+  hass.callWS = msg => {
+    if (!msg.type.endsWith("home_memory_window")) return base(msg);
+    requests.push(msg);
+    return Promise.resolve({count:4,mean:-125});
+  };
+  const { host, shadow,refresh } = mountPage(ctxOf(hass));
+  const side = shadow(".air-rooms");
+  await flush();
+  assert.deepEqual(requests, [{type:"domosenso_frame/home_memory_window", version:1, co2:"sensor.office_co2",window:"binary_sensor.patio"}]);
+  assert.match(txt(host.querySelector(".air-top .vent")), /125 ppm/);
+  assert.match(txt(host.querySelector(".air-top .vent")), /closed/i);
+  refresh(ctxOf(hass));
+  assert.equal(requests.length,1);
+  side.querySelector('[data-room="living"]').click();
+  assert.equal(host.querySelector(".air-top .vent"), null);
+  assert.equal(txt(side.querySelector(".vent")), "");
+});
+
+test("stale window replies cannot cross users, sparse history never implies a typical drop", async () => {
+  const hass = hassOf();
+  const base = hass.callWS;
+  const pending = [];
+  hass.user = {id:"first"};
+  hass.callWS = msg => msg.type.endsWith("home_memory_window") ? new Promise(resolve => pending.push(resolve)) : base(msg);
+  const { host, shadow,refresh } = mountPage(ctxOf(hass));
+  const side = shadow(".air-rooms");
+  await flush();
+  const next = {...hass, user:{id:"second"}};
+  refresh(ctxOf(next));
+  pending.shift()({count:5,mean:-380});
+  pending.shift()({count:2,mean:-330});
+  await flush();
+  assert.match(txt(host.querySelector(".air-top .vent")), /2\/3/);
+  assert.doesNotMatch(txt(host.querySelector(".air-top .vent")), /330|380/);
+});
+
+test("an old opening and a recent ppm sample do not establish a new baseline", async () => {
+  const hass = hassOf({"binary_sensor.patio":{...st("on"),last_changed:new Date(at(20,51)).toISOString()}});
+  const {host} = mountPage(ctxOf(hass));
+  await flush();
+  const card = host.querySelector(".air-top .vent");
+  assert.match(txt(card), /Patio window/);
+  assert.doesNotMatch(txt(card), /since opening/);
+});
+
+test("high CO₂ never asks to open an already open window", async () => {
+  const hass = hassOf({ "binary_sensor.patio": st("on") });
+  const {shadow,refresh} = mountPage(ctxOf(hass));
+  const level = () => txt(shadow(".air-reads").querySelector(".rd .w"));
+  assert.equal(level(), "high");
+  hass.states["binary_sensor.patio"] = st("off");
+  refresh(ctxOf(hass));
+  assert.match(level(), /open a window/);
+});
+
+test("recovering an open contact does not establish when the window opened", async () => {
+  const contact = "binary_sensor.patio";
+  const hass = hassOf({ [contact]: { ...st("on"), last_changed: new Date(at(21,10)).toISOString() } });
+  const base = hass.callWS;
+  hass.callWS = async msg => {
+    const reply = await base(msg);
+    if (msg.type === "history/history_during_period" && reply[contact]) {
+      reply[contact] = [{s:"unavailable",lu:at(17)/1000},{s:"on",lu:at(21,10)/1000}];
+      reply["sensor.office_co2"] = [{s:"1100",lu:at(21,9)/1000}];
+    }
+    return reply;
+  };
+  const {host} = mountPage(ctxOf(hass));
+  await flush();
+  const detail = txt(host.querySelector(".air-top .vent"));
+  assert.match(detail, /open/i);
+  assert.doesNotMatch(detail, /140 ppm/);
+});
+
+for (const initial of [0, -1, 1100]) {
+  test("opening while Air is visible refreshes the chart and checks baseline " + initial, async () => {
+    const id = "binary_sensor.patio";
+    const hass = hassOf();
+    const base = hass.callWS;
+    let count = 0;
+    hass.callWS = async msg => {
+      const reply = await base(msg);
+      if (msg.type === "history/history_during_period" && reply[id]) {
+        count++;
+        reply[id] = [{s:"off",lu:at(17)/1000}];
+        if (count > 2) reply[id].push({s:"on",lu:at(21,10)/1000});
+        reply["sensor.office_co2"] = [{s:String(initial),lu:at(21,9)/1000}];
+      }
+      return reply;
+    };
+    const {host,refresh} = mountPage(ctxOf(hass,{now:new Date(at(21,9))}));
+    await flush();
+    hass.states[id] = {...st("on"),last_changed:new Date(at(21,10)).toISOString()};
+    refresh(ctxOf(hass,{now:new Date(at(21,10)+(initial === 1100 ? -100 : 50))}));
+    await flush();
+    assert.equal(count, 2);
+    assert.doesNotMatch(txt(host.querySelector(".air-top .vent")), /since opening/);
+    refresh(ctxOf(hass,{now:new Date(at(21,11))}));
+    await flush();
+    assert.equal(count, 3);
+    assert.equal(txt(host.querySelector(".air-top .vent")).includes("+140 ppm"),initial > 0);
+    if (initial <= 0) assert.doesNotMatch(txt(host.querySelector(".air-top .vent")), /since opening/);
+  });
+}
