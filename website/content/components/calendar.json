@@ -20,7 +20,7 @@
       "preview": "/previews/calendar.svg",
       "previewType": "illustration",
       "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-      "sourceCommit": "f196fb6da805fb87f23984def9dbb1f136680622",
+      "sourceCommit": "4988339f2d9019a6a4362be03ff85001c6b40551",
       "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
     }
   ],
