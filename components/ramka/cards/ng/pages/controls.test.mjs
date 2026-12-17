@@ -382,3 +382,98 @@ test("Ambient machine navigation consumes a request once and cancels on navigati
   assert.equal(app._sheet?.id,"status.printer");
   assert.equal(hass.calls.some(([domain])=>domain==="switch"),false);
 });
+
+function timerEditor(state = "idle") {
+  const h = hassOf(), entity = "timer.kitchen";
+  const run = { ...st(state, {remaining:"0:02:00"}), context:{id:"first"} };
+  h.states[entity] = run;
+  h.callApi = async (method, path) => {
+    assert.deepEqual([method, path], ["GET", "states/" + entity]);
+    return run;
+  };
+  const app = appOf(h);
+  const press = op => click($(app, "[data-do=" + op + "]"));
+  const type = (hours, minutes, seconds) => {
+    for (const [name,value] of Object.entries({hours,minutes,seconds})) {
+      const field = $(app, "[name=" + name + "]");
+      field.value = value;
+      field.dispatchEvent(new window.Event("input", {bubbles:true}));
+    }
+  };
+  click(state === "idle" ? inner(app, "[data-timers]") : $(app, "[data-timer-pill]"));
+  if (state !== "idle") press("replace");
+  return {h,app,entity,run,type,press};
+}
+
+test("test_ng_timer_custom_duration_and_replace: strict input and one start, including the Frame limits", async () => {
+  for (const [hours,minutes,seconds,duration] of [["1","07","3","01:07:03"],["","","1","00:00:01"],["24","0","0","24:00:00"]]) {
+    const {h,app,type,press,entity} = timerEditor();
+    for (const bad of [["","",""],["0","0","0"],["0","60","0"],["","","60"],["24","0","1"],
+                       ["25","",""],["","1e1",""],["","-1",""],["","1.5",""],["","x","1"]]) {
+      type(...bad);
+      assert.equal($(app, "[data-do=start]").disabled, true);
+      press("start");
+    }
+    type(hours,minutes,seconds);
+    app.hass = {...h};
+    const start = $(app, "[data-do=start]");
+    click(start);
+    click(start);
+    await settle();
+    assert.deepEqual(services(h), [["timer.start", {entity_id:entity,duration}]]);
+    app.remove();
+  }
+});
+
+test("active and paused runs require confirmation, with a safe way back for presets and custom times", async () => {
+  for (const state of ["active","paused"]) {
+    const {h,app,type,press,entity} = timerEditor(state);
+    click($(app,"[data-min='20']"));
+    assert.match($(app,"[data-do=confirm]").textContent,/20:00/);
+    press("keep");
+    assert.deepEqual(services(h), []);
+    press("replace");
+    type("","7","15");
+    press("start");
+    assert.deepEqual(services(h), []);
+    const confirm = $(app, "[data-do=confirm]");
+    click(confirm);
+    click(confirm);
+    await settle();
+    assert.deepEqual(services(h), [["timer.start",{entity_id:entity,duration:"00:07:15"}]]);
+    app.remove();
+  }
+});
+
+test("replacement checks both HA and the live selection, even across an in-flight read", async () => {
+  for (const change of ["server","local","paused","offline","unavailable","close","error","newer"]) {
+    const {h,app,entity,run,press} = timerEditor("active");
+    const next = {...run, context:{id:"second"}};
+    let resolve;
+    h.callApi = () => new Promise((ok,fail) => { resolve = ok; if (change === "error") fail(Error("lost")); });
+    click($(app,"[data-min='5']"));
+    if (change === "local") h.states[entity] = next;
+    press("confirm");
+    if (change === "close") press("close");
+    if (change === "offline") app.hass = {...h,connection:{connected:false}};
+    if (["paused","unavailable","newer"].includes(change)) {
+      app.hass = {...h, states:{...h.states,[entity]:change === "newer" ? next : st(change)}};
+    }
+    resolve?.(change === "server" ? next : run);
+    await settle();
+    assert.deepEqual(services(h), [], change);
+    app.remove();
+  }
+});
+
+test("a custom start cannot turn into a replacement or start an unavailable helper", async () => {
+  for (const state of ["active", "unavailable", "paused"]) {
+    const {h,app,entity,type,press} = timerEditor();
+    type("","7","");
+    h.states[entity] = st(state);
+    press("start");
+    await settle();
+    assert.deepEqual(services(h), []);
+    app.remove();
+  }
+});

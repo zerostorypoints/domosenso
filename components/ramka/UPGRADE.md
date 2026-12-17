@@ -2,6 +2,13 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.48.0 · Custom times in NG
+
+Refresh the dashboard after updating. The timer dialog accepts custom times and
+asks before replacing a running or paused timer. It uses the existing helper
+and HA permissions. No configuration or Classic changes. Restore the previous
+component version and refresh to roll back.
+
 ## 0.47.0 · Ambient preferences (SPEC-091)
 
 No input changes. Existing screens keep their list and rotation switch.
