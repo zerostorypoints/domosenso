@@ -71,3 +71,10 @@ def test_replay_runs_the_tracker_on_saved_chroma():
     cols = [(4.0 * (i + 1), None, c) for i in range(20)]
     keys = [k for _, k, _ in kb.replay(cols, harmony.REF_KEY)]
     assert keys[-1] is not None and keys[-1] % 12 in (0, 7, 9)
+
+
+def test_a_column_that_began_before_the_track_is_not_its_own():
+    until = dt.datetime(2026, 12, 17, 12, 0, 0, tzinfo=dt.timezone.utc)
+    land = _landscape([5, 5, 0, 0], until)
+    cols = kb.columns(land, until.timestamp() - 9, until.timestamp())    # t0 1 s into column 2
+    assert [k for _, k, _ in cols] == [0, 0]

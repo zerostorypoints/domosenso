@@ -72,8 +72,8 @@ def relation(guess: "int | None", truth: int) -> "str | None":
 
 
 def columns(landscape: dict, t0: float, t1: float) -> "list[tuple[float, int | None, np.ndarray | None]]":
-    """The landscape's columns that end inside [t0, t1] (wall seconds): (seconds after t0, key_ref,
-    chroma_ref)."""
+    """The landscape's columns that lie wholly inside [t0, t1] (wall seconds): (seconds after t0,
+    key_ref, chroma_ref). A column that began before t0 holds the last track's end."""
     n, step = landscape["columns"], landscape["column_s"]
     until = dt.datetime.fromisoformat(landscape["until"]).timestamp()
     keys = list(landscape.get("key_ref") or [])
@@ -83,7 +83,7 @@ def columns(landscape: dict, t0: float, t1: float) -> "list[tuple[float, int | N
     out = []
     for i in range(n):
         end = until - (n - 1 - i) * step
-        if t0 < end <= t1:
+        if t0 <= end - step and end <= t1:
             out.append((end - t0, keys[i], chroma[i]))
     return out
 
