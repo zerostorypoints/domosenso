@@ -1360,6 +1360,18 @@
       "confirm_no": "Cancel",
       "confirm": "{label}: are you sure?"
     },
+    "timer": {
+      "hours": "Hours",
+      "minutes": "Minutes",
+      "seconds": "Seconds",
+      "custom": "Custom time",
+      "range": "1 second to 24 hours. Use 0–59 for minutes and seconds.",
+      "replace": "Replace",
+      "question": "Replace the current countdown?",
+      "confirm": "Replace with {time}",
+      "keep": "Keep current",
+      "changed": "Timer changed or unavailable. Check it again."
+    },
     "music": {
       "now": "Now playing",
       "system": "System",

@@ -1360,6 +1360,18 @@
       "confirm_no": "Anuluj",
       "confirm": "{label}: na pewno?"
     },
+    "timer": {
+      "hours": "Godziny",
+      "minutes": "Minuty",
+      "seconds": "Sekundy",
+      "custom": "Własny czas",
+      "range": "Od 1 sekundy do 24 godzin. Minuty i sekundy od 0 do 59.",
+      "replace": "Zmień czas",
+      "question": "Zastąpić bieżące odliczanie?",
+      "confirm": "Ustaw {time}",
+      "keep": "Zostaw obecny",
+      "changed": "Minutnik zmienił się lub jest niedostępny. Sprawdź go ponownie."
+    },
     "music": {
       "now": "Teraz gra",
       "system": "System",

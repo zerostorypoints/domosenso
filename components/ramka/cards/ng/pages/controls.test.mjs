@@ -292,10 +292,12 @@ test("the registry arriving after mount refreshes Controls and the open printer 
   assert.match($(app,"[data-machine=printer]").textContent,/5.*20/);
 });
 
-test("NG follows a timer across pages and never resets a running timer with a preset", () => {
+test("NG follows a timer across pages and never resets a running timer with a preset", async () => {
   const h = hassOf(), app = appOf(h);
+  h.callApi = async () => h.states["timer.kitchen"];
   click(inner(app, "[data-timers]"));
   click($(app, "[data-min='10']"));
+  await settle();
   assert.deepEqual(services(h), [["timer.start", {entity_id:"timer.kitchen", duration:"00:10:00"}]]);
   const set = (state) => {
     app.hass = { ...h, states: { ...h.states, "timer.kitchen": st(state, {remaining:"0:04:12"}) } };
@@ -381,4 +383,190 @@ test("Ambient machine navigation consumes a request once and cancels on navigati
   await Promise.resolve();
   assert.equal(app._sheet?.id,"status.printer");
   assert.equal(hass.calls.some(([domain])=>domain==="switch"),false);
+});
+
+function timerEditor(state = "idle") {
+  const h = hassOf(), entity = "timer.kitchen";
+  const run = { ...st(state, {remaining:"0:02:00"}), context:{id:"first"} };
+  h.states[entity] = run;
+  h.callApi = async (method, path) => {
+    assert.deepEqual([method, path], ["GET", "states/" + entity]);
+    return run;
+  };
+  const app = appOf(h);
+  const press = op => click($(app, "[data-do=" + op + "]"));
+  const type = (hours, minutes, seconds) => {
+    for (const [name,value] of Object.entries({hours,minutes,seconds})) {
+      const field = $(app, "[name=" + name + "]");
+      field.value = value;
+      field.dispatchEvent(new window.Event("input", {bubbles:true}));
+    }
+  };
+  click(state === "idle" ? inner(app, "[data-timers]") : $(app, "[data-timer-pill]"));
+  if (state !== "idle") press("replace");
+  return {h,app,entity,run,type,press};
+}
+
+test("test_ng_timer_custom_duration_and_replace: strict input and one start, including the Frame limits", async () => {
+  for (const [hours,minutes,seconds,duration] of [["1","07","3","01:07:03"],["","","1","00:00:01"],["24","0","0","24:00:00"]]) {
+    const {h,app,type,press,entity} = timerEditor();
+    for (const bad of [["","",""],["0","0","0"],["0","60","0"],["","","60"],["24","0","1"],
+                       ["25","",""],["","1e1",""],["","-1",""],["","1.5",""],["","x","1"]]) {
+      type(...bad);
+      assert.equal($(app, "[data-do=start]").disabled, true);
+      press("start");
+    }
+    type(hours,minutes,seconds);
+    app.hass = {...h};
+    const start = $(app, "[data-do=start]");
+    click(start);
+    click(start);
+    await settle();
+    assert.deepEqual(services(h), [["timer.start", {entity_id:entity,duration}]]);
+    app.remove();
+  }
+});
+
+test("active and paused runs require confirmation, with a safe way back for presets and custom times", async () => {
+  for (const state of ["active","paused"]) {
+    const {h,app,type,press,entity} = timerEditor(state);
+    click($(app,"[data-min='20']"));
+    assert.match($(app,"[data-do=confirm]").textContent,/20:00/);
+    press("keep");
+    assert.deepEqual(services(h), []);
+    press("replace");
+    type("","7","15");
+    press("start");
+    assert.deepEqual(services(h), []);
+    const confirm = $(app, "[data-do=confirm]");
+    click(confirm);
+    click(confirm);
+    await settle();
+    assert.deepEqual(services(h), [["timer.start",{entity_id:entity,duration:"00:07:15"}]]);
+    app.remove();
+  }
+});
+
+test("replacement checks both HA and the live selection, even across an in-flight read", async () => {
+  for (const change of ["server","local","paused","offline","unavailable","close","error","newer"]) {
+    const {h,app,entity,run,press} = timerEditor("active");
+    const next = {...run, context:{id:"second"}};
+    let resolve;
+    h.callApi = () => new Promise((ok,fail) => { resolve = ok; if (change === "error") fail(Error("lost")); });
+    click($(app,"[data-min='5']"));
+    if (change === "local") h.states[entity] = next;
+    press("confirm");
+    if (change === "close") press("close");
+    if (change === "offline") app.hass = {...h,connection:{connected:false}};
+    if (["paused","unavailable","newer"].includes(change)) {
+      app.hass = {...h, states:{...h.states,[entity]:change === "newer" ? next : st(change)}};
+    }
+    resolve?.(change === "server" ? next : run);
+    await settle();
+    assert.deepEqual(services(h), [], change);
+    app.remove();
+  }
+});
+
+test("a custom start cannot turn into a replacement or start an unavailable helper", async () => {
+  for (const state of ["active", "unavailable", "paused"]) {
+    const {h,app,entity,type,press} = timerEditor();
+    type("","7","");
+    h.states[entity] = st(state);
+    press("start");
+    await settle();
+    assert.deepEqual(services(h), []);
+    app.remove();
+  }
+});
+
+test("an idle screen rechecks HA before starting a preset or a custom duration", async () => {
+  for (const state of ["active", "paused", "unavailable"]) {
+    for (const preset of [true,false]) {
+      const {h,app,type,press} = timerEditor();
+      h.callApi = async () => st(state);
+      if (preset) click($(app, "[data-min='5']"));
+      else { type("","7",""); press("start"); }
+      await settle();
+      assert.deepEqual(services(h), [], state);
+      assert.ok($(app, ".timer-dialog [role=status]"));
+      app.remove();
+    }
+  }
+});
+
+test("another timer changing does not truncate a duration being entered", async () => {
+  for (const state of ["idle","paused"]) {
+    const h = hassOf(), entity = "timer.kitchen";
+    h.states[entity] = st(state);
+    h.states["timer.office"] = st("idle");
+    h.callApi = async () => h.states[entity];
+    const app = appOf(h, {...CONFIG,timers:[...CONFIG.timers,{entity:"timer.office",label:"Office"}]});
+    click(state === "idle" ? inner(app,"[data-timers]") : $(app,"[data-timer-pill]"));
+    if (state === "paused") click($(app,".replace"));
+    const fill = (name,value) => {
+      const field = $(app,"[name=" + name + "]");
+      field.value = value;
+      field.dispatchEvent(new window.Event("input",{bubbles:true}));
+    };
+    $(app,"[name=hours]").focus();
+    app.hass = {...h,states:{...h.states,"timer.office":st("paused")}};
+    assert.ok($(app,"[name=hours]") === app.shadowRoot.activeElement);
+    fill("hours","1");
+    fill("minutes","7");
+    const minutes = $(app,"[name=minutes]");
+    minutes.focus();
+    minutes.setSelectionRange(0,1);
+    app.hass = {...h,states:{...h.states,"timer.office":st("active")}};
+    const restored = $(app,"[name=minutes]");
+    assert.ok(restored === app.shadowRoot.activeElement);
+    assert.deepEqual([restored.selectionStart,restored.selectionEnd],[0,1]);
+    fill("seconds","5");
+    click($(app,".timer-dialog .start"));
+    if (state === "paused") click($(app,".confirm"));
+    await settle();
+    assert.deepEqual(services(h), [["timer.start",{entity_id:entity,duration:"01:07:05"}]]);
+    app.remove();
+  }
+});
+
+test("a pending start visibly locks conflicting actions until closed", async () => {
+  const h = hassOf();
+  h.states["timer.office"] = st("active");
+  let finish;
+  h.callApi = () => new Promise(ok => { finish = ok; });
+  const app = appOf(h, {...CONFIG,timers:[...CONFIG.timers,{entity:"timer.office",label:"Office"}]});
+  click($(app,"[data-timer-pill]"));
+  click($(app,"[data-min='5']"));
+  assert.ok($(app,'.timer-dialog[aria-busy=true]'));
+  assert.ok($(app,".timer-dialog .cancel").disabled);
+  assert.ok($(app,".timer-dialog input").disabled);
+  click($(app,".timer-dialog .close"));
+  finish(h.states["timer.kitchen"]);
+  await settle();
+  assert.deepEqual(services(h), []);
+  click($(app,"[data-timer-pill]"));
+  assert.ok(!$(app,".timer-dialog .cancel").disabled);
+  assert.ok(!$(app,".timer-dialog input").disabled);
+});
+
+test("invalidating a draft never directs the next digit into a cleared duration", () => {
+  for (const change of ["offline","revision","account"]) {
+    const {app,h,entity,type} = timerEditor();
+    const minutes = $(app,"[name=minutes]");
+    minutes.focus();
+    type("","1","");
+    if (change === "offline") {
+      app.hass = {...h,connection:{connected:false}};
+      assert.ok($(app,"[name=minutes]").disabled);
+      app.hass = {...h,connection:{connected:true}};
+    } else if (change === "account") app.hass = {...h,user:{id:"new"}};
+    else app.hass = {...h,states:{...h.states,[entity]:{...st("idle"),context:{id:"new"}}}};
+    const empty = $(app,"[name=minutes]");
+    assert.equal(empty.value, "");
+    assert.ok(app.shadowRoot.activeElement !== empty);
+    assert.ok($(app,".timer-dialog .start").disabled);
+    assert.deepEqual(services(h), []);
+    app.remove();
+  }
 });

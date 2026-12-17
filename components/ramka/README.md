@@ -43,7 +43,12 @@ the input and render again. An assistant endpoint needs its own authorized mappi
 Configure existing HA helpers in `timers` as for Classic. Controls shows one compact
 launcher. Select a helper and 5, 10 or 20 minutes. The header shows the nearest
 running deadline, or a paused timer, plus the number of others. Tap it on any page
-to pause, resume or cancel. Presets only start idle helpers.
+to pause, resume, cancel or replace a run. Enter whole hours, minutes and seconds
+for a custom time from one second to 24 hours. Blank fields count as zero.
+For an active or paused helper, choose Replace, then a preset or custom time.
+Confirm the new duration or keep the existing run. NG rechecks the HA state
+before replacing it. A changed or unreadable run requires a fresh selection.
+The HA read and start are separate operations, so simultaneous writes can race.
 
 With the existing Frame HA timer mapping, a confirmed completion opens over
 Dashboard or Ambient. Dismiss it or start another minute. Idle alone never raises

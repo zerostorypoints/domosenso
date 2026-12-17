@@ -1360,6 +1360,18 @@
       "confirm_no": "Abbrechen",
       "confirm": "{label}: sicher?"
     },
+    "timer": {
+      "hours": "Stunden",
+      "minutes": "Minuten",
+      "seconds": "Sekunden",
+      "custom": "Eigene Zeit",
+      "range": "1 Sekunde bis 24 Stunden. Minuten und Sekunden jeweils 0–59.",
+      "replace": "Ersetzen",
+      "question": "Aktuellen Timer ersetzen?",
+      "confirm": "Auf {time} setzen",
+      "keep": "Beibehalten",
+      "changed": "Timer geändert oder nicht verfügbar. Bitte erneut prüfen."
+    },
     "music": {
       "now": "Läuft gerade",
       "system": "Anlage",

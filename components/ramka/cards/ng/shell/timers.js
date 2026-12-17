@@ -19,10 +19,17 @@ export const TIMER_CSS = `
   color:var(--text); font:inherit; cursor:pointer; }
 .timer-dialog .timer-buttons { margin-top:14px; flex-wrap:wrap; }
 .timer-buttons button { flex:auto; }
-.timer-dialog button:disabled { opacity:.5; }
+.timer-dialog :disabled { opacity:.5; }
+.timer-dialog[aria-busy=true] header b::after { content:" …"; color:var(--tungsten); }
 .timer-dialog .dismiss { min-height:72px; background:var(--seg-selected-bg); color:var(--seg-selected-fg); font-weight:600; }
 .timer-dialog section { margin-top:18px; overflow-wrap:anywhere; }
 .timer-dialog strong { display:block; margin:12px 0; color:var(--tungsten); font-size:var(--t-clock); font-variant-numeric:tabular-nums; }
+.timer-dialog .duration { display:flex; gap:10px; margin-top:8px; }
+.timer-dialog .duration label { flex:1; min-width:0; font-size:var(--t-sub); }
+.timer-dialog input { width:100%; min-height:52px; margin-top:5px; border:1px solid var(--muted); box-sizing:border-box;
+  border-radius:var(--r-ctl); background:var(--chip); text-align:center; font:600 var(--t-title) var(--font); color:var(--text); }
+.timer-dialog .hint { font-size:var(--t-sub); margin-top:8px; }
+.timer-dialog .start, .timer-dialog .confirm { background:var(--seg-selected-bg); color:var(--seg-selected-fg); }
 .timer-dialog .sound { margin-top:18px; font-size:var(--t-sub); }
 .top:has(.timer-pill) h1 { flex-shrink:0; max-width:100%; }
 @media (max-width: 870px) {
@@ -49,8 +56,27 @@ function remaining(ctx, item, sample) {
   return value === "active" && Number.isFinite(end) ? Math.ceil((end - Date.now()) / 1000) : seconds(attrs.remaining);
 }
 
+// Same limits as Frame. Never coerce malformed fields to a different duration.
+const units = ["hours", "minutes", "seconds"];
+function duration(section) {
+  const parts = units.map(name => section.querySelector('[name="' + name + '"]').value);
+  if (!parts.every(v => /^\d{0,2}$/.test(v))) return 0;
+  const [h, m, s] = parts.map(Number);
+  const total = h * 3600 + m * 60 + s;
+  return m < 60 && s < 60 && total <= 86400 ? total : 0;
+}
+
+function revisionOf(core) {
+  const attrs = core?.attributes;
+  // HA's frontend and REST timestamps can have different precision.
+  return JSON.stringify([core?.state, core?.context?.id, Date.parse(core?.last_updated),
+    attrs?.finishes_at, attrs?.remaining, attrs?.duration]);
+}
+
 export function screenTimers(stage, onModal = () => {}) {
   let ctx, browser, key, alarm, open = false, html, lastSignal, lastAt = 0;
+  let edit, pending, changed = false;
+  const drafts = new Map();
   const dialog = document.createElement("dialog");
   dialog.className = "timer-dialog";
   stage.append(dialog);
@@ -62,21 +88,68 @@ export function screenTimers(stage, onModal = () => {}) {
     (disabled ? ' disabled' : '') + '>' + name + '</button>';
   const online = () => ctx.hass.connection?.connected !== false && (!browser || browser.online);
 
+  const text = (key, args) => esc(ctx.t(`ng.timer.${key}`, args));
+  const core = entity => ctx.hass.states[entity];
+  const current = choice => ctx && open && online() && choice.connection === ctx.hass.connection &&
+    choice.user === ctx.hass.user?.id && timers().some(t => t.entity === choice.entity) &&
+    revisionOf(core(choice.entity)) === choice.revision;
+  function select(entity) {
+    return { entity, revision:revisionOf(core(entity)), connection:ctx.hass.connection, user:ctx.hass.user?.id };
+  }
+
+  function picker(item) {
+    const presets = QUICK.map(m => '<button data-min="' + m + '" aria-label="' +
+      esc(ctx.t("ng.controls.timer_start", {label:item.label || item.entity, count:m})) + '"' +
+      (online() ? '' : ' disabled') + '>' + esc(ctx.t("ng.controls.minutes",{count:m})) + '</button>').join("");
+    const fields = units.map(name => '<label>' + text(name) + '<input name="' + name +
+      '" type="text" inputmode="numeric" autocomplete="off" placeholder="00"' + (online() ? '' : ' disabled') + '></label>').join("");
+    return '<div class="timer-buttons">' + presets + '</div><p>' + text("custom") + '</p>' +
+      '<div class="duration">' + fields + '</div><div class="hint">' + text("range") + '</div>' +
+      '<div class="timer-buttons">' + (edit ? action("keep", text("keep")) : "") +
+      action("start", t("start"), true) + '</div>';
+  }
+
   function panel(item, i) {
-    const {value} = ctx.state(item.entity);
-    let buttons = t("unavailable");
-    if (value === "idle") {
-      buttons = QUICK.map(m => '<button data-min="' + m + '" aria-label="' +
-        esc(ctx.t("ng.controls.timer_start", {label:item.label || item.entity, count:m})) + '"' +
-        (online() ? '' : ' disabled') + '>' + esc(ctx.t("ng.controls.minutes",{count:m})) + '</button>').join("");
-    } else if (value === "paused" || value === "active") {
+    const value = core(item.entity)?.state;
+    const running = value === "paused" || value === "active";
+    let controls = t("unavailable");
+    if (edit?.duration) {
+      controls = text("question") + '<div class="timer-buttons">' + action("keep", text("keep")) +
+        action("confirm", text("confirm", {time:clock(edit.duration)})) + '</div>';
+    } else if (value === "idle" || edit) {
+      controls = picker(item);
+    } else if (running) {
       const op = value === "paused" ? "resume" : "pause";
-      buttons = action(op, t(op), !online()) + action("cancel", t("cancel"), !online());
+      controls = '<div class="timer-buttons">' + action(op, t(op), !online()) +
+        action("replace", text("replace"), !online()) + action("cancel", t("cancel"), !online()) + '</div>';
     }
     return '<section data-index="' + i + '">' + label(item) +
       (value === "paused" ? ' · ' + t("paused") : '') +
-      (["active","paused"].includes(value) ? '<strong data-left></strong>' : '') +
-      '<div class="timer-buttons">' + buttons + '</div></section>';
+      (running ? '<strong data-left></strong>' : '') + controls + '</section>';
+  }
+
+  function invalidate() {
+    pending = edit = null;
+    drafts.clear();
+    changed = true;
+  }
+
+  async function checkedStart(choice) {
+    pending = choice;
+    draw();
+    // Check the server as well as the live view. A second client can restart
+    // the same helper before its state event has reached this screen.
+    let fresh;
+    try {
+      if (current(choice)) fresh = await ctx.hass.callApi("GET", "states/" + choice.entity);
+    } catch { /* a failed read must never authorise replacement */ }
+    if (pending !== choice || !ctx) return;
+    pending = null;
+    if (current(choice) && revisionOf(fresh) === choice.revision) {
+      open = false;
+      start(choice.entity, choice.duration);
+    } else invalidate();
+    draw();
   }
 
   function draw() {
@@ -95,6 +168,11 @@ export function screenTimers(stage, onModal = () => {}) {
     }
     alarm = next;
     if (alarm) open = false;
+    if (!open) { pending = edit = null; drafts.clear(); changed = false; }
+    if ((edit && !current(edit)) || (pending && !current(pending))) invalidate();
+    for (const [entity, draft] of drafts) {
+      if (!current(draft)) { drafts.delete(entity); html = null; }
+    }
     const top = stage.querySelector(".top .right");
     let pill = top?.querySelector("[data-timer-pill]");
     const display = row => row.left === null ? t("unavailable") : clock(row.left);
@@ -118,16 +196,45 @@ export function screenTimers(stage, onModal = () => {}) {
     if (alarm || open) {
       const sound = !browser.managed && [...browser.samples.values()].some(s=>s.timer.alarmDeviceId === null);
       const title = alarm ? t("times_up") : esc(ctx.t("ng.controls.timers"));
+      const selected = edit && items.findIndex(item => item.entity === edit.entity);
       const body = alarm ? '<section>' + label(alarm.item) + '<div class="timer-buttons">' +
         action("dismiss", t("dismiss")) + action("snooze", t("plus_minute"), !online() || ctx.state(alarm.item.entity).value !== "idle") + '</div></section>'
+        : changed ? '<p role="status">' + text("changed") + '</p>'
+        : edit ? panel(items[selected], selected)
         : items.map(panel).join("") + (sound ? action("sound", t(browser.enabled ? "sound_enabled" : "sound_enable"), !online()) : "");
       const content = '<header><b>' + title + '</b>' + (alarm ? "" : action("close",icon("x"))) + '</header>' +
         (online() ? "" : t("offline")) + body;
       // Bind clicks to the exact run that the person saw, even when a new alarm has the same label.
-      const revision = JSON.stringify([content, alarm?.fact.subjectId, alarm?.fact.runId, items.map(t=>t.entity)]);
+      const revision = JSON.stringify([content, !!pending, alarm?.fact.subjectId, alarm?.fact.runId, items.map(t=>[t.entity, !edit && revisionOf(core(t.entity))])]);
       if (html !== revision) {
         html = revision;
+        const active = dialog.getRootNode().activeElement;
+        const focused = active?.closest("section[data-index]")?.dataset.index;
+        const cursor = focused && dialog.contains(active) && active.tagName === "INPUT"
+          ? {entity:items[focused]?.entity, name:active.name, start:active.selectionStart, end:active.selectionEnd}
+          : null;
         dialog.innerHTML = content;
+        // Another helper may have changed mid-entry. Restore by helper, never by row.
+        for (const section of dialog.querySelectorAll("section[data-index]")) {
+          if (!section.querySelector(".duration")) continue;
+          const entity = items[section.dataset.index].entity;
+          const draft = drafts.get(entity);
+          if (draft) {
+            for (const input of section.querySelectorAll("input")) input.value = draft.fields[input.name];
+            section.querySelector(".start").disabled = !online() || !duration(section);
+          }
+          if (draft && entity === cursor?.entity && !pending) {
+            const input = section.querySelector('[name="' + cursor.name + '"]');
+            input.focus({preventScroll:true});
+            input.setSelectionRange(cursor.start, cursor.end);
+          }
+        }
+        dialog.setAttribute("aria-busy", String(!!pending));
+        if (pending) {
+          for (const control of dialog.querySelectorAll("input, button:not(.keep):not(.close)")) {
+            control.disabled = true;
+          }
+        }
         dialog.setAttribute("aria-label", title);
         dialog.querySelector(".close")?.setAttribute("aria-label",ctx.t("ng.shell.close"));
         dialog.setAttribute("role",alarm ? "alertdialog" : "dialog");
@@ -157,6 +264,19 @@ export function screenTimers(stage, onModal = () => {}) {
 
   function show() { open = true; draw(); }
   dialog.addEventListener("cancel", e => { e.preventDefault(); if (!alarm) { open = false; draw(); } });
+  // Even before the first digit, focus belongs to this helper and HA session.
+  // A disconnected or replaced draft must not receive the next keystroke.
+  function rememberDraft(e) {
+    if (e.target.tagName !== "INPUT") return;
+    const section = e.target.closest("section");
+    if (!section || pending || !online()) return;
+    const entity = timers()[section.dataset.index].entity;
+    const fields = Object.fromEntries([...section.querySelectorAll("input")].map(el => [el.name, el.value]));
+    drafts.set(entity, {...select(entity), fields});
+    section.querySelector(".start").disabled = !duration(section);
+  }
+  dialog.addEventListener("focusin", rememberDraft);
+  dialog.addEventListener("input", rememberDraft);
   dialog.addEventListener("click", e => {
     e.stopPropagation();
     const button = e.target.closest("button");
@@ -166,28 +286,49 @@ export function screenTimers(stage, onModal = () => {}) {
       const {item,fact} = alarm;
       if (op !== "dismiss" && op !== "snooze") return;
       browser.dismiss(fact.subjectId, fact.runId, op !== "snooze" ? undefined : () => {
-        if (ctx && online() && ctx.state(item.entity).value === "idle") start(item.entity, 1);
+        if (ctx && online() && ctx.state(item.entity).value === "idle") start(item.entity, 60);
       });
       return;
     }
+    if (pending && op !== "close" && op !== "keep") return;
     if (op === "sound") {
       if (browser.enabled) browser.disableSound(); else void browser.enableSound();
       return;
     }
-    open = false;
-    if (op !== "close" && online()) {
+    if (op === "close") open = false;
+    else if (op === "keep") {
+      drafts.delete(edit.entity);
+      pending = edit = null;
+    } else if (op === "confirm") {
+      if (edit?.duration) void checkedStart(edit);
+      return;
+    } else if (online()) {
       const item = timers()[button.closest("section").dataset.index];
-      const state = ctx.state(item.entity).value;
-      if (state === "idle" && QUICK.includes(Number(button.dataset.min))) start(item.entity, Number(button.dataset.min));
-      if ((op === "pause" && state === "active") || (op === "resume" && state === "paused") ||
-          (op === "cancel" && ["paused","active"].includes(state))) {
+      if (!item) return;
+      const state = core(item.entity)?.state;
+      const running = state === "active" || state === "paused";
+      if (op === "replace" && running) edit = select(item.entity);
+      else if (op === "start" || button.dataset.min) {
+        const minutes = Number(button.dataset.min);
+        const time = op === "start" ? duration(button.closest("section")) : QUICK.includes(minutes) && minutes * 60;
+        if (!time) return;
+        if (edit && current(edit)) edit.duration = time;
+        else if (!edit && state === "idle") {
+          void checkedStart({...select(item.entity), duration:time});
+          return;
+        } else invalidate();
+      } else if ((op === "pause" && state === "active") || (op === "resume" && state === "paused") ||
+          (op === "cancel" && running)) {
+        open = false;
         ctx.hass.callService("timer",op === "resume" ? "start" : op,{entity_id:item.entity});
       }
     }
     draw();
   });
-  function start(entity_id, minutes) {
-    ctx.hass.callService("timer","start",{entity_id,duration:"00:" + String(minutes).padStart(2,"0") + ":00"});
+  function start(entity_id, time) {
+    const duration = [Math.floor(time / 3600), Math.floor(time / 60) % 60, time % 60]
+      .map(part => String(part).padStart(2,"0")).join(":");
+    ctx.hass.callService("timer","start",{entity_id,duration});
   }
   const visibility = () => draw();
   document.addEventListener("visibilitychange", visibility);
