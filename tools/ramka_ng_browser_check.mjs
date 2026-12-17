@@ -90,6 +90,8 @@ export function matrix() {
   const cases = [];
   const size = (s) => s.split("x").map(Number);
   for (const theme of ["dark", "light"]) {
+    cases.push({name:`ambient-compact-air-${theme}`, width:1100, height:720,
+      query:{ui:"ambient", screen:"air", placement:"far", music:"paused", airrooms:4, aircheck:"ambient", theme}});
     for (const screen of ["climate", "overview"]) {
       const query = {ui:"ambient", placement:"far", music:"paused", lang:"pl", theme,
         rooms:10, longRooms:1, cond:"partlycloudy", co2:1,
