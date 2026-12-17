@@ -509,6 +509,9 @@ test("another timer changing does not truncate a duration being entered", async 
       field.value = value;
       field.dispatchEvent(new window.Event("input",{bubbles:true}));
     };
+    $(app,"[name=hours]").focus();
+    app.hass = {...h,states:{...h.states,"timer.office":st("paused")}};
+    assert.ok($(app,"[name=hours]") === app.shadowRoot.activeElement);
     fill("hours","1");
     fill("minutes","7");
     const minutes = $(app,"[name=minutes]");

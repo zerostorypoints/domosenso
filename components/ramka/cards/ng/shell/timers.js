@@ -216,11 +216,14 @@ export function screenTimers(stage, onModal = () => {}) {
         dialog.innerHTML = content;
         // Another helper may have changed mid-entry. Restore by helper, never by row.
         for (const section of dialog.querySelectorAll("section[data-index]")) {
-          const draft = drafts.get(items[section.dataset.index].entity);
-          if (!draft || !section.querySelector(".duration")) continue;
-          for (const input of section.querySelectorAll("input")) input.value = draft.fields[input.name];
-          section.querySelector(".start").disabled = !online() || !duration(section);
-          if (draft.entity === cursor?.entity) {
+          if (!section.querySelector(".duration")) continue;
+          const entity = items[section.dataset.index].entity;
+          const draft = drafts.get(entity);
+          if (draft) {
+            for (const input of section.querySelectorAll("input")) input.value = draft.fields[input.name];
+            section.querySelector(".start").disabled = !online() || !duration(section);
+          }
+          if (entity === cursor?.entity && online() && !pending) {
             const input = section.querySelector('[name="' + cursor.name + '"]');
             input.focus({preventScroll:true});
             input.setSelectionRange(cursor.start, cursor.end);
