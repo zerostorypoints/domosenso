@@ -23,7 +23,7 @@
       "preview": "/previews/music.svg",
       "previewType": "illustration",
       "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-      "sourceCommit": "27758829e14518ad87ebac554aa331a8cc6c1c64",
+      "sourceCommit": "ce95ec807d4d373f12def50e4770c44ed6b23e1e",
       "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
     },
     {
@@ -42,7 +42,7 @@
       "preview": "/previews/controls.svg",
       "previewType": "illustration",
       "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-      "sourceCommit": "27758829e14518ad87ebac554aa331a8cc6c1c64",
+      "sourceCommit": "ce95ec807d4d373f12def50e4770c44ed6b23e1e",
       "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
     }
   ],
