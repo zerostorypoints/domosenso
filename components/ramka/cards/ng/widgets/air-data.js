@@ -382,7 +382,7 @@ export function airSeries(hass, entity, events, hours, now = Date.now(), scope =
       // HA can notify the screen before Recorder persists the new contact state.
       // Use the normal short retry window until the latest transition arrives.
       const changed = Date.parse(contact?.last_changed);
-      if (changed > start && changed <= end && (r.intervals.at(-1)?.from ?? 0) < changed - 2) entry.failed = true;
+      if (changed > start && (r.intervals.at(-1)?.from ?? 0) < changed - 2) entry.failed = true;
       const points = scope.fromMs == null ? [...r.points] : r.points.filter(p => p.t >= scope.fromMs);
       for (const t of scope.gaps ?? []) if (t >= start && t <= end) points.push({t, v:null});
       if (scope.gaps?.length) points.sort((a,b) => a.t - b.t);

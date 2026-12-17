@@ -519,7 +519,7 @@ for (const initial of [0, -1, 1100]) {
     const {host,refresh} = mountPage(ctxOf(hass,{now:new Date(at(21,9))}));
     await flush();
     hass.states[id] = {...st("on"),last_changed:new Date(at(21,10)).toISOString()};
-    refresh(ctxOf(hass,{now:new Date(at(21,10)+50)}));
+    refresh(ctxOf(hass,{now:new Date(at(21,10)+(initial === 1100 ? -100 : 50))}));
     await flush();
     assert.equal(count, 2);
     assert.doesNotMatch(txt(host.querySelector(".air-top .vent")), /since opening/);
