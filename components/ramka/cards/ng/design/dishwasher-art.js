@@ -19,6 +19,9 @@ export function badge(scene) {
 
 // The containing stage supplies the text. The drawing never writes to HA.
 export function artwork(canvas, scene) {
+  // A single scene is the unload receipt. A list is one shared sky for the podium.
+  const podium = Array.isArray(scene);
+  const compact = podium && scene.length > 2;
   const n = scene === "plates" ? -1 : scenes.includes(scene) ? scenes.indexOf(scene) : 4;
   const pi = Math.PI,
     sin = Math.sin,
@@ -160,7 +163,7 @@ export function artwork(canvas, scene) {
     }
   }
   function sweets(t) {
-    for (let j = 0; j < 13; j++) {
+    for (let j = 0; j < (podium && scene.length > 1 ? 0 : 13); j++) {
       let f = (t + j * 0.618) % 1,
         x = (j % 2 ? 1 : -1) * (65 + j * 14) + sin(f * 9) * 14,
         y = 60 - 118 * f;
@@ -169,7 +172,9 @@ export function artwork(canvas, scene) {
       );
     }
     for (let k of [-1, 1])
-      at(k * (72 + 10 * cos(t * 2 * pi)), 11 - 28 * Math.abs(sin(t * pi * 3)), 1.12, k * (t * 3 - 0.6), cookie);
+      at(k * ((compact ? 44 : 72) + (compact ? 6 : 10) * cos(t * 2 * pi)),
+        (compact ? k * 28 : 11) - (compact ? 14 : 28) * Math.abs(sin(t * pi * 3)),
+        compact ? .73 : 1.12, k * (t * 3 - 0.6), cookie);
     at(0, 2 + 4 * sin(t * 4 * pi), 1.55 + 0.18 * sin(t * 6 * pi), sin(t * 2 * pi) * 0.15, () => {
       glow(0, 0, 63, "#fa457666");
       heart("#fa4267");
@@ -205,7 +210,7 @@ export function artwork(canvas, scene) {
   }
   function magic(t) {
     let a = t * 4 * pi;
-    for (let j = 0; j < 4; j++) {
+    if (!podium) for (let j = 0; j < 4; j++) {
       g.beginPath();
       g.arc(0, 110, 137 + j * 6, pi * 1.14, pi * 1.86);
       g.strokeStyle = ["#86ffe3", "#ffdc84", "#ff83ac", "#bab3ff"][j] + "77";
@@ -213,7 +218,7 @@ export function artwork(canvas, scene) {
       g.stroke();
     }
     for (let k of [-1, 1])
-      at(110 * k, 20, 0.85, 0, () => {
+      at((compact ? 64 : 110) * k, 20, compact ? .54 : 0.85, 0, () => {
         g.scale(-k, 1);
         dog(t, k);
       });
@@ -245,7 +250,7 @@ export function artwork(canvas, scene) {
     });
   }
   function lift(t) {
-    for (let k of [-1, 1, 0])
+    for (let k of (podium && scene.length > 1 ? [0] : [-1, 1, 0]))
       at(k * 120, k ? 15 : 8, k ? 0.74 : 1, 0, () => {
         const p = 0.5 - 0.5 * cos(3 * pi * Math.min(1, t * (1.22 + k * 0.08))),
           raise = Math.min(1, p * 1.14 + t * 0.13),
@@ -326,7 +331,63 @@ export function artwork(canvas, scene) {
     }
   }
 
-  return (t) => {
+  function squadron(t) {
+    for (const k of [-1, 1]) at(-44, 32 * k, .46, -.27, () => ship(false, k));
+    const drift = sin(t * 2 * pi);
+    at(12 + drift * 9, -5, 1.65, -.33 + .08 * drift, () => ship(false, 0));
+  }
+
+  function sky(t, y, height) {
+    time = t;
+    g.fillStyle = "#0b1126";
+    g.fillRect(0, 0, W, H);
+    g.lineCap = g.lineJoin = "round";
+    if (!scene.length) {
+      glow(W / 2, y, W * .64, "#277984");
+      at(W / 2, y, Math.min(height / 122, W / 310), 0, plates);
+      return;
+    }
+    const colors = { rockets: "#438fff", sweets: "#ff548e", rainbow: "#be7aff", strength: "#ffa64b", stars: "#85ded2" };
+    const slot = (W < 600 ? .96 : .90) * W * (scene.length === 2 && W >= 600 ? .84 : 1) / scene.length;
+    const centre = i => W / 2 + (i - (scene.length - 1) / 2) * slot;
+    scene.forEach((id, i) => glow(centre(i), y + height * .45, Math.max(height * 1.3, slot), colors[id] + "a0"));
+    for (let j = 1; j <= 110; j++) {
+      const x = (j * .61803399 % 1) * W, h = (j * j * .14731 % 1) * H;
+      if (h < y - height * .42 && Math.abs(x - W / 2) < W * .36) continue;
+      g.globalAlpha = .5 + .33 * cos(j + t * 4 * pi);
+      if (j % 7 === 0) star(x, h, .34 + j % 3 * .18, "#fff1b9");
+      else oval(x, h, .95, .95, "#e3f0ff");
+    }
+    g.globalAlpha = 1;
+    const ribbon = scene.includes("rainbow") ? ["#ff99bb", "#ffd789", "#81e3d4", "#83bcff", "#c998ff"] :
+      Array.from(new Set(scene.map(id => colors[id])));
+    ribbon.forEach((color, j) => {
+      const mid = y + height * (.2 + j * .023);
+      g.beginPath();
+      g.moveTo(0, mid);
+      g.bezierCurveTo(W * .30, mid - height * .82, W * .67, mid + height * .46, W, mid - height * .4);
+      g.strokeStyle = color + "70";
+      g.lineWidth = height * .018;
+      g.stroke();
+    });
+    if (scene.includes("rockets") && !compact) {
+      at(W * .91, y - height * .21, Math.min(.85, W / 860), -.35, () => {
+        oval(0, 0, 31, 31, "#899bff");
+        oval(4, 4, 28, 28, "#3c4e9a");
+        oval(0, 0, 49, 4, "#c8d3ffc0");
+      });
+    }
+    const actors = { rockets: squadron, sweets, rainbow: magic, strength: lift,
+      stars: () => star(0, 0, 4 + .5 * sin(t * pi * 4), "#ffdf94") };
+    const widths = { rockets: 165, sweets: compact ? 155 : 226, rainbow: compact ? 188 : 310,
+      strength: scene.length === 1 ? 360 : 150, stars: 95 };
+    scene.forEach((id, i) => {
+      const scale = Math.min(slot * .96 / widths[id], height / (id === "rockets" ? 158 : 190));
+      at(centre(i), y + height * .024 * sin(t * 2 * pi + i), scale, 0, () => actors[id](t));
+    });
+  }
+
+  return (t, centre, heightAvailable) => {
     W = canvas.clientWidth;
     H = canvas.clientHeight;
     if (!W || !H) return;
@@ -340,7 +401,8 @@ export function artwork(canvas, scene) {
       canvas.height = height;
     }
     g.setTransform(d, 0, 0, d, 0, 0);
-    paint(t);
+    if (podium) sky(t, centre, heightAvailable);
+    else paint(t);
   };
 }
 

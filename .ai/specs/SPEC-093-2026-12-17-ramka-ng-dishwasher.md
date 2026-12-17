@@ -35,3 +35,17 @@ Check translations, rendering and Classic regressions. Inspect screenshots
 on two isolated HA profiles including a remote entry with a local alias.
 Website documentation can follow a tagged release. No release or deployment
 is part of this change.
+
+## Approved extension · monthly podium · 2026-12-17
+
+On the NG statistics tab, show the leading participant's theme behind the
+monthly results. Co-leaders share one level and one blended scene with equal
+space for each. Keep competition ranks, recorded participation counts,
+last-entry information and month navigation. Zero entries have no winner.
+Use the existing scene map, with a neutral motif for unconfigured people.
+
+Animate a change in the confirmed set of current-month leaders observed in
+the open dialog, including entering and leaving a tie. Changing months,
+opening statistics without a change and refreshing an unchanged leader
+are not leadership changes. Never select statistics automatically. Respect
+reduced motion and stop work on close. No persistent tracking or writes.

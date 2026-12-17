@@ -5,7 +5,8 @@ Newest first. Each entry says what changed and what a home that already runs the
 ## 0.50.0 · NG dishwasher panorama
 
 Refresh the dashboard after updating. Status and Controls show the monthly
-unload counts on the cycle screen. No input or integration change is required.
+unload counts on the cycle screen. Statistics combines the leading
+participants’ illustrations on the monthly podium. No input or integration change is required.
 Optionally set `status.dishwasher.rewards` in the Ramka inputs to choose an
 illustration and a message for each local person ID. See the dishwasher tile
 section of the README. Classic and Duty's recording rules are unchanged.

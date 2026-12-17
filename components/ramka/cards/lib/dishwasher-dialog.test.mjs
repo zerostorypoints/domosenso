@@ -506,3 +506,86 @@ test("NG labels the available actions and reserves the chooser artwork for selec
   assert.equal(root.querySelector(".choices"), null);
   assert.equal(root.querySelector(".legend strong").textContent, "shared");
 });
+
+async function podiumFixture(t) {
+  const { panorama } = await import("../ng/widgets/dishwasher.js");
+  const result = await duty(t, { panorama, rewards: {
+    ...rewards, "person.lee": { scene: "rainbow" }, "person.sam": { scene: "sweets" },
+  } });
+  const { root, hass, old, refresh } = result;
+  for (const name of ["sam", "extra"]) {
+    hass.entities["sensor." + name] = { platform: "dishwasher_duty", device_id: "d" };
+    hass.states["sensor." + name] = { attributes: { person: "person." + name } };
+  }
+  const set = async (...counts) => {
+    const ids = ["person.alex", "person.lee", "person.sam", "person.extra"];
+    for (const [i, row] of old.entries()) {
+      row.claimers = ids.filter((_, j) => i < counts[j]);
+      row.status = row.claimers.length ? "claimed" : "empty";
+      row.claimed_at = row.claimers.length ? new Date(Date.now() - 1000).toISOString() : null;
+    }
+    await refresh();
+  };
+  const tab = i => root.querySelectorAll("nav button")[i].click();
+  return { ...result, set, tab, stage: () => root.querySelector(".podium-sky") };
+}
+
+test("NG podium shares first place, preserves competition ranks and has no winner at zero", async t => {
+  const { root, set, tab, stage, writes } = await podiumFixture(t);
+  await set(6, 6, 4, 3);
+  tab(2);
+  const ranks = () => Array.from(root.querySelectorAll(".race [data-rank]"), el => el.dataset.rank);
+  assert.deepEqual(ranks(), ["1", "1", "3", "4"]);
+  assert.match(stage().textContent, /alex.*6.*lee.*6/s);
+  assert.equal(stage().querySelectorAll("canvas.incoming").length, 1);
+  await set(6, 6, 6, 4);
+  assert.deepEqual(ranks(), ["1", "1", "1", "4"]);
+  await set(6, 6, 6, 6);
+  assert.deepEqual(ranks(), ["1", "1", "1", "1"]);
+  await set(0, 0, 0, 0);
+  assert.equal(stage().querySelectorAll('[data-rank="1"]').length, 0);
+  assert.match(stage().textContent, /no_month_claims/);
+  assert.deepEqual(writes, []);
+});
+
+test("NG hands off once per confirmed change, including a tie reached outside statistics", async t => {
+  const { root, stage, set, tab, target, sync, refresh, writes } = await podiumFixture(t);
+  tab(2);
+  const fading = () => stage().querySelector(".outgoing");
+  assert.equal(fading(), null);
+  target.claimers = ["person.lee"];
+  sync();
+  await refresh();
+  assert.equal(fading(), null);
+  await set(5, 1, 0, 0);
+  assert.equal(fading(), null);
+  tab(0);
+  await set(5, 5, 0, 0);
+  assert.equal(stage(), null);
+  tab(2);
+  assert.ok(fading());
+  tab(1);
+  tab(2);
+  assert.equal(fading(), null);
+  await set(5, 6, 0, 0);
+  assert.ok(fading());
+  assert.equal(stage().querySelector('[data-rank="1"] .score').textContent, "6");
+  assert.deepEqual(writes, []);
+});
+
+test("NG reduced motion and historical months use still podiums", async t => {
+  const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+  Object.defineProperty(media, "matches", { value: true, configurable: true });
+  t.mock.method(window, "matchMedia", () => media);
+  const { root, old, set, tab, stage, refresh } = await podiumFixture(t);
+  tab(2);
+  await set(4, 5, 1, 1);
+  assert.equal(stage().querySelector(".outgoing"), null);
+  Object.defineProperty(media, "matches", { value: false });
+  old[4].claimed_at = new Date(Date.now() - 32 * 86400000).toISOString();
+  await refresh();
+  root.querySelector('[data-month="-1"]').click();
+  assert.equal(stage().querySelector(".outgoing"), null);
+  root.querySelector('[data-month="1"]').click();
+  assert.equal(stage().querySelector(".outgoing"), null);
+});

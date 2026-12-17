@@ -2,6 +2,9 @@
 // permissions and actions, including verification of a write after a timeout.
 import { artwork, badge, accent, artBackground, scenes } from "../design/dishwasher-art.js";
 
+import { podiumStyles } from "../design/dishwasher-podium.js";
+import { monthlyPodium } from "./dishwasher-podium.js";
+
 const css = `
   dialog { --primary-background-color:var(--bg); --primary-text-color:var(--text);
     --secondary-text-color:var(--muted); --card-background-color:var(--surface);
@@ -64,9 +67,10 @@ export function panorama({ dialog, theme, config, label, element, button }) {
   }
   dialog.style.fontFamily = theme.fontFamily;
   dialog.style.setProperty("--art-bg", artBackground);
-  dialog.append(element("style", css));
+  dialog.append(element("style", css + podiumStyles));
   dialog.querySelector("header").append(dialog.querySelector("nav"));
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const race = monthlyPodium({ config, label, element, motion });
   let receipt, cleanup;
   function dispose() {
     cleanup?.();
@@ -184,7 +188,9 @@ export function panorama({ dialog, theme, config, label, element, button }) {
     panel.classList.add("panorama");
     panel.append(status, stage, legend, board, actions);
   }
-  return { render, dispose, reset() { receipt = null; },
+  return { render, dispose, observeRace: race.observe,
+    podium(...args) { cleanup = race.render(...args); },
+    reset() { receipt = null; },
     reconcile(cycle) { if (!cycle?.claimers?.includes(receipt?.id)) receipt = null; },
     confirm(id) { receipt = { id, start: performance.now() }; } };
 }

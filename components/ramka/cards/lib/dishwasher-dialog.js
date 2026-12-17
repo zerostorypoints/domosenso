@@ -386,7 +386,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     return choices;
   }
 
-  function cycleView(panel) {
+  function cycleView(panel, currentRace) {
     if (!selected) {
       const { older } = pendingDishwasherCycles(getHass(), config, snapshot.cycles);
       if (older.length) panel.append(element("h3", label("needs_history")), historyList(older));
@@ -394,7 +394,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
       return;
     }
     const eligible = dishwasherPeople(getHass(), snapshot.entry);
-    const scores = new Map(dishwasherMonthlyRace(eligible, snapshot.cycles, new Date(), getHass().config?.time_zone)
+    const scores = new Map((currentRace ?? dishwasherMonthlyRace(eligible, snapshot.cycles, new Date(), getHass().config?.time_zone))
       .map(({ id, count }) => [id, count]));
     if (view && (choosing || selected.status === "empty" || selected.claimers?.length)) {
       const shared = sharing(selected);
@@ -600,10 +600,9 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     panel.append(layout);
   }
 
-  function statsView(panel) {
+  function statsView(panel, currentRace, now) {
     const eligible = dishwasherPeople(getHass(), snapshot.entry);
     const timeZone = getHass().config?.time_zone;
-    const now = new Date();
     const day = dishwasherDayFormatter(timeZone);
     const currentMonth = day.format(now).slice(0, 7);
     const firstMonth = snapshot.cycles.reduce((earliest, { claimed_at }) => {
@@ -614,7 +613,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     }, currentMonth);
     statsMonth ??= currentMonth;
     const title = element("div", null, "row");
-    title.append(element("h3", label("period")),
+    title.append(element("h3", label(view ? "monthly_unloads" : "period")),
       monthPicker("stats", statsMonth, firstMonth, currentMonth, (month) => { statsMonth = month; }));
     const race = element("div", null, "race");
     race.append(title);
@@ -623,7 +622,8 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
       race.append(element("p", label("no_people"), "muted"));
       return;
     }
-    const stats = dishwasherMonthlyRace(eligible, snapshot.cycles, now, timeZone, statsMonth);
+    const stats = currentRace && currentMonth === statsMonth ? currentRace :
+      dishwasherMonthlyRace(eligible, snapshot.cycles, now, timeZone, statsMonth);
     const podium = element("ol", null, "podium");
     podium.setAttribute("aria-label", label("podium"));
     const standings = element("ul", null, "standings");
@@ -646,6 +646,10 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
       text.append(element("span", ` · ${date(last)}`));
       return text;
     };
+    if (view) {
+      view.podium(race, stats, statsMonth === currentMonth, showPerson, lastRecorded);
+      return;
+    }
     if (stats[0].rank) {
       race.append(element("p", label("thanks_month"), "thanks"));
       for (const rank of [1, 2, 3]) {
@@ -721,6 +725,13 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
       tab.setAttribute("aria-pressed", String(PAGES[i] === page));
     });
     const panel = element("section", null, "panel");
+    const now = new Date();
+    let currentRace;
+    if (view && snapshot && !unreadable) {
+      const zone = getHass().config?.time_zone;
+      currentRace = dishwasherMonthlyRace(dishwasherPeople(getHass(), snapshot.entry), snapshot.cycles, now, zone);
+      view.observeRace(currentRace, dishwasherDayFormatter(zone).format(now).slice(0, 7));
+    }
     if (unreadable) {
       const retry = button(label("refresh"), async () => {
         retry.disabled = true;
@@ -730,8 +741,8 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
       panel.append(element("p", label("load_error")), retry);
     } else if (!snapshot) panel.append(element("p", label("loading"), "muted"));
     else if (page === "history") historyView(panel);
-    else if (page === "stats") statsView(panel);
-    else cycleView(panel);
+    else if (page === "stats") statsView(panel, currentRace, now);
+    else cycleView(panel, currentRace);
     main.replaceChildren(panel);
     updateMeasurements();
   }

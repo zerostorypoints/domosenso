@@ -434,6 +434,13 @@ enrols people nor changes credit. Re-render Ramka after changing it.
 Replay draws the scene locally. Reduced motion shows a still image. Empty
 loads have no reward. Classic ignores the setting.
 
+NG Statistics uses the same themes on the monthly podium. Tied leaders
+share first place and a combined background. The next place after two
+leaders is third. Counts reflect recorded participations in the Home
+Assistant time zone. A change of leaders observed while the dialog is
+open animates on the current month's podium. Browsing past months keeps
+the illustration still. This presentation adds no service calls or storage.
+
 For empty loads, install a Duty build advertising `mark_empty` and `undo_empty` in
 `get_statistics.cycle_actions` on the recording HA and any remote HA, then update
 the dashboard. No additional input is required. An empty run stays in History with
