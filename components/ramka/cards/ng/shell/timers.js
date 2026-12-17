@@ -102,7 +102,7 @@ export function screenTimers(stage, onModal = () => {}) {
       esc(ctx.t("ng.controls.timer_start", {label:item.label || item.entity, count:m})) + '"' +
       (online() ? '' : ' disabled') + '>' + esc(ctx.t("ng.controls.minutes",{count:m})) + '</button>').join("");
     const fields = units.map(name => '<label>' + text(name) + '<input name="' + name +
-      '" type="text" inputmode="numeric" autocomplete="off" placeholder="00"></label>').join("");
+      '" type="text" inputmode="numeric" autocomplete="off" placeholder="00"' + (online() ? '' : ' disabled') + '></label>').join("");
     return '<div class="timer-buttons">' + presets + '</div><p>' + text("custom") + '</p>' +
       '<div class="duration">' + fields + '</div><div class="hint">' + text("range") + '</div>' +
       '<div class="timer-buttons">' + (edit ? action("keep", text("keep")) : "") +
@@ -223,7 +223,7 @@ export function screenTimers(stage, onModal = () => {}) {
             for (const input of section.querySelectorAll("input")) input.value = draft.fields[input.name];
             section.querySelector(".start").disabled = !online() || !duration(section);
           }
-          if (entity === cursor?.entity && online() && !pending) {
+          if (draft && entity === cursor?.entity && !pending) {
             const input = section.querySelector('[name="' + cursor.name + '"]');
             input.focus({preventScroll:true});
             input.setSelectionRange(cursor.start, cursor.end);
@@ -264,14 +264,19 @@ export function screenTimers(stage, onModal = () => {}) {
 
   function show() { open = true; draw(); }
   dialog.addEventListener("cancel", e => { e.preventDefault(); if (!alarm) { open = false; draw(); } });
-  dialog.addEventListener("input", e => {
+  // Even before the first digit, focus belongs to this helper and HA session.
+  // A disconnected or replaced draft must not receive the next keystroke.
+  function rememberDraft(e) {
+    if (e.target.tagName !== "INPUT") return;
     const section = e.target.closest("section");
     if (!section || pending || !online()) return;
     const entity = timers()[section.dataset.index].entity;
     const fields = Object.fromEntries([...section.querySelectorAll("input")].map(el => [el.name, el.value]));
     drafts.set(entity, {...select(entity), fields});
     section.querySelector(".start").disabled = !duration(section);
-  });
+  }
+  dialog.addEventListener("focusin", rememberDraft);
+  dialog.addEventListener("input", rememberDraft);
   dialog.addEventListener("click", e => {
     e.stopPropagation();
     const button = e.target.closest("button");

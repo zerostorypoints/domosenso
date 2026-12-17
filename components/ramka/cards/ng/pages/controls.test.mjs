@@ -549,3 +549,24 @@ test("a pending start visibly locks conflicting actions until closed", async () 
   assert.ok(!$(app,".timer-dialog .cancel").disabled);
   assert.ok(!$(app,".timer-dialog input").disabled);
 });
+
+test("invalidating a draft never directs the next digit into a cleared duration", () => {
+  for (const change of ["offline","revision","account"]) {
+    const {app,h,entity,type} = timerEditor();
+    const minutes = $(app,"[name=minutes]");
+    minutes.focus();
+    type("","1","");
+    if (change === "offline") {
+      app.hass = {...h,connection:{connected:false}};
+      assert.ok($(app,"[name=minutes]").disabled);
+      app.hass = {...h,connection:{connected:true}};
+    } else if (change === "account") app.hass = {...h,user:{id:"new"}};
+    else app.hass = {...h,states:{...h.states,[entity]:{...st("idle"),context:{id:"new"}}}};
+    const empty = $(app,"[name=minutes]");
+    assert.equal(empty.value, "");
+    assert.ok(app.shadowRoot.activeElement !== empty);
+    assert.ok($(app,".timer-dialog .start").disabled);
+    assert.deepEqual(services(h), []);
+    app.remove();
+  }
+});
