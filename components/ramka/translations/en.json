@@ -1075,6 +1075,13 @@
       "sub_raised": "{room} CO₂ above {limit} ppm, under the high limit",
       "sub_fine": "Every room under its limits",
       "note_limits": "The limits are the Ramka's: raised at {raised}, high at {high}.",
+      "vent_open": "open",
+      "vent_closed": "closed",
+      "vent_gap": "unavailable",
+      "vent_now": "Window open",
+      "vent_change": "CO₂ {delta} since opening",
+      "vent_learning": "15 min observations · {count}/3",
+      "vent_mean": "Mean after 15 min: {delta} · {count} openings in 30 days",
       "note_event": "{label} opened at {time}: {reading} fell from {from} to {to} in {minutes} minutes.",
       "note_score": "Air quality score {score}."
     },

@@ -1075,6 +1075,13 @@
       "sub_raised": "{room}: CO₂ powyżej {limit} ppm, poniżej wysokiej granicy",
       "sub_fine": "Każdy pokój poniżej swoich granic",
       "note_limits": "Granice są Ramki: podwyższone od {raised}, wysokie od {high}.",
+      "vent_open": "otwarte",
+      "vent_closed": "zamknięte",
+      "vent_gap": "brak danych",
+      "vent_now": "Otwarte okno",
+      "vent_change": "CO₂ {delta} od otwarcia",
+      "vent_learning": "Pomiary po 15 min · {count}/3",
+      "vent_mean": "Średnio po 15 min {delta} · pomiary z 30 dni: {count}",
       "note_event": "{label} otwarte o {time}: {reading} spadło z {from} do {to} w {minutes} minut.",
       "note_score": "Jakość powietrza {score} na 100."
     },

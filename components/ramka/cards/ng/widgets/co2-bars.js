@@ -11,6 +11,8 @@
 // leads to Air); not the note with the limits; the level one word; the values sized to the card.
 import { attach, esc, header, value, numberOf, limitsOf, co2Level, onResize, roomName, CO2_SCALE } from "./base.js";
 import { spark } from "./chart.js";
+import { contact } from "./ventilation.js";
+import { eventsOf } from "../../lib/air-trend-data.js";
 import { overviewAir } from "./air-data.js";
 import { hourly } from "./history.js";
 
@@ -80,11 +82,20 @@ export function mount(host, ctx, opts = {}) {
   const room = near ? rooms.find((r) => r.id === opts.room) ?? null : null;
   const access = overviewAir(ctx, opts.rooms ?? []);
   let lastScope;
-  const limitIds = [opts.limits?.raised, opts.limits?.high, ...access.switches].filter(Boolean);
+  const events = ctx.config?.air?.trend_events;
+  const contacts = rooms.flatMap(r => eventsOf(events, r.co2)?.sources ?? []);
+  const limitIds = [opts.limits?.raised, opts.limits?.high, ...access.switches, ...contacts].filter(Boolean);
   const now = () => opts.now?.() ?? new Date();
   const words = opts.far && !opts.room ? FAR_WORDS : WORDS;
   // Across the room "good" goes without saying: only a reading past a limit is named.
-  const word = (level) => (level && !(opts.far && level === "good") ? ctx.t(words[level]) : "");
+  const word = (level, r) => {
+    if (!level || (opts.far && level === "good")) return "";
+    if (level === "high" && words === WORDS) {
+      const item = contact(ctx, events, {entity:r?.co2});
+      if (item && item.state !== "closed") return ctx.t("ng.air.high");
+    }
+    return ctx.t(words[level]);
+  };
   let rows = null, asked = null, stopResize = () => {};
 
   if (near) {
@@ -117,7 +128,7 @@ export function mount(host, ctx, opts = {}) {
     const visible = room && access.visible(ctx,room);
     const v = visible ? numberOf(ctx.state(room.co2)) : null;
     const level = co2Level(v, limits);
-    q("[data-note]").textContent = word(level);
+    q("[data-note]").textContent = word(level, room);
     q(".score").classList.toggle("high", level === "high");
     q(".score b").textContent = value(v, 0);
     for (const row of body.querySelectorAll(".row")) {
@@ -149,7 +160,7 @@ export function mount(host, ctx, opts = {}) {
       const level = co2Level(v, limits);
       el.classList.toggle("high", level === "high");
       el.querySelector(".v").textContent = value(v, 0);
-      el.querySelector("em").textContent = word(level);
+      el.querySelector("em").textContent = word(level, r);
       el.querySelector(".abar2 i").style.width = v == null ? "0%" : pct(pos(v));
       const [raised, high] = el.querySelectorAll(".abar2 u");
       raised.style.left = pct(pos(limits.raised));

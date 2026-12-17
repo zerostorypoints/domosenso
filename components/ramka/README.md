@@ -295,6 +295,14 @@ media screen.
 
 ## Air reading history with events
 
+NG Air shows a window's state beside CO₂ for a single-contact band.
+When Recorder confirms the opening and has a fresh baseline, the card shows
+the change since opening. With [Home Memory](https://github.com/zerostorypoints/domosenso-frame-ha/blob/main/docs/home-memory.md)
+enabled on the same Home Assistant, the card also shows the mean change
+after 15 minutes across at least three complete observations in 30 days.
+A rise counts just as a fall does. These are observed changes and cannot
+establish what caused them. Live readings work without the integration.
+
 Tap any Air tile to chart its reading alongside the available readings for that room. Tiles with
 an event overlay show a layers icon. Add `trend_events` to the Ramka inputs using the same
 format as [Pocket's reading pairs](../pocket/README.md#pair-a-reading-with-events). Match the

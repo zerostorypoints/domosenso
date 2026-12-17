@@ -20,6 +20,16 @@ import { hoursHigh, forHours } from "../widgets/air-rooms.js";
 const CSS = `
 .air { display: grid; grid-template-columns: minmax(0, 1fr) 296px; gap: var(--gap); height: 100%; min-height: 0; }
 .air-col { display: grid; grid-template-rows: 176px minmax(0, 1fr); gap: var(--gap); min-width: 0; min-height: 0; }
+.air-top { display: flex; gap: var(--gap); }
+.air-top .air-reads { flex: 1; min-width: 0; }
+.air-top .vent:not([hidden]) { display: flex; flex: 1.6; flex-direction: column; justify-content: center; gap: 6px;
+  min-width: 0; background: var(--card-bg); box-shadow: var(--shadow-card); border-radius: var(--r-grid);
+  padding: 12px 18px; font-size: var(--t-ctl); line-height: 1.35; color: var(--muted); overflow: auto; }
+.air-top .vent strong { font-size: var(--t-body); font-weight: 500; color: var(--text); }
+.air-top .vent strong::before { content: ""; display: inline-block; width: .55em; height: .55em; border-radius: 50%;
+  margin-right: .55em; background: var(--muted); vertical-align: .08em; }
+.air-top .vent[data-state="open"] strong::before { background: var(--tungsten); }
+.air-top .vent .change:not(:empty) { font-size: var(--t-body); color: var(--text); font-variant-numeric: tabular-nums; }
 .air-col > *, .air > * { min-width: 0; min-height: 0; }
 .stage:has(.air[data-orient="portrait"]) .tl { flex-direction: column; gap: 2px; }
 .stage:has(.air[data-orient="portrait"]) .tl > * { max-width: 100%; }
@@ -88,7 +98,7 @@ export function footnote(ctx, src, reading, data) {
   const limits = limitsFor(ctx, src, reading.kind);
   const parts = [ctx.t("ng.air.note_limits", { raised: value(limits.raised, reading.digits), high: withUnit(value(limits.high, reading.digits), reading.unit) })];
   const ev = data && data.reading === reading.entity ? lastOpening(data) : null;
-  if (ev && ev.before != null && ev.after != null && ev.after < ev.before) {
+  if (ev && ev.to < data.end && ev.before != null && ev.after != null && ev.after < ev.before) {
     parts.push(ctx.t("ng.air.note_event", { label: ev.label, time: formatDate(ctx.hass, new Date(ev.from), { hour: "2-digit", minute: "2-digit" }),
       reading: ctx.t(NAME_KEYS[reading.kind]), from: value(ev.before, reading.digits), to: withUnit(value(ev.after, reading.digits), reading.unit), minutes: ev.minutes }));
   }
@@ -110,7 +120,7 @@ export const AIR = {
     const root = document.createElement("div");
     root.className = "air";
     root.dataset.orient = ctx.size?.orientation ?? "landscape";
-    root.innerHTML = `<div class="air-col"><div class="air-reads"></div><div class="air-chart"></div></div><div class="air-rooms"></div>`;
+    root.innerHTML = `<div class="air-col"><div class="air-top"><div class="air-reads"></div></div><div class="air-chart"></div></div><div class="air-rooms"></div>`;
     host.append(style, root);
 
     const sel = ctx.airSelection ?? {};
@@ -152,7 +162,7 @@ export const AIR = {
       src, now, room: () => sel.room, rows: () => rowsFor(ctx),
       selection: () => sel,
       onSelect: (room, station) => { choose(room, station); redraw(); },
-      note,
+      note, data: () => data, detailHost: () => tiles().length === 1 ? $(".air-top") : null,
     });
 
     return {

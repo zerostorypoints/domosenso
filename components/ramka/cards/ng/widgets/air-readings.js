@@ -7,6 +7,7 @@
 // Not a card itself: the page's grid holds the tiles, each a card.
 import { attach, esc, value, onResize } from "./base.js";
 import { el, path, size } from "./chart.js";
+import { contact } from "./ventilation.js";
 import { hourly } from "./history.js";
 import { NAME_KEYS, tilesOf, entitiesOf } from "./air-data.js";
 
@@ -30,7 +31,14 @@ const CSS = `
 `;
 
 const WORDS = { good: "ng.ambient.air_good", raised: "ng.ambient.air_raised", high: "ng.air.high" };
-export const wordOf = (ctx, t) => (!t.level ? "" : t.kind === "co2" && t.level === "high" ? ctx.t("ng.ambient.air_high") : ctx.t(WORDS[t.level]));
+export function wordOf(ctx, t) {
+  if (!t.level) return "";
+  if (t.kind === "co2" && t.level === "high") {
+    const item = contact(ctx, ctx.config?.air?.trend_events, t);
+    if (!item || item.state === "closed") return ctx.t("ng.ambient.air_high");
+  }
+  return ctx.t(WORDS[t.level]);
+}
 export function nameOf(ctx, t, withRoom = true) {
   const name = ctx.t(NAME_KEYS[t.kind]);
   if (withRoom && t.named) return name + " · " + t.label;

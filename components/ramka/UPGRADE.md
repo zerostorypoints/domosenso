@@ -2,7 +2,7 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## 0.50.0 · NG dishwasher panorama
+## 0.50.0 · NG dishwasher panorama and window comparisons
 
 Refresh the dashboard after updating. Status and Controls show the monthly
 unload counts on the cycle screen. Statistics combines the leading
@@ -12,6 +12,12 @@ illustration and a message for each local person ID. See the dishwasher tile
 section of the README. Classic and Duty's recording rules are unchanged.
 To revert, remove the optional map, restore the previous Ramka version and
 refresh the dashboard. Duty keeps the history.
+
+NG Air reads an existing single-contact CO₂ trend band. Live readings
+continue to work without Frame. For a 30-day comparison, optionally
+enable Home Memory on the HA that owns the sensors and allow the wall
+user to read the pair. No new Ramka input is required. Rolling back
+the dashboard leaves observations on that HA.
 
 ## 0.49.0 · NG notices and compact Ambient screens
 

@@ -1075,6 +1075,13 @@
       "sub_raised": "{room}: CO₂ über {limit} ppm, unter der hohen Grenze",
       "sub_fine": "Jeder Raum unter seinen Grenzen",
       "note_limits": "Die Grenzen sind die der Ramka: erhöht ab {raised}, hoch ab {high}.",
+      "vent_open": "offen",
+      "vent_closed": "geschlossen",
+      "vent_gap": "nicht verfügbar",
+      "vent_now": "Fenster offen",
+      "vent_change": "CO₂ {delta} seit Öffnung",
+      "vent_learning": "Messungen nach 15 Min. · {count}/3",
+      "vent_mean": "Ø nach 15 Min. {delta} · {count} Öffnungen in 30 Tagen",
       "note_event": "{label} um {time} geöffnet: {reading} fiel in {minutes} Minuten von {from} auf {to}.",
       "note_score": "Luftqualität {score} von 100."
     },
