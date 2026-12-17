@@ -66,6 +66,10 @@
    "notices": [],
    "page": true
   },
+  "media-knob": {
+   "notices": [],
+   "page": false
+  },
   "media-screen": {
    "notices": [],
    "page": true
@@ -180,6 +184,12 @@
   }
  },
  "devices": [
+  {
+   "id": "anticater-vk01",
+   "match": [],
+   "name": "Anticater VK01 Bluetooth knob",
+   "page": false
+  },
   {
    "id": "cc1101",
    "match": [

@@ -1,0 +1,79 @@
+# Domosenso component manifest: a Bluetooth LE volume knob on a bermuda-presence BLE proxy, for the
+# home's active player (SPEC-097). The board bonds with the knob, keeps its own volume count and fires
+# esphome.media_knob events; the rendered package turns them into calls on the player and syncs the
+# player's volume and on/off back through the board's API action.
+id: media-knob
+version: 0.1.0
+summary: A Bluetooth LE volume knob on a BLE proxy - turn for the volume, press to play or pause, hold to switch the player on or off
+description_key: meta.description
+photo: null
+
+devices:
+  requires:
+    - kind: ble-proxy
+      recommend: [m5stack-atom-lite]
+      count: "1 per knob"
+      note: "a bermuda-presence proxy (components/bermuda-presence/esphome/ble-proxy.yaml); the knob's package goes into its device file"
+    - kind: media-knob
+      recommend: [anticater-vk01]
+      count: "1 per node"
+      note: "a BLE HID knob or remote that sends consumer-control Volume Increment / Decrement and one press usage (Play/Pause, Mute, Play or Pause)"
+
+host:
+  installs: [container, haos]
+  ha_min: "2026.9"
+
+integrations:
+  - {name: esphome, source: core, setup: "add the package and substitution knob_mac to the proxy's device file (README), flash it over the air and wake the knob; pairing is automatic. Allowing the device to perform Home Assistant actions is not needed"}
+
+# One knob per proxy; the knob's address goes into the proxy's device file as knob_mac (the firmware
+# reads only that; `mac` here must agree), the player is the one the knob drives (a player that
+# follows the active one, if the home has several). `connected` is the board's Knob connected entity,
+# by default the binary sensor whose id ends in <node_id>_knob_connected, with or without the area
+# prefix Home Assistant 2026 adds; the sync calls the board only while it is on.
+inputs:
+  knobs:
+    type: "list[{node: slug, mac: mac, player: entity_id, connected?: entity_id}]"
+    example: [{node: ble-proxy-living-room, mac: "AA:BB:CC:DD:EE:01", player: media_player.living_room}]
+
+assistant:
+  version: 1
+  definition: assistant.yaml
+  bindings: templates/assistant-bindings.yaml.j2
+
+artifacts:
+  templates:
+    - templates/assistant-bindings.yaml.j2
+    - templates/package.yaml.j2           # -> packages/media_knob.yaml, three automations per knob; no knobs, no file
+  esphome:
+    packages:                             # remote package, github://zerostorypoints/domosenso/components/media-knob/esphome/<file>@media-knob/<version>
+      - {file: esphome/media-knob.yaml, project: domosenso.bermuda-presence}
+    instance: examples/demo-home/esphome/ble-proxy-<room>.yaml
+  ha_packages: []
+
+# On each board, ESPHome's entities, ids built by HA from the slug of the board's friendly_name
+# (<node> below; the node itself only when the two slug alike); the event and the action are the
+# contract between the board and the rendered package.
+provides:
+  entities:
+    - {id: "binary_sensor.<node>_knob_connected", stability: stable, from: esphome, note: "on while the knob is connected; off while it sleeps, which is normal"}
+    - {id: "number.<node>_knob_volume_step", stability: stable, from: esphome, note: "percent per detent, 1-10, default 1"}
+    - {id: "number.<node>_knob_long_press", stability: stable, from: esphome, note: "milliseconds a press must last to switch the player on or off, 400-2000, default 800"}
+    - {id: "sensor.<node>_knob_link_interval", stability: additive-only, from: esphome, note: "diagnostic: the Bluetooth link's connection interval in ms while the knob is connected (a report waits up to one interval)"}
+    - {id: "number.<node>_knob_send_interval", stability: additive-only, from: esphome, note: "the shortest gap between two volume sends while turning, 50-500 ms, default 100"}
+    - {id: "button.<node>_forget_knob", stability: stable, from: esphome, note: "drops the bond; wake the knob to pair again"}
+    - {id: "automation.media_knob_<node_id>_volume", unique_id: "media_knob_<node_id>_volume", stability: stable, note: "one per knob, the knob's volume events on the player (restart: the latest level wins); <node_id> is the node with - as _"}
+    - {id: "automation.media_knob_<node_id>", unique_id: "media_knob_<node_id>", stability: stable, note: "one per knob, its presses (play_pause, power) on the player (queued)"}
+    - {id: "automation.media_knob_<node_id>_sync", unique_id: "media_knob_<node_id>_sync", stability: stable, note: "one per knob, the player's volume and on/off back to the board (restart); a player change only while the knob is connected, after a start once it is (up to 5 min), hello always"}
+  events:
+    - {id: esphome.media_knob, stability: additive-only, from: esphome, note: "{node, action, level?}: action volume (level 0.00-1.00 as text), play_pause, power or hello (the board wants a sync: the knob connected, or 3 s after an API client connected); new actions may come"}
+  actions:
+    - {id: "esphome.<node_id>_media_knob_sync", stability: stable, from: esphome, note: "volume: float 0-1 (nan when the player has none: the board keeps its count), on: bool; the board ignores the volume for 1.5 s after its own last turn"}
+
+consumes: []
+
+tested:
+  ha: ["2026.12.2"]                       # check_config of the demo home's render, the fresh home tools/ha-check.sh builds
+  esphome: ["2026.9.1"]                   # config and compile of the demo proxy's device file with the package
+  homes: 0
+local_only: true

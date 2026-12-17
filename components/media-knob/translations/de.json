@@ -1,0 +1,28 @@
+{
+  "meta": {
+    "description": "Steuert den Player des Zuhauses mit einem Bluetooth-LE-Lautstärkeknopf, über einen der ESPHome-BLE-Proxys des Zuhauses. Drehen ändert die Lautstärke sofort, kurzes Drücken spielt oder pausiert, langes Drücken schaltet den Player ein oder aus. Das Board koppelt sich selbst mit dem Knopf und hält ihn mit der Lautstärke des Players im Gleichschritt. Dafür ist ein ESP32-Board (etwa ein M5Stack Atom Lite) mit dem BLE-Proxy von bermuda-presence in der Nähe des Knopfs nötig.",
+    "entities": {
+      "knob_connected": "Knopf verbunden: an, solange der Knopf mit dem Board verbunden ist; aus, während er schläft, was normal ist.",
+      "knob_volume_step": "Lautstärkeschritt des Knopfs: die Änderung der Lautstärke pro Rastung, 1 bis 10 %.",
+      "knob_long_press": "Langer Druck des Knopfs: wie lange ein Druck dauern muss, um den Player ein- oder auszuschalten, 400 bis 2000 ms.",
+      "knob_send_interval": "Sendeabstand des Knopfs: der kürzeste Abstand zwischen zwei Lautstärkeänderungen beim Drehen, 50 bis 500 ms.",
+      "knob_link_interval": "Verbindungsintervall des Knopfs: das Intervall der Bluetooth-Verbindung, solange der Knopf verbunden ist; ein Dreh wartet bis zu einem Intervall.",
+      "forget_knob": "Knopf vergessen: löst die Kopplung; danach den Knopf wecken, um ihn neu zu koppeln."
+    },
+    "assistant": {
+      "explain": {
+        "title": "Über den Medienknopf",
+        "description": "Der Medienknopf macht aus einem Bluetooth-Knopf die Lautstärke-, Wiedergabe- und Ein/Aus-Steuerung eines Players; die installierten Metadaten zeigen weder die Lautstärke des Players noch, ob der Knopf verbunden ist.",
+        "examples": [
+          "Was macht der Medienknopf?"
+        ]
+      }
+    },
+    "devices": {
+      "anticater-vk01": {
+        "description": "Ein Bluetooth-LE-Drehknopf, der Lautstärke- und Wiedergabebefehle sendet, wie eine kleine Fernbedienung.",
+        "does": "Mit einer BLE-Proxy-Platine gekoppelt, stellt er die Lautstärke des Players im Haus, startet oder pausiert mit einem Druck und schaltet den Player mit langem Druck ein oder aus."
+      }
+    }
+  }
+}

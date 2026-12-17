@@ -31,18 +31,41 @@ ROOT_ID=$(printf %s "$SRC" | { shasum -a 256 2>/dev/null || sha256sum; } | cut -
 WORK=${TMPDIR:-/tmp}/domosenso-esphome-check/$ROOT_ID/$COMP
 rm -rf "$WORK"; mkdir -p "$WORK/remote" "$WORK/home"
 
-# 1. A git "catalog" with the component at its tag.
+# 1. A git "catalog" with the component at its tag. A device file that also loads another
+# component's package (media-knob's beside bermuda-presence's proxy) gets that component from the
+# working tree too, and each of its tags points at the same commit. The checked component gets only
+# its manifest's tag: a demo file pinned to an older one still fails.
 mkdir -p "$WORK/remote/components"
-cp -R "$CDIR" "$WORK/remote/components/"
-# A package that loads its own external_components from github (audio-sensor) points at this local
-# repo too, so the tag need not be published yet. The rewrite is of the checked copy only.
-for y in "$WORK"/remote/components/"$COMP"/esphome/*.yaml; do
-  sed -i.bak "s#url: https://github.com/zerostorypoints/domosenso\$#url: file://$WORK/remote#" "$y" && rm -f "$y.bak"
+OTHERS=()
+USERS=()
+while read -r f; do
+  [ -n "$f" ] && USERS+=("$f")
+done < <(grep -l "github://zerostorypoints/domosenso/components/$COMP/" "$INSTANCE"/*.yaml /dev/null || true)
+# No device file uses the component: no other packages (a grep with no file would read stdin).
+if [ ${#USERS[@]} -gt 0 ]; then
+  while read -r spec; do
+    [ -n "$spec" ] && OTHERS+=("$spec")
+  done < <(grep -ho "github://zerostorypoints/domosenso/components/[^/]*/[^@ ]*@[^ ]*" "${USERS[@]}" |
+           sed -E 's#^github://zerostorypoints/domosenso/components/([^/]+)/[^@]*@(.*)$#\1 \2#' | sort -u)
+fi
+COMPS=("$COMP"); TAGS=("$TAG")
+for spec in ${OTHERS[@]+"${OTHERS[@]}"}; do
+  c=${spec%% *}; t=${spec#* }
+  [ "$c" = "$COMP" ] && continue
+  COMPS+=("$c"); TAGS+=("$t")
+done
+for c in $(printf '%s\n' "${COMPS[@]}" | sort -u); do
+  cp -R "$SRC/components/$c" "$WORK/remote/components/"
+  # A package that loads its own external_components from github (audio-sensor) points at this local
+  # repo too, so the tag need not be published yet. The rewrite is of the checked copy only.
+  for y in "$WORK"/remote/components/"$c"/esphome/*.yaml; do
+    sed -i.bak "s#url: https://github.com/zerostorypoints/domosenso\$#url: file://$WORK/remote#" "$y" && rm -f "$y.bak"
+  done
 done
 git -C "$WORK/remote" init -q
 git -C "$WORK/remote" add -A
 git -C "$WORK/remote" -c user.name=check -c user.email=check@localhost commit -qm "$TAG"
-git -C "$WORK/remote" tag "$TAG"
+for t in $(printf '%s\n' "${TAGS[@]}" | sort -u); do git -C "$WORK/remote" tag "$t"; done
 
 # 2. The home: device files with the github:// shorthand rewritten to the long form on file://.
 # Only the device files that use one of this component's packages.
