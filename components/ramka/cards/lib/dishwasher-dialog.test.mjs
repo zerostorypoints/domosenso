@@ -402,7 +402,7 @@ test("NG rewards only the verified cycle, separates pending credit and never wri
   assert.equal(writes.length, 1);
 });
 
-test("NG empty and undo are quiet and a missing read never produces a reward", async t => {
+test("NG empty and undo are quiet and preserve the monthly tally", async t => {
   const { panorama } = await import("../ng/widgets/dishwasher.js");
   const { root, writes } = await duty(t, { panorama, rewards });
   root.querySelector("[data-action=mark_empty]").click();

@@ -24,7 +24,7 @@ const css = `
   .reward-title { font-size:clamp(1.45rem,4vw,3rem); letter-spacing:-.04em; line-height:1.15;
     padding:clamp(12px,2vh,24px) 12px 0; text-wrap:balance; overflow-wrap:anywhere; }
   .subtitle { font-size:clamp(.93rem,2vw,1.45rem); margin:5px 10px; }
-  .reward canvas { width:100%; height:clamp(112px,calc(37dvh - 90px),240px); display:block; }
+  .reward canvas { mask-image:linear-gradient(transparent, black 12%); width:100%; height:clamp(112px,calc(37dvh - 90px),240px); display:block; }
   .reward:not(.illustrated) { padding-bottom:14px; }
   .board { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,max(21%,135px)),1fr)); gap:clamp(6px,1.6vw,18px); }
   .board .person { position:relative; min-width:0; overflow-wrap:anywhere; display:flex; gap:3px; padding:10px 5px;
@@ -34,7 +34,7 @@ const css = `
   .board .person.duty-result { background:color-mix(in srgb,var(--accent) 10%,var(--surface)); border-color:var(--accent); }
   .board .duty-result::after { content:"✓"; position:absolute; top:6px; right:10px; color:var(--accent); }
   .board .person .count { font-size:1.55em; font-weight:620; line-height:1.1; }
-  .board .pending { font-size:.7em; color:var(--accent); }
+  .board .pending { font-size:.7em; color:color-mix(in srgb,var(--accent) 48%,var(--text)); }
   .actions .replay { color:var(--text); }
   .actions button { padding-inline:12px; }
   .actions .quiet { color:var(--muted); }
@@ -76,7 +76,7 @@ export function panorama({ dialog, theme, config, label, element, button }) {
     const paint = artwork(canvas, scene);
     let frame;
     const replay = button(label("replay"), () => {
-      if (motion.matches) return;
+      if (motion.matches || !receipt || !canvas.isConnected) return;
       receipt.start = performance.now();
       draw();
     }, "replay");
@@ -89,7 +89,7 @@ export function panorama({ dialog, theme, config, label, element, button }) {
       paint(progress);
       if (progress < 1) frame = window.requestAnimationFrame(draw);
     }
-    const observer = new ResizeObserver(draw);
+    const observer = new ResizeObserver(() => { if (canvas.isConnected) draw(); });
     observer.observe(canvas);
     motion.addEventListener("change", draw);
     draw();
@@ -106,7 +106,7 @@ export function panorama({ dialog, theme, config, label, element, button }) {
     const isEmpty = cycle.status === "empty";
     if (!ids.includes(receipt?.id)) receipt = null;
     const id = receipt?.id;
-    const reward = config.rewards?.[id];
+    const message = id && config.rewards?.[id]?.message;
     const actions = element("div", null, "actions");
     const status = element("div", null, "receipt");
     const heading = element("span");
@@ -120,17 +120,19 @@ export function panorama({ dialog, theme, config, label, element, button }) {
       title = label("empty_cycle");
       subtitle = label("unchanged");
     } else if (id) {
-      title = typeof reward?.message === "string" && reward.message.trim() ? reward.message : label("thanks");
-      subtitle = [nameOf(id), recorded ? label("plus_one") : label("pending"),
-        label("monthly") + " · " + (scores.get(id) ?? "—")].join(" · ");
+      const personal = typeof message === "string" && message.trim();
+      title = personal || label("thanks");
+      subtitle = [!personal && nameOf(id), recorded ? label("plus_one") : label("pending"),
+        label("monthly") + " · " + (scores.get(id) ?? "—")].filter(Boolean).join(" · ");
     } else if (ids.length) {
       title = label("done_by");
       subtitle = ids.map(nameOf).join(" · ");
     }
     stage.append(element("h3", title, "reward-title"), element("p", subtitle, "subtitle"));
     const legend = element("div", null, "legend");
-    legend.append(element("strong", label(choosing ? "choose" : canJoin ? "join" :
-      ids.length > 1 ? "shared" : isEmpty ? "unchanged" : "done_by")), element("span", label("monthly_unloads")));
+    const prompt = choosing ? "choose" : canJoin ? "join" : ids.length > 1 ? "shared" : "done_by";
+    if (!isEmpty) legend.append(element("strong", label(prompt)));
+    legend.append(element("span", label("monthly_unloads")));
     const board = element("div", null, "board" + (choosing || canJoin ? " choices" : ""));
     const players = [...eligible];
     // Keep the recorded name visible even if the person has since left Duty.
@@ -160,7 +162,7 @@ export function panorama({ dialog, theme, config, label, element, button }) {
     if (recorded) details.append(element("p", label("recorded") + " · " + recorded, "muted"));
     actions.prepend(details);
     if (empty || undo) actions.append(empty || undo);
-    if (choosing || receipt) illustrate(stage, actions, choosing ? "plates" : reward?.scene, Boolean(receipt));
+    if (choosing || receipt) illustrate(stage, actions, choosing ? "plates" : config.rewards?.[id]?.scene, Boolean(receipt));
     panel.classList.add("panorama");
     panel.append(status, stage, legend, board, actions);
   }

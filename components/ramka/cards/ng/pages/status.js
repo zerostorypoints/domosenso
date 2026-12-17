@@ -13,8 +13,8 @@
 //     explain a peak, the other power readings to switch to, and the energy and cost of the range
 //     (lib/energy-cost.js) where the reading has a meter in Energy;
 //   - the dishwasher: time left, ready at, progress, started, phase, draw, this run's energy and
-//     cost, water, rinse aid; one button opens the shared Duty dialog with NG presentation with
-//     its Duty claim, history calendar and monthly podium, with the cycles read as the classic card reads them;
+//     cost, water, rinse aid; one button opens the NG panorama, history and monthly podium.
+//     Classic and NG share the same Duty reads and actions;
 //   - the printer: progress, stage, layer, time left and the job; its day-grouped print history
 //     (cancelled jobs included) opens the classic dialog (lib/printer.js).
 // Opening the page or a sheet switches nothing. Registered only with something to show.
