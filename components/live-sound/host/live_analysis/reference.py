@@ -25,6 +25,7 @@ SILENT_AFTER_S = 10.0        # under -60 dBFS (or no data) this long with the pl
 LEVEL_FRESH_S = 3.0          # a level older than this is no level
 DIED_WITHIN_S = 2.0          # a capture that ends this soon after its start ...
 RETRY_AFTER_S = 10.0         # ... is tried again only after this
+GUARD_S = 0.002              # how often the guard reads the playback's state (a /proc read)
 PIPE_BYTES = 1 << 20         # Linux F_SETPIPE_SZ: room for about 2.7 s at 96 kHz S32 stereo
 F_SETPIPE_SZ = 1031
 log = logging.getLogger("live_analysis.reference")
@@ -122,7 +123,7 @@ class _Arecord:
 
 class Reference:
     def __init__(self, device: "str | None", wall=time.time, proc_root: Path = Path("/proc/asound"),
-                 spawn=_Arecord, capture: "dict | None" = None) -> None:
+                 spawn=_Arecord, capture: "dict | None" = None, guard_s: "float | None" = GUARD_S) -> None:
         self.device = device or None
         self.wall = wall
         self.proc_root = Path(proc_root)
@@ -144,6 +145,7 @@ class Reference:
         self._opened_at: "float | None" = None
         self._data_at: "float | None" = None      # when bytes last arrived
         self._retry_at = float("-inf")
+        self.guard_s = guard_s
         self.state = "off" if self.device is None else "idle"
 
     @property
@@ -160,7 +162,8 @@ class Reference:
         want = (playback_params(self.proc_root, self.card, self.play_pcm, self.sub) if self.loopback
                 else self.capture)
         if self.proc is not None and getattr(self.proc, "ended", False):
-            if self._opened_at is not None and now - self._opened_at < DIED_WITHIN_S:
+            if (not getattr(self.proc, "released", False) and self._opened_at is not None
+                    and now - self._opened_at < DIED_WITHIN_S):
                 log.warning("reference: the capture on %s ended at once; again in %.0f s", self.device, RETRY_AFTER_S)
                 self._retry_at = now + RETRY_AFTER_S
             self._close()
@@ -174,6 +177,9 @@ class Reference:
                 self._retry_at = now + RETRY_AFTER_S
             else:
                 self.params, self._opened_at, self._data_at = want, now, None
+                if self.loopback and self.guard_s:
+                    threading.Thread(target=self._guard, args=(self.proc,), name="reference-guard",
+                                     daemon=True).start()
                 if self.chroma is None or self.chroma.rate != want["rate"]:
                     self.chroma = PcmChroma(want["rate"])
                 self._rest = b""
@@ -200,6 +206,27 @@ class Reference:
         return self.chroma.level_dbfs()
 
     # -- internals -----------------------------------------------------------------------------
+    def _guard(self, proc) -> None:
+        """Close the capture the moment the playback leaves RUNNING. Roon tears a stream down and
+        sets up the next one (another rate or bit depth) within milliseconds; a capture still open
+        then holds the loopback to the old format, the setup fails and Roon drops the zone (seen
+        2026-12-17). The analysis' own poll (4 per second) is far too slow for that."""
+        idx = card_index(self.proc_root, self.card)
+        status = self.proc_root / f"card{idx}" / f"pcm{self.play_pcm}p" / f"sub{self.sub}" / "status"
+        while self.proc is proc and not getattr(proc, "closed", False) and not getattr(proc, "ended", False):
+            try:
+                running = "RUNNING" in status.read_text().split("\n", 1)[0]
+            except OSError:
+                running = False
+            if not running:
+                proc.released = True
+                try:
+                    proc.close()
+                except Exception:  # noqa: BLE001 - the poll closes it again
+                    pass
+                return
+            time.sleep(self.guard_s)
+
     def _close(self) -> None:
         try:
             self.proc.close()

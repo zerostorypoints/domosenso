@@ -75,9 +75,9 @@ def run(ref, clock, spawner, seconds):
         ref.poll(clock.t)
 
 
-def make(tmp_path, **kw):
+def make(tmp_path, guard_s=None, **kw):
     clock, spawner = Clock(), Spawner(**kw)
-    ref = Reference("hw:Loopback,1,0", wall=clock, proc_root=tmp_path, spawn=spawner)
+    ref = Reference("hw:Loopback,1,0", wall=clock, proc_root=tmp_path, spawn=spawner, guard_s=guard_s)
     return ref, clock, spawner
 
 
@@ -221,3 +221,22 @@ def test_arecord_pipe_is_drained_while_nobody_polls(tmp_path):
     a.close()
     sent, drop = map(int, out.read_text().split())
     assert drop == 0 and len(got) == sent and sent > 500_000
+
+
+def test_the_capture_lets_go_within_milliseconds_when_the_player_stops(tmp_path):
+    """Roon tears a stream down and sets the next one up (another rate or depth) in the same few ms;
+    a capture still open then holds the loopback to the old format and Roon drops the zone
+    (seen 2026-12-17: snd_pcm_hw_params_set_rate -22). A guard thread lets go at once."""
+    import time as _t
+    proc_tree(tmp_path, "RUNNING", rate=48000)
+    ref, clock, spawner = make(tmp_path, guard_s=0.002)
+    run(ref, clock, spawner, 2)
+    assert spawner.made and not spawner.made[0].closed
+    proc_tree(tmp_path, "closed")
+    deadline = _t.monotonic() + 0.2
+    while not spawner.made[0].closed and _t.monotonic() < deadline:
+        _t.sleep(0.001)
+    assert spawner.made[0].closed                    # without a poll of the analysis
+    proc_tree(tmp_path, "RUNNING", rate=44100, fmt="S16_LE")
+    run(ref, clock, spawner, 1)                      # let go is not "died": no 10 s wait
+    assert spawner.made[-1].params == {"format": "S16_LE", "rate": 44100, "channels": 2}
