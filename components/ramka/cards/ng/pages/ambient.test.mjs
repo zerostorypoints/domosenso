@@ -727,3 +727,37 @@ test("a one-photo break still handles load and error after a horizontal swipe", 
     app.remove();
   }
 });
+
+for (const mode of ["separate", "interleaved"]) {
+  test(`${mode}: one tap on the Ambient photo or clock goes home without opening Photos`, async t => {
+    registerPage("ambient-photos", (await import("./ambient-photos.js")).AMBIENT_PHOTOS);
+    stubPage("ambient-climate");
+    stubPage("photos");
+    const photos = { ...CONFIG.photo, albums:"sensor.albums", index:`/local/${mode}/index.json` };
+    const cfg = { ...CONFIG, photos, helpers:{ ...helpers, photo_mode:"input_select.photos" } };
+    t.mock.method(globalThis, "fetch", async () => ({ ok:true, json:async () => ({
+      photos:[{folder:"Trip", path:"Trip/1.jpg"}],
+    }) }));
+    for (const target of [".aph .pf-fg", ".aph-cap", ".top .time"]) {
+      const h = hassOf({ rotate:"on", rotation:"overview,photos,climate", over:{
+        "input_select.photos":st(mode), "sensor.albums":st(1, {chosen:["Trip"]}),
+        "input_text.r_page":st("photos"),
+      } });
+      const app = appOf(h, cfg);
+      await new Promise(resolve => setImmediate(resolve));
+      const tile = $(app, '[data-widget="photo"]');
+      const src = tile.shadowRoot.querySelector("img").src;
+      tile.click();
+      assert.equal($(app, ".amb dialog[open] img").src, src);
+      $(app, "[data-close-photo]").click();
+      assert.equal($(app, ".amb dialog"), null);
+      assert.deepEqual(writes(h), []);
+      app._onSwipe("up");
+      assert.equal(amb(app).dataset.step, "photos");
+      $(app, target).click();
+      assert.equal($(app, ".amb dialog"), null);
+      assert.deepEqual(writes(h), [["input_select.r_ui","dashboard"], ["input_text.r_page","home"]]);
+      app.remove();
+    }
+  });
+}

@@ -696,7 +696,7 @@ test("without a hub the header's markup is today's", () => {
   }
 });
 
-test("the bell shows in the Dashboard header only with quiet or hidden notices and no pill; never in Ambient", async () => {
+test("the Dashboard bell opens the centre even with a pill or no notices, never in Ambient", async () => {
   const quiet = await hubApp(NOT_ACTIVE);
   assert.equal($(quiet.app, ".attn"), null);
   const bell = $(quiet.app, ".top [data-centre]");
@@ -707,13 +707,15 @@ test("the bell shows in the Dashboard header only with quiet or hidden notices a
   assert.ok($(quiet.app, '.sheet [data-part="hidden"]'));
   quiet.app.remove();
   const withPill = await hubApp(NOTICES);
-  assert.equal($(withPill.app, ".top [data-centre]"), null, "not beside a pill");
+  click($(withPill.app, ".top [data-centre]"));
+  assert.equal($(withPill.app, ".sheet").dataset.sheet, "attn");
   withPill.app.remove();
   const ambient = await hubApp(NOT_ACTIVE, { ui: "ambient" });
   assert.equal($(ambient.app, ".top [data-centre]"), null, "never in Ambient");
   ambient.app.remove();
   const none = await hubApp([]);
-  assert.equal($(none.app, ".top [data-centre]"), null, "nothing to open");
+  click($(none.app, ".top [data-centre]"));
+  assert.match($(none.app, ".sheet").textContent, /Nothing needs attention/);
   none.app.remove();
   assert.equal($(appOf(hassOf({ ui: "dashboard" }), HUB_CONFIG), ".top [data-centre]"), null, "legacy mode");
 });

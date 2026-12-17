@@ -54,6 +54,17 @@ ${tileCss("asa")}
 .asa-tile[data-level="raised"] .t .v { color: var(--raised); }
 .asa-tile[data-level="high"] .t .v { color: var(--alert); }
 .asa-tile .h { display: none; }
+/* A station without a friendly name can fall back to a long entity ID.
+   Fit the label to its tile before wrapping, preserving the normal size for short names. */
+.asa-room .n {
+  font-size: clamp(var(--t-scr-min), calc((100cqw - 2 * var(--pad) - 8px) / var(--name-fit)), var(--t-scr-name));
+  white-space: normal; overflow-wrap: anywhere;
+}
+@container tile (max-width: 290px) {
+  .asa-tile .hd { flex: none; }
+  .asa-tile .n { white-space: normal; overflow-wrap: anywhere; font-size: clamp(16px, 8cqw, var(--t-scr-name)); }
+  .asa-tile .asa-in { --pad: 12px; }
+}
 /* Keep the producer legible with a longer localized score name. */
 .asa-read[data-kind="score"] .n { font-size: clamp(14px, 6.4cqw, var(--t-scr-name)); }
 
@@ -107,7 +118,7 @@ export function fitOf(text, unit) {
 }
 
 const tileHtml = (cls, kind, name, unit, span) => `<div class="asa-tile ${cls}" data-kind="${esc(kind)}"${span > 1 ? ` style="grid-column: span ${span}"` : ""}><i class="glow"></i>
-  <div class="asa-in"><div class="hd"><span class="n">${esc(name)}</span><span class="h"></span></div>
+  <div class="asa-in"><div class="hd"><span class="n" style="--name-fit:${fitOf(name)}">${esc(name)}</span><span class="h"></span></div>
   <div class="t"><span class="v"></span><span class="u">${esc(unit ?? "")}</span></div>${bandHtml()}</div></div>`;
 
 // The readings under the rooms: one room (or none): its own; several: each room's, the worst kept

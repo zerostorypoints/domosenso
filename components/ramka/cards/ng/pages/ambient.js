@@ -286,13 +286,14 @@ export const AMBIENT = {
       popup = null;
       pass.hold("picture", false);
     }
-    function enlarge() {
-      const pic = local ?? preview;
-      if (!pic || popup) return;
+    function enlarge(thumbnail) {
+      // A shared thumbnail can show a better-fitting neighbour of the current HA image.
+      const url = thumbnail.shadowRoot?.querySelector("img")?.src;
+      if (!url || popup) return;
       pass.hold("picture", true);
       popup = document.createElement("dialog");
       popup.innerHTML = '<img alt=""><button data-close-photo></button><button data-go="photos"></button>';
-      popup.querySelector("img").src = pic.url;
+      popup.querySelector("img").src = url;
       popup.querySelector("[data-close-photo]").textContent = ctx.t("ng.shell.close");
       popup.querySelector("[data-go]").textContent = ctx.t("ng.rail.photos");
       popup.addEventListener("cancel", closePicture);
@@ -378,11 +379,12 @@ export const AMBIENT = {
       const { key, view } = pass.snapshot();
       const stop = stops.find(s => s.key === key);
       const id = music ? TAKEOVER : stop?.page ?? "overview";
-      const old = local ?? preview;
+      const oldPreview = preview;
       local = interleaved && id === "photos" ? batch.picture(key,view) : null;
       batch.prepare(local ? key : null, view);
       preview = interleaved && id === "overview" ? batch.picture("overview",0) : null;
-      if (popup && old?.entry !== (local ?? preview)?.entry) closePicture();
+      if (popup && (id !== "overview" || oldPreview?.entry !== preview?.entry ||
+          (!preview && !c.state(c.config.photo.image).available))) closePicture();
       shown.progress = local ? { n:stop.dwellsMs.length, at:view } : null;
       const screens = next === "empty" ? null : overviewScreens(c);
       if (interleaved && !preview) screens?.delete("photos");

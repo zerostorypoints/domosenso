@@ -24,9 +24,9 @@ test("nested selection never widens, original folder decides membership", () => 
 });
 test("albums have equal chances and skip the previous album", () => {
   const draw = (r,prev) => drawAlbum(entries,{all:true,chosen:[]},prev,2,()=>r);
-  assert.equal(draw(.49).album,"Trip");
+  assert.equal(draw(.32).album,"Trip/Sea");
   assert.equal(draw(.50).album,"Trips");
-  assert.equal(draw(.50,"Trips").album,"Trip");
+  assert.equal(draw(.50,"Trips").album,"Trip/Sea/Blue");
 });
 test("only paths under the configured local index", () => {
   const idx = "/local/album/index.json";
@@ -35,4 +35,21 @@ test("only paths under the configured local index", () => {
   }
   assert.equal(localPath("//remote/index.json","ok.jpg"),null);
   assert.equal(localPath(idx,"Album A/b #2.jpg"),"/local/album/Album%20A/b%20%232.jpg");
+});
+
+test("all albums uses a single photo folder across breaks, rotating past its siblings", () => {
+  const photos = (folder, count) => Array.from({length: count}, (_, i) => ({folder, path: folder + "/" + i + ".jpg"}));
+  const tree = [...photos("2030/Sea", 5), ...photos("2030/Hills", 4), ...photos("Flat", 1)];
+  const draw = previous => drawAlbum(tree, {all:true,chosen:[]}, previous, 2, () => 0);
+  const first = draw(null), next = draw(first.album);
+  assert.deepEqual([first.album,next.album], ["2030/Sea","2030/Hills"]);
+  assert.deepEqual(first.groups.map(g => g.length), [2,3]);
+  assert.deepEqual(next.groups.map(g => g.length), [2,2]);
+  for (const d of [first,next]) {
+    const batch = d.groups.flat();
+    assert.ok(batch.every(e => e.folder === d.album));
+    assert.equal(new Set(batch.map(e => e.path)).size, batch.length);
+  }
+  assert.equal(drawAlbum([], {all:true,chosen:[]}, null, 2), null);
+  assert.deepEqual(drawAlbum(tree.slice(-1), {all:true,chosen:[]}, null, 2).groups, [tree.slice(-1)]);
 });

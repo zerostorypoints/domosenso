@@ -29,6 +29,11 @@ const CSS = `
 svg.spark { position: absolute; left: 0; right: 0; bottom: 8px; width: 100%; height: calc(var(--spark) - 8px); overflow: visible; }
 svg.spark .ln { stroke-width: 2.5px; }
 svg.spark circle { r: 6px; stroke: var(--card-tone); stroke-width: 3px; }
+@container card (max-width: 660px) {
+  .ct { gap: 8px; }
+  .ct b, .ct span[data-note] { font-size: min(var(--t-title-far), 4cqw); }
+  .ct span[data-range] { flex: none; font-size: min(var(--t-note-far), 3.5cqw); }
+}
 /* A short card: the value first, no sparkline. */
 @container card (max-height: 170px) { svg.spark { display: none; } .score b { --spark: 0px; } }
 `;
