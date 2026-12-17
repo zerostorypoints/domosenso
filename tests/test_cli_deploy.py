@@ -1378,8 +1378,9 @@ def test_cli_deployment_assessment(tmp_path, fakes, capsys):
     (["other.yaml"], "SYSTEM"),
 ])
 def test_deployment_assessment(changes, expected):
+    files = {path: {"layer": "managed"} for path in changes}
     plan = deploy.Plan([], changes, [], [], [], [], deploy.needs_restart(changes), "digest",
-                       record={path: {"layer": "managed"} for path in changes})
+                       record=files, recorded=files)
     assert deployment.assess(plan, [])["class"] == expected
 
 
@@ -1455,4 +1456,29 @@ def test_malformed_previous_ownership_requires_review():
     old = deploy.parse_record(b'{"files":{"www/a.js":null}}')
     plan = deploy.Plan([], ["www/a.js"], [], [], [], [], False, "digest",
                        record=current, recorded=old["files"])
+    assert deployment.assess(plan, [])["class"] == "SYSTEM"
+
+
+def test_planner_distinguishes_managed_addition_from_untracked_replacement(tmp_path):
+    home = Home(tmp_path)
+    path = "www/example.js"
+    home.managed(path, "export default 1")
+    target = FakeTarget(home.target_dir, check_output=CLEAN)
+    run_apply(home, target, Resources([]).ha(), plan_for(home, target))
+    previous = record(home.target_dir)
+    del previous["files"][path]
+    on_target(target, deploy.RECORD, json.dumps(previous))
+    on_target(target, path, "export default 0")
+    replacement = plan_for(home, target)
+    assert replacement.change == [path] and not replacement.orphan
+    assert deployment.assess(replacement, []) == {"class": "SYSTEM", "reasons": ["unverified_file"]}
+    (home.target_dir / path).unlink()
+    addition = plan_for(home, target)
+    assert addition.add == [path]
+    assert deployment.assess(addition, []) == {"class": "UI", "reasons": ["frontend_file"]}
+
+
+def test_new_resource_cannot_adopt_untracked_existing_asset_as_ui():
+    plan = deploy.Plan([], [], [], [], ["www/a.js"], [Action("create", "/local/a.js")],
+                       False, "digest", record={"www/a.js": {"layer": "managed"}})
     assert deployment.assess(plan, [])["class"] == "SYSTEM"

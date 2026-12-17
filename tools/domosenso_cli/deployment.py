@@ -27,9 +27,16 @@ def _managed(files: dict, path: str | None) -> bool:
     return isinstance(entry, dict) and entry.get("layer") == "managed"
 
 
-def _verified(action: Action, plan: Plan) -> bool:
+def _owned(plan: Plan, additions: set[str], path: str | None) -> bool:
+    # Only an absent target file can lack previous ownership evidence.
+    return _managed(plan.record, path) and (
+        (path in additions and path not in plan.recorded) or _managed(plan.recorded, path)
+    )
+
+
+def _verified(action: Action, plan: Plan, additions: set[str]) -> bool:
     path = _local_file(action.url)
-    if not _managed(plan.record, path) or action.type not in ("module", "js", "css"):
+    if not _owned(plan, additions, path) or action.type not in ("module", "js", "css"):
         return False
     if action.kind == "create":
         return True
@@ -40,6 +47,7 @@ def _verified(action: Action, plan: Plan) -> bool:
 def assess(plan: Plan, remove_orphans: list[str]) -> dict:
     """Report all relevant reasons, including lower-risk work in a mixed plan."""
     system, config, ui = set(), set(), set()
+    additions = set(plan.add)
     paths = plan.add + plan.change
     if plan.restart != needs_restart(paths + plan.remove):
         system.add("restart_mismatch")
@@ -59,7 +67,7 @@ def assess(plan: Plan, remove_orphans: list[str]) -> dict:
             config.add("configuration_file")
         elif (path.startswith("www/") and path.endswith(STATIC)
               or path.startswith("dashboards/") and path.endswith(".yaml")):
-            if _managed(plan.record, path) and (path not in plan.recorded or _managed(plan.recorded, path)):
+            if _owned(plan, additions, path):
                 ui.add("frontend_file")
             else:
                 system.add("unverified_file")
@@ -70,7 +78,7 @@ def assess(plan: Plan, remove_orphans: list[str]) -> dict:
         if action.kind == "unwanted":
             if plan.prune:
                 system.add("resource_removal")
-        elif _verified(action, plan):
+        elif _verified(action, plan, additions):
             ui.add("frontend_resource")
         else:
             system.add("unverified_resource")
