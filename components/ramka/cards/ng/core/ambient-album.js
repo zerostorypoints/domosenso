@@ -41,7 +41,7 @@ export function drawAlbum(entries, selection, previous, slots, random = Math.ran
   for (const entry of entries) {
     const { path, folder } = entry ?? {};
     if (seen.has(path) || !safePath(path) || !safePath(folder)) continue;
-    const album = selection.all === true ? folder.split("/")[0]
+    const album = selection.all === true ? folder
       : selected.find(s => folder === s || folder.startsWith(s + "/"));
     if (!album) continue;
     seen.add(path);

@@ -91,9 +91,11 @@ test("a condition offers Later and Dismiss; a tap calls respond with snooze / di
   assert.ok(lineOf(host, CO2).querySelector("[data-respond]").disabled, "not released by another notice's change");
   lineOf(host, CO2).querySelector('[data-respond="dismiss"]').click();
   assert.equal(calls.length, 1, "no second call while it waits");
-  // Its own hub block changed: live again.
+  // An unrelated acknowledgement is not a successful snooze.
   hass = withHub(NOTICES.map((n) => (n.id === CO2 ? { ...n, hub: { ...n.hub, acknowledged: true } } : n)));
   handle.update(ctxOf(hass));
+  assert.ok(lineOf(host, CO2).querySelector("[data-respond]").disabled);
+  handle.update(ctxOf(withHub(NOTICES.map(n => n.id === CO2 ? {...n, occurrence:"new"} : n))));
   assert.ok(!lineOf(host, CO2).querySelector("[data-respond]").disabled);
   lineOf(host, WIND).querySelector('[data-respond="dismiss"]').click();
   assert.equal(calls[1][2].response, "dismiss");
@@ -165,13 +167,13 @@ test("a line's meta names its reasons from the hub's strings; a reason without a
   const meta = (notices) => lineOf(mount("attn", ctxOf(hassOf(notices))).host, WIND).querySelector(".tm").textContent;
   const ctx = ctxOf(hassOf());
   const when = whenText(ctx, NOTICES.find((n) => n.id === WIND).since);
-  assert.equal(meta(NOTICES), `Strong wind · ${when} · data out of date`);
+  assert.equal(meta(NOTICES), `Strong wind · ${when} · Weather · data out of date`);
   const gale = NOTICES.map((n) => (n.id === WIND ? { ...n, because: ["gale"], hub: { ...n.hub, stale: false } } : n));
-  assert.equal(meta(gale), `Gale · ${when}`);
+  assert.equal(meta(gale), `Gale · ${when} · Weather`);
   const unknown = NOTICES.map((n) => (n.id === WIND ? { ...n, because: ["hurricane", 5], hub: { ...n.hub, stale: false } } : n));
-  assert.equal(meta(unknown), when);
+  assert.equal(meta(unknown), `${when} · Weather`);
   const none = NOTICES.map((n) => (n.id === WIND ? { ...n, because: undefined, hub: { ...n.hub, stale: false } } : n));
-  assert.equal(meta(none), when);
+  assert.equal(meta(none), `${when} · Weather`);
   // Escaped like every text from Home Assistant.
   const evil = { ...EN, weather: { ...EN.weather, "notice.wind.because.gale": "<img src=x>" } };
   globalThis.fetch = async () => ({ ok: true, json: async () => evil });
@@ -307,4 +309,23 @@ test("the centre's card is marked `more` while it can scroll further down, and n
   assert.ok(!card.classList.contains("more"));
   handle.destroy();
   card.remove();
+});
+
+test("a capable hub can restore a hidden occurrence, with no optimistic removal", async () => {
+  const calls = [];
+  const hass = hassOf(NOTICES.map(n => n.id === PLANT ? {...n, occurrence:"p1"} : n), {calls});
+  hass.states[CONFIG.notices].attributes.responses = ["restore"];
+  const {host, handle} = mount("attn", ctxOf(hass));
+  const button = () => lineOf(host, PLANT).querySelector('[data-respond="restore"]');
+  assert.equal(button().textContent, "Show again");
+  button().click();
+  assert.ok(button().disabled);
+  assert.deepEqual(calls, [["script","domosenso_notice_respond",{id:PLANT,response:"restore",occurrence:"p1",revision:1,surface:"wall"}]]);
+  assert.equal(lineOf(host, PLANT).closest("section").dataset.part, "hidden");
+  handle.destroy();
+});
+test("the centre names the source and never offers snooze or dismiss for an alarm", () => {
+  const {host} = mount("attn", ctxOf(hassOf(NOTICES.map(n => n.id === CO2 ? {...n,attention:"alarm"} : n))));
+  assert.match(lineOf(host, CO2).querySelector(".tm").textContent, /Air/);
+  assert.equal(lineOf(host, CO2).querySelector("[data-respond]"), null);
 });

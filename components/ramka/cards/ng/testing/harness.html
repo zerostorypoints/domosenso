@@ -192,6 +192,12 @@
       if (config.climate?.rooms) config.climate.rooms = [...config.climate.rooms.slice(0, nRooms),
         ...made.map((r) => ({ name: r.name, temperature: r.temperature, humidity: r.humidity }))];
     }
+    if (q.has("longRooms")) {
+      for (const list of [config.rooms, config.climate?.rooms ?? []]) {
+        list[0].name = q.get("longRooms") === "3" ? "Downstairs bedroom courtyard entrance" : "Guest bedroom east";
+        list[1].name = "Guest bedroom west";
+      }
+    }
     // ?airrooms=<n>: the fixture's Home and the first n-1 rooms with CO₂.
     const airRooms = Number(q.get("airrooms")) || 0;
     if (airRooms > 1) {
@@ -354,6 +360,11 @@
         if (host.shadowRoot && host.hasAttribute("data-far") && ["climate", "air"].includes(host.dataset.go)) {
           const c = host.getBoundingClientRect();
           if (!c.height) continue;
+          if (q.has("longRooms")) {
+            const [title, mark] = host.shadowRoot.querySelectorAll(".sk-hd span");
+            if (title && mark && title.getBoundingClientRect().right > mark.getBoundingClientRect().left + 1)
+              cut.push("sky header touches the weather icon");
+          }
           for (const el of host.shadowRoot.querySelectorAll("*")) {
             const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
             if (!own && !el.matches("svg.spark")) continue;
@@ -384,6 +395,11 @@
         // The Climate screen (pages/ambient-climate.js): every text, the curves and the chart inside
         // its tile (else the screen), none cut short.
         if (host.classList?.contains("asc")) {
+          for (const value of host.querySelectorAll(".asc-room .v")) {
+            const style = getComputedStyle(value);
+            if (value.offsetWidth && parseFloat(style.fontSize) < parseFloat(style.getPropertyValue("--v-scr-min")) - 0.1)
+              cut.push("climate reading below the minimum font size");
+          }
           for (const el of host.querySelectorAll("*")) {
             const c = (el.parentElement.closest(".asc-tile") ?? host).getBoundingClientRect();
             const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());

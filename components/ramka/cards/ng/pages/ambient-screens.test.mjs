@@ -472,7 +472,7 @@ test("photos: the photo whole over its blurred copy, filling the stage (bleed); 
   const { host, handle } = mountScreen("ambient-photos", ctx);
   assert.equal(page.bleed, true);
   const root = host.querySelector(".aph");
-  assert.equal(root.dataset.go, "photos");
+  assert.equal(root.dataset.go, "home");
   assert.ok(root.querySelector(".pf .pf-bg") && root.querySelector(".pf .pf-fg"));
   assert.equal(root.querySelector(".pf.on .pf-fg").getAttribute("src"), "http://ha.local/api/image_proxy/image.r_photo?token=x&v=2026-12-06T20%3A00%3A00");
   assert.equal(root.querySelector(".aph-cap b").textContent, "Summer by the sea");

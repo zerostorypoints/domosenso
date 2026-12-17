@@ -3,7 +3,7 @@
 // The screen bleeds (`bleed`): it lies under the whole stage, and the app turns Ambient's header into a
 // light overlay with a scrim at the top (clock, weather, pill, Controls; no title). The caption (the
 // event and the date) is small, bottom left; there are no buttons. A sideways swipe steps the series
-// as on the Photos page (script.<p>_ng_photo_step); a tap opens the Photos page.
+// as on the Photos page (script.<p>_ng_photo_step); a tap returns to Dashboard Home in both photo modes.
 import { registerPage } from "../shell/pages.js";
 import { pictureOf } from "../widgets/base.js";
 import { FILL_CSS, fillHtml, setFill } from "../widgets/photo-fill.js";
@@ -39,7 +39,7 @@ export const AMBIENT_PHOTOS = {
     const root = document.createElement("div");
     root.className = "aph";
     if (local) root.dataset.localPhoto = "";
-    else root.dataset.go = "photos";
+    root.dataset.go = "home";
     root.innerHTML = `${fillHtml(null)}${fillHtml(null)}<div class="aph-shade"></div><div class="aph-cap"><b></b><span></span></div>`;
     host.append(style, root);
     const layers = [...root.querySelectorAll(".pf")];
