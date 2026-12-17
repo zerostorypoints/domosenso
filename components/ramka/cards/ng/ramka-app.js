@@ -559,7 +559,9 @@ class RamkaApp extends HTMLElement {
         this._goMachine({ kind:machine.dataset.kind, entity:machine.dataset.machineTarget, quick:machine.hasAttribute("data-quick") });
         return;
       }
-      if (hit("[data-local-photo]")) { this._page.handle.enlarge(); return; }
+      // Only the overview thumbnail can be enlarged. Full-screen photos already fill the stage.
+      const thumbnail = hit('[data-widget="photo"]');
+      if (thumbnail) { this._page.handle.enlarge(thumbnail); return; }
       if (hit("[data-close-photo]")) { this._page.handle.closePicture(); return; }
       if (hit(".amb dialog") && !hit("[data-go]")) return;
       // A tap anywhere opens the Dashboard's Home; a card its page, Controls the controls, the pill its item.

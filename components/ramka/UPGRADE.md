@@ -9,7 +9,9 @@ centre in every inbox state. Show again requires a Hub that advertises
 `restore`. Compact weather and room tiles adapt to available space.
 Interleaved photos with All albums now group by the actual photo folder
 so neighbouring trips in one year stay separate. Explicit selections and
-the shared show are unchanged. No input or permission changes. To revert,
+the shared series are unchanged. Tap a full-screen Ambient photo to return
+to Dashboard Home. Only the overview thumbnail opens a larger preview.
+The Photos page remains available from the rail. No input or permission changes. To revert,
 restore the previous component and refresh the dashboard.
 
 ## 0.48.0 · Custom times in NG

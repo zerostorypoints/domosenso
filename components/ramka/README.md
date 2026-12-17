@@ -1017,7 +1017,10 @@ Ambient's screens, each built to be read from across the room:
 
 **Gestures on Ambient**: swipe up or down for the next or previous screen of the rotation list; swipe
 left or right for the views of the screen on show (one room on Climate, the next photo on Photos,
-the HiFiSync views on the music); tap for the Dashboard. A swipe restarts the rotation's timer.
+the HiFiSync views on the music). Tap a full-screen Ambient photo or the clock to return to
+Dashboard Home in one step, in both separate and interleaved mode. Tap the overview thumbnail
+to enlarge that picture. Open Photos from the Dashboard rail for the dedicated slideshow.
+A swipe restarts the rotation's timer.
 
 **Rotation is opt-in** (*Turn through screens* in Settings, `input_boolean.<p>_ng_<s>_rotate`): on,
 Ambient normally gives each screen 20 s. Plants stays for at least 20 s and finishes
