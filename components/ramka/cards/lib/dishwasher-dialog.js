@@ -191,6 +191,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
   let page = "cycle";
   let selected = null;
   let choosing = false;
+  let draft;
   let sending = false;
   let unreadable = false;
   let claimStarted = false;
@@ -243,6 +244,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
   const tabs = PAGES.map((name) => button(label(name), () => {
     if (sending) return;
     firstScreen = false;
+    draft = null;
     announce();
     page = name;
     if (name === "cycle" && !selected && snapshot && !unreadable) return showFirst();
@@ -273,6 +275,11 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
   function show(cycle, choose) {
     const sameCycle = cycle && matches(selected, cycle);
     if (!sameCycle) view?.reset();
+    if (draft && (!sameCycle || selected.status !== cycle.status || selected.claimed_at !== cycle.claimed_at ||
+        selected.unloaded_on !== cycle.unloaded_on || selected.claimers.join() !== cycle.claimers.join())) {
+      draft = null;
+      announce(label("changed"));
+    }
     selected = cycle ?? null;
     choosing = choose && Boolean(selected);
     page = "cycle";
@@ -386,10 +393,95 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     return choices;
   }
 
+  // Selection stays in this dialog until one explicit confirmation. A legacy
+  // Duty can still accept a single person, but never emulate a batch with taps.
+  function editor(cycle, eligible, shared) {
+    const batch = available("set_unload");
+    const saved = cycle.claimers ?? [];
+    if (cycle.status === "empty" || (!batch && !choosing && !(shared && eligible.some(p => !saved.includes(p.id)))) ||
+        saved.some(id => !eligible.some(person => person.id === id))) return null;
+    const day = dishwasherDayFormatter(getHass().config?.time_zone);
+    const today = day.format(new Date());
+    const finish = day.format(new Date(cycle.finished_timestamp));
+    const live = getHass().states[config.claimable];
+    const current = live?.state === "on" && live.attributes?.claim_open_since === cycle.finished_timestamp;
+    const original = cycle.unloaded_on ?? (cycle.claimed_at ? day.format(new Date(cycle.claimed_at)) : current ? today : finish);
+    const persons = draft?.persons ?? saved;
+    const when = draft?.when ?? original;
+    const dirty = persons.length !== saved.length || persons.some(id => !saved.includes(id)) ||
+      (persons.length > 0 && (when !== original || !cycle.claimed_at && batch && shared));
+    function change(next, date, focus) {
+      if (closed || sending || cycle !== selected || unreadable) return;
+      announce();
+      view.reset();
+      draft = { persons: next, when: date };
+      render();
+      main.querySelector(focus)?.focus({ preventScroll: true });
+    }
+    return {
+      batch, persons, dirty, when, finish, today,
+      pick(id, index) {
+        const next = persons.includes(id) ? persons.filter(p => p !== id)
+          : [...(batch ? persons : saved), id];
+        change(next, when, ".board .person:nth-child(" + (index + 1) + ")");
+      },
+      date(value) { change(persons, value, "[data-unloaded-on]"); },
+      cancel() { change(saved, original, ".board button"); draft = null; },
+      clear() { change([], original, "[data-action=confirm-selection]"); },
+      confirm() {
+        if (!dirty || sending || closed || unreadable || cycle !== selected || !draft ||
+            persons !== draft.persons || when !== draft.when) return;
+        if (batch) saveSelection(cycle, persons, when);
+        else {
+          const added = persons.find(id => !saved.includes(id));
+          if (added) { draft = null; claim(added); }
+        }
+      },
+    };
+  }
+
+  async function saveSelection(target, persons, when) {
+    if (!available("set_unload")) return;
+    const data = {
+      config_entry_id: snapshot.entry.id, cycle_id: target.cycle_id, persons,
+      expected_status: target.status, expected_claimers: target.claimers,
+      expected_unloaded_on: target.unloaded_on ?? null,
+    };
+    if (persons.length) data.unloaded_on = when;
+    sending = claimStarted = true;
+    firstScreen = false;
+    render();
+    try {
+      await getHass().callService("dishwasher_duty", "set_unload", data, undefined, false);
+    } catch { /* A lost reply can follow a successful commit. Verify once. */ }
+    draft = null;
+    if (closed) return;
+    const fresh = await readBack();
+    if (closed || !fresh) return;
+    const saved = fresh.cycles.find(row => matches(target, row));
+    if (!saved || saved.status !== (persons.length ? "claimed" : "unclaimed") ||
+        saved.claimers.length !== persons.length || !persons.every(id => saved.claimers.includes(id)) ||
+        (persons.length && saved.unloaded_on !== when)) {
+      claimFailed("change_error", fresh);
+      return;
+    }
+    sending = false;
+    pendingRefresh = undefined;
+    snapshot = fresh;
+    historyDay = persons.length ? when : dishwasherDayFormatter(getHass().config?.time_zone).format(new Date(saved.finished_timestamp));
+    historyMonth = historyDay.slice(0, 7);
+    view.reset();
+    if (persons.length === 1 && !target.claimers.includes(persons[0]) && when.slice(0, 7) === dishwasherDayFormatter(getHass().config?.time_zone).format(new Date()).slice(0, 7)) view.confirm(persons[0]);
+    show(saved, !persons.length);
+    if (!persons.length) announce(label("undone"));
+    tabs[0].focus();
+  }
+
   function cycleView(panel, currentRace) {
     if (!selected) {
       const { older } = pendingDishwasherCycles(getHass(), config, snapshot.cycles);
-      if (older.length) panel.append(element("h3", label("needs_history")), historyList(older));
+      if (view && older.length) panel.append(element("p", label("history_only"), "muted"));
+      else if (older.length) panel.append(element("h3", label("needs_history")), historyList(older));
       else panel.append(element("p", label(snapshot.cycles.length ? "changed" : "no_cycles")));
       return;
     }
@@ -398,11 +490,12 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
       .map(({ id, count }) => [id, count]));
     if (view && (choosing || selected.status === "empty" || selected.claimers?.length)) {
       const shared = sharing(selected);
+      const edit = editor(selected, eligible, shared);
       view.render(panel, {
         cycle: selected, eligible, scores, choosing, sending, nameOf, decoratePerson,
-        claim, canJoin: shared && Boolean(getHass().services?.dishwasher_duty?.claim),
-        withdraw: shared ? id => decision("cancel_claim", "withdraw", id) : null,
-        empty: choosing && available("mark_empty") ? decision("mark_empty", "empty_cycle") : null,
+        edit, canJoin: shared && Boolean(getHass().services?.dishwasher_duty?.claim),
+        withdraw: shared && !edit?.batch ? id => decision("cancel_claim", "withdraw", id) : null,
+        empty: choosing && !edit?.dirty && available("mark_empty") ? decision("mark_empty", "empty_cycle") : null,
         undo: selected.status === "empty" && available("undo_empty") ? decision("undo_empty", "undo_empty") : null,
         recorded: selected.claimed_at && date(selected.claimed_at),
       });
@@ -484,7 +577,11 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
       const summary = element("span", null, "entry");
       if (claimers.length) personNames(summary, claimers);
       else summary.append(element("strong", label(cycle.status === "empty" ? "empty_cycle" : "unassigned")));
-      summary.append(element("span", date(cycle.claimed_at || cycle.finished_timestamp), "muted"));
+      if (cycle.claimed_at) {
+        const day = cycle.unloaded_on ?? dishwasherDayFormatter(getHass().config?.time_zone).format(new Date(cycle.claimed_at));
+        summary.append(element("span", label("unload_day") + " · " + calendarDate(day, {day:"numeric",month:"short"}), "muted"));
+      }
+      summary.append(element("span", label("wash_finished") + " · " + date(cycle.finished_timestamp), "muted"));
       if (claimers.length) action.append(personInitial(claimers[0]));
       action.append(summary, element("span", label(canClaim ? "assign" : "details"), "entry-action muted"));
       row.append(action);
@@ -605,10 +702,10 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     const timeZone = getHass().config?.time_zone;
     const day = dishwasherDayFormatter(timeZone);
     const currentMonth = day.format(now).slice(0, 7);
-    const firstMonth = snapshot.cycles.reduce((earliest, { claimed_at }) => {
+    const firstMonth = snapshot.cycles.reduce((earliest, { claimed_at, unloaded_on }) => {
       const recorded = Date.parse(claimed_at);
       if (!Number.isFinite(recorded) || recorded > now) return earliest;
-      const month = day.format(recorded).slice(0, 7);
+      const month = (unloaded_on ?? day.format(recorded)).slice(0, 7);
       return month < earliest ? month : earliest;
     }, currentMonth);
     statsMonth ??= currentMonth;
@@ -641,9 +738,9 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
       line.append(name, score, element("span", label("score", {count: person.count}), "visually-hidden"));
       return line;
     };
-    const lastRecorded = (last) => {
-      const text = element("p", label("last_recorded"), "muted");
-      text.append(element("span", ` · ${date(last)}`));
+    const lastRecorded = (last, day) => {
+      const text = element("p", label("last_unload"), "muted");
+      text.append(element("span", " · " + (day ? calendarDate(day, {day:"numeric",month:"short"}) : date(last))));
       return text;
     };
     if (view) {
@@ -661,7 +758,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
         else place.append(element("span", label("place", {rank}), "visually-hidden"));
         for (const leader of leaders) {
           const line = showPerson(leader);
-          if (leader.last !== null) line.append(lastRecorded(leader.last));
+          if (leader.last !== null) line.append(lastRecorded(leader.last, leader.lastDay));
           place.append(line);
         }
         const platform = element("span", rank, "platform");
@@ -676,7 +773,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     for (const person of stats.filter(({rank}) => rank === null || rank > 3)) {
       const row = element("li");
       row.append(showPerson(person, person.rank ?? 0));
-      if (person.last !== null) row.append(lastRecorded(person.last));
+      if (person.last !== null) row.append(lastRecorded(person.last, person.lastDay));
       standings.append(row);
     }
     if (standings.children.length) race.append(standings);
@@ -753,12 +850,17 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
   function showFirst() {
     const pending = pendingDishwasherCycles(getHass(), config, snapshot.cycles);
     const gate = getHass().states[config.claimable];
-    if (!pending.older.length && gate?.state === "on" && gate.attributes?.current_claimers?.length) {
+    if ((view || !pending.older.length) && gate?.state === "on" && gate.attributes?.current_claimers?.length) {
       const live = resolveDishwasherCycle(getHass(), config, snapshot.cycles,
         { finished_timestamp: gate.attributes.claim_open_since });
       return show(live?.cycle_id ? live : null, false);
     }
     if (pending.current) show(pending.current, true);
+    else if (view) {
+      // Backlog belongs to History. Never substitute an older run for the live one.
+      const latest = snapshot.cycles[0];
+      show(latest?.status === "unclaimed" ? null : latest, false);
+    }
     else if (pending.older.length === 1) show(pending.older[0], true);
     else if (pending.older.length) show(null, false);
     else {
@@ -770,6 +872,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
 
   function unavailable() {
     if (closed || sending) return;
+    draft = null;
     unreadable = true;
     render();
   }
@@ -785,7 +888,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     const equivalent = snapshot?.cycles.length === fresh.cycles.length && fresh.cycles.every((cycle, i) => {
       const before = snapshot.cycles[i];
       return cycle.cycle_id === before.cycle_id && cycle.finished_timestamp === before.finished_timestamp &&
-        cycle.cycle_actions?.join() === before.cycle_actions?.join() && cycle.status === before.status && cycle.claimed_at === before.claimed_at &&
+        cycle.cycle_actions?.join() === before.cycle_actions?.join() && cycle.unloaded_on === before.unloaded_on && cycle.status === before.status && cycle.claimed_at === before.claimed_at &&
         cycle.claimers?.join() === before.claimers?.join();
     });
     snapshot = fresh;
@@ -960,6 +1063,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     update(fresh, true);
   }).catch(() => {
     if (closed || claimStarted) return;
+    draft = null;
     unreadable = true;
     render();
   });

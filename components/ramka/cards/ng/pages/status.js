@@ -26,7 +26,7 @@ import { el, size, path } from "../widgets/chart.js";
 import { hourly } from "../widgets/history.js";
 import { formatDate, language } from "../../lib/i18n.js";
 import { eventsOf, trendHistory, POWER_RANGES } from "../../lib/air-trend-data.js";
-import { dishwasherSummary, pendingDishwasherCycles, readDishwasherCycles, readDishwasherEntry, dishwasherRunCosts } from "../../lib/dishwasher-data.js";
+import { readDishwasherCycles, readDishwasherEntry, dishwasherRunCosts } from "../../lib/dishwasher-data.js";
 import { panorama } from "../widgets/dishwasher.js";
 import { openDishwasher } from "../../lib/dishwasher-dialog.js";
 import { openPrinter, printerSources, printerStatus, stateWords } from "../../lib/printer.js";
@@ -223,24 +223,22 @@ export function dishOf(ctx, config, read, now = nowOf(ctx)) {
   const running = state === (config.running_state || "in_use");
   const paused = state === "pause";
   const live = raw(ctx, config.claimable);
-  const current = !running && live?.state === "on" && !live.attributes?.current_claimers?.length;
-  const older = Boolean(read && pendingDishwasherCycles(hass, config, read.cycles).older.length > 0);
+  const current = !running && !paused && live?.state === "on" && !live.attributes?.current_claimers?.length;
+  const latest = read?.cycles[0];
   const remaining = running || paused ? minutesOf(raw(ctx, config.remaining)) : null;
   const elapsed = minutesOf(raw(ctx, config.duration));
   const progress = (running || paused) && remaining != null && elapsed != null && elapsed + remaining > 0
     ? Math.round((100 * elapsed) / (elapsed + remaining)) : null;
-  const key = running ? "running" : current ? "who" : older ? "needs_history"
+  const key = running ? "running" : paused ? "paused" : current ? "to_unload"
+    : live?.state === "off" && ["claimed", "empty"].includes(latest?.status) ? "unloaded"
     : live?.state === "on" || state === "program_ended" ? "finished"
-      : ["unavailable", "unknown"].includes(state) ? "unavailable" : paused ? "paused" : "idle";
+      : ["unavailable", "unknown"].includes(state) ? "unavailable" : "idle";
   const phaseReading = raw(ctx, config.phase);
   const phase = running || paused ? (["not_running", "finished"].includes(phaseReading?.state) ? null : stateWords(hass, phaseReading)) : null;
   const program = stateWords(hass, raw(ctx, config.program));
   const ready = remaining != null && running ? new Date(now.getTime() + remaining * 60000) : null;
   const rinse = config.rinse_aid ? ["on", "low", "empty"].includes(String(stateOf(ctx, config.rinse_aid)).toLowerCase()) : false;
-  const resolved = !running && !paused && !older && live?.state === "off" && key !== "unavailable";
-  const summary = resolved && dishwasherSummary(hass, read?.cycles, now);
-  const empty = resolved && read?.cycles?.[0]?.status === "empty";
-  return { key: empty ? "empty_cycle" : key, summary, running, paused, needs: Boolean(current || older), current, older, remaining, progress, phase, program, ready, rinse };
+  return { key, running, paused, needs: current, current, remaining, progress, phase, program, ready, rinse };
 }
 
 // The face of a tile: {sv, unit, sl, tone, progress, more}.
@@ -285,12 +283,12 @@ export function faceOf(ctx, tile, { now = nowOf(ctx), dish = null } = {}) {
       const d = dish ?? dishOf(ctx, item.dishwasher, null, now);
       if (d.running && d.remaining != null) {
         const ready = d.ready ? ctx.t("ng.status.ready_at", { time: clock(ctx, d.ready, now) }) : "";
-        return { sv: value(Math.ceil(d.remaining), 0), unit: ctx.t("ng.status.min_left"), sl: [d.program, ready].filter(Boolean).join(", "),
+        return { sv: value(Math.ceil(d.remaining), 0), unit: ctx.t("ng.status.min_left"), sl: [ctx.t("card.dishwasher.running"), d.program, ready].filter(Boolean).join(", "),
           tone: "on", progress: d.progress, more: true };
       }
       const word = d.paused ? ctx.t("card.dishwasher.paused") : d.running ? ctx.t("card.dishwasher.running") : ctx.t(`card.dishwasher.${d.key}`);
       const sl = d.running || d.paused ? [d.phase, d.program].filter(Boolean).join(", ")
-        : d.needs && d.older && !d.current ? ctx.t("ng.status.dish_history") : d.summary || since(ctx, tile.entity, now);
+        : "";
       return { sv: word, sl, tone: d.running || d.needs ? "on" : "", progress: d.progress, more: true };
     }
     default: {
@@ -519,13 +517,14 @@ export function resolveTarget(ctx, target) {
   return visibleStatusTiles(ctx).find(t => matches(t) && ctx.state(t.entity).available) ?? null;
 }
 
-function openMachine(current, tile, trigger, onClose) {
+function openMachine(current, tile, trigger, onClose, closeLabel = "close_controls") {
   const ctx = current();
   if (ctx.ui !== "dashboard" || !ctx.state(tile.entity).available) return null;
   const config = tile.item.dishwasher;
-  if (config && dishState(config, ctx).readable && machineReading(ctx,tile).needs) {
+  const dish = config && machineReading(ctx, tile);
+  if (dish && !dish.running && !dish.paused && dishState(config, ctx).readable) {
     return openDishwasher({ panorama,
-      getHass: () => current().hass, config, lang: statusOf(ctx).lang, t: classicT(ctx), trigger, closeLabel: "close_controls",
+      getHass: () => current().hass, config, lang: statusOf(ctx).lang, t: classicT(ctx), trigger, closeLabel,
       load: () => loadDish(current(), config), energy: statusOf(ctx).energy, onClose,
     });
   }
@@ -617,7 +616,11 @@ export const STATUS = {
       if (!b) return;
       const tile = tiles.find((t) => t.id === b.dataset.tile);
       const sheet = { power: "status.power", dish: "status.dish", printer: "status.printer" }[tile?.kind];
-      if (!sheet) return;
+      if (!sheet || claim) return;
+      if (tile.kind === "dish") {
+        claim = openMachine(() => ctx, tile, b, () => { claim = null; }, "close");
+        return;
+      }
       selOf(config).tile = tile.id;
       ctx.openSheet?.(sheet);
     });
@@ -871,7 +874,7 @@ registerSheet("status.dish", {
       box.innerHTML = `<div class="big">${big}</div>${d.progress != null ? `<div class="bar"><i style="width: ${d.progress}%"></i></div>` : ""}
         ${cells.length ? `<div class="cells">${cells.slice(0, 4).map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div>` : ""}
         ${d.rinse ? `<div class="note warn">${esc(ctx.t("ng.status.rinse_low"))}</div>` : ""}
-        ${duty.readable ? `<div class="acts"><button class="btn${d.needs ? " main" : ""}" data-duty>${esc(ctx.t(d.current ? "card.dishwasher.who" : d.older ? "card.dishwasher.needs_history" : "card.dishwasher.details"))}</button></div>` : ""}`;
+        ${duty.readable ? `<div class="acts"><button class="btn${d.needs ? " main" : ""}" data-duty>${esc(ctx.t(d.current ? "card.dishwasher.who" : "card.dishwasher.details"))}</button></div>` : ""}`;
       // The cost of this run's energy at the price now, when the home has a price.
       const energyConfig = statusOf(ctx).energy ?? ctx.config?.energy;
       if (energy && energyConfig && costFor !== energy && typeof ctx.hass?.callWS === "function") {
