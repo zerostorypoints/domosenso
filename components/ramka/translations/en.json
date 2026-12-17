@@ -98,6 +98,14 @@
       }
     },
     "dishwasher": {
+      "replay": "Replay animation",
+      "unchanged": "Totals unchanged",
+      "choose": "Choose a person",
+      "monthly_unloads": "Monthly unloads",
+      "cycle_details": "Cycle details",
+      "clean": "Clean dishes",
+      "shared": "Shared unload",
+      "plus_one": "+1 unload",
       "title": "Dishwasher",
       "close": "Back to Status",
       "close_controls": "Back to Controls",

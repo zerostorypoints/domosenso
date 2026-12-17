@@ -98,7 +98,7 @@ test("a price read that fails leaves the reading unchanged", async (t) => {
   assert.doesNotMatch(view.text(), /CHF/);
 });
 
-async function duty(t, { compatible = true, status = "unclaimed", offline = false, lost = false, disconnected = false } = {}) {
+async function duty(t, { panorama, rewards, compatible = true, status = "unclaimed", offline = false, lost = false, disconnected = false } = {}) {
   const { hass } = fixture({});
   const timestamp = new Date(Date.now() - 1000).toISOString();
   hass.entities = {};
@@ -143,7 +143,7 @@ async function duty(t, { compatible = true, status = "unclaimed", offline = fals
     if (lost) throw new Error("Reply lost after commit");
   };
   const trigger = document.createElement("button");
-  const handle = openDishwasher({ getHass: () => hass, config, lang: "en", trigger, initial: await load(),
+  const handle = openDishwasher({ getHass: () => hass, config: { ...config, rewards }, panorama, lang: "en", trigger, initial: await load(),
     t: (_, key) => key.split(".").at(-1), load, onClose: () => {} });
   t.after(() => handle.close(false));
   await settle();
@@ -367,4 +367,86 @@ test("a tied open cycle without an ID directs the user to history", async t => {
   handle.update(fresh);
   assert.match(root.querySelector("main").textContent, /changed/);
   assert.equal(root.querySelector("[data-action]"), null);
+});
+
+const rewards = {
+  "person.alex": { scene: "rockets", message: "Great job, <Alex>!" },
+  "person.extra": { scene: "strength" },
+};
+
+test("NG rewards only the verified cycle, separates pending credit and never writes on replay", async t => {
+  const { panorama } = await import("../ng/widgets/dishwasher.js");
+  const { root, target, sync, refresh, writes } = await duty(t, { panorama, rewards, lost: true });
+  const get = selector => root.querySelector(selector);
+  assert.equal(root.querySelectorAll(".choices button").length, 2);
+  assert.equal(get(".replay"), null);
+  const choose = get(".choices button");
+  choose.click();
+  choose.click();
+  assert.equal(get(".replay"), null);
+  await settle();
+  assert.equal(get(".reward-title").textContent, rewards["person.alex"].message);
+  assert.equal(get(".reward-title alex"), null);
+  assert.equal(get(".duty-result .count").textContent, "6");
+  assert.ok(get(".pending"));
+  get(".replay").click();
+  get(".replay").click();
+  target.claimed_at = new Date().toISOString();
+  target.status = "claimed";
+  sync();
+  await refresh();
+  await refresh();
+  assert.equal(get(".duty-result .count").textContent, "7");
+  assert.equal(get(".pending"), null);
+  assert.equal(get("nav button").getAttribute("aria-pressed"), "true");
+  assert.equal(writes.length, 1);
+});
+
+test("NG empty and undo are quiet and a missing read never produces a reward", async t => {
+  const { panorama } = await import("../ng/widgets/dishwasher.js");
+  const { root, writes } = await duty(t, { panorama, rewards });
+  root.querySelector("[data-action=mark_empty]").click();
+  await settle();
+  assert.equal(root.querySelector("canvas, .replay, .celebration"), null);
+  root.querySelector("[data-action=undo_empty]").click();
+  await settle();
+  assert.equal(root.querySelector(".choices .count").textContent, "6");
+  assert.equal(writes.length, 2);
+});
+
+test("NG does not award on failed readback", async t => {
+  const { panorama } = await import("../ng/widgets/dishwasher.js");
+  const { root } = await duty(t, { panorama, rewards, disconnected: true });
+  root.querySelector(".choices button").click();
+  await settle();
+  assert.ok(root.querySelector("[data-action=refresh]"));
+  assert.equal(root.querySelector(".replay, .celebration, canvas"), null);
+});
+
+test("NG reduced motion, shared participation, withdrawal and Classic isolation", async t => {
+  const { panorama } = await import("../ng/widgets/dishwasher.js");
+  const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+  Object.defineProperty(media, "matches", { value: true });
+  t.mock.method(window, "matchMedia", () => media);
+  const { root, writes, handle } = await duty(t, { panorama, rewards });
+  const choose = () => root.querySelector(".choices button").click();
+  choose();
+  await settle();
+  assert.ok(root.querySelector("canvas"));
+  assert.ok(root.querySelector(".replay").hidden);
+  choose();
+  await settle();
+  assert.equal(root.querySelectorAll(".duty-result").length, 2);
+  assert.equal(root.querySelector(".reward-title").textContent, "thanks");
+  root.querySelectorAll("[data-action=cancel_claim]")[1].click();
+  await settle();
+  assert.equal(writes.length, 3);
+  assert.equal(root.querySelectorAll(".duty-result").length, 1);
+  assert.equal(root.querySelector(".replay"), null);
+  handle.close(false);
+  const classic = await duty(t, { rewards });
+  classic.root.querySelector(".choices button").click();
+  await settle();
+  assert.ok(classic.root.querySelector(".unload-credit"));
+  assert.equal(classic.root.querySelector(".panorama"), null);
 });

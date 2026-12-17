@@ -98,6 +98,14 @@
       }
     },
     "dishwasher": {
+      "replay": "Animation wiederholen",
+      "unchanged": "Zähler unverändert",
+      "choose": "Person auswählen",
+      "monthly_unloads": "Diesen Monat ausgeräumt",
+      "cycle_details": "Details zum Spülgang",
+      "clean": "Sauberes Geschirr",
+      "shared": "Gemeinsam ausgeräumt",
+      "plus_one": "+1 Mal ausgeräumt",
       "title": "Geschirrspüler",
       "close": "Zurück zum Status",
       "close_controls": "Zurück zur Steuerung",

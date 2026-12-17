@@ -413,6 +413,27 @@ each participant once, including when Duty splits the credit. During the sharing
 the pending participation stays separate from the confirmed number. A failed read blocks
 further decisions until a refresh succeeds.
 
+In NG, Status and Controls show a panorama with the current monthly counts.
+To personalize the illustration and confirmation after an unload, add an
+optional map to the existing dishwasher settings in the Ramka inputs:
+
+```yaml
+status:
+  dishwasher:
+    # Keep the existing appliance and Duty sensor bindings here.
+    rewards:
+      person.alex: {scene: rockets, message: "Great job, Alex!"}
+      person.sam: {scene: rainbow}
+```
+
+Use the local HA person IDs on each display, including any aliases on a
+remote Duty entry. Scenes are `rockets`, `sweets`, `rainbow` and `strength`.
+A message is plain text in the home's language. Missing messages use the
+translated thank-you. Unmapped participants get stars. The map neither
+enrols people nor changes credit. Re-render Ramka after changing it.
+Replay draws the scene locally. Reduced motion shows a still image. Empty
+loads have no reward. Classic ignores the setting.
+
 For empty loads, install a Duty build advertising `mark_empty` and `undo_empty` in
 `get_statistics.cycle_actions` on the recording HA and any remote HA, then update
 the dashboard. No additional input is required. An empty run stays in History with

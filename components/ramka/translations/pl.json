@@ -98,6 +98,14 @@
       }
     },
     "dishwasher": {
+      "replay": "Powtórz animację",
+      "unchanged": "Wyniki bez zmian",
+      "choose": "Wybierz osobę",
+      "monthly_unloads": "Rozładunki w tym miesiącu",
+      "cycle_details": "Szczegóły cyklu",
+      "clean": "Naczynia są już czyste",
+      "shared": "Wspólny rozładunek",
+      "plus_one": "+1 rozładunek",
       "title": "Zmywarka",
       "close": "Wróć do statusu domu",
       "close_controls": "Wróć do kontrolek",

@@ -164,7 +164,7 @@ function button(text, click, className) {
   return node;
 }
 
-export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel = "close", rotationHold, initial, load, energy, onClose }) {
+export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel = "close", rotationHold, initial, load, energy, onClose, panorama }) {
   const host = document.createElement("div");
   for (const name of ["data-own-tap", "data-own-swipe", "data-ramka-dishwasher"]) host.setAttribute(name, "");
   const theme = getComputedStyle(trigger);
@@ -207,10 +207,12 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
   let statsMonth;
   let celebration;
   let celebrationTimeout;
+  const view = panorama?.({ dialog, theme, config, label, element, button });
 
   const close = (restore = true) => {
     if (closed) return;
     closed = true;
+    view?.dispose();
     clearTimeout(idle);
     clearTimeout(celebrationTimeout);
     if (lastHold && rotationHold?.timer) {
@@ -270,6 +272,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
 
   function show(cycle, choose) {
     const sameCycle = cycle && matches(selected, cycle);
+    if (!sameCycle) view?.reset();
     selected = cycle ?? null;
     choosing = choose && Boolean(selected);
     page = "cycle";
@@ -300,7 +303,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
 
   function updateMeasurements() {
     const heading = main.querySelector("[data-cycle-heading]");
-    if (heading && selected) heading.textContent = choosing ? cycleHeading(selected) :
+    if (heading && selected) heading.textContent = choosing || heading.hasAttribute("data-panorama") ? cycleHeading(selected) :
       readings.program ? valueLabel("program", readings.program) : label("cycle");
     const compact = main.querySelector("[data-measure-summary]");
     if (compact) compact.textContent = MEASUREMENTS.slice(0, 3).map((key) => readings[key]).filter(Boolean).join(" · ");
@@ -393,6 +396,18 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     const eligible = dishwasherPeople(getHass(), snapshot.entry);
     const scores = new Map(dishwasherMonthlyRace(eligible, snapshot.cycles, new Date(), getHass().config?.time_zone)
       .map(({ id, count }) => [id, count]));
+    if (view && (choosing || selected.status === "empty" || selected.claimers?.length)) {
+      const shared = sharing(selected);
+      view.render(panel, {
+        cycle: selected, eligible, scores, choosing, sending, nameOf, decoratePerson,
+        claim, canJoin: shared && Boolean(getHass().services?.dishwasher_duty?.claim),
+        withdraw: shared ? id => decision("cancel_claim", "withdraw", id) : null,
+        empty: choosing && available("mark_empty") ? decision("mark_empty", "empty_cycle") : null,
+        undo: selected.status === "empty" && available("undo_empty") ? decision("undo_empty", "undo_empty") : null,
+        recorded: selected.claimed_at && date(selected.claimed_at),
+      });
+      return;
+    }
     if (choosing) {
       const title = element("h3", label("who"));
       title.id = "dishwasher-claim-title";
@@ -697,6 +712,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
   }
 
   function render() {
+    view?.dispose();
     renderedClaimKey = claimKey();
     tabs.forEach((tab, i) => {
       tab.disabled = sending || unreadable || !snapshot;
@@ -909,9 +925,10 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     sending = false;
     pendingRefresh = undefined;
     snapshot = fresh;
+    view?.confirm(person);
     show(saved, false);
     tabs[0].focus();
-    celebrate();
+    if (!view) celebrate();
   }
 
   window.addEventListener("location-changed", navigation);

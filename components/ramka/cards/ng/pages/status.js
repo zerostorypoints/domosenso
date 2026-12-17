@@ -13,7 +13,7 @@
 //     explain a peak, the other power readings to switch to, and the energy and cost of the range
 //     (lib/energy-cost.js) where the reading has a meter in Energy;
 //   - the dishwasher: time left, ready at, progress, started, phase, draw, this run's energy and
-//     cost, water, rinse aid; one button opens the classic dialog (lib/dishwasher-dialog.js) with
+//     cost, water, rinse aid; one button opens the shared Duty dialog with NG presentation with
 //     its Duty claim, history calendar and monthly podium, with the cycles read as the classic card reads them;
 //   - the printer: progress, stage, layer, time left and the job; its day-grouped print history
 //     (cancelled jobs included) opens the classic dialog (lib/printer.js).
@@ -27,6 +27,7 @@ import { hourly } from "../widgets/history.js";
 import { formatDate, language } from "../../lib/i18n.js";
 import { eventsOf, trendHistory, POWER_RANGES } from "../../lib/air-trend-data.js";
 import { dishwasherSummary, pendingDishwasherCycles, readDishwasherCycles, readDishwasherEntry, dishwasherRunCosts } from "../../lib/dishwasher-data.js";
+import { panorama } from "../widgets/dishwasher.js";
 import { openDishwasher } from "../../lib/dishwasher-dialog.js";
 import { openPrinter, printerSources, printerStatus, stateWords } from "../../lib/printer.js";
 import { formatCost, formatEnergy, meterForPower, meterRange, readMeters, readPrice } from "../../lib/energy-cost.js";
@@ -523,7 +524,7 @@ function openMachine(current, tile, trigger, onClose) {
   if (ctx.ui !== "dashboard" || !ctx.state(tile.entity).available) return null;
   const config = tile.item.dishwasher;
   if (config && dishState(config, ctx).readable && machineReading(ctx,tile).needs) {
-    return openDishwasher({
+    return openDishwasher({ panorama,
       getHass: () => current().hass, config, lang: statusOf(ctx).lang, t: classicT(ctx), trigger, closeLabel: "close_controls",
       load: () => loadDish(current(), config), energy: statusOf(ctx).energy, onClose,
     });
@@ -837,7 +838,7 @@ registerSheet("status.power", {
   },
 });
 
-// The dishwasher sheet: the cycle on the v13 sheet, and the classic Duty dialog from its buttons.
+// The dishwasher sheet: the cycle on the v13 sheet, and the NG Duty dialog from its buttons.
 registerSheet("status.dish", {
   title: (ctx) => ctx.t("card.dishwasher.title"),
   sub: (ctx) => {
@@ -883,7 +884,7 @@ registerSheet("status.dish", {
     box.addEventListener("click", (e) => {
       const b = e.target.closest?.("[data-duty]");
       if (!b || !config || dialog || !dishState(config, ctx).readable) return;
-      dialog = openDishwasher({
+      dialog = openDishwasher({ panorama,
         getHass: () => hassRef.hass, config, lang: statusOf(ctx).lang, t: classicT(ctx), trigger: b,
         load: () => loadDish({ hass: hassRef.hass }, config), energy: statusOf(ctx).energy,
         onClose: () => { dialog = null; },
