@@ -450,3 +450,57 @@ test("NG reduced motion, shared participation, withdrawal and Classic isolation"
   assert.ok(classic.root.querySelector(".unload-credit"));
   assert.equal(classic.root.querySelector(".panorama"), null);
 });
+
+test("NG invalidates a local reward when another client withdraws and reassigns it", async t => {
+  const { panorama } = await import("../ng/widgets/dishwasher.js");
+  const { root, target, refresh, sync, writes } = await duty(t, { panorama, rewards });
+  root.querySelector(".choices button").click();
+  await settle();
+  assert.ok(root.querySelector(".replay"));
+  target.claimers = [];
+  sync();
+  await refresh();
+  target.claimers = ["person.alex"];
+  sync();
+  await refresh();
+  assert.equal(root.querySelector(".replay, canvas"), null);
+  assert.equal(root.querySelector(".reward-title").textContent, "done_by");
+  assert.equal(writes.length, 1);
+});
+
+test("NG distinguishes finish from recording and counts only this month", async t => {
+  const { panorama } = await import("../ng/widgets/dishwasher.js");
+  const { root, old, target, refresh, sync } = await duty(t, { panorama, rewards });
+  old[0].claimed_at = new Date(Date.now() - 40 * 86400000).toISOString();
+  await refresh();
+  assert.equal(root.querySelector(".person .count").textContent, "5");
+  root.querySelector(".choices button").click();
+  await settle();
+  target.claimed_at = new Date().toISOString();
+  target.status = "claimed";
+  sync();
+  await refresh();
+  assert.equal(root.querySelector(".receipt strong").textContent, "finished");
+  assert.match(root.querySelector("details").textContent, /recorded/);
+  assert.equal(root.querySelector(".duty-result .count").textContent, "6");
+});
+
+test("NG labels the available actions and reserves the chooser artwork for selection", async t => {
+  const { panorama } = await import("../ng/widgets/dishwasher.js");
+  const { root } = await duty(t, { panorama, rewards: {
+    "person.alex": { scene: "plates", message: "Unexpected" },
+    "person.lee": { scene: "unknown", message: "Unexpected" },
+  } });
+  for (const prompt of ["choose", "join"]) {
+    const group = root.querySelector(".choices[role=group]");
+    assert.ok(group);
+    assert.equal(root.getElementById(group.getAttribute("aria-labelledby")).textContent, prompt);
+    const choice = group.querySelector("button");
+    assert.match(choice.getAttribute("aria-label"), /monthly_unloads/);
+    choice.click();
+    await settle();
+    assert.equal(root.querySelector(".reward-title").textContent, "thanks");
+  }
+  assert.equal(root.querySelector(".choices"), null);
+  assert.equal(root.querySelector(".legend strong").textContent, "shared");
+});

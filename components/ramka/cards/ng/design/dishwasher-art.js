@@ -1,5 +1,5 @@
 // Original vector artwork. All coordinates are local to a centred stage.
-const scenes = ["rockets", "sweets", "rainbow", "strength"];
+export const scenes = ["rockets", "sweets", "rainbow", "strength"];
 const icons = [
   "M7 12Q11 2 22 2Q22 13 12 17ZM9 8Q4 7 2 12H7M16 15Q17 20 12 22V17M7 16Q3 16 2 22Q8 21 8 17M17.7 8.3a2 2 0 1 1-4 0a2 2 0 1 1 4 0",
   "M12 21S2 15 2 8a5.3 5.3 0 0 1 10-2 5.3 5.3 0 0 1 10 2c0 7-10 13-10 13z",

@@ -1,6 +1,6 @@
 // NG supplies only the presentation. The shared dialog owns all Duty reads,
 // permissions and actions, including verification of a write after a timeout.
-import { artwork, badge, accent, artBackground } from "../design/dishwasher-art.js";
+import { artwork, badge, accent, artBackground, scenes } from "../design/dishwasher-art.js";
 
 const css = `
   dialog { --primary-background-color:var(--bg); --primary-text-color:var(--text);
@@ -108,15 +108,16 @@ export function panorama({ dialog, theme, config, label, element, button }) {
     claim, canJoin, withdraw, empty, undo, recorded }) {
     const ids = cycle.claimers ?? [];
     const isEmpty = cycle.status === "empty";
-    if (!ids.includes(receipt?.id)) receipt = null;
     const id = receipt?.id;
-    const message = id && config.rewards?.[id]?.message;
+    const reward = id && config.rewards?.[id];
+    const personalScene = scenes.includes(reward?.scene) ? reward.scene : undefined;
+    const message = personalScene && reward.message;
     const actions = element("div", null, "actions");
     const status = element("div", null, "receipt");
     const heading = element("span");
     heading.dataset.cycleHeading = "";
     heading.dataset.panorama = "";
-    status.append(element("strong", label(recorded ? "recorded" : "finished")), heading);
+    status.append(element("strong", label("finished")), heading);
     const stage = element("div", null, "reward");
     stage.setAttribute("role", "status");
     let title = label("who"), subtitle = label("clean");
@@ -134,10 +135,19 @@ export function panorama({ dialog, theme, config, label, element, button }) {
     }
     stage.append(element("h3", title, "reward-title"), element("p", subtitle, "subtitle"));
     const legend = element("div", null, "legend");
+    canJoin = canJoin && eligible.some(person => !ids.includes(person.id));
     const prompt = choosing ? "choose" : canJoin ? "join" : ids.length > 1 ? "shared" : "done_by";
-    if (!isEmpty) legend.append(element("strong", label(prompt)));
+    if (!isEmpty) {
+      const instruction = element("strong", label(prompt));
+      instruction.id = "dishwasher-claim-title";
+      legend.append(instruction);
+    }
     legend.append(element("span", label("monthly_unloads")));
     const board = element("div", null, "board" + (choosing || canJoin ? " choices" : ""));
+    if (choosing || canJoin) {
+      board.setAttribute("role", "group");
+      board.setAttribute("aria-labelledby", "dishwasher-claim-title");
+    }
     const players = [...eligible];
     // Keep the recorded name visible even if the person has since left Duty.
     for (const person of ids) if (!scores.has(person)) players.push({ id: person, name: nameOf(person) });
@@ -146,12 +156,16 @@ export function panorama({ dialog, theme, config, label, element, button }) {
       const actionable = !credited && (choosing || canJoin);
       const card = actionable ? button(null, () => claim(person.id), "person") :
         element("div", null, credited ? "person duty-result" : "person");
-      if (actionable) card.disabled = sending;
+      const count = String(scores.get(person.id) ?? "—");
+      if (actionable) {
+        card.disabled = sending;
+        card.setAttribute("aria-label", [person.name, label("monthly_unloads"), count].join(" · "));
+      }
       const scene = config.rewards?.[person.id]?.scene;
       card.style.setProperty("--accent", accent(scene));
       const name = element("span", person.name, "person-name");
       decoratePerson(name, person.id);
-      card.append(badge(scene), name, element("span", String(scores.get(person.id) ?? "—"), "count"));
+      card.append(badge(scene), name, element("span", count, "count"));
       if (credited && !recorded) card.append(element("span", label("pending"), "pending"));
       board.append(card);
       if (credited && withdraw) {
@@ -166,10 +180,11 @@ export function panorama({ dialog, theme, config, label, element, button }) {
     if (recorded) details.append(element("p", label("recorded") + " · " + recorded, "muted"));
     actions.prepend(details);
     if (empty || undo) actions.append(empty || undo);
-    if (choosing || receipt) illustrate(stage, actions, choosing ? "plates" : config.rewards?.[id]?.scene, Boolean(receipt));
+    if (choosing || receipt) illustrate(stage, actions, choosing ? "plates" : personalScene, Boolean(receipt));
     panel.classList.add("panorama");
     panel.append(status, stage, legend, board, actions);
   }
   return { render, dispose, reset() { receipt = null; },
+    reconcile(cycle) { if (!cycle?.claimers?.includes(receipt?.id)) receipt = null; },
     confirm(id) { receipt = { id, start: performance.now() }; } };
 }

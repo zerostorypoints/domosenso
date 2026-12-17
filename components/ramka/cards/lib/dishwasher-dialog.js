@@ -713,6 +713,8 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
 
   function render() {
     view?.dispose();
+    // A withdrawal can arrive while the history tab or the unclaimed fallback is visible.
+    if (view && selected) view.reconcile(snapshot?.cycles.find(row => matches(selected, row)));
     renderedClaimKey = claimKey();
     tabs.forEach((tab, i) => {
       tab.disabled = sending || unreadable || !snapshot;

@@ -2,6 +2,16 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.50.0 · NG dishwasher panorama
+
+Refresh the dashboard after updating. Status and Controls show the monthly
+unload counts on the cycle screen. No input or integration change is required.
+Optionally set `status.dishwasher.rewards` in the Ramka inputs to choose an
+illustration and a message for each local person ID. See the dishwasher tile
+section of the README. Classic and Duty's recording rules are unchanged.
+To revert, remove the optional map, restore the previous Ramka version and
+refresh the dashboard. Duty keeps the history.
+
 ## 0.49.0 · NG notices and compact Ambient screens
 
 Refresh the dashboard after updating. The Dashboard bell opens the notice
