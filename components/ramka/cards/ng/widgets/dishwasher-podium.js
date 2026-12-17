@@ -20,8 +20,10 @@ export function monthlyPodium({ dialog, config, label, element, motion }) {
   function observe(stats, month) {
     const first = stats.filter(person => person.rank === 1);
     const ids = first.map(person => person.id).sort().join(",");
-    if (month !== current?.month || !ids) transition = null;
-    else if (ids !== current.ids) transition = { from: current.themes, start: null };
+    if (month !== current?.month || !ids) {
+      transition = null;
+      status.textContent = "";
+    } else if (ids !== current.ids) transition = { from: current.themes, start: null };
     current = { month, ids, themes: themes(first) };
   }
 

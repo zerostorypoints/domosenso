@@ -545,6 +545,7 @@ test("NG podium shares first place, preserves competition ranks and has no winne
   await set(0, 0, 0, 0);
   assert.equal(stage().querySelectorAll('[data-rank="1"]').length, 0);
   assert.match(stage().textContent, /no_month_claims/);
+  assert.equal(root.querySelector(".leader-status").textContent, "");
   assert.deepEqual(writes, []);
 });
 
@@ -591,7 +592,7 @@ test("NG reduced motion and historical months use still podiums", async t => {
 });
 
 test("NG keeps elapsed transition time and the mounted live region across a gate refresh", async t => {
-  const { root, stage, tab, set, handle, load } = await podiumFixture(t);
+  const { root, stage, tab, set, handle, load, gate, refresh } = await podiumFixture(t);
   let clock = 100;
   t.mock.method(performance, "now", () => clock);
   tab(2);
@@ -600,7 +601,9 @@ test("NG keeps elapsed transition time and the mounted live region across a gate
   const fading = () => stage().querySelector(".outgoing");
   assert.ok(fading());
   clock += 400;
-  handle.update(await load(), true);
+  gate.state = gate.state === "on" ? "off" : "on";
+  await refresh();
+  assert.equal(region.closest('[aria-hidden="true"]'), null);
   assert.ok(fading());
   assert.ok(Number(fading().style.opacity) < .75);
   assert.equal(stage().querySelector("h3").hasAttribute("role"), false);
