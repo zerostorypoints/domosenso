@@ -589,3 +589,26 @@ test("NG reduced motion and historical months use still podiums", async t => {
   root.querySelector('[data-month="1"]').click();
   assert.equal(stage().querySelector(".outgoing"), null);
 });
+
+test("NG keeps elapsed transition time and the mounted live region across a gate refresh", async t => {
+  const { root, stage, tab, set, handle, load } = await podiumFixture(t);
+  let clock = 100;
+  t.mock.method(performance, "now", () => clock);
+  tab(2);
+  const region = root.querySelector(".leader-status");
+  await set(5, 5, 1, 0);
+  const fading = () => stage().querySelector(".outgoing");
+  assert.ok(fading());
+  clock += 400;
+  handle.update(await load(), true);
+  assert.ok(fading());
+  assert.ok(Number(fading().style.opacity) < .75);
+  assert.equal(stage().querySelector("h3").hasAttribute("role"), false);
+  assert.ok(region && region === root.querySelector(".leader-status"));
+  assert.equal(region.textContent, "two_leaders");
+  clock += 1900;
+  handle.update(await load(), true);
+  assert.equal(fading(), null);
+  tab(1);
+  assert.equal(region.textContent, "");
+});

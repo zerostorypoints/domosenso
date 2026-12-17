@@ -613,7 +613,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     }, currentMonth);
     statsMonth ??= currentMonth;
     const title = element("div", null, "row");
-    title.append(element("h3", label(view ? "monthly_unloads" : "period")),
+    title.append(element("h3", label(view && statsMonth === currentMonth ? "monthly_unloads" : "period")),
       monthPicker("stats", statsMonth, firstMonth, currentMonth, (month) => { statsMonth = month; }));
     const race = element("div", null, "race");
     race.append(title);
@@ -717,6 +717,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
 
   function render() {
     view?.dispose();
+    if (page !== "stats" || unreadable) view?.leavePodium();
     // A withdrawal can arrive while the history tab or the unclaimed fallback is visible.
     if (view && selected) view.reconcile(snapshot?.cycles.find(row => matches(selected, row)));
     renderedClaimKey = claimKey();

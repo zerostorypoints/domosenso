@@ -70,7 +70,7 @@ export function panorama({ dialog, theme, config, label, element, button }) {
   dialog.append(element("style", css + podiumStyles));
   dialog.querySelector("header").append(dialog.querySelector("nav"));
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const race = monthlyPodium({ config, label, element, motion });
+  const race = monthlyPodium({ dialog, config, label, element, motion });
   let receipt, cleanup;
   function dispose() {
     cleanup?.();
@@ -188,7 +188,7 @@ export function panorama({ dialog, theme, config, label, element, button }) {
     panel.classList.add("panorama");
     panel.append(status, stage, legend, board, actions);
   }
-  return { render, dispose, observeRace: race.observe,
+  return { render, dispose, observeRace: race.observe, leavePodium: race.leave,
     podium(...args) { cleanup = race.render(...args); },
     reset() { receipt = null; },
     reconcile(cycle) { if (!cycle?.claimers?.includes(receipt?.id)) receipt = null; },

@@ -1,8 +1,16 @@
 // All totals, including shared unloads and skipped places, come from Duty's monthly race.
 import { artwork, scenes } from "../design/dishwasher-art.js";
 
-export function monthlyPodium({ config, label, element, motion }) {
-  let current, outgoing;
+export function monthlyPodium({ dialog, config, label, element, motion }) {
+  const status = element("p", null, "leader-status visually-hidden");
+  status.setAttribute("role", "status");
+  status.setAttribute("aria-live", "polite");
+  dialog.append(status);
+  let current, transition;
+  function leave() {
+    if (transition?.start != null) transition = null;
+    status.textContent = "";
+  }
   const themes = people => people.map(({ id }) => {
     const scene = config.rewards?.[id]?.scene;
     return scenes.includes(scene) ? scene : "stars";
@@ -12,8 +20,8 @@ export function monthlyPodium({ config, label, element, motion }) {
   function observe(stats, month) {
     const first = stats.filter(person => person.rank === 1);
     const ids = first.map(person => person.id).sort().join(",");
-    if (month !== current?.month || !ids || motion.matches) outgoing = null;
-    else if (ids !== current.ids) outgoing = current;
+    if (month !== current?.month || !ids) transition = null;
+    else if (ids !== current.ids) transition = { from: current.themes, start: null };
     current = { month, ids, themes: themes(first) };
   }
 
@@ -26,7 +34,14 @@ export function monthlyPodium({ config, label, element, motion }) {
       label(first.length === stats.length ? "all_lead" : "tied_leaders");
     const sky = element("div", null, "podium-sky");
     const announcement = element("h3", heading);
-    announcement.setAttribute("role", "status");
+    if (!live) {
+      transition = null;
+      status.textContent = "";
+    } else if (transition && transition.start == null) {
+      status.textContent = heading;
+      transition.start = performance.now();
+    }
+    if (motion.matches) transition = null;
     const air = element("div", null, "podium-air");
     const steps = element("ol", null, shared ? "steps shared" : "steps");
     steps.setAttribute("aria-label", label("podium"));
@@ -52,8 +67,8 @@ export function monthlyPodium({ config, label, element, motion }) {
     race.append(sky);
     if (others.children.length) race.append(others);
 
-    const previous = live && !motion.matches ? outgoing : null;
-    outgoing = null;
+    // Rebuilding the dialog for an unrelated sensor change keeps the original time.
+    const active = transition;
     const currentThemes = themes(first);
     const layer = (themes, name) => {
       const canvas = element("canvas", null, name);
@@ -62,16 +77,16 @@ export function monthlyPodium({ config, label, element, motion }) {
       return { canvas, paint: artwork(canvas, themes) };
     };
     const next = layer(currentThemes, "incoming");
-    let old = previous && layer(previous.themes, "outgoing");
+    let old = active && layer(active.from, "outgoing");
     let frame;
-    const start = performance.now();
     function draw() {
       window.cancelAnimationFrame(frame);
-      const progress = old && !motion.matches ? Math.min(1, (performance.now() - start) / 2200) : 1;
+      const progress = old && !motion.matches ? Math.min(1, (performance.now() - active.start) / 2200) : 1;
       const centre = air.offsetTop + air.offsetHeight * .45;
       next.paint(progress, centre, air.offsetHeight);
       if (!old) return;
       if (progress === 1) {
+        if (transition === active) transition = null;
         old.canvas.remove();
         old = null;
         return;
@@ -90,5 +105,5 @@ export function monthlyPodium({ config, label, element, motion }) {
       window.cancelAnimationFrame(frame);
     };
   }
-  return { observe, render };
+  return { observe, render, leave };
 }
