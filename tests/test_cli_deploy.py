@@ -1508,3 +1508,22 @@ def test_target_drift_escalates_even_with_managed_ownership(tmp_path, interventi
     assessment = deployment.assess(changed, [])
     assert assessment["class"] == "SYSTEM"
     assert "target_drift" in assessment["reasons"]
+
+
+def test_resource_migration_requires_evidence_for_previous_asset(tmp_path):
+    home = Home(tmp_path)
+    old = "www/v1/card.js"
+    home.managed(old, "export default 1")
+    component = home.lock.components["ramka"]
+    component.resources = ["/local/v1/card.js?v=1"]
+    target = FakeTarget(home.target_dir, check_output=CLEAN)
+    resources = Resources([])
+    run_apply(home, target, resources.ha(), plan_for(home, target))
+    (home.target_dir / old).unlink()
+    del component.files[f"{CONFIG}/{old}"]
+    home.managed("www/v2/card.js", "export default 2")
+    component.resources = ["/local/v2/card.js?v=2"]
+    plan = plan_for(home, target, resources.items)
+    assert not plan.remove and plan.resources[0].old_url == "/local/v1/card.js?v=1"
+    assert deployment.assess(plan, [])["class"] == "SYSTEM"
+    assert "unverified_resource" in deployment.assess(plan, [])["reasons"]

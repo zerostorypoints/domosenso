@@ -41,7 +41,8 @@ def _verified(action: Action, plan: Plan, additions: set[str]) -> bool:
     if action.kind == "create":
         return True
     old = _local_file(action.old_url or "")
-    return action.kind == "update" and _managed(plan.recorded, old)
+    # Only retained files are covered by the live comparison with the previous record.
+    return action.kind == "update" and _managed(plan.recorded, old) and _managed(plan.record, old)
 
 
 def assess(plan: Plan, remove_orphans: list[str]) -> dict:
