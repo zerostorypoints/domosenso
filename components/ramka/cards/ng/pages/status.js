@@ -46,6 +46,8 @@ const CSS = `
 .stile .title { font-size: var(--t-title); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .stile .sv { font-size: var(--v-m); font-weight: 300; letter-spacing: -0.03em; margin-top: auto; font-variant-numeric: tabular-nums;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.1; }
+.stile[data-kind="dish"] .sv:not(:has(small)) {
+  font-size: clamp(17px, 10cqw, 34px); line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
 .stile .sv small { font-size: var(--t-body); color: var(--muted); margin-left: 4px; letter-spacing: 0; }
 .stile .sl { font-size: var(--t-sub); color: var(--muted); margin-top: 4px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
