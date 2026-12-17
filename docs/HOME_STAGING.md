@@ -139,6 +139,70 @@ connection selection, rendering and controls in their runtime owners. No operato
 agent, ADB, special server, deployment privilege or discovery service may become a runtime
 requirement. Never assume that an app downgrade is available or clear app data to recover.
 
+### Acceptance and recovery
+
+Use one private record per affected **client and HA pair**. An HA update can affect several
+clients. For a combined change, verify one layer before moving to the next when compatible.
+This checklist grants no permission to deploy, operate equipment or recover a live system.
+
+**Before the change.** Name the operator and recovery owner. Confirm the selected HA against
+a known installation identifier or distinct read-only marker in the active session. Record
+a private alias, HA version, dashboard version or visible change, client build and channel
+where applicable, and the expected result. Establish a working baseline and check the
+recovery path below. Stop on a mismatch or missing evidence. Replan if the target changes.
+
+For a CLI-managed HA change, save `domosenso snapshot <target> --out <baseline>` privately
+before delivery. This comparison baseline cannot restore files. Keep the plan hash and
+subsequent deploy ID. After delivery run `domosenso verify <target> --baseline <baseline>`
+and follow the home's delayed checks. For other HA transports use their equivalent checks.
+Require a running HA outside recovery mode and investigate regressions before continuing.
+For APP alone, check the existing HA connection through the client.
+
+**Check each affected route.** Confirm authenticated access with the intended permissions.
+Refresh the dashboard normally, check the expected version or changed content on the actual
+screen, then open and close a read-only detail. Reopen the client and confirm it reconnects
+to the same HA and shows current data. A healthy server, a downloaded bundle or a cached
+screen alone cannot pass.
+
+| Route | Additional evidence |
+| --- | --- |
+| HA web | Use the intended browser and profile. Recheck the selected dashboard and version after reload. |
+| Pilot with same-device HA | Check the installed build, the local HA identity and the rendered WebView after reopening. A switch to another reachable HA fails this check. |
+| Pilot with LAN HA | Check the installed build and the chosen remote HA identity after reconnect. A local server or another discovered HA must not stand in for it. |
+
+Record the time, expected and observed results, evidence reference, owner and next step.
+Mark **PASS** only for a fully observed match, **FAIL** for a mismatch or failed check,
+and **UNVERIFIED** for missing observations. Keep untested routes explicit. Stop progression
+on any affected route without PASS. Never copy tokens, raw URLs or household evidence into
+a public issue. If the HA identity is wrong or uncertain, stop all writes, including rollback,
+until the operator has identified the affected target and checked what actually changed.
+
+**Recover only the affected layer.** Preserve evidence, check for automatic recovery and
+confirm authorisation before any write. If the required recovery option is unavailable,
+hold the rollout and escalate to the named owner.
+
+| Actual delivery | Recovery owner and action |
+| --- | --- |
+| CLI file and resource deploy | HA operator checks the deploy ID, target and backup. If already restored, verify it. Otherwise use `domosenso rollback <target> <deploy_id>` for the eligible latest or interrupted deploy. Stop if a later deploy intervened. |
+| Configuration replacement or restore | HA operator uses the platform's protected recovery procedure and verified matching backup. Check database scope and potential data loss with the owner first. If selective delivery is unavailable, defer or obtain separate approval for SYSTEM with a fresh recovery copy. |
+| Locally signed Pilot | App maintainer checks the installed build after failure. If unchanged, reopen and verify it. Otherwise use a supported, signature-compatible recovery build that preserves data. If unavailable, hold for a corrective build. |
+| Google Play Pilot | Release owner checks the installed version and pauses further distribution where available and authorised. A pause leaves existing installations in place. Use a supported corrective release for affected clients. |
+
+Never assume an older build can be installed. Do not uninstall, clear application data or
+restore HA to fix an app-only failure. After recovery repeat the HA and client checks for the
+recovered version. Record that outcome separately from the original failure.
+
+**Walkthroughs for changes to this procedure.** Use fictional observations without a live device.
+
+- `test_acceptance_matrix` — HA reports running. Web shows the intended version and passes
+  the interaction and reconnect checks. Local Pilot still shows the previous version after
+  refresh. LAN Pilot was not observed. Expect PASS, FAIL and UNVERIFIED respectively. Hold.
+- `test_recovery_matrix` — A different HA answers after reconnect. Stop before rollback.
+  With the correct HA but no selective transport, defer or review SYSTEM. For a failed signed
+  update with no usable prior build, check the installed version and hold for a supported fix
+  if needed. For a broken Play update, route to the release owner. For an automatically
+  restored file deploy, verify the restored version without issuing a second rollback.
+
 ## Preview the actual update
 
 The agent follows [the shared playbook](../.ai/skills/stage-home-update/SKILL.md): preserve local

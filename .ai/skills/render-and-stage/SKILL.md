@@ -27,7 +27,8 @@ written `domosenso <command>`; read the last line, `ok` or `FAIL <reason>`.
    home that has the component already, write it by hand from the component and say so.
 3. **Read the upgrade notes** you wrote (`components/<id>/UPGRADE.md`, `docs/UPGRADE_NOTES.md`): an
    entity or option value the home's own files still use is changed there too.
-   Before delivery follow [Deployment scope](../../../docs/HOME_STAGING.md#deployment-scope).
+   Before delivery follow [Deployment scope](../../../docs/HOME_STAGING.md#deployment-scope) and
+   [Acceptance and recovery](../../../docs/HOME_STAGING.md#acceptance-and-recovery).
    Read the JSON plan per target. Report scope, reasons, transport and recovery point.
    Review development renders and assess any Android app delivery separately.
 
