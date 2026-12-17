@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from domosenso_cli import cmd_deploy, deploy, inventory
+from domosenso_cli import cmd_deploy, deploy, deployment, inventory
 from domosenso_cli.build import CACHE_DIR, sha256
 from domosenso_cli.errors import DomosensoError
 from domosenso_cli.home import HomeConfig
@@ -1337,3 +1337,92 @@ def test_recorder_package_carried_as_managed(tmp_path):
     plan = deploy.make_plan(config, home.lock, FakeTarget(home.target_dir), [])
     assert plan.record[recorder.PACKAGE] == {"sha256": sha256((home.config / recorder.PACKAGE).read_bytes()),
                                              "layer": "managed", "component": None}
+
+
+def test_cli_deployment_assessment(tmp_path, fakes, capsys):
+    home = Home(tmp_path)
+    home.declare()
+    target = FakeTarget(home.target_dir, check_output=CLEAN)
+    fakes.update(target=target, ha=Resources([]).ha())
+    assert cli(home, "deploy", "staging", "--apply") == 0
+    capsys.readouterr()
+    home.write("www/example.js", "export default 1")
+    before = target_files(home.target_dir)
+    digest = plan_hash(capsys, home)
+
+    def result(*args):
+        assert cli(home, "deploy", "production", *args, "--json") == 0
+        return json.loads(capsys.readouterr().out)["data"][0]["plan"]
+
+    plan = result("--plan")
+    assert plan["hash"] == digest and not plan["restart"]
+    assert target_files(home.target_dir) == before
+    assert plan.get("deployment") == {"class": "UI", "reasons": ["frontend_file"]}
+    assert result("--apply", "--confirm", digest) == plan
+    assert (home.target_dir / "www/example.js").read_text() == "export default 1"
+    assert result("--plan")["deployment"] == {"class": "NONE", "reasons": []}
+    assert result("--plan", "--remove-orphans", "unknown")["deployment"]["class"] == "SYSTEM"
+
+
+@pytest.mark.parametrize("changes,expected", [
+    (["www/card.js", "dashboards/main.yaml"], "UI"),
+    (["packages/lighting.yaml", "www/card.js"], "CONFIG"),
+    (["configuration.yaml"], "CONFIG"),
+    (["custom_components/example/manifest.json", "configuration.yaml"], "SYSTEM"),
+    (["www/../configuration.yaml"], "SYSTEM"),
+    (["www/a%2fb.js"], "SYSTEM"),
+    (["www/secret.py"], "SYSTEM"),
+    (["dashboards/new.txt"], "SYSTEM"),
+    (["other.yaml"], "SYSTEM"),
+])
+def test_deployment_assessment(changes, expected):
+    plan = deploy.Plan([], changes, [], [], [], [], deploy.needs_restart(changes), "digest",
+                       record={path: {} for path in changes})
+    assert deployment.assess(plan, [])["class"] == expected
+
+
+@pytest.mark.parametrize("patch", [
+    {"dirty": ["www/a.js"]}, {"running_dev": {}}, {"orphan": ["www/b.js"]},
+    {"remove": ["www/c.js"]}, {"missing": ["missing"]}, {"unchecked": ["component"]},
+    {"requires_ha": ["component"]}, {"ha_unchecked": ["component"]}, {"restart": True},
+    {"record": {}},
+])
+def test_incomplete_or_risky_plan_overrides_ui(patch):
+    plan = deploy.Plan(["www/a.js"], [], [], [], [], [], False, "digest", record={"www/a.js": {}})
+    for key, value in patch.items():
+        setattr(plan, key, value)
+    assert deployment.assess(plan, [])["class"] == "SYSTEM"
+
+
+def test_deployment_record_and_resource_scope():
+    files = {"www/a.js": {}}
+    plan = deploy.Plan([], [], [], [], ["www/a.js"], [Action("unwanted", "/other")], False, "digest",
+                       record=files)
+    assert deployment.assess(plan, []) == {"class": "CONFIG", "reasons": ["record_only"]}
+    plan.recorded = files
+    assert deployment.assess(plan, [])["class"] == "NONE"
+    plan.prune = True
+    assert deployment.assess(plan, [])["class"] == "SYSTEM"
+
+
+@pytest.mark.parametrize("action,expected", [
+    (Action("create", "/local/a.js?v=1234"), "UI"),
+    (Action("update", "/local/a.js", "1", "/local/a.js?v=old"), "UI"),
+    (Action("update", "/local/a.js", "1", "https://example.org/a.js"), "SYSTEM"),
+    (Action("update", "/local/a.js", "1", "/local/../a.js"), "SYSTEM"),
+    (Action("create", "/local/b.js"), "SYSTEM"),
+    (Action("create", "/local/a.js", type="other"), "SYSTEM"),
+    (Action("create", "https://example.org/a.js"), "SYSTEM"),
+])
+def test_resource_assessment(action, expected):
+    files = {"www/a.js": {}}
+    plan = deploy.Plan([], [], [], [], [], [action], False, "digest", record=files, recorded=files)
+    assert deployment.assess(plan, [])["class"] == expected
+
+
+def test_assessment_explains_mixed_plan_once_per_reason():
+    paths = ["www/a.js", "www/b.js", "configuration.yaml"]
+    plan = deploy.Plan(paths, [], ["www/old.js"], [], [], [], True, "digest", record={p: {} for p in paths})
+    assert deployment.assess(plan, []) == {
+        "class": "SYSTEM", "reasons": ["configuration_file", "file_removal", "frontend_file"],
+    }

@@ -175,6 +175,11 @@ tree, and `deploy production` refuses such files unless `--allow-dirty --confirm
 a command line, an output line or a file format is a change to a STABLE surface
 (`docs/COMPATIBILITY.md`): spec first. Tests of the command: `tests/test_cli_*.py`.
 
+**Deployment scope.** Codex and Claude Code follow [the same decision table](docs/HOME_STAGING.md#deployment-scope)
+before recommending backups or delivery. Inspect `deploy <target> --plan --json` for each HA.
+Report the class, reasons, actual transport and recovery point. Assess APP separately. A class
+never grants permission or certifies that a target supports a partial update.
+
 **The runtime/browser demo is off by default.** Record `Demo: skip|run` with a concrete reason in
 the PR's Verification section. Add the label `run-demo` only for a risk the demo covers (HA startup
 or restart, restored state, component interactions, real HA cards, the demo's own isolation, runner

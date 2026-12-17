@@ -105,6 +105,37 @@ agent permissions or install client-wide enforcement. Existing home staging cont
 alone. Status checks ownership/isolation; do not override a failure or bypass the tool with
 unreviewed Docker changes.
 
+## Deployment scope
+
+Codex and Claude Code first identify the running client, the HA it connects to and which
+artifacts will change. For each affected HA, run `domosenso deploy <target> --plan --json`
+with the intended options. Read the full plan and `data[].plan.deployment` (SPEC-092).
+Report the class, reasons, actual delivery method, recovery point and checks before requesting
+approval. A source diff or `restart: no` alone cannot establish scope.
+
+| Scope | Decision |
+| --- | --- |
+| NONE | No writes. Skip application of this plan. |
+| UI | Only tracked frontend assets, dashboard YAML or verified local resource updates. Use the supported file deploy with its changed-file and resource backup. Verify HA health, refresh the client and check the new content and an affected interaction. |
+| CONFIG | Backend YAML, including generated packages and configuration, or a record-only update. Keep normal backup, configuration checks, planned restart and verification. |
+| SYSTEM | Review the reasons and resolve uncertainties before choosing a procedure. Includes removals, unknown changes, development renders and incomplete target checks. Never use the UI shortcut. |
+| APP (separate) | For a client-only change use the distribution channel's update and recovery procedure. Check the installed build, sign-in, backend identity, rendering and reconnect. No HA plan, HA restart or full HA backup for the app alone. |
+
+For mixed HA changes the highest scope wins. For an app plus HA update report both
+decisions. If a CLI lacks this field, the plan fails, or a reason is unclear, stop and
+inspect the underlying changes. Keep all existing permission, snapshot, backup and
+verification requirements. A plan class describes payload only. Verify the transport
+separately. **Any configuration restore is SYSTEM**, including an overlay without the
+database. Keep the required fresh recovery copy or defer until a supported file update
+exists. Never infer support from the class. After failure stop, use the approved recovery
+procedure for the affected layer and verify again.
+
+A Play or locally distributed Pilot can connect to same-device HA or any compatible HA
+on the LAN. Identify the actual endpoint without logging credentials. Keep authentication,
+connection selection, rendering and controls in their runtime owners. No operator CLI,
+agent, ADB, special server, deployment privilege or discovery service may become a runtime
+requirement. Never assume that an app downgrade is available or clear app data to recover.
+
 ## Preview the actual update
 
 The agent follows [the shared playbook](../.ai/skills/stage-home-update/SKILL.md): preserve local
