@@ -91,6 +91,7 @@ class Plan:
     unchecked: list[str] = field(default_factory=list)  # `<id>: <reason>` per component whose inputs were not read
     requires_ha: list[RequiresHA] = field(default_factory=list)  # components newer than the target's HA (SPEC-081)
     ha_unchecked: list[str] = field(default_factory=list)  # `<id>: <reason>` per component whose ha_min was not read
+    target_drift: bool = False  # advisory only, outside the confirmation hash
 
 
 @dataclass
@@ -287,6 +288,12 @@ def make_plan(home: HomeConfig, lock: Lock, io: TargetIO, existing_resources: li
     there = dict(seen.hashes)
     if unhashed := [p for p in stale if p not in there]:
         there.update(io.hashes(unhashed))
+    # Compare the live bytes with the previous deployment, independently of the candidate.
+    # A recorded path missing on the target is different from a genuine first install.
+    target_drift = any(
+        not isinstance(recorded[p], dict) or there[p] is None or recorded[p].get("sha256") != there[p]
+        for p in record.keys() & recorded.keys()
+    )
     add = sorted(p for p in record if there[p] is None)
     change = sorted(p for p in record if there[p] not in (None, record[p]["sha256"]))
     remove = [p for p in stale if there[p] is not None]
@@ -320,7 +327,7 @@ def make_plan(home: HomeConfig, lock: Lock, io: TargetIO, existing_resources: li
     if previous and isinstance(previous.get("dev_render"), dict):
         running = {**previous["dev_render"], "deploy_id": previous.get("deploy_id")}
     return Plan(add, change, remove, orphan, keep, actions, restart, digest, record, sources, dirty, prune, recorded,
-                running, missing, list(unchecked or []), requires_ha, list(ha_unchecked or []))
+                running, missing, list(unchecked or []), requires_ha, list(ha_unchecked or []), target_drift=target_drift)
 
 
 def plan_lines(plan: Plan) -> list[list[str]]:

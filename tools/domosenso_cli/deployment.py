@@ -51,6 +51,8 @@ def assess(plan: Plan, remove_orphans: list[str]) -> dict:
     paths = plan.add + plan.change
     if plan.restart != needs_restart(paths + plan.remove):
         system.add("restart_mismatch")
+    if plan.target_drift:
+        system.add("target_drift")
     if plan.orphan or remove_orphans:
         system.add("orphan")
     if plan.remove:

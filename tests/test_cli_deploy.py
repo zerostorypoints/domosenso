@@ -1482,3 +1482,29 @@ def test_new_resource_cannot_adopt_untracked_existing_asset_as_ui():
     plan = deploy.Plan([], [], [], [], ["www/a.js"], [Action("create", "/local/a.js")],
                        False, "digest", record={"www/a.js": {"layer": "managed"}})
     assert deployment.assess(plan, [])["class"] == "SYSTEM"
+
+
+@pytest.mark.parametrize("intervention", ["manual_edit", "missing_digest", "deleted"])
+def test_target_drift_escalates_even_with_managed_ownership(tmp_path, intervention):
+    home = Home(tmp_path)
+    path = "www/card.js"
+    home.managed(path, "export default 1")
+    target = FakeTarget(home.target_dir, check_output=CLEAN)
+    run_apply(home, target, Resources([]).ha(), plan_for(home, target))
+    home.managed(path, "export default 2")
+    clean = plan_for(home, target)
+    assert deployment.assess(clean, [])["class"] == "UI"
+    if intervention == "manual_edit":
+        on_target(target, path, "export default 3")
+    elif intervention == "deleted":
+        (home.target_dir / path).unlink()
+    else:
+        previous = record(home.target_dir)
+        del previous["files"][path]["sha256"]
+        on_target(target, deploy.RECORD, json.dumps(previous))
+    changed = plan_for(home, target)
+    if intervention != "deleted":
+        assert changed.hash == clean.hash  # the advisory signal does not change the confirmation contract
+    assessment = deployment.assess(changed, [])
+    assert assessment["class"] == "SYSTEM"
+    assert "target_drift" in assessment["reasons"]

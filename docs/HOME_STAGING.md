@@ -121,6 +121,11 @@ approval. A source diff or `restart: no` alone cannot establish scope.
 | SYSTEM | Review the reasons and resolve uncertainties before choosing a procedure. Includes removals, home-owned frontend changes, unknown changes, development renders and incomplete target checks. Never use the UI shortcut. |
 | APP (separate) | For a client-only change use the distribution channel's update and recovery procedure. Check the installed build, sign-in, backend identity, rendering and reconnect. No HA plan, HA restart or full HA backup for the app alone. |
 
+A `target_drift` reason means a previously recorded file in the current plan no longer
+matches the deployed digest or the evidence is incomplete. Preserve and reconcile edits
+before proceeding. Recheck the assessment as well as the hash. The confirmation hash can
+stay the same when target contents change.
+
 Removing an orphan outside `www/` and `dashboards/` triggers a restart even when the
 plan shows `restart: no`. Check the explicit removal list before approval.
 
@@ -181,6 +186,11 @@ until the operator has identified the affected target and checked what actually 
 confirm authorisation before any write. If the required recovery option is unavailable,
 hold the rollout and escalate to the named owner.
 
+Before manual CLI rollback, compare affected files and the **entire Lovelace resource list**
+with the expected post-deploy state. Even a file-only rollback can revert an unrelated
+resource edit. If anything changed or the evidence is incomplete, stop. Preserve the current
+state and reconcile intervening changes with the owner before proceeding.
+
 | Actual delivery | Recovery owner and action |
 | --- | --- |
 | CLI file and resource deploy | HA operator checks the deploy ID, target and backup. If already restored, verify it. Otherwise use `domosenso rollback <target> <deploy_id>` for the eligible latest or interrupted deploy. Stop if a later deploy intervened. |
@@ -202,6 +212,7 @@ recovered version. Record that outcome separately from the original failure.
   update with no usable prior build, check the installed version and hold for a supported fix
   if needed. For a broken Play update, route to the release owner. For an automatically
   restored file deploy, verify the restored version without issuing a second rollback.
+  If someone edited another resource since a file-only deploy, stop and reconcile first.
 
 ## Preview the actual update
 
