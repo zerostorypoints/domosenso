@@ -2,6 +2,19 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.51.0 · Confirm a dishwasher unload
+
+Refresh the dashboard. No new inputs are needed. For group selection, edits,
+unload dates and undo, update Dishwasher Duty on the recording HA first and on
+any remote display next. The action list in `get_statistics` must include
+`set_unload`. Older versions retain the single-person path with confirmation.
+The widget now reports the current machine. Use History for missed unloads.
+Both Classic and NG use the same unload day in History and Statistics. Only
+NG adds the selection editor. Existing entries keep their assignment dates.
+Older dashboards do not use
+explicit unload dates when grouping totals. Reverting the dashboard does
+not remove the ledger. The rainbow scene now includes a cat and a dog.
+
 ## 0.50.0 · NG dishwasher panorama and window comparisons
 
 Refresh the dashboard after updating. Status and Controls show the monthly

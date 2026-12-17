@@ -62,13 +62,19 @@ export function dishwasherMonthlyRace(people, cycles, now, timeZone, month) {
   for (const cycle of cycles) {
     const recorded = Date.parse(cycle.claimed_at);
     if (!Number.isFinite(recorded) || recorded > now) continue;
-    const recordedMonth = date.format(recorded).slice(0, 7);
+    const day = cycle.unloaded_on ?? date.format(recorded);
+    const recordedMonth = day.slice(0, 7);
     if (recordedMonth > selected) continue;
     for (const id of new Set(cycle.claimers)) {
       const score = scores.get(id);
       if (!score) continue;
       if (recordedMonth === selected) score.count += 1;
-      if (score.last === null || recorded > score.last) score.last = recorded;
+      if (score.last === null || day > (score.lastDay ?? date.format(score.last)) ||
+          (day === (score.lastDay ?? date.format(score.last)) && recorded > score.last)) {
+        score.last = recorded;
+        if (cycle.unloaded_on) score.lastDay = day;
+        else delete score.lastDay;
+      }
     }
   }
   const standings = [...scores.values()].sort((a, b) => b.count - a.count);
@@ -109,7 +115,7 @@ export function dishwasherCalendar(cycles, month, timeZone) {
     const recorded = Date.parse(cycle.claimed_at);
     const time = Number.isFinite(recorded) ? recorded : Date.parse(cycle.finished_timestamp);
     if (!Number.isFinite(time)) continue;
-    const key = date.format(time);
+    const key = Number.isFinite(recorded) && cycle.unloaded_on || date.format(time);
     const cycleMonth = key.slice(0, 7);
     if (cycleMonth < firstMonth) firstMonth = cycleMonth;
     if (cycleMonth !== month) continue;
