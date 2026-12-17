@@ -244,7 +244,7 @@ export function artwork(canvas, scene) {
       g.stroke();
     }
     for (let k of [-1, 1])
-      at((compact ? 64 : 110) * k, 20, compact ? .54 : 0.85, 0, () => {
+      at((compact ? 90 : 110) * k, 20, compact ? .54 : 0.85, 0, () => {
         g.scale(-k, 1);
         springPet(t, k);
       });
@@ -405,7 +405,7 @@ export function artwork(canvas, scene) {
     }
     const actors = { rockets: squadron, sweets, rainbow: magic, strength: lift,
       stars: () => star(0, 0, 4 + .5 * sin(t * pi * 4), "#ffdf94") };
-    const widths = { rockets: 165, sweets: compact ? 155 : 226, rainbow: compact ? 188 : 310,
+    const widths = { rockets: 165, sweets: compact ? 155 : 226, rainbow: compact ? 248 : 310,
       strength: scene.length === 1 ? 360 : 150, stars: 95 };
     scene.forEach((id, i) => {
       const scale = Math.min(slot * .96 / widths[id], height / (id === "rockets" ? 158 : 190));

@@ -704,3 +704,20 @@ test("NG never edits a different unload after a refresh or after leaving the cyc
   assert.equal(writes.length,0);
   assert.match(root.querySelector(".duty-result").textContent,/lee/);
 });
+
+test("NG does not offer an inert confirmation for an unchanged open co-claim", async t => {
+  const { panorama } = await import("../ng/widgets/dishwasher.js");
+  const { root, target, sync, hass, writes, refresh } = await duty(t, { panorama });
+  hass.services.dishwasher_duty.set_unload = {};
+  target.cycle_actions = ["set_unload"];
+  target.claimers = ["person.alex"];
+  sync();
+  await refresh();
+  const confirm = () => root.querySelector("[data-action=confirm-selection]");
+  assert.equal(Boolean(confirm()), false);
+  root.querySelectorAll(".board button.person")[1].click();
+  assert.ok(confirm());
+  root.querySelector("[data-action=cancel-selection]").click();
+  assert.equal(Boolean(confirm()), false);
+  assert.equal(writes.length, 0);
+});

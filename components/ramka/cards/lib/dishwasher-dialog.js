@@ -409,7 +409,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     const persons = draft?.persons ?? saved;
     const when = draft?.when ?? original;
     const dirty = persons.length !== saved.length || persons.some(id => !saved.includes(id)) ||
-      (persons.length > 0 && (when !== original || !cycle.claimed_at && batch && shared));
+      (persons.length > 0 && when !== original);
     function change(next, date, focus) {
       if (closed || sending || cycle !== selected || unreadable) return;
       announce();
