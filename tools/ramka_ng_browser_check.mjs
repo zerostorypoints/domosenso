@@ -95,6 +95,8 @@ export function matrix() {
         rooms:10, longRooms:1, cond:"partlycloudy", co2:1,
         ...(screen === "climate" ? {screen} : {ambientC:"home"})};
       cases.push({name:`ambient-compact-${screen}-${theme}`, query, width:1100, height:720});
+      if (screen === "climate") cases.push({name:`ambient-compact-climate-wide-${theme}`,
+        query:{...query,longRooms:3}, width:1280, height:720});
     }
   }
   for (const [scene,theme,s,expect] of [

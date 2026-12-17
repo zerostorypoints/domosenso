@@ -194,7 +194,7 @@
     }
     if (q.has("longRooms")) {
       for (const list of [config.rooms, config.climate?.rooms ?? []]) {
-        list[0].name = "Guest bedroom east";
+        list[0].name = q.get("longRooms") === "3" ? "Downstairs bedroom courtyard entrance" : "Guest bedroom east";
         list[1].name = "Guest bedroom west";
       }
     }

@@ -60,13 +60,13 @@ ${tileCss("asc")}
 .asc-room .h { font-size: var(--t-scr-hum); line-height: 1.15; color: var(--muted); }
 /* A narrow tile: the humidity under the name. */
 @container tile (max-width: 290px) {
-  .asc-room .hd { flex-direction: column; align-items: flex-start; gap: 2px; }
-  /* Preserve the distinguishing suffix on dense two-line names. */
-  .asc-room .hd { flex: none; }
-  .asc-room .n { white-space: normal; overflow-wrap: anywhere; font-size: clamp(16px, 10cqw, var(--t-scr-name)); }
+  .asc-room .hd { flex: none; flex-direction: column; align-items: flex-start; gap: 2px; }
+  .asc-room .n { white-space: normal; overflow-wrap: anywhere; font-size: clamp(16px, min(10cqw, 10cqh), var(--t-scr-name)); }
   .asc-room .h { font-size: min(var(--t-scr-hum), 12cqw); }
   .asc-room .asc-in { --pad: 12px; --rsv-h: calc(1.15 * var(--t-scr-hum) + 2px); }
-  .asc-room .t { margin-top: 4px; }
+  /* Size the reading from the height left after wrapping the name and humidity. */
+  .asc-room .t { margin-top: 4px; flex: 0 1 1em; min-height: 0; container-type: size; }
+  .asc-room .reading { display: block; font-size: min(1em, 100cqh); letter-spacing: -.05em; }
 }
 /* Narrow and short (9–12 rooms on a short screen): the humidity at the foot, right, beside the temperature. */
 @container tile (max-width: 290px) and (max-height: 160px) {
@@ -167,7 +167,7 @@ const CURVE = bandHtml(`<defs><linearGradient x1="0" y1="0" x2="0" y2="1"><stop 
 
 const tileHtml = (r) => `<div class="asc-tile asc-room"><i class="glow"></i>
   <div class="asc-in"><div class="hd"><span class="n">${esc(roomName(r))}</span><span class="h"></span></div>
-  <div class="t"><span class="v"></span><span class="u">°</span></div>
+  <div class="t"><span class="reading"><span class="v"></span><span class="u">°</span></span></div>
   ${CURVE}</div></div>`;
 
 // A day's points as the area and the line in a tile's band, its low and high marked in degrees; none
