@@ -61,7 +61,7 @@ export function monthlyPodium({ dialog, config, label, element, motion }) {
         row.append(medal);
       }
       row.append(showPerson(person, placed ? null : person.rank ?? 0));
-      if (person.last !== null) row.append(lastRecorded(person.last));
+      if (person.last !== null) row.append(lastRecorded(person.last, person.lastDay));
       (placed ? steps : others).append(row);
     }
     sky.append(announcement, air);
