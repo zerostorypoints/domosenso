@@ -299,7 +299,8 @@ One new kind, `live-sound.reference_silent`:
 - Four of the misses took the dominant for the key, on the reference and in the room alike. Offline,
   Albrecht & Shanahan's (2013) profile with beta 8 and show_p 0.7 reached 79 % / 93 % / 6.9 s.
   `REF_KEY` now uses it: `KeyParams.profile`, with Krumhansl & Kessler still the room's default.
-  Stage 2 (CNN) waits for the live re-run of these values.
+  The live re-run met the targets: 77 % right, 90 % right or close, median 9.3 s, no capture lost in
+  7 format changes. Stage 2 (CNN) is not needed.
 - C1 was seen live: Roon sends the zone each track's own format, and a capture still open refused
   it. The capture now lets go within milliseconds of the playback leaving RUNNING: a 2 ms guard
   thread and SIGKILL.

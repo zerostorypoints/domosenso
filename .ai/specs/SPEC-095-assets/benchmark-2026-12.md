@@ -66,3 +66,25 @@ deployed settings it scores 62 % right against 65 % live.
 3. The capture must lose no format change: kill `arecord` (SIGKILL) instead of SIGTERM and a 1 s
    wait, or read the loopback in-process; and say in the README that the zone's DSP should convert to
    one rate and depth.
+
+## Live re-run with the fitted values (4c1e97fe), 2026-12-17 afternoon
+
+`REF_KEY`: Albrecht & Shanahan, beta 8, show_p 0.7, hold 4; the capture is killed at once on a format change.
+
+| target | wanted | first run | re-run |
+|---|---|---|---|
+| right key | ≥ 70 % | 65 % (20/31) | **77 % (24/31)**; 84 % (26/31) counting the two modulating tracks it followed |
+| right or close | ≥ 90 % | 84 % | **90 % (28/31)** |
+| median first key | ≤ 15 s | 10.3 s | **9.3 s** |
+| no first key | – | 1 (capture lost) | **0** |
+| carried-over key | none | none | none (the one flag is Earth Song's own C# at 5 s after a seek; the first run showed the same) |
+| capture lost on a format change | none | 1 of 3 | **0 of 7** |
+
+- Now right: Someone Like You, Billie Jean, Ain't No Sunshine, Knowing Me Knowing You, The Winner
+  Takes It All, Trouble, Piano Man.
+- Now wrong: Smooth Criminal (F for Am), Rhiannon (C for Am, relative), Wonderwall (Bm for F#m, a fifth).
+  Still wrong: Rolling in the Deep and It's My Life (relative major).
+- The modulations were followed: You Are Not Alone B → C# → D# (a G for 20 s on the way); Earth Song
+  G#m → A#m at about 3:33 into the track. The first run showed Earth Song's opening as C#.
+- The stage 1 targets are met on the live run. Stage 2 (CNN) is not needed. What is left are
+  relative-key confusions, which an 80 s window can hardly settle.
