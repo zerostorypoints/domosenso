@@ -292,10 +292,12 @@ test("the registry arriving after mount refreshes Controls and the open printer 
   assert.match($(app,"[data-machine=printer]").textContent,/5.*20/);
 });
 
-test("NG follows a timer across pages and never resets a running timer with a preset", () => {
+test("NG follows a timer across pages and never resets a running timer with a preset", async () => {
   const h = hassOf(), app = appOf(h);
+  h.callApi = async () => h.states["timer.kitchen"];
   click(inner(app, "[data-timers]"));
   click($(app, "[data-min='10']"));
+  await settle();
   assert.deepEqual(services(h), [["timer.start", {entity_id:"timer.kitchen", duration:"00:10:00"}]]);
   const set = (state) => {
     app.hass = { ...h, states: { ...h.states, "timer.kitchen": st(state, {remaining:"0:04:12"}) } };
@@ -474,6 +476,47 @@ test("a custom start cannot turn into a replacement or start an unavailable help
     press("start");
     await settle();
     assert.deepEqual(services(h), []);
+    app.remove();
+  }
+});
+
+test("an idle screen rechecks HA before starting a preset or a custom duration", async () => {
+  for (const state of ["active", "paused", "unavailable"]) {
+    for (const preset of [true,false]) {
+      const {h,app,type,press} = timerEditor();
+      h.callApi = async () => st(state);
+      if (preset) click($(app, "[data-min='5']"));
+      else { type("","7",""); press("start"); }
+      await settle();
+      assert.deepEqual(services(h), [], state);
+      assert.ok($(app, ".timer-dialog [role=status]"));
+      app.remove();
+    }
+  }
+});
+
+test("another timer changing does not truncate a duration being entered", async () => {
+  for (const state of ["idle","paused"]) {
+    const h = hassOf(), entity = "timer.kitchen";
+    h.states[entity] = st(state);
+    h.states["timer.office"] = st("idle");
+    h.callApi = async () => h.states[entity];
+    const app = appOf(h, {...CONFIG,timers:[...CONFIG.timers,{entity:"timer.office",label:"Office"}]});
+    click(state === "idle" ? inner(app,"[data-timers]") : $(app,"[data-timer-pill]"));
+    if (state === "paused") click($(app,".replace"));
+    const fill = (name,value) => {
+      const field = $(app,"[name=" + name + "]");
+      field.value = value;
+      field.dispatchEvent(new window.Event("input",{bubbles:true}));
+    };
+    fill("hours","1");
+    fill("minutes","7");
+    app.hass = {...h,states:{...h.states,"timer.office":st("active")}};
+    fill("seconds","5");
+    click($(app,".timer-dialog .start"));
+    if (state === "paused") click($(app,".confirm"));
+    await settle();
+    assert.deepEqual(services(h), [["timer.start",{entity_id:entity,duration:"01:07:05"}]]);
     app.remove();
   }
 });

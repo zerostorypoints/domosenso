@@ -74,7 +74,8 @@ function revisionOf(core) {
 
 export function screenTimers(stage, onModal = () => {}) {
   let ctx, browser, key, alarm, open = false, html, lastSignal, lastAt = 0;
-  let edit, changed = false;
+  let edit, pending, changed = false;
+  const drafts = new Map();
   const dialog = document.createElement("dialog");
   dialog.className = "timer-dialog";
   stage.append(dialog);
@@ -127,20 +128,21 @@ export function screenTimers(stage, onModal = () => {}) {
   }
 
   function invalidate() {
-    edit = null;
+    pending = edit = null;
+    drafts.clear();
     changed = true;
   }
 
-  async function confirm(choice) {
-    if (choice.pending) return;
-    choice.pending = true;
+  async function checkedStart(choice) {
+    pending = choice;
     // Check the server as well as the live view. A second client can restart
     // the same helper before its state event has reached this screen.
     let fresh;
     try {
       if (current(choice)) fresh = await ctx.hass.callApi("GET", "states/" + choice.entity);
     } catch { /* a failed read must never authorise replacement */ }
-    if (edit !== choice || !ctx) return;
+    if (pending !== choice || !ctx) return;
+    pending = null;
     if (current(choice) && revisionOf(fresh) === choice.revision) {
       open = false;
       start(choice.entity, choice.duration);
@@ -164,8 +166,11 @@ export function screenTimers(stage, onModal = () => {}) {
     }
     alarm = next;
     if (alarm) open = false;
-    if (!open) { edit = null; changed = false; }
-    if (edit && !current(edit)) invalidate();
+    if (!open) { pending = edit = null; drafts.clear(); changed = false; }
+    if ((edit && !current(edit)) || (pending && !current(pending))) invalidate();
+    for (const [entity, draft] of drafts) {
+      if (!current(draft)) { drafts.delete(entity); html = null; }
+    }
     const top = stage.querySelector(".top .right");
     let pill = top?.querySelector("[data-timer-pill]");
     const display = row => row.left === null ? t("unavailable") : clock(row.left);
@@ -198,10 +203,17 @@ export function screenTimers(stage, onModal = () => {}) {
       const content = '<header><b>' + title + '</b>' + (alarm ? "" : action("close",icon("x"))) + '</header>' +
         (online() ? "" : t("offline")) + body;
       // Bind clicks to the exact run that the person saw, even when a new alarm has the same label.
-      const revision = JSON.stringify([content, alarm?.fact.subjectId, alarm?.fact.runId, items.map(t=>[t.entity, revisionOf(core(t.entity))])]);
+      const revision = JSON.stringify([content, alarm?.fact.subjectId, alarm?.fact.runId, items.map(t=>[t.entity, !edit && revisionOf(core(t.entity))])]);
       if (html !== revision) {
         html = revision;
         dialog.innerHTML = content;
+        // Another helper may have changed mid-entry. Restore by helper, never by row.
+        for (const section of dialog.querySelectorAll("section[data-index]")) {
+          const draft = drafts.get(items[section.dataset.index].entity);
+          if (!draft || !section.querySelector(".duration")) continue;
+          for (const input of section.querySelectorAll("input")) input.value = draft.fields[input.name];
+          section.querySelector(".start").disabled = !online() || !duration(section);
+        }
         dialog.setAttribute("aria-label", title);
         dialog.querySelector(".close")?.setAttribute("aria-label",ctx.t("ng.shell.close"));
         dialog.setAttribute("role",alarm ? "alertdialog" : "dialog");
@@ -233,7 +245,12 @@ export function screenTimers(stage, onModal = () => {}) {
   dialog.addEventListener("cancel", e => { e.preventDefault(); if (!alarm) { open = false; draw(); } });
   dialog.addEventListener("input", e => {
     const section = e.target.closest("section");
-    if (section) section.querySelector(".start").disabled = !online() || !duration(section);
+    if (!section || !online()) return;
+    pending = null;
+    const entity = timers()[section.dataset.index].entity;
+    const fields = Object.fromEntries([...section.querySelectorAll("input")].map(el => [el.name, el.value]));
+    drafts.set(entity, {...select(entity), fields});
+    section.querySelector(".start").disabled = !duration(section);
   });
   dialog.addEventListener("click", e => {
     e.stopPropagation();
@@ -248,14 +265,17 @@ export function screenTimers(stage, onModal = () => {}) {
       });
       return;
     }
+    if (pending && op !== "close" && op !== "keep") return;
     if (op === "sound") {
       if (browser.enabled) browser.disableSound(); else void browser.enableSound();
       return;
     }
     if (op === "close") open = false;
-    else if (op === "keep") edit = null;
-    else if (op === "confirm") {
-      if (edit?.duration) void confirm(edit);
+    else if (op === "keep") {
+      drafts.delete(edit.entity);
+      pending = edit = null;
+    } else if (op === "confirm") {
+      if (edit?.duration) void checkedStart(edit);
       return;
     } else if (online()) {
       const item = timers()[button.closest("section").dataset.index];
@@ -268,8 +288,10 @@ export function screenTimers(stage, onModal = () => {}) {
         const time = op === "start" ? duration(button.closest("section")) : QUICK.includes(minutes) && minutes * 60;
         if (!time) return;
         if (edit && current(edit)) edit.duration = time;
-        else if (!edit && state === "idle") { open = false; start(item.entity, time); }
-        else invalidate();
+        else if (!edit && state === "idle") {
+          void checkedStart({...select(item.entity), duration:time});
+          return;
+        } else invalidate();
       } else if ((op === "pause" && state === "active") || (op === "resume" && state === "paused") ||
           (op === "cancel" && running)) {
         open = false;
