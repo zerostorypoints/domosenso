@@ -274,7 +274,7 @@ def cmd_score(args) -> int:
             for show_p in (0.6, 0.7, 0.8, 0.9):
                 for hold in (2, 3, 4, 6):
                     p = harmony.KeyParams(beta, base.clarity_full, base.change_p, base.fifth_cost, show_p,
-                                          min(base.first_p, show_p), hold, base.gap_columns)
+                                          min(base.first_p, show_p), hold, base.gap_columns, base.profile)
                     _, fs = evaluate(runs, p)
                     rank = (fs["mirex"], -(fs["median_first_s"] or 999))
                     print(f"fit beta={beta} show_p={show_p} hold={hold} " + json.dumps(fs))

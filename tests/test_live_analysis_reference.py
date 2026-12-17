@@ -240,3 +240,17 @@ def test_the_capture_lets_go_within_milliseconds_when_the_player_stops(tmp_path)
     proc_tree(tmp_path, "RUNNING", rate=44100, fmt="S16_LE")
     run(ref, clock, spawner, 1)                      # let go is not "died": no 10 s wait
     assert spawner.made[-1].params == {"format": "S16_LE", "rate": 44100, "channels": 2}
+
+
+def test_a_released_capture_is_killed_without_waiting():
+    """The guard must not give arecord time to drain: SIGKILL closes the PCM at once."""
+    import sys
+    from live_analysis.reference import _Arecord
+    rec = _Arecord("x", {"format": "S32_LE", "rate": 48000, "channels": 2}, cmd=[sys.executable, "-c",
+                   "import signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(30)"])
+    import time as _t
+    _t.sleep(0.3)
+    start = _t.monotonic()
+    rec.release()
+    rec.p.wait(2)
+    assert _t.monotonic() - start < 0.5 and rec.p.returncode == -9

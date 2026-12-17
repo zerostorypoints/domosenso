@@ -47,6 +47,19 @@ KK_MINOR = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69,
 PROFILES = np.array([np.roll(KK_MAJOR, k) for k in range(12)] + [np.roll(KK_MINOR, k) for k in range(12)])
 _P = PROFILES - PROFILES.mean(axis=1, keepdims=True)
 _P /= np.linalg.norm(_P, axis=1, keepdims=True)
+# Albrecht & Shanahan (2013), from a corpus of popular music: the tonic outweighs the dominant, where
+# Krumhansl & Kessler's listener ratings took the dominant for the key (SPEC-095 benchmark 2026-12-17).
+AS_MAJOR = np.array([0.238, 0.006, 0.111, 0.006, 0.137, 0.094, 0.016, 0.214, 0.009, 0.080, 0.008, 0.081])
+AS_MINOR = np.array([0.220, 0.006, 0.104, 0.123, 0.019, 0.103, 0.012, 0.214, 0.062, 0.022, 0.061, 0.052])
+
+
+def _unit_profiles(major: np.ndarray, minor: np.ndarray) -> np.ndarray:
+    p = np.array([np.roll(major, k) for k in range(12)] + [np.roll(minor, k) for k in range(12)])
+    p = p - p.mean(axis=1, keepdims=True)
+    return p / np.linalg.norm(p, axis=1, keepdims=True)
+
+
+KEY_PROFILES = {"krumhansl_kessler": _P, "albrecht_shanahan": _unit_profiles(AS_MAJOR, AS_MINOR)}
 
 
 def _triad(root: int, minor: bool) -> np.ndarray:
@@ -200,13 +213,15 @@ class KeyParams:
     first_p: float
     hold_columns: int
     gap_columns: int
+    profile: str = "krumhansl_kessler"
 
 
 ROOM_KEY = KeyParams(KEY_BETA, KEY_CLARITY_FULL, KEY_CHANGE_P, KEY_FIFTH_COST, KEY_SHOW_P, KEY_FIRST_P,
                      KEY_HOLD_COLUMNS, KEY_GAP_COLUMNS)
-# The reference's starting values (SPEC-095 Tests: fitted on the benchmark, inference until then)
-REF_KEY = KeyParams(beta=4.0, clarity_full=0.3, change_p=0.00025, fifth_cost=0.5, show_p=0.8, first_p=0.6,
-                    hold_columns=4, gap_columns=2)
+# The reference's values, fitted on the SPEC-095 benchmark 2026-12-17 (offline: 79 % right, 93 % right
+# or close, median first key 6.9 s on 29 tracks; Krumhansl & Kessler with beta 4, show_p 0.8: 65 % live)
+REF_KEY = KeyParams(beta=8.0, clarity_full=0.3, change_p=0.00025, fifth_cost=0.5, show_p=0.7, first_p=0.6,
+                    hold_columns=4, gap_columns=2, profile="albrecht_shanahan")
 _TRANS_CACHE: "dict[tuple[float, float], np.ndarray]" = {}
 
 
@@ -229,7 +244,7 @@ def _likelihood(c: "np.ndarray | None", p: KeyParams = ROOM_KEY) -> "np.ndarray 
     if c.sum() <= 0 or c.std() <= 0:
         return None
     x = c - c.mean()
-    r = _P @ (x / np.linalg.norm(x))
+    r = KEY_PROFILES[p.profile] @ (x / np.linalg.norm(x))
     w = min(1.0, float(c.std() / c.mean()) / p.clarity_full)
     return np.exp(p.beta * w * (r - r.max()))
 

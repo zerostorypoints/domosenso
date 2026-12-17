@@ -10,7 +10,7 @@ from live_analysis import harmony
 from live_analysis.boomy import NOTE_LO, NOTES
 from live_analysis.feed import chroma, has_chroma
 from live_analysis.harmony import (NO_CHORD, Harmony, bass_chroma, chord_scores, combine, key_of,
-                                   name, tracked_keys, viterbi, KeyParams, ROOM_KEY, REF_KEY)
+                                   name, tracked_keys, viterbi, KeyParams, ROOM_KEY, REF_KEY, _likelihood)
 from test_live_analysis_landscape import FakeTempo, MAC, frame, triad
 
 MAJOR_SCALE, HARMONIC_MINOR = (0, 2, 4, 5, 7, 9, 11), (0, 2, 3, 5, 7, 8, 11)
@@ -298,3 +298,13 @@ def test_the_chroma_of_every_v2_board_is_summed_and_v1_boards_stay_out():
         solo.on_message(frame(chroma=a_flat * h.BOARD_MAP_BIAS + 0.01, mac=other), i / 23.4, i / 23.4)
     col = solo.take_column()
     assert col[0] > 0.2 and col[8] < 0.05 and solo.boards_in == 1
+
+
+def test_the_reference_reads_keys_with_albrecht_and_shanahans_profile():
+    """SPEC-095 benchmark 2026-12-17: Krumhansl & Kessler's profile took the dominant for the key in
+    4 of 31 tracks; Albrecht & Shanahan's (2013, from a pop corpus) fitted beta 8, show_p 0.7."""
+    assert REF_KEY.profile == "albrecht_shanahan" and ROOM_KEY.profile == "krumhansl_kessler"
+    assert (REF_KEY.beta, REF_KEY.show_p, REF_KEY.hold_columns) == (8.0, 0.7, 4)
+    c = np.array([.16, .01, .12, .01, .10, .06, .01, .22, .01, .10, .01, .19])   # C, its dominant loud
+    assert name(int(np.argmax(_likelihood(c, ROOM_KEY)))) == "G"
+    assert name(int(np.argmax(_likelihood(c, REF_KEY)))) == "C"

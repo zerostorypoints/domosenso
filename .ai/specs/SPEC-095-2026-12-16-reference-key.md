@@ -289,3 +289,19 @@ One new kind, `live-sound.reference_silent`:
 2. ~~Should the views say where the key came from?~~ Decided 2026-12-16: yes (above).
 3. Whether to keep the screen host's "System Output" zone, which Roon re-enabled. It is not
    needed. Default: leave it to the human.
+
+## Amendment 2026-12-17: the benchmark and the fitted key
+
+- The benchmark ran on 31 tracks (`SPEC-095-assets/benchmark-2026-12.md`). Live, with Krumhansl &
+  Kessler, beta 4, show_p 0.8, it found the right key in 65 % of tracks and the right or a close key
+  in 84 %, with a median first key at 10.3 s. The room microphones found 42 % and 81 % in the same
+  run. It missed the 70 % / 90 % targets.
+- Four of the misses took the dominant for the key, on the reference and in the room alike. Offline,
+  Albrecht & Shanahan's (2013) profile with beta 8 and show_p 0.7 reached 79 % / 93 % / 6.9 s.
+  `REF_KEY` now uses it: `KeyParams.profile`, with Krumhansl & Kessler still the room's default.
+  Stage 2 (CNN) waits for the live re-run of these values.
+- C1 was seen live: Roon sends the zone each track's own format, and a capture still open refused
+  it. The capture now lets go within milliseconds of the playback leaving RUNNING: a 2 ms guard
+  thread and SIGKILL.
+- Not met: 5 tracks with a known modulation time. No source gives one. The two modulating tracks
+  were followed (B → C# → D#, C# → A#m), but the delay was not measured.

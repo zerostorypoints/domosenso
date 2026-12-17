@@ -113,6 +113,10 @@ class _Arecord:
     def ended(self) -> bool:
         return self.p.poll() is not None
 
+    def release(self) -> None:
+        """At once: SIGKILL closes the PCM when the process dies, with no drain or wait (SPEC-095 C1)."""
+        self.p.kill()
+
     def close(self) -> None:
         self.p.terminate()
         try:
@@ -221,7 +225,7 @@ class Reference:
             if not running:
                 proc.released = True
                 try:
-                    proc.close()
+                    getattr(proc, "release", proc.close)()
                 except Exception:  # noqa: BLE001 - the poll closes it again
                     pass
                 return
