@@ -511,7 +511,13 @@ test("another timer changing does not truncate a duration being entered", async 
     };
     fill("hours","1");
     fill("minutes","7");
+    const minutes = $(app,"[name=minutes]");
+    minutes.focus();
+    minutes.setSelectionRange(0,1);
     app.hass = {...h,states:{...h.states,"timer.office":st("active")}};
+    const restored = $(app,"[name=minutes]");
+    assert.ok(restored === app.shadowRoot.activeElement);
+    assert.deepEqual([restored.selectionStart,restored.selectionEnd],[0,1]);
     fill("seconds","5");
     click($(app,".timer-dialog .start"));
     if (state === "paused") click($(app,".confirm"));
@@ -519,4 +525,24 @@ test("another timer changing does not truncate a duration being entered", async 
     assert.deepEqual(services(h), [["timer.start",{entity_id:entity,duration:"01:07:05"}]]);
     app.remove();
   }
+});
+
+test("a pending start visibly locks conflicting actions until closed", async () => {
+  const h = hassOf();
+  h.states["timer.office"] = st("active");
+  let finish;
+  h.callApi = () => new Promise(ok => { finish = ok; });
+  const app = appOf(h, {...CONFIG,timers:[...CONFIG.timers,{entity:"timer.office",label:"Office"}]});
+  click($(app,"[data-timer-pill]"));
+  click($(app,"[data-min='5']"));
+  assert.ok($(app,'.timer-dialog[aria-busy=true]'));
+  assert.ok($(app,".timer-dialog .cancel").disabled);
+  assert.ok($(app,".timer-dialog input").disabled);
+  click($(app,".timer-dialog .close"));
+  finish(h.states["timer.kitchen"]);
+  await settle();
+  assert.deepEqual(services(h), []);
+  click($(app,"[data-timer-pill]"));
+  assert.ok(!$(app,".timer-dialog .cancel").disabled);
+  assert.ok(!$(app,".timer-dialog input").disabled);
 });

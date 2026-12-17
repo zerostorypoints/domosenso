@@ -19,7 +19,8 @@ export const TIMER_CSS = `
   color:var(--text); font:inherit; cursor:pointer; }
 .timer-dialog .timer-buttons { margin-top:14px; flex-wrap:wrap; }
 .timer-buttons button { flex:auto; }
-.timer-dialog button:disabled { opacity:.5; }
+.timer-dialog :disabled { opacity:.5; }
+.timer-dialog[aria-busy=true] header b::after { content:" …"; color:var(--tungsten); }
 .timer-dialog .dismiss { min-height:72px; background:var(--seg-selected-bg); color:var(--seg-selected-fg); font-weight:600; }
 .timer-dialog section { margin-top:18px; overflow-wrap:anywhere; }
 .timer-dialog strong { display:block; margin:12px 0; color:var(--tungsten); font-size:var(--t-clock); font-variant-numeric:tabular-nums; }
@@ -135,6 +136,7 @@ export function screenTimers(stage, onModal = () => {}) {
 
   async function checkedStart(choice) {
     pending = choice;
+    draw();
     // Check the server as well as the live view. A second client can restart
     // the same helper before its state event has reached this screen.
     let fresh;
@@ -203,9 +205,14 @@ export function screenTimers(stage, onModal = () => {}) {
       const content = '<header><b>' + title + '</b>' + (alarm ? "" : action("close",icon("x"))) + '</header>' +
         (online() ? "" : t("offline")) + body;
       // Bind clicks to the exact run that the person saw, even when a new alarm has the same label.
-      const revision = JSON.stringify([content, alarm?.fact.subjectId, alarm?.fact.runId, items.map(t=>[t.entity, !edit && revisionOf(core(t.entity))])]);
+      const revision = JSON.stringify([content, !!pending, alarm?.fact.subjectId, alarm?.fact.runId, items.map(t=>[t.entity, !edit && revisionOf(core(t.entity))])]);
       if (html !== revision) {
         html = revision;
+        const active = dialog.getRootNode().activeElement;
+        const focused = active?.closest("section[data-index]")?.dataset.index;
+        const cursor = focused && dialog.contains(active) && active.tagName === "INPUT"
+          ? {entity:items[focused]?.entity, name:active.name, start:active.selectionStart, end:active.selectionEnd}
+          : null;
         dialog.innerHTML = content;
         // Another helper may have changed mid-entry. Restore by helper, never by row.
         for (const section of dialog.querySelectorAll("section[data-index]")) {
@@ -213,6 +220,17 @@ export function screenTimers(stage, onModal = () => {}) {
           if (!draft || !section.querySelector(".duration")) continue;
           for (const input of section.querySelectorAll("input")) input.value = draft.fields[input.name];
           section.querySelector(".start").disabled = !online() || !duration(section);
+          if (draft.entity === cursor?.entity) {
+            const input = section.querySelector('[name="' + cursor.name + '"]');
+            input.focus({preventScroll:true});
+            input.setSelectionRange(cursor.start, cursor.end);
+          }
+        }
+        dialog.setAttribute("aria-busy", String(!!pending));
+        if (pending) {
+          for (const control of dialog.querySelectorAll("input, button:not(.keep):not(.close)")) {
+            control.disabled = true;
+          }
         }
         dialog.setAttribute("aria-label", title);
         dialog.querySelector(".close")?.setAttribute("aria-label",ctx.t("ng.shell.close"));
@@ -245,8 +263,7 @@ export function screenTimers(stage, onModal = () => {}) {
   dialog.addEventListener("cancel", e => { e.preventDefault(); if (!alarm) { open = false; draw(); } });
   dialog.addEventListener("input", e => {
     const section = e.target.closest("section");
-    if (!section || !online()) return;
-    pending = null;
+    if (!section || pending || !online()) return;
     const entity = timers()[section.dataset.index].entity;
     const fields = Object.fromEntries([...section.querySelectorAll("input")].map(el => [el.name, el.value]));
     drafts.set(entity, {...select(entity), fields});
