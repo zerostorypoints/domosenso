@@ -54,6 +54,11 @@ ${tileCss("asa")}
 .asa-tile[data-level="raised"] .t .v { color: var(--raised); }
 .asa-tile[data-level="high"] .t .v { color: var(--alert); }
 .asa-tile .h { display: none; }
+@container tile (max-width: 290px) {
+  .asa-tile .hd { flex: none; }
+  .asa-tile .n { white-space: normal; overflow-wrap: anywhere; font-size: clamp(16px, 8cqw, var(--t-scr-name)); }
+  .asa-tile .asa-in { --pad: 12px; }
+}
 /* Keep the producer legible with a longer localized score name. */
 .asa-read[data-kind="score"] .n { font-size: clamp(14px, 6.4cqw, var(--t-scr-name)); }
 

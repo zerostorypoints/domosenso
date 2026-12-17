@@ -8,8 +8,12 @@ Breaking changes and the steps for an existing home: [UPGRADE.md](UPGRADE.md).
 In Settings, enable rotation on each screen and select pages in the desired order.
 For example, choose Overview, Climate, Air, Status, Plants, Photos and Plan.
 Keep the separate shared show or choose photos between screens. The latter
-draws from one selected album per pass on this screen. With enough photos,
-two follow Air and three follow Plants. Normal steps last 20 s. Each plant
+draws from one album per pass on this screen. With All albums, photos in
+`2030/Lake` and `2030/Hills` belong to different draws. A manually selected
+parent still includes its descendants. With two breaks, five photos give
+two then three, four give two then two, and one to three form a single break.
+The breaks follow Air and Plants when both are interior stops. Otherwise
+they split the information screens into thirds where possible. Normal steps last 20 s. Each plant
 group and each picture keeps its configured time. The next event can follow
 Calendar in the list, always appear on Overview or stay hidden.
 
@@ -1125,12 +1129,15 @@ and `weather` from their own limits.
 - `sensor.<p>_attention` is unchanged and keeps serving homes without the hub.
 - With the hub, Ramka NG's pill, rail dots and attention list read the hub (config keys `notices`,
   `notices_respond`, `notices_strings`): the list becomes the notice centre with active, quiet and
-  hidden notices, and a condition offers Later (the hub's 15-minute snooze) and Dismiss. A line names
-  its reasons (`because`, translated). A response the hub rejects or does not show within 30 seconds
+  hidden notices. The Dashboard bell always opens the centre, including when it is empty or
+  a single notice links straight to a page. Tap the bell again from that page to return.
+  Ambient keeps its existing attention policy. A non-alarm condition offers Later (15 minutes)
+  and Dismiss. A hidden notice offers Show again if the hub supports it. Lines identify the
+  source, start time and translated reasons (`because`). A response the hub rejects or does not show within 30 seconds
   gives the line its buttons back and says so in a toast.
 - Dismiss counts as a strike at the hub (as does `not_useful`; Later does not). When a kind's strikes
   reach the hub's `strikes` input (default 3), the kind is `silent` for good: its notices no longer
-  light the pill or a rail dot and stand in the centre's Quiet part, under the bell when no pill shows,
+  light the pill or a rail dot and stand in the centre's Quiet part, under the bell,
   until `script.domosenso_notice_set_policy` is called for the kind, which clears its strikes. A
   `critical` notice is not lowered by strikes (`components/notices/README.md`).
 - While the hub's strings hold no entry for the component that owns a family of legacy items, those

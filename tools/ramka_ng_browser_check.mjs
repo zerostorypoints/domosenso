@@ -89,6 +89,14 @@ const AMBIENT = { far: { placement: "far" }, near: { placement: "near" }, empty:
 export function matrix() {
   const cases = [];
   const size = (s) => s.split("x").map(Number);
+  for (const theme of ["dark", "light"]) {
+    for (const screen of ["climate", "overview"]) {
+      const query = {ui:"ambient", placement:"far", music:"paused", lang:"pl", theme,
+        rooms:10, longRooms:1, cond:"partlycloudy", co2:1,
+        ...(screen === "climate" ? {screen} : {ambientC:"home"})};
+      cases.push({name:`ambient-compact-${screen}-${theme}`, query, width:1100, height:720});
+    }
+  }
   for (const [scene,theme,s,expect] of [
     ["home","dark","1100x600",".amb-shortcuts button + button"],
     ["home","light","1100x720",".amb-shortcuts button + button"],
@@ -167,8 +175,8 @@ export function matrix() {
       tap: '.wl[data-key^="climate-air"] [data-respond="snooze"]', expect: '.wl[data-key^="climate-air"] [data-respond="snooze"][disabled]' }, width, height });
     cases.push({ name: `warnings-sheet-hub-${s}`, query: { ...dash, theme: "dark", ...hub("centre"), sheet: "attn",
       tap: '.wl[data-key="weather.wind"] [data-open="warnings"]', expect: '.sheet.on .wl[data-kind="wind"] ~ .wl[data-kind="warning"] ~ .wl[data-kind="warning"]' }, width, height });
-    cases.push({ name: `header-hub-one-${s}`, query: { ...dash, theme: "dark", ...hub("one"), expect: ".top .attn:not([data-compact])", absent: ".top .bell" }, width, height });
-    cases.push({ name: `header-hub-many-${s}`, query: { ...dash, theme: "dark", ...hub("centre"), expect: ".top .attn", absent: ".top .bell" }, width, height });
+    cases.push({ name: `header-hub-one-${s}`, query: { ...dash, theme: "dark", ...hub("one"), expect: ".top .attn:not([data-compact]) ~ [data-centre]" }, width, height });
+    cases.push({ name: `header-hub-many-${s}`, query: { ...dash, theme: "dark", ...hub("centre"), expect: ".top .attn ~ [data-centre]" }, width, height });
     cases.push({ name: `header-hub-bell-${s}`, query: { ...dash, theme: "dark", ...hub("bell"), expect: ".top .bell", absent: ".top .attn" }, width, height });
     cases.push({ name: `ambient-hub-many-${s}`, query: { ui: "ambient", placement: "far", theme: "dark", music: "paused", ...hub("centre"), expect: ".top .attn", absent: ".top .bell" }, width, height });
   }

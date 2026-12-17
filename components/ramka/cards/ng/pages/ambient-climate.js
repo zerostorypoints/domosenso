@@ -61,11 +61,16 @@ ${tileCss("asc")}
 /* A narrow tile: the humidity under the name. */
 @container tile (max-width: 290px) {
   .asc-room .hd { flex-direction: column; align-items: flex-start; gap: 2px; }
-  .asc-room .asc-in { --rsv-h: calc(1.15 * var(--t-scr-hum) + 2px); }
+  /* Preserve the distinguishing suffix on dense two-line names. */
+  .asc-room .hd { flex: none; }
+  .asc-room .n { white-space: normal; overflow-wrap: anywhere; font-size: clamp(16px, 10cqw, var(--t-scr-name)); }
+  .asc-room .h { font-size: min(var(--t-scr-hum), 12cqw); }
+  .asc-room .asc-in { --pad: 12px; --rsv-h: calc(1.15 * var(--t-scr-hum) + 2px); }
+  .asc-room .t { margin-top: 4px; }
 }
 /* Narrow and short (9–12 rooms on a short screen): the humidity at the foot, right, beside the temperature. */
 @container tile (max-width: 290px) and (max-height: 160px) {
-  .asc-room .hd { flex-direction: row; }
+  .asc-room .hd { position: static; flex-direction: row; }
   .asc-room .h { position: absolute; right: calc(var(--pad) + 4px); bottom: var(--pad); }
   .asc-room .asc-in { --rsv-h: 0px; }
   .asc-room .band { display: none; }

@@ -192,6 +192,12 @@
       if (config.climate?.rooms) config.climate.rooms = [...config.climate.rooms.slice(0, nRooms),
         ...made.map((r) => ({ name: r.name, temperature: r.temperature, humidity: r.humidity }))];
     }
+    if (q.has("longRooms")) {
+      for (const list of [config.rooms, config.climate?.rooms ?? []]) {
+        list[0].name = "Guest bedroom east";
+        list[1].name = "Guest bedroom west";
+      }
+    }
     // ?airrooms=<n>: the fixture's Home and the first n-1 rooms with CO₂.
     const airRooms = Number(q.get("airrooms")) || 0;
     if (airRooms > 1) {
@@ -354,6 +360,11 @@
         if (host.shadowRoot && host.hasAttribute("data-far") && ["climate", "air"].includes(host.dataset.go)) {
           const c = host.getBoundingClientRect();
           if (!c.height) continue;
+          if (q.has("longRooms")) {
+            const [title, mark] = host.shadowRoot.querySelectorAll(".sk-hd span");
+            if (title && mark && title.getBoundingClientRect().right > mark.getBoundingClientRect().left + 1)
+              cut.push("sky header touches the weather icon");
+          }
           for (const el of host.shadowRoot.querySelectorAll("*")) {
             const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
             if (!own && !el.matches("svg.spark")) continue;

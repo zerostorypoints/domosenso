@@ -2,6 +2,16 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.49.0 · NG notices and compact Ambient screens
+
+Refresh the dashboard after updating. The Dashboard bell opens the notice
+centre in every inbox state. Show again requires a Hub that advertises
+`restore`. Compact weather and room tiles adapt to available space.
+Interleaved photos with All albums now group by the actual photo folder
+so neighbouring trips in one year stay separate. Explicit selections and
+the shared show are unchanged. No input or permission changes. To revert,
+restore the previous component and refresh the dashboard.
+
 ## 0.48.0 · Custom times in NG
 
 Refresh the dashboard after updating. The timer dialog accepts custom times and
