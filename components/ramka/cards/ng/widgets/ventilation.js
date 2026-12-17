@@ -31,8 +31,10 @@ function live(ctx, item, data) {
     const current = numberOf(ctx.state(item.co2));
     const band = data.intervals.at(-1);
     const before = data.points.findLast(p => p.t <= band?.from);
-    // A band clipped at the chart boundary is not proof of an opening.
-    if (band?.state === "open" && Math.abs(band.from - start) < 2 && current != null && before?.v != null && start > data.start && start - before.t <= 120000 &&
+    // Reconnection while open and a clipped band do not prove an opening.
+    const previous = data.intervals.at(-2);
+    if (band?.state === "open" && previous?.state === "closed" && previous.to === band.from &&
+        Math.abs(band.from - start) < 2 && current != null && before?.v != null && start > data.start && start - before.t <= 120000 &&
         !data.points.some(p => p.t >= start && p.v == null)) {
       change = ctx.t("ng.air.vent_change", { delta: ppm(Math.round(current - before.v)) });
     }

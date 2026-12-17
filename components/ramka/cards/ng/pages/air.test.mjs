@@ -477,3 +477,22 @@ test("high CO₂ never asks to open an already open window", async () => {
   refresh(ctxOf(hass));
   assert.match(level(), /open a window/);
 });
+
+test("recovering an open contact does not establish when the window opened", async () => {
+  const contact = "binary_sensor.patio";
+  const hass = hassOf({ [contact]: { ...st("on"), last_changed: new Date(at(21,10)).toISOString() } });
+  const base = hass.callWS;
+  hass.callWS = async msg => {
+    const reply = await base(msg);
+    if (msg.type === "history/history_during_period" && reply[contact]) {
+      reply[contact] = [{s:"unavailable",lu:at(17)/1000},{s:"on",lu:at(21,10)/1000}];
+      reply["sensor.office_co2"] = [{s:"1100",lu:at(21,9)/1000}];
+    }
+    return reply;
+  };
+  const {host} = mountPage(ctxOf(hass));
+  await flush();
+  const detail = txt(host.querySelector(".air-top .vent"));
+  assert.match(detail, /open/i);
+  assert.doesNotMatch(detail, /140 ppm/);
+});
