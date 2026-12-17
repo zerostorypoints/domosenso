@@ -22,14 +22,19 @@ def _local_file(url: str) -> str | None:
     return None
 
 
+def _managed(files: dict, path: str | None) -> bool:
+    entry = files.get(path) if path else None
+    return isinstance(entry, dict) and entry.get("layer") == "managed"
+
+
 def _verified(action: Action, plan: Plan) -> bool:
     path = _local_file(action.url)
-    if not path or path not in plan.record or action.type not in {"module", "js", "css"}:
+    if not _managed(plan.record, path) or action.type not in ("module", "js", "css"):
         return False
     if action.kind == "create":
         return True
     old = _local_file(action.old_url or "")
-    return action.kind == "update" and bool(old and (old in plan.recorded or old in plan.record))
+    return action.kind == "update" and _managed(plan.recorded, old)
 
 
 def assess(plan: Plan, remove_orphans: list[str]) -> dict:
@@ -54,7 +59,10 @@ def assess(plan: Plan, remove_orphans: list[str]) -> dict:
             config.add("configuration_file")
         elif (path.startswith("www/") and path.endswith(STATIC)
               or path.startswith("dashboards/") and path.endswith(".yaml")):
-            ui.add("frontend_file")
+            if _managed(plan.record, path) and (path not in plan.recorded or _managed(plan.recorded, path)):
+                ui.add("frontend_file")
+            else:
+                system.add("unverified_file")
         else:
             system.add("unknown_file")
 
@@ -67,7 +75,8 @@ def assess(plan: Plan, remove_orphans: list[str]) -> dict:
         else:
             system.add("unverified_resource")
 
-    if not (system or config or ui) and plan.record != plan.recorded:
+    resource_write = any(a.kind != "unwanted" or plan.prune for a in plan.resources)
+    if not (paths or plan.remove or remove_orphans or resource_write) and plan.record != plan.recorded:
         config.add("record_only")
     scope = "SYSTEM" if system else "CONFIG" if config else "UI" if ui else "NONE"
     return {"class": scope, "reasons": sorted(system | config | ui)}

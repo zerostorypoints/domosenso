@@ -116,10 +116,13 @@ approval. A source diff or `restart: no` alone cannot establish scope.
 | Scope | Decision |
 | --- | --- |
 | NONE | No writes. Skip application of this plan. |
-| UI | Only tracked frontend assets, dashboard YAML or verified local resource updates. Use the supported file deploy with its changed-file and resource backup. Verify HA health, refresh the client and check the new content and an affected interaction. |
+| UI | Only catalog-managed frontend assets, managed dashboard YAML or verified local resource updates. Use the supported file deploy with its changed-file and resource backup. Verify HA health, refresh the client and check the new content and an affected interaction. |
 | CONFIG | Backend YAML, including generated packages and configuration, or a record-only update. Keep normal backup, configuration checks, planned restart and verification. |
-| SYSTEM | Review the reasons and resolve uncertainties before choosing a procedure. Includes removals, unknown changes, development renders and incomplete target checks. Never use the UI shortcut. |
+| SYSTEM | Review the reasons and resolve uncertainties before choosing a procedure. Includes removals, home-owned frontend changes, unknown changes, development renders and incomplete target checks. Never use the UI shortcut. |
 | APP (separate) | For a client-only change use the distribution channel's update and recovery procedure. Check the installed build, sign-in, backend identity, rendering and reconnect. No HA plan, HA restart or full HA backup for the app alone. |
+
+Removing an orphan outside `www/` and `dashboards/` triggers a restart even when the
+plan shows `restart: no`. Check the explicit removal list before approval.
 
 For mixed HA changes the highest scope wins. For an app plus HA update report both
 decisions. If a CLI lacks this field, the plan fails, or a reason is unclear, stop and

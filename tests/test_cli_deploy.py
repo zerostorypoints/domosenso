@@ -1341,12 +1341,14 @@ def test_recorder_package_carried_as_managed(tmp_path):
 
 def test_cli_deployment_assessment(tmp_path, fakes, capsys):
     home = Home(tmp_path)
+    home.managed("www/example.js", "export default 0")
     home.declare()
     target = FakeTarget(home.target_dir, check_output=CLEAN)
     fakes.update(target=target, ha=Resources([]).ha())
     assert cli(home, "deploy", "staging", "--apply") == 0
     capsys.readouterr()
-    home.write("www/example.js", "export default 1")
+    home.managed("www/example.js", "export default 1")
+    home.declare()
     before = target_files(home.target_dir)
     digest = plan_hash(capsys, home)
 
@@ -1377,7 +1379,7 @@ def test_cli_deployment_assessment(tmp_path, fakes, capsys):
 ])
 def test_deployment_assessment(changes, expected):
     plan = deploy.Plan([], changes, [], [], [], [], deploy.needs_restart(changes), "digest",
-                       record={path: {} for path in changes})
+                       record={path: {"layer": "managed"} for path in changes})
     assert deployment.assess(plan, [])["class"] == expected
 
 
@@ -1388,14 +1390,14 @@ def test_deployment_assessment(changes, expected):
     {"record": {}},
 ])
 def test_incomplete_or_risky_plan_overrides_ui(patch):
-    plan = deploy.Plan(["www/a.js"], [], [], [], [], [], False, "digest", record={"www/a.js": {}})
+    plan = deploy.Plan(["www/a.js"], [], [], [], [], [], False, "digest", record={"www/a.js": {"layer": "managed"}})
     for key, value in patch.items():
         setattr(plan, key, value)
     assert deployment.assess(plan, [])["class"] == "SYSTEM"
 
 
 def test_deployment_record_and_resource_scope():
-    files = {"www/a.js": {}}
+    files = {"www/a.js": {"layer": "managed"}}
     plan = deploy.Plan([], [], [], [], ["www/a.js"], [Action("unwanted", "/other")], False, "digest",
                        record=files)
     assert deployment.assess(plan, []) == {"class": "CONFIG", "reasons": ["record_only"]}
@@ -1415,14 +1417,42 @@ def test_deployment_record_and_resource_scope():
     (Action("create", "https://example.org/a.js"), "SYSTEM"),
 ])
 def test_resource_assessment(action, expected):
-    files = {"www/a.js": {}}
+    files = {"www/a.js": {"layer": "managed"}}
     plan = deploy.Plan([], [], [], [], [], [action], False, "digest", record=files, recorded=files)
     assert deployment.assess(plan, [])["class"] == expected
 
 
 def test_assessment_explains_mixed_plan_once_per_reason():
     paths = ["www/a.js", "www/b.js", "configuration.yaml"]
-    plan = deploy.Plan(paths, [], ["www/old.js"], [], [], [], True, "digest", record={p: {} for p in paths})
+    plan = deploy.Plan(paths, [], ["www/old.js"], [], [], [], True, "digest", record={p: {"layer": "managed"} for p in paths})
     assert deployment.assess(plan, []) == {
         "class": "SYSTEM", "reasons": ["configuration_file", "file_removal", "frontend_file"],
     }
+
+
+@pytest.mark.parametrize("layer", ["local", "instance", None])
+def test_ui_needs_managed_ownership(layer):
+    files = {"www/a.js": {"layer": layer}}
+    plan = deploy.Plan(["www/a.js"], [], [], [], [], [], False, "digest", record=files)
+    assert deployment.assess(plan, [])["class"] == "SYSTEM"
+    plan.add = []
+    plan.resources = [Action("create", "/local/a.js")]
+    assert deployment.assess(plan, [])["class"] == "SYSTEM"
+    plan.recorded = files
+    plan.record = {"www/a.js": {"layer": "managed"}}
+    plan.resources = [Action("update", "/local/a.js?v=new", "1", "/local/a.js?v=old")]
+    assert deployment.assess(plan, [])["class"] == "SYSTEM"
+
+
+def test_record_only_still_explained_with_incomplete_checks():
+    plan = deploy.Plan([], [], [], [], [], [], False, "digest", unchecked=["example"],
+                       record={"www/a.js": {"layer": "managed"}})
+    assert deployment.assess(plan, []) == {"class": "SYSTEM", "reasons": ["record_only", "target_check"]}
+
+
+def test_malformed_previous_ownership_requires_review():
+    current = {"www/a.js": {"layer": "managed"}}
+    old = deploy.parse_record(b'{"files":{"www/a.js":null}}')
+    plan = deploy.Plan([], ["www/a.js"], [], [], [], [], False, "digest",
+                       record=current, recorded=old["files"])
+    assert deployment.assess(plan, [])["class"] == "SYSTEM"

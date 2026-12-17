@@ -32,7 +32,8 @@ written `domosenso <command>`; read the last line, `ok` or `FAIL <reason>`.
    Review development renders and assess any Android app delivery separately.
 
 4. **Staging.** `domosenso deploy staging --plan --json`, then `--apply` (it runs `check_config` and counts
-   the error lines an exit code would hide, then restarts if planned). Restart rather than reload when
+   the error lines an exit code would hide). A selected orphan outside `www/` and `dashboards/`
+   also triggers a restart even if the plan reports `restart: no`. Restart rather than reload when
    `input_select` options changed. Compare screenshots page by page with the version before, as the
    home's `AGENTS.md` describes; report what differs and whether it was intended.
    A change to what a screen shows is checked in every state it affects and every layer on the
