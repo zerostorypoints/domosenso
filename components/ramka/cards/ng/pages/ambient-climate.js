@@ -63,16 +63,16 @@ ${tileCss("asc")}
   .asc-room .hd { flex: none; flex-direction: column; align-items: flex-start; gap: 2px; }
   .asc-room .n { white-space: normal; overflow-wrap: anywhere; font-size: clamp(16px, min(10cqw, 10cqh), var(--t-scr-name)); }
   .asc-room .h { font-size: min(var(--t-scr-hum), 12cqw); }
-  .asc-room .asc-in { --pad: 12px; --rsv-h: calc(1.15 * var(--t-scr-hum) + 2px); }
+  .asc .asc-room .asc-in { --pad: 12px; --rsv-h: calc(1.15 * var(--t-scr-hum) + 2px); }
   /* Size the reading from the height left after wrapping the name and humidity. */
-  .asc-room .t { margin-top: 4px; flex: 0 1 1em; min-height: 0; container-type: size; }
+  .asc-room .t { margin-top: 4px; flex: 0 1 1em; min-height: var(--v-scr-min); container-type: size; }
   .asc-room .reading { display: block; font-size: min(1em, 100cqh); letter-spacing: -.05em; }
 }
 /* Narrow and short (9–12 rooms on a short screen): the humidity at the foot, right, beside the temperature. */
-@container tile (max-width: 290px) and (max-height: 160px) {
+@container tile (max-width: 290px) and (max-height: 180px) {
   .asc-room .hd { position: static; flex-direction: row; }
   .asc-room .h { position: absolute; right: calc(var(--pad) + 4px); bottom: var(--pad); }
-  .asc-room .asc-in { --rsv-h: 0px; }
+  .asc .asc-room .asc-in { --rsv-h: 0px; }
   .asc-room .band { display: none; }
 }
 

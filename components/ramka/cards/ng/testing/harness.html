@@ -395,6 +395,11 @@
         // The Climate screen (pages/ambient-climate.js): every text, the curves and the chart inside
         // its tile (else the screen), none cut short.
         if (host.classList?.contains("asc")) {
+          for (const value of host.querySelectorAll(".asc-room .v")) {
+            const style = getComputedStyle(value);
+            if (value.offsetWidth && parseFloat(style.fontSize) < parseFloat(style.getPropertyValue("--v-scr-min")) - 0.1)
+              cut.push("climate reading below the minimum font size");
+          }
           for (const el of host.querySelectorAll("*")) {
             const c = (el.parentElement.closest(".asc-tile") ?? host).getBoundingClientRect();
             const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
