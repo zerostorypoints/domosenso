@@ -412,7 +412,9 @@ The Controls screen also shows a compact dishwasher shortcut below Calendar when
 Both shortcuts open the same full-screen view. The existing Status hold keeps the
 view open, and closing it from Controls resumes the normal Controls timeout.
 Set `highlight_person` to optionally show a heart next to an eligible person. The monthly
-race counts unloads by the recorded assignment date in Home Assistant's configured time zone.
+race counts each confirmed participant once on the unload day in Home Assistant's
+time zone. Older records use the assignment date. The finish time describes the wash.
+The timestamp in cycle details records when the assignment was written.
 Use the arrows in Statistics to see the podium for an earlier month. The podium shows
 shared places on a tie. A successful assignment plays a brief celebration
 when the browser allows motion.
@@ -421,7 +423,21 @@ each participant once, including when Duty splits the credit. During the sharing
 the pending participation stays separate from the confirmed number. A failed read blocks
 further decisions until a refresh succeeds.
 
-In NG, Status and Controls show a panorama with the current monthly counts.
+In NG, Status and Controls open the cycle directly when the appliance is idle and
+Duty is available. Earlier unassigned cycles are available in History. Select the
+people who unloaded together, then confirm once. Tapping again removes a selection.
+Cancel, closing or switching tabs discards a draft. To correct a saved result, edit
+the selected people and confirm. To withdraw it, choose Undo unload and confirm.
+An empty cleaning cycle has a separate action and awards nobody.
+
+Full editing requires `dishwasher_duty.set_unload` advertised by the local entry
+and by the recording server for a remote display. An older server still accepts
+one confirmed participant at a time through its existing actions. A current
+overnight wash defaults to today's unload date. History defaults an unassigned
+earlier run to the day its wash ended. Use the date field to change the day
+between the finish and today. Editing the people keeps the recorded day.
+
+The panorama shows the current monthly counts.
 To personalize the illustration and confirmation after an unload, add an
 optional map to the existing dishwasher settings in the Ramka inputs:
 

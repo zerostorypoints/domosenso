@@ -127,7 +127,7 @@ test("tiles: the large value and the since-sentence; amber for what runs or is o
   assert.ok(media.querySelector("svg.mini"));
   const dish = tile(host, "dish");
   assert.equal(txt(dish.querySelector(".sv")), "24min left");
-  assert.equal(txt(dish.querySelector(".sl")), "Eco 50°, ready at 21:37");
+  assert.equal(txt(dish.querySelector(".sl")), "Washing, Eco 50°, ready at 21:37");
   assert.equal(dish.querySelector(".pg i").style.width, "68%");
   assert.ok(dish.classList.contains("on"));
   const printer = tile(host, "printer");
@@ -317,7 +317,7 @@ test("opening an Ambient duty request waits for an explicit choice and closes on
   } finally {handle.destroy();}
 });
 
-test("Ambient reads duty on its own and discards data on access or session changes", async () => {
+test("Ambient never promotes a backlog into a current request, even across sessions", async () => {
   const {watchDuty,quickTargets}=await import("./status.js");
   const make=id=>{
     const hass=hassOf({[DISH.entity]:st("program_ended"),[DISH.claimable]:st("off"),[DISH.cycles]:st(2)});
@@ -335,7 +335,7 @@ test("Ambient reads duty on its own and discards data on access or session chang
   const first=make("a");
   watch.update(first);
   await new Promise(r=>setImmediate(r));
-  assert.ok(hasDuty(first));
+  assert.ok(!hasDuty(first));
   const second=make("b");
   assert.ok(!hasDuty(second));
   watch.update(second);
@@ -343,7 +343,7 @@ test("Ambient reads duty on its own and discards data on access or session chang
   assert.ok(!hasDuty(second));
   watch.update(first);
   await new Promise(r=>setImmediate(r));
-  assert.ok(hasDuty(first));
+  assert.ok(!hasDuty(first));
   delete first.hass.states[DISH.cycles];
   watch.update(first);
   assert.ok(!hasDuty(first));
@@ -407,7 +407,7 @@ test("failed duty refresh backs off and retries on the next Ambient pass",async 
   }finally{watch.destroy()}
 });
 
-test("Controls drops a previously loaded name and score when cycle access vanishes", async () => {
+test("Controls shows only current appliance state and drops the result when access vanishes", async () => {
   const {mountMachine} = await import("./status.js");
   const host=hostOf(), hass=hassOf({[DISH.entity]:st("program_ended"),[DISH.cycles]:st(1)});
   hass.user={id:"test-controls"};
@@ -419,10 +419,11 @@ test("Controls drops a previously loaded name and score when cycle access vanish
   const handle=mountMachine(host,ctx,tilesOf(ctx.config).find(t=>t.kind==="dish"));
   try {
     await new Promise(r=>setImmediate(r));
-    assert.match(host.textContent,/alex · 1/i);
+    assert.match(host.textContent,/Unloaded/);
+    assert.doesNotMatch(host.textContent,/alex/i);
     delete hass.states[DISH.cycles];
     handle.update(ctx);
-    assert.doesNotMatch(host.textContent,/alex/i);
+    assert.doesNotMatch(host.textContent,/alex|Unloaded/i);
   } finally {handle.destroy()}
 });
 
@@ -471,4 +472,23 @@ test("a completed cycle without readable history offers live details only", asyn
     assert.ok(quickTargets(ctx).some(t=>t.kind==="dish"));
     assert.ok(host.querySelector("[data-duty]"));
   } finally { sheet.destroy(); }
+});
+
+test("a backlog never eclipses an unloaded machine and Status opens the cycle directly", async () => {
+  const {dishOf}=await import("./status.js");
+  const hass=hassOf({[DISH.entity]:st("off"),[DISH.claimable]:st("off"),[DISH.cycles]:st(2)});
+  const ctx=ctxOf(hass), host=hostOf(), opened=[];
+  ctx.openSheet=id=>opened.push(id);
+  const read={cycles:[{cycle_id:"n",status:"claimed",claimers:["person.alex"],claimed_at:at(14).toISOString(),finished_timestamp:at(13).toISOString()},
+    {cycle_id:"o",status:"unclaimed",claimers:[],finished_timestamp:at(10).toISOString()}]};
+  hass.services={dishwasher_duty:{claim_past_cycle:{}}};
+  const d=dishOf(ctx,DISH,read);
+  assert.equal(d.key,"unloaded");
+  assert.equal(d.needs,false);
+  const handle=page.mount(host,ctx);
+  try {
+    tile(host,"dish").click();
+    assert.deepEqual(opened,[]);
+    assert.ok(document.querySelector("[data-ramka-dishwasher]"));
+  } finally {handle.destroy();}
 });
