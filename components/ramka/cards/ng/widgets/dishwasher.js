@@ -18,7 +18,7 @@ const css = `
   .receipt, .actions, .legend { display:flex; align-items:center; flex-wrap:wrap; gap:8px; justify-content:space-between; }
   .receipt, .legend { color:var(--muted); font-size:clamp(.9rem,1.8vw,1.2rem); }
   .legend strong { color:var(--text); }
-  .receipt strong { color:var(--good); }
+  .receipt strong { color:var(--text); }
   .reward { text-align:center; border-radius:24px; overflow:hidden; background:var(--surface); }
   .reward.illustrated { background:var(--art-bg); color:var(--on-photo); }
   .reward-title { font-size:clamp(1.45rem,4vw,3rem); letter-spacing:-.04em; line-height:1.15;

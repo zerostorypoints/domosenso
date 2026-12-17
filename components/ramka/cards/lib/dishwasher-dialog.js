@@ -786,7 +786,7 @@ export function openDishwasher({ getHass, config, lang, t, trigger, closeLabel =
     else if (page !== "cycle" || !selected) render();
     else {
       const cycle = resolveDishwasherCycle(getHass(), config, fresh.cycles, selected);
-      show(cycle, (firstScreen || choosing) && Boolean(dishwasherCycleAction(getHass(), config, cycle)));
+      show(cycle, (Boolean(view) || firstScreen || choosing) && Boolean(dishwasherCycleAction(getHass(), config, cycle)));
     }
     if (focused && !focused.isConnected) {
       const key = focusKey(focused);

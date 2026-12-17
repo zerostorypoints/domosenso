@@ -460,6 +460,8 @@ test("NG invalidates a local reward when another client withdraws and reassigns 
   target.claimers = [];
   sync();
   await refresh();
+  assert.equal(root.querySelector(".panorama .choices .count")?.textContent, "6");
+  assert.equal(root.querySelector(".replay"), null);
   target.claimers = ["person.alex"];
   sync();
   await refresh();
