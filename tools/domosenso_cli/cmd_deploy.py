@@ -18,6 +18,7 @@ from domosenso_cli.deploy import (
     PRODUCTION, Plan, apply, make_plan, plan_lines, refuse_missing, refuse_old_ha,
     rollback as rollback_target,
 )
+from domosenso_cli.deployment import assess
 from domosenso_cli.errors import DomosensoError
 from domosenso_cli.ha_api import HA
 from domosenso_cli.home import HomeConfig, Target
@@ -86,6 +87,7 @@ async def _deploy(args: argparse.Namespace, rep: Reporter) -> int:
         for line in plan_lines(plan):
             rep.line(*line)
         rep.data.append({"plan": {
+            "deployment": assess(plan, args.remove_orphans),
             "add": plan.add, "change": plan.change, "remove": plan.remove, "orphan": plan.orphan,
             "keep": plan.keep, "dirty": plan.dirty, "resources": [asdict(a) for a in plan.resources],
             "prune": plan.prune, "restart": plan.restart, "hash": plan.hash,

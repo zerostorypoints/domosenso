@@ -66,6 +66,11 @@ catalog). Parse the lines, do not guess from the exit code of anything else.
 | `compare <a> <b> [--explain <file>]` | two snapshots, differences minus those explained in `domosenso/equivalence.yaml` |
 | `verify <target> --baseline <snapshot> [--day-after] [--settle <seconds>] [--no-wait]` | the running target against a snapshot taken before the change; waits for Home Assistant to be `RUNNING` and, right after a deploy, up to 180 s for entities to come back |
 
+For Codex and Claude Code, follow [Deployment scope](docs/HOME_STAGING.md#deployment-scope)
+from the installed home workflow or the selected catalog. Report the HA plan class and reasons,
+transport and recovery point. Assess an Android app update separately. Keep production approval
+and verification below. If the assessment is missing, review the full plan before proceeding.
+
 Lines to read: `deploy --plan` prints `add`, `change`, `remove`, `orphan`, `keep` (a path each),
 `resource create|update|unwanted <url>` (`delete` instead of `unwanted` with `--prune-resources`;
 an `update` adds `from <old url>`), `restart: yes|no` and `hash <plan hash>`.

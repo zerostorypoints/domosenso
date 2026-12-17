@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from domosenso_cli import cmd_deploy, deploy, inventory
+from domosenso_cli import cmd_deploy, deploy, deployment, inventory
 from domosenso_cli.build import CACHE_DIR, sha256
 from domosenso_cli.errors import DomosensoError
 from domosenso_cli.home import HomeConfig
@@ -1337,3 +1337,193 @@ def test_recorder_package_carried_as_managed(tmp_path):
     plan = deploy.make_plan(config, home.lock, FakeTarget(home.target_dir), [])
     assert plan.record[recorder.PACKAGE] == {"sha256": sha256((home.config / recorder.PACKAGE).read_bytes()),
                                              "layer": "managed", "component": None}
+
+
+def test_cli_deployment_assessment(tmp_path, fakes, capsys):
+    home = Home(tmp_path)
+    home.managed("www/example.js", "export default 0")
+    home.declare()
+    target = FakeTarget(home.target_dir, check_output=CLEAN)
+    fakes.update(target=target, ha=Resources([]).ha())
+    assert cli(home, "deploy", "staging", "--apply") == 0
+    capsys.readouterr()
+    home.managed("www/example.js", "export default 1")
+    home.declare()
+    before = target_files(home.target_dir)
+    digest = plan_hash(capsys, home)
+
+    def result(*args):
+        assert cli(home, "deploy", "production", *args, "--json") == 0
+        return json.loads(capsys.readouterr().out)["data"][0]["plan"]
+
+    plan = result("--plan")
+    assert plan["hash"] == digest and not plan["restart"]
+    assert target_files(home.target_dir) == before
+    assert plan.get("deployment") == {"class": "UI", "reasons": ["frontend_file"]}
+    assert result("--apply", "--confirm", digest) == plan
+    assert (home.target_dir / "www/example.js").read_text() == "export default 1"
+    assert result("--plan")["deployment"] == {"class": "NONE", "reasons": []}
+    assert result("--plan", "--remove-orphans", "unknown")["deployment"]["class"] == "SYSTEM"
+
+
+@pytest.mark.parametrize("changes,expected", [
+    (["www/card.js", "dashboards/main.yaml"], "UI"),
+    (["packages/lighting.yaml", "www/card.js"], "CONFIG"),
+    (["configuration.yaml"], "CONFIG"),
+    (["custom_components/example/manifest.json", "configuration.yaml"], "SYSTEM"),
+    (["www/../configuration.yaml"], "SYSTEM"),
+    (["www/a%2fb.js"], "SYSTEM"),
+    (["www/secret.py"], "SYSTEM"),
+    (["dashboards/new.txt"], "SYSTEM"),
+    (["other.yaml"], "SYSTEM"),
+])
+def test_deployment_assessment(changes, expected):
+    files = {path: {"layer": "managed"} for path in changes}
+    plan = deploy.Plan([], changes, [], [], [], [], deploy.needs_restart(changes), "digest",
+                       record=files, recorded=files)
+    assert deployment.assess(plan, [])["class"] == expected
+
+
+@pytest.mark.parametrize("patch", [
+    {"dirty": ["www/a.js"]}, {"running_dev": {}}, {"orphan": ["www/b.js"]},
+    {"remove": ["www/c.js"]}, {"missing": ["missing"]}, {"unchecked": ["component"]},
+    {"requires_ha": ["component"]}, {"ha_unchecked": ["component"]}, {"restart": True},
+    {"record": {}},
+])
+def test_incomplete_or_risky_plan_overrides_ui(patch):
+    plan = deploy.Plan(["www/a.js"], [], [], [], [], [], False, "digest", record={"www/a.js": {"layer": "managed"}})
+    for key, value in patch.items():
+        setattr(plan, key, value)
+    assert deployment.assess(plan, [])["class"] == "SYSTEM"
+
+
+def test_deployment_record_and_resource_scope():
+    files = {"www/a.js": {"layer": "managed"}}
+    plan = deploy.Plan([], [], [], [], ["www/a.js"], [Action("unwanted", "/other")], False, "digest",
+                       record=files)
+    assert deployment.assess(plan, []) == {"class": "CONFIG", "reasons": ["record_only"]}
+    plan.recorded = files
+    assert deployment.assess(plan, [])["class"] == "NONE"
+    plan.prune = True
+    assert deployment.assess(plan, [])["class"] == "SYSTEM"
+
+
+@pytest.mark.parametrize("action,expected", [
+    (Action("create", "/local/a.js?v=1234"), "UI"),
+    (Action("update", "/local/a.js", "1", "/local/a.js?v=old"), "UI"),
+    (Action("update", "/local/a.js", "1", "https://example.org/a.js"), "SYSTEM"),
+    (Action("update", "/local/a.js", "1", "/local/../a.js"), "SYSTEM"),
+    (Action("create", "/local/b.js"), "SYSTEM"),
+    (Action("create", "/local/a.js", type="other"), "SYSTEM"),
+    (Action("create", "https://example.org/a.js"), "SYSTEM"),
+])
+def test_resource_assessment(action, expected):
+    files = {"www/a.js": {"layer": "managed"}}
+    plan = deploy.Plan([], [], [], [], [], [action], False, "digest", record=files, recorded=files)
+    assert deployment.assess(plan, [])["class"] == expected
+
+
+def test_assessment_explains_mixed_plan_once_per_reason():
+    paths = ["www/a.js", "www/b.js", "configuration.yaml"]
+    plan = deploy.Plan(paths, [], ["www/old.js"], [], [], [], True, "digest", record={p: {"layer": "managed"} for p in paths})
+    assert deployment.assess(plan, []) == {
+        "class": "SYSTEM", "reasons": ["configuration_file", "file_removal", "frontend_file"],
+    }
+
+
+@pytest.mark.parametrize("layer", ["local", "instance", None])
+def test_ui_needs_managed_ownership(layer):
+    files = {"www/a.js": {"layer": layer}}
+    plan = deploy.Plan(["www/a.js"], [], [], [], [], [], False, "digest", record=files)
+    assert deployment.assess(plan, [])["class"] == "SYSTEM"
+    plan.add = []
+    plan.resources = [Action("create", "/local/a.js")]
+    assert deployment.assess(plan, [])["class"] == "SYSTEM"
+    plan.recorded = files
+    plan.record = {"www/a.js": {"layer": "managed"}}
+    plan.resources = [Action("update", "/local/a.js?v=new", "1", "/local/a.js?v=old")]
+    assert deployment.assess(plan, [])["class"] == "SYSTEM"
+
+
+def test_record_only_still_explained_with_incomplete_checks():
+    plan = deploy.Plan([], [], [], [], [], [], False, "digest", unchecked=["example"],
+                       record={"www/a.js": {"layer": "managed"}})
+    assert deployment.assess(plan, []) == {"class": "SYSTEM", "reasons": ["record_only", "target_check"]}
+
+
+def test_malformed_previous_ownership_requires_review():
+    current = {"www/a.js": {"layer": "managed"}}
+    old = deploy.parse_record(b'{"files":{"www/a.js":null}}')
+    plan = deploy.Plan([], ["www/a.js"], [], [], [], [], False, "digest",
+                       record=current, recorded=old["files"])
+    assert deployment.assess(plan, [])["class"] == "SYSTEM"
+
+
+def test_planner_distinguishes_managed_addition_from_untracked_replacement(tmp_path):
+    home = Home(tmp_path)
+    path = "www/example.js"
+    home.managed(path, "export default 1")
+    target = FakeTarget(home.target_dir, check_output=CLEAN)
+    run_apply(home, target, Resources([]).ha(), plan_for(home, target))
+    previous = record(home.target_dir)
+    del previous["files"][path]
+    on_target(target, deploy.RECORD, json.dumps(previous))
+    on_target(target, path, "export default 0")
+    replacement = plan_for(home, target)
+    assert replacement.change == [path] and not replacement.orphan
+    assert deployment.assess(replacement, []) == {"class": "SYSTEM", "reasons": ["unverified_file"]}
+    (home.target_dir / path).unlink()
+    addition = plan_for(home, target)
+    assert addition.add == [path]
+    assert deployment.assess(addition, []) == {"class": "UI", "reasons": ["frontend_file"]}
+
+
+def test_new_resource_cannot_adopt_untracked_existing_asset_as_ui():
+    plan = deploy.Plan([], [], [], [], ["www/a.js"], [Action("create", "/local/a.js")],
+                       False, "digest", record={"www/a.js": {"layer": "managed"}})
+    assert deployment.assess(plan, [])["class"] == "SYSTEM"
+
+
+@pytest.mark.parametrize("intervention", ["manual_edit", "missing_digest", "deleted"])
+def test_target_drift_escalates_even_with_managed_ownership(tmp_path, intervention):
+    home = Home(tmp_path)
+    path = "www/card.js"
+    home.managed(path, "export default 1")
+    target = FakeTarget(home.target_dir, check_output=CLEAN)
+    run_apply(home, target, Resources([]).ha(), plan_for(home, target))
+    home.managed(path, "export default 2")
+    clean = plan_for(home, target)
+    assert deployment.assess(clean, [])["class"] == "UI"
+    if intervention == "manual_edit":
+        on_target(target, path, "export default 3")
+    elif intervention == "deleted":
+        (home.target_dir / path).unlink()
+    else:
+        previous = record(home.target_dir)
+        del previous["files"][path]["sha256"]
+        on_target(target, deploy.RECORD, json.dumps(previous))
+    changed = plan_for(home, target)
+    if intervention != "deleted":
+        assert changed.hash == clean.hash  # the advisory signal does not change the confirmation contract
+    assessment = deployment.assess(changed, [])
+    assert assessment["class"] == "SYSTEM"
+    assert "target_drift" in assessment["reasons"]
+
+
+def test_resource_migration_requires_evidence_for_previous_asset(tmp_path):
+    home = Home(tmp_path)
+    old = "www/v1/card.js"
+    home.managed(old, "export default 1")
+    component = home.lock.components["ramka"]
+    component.resources = ["/local/v1/card.js?v=1"]
+    target = FakeTarget(home.target_dir, check_output=CLEAN)
+    resources = Resources([])
+    run_apply(home, target, resources.ha(), plan_for(home, target))
+    (home.target_dir / old).unlink()
+    del component.files[f"{CONFIG}/{old}"]
+    home.managed("www/v2/card.js", "export default 2")
+    component.resources = ["/local/v2/card.js?v=2"]
+    plan = plan_for(home, target, resources.items)
+    assert not plan.remove and plan.resources[0].old_url == "/local/v1/card.js?v=1"
+    assert deployment.assess(plan, [])["class"] == "SYSTEM"
+    assert "unverified_resource" in deployment.assess(plan, [])["reasons"]
