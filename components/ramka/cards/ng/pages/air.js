@@ -131,9 +131,9 @@ export const AIR = {
     const choose = (room, station) => {
       const choices = src.stations.filter(s => s.room === room && s.channels.some(c => c.kind !== "score" && shown(ctx,c)));
       const target = station ? choices.find(s => s.key === station) : choices.length === 1 ? choices[0] : null;
+      if (sel.station !== target?.key || sel.binding !== target?.binding) data = null;
       Object.assign(sel, { room, station: target?.key, binding: target?.binding });
       sel.kind = tiles()[0]?.kind ?? null;
-      data = null;
     };
     if (!("room" in sel)) choose(defaultRoom(ctx, src));
     const note = () => {

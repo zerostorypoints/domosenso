@@ -368,7 +368,9 @@ export function airSeries(hass, entity, events, hours, now = Date.now(), scope =
   const overlay = eventsOf(events, entity);
   const pair = overlay && overlay.sources.every(id => !hass.states || hass.states[id]) ? overlay : null;
   const cache = sessionCache(sessions, hass, now);
-  const key = JSON.stringify([entity, pair, hours, scope]);
+  const contact = pair?.display === "bands" && pair.sources.length === 1
+    ? hass.states?.[pair.sources[0]] : null;
+  const key = JSON.stringify([entity, pair, hours, scope, contact?.state, contact?.last_changed]);
   const hit = cache.get(key);
   if (hit && now - hit.at < (hit.failed ? FAIL_AGE : MAX_AGE)) return hit.promise;
   const end = now;
@@ -377,6 +379,10 @@ export function airSeries(hass, entity, events, hours, now = Date.now(), scope =
   entry.promise = Promise.resolve()
     .then(() => airHistory(hass, entity, pair, start, end))
     .then((r) => {
+      // HA can notify the screen before Recorder persists the new contact state.
+      // Use the normal short retry window until the latest transition arrives.
+      const changed = Date.parse(contact?.last_changed);
+      if (changed > start && changed <= end && (r.intervals.at(-1)?.from ?? 0) < changed - 2) entry.failed = true;
       const points = scope.fromMs == null ? [...r.points] : r.points.filter(p => p.t >= scope.fromMs);
       for (const t of scope.gaps ?? []) if (t >= start && t <= end) points.push({t, v:null});
       if (scope.gaps?.length) points.sort((a,b) => a.t - b.t);

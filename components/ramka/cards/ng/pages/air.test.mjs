@@ -408,6 +408,9 @@ test("live contact and climate use the exact CO₂ pair without requiring Bridge
   assert.match(txt(host.querySelector(".air-top .vent")), /Patio window/);
   assert.match(txt(host.querySelector(".air-top .vent")), /21.4/);
   assert.match(txt(host.querySelector(".air-top .vent")), /\+140 ppm/);
+  side.querySelector('[data-room="office"]').click();
+  await flush();
+  assert.match(txt(host.querySelector(".air-top .vent")), /\+140 ppm/);
   hass.states[contact]=st("unavailable");
   refresh(ctxOf(hass));
   assert.doesNotMatch(txt(host.querySelector(".air-top .vent")), /\+140|closed/i);
@@ -496,3 +499,34 @@ test("recovering an open contact does not establish when the window opened", asy
   assert.match(detail, /open/i);
   assert.doesNotMatch(detail, /140 ppm/);
 });
+
+for (const initial of [0, -1, 1100]) {
+  test("opening while Air is visible refreshes the chart and checks baseline " + initial, async () => {
+    const id = "binary_sensor.patio";
+    const hass = hassOf();
+    const base = hass.callWS;
+    let count = 0;
+    hass.callWS = async msg => {
+      const reply = await base(msg);
+      if (msg.type === "history/history_during_period" && reply[id]) {
+        count++;
+        reply[id] = [{s:"off",lu:at(17)/1000}];
+        if (count > 2) reply[id].push({s:"on",lu:at(21,10)/1000});
+        reply["sensor.office_co2"] = [{s:String(initial),lu:at(21,9)/1000}];
+      }
+      return reply;
+    };
+    const {host,refresh} = mountPage(ctxOf(hass,{now:new Date(at(21,9))}));
+    await flush();
+    hass.states[id] = {...st("on"),last_changed:new Date(at(21,10)).toISOString()};
+    refresh(ctxOf(hass,{now:new Date(at(21,10)+50)}));
+    await flush();
+    assert.equal(count, 2);
+    assert.doesNotMatch(txt(host.querySelector(".air-top .vent")), /since opening/);
+    refresh(ctxOf(hass,{now:new Date(at(21,11))}));
+    await flush();
+    assert.equal(count, 3);
+    assert.equal(txt(host.querySelector(".air-top .vent")).includes("+140 ppm"),initial > 0);
+    if (initial <= 0) assert.doesNotMatch(txt(host.querySelector(".air-top .vent")), /since opening/);
+  });
+}
