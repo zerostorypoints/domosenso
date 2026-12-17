@@ -37,6 +37,10 @@ const css = `
   .board .pending { font-size:.7em; color:color-mix(in srgb,var(--accent) 48%,var(--text)); }
   .actions .replay { color:var(--text); }
   .actions button { padding-inline:12px; }
+  /* Give the measurements room without losing the selected cycle or tally. */
+  .panorama:has(details[open]) canvas { height:clamp(72px,calc(100dvh - 620px),180px); }
+  .panorama details[open] { flex:1 1 50%; min-width:0; }
+  .panorama details[open] .metrics { margin-bottom:4px; }
   .actions .quiet { color:var(--muted); }
   summary { cursor:pointer; padding:12px 0; color:var(--muted); }
   @media (max-width:560px) {
