@@ -12,7 +12,7 @@ installations without a tag retain the original schedule, independent of Hub
 responses. To revert remove both inputs, render again and restart. Clear any old
 card manually. Silent and new sensor alerts keep their own actions.
 
-## 0.8.0 (unreleased) · Notice centre
+## 0.8.0 (2026-12-18) · Notice centre
 
 Watering, silent sensor and new sensor messages emit safe attempt and return
 events for the notice centre. The recipients, action order and schedules stay

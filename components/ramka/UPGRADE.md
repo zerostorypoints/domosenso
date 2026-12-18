@@ -8,7 +8,7 @@ Install Notices 0.4.0, render and reload the dashboard resources and translation
 The review action is omitted with older Hubs. Plants 0.9.0 can additionally
 coordinate watering reminders with the phone when configured.
 
-## 0.52.0 (unreleased) · Notice centre
+## 0.52.0 (2026-12-18) · Notice centre
 
 A routine indicator opens the centre. Hide, snooze and restore work across
 screens of one Home Assistant. NG adds a Plants send history tab. Classic
