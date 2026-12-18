@@ -403,3 +403,14 @@ def test_partial_render_fails_before_any_writes(tmp_path, monkeypatch):
     monkeypatch.setattr(cmd_render, "open_catalog", lambda _: pytest.fail("opened catalog before checking sources"))
     with pytest.raises(DomosensoError, match="plants.json"):
         cmd_render.render_ids(home, lock, ["ramka"], False, None, None)
+
+
+def test_changed_config_dir_requires_full_render(tmp_path):
+    from dataclasses import replace
+    home = make_home(tmp_path)
+    give(home, "plants")
+    moved = replace(home, config_dir=home.root / "new-config")
+    lock = lock_of(plants="1.0.0")
+    with pytest.raises(DomosensoError, match="plants.json.*domosenso render"):
+        notices_index.preflight(moved, lock, ["ramka"])
+    notices_index.preflight(moved, lock, ["plants"])

@@ -86,6 +86,9 @@
     and d.get('revision') is integer and d.get('revision') is not boolean and d.get('revision') >= 1
     and (d.get('since') is none or (d.get('since') is string and d.get('since') is match([[ TIMESTAMP ]])
         and as_datetime(d.get('since'), none) is not none))
+    and (d.get('response') != 'restore' or d.get('since') is none or surface == 'hub-escalation'
+        or (d.get('expected_hidden_at') is string and d.get('expected_hidden_at') is match([[ TIMESTAMP ]])
+            and as_datetime(d.get('expected_hidden_at'), none) is not none))
     and (d.get('response') != 'hide' or d.get('since') is not none)
     and surface is string and surface != '' and surface | length <= 100
     and (occurrence is none or (occurrence is string and occurrence | length <= 100))
@@ -129,6 +132,9 @@
 {%- set receipt = {'id': d.get('id'), 'occurrence': occurrence, 'revision': d.get('revision'),
     'response': d.get('response'), 'value': value, 'until': until, 'surface': surface,
     'person': d.get('person'), 'since': d.get('since'), 'at': at} -%}
+{%- if d.get('response') == 'restore' and d.get('since') and surface != 'hub-escalation' -%}
+{%- set receipt = dict(receipt, expected_hidden_at=d.get('expected_hidden_at')) -%}
+{%- endif -%}
 {%- set receipt = dict(receipt.items() | rejectattr(1, 'none') | list) -%}
 {%- set receipts = (receipts + [receipt])[-[[ kept ]]:] -%}
 {%- if d.get('response') in ['dismiss', 'not_useful'] -%}
@@ -258,12 +264,17 @@
 {%- for nid, c in ns.best.items() if not c.ended -%}
 {%- set n = c.n -%}
 {%- set own = policy.get(n.get('kind')) if policy.get(n.get('kind')) is mapping else {} -%}
-{%- set h = namespace(dismissed=false, until=none, acks=0, restored=none, guarded=none, hidden_at=none, release=false) -%}
+{%- set h = namespace(dismissed=false, until=none, acks=0, restored=none, guarded=none, hidden_at=none, legacy=false, release=false) -%}
 {%- for r in receipts if r.get('id') == nid
     and (r.get('since') is none or (r.get('since') == n.get('since') and r.get('occurrence') == c.occurrence
         and r.get('revision') == n.get('revision')))
     and (c.occurrence is none or r.get('occurrence') == c.occurrence) and r.get('response') == 'restore' -%}
 {%- set at = [[ moment("r.get('at')") ]] -%}
+{#- A delayed Undo can retire responses only through the timestamp shown to the user. -#}
+{%- if r.get('since') and r.get('surface') != 'hub-escalation' -%}
+{%- set target = [[ moment("r.get('expected_hidden_at')") ]] -%}
+{%- set at = target if target is not none and at is not none and target <= at else none -%}
+{%- endif -%}
 {#- An automatic release ends only guarded responses. Preserve overlapping legacy dismissals. -#}
 {%- if r.get('surface') != 'hub-escalation' and at is not none and at >= c.since
     and (h.restored is none or at > h.restored) -%}
@@ -291,12 +302,14 @@
 {%- set applies = current and n.get('attention') != 'alarm' and not realert
     and (r.get('since') is none or routine) -%}
 {%- if applies and (r.get('response') == 'dismiss' or (r.get('response') == 'hide' and routine)) -%}
-{%- set h.hidden_at = r.get('at') if r.get('since') else none -%}
+{%- set h.hidden_at = r.get('at') -%}
+{%- set h.legacy = not r.get('since') -%}
 {%- set h.dismissed = true -%}
 {%- elif r.get('response') == 'snooze' and until is not none and t < until and (h.until is none or until > h.until)
     and applies -%}
 {%- if not h.dismissed -%}
-{%- set h.hidden_at = r.get('at') if r.get('since') else none -%}
+{%- set h.hidden_at = r.get('at') -%}
+{%- set h.legacy = not r.get('since') -%}
 {%- endif -%}
 {%- set h.until = until -%}
 {%- elif r.get('response') == 'acknowledge' and at is not none and at >= c.since -%}
@@ -332,6 +345,9 @@
 {%- endif -%}
 {%- if h.hidden_at is not none -%}
 {%- set hub = dict(hub, hidden_at=h.hidden_at) -%}
+{%- if h.legacy -%}
+{%- set hub = dict(hub, legacy_hidden=true) -%}
+{%- endif -%}
 {%- endif -%}
 {#- The key sorts as text: since moved by 1e11 s stays positive and as wide back to the year 1. -#}
 {%- set key = '%d%d%017.3f%s' | format(3 - level, 2 - [[ SEVERITY ]].index(n.get('severity')),
@@ -505,7 +521,7 @@ script:
           {%- set guarded = expected_since is defined or response == 'hide' or expected_hidden_at is defined -%}
           {%- set actual = n.get('occurrence') -%}
           {%- set expected = occurrence | default(none) -%}
-          {{ notice_revision is not none and not (response == 'restore' and not guarded and h.get('hidden_at'))
+          {{ notice_revision is not none and not (response == 'restore' and not guarded and h.get('hidden_at') and not h.get('legacy_hidden'))
              and (not guarded or (
              expected_since is defined and expected_since is string and n.get('since') == expected_since
              and n.get('revision') == notice_revision
@@ -521,6 +537,7 @@ script:
           occurrence: "{{ occurrence | default(none) }}"
           revision: "{{ notice_revision }}"
           since: "{{ expected_since | default(none) }}"
+          expected_hidden_at: "{{ expected_hidden_at | default(none) }}"
           response: "{{ response }}"
           value: "{{ value | default(none) }}"
           until: "{{ until | default(none) }}"

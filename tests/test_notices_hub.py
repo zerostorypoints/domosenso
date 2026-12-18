@@ -760,7 +760,7 @@ def response(nid, kind, at, **fields):
 def test_dismiss_hides_until_a_new_since_or_a_realert(pkg):
     dismissed = [response(CO2["id"], "dismiss", T("08:45:00"))]
     out = hub(pkg, {SENSORS: [CO2]}, receipts=dismissed)
-    assert hubs(out)[CO2["id"]] == shown("glance", hidden=True) and out.state == "0"
+    assert hubs(out)[CO2["id"]] == shown("glance", hidden=True, hidden_at=T("08:45:00"), legacy_hidden=True) and out.state == "0"
     # The producer asserts it again: still hidden.
     again = {**CO2, "updated": T("08:50:00"), "revision": 2}
     assert hubs(hub(pkg, {SENSORS: [again]}, receipts=dismissed))[CO2["id"]]["hidden"] is True
@@ -789,7 +789,7 @@ def test_yesterdays_occurrence_does_not_touch_todays(pkg):
 def test_snooze_hides_until_its_end(pkg):
     snoozed = [response(CO2["id"], "snooze", T("08:45:00"), until=T("09:30:00"))]
     out = hub(pkg, {SENSORS: [CO2]}, receipts=snoozed)
-    assert hubs(out)[CO2["id"]] == shown("glance", hidden=True, hidden_until=T("09:30:00")) and out.state == "0"
+    assert hubs(out)[CO2["id"]] == shown("glance", hidden=True, hidden_until=T("09:30:00"), hidden_at=T("08:45:00"), legacy_hidden=True) and out.state == "0"
     out = hub(pkg, {SENSORS: [CO2]}, receipts=snoozed, now=NOW + timedelta(minutes=31))
     assert hubs(out)[CO2["id"]] == shown("glance") and out.state == "1"
 
@@ -1333,7 +1333,7 @@ def test_escalation_ends_a_guarded_hide_even_after_return_to_glance(pkg):
         trigger.from_state = entity("0", {"notices": []})
         assert evaluate(select, trigger=trigger) == [prior]
         assert prior["id"] == n["id"]
-        undo = response(n["id"], "restore", T("08:58:00"), since=prior["since"])
+        undo = response(n["id"], "restore", T("08:58:00"), since=prior["since"], expected_hidden_at=r["at"])
         assert hub(pkg, {SENSORS: [n]}, receipts=[r, undo]).state == "1"
     for after in [before, hub(pkg, {SENSORS: []}, receipts=[r])]:
         assert evaluate(select, trigger=SimpleNamespace(from_state=before, to_state=after)) == []
@@ -1348,7 +1348,7 @@ def test_escalation_retires_only_the_guarded_hide(pkg):
     release = response(n["id"], action["response"], T("08:45:00"), since=n["since"], surface=action["surface"])
     assert hub(pkg, {SENSORS: [n]}, receipts=[guarded, release]).state == "1"
     assert hub(pkg, {SENSORS: [n]}, receipts=[guarded, legacy, release]).state == "0"
-    manual = response(n["id"], "restore", T("08:50:00"), since=n["since"])
+    manual = response(n["id"], "restore", T("08:50:00"), since=n["since"], expected_hidden_at=legacy["at"])
     assert hub(pkg, {SENSORS: [n]}, receipts=[guarded, legacy, release, manual]).state == "1"
 
 
@@ -1367,3 +1367,27 @@ def test_send_stage_records_only_safe_fields(pkg):
     assert out.attributes["record"]["count"] == 2
     bad = event("domosenso_notice_send", {**data, "topic": "command_screen_on"})
     assert run(block, sensor, bad, out) is out
+
+
+@pytest.mark.parametrize("kind", ["hide", "dismiss", "snooze"])
+def test_restore_cannot_clear_a_subsequent_response(pkg, kind):
+    n = {**CO2, "attention": "glance"}
+    fields = {"since": n["since"]} if kind == "hide" else {}
+    if kind == "snooze":
+        fields["until"] = T("09:15:00")
+    old = response(n["id"], kind, T("08:15:00"), **fields)
+    new = {**old, "at": T("08:30:00")}
+    current = hub(pkg, {SENSORS: [n]}, receipts=[new])
+    states = {NOTICES: (current.state, current.attributes)}
+    args = dict(id=n["id"], revision=1, response="restore", expected_since=n["since"])
+    assert not respond(pkg, states, **args)
+    assert not respond(pkg, states, **args, expected_hidden_at=old["at"])
+    assert respond(pkg, states, id=n["id"], response="restore") or kind == "hide"
+    undo = respond(pkg, states, **args, expected_hidden_at=new["at"])
+    assert undo and undo["expected_hidden_at"] == new["at"]
+    block, sensor = block_of(pkg, RECEIPTS)
+    for target in [None, old["at"], new["at"]]:
+        data = {**undo, "expected_hidden_at": target}
+        saved = run(block, sensor, event(RESPONSE, data), entity(), states=states)
+        receipts = [new] + saved.attributes.get("receipts", [])
+        assert hubs(hub(pkg, {SENSORS: [n]}, receipts=receipts))[n["id"]]["hidden"] == (target != new["at"])

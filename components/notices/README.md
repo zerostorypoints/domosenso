@@ -22,7 +22,8 @@ included, plus `hub`, which replaces a `hub` the producer set:
 | key | meaning |
 |---|---|
 | `attention` | what the notice may ask for now, after the policy below |
-| `hidden_at` | time of the effective guarded hide or snooze, when present |
+| `hidden_at` | time of the effective hide, dismissal or snooze, when present |
+| `legacy_hidden` | true for a dismissal or snooze that older clients can restore |
 | `hidden` | hidden, dismissed, or snoozed and the snooze has not ended |
 | `hidden_until` | the end of the snooze; `null` when the notice is not snoozed or is dismissed |
 | `acknowledged` | someone acknowledged it |
@@ -100,7 +101,8 @@ A client checks for `hide` in the hub's `responses` and sends the displayed
 `since` as `expected_since` with the id, revision and occurrence (when present).
 Only routine conditions at glance or silent can be hidden this way. A hide adds
 no strikes. Use the same guard with `snooze` (15 minutes by default). Restore
-also passes the displayed `hub.hidden_at` as `expected_hidden_at` if present.
+also passes the displayed `hub.hidden_at` as `expected_hidden_at`. The same timestamp is required on direct guarded restore events.
+A delayed restore cannot clear a later response.
 The Hub ignores a stale response. Older clients can restore legacy dismissals
 and snoozes. Restoring a guarded response requires a matching guard. A new episode, escalation or explicit realert
 ends a guarded hide. Every screen of this HA sees the result. Source readings

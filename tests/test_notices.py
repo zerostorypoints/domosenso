@@ -407,6 +407,7 @@ def test_a_hide_belongs_to_one_episode():
     r.pop("since")
     assert validate_receipt(r, notice)
     assert not validate_receipt({**r, "since": notice["since"]}, notice)
+    assert validate_receipt({**r, "since": notice["since"], "revision": notice["revision"] + 1}, notice)
     assert validate_receipt({**r, "since": "2026-12-10T14:00:00Z"}, notice)
 
 

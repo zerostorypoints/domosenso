@@ -16,6 +16,7 @@
     "until": {"$ref": "#/$defs/timestamp"},
     "surface": {"type": "string", "minLength": 1, "maxLength": 100},
     "person": {"type": "string", "minLength": 1, "maxLength": 100},
+    "expected_hidden_at": {"$ref": "#/$defs/timestamp"},
     "since": {"$ref": "#/$defs/timestamp"},
     "at": {"$ref": "#/$defs/timestamp"}
   },

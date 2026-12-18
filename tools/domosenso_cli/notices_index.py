@@ -64,8 +64,8 @@ def _files(home: HomeConfig, lock: Lock, dev: dict[str, dict], replacing=()) -> 
                 for rel in entry.files}
     recorded |= {rel for cid, entry in dev.items() if cid not in replacing for rel in entry.get("files", {})}
     directory = home.config_dir / SOURCES
-    missing = sorted(rel for rel in recorded if (home.root / rel).parent == directory
-                     and rel.endswith(".json") and not (home.root / rel).is_file())
+    missing = sorted(rel for rel in recorded if Path(rel).match(f"{SOURCES}/*.json")
+                     and ((home.root / rel).parent != directory or not (home.root / rel).is_file()))
     if missing:
         raise DomosensoError(f"missing notices source: {', '.join(missing)}. Run domosenso render")
     return [file for file in sorted((home.config_dir / SOURCES).glob("*.json"))
