@@ -1308,9 +1308,9 @@
     },
     {
       "id": "plants",
-      "version": "0.7.1",
-      "sourceTag": "plants/0.7.1",
-      "sourceCommit": "a38b4cee9f4bc1d294fda5c72ff65c569929722b",
+      "version": "0.8.0",
+      "sourceTag": "plants/0.8.0",
+      "sourceCommit": "c0aff076c14373647b33aa8eeb529feb4306574c",
       "summary": "Soil moisture, conductivity, light and temperature of houseplants from Mi Flora sensors",
       "requirements": [
         {
@@ -1404,8 +1404,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/a38b4cee9f4bc1d294fda5c72ff65c569929722b/components/plants",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/a38b4cee9f4bc1d294fda5c72ff65c569929722b/components/plants/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/c0aff076c14373647b33aa8eeb529feb4306574c/components/plants",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/c0aff076c14373647b33aa8eeb529feb4306574c/components/plants/UPGRADE.md"
     },
     {
       "id": "pocket",
@@ -1506,9 +1506,9 @@
     },
     {
       "id": "ramka",
-      "version": "0.50.0",
-      "sourceTag": "ramka/0.50.0",
-      "sourceCommit": "4988339f2d9019a6a4362be03ff85001c6b40551",
+      "version": "0.52.0",
+      "sourceTag": "ramka/0.52.0",
+      "sourceCommit": "c0aff076c14373647b33aa8eeb529feb4306574c",
       "summary": "Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar",
       "requirements": [
         {
@@ -1889,8 +1889,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/4988339f2d9019a6a4362be03ff85001c6b40551/components/ramka",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/4988339f2d9019a6a4362be03ff85001c6b40551/components/ramka/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/c0aff076c14373647b33aa8eeb529feb4306574c/components/ramka",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/c0aff076c14373647b33aa8eeb529feb4306574c/components/ramka/UPGRADE.md"
     },
     {
       "id": "roon",
