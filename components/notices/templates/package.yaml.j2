@@ -612,15 +612,19 @@ template:
           {#- Reject stale events before they can evict the current hide from the bounded log.
               An escalation must also be requested by the live hub. -#}
           {%- if ok and trigger.event.event_type == 'domosenso_notice_response'
-              and d.get('response') == 'restore' and d.get('since') -%}
+              and d.get('response') == 'restore' and (d.get('since') or surface == 'hub-escalation') -%}
           {%- set n = (state_attr('sensor.domosenso_notices', 'notices') or []) | selectattr('id', 'defined')
                 | selectattr('id', 'eq', d.get('id')) | first | default({}) -%}
           {%- set h = n.get('hub', {}) -%}
           {%- set actual = n.get('occurrence') -%}
-          {%- set ok = n.get('since') == d.get('since') and n.get('revision') == d.get('revision')
+          {%- set at = [[ moment("d.get('at')") ]] -%}
+          {%- set fired = trigger.event.time_fired -%}
+          {%- set at = at if at is not none and at <= fired else fired -%}
+          {%- set target = [[ moment("h.get('hidden_at')") ]] -%}
+          {%- set ok = d.get('since') is not none and n.get('since') == d.get('since') and n.get('revision') == d.get('revision')
               and (actual | string if actual not in ['', none] else none) == occurrence
               and (h.get('release_hide') == true if surface == 'hub-escalation' else
-                  (h.get('hidden') == true and h.get('hidden_at') is string
+                  (h.get('hidden') == true and target is not none and target <= at
                    and h.get('hidden_at') == d.get('expected_hidden_at'))) -%}
           {%- endif -%}
           {{ ok }}
