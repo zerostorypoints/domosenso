@@ -273,6 +273,9 @@ function hubParts(ctx) {
     if (!n || typeof n !== "object" || typeof n.id !== "string") continue;
     if (ctx.allowNotice?.(n) === false) continue;
     const item = itemOf(strings, n);
+    if (n.kind === "plants.dry" && n.text?.vars?.recovering === true) {
+      item.body = ctx.t("card.notices.recovering");
+    }
     const attention = ATTENTION[n.hub?.attention ?? n.attention] ?? ATTENTION.glance;
     if (n.hub?.hidden === true) parts.hidden.push(item);
     else if (attention >= ATTENTION.glance) parts.active.push(item);
@@ -290,7 +293,7 @@ export function centreParts(ctx) {
   return parts;
 }
 
-export const hubItems = (ctx) => hubParts(ctx).active;
+export const hubItems = (ctx) => hubParts(ctx).active.filter(i => !routine(i) || !i.notice?.hub?.seen_at);
 
 // The level of an item: the hub's attention, else the notice's own; absent or unknown is glance.
 export function attentionOf(item) {
@@ -331,7 +334,10 @@ export function conditionActions(ctx, item) {
   if (item?.cls !== "condition" || item.notice?.attention === "alarm" || item.notice?.hub?.attention === "alarm") return [];
   // An older hub still has its original, explicitly labelled Dismiss.
   if (!supportsHide(ctx)) return ["snooze", "dismiss"];
-  return routine(item) && item.notice?.since ? ["hide", "snooze"] : [];
+  if (!routine(item) || !item.notice?.since) return [];
+  const responses = hubState(ctx)?.attributes?.responses;
+  const seen = Array.isArray(responses) && responses.includes("seen") && !item.notice.hub?.seen_at;
+  return seen ? ["hide", "snooze", "seen"] : ["hide", "snooze"];
 }
 
 export function canRestore(ctx) {
@@ -390,11 +396,40 @@ export function respond(ctx, item, response) {
   const data = { id: n.id, response };
   if (n.occurrence != null && n.occurrence !== "") data.occurrence = n.occurrence;
   if (n.revision != null) data.revision = n.revision;
-  if (supportsHide(ctx) && ["hide", "snooze", "restore"].includes(response)) {
+  if (supportsHide(ctx) && ["hide", "snooze", "restore", "seen"].includes(response)) {
     data.expected_since = n.since;
     if (response === "restore" && n.hub?.hidden_at) data.expected_hidden_at = n.hub.hidden_at;
   }
   const surface = ctx.config?.screen?.id;
   if (surface) data.surface = surface;
   return Promise.resolve(ctx.hass.callService("script", script.slice("script.".length), data));
+}
+
+// Only an unambiguous left swipe on a non-interactive part of a live row.
+// Use the existing button so the same permission, busy and episode checks run.
+export function swipeToHide(root) {
+  let start;
+  const episode = row => [row.dataset.key, row.dataset.since, row.dataset.revision, row.dataset.occurrence].join("|");
+  function down(e) {
+    start = null;
+    if (!e.isPrimary || e.button !== 0 || e.target.closest("button,a,input")) return;
+    const row = e.target.closest("[data-key]");
+    const hide = row?.querySelector('[data-respond="hide"]:not(:disabled)');
+    if (hide) start = {id:e.pointerId, x:e.clientX, y:e.clientY, hide, episode:episode(row), row};
+  }
+  function cancel() { start = null; }
+  function up(e) {
+    const s = start;
+    cancel();
+    if (!s || s.id !== e.pointerId || !root.contains(s.hide) || s.hide.disabled ||
+        s.episode !== episode(s.row)) return;
+    const dx = s.x - e.clientX;
+    if (dx >= 64 && dx > 2 * Math.abs(e.clientY - s.y)) {
+      e.preventDefault();
+      s.hide.click();
+    }
+  }
+  const events = {pointerdown:down, pointerup:up, pointercancel:cancel};
+  for (const [type, fn] of Object.entries(events)) root.addEventListener(type, fn);
+  return () => { for (const [type, fn] of Object.entries(events)) root.removeEventListener(type, fn); };
 }

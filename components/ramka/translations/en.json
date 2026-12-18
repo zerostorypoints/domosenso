@@ -486,6 +486,9 @@
       "days": "{days} days"
     },
     "notices": {
+      "seen": "Seen",
+      "recovering": "Soil moisture is recovering",
+      "mark_seen": "Mark as seen",
       "hide": "Hide this reminder",
       "centre": "Notices",
       "alerts": "{count} alerts",
@@ -1106,7 +1109,7 @@
       "history": "Send history",
       "plant_detail": "Show plant",
       "later15": "Later · 15 min",
-      "shared": "Hiding and snoozing apply to all Frames on this HA. Phone notifications stay on.",
+      "shared": "Swipe left to hide a reminder on every screen in this home.",
       "hidden_here": "Hidden on all Frames on this HA",
       "undo": "Undo",
       "day": "24 hours",

@@ -57,6 +57,9 @@ test("the button on the controls: grey without a count, in the alert colour with
   const button = card.shadowRoot.querySelector(".button");
   assert.deepEqual([button.hidden, button.classList.contains("alert"), button.querySelector(".count").hidden], [false, false, true]);
   assert.equal(button.getAttribute("aria-label"), "Notices");
+  card.hass = hass({ mode: "controls", notices: [DRY] });
+  assert.equal(button.classList.contains("alert"), false);
+  assert.equal(button.querySelector(".count").textContent, "1");
   card.hass = hass({ mode: "controls", notices: [CO2, DRY] });
   assert.deepEqual([button.classList.contains("alert"), button.querySelector(".count").textContent], [true, "2"]);
   assert.equal(button.getAttribute("aria-label"), "Notices (2)");

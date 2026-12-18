@@ -169,6 +169,7 @@ const OWN_STYLE = `<style>
   .button{position:relative;display:flex;align-items:center;justify-content:center;box-sizing:border-box;
     width:44px;height:44px;min-height:44px;padding:0;border-radius:999px;
     background:rgba(0,0,0,.72);border:2px solid currentColor;color:${GREY}}
+  .button:not(.alert) .count{color:inherit;background:#141414;border:1px solid currentColor}
   .button.alert{color:${ALERT}}
   .button[hidden],.count[hidden]{display:none}
   .count{position:absolute;top:-8px;right:-10px;min-width:26px;padding:0 6px;border-radius:13px;background:${ALERT};

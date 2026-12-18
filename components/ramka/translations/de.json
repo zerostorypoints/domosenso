@@ -486,6 +486,9 @@
       "days": "{days} Tage"
     },
     "notices": {
+      "seen": "Gesehen",
+      "recovering": "Die Bodenfeuchte erholt sich",
+      "mark_seen": "Als gesehen markieren",
       "hide": "Diese Erinnerung ausblenden",
       "centre": "Mitteilungen",
       "alerts": "{count} Hinweise",
@@ -1106,7 +1109,7 @@
       "history": "Versandverlauf",
       "plant_detail": "Pflanze anzeigen",
       "later15": "Später · 15 Min.",
-      "shared": "Ausblenden und Verschieben gelten für alle Rahmen dieser HA-Instanz. Handy-Benachrichtigungen bleiben unverändert.",
+      "shared": "Nach links wischen, um den Eintrag auf allen Bildschirmen dieses Zuhauses auszublenden.",
       "hidden_here": "Auf allen Rahmen dieser HA-Instanz ausgeblendet",
       "undo": "Rückgängig",
       "day": "24 Stunden",

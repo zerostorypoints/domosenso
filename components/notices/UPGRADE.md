@@ -1,5 +1,11 @@
 # notices: upgrade notes
 
+## 0.4.0 (unreleased) · Reviewed conditions
+
+Refresh the Hub package and the generated index, restart HA and reload Ramka
+0.53.0. Existing receipts remain valid. Older displays can still show reviewed
+conditions in their headers. Update Plants to 0.9.0 to enable Companion summaries.
+
 ## 0.3.0 (unreleased) · Notice centre
 
 A guarded hide clears one routine condition on the screens of this Home Assistant.

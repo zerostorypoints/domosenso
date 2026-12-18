@@ -1,0 +1,101 @@
+  # One clock edge per minute batches crossings. State changes can withdraw a card but never send.
+  - id: plants_water_reminder
+    alias: Plants need water
+    mode: queued
+    triggers:
+      - trigger: time_pattern
+        minutes: "/1"
+        seconds: [[ notify_from[6:] | int ]]
+        id: tick
+      - trigger: state
+        entity_id: sensor.domosenso_notices
+        id: sync
+    actions:
+      # Read inside the queue. A previous run must have committed its reservation before this one.
+      - variables:
+          clock: "{{ now().isoformat() }}"
+          previous: "{{ states('sensor.plants_water_delivery') }}"
+          ledger: "{{ state_attr('sensor.plants_water_delivery', 'ledger') or {} }}"
+      - variables:
+          decision: >-
+            {% set at = as_datetime(clock) %}
+            {% set today = at.date().isoformat() %}
+            {% set time = at.strftime('%H:%M:%S') %}
+            {% set morning = time == '[[ notify_from ]]' %}
+            {% set tick = trigger.id == 'tick' and '[[ notify_from ]]' <= time < '[[ notify_until ]]' %}
+            {% set delay = [[ (dry_for.split(':')[0]|int)*3600 + (dry_for.split(':')[1]|int)*60 + dry_for.split(':')[2]|int ]] %}
+            {% set hub = 'sensor.domosenso_notices' %}
+            {% set source = 'sensor.plants_notices' %}
+            {% set below = state_attr(source, 'below') or {} %}
+            {% set started = state_attr(source, 'started') or {} %}
+            {% set limits = [[ sensor_map(watered, row_limit) ]] %}
+            {% set last = ledger.get('card', {}) %}
+            {% set sent = ledger.get('sent', {}) %}
+            {% set ns = namespace(send=false, dry=[], card={}, keep={}, sent={}) %}
+            {% if is_number(states(hub)) and is_number(states(source)) and 'seen' in (state_attr(hub, 'responses') or []) %}
+              {% for id, item in sent.items() if started.get(id) == item.since %}
+                {% set ns.sent = dict(ns.sent, **{id: item}) %}
+              {% endfor %}
+              {% for n in state_attr(hub, 'notices') or [] if n.kind == 'plants.dry' and started.get(n.id) == n.since %}
+                {% set s = n.facts[0].entity %}
+                {% set seen = as_datetime(n.hub.get('seen_at'), none) %}
+                {% set reviewed = seen is not none and seen.astimezone(now().tzinfo).date() >= at.date() %}
+                {% set valid = s in limits and is_number(states(s)) and states(s) | float < limits[s] %}
+                {% if valid and not n.hub.hidden and not n.hub.stale and n.hub.attention == 'glance'
+                    and not reviewed and not n.text.vars.get('recovering') %}
+                  {% set ns.keep = dict(ns.keep, **{n.id: n.since}) %}
+                  {% set start = as_datetime(below.get(s), none) %}
+                  {% set already = ns.sent.get(n.id, {}).get('day') == today %}
+                  {% set due = morning or (start is not none and 0 <= at.replace(microsecond=0).timestamp() - start.timestamp() - delay < 60) %}
+                  {% if already or due %}
+                    {% set ns.card = dict(ns.card, **{n.id: n.since}) %}
+                    {% set ns.dry = ns.dry + [n.text.vars.plant] %}
+                    {% if tick and due and not already %}
+                      {% set ns.send = true %}
+                      {% set ns.sent = dict(ns.sent, **{n.id: dict(since=n.since, day=today, at=clock)}) %}
+                    {% endif %}
+                  {% endif %}
+                {% endif %}
+              {% endfor %}
+              {# A retained start without a numeric reading is not a resolution. #}
+              {% set stale = namespace(clear=false) %}
+              {% for id, since in last.items() if ns.keep.get(id) != since %}
+                {% if started.get(id) != since or id in (state_attr(hub, 'notices') or []) | map(attribute='id') | list %}
+                  {% set stale.clear = true %}
+                {% endif %}
+              {% endfor %}
+              {{ dict(op='send' if ns.send else 'clear' if stale.clear else 'skip', dry=ns.dry,
+                      ledger=dict(sent=ns.sent, card=ns.card if ns.send else {})) }}
+            {% else %}
+              {{ dict(op='skip') }}
+            {% endif %}
+      - condition: template
+        value_template: "{{ decision.op != 'skip' and states('sensor.plants_water_delivery') == previous }}"
+      - variables:
+          token: "water-{{ utcnow().strftime('%Y%m%d%H%M%S%f') }}"
+          dry: "{{ decision.dry }}"
+      - event: plants_water_reserved
+        event_data:
+          token: "{{ token }}"
+          ledger: "{{ decision.ledger }}"
+      - wait_template: "{{ states('sensor.plants_water_delivery') == token }}"
+        timeout: "00:00:05"
+        continue_on_timeout: false
+      - condition: template
+        value_template: "{{ states('sensor.plants_water_delivery') == token }}"
+      - if: "{{ decision.op == 'clear' }}"
+        then:
+          - action: [[ inputs.notify ]]
+            data:
+              message: clear_notification
+              data:
+                tag: [[ tag | yaml ]]
+          - stop: Outdated watering summary withdrawn
+[[ evidence('water', 'mobile', '"{{ dry | count }}"', 'attempt') ]]
+      - action: [[ inputs.notify ]]
+        data:
+          title: Plants need water
+          message: "{{ dry | count }} · {{ dry | join(', ') }}"
+          data:
+            tag: [[ tag | yaml ]]
+[[ evidence('water', 'mobile', '"{{ dry | count }}"', 'returned') ]]

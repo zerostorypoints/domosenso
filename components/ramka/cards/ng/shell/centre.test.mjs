@@ -364,3 +364,25 @@ test("without a Hub the centre requires a configured send sensor with coverage",
     assert.match(host.textContent,/Wind warning/);
   } finally {handle.destroy();}
 });
+
+test("an inspected condition stays in the centre without competing for the header", () => {
+  const calls = [];
+  const plant = { ...NOTICES.find(n => n.id === PLANT), attention: "glance", hub: {attention: "glance", hidden: false} };
+  const hass = hassOf([plant], {calls});
+  hass.states[CONFIG.notices].attributes.responses = ["hide", "seen", "snooze", "restore"];
+  const ctx = ctxOf(hass);
+  const {host,handle} = mount("attn",ctx);
+  try {
+    assert.equal(calls.length,0);
+    lineOf(host, PLANT).querySelector('[data-respond="seen"]').click();
+    assert.equal(calls[0][2].expected_since,plant.since);
+    assert.equal(calls[0][2].response,"seen");
+    plant.hub.seen_at=plant.since;
+    handle.update(ctx);
+    assert.ok(!hubItems(ctx).some(i=>i.key===PLANT));
+    assert.ok(lineOf(host,PLANT).querySelector('[data-respond="hide"]:not(:disabled)'));
+    assert.equal(lineOf(host,PLANT).querySelector('[data-respond="seen"]'),null);
+    plant.attention=plant.hub.attention="alarm";
+    assert.ok(hubItems(ctx).some(i=>i.key===PLANT));
+  } finally { handle.destroy(); }
+});

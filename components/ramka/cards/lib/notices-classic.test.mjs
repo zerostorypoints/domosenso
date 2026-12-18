@@ -240,12 +240,12 @@ test("what was said goes with the last tracker; one failing redraw does not stop
 
 // Found in a home's staging: two info notices read "Alerts: 2" under the warning triangle. A pill of
 // info notices only says how many notices, under the info icon.
-test("several info notices: the info icon and the word for notices", async () => {
+test("several dry plants: one plant icon and the notice count", async () => {
   const FERN = DRY, IVY = { ...DRY, id: "plants.dry/plant:ivy" };
   restore(); restore = stubFetch({ ...STRINGS, de: STRINGS.en });
   for (const [lang, text] of [["en", "2 notices"], ["de", "2 Mitteilungen"], ["pl", "Powiadomienia: 2"]]) {
     await loaded(lang);
-    assert.deepEqual(view(pillView, hass({ notices: [FERN, IVY], lang })), { icon: "mdi:information-outline", text, count: 2, severity: "info" }, lang);
+    assert.deepEqual(view(pillView, hass({ notices: [FERN, IVY], lang })), { icon: "mdi:watering-can", text, count: 2, severity: "info" }, lang);
   }
   await loaded();
   assert.equal(view(pillView, hass({ notices: [FERN, CO2] })).text, "2 alerts");
