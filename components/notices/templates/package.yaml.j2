@@ -86,9 +86,6 @@
     and d.get('revision') is integer and d.get('revision') is not boolean and d.get('revision') >= 1
     and (d.get('since') is none or (d.get('since') is string and d.get('since') is match([[ TIMESTAMP ]])
         and as_datetime(d.get('since'), none) is not none))
-    and (d.get('response') != 'restore' or d.get('since') is none or surface == 'hub-escalation'
-        or (d.get('expected_hidden_at') is string and d.get('expected_hidden_at') is match([[ TIMESTAMP ]])
-            and as_datetime(d.get('expected_hidden_at'), none) is not none))
     and (d.get('response') != 'hide' or d.get('since') is not none)
     and surface is string and surface != '' and surface | length <= 100
     and (occurrence is none or (occurrence is string and occurrence | length <= 100))
@@ -612,6 +609,20 @@ template:
       - condition: template
         value_template: >-
           [[ valid() | indent(10) ]]
+          {#- Reject stale events before they can evict the current hide from the bounded log.
+              An escalation must also be requested by the live hub. -#}
+          {%- if ok and trigger.event.event_type == 'domosenso_notice_response'
+              and d.get('response') == 'restore' and d.get('since') -%}
+          {%- set n = (state_attr('sensor.domosenso_notices', 'notices') or []) | selectattr('id', 'defined')
+                | selectattr('id', 'eq', d.get('id')) | first | default({}) -%}
+          {%- set h = n.get('hub', {}) -%}
+          {%- set actual = n.get('occurrence') -%}
+          {%- set ok = n.get('since') == d.get('since') and n.get('revision') == d.get('revision')
+              and (actual | string if actual not in ['', none] else none) == occurrence
+              and (h.get('release_hide') == true if surface == 'hub-escalation' else
+                  (h.get('hidden') == true and h.get('hidden_at') is string
+                   and h.get('hidden_at') == d.get('expected_hidden_at'))) -%}
+          {%- endif -%}
           {{ ok }}
     sensor:
       - name: Notice receipts

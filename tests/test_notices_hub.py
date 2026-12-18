@@ -1391,3 +1391,20 @@ def test_restore_cannot_clear_a_subsequent_response(pkg, kind):
         saved = run(block, sensor, event(RESPONSE, data), entity(), states=states)
         receipts = [new] + saved.attributes.get("receipts", [])
         assert hubs(hub(pkg, {SENSORS: [n]}, receipts=receipts))[n["id"]]["hidden"] == (target != new["at"])
+
+
+def test_direct_restore_checks_the_live_target_before_consuming_receipt_space(pkg):
+    n = {**CO2, "attention": "glance"}
+    hide = response(n["id"], "hide", T("08:30:00"), since=n["since"])
+    current = hub(pkg, {SENSORS: [n]}, receipts=[hide])
+    states = {NOTICES: (current.state, current.attributes)}
+    block, sensor = block_of(pkg, RECEIPTS)
+    saved = entity("1", {"receipts": [hide]})
+    undo = response(n["id"], "restore", T("08:50:00"), since=n["since"])
+    for override in [{"expected_hidden_at": T("08:40:00")}, {"expected_hidden_at": T("08:05:00")},
+                     {"surface": "hub-escalation"}, {"expected_hidden_at": hide["at"], "revision": 2}]:
+        assert run(block, sensor, event(RESPONSE, {**undo, **override}), saved, states=states) is saved
+    alarm = hub(pkg, {SENSORS: [{**n, "attention": "alarm"}]}, receipts=[hide])
+    states = {NOTICES: (alarm.state, alarm.attributes)}
+    released = run(block, sensor, event(RESPONSE, {**undo, "surface": "hub-escalation"}), saved, states=states)
+    assert released.attributes["receipts"][-1]["surface"] == "hub-escalation"
