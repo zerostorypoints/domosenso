@@ -8,7 +8,7 @@
 // updates only those whose state objects changed. A new size, route or mode updates them all.
 import { frameAvailable, screenTimers, signal, TIMER_CSS } from "./shell/timers.js";
 import { makeContext } from "./core/context.js";
-import { hubStrings, loadStrings } from "./core/notices.js";
+import { hubStrings, loadStrings, routine } from "./core/notices.js";
 import { language } from "../lib/i18n.js";
 import { createStore } from "./core/store.js";
 import { tokenCss, fontFace, resolveLook } from "./design/tokens.js";
@@ -30,7 +30,7 @@ import "./pages/air.js";
 import "./pages/climate.js";
 import "./pages/controls.js";
 import "./pages/music.js";
-import "./pages/plants.js";
+import { selectPlant } from "./pages/plants.js";
 import { resolveTarget } from "./pages/status.js";
 import "./pages/settings.js";
 import "./pages/photos.js";
@@ -396,8 +396,10 @@ class RamkaApp extends HTMLElement {
 
   _drawChrome(ctx, page) {
     const dots = new Set(this._items.map((i) => i.page).filter(Boolean));
+    const routineDots = new Set(dots);
+    for (const item of this._items) if (!routine(item)) routineDots.delete(item.page);
     // Written only when the markup differs, so a tile's change on the page leaves the header and rail alone.
-    const rail = ctx.ui === "dashboard" ? railHtml(ctx, { current: ctx.route.page, dots }) : "";
+    const rail = ctx.ui === "dashboard" ? railHtml(ctx, { current: ctx.route.page, dots, routineDots }) : "";
     const top = headerHtml(ctx, { page, items: this._items, now: new Date() });
     if (rail !== this._chrome?.rail) this._el.side.innerHTML = rail;
     if (top !== this._chrome?.top) { this._el.top.innerHTML = top; markCompact(this._el.top); }
@@ -597,7 +599,9 @@ class RamkaApp extends HTMLElement {
       if (el.dataset.go && hasPage(el.dataset.go, this._ctxNow)) this._go(el.dataset.go);
       this._openSheet(el.dataset.open);
     } else if (hasPage(el.dataset.go, this._ctxNow)) {
+      const detail = el.dataset.noticePlant && selectPlant(this._ctxNow, el.dataset.noticePlant);
       this._go(el.dataset.go);
+      if (detail) this._openSheet("plants.plant");
     }
   }
 }

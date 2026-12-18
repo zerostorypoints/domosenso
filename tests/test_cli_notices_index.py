@@ -177,7 +177,7 @@ def test_write_then_remove(tmp_path):
     assert "producers" in yaml.safe_load(notices_index.expected(home, lock_of(a="1.0.0"))[notices_index.PACKAGE])[
         "template"][0]["sensor"][0]["attributes"]
     (home.config_dir / notices_index.SOURCES / "a.json").unlink()
-    changed = notices_index.write(home, lock_of(a="1.0.0"))
+    changed = notices_index.write(home, Lock())
     assert sorted(changed) == sorted([f"{CONFIG}/{notices_index.PACKAGE}", f"{CONFIG}/{notices_index.WWW}/en.json",
                                       f"{CONFIG}/{notices_index.WWW}/kinds.json"])
     assert not (home.config_dir / notices_index.WWW).exists()
@@ -380,3 +380,37 @@ def _flatten(tree, prefix):
             yield from _flatten(value, f"{prefix}.{key}")
         else:
             yield f"{prefix}.{key}", value
+
+
+def test_missing_locked_source_cannot_replace_a_complete_index(tmp_path):
+    home = make_home(tmp_path)
+    for cid in ("plants", "awnings"):
+        give(home, cid)
+    lock = lock_of(plants="1.0.0", awnings="1.0.0")
+    notices_index.write(home, lock)
+    path = home.config_dir / notices_index.PACKAGE
+    before = path.read_bytes()
+    (home.root / source("plants")).unlink()
+    with pytest.raises(DomosensoError, match=r"plants.json.*domosenso render"):
+        notices_index.write(home, lock)
+    assert path.read_bytes() == before
+
+
+def test_partial_render_fails_before_any_writes(tmp_path, monkeypatch):
+    from domosenso_cli import cmd_render
+    home = make_home(tmp_path)
+    lock = lock_of(plants="1.0.0", ramka="1.0.0")
+    monkeypatch.setattr(cmd_render, "open_catalog", lambda _: pytest.fail("opened catalog before checking sources"))
+    with pytest.raises(DomosensoError, match="plants.json"):
+        cmd_render.render_ids(home, lock, ["ramka"], False, None, None)
+
+
+def test_changed_config_dir_requires_full_render(tmp_path):
+    from dataclasses import replace
+    home = make_home(tmp_path)
+    give(home, "plants")
+    moved = replace(home, config_dir=home.root / "new-config")
+    lock = lock_of(plants="1.0.0")
+    with pytest.raises(DomosensoError, match="plants.json.*domosenso render"):
+        notices_index.preflight(moved, lock, ["ramka"])
+    notices_index.preflight(moved, lock, ["plants"])

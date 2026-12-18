@@ -58,7 +58,7 @@ export const NOTICES_INDEX = 7;
 //   centre: three active notices from three components (CO₂ in the living room; the wind, stale; a
 //           plant whose long name makes a long title), one quiet (the dishwasher's rinse aid) and one
 //           hidden (the terrace door, dismissed: hidden until it ends);
-//   one:    the CO₂ notice alone (the pill names it);
+//   one:    the CO₂ notice alone (the outline has its accessible name);
 //   bell:   the terrace door alone, hidden (no pill: the Dashboard's bell).
 export const SCENE_PLACES = {
   en: { room: "Living room", plant: "Monstera deliciosa by the south window of the living room", door: "Terrace door" },

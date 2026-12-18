@@ -207,6 +207,7 @@ def _add_run(args: argparse.Namespace, rep: Reporter) -> int:
     if cid in lock.components:
         raise DomosensoError(f"{cid} is already locked at {lock.components[cid].version}: use update")
 
+    notices_index.preflight(home, lock, [cid])
     commit = None
     if dev:
         component_dir = dev_dir(dev, cid)
@@ -390,6 +391,7 @@ def _update_run(args: argparse.Namespace, rep: Reporter) -> int:
         raise DomosensoError(f"{cid} is not in domosenso.yaml")
     if cid not in lock.components:
         raise DomosensoError(f"{cid} is not in domosenso.lock: add it first")
+    notices_index.preflight(home, lock, [cid])
     locked = lock.components[cid]
     catalog = open_catalog(home)
     now = catalog.tag_commit(cid, locked.version)

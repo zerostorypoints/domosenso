@@ -32,6 +32,7 @@
   },
   "attention": "sensor.ramka_attention",
   "notices": "sensor.domosenso_notices",
+  "notice_send": "sensor.domosenso_notice_send",
   "notices_respond": "script.domosenso_notice_respond",
   "notices_strings": "/local/domosenso/notices/<lang>.json",
   "weather": "weather.forecast_home",

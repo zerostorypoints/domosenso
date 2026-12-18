@@ -2,6 +2,17 @@
 
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 
+## 0.8.0 (unreleased) · Notice centre
+
+Watering, silent sensor and new sensor messages emit safe attempt and return
+events for the notice centre. The recipients, action order and schedules stay
+as configured. No input changes. Notices 0.3.0 records these stages.
+
+Update Notices, Plants and Ramka together. Render the whole home to rebuild
+the notice index and language files, deploy the generated packages and cards,
+restart Home Assistant and refresh the dashboard. No new service to install.
+Earlier sends cannot be reconstructed from the active notice list.
+
 ## 0.7.1 (2026-12-13): the reading status stays out of the recorder
 
 `sensor.<plant>_reading_status`, rendered for a plant with `sources`, is excluded from the

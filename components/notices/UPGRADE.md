@@ -1,5 +1,17 @@
 # notices: upgrade notes
 
+## 0.3.0 (unreleased) · Notice centre
+
+A guarded hide clears one routine condition on the screens of this Home Assistant.
+It leaves strikes and notification schedules alone. The new sensor
+`sensor.domosenso_notice_send` records the latest safe Plants send stage.
+Keep this sensor in Recorder for history. Existing receipt and policy helpers stay in place.
+
+Update Notices, Plants and Ramka together. Render the whole home to rebuild
+the notice index and language files, deploy the generated packages and cards,
+restart Home Assistant and refresh the dashboard. No new service to install.
+Earlier sends cannot be reconstructed from the active notice list.
+
 ## 0.2.0 (2026-12-11): Show again, and an alarm acknowledged in two steps
 
 - `script.domosenso_notice_respond` accepts `response: restore` (SPEC-083). It undoes the notice's
