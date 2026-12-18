@@ -1,0 +1,170 @@
+[#
+  The media-knob component's Home Assistant package (SPEC-097): three automations per knob that turn
+  the board's events into calls on the home's player, and send the player's volume and on/off back
+  to the board. Double square brackets are the renderer's, {{ }} stay for Home Assistant.
+  Inputs: component.yaml `inputs:`. No knobs, no file.
+#]
+[%- set ns = namespace(seen=[]) %]
+[%- for knob in inputs.knobs | default([]) %]
+[%- set node_id = knob.node | replace('-', '_') %]
+[%- if node_id in ns.seen %][[ fail('knobs: node ' ~ knob.node ~ ' is given twice (as ' ~ node_id ~ '); one knob per node') ]][% endif %]
+[%- set ns.seen = ns.seen + [node_id] %]
+[%- endfor %]
+[%- if inputs.knobs %]
+# A Bluetooth LE volume knob on a BLE proxy, from the Domosenso catalog (component media-knob).
+# Edit the inputs and render again rather than editing this file.
+#
+# The board fires esphome.media_knob {node, action, level?}: volume (level, text 0.00-1.00),
+# play_pause, power, and hello when it wants a sync (the knob connected, or Home Assistant's API
+# connected to the board). It keeps its own volume count from the value sent here last (action
+# media_knob_sync), so a sync follows every change of the player.
+# Three automations per knob: the volume (restart, the latest level wins), the presses (queued, none
+# dropped) and the sync (restart, so the echoes of one change collapse into the last).
+# On = any state but off, standby, unavailable and unknown.
+automation:
+[%- for knob in inputs.knobs %]
+[%- set node_id = knob.node | replace('-', '_') %]
+[#- The Knob connected entity: the home's, else found by its suffix. Home Assistant 2026 puts the
+    board's area in front of the id (binary_sensor.living_room_<node_id>_knob_connected), so no
+    single default fits every home. #]
+[%- if knob.connected is defined and knob.connected %][% set connected = "'" ~ knob.connected ~ "'" %]
+[%- else %][% set connected = "(states.binary_sensor | map(attribute='entity_id') | select('match', '^binary_sensor[.](.+_)?" ~ node_id ~ "_knob_connected$') | first | default(''))" %]
+[%- endif %]
+  - id: media_knob_[[ node_id ]]_volume
+    alias: "Media knob [[ knob.node ]] volume"
+    description: The knob on [[ knob.node ]] sets the volume of [[ knob.player ]].
+    # Restart: every event carries the absolute level, so a newer one replaces a call still running.
+    mode: restart
+    triggers:
+      - trigger: event
+        event_type: esphome.media_knob
+        event_data:
+          node: "[[ knob.node ]]"
+          action: volume
+        id: volume
+    actions:
+      - variables:
+          player: [[ knob.player ]]
+          is_on: "{{ states(player) not in ['off', 'standby', 'unavailable', 'unknown'] }}"
+      - condition: template
+        value_template: "{{ is_on }}"
+      - action: media_player.volume_set
+        target:
+          entity_id: "{{ player }}"
+        data:
+          volume_level: "{{ trigger.event.data.level | float }}"
+  - id: media_knob_[[ node_id ]]
+    alias: "Media knob [[ knob.node ]]"
+    description: The knob's presses on [[ knob.node ]] play, pause and switch [[ knob.player ]].
+    # Queued: a press must not be dropped while another runs.
+    mode: queued
+    max: 10
+    triggers:
+      - trigger: event
+        event_type: esphome.media_knob
+        event_data:
+          node: "[[ knob.node ]]"
+          action: play_pause
+        id: play_pause
+      - trigger: event
+        event_type: esphome.media_knob
+        event_data:
+          node: "[[ knob.node ]]"
+          action: power
+        id: power
+    actions:
+      # Read at the run's start, not the trigger's: a queued run sees the player as it is now.
+      - variables:
+          player: [[ knob.player ]]
+          is_on: "{{ states(player) not in ['off', 'standby', 'unavailable', 'unknown'] }}"
+      - choose:
+          - conditions:
+              - "{{ trigger.event.data.action == 'play_pause' }}"
+            sequence:
+              - condition: template
+                value_template: "{{ is_on }}"
+              - action: media_player.media_play_pause
+                target:
+                  entity_id: "{{ player }}"
+          - conditions:
+              - "{{ trigger.event.data.action == 'power' }}"
+            sequence:
+              # Unavailable or unknown: neither option, nothing happens.
+              - choose:
+                  - conditions:
+                      - "{{ is_on }}"
+                    sequence:
+                      - action: media_player.turn_off
+                        target:
+                          entity_id: "{{ player }}"
+                  - conditions:
+                      - "{{ not is_on and states(player) in ['off', 'standby'] }}"
+                    sequence:
+                      - action: media_player.turn_on
+                        target:
+                          entity_id: "{{ player }}"
+  - id: media_knob_[[ node_id ]]_sync
+    alias: "Media knob [[ knob.node ]] sync"
+    description: The volume and on/off of [[ knob.player ]] go back to the knob on [[ knob.node ]].
+    # Restart: the player reports a change more than once; only the last state is sent.
+    mode: restart
+    triggers:
+      - trigger: event
+        event_type: esphome.media_knob
+        event_data:
+          node: "[[ knob.node ]]"
+          action: hello
+        id: hello
+      - trigger: state
+        entity_id: [[ knob.player ]]
+        attribute: volume_level
+        id: player
+      - trigger: state
+        entity_id: [[ knob.player ]]
+        to: ~
+        id: player
+      - trigger: homeassistant
+        event: start
+        id: start
+      # A turn restarts this automation and the run stops at once (below): a sync still waiting out
+      # the hold must not land in the middle of a new turn with the player's older value.
+      - trigger: event
+        event_type: esphome.media_knob
+        event_data:
+          node: "[[ knob.node ]]"
+          action: volume
+        id: turn
+    actions:
+      - condition: template
+        value_template: "{{ trigger.id != 'turn' }}"
+      # The board's action exists only while the board is connected, and a call to a missing action
+      # logs an error even with continue_on_error. So a start waits for the knob to be connected
+      # (the board is up then), a player change syncs only while it is, and hello (the board asks)
+      # always syncs.
+      - wait_template: "{{ trigger.id != 'start' or is_state([[ connected ]], 'on') }}"
+        timeout: "00:05:00"
+        continue_on_timeout: false
+      - condition: template
+        value_template: "{{ trigger.id != 'player' or is_state([[ connected ]], 'on') }}"
+      # A player may report its volume late (a polled amplifier: up to ~5 s), so a change right after a
+      # turn is an old value that would move the board's count back. Wait until 6 s after the knob's
+      # last volume event, then send the state as it is then; a later report restarts the wait.
+      - delay:
+          seconds: >-
+            {% set t = states.automation | selectattr('attributes.id', 'defined')
+                 | selectattr('attributes.id', 'eq', 'media_knob_[[ node_id ]]_volume')
+                 | map(attribute='attributes.last_triggered') | select('ne', none) | first | default(none) %}
+            {{ 0 if trigger.id != 'player' or t is none
+               else [0, 6 - (now() - t).total_seconds()] | max | round(1) }}
+      - variables:
+          player: [[ knob.player ]]
+          is_on: "{{ states(player) not in ['off', 'standby', 'unavailable', 'unknown'] }}"
+      # The knob may disconnect between the check and the call; the next change or hello syncs again.
+      # A player without a volume sends nan, which the board ignores (never a fake 0).
+      - action: esphome.[[ node_id ]]_media_knob_sync
+        continue_on_error: true
+        data:
+          volume: "{% set v = state_attr(player, 'volume_level') %}{{ v if v is number else 'nan' }}"
+          "on": "{{ is_on }}"
+[%- endfor %]
+[%- endif %]

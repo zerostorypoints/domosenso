@@ -1,0 +1,11 @@
+id: anticater-vk01
+names: {en: Anticater VK01 Bluetooth knob, de: Anticater VK01 Bluetooth-Drehknopf, pl: Bluetooth gałka Anticater VK01}
+description_key: meta.devices.anticater-vk01.description
+does_key: meta.devices.anticater-vk01.does
+photo: null
+component: media-knob
+tested: {homes: 1}  # the maintainer's home (SPEC-097)
+# No match rule, on purpose. The knob is not an ESPHome device and not a Home Assistant device of
+# the home: the proxy's board bonds with it and Home Assistant never sees it. It advertises as
+# `ANTICATER` (BLE HID, service 0x1812), but the match rules read the device registry (integration,
+# manufacturer, model, entity names), which has no field for an advertised name.

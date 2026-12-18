@@ -1,6 +1,7 @@
 """SPEC-015: what `add` writes and `status` says about the parts of a component outside Home Assistant's
 config: ESPHome device files, container services, firmware, ESPHome secrets."""
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -145,7 +146,8 @@ def test_status_without_a_secrets_file_names_every_secret(home, capsys):
 
 def test_device_files_render_the_demo_homes_files():
     """bermuda-presence's device template, with the demo home's inputs, gives the committed device files
-    that esphome-check validates."""
+    that esphome-check validates, apart from the two lines the home added by hand for media-knob (its
+    package and the knob's address, SPEC-097: the device file is the home's once written)."""
     import yaml
     from domosenso_render import render_device_files
 
@@ -155,7 +157,10 @@ def test_device_files_render_the_demo_homes_files():
     inputs = yaml.safe_load((repo / "examples/demo-home/inputs/bermuda-presence.yaml").read_text())
     rendered = dict(render_device_files(comp, inputs))
     committed_dir = repo / Path(manifest["artifacts"]["esphome"]["instance"]).parent
-    committed = {p.name: p.read_text() for p in committed_dir.glob("ble-proxy-*.yaml")}
+    hand_added = re.compile(r"^\s+knob: github://.*components/media-knob/|^\s+knob_mac:")
+    committed = {p.name: "".join(line for line in p.read_text().splitlines(keepends=True)
+                                 if not hand_added.match(line))
+                 for p in committed_dir.glob("ble-proxy-*.yaml")}
     assert rendered == committed
 
 
