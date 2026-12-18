@@ -68,7 +68,7 @@ const STYLE = `<style>
   .none{padding:48px 0;text-align:center;font-size:22px;color:${DIM}}
 </style><div class="backdrop" hidden><div class="panel" role="dialog" aria-modal="true">
   <header><h2></h2><button class="undo" type="button" hidden></button><button type="button" class="close"></button></header>
-  <div class="list"><div class="parts"></div><div class="none" hidden></div></div>
+  <div class="list"><div class="parts"></div><p class="pt scope" hidden></p><div class="none" hidden></div></div>
 </div></div>`;
 
 // The list can scroll further down (half a pixel is the end: a zoomed screen scrolls in fractions).
@@ -285,6 +285,9 @@ export function centreOf(root, api) {
       }
       order(holder, shown);
       while (holder.children.length > shown.length) holder.lastElementChild.remove();
+      const hint = root.querySelector('.scope');
+      hint.hidden = !holder.querySelector('[data-respond="hide"]');
+      if (!hint.hidden) setText(hint, ctx.t('ng.attention.shared'));
       const none = root.querySelector('.none');
       none.hidden = PARTS.some((p) => parts[p].length);
       setText(none, none.hidden ? '' : ctx.t('card.notices.none'));

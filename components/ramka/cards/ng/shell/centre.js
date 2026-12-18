@@ -78,6 +78,17 @@ export const PRESS_MS = 30000;
 const TOAST_MS = 6000;
 const tell = (ctx, key) => ctx.toast?.({ key: "notice-respond", icon: "alert", text: ctx.t(key), ms: TOAST_MS });
 
+// Called only after a successful navigation to this plant. Ignore an outdated row.
+export async function reviewPlant(ctx, displayed) {
+  const { active, quiet } = centreParts(ctx);
+  const item = [...active, ...quiet].find(({key, notice}) => key === displayed.key &&
+    notice?.since === displayed.since && String(notice.revision ?? "") === displayed.revision &&
+    String(notice.occurrence ?? "") === displayed.occurrence);
+  if (!item || !conditionActions(ctx, item).includes("seen")) return;
+  try { await respond(ctx, item, "seen"); }
+  catch { tell(ctx, "ng.attention.respond_failed"); }
+}
+
 // The centre in `host`: draw(ctx) redraws; the host's clicks on Later and Dismiss respond.
 export function centreOf(host, { hasSheet, hasPage, getCtx }) {
   const busy = new Map();                  // key -> {hub: visibility and occurrence when tapped, timer}

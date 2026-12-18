@@ -533,6 +533,14 @@ def test_water_summary(tmp_path):
 
     assert run(trigger="sync")["op"] == "skip"
     assert run(morning - timedelta(seconds=60))["op"] == "skip"
+    # The scheduled morning check can wait behind a clear operation.
+    delayed = morning + timedelta(seconds=2)
+    old_start = (morning - timedelta(hours=5)).isoformat()
+    below[moisture(SOIL)] = old_start
+    late = evaluate(decision, delayed, states, clock=delayed.isoformat(), ledger={},
+                    trigger=dict(id="tick", now=morning))
+    assert late["dry"] == ["Fern", "Palm"]
+    below[moisture(SOIL)] = start
     first = run()
     assert first["op"] == "send" and first["dry"] == ["Fern", "Palm"]
     ledger = first["ledger"]
@@ -555,6 +563,10 @@ def test_water_summary(tmp_path):
     # When a new plant qualifies, retain the still eligible plant on the one card.
     partial = {"sent": {rows[0]["id"]: ledger["sent"][rows[0]["id"]]}}
     assert run(morning + timedelta(hours=1), partial)["dry"] == ["Fern", "Palm"]
+    # A was sent this morning, but its sensor just came back. B alone has a full hour.
+    below[moisture(SOIL)] = (morning + timedelta(minutes=59)).isoformat()
+    assert run(morning + timedelta(hours=1), partial)["dry"] == ["Palm"]
+    below[moisture(SOIL)] = start
     below[moisture(PALM)] = (morning + timedelta(hours=12)).isoformat()
     assert run(morning + timedelta(hours=13))["op"] == "skip"
     saved = entity("2", {"started": started, "below": below})

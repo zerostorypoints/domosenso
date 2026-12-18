@@ -386,3 +386,25 @@ test("an inspected condition stays in the centre without competing for the heade
     assert.ok(hubItems(ctx).some(i=>i.key===PLANT));
   } finally { handle.destroy(); }
 });
+
+
+test("inspecting a quiet plant targets the displayed episode and reports a rejected action", async () => {
+  const { reviewPlant } = await import("./centre.js");
+  const plant = { ...NOTICES.find(n => n.id === PLANT), attention: "glance", hub: {attention: "silent", hidden: false} };
+  const hass = hassOf([plant]);
+  hass.states[CONFIG.notices].attributes.responses = ["hide", "seen", "restore"];
+  const ctx = ctxOf(hass);
+  let toast, attempts = 0;
+  ctx.toast = t => { toast = t; };
+  ctx.hass.callService = async () => { attempts++; throw Error("Denied"); };
+  const {host, handle} = mount("attn", ctx);
+  try {
+    const row = lineOf(host, PLANT);
+    const stale = {...row.dataset, revision:"999"};
+    await reviewPlant(ctx, stale);
+    assert.equal(attempts, 0);
+    await reviewPlant(ctx, row.dataset);
+    assert.equal(attempts, 1);
+    assert.ok(toast.text && toast.ms > 0);
+  } finally { handle.destroy(); }
+});

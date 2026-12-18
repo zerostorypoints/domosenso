@@ -21,8 +21,11 @@
             {% set at = as_datetime(clock) %}
             {% set today = at.date().isoformat() %}
             {% set time = at.strftime('%H:%M:%S') %}
-            {% set morning = time == '[[ notify_from ]]' %}
-            {% set tick = trigger.id == 'tick' and '[[ notify_from ]]' <= time < '[[ notify_until ]]' %}
+            {# Use the scheduled edge for eligibility but the live clock for quiet hours. #}
+            {% set edge = as_datetime(trigger.now).astimezone(now().tzinfo) if trigger.now is defined else at %}
+            {% set morning = edge.strftime('%H:%M:%S') == '[[ notify_from ]]' %}
+            {% set tick = trigger.id == 'tick' and 0 <= at.timestamp() - edge.timestamp() < 60
+               and '[[ notify_from ]]' <= time < '[[ notify_until ]]' %}
             {% set delay = [[ (dry_for.split(':')[0]|int)*3600 + (dry_for.split(':')[1]|int)*60 + dry_for.split(':')[2]|int ]] %}
             {% set hub = 'sensor.domosenso_notices' %}
             {% set source = 'sensor.plants_notices' %}
@@ -45,9 +48,13 @@
                     and not reviewed and not n.text.vars.get('recovering') %}
                   {% set ns.keep = dict(ns.keep, **{n.id: n.since}) %}
                   {% set start = as_datetime(below.get(s), none) %}
-                  {% set already = ns.sent.get(n.id, {}).get('day') == today %}
-                  {% set due = morning or (start is not none and 0 <= at.replace(microsecond=0).timestamp() - start.timestamp() - delay < 60) %}
-                  {% if already or due %}
+                  {% set prior = ns.sent.get(n.id, {}) %}
+                  {% set already = prior.get('day') == today %}
+                  {% set elapsed = edge.replace(microsecond=0).timestamp() - start.timestamp() if start is not none else -1 %}
+                  {% set due = morning or delay <= elapsed < delay + 60 %}
+                  {# A previous send covers a continuous interval, never a new dip after recovery. #}
+                  {% set carry = already and start is not none and (elapsed >= delay or start <= as_datetime(prior.at)) %}
+                  {% if carry or due %}
                     {% set ns.card = dict(ns.card, **{n.id: n.since}) %}
                     {% set ns.dry = ns.dry + [n.text.vars.plant] %}
                     {% if tick and due and not already %}
