@@ -209,6 +209,7 @@ RESPONSE_CLASSES = {
     "wrong": ("suggestion",),
     "answer": ("question",),
     "hide": ("condition",),
+    "seen": ("condition",),
     "restore": ("condition", "reminder", "suggestion"),
 }
 
@@ -298,7 +299,7 @@ def validate_notice(notice: dict, kinds: dict[str, dict]) -> list[str]:
         return named(problems)
     time = notice["time"]
     problems = _timestamp_problems(notice, [("since", notice["since"]), ("updated", notice["updated"]),
-                                            *((f"time.{k}", time.get(k)) for k in ("due", "expires", "stale_after")),
+                                            *((f"time.{k}", time.get(k)) for k in ("due", "expires", "stale_after", "reminded_at")),
                                             *((f"facts.{i}.at", f.get("at")) for i, f in enumerate(notice.get("facts") or []))])
     if problems:
         return named(problems)
@@ -378,7 +379,7 @@ def validate_receipt(receipt: dict, notice: dict) -> list[str]:
     interrupting = notice["attention"] in ("interrupt", "alarm")
     if response == "presented":
         fits = interrupting
-    elif response == "hide":
+    elif response in ("hide", "seen"):
         fits = cls == "condition" and notice["attention"] in ("silent", "glance") and notice["severity"] != "critical"
     elif response == "mute":
         fits = True

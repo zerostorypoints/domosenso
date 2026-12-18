@@ -131,3 +131,25 @@ hub (component `notices`) reads it from `sensor.plants_notices`.
   there; the notice follows the plant's `min_moisture` in `domosenso_bands`.
 - The sensor is excluded from the Recorder: its notices change every minute.
 
+## Watering summaries
+
+To use one Companion card for watering, set `water_notification_tag` to a stable,
+unique value such as `garden-water` (1–64 lowercase letters, digits, hyphens or
+underscores). Use a different tag for each installation sharing a phone. Set
+`dry_recovery_delta` to 3 for a three percentage point recovery band. With a
+minimum of 20, 19 starts an episode and 23 ends it. The intermediate band keeps
+the episode and pauses reminders. A missing reading also interrupts the dry interval.
+
+The opt-in queue checks once per minute. At `notify_from` it includes even newly
+dry plants. During the daytime window up to but excluding `notify_until` it
+collects crossings of `dry_for` in the last minute. It skips hidden, silent, stale
+or reviewed-today rows. Missed ticks are skipped. One attempt per plant and episode
+per local day can initiate a send. Another plant can update the summary with
+still eligible names. A shrinking card triggers one best-effort clear. The Hub
+retains other active plants. A phone swipe affects that phone alone.
+
+The restored sensor stores the current card and latest reservation per plant before
+calling Companion. A failed action leaves an attempt with an unknown result and
+no automatic retry. Restart recovery depends on HA saving the state. A crash or
+delayed network can lose or reorder updates. Monitor send history separately.
+A clear is excluded from the history. No expiry timer applies to persistent dryness.

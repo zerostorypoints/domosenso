@@ -7,9 +7,9 @@ import { formatDate } from "../../lib/i18n.js";
 import { esc } from "../widgets/base.js";
 import { mdiIcon } from "./icons.js";
 import { sendHistory, loadHistory } from "./history.js";
-import { canRestore, centreParts, respond, conditionActions, supportsHide, routine, hubMode, attentionSensorItems } from "../core/notices.js";
+import { swipeToHide, canRestore, centreParts, respond, conditionActions, supportsHide, routine, hubMode, attentionSensorItems } from "../core/notices.js";
 
-const LABEL = { hide: "card.notices.hide", snooze: "ng.attention.later", dismiss: "ng.attention.dismiss", restore: "card.notices.restore" };
+const LABEL = { seen: "card.notices.mark_seen", hide: "card.notices.hide", snooze: "ng.attention.later", dismiss: "ng.attention.dismiss", restore: "card.notices.restore" };
 const PARTS = [["active", "ng.attention.list_title"], ["quiet", "ng.attention.quiet_title"], ["hidden", "ng.attention.hidden_title"]];
 
 // "21:13" today, "Sun 21:13" on another day (the card's language, the screen's clock); "" without a time.
@@ -45,6 +45,7 @@ function lineHtml(ctx, item, part, { busy, hasSheet, hasPage }) {
   const owner = String(item.notice?.kind ?? "").split(".")[0];
   const source = SOURCES.has(owner) ? ctx.t(SOURCES.get(owner)) : owner;
   const meta = [whenText(ctx, item.since), source];
+  if (item.notice?.hub?.seen_at) meta.push(ctx.t("card.notices.seen"));
   if (hidden) meta.push(item.until ? ctx.t("ng.attention.until", { time: whenText(ctx, item.until) }) : ctx.t("ng.attention.until_end"));
   const stale = item.stale ? `<span class="stale">${esc(ctx.t("ng.attention.stale"))}</span>` : "";
   const tm = [...(item.reasons ?? []).map((r) => `<span class="rs">${esc(r)}</span>`), ...meta.filter(Boolean).map(esc)].join(" · ");
@@ -56,7 +57,7 @@ function lineHtml(ctx, item, part, { busy, hasSheet, hasPage }) {
   }).join("");
   const link = hidden ? "" : openButton(ctx, item, { hasSheet, hasPage });
   const buttons = supportsHide(ctx) ? `<div class="actions">${controls}${link}</div>` : link + controls;
-  return `<div class="wl nl${part === "active" && !routine(item) ? "" : " q"}" data-key="${esc(item.key)}"><div class="chip">${mdiIcon(item.icon)}</div>`
+  return `<div class="wl nl${part === "active" && !routine(item) ? "" : " q"}" data-key="${esc(item.key)}" data-own-swipe data-occurrence="${esc(item.notice?.occurrence ?? "")}" data-revision="${esc(item.notice?.revision ?? "")}" data-since="${esc(item.notice?.since ?? "")}"><div class="chip">${mdiIcon(item.icon)}</div>`
     + `<div class="tx"><b>${esc(item.title ?? item.label)}</b>${item.body ? `<span class="bd">${esc(item.body)}</span>` : ""}`
     + `<span class="tm">${tm}${tm && stale ? " · " : ""}${stale}</span></div>${buttons}</div>`;
 }
@@ -77,10 +78,21 @@ export const PRESS_MS = 30000;
 const TOAST_MS = 6000;
 const tell = (ctx, key) => ctx.toast?.({ key: "notice-respond", icon: "alert", text: ctx.t(key), ms: TOAST_MS });
 
+// Called only after a successful navigation to this plant. Ignore an outdated row.
+export async function reviewPlant(ctx, displayed) {
+  const { active, quiet } = centreParts(ctx);
+  const item = [...active, ...quiet].find(({key, notice}) => key === displayed.key &&
+    notice?.since === displayed.since && String(notice.revision ?? "") === displayed.revision &&
+    String(notice.occurrence ?? "") === displayed.occurrence);
+  if (!item || !conditionActions(ctx, item).includes("seen")) return;
+  try { await respond(ctx, item, "seen"); }
+  catch { tell(ctx, "ng.attention.respond_failed"); }
+}
+
 // The centre in `host`: draw(ctx) redraws; the host's clicks on Later and Dismiss respond.
 export function centreOf(host, { hasSheet, hasPage, getCtx }) {
   const busy = new Map();                  // key -> {hub: visibility and occurrence when tapped, timer}
-  const hubText = ({ notice: n }) => JSON.stringify([n?.occurrence, n?.since, n?.revision, n?.hub?.hidden, n?.hub?.hidden_at, n?.hub?.hidden_until]);
+  const hubText = ({ notice: n }, action) => JSON.stringify([action === "seen" ? n?.hub?.seen_at : null, n?.occurrence, n?.since, n?.revision, n?.hub?.hidden, n?.hub?.hidden_at, n?.hub?.hidden_until]);
   let tab = "now", days = 1, request = 0, result, undo;
   const episode = i => JSON.stringify([i.notice?.id, i.notice?.since, i.notice?.occurrence, i.notice?.revision]);
   const draw = () => {
@@ -121,12 +133,13 @@ export function centreOf(host, { hasSheet, hasPage, getCtx }) {
       draw();
       tell(getCtx(), "ng.attention.respond_timeout");
     }, PRESS_MS);
-    busy.set(key, { hub: hubText(item), episode: episode(item), action: b.dataset.respond, timer });
+    busy.set(key, { hub: hubText(item, b.dataset.respond), episode: episode(item), action: b.dataset.respond, timer });
     draw();
     let call;
     try { call = respond(ctx, item, b.dataset.respond); } catch (err) { call = Promise.reject(err); }
     call.catch(() => { if (busy.get(key)?.timer === timer) { release(key); draw(); tell(getCtx(), "ng.attention.respond_failed"); } });
   };
+  const detachSwipe = swipeToHide(host);
   host.addEventListener("click", onClick);
   return {
     // A stale or acknowledged flag alone cannot confirm a hide or restore.
@@ -139,7 +152,7 @@ export function centreOf(host, { hasSheet, hasPage, getCtx }) {
         undo = null;
       }
       for (const [k, w] of busy) {
-        if (now.has(k) && hubText(now.get(k)) === w.hub) continue;
+        if (now.has(k) && hubText(now.get(k), w.action) === w.hub) continue;
         release(k);
         const i = hidden.get(k);
         if (w.action === "hide" && i?.notice?.hub?.hidden_at && !i.until && episode(i) === w.episode) {
@@ -149,7 +162,7 @@ export function centreOf(host, { hasSheet, hasPage, getCtx }) {
       if (tab === "now") draw();
     },
     draw,
-    destroy() { ++request; host.removeEventListener("click", onClick); for (const k of [...busy.keys()]) release(k); },
+    destroy() { detachSwipe(); ++request; host.removeEventListener("click", onClick); for (const k of [...busy.keys()]) release(k); },
   };
 }
 
@@ -157,7 +170,8 @@ export function centreOf(host, { hasSheet, hasPage, getCtx }) {
 // part's chips are in the alert colour), and the header's bell: in the chip colour, muted, no
 // louder than the page switch beside it.
 export const CENTRE_CSS = `
-.sheet[data-sheet="attn"] .nl { flex-wrap: wrap; gap: 12px; }
+.sheet[data-sheet="attn"] p[role="status"] { color: var(--text); opacity: 1; }
+.sheet[data-sheet="attn"] .nl { touch-action: pan-y; flex-wrap: wrap; gap: 12px; }
 .sheet[data-sheet="attn"] .nl .tx { flex-basis: min(210px, 70%); overflow-wrap: anywhere; }
 .nl .actions, .period { display: flex; flex-wrap: wrap; gap: 8px; }
 .nl .actions:not(:empty) { flex-basis: 100%; }

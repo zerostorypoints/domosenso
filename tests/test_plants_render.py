@@ -238,8 +238,8 @@ HYDRO = {"entity": "plant.dragon_tree", "label": "Hall", "name": "Dragon tree", 
 SOIL = {"entity": "plant.fern", "label": "Office", "name": "Fern"}
 
 
-def render_plants(tmp_path, plants):
-    render_component(REPO / "components/plants", {"plants": plants, "notify": "notify.fixture"}, tmp_path, ["en"])
+def render_plants(tmp_path, plants, **inputs):
+    render_component(REPO / "components/plants", {"plants": plants, "notify": "notify.fixture", **inputs}, tmp_path, ["en"])
     return (yaml.safe_load((tmp_path / "package.yaml").read_text()),
             yaml.safe_load((tmp_path / "assistant-bindings.yaml").read_text()))
 
@@ -485,3 +485,100 @@ def test_channel_evidence_brackets_only_actual_sends(demo):
             assert after["event_data"] == {**data, "stage": "returned"}
             channels.append((data["topic"], data["channel"]))
     assert channels == [("water", "mobile"), ("silent", "mobile"), ("new", "persistent"), ("new", "mobile")]
+
+
+def test_water_episode_hysteresis(tmp_path):
+    package, _ = render_plants(tmp_path, [{**SOIL,"min_moisture":20}], dry_recovery_delta=3)
+    this = None
+    for i, value in enumerate([21,19,20,19,"unavailable",22,23,19]):
+        stamp = (NOW + timedelta(minutes=i)).isoformat()
+        _, rows, started = _produce(package, {"sensor.fern_moisture": (str(value), {})}, this, stamp)
+        assert len(rows) == int(i not in (0,4,6))
+        if rows:
+            assert rows[0]["since"] == ((NOW + timedelta(minutes=1)).isoformat() if i < 7 else stamp)
+            assert rows[0]["text"]["vars"].get("recovering", False) == (i in (2,5))
+        this = entity("1", {"started": started})
+
+
+@pytest.mark.parametrize("delta", [-1, True, 86])
+def test_water_band_limits(tmp_path,delta):
+    with pytest.raises(RenderError):
+        render_plants(tmp_path,[SOIL],dry_recovery_delta=delta)
+
+
+@pytest.mark.parametrize("target,tag", [("notify.fixture", "garden"), ("notify.mobile_app_a", "bad/tag")])
+def test_summary_requires_companion_and_safe_tag(tmp_path, target, tag):
+    with pytest.raises(RenderError):
+        render_plants(tmp_path, [SOIL], notify=target, water_notification_tag=tag)
+
+
+def test_water_summary(tmp_path):
+    package, _ = render_plants(tmp_path, [SOIL, PALM], notify="notify.mobile_app_test",
+                               water_notification_tag="home-water", dry_recovery_delta=3)
+    actions = next(a for a in package["automation"] if a["id"] == "plants_water_reminder")["actions"]
+    decision = next(a["variables"]["decision"] for a in actions if "decision" in a.get("variables", {}))
+    morning = NOW.replace(hour=8, minute=0, second=0, microsecond=0)
+    start = (morning - timedelta(hours=1)).isoformat()
+    states = {moisture(p): ("9", {}) for p in (SOIL, PALM)}
+    _, rows, started = _produce(package, states, stamp=start)
+    for row in rows:
+        row["hub"] = dict(hidden=False, stale=False, attention="glance")
+    hub = dict(notices=rows, responses=["seen"])
+    states["sensor.domosenso_notices"] = ("2", hub)
+    below = {s: start for s in (moisture(SOIL), moisture(PALM))}
+    states[NOTICES] = ("2", dict(started=started, below=below))
+
+    def run(at=morning, ledger=None, trigger="tick"):
+        return evaluate(decision, at, states, clock=at.isoformat(), ledger=ledger or {}, trigger=dict(id=trigger))
+
+    assert run(trigger="sync")["op"] == "skip"
+    assert run(morning - timedelta(seconds=60))["op"] == "skip"
+    # The scheduled morning check can wait behind a clear operation.
+    delayed = morning + timedelta(seconds=2)
+    old_start = (morning - timedelta(hours=5)).isoformat()
+    below[moisture(SOIL)] = old_start
+    late = evaluate(decision, delayed, states, clock=delayed.isoformat(), ledger={},
+                    trigger=dict(id="tick", now=morning))
+    assert late["dry"] == ["Fern", "Palm"]
+    below[moisture(SOIL)] = start
+    first = run()
+    assert first["op"] == "send" and first["dry"] == ["Fern", "Palm"]
+    ledger = first["ledger"]
+    assert run(ledger=ledger)["op"] == "skip"
+    assert run(morning + timedelta(days=1), ledger)["op"] == "send"
+    rows[0]["hub"]["seen_at"] = (morning - timedelta(seconds=40)).isoformat()
+    assert run()["dry"] == ["Palm"]
+    clear = run(ledger=ledger, trigger="sync")
+    assert clear["op"] == "clear" and run(ledger=clear["ledger"])["op"] == "skip"
+    rows[0]["hub"].pop("seen_at")
+    for key, value in [("hidden", True), ("attention", "silent"), ("stale", True)]:
+        old = rows[0]["hub"][key]
+        rows[0]["hub"][key] = value
+        assert run()["dry"] == ["Palm"]
+        rows[0]["hub"][key] = old
+    below[moisture(PALM)] = morning.isoformat()
+    assert run(morning + timedelta(minutes=59))["op"] == "skip"
+    assert run(morning + timedelta(hours=1))["dry"] == ["Palm"]
+    assert run(morning + timedelta(hours=1), ledger)["op"] == "skip"
+    # When a new plant qualifies, retain the still eligible plant on the one card.
+    partial = {"sent": {rows[0]["id"]: ledger["sent"][rows[0]["id"]]}}
+    assert run(morning + timedelta(hours=1), partial)["dry"] == ["Fern", "Palm"]
+    # A was sent this morning, but its sensor just came back. B alone has a full hour.
+    below[moisture(SOIL)] = (morning + timedelta(minutes=59)).isoformat()
+    assert run(morning + timedelta(hours=1), partial)["dry"] == ["Palm"]
+    below[moisture(SOIL)] = start
+    below[moisture(PALM)] = (morning + timedelta(hours=12)).isoformat()
+    assert run(morning + timedelta(hours=13))["op"] == "skip"
+    saved = entity("2", {"started": started, "below": below})
+    states["sensor.plants_water_delivery"] = ("water-1", {"ledger": ledger})
+    _, reminded, _ = _produce(package, states, saved, morning.isoformat())
+    assert all(n["time"]["reminded_at"] == morning.isoformat() for n in reminded)
+    attr = _producer(package)[1]["attributes"]["below"]
+    states[moisture(PALM)] = ("unavailable", {})
+    sample = evaluate(attr, morning, states, this=saved, stamp=morning.isoformat())
+    assert sample == {moisture(SOIL): start}
+    states[moisture(PALM)] = ("9", {})
+    resumed = evaluate(attr, morning, states, this=entity("1", {"below": sample}), stamp=morning.isoformat())
+    assert resumed[moisture(PALM)] == morning.isoformat()
+    hub["responses"] = []
+    assert run()["op"] == "skip"

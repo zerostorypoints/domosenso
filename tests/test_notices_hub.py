@@ -440,7 +440,7 @@ def test_manifest_and_translations_are_clean():
     keys = [set(cc._load_translation(COMPONENT / f"translations/{lang}.json")[0]) for lang in ("en", "de", "pl")]
     assert keys[0] == keys[1] == keys[2]
     manifest = yaml.safe_load((COMPONENT / "component.yaml").read_text())
-    assert "notices" not in manifest and manifest["version"] == "0.3.0"
+    assert "notices" not in manifest and manifest["version"] == "0.4.0"
     provided = {e["id"] for e in manifest["provides"]["entities"]}
     assert {"sensor.domosenso_notices", RECEIPTS, POLICIES, "script.domosenso_notice_respond", "script.domosenso_notice_set_policy",
             "script.domosenso_notices_reset_policy"} <= provided
@@ -867,7 +867,7 @@ def test_a_snooze_after_a_restore_hides_again_and_a_tie_goes_to_the_restore(pkg)
 def test_the_hub_names_the_responses_it_stores(pkg):
     out = hub(pkg, {SENSORS: [CO2]})
     assert out.attributes["responses"] == ["presented", "acknowledge", "snooze", "dismiss", "useful",
-                                           "not_useful", "wrong", "mute", "answer", "restore", "hide"]
+                                           "not_useful", "wrong", "mute", "answer", "restore", "hide", "seen"]
 
 
 KIND = FINISHED["kind"]
@@ -1410,3 +1410,29 @@ def test_direct_restore_checks_the_live_target_before_consuming_receipt_space(pk
     states = {NOTICES: (alarm.state, alarm.attributes)}
     released = run(block, sensor, event(RESPONSE, {**undo, "surface": "hub-escalation"}), saved, states=states)
     assert released.attributes["receipts"][-1]["surface"] == "hub-escalation"
+
+
+def test_seen_is_visible_guarded_and_repeat_safe(pkg):
+    n = {**CO2, "attention": "glance"}
+    def live(receipts):
+        result = hub(pkg, {SENSORS: [n]}, receipts=receipts)
+        return {NOTICES: (result.state, result.attributes)}
+    args = dict(id=n["id"], revision=1, response="seen", expected_since=n["since"])
+    data = respond(pkg, live([]), **args)
+    assert data and not respond(pkg, live([]), **{**args, "expected_since": T("07:59:00")})
+    viewed = live([data])
+    row = viewed[NOTICES][1]["notices"][0]["hub"]
+    assert row["seen_at"] == data["at"] and not row["hidden"] and not row["acknowledged"]
+    assert not respond(pkg, viewed, **args)
+    for reminder, expected in [("08:10:00", True), ("08:45:00", False), ("10:00:00", True)]:
+        update = {**n, "time": {"reminded_at": T(reminder)}}
+        result = hub(pkg, {SENSORS: [update]}, receipts=[{**data, "at": T("08:30:00")}])
+        assert ("seen_at" in hubs(result)[n["id"]]) == expected
+    block, sensor = block_of(pkg, RECEIPTS)
+    saved = entity("1", {"receipts": [data]})
+    assert run(block, sensor, event(RESPONSE, data), saved, states=viewed) is saved
+    for change in ({"since": T("09:01:00")}, {"attention": "alarm"}, {"revision": 2}):
+        result = hub(pkg, {SENSORS: [{**n, **change}]}, receipts=[data])
+        assert 'seen_at' not in hubs(result)[n["id"]]
+    snoozed = response(n["id"], "snooze", T("08:30:00"), until=T("08:45:00"), since=n["since"])
+    assert "seen_at" not in live([{**data,"at": T("08:20:00")}, snoozed])[NOTICES][1]["notices"][0]["hub"]

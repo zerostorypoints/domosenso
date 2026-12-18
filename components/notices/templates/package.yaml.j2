@@ -14,7 +14,7 @@
 [#- The catalog's vocabularies, held once: schemas/receipt.schema.json's responses (RESPONSE_CLASSES
     of tools/notices.py plus presented and mute) and tools/notices.py's ATTENTION, lowest first.
     tests/test_notices_hub.py keeps them equal. -#]
-[%- set RESPONSES = ['presented', 'acknowledge', 'snooze', 'dismiss', 'useful', 'not_useful', 'wrong', 'mute', 'answer', 'restore', 'hide'] -%]
+[%- set RESPONSES = ['presented', 'acknowledge', 'snooze', 'dismiss', 'useful', 'not_useful', 'wrong', 'mute', 'answer', 'restore', 'hide', 'seen'] -%]
 [%- set ATTENTION = ['silent', 'glance', 'interrupt', 'alarm'] -%]
 [#- schemas/notice.schema.json's enumerations a notice must keep, held once; SEVERITY lowest first. -#]
 [%- set CLASSES = ['condition', 'event', 'reminder', 'activity', 'suggestion', 'question'] -%]
@@ -86,7 +86,7 @@
     and d.get('revision') is integer and d.get('revision') is not boolean and d.get('revision') >= 1
     and (d.get('since') is none or (d.get('since') is string and d.get('since') is match([[ TIMESTAMP ]])
         and as_datetime(d.get('since'), none) is not none))
-    and (d.get('response') != 'hide' or d.get('since') is not none)
+    and (d.get('response') not in ['hide', 'seen'] or d.get('since') is not none)
     and surface is string and surface != '' and surface | length <= 100
     and (occurrence is none or (occurrence is string and occurrence | length <= 100))
     and (value is none or (value is string and value | length <= 200))
@@ -261,7 +261,7 @@
 {%- for nid, c in ns.best.items() if not c.ended -%}
 {%- set n = c.n -%}
 {%- set own = policy.get(n.get('kind')) if policy.get(n.get('kind')) is mapping else {} -%}
-{%- set h = namespace(dismissed=false, until=none, acks=0, restored=none, guarded=none, hidden_at=none, legacy=false, release=false) -%}
+{%- set h = namespace(seen=none, reset=none, dismissed=false, until=none, acks=0, restored=none, guarded=none, hidden_at=none, legacy=false, release=false) -%}
 {%- for r in receipts if r.get('id') == nid
     and (r.get('since') is none or (r.get('since') == n.get('since') and r.get('occurrence') == c.occurrence
         and r.get('revision') == n.get('revision')))
@@ -292,12 +292,17 @@
 {%- set restored = h.guarded if r.get('since') else h.restored -%}
 {%- set current = at is not none and at >= c.since and (restored is none or at > restored) -%}
 {%- set realert = current and n.get('realert') is sameas true and c.updated > at -%}
-{%- if current and r.get('since') and (not routine or realert) and (r.get('response') == 'hide'
+{%- if current and r.get('since') and (not routine or realert) and (r.get('response') in ['hide', 'seen']
        or (r.get('response') == 'snooze' and until is not none and t < until)) -%}
 {%- set h.release = true -%}
 {%- endif -%}
 {%- set applies = current and n.get('attention') != 'alarm' and not realert
     and (r.get('since') is none or routine) -%}
+{%- if applies and r.get('response') == 'seen' and r.get('since') and (h.seen is none or at > h.seen) -%}
+{%- set h.seen = at -%}
+{%- elif current and r.get('response') in ['snooze','dismiss','hide'] and (h.reset is none or at > h.reset) -%}
+{%- set h.reset = at -%}
+{%- endif -%}
 {%- if applies and (r.get('response') == 'dismiss' or (r.get('response') == 'hide' and routine)) -%}
 {%- set h.hidden_at = r.get('at') -%}
 {%- set h.legacy = not r.get('since') -%}
@@ -337,6 +342,12 @@
 {%- set hub = {'attention': att[level], 'hidden': h.dismissed or h.until is not none,
     'hidden_until': h.until.isoformat() if h.until is not none and not h.dismissed else none,
     'acknowledged': h.acks > 0, 'stale': c.stale} -%}
+{%- if h.seen is not none and not hub.hidden and (h.reset is none or h.seen > h.reset) -%}
+{%- set reminder = [[ moment("(n.get('time', {}).get('reminded_at') if n.get('time') is mapping else none)") ]] -%}
+{%- if reminder is none or reminder <= h.seen or reminder > t -%}
+{%- set hub = dict(hub, seen_at=h.seen.isoformat()) -%}
+{%- endif -%}
+{%- endif -%}
 {%- if h.release -%}
 {%- set hub = dict(hub, release_hide=true) -%}
 {%- endif -%}
@@ -515,7 +526,7 @@ script:
           {%- set n = (state_attr('sensor.domosenso_notices', 'notices') or []) | selectattr('id', 'defined')
                 | selectattr('id', 'eq', id) | first | default({}) -%}
           {%- set h = n.get('hub', {}) -%}
-          {%- set guarded = expected_since is defined or response == 'hide' or expected_hidden_at is defined -%}
+          {%- set guarded = expected_since is defined or response in ['hide', 'seen'] or expected_hidden_at is defined -%}
           {%- set actual = n.get('occurrence') -%}
           {%- set expected = occurrence | default(none) -%}
           {{ notice_revision is not none and not (response == 'restore' and not guarded and h.get('hidden_at') and not h.get('legacy_hidden'))
@@ -525,7 +536,8 @@ script:
              and (actual | string if actual not in ['', none] else none) == (expected | string if expected not in ['', none] else none)
              and ((response == 'restore' and h.get('hidden') == true
                    and h.get('hidden_at') == expected_hidden_at | default(none))
-               or (response in ['hide', 'snooze'] and not h.get('hidden')
+               or (response in ['hide', 'snooze', 'seen'] and not h.get('hidden')
+                   and (response != 'seen' or not h.get('seen_at'))
                    and n.get('class') == 'condition' and n.get('severity') != 'critical'
                    and n.get('attention') in ['silent', 'glance'] and h.get('attention') in ['silent', 'glance'])))) }}
       - event: domosenso_notice_response
@@ -612,6 +624,17 @@ template:
           {#- Reject stale events before they can evict the current hide from the bounded log.
               An escalation must also be requested by the live hub. -#}
           {%- if ok and trigger.event.event_type == 'domosenso_notice_response'
+              and d.get('response') == 'seen' -%}
+          {%- set n = (state_attr('sensor.domosenso_notices', 'notices') or []) | selectattr('id', 'defined')
+                | selectattr('id', 'eq', d.get('id')) | first | default({}) -%}
+          {%- set h = n.get('hub', {}) -%}
+          {%- set actual = n.get('occurrence') -%}
+          {%- set ok = n.get('since') == d.get('since') and n.get('revision') == d.get('revision')
+                and (actual | string if actual not in ['', none] else none) == occurrence
+                and not h.get('hidden') and not h.get('seen_at') and n.get('class') == 'condition'
+                and n.get('severity') != 'critical' and n.get('attention') in ['glance','silent']
+                and h.get('attention') in ['glance','silent'] -%}
+          {%- elif ok and trigger.event.event_type == 'domosenso_notice_response'
               and d.get('response') == 'restore' and (d.get('since') or surface == 'hub-escalation') -%}
           {%- set n = (state_attr('sensor.domosenso_notices', 'notices') or []) | selectattr('id', 'defined')
                 | selectattr('id', 'eq', d.get('id')) | first | default({}) -%}

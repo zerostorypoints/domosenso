@@ -486,6 +486,9 @@
       "days": "{days} dni"
     },
     "notices": {
+      "seen": "Przejrzane",
+      "recovering": "Wilgotność wraca do normy",
+      "mark_seen": "Oznacz jako przejrzane",
       "hide": "Ukryj to przypomnienie",
       "centre": "Powiadomienia",
       "alerts": "Alerty: {count}",
@@ -1106,7 +1109,7 @@
       "history": "Historia wysyłek",
       "plant_detail": "Pokaż roślinę",
       "later15": "Później · 15 min",
-      "shared": "Ukrycie i odroczenie dotyczą wszystkich Ramek tego HA. Wysyłka na telefon pozostaje bez zmian.",
+      "shared": "Przesuń wpis w lewo, aby go ukryć na wszystkich ekranach tego domu.",
       "hidden_here": "Ukryto na Ramkach tego HA",
       "undo": "Cofnij",
       "day": "24 godziny",

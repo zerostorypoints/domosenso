@@ -8,6 +8,7 @@
 // updates only those whose state objects changed. A new size, route or mode updates them all.
 import { frameAvailable, screenTimers, signal, TIMER_CSS } from "./shell/timers.js";
 import { makeContext } from "./core/context.js";
+import { reviewPlant } from "./shell/centre.js";
 import { hubStrings, loadStrings, routine } from "./core/notices.js";
 import { language } from "../lib/i18n.js";
 import { createStore } from "./core/store.js";
@@ -600,8 +601,13 @@ class RamkaApp extends HTMLElement {
       this._openSheet(el.dataset.open);
     } else if (hasPage(el.dataset.go, this._ctxNow)) {
       const detail = el.dataset.noticePlant && selectPlant(this._ctxNow, el.dataset.noticePlant);
+      const row = detail && el.closest(".wl[data-key]");
+      const ctx = this._ctxNow;
       this._go(el.dataset.go);
-      if (detail) this._openSheet("plants.plant");
+      if (detail) {
+        this._openSheet("plants.plant");
+        if (this._sheet?.id === "plants.plant" && row) void reviewPlant(ctx, row.dataset);
+      }
     }
   }
 }

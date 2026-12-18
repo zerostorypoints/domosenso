@@ -3,6 +3,8 @@
 Status: approved 2026-12-18 (owner's review of the centre design and implementation plan).
 Extends SPEC-077, SPEC-078 and SPEC-083.
 
+SPEC-095 extends this baseline with routine inspection and optional watering summaries.
+
 ## Goal
 
 Home Assistant runs automations, sends messages and records history. A wall display

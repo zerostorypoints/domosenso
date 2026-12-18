@@ -176,3 +176,12 @@ Strikes do not expire: they stay until a policy event for the kind clears them.
 `sensor.domosenso_notice_kinds` is kept out of the Recorder by its own package
 (`packages/domosenso_notice_kinds.yaml`, written by the CLI), so a home with a producer and no hub
 does not record it either.
+
+## Reviewed conditions
+
+For a routine condition, call `script.domosenso_notice_respond` with `response: seen`,
+the displayed id, revision, expected_since and occurrence when present. The optional
+`hub.seen_at` suppresses the header marker while the condition remains in the centre.
+Hide, snooze, restore, escalation and a newer producer reminder (`time.reminded_at`)
+can end that suppression. Expiry is still governed by `time.expires`. An inspection
+neither acknowledges an alarm nor adds a strike.

@@ -1509,3 +1509,12 @@ the problem and wakes a frame that presence left dark.
 While it is on, the clock card's condition line says the screen cannot wake and since when, so
 someone who touches a dark tablet learns why. No second Home Assistant is needed for that; a
 home that has one can watch the sensor there as well.
+
+## Reviewing reminders
+
+Opening an individual plant from its NG reminder marks that episode reviewed.
+Opening the centre, changing pages or showing a list leaves reminders alone.
+Both centres offer an explicit review button and left swipe to hide on routine
+rows. The bell remains available after the last marker disappears. Restore an
+entry in Hidden or use Undo in NG. These changes affect screens on the same HA.
+Alarms retain their own controls.

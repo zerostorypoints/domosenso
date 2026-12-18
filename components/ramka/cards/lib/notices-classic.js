@@ -106,7 +106,7 @@ export function pillView(ctx, hass, config = {}) {
   const severity = RANK[Math.max(...pill.map((i) => RANK.indexOf(severityOf(i.notice?.severity))))];
   if (pill.length === 1) return {icon: pill[0].icon, text: pill[0].label, count: 1, severity};
   // Several notices of severity info only: how many notices, under the info icon, not "N alerts".
-  if (severity === 'info') return {icon: 'mdi:information-outline', text: ctx.t('card.notices.notices_count', {count: pill.length}), count: pill.length, severity};
+  if (severity === 'info') return {icon: pill.every(i => i.notice?.kind === 'plants.dry') ? pill[0].icon : 'mdi:information-outline', text: ctx.t('card.notices.notices_count', {count: pill.length}), count: pill.length, severity};
   return {icon: 'mdi:alert', text: ctx.t('card.notices.alerts', {count: pill.length}), count: pill.length, severity};
 }
 
@@ -130,7 +130,7 @@ export function buttonView(ctx, hass, config = {}) {
   if (config.hide_when && allHold(hass, config.hide_when)) return null;
   const {alarm, banner, pill} = ladder(ctx);
   const count = alarm.length + banner.length + pill.length;
-  return {count, alert: count > 0};
+  return {count, alert: !!(alarm.length || banner.length || pill.some(i => i.notice?.severity !== 'info'))};
 }
 
 // The ids of the pages this screen has: the attribute `screens` of config.screens, a list of
@@ -175,7 +175,7 @@ export function lineButtons(ctx, item, part, hass, config = {}) {
 }
 
 // The part of a notice's hub block a response is meant to change; any other response: the whole block.
-const WATCH = {acknowledge: ['attention', 'acknowledged'], snooze: ['hidden', 'hidden_until'],
+const WATCH = {seen: ['seen_at'], acknowledge: ['attention', 'acknowledged'], snooze: ['hidden', 'hidden_until'],
   hide: ['hidden', 'hidden_until'], dismiss: ['hidden', 'hidden_until'], restore: ['hidden', 'hidden_until']};
 function watchText(item, response) {
   const hub = item?.notice?.hub;

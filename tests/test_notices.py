@@ -401,9 +401,10 @@ def test_notice_id():
     assert notice_id("weather.warning", {"type": "home"}) == "weather.warning"
 
 
-def test_a_hide_belongs_to_one_episode():
+@pytest.mark.parametrize("action", ["hide", "seen"])
+def test_a_hide_belongs_to_one_episode(action):
     notice = good("condition")
-    r = receipt_for("hide", notice, at=notice["since"])
+    r = receipt_for(action, notice, at=notice["since"])
     r.pop("since")
     assert validate_receipt(r, notice)
     assert not validate_receipt({**r, "since": notice["since"]}, notice)
