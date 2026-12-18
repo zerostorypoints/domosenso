@@ -4,6 +4,22 @@
   tools/domosenso_render.py; double square brackets are the renderer's, {{ }} / {% %} stay for Home
   Assistant. Inputs: component.yaml `inputs:`.
 #]
+[#- Evidence travels beside the existing action. Never put its target or message on the event. -#]
+[%- macro evidence(topic, channel, count, stage) -%]
+[%- if channel == 'mobile' and not inputs.notify.startswith('notify.mobile_app_') -%]
+[%- set channel = 'notify' -%]
+[%- endif -%]
+[% if stage == 'attempt' %]      - variables:
+          send_id: "[[ topic ]]-{{ utcnow().strftime('%Y%m%d%H%M%S%f') }}-[[ channel ]]"
+[% endif %]      - event: domosenso_notice_send
+        continue_on_error: true
+        event_data:
+          attempt: "{{ send_id }}"
+          stage: [[ stage ]]
+          topic: [[ topic ]]
+          channel: [[ channel ]]
+          count: [[ count ]]
+[%- endmacro -%]
 [%- set notify_from = inputs.notify_from | default('08:00:00') -%]
 [%- set notify_until = inputs.notify_until | default('21:00:00') -%]
 [%- set dry_for = inputs.dry_for | default('01:00:00') -%]
@@ -336,10 +352,12 @@ automation:
     actions:
       - condition: template
         value_template: "{{ dry | count > 0 }}"
+[[ evidence('water', 'mobile', '"{{ dry | count }}"', 'attempt') ]]
       - action: [[ inputs.notify ]]
         data:
           title: Plants need water
           message: "{{ dry | join(', ') }}"
+[[ evidence('water', 'mobile', '"{{ dry | count }}"', 'returned') ]]
 [%- endif %]
 
   # The sensors report no battery level through the proxies, so a sensor that stops reporting is how
@@ -358,6 +376,7 @@ automation:
         to: unavailable
         for: [[ silent_for | yaml ]]
     actions:
+[[ evidence('silent', 'mobile', '1', 'attempt') ]]
       - action: [[ inputs.notify ]]
         data:
           title: Plant sensor silent
@@ -365,6 +384,7 @@ automation:
             {% set plant = [[ sensor_map(rows, row_plant) ]][trigger.entity_id] %}
             {{ state_attr(plant, 'friendly_name') or plant | replace('plant.', '') }} has sent
             nothing for [[ silent_hours ]] hours. Replace the CR2032, or check it is in range of a Bluetooth proxy.
+[[ evidence('silent', 'mobile', '1', 'returned') ]]
 
   # A sensor that joins the unplaced list was just pushed into a pot: name it, so the home knows
   # which device to rename and give to a plant (onboarding, README). Not on a start: the list is
@@ -391,14 +411,18 @@ automation:
     actions:
       - condition: template
         value_template: "{{ new | count > 0 }}"
+[[ evidence('new', 'persistent', '"{{ new | count }}"', 'attempt') ]]
       - action: persistent_notification.create
         data:
           title: New plant sensor in a pot
           message: "{{ text }}"
+[[ evidence('new', 'persistent', '"{{ new | count }}"', 'returned') ]]
+[[ evidence('new', 'mobile', '"{{ new | count }}"', 'attempt') ]]
       - action: [[ inputs.notify ]]
         data:
           title: New plant sensor in a pot
           message: "{{ text }}"
+[[ evidence('new', 'mobile', '"{{ new | count }}"', 'returned') ]]
 
 # The notices producer is working memory for the hub, not history: its notices change every minute.
 # A plant's reading status is the same: its readings attribute changes with every report of any

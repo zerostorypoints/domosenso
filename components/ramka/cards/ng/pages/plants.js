@@ -391,6 +391,13 @@ export function entitiesOf(ctx) {
 // The plant sheet: its three gauges with the good band, each reading's value and age, and the
 // watering line.
 const SELECTED = new WeakMap();
+
+export function selectPlant(ctx, key) {
+  const row = rowsOf(ctx).find(({p}) => p.entity === "plant." + key);
+  if (!row) return false;
+  SELECTED.set(ctx.config, row.p.entity);
+  return true;
+}
 registerSheet("plants.plant", {
   title: (ctx) => {
     const row = rowsOf(ctx).find((x) => x.p.entity === SELECTED.get(ctx.config ?? {}));

@@ -111,3 +111,11 @@ test("in Ambient the pill is its icon and the count, never the words; the Dashbo
   assert.doesNotMatch(pillHtml({ ...ctxOf([item("a", null)]), ui: "dashboard" }, [item("a", null)]), /data-compact/);
   assert.doesNotMatch(PILL_CSS, /\.dot/);
 });
+
+test("one routine Hub condition opens actions, takes less space and never tones down a mixed alarm", () => {
+  const leaf = {page:"plants", icon:"mdi:watering-can", label:"Fern", notice:{kind:"plants.dry", attention:"glance", severity:"info", hub:{attention:"glance"}}};
+  assert.deepEqual(pillAction([leaf]), {sheet:"attn"});
+  assert.match(pillHtml(ctxOf([]), [leaf]), /data-routine/);
+  assert.match(pillHtml(ctxOf([]), [leaf]), /data-compact/);
+  assert.doesNotMatch(pillHtml(ctxOf([]), [leaf, {notice:{attention:"alarm"}}]), /data-routine/);
+});

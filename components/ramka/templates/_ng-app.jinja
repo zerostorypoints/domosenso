@@ -303,6 +303,7 @@ attention: sensor.[[ p ]]_attention
     the card is in hub mode only while the hub has a state, a numeric kinds_index and the strings
     file of the card's language (<lang>) loads, and draws from the attention sensor otherwise. #]
 notices: sensor.domosenso_notices
+notice_send: sensor.domosenso_notice_send
 notices_respond: script.domosenso_notice_respond
 notices_strings: /local/domosenso/notices/<lang>.json
 weather: [[ inputs.weather if inputs.weather is defined else 'null' ]]

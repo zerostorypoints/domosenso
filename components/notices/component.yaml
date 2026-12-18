@@ -1,7 +1,7 @@
 # Domosenso component manifest: the notices hub (SPEC-077), the home's one list of notices after
 # its policy and people's responses, and the one way to respond.
 id: notices
-version: 0.2.0
+version: 0.3.0
 summary: The home's notices in one place, with its policy and people's responses
 description_key: meta.description
 photo: null
@@ -41,10 +41,11 @@ artifacts:
 
 provides:
   entities:
+    - {id: sensor.domosenso_notice_send, unique_id: domosenso_notice_send, stability: additive-only, note: "Last safe Plants send stage. Recorder retains previous stages."}
     - {id: sensor.domosenso_notices, stability: additive-only, note: "state the number of notices not hidden; attributes component, notices (each the producer's notice plus hub {attention, hidden, hidden_until, acknowledged, stale}), dropped [{id, producer, reason}] at most 20, kinds_index (the state of sensor.domosenso_notice_kinds), responses (the response values the hub stores, restore among them)"}
     - {id: sensor.domosenso_notice_receipts, stability: additive-only, note: "state the number of receipts kept; attributes component, receipts (newest last, at most receipts_kept), strikes {kind: count of dismiss and not_useful}, presented {date, count} of the home's local date"}
     - {id: sensor.domosenso_notice_policy, stability: additive-only, note: "state the number of kinds with an override, at most 200; attributes component, kinds {kind: {attention, quiet_exempt, source: mute when a mute response made it}}"}
-    - {id: script.domosenso_notice_respond, stability: additive-only, note: "fields id, response, occurrence?, revision?, value?, until?, surface?; fires domosenso_notice_response; response may be restore (undoes a dismiss or snooze of that notice and leaves the strikes)"}
+    - {id: script.domosenso_notice_respond, stability: additive-only, note: "fields id, response, occurrence?, revision?, value?, until?, surface?, expected_since?, expected_hidden_at?; fires domosenso_notice_response; response may be restore (undoes a dismiss or snooze of that notice and leaves the strikes)"}
     - {id: script.domosenso_notice_set_policy, stability: additive-only, note: "fields kind, attention?, quiet_exempt?; fires domosenso_notice_policy with only the fields given"}
     - {id: script.domosenso_notices_reset_policy, stability: stable, note: "seeds the policy helpers from the inputs again"}
     - {id: input_boolean.domosenso_notices_quiet_hours, stability: stable, note: "quiet hours on; seeded once"}

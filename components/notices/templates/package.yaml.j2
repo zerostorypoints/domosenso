@@ -14,7 +14,7 @@
 [#- The catalog's vocabularies, held once: schemas/receipt.schema.json's responses (RESPONSE_CLASSES
     of tools/notices.py plus presented and mute) and tools/notices.py's ATTENTION, lowest first.
     tests/test_notices_hub.py keeps them equal. -#]
-[%- set RESPONSES = ['presented', 'acknowledge', 'snooze', 'dismiss', 'useful', 'not_useful', 'wrong', 'mute', 'answer', 'restore'] -%]
+[%- set RESPONSES = ['presented', 'acknowledge', 'snooze', 'dismiss', 'useful', 'not_useful', 'wrong', 'mute', 'answer', 'restore', 'hide'] -%]
 [%- set ATTENTION = ['silent', 'glance', 'interrupt', 'alarm'] -%]
 [#- schemas/notice.schema.json's enumerations a notice must keep, held once; SEVERITY lowest first. -#]
 [%- set CLASSES = ['condition', 'event', 'reminder', 'activity', 'suggestion', 'question'] -%]
@@ -84,6 +84,9 @@
 {%- set ok = d is mapping and [[ id_ok("d.get('id')") ]]
     and d.get('response') is string and d.get('response') in [[ RESPONSES ]]
     and d.get('revision') is integer and d.get('revision') is not boolean and d.get('revision') >= 1
+    and (d.get('since') is none or (d.get('since') is string and d.get('since') is match([[ TIMESTAMP ]])
+        and as_datetime(d.get('since'), none) is not none))
+    and (d.get('response') != 'hide' or d.get('since') is not none)
     and surface is string and surface != '' and surface | length <= 100
     and (occurrence is none or (occurrence is string and occurrence | length <= 100))
     and (value is none or (value is string and value | length <= 200))
@@ -125,7 +128,10 @@
 {#- An optional field that is absent stays absent: a stored receipt is a receipt of schemas/receipt.schema.json. -#}
 {%- set receipt = {'id': d.get('id'), 'occurrence': occurrence, 'revision': d.get('revision'),
     'response': d.get('response'), 'value': value, 'until': until, 'surface': surface,
-    'person': d.get('person'), 'at': at} -%}
+    'person': d.get('person'), 'since': d.get('since'), 'at': at} -%}
+{%- if d.get('response') == 'restore' and d.get('since') and surface != 'hub-escalation' -%}
+{%- set receipt = dict(receipt, expected_hidden_at=d.get('expected_hidden_at')) -%}
+{%- endif -%}
 {%- set receipt = dict(receipt.items() | rejectattr(1, 'none') | list) -%}
 {%- set receipts = (receipts + [receipt])[-[[ kept ]]:] -%}
 {%- if d.get('response') in ['dismiss', 'not_useful'] -%}
@@ -255,22 +261,53 @@
 {%- for nid, c in ns.best.items() if not c.ended -%}
 {%- set n = c.n -%}
 {%- set own = policy.get(n.get('kind')) if policy.get(n.get('kind')) is mapping else {} -%}
-{%- set h = namespace(dismissed=false, until=none, acks=0, restored=none) -%}
-{%- for r in receipts if r.get('id') == nid and (c.occurrence is none or r.get('occurrence') == c.occurrence) and r.get('response') == 'restore' -%}
+{%- set h = namespace(dismissed=false, until=none, acks=0, restored=none, guarded=none, hidden_at=none, legacy=false, release=false) -%}
+{%- for r in receipts if r.get('id') == nid
+    and (r.get('since') is none or (r.get('since') == n.get('since') and r.get('occurrence') == c.occurrence
+        and r.get('revision') == n.get('revision')))
+    and (c.occurrence is none or r.get('occurrence') == c.occurrence) and r.get('response') == 'restore' -%}
 {%- set at = [[ moment("r.get('at')") ]] -%}
-{%- if at is not none and at >= c.since and (h.restored is none or at > h.restored) -%}
+{#- A delayed Undo can retire responses only through the timestamp shown to the user. -#}
+{%- if r.get('since') and r.get('surface') != 'hub-escalation' -%}
+{%- set target = [[ moment("r.get('expected_hidden_at')") ]] -%}
+{%- set at = target if target is not none and at is not none and target <= at else none -%}
+{%- endif -%}
+{#- An automatic release ends only guarded responses. Preserve overlapping legacy dismissals. -#}
+{%- if r.get('surface') != 'hub-escalation' and at is not none and at >= c.since
+    and (h.restored is none or at > h.restored) -%}
 {%- set h.restored = at -%}
 {%- endif -%}
+{%- if r.get('since') and at is not none and at >= c.since and (h.guarded is none or at > h.guarded) -%}
+{%- set h.guarded = at -%}
+{%- endif -%}
 {%- endfor -%}
-{%- for r in receipts if r.get('id') == nid and (c.occurrence is none or r.get('occurrence') == c.occurrence) -%}
+{%- for r in receipts if r.get('id') == nid
+    and (r.get('since') is none or (r.get('since') == n.get('since') and r.get('occurrence') == c.occurrence
+        and r.get('revision') == n.get('revision')))
+    and (c.occurrence is none or r.get('occurrence') == c.occurrence) -%}
 {%- set at = [[ moment("r.get('at')") ]] -%}
 {%- set until = [[ moment("r.get('until')") ]] -%}
-{%- if r.get('response') == 'dismiss' and at is not none and at >= c.since
-    and (h.restored is none or at > h.restored)
-    and not (n.get('realert') is sameas true and c.updated > at) -%}
+{%- set routine = n.get('class') == 'condition' and n.get('severity') != 'critical'
+    and n.get('attention') in ['silent', 'glance'] -%}
+{%- set restored = h.guarded if r.get('since') else h.restored -%}
+{%- set current = at is not none and at >= c.since and (restored is none or at > restored) -%}
+{%- set realert = current and n.get('realert') is sameas true and c.updated > at -%}
+{%- if current and r.get('since') and (not routine or realert) and (r.get('response') == 'hide'
+       or (r.get('response') == 'snooze' and until is not none and t < until)) -%}
+{%- set h.release = true -%}
+{%- endif -%}
+{%- set applies = current and n.get('attention') != 'alarm' and not realert
+    and (r.get('since') is none or routine) -%}
+{%- if applies and (r.get('response') == 'dismiss' or (r.get('response') == 'hide' and routine)) -%}
+{%- set h.hidden_at = r.get('at') -%}
+{%- set h.legacy = not r.get('since') -%}
 {%- set h.dismissed = true -%}
 {%- elif r.get('response') == 'snooze' and until is not none and t < until and (h.until is none or until > h.until)
-    and at is not none and (h.restored is none or at > h.restored) -%}
+    and applies -%}
+{%- if not h.dismissed -%}
+{%- set h.hidden_at = r.get('at') -%}
+{%- set h.legacy = not r.get('since') -%}
+{%- endif -%}
 {%- set h.until = until -%}
 {%- elif r.get('response') == 'acknowledge' and at is not none and at >= c.since -%}
 {%- set h.acks = h.acks + 1 -%}
@@ -300,6 +337,15 @@
 {%- set hub = {'attention': att[level], 'hidden': h.dismissed or h.until is not none,
     'hidden_until': h.until.isoformat() if h.until is not none and not h.dismissed else none,
     'acknowledged': h.acks > 0, 'stale': c.stale} -%}
+{%- if h.release -%}
+{%- set hub = dict(hub, release_hide=true) -%}
+{%- endif -%}
+{%- if h.hidden_at is not none -%}
+{%- set hub = dict(hub, hidden_at=h.hidden_at) -%}
+{%- if h.legacy -%}
+{%- set hub = dict(hub, legacy_hidden=true) -%}
+{%- endif -%}
+{%- endif -%}
 {#- The key sorts as text: since moved by 1e11 s stays positive and as wide back to the year 1. -#}
 {%- set key = '%d%d%017.3f%s' | format(3 - level, 2 - [[ SEVERITY ]].index(n.get('severity')),
     c.since.timestamp() + 100000000000, nid) -%}
@@ -362,6 +408,31 @@ automation:
       - action: input_boolean.turn_on
         target: {entity_id: input_boolean.domosenso_notices_seeded}
 
+  # End a guarded hide once, even if this same episode later falls back to glance.
+  # Date the restore at the transition so it cannot undo a subsequent response.
+  - id: domosenso_notices_realert
+    alias: Notices restore on escalation
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: sensor.domosenso_notices
+        attribute: notices
+    actions:
+      - repeat:
+          for_each: >-
+            {{ trigger.to_state.attributes.get('notices', [])
+                | selectattr('hub.release_hide', 'defined') | list if trigger.to_state else [] }}
+          sequence:
+            - event: domosenso_notice_response
+              event_data:
+                id: "{{ repeat.item.id }}"
+                revision: "{{ repeat.item.revision }}"
+                occurrence: "{{ repeat.item.get('occurrence') }}"
+                since: "{{ repeat.item.since }}"
+                at: "{{ trigger.to_state.last_updated.isoformat() }}"
+                response: restore
+                surface: hub-escalation
+
 script:
   domosenso_notices_reset_policy:
     alias: Notices policy reset
@@ -417,6 +488,12 @@ script:
         description: The end of a snooze, ISO 8601 with a time zone offset; left out, 15 minutes.
         example: "2026-12-10T10:00:00+01:00"
         selector: {text: null}
+      expected_since:
+        name: Expected episode start
+        selector: {text: null}
+      expected_hidden_at:
+        name: Expected hide timestamp
+        selector: {text: null}
       surface:
         name: Surface
         description: Where the person responded; left out, script.
@@ -434,12 +511,30 @@ script:
             {%- else -%}{{ none }}{%- endif -%}
       # Without the live notice and without a revision there is nothing to stand behind: no event.
       - condition: template
-        value_template: "{{ notice_revision is not none }}"
+        value_template: >-
+          {%- set n = (state_attr('sensor.domosenso_notices', 'notices') or []) | selectattr('id', 'defined')
+                | selectattr('id', 'eq', id) | first | default({}) -%}
+          {%- set h = n.get('hub', {}) -%}
+          {%- set guarded = expected_since is defined or response == 'hide' or expected_hidden_at is defined -%}
+          {%- set actual = n.get('occurrence') -%}
+          {%- set expected = occurrence | default(none) -%}
+          {{ notice_revision is not none and not (response == 'restore' and not guarded and h.get('hidden_at') and not h.get('legacy_hidden'))
+             and (not guarded or (
+             expected_since is defined and expected_since is string and n.get('since') == expected_since
+             and n.get('revision') == notice_revision
+             and (actual | string if actual not in ['', none] else none) == (expected | string if expected not in ['', none] else none)
+             and ((response == 'restore' and h.get('hidden') == true
+                   and h.get('hidden_at') == expected_hidden_at | default(none))
+               or (response in ['hide', 'snooze'] and not h.get('hidden')
+                   and n.get('class') == 'condition' and n.get('severity') != 'critical'
+                   and n.get('attention') in ['silent', 'glance'] and h.get('attention') in ['silent', 'glance'])))) }}
       - event: domosenso_notice_response
         event_data:
           id: "{{ id }}"
           occurrence: "{{ occurrence | default(none) }}"
           revision: "{{ notice_revision }}"
+          since: "{{ expected_since | default(none) }}"
+          expected_hidden_at: "{{ expected_hidden_at | default(none) }}"
           response: "{{ response }}"
           value: "{{ value | default(none) }}"
           until: "{{ until | default(none) }}"
@@ -514,6 +609,24 @@ template:
       - condition: template
         value_template: >-
           [[ valid() | indent(10) ]]
+          {#- Reject stale events before they can evict the current hide from the bounded log.
+              An escalation must also be requested by the live hub. -#}
+          {%- if ok and trigger.event.event_type == 'domosenso_notice_response'
+              and d.get('response') == 'restore' and (d.get('since') or surface == 'hub-escalation') -%}
+          {%- set n = (state_attr('sensor.domosenso_notices', 'notices') or []) | selectattr('id', 'defined')
+                | selectattr('id', 'eq', d.get('id')) | first | default({}) -%}
+          {%- set h = n.get('hub', {}) -%}
+          {%- set actual = n.get('occurrence') -%}
+          {%- set at = [[ moment("d.get('at')") ]] -%}
+          {%- set fired = trigger.event.time_fired -%}
+          {%- set at = at if at is not none and at <= fired else fired -%}
+          {%- set target = [[ moment("h.get('hidden_at')") ]] -%}
+          {%- set ok = d.get('since') is not none and n.get('since') == d.get('since') and n.get('revision') == d.get('revision')
+              and (actual | string if actual not in ['', none] else none) == occurrence
+              and (h.get('release_hide') == true if surface == 'hub-escalation' else
+                  (h.get('hidden') == true and target is not none and target <= at
+                   and h.get('hidden_at') == d.get('expected_hidden_at'))) -%}
+          {%- endif -%}
           {{ ok }}
     sensor:
       - name: Notice receipts
@@ -558,6 +671,43 @@ template:
           kinds: >-
             [[ policy_after() | indent(12) ]]
             {{ kinds }}
+  # History reads this single entity on demand. Restore only the last safe stage on boot.
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: domosenso_notice_send
+    conditions:
+      - condition: template
+        value_template: >-
+          {% if trigger.platform == 'homeassistant' %}true
+          {% else %}
+            {% set d = trigger.event.data %}
+            {{ d.get('topic') in ['water', 'silent', 'new']
+               and d.get('channel') in ['mobile', 'persistent', 'notify']
+               and d.get('stage') in ['attempt', 'returned']
+               and d.get('attempt') is string and d.attempt is match('^(water|silent|new)-[0-9]{8,24}(-(mobile|persistent|notify))?$')
+               and d.get('count') is integer and 0 < d.get('count') <= 9999 }}
+          {% endif %}
+    sensor:
+      - name: Domosenso notice send
+        default_entity_id: sensor.domosenso_notice_send
+        unique_id: domosenso_notice_send
+        state: >-
+          {{ trigger.event.data.attempt ~ ':' ~ trigger.event.data.stage if trigger.platform == 'event'
+             else this.state if this.state not in ['unknown', 'unavailable'] else 'ready' }}
+        attributes:
+          component: notices
+          coverage_start: "{{ this.attributes.get('coverage_start') or now().isoformat() }}"
+          record: >-
+            {% if trigger.platform == 'event' %}
+              {% set d = trigger.event.data %}
+              {{ {'attempt': d.attempt, 'stage': d.stage, 'topic': d.topic, 'channel': d.channel,
+                  'count': d.get('count'), 'at': trigger.event.time_fired.isoformat()} }}
+            {% else %}
+              {{ this.attributes.get('record') }}
+            {% endif %}
+
   # The home's notices: every producer the index names, after the home's policy and people's
   # responses. State-based, so it follows the entities it reads and renders again every minute.
   - sensor:

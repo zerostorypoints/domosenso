@@ -22,7 +22,9 @@ included, plus `hub`, which replaces a `hub` the producer set:
 | key | meaning |
 |---|---|
 | `attention` | what the notice may ask for now, after the policy below |
-| `hidden` | dismissed, or snoozed and the snooze has not ended |
+| `hidden_at` | time of the effective hide, dismissal or snooze, when present |
+| `legacy_hidden` | true for a dismissal or snooze that older clients can restore |
+| `hidden` | hidden, dismissed, or snoozed and the snooze has not ended |
 | `hidden_until` | the end of the snooze; `null` when the notice is not snoozed or is dismissed |
 | `acknowledged` | someone acknowledged it |
 | `stale` | its `time.stale_after` has passed |
@@ -92,6 +94,30 @@ the oldest; the `id` breaks a tie.
 A receipts, policy or index attribute of the wrong type counts as empty, so a broken memory sensor
 does not empty the list. Like the receipts, the whole list goes to every open dashboard and Frame
 with each change.
+
+## Routine reminders and send history
+
+A client checks for `hide` in the hub's `responses` and sends the displayed
+`since` as `expected_since` with the id, revision and occurrence (when present).
+Only routine conditions at glance or silent can be hidden this way. A hide adds
+no strikes. Use the same guard with `snooze` (15 minutes by default). Restore
+also passes the displayed `hub.hidden_at` as `expected_hidden_at`. The same timestamp is required on direct guarded restore events.
+A delayed restore cannot clear a later response.
+The Hub ignores a stale response. Older clients can restore legacy dismissals
+and snoozes. Restoring a guarded response requires a matching guard. A new episode, escalation or explicit realert
+ends a guarded hide. Every screen of this HA sees the result. Source readings
+and scheduled actions continue.
+
+Plants emits `domosenso_notice_send` for watering, a missing reading and new
+sensors. Home Assistant Recorder keeps the stages of `sensor.domosenso_notice_send`
+according to the home's retention policy. Its `coverage_start` marks activation,
+not guaranteed continuity. Its `record` contains only the attempt id, UTC event
+time, topic, channel, count and stage. `returned` means the action returned to
+HA. Delivery is unknown. A single `attempt` has no recorded outcome. Earlier
+sends and unrelated notifications are outside this history.
+
+The CLI needs all installed notice sources to build an index. If a partial
+checkout is missing any, render the full home before a component-only update.
 
 ## Responding
 

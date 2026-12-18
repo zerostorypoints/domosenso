@@ -47,6 +47,7 @@ def run(args: argparse.Namespace, rep: Reporter) -> int:
 
 def render_ids(home: HomeConfig, lock: Lock, ids: list[str], force: bool, dev: Path | None, rep: Reporter) -> None:
     """Render each of `ids` (declared in domosenso.yaml; locked unless `dev`) at its locked tag, or from `dev`."""
+    notices_index.preflight(home, lock, ids)
     catalog = None if dev else open_catalog(home)
     for cid in ids:
         if dev:

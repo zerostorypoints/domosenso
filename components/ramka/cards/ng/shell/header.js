@@ -10,7 +10,7 @@ import { esc, value } from "../widgets/base.js";
 import { icon, weatherIcon } from "./icons.js";
 import { hasPage } from "./pages.js";
 import { pillHtml } from "./pill.js";
-import { hubMode } from "../core/notices.js";
+import { hasCentre } from "../core/notices.js";
 
 export const timeText = (ctx, now) => formatDate(ctx.hass, now, { hour: "2-digit", minute: "2-digit" });
 
@@ -29,10 +29,10 @@ function switchHtml(ctx, page) {
     `<button data-sub="${esc(i.sub)}" aria-pressed="${i.sub === pressed}">${esc(i.label)}</button>`).join("")}</div>`;
 }
 
-// Keep a stable entry and a return path on every dashboard page. The pill still
-// opens a single notice's destination directly. Ambient stays glance-only.
+// Keep a stable entry and a return path on every dashboard page. Routine pills
+// open the centre directly. Ambient stays glance-only.
 function bellHtml(ctx) {
-  if (ctx.ui === "ambient" || (ctx.route?.page !== "controls" && !hubMode(ctx))) return "";
+  if (ctx.ui === "ambient" || (ctx.route?.page !== "controls" && !hasCentre(ctx))) return "";
   const label = esc(ctx.t("ng.attention.centre"));
   return `<button class="bell" data-centre title="${label}" aria-label="${label}">${icon("bell")}</button>`;
 }

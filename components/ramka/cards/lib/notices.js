@@ -171,6 +171,12 @@ export function hubMode(ctx) {
   return version != null && stringsNow(url, version) != null;
 }
 
+// New dashboards can also run against older installations. A config id alone
+// does not establish that this HA has a send history.
+export function hasCentre(ctx) {
+  return hubMode(ctx) || Boolean(ctx.hass?.states?.[ctx.config?.notice_send]?.attributes?.coverage_start);
+}
+
 // "{name}" filled from vars; a name the vars lack (or null) is left empty, never shown raw.
 const fill = (text, vars) => text.replace(/\{(\w+)\}/g, (_, name) =>
   vars && Object.prototype.hasOwnProperty.call(vars, name) && vars[name] != null ? String(vars[name]) : "");
@@ -307,6 +313,27 @@ export function ladder(ctx) {
 }
 
 // Hub 0.1.0 has no `responses` attribute: no Show again there.
+export function supportsHide(ctx) {
+  const responses = hubState(ctx)?.attributes?.responses;
+  return Array.isArray(responses) && responses.includes("hide");
+}
+
+// Unknown legacy warnings retain their contrast. Only a known plant reminder
+// has enough information to opt into the quiet style without a Hub.
+export function routine(item) {
+  const n = item?.notice;
+  if (!n) return legacyFamily(item?.key) === "plants";
+  return ["info", "warning"].includes(n.severity) && ["glance", "silent"].includes(n.attention)
+    && ["glance", "silent"].includes(n.hub?.attention ?? n.attention);
+}
+
+export function conditionActions(ctx, item) {
+  if (item?.cls !== "condition" || item.notice?.attention === "alarm" || item.notice?.hub?.attention === "alarm") return [];
+  // An older hub still has its original, explicitly labelled Dismiss.
+  if (!supportsHide(ctx)) return ["snooze", "dismiss"];
+  return routine(item) && item.notice?.since ? ["hide", "snooze"] : [];
+}
+
 export function canRestore(ctx) {
   const r = hubState(ctx)?.attributes?.responses;
   return Array.isArray(r) && r.includes("restore");
@@ -363,6 +390,10 @@ export function respond(ctx, item, response) {
   const data = { id: n.id, response };
   if (n.occurrence != null && n.occurrence !== "") data.occurrence = n.occurrence;
   if (n.revision != null) data.revision = n.revision;
+  if (supportsHide(ctx) && ["hide", "snooze", "restore"].includes(response)) {
+    data.expected_since = n.since;
+    if (response === "restore" && n.hub?.hidden_at) data.expected_hidden_at = n.hub.hidden_at;
+  }
   const surface = ctx.config?.screen?.id;
   if (surface) data.surface = surface;
   return Promise.resolve(ctx.hass.callService("script", script.slice("script.".length), data));

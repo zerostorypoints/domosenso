@@ -30,7 +30,7 @@ import {formatDate} from './i18n.js';
 const {critical: ALERT, warning: AMBER, info: DIM} = SEVERITY_COLOURS;
 const WHITE = '#fff';
 const PARTS = ['active', 'quiet', 'hidden'];
-const RESPOND = {snooze: 'later', dismiss: 'dismiss', restore: 'restore'};
+const RESPOND = {hide: 'hide', snooze: 'later', dismiss: 'dismiss', restore: 'restore'};
 
 const STYLE = `<style>
   button{font:inherit;cursor:pointer}
