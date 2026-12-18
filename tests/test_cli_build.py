@@ -357,6 +357,19 @@ def test_adopt_equal(home, catalog, capsys):
     assert (home / HA / "packages/panel.yaml").read_text().startswith("# Rendered by Domosenso from panel/1.0.0 (")
 
 
+def test_adopt_checks_a_retained_dev_source_before_saving(home, catalog, capsys):
+    import json
+    render_by_hand(home, catalog, "panel")
+    path = home / ".domosenso/dev-render.json"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps({"panel": {"version": "1.1.0", "commit": "abc-dirty", "released": "",
+        "files": {f"{HA}/domosenso/notices/panel.json": {"sha256": "0" * 64, "layer": "managed"}},
+        "resources": []}}))
+    code, out = run(home, "adopt", "panel@1.0.0", capsys=capsys)
+    assert code == 1 and "panel.json" in out
+    assert not (home / "domosenso.lock").exists()
+
+
 def test_adopt_unequal(home, catalog, capsys):
     render_by_hand(home, catalog, "panel")
     (home / HA / "shell/pick.py").write_text("print('changed')\n")

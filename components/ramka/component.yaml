@@ -9,7 +9,7 @@
 # from templates/, ramka-preview.<lang>.yaml (unless preview_dashboard is false) and, with ng,
 # ramka-ng.<lang>.yaml and ramka-start.<lang>.yaml. Upgrade notes for an existing home: UPGRADE.md.
 id: ramka
-version: 0.51.0
+version: 0.52.0
 summary: Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar
 description_key: meta.description
 photo: null
@@ -505,6 +505,7 @@ consumes:                       # with music_visual (0.4.0): audio-sensor's musi
   # the two weather cards read the same hub and strings; without them they are as before and
   # sensor.<prefix>_notice_demand stays none.
   - {component: notices, id: sensor.domosenso_notices}
+  - {component: notices, id: sensor.domosenso_notice_send}
   - {component: notices, id: script.domosenso_notice_respond}
 # Not a component's: the settings dashboard's About page reads sensor.domosenso_components, which the
 # `domosenso` command writes from the home's lock (SPEC-023); without it the page lists the Ramka alone.

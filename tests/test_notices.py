@@ -401,6 +401,15 @@ def test_notice_id():
     assert notice_id("weather.warning", {"type": "home"}) == "weather.warning"
 
 
+def test_a_hide_belongs_to_one_episode():
+    notice = good("condition")
+    r = receipt_for("hide", notice, at=notice["since"])
+    r.pop("since")
+    assert validate_receipt(r, notice)
+    assert not validate_receipt({**r, "since": notice["since"]}, notice)
+    assert validate_receipt({**r, "since": "2026-12-10T14:00:00Z"}, notice)
+
+
 def test_every_fixture_receipt_is_valid_for_its_notice():
     notices = {n["id"]: n for n in map(good, ["condition", "event", "reminder", "activity", "suggestion", "question"])}
     for response, receipt in json.loads((FIX / "receipts.json").read_text()).items():

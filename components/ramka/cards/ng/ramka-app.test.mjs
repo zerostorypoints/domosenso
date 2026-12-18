@@ -660,10 +660,12 @@ test("the pill and the rail dots come from the hub in hub mode", async () => {
   assert.equal($(app, ".sheet").dataset.sheet, "attn");
   assert.ok($(app, '.sheet [data-part="active"]'));
   assert.deepEqual(writes(hass), []);
-  // One active notice leads to its page.
+  // One routine notice opens the centre first.
   const one = await hubApp([ACTIVE[0], ...NOT_ACTIVE]);
   assert.equal($(one.app, ".attn .lbl").textContent, "Living room CO₂ 1240");
   click($(one.app, ".attn"));
+  assert.equal($(one.app, ".sheet").dataset.sheet, "attn");
+  click($(one.app, ".sheet .nl [data-go]"));
   assert.deepEqual(writes(one.hass), [["input_text.r_page", "air"]]);
 });
 
@@ -741,6 +743,8 @@ test("a weather notice with Climate available goes to Climate and opens the warn
   warningsStub();
   const { app, hass } = await hubApp([WIND_N]);
   click($(app, ".attn"));
+  assert.equal($(app, ".sheet").dataset.sheet, "attn");
+  click($(app, ".sheet .nl [data-open]"));
   assert.deepEqual(writes(hass), [["input_text.r_page", "climate"]]);
   assert.equal($(app, ".sheet").dataset.sheet, "warnings");
   app.remove();
@@ -757,6 +761,8 @@ test("a weather notice without the Climate page (no climate rooms) opens the war
   warningsStub();                                            // no climate page registered or available
   const { app, hass } = await hubApp([WIND_N]);
   click($(app, ".attn"));
+  assert.equal($(app, ".sheet").dataset.sheet, "attn");
+  click($(app, ".sheet .nl [data-open]"));
   assert.deepEqual(writes(hass), []);
   assert.equal($(app, ".sheet").dataset.sheet, "warnings");
   app.remove();

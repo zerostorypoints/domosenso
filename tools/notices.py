@@ -208,6 +208,7 @@ RESPONSE_CLASSES = {
     "not_useful": ("suggestion",),
     "wrong": ("suggestion",),
     "answer": ("question",),
+    "hide": ("condition",),
     "restore": ("condition", "reminder", "suggestion"),
 }
 
@@ -358,10 +359,12 @@ def validate_receipt(receipt: dict, notice: dict) -> list[str]:
     """Problems of a receipt against the schema and the notice it answers; empty when valid."""
     problems = _schema_problems("receipt", receipt)
     if not problems:
-        problems = _timestamp_problems(receipt, [("at", receipt["at"]), ("until", receipt.get("until"))])
+        problems = _timestamp_problems(receipt, [("at", receipt["at"]), ("until", receipt.get("until")), ("since", receipt.get("since"))])
     if problems:
         return problems
     response, cls = receipt["response"], notice["class"]
+    if "since" in receipt and receipt["since"] != notice.get("since"):
+        problems.append("receipt belongs to another episode")
     if receipt["id"] != notice["id"]:
         problems.append(f"id '{receipt['id']}' is not the notice's '{notice['id']}'")
     if (receipt.get("occurrence") or None) != (notice.get("occurrence") or None):
@@ -369,6 +372,8 @@ def validate_receipt(receipt: dict, notice: dict) -> list[str]:
     interrupting = notice["attention"] in ("interrupt", "alarm")
     if response == "presented":
         fits = interrupting
+    elif response == "hide":
+        fits = cls == "condition" and notice["attention"] in ("silent", "glance") and notice["severity"] != "critical"
     elif response == "mute":
         fits = True
     else:

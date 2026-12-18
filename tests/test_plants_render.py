@@ -93,7 +93,7 @@ def test_new_sensor_watch_excludes_known_sensors(demo):
         assert moisture(plant) in unplaced["attributes"]["sensors"]
     automation = next(a for a in package["automation"] if a["id"] == "plants_sensor_new")
     assert automation["triggers"][0]["entity_id"] == "sensor.plants_unplaced_in_soil"
-    assert "notify" in automation["actions"][-1]["action"] or any(
+    assert any(
         a.get("action") == inputs["notify"] for a in automation["actions"])
 
 
@@ -465,4 +465,23 @@ def test_the_water_reminder_is_unchanged(tmp_path):
     package, _ = render_plants(tmp_path, [HYDRO, SOIL, PALM])
     automation = next(a for a in package["automation"] if a["id"] == "plants_water_reminder")
     expected = yaml.safe_load((REPO / "tests/fixtures/plants-water-reminder-before.yaml").read_text(encoding="utf-8"))
-    assert automation == expected
+    original = [a for a in automation["actions"] if "event" not in a and "variables" not in a]
+    assert {**automation, "actions": original} == expected
+
+
+def test_channel_evidence_brackets_only_actual_sends(demo):
+    inputs, package = demo
+    channels = []
+    for automation in package["automation"]:
+        actions = automation["actions"]
+        for i, action in enumerate(actions):
+            if action.get("action") not in (inputs["notify"], "persistent_notification.create"):
+                continue
+            before, after = actions[i - 1], actions[i + 1]
+            assert before["event"] == after["event"] == "domosenso_notice_send"
+            data = before["event_data"]
+            assert set(data) == {"topic", "attempt", "count", "channel", "stage"}
+            assert data["stage"] == "attempt"
+            assert after["event_data"] == {**data, "stage": "returned"}
+            channels.append((data["topic"], data["channel"]))
+    assert channels == [("water", "mobile"), ("silent", "mobile"), ("new", "persistent"), ("new", "mobile")]
