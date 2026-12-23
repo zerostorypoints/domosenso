@@ -25,6 +25,7 @@ import io as _io
 import json
 import os
 import re
+import shutil
 import tarfile
 import time
 from dataclasses import asdict, dataclass, field
@@ -445,6 +446,8 @@ def _save_backup(home: HomeConfig, io: TargetIO, target: str, deploy_id: str, ba
     try:
         io.put({f"{_backup_dir(deploy_id)}/{name}": content for name, content in data.items()})
     except DomosensoError as e:
+        # Made above for this deploy alone; kept, it would read as a deploy that was never put back.
+        shutil.rmtree(local, ignore_errors=True)
         raise DomosensoError(f"cannot write the backup on the target: {e}; nothing was deployed") from e
 
 

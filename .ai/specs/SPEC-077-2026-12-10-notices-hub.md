@@ -133,7 +133,8 @@ should run. When every deploy this checkout made after the one the target's reco
 target's own `kinds.json` instead, and a target without one has no notices to check. An index in Home
 Assistant that differs from the one put back is reported as `index-differs`, with `restart Home
 Assistant` as the remedy. The next deploy ends this. A rollback made from another checkout, a restore
-that did not finish and a target that cannot be read leave the comparison with the rendered index.
+that did not finish and a target whose index cannot be read, or is gone although its record names it,
+leave the comparison with the rendered index.
 
 ## The rules of the hub
 

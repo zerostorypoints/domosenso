@@ -221,8 +221,8 @@ def _silent(entries: list[dict], current: dict, states: dict[str, dict], day_aft
 
 def restored_kinds(home: HomeConfig, target: Target) -> dict[str, dict] | None:
     """The kinds a target runs again after its newest deploy was put back, from its own `kinds.json`
-    ({} when it has none); None when no deploy was put back, and when the target cannot be read: then
-    the home's rendered index is what the target should run."""
+    ({} when it has none); None when no deploy was put back, and when the target's index cannot be
+    read or is lost: then the home's rendered index is what the target should run."""
     if not (home.root / LOCAL_DEPLOYS / target.name).is_dir():
         return None
     try:
@@ -236,7 +236,9 @@ def restored_kinds(home: HomeConfig, target: Target) -> dict[str, dict] | None:
         data = io.read(KINDS)
     except DomosensoError:
         return None
-    return {} if data is None else parse_kinds(data)
+    if data is None:  # lost, when the record says a deploy wrote it: not a target without notices
+        return None if record and KINDS in record["files"] else {}
+    return parse_kinds(data)
 
 
 def _notices(home: HomeConfig, states: dict[str, dict],

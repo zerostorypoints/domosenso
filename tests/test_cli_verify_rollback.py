@@ -173,3 +173,45 @@ def test_a_target_that_cannot_be_read_is_judged_as_before(tmp_path, verify, brok
         target.put({f"{notices_index.WWW}/kinds.json": broken.encode()})
     code, lines = verify(home, target, GONE)
     assert code == 1 and DIFFERS in lines
+
+
+def test_an_index_lost_on_the_target_still_fails(tmp_path, verify):
+    """The target's record names a `kinds.json` that is gone: not a target without notices."""
+    home, target = home_and_target(tmp_path)
+    render(home, "plants")
+    apply(home, target)
+    render(home, "weather")
+    apply(home, target)
+    rollback(home, target)
+    target.delete([notices_index.KINDS])
+    code, lines = verify(home, target, states())
+    assert code == 1 and DIFFERS in lines
+
+
+def test_a_later_deploy_that_wrote_nothing_changes_nothing(tmp_path, verify):
+    home, target = home_and_target(tmp_path)
+    render(home, "weather")
+    apply(home, target)
+    rollback(home, target)
+    target.fail_put_after = target.files_put  # the backup on the target, before any other write
+    with pytest.raises(DomosensoError, match="nothing was deployed"):
+        apply(home, target)
+    assert verify(home, target, GONE) == (0, ["ok notices (0)"])
+
+
+def test_a_later_deploy_left_half_done_still_fails(tmp_path, verify, monkeypatch):
+    """One deploy was put back, a later one was not: the target is not what it was before them."""
+    home, target = home_and_target(tmp_path)
+    render(home, "weather")
+    apply(home, target)
+    rollback(home, target)
+
+    def cut_off(*_):
+        raise DomosensoError("link dropped")
+    with monkeypatch.context() as m:
+        target.fail_put_after = target.files_put + len(deploy.BACKUP_FILES) + 1  # before the record
+        m.setattr(target, "delete", cut_off)  # and its restore fails too
+        with pytest.raises(DomosensoError, match="half deployed"):
+            apply(home, target)
+    code, lines = verify(home, target, GONE)
+    assert code == 1 and DIFFERS in lines
