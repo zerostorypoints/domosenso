@@ -15,6 +15,7 @@ SSH_HAOS = "ssh-haos"
 # Home Assistant OS names these itself, so a target there does not declare them (SPEC-098).
 HAOS_CONTAINER = "homeassistant"
 HAOS_CONFIG = "/config"  # inside the container; the host's own path is not used
+HAOS_DOCKER = "sudo -n docker"  # the SSH app logs in as an ordinary user with passwordless sudo
 
 
 @dataclass
@@ -75,7 +76,7 @@ class HomeConfig:
                 url=raw["url"],
                 token_file=root / Path(raw["token_file"]).expanduser(),
                 host=raw.get("host"),
-                docker=raw.get("docker", "docker"),
+                docker=HAOS_DOCKER if raw["kind"] == SSH_HAOS else raw.get("docker", "docker"),
             )
             for name, raw in data["targets"].items()
         }

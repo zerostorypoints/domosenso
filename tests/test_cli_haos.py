@@ -49,7 +49,7 @@ def on_haos(home_: Home, name="production"):
 def test_the_target_needs_no_container_config_or_docker(tmp_path):
     target = HomeConfig.load(write_home(tmp_path, production=HAOS)).targets["production"]
     assert (target.kind, target.host) == ("ssh-haos", "domosenso@ha.example")
-    assert (target.container, target.config, target.docker) == ("homeassistant", "/config", "docker")
+    assert (target.container, target.config, target.docker) == ("homeassistant", "/config", "sudo -n docker")
 
 
 @pytest.mark.parametrize("fields", [
@@ -86,6 +86,9 @@ def test_the_other_kinds_still_need_container_and_config(tmp_path, kind, missing
 
 
 def test_files_go_through_the_core_container_and_nothing_restarts_it(tmp_path, stubs):
+    sudo = tmp_path / "bin" / "sudo"  # the app's login is an ordinary user with passwordless sudo
+    sudo.write_text('#!/bin/sh\n[ "$1" = -n ] || exit 9\nshift\nexec "$@"\n')
+    sudo.chmod(0o755)
     io = open_target(HomeConfig.load(write_home(tmp_path / "repo", production=HAOS)).targets["production"])
     io.put({"packages/a.yaml": b"a: 1\n"})
     assert io.read("packages/a.yaml") == b"a: 1\n"
@@ -93,8 +96,8 @@ def test_files_go_through_the_core_container_and_nothing_restarts_it(tmp_path, s
     with pytest.raises(DomosensoError, match="Supervisor"):
         io.restart()
     sent = [shlex.split(argv[-1]) for _tool, argv, _mark in stubs.calls("ssh")]
-    assert sent[0] == ["docker", "exec", "-i", "homeassistant", "tar", "-x", "-C", "/config"]
-    assert all(words[:2] == ["docker", "exec"] and "homeassistant" in words for words in sent)
+    assert sent[0] == ["sudo", "-n", "docker", "exec", "-i", "homeassistant", "tar", "-x", "-C", "/config"]
+    assert all(words[:4] == ["sudo", "-n", "docker", "exec"] and "homeassistant" in words for words in sent)
 
 
 # --- check-target -----------------------------------------------------------------------------
@@ -121,7 +124,7 @@ def test_check_target_success(haos):
     assert (code, out.splitlines()) == (0, ["ok api", "ok haos 18.0", "ok ssh", "ok docker", "ok config", "ok"])
     assert haos.asked == [{"endpoint": "/info", "method": "get"}]
     assert haos.remote_commands() == [
-        "true", "docker ps", "docker exec homeassistant test -f /config/configuration.yaml"]
+        "true", "sudo -n docker ps", "sudo -n docker exec homeassistant test -f /config/configuration.yaml"]
 
 
 def refuse(message):

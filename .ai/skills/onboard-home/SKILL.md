@@ -115,7 +115,7 @@ Settings → System → Repairs → ⋮ → System information names the install
 3. **Section 6.** `init ... --target production --kind ssh-haos --host <user@host> --url <HA URL>
    --token-file <token file>`. `FAIL docker blocked by Protection mode`: step 1 again. Read
    `configuration.yaml` with
-   `ssh <host> docker exec homeassistant cat /config/configuration.yaml`.
+   `ssh <host> sudo -n docker exec homeassistant cat /config/configuration.yaml`.
    In the home's `AGENTS.md` replace two bullets of the template. "Home Assistant runs as a
    Container ...": "Home Assistant OS. Its apps and settings are the owner's; a component's compose
    services do not run here." The production bullet: "Production: `<production host>`, an `ssh-haos`

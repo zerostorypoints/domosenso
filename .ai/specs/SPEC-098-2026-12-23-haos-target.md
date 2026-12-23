@@ -38,7 +38,7 @@ Read from a running HAOS 18 over the websocket:
 Read upstream on 2026-12-23:
 
 - The app *Advanced SSH & Web Terminal* (`a0d7b954_ssh`, hassio-addons/app-ssh) takes public keys,
-  logs in as root whatever the user name, and declares `docker_api: true`. Docker works only with
+  says it logs in as root whatever the user name (it does not: Amendment 1), and declares `docker_api: true`. Docker works only with
   the app's *Protection mode* off. With it on, its `docker` wrapper prints
   `PROTECTION MODE ENABLED!` and fails.
 - The official app *Terminal & SSH* (`core_ssh`) does not declare `docker_api`.
@@ -87,7 +87,7 @@ Fields of an `ssh-haos` target:
 | `token_file` | string, required; an administrator's token | none | `~/.config/domosenso/demo-home.token` |
 
 `container`, `config` and `docker` are refused for this kind: on HAOS they are always
-`homeassistant`, `/config` in the container, and `docker`. An SSH port other than 22 goes into
+`homeassistant`, `/config` in the container, and `sudo -n docker` (Amendment 1). An SSH port other than 22 goes into
 `~/.ssh/config`, as for `ssh-docker`.
 
 `init` gains `--kind ssh-haos`. Without `--kind` it chooses as today.
@@ -200,3 +200,19 @@ Answered by the maintainer on 2026-12-23:
 
 4. Is Protection mode off, limited as described under Decision, acceptable for a home? The
    alternative is weaker checks. Yes.
+
+## Amendment 1 (2026-12-23): what a running HAOS showed
+
+Read-only, on Home Assistant OS 18 with *Advanced SSH & Web Terminal* 24.2.1. No deploy was made.
+
+- **The login is not root.** The app's documentation says it is. In fact it creates the configured
+  user (uid 1000) in the group `wheel`, with passwordless `sudo`, and the Docker socket refuses that
+  user. The fixed Docker command of `ssh-haos` is therefore `sudo -n docker`. It gives nobody more
+  than Decision already states: whoever holds the key controls the machine.
+- Question 1 is settled: `s6-svstat` answers in the Core container at the same service path.
+- Question 2 is settled: `/usr/local/bin` comes first in the login's `PATH`, so the app's wrapper is
+  found first. Both forms of the Protection mode failure stay recognised. Neither was provoked.
+- Question 3 is settled: arguments with spaces, quotes and `$` arrive unchanged through `zsh`.
+
+`check-target` and `snapshot` pass there. The field test still lacks `--apply`, `verify` and
+`rollback`.
