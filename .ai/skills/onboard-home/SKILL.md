@@ -43,9 +43,9 @@ One short question at a time, with a default where there is one.
 
 1. **Home Assistant host.** Home Assistant Container on a Docker host reached over SSH: a Synology
    NAS is tested; a mini PC or any Linux box with Docker takes the same path and is untested (their
-   home would test it — say so). HAOS, Home Assistant Core and Supervised are not supported: no
-   component's deploy is tried there (`backup` excludes HAOS). Say so and stop if that is what they
-   run.
+   home would test it — say so). Home Assistant OS has a deploy target that no home has tested yet
+   (SPEC-098): say so, and follow section 1.2 when they want to go on. Home Assistant Core and
+   Supervised are not supported: say so and stop if that is what they run.
 2. **Does Home Assistant run already?** If not, install it on their Docker host (section 1.1),
    then go on.
 3. **SSH login** `user@host`, key-based (the command runs ssh with `BatchMode=yes`: a password
@@ -99,6 +99,35 @@ config (Synology: under `/volume1/docker/`). Then:
    right — and integrations (step 3), where Home Assistant's discoveries now show up.
 
 The container is named `homeassistant`: that is the target's `container` in step 6.
+
+## 1.2 Home Assistant OS (only when they run it)
+
+Settings → System → Repairs → ⋮ → System information names the install type. What changes:
+
+1. **Access.** Explain the app *Advanced SSH & Web Terminal* and its cost, as
+   `<catalog>/docs/getting-started.md` ("Home Assistant OS") says them: Protection mode off means that
+   whoever holds the SSH key controls the machine while the app runs. **They** decide, install it and
+   change its settings; you never do. Key-only login, no port forwarding, *Start on boot* and
+   *Watchdog* off. They start it before `check-target`, `snapshot` or `--plan`, stop it only after
+   `verify` has passed, and start it again for a `rollback`. They connect once by hand to accept the host key.
+2. **Interview.** Ask for the SSH login, the URL and the token file. There is no docker command,
+   container name or config path.
+3. **Section 6.** `init ... --target production --kind ssh-haos --host <user@host> --url <HA URL>
+   --token-file <token file>`. `FAIL docker blocked by Protection mode`: step 1 again. Read
+   `configuration.yaml` with
+   `ssh <host> docker exec homeassistant cat /config/configuration.yaml`.
+   In the home's `AGENTS.md` replace two bullets of the template. "Home Assistant runs as a
+   Container ...": "Home Assistant OS. Its apps and settings are the owner's; a component's compose
+   services do not run here." The production bullet: "Production: `<production host>`, an `ssh-haos`
+   target, Home Assistant at `<production URL>`. Reached through the app Advanced SSH & Web Terminal
+   with Protection mode off: the owner starts it before `check-target`, `snapshot` or `--plan`, and
+   stops it after `verify`." `<container>` and `<config path on the host>` do not apply.
+4. **Section 7 is replaced.** `backup` is refused on Home Assistant OS. **They** turn on automatic
+   backups with a copy off the machine (Settings → System → Backups). A fresh full backup exists
+   before the first `--apply`: check it, do not assume it. The first component is one that lists
+   `haos` under `host.installs` and serves what they want.
+5. **Section 8** is the same. Their home is the first test of this target: say so before they type
+   yes, and after the first deploy run `verify`, `rollback` and `verify` again if they agree.
 
 ## 2. Scan their hardware
 
@@ -451,6 +480,7 @@ and `sensor.newest_backup_age` below 24 show the first nightly backup ran.
   missing evidence with a count or claim every component/device has been field-tested.
 - No staging for a new home yet (an installable staging Home Assistant with scene simulation is
   planned): changes go to production after `--plan`, with `snapshot`, `verify` and `rollback`.
+- The Home Assistant OS target (section 1.2) is implemented and not yet tested in a home.
 - Installing Home Assistant (section 1.1) is tried on a local container, not yet on a Synology or a
   mini PC. `remote-access` is tested in no home as packaged (the maintainer's tunnel was set up by
   hand); `domosenso http` is tried on a local Home Assistant.

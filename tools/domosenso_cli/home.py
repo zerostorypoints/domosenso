@@ -11,12 +11,16 @@ from domosenso_cli.schema import load_validated
 
 HOME_FILE = "domosenso.yaml"
 DEFAULT_LANGS = ["en", "de", "pl"]
+SSH_HAOS = "ssh-haos"
+# Home Assistant OS names these itself, so a target there does not declare them (SPEC-098).
+HAOS_CONTAINER = "homeassistant"
+HAOS_CONFIG = "/config"  # inside the container; the host's own path is not used
 
 
 @dataclass
 class Target:
     name: str
-    kind: Literal["local-docker", "ssh-docker"]
+    kind: Literal["local-docker", "ssh-docker", "ssh-haos"]
     container: str
     # Where the target's Home Assistant config lives: a Path resolved against the home root for
     # local-docker (a file the tool reads and writes here); for ssh-docker a str, a path on the
@@ -66,7 +70,7 @@ class HomeConfig:
             name: Target(
                 name=name,
                 kind=raw["kind"],
-                container=raw["container"],
+                container=HAOS_CONTAINER if raw["kind"] == SSH_HAOS else raw["container"],
                 config=_target_config(root, raw),
                 url=raw["url"],
                 token_file=root / Path(raw["token_file"]).expanduser(),
@@ -103,6 +107,8 @@ class HomeConfig:
 
 
 def _target_config(root: Path, raw: dict) -> str | Path:
+    if raw["kind"] == SSH_HAOS:
+        return HAOS_CONFIG
     if raw["kind"] == "local-docker":
         return Path(os.path.normpath(root / raw["config"]))
     return raw["config"]
