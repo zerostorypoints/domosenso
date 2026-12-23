@@ -11,6 +11,8 @@ name; each kiosk profile has the language of the dashboards `configuration.yaml`
 `domosenso/silent.yaml` passes (`triggered_within` and `entity_fresh` only with `--day-after`); with
 the home's index of notice kinds (SPEC-077), every producer it names exists and lists notices whose kind
 and class the index has, and `sensor.domosenso_notice_kinds` carries the rendered kinds and revisions.
+After a rollback the index is the one put back on the target, not the home's, which still has what
+was taken back.
 Read-only, like `snapshot`.
 
 SPEC-055: nothing is read before Home Assistant reports `state: RUNNING` (`wait running <seconds>`
@@ -33,11 +35,11 @@ from pathlib import Path
 
 from domosenso_cli.cmd_home import _named_dashboard_files
 from domosenso_cli.compare import EQUIVALENCE_FILE, Diff, report
-from domosenso_cli.deploy import DEPLOY_ID, read_record, wait_for_api
+from domosenso_cli.deploy import DEPLOY_ID, LOCAL_DEPLOYS, put_back, read_record, wait_for_api
 from domosenso_cli.errors import DomosensoError
 from domosenso_cli.ha_api import HA
 from domosenso_cli.home import HomeConfig, Target
-from domosenso_cli.notices_index import WWW, producer, rendered_kinds
+from domosenso_cli.notices_index import KINDS, parse_kinds, producer, rendered_kinds
 from domosenso_cli.report import Reporter
 from domosenso_cli.schema import load_validated
 from domosenso_cli.snapshot import _state_class, build, load, pick_target, read_raw, target_profiles
@@ -217,18 +219,41 @@ def _silent(entries: list[dict], current: dict, states: dict[str, dict], day_aft
     return out
 
 
-def _notices(home: HomeConfig, states: dict[str, dict]) -> tuple[list[Diff], int]:
+def restored_kinds(home: HomeConfig, target: Target) -> dict[str, dict] | None:
+    """The kinds a target runs again after its newest deploy was put back, from its own `kinds.json`
+    ({} when it has none); None when no deploy was put back, and when the target cannot be read: then
+    the home's rendered index is what the target should run."""
+    if not (home.root / LOCAL_DEPLOYS / target.name).is_dir():
+        return None
+    try:
+        io = open_target(target)
+        record = read_record(io)
+        last = record.get("deploy_id") if record else None
+        if record and not (isinstance(last, str) and DEPLOY_ID.match(last)):
+            return None
+        if not put_back(home, target.name, last):
+            return None
+        data = io.read(KINDS)
+    except DomosensoError:
+        return None
+    return {} if data is None else parse_kinds(data)
+
+
+def _notices(home: HomeConfig, states: dict[str, dict],
+             restored: dict[str, dict] | None = None) -> tuple[list[Diff], int]:
     """SPEC-077: the running producers and index against the home's rendered index of kinds, and how many
     producers were checked. A home without an index has nothing to compare; one whose `kinds.json` is
-    there but does not read as an index is reported."""
-    index = rendered_kinds(home)
+    there but does not read as an index is reported. `restored` stands in for the home's index after a
+    rollback (`restored_kinds`): the home's still has the component that was taken back."""
+    running = ((states.get("sensor.domosenso_notice_kinds") or {}).get("attributes") or {}).get("kinds")
+    index = rendered_kinds(home) if restored is None else restored
     if index is None:
-        path = home.config_dir / WWW / "kinds.json"
+        path = home.config_dir / KINDS
         if path.exists():
             rel = path.relative_to(home.root).as_posix() if path.is_relative_to(home.root) else str(path)
             return [Diff("notices", rel, "index-unreadable", "index unreadable: run domosenso render")], 0
         return [], 0
-    if not index:
+    if not index and not (restored is not None and running):  # running: the rollback's restart did not happen
         return [], 0
     out = []
     producers = sorted({producer(k["component"]) for k in index.values()
@@ -256,12 +281,13 @@ def _notices(home: HomeConfig, states: dict[str, dict]) -> tuple[list[Diff], int
             elif notice.get("class") != index[kind].get("class"):
                 out.append(Diff("notices", eid, "class-differs",
                                 f"{name}: class {notice.get('class')}, index says {index[kind].get('class')}"))
-    running = ((states.get("sensor.domosenso_notice_kinds") or {}).get("attributes") or {}).get("kinds")
     rendered = {kid: k.get("revision") if isinstance(k, dict) else None for kid, k in index.items()}
     if not isinstance(running, dict) or {kid: k.get("revision") if isinstance(k, dict) else None
                                          for kid, k in running.items()} != rendered:
         out.append(Diff("notices", "sensor.domosenso_notice_kinds", "index-differs",
-                        "index in Home Assistant differs from the rendered one: deploy"))
+                        "index in Home Assistant differs from the rendered one: deploy" if restored is None else
+                        "index in Home Assistant differs from the one put back on the target: "
+                        "restart Home Assistant"))
     return out, len(producers)
 
 
@@ -277,6 +303,7 @@ def _may_be_unknown(home: HomeConfig) -> set[str]:
 async def check(
     ha: HA, baseline: dict, home: HomeConfig, day_after: bool,
     kiosk_profiles: dict[str, dict] | None = None, now: datetime | None = None,
+    restored: dict[str, dict] | None = None,
 ) -> tuple[list[Diff], dict[str, int]]:
     """The failures and, per part, how many things were checked."""
     now = now or datetime.now(timezone.utc)
@@ -285,7 +312,7 @@ async def check(
     raw = await read_raw(ha)
     current = build(raw, kiosk_profiles)
     states = {s["entity_id"]: s for s in raw["states"]}
-    notices, notices_checked = _notices(home, states)
+    notices, notices_checked = _notices(home, states, restored)
     diffs = [
         *_runnables("automations", baseline["automations"], current["automations"]),
         *_runnables("scripts", baseline["scripts"], current["scripts"], compare_state=False),
@@ -380,7 +407,8 @@ async def _run(home: HomeConfig, target: Target, baseline: dict, day_after: bool
         waits.running_s = await wait_for_api(ha, clock=_clock, sleep=_sleep)
         if waits.running_s:
             rep.line("wait", "running", f"{waits.running_s:.0f}")
-        diffs, sizes = await check(ha, baseline, home, day_after, await target_profiles(home, target, ha))
+        diffs, sizes = await check(ha, baseline, home, day_after, await target_profiles(home, target, ha),
+                                   restored=restored_kinds(home, target))
         diffs = await settle(ha, baseline, home, diffs, window, waits, wait)
     if waits.settled:
         rep.line("settled", str(len(waits.settled)), "after", f"{waits.settled_s:.0f}")

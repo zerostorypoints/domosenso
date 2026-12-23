@@ -487,18 +487,30 @@ def _is_restored(home: HomeConfig, target: str, deploy_id: str) -> bool:
     return (_local_dir(home, target, deploy_id) / RESTORED).is_file()
 
 
+def _local_deploys_after(home: HomeConfig, target: str, last: str | None) -> list[str]:
+    """The ids of the deploys this home keeps a copy of that began after `last` (all without one), newest first."""
+    base = home.root / LOCAL_DEPLOYS / target
+    names = sorted((d.name for d in base.iterdir() if DEPLOY_ID.match(d.name)), reverse=True) if base.is_dir() else []
+    return [name for name in names if last is None or name > last]
+
+
+def put_back(home: HomeConfig, target: str, last: str | None) -> bool:
+    """Whether the target runs what it had before this home's newest deploy: every deploy after
+    `last`, the one its record names, was put back (by `rollback`, or by the deploy itself when it
+    failed). A restore that did not finish is not marked, and a rollback made from another checkout
+    is not known here: both give False."""
+    names = _local_deploys_after(home, target, last)
+    return bool(names) and all(_is_restored(home, target, name) for name in names)
+
+
 def _incomplete(home: HomeConfig, target: str, last: str | None) -> str | None:
     """The newest local deploy after `last` that started from it and was never put back: its copy was
     cut off and its own restore failed, so the target's record still names `last`."""
-    base = home.root / LOCAL_DEPLOYS / target
-    names = sorted((d.name for d in base.iterdir() if DEPLOY_ID.match(d.name)), reverse=True) if base.is_dir() else []
-    for name in names:
-        if last is not None and name <= last:
-            break
+    for name in _local_deploys_after(home, target, last):
         if _is_restored(home, target, name):
             continue
         try:
-            plan = json.loads((base / name / "plan.json").read_text())
+            plan = json.loads((_local_dir(home, target, name) / "plan.json").read_text())
         except (OSError, ValueError):
             continue
         if "previous_deploy_id" in plan and plan["previous_deploy_id"] == last:
