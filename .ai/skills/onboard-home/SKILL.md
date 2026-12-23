@@ -43,8 +43,8 @@ One short question at a time, with a default where there is one.
 
 1. **Home Assistant host.** Home Assistant Container on a Docker host reached over SSH: a Synology
    NAS is tested; a mini PC or any Linux box with Docker takes the same path and is untested (their
-   home would test it — say so). Home Assistant OS has a deploy target that no home has tested yet
-   (SPEC-098): say so, and follow section 1.2 when they want to go on. Home Assistant Core and
+   home would test it — say so). Home Assistant OS has a deploy target tested in one home with one
+   component (SPEC-098): say so, and follow section 1.2 when they want to go on. Home Assistant Core and
    Supervised are not supported: say so and stop if that is what they run.
 2. **Does Home Assistant run already?** If not, install it on their Docker host (section 1.1),
    then go on.
@@ -480,7 +480,7 @@ and `sensor.newest_backup_age` below 24 show the first nightly backup ran.
   missing evidence with a count or claim every component/device has been field-tested.
 - No staging for a new home yet (an installable staging Home Assistant with scene simulation is
   planned): changes go to production after `--plan`, with `snapshot`, `verify` and `rollback`.
-- The Home Assistant OS target (section 1.2) is implemented and not yet tested in a home.
+- The Home Assistant OS target (section 1.2) is tested in one home, with `weather` only.
 - Installing Home Assistant (section 1.1) is tried on a local container, not yet on a Synology or a
   mini PC. `remote-access` is tested in no home as packaged (the maintainer's tunnel was set up by
   hand); `domosenso http` is tried on a local Home Assistant.

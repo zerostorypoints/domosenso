@@ -216,3 +216,29 @@ Read-only, on Home Assistant OS 18 with *Advanced SSH & Web Terminal* 24.2.1. No
 
 `check-target` and `snapshot` pass there. The field test still lacks `--apply`, `verify` and
 `rollback`.
+
+## Amendment 2 (2026-12-24): the field test
+
+On the same system (Home Assistant OS 18.4, Core 2026.12.3), with the owner's go-ahead and a fresh
+full backup, the component `weather` 0.5.0:
+
+| step | result |
+|---|---|
+| `deploy --plan`, `--apply` | 11 files copied, `check_config` 0 errors, restarted, under a minute |
+| `verify` | `verified` |
+| `rollback` | 1 file restored, 11 removed, restarted through Home Assistant's action, about half a minute |
+| `verify` against the snapshot from before | entities, log and the rest `ok`; **`FAIL` on notices**, below |
+| `--apply` again, same plan hash | `verified` |
+
+After the rollback `configuration.yaml` was byte-identical to the original and every added file was gone.
+
+- **`verify` after a rollback fails on notices, on every kind of target.** It checks the running
+  notice kinds against the index the repository renders, not against the baseline (SPEC-077), and
+  the repository still has the component. The rollback was right and the message (`deploy`)
+  misleads. Not changed here: `verify` is its own surface.
+- A rolled-back component's entities stay in the entity registry as `unavailable`, as after any
+  removed package. The second deploy took them up again under the same ids.
+
+Not tried: a failing `check_config` with its automatic restore, a restart that never comes back,
+Protection mode on, any other component. The docs therefore say "tested in one home with one
+component".

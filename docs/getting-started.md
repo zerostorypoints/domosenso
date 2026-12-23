@@ -24,7 +24,7 @@ The rest of this page is what the skill does, step by step, for reference.
 - The supported onboarding path is **Home Assistant Container** on a Docker host reached over
   key-based SSH. Home Assistant 2026.9.2 is the checked baseline. The existing-installation path
   has been used on a Synology NAS; other hosts need validation. Home Assistant OS
-  has a deploy target that is implemented and not yet tested in a home: [below](#home-assistant-os).
+  has a deploy target of its own, tested in one home with one component: [below](#home-assistant-os).
 - Ramka's published `ramka/0.2.0` release supports optional climate, air, plants and photo pages.
   Its one tested layout covers 1024–1280 × 720–800 CSS px in landscape. The manifest contains
   `media_player_contract`; the documented audio integration was tested with Hegel H400 through
@@ -53,7 +53,9 @@ The rest of this page is what the skill does, step by step, for reference.
 
 ## Home Assistant OS
 
-Implemented, not yet tested in a home (SPEC-098). Supervised installs are not supported.
+Tested in one home on 2026-12-24 (SPEC-098): Home Assistant OS 18.4 on a generic x86-64 machine, Home
+Assistant 2026.12.3, *Advanced SSH & Web Terminal* 24.2.1; the component `weather` deployed, rolled
+back and deployed again. Other components are not tried there. Supervised installs are not supported.
 
 `domosenso` reaches Home Assistant OS through the app *Advanced SSH & Web Terminal* (Home Assistant
 Community Apps), which you install and configure yourself:
@@ -82,6 +84,11 @@ targets:
 `domosenso check-target production` tests it without writing. The component `backup` is for Container
 only: turn on Home Assistant's automatic backups instead (Settings → System → Backups), with a copy
 off the machine.
+
+After a `rollback` that takes out a component with notices, `verify` ends in `FAIL` on its notices
+lines (`producer-unavailable`, `index-differs`): it compares Home Assistant with what the repository
+renders, which still has the component. Read the other lines; they compare with the baseline. This is
+the same on every kind of target.
 
 ## What runs where
 
