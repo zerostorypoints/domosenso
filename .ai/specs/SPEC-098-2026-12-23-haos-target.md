@@ -38,7 +38,7 @@ Read from a running HAOS 18 over the websocket:
 Read upstream on 2026-12-23:
 
 - The app *Advanced SSH & Web Terminal* (`a0d7b954_ssh`, hassio-addons/app-ssh) takes public keys,
-  says it logs in as root whatever the user name (it does not: Amendment 1), and declares `docker_api: true`. Docker works only with
+  says it logs in as root whatever the user name (only an interactive login does: Amendment 1), and declares `docker_api: true`. Docker works only with
   the app's *Protection mode* off. With it on, its `docker` wrapper prints
   `PROTECTION MODE ENABLED!` and fails.
 - The official app *Terminal & SSH* (`core_ssh`) does not declare `docker_api`.
@@ -205,13 +205,13 @@ Answered by the maintainer on 2026-12-23:
 
 Read-only, on Home Assistant OS 18 with *Advanced SSH & Web Terminal* 24.2.1. No deploy was made.
 
-- **The login is not root.** The app's documentation says it is. In fact it creates the configured
-  user (uid 1000) in the group `wheel`, with passwordless `sudo`, and the Docker socket refuses that
-  user. The fixed Docker command of `ssh-haos` is therefore `sudo -n docker`. It gives nobody more
+- **A command sent over SSH is not root.** The app's documentation says the login is root. That holds
+  for an interactive login only, whose `.zprofile` runs `sudo -i`. `ssh <host> <command>` stays the
+  configured user (uid 1000, group `wheel`, passwordless `sudo`), and the Docker socket refuses it. The fixed Docker command of `ssh-haos` is therefore `sudo -n docker`. It gives nobody more
   than Decision already states: whoever holds the key controls the machine.
 - Question 1 is settled: `s6-svstat` answers in the Core container at the same service path.
-- Question 2 is settled: `/usr/local/bin` comes first in the login's `PATH`, so the app's wrapper is
-  found first. Both forms of the Protection mode failure stay recognised. Neither was provoked.
+- Question 2 is settled: `sudo` resolves `docker` through its own `secure_path`, to
+  `/usr/local/bin/docker`, where the app's wrapper is. Both forms of the Protection mode failure stay recognised. Neither was provoked.
 - Question 3 is settled: arguments with spaces, quotes and `$` arrive unchanged through `zsh`.
 
 `check-target` and `snapshot` pass there. The field test still lacks `--apply`, `verify` and
@@ -232,9 +232,10 @@ full backup, the component `weather` 0.5.0:
 
 After the rollback `configuration.yaml` was byte-identical to the original and every added file was gone.
 
-- **`verify` after a rollback fails on notices, on every kind of target.** It checks the running
-  notice kinds against the index the repository renders, not against the baseline (SPEC-077), and
-  the repository still has the component. The rollback was right and the message (`deploy`)
+- **`verify` fails on notices after a rollback that changes which notice kinds are installed.** It
+  checks the running kinds against the index the repository renders, not against the baseline
+  (SPEC-077), and the repository still has the newer state. Observed here; the code does not look at
+  the target kind, so the same is inferred for the others. The rollback was right and the message (`deploy`)
   misleads. Not changed here: `verify` is its own surface.
 - A rolled-back component's entities stay in the entity registry as `unavailable`, as after any
   removed package. The second deploy took them up again under the same ids.
@@ -242,3 +243,7 @@ After the rollback `configuration.yaml` was byte-identical to the original and e
 Not tried: a failing `check_config` with its automatic restore, a restart that never comes back,
 Protection mode on, any other component. The docs therefore say "tested in one home with one
 component".
+
+**Website: deferred.** The website still says Home Assistant OS is not supported
+(`website/src/app/get-started/page.tsx`, `website/src/lib/install.ts`, asserted by
+`website/e2e/framework.spec.ts`). A separate pull request changes it after this one merges.

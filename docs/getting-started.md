@@ -85,10 +85,11 @@ targets:
 only: turn on Home Assistant's automatic backups instead (Settings → System → Backups), with a copy
 off the machine.
 
-After a `rollback` that takes out a component with notices, `verify` ends in `FAIL` on its notices
-lines (`producer-unavailable`, `index-differs`): it compares Home Assistant with what the repository
-renders, which still has the component. Read the other lines; they compare with the baseline. This is
-the same on every kind of target.
+After a `rollback` that changes which notice kinds are installed (it takes out a component with
+notices, or an update that changed them), `verify` ends in `FAIL` on its notices lines
+(`producer-unavailable`, `index-differs`): it compares Home Assistant with what the repository
+renders, which is still the newer state. Do not deploy because of it. The automations, scripts and
+entities lines compare with the baseline. The check is the same on every kind of target.
 
 ## What runs where
 

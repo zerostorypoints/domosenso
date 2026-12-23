@@ -156,10 +156,12 @@ def test_check_target_names_protection_mode(haos, out, err):
         1, ["ok api", "ok haos 18.0", "ok ssh", "FAIL docker blocked by Protection mode"])
 
 
-def test_check_target_never_advises_sudo(haos):
-    code, out = haos.run(["docker ps", 127, "", "zsh: command not found: docker\n"])
+@pytest.mark.parametrize("status,error", [(127, "zsh: command not found: docker"),
+                                          (1, "sudo: a password is required")])
+def test_check_target_never_advises_sudo(haos, status, error):
+    code, out = haos.run(["docker ps", status, "", error + "\n"])
     assert code == 1 and "sudoers" not in out and "docker:" not in out
-    assert out.splitlines()[-1].startswith("FAIL docker ps exited 127: ")
+    assert out.splitlines()[-1].startswith(f"FAIL docker ps exited {status}: ")
 
 
 def test_check_target_config_is_tested_in_the_container(haos):

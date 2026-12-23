@@ -126,8 +126,11 @@ Settings → System → Repairs → ⋮ → System information names the install
    backups with a copy off the machine (Settings → System → Backups). A fresh full backup exists
    before the first `--apply`: check it, do not assume it. The first component is one that lists
    `haos` under `host.installs` and serves what they want.
-5. **Section 8** is the same. Their home is the first test of this target: say so before they type
-   yes, and after the first deploy run `verify`, `rollback` and `verify` again if they agree.
+5. **Section 8** is the same. The target is tested in one home, with `weather` only: say so before
+   they type yes, and after the first deploy run `verify`, `rollback` and `verify` again if they
+   agree. When the component has notices, that last `verify` ends in `FAIL` with
+   `producer-unavailable` and `index-differs` although the rollback is right: do not follow its
+   "deploy" hint (`docs/getting-started.md`, section "Home Assistant OS").
 
 ## 2. Scan their hardware
 
