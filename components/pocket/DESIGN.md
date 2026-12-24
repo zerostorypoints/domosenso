@@ -230,7 +230,7 @@ feed; Pocket does not translate them.
   turns the screen's rotation off: a person's choice wins over the clock), then rows with switches
   (the screen, Rotation) and "Screen settings ›", a sheet of the screen's helpers as drop-down rows and
   switches. With the screen's Sound map view (SPEC-067 Amendment 2) a chip "Sound map" among the
-  others; with its Genres view (genre lookup on) a chip "Genres" after Listening; with its Rhythm view (the live feed set, SPEC-085) a chip "Rhythm" after Sound; with its Boomy notes view (SPEC-088, `boomy_sensor` set) a chip "Boomy notes" after Rhythm; with its Mood and Evening views (SPEC-086) a chip "Mood" after Rhythm and a chip "Evening" after Listening, listed under the same rule as Rhythm and Genres (the screen's `views` list; each also a switch in Screen settings). While the screen is set to the Sound map, its own rows sit right under the view chips: Map
+  others; with its Genres view (genre lookup on) a chip "Genres" after Listening; with its Rhythm view (the live feed set, SPEC-085) a chip "Rhythm" after Sound; with its Boomy notes view (SPEC-088, `boomy_sensor` set) a chip "Boomy notes" after Rhythm; with its Room curve view (SPEC-090, `room_curve_sensor` set) a chip "Room curve" right after Boomy notes; with its Mood and Evening views (SPEC-086) a chip "Mood" after Rhythm and a chip "Evening" after Listening, listed under the same rule as Rhythm and Genres (the screen's `views` list; each also a switch in Screen settings). While the screen is set to the Sound map, its own rows sit right under the view chips: Map
   as chips (Room effect, Sound level, Loudness, Bass, Band, Tone, Live, Room modes: the helper's
   options), Octave as chips (only while the map is Band), Look as chips (Relief, Water light, Wind:
   the Modes map's `<prefix>_sound_modes_look`, only while the map is Room modes, SPEC-087) and a Live
@@ -238,6 +238,13 @@ feed; Pocket does not translate them.
   four as a group under the views' switches, for when another view shows. Below
   them, "Left out of the map": one switch per audio board (audio-sensor's "… left out of sound maps"),
   by the board's name, for a board that misleads the map; shown with the Sound map's group.
+  While the screen is set to Room curve (SPEC-091), its before-and-after buttons sit under the view
+  chips with their help line ("Mark, then change the room. Do not move the reference board."): "Mark
+  before" presses at once, "End comparison" drops the before curves and so confirms in place
+  (`lib/confirm.js`); they are presses, not choices, so they are styled as chips but are not `.chip`.
+  The view chips have no sheet of their own, so Screen settings carries the same two buttons under
+  "Room curve: before and after", whatever the view. Both only when media-screen's listening sensor
+  names the buttons (`room_curve_mark`, `room_curve_clear`) and they exist.
   Under the view chips, whatever the view, "Light or dark" as chips (Dark, Light, By daylight: the
   screen's `<prefix>_scheme`), and the same as the first drop-down row of Screen settings.
   Each only when its helper exists.

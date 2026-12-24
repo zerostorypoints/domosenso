@@ -104,7 +104,7 @@ import { BALLISTICS, riseOf, ease, dotRadius as liveDotRadius, noteCentroid, not
 import { calibrate, calibratedCoverage, calibratedLevelGrid, residualAt } from "./lib/wifi-fit.js";
 import { createModesLoader } from "./lib/modes-cache.js";
 import { applyDecays } from "./lib/modes.js";
-import { ModeDrive, fitBass, parseBass, parseDecay, parseReverbBands, roomThirds, thirdOf, mostActive, tickActivity, placeGroups } from "./lib/modes-drive.js";
+import { ModeDrive, fitBass, parseBass, parseDecay, parseReverbBands, roomThirds, thirdOf, mostActive, tickActivity, placeGroups, transferDb } from "./lib/modes-drive.js";
 import { PALETTES, pickLook, fieldRaster, paintRelief, windState, windStep, paintWind, paintWater, resetWater } from "./lib/modes-looks.js";
 import { Waves, imageSources, SLOW, NEAREST_IMAGES, RING_LIFT, loudness } from "./lib/modes-wave.js";
 import { beatPulse } from "./lib/modes-beat.js";
@@ -167,6 +167,15 @@ function macOf(hass, entityId) {
   const device = hass?.devices?.[hass?.entities?.[entityId]?.device_id];
   const entry = (device?.connections ?? []).find((c) => Array.isArray(c) && c[0] === "mac" && c[1]);
   return entry ? String(entry[1]).toLowerCase() : null;
+}
+// macOf in reverse: the device whose `connections` name this MAC (any case), or null.
+function deviceOfMac(hass, mac) {
+  const want = String(mac ?? "").toLowerCase();
+  if (!want) return null;
+  for (const [id, device] of Object.entries(hass?.devices ?? {})) {
+    if ((device?.connections ?? []).some((c) => Array.isArray(c) && c[0] === "mac" && String(c[1]).toLowerCase() === want)) return id;
+  }
+  return null;
 }
 
 const LIVE_FPS = 30;              // the Live map paints at most this often
@@ -3108,6 +3117,79 @@ ${STYLE}
   // Resolves once every load started so far has settled (tests; a host waiting for the first frame).
   _modesSettled() {
     return Promise.all([...(this._modes?.values() ?? [])].map((st) => st.promise));
+  }
+
+  // SPEC-090: the room-modes model for a host that shows the room curve measured between two boards
+  // (the media screen's Room curve view). Additive: nothing here draws, and the painted modes map is
+  // not touched; a space the map has already solved is reused, any other is solved once (in the
+  // worker, cached as the map's are) and kept while the card lives.
+
+  /**
+   * The model's curve of board `boardMac` against board `refMac` (lower or upper case MACs): per note
+   * in `notesHz` the predicted |p_board / p_ref| in dB, from the speakers through the modes. Null while
+   * unknown: no plan yet, a board not placed, the two in different spaces, or the space still solving
+   * (ask again later: the first call starts the solve).
+   * @returns {number[] | null}
+   */
+  modelTransfer(refMac, boardMac, notesHz) {
+    try {
+      const h = this._hass;
+      if (!h || !this._floor || !Array.isArray(notesHz)) return null;
+      const ref = deviceOfMac(h, refMac), board = deviceOfMac(h, boardMac);
+      if (!ref || !board || ref === board) return null;
+      const opts = this._modesOptions();
+      for (const space of this._transferSpaces()) {
+        const keys = new Set(space.boards.map((b) => b.key));
+        if (!keys.has(ref) || !keys.has(board)) continue;
+        // The same key as the painted map's (_modesState): one solve serves both.
+        const key = JSON.stringify([space, opts.fMax, opts.height]);
+        const room = this._modes?.get(key)?.room ?? this._transferRoom(key, space, opts);
+        return room ? transferDb(room, ref, board, notesHz) : null;
+      }
+    } catch { /* a plan the model cannot read is no model */ }
+    return null;
+  }
+
+  /** The placed audio boards by MAC (lower case): {x, y} in the plan's metres. Empty without a plan. */
+  boardPositions() {
+    const out = new Map();
+    try {
+      if (!this._hass || !this._floor) return out;
+      for (const s of this._floorSoundSensors()) {
+        const mac = macOf(this._hass, s.spectrum);
+        if (mac) out.set(mac, { x: s.at[0], y: s.at[1] });
+      }
+    } catch { /* no plan, no places */ }
+    return out;
+  }
+
+  // The plan's sound spaces as the modes solver reads them (_modesSpace), on the drawn floor.
+  _transferSpaces() {
+    const floor = this._drawnFloor();
+    const sensors = this._floorSoundSensors(floor);
+    const memo = this._transferMemo;
+    if (memo && memo.floor === this._floor && memo.sensors === sensors) return memo.spaces;
+    const polys = floor.rooms.map((r) => r.polygon);
+    const index = new Map(floor.rooms.map((r, i) => [r.area_id, i]));
+    const groups = openSpaces(floor).map((grp) => grp.map((area) => index.get(area)));
+    const spaces = soundSpaces(polys, groups, sensors)
+      .map((space) => this._modesSpace({ shapes: space.rooms.map((i) => polys[i]), sensors: space.sensors }));
+    this._transferMemo = { floor: this._floor, sensors, spaces };
+    return spaces;
+  }
+
+  // A space solved for the model's curve: null until the solve has arrived. The last four are kept.
+  _transferRoom(key, space, opts) {
+    const rooms = (this._transferRooms ??= new Map());
+    let st = rooms.get(key);
+    if (!st) {
+      if (rooms.size >= 4) rooms.delete(rooms.keys().next().value);
+      st = { room: null, failed: false };
+      rooms.set(key, st);
+      const loader = createModesLoader(this._modesStore ? { store: this._modesStore } : undefined);
+      st.promise = loader.load(space, { fMax: opts.fMax, height: opts.height }).then((r) => { st.room = r; }, () => { st.failed = true; });
+    }
+    return st.room;
   }
 
   _stopModes() {

@@ -477,3 +477,76 @@ export function tickActivity(room, activity, source) {
   modes.forEach((m, j) => { const b = thirdOf(m.f); per.set(b, (per.get(b) ?? 0) + (activity[j] || 0)); });
   return Float32Array.from(modes, (m) => per.get(thirdOf(m.f)));
 }
+
+// ---- SPEC-090: the model's room curve between two boards ---------------------------------------------
+// The modal sum of the pressure the speakers make at a point: p(x, f) = Σ_m φ_m(x) · couple_m / Λ_m ·
+// 1 / (f_m² − f² + j·f·Δf_m), with Δf_m = 2.2 / T60 (the half-power width: 2 × halfWidth) and Λ_m the
+// mode's mean square over the room (its norm; ¼ for a box's tangential mode). The uniform pressure
+// (f_m = 0, the room as a whole, below the first mode) is one more term with φ = 1 and Λ = 1, damped as
+// the lowest mode. A note's level is the power over five points across its semitone, so a lone sharp
+// peak between bins does not swing it.
+const NOTE_POINTS = 5;
+
+// Each mode's norm: its 2D shape's mean square over the cells, halved for a mode across the height
+// (cos² averages ½). A mode may carry its own `norm` (a hand-made room); without shapes it is 1.
+const NORMS = new WeakMap();
+function modeNorms(room) {
+  let out = NORMS.get(room);
+  if (out) return out;
+  const mean2d = (room.shapes2d ?? []).map((s) => {
+    const v = s?.shape;
+    if (!v?.length) return 1;
+    let sum = 0;
+    for (let k = 0; k < v.length; k++) sum += v[k] * v[k];
+    return sum / v.length || 1;
+  });
+  out = Float64Array.from(room.modes, (m) => {
+    if (Number.isFinite(m.norm) && m.norm > 0) return m.norm;
+    const plan = m.n2d >= 0 ? mean2d[m.n2d] ?? 1 : 1;
+    return plan * (m.nz ? 0.5 : 1);
+  });
+  NORMS.set(room, out);
+  return out;
+}
+
+/** The complex pressure the speakers drive at board `key` at f (Hz), up to one common factor. */
+export function modalPressure(room, key, f) {
+  const modes = room.modes ?? [];
+  const norms = modeNorms(room);
+  let re = 0, im = 0;
+  const add = (phi, drive, norm, fm, decay) => {
+    const a = fm * fm - f * f, b = (f * 2.2) / Math.max(decay, MIN_DECAY_S), d = a * a + b * b;
+    if (!(d > 0)) return;
+    const w = (phi * drive) / norm;
+    re += (w * a) / d;
+    im -= (w * b) / d;
+  };
+  modes.forEach((m, j) => {
+    const phi = m.atBoards.get(key);
+    if (Number.isFinite(phi)) add(phi, m.couple, norms[j], m.f, m.decay);
+  });
+  add(1, 1, 1, 0, modes[0]?.decay ?? MIN_DECAY_S);
+  return { re, im };
+}
+
+/**
+ * The model's room curve: per note, the level at `boardKey` against the level at `refKey` in dB
+ * (|p_board / p_ref|, the power over the note's semitone), as the analysis measures it from the
+ * music. Null when the room has no modes or does not know either board.
+ * @returns {number[] | null}
+ */
+export function transferDb(room, refKey, boardKey, notesHz) {
+  const modes = room?.modes ?? [];
+  if (!modes.length || !modes[0].atBoards?.has(refKey) || !modes[0].atBoards.has(boardKey) || !Array.isArray(notesHz)) return null;
+  return notesHz.map((hz) => {
+    if (!(hz > 0)) return null;
+    let pb = 0, pr = 0;
+    for (let k = 0; k < NOTE_POINTS; k++) {
+      const f = hz * 2 ** ((k / (NOTE_POINTS - 1) - 0.5) / 12);
+      const b = modalPressure(room, boardKey, f), r = modalPressure(room, refKey, f);
+      pb += b.re ** 2 + b.im ** 2;
+      pr += r.re ** 2 + r.im ** 2;
+    }
+    return pb > 0 && pr > 0 ? 10 * Math.log10(pb / pr) : null;
+  });
+}

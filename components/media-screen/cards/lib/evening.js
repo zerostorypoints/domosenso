@@ -20,6 +20,9 @@ export function eveningBands(attrs, now) {
     genres: Array.isArray(t?.genres) ? t.genres : [],
     energy: typeof t?.energy === 'number' ? t.energy : null,
     current: false,
+    // SPEC-092 Part B: the track's fingerprint (16 columns x 8 bands, u8 base64) and key, when it had them
+    ...(typeof t?.fingerprint === 'string' && t.fingerprint ? { fingerprint: t.fingerprint } : {}),
+    ...(t?.key && typeof t.key === 'object' ? { key: t.key } : {}),
   }));
   const c = attrs.current;
   if (c && typeof c === 'object') {
@@ -62,4 +65,34 @@ function spread(raw, width) {
   const order = raw.map((w, i) => [w - Math.floor(w), i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
   for (let k = 0; left > 0; k = (k + 1) % order.length, left--) out[order[k][1]] += 1;
   return out;
+}
+
+// SPEC-092 §7: a fingerprint is 16 columns of 8 bands (column-major, the lowest band first), each a u8
+// in the landscape's 0.5 dB steps from -90 dBFS, 0 nothing; 128 bytes as base64.
+export const FP_COLS = 16;
+export const FP_ROWS = 8;
+/** The fingerprint's rows by group: the lowest three bass, the next three middle, the top two treble. */
+export const FP_GROUPS = ['bass', 'bass', 'bass', 'middle', 'middle', 'middle', 'treble', 'treble'];
+
+function bytesOf(text) {
+  try {
+    if (typeof globalThis.atob === 'function') return Uint8Array.from(globalThis.atob(text), (c) => c.charCodeAt(0));
+    return new Uint8Array(Buffer.from(text, 'base64'));
+  } catch {
+    return new Uint8Array(0);
+  }
+}
+
+/** The fingerprint as 128 levels 0-1 (index col * 8 + row), each against the track's own loudest
+ * (95th percentile) over 30 dB, as the landscape's picture; -1 where it holds nothing. Null when it is
+ * not a fingerprint. */
+export function fingerprintLevels(b64) {
+  if (typeof b64 !== 'string' || !b64) return null;
+  const bytes = bytesOf(b64);
+  if (bytes.length !== FP_COLS * FP_ROWS) return null;
+  const lit = [...bytes].filter((v) => v > 0).sort((a, b) => a - b);
+  if (!lit.length) return null;
+  const r = 0.95 * (lit.length - 1), lo = Math.floor(r);
+  const top = lit[lo] + (lit[Math.ceil(r)] - lit[lo]) * (r - lo);
+  return Array.from(bytes, (v) => (v > 0 ? Math.min(1, Math.max(0, (v - (top - 60)) / 60)) : -1));
 }

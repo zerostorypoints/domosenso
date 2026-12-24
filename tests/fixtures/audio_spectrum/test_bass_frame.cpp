@@ -430,7 +430,7 @@ int main(int argc, char **argv) {
     std::vector<float> ring(BASS_FFT), window(BASS_FFT), x(2 * BASS_FFT);
     hann(window.data(), BASS_FFT);
     for (size_t i = 0; i < BASS_FFT; i++) ring[i] = (float) (1000.0 * std::sin(0.01 * (double) i));
-    const BandMap fine(BASS_FFT, (float) BASS_RATE);
+    const BandMap fine(BASS_FFT, (float) BASS_RATE, FINE_BANDS);  // as the worker maps it
     const int reps = 200;
     double sink = 0;
     const auto t0 = std::chrono::steady_clock::now();

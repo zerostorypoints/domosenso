@@ -32,7 +32,7 @@ flowchart LR
       - {name: Sofa, mac: "aa:bb:cc:dd:ee:10"}
       - {name: Window, mac: "aa:bb:cc:dd:ee:11"}
   packages:
-    gateway: github://zerostorypoints/domosenso/components/live-sound/esphome/live-sound-gateway.yaml@live-sound/0.1.0
+    gateway: github://zerostorypoints/domosenso/components/live-sound/esphome/live-sound-gateway.yaml@live-sound/0.2.0
   api:
     encryption:
       key: !secret api_encryption_key
@@ -117,9 +117,68 @@ state directory, and serves them under `boomy` on `/analysis`, exposed as
 `sensor.live_sound_boomy_notes` (the top note; the rest in attributes). The thresholds are first
 guesses, to be tuned on recorded evenings.
 
+Its fourth is the **room's bass curve between boards** (SPEC-090), for a home with two or more boards
+that send type 2 on one TSF time line. Every window the boards cut on the same grid gives both boards'
+bass as complex bins up to 300 Hz. Over minutes of music the module sums the cross spectrum against a
+reference board near the speakers (`room_curve_reference`, `ROOM_CURVE_REFERENCE` in
+`analysis.env`; empty: the board with the most bass after a minute of music, kept once chosen). Their
+ratio is how the bass at each board differs from the bass at the reference, and the coherence says
+which notes to trust. The music is the test signal; no sweep is played. Two horizons: `now` forgets
+with a 10-minute time constant, `long` keeps all music and is stored (`room_curve.json`). It is served
+under `room_curve` on `/analysis`, exposed as `sensor.live_sound_room_curve` (the minutes of music; the
+curves, per note A0-B3, in attributes). A board's curve is ready after 10 minutes of music with 8 of its notes at a coherence of 0.6. On 3 minutes of real music the phases between four boards held to
+2-5°, and about half the bins reached 0.6. With one board the state is `one_board`: Boomy notes is the
+one-microphone answer.
+
+**Before and after** (SPEC-091): `input_button.live_sound_room_curve_mark` freezes every board's long
+curve as "before" (refused, with a notification, under 10 minutes of music) and measures "after" from
+the music since. The sensor's `compare` attribute gives both curves per board, the notes that changed
+by 1.5 dB or more where both are trusted (γ² ≥ 0.8), and the spread: per note, how far the places
+differ (the reference at 0 dB), averaged over the notes every board trusts. Lower is more even. The
+ratio of two boards cancels the music, so the music after need not be the music before. Everything is
+relative to the reference board: do not move it during a comparison.
+`input_button.live_sound_room_curve_clear` ends it. The service answers both on `/room_curve/mark`
+and `/room_curve/clear` (GET), called by the package's `rest_command`s.
+
+Its fifth is the **track landscape** (SPEC-092), for the media screen's view of the playing track.
+From the tempo module's board it writes a column every 2 s while the music gate is open (a pause
+writes none) and keeps 15 minutes: the 31 bands' mean power, the 3 s loudness (K-weighting
+approximated per third octave), the music gate's share, the tempo, and the **harmony**. Boards with
+the SPEC-092 firmware send 12 pitch classes in each type-1 frame (78 bytes); their type-2 bass, folded
+into 12 classes through Boomy's semitone map, is added at half weight, with the notes the room makes
+boom weighted down by their excess. Chords (24 triads and "no chord") are found per beat while the
+tempo is locked, otherwise per 0.5 s, and smoothed by Viterbi over the last 8 beats. The local key
+per column is Krumhansl-Kessler over the 30 s around it; a key that holds under 30 s gives way to the
+one before it. A board with the older firmware (66-byte type 1) gives `harmony: no_chroma`.
+
+The service serves it under `landscape` on `/analysis`, merged to 4 s columns and 24 bands, exposed
+as `sensor.live_sound_landscape` (the number of columns; read every 5 s, excluded from the recorder):
+
+| attribute | content |
+|---|---|
+| `board`, `column_s` (4), `bands_hz` (24 centres), `columns` (n, at most 225) | |
+| `until` | ISO time of the last column's end; column i ends at `until − (n−1−i)·4 s` |
+| `cells` | base64 of n × 24 bytes, column after column, bass first: (dBFS + 90) × 2; 0 is "−90 or nothing" |
+| `loudness` | n × dBFS or null (a gap) |
+| `music` | n × the music gate's share, 0-1 |
+| `bpm` | n × int or null |
+| `key`, `chord` | n × code or null: tonic or root 0-11 (C = 0), +12 for minor; `key` null is unclear, `chord` null is no chord |
+| `chroma` | 12 base64 digits per column (`A` = 0 … `/` = 63), each the class's share × 126 |
+| `harmony` | `ok` or `no_chroma` |
+| `volume_steps`, `volume_level` | [{at (ISO), db}], the last level reported (null: never) |
+
+Cells and loudness have the **volume steps** taken out: Home Assistant reports a change of the
+player's volume with `rest_command.live_sound_landscape_volume` (`level`, 0-1; the service's
+`GET /landscape/volume?level=`); the step is the median over the 24 bands of the 3 s after minus the 3 s
+before, changes within 3 s are one step, and a step against the knob's direction is not taken. The
+room's real loudness is `loudness` plus the steps before that column. The analysis does not know
+where a track starts: the view cuts the columns at the track's start and computes the **track's key**
+itself from `chroma` over those columns (`harmony.key_of` is the reference). The landscape is kept in
+memory only: a restart of the service starts an empty picture.
+
 - **Install** (a human, on the screen host, in `host/`): `sudo ANALYSIS=1 ./install.sh` (adds
-  `python3-numpy`; `ANALYSIS_PORT`, default 8125, and `RHYTHM_BOARD`, a board's MAC or empty, go into
-  a new `/etc/live-sound/analysis.env`), then once `sudo systemctl start live-sound-analysis`.
+  `python3-numpy`; `ANALYSIS_PORT`, default 8125, `RHYTHM_BOARD` and `ROOM_CURVE_REFERENCE`, a
+  board's MAC or empty, go into a new `/etc/live-sound/analysis.env`), then once `sudo systemctl start live-sound-analysis`.
 - **Home Assistant:** set the inputs `analysis: true` and `screen_host` (the name or address Home
   Assistant reaches the screen host by), render and deploy: the package adds the `rest` sensor.
 - **Check:** `curl http://<screen host>:8125/analysis`; the relay's `/health` lists the publisher

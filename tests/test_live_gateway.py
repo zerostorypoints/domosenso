@@ -85,7 +85,7 @@ def _gateway_config(tmp_path, boards, bssid="aa:bb:cc:dd:ee:01"):
     gateway = pkg / "live-sound-gateway.yaml"
     text = gateway.read_text()
     source = ("  - source:\n      type: git\n      url: https://github.com/zerostorypoints/domosenso\n"
-              "      ref: live-sound/0.1.0\n      path: components/live-sound/esphome/components\n")
+              "      ref: live-sound/0.2.0\n      path: components/live-sound/esphome/components\n")
     assert source in text
     gateway.write_text(text.replace(source, f"  - source:\n      type: local\n      path: {pkg / 'components'}\n"))
     board_lines = "".join(f'    - {{name: {name}, mac: "{mac}"}}\n' for name, mac in boards)

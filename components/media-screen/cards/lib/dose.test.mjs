@@ -36,3 +36,27 @@ test('the level now is an energy average over the last 3 minutes', () => {
   m.add(400000, 50);          // the old samples fall out of the window
   assert.ok(near(m.value(400000), 50, 0.01));
 });
+
+test('a sample every frame for 3 hours: the same mean as one sample at a time, and fast', () => {
+  const naive = (samples, now, w) => {
+    const kept = samples.filter(([t]) => now - t <= w);
+    return 10 * Math.log10(kept.reduce((a, [, db]) => a + 10 ** (db / 10), 0) / kept.length);
+  };
+  const m = new RollingMean(3 * 3600000);
+  const samples = [];
+  const start = performance.now();
+  let now = 0;
+  for (let i = 0; i < 3 * 3600 * 24; i++) {     // 24 a second for 3 hours
+    now = i * (1000 / 24);
+    const db = 60 + 20 * Math.sin(i / 500);
+    m.add(now, db); samples.push([now, db]);
+    m.value(now);
+  }
+  const ms = performance.now() - start;
+  assert.ok(near(m.value(now), naive(samples, now, 3 * 3600000), 0.01));
+  assert.ok(ms < 2000, `took ${ms} ms`);
+  // an hour later only the last two hours count (within a bucket of a second)
+  const later = now + 3600000;
+  m.add(later, 40); samples.push([later, 40]);
+  assert.ok(near(m.value(later), naive(samples, later, 3 * 3600000), 0.05));
+});

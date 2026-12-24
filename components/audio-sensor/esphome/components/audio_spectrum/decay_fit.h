@@ -207,7 +207,10 @@ class OctaveEnvelopes {
   int smooth_frames(int j) const { return this->smooth_[j]; }
 
  private:
-  // One band at a time: its coefficients and state stay in registers over the block.
+  // One band at a time: its coefficients and state stay in registers over the block. The inner loop
+  // runs to the next 10 ms frame's end and holds only the filter: with the sink's call and the
+  // 64-bit index inside it, -Os spilled every coefficient and state to the stack on each sample.
+  // The same operations in the same order as one loop with the frame check per sample.
   template<typename T, typename Index, typename Sink>
   void run_(int j, const T *in, size_t n, size_t frame, Index &&index, Sink &&sink) {
     Biquad &f = this->f_[j][0];
@@ -216,17 +219,25 @@ class OctaveEnvelopes {
     const float gb0 = g.b0, gb2 = g.b2, ga1 = g.a1, ga2 = g.a2;
     float f1 = f.z1, f2 = f.z2, g1 = g.z1, g2 = g.z2, acc = this->acc_[j];
     size_t cnt = this->cnt_[j];
-    for (size_t i = 0; i < n; i++) {
-      const float x = (float) in[i];
-      const float u = fb0 * x + f1;
-      f1 = f2 - fa1 * u;
-      f2 = fb2 * x - fa2 * u;
-      const float y = gb0 * u + g1;
-      g1 = g2 - ga1 * y;
-      g2 = gb2 * u - ga2 * y;
-      acc += y * y;
-      if (++cnt == frame) {
-        sink(j, this->smoothed_(j, acc / (float) frame), index(i) - this->delay_[j]);
+    size_t i = 0;
+    while (i < n) {
+      const size_t take = std::min(n - i, frame - cnt);
+      const T *p = in + i;
+      for (size_t k = 0; k < take; k++) {
+        const float x = (float) p[k];
+        const float u = fb0 * x + f1;
+        f1 = f2 - fa1 * u;
+        f2 = fb2 * x - fa2 * u;
+        const float y = gb0 * u + g1;
+        g1 = g2 - ga1 * y;
+        g2 = gb2 * u - ga2 * y;
+        acc += y * y;
+      }
+      i += take;
+      cnt += take;
+      if (cnt == frame) {
+        // The frame ended on sample i - 1 of this push.
+        sink(j, this->smoothed_(j, acc / (float) frame), index(i - 1) - this->delay_[j]);
         acc = 0.0f;
         cnt = 0;
       }

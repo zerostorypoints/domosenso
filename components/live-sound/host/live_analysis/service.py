@@ -2,8 +2,10 @@
 import asyncio
 import json
 import logging
+import math
 import time
 from http import HTTPStatus
+from urllib.parse import parse_qs
 
 from websockets.asyncio.client import connect
 from websockets.asyncio.server import serve as ws_serve
@@ -14,6 +16,8 @@ from websockets.http11 import Response
 from .feed import SOURCE, decode
 from .boomy import BoomyNotes
 from .energy import EnergyMeter
+from .landscape import Landscape
+from .room_curve import RoomCurve
 from .tempo import TempoTracker
 
 log = logging.getLogger("live_analysis")
@@ -25,11 +29,13 @@ class Analysis:
     """The modules behind one interface: each takes messages and ticks, and returns frames."""
 
     def __init__(self, rhythm_board: "str | None" = None, clock=time.monotonic,
-                 state_dir: "str | None" = None) -> None:
+                 state_dir: "str | None" = None, room_reference: "str | None" = None) -> None:
         self.clock = clock
         self.tempo = TempoTracker(rhythm_board)
         self.energy = EnergyMeter(self.tempo)
         self.boomy = BoomyNotes(self.tempo, state_dir)
+        self.room_curve = RoomCurve(self.tempo, state_dir, room_reference)
+        self.landscape = Landscape(self.tempo, self.boomy.excess_db)
         self.updated_s = None
 
     def on_bytes(self, data: bytes) -> "list[bytes]":
@@ -40,6 +46,8 @@ class Analysis:
         out = self.tempo.on_message(msg, now)   # first: type 4 sets the board's over_db the meter reads
         self.energy.on_message(msg, now)
         self.boomy.on_message(msg, now)
+        self.room_curve.on_message(msg, now)
+        self.landscape.on_message(msg, now)
         if out:
             self.updated_s = self.clock()
         return out
@@ -47,6 +55,8 @@ class Analysis:
     def tick(self) -> "list[bytes]":
         now = self.clock()
         self.boomy.tick(now)
+        self.room_curve.tick(now)
+        self.landscape.tick(now)
         return self.tempo.tick(now)
 
     def results(self) -> dict:
@@ -57,7 +67,11 @@ class Analysis:
         energy["age_ms"] = None if self.energy.updated_s is None else round((now - self.energy.updated_s) * 1000)
         boomy = self.boomy.results(now)
         boomy["age_ms"] = None if self.boomy.updated_s is None else round((now - self.boomy.updated_s) * 1000)
-        return {"tempo": tempo, "energy": energy, "boomy": boomy}
+        room = self.room_curve.results(now)
+        room["age_ms"] = None if self.room_curve.updated_s is None else round((now - self.room_curve.updated_s) * 1000)
+        landscape = self.landscape.results(now)
+        landscape["age_ms"] = None if self.landscape.updated_s is None else round((now - self.landscape.updated_s) * 1000)
+        return {"tempo": tempo, "energy": energy, "boomy": boomy, "room_curve": room, "landscape": landscape}
 
 
 def _ws_url(relay: str, path: str) -> str:
@@ -108,8 +122,26 @@ async def serve_results(host: str, port: int, analysis: Analysis):
     """/analysis: the newest value of each analysis as JSON (SPEC-085 §1)."""
 
     def process_request(connection, request):
-        if request.path.split("?", 1)[0] == "/analysis":
-            return _response(HTTPStatus.OK, json.dumps(analysis.results()).encode(), "application/json")
+        path, _, query = request.path.partition("?")
+        if path == "/analysis":
+            # compact: the landscape alone is about 15 KB with 15 minutes of columns
+            return _response(HTTPStatus.OK, json.dumps(analysis.results(), separators=(",", ":")).encode(),
+                             "application/json")
+        # SPEC-092 §2: Home Assistant reports a change of the player's volume; the step is measured.
+        if path == "/landscape/volume":
+            try:
+                level = float(parse_qs(query).get("level", [""])[0])
+            except ValueError:
+                level = math.nan
+            ok, why = analysis.landscape.volume(level)
+            return _response(HTTPStatus.OK if ok else HTTPStatus.BAD_REQUEST,
+                             json.dumps({"ok": ok, "result": why}).encode(), "application/json")
+        # SPEC-091: Home Assistant's rest_command marks "before" and ends the comparison. GET, because
+        # the websockets server parses GET only; both are idempotent enough (a second mark replaces).
+        if path in ("/room_curve/mark", "/room_curve/clear"):
+            ok, why = analysis.room_curve.mark() if path.endswith("mark") else analysis.room_curve.clear()
+            return _response(HTTPStatus.OK if ok else HTTPStatus.CONFLICT,
+                             json.dumps({"ok": ok, "result": why}).encode(), "application/json")
         return _response(HTTPStatus.NOT_FOUND, b"not found\n", "text/plain")
 
     async def handler(ws):   # never reached: every request is answered over HTTP

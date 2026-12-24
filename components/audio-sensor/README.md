@@ -45,7 +45,7 @@ existing Atom observations below do not establish performance of the PDM assembl
 | Spectrum | 31 comma-separated third-octave levels in dBFS (20 Hz to 20 kHz), as often as Spectrum rate says |
 | Spectrum rate | `eco`, `normal`, `fast` (below); `normal` after a boot and an hour after `fast` |
 | Octave 31.5 Hz to 16 kHz | ten sensors, the 1-minute Leq of each octave |
-| Spectrum load | how much of one core the spectrum worker uses |
+| Spectrum load | how much of one core the spectrum worker uses, in % over each minute: its timed work (FFTs, band sums, onsets, the decimator, the decay envelopes, the levels, the frames) without the radio calls (TSF reads, ESP-NOW sends); at INFO the worker also logs each stage once a minute (`stages us/s: dec=.. env=.. lev=.. fft=.. bands=.. fft2=.. bands2=.. ons=.. frames=.. radio=.. total=..`, `radio` the radio calls' time, `total` with it). The stage counters are wall time in cycles, so preemption by a higher-priority task lands in the stage it interrupts |
 | Spectrum time | the frame index of the Spectrum beside it on the boards' shared clock; `unknown` without a clock (below) |
 | Onsets | the strongest hit per band since the last Spectrum, with its 10.7 ms step: `step,dB` four times (< 150 Hz, 150–800 Hz, 0.8–4 kHz, > 4 kHz) |
 | Clock | `tsf <access point BSSID>` while the board is on the shared clock, `none` otherwise (diagnostic) |
@@ -61,6 +61,7 @@ existing Atom observations below do not establish performance of the PDM assembl
 | Clipping | clipped samples (at full scale) in the 10 s; above 0 means the microphone or the gain is overdriven |
 | Live frames sent | only with `live_gateway`: live frames of all types queued for ESP-NOW per second (about 35 on the IM73D122 board: type 1 about 23, type 2 about 12, type 4 one, type 3 now and then; about 24 on an ES8311 board, which sends no type 2), each minute; queued, not proven delivered (diagnostic) |
 | Wi-Fi signal, Uptime, Connected AP (BSSID), Mic gain | diagnostics |
+| Wi-Fi last outage, Wi-Fi disconnects, Wi-Fi restarts offline | diagnostics: the newest Wi-Fi outage (the first disconnect reason with its code, the signal before it, the other reasons with counts, scans and how many found no access point, and whether it ended by reconnecting or by a restart, which kind and after how long), kept over a software restart; the counters run since power-on |
 | Restart, Safe mode boot | buttons |
 
 Levels stay in dBFS on the board (0 dBFS is clipping). Home Assistant adds a per-board SPL offset to
@@ -641,7 +642,8 @@ this repository at the component's tag, so the `ref` in `external_components` is
 `spectrum_bands.h` with no ESPHome dependency, so `tests/test_audio_spectrum_bands.py` builds and
 checks them on the host. When the spectrum goes out (the profiles and the publish rule) is in
 `publish_policy.h`, the shared clock's line fits in `clock_fit.h`, the frame grid in `frame_grid.h`
-and the onset detector in `onsets.h`; the live frames in `live_frame.h` (header, type 1),
+and the onset detector in `onsets.h`; the live frames in `live_frame.h` (header, type 1) and
+`chroma.h` (type 1's pitch classes),
 `bass_frame.h` and `decimator.h` (type 2), `board_type.h` (what each microphone sends), `decay_fit.h` and `decay_frame.h` (type 3),
 `weighting.h`, `levels.h` and `levels_frame.h` (type 4); all host-tested the same way.
 
@@ -677,7 +679,8 @@ Onsets steps are quarter hops on the same grid: step *s* ends at *s* × 10 666.6
 **`live_gateway`.** A board whose inputs item sets `live_gateway: aa:bb:cc:dd:ee:ff` (the
 `live-sound` gateway's MAC) gets the substitution in its device file and sends every frame by
 ESP-NOW, unicast at 24 Mbps, from the spectrum worker, before Home Assistant hears of it. Types:
-1 (the bands and onsets of every hop, about 23 a second), 2 (the room's bass as 205 complex bins,
+1 (the bands, onsets and 12 chroma bytes of every hop, about 23 a second; unreleased, SPEC-092
+§3a: 78 bytes, a 66-byte type 1 is an older board's with no chroma; header flags bit 2: the chroma are v2, whitened), 2 (the room's bass as 205 complex bins,
 1.46–300 Hz, every 85 ms on the shared grid; only the IM73D122 (PDM) board sends it), 3 (a decay,
 when one is found), 4 (levels, once a second). Each type has its own sequence number. The byte layouts are in SPEC-084 (header, type 1)
 and SPEC-082 Amendment 3 (types 2–4); `tests/fixtures/live_frame/vectors*.json` are worked

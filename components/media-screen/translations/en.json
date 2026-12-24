@@ -87,7 +87,12 @@
         "name": "Rhythm"
       },
       "spectrum": {
-        "name": "Spectrum"
+        "name": "Spectrum",
+        "curve_none": "No track data from the analysis",
+        "curve_late": "The track started before the analysis",
+        "lane_bass": "low",
+        "lane_middle": "mid",
+        "lane_treble": "high"
       },
       "mood": {
         "name": "Mood",
@@ -130,16 +135,70 @@
         "spectrum_quiet": "Too quiet to draw the sound",
         "no_bass": "No bass board",
         "no_analysis": "No analysis from the screen host",
-        "boomy_listening": "Listening for the bass"
+        "boomy_listening": "Listening for the bass",
+        "one_board": "One microphone: Boomy notes shows its room",
+        "room_curve_unclear": "Listening: the bass is not clear enough yet",
+        "room_curve_listening": "Listening: {n} of {of} minutes",
+        "room_curve_compare_listening": "Comparing: {n} of {of} minutes after the mark",
+        "room_curve_compare_unclear": "Comparing: the bass is not clear enough yet",
+        "landscape_quiet": "Too quiet to draw",
+        "landscape_no_board": "No live-sound board",
+        "landscape_late": "The track started before the analysis did"
       },
       "boomy": {
         "name": "Boomy notes",
         "notes": "C C♯ D D♯ E F F♯ G G♯ A A♯ B",
         "track": "In this track: {notes}",
         "track_none": "Nothing booms in this track"
+      },
+      "room_curve": {
+        "name": "Room curve",
+        "vs": "{board} vs the speakers · {minutes} min",
+        "vs_board": "{board} vs {reference} · {minutes} min",
+        "model": {
+          "fits": "model: fits ±3 dB",
+          "roughly": "model: roughly",
+          "no_fit": "model: does not fit"
+        },
+        "compare": {
+          "more_even": "more even",
+          "less_even": "less even",
+          "no_change": "no clear change",
+          "no_notes": "not enough notes to compare",
+          "vs": "{board}: after vs before · {minutes} min",
+          "none_changed": "no note changed clearly",
+          "after": "after",
+          "before": "before"
+        }
+      },
+      "track_landscape": {
+        "name": "Track landscape",
+        "range": "range",
+        "volume_not_followed": "volume not followed",
+        "balance": "bass {bass} % · middle {middle} % · treble {treble} %",
+        "key_unclear": "key unclear",
+        "no_chroma": "harmony needs the board's firmware update",
+        "major": "{tonic} major",
+        "minor": "{tonic} minor",
+        "tonic": {
+          "major": "C D♭ D E♭ E F F♯ G A♭ A B♭ B",
+          "minor": "C C♯ D E♭ E F F♯ G G♯ A B♭ B"
+        },
+        "roots": "C C♯ D E♭ E F F♯ G A♭ A B♭ B",
+        "chord": {
+          "maj": "{root}",
+          "min": "{root}m"
+        }
       }
     },
     "side_minutes": "{n} min into the side",
     "side_ended": "Side finished after {n} min"
+  },
+  "settings": {
+    "room_curve": {
+      "mark": "Mark before",
+      "clear": "End comparison",
+      "help": "Mark, then change the room. Do not move the reference board."
+    }
   }
 }

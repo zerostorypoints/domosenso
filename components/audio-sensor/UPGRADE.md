@@ -2,6 +2,114 @@
 
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 
+## Unreleased: the Wi-Fi outage record
+
+New firmware; a board needs a flash. Three new diagnostic entities, nothing to set: **Wi-Fi last
+outage** (text), **Wi-Fi disconnects** and **Wi-Fi restarts offline**. A board that loses its
+access point and never finds it again is restarted by `reboot_timeout` (15 min) and used to forget
+why; the record lives in RTC memory a software restart keeps and is published once the board is
+back. A power-on or a brownout starts it over.
+
+## Unreleased: chroma in live type 1
+
+New firmware (SPEC-092 §3a); a board needs a flash. Nothing else changes for a home.
+
+- Live type 1 grows from 66 to 78 bytes: after the 16 onset bytes come 12 pitch-class bytes,
+  C = 0 … A = 9 … B = 11 (A4 = 440 Hz), from the FFT the bands already use. Each FFT bin from
+  200 Hz to 5 kHz counts its magnitude into the class of its nearest semitone, weighted 1 at the
+  semitone's centre down to 0 at ±50 cents, half below 400 Hz. Each byte is that class's share of
+  the 12-class sum, `min(254, round(share × 1016))` (shares of 0.25 and more read 254); all 12
+  are 255 when the sum is under about −80 dBFS (no value: silence). The version stays 1.
+- Receivers: a decoder that reads the bands and onsets (`body[0:47]`) keeps working. A 66-byte type 1
+  is an older board's: no chroma. The live-sound gateway and relay pass the longer frame unchanged.
+- `tests/fixtures/live_frame/vectors.json` stays the 66-byte frame; `vectors_type1_chroma.json`
+  holds the same frames at 78 bytes, with their `chroma`.
+- Cost: about 410 square roots and multiply-adds per 43 ms frame, counted in `Spectrum load`'s
+  `bands` stage; only with `live_gateway`.
+- Chroma v2 (SPEC-092 Amendment "chroma v2"): each bin counts only what it stands above the mean of
+  the bins within ±12 % of its frequency, so drums and noise no longer flatten the classes. The
+  classes are scaled to the unwhitened sum, so the bytes, the floor and the frame length stay as
+  above. Type 1 sets header flags bit 2 (0x04); the live-sound analysis divides each frame by its own
+  map's bias, so boards with and without v2 can mix. Cost: about 22 000 additions more per frame.
+- What a home does: nothing until the release; then flash each board that sends live frames.
+
+
+## 0.8.0 — the live path, one time line for all boards, fine bass, decays and levels
+
+New firmware: a board needs a flash to get any of this. A thin device file moves from
+`@audio-sensor/0.7.0` to `@audio-sensor/0.8.0` at that flash.
+
+### The live path, fine bass, decays and levels (SPEC-084, SPEC-082 §1a and Amendment 3)
+
+New ESPHome entities per board, all additive:
+
+- `Spectrum fine`: 31 thirds once a second, 20–160 Hz from a 6 kHz path with 1.46 Hz bins. The
+  three lowest octave sensors now come from it and read a few dB differently where the old shared
+  bins over- or under-read.
+- `Reverberation` (s) and `Reverberation bands` (JSON per octave): decays found in the music, at
+  most once a minute. The lowest octaves only count decays longer than twice their band-pass's own
+  ringing (about 1.0 s at 16 Hz, 0.51 s at 31.5 Hz, 0.26 s at 63 Hz, 0.13 s at 125 Hz), so a room
+  with short bass decays leaves them `null`.
+- `C peak`, `Crest`, `Loudness`, `Background`, `Hum`, `Clipping`: every 10 s. C peak, Loudness
+  and Background are dB SPL: the board reads its own `input_number.<id_prefix>_spl_offset` from
+  Home Assistant (a `homeassistant` sensor; the device file's `id_prefix` substitution, by default
+  the room with `_` for `-`), dBFS until Home Assistant has sent it.
+- `Live frames sent` (diagnostic), only with `live_gateway`: frames of all types queued for ESP-NOW
+  per second, about 35 (about 24 on an ES8311 board).
+
+What each board measures follows from its microphone, with no option: the IM73D122 (PDM) board
+sends type 2 (205 bins, 1.46–300 Hz) and decays in eleven octaves, 16 Hz–16 kHz; the ES8311 boards
+send no type 2 (their microphone's low-frequency phase is not yet checked against the PDM board's)
+and decays in 31.5 Hz–8 kHz. `Reverberation bands` lists the eleven octaves either way, `null` for
+those the board does not cover.
+
+Their ids are guessed like the spectrum's; a board's `entities` can name them (`spectrum_fine`,
+`reverberation`, `reverberation_bands`, `c_peak`, `crest`, `loudness`, `background`, `hum`,
+`clipping`, `live_frames_sent`). The package excludes `Spectrum fine` and `Reverberation bands`
+from the recorder; the numbers are recorded.
+
+`Spectrum load` now also counts the decimator, the decay envelopes and the levels, which run while
+the samples are read: it reads higher than before for the same spectrum. It leaves out the radio
+calls (the TSF reads for the frames' headers and the ESP-NOW sends): a few points under a figure
+with them. The worker logs its
+stack's never-used bytes once a minute at INFO (a warning under 1 KB), and beside it each stage's
+time: `stages us/s: dec=.. env=.. lev=.. fft=.. bands=.. fft2=.. bands2=.. ons=.. frames=..
+radio=.. total=..` (microseconds per second; `radio` the radio calls' time, `total` the worker's
+timed time with it). The stages are wall time in cycles: preemption by a higher-priority task
+lands in the stage it interrupts.
+
+The worker's work per second is lower than the first builds of this version for the same values
+(cpu-load-analysis F1-F3, F5, F7): the fine path maps only the thirds it reads, the band sums run
+in float (within 1e-4 dB of the double sums), type 1's levels in float (the same bytes but within
+2e-5 dB of a 0.5 dB step), and the envelope and levels loops are split at their 10 ms and 100 ms
+blocks (bit-identical).
+
+New input `sensors[].live_gateway` (SPEC-084): the live-sound gateway's MAC. `domosenso add` writes
+it into a new device file; nothing is sent without it.
+
+What a home does:
+
+- Flash the boards with the new firmware (a human, after the owner's go-ahead).
+- A board whose inputs set an `id_prefix` other than the room with `_`: add `id_prefix: <it>` to the
+  device file's `substitutions:`, or C peak, Loudness and Background stay dBFS.
+- To send to a live-sound gateway: add `live_gateway: "aa:bb:cc:dd:ee:ff"` (its MAC) to the
+  device file's `substitutions:` by hand, and to the inputs item for the record.
+- To watch the stack on the bench: `logger: level: INFO` in the device file.
+
+### One time line for all boards (SPEC-082 Amendment 2)
+
+The firmware puts every board on its access point's clock (TSF) and cuts its spectrum frames on a
+shared grid. New ESPHome entities per board: `Spectrum time` (the frame index of the Spectrum
+beside it), `Onsets` (hits per band, 10.7 ms steps), and diagnostics `Clock` and `Sample rate
+error`. The package excludes `Spectrum time` and `Onsets` from the recorder; their ids are guessed
+like the spectrum's and can be named in a board's `entities` (`spectrum_time`, `onsets`, `clock`,
+`sample_rate_error`). Additive: nothing reads them yet.
+
+What a home does:
+
+- Flash the boards with the new firmware (a human, as always).
+- With mesh Wi-Fi, check Connected AP: boards on different nodes do not share a clock; pin them to
+  one BSSID in the device files if they should be compared.
 
 ## 0.8.0 — the live path, one time line for all boards, fine bass, decays and levels
 

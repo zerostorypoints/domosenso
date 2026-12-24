@@ -9,7 +9,7 @@
 #     boards:
 #       - {name: Sofa, mac: "aa:bb:cc:dd:ee:10"}
 #   packages:
-#     gateway: github://zerostorypoints/domosenso/components/live-sound/esphome/live-sound-gateway.yaml@live-sound/0.1.0
+#     gateway: github://zerostorypoints/domosenso/components/live-sound/esphome/live-sound-gateway.yaml@live-sound/0.2.0
 #   api:
 #     encryption:
 #       key: !secret api_encryption_key
@@ -28,7 +28,7 @@ esphome:
   min_version: 2026.9.0
   project:
     name: domosenso.live-sound-gateway
-    version: 0.1.0
+    version: 0.2.0
 
 esp32:
   board: esp32-s3-devkitc-1
@@ -66,7 +66,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/zerostorypoints/domosenso
-      ref: live-sound/0.1.0
+      ref: live-sound/0.2.0
       path: components/live-sound/esphome/components
     components: [live_gateway]
 

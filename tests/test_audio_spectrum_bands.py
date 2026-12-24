@@ -17,9 +17,9 @@ COMPONENT = REPO / "components" / "audio-sensor" / "esphome" / "components" / "a
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "audio_spectrum"
 
 
-def _build_and_run(tmp_path, source, args=()):
+def _build_and_run(tmp_path, source, args=(), *, cxxflags=()):
     exe = tmp_path / source.stem
-    build = subprocess.run(["c++", "-std=c++17", "-O2", "-I", str(COMPONENT), str(source), "-o", str(exe)],
+    build = subprocess.run(["c++", "-std=c++17", "-O2", *cxxflags, "-I", str(COMPONENT), str(source), "-o", str(exe)],
                            capture_output=True, text=True)
     assert build.returncode == 0, build.stderr
     # Other test workers read the checked-in vectors concurrently.
@@ -30,11 +30,15 @@ def _build_and_run(tmp_path, source, args=()):
     assert "ok " in run.stdout
 
 
-def _check_vectors(tmp_path, source, name):
+def _check_vectors(tmp_path, source, name, *, cxxflags=()):
     generated = tmp_path / name
-    _build_and_run(tmp_path, FIXTURES / source, [generated])
+    _build_and_run(tmp_path, FIXTURES / source, [generated], cxxflags=cxxflags)
+    return _read_checked_vectors(generated)
+
+
+def _read_checked_vectors(generated):
     frames = json.loads(generated.read_text())
-    assert frames == json.loads((FIXTURES.parent / "live_frame" / name).read_text())
+    assert frames == json.loads((FIXTURES.parent / "live_frame" / generated.name).read_text())
     return frames
 
 
@@ -60,7 +64,23 @@ def test_onsets(tmp_path):
 
 @pytest.mark.skipif(shutil.which("c++") is None, reason="needs a C++ compiler")
 def test_live_frame(tmp_path):
-    _check_vectors(tmp_path, "test_live_frame.cpp", "vectors.json")
+    # Generate both type 1 formats in isolation. Other workers read the shared fixtures.
+    vectors = tmp_path / "vectors.json"
+    chroma = tmp_path / "vectors_type1_chroma.json"
+    bias = tmp_path / "chroma_v2_bias.json"
+    _build_and_run(tmp_path, FIXTURES / "test_live_frame.cpp", [vectors, chroma, bias])
+    old, new = _read_checked_vectors(vectors), _read_checked_vectors(chroma)
+    assert [len(bytes.fromhex(v["hex"])) for v in old] == [66, 66, 66]
+    assert [len(bytes.fromhex(v["hex"])) for v in new] == [78, 78, 78]
+    for o, n in zip(old, new):
+        assert n["hex"].startswith(o["hex"])
+    assert new[0]["chroma"] == [255] * 12 and new[2]["chroma"][0] == 254
+    # The analysis divides v2 chroma by the v2 map's bias: its table is this test's measurement.
+    import sys
+    sys.path.insert(0, str(REPO / "components" / "live-sound" / "host"))
+    from live_analysis.harmony import BOARD_MAP_BIAS_V2
+    measured = json.loads(bias.read_text())["bias"]
+    assert max(abs(a - b) for a, b in zip(measured, BOARD_MAP_BIAS_V2)) < 0.03, measured
 
 
 @pytest.mark.skipif(shutil.which("c++") is None, reason="needs a C++ compiler")
@@ -111,7 +131,9 @@ def test_decay_fit(tmp_path):
 
 @pytest.mark.skipif(shutil.which("c++") is None, reason="needs a C++ compiler")
 def test_levels(tmp_path):
-    frames = _check_vectors(tmp_path, "test_levels.cpp", "vectors_type4.json")
+    # GCC can fuse multiply-adds differently in the split and reference loops.
+    # Give both the same rounding steps for the bit-for-bit comparison.
+    frames = _check_vectors(tmp_path, "test_levels.cpp", "vectors_type4.json", cxxflags=("-ffp-contract=off",))
     assert len(frames) == 3
     names = ["laeq", "lceq", "lcpeak", "crest", "loudness", "l90", "hum50", "hum100", "hum150"]
     for f in frames:

@@ -7,7 +7,8 @@
 # Run again after an upgrade: a running relay is restarted on the new code, a stopped one stays stopped.
 # The analysis (SPEC-085, the input `analysis`): sudo ANALYSIS=1 ./install.sh, with ANALYSIS_PORT (8125)
 # and RHYTHM_BOARD (a board's MAC, empty: the clearest) written into a new analysis.env; then, once,
-# by a human: systemctl start live-sound-analysis.
+# by a human: systemctl start live-sound-analysis. ROOM_CURVE_REFERENCE (SPEC-090, a board's MAC, empty:
+# the board with the most bass) goes into a new analysis.env too; in an existing one, add the line by hand.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -30,8 +31,8 @@ fi
 if [ "${ANALYSIS:-0}" = 1 ]; then
   install -m 644 systemd/live-sound-analysis.service /etc/systemd/system/
   if [ ! -f /etc/live-sound/analysis.env ]; then
-    printf 'RELAY_PORT=%s\nANALYSIS_PORT=%s\nRHYTHM_BOARD=%s\n' "${RELAY_PORT:-8124}" \
-      "${ANALYSIS_PORT:-8125}" "${RHYTHM_BOARD:-}" > /etc/live-sound/analysis.env
+    printf 'RELAY_PORT=%s\nANALYSIS_PORT=%s\nRHYTHM_BOARD=%s\nROOM_CURVE_REFERENCE=%s\n' "${RELAY_PORT:-8124}" \
+      "${ANALYSIS_PORT:-8125}" "${RHYTHM_BOARD:-}" "${ROOM_CURVE_REFERENCE:-}" > /etc/live-sound/analysis.env
   fi
 fi
 

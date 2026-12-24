@@ -1,5 +1,5 @@
 """python3 -m live_analysis --relay http://127.0.0.1:8124 --port 8125 [--rhythm-board <mac>]
-[--state-dir <dir>]"""
+[--state-dir <dir>] [--room-curve-reference <mac>]"""
 import argparse
 import asyncio
 import logging
@@ -23,9 +23,13 @@ def cli() -> None:
     p.add_argument("--rhythm-board", default="", help="a board's MAC; empty: the clearest board")
     p.add_argument("--state-dir", default=os.environ.get("STATE_DIRECTORY", ""),
                    help="where the boomy notes keep their week (systemd's StateDirectory); empty: in memory")
+    p.add_argument("--room-curve-reference", default=os.environ.get("ROOM_CURVE_REFERENCE", ""),
+                   help="the board near the speakers the room curve compares the others with (SPEC-090); "
+                        "empty: the board with the most bass")
     args = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    analysis = Analysis(args.rhythm_board or None, state_dir=args.state_dir or None)
+    analysis = Analysis(args.rhythm_board or None, state_dir=args.state_dir or None,
+                        room_reference=args.room_curve_reference or None)
 
     def stop(*_):
         raise SystemExit(0)
@@ -35,6 +39,7 @@ def cli() -> None:
         asyncio.run(main(args, analysis))
     finally:
         analysis.boomy.save()
+        analysis.room_curve.save()
 
 
 if __name__ == "__main__":

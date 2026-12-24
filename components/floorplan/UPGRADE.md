@@ -2,6 +2,14 @@
 
 Newest first. Each entry says what changed and what a home that already runs the floor plan has to do.
 
+## Unreleased: the model's room curve for a host (SPEC-090)
+
+- **Card API, additive:** `modelTransfer(refMac, boardMac, notesHz)` returns, per note, the room-modes
+  model's |p_board / p_ref| in dB between two placed audio boards (null while unknown: no plan, a board
+  not placed, or the space still solving; the first call starts the solve). `boardPositions()` returns
+  the placed audio boards by MAC. Nothing is drawn; the painted maps are unchanged.
+- **What a home does:** nothing; the media screen's Room curve view asks its Sound map's card.
+
 ## Unreleased: the beat pulse on relief (SPEC-085)
 
 - **Card config, additive:** `sound_modes_beat` (default false) and `display_lag_ms` (default 0).
