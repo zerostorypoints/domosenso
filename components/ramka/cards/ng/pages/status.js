@@ -1,7 +1,9 @@
 // Status (`status`), as the v13 Dashboard's Status: the flat at a glance in large type, one tile per
 // thing with its state and a sentence of since-when ("for 14 min", "since 19:02"); colour only for
 // what is on or open (amber), coral for a door left open or a jammed lock. A running dishwasher or
-// printer has its progress bar; a power reading its 24 hour mini line. The lights of the status
+// printer has its progress bar; a power reading its 24 hour mini line, or, when the
+// component energy made it, its day in the colours of the home's sources (widgets/energy-tile.js); with
+// `energy: true` its advice and its sources lead the page. The lights of the status
 // list are one tile (how many are on, and which); it leads to Controls.
 //
 // The tiles come from the card config's `status` (the classic status-card's items: covers with
@@ -24,6 +26,7 @@ import { icon } from "../shell/icons.js";
 import { esc, value, onResize, shownDevices } from "../widgets/base.js";
 import { el, size, path } from "../widgets/chart.js";
 import { hourly } from "../widgets/history.js";
+import { ADVICE, colourOf, countersOf, drawTile, isCounter, leadOf, mainNow, MAIN, powerOf, READS as ENERGY_READS, roleOf, rowsOf, tilesOf as energyTiles } from "../widgets/energy-tile.js";
 import { formatDate, language } from "../../lib/i18n.js";
 import { eventsOf, trendHistory, POWER_RANGES } from "../../lib/air-trend-data.js";
 import { readDishwasherCycles, readDishwasherEntry, dishwasherRunCosts } from "../../lib/dishwasher-data.js";
@@ -56,6 +59,18 @@ const CSS = `
 .stile .pg { height: 6px; border-radius: 3px; background: var(--chip); margin-top: 12px; overflow: hidden; flex: none; }
 .stile .pg i { display: block; height: 100%; background: var(--tungsten); border-radius: 3px; }
 .stile svg.mini { width: 100%; height: 34px; margin-top: 10px; overflow: visible; flex: none; display: block; }
+/* The home's sources: a chip in the source's colour, the main source's band. */
+.stile[data-verdict="now"] .chip { background: var(--good); color: var(--card-tone); }
+.stile[data-verdict="wait"] .chip { background: var(--raised); color: var(--card-tone); }
+.stile[data-flow][style] .chip { background: var(--flow); color: var(--card-tone); }
+/* A chart of the flow fills the tile under its value; the line at its top is the scale. */
+.stile[data-chart] .chip { width: 32px; height: 32px; border-radius: 10px; }
+.stile[data-chart] .more { top: 22px; }
+.stile[data-chart] .sv { margin-top: 4px; flex: none; }
+.stile[data-chart] svg.mini { flex: 1 1 0; width: calc(100% + 36px); height: auto; min-height: 16px; margin: 4px -18px -10px; }
+.stile svg.mini .sc { stroke: var(--faint); stroke-width: 1; stroke-dasharray: 3 4; }
+.stile svg.mini .sc0 { stroke: var(--faint); stroke-width: 1; opacity: .5; }
+.stile svg.mini .sct { fill: var(--muted); font-size: var(--t-sub); font-variant-numeric: tabular-nums; }
 .stile .more { position: absolute; top: 26px; right: 18px; color: var(--faint); }
 .stile svg.i { width: 20px; height: 20px; }
 /* Grouped Status can have four rows. Size the label, reading and summary to the actual cell. */
@@ -70,7 +85,19 @@ const CSS = `
   .stile .sl { font-size: min(var(--t-sub), 15px); margin-top: 2px; -webkit-line-clamp: 1; }
   .stile .pg { height: 4px; margin-top: 4px; }
   .stile svg.mini { height: 16cqh; margin-top: 4px; }
+  .stile[data-chart] .chip { width: 24px; height: 24px; }
+  .stile[data-chart] .more { top: calc(clamp(8px, 9cqh, 14px) + 2px); }
+  .stile[data-chart] .sv { margin-top: 0; line-height: 1.15; }
+  .stile[data-chart] svg.mini { height: auto; margin: 3px -14px -4px; width: calc(100% + 28px); }
 }
+/* The advice: a band of a fixed height (its tile is a size container), the sentence under its title. */
+.stile[data-flow="advice"] { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 18px; align-content: center; align-items: center; padding: 8px 48px 8px 18px; }
+.stile[data-flow="advice"] .head { display: contents; }
+.stile[data-flow="advice"] .chip { grid-row: 1 / 3; width: 52px; height: 52px; border-radius: 15px; }
+.stile[data-flow="advice"] .chip svg.i { width: 28px; height: 28px; }
+.stile[data-flow="advice"] .title { font-size: var(--t-sub); color: var(--muted); }
+.stile[data-flow="advice"] .sv { margin: 0; font-size: clamp(24px, 5cqw, 40px); font-weight: 300; line-height: 1.15; }
+.stile[data-flow="advice"] .more { top: calc(50% - 10px); }
 `;
 
 const SHEET_CSS = `
@@ -106,6 +133,7 @@ const ICONS = {
   door: '<path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17"/><path d="M4 21h16"/><path d="M14 12h.01"/>',
   lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
   awning: '<path d="M3 5h18l-2 6H5Z"/><path d="M5 11v2a2 2 0 0 0 4 0v-2M9 11v2a2 2 0 0 0 4 0v-2M13 11v2a2 2 0 0 0 4 0v-2M17 11v2a2 2 0 0 0 4 0v-2"/><path d="M4 5v16"/>',
+  washer: '<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="13" r="4.5"/><path d="M7 6.5h.01M10 6.5h4"/>',
   dot: '<circle cx="12" cy="12" r="4"/>',
 };
 const own = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -243,6 +271,21 @@ export function dishOf(ctx, config, read, now = nowOf(ctx)) {
   return { key, running, paused, needs: current, current, remaining, progress, phase, program, ready, rinse };
 }
 
+const leadingTiles = (ctx) => (ctx?.config?.energy_page ? energyTiles(ctx.hass) : []);
+// "Mostly from the grid": the home's main source now, "" while it is not known.
+const mainWords = (ctx) => { const main = mainNow(ctx); return main ? ctx.t(`ng.energy.now_from.${main}`) : ""; };
+// The advice in one line: "Better wait until tomorrow, 08:00".
+function adviceWords(ctx, now) {
+  const lead = leadOf(ctx.state(ADVICE).attrs?.loads);
+  const verdict = ["now", "wait", "any"].includes(lead?.verdict) ? lead.verdict : "unknown";
+  if (verdict !== "wait") return { verdict, text: ctx.t(`ng.energy.advice.${verdict}`) };
+  const start = new Date(lead.start ?? NaN);
+  if (Number.isNaN(start.getTime())) return { verdict, text: ctx.t("ng.energy.advice.wait_open") };
+  const time = formatDate(ctx.hass, start, { hour: "2-digit", minute: "2-digit" });
+  const later = start >= new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return { verdict, text: ctx.t("ng.energy.advice.wait", { time: later ? ctx.t("ng.energy.advice.tomorrow", { time }) : time }) };
+}
+
 // The face of a tile: {sv, unit, sl, tone, progress, more}.
 export function faceOf(ctx, tile, { now = nowOf(ctx), dish = null } = {}) {
   const item = tile.item ?? {};
@@ -264,10 +307,17 @@ export function faceOf(ctx, tile, { now = nowOf(ctx), dish = null } = {}) {
         tone: state === "jammed" ? "bad" : ["unlocked", "unlocking", "locking", "open"].includes(state) ? "on" : "" };
     case "cover":
       return { sv: stateLabel(ctx, item, state), sl: since(ctx, tile.entity, now), tone: ["open", "opening", "closing"].includes(state) ? "on" : "" };
+    case "flow": {
+      if (tile.role === "advice") { const a = adviceWords(ctx, now); return { sv: a.text, sl: "", tone: "", more: true, role: "advice", verdict: a.verdict }; }
+      if (tile.role !== "main") { const p = powerOf(ctx, tile.role.slice(5)); return { sv: p.v, unit: p.unit, sl: "", tone: "", more: true, mini: true, role: tile.role }; }
+      const source = mainNow(ctx);
+      return { sv: source ? ctx.t(`ng.energy.source.${source}`) : "—", sl: "", note: source ? since(ctx, MAIN, now) : "", tone: "", more: true, mini: true, role: "main" };
+    }
     case "power": {
-      const p = powerText(ctx, tile.entity, item.decimals ?? 0);
+      const role = roleOf(tile.entity);
+      const p = powerText(ctx, tile.entity, isCounter(role) ? 1 : item.decimals ?? 0);
       const volt = tile.voltage ? powerText(ctx, tile.voltage, 0) : null;
-      return { sv: p.v, unit: p.unit, sl: volt && volt.v !== "—" ? `${volt.v} ${volt.unit}`.trim() : "", tone: "", more: true, mini: true };
+      return { sv: p.v, unit: p.unit, sl: volt && volt.v !== "—" ? `${volt.v} ${volt.unit}`.trim() : "", tone: "", more: true, mini: true, chart: role };
     }
     case "printer": {
       const s = printerStatus(ctx.hass, item);
@@ -302,23 +352,27 @@ export function faceOf(ctx, tile, { now = nowOf(ctx), dish = null } = {}) {
   }
 }
 
-const TILE_ICON = { lights: () => icon("bulb"), power: () => icon("bolt"), cover: () => own("awning"), contact: () => own("door"),
+const TILE_ICON = { flow: (tile) => (tile.role === "advice" ? own("washer") : icon("bolt")), lights: () => icon("bulb"), power: () => icon("bolt"), cover: () => own("awning"), contact: () => own("door"),
   lock: () => own("lock"), dish: () => own("dish"), printer: () => own("printer"), state: () => own("dot") };
 
-export const tileIcon = tile => TILE_ICON[tile.kind]();
+export const tileIcon = tile => TILE_ICON[tile.kind](tile);
 export function tileName(ctx, tile) {
   if (tile.kind === "lights") return ctx.t("ng.status.lights");
+  if (tile.kind === "flow") return ctx.t(`ng.energy.tile.${tile.role}`);
   return tile.name ?? (tile.kind === "power" ? ctx.t("ng.status.mains") : "");
 }
 
 function tileHtml(ctx, tile, face) {
   const tone = face.tone ? ` ${face.tone}` : "";
-  const go = tile.kind === "lights" ? ' data-go="controls"' : "";
+  const go = tile.kind === "lights" ? ' data-go="controls"' : tile.kind === "flow" ? ' data-go="energy"' : "";
   const unit = face.unit ? `<small>${esc(face.unit)}</small>` : "";
-  const mini = face.mini ? '<svg class="mini" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"></svg>' : "";
+  const mini = face.mini ? `<svg class="mini" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"${face.note ? ` data-note="${esc(face.note)}"` : ""}></svg>` : "";
   const bar = face.progress != null ? `<div class="pg"><i style="width: ${Math.max(0, Math.min(100, face.progress))}%"></i></div>` : "";
-  return `<button class="stile${tone}" data-tile="${tile.id}" data-kind="${tile.kind}"${go}>
-    <div class="head"><div class="chip${tone}">${TILE_ICON[tile.kind]()}</div><div class="title">${esc(tileName(ctx, tile))}</div></div>
+  const colour = face.role ? colourOf(ctx, face.role) : null;
+  const flow = face.role ? ` data-flow="${face.role}"${colour ? ` style="--flow: ${colour}"` : ""}${face.verdict ? ` data-verdict="${face.verdict}"` : ""}` : "";
+  const chart = face.chart ?? (face.mini ? face.role : null);
+  return `<button class="stile${tone}" data-tile="${tile.id}" data-kind="${tile.kind}"${go}${flow}${chart ? ` data-chart="${chart}"` : ""}>
+    <div class="head"><div class="chip${tone}">${TILE_ICON[tile.kind](tile)}</div><div class="title">${esc(tileName(ctx, tile))}</div></div>
     ${face.more ? `<span class="more">${CHEV}</span>` : ""}
     <div class="sv">${esc(face.sv)}${unit}</div>${mini}${face.sl ? `<div class="sl">${esc(face.sl)}</div>` : ""}${bar}</button>`;
 }
@@ -416,6 +470,8 @@ function sentence(ctx) {
     const s = printerStatus(ctx.hass, printer.item);
     if (s.key === "running" && s.remaining) return ctx.t("ng.status.sub_printing", { name: printer.name, time: s.remaining });
   }
+  // Only the home's power on the page: "all closed" would speak of things it does not show.
+  if (tiles.length && tiles.every((t) => t.kind === "power" && roleOf(t.entity))) return mainWords(ctx);
   return ctx.t("ng.status.sub_fine");
 }
 
@@ -429,6 +485,7 @@ export function entitiesOf(ctx) {
     const p = t.item?.printer;
     if (p) ids.push(p.entity, p.remaining, p.progress, p.task, ...Object.values(printerSources(ctx.hass, t.item)));
   }
+  if (ctx?.config?.energy_page) ids.push(...ENERGY_READS);
   return [...new Set(ids.filter(Boolean))];
 }
 
@@ -547,7 +604,9 @@ export const STATUS = {
     root.className = "st";
     host.append(style, root);
     const config = ctx.config ?? {};
-    const tiles = tilesFor(config);
+    // The component's tiles lead; they come and go with its entities.
+    let leading = leadingTiles(ctx);
+    let tiles = [...leading, ...tilesFor(config)];
     const dishTile = tiles.find((t) => t.kind === "dish");
     const dishConfig = dishTile?.item.dishwasher ?? null;
     let claim = null;
@@ -556,8 +615,11 @@ export const STATUS = {
       if (fresh) claim?.update(fresh);
       else claim?.unavailable();
     };
-    const powerIds = tiles.filter((t) => t.kind === "power").map((t) => t.entity);
-    let minis = {};
+    const powerIds = tiles.filter((t) => t.kind === "power" && !roleOf(t.entity)).map((t) => t.entity);
+    // The role a tile's chart is drawn as; the advice has no chart.
+    const flowRole = (t) => (t.kind === "flow" ? (t.role === "advice" ? null : t.role) : t.kind === "power" ? roleOf(t.entity) : null);
+    let flowTiles = tiles.filter(flowRole);
+    let minis = {}, day = [], counters = {};
 
     function layout() {
       const status = statusOf(ctx);
@@ -565,9 +627,13 @@ export const STATUS = {
       const groups = new Map();
       if (status.grouped) for (const t of tiles) { const g = t.group ?? ""; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(t); }
       const gridOf = (list, cols) => {
-        const c = Math.min(cols, Math.max(1, list.length));
-        return `<div class="st-grid" style="grid-template-columns: repeat(${c}, minmax(0, 1fr)); grid-template-rows: repeat(${Math.ceil(list.length / c)}, minmax(0, 1fr))">${
-          list.map((t) => `<div data-slot="${t.id}"></div>`).join("")}</div>`;
+        // The advice is a band over the full width: a sentence, not a value.
+        const band = list.some((t) => t.role === "advice");
+        const count = list.length - (band ? 1 : 0);
+        const c = Math.min(cols, Math.max(1, count));
+        const rows = `${band ? "96px " : ""}${count ? `repeat(${Math.ceil(count / c)}, minmax(0, 1fr))` : ""}`;
+        return `<div class="st-grid" style="grid-template-columns: repeat(${c}, minmax(0, 1fr)); grid-template-rows: ${rows}">${
+          list.map((t) => `<div data-slot="${t.id}"${t.role === "advice" ? ' style="grid-column: 1 / -1"' : ""}></div>`).join("")}</div>`;
       };
       if (groups.size) {
         const n = groups.size;
@@ -596,18 +662,35 @@ export const STATUS = {
         shown.set(t.id, html);
         slot.innerHTML = html;
         const svg = slot.querySelector("svg.mini");
-        if (svg) drawMini(svg, minis[t.entity]);
+        if (svg) drawChart(svg, t);
       }
     }
 
+    function drawChart(svg, t) {
+      const role = flowRole(t);
+      if (role) { svg.removeAttribute("viewBox"); drawTile(svg, role, { rows: day, counters, entity: t.entity, now: nowOf(ctx).getTime(), note: svg.dataset.note }); }
+      else drawMini(svg, minis[t.entity]);
+    }
+    const drawFlow = () => { for (const t of flowTiles) { const svg = root.querySelector(`[data-tile="${t.id}"] svg.mini`); if (svg) drawChart(svg, t); } };
+    const stopResize = onResize(root, drawFlow);
+
     function fetchMinis() {
+      if (flowTiles.length) {
+        const at = nowOf(ctx).getTime();
+        const counts = flowTiles.some((t) => isCounter(flowRole(t)));
+        Promise.all([rowsOf(ctx.hass, at), counts ? countersOf(ctx.hass, at) : counters]).then(([rows, energy]) => {
+          if (rows === day && energy === counters) return;
+          day = rows; counters = energy;
+          drawFlow();
+        });
+      }
       if (!powerIds.length) return;
       hourly(ctx.hass, powerIds, nowOf(ctx).getTime()).then((rows) => {
         if (rows === minis) return;
         minis = rows;
         for (const t of tiles) {
           const svg = root.querySelector(`[data-tile="${t.id}"] svg.mini`);
-          if (svg) drawMini(svg, rows[t.entity]);
+          if (svg && !roleOf(t.entity)) drawChart(svg, t);
         }
       });
     }
@@ -646,12 +729,20 @@ export const STATUS = {
       update(c) {
         ctx = c;
         if (claim && !dishState(dishConfig, ctx).readable) claim.close(false);
+        const next = leadingTiles(ctx);
+        if (next.map((t) => t.id).join() !== leading.map((t) => t.id).join()) {
+          leading = next;
+          tiles = [...leading, ...tilesFor(config)];
+          flowTiles = tiles.filter(flowRole);
+          layout();
+        }
         draw();
         fetchMinis();
         if (dishConfig) prefetchDish(ctx, dishConfig);
       },
       destroy() {
         claim?.close(false);
+        stopResize();
         clearInterval(timer);
         if (dishConfig) releaseDuty(dishState(dishConfig, ctx), "onRead");
         host.replaceChildren();
@@ -978,7 +1069,7 @@ export function mountMachine(host, ctx, tile) {
       ? [ctx.t("card.printer.layer", { current: printer.layer[0], total: printer.layer[1] }), printer.remaining]
       : [d?.running && d.remaining != null && d.phase, face.sl];
     button.disabled = !ctx.state(tile.entity).available;
-    button.innerHTML = `<span>${TILE_ICON[tile.kind]()} ${esc(tileName(ctx, tile))}${CHEV}</span>
+    button.innerHTML = `<span>${TILE_ICON[tile.kind](tile)} ${esc(tileName(ctx, tile))}${CHEV}</span>
       <strong>${esc(face.sv)} ${esc(face.unit ?? "")}</strong>
       <small>${esc(details.filter(Boolean).join(" · "))}</small>
       ${face.progress == null ? "" : `<progress value="${face.progress}" max="100"></progress>`}`;

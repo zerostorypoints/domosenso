@@ -108,7 +108,7 @@ function helperValues(o) {
   return {
     ui: o.ui, page: o.page, placement: o.placement, back: "60", approach: "home", rotate: o.rotate === "on" ? "on" : "off",
     photo_mode: o.ambientC && o.ambientC !== "separate" ? "interleaved" : "separate", event_preview: o.ambientC ? "show" : "follow_rotation",
-    rotation: o.list || o.rotation || "overview,climate,air,photos", hidden: "", theme: o.theme, font: o.font || "geist", look: o.look || "sharp", frontend: "ramka-ng",
+    rotation: o.list || o.rotation || "overview,climate,air,photos", hidden: "", theme: o.theme, font: o.font || "geist", look: o.look || "sharp", energy_details: o.details ? "on" : "off", frontend: "ramka-ng",
   };
 }
 
@@ -156,6 +156,7 @@ export function statesFor(config, o) {
     } else states[id] = st("on");
   }
   if (o.notices === "hub" && o.hub === "centre") Object.assign(states, sceneWeather(o.lang));
+  if (o.energy) Object.assign(states, sceneEnergy(o.energy));
   if (o.ambientC) {
     states[config.photos.albums] = st(1,{chosen:[o.ambientC === "empty" ? "Missing" : "Sea"]});
     states[config.photos.seconds] = st(10);
@@ -175,12 +176,67 @@ export function statesFor(config, o) {
   return states;
 }
 
+// The component energy's sensors (SPEC-100) of a fictional home in one of four moments: `sun` (the
+// roof charges the battery and sells), `mix` (a dear evening from all three), `night` (cheap grid),
+// `battery` (a dear evening from the battery).
+const ENERGY = { sun: [900, 3900, -2100, -900, 72, 0.31], mix: [1800, 300, 600, 900, 64, 0.31], night: [2100, 0, 0, 2100, 22, 0.14], battery: [1200, 0, 1200, 0, 81, 0.31], dear: [2100, 0, 0, 2100, 22, 0.31] };
+export function sceneEnergy(moment) {
+  // "many": a night with more appliances than the list names.
+  const many = moment === "many"; if (many) moment = "night";
+  const [home, solar, battery, grid, level, price] = ENERGY[moment] ?? ENERGY.mix;
+  const w = (v, source, more = {}) => st(v, { unit_of_measurement: "W", component: "energy", source, sign: 1, ...more });
+  const money = (v, unit = "EUR") => st(v, { unit_of_measurement: unit, last_reset: iso(-60 * 20) });
+  const kwh = (v) => st(v, { unit_of_measurement: "kWh" });
+  const from = { solar: Math.min(home, solar) };
+  from.battery = Math.min(home - from.solar, Math.max(0, battery)); from.grid = home - from.solar - from.battery;
+  const hour = (h) => new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate(), h);
+  // Dear from 6 to 21, cheap at night; the list begins with the running hour.
+  const prices = Array.from({ length: 26 }, (_, i) => { const a = hour(NOW.getHours() + i), h = a.getHours();
+    return { start: a.toISOString(), end: hour(NOW.getHours() + i + 1).toISOString(), price: moment === "night" ? (i < 9 ? 0.14 : 0.31) : i === 0 ? price : h >= 6 && h < 21 ? 0.31 : 0.14 }; });
+  const wait = prices.find((p) => p.price < price)?.start ?? null;
+  const load = (id) => ({ id, label: null, saving: null, since: NOW.toISOString(), start: null,
+    ...(moment === "sun" ? { verdict: "now", reason: "sun" } : moment === "night" ? { verdict: "any", reason: "flat" } : moment === "battery" ? { verdict: "any", reason: "battery" } : { verdict: "wait", reason: "dear_zone", start: wait, saving: id === "washer" ? 0.14 : 0.17 }) });
+  const main = Object.entries(from).sort((a, b) => b[1] - a[1])[0][0];
+  return {
+    "sensor.energy_home_power": w(home, "sensor.load", { measured_by: "inverter" }), "sensor.energy_solar_power": w(solar, "sensor.pv"), "sensor.energy_battery_power": w(battery, "sensor.bat"),
+    "sensor.energy_grid_power": w(grid, "sensor.grid"), "sensor.energy_battery_level": st(level, { unit_of_measurement: "%" }), "sensor.energy_main_source": st(main),
+    ...Object.fromEntries(Object.entries(from).map(([k, v]) => [`sensor.energy_home_from_${k}`, w(v)])),
+    "sensor.energy_used_today": kwh(14.2), "sensor.energy_solar_today": kwh(9.1), "sensor.energy_bought_today": kwh(6.3), "sensor.energy_sold_today": kwh(1.4),
+    "sensor.energy_price_now": st(price, { unit_of_measurement: "EUR/kWh", cheap_below: 0.2 }), "sensor.energy_price_ahead": st(26, { prices }),
+    "sensor.energy_cost_rate": st((Math.max(0, grid) * price / 1000).toFixed(2), { unit_of_measurement: "EUR/h" }), "sensor.energy_cost_today": money(1.62),
+    "sensor.energy_cost_week": money(1.62), "sensor.energy_cost_month": money(1.62), "sensor.energy_sold_value_week": money(0),
+    "sensor.energy_appliances": st(moment === "sun" ? 0 : 1, { component: "energy", appliances: [["washer", moment !== "sun", null], ["dryer", false, moment === "sun" ? null : iso(-5)],
+      ...(many ? [["oven", true, null], ["climate", true, null], ["coffee", false, iso(-12)]] : [])]
+      .map(([id, running, finished]) => ({ id, label: null, running, phase: running ? { washer: "spin", climate: "cooling" }[id] ?? null : null, since: running ? iso(-53) : null, ends: running && id === "washer" ? iso(22) : null, finished })) }),
+    "sensor.energy_advice": st("wait", { component: "energy", loads: [load("washer"), load("dryer"), load("dishwasher")] }),
+  };
+}
+// Their statistics: a home with a sunny noon and a busy evening, five weeks back.
+function energyStatistics(req, id) {
+  const step = { "5minute": 300e3, hour: 3600e3, day: 24 * 3600e3 }[req.period] ?? 3600e3;
+  const first = new Date(req.start_time), end = req.end_time ? Date.parse(req.end_time) : NOW.getTime();
+  first.setMinutes(0, 0, 0); if (req.period === "day") first.setHours(0);
+  const out = [];
+  let sum = 0;
+  for (let t = first.getTime(); t < end; t += step) {
+    const h = new Date(t).getHours(), n = Math.floor(t / 3600e3);
+    const solar = Math.max(0, 3200 * Math.sin((Math.PI * (h - 7)) / 10)) * (h > 7 && h < 17 ? 1 : 0) * (0.6 + 0.4 * Math.sin(n / 24)), home = 700 + 500 * Math.abs(Math.sin(n * 1.7)) + (h > 16 && h < 22 ? 1400 : 0);
+    const bySun = Math.min(home, solar), byBattery = h > 16 && h < 23 ? (home - bySun) * 0.6 : 0;
+    const mean = { "sensor.energy_price_now": h >= 6 && h < 22 ? 0.31 : 0.14, "sensor.energy_home_power": home, "sensor.energy_solar_power": solar, "sensor.energy_home_from_solar": bySun, "sensor.energy_home_from_battery": byBattery,
+      "sensor.energy_home_from_grid": home - bySun - byBattery, "sensor.energy_battery_level": 55 + 30 * Math.sin((h - 10) / 4), "sensor.energy_battery_power": byBattery || -Math.max(0, solar - home) / 2 }[id] ?? 400;
+    const change = req.period === "day" && id === "sensor.energy_used_today" ? 17 + 4 * Math.sin(n / 24 * 2.3) : req.period === "day" ? 1.4 + 1.1 * Math.abs(Math.sin(n / 24 * 2.3)) : 0.1;
+    out.push({ start: t, end: t + step, mean, min: mean * 0.8, max: mean * 1.2, change, sum: sum += change, state: sum });
+  }
+  return out;
+}
+
 // A statistics answer for recorder/statistics_during_period: 24 hourly means around a value. CO₂
 // (a value over 300) has a closed-room morning: a peak over 1200 around 9 o'clock, back to the
 // value by the afternoon, each hour's max a little over its mean (the Air screen's patches).
 function statistics(req, states) {
   const out = {};
   for (const id of req.statistic_ids ?? []) {
+    if (id.startsWith("sensor.energy_")) { out[id] = energyStatistics(req, id); continue; }
     const base = Number(states[id]?.state) || 21;
     out[id] = Array.from({ length: 24 }, (_, i) => {
       const start = NOW.getTime() - (24 - i) * 3600e3;

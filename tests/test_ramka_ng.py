@@ -479,7 +479,7 @@ def test_screen_contract_follows_ng(tmp_path):
     assert "ng:" not in state
     # Every NG page this home's inputs give, in the rail's order (Task 9 of the pages plan).
     ids = re.findall(r'"id": "(\w+)"', screens.split("{% else %}")[0])
-    assert ids == ["overview", "home", "controls", "climate", "air", "music", "photos", "plants", "status", "calendar", "settings"]
+    assert ids == ["overview", "home", "controls", "climate", "air", "energy", "music", "photos", "plants", "status", "calendar", "settings"]
     assert '"icon"' in screens and '"label"' in screens
     # screen_show: a page id under NG sets _ui dashboard and _page.
     show = pkg["script"]["ramka_screen_show"]
@@ -517,7 +517,7 @@ def test_screen_state_under_ng_is_the_shown_screen(tmp_path):
 # ---- Task 6: the NG and start dashboards, the settings page, the reset script -----------------
 
 HOME = REPO / "examples" / "demo-home" / "home.inputs.yaml"
-HELPER_KEYS = {"ui", "page", "placement", "back", "approach", "rotate", "rotation", "hidden", "theme", "font", "look"}
+HELPER_KEYS = {"ui", "page", "placement", "back", "approach", "rotate", "rotation", "hidden", "theme", "font", "look", "energy_details"}
 APP_KEYS = {"type", "prefix", "lang", "screens", "screen", "helpers", "attention", "weather", "rooms", "air_limits", "photo",
             "media", "calendar", "reload", "classic_path", "start_path", "devices", "notices", "notice_send", "notices_respond", "notices_strings"}
 
@@ -793,7 +793,7 @@ def test_every_ng_key_is_in_every_language():
 # ---- Task 1 of the pages plan: every page's sources in the ramka-app config ------------------------
 
 PAGE_KEYS = {"wind_sensor", "lights", "lights_all_off", "covers", "actions", "timers", "power_meters", "mains", "climate", "air",
-             "plants", "status", "energy", "photos", "floorplan", "exit_left", "kiosk_user"}
+             "plants", "status", "energy", "energy_page", "photos", "floorplan", "exit_left", "kiosk_user"}
 # Entities other components own (audio-sensor's music aliases), which the music visual reads.
 FOREIGN = {"sensor.music_spectrum", "sensor.music_spl_offset", "sensor.music_level",
            # the notices component's (SPEC-077); the card reads them only while the hub is there
@@ -949,7 +949,7 @@ def test_ng_config_power_meters_instead_of_mains(tmp_path):
 def test_ng_config_leaves_out_what_the_home_lacks(tmp_path):
     inputs = demo_inputs()
     for key in ("media_player", "covers", "plants", "calendar", "lights", "lights_all_off", "actions", "photo_dir",
-                "climate", "outside", "air", "mains", "kiosk_user", "music_visual", "pressure"):
+                "climate", "outside", "air", "energy", "mains", "kiosk_user", "music_visual", "pressure"):
         inputs.pop(key, None)
     inputs["status"] = {}
     card = render_all(tmp_path, inputs)["ramka-ng.en.yaml"]["views"][0]["cards"][0]
@@ -978,13 +978,13 @@ def test_ng_screens_follow_the_homes_inputs(tmp_path):
     pkg = ng_package(tmp_path, full_inputs())
     screens = _template_sensor(pkg, "ramka_screen")["attributes"]["screens"]
     listed = json.loads(ha(screens, {"input_select.ramka_ng_wall_frontend": "ng"}))
-    assert [x["id"] for x in listed] == ["overview", "home", "controls", "climate", "air", "music", "photos", "plants",
+    assert [x["id"] for x in listed] == ["overview", "home", "controls", "climate", "air", "energy", "music", "photos", "plants",
                                          "status", "calendar", "settings"]
     assert all(x["label"] and x["icon"].startswith("mdi:") for x in listed)
     # A home without the sources: their pages are not listed (as the pages are not registered).
     inputs = demo_inputs()
     for key in ("media_player", "covers", "plants", "calendar", "lights", "lights_all_off", "actions", "photo_dir",
-                "climate", "outside", "air", "mains", "music_visual", "pressure"):
+                "climate", "outside", "air", "energy", "mains", "music_visual", "pressure"):
         inputs.pop(key, None)
     inputs["status"] = {}
     inputs["status_page"] = False
@@ -1637,3 +1637,35 @@ def test_ng_controls_only_source_is_addressable(tmp_path):
         pages = _template_sensor(pkg, "ramka_screen")["attributes"]["screens"]
         listed = json.loads(ha(pages, {"input_select.ramka_ng_wall_frontend": "ng"}))
         assert "controls" in [x["id"] for x in listed], source
+
+
+def test_energy_adds_the_page(tmp_path):
+    """SPEC-100: the page and its tiles read the component energy; the input only shows them."""
+    inputs = {**demo_inputs(), "ng": screens(wall(tablet=True))}
+    inputs.pop("energy", None)
+    plain = render_files(tmp_path / "plain", inputs)
+    files = render_files(tmp_path / "energy", {**inputs, "energy": True})
+    card = yaml.safe_load(files["ramka-ng.en.yaml"])["views"][0]["cards"][0]
+    assert card["energy_page"] is True
+    assert "energy_page" not in yaml.safe_load(plain["ramka-ng.en.yaml"])["views"][0]["cards"][0]
+    # The page is in the screen contract (and so in the page select) only with the input.
+    assert any(re.search(rb"[\"']id[\"']: [\"']energy[\"']", body) for body in files.values())
+    assert not any(re.search(rb"[\"']id[\"']: [\"']energy[\"']", body) for body in plain.values())
+
+
+def test_power_flow_is_gone(tmp_path):
+    with pytest.raises(Exception, match="power_flow moved to the component energy"):
+        render_files(tmp_path, {**demo_inputs(), "ng": screens(wall(tablet=True)), "power_flow": {"home": "sensor.a", "solar": "sensor.b"}})
+
+
+def test_a_local_screen_says_so_to_its_card_and_the_others_stay_as_they_were(tmp_path):
+    inputs = demo_inputs()
+    before = render_all(tmp_path / "a", inputs)["ramka-ng.en.yaml"]["views"]
+    inputs["ng"]["screens"][1]["local"] = True
+    after = render_all(tmp_path / "b", inputs)["ramka-ng.en.yaml"]["views"]
+    assert after[0] == before[0] and "local" not in before[1]["cards"][0]
+    assert after[1]["cards"][0] == {**before[1]["cards"][0], "local": True}
+
+
+def test_local_is_true_or_false():
+    assert any("local" in e for e in cc.check_ramka_ng({"ng": screens(wall(local="yes"))}))

@@ -1,0 +1,114 @@
+# energy
+
+Which source feeds the home, what electricity costs, and whether now is a good moment to start a load.
+It reads and advises. It never switches a device and never writes to an inverter.
+
+Development: in one home since December 2026, not released yet. Specification: `.ai/specs/SPEC-100-2026-12-24-energy.md`.
+
+## What it needs
+
+One live power reading, of the grid or of the home. Panels, a battery and the counters of the day each add to it.
+
+| reading | rule |
+|---|---|
+| battery | above zero gives, below zero charges; `battery_positive: charging` turns the home's sign round |
+| grid | above zero buys, below zero sells; `grid_positive: selling` turns it round |
+| solar missing while the sun is lower than 10° | 0, marked `calculated`: the inverter sleeps |
+| home or grid absent | calculated from the others and marked `basis: calculated` |
+| a reading missing | the entities built on it are `unavailable`, never 0 |
+
+An inverter that also supplies the home and grid readings takes them along when it sleeps, and one under snow may stay
+off all day; the advice then says "Not known right now". A separate meter for the grid avoids it.
+
+The home's use is split by a rule, not measured: the sun first, then the battery, and the grid gives the rest.
+What the grid sends into the battery and an inverter's own losses are not the home's use.
+
+## Price and cost
+
+The price now is `energy.price` of the home inputs: a tariff integration, a market price, or a number helper for a
+tariff with one price. It holds everything that depends on use (energy, distribution, taxes) and **no fixed fees**;
+so the cost is lower than the bill, and the cost card says "without fixed fees".
+
+| input | gives | without it |
+|---|---|---|
+| `energy.price` and `price.currency` | the price now, the cost per hour, the advice | sources only: no cost, no advice |
+| `price.ahead` | waiting for a cheaper hour | the price now is taken for the next 24 hours |
+| `cost.bought`, `cost.sold` | the money of the day, week and month | those rows are left out |
+| `forecast` | waiting for the sun | the sun counts only now |
+
+By hand, once, under Settings > Dashboards > Energy: give the grid's bought energy its price entity, and the sold
+energy `sensor.energy_sell_value`. Home Assistant then makes the cost sensors; name them in `cost`. Do not add up
+the cost a second time.
+
+- `price.ahead` and `forecast` read any entity that carries a list; the inputs name its fields. Steps of 15, 30 and
+  60 minutes work. For the sun, Solcast carries a list and Open-Meteo Solar Forecast a map (`shape: map`, `unit: Wh`);
+  Home Assistant's own Forecast.Solar carries neither.
+- The money sensors count from the installation. They are `unavailable` until the first purchase after it, and the
+  cost card says since when it counts until the first full week begins.
+- The week begins on Monday.
+
+## The advice
+
+Each load costs its energy at the price of its hours, less the sun left over. It says `wait` when the cheapest start
+saves more than `worth_waiting` percent of what the load costs at the average price, `now` when a later start would
+cost that much more, else `any`. A verdict stays for 15 minutes at least.
+
+It is an approximation:
+
+- `kwh` and `hours` of a load are typical values; replace them by measured ones.
+- The energy is spread evenly over the hours.
+- Sun that would have charged the battery counts as left over.
+- It does not know that a load is already running, nor how much the evening will use.
+- Above 30 % the battery helps now, at the average price of the next 24 hours; later starts do not count on it.
+- With `net_metering` own sun is worth little more than the grid, so a cheap night may beat a sunny noon.
+
+## Cards
+
+| card | shows |
+|---|---|
+| `custom:energy-advice-card` | the verdict in large type; a tap turns it to the reasons and the coming prices |
+| `custom:energy-cost-card` | today with the two weeks before as bars, this week, this month, cost per hour now, sold this week |
+| `custom:energy-flow-card` | `hours: 24` or `168`, `parts` of `chart`, `today`, `now`, `battery` |
+| `custom:energy-now-card` | a picture of what flows where now, what a kWh and the day cost, one sentence about the appliances; `parts` of `flow`, `today`, `loads` |
+
+They need no Ramka. Ramka NG opens its page Energy on `energy-now-card` with `energy: true`; a tap leads to the
+details, and Ambient's rotation takes the picture as its page `energy`. The advice and the sources lead its
+Status page. The charts read the history of the home's own sensors for the time before the installation.
+
+Cheap and dear come from `price.cheap_below` (and `dear_from`), in currency per kWh, for a tariff with fixed zones.
+Without them the price now is compared with the coming ones. With `measured_by: inverter` the cards say that the costs
+are an estimate: an inverter reads what passes through it, not what the electricity meter counts.
+
+## Appliances that run
+
+`appliances` names what draws much: an entity whose state says that it runs, or a smart plug's power above a limit.
+The now card says one thing about them, the first that applies: wait and until when, what runs, what is done, or
+that electricity is cheap or the home's own. The others stand small below it. An `id` of `advice.loads` is the
+same appliance; any other is shown only while it runs and for an hour after. `stopped` are the states a run
+stopped by hand ends in: they are not "done".
+
+`phase` and `ends` name an entity with the phase of the run and one with the time it ends; the card shows them while
+the appliance runs. Some clouds report only that it runs. With `refresh: true` Home Assistant then asks the `ends`
+entity every five minutes while the appliance runs, and never while it rests.
+
+```yaml
+appliances:
+  - {id: washer, entity: sensor.washer_state, running: [running], stopped: [idle], phase: sensor.washer_phase, ends: sensor.washer_end, refresh: true}
+  - {id: oven, label: Oven, entity: sensor.oven_plug_power, above: 50}
+```
+
+## The history from before
+
+The new sensors begin on the day of the installation. Once each has its first hourly statistic (after the next full
+hour), give them the history of the readings they replace:
+
+```sh
+domosenso history <target> --plan
+domosenso history <target> --apply
+```
+
+It copies the hourly long-term statistics from before each new sensor's first hour, and changes no hour it has. A
+price kept in another unit than the new sensor's is left out and named. There is no undo but a backup. The cost of the past is worked out from the bought energy and the prices of then:
+`--cost sensor.energy_cost_today=<the counter of bought kWh> --prices prices.json`, a list of `{start, price}`.
+
+"Since" on Ramka is the time the main source last changed in Home Assistant, so a restart begins it again.

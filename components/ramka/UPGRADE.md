@@ -2,6 +2,28 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.54.0 (unreleased) · NG Energy page
+
+Optional. Install the component `energy` 0.1.0 and set `energy: true`: Ramka NG gets
+the page Energy with its cards (which source feeds the home, what electricity costs,
+whether now is a good moment for a load), and the Status page leads with the advice and
+the sources. Name `sensor.energy_*` readings under `status.power` for tiles that chart
+their day in the colours of the sources. Render and deploy both together and refresh the
+dashboard. Without the input there is no such page; Classic never has one.
+
+Three things change on every Ramka NG screen. The dashboard's language wins over the user's profile. Below 560 px the
+header wraps and leaves out the sentence, the weather and the clock. A device that remembers a screen ("This device")
+from now on also starts Home Assistant with Ramka, unless the profile or the home names a dashboard; "Forget" in the
+settings undoes it.
+
+A home that ran a development render of 0.54.0 moves its `power_flow` to the input
+`power` and `today` of `energy`; the old input fails the render. The tiles' charts read
+the new entities and fill during the first day; the page's chart keeps its history.
+
+A Ramka NG screen that several devices open: `local: true` on it (`ng.screens`) keeps page,
+mode and settings on each device; without it they stay shared, as a wall tablet with a
+presence sensor needs. Presence, approach and the stand do not move a local screen.
+
 ## 0.53.0 (2026-12-18) · Reviewing reminders
 
 Install Notices 0.4.0, render and reload the dashboard resources and translations.

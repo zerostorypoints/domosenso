@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import "../../testing/dom-env.mjs";
 import { createStore } from "./store.js";
 
 const helpers = { ui: "input_select.r_ui", page: "input_text.r_page", placement: "input_select.r_pl", back: "input_select.r_back",
@@ -93,4 +94,26 @@ test("seeded screen tolerates absent and invalid optional helpers", () => {
     const s = createStore({ helpers:refs }).read(mkHass(over));
     assert.deepEqual([s.photo_mode, s.event_preview, s.missing], ["separate", "follow_rotation", []]);
   }
+});
+const LOCAL = { helpers, prefix: "r", screen: { id: "wall" }, local: true };
+test("a local screen keeps its page, mode and settings on this device: nothing is written to the home, nothing of it is followed", () => {
+  window.localStorage.clear();
+  const s = createStore(LOCAL); const h = mkHass({ "input_select.r_ui": "ambient", "input_text.r_page": "air" });
+  assert.equal(s.read(h).ui, "dashboard");
+  assert.equal(s.read(h).route.page, "home", "not the page another device opened");
+  assert.equal(s.read(h).theme, "dark", "the home's setting until this device has its own");
+  s.setUi(h, "ambient"); s.go(h, "energy/day"); s.setOption(h, "theme", "light"); s.setOption(h, "rotate", false);
+  assert.deepEqual(h.calls, []);
+  const r = s.read(mkHass({ "input_text.r_page": "climate" }));
+  assert.deepEqual([r.ui, r.route.page, r.route.sub, r.theme, r.rotate], ["ambient", "energy", "day", "light", false]);
+  assert.equal(createStore(LOCAL).read(h).theme, "light", "kept over a reload");
+  assert.equal(createStore({ ...LOCAL, screen: { id: "ipad" } }).read(h).theme, "dark", "each screen its own");
+});
+test("a local screen still switches the home's frontend, and works with the storage blocked", () => {
+  window.localStorage.clear();
+  const s = createStore({ ...LOCAL, helpers: { ...helpers, frontend: "input_select.r_fe" } }); const h = mkHass({ "input_select.r_fe": "ng" });
+  s.setOption(h, "frontend", "classic");
+  assert.equal(h.calls.length, 1);
+  window.localStorage.setItem("ramka-ng-state:r:wall", "{broken");
+  assert.equal(createStore(LOCAL).read(h).ui, "dashboard");
 });

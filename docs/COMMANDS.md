@@ -66,6 +66,9 @@ and ends with `ok` or `FAIL <reason>` (`--json`: one document described by
   back on the target, not the one the repository renders (SPEC-077); run it from the checkout that
   rolled back. The same holds after a `deploy` that failed and restored the target. Until the next
   deploy it does not report that a newer render is not deployed; `deploy --plan` shows that.
+- `history <target> --plan | --apply [--cost <cost>=<counter> --prices <file>] [--confirm <hash>]`: gives a
+  component's new sensors the long-term statistics of the readings they replace, for the time before their own first
+  hour (SPEC-100). There is no undo but a backup.
 - `recommend [--catalog <path or URL>] [--from-ha <target or URL> [--token-file <file>]] --have <device
   ids or kinds>`: which components the devices satisfy, read at their newest tags; `--from-ha` scans a
   running Home Assistant read-only and matches its devices by the rules in `devices/` and `kinds/` at

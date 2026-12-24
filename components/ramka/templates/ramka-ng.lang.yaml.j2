@@ -18,6 +18,7 @@
     climate {rooms (the rooms card's), widgets {entity, slots}, thresholds, pressure?, outside?},
     air {rooms [{label, room, score?, tiles}], policy {reading: [{entity, default}] x2}, colors,
     trend_events?}, plants (the plants card's), status (the status card's), energy {price, loads},
+    energy_page (true: the Energy page and its Status tiles, from the component energy),
     calendar {entities}, photos {image, series, path, albums, count, seconds, index, caption_levels},
     floorplan {config: the floorplan card, layers}, exit_left (always; default /lovelace/0), kiosk_user.
   A room's id is the one the attention sensor's air_<id> keys use (_ng.jinja, ng_air_keys).

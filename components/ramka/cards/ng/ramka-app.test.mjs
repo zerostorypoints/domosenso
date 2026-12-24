@@ -826,3 +826,82 @@ test("a corrected unit restores the same air source without a reload", () => {
   assert.equal(visible(),true);
   app.remove();
 });
+
+test("the dashboard's language wins over the user's profile, on the page and for the cards it hosts", () => {
+  let got = null;
+  registerPage("home", { title: (c) => c.t("ng.rail.energy"), mount: (_host, c) => { got = c; return { update(n) { got = n; } }; } });
+  const el = document.createElement("ramka-app");
+  el.setConfig({ ...CONFIG, lang: "pl" });
+  document.body.append(el);
+  const hass = { ...hassOf({ ui: "dashboard" }), locale: { language: "en", time_format: "24" } };
+  el.hass = hass;
+  assert.equal(got.lang, "pl");
+  assert.equal(got.t("ng.rail.energy"), "Energia");
+  assert.deepEqual(got.hass.locale, { language: "pl", time_format: "24" });
+  assert.equal(got.hass.states, hass.states);
+  assert.equal(hass.locale.language, "en", "Home Assistant's own object is not touched");
+  el.remove();
+});
+
+test("a local screen: two devices do not turn each other's page", () => {
+  window.localStorage.clear();
+  const hass = hassOf({ ui: "dashboard", page: "home" });
+  const app = appOf(hass, { ...CONFIG, local: true });
+  app._go("air");
+  assert.deepEqual(hass.calls, []);
+  app.hass = changed(hass, "input_text.r_page", "controls");
+  assert.ok($(app, ".stub-air"), "the page this device opened stays");
+});
+
+test("a local screen returns to Ambient by itself, later after a touch, never once it is gone", () => {
+  window.localStorage.clear();
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const app = appOf(hassOf({ over: { "input_select.r_back": st("60") } }), { ...CONFIG, local: true });
+    const ui = () => $(app, ".stage").dataset.ui;
+    assert.equal(ui(), "dashboard");
+    mock.timers.tick(50000);
+    $(app, ".stage").dispatchEvent(new window.Event("pointerdown", { bubbles: true, composed: true }));
+    mock.timers.tick(50000);
+    assert.equal(ui(), "dashboard", "a touch starts the minute again");
+    mock.timers.tick(10001);
+    assert.equal(ui(), "ambient");
+    app._store.setUi(app._hass, "dashboard"); app._render(app._hass);
+    app.remove();
+    mock.timers.tick(120000);
+    assert.equal(app._store.read(app._hass).ui, "dashboard");
+  } finally { mock.timers.reset(); }
+});
+
+test("a device that remembered its screen before also starts with Ramka from now on", () => {
+  const { restore, config } = deviceApp("wall");
+  window.localStorage.removeItem("defaultPanel");
+  try {
+    window.history.pushState(null, "", "/ramka-ng-en/wall");
+    appOf(hassOf(), config);
+    assert.equal(window.localStorage.getItem("defaultPanel"), '"ramka-ng-en"');
+  } finally { restore(); window.localStorage.removeItem("defaultPanel"); }
+});
+
+test("a removed screen also gives back where Home Assistant starts, unless that is another dashboard", () => {
+  for (const [start, left] of [["ramka-ng-en", null], ["lovelace", '"lovelace"']]) {
+    const { restore, config } = deviceApp("gone", { screens: ["wall", "ipad"] });
+    window.localStorage.setItem("defaultPanel", JSON.stringify(start));
+    try {
+      window.history.pushState(null, "", "/ramka-ng-en/wall");
+      appOf(hassOf(), config);
+      assert.equal(window.localStorage.getItem("defaultPanel"), left);
+    } finally { restore(); window.localStorage.removeItem("defaultPanel"); }
+  }
+});
+
+test("a local screen set to return when back on its stand returns after a minute: it has no stand", () => {
+  window.localStorage.clear();
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const app = appOf(hassOf({ over: { "input_select.r_back": st("stand") } }), { ...CONFIG, local: true });
+    mock.timers.tick(60001);
+    assert.equal($(app, ".stage").dataset.ui, "ambient");
+    app.remove();
+  } finally { mock.timers.reset(); }
+});

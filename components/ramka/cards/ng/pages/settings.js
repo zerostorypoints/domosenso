@@ -11,12 +11,12 @@ import { esc } from "../widgets/base.js";
 import { icon } from "../shell/icons.js";
 import { fontStack, lookOf } from "../design/tokens.js";
 import { registerPage } from "../shell/pages.js";
-import { readDeviceScreen, writeDeviceScreen } from "../core/device-screen.js";
+import { dashboardNow, namedStart, readDeviceScreen, readStart, writeDeviceScreen, writeStart } from "../core/device-screen.js";
 
 const MAX_HIDDEN = 255;           // the `hidden` helper's input_text max
-const ROTATION_PAGES = ["overview", "climate", "air", "status", "plants", "photos", "plan", "calendar"];
+const ROTATION_PAGES = ["overview", "climate", "air", "status", "energy", "plants", "photos", "plan", "calendar"];
 // Plants and Plan are offered only to a home that has them (its plants, the floorplan component).
-const NEEDS = { calendar: "calendar", plants: "plants", plan: "floorplan" };
+const NEEDS = { calendar: "calendar", plants: "plants", plan: "floorplan", energy: "energy_page" };
 const rotationPages = ({ config: c }) => ROTATION_PAGES.filter((p) =>
   p === "status" ? c?.status?.items?.length || c?.mains?.power || c?.power_meters?.length
     : !NEEDS[p] || !!c?.[NEEDS[p]]);
@@ -104,7 +104,9 @@ registerPage("settings", {
       const t = ctx.t;
       const hand = eff("placement") === "hand";
       const place = eff("placement");
-      const back = String(eff("back") ?? "");
+      // A local screen has no stand to be put back on; it returns after a minute instead.
+      const local = !!ctx.config?.local;
+      const back = local && eff("back") === "stand" ? "60" : String(eff("back") ?? "");
       const approach = eff("approach");
       const rotate = !!eff("rotate");
       const rotation = eff("rotation") ?? [];
@@ -134,9 +136,10 @@ registerPage("settings", {
         card("home", t("ng.settings.screen.title"), t("ng.settings.screen.sub"),
           seg("placement", ["far", "near", "hand"].map((v) => [v, t(`ng.settings.screen.${v}`)]), place)),
         card("ambient", t("ng.settings.back.title"), t(hand ? "ng.settings.back.sub_hand" : "ng.settings.back.sub"),
-          seg("back", [["30", t("ng.settings.back.s30")], ["60", t("ng.settings.back.s60")], ["300", t("ng.settings.back.s300")], ["stand", t("ng.settings.back.stand")]], back)),
-        card("status", t("ng.settings.approach.title"), t(hand ? "ng.settings.approach.sub_hand" : "ng.settings.approach.sub"),
-          seg("approach", ["home", "controls", "stay"].map((v) => [v, t(`ng.settings.approach.${v}`)]), approach, { disabled: hand })),
+          seg("back", [["30", t("ng.settings.back.s30")], ["60", t("ng.settings.back.s60")], ["300", t("ng.settings.back.s300")], ...(local ? [] : [["stand", t("ng.settings.back.stand")]])], back)),
+        // Walking up to it moves the home's shared screen, never a local one.
+        ...(local ? [] : [card("status", t("ng.settings.approach.title"), t(hand ? "ng.settings.approach.sub_hand" : "ng.settings.approach.sub"),
+          seg("approach", ["home", "controls", "stay"].map((v) => [v, t(`ng.settings.approach.${v}`)]), approach, { disabled: hand }))]),
         card("controls", t("ng.settings.controls.title"), t("ng.settings.controls.sub"),
           `<div class="ckl">${devices.map((d) =>
             `<button data-dev="${esc(d.entity)}" class="${hidden.includes(d.entity) ? "" : "on"}">${esc(labelOf(d))}</button>`).join("")}</div>`
@@ -154,11 +157,16 @@ registerPage("settings", {
           + `<div class="fontrow" data-set="font">${[["geist", "ng.settings.look.geist"], ["system", "ng.settings.look.system"], ["own", "ng.settings.look.own"]].map(([v, k]) =>
             `<button data-v="${v}" aria-pressed="${v === font}"><b style="font-family:${esc(fontStack(v))}">21:13 Aa</b><span>${esc(t(k))}</span></button>`).join("")}</div>`),
       ];
+      // Only a home with the Energy page and its helper has something to choose.
+      if (ctx.config?.energy_page && ctx.hass?.states?.[ctx.config?.helpers?.energy_details]) {
+        cards.push(card("energy", t("ng.settings.energy.title"), t("ng.settings.energy.sub"),
+          seg("energy_details", [["off", t("ng.settings.energy.off")], ["on", t("ng.settings.energy.on")]], eff("energy_details") ? "on" : "off")));
+      }
       const lang = ctx.config?.lang || "en";
       const here = ctx.config?.screen?.id;
-      const mine = readDeviceScreen(lang);
+      const mine = readDeviceScreen(lang), named = namedStart(ctx.hass);
       if (here) {
-        cards.push(card("home", t("ng.settings.device.title"), mine ? t("ng.settings.device.current", { screen: mine }) : t("ng.settings.device.sub"),
+        cards.push(card("home", t("ng.settings.device.title"), mine ? (named && named !== dashboardNow() ? t("ng.settings.device.profile") : t("ng.settings.device.current", { screen: mine })) : t("ng.settings.device.sub"),
           `<div class="seg wide" data-device>`
           + `<button data-dev-act="set" aria-pressed="${mine === here}">${esc(t("ng.settings.device.set"))}</button>`
           + `<button data-dev-act="forget"${mine ? "" : " disabled"}>${esc(t("ng.settings.device.forget"))}</button></div>`));
@@ -196,7 +204,9 @@ registerPage("settings", {
       if (act) {
         if (!act.disabled) {
           const lang = ctx.config?.lang || "en";
-          writeDeviceScreen(lang, act.dataset.devAct === "set" ? ctx.config?.screen?.id : null);
+          const on = act.dataset.devAct === "set";
+          writeDeviceScreen(lang, on ? ctx.config?.screen?.id : null);
+          if (!ctx.config?.preview && (on || readStart() === dashboardNow())) writeStart(on ? dashboardNow() : null);
           draw();
         }
         return;
@@ -205,7 +215,7 @@ registerPage("settings", {
       if (b && !b.disabled) {
         const set = b.closest("[data-set]").dataset.set;
         const v = b.dataset.v;
-        if (set === "rotate") { if ((v === "on") !== !!eff("rotate")) write("rotate", v === "on"); }
+        if (set === "rotate" || set === "energy_details") { if ((v === "on") !== !!eff(set)) write(set, v === "on"); }
         // The frontend takes effect on the screen's next load: the package's <prefix>_ng_frontend_switch
         // presses the reload button on every change, so a press here would be a second one.
         else if (v !== String(eff(set) ?? "")) write(set, v);

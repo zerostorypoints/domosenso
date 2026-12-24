@@ -9,7 +9,7 @@
 [%- for s in _ng.screens | default([]) -%]
 [%- set _ = ng_screens.append({'id': s.id, 'label': s.get('label') if s.get('label') else (s.id | replace('_', ' ') | title),
       'placement': s.placement, 'room': s.get('room') if s.get('room') else none, 'tablet': s.get('tablet') == true,
-      'stand': s.get('stand') if s.get('stand') else none}) -%]
+      'local': s.get('local') == true, 'stand': s.get('stand') if s.get('stand') else none}) -%]
 [%- endfor -%]
 [%- endif -%]
 [%- set _tablets = ng_screens | selectattr('tablet') | list -%]

@@ -1,0 +1,187 @@
+{
+  "meta": {
+    "description": "Shows which source feeds the home, what electricity costs now, today and this week, and whether now is a good moment to start the washing or the dishwasher. Works with one meter; solar panels, a battery and a price list add to it. It switches nothing.",
+    "assistant": {
+      "explain": {
+        "title": "About energy",
+        "description": "The energy component reads the home's power readings and its price, says which source feeds the home and what it costs, and advises when to start a load. It switches nothing. Installed metadata does not show current readings.",
+        "examples": [
+          "What does the energy component do?"
+        ]
+      }
+    }
+  },
+  "card": {
+    "flow": {
+      "chart": "Where the electricity came from",
+      "chart_day": "The home's use by source, the last 24 hours",
+      "chart_week": "The home's use by source, the last 7 days",
+      "now": "Now",
+      "home_uses": "the home uses",
+      "today": "Today",
+      "used": "Used",
+      "solar": "Solar",
+      "bought": "Bought",
+      "sold": "Sold",
+      "battery": "Battery",
+      "level_day": "The battery's level, the last 24 hours",
+      "waits": "waiting",
+      "gives": "giving {power}",
+      "charges": "charging with {power}",
+      "source": {
+        "solar": "Sun",
+        "battery": "Battery",
+        "grid": "Grid"
+      },
+      "from": {
+        "solar": "From the sun",
+        "battery": "From the battery",
+        "grid": "From the grid"
+      },
+      "at_now": "now",
+      "last_week": "last 7 days",
+      "last_day": "last 24 hours",
+      "missing": "No readings yet"
+    },
+    "advice": {
+      "title": "Washing and dishes",
+      "missing": "No advice yet",
+      "now": "Good moment now",
+      "wait": "Better wait until {time}",
+      "wait_open": "Better wait",
+      "any": "Any time is fine",
+      "unknown": "Not known right now",
+      "tomorrow": "tomorrow, {time}",
+      "saves": "saves {money}",
+      "saves_up_to": "saves up to {money}",
+      "details": "Reasons and prices",
+      "prices": "The coming prices",
+      "row": {
+        "now": "now",
+        "wait": "{time}",
+        "tomorrow": "tomorrow, {time}",
+        "wait_open": "later",
+        "any": "any time",
+        "unknown": "not known"
+      },
+      "reason": {
+        "sun": "the sun covers it",
+        "cheap_zone": "electricity is cheap now",
+        "dear_zone": "electricity is dear now",
+        "battery": "the battery helps",
+        "hours": "outside the hours set for it",
+        "flat": "waiting saves next to nothing",
+        "missing": "a reading or a price is missing"
+      },
+      "load": {
+        "dishwasher": "Dishwasher",
+        "washer": "Washing machine",
+        "dryer": "Dryer",
+        "oven": "Oven",
+        "coffee": "Coffee machine",
+        "climate": "Air conditioning"
+      },
+      "anytime": {
+        "cheap": "Cheap power, go ahead",
+        "dear": "Expensive power, but waiting does not help",
+        "sun": "The sun is enough now",
+        "battery": "The battery helps now"
+      }
+    },
+    "cost": {
+      "title": "What it costs",
+      "missing": "No costs yet",
+      "now": "Now",
+      "today": "Today",
+      "week": "This week",
+      "sold": "Sold this week",
+      "fees": "without fixed fees",
+      "counted": "counted since {time}",
+      "from": {
+        "solar": "from the sun",
+        "battery": "from the battery",
+        "grid": "from the grid",
+        "none": ""
+      },
+      "month": "This month",
+      "estimate": "estimate, without fixed fees",
+      "days": "Cost by day, the last two weeks",
+      "top": "most {money}"
+    },
+    "common": {
+      "weekday_short": {
+        "0": "Sun",
+        "1": "Mon",
+        "2": "Tue",
+        "3": "Wed",
+        "4": "Thu",
+        "5": "Fri",
+        "6": "Sat"
+      }
+    },
+    "now": {
+      "picture": "What flows where now",
+      "home": "Home now",
+      "buys": "from the grid",
+      "sells": "sold to the grid",
+      "gives": "gives {power}",
+      "charges": "charging {power}",
+      "level": {
+        "cheap": "Cheap power",
+        "middle": "Average price",
+        "dear": "Expensive power",
+        "flat": "One price",
+        "sun": "Own power",
+        "battery": "Battery power",
+        "mixed": "Mixed"
+      },
+      "until": {
+        "cheap": "cheaper from {time}",
+        "middle": "changes at {time}",
+        "dear": "until {time}",
+        "flat": "until {time}",
+        "known": "at least until {time}"
+      },
+      "load": {
+        "now": "now",
+        "from": "from {time}",
+        "later": "later",
+        "same": "no difference",
+        "unknown": "not known",
+        "runs": "running",
+        "done": "done",
+        "wait": "wait",
+        "until": "wait until {time}"
+      },
+      "title": "Where the power comes from",
+      "appliances": "Appliances",
+      "just": "just now",
+      "ago": "{minutes} min ago",
+      "day": "Use, 24 h",
+      "price": "Price of power",
+      "today": "today",
+      "phase": {
+        "prewash": "washing",
+        "wash": "washing",
+        "rinse": "rinsing",
+        "spin": "spinning",
+        "drain": "draining",
+        "steam": "steaming",
+        "dry": "drying",
+        "cool": "cooling down",
+        "cooling": "cooling",
+        "heat": "heating",
+        "heating": "heating",
+        "fan": "fan running"
+      },
+      "go": {
+        "cheap": "go ahead, it's cheap",
+        "own": "go ahead, it's your own"
+      },
+      "several": {
+        "few": "{count} running",
+        "many": "{count} running"
+      }
+    }
+  }
+}

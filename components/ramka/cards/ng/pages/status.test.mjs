@@ -492,3 +492,39 @@ test("a backlog never eclipses an unloaded machine and Status opens the cycle di
     assert.ok(document.querySelector("[data-ramka-dishwasher]"));
   } finally {handle.destroy();}
 });
+
+const POWER = { unit_of_measurement: "W" };
+const ENERGY = {
+  "sensor.energy_main_source": st("battery", {}, at(18, 20)), "sensor.energy_home_from_solar": st(0, POWER), "sensor.energy_home_from_battery": st(1240, POWER), "sensor.energy_home_from_grid": st(90, POWER),
+  "sensor.energy_home_power": st(1330, POWER),
+};
+const ENERGY_CONFIG = { energy_page: true, status: { columns: 4, items: [{ name: "Home now", entity: "sensor.energy_home_power", decimals: 0, history: true }] } };
+const roles = (host) => [...host.querySelectorAll("[data-flow]")].map((t) => t.dataset.flow);
+
+test("status leads with the advice, then the four source tiles", () => {
+  const start = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() + 1, 8).toISOString();
+  const hass = hassOf({ ...ENERGY, "sensor.energy_advice": st("wait", { loads: [{ id: "dishwasher", verdict: "wait", start }] }) });
+  const { host, handle } = mountPage(ctxOf(hass, { config: ENERGY_CONFIG }));
+  assert.deepEqual(roles(host), ["advice", "main", "from_solar", "from_battery", "from_grid"]);
+  const texts = [...host.querySelectorAll("[data-flow]")].map(txt);
+  assert.match(texts[0], /Better wait until tomorrow, 08:00/);
+  assert.match(texts[1], /Battery/);
+  assert.match(texts[3], /1\.2\d?\s*kW/);
+  assert.equal(host.querySelector('[data-flow="main"] svg.mini').dataset.note, "since 18:20");
+  assert.equal(host.querySelector('[data-flow="advice"]').dataset.go, "energy");
+  assert.match(host.querySelector('[data-flow="advice"]').parentNode.getAttribute("style"), /grid-column: 1 \/ -1/);
+  assert.equal(host.querySelector('[data-kind="power"]').dataset.chart, "home");
+  handle.destroy();
+});
+
+test("without the input no energy tile; entities that come later bring theirs", () => {
+  const plain = mountPage(ctxOf(hassOf(ENERGY), { config: { status: ENERGY_CONFIG.status } }));
+  assert.deepEqual(roles(plain.host), []);
+  plain.handle.destroy();
+  const late = mountPage(ctxOf(hassOf(), { config: ENERGY_CONFIG }));
+  assert.deepEqual(roles(late.host), []);
+  assert.ok(late.handle.entities.includes("sensor.energy_main_source"));
+  late.handle.update(ctxOf(hassOf(ENERGY), { config: ENERGY_CONFIG }));
+  assert.deepEqual(roles(late.host), ["main", "from_solar", "from_battery", "from_grid"]);
+  late.handle.destroy();
+});

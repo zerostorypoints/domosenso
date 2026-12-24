@@ -13,7 +13,7 @@ import { hubStrings, loadStrings, routine } from "./core/notices.js";
 import { language } from "../lib/i18n.js";
 import { createStore } from "./core/store.js";
 import { tokenCss, fontFace, resolveLook } from "./design/tokens.js";
-import { readDeviceScreen, writeDeviceScreen, SCREEN_ID } from "./core/device-screen.js";
+import { dashboardNow, readDeviceScreen, readStart, writeDeviceScreen, writeStart, SCREEN_ID } from "./core/device-screen.js";
 import { WIDGETS } from "./widgets/index.js";
 import { esc } from "./widgets/base.js";
 import { pageOf, hasPage } from "./shell/pages.js";
@@ -29,6 +29,7 @@ import "./pages/ambient.js";
 import "./pages/home.js";
 import "./pages/air.js";
 import "./pages/climate.js";
+import "./pages/energy.js";
 import "./pages/controls.js";
 import "./pages/music.js";
 import { selectPlant } from "./pages/plants.js";
@@ -94,6 +95,18 @@ function loadFont(font) {
   document.head.append(style);
 }
 
+// The dashboard says the language (/ramka-ng-pl), not the profile of whoever is signed in: the pages,
+// the notices and every hosted card read it from hass, so they get one that carries it.
+const LOCALIZED = new WeakMap();
+function inLanguage(hass, lang) {
+  if (!hass || !lang || (language(hass) === lang && language({ language: hass.language }) === lang)) return hass;
+  const known = LOCALIZED.get(hass);
+  if (known?.language === lang) return known;
+  const own = { ...hass, language: lang, locale: { ...hass.locale, language: lang } };
+  LOCALIZED.set(hass, own);
+  return own;
+}
+
 class RamkaApp extends HTMLElement {
   constructor() {
     super();
@@ -126,10 +139,12 @@ class RamkaApp extends HTMLElement {
     this._frontendSeen = undefined;
     this._store = createStore(config);
     this._shown = {};
+    this._hass = inLanguage(this._hass, config.lang);
     if (this._hass) this._render(null);
   }
 
-  set hass(hass) {
+  set hass(given) {
+    const hass = inLanguage(given, this._config?.lang);
     const prev = this._hass;
     const sessionChanged = prev?.connection !== hass?.connection || prev?.user?.id !== hass?.user?.id;
     const mode = "input_select." + this._config?.prefix + "_mode";
@@ -210,7 +225,13 @@ class RamkaApp extends HTMLElement {
     const id = readDeviceScreen(this._config.lang);
     if (!id) return;
     // An id that is no screen of this dashboard (renamed or removed) is forgotten, not followed.
-    if (Array.isArray(this._config.screens) && !this._config.screens.includes(id)) { writeDeviceScreen(this._config.lang, null); return; }
+    if (Array.isArray(this._config.screens) && !this._config.screens.includes(id)) {
+      writeDeviceScreen(this._config.lang, null);
+      if (!this._config.preview && readStart() === dashboardNow()) writeStart(null);
+      return;
+    }
+    // Remembered before Ramka also set where Home Assistant starts: from now on it does.
+    if (!this._config.preview && !readStart()) writeStart(dashboardNow());
     // ?screen=here: a desktop previews this screen although another is remembered.
     if (new URLSearchParams(window.location.search).get("screen") === "here") return;
     if (id === this._config.screen?.id || !this._config.start_path || !SCREEN_ID.test(id)) return;
@@ -244,6 +265,7 @@ class RamkaApp extends HTMLElement {
   // Off the page nothing runs: the page (and Ambient's rotation timer) is unmounted, a sheet closed,
   // and what was on screen forgotten, so connectedCallback mounts afresh.
   disconnectedCallback() {
+    this._stopBack();
     window.removeEventListener("domosenso-frame-timer-host", this._frameChanged);
     this._timers?.destroy();
     this._timers = null;
@@ -284,6 +306,7 @@ class RamkaApp extends HTMLElement {
     this._el = { tokens: $("style[data-tokens]"), stage: $(".stage"), side: $(".side"), top: $(".top"), body: $(".body"), sheet: $(".sheet"), pager: $(".pager") };
     this._toasts = createToasts($(".toasts"));
     root.addEventListener("click", (e) => this._onClick(e));
+    root.addEventListener("pointerdown", () => { if (this._ctxNow) this._waitForAmbient(this._ctxNow.ui, this._ctxNow.settings, true); }, { passive: true });
     // A screen that stepped its own view (a swipe, a tap, its own timer): the pager follows.
     for (const ev of ["ramka-view", "ramka-pager"]) root.addEventListener(ev, () => this._drawPager());
     // One gesture listener per app; the gestures layer swallows the click that ends a swipe.
@@ -316,6 +339,7 @@ class RamkaApp extends HTMLElement {
     const ui = !missing && s.ui === "dashboard" ? "dashboard" : "ambient";
     const ctx = this._ctx(s, ui);
     this._ctxNow = ctx;
+    this._waitForAmbient(ui, s);
     const pageId = missing ? null : ui === "ambient" ? (hasPage("ambient") ? "ambient" : null)
       : hasPage(s.route.page, ctx) ? s.route.page : hasPage("home", ctx) ? "home" : null;
     const shown = this._shown;
@@ -458,6 +482,7 @@ class RamkaApp extends HTMLElement {
   }
 
   _teardown() {
+    this._stopBack();
     this._timers?.destroy();
     this._timers = null;
     this._closeSheet(false);
@@ -466,6 +491,30 @@ class RamkaApp extends HTMLElement {
     this._toasts?.clear();
     this._chrome = null;
     if (this._el) { this._el.body.replaceChildren(); this._el.side.replaceChildren(); this._el.top.replaceChildren(); }
+  }
+
+  // A local screen's way back to Ambient. The home's automation does it for a shared screen; here the
+  // Dashboard shown, another page or a touch starts the time again.
+  _waitForAmbient(ui, s, touched = false) {
+    if (!this._config?.local) return;
+    // It has no stand to be put back on: that choice counts as a minute.
+    const seconds = ui !== "dashboard" ? 0 : s.back === "stand" ? 60 : Number(s.back) || 0;
+    const key = `${ui} ${s.route.page}/${s.route.sub ?? ""} ${seconds}`;
+    if (key === this._backKey && !touched) return;
+    this._stopBack();
+    this._backKey = key;
+    if (!(seconds > 0)) return;
+    this._backTimer = setTimeout(() => {
+      this._closeSheet(false);
+      this._store.setUi(this._hass, "ambient");
+      this._render(this._hass);
+    }, seconds * 1000);
+    this._backTimer?.unref?.();
+  }
+  _stopBack() {
+    clearTimeout(this._backTimer);
+    this._backTimer = null;
+    this._backKey = null;
   }
 
   _goMachine(target) {

@@ -1,0 +1,115 @@
+# Domosenso component manifest: energy (SPEC-100). What electricity costs, which source feeds the home,
+# and whether now is a good moment to start a load. It reads and advises; it switches nothing.
+id: energy
+version: 0.1.0
+summary: Which source feeds the home, what electricity costs and whether now is a good moment for a load
+description_key: meta.description
+photo: null
+
+devices:
+  requires: []
+
+host:
+  installs: [container, haos]
+  ha_min: "2026.9"
+
+uses_home: optional           # energy.price of the home inputs (SPEC-066) is the price now; without it no cost and no advice
+
+integrations:
+  - {name: template, source: core, setup: "none: the package's sensors"}
+  - {name: utility_meter, source: core, setup: "none: the package's meters of the day, week and month"}
+  - {name: statistics, source: core, setup: "none: the package's averages, with solar and a price"}
+  - {name: energy, source: core, required: false, setup: "Settings > Dashboards > Energy: give the grid its price entity; Home Assistant then makes the cost sensors the input cost names"}
+
+inputs:
+  power:                          # live readings in W or kW; `grid` or `home` is needed, the other is then calculated
+    type: "{home?, solar?, battery?, battery_positive?, battery_level?, grid?, grid_positive?}"
+    required: true
+    example: {home: sensor.inverter_load_power, solar: sensor.inverter_pv_power, battery: sensor.inverter_battery_power, battery_positive: discharging, battery_level: sensor.inverter_battery_soc, grid: sensor.inverter_grid_power, grid_positive: buying}
+  today:                          # counters of the day, kWh or Wh, that start again at midnight
+    type: "{used?, solar?, bought?, sold?}"
+    default: {}
+    example: {used: sensor.inverter_load_today, solar: sensor.inverter_pv_today, bought: sensor.inverter_import_today, sold: sensor.inverter_export_today}
+  price:                          # the price now is energy.price of the home inputs; it includes all that depends on use, no fixed fees
+    type: "{currency, ahead?: {entity, attribute, time, value}, cheap_below?, dear_from?}"   # ahead: an entity's list of coming prices and the names of its fields; cheap_below and dear_from (default the same): a tariff's fixed levels in currency/kWh, else the price is compared with the coming ones
+    default: {}
+    example: {currency: EUR, ahead: {entity: sensor.tariff_price, attribute: prices, time: time, value: price}}
+  cost:                           # Home Assistant's own cost sensors, one per meter
+    type: "{bought?: list[str], sold?: list[str]}"
+    default: {}
+    example: {bought: [sensor.grid_import_cost], sold: [sensor.grid_export_compensation]}
+  measured_by:                    # inverter: the readings are the inverter's, not the electricity meter's; the cards then say the costs are an estimate
+    type: "meter | inverter"
+    default: meter
+  selling:                        # what a sold kWh brings: nothing, a price entity, or a share of the buying price
+    type: "{mode: none | price | net_metering, price?, factor?}"
+    default: {mode: none}
+    example: {mode: net_metering, factor: 0.8}
+  forecast:                       # an hourly solar forecast; without it the sun counts only now
+    type: "{entity, attribute, shape?: list | map, time?, value?, unit?: W | kW | Wh | kWh, tomorrow?}"   # map: time to value; list: the names of its fields
+    default: {}
+    example: {entity: sensor.solar_forecast_today, tomorrow: sensor.solar_forecast_tomorrow, attribute: detailedHourly, time: period_start, value: pv_estimate, unit: kW}
+  advice:                         # hours: the time in which a load draws nearly all of its energy; worth_waiting: % of what it costs at the average price
+    type: "{loads?: list[{id, label?, kwh, hours, start_between?}], start_between?, worth_waiting?}"
+    default: {loads: [{id: dishwasher, kwh: 1.0, hours: 2}, {id: washer, kwh: 0.8, hours: 1, start_between: ["07:00", "21:00"]}], start_between: ["06:00", "23:00"], worth_waiting: 18}
+    example: {loads: [{id: dishwasher, label: Dishwasher, kwh: 1.0, hours: 2}], start_between: ["06:00", "22:00"]}
+
+  appliances:                     # what draws much, to show that it runs: a state (default running, on) or a plug's power above a limit in its own unit; unless: a state of another entity in which it no longer counts; stopped: states that end a run without the work being done; phase: an entity that names what it does now (wash, rinse, spin, dry, cooling, heating); ends: a timestamp entity, when it will be done; refresh: true asks it every five minutes while it runs, for one whose cloud reports only that it runs (Electrolux); the ids washer, dryer, dishwasher, oven, coffee and climate have a picture and a name
+    type: "list[{id, label?, entity, running?: list[str], above?: number, unless?: {entity, states: list[str]}, stopped?: list[str], phase?: entity_id, ends?: entity_id, refresh?: bool}]"   # an id of advice.loads is the same appliance
+    default: []
+    example: [{id: washer, entity: sensor.washer_state, running: [running], unless: {entity: sensor.washer_phase, states: [anticrease]}}, {id: oven, label: Oven, entity: sensor.oven_plug_power, above: 50}]
+
+assistant:
+  version: 1
+  definition: assistant.yaml
+  bindings: templates/assistant-bindings.yaml.j2
+
+artifacts:
+  templates:
+    - templates/assistant-bindings.yaml.j2
+    - templates/package.yaml.j2   # -> packages/energy.yaml
+  ha_packages: []
+  # Served as /local/domosenso/energy/<version>/: cards/*.js, cards/lib/** and translations/ keep
+  # their paths from this directory (tests and cards/testing/ stay behind).
+  install_path: www/domosenso/energy/<version>/
+  dashboard_cards:
+    - cards/energy-advice-card.js         # is now a good moment for a load; a tap shows reasons and prices
+    - cards/energy-cost-card.js           # cost today with the two weeks before, this week, this month, now, sold
+    - cards/energy-flow-card.js           # the home's use by source over a day or a week, now, the battery
+    - cards/energy-now-card.js            # a picture of what flows where now, cheap or dear, start the washing or wait
+  services: []
+
+provides:
+  # Every entity carries the attributes component (energy) and basis (measured | calculated). Ids, states,
+  # signs and units are stable; attributes may be added. An entity whose input is absent is not there;
+  # one whose reading is missing is unavailable.
+  entities:
+    - {id: "sensor.energy_{home,solar,battery,grid}_power", quantity: power, stability: stable, note: "W; battery above zero gives, below zero charges; grid above zero buys, below zero sells; attributes source (the home's entity, null when calculated) and sign (1 or -1, source to this); home_power also measured_by (meter | inverter)"}
+    - {id: sensor.energy_battery_level, stability: stable, note: "%"}
+    - {id: "sensor.energy_home_from_{solar,battery,grid}", quantity: power, stability: stable, note: "W; the home's use by source: the sun first, then the battery, then the grid"}
+    - {id: sensor.energy_main_source, stability: stable, note: "solar | battery | grid | none (the home uses nothing)"}
+    - {id: "sensor.energy_{used,solar,bought,sold}_today", stability: stable, note: "kWh since midnight, from the inputs today"}
+    # With a price (energy.price of the home inputs); <cur> is price.currency.
+    - {id: sensor.energy_price_now, stability: stable, note: "<cur>/kWh; attributes source, and cheap_below and dear_from where the home fixes them"}
+    - {id: sensor.energy_sell_value, stability: stable, note: "<cur>/kWh, what a sold kWh brings; 0 with selling mode none; attribute mode"}
+    - {id: sensor.energy_price_ahead, stability: stable, note: "with price.ahead; hours of known prices from now; attribute prices [{start, end, price}], ISO times with zone, sorted; not recorded"}
+    - {id: sensor.energy_cost_rate, stability: stable, note: "<cur>/h; bought power times the price now, 0 while nothing is bought"}
+    - {id: "sensor.energy_cost_{today,week,month}", stability: stable, note: "<cur>; bought energy, without fixed fees; from cost.bought"}
+    - {id: "sensor.energy_sold_value_{today,week,month}", stability: stable, note: "<cur>; the value of sold energy; from cost.sold"}
+    - {id: sensor.energy_advice, stability: stable, note: "with a price; now | wait | any | unknown, the best of its loads; attribute loads [{id, label (null: the surface names the id), verdict, start (ISO time with zone, null unless wait), saving (<cur>, null below 0.05), reason: sun | cheap_zone | dear_zone | battery | hours | flat | missing, since}]; not recorded"}
+    - {id: sensor.energy_appliances, stability: stable, note: "with appliances; how many run now; attribute appliances [{id, label (null: the surface names the id), running, phase (null: not named), ends (null: not known), since, finished (ISO times or null)}]"}
+    - {id: automation.energy_appliances_refresh, unique_id: energy_appliances_refresh, stability: additive-only, note: "with refresh on an appliance; asks its device every five minutes while it runs"}
+    - {id: sensor.energy_surplus_power, quantity: power, stability: internal, note: "W; solar minus home; its 15-minute average is sensor.energy_surplus_15min, read by the advice, as is sensor.energy_home_average_24h"}
+  surfaces:
+    - {id: "custom:energy-advice-card", stability: stable, note: "no config; the headline carries data-verdict; a tap turns the card to its reasons and prices"}
+    - {id: "custom:energy-cost-card", stability: stable, note: "no config; a value whose entity is not there is left out"}
+    - {id: "custom:energy-flow-card", stability: stable, note: "config hours (24 | 168; default 24), parts (list of chart, today, now, battery; default all); a host that sets its height sets --energy-part-min: 0px"}
+    - {id: "custom:energy-now-card", stability: stable, note: "config parts (list of flow, today, loads; default all); an appliance of sensor.energy_appliances that runs says so instead of its advice; fills the height its host gives, at least 320 px without one"}
+    - {id: "card styles", stability: additive-only, note: "Ramka's custom properties (--card-bg, --text, --muted, --s1, --s2, --s3 and sizes) where a host sets them, else Home Assistant's theme"}
+
+consumes: []
+
+tested:
+  ha: ["2026.12.2"]
+  homes: 0
+local_only: true

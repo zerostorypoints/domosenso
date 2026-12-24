@@ -63,6 +63,7 @@ plants:
   - {entity: plant.ficus, label: Office, room: office}
   - {entity: plant.basil, label: Kitchen, min_brightness: 1000, room: kitchen}
 
+energy: true                      # the Energy page and its Status tiles, from the component energy (inputs/energy.yaml)
 status:
   contacts:
     - {entity: binary_sensor.balcony_door_contact, label: Balcony door}

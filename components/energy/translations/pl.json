@@ -1,0 +1,187 @@
+{
+  "meta": {
+    "description": "Pokazuje, skąd dom bierze prąd, ile kosztuje teraz, dziś i w tym tygodniu oraz czy to dobry moment na pranie albo zmywarkę. Wystarczy jeden licznik; panele, akumulator i lista cen dodają resztę. Niczego nie włącza.",
+    "assistant": {
+      "explain": {
+        "title": "O energii",
+        "description": "Komponent energii czyta odczyty mocy i cenę prądu w domu, mówi, skąd dom bierze prąd i ile to kosztuje, oraz doradza, kiedy włączyć urządzenie. Niczego nie włącza. Zainstalowane metadane nie pokazują bieżących odczytów.",
+        "examples": [
+          "Co robi komponent energii?"
+        ]
+      }
+    }
+  },
+  "card": {
+    "flow": {
+      "chart": "Skąd był prąd",
+      "chart_day": "Zużycie domu według źródła, ostatnie 24 godziny",
+      "chart_week": "Zużycie domu według źródła, ostatnie 7 dni",
+      "now": "Teraz",
+      "home_uses": "zużycie domu",
+      "today": "Dziś",
+      "used": "Zużycie",
+      "solar": "Ze słońca",
+      "bought": "Kupiono",
+      "sold": "Sprzedano",
+      "battery": "Akumulator",
+      "level_day": "Poziom akumulatora, ostatnie 24 godziny",
+      "waits": "czeka",
+      "gives": "oddaje {power}",
+      "charges": "ładuje się, {power}",
+      "source": {
+        "solar": "Słońce",
+        "battery": "Akumulator",
+        "grid": "Sieć"
+      },
+      "from": {
+        "solar": "Ze słońca",
+        "battery": "Z akumulatora",
+        "grid": "Z sieci"
+      },
+      "at_now": "teraz",
+      "last_week": "ostatnie 7 dni",
+      "last_day": "ostatnie 24 godziny",
+      "missing": "Nie ma jeszcze odczytów"
+    },
+    "advice": {
+      "title": "Pranie i zmywanie",
+      "missing": "Nie ma jeszcze rady",
+      "now": "Teraz jest dobry moment",
+      "wait": "Lepiej poczekać do {time}",
+      "wait_open": "Lepiej poczekać",
+      "any": "Pora bez znaczenia",
+      "unknown": "Teraz nie wiadomo",
+      "tomorrow": "jutra, {time}",
+      "saves": "oszczędza {money}",
+      "saves_up_to": "oszczędza do {money}",
+      "details": "Powody i ceny",
+      "prices": "Najbliższe ceny",
+      "row": {
+        "now": "teraz",
+        "wait": "od {time}",
+        "tomorrow": "jutro od {time}",
+        "wait_open": "później",
+        "any": "o każdej porze",
+        "unknown": "nie wiadomo"
+      },
+      "reason": {
+        "sun": "wystarczy słońca",
+        "cheap_zone": "prąd jest teraz tani",
+        "dear_zone": "prąd jest teraz drogi",
+        "battery": "pomoże akumulator",
+        "hours": "poza ustawionymi godzinami",
+        "flat": "czekanie prawie nic nie daje",
+        "missing": "brakuje odczytu albo ceny"
+      },
+      "load": {
+        "dishwasher": "Zmywarka",
+        "washer": "Pralka",
+        "dryer": "Suszarka",
+        "oven": "Piekarnik",
+        "coffee": "Ekspres",
+        "climate": "Klimatyzacja"
+      },
+      "anytime": {
+        "cheap": "Tani prąd, można włączać",
+        "dear": "Drogi prąd, ale czekanie nic nie da",
+        "sun": "Teraz wystarczy słońca",
+        "battery": "Teraz pomoże akumulator"
+      }
+    },
+    "cost": {
+      "title": "Ile to kosztuje",
+      "missing": "Nie ma jeszcze kosztów",
+      "now": "Teraz",
+      "today": "Dziś",
+      "week": "Ten tydzień",
+      "sold": "Sprzedano w tym tygodniu",
+      "fees": "bez opłat stałych",
+      "counted": "liczone od {time}",
+      "from": {
+        "solar": "ze słońca",
+        "battery": "z akumulatora",
+        "grid": "z sieci",
+        "none": ""
+      },
+      "month": "Ten miesiąc",
+      "estimate": "szacunek, bez opłat stałych",
+      "days": "Koszt w kolejnych dniach, ostatnie dwa tygodnie",
+      "top": "najwięcej {money}"
+    },
+    "common": {
+      "weekday_short": {
+        "0": "nd",
+        "1": "pn",
+        "2": "wt",
+        "3": "śr",
+        "4": "cz",
+        "5": "pt",
+        "6": "sb"
+      }
+    },
+    "now": {
+      "picture": "Skąd i dokąd płynie teraz prąd",
+      "home": "Dom teraz",
+      "buys": "z sieci",
+      "sells": "oddaje do sieci",
+      "gives": "oddaje {power}",
+      "charges": "ładuje się {power}",
+      "level": {
+        "cheap": "Tani prąd",
+        "middle": "Średnia cena",
+        "dear": "Drogi prąd",
+        "flat": "Stała cena",
+        "sun": "Własny prąd",
+        "battery": "Prąd z akumulatora",
+        "mixed": "Mieszany"
+      },
+      "until": {
+        "cheap": "taniej od {time}",
+        "middle": "zmiana o {time}",
+        "dear": "do {time}",
+        "flat": "do {time}",
+        "known": "co najmniej do {time}"
+      },
+      "load": {
+        "now": "teraz",
+        "from": "od {time}",
+        "later": "później",
+        "same": "bez różnicy",
+        "unknown": "nie wiadomo",
+        "runs": "działa",
+        "done": "gotowe",
+        "wait": "poczekaj",
+        "until": "poczekaj do {time}"
+      },
+      "title": "Skąd jest prąd",
+      "appliances": "Urządzenia",
+      "just": "przed chwilą",
+      "ago": "{minutes} min temu",
+      "day": "Zużycie 24 h",
+      "price": "Cena prądu",
+      "today": "dziś",
+      "phase": {
+        "prewash": "pierze",
+        "wash": "pierze",
+        "rinse": "płucze",
+        "spin": "wiruje",
+        "drain": "odpompowuje",
+        "steam": "odświeża parą",
+        "dry": "suszy",
+        "cool": "studzi",
+        "cooling": "chłodzi",
+        "heat": "grzeje",
+        "heating": "grzeje",
+        "fan": "wentyluje"
+      },
+      "go": {
+        "cheap": "śmiało, jest tanio",
+        "own": "śmiało, prąd własny"
+      },
+      "several": {
+        "few": "działają {count} urządzenia",
+        "many": "działa {count} urządzeń"
+      }
+    }
+  }
+}

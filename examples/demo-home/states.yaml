@@ -117,6 +117,22 @@ states:
   sensor.printer_task_name: phone-stand
   sensor.printer_remaining_time: 0                            # min
 
+  # the energy component (SPEC-100): an inverter with panels and a battery on a sunny noon
+  sensor.inverter_load_power: 640                             # W
+  sensor.inverter_pv_power: 2100                              # W
+  sensor.inverter_battery_power: -900                         # W, below zero while it charges
+  sensor.inverter_battery_soc: 78                             # %
+  sensor.inverter_grid_power: -560                            # W, below zero while the home sells
+  sensor.inverter_load_today: 6.3                             # kWh
+  sensor.inverter_pv_today: 9.8                               # kWh
+  sensor.inverter_import_today: 1.4                           # kWh
+  sensor.inverter_export_today: 2.7                           # kWh
+  sensor.grid_import_cost: 0.42                               # EUR, as Home Assistant's Energy dashboard counts it
+  sensor.grid_export_compensation: 0.22                       # EUR
+  sensor.tariff_total_price: 0.30                             # EUR/kWh; its list `prices` comes from energy_day below
+  sensor.solar_forecast_today: 13.6                           # kWh; its list `detailedHourly` likewise
+  sensor.solar_forecast_tomorrow: 13.6                        # kWh
+
   weather.forecast_home: partlycloudy
   calendar.family: "off"
 
@@ -156,6 +172,20 @@ attributes:
   sensor.electricity_price: {friendly_name: Electricity price, unit_of_measurement: EUR/kWh, state_class: measurement}
   sensor.office_desk_energy: {friendly_name: Office desk energy, unit_of_measurement: kWh, device_class: energy, state_class: total_increasing}
   sensor.office_desk_power: {friendly_name: Office desk power, unit_of_measurement: W, device_class: power, state_class: measurement}
+  sensor.inverter_load_power: {friendly_name: Inverter load power, unit_of_measurement: W, device_class: power, state_class: measurement}
+  sensor.inverter_pv_power: {friendly_name: Inverter PV power, unit_of_measurement: W, device_class: power, state_class: measurement}
+  sensor.inverter_battery_power: {friendly_name: Inverter battery power, unit_of_measurement: W, device_class: power, state_class: measurement}
+  sensor.inverter_battery_soc: {friendly_name: Inverter battery charge, unit_of_measurement: '%', device_class: battery, state_class: measurement}
+  sensor.inverter_grid_power: {friendly_name: Inverter grid power, unit_of_measurement: W, device_class: power, state_class: measurement}
+  sensor.inverter_load_today: {friendly_name: Inverter load today, unit_of_measurement: kWh, device_class: energy, state_class: total_increasing}
+  sensor.inverter_pv_today: {friendly_name: Inverter PV today, unit_of_measurement: kWh, device_class: energy, state_class: total_increasing}
+  sensor.inverter_import_today: {friendly_name: Inverter import today, unit_of_measurement: kWh, device_class: energy, state_class: total_increasing}
+  sensor.inverter_export_today: {friendly_name: Inverter export today, unit_of_measurement: kWh, device_class: energy, state_class: total_increasing}
+  sensor.grid_import_cost: {friendly_name: Grid import cost, unit_of_measurement: EUR, device_class: monetary, state_class: total}
+  sensor.grid_export_compensation: {friendly_name: Grid export compensation, unit_of_measurement: EUR, device_class: monetary, state_class: total}
+  sensor.tariff_total_price: {friendly_name: Tariff total price, unit_of_measurement: EUR/kWh, state_class: measurement}
+  sensor.solar_forecast_today: {friendly_name: Solar forecast today, unit_of_measurement: kWh, device_class: energy}
+  sensor.solar_forecast_tomorrow: {friendly_name: Solar forecast tomorrow, unit_of_measurement: kWh, device_class: energy}
   sensor.printer_print_status: {friendly_name: Printer print status}
   sensor.printer_task_name: {friendly_name: Printer task name}
   sensor.printer_remaining_time: {friendly_name: Printer remaining time, unit_of_measurement: min}
@@ -169,6 +199,10 @@ queue:
   - {title: Slow Tide, artist: The Quiet Meridian, album: Glass Hours, duration: 214, entity_picture: media/cover-glass-hours.png}
   - {title: Paper Lanterns, artist: Ines Halloran, album: Paper Lanterns, duration: 187, entity_picture: media/cover-paper-lanterns.png}
   - {title: Low Water, artist: The Quiet Meridian, album: Slow Tide, duration: 242, entity_picture: media/cover-slow-tide.png}
+
+# A tariff with a cheap night and the sun of a clear day; custom_components/domosenso_demo/energy.py makes
+# the lists of today and tomorrow from it.
+energy_day: {price: 0.30, cheap: 0.19, cheap_hours: [[0, 6], [22, 24]], sunrise: 7, noon: 12.5, peak_kw: 2.6}
 
 calendar_events:
   - {day: 0, start: "09:00", end: "09:30", summary: Dentist}

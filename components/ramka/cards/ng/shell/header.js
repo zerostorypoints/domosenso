@@ -55,7 +55,7 @@ export function headerHtml(ctx, { page, items, now }) {
 export const HEADER_CSS = `
 .top { display: flex; align-items: center; gap: 16px; padding: 0; min-width: 0; }
 .tl { display: flex; align-items: baseline; gap: 16px; min-width: 0; flex: 1 1 auto; }
-.top h1 { margin: 0; font-size: var(--t-h1); font-weight: 500; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.top h1 { margin: 0; flex-shrink: 0; max-width: 100%; font-size: var(--t-h1); font-weight: 500; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .top p { margin: 0; font-size: var(--t-lead); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 /* The right shrinks only by the pill's label (min-width: auto keeps the clock, the weather and Controls whole); the title gives way first. */
 .right { margin-left: auto; display: flex; align-items: center; gap: 14px; flex: 0 1 auto; min-width: auto; }
@@ -69,6 +69,15 @@ export const HEADER_CSS = `
 .cbtn { display: flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r-ctl); background: none; color: var(--muted);
   width: var(--h-ctl); height: var(--h-ctl); padding: 0; cursor: pointer; flex: none; }
 .cbtn svg.i { width: 26px; height: 26px; }
+/* A phone: the title over the controls, and no control past the screen's edge. */
+@media (max-width: 560px) {
+  .stage[data-ui="dashboard"] .page { grid-template-rows: auto minmax(0, 1fr); }
+  .stage[data-ui="dashboard"] .top { flex-wrap: wrap; gap: 8px; }
+  .stage[data-ui="dashboard"] .top .tl { flex: 1 0 100%; }
+  .stage[data-ui="dashboard"] :is(.top p, .right .wx, .right .time) { display: none; }
+  .stage[data-ui="dashboard"] .right { flex-wrap: wrap; margin-left: 0; gap: 8px; }
+  .stage[data-ui="dashboard"] .seg button { padding-inline: 12px; }
+}
 .stage[data-ui="ambient"] .top { gap: var(--gap-amb-head); }
 .stage[data-ui="ambient"] .right { gap: var(--gap-amb-head); }
 .stage[data-ui="ambient"] .top h1 { font-size: var(--t-amb-title); }
