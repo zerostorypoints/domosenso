@@ -21,7 +21,7 @@
 // Close, Show and Details only close (their own script, if any, leaves the controls).
 // Everything from Home Assistant is written with textContent or as an attribute, never as markup.
 
-import {centreParts} from './notices.js';
+import {centreParts, swipeToHide} from './notices.js';
 import {lineButtons, pageOf, pageLabel, severityOf, SEVERITY_COLOURS} from './notices-classic.js';
 import {formatDate} from './i18n.js';
 
@@ -30,7 +30,7 @@ import {formatDate} from './i18n.js';
 const {critical: ALERT, warning: AMBER, info: DIM} = SEVERITY_COLOURS;
 const WHITE = '#fff';
 const PARTS = ['active', 'quiet', 'hidden'];
-const RESPOND = {snooze: 'later', dismiss: 'dismiss', restore: 'restore'};
+const RESPOND = {seen: 'mark_seen', hide: 'hide', snooze: 'later', dismiss: 'dismiss', restore: 'restore'};
 
 const STYLE = `<style>
   button{font:inherit;cursor:pointer}
@@ -43,10 +43,11 @@ const STYLE = `<style>
   .list.more::after{content:"";position:sticky;bottom:0;display:block;height:72px;margin-top:-72px;
     background:linear-gradient(to bottom,transparent,#000 85%);pointer-events:none}
   h2{margin:0;font-size:30px;font-weight:600}
-  .close{min-height:44px;padding:0 20px;border-radius:999px;border:2px solid currentColor;background:transparent;color:inherit;font-size:20px}
+  .undo{margin-left:auto}
+  .close,.undo{min-height:44px;padding:0 20px;border-radius:999px;border:2px solid currentColor;background:transparent;color:inherit;font-size:20px}
   section + section{margin-top:22px}
   .pt{font-size:18px;font-weight:600;color:${DIM};padding-bottom:6px}
-  .line{display:flex;align-items:center;gap:16px;padding:12px 0;border-top:1px solid rgba(255,255,255,.12)}
+  .line{touch-action:pan-y;display:flex;align-items:center;gap:16px;padding:12px 0;border-top:1px solid rgba(255,255,255,.12)}
   .pt + .line{border-top:0}
   .chip{flex:none;display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:50%;
     background:rgba(255,255,255,.1);color:${DIM}}
@@ -60,14 +61,14 @@ const STYLE = `<style>
   .meta:empty{display:none}
   .stale{color:${WHITE};font-weight:600}
   .said{font-size:17px;color:${ALERT}}
-  .buttons{flex:none;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+  .buttons{flex:0 1 auto;max-width:62%;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
   .buttons button{min-height:44px;padding:0 18px;border-radius:999px;border:0;background:rgba(255,255,255,.14);
     color:inherit;font-size:18px;white-space:nowrap}
   .buttons button:disabled{opacity:.5;cursor:default}
   .none{padding:48px 0;text-align:center;font-size:22px;color:${DIM}}
 </style><div class="backdrop" hidden><div class="panel" role="dialog" aria-modal="true">
-  <header><h2></h2><button type="button" class="close"></button></header>
-  <div class="list"><div class="parts"></div><div class="none" hidden></div></div>
+  <header><h2></h2><button class="undo" type="button" hidden></button><button type="button" class="close"></button></header>
+  <div class="list"><div class="parts"></div><p class="pt scope" hidden></p><div class="none" hidden></div></div>
 </div></div>`;
 
 // The list can scroll further down (half a pixel is the end: a zoomed screen scrolls in fractions).
@@ -100,6 +101,7 @@ const el = (tag, cls, text) => {
 function newLine(key) {
   const node = el('div', 'line');
   node.dataset.key = key;
+  node.dataset.ownSwipe = '';
   const chip = el('div', 'chip');
   const icon = document.createElement('ha-icon');
   chip.append(icon);
@@ -124,7 +126,11 @@ function updateLine(line, api, ctx, item, part) {
   setText(line.body, item.body || '');
   line.body.hidden = !item.body;
 
+  line.node.dataset.revision = item.notice?.revision ?? '';
+  line.node.dataset.occurrence = item.notice?.occurrence ?? '';
+  line.node.dataset.since = item.notice?.since ?? '';
   const bits = [...(item.reasons ?? [])];
+  if (item.notice?.hub?.seen_at) bits.push(ctx.t('card.notices.seen'));
   const since = whenText(hass, item.since);
   if (since) bits.push(ctx.t('card.notices.since', {time: since}));
   if (part === 'hidden') {
@@ -189,6 +195,9 @@ export function centreOf(root, api) {
   const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(cue) : null;
   resize?.observe(list);
 
+  const undo = root.querySelector('.undo');
+  const episode = i => JSON.stringify([i.key, i.notice?.since, i.notice?.revision, i.notice?.occurrence]);
+  let pending, last;
   const onClick = (e) => {
     const target = e.target;
     // Every tap in the centre, also beside the panel on a wide screen.
@@ -203,12 +212,19 @@ export function centreOf(root, api) {
     if (open) { api.open(open.dataset.open); return; }
     if (sheet) { api.sheet(sheet.dataset.sheet); return; }
     api.keep();
+    if (target === undo && last && !undo.disabled) {
+      const current = centreParts(api.ctx()).hidden.find(i => episode(i) === last.id);
+      if (current?.notice?.hub?.hidden_at === last.at) api.presses.press(current, 'restore');
+      return;
+    }
     if (respond && !respond.disabled && key != null) {
       const {active, quiet, hidden} = centreParts(api.ctx());
       const item = [...active, ...quiet, ...hidden].find((i) => i.key === key);
+      if (item && respond.dataset.respond === 'hide') pending = episode(item);
       if (item) api.presses.press(item, respond.dataset.respond);
     }
   };
+  const detachSwipe = swipeToHide(root);
   root.addEventListener('click', onClick);
 
   // Kept between updates, so a hub change (a producer writes its value on every reading) does not
@@ -223,6 +239,19 @@ export function centreOf(root, api) {
       setText(root.querySelector('h2'), ctx.t('card.notices.centre'));
       setText(root.querySelector('.close'), ctx.t('card.notices.close'));
       const parts = centreParts(ctx);
+      if (pending) {
+        const item = parts.hidden.find(i => episode(i) === pending);
+        if (item?.notice?.hub?.hidden_at && !item.until) last = {id: pending, at: item.notice.hub.hidden_at};
+        const active = [...parts.active, ...parts.quiet].find(i => episode(i) === pending);
+        if (!active || !api.presses.busy(active.key)) pending = null;
+      }
+      const hidden = last && parts.hidden.find(i => episode(i) === last.id && i.notice.hub?.hidden_at === last.at);
+      if (!hidden) last = null;
+      undo.hidden = !hidden;
+      if (hidden) {
+        setText(undo, ctx.t('ng.attention.undo'));
+        undo.disabled = api.presses.busy(hidden.key);
+      }
       const holder = root.querySelector('.parts');
       const seen = new Set();
       const shown = [];
@@ -256,6 +285,9 @@ export function centreOf(root, api) {
       }
       order(holder, shown);
       while (holder.children.length > shown.length) holder.lastElementChild.remove();
+      const hint = root.querySelector('.scope');
+      hint.hidden = !holder.querySelector('[data-respond="hide"]');
+      if (!hint.hidden) setText(hint, ctx.t('ng.attention.shared'));
       const none = root.querySelector('.none');
       none.hidden = PARTS.some((p) => parts[p].length);
       setText(none, none.hidden ? '' : ctx.t('card.notices.none'));
@@ -263,6 +295,7 @@ export function centreOf(root, api) {
       cue();
     },
     destroy() {
+      detachSwipe();
       root.removeEventListener('click', onClick);
       list.removeEventListener('scroll', cue);
       resize?.disconnect();

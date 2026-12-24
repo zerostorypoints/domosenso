@@ -62,8 +62,8 @@ test("the centre lists active, quiet and hidden parts with their titles; an empt
   assert.equal(co2.querySelector("b").textContent, "CO₂ is high in Living room");
   assert.match(co2.querySelector(".bd").textContent, /Living room: 1240 ppm CO₂/);
   assert.ok(co2.querySelector(".tm").textContent.includes(whenText(ctx, NOTICES[0].since)));
-  // Only the active part's chips are in the alert colour.
-  assert.ok(!co2.classList.contains("q"));
+  // Routine active chips use the same neutral palette as quiet chips.
+  assert.ok(co2.classList.contains("q"));
   assert.ok(lineOf(host, DISH).classList.contains("q"));
   assert.ok(lineOf(host, PLANT).classList.contains("q"));
 
@@ -328,4 +328,83 @@ test("the centre names the source and never offers snooze or dismiss for an alar
   const {host} = mount("attn", ctxOf(hassOf(NOTICES.map(n => n.id === CO2 ? {...n,attention:"alarm"} : n))));
   assert.match(lineOf(host, CO2).querySelector(".tm").textContent, /Air/);
   assert.equal(lineOf(host, CO2).querySelector("[data-respond]"), null);
+});
+
+test("a routine condition has a guarded hide, a history tab and no kind dismissal", async () => {
+  const calls = [];
+  const plant = { ...NOTICES.find(n => n.id === PLANT), attention: "glance", hub: {attention: "glance", hidden: false} };
+  const hass = hassOf([plant], { calls });
+  hass.states[CONFIG.notices].attributes.responses = ["hide", "snooze", "restore"];
+  const ctx = ctxOf(hass, {...CONFIG, notice_send: "sensor.test_send"});
+  const {host,handle} = mount("attn", ctx);
+  try {
+    assert.ok(host.querySelector('[data-tab="history"]'));
+    const line = lineOf(host, PLANT);
+    assert.equal(line.querySelector('[data-respond="dismiss"]'), null);
+    line.querySelector('[data-respond="hide"]').click();
+    assert.equal(calls[0][2].expected_since, plant.since);
+    assert.equal(calls[0][2].response, "hide");
+    host.querySelector('[data-tab="history"]').click();
+    assert.match(host.textContent, /unavailable/i);
+  } finally { handle.destroy(); }
+});
+
+test("without a Hub the centre requires a configured send sensor with coverage", async () => {
+  const cfg = {...CONFIG, notice_send:"sensor.test_send"};
+  const hass = hassOf([], {hub:false});
+  const ctx = ctxOf(hass,cfg);
+  const {host, handle} = mount("attn",ctx);
+  try {
+    assert.equal(host.querySelector("[data-part]"),null);
+    assert.equal(host.querySelector("[data-tab]"),null);
+    hass.states[cfg.notice_send] = st("ready",{coverage_start:new Date().toISOString()});
+    handle.update(ctxOf(hass,cfg));
+    assert.ok(host.querySelector("[data-tab=history]"));
+    assert.equal(host.querySelector("[data-respond]"),null);
+    assert.match(host.textContent,/Wind warning/);
+  } finally {handle.destroy();}
+});
+
+test("an inspected condition stays in the centre without competing for the header", () => {
+  const calls = [];
+  const plant = { ...NOTICES.find(n => n.id === PLANT), attention: "glance", hub: {attention: "glance", hidden: false} };
+  const hass = hassOf([plant], {calls});
+  hass.states[CONFIG.notices].attributes.responses = ["hide", "seen", "snooze", "restore"];
+  const ctx = ctxOf(hass);
+  const {host,handle} = mount("attn",ctx);
+  try {
+    assert.equal(calls.length,0);
+    lineOf(host, PLANT).querySelector('[data-respond="seen"]').click();
+    assert.equal(calls[0][2].expected_since,plant.since);
+    assert.equal(calls[0][2].response,"seen");
+    plant.hub.seen_at=plant.since;
+    handle.update(ctx);
+    assert.ok(!hubItems(ctx).some(i=>i.key===PLANT));
+    assert.ok(lineOf(host,PLANT).querySelector('[data-respond="hide"]:not(:disabled)'));
+    assert.equal(lineOf(host,PLANT).querySelector('[data-respond="seen"]'),null);
+    plant.attention=plant.hub.attention="alarm";
+    assert.ok(hubItems(ctx).some(i=>i.key===PLANT));
+  } finally { handle.destroy(); }
+});
+
+
+test("inspecting a quiet plant targets the displayed episode and reports a rejected action", async () => {
+  const { reviewPlant } = await import("./centre.js");
+  const plant = { ...NOTICES.find(n => n.id === PLANT), attention: "glance", hub: {attention: "silent", hidden: false} };
+  const hass = hassOf([plant]);
+  hass.states[CONFIG.notices].attributes.responses = ["hide", "seen", "restore"];
+  const ctx = ctxOf(hass);
+  let toast, attempts = 0;
+  ctx.toast = t => { toast = t; };
+  ctx.hass.callService = async () => { attempts++; throw Error("Denied"); };
+  const {host, handle} = mount("attn", ctx);
+  try {
+    const row = lineOf(host, PLANT);
+    const stale = {...row.dataset, revision:"999"};
+    await reviewPlant(ctx, stale);
+    assert.equal(attempts, 0);
+    await reviewPlant(ctx, row.dataset);
+    assert.equal(attempts, 1);
+    assert.ok(toast.text && toast.ms > 0);
+  } finally { handle.destroy(); }
 });

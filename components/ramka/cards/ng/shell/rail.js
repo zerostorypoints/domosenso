@@ -6,10 +6,10 @@ import { hasPage } from "./pages.js";
 
 const GROUPS = [["home", "controls"], ["climate", "air", "music", "photos", "plants", "status", "calendar"]];
 
-export function railHtml(ctx, { current, dots }) {
+export function railHtml(ctx, { current, dots, routineDots = new Set() }) {
   const item = (id) => {
     const label = ctx.t(`ng.rail.${id}`);
-    return `<button data-page="${id}" aria-label="${esc(label)}"${id === current ? ' aria-current="page"' : ""}${dots.has(id) ? ' class="dot"' : ""}>${icon(id)}<span>${esc(label)}</span></button>`;
+    return `<button data-page="${id}" aria-label="${esc(label)}"${id === current ? ' aria-current="page"' : ""}${dots.has(id) ? (routineDots.has(id) ? ' class="dot routine"' : ' class="dot"') : ""}>${icon(id)}<span>${esc(label)}</span></button>`;
   };
   const groups = GROUPS.map((g) => g.filter((id) => hasPage(id, ctx)).map(item).join("")).filter(Boolean);
   const end = [];
@@ -30,6 +30,7 @@ export const RAIL_CSS = `
 .rail [aria-current] { background: var(--current); color: var(--text); box-shadow: var(--shadow-current); }
 .rail [aria-current] svg.i { color: var(--tungsten); }
 .rail .dot::after { content: ""; position: absolute; top: 6px; right: 18px; width: 7px; height: 7px; border-radius: 50%; background: var(--alert); box-shadow: 0 0 0 2px var(--bg); }
+.rail .dot.routine::after { box-sizing: border-box; border: 1.5px solid var(--muted); background: transparent; }
 .rail .sep { width: 30px; height: 1px; background: var(--line); margin: 4px 0; flex: none; }
 .rail .end { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 `;

@@ -34,8 +34,8 @@ const css = `
     align-items:center; justify-content:center; flex-direction:column; background:var(--surface);
     border:2px solid transparent; border-radius:18px; font-weight:500; font-size:clamp(1rem,2.4vw,1.6rem); }
   .person svg { width:1.45em; height:1.45em; color:var(--accent); }
-  .board .person.duty-result { background:color-mix(in srgb,var(--accent) 10%,var(--surface)); border-color:var(--accent); }
-  .board .duty-result::after { content:"✓"; position:absolute; top:6px; right:10px; color:var(--accent); }
+  .board .person.duty-result:not([aria-pressed=false]), .board .person[aria-pressed=true] { background:color-mix(in srgb,var(--accent) 10%,var(--surface)); border-color:var(--accent); }
+  .board .duty-result:not([aria-pressed=false])::after, .board .person[aria-pressed=true]::after { content:"✓"; position:absolute; top:6px; right:10px; color:var(--accent); }
   .board .person .count { font-size:1.55em; font-weight:620; line-height:1.1; }
   .board .pending { font-size:.7em; color:color-mix(in srgb,var(--accent) 48%,var(--text)); }
   .actions .replay { color:var(--text); }
@@ -44,6 +44,12 @@ const css = `
   .panorama:has(details[open]) canvas { height:clamp(72px,calc(100dvh - 620px),180px); }
   .panorama details[open] { flex:1 1 50%; min-width:0; }
   .panorama details[open] .metrics { margin-bottom:4px; }
+  .unload-day, .selection { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .unload-day input { color:var(--text); background:var(--surface); border:1px solid var(--line); font:inherit;
+    padding:6px 10px; border-radius:12px; min-height:34px; color-scheme:light dark; }
+  .selection { justify-content:flex-end; margin-inline-start:auto; }
+  .selection button { border-radius:16px; }
+  .selection [data-action=confirm-selection] { color:var(--bg); background:var(--text); font-weight:600; padding-inline:24px; }
   .actions .quiet { color:var(--muted); }
   summary { cursor:pointer; padding:12px 0; color:var(--muted); }
   @media (max-width:560px) {
@@ -109,7 +115,7 @@ export function panorama({ dialog, theme, config, label, element, button }) {
   }
 
   function render(panel, { cycle, eligible, scores, choosing, sending, nameOf, decoratePerson,
-    claim, canJoin, withdraw, empty, undo, recorded }) {
+    edit, canJoin, withdraw, empty, undo, recorded }) {
     const ids = cycle.claimers ?? [];
     const isEmpty = cycle.status === "empty";
     const id = receipt?.id;
@@ -121,13 +127,34 @@ export function panorama({ dialog, theme, config, label, element, button }) {
     const heading = element("span");
     heading.dataset.cycleHeading = "";
     heading.dataset.panorama = "";
-    status.append(element("strong", label("finished")), heading);
+    status.append(element("strong", label("wash_finished")), heading);
+    if (edit?.batch) {
+      const day = element("label", label("unload_day"), "unload-day");
+      if (edit.finish < edit.today) {
+        const input = element("input");
+        input.type = "date";
+        input.dataset.unloadedOn = "";
+        input.min = edit.finish;
+        input.max = edit.today;
+        input.value = edit.when;
+        input.disabled = sending;
+        input.addEventListener("change", () => {
+          if (input.value >= input.min && input.value <= input.max) edit.date(input.value);
+          else input.value = edit.when;
+        });
+        day.append(input);
+      } else day.append(element("strong", label("today")));
+      status.append(day);
+    }
     const stage = element("div", null, "reward");
     stage.setAttribute("role", "status");
     let title = label("who"), subtitle = label("clean");
     if (isEmpty) {
       title = label("empty_cycle");
       subtitle = label("unchanged");
+    } else if (edit?.dirty) {
+      title = edit.persons.length ? edit.persons.map(nameOf).join(" · ") : label("undo_question");
+      subtitle = label("not_saved");
     } else if (id) {
       const personal = typeof message === "string" && message.trim();
       title = personal || label("thanks");
@@ -140,29 +167,30 @@ export function panorama({ dialog, theme, config, label, element, button }) {
     stage.append(element("h3", title, "reward-title"), element("p", subtitle, "subtitle"));
     const legend = element("div", null, "legend");
     canJoin = canJoin && eligible.some(person => !ids.includes(person.id));
-    const prompt = choosing ? "choose" : canJoin ? "join" : ids.length > 1 ? "shared" : "done_by";
+    const prompt = edit?.batch ? "choose_many" : choosing ? "choose" : canJoin ? "join" : ids.length > 1 ? "shared" : "done_by";
     if (!isEmpty) {
       const instruction = element("strong", label(prompt));
       instruction.id = "dishwasher-claim-title";
       legend.append(instruction);
     }
     legend.append(element("span", label("monthly_unloads")));
-    const board = element("div", null, "board" + (choosing || canJoin ? " choices" : ""));
-    if (choosing || canJoin) {
+    const board = element("div", null, "board" + (edit ? " choices" : ""));
+    if (edit) {
       board.setAttribute("role", "group");
       board.setAttribute("aria-labelledby", "dishwasher-claim-title");
     }
     const players = [...eligible];
     // Keep the recorded name visible even if the person has since left Duty.
     for (const person of ids) if (!scores.has(person)) players.push({ id: person, name: nameOf(person) });
-    for (const person of players) {
+    for (const [index, person] of players.entries()) {
       const credited = ids.includes(person.id);
-      const actionable = !credited && (choosing || canJoin);
-      const card = actionable ? button(null, () => claim(person.id), "person") :
+      const actionable = edit && (edit.batch || (!credited && (choosing || canJoin)));
+      const card = actionable ? button(null, () => edit.pick(person.id, index), credited ? "person duty-result" : "person") :
         element("div", null, credited ? "person duty-result" : "person");
       const count = String(scores.get(person.id) ?? "—");
       if (actionable) {
         card.disabled = sending;
+        card.setAttribute("aria-pressed", String(edit.persons.includes(person.id)));
         card.setAttribute("aria-label", [person.name, label("monthly_unloads"), count].join(" · "));
       }
       const scene = config.rewards?.[person.id]?.scene;
@@ -184,6 +212,22 @@ export function panorama({ dialog, theme, config, label, element, button }) {
     if (recorded) details.append(element("p", label("recorded") + " · " + recorded, "muted"));
     actions.prepend(details);
     if (empty || undo) actions.append(empty || undo);
+    if (edit) {
+      const row = element("div", null, "selection");
+      function control(action, key, handler, quiet = false) {
+        const b = button(label(key), handler, quiet ? "quiet" : "");
+        b.dataset.action = action + "-selection";
+        b.disabled = sending;
+        row.append(b);
+      }
+      if (edit.dirty) {
+        control("cancel", "cancel_selection", edit.cancel, true);
+        control("confirm", edit.persons.length ? "confirm_selection" : "confirm_undo", edit.confirm);
+      } else if (edit.batch && ids.length) {
+        control("undo", "undo_selection", edit.clear, true);
+      }
+      if (row.childNodes.length) actions.append(row);
+    }
     if (choosing || receipt) illustrate(stage, actions, choosing ? "plates" : personalScene, Boolean(receipt));
     panel.classList.add("panorama");
     panel.append(status, stage, legend, board, actions);

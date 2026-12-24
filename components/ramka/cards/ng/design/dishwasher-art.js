@@ -180,14 +180,21 @@ export function artwork(canvas, scene) {
       heart("#fa4267");
     });
   }
-  function dog(t, k) {
+  function springPet(t, k) {
+    const cat = k > 0;
     const a = pi * 4 * t + k,
       dx = 19 + 9 * cos(a),
       bounce = 8 * Math.abs(sin(a));
     at(-dx, -bounce, 1, 0, () => {
-      path("M-7-1Q-31-12-20-25", "#fdc880", 5);
-      oval(0, 0, 13, 14, "#c97337");
-      line(-4, 7, -8 + 5 * cos(a), 19, "#fac07a", 7);
+      if (cat) {
+        at(-7, 1, 1, 0.25 * sin(a), () => {
+          path("M0 0C-26 0-21-38-9-31Q-4-28-12-24", "#c2b4ff", 6);
+          line(-16,-14,-21,-13,"#716aae",3);
+          line(-15,-22,-20,-24,"#716aae",3);
+        });
+      } else path("M-7-1Q-31-12-20-25", "#fdc880", 5);
+      oval(0, 0, 13, 14, cat ? "#9289df" : "#c97337");
+      line(-4, 7, -8 + 5 * cos(a), 19, cat ? "#e7dfff" : "#fac07a", 7);
     });
     for (let j = 0; j < 7; j++) {
       let x = -dx + 7 + (j * (2 * dx - 14)) / 6;
@@ -198,7 +205,26 @@ export function artwork(canvas, scene) {
       g.stroke();
     }
     at(dx, -bounce, 1, 0, () => {
-      line(0, 6, 5 - 6 * cos(a), 19, "#fac07a", 7);
+      line(0, 6, 5 - 6 * cos(a), 19, cat ? "#e7dfff" : "#fac07a", 7);
+      if (cat) {
+        oval(0, 0, 13, 15, "#a59cf0");
+        oval(2, 2, 8, 9, "#fff1e4");
+        at(4, -22, 1, .10 * sin(a), () => {
+          path("M-16-4L-16-21L-3-11H4L16-21L16-3Z", "#c2b4ff");
+          path("M-13-6L-14-16L-6-10M12-6L14-16L6-10", "#fe9dbc");
+          oval(0, 0, 17, 14, "#c2b4ff");
+          for (const side of [-1, 1]) {
+            oval(side*7, -2, 2.8, 3.6, "#261c42");
+            oval(side*7+1, -3, .9, 1, "#fff");
+            oval(side*3, 5, 5, 4, "#fff1e4");
+            line(side*10, 4, side*22, 2, "#fff1e4", 1.4);
+            line(side*10, 6, side*21, 9, "#fff1e4", 1.4);
+          }
+          path("M-3 2L3 2L0 5Z", "#bc4871");
+          path("M-3-13L0-7L3-13Z", "#716aae");
+        });
+        return;
+      }
       oval(0, 0, 13, 15, "#de8848");
       oval(4, -11, 13, 4, "#51cfb7");
       oval(5, -23, 16, 15, "#ec9e50");
@@ -218,9 +244,9 @@ export function artwork(canvas, scene) {
       g.stroke();
     }
     for (let k of [-1, 1])
-      at((compact ? 64 : 110) * k, 20, compact ? .54 : 0.85, 0, () => {
+      at((compact ? 90 : 110) * k, 20, compact ? .54 : 0.85, 0, () => {
         g.scale(-k, 1);
-        dog(t, k);
+        springPet(t, k);
       });
     at(0, 2 - 8 * Math.abs(sin(a)), 1.04, 0.055 * sin(a), () => {
       for (let j = 0; j < 3; j++)
@@ -379,7 +405,7 @@ export function artwork(canvas, scene) {
     }
     const actors = { rockets: squadron, sweets, rainbow: magic, strength: lift,
       stars: () => star(0, 0, 4 + .5 * sin(t * pi * 4), "#ffdf94") };
-    const widths = { rockets: 165, sweets: compact ? 155 : 226, rainbow: compact ? 188 : 310,
+    const widths = { rockets: 165, sweets: compact ? 155 : 226, rainbow: compact ? 248 : 310,
       strength: scene.length === 1 ? 360 : 150, stars: 95 };
     scene.forEach((id, i) => {
       const scale = Math.min(slot * .96 / widths[id], height / (id === "rockets" ? 158 : 190));

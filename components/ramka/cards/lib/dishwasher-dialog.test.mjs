@@ -118,7 +118,7 @@ async function duty(t, { panorama, rewards, compatible = true, status = "unclaim
   const registry = { id: "e", deviceId: "d" };
   const reader = hass.callWS;
   hass.callWS = async (msg) => msg.type === "call_service"
-    ? { response: { total_cycles: 7, timeline: [target, ...old], cycle_actions: compatible ? actions : [] } }
+    ? { response: { total_cycles: 7, timeline: [target, ...old], cycle_actions: compatible ? [...actions,...(target.cycle_actions ?? [])] : [] } }
     : reader(msg);
   const { readDishwasherCycles } = await import("./dishwasher-data.js");
   const load = async () => {
@@ -135,6 +135,10 @@ async function duty(t, { panorama, rewards, compatible = true, status = "unclaim
   hass.callService = async (domain, action, data) => {
     writes.push([domain, action, data]);
     if (offline) throw new Error("No response");
+    if (action === "set_unload") Object.assign(target, {
+      claimers: [...data.persons], unloaded_on: data.unloaded_on, status: data.persons.length ? "claimed" : "unclaimed",
+      claimed_at: data.persons.length ? new Date().toISOString() : null,
+    });
     if (action === "mark_empty") target.status = "empty";
     if (action === "undo_empty") target.status = "unclaimed";
     if (action === "claim") target.claimers = [...target.claimers, data.person];
@@ -382,7 +386,10 @@ test("NG rewards only the verified cycle, separates pending credit and never wri
   assert.equal(get(".replay"), null);
   const choose = get(".choices button");
   choose.click();
-  choose.click();
+  assert.equal(writes.length, 0);
+  const commit = get("[data-action=confirm-selection]");
+  commit.click();
+  commit.click();
   assert.equal(get(".replay"), null);
   await settle();
   assert.equal(get(".reward-title").textContent, rewards["person.alex"].message);
@@ -418,6 +425,7 @@ test("NG does not award on failed readback", async t => {
   const { panorama } = await import("../ng/widgets/dishwasher.js");
   const { root } = await duty(t, { panorama, rewards, disconnected: true });
   root.querySelector(".choices button").click();
+  root.querySelector("[data-action=confirm-selection]").click();
   await settle();
   assert.ok(root.querySelector("[data-action=refresh]"));
   assert.equal(root.querySelector(".replay, .celebration, canvas"), null);
@@ -431,10 +439,12 @@ test("NG reduced motion, shared participation, withdrawal and Classic isolation"
   const { root, writes, handle } = await duty(t, { panorama, rewards });
   const choose = () => root.querySelector(".choices button").click();
   choose();
+  root.querySelector("[data-action=confirm-selection]").click();
   await settle();
   assert.ok(root.querySelector("canvas"));
   assert.ok(root.querySelector(".replay").hidden);
   choose();
+  root.querySelector("[data-action=confirm-selection]").click();
   await settle();
   assert.equal(root.querySelectorAll(".duty-result").length, 2);
   assert.equal(root.querySelector(".reward-title").textContent, "thanks");
@@ -455,6 +465,7 @@ test("NG invalidates a local reward when another client withdraws and reassigns 
   const { panorama } = await import("../ng/widgets/dishwasher.js");
   const { root, target, refresh, sync, writes } = await duty(t, { panorama, rewards });
   root.querySelector(".choices button").click();
+  root.querySelector("[data-action=confirm-selection]").click();
   await settle();
   assert.ok(root.querySelector(".replay"));
   target.claimers = [];
@@ -477,12 +488,13 @@ test("NG distinguishes finish from recording and counts only this month", async 
   await refresh();
   assert.equal(root.querySelector(".person .count").textContent, "5");
   root.querySelector(".choices button").click();
+  root.querySelector("[data-action=confirm-selection]").click();
   await settle();
   target.claimed_at = new Date().toISOString();
   target.status = "claimed";
   sync();
   await refresh();
-  assert.equal(root.querySelector(".receipt strong").textContent, "finished");
+  assert.equal(root.querySelector(".receipt strong").textContent, "wash_finished");
   assert.match(root.querySelector("details").textContent, /recorded/);
   assert.equal(root.querySelector(".duty-result .count").textContent, "6");
 });
@@ -500,6 +512,7 @@ test("NG labels the available actions and reserves the chooser artwork for selec
     const choice = group.querySelector("button");
     assert.match(choice.getAttribute("aria-label"), /monthly_unloads/);
     choice.click();
+    root.querySelector("[data-action=confirm-selection]").click();
     await settle();
     assert.equal(root.querySelector(".reward-title").textContent, "thanks");
   }
@@ -634,3 +647,133 @@ test("NG refresh clears the podium when Duty removes participants without a ledg
   await refresh();
   assert.equal(stage().querySelectorAll('[data-rank="1"]').length, 2);
 });
+
+test("NG stages participants locally, cancels, confirms once and can undo a saved unload", async t => {
+  const { panorama } = await import("../ng/widgets/dishwasher.js");
+  const {root, target, writes, hass, refresh} = await duty(t,{panorama,rewards,lost:true});
+  hass.services.dishwasher_duty.set_unload = {};
+  target.cycle_actions = ["set_unload"];
+  await refresh();
+  const pick = i => root.querySelectorAll(".board button.person")[i].click();
+  const action = which => root.querySelector('[data-action="' + which + '-selection"]');
+  pick(0);
+  pick(1);
+  assert.equal(root.querySelectorAll(".board [aria-pressed=true]").length,2);
+  assert.equal(root.querySelector(".replay"),null);
+  action("cancel").click();
+  assert.equal(root.querySelectorAll(".board [aria-pressed=true]").length,0);
+  assert.equal(writes.length,0);
+  pick(0);
+  pick(1);
+  const confirm = action("confirm");
+  confirm.click();
+  confirm.click();
+  await settle();
+  assert.equal(writes.length,1);
+  assert.equal(writes[0][1],"set_unload");
+  assert.deepEqual(writes[0][2].persons,["person.alex","person.lee"]);
+  assert.deepEqual(writes[0][2].expected_claimers,[]);
+  assert.equal(writes[0][2].cycle_id,"latest");
+  assert.equal(root.querySelectorAll(".duty-result").length,2);
+  action("undo").click();
+  assert.equal(writes.length,1);
+  action("confirm").click();
+  await settle();
+  assert.deepEqual(writes[1][2].persons,[]);
+  assert.deepEqual(writes[1][2].expected_claimers,["person.alex","person.lee"]);
+  assert.equal(root.querySelectorAll(".duty-result").length,0);
+});
+
+test("NG never edits a different unload after a refresh or after leaving the cycle", async t => {
+  const { panorama } = await import("../ng/widgets/dishwasher.js");
+  const {root,target,writes,hass,sync,refresh} = await duty(t,{panorama});
+  hass.services.dishwasher_duty.set_unload = {};
+  target.cycle_actions = ["set_unload"];
+  await refresh();
+  const pick = () => root.querySelector(".board button.person").click();
+  pick();
+  root.querySelectorAll("nav button")[1].click();
+  root.querySelectorAll("nav button")[0].click();
+  assert.equal(root.querySelectorAll(".board [aria-pressed=true]").length,0);
+  pick();
+  const stale = root.querySelector("[data-action=confirm-selection]");
+  Object.assign(target,{status:"claimed",claimers:["person.lee"],claimed_at:new Date().toISOString()});
+  sync();
+  await refresh();
+  stale.click();
+  assert.equal(writes.length,0);
+  assert.match(root.querySelector(".duty-result").textContent,/lee/);
+});
+
+test("NG does not offer an inert confirmation for an unchanged open co-claim", async t => {
+  const { panorama } = await import("../ng/widgets/dishwasher.js");
+  const { root, target, sync, hass, writes, refresh } = await duty(t, { panorama });
+  hass.services.dishwasher_duty.set_unload = {};
+  target.cycle_actions = ["set_unload"];
+  target.claimers = ["person.alex"];
+  sync();
+  await refresh();
+  const confirm = () => root.querySelector("[data-action=confirm-selection]");
+  assert.equal(Boolean(confirm()), false);
+  root.querySelectorAll(".board button.person")[1].click();
+  assert.ok(confirm());
+  root.querySelector("[data-action=cancel-selection]").click();
+  assert.equal(Boolean(confirm()), false);
+  assert.equal(writes.length, 0);
+});
+
+test("NG drops staged participants if Duty loses batch support", async t => {
+  const { panorama } = await import("../ng/widgets/dishwasher.js");
+  const { root, target, writes, hass, refresh } = await duty(t, { panorama });
+  hass.services.dishwasher_duty.set_unload = {};
+  target.cycle_actions = ["set_unload"];
+  await refresh();
+  for (let i = 0; i < 2; i++) root.querySelectorAll(".board button.person")[i].click();
+  const confirm = () => root.querySelector("[data-action=confirm-selection]");
+  const old = confirm();
+  assert.ok(old);
+  target.cycle_actions = [];
+  await refresh();
+  old.click();
+  confirm()?.click();
+  await settle();
+  assert.equal(writes.length, 0);
+  assert.equal(confirm(), null);
+});
+
+test("NG cannot edit a different claim with the current window timestamp", async t => {
+  const { panorama } = await import("../ng/widgets/dishwasher.js");
+  const { root, target, hass, gate, load, handle } = await duty(t, { panorama });
+  handle.close(false);
+  hass.services.dishwasher_duty.set_unload = {};
+  Object.assign(target, { cycle_actions:["set_unload"], claimers:["person.lee"],
+    status:"claimed", claimed_at: new Date().toISOString() });
+  gate.attributes.cycle_id = "not-yet-loaded";
+  const next = openDishwasher({ getHass: () => hass, config, panorama, lang:"en",
+    trigger: document.createElement("button"), initial: await load(), load, onClose: () => {},
+    t: (_, key) => key.split(".").at(-1) });
+  t.after(() => next.close(false));
+  await settle();
+  const visible = document.querySelector("[data-ramka-dishwasher]").shadowRoot;
+  assert.notEqual(root, visible);
+  assert.equal(Boolean(visible.querySelector(".board button.person")), false);
+  assert.equal(Boolean(visible.querySelector("[data-action=undo-selection]")), false);
+});
+
+for (const ng of [false, true]) {
+  test((ng ? "NG" : "Classic") + " counts last month's unload in its own month after a later edit", async t => {
+    const panorama = ng ? (await import("../ng/widgets/dishwasher.js")).panorama : undefined;
+    const { root, old, refresh } = await duty(t, { panorama });
+    const now = new Date();
+    const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0, 12)).toISOString();
+    Object.assign(old[0], { finished_timestamp: day, unloaded_on: day.slice(0, 10),
+      claimers: ["person.lee"], claimed_at: now.toISOString() });
+    await refresh();
+    root.querySelectorAll("nav button")[2].click();
+    const score = () => [...root.querySelectorAll(".score")].find(el =>
+      el.parentElement.textContent.includes("lee"))?.textContent;
+    assert.equal(score(), "0");
+    root.querySelector('[data-month="-1"]').click();
+    assert.equal(score(), "1");
+  });
+}

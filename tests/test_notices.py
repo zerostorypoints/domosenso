@@ -401,6 +401,17 @@ def test_notice_id():
     assert notice_id("weather.warning", {"type": "home"}) == "weather.warning"
 
 
+@pytest.mark.parametrize("action", ["hide", "seen"])
+def test_a_hide_belongs_to_one_episode(action):
+    notice = good("condition")
+    r = receipt_for(action, notice, at=notice["since"])
+    r.pop("since")
+    assert validate_receipt(r, notice)
+    assert not validate_receipt({**r, "since": notice["since"]}, notice)
+    assert validate_receipt({**r, "since": notice["since"], "revision": notice["revision"] + 1}, notice)
+    assert validate_receipt({**r, "since": "2026-12-10T14:00:00Z"}, notice)
+
+
 def test_every_fixture_receipt_is_valid_for_its_notice():
     notices = {n["id"]: n for n in map(good, ["condition", "event", "reminder", "activity", "suggestion", "question"])}
     for response, receipt in json.loads((FIX / "receipts.json").read_text()).items():

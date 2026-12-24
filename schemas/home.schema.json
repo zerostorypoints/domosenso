@@ -55,9 +55,9 @@
     "target": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "container", "config", "url", "token_file"],
+      "required": ["kind", "url", "token_file"],
       "properties": {
-        "kind": {"enum": ["local-docker", "ssh-docker"]},
+        "kind": {"enum": ["local-docker", "ssh-docker", "ssh-haos"]},
         "host": {"type": "string", "minLength": 1},
         "docker": {"type": "string", "minLength": 1},
         "container": {"type": "string", "minLength": 1},
@@ -65,8 +65,20 @@
         "url": {"type": "string", "minLength": 1},
         "token_file": {"type": "string", "minLength": 1}
       },
-      "if": {"properties": {"kind": {"const": "ssh-docker"}}, "required": ["kind"]},
-      "then": {"required": ["host"]}
+      "allOf": [
+        {
+          "if": {"properties": {"kind": {"enum": ["ssh-docker", "ssh-haos"]}}, "required": ["kind"]},
+          "then": {"required": ["host"]}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "ssh-haos"}}, "required": ["kind"]},
+          "then": {"propertyNames": {"enum": ["kind", "host", "url", "token_file"]}}
+        },
+        {
+          "if": {"properties": {"kind": {"enum": ["local-docker", "ssh-docker"]}}, "required": ["kind"]},
+          "then": {"required": ["container", "config"]}
+        }
+      ]
     },
     "component": {
       "type": "object",

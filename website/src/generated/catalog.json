@@ -1506,9 +1506,9 @@
     },
     {
       "id": "ramka",
-      "version": "0.49.0",
-      "sourceTag": "ramka/0.49.0",
-      "sourceCommit": "f196fb6da805fb87f23984def9dbb1f136680622",
+      "version": "0.51.0",
+      "sourceTag": "ramka/0.51.0",
+      "sourceCommit": "cd53f677e02876372942f1746a096831ec56fb53",
       "summary": "Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar",
       "requirements": [
         {
@@ -1740,7 +1740,7 @@
         },
         {
           "name": "status",
-          "type": "{contacts?: list[{entity, label, icon?, open_limit?: minutes}], power?: list[{entity, label, icon?}], locks?: list[{entity, label, icon?}], grouped?: bool, dishwasher?: {entity, claimable, cycles, program?, phase?, duration?, remaining?, water?, energy?, running_state?, highlight_person?, rinse_aid?: entity_id, power?: entity_id}, printer?: {entity, label?, remaining, progress?, task?, serial?, history_entity?, stage?, layer?, layers?}}",
+          "type": "{contacts?: list[{entity, label, icon?, open_limit?: minutes}], power?: list[{entity, label, icon?}], locks?: list[{entity, label, icon?}], grouped?: bool, dishwasher?: {entity, claimable, cycles, program?, phase?, duration?, remaining?, water?, energy?, running_state?, highlight_person?, rewards?: map[person.* -> {scene: rockets|sweets|rainbow|strength, message?}], rinse_aid?: entity_id, power?: entity_id}, printer?: {entity, label?, remaining, progress?, task?, serial?, history_entity?, stage?, layer?, layers?}}",
           "required": false
         },
         {
@@ -1889,8 +1889,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/f196fb6da805fb87f23984def9dbb1f136680622/components/ramka",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/f196fb6da805fb87f23984def9dbb1f136680622/components/ramka/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/cd53f677e02876372942f1746a096831ec56fb53/components/ramka",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/cd53f677e02876372942f1746a096831ec56fb53/components/ramka/UPGRADE.md"
     },
     {
       "id": "roon",

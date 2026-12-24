@@ -306,3 +306,19 @@ test("a live placeholder preserves the original ID until its row arrives", () =>
   assert.equal(resolveDishwasherCycle(hass, config, [current], placeholder), null);
   assert.equal(dishwasherCycleAction(hass, config, placeholder), null);
 });
+
+test("backfill can credit the wash day without moving an overnight unload to the previous month", async () => {
+  const {dishwasherCalendar,dishwasherMonthlyRace} = await import("./dishwasher-data.js");
+  const overnight={finished_timestamp:"2026-02-28T22:45:00Z",claimed_at:"2026-03-01T06:20:00Z",claimers:["person.alex"],status:"claimed"};
+  const backfill={...overnight,unloaded_on:"2026-02-28",claimers:["person.sam"]};
+  const rows=[overnight,backfill], people=rows.map(r=>({id:r.claimers[0]}));
+  const zone="Europe/Berlin";
+  const feb=dishwasherCalendar(rows,"2026-02",zone);
+  assert.deepEqual(feb.days[27].cycles,[backfill]);
+  assert.deepEqual(dishwasherCalendar(rows,"2026-03",zone).days[0].cycles,[overnight]);
+  for(const [month,id] of [["2026-02","person.sam"],["2026-03","person.alex"]]){
+    const podium=dishwasherMonthlyRace(people,rows,new Date("2026-03-02"),zone,month);
+    assert.equal(podium[0].id,id);
+    assert.deepEqual(podium.map(p=>p.count),[1,0]);
+  }
+});

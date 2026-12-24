@@ -19,7 +19,7 @@ from types import SimpleNamespace
 import yaml
 
 from domosenso_cli.home_inputs import stale_consumers
-from domosenso_cli import check_target, dev_render, ha_version, inventory, notices_index, private, recorder
+from domosenso_cli import check_target, dev_render, ha_version, host_installs, inventory, notices_index, private, recorder
 from domosenso_cli.build import (
     file_records, file_sha, git_short_head, is_dashboard_template, load_manifest, open_catalog, parse_spec,
     plan_outputs, sha256,
@@ -27,7 +27,7 @@ from domosenso_cli.build import (
 from domosenso_cli.catalog import SEMVER, TagMoved, dev_dir
 from domosenso_cli.cmd_render import apply_component, render_ids, write_inventory
 from domosenso_cli.errors import DomosensoError
-from domosenso_cli.home import HOME_FILE, ComponentEntry, HomeConfig
+from domosenso_cli.home import HOME_FILE, SSH_HAOS, ComponentEntry, HomeConfig
 from domosenso_cli.lock import LOCK_FILE, Lock, LockEntry
 from domosenso_cli.report import Reporter
 from domosenso_cli.targets import normalise_url
@@ -69,6 +69,11 @@ esphome_dir: esphome
 #     config: <the config directory on the host>
 #     url: <http://host:8123>
 #     token_file: <a file holding a long-lived access token, outside this repository>
+#   production, on Home Assistant OS (no docker, container or config):
+#     kind: ssh-haos
+#     host: <user@host>
+#     url: <http://host:8123>
+#     token_file: <a file holding a long-lived access token, outside this repository>
 components: {{}}
 """
 NO_TARGETS = """\
@@ -85,6 +90,7 @@ MORE_TARGETS = """\
 # The options that describe a target, in the order `domosenso.yaml` shows them.
 TARGET_FIELDS = ("host", "docker", "container", "config", "url", "token_file")
 TARGET_REQUIRED = ("container", "config", "url", "token_file")
+HAOS_REQUIRED = ("host", "url", "token_file")  # all an ssh-haos target takes (SPEC-098)
 
 
 def _scalar(text: str) -> str:
@@ -113,6 +119,8 @@ def _init_arguments(parser: argparse.ArgumentParser) -> None:
         "a first target", "written to domosenso.yaml (the URL normalised) and tested as `check-target` does; "
                           "a failed check ends in FAIL and keeps the files")
     target.add_argument("--target", metavar="<name>", help="the target's name: production, staging")
+    target.add_argument("--kind", choices=[SSH_HAOS],
+                        help="Home Assistant OS over ssh (default: ssh-docker with --host, else local-docker)")
     target.add_argument("--host", metavar="<user@host>",
                         help="the Docker host, reached over ssh (ssh-docker); without it the container is on "
                              "this machine (local-docker)")
@@ -132,18 +140,24 @@ def _option(field: str) -> str:
 def _init_target(args: argparse.Namespace) -> dict | None:
     """The target the options describe, as `domosenso.yaml` holds it; None when none was asked for."""
     given = {field: getattr(args, field) for field in TARGET_FIELDS if getattr(args, field) is not None}
+    haos = args.kind == SSH_HAOS
     if args.target is None:
+        if haos:
+            raise DomosensoError("--kind needs --target <name>")
         if given:
             raise DomosensoError(f"{_option(next(iter(given)))} needs --target <name>")
         return None
-    missing = [_option(field) for field in TARGET_REQUIRED if field not in given]
+    required = HAOS_REQUIRED if haos else TARGET_REQUIRED
+    if haos and (extra := [_option(field) for field in given if field not in required]):
+        raise DomosensoError(f"{', '.join(extra)} does not go with --kind {SSH_HAOS}")
+    missing = [_option(field) for field in required if field not in given]
     if missing:
         raise DomosensoError(f"--target needs {', '.join(missing)}")
     for field, value in [("target", args.target), *given.items()]:
         if not value.strip():
             raise DomosensoError(f"{_option(field)} is empty")
     given["url"] = normalise_url(given["url"])
-    return {"kind": "ssh-docker" if "host" in given else "local-docker", **given}
+    return {"kind": args.kind or ("ssh-docker" if "host" in given else "local-docker"), **given}
 
 
 def _home_id(args: argparse.Namespace) -> str:
@@ -207,6 +221,7 @@ def _add_run(args: argparse.Namespace, rep: Reporter) -> int:
     if cid in lock.components:
         raise DomosensoError(f"{cid} is already locked at {lock.components[cid].version}: use update")
 
+    notices_index.preflight(home, lock, [cid])
     commit = None
     if dev:
         component_dir = dev_dir(dev, cid)
@@ -219,6 +234,7 @@ def _add_run(args: argparse.Namespace, rep: Reporter) -> int:
         commit = catalog.tag_commit(cid, version)
         component_dir = catalog.checkout(cid, version, commit)
     manifest = load_manifest(component_dir)
+    host_installs.require(home, cid, manifest)
     if ha_min := _ha_min(cid, manifest, rep):
         rep.line("requires-ha", cid, ha_min)
 
@@ -390,6 +406,7 @@ def _update_run(args: argparse.Namespace, rep: Reporter) -> int:
         raise DomosensoError(f"{cid} is not in domosenso.yaml")
     if cid not in lock.components:
         raise DomosensoError(f"{cid} is not in domosenso.lock: add it first")
+    notices_index.preflight(home, lock, [cid])
     locked = lock.components[cid]
     catalog = open_catalog(home)
     now = catalog.tag_commit(cid, locked.version)
@@ -411,6 +428,7 @@ def _update_run(args: argparse.Namespace, rep: Reporter) -> int:
         raise DomosensoError(f"{cid}: {target} is older than the locked {locked.version}")
     commit = catalog.tag_commit(cid, target)
     component_dir = catalog.checkout(cid, target, commit)
+    host_installs.require(home, cid, load_manifest(component_dir))
     ha_min = _ha_min(cid, load_manifest(component_dir), rep)
     before = _ha_min(cid, load_manifest(catalog.checkout(cid, locked.version, locked.commit)), rep)
     if ha_min and (before is None or ha_version.key(ha_min) > ha_version.key(before)):
