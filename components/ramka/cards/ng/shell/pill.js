@@ -2,11 +2,17 @@
 // items are the hub's active notices (core/notices.js hubItems: not hidden, at least glance), in the
 // hub's order, each with its own `label`, then the legacy items of a family whose owner has no
 // producer in this home. Otherwise they come from the attention sensor's `items` attribute ({key,
-// icon, label_key, vars, page, sheet, since}), in the order they started. One item names itself and
+// icon, label_key, vars, page, sheet, since}), in the order they started. A routine reminder opens the list. An urgent item names itself and
 // leads to its page or its sheet; more read "n alerts" and open the list.
 import { esc } from "../widgets/base.js";
 import { icon, mdiIcon } from "./icons.js";
-import { hubMode, hubItems, attentionSensorItems } from "../core/notices.js";
+import { hubMode, hubItems, routine, attentionSensorItems } from "../core/notices.js";
+
+export function attentionEntities(config) {
+  const tiles = (config.air?.rooms ?? []).flatMap(g => g.tiles ?? []);
+  return [config.attention, config.notices, config.notice_send, ...(config.rooms ?? []).map(r => r.co2),
+    ...tiles.flatMap(t => [t.entity, t.show])].filter(Boolean);
+}
 
 export function attentionItems(ctx) {
   return hubMode(ctx) ? hubItems(ctx) : attentionSensorItems(ctx);
@@ -17,12 +23,13 @@ export const labelOf = (ctx, item) => (typeof item.label === "string" ? item.lab
 
 // Where a tap on the pill leads: {page}, {sheet} or both (the page, with its sheet open over it);
 // nothing without items. `can.page(id)` and `can.sheet(id)` say whether the page is available and
-// the sheet registered (both yes when not given). One item goes to its page when available, and
+// the sheet registered (both yes when not given). A non-routine item goes to its page when available, and
 // opens its sheet when registered; with neither, and with several items, the list opens.
 export function pillAction(items, can = {}) {
   if (!items.length) return null;
   if (items.length > 1) return { sheet: "attn" };
   const [one] = items;
+  if (routine(one)) return { sheet: "attn" };
   const page = one.page && (can.page?.(one.page) ?? true) ? one.page : null;
   const sheet = one.sheet && (can.sheet?.(one.sheet) ?? true) ? one.sheet : null;
   if (page) return sheet ? { page, sheet } : { page };
@@ -47,9 +54,10 @@ export function pillHtml(ctx, items) {
   if (!items.length) return "";
   const label = pillLabel(ctx, items);
   const { text, count } = label;
-  const compact = label.compact || ctx.ui === "ambient";
-  const ic = items.length === 1 ? mdiIcon(items[0].icon) : icon("alert");
-  return `<button class="attn" data-attn title="${esc(text)}" aria-label="${esc(text)}"${compact ? " data-compact" : ""}>${ic}`
+  const quiet = items.every(routine);
+  const compact = quiet || label.compact || ctx.ui === "ambient";
+  const ic = items.length === 1 ? mdiIcon(items[0].icon) : icon(quiet ? (items.every(i => i.page === "plants") ? "plants" : "bell") : "alert");
+  return `<button class="attn" data-attn${quiet ? " data-routine" : ""} title="${esc(text)}" aria-label="${esc(text)}"${compact ? " data-compact" : ""}>${ic}`
     + `<span class="lbl">${esc(text)}</span><span class="n">${count}</span></button>`;
 }
 
@@ -71,6 +79,9 @@ export const PILL_CSS = `
 .attn { display: flex; align-items: center; gap: 8px; border: 0; border-radius: var(--r-ctl); height: var(--h-ctl); padding: 0 14px; cursor: pointer;
   font: inherit; font-size: var(--t-body); font-weight: 600; line-height: 1; white-space: nowrap; min-width: 0; max-width: 22em; flex: 0 1 auto;
   background: var(--alert); color: var(--on-alert); }
+.attn[data-routine] { color: var(--muted); background: transparent; min-height: 44px;
+  border: 1.5px solid color-mix(in srgb, var(--muted) 72%, transparent); }
+.stage[data-bleed] .attn[data-routine] { background: var(--scrim); color: var(--on-photo); border-color: currentColor; }
 .attn svg.i { width: 18px; height: 18px; }
 .attn .lbl { overflow: hidden; white-space: nowrap; min-width: 0; line-height: 1.25; }
 .attn .n { display: none; font-variant-numeric: tabular-nums; }

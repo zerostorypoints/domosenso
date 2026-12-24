@@ -1,9 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { matrix, parseArgs, selectCases, fileName, caseUrl, parseVerdict, findChrome, parseHeader, headerMismatches, SIZES, SHORT_SIZES, CENTRE_SIZES, CLASSIC_SIZES, HEADER_SIZES, HEADER_SCREENS, HEADER_PAGES, ZONE_PAGES, ZONE_KINDS, ZONE_EXTRA, ZONE_RESIZES, ZONE_RESIZE_PAGES, resizedCase, removeProfile } from "./ramka_ng_browser_check.mjs";
+import { NOW, statesFor } from "../components/ramka/cards/ng/testing/fixture-hass.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
+test("the Air fixture is fresh relative to the local browser clock", () => {
+  const id = "sensor.office_co2";
+  const reading = statesFor({ rooms: [{ co2: id }] }, {})[id];
+  const age = NOW.getTime() - Date.parse(reading.last_updated);
+  assert.ok(age >= 0 && age < 15 * 60_000, `reading age: ${age / 60_000} minutes`);
+  assert.equal(reading.last_changed, reading.last_updated);
+});
 
 test("--only a full name selects exactly that one file", () => {
   const picked = selectCases(matrix(), ["ambient-far-night-1100x720"]);
@@ -14,7 +23,9 @@ test("the matrix: ambient far/near/empty x night/day x four sizes, then settings
   const names = matrix().map(fileName);
   assert.equal(new Set(names).size, names.length);
   for (const k of ["far", "near", "empty"]) for (const m of ["night", "day"]) for (const s of SIZES) assert.ok(names.includes(`ambient-${k}-${m}-${s}.png`));
-  assert.equal(names.filter((n) => n.startsWith("ambient-") && !n.startsWith("ambient-hub-")).length, 24 + 4);
+  assert.equal(names.filter((n) => n.startsWith("ambient-") && !n.startsWith("ambient-hub-")).length, 24 + 4 + 7 + 8);
+  assert.deepEqual(selectCases(matrix(),["ambient-c"]).map(c => c.query.ambientC),
+    ["home","home","status","break","plants","plants","empty"]);
   assert.equal(names.filter((n) => n.startsWith("header-") && !n.startsWith("header-hub-")).length, (HEADER_SCREENS.length + HEADER_PAGES.length) * HEADER_SIZES.length);
   assert.ok(names.filter((n) => n.startsWith("settings-")).length >= 1);
 });
@@ -26,6 +37,7 @@ test("short WebViews: the far overview at 1100x640 and 1100x680 with a long cond
   const q = new URL(caseUrl("http://h", picked[0])).searchParams;
   assert.equal(q.get("placement"), "far"); assert.equal(q.get("music"), "paused"); assert.equal(q.get("cond"), "partlycloudy");
   assert.deepEqual([picked[0].width, picked[0].height], [1100, 640]);
+  assert.ok(picked.every(({ query }) => query.co2 === "1" && query.aircheck === "overview"));
 });
 
 test("a name prefix selects its group; an unknown name is an error", () => {
@@ -129,6 +141,7 @@ test("the notice centre's scenes: hub and legacy, night and day, Polish, pressed
   assert.match(q("centre-hub-night-820x1180").get("absent"), /\.card\.more/);
   assert.match(q("centre-hub-pressed-1100x680").get("tap"), /data-respond="snooze"/);
   assert.match(q("warnings-sheet-hub-1100x680").get("tap"), /data-open="warnings"/);
+  assert.match(q("header-hub-one-1100x680").get("expect"), /data-routine.*data-compact.*aria-label/);
   assert.equal(q("header-hub-bell-1100x680").get("hub"), "bell");
   const amb = q("ambient-hub-many-820x1180");
   assert.equal(amb.get("ui"), "ambient"); assert.match(amb.get("absent"), /bell/);
@@ -283,4 +296,30 @@ test("a profile Chrome still writes into is removed on a later attempt; one that
   assert.equal(await removeProfile("/nonexistent-profile", { rm: busy, attempts: 3, delayMs: 1, warn: (m) => warnings.push(m) }), false);
   assert.equal(warnings.length, 1);
   assert.match(warnings[0], /ENOTEMPTY/);
+});
+
+test("Air overview checks require a visible reading in both placements without music takeover", () => {
+  const cases = selectCases(matrix(), ["air-overview"]);
+  for (const placement of ["near", "far"]) {
+    for (const theme of ["dark", "light"]) {
+      const found = cases.filter(({ query: q }) => q.placement === placement && q.theme === theme);
+      assert.equal(found.length, HEADER_SIZES.length);
+      for (const { query } of found) {
+        assert.equal(query.music, "paused");
+        assert.equal(query.co2, "1");
+        assert.equal(query.aircheck, "overview");
+      }
+    }
+  }
+});
+
+test("Air checks reject a hidden chart even when all three widget hosts exist", async () => {
+  const { airErrors } = await import("../components/ramka/cards/ng/testing/air-check.mjs");
+  const item = { textContent: "840", checkVisibility: () => true,
+    getBoundingClientRect: () => ({ width: 40, height: 16, top: 20, bottom: 36, left: 0, right: 40 }) };
+  const chart = { ...item };
+  const root = { querySelector: (host) => ({ shadowRoot: { querySelector: () => host === ".air-chart" ? chart : item } }) };
+  assert.deepEqual(airErrors(root, "dashboard", 800, 600), []);
+  chart.checkVisibility = () => false;
+  assert.match(airErrors(root, "dashboard", 800, 600).join(" "), /chart/);
 });

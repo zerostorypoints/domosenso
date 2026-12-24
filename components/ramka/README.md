@@ -3,12 +3,95 @@
 What a home needs to know beyond `component.yaml` and the comments in `templates/package.yaml.j2`.
 Breaking changes and the steps for an existing home: [UPGRADE.md](UPGRADE.md).
 
+## Notice centre
+
+In NG, tap a routine outline or the dashboard bell to see current notices.
+Hide a reminder until the episode ends, snooze it for 15 minutes or open its
+source. Use Undo or Show again under Hidden to bring it back. The change
+applies across screens using the same Home Assistant. Older hubs show the
+original actions. Dismiss still counts toward a kind's strikes.
+
+Send history queries the local Recorder on demand. Choose the last 24 hours
+or seven days and expand a Plants send to inspect its stages. Select the period
+again to refresh. At most 50 attempts are shown. Each channel has a separate
+entry. Missing history and completed actions cannot establish delivery.
+
+## Ambient on NG screens
+
+In Settings, enable rotation on each screen and select pages in the desired order.
+For example, choose Overview, Climate, Air, Status, Plants, Photos and Plan.
+Keep the separate shared show or choose photos between screens. The latter
+draws from one album per pass on this screen. With All albums, photos in
+`2030/Lake` and `2030/Hills` belong to different draws. A manually selected
+parent still includes its descendants. With two breaks, five photos give
+two then three, four give two then two, and one to three form a single break.
+The breaks follow Air and Plants when both are interior stops. Otherwise
+they split the information screens into thirds where possible. Normal steps last 20 s. Each plant
+group and each picture keeps its configured time. The next event can follow
+Calendar in the list, always appear on Overview or stay hidden.
+
 ## The home's rooms (shared home inputs)
 
 With `home_inputs:` in `domosenso.yaml`, the Ramka can leave out `lights`, `climate`, `outside`,
 `air`, `weather`, `covers` and the status contacts and locks: it takes them from the home's rooms,
 as Pocket and the floor plan do (`templates/_home.jinja`). A list the Ramka's inputs give still
 wins. See `UPGRADE.md`, "rooms from the shared home inputs".
+
+## Air stations in one room
+
+Start with the existing air mapping or list. One group can stand alone, for example
+`air: {co2: sensor.bedroom_co2}`. If device assignments cannot distinguish groups,
+give each a stable key in the Ramka list. Keep the room ID independent of the label.
+
+```yaml
+air:
+  - {label: Window, room: office, station: window, co2: sensor.window_co2, pm2_5: sensor.window_pm}
+  - {label: Desk, room: office, station: desk, pm2_5: sensor.desk_pm, voc: sensor.desk_voc}
+```
+
+Use lowercase letters a–z, digits and underscores. Each key is unique in this profile.
+Keep assignments disjoint. A key neither grants access nor selects a default. NG offers
+a choice when several stations report the same reading. A station with no confirmed
+room keeps its source history. Resolve conflicting areas in HA or correct the room in
+the input and render again. An assistant endpoint needs its own authorized mapping.
+
+## Timers and Frame settings in Ramka NG
+
+Configure existing HA helpers in `timers` as for Classic. Controls shows one compact
+launcher. Select a helper and 5, 10 or 20 minutes. The header shows the nearest
+running deadline, or a paused timer, plus the number of others. Tap it on any page
+to pause, resume, cancel or replace a run. Enter whole hours, minutes and seconds
+for a custom time from one second to 24 hours. Blank fields count as zero.
+For an active or paused helper, choose Replace, then a preset or custom time.
+Confirm the new duration or keep the existing run. NG rechecks the HA state
+before replacing it. A changed or unreadable run requires a fresh selection.
+The HA read and start are separate operations, so simultaneous writes can race.
+
+With the existing Frame HA timer mapping, a confirmed completion opens over
+Dashboard or Ambient. Dismiss it or start another minute. Idle alone never raises
+an alarm. A browser can opt in to foreground sound in the timer dialog. Frame
+keeps Android sound and offline delivery. Compatible hosts expose their existing
+panel under Settings. Other browsers do not show a native shortcut. No input,
+assistant grant or helper change is required.
+
+## Controls in Ramka NG
+
+Controls uses the existing screen settings and inputs. A configured timer, action,
+printer or dishwasher can also make the page available on its own. In landscape,
+the appliances and player stay together, beside lights and the column for
+covers, actions and timers. The floor plan switch, calendar shortcut and
+notification centre use the existing pages and sheets.
+
+- Set `status.printer.stage`, `layer` and `layers` if Home Assistant cannot discover
+  those entities on the printer device. Tap the printer for its current job
+  and the history from the same Home Assistant.
+- Tap a completed dishwasher awaiting assignment to go straight to the
+  shared unload dialog. The Status page retains the full detail sheet.
+- With hidden or unavailable light groups, All lights off targets only the
+  reachable visible groups. A configured all-off scene is used when every
+  configured light group is available on that screen.
+- With covers and a `wind_sensor`, the card reports a wind warning or missing
+  telemetry. Home Assistant remains responsible for automation and interlocks.
 
 ## A panel without music or calendars
 
@@ -225,6 +308,14 @@ media screen.
 
 ## Air reading history with events
 
+NG Air shows a window's state beside CO₂ for a single-contact band.
+When Recorder confirms the opening and has a fresh baseline, the card shows
+the change since opening. With [Home Memory](https://github.com/zerostorypoints/domosenso-frame-ha/blob/main/docs/home-memory.md)
+enabled on the same Home Assistant, the card also shows the mean change
+after 15 minutes across at least three complete observations in 30 days.
+A rise counts just as a fall does. These are observed changes and cannot
+establish what caused them. Live readings work without the integration.
+
 Tap any Air tile to chart its reading alongside the available readings for that room. Tiles with
 an event overlay show a layers icon. Add `trend_events` to the Ramka inputs using the same
 format as [Pocket's reading pairs](../pocket/README.md#pair-a-reading-with-events). Match the
@@ -334,10 +425,67 @@ The Controls screen also shows a compact dishwasher shortcut below Calendar when
 Both shortcuts open the same full-screen view. The existing Status hold keeps the
 view open, and closing it from Controls resumes the normal Controls timeout.
 Set `highlight_person` to optionally show a heart next to an eligible person. The monthly
-race counts unloads by the recorded assignment date in Home Assistant's configured time zone.
+race counts each confirmed participant once on the unload day in Home Assistant's
+time zone. Older records use the assignment date. The finish time describes the wash.
+The timestamp in cycle details records when the assignment was written.
 Use the arrows in Statistics to see the podium for an earlier month. The podium shows
 shared places on a tie. A successful assignment plays a brief celebration
 when the browser allows motion.
+Classic and NG keep the selected cycle open after an unload. The monthly number counts
+each participant once, including when Duty splits the credit. During the sharing window
+the pending participation stays separate from the confirmed number. A failed read blocks
+further decisions until a refresh succeeds.
+
+In NG, Status and Controls open the cycle directly when the appliance is idle and
+Duty is available. Earlier unassigned cycles are available in History. Select the
+people who unloaded together, then confirm once. Tapping again removes a selection.
+Cancel, closing or switching tabs discards a draft. To correct a saved result, edit
+the selected people and confirm. To withdraw it, choose Undo unload and confirm.
+An empty cleaning cycle has a separate action and awards nobody.
+
+Full editing requires `dishwasher_duty.set_unload` advertised by the local entry
+and by the recording server for a remote display. An older server still accepts
+one confirmed participant at a time through its existing actions. A current
+overnight wash defaults to today's unload date. History defaults an unassigned
+earlier run to the day its wash ended. Use the date field to change the day
+between the finish and today. Editing the people keeps the recorded day.
+
+The panorama shows the current monthly counts.
+To personalize the illustration and confirmation after an unload, add an
+optional map to the existing dishwasher settings in the Ramka inputs:
+
+```yaml
+status:
+  dishwasher:
+    # Keep the existing appliance and Duty sensor bindings here.
+    rewards:
+      person.alex: {scene: rockets, message: "Great job, Alex!"}
+      person.sam: {scene: rainbow}
+```
+
+Use the local HA person IDs on each display, including any aliases on a
+remote Duty entry. Scenes are `rockets`, `sweets`, `rainbow` and `strength`.
+A message is plain text in the home's language. Missing messages use the
+translated thank-you. Unmapped participants get stars. The map neither
+enrols people nor changes credit. Re-render Ramka after changing it.
+Replay draws the scene locally. Reduced motion shows a still image. Empty
+loads have no reward. Classic ignores the setting.
+
+NG Statistics uses the same themes on the monthly podium. Tied leaders
+share first place and a combined background. The next place after two
+leaders is third. Counts reflect recorded participations in the Home
+Assistant time zone. A change of leaders observed while the dialog is
+open animates on the current month's podium. Browsing past months keeps
+the illustration still. This presentation adds no service calls or storage.
+
+For empty loads, install a Duty build advertising `mark_empty` and `undo_empty` in
+`get_statistics.cycle_actions` on the recording HA and any remote HA, then update
+the dashboard. No additional input is required. An empty run stays in History with
+its measurements and no participant. Undo returns it to the unassigned list.
+Withdrawal of a pending participation also requires cycle-scoped `cancel_claim`.
+Older servers keep the existing claim controls. Roll back the dashboard first and
+retain the compatible Duty build while there are empty records.
+
 History shows a monthly calendar with daily leaders' initials. Select a day to open a recorded
 cycle or assign an unclaimed one. Older unclaimed cycles that can still be assigned also
 appear alongside the calendar, including when they belong to a different month.
@@ -926,15 +1074,23 @@ Ambient's screens, each built to be read from across the room:
 | `overview` | the layout above |
 | `climate` | every room as a tinted tile with its range and the curve of the day, the outside on its sky; left and right step to one room |
 | `air` | one or two rooms: the CO₂ large with its last 12 hours and the other readings; three or more: CO₂ by room |
-| `photos` | the series' photo, whole, over a blurred copy of itself, with its caption |
+| `status` | active machines, grouped summaries and a link to the full Status page |
+| `plants` | groups of up to six plants, including the final partial group |
+| `plan` | the configured floor plan |
+| `photos` | the shared series or short breaks from one local album per pass |
 | `calendar` | today's and the next days' events |
 
 **Gestures on Ambient**: swipe up or down for the next or previous screen of the rotation list; swipe
 left or right for the views of the screen on show (one room on Climate, the next photo on Photos,
-the HiFiSync views on the music); tap for the Dashboard. A swipe restarts the rotation's timer.
+the HiFiSync views on the music). Tap a full-screen Ambient photo or the clock to return to
+Dashboard Home in one step, in both separate and interleaved mode. Tap the overview thumbnail
+to enlarge that picture. Open Photos from the Dashboard rail for the dedicated slideshow.
+A swipe restarts the rotation's timer.
 
 **Rotation is opt-in** (*Turn through screens* in Settings, `input_boolean.<p>_ng_<s>_rotate`): on,
-Ambient turns every 20 s through the list in `input_text.<p>_ng_<s>_rotation` (first value
+Ambient normally gives each screen 20 s. Plants stays for at least 20 s and finishes
+every group. In the optional interleaved mode each photo gets its configured time after loading.
+A stalled load times out after 12 s. The screen list lives in `input_text.<p>_ng_<s>_rotation` (first value
 `overview,climate,air,photos`; `calendar` can be added). Off, Ambient stays on one screen, and the
 swipes still move through the same list. A list without `overview` starts on the overview and leaves
 it after the first 20 s for good. **The overview's cards follow the list**: the Climate cards (Inside,
@@ -1041,12 +1197,15 @@ and `weather` from their own limits.
 - `sensor.<p>_attention` is unchanged and keeps serving homes without the hub.
 - With the hub, Ramka NG's pill, rail dots and attention list read the hub (config keys `notices`,
   `notices_respond`, `notices_strings`): the list becomes the notice centre with active, quiet and
-  hidden notices, and a condition offers Later (the hub's 15-minute snooze) and Dismiss. A line names
-  its reasons (`because`, translated). A response the hub rejects or does not show within 30 seconds
+  hidden notices. The Dashboard bell always opens the centre, including when it is empty or
+  a single notice links straight to a page. Tap the bell again from that page to return.
+  Ambient keeps its existing attention policy. A non-alarm condition offers Later (15 minutes)
+  and Dismiss. A hidden notice offers Show again if the hub supports it. Lines identify the
+  source, start time and translated reasons (`because`). A response the hub rejects or does not show within 30 seconds
   gives the line its buttons back and says so in a toast.
 - Dismiss counts as a strike at the hub (as does `not_useful`; Later does not). When a kind's strikes
   reach the hub's `strikes` input (default 3), the kind is `silent` for good: its notices no longer
-  light the pill or a rail dot and stand in the centre's Quiet part, under the bell when no pill shows,
+  light the pill or a rail dot and stand in the centre's Quiet part, under the bell,
   until `script.domosenso_notice_set_policy` is called for the kind, which clears its strikes. A
   `critical` notice is not lowered by strikes (`components/notices/README.md`).
 - While the hub's strings hold no entry for the component that owns a family of legacy items, those
@@ -1350,3 +1509,12 @@ the problem and wakes a frame that presence left dark.
 While it is on, the clock card's condition line says the screen cannot wake and since when, so
 someone who touches a dark tablet learns why. No second Home Assistant is needed for that; a
 home that has one can watch the sensor there as well.
+
+## Reviewing reminders
+
+Opening an individual plant from its NG reminder marks that episode reviewed.
+Opening the centre, changing pages or showing a list leaves reminders alone.
+Both centres offer an explicit review button and left swipe to hide on routine
+rows. The bell remains available after the last marker disappears. Restore an
+entry in Hidden or use Undo in NG. These changes affect screens on the same HA.
+Alarms retain their own controls.

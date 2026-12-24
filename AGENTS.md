@@ -153,7 +153,9 @@ Docker for `ha-check`. Every tool, the `domosenso` command's subcommands and the
 [docs/COMMANDS.md](docs/COMMANDS.md).
 
 ```bash
-tools/check-all.sh                              # everything; before every commit
+python3 tools/ci_scope.py --commit              # current edits before committing
+python3 tools/ci_scope.py                       # reviewed branch before opening or updating a PR
+tools/check-all.sh                              # full diagnostics and release gate
 uv run pytest -q -n auto                        # the tools, the catalog's data, the privacy scan
 npm test                                        # every card
 uv run tools/catalog_check.py --strict          # manifests, artifact paths, translations, devices, scenes
@@ -173,6 +175,11 @@ tree, and `deploy production` refuses such files unless `--allow-dirty --confirm
 a command line, an output line or a file format is a change to a STABLE surface
 (`docs/COMPATIBILITY.md`): spec first. Tests of the command: `tests/test_cli_*.py`.
 
+**Deployment scope.** Codex and Claude Code follow [the same decision table](docs/HOME_STAGING.md#deployment-scope)
+before recommending backups or delivery. Inspect `deploy <target> --plan --json` for each HA.
+Report the class, reasons, actual transport and recovery point. Assess APP separately. A class
+never grants permission or certifies that a target supports a partial update.
+
 **The runtime/browser demo is off by default.** Record `Demo: skip|run` with a concrete reason in
 the PR's Verification section. Add the label `run-demo` only for a risk the demo covers (HA startup
 or restart, restored state, component interactions, real HA cards, the demo's own isolation, runner
@@ -182,10 +189,26 @@ tested**, which is not runtime evidence. When to run it and how:
 
 ## Validation
 
+Codex and Claude Code follow [Choosing checks](docs/CHECKS.md). Keep this timing in plans and handoffs.
+
+1. While editing, run focused regression tests. Before each commit run
+   `python3 tools/ci_scope.py --commit` on the intended edits. This is partial local evidence.
+2. Run `git fetch origin main --tags` and preview the whole branch with `python3 tools/ci_scope.py --plan`.
+   Resolve tag conflicts without moving tags. The local branch check includes release preflight for
+   changed components. Check the selection against the actual dependencies. For NG-only work use
+   the selected `ramka-ng` checks. Package changes also exercise the hub in `ramka-ng-ha`.
+   Changes to the browser runner keep all Chrome cases in `ramka-ng-runner`.
+   Keep screen staging and any extra scenarios justified by the diff. Escalate missed risks to full.
+   After independent review, run `python3 tools/ci_scope.py` once on the final revision before
+   opening or updating a PR. Recheck after edits or a base change. Record the revision, scope,
+   results and omissions. Never narrow a failed run to obtain a pass.
+3. Use `python3 tools/ci_scope.py --full` for an uncertain base, wider impact or a whole-repository
+   health check. Preserve staging, demo, review and full release requirements.
+
 `tools/check-all.sh` runs every check, keeps going after a failure, prints `ok   <step>` or
 `FAIL <step>` per step and ends with `all checks passed` (exit 0) or `failed: <step>` lines (exit
 1). It flashes nothing and uses only the generated, isolated demo Home Assistant. pytest runs on every
-CPU and the Docker steps `CHECK_JOBS` at a time (default 4). Run it before every commit; the
+CPU and the browser and Docker steps share a pool of `CHECK_JOBS` at a time (default 4). The
 skill `check` explains how to read it. Card tests do no layout: [screen changes](docs/HOME_STAGING.md#screen-changes).
 
 Steps: `agents_check`, `pytest`, `npm test`, `catalog_check --strict`, `ha-check <id>`,

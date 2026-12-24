@@ -104,6 +104,9 @@ def test_ng_helpers_per_screen(tmp_path):
                           ("theme", ["dark", "light"]), ("font", ["geist", "system", "own"]),
                           ("look", ["sharp", "editorial", "warm"])):
             assert ent("input_select", f"{s}_{key}")["options"] == opts, (s, key)
+        for key, choices in (("photo_mode", ["separate", "interleaved"]), ("event_preview", ["follow_rotation", "show", "hide"])):
+            helper = ent("input_select", f"{s}_{key}")
+            assert helper["options"] == choices and "initial" not in helper
         assert (ent("input_select", f"{s}_frontend") is not None) is tablet
         if tablet:
             assert ent("input_select", f"{s}_frontend")["options"] == ["classic", "ng"]
@@ -516,7 +519,7 @@ def test_screen_state_under_ng_is_the_shown_screen(tmp_path):
 HOME = REPO / "examples" / "demo-home" / "home.inputs.yaml"
 HELPER_KEYS = {"ui", "page", "placement", "back", "approach", "rotate", "rotation", "hidden", "theme", "font", "look"}
 APP_KEYS = {"type", "prefix", "lang", "screens", "screen", "helpers", "attention", "weather", "rooms", "air_limits", "photo",
-            "media", "calendar", "reload", "classic_path", "start_path", "devices", "notices", "notices_respond", "notices_strings"}
+            "media", "calendar", "reload", "classic_path", "start_path", "devices", "notices", "notice_send", "notices_respond", "notices_strings"}
 
 
 def render_all(tmp_path, inputs, home=None) -> dict[str, object]:
@@ -570,12 +573,13 @@ def test_ng_dashboard_views_and_config(tmp_path):
             assert APP_KEYS <= set(card) and set(card) - APP_KEYS <= PAGE_KEYS, set(card) ^ APP_KEYS
             assert card["type"] == "custom:ramka-app" and card["prefix"] == p and card["lang"] == lang
             assert card["screen"]["id"] == sid and set(card["screen"]) == {"id", "label", "placement", "room", "tablet", "stand"}
-            want = HELPER_KEYS | ({"frontend"} if sid == "wall" else set())
+            want = HELPER_KEYS | {"photo_mode", "event_preview"} | ({"frontend"} if sid == "wall" else set())
             assert set(card["helpers"]) == want
             assert card["helpers"]["ui"] == f"input_select.{p}_ng_{sid}_ui"
             assert card["helpers"]["hidden"] == f"input_text.{p}_ng_{sid}_hidden"
             assert card["attention"] == f"sensor.{p}_attention"
             # the notices hub (SPEC-078): named whatever the home has; the card checks for it
+            assert card["notice_send"] == "sensor.domosenso_notice_send"
             assert (card["notices"], card["notices_respond"], card["notices_strings"]) == (
                 "sensor.domosenso_notices", "script.domosenso_notice_respond", "/local/domosenso/notices/<lang>.json")
             assert card["weather"] == inputs["weather"]
@@ -622,6 +626,7 @@ def test_ng_dashboard_optional_parts_are_null(tmp_path):
     no_co2["air"] = {"score": "sensor.dining_air_quality_score"}
     assert render_all(tmp_path / "s", no_co2)["ramka-ng.en.yaml"]["views"][0]["cards"][0]["air_limits"] is None
     card = render_all(tmp_path, inputs)["ramka-ng.en.yaml"]["views"][0]["cards"][0]
+    assert not {"photo_mode", "event_preview"} & card["helpers"].keys()
     assert card["photo"] is None and card["air_limits"] is None
     # A home without a player or calendars: no media or calendar key (the pages are not registered).
     assert "media" not in card and "calendar" not in card
@@ -716,6 +721,8 @@ def test_ng_reset_script_sets_the_seed_values(tmp_path):
         assert choice["conditions"][0]["value_template"] == f"{{{{ screen == '{s}' }}}}"
         sets = _sets(choice["sequence"])
         assert sets and all(f"_ng_{s}_" in e for e, _, _ in sets)
+        for field, default in [("photo_mode", "separate"), ("event_preview", "follow_rotation")]:
+            assert (f"input_select.{p}_ng_{s}_{field}", "input_select.select_option", default) in sets
         union |= sets
     # The reset leaves the frontend select alone: switching frontends is its own choice.
     assert not [x for x in union if x[0].endswith("_frontend")]
@@ -785,12 +792,12 @@ def test_every_ng_key_is_in_every_language():
 
 # ---- Task 1 of the pages plan: every page's sources in the ramka-app config ------------------------
 
-PAGE_KEYS = {"lights", "lights_all_off", "covers", "actions", "timers", "power_meters", "mains", "climate", "air",
+PAGE_KEYS = {"wind_sensor", "lights", "lights_all_off", "covers", "actions", "timers", "power_meters", "mains", "climate", "air",
              "plants", "status", "energy", "photos", "floorplan", "exit_left", "kiosk_user"}
 # Entities other components own (audio-sensor's music aliases), which the music visual reads.
 FOREIGN = {"sensor.music_spectrum", "sensor.music_spl_offset", "sensor.music_level",
            # the notices component's (SPEC-077); the card reads them only while the hub is there
-           "sensor.domosenso_notices", "script.domosenso_notice_respond"}
+           "sensor.domosenso_notices", "sensor.domosenso_notice_send", "script.domosenso_notice_respond"}
 
 
 def _cards(node, kind):
@@ -835,6 +842,7 @@ def full_inputs() -> dict:
 
 def test_ng_config_carries_every_page_source(tmp_path):
     inputs = full_inputs()
+    inputs["wind_sensor"] = "binary_sensor.wind"
     home = yaml.safe_load(HOME.read_text(encoding="utf-8"))
     for lang in ("en", "de", "pl"):
         files = render_all(tmp_path / lang, inputs, home=home)
@@ -844,6 +852,7 @@ def test_ng_config_carries_every_page_source(tmp_path):
         assert not missing, missing
         assert card["lights"] == [{"entity": d["entity"], "label": d["label"], "room": d["room"]} for d in inputs["lights"]]
         assert card["lights_all_off"] == inputs["lights_all_off"]
+        assert card["wind_sensor"] == inputs["wind_sensor"]
         assert card["covers"] == [{"entity": d["entity"], "label": d["label"], "room": d["room"], "status_label": d["label"]}
                                   for d in inputs["covers"]]
         # actions: what the classic buttons perform, with HA's confirmation text where they ask
@@ -1518,3 +1527,113 @@ def test_ng_fixtures_follow_the_catalog(tmp_path):
         assert (testing / f"fixture-notices.{lang}.json").read_text(encoding="utf-8") == text, lang
     en = json.loads(mf.notices_strings()["en"])
     assert {"climate-air", "plants", "weather", "ramka"} <= set(en)
+
+
+def air_fixture():
+    return json.loads((REPO / "tests/fixtures/ramka-air-sources.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_m1_legacy_groups(tmp_path, reverse):
+    groups = air_fixture()["air"]
+    for group in groups:
+        group.pop("station", None)
+    if reverse:
+        groups.reverse()
+    inputs = {**demo_inputs(), "air": groups}
+    card = render_all(tmp_path, inputs)["ramka-ng.en.yaml"]["views"][0]["cards"][0]
+    rooms = card["air"]["rooms"]
+    assert [r["label"] for r in rooms] == (["Bedroom", "Desk", "Window"] if reverse else ["Window", "Desk", "Bedroom"])
+    assert [t["entity"] for t in rooms[1]["tiles"]] == ["sensor.office_desk_pm", "sensor.office_desk_voc"]
+    assert {t["entity"] for r in rooms for t in r["tiles"]} == {
+        "sensor.office_window_co2", "sensor.office_window_pm", "sensor.office_desk_pm",
+        "sensor.office_desk_voc", "sensor.bedroom_co2"}
+    assert [r["score"]["entity"] for r in rooms if "score" in r] == ["sensor.office_window_score"]
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_m1_station_render(tmp_path, reverse):
+    groups = air_fixture()["air"]
+    groups[0]["label"], groups[1]["label"] = "Air A", "Air-A"
+    groups[2].pop("room")
+    if reverse:
+        groups.reverse()
+    inputs = {**demo_inputs(), "air": groups}
+    files = render_all(tmp_path / "keyed", inputs, home=yaml.safe_load(HOME.read_text()))
+    for lang in ("en", "de", "pl"):
+        rooms = files[f"ramka-ng.{lang}.yaml"]["views"][0]["cards"][0]["air"]["rooms"]
+        assert len(rooms) == 3
+        assert {r["station"]: r["room"] for r in rooms if "station" in r} == {"desk": "office", "window": "office"}
+        assert next(r for r in rooms if r["label"] == "Bedroom")["room"] is None
+    for group in groups:
+        group.pop("station", None)
+    old = render_all(tmp_path / "legacy", inputs, home=yaml.safe_load(HOME.read_text()))
+    for name, content in old.items():
+        if name.startswith("ramka-preview."):
+            # The preview contains Classic views and the actual NG app card for each screen.
+            def classic(doc):
+                return [v for v in doc["views"] if not v["path"].startswith("ng-")]
+            assert classic(files[name]) == classic(content)
+        elif not name.startswith("ramka-ng."):
+            assert files[name] == content, name
+
+
+def test_m1_shared_air_room(tmp_path):
+    inputs = demo_inputs()
+    inputs.pop("air")
+    home = yaml.safe_load(HOME.read_text())
+    card = render_all(tmp_path, inputs, home=home)["ramka-ng.en.yaml"]["views"][0]["cards"][0]
+    assert [r["room"] for r in card["air"]["rooms"]] == [r["id"] for r in home["rooms"] if "air" in r]
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_m1_render_to_node(tmp_path, reverse):
+    import subprocess
+
+    fixture = air_fixture()
+    groups = fixture["air"][::-1] if reverse else fixture["air"]
+    card = render_all(tmp_path, {**demo_inputs(), "air": groups})["ramka-ng.en.yaml"]["views"][0]["cards"][0]
+    js = """
+        import { airSources, resolveAir } from "./components/ramka/cards/ng/widgets/air-data.js";
+        import { readFileSync } from "node:fs";
+        const {card, cases} = JSON.parse(readFileSync(0, "utf8"));
+        const src = airSources(card);
+        console.log(JSON.stringify(cases.map(({request, deny}) => {
+          const {status, channel} = resolveAir(src, request, id => id !== deny);
+          return [status, channel?.entity ?? null];
+        })));
+    """
+    data = json.dumps({"card": card, "cases": fixture["cases"]})
+    result = subprocess.run(["node", "--input-type=module", "-e", js], input=data, cwd=REPO,
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == [[case["status"], case.get("entity")] for case in fixture["cases"]]
+
+
+def test_air_attention_keys_cannot_overwrite_an_existing_suffix(tmp_path):
+    groups = [{"room": room, "label": label, "co2": "sensor." + label.lower()}
+              for room, label in (("office_3", "Hall"), ("office", "Window"), ("office", "Desk"))]
+    card = render_all(tmp_path, {**demo_inputs(), "air": groups})["ramka-ng.en.yaml"]["views"][0]["cards"][0]
+    mapping = {room["id"]: room["co2"] for room in card["rooms"] if room.get("co2")}
+    assert mapping["office_3"] == "sensor.hall"
+    assert set(mapping.values()) == {"sensor.hall", "sensor.window", "sensor.desk"}
+
+
+def test_ng_controls_only_source_is_addressable(tmp_path):
+    """screen_show checks this exact list before accepting a route."""
+    from test_ramka_render import ha
+
+    base = demo_inputs()
+    for key in ("media_player", "covers", "lights", "lights_all_off", "actions", "timers", "status", "music_visual"):
+        base.pop(key, None)
+    for source, values in {
+        "timer": {"timers": [{"entity": "timer.kitchen", "label": "Kitchen"}]},
+        "action": {"actions": [{"entity": "scene.first", "label": "First"}]},
+        "printer": {"status": {"printer": {"entity": "sensor.job", "remaining": "sensor.left"}}},
+        "dish": {"status": {"dishwasher": {"entity": "sensor.dish", "claimable": "binary_sensor.ready",
+                                           "cycles": "counter.dishes"}}},
+    }.items():
+        pkg = ng_package(tmp_path / source, {**base, **values, "status_page": True})
+        pages = _template_sensor(pkg, "ramka_screen")["attributes"]["screens"]
+        listed = json.loads(ha(pages, {"input_select.ramka_ng_wall_frontend": "ng"}))
+        assert "controls" in [x["id"] for x in listed], source

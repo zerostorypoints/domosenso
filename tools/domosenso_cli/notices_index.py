@@ -22,6 +22,7 @@ from domosenso_cli.lock import Lock
 
 PACKAGE = "packages/domosenso_notice_kinds.yaml"  # under config_dir
 WWW = "www/domosenso/notices"  # under config_dir
+KINDS = f"{WWW}/kinds.json"
 SOURCES = "domosenso/notices"  # under config_dir: one file per component, written by render
 STALE = "notices index out of date: run domosenso render"
 # What a screen needs of a kind in the entity's attribute; the files carry the kind whole.
@@ -51,11 +52,23 @@ recorder:
 """
 
 
-def _files(home: HomeConfig, lock: Lock, dev: dict[str, dict]) -> list[Path]:
+def preflight(home: HomeConfig, lock: Lock, replacing: list[str]) -> None:
+    """Check untouched producers before a command can change any managed output or lock entry."""
+    for path in _files(home, lock, dev_render.load(home.root), replacing):
+        _read(home, path)
+
+
+def _files(home: HomeConfig, lock: Lock, dev: dict[str, dict], replacing=()) -> list[Path]:
     """The components' notices files that the lock or a dev render records: a file a component left
     behind (taken out by hand, or rendered to a version without notices) does not count."""
-    recorded = {rel for entry in lock.components.values() for rel in entry.files}
-    recorded |= {rel for entry in dev.values() for rel in entry.get("files", {})}
+    recorded = {rel for cid, entry in lock.components.items() if cid not in dev and cid not in replacing
+                for rel in entry.files}
+    recorded |= {rel for cid, entry in dev.items() if cid not in replacing for rel in entry.get("files", {})}
+    directory = home.config_dir / SOURCES
+    missing = sorted(rel for rel in recorded if Path(rel).match(f"{SOURCES}/*.json")
+                     and ((home.root / rel).parent != directory or not (home.root / rel).is_file()))
+    if missing:
+        raise DomosensoError(f"missing notices source: {', '.join(missing)}. Run domosenso render")
     return [file for file in sorted((home.config_dir / SOURCES).glob("*.json"))
             if file.is_relative_to(home.root) and file.relative_to(home.root).as_posix() in recorded]
 
@@ -120,8 +133,16 @@ def producer(component: str) -> str:
 def rendered_kinds(home: HomeConfig) -> dict[str, dict] | None:
     """The kinds of the home's rendered `kinds.json`; None when the home has no index (or an unreadable one)."""
     try:
-        kinds = json.loads((home.config_dir / WWW / "kinds.json").read_text(encoding="utf-8"))["kinds"]
-    except (OSError, ValueError, KeyError, TypeError):
+        return parse_kinds((home.config_dir / KINDS).read_bytes())
+    except OSError:
+        return None
+
+
+def parse_kinds(data: bytes) -> dict[str, dict] | None:
+    """The kinds of a `kinds.json`; None when it does not read as an index."""
+    try:
+        kinds = json.loads(data.decode("utf-8"))["kinds"]
+    except (ValueError, KeyError, TypeError):
         return None
     return kinds if isinstance(kinds, dict) else None
 
@@ -158,7 +179,7 @@ def expected(home: HomeConfig, lock: Lock) -> dict[str, str]:
         count=len(kinds),
         kinds=_scalar("{{ " + _literal(attribute) + " }}"),
         producers=_scalar("{{ " + _literal(producers) + " }}"))
-    out = {PACKAGE: package, f"{WWW}/kinds.json": _json({"notice": 1, "kinds": kinds})}
+    out = {PACKAGE: package, KINDS: _json({"notice": 1, "kinds": kinds})}
     for lang, texts in language_files(components).items():
         out[f"{WWW}/{lang}.json"] = _json(texts)
     return out

@@ -13,22 +13,23 @@
 //     explain a peak, the other power readings to switch to, and the energy and cost of the range
 //     (lib/energy-cost.js) where the reading has a meter in Energy;
 //   - the dishwasher: time left, ready at, progress, started, phase, draw, this run's energy and
-//     cost, water, rinse aid; one button opens the classic dialog (lib/dishwasher-dialog.js) with
-//     its Duty claim, history calendar and monthly podium, with the cycles read as the classic card reads them;
+//     cost, water, rinse aid; one button opens the NG panorama, history and monthly podium.
+//     Classic and NG share the same Duty reads and actions;
 //   - the printer: progress, stage, layer, time left and the job; its day-grouped print history
 //     (cancelled jobs included) opens the classic dialog (lib/printer.js).
 // Opening the page or a sheet switches nothing. Registered only with something to show.
 import { registerPage } from "../shell/pages.js";
 import { registerSheet } from "../shell/sheets.js";
 import { icon } from "../shell/icons.js";
-import { esc, value, onResize } from "../widgets/base.js";
+import { esc, value, onResize, shownDevices } from "../widgets/base.js";
 import { el, size, path } from "../widgets/chart.js";
 import { hourly } from "../widgets/history.js";
 import { formatDate, language } from "../../lib/i18n.js";
 import { eventsOf, trendHistory, POWER_RANGES } from "../../lib/air-trend-data.js";
-import { pendingDishwasherCycles, readDishwasherCycles, readDishwasherEntry, dishwasherRunCosts } from "../../lib/dishwasher-data.js";
+import { readDishwasherCycles, readDishwasherEntry, dishwasherRunCosts } from "../../lib/dishwasher-data.js";
+import { panorama } from "../widgets/dishwasher.js";
 import { openDishwasher } from "../../lib/dishwasher-dialog.js";
-import { openPrinter, printerStatus, stateWords } from "../../lib/printer.js";
+import { openPrinter, printerSources, printerStatus, stateWords } from "../../lib/printer.js";
 import { formatCost, formatEnergy, meterForPower, meterRange, readMeters, readPrice } from "../../lib/energy-cost.js";
 
 const CSS = `
@@ -45,6 +46,8 @@ const CSS = `
 .stile .title { font-size: var(--t-title); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .stile .sv { font-size: var(--v-m); font-weight: 300; letter-spacing: -0.03em; margin-top: auto; font-variant-numeric: tabular-nums;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.1; }
+.stile[data-kind="dish"] .sv:not(:has(small)) {
+  font-size: clamp(17px, 10cqw, 34px); line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
 .stile .sv small { font-size: var(--t-body); color: var(--muted); margin-left: 4px; letter-spacing: 0; }
 .stile .sl { font-size: var(--t-sub); color: var(--muted); margin-top: 4px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -55,6 +58,19 @@ const CSS = `
 .stile svg.mini { width: 100%; height: 34px; margin-top: 10px; overflow: visible; flex: none; display: block; }
 .stile .more { position: absolute; top: 26px; right: 18px; color: var(--faint); }
 .stile svg.i { width: 20px; height: 20px; }
+/* Grouped Status can have four rows. Size the label, reading and summary to the actual cell. */
+.st-grid > [data-slot] { display: grid; min-width: 0; min-height: 0; container: status-cell / size; }
+@container status-cell (height < 170px) {
+  .stile { padding: clamp(8px, 9cqh, 14px) 14px; }
+  .stile .head { gap: 8px; padding-right: 18px; }
+  .stile .chip { width: 28px; height: 28px; border-radius: 9px; }
+  .stile .title { font-size: min(var(--t-title), 16px); }
+  .stile .more { top: calc(clamp(8px, 9cqh, 14px) + 4px); right: 12px; }
+  .stile .sv { font-size: clamp(18px, min(22cqh, 10cqw), 32px); font-weight: 400; line-height: 1.35; }
+  .stile .sl { font-size: min(var(--t-sub), 15px); margin-top: 2px; -webkit-line-clamp: 1; }
+  .stile .pg { height: 4px; margin-top: 4px; }
+  .stile svg.mini { height: 16cqh; margin-top: 4px; }
+}
 `;
 
 const SHEET_CSS = `
@@ -209,21 +225,22 @@ export function dishOf(ctx, config, read, now = nowOf(ctx)) {
   const running = state === (config.running_state || "in_use");
   const paused = state === "pause";
   const live = raw(ctx, config.claimable);
-  const current = !running && live?.state === "on" && !live.attributes?.current_claimers?.length;
-  const older = Boolean(read && pendingDishwasherCycles(hass, config, read.cycles).older.length > 0);
+  const current = !running && !paused && live?.state === "on" && !live.attributes?.current_claimers?.length;
+  const latest = read?.cycles[0];
   const remaining = running || paused ? minutesOf(raw(ctx, config.remaining)) : null;
   const elapsed = minutesOf(raw(ctx, config.duration));
   const progress = (running || paused) && remaining != null && elapsed != null && elapsed + remaining > 0
     ? Math.round((100 * elapsed) / (elapsed + remaining)) : null;
-  const key = running ? "running" : current ? "who" : older ? "needs_history"
+  const key = running ? "running" : paused ? "paused" : current ? "to_unload"
+    : live?.state === "off" && ["claimed", "empty"].includes(latest?.status) ? "unloaded"
     : live?.state === "on" || state === "program_ended" ? "finished"
-      : ["unavailable", "unknown"].includes(state) ? "unavailable" : paused ? "paused" : "idle";
+      : ["unavailable", "unknown"].includes(state) ? "unavailable" : "idle";
   const phaseReading = raw(ctx, config.phase);
   const phase = running || paused ? (["not_running", "finished"].includes(phaseReading?.state) ? null : stateWords(hass, phaseReading)) : null;
   const program = stateWords(hass, raw(ctx, config.program));
   const ready = remaining != null && running ? new Date(now.getTime() + remaining * 60000) : null;
   const rinse = config.rinse_aid ? ["on", "low", "empty"].includes(String(stateOf(ctx, config.rinse_aid)).toLowerCase()) : false;
-  return { key, running, paused, needs: Boolean(current || older), current, older, remaining, progress, phase, program, ready, rinse };
+  return { key, running, paused, needs: current, current, remaining, progress, phase, program, ready, rinse };
 }
 
 // The face of a tile: {sv, unit, sl, tone, progress, more}.
@@ -268,12 +285,12 @@ export function faceOf(ctx, tile, { now = nowOf(ctx), dish = null } = {}) {
       const d = dish ?? dishOf(ctx, item.dishwasher, null, now);
       if (d.running && d.remaining != null) {
         const ready = d.ready ? ctx.t("ng.status.ready_at", { time: clock(ctx, d.ready, now) }) : "";
-        return { sv: value(Math.ceil(d.remaining), 0), unit: ctx.t("ng.status.min_left"), sl: [d.program, ready].filter(Boolean).join(", "),
+        return { sv: value(Math.ceil(d.remaining), 0), unit: ctx.t("ng.status.min_left"), sl: [ctx.t("card.dishwasher.running"), d.program, ready].filter(Boolean).join(", "),
           tone: "on", progress: d.progress, more: true };
       }
       const word = d.paused ? ctx.t("card.dishwasher.paused") : d.running ? ctx.t("card.dishwasher.running") : ctx.t(`card.dishwasher.${d.key}`);
       const sl = d.running || d.paused ? [d.phase, d.program].filter(Boolean).join(", ")
-        : d.needs && d.older && !d.current ? ctx.t("ng.status.dish_history") : since(ctx, tile.entity, now);
+        : "";
       return { sv: word, sl, tone: d.running || d.needs ? "on" : "", progress: d.progress, more: true };
     }
     default: {
@@ -288,7 +305,8 @@ export function faceOf(ctx, tile, { now = nowOf(ctx), dish = null } = {}) {
 const TILE_ICON = { lights: () => icon("bulb"), power: () => icon("bolt"), cover: () => own("awning"), contact: () => own("door"),
   lock: () => own("lock"), dish: () => own("dish"), printer: () => own("printer"), state: () => own("dot") };
 
-function tileName(ctx, tile) {
+export const tileIcon = tile => TILE_ICON[tile.kind]();
+export function tileName(ctx, tile) {
   if (tile.kind === "lights") return ctx.t("ng.status.lights");
   return tile.name ?? (tile.kind === "power" ? ctx.t("ng.status.mains") : "");
 }
@@ -308,23 +326,51 @@ function tileHtml(ctx, tile, face) {
 // ---- The dishwasher's cycles (Duty), read as the classic card reads them ---------------------
 
 const DISH = new WeakMap();
-function dishState(config) {
-  if (!DISH.has(config)) DISH.set(config, { key: null, read: null, load: null });
-  return DISH.get(config);
+function dishState(config, ctx) {
+  const h = ctx.hass;
+  let state = DISH.get(config);
+  if (!state || state.connection !== h?.connection || state.user !== h?.user?.id) {
+    if (state) state.load = state.read = null;
+    state = { connection:h?.connection, user:h?.user?.id };
+    DISH.set(config,state);
+  }
+  const readable = [config.entity,config.cycles,config.claimable].every(id => {
+    const value = raw(ctx,id)?.state;
+    return value != null && value !== "unknown" && value !== "unavailable";
+  });
+  if (!readable) state.key = state.load = state.read = null;
+  state.readable = readable;
+  return state;
+}
+function releaseDuty(state, observer) {
+  state[observer] = null;
+  if (!state.onAmbient && !state.onRead && !state.onSheet && !state.read && !state.retryAt) state.key = state.load = null;
 }
 function loadDish(ctx, config) {
-  const s = dishState(config);
+  const s = dishState(config, ctx);
+  if (!s.readable) return Promise.reject(new Error("Duty unavailable"));
   const hass = ctx.hass;
+  s.retryAt = null;
   const snapshot = async () => {
-    const entry = s.read?.entry ?? await readDishwasherEntry(hass, config);
+    const entry = await (s.read?.entry ?? readDishwasherEntry(hass, config));
+    // HA can remove a source while the registry request is in flight.
+    if (s.load !== load || !s.readable) return null;
     return { entry, cycles: await readDishwasherCycles(hass, entry) };
   };
   const load = snapshot().then((result) => {
-    if (s.load !== load) return s.load ?? result;
+    if (s.load !== load) return s.load;
     s.read = result;
     s.onRead?.(result);
     s.onSheet?.(result);
+    s.onAmbient?.();
     return result;
+  }, (error) => {
+    if (s.load !== load) return s.load;
+    s.read = null;
+    // Retrying synchronously from the redraw would loop when HA rejects the read.
+    s.retryAt = Date.now() + 30000;
+    s.onAmbient?.();
+    throw error;
   });
   s.load = load;
   return load;
@@ -332,13 +378,19 @@ function loadDish(ctx, config) {
 // A new read when the cycles or the open claim changed.
 function prefetchDish(ctx, config) {
   if (!config || typeof ctx.hass?.callWS !== "function" || !raw(ctx, config.cycles)) return;
-  const s = dishState(config);
+  const s = dishState(config, ctx);
+  if (!s.readable) return;
   const source = raw(ctx, config.cycles);
   const open = raw(ctx, config.claimable);
   const key = [source.state, source.last_updated, open?.state, open?.last_updated].join("|");
-  if (key === s.key) return;
+  if (key === s.key && (!s.retryAt || Date.now() < s.retryAt)) return;
   s.key = key;
-  loadDish(ctx, config).catch(() => { if (s.key === key) s.key = null; });
+  s.read = null;
+  loadDish(ctx, config).catch(() => {
+    if (s.key !== key) return;
+    s.onSheet?.(null);
+    s.onRead?.(null);
+  });
 }
 
 // ---- The page -------------------------------------------------------------------------------
@@ -355,7 +407,7 @@ function sentence(ctx) {
   if (unlocked) return ctx.t("ng.status.sub_unlocked", { name: unlocked.name, time: clock(ctx, changedAt(ctx, unlocked.entity), now) });
   const dishTile = tiles.find((t) => t.kind === "dish");
   if (dishTile) {
-    const d = dishOf(ctx, dishTile.item.dishwasher, dishState(dishTile.item.dishwasher).read, now);
+    const d = dishOf(ctx, dishTile.item.dishwasher, dishState(dishTile.item.dishwasher, ctx).read, now);
     if (d.current) return ctx.t("ng.status.sub_dish_who");
     if (d.running && d.ready) return ctx.t("ng.status.sub_dish_ready", { time: clock(ctx, d.ready, now) });
   }
@@ -375,7 +427,7 @@ export function entitiesOf(ctx) {
     const d = t.item?.dishwasher;
     if (d) ids.push(d.entity, d.claimable, d.cycles, d.remaining, d.duration, d.phase, d.program, d.energy, d.water, d.power, d.rinse_aid);
     const p = t.item?.printer;
-    if (p) ids.push(p.entity, p.remaining, p.progress, p.task, p.stage, p.layer, p.layers);
+    if (p) ids.push(p.entity, p.remaining, p.progress, p.task, ...Object.values(printerSources(ctx.hass, t.item)));
   }
   return [...new Set(ids.filter(Boolean))];
 }
@@ -396,6 +448,93 @@ function drawMini(svg, rows) {
   svg.append(el("path", { d: path(vals, 0, 200, 3, 31, lo, hi === lo ? lo + 1 : hi), fill: "none", stroke: "var(--muted)", "stroke-width": 1.8, "vector-effect": "non-scaling-stroke" }));
 }
 
+// Ambient can only narrow the configured list. Missing state means no disclosure,
+// while a readable unavailable state still belongs on the Status screen.
+export function visibleStatusTiles(ctx) {
+  const visible = items => shownDevices(ctx,items).filter(i => raw(ctx,i.entity));
+  return tilesOf(ctx.config).flatMap(tile => {
+    if (tile.kind !== "lights") return visible([tile]);
+    const items = visible(tile.items);
+    return items.length ? [{ ...tile, items }] : [];
+  });
+}
+
+// Subscribe only while the wall surface can actually offer duty information.
+export function watchDuty(refresh) {
+  let states = new Set();
+  function retain(next) {
+    for (const state of states) {
+      if (next.has(state) || state.onAmbient !== refresh) continue;
+      releaseDuty(state, "onAmbient");
+    }
+    states = next;
+  }
+  return { destroy: () => retain(new Set()), update(ctx) {
+    const next = new Set();
+    const tiles = ctx.settings?.rotation?.includes("status") ? visibleStatusTiles(ctx) : [];
+    for (const tile of tiles) {
+      if (tile.kind !== "dish") continue;
+      const config = tile.item.dishwasher;
+      const state = dishState(config,ctx);
+      if (!state.readable) continue;
+      next.add(state);
+      state.onAmbient = refresh;
+      prefetchDish(ctx,config);
+    }
+    retain(next);
+  }};
+}
+
+export function machineReading(ctx, tile) {
+  const d = tile.item?.dishwasher;
+  if (!d) return null;
+  return dishOf(ctx, d, ctx.state(d.cycles).available ? dishState(d, ctx).read : null);
+}
+
+export function quickTargets(ctx) {
+  if (!ctx.settings?.rotation?.includes("status")) return [];
+  const byKind = new Map();
+  for (const tile of visibleStatusTiles(ctx)) {
+    const { kind, entity } = tile;
+    if (!ctx.state(entity).available) continue;
+    if (kind === "dish") {
+      if (!dishState(tile.item.dishwasher, ctx).readable || !machineReading(ctx,tile)?.needs) continue;
+    } else if (kind === "printer") {
+      const key = printerStatus(ctx.hass,tile.item).key;
+      if (!["running","pause","failed"].includes(key)) continue;
+      if (key === "failed" && byKind.get(kind)?.failed !== true) {
+        byKind.set(kind,{kind,entity,failed:true});
+        continue;
+      }
+    } else continue;
+    if (!byKind.has(kind)) byKind.set(kind,{kind,entity});
+  }
+  return [...byKind.values()].map(({kind,entity}) => ({kind,entity}));
+}
+
+export function resolveTarget(ctx, target) {
+  if (!target || !ctx.settings?.rotation?.includes("status")) return null;
+  const matches = t => t.kind === target.kind && t.entity === target.entity;
+  if (target.quick && !quickTargets(ctx).some(matches)) return null;
+  return visibleStatusTiles(ctx).find(t => matches(t) && ctx.state(t.entity).available) ?? null;
+}
+
+function openMachine(current, tile, trigger, onClose, closeLabel = "close_controls") {
+  const ctx = current();
+  if (ctx.ui !== "dashboard" || !ctx.state(tile.entity).available) return null;
+  const config = tile.item.dishwasher;
+  const dish = config && machineReading(ctx, tile);
+  if (dish && !dish.running && !dish.paused && dishState(config, ctx).readable) {
+    return openDishwasher({ panorama,
+      getHass: () => current().hass, config, lang: statusOf(ctx).lang, t: classicT(ctx), trigger, closeLabel,
+      load: () => loadDish(current(), config), energy: statusOf(ctx).energy, onClose,
+    });
+  }
+  selOf(ctx.config).tile = tile.id;
+  ctx.openSheet?.("status." + tile.kind);
+  return null;
+}
+
 export const STATUS = {
   available,
   title: (ctx) => ctx.t("ng.rail.status"),
@@ -411,7 +550,12 @@ export const STATUS = {
     const tiles = tilesFor(config);
     const dishTile = tiles.find((t) => t.kind === "dish");
     const dishConfig = dishTile?.item.dishwasher ?? null;
-    if (dishConfig) dishState(dishConfig).onRead = () => draw();
+    let claim = null;
+    if (dishConfig) dishState(dishConfig, ctx).onRead = fresh => {
+      draw();
+      if (fresh) claim?.update(fresh);
+      else claim?.unavailable();
+    };
     const powerIds = tiles.filter((t) => t.kind === "power").map((t) => t.entity);
     let minis = {};
 
@@ -423,7 +567,7 @@ export const STATUS = {
       const gridOf = (list, cols) => {
         const c = Math.min(cols, Math.max(1, list.length));
         return `<div class="st-grid" style="grid-template-columns: repeat(${c}, minmax(0, 1fr)); grid-template-rows: repeat(${Math.ceil(list.length / c)}, minmax(0, 1fr))">${
-          list.map((t) => `<div data-slot="${t.id}" style="display: contents"></div>`).join("")}</div>`;
+          list.map((t) => `<div data-slot="${t.id}"></div>`).join("")}</div>`;
       };
       if (groups.size) {
         const n = groups.size;
@@ -443,7 +587,7 @@ export const STATUS = {
     const shown = new Map();
     function draw() {
       const now = nowOf(ctx);
-      const dish = dishConfig ? dishOf(ctx, dishConfig, dishState(dishConfig).read, now) : null;
+      const dish = dishConfig ? dishOf(ctx, dishConfig, dishState(dishConfig, ctx).read, now) : null;
       for (const t of tiles) {
         const slot = root.querySelector(`[data-slot="${t.id}"]`);
         if (!slot) continue;
@@ -474,7 +618,11 @@ export const STATUS = {
       if (!b) return;
       const tile = tiles.find((t) => t.id === b.dataset.tile);
       const sheet = { power: "status.power", dish: "status.dish", printer: "status.printer" }[tile?.kind];
-      if (!sheet) return;
+      if (!sheet || claim) return;
+      if (tile.kind === "dish") {
+        claim = openMachine(() => ctx, tile, b, () => { claim = null; }, "close");
+        return;
+      }
       selOf(config).tile = tile.id;
       ctx.openSheet?.(sheet);
     });
@@ -487,18 +635,28 @@ export const STATUS = {
     const timer = setInterval(() => { draw(); fetchMinis(); }, 60000);
 
     return {
+      openTarget(target, latest) {
+        ctx = latest;
+        const current = resolveTarget(ctx, target);
+        const tile = current && tiles.find(t => t.kind === current.kind && t.entity === current.entity);
+        if (!tile || claim) return;
+        const trigger = root.querySelector(`[data-tile="${tile.id}"]`);
+        if (trigger) claim = openMachine(() => ctx, tile, trigger, () => { claim = null; });
+      },
       update(c) {
         ctx = c;
+        if (claim && !dishState(dishConfig, ctx).readable) claim.close(false);
         draw();
         fetchMinis();
         if (dishConfig) prefetchDish(ctx, dishConfig);
       },
       destroy() {
+        claim?.close(false);
         clearInterval(timer);
-        if (dishConfig) dishState(dishConfig).onRead = null;
+        if (dishConfig) releaseDuty(dishState(dishConfig, ctx), "onRead");
         host.replaceChildren();
       },
-      entities: entitiesOf(ctx),
+      get entities() { return entitiesOf(ctx); },
     };
   },
 };
@@ -685,7 +843,7 @@ registerSheet("status.power", {
   },
 });
 
-// The dishwasher sheet: the cycle on the v13 sheet, and the classic Duty dialog from its buttons.
+// The dishwasher sheet: the cycle on the v13 sheet, and the NG Duty dialog from its buttons.
 registerSheet("status.dish", {
   title: (ctx) => ctx.t("card.dishwasher.title"),
   sub: (ctx) => {
@@ -702,7 +860,8 @@ registerSheet("status.dish", {
     function draw() {
       if (!config) { box.replaceChildren(); return; }
       const now = nowOf(ctx);
-      const d = dishOf(ctx, config, dishState(config).read, now);
+      const duty = dishState(config, ctx);
+      const d = dishOf(ctx, config, duty.read, now);
       const reading = (id) => { const s = raw(ctx, id); if (!s || ["unknown", "unavailable"].includes(s.state)) return null; const u = s.attributes?.unit_of_measurement; return u ? `${s.state} ${u}` : s.state; };
       const big = d.running && d.remaining != null
         ? `${esc(value(Math.ceil(d.remaining), 0))}<small>${esc([ctx.t("ng.status.min_left"), d.ready ? ctx.t("ng.status.ready_at", { time: clock(ctx, d.ready, now) }) : ""].filter(Boolean).join(", "))}</small>`
@@ -717,7 +876,7 @@ registerSheet("status.dish", {
       box.innerHTML = `<div class="big">${big}</div>${d.progress != null ? `<div class="bar"><i style="width: ${d.progress}%"></i></div>` : ""}
         ${cells.length ? `<div class="cells">${cells.slice(0, 4).map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div>` : ""}
         ${d.rinse ? `<div class="note warn">${esc(ctx.t("ng.status.rinse_low"))}</div>` : ""}
-        <div class="acts"><button class="btn${d.needs ? " main" : ""}" data-duty>${esc(ctx.t(d.current ? "card.dishwasher.who" : d.older ? "card.dishwasher.needs_history" : "card.dishwasher.details"))}</button></div>`;
+        ${duty.readable ? `<div class="acts"><button class="btn${d.needs ? " main" : ""}" data-duty>${esc(ctx.t(d.current ? "card.dishwasher.who" : "card.dishwasher.details"))}</button></div>` : ""}`;
       // The cost of this run's energy at the price now, when the home has a price.
       const energyConfig = statusOf(ctx).energy ?? ctx.config?.energy;
       if (energy && energyConfig && costFor !== energy && typeof ctx.hass?.callWS === "function") {
@@ -729,18 +888,27 @@ registerSheet("status.dish", {
 
     box.addEventListener("click", (e) => {
       const b = e.target.closest?.("[data-duty]");
-      if (!b || !config || dialog) return;
-      dialog = openDishwasher({
+      if (!b || !config || dialog || !dishState(config, ctx).readable) return;
+      dialog = openDishwasher({ panorama,
         getHass: () => hassRef.hass, config, lang: statusOf(ctx).lang, t: classicT(ctx), trigger: b,
-        initial: dishState(config).read, load: () => loadDish({ hass: hassRef.hass }, config), energy: statusOf(ctx).energy,
+        load: () => loadDish({ hass: hassRef.hass }, config), energy: statusOf(ctx).energy,
         onClose: () => { dialog = null; },
       });
     });
-    if (config) dishState(config).onSheet = () => draw();
+    if (config) dishState(config, ctx).onSheet = (fresh) => {
+      if (fresh) dialog?.update(fresh);
+      else dialog?.unavailable();
+      draw();
+    };
     draw();
     return {
-      update(c) { ctx = c; hassRef.hass = c.hass; draw(); },
-      destroy() { dialog?.close(false); dialog = null; if (config) dishState(config).onSheet = null; host.replaceChildren(); },
+      update(c) {
+        ctx = c;
+        hassRef.hass = c.hass;
+        if (dialog && !dishState(config, ctx).readable) dialog.close(false);
+        draw();
+      },
+      destroy() { dialog?.close(false); dialog = null; if (config) releaseDuty(dishState(config, ctx), "onSheet"); host.replaceChildren(); },
       entities: config ? [config.entity, config.claimable, config.cycles, config.remaining, config.duration, config.phase, config.program, config.energy, config.water, config.power, config.rinse_aid].filter(Boolean) : [],
     };
   },
@@ -783,9 +951,53 @@ registerSheet("status.printer", {
     return {
       update(c) { ctx = c; hassRef.hass = c.hass; draw(); },
       destroy() { dialog?.close(false); dialog = null; host.replaceChildren(); },
-      entities: [tile?.entity, p.remaining, p.progress, p.task, p.stage, p.layer, p.layers].filter(Boolean),
+      get entities() {
+        return tile ? [tile.entity, p.remaining, p.progress, p.task, ...Object.values(printerSources(ctx.hass, tile.item))].filter(Boolean) : [];
+      },
     };
   },
 });
 
 registerPage("status", STATUS);
+
+// Controls uses the same selected tile, readings and duty timeline as Status.
+// Keep a stable button while the machine advances or the modal holds focus.
+export function mountMachine(host, ctx, tile) {
+  const button = document.createElement("button");
+  button.dataset.machine = tile.kind;
+  host.append(button);
+  const config = tile.item.dishwasher;
+  const state = config && dishState(config, ctx);
+  let dialog = null;
+
+  function draw() {
+    const d = config && dishOf(ctx, config, dishState(config, ctx).read);
+    const face = faceOf(ctx, tile, { dish: d });
+    const printer = !config && printerStatus(ctx.hass, tile.item);
+    const details = printer?.layer
+      ? [ctx.t("card.printer.layer", { current: printer.layer[0], total: printer.layer[1] }), printer.remaining]
+      : [d?.running && d.remaining != null && d.phase, face.sl];
+    button.disabled = !ctx.state(tile.entity).available;
+    button.innerHTML = `<span>${TILE_ICON[tile.kind]()} ${esc(tileName(ctx, tile))}${CHEV}</span>
+      <strong>${esc(face.sv)} ${esc(face.unit ?? "")}</strong>
+      <small>${esc(details.filter(Boolean).join(" · "))}</small>
+      ${face.progress == null ? "" : `<progress value="${face.progress}" max="100"></progress>`}`;
+  }
+  button.onclick = () => {
+    if (button.disabled || dialog || ctx.ui !== "dashboard") return;
+    dialog = openMachine(() => ctx, tile, button, () => { dialog = null; });
+  };
+  if (state) state.onRead = (fresh) => { draw(); if (fresh) dialog?.update(fresh); else dialog?.unavailable(); };
+  const update = (c) => {
+    ctx = c;
+    if (dialog && !dishState(config, ctx).readable) dialog.close(false);
+    if (config) prefetchDish(ctx, config);
+    draw();
+  };
+  update(ctx);
+  return { update, destroy() {
+    dialog?.close(false);
+    if (state) releaseDuty(state, "onRead");
+    button.remove();
+  } };
+}

@@ -4,7 +4,10 @@
 
 export const NOW = new Date(2026, 11, 6, 21, 13);
 
-const st = (state, attributes = {}) => ({ state: String(state), attributes, last_changed: "2026-12-06T20:00:00Z", last_updated: "2026-12-06T20:00:00Z" });
+const iso = (minutes) => new Date(NOW.getTime() + minutes * 60e3).toISOString();
+// Keep the readings fresh relative to the harness's local clock in every time zone.
+const reported = iso(-13);
+const st = (state, attributes = {}) => ({ state: String(state), attributes, last_changed: reported, last_updated: reported });
 const local = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:00`;
 
 const TEMPERATURE = ["21.7", "21.2", "20.9", "21.4", "19.8", "20.3", "19.5"];
@@ -28,7 +31,6 @@ function calendarEvents(none) {
 // The notices hub's list (SPEC-077), in its order (attention, severity, since): an active CO₂ notice,
 // a stale wind notice, a snoozed plant (hidden until), a dismissed door (hidden, no until) and a quiet
 // (silent) dishwasher. Texts come from fixture-notices.<lang>.json, which make_fixture.py writes.
-const iso = (minutes) => new Date(NOW.getTime() + minutes * 60e3).toISOString();
 const hubOf = (o = {}) => ({ attention: "glance", hidden: false, hidden_until: null, acknowledged: false, stale: false, ...o });
 const noticeOf = (id, severity, since, open, vars, hub, more = {}) => {
   const kind = id.split("/")[0];
@@ -56,7 +58,7 @@ export const NOTICES_INDEX = 7;
 //   centre: three active notices from three components (CO₂ in the living room; the wind, stale; a
 //           plant whose long name makes a long title), one quiet (the dishwasher's rinse aid) and one
 //           hidden (the terrace door, dismissed: hidden until it ends);
-//   one:    the CO₂ notice alone (the pill names it);
+//   one:    the CO₂ notice alone (the outline has its accessible name);
 //   bell:   the terrace door alone, hidden (no pill: the Dashboard's bell).
 export const SCENE_PLACES = {
   en: { room: "Living room", plant: "Monstera deliciosa by the south window of the living room", door: "Terrace door" },
@@ -105,6 +107,7 @@ export function entityIds(config) {
 function helperValues(o) {
   return {
     ui: o.ui, page: o.page, placement: o.placement, back: "60", approach: "home", rotate: o.rotate === "on" ? "on" : "off",
+    photo_mode: o.ambientC && o.ambientC !== "separate" ? "interleaved" : "separate", event_preview: o.ambientC ? "show" : "follow_rotation",
     rotation: o.list || o.rotation || "overview,climate,air,photos", hidden: "", theme: o.theme, font: o.font || "geist", look: o.look || "sharp", frontend: "ramka-ng",
   };
 }
@@ -153,6 +156,22 @@ export function statesFor(config, o) {
     } else states[id] = st("on");
   }
   if (o.notices === "hub" && o.hub === "centre") Object.assign(states, sceneWeather(o.lang));
+  if (o.ambientC) {
+    states[config.photos.albums] = st(1,{chosen:[o.ambientC === "empty" ? "Missing" : "Sea"]});
+    states[config.photos.seconds] = st(10);
+    states["sensor.dish_cycles"] = st(2);
+    states["sensor.dish"] = st("program_ended");
+    states["binary_sensor.duty"] = st("on");
+    const printer = config.status.items.find(t => t.printer);
+    states[printer.entity] = st("running");
+    states[printer.printer.remaining] = st(67,{unit_of_measurement:"min"});
+    states[printer.printer.progress] = st(42,{unit_of_measurement:"%"});
+    config.status.items.filter(t=>t.history).forEach((t,i) => {
+      states[t.entity] = st([83,127][i] ?? 8,{unit_of_measurement:"W"});
+    });
+    states["timer.kitchen"] = st("paused",{remaining:"0:04:12"});
+    states["calendar.family"] = st("on",{message:o.lang === "pl" ? "Kolacja z przyjaciółmi" : "Dinner with friends", start_time:iso(30),end_time:iso(90)});
+  }
   return states;
 }
 

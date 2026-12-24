@@ -266,3 +266,12 @@ the release of the one before.
   remote, then requires the release commit to be contained in it. A merge during the checks no
   longer voids a release; a commit outside the remote `main` is refused as before.
 
+
+## Amendment 6 (2026-12-15) — evidence for scoped checks
+
+The required framework and website jobs now select checks by change. Both must still succeed.
+To reuse CI for a tag, the same commit must also carry a successful GitHub Actions check named
+`full-catalog-<git-tree-id>` for the release tree. Only a full framework run produces this result.
+The identical-tree rule for a merged PR from amendment 5 still applies. A skipped check, another
+tree or a partial run alone leaves Release on its existing full local verification path, including
+when a documentation merge triggers a pending release. See [check selection](../../docs/CHECKS.md).

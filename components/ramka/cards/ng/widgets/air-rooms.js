@@ -7,13 +7,15 @@
 //   opts: { src, room: () => id, onSelect(id), rows: () => hourly rows (history.js) or null,
 //           note: () => string, now?: () => Date }
 import { attach, esc, header, value, numberOf } from "./base.js";
-import { limitsFor, levelOf, highSince, entitiesOf } from "./air-data.js";
+import { limitsFor, levelOf, shown, highSince, entitiesOf } from "./air-data.js";
+import { contact, ventilation } from "./ventilation.js";
 import { HOUR } from "./history.js";
 
 const CSS = `
 .ct { flex-wrap: wrap; row-gap: 2px; }
 .ct span[data-note] { white-space: normal; }
-.rows { margin-top: 8px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.rows { margin-top: 8px; display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+.aroom[hidden] { display: none; }
 .aroom { display: flex; align-items: center; gap: 12px; padding: 13px 0; border: 0; border-top: 1px solid var(--line); background: none;
   color: var(--text); font: inherit; font-size: var(--t-body); text-align: left; cursor: pointer; width: 100%; -webkit-tap-highlight-color: transparent; }
 .aroom .nm { min-width: 0; }
@@ -22,6 +24,9 @@ const CSS = `
 .aroom .sc { margin-left: auto; font-size: var(--v-xs); font-weight: 300; font-variant-numeric: tabular-nums; flex: none; }
 .aroom[aria-pressed="true"] .nm { font-weight: 600; }
 .aroom.high .sc, .aroom.high .sub { color: var(--alert); }
+.vent { margin-top: auto; border-top: 1px solid var(--line); padding: 12px 0; font-size: var(--t-ctl); line-height: 1.45; color: var(--muted); }
+.vent strong { display: block; font-weight: 600; color: var(--text); }
+.vent:not([hidden]) + .note { margin-top: 0; }
 .note { margin: 0; margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line); font-size: var(--t-ctl); line-height: 1.45; color: var(--muted); }
 .note:empty { display: none; }
 `;
@@ -35,9 +40,10 @@ export function forHours(ctx, hours) {
 }
 
 // Whole hours a room's CO₂ has been above the high limit (0 below an hour or without history).
-export function hoursHigh(rows, entity, high, nowMs) {
-  const since = highSince(rows?.[entity], high);
-  return since == null ? 0 : Math.floor((nowMs - since) / HOUR);
+export function hoursHigh(rows, entity, high, nowMs, fromMs) {
+  if (fromMs == null) return 0;
+  const since = highSince(rows?.[entity]?.filter(r => r.t >= fromMs), high);
+  return since == null || nowMs - rows[entity].at(-1).t >= 2 * HOUR ? 0 : Math.floor((nowMs - since) / HOUR);
 }
 
 export function roomWord(ctx, level, hours) {
@@ -49,37 +55,60 @@ export function mount(host, ctx, opts = {}) {
   const body = attach(host, CSS);
   const src = opts.src;
   const now = () => opts.now?.() ?? new Date();
-  body.innerHTML = `${header(ctx.t("ng.air.rooms"), ctx.t("ng.air.rooms_sub"), false)}
-    <div class="rows">${src.rooms.map((r) => `<button class="aroom" type="button" data-room="${esc(r.id)}" aria-pressed="false">`
-      + `<span class="nm">${esc(r.name)}<span class="sub"></span></span><span class="sc"></span></button>`).join("")}</div><p class="note"></p>`;
+  const stations = src.stations.filter(s => s.channels.some(c => c.kind !== "score"));
+  const stationMode = stations.some(s => s.channels.some(c => c.named) || !s.channels.some(c => c.kind === "co2"));
+  const caption = (s, channel) => {
+    if (!s.room) return channel.label + " · " + ctx.t("ng.air.unplaced");
+    return channel.roomName && channel.roomName !== channel.label ? channel.roomName + " · " + channel.label : channel.label;
+  };
+  body.innerHTML = `${header(ctx.t("ng.air.rooms"), ctx.t(stationMode ? "ng.air.stations" : "ng.air.rooms_sub"), false)}
+    <div class="rows">${stations.map(s => `<button class="aroom" type="button" data-room="${esc(s.room ?? "")}" data-station="${esc(s.explicit ?? "")}" aria-pressed="false">`
+      + `<span class="nm"><span class="caption"></span><span class="sub"></span></span><span class="sc"></span></button>`).join("")}</div><div class="vent" hidden></div><p class="note" data-air-note></p>`;
+  const detail = body.querySelector(".vent");
+  const vent = ventilation(detail);
   const rowsEl = [...body.querySelectorAll(".aroom")];
   body.querySelector(".rows").addEventListener("click", (e) => {
     const b = e.composedPath().find((n) => n?.dataset?.room != null);
-    if (b) opts.onSelect?.(b.dataset.room);
+    const target = stations[rowsEl.indexOf(b)];
+    if (target && !b.hidden) opts.onSelect?.(target.room, target.key);
   });
 
   function update(c) {
     ctx = c;
     const limits = limitsFor(ctx, src, "co2");
     const rows = opts.rows?.() ?? null;
-    const room = opts.room?.();
+    const selection = opts.selection?.();
     // The rows were built once in Home's order; only their contents change.
-    src.rooms.forEach((r, i) => {
+    let selected = null;
+    stations.forEach((r, i) => {
       const el = rowsEl[i];
-      const v = numberOf(ctx.state(r.co2));
+      const visible = r.channels.filter(c => c.kind !== "score" && shown(ctx, c));
+      el.hidden = !visible.length;
+      el.querySelector(".caption").textContent = visible.length ? caption(r, visible[0]) : "";
+      const channel = visible.find(c => c.kind === "co2");
+      const co2 = channel?.entity;
+      const v = co2 ? numberOf(ctx.state(co2)) : null;
       const level = levelOf(v, limits);
       el.classList.toggle("high", level === "high");
-      el.setAttribute("aria-pressed", String(r.id === room));
-      el.querySelector(".sub").textContent = roomWord(ctx, level, level === "high" ? hoursHigh(rows, r.co2, limits.high, now().getTime()) : 0);
-      el.querySelector(".sc").textContent = value(v, 0);
+      el.setAttribute("aria-pressed", String(r.key === selection?.station && r.binding === selection.binding));
+      el.querySelector(".sub").textContent = roomWord(ctx, level, level === "high" ? hoursHigh(rows, co2, limits.high, now().getTime(), channel.room && !channel.misplaced ? channel.fromMs : null) : 0);
+      const item = contact(ctx, src.events, channel);
+      if (item?.state === "gap" && level === "high") el.querySelector(".sub").textContent = ctx.t("ng.air.high");
+      if (item?.state === "open") el.querySelector(".sub").textContent = ctx.t("ng.air.vent_now");
+      if (el.getAttribute("aria-pressed") === "true") selected = item;
+      el.querySelector(".sc").textContent = co2 ? value(v, 0) : "";
     });
+    const target = selected && opts.detailHost?.();
+    if (target && detail.parentNode !== target) target.append(detail);
+    if (!target && detail.parentNode !== body) body.insertBefore(detail, body.querySelector(".note"));
+    vent.update(ctx, selected, opts.data?.());
     body.querySelector(".note").textContent = opts.note?.() ?? "";
   }
 
   update(ctx);
   return {
     update,
-    destroy() { body.remove(); },
-    entities: entitiesOf(src),
+    destroy() { vent.destroy(); detail.remove(); body.remove(); },
+    entities: [...new Set([...entitiesOf(src), ...(ctx.config?.rooms ?? []).flatMap(r => [r.temperature, r.humidity]).filter(Boolean)])],
   };
 }

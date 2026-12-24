@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 def checks(tmp_path):
     tools = tmp_path / 'tools'
     tools.mkdir()
+    shutil.copyfile(ROOT / 'tools/ci_scope.py', tools / 'ci_scope.py')
     shutil.copyfile(ROOT / 'tools/check-all.sh', tools / 'check-all.sh')
     (tools / 'catalog_check.py').touch()
     (tools / 'dev_home').mkdir()
@@ -24,7 +25,7 @@ def checks(tmp_path):
     commands = tmp_path / 'bin'
     commands.mkdir()
     trace = tmp_path / 'calls'
-    for name in ('uv', 'npm'):
+    for name in ('uv', 'npm', 'node'):
         script = commands / name
         script.write_text('#!/bin/sh\necho "$*" >> "$CHECK_TRACE"\n'
                           'case "$*" in *"$CHECK_FAIL"*) [ -z "$CHECK_FAIL" ] || exit 1;; esac\nexit 0\n')
@@ -38,7 +39,7 @@ def checks(tmp_path):
         script = tools / name
         script.write_text(f'#!/bin/sh\necho "{name} $*" >> "$CHECK_TRACE"\n')
         script.chmod(0o755)
-    env = {**os.environ, 'PATH': f'{commands}:{os.environ["PATH"]}', 'CHECK_TRACE': str(trace), 'CHECK_FAIL': '', 'CHECK_IMAGE': ''}
+    env = {**os.environ, 'GITHUB_ACTIONS': '', 'CHECK_FAIL_FAST': '', 'PATH': f'{commands}:{os.environ["PATH"]}', 'CHECK_TRACE': str(trace), 'CHECK_FAIL': '', 'CHECK_IMAGE': ''}
     def run(*args, fail='', **extra):
         result = subprocess.run(['bash', 'tools/check-all.sh', *args], cwd=tmp_path,
                                 env={**env, 'CHECK_FAIL': fail, **extra}, capture_output=True, text=True)
@@ -147,3 +148,89 @@ def test_the_image_is_pulled_before_home_staging_starts(checks):
     assert pull < calls.index('home-staging-check.py')
     _, calls = checks(CHECK_IMAGE='present')
     assert calls.count('docker pull') == 1  # the first run's only
+
+
+@pytest.mark.parametrize("component", ["plants", "lights", "ramka"])
+def test_scoped_runtime_preserves_dependencies_and_reports_partial(checks, component, tmp_path):
+    for name in ("plants", "lights", "ramka"):
+        root = tmp_path / "components" / name
+        (root / "templates").mkdir(parents=True)
+        (root / "component.yaml").write_text(f"id: {name}\n")
+    r, calls = checks(CHECK_COMPONENT=component)
+    assert r.returncode == 0
+    assert "partial checks passed" in r.stdout and "all checks passed" not in r.stdout
+    assert "home-staging-check.py" in calls and "recorder-check.sh" in calls
+    assert "ha-check.sh radio" not in calls and "esphome-check.sh radio" not in calls
+    assert f"started ha-check {component}\n" in r.stdout
+    assert "ha-check.sh ramka" in calls
+    assert ("notices-hub-check.py" in calls) == (component in ("plants", "ramka"))
+    assert ("lights-presence-check.py" in calls) == (component == "lights")
+    assert ("ha-check.sh plants" in calls) == (component in ("plants", "ramka"))
+    assert ("check-ramka-startup.sh" in calls) == (component == "ramka")
+    assert "elapsed" in r.stdout
+
+
+def test_ci_failed_prerequisite_prevents_new_runtime_checks(checks):
+    r, calls = checks(CHECK_FAIL_FAST="1", fail="pytest")
+    assert r.returncode == 1 and "FAIL pytest" in r.stdout
+    assert "home-staging-check.py" not in calls and "npm" not in calls
+    assert "checks passed" not in r.stdout
+
+
+def test_actions_full_catalog_cannot_pass_without_browser_checks(checks):
+    r, _ = checks(GITHUB_ACTIONS="true")
+    assert r.returncode == 1
+    assert "Chrome" in r.stdout and "all checks passed" not in r.stdout
+
+
+def test_browser_joins_bounded_pool_and_failure_blocks_proof(checks, tmp_path):
+    (tmp_path / "tools/ramka_ng_browser_check.mjs").touch()
+    node = tmp_path / "bin/node"
+    node.write_text("#!/bin/sh\nexit 1\n")
+    node.chmod(0o755)
+    r, _ = checks(CHROME_BIN="chrome", CHECK_JOBS="2")
+    assert "started ramka ng browser check" in r.stdout
+    assert r.returncode == 1 and "failed: ramka ng browser check" in r.stdout
+    assert "all checks passed" not in r.stdout
+
+
+@pytest.mark.parametrize("jobs", ["0", "-1", "many", "9" * 25])
+def test_invalid_concurrency_is_rejected_before_checks(checks, jobs):
+    result, calls = checks("--local", CHECK_JOBS=jobs)
+    assert result.returncode == 2 and "CHECK_JOBS" in result.stderr
+    assert not calls
+
+
+def test_ci_catalog_part_never_certifies_a_standalone_pass(checks):
+    assert checks("--ci-catalog")[0].returncode != 0
+    result, calls = checks("--ci-catalog", GITHUB_ACTIONS="true", GITHUB_JOB="catalog", CHROME_BIN="chrome")
+    assert result.returncode == 0 and "ha-check.sh radio" in calls
+    assert "started ramka ng browser check" not in result.stdout
+    assert "partial checks passed" in result.stdout and "all checks passed" not in result.stdout
+
+
+def test_ng_keeps_config_startup_and_staging_without_unrelated_runtimes(checks):
+    result, calls = checks(CHECK_COMPONENT="ramka-ng", CHROME_BIN="chrome")
+    assert result.returncode == 0
+    assert "partial checks passed" in result.stdout and "all checks passed" not in result.stdout
+    for required in ("test_ramka", "test_assistant", "test_render", "test_docs", "test_catalog",
+                     "ramka_ng_browser_check.test.mjs", "ha-check.sh ramka", "home-staging-check.py",
+                     "check-ramka-startup.sh", "--only"):
+        assert required in calls
+    for unrelated in ("notices-hub-check", "recorder-check", "lights-presence", "esphome-check", "ble-reception", "ha-check.sh plants"):
+        assert unrelated not in calls
+
+
+def test_ng_ha_changes_also_exercise_notice_producer(checks):
+    result, calls = checks(CHECK_COMPONENT="ramka-ng-ha")
+    assert result.returncode == 0
+    assert "notices-hub-check.py" in calls and "check-ramka-startup.sh" in calls
+    assert "recorder-check.sh" not in calls and "lights-presence-check.py" not in calls
+
+
+def test_runner_changes_keep_all_views_and_timer_translations(checks, tmp_path):
+    (tmp_path / "tools/ramka_ng_browser_check.mjs").touch()
+    result, calls = checks(CHECK_COMPONENT="ramka-ng-runner", CHROME_BIN="chrome")
+    assert result.returncode == 0
+    assert "ramka_ng_browser_check.mjs --out" in calls and "--only" not in calls
+    assert "tests/test_timers.py" in calls and "notices-hub-check.py" in calls

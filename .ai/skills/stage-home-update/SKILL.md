@@ -11,6 +11,11 @@ CLAUDE.md first. The framework owns tools/components; the home owns inputs, lock
 This skill works in any home installed with `tools/install-home-workflow.py`; it contains no
 household-specific runtime. In the framework, it routes home work to a separate private workspace.
 
+For each HA plan use [Deployment scope](../../../docs/HOME_STAGING.md#deployment-scope) and
+[Acceptance and recovery](../../../docs/HOME_STAGING.md#acceptance-and-recovery).
+Record class and reasons, delivery method, recovery point and actual client/HA pairing.
+Keep APP separate. A development render needs review even in isolated staging.
+
 ## Identify and preserve
 
 Identify the home from the conversation and its Git origin, not an app label. Use an owned linked

@@ -12,8 +12,8 @@ Boundaries). Read the home repository's own `AGENTS.md` first: it says where its
 staging live. Commands run from the home's root: `uv run --project <catalog> domosenso <command>`,
 written `domosenso <command>`; read the last line, `ok` or `FAIL <reason>`.
 
-1. **Catalog green.** `tools/check-all.sh` passes here (skill `check`), the change committed on its
-   branch.
+1. **Prepare the catalog.** Follow skill `check` for the local commit and reviewed branch.
+   Stage the committed revision. Preserve any additional checks required by the home.
 2. **Render the working tree into the home:**
 
    ```bash
@@ -27,8 +27,14 @@ written `domosenso <command>`; read the last line, `ok` or `FAIL <reason>`.
    home that has the component already, write it by hand from the component and say so.
 3. **Read the upgrade notes** you wrote (`components/<id>/UPGRADE.md`, `docs/UPGRADE_NOTES.md`): an
    entity or option value the home's own files still use is changed there too.
-4. **Staging.** `domosenso deploy staging --plan`, then `--apply` (it runs `check_config` and counts
-   the error lines an exit code would hide, then restarts). Restart rather than reload when
+   Before delivery follow [Deployment scope](../../../docs/HOME_STAGING.md#deployment-scope) and
+   [Acceptance and recovery](../../../docs/HOME_STAGING.md#acceptance-and-recovery).
+   Read the JSON plan per target. Report scope, reasons, transport and recovery point.
+   Review development renders and assess any Android app delivery separately.
+
+4. **Staging.** `domosenso deploy staging --plan --json`, then `--apply` (it runs `check_config` and counts
+   the error lines an exit code would hide). A selected orphan outside `www/` and `dashboards/`
+   also triggers a restart even if the plan reports `restart: no`. Restart rather than reload when
    `input_select` options changed. Compare screenshots page by page with the version before, as the
    home's `AGENTS.md` describes; report what differs and whether it was intended.
    A change to what a screen shows is checked in every state it affects and every layer on the

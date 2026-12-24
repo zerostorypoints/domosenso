@@ -89,10 +89,22 @@ ${skyCss(':host([data-sky="&"])')}
 :host([data-far]) .sk-v + .sk-c { margin-top: auto; padding-top: 18px; }
 :host([data-far]) .sk-t { font-size: var(--t-note-far); margin-top: 8px; line-height: 1.2; }
 :host([data-far]) .sk-hd, :host([data-far]) .sk-v, :host([data-far]) .sk-c, :host([data-far]) .sk-t { flex: none; }
-/* A short card (a WebView under its bars): tomorrow goes first, the value keeps its room. */
-@container sky (max-height: 160px) {
+/* The compact overview still needs tomorrow. Keep the icon in the header flow,
+   reserve two lines for the condition and give the remaining height to the value. */
+@container sky (max-width: 310px) or (max-height: 230px) {
+  :host([data-far]) .sk-hd { font-size: clamp(16px, 9cqw, 22px); line-height: 1.15; gap: 4px; }
+  :host([data-far]) .sk-hd [data-icon] { position: static; }
+  :host([data-far]) .sk-hd svg.i { width: min(17cqw, 32px); }
+  :host([data-far]) .sk-v { margin-top: 3px; font-size: min(var(--v-sky-far), 24cqw, 30cqh); }
+  :host([data-far]) .sk-v + .sk-c { padding-top: 3px; white-space: normal; line-height: 1.12;
+    font-size: clamp(15px, min(9cqw, 11cqh), var(--t-label-far)); }
+  :host([data-far]) .sk-t { margin-top: 4px; font-size: min(var(--t-note-far), 10cqh, 9cqw); }
+  :host([data-far]) .sk-t svg.i { width: 1.15em; height: 1.15em; }
+}
+@container sky (max-height: 140px) {
+  :host([data-far]) .sk-hd svg.i { width: 22px; }
+  :host([data-far]) .sk-v { font-size: min(21cqw, 26cqh); }
   :host([data-far]) .sk-t { display: none; }
-  :host([data-far]) .sk-v { font-size: min(var(--v-sky-far), calc(100cqw / 2.4), calc(100cqh - 1.2 * var(--t-title-far) - 1.3 * var(--t-label-far) - 20px)); }
 }
 `;
 

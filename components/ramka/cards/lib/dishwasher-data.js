@@ -26,8 +26,15 @@ export async function readDishwasherCycles(hass, entry) {
     return_response: true,
   });
   if (!Array.isArray(response?.timeline)) throw new Error("Dishwasher Duty returned no timeline");
-  return response.timeline
-    .filter((cycle) => cycle?.cycle_id && Number.isFinite(Date.parse(cycle.finished_timestamp)))
+  const actions = Array.isArray(response.cycle_actions) ? response.cycle_actions : [];
+  const rows = response.timeline;
+  if ((response.total_cycles != null && response.total_cycles !== rows.length) ||
+      rows.some((row) => !row?.cycle_id || !Number.isFinite(Date.parse(row.finished_timestamp)) ||
+        (row.status === "claimed" && (!Number.isFinite(Date.parse(row.claimed_at)) || !row.claimers?.length)))) {
+    throw new Error("Dishwasher Duty returned an incomplete timeline");
+  }
+  return rows
+    .map((cycle) => actions.length ? { ...cycle, cycle_actions: actions } : cycle)
     .sort(newestFirst);
 }
 
@@ -55,13 +62,19 @@ export function dishwasherMonthlyRace(people, cycles, now, timeZone, month) {
   for (const cycle of cycles) {
     const recorded = Date.parse(cycle.claimed_at);
     if (!Number.isFinite(recorded) || recorded > now) continue;
-    const recordedMonth = date.format(recorded).slice(0, 7);
+    const day = cycle.unloaded_on ?? date.format(recorded);
+    const recordedMonth = day.slice(0, 7);
     if (recordedMonth > selected) continue;
     for (const id of new Set(cycle.claimers)) {
       const score = scores.get(id);
       if (!score) continue;
       if (recordedMonth === selected) score.count += 1;
-      if (score.last === null || recorded > score.last) score.last = recorded;
+      if (score.last === null || day > (score.lastDay ?? date.format(score.last)) ||
+          (day === (score.lastDay ?? date.format(score.last)) && recorded > score.last)) {
+        score.last = recorded;
+        if (cycle.unloaded_on) score.lastDay = day;
+        else delete score.lastDay;
+      }
     }
   }
   const standings = [...scores.values()].sort((a, b) => b.count - a.count);
@@ -72,6 +85,18 @@ export function dishwasherMonthlyRace(people, cycles, now, timeZone, month) {
     }
   });
   return standings;
+}
+
+// Count participations, not fractional credits. A pending share has no recorded month yet.
+export function dishwasherSummary(hass, cycles, now) {
+  const latest = cycles?.[0];
+  if (latest?.status !== "claimed" || !latest.claimed_at) return "";
+  const people = (latest.claimers ?? []).map((id) => ({
+    id, name: hass.states[id]?.attributes?.friendly_name ?? id.split(".").pop(),
+  }));
+  const counts = new Map(dishwasherMonthlyRace(people, cycles, now, hass.config?.time_zone)
+    .map(({ id, count }) => [id, count]));
+  return people.map(({ id, name }) => `${name} · ${counts.get(id)}`).join(", ");
 }
 
 export function dishwasherDayFormatter(timeZone) {
@@ -90,7 +115,7 @@ export function dishwasherCalendar(cycles, month, timeZone) {
     const recorded = Date.parse(cycle.claimed_at);
     const time = Number.isFinite(recorded) ? recorded : Date.parse(cycle.finished_timestamp);
     if (!Number.isFinite(time)) continue;
-    const key = date.format(time);
+    const key = Number.isFinite(recorded) && cycle.unloaded_on || date.format(time);
     const cycleMonth = key.slice(0, 7);
     if (cycleMonth < firstMonth) firstMonth = cycleMonth;
     if (cycleMonth !== month) continue;
@@ -118,6 +143,9 @@ export function dishwasherCycleAction(hass, config, cycle) {
     const openSince = Date.parse(openTimestamp);
     if (!Number.isFinite(openSince) || finished > openSince) return null;
     if (finished === openSince) {
+      const liveId = claimable.attributes?.cycle_id;
+      const expectedId = cycle.cycle_id ?? cycle.expectedId;
+      if (liveId && expectedId && liveId !== expectedId) return null;
       return cycle.finished_timestamp === openTimestamp && services?.claim && !claimable.attributes?.current_claimers?.length &&
         !isRunning(hass?.states?.[config.entity]?.state, config) ? "claim" : null;
     }
@@ -130,13 +158,28 @@ export function dishwasherCycleAction(hass, config, cycle) {
   return services?.claim_past_cycle && cycle.cycle_id ? "claim_past_cycle" : null;
 }
 
+// An exact selection stays pinned after the window moves. A live placeholder may
+// acquire an ID only from one unambiguous row for that same window.
+export function resolveDishwasherCycle(hass, config, cycles, target) {
+  const gate = hass?.states?.[config.claimable]?.attributes;
+  const stamp = target?.finished_timestamp;
+  const id = target?.cycle_id || target?.expectedId || (gate?.claim_open_since === stamp && gate?.cycle_id);
+  const rows = cycles.filter((row) => row.finished_timestamp === stamp);
+  if (!rows.length) {
+    if (target?.cycle_id) return null;
+    return id ? { ...target, expectedId: id } : target;
+  }
+  const matching = id ? rows.filter((row) => row.cycle_id === id) : rows;
+  return matching.length === 1 ? matching[0] : null;
+}
+
 export function pendingDishwasherCycles(hass, config, statistics) {
   const timeline = Array.isArray(statistics) ? statistics : statistics?.timeline;
   const cycles = Array.isArray(timeline) ? timeline : [];
   const finished = hass?.states?.[config.claimable]?.attributes?.claim_open_since;
   // The live entity can publish the new window before a statistics refresh reaches the card.
-  const live = cycles.find((cycle) => cycle.finished_timestamp === finished) ??
-    { finished_timestamp: finished, status: "unclaimed", claimers: [] };
+  const live = resolveDishwasherCycle(hass, config, cycles,
+    { finished_timestamp: finished, status: "unclaimed", claimers: [] });
   return {
     current: dishwasherCycleAction(hass, config, live) === "claim" ? live : null,
     older: cycles.filter((cycle) => dishwasherCycleAction(hass, config, cycle) === "claim_past_cycle").sort(newestFirst),

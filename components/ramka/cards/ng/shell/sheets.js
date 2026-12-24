@@ -7,9 +7,9 @@
 // The app mounts a registered sheet like a widget, so it updates only when its entities change.
 import { esc } from "../widgets/base.js";
 import { icon, mdiIcon } from "./icons.js";
-import { attentionItems, labelOf } from "./pill.js";
+import { attentionEntities, attentionItems, labelOf } from "./pill.js";
 import { centreOf, openButton, CENTRE_CSS } from "./centre.js";
-import { hubMode } from "../core/notices.js";
+import { hasCentre } from "../core/notices.js";
 import { hasPage } from "./pages.js";
 
 const SHEETS = new Map();
@@ -20,8 +20,8 @@ export const clearSheets = () => SHEETS.clear();
 // The attention list: in hub mode the notice centre (shell/centre.js); otherwise each attention
 // item with what leads to it, a page ("Show Air") or its sheet ("Details"), and no responses.
 const ATTN = {
-  title: (ctx) => ctx.t(hubMode(ctx) ? "ng.attention.centre" : "ng.attention.list_title"),
-  sub: (ctx) => (hubMode(ctx) ? "" : ctx.t("ng.attention.list_sub")),
+  title: (ctx) => ctx.t(hasCentre(ctx) ? "ng.attention.centre" : "ng.attention.list_title"),
+  sub: (ctx) => (hasCentre(ctx) ? "" : ctx.t("ng.attention.list_sub")),
   mount(host, ctx) {
     const hasSheet = (id) => SHEETS.has(id);
     const can = { hasSheet, hasPage: (id) => hasPage(id, ctx) };
@@ -36,7 +36,7 @@ const ATTN = {
     const draw = (c) => {
       ctx = c;
       head();
-      if (hubMode(ctx)) { centre.update(ctx); return; }
+      if (hasCentre(ctx)) { centre.update(ctx); return; }
       host.innerHTML = attentionItems(ctx).map((item) =>
         `<div class="wl"><div class="chip">${mdiIcon(item.icon)}</div><b>${esc(labelOf(ctx, item))}</b>${openButton(ctx, item, can)}</div>`).join("");
     };
@@ -46,10 +46,11 @@ const ATTN = {
     card?.addEventListener("scroll", cue, { passive: true });
     const resize = typeof ResizeObserver === "function" && card ? new ResizeObserver(cue) : null;
     resize?.observe(card);
+    resize?.observe(host);
     const drawn = (c) => { draw(c); cue(); };
     drawn(ctx);
     return { update: drawn, destroy() { card?.removeEventListener("scroll", cue); resize?.disconnect(); centre.destroy(); host.replaceChildren(); },
-      entities: [ctx.config?.attention, ctx.config?.notices].filter(Boolean) };
+      entities: attentionEntities(ctx.config) };
   },
 };
 

@@ -223,8 +223,12 @@ def test_ci_rejects_insufficient_evidence(repo, monkeypatch, kind):
         release.verify_ci(repo, sha)
 
 
+def proof(repo, sha):
+    return run("full-catalog-" + git(repo, "rev-parse", "HEAD^{tree}"), sha)
+
+
 def test_ci_accepts_current_required_checks(repo, monkeypatch):
-    sha = ci_fixture(repo, monkeypatch, lambda sha: [run("framework", sha), run("website", sha)])
+    sha = ci_fixture(repo, monkeypatch, lambda sha: [run("framework", sha), run("website", sha), proof(repo, sha)])
     release.verify_ci(repo, sha)
 
 
@@ -234,7 +238,7 @@ def test_given_required_checks_replace_the_protection_lookup(repo, monkeypatch):
     sha = git(repo, "rev-parse", "HEAD")
     def api(root, endpoint, paginate=False):
         assert "protection" not in endpoint
-        return [{"check_runs": [run("framework", sha), run("website", sha, app=999)]}]
+        return [{"check_runs": [run("framework", sha), run("website", sha, app=999), proof(repo, sha)]}]
     monkeypatch.setattr(release, "github_json", api, raising=False)
     release.verify_ci(repo, sha, release.parse_required_checks(["framework=15368"]))
     with pytest.raises(release.ReleaseError, match="CI website"):
@@ -288,7 +292,7 @@ def pr_fixture(repo, monkeypatch, *, same_tree=True, merge_sha=None, pr_runs=Tru
         if endpoint.endswith(f"git/commits/{pr_head}"):
             return {"tree": {"sha": tree if same_tree else "b" * 40}}
         if f"commits/{pr_head}/check-runs" in endpoint:
-            return [{"check_runs": [run("framework", pr_head), run("website", pr_head)] if pr_runs else []}]
+            return [{"check_runs": [run("framework", pr_head), run("website", pr_head), proof(repo, pr_head)] if pr_runs else []}]
         if f"commits/{head}/check-runs" in endpoint:
             return [{"check_runs": []}]
         raise AssertionError(endpoint)
@@ -307,3 +311,24 @@ def test_ci_refuses_borrowed_evidence_that_does_not_match(repo, monkeypatch, cas
                       merge_sha="c" * 40 if case == "not this merge" else None, pr_runs=case != "pr not green")
     with pytest.raises(release.ReleaseError, match="CI framework: no current successful check"):
         release.verify_ci(repo, head)
+
+
+def test_required_jobs_alone_do_not_certify_a_full_release(repo, monkeypatch):
+    sha = ci_fixture(repo, monkeypatch, lambda sha: [run("framework", sha), run("website", sha)])
+    with pytest.raises(release.ReleaseError, match="full-catalog"):
+        release.verify_ci(repo, sha)
+
+
+@pytest.mark.parametrize("change", [
+    {"name": "full-catalog-" + "0" * 40},
+    {"conclusion": "skipped"},
+    {"conclusion": "failure"},
+    {"app": {"id": 999}},
+    {"head_sha": "0" * 40},
+])
+def test_ci_requires_successful_proof_on_the_tested_tree(repo, monkeypatch, change):
+    def runs(sha):
+        return [run("framework", sha), run("website", sha), {**proof(repo, sha), **change}]
+    sha = ci_fixture(repo, monkeypatch, runs)
+    with pytest.raises(release.ReleaseError, match="full-catalog"):
+        release.verify_ci(repo, sha, release.parse_required_checks(["framework=15368", "website=15368"]))

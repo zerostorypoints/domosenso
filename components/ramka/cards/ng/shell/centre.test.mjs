@@ -62,8 +62,8 @@ test("the centre lists active, quiet and hidden parts with their titles; an empt
   assert.equal(co2.querySelector("b").textContent, "CO₂ is high in Living room");
   assert.match(co2.querySelector(".bd").textContent, /Living room: 1240 ppm CO₂/);
   assert.ok(co2.querySelector(".tm").textContent.includes(whenText(ctx, NOTICES[0].since)));
-  // Only the active part's chips are in the alert colour.
-  assert.ok(!co2.classList.contains("q"));
+  // Routine active chips use the same neutral palette as quiet chips.
+  assert.ok(co2.classList.contains("q"));
   assert.ok(lineOf(host, DISH).classList.contains("q"));
   assert.ok(lineOf(host, PLANT).classList.contains("q"));
 
@@ -91,9 +91,11 @@ test("a condition offers Later and Dismiss; a tap calls respond with snooze / di
   assert.ok(lineOf(host, CO2).querySelector("[data-respond]").disabled, "not released by another notice's change");
   lineOf(host, CO2).querySelector('[data-respond="dismiss"]').click();
   assert.equal(calls.length, 1, "no second call while it waits");
-  // Its own hub block changed: live again.
+  // An unrelated acknowledgement is not a successful snooze.
   hass = withHub(NOTICES.map((n) => (n.id === CO2 ? { ...n, hub: { ...n.hub, acknowledged: true } } : n)));
   handle.update(ctxOf(hass));
+  assert.ok(lineOf(host, CO2).querySelector("[data-respond]").disabled);
+  handle.update(ctxOf(withHub(NOTICES.map(n => n.id === CO2 ? {...n, occurrence:"new"} : n))));
   assert.ok(!lineOf(host, CO2).querySelector("[data-respond]").disabled);
   lineOf(host, WIND).querySelector('[data-respond="dismiss"]').click();
   assert.equal(calls[1][2].response, "dismiss");
@@ -165,13 +167,13 @@ test("a line's meta names its reasons from the hub's strings; a reason without a
   const meta = (notices) => lineOf(mount("attn", ctxOf(hassOf(notices))).host, WIND).querySelector(".tm").textContent;
   const ctx = ctxOf(hassOf());
   const when = whenText(ctx, NOTICES.find((n) => n.id === WIND).since);
-  assert.equal(meta(NOTICES), `Strong wind · ${when} · data out of date`);
+  assert.equal(meta(NOTICES), `Strong wind · ${when} · Weather · data out of date`);
   const gale = NOTICES.map((n) => (n.id === WIND ? { ...n, because: ["gale"], hub: { ...n.hub, stale: false } } : n));
-  assert.equal(meta(gale), `Gale · ${when}`);
+  assert.equal(meta(gale), `Gale · ${when} · Weather`);
   const unknown = NOTICES.map((n) => (n.id === WIND ? { ...n, because: ["hurricane", 5], hub: { ...n.hub, stale: false } } : n));
-  assert.equal(meta(unknown), when);
+  assert.equal(meta(unknown), `${when} · Weather`);
   const none = NOTICES.map((n) => (n.id === WIND ? { ...n, because: undefined, hub: { ...n.hub, stale: false } } : n));
-  assert.equal(meta(none), when);
+  assert.equal(meta(none), `${when} · Weather`);
   // Escaped like every text from Home Assistant.
   const evil = { ...EN, weather: { ...EN.weather, "notice.wind.because.gale": "<img src=x>" } };
   globalThis.fetch = async () => ({ ok: true, json: async () => evil });
@@ -307,4 +309,102 @@ test("the centre's card is marked `more` while it can scroll further down, and n
   assert.ok(!card.classList.contains("more"));
   handle.destroy();
   card.remove();
+});
+
+test("a capable hub can restore a hidden occurrence, with no optimistic removal", async () => {
+  const calls = [];
+  const hass = hassOf(NOTICES.map(n => n.id === PLANT ? {...n, occurrence:"p1"} : n), {calls});
+  hass.states[CONFIG.notices].attributes.responses = ["restore"];
+  const {host, handle} = mount("attn", ctxOf(hass));
+  const button = () => lineOf(host, PLANT).querySelector('[data-respond="restore"]');
+  assert.equal(button().textContent, "Show again");
+  button().click();
+  assert.ok(button().disabled);
+  assert.deepEqual(calls, [["script","domosenso_notice_respond",{id:PLANT,response:"restore",occurrence:"p1",revision:1,surface:"wall"}]]);
+  assert.equal(lineOf(host, PLANT).closest("section").dataset.part, "hidden");
+  handle.destroy();
+});
+test("the centre names the source and never offers snooze or dismiss for an alarm", () => {
+  const {host} = mount("attn", ctxOf(hassOf(NOTICES.map(n => n.id === CO2 ? {...n,attention:"alarm"} : n))));
+  assert.match(lineOf(host, CO2).querySelector(".tm").textContent, /Air/);
+  assert.equal(lineOf(host, CO2).querySelector("[data-respond]"), null);
+});
+
+test("a routine condition has a guarded hide, a history tab and no kind dismissal", async () => {
+  const calls = [];
+  const plant = { ...NOTICES.find(n => n.id === PLANT), attention: "glance", hub: {attention: "glance", hidden: false} };
+  const hass = hassOf([plant], { calls });
+  hass.states[CONFIG.notices].attributes.responses = ["hide", "snooze", "restore"];
+  const ctx = ctxOf(hass, {...CONFIG, notice_send: "sensor.test_send"});
+  const {host,handle} = mount("attn", ctx);
+  try {
+    assert.ok(host.querySelector('[data-tab="history"]'));
+    const line = lineOf(host, PLANT);
+    assert.equal(line.querySelector('[data-respond="dismiss"]'), null);
+    line.querySelector('[data-respond="hide"]').click();
+    assert.equal(calls[0][2].expected_since, plant.since);
+    assert.equal(calls[0][2].response, "hide");
+    host.querySelector('[data-tab="history"]').click();
+    assert.match(host.textContent, /unavailable/i);
+  } finally { handle.destroy(); }
+});
+
+test("without a Hub the centre requires a configured send sensor with coverage", async () => {
+  const cfg = {...CONFIG, notice_send:"sensor.test_send"};
+  const hass = hassOf([], {hub:false});
+  const ctx = ctxOf(hass,cfg);
+  const {host, handle} = mount("attn",ctx);
+  try {
+    assert.equal(host.querySelector("[data-part]"),null);
+    assert.equal(host.querySelector("[data-tab]"),null);
+    hass.states[cfg.notice_send] = st("ready",{coverage_start:new Date().toISOString()});
+    handle.update(ctxOf(hass,cfg));
+    assert.ok(host.querySelector("[data-tab=history]"));
+    assert.equal(host.querySelector("[data-respond]"),null);
+    assert.match(host.textContent,/Wind warning/);
+  } finally {handle.destroy();}
+});
+
+test("an inspected condition stays in the centre without competing for the header", () => {
+  const calls = [];
+  const plant = { ...NOTICES.find(n => n.id === PLANT), attention: "glance", hub: {attention: "glance", hidden: false} };
+  const hass = hassOf([plant], {calls});
+  hass.states[CONFIG.notices].attributes.responses = ["hide", "seen", "snooze", "restore"];
+  const ctx = ctxOf(hass);
+  const {host,handle} = mount("attn",ctx);
+  try {
+    assert.equal(calls.length,0);
+    lineOf(host, PLANT).querySelector('[data-respond="seen"]').click();
+    assert.equal(calls[0][2].expected_since,plant.since);
+    assert.equal(calls[0][2].response,"seen");
+    plant.hub.seen_at=plant.since;
+    handle.update(ctx);
+    assert.ok(!hubItems(ctx).some(i=>i.key===PLANT));
+    assert.ok(lineOf(host,PLANT).querySelector('[data-respond="hide"]:not(:disabled)'));
+    assert.equal(lineOf(host,PLANT).querySelector('[data-respond="seen"]'),null);
+    plant.attention=plant.hub.attention="alarm";
+    assert.ok(hubItems(ctx).some(i=>i.key===PLANT));
+  } finally { handle.destroy(); }
+});
+
+
+test("inspecting a quiet plant targets the displayed episode and reports a rejected action", async () => {
+  const { reviewPlant } = await import("./centre.js");
+  const plant = { ...NOTICES.find(n => n.id === PLANT), attention: "glance", hub: {attention: "silent", hidden: false} };
+  const hass = hassOf([plant]);
+  hass.states[CONFIG.notices].attributes.responses = ["hide", "seen", "restore"];
+  const ctx = ctxOf(hass);
+  let toast, attempts = 0;
+  ctx.toast = t => { toast = t; };
+  ctx.hass.callService = async () => { attempts++; throw Error("Denied"); };
+  const {host, handle} = mount("attn", ctx);
+  try {
+    const row = lineOf(host, PLANT);
+    const stale = {...row.dataset, revision:"999"};
+    await reviewPlant(ctx, stale);
+    assert.equal(attempts, 0);
+    await reviewPlant(ctx, row.dataset);
+    assert.equal(attempts, 1);
+    assert.ok(toast.text && toast.ms > 0);
+  } finally { handle.destroy(); }
 });

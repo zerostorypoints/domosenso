@@ -216,7 +216,7 @@ def pick_target(home: HomeConfig, name: str) -> Target:
 
 async def target_profiles(home: HomeConfig, target: Target, ha: HA) -> dict[str, dict] | None:
     """The kiosk users' profiles where the target can be read over ssh (SPEC-002 decision 2: read-only)."""
-    if target.kind == "ssh-docker" and home.kiosk_users:
+    if target.kind != "local-docker" and home.kiosk_users:
         return await read_kiosk_profiles(ha, home.kiosk_users, open_target(target).read)
     return None
 

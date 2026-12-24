@@ -23,7 +23,8 @@ The rest of this page is what the skill does, step by step, for reference.
   `tested.homes`; an unknown count and zero tested homes mean different things.
 - The supported onboarding path is **Home Assistant Container** on a Docker host reached over
   key-based SSH. Home Assistant 2026.9.2 is the checked baseline. The existing-installation path
-  has been used on a Synology NAS; other hosts need validation. HAOS is not supported.
+  has been used on a Synology NAS; other hosts need validation. Home Assistant OS
+  has a deploy target of its own, tested in one home with one component: [below](#home-assistant-os).
 - Ramka's published `ramka/0.2.0` release supports optional climate, air, plants and photo pages.
   Its one tested layout covers 1024–1280 × 720–800 CSS px in landscape. The manifest contains
   `media_player_contract`; the documented audio integration was tested with Hegel H400 through
@@ -49,6 +50,46 @@ The rest of this page is what the skill does, step by step, for reference.
 - This repository cloned, with its tags: `git clone https://github.com/zerostorypoints/domosenso.git`, then `uv sync`
   in it (the command reads components only from tags such as `ramka/0.2.0`). You only read from
   this clone; a change to the catalog is a pull request from your fork (CONTRIBUTING.md).
+
+## Home Assistant OS
+
+Tested in one home on 2026-12-24 (SPEC-098): Home Assistant OS 18.4 on a generic x86-64 machine, Home
+Assistant 2026.12.3, *Advanced SSH & Web Terminal* 24.2.1; the component `weather` deployed, rolled
+back and deployed again. Other components are not tried there. Supervised installs are not supported.
+
+`domosenso` reaches Home Assistant OS through the app *Advanced SSH & Web Terminal* (Home Assistant
+Community Apps), which you install and configure yourself:
+
+1. Under `ssh`: a `username`, your public key in `authorized_keys`, and `password` left empty.
+2. *Protection mode* **off**. The app needs Docker to run the full configuration check in the Core
+   container; the Supervisor's own check says nothing about an automation blueprint that failed.
+3. *Start on boot* and *Watchdog* off. Start the app before `check-target`, `snapshot` or
+   `deploy --plan`, and stop it only after `verify` has passed: `verify` reads the target through it
+   too. Start it again for a `rollback`.
+
+**What this costs:** while the app runs with Protection mode off, whoever holds the SSH key has full
+control of the machine. Never forward its port on the router.
+
+Connect once by hand (`ssh <username>@<host>`) to accept the host key, then declare the target:
+
+```yaml
+targets:
+  production:
+    kind: ssh-haos
+    host: <username>@<host>
+    url: http://<host>:8123
+    token_file: ~/.config/domosenso/<home>.token
+```
+
+`domosenso check-target production` tests it without writing. The component `backup` is for Container
+only: turn on Home Assistant's automatic backups instead (Settings → System → Backups), with a copy
+off the machine.
+
+After a `rollback` that changes which notice kinds are installed (it takes out a component with
+notices, or an update that changed them), `verify` ends in `FAIL` on its notices lines
+(`producer-unavailable`, `index-differs`): it compares Home Assistant with what the repository
+renders, which is still the newer state. Do not deploy because of it. The automations, scripts and
+entities lines compare with the baseline. The check is the same on every kind of target.
 
 ## What runs where
 
@@ -233,7 +274,9 @@ uv run --project ~/path/to/domosenso domosenso rollback production              
 ```
 
 `verify` waits for Home Assistant to finish starting and, right after a deploy, gives entities up to
-180 seconds to come back before it reports them (`--settle <seconds>` for a longer window).
+180 seconds to come back before it reports them (`--settle <seconds>` for a longer window). After a
+`rollback`, run the same `verify` from the same checkout: it then expects the notices the target had
+before the deploy, not those of the component you took back.
 
 `deploy --plan` lists what would change, and files on your HA that the home repository does not know
 about ("orphans"); decide each before `--apply`. The deploy backs up what it replaces and restores it

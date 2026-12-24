@@ -3,7 +3,7 @@
 // The screen bleeds (`bleed`): it lies under the whole stage, and the app turns Ambient's header into a
 // light overlay with a scrim at the top (clock, weather, pill, Controls; no title). The caption (the
 // event and the date) is small, bottom left; there are no buttons. A sideways swipe steps the series
-// as on the Photos page (script.<p>_ng_photo_step); a tap opens the Photos page.
+// as on the Photos page (script.<p>_ng_photo_step); a tap returns to Dashboard Home in both photo modes.
 import { registerPage } from "../shell/pages.js";
 import { pictureOf } from "../widgets/base.js";
 import { FILL_CSS, fillHtml, setFill } from "../widgets/photo-fill.js";
@@ -32,17 +32,35 @@ export const AMBIENT_PHOTOS = {
   title: () => "",
   views: PHOTOS.views,
   step(dir) { LIVE?.step(dir); },
-  mount(host, ctx) {
+  mount(host, ctx, { local, batch, pass } = {}) {
     const c = ctx.config?.photos ?? {};
     const style = document.createElement("style");
     style.textContent = CSS;
     const root = document.createElement("div");
     root.className = "aph";
-    root.dataset.go = "photos";
+    if (local) root.dataset.localPhoto = "";
+    root.dataset.go = "home";
     root.innerHTML = `${fillHtml(null)}${fillHtml(null)}<div class="aph-shade"></div><div class="aph-cap"><b></b><span></span></div>`;
     host.append(style, root);
     const layers = [...root.querySelectorAll(".pf")];
     const fg = (layer) => layer.querySelector(".pf-fg");
+    if (local) {
+      const image = fg(layers[0]);
+      // Slow media must not consume the reading time or stall the rotation indefinitely.
+      const finish = pass.waitForPhoto(() => batch.failed(local));
+      image.onload = () => finish();
+      image.onerror = () => finish(true);
+      layers[0].classList.add("on");
+      setFill(layers[0], local.url);
+      function caption(next) {
+        const cap = captionFor(next, c, local.entry);
+        root.querySelector("b").textContent = cap?.title ?? "";
+        root.querySelector("span").textContent = cap?.date ?? "";
+      }
+      caption(ctx);
+      return { update: caption, entities:[c.caption_levels].filter(Boolean),
+        destroy() { image.onload = image.onerror = null; finish(); host.replaceChildren(); } };
+    }
     let front = 0, shownUrl = null;
     const live = { step: (dir) => stepPhoto(ctx, dir) };
     LIVE = live;
@@ -69,6 +87,7 @@ export const AMBIENT_PHOTOS = {
     loadIndex(c.index, () => update(ctx), c.path && ctx.state(c.path).value);
     update(ctx);
     return {
+      step: live.step,
       update(c2) { update(c2); loadIndex(c.index, () => update(ctx), c.path && ctx.state(c.path).value); },
       destroy() { if (LIVE === live) LIVE = null; host.replaceChildren(); },
       entities: [c.image, c.path, c.series, c.caption_levels].filter(Boolean),

@@ -101,8 +101,8 @@ export const numberOf = (s) => (s.available && Number.isFinite(Number(s.value)) 
 // The CO₂ limits from the air policy's helpers; the policy's defaults while a helper is missing.
 export const CO2_SCALE = { lo: 400, hi: 1600, raised: 800, high: 1200 };
 export function limitsOf(ctx, limits = {}) {
-  const raised = limits.raised ? numberOf(ctx.state(limits.raised)) : null;
-  const high = limits.high ? numberOf(ctx.state(limits.high)) : null;
+  const raised = limits?.raised ? numberOf(ctx.state(limits.raised)) : null;
+  const high = limits?.high ? numberOf(ctx.state(limits.high)) : null;
   return { raised: raised ?? CO2_SCALE.raised, high: high ?? CO2_SCALE.high };
 }
 // Colour is state: only a value above the high limit is "high" (coral); above raised it is named, not coloured.

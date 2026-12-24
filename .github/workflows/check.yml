@@ -6,16 +6,34 @@ on:
   merge_group:
   push:
     branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 2 * * *'
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
+  checks: read
+  pull-requests: read
 jobs:
-  framework:
+  catalog:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
+    outputs:
+      scope: ${{ steps.verify.outputs.scope }}
+      tree: ${{ steps.verify.outputs.tree }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Select checks
+        id: scope
+        working-directory: .
+        run: |
+          scope=$(python3 tools/ci_scope.py --plan)
+          echo "Selected $scope checks"
+          echo "profile=$scope" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -23,6 +41,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --frozen
       - run: npm ci
+        if: steps.scope.outputs.profile != 'docs' && steps.scope.outputs.profile != 'agents' && steps.scope.outputs.profile != 'website'
       # The Release workflow tags a version only after the merge; refuse here what it would refuse
       # there (tools/release_preflight.py), for the components this pull request changes.
       - name: Release preflight
@@ -35,4 +54,62 @@ jobs:
           uv run tools/release_preflight.py --changed-since "origin/$BASE_REF" $holds
         env:
           BASE_REF: ${{ github.base_ref }}
-      - run: tools/check-all.sh
+      - name: Run selected checks
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+        run: python3 tools/ci_scope.py --ci-part catalog
+
+  # Chrome needs a separate runner from the concurrent HA containers.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      scope: ${{ steps.verify.outputs.scope }}
+      tree: ${{ steps.verify.outputs.tree }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run selected browser checks
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+        run: python3 tools/ci_scope.py --ci-part browser
+
+  # A skipped required job could allow a merge. Always report both outcomes.
+  framework:
+    needs: [catalog, browser]
+    if: always()
+    runs-on: ubuntu-latest
+    outputs:
+      scope: ${{ needs.catalog.outputs.scope }}
+      tree: ${{ needs.catalog.outputs.tree }}
+    steps:
+      - name: Require matching successful checks
+        env:
+          CATALOG_RESULT: ${{ needs.catalog.result }}
+          BROWSER_RESULT: ${{ needs.browser.result }}
+          CATALOG_SCOPE: ${{ needs.catalog.outputs.scope }}
+          BROWSER_SCOPE: ${{ needs.browser.outputs.scope }}
+          CATALOG_TREE: ${{ needs.catalog.outputs.tree }}
+          BROWSER_TREE: ${{ needs.browser.outputs.tree }}
+        run: |
+          set -eu
+          test "$CATALOG_RESULT" = success
+          test "$BROWSER_RESULT" = success
+          test -n "$CATALOG_SCOPE" && test "$CATALOG_SCOPE" = "$BROWSER_SCOPE" || exit 1
+          test -n "$CATALOG_TREE" && test "$CATALOG_TREE" = "$BROWSER_TREE" || exit 1
+
+  # Only the full run issues proof for this exact checkout, independently of the
+  # required framework status. An abbreviated successful PR cannot certify a tag.
+  catalog-proof:
+    needs: framework
+    if: needs.framework.outputs.scope == 'full'
+    name: full-catalog-${{ needs.framework.outputs.tree }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Full catalog passed for this tree"

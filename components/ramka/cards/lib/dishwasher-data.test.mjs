@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  dishwasherCalendar, dishwasherCycleAction, dishwasherPeople, dishwasherMonthlyRace, liveDishwasherMeasurements, pendingDishwasherCycles,
+  dishwasherCalendar, dishwasherCycleAction, resolveDishwasherCycle, dishwasherPeople, dishwasherMonthlyRace, liveDishwasherMeasurements, pendingDishwasherCycles,
   readDishwasherCycles, readDishwasherEntry, readDishwasherMeasurements,
 } from "./dishwasher-data.js";
 
@@ -269,4 +269,56 @@ test("omit measurements when Recorder cannot identify the selected run", async (
   }
   const disabledRecorder = { callWS: async () => { throw new Error("Recorder unavailable"); } };
   assert.deepEqual(await readDishwasherMeasurements(disabledRecorder, metricConfig, current), {});
+});
+
+test("the latest duty summary counts a shared unload once per person and never assigns an empty run", async () => {
+  const { dishwasherSummary } = await import("./dishwasher-data.js");
+  const now = new Date("2026-12-01T01:00:00Z");
+  const hass = { config: { time_zone: "Europe/Zurich" }, states: {
+    "person.alex": { attributes: { friendly_name: "Alex" } },
+    "person.lee": { attributes: { friendly_name: "Lee" } },
+  }};
+  const run = { status: "claimed", claimers: ["person.alex", "person.lee"], claimed_at: "2026-11-30T23:10:00Z" };
+  assert.equal(typeof dishwasherSummary, "function");
+  assert.equal(dishwasherSummary(hass, [run, { ...run, claimers: ["person.lee"] }], now), "Alex · 1, Lee · 2");
+  assert.equal(dishwasherSummary(hass, [{ status: "empty", claimers: [] }, run], now), "");
+});
+
+test("an incomplete ledger cannot be mistaken for a zero monthly score", async () => {
+  const hass = { callWS: async () => ({ response: { total_cycles: 8, timeline: [current] } }) };
+  await assert.rejects(readDishwasherCycles(hass, { id: "entry" }));
+});
+
+test("a live timestamp shared by two runs requires the matching live ID", () => {
+  const hass = liveClaim("on", current);
+  const other = {...current, cycle_id: "another"};
+  assert.equal(pendingDishwasherCycles(hass, config, [other, current]).current, null);
+  hass.states[config.claimable].attributes.cycle_id = current.cycle_id;
+  assert.equal(pendingDishwasherCycles(hass, config, [other, current]).current, current);
+  assert.equal(dishwasherCycleAction(hass, config, other), null);
+});
+
+test("a live placeholder preserves the original ID until its row arrives", () => {
+  const hass = liveClaim("on", current);
+  hass.states[config.claimable].attributes.cycle_id = "expected";
+  const placeholder = pendingDishwasherCycles(hass, config, []).current;
+  hass.states[config.claimable].attributes.cycle_id = current.cycle_id;
+  assert.equal(resolveDishwasherCycle(hass, config, [current], placeholder), null);
+  assert.equal(dishwasherCycleAction(hass, config, placeholder), null);
+});
+
+test("backfill can credit the wash day without moving an overnight unload to the previous month", async () => {
+  const {dishwasherCalendar,dishwasherMonthlyRace} = await import("./dishwasher-data.js");
+  const overnight={finished_timestamp:"2026-02-28T22:45:00Z",claimed_at:"2026-03-01T06:20:00Z",claimers:["person.alex"],status:"claimed"};
+  const backfill={...overnight,unloaded_on:"2026-02-28",claimers:["person.sam"]};
+  const rows=[overnight,backfill], people=rows.map(r=>({id:r.claimers[0]}));
+  const zone="Europe/Berlin";
+  const feb=dishwasherCalendar(rows,"2026-02",zone);
+  assert.deepEqual(feb.days[27].cycles,[backfill]);
+  assert.deepEqual(dishwasherCalendar(rows,"2026-03",zone).days[0].cycles,[overnight]);
+  for(const [month,id] of [["2026-02","person.sam"],["2026-03","person.alex"]]){
+    const podium=dishwasherMonthlyRace(people,rows,new Date("2026-03-02"),zone,month);
+    assert.equal(podium[0].id,id);
+    assert.deepEqual(podium.map(p=>p.count),[1,0]);
+  }
 });

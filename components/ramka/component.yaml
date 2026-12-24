@@ -9,7 +9,7 @@
 # from templates/, ramka-preview.<lang>.yaml (unless preview_dashboard is false) and, with ng,
 # ramka-ng.<lang>.yaml and ramka-start.<lang>.yaml. Upgrade notes for an existing home: UPGRADE.md.
 id: ramka
-version: 0.43.0
+version: 0.53.0
 summary: Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar
 description_key: meta.description
 photo: null
@@ -138,7 +138,7 @@ inputs:
     default: own                # for the wall and Pocket; the Ramka's air helpers follow them for one release (P3)
   rooms_columns: {type: int, default: 5}
   air:                          # at least one tile: the air page; absent: no air page (0.2.0). A list (0.19.0): a page
-    type: "{score?, co2?, pm2_5?, voc?, nox?} | list[{label, room?, score?, co2?, pm2_5?, voc?, nox?}]"   # per room, each
+    type: "{score?, co2?, pm2_5?, voc?, nox?} | list[{label, room?, station?, score?, co2?, pm2_5?, voc?, nox?}]"   # per room, each
     default: null               # with at least one reading, titled with its label; the switches and limits are shared
     example: [{label: Dining, score: sensor.dining_air_quality_score, co2: sensor.dining_air_carbon_dioxide}, {label: Bedroom, co2: sensor.bedroom_co2}]
   trend_events:                 # optional Recorder history and state bands/track for an Air tile, a power meter, the mains card or a status power tile
@@ -167,7 +167,7 @@ inputs:
                                 # makes it an attention item after that long open; the dishwasher's rinse_aid
                                 # (on/low/empty = low) and power show on NG's Status page, rinse_aid low after a
                                 # finished run is an attention item
-    type: "{contacts?: list[{entity, label, icon?, open_limit?: minutes}], power?: list[{entity, label, icon?}], locks?: list[{entity, label, icon?}], grouped?: bool, dishwasher?: {entity, claimable, cycles, program?, phase?, duration?, remaining?, water?, energy?, running_state?, highlight_person?, rinse_aid?: entity_id, power?: entity_id}, printer?: {entity, label?, remaining, progress?, task?, serial?, history_entity?, stage?, layer?, layers?}}"
+    type: "{contacts?: list[{entity, label, icon?, open_limit?: minutes}], power?: list[{entity, label, icon?}], locks?: list[{entity, label, icon?}], grouped?: bool, dishwasher?: {entity, claimable, cycles, program?, phase?, duration?, remaining?, water?, energy?, running_state?, highlight_person?, rewards?: map[person.* -> {scene: rockets|sweets|rainbow|strength, message?}], rinse_aid?: entity_id, power?: entity_id}, printer?: {entity, label?, remaining, progress?, task?, serial?, history_entity?, stage?, layer?, layers?}}"
     default: {}
   status_columns: {type: int, default: 4}
   controls_layout:
@@ -356,7 +356,9 @@ provides:                       # <prefix> from inputs
     - {id: "input_boolean.<prefix>_ambient_music", stability: stable}
     - {id: "input_select.<prefix>_ng_<s>_ui", stability: stable, options: [ambient, dashboard], note: "with ng; one set per ng screen <s> (SPEC-072); what the screen shows when not off; first value ambient, seeded once by <prefix>_ng_seed"}
     - {id: "input_text.<prefix>_ng_<s>_page", stability: stable, note: "with ng; max 64, the Dashboard page and sub-view, first value home; page ids are additive (SPEC-072)"}
-    - {id: "input_text.<prefix>_ng_<s>_{rotation,hidden}", stability: stable, note: "with ng; rotation max 255, overview,climate,air,photos; hidden max 255, the entity ids of the inputs' devices left out of this screen's Controls, first value empty (every device) (SPEC-072)"}
+    - {id: "input_select.<prefix>_ng_<s>_photo_mode", stability: stable, options: [separate, interleaved], note: "with ng and photo_dir, separate by default (SPEC-091)"}
+    - {id: "input_select.<prefix>_ng_<s>_event_preview", stability: stable, options: [follow_rotation, show, hide], note: "with ng and calendar, follow_rotation by default (SPEC-091)"}
+    - {id: "input_text.<prefix>_ng_<s>_{rotation,hidden}", stability: stable, note: "with ng; rotation max 255, initially overview,climate,air,photos, accepts status (SPEC-091); hidden max 255, the entity ids of the inputs' devices left out of this screen's Controls, first value empty (every device) (SPEC-072)"}
     - {id: "input_select.<prefix>_ng_<s>_placement", stability: stable, options: [far, near, hand], note: "with ng; first value the screen's input (SPEC-072)"}
     - {id: "input_select.<prefix>_ng_<s>_back", stability: stable, options: ["30", "60", "300", stand], note: "with ng; seconds back to Ambient, or stand; first value 60, stand for placement hand (SPEC-072)"}
     - {id: "input_select.<prefix>_ng_<s>_approach", stability: stable, options: [home, controls, stay], note: "with ng; what a person arriving gets; first value home (SPEC-072)"}
@@ -503,6 +505,7 @@ consumes:                       # with music_visual (0.4.0): audio-sensor's musi
   # the two weather cards read the same hub and strings; without them they are as before and
   # sensor.<prefix>_notice_demand stays none.
   - {component: notices, id: sensor.domosenso_notices}
+  - {component: notices, id: sensor.domosenso_notice_send}
   - {component: notices, id: script.domosenso_notice_respond}
 # Not a component's: the settings dashboard's About page reads sensor.domosenso_components, which the
 # `domosenso` command writes from the home's lock (SPEC-023); without it the page lists the Ramka alone.

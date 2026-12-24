@@ -2,7 +2,7 @@
 # plant integration; from 0.2.0 a package with the plants, their light peak and two alerts (SPEC-006);
 # from 0.3.0 the photo and limits on the plant for the Ramka, last watered, water in, a new sensor in a pot (SPEC-022).
 id: plants
-version: 0.7.1
+version: 0.9.0
 summary: Soil moisture, conductivity, light and temperature of houseplants from Mi Flora sensors
 description_key: meta.description
 photo: null
@@ -34,6 +34,12 @@ inputs:
   plant_defaults:               # a plant's own value wins, then this, then nothing (check_days: 3)
     type: map
     default: {min_moisture: 15, max_moisture: 60, min_conductivity: 350, max_conductivity: 2000, min_brightness: 500}
+  water_notification_tag:
+    type: string
+    default: ""
+  dry_recovery_delta:
+    type: int
+    default: 0
   notify:                       # who hears about a dry plant or a silent sensor
     type: action
     example: notify.mobile_app_alex_phone
@@ -88,6 +94,7 @@ provides:
     - {id: sensor.plants_unplaced_in_soil, unique_id: plants_unplaced_in_soil, stability: stable, note: "Xiaomi BLE moisture sensors no plant uses reading > 0 %; attribute sensors"}
     - {id: automation.plant_sensor_new, unique_id: plants_sensor_new, stability: stable}
     # The notices producer (0.7.0, SPEC-078), always rendered; the hub reads it. Kept out of the recorder.
+    - {id: sensor.plants_water_delivery, unique_id: plants_water_delivery, stability: additive-only, note: "Opt-in Companion watering reservation, restored on restart"}
     - {id: sensor.plants_notices, unique_id: plants_notices, stability: additive-only, note: "state the number of notices; attributes component (plants), notices (plants.dry per plant in soil whose moisture is below its min_moisture; an empty list without such a plant), started (the producer's own bookkeeping, not a contract)"}
 
   upstream:

@@ -50,7 +50,8 @@ const photoUrl = (ctx, indexUrl, path) => {
 
 export function mount(host, ctx, opts = {}) {
   const root = attach(host, CSS);
-  host.dataset.go = "photos";
+  if (opts.local) host.dataset.localPhoto = "";
+  else host.dataset.go = "photos";
   let src = null;
   const capCfg = (c) => ({ path: opts.path, index: opts.index ?? c.config?.photos?.index, caption_levels: opts.caption_levels ?? c.config?.photos?.caption_levels });
 
@@ -63,6 +64,20 @@ export function mount(host, ctx, opts = {}) {
 
   function update(c) {
     ctx = c;
+    if (opts.local) {
+      const { entry, url } = opts.local;
+      const cap = captionFor(ctx, capCfg(ctx), entry);
+      if (src !== url) {
+        src = url;
+        root.innerHTML = `<img alt=""><div class="shade"></div><div class="cap"><b></b><span></span></div>`;
+        const img = root.querySelector("img");
+        img.onerror = () => opts.failed(opts.local);
+        img.src = url;
+      }
+      root.querySelector("b").textContent = cap?.title ?? "";
+      root.querySelector("span").textContent = cap?.date ?? "";
+      return;
+    }
     let url = pictureOf(ctx, ctx.state(opts.image));
     let shown = opts.path ? ctx.state(opts.path).value : null;
     const idxUrl = capCfg(ctx).index;
@@ -89,7 +104,7 @@ export function mount(host, ctx, opts = {}) {
   update(ctx);
   return {
     update,
-    destroy() { root.remove(); },
+    destroy() { const img = root.querySelector("img"); if (img) img.onerror = null; root.remove(); },
     entities: [opts.image, opts.path, opts.path && capCfg(ctx).caption_levels].filter(Boolean),
   };
 }

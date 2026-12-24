@@ -227,4 +227,3 @@ test("SPEC-091: while comparing, after's state rules the Room curve's empty stat
     'past the minutes, still not ready');
   assert.equal(emptyReason('room_curve', { ...ctx, roomCurveCompare: null }), null, 'no comparison: plain Room curve');
 });
-

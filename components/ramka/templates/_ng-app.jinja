@@ -83,6 +83,7 @@
 [%- set covers = inputs.covers | default([]) or [] -%]
 [%- if covers -%]
 [%- set _ = pages.update({'covers': []}) -%]
+[%- if inputs.wind_sensor | default(none) %][% set _ = pages.update({'wind_sensor': inputs.wind_sensor}) %][% endif -%]
 [%- for c in covers -%]
 [%- set _ = pages.covers.append({'entity': c.entity, 'label': c.label, 'room': c.room | default(none), 'status_label': c.status_label | default(c.label)}) -%]
 [%- endfor -%]
@@ -161,6 +162,7 @@
 [%- set air_pages = [] -%]
 [%- for room in inputs.air_rooms -%]
 [%- set item = {'label': room.label | default(none), 'room': room.room | default(none)} -%]
+[%- if room.station is defined %][% set _ = item.update({'station': room.station}) %][% endif -%]
 [%- if room.score is defined -%]
 [%- set _ = item.update({'score': {'name': t('ui.air.score'), 'entity': room.score, 'unit': '/100', 'higher_is_better': true, 'show': 'input_boolean.' ~ p ~ '_air_score',
     'levels': [ [policy.score[0], t('ui.air.score_good')], [policy.score[1], t('ui.air.score_fair')], [0, t('ui.air.score_poor')]]}}) -%]
@@ -283,6 +285,12 @@ helpers:
   approach: input_select.[[ p ]]_[[ h ]]approach
   rotate: input_boolean.[[ p ]]_[[ h ]]rotate
   rotation: input_text.[[ p ]]_[[ h ]]rotation
+[%- if inputs.photo_dir | default(none) %]
+  photo_mode: input_select.[[ p ]]_[[ h ]]photo_mode
+[%- endif %]
+[%- if calendars %]
+  event_preview: input_select.[[ p ]]_[[ h ]]event_preview
+[%- endif %]
   hidden: input_text.[[ p ]]_[[ h ]]hidden
   theme: input_select.[[ p ]]_[[ h ]]theme
   font: input_select.[[ p ]]_[[ h ]]font
@@ -295,6 +303,7 @@ attention: sensor.[[ p ]]_attention
     the card is in hub mode only while the hub has a state, a numeric kinds_index and the strings
     file of the card's language (<lang>) loads, and draws from the attention sensor otherwise. #]
 notices: sensor.domosenso_notices
+notice_send: sensor.domosenso_notice_send
 notices_respond: script.domosenso_notice_respond
 notices_strings: /local/domosenso/notices/<lang>.json
 weather: [[ inputs.weather if inputs.weather is defined else 'null' ]]

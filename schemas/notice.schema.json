@@ -28,6 +28,7 @@
     "time": {
       "type": "object",
       "properties": {
+        "reminded_at": {"$ref": "#/$defs/optional_timestamp"},
         "due": {"$ref": "#/$defs/optional_timestamp"},
         "expires": {"$ref": "#/$defs/optional_timestamp"},
         "stale_after": {"$ref": "#/$defs/optional_timestamp"}
@@ -138,6 +139,7 @@
       "properties": {
         "attention": {"$ref": "#/properties/attention"},
         "hidden": {"type": "boolean"},
+        "seen_at": {"$ref": "#/$defs/optional_timestamp"},
         "hidden_until": {"$ref": "#/$defs/optional_timestamp"},
         "acknowledged": {"type": "boolean"},
         "stale": {"type": "boolean"}

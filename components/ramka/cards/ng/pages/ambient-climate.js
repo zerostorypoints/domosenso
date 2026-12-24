@@ -60,14 +60,19 @@ ${tileCss("asc")}
 .asc-room .h { font-size: var(--t-scr-hum); line-height: 1.15; color: var(--muted); }
 /* A narrow tile: the humidity under the name. */
 @container tile (max-width: 290px) {
-  .asc-room .hd { flex-direction: column; align-items: flex-start; gap: 2px; }
-  .asc-room .asc-in { --rsv-h: calc(1.15 * var(--t-scr-hum) + 2px); }
+  .asc-room .hd { flex: none; flex-direction: column; align-items: flex-start; gap: 2px; }
+  .asc-room .n { white-space: normal; overflow-wrap: anywhere; font-size: clamp(16px, min(10cqw, 10cqh), var(--t-scr-name)); }
+  .asc-room .h { font-size: min(var(--t-scr-hum), 12cqw); }
+  .asc .asc-room .asc-in { --pad: 12px; --rsv-h: calc(1.15 * var(--t-scr-hum) + 2px); }
+  /* Size the reading from the height left after wrapping the name and humidity. */
+  .asc-room .t { margin-top: 4px; flex: 0 1 1em; min-height: var(--v-scr-min); container-type: size; }
+  .asc-room .reading { display: block; font-size: min(1em, 100cqh); letter-spacing: -.05em; }
 }
 /* Narrow and short (9–12 rooms on a short screen): the humidity at the foot, right, beside the temperature. */
-@container tile (max-width: 290px) and (max-height: 160px) {
-  .asc-room .hd { flex-direction: row; }
+@container tile (max-width: 290px) and (max-height: 180px) {
+  .asc-room .hd { position: static; flex-direction: row; }
   .asc-room .h { position: absolute; right: calc(var(--pad) + 4px); bottom: var(--pad); }
-  .asc-room .asc-in { --rsv-h: 0px; }
+  .asc .asc-room .asc-in { --rsv-h: 0px; }
   .asc-room .band { display: none; }
 }
 
@@ -162,7 +167,7 @@ const CURVE = bandHtml(`<defs><linearGradient x1="0" y1="0" x2="0" y2="1"><stop 
 
 const tileHtml = (r) => `<div class="asc-tile asc-room"><i class="glow"></i>
   <div class="asc-in"><div class="hd"><span class="n">${esc(roomName(r))}</span><span class="h"></span></div>
-  <div class="t"><span class="v"></span><span class="u">°</span></div>
+  <div class="t"><span class="reading"><span class="v"></span><span class="u">°</span></span></div>
   ${CURVE}</div></div>`;
 
 // A day's points as the area and the line in a tile's band, its low and high marked in degrees; none
@@ -180,15 +185,12 @@ function drawCurve(tile, pts) {
 let gradients = 0;
 
 // The mounted screen, for the page-level `views` and `step`.
-let LIVE = null;
 
 export const AMBIENT_CLIMATE = {
   available: (ctx) => screenRooms(ctx).length > 0,
   title: (ctx) => ctx.t("ng.rail.climate"),
   // The overview, then each room.
   views: (ctx) => screenRooms(ctx).length + 1,
-  step(dir) { LIVE?.step(dir); },
-  view: () => LIVE?.view() ?? 0,
 
   mount(host, ctx) {
     const style = document.createElement("style");
@@ -369,7 +371,6 @@ export const AMBIENT_CLIMATE = {
       if (view) drawOne();
     }
     const live = { step(dir) { show(view + dir); root.dispatchEvent(new Event("ramka-view", { bubbles: true, composed: true })); }, view: () => view };
-    LIVE = live;
 
     const stopForecast = watchForecast(ctx.hass, weather, "daily", (f) => { daily = f; if (shape) drawOutside(); });
 
@@ -393,8 +394,9 @@ export const AMBIENT_CLIMATE = {
 
     update(ctx);
     return {
+      ...live,
       update,
-      destroy() { if (LIVE === live) LIVE = null; stopForecast(); stopResize(); stopGrid(); host.replaceChildren(); },
+      destroy() { stopForecast(); stopResize(); stopGrid(); host.replaceChildren(); },
       entities: [...rooms.flatMap((r) => [r.temperature, r.humidity]), outside, weather, "sun.sun"].filter(Boolean),
     };
   },

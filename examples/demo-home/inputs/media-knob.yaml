@@ -1,0 +1,6 @@
+# media-knob in the demo home: one knob by the sofa, hosted by the living room's BLE proxy, for the
+# living room's player. The address is fictional.
+knobs:
+  - node: ble-proxy-living-room
+    mac: "AA:BB:CC:DD:EE:01"
+    player: media_player.living_room

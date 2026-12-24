@@ -23,6 +23,8 @@ uv run tools/publish_release.py <id>            # the website's mechanical updat
 uv run tools/catalog_index.py [--check]         # the Ramka's catalog index (shell/domosenso_catalog.json)
 uv run tools/category_index.py [--check]        # the floor plan's lib/categories.json
 uv run tools/make_demo_media.py                 # regenerates examples/demo-home/media/
+python3 tools/ci_scope.py --commit              # current edits before committing
+python3 tools/ci_scope.py                       # reviewed branch before the PR, see CHECKS.md
 tools/check-all.sh                              # everything
 ```
 
@@ -43,20 +45,27 @@ and ends with `ok` or `FAIL <reason>` (`--json`: one document described by
   until a render from the tag). Each of them also writes `packages/domosenso.yaml`, the inventory sensor
   `sensor.domosenso_components` (SPEC-023).
 - `init --target <name> [--host <user@host>] [--docker <command>] --container <name> --config <dir>
-  --url <url> --token-file <file>`: writes a first target into `domosenso.yaml` and tests it.
+  --url <url> --token-file <file>`: writes a first target into `domosenso.yaml` and tests it. On
+  Home Assistant OS: `--kind ssh-haos --host <user@host> --url <url> --token-file <file>` (SPEC-098;
+  [what it needs](getting-started.md#home-assistant-os)).
   `check-target <target>`: tests a target read-only (API, ssh, the config folder, docker) and prints
   the `sudoers` or `docker:` line to fix a refusal; it does not rewrite the URL in `domosenso.yaml`
   (SPEC-055).
 - `deploy <target> --plan | --apply`, `rollback <target>`: copy the home to a target declared in
-  `domosenso.yaml` (`local-docker` staging, `ssh-docker` production), `check_config`, restart,
+  `domosenso.yaml` (`local-docker` staging, `ssh-docker` or `ssh-haos` production), `check_config`, restart,
   Lovelace resources; an `orphan` blocks `--apply`. A component that needs a newer Home Assistant than
   the target's prints `requires-ha` and stops `--apply` (`FAIL Home Assistant too old: <id>`,
   SPEC-081): update Home Assistant, or keep the older component by restoring `domosenso.lock` and the
-  component's files from git (`update` does not go back). `deploy production` refuses `dev-render` files unless
+  component's files from git (`update` does not go back). In a home with an `ssh-haos` target a component
+  that does not list `haos` under `host.installs` prints `not-for-haos` and stops `add`, `update` and
+  `--apply` (SPEC-098). `deploy production` refuses `dev-render` files unless
   `--apply --allow-dirty --confirm <hash>` of the plan read (SPEC-019).
 - `snapshot <target>`, `compare <a> <b>`, `verify <target> --baseline <snapshot>`: record a running
   home, compare two snapshots against `domosenso/equivalence.yaml`, check a target after a change
-  against `domosenso/silent.yaml`.
+  against `domosenso/silent.yaml`. After a `rollback`, `verify` checks the notices against the index put
+  back on the target, not the one the repository renders (SPEC-077); run it from the checkout that
+  rolled back. The same holds after a `deploy` that failed and restored the target. Until the next
+  deploy it does not report that a newer render is not deployed; `deploy --plan` shows that.
 - `recommend [--catalog <path or URL>] [--from-ha <target or URL> [--token-file <file>]] --have <device
   ids or kinds>`: which components the devices satisfy, read at their newest tags; `--from-ha` scans a
   running Home Assistant read-only and matches its devices by the rules in `devices/` and `kinds/` at

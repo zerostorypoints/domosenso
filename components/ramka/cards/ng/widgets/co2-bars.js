@@ -11,6 +11,9 @@
 // leads to Air); not the note with the limits; the level one word; the values sized to the card.
 import { attach, esc, header, value, numberOf, limitsOf, co2Level, onResize, roomName, CO2_SCALE } from "./base.js";
 import { spark } from "./chart.js";
+import { contact } from "./ventilation.js";
+import { eventsOf } from "../../lib/air-trend-data.js";
+import { overviewAir } from "./air-data.js";
 import { hourly } from "./history.js";
 
 const CSS = `
@@ -77,11 +80,22 @@ export function mount(host, ctx, opts = {}) {
   const more = all.length - rooms.length;
   const near = !!opts.room;
   const room = near ? rooms.find((r) => r.id === opts.room) ?? null : null;
-  const limitIds = [opts.limits?.raised, opts.limits?.high].filter(Boolean);
+  const access = overviewAir(ctx, opts.rooms ?? []);
+  let lastScope;
+  const events = ctx.config?.air?.trend_events;
+  const contacts = rooms.flatMap(r => eventsOf(events, r.co2)?.sources ?? []);
+  const limitIds = [opts.limits?.raised, opts.limits?.high, ...access.switches, ...contacts].filter(Boolean);
   const now = () => opts.now?.() ?? new Date();
   const words = opts.far && !opts.room ? FAR_WORDS : WORDS;
   // Across the room "good" goes without saying: only a reading past a limit is named.
-  const word = (level) => (level && !(opts.far && level === "good") ? ctx.t(words[level]) : "");
+  const word = (level, r) => {
+    if (!level || (opts.far && level === "good")) return "";
+    if (level === "high" && words === WORDS) {
+      const item = contact(ctx, events, {entity:r?.co2});
+      if (item && item.state !== "closed") return ctx.t("ng.air.high");
+    }
+    return ctx.t(words[level]);
+  };
   let rows = null, asked = null, stopResize = () => {};
 
   if (near) {
@@ -99,7 +113,8 @@ export function mount(host, ctx, opts = {}) {
 
   function draw() {
     const svg = q("svg.spark");
-    if (!svg || !room) return;
+    if (!svg) return;
+    if (!room || !access.visible(ctx, room)) { svg.replaceChildren(); return; }
     const { raised, high } = limitsOf(ctx, opts.limits);
     const v = numberOf(ctx.state(room.co2));
     const vals = [...(rows?.[room.co2] ?? []).map((r) => r.mean), ...(v == null ? [] : [v])];
@@ -110,20 +125,21 @@ export function mount(host, ctx, opts = {}) {
 
   function updateNear() {
     const limits = limitsOf(ctx, opts.limits);
-    const v = room ? numberOf(ctx.state(room.co2)) : null;
+    const visible = room && access.visible(ctx,room);
+    const v = visible ? numberOf(ctx.state(room.co2)) : null;
     const level = co2Level(v, limits);
-    q("[data-note]").textContent = word(level);
+    q("[data-note]").textContent = word(level, room);
     q(".score").classList.toggle("high", level === "high");
     q(".score b").textContent = value(v, 0);
     for (const row of body.querySelectorAll(".row")) {
-      const n = numberOf(ctx.state(room[row.dataset.k]));
+      const n = access.visible(ctx,room,row.dataset.k === "pm25" ? "pm2_5" : "voc") ? numberOf(ctx.state(room[row.dataset.k])) : null;
       row.querySelector(".v").textContent = value(n, 0);
     }
     draw();
-    const ask = room ? hourly(ctx.hass, [room.co2], now().getTime()) : null;
+    const ask = visible ? hourly(ctx.hass, [room.co2], now().getTime(), lastScope) : null;
     if (ask && ask !== asked) {
       asked = ask;
-      ask.then((r) => { if (asked === ask) { rows = r; draw(); } });
+      ask.then((r) => { if (asked === ask && lastScope === access.scope(ctx)) { rows = r; draw(); } });
     }
   }
 
@@ -140,11 +156,11 @@ export function mount(host, ctx, opts = {}) {
     }
     rooms.forEach((r, i) => {
       const el = row.children[i];
-      const v = numberOf(ctx.state(r.co2));
+      const v = access.visible(ctx,r) ? numberOf(ctx.state(r.co2)) : null;
       const level = co2Level(v, limits);
       el.classList.toggle("high", level === "high");
       el.querySelector(".v").textContent = value(v, 0);
-      el.querySelector("em").textContent = word(level);
+      el.querySelector("em").textContent = word(level, r);
       el.querySelector(".abar2 i").style.width = v == null ? "0%" : pct(pos(v));
       const [raised, high] = el.querySelectorAll(".abar2 u");
       raised.style.left = pct(pos(limits.raised));
@@ -154,6 +170,8 @@ export function mount(host, ctx, opts = {}) {
 
   function update(c) {
     ctx = c;
+    const scope = access.scope(ctx);
+    if (scope !== lastScope) { rows = null; asked = null; lastScope = scope; }
     if (near) updateNear();
     else updateFar();
   }
@@ -161,7 +179,7 @@ export function mount(host, ctx, opts = {}) {
   update(ctx);
   return {
     update,
-    destroy() { stopResize(); body.remove(); },
+    destroy() { asked = null; stopResize(); body.remove(); },
     entities: near
       ? [room?.co2, room?.pm25, room?.voc, ...limitIds].filter(Boolean)
       : [...rooms.map((r) => r.co2), ...limitIds],

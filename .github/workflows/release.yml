@@ -6,7 +6,7 @@ name: Release
 # website's texts.
 #
 # release.py takes the commit's own CI result as the gate (--skip-checks): main's required checks,
-# named below with their GitHub App, each completed and successful on the commit or on the merged
+# named below plus release.py's full-catalog tree check, each completed successfully on the commit or on the merged
 # pull request's last commit with the same tree. Reading the list from main's protection needs the
 # Administration permission, which the workflow's token cannot have, so the list is given here and
 # REQUIRED_CHECKS must follow main's protection. Without that evidence (a commit pushed to main

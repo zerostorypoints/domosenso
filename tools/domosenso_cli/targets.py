@@ -4,7 +4,8 @@
 read and written directly, only `exec` and `restart` go through `docker`. `SshDocker` is a container
 on another host: every operation is one `ssh <host> <command>`, and the files are handled by tools
 inside the container (`tar -x` runs as the container's user, so files owned by another uid on the
-host can still be replaced). Paths are relative to `/config`, POSIX style.
+host can still be replaced). `SshHaos` is the same on Home Assistant OS, through an SSH app that may
+use Docker; the Supervisor owns the container there, so it is never restarted from here. Paths are relative to `/config`, POSIX style.
 
 The `ssh` calls of one run share one connection (`ControlMaster`), so only the first pays the
 handshake and the host's name lookup; the lookup asks for IPv4 alone when the host has an IPv4
@@ -26,7 +27,7 @@ from typing import Protocol
 from domosenso_cli import resolve
 from domosenso_cli.build import file_sha
 from domosenso_cli.errors import DomosensoError
-from domosenso_cli.home import Target
+from domosenso_cli.home import SSH_HAOS, Target
 
 CONTAINER_CONFIG = "/config"
 # A deploy runs unattended between the backup and the restart; nothing in it may wait forever.
@@ -442,6 +443,14 @@ class SshDocker:
                  "restart", timeout_s + RESTART_SLACK_S)
 
 
+class SshHaos(SshDocker):
+    """Home Assistant OS (SPEC-098): the Core container's name and `/config` are fixed by the Supervisor."""
+
+    def restart(self, timeout_s: int = 120) -> None:
+        raise DomosensoError("the Supervisor owns the container on Home Assistant OS: "
+                             "restart Home Assistant through its own action")
+
+
 def _multiplex_options() -> list[str]:
     """The shared connection, unless the socket's path would be too long; the directory is made
     first, since ssh cannot create its socket in a directory that is not there."""
@@ -473,4 +482,6 @@ def ssh_config(host: str) -> dict[str, str]:
 
 
 def open_target(t: Target) -> TargetIO:
-    return LocalDocker(t) if t.kind == "local-docker" else SshDocker(t)
+    if t.kind == "local-docker":
+        return LocalDocker(t)
+    return SshHaos(t) if t.kind == SSH_HAOS else SshDocker(t)

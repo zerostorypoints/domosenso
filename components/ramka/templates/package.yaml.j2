@@ -102,6 +102,20 @@
     entity_id: input_text.[[ p ]]_ng_[[ ng.id ]]_rotation
   data:
     value: overview,climate,air,photos
+[%- if inputs.photo_dir | default(none) %]
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_photo_mode
+  data:
+    option: separate
+[%- endif %]
+[%- if calendars %]
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_event_preview
+  data:
+    option: follow_rotation
+[%- endif %]
 - action: input_text.set_value
   target:
     entity_id: input_text.[[ p ]]_ng_[[ ng.id ]]_hidden
@@ -416,7 +430,7 @@
 [#- SPEC-072 (pages plan, Task 9): the pages sensor.<p>_screen lists while the tablet opens Ramka NG, as
     `{id, label, icon}`, in the rail's order: every page this home's inputs register, on the same
     conditions as the pages' `available` (cards/ng/pages/*.js): Ambient's `overview`, Home and Settings
-    always; Controls with a light, cover or player; Climate with a room's temperature; Air with a room's
+    always; Controls with a light, cover, player, action, timer or visible Status appliance; Climate with a room's temperature; Air with a room's
     CO2, PM2.5, VOC or NOx; Music with a player; Photos with photo_dir; Plants with a plant (or discover);
     Status with an item and status_page, or mains or power_meters (the page's power tiles); Calendar with a calendar. The state is one of these ids, so a
     Dashboard page not listed reads as `overview`. -#]
@@ -425,7 +439,9 @@
 [%- set ng_status = inputs.status | default({}) or {} -%]
 [%- set ng_has = {
     'overview': true, 'home': true,
-    'controls': (inputs.lights | default([]) or inputs.covers | default([]) or mp),
+    'controls': (inputs.lights | default([]) or inputs.covers | default([]) or mp
+      or inputs.actions | default([]) or inputs.timers | default([])
+      or (inputs.status_page | default(true) and (ng_status.dishwasher | default(none) or ng_status.printer | default(none)))),
     'climate': (inputs.climate | default([]) or []) | selectattr('temperature', 'defined') | selectattr('temperature') | list | length > 0,
     'air': air_rooms | selectattr('co2', 'defined') | list | length > 0 or air_rooms | selectattr('pm2_5', 'defined') | list | length > 0
       or air_rooms | selectattr('voc', 'defined') | list | length > 0 or air_rooms | selectattr('nox', 'defined') | list | length > 0,
@@ -542,6 +558,16 @@ input_select:
       - home
       - controls
       - stay
+  [%- if inputs.photo_dir | default(none) %]
+  [[ p ]]_ng_[[ ng.id ]]_photo_mode:
+    name: [[ named(' ng ' ~ ng.label ~ ' photo mode') ]]
+    options: [separate, interleaved]
+  [%- endif %]
+  [%- if calendars %]
+  [[ p ]]_ng_[[ ng.id ]]_event_preview:
+    name: [[ named(' ng ' ~ ng.label ~ ' event preview') ]]
+    options: [follow_rotation, show, hide]
+  [%- endif %]
   [[ p ]]_ng_[[ ng.id ]]_theme:
     name: [[ named(' ng ' ~ ng.label ~ ' theme') ]]
     icon: mdi:theme-light-dark

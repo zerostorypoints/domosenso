@@ -89,6 +89,32 @@ const AMBIENT = { far: { placement: "far" }, near: { placement: "near" }, empty:
 export function matrix() {
   const cases = [];
   const size = (s) => s.split("x").map(Number);
+  for (const theme of ["dark", "light"]) {
+    cases.push({name:`ambient-compact-air-${theme}`, width:1100, height:720,
+      query:{ui:"ambient", screen:"air", placement:"far", music:"paused", airrooms:4, aircheck:"ambient", theme}});
+    for (const screen of ["climate", "overview"]) {
+      const query = {ui:"ambient", placement:"far", music:"paused", lang:"pl", theme,
+        rooms:10, longRooms:1, cond:"partlycloudy", co2:1,
+        ...(screen === "climate" ? {screen} : {ambientC:"home"})};
+      cases.push({name:`ambient-compact-${screen}-${theme}`, query, width:1100, height:720});
+      if (screen === "climate") cases.push({name:`ambient-compact-climate-wide-${theme}`,
+        query:{...query,longRooms:3}, width:1280, height:720});
+    }
+  }
+  for (const [scene,theme,s,expect] of [
+    ["home","dark","1100x600",".amb-shortcuts button + button"],
+    ["home","light","1100x720",".amb-shortcuts button + button"],
+    ["status","light","1100x720",".as-machine,.as-all"],
+    ["break","light","820x1180",".aph[data-local-photo] .pf-fg"],
+    ["plants","dark","1100x720",".asp-grid"],
+    ["plants","light","1100x600",".asp-grid"],
+    ["empty","dark","820x1180",".amb-base"],
+  ]) {
+    const [width,height] = size(s);
+    const query = {ambientC:scene,ui:"ambient",placement:scene==="home" && theme==="light" ? "near" : "far",theme,music:"paused",expect};
+    if (scene === "plants" && height === 600) query.lang = "pl";
+    cases.push({name:`ambient-c-${scene}-${theme}-${s}`,query,width,height});
+  }
   for (const [kind, extra] of Object.entries(AMBIENT)) {
     for (const [mode, theme] of Object.entries(THEMES)) {
       for (const s of SIZES) {
@@ -103,18 +129,29 @@ export function matrix() {
   for (const [mode, theme] of Object.entries(THEMES)) {
     for (const s of SHORT_SIZES) {
       const [width, height] = size(s);
-      cases.push({ name: `ambient-short-${mode}-${s}`, query: { ui: "ambient", placement: "far", theme, music: "paused", cond: "partlycloudy" }, width, height });
+      cases.push({ name: `ambient-short-${mode}-${s}`, query: { ui: "ambient", placement: "far", theme, music: "paused", cond: "partlycloudy", co2: "1", aircheck: "overview" }, width, height });
     }
   }
   for (const s of HEADER_SIZES) {
     const [width, height] = size(s);
+    // The default Ambient fixture has a music takeover and no CO₂ in the selected room.
+    for (const placement of ["near", "far"]) {
+      for (const [mode, theme] of Object.entries(THEMES)) {
+        const query = { ui: "ambient", placement, theme, music: "paused", co2: "1", aircheck: "overview" };
+        cases.push({ name: `air-overview-${placement}-${mode}-${s}`, query, width, height });
+      }
+    }
     for (const screen of HEADER_SCREENS) {
       const query = { ui: "ambient", placement: "far", theme: "dark", attn: "2",
         ...(screen === "music" ? {} : { music: "paused" }), ...(screen === "overview" || screen === "music" ? {} : { screen }) };
+      if (screen === "air") query.aircheck = "ambient";
       cases.push({ name: `header-ambient-${screen}-${s}`, query, width, height });
     }
     for (const page of HEADER_PAGES) {
-      cases.push({ name: `header-dash-${page}-${s}`, query: { ui: "dashboard", page, placement: "near", theme: "dark", attn: "2" }, width, height });
+      const query = { ui: "dashboard", page, placement: "near", theme: "dark", attn: "2" };
+      if (page === "air") query.aircheck = "dashboard";
+      if (page === "home") Object.assign(query, { co2: "1", aircheck: "overview" });
+      cases.push({ name: `header-dash-${page}-${s}`, query, width, height });
     }
   }
   // The notice centre (SPEC-078) on the wall tablet's WebView and in portrait: open over the
@@ -142,8 +179,8 @@ export function matrix() {
       tap: '.wl[data-key^="climate-air"] [data-respond="snooze"]', expect: '.wl[data-key^="climate-air"] [data-respond="snooze"][disabled]' }, width, height });
     cases.push({ name: `warnings-sheet-hub-${s}`, query: { ...dash, theme: "dark", ...hub("centre"), sheet: "attn",
       tap: '.wl[data-key="weather.wind"] [data-open="warnings"]', expect: '.sheet.on .wl[data-kind="wind"] ~ .wl[data-kind="warning"] ~ .wl[data-kind="warning"]' }, width, height });
-    cases.push({ name: `header-hub-one-${s}`, query: { ...dash, theme: "dark", ...hub("one"), expect: ".top .attn:not([data-compact])", absent: ".top .bell" }, width, height });
-    cases.push({ name: `header-hub-many-${s}`, query: { ...dash, theme: "dark", ...hub("centre"), expect: ".top .attn", absent: ".top .bell" }, width, height });
+    cases.push({ name: `header-hub-one-${s}`, query: { ...dash, theme: "dark", ...hub("one"), expect: ".top .attn[data-routine][data-compact][aria-label] ~ [data-centre]" }, width, height });
+    cases.push({ name: `header-hub-many-${s}`, query: { ...dash, theme: "dark", ...hub("centre"), expect: ".top .attn ~ [data-centre]" }, width, height });
     cases.push({ name: `header-hub-bell-${s}`, query: { ...dash, theme: "dark", ...hub("bell"), expect: ".top .bell", absent: ".top .attn" }, width, height });
     cases.push({ name: `ambient-hub-many-${s}`, query: { ui: "ambient", placement: "far", theme: "dark", music: "paused", ...hub("centre"), expect: ".top .attn", absent: ".top .bell" }, width, height });
   }
@@ -281,6 +318,16 @@ const NOTICES_FIXTURE = (lang) => `/components/ramka/cards/ng/testing/fixture-no
 export function serve(root = ROOT) {
   const server = http.createServer((req, res) => {
     const asked = decodeURIComponent(new URL(req.url, "http://x").pathname);
+    if (asked === "/local/ambient-c/index.json") {
+      const photos = Array.from({length:5},(_,i)=>({folder:"Sea", event:"Summer by the sea",path:i+".jpg"}));
+      res.writeHead(200,{"content-type":"application/json"}).end(JSON.stringify({photos}));
+      return;
+    }
+    if (/^\/local\/ambient-c\/[0-4]\.jpg$/.test(asked)) {
+      res.writeHead(200,{"content-type":"image/jpeg"});
+      fs.createReadStream(path.join(root,"examples/demo-home/media/ambient-sea.jpg")).pipe(res);
+      return;
+    }
     const strings = NOTICES_STRINGS.exec(asked);
     const file = path.join(root, path.normalize(strings ? NOTICES_FIXTURE(strings[1]) : asked));
     if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404).end("not found"); return; }

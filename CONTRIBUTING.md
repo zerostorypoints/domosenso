@@ -38,7 +38,7 @@ integration as the worked example (skill `new-integration`).
 - **Privacy.** Nothing from a real home: no real names, rooms, entity ids, addresses, photos or floor
   plans; examples use the demo home (Alex and Sam). `tests/test_catalog_content.py::test_privacy`
   checks it. The one exception is the maintainer's own Ramka photos in `.github/readme/`.
-- `tools/check-all.sh` is green before a pull request.
+- [Selected checks](docs/CHECKS.md) pass for local edits before committing and for the reviewed branch before the PR. Include both scopes.
 
 ## Layout
 
@@ -97,7 +97,7 @@ updates that preserve customizations, prerequisites, verification and where mode
 | skill | use it to |
 |---|---|
 | [onboard-home](.ai/skills/onboard-home/SKILL.md) | start a new home: interview, recommend components, `domosenso init`, add `backup`, stop at `deploy production --plan` |
-| [check](.ai/skills/check/SKILL.md) | run `tools/check-all.sh` and report pass or fail per step |
+| [check](.ai/skills/check/SKILL.md) | check local edits with `--commit`, then the reviewed branch with `python3 tools/ci_scope.py` |
 | [new-component](.ai/skills/new-component/SKILL.md) | scaffold `components/<id>/` and get the checker and tests passing |
 | [new-integration](.ai/skills/new-integration/SKILL.md) | bring a device the catalog lacks: find or write its integration, add it to the catalog in a PR |
 | [floorplan-from-image](.ai/skills/floorplan-from-image/SKILL.md) | trace a floor plan image into `domosenso/floorplan.json`, match rooms to areas, `floorplan push` |
@@ -114,6 +114,8 @@ updates that preserve customizations, prerequisites, verification and where mode
 They need Docker or `uv` and flash nothing. Run from the repository root.
 
 ```bash
+python3 tools/ci_scope.py --commit              # current edits before committing
+python3 tools/ci_scope.py                       # reviewed branch before the PR, see CHECKS.md
 tools/check-all.sh                           # all of the below: agents_check, pytest, npm test,
                                              # catalog_check, ha-check and esphome-check for every component
 uv run tools/agents_check.py                 # AGENTS.md within 32,768 bytes, CLAUDE.md, skills and their links

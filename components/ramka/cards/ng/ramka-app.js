@@ -6,8 +6,10 @@
 //
 // Re-render discipline: every mounted page, widget and sheet lists its `entities`; a new hass
 // updates only those whose state objects changed. A new size, route or mode updates them all.
+import { frameAvailable, screenTimers, signal, TIMER_CSS } from "./shell/timers.js";
 import { makeContext } from "./core/context.js";
-import { hubStrings, loadStrings } from "./core/notices.js";
+import { reviewPlant } from "./shell/centre.js";
+import { hubStrings, loadStrings, routine } from "./core/notices.js";
 import { language } from "../lib/i18n.js";
 import { createStore } from "./core/store.js";
 import { tokenCss, fontFace, resolveLook } from "./design/tokens.js";
@@ -17,7 +19,7 @@ import { esc } from "./widgets/base.js";
 import { pageOf, hasPage } from "./shell/pages.js";
 import { railHtml, RAIL_CSS } from "./shell/rail.js";
 import { headerHtml, timeText, HEADER_CSS } from "./shell/header.js";
-import { attentionItems, pillAction, markCompact, PILL_CSS } from "./shell/pill.js";
+import { attentionEntities, attentionItems, pillAction, markCompact, PILL_CSS } from "./shell/pill.js";
 import { sheetOf, sheetHtml, SHEET_CSS } from "./shell/sheets.js";
 import { createToasts, TOAST_CSS } from "./shell/toasts.js";
 import { attachGestures } from "./shell/gestures.js";
@@ -29,8 +31,8 @@ import "./pages/air.js";
 import "./pages/climate.js";
 import "./pages/controls.js";
 import "./pages/music.js";
-import "./pages/plants.js";
-import "./pages/status.js";
+import { selectPlant } from "./pages/plants.js";
+import { resolveTarget } from "./pages/status.js";
 import "./pages/settings.js";
 import "./pages/photos.js";
 import "./pages/calendar.js";
@@ -71,7 +73,7 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
   display: flex; flex-direction: column; gap: 10px; }
 .notice b { font-size: var(--t-title); font-weight: 500; color: var(--alert); }
 .notice span { font-size: var(--t-sub); color: var(--muted); overflow-wrap: anywhere; }
-${RAIL_CSS}${HEADER_CSS}${PILL_CSS}${SHEET_CSS}${TOAST_CSS}${PAGER_CSS}`;
+${TIMER_CSS}${RAIL_CSS}${HEADER_CSS}${PILL_CSS}${SHEET_CSS}${TOAST_CSS}${PAGER_CSS}`;
 
 // The look (design/tokens.js): `?look=` on the page's address, for trying one on a screen, wins
 // over the screen's look helper, which wins over the card config's optional `look`.
@@ -111,7 +113,15 @@ class RamkaApp extends HTMLElement {
   setConfig(config) {
     if (!config || typeof config !== "object" || !config.helpers) throw new Error("ramka-app: helpers are missing in the card config");
     this._teardown();
-    this._config = config;
+    if (!this._airSelection || this._config?.prefix !== config.prefix || this._config?.screen?.id !== config.screen?.id) this._airSelection = {};
+    // Each mounted card owns its pager, selection and duty observers, even for a reused config.
+    this._config = { ...config };
+    if (config.status?.items) {
+      this._config.status = { ...config.status, items: config.status.items.map(item =>
+        item.dishwasher ? { ...item, dishwasher: { ...item.dishwasher } } : item) };
+    }
+    this._airIds = [...(config.rooms ?? []).map(r => r.co2),
+      ...(config.air?.rooms ?? []).flatMap(r => [r.score?.entity, ...(r.tiles ?? []).map(t => t.entity)])].filter(Boolean);
     this._deviceChecked = false;
     this._frontendSeen = undefined;
     this._store = createStore(config);
@@ -121,11 +131,28 @@ class RamkaApp extends HTMLElement {
 
   set hass(hass) {
     const prev = this._hass;
+    const sessionChanged = prev?.connection !== hass?.connection || prev?.user?.id !== hass?.user?.id;
+    const mode = "input_select." + this._config?.prefix + "_mode";
+    const powerChanged = this._config?.screen?.tablet &&
+      (prev?.states?.[mode]?.state === "off") !== (hass?.states?.[mode]?.state === "off");
+    if (sessionChanged || powerChanged) {
+      this._shown.page = null;
+      this._airSelection = {};
+      this._resetAmbient();
+    }
+    const metadataChanged = this._airIds?.some(id => {
+      const a = prev?.states?.[id]?.attributes, b = hass?.states?.[id]?.attributes;
+      return a?.unit_of_measurement !== b?.unit_of_measurement || a?.device_class !== b?.device_class;
+    });
+    const refreshAir = sessionChanged || metadataChanged || prev?.entities !== hass?.entities || prev?.devices !== hass?.devices;
+    if (refreshAir) {
+      if (["air","ambient","home"].includes(this._shown.page)) this._shown.page = null;
+    }
     this._hass = hass;
     if (this._maybeLeave(hass)) return;
     this._maybeOpenDeviceScreen();
     this._maybeLoadNotices(hass);
-    this._render(prev);
+    this._render(prev, { force: !!refreshAir });
   }
 
   // The notices strings of the card's language, again whenever the hub's kinds_index changes; drawn
@@ -208,6 +235,8 @@ class RamkaApp extends HTMLElement {
       });
       this._ro.observe(this);
     }
+    this._frameChanged = () => this._render(this._hass, { force: true });
+    window.addEventListener("domosenso-frame-timer-host", this._frameChanged);
     this._startClock();
     this._render(null);
   }
@@ -215,12 +244,16 @@ class RamkaApp extends HTMLElement {
   // Off the page nothing runs: the page (and Ambient's rotation timer) is unmounted, a sheet closed,
   // and what was on screen forgotten, so connectedCallback mounts afresh.
   disconnectedCallback() {
+    window.removeEventListener("domosenso-frame-timer-host", this._frameChanged);
+    this._timers?.destroy();
+    this._timers = null;
     clearTimeout(this._tick);
     this._tick = null;
     this._ro?.disconnect();
     this._ro = null;
     this._closeSheet(false);
     this._unmountPage();
+    this._resetAmbient();
     this._el?.body.replaceChildren();
     this._shown = {};
   }
@@ -258,8 +291,9 @@ class RamkaApp extends HTMLElement {
   }
 
   _ctx(s, ui) {
-    const ctx = makeContext({ hass: this._hass, config: this._config, navigate: (r) => this._go(r), openSheet: (id) => this._openSheet(id), size: this._size });
+    const ctx = makeContext({ hass: this._hass, airSelection: this._airSelection, config: this._config, navigate: (r) => this._go(r), openSheet: (id) => this._openSheet(id), size: this._size });
     return Object.assign(ctx, {
+      frame: frameAvailable() && hasPage("settings", ctx) ? () => signal("open") : null,
       route: s.route, ui, settings: s,
       placement: s.placement || this._config.screen?.placement || "near",
       sheet: this._sheet?.id ?? null,
@@ -317,22 +351,32 @@ class RamkaApp extends HTMLElement {
     } else {
       // `onHass` is the page's optional hook for a hass it does not list entities for (a hosted card).
       this._page?.handle.onHass?.(hass);
-      if (this._page && changed(this._page.handle.entities)) this._page.handle.update?.(ctx);
+      // HA can deliver the device registry after the first state snapshot.
+      const registryChanged = prev?.entities !== hass.entities;
+      const printerPage = pageId === "controls" || pageId === "status";
+      if (this._page && ((printerPage && registryChanged) || changed(this._page.handle.entities))) this._page.handle.update?.(ctx);
       for (const w of this._widgets) if (changed(w.entities)) w.update?.(ctx);
-      if (this._sheet && changed(this._sheet.handle.entities)) this._sheet.handle.update?.(ctx);
+      if (this._sheet && ((this._sheet.id === "status.printer" && registryChanged) || changed(this._sheet.handle.entities))) this._updateSheet(ctx);
     }
 
     // A screen that bleeds (Ambient's photo) takes the whole stage; asked after the page moved its step.
     st.toggleAttribute("data-bleed", !missing && ui === "ambient" && !!this._page && !!pageOf(this._page.id)?.bleed?.(ctx));
 
     // Header and rail: on a new mode, route or size, or when what they read changed.
-    const own = [this._config.attention, this._config.notices, this._config.weather, ...Object.values(this._config.helpers)];
+    const own = [...attentionEntities(this._config), this._config.weather, ...Object.values(this._config.helpers)];
     if (force || modeChanged || routeChanged || changed(own) || changed(this._page?.handle.entities)) {
       this._items = missing ? [] : attentionItems(ctx);
       this._drawChrome(ctx, pageId ? pageOf(pageId) : null);
     }
     Object.assign(shown, { ui, missing, page: pageId, sub: s.route.sub ?? null });
     this._drawPager();
+    if (missing || !pageId) {
+      this._timers?.destroy();
+      this._timers = null;
+    } else {
+      this._timers ??= screenTimers(st, open => this._ambient?.pass?.hold("timer", open));
+      this._timers.update(ctx);
+    }
   }
 
   // Ambient's pager (shell/pager.js): the screens and the views of the one on show, as the page says.
@@ -353,8 +397,10 @@ class RamkaApp extends HTMLElement {
 
   _drawChrome(ctx, page) {
     const dots = new Set(this._items.map((i) => i.page).filter(Boolean));
+    const routineDots = new Set(dots);
+    for (const item of this._items) if (!routine(item)) routineDots.delete(item.page);
     // Written only when the markup differs, so a tile's change on the page leaves the header and rail alone.
-    const rail = ctx.ui === "dashboard" ? railHtml(ctx, { current: ctx.route.page, dots }) : "";
+    const rail = ctx.ui === "dashboard" ? railHtml(ctx, { current: ctx.route.page, dots, routineDots }) : "";
     const top = headerHtml(ctx, { page, items: this._items, now: new Date() });
     if (rail !== this._chrome?.rail) this._el.side.innerHTML = rail;
     if (top !== this._chrome?.top) { this._el.top.innerHTML = top; markCompact(this._el.top); }
@@ -366,7 +412,7 @@ class RamkaApp extends HTMLElement {
     host.className = "view";
     this._el.body.append(host);
     const widget = (name, el, opts) => this._mountWidget(name, el, opts, ctx);
-    const handle = pageOf(id).mount(host, ctx, { widget }) ?? {};
+    const handle = pageOf(id).mount(host, ctx, { widget, session: this._ambient }) ?? {};
     this._page = { id, handle };
   }
 
@@ -394,18 +440,48 @@ class RamkaApp extends HTMLElement {
   _updateAll(ctx) {
     this._page?.handle.update?.(ctx);
     for (const w of this._widgets) w.update?.(ctx);
-    this._sheet?.handle.update?.(ctx);
+    this._updateSheet(ctx);
+  }
+
+  _updateSheet(ctx) {
+    if (!this._sheet) return;
+    const sheet = sheetOf(this._sheet.id);
+    if (sheet?.sub) this._el.sheet.querySelector(".sh span").textContent = sheet.sub(ctx) ?? "";
+    this._sheet.handle.update?.(ctx);
+  }
+
+  _resetAmbient() {
+    this._pendingMachine = null;
+    this._ambient?.batch?.destroy();
+    this._ambient?.pass?.destroy();
+    this._ambient = {};
   }
 
   _teardown() {
+    this._timers?.destroy();
+    this._timers = null;
     this._closeSheet(false);
     this._unmountPage();
+    this._resetAmbient();
     this._toasts?.clear();
     this._chrome = null;
     if (this._el) { this._el.body.replaceChildren(); this._el.side.replaceChildren(); this._el.top.replaceChildren(); }
   }
 
+  _goMachine(target) {
+    if (!hasPage("status",this._ctxNow) || !resolveTarget(this._ctxNow,target)) return;
+    this._store.setUi(this._hass, "dashboard");
+    this._go("status");
+    const request = this._pendingMachine = { ...target };
+    queueMicrotask(() => {
+      if (this._pendingMachine !== request) return;
+      this._pendingMachine = null;
+      if (this._page?.id === "status" && !this._sheet) this._page.handle.openTarget(request,this._ctxNow);
+    });
+  }
+
   _go(route) {
+    this._pendingMachine = null;
     if (!this._hass) return;
     this._closeSheet(false);
     this._store.go(this._hass, route);
@@ -413,6 +489,7 @@ class RamkaApp extends HTMLElement {
   }
 
   _openSheet(id) {
+    if (id === "timers") { this._timers?.show(); return; }
     const sheet = sheetOf(id) ?? sheetOf("attn");
     const realId = sheetOf(id) ? id : "attn";
     this._closeSheet(false);
@@ -422,6 +499,7 @@ class RamkaApp extends HTMLElement {
     el.dataset.sheet = realId;
     el.classList.add("on");
     const handle = sheet.mount(el.querySelector(".sb"), ctx) ?? {};
+    this._ambient?.pass?.hold("sheet", true);
     this._sheet = { id: realId, handle };
     if (this._ctxNow) this._ctxNow.sheet = realId;
   }
@@ -430,6 +508,7 @@ class RamkaApp extends HTMLElement {
     if (!this._sheet) return;
     this._sheet.handle.destroy?.();
     this._sheet = null;
+    this._ambient?.pass?.hold("sheet", false);
     const el = this._el.sheet;
     el.classList.remove("on");
     el.replaceChildren();
@@ -444,6 +523,8 @@ class RamkaApp extends HTMLElement {
     this._tick = setTimeout(() => {
       const t = this.shadowRoot?.querySelector(".time");
       if (t && this._ctxNow) t.textContent = timeText(this._ctxNow, new Date());
+      // A quiet sensor can expire without a HA change event.
+      if (this._config?.air || this._config?.rooms?.some(r => r.co2)) this._render(this._hass, { force: true });
       this._startClock();
     }, 60000 - (now.getSeconds() * 1000 + now.getMilliseconds()) + 50);
   }
@@ -452,12 +533,14 @@ class RamkaApp extends HTMLElement {
   // views of the screen on show. Dashboard: left / right step the page's views. A page with one view
   // ignores a step. A swipe never switches a device (it never clicks) and is ignored under a sheet.
   _onSwipe(dir) {
+    if (this._el?.stage.querySelector(".timer-dialog[open], .amb dialog[open]")) return;
     if (!this._hass || this._shown.missing !== false || this._sheet) return;
     const ambient = this._shown.ui === "ambient";
     if (dir === "up" || dir === "down") {
       if (ambient) this._page?.handle.screen?.(dir === "up" ? 1 : -1);
       return;
     }
+    if (ambient) { this._page?.handle.step?.(dir === "left" ? 1 : -1); return; }
     const page = this._shown.page ? pageOf(this._shown.page) : null;
     if ((page?.views?.(this._ctxNow) ?? 1) > 1) page.step?.(dir === "left" ? 1 : -1);
   }
@@ -474,6 +557,16 @@ class RamkaApp extends HTMLElement {
     const hit = (sel) => path.find((n) => n.matches(sel));
 
     if (this._shown.ui === "ambient") {
+      const machine = hit("[data-machine-target]");
+      if (machine) {
+        this._goMachine({ kind:machine.dataset.kind, entity:machine.dataset.machineTarget, quick:machine.hasAttribute("data-quick") });
+        return;
+      }
+      // Only the overview thumbnail can be enlarged. Full-screen photos already fill the stage.
+      const thumbnail = hit('[data-widget="photo"]');
+      if (thumbnail) { this._page.handle.enlarge(thumbnail); return; }
+      if (hit("[data-close-photo]")) { this._page.handle.closePicture(); return; }
+      if (hit(".amb dialog") && !hit("[data-go]")) return;
       // A tap anywhere opens the Dashboard's Home; a card its page, Controls the controls, the pill its item.
       let target = "home", sheet = null;
       if (hit("[data-tocontrols]")) target = hasPage("controls", this._ctxNow) ? "controls" : "home";
@@ -507,7 +600,14 @@ class RamkaApp extends HTMLElement {
       if (el.dataset.go && hasPage(el.dataset.go, this._ctxNow)) this._go(el.dataset.go);
       this._openSheet(el.dataset.open);
     } else if (hasPage(el.dataset.go, this._ctxNow)) {
+      const detail = el.dataset.noticePlant && selectPlant(this._ctxNow, el.dataset.noticePlant);
+      const row = detail && el.closest(".wl[data-key]");
+      const ctx = this._ctxNow;
       this._go(el.dataset.go);
+      if (detail) {
+        this._openSheet("plants.plant");
+        if (this._sheet?.id === "plants.plant" && row) void reviewPlant(ctx, row.dataset);
+      }
     }
   }
 }

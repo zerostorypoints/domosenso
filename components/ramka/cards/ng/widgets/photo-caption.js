@@ -27,23 +27,41 @@ export function captionOf(path) {
 // The index file {photos: [{path, event, date, folder}]} per URL.
 const INDEXES = new Map();
 export const clearIndexes = () => INDEXES.clear();
-export async function loadIndex(url, done, path) {
-  if (!url || typeof fetch !== "function") return;
+function fresh(hit, path) {
+  if (!hit?.entries) return false;
+  const age = Date.now() - hit.at;
+  return age < 300000 && !(path && !hit.by[path] && age > 10000);
+}
+
+// Keep results shared but never retain rejected promises or overwrite a newer cache.
+export function readIndex(url, path) {
   const hit = INDEXES.get(url);
-  if (hit) {
-    const age = Date.now() - hit.at;
-    // A photo this copy does not know: its folder is newer than the copy.
-    if (age < 300000 && !(path && !hit.by[path] && age > 10000)) return;
-  }
-  INDEXES.set(url, { at: Date.now(), by: hit?.by ?? {} });
+  if (hit?.pending) return hit.pending;
+  if (fresh(hit, path)) return Promise.resolve(hit.entries);
+  const next = { by:hit?.by ?? Object.create(null) };
+  INDEXES.set(url, next);
+  next.pending = fetch(`${url}?t=${Date.now()}`, { cache:"no-store" })
+    .then(async r => {
+      if (!r.ok) throw new Error("Photo index unavailable");
+      const { photos } = await r.json();
+      if (!Array.isArray(photos)) throw new Error("Invalid photo index");
+      const by = Object.create(null);
+      for (const entry of photos) if (typeof entry?.path === "string") by[entry.path] = entry;
+      if (INDEXES.get(url) === next) INDEXES.set(url, { at:Date.now(), by, entries:photos });
+      return photos;
+    }).catch(error => {
+      if (INDEXES.get(url) === next) INDEXES.delete(url);
+      throw error;
+    });
+  return next.pending;
+}
+
+export async function loadIndex(url, done, path) {
+  if (!url || typeof fetch !== "function" || fresh(INDEXES.get(url), path)) return;
   try {
-    const r = await fetch(`${url}?t=${Date.now()}`, { cache: "no-store" });
-    if (!r.ok) return;
-    const by = {};
-    for (const p of (await r.json()).photos || []) by[p.path] = p;
-    INDEXES.set(url, { at: Date.now(), by });
+    await readIndex(url, path);
     done?.();
-  } catch (e) {
+  } catch {
     // The caption falls back to the path's own folder.
   }
 }
@@ -51,10 +69,10 @@ export async function loadIndex(url, done, path) {
 // The index entry {path, width, height, ...} of a photo, once the index file is loaded.
 export const photoEntry = (url, path) => (url ? INDEXES.get(url)?.by?.[path] ?? null : null);
 
-export function captionFor(ctx, c) {
-  const path = c?.path ? ctx.state(c.path).value : null;
+export function captionFor(ctx, c, entry) {
+  const path = entry?.path ?? (c?.path ? ctx.state(c.path).value : null);
   if (!path) return null;
-  const ph = c.index ? INDEXES.get(c.index)?.by?.[path] : null;
+  const ph = entry ?? photoEntry(c.index, path);
   const levels = c.caption_levels ? ctx.state(c.caption_levels).value ?? "1" : "1";
   const date = (d) => (d && !Number.isNaN(d.getTime()) ? formatDate(ctx.hass, d, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "");
   if (ph) {

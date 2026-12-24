@@ -26,7 +26,7 @@ import { registerPage } from "../shell/pages.js";
 import { esc, value, numberOf, roomName, onResize } from "../widgets/base.js";
 import { el, levelPaint, fadedFill, exceedFill } from "../widgets/chart.js";
 import { hourly } from "../widgets/history.js";
-import { airSources, hasReadings, entitiesOf, limitsFor, levelOf, roomTiles, worstOf } from "../widgets/air-data.js";
+import { airSources, airMetadata, airScope, shown as isShown, hasReadings, entitiesOf, limitsFor, levelOf, roomTiles, worstOf } from "../widgets/air-data.js";
 import { todayOf, tint, levelTint } from "../widgets/climate-tint.js";
 import { tileCss, bandHtml, placeBand } from "../widgets/tile-curve.js";
 import { gridOf as climateGrid, MAX_TILES } from "./ambient-climate.js";
@@ -54,6 +54,20 @@ ${tileCss("asa")}
 .asa-tile[data-level="raised"] .t .v { color: var(--raised); }
 .asa-tile[data-level="high"] .t .v { color: var(--alert); }
 .asa-tile .h { display: none; }
+/* A station without a friendly name can fall back to a long entity ID.
+   Fit the label to its tile before wrapping, preserving the normal size for short names. */
+.asa-room .n {
+  font-size: clamp(var(--t-scr-min), calc((100cqw - 2 * var(--pad) - 8px) / var(--name-fit)), var(--t-scr-name));
+  white-space: normal; overflow-wrap: anywhere;
+}
+@container tile (max-width: 290px) {
+  .asa-tile .hd { flex: none; }
+  .asa-tile .n { white-space: normal; overflow-wrap: anywhere; font-size: clamp(16px, 8cqw, var(--t-scr-name)); }
+  .asa-tile .asa-in { --pad: 12px; }
+}
+/* Keep the producer legible with a longer localized score name. */
+.asa-read[data-kind="score"] .n { font-size: clamp(14px, 6.4cqw, var(--t-scr-name)); }
+
 .asa-tile svg.crv .lim { stroke: var(--faint); stroke-opacity: .7; stroke-width: 1px; vector-effect: non-scaling-stroke; }
 /* A narrow, short tile: the value alone, no curve. */
 @container tile (max-width: 290px) and (max-height: 160px) {
@@ -104,14 +118,15 @@ export function fitOf(text, unit) {
 }
 
 const tileHtml = (cls, kind, name, unit, span) => `<div class="asa-tile ${cls}" data-kind="${esc(kind)}"${span > 1 ? ` style="grid-column: span ${span}"` : ""}><i class="glow"></i>
-  <div class="asa-in"><div class="hd"><span class="n">${esc(name)}</span><span class="h"></span></div>
+  <div class="asa-in"><div class="hd"><span class="n" style="--name-fit:${fitOf(name)}">${esc(name)}</span><span class="h"></span></div>
   <div class="t"><span class="v"></span><span class="u">${esc(unit ?? "")}</span></div>${bandHtml()}</div></div>`;
 
 // The readings under the rooms: one room (or none): its own; several: each room's, the worst kept
 // when there are more than a row holds, in the rooms' order.
 function readingsOf(ctx, src) {
   const rooms = src.rooms;
-  const all = rooms.length > 1 ? rooms.flatMap((r) => roomTiles(ctx, src, r.id, rooms)) : roomTiles(ctx, src, rooms[0]?.id ?? null, rooms);
+  const ids = new Set([...rooms.map(r => r.id), ...src.stations.map(s => s.room)]);
+  const all = [...ids].flatMap(id => roomTiles(ctx, src, id));
   if (all.length <= MAX_READINGS) return all;
   const keep = new Set();
   const left = [...all];
@@ -124,7 +139,7 @@ export const AMBIENT_AIR = {
   title: (ctx) => ctx.t("ng.rail.air"),
   mount(host, ctx) {
     const config = ctx.config ?? {};
-    const src = airSources(config);
+    const src = airSources(config, airMetadata(config, ctx.hass, ctx.airSelection));
     const style = document.createElement("style");
     style.textContent = CSS;
     const root = document.createElement("div");
@@ -134,9 +149,9 @@ export const AMBIENT_AIR = {
     grid.className = "asa-grid";
     root.append(grid);
     host.append(style, root);
-    const rooms = src.rooms;
+    let rooms = src.rooms;
     const now = () => ctx.now?.() ?? new Date();
-    let sig = null, shape = null, reads = [], rows = {}, asked = null, dead = false;
+    let lastScope = null, sig = null, shape = null, reads = [], rows = {}, asked = null, dead = false;
 
     // The tiles, built again only when the readings shown or the orientation change.
     function build() {
@@ -151,13 +166,13 @@ export const AMBIENT_AIR = {
       const roomCells = g.shown + (g.more ? 1 : 0);
       const roomFill = (i) => (i === roomCells - 1 ? roomSpan * (g.cols * g.rows - roomCells + 1) : roomSpan);
       const html = rooms.slice(0, g.shown).map((r, i) => tileHtml(rooms.length === 1 ? "asa-room asa-main" : "asa-room", "co2",
-        rooms.length === 1 ? nameOf(ctx, "co2") : roomName(r), "ppm", roomFill(i)));
+        src.readings.co2.find(c => c.entity === r.co2)?.named ? nameOf(ctx, "co2") + " · " + src.readings.co2.find(c => c.entity === r.co2).label : rooms.length === 1 ? nameOf(ctx, "co2") : roomName(r), "ppm", roomFill(i)));
       if (g.more) html.push(`<div class="asa-tile asa-more" style="grid-column: span ${roomFill(roomCells - 1)}"><div class="asa-in"><span class="mv">${esc(ctx.t("ng.ambient.more_rooms", { count: g.more }))}</span><span class="ml">${esc(ctx.t("ng.ambient.more_rooms_note"))}</span></div></div>`);
       // A reading's room is named when the readings come from more than one room.
       const named = new Set(reads.map((t) => t.room)).size > 1;
       reads.forEach((t, i) => {
         const span = i === reads.length - 1 ? readSpan * (rg.cols * rg.rows - reads.length + 1) : readSpan;
-        html.push(tileHtml("asa-read", t.kind, named && t.roomName ? `${nameOf(ctx, t.kind)} · ${t.roomName}` : nameOf(ctx, t.kind), t.unit, span));
+        html.push(tileHtml("asa-read", t.kind, t.caption ? nameOf(ctx, t.kind) + " · " + t.label : named && t.roomName ? `${nameOf(ctx, t.kind)} · ${t.roomName}` : nameOf(ctx, t.kind), t.unit, span));
       });
       grid.innerHTML = html.join("");
     }
@@ -192,8 +207,11 @@ export const AMBIENT_AIR = {
 
     function update(c) {
       ctx = c;
+      rooms = src.rooms.filter(r => isShown(ctx, src.readings.co2.find(c => c.entity === r.co2)));
+      const scope = airScope(ctx, src);
+      if (scope !== lastScope) { lastScope = scope; rows = {}; }
       reads = readingsOf(ctx, src);
-      const next = [ctx.size?.orientation ?? "landscape", ...reads.map((t) => t.entity)].join(",");
+      const next = [ctx.size?.orientation ?? "landscape", ...rooms.map(r => r.co2), ...reads.map((t) => t.entity)].join(",");
       if (next !== sig) { sig = next; build(); }
       const limits = limitsFor(ctx, src, "co2");
       const tiles = [...grid.querySelectorAll(".asa-room, .asa-read")];
@@ -203,10 +221,10 @@ export const AMBIENT_AIR = {
       });
       [...shown, ...reads].forEach((t, i) => drawTile(tiles[i], t));
       // The statistics, at most every 5 minutes (history.js keeps the answer); drawn when they arrive.
-      const ask = hourly(ctx.hass, [...shown, ...reads].map((t) => t.entity), now().getTime());
+      const ask = hourly(ctx.hass, [...shown, ...reads].map((t) => t.entity), now().getTime(), scope);
       if (ask !== asked) {
         asked = ask;
-        ask.then((res) => { if (!dead && asked === ask) { rows = res ?? {}; update(ctx); } });
+        ask.then((res) => { if (!dead && asked === ask && scope === airScope(ctx, src)) { rows = res ?? {}; update(ctx); } });
       }
     }
 

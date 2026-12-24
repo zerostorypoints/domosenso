@@ -2,6 +2,122 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.53.0 (2026-12-18) · Reviewing reminders
+
+Install Notices 0.4.0, render and reload the dashboard resources and translations.
+The review action is omitted with older Hubs. Plants 0.9.0 can additionally
+coordinate watering reminders with the phone when configured.
+
+## 0.52.0 (2026-12-18) · Notice centre
+
+A routine indicator opens the centre. Hide, snooze and restore work across
+screens of one Home Assistant. NG adds a Plants send history tab. Classic
+uses the same response rules. Older hubs keep the previous actions.
+
+Update Notices, Plants and Ramka together. Render the whole home to rebuild
+the notice index and language files, deploy the generated packages and cards,
+restart Home Assistant and refresh the dashboard. No new service to install.
+Earlier sends cannot be reconstructed from the active notice list.
+
+## 0.51.0 · Confirm a dishwasher unload
+
+Refresh the dashboard. No new inputs are needed. For group selection, edits,
+unload dates and undo, update Dishwasher Duty on the recording HA first and on
+any remote display next. The action list in `get_statistics` must include
+`set_unload`. Older versions retain the single-person path with confirmation.
+The widget now reports the current machine. Use History for missed unloads.
+Both Classic and NG use the same unload day in History and Statistics. Only
+NG adds the selection editor. Existing entries keep their assignment dates.
+Older dashboards do not use
+explicit unload dates when grouping totals. Reverting the dashboard does
+not remove the ledger. The rainbow scene now includes a cat and a dog.
+
+## 0.50.0 · NG dishwasher panorama and window comparisons
+
+Refresh the dashboard after updating. Status and Controls show the monthly
+unload counts on the cycle screen. Statistics combines the leading
+participants’ illustrations on the monthly podium. No input or integration change is required.
+Optionally set `status.dishwasher.rewards` in the Ramka inputs to choose an
+illustration and a message for each local person ID. See the dishwasher tile
+section of the README. Classic and Duty's recording rules are unchanged.
+To revert, remove the optional map, restore the previous Ramka version and
+refresh the dashboard. Duty keeps the history.
+
+NG Air reads an existing single-contact CO₂ trend band. Live readings
+continue to work without Frame. For a 30-day comparison, optionally
+enable Home Memory on the HA that owns the sensors and allow the wall
+user to read the pair. No new Ramka input is required. Rolling back
+the dashboard leaves observations on that HA.
+
+## 0.49.0 · NG notices and compact Ambient screens
+
+Refresh the dashboard after updating. The Dashboard bell opens the notice
+centre in every inbox state. Show again requires a Hub that advertises
+`restore`. Compact weather and room tiles adapt to available space.
+Interleaved photos with All albums now group by the actual photo folder
+so neighbouring trips in one year stay separate. Explicit selections and
+the shared series are unchanged. Tap a full-screen Ambient photo to return
+to Dashboard Home. Only the overview thumbnail opens a larger preview.
+The Photos page remains available from the rail. No input or permission changes. To revert,
+restore the previous component and refresh the dashboard.
+
+## 0.48.0 · Custom times in NG
+
+Refresh the dashboard after updating. The timer dialog accepts custom times and
+asks before replacing a running or paused timer. It uses the existing helper
+and HA permissions. No configuration or Classic changes. Restore the previous
+component version and refresh to roll back.
+
+## 0.47.0 · Ambient preferences (SPEC-091)
+
+No input changes. Existing screens keep their list and rotation switch.
+NG adds optional per-screen photo mode and event preview selectors when their
+sources exist. They default to the separate show and following Calendar.
+To revert, select Separate show, restore the previous list and set the
+preview to follow Calendar before restoring the previous release.
+
+## 0.46.0 (2026-12-16) · NG timers and Frame controls
+
+No input or grant changes. In NG, tap the timer in Controls to pick a duration.
+An active timer moves to the header, including in Ambient. Tap it to manage
+the run. Completion alerts require the existing Frame HA timer mapping.
+Compatible Frame apps move their panel into Settings while NG is available.
+Older apps keep the native launcher. Classic remains available. Refresh the
+dashboard after upgrading. Restore the previous component tag to roll back.
+
+## 0.45.0 (2026-12-16) · Air sources in NG
+
+Existing profiles need no edits. NG stops filling missing readings and scores from
+other rooms. When several groups compete, check their HA device and area assignments.
+If needed, save the old profile, add optional `station` keys to the Ramka `air` list
+as shown in the README and render again. A key stays local to this profile.
+To roll back, restore the old inputs together with the previous managed version.
+Classic controls and shared threshold helpers retain their meaning.
+
+## 0.44.0 (2026-12-16): shared dishwasher results and Ramka NG Controls
+
+Classic and NG keep the selected cycle open after an unload and show the monthly
+participation count. A shared unload can still be pending. With a compatible
+Dishwasher Duty installation, a cleaning run can be marked empty and undone.
+It stays in the history without earning credit.
+
+In NG, Controls brings together the dishwasher, printer, player, lights, covers,
+actions and timers. A timer, action or visible appliance can make the page
+available on its own. Check the visible groups before using All lights off.
+A wind warning or unavailable reading requires a configured wind sensor.
+Home Assistant continues to enforce the cover automations.
+
+**For an existing home** run `domosenso update ramka --to 0.44.0`, deploy the
+rendered package, dashboards and versioned resources together, then reload the
+display. The update preserves the current frontend. To opt into NG, follow
+[Ramka NG setup](README.md#ramka-ng-preview) and keep the start page for
+switching back. No new required inputs.
+
+For shared Duty, update the authority before its clients and verify the same
+active cycle and totals on each. Empty and undo require the corresponding
+actions in the statistics response. Keep the compatible authority and its
+ledger when rolling back a display.
+
 ## 0.43.0 (2026-12-14): the awnings' wind message is a notice, not a row
 
 With `wind_sensor` set, the dashboard added a heading row ("Wind: awnings rolled in") above every

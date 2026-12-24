@@ -1,3 +1,4 @@
+import { overviewAir } from "./air-data.js";
 // The other rooms, in one strip near the sofa: each room's temperature, and its CO₂ where it has a
 // sensor, in the order of the config; the room the Ramka hangs in is left out (it has its own
 // card). A CO₂ above the high limit is coral, as everywhere. Names and values are never cut: the
@@ -39,6 +40,7 @@ const widthOf = (el) => el.getBoundingClientRect?.().width || el.offsetWidth || 
 export function mount(host, ctx, opts = {}) {
   const body = attach(host, CSS);
   host.dataset.go = "climate";
+  const air = overviewAir(ctx, opts.rooms);
   const rooms = (opts.rooms ?? []).filter((r) => r.id !== opts.room && (r.temperature || r.co2));
   const limitIds = [opts.limits?.raised, opts.limits?.high].filter(Boolean);
 
@@ -82,10 +84,11 @@ export function mount(host, ctx, opts = {}) {
     const limits = limitsOf(ctx, opts.limits);
     rooms.forEach((r, i) => {
       const t = r.temperature ? numberOf(ctx.state(r.temperature)) : null;
-      const co2 = r.co2 ? numberOf(ctx.state(r.co2)) : null;
+      const visible = r.co2 && air.visible(ctx, r);
+      const co2 = visible ? numberOf(ctx.state(r.co2)) : null;
       const temp = !r.temperature ? "" : t == null ? "—" : `${value(t, 1)}°`;
       items[i].classList.toggle("high", co2Level(co2, limits) === "high");
-      items[i].querySelector("b").innerHTML = `${temp}${r.co2 ? `<em>${value(co2, 0)} ppm</em>` : ""}`;
+      items[i].querySelector("b").innerHTML = `${temp}${visible ? `<em>${value(co2, 0)} ppm</em>` : ""}`;
     });
     fit();
   }
@@ -94,6 +97,6 @@ export function mount(host, ctx, opts = {}) {
   return {
     update,
     destroy() { stopResize(); fonts?.removeEventListener?.("loadingdone", fit); body.remove(); },
-    entities: [...rooms.flatMap((r) => [r.temperature, r.co2].filter(Boolean)), ...limitIds],
+    entities: [...rooms.flatMap((r) => [r.temperature, r.co2].filter(Boolean)), ...limitIds, ...air.switches],
   };
 }

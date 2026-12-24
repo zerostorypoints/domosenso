@@ -1,3 +1,4 @@
+import { overviewAir } from "./air-data.js";
 // The far plan (Ambient's Plan screen, design 2026-12-10): the floorplan component's plan read from
 // across the room. Pure functions, no DOM: the plan fitted into its box as it is (not turned: it stays
 // the floorplan card's plan), a label point and a label box inside each room; and each room's one
@@ -148,11 +149,12 @@ function readOf(ctx, area, ids) {
 // the Ramka plants that need something (their entity ids); a plant.* in problem counts as well.
 export function roomStates(ctx, areaIds, { plantNeeds = new Set() } = {}) {
   const areas = byArea(ctx.hass);
+  const access = overviewAir(ctx);
   const limits = limitsOf(ctx, ctx.config?.air_limits);
   const out = new Map();
   for (const area of areaIds) {
     const r = readOf(ctx, area, areas.get(area) ?? []);
-    const co2 = Math.max(-Infinity, ...r.co2.map((id) => numberOf(ctx.state(id))).filter((v) => v != null));
+    const co2 = Math.max(-Infinity, ...r.co2.filter(id => access.onPlan(ctx, area, id)).map((id) => numberOf(ctx.state(id))).filter((v) => v != null));
     const level = Number.isFinite(co2) ? co2Level(co2, limits) : null;
     out.set(area, {
       name: ctx.hass?.areas?.[area]?.name || readable(area),

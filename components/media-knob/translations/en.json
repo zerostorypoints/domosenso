@@ -1,0 +1,28 @@
+{
+  "meta": {
+    "description": "Drives the home's player from a Bluetooth LE volume knob, through one of the home's ESPHome BLE proxies. A turn changes the volume at once, a short press plays or pauses, a long press switches the player on or off. The board pairs with the knob by itself and keeps the knob in step with the player's volume. It needs an ESP32 board (such as an M5Stack Atom Lite) running the bermuda-presence BLE proxy near the knob.",
+    "entities": {
+      "knob_connected": "Knob connected: on while the knob is connected to the board; off while it sleeps, which is normal.",
+      "knob_volume_step": "Knob volume step: the volume change per detent, 1 to 10 %.",
+      "knob_long_press": "Knob long press: how long a press must last to switch the player on or off, 400 to 2000 ms.",
+      "knob_send_interval": "Knob send interval: the shortest gap between two volume changes sent while turning, 50 to 500 ms.",
+      "knob_link_interval": "Knob link interval: the Bluetooth link's connection interval while the knob is connected; a turn waits up to one interval.",
+      "forget_knob": "Forget knob: drops the pairing; wake the knob afterwards to pair it again."
+    },
+    "assistant": {
+      "explain": {
+        "title": "About the media knob",
+        "description": "The media knob turns a Bluetooth knob into the volume, play and power control of one player; installed metadata does not show the player's volume or whether the knob is connected.",
+        "examples": [
+          "What does the media knob do?"
+        ]
+      }
+    },
+    "devices": {
+      "anticater-vk01": {
+        "description": "A Bluetooth LE knob that sends volume and play commands, like a small remote.",
+        "does": "Paired with a BLE proxy board, it turns the volume of the home's player, plays or pauses with a press and switches the player on or off with a long press."
+      }
+    }
+  }
+}

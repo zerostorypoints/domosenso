@@ -7,6 +7,7 @@
 // Not a card itself: the page's grid holds the tiles, each a card.
 import { attach, esc, value, onResize } from "./base.js";
 import { el, path, size } from "./chart.js";
+import { contact } from "./ventilation.js";
 import { hourly } from "./history.js";
 import { NAME_KEYS, tilesOf, entitiesOf } from "./air-data.js";
 
@@ -20,7 +21,8 @@ const CSS = `
   border: 2px solid transparent; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card);
   color: var(--text); font: inherit; cursor: pointer; overflow: hidden; -webkit-tap-highlight-color: transparent; }
 .rd[aria-pressed="true"] { border-color: var(--text); }
-.rd .k { font-size: var(--t-ctl); line-height: 1.3; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.rd .k { font-size: var(--t-ctl); line-height: 1.3; color: var(--muted); white-space: normal; text-wrap: balance; overflow-wrap: anywhere; overflow: hidden; max-width: 100%; max-height: 2.6em; }
+.reads:has(.rd .k[data-source]) .k { min-height: 2.6em; }
 .rd .v { font-size: var(--v-s); line-height: 1.15; font-weight: 300; letter-spacing: -0.03em; margin-top: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rd .v small { font-size: var(--t-ctl); color: var(--muted); margin-left: 4px; letter-spacing: 0; }
 .rd .w { font-size: var(--t-sub); line-height: 1.3; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
@@ -29,9 +31,17 @@ const CSS = `
 `;
 
 const WORDS = { good: "ng.ambient.air_good", raised: "ng.ambient.air_raised", high: "ng.air.high" };
-export const wordOf = (ctx, t) => (!t.level ? "" : t.kind === "co2" && t.level === "high" ? ctx.t("ng.ambient.air_high") : ctx.t(WORDS[t.level]));
+export function wordOf(ctx, t) {
+  if (!t.level) return "";
+  if (t.kind === "co2" && t.level === "high") {
+    const item = contact(ctx, ctx.config?.air?.trend_events, t);
+    if (!item || item.state === "closed") return ctx.t("ng.ambient.air_high");
+  }
+  return ctx.t(WORDS[t.level]);
+}
 export function nameOf(ctx, t, withRoom = true) {
   const name = ctx.t(NAME_KEYS[t.kind]);
+  if (withRoom && t.named) return name + " · " + t.label;
   return withRoom && t.kind === "co2" && t.roomName ? ctx.t("ng.air.in_room", { reading: name, room: t.roomName }) : name;
 }
 
@@ -39,7 +49,7 @@ export function mount(host, ctx, opts = {}) {
   const body = attach(host, CSS);
   const src = opts.src;
   const now = () => opts.now?.() ?? new Date();
-  let rows = null, asked = null, tiles = [];
+  let lastScope = null, rows = null, asked = null, tiles = [];
   body.innerHTML = `<div class="reads"></div>`;
   const grid = body.querySelector(".reads");
 
@@ -65,7 +75,7 @@ export function mount(host, ctx, opts = {}) {
 
   function update(c) {
     ctx = c;
-    tiles = tilesOf(ctx, src, opts.room?.());
+    tiles = opts.tiles?.() ?? tilesOf(ctx, src, opts.room?.());
     const kind = opts.kind?.();
     const keys = tiles.map((t) => t.kind).join(",");
     if (grid.dataset.keys !== keys) {
@@ -79,15 +89,19 @@ export function mount(host, ctx, opts = {}) {
       b.setAttribute("aria-pressed", String(t.kind === kind));
       b.classList.toggle("high", t.level === "high");
       b.querySelector(".k").textContent = nameOf(ctx, t);
+      b.querySelector(".k").toggleAttribute("data-source", !!t.named);
       b.querySelector(".n").textContent = value(t.value, t.digits);
       b.querySelector("small").textContent = t.unit;
       b.querySelector(".w").textContent = wordOf(ctx, t);
     });
+    const scope = opts.scope?.();
+    if (scope !== lastScope) { rows = null; lastScope = scope; opts.onRows?.(null); }
     sparks();
-    const ask = hourly(ctx.hass, opts.sparkIds ?? tiles.map((t) => t.entity), now().getTime());
+    const ids = typeof opts.sparkIds === "function" ? opts.sparkIds() : opts.sparkIds ?? tiles.map(t => t.entity);
+    const ask = hourly(ctx.hass, ids, now().getTime(), scope);
     if (ask !== asked) {
       asked = ask;
-      ask.then((r) => { if (asked === ask) { rows = r; sparks(); opts.onRows?.(r); } });
+      ask.then((r) => { if (asked === ask && opts.scope?.() === scope) { rows = r; sparks(); opts.onRows?.(r); } });
     }
   }
 
@@ -95,7 +109,7 @@ export function mount(host, ctx, opts = {}) {
   const stopResize = onResize(grid, sparks);
   return {
     update,
-    destroy() { stopResize(); body.remove(); },
+    destroy() { asked = null; stopResize(); body.remove(); },
     entities: entitiesOf(src),
   };
 }

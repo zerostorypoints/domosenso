@@ -22,6 +22,8 @@
     "approach": "input_select.ramka_ng_wall_approach",
     "rotate": "input_boolean.ramka_ng_wall_rotate",
     "rotation": "input_text.ramka_ng_wall_rotation",
+    "photo_mode": "input_select.ramka_ng_wall_photo_mode",
+    "event_preview": "input_select.ramka_ng_wall_event_preview",
     "hidden": "input_text.ramka_ng_wall_hidden",
     "theme": "input_select.ramka_ng_wall_theme",
     "font": "input_select.ramka_ng_wall_font",
@@ -30,6 +32,7 @@
   },
   "attention": "sensor.ramka_attention",
   "notices": "sensor.domosenso_notices",
+  "notice_send": "sensor.domosenso_notice_send",
   "notices_respond": "script.domosenso_notice_respond",
   "notices_strings": "/local/domosenso/notices/<lang>.json",
   "weather": "weather.forecast_home",
@@ -204,6 +207,7 @@
       "status_label": "Kitchen"
     }
   ],
+  "wind_sensor": "binary_sensor.awnings_wind",
   "actions": [
     {
       "entity": "button.hall_gate_remote_garage",

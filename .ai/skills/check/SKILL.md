@@ -1,14 +1,32 @@
 ---
 name: check
-description: Run every check of the Domosenso catalog (tools/check-all.sh) and report pass or fail per step with the cause. Use before a commit, after changing a component, a tool, a schema, AGENTS.md or a skill, and whenever asked whether the repository is green.
+description: Select Domosenso checks for the current diff and explain the scope, results and any failures. Use before a commit, after changing a component, a tool, a schema, AGENTS.md or a skill, and whenever asked whether the repository is green.
 ---
 
 # check
 
+Follow [Choosing checks](../../../docs/CHECKS.md) from the task worktree in Codex and Claude Code.
+During edits run the affected tests first. Before each commit run `python3 tools/ci_scope.py --commit`.
+Run `git fetch origin main --tags` before branch checks. Stop on conflicting tags and investigate.
+Check that the profile covers all consumers. For NG expect `ramka-ng` for views and
+`ramka-ng-ha` for changes that also affect the package. Keep every Chrome case for
+`ramka-ng-runner`. Keep integration coverage for changes
+to HA behavior. Check the branch release preflight and report any refusal before publishing.
+Preview the branch with `python3 tools/ci_scope.py --plan`. Once independent
+review is complete, run `python3 tools/ci_scope.py` once on the final revision before opening or
+updating the PR. Repeat for a changed revision or base. Reuse evidence for an identical successful
+run. Use `python3 tools/ci_scope.py --full` for uncertain bases, broader risks or a whole-repository
+health check. Use the full catalog command below for release verification.
+Never narrow a failed run to obtain a pass. Preserve staging and demo requirements.
+Report the selected scope, omitted checks and extra evidence. A partial result can satisfy
+the selected PR checks. It cannot establish full catalog health or certify a release.
+
+## Full diagnostics
+
 Run from the repository root. It needs `uv`, node 22 or newer (`npm install` once) and Docker; it
-flashes nothing and talks to no Home Assistant instance. A full run takes a few minutes (each
+flashes nothing and talks to no Home Assistant instance. A full run can exceed ten minutes (each
 `ha-check` starts a container), so run it in the background where the tool allows. pytest runs on
-every CPU; the `ha-check`, `esphome-check` and home staging steps run side by side, `CHECK_JOBS` at a
+every CPU; browser, HA, ESPHome and staging steps run side by side, `CHECK_JOBS` at a
 time (default 4, `CHECK_JOBS=1` one by one): `started <step>` as each begins, then their blocks in
 order once all have finished.
 

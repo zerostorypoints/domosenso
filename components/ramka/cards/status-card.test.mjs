@@ -400,7 +400,7 @@ test("a tile opens the HA person choices and a successful claim shows cycle deta
   card.shadowRoot.querySelector("button.dishwasher").click();
   await new Promise(setImmediate);
   const root = document.body.querySelector("[data-ramka-dishwasher]").shadowRoot;
-  assert.deepEqual([...root.querySelectorAll(".choices button")].map((choice) => choice.textContent), ["Alice"]);
+  assert.deepEqual([...root.querySelectorAll(".choices button .person-name")].map((choice) => choice.textContent), ["Alice"]);
   assert.ok(root.querySelector(".choices button.primary .heart[aria-hidden=true]"));
   assert.equal(root.querySelector(".choices button").className, "primary");
   assert.ok(root.querySelector("[data-cycle-heading]").textContent);
@@ -468,10 +468,14 @@ test("dishwasher navigation waits for the first Duty response", (context) => {
     states: {},
     callWS: () => new Promise(() => {}),
   };
+  card._dishwasherRead = { entry: { id: "e" }, cycles: [] };
+  card.shadowRoot.querySelector("button.dishwasher").click();
+  document.body.querySelector("[data-ramka-dishwasher]").shadowRoot.querySelector(".close").click();
   card.shadowRoot.querySelector("button.dishwasher").click();
   const root = document.body.querySelector("[data-ramka-dishwasher]").shadowRoot;
   const tabs = [...root.querySelectorAll("nav button")];
   assert.ok(tabs.length > 0 && tabs.every((tab) => tab.disabled));
+  root.querySelector(".close").click();
 });
 
 test("a guarded current dishwasher claim uses the exact cycle selected", async (context) => {
@@ -479,7 +483,7 @@ test("a guarded current dishwasher claim uses the exact cycle selected", async (
   const cycle = { cycle_id: "chosen", finished_timestamp: finished, status: "unclaimed", claimers: [] };
   const entry = { deviceId: "device", id: "entry" };
   const config = { entity: "sensor.appliance", claimable: "binary_sensor.duty" };
-  for (const scenario of ["known", "late", "changed", "missing", "assigned", "legacy closed"]) {
+  for (const scenario of ["known", "late", "changed", "missing", "assigned", "replaced", "legacy closed"]) {
     await context.test(scenario, async (testContext) => {
       const calls = [];
       const hass = {
@@ -503,6 +507,9 @@ test("a guarded current dishwasher claim uses the exact cycle selected", async (
         initial: { entry, cycles: scenario === "known" ? [cycle] : [] },
         async load() {
           loads++;
+          if (scenario === "replaced" && loads > 2) {
+            return { entry, cycles: [{ ...cycle, cycle_id: "other", claimers: ["person.alice"], status: "claimed" }] };
+          }
           if (scenario === "changed" && loads === 2) {
             hass.states[config.claimable].attributes.claim_open_since = "2026-12-04T10:00:00Z";
           }
@@ -526,7 +533,11 @@ test("a guarded current dishwasher claim uses the exact cycle selected", async (
       }
       root.querySelector(".choices button").click();
       await new Promise(setImmediate);
-      if (scenario === "known" || scenario === "late") {
+      if (scenario === "replaced") {
+        assert.equal(calls[0].data.cycle_id, "chosen");
+        assert.equal(root.querySelector(".unload-credit"), null);
+        assert.equal(root.querySelector(".celebration"), null);
+      } else if (scenario === "known" || scenario === "late") {
         assert.deepEqual(calls, [{ domain: "dishwasher_duty", service: "claim",
           data: { person: "person.alice", config_entry_id: "entry", cycle_id: "chosen" } }]);
       } else {
@@ -720,7 +731,8 @@ test("dishwasher callers never receive a superseded timeline", async () => {
   const old = card._loadDishwasher();
   const recent = card._loadDishwasher();
   await new Promise(setImmediate);
-  const cycle = { cycle_id: "cycle", finished_timestamp: "2026-12-04T09:00:00Z", status: "claimed" };
+  const cycle = { cycle_id: "cycle", finished_timestamp: "2026-12-04T09:00:00Z", status: "claimed",
+    claimed_at: "2026-12-04T09:10:00Z", claimers: ["person.alice"] };
   queues[1]({ response: { timeline: [cycle] } });
   assert.deepEqual((await recent).cycles, [cycle]);
   queues[0]({ response: { timeline: [] } });

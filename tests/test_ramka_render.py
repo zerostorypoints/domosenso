@@ -6122,3 +6122,21 @@ def test_the_preview_has_no_zone(preview):
     for lang in LANGS:
         text = json.dumps(preview[f"ramka-preview.{lang}.yaml"])
         assert "ramka-zone" not in text and "zone_title" not in text and '"zone"' not in text, lang
+
+
+@pytest.mark.parametrize("key", [None, "", 1, False, "Desk 1", "desk-a", "a\n"])
+def test_m1_station_invalid(tmp_path, key):
+    with pytest.raises(dr.RenderError, match=r"air\[0\]\.station"):
+        render(tmp_path, {**demo_inputs(), "air": [{"station": key, "voc": "sensor.index"}]})
+
+
+@pytest.mark.parametrize("change", [{"station": "window"}, {"voc": "sensor.a"}, {"co2": "sensor.a", "station": "desk"}])
+def test_m1_station_conflicts(tmp_path, change):
+    groups = [{"label": "A", "station": "window", "co2": "sensor.a"}, {"label": "B", "voc": "sensor.b", **change}]
+    with pytest.raises(dr.RenderError, match=r"air\[0\].*air\[1\]"):
+        render(tmp_path, {**demo_inputs(), "air": groups})
+
+
+def test_m1_station_requires_list(tmp_path):
+    with pytest.raises(dr.RenderError, match=r"air.station"):
+        render(tmp_path, {**demo_inputs(), "air": {"station": "desk", "voc": "sensor.index"}})

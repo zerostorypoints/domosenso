@@ -17,15 +17,29 @@ COMPONENT = REPO / "components" / "audio-sensor" / "esphome" / "components" / "a
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "audio_spectrum"
 
 
-def _build_and_run(tmp_path, source, args=()):
+def _build_and_run(tmp_path, source, args=(), *, cxxflags=()):
     exe = tmp_path / source.stem
-    build = subprocess.run(["c++", "-std=c++17", "-O2", "-I", str(COMPONENT), str(source), "-o", str(exe)],
+    build = subprocess.run(["c++", "-std=c++17", "-O2", *cxxflags, "-I", str(COMPONENT), str(source), "-o", str(exe)],
                            capture_output=True, text=True)
     assert build.returncode == 0, build.stderr
+    # Other test workers read the checked-in vectors concurrently.
+    assert all(path.parent == tmp_path for path in args)
     run = subprocess.run([str(exe), *map(str, args)], capture_output=True, text=True)
     assert run.returncode == 0, run.stdout + run.stderr
     assert "FAIL" not in run.stdout
     assert "ok " in run.stdout
+
+
+def _check_vectors(tmp_path, source, name, *, cxxflags=()):
+    generated = tmp_path / name
+    _build_and_run(tmp_path, FIXTURES / source, [generated], cxxflags=cxxflags)
+    return _read_checked_vectors(generated)
+
+
+def _read_checked_vectors(generated):
+    frames = json.loads(generated.read_text())
+    assert frames == json.loads((FIXTURES.parent / "live_frame" / generated.name).read_text())
+    return frames
 
 
 @pytest.mark.skipif(shutil.which("c++") is None, reason="needs a C++ compiler")
@@ -50,13 +64,12 @@ def test_onsets(tmp_path):
 
 @pytest.mark.skipif(shutil.which("c++") is None, reason="needs a C++ compiler")
 def test_live_frame(tmp_path):
-    # Also writes the shared vectors that the relay and the browser client decode: vectors.json an
-    # older board's 66-byte type 1, vectors_type1_chroma.json the 78-byte one (SPEC-092 §3a).
-    vectors = FIXTURES.parent / "live_frame" / "vectors.json"
-    chroma = FIXTURES.parent / "live_frame" / "vectors_type1_chroma.json"
+    # Generate both type 1 formats in isolation. Other workers read the shared fixtures.
+    vectors = tmp_path / "vectors.json"
+    chroma = tmp_path / "vectors_type1_chroma.json"
     bias = tmp_path / "chroma_v2_bias.json"
     _build_and_run(tmp_path, FIXTURES / "test_live_frame.cpp", [vectors, chroma, bias])
-    old, new = json.loads(vectors.read_text()), json.loads(chroma.read_text())
+    old, new = _read_checked_vectors(vectors), _read_checked_vectors(chroma)
     assert [len(bytes.fromhex(v["hex"])) for v in old] == [66, 66, 66]
     assert [len(bytes.fromhex(v["hex"])) for v in new] == [78, 78, 78]
     for o, n in zip(old, new):
@@ -77,11 +90,7 @@ def test_decimator(tmp_path):
 
 @pytest.mark.skipif(shutil.which("c++") is None, reason="needs a C++ compiler")
 def test_bass_frame(tmp_path):
-    # Type 2 (SPEC-082 Amendment 3) and section 1a's fine thirds; also writes the shared type 2
-    # vectors that the room-modes card's parser decodes.
-    vectors = FIXTURES.parent / "live_frame" / "vectors_type2.json"
-    _build_and_run(tmp_path, FIXTURES / "test_bass_frame.cpp", [vectors])
-    frames = json.loads(vectors.read_text())
+    frames = _check_vectors(tmp_path, "test_bass_frame.cpp", "vectors_type2.json")
     assert len(frames) == 3
     for f in frames:
         raw = bytes.fromhex(f["hex"])
@@ -97,11 +106,7 @@ def test_bass_frame(tmp_path):
 
 @pytest.mark.skipif(shutil.which("c++") is None, reason="needs a C++ compiler")
 def test_decay_fit(tmp_path):
-    # Type 3, blind decay (SPEC-082 Amendment 3); also writes the shared type 3 vectors that the
-    # browser parser decodes.
-    vectors = FIXTURES.parent / "live_frame" / "vectors_type3.json"
-    _build_and_run(tmp_path, FIXTURES / "test_decay_fit.cpp", [vectors])
-    frames = json.loads(vectors.read_text())
+    frames = _check_vectors(tmp_path, "test_decay_fit.cpp", "vectors_type3.json")
     assert len(frames) == 4
     for f in frames:
         raw = bytes.fromhex(f["hex"])
@@ -126,11 +131,9 @@ def test_decay_fit(tmp_path):
 
 @pytest.mark.skipif(shutil.which("c++") is None, reason="needs a C++ compiler")
 def test_levels(tmp_path):
-    # Type 4, levels and background (SPEC-082 Amendment 3); also writes the shared type 4 vectors
-    # that the browser parser decodes.
-    vectors = FIXTURES.parent / "live_frame" / "vectors_type4.json"
-    _build_and_run(tmp_path, FIXTURES / "test_levels.cpp", [vectors])
-    frames = json.loads(vectors.read_text())
+    # GCC can fuse multiply-adds differently in the split and reference loops.
+    # Give both the same rounding steps for the bit-for-bit comparison.
+    frames = _check_vectors(tmp_path, "test_levels.cpp", "vectors_type4.json", cxxflags=("-ffp-contract=off",))
     assert len(frames) == 3
     names = ["laeq", "lceq", "lcpeak", "crest", "loudness", "l90", "hum50", "hum100", "hum150"]
     for f in frames:

@@ -27,6 +27,7 @@
       &attn=centre (legacy: three attention items from three components, one with a long label)
       &sheet=<id> (that sheet open, e.g. attn: the notice centre) &tap=<selector> (then a tap on the
       first element of the card matching it, e.g. a line's Later)
+      &aircheck=overview|ambient|dashboard (require visible Air content)
       &expect=<selectors> / &absent=<selectors> (comma-separated: the scene fails unless each is
       present / while any is present in the card)
   When the page has settled it writes its verdict into the title: "OK", or "ERR: ..." for a logged
@@ -191,6 +192,12 @@
       if (config.climate?.rooms) config.climate.rooms = [...config.climate.rooms.slice(0, nRooms),
         ...made.map((r) => ({ name: r.name, temperature: r.temperature, humidity: r.humidity }))];
     }
+    if (q.has("longRooms")) {
+      for (const list of [config.rooms, config.climate?.rooms ?? []]) {
+        list[0].name = q.get("longRooms") === "3" ? "Downstairs bedroom courtyard entrance" : "Guest bedroom east";
+        list[1].name = "Guest bedroom west";
+      }
+    }
     // ?airrooms=<n>: the fixture's Home and the first n-1 rooms with CO₂.
     const airRooms = Number(q.get("airrooms")) || 0;
     if (airRooms > 1) {
@@ -199,7 +206,7 @@
     }
     config.screen = { ...config.screen, placement: opts.placement };
     // ?screen=plan: the home has the floorplan component: its own card, with the demo home's plan.
-    if (q.get("screen") === "plan" && !config.floorplan) {
+    if ((q.get("screen") === "plan" || q.has("ambientC")) && !config.floorplan) {
       await import("../../../../floorplan/cards/floorplan-card.js");
       const plan = await (await fetch("../../../../../examples/demo-home/floorplan.json")).json();
       config.floorplan = { config: { type: "custom:floorplan-card", plan }, layers: ["climate", "plants"] };
@@ -208,6 +215,17 @@
     // The app and its pages: a page registers itself when its module loads.
     await Promise.all(["../ramka-app.js", "../pages/ambient.js", "../pages/settings.js"].map((m) => import(m)));
     const app = document.querySelector("ramka-app");
+    opts.ambientC = q.get("ambientC");
+    if (opts.ambientC) {
+      opts.rotate = "on";
+      opts.list = "overview,climate,air,status,plants,photos,plan";
+      config.timers = [{entity:"timer.kitchen",label:"Kitchen"}];
+      const pl = opts.lang === "pl";
+      if (pl) config.status.items[0].name = "Drukarka 3D";
+      config.status.items.unshift({entity:"sensor.dish", name:pl ? "Zmywarka" : "Dishwasher",dishwasher:{entity:"sensor.dish",claimable:"binary_sensor.duty",cycles:"sensor.dish_cycles"}});
+      config.plants.plants = Array.from({length:11}, (_,i) => ({entity:"plant.leaf_"+i,name:"Leaf "+(i+1)}));
+      config.photos.index = "/local/ambient-c/index.json";
+    }
     app.setConfig(config);
     // ?clockw=<weight>: the clock's weight to compare (the page's style wins over the card's :host token).
     const clockw = q.get("clockw");
@@ -278,6 +296,12 @@
       return { ...h, states, entities, areas, devices: {} }; };
     const patch = (h) => withPlanAreas(withMusicMode(withCond(withVoc(withOutsideRoom(withAttn(pausePlayer(h)))))));
     app.hass = patch(makeHass(config, opts, (h) => { app.hass = patch(h); }));
+    if (opts.ambientC) {
+      await new Promise(r => setTimeout(r,300));
+      const count = {break:3,status:4,plants:5}[opts.ambientC] ?? 0;
+      for (let i=0; i<count; i++) app._onSwipe("up");
+      if (opts.ambientC === "plants") app._onSwipe("left");
+    }
     // ?screen=<id>: the rotation list is that screen alone; one move up shows it.
     if (opts.rotation && !opts.list) app._page?.handle.screen?.(1);
     // ?up=<n>: n moves up through the rotation list (e.g. to its music step).
@@ -336,6 +360,11 @@
         if (host.shadowRoot && host.hasAttribute("data-far") && ["climate", "air"].includes(host.dataset.go)) {
           const c = host.getBoundingClientRect();
           if (!c.height) continue;
+          if (q.has("longRooms")) {
+            const [title, mark] = host.shadowRoot.querySelectorAll(".sk-hd span");
+            if (title && mark && title.getBoundingClientRect().right > mark.getBoundingClientRect().left + 1)
+              cut.push("sky header touches the weather icon");
+          }
           for (const el of host.shadowRoot.querySelectorAll("*")) {
             const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
             if (!own && !el.matches("svg.spark")) continue;
@@ -366,6 +395,11 @@
         // The Climate screen (pages/ambient-climate.js): every text, the curves and the chart inside
         // its tile (else the screen), none cut short.
         if (host.classList?.contains("asc")) {
+          for (const value of host.querySelectorAll(".asc-room .v")) {
+            const style = getComputedStyle(value);
+            if (value.offsetWidth && parseFloat(style.fontSize) < parseFloat(style.getPropertyValue("--v-scr-min")) - 0.1)
+              cut.push("climate reading below the minimum font size");
+          }
           for (const el of host.querySelectorAll("*")) {
             const c = (el.parentElement.closest(".asc-tile") ?? host).getBoundingClientRect();
             const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
@@ -384,9 +418,54 @@
     };
     clip(document);
     if (cut.length) extra.push(`clipped: ${cut.slice(0, 3).join("; ")}`);
+    if (opts.ambientC) {
+      const root = app.shadowRoot, stage = root.querySelector(".stage").getBoundingClientRect();
+      if (opts.ambientC === "home") {
+        const boxes = [];
+        for (const selector of ["[data-widget=event]", "[data-timer-pill]", "[data-quick]"]) {
+          const targets = root.querySelectorAll(selector);
+          if (!targets.length) extra.push("missing " + selector);
+          for (const el of targets) {
+            const r = el.getBoundingClientRect();
+            if (!r.width || !r.height || r.top < stage.top-1 || r.left < stage.left-1 ||
+                r.bottom > stage.bottom+1 || r.right > stage.right+1) extra.push("outside " + selector);
+            if (boxes.some(b => b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom))
+              extra.push("overlap " + selector);
+            boxes.push(r);
+          }
+        }
+      }
+      if (opts.ambientC === "empty" && root.querySelector("[data-widget=photo]")) extra.push("invalid album preview");
+      if (opts.ambientC === "plants") {
+        const tiles = root.querySelectorAll(".asp-tile");
+        if (tiles.length !== 5) extra.push("final plant group");
+        for (const tile of tiles) {
+          const advice = tile.querySelector(".big").getBoundingClientRect();
+          const moisture = tile.querySelector(".pct")?.getBoundingClientRect();
+          if (!moisture || advice.bottom > moisture.top) extra.push("missing or overlapping moisture");
+        }
+      }
+      for (const el of root.querySelectorAll("[data-quick],.as-all,.as-machine,.as-group,.as-row,.as-machine strong,.amb-shortcuts strong")) {
+        const r = el.getBoundingClientRect();
+        if (r.width < 1 || r.height < 1 || r.left < stage.left-1 || r.top < stage.top-1 || r.right > stage.right+1 ||
+            r.bottom > stage.bottom+1 || el.scrollWidth > el.clientWidth+1 || el.scrollHeight > el.clientHeight+1)
+          extra.push("Ambient overflow " + el.className + " " + el.textContent.trim().slice(0,25));
+      }
+    }
+    for (const key of ["photo_mode","event_preview"]) {
+      const options = app.shadowRoot.querySelector(`[data-set="${key}"]`);
+      if (!options) continue;
+      const label = options.previousElementSibling.getBoundingClientRect();
+      const group = options.getBoundingClientRect();
+      if (Math.abs(label.top + label.height/2 - group.top - group.height/2) > 2) extra.push("off-centre " + key);
+    }
     extra.push(...layers(app.shadowRoot));
     for (const sel of (q.get("expect") || "").split(",").filter(Boolean)) if (!app.shadowRoot.querySelector(sel)) extra.push(`expected ${sel}`);
     for (const sel of (q.get("absent") || "").split(",").filter(Boolean)) if (app.shadowRoot.querySelector(sel)) extra.push(`unexpected ${sel}`);
+    if (q.has("aircheck")) {
+      const { airErrors } = await import("./air-check.mjs");
+      extra.push(...airErrors(app.shadowRoot, q.get("aircheck"), innerWidth, innerHeight));
+    }
     extra.push(...headerInset(app.shadowRoot));
     finish(extra);
   } catch (e) {

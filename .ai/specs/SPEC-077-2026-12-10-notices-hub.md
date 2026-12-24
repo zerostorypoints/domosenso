@@ -127,6 +127,15 @@ running index with the home's: a notice whose kind the index does not have or wh
 the indexed one, a producer that does not exist in Home Assistant, and an index in Home Assistant that
 differs from the rendered one are each reported.
 
+After a rollback the repository still renders what was taken back, so its index is not what the target
+should run. When every deploy this checkout made after the one the target's record names was put back
+(by `rollback`, or by a `deploy` that failed and restored the target), `verify` reads the index from the
+target's own `kinds.json` instead, and a target without one has no notices to check. An index in Home
+Assistant that differs from the one put back is reported as `index-differs`, with `restart Home
+Assistant` as the remedy. The next deploy ends this. A rollback made from another checkout, a restore
+that did not finish and a target whose index cannot be read, or is gone although its record names it,
+leave the comparison with the rendered index.
+
 ## The rules of the hub
 
 `sensor.domosenso_notices` is a state-based template sensor, so it follows the producers it reads and

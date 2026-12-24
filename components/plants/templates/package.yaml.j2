@@ -4,6 +4,22 @@
   tools/domosenso_render.py; double square brackets are the renderer's, {{ }} / {% %} stay for Home
   Assistant. Inputs: component.yaml `inputs:`.
 #]
+[#- Evidence travels beside the existing action. Never put its target or message on the event. -#]
+[%- macro evidence(topic, channel, count, stage) -%]
+[%- if channel == 'mobile' and not inputs.notify.startswith('notify.mobile_app_') -%]
+[%- set channel = 'notify' -%]
+[%- endif -%]
+[% if stage == 'attempt' %]      - variables:
+          send_id: "[[ topic ]]-{{ utcnow().strftime('%Y%m%d%H%M%S%f') }}-[[ channel ]]"
+[% endif %]      - event: domosenso_notice_send
+        continue_on_error: true
+        event_data:
+          attempt: "{{ send_id }}"
+          stage: [[ stage ]]
+          topic: [[ topic ]]
+          channel: [[ channel ]]
+          count: [[ count ]]
+[%- endmacro -%]
 [%- set notify_from = inputs.notify_from | default('08:00:00') -%]
 [%- set notify_until = inputs.notify_until | default('21:00:00') -%]
 [%- set dry_for = inputs.dry_for | default('01:00:00') -%]
@@ -15,6 +31,18 @@
     (SPEC-048): its sensor cannot see a watering. -#]
 [%- set soil_rows = rows | rejectattr('hydro') | list -%]
 [%- set watered_list = watered | map(attribute='sensors.moisture') | list | tojson | replace('"', "'") -%]
+[%- set tag = inputs.water_notification_tag | default('') -%]
+[%- if tag is not string or tag and (not inputs.notify.startswith('notify.mobile_app_') or tag | length > 64) -%]
+[[ fail("plants: water_notification_tag requires a mobile_app target and a short tag") ]]
+[%- endif -%]
+[%- for char in tag if char not in 'abcdefghijklmnopqrstuvwxyz0123456789-_' -%]
+[[ fail("plants: use lowercase ASCII letters, digits, dash or underscore in water_notification_tag") ]]
+[%- endfor -%]
+[%- set recovery = inputs.dry_recovery_delta | default(0) -%]
+[%- if recovery is not integer or recovery < 0 or recovery > 100 or
+       (watered and recovery + (watered | map(attribute='limits.min_moisture') | max) > 100) -%]
+[[ fail("plants: dry_recovery_delta must give a recovery threshold between the minimum and 100") ]]
+[%- endif -%]
 [%- set thresholds = watered | map(attribute='limits.min_moisture') | unique | list -%]
 [%- macro row_limit(row) -%][[ row.limits.min_moisture ]][%- endmacro -%]
 [%- macro row_plant(row) -%]'plant.[[ row.id ]]'[%- endmacro -%]
@@ -214,7 +242,22 @@ template:
     missing producer as producer_unavailable. With no plant in soil that has a min_moisture (the plants
     of `watered`, as in the water reminder) its list is the literal empty one. A plant in hydroculture
     has none. -#]
+[%- if tag and watered %]
+  - triggers:
+      - trigger: event
+        event_type: plants_water_reserved
+    sensor:
+      - name: Plants water delivery
+        unique_id: plants_water_delivery
+        default_entity_id: sensor.plants_water_delivery
+        state: "{{ trigger.event.data.token }}"
+        attributes:
+          ledger: "{{ trigger.event.data.ledger }}"
+[%- endif %]
 [%- set judged %]
+[%- if tag %]
+{%- set sent = (state_attr('sensor.plants_water_delivery', 'ledger') or {}).get('sent', {}) -%}
+[%- endif %]
 {%- set o = this.attributes.get('started') if this is defined and this is not none and this.attributes is defined else none -%}
 {%- set previous = o if o is mapping else {} -%}
 {%- set ns = namespace(notices=[], started={}) -%}
@@ -224,15 +267,19 @@ template:
 {%- set kept = previous.get(id) -%}
 {%- set kept = kept if kept is string and kept is match([[ TIMESTAMP ]]) and as_datetime(kept, none) is not none else none -%}
 {%- set v = states('[[ row.sensors.moisture ]]') -%}
-{%- if is_number(v) and v | float < [[ row.limits.min_moisture ]] -%}
+{%- set recovering = is_number(v) and kept is not none and
+    [[ row.limits.min_moisture ]] <= v | float < [[ row.limits.min_moisture + recovery ]] -%}
+{%- if is_number(v) and (recovering or v | float < [[ row.limits.min_moisture ]]) -%}
 {%- set since = kept if kept is not none else stamp -%}
 {%- set ns.started = dict(ns.started, **{id: since}) -%}
 {%- set ns.notices = ns.notices + [{'notice': 1, 'id': id, 'kind': 'plants.dry', 'class': 'condition',
     'subject': {'type': 'plant', 'key': '[[ row.id ]]'}, 'status': 'active', 'revision': 1,
-    'since': since, 'updated': stamp, 'time': {'stale_after': stale},
+    'since': since, 'updated': stamp, 'time': [% if tag %]({'stale_after': stale, 'reminded_at': sent[id].at}
+       if sent.get(id, {}).get('since') == since else {'stale_after': stale})[% else %]{'stale_after': stale}[% endif %],
     'severity': 'info', 'attention': 'glance', 'certainty': 'observed', 'group': 'plants.dry',
-    'text': {'title_key': 'notice.dry.title', 'body_key': 'notice.dry.body', 'short_key': 'notice.dry.short',
-      'vars': {'plant': [[ ha_string(row.name) ]], 'room': [[ ha_string(row.label) ]],
+    'text': {'title_key': 'notice.dry.short' if recovering else 'notice.dry.title',
+      'body_key': 'notice.dry.short' if recovering else 'notice.dry.body', 'short_key': 'notice.dry.short',
+      'vars': {[% if recovery %]'recovering': recovering, [% endif %]'plant': [[ ha_string(row.name) ]], 'room': [[ ha_string(row.label) ]],
         'value': v | float | round(0) | int, 'limit': [[ row.limits.min_moisture ]] | round(0) | int}},
     'facts': [{'role': 'moisture', 'quantity': 'soil_moisture', 'value': v | float, 'unit': '%', 'entity': '[[ row.sensors.moisture ]]'},
       {'role': 'limit', 'value': [[ row.limits.min_moisture ]] | float, 'unit': '%', 'entity': 'plant.[[ row.id ]]'}],
@@ -249,7 +296,7 @@ template:
   # its own min_moisture, immediately, as the plant's `problem` state is. A reading that is not a number
   # raises nothing. Each notice keeps the time it started (`since`): `started` remembers it, read back
   # through `this`. An entry stays while the reading is not a number and goes when a number is at the
-  # minimum or above. Home Assistant renders a block's `variables` without `this`, so each template
+  # recovery threshold or above. Home Assistant renders a block's `variables` without `this`, so each template
   # renders the same definitions; `stamp`, one time per trigger, is `updated` and a new notice's `since`.
   - triggers:
       - trigger: homeassistant
@@ -259,6 +306,9 @@ template:
 [%- if watered %]
       - trigger: state
         entity_id:
+[%- if tag %]
+          - sensor.plants_water_delivery
+[%- endif %]
 [%- for sensor in watered | map(attribute='sensors.moisture') | unique %]
           - [[ sensor ]]
 [%- endfor %]
@@ -279,6 +329,18 @@ template:
             [[ judged | trim | indent(12) ]]{{ notices }}
           started: >-
             [[ judged | trim | indent(12) ]]{{ started }}
+[%- if tag %]
+          # The uninterrupted dry interval can be shorter than the retained episode.
+          below: >-
+            {% set old = this.attributes.get('below') or {} if this is defined and this is not none else {} %}
+            {% set ns = namespace(below={}) %}
+            {% for s, limit in [[ sensor_map(watered, row_limit) ]].items() %}
+              {% if is_number(states(s)) and states(s) | float < limit %}
+                {% set ns.below = dict(ns.below, **{s: old.get(s, stamp)}) %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.below }}
+[%- endif %]
 [%- else %]
         state: "{{ 0 }}"
         attributes:
@@ -289,6 +351,9 @@ template:
 
 automation:
 [%- if watered %]
+[%- if tag %]
+[% include '_water-summary.jinja' %]
+[%- else %]
   # A plant is reported once when it dries out during the day, and at [[ notify_from[:5] ]] every morning while
   # it stays dry, so at most once a day each. A crossing outside [[ notify_from[:5] ]]-[[ notify_until[:5] ]] waits for the
   # morning run rather than waking anyone. numeric_state and has_value skip unavailable and missing
@@ -336,12 +401,15 @@ automation:
     actions:
       - condition: template
         value_template: "{{ dry | count > 0 }}"
+[[ evidence('water', 'mobile', '"{{ dry | count }}"', 'attempt') ]]
       - action: [[ inputs.notify ]]
         data:
           title: Plants need water
           message: "{{ dry | join(', ') }}"
+[[ evidence('water', 'mobile', '"{{ dry | count }}"', 'returned') ]]
 [%- endif %]
 
+[%- endif %]
   # The sensors report no battery level through the proxies, so a sensor that stops reporting is how
   # a flat CR2032, or a pot moved out of proxy range, shows up. Xiaomi BLE marks the sensor
   # unavailable when its advertisements stop.
@@ -358,6 +426,7 @@ automation:
         to: unavailable
         for: [[ silent_for | yaml ]]
     actions:
+[[ evidence('silent', 'mobile', '1', 'attempt') ]]
       - action: [[ inputs.notify ]]
         data:
           title: Plant sensor silent
@@ -365,6 +434,7 @@ automation:
             {% set plant = [[ sensor_map(rows, row_plant) ]][trigger.entity_id] %}
             {{ state_attr(plant, 'friendly_name') or plant | replace('plant.', '') }} has sent
             nothing for [[ silent_hours ]] hours. Replace the CR2032, or check it is in range of a Bluetooth proxy.
+[[ evidence('silent', 'mobile', '1', 'returned') ]]
 
   # A sensor that joins the unplaced list was just pushed into a pot: name it, so the home knows
   # which device to rename and give to a plant (onboarding, README). Not on a start: the list is
@@ -391,14 +461,18 @@ automation:
     actions:
       - condition: template
         value_template: "{{ new | count > 0 }}"
+[[ evidence('new', 'persistent', '"{{ new | count }}"', 'attempt') ]]
       - action: persistent_notification.create
         data:
           title: New plant sensor in a pot
           message: "{{ text }}"
+[[ evidence('new', 'persistent', '"{{ new | count }}"', 'returned') ]]
+[[ evidence('new', 'mobile', '"{{ new | count }}"', 'attempt') ]]
       - action: [[ inputs.notify ]]
         data:
           title: New plant sensor in a pot
           message: "{{ text }}"
+[[ evidence('new', 'mobile', '"{{ new | count }}"', 'returned') ]]
 
 # The notices producer is working memory for the hub, not history: its notices change every minute.
 # A plant's reading status is the same: its readings attribute changes with every report of any
@@ -407,6 +481,9 @@ recorder:
   exclude:
     entities:
       - sensor.plants_notices
+[%- if tag and watered %]
+      - sensor.plants_water_delivery
+[%- endif %]
 [%- for row in rows if row.source %]
       - sensor.[[ row.id ]]_reading_status
 [%- endfor %]

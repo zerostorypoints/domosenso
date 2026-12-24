@@ -44,13 +44,18 @@ export function createStore(config, { now = Date.now } = {}) {
 
   return {
     read(hass) {
-      const missing = Object.values(helpers).filter((id) => id && !hass?.states?.[id]);
+      const missing = Object.entries(helpers)
+        .filter(([k, id]) => k !== "photo_mode" && k !== "event_preview" && id && !hass?.states?.[id])
+        .map(([, id]) => id);
+      const previewMode = value(hass, "event_preview");
       return {
         ui: value(hass, "ui") ?? "",
         route: parseRoute(value(hass, "page")),
         placement: value(hass, "placement") ?? "",
         back: value(hass, "back") ?? "",
         approach: value(hass, "approach") ?? "",
+        event_preview: ["show", "hide"].includes(previewMode) ? previewMode : "follow_rotation",
+        photo_mode: value(hass, "photo_mode") === "interleaved" ? "interleaved" : "separate",
         rotate: value(hass, "rotate") === "on",
         rotation: list(value(hass, "rotation")),
         hidden: list(value(hass, "hidden")),

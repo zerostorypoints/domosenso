@@ -21,7 +21,7 @@ function ctxWith(over = {}, hidden = []) {
       media_position: 61, media_duration: 214, media_position_updated_at: "2026-12-06T20:13:00Z" }),
     "sensor.service": st("Qobuz"),
     "timer.kitchen": st("idle", { duration: "0:10:00" }), "timer.tea": st("idle", { duration: "0:04:00" }),
-    "button.gate": st("unknown"), ...over,
+    "button.gate": st("unknown"), "button.garage": st("unknown"), ...over,
   });
   hass.callService = (d, s, data) => calls.push([`${d}.${s}`, data]);
   const ctx = Object.assign(ctxOf(hass), { config: { helpers: { hidden: HIDDEN } }, settings: { hidden } });
@@ -53,7 +53,7 @@ test("light tiles: a tap calls exactly one service; an unreachable tile none", (
 });
 
 test("light tiles: All lights off turns on the scene, else turns off the lights shown", () => {
-  let { ctx, calls } = ctxWith();
+  let { ctx, calls } = ctxWith({"light.terrace": st("off"), "scene.all_off": st("unknown")});
   let host = hostOf();
   lights.mount(host, ctx, { items: LIGHTS, all_off: "scene.all_off" });
   tap(host, "[data-alloff]");
@@ -138,24 +138,18 @@ test("player panel: the slider sets the volume once, when the finger lifts", () 
   assert.deepEqual(calls, [["media_player.volume_set", { entity_id: "media_player.living", volume_level: 0.5 }]]);
 });
 
-test("timers: the running one with its ring; a quick start calls timer.start with the duration", () => {
-  const end = new Date(Date.parse("2026-12-06T20:13:00Z") + 252e3).toISOString();
-  const { ctx, calls } = ctxWith({ "timer.kitchen": st("active", { duration: "0:10:00", finishes_at: end }) });
-  const host = hostOf();
-  const w = timers.mount(host, ctx, { timers: [{ entity: "timer.tea", label: "Tea" }, { entity: "timer.kitchen", label: "Kitchen" }], now: () => new Date("2026-12-06T20:13:00Z") });
-  assert.equal(text(host), "Timers 1 running 4:12 Kitchen, of 10 min 5 min 10 min 20 min");
-  tap(host, '[data-min="5"]');
-  assert.deepEqual(calls, [["timer.start", { entity_id: "timer.kitchen", duration: "00:05:00" }]]);
-  w.destroy();
-});
-
-test("timers: none running, the quick starts start the first timer", () => {
+test("timers: a single compact launcher opens the sheet without starting anything", () => {
   const { ctx, calls } = ctxWith();
-  const host = hostOf();
-  timers.mount(host, ctx, { timers: [{ entity: "timer.tea", label: "Tea" }] });
-  assert.equal(text(host), "Timers No timer running 5 min 10 min 20 min");
-  tap(host, '[data-min="20"]');
-  assert.deepEqual(calls, [["timer.start", { entity_id: "timer.tea", duration: "00:20:00" }]]);
+  const host = hostOf(), opened = [];
+  ctx.openSheet = id => opened.push(id);
+  const w = timers.mount(host, ctx, { timers: [{ entity: "timer.tea", label: "Tea" }] });
+  assert.equal(text(host), "Tea");
+  tap(host, "[data-timers]");
+  assert.deepEqual(opened, ["timers"]);
+  assert.deepEqual(calls, []);
+  w.update(ctxWith({ "timer.tea": st("paused") }).ctx);
+  assert.equal(host.hidden, true);
+  w.destroy();
 });
 
 test("actions: a tap calls the service; one marked confirm asks first", () => {
@@ -217,4 +211,62 @@ test("player panel: the same button survives a position tick and a volume change
   w.update(ctxWith({ "media_player.living": st("playing", { media_title: "Slow Tide", volume_level: 0.5, media_position: 70, media_duration: 214, media_position_updated_at: "2026-12-06T20:13:00Z" }) }).ctx);
   assert.equal(host.shadowRoot.querySelector("[data-do=pause]"), btn);
   assert.notEqual(text(host), before);
+});
+
+test("cover wind warning distinguishes missing telemetry and makes no calls", () => {
+  const {ctx,calls} = ctxWith({"binary_sensor.wind":st("unavailable")});
+  const host = hostOf();
+  const panel = covers.mount(host,ctx,{covers:[{entity:"cover.terrace"}], wind:"binary_sensor.wind"});
+  assert.match(text(host),/Wind.*Not reachable/);
+  ctx.hass.states["binary_sensor.wind"]=st("on");
+  panel.update(ctx);
+  assert.match(text(host),/Wind warning/);
+  assert.deepEqual(calls,[]);
+});
+
+test("a gate becoming unavailable cancels confirmation and a second tap cannot resubmit", () => {
+  const { ctx, calls } = ctxWith();
+  const host = hostOf();
+  const card = actions.mount(host, ctx, { actions: [
+    { entity: "button.gate", label: "Open garage gate", service: "button.press", confirm: true },
+  ] });
+  tap(host, "[data-a]");
+  ctx.hass.states["button.gate"] = st("unavailable");
+  card.update(ctx);
+  assert.equal(host.shadowRoot.querySelector("[data-yes]"), null);
+  assert.equal(host.shadowRoot.querySelector("[data-a]").disabled, true);
+  tap(host, "[data-a]");
+  assert.deepEqual(calls, []);
+  ctx.hass.states["button.gate"] = st("unknown");
+  card.update(ctx);
+  tap(host, "[data-a]");
+  const yes = host.shadowRoot.querySelector("[data-yes]");
+  yes.click();
+  yes.click();
+  assert.deepEqual(calls, [["button.press", { entity_id: "button.gate" }]]);
+});
+
+test("an unavailable timer alone cannot be started", () => {
+  const { ctx, calls } = ctxWith({ "timer.kitchen": st("unavailable") });
+  const host = hostOf();
+  timers.mount(host, ctx, { timers: [{ entity: "timer.kitchen" }] });
+  assert.equal(host.shadowRoot.querySelector("[data-min]"), null);
+  assert.deepEqual(calls, []);
+});
+
+test("an unused scene supports first activation", () => {
+  const {ctx, calls} = ctxWith({"scene.movie":st("unknown")});
+  const host = hostOf();
+  actions.mount(host,ctx,{actions:[{entity:"scene.movie",service:"scene.turn_on"}]});
+  tap(host,"[data-a]");
+  assert.deepEqual(calls,[["scene.turn_on",{entity_id:"scene.movie"}]]);
+});
+
+test("unreachable all-off scene falls back to accessible lights", () => {
+  const {ctx,calls} = ctxWith({"scene.all_off":st("unavailable")});
+  const host = hostOf();
+  const handle = lights.mount(host,ctx,{items:LIGHTS.slice(0,2),all_off:"scene.all_off"});
+  tap(host,"[data-alloff]");
+  assert.deepEqual(calls,[["light.turn_off",{entity_id:["light.living","light.office"]}]]);
+  assert.ok(handle.entities.includes("scene.all_off"));
 });

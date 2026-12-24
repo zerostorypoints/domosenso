@@ -109,7 +109,7 @@ test("the approach choices are disabled for a handheld, with its own sentence", 
 });
 
 test("turning through screens: the switch and the page chips", () => {
-  const { host, calls, click, refresh } = setup();
+  const { host, calls, click, refresh } = setup({cfg:config({calendar:{entities:["calendar.family"]}})});
   click('[data-set="rotate"] [data-v="on"]');
   assert.deepEqual(calls.pop(), ["input_boolean", "turn_on", { entity_id: HELPERS.rotate }]);
   const chips = () => [...host.querySelectorAll("[data-rot]")].map((c) => [c.dataset.rot, c.classList.contains("on")]);
@@ -119,7 +119,7 @@ test("turning through screens: the switch and the page chips", () => {
   click('[data-rot="climate"]');
   assert.equal(calls.pop()[2].value, "overview,air,photos,calendar");
   refresh();
-  assert.match(host.textContent, /Every 20 s/);
+  assert.match(host.textContent, /Usually 20 s/);
 });
 
 test("Controls on this screen: every device of the config, chosen = not hidden", () => {
@@ -261,4 +261,26 @@ test("NAV.go loads the path in the page itself: pushState, then reload (kiosk-mo
   const win = { history: { pushState: (...a) => calls.push(["push", a[2]]) }, location: { reload: () => calls.push(["reload"]) } };
   NAV.go("/lovelace/0", win);
   assert.deepEqual(calls, [["push", "/lovelace/0"], ["reload"]]);
+});
+
+test("rotation preserves custom order and only explicit choices write", () => {
+  const cfg = config({ helpers:{ ...HELPERS, photo_mode:"input_select.photos", event_preview:"input_select.events" },
+    photos:{image:"image.frame"}, calendar:{entities:["calendar.family"]}, status:{items:[{entity:"sensor.print"}]} });
+  const { calls, click } = setup({cfg, states:{...baseStates({rotation:"plan,photos,air"}), "input_select.photos":{state:"separate"}, "input_select.events":{state:"hide"}}});
+  assert.equal(calls.length,0);
+  click('[data-rot="status"]');
+  assert.equal(calls.pop()[2].value,"plan,photos,air,status");
+  click('[data-set="photo_mode"] [data-v="interleaved"]');
+  click('[data-set="event_preview"] [data-v="show"]');
+  assert.deepEqual(calls.map(x=>[x[1],x[2].option]),[["select_option","interleaved"],["select_option","show"]]);
+  assert.equal(setup().host.querySelector('[data-rot="calendar"]'),null);
+});
+test("rotation never truncates an id", () => {
+  for (const n of [251,252]) {
+    const {calls, click, host} = setup({states:baseStates({rotation:"x".repeat(n)})});
+    click('[data-rot="air"]');
+    assert.equal(calls.length,n===251?1:0);
+    if (calls.length) assert.equal(calls[0][2].value.length,255);
+    else assert.ok(host.querySelector("[role=alert]"));
+  }
 });

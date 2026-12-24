@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Every check of the catalog, in order; keeps going after a failure and exits non-zero if any
+# Catalog diagnostics. By default keep going after a failure and exit non-zero if any
 # failed:
 #   agents_check (AGENTS.md within 32,768 bytes, CLAUDE.md, skills), pytest, npm test,
 #   website build + e2e (only when the branch changes website/; skipped under CI and when
@@ -12,9 +12,9 @@
 #   startup runtime acceptance. Demo acceptance is separate opt-in.
 #
 #   tools/check-all.sh [--local]
-# --local excludes HA/ESPHome runtime checks and never reports a full pass.
+# --local excludes runtime, browser and web build checks and never reports a full pass.
 #
-# pytest runs on every CPU (pytest-xdist). The HA/ESPHome checks and home staging run
+# pytest runs on every CPU (pytest-xdist). Browser, HA, ESPHome and home staging run
 # side by side, CHECK_JOBS at a time (default 4; 1 runs them one by one); each one's output is
 # printed as one block once all have finished, in the order below.
 #
@@ -22,14 +22,29 @@
 # nothing and uses only a generated, isolated Home Assistant instance.
 set -uo pipefail
 mode=full
+ci_catalog=0
+# Internal scheduler hints. A narrowed run must never print the release sentinel.
+component=${CHECK_COMPONENT:-}
+# Do not pass the selected scope into nested test fixtures or release checks.
+unset CHECK_COMPONENT
+case "$component" in
+  ""|ramka|ramka-ng|ramka-ng-ha|ramka-ng-runner|lights|plants) ;;
+  *) echo "unknown check component: $component" >&2; exit 2 ;;
+esac
 if [ "$#" -gt 0 ]; then
   if [ "$#" -eq 1 ] && [ "$1" = --local ]; then mode=local
+  elif [ "$#" -eq 1 ] && [ "$1" = --ci-catalog ] && [ "${GITHUB_ACTIONS:-}" = true ] && [ "${GITHUB_JOB:-}" = catalog ]; then
+    ci_catalog=1
   else echo "usage: tools/check-all.sh [--local]" >&2; exit 2
   fi
 fi
 ROOT=$(pwd)
 [ -f "$ROOT/tools/catalog_check.py" ] || { echo "run from the repository root" >&2; exit 2; }
 JOBS=${CHECK_JOBS:-4}
+if ! [[ "$JOBS" =~ ^[1-9][0-9]*$ ]] || ! [ "$JOBS" -gt 0 ] 2>/dev/null; then
+  echo "CHECK_JOBS must be a positive integer" >&2
+  exit 2
+fi
 failed=()
 queued=()
 LOGS=$(mktemp -d "${TMPDIR:-/tmp}/domosenso-check-all.XXXXXX")
@@ -38,14 +53,36 @@ trap 'rm -rf "$LOGS"' EXIT
 step() {  # $1 = label, rest = command
   local label=$1; shift
   echo "==> $label"
-  if "$@"; then echo "ok   $label"; else echo "FAIL $label"; failed+=("$label"); fi
+  local start=$SECONDS
+  if "$@"; then
+    echo "ok   $label"
+  else
+    echo "FAIL $label"
+    failed+=("$label")
+    if [ "${CHECK_FAIL_FAST:-0}" = 1 ]; then echo "failed: $label"; exit 1; fi
+  fi
+  echo "elapsed $((SECONDS - start))s $label"
 }
 
 background() {  # $1 = label, rest = command; started once fewer than $JOBS are running
   local label=$1 n=${#queued[@]}; shift
+  # Keep shared staging and Ramka configuration checks for consumers.
+  if [ -n "$component" ]; then
+    case "$label" in
+      "ha-check ramka"|"ha-check ramka ("*) ;;
+      "lights presence behaviour"|"ha-check lights") [ "$component" = lights ] || return 0 ;;
+      "ha-check plants"|"ha-check plants ("*) [ "$component" = plants ] || [ "$component" = ramka ] || return 0 ;;
+      "notices hub behaviour") [[ "$component" != lights && "$component" != ramka-ng ]] || return 0 ;;
+      "recorder-check "*) [[ "$component" != ramka-ng* ]] || return 0 ;;
+      "Ramka startup screen runtime") [[ "$component" = ramka* ]] || return 0 ;;
+      "ha-check "*|"esphome-check "*|"BLE reception recorder runtime") return 0 ;;
+      # Keep new shared scenarios unless they are explicitly excluded.
+    esac
+  fi
   while [ "$(jobs -pr | wc -l | tr -d ' ')" -ge "$JOBS" ]; do sleep 0.2; done
   echo "started $label"
-  ( "$@" > "$LOGS/$n.log" 2>&1; echo $? > "$LOGS/$n.rc" ) &
+  ( start=$SECONDS; "$@" > "$LOGS/$n.log" 2>&1; echo $? > "$LOGS/$n.rc"
+    echo "elapsed $((SECONDS - start))s $label" > "$LOGS/$n.time" ) &
   queued+=("$label")
 }
 
@@ -57,6 +94,7 @@ collect() {  # waits for every background step, then reports each like step()
     cat "$LOGS/$n.log"
     if [ "$(cat "$LOGS/$n.rc" 2>/dev/null)" = 0 ]; then echo "ok   ${queued[$n]}"
     else echo "FAIL ${queued[$n]}"; failed+=("${queued[$n]}"); fi
+    cat "$LOGS/$n.time"
   done
 }
 
@@ -68,16 +106,20 @@ ha_image() {  # home staging needs the image present and pulls nothing; ha-check
 }
 
 step agents_check uv run tools/agents_check.py
-step pytest uv run pytest -q -n auto
-step "website content" uv run tools/export_website.py --check
-step "npm test" npm test --silent
-# Ramka NG screenshots: only where Chrome is installed (CHROME_BIN, macOS app or PATH).
-if [ "$mode" = full ] && [ -f tools/ramka_ng_browser_check.mjs ] && { [ -n "${CHROME_BIN:-}" ] || [ -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ] || command -v google-chrome >/dev/null || command -v chromium >/dev/null; }; then
-  step "ramka ng browser check" node tools/ramka_ng_browser_check.mjs --out "$LOGS/ramka-ng-shots"
+if [[ "$component" = ramka-ng* ]]; then
+  step pytest uv run pytest -q -n auto tests/test_ramka_*.py tests/test_assistant_*.py \
+    tests/test_catalog_*.py tests/test_render*.py tests/test_docs.py tests/test_ci_scope.py \
+    tests/test_release_preflight.py tests/test_check_all.py tests/test_timers.py tests/test_m1_air_demo.py
 else
-  echo "skip ramka ng browser check (needs Chrome, not --local)"
+  step pytest uv run pytest -q -n auto
 fi
-if git diff --name-only origin/main...HEAD 2>/dev/null | grep -q '^website/'; then
+step "website content" uv run tools/export_website.py --check
+if [[ "$component" = ramka-ng* ]]; then
+  step "Ramka tests" node --test 'components/ramka/**/*.test.mjs' tools/ramka_ng_browser_check.test.mjs
+else
+  step "npm test" npm test --silent
+fi
+if [ "$mode" = full ] && git diff --name-only origin/main...HEAD 2>/dev/null | grep -q '^website/'; then
   if [ -n "${CI:-}" ]; then
     echo "skip website build+e2e (CI: covered by the website workflow)"
   elif [ ! -d website/node_modules ]; then
@@ -92,9 +134,25 @@ step "catalog_check --strict" uv run tools/catalog_check.py --strict
 if [ "$mode" = full ]; then
 # Before the pool: on a fresh machine home staging would start before any ha-check had pulled it.
 step "Home Assistant image" ha_image
-# Home staging first: it is the longest, the others fill the remaining slots.
-background "home staging runtime" uv run tools/home-staging-check.py
+# Start the two longest scenarios first, sharing the same CHECK_JOBS limit.
 background "lights presence behaviour" uv run tools/lights-presence-check.py
+# Ramka NG screenshots: only where Chrome is installed (CHROME_BIN, macOS app or PATH).
+if [ "$ci_catalog" = 1 ]; then
+  echo "Ramka browser coverage is required separately by the framework job"
+elif [[ "$component" = ramka-ng || "$component" = ramka-ng-ha ]]; then
+  cases=$(python3 -c 'from tools.ci_scope import NG_CASES; print(NG_CASES)') || exit 1
+  background "ramka ng browser check" node tools/ramka_ng_browser_check.mjs --out "$LOGS/ramka-ng-shots" --only "$cases"
+elif [[ -n "$component" && "$component" != ramka* ]]; then
+  echo "skip ramka ng browser check (scope: $component)"
+elif [ -f tools/ramka_ng_browser_check.mjs ] && { [ -n "${CHROME_BIN:-}" ] || [ -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ] || command -v google-chrome >/dev/null || command -v chromium >/dev/null; }; then
+  background "ramka ng browser check" node tools/ramka_ng_browser_check.mjs --out "$LOGS/ramka-ng-shots"
+elif [ "${GITHUB_ACTIONS:-}" = true ]; then
+  echo "FAIL Chrome and the Ramka browser check are required in Actions"
+  failed+=("ramka ng browser check")
+else
+  echo "skip ramka ng browser check (needs Chrome)"
+fi
+background "home staging runtime" uv run tools/home-staging-check.py
 background "notices hub behaviour" uv run tools/notices-hub-check.py
 background "Ramka startup screen runtime" tools/check-ramka-startup.sh
 background "BLE reception recorder runtime" tools/ble-reception-check.sh
@@ -126,7 +184,9 @@ echo "skip demo acceptance (opt-in: run-demo PR label or explicit local demo com
 
 echo
 if [ ${#failed[@]} -eq 0 ]; then
-  if [ "$mode" = full ]; then echo "all checks passed"
+  if [ "$ci_catalog" = 1 ]; then echo "partial checks passed (catalog job)"
+  elif [ -n "$component" ]; then echo "partial checks passed ($component)"
+  elif [ "$mode" = full ]; then echo "all checks passed"
   else echo "partial checks passed (HA/ESPHome not run)"
   fi
   exit 0

@@ -75,6 +75,7 @@ test("opening Controls calls no service and shows the switches of the screen", (
   const hass = hassOf();
   const app = appOf(hass);
   assert.equal($(app, ".top h1").textContent, "Controls");
+  assert.ok($(app, ".top [data-centre]"), "Controls keeps the direct shortcut with no pill");
   assert.equal($(app, ".top p").textContent, "Only the devices chosen for this screen");
   assert.deepEqual([...app.shadowRoot.querySelectorAll(".ctrl [data-widget]")].map((e) => e.dataset.widget), ["player", "lights", "covers", "timers"]);
   assert.deepEqual(services(hass), []);
@@ -97,13 +98,13 @@ test("a tile tap in Controls calls exactly one service and does not navigate", (
   assert.deepEqual(hass.calls, [["light.toggle", { entity_id: "light.office" }]]);
 });
 
-test("Controls is not registered for a screen with every device hidden, nor without devices", () => {
+test("Controls is not registered for a screen with all targets hidden or absent", () => {
   const all = CONFIG.devices.map((d) => d.entity).join(",");
-  let app = appOf(hassOf({ page: "controls", hidden: all }));
+  let app = appOf(hassOf({ page: "controls", hidden: all + ",timer.kitchen" }));
   assert.deepEqual(rail(app), ["home", "settings"]);
   assert.equal($(app, ".top h1").textContent, "Home");
   app.remove();
-  app = appOf(hassOf({ page: "home" }), { ...CONFIG, devices: [] });
+  app = appOf(hassOf({ page: "home" }), { helpers, prefix: "r", screen: CONFIG.screen });
   assert.deepEqual(rail(app), ["home", "settings"]);
 });
 
@@ -112,7 +113,7 @@ test("the Ambient Controls entry appears with an available Controls page", () =>
   let app = appOf(hassOf({ ui: "ambient" }));
   assert.ok($(app, "[data-tocontrols]"));
   app.remove();
-  app = appOf(hassOf({ ui: "ambient", hidden: CONFIG.devices.map((d) => d.entity).join(",") }));
+  app = appOf(hassOf({ ui: "ambient", hidden: CONFIG.devices.map((d) => d.entity).join(",") + ",timer.kitchen" }));
   assert.equal($(app, "[data-tocontrols]"), null);
 });
 
@@ -222,4 +223,350 @@ test("Home: a room without lights or blinds shows the photo in their place", () 
   const app = appOf(hassOf({ page: "home" }), config);
   const photo = $(app, '.body [data-widget="photo"]');
   assert.equal(photo?.dataset.area, "devices");
+});
+
+test("a timer or confirmed action alone keeps Controls reachable", () => {
+  const hidden = CONFIG.devices.map(d => d.entity).join(",");
+  assert.ok(rail(appOf(hassOf({hidden}))).includes("controls"));
+  const hass = hassOf({hidden});
+  hass.states["button.gate"] = st("2026-12-01");
+  const app = appOf(hass, {...CONFIG, timers: [], actions: [{entity:"button.gate", label:"Open gate", service:"button.press", confirm:true}]});
+  click(inner(app, "[data-a]"));
+  click(inner(app, "[data-no]"));
+  assert.deepEqual(hass.calls, []);
+  click(inner(app, "[data-a]"));
+  click(inner(app, "[data-yes]"));
+  assert.deepEqual(hass.calls, [["button.press", {entity_id:"button.gate"}]]);
+});
+
+test("appliances alone show phase, layer and progress and honour screen exclusions", () => {
+  const hass = hassOf();
+  for (const [k,v] of Object.entries({wash:"in_use",phase:"Rinse",program:"Eco",elapsed:25,left:75,print:"running",percent:45,layer:5,layers:40,stage:"Printing"}))
+    hass.states["sensor."+k] = st(v);
+  const config = {helpers, prefix:"r", screen:CONFIG.screen, status:{items:[
+    {name:"Washer",entity:"sensor.wash",dishwasher:{entity:"sensor.wash",phase:"sensor.phase",program:"sensor.program",duration:"sensor.elapsed",remaining:"sensor.left"}},
+    {name:"Printer",entity:"sensor.print",printer:{progress:"sensor.percent",layer:"sensor.layer",layers:"sensor.layers",stage:"sensor.stage"}}
+  ]}};
+  const app = appOf(hass, config);
+  assert.match($(app,"[data-machine=dish]").textContent,/Rinse/);
+  assert.match($(app,"[data-machine=dish]").textContent,/Eco/);
+  assert.match($(app,"[data-machine=printer]").textContent,/5.*40/);
+  assert.equal($(app,"[data-machine=printer] progress").value,45);
+  assert.deepEqual(hass.calls,[]);
+  click($(app,"[data-machine=printer]"));
+  assert.ok($(app,".sheet.on [data-history]"));
+  app.hass = {...hass,states:{...hass.states,"sensor.print":st("failed")}};
+  assert.equal($(app,".sheet .sh span").textContent,$(app,".sheet .big").textContent);
+  app.remove();
+  assert.ok(!rail(appOf(hassOf({hidden:"sensor.print,sensor.wash"}),config)).includes("controls"));
+});
+
+test("all-off never operates a hidden group via a shared scene", () => {
+  const hass = hassOf({hidden:"light.office"});
+  hass.states["scene.all_off"] = st("unknown");
+  const app = appOf(hass);
+  click(inner(app,"[data-alloff]"));
+  assert.deepEqual(hass.calls,[["light.turn_off",{entity_id:["light.living"]}]]);
+});
+
+test("a player with volume only offers no unsupported transport or power", () => {
+  const hass = hassOf();
+  hass.states["media_player.living"] = st("idle",{source:"Optical",supported_features:4});
+  const app = appOf(hass);
+  assert.ok(inner(app,"[data-do=play]").disabled);
+  assert.ok(inner(app,"[data-do=standby]").disabled);
+  assert.match(inner(app,"[data-go=music]").textContent,/Optical/);
+});
+
+test("the registry arriving after mount refreshes Controls and the open printer sheet", () => {
+  const hass = hassOf();
+  Object.assign(hass.states, {"sensor.job":st("running"), "sensor.layer":st(4), "sensor.total":st(20)});
+  const app = appOf(hass, {...CONFIG,status:{items:[{entity:"sensor.job",name:"Printer",printer:{entity:"sensor.job"}}]}});
+  click($(app, "[data-machine=printer]"));
+  const entities = Object.fromEntries([["sensor.job","job"],["sensor.layer","current_layer"],["sensor.total","total_layers"]]
+    .map(([entity_id,translation_key]) => [entity_id,{entity_id,translation_key,device_id:"printer"}]));
+  app.hass = {...hass,entities};
+  assert.match($(app,".sheet .cells").textContent,/4 \/ 20/);
+  app.hass = {...hass,entities,states:{...hass.states,"sensor.layer":st(5)}};
+  assert.match($(app,".sheet .cells").textContent,/5 \/ 20/);
+  assert.match($(app,"[data-machine=printer]").textContent,/5.*20/);
+});
+
+test("NG follows a timer across pages and never resets a running timer with a preset", async () => {
+  const h = hassOf(), app = appOf(h);
+  h.callApi = async () => h.states["timer.kitchen"];
+  click(inner(app, "[data-timers]"));
+  click($(app, "[data-min='10']"));
+  await settle();
+  assert.deepEqual(services(h), [["timer.start", {entity_id:"timer.kitchen", duration:"00:10:00"}]]);
+  const set = (state) => {
+    app.hass = { ...h, states: { ...h.states, "timer.kitchen": st(state, {remaining:"0:04:12"}) } };
+  };
+  set("active");
+  assert.ok(!$(app, "[data-min]"));
+  click($(app, "[data-timer-pill]"));
+  click($(app, "[data-do=pause]"));
+  set("paused");
+  assert.match($(app, "[data-timer-pill]").textContent, /4:12/);
+  click($(app, "[data-timer-pill]"));
+  click($(app, "[data-do=resume]"));
+  set("active");
+  click($(app, "[data-timer-pill]"));
+  click($(app, "[data-do=cancel]"));
+  assert.deepEqual(services(h).slice(1), ["pause","start","cancel"].map(action=>["timer."+action, {entity_id:"timer.kitchen"}]));
+  set("idle");
+  assert.ok(!$(app, "dialog[open]"));
+  assert.ok(!$(app, "[data-timer-pill]"));
+});
+
+test("a late Frame host exposes Settings, owns audio and receives only the displayed alarm run", async () => {
+  const h = hassOf({page:"settings"});
+  const messages = [], collect = e => messages.push(e.detail);
+  const timer = { subjectId:"test", runId:"run1", state:"idle", outcome:"completed", acknowledged:false,
+    alarmDeviceId:null, remainingSeconds:0, deadline:null, stateRevision:"rev" };
+  h.callWS = async () => ({version:1, installationId:"example",asOf:new Date().toISOString(),
+    timers:[{entity:"timer.kitchen",label:"Tea",timer}]});
+  const app = appOf(h);
+  assert.ok(!$(app, "[data-frame-open]"));
+  window.addEventListener("domosenso-frame-ng", collect);
+  window.addEventListener("domosenso-frame-timer-dismiss", collect);
+  try {
+    window.__domosensoFrameShell = {version:1};
+    window.__domosensoFrameTimerHost = {version:1,managed:true,badgeHandoff:true};
+    window.dispatchEvent(new window.CustomEvent("domosenso-frame-timer-host", {detail:window.__domosensoFrameTimerHost}));
+    await settle();
+    assert.ok($(app, "dialog[open] [data-do=dismiss]"));
+    assert.ok(messages.some(m => m.shown?.[0]?.runId === "run1"));
+    click($(app, "[data-do=dismiss]"));
+    assert.ok(messages.some(m=>m.subjectId==="test" && m.runId==="run1"));
+    assert.ok(!$(app,"dialog[open]"));
+    click($(app, "[data-frame-open]"));
+    assert.equal(messages.at(-1).action, "open");
+    app.remove();
+    assert.equal(messages.at(-1).action, "release");
+  } finally {
+    app.remove();
+    delete window.__domosensoFrameShell;
+    delete window.__domosensoFrameTimerHost;
+    window.removeEventListener("domosenso-frame-ng", collect);
+    window.removeEventListener("domosenso-frame-timer-dismiss", collect);
+  }
+});
+
+test("older Frame has its native badge but can still control a running helper from NG", () => {
+  window.__domosensoFrameTimerHost = {version:1,managed:true};
+  try {
+    const h=hassOf();
+    h.states["timer.kitchen"]=st("active",{remaining:"0:04:12"});
+    const app=appOf(h);
+    assert.equal($(app,"[data-timer-pill]"),null);
+    assert.equal($(app,"[data-widget=timers]").hidden,false);
+    click(inner(app,"[data-timers]"));
+    click($(app,"[data-do=pause]"));
+    assert.deepEqual(services(h),[["timer.pause",{entity_id:"timer.kitchen"}]]);
+    app.remove();
+  } finally { delete window.__domosensoFrameTimerHost; }
+});
+
+test("Ambient machine navigation consumes a request once and cancels on navigation", async () => {
+  registerPage("status",(await import("./status.js")).STATUS);
+  const hass = hassOf({ui:"ambient"});
+  hass.states["input_text.r_rots"] = st("overview,status");
+  hass.states["sensor.job"] = st("running");
+  const target = {kind:"printer",entity:"sensor.job"};
+  const app = appOf(hass, {...CONFIG,status:{items:[{entity:target.entity,name:"Printer",printer:{entity:target.entity}}]}});
+  app._goMachine(target);
+  app._go("controls");
+  await Promise.resolve();
+  assert.equal(app._sheet,null);
+  app._goMachine(target);
+  await Promise.resolve();
+  assert.equal(app._sheet?.id,"status.printer");
+  assert.equal(hass.calls.some(([domain])=>domain==="switch"),false);
+});
+
+function timerEditor(state = "idle") {
+  const h = hassOf(), entity = "timer.kitchen";
+  const run = { ...st(state, {remaining:"0:02:00"}), context:{id:"first"} };
+  h.states[entity] = run;
+  h.callApi = async (method, path) => {
+    assert.deepEqual([method, path], ["GET", "states/" + entity]);
+    return run;
+  };
+  const app = appOf(h);
+  const press = op => click($(app, "[data-do=" + op + "]"));
+  const type = (hours, minutes, seconds) => {
+    for (const [name,value] of Object.entries({hours,minutes,seconds})) {
+      const field = $(app, "[name=" + name + "]");
+      field.value = value;
+      field.dispatchEvent(new window.Event("input", {bubbles:true}));
+    }
+  };
+  click(state === "idle" ? inner(app, "[data-timers]") : $(app, "[data-timer-pill]"));
+  if (state !== "idle") press("replace");
+  return {h,app,entity,run,type,press};
+}
+
+test("test_ng_timer_custom_duration_and_replace: strict input and one start, including the Frame limits", async () => {
+  for (const [hours,minutes,seconds,duration] of [["1","07","3","01:07:03"],["","","1","00:00:01"],["24","0","0","24:00:00"]]) {
+    const {h,app,type,press,entity} = timerEditor();
+    for (const bad of [["","",""],["0","0","0"],["0","60","0"],["","","60"],["24","0","1"],
+                       ["25","",""],["","1e1",""],["","-1",""],["","1.5",""],["","x","1"]]) {
+      type(...bad);
+      assert.equal($(app, "[data-do=start]").disabled, true);
+      press("start");
+    }
+    type(hours,minutes,seconds);
+    app.hass = {...h};
+    const start = $(app, "[data-do=start]");
+    click(start);
+    click(start);
+    await settle();
+    assert.deepEqual(services(h), [["timer.start", {entity_id:entity,duration}]]);
+    app.remove();
+  }
+});
+
+test("active and paused runs require confirmation, with a safe way back for presets and custom times", async () => {
+  for (const state of ["active","paused"]) {
+    const {h,app,type,press,entity} = timerEditor(state);
+    click($(app,"[data-min='20']"));
+    assert.match($(app,"[data-do=confirm]").textContent,/20:00/);
+    press("keep");
+    assert.deepEqual(services(h), []);
+    press("replace");
+    type("","7","15");
+    press("start");
+    assert.deepEqual(services(h), []);
+    const confirm = $(app, "[data-do=confirm]");
+    click(confirm);
+    click(confirm);
+    await settle();
+    assert.deepEqual(services(h), [["timer.start",{entity_id:entity,duration:"00:07:15"}]]);
+    app.remove();
+  }
+});
+
+test("replacement checks both HA and the live selection, even across an in-flight read", async () => {
+  for (const change of ["server","local","paused","offline","unavailable","close","error","newer"]) {
+    const {h,app,entity,run,press} = timerEditor("active");
+    const next = {...run, context:{id:"second"}};
+    let resolve;
+    h.callApi = () => new Promise((ok,fail) => { resolve = ok; if (change === "error") fail(Error("lost")); });
+    click($(app,"[data-min='5']"));
+    if (change === "local") h.states[entity] = next;
+    press("confirm");
+    if (change === "close") press("close");
+    if (change === "offline") app.hass = {...h,connection:{connected:false}};
+    if (["paused","unavailable","newer"].includes(change)) {
+      app.hass = {...h, states:{...h.states,[entity]:change === "newer" ? next : st(change)}};
+    }
+    resolve?.(change === "server" ? next : run);
+    await settle();
+    assert.deepEqual(services(h), [], change);
+    app.remove();
+  }
+});
+
+test("a custom start cannot turn into a replacement or start an unavailable helper", async () => {
+  for (const state of ["active", "unavailable", "paused"]) {
+    const {h,app,entity,type,press} = timerEditor();
+    type("","7","");
+    h.states[entity] = st(state);
+    press("start");
+    await settle();
+    assert.deepEqual(services(h), []);
+    app.remove();
+  }
+});
+
+test("an idle screen rechecks HA before starting a preset or a custom duration", async () => {
+  for (const state of ["active", "paused", "unavailable"]) {
+    for (const preset of [true,false]) {
+      const {h,app,type,press} = timerEditor();
+      h.callApi = async () => st(state);
+      if (preset) click($(app, "[data-min='5']"));
+      else { type("","7",""); press("start"); }
+      await settle();
+      assert.deepEqual(services(h), [], state);
+      assert.ok($(app, ".timer-dialog [role=status]"));
+      app.remove();
+    }
+  }
+});
+
+test("another timer changing does not truncate a duration being entered", async () => {
+  for (const state of ["idle","paused"]) {
+    const h = hassOf(), entity = "timer.kitchen";
+    h.states[entity] = st(state);
+    h.states["timer.office"] = st("idle");
+    h.callApi = async () => h.states[entity];
+    const app = appOf(h, {...CONFIG,timers:[...CONFIG.timers,{entity:"timer.office",label:"Office"}]});
+    click(state === "idle" ? inner(app,"[data-timers]") : $(app,"[data-timer-pill]"));
+    if (state === "paused") click($(app,".replace"));
+    const fill = (name,value) => {
+      const field = $(app,"[name=" + name + "]");
+      field.value = value;
+      field.dispatchEvent(new window.Event("input",{bubbles:true}));
+    };
+    $(app,"[name=hours]").focus();
+    app.hass = {...h,states:{...h.states,"timer.office":st("paused")}};
+    assert.ok($(app,"[name=hours]") === app.shadowRoot.activeElement);
+    fill("hours","1");
+    fill("minutes","7");
+    const minutes = $(app,"[name=minutes]");
+    minutes.focus();
+    minutes.setSelectionRange(0,1);
+    app.hass = {...h,states:{...h.states,"timer.office":st("active")}};
+    const restored = $(app,"[name=minutes]");
+    assert.ok(restored === app.shadowRoot.activeElement);
+    assert.deepEqual([restored.selectionStart,restored.selectionEnd],[0,1]);
+    fill("seconds","5");
+    click($(app,".timer-dialog .start"));
+    if (state === "paused") click($(app,".confirm"));
+    await settle();
+    assert.deepEqual(services(h), [["timer.start",{entity_id:entity,duration:"01:07:05"}]]);
+    app.remove();
+  }
+});
+
+test("a pending start visibly locks conflicting actions until closed", async () => {
+  const h = hassOf();
+  h.states["timer.office"] = st("active");
+  let finish;
+  h.callApi = () => new Promise(ok => { finish = ok; });
+  const app = appOf(h, {...CONFIG,timers:[...CONFIG.timers,{entity:"timer.office",label:"Office"}]});
+  click($(app,"[data-timer-pill]"));
+  click($(app,"[data-min='5']"));
+  assert.ok($(app,'.timer-dialog[aria-busy=true]'));
+  assert.ok($(app,".timer-dialog .cancel").disabled);
+  assert.ok($(app,".timer-dialog input").disabled);
+  click($(app,".timer-dialog .close"));
+  finish(h.states["timer.kitchen"]);
+  await settle();
+  assert.deepEqual(services(h), []);
+  click($(app,"[data-timer-pill]"));
+  assert.ok(!$(app,".timer-dialog .cancel").disabled);
+  assert.ok(!$(app,".timer-dialog input").disabled);
+});
+
+test("invalidating a draft never directs the next digit into a cleared duration", () => {
+  for (const change of ["offline","revision","account"]) {
+    const {app,h,entity,type} = timerEditor();
+    const minutes = $(app,"[name=minutes]");
+    minutes.focus();
+    type("","1","");
+    if (change === "offline") {
+      app.hass = {...h,connection:{connected:false}};
+      assert.ok($(app,"[name=minutes]").disabled);
+      app.hass = {...h,connection:{connected:true}};
+    } else if (change === "account") app.hass = {...h,user:{id:"new"}};
+    else app.hass = {...h,states:{...h.states,[entity]:{...st("idle"),context:{id:"new"}}}};
+    const empty = $(app,"[name=minutes]");
+    assert.equal(empty.value, "");
+    assert.ok(app.shadowRoot.activeElement !== empty);
+    assert.ok($(app,".timer-dialog .start").disabled);
+    assert.deepEqual(services(h), []);
+    app.remove();
+  }
 });
