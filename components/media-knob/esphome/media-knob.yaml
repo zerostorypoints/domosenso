@@ -1,0 +1,144 @@
+# domosenso component media-knob: a Bluetooth LE volume knob on a bermuda-presence BLE proxy
+# (SPEC-097). Added to the proxy's device file next to its proxy package; the proxy keeps its own
+# name, project and scan settings, this package adds none of its own.
+#
+#   substitutions:
+#     knob_mac: "AA:BB:CC:DD:EE:01"   # the knob's address, as Home Assistant's Bluetooth page shows it
+#   packages:
+#     proxy: github://zerostorypoints/domosenso/components/bermuda-presence/esphome/ble-proxy.yaml@bermuda-presence/<version>
+#     knob: github://zerostorypoints/domosenso/components/media-knob/esphome/media-knob.yaml@media-knob/<version>
+#
+# The board bonds with the knob (Just Works) and keeps the volume count itself: a turn moves the
+# count by the step at once and sends the latest value at most every Knob send interval (default 100 ms). Home Assistant's
+# rendered automation turns the events into player calls and tells the board the player's volume
+# and on/off through the action media_knob_sync.
+#
+# Contract: the event esphome.media_knob with data {node, action: volume|play_pause|power|hello,
+# level} (level only with volume: 0.00 to 1.00, two decimals, as text). `hello` means the board wants a
+# sync: it comes each time the knob connects and 3 s after an API client (Home Assistant) connects,
+# so Home Assistant sends one.
+
+substitutions:
+  knob_mac: "00:00:00:00:00:00"
+
+external_components:
+  - source:
+      type: git
+      url: https://github.com/zerostorypoints/domosenso
+      ref: media-knob/0.1.0
+      path: components/media-knob/esphome/components
+    components: [ble_hid_knob]
+
+# The proxy's bluetooth_proxy takes the default three connection slots; without a fourth the knob's
+# ble_client stays idle (measured, SPEC-097).
+esp32_ble:
+  max_connections: 4
+
+ble_client:
+  - id: knob_ble
+    mac_address: ${knob_mac}
+    auto_connect: true
+
+ble_hid_knob:
+  id: knob
+  ble_client_id: knob_ble
+  connected:
+    name: Knob connected
+  link_interval:
+    name: Knob link interval
+  on_action:
+    then:
+      - if:
+          condition:
+            lambda: return action == "volume";
+          then:
+            - homeassistant.event:
+                event: esphome.media_knob
+                data:
+                  node: ${name}
+                  action: !lambda return action;
+                  level: !lambda return str_sprintf("%.2f", level);
+          else:
+            - homeassistant.event:
+                event: esphome.media_knob
+                data:
+                  node: ${name}
+                  action: !lambda return action;
+
+api:
+  # After a reboot of the board (or of Home Assistant) the count is unknown until a sync; the knob may
+  # already be awake and linked, so no knob connect would ask. The delay lets Home Assistant register
+  # the board's action first.
+  on_client_connected:
+    - delay: 3s
+    - lambda: id(knob).hello();
+  actions:
+    - action: media_knob_sync
+      variables:
+        volume: float
+        "on": bool
+      then:
+        - lambda: id(knob).sync(volume, on);
+
+number:
+  - platform: template
+    id: knob_step
+    name: Knob volume step
+    icon: mdi:volume-plus
+    unit_of_measurement: "%"
+    min_value: 1
+    max_value: 10
+    step: 1
+    initial_value: 1
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    set_action:
+      - lambda: id(knob).set_step(x);
+  - platform: template
+    id: knob_long_press
+    name: Knob long press
+    icon: mdi:gesture-tap-hold
+    unit_of_measurement: ms
+    min_value: 400
+    max_value: 2000
+    step: 50
+    initial_value: 800
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    set_action:
+      - lambda: id(knob).set_long_press(static_cast<uint32_t>(x));
+
+  - platform: template
+    id: knob_send_interval
+    name: Knob send interval
+    icon: mdi:timer-outline
+    unit_of_measurement: ms
+    min_value: 50
+    max_value: 500
+    step: 10
+    initial_value: 100
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    set_action:
+      - lambda: id(knob).set_interval(static_cast<uint32_t>(x));
+
+button:
+  - platform: template
+    name: Forget knob
+    icon: mdi:link-variant-off
+    entity_category: config
+    on_press:
+      - lambda: id(knob).forget();
+
+# A restored value does not run its set_action: hand the settings to the knob once.
+esphome:
+  on_boot:
+    priority: -100
+    then:
+      - lambda: |-
+          id(knob).set_step(id(knob_step).state);
+          id(knob).set_long_press(static_cast<uint32_t>(id(knob_long_press).state));
+          id(knob).set_interval(static_cast<uint32_t>(id(knob_send_interval).state));

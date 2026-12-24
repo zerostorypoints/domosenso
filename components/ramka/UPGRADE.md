@@ -2,7 +2,7 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## 0.53.0 (unreleased) · Reviewing reminders
+## 0.53.0 (2026-12-18) · Reviewing reminders
 
 Install Notices 0.4.0, render and reload the dashboard resources and translations.
 The review action is omitted with older Hubs. Plants 0.9.0 can additionally

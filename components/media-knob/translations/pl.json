@@ -1,0 +1,28 @@
+{
+  "meta": {
+    "description": "Steruje odtwarzaczem domu za pomocą pokrętła głośności Bluetooth LE, przez jeden z domowych proxy BLE na ESPHome. Obrót od razu zmienia głośność, krótkie naciśnięcie odtwarza lub wstrzymuje, długie włącza lub wyłącza odtwarzacz. Płytka sama paruje się z pokrętłem i utrzymuje je w zgodzie z głośnością odtwarzacza. Wymaga płytki ESP32 (np. M5Stack Atom Lite) z proxy BLE z bermuda-presence w pobliżu pokrętła.",
+    "entities": {
+      "knob_connected": "Pokrętło połączone: włączone, gdy pokrętło jest połączone z płytką; wyłączone, gdy śpi, co jest normalne.",
+      "knob_volume_step": "Krok głośności pokrętła: zmiana głośności na jeden ząbek, od 1 do 10 %.",
+      "knob_long_press": "Długie naciśnięcie pokrętła: jak długo trzeba naciskać, żeby włączyć lub wyłączyć odtwarzacz, od 400 do 2000 ms.",
+      "knob_send_interval": "Odstęp wysyłania pokrętła: najkrótszy odstęp między dwiema zmianami głośności wysyłanymi podczas obrotu, od 50 do 500 ms.",
+      "knob_link_interval": "Interwał łącza pokrętła: interwał połączenia Bluetooth, gdy pokrętło jest połączone; obrót czeka do jednego interwału.",
+      "forget_knob": "Zapomnij pokrętło: usuwa parowanie; potem obudź pokrętło, żeby sparować je ponownie."
+    },
+    "assistant": {
+      "explain": {
+        "title": "O pokrętle multimediów",
+        "description": "Pokrętło multimediów zamienia pokrętło Bluetooth w sterowanie głośnością, odtwarzaniem i zasilaniem jednego odtwarzacza; zainstalowane metadane nie pokazują głośności odtwarzacza ani tego, czy pokrętło jest połączone.",
+        "examples": [
+          "Co robi pokrętło multimediów?"
+        ]
+      }
+    },
+    "devices": {
+      "anticater-vk01": {
+        "description": "Gałka Bluetooth LE wysyłająca polecenia głośności i odtwarzania, jak mały pilot.",
+        "does": "Sparowana z płytką proxy BLE reguluje głośność odtwarzacza w domu, odtwarza lub pauzuje krótkim naciśnięciem, a długim włącza lub wyłącza odtwarzacz."
+      }
+    }
+  }
+}
