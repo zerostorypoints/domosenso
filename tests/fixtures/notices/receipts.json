@@ -2,6 +2,8 @@
   "presented": {"id": "demo-sensor.cycle_finished/device:workshop_machine", "occurrence": "run-0412", "revision": 1, "response": "presented", "surface": "frame-workshop", "at": "2026-12-10T18:55:05+01:00"},
   "acknowledge": {"id": "demo-sensor.cycle_finished/device:workshop_machine", "occurrence": "run-0412", "revision": 1, "response": "acknowledge", "surface": "frame-workshop", "person": "alex", "at": "2026-12-10T18:56:00+01:00"},
   "snooze": {"id": "demo-sensor.filter_due/device:workshop_machine", "occurrence": "2026-12", "revision": 1, "response": "snooze", "until": "2026-12-12T09:15:00+01:00", "surface": "frame-workshop", "at": "2026-12-12T09:00:00+01:00"},
+  "hide": {"id": "demo-sensor.co2_high/room:living_room", "revision": 3, "response": "hide", "surface": "frame-living-room", "since": "2026-12-10T18:40:00+01:00", "at": "2026-12-10T19:06:00+01:00"},
+  "seen": {"id": "demo-sensor.co2_high/room:living_room", "revision": 3, "response": "seen", "surface": "frame-living-room", "since": "2026-12-10T18:40:00+01:00", "at": "2026-12-10T19:06:00+01:00"},
   "dismiss": {"id": "demo-sensor.co2_high/room:living_room", "revision": 3, "response": "dismiss", "surface": "frame-living-room", "at": "2026-12-10T19:06:00+01:00"},
   "useful": {"id": "demo-sensor.air_now/room:living_room", "revision": 1, "response": "useful", "surface": "frame-living-room", "at": "2026-12-10T19:07:00+01:00"},
   "not_useful": {"id": "demo-sensor.air_now/room:living_room", "revision": 1, "response": "not_useful", "surface": "frame-living-room", "at": "2026-12-10T19:07:00+01:00"},

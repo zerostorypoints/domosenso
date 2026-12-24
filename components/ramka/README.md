@@ -3,6 +3,19 @@
 What a home needs to know beyond `component.yaml` and the comments in `templates/package.yaml.j2`.
 Breaking changes and the steps for an existing home: [UPGRADE.md](UPGRADE.md).
 
+## Notice centre
+
+In NG, tap a routine outline or the dashboard bell to see current notices.
+Hide a reminder until the episode ends, snooze it for 15 minutes or open its
+source. Use Undo or Show again under Hidden to bring it back. The change
+applies across screens using the same Home Assistant. Older hubs show the
+original actions. Dismiss still counts toward a kind's strikes.
+
+Send history queries the local Recorder on demand. Choose the last 24 hours
+or seven days and expand a Plants send to inspect its stages. Select the period
+again to refresh. At most 50 attempts are shown. Each channel has a separate
+entry. Missing history and completed actions cannot establish delivery.
+
 ## Ambient on NG screens
 
 In Settings, enable rotation on each screen and select pages in the desired order.
@@ -1496,3 +1509,12 @@ the problem and wakes a frame that presence left dark.
 While it is on, the clock card's condition line says the screen cannot wake and since when, so
 someone who touches a dark tablet learns why. No second Home Assistant is needed for that; a
 home that has one can watch the sensor there as well.
+
+## Reviewing reminders
+
+Opening an individual plant from its NG reminder marks that episode reviewed.
+Opening the centre, changing pages or showing a list leaves reminders alone.
+Both centres offer an explicit review button and left swipe to hide on routine
+rows. The bell remains available after the last marker disappears. Restore an
+entry in Hidden or use Undo in NG. These changes affect screens on the same HA.
+Alarms retain their own controls.

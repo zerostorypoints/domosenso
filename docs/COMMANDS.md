@@ -45,16 +45,20 @@ and ends with `ok` or `FAIL <reason>` (`--json`: one document described by
   until a render from the tag). Each of them also writes `packages/domosenso.yaml`, the inventory sensor
   `sensor.domosenso_components` (SPEC-023).
 - `init --target <name> [--host <user@host>] [--docker <command>] --container <name> --config <dir>
-  --url <url> --token-file <file>`: writes a first target into `domosenso.yaml` and tests it.
+  --url <url> --token-file <file>`: writes a first target into `domosenso.yaml` and tests it. On
+  Home Assistant OS: `--kind ssh-haos --host <user@host> --url <url> --token-file <file>` (SPEC-098;
+  [what it needs](getting-started.md#home-assistant-os)).
   `check-target <target>`: tests a target read-only (API, ssh, the config folder, docker) and prints
   the `sudoers` or `docker:` line to fix a refusal; it does not rewrite the URL in `domosenso.yaml`
   (SPEC-055).
 - `deploy <target> --plan | --apply`, `rollback <target>`: copy the home to a target declared in
-  `domosenso.yaml` (`local-docker` staging, `ssh-docker` production), `check_config`, restart,
+  `domosenso.yaml` (`local-docker` staging, `ssh-docker` or `ssh-haos` production), `check_config`, restart,
   Lovelace resources; an `orphan` blocks `--apply`. A component that needs a newer Home Assistant than
   the target's prints `requires-ha` and stops `--apply` (`FAIL Home Assistant too old: <id>`,
   SPEC-081): update Home Assistant, or keep the older component by restoring `domosenso.lock` and the
-  component's files from git (`update` does not go back). `deploy production` refuses `dev-render` files unless
+  component's files from git (`update` does not go back). In a home with an `ssh-haos` target a component
+  that does not list `haos` under `host.installs` prints `not-for-haos` and stops `add`, `update` and
+  `--apply` (SPEC-098). `deploy production` refuses `dev-render` files unless
   `--apply --allow-dirty --confirm <hash>` of the plan read (SPEC-019).
 - `snapshot <target>`, `compare <a> <b>`, `verify <target> --baseline <snapshot>`: record a running
   home, compare two snapshots against `domosenso/equivalence.yaml`, check a target after a change

@@ -48,7 +48,7 @@ import en from '../../translations/en.json' with { type: 'json' };
 import de from '../../translations/de.json' with { type: 'json' };
 import pl from '../../translations/pl.json' with { type: 'json' };
 import {createT, language} from './i18n.js';
-import {hubMode, hubStrings, whenStrings, ladder, canRestore} from './notices.js';
+import {hubMode, hubStrings, whenStrings, ladder, canRestore, conditionActions} from './notices.js';
 import {allHold} from './weather-warnings.js';
 
 export const t = createT({en, de, pl});
@@ -106,7 +106,7 @@ export function pillView(ctx, hass, config = {}) {
   const severity = RANK[Math.max(...pill.map((i) => RANK.indexOf(severityOf(i.notice?.severity))))];
   if (pill.length === 1) return {icon: pill[0].icon, text: pill[0].label, count: 1, severity};
   // Several notices of severity info only: how many notices, under the info icon, not "N alerts".
-  if (severity === 'info') return {icon: 'mdi:information-outline', text: ctx.t('card.notices.notices_count', {count: pill.length}), count: pill.length, severity};
+  if (severity === 'info') return {icon: pill.every(i => i.notice?.kind === 'plants.dry') ? pill[0].icon : 'mdi:information-outline', text: ctx.t('card.notices.notices_count', {count: pill.length}), count: pill.length, severity};
   return {icon: 'mdi:alert', text: ctx.t('card.notices.alerts', {count: pill.length}), count: pill.length, severity};
 }
 
@@ -130,7 +130,7 @@ export function buttonView(ctx, hass, config = {}) {
   if (config.hide_when && allHold(hass, config.hide_when)) return null;
   const {alarm, banner, pill} = ladder(ctx);
   const count = alarm.length + banner.length + pill.length;
-  return {count, alert: count > 0};
+  return {count, alert: !!(alarm.length || banner.length || pill.some(i => i.notice?.severity !== 'info'))};
 }
 
 // The ids of the pages this screen has: the attribute `screens` of config.screens, a list of
@@ -162,22 +162,21 @@ export function watched(hass, config = {}) {
 }
 
 // A hidden line offers only Show again, and only when the hub has it. Any other line: Show {page} when
-// this screen has the page, Details when the card was given the sheet, Later and Dismiss for a notice
-// of class `condition` whose own attention is not `alarm` (an alarm lasts until its cause ends, also
-// once acknowledged down to the banner or the pill).
+// this screen has the page, Details when the card was given the sheet, and the same guarded
+// condition responses as NG. An older hub retains the legacy actions.
 export function lineButtons(ctx, item, part, hass, config = {}) {
   if (part === 'hidden') return canRestore(ctx) ? ['restore'] : [];
   const out = [];
   if (pageOf(item, hass, config)) out.push('open');
   const sheets = Array.isArray(config.sheets) ? config.sheets : [];
   if (item?.sheet && sheets.includes(item.sheet)) out.push('details');
-  if (item?.cls === 'condition' && item.notice?.attention !== 'alarm') out.push('snooze', 'dismiss');
+  out.push(...conditionActions(ctx, item));
   return out;
 }
 
 // The part of a notice's hub block a response is meant to change; any other response: the whole block.
-const WATCH = {acknowledge: ['attention', 'acknowledged'], snooze: ['hidden', 'hidden_until'],
-  dismiss: ['hidden', 'hidden_until'], restore: ['hidden', 'hidden_until']};
+const WATCH = {seen: ['seen_at'], acknowledge: ['attention', 'acknowledged'], snooze: ['hidden', 'hidden_until'],
+  hide: ['hidden', 'hidden_until'], dismiss: ['hidden', 'hidden_until'], restore: ['hidden', 'hidden_until']};
 function watchText(item, response) {
   const hub = item?.notice?.hub;
   const block = hub && typeof hub === 'object' ? hub : null;

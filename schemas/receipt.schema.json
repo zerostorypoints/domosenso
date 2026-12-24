@@ -5,15 +5,19 @@
   "description": "A consumer ignores fields it does not know, and drops and logs a receipt that carries an enumeration value it does not know (response), as it does for a notice of an unknown kind. A receipt has no version field of its own: it follows the version of the notice contract (notice: 1).",
   "type": "object",
   "required": ["id", "revision", "response", "surface", "at"],
+  "if": {"properties": {"response": {"enum": ["hide", "seen"]}}},
+  "then": {"required": ["since"]},
   "properties": {
     "id": {"$ref": "#/$defs/notice_id"},
     "occurrence": {"type": ["string", "null"], "maxLength": 100},
     "revision": {"type": "integer", "minimum": 1},
-    "response": {"enum": ["presented", "acknowledge", "snooze", "dismiss", "useful", "not_useful", "wrong", "mute", "answer", "restore"]},
+    "response": {"enum": ["presented", "acknowledge", "snooze", "dismiss", "useful", "not_useful", "wrong", "mute", "answer", "restore", "hide", "seen"]},
     "value": {"type": "string", "maxLength": 200},
     "until": {"$ref": "#/$defs/timestamp"},
     "surface": {"type": "string", "minLength": 1, "maxLength": 100},
     "person": {"type": "string", "minLength": 1, "maxLength": 100},
+    "expected_hidden_at": {"$ref": "#/$defs/timestamp"},
+    "since": {"$ref": "#/$defs/timestamp"},
     "at": {"$ref": "#/$defs/timestamp"}
   },
   "$defs": {

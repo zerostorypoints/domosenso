@@ -35,11 +35,11 @@ import yaml
 
 from check_config_parse import NO_JSON, summarize
 from domosenso_cli.home_inputs import stale_consumers
-from domosenso_cli import dev_render, inventory, notices_index, recorder, resources
+from domosenso_cli import dev_render, host_installs, inventory, notices_index, recorder, resources
 from domosenso_cli.build import file_sha, sha256
 from domosenso_cli.errors import DomosensoError
 from domosenso_cli.ha_api import HATransportError
-from domosenso_cli.home import HomeConfig
+from domosenso_cli.home import SSH_HAOS, HomeConfig
 from domosenso_cli.lock import Lock
 from domosenso_cli.stamps import parse as parse_stamp
 from domosenso_cli.ha_version import RequiresHA
@@ -91,6 +91,8 @@ class Plan:
     unchecked: list[str] = field(default_factory=list)  # `<id>: <reason>` per component whose inputs were not read
     requires_ha: list[RequiresHA] = field(default_factory=list)  # components newer than the target's HA (SPEC-081)
     ha_unchecked: list[str] = field(default_factory=list)  # `<id>: <reason>` per component whose ha_min was not read
+    not_for_haos: list[str] = field(default_factory=list)  # components that do not run on Home Assistant OS (SPEC-098)
+    installs_unchecked: list[str] = field(default_factory=list)  # `<id>: <reason>` per component whose manifest was not read
     target_drift: bool = False  # advisory only, outside the confirmation hash
 
 
@@ -272,7 +274,8 @@ def dev_renders(home: HomeConfig) -> dict[str, dict]:
 def make_plan(home: HomeConfig, lock: Lock, io: TargetIO, existing_resources: list[dict],
               prune: bool = False, missing: list[Missing] | None = None, unchecked: list[str] | None = None,
               too_old: dict[str, str] | None = None, ha_version: str = "",
-              ha_unchecked: list[str] | None = None) -> Plan:
+              ha_unchecked: list[str] | None = None, not_for_haos: list[str] | None = None,
+              installs_unchecked: list[str] | None = None) -> Plan:
     # A consumer rendered from older home inputs would deploy files that no longer describe the
     # home: refused before anything is planned (decision record of #219, H1).
     if stale := stale_consumers(home, lock):
@@ -322,12 +325,15 @@ def make_plan(home: HomeConfig, lock: Lock, io: TargetIO, existing_resources: li
     requires_ha = [RequiresHA(cid, ha_min, ha_version, cid in touched) for cid, ha_min in sorted((too_old or {}).items())]
     if requires_ha:  # only then, for the same reason
         hashed["requires_ha"] = [asdict(r) for r in requires_ha]
+    if not_for_haos:  # only then, for the same reason
+        hashed["not_for_haos"] = not_for_haos
     digest = sha256(json.dumps(hashed, sort_keys=True, separators=(",", ":")).encode())[:HASH_LENGTH]
     running = None
     if previous and isinstance(previous.get("dev_render"), dict):
         running = {**previous["dev_render"], "deploy_id": previous.get("deploy_id")}
     return Plan(add, change, remove, orphan, keep, actions, restart, digest, record, sources, dirty, prune, recorded,
-                running, missing, list(unchecked or []), requires_ha, list(ha_unchecked or []), target_drift=target_drift)
+                running, missing, list(unchecked or []), requires_ha, list(ha_unchecked or []),
+                list(not_for_haos or []), list(installs_unchecked or []), target_drift=target_drift)
 
 
 def plan_lines(plan: Plan) -> list[list[str]]:
@@ -341,12 +347,14 @@ def plan_lines(plan: Plan) -> list[list[str]]:
         lines.append(["warning", f"target runs a dev render: {len(plan.running_dev.get('paths', []))} files "
                                   f"(deploy {plan.running_dev.get('deploy_id')})"])
     lines += [["requires-ha", r.component, r.ha_min, "target", r.target] for r in plan.requires_ha]
+    lines += [["not-for-haos", cid] for cid in plan.not_for_haos]
     for m in plan.missing:
         lines.append([f"missing-{m.kind}", m.path, m.value])
         if m.suggestion:
             lines.append(["did-you-mean", m.suggestion])
     lines += [["warning", f"inputs not checked: {reason}"] for reason in plan.unchecked]
     lines += [["warning", f"ha_min not checked: {reason}"] for reason in plan.ha_unchecked]
+    lines += [["warning", f"installs not checked: {reason}"] for reason in plan.installs_unchecked]
     lines.append(["restart:", "yes" if plan.restart else "no"])
     lines.append(["hash", plan.hash])
     return lines
@@ -357,6 +365,11 @@ def refuse_old_ha(plan: Plan) -> None:
     One that is there already and stays as it is does not: the home can still deploy something else."""
     if blocking := [r.component for r in plan.requires_ha if r.blocks]:
         raise DomosensoError(f"Home Assistant too old: {', '.join(blocking)}")
+
+
+def refuse_not_for_haos(plan: Plan) -> None:
+    if plan.not_for_haos:
+        raise host_installs.refusal(plan.not_for_haos)
 
 
 def refuse_missing(plan: Plan) -> None:
@@ -623,6 +636,7 @@ async def apply(home: HomeConfig, lock: Lock, plan: Plan, io: TargetIO, ha, remo
     is written then). Any failure before the restart leaves the target as it was, or raises naming
     the backup and the rollback command when even that fails."""
     rep = rep or _Quiet()
+    refuse_not_for_haos(plan)
     refuse_old_ha(plan)
     refuse_missing(plan)
     removed_orphans = sorted(set(remove_orphans))
@@ -768,10 +782,24 @@ async def rollback(home: HomeConfig, io: TargetIO, ha, deploy_id: str | None, *,
     where = f"{_local_dir(home, target, chosen)} or {_backup_dir(chosen)} on the target"
     _restore_files(io, backup, where, f"domosenso rollback {target} {chosen}")
     rep.line("restored", str(len(backup.files)), "removed", str(len(backup.added)))
-    await _restore_resources(ha, backup)
+    try:
+        await _restore_resources(ha, backup)
+    except DomosensoError as e:  # not marked: the same rollback can run again
+        raise DomosensoError(f"{e}; the files are restored, the resources are not: "
+                             f"run domosenso rollback {target} {chosen} again") from e
     _mark_restored(home, target, chosen)
     if backup.plan.get("restart", True):
         rep.line("restart", target)
-        io.restart(RESTART_TIMEOUT_S)
-        await wait_for_api(ha)
+        configured = home.targets.get(target)
+        if configured is not None and configured.kind == SSH_HAOS:
+            # The Supervisor owns the container, so there is no `docker restart` to fall back on (SPEC-098).
+            try:
+                await _restart_core(ha, io)
+            except DomosensoError as e:
+                raise DomosensoError(f"{e}; the files are restored: restart Home Assistant in Settings and "
+                                     f"do not run rollback again (it would undo the deploy before this one); then "
+                                     f"domosenso verify {target} --baseline <snapshot>") from e
+        else:
+            io.restart(RESTART_TIMEOUT_S)
+            await wait_for_api(ha)
     return chosen

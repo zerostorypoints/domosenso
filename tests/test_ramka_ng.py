@@ -519,7 +519,7 @@ def test_screen_state_under_ng_is_the_shown_screen(tmp_path):
 HOME = REPO / "examples" / "demo-home" / "home.inputs.yaml"
 HELPER_KEYS = {"ui", "page", "placement", "back", "approach", "rotate", "rotation", "hidden", "theme", "font", "look"}
 APP_KEYS = {"type", "prefix", "lang", "screens", "screen", "helpers", "attention", "weather", "rooms", "air_limits", "photo",
-            "media", "calendar", "reload", "classic_path", "start_path", "devices", "notices", "notices_respond", "notices_strings"}
+            "media", "calendar", "reload", "classic_path", "start_path", "devices", "notices", "notice_send", "notices_respond", "notices_strings"}
 
 
 def render_all(tmp_path, inputs, home=None) -> dict[str, object]:
@@ -579,6 +579,7 @@ def test_ng_dashboard_views_and_config(tmp_path):
             assert card["helpers"]["hidden"] == f"input_text.{p}_ng_{sid}_hidden"
             assert card["attention"] == f"sensor.{p}_attention"
             # the notices hub (SPEC-078): named whatever the home has; the card checks for it
+            assert card["notice_send"] == "sensor.domosenso_notice_send"
             assert (card["notices"], card["notices_respond"], card["notices_strings"]) == (
                 "sensor.domosenso_notices", "script.domosenso_notice_respond", "/local/domosenso/notices/<lang>.json")
             assert card["weather"] == inputs["weather"]
@@ -796,7 +797,7 @@ PAGE_KEYS = {"wind_sensor", "lights", "lights_all_off", "covers", "actions", "ti
 # Entities other components own (audio-sensor's music aliases), which the music visual reads.
 FOREIGN = {"sensor.music_spectrum", "sensor.music_spl_offset", "sensor.music_level",
            # the notices component's (SPEC-077); the card reads them only while the hub is there
-           "sensor.domosenso_notices", "script.domosenso_notice_respond"}
+           "sensor.domosenso_notices", "sensor.domosenso_notice_send", "script.domosenso_notice_respond"}
 
 
 def _cards(node, kind):

@@ -34,7 +34,8 @@ container): [what runs where](docs/getting-started.md#what-runs-where).
 - You don't: `/onboard-home` installs it with you from the home template's `compose.yaml` (tried on a
   local container, not yet on a NAS), or you follow your NAS's own steps. Synology DSM with
   Container Manager is the tested host. QNAP, Unraid or a mini PC with Docker take the same path and
-  are not tested. Home Assistant OS (HAOS) is not covered.
+  are not tested. Home Assistant OS (HAOS) has a
+  [deploy target](docs/getting-started.md#home-assistant-os) of its own, tested in one home with one component.
 
 **SSH access** to that host, key-based, with `docker` usable there (on a Synology that may mean
 `sudo docker`).

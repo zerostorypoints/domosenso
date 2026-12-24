@@ -2,6 +2,23 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.53.0 (unreleased) · Reviewing reminders
+
+Install Notices 0.4.0, render and reload the dashboard resources and translations.
+The review action is omitted with older Hubs. Plants 0.9.0 can additionally
+coordinate watering reminders with the phone when configured.
+
+## 0.52.0 (2026-12-18) · Notice centre
+
+A routine indicator opens the centre. Hide, snooze and restore work across
+screens of one Home Assistant. NG adds a Plants send history tab. Classic
+uses the same response rules. Older hubs keep the previous actions.
+
+Update Notices, Plants and Ramka together. Render the whole home to rebuild
+the notice index and language files, deploy the generated packages and cards,
+restart Home Assistant and refresh the dashboard. No new service to install.
+Earlier sends cannot be reconstructed from the active notice list.
+
 ## 0.51.0 · Confirm a dishwasher unload
 
 Refresh the dashboard. No new inputs are needed. For group selection, edits,

@@ -38,6 +38,9 @@ export const TIMER_CSS = `
   .top:has(.timer-pill) .timer-pill { padding-inline:10px; gap:4px; }
   .top:has(.timer-pill) .wx { display:none; }
   .top:has(.timer-pill) .right { gap:6px; }
+  /* In portrait the routine count, timer and two switches can share one row. */
+  .top:has(.timer-pill) .attn[data-routine] { min-width:44px; padding-inline:5px; gap:4px; }
+  .top:has(.timer-pill):has([data-routine]) :is(h1, .time) { font-size:min(22px, var(--t-h1)); }
 }
 `;
 

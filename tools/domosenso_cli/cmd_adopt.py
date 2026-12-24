@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 
 from domosenso_cli.build import file_records, open_catalog, parse_spec, plan_outputs, resource_urls
-from domosenso_cli import stamps
+from domosenso_cli import notices_index, stamps
 from domosenso_cli.errors import DomosensoError
 from domosenso_cli.home import HomeConfig
 from domosenso_cli.cmd_render import write_inventory
@@ -29,6 +29,8 @@ def run(args: argparse.Namespace, rep: Reporter) -> int:
         raise DomosensoError(f"{cid} is not in domosenso.yaml")
     if cid in lock.components:
         raise DomosensoError(f"{cid} is already locked at {lock.components[cid].version}: use update")
+    # Adoption leaves dev renders intact, including this component.
+    notices_index.preflight(home, lock, [])
     catalog = open_catalog(home)
     commit = catalog.tag_commit(cid, version)
     component_dir = catalog.checkout(cid, version, commit)
