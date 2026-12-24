@@ -141,9 +141,9 @@
     },
     {
       "id": "plants",
-      "version": "0.7.1",
-      "tag": "plants/0.7.1",
-      "commit": "a38b4cee9f4bc1d294fda5c72ff65c569929722b",
+      "version": "0.9.0",
+      "tag": "plants/0.9.0",
+      "commit": "346a56b811098722adf649f22ab1fe79d5cea6dd",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ]
@@ -160,9 +160,9 @@
     },
     {
       "id": "ramka",
-      "version": "0.51.0",
-      "tag": "ramka/0.51.0",
-      "commit": "cd53f677e02876372942f1746a096831ec56fb53",
+      "version": "0.53.0",
+      "tag": "ramka/0.53.0",
+      "commit": "346a56b811098722adf649f22ab1fe79d5cea6dd",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ]
