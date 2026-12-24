@@ -13,9 +13,9 @@ import sys
 from dataclasses import asdict
 from types import SimpleNamespace
 
-from domosenso_cli import ha_version, target_state
+from domosenso_cli import ha_version, host_installs, target_state
 from domosenso_cli.deploy import (
-    PRODUCTION, Plan, apply, make_plan, plan_lines, refuse_missing, refuse_old_ha,
+    PRODUCTION, Plan, apply, make_plan, plan_lines, refuse_missing, refuse_not_for_haos, refuse_old_ha,
     rollback as rollback_target,
 )
 from domosenso_cli.deployment import assess
@@ -82,8 +82,9 @@ async def _deploy(args: argparse.Namespace, rep: Reporter) -> int:
         missing = target_state.missing(wanted, await target_state.read(ha)) if wanted else []
         needs, ha_unchecked = ha_version.needs(home, lock)  # SPEC-081
         version = await ha_version.read(ha) if needs else ""
+        not_for_haos, installs_unchecked = host_installs.not_for_haos(home, lock)  # SPEC-098
         plan = make_plan(home, lock, io, await ha.call("lovelace/resources"), args.prune_resources, missing, unchecked,
-                         ha_version.too_old(needs, version), version, ha_unchecked)
+                         ha_version.too_old(needs, version), version, ha_unchecked, not_for_haos, installs_unchecked)
         for line in plan_lines(plan):
             rep.line(*line)
         rep.data.append({"plan": {
@@ -93,9 +94,11 @@ async def _deploy(args: argparse.Namespace, rep: Reporter) -> int:
             "prune": plan.prune, "restart": plan.restart, "hash": plan.hash,
             "missing": [asdict(m) for m in plan.missing],
             "requires_ha": [asdict(r) for r in plan.requires_ha],
+            **({"not_for_haos": plan.not_for_haos} if plan.not_for_haos else {}),
         }})
         if args.plan:
             return rep.ok()
+        refuse_not_for_haos(plan)
         refuse_old_ha(plan)
         refuse_missing(plan)  # before the confirmation: nobody is asked to confirm a plan that cannot run
         if args.target == PRODUCTION and plan.dirty and args.allow_dirty and args.confirm is None:

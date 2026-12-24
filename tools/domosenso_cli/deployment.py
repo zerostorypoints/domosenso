@@ -60,7 +60,8 @@ def assess(plan: Plan, remove_orphans: list[str]) -> dict:
         system.add("file_removal")
     if plan.dirty or plan.running_dev is not None:
         system.add("dev_render")
-    if plan.missing or plan.requires_ha or plan.unchecked or plan.ha_unchecked:
+    if plan.missing or plan.requires_ha or plan.unchecked or plan.ha_unchecked \
+            or plan.not_for_haos or plan.installs_unchecked:
         system.add("target_check")
 
     for path in paths:
