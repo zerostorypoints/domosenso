@@ -237,3 +237,19 @@ def test_expired_local_token_is_refreshed_before_request(tmp_path):
         assert (d.path / 'auth.json').stat().st_mode & 0o077 == 0
     finally:
         server.shutdown(); server.server_close(); thread.join()
+
+
+def test_the_demo_integration_starts_without_the_energy_fixture():
+    """A check that brings its own demo.json (tools/notices-hub-check.py) has no tariff, sun or cost meters."""
+    import importlib.util
+    path = Path(__file__).parents[1] / 'examples/demo-home/custom_components/domosenso_demo/energy.py'
+    spec = importlib.util.spec_from_file_location('demo_energy', path)
+    energy = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(energy)
+    from datetime import datetime, timezone
+    day = datetime(2026, 6, 15, tzinfo=timezone.utc)
+    assert energy.lists(day, None) == {}
+    assert energy.costs({'sensor.co2': 900}) == []
+    assert energy.costs({'sensor.grid_import_cost': 0.42, 'sensor.grid_export_compensation': 0.22}) == ['sensor.grid_import_cost', 'sensor.grid_export_compensation']
+    full = {'price': 0.3, 'cheap': 0.19, 'cheap_hours': [[0, 6]], 'sunrise': 7, 'noon': 12.5, 'peak_kw': 2.6}
+    assert len(energy.lists(day, full)['sensor.tariff_total_price']['prices']) == 48
