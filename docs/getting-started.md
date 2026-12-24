@@ -274,7 +274,9 @@ uv run --project ~/path/to/domosenso domosenso rollback production              
 ```
 
 `verify` waits for Home Assistant to finish starting and, right after a deploy, gives entities up to
-180 seconds to come back before it reports them (`--settle <seconds>` for a longer window).
+180 seconds to come back before it reports them (`--settle <seconds>` for a longer window). After a
+`rollback`, run the same `verify` from the same checkout: it then expects the notices the target had
+before the deploy, not those of the component you took back.
 
 `deploy --plan` lists what would change, and files on your HA that the home repository does not know
 about ("orphans"); decide each before `--apply`. The deploy backs up what it replaces and restores it

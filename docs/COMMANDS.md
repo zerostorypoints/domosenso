@@ -62,7 +62,10 @@ and ends with `ok` or `FAIL <reason>` (`--json`: one document described by
   `--apply --allow-dirty --confirm <hash>` of the plan read (SPEC-019).
 - `snapshot <target>`, `compare <a> <b>`, `verify <target> --baseline <snapshot>`: record a running
   home, compare two snapshots against `domosenso/equivalence.yaml`, check a target after a change
-  against `domosenso/silent.yaml`.
+  against `domosenso/silent.yaml`. After a `rollback`, `verify` checks the notices against the index put
+  back on the target, not the one the repository renders (SPEC-077); run it from the checkout that
+  rolled back. The same holds after a `deploy` that failed and restored the target. Until the next
+  deploy it does not report that a newer render is not deployed; `deploy --plan` shows that.
 - `recommend [--catalog <path or URL>] [--from-ha <target or URL> [--token-file <file>]] --have <device
   ids or kinds>`: which components the devices satisfy, read at their newest tags; `--from-ha` scans a
   running Home Assistant read-only and matches its devices by the rules in `devices/` and `kinds/` at

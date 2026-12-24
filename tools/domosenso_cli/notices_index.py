@@ -22,6 +22,7 @@ from domosenso_cli.lock import Lock
 
 PACKAGE = "packages/domosenso_notice_kinds.yaml"  # under config_dir
 WWW = "www/domosenso/notices"  # under config_dir
+KINDS = f"{WWW}/kinds.json"
 SOURCES = "domosenso/notices"  # under config_dir: one file per component, written by render
 STALE = "notices index out of date: run domosenso render"
 # What a screen needs of a kind in the entity's attribute; the files carry the kind whole.
@@ -132,8 +133,16 @@ def producer(component: str) -> str:
 def rendered_kinds(home: HomeConfig) -> dict[str, dict] | None:
     """The kinds of the home's rendered `kinds.json`; None when the home has no index (or an unreadable one)."""
     try:
-        kinds = json.loads((home.config_dir / WWW / "kinds.json").read_text(encoding="utf-8"))["kinds"]
-    except (OSError, ValueError, KeyError, TypeError):
+        return parse_kinds((home.config_dir / KINDS).read_bytes())
+    except OSError:
+        return None
+
+
+def parse_kinds(data: bytes) -> dict[str, dict] | None:
+    """The kinds of a `kinds.json`; None when it does not read as an index."""
+    try:
+        kinds = json.loads(data.decode("utf-8"))["kinds"]
+    except (ValueError, KeyError, TypeError):
         return None
     return kinds if isinstance(kinds, dict) else None
 
@@ -170,7 +179,7 @@ def expected(home: HomeConfig, lock: Lock) -> dict[str, str]:
         count=len(kinds),
         kinds=_scalar("{{ " + _literal(attribute) + " }}"),
         producers=_scalar("{{ " + _literal(producers) + " }}"))
-    out = {PACKAGE: package, f"{WWW}/kinds.json": _json({"notice": 1, "kinds": kinds})}
+    out = {PACKAGE: package, KINDS: _json({"notice": 1, "kinds": kinds})}
     for lang, texts in language_files(components).items():
         out[f"{WWW}/{lang}.json"] = _json(texts)
     return out
