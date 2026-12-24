@@ -6,7 +6,9 @@ config directory, and the docker command without a terminal. Each check that pas
 `ok <check>`; the first that does not ends the command with `FAIL <reason>`. A docker command that
 cannot run unattended also gets the fix for that host: the sudoers rule with docker's full path (a
 rule for the bare name does not match) and the value for `docker:`. A `local-docker` target is
-checked on this machine and has no ssh step. `init` runs the same checks on the target it writes.
+checked on this machine and has no ssh step. An `ssh-haos` target (SPEC-098) is asked first whether it
+is Home Assistant OS, its configuration is looked for inside the Core container, and a Docker that
+the SSH app's Protection mode blocks is named as that. `init` runs the same checks on the target it writes.
 """
 from __future__ import annotations
 
@@ -18,7 +20,7 @@ from dataclasses import replace
 
 from domosenso_cli.errors import DomosensoError
 from domosenso_cli.ha_api import HA
-from domosenso_cli.home import HomeConfig, Target
+from domosenso_cli.home import HAOS_CONFIG, SSH_HAOS, HomeConfig, Target
 from domosenso_cli.report import Reporter
 from domosenso_cli.targets import STDERR_TAIL, normalise_url, open_target
 
@@ -26,6 +28,9 @@ CONFIGURATION = "configuration.yaml"
 # sudo with no terminal to ask on, in the wording of sudo 1.8 and 1.9, and of `sudo -n`.
 SUDO_ASKS = re.compile(r"sudo: .*(password|no tty present|terminal is required|askpass)", re.IGNORECASE)
 NOT_FOUND = re.compile(r"command not found|: not found")
+# The SSH app's own wrapper says so; a login that finds the real client first sees no socket instead.
+PROTECTED = re.compile(r"PROTECTION MODE ENABLED|cannot connect to the docker daemon|failed to connect to the docker api",
+                       re.IGNORECASE)
 SOCKET_DENIED = re.compile(r"permission denied.*docker", re.IGNORECASE | re.DOTALL)
 # The login and docker's full path in one call. A login without a terminal often has a shorter PATH
 # than sudo's or an interactive shell's, so the usual places are tried after `command -v`.
@@ -37,6 +42,7 @@ _WHO_SCRIPT = (
 NEEDS_PASSWORD = "docker needs a password"
 NOT_ON_PATH = "docker is not on PATH"
 NO_SOCKET = "docker socket permission denied"
+PROTECTION_MODE = "docker blocked by Protection mode"
 
 
 def _said(text: str) -> str:
@@ -53,6 +59,38 @@ async def _api(t: Target) -> str | None:
     if status == 401:
         return "api: HTTP 401 (the token was refused)"
     return None if status == 200 else f"api: HTTP {status}"
+
+
+async def _haos(t: Target) -> tuple[str | None, str | None]:
+    """The Home Assistant OS version, or the reason this is not one the tool can use."""
+    try:
+        async with HA.for_target(t) as ha:
+            info = await ha.call("supervisor/api", endpoint="/info", method="get")
+    except DomosensoError as exc:
+        if "unknown_command" in str(exc):
+            return None, "haos: no Supervisor (Home Assistant Container is kind ssh-docker)"
+        if "unauthorized" in str(exc):
+            return None, "haos: the token is not an administrator's"
+        return None, f"haos: {exc}"
+    if not isinstance(info, dict):
+        return None, "haos: the Supervisor gave no information"
+    if not info.get("hassos"):
+        return None, "haos: a Supervised install, which is not supported"
+    return str(info["hassos"]), None
+
+
+def _haos_host(io, rep: Reporter) -> str | None:
+    """Docker, then the configuration in the Core container; the reason of the first that fails."""
+    code, out, err = io.host_run([*io.docker, "ps"])
+    if code != 0:
+        said = err + out
+        return PROTECTION_MODE if PROTECTED.search(said) else f"docker ps exited {code}: {_said(said)}"
+    rep.line("ok", "docker")
+    code, out = io.exec(["test", "-f", f"{HAOS_CONFIG}/{CONFIGURATION}"])
+    if code != 0:
+        return f"config: {_said(out) or f'no {CONFIGURATION} in {HAOS_CONFIG}'}"
+    rep.line("ok", "config")
+    return None
 
 
 def _who(io, binary: str) -> tuple[str | None, str | None]:
@@ -96,14 +134,21 @@ def check(t: Target, rep: Reporter) -> str | None:
     if reason:
         return reason
     rep.line("ok", "api")
+    if t.kind == SSH_HAOS:
+        version, reason = asyncio.run(_haos(replace(t, url=url)))
+        if reason:
+            return reason
+        rep.line("ok", "haos", version)
     io = open_target(t)
-    if t.kind == "ssh-docker":
+    if t.kind != "local-docker":
         code, _out, err = io.host_run(["true"])
         if code != 0:
             return f"ssh: {_said(err) or f'exited {code}'}"
         rep.line("ok", "ssh")
     else:
         rep.line("skip", "ssh", t.kind)
+    if t.kind == SSH_HAOS:
+        return _haos_host(io, rep)
     if io.host_run(["test", "-f", f"{t.config}/{CONFIGURATION}"])[0] != 0:
         return f"config: no {CONFIGURATION} in {t.config}"
     rep.line("ok", "config")

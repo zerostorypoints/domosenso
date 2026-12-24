@@ -3,12 +3,14 @@
 substitutions:
   room: "living-room"
   area: "Living room"
+  knob_mac: "AA:BB:CC:DD:EE:01"  # the media knob's address (media-knob)
 
 esphome:
   area: ${area}
 
 packages:
   proxy: github://zerostorypoints/domosenso/components/bermuda-presence/esphome/ble-proxy.yaml@bermuda-presence/0.3.0
+  knob: github://zerostorypoints/domosenso/components/media-knob/esphome/media-knob.yaml@media-knob/0.1.0
 
 wifi:
   ssid: !secret wifi_ssid
