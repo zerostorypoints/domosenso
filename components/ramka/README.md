@@ -1391,6 +1391,22 @@ do not turn each other's page. Nothing in the home moves such a screen: no prese
 stand. It returns to Ambient by itself after the time in its settings. A wall tablet with a presence sensor needs a
 screen of its own without `local`.
 
+### The machines' pictures
+
+`cards/ng/art/appliances/` holds the washer, the dryer and the dishwasher as layers (bodies with a clear
+opening, drum, laundry, foam, the inside of the dishwasher). The widget `cards/ng/widgets/appliance.js` turns the
+drum, tumbles the laundry and draws water, mist, spray, the reflection on the glass and the display's digits.
+
+- The pictures were generated with OpenAI's image generation, show no brand and no existing product, and were
+  then cut, scaled and packed by a script, which also cut single garments and folds out of the heap of laundry and
+  the spray arms out of the dishwasher, and smeared the drum and the laundry for the spin. `geometry.js` comes from the same script. Neither is edited by hand.
+- They are published under the catalog's licence (Apache-2.0) as far as rights in them exist. OpenAI's terms
+  leave the output to the person who made it, who may publish it but may not pass it off as made by a human:
+  [terms of use](https://openai.com/policies/row-terms-of-use/), [for Europe](https://openai.com/policies/eu-terms-of-use/)
+  (in force since 1 and 16 January 2026, read on 25 December 2026).
+- To look at one state: `cards/ng/testing/harness.html?appliances=wash,dry,spray&motion=full&fps`, served from
+  the root of the catalog over http.
+
 ## Preview dashboard
 
 The render also writes the "Ramka preview" dashboard (`dashboards/ramka-preview.<lang>.yaml`, one

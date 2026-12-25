@@ -23,10 +23,12 @@
       the fixture-notices.<lang>.json the browser check serves as /local/domosenso/notices/<lang>.json;
       without it no hub entity, so the card stays in legacy mode as before) &hub=centre|one|bell (the
       hub's scene variant, fixture-hass.mjs sceneNotices; centre adds the weather's wind and warnings)
-      &lang=pl (Home Assistant's language: the card's texts and the notices strings in Polish)
+      &lang=pl|de (Home Assistant's language: the card's texts and the notices strings)
       &attn=centre (legacy: three attention items from three components, one with a long label)
       &sheet=<id> (that sheet open, e.g. attn: the notice centre) &tap=<selector> (then a tap on the
       first element of the card matching it, e.g. a line's Later)
+      &appliances=<scene>[:<kind>][,...]&motion=full|calm|still&height=<px>&fps (machines alone: appliances.mjs)
+      &machines=<scene> (the Appliances page's sensors, fixture-hass.mjs sceneMachines)
       &aircheck=overview|ambient|dashboard (require visible Air content)
       &expect=<selectors> / &absent=<selectors> (comma-separated: the scene fails unless each is
       present / while any is present in the card)
@@ -77,9 +79,10 @@
     calendar: q.get("calendar") || "",
     notices: q.get("notices") === "hub" ? "hub" : "none",
     hub: q.get("hub") || "",      // the hub's scene variant (fixture-hass.mjs sceneNotices)
-    lang: q.get("lang") === "pl" ? "pl" : "en",
+    lang: ["pl", "de"].includes(q.get("lang")) ? q.get("lang") : "en",
     energy: q.get("energy") || "",   // the component energy's moment (fixture-hass.mjs sceneEnergy)
     details: q.get("details") === "1",
+    machines: q.get("machines") || "",   // the component appliances' scene (fixture-hass.mjs sceneMachines)
     font: ["system", "own"].includes(q.get("font")) ? q.get("font") : "",   // the font helper (else geist)
   };
   // The header's inset: the title's left edge from the screen's edge (the rail's in the Dashboard)
@@ -176,6 +179,12 @@
     const problems = [...window.__errors, ...extra];
     document.title = problems.length ? `ERR: ${problems.join(" | ")}` : "OK";
   };
+  // ?appliances=<scene>[:<kind>][,...]: washer, dryer and dishwasher alone, without the app (appliances.mjs).
+  if (q.has("appliances")) {
+    try { (await import("./appliances.mjs")).showAppliances(q); } catch (e) { note(e?.stack || e); }
+    setTimeout(() => { document.title = window.__errors.length ? `ERR: ${window.__errors.join(" | ")}` : "OK"; }, 1500);
+    await new Promise(() => {});   // the app's scenes below are not for it
+  }
   try {
     const config = await (await fetch("./fixture-config.json")).json();
     if (q.get("nosensor") === "1") config.rooms = [];
@@ -259,7 +268,7 @@
     // name makes a long label, from three components.
     const attn = Number(q.get("attn")) || 0;
     const { SCENE_PLACES } = await import("./fixture-hass.mjs");
-    const places = SCENE_PLACES[opts.lang];
+    const places = SCENE_PLACES[opts.lang] ?? SCENE_PLACES.en;
     const legacyCentre = () => [
       { key: "air_living_room", icon: "mdi:molecule-co2", label_key: "ng.attention.air", vars: { room: places.room, value: 1240 }, page: "air", sheet: null, since: "2026-12-06T19:00:00Z" },
       { key: "weather", icon: "mdi:weather-windy", label_key: "ng.attention.weather", vars: {}, page: null, sheet: "warnings", since: "2026-12-06T19:30:00Z" },
@@ -335,7 +344,7 @@
         const r = el.getBoundingClientRect();
         // Decorative layers (aria-hidden, e.g. a blurred cover clipped by its card) may extend past the edge.
         if (r.width > 0 && el.getAttribute("aria-hidden") !== "true" && (r.right > width + 1 || r.left < -1)) out.push(`${el.localName}.${String(el.className?.baseVal ?? el.className).split(" ")[0]} ${Math.round(r.left)}..${Math.round(r.right)}`);
-        if (el.shadowRoot) walk(el.shadowRoot, out);
+        if (el.shadowRoot && el.getAttribute("aria-hidden") !== "true") walk(el.shadowRoot, out);
       }
     };
     const over = [];

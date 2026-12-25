@@ -157,6 +157,7 @@ export function statesFor(config, o) {
   }
   if (o.notices === "hub" && o.hub === "centre") Object.assign(states, sceneWeather(o.lang));
   if (o.energy) Object.assign(states, sceneEnergy(o.energy));
+  if (o.machines) Object.assign(states, sceneMachines(o.machines, o.lang));
   if (o.ambientC) {
     states[config.photos.albums] = st(1,{chosen:[o.ambientC === "empty" ? "Missing" : "Sea"]});
     states[config.photos.seconds] = st(10);
@@ -174,6 +175,43 @@ export function statesFor(config, o) {
     states["calendar.family"] = st("on",{message:o.lang === "pl" ? "Kolacja z przyjaciółmi" : "Dinner with friends", start_time:iso(30),end_time:iso(90)});
   }
   return states;
+}
+
+// The component appliances' sensors (SPEC-101) of a fictional home, by scene: `pair` (washer and dryer in one
+// space, the dishwasher in the kitchen: two spaces), `done`, `open`, `kitchen` (a plug's dishwasher alone), `one`,
+// `three`, `four`, `unassigned`, `rest`, `fault`, `long` (a label of 28 letters, a program with a long name), `spaces` (five).
+const ROOM_NAMES = { bathroom: ["Bathroom", "Bad", "Łazienka"], kitchen: ["Kitchen", "Küche", "Kuchnia"], cellar: ["Cellar", "Keller", "Piwnica"], garage: ["Garage", "Garage", "Garaż"], attic: ["Attic", "Estrich", "Poddasze"] };
+const COTTON = ["Cotton", "Baumwolle", "Bawełna"], SPIN = ["1200 rpm", "1200 U/min", "1200 obr./min"];
+export const MACHINE_SCENES = ["pair", "done", "open", "kitchen", "one", "three", "four", "unassigned", "rest", "fault", "long", "spaces"];
+export function sceneMachines(scene, lang = "en") {
+  const L = Math.max(0, ["en", "de", "pl"].indexOf(lang)), out = {};
+  let order = 0;
+  const add = (id, kind, state, area, more = {}, settings = []) => {
+    const controls = Object.fromEntries(settings.map((v, i) => [["program", "temperature", "spin"][i], `select.${id}_${["program", "temperature", "spin"][i]}`]));
+    Object.entries(controls).forEach(([, entity], i) => { out[entity] = st(settings[i]); });
+    out[`sensor.appliances_${id}`] = st(state, { component: "appliances", id, kind, label: null, order: ++order, phase: null, since: null, ends: null, starts: null, finished: null, door: null,
+      contact: true, remote: null, controls, area, area_name: area && ROOM_NAMES[area][L], readings: {}, ...more });
+  };
+  const load = [COTTON[L], "40°", SPIN[L]];
+  const washing = { since: iso(-71), ends: iso(24), phase: "rinse", door: "closed" }, drying = { since: iso(-26), ends: iso(84), phase: "dry", door: "closed" };
+  const waits = { since: iso(-140), finished: iso(-31), door: "closed" }, dishes = { since: iso(-42) };
+  const washer = (state, area, more, id = "washer") => add(id, "washer", state, area, more, load), dryer = (state, area, more, id = "dryer") => add(id, "dryer", state, area, more, [COTTON[L]]);
+  const dishwasher = (state, area, more) => add("dishwasher", "dishwasher", state, area, more);
+  if (scene === "kitchen") dishwasher("running", "kitchen", dishes);
+  else if (scene === "one") washer("running", "bathroom", { ...washing, phase: "wash", ends: iso(84) });
+  else if (scene === "three") { washer("running", "kitchen", { ...washing, phase: "wash" }); dryer("done", "kitchen", waits); dishwasher("running", "kitchen", { ...dishes, phase: "wash", ends: iso(65) }); }
+  else if (scene === "four") { washer("running", "bathroom", { ...washing, phase: "spin" }); dryer("running", "bathroom", drying); washer("ready", "bathroom", { door: "closed" }, "washer_2"); dryer("off", "bathroom", {}, "dryer_2"); }
+  else if (scene === "unassigned") { dishwasher("running", "kitchen", dishes); washer("delayed", null, { starts: iso(150), door: "closed" }); dryer("ready", null, { door: "closed" }); }
+  else if (scene === "spaces") { washer("running", "bathroom", washing); dishwasher("done", "kitchen", waits); dryer("ready", "cellar", {}); washer("paused", "garage", washing, "washer_2"); dryer("off", "attic", {}, "dryer_2"); }
+  else if (scene === "long") { washer("running", "bathroom", { ...washing, phase: "drain", ends: null, label: "Waschmaschine Gästewohnung 1" }, "washer"); dryer("done", "bathroom", { ...waits, label: "Tumbler Einliegerwohnung UG1", finished: iso(-60 * 9) });
+    out["select.washer_program"] = st("Baumwolle Eco 40-60 mit Vorwäsche und Extraspülen"); }
+  else {
+    if (scene === "fault") washer("error", "bathroom", { since: iso(-71), door: "closed" }); else if (scene === "rest") washer("ready", "bathroom", { door: "closed" });
+    else if (scene === "open") washer("done", "bathroom", { ...waits, door: "open" }); else if (scene === "done") washer("done", "bathroom", waits); else washer("running", "bathroom", washing);
+    if (scene === "done") dryer("running", "bathroom", drying); else if (scene === "rest") dryer("off", "bathroom"); else if (scene === "fault") dryer("paused", "bathroom", drying); else dryer("done", "bathroom", waits);
+    dishwasher("ready", "kitchen", { door: "closed" });
+  }
+  return out;
 }
 
 // The component energy's sensors (SPEC-100) of a fictional home in one of four moments: `sun` (the

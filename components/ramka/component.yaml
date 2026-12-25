@@ -255,6 +255,7 @@ inputs:
     default: null               # id a slug [a-z0-9_]+, unique; label defaults to the id title-cased; placement far | near | hand;
     example:                    # room a key of the home's rooms; tablet true on at most one screen (the component's tablet);
       enabled: true             # stand: a sensor whose Charging / Full means the screen sits on its stand. Checked by catalog_check.
+                                # appliance_areas: with `appliances`, the Areas (their ids, or unassigned) whose machines the screen shows; without it all.
                                 # local true: each device that opens the screen keeps its own page, mode and settings (no presence, no assistant moves it)
       screens:
         - {id: wall, label: Living room wall, placement: far, room: living_room, tablet: true}
@@ -262,6 +263,9 @@ inputs:
   energy:                       # 0.54.0 (SPEC-100): Ramka NG's Energy page with the component energy's cards, and its advice and
     type: bool                  # sources as the first tiles of the Status page. Needs that component; its readings listed in
     default: false              # status.power (sensor.energy_*) chart their day in the colours of the sources.
+  appliances:                   # Ramka NG's Appliances page (SPEC-101): washers, dryers and dishwashers as they work, a view per Area
+    type: bool                  # of Home Assistant. Needs the component appliances, whose sensors the page finds by itself. Classic
+    default: false              # has no such page.
 
 # What the dashboard asks of `media_player`. Required: the states off / on / idle / playing /
 # paused / buffering / unavailable, turn_on, turn_off, media_play, media_pause, volume_level with
@@ -465,6 +469,8 @@ consumes:                       # with music_visual (0.4.0): audio-sensor's musi
   - {component: energy, id: "sensor.energy_{used,solar,bought,sold}_today"}
   - {component: energy, id: sensor.energy_cost_rate}
   - {component: energy, id: sensor.energy_advice}
+  # With the input appliances (SPEC-101): the Appliances page reads every machine's sensor.
+  - {component: appliances, id: "sensor.appliances_<id>"}
   # The power and status cards (0.33.0, SPEC-066) call Home Assistant's websocket API, not entities:
   # `energy/get_prefs` (the Energy preferences' individual devices and grid price; any user may call
   # it, and Home Assistant answers not_found "No prefs" when Energy was never configured, read as no

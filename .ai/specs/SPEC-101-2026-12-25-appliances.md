@@ -325,8 +325,8 @@ in a ring, foam; the dishwasher with a window in its door and what is behind it.
 most 1.2 MB; originals stay out of the catalog. Before release: the terms of the image model allow release under
 Apache-2.0, and the README names how the pictures were made.
 
-**Told apart at a glance.** Washer: graphite, thin chrome ring. Dryer: light warm stone, broad bronze ring,
-mirrored panel. Dishwasher: graphite, flat door with a bar handle and a rectangular window. While they work, light
+**Told apart at a glance.** Washer: graphite, thin chrome ring, detergent drawer. Dryer: graphite too, broad bright
+silver ring, no drawer on top, a large filter hatch and a ventilation grille at the bottom. Dishwasher: graphite, flat door with a bar handle and a rectangular window. While they work, light
 helps: teal water in the washer, amber heat in the dryer, white spray in the dishwasher.
 
 **Open looks open.** The door swings far out to the left and shows its inner side, the drum behind it is lit and has
@@ -340,10 +340,11 @@ Layers back to front: drum, laundry, water and light, body, reflection on the gl
 | state or phase | motion and light |
 |---|---|
 | off, offline | still, dim; offline also without colour and named |
-| ready | still, soft light on the display |
+| ready | still, the drum empty, soft light on the display |
 | delayed | still; the display counts to the start |
 | running, phase not known | calm even turning, no water, no heat |
-| dishwasher running | spray arms sweep behind the window, drops run down the glass, a light mist; the dishes stand still |
+| dishwasher running | spray arms turn behind the window with their jets, drops run down the glass, a light mist; the dishes stand still |
+| dishwasher, dry | mist and drops behind the window, no spray, the arms stand |
 | prewash, wash | the drum swings both ways with pauses, laundry lifts and falls, water and foam in the lower third |
 | rinse | the same, clear water, no foam |
 | drain | the level sinks, slow turning |
@@ -354,8 +355,8 @@ Layers back to front: drum, laundry, water and light, body, reflection on the gl
 | anticrease (done) | a short turn every 20 s, quiet light, "can be emptied" |
 | done | still, steady light, "can be emptied" |
 | paused | motion stops where it is, slightly dim, a slow pulse of the pause mark |
-| error | still, coral edge and text |
-| door open, not running | the open picture |
+| error | still, coral edge and text; with the door open the open picture in that light; laundry only if a run had begun |
+| door open, not running and not offline | the open picture |
 
 Changes blend over about half a second. The state is always in words too, never by colour or motion alone.
 

@@ -1,5 +1,6 @@
 """Ramka NG, the `ng` input: off means today's Ramka byte for byte; invalid screens are refused."""
 import copy
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -61,6 +62,8 @@ def test_valid_ng_has_no_errors():
     (screens(wall(id="Living Room")), "slug"),
     (screens(wall(stand="not an entity")), "stand"),
     (screens(wall(room="nowhere")), "room"),
+    (screens(wall(appliance_areas="kitchen")), "appliance_areas"),
+    (screens(wall(appliance_areas=["The Kitchen"])), "appliance_areas"),
 ])
 def test_ng_screens_validated(ng, text):
     errors = cc.check_ramka_ng({"ng": ng}, rooms=["living_room"])
@@ -479,7 +482,7 @@ def test_screen_contract_follows_ng(tmp_path):
     assert "ng:" not in state
     # Every NG page this home's inputs give, in the rail's order (Task 9 of the pages plan).
     ids = re.findall(r'"id": "(\w+)"', screens.split("{% else %}")[0])
-    assert ids == ["overview", "home", "controls", "climate", "air", "energy", "music", "photos", "plants", "status", "calendar", "settings"]
+    assert ids == ["overview", "home", "controls", "climate", "air", "energy", "appliances", "music", "photos", "plants", "status", "calendar", "settings"]
     assert '"icon"' in screens and '"label"' in screens
     # screen_show: a page id under NG sets _ui dashboard and _page.
     show = pkg["script"]["ramka_screen_show"]
@@ -793,7 +796,7 @@ def test_every_ng_key_is_in_every_language():
 # ---- Task 1 of the pages plan: every page's sources in the ramka-app config ------------------------
 
 PAGE_KEYS = {"wind_sensor", "lights", "lights_all_off", "covers", "actions", "timers", "power_meters", "mains", "climate", "air",
-             "plants", "status", "energy", "energy_page", "photos", "floorplan", "exit_left", "kiosk_user"}
+             "plants", "status", "energy", "energy_page", "appliances_page", "photos", "floorplan", "exit_left", "kiosk_user"}
 # Entities other components own (audio-sensor's music aliases), which the music visual reads.
 FOREIGN = {"sensor.music_spectrum", "sensor.music_spl_offset", "sensor.music_level",
            # the notices component's (SPEC-077); the card reads them only while the hub is there
@@ -949,7 +952,7 @@ def test_ng_config_power_meters_instead_of_mains(tmp_path):
 def test_ng_config_leaves_out_what_the_home_lacks(tmp_path):
     inputs = demo_inputs()
     for key in ("media_player", "covers", "plants", "calendar", "lights", "lights_all_off", "actions", "photo_dir",
-                "climate", "outside", "air", "energy", "mains", "kiosk_user", "music_visual", "pressure"):
+                "climate", "outside", "air", "energy", "appliances", "mains", "kiosk_user", "music_visual", "pressure"):
         inputs.pop(key, None)
     inputs["status"] = {}
     card = render_all(tmp_path, inputs)["ramka-ng.en.yaml"]["views"][0]["cards"][0]
@@ -978,13 +981,13 @@ def test_ng_screens_follow_the_homes_inputs(tmp_path):
     pkg = ng_package(tmp_path, full_inputs())
     screens = _template_sensor(pkg, "ramka_screen")["attributes"]["screens"]
     listed = json.loads(ha(screens, {"input_select.ramka_ng_wall_frontend": "ng"}))
-    assert [x["id"] for x in listed] == ["overview", "home", "controls", "climate", "air", "energy", "music", "photos", "plants",
+    assert [x["id"] for x in listed] == ["overview", "home", "controls", "climate", "air", "energy", "appliances", "music", "photos", "plants",
                                          "status", "calendar", "settings"]
     assert all(x["label"] and x["icon"].startswith("mdi:") for x in listed)
     # A home without the sources: their pages are not listed (as the pages are not registered).
     inputs = demo_inputs()
     for key in ("media_player", "covers", "plants", "calendar", "lights", "lights_all_off", "actions", "photo_dir",
-                "climate", "outside", "air", "energy", "mains", "music_visual", "pressure"):
+                "climate", "outside", "air", "energy", "appliances", "mains", "music_visual", "pressure"):
         inputs.pop(key, None)
     inputs["status"] = {}
     inputs["status_page"] = False
@@ -1651,6 +1654,33 @@ def test_energy_adds_the_page(tmp_path):
     # The page is in the screen contract (and so in the page select) only with the input.
     assert any(re.search(rb"[\"']id[\"']: [\"']energy[\"']", body) for body in files.values())
     assert not any(re.search(rb"[\"']id[\"']: [\"']energy[\"']", body) for body in plain.values())
+
+
+def test_appliances_adds_the_page(tmp_path):
+    """SPEC-101: the page finds the component's sensors by itself; the input only shows it."""
+    inputs = demo_inputs()
+    assert inputs["appliances"] is True
+    inputs["ng"] = screens(wall(tablet=True, appliance_areas=["kitchen", "unassigned"]), {"id": "ipad", "placement": "hand"})
+    cards = [v["cards"][0] for v in render_all(tmp_path / "a", inputs)["ramka-ng.en.yaml"]["views"]]
+    assert [c["appliances_page"] for c in cards] == [True, True]
+    assert cards[0]["screen"]["appliance_areas"] == ["kitchen", "unassigned"]
+    assert "appliance_areas" not in cards[1]["screen"]
+
+
+BEFORE_APPLIANCES = REPO / "tests" / "fixtures" / "ramka-before-appliances.json"
+
+
+@pytest.mark.parametrize("off", [None, False])
+def test_without_appliances_render_is_unchanged(tmp_path, off):
+    """Every file of the demo home without the input is what the commit before it rendered (sha256). After a
+    later change of these templates, write the new sums: the message has them."""
+    inputs = demo_inputs()
+    inputs.pop("appliances")
+    if off is not None:
+        inputs["appliances"] = off
+    sums = {name: hashlib.sha256(body).hexdigest() for name, body in render_files(tmp_path, inputs).items()}
+    assert {"package.yaml", "ramka-ng.en.yaml", "ramka-settings.en.yaml"} <= set(sums)
+    assert sums == json.loads(BEFORE_APPLIANCES.read_text(encoding="utf-8")), json.dumps(sums, indent=2)
 
 
 def test_power_flow_is_gone(tmp_path):

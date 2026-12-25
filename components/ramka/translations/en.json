@@ -964,7 +964,8 @@
       "settings": "Settings",
       "air_attention": "Air, needs attention",
       "plan": "Plan",
-      "energy_details": "Energy details"
+      "energy_details": "Energy details",
+      "appliances": "Appliances"
     },
     "plants": {
       "sub_fine": "Every plant is fine",
@@ -1493,6 +1494,80 @@
         "tomorrow": "tomorrow, {time}"
       },
       "now": "Now"
+    },
+    "appliances": {
+      "laundry": "Laundry",
+      "unassigned": "Unassigned",
+      "unassigned_hint": "You can set their area in Home Assistant.",
+      "none": "No appliance is set up yet",
+      "soon": "Any moment now",
+      "unload": "Can be emptied",
+      "since": "since {time}",
+      "end": "ends {time}",
+      "start": "starts {time}",
+      "began": "started {time}",
+      "min": "{n} min",
+      "hour": "{n} h",
+      "door": {
+        "open": "door open",
+        "closed": "door closed"
+      },
+      "no_contact": "no connection",
+      "view": "View {page} of {pages}",
+      "kind": {
+        "washer": "Washing machine",
+        "dryer": "Dryer",
+        "washer_dryer": "Washer-dryer",
+        "dishwasher": "Dishwasher"
+      },
+      "mid": {
+        "washer": "washing machine",
+        "dryer": "dryer",
+        "washer_dryer": "washer-dryer",
+        "dishwasher": "dishwasher"
+      },
+      "state": {
+        "off": "Off",
+        "ready": "Not running",
+        "delayed": "Waits to start",
+        "running": "Running",
+        "paused": "Paused",
+        "done": "Done",
+        "error": "Fault",
+        "offline": "No connection"
+      },
+      "phase": {
+        "prewash": "Prewash",
+        "wash": "Washing",
+        "dishes": "Washing",
+        "rinse": "Rinsing",
+        "spin": "Spinning",
+        "drain": "Draining",
+        "steam": "Steam",
+        "dry": "Drying",
+        "cool": "Cooling",
+        "anticrease": "Loosening"
+      },
+      "says": {
+        "off": "{name} is off",
+        "ready": "{name} stands still",
+        "delayed": "{name} waits to start",
+        "running": "{name} is running",
+        "paused": "{name} is paused",
+        "done": "{name} can be emptied",
+        "error": "{name} reports a fault",
+        "offline": "{name} has no connection",
+        "prewash": "{name} is prewashing",
+        "wash": "{name} is washing",
+        "dishes": "{name} is washing",
+        "rinse": "{name} is rinsing",
+        "spin": "{name} is spinning",
+        "drain": "{name} is draining",
+        "steam": "{name} is steaming",
+        "dry": "{name} is drying",
+        "cool": "{name} is cooling",
+        "anticrease": "{name} can be emptied"
+      }
     }
   },
   "meta": {

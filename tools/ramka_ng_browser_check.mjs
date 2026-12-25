@@ -10,7 +10,8 @@
 // size and theme of it). Ambient: ambient-{far,near,empty}-{night,day}-<W>x<H>; Settings:
 // settings-{night,day}-<W>x<H>, settings-pl-night-<W>x<H> (in Polish), settings-system-day-<W>x<H>
 // (the system font; the harness fails a settings button outside its card); energy-<state>-{night,day}-<W>x<H>
-// the Energy page, its details and its Ambient screen. `empty` is Ambient far
+// the Energy page, its details and its Ambient screen. appliances-<scene>-{night,day}-<W>x<H>
+// the Appliances page with the machines of a scene (sceneMachines in testing/fixture-hass.mjs). `empty` is Ambient far
 // with no room sensor in the config;
 // ambient-short-{night,day}-<W>x<H> the overview across the room on a short WebView (SHORT_SIZES),
 // paused music and a long condition (the harness fails when a card cuts a text off);
@@ -225,6 +226,17 @@ export function matrix() {
     if (width > 560) cases.push({ name: `energy-ambient-night-${s}`, query: { ui: "ambient", placement: "far", music: "paused", theme: "dark", energy: "mix", lang: "pl", screen: "energy", expect: "[data-go=energy]" }, width, height });
     if (s === "1100x600" || s === "500x860") cases.push({ name: `energy-many-day-${s}`, query: { ...page, theme: "light", energy: "many", lang: "pl" }, width, height });
     if (s === "1280x800") for (const e of ["sun", "battery", "night", "dear", "many"]) cases.push({ name: `energy-glow-${e}-${s}`, query: { ui: "ambient", placement: "far", music: "paused", theme: "dark", energy: e, lang: "pl", screen: "energy", expect: "[data-go=energy]" }, width, height });
+  }
+  // The Appliances page (SPEC-101): two, three and one machine, an open door, long German names, many spaces.
+  for (const s of ["500x860", "1100x600", ...SIZES]) {
+    const [width, height] = size(s);
+    const page = { ui: "dashboard", page: "appliances", placement: "near", lang: "pl", expect: "[data-machine]" };
+    cases.push({ name: `appliances-pair-night-${s}`, query: { ...page, theme: "dark", machines: "pair" }, width, height });
+    cases.push({ name: `appliances-three-day-${s}`, query: { ...page, theme: "light", machines: "three" }, width, height });
+    cases.push({ name: `appliances-open-day-${s}`, query: { ...page, theme: "light", machines: "open" }, width, height });
+    cases.push({ name: `appliances-one-night-${s}`, query: { ...page, theme: "dark", machines: "kitchen" }, width, height });
+    cases.push({ name: `appliances-long-night-${s}`, query: { ...page, theme: "dark", machines: "long", lang: "de" }, width, height });
+    cases.push({ name: `appliances-spaces-night-${s}`, query: { ...page, theme: "dark", machines: "spaces", details: "1" }, width, height });
   }
   // Settings with the longest labels (Polish) and with the system font, wider than Geist on Linux:
   // every button stays inside its card.

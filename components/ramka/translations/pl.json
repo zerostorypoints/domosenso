@@ -964,7 +964,8 @@
       "settings": "Ustawienia",
       "air_attention": "Powietrze, wymaga uwagi",
       "plan": "Plan",
-      "energy_details": "Szczegóły"
+      "energy_details": "Szczegóły",
+      "appliances": "Urządzenia"
     },
     "plants": {
       "sub_fine": "Wszystkie rośliny mają się dobrze",
@@ -1493,6 +1494,80 @@
         "tomorrow": "jutra, {time}"
       },
       "now": "Teraz"
+    },
+    "appliances": {
+      "laundry": "Pranie",
+      "unassigned": "Nieprzypisane",
+      "unassigned_hint": "Obszar ustawisz w Home Assistant.",
+      "none": "Nie ma jeszcze żadnych urządzeń",
+      "soon": "Lada moment",
+      "unload": "Można wyjąć",
+      "since": "od {time}",
+      "end": "koniec {time}",
+      "start": "start {time}",
+      "began": "początek {time}",
+      "min": "{n} min",
+      "hour": "{n} h",
+      "door": {
+        "open": "drzwi otwarte",
+        "closed": "drzwi zamknięte"
+      },
+      "no_contact": "brak połączenia",
+      "view": "Widok {page} z {pages}",
+      "kind": {
+        "washer": "Pralka",
+        "dryer": "Suszarka",
+        "washer_dryer": "Pralko-suszarka",
+        "dishwasher": "Zmywarka"
+      },
+      "mid": {
+        "washer": "pralka",
+        "dryer": "suszarka",
+        "washer_dryer": "pralko-suszarka",
+        "dishwasher": "zmywarka"
+      },
+      "state": {
+        "off": "Wyłączone",
+        "ready": "Nie pracuje",
+        "delayed": "Czeka na start",
+        "running": "Pracuje",
+        "paused": "Pauza",
+        "done": "Gotowe",
+        "error": "Usterka",
+        "offline": "Brak połączenia"
+      },
+      "phase": {
+        "prewash": "Pranie wstępne",
+        "wash": "Pranie",
+        "dishes": "Zmywanie",
+        "rinse": "Płukanie",
+        "spin": "Wirowanie",
+        "drain": "Spust wody",
+        "steam": "Para",
+        "dry": "Suszenie",
+        "cool": "Chłodzenie",
+        "anticrease": "Luzowanie"
+      },
+      "says": {
+        "off": "{name} stoi",
+        "ready": "{name} stoi",
+        "delayed": "{name} czeka na start",
+        "running": "{name} pracuje",
+        "paused": "{name} ma pauzę",
+        "done": "{name} czeka na opróżnienie",
+        "error": "{name} zgłasza usterkę",
+        "offline": "{name} nie ma połączenia",
+        "prewash": "{name} pierze wstępnie",
+        "wash": "{name} pierze",
+        "dishes": "{name} zmywa",
+        "rinse": "{name} płucze",
+        "spin": "{name} wiruje",
+        "drain": "{name} odpompowuje wodę",
+        "steam": "{name} paruje",
+        "dry": "{name} suszy",
+        "cool": "{name} chłodzi",
+        "anticrease": "{name} czeka na opróżnienie"
+      }
     }
   },
   "meta": {
