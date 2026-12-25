@@ -379,6 +379,7 @@
     // Across the room the Inside and Air cards fit their values to the card: every text and the
     // 24 hours lie wholly inside the card's padding box, and no text is cut short in its own box.
     const cut = [];
+    const texts = (el) => [...el.childNodes].flatMap((n) => (n.nodeType === 3 ? [n] : texts(n)));
     const clip = (root) => {
       for (const host of root.querySelectorAll("*")) {
         if (host.shadowRoot && host.hasAttribute("data-far") && ["climate", "air"].includes(host.dataset.go)) {
@@ -423,7 +424,16 @@
             const range = document.createRange(); range.selectNodeContents(el);
             const r = range.getBoundingClientRect(), right = host.classList.contains("apn") ? Math.min(r.right, el.getBoundingClientRect().right) : r.right;
             if (r.width && (r.left < c.left || right > c.right - 4 || r.top < c.top || r.bottom > c.bottom)) cut.push(`${name} "${el.textContent}" outside its tile (${Math.round(r.top - c.top)}..${Math.round(r.bottom - c.top)} of ${Math.round(c.height)})`);
-            if (r.width && pic?.width && r.left < pic.right - 1 && r.top < pic.bottom - 1) cut.push(`${name} "${el.textContent}" over its picture`);
+            // No word is broken: a text node that begins and ends a word stands on one line.
+            for (const node of texts(el)) for (const w of node.data.matchAll(/[^\s\u00a0]+/g)) {
+              range.setStart(node, w.index); range.setEnd(node, w.index + w[0].length);
+              if (new Set([...range.getClientRects()].map((q) => Math.round(q.top))).size > 1) cut.push(`${name} "${w[0]}" is broken`);
+            }
+            if (host.dataset.form === "crop") {
+              // The picture is faded out in the corner that the words take.
+              const px = (k) => parseFloat(getComputedStyle(host).getPropertyValue(k));
+              if (r.width && (r.right > c.left + px("--tw") + 4 || r.top < c.bottom - px("--th") - 3)) cut.push(`${name} "${el.textContent}" over its picture`);
+            } else if (r.width && pic?.width && r.left < pic.right - 1 && r.top < pic.bottom - 1) cut.push(`${name} "${el.textContent}" over its picture`);
           }
         }
         // Among more than three machines the names of the large ones are whole.

@@ -275,13 +275,17 @@ hides behind a swipe. A swipe leads to the next space.
 | 1 to 3 | large, moving, as above |
 | 4 to 6 | those that are active large and moving (at most three), the others as small still tiles; four or more active: all as tiles |
 | 7 to 12 | the active as tiles with state and time, the resting ones by name in one row |
-| more than 12 | the same, and the resting ones that do not fit become a number ("8 off") that opens their list |
+| more than 12 | the same, and the resting ones that do not fit become a number ("8 not running") that opens their list |
 
 - Active here is as for Ambient, and `done` counts as long as the machine says it. What is active is never cut, never a
-  number and never needs a swipe: tiles get denser and at last lose their picture.
+  number and never needs a swipe: tiles get denser.
+- No tile is without a picture: words alone cannot be told apart from a distance. Where the whole machine does not stand
+  well beside or above the words, the tile shows its telling part: the round door with the laundry, the dishwasher's window.
+  It stands large in the upper right corner, runs out of the tile and fades out before the words at the lower left. The
+  words' need decides how large it is. What a kind's telling part is, its geometry and the table of kinds say.
 - Order: error, waits for you (done, paused), running, delayed, resting; inside a group as in the inputs. An offline
   machine rests, unless its run is still open. Nothing changes its place under a finger.
-- All resting: equal tiles up to six, names above that.
+- All resting: equal tiles up to twelve, dimmed, by the same rule for their pictures; names only for those beyond.
 - Every machine, also one that is only a name, opens its sheet with a tap and has a target of at least 44 px.
 - At most three pictures move. Tiles are still.
 - Ambient follows the same rule with fewer words: up to three active large, more as tiles, the resting ones in one quiet

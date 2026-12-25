@@ -14,10 +14,11 @@ import { CHEVRON, esc } from "../widgets/base.js";
 import { applianceIds, lines, machines as machinesOf, progress, sentence, settingIds, spaces } from "../widgets/appliance-data.js";
 import { TOKENS } from "../design/tokens.js";
 import { mountMachine } from "../widgets/appliance.js";
-import { columnsFor, isOn, layoutOf } from "../widgets/appliance-layout.js";
+import { wideOf } from "../widgets/appliance-fit.js";
+import { columnsFor, layoutOf } from "../widgets/appliance-layout.js";
 import { openResting } from "../widgets/appliance-list-sheet.js";
 import { openMachine } from "../widgets/appliance-sheet.js";
-import { NAME_CSS, TILE_CSS, WEIGHT, arrange, nameOf, restingCount, text, tile, widthOf } from "../widgets/appliance-tile.js";
+import { NAME_CSS, TILE_CSS, WEIGHT, arrange, fitter, nameOf, restingCount, sizesOf, text, tile, widthOf } from "../widgets/appliance-tile.js";
 
 const TICK_MS = 15000;
 // The page's lists of widgets/appliance-layout.js and the form of a machine in each.
@@ -38,11 +39,11 @@ const CSS = `
 .apl .none { padding: 18px 20px; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card); font-size: var(--t-body); color: var(--muted); }
 /* More than three machines: tiles fill the room, or stand in a low strip under the large ones; names are one quiet row. */
 .apl[data-many] { gap: var(--gap); overflow-y: auto; scrollbar-width: none; }
-.apl .tiles { flex: 1 0 auto; display: grid; gap: var(--gap); grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: minmax(84px, 1fr); }
+.apl .tiles { flex: 1 0 auto; display: grid; gap: var(--gap); grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: minmax(74px, 1fr); }
 .apl[data-strip] .tiles { flex: none; grid-auto-rows: 92px; }
-.apl[data-strip] .apt { padding: 10px 16px; --nm-most: var(--t-title); --rest-most: var(--t-lead); }
+.apl[data-strip] .apt .pic { opacity: 1; }
 .apl[data-strip][data-orient="portrait"] .row { grid-auto-rows: minmax(0, 1fr); }
-.apl[data-strip][data-orient="portrait"] .apc :is(.bar, .sm) { margin-top: 10px; }
+.apl[data-strip][data-orient="portrait"] .apc :is(.bar, .sm) { margin-top: 8px; }
 .apl[data-strip]:not([data-words="under"]) .apc .sm { display: flex; flex-wrap: wrap; column-gap: 14px; }
 .apl[data-strip][data-count="1"] .apc .big { --most: min(var(--v-hero), 14vh); }
 /* A long name among more than three: two lines, in every card, so that the machines stand level. */
@@ -53,13 +54,6 @@ const CSS = `
 .apl :is(.apt, .apn) { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .apl :is(.apt, .apn):focus-visible { outline: 2px solid var(--tungsten); outline-offset: -2px; }
 .apl .apn svg { width: 18px; height: 18px; }
-/* Nothing is on: the names have the room to themselves. */
-.apl[data-alone] .names { flex: 1 0 auto; padding: 0; display: grid; gap: var(--gap); align-items: stretch; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: minmax(56px, 1fr); }
-.apl[data-alone] .names .lb { display: none; }
-.apl[data-alone] .apn { padding: 12px 22px; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card); flex-direction: column; justify-content: center; align-items: flex-start; gap: 4px; }
-.apl[data-alone] .apn .nm { max-width: 100%; font-size: var(--t-amb-pill); font-weight: 500; }
-.apl[data-alone] .apn svg { display: none; }
-
 /* The picture has a clear margin of its own (a tenth on each side), which needs no room: --room lets it hang over, so
    that the machine itself fills the cell. The cell begins a little before the card's padding: an open door may too. */
 .apc { position: relative; overflow: hidden; min-width: 0; min-height: 0; margin: 0; padding: 22px 26px 18px; border: 0; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card);
@@ -161,6 +155,7 @@ export const APPLIANCES = {
     const hosts = { large: row, tiles, names };
     const cards = new Map();         // machine id -> {form, el, write(m, now), update(m)?, destroy()}
     const fingers = new Set();       // the pointers that are down
+    const fitted = fitter(tiles);
     let plan = null, settle = null;
 
     function write({ el, parts }, m, now) {
@@ -196,7 +191,7 @@ export const APPLIANCES = {
       const it = make("button", m);
       it.el.dataset.machine = m.id;
       it.el.setAttribute("aria-haspopup", "dialog");
-      return { ...it, write: (one, now) => it.write(ctx, one, now, { bare: plan.dense, alone: plan.alone }) };
+      return Object.assign(it, { write: it.write.bind(it, ctx) });
     }
     const MAKE = { large: build, tile: (m) => small(tile, m), name: (m) => small(nameOf, m) };
 
@@ -209,11 +204,11 @@ export const APPLIANCES = {
         const kept = Object.fromEntries(["large", "tiles", "names", "more"].map((k) => [k, plan[k].map((m) => now.get(m.id) ?? m)]));
         return { ...plan, ...kept, upright };
       }
-      const all = space?.machines ?? [], l = layoutOf(all, { most: mostLarge(all.length, room), fit: all.some(isOn) ? (rest) => namesThatFit(ctx, rest, room.w) : null });
-      const strip = l.large.length > 0 && l.tiles.length > 0, alone = !l.large.length && !l.tiles.length && l.names.length > 0;
+      const all = space?.machines ?? [], l = layoutOf(all, { most: mostLarge(all.length, room), fit: (rest) => namesThatFit(ctx, rest, room.w) });
+      const strip = l.large.length > 0 && l.tiles.length > 0;
       const cols = strip ? stripColumns(l.tiles.length, room.w)
-        : alone ? columnsFor(l.names.length + (l.more.length ? 1 : 0), room.w, room.h * 2, 200) : columnsFor(l.tiles.length, room.w, room.h - (l.names.length || l.more.length ? 60 : 0));
-      return { ...l, space: space?.id, strip, alone, cols, upright, name: (upright ? room.w : room.w / Math.max(1, l.large.length) - GAP) - NAME_BESIDE };
+        : columnsFor(l.tiles.length, room.w, room.h - (l.names.length || l.more.length ? 60 : 0), wideOf(l.tiles, sizesOf(root, false), fitted.width) + GAP);
+      return { ...l, space: space?.id, strip, cols, upright, name: (upright ? room.w : room.w / Math.max(1, l.large.length) - GAP) - NAME_BESIDE };
     }
 
     function draw() {
@@ -226,7 +221,6 @@ export const APPLIANCES = {
       root.toggleAttribute("data-long", plan.tiles.length + plan.names.length > 0 && large.some((m) => widthOf(m.name) * NAME_EM * 1.45 > plan.name));
       root.toggleAttribute("data-many", plan.tiles.length + plan.names.length > 0);
       root.toggleAttribute("data-strip", plan.strip);
-      root.toggleAttribute("data-alone", plan.alone);
       root.style.setProperty("--cols", plan.cols);
       none.hidden = !!space; row.hidden = !large.length; tiles.hidden = !plan.tiles.length; names.hidden = !plan.names.length && !plan.more.length;
       text(none, space ? "" : ctx.t(knows(ctx) ? "ng.appliances.none_here" : "ng.appliances.none"), true);
@@ -243,7 +237,8 @@ export const APPLIANCES = {
         arrange(hosts[list], list === "names" ? [label, ...els, more] : els);
       }
       for (const [id, card] of cards) if (!shown.has(id)) { card.destroy(); cards.delete(id); }
-      text(label, names.hidden ? "" : ctx.t("ng.appliances.rest_label"));
+      fitted.set(plan.tiles.map((m) => cards.get(m.id)), { strip: plan.strip });
+      text(label, !plan.names.length ? "" : ctx.t("ng.appliances.rest_label"));
       more.hidden = !plan.more.length;
       text(more.firstChild, plan.more.length ? restingCount(ctx, plan.more.length) : "", true);
       // A machine that has taken another form, or that was moved, has lost the focus.
@@ -270,14 +265,14 @@ export const APPLIANCES = {
     });
 
     // The minutes go down without a word from Home Assistant.
-    const timer = setInterval(() => { const now = new Date(); for (const list of Object.keys(FORMS)) for (const m of plan[list]) cards.get(m.id).write(m, now); }, TICK_MS);
+    const timer = setInterval(() => { const now = new Date(); for (const list of Object.keys(FORMS)) for (const m of plan[list]) cards.get(m.id).write(m, now); fitted.fit(); }, TICK_MS);
     const live = { step };
     LIVE = live;
     draw();
     return {
       update(c) { ctx = c; draw(); },
       destroy() {
-        clearInterval(timer); clearTimeout(settle);
+        clearInterval(timer); clearTimeout(settle); fitted.destroy();
         for (const type of ["pointerup", "pointercancel", "blur"]) window.removeEventListener(type, lift, true);
         if (LIVE === live) LIVE = null;
         for (const card of cards.values()) card.destroy();

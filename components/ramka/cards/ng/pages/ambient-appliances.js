@@ -12,8 +12,9 @@
 import { registerPage } from "../shell/pages.js";
 import { active, activeUntil, lines, spaces } from "../widgets/appliance-data.js";
 import { mountMachine } from "../widgets/appliance.js";
-import { columnsFor, isOn, layoutOf } from "../widgets/appliance-layout.js";
-import { NAME_CSS, TILE_CSS, WEIGHT, arrange, nameOf, restingCount, text, tile, widthOf } from "../widgets/appliance-tile.js";
+import { wideOf } from "../widgets/appliance-fit.js";
+import { columnsFor, layoutOf } from "../widgets/appliance-layout.js";
+import { TILE_CSS, WEIGHT, arrange, fitter, restingCount, sizesOf, text, tile, widthOf } from "../widgets/appliance-tile.js";
 import { FAR_LARGE } from "../design/tokens.js";
 import { APPLIANCES, isAsleep } from "./appliances.js";
 
@@ -69,10 +70,7 @@ const CSS = `
 /* More than three. The line at rest stands under them all, across the columns. */
 .aap .aaq { grid-column: 1 / -1; padding: 0 4px; font-size: var(--t-scr-line); line-height: 1.4; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .aap[data-grid] { grid-template: repeat(var(--rows), minmax(0, 1fr)) / repeat(var(--cols), minmax(0, 1fr)); }
-.aap .apt { --nm-min: var(--t-scr-line); --ln-min: var(--t-scr-cap); --nm-most: var(--t-scr-time); --ln-most: var(--t-scr-cond); --big-most: var(--v-apl); --tall: 24cqh; --rest-most: var(--t-scr-event); }
-.aap .apn { height: 100%; padding: 0 26px; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card); flex-direction: column; justify-content: center; align-items: flex-start; gap: 4px; font-size: var(--t-scr-line); }
-.aap .apn .nm { max-width: 100%; font-size: var(--t-scr-name); font-weight: 500; }
-${TILE_CSS}${NAME_CSS}`;
+${TILE_CSS}`;
 
 const available = (ctx) => APPLIANCES.available(ctx);
 const spaceOf = (ctx, sub) => spaces(ctx).find((s) => s.id === sub) ?? null;
@@ -117,9 +115,8 @@ export const AMBIENT_APPLIANCES = {
     root.dataset.sub = sub;
     host.append(style, root);
     const cards = new Map();         // machine id -> {form, el, update(m)?, destroy()}; a tile or name also write()
-    const line = document.createElement("div"), number = document.createElement("div");
+    const line = document.createElement("div"), fitted = fitter(root, { far: true });
     line.className = "aaq";
-    number.className = "apn"; number.innerHTML = '<span class="nm"></span>';
     let entities = [];
 
     const options = (m) => ({ machine: m, motion: ctx.settings?.appliances_motion ?? "full", size: "far", asleep: isAsleep(ctx) });
@@ -132,8 +129,8 @@ export const AMBIENT_APPLIANCES = {
       const picture = mountMachine(el.querySelector(".pic"), options(m));
       return { el, parts, update: (one) => picture.update(options(one)), destroy() { picture.destroy(); el.remove(); } };
     }
-    const small = (make, m) => { const it = make("div", m); it.el.dataset.appliance = m.id; return it; };
-    const MAKE = { large: build, tile: (m) => small(tile, m), name: (m) => nameOf("div", m) };
+    const small = (m) => { const it = tile("div", m); it.el.dataset.appliance = m.id; return it; };
+    const MAKE = { large: build, tile: small };
 
     // Whether a name of the large ones is too long for its line, which it shares with the phase where the words are under the picture.
     function isLong(large, upright) {
@@ -171,9 +168,8 @@ export const AMBIENT_APPLIANCES = {
     function draw() {
       const now = new Date(), all = spaceOf(ctx, sub)?.machines ?? [], works = (m) => active(m, now);
       const upright = ctx.size?.orientation === "portrait";
-      // Names are a line under what is on; where nothing is they are all there is, and fit as on the page.
-      const plan = layoutOf(all, { far: true, fit: all.some(isOn) ? fit : null });
-      const { large, tiles } = plan, alone = !large.length && !tiles.length && plan.names.length > 0, n = large.length;
+      const plan = layoutOf(all, { far: true, fit });
+      const { large, tiles } = plan, n = large.length;
       const on = large.filter(works).length, mixed = all.length === n && on > 0 && on < n;
       root.dataset.count = n;
       root.dataset.orient = upright ? "portrait" : "landscape";
@@ -181,15 +177,15 @@ export const AMBIENT_APPLIANCES = {
       root.toggleAttribute("data-grid", !n && all.length > 0);
       // One that works beside two at rest has half the room.
       root.style.setProperty("--shares", large.map((m) => `${mixed && works(m) ? (on > 1 ? 1.5 : 2) : 1}fr`).join(" ") || "1fr");
-      const cells = alone ? plan.names.length + (plan.more.length ? 1 : 0) : tiles.length, { w = 1280, h = 800 } = ctx.size ?? {};
-      const cols = columnsFor(cells, w - 48, (h - 150) * (alone ? 2 : 1), alone ? 200 : 0);
+      const { w = 1280, h = 800 } = ctx.size ?? {};
+      const cols = columnsFor(tiles.length, w - 48, h - 150, wideOf(tiles, sizesOf(root, true), fitted.width) + 14);
       root.style.setProperty("--cols", cols);
-      root.style.setProperty("--rows", Math.ceil(cells / cols) || 1);
-      const forms = [...large.map((m) => ["large", m]), ...tiles.map((m) => ["tile", m]), ...(alone ? plan.names.map((m) => ["name", m]) : [])];
+      root.style.setProperty("--rows", Math.ceil(tiles.length / cols) || 1);
+      const forms = [...large.map((m) => ["large", m]), ...tiles.map((m) => ["tile", m])];
       const els = forms.map(([form, m]) => {
         let card = cards.get(m.id);
         if (card?.form !== form) { card?.destroy(); cards.set(m.id, card = { ...MAKE[form](m), form }); } else card.update?.(m);
-        if (form !== "large") card.write(ctx, m, now, { far: true, bare: plan.dense, alone });
+        if (form !== "large") card.write(ctx, m, now, { far: true });
         else {
           card.el.toggleAttribute("data-dim", mixed && !works(m));
           card.el.dataset.words = (upright ? n > 1 : n === 1 || (n === 2 && mixed && works(m))) ? "beside" : "under";
@@ -198,12 +194,10 @@ export const AMBIENT_APPLIANCES = {
         return card.el;
       });
       for (const [id, card] of cards) if (!forms.some(([, m]) => m.id === id)) { card.destroy(); cards.delete(id); }
-      number.hidden = !alone || !plan.more.length;
-      text(number.firstChild, number.hidden ? "" : restingCount(ctx, plan.more.length));
-      line.hidden = alone || !plan.names.length && !plan.more.length;
+      line.hidden = !plan.names.length && !plan.more.length;
       text(line, line.hidden ? "" : lineOf(plan));
-      arrange(root, [...els, ...(number.hidden ? [] : [number]), line]);
-      if (number.hidden) number.remove();
+      arrange(root, [...els, line]);
+      fitted.set(tiles.map((m) => cards.get(m.id)));
       entities = all.map((m) => m.entity);
     }
 
@@ -213,7 +207,7 @@ export const AMBIENT_APPLIANCES = {
     return {
       update(c) { ctx = c; draw(); },
       destroy() {
-        clearInterval(timer);
+        clearInterval(timer); fitted.destroy();
         for (const card of cards.values()) card.destroy();
         cards.clear();
         host.replaceChildren();

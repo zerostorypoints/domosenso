@@ -545,7 +545,7 @@ test("the number opens the list of those it counts, each with its state; a row o
 });
 
 test("the list keeps the keyboard; Escape closes it and leads back to the number", () => {
-  const v = open(room(20), { sheet: null });
+  const v = open(room(20, (i) => (i ? "ready" : "running")), { sheet: null });
   v.$("[data-more]").focus(); v.tap("[data-more]");
   assert.ok(v.root.activeElement.classList.contains("card"));
   v.root.activeElement.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true }));

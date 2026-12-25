@@ -121,14 +121,15 @@ test("seven and more: the resting by name; above twelve a number, in the right p
   const v = show(ctxOf(many(8, 1)), t), number = () => { const el = v.host.querySelector("[data-more]"); return el.hidden ? null : el.textContent.trim(); };
   assert.deepEqual([groups(v), number()], [[[], ["x0"], ["x1", "x2", "x3", "x4", "x5", "x6", "x7"]], null]);
   assert.deepEqual([v.card("x1").localName, v.card("x1").textContent.trim(), v.card("x1").getAttribute("aria-label")], ["button", "Nr 1", "Nr 1, Nie pracuje"]);
-  assert.equal(v.host.querySelector(".apl").hasAttribute("data-alone"), false);
   for (const [n, says] of [[13, "2 nie pracują"], [15, "4 nie pracują"], [16, "5 nie pracuje"], [24, "13 nie pracuje"], [33, "22 nie pracują"]]) {
     v.page.update(ctxOf(many(n, 1)));
     assert.deepEqual([names(v, ".names").length, number()], [10, says]);
   }
   for (const [lang, says] of [["en", "5 not running"], ["de", "5 nicht in Betrieb"]]) { v.page.update(ctxOf(many(16, 1), { lang })); assert.equal(number(), says); }
   v.page.update(ctxOf(many(9)));
-  assert.deepEqual([groups(v), v.host.querySelector(".apl").hasAttribute("data-alone")], [[[], [], many(9).map((_, i) => `x${i}`)], true]);
+  assert.deepEqual([groups(v), number()], [[[], many(9).map((_, i) => `x${i}`), []], null], "all at rest: equal tiles");
+  v.page.update(ctxOf(many(14)));
+  assert.deepEqual([names(v, ".tiles").length, names(v, ".names"), number()], [12, ["x12", "x13"], null]);
 });
 
 test("names that would need more than three rows give way to the number", (t) => {
@@ -158,8 +159,7 @@ test("a machine that starts moves up; the pictures of the others are not mounted
 test("never more than three machines move, whatever the room holds", (t) => {
   const v = show(ctxOf(many(3, 3)), t);
   for (const [n, on] of [[3, 0], [4, 3], [6, 3], [6, 6], [8, 3], [12, 12], [20, 14]]) { v.page.update(ctxOf(many(n, on))); assert.ok(moving(v) <= 3, `${n} machines, ${on} on: ${moving(v)}`); }
-  assert.equal(v.host.querySelectorAll(".tiles .pic").length, 14);
-  assert.equal([...v.host.querySelectorAll(".tiles .pic")].some((el) => el.firstElementChild), false, "fourteen on: words only");
+  assert.equal([...v.host.querySelectorAll(".tiles .pic")].filter((el) => el.firstElementChild?.shadowRoot.querySelector(".frame")).length, 14, "every tile has its picture, however many are on");
 });
 
 test("where three large ones have no room, fewer are; the others tell theirs as tiles", (t) => {
@@ -176,9 +176,9 @@ test("the focus stays on a machine that changes its place, also into the number"
   assert.deepEqual([names(v, ".row"), focused()], [["x5"], "x5"]);
   v.page.update(ctxOf(many(6)));
   assert.equal(focused(), "x5");
-  v.page.update(ctxOf(many(20).map((_, i) => many.one(i, i === 5 ? "error" : "ready"))));
+  v.page.update(ctxOf(many(20).map((_, i) => many.one(i, i === 5 ? "error" : i ? "ready" : "running"))));
   v.card("x5").focus();
-  v.page.update(ctxOf([...many(20, 0).filter(([id]) => !id.endsWith("x5")), many.one(5, "ready", { order: 99 })]));
+  v.page.update(ctxOf([...many(20, 1).filter(([id]) => !id.endsWith("x5")), many.one(5, "ready", { order: 99 })]));
   assert.ok(document.activeElement.hasAttribute("data-more"));
 });
 
@@ -341,4 +341,17 @@ test("among more than three a long name has lines of its own; up to three stay a
   assert.equal(long(), true);
   v.page.update(named(6, 3, "Nr")); assert.equal(long(), false);
   v.page.update(named(3, 3, "Waschmaschine Einliegerwohnung")); assert.equal(long(), false);
+});
+
+test("tiles are fitted to their size, and again when a word or the size changes", (t) => {
+  let w = 222, h = 202;
+  for (const [k, get] of [["offsetWidth", () => w], ["offsetHeight", () => h]]) { Object.defineProperty(window.HTMLElement.prototype, k, { configurable: true, get }); t.after(() => delete window.HTMLElement.prototype[k]); }
+  const v = show(ctxOf(many(20, 14)), t), tile = v.card("x0"), forms = () => [...new Set([...v.host.querySelectorAll(".tiles .apt")].map((el) => el.dataset.form))];
+  assert.deepEqual([forms(), tile.querySelector(".pic").firstElementChild.hasAttribute("data-part")], [["crop"], true]);
+  const taken = parseFloat(tile.style.getPropertyValue("--tw"));
+  v.page.update(ctxOf(many(20, 14).map(([id, st], i) => [id, i ? st : { ...st, attributes: { ...st.attributes, label: "Waschmaschine UG" } }])));
+  assert.ok(parseFloat(tile.style.getPropertyValue("--tw")) > taken, "the picture gives way to a longer name");
+  w = 575; h = 280;
+  v.page.update(ctxOf(many(20, 14)));
+  assert.deepEqual([forms(), tile.querySelector(".pic").firstElementChild.hasAttribute("data-part")], [["beside"], false]);
 });

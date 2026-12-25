@@ -472,15 +472,17 @@ test("more than three on: tiles that stand still; the line ends with a number wh
   assert.equal(quiet(app), "6 nie pracuje", "a number alone is a sentence");
 });
 
-test("all at rest: equal tiles up to six, names above", () => {
-  const app = appOf(hassOf({ rotation: "appliances", over: many(6) }));
-  assert.deepEqual([cards(app).length, quiet(app), app.shadowRoot.querySelectorAll(".aap .apn").length], [6, null, 0]);
-  put(app, many(9));
-  assert.deepEqual([cards(app), quiet(app), [...app.shadowRoot.querySelectorAll(".aap .apn .nm")].map((e) => e.textContent).at(-1)], [[], null, "Nr 8"]);
+test("all at rest: equal tiles with pictures up to twelve, the ones beyond in the line", () => {
+  const app = appOf(hassOf({ rotation: "appliances", over: many(6) })), pictures = () => [...app.shadowRoot.querySelectorAll(".aap .apt .pic")].filter((el) => el.firstElementChild?.shadowRoot.querySelector(".frame")).length;
+  assert.deepEqual([cards(app).length, quiet(app), pictures()], [6, null, 6]);
+  put(app, many(12));
+  assert.deepEqual([cards(app).length, quiet(app), pictures()], [12, null, 12]);
+  put(app, many(14));
+  assert.deepEqual([cards(app).length, quiet(app), pictures()], [12, "Nie pracują: Nr 12 · Nr 13", 12]);
 });
 
-test("a tap on a tile, a name or the line opens the space's page", () => {
-  for (const [n, on, at] of [[8, 5, ".apt"], [8, 1, ".aaq"], [9, 0, ".apn"]]) {
+test("a tap on a tile or the line opens the space's page", () => {
+  for (const [n, on, at] of [[8, 5, ".apt"], [8, 1, ".aaq"], [9, 0, ".apt"]]) {
     const app = appOf(hassOf({ rotation: "appliances", over: many(n, on) }));
     $(app, `.aap ${at}`).click();
     assert.equal($(app, ".aap"), null, at);

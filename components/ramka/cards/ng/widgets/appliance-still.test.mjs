@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import "../../testing/dom-env.mjs";
 import { KINDS } from "./appliance-kinds.js";
-import { stillPicture } from "./appliance-still.js";
+import { GEOMETRY } from "../art/appliances/geometry.js";
+import { partOf, stillPicture } from "./appliance-still.js";
 
 const m = (over = {}) => ({ id: "a", kind: "washer", state: "ready", phase: null, since: null, door: "closed", ...over });
 function mounted(t, machine) {
@@ -92,4 +93,18 @@ test("a picture that failed leaves no outdated one behind and is tried again whe
   assert.equal(root.querySelector(".frame"), kept, "one that is there is left alone");
   p.destroy();
   assert.doesNotThrow(show);
+});
+
+test("its telling part: the opening with its rim, by the geometry and the table of kinds", (t) => {
+  for (const kind of Object.keys(KINDS)) {
+    const { p, host } = mounted(t, m({ kind })), el = host.firstElementChild, before = el.shadowRoot.querySelector(".frame");
+    assert.equal(el.hasAttribute("data-part"), false);
+    p.part(true);
+    assert.deepEqual([el.hasAttribute("data-part"), el.shadowRoot.querySelector(".frame") === before], [true, true], "the same picture, seen closer");
+    const [x, y, w, h] = partOf(kind), geo = GEOMETRY[`${KINDS[kind].picture}-closed`];
+    // The whole opening is in it, and not the panel with the display above.
+    const [gx, gy, gw, gh] = geo.window ?? [geo.glass.cx - geo.glass.r, geo.glass.cy - geo.glass.r * geo.w / geo.h, geo.glass.r * 2, geo.glass.r * 2 * geo.w / geo.h];
+    assert.ok(x < gx && y < gy && x + w > gx + gw && y + h > gy + gh && y > geo.display[1] + geo.display[3], kind);
+    if (geo.glass) assert.ok(Math.abs(w * geo.w - h * geo.h) < 1, "round");
+  }
 });

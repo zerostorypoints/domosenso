@@ -248,7 +248,12 @@ export function matrix() {
     room("change-back-day", { machines: "room-6-1", then: "room-6-5,room-6-2", theme: "light", expect: ".apl[data-strip] .apt" });
     room("6-5-night", { machines: "room-6-5", expect: ".tiles .apt", absent: ".apc" });
     room("8-2-day", { machines: "room-8-2", theme: "light", expect: ".names .apn" });
-    room("9-0-night", { machines: "room-9-0", expect: ".apl[data-alone] .apn" });
+    room("9-0-night", { machines: "room-9-0", expect: ".tiles .apt[data-form]", absent: ".apn[data-machine]" });
+    room("12-0-day", { machines: "room-12-0", theme: "light", expect: ".tiles .apt[data-form]" });
+    // Long names and an end on the next day: no word may break or leave its tile.
+    for (const n of ["6-5", "12-12", "13-12", "20-14"]) room(`${n}-late-de`, { machines: `roomlong-${n}-late`, lang: "de" });
+    room("14-14-night", { machines: "room-14-14", expect: ".tiles .apt[data-form]" });
+    room("14-14-open-day", { machines: "room-14-14-open", theme: "light", expect: ".tiles .apt[data-form]" });
     room("12-4-de", { machines: "roomlong-12-4", lang: "de" });
     room("16-5-night", { machines: "room-16-5", expect: "[data-more]:not([hidden])" });
     room("20-14-day", { machines: "room-20-14", theme: "light" });
@@ -282,7 +287,9 @@ export function matrix() {
     add("room-change-night", { machines: "room-6-1", then: "room-6-5,room-6-1,room-6-4", aplmode: "takeover", expect: ".aap .apt" });
     add("room-6-5-night", { machines: "room-6-5", aplmode: "takeover", expect: ".aap .apt" });
     add("room-8-3-day", { machines: "room-8-3", aplmode: "takeover", theme: "light", expect: ".aap .aaq:not([hidden])" });
-    add("room-9-0-night", { machines: "room-9-0", screen: "appliances", expect: ".aap .apn" });
+    add("room-9-0-night", { machines: "room-9-0", screen: "appliances", expect: ".aap .apt[data-form]" });
+    for (const n of ["6-5", "12-12", "13-12", "20-14"]) add(`room-${n}-late-de`, { machines: `roomlong-${n}-late`, aplmode: "takeover", lang: "de", expect: ".aap .apt" });
+    add("room-14-14-day", { machines: "room-14-14", aplmode: "takeover", theme: "light", expect: ".aap .apt[data-form]" });
     add("room-12-4-de", { machines: "roomlong-12-4", aplmode: "takeover", lang: "de", expect: ".aap .apt" });
     add("room-20-14-night", { machines: "room-20-14", aplmode: "takeover", expect: ".aap .apt" });
     add("rest-day", { machines: "rest", screen: "appliances", theme: "light" });

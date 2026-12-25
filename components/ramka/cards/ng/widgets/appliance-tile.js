@@ -1,15 +1,17 @@
 // The small forms of a machine, for the page and Ambient: a tile (a still picture and its state) and a name; and what
-// they and the large cards share: the weight of a state, how wide a text is, a part's text.
+// they and the large cards share: the weight of a state, a part's text.
 //
-// A tile's words are as large as its room lets them be; where there is little the picture goes first, never a word.
+// No tile is without its picture: words alone cannot be told apart from afar. Where the whole machine has no room the tile
+// shows its telling part (widgets/appliance-fit.js).
+import { TOKENS } from "../design/tokens.js";
 import { esc } from "./base.js";
 import { lines } from "./appliance-data.js";
+import { about, fitTiles, widthOf } from "./appliance-fit.js";
 import { stillPicture } from "./appliance-still.js";
 
+export { widthOf };
+
 export const WEIGHT = { running: "work", delayed: "work", paused: "work", done: "wait", error: "alert" };
-// About how wide a text is, in em of the font's light weight. Its digits are tabular: all as wide as one another.
-const wide = (c) => (/[mwMW]/.test(c) ? .82 : /[ijl.\u00a0]/.test(c) ? .24 : /[frt]/.test(c) ? .34 : /[A-Z]/.test(c) ? .64 : /[0-9]/.test(c) ? .57 : .53);
-export const widthOf = (text) => [...text].reduce((n, c) => n + (c === " " ? .24 : wide(c)), 0);
 // A part without words is not there.
 export function text(el, s, keep = false) {
   if (!keep) el.hidden = !s;
@@ -23,81 +25,132 @@ export function arrange(host, els) {
   });
 }
 
-// --nm-most, --ln-most, --big-most: the sizes the words have where there is room, --nm-min and --ln-min the least, --tall how high the
-// largest may be over a tile whose words are under the picture; the caller may set larger ones.
+// --nm-is, --big-is, --ln-is: the words' sizes; --tw, --th: the corner they take; all from fitTiles.
 export const TILE_CSS = `
-.apt { container-type: size; position: relative; overflow: hidden; min-width: 0; min-height: 0; margin: 0; padding: 14px 18px; border: 0; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card);
-  color: var(--text); font: inherit; text-align: left; --live: var(--faint); --nm: var(--nm-most, var(--t-sheet)); --ln: var(--ln-most, var(--t-lead)); --big: var(--big-most, var(--v-l)); }
+.apt { position: relative; overflow: hidden; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card);
+  color: var(--text); font: inherit; text-align: left; --live: var(--faint); }
 .apt[data-weight="work"] { --live: var(--tungsten); }
 .apt[data-weight="wait"] { --live: var(--text); }
 .apt[data-weight="alert"] { --live: var(--alert); }
-.apt .in { --pw: min(40cqw, 80cqh); --col: calc(100cqw - var(--pw) - 16px); height: 100%; display: grid; column-gap: 16px; grid-template: minmax(0, 1fr) / var(--pw) minmax(0, 1fr); align-items: center; }
-.apt .pic { display: block; position: relative; min-width: 0; min-height: 0; height: min(100cqh, 50cqw); }
-.apt .say { display: block; min-width: 0; }
+.apt .in { position: absolute; inset: 0; padding: var(--pad, 13px) 16px; display: grid; }
+.apt .pic { display: block; position: relative; min-width: 0; min-height: 0; }
+.apt .say { display: block; position: relative; min-width: 0; }
 .apt .say > span { display: block; }
-.apt .nm { font-size: max(var(--t-ctl), min(var(--nm), max(var(--nm-min, var(--t-ctl)), min(11cqh, 9cqw)), calc(var(--col) / var(--name)))); font-weight: 500; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: anywhere; text-wrap: balance; }
+.apt-ruler { position: absolute; width: 0; height: 0; overflow: hidden; visibility: hidden; contain: strict; }
+.apt-ruler span { position: absolute; white-space: pre; }
+:is(.apt, .apt-ruler) .nm { font-weight: 500; letter-spacing: -.01em; }
+:is(.apt, .apt-ruler) .big { font-weight: 300; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
+:is(.apt, .apt-ruler) .ln { font-variant-numeric: tabular-nums; }
+.apt .nm { font-size: var(--nm-is, var(--t-ctl)); line-height: 1.25; overflow-wrap: anywhere; text-wrap: balance; }
 .apt .nm::before { content: ""; display: inline-block; width: .38em; height: .38em; margin-right: .4em; border-radius: 50%; vertical-align: .16em; background: var(--live); }
-.apt .big { font-size: max(var(--t-body), min(var(--big), 26cqh, calc(var(--col) / var(--whole)))); line-height: 1.12; font-weight: 300; letter-spacing: -.025em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.apt .ln { margin-top: .2em; font-size: max(var(--t-cap), min(var(--ln), max(var(--ln-min, var(--t-cap)), 9cqh), calc(var(--col) / var(--part, 1)))); line-height: 1.35; color: var(--muted); font-variant-numeric: tabular-nums; }
+.apt .big { font-size: var(--big-is, var(--v-xs)); font-weight: 300; line-height: 1.12; overflow-wrap: anywhere; }
+.apt .ln { margin-top: .2em; font-size: var(--ln-is, var(--t-cap)); line-height: 1.35; color: var(--muted); }
 .apt .ln span { display: inline-block; }
 .apt[data-weight="rest"] :is(.nm, .big) { color: var(--muted); }
-.apt[data-weight="rest"] { --big: var(--rest-most, var(--v-xs)); }
+.apt[data-weight="rest"] .pic { opacity: .6; }
 .apt[data-weight="alert"] .big { color: var(--alert); }
-/* Higher than wide: the words under the picture. */
-@container (max-aspect-ratio: 1.4) {
-  .apt .in { --col: 100cqw; row-gap: 8px; grid-template: minmax(0, 1fr) minmax(min(38cqh, calc(var(--big-most, var(--v-l)) * 1.9)), auto) / minmax(0, 1fr); }
-  .apt .say { align-self: start; }
-  .apt .pic { height: 100%; }
-  .apt .big { font-size: max(var(--t-body), min(var(--big), var(--tall, 16cqh), calc(var(--col) / var(--whole)))); }
-}
-/* No room for a picture beside the words, or under them. */
-@container (max-width: 110px) or ((max-width: 170px) and (max-height: 130px)) or ((max-aspect-ratio: 1.4) and (max-height: 180px)) or ((max-width: 230px) and (min-height: 76px) and (max-height: 130px)) {
-  .apt .in { --col: 100cqw; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
-  .apt .pic { display: none; }
-  .apt .say { align-self: center; }
-  .apt .big { font-size: max(var(--t-body), min(var(--big), 26cqh, calc(var(--col) / var(--whole)))); }
-}
-.apt[data-bare] .in { --col: 100cqw; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
-.apt[data-bare] .pic { display: none; }
-.apt[data-bare] { padding: 10px 16px; }
-.apt[data-bare] .say { align-self: center; }
-.apt[data-bare] .big { font-size: max(var(--t-body), min(var(--big), 26cqh, calc(var(--col) / var(--whole)))); }
+.apt[data-form="beside"] .in { grid-template: minmax(0, 1fr) / var(--pw) minmax(0, 1fr); column-gap: 14px; align-items: center; }
+.apt[data-form="beside"] .pic { height: 100%; }
+.apt[data-form="above"] .in { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); row-gap: 8px; }
+.apt[data-form="above"] .say { min-height: var(--high); }
+/* Its telling part runs out of the corner. The two fades add up: it is seen above the words and to their right, never behind them. */
+.apt[data-form="crop"] .say { position: absolute; left: 16px; width: calc(var(--tw) - 15px); bottom: var(--pad); }
+.apt[data-form="crop"] .pic { position: absolute; inset: 0; --fade: linear-gradient(to top, transparent calc(var(--th) - 3px), color-mix(in srgb, black 24%, transparent) calc(var(--th) + var(--soft) * .45), black calc(var(--th) + var(--soft))), linear-gradient(to right, transparent calc(var(--tw) + 2px), color-mix(in srgb, black 24%, transparent) calc(var(--tw) + var(--soft) * .9), black calc(var(--tw) + var(--soft) * 2)); -webkit-mask-image: var(--fade); mask-image: var(--fade); }
+.apt[data-form="crop"] .pic > * { position: absolute; right: var(--ar); top: var(--at); width: var(--aw); height: auto; aspect-ratio: var(--ratio); }
 `;
 
-// tag: "button" where a tap is the machine's own. bare: words only. far: Ambient, which says less.
+// tag: "button" where a tap is the machine's own. far: Ambient, which says less.
 export function tile(tag, machine) {
   const el = document.createElement(tag);
   if (tag === "button") el.type = "button";
   el.className = "apt";
   el.innerHTML = '<span class="in"><span class="pic"></span><span class="say"><span class="nm"></span><span class="big"></span><span class="ln"></span></span></span>';
   const [pic, nm, big, ln] = [".pic", ".nm", ".big", ".ln"].map((s) => el.querySelector(s));
-  let picture = null;
-  return { el,
-    write(ctx, m, now, { bare = false, far = false } = {}) {
+  const picture = stillPicture(pic, machine);
+  let words = null, level = 0;
+  // A line breaks between its parts, not inside one.
+  function line() {
+    const parts = (words.said[level] ?? []).map((w, i, all) => `<span>${esc(w)}${i < all.length - 1 ? " ·" : ""}</span>`).join(" ");
+    ln.hidden = !parts;
+    if (ln.innerHTML !== parts) ln.innerHTML = parts;
+  }
+  return { el, words: () => words,
+    write(ctx, m, now, { far = false } = {}) {
       const s = lines(ctx, m, now), does = s.phase || (m.state !== "done" && s.status !== s.big ? s.status : "");
-      const lost = m.contact === false && m.state !== "offline" ? s.small.slice(-1) : [], when = s.small.slice(0, 1);
-      if (bare) { picture?.destroy(); picture = null; } else if (picture) picture.update(m); else picture = stillPicture(pic, m);
-      el.toggleAttribute("data-bare", bare);
+      const lost = m.contact === false && m.state !== "offline" ? s.small.slice(-1) : [], when = s.small.slice(0, 1), few = [does, lost[0] ?? when[0]].filter(Boolean);
+      picture.update(m);
       el.dataset.state = m.state;
       el.dataset.weight = WEIGHT[m.state] ?? "rest";
       text(nm, m.name); text(big, s.big);
-      big.style.setProperty("--whole", widthOf(s.big).toFixed(2));
-      // A short name, its light before it, stays on one line; a long one breaks before it gets too small.
-      nm.style.setProperty("--name", (Math.min(8, widthOf(m.name) * 1.05) + .9).toFixed(2));
-      const said = !far && !bare ? [does, ...when, ...lost.filter((w) => w !== when[0])] : bare && far ? [lost[0] ?? (does || when[0])] : [does, lost[0] ?? when[0]];
-      // A line breaks between its parts, not inside one.
-      ln.style.setProperty("--part", (Math.max(1, ...said.filter(Boolean).map(widthOf)) * 1.08).toFixed(2));
-      const parts = said.filter(Boolean).map((w, i, all) => `<span>${esc(w)}${i < all.length - 1 ? " ·" : ""}</span>`).join(" ");
-      ln.hidden = !parts;
-      if (ln.innerHTML !== parts) ln.innerHTML = parts;
+      words = { name: m.name, big: s.big, rest: el.dataset.weight === "rest", said: [far ? few : [does, ...when, ...lost.filter((w) => w !== when[0])].filter(Boolean), few, [lost[0] ?? (does || when[0])].filter(Boolean)] };
+      line();
       const label = [m.name, ...(s.status === s.big ? [] : [s.status]), s.phase, s.big, ...s.small].filter(Boolean).join(", ");
       if (tag === "button" && el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
     },
-    destroy() { picture?.destroy(); picture = null; el.remove(); },
+    fit({ form, nm: name, ln: small, level: l, pad, pw = 0, high = 0, art }, { big: large, tw, th }) {
+      el.dataset.form = form;
+      picture.part(form === "crop");
+      const px = { "--nm-is": name, "--big-is": large, "--ln-is": small, "--tw": tw, "--th": th, "--pad": pad, "--pw": pw, "--high": high, ...(art && { "--aw": art.size, "--soft": art.soft, "--ar": art.right, "--at": art.top }) };
+      for (const [k, v] of Object.entries(px)) el.style.setProperty(k, `${+v.toFixed(1)}px`);
+      if (l !== level) { level = l; line(); }
+    },
+    destroy() { picture.destroy(); el.remove(); },
   };
 }
 
-// A machine at rest as its name; its state is a word of its own only where it is no plain rest, or where names are all there is.
+// The words' sizes, by the names of design/tokens.js as they are on this screen; whole: how high a machine is at least
+// where it is shown whole, for one's own hand's distance and for across the room.
+const SIZES = {
+  near: { nm: ["--t-ctl", "--t-sheet", "--t-cap"], big: ["--t-amb-pill", "--v-l", "--t-body"], ln: ["--t-cap", "--t-lead"], rest: "--v-xs", whole: 150 },
+  far: { nm: ["--t-scr-cap", "--t-scr-time", "--t-ctl"], big: ["--t-scr-cond", "--v-apl", "--t-lead"], ln: ["--t-scr-cap", "--t-scr-cond", "--t-ctl"], rest: "--t-scr-event", whole: 170 },
+};
+export function sizesOf(el, far) {
+  const css = getComputedStyle(el), px = (k) => parseFloat(css.getPropertyValue(k)) || parseFloat(TOKENS.scale[k]);
+  const { rest, whole, ...pairs } = SIZES[far ? "far" : "near"];
+  return { ...Object.fromEntries(Object.entries(pairs).map(([k, v]) => [k, v.map(px)])), rest: px(rest), whole };
+}
+
+// How wide a text is in the page's own font, in em: measured once, in a line that nobody sees.
+function rulerOf(host) {
+  const known = new Map(), EM = 100, line = document.createElement("span");
+  line.className = "apt-ruler"; line.setAttribute("aria-hidden", "true"); line.innerHTML = "<span></span>";
+  return { forget: () => known.clear(), remove: () => line.remove(),
+    width(s, part) {
+      const key = part + s;
+      if (known.has(key)) return known.get(key);
+      if (line.parentNode !== host.parentNode) host.after(line);
+      const el = line.firstChild;
+      el.className = part; el.textContent = s; el.style.fontSize = `${EM}px`;
+      const w = el.getBoundingClientRect().width / EM || about(s, part);
+      el.textContent = "";
+      if (known.size > 500) known.clear();
+      known.set(key, w);
+      return w;
+    } };
+}
+
+// Keeps the tiles of a screen fitted: by their words and, as the host changes, by their size.
+export function fitter(host, { far = false } = {}) {
+  let cards = [], strip = false, last = "";
+  const ruler = rulerOf(host);
+  function fit() {
+    const w = cards[0]?.el.offsetWidth, h = cards[0]?.el.offsetHeight;
+    if (!w || !h) return;
+    const tiles = cards.map((c) => c.words()), sizes = sizesOf(host, far), key = JSON.stringify([w, h, strip, sizes, tiles]);
+    if (key === last && cards.every((c) => c.el.dataset.form)) return;
+    last = key;
+    const f = fitTiles(tiles, { w, h }, sizes, { strip, width: ruler.width });
+    cards.forEach((c, i) => c.fit(f, f.items[i]));
+  }
+  const seen = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
+  seen?.observe(host);
+  // A font that comes later has other widths.
+  const again = () => { ruler.forget(); last = ""; fit(); };
+  document.fonts?.addEventListener?.("loadingdone", again);
+  return { width: ruler.width, set(list, o = {}) { cards = list; strip = !!o.strip; fit(); }, fit, destroy() { seen?.disconnect(); ruler.remove(); document.fonts?.removeEventListener?.("loadingdone", again); } };
+}
+
+// A machine at rest as its name; its state is a word of its own only where it is no plain rest.
 export const NAME_CSS = `
 .apn { min-width: 0; min-height: var(--h-ctl); max-width: 100%; margin: 0; padding: 0 16px; border: 0; border-radius: var(--r-ctl); background: none; box-shadow: inset 0 0 0 1px var(--divider); color: var(--muted); font: inherit; font-size: var(--t-lead); text-align: left;
   display: flex; align-items: center; gap: 8px; }
@@ -110,10 +163,10 @@ export function nameOf(tag, machine) {
   el.className = "apn";
   el.innerHTML = '<span class="nm"></span><span class="st"></span>';
   return { el,
-    write(ctx, m, now, { alone = false } = {}) {
+    write(ctx, m, now) {
       const s = lines(ctx, m, now);
       text(el.firstChild, m.name);
-      text(el.lastChild, alone || m.state === "offline" ? s.big : "");
+      text(el.lastChild, m.state === "offline" ? s.big : "");
       const label = [m.name, s.big].join(", ");
       if (tag === "button" && el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
     },

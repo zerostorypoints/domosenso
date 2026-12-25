@@ -21,11 +21,23 @@ img, i { position: absolute; display: block; margin: 0; }
 .open { left: -50%; top: 0; width: 150%; height: 100%; }
 .hole { position: absolute; overflow: hidden; background: var(--app-hole); }
 .round { border-radius: 50%; }
+/* Seen closer: the element is as large as the machine's telling part (partOf), the picture as much larger. */
+:host([data-part]) { overflow: hidden; border-radius: var(--round); }
+:host([data-part]) .frame { left: var(--fl); top: var(--ft); bottom: auto; width: var(--fw); height: var(--fh); aspect-ratio: auto; transform: none; }
+:host([data-part]) .frame::before { display: none; }
 .in[data-square] { height: auto; aspect-ratio: 1; top: 50%; transform: translateY(-50%); }
 .shade { left: 0; top: 0; width: 100%; height: 100%; background: var(--app-shade); }
 .frame[data-scene="offline"] { filter: grayscale(1) contrast(.75); opacity: .82; }
 `;
 const TONES = ["water", "heat", "alert", "light"].map((t) => `.light[data-tone="${t}"] { background: var(--app-glow-${t}); box-shadow: var(--app-halo-${t}); }`).join("\n");
+
+// What tells the kind from afar, as fractions of its closed picture: x, y, width, height.
+export function partOf(kind) {
+  const { picture, rim } = KINDS[kind], geo = GEOMETRY[`${picture}-closed`], aspect = geo.w / geo.h;
+  if (geo.glass) { const r = geo.glass.r * rim; return [geo.glass.cx - r, geo.glass.cy - r * aspect, r * 2, r * 2 * aspect]; }
+  const [x, y, w, h] = geo.window, more = w * (rim - 1) / 2;
+  return [x - more, y - more * aspect, w + more * 2, h + more * 2 * aspect];
+}
 
 const pct = (v) => `${+(v * 100).toFixed(2)}%`;
 const box = (x, y, w, h) => `left:${pct(x)};top:${pct(y)};width:${pct(w)};height:${pct(h)}`;
@@ -63,6 +75,8 @@ export function stillPicture(host, machine) {
     const scene = sceneOf(m), look = [m.kind, scene, loaded(m), isOpen(m)].join();
     if (look === shown) return;
     shown = look; failed = false;
+    const [x, y, w, h] = partOf(m.kind), geo = GEOMETRY[`${KINDS[m.kind].picture}-closed`];
+    for (const [k, v] of Object.entries({ "--fl": pct(-x / w), "--ft": pct(-y / h), "--fw": pct(1 / w), "--fh": pct(1 / h), "--ratio": (w * geo.w / (h * geo.h)).toFixed(3), "--round": geo.glass ? "50%" : "9%" })) el.style.setProperty(k, v);
     const t = document.createElement("template");
     t.innerHTML = html(m, scene);
     const frame = t.content.firstChild;
@@ -77,5 +91,5 @@ export function stillPicture(host, machine) {
     there();
   }
   update(machine);
-  return { update, destroy() { document.removeEventListener("visibilitychange", again); el.remove(); } };
+  return { update, part: (on) => el.toggleAttribute("data-part", on), destroy() { document.removeEventListener("visibilitychange", again); el.remove(); } };
 }

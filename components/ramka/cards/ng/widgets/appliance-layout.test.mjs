@@ -23,20 +23,20 @@ test("four to six: up to three active are large, the others tiles; more active, 
   assert.deepEqual([0, 2, 3, 4, 6].map((on) => counts(6, on)), [[0, 6, 0, 0], [2, 4, 0, 0], [3, 3, 0, 0], [0, 6, 0, 0], [0, 6, 0, 0]]);
 });
 
-test("seven to twelve: the active are tiles, the resting names", () => {
-  assert.deepEqual([0, 1, 4, 7].map((on) => counts(7, on)), [[0, 0, 7, 0], [0, 1, 6, 0], [0, 4, 3, 0], [0, 7, 0, 0]]);
-  assert.deepEqual([0, 2, 12].map((on) => counts(12, on)), [[0, 0, 12, 0], [0, 2, 10, 0], [0, 12, 0, 0]]);
+test("seven to twelve: the active are tiles, the resting names; all resting are tiles", () => {
+  assert.deepEqual([0, 1, 4, 7].map((on) => counts(7, on)), [[0, 7, 0, 0], [0, 1, 6, 0], [0, 4, 3, 0], [0, 7, 0, 0]]);
+  assert.deepEqual([0, 2, 12].map((on) => counts(12, on)), [[0, 12, 0, 0], [0, 2, 10, 0], [0, 12, 0, 0]]);
 });
 
 test("more than twelve: the resting that do not fit are a number, never an active one, never one alone where a name fits", () => {
-  assert.deepEqual([0, 1, 11, 12, 13].map((on) => counts(13, on)), [[0, 0, 11, 2], [0, 1, 10, 2], [0, 11, 0, 2], [0, 12, 1, 0], [0, 13, 0, 0]]);
-  assert.deepEqual([0, 5, 14].map((on) => counts(20, on)), [[0, 0, 11, 9], [0, 5, 6, 9], [0, 14, 0, 6]]);
+  assert.deepEqual([0, 1, 11, 12, 13].map((on) => counts(13, on)), [[0, 12, 1, 0], [0, 1, 10, 2], [0, 11, 0, 2], [0, 12, 1, 0], [0, 13, 0, 0]]);
+  assert.deepEqual([0, 5, 14].map((on) => counts(20, on)), [[0, 12, 8, 0], [0, 5, 6, 9], [0, 14, 0, 6]]);
 });
 
 test("Ambient: up to three active are large whatever the number, more are tiles, the resting names; all resting as on the page", () => {
   const far = { far: true };
   assert.deepEqual([0, 1, 3, 4].map((on) => counts(4, on, far)), [[0, 4, 0, 0], [1, 0, 3, 0], [3, 0, 1, 0], [0, 4, 0, 0]]);
-  assert.deepEqual([[6, 4], [8, 2], [8, 0], [16, 3], [16, 5]].map(([n, on]) => counts(n, on, far)), [[0, 4, 2, 0], [2, 0, 6, 0], [0, 0, 8, 0], [3, 0, 8, 5], [0, 5, 6, 5]]);
+  assert.deepEqual([[6, 4], [8, 2], [8, 0], [16, 3], [16, 5]].map(([n, on]) => counts(n, on, far)), [[0, 4, 2, 0], [2, 0, 6, 0], [0, 8, 0, 0], [3, 0, 8, 5], [0, 5, 6, 5]]);
 });
 
 test("a view with less room says how many can be large and how many names stand beside the number", () => {
@@ -44,6 +44,7 @@ test("a view with less room says how many can be large and how many names stand 
   assert.deepEqual(counts(6, 2, { most: 2 }), [2, 4, 0, 0]);
   assert.deepEqual(counts(8, 1, { fit: () => 3 }), [0, 1, 3, 4]);
   assert.deepEqual(counts(8, 1, { fit: (rest) => rest.length }), [0, 1, 7, 0]);
+  assert.deepEqual(counts(20, 0, { fit: () => 3 }), [0, 12, 3, 5]);
   assert.deepEqual(counts(20, 5, { fit: () => 99 }), [0, 5, 6, 9], "never more than the size a room is made for");
 });
 
@@ -71,13 +72,9 @@ test("for every number of machines and active ones: none lost, none twice, only 
   }
 });
 
-test("tiles lose their picture only when there are more than twelve", () => {
-  assert.deepEqual([4, 12, 13, 14].map((on) => layoutOf(room(20, on)).dense), [false, false, true, true]);
-});
-
 test("the columns follow the room: few and tall upright, no row left nearly empty for nothing", () => {
   assert.deepEqual([[4, 1164, 620], [6, 1164, 620], [12, 1164, 620], [1, 1164, 620], [2, 1164, 620]].map((a) => columnsFor(...a)), [2, 3, 4, 1, 2]);
   assert.deepEqual([[4, 700, 1100], [6, 700, 1100], [12, 700, 1100], [1, 700, 1100]].map((a) => columnsFor(...a)), [2, 2, 3, 1]);
   assert.equal(columnsFor(0, 700, 1100), 1);
-  assert.deepEqual([columnsFor(9, 400, 1350), columnsFor(9, 400, 1350, 200)], [1, 2], "none lower than asked");
+  assert.deepEqual([columnsFor(14, 1052, 550), columnsFor(14, 1052, 550, 215)], [5, 4], "none narrower than its longest word");
 });
