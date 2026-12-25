@@ -295,11 +295,13 @@ export const APPLIANCES = {
 };
 
 export const modeOf = (config) => `input_select.${config.prefix}_mode`;
-// Whether the wall tablet's screen is off: nothing moves then. A `local` screen is opened by phones too, which the home's mode
+// The mode of the tablet's screen as the home has it, on whatever device this runs.
+export const isTabletOff = (ctx) => !!ctx.config.screen?.tablet && ctx.state(modeOf(ctx.config)).value === "off";
+// Whether this is the wall tablet with its screen off: nothing moves then. A `local` screen is opened by phones too, which the home's mode
 // does not move (core/store.js); there the tablet is the one that is signed in as the kiosk user.
 export function isAsleep(ctx) {
-  const { screen, local, kiosk_user: kiosk } = ctx.config;
-  if (!screen?.tablet || ctx.state(modeOf(ctx.config)).value !== "off") return false;
+  const { local, kiosk_user: kiosk } = ctx.config;
+  if (!isTabletOff(ctx)) return false;
   return !local || (!!kiosk && ctx.hass?.user?.name?.toLowerCase() === String(kiosk).toLowerCase());
 }
 // Nothing moves under a sheet either (ramka-app.js, `covered`): its blur would be drawn anew with every frame.

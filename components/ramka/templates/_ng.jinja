@@ -7,6 +7,13 @@
 [%- set ng_screens = [] -%]
 [%- if _ng.get('enabled') -%]
 [%- for s in _ng.screens | default([]) -%]
+[#- A misspelt key would leave its default standing, for appliance_control the open one. The same list: RAMKA_NG_SCREEN_KEYS in
+    tools/catalog_check.py. A key without a value never gets here: tools/domosenso_render.py refuses it. -#]
+[%- set _keys = ['id', 'label', 'placement', 'room', 'tablet', 'stand', 'local', 'appliance_areas', 'appliance_control'] -%]
+[%- set _n = loop.index0 -%]
+[%- for k in s if k not in _keys -%]
+[[ fail('ramka: ng.screens.' ~ _n ~ '.' ~ k ~ ': not a key of a screen (' ~ (_keys | join(', ')) ~ ')') ]]
+[%- endfor -%]
 [#- appliance_areas: ids of Areas ([a-z0-9_]); an id of digits alone is a number in YAML, the page compares texts. -#]
 [%- set _areas = s.get('appliance_areas') -%]
 [%- set _ids = [] -%]

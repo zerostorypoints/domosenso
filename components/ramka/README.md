@@ -1466,6 +1466,7 @@ tap opens the page; Ambient itself has no control.
   It then sends a machine nothing and offers no button and no choice; program, temperature, delay and readings can still be
   read. This locks the screen's own surface. It is no permission of Home Assistant: the same user can press the
   machine's entities elsewhere, and another screen without the key still controls it.
+  A misspelt key of a screen, or this one without a value, stops the render, since the control would stay on.
 
 **Motion** (`input_select.<p>_ng_<s>_appliances_motion`): `full`, `calm` (the drum turns, no water, foam or mist; a
 dishwasher stands still) or `still`. A device that asks for reduced motion gets `still`. A screen that draws fewer
@@ -1473,7 +1474,8 @@ than 20 frames a second for 5 seconds goes from `full` to `calm`, and after 5 mo
 on showing what was chosen; choosing another value, the tablet's screen going off and on, or a reload gives it back. At
 most three machines move, and none while the page is hidden, the tablet's screen is off or a sheet is open.
 On a screen with both `tablet: true` and `local: true` only the user named in `kiosk_user` counts as the tablet; phones there
-go on while it sleeps.
+go on while it sleeps. Without `kiosk_user` nothing tells the tablet from a phone, and its machines move on behind a dark
+panel that still shows the page. Set `kiosk_user` there, or let the panel itself sleep, which hides the page.
 
 **Not tested yet**: the hold in Safari and on an iPad, or with a screen reader; a command to a real machine; the page on
 a real wall tablet, that is its look from a distance and its speed and memory over hours. The tests ran in Chrome

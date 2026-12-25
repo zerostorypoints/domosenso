@@ -114,3 +114,14 @@ test("on a screen that is the tablet's and local, a phone goes on while the tabl
   assert.equal(v.app.shadowRoot.querySelector(".amb").dataset.step, "appliances:no-area", "and takes over");
   window.localStorage.clear();
 });
+
+test("there, with no kiosk user to tell the tablet by, waking still gives back what slow drawing took", () => {
+  const v = open({}, { ...CONFIG, local: true });
+  v.app._go("appliances");
+  slow(v, "still");
+  v.put({ "input_select.r_mode": st("off") });
+  assert.equal(v.motion(), "still", "falling asleep gives nothing back");
+  v.put({ "input_select.r_mode": st("ambient") });
+  assert.deepEqual([v.motion(), asked.size], ["full", 1]);
+  window.localStorage.clear();
+});

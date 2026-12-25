@@ -6,7 +6,7 @@ Newest first. Each entry says what changed and what a home that already runs the
 
 Optional. Install the component `appliances` 0.1.0, map the machines in its inputs and set `appliances: true` here: Ramka NG
 gets the page Appliances and an Ambient screen, with washers, dryers and dishwashers that move as they work. Without
-the input nothing changes; Classic has no such page. Render and deploy both together, restart Home Assistant
+the input nothing changes but the check of the screens' keys (below); Classic has no such page. Render and deploy both together, restart Home Assistant
 and refresh the dashboard.
 
 What to know before you switch it on ([README](README.md#appliances-0550-spec-101)):
@@ -19,6 +19,9 @@ What to know before you switch it on ([README](README.md#appliances-0550-spec-10
   its `buttons`, and change its program, temperature, spin and delay if they name a `select` or `delay`, also without `buttons`.
   For a view that only shows, set `appliance_control: false` on the screen in `ng.screens`: it then sends a machine nothing,
   whatever those inputs name. This locks the screen, not Home Assistant: whoever is signed in there can still use the entities.
+- **A key of `ng.screens` that Ramka does not know now stops the render**, with or without `appliances`; before, it was passed over. The message
+  names the key and the known ones: `id`, `label`, `placement`, `room`, `tablet`, `stand`, `local`, `appliance_areas`,
+  `appliance_control`. Correct or remove it. `appliance_control:` without a value is refused too.
 - Two helpers per screen are new: `input_select.<p>_ng_<s>_appliances_mode` and `input_select.<p>_ng_<s>_appliances_motion`.
 
 Not tested yet: the hold in Safari and on an iPad, commands on a real machine, and the page on a real wall tablet,

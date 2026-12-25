@@ -68,6 +68,8 @@ def test_valid_ng_has_no_errors():
     (screens(wall(appliance_control="false")), "appliance_control"),
     (screens(wall(appliance_control=0)), "appliance_control"),
     (screens(wall(appliance_control=None)), "appliance_control"),
+    (screens(wall(appliances_control=False)), "ng.screens.0.appliances_control: not a key of a screen (id, label, "),
+    (screens(wall(appliances_control=None)), "ng.screens.0.appliances_control: not a key of a screen"),
 ])
 def test_ng_screens_validated(ng, text):
     errors = cc.check_ramka_ng({"ng": ng}, rooms=["living_room"])
@@ -1713,6 +1715,38 @@ def test_a_locked_screen_is_locked_in_every_language_and_in_the_preview(tmp_path
 def test_appliance_control_that_is_no_bool_stops_the_render(tmp_path, value):
     with pytest.raises(Exception, match="appliance_control of the screen wall"):
         render_files(tmp_path, {**demo_inputs(), "ng": screens(wall(tablet=True, appliance_control=value))})
+
+
+def every_key():
+    return {"label": "Hall", "room": "living_room", "tablet": True, "local": True, "stand": "sensor.hall_battery",
+            "appliance_areas": ["kitchen"], "appliance_control": False}
+
+
+def test_every_known_key_of_a_screen_is_taken_by_the_check_and_the_render(tmp_path):
+    ng = screens(wall(**every_key()))
+    assert set(ng["screens"][0]) == set(cc.RAMKA_NG_SCREEN_KEYS)
+    assert cc.check_ramka_ng({"ng": ng}) == []
+    assert "ramka-ng.en.yaml" in render_files(tmp_path, {**demo_inputs(), "ng": ng})
+    # What is optional may also stand there without a value, but for the lock.
+    empty = {k: None for k in every_key() if k != "appliance_control"}
+    assert cc.check_ramka_ng({"ng": screens(wall(**{**empty, "local": False}))}) == []
+    render_files(tmp_path / "empty", {**demo_inputs(), "ng": screens(wall(**empty))})
+
+
+@pytest.mark.parametrize("kw, text", [
+    ({"appliances_control": False}, "ng.screens.1.appliances_control: not a key of a screen (id, label, placement, room, tablet, "
+     "stand, local, appliance_areas, appliance_control)"),
+    ({"Room": "living_room"}, "ng.screens.1.Room: not a key of a screen"),
+    ({True: 1}, "ng.screens.1.True: not a key of a screen"),
+    # Empty: the lock was meant, and the renderer drops a key without a value before a template sees it.
+    ({"appliance_control": None}, "ng.screens[1].appliance_control needs a value or must be omitted"),
+    ({"appliances_control": None}, "ng.screens[1].appliances_control needs a value or must be omitted"),
+])
+def test_a_misspelt_or_empty_key_of_a_screen_stops_the_render(tmp_path, kw, text):
+    ng = screens(wall(), {"id": "ipad", "placement": "hand", **kw})
+    with pytest.raises(Exception, match=re.escape(text)):
+        render_files(tmp_path, {**demo_inputs(), "ng": ng})
+    render_files(tmp_path / "off", {**demo_inputs(), "ng": {**ng, "enabled": False}})  # nothing of it is rendered
 
 
 @pytest.mark.parametrize("off", [None, False])

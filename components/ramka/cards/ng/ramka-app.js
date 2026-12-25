@@ -32,7 +32,7 @@ import "./pages/home.js";
 import "./pages/air.js";
 import "./pages/climate.js";
 import "./pages/energy.js";
-import { isAsleep } from "./pages/appliances.js";
+import { isTabletOff } from "./pages/appliances.js";
 import "./pages/controls.js";
 import "./pages/music.js";
 import { selectPlant } from "./pages/plants.js";
@@ -593,8 +593,8 @@ class RamkaApp extends HTMLElement {
   // page, and when the tablet wakes.
   _watchMotion(ctx) {
     if (!this._config.appliances_page) return;
-    const was = this._motion, is = this._motion = { chosen: ctx.settings.appliances_motion, asleep: isAsleep(ctx) };
-    if (was && (was.chosen !== is.chosen || (was.asleep && !is.asleep))) measureAnew();
+    const was = this._motion, is = this._motion = { chosen: ctx.settings.appliances_motion, off: isTabletOff(ctx) };
+    if (was && (was.chosen !== is.chosen || (was.off && !is.off))) measureAnew();
   }
 
   _startClock() {
