@@ -1633,7 +1633,9 @@
           "changed": "The machine's state has just changed, so nothing was sent.",
           "remote": "Remote control is off at the machine, so nothing was sent.",
           "control": "This function of the machine is not available right now, so nothing was sent.",
-          "draft": "The delay is not set yet. Press Set, or close the delay's row, then start."
+          "draft": "The delay is not set yet. Press Set, or close the delay's row, then start.",
+          "settings": "The settings have just changed, so nothing was sent.",
+          "draft_away": "The delay you chose cannot be set right now, so nothing was sent. To start without it, close this window and open it again."
         },
         "help": {
           "off": "Switch the machine on at its panel.",

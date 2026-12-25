@@ -1633,7 +1633,9 @@
           "changed": "Stan urządzenia właśnie się zmienił, więc nic nie zostało wysłane.",
           "remote": "Zdalne sterowanie jest na urządzeniu wyłączone, więc nic nie zostało wysłane.",
           "control": "Ta funkcja urządzenia jest teraz niedostępna, więc nic nie zostało wysłane.",
-          "draft": "Opóźnienie nie jest jeszcze ustawione. Naciśnij Ustaw albo zamknij ten wiersz, a potem uruchom."
+          "draft": "Opóźnienie nie jest jeszcze ustawione. Naciśnij Ustaw albo zamknij ten wiersz, a potem uruchom.",
+          "settings": "Ustawienia właśnie się zmieniły, więc nic nie zostało wysłane.",
+          "draft_away": "Wybranego opóźnienia nie da się teraz ustawić, więc nic nie zostało wysłane. Aby uruchomić bez niego, zamknij to okno i otwórz je ponownie."
         },
         "help": {
           "off": "Włącz urządzenie na jego panelu.",

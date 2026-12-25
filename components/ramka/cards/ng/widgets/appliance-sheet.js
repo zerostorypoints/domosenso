@@ -3,7 +3,8 @@
 //
 // Start, Pause, Resume and Stop act only when held for a second (hold-button.js); a setting takes two taps, one that
 // opens it and one that chooses. Whether a command may go is judged by Home Assistant's states at that moment, not by
-// what is drawn, and one that may not says why in a sentence (appliance-command.js). A button belongs to one state of
+// what is drawn, and one that may not says why in a sentence (appliance-command.js). Start also means the settings it was
+// pressed with: one that changes under the finger ends the hold. A button belongs to one state of
 // the machine: a reading that arrives leaves it and the finger on it alone, another state takes it away.
 import { registerSheet, sheetOf } from "../shell/sheets.js";
 import { icon } from "../shell/icons.js";
@@ -11,7 +12,7 @@ import { morph } from "./morph.js";
 import { CHEVRON, esc } from "./base.js";
 import { holdButton } from "./hold-button.js";
 import { clock, lines, machines, span } from "./appliance-data.js";
-import { actionsOf, commandOf, readCommand, refusal, send, waiting, watchCommands } from "./appliance-command.js";
+import { actionsOf, commandOf, readCommand, refusal, send, startsWith, waiting, watchCommands } from "./appliance-command.js";
 
 export { actionsOf } from "./appliance-command.js";
 
@@ -112,6 +113,9 @@ function mount(host, ctx, find) {
   const $ = (s) => host.querySelector(s), box = $(".aps"), acts = $(".aps-acts"), rows = $(".aps-rows"), note = $(".aps-note");
   const root = host.getRootNode(), card = host.closest(".card");
   let m = find(ctx), holds = [], shown = null, open = null, said = null, quiet = 0, hush = null;
+  // The delay's row, and the delay chosen in it and not yet taken over by the machine: {value, unit}. It outlives a blink of the
+  // entity and other rows; without it Start would begin at once what somebody meant for later.
+  let delayOpen = false, draft = null, begun = null;
 
   const words = (el, s) => { el.hidden = !s; if (el.textContent !== s) el.textContent = s; };
   const rest = () => { quiet = performance.now() + QUIET_MS; };
@@ -125,11 +129,17 @@ function mount(host, ctx, find) {
   }
   // A command, or why there is none. While one is on its way the note says so already.
   function order(o) {
-    // A delay on screen that was never sent would be missed only once the drum turns.
-    const unset = o.role === "start" && open?.role === "delay" && open.draft !== delayOf(ctx, m)?.value;
-    const why = unset ? "draft" : send(ctx, { entity: m.entity, ...o });
+    const unset = o.role === "start" && draft && (delayOf(ctx, m) ? "draft" : "draft_away");
+    const why = unset || send(ctx, { entity: m.entity, ...o });
     say(why && why !== "busy" ? `refused.${why}` : null);
     draw();
+  }
+  // What a hold on Start no longer means ends it.
+  function drawHold(gone) {
+    const held = holds.find((h) => h.active);
+    if (!held || begun?.seen === undefined || (!gone && refusal(ctx, begun) !== "settings")) return;
+    held.cancel();
+    say("refused.settings");
   }
 
   function drawActs() {
@@ -139,12 +149,14 @@ function mount(host, ctx, find) {
       holds.forEach((h) => h.destroy());
       const state = m.state;
       acts.innerHTML = roles.map((r) => `<button type="button" class="aps-act" data-act="${r}" aria-description="${esc(t("sheet.hold"))}"><span class="disc">${icon(ICON[r])}</span><span>${esc(t(`sheet.act.${r}`))}</span></button>`).join("");
-      holds = [...acts.children].map((el) => holdButton(el, { onHold: () => order({ role: el.dataset.act, state }), onShort: () => { say("hold"); draw(); } }));
+      holds = [...acts.children].map((el) => holdButton(el, {
+        onBegin: () => { begun = { entity: m.entity, role: el.dataset.act, state, ...(el.dataset.act === "start" && { seen: startsWith(ctx.hass, m) }) }; },
+        onHold: () => order(begun), onShort: () => { say("hold"); draw(); } }));
       acts.hidden = !roles.length;
       shown = key;
     }
     let help = "";
-    if (m.contact === false) help = t("sheet.help.offline");
+    if (m.contact === false && m.state !== "done") help = t("sheet.help.offline");
     else if (["off", "done", "error", "offline"].includes(m.state)) help = t(`sheet.help.${m.state}`);
     else if (m.remote === false && Object.values(m.controls).some((id) => /^(button|select|number)\./.test(id))) help = t(`sheet.remote.${m.kind}`);
     words($(".aps-help"), help);
@@ -152,26 +164,29 @@ function mount(host, ctx, find) {
 
   const inWords = (d, value) => (value > 0 ? t("sheet.delayed", { span: span(ctx, value * d.unit * 1000), time: clock(ctx, new Date(Date.now() + value * d.unit * 1000), new Date()) }) : t("sheet.no_delay"));
 
-  function rowHtml(role, label, value, list) {
+  function rowHtml(role, label, value, list, wide = open?.role === role) {
     if (list === undefined) return `<div class="aps-row"><div class="rw"><span class="k">${esc(label)}</span><span class="v">${esc(value)}</span></div></div>`;
-    const wide = open?.role === role;
     return `<div class="aps-row"><button type="button" class="rw" data-role="${role}" aria-expanded="${wide}"><span class="k">${esc(label)}</span><span class="v">${esc(value)}</span>${CHEVRON}</button>${wide ? list() : ""}</div>`;
   }
+  const optionsOf = (role) => JSON.stringify([m.controls[role], ctx.hass.states[m.controls[role]]?.attributes?.options]);
   function drawRows() {
     const may = editable(), out = [], delay = m.state === "ready" ? delayOf(ctx, m) : null;
     // A list that is no longer what was opened closes: a tap must not meet another option than it aimed at.
-    const kind = (role) => (role === "delay" ? delay && JSON.stringify([delay.min, delay.max, delay.step, delay.unit]) : JSON.stringify(ctx.state(m.controls[role]).attrs.options));
-    if (open && (!may || !m.controls[open.role] || kind(open.role) !== open.kind)) { open = null; rest(); }
+    if (open && (!may || optionsOf(open.role) !== open.options)) { open = null; rest(); }
+    if (draft && delay && Math.abs(delay.value - draft.value) < 1e-6) { draft = null; delayOpen = false; rest(); }
+    const unfit = draft && delay && (draft.unit !== delay.unit || draft.value < delay.min || draft.value > delay.max);
+    if (unfit || (draft && ["delayed", "running", "paused"].includes(m.state))) { draft = null; delayOpen = false; rest(); }
+    drawHold(unfit);
     for (const role of CHOICES) {
-      const id = m.controls[role];
-      if (!id || !ctx.state(id).available) continue;
-      const options = ctx.state(id).attrs.options, now = ctx.state(id).value;
-      out.push(rowHtml(role, t(`sheet.${role}`), word(id), may && id.startsWith("select.") && Array.isArray(options)
-        ? () => `<div class="aps-list" role="group" aria-label="${esc(t(`sheet.${role}`))}">${options.map((o) => `<button type="button" data-option="${esc(o)}" aria-pressed="${o === now}">${esc(word(id, o))}</button>`).join("")}</div>` : undefined));
+      const id = m.controls[role], s = ctx.hass.states[id], pick = may && id?.startsWith("select.") && Array.isArray(s?.attributes?.options);
+      // A choice nobody has made yet is worth a row only where it can be made.
+      if (!s || s.state === "unavailable" || (s.state === "unknown" && !pick)) continue;
+      out.push(rowHtml(role, t(`sheet.${role}`), s.state === "unknown" ? "" : word(id), pick
+        ? () => `<div class="aps-list" role="group" aria-label="${esc(t(`sheet.${role}`))}">${s.attributes.options.map((o) => `<button type="button" data-option="${esc(o)}" aria-pressed="${o === s.state}">${esc(word(id, o))}</button>`).join("")}</div>` : undefined));
     }
     if (delay) out.push(rowHtml("delay", t("sheet.delay"), inWords(delay, delay.value), may
       ? () => `<div class="aps-list aps-delay" role="group" aria-label="${esc(t("sheet.delay"))}"><button type="button" data-step="-1" aria-label="${esc(t("sheet.earlier"))}">${icon("minus")}</button>`
-        + `<span class="now" aria-live="polite">${esc(inWords(delay, open.draft))}</span><button type="button" data-step="1" aria-label="${esc(t("sheet.later"))}">${icon("plus")}</button><button type="button" data-set>${esc(t("sheet.set"))}</button></div>` : undefined));
+        + `<span class="now" aria-live="polite">${esc(inWords(delay, draft?.value ?? delay.value))}</span><button type="button" data-step="1" aria-label="${esc(t("sheet.later"))}">${icon("plus")}</button><button type="button" data-set>${esc(t("sheet.set"))}</button></div>` : undefined, delayOpen));
     for (const role of READINGS) {
       const id = m.readings[role];
       if (id && ctx.state(id).available) out.push(rowHtml(role, t(`sheet.reading.${role}`), word(id)));
@@ -179,7 +194,6 @@ function mount(host, ctx, find) {
     morph(rows, out.join(""));
     rows.hidden = !out.length;
     box.toggleAttribute("data-single", !out.length);
-    if (open) open.kind = kind(open.role);
   }
 
   function draw() {
@@ -204,27 +218,31 @@ function mount(host, ctx, find) {
   }
 
   function toggle(role) {
-    open = open?.role === role ? null : { role, kind: null };
-    if (open && role === "delay") open.draft = delayOf(ctx, m).value;
-    if (open) open.kind = role === "delay" ? (({ min, max, step, unit }) => JSON.stringify([min, max, step, unit]))(delayOf(ctx, m)) : JSON.stringify(ctx.state(m.controls[role]).attrs.options);
+    if (role === "delay") { delayOpen = !delayOpen; draft = null; }
+    else open = open?.role === role ? null : { role, options: optionsOf(role) };
     rest();
     draw();
   }
-  function choose(o) {
+  function choose(option) {
     const { role } = open;
     open = null;
     rest();
-    if (o) order({ role, state: "ready", setting: true, ...o }); else draw();
+    if (option !== ctx.hass.states[m.controls[role]]?.state) order({ role, state: "ready", setting: true, option }); else draw();
     rows.querySelector(`[data-role="${role}"]`)?.focus({ preventScroll: true });
+  }
+  function step(dir) {
+    const d = delayOf(ctx, m), value = stepped(d, draft?.value ?? d.value, dir);
+    draft = Math.abs(value - d.value) < 1e-6 ? null : { value, unit: d.unit };
+    draw();
   }
   rows.addEventListener("click", (e) => {
     const b = e.target.closest?.("button");
     if (!b || performance.now() < quiet || waiting(ctx, m.entity)) return;
     if (b.dataset.role) toggle(b.dataset.role);
-    else if (!open) return;
-    else if (b.dataset.step) { open.draft = stepped(delayOf(ctx, m), open.draft, Number(b.dataset.step)); draw(); }
-    else if (b.hasAttribute("data-set")) choose(open.draft === delayOf(ctx, m).value ? null : { value: open.draft });
-    else if (b.dataset.option !== undefined) choose(b.dataset.option === ctx.state(m.controls[open.role]).value ? null : { option: b.dataset.option });
+    else if (b.dataset.option !== undefined) { if (open) choose(b.dataset.option); }
+    else if (b.dataset.step) step(Number(b.dataset.step));
+    // The draft stays until the entity has it: a refused or lost one is still what the person wants.
+    else if (b.hasAttribute("data-set")) { if (draft) order({ role: "delay", state: "ready", setting: true, value: draft.value }); else toggle("delay"); }
   });
 
   // The dialog has the keyboard to itself while it is open.

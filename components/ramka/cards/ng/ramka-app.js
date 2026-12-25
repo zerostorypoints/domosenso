@@ -16,6 +16,7 @@ import { tokenCss, fontFace, resolveLook } from "./design/tokens.js";
 import { dashboardNow, readDeviceScreen, readStart, writeDeviceScreen, writeStart, SCREEN_ID } from "./core/device-screen.js";
 import { WIDGETS } from "./widgets/index.js";
 import { esc } from "./widgets/base.js";
+import { checkCommands } from "./widgets/appliance-command.js";
 import { pageOf, hasPage, watched } from "./shell/pages.js";
 import { railHtml, RAIL_CSS } from "./shell/rail.js";
 import { headerHtml, timeText, HEADER_CSS } from "./shell/header.js";
@@ -165,6 +166,7 @@ class RamkaApp extends HTMLElement {
       if (["air","ambient","home"].includes(this._shown.page)) this._shown.page = null;
     }
     this._hass = hass;
+    checkCommands(hass);
     if (this._maybeLeave(hass)) return;
     this._maybeOpenDeviceScreen();
     this._maybeLoadNotices(hass);

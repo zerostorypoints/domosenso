@@ -14,7 +14,8 @@ beforeEach(() => {
   globalThis.cancelAnimationFrame = (id) => { frames[id - 1] = null; };
 });
 afterEach(() => { performance.now = saved.now; globalThis.requestAnimationFrame = saved.raf; globalThis.cancelAnimationFrame = saved.caf; document.body.replaceChildren(); mock.timers.reset(); });
-const tick = (ms) => mock.timers.tick(ms);
+// In small steps: one long one runs its timers with the clock already at its end, which is a page that stood still.
+const tick = (ms) => { for (; ms > 0; ms -= 10) mock.timers.tick(Math.min(10, ms)); };
 const frame = () => { const run = frames; frames = []; run.forEach((f) => f?.()); };
 
 function button() {
@@ -23,7 +24,7 @@ function button() {
   const hold = holdButton(el, { onHold: () => seen.push("hold"), onShort: () => seen.push("short") });
   return { el, seen, hold, ring: () => el.style.getPropertyValue("--hold") };
 }
-const at = (type, o = {}, to) => { const e = new window.PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 1, isPrimary: true, button: 0, clientX: 50, clientY: 50, ...o }); (to ?? document.body).dispatchEvent(e); return e; };
+const at = (type, { stamp, ...o } = {}, to) => { const e = new window.PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 1, isPrimary: true, button: 0, clientX: 50, clientY: 50, ...o }); if (stamp !== undefined) Object.defineProperty(e, "timeStamp", { value: stamp }); (to ?? document.body).dispatchEvent(e); return e; };
 const key = (el, type, k, o = {}) => { const e = new window.KeyboardEvent(type, { bubbles: true, cancelable: true, key: k, ...o }); el.dispatchEvent(e); return e; };
 
 test("990 ms sends nothing and says so", () => {
@@ -38,10 +39,12 @@ test("a second sends once, also while the finger stays", () => {
   at("pointerdown", {}, el); tick(999);
   assert.deepEqual(seen, []);
   tick(1);
+  assert.deepEqual(seen, [], "a lift that waits goes first");
+  tick(50);
   assert.deepEqual(seen, ["hold"]);
   tick(10000); at("pointerup", {}, el); el.click(); tick(5000);
   assert.deepEqual(seen, ["hold"]);
-  tick(1000); at("pointerdown", {}, el); tick(1000);
+  tick(1000); at("pointerdown", {}, el); tick(1050);
   assert.deepEqual(seen, ["hold", "hold"], "the next hold is a new one");
 });
 
@@ -77,7 +80,7 @@ for (const [name, end] of [
 
 test("a finger that trembles by less than 10 px holds on", () => {
   const { el, seen } = button();
-  at("pointerdown", {}, el); tick(500); at("pointermove", { clientX: 56, clientY: 57 }, el); at("pointermove", { pointerId: 9, clientX: 500 }, el); tick(500);
+  at("pointerdown", {}, el); tick(500); at("pointermove", { clientX: 56, clientY: 57 }, el); at("pointermove", { pointerId: 9, clientX: 500 }, el); tick(550);
   assert.deepEqual(seen, ["hold"]);
 });
 
@@ -123,16 +126,68 @@ test("no context menu", () => {
   assert.equal(at("contextmenu", {}, el).defaultPrevented, true);
 });
 
-test("a page that stood still gives the finger's lift its turn before anything is sent", () => {
-  const { el, seen } = button();
+for (const late of [0, 10, 50, 100, 900]) test(`a lift at 300 ms that waits behind a timer ${late} ms late is a short press`, () => {
+  const { el, seen } = button(), t0 = Date.now();
   let extra = 0;
   performance.now = () => Date.now() + extra;
-  at("pointerdown", {}, el); extra = 900; tick(1000);
-  assert.deepEqual(seen, [], "the timer came 900 ms late: the lift may wait behind it");
-  at("pointerup", {}, el); tick(5000);
-  assert.deepEqual(seen, [], "held or not, nobody knows");
-  at("pointerdown", {}, el); extra += 900; tick(1000); tick(60);
-  assert.deepEqual(seen, ["hold"], "still held after the wait");
+  at("pointerdown", { stamp: t0 }, el); extra = late; tick(1000);
+  assert.deepEqual(seen, [], "nothing goes out straight from the timer");
+  at("pointerup", { stamp: t0 + 300 }, el); tick(5000);
+  assert.deepEqual(seen, ["short"]);
+  // Still held after all that: it is a hold.
+  extra = 0; at("pointerdown", {}, el); extra = late; tick(1000); tick(50);
+  assert.deepEqual(seen, ["short", "hold"]);
+});
+
+test("a page that stands still again while it waits for the lift waits once more", () => {
+  const { el, seen } = button(), t0 = Date.now();
+  let extra = 0;
+  performance.now = () => Date.now() + extra;
+  at("pointerdown", { stamp: t0 }, el); tick(1000); extra = 400; tick(50);
+  assert.deepEqual(seen, []);
+  at("pointerup", { stamp: t0 + 700 }, el); tick(5000);
+  assert.deepEqual(seen, ["short"]);
+});
+
+test("a lift just after the second is a hold, by its own time and the page's", () => {
+  const { el, seen } = button(), t0 = Date.now();
+  at("pointerdown", { stamp: t0 }, el); tick(1010); at("pointerup", { stamp: t0 + 1005 }, el); tick(5000);
+  assert.deepEqual(seen, ["hold"]);
+  // Press and lift both waited: nobody saw a ring.
+  at("pointerdown", { stamp: 0 }, el); at("pointerup", { stamp: 1500 }, el); tick(5000);
+  assert.deepEqual(seen, ["hold", "short"]);
+  at("pointerdown", { stamp: 0 }, el); tick(1010); el.setAttribute("aria-disabled", "true"); at("pointerup", { stamp: 1010 }, el); tick(5000);
+  assert.deepEqual(seen, ["hold", "short"], "switched off meanwhile");
+});
+
+test("a hold the page hears of long after the lift sends nothing any more", () => {
+  const { el, seen } = button(), t0 = Date.now();
+  let extra = 0;
+  performance.now = () => Date.now() + extra;
+  at("pointerdown", { stamp: t0 }, el); extra = 6000; at("pointerup", { stamp: t0 + 1100 }, el); tick(5000);
+  assert.deepEqual(seen, ["short"]);
+});
+
+test("a finger and a key together are no hold, whichever came first", () => {
+  const { el, seen } = button(), other = document.createElement("button");
+  document.body.append(other);
+  for (const k of ["Enter", " "]) for (const on of [other, el]) {
+    at("pointerdown", {}, el); tick(600); key(on, "keydown", k); tick(3000); key(on, "keyup", k); at("pointerup", {}, el);
+  }
+  key(el, "keydown", "Enter"); tick(600); at("pointerdown", {}, other); tick(3000); key(el, "keyup", "Enter");
+  key(el, "keydown", "Enter"); tick(600); at("pointerdown", {}, el); tick(3000); key(el, "keyup", "Enter"); at("pointerup", {}, el);
+  key(el, "keydown", "Enter"); tick(600); key(el, "keydown", " "); tick(3000); key(el, "keyup", " "); key(el, "keyup", "Enter");
+  assert.deepEqual(seen, []);
+  at("pointerdown", {}, el); tick(600); key(other, "keydown", "a"); tick(450);
+  assert.deepEqual(seen, ["hold"], "any other key is no press");
+});
+
+test("cancel ends a hold from outside; onBegin tells of each", () => {
+  const el = document.createElement("button"), seen = [];
+  document.body.append(el);
+  const h = holdButton(el, { onBegin: () => seen.push("begin"), onHold: () => seen.push("hold"), onShort: () => seen.push("short") });
+  at("pointerdown", {}, el); tick(500); h.cancel(); tick(3000); at("pointerup", {}, el);
+  assert.deepEqual(seen, ["begin"]);
 });
 
 test("destroy leaves no listener", () => {

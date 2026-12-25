@@ -1633,7 +1633,9 @@
           "changed": "Der Zustand des Geräts hat sich gerade geändert, darum wurde nichts gesendet.",
           "remote": "Die Fernsteuerung ist am Gerät ausgeschaltet, darum wurde nichts gesendet.",
           "control": "Diese Funktion des Geräts ist gerade nicht verfügbar, darum wurde nichts gesendet.",
-          "draft": "Die Verzögerung ist noch nicht übernommen. Tippe auf Übernehmen oder schliesse die Zeile, dann starte."
+          "draft": "Die Verzögerung ist noch nicht übernommen. Tippe auf Übernehmen oder schliesse die Zeile, dann starte.",
+          "settings": "Die Einstellungen haben sich gerade geändert, darum wurde nichts gesendet.",
+          "draft_away": "Die gewählte Verzögerung lässt sich gerade nicht einstellen, darum wurde nichts gesendet. Um ohne sie zu starten, schliesse dieses Fenster und öffne es neu."
         },
         "help": {
           "off": "Schalte das Gerät an seinem Bedienfeld ein.",

@@ -34,7 +34,8 @@ beforeEach(() => {
   forgetCommands();
 });
 afterEach(() => { apps.forEach((a) => a.remove()); apps = []; forgetCommands(); performance.now = saved.now; globalThis.ResizeObserver = saved.ro; globalThis.requestAnimationFrame = saved.raf; globalThis.cancelAnimationFrame = saved.caf; mock.timers.reset(); });
-const tick = (ms) => mock.timers.tick(ms);
+// In small steps where a finger may be down: a long one looks like a page that stood still.
+const tick = (ms) => { if (ms > 5000) mock.timers.tick(ms); else for (; ms > 0; ms -= 50) mock.timers.tick(Math.min(50, ms)); };
 const settle = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
 
 function open(over = washer(), { lang = "pl", answer = () => Promise.resolve(), sheet = "washer", hass: more = {}, page = "appliances" } = {}) {
@@ -190,6 +191,36 @@ test("a command confirmed while the sheet was closed is over", async () => {
   assert.deepEqual([v.note(), v.off(), v.roles()], ["", false, ["pause"]]);
 });
 
+test("an answer that came and went while the sheet was closed counts", async () => {
+  for (const wait of [1000, 31000]) {
+    forgetCommands();
+    const v = open();
+    hold(v.act("start")); await settle(); v.close(); tick(wait);
+    v.put(washer("running")); v.put(washer("ready")); v.openSheet();
+    assert.deepEqual([v.note(), v.off(), v.roles()], ["", false, ["start"]], `${wait} ms`);
+  }
+  // On another page too.
+  forgetCommands();
+  const v = open();
+  hold(v.act("start")); await settle(); v.put({ "input_text.r_page": st("home") });
+  v.put(washer("running")); v.put(washer("ready")); v.put({ "input_text.r_page": st("appliances") }); v.openSheet();
+  assert.deepEqual([v.note(), v.off()], ["", false]);
+});
+
+test("not confirmed is forgotten once the machine does something else, or after ten minutes", async () => {
+  const lost = async () => { forgetCommands(); const v = open(); hold(v.act("start")); await settle(); v.close(); tick(31000); return v; };
+  const v = await lost();
+  v.put(washer("off")); v.put(washer("ready")); v.openSheet();
+  assert.equal(v.note(), "", "no answer to Start, yet news since");
+  const w = await lost();
+  w.put(washer("offline")); w.put(washer("ready")); w.openSheet();
+  assert.match(w.note(), /nie potwierdziło/, "a lost contact is no news");
+  tick(8 * 60000);
+  assert.match(w.note(), /nie potwierdziło/);
+  tick(2 * 60000);
+  assert.equal(w.note(), "");
+});
+
 test("a second machine has its own command", async () => {
   const v = open({ ...washer(), ...washer("ready", { order: 1 }, "washer_2") });
   hold(v.act("start")); await settle(); v.close();
@@ -255,6 +286,28 @@ test("judged by Home Assistant at the second, not by what is drawn", async () =>
 test("a machine that loses its contact has a sentence in place of its buttons", () => {
   const v = open(washer("running", { contact: false }));
   assert.deepEqual([v.roles(), v.help()], [[], "Sprawdź, czy urządzenie ma prąd i połączenie z siecią."]);
+  v.put(washer("done", { contact: false }));
+  assert.equal(v.help(), "Otwórz drzwi i wyjmij zawartość.", "the load waits either way");
+});
+
+const CHANGED = "Ustawienia właśnie się zmieniły, więc nic nie zostało wysłane.";
+test("a setting that changes during the hold on Start sends nothing, also when it changes back or is not drawn yet", async () => {
+  const other = { "select.w_program": "eco", "select.w_temperature": "30", "sensor.w_spin": "800", "number.w_delay": "2" };
+  for (const [id, value] of Object.entries(other)) for (const how of ["drawn", "back", "fresh"]) {
+    const v = open(), el = v.act("start"), next = { [id]: st(value, PARTS[id].attributes) };
+    down(el); tick(700);
+    if (how === "fresh") v.app._hass = { ...v.app._hass, states: { ...v.app._hass.states, ...next } }; else v.put(next);
+    if (how === "back") v.put({ [id]: PARTS[id] });
+    tick(400); lift(el); await settle(); tick(500);
+    assert.deepEqual([v.calls, v.note(), v.act("start") === el], [[], CHANGED, true], `${id} ${how}`);
+    if (how !== "fresh") { hold(v.act("start")); await settle(); assert.deepEqual(v.calls, [press("button.w_start")], "a new hold means what is there now"); forgetCommands(); }
+  }
+});
+
+test("a setting that changes does not disturb Pause", async () => {
+  const v = open(washer("running"));
+  down(v.act("pause")); tick(500); v.put({ "sensor.w_spin": st("800") }); tick(600); await settle();
+  assert.deepEqual(v.calls, [press("button.w_pause")]);
 });
 
 test("closing the sheet or leaving the page during the hold sends nothing", () => {
@@ -331,6 +384,63 @@ test("a delay chosen but not set does not start the machine at once", async () =
   assert.deepEqual([v.calls, v.note()], [[], "Opóźnienie nie jest jeszcze ustawione. Naciśnij Ustaw albo zamknij ten wiersz, a potem uruchom."]);
   v.tap('[data-role="delay"]'); hold(v.act("start")); await settle();
   assert.deepEqual(v.calls, [press("button.w_start")]);
+});
+
+const DRAFT = "Opóźnienie nie jest jeszcze ustawione. Naciśnij Ustaw albo zamknij ten wiersz, a potem uruchom.";
+test("a chosen delay stays until it is set or its own row is closed", async () => {
+  const v = open(), now = () => plain(v.$(".aps-delay .now")?.textContent), away = { "number.w_delay": st("unavailable") }, back = { "number.w_delay": PARTS["number.w_delay"] };
+  v.tap('[data-role="delay"]'); tick(500); for (let i = 0; i < 4; i++) v.tap('[data-step="1"]');
+  // Another row does not close it.
+  v.tap('[data-role="program"]'); tick(500);
+  assert.deepEqual([now(), v.$$("[data-option]").length], ["Start za 2 h (16:30)", 3]);
+  hold(v.act("start"));
+  assert.deepEqual([v.calls, v.note()], [[], DRAFT]);
+  // The entity blinks.
+  down(v.act("start")); tick(500); v.put(away); tick(1000); lift(v.act("start"));
+  assert.deepEqual([v.calls, v.note(), now()], [[], CHANGED, ""]);
+  hold(v.act("start"));
+  assert.deepEqual([v.calls, v.note()], [[], "Wybranego opóźnienia nie da się teraz ustawić, więc nic nie zostało wysłane. Aby uruchomić bez niego, zamknij to okno i otwórz je ponownie."]);
+  v.put(back); tick(500);
+  assert.equal(now(), "Start za 2 h (16:30)");
+  // So does the machine.
+  v.put(washer("ready", { contact: false })); v.put(washer("offline")); v.put(washer()); tick(500);
+  assert.equal(now(), "Start za 2 h (16:30)");
+  // Closed on purpose.
+  v.tap('[data-role="delay"]'); hold(v.act("start")); await settle();
+  assert.deepEqual(v.calls, [press("button.w_start")]);
+});
+
+test("a delay that was sent but not taken over still keeps Start from beginning at once", async () => {
+  const v = open(washer(), { answer: (d) => (d === "number" ? Promise.reject(new Error("no")) : Promise.resolve()) });
+  v.tap('[data-role="delay"]'); tick(500); v.tap('[data-step="1"]'); v.tap("[data-set]"); await settle();
+  assert.match(v.note(), /błąd: no/);
+  hold(v.act("start")); await settle();
+  assert.deepEqual([v.calls.length, v.note()], [1, DRAFT]);
+  v.put({ "number.w_delay": st("0.5", PARTS["number.w_delay"].attributes) });
+  assert.equal(v.$(".aps-delay"), null, "there it is");
+  hold(v.act("start")); await settle();
+  assert.equal(v.calls.length, 2);
+});
+
+test("a chosen delay the entity no longer allows is gone, and the hold with it", () => {
+  for (const attributes of [{ min: 0, max: 1, step: 0.5, unit_of_measurement: "h" }, { min: 0, max: 90, step: 30, unit_of_measurement: "min" }]) {
+    const v = open();
+    v.tap('[data-role="delay"]'); tick(500); for (let i = 0; i < 4; i++) v.tap('[data-step="1"]');
+    down(v.act("start")); tick(500); v.put({ "number.w_delay": st("0", attributes) }); tick(1000); lift(v.act("start"));
+    assert.deepEqual([v.calls, v.note(), v.$(".aps-delay")], [[], CHANGED, null]);
+  }
+});
+
+test("a select without a value yet is shown empty and can be set", async () => {
+  const v = open({ ...washer(), "select.w_program": st("unknown", PARTS["select.w_program"].attributes), "select.w_temperature": st("unknown") });
+  assert.deepEqual(v.rows()[0], ["Program", ""]);
+  assert.equal(v.$('[data-role="temperature"]'), null, "without options there is nothing to choose");
+  v.tap('[data-role="program"]'); tick(500);
+  assert.deepEqual(v.$$("[data-option]").map((o) => o.getAttribute("aria-pressed")), ["false", "false", "false"]);
+  v.tap('[data-option="eco"]'); await settle();
+  assert.deepEqual(v.calls, [["select.select_option", { entity_id: "select.w_program", option: "eco" }]]);
+  v.put(washer("running"));
+  assert.notEqual(v.rows()[0][0], "Program", "nothing to say while it cannot be set");
 });
 
 test("the delay is sent in the entity's own unit and within its limits", async () => {
