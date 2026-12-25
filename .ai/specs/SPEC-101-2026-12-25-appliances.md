@@ -161,7 +161,8 @@ Also `automation.appliances_refresh` (additive-only). Consumes no other componen
    open when the machine says ended, the laundry is taken care of and the state is `ready` at once. A door that was
    never seen closed proves nothing, and `done` ends after 2 hours, as without a door entity. Unavailable is
    neither closed nor open. A machine known by its power has no word for ended:
-   the end of its run is the end. Running that goes on after done is the tail of the same load and changes nothing,
+   the end of its run is the end, and a door opened in the quiet spell that proves to be the end (seen closed before)
+   means emptied: the state is `ready` once the end is certain. If the power comes back, that is forgotten. Running that goes on after done is the tail of the same load and changes nothing,
    unless a working phase (not `anticrease`) newly arrives: that is a new run.
 3. **Ended by hand.** From a run, a pause or a fault straight to ready or off, with no ended in between: not done.
 4. **Phase** counts only when its entity changed after the run began; what it held before is left over from the
@@ -180,6 +181,8 @@ Also `automation.appliances_refresh` (additive-only). Consumes no other componen
    keeps its run instead, and `end_after` counts anew from the return, also after a start of Home Assistant: a quiet
    spell and an end look the same. Without a run `start_after` begins anew. A loss of up to 2 minutes changes nothing in
    the counting, but only a reading begins or ends a run.
+   A start of Home Assistant is a loss of contact too, however short. The sensor sees it by itself, by the moment it was
+   last written against the moment it remembers: an entity may report before Home Assistant says that it has started.
 7. An unknown state word keeps the last state and gives one log line with the word. If it is the first word ever, the
    state is `offline` with `contact` true.
 

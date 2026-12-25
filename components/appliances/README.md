@@ -53,5 +53,6 @@ the start, the end, the door and more as attributes (`component.yaml`).
 - With `power` the sensor says only `ready`, `running`, `done` or `offline`. It runs once the power was above the limit for
   `start_after`, and is done once it was below for `end_after`; the start and the end are the moments the power
   crossed the limit. After a loss of over 2 minutes or a restart the run goes on and `end_after` counts anew.
+  With a `door`, one opened after the last heating means emptied: the sensor goes from `running` to `ready`.
 - The start and `done` survive a restart of Home Assistant. A machine that is away for over 2 minutes is `offline`.
 - Reloading the template entities during a run can lose what the sensor remembers: the start, and that a run was seen.

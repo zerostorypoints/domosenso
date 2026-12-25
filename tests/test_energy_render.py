@@ -49,7 +49,7 @@ def _local(value):
 
 
 def evaluate(template, states, this=None, now=NOW, **extra):
-    """states: {entity_id: (state, {attributes})}. The rendered text, as Home Assistant's templates give it."""
+    """states: {entity_id: (state, {attributes}[, last_updated])}. The rendered text, as Home Assistant's templates give it."""
     env = jinja2.Environment(extensions=["jinja2.ext.loopcontrols", "jinja2.ext.do"], undefined=jinja2.StrictUndefined)
     missing = object()
 
@@ -72,8 +72,17 @@ def evaluate(template, states, this=None, now=NOW, **extra):
                        timestamp_custom=lambda v, f, local=True: datetime.fromtimestamp(v, ZONE).strftime(f))
     env.tests["number"] = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
     env.tests["datetime"] = lambda v: isinstance(v, datetime)
+
+    class States:
+        """`states('a.b')` and `states.a.b.last_updated`."""
+        def __call__(self, entity):
+            return states.get(entity, ("unknown", {}))[0]
+
+        def __getattr__(self, domain):
+            return {e.split(".")[1]: {"last_updated": s[2]} for e, s in states.items() if e.split(".")[0] == domain and len(s) > 2}
+
     glob = {
-        "states": lambda e: states.get(e, ("unknown", {}))[0],
+        "states": States(),
         "state_attr": lambda e, a: states.get(e, ("unknown", {}))[1].get(a),
         "is_state": lambda e, s: states.get(e, ("unknown", {}))[0] == s,
         "has_value": lambda e: states.get(e, ("unknown", {}))[0] not in ("unknown", "unavailable"),

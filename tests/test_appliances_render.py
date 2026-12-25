@@ -176,8 +176,9 @@ def block_of(pkg, sensor_id="sensor.appliances_washer"):
 def play(tmp_path, appliance, events, start=None, until=0, log=None, unit="W"):
     """events: [(seconds or time, role, word)]. The sensor after each event and each full minute, its own
     last state fed back as Home Assistant does: [(time, state, attributes)] at every change.
-    start: what it held before (time, state, attributes), as after a restart; the role "boot" is Home
-    Assistant's start, before which nothing is calculated. until: seconds after the last event that go on with nothing but minutes. log: a list
+    start: what it held before (time, state, attributes), as after a restart, written again at the first event; the
+    role "boot" is Home Assistant's start, before which nothing is calculated. Without it the sensor hears its
+    entities before that trigger comes, as it can in Home Assistant. until: seconds after the last event that go on with nothing but minutes. log: a list
     that gets (time, message) of every line the block writes into Home Assistant's log. unit: that of the role "power"."""
     block, sensor = block_of(render(tmp_path, [appliance]), f"sensor.appliances_{appliance['id']}")
     entity = sensor["default_entity_id"]
@@ -192,7 +193,7 @@ def play(tmp_path, appliance, events, start=None, until=0, log=None, unit="W"):
     booting = any(role == "boot" for _, role, _ in timed)
     if start:
         # Home Assistant keeps a state over a restart as JSON.
-        world[entity] = (start[1], json.loads(json.dumps(start[2])))
+        world[entity] = (start[1], json.loads(json.dumps(start[2])), timed[0][0])
     for now, role, word in sorted(timed, key=lambda e: e[0]):
         platform = {None: "time_pattern", "boot": "homeassistant"}.get(role, "state")
         if role in ROLES:
@@ -217,8 +218,8 @@ def play(tmp_path, appliance, events, start=None, until=0, log=None, unit="W"):
         held = value
         result = (evaluate(sensor["state"], world, now=now, **{name: value}),
                   {k: native(evaluate(v, world, now=now, **{name: value})) for k, v in sensor["attributes"].items()})
-        if world.get(entity) != result:
-            world[entity] = result
+        if world.get(entity, ())[:2] != result:
+            world[entity] = (*result, now)
             seen.append((now, *result))
     return seen
 
@@ -604,7 +605,8 @@ def test_done_ends(tmp_path):
         late = 600 + hours * 3600
         world = [(late - 150, "state", "idle"), (late - 150, "door", "off"), (late - 150, "boot", None)]
         seen = play(tmp_path, appliance, world, start=done, until=300)
-        assert [(t, s) for t, s, _ in seen] == [(at(late), "ready")]  # nothing changes before
+        # At the start only the memory changes, by the moment of it; then nothing before the time is up.
+        assert [(t, s) for t, s, _ in seen] == [(at(late - 150), "done"), (at(late), "ready")]
         assert seen[-1][2]["finished"] == iso(600) and seen[-1][2]["since"] is None
 
 
@@ -744,11 +746,11 @@ def test_memory(tmp_path):
     seen = play(tmp_path, FULL, [(0, "phase", "spin"), (0, "state", "idle"), (0, "boot", None), (60, "state", "running"),
                                  (100, "phase", "anticrease"), (200, "state", "unavailable"), (210, "door", "off"), (230, "door", "on")])
     memory = [a["memory"] for _, _, a in seen]
-    assert memory[0] == {"stage": "none", "open": False, "stale": "spin", "heard": "spin", "shut": False, "lost": None, "phase_lost": None, "back": False, "last": "ready", "words": []}
-    assert after(seen, 60)[1]["memory"] == {**memory[0], "stage": "run", "open": True, "last": "running"}
-    assert after(seen, 100)[1]["memory"] == {**memory[0], "stage": "done", "open": True, "stale": None, "heard": "anticrease", "last": "done"}
+    assert memory[0] == {"stage": "none", "open": False, "stale": "spin", "heard": "spin", "shut": False, "lost": None, "phase_lost": None, "back": False, "last": "ready", "words": [], "at": iso(0)}
+    assert after(seen, 60)[1]["memory"] == {**memory[0], "stage": "run", "open": True, "last": "running", "at": iso(60)}
+    assert after(seen, 100)[1]["memory"] == {**memory[0], "stage": "done", "open": True, "stale": None, "heard": "anticrease", "last": "done", "at": iso(100)}
     assert after(seen, 210)[1]["memory"]["shut"] is True
-    assert memory[-1] == {**memory[0], "stage": "handled", "open": True, "stale": None, "heard": "anticrease", "shut": True, "lost": iso(200), "phase_lost": iso(200), "back": True, "last": "ready"}
+    assert memory[-1] == {**memory[0], "stage": "handled", "open": True, "stale": None, "heard": "anticrease", "shut": True, "lost": iso(200), "phase_lost": iso(200), "back": True, "last": "ready", "at": iso(230)}
 
 
 # --- a machine known by its power -------------------------------------------------------------------
@@ -843,6 +845,42 @@ def test_restart_in_a_quiet_spell(tmp_path, plug):
     assert seen[-1][2]["finished"] == m(back) and at((back + 15) * 60) <= when(seen, "done") < at((back + 16) * 60)
 
 
+def test_a_reading_before_the_start_trigger_ends_no_run(tmp_path):
+    """Down from minute 21 to 40, in a quiet spell: the first reading comes before Home Assistant says it started."""
+    before = play(tmp_path, DISHWASHER, watts(*CURVE[:3]))[-1]
+    for plug in ([(40, 4)], [(40, "unavailable"), (40.1, 4)]):
+        seen = play(tmp_path, DISHWASHER, watts(*plug), start=before, until=16 * 60)
+        back = plug[-1][0]
+        assert states_of(seen) == ["running", "done"]
+        assert after(seen, back * 60)[1]["memory"]["quiet_since"] == m(back) and seen[-1][2]["finished"] == m(back)
+    seen = play(tmp_path, DISHWASHER, watts((40, 2100)), start=before, until=180)
+    assert states_of(seen) == ["running"] and seen[-1][2]["since"] == m(5)
+
+
+def test_a_restart_is_seen_once(tmp_path):
+    before = play(tmp_path, DISHWASHER, watts(*CURVE[:3]))[-1]
+    seen = play(tmp_path, DISHWASHER, watts((25, 4)), start=before, until=600)
+    assert len(seen) == 1 and seen[0][0] == at(25 * 60) and seen[0][2]["memory"]["at"] == m(25)
+    # Nothing else changed: the moment alone is written, once.
+    before = play(tmp_path, FULL, RUN)[-1]
+    seen = play(tmp_path, FULL, [(300, "state", "running"), (300, "phase", "unknown"), (300, "ends", "unknown"), (300, "door", "off")],
+                start=before, until=600)
+    assert states_of(seen) == ["running"] and attribute(seen, "since") == [iso(60)] and seen[-1][0] == at(300)
+
+
+def test_a_clock_that_went_back_is_a_restart(tmp_path):
+    before = play(tmp_path, DISHWASHER, watts(*CURVE[:3]))[-1]
+    seen = play(tmp_path, DISHWASHER, watts((15, 4)), start=before)
+    assert seen[-1][2]["memory"]["quiet_since"] == m(15)
+
+
+def test_ready_before_the_start_trigger_after_a_known_end_is_done(tmp_path):
+    before = play(tmp_path, FULL, [*RUN, (70, "ends", iso(3600))])[-1]
+    for first in ([], [(7200, "state", "unavailable")]):
+        seen = play(tmp_path, FULL, [*first, (7201, "state", "idle"), (7201, "door", "off")], start=before)
+        assert seen[-1][1] == "done" and seen[-1][2]["finished"] == iso(3600)
+
+
 def test_restart_while_the_machine_heats(tmp_path):
     before = play(tmp_path, DISHWASHER, watts(*CURVE[:3]))[-1]
     seen = play(tmp_path, DISHWASHER, [*watts((40, 2100)), (40 * 60, "boot", None)], start=before, until=60)
@@ -865,6 +903,35 @@ def test_done_of_a_machine_known_by_its_power_ends(tmp_path):
     # Opened before the end was certain: taken care of.
     seen = play(tmp_path, PLUG_DOOR, [*door, (30 * 60, "door", "on")], until=600)
     assert states_of(seen) == ["ready", "running", "ready"]
+
+
+def test_a_door_opened_in_the_last_quiet_spell_empties_the_machine(tmp_path):
+    run = [*watts((0, 2), (5, 2000), (20, 4)), (30, "door", "off")]
+    opened = [(25 * 60, "door", "on"), (26 * 60, "door", "off")]
+    seen = play(tmp_path, PLUG_DOOR, [*run, *opened], until=15 * 60)
+    assert states_of(seen) == ["ready", "running", "ready"] and seen[-1][0] == at(35 * 60)
+    assert after(seen, 26 * 60)[1]["memory"]["emptied"] is True
+    assert seen[-1][2]["finished"] == m(20) and seen[-1][2]["since"] is None and seen[-1][2]["memory"]["emptied"] is False
+    # The wash goes on: forgotten.
+    seen = play(tmp_path, PLUG_DOOR, [*run, *opened, *watts((30, 2000), (40, 4))], until=15 * 60)
+    assert states_of(seen) == ["ready", "running", "done"] and after(seen, 30 * 60)[1]["memory"]["emptied"] is False
+    # Opened while it heats, before the quiet spell.
+    seen = play(tmp_path, PLUG_DOOR, [*run, (600, "door", "on"), (660, "door", "off")], until=35 * 60)
+    assert states_of(seen) == ["ready", "running", "done"]
+    # Never seen closed before: it proves nothing.
+    seen = play(tmp_path, PLUG_DOOR, [*run[:-1], (30, "door", "on"), (25 * 60, "door", "off")], until=15 * 60)
+    assert states_of(seen) == ["ready", "running", "done"]
+
+
+def test_a_door_opened_before_a_long_loss_is_forgotten(tmp_path):
+    """The quiet spell counts anew from the return, and with it the door."""
+    run = [*watts((0, 2), (5, 2000), (20, 4)), (30, "door", "off"), (21 * 60, "door", "on"), (22 * 60, "door", "off")]
+    seen = play(tmp_path, PLUG_DOOR, [*run, *watts((23, "unavailable"), (24, 4))], until=15 * 60)
+    assert states_of(seen) == ["ready", "running", "ready"]
+    seen = play(tmp_path, PLUG_DOOR, [*run, *watts((23, "unavailable"), (30, 4))], until=16 * 60)
+    assert states_of(seen) == ["ready", "running", "offline", "running", "done"]
+    seen = play(tmp_path, PLUG_DOOR, [*run[:-1], *watts((23, "unavailable"), (30, 4))], until=16 * 60)
+    assert states_of(seen) == ["ready", "running", "offline", "running", "ready"]
 
 
 def test_two_loads_on_a_plug(tmp_path):
