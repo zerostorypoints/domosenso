@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "description": "Pokazuje, czy pralka, suszarka i zmywarka pracują, co robią, od kiedy, kiedy skończą i czy pranie czeka na wyjęcie. Sprzęt z łącznością zgłasza to sam; pozostałe rozpoznaje po poborze prądu z własnego gniazdka. Niczego nie przełącza.",
+    "assistant": {
+      "explain": {
+        "title": "O sprzęcie AGD",
+        "description": "Komponent sprzętu AGD prowadzi po jednym sensorze dla pralki, suszarki i zmywarki: czy pracuje, na jakim jest etapie, kiedy zaczął i skończy oraz czy czeka na opróżnienie. Nie wysyła urządzeniom żadnych poleceń. Zainstalowane metadane nie pokazują bieżących odczytów.",
+        "examples": [
+          "Co robi komponent sprzętu AGD?"
+        ]
+      }
+    }
+  }
+}

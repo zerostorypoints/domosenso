@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "description": "Zeigt, ob Waschmaschine, Trockner und Geschirrspüler laufen, was sie tun, seit wann, wann sie fertig sind und ob Wäsche wartet. Ein vernetztes Gerät meldet es selbst; jedes andere wird am Stromverbrauch seiner eigenen Steckdose erkannt. Es schaltet nichts.",
+    "assistant": {
+      "explain": {
+        "title": "Über die Haushaltsgeräte",
+        "description": "Die Komponente für Haushaltsgeräte führt je einen Sensor für Waschmaschine, Trockner und Geschirrspüler: ob er läuft, seine Phase, Beginn und Ende und ob er auf das Ausräumen wartet. Sie sendet keinem Gerät einen Befehl. Die installierten Metadaten zeigen keine aktuellen Messwerte.",
+        "examples": [
+          "Was macht die Komponente für Haushaltsgeräte?"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,51 @@
+# Domosenso component manifest: appliances (SPEC-101). One sensor per washing machine, dryer or dishwasher:
+# what it does, since when, when it ends and whether it waits to be emptied. It sends a machine no command.
+id: appliances
+version: 0.1.0
+summary: Whether the washing machine, dryer and dishwasher run, what they do and whether they wait to be emptied
+description_key: meta.description
+photo: null
+
+devices:
+  requires: []
+
+host:
+  installs: [container, haos]
+  ha_min: "2026.9"
+
+integrations:
+  - {name: template, source: core, setup: "none: the package's sensors"}
+  - {name: electrolux, source: core, required: false, setup: "for a smart Electrolux or AEG machine: add it under Settings > Devices & services with your own developer key; any other integration with a state entity works"}
+
+inputs:
+  appliances:                     # one entry per machine. id: a slug, the sensor is sensor.appliances_<id>; kind: washer | dryer | washer_dryer | dishwasher; label: else the surface names the kind. A smart one has `state` and may name phase, ends, starts (of a delayed start), door, program, temperature and spin (select, or a sensor), delay (number in s, min or h), remote (a command is possible only while its word is in allowed, default [enabled]), buttons and refresh (ask it every five minutes while it runs). states and phases: the vendor's words for ours; the default knows the Electrolux integration's, and a list given replaces that one. One that is not smart has `power` in place of state: a plug or meter of its own, above its limit for start_after minutes it runs, below for end_after it has ended
+    type: "list[{id, kind, label?, state?: entity_id, states?: {running?, paused?, delayed?, ended?, ready?, off?, error?: list[str]}, power?: {entity, above, start_after?, end_after?}, phase?: entity_id, phases?: {prewash?, wash?, rinse?, spin?, drain?, steam?, dry?, cool?, anticrease?: list[str]}, ends?: entity_id, starts?: entity_id, door?: entity_id, program?: entity_id, temperature?: entity_id, spin?: entity_id, delay?: entity_id, remote?: {entity, allowed?: list[str]}, buttons?: {start?, pause?, resume?, stop?: entity_id}, refresh?: bool}]"
+    default: []
+    example:
+      - {id: washer, kind: washer, state: sensor.washer_state, phase: sensor.washer_phase, ends: sensor.washer_end, door: binary_sensor.washer_door, buttons: {start: button.washer_start, pause: button.washer_pause}}
+      - {id: dishwasher, kind: dishwasher, power: {entity: sensor.dishwasher_plug_power, above: 10, start_after: 2, end_after: 15}}
+
+assistant:
+  version: 1
+  definition: assistant.yaml
+  bindings: templates/assistant-bindings.yaml.j2
+
+artifacts:
+  templates:
+    - templates/assistant-bindings.yaml.j2
+    - templates/package.yaml.j2   # -> packages/appliances.yaml
+  ha_packages: []
+  services: []
+
+provides:
+  # One sensor per machine of the input. Ids and states are stable; attributes may be added.
+  entities:
+    - {id: "sensor.appliances_<id>", stability: stable, note: "off | ready | delayed | running | paused | done | error | offline; attributes component (appliances), id, kind, label (null: the surface names the kind), phase (prewash | wash | rinse | spin | drain | steam | dry | cool | anticrease | null), since, ends, starts, finished (ISO times or null), door (open | closed | null), contact (bool), remote (bool or null), controls (the entity ids given, by role)"}
+    - {id: automation.appliances_refresh, unique_id: appliances_refresh, stability: additive-only, note: "with refresh on a machine; asks its device every five minutes while it runs"}
+
+consumes: []
+
+tested:
+  ha: ["2026.12.2"]
+  homes: 0
+local_only: true
