@@ -27,6 +27,7 @@
       &attn=centre (legacy: three attention items from three components, one with a long label)
       &sheet=<id> (that sheet open, e.g. attn: the notice centre) &tap=<selector> (then a tap on the
       first element of the card matching it, e.g. a line's Later)
+      &appliances=<scene>[:<kind>][,...]&motion=full|calm|still&height=<px>&fps (machines alone: appliances.mjs)
       &aircheck=overview|ambient|dashboard (require visible Air content)
       &expect=<selectors> / &absent=<selectors> (comma-separated: the scene fails unless each is
       present / while any is present in the card)
@@ -176,6 +177,12 @@
     const problems = [...window.__errors, ...extra];
     document.title = problems.length ? `ERR: ${problems.join(" | ")}` : "OK";
   };
+  // ?appliances=<scene>[:<kind>][,...]: washer, dryer and dishwasher alone, without the app (appliances.mjs).
+  if (q.has("appliances")) {
+    try { (await import("./appliances.mjs")).showAppliances(q); } catch (e) { note(e?.stack || e); }
+    setTimeout(() => { document.title = window.__errors.length ? `ERR: ${window.__errors.join(" | ")}` : "OK"; }, 1500);
+    await new Promise(() => {});   // the app's scenes below are not for it
+  }
   try {
     const config = await (await fetch("./fixture-config.json")).json();
     if (q.get("nosensor") === "1") config.rooms = [];

@@ -262,8 +262,8 @@ in a ring, foam; the dishwasher with a window in its door and what is behind it.
 most 1.2 MB; originals stay out of the catalog. Before release: the terms of the image model allow release under
 Apache-2.0, and the README names how the pictures were made.
 
-**Told apart at a glance.** Washer: graphite, thin chrome ring. Dryer: light warm stone, broad bronze ring,
-mirrored panel. Dishwasher: graphite, flat door with a bar handle and a rectangular window. While they work, light
+**Told apart at a glance.** Washer: graphite, thin chrome ring, detergent drawer. Dryer: graphite too, broad bright
+silver ring, no drawer on top, a large filter hatch and a ventilation grille at the bottom. Dishwasher: graphite, flat door with a bar handle and a rectangular window. While they work, light
 helps: teal water in the washer, amber heat in the dryer, white spray in the dishwasher.
 
 **Open looks open.** The door swings far out to the left and shows its inner side, the drum behind it is lit and has
