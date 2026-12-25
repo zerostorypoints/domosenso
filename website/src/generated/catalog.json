@@ -988,9 +988,9 @@
     },
     {
       "id": "media-screen",
-      "version": "0.6.0",
-      "sourceTag": "media-screen/0.6.0",
-      "sourceCommit": "67845c9ec921338c78975a338adf94faf2b27e25",
+      "version": "0.7.0",
+      "sourceTag": "media-screen/0.7.0",
+      "sourceCommit": "cb61e0b70f479ffef5e426c2fad6e4a3e3e00d96",
       "summary": "Now playing for a screen across the room, calm, coloured by the cover, with the room's sound",
       "requirements": [],
       "integrations": [
@@ -1233,10 +1233,30 @@
           "name": "boomy_sensor",
           "type": "entity_id",
           "required": false
+        },
+        {
+          "name": "room_curve_sensor",
+          "type": "entity_id",
+          "required": false
+        },
+        {
+          "name": "room_curve_board",
+          "type": "mac",
+          "required": false
+        },
+        {
+          "name": "landscape_sensor",
+          "type": "entity_id",
+          "required": false
+        },
+        {
+          "name": "track_footer",
+          "type": "bool",
+          "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/67845c9ec921338c78975a338adf94faf2b27e25/components/media-screen",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/67845c9ec921338c78975a338adf94faf2b27e25/components/media-screen/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/cb61e0b70f479ffef5e426c2fad6e4a3e3e00d96/components/media-screen",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/cb61e0b70f479ffef5e426c2fad6e4a3e3e00d96/components/media-screen/UPGRADE.md"
     },
     {
       "id": "music-bar",
