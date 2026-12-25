@@ -11,7 +11,8 @@ the sources. Name `sensor.energy_*` readings under `status.power` for tiles that
 their day in the colours of the sources. Render and deploy both together and refresh the
 dashboard. Without the input there is no such page; Classic never has one.
 
-Three things change on every Ramka NG screen. The dashboard's language wins over the user's profile. Below 560 px the
+Four things change on every Ramka NG screen. Ambient is never black: when the list leaves the overview no card, the
+list's next screen stands in for it, or all its cards. The dashboard's language wins over the user's profile. Below 560 px the
 header wraps and leaves out the sentence, the weather and the clock. A device that remembers a screen ("This device")
 from now on also starts Home Assistant with Ramka, unless the profile or the home names a dashboard; "Forget" in the
 settings undoes it.

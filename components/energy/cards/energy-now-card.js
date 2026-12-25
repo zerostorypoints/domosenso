@@ -23,6 +23,8 @@ const PARTS = ["flow", "today", "loads"];
 const NAMED = ["dishwasher", "washer", "dryer", "oven", "coffee", "climate"];
 // The phases an appliance may name, with a word of their own; any other just runs.
 const PHASES = ["prewash", "wash", "rinse", "spin", "drain", "steam", "dry", "cool", "cooling", "heat", "heating", "fan"];
+// Why it is better to wait, where the advice knows.
+const WHY = ["sun", "dear_zone"];
 // So many appliances at rest are named; more of them are pictures alone.
 const NAMES = 3;
 const COST = "sensor.energy_cost_today", USED = "sensor.energy_used_today", RATE = "sensor.energy_cost_rate";
@@ -57,11 +59,21 @@ const WHOLE = {
 };
 const SMILE = '<svg class="app smile" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="18"/><path d="M15.5 27.5c2 4 5 6 8.5 6s6.5-2 8.5-6M18 18.5v1.5M30 18.5v1.5"/></svg>';
 const CLOCK = '<svg class="app" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="18"/><path d="M24 13v11l7.5 4.5"/></svg>';
+// The state of an appliance, a small mark on its picture: told by its shape, the colour only helps.
+const MARK = {
+  go: '<path d="M35 39.5l3 3 5.5-6"/>',
+  any: '<path d="M35 37.5h8M35 41.5h8"/>',
+  wait: '<path d="M39 34.5v5l3.2 2"/>',
+  runs: '<path d="M37 35.5v8l6-4Z" fill="currentColor"/>',
+  done: '<path d="M35 39.5l3 3 5.5-6"/>',
+  unknown: '<path d="M36.8 37.6a2.3 2.3 0 1 1 3.3 2.1c-.8.4-1.1.8-1.1 1.4M39 43.6v.1"/>',
+};
 const OTHER = '<path d="M17 5v10M31 5v10M11 15h26v7a13 13 0 0 1-26 0ZM24 35v9"/>';
-function pictureOf(id, running, done) {
-  if (!INSIDE[id]) return `<svg class="app" viewBox="0 0 48 48" aria-hidden="true">${WHOLE[id] ?? OTHER}</svg>`;
+function pictureOf(id, running, done, state) {
+  const mark = state ? `<g class="mark" data-mark="${state}"><circle cx="39" cy="39.5" r="8.5"/>${MARK[state]}</g>` : "";
+  if (!INSIDE[id]) return `<svg class="app" viewBox="0 0 48 48" aria-hidden="true">${WHOLE[id] ?? OTHER}${mark}</svg>`;
   const drum = id !== "dishwasher" || running;
-  return `<svg class="app" viewBox="0 0 48 48" aria-hidden="true">${BODY}${drum ? DOOR : ""}${done ? '<path class="check" d="M18.5 29l4 4 7.5-8"/>' : INSIDE[id]}${running ? '<circle class="turn" cx="24" cy="28.8" r="10.5"/>' : ""}</svg>`;
+  return `<svg class="app" viewBox="0 0 48 48" aria-hidden="true">${BODY}${drum ? DOOR : ""}${done ? '<path class="check" d="M18.5 29l4 4 7.5-8"/>' : INSIDE[id]}${running ? '<circle class="turn" cx="24" cy="28.8" r="10.5"/>' : ""}${mark}</svg>`;
 }
 
 // The parts are cards of Ramka's anatomy: title and grey note, the value light and large, then the chart or
@@ -103,14 +115,23 @@ svg.pic .run { fill: none; stroke-linecap: round; stroke-dasharray: 1 15; animat
 .say .from span { min-width: 2.3em; font-size: var(--t-cap); color: var(--muted); font-variant-numeric: tabular-nums; }
 .say .from i { display: block; height: 6px; margin-bottom: 5px; border-radius: 3px; }
 .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex: none; }
-.state { font-size: clamp(var(--v-xs), 2.7cqw, var(--v-s)); font-weight: 300; letter-spacing: -0.03em; line-height: .8; white-space: nowrap; }
-.duo { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; margin-top: 12px; flex: none; }
-.duo span { display: block; margin-top: 2px; font-size: var(--t-body); color: var(--muted); }
+.state { font-size: clamp(var(--v-xs), 2.7cqw, var(--v-s)); font-weight: 300; letter-spacing: -0.03em; line-height: .8; white-space: nowrap; text-align: right; }
+.state small { display: block; margin-top: 10px; font-size: var(--t-body); font-weight: 400; letter-spacing: 0; line-height: 1.2; color: var(--muted); font-variant-numeric: tabular-nums; }
+.duo { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; margin-top: 4px; flex: none; }
 .duo b { display: block; font-size: clamp(var(--v-s), 4.2cqw, var(--v-l)); font-weight: 300; letter-spacing: -0.045em; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .duo b small { font-size: .4em; color: var(--muted); letter-spacing: 0; margin-left: .25em; }
 /* The last day's use by source, as in the tiles of Status. */
-.cap { display: flex; justify-content: space-between; gap: 12px; flex: none; margin-top: 14px; font-size: var(--t-body); color: var(--muted); }
-.day { flex: 1 0 44px; min-height: 0; width: 100%; margin-top: 6px; }
+.cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; flex: none; margin-top: 10px; font-size: var(--t-body); color: var(--muted); }
+.key { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.key span { display: flex; align-items: center; gap: 5px; }
+.key i { width: 9px; height: 9px; border-radius: 2px; }
+.plot { position: relative; display: flex; flex-direction: column; flex: 1 0 74px; min-height: 0; margin: 12px 0 0 38px; font-size: var(--t-cap); color: var(--muted); font-variant-numeric: tabular-nums; }
+.area { position: relative; flex: 1; min-height: 0; }
+.area span { position: absolute; right: 100%; margin-right: 6px; transform: translateY(-50%); white-space: nowrap; }
+.area hr { position: absolute; left: 0; right: 0; margin: 0; border: 0; border-top: 1px solid var(--divider); }
+.day { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hours { position: relative; flex: none; height: 1.4em; margin-top: 4px; }
+.hours span { position: absolute; transform: translateX(-50%); }
 /* When electricity was dear, under the use of the same hours. */
 .dear { position: relative; flex: none; height: 4px; margin-top: 4px; }
 .dear i { position: absolute; top: 0; height: 4px; border-radius: 2px; background: var(--alert); }
@@ -120,12 +141,17 @@ svg.pic .run { fill: none; stroke-linecap: round; stroke-dasharray: 1 15; animat
 .lead b { display: block; font-size: clamp(var(--v-xs), 2.7cqw, var(--v-s)); font-weight: 300; letter-spacing: -0.03em; line-height: 1.15; color: var(--tone); }
 .lead b::first-letter { text-transform: uppercase; }
 .lead small { display: block; margin-top: 2px; font-size: var(--t-body); color: var(--muted); }
-.app { flex: none; width: 1.7em; aspect-ratio: 1; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.app { flex: none; overflow: visible; width: 2.1em; aspect-ratio: 1; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .lead .app { width: clamp(44px, min(5cqw, 9cqh), 66px); color: var(--tone); }
 .app.smile, .lead .smile { color: var(--good); stroke-width: 2.4; }
 .mood { height: 0; }
 .mood .app { width: clamp(28px, 3cqw, 38px); }
 [data-running] .app .door { opacity: .25; }
+.app .mark { stroke-width: 2.6; color: var(--muted); stroke: currentColor; }
+.app .mark circle { fill: var(--card-tone); stroke-width: 1.6; }
+.app .mark[data-mark="go"], .app .mark[data-mark="done"] { color: var(--good); }
+.app .mark[data-mark="wait"] { color: ${TONE.dear}; }
+.app .mark[data-mark="runs"] { color: var(--text); }
 .app .check { stroke-width: 3; }
 .app .turn { stroke-width: 3.5; stroke-dasharray: 20 46; transform-origin: 24px 28.8px; animation: turn 6s steps(30) infinite; }
 @keyframes turn { to { transform: rotate(360deg); } }
@@ -140,8 +166,14 @@ svg.pic .run { fill: none; stroke-linecap: round; stroke-dasharray: 1 15; animat
   /* The picture takes what the parts below leave; on a phone, where that is little, the card scrolls. */
   .now { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(min(80cqw + 70px, 370px), 1fr) auto; overflow-y: auto; scrollbar-width: none; }
   .side .p { flex: none; }
-  .day { flex: none; height: 72px; }
+  .plot { flex: none; height: 104px; }
   .now[data-alone] { grid-template-rows: minmax(0, 1fr); }
+}
+/* A short screen: the legend alone, and closer lines, so that every appliance is in sight. */
+@container (orientation: landscape) and (max-height: 540px) {
+  .cap > span:first-child { display: none; }
+  .lead { margin-top: 8px; }
+  .chips { margin-top: 10px; padding-top: 10px; gap: 6px 16px; }
 }
 /* A phone: the words stand over the picture. */
 @container (max-width: 480px) {
@@ -220,8 +252,8 @@ function picture(ctx, r) {
   return `<svg class="pic" viewBox="10 8 380 308" role="img" aria-label="${esc(ctx.t("card.now.picture"))}">${out}</svg>`;
 }
 
-// What a kWh costs the home now, its own electricity counted as free: {now, on, tone, color, title, note,
-// paid, own: the share of the home's own}; null without a price.
+// Whether electricity is cheap for the home now, its own counted as free: {now, on, tone, color, title, note,
+// own: the share of the home's own}; null without a price. The share colours the price and never changes its number.
 function priceWords(ctx, r) {
   const now = levelNow(ctx);
   if (!now) return null;
@@ -236,10 +268,10 @@ function priceWords(ctx, r) {
   const on = own ? "own" : mixed ? "mixed" : level, tone = own || mixed ? "good" : level === "dear" && flows ? "stop" : LEVEL_TONE[level];
   // Mixed is a paler green, the greener the more of the use is the home's own.
   const color = mixed ? `color-mix(in oklab, ${TONE.good} ${Math.round(20 + 60 * (1 - share))}%, var(--text))` : TONE[tone];
-  return { now, on, own: 1 - share, paid, note, title: ctx.t(`card.now.level.${own ?? on}`), tone, color };
+  return { now, on, own: 1 - share, note, title: ctx.t(`card.now.level.${own ?? on}`), tone, color };
 }
 
-const cell = (key, v, unit, note = "") => `<div data-item="${key}"><b>${esc(v)}<small>${esc(unit)}</small></b>${note && `<span>${esc(note)}</span>`}</div>`;
+const cell = (key, v, unit) => `<div data-item="${key}"><b>${esc(v)}<small>${esc(unit)}</small></b></div>`;
 
 // What the home used today, and as a bar the share of each source, in the picture's corner.
 function usedHtml(ctx, known) {
@@ -250,23 +282,29 @@ function usedHtml(ctx, known) {
   return `<div class="say"><div class="lv">${esc(amount(ctx, today(ctx, USED, known.days[USED] ?? []), 1))}<small>${esc(`${ctx.state(USED).attrs.unit_of_measurement ?? "kWh"} ${ctx.t("card.now.today")}`)}</small></div>${bar && `<div class="from">${bar}</div>`}</div>`;
 }
 
-// What electricity costs: cheap or dear, a kWh now, today, and the last day's use with its dear hours in the
+// What electricity costs: cheap or dear with the tariff's price, today, and the last day's use with its dear hours in the
 // colour of "dear". The state stands in the corner, the numbers lead, for a look from across the room; the details have the rest. "" without a price.
 function pricePart(ctx, flow, known, words) {
   const cost = ctx.state(COST);
   if (!words && !cost.there) return "";
-  const cells = (words ? cell("price", amount(ctx, words.paid, 2), moneyUnit(ctx, ctx.state(PRICE).attrs.unit_of_measurement), words.note) : "")
-    + (cost.there ? cell("cost", amount(ctx, today(ctx, COST, known.days[COST] ?? []), 2), `${moneyUnit(ctx, cost.attrs.unit_of_measurement)} ${ctx.t("card.now.today")}`) : "");
-  return `<div class="head">${header(ctx.t("card.now.price"), "")}${words ? `<span class="state" style="color:${words.color}">${esc(words.title)}</span>` : ""}</div><div class="duo">${cells}</div>${dayChart(ctx, flow, known.rows, known.prices)}`;
+  // The tariff's own price, small under its word: it stands still while the sources change. Where the home feeds itself
+  // it is named as the grid's.
+  const rate = words && `${words.on === "own" || words.on === "mixed" ? `${ctx.t("card.flow.source.grid")} ` : ""}${amount(ctx, words.now.price, 2)} ${moneyUnit(ctx, ctx.state(PRICE).attrs.unit_of_measurement)}`;
+  const cells = (cost.there ? cell("cost", amount(ctx, today(ctx, COST, known.days[COST] ?? []), 2), `${moneyUnit(ctx, cost.attrs.unit_of_measurement)} ${ctx.t("card.now.today")}`) : "");
+  return `<div class="head">${header(ctx.t("card.now.price"), "")}${words ? `<div class="state" style="color:${words.color}">${esc(words.title)}<small data-item="price">${esc([rate, words.note].filter(Boolean).join(" · "))}</small></div>` : ""}</div>${cells && `<div class="duo">${cells}</div>`}${dayChart(ctx, flow, known.rows, known.prices)}`;
 }
+// Round steps for the scale: two or three of them reach the highest value.
+const STEPS = [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000];
 function dayChart(ctx, flow, rows, prices) {
   const end = Date.now(), start = end - 24 * HOUR;
   const data = buckets(rows, QUARTER).filter((b) => b.t + QUARTER > start);
   if (data.length < 2) return "";
-  const top = Math.max(...data.map((b) => b.home), 1), sources = sourcesOf(flow);
-  const X = (t) => ((1000 * (Math.min(end, Math.max(start, t)) - start)) / (end - start)).toFixed(1), Y = (v) => (99 - (96 * v) / top).toFixed(1);
+  const most = Math.max(...data.map((b) => b.home), 1), sources = sourcesOf(flow);
+  const step = STEPS.find((s) => most <= 3 * s) ?? Math.ceil(most / 3), count = Math.ceil(most / step), top = step * count;
+  const X = (t) => ((1000 * (Math.min(end, Math.max(start, t)) - start)) / (end - start)).toFixed(1), Y = (v) => (100 - (100 * v) / top).toFixed(1);
   const base = data.map(() => 0);
-  const areas = SOURCES.filter((s) => sources.includes(s) && data.some((b) => b[s] > 30)).map((s) => {
+  const drawn = SOURCES.filter((s) => sources.includes(s) && data.some((b) => b[s] > 30));
+  const areas = drawn.map((s) => {
     let d = "", line = "";
     data.forEach((b, i) => {
       const x0 = X(b.t), x1 = X(b.t + QUARTER), y = Y(base[i] + b[s]);
@@ -277,8 +315,14 @@ function dayChart(ctx, flow, rows, prices) {
   }).join("");
   const share = (ms) => ((100 * ms) / (end - start)).toFixed(2);
   const dear = dearHours(ctx, prices, start, end).map((d) => `<i data-dear style="left: ${share(d.from - start)}%; width: ${share(d.to - d.from)}%"></i>`).join("");
-  return `<div class="cap"><span>${esc(ctx.t("card.now.day"))}</span><span>${esc(powerWords(ctx, top))}</span></div>
-    <svg class="day" viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label="${esc(ctx.t("card.flow.chart_day"))}">${areas}</svg>${dear && `<div class="dear">${dear}</div>`}`;
+  const lines = Array.from({ length: count + 1 }, (_, i) => count - i).map((i) => { const y = 100 - (100 * i) / count; return `<hr style="top: ${y.toFixed(2)}%"><span data-y style="top: ${y.toFixed(2)}%">${esc(amount(ctx, (i * step) / 1000, step < 1000 && i ? 1 : 0))}${i === count ? " kW" : ""}</span>`; }).join("");
+  // Every six hours by the clock, away from the edges, where a label would be cut.
+  const hours = [];
+  for (const d = new Date(start); d < end; d.setHours(d.getHours() + 1, 0, 0, 0)) if (d.getHours() % 6 === 0 && d.getMinutes() === 0 && d - start > HOUR && end - d > HOUR) hours.push(new Date(d));
+  const legend = [...drawn.map((s) => [s, COLOR[s], ctx.t(`card.flow.source.${s}`)]), ...(dear ? [["dear", "var(--alert)", ctx.t("card.now.level.dear")]] : [])];
+  return `<div class="cap"><span>${esc(ctx.t("card.now.day"))}</span><span class="key">${legend.map(([k, c, name]) => `<span data-key="${k}"><i style="background: ${c}"></i>${esc(name)}</span>`).join("")}</span></div>
+    <div class="plot"><div class="area">${lines}<svg class="day" viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label="${esc(ctx.t("card.flow.chart_day"))}">${areas}</svg></div>${dear && `<div class="dear">${dear}</div>`}
+    <div class="hours">${hours.map((d) => `<span data-x style="left: ${share(d - start)}%">${esc(when(ctx, d.getTime(), d.getTime()))}</span>`).join("")}</div></div>`;
 }
 
 // The advice's loads and the appliances that run, or were done within the hour, without being one of them.
@@ -297,7 +341,7 @@ const doing = (ctx, a) => ctx.t(PHASES.includes(a.phase) ? `card.now.phase.${a.p
 const marks = (a, tone) => `data-load="${esc(a.id)}"${a.running ? " data-running" : ""}${a.done != null ? " data-done" : ""} data-tone="${tone}" style="--tone: ${tone === "none" ? "var(--text)" : TONE[tone]}"`;
 const sentence = (kind, tone, mark, title, note, more = "") => `<div class="lead" data-lead="${kind}" ${more || `style="--tone: ${tone === "none" ? "var(--text)" : TONE[tone]}"`}>${mark}<div><b>${esc(title)}</b>${note && `<small>${esc(note)}</small>`}</div></div>`;
 
-// One sentence, the first that applies: better wait (amber), what runs, counted when several do (coral on dear electricity), what is
+// One sentence, the first that applies: better wait (amber) and why, what runs, counted when several do (coral on dear electricity), what is
 // done, or a smile while electricity is cheap or the home's own. The other appliances stand below it, those
 // at rest without a word; from four on only names, and pictures alone for those at rest, so that many fit.
 function appliancesPart(ctx, list, words) {
@@ -310,28 +354,28 @@ function appliancesPart(ctx, list, words) {
   const ago = (a) => (a.done < 1 ? ctx.t("card.now.just") : ctx.t("card.now.ago", { minutes: a.done }));
   let lead = "", told = [];
   if (first.length) {
-    lead = sentence("wait", "dear", CLOCK, Number.isNaN(start(first[0])) ? ctx.t("card.now.load.wait") : ctx.t("card.now.load.until", { time: when(ctx, start(first[0])) }), first.map((a) => nameOf(ctx, a)).join(", "));
-    told = first;
+    lead = sentence("wait", "dear", CLOCK, Number.isNaN(start(first[0])) ? ctx.t("card.now.load.wait") : ctx.t("card.now.load.until", { time: when(ctx, start(first[0])) }), WHY.includes(first[0].reason) ? ctx.t(`card.now.why.${first[0].reason}`) : "");
   } else if (running.length > 1) {
     lead = sentence("several", on, `<svg class="app" viewBox="0 0 48 48" aria-hidden="true">${OTHER}</svg>`, plural(ctx.hass, running.length, { few: ctx.t("card.now.several.few", { count: running.length }), other: ctx.t("card.now.several.many", { count: running.length }) }), "");
   } else if (running.length) {
     const a = running[0], since = Date.parse(a.since ?? ""), ends = Date.parse(a.ends ?? "");
     const span = ends > Date.now() ? ctx.t("card.now.until.dear", { time: when(ctx, ends) }) : Number.isNaN(since) ? "" : ctx.t("card.now.load.from", { time: when(ctx, since) });
-    lead = sentence("runs", on, pictureOf(a.id, true, false), doing(ctx, a), [nameOf(ctx, a), span].filter(Boolean).join(" · "), marks(a, on));
+    lead = sentence("runs", on, pictureOf(a.id, true, false, "runs"), doing(ctx, a), [nameOf(ctx, a), span].filter(Boolean).join(" · "), marks(a, on));
     told = [a];
   } else if (done.length) {
-    lead = sentence("done", "none", pictureOf(done[0].id, false, true), ctx.t("card.now.load.done"), `${nameOf(ctx, done[0])} · ${ago(done[0])}`, marks(done[0], "none"));
+    lead = sentence("done", "none", pictureOf(done[0].id, false, true, "done"), ctx.t("card.now.load.done"), `${nameOf(ctx, done[0])} · ${ago(done[0])}`, marks(done[0], "none"));
     told = [done[0]];
   } else if (cheap) lead = sentence("cheap", "none", SMILE, ctx.t(`card.now.go.${own ? "own" : "cheap"}`), "");
   const others = list.filter((a) => !told.includes(a)).length, few = others <= NAMES;
-  const chip = (a, tone, text, says = "") => `<span class="chip" ${marks(a, tone)} role="img" aria-label="${esc([nameOf(ctx, a), says].filter(Boolean).join(" "))}">${pictureOf(a.id, a.running, false)}${text && `<span>${esc(text)}</span>`}</span>`;
+  const chip = (a, tone, text, state, says = "") => `<span class="chip" ${marks(a, tone)} role="img" aria-label="${esc([nameOf(ctx, a), says].filter(Boolean).join(" "))}">${pictureOf(a.id, a.running, false, state)}${text && `<span>${esc(text)}</span>`}</span>`;
   const left = (group) => group.filter((a) => !told.includes(a));
   const chips = [
-    ...left(running).map((a) => chip(a, on, few ? `${nameOf(ctx, a)} ${doing(ctx, a)}` : nameOf(ctx, a), doing(ctx, a))),
-    ...left(waits).map((a) => { const says = Number.isNaN(start(a)) ? ctx.t("card.now.load.wait") : ctx.t("card.now.until.dear", { time: when(ctx, start(a)) }); return chip(a, "dear", few ? `${nameOf(ctx, a)} ${says}` : nameOf(ctx, a), says); }),
-    ...left(done).map((a) => chip(a, "none", `${nameOf(ctx, a)} ✓`, ctx.t("card.now.load.done"))),
+    ...left(running).map((a) => chip(a, on, few ? `${nameOf(ctx, a)} ${doing(ctx, a)}` : nameOf(ctx, a), "runs", doing(ctx, a))),
+    ...left(waits).map((a) => { const says = Number.isNaN(start(a)) ? ctx.t("card.now.load.wait") : ctx.t("card.now.until.dear", { time: when(ctx, start(a)) }); return chip(a, "dear", few && !first.includes(a) ? `${nameOf(ctx, a)} ${says}` : nameOf(ctx, a), "wait", says); }),
+    ...left(done).map((a) => chip(a, "none", `${nameOf(ctx, a)} ${ctx.t("card.now.load.done")}`, "done", ctx.t("card.now.load.done"))),
   ];
-  chips.push(...rest.map((a) => chip(a, "none", few ? nameOf(ctx, a) : "")));
+  const idle = (a) => (!a.verdict || a.verdict === "unknown" ? "unknown" : cheap || a.verdict === "now" ? "go" : "any");
+  chips.push(...rest.map((a) => chip(a, "none", few ? nameOf(ctx, a) : "", idle(a), ctx.t(`card.now.load.${{ go: "now", any: "same", unknown: "unknown" }[idle(a)]}`))));
   // While the sentence is about one appliance, the corner says that the others may start too.
   const go = own ? "own" : "cheap", state = cheap && !first.length && (running.length || done.length) ? `<span class="mood" data-state="${go}" role="img" aria-label="${esc(ctx.t(`card.now.go.${go}`))}">${SMILE}</span>` : "";
   return `<div class="head">${header(ctx.t("card.now.appliances"), "")}${state}</div>${lead}${chips.length ? `<div class="chips"${lead ? "" : " data-alone"}>${chips.join("")}</div>` : ""}`;

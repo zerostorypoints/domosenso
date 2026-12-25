@@ -12,7 +12,7 @@ import { adviceOf, amount, levelNow, moneyUnit, TONE } from "./lib/level.js";
 
 const ADVICE = "sensor.energy_advice", APPLIANCES = "sensor.energy_appliances", PRICE = "sensor.energy_price_now", AHEAD = "sensor.energy_price_ahead";
 const VERDICTS = ["now", "wait", "any", "unknown"];
-const REASONS = ["sun", "cheap_zone", "dear_zone", "battery", "hours", "flat", "missing"];
+const REASONS = ["sun", "cheap_zone", "dear_zone", "battery", "flat", "missing"];
 const NAMED = ["dishwasher", "washer", "dryer", "oven", "coffee", "climate"];
 const DAY = 24 * 3600e3;
 

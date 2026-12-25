@@ -69,7 +69,6 @@
         "cheap_zone": "prąd jest teraz tani",
         "dear_zone": "prąd jest teraz drogi",
         "battery": "pomoże akumulator",
-        "hours": "poza ustawionymi godzinami",
         "flat": "czekanie prawie nic nie daje",
         "missing": "brakuje odczytu albo ceny"
       },
@@ -173,6 +172,10 @@
         "heat": "grzeje",
         "heating": "grzeje",
         "fan": "wentyluje"
+      },
+      "why": {
+        "sun": "będzie słońce",
+        "dear_zone": "prąd będzie tańszy"
       },
       "go": {
         "cheap": "śmiało, jest tanio",

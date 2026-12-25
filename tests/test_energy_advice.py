@@ -102,7 +102,8 @@ TWO = {"price": two_zones}
     ("two zones, cloudy", "13:00", TWO, "now", None),
     ("two zones, battery 90", "17:00", {**TWO, "battery": 90}, "wait", "21:30"),
     ("two zones, battery 90", "22:15", {**TWO, "battery": 90}, "now", None),
-    ("two zones, outside the hours", "23:30", TWO, "wait", "+1 12:30"),
+    ("two zones, a cheap night", "23:30", TWO, "now", None),
+    ("two zones, a cheap night, sun tomorrow", "01:00", {**TWO, "sun": sunny}, "wait", "08:15"),
     ("two zones, sold at 0.30, sun", "11:30", {**TWO, "sun": sunny, "selling": {"mode": "price", "price": "sensor.rce"}}, "now", None),
 ])
 def test_worked_examples(tmp_path, name, now, world, verdict, start):
@@ -115,7 +116,7 @@ def test_worked_examples(tmp_path, name, now, world, verdict, start):
 
 @pytest.mark.parametrize("now, world, reason", [
     ("12:00", {**ONE, "sun": sunny}, "sun"), ("13:00", TWO, "cheap_zone"), ("17:00", TWO, "dear_zone"),
-    ("19:00", {**ONE, "sun": sunny}, "sun"), ("23:30", TWO, "hours"), ("10:00", ONE, "flat"),
+    ("19:00", {**ONE, "sun": sunny}, "sun"), ("23:30", TWO, "cheap_zone"), ("10:00", ONE, "flat"),
     ("10:00", {**ONE, "battery": 90}, "battery")])
 def test_reasons(tmp_path, now, world, reason):
     assert advise(tmp_path, at(now), **world)[1][0]["reason"] == reason
@@ -124,7 +125,7 @@ def test_reasons(tmp_path, now, world, reason):
 def test_savings(tmp_path):
     # what the named 21:30 saves (two steps at 1.10, six at 0.65), not what the cheapest start would
     assert advise(tmp_path, at("17:00"), price=two_zones)[1][0]["saving"] == pytest.approx(0.34)
-    assert advise(tmp_path, at("23:30"), price=two_zones)[1][0]["saving"] is None
+    assert advise(tmp_path, at("23:30"), price=two_zones)[1][0]["saving"] == pytest.approx(0.45)
     small = {**LOAD, "kwh": 0.1}
     [load] = advise(tmp_path, at("17:00"), price=two_zones, loads=[small])[1]
     assert (load["verdict"], load["saving"]) == ("wait", None)    # 0.045: below five hundredths
@@ -193,12 +194,6 @@ def test_list_ending_tonight_uses_its_last_price(tmp_path):
     assert load["start"] is None or named(load, now)[0] != "+"
 
 
-def test_outside_the_hours_without_known_prices_names_the_opening(tmp_path):
-    now = at("23:30")
-    [load] = advise(tmp_path, now, price=two_zones, known=24)[1]
-    assert (load["verdict"], load["reason"], named(load, now)) == ("wait", "hours", "+1 06:00")
-
-
 @pytest.mark.parametrize("day", [datetime(2027, 3, 27, tzinfo=ZONE), datetime(2027, 10, 30, tzinfo=ZONE)])
 def test_days_of_23_and_25_hours(tmp_path, day):
     """The clocks change in the night after `day`: the named start is still a local 08:00."""
@@ -224,21 +219,15 @@ def test_a_cloud_now_does_not_promise_sun_in_a_quarter(tmp_path):
     assert load["start"] is None or datetime.fromisoformat(load["start"]) >= now + timedelta(minutes=30)
 
 
-def test_own_hours_of_a_load(tmp_path):
-    washer = {**LOAD, "id": "washer", "hours": 1, "start_between": ["07:00", "21:00"]}
-    now = at("21:30")
-    dishes, wash = advise(tmp_path, now, price=two_zones, loads=[LOAD, washer])[1]
-    assert dishes["reason"] != "hours"
-    assert (wash["verdict"], wash["reason"], wash["saving"]) == ("wait", "hours", None)
-
-
-def test_hours_across_midnight(tmp_path):
-    [load] = advise(tmp_path, at("23:30"), price=two_zones, start_between=["22:00", "06:00"])[1]
-    assert load["reason"] != "hours"
+def test_no_hour_of_the_day_is_ruled_out(tmp_path):
+    """One price and no sun: nothing speaks for waiting, at night no more than at noon."""
+    for hour in ("01:00", "05:30", "12:00", "23:30"):
+        [load] = advise(tmp_path, at(hour), known=48)[1]
+        assert (load["verdict"], load["start"]) == ("any", None), hour
 
 
 def test_state_is_the_best_verdict(tmp_path):
-    loads = [{**LOAD, "id": "late", "start_between": ["20:00", "21:00"]}, LOAD]
+    loads = [{**LOAD, "id": "long", "hours": 6}, LOAD]
     state, both = advise(tmp_path, at("13:00"), price=two_zones, loads=loads)
     assert [x["verdict"] for x in both] == ["wait", "now"]
     assert state == "now"
@@ -293,7 +282,7 @@ def test_default_loads_and_a_label_with_braces(tmp_path):
 
 @pytest.mark.parametrize("loads", [
     [{"id": "a"}], [{"id": "a", "kwh": 1, "hours": 0}], [LOAD, LOAD], [{**LOAD, "id": "A b"}], [{**LOAD, "hours": 30}],
-    [{**LOAD, "start_between": ["7", "21:00"]}], [{**LOAD, "start_between": [360, 1260]}], [{**LOAD, "kwh": "one"}], "washer"])
+    [{**LOAD, "start_between": ["07:00", "21:00"]}], [{**LOAD, "kwh": "one"}], "washer"])
 def test_invalid_loads_fail_render(tmp_path, loads):
     with pytest.raises(RenderError, match="energy: advice.loads"):
         render(tmp_path, HOME, price=PRICE, advice={"loads": loads})
@@ -348,9 +337,3 @@ def test_verdict_survives_a_restart(tmp_path):
     now = at("13:10")
     [load] = advise(tmp_path, now, price=two_zones, previous=before(8, now, "now"))[1]
     assert load["verdict"] == "now" and datetime.fromisoformat(load["since"]) == now - timedelta(minutes=8)
-
-
-def test_hours_that_begin_between_two_quarters(tmp_path):
-    now = at("23:30")
-    [load] = advise(tmp_path, now, price=two_zones, known=24, start_between=["06:10", "23:00"])[1]
-    assert named(load, now) == "+1 06:15"

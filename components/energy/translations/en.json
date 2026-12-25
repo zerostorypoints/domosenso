@@ -69,7 +69,6 @@
         "cheap_zone": "electricity is cheap now",
         "dear_zone": "electricity is dear now",
         "battery": "the battery helps",
-        "hours": "outside the hours set for it",
         "flat": "waiting saves next to nothing",
         "missing": "a reading or a price is missing"
       },
@@ -173,6 +172,10 @@
         "heat": "heating",
         "heating": "heating",
         "fan": "fan running"
+      },
+      "why": {
+        "sun": "the sun will help",
+        "dear_zone": "electricity gets cheaper"
       },
       "go": {
         "cheap": "go ahead, it's cheap",

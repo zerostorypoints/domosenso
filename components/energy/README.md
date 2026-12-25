@@ -51,7 +51,8 @@ the cost a second time.
 
 Each load costs its energy at the price of its hours, less the sun left over. It says `wait` when the cheapest start
 saves more than `worth_waiting` percent of what the load costs at the average price, `now` when a later start would
-cost that much more, else `any`. A verdict stays for 15 minutes at least.
+cost that much more, else `any`. A verdict stays for 15 minutes at least. No hour of the day is ruled out: only the
+tariff, the battery and the sun count.
 
 It is an approximation:
 
@@ -69,7 +70,7 @@ It is an approximation:
 | `custom:energy-advice-card` | the verdict in large type; a tap turns it to the reasons and the coming prices |
 | `custom:energy-cost-card` | today with the two weeks before as bars, this week, this month, cost per hour now, sold this week |
 | `custom:energy-flow-card` | `hours: 24` or `168`, `parts` of `chart`, `today`, `now`, `battery` |
-| `custom:energy-now-card` | a picture of what flows where now, what a kWh and the day cost, one sentence about the appliances; `parts` of `flow`, `today`, `loads` |
+| `custom:energy-now-card` | a picture of what flows where now; the tariff's price, the day's cost and the last 24 hours by source; one sentence about the appliances and each with a mark of its state (wait, may start, runs, done); `parts` of `flow`, `today`, `loads` |
 
 They need no Ramka. Ramka NG opens its page Energy on `energy-now-card` with `energy: true`; a tap leads to the
 details, and Ambient's rotation takes the picture as its page `energy`. The advice and the sources lead its

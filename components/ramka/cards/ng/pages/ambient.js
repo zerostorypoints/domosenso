@@ -14,6 +14,7 @@
 // Ambient screen (an id without a registered, available screen is skipped). A list without `overview`
 // still starts on the overview (the layout above) and leaves it at the first turn, after 20 s, for
 // the list's first page; from then on it turns through the list only and does not come back to it.
+// An overview for which the list leaves no card gives way to the first other screen of the list.
 // It never writes a helper, it waits while a sheet is open, and the screen without a sensor does
 // not turn. The header is the title alone (read from across the room): the date on the overview, the
 // screen's title on a rotation step.
@@ -80,6 +81,13 @@ const takeoverOn = (ctx) => musicMode(ctx) === "takeover" && hasPage(TAKEOVER, c
 export function overviewScreens(ctx) {
   const ids = (ctx.settings?.rotation ?? []).filter((id) => id && id !== "overview" && id !== MUSIC_STEP);
   return (ctx.settings?.rotation ?? []).length ? new Set(ids) : null;
+}
+// Whether the overview would be black: the list names only screens without a card there (Energy, Status).
+function overviewBlank(c, kind) {
+  if (kind === "empty" || shortcutHtml(c)) return false;
+  const screens = overviewScreens(c);
+  if (screens && eventVisible(c)) screens.add("calendar");
+  return !!screens && !LAYOUTS[kind].cards(c.config ?? {}).some((card) => !card.screen || screens.has(card.screen));
 }
 const screensKey = (s) => (s ? [...s].sort().join(",") : "*");
 
@@ -357,7 +365,9 @@ export const AMBIENT = {
       ctx = c;
       const next = kindOf(c);
       root.dataset.orient = c.size?.orientation ?? "landscape";
-      const ids = stepsOf(c, next);
+      // An overview without a card is never shown: the list's other screens stand in, or all its cards.
+      const blank = overviewBlank(c, next), others = blank ? stepsOf(c, next).filter((id) => id !== "overview") : [];
+      const ids = others.length ? others : stepsOf(c, next);
       duty.update(c);
       const takeover = takeoverOn(c);
       if (!takeover) dismissed = false;
@@ -376,6 +386,7 @@ export const AMBIENT = {
         return stops;
       });
       pass.hold("dashboard", false);
+      if (others.length && !stops.some((s) => s.key === pass.snapshot().key)) pass.move("screen", 1);
       const { key, view } = pass.snapshot();
       const stop = stops.find(s => s.key === key);
       const id = music ? TAKEOVER : stop?.page ?? "overview";
@@ -386,7 +397,7 @@ export const AMBIENT = {
       if (popup && (id !== "overview" || oldPreview?.entry !== preview?.entry ||
           (!preview && !c.state(c.config.photo.image).available))) closePicture();
       shown.progress = local ? { n:stop.dwellsMs.length, at:view } : null;
-      const screens = next === "empty" ? null : overviewScreens(c);
+      const screens = next === "empty" || blank ? null : overviewScreens(c);
       if (interleaved && !preview) screens?.delete("photos");
       if (screens) {
         if (eventVisible(c)) screens.add("calendar");

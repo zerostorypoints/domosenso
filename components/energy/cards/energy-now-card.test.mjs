@@ -39,11 +39,10 @@ test("a home without a battery or sun has no such node; no reading gives the emp
   assert.match(words(mountCard("energy-now-card", {}, { language: "pl" })), /Nie ma jeszcze odczytów/);
 });
 test("a dear hour says so, what it costs and when it gets cheaper; the loads wait in the same words", (t) => {
-  const card = show(t, { ...home(1800, 0, 0, 1800), ...DEAR, "sensor.energy_advice": advice(load("washer", "wait", { start: at(0, 21) }), load("dishwasher", "any", { reason: "flat" })) });
-  assert.match(words(card), /Drogi prąd 1,10 zł\/kWh taniej od 21:00/);
-  assert.match(words(card), /poczekaj do 21:00 Pralka/);
-  assert.match(words(card), /Zmywarka ?$/, "no word where none is needed");
-  assert.deepEqual([all(card, "[data-lead=wait]").length, ...all(card, "[data-load]").map((e) => e.dataset.tone)], [1, "none"]);
+  const card = show(t, { ...home(1800, 0, 0, 1800), ...DEAR, "sensor.energy_advice": advice(load("washer", "wait", { start: at(0, 21), reason: "dear_zone" }), load("dishwasher", "any", { reason: "flat" })) });
+  assert.match(words(card), /Drogi prąd 1,10 zł\/kWh · taniej od 21:00/);
+  assert.match(words(card), /poczekaj do 21:00 prąd będzie tańszy Pralka Zmywarka ?$/);
+  assert.deepEqual([all(card, "[data-lead=wait]").length, ...all(card, "[data-load]").map((e) => e.dataset.tone)], [1, "dear", "none"]);
 });
 test("a cheap price that lasts as long as the list leaves the loads quiet", (t) => {
   const card = show(t, { ...home(1800, 0, 0, 1800), ...price(0.50, [[at(0, 16), at(2, 0), 0.50]]), "sensor.energy_advice": advice(load("washer", "any")) });
@@ -57,7 +56,7 @@ test("without fixed levels the price is compared with the coming ones; one price
   assert.match(words(mountCard("energy-now-card", { ...home(900, 0, 0, 900), ...price(0.3, [[at(0, 16), at(0, 20), 0.3]], own) }, { language: "pl" })), /Stała cena/);
 });
 test("when the sun carries the home, the electricity is its own", (t) =>
-  assert.match(words(show(t, { ...home(900, 3000, 0, -2100), ...DEAR })), /Własny prąd 0,00 zł\/kWh/));
+  assert.match(words(show(t, { ...home(900, 3000, 0, -2100), ...DEAR })), /Własny prąd Sieć 1,10 zł\/kWh/));
 test("a home without a price shows the picture alone", () =>
   assert.deepEqual(all(mountCard("energy-now-card", home(900, 0, 0, 900)), "[data-part]").map((e) => e.dataset.part), ["flow"]));
 test("an appliance that runs says so and since when; one that does not keeps its advice or stays away", (t) => {
@@ -95,9 +94,9 @@ test("the picture is lit by the source, the price by what a kWh costs the home",
   assert.deepEqual(lights(home(900, 0, 0, 900)), ["grid", undefined]);
   assert.deepEqual(lights({}), [undefined, undefined]);
 });
-test("part of the electricity being the home's own lowers what a kWh costs", (t) => {
+test("part of the electricity being the home's own colours the price, and never changes the number", (t) => {
   const card = show(t, { ...home(1000, 700, 0, 300), ...DEAR, ...COUNTED, "sensor.energy_appliances": appliances("washer") });
-  assert.match(words(card), /Mieszany 0,33 zł\/kWh/);
+  assert.match(words(card), /Mieszany Sieć 1,10 zł\/kWh/);
   const look = (states) => { const p = all(mountCard("energy-now-card", { ...states, ...DEAR, ...COUNTED }), "[data-part=today]")[0]; return [p.dataset.glow, Number(p.getAttribute("style").match(/--glow-k:(\d+)%/)[1]), p.querySelector(".state").getAttribute("style")]; };
   const [own, most, half] = [look(home(1000, 3000, 0, -2000)), look(home(1000, 800, 0, 200)), look(home(1000, 500, 0, 500))];
   assert.deepEqual([own[0], most[0], half[0]], ["own", "mixed", "mixed"]);
@@ -112,7 +111,7 @@ test("the price says itself in three numbers and a chart, the picture today's us
   const card = mountCard("energy-now-card", { ...home(900, 0, 0, 900), ...DEAR, ...COUNTED }, { language: "pl", callWS });
   await new Promise((r) => setImmediate(r));
   const part = (k) => all(card, `[data-part=${k}]`)[0].textContent.replace(/\s+/g, " ");
-  assert.match(part("today"), /^Cena prądu ?Drogi prąd ?1,10 ?zł\/kWh ?taniej od 21:00 ?6,40 ?zł dziś ?Zużycie 24 h ?2,0 kW ?$/, "no more words than these");
+  assert.match(part("today"), /^Cena prądu ?Drogi prąd ?1,10 ?zł\/kWh · taniej od 21:00 ?6,40 ?zł dziś ?Zużycie 24 h ?Sieć ?2 kW ?1 ?0 ?18:00 ?00:00 ?06:00 ?12:00 ?$/, "no more words than these");
   assert.match(part("flow"), /12,5 ?kWh dziś/);
   assert.deepEqual(all(card, "[data-from]").map((e) => e.dataset.from), ["grid"], "where it came from is a bar");
   assert.match(part("flow"), /dziś ?100%/, "with each share under it");
@@ -130,6 +129,7 @@ test("a load that is done says so for an hour, then the advice is back", (t) => 
 test("every appliance has its picture, and one that runs turns", (t) => {
   const card = show(t, { ...home(900, 0, 0, 900), "sensor.energy_advice": advice(load("washer", "any"), load("dryer", "any"), load("dishwasher", "any")), "sensor.energy_appliances": appliances("washer") });
   assert.equal(new Set(all(card, "[data-load] svg").map((e) => e.innerHTML)).size, 3);
+  assert.equal(all(card, "[data-load=dishwasher] svg.app").length, 1);
   assert.deepEqual(all(card, "[data-load]").map((e) => e.querySelectorAll(".turn").length), [1, 0, 0]);
   const done = mountCard("energy-now-card", { ...home(900, 0, 0, 900), "sensor.energy_appliances": state(0, { appliances: [{ id: "dryer", label: null, running: false, since: null, finished: new Date(NOW - 60e3).toISOString() }] }) });
   assert.equal(all(done, "[data-load] .check").length, 1, "done is ticked");
@@ -154,7 +154,7 @@ test("the chart says what it shows, and a strip marks the hours when electricity
   const card = dayCard([0.50, 1.10, 0.50]);
   await new Promise((r) => setImmediate(r));
   const part = all(card, "[data-part=today]")[0];
-  assert.match(part.textContent.replace(/\s+/g, " "), /Zużycie 24 h ?2,0 kW/);
+  assert.match(part.textContent.replace(/\s+/g, " "), /Zużycie 24 h ?Sieć ?Drogi prąd/);
   const strips = [...part.querySelectorAll("[data-dear]")];
   assert.equal(strips.length, 1);
   assert.ok(Math.abs(parseFloat(strips[0].style.left) - 100 * 22 / 24) < 0.1);
@@ -174,11 +174,11 @@ const three = (verdict, more) => ({ "sensor.energy_advice": advice(...["washer",
 
 test("the appliances' one sentence: wait before what runs, what runs before what is done, and a smile when nothing speaks against it", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
-  const wait = part({ ...DEAR, ...three("wait", { start: at(0, 21) }), ...LIST(["dryer", RUNS("dry")]) });
-  assert.match(wait.text, /^Urządzenia poczekaj do 21:00 Pralka, Zmywarka Suszarka suszy/);
-  assert.deepEqual([wait.lead, wait.tones], ["wait", ["stop"]], "what runs on dear electricity is the warning's colour");
+  const wait = part({ ...DEAR, ...three("wait", { start: at(0, 21), reason: "dear_zone" }), ...LIST(["dryer", RUNS("dry")]) });
+  assert.match(wait.text, /^Urządzenia poczekaj do 21:00 prąd będzie tańszy Suszarka suszy Pralka Zmywarka/);
+  assert.deepEqual([wait.lead, wait.tones], ["wait", ["stop", "dear", "dear"]], "what runs on dear electricity is the warning's colour");
   const runs = part({ ...CHEAP, ...three("any"), ...LIST(["dryer", RUNS("dry")], ["washer", { finished: new Date(NOW - 5 * 60e3).toISOString() }]) });
-  assert.match(runs.text, /^Urządzenia suszy Suszarka · od 15:20 Pralka ✓/);
+  assert.match(runs.text, /^Urządzenia suszy Suszarka · od 15:20 Pralka gotowe/);
   assert.equal(runs.lead, "runs");
   const calm = part({ ...CHEAP, ...three("any") });
   assert.deepEqual([calm.lead, calm.tones], ["cheap", ["none", "none", "none"]]);
@@ -226,4 +226,36 @@ test("a battery or a sun without its reading: no line, no light and no warning i
   assert.match(words(card), /1,10 zł\/kWh/, "the grid's price is known");
   const sunless = mountCard("energy-now-card", { ...home(900, 0, 300, 600), "sensor.energy_solar_power": gone }, { language: "pl" });
   assert.deepEqual(lines(sunless), []);
+});
+
+test("the tariff's price stands still while the battery gives a few watts", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const rate = (battery) => words(mountCard("energy-now-card", { ...home(400, 0, battery, 400 - battery), ...CHEAP, ...COUNTED }, { language: "pl" })).match(/([\d,]+) zł\/kWh/)[1];
+  assert.deepEqual([0, 25, 60, 200].map(rate), ["0,50", "0,50", "0,50", "0,50"]);
+});
+test("the day's chart has a scale in kW, the hours and a legend of what it draws", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const series = (vs) => vs.map((mean, i) => ({ start: NOW - (vs.length - i) * HOURS, mean }));
+  const callWS = async (m) => (m.period === "day" ? {} : { "sensor.energy_home_power": series([2900, 1000]), "sensor.energy_solar_power": series([800, 0]), "sensor.energy_battery_power": series([0, 0]) });
+  const card = mountCard("energy-now-card", { ...home(900, 0, 0, 900), ...CHEAP, ...COUNTED }, { language: "pl", callWS });
+  await new Promise((r) => setImmediate(r));
+  const said = (s) => all(card, s).map((e) => e.textContent.trim());
+  assert.deepEqual(said("[data-y]"), ["3 kW", "2", "1", "0"]);
+  assert.deepEqual(said("[data-x]"), ["18:00", "00:00", "06:00", "12:00"]);
+  assert.ok(Math.abs(parseFloat(all(card, "[data-x]")[0].style.left) - 100 * 2 / 24) < 0.1, "16:00 is the left edge");
+  assert.deepEqual(all(card, "[data-key]").map((e) => [e.dataset.key, e.textContent.trim()]), [["solar", "Słońce"], ["grid", "Sieć"]], "the battery gave nothing");
+});
+test("every appliance wears its state: wait, may start, runs, done", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const marks = (states) => Object.fromEntries(all(mountCard("energy-now-card", { ...home(900, 0, 0, 900), ...states }, { language: "pl", config: { parts: ["loads"] } }), "[data-load]").map((e) => [e.dataset.load, e.querySelector("[data-mark]")?.dataset.mark ?? null]));
+  const mixed = { "sensor.energy_advice": advice(load("washer", "any"), load("dryer", "any"), load("dishwasher", "any")), ...LIST(["washer", RUNS("wash")], ["dryer", { finished: new Date(NOW - 5 * 60e3).toISOString() }]) };
+  assert.deepEqual(marks({ ...CHEAP, ...mixed }), { washer: "runs", dryer: "done", dishwasher: "go" });
+  assert.deepEqual(marks({ ...DEAR, ...three("wait", { start: at(0, 21) }) }), { washer: "wait", dryer: "wait", dishwasher: "wait" });
+  assert.deepEqual(marks({ ...DEAR, ...three("any") }), { washer: "any", dryer: "any", dishwasher: "any" }, "no tick on dear electricity");
+  assert.deepEqual(marks({ ...DEAR, ...three("unknown") }), { washer: "unknown", dryer: "unknown", dishwasher: "unknown" });
+});
+test("a wait says why, and an appliance that waits for another hour names it", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const both = { "sensor.energy_advice": advice(load("washer", "wait", { start: at(0, 18), reason: "sun" }), load("dryer", "wait", { start: at(0, 21), reason: "dear_zone" })) };
+  assert.match(part({ ...DEAR, ...both }).text, /poczekaj do 18:00 będzie słońce Pralka Suszarka do 21:00/);
 });

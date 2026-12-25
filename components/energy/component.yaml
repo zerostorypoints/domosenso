@@ -50,9 +50,9 @@ inputs:
     default: {}
     example: {entity: sensor.solar_forecast_today, tomorrow: sensor.solar_forecast_tomorrow, attribute: detailedHourly, time: period_start, value: pv_estimate, unit: kW}
   advice:                         # hours: the time in which a load draws nearly all of its energy; worth_waiting: % of what it costs at the average price
-    type: "{loads?: list[{id, label?, kwh, hours, start_between?}], start_between?, worth_waiting?}"
-    default: {loads: [{id: dishwasher, kwh: 1.0, hours: 2}, {id: washer, kwh: 0.8, hours: 1, start_between: ["07:00", "21:00"]}], start_between: ["06:00", "23:00"], worth_waiting: 18}
-    example: {loads: [{id: dishwasher, label: Dishwasher, kwh: 1.0, hours: 2}], start_between: ["06:00", "22:00"]}
+    type: "{loads?: list[{id, label?, kwh, hours}], worth_waiting?}"
+    default: {loads: [{id: dishwasher, kwh: 1.0, hours: 2}, {id: washer, kwh: 0.8, hours: 1}], worth_waiting: 18}
+    example: {loads: [{id: dishwasher, label: Dishwasher, kwh: 1.0, hours: 2}]}
 
   appliances:                     # what draws much, to show that it runs: a state (default running, on) or a plug's power above a limit in its own unit; unless: a state of another entity in which it no longer counts; stopped: states that end a run without the work being done; phase: an entity that names what it does now (wash, rinse, spin, dry, cooling, heating); ends: a timestamp entity, when it will be done; refresh: true asks it every five minutes while it runs, for one whose cloud reports only that it runs (Electrolux); the ids washer, dryer, dishwasher, oven, coffee and climate have a picture and a name
     type: "list[{id, label?, entity, running?: list[str], above?: number, unless?: {entity, states: list[str]}, stopped?: list[str], phase?: entity_id, ends?: entity_id, refresh?: bool}]"   # an id of advice.loads is the same appliance

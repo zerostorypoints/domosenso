@@ -69,7 +69,6 @@
         "cheap_zone": "der Strom ist jetzt günstig",
         "dear_zone": "der Strom ist jetzt teuer",
         "battery": "die Batterie hilft",
-        "hours": "ausserhalb der eingestellten Zeiten",
         "flat": "Warten spart fast nichts",
         "missing": "ein Messwert oder ein Preis fehlt"
       },
@@ -173,6 +172,10 @@
         "heat": "heizt",
         "heating": "heizt",
         "fan": "lüftet"
+      },
+      "why": {
+        "sun": "die Sonne hilft dann",
+        "dear_zone": "der Strom wird günstiger"
       },
       "go": {
         "cheap": "nur zu, Strom ist günstig",
