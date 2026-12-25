@@ -186,7 +186,7 @@ export function statesFor(config, o) {
 const ROOM_NAMES = { bathroom: ["Bathroom", "Bad", "Łazienka"], kitchen: ["Kitchen", "Küche", "Kuchnia"], cellar: ["Cellar", "Keller", "Piwnica"], garage: ["Garage", "Garage", "Garaż"], attic: ["Attic", "Estrich", "Poddasze"] };
 const COTTON = ["Cotton", "Baumwolle", "Bawełna"], SPIN = ["1200 rpm", "1200 U/min", "1200 obr./min"];
 export const MACHINE_SCENES = ["pair", "done", "open", "kitchen", "one", "three", "four", "unassigned", "rest", "fault", "long", "spaces", "elevens", "elevens3", "lost3", "resting",
-  "room-4-1", "room-6-3", "room-6-5", "room-8-2", "room-8-3", "room-9-0", "room-12-4", "room-16-5", "room-20-14", "roomlong-6-2", "roomlong-12-4",
+  "room-4-1", "room-6-3", "room-6-5", "room-8-2", "room-8-3", "room-9-0", "room-12-4", "room-16-5", "room-20-14", "roomlong-6-2", "roomlong-6-3", "roomlong-12-4",
   "smart-ready", "smart-delayed", "smart-running", "smart-paused", "smart-error", "smart-remote"];
 export function sceneMachines(scene, lang = "en") {
   const L = Math.max(0, ["en", "de", "pl"].indexOf(lang)), out = {};

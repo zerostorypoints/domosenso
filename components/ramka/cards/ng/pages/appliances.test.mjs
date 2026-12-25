@@ -122,11 +122,11 @@ test("seven and more: the resting by name; above twelve a number, in the right p
   assert.deepEqual([groups(v), number()], [[[], ["x0"], ["x1", "x2", "x3", "x4", "x5", "x6", "x7"]], null]);
   assert.deepEqual([v.card("x1").localName, v.card("x1").textContent.trim(), v.card("x1").getAttribute("aria-label")], ["button", "Nr 1", "Nr 1, Nie pracuje"]);
   assert.equal(v.host.querySelector(".apl").hasAttribute("data-alone"), false);
-  for (const [n, says] of [[13, "2 wyłączone"], [15, "4 wyłączone"], [16, "5 wyłączonych"], [24, "13 wyłączonych"], [33, "22 wyłączone"]]) {
+  for (const [n, says] of [[13, "2 nie pracują"], [15, "4 nie pracują"], [16, "5 nie pracuje"], [24, "13 nie pracuje"], [33, "22 nie pracują"]]) {
     v.page.update(ctxOf(many(n, 1)));
     assert.deepEqual([names(v, ".names").length, number()], [10, says]);
   }
-  for (const [lang, says] of [["en", "5 off"], ["de", "5 ausgeschaltet"]]) { v.page.update(ctxOf(many(16, 1), { lang })); assert.equal(number(), says); }
+  for (const [lang, says] of [["en", "5 not running"], ["de", "5 nicht in Betrieb"]]) { v.page.update(ctxOf(many(16, 1), { lang })); assert.equal(number(), says); }
   v.page.update(ctxOf(many(9)));
   assert.deepEqual([groups(v), v.host.querySelector(".apl").hasAttribute("data-alone")], [[[], [], many(9).map((_, i) => `x${i}`)], true]);
 });
@@ -134,7 +134,7 @@ test("seven and more: the resting by name; above twelve a number, in the right p
 test("names that would need more than three rows give way to the number", (t) => {
   const long = (n) => many(n, 1).map(([id, st]) => [id, { ...st, attributes: { ...st.attributes, label: `Waschmaschine Einliegerwohnung ${st.attributes.order}` } }]);
   const v = show(ctxOf(long(12), { size: { w: 500, h: 860 } }), t), more = () => v.host.querySelector("[data-more]");
-  assert.deepEqual([names(v, ".names").length, more().textContent.trim()], [1, "10 wyłączonych"]);
+  assert.deepEqual([names(v, ".names").length, more().textContent.trim()], [1, "10 nie pracuje"]);
   v.page.update(ctxOf(many(12, 1)));
   assert.deepEqual([names(v, ".names").length, more().hidden], [11, true]);
 });
@@ -323,4 +323,22 @@ test("the large text's size does not depend on which digits it has", (t) => {
 test("a screen whose areas hold no machine says so", (t) => {
   const v = show(ctxOf([washer()], { config: { screen: { appliance_areas: ["attic"] } } }), t);
   assert.equal(v.host.querySelector(".none").textContent, "W obszarach tego ekranu nie ma urządzeń");
+});
+
+test("two fingers: nothing moves before the last one is lifted", (t) => {
+  const v = show(ctxOf(many(6, 1)), t), before = groups(v), touch = (id, type, pointerId) => v.card(id).dispatchEvent(new window.PointerEvent(type, { bubbles: true, composed: true, pointerId }));
+  touch("x3", "pointerdown", 1); touch("x1", "pointerdown", 2);
+  v.page.update(ctxOf(many(6).map((_, i) => many.one(i, i === 5 ? "running" : "ready"))));
+  touch("x1", "pointerup", 2); t.mock.timers.tick(400);
+  assert.deepEqual(groups(v), before);
+  touch("x3", "pointerup", 1); t.mock.timers.tick(400);
+  assert.deepEqual(groups(v)[0], ["x5"]);
+});
+
+test("among more than three a long name has lines of its own; up to three stay as they are", (t) => {
+  const named = (n, on, label) => ctxOf(many(n, on).map(([id, st]) => [id, { ...st, attributes: { ...st.attributes, label: `${label} ${st.attributes.order}` } }]));
+  const v = show(named(6, 3, "Waschmaschine Einliegerwohnung"), t), long = () => v.host.querySelector(".apl").hasAttribute("data-long");
+  assert.equal(long(), true);
+  v.page.update(named(6, 3, "Nr")); assert.equal(long(), false);
+  v.page.update(named(3, 3, "Waschmaschine Einliegerwohnung")); assert.equal(long(), false);
 });

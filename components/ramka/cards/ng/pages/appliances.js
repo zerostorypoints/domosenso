@@ -27,6 +27,8 @@ const SETTLE_MS = 300;
 // Upright: how high a large card is at least, and what header, strip and gaps take; a strip's tile.
 const LARGE_H = 200, HEAD_H = 100, STRIP_H = 92, STRIP_W = 200, GAP = 14;
 // The names at rest take three rows at most, by the width their words will have.
+// What else is in the line of a large card's name: its state, and the padding.
+const NAME_BESIDE = 170;
 const NAME_ROWS = 3, NAME_EM = parseFloat(TOKENS.scale["--t-lead"]) * 1.08, NAME_PAD = 32, NAME_GAP = 8;
 
 const CSS = `
@@ -40,8 +42,12 @@ const CSS = `
 .apl[data-strip] .tiles { flex: none; grid-auto-rows: 92px; }
 .apl[data-strip] .apt { padding: 10px 16px; --nm-most: var(--t-title); --rest-most: var(--t-lead); }
 .apl[data-strip][data-orient="portrait"] .row { grid-auto-rows: minmax(0, 1fr); }
+.apl[data-strip][data-orient="portrait"] .apc :is(.bar, .sm) { margin-top: 10px; }
 .apl[data-strip]:not([data-words="under"]) .apc .sm { display: flex; flex-wrap: wrap; column-gap: 14px; }
 .apl[data-strip][data-count="1"] .apc .big { --most: min(var(--v-hero), 14vh); }
+/* A long name among more than three: two lines, in every card, so that the machines stand level. */
+.apl[data-long] .apc { --top: 48px; }
+.apl[data-long] .apc .nm { font-size: var(--t-title); line-height: 1.25; white-space: normal; text-wrap: balance; overflow: visible; }
 .apl .names { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; }
 .apl .names .lb { margin-right: 8px; font-size: var(--t-lead); color: var(--faint); }
 .apl :is(.apt, .apn) { cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -58,7 +64,7 @@ const CSS = `
    that the machine itself fills the cell. The cell begins a little before the card's padding: an open door may too. */
 .apc { position: relative; overflow: hidden; min-width: 0; min-height: 0; margin: 0; padding: 22px 26px 18px; border: 0; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card);
   color: var(--text); font: inherit; text-align: left; cursor: pointer; display: grid; -webkit-tap-highlight-color: transparent;
-  grid-template: "top top" 32px "pic say" minmax(0, 1fr) "set set" 24px / minmax(0, var(--pic)) minmax(0, 1fr); --pic: 67.5%; --room: 150cqw; --live: var(--faint); }
+  grid-template: "top top" var(--top) "pic say" minmax(0, 1fr) "set set" 24px / minmax(0, var(--pic)) minmax(0, 1fr); --pic: 67.5%; --top: 32px; --room: 150cqw; --live: var(--faint); }
 .apc > span, .apc .say > span { display: block; }
 .apc[data-weight="work"] { --live: var(--tungsten); }
 .apc[data-weight="wait"] { --live: var(--text); }
@@ -92,7 +98,7 @@ const CSS = `
 .apl[data-count="1"] .apc .bar { max-width: 420px; }
 
 /* Three: the words under the picture, each on one line, so that the machines stand level. */
-.apl[data-words="under"] .apc { grid-template: "top" 32px "pic" minmax(0, 1fr) "say" 170px "set" 30px / minmax(0, 1fr); padding: 20px 22px; }
+.apl[data-words="under"] .apc { grid-template: "top" var(--top) "pic" minmax(0, 1fr) "say" 170px "set" 30px / minmax(0, 1fr); padding: 20px 22px; }
 .apl[data-words="under"] .apc .pic { height: 100%; width: 100%; aspect-ratio: auto; margin-left: 0; }
 .apl[data-words="under"] .apc .say { align-self: start; margin-left: 0; padding-top: 4px; }
 .apl:is([data-words="under"], [data-count="3"]) .apc .big { font-size: min(var(--most), calc(100cqw / var(--whole))); white-space: nowrap; }
@@ -154,7 +160,8 @@ export const APPLIANCES = {
     const [row, none, tiles, names] = root.children, label = names.firstChild, more = names.lastChild;
     const hosts = { large: row, tiles, names };
     const cards = new Map();         // machine id -> {form, el, write(m, now), update(m)?, destroy()}
-    let plan = null, pressed = false, settle = null;
+    const fingers = new Set();       // the pointers that are down
+    let plan = null, settle = null;
 
     function write({ el, parts }, m, now) {
       const s = lines(ctx, m, now), done = progress(m, now);
@@ -197,7 +204,7 @@ export const APPLIANCES = {
     function planFor(space) {
       const { w = 1280, h = 800 } = ctx.size ?? {}, upright = ctx.size?.orientation === "portrait";
       const room = { w: w - HEAD_H, h: h - HEAD_H, upright };
-      if (pressed && plan?.space === space?.id) {
+      if (fingers.size && plan?.space === space?.id) {
         const now = new Map(space?.machines.map((m) => [m.id, m]));
         const kept = Object.fromEntries(["large", "tiles", "names", "more"].map((k) => [k, plan[k].map((m) => now.get(m.id) ?? m)]));
         return { ...plan, ...kept, upright };
@@ -206,7 +213,7 @@ export const APPLIANCES = {
       const strip = l.large.length > 0 && l.tiles.length > 0, alone = !l.large.length && !l.tiles.length && l.names.length > 0;
       const cols = strip ? stripColumns(l.tiles.length, room.w)
         : alone ? columnsFor(l.names.length + (l.more.length ? 1 : 0), room.w, room.h * 2, 200) : columnsFor(l.tiles.length, room.w, room.h - (l.names.length || l.more.length ? 60 : 0));
-      return { ...l, space: space?.id, strip, alone, cols, upright };
+      return { ...l, space: space?.id, strip, alone, cols, upright, name: (upright ? room.w : room.w / Math.max(1, l.large.length) - GAP) - NAME_BESIDE };
     }
 
     function draw() {
@@ -216,6 +223,7 @@ export const APPLIANCES = {
       root.dataset.count = large.length;
       root.dataset.orient = upright ? "portrait" : "landscape";
       root.dataset.words = large.length > 2 && !upright ? "under" : "beside";
+      root.toggleAttribute("data-long", plan.tiles.length + plan.names.length > 0 && large.some((m) => widthOf(m.name) * NAME_EM * 1.45 > plan.name));
       root.toggleAttribute("data-many", plan.tiles.length + plan.names.length > 0);
       root.toggleAttribute("data-strip", plan.strip);
       root.toggleAttribute("data-alone", plan.alone);
@@ -247,8 +255,12 @@ export const APPLIANCES = {
       if (all.length > 1) ctx.go({ page: "appliances", sub: all[(i + (dir < 0 ? -1 : 1) + all.length) % all.length].id });
     }
 
-    const press = () => { clearTimeout(settle); pressed = true; };
-    const lift = () => { if (pressed) { clearTimeout(settle); settle = setTimeout(() => { pressed = false; draw(); }, SETTLE_MS); } };
+    const press = (e) => { clearTimeout(settle); settle = null; fingers.add(e.pointerId); };
+    const lift = (e) => {
+      if (e.type === "blur" ? e.target !== window || !fingers.size : !fingers.has(e.pointerId)) return;
+      if (e.type !== "blur" && fingers.size > 1) { fingers.delete(e.pointerId); return; }
+      clearTimeout(settle); settle = setTimeout(() => { fingers.clear(); draw(); }, SETTLE_MS);
+    };
     root.addEventListener("pointerdown", press);
     for (const type of ["pointerup", "pointercancel", "blur"]) window.addEventListener(type, lift, true);
 

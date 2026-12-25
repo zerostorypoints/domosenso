@@ -1534,10 +1534,10 @@
       "rest_label": "Nie pracują",
       "quiet": "Nic nie pracuje",
       "resting": {
-        "one": "{count} wyłączone",
-        "few": "{count} wyłączone",
-        "many": "{count} wyłączonych",
-        "other": "{count} wyłączonych"
+        "one": "{count} nie pracuje",
+        "few": "{count} nie pracują",
+        "many": "{count} nie pracuje",
+        "other": "{count} nie pracuje"
       },
       "busy": {
         "one": "{count} urządzenie pracuje lub czeka",

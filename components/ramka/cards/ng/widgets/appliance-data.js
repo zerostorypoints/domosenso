@@ -15,11 +15,11 @@ const date = (v) => { const d = new Date(v ?? NaN); return Number.isNaN(d.getTim
 // An Area called "101" comes as a number.
 const name = (v) => (v == null || v === "" ? null : String(v));
 
-// What a machine is, by its sensor: an unavailable template sensor has lost its attributes.
+// What a machine is and whether its run is open, by its sensor: an unavailable template sensor has lost its attributes.
 const known = new Map();
 function attributesOf(id, st) {
   const a = st?.attributes ?? {};
-  if (a.component === "appliances") { known.set(id, { component: a.component, id: a.id, kind: a.kind, label: a.label, order: a.order, area: a.area, area_name: a.area_name }); return a; }
+  if (a.component === "appliances") { known.set(id, { component: a.component, id: a.id, kind: a.kind, label: a.label, order: a.order, area: a.area, area_name: a.area_name, since: a.since, finished: a.finished }); return a; }
   return st?.state === "unavailable" ? known.get(id) : undefined;
 }
 

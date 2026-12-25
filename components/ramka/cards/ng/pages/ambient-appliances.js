@@ -58,6 +58,14 @@ const CSS = `
 .aap[data-count="1"] .aac { --most: var(--v-scr-hero); }
 .aap[data-count="1"] .big { font-weight: 200; }
 
+/* A long name among more than three: lines of its own, as many in every card, so that the machines stand level. */
+.aap[data-long] .aac .nm { font-size: min(var(--t-scr-name), 7.4cqw); line-height: 1.2; min-height: calc(var(--nl) * 1.2em); white-space: normal; text-wrap: balance; overflow: visible; }
+.aap[data-long] .aac[data-words="under"] { grid-template: "nm nm" auto "ph ph" auto "pic pic" minmax(0, 1fr) "big big" auto "sm sm" auto / minmax(0, 1fr) auto; }
+.aap[data-long] .aac[data-words="under"] .ph { font-size: min(var(--t-scr-name), 7.4cqw); min-height: 1.25em; }
+.aap[data-long] .aac[data-words="under"]:has(.ph[hidden]) .nm { min-height: calc(var(--nl) * 1.2em + 1.25em); }
+.aap[data-long][data-orient="portrait"] .aac[data-words="beside"] .nm { font-size: min(var(--t-scr-name), 5cqw); min-height: 0; }
+.aap[data-long][data-orient="portrait"][data-count="3"] .aac[data-words="beside"] .nm { font-size: min(var(--t-scr-name), 4.2cqw); }
+
 /* More than three. The line at rest stands under them all, across the columns. */
 .aap .aaq { grid-column: 1 / -1; padding: 0 4px; font-size: var(--t-scr-line); line-height: 1.4; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .aap[data-grid] { grid-template: repeat(var(--rows), minmax(0, 1fr)) / repeat(var(--cols), minmax(0, 1fr)); }
@@ -127,16 +135,25 @@ export const AMBIENT_APPLIANCES = {
     const small = (make, m) => { const it = make("div", m); it.el.dataset.appliance = m.id; return it; };
     const MAKE = { large: build, tile: (m) => small(tile, m), name: (m) => nameOf("div", m) };
 
+    // Whether a name of the large ones is too long for its line, which it shares with the phase where the words are under the picture.
+    function isLong(large, upright) {
+      const { w = 1280 } = ctx.size ?? {}, n = large.length, inner = (upright ? w - 48 : (w - 48) / n - 14) - 52, under = !upright && n > 1 || upright && n === 1;
+      const size = Math.min(parseFloat(FAR_LARGE["--t-scr-time"]), inner * (under ? .086 : .06)), room = upright && n === 3 ? inner * .42 : inner;
+      root.style.setProperty("--nl", large.some((m) => widthOf(m.name) * 1.08 * Math.min(parseFloat(FAR_LARGE["--t-scr-name"]), inner * .074) > inner) ? 2 : 1);
+      return large.some((m) => (widthOf(m.name) * 1.08 + (under && m.phase ? widthOf(lines(ctx, m, new Date()).phase) + .8 : 0)) * size > room);
+    }
+
     // As many names as the line holds, the number that may follow them included.
     function fit(rest) {
       const em = parseFloat(FAR_LARGE["--t-scr-line"]), most = ((ctx.size?.w ?? 1280) - 60) / em / 1.06;
       const all = widthOf(`${ctx.t("ng.appliances.rest_label")}: `), names = rest.map((m) => widthOf(`${m.name} · `));
       if (all + names.reduce((a, b) => a + b, 0) <= most) return rest.length;
-      let n = 0, w = all + widthOf(restingCount(ctx, rest.length));
+      let n = 0, w = all + widthOf(`+${rest.length}`);
       while (w + names[n] <= most) w += names[n++];
       return n;
     }
-    const lineOf = ({ names, more }) => `${ctx.t("ng.appliances.rest_label")}: ${[...names.map((m) => m.name), ...(more.length ? [restingCount(ctx, more.length)] : [])].join(" · ")}`;
+    // A number alone is a sentence; after names it says how many more.
+    const lineOf = ({ names, more }) => !names.length ? restingCount(ctx, more.length) : `${ctx.t("ng.appliances.rest_label")}: ${[...names.map((m) => m.name), ...(more.length ? [`+${more.length}`] : [])].join(" · ")}`;
 
     function write({ el, parts }, m, now) {
       const s = lines(ctx, m, now);
@@ -160,6 +177,7 @@ export const AMBIENT_APPLIANCES = {
       const on = large.filter(works).length, mixed = all.length === n && on > 0 && on < n;
       root.dataset.count = n;
       root.dataset.orient = upright ? "portrait" : "landscape";
+      root.toggleAttribute("data-long", all.length > n && n > 0 && isLong(large, upright));
       root.toggleAttribute("data-grid", !n && all.length > 0);
       // One that works beside two at rest has half the room.
       root.style.setProperty("--shares", large.map((m) => `${mixed && works(m) ? (on > 1 ? 1.5 : 2) : 1}fr`).join(" ") || "1fr");

@@ -121,7 +121,7 @@ export function nameOf(tag, machine) {
   };
 }
 
-// "8 off": in the plural form of the language, from its own keys.
+// "8 not running": in the plural form of the language, from its own keys.
 export function restingCount(ctx, count) {
   const key = `ng.appliances.resting.${new Intl.PluralRules(ctx.lang).select(count)}`, said = ctx.t(key, { count });
   return said === key ? ctx.t("ng.appliances.resting.other", { count }) : said;

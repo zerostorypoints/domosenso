@@ -465,9 +465,11 @@ test("more than three on: tiles that stand still; the line ends with a number wh
   assert.deepEqual([cards(app), root.dataset.count, moving(app), quiet(app)], [["x0", "x1", "x2"], "3", 3, "Nie pracują: Nr 3 · Nr 4 · Nr 5 · Nr 6 · Nr 7"]);
   put(app, many(16, 5));
   assert.deepEqual([cards(app), moving(app)], [["x0", "x1", "x2", "x3", "x4"], 0]);
-  assert.match(quiet(app), /^Nie pracują: Nr 5 · .* · \d+ wyłączon(e|ych)$/);
+  assert.match(quiet(app), /^Nie pracują: Nr 5 · .* · \+\d+$/);
   assert.deepEqual([says(app, "x0", ".nm"), says(app, "x0", ".big"), says(app, "x0", ".ln")], ["Nr 0", "24 min", "Płukanie · koniec 21:37"]);
   assert.equal($(app, ".aap button"), null, "nothing to press");
+  put(app, many(20, 14));
+  assert.equal(quiet(app), "6 nie pracuje", "a number alone is a sentence");
 });
 
 test("all at rest: equal tiles up to six, names above", () => {
@@ -584,4 +586,9 @@ test("while it shows, the machines move; once it leaves no frame is asked for", 
   assert.equal(live.frames.size, 1);
   up(app);
   assert.equal(live.frames.size, 0);
+});
+
+test("among more than three a long name has lines of its own; up to three stay as they are", () => {
+  const named = (n, on) => Object.fromEntries(Object.entries(many(n, on)).map(([id, st], i) => [id, { ...st, attributes: { ...st.attributes, label: `Waschmaschine Einliegerwohnung ${i}` } }]));
+  for (const [n, long] of [[5, true], [3, false]]) { const app = appOf(hassOf({ mode: "takeover", over: named(n, 3) })); assert.equal($(app, ".aap").hasAttribute("data-long"), long); app.remove(); }
 });

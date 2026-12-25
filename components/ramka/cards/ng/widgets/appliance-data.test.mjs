@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { makeContext } from "../core/context.js";
+import { isOn } from "./appliance-layout.js";
 import { UNASSIGNED, active, activeUntil, lines, machines, progress, sentence, spaces } from "./appliance-data.js";
 import en from "../../../translations/en.json" with { type: "json" };
 import de from "../../../translations/de.json" with { type: "json" };
@@ -221,4 +222,14 @@ test("a space is active until its last finished load is 2 hours old, without end
   assert.equal(until(sensor("washer", "done", { finished: iso(13, 32) }), sensor("dryer", "done", { finished: iso(14, 2) })), at(16, 2).getTime());
   assert.equal(until(sensor("washer", "done", { finished: iso(13, 32) }), sensor("dryer", "paused")), Infinity);
   assert.equal(until(sensor("washer", "done", { finished: iso(12, 32) })), null);
+});
+
+test("a machine whose sensor is away for a moment in the middle of a run is not at rest", () => {
+  const attributes = { component: "appliances", id: "gone", kind: "washer", since: "2026-12-06T13:00:00Z", finished: null };
+  const read = (state, a = {}) => machines({ hass: { states: { "sensor.appliances_gone": { state, attributes: a } } }, t: (k) => k })[0];
+  read("running", attributes);
+  const away = read("unavailable");
+  assert.deepEqual([away.state, away.since?.toISOString(), isOn(away)], ["offline", "2026-12-06T13:00:00.000Z", true]);
+  read("done", { ...attributes, finished: "2026-12-06T14:00:00Z" });
+  assert.equal(isOn(read("unavailable")), false, "its run was over");
 });

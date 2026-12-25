@@ -46,13 +46,23 @@ export function stillPicture(host, machine) {
   el.setAttribute("aria-hidden", "true");
   root.innerHTML = `<style>${CSS}\n${TONES}</style>`;
   host.append(el);
-  let shown = null;
-  // A machine without its own picture would leave its drum hanging in the air; another part may be missing.
-  root.addEventListener("error", (e) => { if (e.target.matches?.(".body, .open")) e.target.closest(".frame").remove(); else e.target.remove?.(); }, true);
+  let shown = null, last = null, failed = false;
+  // A machine without its own picture would leave its drum hanging in the air, and the one before it tells what is no longer
+  // so; another part may be missing.
+  root.addEventListener("error", (e) => {
+    failed ||= root.lastElementChild.contains(e.target);
+    if (!e.target.matches?.(".body, .open")) e.target.remove?.();
+    else if (root.lastElementChild.contains(e.target)) for (const f of root.querySelectorAll(".frame")) f.remove();
+    else e.target.closest(".frame").remove();
+  }, true);
+  // The network was away: once more when somebody looks again, not with every reading.
+  const again = () => { if (failed && !document.hidden) { shown = null; update(last); } };
+  document.addEventListener("visibilitychange", again);
   function update(m) {
+    last = m;
     const scene = sceneOf(m), look = [m.kind, scene, loaded(m), isOpen(m)].join();
     if (look === shown) return;
-    shown = look;
+    shown = look; failed = false;
     const t = document.createElement("template");
     t.innerHTML = html(m, scene);
     const frame = t.content.firstChild;
@@ -62,10 +72,10 @@ export function stillPicture(host, machine) {
     // By `load`, not decode(): a hidden page (the screen is off) holds decode() back, and the tile would be empty when it
     // comes on. decoding="sync" draws all parts in the same frame.
     const waits = new Set([...frame.querySelectorAll("img")].filter((i) => !(i.complete && i.naturalWidth)));
-    const there = () => { if (waits.size || look !== shown || !frame.isConnected) return; for (const old of root.querySelectorAll(".frame")) if (old !== frame) old.remove(); frame.dataset.there = ""; };
+    const there = () => { if (waits.size || look !== shown || frame.parentNode !== root) return; for (const old of root.querySelectorAll(".frame")) if (old !== frame) old.remove(); frame.dataset.there = ""; };
     for (const i of [...waits]) for (const type of ["load", "error"]) i.addEventListener(type, () => { waits.delete(i); there(); }, { once: true });
     there();
   }
   update(machine);
-  return { update, destroy: () => el.remove() };
+  return { update, destroy() { document.removeEventListener("visibilitychange", again); el.remove(); } };
 }

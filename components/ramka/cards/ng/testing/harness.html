@@ -28,6 +28,7 @@
       &sheet=<id> (that sheet open, e.g. attn: the notice centre) &tap=<selector> (then a tap on the
       first element of the card matching it, e.g. a line's Later)
       &appliances=<scene>[:<kind>][,...]&motion=full|calm|still&height=<px>&fps (machines alone: appliances.mjs)
+      &then=<scene>[,<scene>...] (the machines change to it once the page has loaded)
       &machines=<scene>, room-<n>-<on> (the Appliances page's sensors, fixture-hass.mjs sceneMachines)
       &aplmode=active|takeover (how they come into Ambient; screen=appliances is their first space, &up=<n> the next)
       &aircheck=overview|ambient|dashboard (require visible Air content)
@@ -333,6 +334,12 @@
       if (!el) throw new Error(`tap: nothing matches ${q.get("tap")}`);
       el.click();
     }
+    // ?then=<scene>[,<scene>...]: the machines change after the page has loaded, one scene after the other.
+    for (const scene of (q.get("then") || "").split(",").filter(Boolean)) {
+      await new Promise((r) => setTimeout(r, 700));
+      const { sceneMachines } = await import("./fixture-hass.mjs"), kept = Object.entries(app._hass.states).filter(([id]) => !id.startsWith("sensor.appliances_"));
+      app.hass = { ...app._hass, states: { ...Object.fromEntries(kept), ...sceneMachines(scene, opts.lang) } };
+    }
     // Settled: give widgets their statistics and forecasts, then look for horizontal overflow. The
     // layout is measured in the font the page asked for: a run whose Geist file was still loading
     // measured the fallback font's wider labels, and passed or failed by timing.
@@ -409,6 +416,8 @@
           const c = host.getBoundingClientRect(), name = host.dataset.machine ?? host.dataset.appliance ?? "number", pic = host.querySelector(".pic")?.getBoundingClientRect();
           if (host.localName === "button" && c.height && (c.height < 44 || c.width < 44)) cut.push(`${name}: ${Math.round(c.width)}x${Math.round(c.height)}, too small to hit`);
           if (c.height && (c.bottom > innerHeight + 1 || c.top < 0)) cut.push(`${name} is not on the screen (${Math.round(c.top)}..${Math.round(c.bottom)})`);
+          const still = pic?.width && host.querySelector(".pic").firstElementChild?.shadowRoot;
+          if (pic?.width && !still?.querySelector(".frame[data-there]")) cut.push(`${name} has no picture`);
           for (const el of host.querySelectorAll(".nm, .big, .ln, .st")) {
             if (el.hidden || !el.textContent) continue;
             const range = document.createRange(); range.selectNodeContents(el);
@@ -416,6 +425,11 @@
             if (r.width && (r.left < c.left || right > c.right - 4 || r.top < c.top || r.bottom > c.bottom)) cut.push(`${name} "${el.textContent}" outside its tile (${Math.round(r.top - c.top)}..${Math.round(r.bottom - c.top)} of ${Math.round(c.height)})`);
             if (r.width && pic?.width && r.left < pic.right - 1 && r.top < pic.bottom - 1) cut.push(`${name} "${el.textContent}" over its picture`);
           }
+        }
+        // Among more than three machines the names of the large ones are whole.
+        if (host.matches?.(":is(.apl[data-many] .apc, .aap[data-long] .aac)")) {
+          const nm = host.querySelector(".nm");
+          if (nm.scrollWidth > nm.clientWidth + 1) cut.push(`"${nm.textContent}" cut short`);
         }
         // The appliances in Ambient (pages/ambient-appliances.js): every word inside its card, none cut, none over another.
         if (host.classList?.contains("aac")) {

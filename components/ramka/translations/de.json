@@ -1534,10 +1534,10 @@
       "rest_label": "Nicht in Betrieb",
       "quiet": "Nichts läuft",
       "resting": {
-        "one": "{count} ausgeschaltet",
-        "few": "{count} ausgeschaltet",
-        "many": "{count} ausgeschaltet",
-        "other": "{count} ausgeschaltet"
+        "one": "{count} nicht in Betrieb",
+        "few": "{count} nicht in Betrieb",
+        "many": "{count} nicht in Betrieb",
+        "other": "{count} nicht in Betrieb"
       },
       "busy": {
         "one": "{count} Gerät läuft oder wartet",

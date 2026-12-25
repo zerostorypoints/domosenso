@@ -242,6 +242,10 @@ export function matrix() {
     const room = (name, query) => cases.push({ name: `appliances-room-${name}-${s}`, query: { ...page, theme: "dark", ...query }, width, height });
     room("4-1-night", { machines: "room-4-1", expect: ".apl[data-strip] .apc" });
     room("6-3-day", { machines: "room-6-3", theme: "light" });
+    room("6-3-de", { machines: "roomlong-6-3", lang: "de" });
+    // Large to tile and back once every picture is in the cache.
+    room("change-tiles-night", { machines: "room-6-1", then: "room-6-5", expect: ".tiles .apt" });
+    room("change-back-day", { machines: "room-6-1", then: "room-6-5,room-6-2", theme: "light", expect: ".apl[data-strip] .apt" });
     room("6-5-night", { machines: "room-6-5", expect: ".tiles .apt", absent: ".apc" });
     room("8-2-day", { machines: "room-8-2", theme: "light", expect: ".names .apn" });
     room("9-0-night", { machines: "room-9-0", expect: ".apl[data-alone] .apn" });
@@ -274,6 +278,8 @@ export function matrix() {
     add("one-of-two-night", { machines: "resting", aplmode: "takeover" });
     add("long-night", { machines: "long", aplmode: "takeover", lang: "de" });
     add("room-4-1-night", { machines: "room-4-1", aplmode: "takeover" });
+    add("room-6-3-de", { machines: "roomlong-6-3", aplmode: "takeover", lang: "de", expect: ".aap[data-long] .aac" });
+    add("room-change-night", { machines: "room-6-1", then: "room-6-5,room-6-1,room-6-4", aplmode: "takeover", expect: ".aap .apt" });
     add("room-6-5-night", { machines: "room-6-5", aplmode: "takeover", expect: ".aap .apt" });
     add("room-8-3-day", { machines: "room-8-3", aplmode: "takeover", theme: "light", expect: ".aap .aaq:not([hidden])" });
     add("room-9-0-night", { machines: "room-9-0", screen: "appliances", expect: ".aap .apn" });

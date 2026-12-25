@@ -1534,10 +1534,10 @@
       "rest_label": "Not running",
       "quiet": "Nothing is running",
       "resting": {
-        "one": "{count} off",
-        "few": "{count} off",
-        "many": "{count} off",
-        "other": "{count} off"
+        "one": "{count} not running",
+        "few": "{count} not running",
+        "many": "{count} not running",
+        "other": "{count} not running"
       },
       "busy": {
         "one": "{count} appliance is running or waiting",

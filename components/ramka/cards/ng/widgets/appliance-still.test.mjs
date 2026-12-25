@@ -65,3 +65,31 @@ test("without the machine's own picture nothing is left hanging; another part ma
   await settled();
   assert.equal(root.querySelector(".frame"), null);
 });
+
+test("a tile that is built before it is put into the page has its picture, also with every part in the cache", (t) => {
+  const was = Object.getOwnPropertyDescriptor(window.HTMLImageElement.prototype, "complete"), wide = Object.getOwnPropertyDescriptor(window.HTMLImageElement.prototype, "naturalWidth");
+  Object.defineProperty(window.HTMLImageElement.prototype, "complete", { configurable: true, get: () => true });
+  Object.defineProperty(window.HTMLImageElement.prototype, "naturalWidth", { configurable: true, get: () => 880 });
+  t.after(() => { for (const [k, d] of [["complete", was], ["naturalWidth", wide]]) { delete window.HTMLImageElement.prototype[k]; if (d) Object.defineProperty(window.HTMLImageElement.prototype, k, d); } });
+  const host = document.createElement("div"), p = stillPicture(host, m()), frames = () => [...host.firstElementChild.shadowRoot.querySelectorAll(".frame")];
+  assert.deepEqual(frames().map((f) => "there" in f.dataset), [true]);
+  p.update(m({ state: "running" }));
+  assert.deepEqual(frames().map((f) => [f.dataset.scene, "there" in f.dataset]), [["run", true]]);
+});
+
+test("a picture that failed leaves no outdated one behind and is tried again when the page shows", (t) => {
+  const { p, root } = mounted(t, m({ state: "running" })), frames = () => [...root.querySelectorAll(".frame")].map((f) => [f.dataset.scene, "there" in f.dataset]);
+  const show = () => document.dispatchEvent(new window.Event("visibilitychange"));
+  arrive(root);
+  p.update(m({ state: "done", door: "open" }));
+  root.querySelector(".open").dispatchEvent(new window.Event("error"));
+  assert.deepEqual(frames(), [], "the running one would tell something else");
+  show();
+  arrive(root);
+  assert.deepEqual(frames(), [["open", true]]);
+  const kept = root.querySelector(".frame");
+  show();
+  assert.equal(root.querySelector(".frame"), kept, "one that is there is left alone");
+  p.destroy();
+  assert.doesNotThrow(show);
+});

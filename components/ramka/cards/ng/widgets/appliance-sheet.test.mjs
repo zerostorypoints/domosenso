@@ -529,7 +529,7 @@ const room = (n, state = () => "ready") => Object.assign({}, ...Array.from({ len
 test("the number opens the list of those it counts, each with its state; a row opens the machine's sheet", () => {
   const v = open(room(16, (i) => (i ? (i === 15 ? "offline" : "off") : "running")), { sheet: null });
   v.tap("[data-more]");
-  assert.deepEqual([v.$(".sheet").dataset.sheet, v.$(".sheet .sh b").textContent], ["appliances.more", "5 wyłączonych"]);
+  assert.deepEqual([v.$(".sheet").dataset.sheet, v.$(".sheet .sh b").textContent], ["appliances.more", "5 nie pracuje"]);
   const rows = () => v.$$(".sheet .apm").map((b) => [b.querySelector("b").textContent, b.querySelector("span").textContent]);
   assert.deepEqual(rows(), [["Nr 11", "Wyłączone"], ["Nr 12", "Wyłączone"], ["Nr 13", "Wyłączone"], ["Nr 14", "Wyłączone"], ["Nr 15", "Brak połączenia"]]);
   // One that starts stays where it is, under the finger, and says so.
