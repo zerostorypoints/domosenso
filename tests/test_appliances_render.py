@@ -32,6 +32,17 @@ def sensors(pkg):
     return [s for block in pkg.get("template", []) for s in block.get("sensor", [])]
 
 
+BAD_PLACE_AND_READINGS = [
+    ({"area": "Laundry room"}, "area must be an area id"),
+    ({"area": 7}, "area must be an area id"),
+    ({"area": ""}, "area must be an area id"),
+    ({"readings": ["sensor.x"]}, "readings must be a mapping"),
+    ({"readings": {"pressure": "sensor.x"}}, "readings has no 'pressure'; use power, energy, temperature, humidity, water"),
+    ({"readings": {"power": "plug"}}, "readings.power must be an entity id"),
+    ({"readings": {"energy": "number.x"}}, "readings.energy must be a sensor entity"),
+]
+
+
 @pytest.mark.parametrize("change, text", [
     ({"id": "My washer"}, "id must be a slug"),
     ({"id": "washer_"}, "id must be a slug"),
@@ -61,6 +72,7 @@ def sensors(pkg):
     ({"buttons": ["button.x"]}, "buttons must be a mapping"),
     ({"buttons": {"open": "button.x"}}, "buttons.open is not known"),
     ({"buttons": {"start": "switch.plug"}}, "buttons.start must be a button entity"),
+    *BAD_PLACE_AND_READINGS,
 ])
 def test_bad_input_is_refused(tmp_path, change, text):
     with pytest.raises(RenderError, match=f"appliances: .*{text}"):
@@ -80,6 +92,7 @@ def test_bad_input_is_refused(tmp_path, change, text):
         "phase": "sensor.x", "ends": "sensor.x", "starts": "sensor.x", "program": "select.x", "temperature": "select.x",
         "spin": "select.x", "delay": "number.x", "remote": {"entity": "sensor.x"}, "buttons": {"start": "button.x"},
         "states": {"running": ["on"]}, "phases": {"wash": ["on"]}, "refresh": True}.items()],
+    *BAD_PLACE_AND_READINGS,
 ])
 def test_a_machine_known_by_its_power_is_checked(tmp_path, change, text):
     with pytest.raises(RenderError, match=f"appliances: .*{text}"):
@@ -173,13 +186,15 @@ def block_of(pkg, sensor_id="sensor.appliances_washer"):
     return block, block["sensor"][0]
 
 
-def play(tmp_path, appliance, events, start=None, until=0, log=None, unit="W"):
+def play(tmp_path, appliance, events, start=None, until=0, log=None, unit="W", areas=None, stands=None):
     """events: [(seconds or time, role, word)]. The sensor after each event and each full minute, its own
     last state fed back as Home Assistant does: [(time, state, attributes)] at every change.
     start: what it held before (time, state, attributes), as after a restart, written again at the first event; the
     role "boot" is Home Assistant's start, before which nothing is calculated. Without it the sensor hears its
     entities before that trigger comes, as it can in Home Assistant. until: seconds after the last event that go on with nothing but minutes. log: a list
-    that gets (time, message) of every line the block writes into Home Assistant's log. unit: that of the role "power"."""
+    that gets (time, message) of every line the block writes into Home Assistant's log. unit: that of the role "power".
+    areas, stands: the areas of the home and where its entities stand, as `evaluate` takes them; the roles of the same
+    names change them. The role "reading" is an entity the machine shows and does not watch."""
     block, sensor = block_of(render(tmp_path, [appliance]), f"sensor.appliances_{appliance['id']}")
     entity = sensor["default_entity_id"]
     timed = [(t if isinstance(t, datetime) else at(t), role, word) for t, role, word in events]
@@ -190,6 +205,7 @@ def play(tmp_path, appliance, events, start=None, until=0, log=None, unit="W"):
         timed.append((minute, None, None))
         minute += timedelta(minutes=1)
     world, held, seen = {}, None, []
+    registry = {"areas": areas or {}, "stands": stands or {}}
     booting = any(role == "boot" for _, role, _ in timed)
     if start:
         # Home Assistant keeps a state over a restart as JSON.
@@ -200,11 +216,15 @@ def play(tmp_path, appliance, events, start=None, until=0, log=None, unit="W"):
             world[ROLES[role]] = (word, {})
         if role == "power":
             world["sensor.p"] = (str(word), {"unit_of_measurement": unit})
+        if role == "reading":
+            world["sensor.meter"] = (str(word), {})
+        if role in registry:
+            registry[role] = word
         booting = booting and role != "boot"
-        if booting:
+        if booting or role in ("reading", *registry):
             continue
         (name, template), = block["variables"].items()
-        value = native(evaluate(template, world, now=now, trigger={"platform": platform}))
+        value = native(evaluate(template, world, now=now, trigger={"platform": platform}, **registry))
         # The block's actions run in the same pass, after the variables and before the sensor.
         for step in block.get("actions", []):
             (condition,) = step["if"]
@@ -746,7 +766,7 @@ def test_memory(tmp_path):
     seen = play(tmp_path, FULL, [(0, "phase", "spin"), (0, "state", "idle"), (0, "boot", None), (60, "state", "running"),
                                  (100, "phase", "anticrease"), (200, "state", "unavailable"), (210, "door", "off"), (230, "door", "on")])
     memory = [a["memory"] for _, _, a in seen]
-    assert memory[0] == {"stage": "none", "open": False, "stale": "spin", "heard": "spin", "shut": False, "lost": None, "phase_lost": None, "back": False, "last": "ready", "words": [], "at": iso(0)}
+    assert memory[0] == {"stage": "none", "open": False, "stale": "spin", "heard": "spin", "shut": False, "lost": None, "phase_lost": None, "back": False, "last": "ready", "room": [None, None], "words": [], "at": iso(0)}
     assert after(seen, 60)[1]["memory"] == {**memory[0], "stage": "run", "open": True, "last": "running", "at": iso(60)}
     assert after(seen, 100)[1]["memory"] == {**memory[0], "stage": "done", "open": True, "stale": None, "heard": "anticrease", "last": "done", "at": iso(100)}
     assert after(seen, 210)[1]["memory"]["shut"] is True
@@ -969,6 +989,63 @@ def test_a_reading_that_is_no_power_is_no_contact(tmp_path, unit, word):
 def test_a_power_sensor_watches_its_plug_and_door(tmp_path):
     block, _ = block_of(render(tmp_path, [PLUG_DOOR]), "sensor.appliances_dishwasher")
     assert block["triggers"][-1] == {"trigger": "state", "entity_id": ["sensor.p", "binary_sensor.w_door"]}
+
+
+# --- where a machine stands, readings from other devices -------------------------------------------------
+
+AREAS = {"bathroom": "Bathroom", "kitchen": "Kitchen"}
+
+
+def places(seen):
+    return attribute([(t, s, {"place": (a["area"], a["area_name"])}) for t, s, a in seen], "place")
+
+
+@pytest.mark.parametrize("appliance, source, events", [(FULL, "sensor.w_state", RUN), (PLUG_DOOR, "sensor.p", watts((0, 2)))])
+def test_a_machine_stands_where_its_entity_does(tmp_path, appliance, source, events):
+    stands = {source: "bathroom", ROLES["door"]: "kitchen"}
+    assert places(play(tmp_path, appliance, events, areas=AREAS, stands=stands)) == [("bathroom", "Bathroom")]
+    assert places(play(tmp_path, appliance, events, areas=AREAS)) == [(None, None)]
+
+
+@pytest.mark.parametrize("appliance, source, events", [(FULL, "sensor.w_state", RUN), (PLUG_DOOR, "sensor.p", watts((0, 2)))])
+def test_the_area_of_the_input_wins(tmp_path, appliance, source, events):
+    stands = {source: "bathroom"}
+    assert places(play(tmp_path, {**appliance, "area": "kitchen"}, events, areas=AREAS, stands=stands)) == [("kitchen", "Kitchen")]
+    # One Home Assistant does not know is a mistake to be seen, not the entity's Area.
+    assert places(play(tmp_path, {**appliance, "area": "cellar"}, events, areas=AREAS, stands=stands)) == [(None, None)]
+
+
+def test_a_machine_that_is_away_keeps_its_area(tmp_path):
+    seen = play(tmp_path, FULL, [*RUN, (100, "state", "unavailable")], until=300, areas=AREAS, stands={"sensor.w_state": "bathroom"})
+    assert seen[-1][1] == "offline" and places(seen) == [("bathroom", "Bathroom")]
+
+
+def test_a_changed_area_comes_with_the_next_minute_and_is_written_once(tmp_path):
+    quiet = watts(*CURVE[:3])
+    moved = [(21 * 60 + 5, "stands", {"sensor.p": "kitchen"}), (23 * 60 + 5, "areas", {**AREAS, "kitchen": "Galley"})]
+    seen = play(tmp_path, DISHWASHER, [*quiet, *moved], areas=AREAS, stands={"sensor.p": "bathroom"}, until=15 * 60)
+    assert places(seen) == [("bathroom", "Bathroom"), ("kitchen", "Kitchen"), ("kitchen", "Galley")]
+    assert [t for t, _, _ in seen if t > at(20 * 60)] == [at(22 * 60), at(24 * 60), at(35 * 60)]
+    # Moving it is no restart: the quiet spell counts on.
+    assert when(seen, "done") == at(35 * 60) and seen[-1][2]["finished"] == m(20)
+
+
+@pytest.mark.parametrize("name", ["101", "1.10", "None"])
+def test_an_area_named_like_a_number_is_written_once(tmp_path, name):
+    seen = play(tmp_path, FULL, READY, areas={"bathroom": name}, stands={"sensor.w_state": "bathroom"}, until=600)
+    assert {t for t, _, _ in seen} == {at(0)}
+
+
+@pytest.mark.parametrize("appliance, events", [(FULL, RUN), (DISHWASHER, watts((0, 2)))])
+def test_readings_are_named_and_never_watched(tmp_path, appliance, events):
+    given = {"power": "sensor.meter", "energy": "sensor.e", "temperature": "sensor.t", "humidity": "sensor.h", "water": "sensor.l"}
+    block, _ = block_of(render(tmp_path, [{**appliance, "readings": given}]), f"sensor.appliances_{appliance['id']}")
+    assert not set(given.values()) & set(block["triggers"][-1]["entity_id"])
+    plain = play(tmp_path, appliance, events, until=600)
+    assert {str(a["readings"]) for _, _, a in plain} == {"{}"}
+    seen = play(tmp_path, {**appliance, "readings": given}, [*events, *[(70 + 7 * i, "reading", i) for i in range(20)]], until=600)
+    assert [(t, s) for t, s, _ in seen] == [(t, s) for t, s, _ in plain]
+    assert all(a["readings"] == given for _, _, a in seen)
 
 
 # --- the refresh ------------------------------------------------------------------------------------

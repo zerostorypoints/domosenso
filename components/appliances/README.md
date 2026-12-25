@@ -31,7 +31,17 @@ appliances:
   - id: dishwasher
     kind: dishwasher
     power: {entity: sensor.dishwasher_plug_power, above: 10, start_after: 2, end_after: 15}  # W, minutes, minutes
+    readings: {energy: sensor.dishwasher_plug_energy}  # power | energy | temperature | humidity | water
+    area: kitchen             # only if the plug's Area in Home Assistant is not where the machine stands
 ```
+
+`readings` adds sensors of any other device to a machine: an energy meter to a smart washer, a
+temperature or humidity sensor beside any. They are shown with it and change nothing about its state.
+
+A machine stands in the Area that Home Assistant has for its `state` or `power` entity, else for that entity's device.
+Set it there; `area` is for the case that it is wrong for the machine. It takes the area's id, not its name (Settings >
+Areas; the id is in the address of the area's page). An id Home Assistant does not have leaves the machine without an
+Area, shown as Unassigned: the entity's own Area does not stand in for a mistake.
 
 Some clouds report only that a machine runs. With `refresh: true` Home Assistant then asks its `ends` entity (else
 `phase`, else `state`) every five minutes while it runs; a machine listed in `energy` too needs it in one place only.
@@ -44,7 +54,7 @@ the sensor shows `offline` with `contact: true`.
 ## What it tells
 
 `sensor.appliances_<id>`: `off`, `ready`, `delayed`, `running`, `paused`, `done`, `error` or `offline`, with the phase,
-the start, the end, the door and more as attributes (`component.yaml`).
+the start, the end, the door, the Area and more as attributes (`component.yaml`).
 
 - `done` follows only a run that was seen. It lasts until the door opens, a new run begins or 12 hours pass; without a
   `door`, or with one that was never seen closed since the run began, 2 hours.
@@ -54,5 +64,6 @@ the start, the end, the door and more as attributes (`component.yaml`).
   `start_after`, and is done once it was below for `end_after`; the start and the end are the moments the power
   crossed the limit. After a loss of over 2 minutes or a restart the run goes on and `end_after` counts anew.
   With a `door`, one opened after the last heating means emptied: the sensor goes from `running` to `ready`.
+- `area` and `area_name` follow Home Assistant within a minute, also while the machine is away.
 - The start and `done` survive a restart of Home Assistant. A machine that is away for over 2 minutes is `offline`.
 - Reloading the template entities during a run can lose what the sensor remembers: the start, and that a run was seen.

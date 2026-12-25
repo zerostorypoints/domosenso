@@ -24,10 +24,11 @@ It works for any home, screen and vendor.
 4. No command from an accidental touch.
 5. The user of each screen decides whether and how the view comes by itself.
 6. Honest: what is not reported is not invented.
+7. Machines are shown where they stand: one view per room, not one list of everything.
 
 ## Non-goals
 
-Ovens and other kinds; merging with Ramka's dishwasher view (SPEC-093: who unloads, needs a smart dishwasher; it
+Ovens and other kinds (see "Later kinds"); merging with Ramka's dishwasher view (SPEC-093: who unloads, needs a smart dishwasher; it
 stays as it is); energy use per run; phone messages; statistics; waking a dark screen; a second art style.
 
 ## Failure even if it works
@@ -82,6 +83,18 @@ Where the logic lives:
 
 ## Part 1: component `appliances` 0.1.0
 
+### A device is ours, its sources are mapped
+
+Every device is one abstract entity of ours, `sensor.appliances_<id>`. The inputs map it to whatever the home has: an
+integration of its own, a plug that measures power, a contact sensor, single sensors of other makers. Ramka and
+anything else reads only our entity and never learns the brand. So a plain dishwasher on a plug can later become a
+smart one, or a smart washer get a power meter, by changing lines of input; views, names and automations stay.
+
+- **State** comes from one source: `state` (an integration) or `power` (a plug).
+- **Readings** can be added to any device, from any other one: `readings`, for power, energy, temperature, humidity and
+  water, each a sensor. They are shown, and change nothing about the state. Our entity names them and does not
+  watch them: the view reads their values, so no history is written twice.
+
 ### Inputs
 
 ```yaml
@@ -110,6 +123,8 @@ appliances:
     remote: {entity: sensor.washer_remote, allowed: [enabled]}
     buttons: {start: button.washer_start, pause: button.washer_pause, resume: button.washer_resume, stop: button.washer_stop}
     refresh: true                         # ask the device every 5 min while it runs
+    readings: {power: sensor.washer_plug_power, energy: sensor.washer_plug_energy}  # power | energy | temperature | humidity | water
+    area: laundry_room                    # an area id; else the Area Home Assistant has for the machine
 ```
 
 Only `id`, `kind` and `state` are required. Two machines of one kind are fine. An empty list is valid.
@@ -117,7 +132,7 @@ Only `id`, `kind` and `state` are required. Two machines of one kind are fine. A
 A list given under `states` or `phases` replaces the default list of that one word; the others keep theirs. One
 vendor word stands for one of ours. `render` refuses: an id that is no slug or is there twice, an unknown kind or
 key, both or neither of `state` and `power`, an entity id that is none, `delay` outside `number`, a button outside
-`button`.
+`button`, an unknown role in `readings` or one that is no `sensor`, an `area` that cannot be an area id.
 
 **A machine that is not smart** gives its power instead of `state`, from a plug or a meter of its own:
 
@@ -134,14 +149,22 @@ dries. `since` is the first moment above the limit and `finished` the first of t
 end, not the later moments at which that was certain. The unit is W; a reading in kW is converted, any other unit or
 word is no contact. States are only `ready`, `running`, `done` and `offline`: power tells no phase, no end
 time, no pause and no fault, so none is shown, there are no controls, and `render` refuses the keys for them. The
-view never offers to switch the plug: that would cut a wash in the middle. `power` works for any kind.
+view never offers to switch the plug: that would cut a wash in the middle. `power` works for any kind, and takes
+`area` and `readings` like any other machine.
 
 ### Provides: `sensor.appliances_<id>` (stable; attributes additive-only)
 
 State, one of: `off`, `ready`, `delayed`, `running`, `paused`, `done`, `error`, `offline`.
 Attributes: `component: appliances`, `id`, `kind`, `label`, `phase` (`prewash`, `wash`, `rinse`, `spin`, `drain`,
 `steam`, `dry`, `cool`, `anticrease` or null), `since`, `ends`, `starts`, `finished` (ISO times or null), `door`
-(`open`, `closed`, null), `contact`, `remote` (true, false, null), `controls` (the entity ids given, by role).
+(`open`, `closed`, null), `contact`, `remote` (true, false, null), `controls` (the entity ids given, by role), `readings` (the same for `readings`, `{}`
+without), `area` (area id or null), `area_name` (or null), `order` (the place in the inputs).
+
+**Where a machine stands.** `area` in the inputs, else the Area of its `state` or `power` entity, which is its device's
+Area when the entity has none. For a machine known by a plug it is the plug's. The component resolves it, so the rule
+exists once; a machine moved in Home Assistant, or an Area with a new name, is there within a minute, and a machine that is
+away keeps its Area. No Area is null for both. So is an `area` of the inputs that Home Assistant does not know: the
+entity's Area does not stand in for it, because a wrong id is a mistake a person must see.
 
 `remote` is true when the word of `remote.entity` is in `allowed`, false for any other word, and null without the
 input or while the entity is unknown or unavailable.
@@ -194,8 +217,38 @@ on in one place.
 ### Input
 
 `appliances: true` in Ramka's inputs, as `energy: true`. The page finds every `sensor.appliances_*`. The rail gets
-the view after Energy. Its title, for a home with only washers and dryers: Laundry (de "Wäsche", pl "Pranie");
-otherwise Appliances (de "Geräte", pl "Urządzenia").
+one entry per *space* after Energy.
+
+### Spaces
+
+Laundry and kitchen are different places, and homes differ: a laundry room of its own, a washer in the bathroom, a
+washer in the kitchen. So a view shows the machines of one Area of Home Assistant, as `area` of their sensors says.
+
+- **No Area:** the machine stands in a view "Unassigned" (de "Nicht zugeordnet", pl "Nieprzypisane"), always the last.
+  Nothing is guessed from its kind. Onboarding names such machines and proposes to set their Area in Home Assistant.
+- **Title:** a space with only washers and dryers is "Laundry" (de "Wäsche", pl "Pranie"), whatever the room is called; any
+  other has the Area's name. Two spaces that would both be "Laundry" get their Area's names.
+- **Order:** by the first machine in the inputs. A space without machines does not exist.
+- A screen shows all spaces; `appliance_areas` of a screen in the inputs narrows that. A kitchen tablet can so show the
+  laundry.
+
+| home | views |
+|---|---|
+| washer and dryer in the bathroom, dishwasher in the kitchen | Laundry, Kitchen |
+| a laundry room, dishwasher in the kitchen | Laundry, Kitchen |
+| washer and dishwasher in the kitchen | Kitchen, with both |
+
+### Later kinds (outlook: nothing of this is built)
+
+| type | devices | what it has |
+|---|---|---|
+| with a run | washer, dryer, dishwasher; later oven, coffee machine, cooking machine | start, end, done: the rules of part 1 |
+| simply on or off | later audio, air conditioning, TV, fridge | on, off, offline and what it is doing; no run, no end |
+
+The second type gets its own short rules in this component when its first device is built, and its tap opens the page
+Ramka already has (music, climate), not a second set of controls. Kept open now: a *kind* is one entry in a table
+(picture, motion, lines of text, what counts as active, what a tap opens); page, spaces, Ambient and takeover know no kind
+by name, and read nothing but `sensor.appliances_*`.
 
 ### The Dashboard page
 
@@ -213,7 +266,7 @@ otherwise Appliances (de "Geräte", pl "Urządzenia").
 
 ### The Ambient screen
 
-The same machines without small print, sized for reading across a room: picture, name, state or phase, time left
+One screen per space, with the same machines without small print, sized for reading across a room: picture, name, state or phase, time left
 with the end. Machines that rest are smaller and dimmed beside those that work; if all rest, equal. With three, one
 that works takes about half the width. A tap leads to the Dashboard page, as everywhere in Ambient, so Ambient
 itself never sends a command.
@@ -224,15 +277,15 @@ Per screen, in Settings: `input_select.<p>_ng_<s>_appliances_mode`
 
 | option | Ambient |
 |---|---|
-| `list` (default) | only as the rotation list says: `appliances` can be put into it like any screen |
-| `active` | joins the rotation while something is active |
-| `takeover` | stands in for the screen on show while something is active, like the music |
+| `list` (default) | only as the rotation list says: `appliances` can be put into it like any screen; it stands for every space of this screen, one after the other |
+| `active` | a space joins the rotation while something in it is active |
+| `takeover` | the space where something is active stands in for the screen on show, like the music |
 
 On a screen that does not rotate, `active` leaves the view one swipe away, and Settings says so; `takeover` works
 on every screen, also one without a room sensor. No mode switches the rotation on.
 
 *Active* is delayed, running, paused, error, and done for at most 2 hours. A swipe leaves a takeover until a
-machine's state changes (a new phase does not count). If the music takes over too, the two alternate every 20 s.
+machine's state changes (a new phase does not count). If the music or a second space takes over too, they alternate every 20 s.
 The view never wakes or brightens a screen that is off or dimmed.
 
 ### Controls
@@ -327,7 +380,7 @@ remain.
 
 1. Rules of part 1 replayed with a recorded washer and dryer cycle (times shifted) and with: cancel, pause, loss of
    contact (short, long, during a run, after done), restart, no phase, a phase left over from the last load, no
-   door, two loads in a row. A power curve of a dishwasher with long quiet spells gives one run, a short peak none.
+   door, two loads in a row, a moved machine and an unknown Area. A power curve of a dishwasher with long quiet spells gives one run, a short peak none.
 2. The page with a fixture for every row of the motion table, night and day, landscape and portrait, one, two, three
    and four machines, long German texts. Screenshots are looked at.
 3. Controls: a tap, a drag and a hold of 0.9 s send nothing; a hold of 1 s sends one command; remote off; a refused

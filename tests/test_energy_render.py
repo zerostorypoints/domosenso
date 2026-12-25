@@ -48,8 +48,8 @@ def _local(value):
     return value.replace(tzinfo=ZONE) if value.tzinfo is None else value.astimezone(ZONE)
 
 
-def evaluate(template, states, this=None, now=NOW, **extra):
-    """states: {entity_id: (state, {attributes}[, last_updated])}. The rendered text, as Home Assistant's templates give it."""
+def evaluate(template, states, this=None, now=NOW, areas=None, stands=None, **extra):
+    """states: {entity_id: (state, {attributes}[, last_updated])}. areas: {area id: name}. stands: {entity id: area id}. The rendered text, as Home Assistant's templates give it."""
     env = jinja2.Environment(extensions=["jinja2.ext.loopcontrols", "jinja2.ext.do"], undefined=jinja2.StrictUndefined)
     missing = object()
 
@@ -81,8 +81,12 @@ def evaluate(template, states, this=None, now=NOW, **extra):
         def __getattr__(self, domain):
             return {e.split(".")[1]: {"last_updated": s[2]} for e, s in states.items() if e.split(".")[0] == domain and len(s) > 2}
 
+    areas, stands = areas or {}, stands or {}
     glob = {
         "states": States(),
+        "areas": lambda: list(areas),
+        "area_id": stands.get,
+        "area_name": lambda lookup: areas.get(stands.get(lookup, lookup)),
         "state_attr": lambda e, a: states.get(e, ("unknown", {}))[1].get(a),
         "is_state": lambda e, s: states.get(e, ("unknown", {}))[0] == s,
         "has_value": lambda e: states.get(e, ("unknown", {}))[0] not in ("unknown", "unavailable"),

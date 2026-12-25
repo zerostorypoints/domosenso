@@ -13,6 +13,7 @@
     phase_lost  since when it or the phase entity is; the last phase holds for two minutes too
     back   nobody watched for a while, and no word we know (from a plug: no reading) has come since
     last   the state shown before that, which holds for two minutes and over a word nobody knows
+    room   the Area's id and name as they were read: a name like "101" is a number in the attribute, and would seem new
     words  vendor words no list knows that were already logged
     at     the pass that last changed anything here or in what the sensor shows, or that found a restart. Home Assistant
            writes the restored sensor again when it starts, so a sensor written at another moment than `at` was not
@@ -185,21 +186,32 @@
 {%- set starts = none if state != 'delayed' else as_local(reported_start).isoformat() if reported_start is not none
   else state_attr('sensor.appliances_[[ a.id ]]', 'starts') -%}
 [%- endif %]
+[#- Where it stands: read anew in each pass, so it follows Home Assistant's registry. An Area of the input that is not
+    there stays none, for a person to see the mistake. #]
+[%- if a.area is defined %]
+{%- set area = '[[ a.area ]]' if '[[ a.area ]]' in areas() else none -%}
+[%- else %]
+{%- set area = area_id('[[ a.power.entity if a.power is defined else a.state ]]') -%}
+[%- endif %]
+{%- set room_name = area_name(area) if area else none -%}
+
 {%- set words = old.get('words', []) -%}
 {%- set strange = strange | reject('in', words) | list | first | default(none) -%}
 
 {%- set says = {'state': state, 'id': '[[ a.id ]]', 'kind': '[[ a.kind ]]', 'order': [[ order ]],
   'label': [% if a.label is defined %][[ ha_string(a.label) ]][% else %]none[% endif %],
+  'area': area, 'area_name': room_name,
   'phase': shown_phase if state in ['running', 'paused', 'done'] else none,
   'since': since, 'ends': ends, 'starts': [% if a.starts is defined %]starts[% else %]none[% endif %], 'finished': finished,
   'door': door, 'contact': not gone,
   'remote': [% if a.remote is defined %]states('[[ a.remote.entity ]]') in [ [%- for w in a.remote.allowed %][[ ha_string(w) ]], [% endfor -%] ] if has_value('[[ a.remote.entity ]]') else none[% else %]none[% endif %],
   'controls': {[% for role in ['program', 'temperature', 'spin', 'delay'] if a[role] is defined %]'[[ role ]]': '[[ a[role] ]]', [% endfor %][% for role, button in (a.buttons | default({})).items() %]'[[ role ]]': '[[ button ]]', [% endfor %]},
+  'readings': {[% for role, entity in (a.readings | default({})).items() %]'[[ role ]]': '[[ entity ]]', [% endfor %]},
   'new_word': strange,
   'memory': {'stage': stage, 'open': open, 'stale': stale, 'heard': heard, 'shut': shut, 'lost': lost, 'phase_lost': phase_lost,
     'back': still_back, 'last': known,
     [%- if a.power is defined %] 'above_since': above_since, 'quiet_since': quiet_since, 'emptied': emptied and stage == 'run',[% endif %]
-    'words': (words + [strange])[-20:] if strange else words}} -%}
+    'room': [area, room_name], 'words': (words + [strange])[-20:] if strange else words}} -%}
 [#- Nothing new: `at` stays, and Home Assistant has nothing to write. #]
 {%- set held = namespace(same=not restarted and states('sensor.appliances_[[ a.id ]]') == state and dict(old, at=none) == dict(says.memory, at=none)) -%}
 {%- for k in ['phase', 'since', 'ends', 'starts', 'finished', 'door', 'contact', 'remote'] -%}

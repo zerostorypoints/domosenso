@@ -19,6 +19,9 @@
 [#- What only a machine that reports its state can have: power tells no phase, end or fault, and a plug is never switched. -#]
 [%- set SMART = ['states', 'phase', 'phases', 'ends', 'starts', 'program', 'temperature', 'spin', 'delay', 'remote', 'buttons', 'refresh'] -%]
 
+[#- What another device may add to any machine. -#]
+[%- set READINGS = ['power', 'energy', 'temperature', 'humidity', 'water'] -%]
+
 [%- macro entity(name, value, domain=none) -%]
 [%- if value is not string or (value.split('.') | length) != 2 or not value.split('.')[0] or not value.split('.')[1] or (value | list | reject('in', ID ~ '.') | list) %][[ fail('appliances: ' ~ name ~ ' must be an entity id, not ' ~ value) ]][% endif -%]
 [%- if domain and value.split('.')[0] != domain %][[ fail('appliances: ' ~ name ~ ' must be a ' ~ domain ~ ' entity, not ' ~ value) ]][% endif -%]
@@ -49,11 +52,18 @@
 [%- endif -%]
 [%- if id in seen %][[ fail('appliances: id ' ~ id ~ ' is there twice') ]][% endif -%]
 [%- set _ = seen.append(id) -%]
-[[ known(id, a, ['id', 'kind', 'label', 'state', 'power', 'door'] + SMART) ]]
+[[ known(id, a, ['id', 'kind', 'label', 'state', 'power', 'door', 'area', 'readings'] + SMART) ]]
 [%- if a.kind | default('') not in KINDS %][[ fail('appliances: ' ~ id ~ '.kind must be ' ~ KINDS | join(', ')) ]][% endif -%]
 [%- if a.label is defined and (a.label is not string or not a.label | trim) %][[ fail('appliances: ' ~ id ~ '.label must be text') ]][% endif -%]
 [%- if (a.state is defined) == (a.power is defined) %][[ fail('appliances: ' ~ id ~ ' needs state or power, one of the two') ]][% endif -%]
 [%- if a.door is defined %][[ entity(id ~ '.door', a.door) ]][% endif -%]
+[%- if a.area is defined and (a.area is not string or not a.area or (a.area | list | reject('in', ID) | list)) -%]
+[[ fail('appliances: ' ~ id ~ '.area must be an area id (small letters, digits and _), not ' ~ a.area) ]]
+[%- endif -%]
+[%- if a.readings is defined -%]
+[[ known(id ~ '.readings', a.readings, READINGS, true) ]]
+[%- for k, v in a.readings.items() %][[ entity(id ~ '.readings.' ~ k, v, 'sensor') ]][% endfor -%]
+[%- endif -%]
 [%- if a.power is defined -%]
 [%- for k in SMART if a[k] is defined %][[ fail('appliances: ' ~ id ~ ': power has no ' ~ k) ]][% endfor -%]
 [[ known(id ~ '.power', a.power, ['entity', 'above', 'start_after', 'end_after']) ]]
@@ -107,7 +117,7 @@ template:
 [%- for k in ['phase', 'ends', 'starts', 'door'] if a[k] is defined and a[k] not in watched %][% set _ = watched.append(a[k]) %][% endfor -%]
 [%- if a.remote is defined and a.remote.entity not in watched %][% set _ = watched.append(a.remote.entity) %][% endif %]
   # One calculation per pass; its last result survives a restart. The minute is for what only time brings:
-  # offline, done that nobody ended, and the waits of a machine known by its power.
+  # offline, done that nobody ended, the waits of a machine known by its power, and for a changed Area.
   - triggers:
       - trigger: homeassistant
         event: start
@@ -143,7 +153,7 @@ template:
         default_entity_id: sensor.appliances_[[ a.id ]]
         attributes:
           component: appliances
-[%- for k in ['id', 'kind', 'label', 'order', 'phase', 'since', 'ends', 'starts', 'finished', 'door', 'contact', 'remote', 'controls', 'memory'] %]
+[%- for k in ['id', 'kind', 'label', 'order', 'area', 'area_name', 'phase', 'since', 'ends', 'starts', 'finished', 'door', 'contact', 'remote', 'controls', 'readings', 'memory'] %]
           [[ k ]]: "{{ machine.[[ k ]] }}"
 [%- endfor %]
         state: "{{ machine.state }}"
