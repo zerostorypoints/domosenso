@@ -3,8 +3,10 @@
   tools/domosenso_render.py; double square brackets are the renderer's, {{ }} / {% %} stay for Home
   Assistant. Inputs: component.yaml `inputs:`.
 
-  `machines` is the input after its checks, with the defaults filled in; the sensors read only that.
+  `machines` is the input after its checks, with the defaults filled in; the sensors read only that. Their
+  rules are in _machine.jinja.
 #]
+[%- from '_machine.jinja' import machine -%]
 [%- set appliances = inputs.appliances | default([]) -%]
 [%- set ID = 'abcdefghijklmnopqrstuvwxyz0123456789_' -%]
 [%- set KINDS = ['washer', 'dryer', 'washer_dryer', 'dishwasher'] -%]
@@ -97,5 +99,69 @@
 [%- set _ = machines.append(dict(a, **dict(maps, **extra))) -%]
 [%- endif -%]
 [%- endfor -%]
+[%- set reporting = machines | selectattr('state', 'defined') | list -%]
 # Washing machines, dryers and dishwashers (SPEC-101): one sensor per machine of the input.
+[%- if reporting %]
+template:
+[%- for a in reporting %]
+[%- set order = machines.index(a) %]
+[%- set watched = [a.state] -%]
+[%- for k in ['phase', 'ends', 'starts', 'door'] if a[k] is defined and a[k] not in watched %][% set _ = watched.append(a[k]) %][% endfor -%]
+[%- if a.remote is defined and a.remote.entity not in watched %][% set _ = watched.append(a.remote.entity) %][% endif %]
+  # One calculation per pass; its last result survives a restart. The minute is for what only time brings:
+  # offline, and done that nobody ended.
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: "/1"
+      - trigger: state
+        entity_id:
+[%- for e in watched %]
+          - [[ e ]]
+[%- endfor %]
+    variables:
+      machine: >-
+        [[ machine(a, order) | trim | indent(8) ]]
+    sensor:
+      - name: Appliances [[ a.id | replace('_', ' ') ]]
+        unique_id: appliances_[[ a.id ]]
+        default_entity_id: sensor.appliances_[[ a.id ]]
+        attributes:
+          component: appliances
+[%- for k in ['id', 'kind', 'label', 'order', 'phase', 'since', 'ends', 'starts', 'finished', 'door', 'contact', 'remote', 'controls', 'unknown_word', 'memory'] %]
+          [[ k ]]: "{{ machine.[[ k ]] }}"
+[%- endfor %]
+        state: "{{ machine.state }}"
+[%- endfor %]
+
+automation:
+  # A vendor's word that no list knows, once each: with it `states` or `phases` can be completed. A sensor
+  # that comes back after a reload brings its last word along; that one was logged before.
+  - id: appliances_unknown_word
+    alias: Appliances unknown word
+    description: Write a word of a machine that no list knows into the log.
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id:
+[%- for a in reporting %]
+          - sensor.appliances_[[ a.id ]]
+[%- endfor %]
+        attribute: unknown_word
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ trigger.from_state is not none and trigger.from_state.state != 'unavailable'
+             and trigger.to_state is not none and trigger.to_state.attributes.get('unknown_word') is not none }}
+    actions:
+      - action: system_log.write
+        data:
+          level: warning
+          logger: domosenso.appliances
+          message: >-
+            {{ trigger.to_state.entity_id }}: the word '{{ trigger.to_state.attributes.unknown_word }}' is not known;
+            add it to the machine's states or phases
+[%- else %]
 template: []
+[%- endif %]

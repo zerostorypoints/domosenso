@@ -3,8 +3,8 @@
 Whether the washing machine, the dryer and the dishwasher run, what they do, and whether they wait to be emptied.
 It sends a machine no command and never switches a plug.
 
-Development: not released. Specification: `.ai/specs/SPEC-101-2026-12-25-appliances.md`. This version checks its
-input; the sensors come with the next step.
+Development: not released. Specification: `.ai/specs/SPEC-101-2026-12-25-appliances.md`. A machine
+with `state` has its sensor; the one for `power` comes with the next step.
 
 ## What it needs
 
@@ -34,4 +34,15 @@ appliances:
 ```
 
 `states` and `phases` translate another integration's words; the defaults are those of Home Assistant's Electrolux
-integration. Write `"off"` in quotes: YAML reads a bare `off` as false.
+integration. Write `"off"` in quotes: YAML reads a bare `off` as false. A word that no list knows changes
+nothing and is written to Home Assistant's log once.
+
+## What it tells
+
+`sensor.appliances_<id>`: `off`, `ready`, `delayed`, `running`, `paused`, `done`, `error` or `offline`, with the phase,
+the start, the end, the door and more as attributes (`component.yaml`).
+
+- `done` follows only a run that was seen. It lasts until the door opens, a new run begins or 12 hours pass; without a
+  `door` 2 hours.
+- A phase left over from the last load is not shown: it counts once the machine reports another one during the run.
+- The start and `done` survive a restart of Home Assistant. A machine that is away for over 2 minutes is `offline`.
