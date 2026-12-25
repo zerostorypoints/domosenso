@@ -178,9 +178,22 @@ test("at most four spaces get an entry; on a rail too short for them they are on
   const tall = ctxOf(all, { sub: "e" });
   assert.equal(railFolds(tall), false);
   assert.deepEqual(rail(tall).map((b) => b.dataset.sub), ["a", "b", "c", "d"]);
-  assert.deepEqual([APPLIANCES.switch(tall), APPLIANCES.views(tall)], [[], 5]);
+  assert.deepEqual([APPLIANCES.switch(tall).map((e) => [e.sub, e.on]), APPLIANCES.views(tall)], [[["a", false], ["b", false], ["c", false], ["d", false], ["e", true]], 5], "the fifth is reached by the switch");
+  assert.deepEqual(APPLIANCES.switch(ctxOf(all.slice(0, 4))), []);
   const low = ctxOf(all, { sub: "b", size: { w: 1280, h: 300 } });
   assert.equal(railFolds(low), true);
   assert.deepEqual(rail(low).map((b) => [b.dataset.sub, b.textContent, b.getAttribute("aria-current")]), [[undefined, "Urządzenia", "page"]]);
-  assert.deepEqual(APPLIANCES.switch(low), [{ sub: "a", label: "A", on: false }, { sub: "b", label: "B", on: true }, { sub: "c", label: "C", on: false }, { sub: "d", label: "D", on: false }]);
+  assert.deepEqual(APPLIANCES.switch(low), [{ sub: "a", label: "A", on: false }, { sub: "b", label: "B", on: true }, { sub: "c", label: "C", on: false }, { sub: "d", label: "D", on: false }, { sub: "e", label: "E", on: false }]);
+  assert.equal(railFolds(ctxOf(all.slice(0, 1), { size: { w: 1280, h: 300 } })), false, "one entry gains nothing by folding");
+});
+
+test("the large text's size does not depend on which digits it has", (t) => {
+  const wide = (ends) => { const v = show(ctxOf([washer({ ends })]), { mock: t.mock, after() {} }); const w = v.card("washer").querySelector(".big").style; const out = [w.getPropertyValue("--w"), w.getPropertyValue("--whole")]; v.page.destroy(); v.host.remove(); t.mock.timers.reset(); return out; };
+  assert.deepEqual(wide(iso(14, 43)), wide(iso(14, 56)));
+  assert.deepEqual(wide(iso(15, 43)), wide(iso(15, 56)));
+});
+
+test("a screen whose areas hold no machine says so", (t) => {
+  const v = show(ctxOf([washer()], { config: { screen: { appliance_areas: ["attic"] } } }), t);
+  assert.equal(v.host.querySelector(".none").textContent, "W obszarach tego ekranu nie ma urządzeń");
 });

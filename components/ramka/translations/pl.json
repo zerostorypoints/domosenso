@@ -1500,6 +1500,7 @@
       "unassigned": "Nieprzypisane",
       "unassigned_hint": "Obszar ustawisz w Home Assistant.",
       "none": "Nie ma jeszcze żadnych urządzeń",
+      "none_here": "W obszarach tego ekranu nie ma urządzeń",
       "soon": "Lada moment",
       "unload": "Można wyjąć",
       "since": "od {time}",
@@ -1563,11 +1564,32 @@
         "rinse": "{name} płucze",
         "spin": "{name} wiruje",
         "drain": "{name} odpompowuje wodę",
-        "steam": "{name} paruje",
+        "steam": "{name} odświeża parą",
         "dry": "{name} suszy",
-        "cool": "{name} chłodzi",
+        "cool": "{name} stygnie",
         "anticrease": "{name} czeka na opróżnienie"
-      }
+      },
+      "all": {
+        "off": "{names} stoją",
+        "ready": "{names} stoją",
+        "delayed": "{names} czekają na start",
+        "running": "{names} pracują",
+        "paused": "{names} mają pauzę",
+        "done": "{names} czekają na opróżnienie",
+        "error": "{names} zgłaszają usterkę",
+        "offline": "{names} nie mają połączenia",
+        "prewash": "{names} piorą wstępnie",
+        "wash": "{names} piorą",
+        "dishes": "{names} zmywają",
+        "rinse": "{names} płuczą",
+        "spin": "{names} wirują",
+        "drain": "{names} odpompowują wodę",
+        "steam": "{names} odświeżają parą",
+        "dry": "{names} suszą",
+        "cool": "{names} stygną",
+        "anticrease": "{names} czekają na opróżnienie"
+      },
+      "and": "{names} i {last}"
     }
   },
   "meta": {

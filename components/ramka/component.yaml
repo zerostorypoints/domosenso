@@ -251,7 +251,7 @@ inputs:
     default: null
     example: {width: 1100, height: 720}
   ng:                           # Ramka NG (SPEC-072): absent or enabled: false renders nothing of it, today's Ramka byte for byte
-    type: "{enabled?: bool, screens?: list[{id, label?, placement, room?, tablet?: bool, stand?: entity_id, local?: bool}]}"
+    type: "{enabled?: bool, screens?: list[{id, label?, placement, room?, tablet?: bool, stand?: entity_id, local?: bool, appliance_areas?: list[area_id]}]}"
     default: null               # id a slug [a-z0-9_]+, unique; label defaults to the id title-cased; placement far | near | hand;
     example:                    # room a key of the home's rooms; tablet true on at most one screen (the component's tablet);
       enabled: true             # stand: a sensor whose Charging / Full means the screen sits on its stand. Checked by catalog_check.

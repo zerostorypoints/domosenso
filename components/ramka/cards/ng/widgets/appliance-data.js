@@ -6,7 +6,8 @@ import { KINDS } from "./appliance-kinds.js";
 const STATES = new Set(["off", "ready", "delayed", "running", "paused", "done", "error", "offline"]);
 const PREFIX = "sensor.appliances_";
 const MINUTE = 60000, DONE_MS = 120 * MINUTE;
-export const UNASSIGNED = "unassigned";
+// The space of machines without an Area: an id no Area can have. A screen's appliance_areas calls it `unassigned`.
+export const UNASSIGNED = "no-area";
 
 const date = (v) => { const d = new Date(v ?? NaN); return Number.isNaN(d.getTime()) ? null : d; };
 
@@ -105,7 +106,7 @@ export const settingIds = (m) => SETTINGS.map((role) => m.controls[role]).filter
 // ---- Spaces: where the machines stand, by their Area in Home Assistant
 
 export function spaces(ctx) {
-  const by = new Map(), only = ctx.config?.screen?.appliance_areas ?? [];
+  const by = new Map(), only = (ctx.config?.screen?.appliance_areas ?? []).map((v) => (v === "unassigned" ? UNASSIGNED : String(v)));
   for (const m of machines(ctx)) {
     const id = m.area ?? UNASSIGNED;
     if (only.length && !only.includes(id)) continue;
@@ -114,18 +115,27 @@ export function spaces(ctx) {
   }
   const all = [...by].map(([id, list]) => ({ id, machines: list, laundry: list.every((m) => KINDS[m.kind].laundry) }));
   const laundries = all.filter((s) => s.laundry && s.id !== UNASSIGNED).length;
-  return all.sort((a, b) => (a.id === UNASSIGNED) - (b.id === UNASSIGNED)).map(({ id, laundry, machines: list }) => ({
-    id, machines: list, icon: KINDS[(laundry ? list[0] : list.find((m) => !KINDS[m.kind].laundry)).kind].icon,
-    title: id === UNASSIGNED ? ctx.t("ng.appliances.unassigned") : laundry && laundries === 1 ? ctx.t("ng.appliances.laundry") : list.find((m) => m.area_name)?.area_name ?? id,
+  const called = (s) => s.machines.find((m) => m.area_name)?.area_name ?? s.id;
+  // "Laundry" says more than "Bathroom", unless another space of the home is called so.
+  const laundryName = ctx.t("ng.appliances.laundry"), same = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const generic = (s) => s.laundry && laundries === 1 && !all.some((o) => o.id !== s.id && o.id !== UNASSIGNED && same(called(o), laundryName));
+  return all.sort((a, b) => (a.id === UNASSIGNED) - (b.id === UNASSIGNED)).map((s) => ({
+    id: s.id, machines: s.machines, icon: KINDS[(s.laundry ? s.machines[0] : s.machines.find((m) => !KINDS[m.kind].laundry)).kind].icon,
+    title: s.id === UNASSIGNED ? ctx.t("ng.appliances.unassigned") : generic(s) ? laundryName : called(s),
   }));
 }
 
-// "The washer rinses, the dryer stands still"; for machines without an Area, where one is given.
+// "The washer rinses, the dryer stands still", or "The washer and the dryer stand still"; for machines without an Area, where one is given.
 export function sentence(ctx, space, now) {
   if (space.id === UNASSIGNED) return ctx.t("ng.appliances.unassigned_hint");
-  return space.machines.map((m, i) => {
+  const all = space.machines.map((m, i) => {
     const kind = ctx.t(`ng.appliances.kind.${m.kind}`), name = i && m.name === kind ? ctx.t(`ng.appliances.mid.${m.kind}`) : m.name;
-    const does = m.state === "running" && m.phase ? said(ctx, `ng.appliances.says.${word(m)}`) : "";
-    return (does || ctx.t(`ng.appliances.says.${m.state}`)).replace("{name}", () => name);
-  }).join(", ");
+    const doing = m.state === "running" && m.phase ? said(ctx, `ng.appliances.says.${word(m)}`) : "";
+    return { name, key: doing ? word(m) : m.state, does: doing || ctx.t(`ng.appliances.says.${m.state}`) };
+  });
+  if (all.length > 1 && all.every((m) => m.does === all[0].does)) {
+    const names = all.map((m) => m.name), last = names.pop();
+    return ctx.t(`ng.appliances.all.${all[0].key}`, { names: ctx.t("ng.appliances.and", { names: names.join(", "), last }) });
+  }
+  return all.map((m) => m.does.replace("{name}", () => m.name)).join(", ");
 }

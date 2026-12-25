@@ -78,6 +78,7 @@ export const HEADER_CSS = `
   .stage[data-ui="dashboard"] :is(.top p, .right .wx, .right .time) { display: none; }
   .stage[data-ui="dashboard"] .right { flex-wrap: wrap; margin-left: 0; gap: 8px; }
   .stage[data-ui="dashboard"] .seg button { padding-inline: 12px; }
+  .stage[data-ui="dashboard"] .seg { flex: 0 1 auto; flex-wrap: wrap; }
 }
 .stage[data-ui="ambient"] .top { gap: var(--gap-amb-head); }
 .stage[data-ui="ambient"] .right { gap: var(--gap-amb-head); }

@@ -1,6 +1,5 @@
 """Ramka NG, the `ng` input: off means today's Ramka byte for byte; invalid screens are refused."""
 import copy
-import hashlib
 import json
 import re
 from pathlib import Path
@@ -64,6 +63,7 @@ def test_valid_ng_has_no_errors():
     (screens(wall(room="nowhere")), "room"),
     (screens(wall(appliance_areas="kitchen")), "appliance_areas"),
     (screens(wall(appliance_areas=["The Kitchen"])), "appliance_areas"),
+    (screens(wall(appliance_areas=[True])), "appliance_areas"),
 ])
 def test_ng_screens_validated(ng, text):
     errors = cc.check_ramka_ng({"ng": ng}, rooms=["living_room"])
@@ -1667,20 +1667,38 @@ def test_appliances_adds_the_page(tmp_path):
     assert "appliance_areas" not in cards[1]["screen"]
 
 
-BEFORE_APPLIANCES = REPO / "tests" / "fixtures" / "ramka-before-appliances.json"
+def test_appliance_areas_may_be_numbers(tmp_path):
+    ng = screens(wall(tablet=True, appliance_areas=[101, "kitchen"]))
+    assert cc.check_ramka_ng({"ng": ng}) == []
+    card = render_all(tmp_path, {**demo_inputs(), "ng": ng})["ramka-ng.en.yaml"]["views"][0]["cards"][0]
+    assert card["screen"]["appliance_areas"] == ["101", "kitchen"]
+
+
+@pytest.mark.parametrize("areas", ["kitchen", 101, {"kitchen": True}, ["The Kitchen"], [""], [True], [None], [["kitchen"]]])
+def test_appliance_areas_that_are_no_list_of_ids_stop_the_render(tmp_path, areas):
+    with pytest.raises(Exception, match="appliance_areas of the screen wall"):
+        render_files(tmp_path, {**demo_inputs(), "ng": screens(wall(tablet=True, appliance_areas=areas))})
 
 
 @pytest.mark.parametrize("off", [None, False])
-def test_without_appliances_render_is_unchanged(tmp_path, off):
-    """Every file of the demo home without the input is what the commit before it rendered (sha256). After a
-    later change of these templates, write the new sums: the message has them."""
+def test_the_appliances_input_changes_only_its_own_lines(tmp_path, off):
+    """With the input: one line per NG card and the page among the tablet's screens. Without it no trace of the page."""
     inputs = demo_inputs()
-    inputs.pop("appliances")
-    if off is not None:
-        inputs["appliances"] = off
-    sums = {name: hashlib.sha256(body).hexdigest() for name, body in render_files(tmp_path, inputs).items()}
-    assert {"package.yaml", "ramka-ng.en.yaml", "ramka-settings.en.yaml"} <= set(sums)
-    assert sums == json.loads(BEFORE_APPLIANCES.read_text(encoding="utf-8")), json.dumps(sums, indent=2)
+    without = {k: v for k, v in inputs.items() if k != "appliances"} | ({} if off is None else {"appliances": off})
+    on, plain = render_files(tmp_path / "on", inputs), render_files(tmp_path / "off", without)
+    assert set(on) == set(plain)
+    item = '{"icon": "mdi:washing-machine", "id": "appliances", "label": "Appliances"}, '
+    cards = 0
+    for name, body in on.items():
+        text, before = body.decode(), plain[name].decode()
+        assert "appliances" not in before, name
+        cards += text.count("appliances_page: true\n")
+        text = "".join(line for line in text.splitlines(keepends=True) if line.strip() != "appliances_page: true")
+        if name == "package.yaml":
+            assert text.count(item) == 1 and '"appliances", ' in text
+            text = text.replace(item, "").replace('"appliances", ', "")
+        assert text == before, name
+    assert cards == 12, "two screens, three languages, the dashboard and the preview"
 
 
 def test_power_flow_is_gone(tmp_path):

@@ -6,11 +6,11 @@ import { hasPage, pageOf } from "./pages.js";
 
 const GROUPS = [["home", "controls"], ["climate", "air", "energy", "energy_details", "appliances", "music", "photos", "plants", "status", "calendar"]];
 
-// A page may have several entries (`rail`, one per sub), at most MOST. They fold into one where the rail is too
+// A page may have several entries (`rail`, one per sub), at most RAIL_MOST. They fold into one where the rail is too
 // short for all of them at the touch size; the page's own switch then leads to its subs (railFolds).
-const MOST = 4;
+export const RAIL_MOST = 4;
 const ENTRY = 55, TIGHT = 46, SEP = 11, PAD = 28;     // px: an entry with its gap, the same at the touch size, a line, the rail's padding
-const entriesOf = (ctx, id) => (pageOf(id)?.rail?.(ctx) ?? []).slice(0, MOST);
+const entriesOf = (ctx, id) => (pageOf(id)?.rail?.(ctx) ?? []).slice(0, RAIL_MOST);
 const heightOf = (n, each) => PAD + n * each + (GROUPS.length - 1) * SEP;
 function count(ctx, folded) {
   const own = GROUPS.flat().filter((id) => hasPage(id, ctx)).reduce((n, id) => n + (folded ? 1 : Math.max(1, entriesOf(ctx, id).length)), 0);
@@ -18,8 +18,8 @@ function count(ctx, folded) {
 }
 const room = (ctx) => ctx.size?.h ?? Infinity;
 // Without such a page the rail is as it always was, however short the screen.
-const several = (ctx) => GROUPS.flat().some((id) => hasPage(id, ctx) && entriesOf(ctx, id).length);
-export const railFolds = (ctx) => heightOf(count(ctx, false), TIGHT) > room(ctx);
+const most = (ctx) => Math.max(0, ...GROUPS.flat().map((id) => (hasPage(id, ctx) ? entriesOf(ctx, id).length : 0)));
+export const railFolds = (ctx) => most(ctx) > 1 && heightOf(count(ctx, false), TIGHT) > room(ctx);
 
 export function railHtml(ctx, { current, dots, routineDots = new Set() }) {
   const folds = railFolds(ctx);
@@ -39,7 +39,7 @@ export function railHtml(ctx, { current, dots, routineDots = new Set() }) {
   }
   if (hasPage("settings", ctx)) end.push(item("settings"));
   const tail = end.length ? `<div class="end">${end.join("")}</div>` : "";
-  return `<nav class="rail"${several(ctx) && heightOf(count(ctx, folds), ENTRY) > room(ctx) ? " data-tight" : ""} aria-label="${esc(ctx.t("ng.shell.pages"))}">${groups.join('<span class="sep"></span>')}${tail}</nav>`;
+  return `<nav class="rail"${most(ctx) > 0 && heightOf(count(ctx, folds), ENTRY) > room(ctx) ? " data-tight" : ""} aria-label="${esc(ctx.t("ng.shell.pages"))}">${groups.join('<span class="sep"></span>')}${tail}</nav>`;
 }
 
 export const RAIL_CSS = `

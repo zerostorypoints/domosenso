@@ -391,6 +391,16 @@
               && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) cut.push(`${name} cut short`);
           }
         }
+        // The Appliances page: the large text stays in its column, above the settings line, and the words clear of the machine's body.
+        if (host.classList?.contains("apc")) {
+          const say = host.querySelector(".say"), s = say.getBoundingClientRect(), set = host.querySelector(".set"), name = host.dataset.machine;
+          for (const el of say.querySelectorAll(".ph, .big, .sm span")) {
+            const range = document.createRange(); range.selectNodeContents(el);
+            const r = range.getBoundingClientRect();
+            if (r.width && (r.right > s.right + 1 || r.left < s.left - 1)) cut.push(`${name} "${el.textContent}" runs ${Math.round(r.right - s.right)} px out of its column`);
+            if (r.width && !set.hidden && r.bottom > set.getBoundingClientRect().top + 1) cut.push(`${name} "${el.textContent}" runs into the settings line`);
+          }
+        }
         // The Air screen (pages/ambient-air.js): every text and the curves inside their tile (else the
         // screen), none cut short.
         if (host.classList?.contains("asa")) {

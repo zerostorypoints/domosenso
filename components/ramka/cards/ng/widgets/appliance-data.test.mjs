@@ -1,8 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { makeContext } from "../core/context.js";
-import { active, lines, machines, progress, sentence, spaces } from "./appliance-data.js";
+import { UNASSIGNED, active, lines, machines, progress, sentence, spaces } from "./appliance-data.js";
+import en from "../../../translations/en.json" with { type: "json" };
+import de from "../../../translations/de.json" with { type: "json" };
+import polish from "../../../translations/pl.json" with { type: "json" };
 
+const STRINGS = { en, de, pl: polish };
 const NOW = new Date(2026, 11, 6, 14, 32);
 const at = (h, m, day = 6) => new Date(2026, 11, day, h, m);
 const iso = (...a) => at(...a).toISOString();
@@ -37,7 +41,8 @@ test("a machine carries what its sensor says, times as dates", () => {
 test("an Area that is a plain number is a text like any other", () => {
   const ctx = ctxOf([sensor("washer", "ready", { area: 101, area_name: 101 }), sensor("dishwasher", "ready", { area: 0, area_name: 0 }), sensor("dryer", "ready", { area: "", area_name: "" })], { areas: ["101", "0", "unassigned"] });
   assert.deepEqual(machines(ctx).map((m) => [m.area, m.area_name]), [["101", "101"], ["0", "0"], [null, null]]);
-  assert.deepEqual(spaces(ctx).map((s) => [s.id, s.title]), [["101", "Laundry"], ["0", "0"], ["unassigned", "Unassigned"]]);
+  assert.deepEqual(spaces(ctx).map((s) => [s.id, s.title]), [["101", "Laundry"], ["0", "0"], [UNASSIGNED, "Unassigned"]]);
+  assert.deepEqual(spaces(ctxOf([sensor("washer", "ready", { area: 101, area_name: 101 })], { areas: [101] })).map((s) => s.id), ["101"], "a list may hold numbers");
 });
 
 test("a kind this version does not know is left out", () => {
@@ -148,7 +153,7 @@ test("washer and dishwasher in one area give one space with the area's name", ()
 test("machines without an area stand in Unassigned, the last space; without such machines it does not exist", () => {
   const { area, area_name, ...older } = sensor("dryer", "ready", { order: 9999 })[1].attributes;
   const ctx = ctxOf([sensor("washer", "running"), ["sensor.appliances_dryer", { state: "ready", attributes: older }], sensor("dishwasher", "ready", kitchen)], pl);
-  assert.deepEqual(seen(ctx), [["kitchen", "Kitchen", "kitchen", ["dishwasher"]], ["unassigned", "Nieprzypisane", "washer", ["washer", "dryer"]]]);
+  assert.deepEqual(seen(ctx), [["kitchen", "Kitchen", "kitchen", ["dishwasher"]], [UNASSIGNED, "Nieprzypisane", "washer", ["washer", "dryer"]]]);
   assert.equal(sentence(ctx, spaces(ctx)[1], NOW), "Obszar ustawisz w Home Assistant.");
   assert.deepEqual(seen(ctxOf([sensor("washer", "running")], { lang: "de" })).map((s) => s[1]), ["Nicht zugeordnet"]);
 });
@@ -170,13 +175,39 @@ test("appliance_areas of a screen narrows the spaces", () => {
   const ids = (areas) => seen(ctxOf(all, { areas })).map((s) => s[0]);
   assert.deepEqual(ids(["kitchen"]), ["kitchen"]);
   assert.deepEqual(ids(["kitchen", "bathroom"]), ["bathroom", "kitchen"], "the inputs' order stays");
-  assert.deepEqual(ids(["unassigned"]), ["unassigned"]);
-  assert.deepEqual(ids([]), ["bathroom", "kitchen", "unassigned"]);
+  assert.deepEqual(ids(["unassigned"]), [UNASSIGNED]);
+  assert.deepEqual(ids([]), ["bathroom", "kitchen", UNASSIGNED]);
 });
 
 test("the sentence says what every machine of the space does", () => {
   const say = (entries, o) => { const ctx = ctxOf(entries, o); return sentence(ctx, spaces(ctx)[0], NOW); };
   assert.equal(say([sensor("washer", "running", { ...bath, phase: "rinse" }), sensor("dryer", "ready", bath)], pl), "Pralka płucze, suszarka stoi");
   assert.equal(say([sensor("dishwasher", "running", { ...kitchen, phase: "wash" })], pl), "Zmywarka zmywa");
-  assert.equal(say([sensor("washer", "done", { ...bath, phase: "anticrease" }), sensor("dryer", "paused", { ...bath, label: "AEG" })], { lang: "de" }), "Waschmaschine kann ausgeräumt werden, AEG macht Pause");
+  assert.equal(say([sensor("washer", "done", { ...bath, phase: "anticrease" }), sensor("dryer", "paused", { ...bath, label: "Keller" })], { lang: "de" }), "Waschmaschine kann ausgeräumt werden, Keller macht Pause");
+});
+
+test("machines that all say the same are joined, in every language and state", () => {
+  const say = (entries, o) => { const ctx = ctxOf(entries, o); return sentence(ctx, spaces(ctx)[0], NOW); };
+  const both = (state, more = {}) => [sensor("washer", state, { ...bath, ...more }), sensor("dryer", state, { ...bath, ...more })];
+  assert.equal(say(both("done"), pl), "Pralka i suszarka czekają na opróżnienie");
+  assert.equal(say(both("done"), { lang: "de" }), "Waschmaschine und Tumbler können ausgeräumt werden");
+  assert.equal(say(both("done")), "Washing machine and dryer can be emptied");
+  assert.equal(say([...both("ready"), sensor("dishwasher", "off", bath)], pl), "Pralka, suszarka i zmywarka stoją", "two states, one word");
+  assert.equal(say([sensor("washer", "done", bath), sensor("dryer", "running", { ...bath, phase: "anticrease" })], pl), "Pralka i suszarka czekają na opróżnienie");
+  for (const lang of ["en", "de", "pl"]) {
+    const { says, all } = STRINGS[lang].ng.appliances;
+    assert.deepEqual(Object.keys(all), Object.keys(says));
+    for (const key of Object.keys(says)) assert.ok(all[key].includes("{names}"), `${lang} ${key}`);
+  }
+  assert.equal(say([sensor("washer", "running", { ...bath, phase: "steam" })], pl), "Pralka odświeża parą");
+  assert.equal(say([sensor("dryer", "running", { ...bath, phase: "cool" })], pl), "Suszarka stygnie");
+});
+
+test("Laundry gives way to a space that is called so; Unassigned is no Area's id", () => {
+  const mixed = { area: "hall", area_name: "Laundry" };
+  const ctx = ctxOf([sensor("washer", "ready", bath), sensor("dishwasher", "ready", mixed)]);
+  assert.deepEqual(spaces(ctx).map((s) => s.title), ["Bathroom", "Laundry"]);
+  const own = { area: "unassigned", area_name: "Unassigned stock" };
+  assert.deepEqual(spaces(ctxOf([sensor("dishwasher", "ready", own), sensor("washer", "ready")])).map((s) => [s.id, s.title]), [["unassigned", "Unassigned stock"], [UNASSIGNED, "Unassigned"]]);
+  assert.doesNotMatch(UNASSIGNED, /^[a-z0-9_]+$/);
 });

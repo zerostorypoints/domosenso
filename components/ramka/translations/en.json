@@ -1500,6 +1500,7 @@
       "unassigned": "Unassigned",
       "unassigned_hint": "You can set their area in Home Assistant.",
       "none": "No appliance is set up yet",
+      "none_here": "No appliance stands in this screen's areas",
       "soon": "Any moment now",
       "unload": "Can be emptied",
       "since": "since {time}",
@@ -1567,7 +1568,28 @@
         "dry": "{name} is drying",
         "cool": "{name} is cooling",
         "anticrease": "{name} can be emptied"
-      }
+      },
+      "all": {
+        "off": "{names} are off",
+        "ready": "{names} stand still",
+        "delayed": "{names} wait to start",
+        "running": "{names} are running",
+        "paused": "{names} are paused",
+        "done": "{names} can be emptied",
+        "error": "{names} report a fault",
+        "offline": "{names} have no connection",
+        "prewash": "{names} are prewashing",
+        "wash": "{names} are washing",
+        "dishes": "{names} are washing",
+        "rinse": "{names} are rinsing",
+        "spin": "{names} are spinning",
+        "drain": "{names} are draining",
+        "steam": "{names} are steaming",
+        "dry": "{names} are drying",
+        "cool": "{names} are cooling",
+        "anticrease": "{names} can be emptied"
+      },
+      "and": "{names} and {last}"
     }
   },
   "meta": {

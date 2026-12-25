@@ -1500,6 +1500,7 @@
       "unassigned": "Nicht zugeordnet",
       "unassigned_hint": "Den Bereich legst du in Home Assistant fest.",
       "none": "Noch kein Gerät eingerichtet",
+      "none_here": "In den Bereichen dieses Bildschirms steht kein Gerät",
       "soon": "Gleich fertig",
       "unload": "Jetzt ausräumen",
       "since": "seit {time}",
@@ -1567,7 +1568,28 @@
         "dry": "{name} trocknet",
         "cool": "{name} kühlt ab",
         "anticrease": "{name} kann ausgeräumt werden"
-      }
+      },
+      "all": {
+        "off": "{names} sind aus",
+        "ready": "{names} stehen still",
+        "delayed": "{names} warten auf den Start",
+        "running": "{names} laufen",
+        "paused": "{names} machen Pause",
+        "done": "{names} können ausgeräumt werden",
+        "error": "{names} melden eine Störung",
+        "offline": "{names} haben keine Verbindung",
+        "prewash": "{names} waschen vor",
+        "wash": "{names} waschen",
+        "dishes": "{names} reinigen",
+        "rinse": "{names} spülen",
+        "spin": "{names} schleudern",
+        "drain": "{names} pumpen ab",
+        "steam": "{names} dampfen",
+        "dry": "{names} trocknen",
+        "cool": "{names} kühlen ab",
+        "anticrease": "{names} können ausgeräumt werden"
+      },
+      "and": "{names} und {last}"
     }
   },
   "meta": {

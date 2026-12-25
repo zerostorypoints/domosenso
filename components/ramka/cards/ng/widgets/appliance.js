@@ -74,7 +74,8 @@ function measure(now, gone) {
 const CSS = `
 :host { ${applianceCss()} display: block; position: relative; width: 100%; height: 100%; container-type: size; pointer-events: none; }
 img, canvas, i { position: absolute; display: block; margin: 0; }
-.frame { position: absolute; left: 50%; bottom: 0; height: min(100cqh, 125cqw); aspect-ratio: 880 / 1100; margin-left: calc(min(100cqh, 125cqw) * -.4);
+/* --room: how high the picture may be for the host's width; more than 125cqw lets its clear margins hang over the sides. */
+.frame { position: absolute; left: 50%; bottom: 0; height: min(100cqh, var(--room, 125cqw)); aspect-ratio: 880 / 1100; margin-left: calc(min(100cqh, var(--room, 125cqw)) * -.4);
   transform-origin: 50% 96%; transition: transform .5s ease; }
 .frame::before { content: ""; position: absolute; left: 7%; width: 86%; bottom: 1.6%; height: 6%; background: var(--app-floor); }
 .frame[data-waiting] { opacity: 0 !important; }

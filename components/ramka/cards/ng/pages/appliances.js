@@ -8,9 +8,9 @@
 // space. Upright they stand one above the other. The order is the home's; what works is brighter, what rests
 // steps back. The words are widgets/appliance-data.js's; a tap (data-machine) is for the machine's sheet.
 import { registerPage } from "../shell/pages.js";
-import { railFolds } from "../shell/rail.js";
+import { RAIL_MOST, railFolds } from "../shell/rail.js";
 import { esc } from "../widgets/base.js";
-import { applianceIds, lines, progress, sentence, settingIds, spaces } from "../widgets/appliance-data.js";
+import { applianceIds, lines, machines as machinesOf, progress, sentence, settingIds, spaces } from "../widgets/appliance-data.js";
 import { mountMachine } from "../widgets/appliance.js";
 
 const PER_VIEW = 3;
@@ -19,17 +19,17 @@ const TICK_MS = 15000;
 const CSS = `
 .apl { height: 100%; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .apl .row { flex: 1; min-height: 0; display: grid; gap: var(--gap); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-.apl[data-orient="portrait"] .row { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(230px, 1fr); overflow-y: auto; scrollbar-width: none; }
+.apl[data-orient="portrait"] .row { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(288px, 1fr); overflow-y: auto; scrollbar-width: none; }
 .apl .none { padding: 18px 20px; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card); font-size: var(--t-body); color: var(--muted); }
 .apl .dots { flex: none; display: flex; justify-content: center; gap: 8px; }
 .apl .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); opacity: .5; }
 .apl .dots i.cur { background: var(--text); opacity: 1; }
 
-/* The picture has a clear margin of its own (a tenth on each side): the cell reaches past the card's padding by it,
-   so that the machine itself stands on the edge the name and the settings stand on. */
-.apc { position: relative; overflow: hidden; min-width: 0; min-height: 0; margin: 0; padding: 22px 26px; border: 0; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card);
+/* The picture has a clear margin of its own (a tenth on each side), which needs no room: --room lets it hang over, so
+   that the machine itself fills the cell. The cell begins a little before the card's padding: an open door may too. */
+.apc { position: relative; overflow: hidden; min-width: 0; min-height: 0; margin: 0; padding: 22px 26px 18px; border: 0; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card);
   color: var(--text); font: inherit; text-align: left; cursor: pointer; display: grid; -webkit-tap-highlight-color: transparent;
-  grid-template: "top top" 32px "pic say" minmax(0, 1fr) "set set" 24px / minmax(0, var(--pic)) minmax(0, 1fr); --pic: 66%; --live: var(--faint); }
+  grid-template: "top top" 32px "pic say" minmax(0, 1fr) "set set" 24px / minmax(0, var(--pic)) minmax(0, 1fr); --pic: 67.5%; --room: 150cqw; --live: var(--faint); }
 .apc > span, .apc .say > span { display: block; }
 .apc[data-weight="work"] { --live: var(--tungsten); }
 .apc[data-weight="wait"] { --live: var(--text); }
@@ -39,15 +39,15 @@ const CSS = `
 .apc .nm { flex: 0 1 auto; min-width: 0; font-size: var(--t-sheet); font-weight: 500; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .apc .st { margin-left: auto; flex: none; font-size: var(--t-lead); color: var(--muted); display: flex; align-items: center; gap: 9px; }
 .apc .st::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--live); }
-.apc .pic { grid-area: pic; position: relative; align-self: center; width: 100%; max-height: 100%; aspect-ratio: 4 / 5; min-height: 0; min-width: 0; margin-left: -8%; }
-.apc .say { grid-area: say; align-self: center; min-width: 0; margin-left: -12px; container-type: inline-size; }
+.apc .pic { grid-area: pic; position: relative; align-self: center; margin-left: -10px; width: calc(100% + 10px); max-height: 100%; aspect-ratio: 2 / 3; min-height: 0; min-width: 0; }
+.apc .say { grid-area: say; align-self: center; min-width: 0; margin-left: 8px; container-type: inline-size; }
 .apc .ph { font-size: var(--t-amb-now); color: var(--muted); margin-bottom: 6px; overflow-wrap: anywhere; }
 /* As large as its longest word (--w, in em) lets it be: what is large must not break or be cut. */
 .apc .big { --most: var(--v-l); font-size: min(var(--most), calc(100cqw / var(--w))); line-height: 1.06; font-weight: 300; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
 .apc[data-weight="rest"] .big { --most: var(--v-s); letter-spacing: -.02em; }
 .apc .bar { height: 4px; margin-top: 20px; border-radius: 2px; background: var(--divider); overflow: hidden; }
 .apc .bar i { display: block; height: 100%; border-radius: 2px; background: var(--live); transform-origin: 0 50%; transition: transform .6s ease; }
-.apc .sm { margin-top: 16px; font-size: var(--t-amb-pill); line-height: 1.45; color: var(--muted); font-variant-numeric: tabular-nums; }
+.apc .sm { margin-top: 16px; font-size: min(var(--t-amb-pill), 14cqw); line-height: 1.45; color: var(--muted); font-variant-numeric: tabular-nums; }
 .apc .sm span { display: block; }
 .apc .sm span:first-child { color: var(--text); }
 .apc .set { grid-area: set; align-self: end; font-size: var(--t-lead); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -64,13 +64,12 @@ const CSS = `
 
 /* Three: the words under the picture, each on one line, so that the machines stand level. */
 .apl[data-words="under"] .apc { grid-template: "top" 32px "pic" minmax(0, 1fr) "say" 170px "set" 30px / minmax(0, 1fr); padding: 20px 22px; }
-.apl[data-words="under"] .pic { height: 100%; aspect-ratio: auto; margin-left: 0; }
+.apl[data-words="under"] .pic { height: 100%; width: 100%; aspect-ratio: auto; margin-left: 0; }
 .apl[data-words="under"] .say { align-self: start; margin-left: 0; padding-top: 4px; }
-.apl[data-words="under"] .big { font-size: min(var(--most), calc(100cqw / var(--whole))); white-space: nowrap; }
+.apl:is([data-words="under"], [data-count="3"]) .big { font-size: min(var(--most), calc(100cqw / var(--whole))); white-space: nowrap; }
 .apl[data-words="under"] .sm { display: flex; flex-wrap: wrap; column-gap: 18px; }
-/* Upright the height decides how large the machine is, so its margin needs no room of its own. */
+/* Upright the height decides how large the machine is. */
 .apl[data-orient="portrait"] .apc { --pic: 62%; }
-.apl[data-orient="portrait"] .pic { margin-left: 0; }
 .apl[data-orient="portrait"] .say { margin-left: 14px; }
 .apl[data-orient="portrait"][data-count="3"] .apc { --pic: 40%; }
 `;
@@ -79,11 +78,12 @@ const VIEW = new WeakMap();          // card config -> {space, at}: the view on 
 let LIVE = null;                     // the mounted page, for the step the app calls on a swipe
 
 const current = (ctx, all) => all.find((s) => s.id === ctx.route?.sub) ?? all[0] ?? null;
+const knows = (ctx) => machinesOf(ctx).length > 0;
 const viewsOf = (space) => Math.max(1, Math.ceil((space?.machines.length ?? 0) / PER_VIEW));
 const dotOf = (space) => (space.machines.some((m) => m.state === "error") ? "alert" : space.machines.some((m) => m.state === "done") ? "routine" : undefined);
 const WEIGHT = { running: "work", delayed: "work", paused: "work", done: "wait", error: "alert" };
-// About how wide a text is, in em of the font's light weight.
-const wide = (c) => (/[mwMW]/.test(c) ? .82 : /[ijl1.\u00a0]/.test(c) ? .24 : /[frt]/.test(c) ? .34 : /[A-Z]/.test(c) ? .64 : .53);
+// About how wide a text is, in em of the font's light weight. Its digits are tabular: all as wide as one another.
+const wide = (c) => (/[mwMW]/.test(c) ? .82 : /[ijl.\u00a0]/.test(c) ? .24 : /[frt]/.test(c) ? .34 : /[A-Z]/.test(c) ? .64 : /[0-9]/.test(c) ? .57 : .53);
 const widthOf = (text) => [...text].reduce((n, c) => n + (c === " " ? .24 : wide(c)), 0);
 
 export const APPLIANCES = {
@@ -94,7 +94,8 @@ export const APPLIANCES = {
     const all = spaces(ctx), here = current(ctx, all);
     return all.map((s) => ({ sub: s.id, label: s.title, icon: s.icon, dot: dotOf(s), current: s === here }));
   },
-  switch: (ctx) => (railFolds(ctx) ? APPLIANCES.rail(ctx).slice(0, 4).map((e) => ({ sub: e.sub, label: e.label, on: e.current })) : []),
+  // Where the rail does not lead to every space, the header does.
+  switch(ctx) { const all = APPLIANCES.rail(ctx); return railFolds(ctx) || all.length > RAIL_MOST ? all.map((e) => ({ sub: e.sub, label: e.label, on: e.current })) : []; },
   watch: applianceIds,
   // The views of every space in a row: a swipe at a space's last view leads to the next space.
   views: (ctx) => Math.max(1, spaces(ctx).reduce((n, s) => n + viewsOf(s), 0)),
@@ -150,7 +151,7 @@ export const APPLIANCES = {
       root.dataset.orient = upright ? "portrait" : "landscape";
       root.dataset.words = machines.length > 2 && !upright ? "under" : "beside";
       none.hidden = !!space; row.hidden = !space;
-      text(none, space ? "" : ctx.t("ng.appliances.none"), true);
+      text(none, space ? "" : ctx.t(knows(ctx) ? "ng.appliances.none_here" : "ng.appliances.none"), true);
       for (const [id, card] of cards) if (!machines.some((m) => m.id === id)) { card.picture.destroy(); card.el.remove(); cards.delete(id); }
       machines.forEach((m, i) => {
         let card = cards.get(m.id);
