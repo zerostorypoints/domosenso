@@ -3,7 +3,7 @@
 //
 // The moving canvas is cheap on purpose: gradients and sprites are made once per size, a frame only fills a few
 // paths and copies sprites. Lengths in the opening are its half width (R) and x, y from its centre.
-import { waterLevel } from "./appliance-motion.js";
+import { armAngle, waterLevel } from "./appliance-motion.js";
 import { APPLIANCE } from "./tokens.js";
 
 const ink = (name, a) => `rgba(${APPLIANCE[name]},${a})`;
@@ -55,10 +55,11 @@ function dropSprite(size) {
 
 // ---- The opening's canvas -----------------------------------------------------------------------
 
-// kind "drum" or "window". draw(frame, ms) paints one frame, frame as appliance-motion's.
-export function painter(canvas, kind) {
+// kind "drum" or "window"; arms: how far down each spray arm is, a fraction of the height. draw(frame, ms, turned) paints one frame, frame as appliance-motion's, turned the time in
+// ms the spray arms have run; it says whether there was anything to paint.
+export function painter(canvas, kind, arms = []) {
   const g = canvas.getContext?.("2d") ?? null;
-  let W = 0, H = 0, R = 0, water = null, sprites = null, last = 0;
+  let W = 0, H = 0, R = 0, water = null, sprites = null, last = 0, blank = true;
   // Drops on the glass: x, y, size, speed, wait; and splashes: x, y, vx, vy, life.
   const DROPS = kind === "window" ? 26 : 12, SPLASH = 20;
   const drops = new Float32Array(DROPS * 5), splash = new Float32Array(SPLASH * 5);
@@ -77,7 +78,7 @@ export function painter(canvas, kind) {
   function size(w, h) {
     w = Math.round(w); h = Math.round(h);
     if (!g || (w === W && h === H) || w < 2 || h < 2) return;
-    W = canvas.width = w; H = canvas.height = h; R = W / 2;
+    W = canvas.width = w; H = canvas.height = h; R = W / 2; blank = true;
     water = g.createLinearGradient(0, H * .6, 0, H);
     water.addColorStop(0, ink("waterTop", .26)); water.addColorStop(.3, ink("waterDeep", .36)); water.addColorStop(1, ink("waterDeep", .66));
     sprites = { blob: blobSprite(Math.max(24, R * 1.1), "light"), drop: dropSprite(Math.max(4, R * .075)), jet: jetSprite(Math.max(6, R * .15), H * .46) };
@@ -174,18 +175,19 @@ export function painter(canvas, kind) {
   }
 
   // Two arms seen from the side: their nozzles run to and fro as they turn, bright in front, faint behind.
-  function drawSpray(alpha, ms) {
+  function drawSpray(alpha, ms, turned) {
     const s = sprites.jet, t = ms / 1000;
     g.globalCompositeOperation = "lighter";
-    for (let arm = 0; arm < 2; arm++) {
-      const y = H * ARMS[arm], turn = t * (arm ? -2.6 : 3.1) + arm;
+    for (let arm = 0; arm < arms.length; arm++) {
+      const y = H * arms[arm], turn = armAngle(arm, turned);
       for (let i = 0; i < 8; i++) {
         const side = i % 2 ? Math.PI : 0, out = (1 + (i >> 1)) / 4;
         const a = turn + side, x = W * (.5 + .285 * out * Math.cos(a)), near = .5 + .5 * Math.sin(a);
         const lean = Math.cos(a) * .32 * out + .1 * Math.sin(t * 9 + i);
         const tall = (.72 + .28 * near) * (.9 + .1 * Math.sin(t * 23 + i * 4));
         g.setTransform(tall * (.7 + .5 * near), 0, Math.sin(lean) * -tall, tall, x, y);
-        g.globalAlpha = alpha * (.3 + .7 * near);
+        // Seen end-on all jets lie over each other: each gives less then.
+        g.globalAlpha = alpha * (.3 + .7 * near) * (.3 + .7 * Math.abs(Math.cos(a)));
         g.drawImage(s, -s.width / 2, -s.height);
       }
     }
@@ -196,24 +198,29 @@ export function painter(canvas, kind) {
 
   return {
     size,
-    draw(frame, ms) {
-      if (!g || !W) return;
+    draw(frame, ms, turned) {
+      if (!g || !W) return false;
       const dt = Math.min(.1, Math.max(0, (ms - last) / 1000));
       last = ms;
+      const empty = Math.max(frame.water, frame.mist, frame.spray) <= .01;
+      if (empty && blank) return false;
       g.clearRect(0, 0, W, H);
+      blank = empty;
+      if (empty) return false;
       if (kind === "window") {
-        if (frame.spray > .01) { drawSpray(frame.spray, ms); drawMist(frame.mist, ms); drawDrops(frame.spray, dt, .97); }
-        return;
+        if (frame.spray > .01) drawSpray(frame.spray, ms, turned);
+        drawMist(frame.mist, ms);
+        drawDrops(Math.max(frame.spray, frame.mist * .8), dt, .97);
+        return true;
       }
       if (frame.water > .01) { drawWater(frame, dt); splashes(frame, dt); drawDrops(Math.min(1, frame.water * 1.5), dt, .4); }
       if (frame.mist > .01) { drawMist(frame.mist, ms); drawDrops(frame.mist * .8, dt, .7); }
+      return true;
     },
-    clear() { if (g && W) g.clearRect(0, 0, W, H); },
   };
 }
 const LINE = [[.05, "water", .22], [.016, "shine", .7]];
 const TAIL = ink("shine", .32);
-const ARMS = [.392, .95];
 
 // ---- Glass and digits, drawn once ----------------------------------------------------------------
 

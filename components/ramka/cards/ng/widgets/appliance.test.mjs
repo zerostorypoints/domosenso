@@ -24,6 +24,7 @@ const machine = (over) => ({ id: "m", kind: "washer", name: "Washer", state: "ru
 const options = (over) => ({ machine: machine(), motion: "full", size: "page", asleep: false, ...over });
 const host = () => { const h = document.createElement("div"); document.body.append(h); return h; };
 const layer = (h, name) => h.firstElementChild.shadowRoot.querySelector(`[data-layer="${name}"]`);
+const lights = (h) => Object.fromEntries([...h.firstElementChild.shadowRoot.querySelectorAll("[data-tone]")].filter((e) => Number(e.style.opacity) > 0).map((e) => [e.dataset.tone, Number(e.style.opacity)]));
 const turnOf = (h) => Number(/rotate\((-?[\d.]+)deg\)/.exec(layer(h, "drum").style.transform)[1]);
 
 test("no frame is asked for while nothing moves, hidden or asleep", async () => {
@@ -89,7 +90,8 @@ test("pause stops the drum where it is", async () => {
   run(3000);
   assert.equal(turnOf(h), stopped);
   assert.equal(layer(h, "foam-0").style.transform, foam, "the water stands too");
-  assert.ok(Number(layer(h, "pause").style.opacity) > .3);
+  assert.equal(Number(layer(h, "pause").style.opacity), 1);
+  assert.equal(asked.size, 0, "the mark's pulse is CSS");
   m.update(options());
   step(20);
   assert.ok(Math.abs(turnOf(h) - stopped) < 5);
@@ -174,7 +176,8 @@ test("the display counts minutes to the end or the start, else nothing", async (
   const inMin = (n) => new Date(at + n * 60000);
   assert.equal(displayText(machine({ ends: inMin(75) }), at), "1:15");
   assert.equal(displayText(machine({ ends: inMin(4.2) }), at), "0:05");
-  assert.equal(displayText(machine({ ends: inMin(-3) }), at), "0:00");
+  assert.equal(displayText(machine({ ends: inMin(0) }), at), "");
+  assert.equal(displayText(machine({ ends: inMin(-3) }), at), "");
   assert.equal(displayText(machine({}), at), "");
   assert.equal(displayText(machine({ state: "delayed", starts: inMin(620), ends: inMin(700) }), at), "10:20");
   for (const state of ["off", "ready", "paused", "done", "error", "offline"]) assert.equal(displayText(machine({ state, ends: inMin(9) }), at), "", state);
@@ -195,4 +198,188 @@ test("destroy leaves no loop, listener or canvas", async () => {
   m.update(options());
   assert.equal(asked.size, 0);
   document.addEventListener = add; document.removeEventListener = remove;
+});
+
+// ---- Sizes and a canvas that notes its calls, which the DOM here does not have
+
+function sized(t, start) {
+  let size = start;
+  const observers = [], calls = [], P = window.HTMLElement.prototype;
+  const names = ["offsetWidth", "offsetHeight", "clientWidth", "clientHeight"], old = names.map((n) => Object.getOwnPropertyDescriptor(P, n));
+  for (const n of names) Object.defineProperty(P, n, { configurable: true, get: () => size });
+  globalThis.ResizeObserver = class { constructor(f) { this.f = f; } observe() { observers.push(this.f); } disconnect() {} };
+  const context = (canvas) => new Proxy({}, {
+    get: (o, k) => (k in o ? o[k] : String(k).startsWith("create") ? () => ({ addColorStop() {} }) : () => { calls.push(`${canvas.dataset.layer}.${String(k)}`); }),
+    set: (o, k, v) => { o[k] = v; return true; },
+  });
+  const C = window.HTMLCanvasElement.prototype, get = C.getContext;
+  C.getContext = function () { return (this.fake ??= context(this)); };
+  t.after(() => {
+    names.forEach((n, i) => (old[i] ? Object.defineProperty(P, n, old[i]) : delete P[n]));
+    C.getContext = get; delete globalThis.ResizeObserver;
+  });
+  return {
+    resize(v) { size = v; for (const f of observers) f(); },
+    painted: () => calls.filter((c) => c.startsWith("live.") && c !== "live.clearRect").length,
+    reset: () => { calls.length = 0; },
+  };
+}
+
+test("scenes of one light blend without the light of the one before", async () => {
+  const { mountMachine } = await fresh();
+  const h = host(), m = mountMachine(h, options({ machine: machine({ state: "error" }) }));
+  assert.deepEqual(Object.keys(lights(h)), ["alert"]);
+  m.update(options({ machine: machine({ state: "ready" }) }));
+  run(1000);
+  assert.deepEqual(Object.keys(lights(h)), ["light"]);
+  m.update(options({ machine: machine({ state: "delayed" }) }));
+  for (let i = 0; i < 30; i++) { assert.ok(!("alert" in lights(h)), "no fault, no coral"); step(20); }
+  m.update(options());
+  run(1000);
+  const water = lights(h).water;
+  m.update(options({ machine: machine({ phase: "rinse" }) }));
+  for (let i = 0; i < 30; i++) { assert.deepEqual(lights(h), { water }, `${i * 20} ms`); step(20); }
+  m.destroy();
+});
+
+test("a change in the middle of a blend does not jump the light", async () => {
+  const { mountMachine } = await fresh();
+  const h = host(), m = mountMachine(h, options());
+  m.update(options({ machine: machine({ phase: "dry" }) }));
+  run(240);
+  const before = lights(h);
+  assert.deepEqual(Object.keys(before).sort(), ["heat", "water"]);
+  m.update(options());
+  assert.deepEqual(lights(h), before);
+  run(600);
+  assert.deepEqual(Object.keys(lights(h)), ["water"]);
+  m.destroy();
+});
+
+test("a new size paints the standing water again", async (t) => {
+  const dom = sized(t, 0), { mountMachine } = await fresh();
+  for (const [name, over] of [["still", { motion: "still" }], ["paused", { machine: machine({ state: "paused" }) }], ["asleep", { asleep: true }]]) {
+    dom.resize(0);
+    const m = mountMachine(host(), options(over));
+    for (const v of [300, 200]) {
+      dom.reset(); dom.resize(v);
+      assert.ok(dom.painted() > 5, `${name} at ${v}`);
+      assert.equal(asked.size, 0, name);
+    }
+    m.destroy();
+  }
+});
+
+test("nothing is painted or asked for while the machine has no size", async (t) => {
+  const dom = sized(t, 300), { mountMachine } = await fresh();
+  const m = mountMachine(host(), options());
+  run(200);
+  assert.ok(dom.painted() > 5);
+  dom.resize(0); dom.reset();
+  assert.equal(asked.size, 0);
+  m.update(options({ machine: machine({ phase: "rinse" }) }));
+  dom.reset(); run(500);
+  assert.deepEqual([asked.size, dom.painted()], [0, 0]);
+  dom.resize(300);
+  assert.equal(asked.size, 1);
+  m.destroy();
+});
+
+test("a dryer's canvas paints in the steam and only then", async (t) => {
+  const dom = sized(t, 300), { mountMachine } = await fresh();
+  const m = mountMachine(host(), options({ machine: machine({ kind: "dryer", phase: "dry" }) }));
+  run(500);
+  assert.equal(dom.painted(), 0);
+  m.update(options({ machine: machine({ kind: "dryer", phase: "steam" }) }));
+  run(1000);
+  assert.ok(dom.painted() > 50);
+  m.update(options({ machine: machine({ kind: "dryer", phase: "dry" }) }));
+  run(700); dom.reset(); run(500);
+  assert.equal(dom.painted(), 0);
+  m.destroy();
+});
+
+test("a fault with an open door is the open picture in the light of the fault", async () => {
+  const { mountMachine } = await fresh();
+  const h = host(), m = mountMachine(h, options({ machine: machine({ state: "error", door: "open" }) })), el = h.firstElementChild;
+  assert.ok("open" in el.dataset);
+  assert.deepEqual(Object.keys(lights(h)), ["alert"]);
+  m.update(options({ machine: machine({ state: "error" }) }));
+  assert.ok(!("open" in el.dataset));
+  m.destroy();
+});
+
+test("an open picture that fails leaves the machine closed, in its own state", async () => {
+  const { mountMachine } = await fresh();
+  const h = host(), m = mountMachine(h, options({ machine: machine({ state: "done", door: "open" }) })), el = h.firstElementChild;
+  layer(h, "open").dispatchEvent(new window.Event("error"));
+  assert.ok(!("open" in el.dataset) && !("failed" in el.dataset));
+  assert.equal(el.dataset.scene, "done");
+  m.destroy();
+});
+
+test("a picture that failed is tried again with the next state or when the page is seen again", async () => {
+  const { mountMachine } = await fresh();
+  const h = host(), m = mountMachine(h, options()), el = h.firstElementChild;
+  const lose = () => layer(h, "body").dispatchEvent(new window.Event("error"));
+  lose();
+  m.update(options());
+  assert.ok("failed" in el.dataset, "the same state tries nothing");
+  m.update(options({ machine: machine({ phase: "rinse" }) }));
+  assert.ok(!("failed" in el.dataset) && layer(h, "body"));
+  lose();
+  visibility(true); visibility(false);
+  assert.ok(!("failed" in el.dataset) && layer(h, "body"));
+  m.destroy();
+});
+
+test("a late error of a replaced picture leaves the new machine alone", async () => {
+  const { mountMachine } = await fresh();
+  const h = host(), m = mountMachine(h, options()), old = layer(h, "body");
+  m.update(options({ machine: machine({ kind: "dryer", phase: "dry" }) }));
+  old.dispatchEvent(new window.Event("error"));
+  assert.ok(!("failed" in h.firstElementChild.dataset) && layer(h, "body"));
+  m.destroy();
+});
+
+test("the machine shows only once its body has loaded", async () => {
+  const { mountMachine } = await fresh();
+  const h = host(), m = mountMachine(h, options()), frame = h.firstElementChild.shadowRoot.querySelector(".frame");
+  assert.ok("waiting" in frame.dataset);
+  layer(h, "body").dispatchEvent(new window.Event("load"));
+  assert.ok(!("waiting" in frame.dataset));
+  m.destroy();
+});
+
+test("between two turns of anticrease the loop rests", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { mountMachine } = await fresh();
+  const h = host(), m = mountMachine(h, options({ machine: machine({ kind: "dryer", state: "done", phase: "anticrease" }) }));
+  run(3000);
+  assert.equal(asked.size, 1);
+  run(1200);
+  assert.equal(asked.size, 0);
+  const before = turnOf(h);
+  t.mock.timers.tick(16000);
+  assert.equal(asked.size, 1);
+  run(2000);
+  assert.ok(Math.abs(turnOf(h) - before) > 30);
+  run(2400);
+  assert.equal(asked.size, 0);
+  m.destroy();
+  t.mock.timers.tick(30000);
+  assert.equal(asked.size, 0);
+});
+
+test("the display changes when a minute is over for its end, not for the clock", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { mountMachine } = await fresh();
+  let clock = 1_000_000_000_000, looked = 0;
+  const m = mountMachine(host(), options({ motion: "still", now: () => { looked++; return clock; }, machine: machine({ ends: new Date(clock + 90_000) }) }));
+  const seen = looked;
+  t.mock.timers.tick(29_000);
+  assert.equal(looked, seen);
+  clock += 31_000; t.mock.timers.tick(2_000);
+  assert.equal(looked, seen + 1);
+  m.destroy();
 });

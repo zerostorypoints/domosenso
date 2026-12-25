@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SCENES, sceneOf, moving, frameAt, loaded, blendFrame, newFrame } from "./appliance-motion.js";
+import { SCENES, sceneOf, isOpen, moving, frameAt, loaded, blendFrame, newFrame, stillFor, armWidth } from "./appliance-motion.js";
 
 const machine = (over) => ({ kind: "washer", state: "running", phase: null, door: "closed", ...over });
 
@@ -18,6 +18,7 @@ test("every row of the motion table has its scene", () => {
     ["open", { state: "done", door: "open" }], ["open", { state: "paused", door: "open" }],
     ["error", { state: "error", door: "open" }], ["offline", { state: "offline", door: "open" }],
     ["spray", { kind: "dishwasher" }], ["spray", { kind: "dishwasher", phase: "wash" }],
+    ["mist", { kind: "dishwasher", phase: "dry" }],
     ["done", { kind: "dishwasher", state: "done", door: "open" }],   // no open picture of it
     ["off", { state: "a new word" }],
   ];
@@ -26,7 +27,7 @@ test("every row of the motion table has its scene", () => {
 });
 
 test("standing scenes do not move", () => {
-  for (const s of ["off", "offline", "ready", "delayed", "done", "error", "open"]) {
+  for (const s of ["off", "offline", "ready", "delayed", "done", "paused", "error", "open"]) {
     assert.equal(moving(s, "full"), false, s);
     assert.deepEqual(frameAt(s, 0, "full"), frameAt(s, 5000, "full"), s);
   }
@@ -77,6 +78,10 @@ test("no piece jumps between two frames", () => {
         const turned = n.turn - p.turn;
         assert.ok(Math.abs(turned - 360 * Math.round(turned / 360)) < 14, `${s} ${ms} piece ${i} turn ${p.turn} ${n.turn}`);
       });
+      a.laundry.folds.forEach((p, i) => {
+        const n = b.laundry.folds[i];
+        assert.ok(Math.hypot(n.x - p.x, n.y - p.y) < .02 && Math.abs(n.turn - p.turn) < 2, `${s} ${ms} fold ${i}`);
+      });
     }
   }
 });
@@ -87,6 +92,7 @@ test("only washers have water, only dishwashers spray", () => {
     assert.equal(f.water > 0, ["wash", "rinse", "drain"].includes(s), s);
     assert.equal(f.foam > 0, s === "wash", s);
     assert.equal(f.spray > 0, s === "spray", s);
+    assert.equal(f.mist > 0, ["steam", "spray", "mist"].includes(s), s);
   }
   for (const phase of ["prewash", "wash", "rinse", "drain", "spin"]) {
     assert.equal(sceneOf(machine({ kind: "dryer", phase })), "run", phase);
@@ -127,16 +133,49 @@ test("shake is at most 1", () => {
   assert.ok(most > .3 && most <= 1);
 });
 
-test("the pause mark pulses once in 2.4 s", () => {
-  const pause = (ms) => frameAt("paused", ms, "full").pause;
-  assert.ok(Math.abs(pause(0) - pause(2400)) < 1e-9 && Math.abs(pause(0) - pause(1200)) > .3);
-  assert.equal(frameAt("wash", 0, "full").pause, 0);
+test("only a paused machine has the pause mark", () => {
+  for (const s of SCENES) assert.equal(frameAt(s, 700, "full").pause, s === "paused" ? 1 : 0, s);
 });
 
-test("a machine at rest shows no laundry it cannot know of", () => {
-  assert.equal(loaded(machine({ state: "off" })), false);
-  assert.equal(loaded(machine({ state: "offline" })), false);
-  assert.equal(loaded(machine({ state: "done", door: "open" })), true);
+test("the folds of the heap lag behind each other and lie together at rest", () => {
+  const rest = frameAt("done", 0, "full").laundry;
+  for (const f of rest.folds) assert.deepEqual([f.x, f.y, f.turn, f.squash], [rest.x, rest.y, 0, 0]);
+  const top = (turn, i) => { let at = 0, most = -1; for (let ms = 2000; ms < 3700; ms += 10) { const v = turn(frameAt("dry", ms, "full").laundry, i); if (v > most) { most = v; at = ms; } } return at; };
+  const heap = top((l) => l.turn), tops = [0, 1].map((i) => top((l) => l.folds[i].turn));
+  assert.ok(new Set([heap, ...tops]).size === 3, `${heap} ${tops}`);
+});
+
+test("anticrease stands still from its turn to the next, nothing else does while it moves", () => {
+  assert.equal(stillFor("anticrease", 1000), 0);
+  assert.equal(stillFor("anticrease", 5000), 15000);
+  assert.equal(stillFor("anticrease", 24500), 15500);
+  assert.equal(stillFor("wash", 10000), 0);
+});
+
+test("a spray arm seen from the side narrows and widens, never to nothing", () => {
+  let least = 1, most = 0;
+  for (let ms = 0; ms < 5000; ms += 10) { const w = armWidth(0, ms); least = Math.min(least, w); most = Math.max(most, w); }
+  assert.ok(least > .05 && least < .2 && most > .98 && most <= 1.01);
+});
+
+test("the open picture: never while it runs, of an unreachable machine or a dishwasher", () => {
+  for (const state of ["off", "ready", "delayed", "paused", "done", "error"]) {
+    assert.equal(isOpen(machine({ state, door: "open" })), true, state);
+    assert.equal(isOpen(machine({ state, door: null })), false, state);
+    assert.equal(isOpen(machine({ state, door: "open", kind: "dishwasher" })), false, state);
+  }
+  assert.equal(isOpen(machine({ door: "open" })), false);
+  assert.equal(isOpen(machine({ state: "offline", door: "open" })), false);
+});
+
+test("laundry is shown only where there is some", () => {
+  const since = new Date(0);
+  for (const door of ["open", "closed"]) {
+    for (const state of ["off", "offline", "ready"]) assert.equal(loaded(machine({ state, door })), false, state);
+    for (const state of ["delayed", "running", "paused", "done"]) assert.equal(loaded(machine({ state, door })), true, state);
+    assert.equal(loaded(machine({ state: "error", door, since })), true);
+    assert.equal(loaded(machine({ state: "error", door, since: null })), false);
+  }
   assert.equal(loaded(machine({ kind: "dishwasher" })), false);
 });
 

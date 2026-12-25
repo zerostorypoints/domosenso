@@ -6,11 +6,10 @@
 // its rising side, lets it go near the top, it falls in an arc, squashes as it lands and slides back.
 
 export const SCENES = ["off", "offline", "ready", "delayed", "run", "wash", "rinse", "drain", "spin", "steam", "dry", "cool",
-  "anticrease", "done", "paused", "error", "open", "spray"];
+  "anticrease", "done", "paused", "error", "open", "spray", "mist"];
 
 const RAMP = 0.8;                 // seconds to start turning and to stop
 const LEG = 9, REST = 2;          // wash: one way, still, the other way, still
-const PULSE = 2400;               // ms of the pause mark
 const GRAVITY = 20;               // radii per second squared: a little lighter than real, easier to watch
 const TWO_PI = Math.PI * 2, RAD = Math.PI / 180;
 
@@ -22,9 +21,9 @@ const TURNS = {
 };
 // How dark it is inside (dim) and how strong the machine's own light is (glow).
 const LIGHT = {
-  off: [.62, 0], offline: [.7, 0], ready: [.42, .12], delayed: [.45, .1], run: [.16, .4], wash: [.12, .7], rinse: [.1, .7],
+  off: [.62, 0], offline: [.7, 0], ready: [.6, .12], delayed: [.45, .1], run: [.16, .4], wash: [.12, .7], rinse: [.1, .7],
   drain: [.14, .6], spin: [.14, .6], steam: [.14, .6], dry: [.1, 1], cool: [.14, .5], anticrease: [.24, .3], done: [.14, .4],
-  paused: [.36, .3], error: [.45, .8], open: [0, .25], spray: [.06, .8],
+  paused: [.36, .3], error: [.45, .8], open: [0, .25], spray: [.06, .8], mist: [.12, .6],
 };
 // The colour of that light, a name of APPLIANCE's tones in tokens.js.
 const TONES = { wash: "water", rinse: "water", drain: "water", spin: "water", steam: "water", dry: "heat", cool: "heat", error: "alert" };
@@ -35,27 +34,46 @@ const PHASES = {
   dryer: { steam: "steam", dry: "dry", cool: "cool", anticrease: "anticrease" },
 };
 
-// The scene of a machine. A door only counts when it does not run, and only where there is an open picture.
+// Whether the open picture is shown: only for a machine that is known not to run, and not for a dishwasher,
+// which has none.
+export const isOpen = ({ kind, state, door }) => door === "open" && kind !== "dishwasher" && state !== "running" && state !== "offline";
+
+// The scene of a machine. A fault keeps its own light, whether the door is open or not.
 export function sceneOf(machine) {
-  const { kind, state, phase, door } = machine;
+  const { kind, state, phase } = machine;
   if (state === "offline" || state === "error") return state;
-  if (state === "running") return kind === "dishwasher" ? "spray" : (PHASES[kind === "dryer" ? "dryer" : "washer"][phase] ?? "run");
-  if (door === "open" && kind !== "dishwasher") return "open";
+  if (state === "running") return kind === "dishwasher" ? (phase === "dry" ? "mist" : "spray") : (PHASES[kind === "dryer" ? "dryer" : "washer"][phase] ?? "run");
+  if (isOpen(machine)) return "open";
   if (state === "done") return phase === "anticrease" && kind !== "dishwasher" ? "anticrease" : "done";
   return ["ready", "delayed", "paused"].includes(state) ? state : "off";
 }
 
 export function moving(scene, motion) {
   if (motion === "still") return false;
-  return scene in TURNS || (motion !== "calm" && (scene === "spray" || scene === "paused"));
+  return scene in TURNS || (motion !== "calm" && (scene === "spray" || scene === "mist"));
 }
 
-// Whether laundry is shown: a machine that is off is taken for empty.
-export const loaded = (machine) => machine.kind !== "dishwasher" && !["off", "offline"].includes(machine.state);
+// How long a scene that moves stands still from this moment on, in ms: anticrease between two turns.
+export function stillFor(scene, ms) {
+  const { stop, every } = TURNS[scene] ?? {};
+  const at = every ? ms % (every * 1000) : 0;
+  return at >= stop * 1000 ? every * 1000 - at : 0;
+}
+
+// Whether laundry is shown. Off and ready are taken for empty; after a fault only what a run left in it.
+export const loaded = ({ kind, state, since }) =>
+  kind !== "dishwasher" && (state === "error" ? Boolean(since) : ["delayed", "running", "paused", "done"].includes(state));
 
 // The garments, as the pictures are called; the first ones lie behind the heap. `size` is the side of
 // the square picture; rest: where it lies while nothing turns; r: how far out the drum carries it.
 export const HEAP = { size: 1.5, x: 0, y: .34 };
+// Parts of the same picture that lie on the heap where they are in it, and move a little on their own:
+// `lag` in cycles behind it, how far they lean and slide, how much they give.
+export const FOLDS = [
+  { name: "laundry-top", lag: .14, slide: .19, lean: 26, sink: .06, give: .13 },
+  { name: "laundry-front", lag: -.09, slide: .05, lean: 8, sink: .02, give: .09 },
+];
+const BASE = { lag: 0, slide: .09, lean: 16, sink: .04, give: .05 };
 export const GARMENTS = [
   { name: "garment-grey", back: true, size: .74, r: .6, rest: [.26, .02, 14] },
   { name: "garment-white", back: true, size: .7, r: .62, rest: [-.3, .04, -20] },
@@ -64,6 +82,11 @@ export const GARMENTS = [
   { name: "garment-teal", size: .62, r: .58, rest: [-.34, .5, 10] },
 ];
 
+// The dishwasher's arms: how wide each looks from the side as it turns, and where it is in its turn, in radians.
+const ARM_SPEED = [3.1, -2.6];
+export const armAngle = (arm, ms) => ms / 1000 * ARM_SPEED[arm];
+export const armWidth = (arm, ms) => Math.hypot(Math.cos(armAngle(arm, ms)), .1);
+
 // Foam floats on the water: two patches of the foam picture, x, width and height of each.
 export const FOAM = [{ x: -.52, w: 1.4, h: .5 }, { x: .5, w: 1.35, h: .46 }];
 // The water's level at the middle, in radii below the centre.
@@ -71,7 +94,7 @@ export const waterLevel = (frame) => 1.04 - .62 * frame.water;
 
 const piece = () => ({ x: 0, y: 0, turn: 0, squash: 0 });
 export const newFrame = () => ({
-  drum: 0, laundry: { x: 0, y: 0, turn: 0, squash: 0, ring: false, pieces: GARMENTS.map(piece) },
+  drum: 0, laundry: { x: 0, y: 0, turn: 0, squash: 0, ring: false, pieces: GARMENTS.map(piece), folds: FOLDS.map(piece) },
   shake: 0, tilt: 0, water: 0, foam: 0, mist: 0, glow: 0, spray: 0, dim: 0, pause: 0,
 });
 
@@ -161,13 +184,21 @@ function turning(out, scene, seconds) {
     p.turn = dir * p.turn + settle; p.squash *= lively;
   }
   // The heap leans on the rising side, climbs a little and slumps back.
-  const u = (way / speed / 1.7) % 1;
-  const climb = u < .68 ? smooth(u / .68) : 1 - smooth((u - .68) / .32);
-  l.x = HEAP.x - dir * lively * (.05 + .1 * climb);
-  l.y = HEAP.y + lively * (.1 - .05 * climb);
-  l.turn = dir * lively * (5 + 20 * climb);
-  l.squash = lively * .05 * Math.sin(u * TWO_PI);
-  out.tilt = dir * lively * (.09 + .05 * climb);
+  const at = way / speed / 1.7;
+  lean(l, BASE, at, dir, lively);
+  for (let i = 0; i < FOLDS.length; i++) lean(l.folds[i], FOLDS[i], at, dir, lively);
+  out.tilt = dir * lively * (.09 + .05 * climb(at));
+}
+function climb(at) {
+  const u = at - Math.floor(at);
+  return u < .68 ? smooth(u / .68) : 1 - smooth((u - .68) / .32);
+}
+function lean(out, part, at, dir, lively) {
+  const c = climb(at - part.lag);
+  out.x = HEAP.x - dir * lively * (.05 + part.slide * c);
+  out.y = HEAP.y + lively * (.1 - part.sink * c);
+  out.turn = dir * lively * (5 + part.lean * c);
+  out.squash = lively * part.give * Math.sin((at - part.lag) * TWO_PI);
 }
 
 // The frame of a scene after ms: drum, laundry { x, y, turn, squash, ring, pieces }, tilt (the water's
@@ -181,15 +212,20 @@ export function frameAt(scene, ms, motion, out = newFrame()) {
     const p = l.pieces[i], rest = GARMENTS[i].rest;
     p.x = rest[0]; p.y = rest[1]; p.turn = rest[2]; p.squash = 0;
   }
+  for (let i = 0; i < FOLDS.length; i++) {
+    const p = l.folds[i];
+    p.x = HEAP.x; p.y = HEAP.y; p.turn = 0; p.squash = 0;
+  }
   if (scene in TURNS) turning(out, scene, time / 1000);
   if (scene === "spin") l.turn = out.drum;
-  if (scene === "paused") out.pause = motion === "full" ? .7 + .3 * Math.cos(time / PULSE * TWO_PI) : 1;
+  if (scene === "paused") out.pause = 1;
   if (scene === "cool" && motion !== "still") out.glow = .12 + .88 * Math.exp(-time / 9000);
   if (!full) return out;
   if (scene === "wash" || scene === "rinse") out.water = 1;
   if (scene === "wash") out.foam = 1;
   if (scene === "drain") out.water = .06 + .94 * Math.exp(-time / 7000);
   if (scene === "steam") out.mist = 1;
+  if (scene === "mist") out.mist = .8;
   if (scene === "spray") { out.spray = 1; out.mist = .2; }
   if (scene === "spin" && motion !== "still") out.shake = .6 * Math.sin(time * .083) + .4 * Math.sin(time * .131);
   return out;
@@ -203,6 +239,7 @@ export function blendFrame(out, a, b, k) {
   l.ring = mix(+la.ring, +lb.ring, k);
   blendPiece(l, la, lb, k);
   for (let i = 0; i < l.pieces.length; i++) blendPiece(l.pieces[i], la.pieces[i], lb.pieces[i], k);
+  for (let i = 0; i < l.folds.length; i++) blendPiece(l.folds[i], la.folds[i], lb.folds[i], k);
   return out;
 }
 function blendPiece(out, a, b, k) {

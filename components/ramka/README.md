@@ -1398,8 +1398,8 @@ opening, drum, laundry, foam, the inside of the dishwasher). The widget `cards/n
 drum, tumbles the laundry and draws water, mist, spray, the reflection on the glass and the display's digits.
 
 - The pictures were generated with OpenAI's image generation, show no brand and no existing product, and were
-  then cut, scaled and packed by a script, which also cut the single garments out of the heap of laundry and
-  smeared the drum and the laundry for the spin. `geometry.js` comes from the same script. Neither is edited by hand.
+  then cut, scaled and packed by a script, which also cut single garments and folds out of the heap of laundry and
+  the spray arms out of the dishwasher, and smeared the drum and the laundry for the spin. `geometry.js` comes from the same script. Neither is edited by hand.
 - They are published under the catalog's licence (Apache-2.0) as far as rights in them exist. OpenAI's terms
   leave the output to the person who made it, who may publish it but may not pass it off as made by a human:
   [terms of use](https://openai.com/policies/row-terms-of-use/), [for Europe](https://openai.com/policies/eu-terms-of-use/)

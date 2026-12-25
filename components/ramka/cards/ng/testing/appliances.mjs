@@ -1,10 +1,10 @@
 // The harness's machines alone: ?appliances=<scene>[:<kind>][,...]&motion=full|calm|still&theme=dark|light
 // &height=<px> (a machine's; else the page's) &fps (frames a second in the corner). A scene is one of
-// appliance-motion.js's; its kind is the one that has it (spray: dishwasher, dry: dryer, else washer).
+// appliance-motion.js's, or error-open; its kind is the one that has it (spray: dishwasher, dry: dryer, else washer).
 import { mountMachine } from "../widgets/appliance.js";
 import { tokenSheet } from "../design/tokens.js";
 
-const KIND = { spray: "dishwasher", dry: "dryer", cool: "dryer", anticrease: "dryer" };
+const KIND = { spray: "dishwasher", mist: "dishwasher", dry: "dryer", cool: "dryer", anticrease: "dryer" };
 const STANDING = ["off", "offline", "ready", "delayed", "done", "error", "paused"];
 
 export function machineOf(scene, kind = KIND[scene] ?? "washer", phase) {
@@ -12,6 +12,8 @@ export function machineOf(scene, kind = KIND[scene] ?? "washer", phase) {
   const m = { entity: `sensor.appliances_${kind}`, id: kind, kind, name: kind, state: "running", phase: phase ?? null,
     since: soon(-30), ends: soon(47), starts: null, finished: null, door: "closed", contact: null, remote: null, controls: null };
   if (STANDING.includes(scene)) return { ...m, state: scene, starts: scene === "delayed" ? soon(150) : null };
+  if (scene === "error-open") return { ...m, state: "error", door: "open" };
+  if (scene === "mist") return { ...m, phase: "dry" };
   if (scene === "open") return { ...m, state: "done", door: "open" };
   if (scene === "anticrease") return { ...m, state: "done", phase: scene };
   return ["run", "spray"].includes(scene) ? m : { ...m, phase: scene };
