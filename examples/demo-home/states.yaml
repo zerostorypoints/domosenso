@@ -133,6 +133,30 @@ states:
   sensor.solar_forecast_today: 13.6                           # kWh; its list `detailedHourly` likewise
   sensor.solar_forecast_tomorrow: 13.6                        # kWh
 
+  # appliances (SPEC-101): the washer rinses, the dryer is done, the dishwasher heats on its plug. How the first two
+  # came to it, which a sensor must have seen, is in before_start below.
+  sensor.washer_state: running
+  sensor.washer_phase: rinse
+  sensor.washer_end: unknown                                  # 24 min ahead: minutes_ahead below
+  sensor.washer_start: unknown                                # no delayed start
+  sensor.washer_remote: enabled
+  binary_sensor.washer_door: "off"
+  select.washer_program: Cotton
+  select.washer_temperature: "40"
+  select.washer_spin: "1200"
+  number.washer_start_delay: 0                                # min
+  button.washer_start: unknown
+  button.washer_pause: unknown
+  button.washer_resume: unknown
+  button.washer_stop: unknown
+  sensor.dryer_state: end_of_cycle
+  sensor.dryer_phase: unknown
+  sensor.dryer_end: unknown
+  sensor.dryer_program: Mixed
+  binary_sensor.dryer_door: "off"
+  sensor.dishwasher_plug_power: 1900                          # W, heating
+  binary_sensor.dishwasher_door: "off"
+
   weather.forecast_home: partlycloudy
   calendar.family: "off"
 
@@ -186,6 +210,27 @@ attributes:
   sensor.tariff_total_price: {friendly_name: Tariff total price, unit_of_measurement: EUR/kWh, state_class: measurement}
   sensor.solar_forecast_today: {friendly_name: Solar forecast today, unit_of_measurement: kWh, device_class: energy}
   sensor.solar_forecast_tomorrow: {friendly_name: Solar forecast tomorrow, unit_of_measurement: kWh, device_class: energy}
+  sensor.washer_state: {friendly_name: Washer state}
+  sensor.washer_phase: {friendly_name: Washer phase}
+  sensor.washer_end: {friendly_name: Washer end, device_class: timestamp}
+  sensor.washer_start: {friendly_name: Washer start, device_class: timestamp}
+  sensor.washer_remote: {friendly_name: Washer remote control}
+  binary_sensor.washer_door: {friendly_name: Washer door, device_class: door}
+  select.washer_program: {friendly_name: Washer program, options: [Cotton, Synthetics, Delicates, Wool, Quick 30]}
+  select.washer_temperature: {friendly_name: Washer temperature, options: ["20", "30", "40", "60", "90"], unit_of_measurement: °C}
+  select.washer_spin: {friendly_name: Washer spin, options: ["400", "800", "1000", "1200", "1400"], unit_of_measurement: rpm}
+  number.washer_start_delay: {friendly_name: Washer start delay, min: 0, max: 1200, step: 30, unit_of_measurement: min}
+  button.washer_start: {friendly_name: Washer start}
+  button.washer_pause: {friendly_name: Washer pause}
+  button.washer_resume: {friendly_name: Washer resume}
+  button.washer_stop: {friendly_name: Washer stop}
+  sensor.dryer_state: {friendly_name: Dryer state}
+  sensor.dryer_phase: {friendly_name: Dryer phase}
+  sensor.dryer_end: {friendly_name: Dryer end, device_class: timestamp}
+  sensor.dryer_program: {friendly_name: Dryer program}
+  binary_sensor.dryer_door: {friendly_name: Dryer door, device_class: door}
+  sensor.dishwasher_plug_power: {friendly_name: Dishwasher plug power, unit_of_measurement: W, device_class: power, state_class: measurement}
+  binary_sensor.dishwasher_door: {friendly_name: Dishwasher door, device_class: door}
   sensor.printer_print_status: {friendly_name: Printer print status}
   sensor.printer_task_name: {friendly_name: Printer task name}
   sensor.printer_remaining_time: {friendly_name: Printer remaining time, unit_of_measurement: min}
@@ -203,6 +248,13 @@ queue:
 # A tariff with a cheap night and the sun of a clear day; custom_components/domosenso_demo/energy.py makes
 # the lists of today and tomorrow from it.
 energy_day: {price: 0.30, cheap: 0.19, cheap_hours: [[0, 6], [22, 24]], sunrise: 7, noon: 12.5, peak_kw: 2.6}
+
+# Times that must lie ahead whenever the demo starts, in minutes from then.
+minutes_ahead: {sensor.washer_end: 24}
+
+# What these say until a second after Home Assistant has started; then they take their state above, in this order: the washer
+# begins to run and then names its phase, the dryer's run ends.
+before_start: {sensor.washer_state: ready_to_start, sensor.washer_phase: unknown, sensor.dryer_state: running}
 
 calendar_events:
   - {day: 0, start: "09:00", end: "09:30", summary: Dentist}

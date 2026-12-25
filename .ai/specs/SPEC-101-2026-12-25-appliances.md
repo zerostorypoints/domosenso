@@ -130,8 +130,9 @@ key, both or neither of `state` and `power`, an entity id that is none, `delay` 
 
 It runs once the power has been above the limit for `start_after` (default 2), and has ended once it has been below
 for `end_after` (default 15): a dishwasher draws almost nothing for minutes between heating and while it soaks or
-dries. `since` and `finished` are the first moment above and the last above the limit, not the later moment at
-which that was certain. States are only `ready`, `running`, `done` and `offline`: power tells no phase, no end
+dries. `since` is the first moment above the limit and `finished` the first of the quiet spell that proved to be the
+end, not the later moments at which that was certain. The unit is W; a reading in kW is converted, any other unit or
+word is no contact. States are only `ready`, `running`, `done` and `offline`: power tells no phase, no end
 time, no pause and no fault, so none is shown, there are no controls, and `render` refuses the keys for them. The
 view never offers to switch the plug: that would cut a wash in the middle. `power` works for any kind.
 
@@ -166,15 +167,19 @@ Also `automation.appliances_refresh` (additive-only). Consumes no other componen
 4. **Phase** counts only when its entity changed after the run began; what it held before is left over from the
    last load. It is null otherwise, and whenever nothing runs, except for the loosening after done. A word that no
    list knows is null and is logged once. The price: two loads whose phase never changes between them show
-   "running" without a phase in the second. When contact is lost, the last phase holds for up to 2 minutes.
-5. **Ends** is taken while the machine is running, paused, delayed, at fault or away, when it is later than `since`, and kept until the run closes, also once it has passed; the page
+   "running" without a phase in the second. When contact is lost, or only the phase entity is away, the last phase holds
+   for up to 2 minutes. A phase entity that is away from one run to the next brings back nothing new: the last word it
+   gave is the one left over.
+5. **Ends** is taken while the machine is running, paused, delayed or at fault, not while it is away, when it is later than `since`, and kept until the run closes, also once it has passed; the page
    compares it with the clock. `starts` only while delayed.
 6. **Offline** when the state entity is unavailable for over 2 minutes; until then the last state holds. `done`
    wins over offline. The attribute `contact` (true or false) tells the loss in every state. When contact returns,
    an open run goes on if the machine still runs, and is done if it says ended. If it is ready or off by then, it
    is done when `ends` was known and has passed, else ready: nobody saw how it ended. `finished` of a run found done
    is `ends` when it is known and has passed, else the moment of return. An unknown word is no return yet. A machine known by its power
-   keeps its run instead, and `end_after` counts anew from the return: a quiet spell and an end look the same.
+   keeps its run instead, and `end_after` counts anew from the return, also after a start of Home Assistant: a quiet
+   spell and an end look the same. Without a run `start_after` begins anew. A loss of up to 2 minutes changes nothing in
+   the counting, but only a reading begins or ends a run.
 7. An unknown state word keeps the last state and gives one log line with the word. If it is the first word ever, the
    state is `offline` with `contact` true.
 

@@ -362,6 +362,12 @@ ENTITY_OWNER = {
     "binary_sensor.kitchen_smoke": None, "binary_sensor.bathroom_leak": None, "siren.hall_siren": None,
     "person.alex": None, "person.sam": None,
     "calendar.family": "calendar",
+    # the demo home's washer, dryer and dishwasher plug: their integrations' entities, read by appliances
+    **{e: None for e in [*(f"sensor.washer_{x}" for x in ("state", "phase", "end", "start", "remote")),
+                         *(f"select.washer_{x}" for x in ("program", "temperature", "spin")), "number.washer_start_delay",
+                         *(f"button.washer_{x}" for x in ("start", "pause", "resume", "stop")),
+                         *(f"sensor.dryer_{x}" for x in ("state", "phase", "end", "program")), "sensor.dishwasher_plug_power",
+                         *(f"binary_sensor.{x}_door" for x in ("washer", "dryer", "dishwasher"))]},
     # the demo home's inverter: its integration's entities, read by energy
     "sensor.inverter_load_power": None,
     "sensor.grid_import_cost": None,

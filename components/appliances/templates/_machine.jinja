@@ -7,12 +7,15 @@
     stage  none | run | done | handled (emptied, or done for too long)
     open   the vendor has not left running, paused, delayed or error since the run began: no new run by the state alone
     stale  the phase entity's word from before the run; the phase counts only once this is gone
+    heard  the phase entity's last word, for `stale` when a run closes or begins while that entity is away
     shut   the door was seen closed since the run began; else an open one is a stale reading and proves nothing
     lost   since when the state entity is away
     phase_lost  since when it or the phase entity is; the last phase holds for two minutes too
-    back   nobody watched for a while, and no word we know has come since
+    back   nobody watched for a while, and no word we know (from a plug: no reading) has come since
     last   the state shown before that, which holds for two minutes and over a word nobody knows
     words  vendor words no list knows that were already logged
+    above_since, quiet_since  power only: since when it is above the limit (kept to the end of the run), and since
+           when a run is quiet. They change when the limit is crossed, not with each reading.
 #]
 [%- macro ha_string(text) -%][[ text | string | tojson | replace('{', '\\u007b') | replace('}', '\\u007d') | replace('%', '\\u0025') ]][%- endmacro -%]
 [#- {vendor's word: ours} -#]
@@ -21,7 +24,8 @@
 [%- endmacro -%]
 
 [#- What the machine reports: `gone`, `raw` (our word, none when gone or not known), `phase_word` and `reported_phase`
-    (its word and ours), `strange` (words no list knows). The rules below read only these. -#]
+    (its word and ours), `strange` (words no list knows), `back` (nobody watched while the entity was away or Home
+    Assistant was down) and `still_back` (to remember). The rules below read only these. -#]
 [%- macro reported(a) %]
 {%- set word = states('[[ a.state ]]') -%}
 {%- set gone = word in ['unknown', 'unavailable'] -%}
@@ -30,24 +34,68 @@
 {%- set reported_phase = [[ translation(a.phases) ]].get(phase_word) -%}
 {%- set strange = ([word] if not gone and raw is none else [])
   + ([phase_word] if not gone and reported_phase is none and phase_word not in ['unknown', 'unavailable'] else []) -%}
+{%- set back = old.get('back', false) or trigger.platform == 'homeassistant' -%}
+{%- set still_back = raw is none and (gone or back) -%}
+[%- endmacro -%]
+
+[#- The same from a plug or meter, whose words are only running, ended and ready, and with them the moments they
+    stand for: `began` and `quiet_since`. A reading decides, never its absence, so nothing begins or ends while the
+    plug is away. A loss of up to two minutes does not disturb the counting; after a longer one it starts anew. -#]
+[%- macro measured(a) %]
+{%- set reading = states('[[ a.power.entity ]]') -%}
+{%- set factor = {'W': 1, 'kW': 1000}.get(state_attr('[[ a.power.entity ]]', 'unit_of_measurement')) -%}
+{%- set gone = factor is none or not is_number(reading) -%}
+{%- set above = not gone and reading | float * factor > [[ a.power.above ]] -%}
+{%- set lost_at = as_datetime(old.get('lost')) if old.get('lost') else none -%}
+{%- set back = old.get('back', false) or trigger.platform == 'homeassistant' or (lost_at is not none and t - lost_at > timedelta(minutes=2)) -%}
+{%- set still_back = gone and back -%}
+{%- set above_since = old.get('above_since') -%}
+{%- set quiet_since = old.get('quiet_since') -%}
+{%- set raw = none -%}
+{%- if not gone -%}
+{%- if back -%}
+{%- set above_since = above_since if was_open else none -%}
+{%- set quiet_since = none -%}
+{%- endif -%}
+[#- What was so before this reading is known up to the loss, when there was a short one. #]
+{%- set crossed = lost_at or t -%}
+{%- if was_open -%}
+{%- set quiet = quiet_since is not none and (crossed if above else t) - as_datetime(quiet_since) >= timedelta(minutes=[[ a.power.end_after ]]) -%}
+{%- set raw = 'ended' if quiet else 'running' -%}
+{%- else -%}
+{%- set above_since = above_since or (stamp if above else none) -%}
+{%- set loud = above_since is not none and (t if above else crossed) - as_datetime(above_since) >= timedelta(minutes=[[ a.power.start_after ]]) -%}
+{%- set raw = 'running' if loud else 'ready' -%}
+{%- endif -%}
+{%- endif -%}
+{%- set began = above_since -%}
+{%- set ended_at = quiet_since -%}
+{%- if raw == 'running' -%}
+{%- set quiet_since = none if above else (quiet_since or stamp) -%}
+{%- elif raw is not none -%}
+{%- set quiet_since = none -%}
+{%- set above_since = none if not above else stamp if raw == 'ended' else above_since -%}
+{%- endif -%}
+{%- set phase_word = 'unknown' -%}
+{%- set reported_phase = none -%}
+{%- set strange = [] -%}
 [%- endmacro -%]
 
 [%- macro machine(a, order) %]
 {%- set t = now() -%}
 {%- set stamp = t.isoformat() -%}
-[[ reported(a) ]]
 {%- set old = state_attr('sensor.appliances_[[ a.id ]]', 'memory') or {} -%}
 {%- set stage = old.get('stage', 'none') -%}
 {%- set was_open = old.get('open', false) -%}
 {%- set stale = old.get('stale') -%}
+{%- set heard = old.get('heard') -%}
 {%- set shut = old.get('shut', false) -%}
 {%- set last = old.get('last') -%}
 {%- set since = state_attr('sensor.appliances_[[ a.id ]]', 'since') -%}
 {%- set ends = state_attr('sensor.appliances_[[ a.id ]]', 'ends') -%}
 {%- set finished = state_attr('sensor.appliances_[[ a.id ]]', 'finished') -%}
 {%- set door = {'on': 'open', 'off': 'closed'}.get([% if a.door is defined %]states('[[ a.door ]]')[% else %]none[% endif %]) -%}
-[#- Nobody watched while the entity was away or Home Assistant was down. #]
-{%- set back = old.get('back', false) or trigger.platform == 'homeassistant' -%}
+[[ measured(a) if a.power is defined else reported(a) ]]
 
 [#- A run is first seen in its pause only when nobody watched before. A pause that was watched is that of a
     delayed start, or the tail of a load that is done. #]
@@ -56,10 +104,15 @@
 {%- set open = begins or (was_open and raw in ['running', 'paused', 'delayed', 'error', none]) -%}
 
 [#- The phase. Without a run the last word is kept as the one that will be left over. #]
-{%- if not gone and phase_word != 'unavailable' -%}
+{%- if phase_word not in ['unknown', 'unavailable'] -%}
+{%- set heard = phase_word -%}
+{%- elif phase_word == 'unknown' and not gone -%}
+{%- set heard = none -%}
+{%- endif -%}
+{%- if not gone -%}
 {%- if begins or not open -%}
-{%- set stale = none if phase_word == 'unknown' else phase_word -%}
-{%- elif phase_word != stale -%}
+{%- set stale = heard -%}
+{%- elif phase_word not in ['unavailable', stale] -%}
 {%- set stale = none -%}
 {%- endif -%}
 {%- endif -%}
@@ -72,16 +125,16 @@
 
 {%- if begins or (stage in ['done', 'handled'] and raw == 'running' and phase not in ['anticrease', none]) -%}
 {%- set stage = 'run' -%}
-{%- set since = stamp -%}
+{%- set since = [% if a.power is defined %]began[% else %]stamp[% endif %] -%}
 {%- set ends = none -%}
 {%- set finished = none -%}
 {%- set shut = false -%}
 {%- endif -%}
 {%- set shut = shut or door == 'closed' -%}
 [%- if a.ends is defined %]
-[#- A machine that is ready may already report the end of its next run. #]
+[#- A machine that is ready may already report the end of its next run, and one that is away may come back ready. #]
 {%- set reported_end = as_datetime(states('[[ a.ends ]]'), none) -%}
-{%- if since and (gone or raw in ['running', 'paused', 'delayed', 'error']) and reported_end is not none and as_local(reported_end) > as_datetime(since) -%}
+{%- if since and raw in ['running', 'paused', 'delayed', 'error'] and reported_end is not none and as_local(reported_end) > as_datetime(since) -%}
 {%- set ends = as_local(reported_end).isoformat() -%}
 {%- endif -%}
 [%- endif %]
@@ -90,7 +143,7 @@
 {%- if stage == 'run' -%}
 {%- if raw == 'ended' or phase == 'anticrease' or unseen_end -%}
 {%- set stage = 'done' -%}
-{%- set finished = unseen_end or stamp -%}
+{%- set finished = unseen_end or [% if a.power is defined %]ended_at[% else %]stamp[% endif %] -%}
 {%- elif not open -%}
 {%- set stage = 'none' -%}
 {%- endif -%}
@@ -132,7 +185,8 @@
   'remote': [% if a.remote is defined %]states('[[ a.remote.entity ]]') in [ [%- for w in a.remote.allowed %][[ ha_string(w) ]], [% endfor -%] ] if has_value('[[ a.remote.entity ]]') else none[% else %]none[% endif %],
   'controls': {[% for role in ['program', 'temperature', 'spin', 'delay'] if a[role] is defined %]'[[ role ]]': '[[ a[role] ]]', [% endfor %][% for role, button in (a.buttons | default({})).items() %]'[[ role ]]': '[[ button ]]', [% endfor %]},
   'new_word': strange,
-  'memory': {'stage': stage, 'open': open, 'stale': stale, 'shut': shut, 'lost': lost, 'phase_lost': phase_lost,
-    'back': raw is none and (gone or back), 'last': known,
+  'memory': {'stage': stage, 'open': open, 'stale': stale, 'heard': heard, 'shut': shut, 'lost': lost, 'phase_lost': phase_lost,
+    'back': still_back, 'last': known,
+    [%- if a.power is defined %] 'above_since': above_since, 'quiet_since': quiet_since,[% endif %]
     'words': (words + [strange])[-20:] if strange else words}} }}
 [%- endmacro -%]

@@ -3,8 +3,7 @@
 Whether the washing machine, the dryer and the dishwasher run, what they do, and whether they wait to be emptied.
 It sends a machine no command and never switches a plug.
 
-Development: not released. Specification: `.ai/specs/SPEC-101-2026-12-25-appliances.md`. A machine
-with `state` has its sensor; the one for `power` comes with the next step.
+Development: not released. Specification: `.ai/specs/SPEC-101-2026-12-25-appliances.md`.
 
 ## What it needs
 
@@ -17,6 +16,7 @@ For each machine one of the two:
 
 A plug for `power` must be rated for the machine's full load. Its limit and waits are starting values: a dishwasher
 draws almost nothing for minutes between heating and while it soaks or dries, so record one cycle and set them.
+`above` is in W; the entity's unit must be W or kW, else the machine is `offline`.
 
 ```yaml
 appliances:
@@ -30,8 +30,11 @@ appliances:
     buttons: {start: button.washer_start, pause: button.washer_pause}
   - id: dishwasher
     kind: dishwasher
-    power: {entity: sensor.dishwasher_plug_power, above: 10}
+    power: {entity: sensor.dishwasher_plug_power, above: 10, start_after: 2, end_after: 15}  # W, minutes, minutes
 ```
+
+Some clouds report only that a machine runs. With `refresh: true` Home Assistant then asks its `ends` entity (else
+`phase`, else `state`) every five minutes while it runs; a machine listed in `energy` too needs it in one place only.
 
 `states` and `phases` translate another integration's words; the defaults are those of Home Assistant's Electrolux
 integration. Write `"off"` in quotes: YAML reads a bare `off` as false. A word that no list knows changes
@@ -47,5 +50,8 @@ the start, the end, the door and more as attributes (`component.yaml`).
   `door`, or with one that was never seen closed since the run began, 2 hours.
 - A fault does not end a run: a wash that goes on after it keeps its start.
 - A phase left over from the last load is not shown: it counts once the machine reports another one during the run.
+- With `power` the sensor says only `ready`, `running`, `done` or `offline`. It runs once the power was above the limit for
+  `start_after`, and is done once it was below for `end_after`; the start and the end are the moments the power
+  crossed the limit. After a loss of over 2 minutes or a restart the run goes on and `end_after` counts anew.
 - The start and `done` survive a restart of Home Assistant. A machine that is away for over 2 minutes is `offline`.
 - Reloading the template entities during a run can lose what the sensor remembers: the start, and that a run was seen.

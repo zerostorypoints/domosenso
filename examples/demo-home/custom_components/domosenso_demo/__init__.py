@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from pathlib import Path
 
 import voluptuous as vol
@@ -10,6 +11,7 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity import Entity
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -58,6 +60,8 @@ async def async_setup(hass, config):
     fixture = await hass.async_add_executor_job(
         lambda: json.loads(Path(hass.config.path('demo.json')).read_text())
     )
+    for entity_id, minutes in fixture['baseline'].get('minutes_ahead', {}).items():
+        fixture['baseline']['states'][entity_id] = (dt_util.utcnow() + timedelta(minutes=minutes)).isoformat(timespec='seconds')
     store = Store(hass, 1, 'domosenso_demo_actions')
     stored = await store.async_load() or {'actions': []}
     runtime = hass.data[DOMAIN] = {
@@ -77,6 +81,22 @@ async def async_setup(hass, config):
         for entity_id in meters:
             hass.states.async_set(entity_id, str(runtime['states'][entity_id]), runtime['attributes'][entity_id])
     hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, count_costs)
+
+    # A washer's sensor must see how the machine came to its state. Its first look is at the same event as
+    # count_costs, so the fixture's states follow a second later.
+    before = runtime['baseline'].get('before_start', {})
+    for entity_id, state in before.items():
+        hass.states.async_set(entity_id, state, runtime['attributes'].get(entity_id, {}))
+
+    @callback
+    def machines_go_on(_now):
+        for entity_id in before:
+            hass.states.async_set(entity_id, str(runtime['states'][entity_id]), runtime['attributes'].get(entity_id, {}))
+
+    @callback
+    def machines_start(_event):
+        async_call_later(hass, 1, machines_go_on)
+    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, machines_start)
     hass.states.async_set('sensor.domosenso_demo_actions', str(len(runtime['actions'])),
                           {'friendly_name': 'Recorded demo actions',
                            'last_action': runtime['actions'][-1] if runtime['actions'] else None})

@@ -6,7 +6,7 @@
   `machines` is the input after its checks, with the defaults filled in; the sensors read only that. Their
   rules are in _machine.jinja.
 #]
-[%- from '_machine.jinja' import machine -%]
+[%- from '_machine.jinja' import machine, ha_string -%]
 [%- set appliances = inputs.appliances | default([]) -%]
 [%- set ID = 'abcdefghijklmnopqrstuvwxyz0123456789_' -%]
 [%- set KINDS = ['washer', 'dryer', 'washer_dryer', 'dishwasher'] -%]
@@ -55,7 +55,7 @@
 [%- if (a.state is defined) == (a.power is defined) %][[ fail('appliances: ' ~ id ~ ' needs state or power, one of the two') ]][% endif -%]
 [%- if a.door is defined %][[ entity(id ~ '.door', a.door) ]][% endif -%]
 [%- if a.power is defined -%]
-[%- for k in SMART if a[k] is defined %][[ fail('appliances: ' ~ id ~ '.' ~ k ~ ' is not used with power') ]][% endfor -%]
+[%- for k in SMART if a[k] is defined %][[ fail('appliances: ' ~ id ~ ': power has no ' ~ k) ]][% endfor -%]
 [[ known(id ~ '.power', a.power, ['entity', 'above', 'start_after', 'end_after']) ]]
 [%- for k in ['entity', 'above'] if a.power[k] is not defined %][[ fail('appliances: ' ~ id ~ '.power needs ' ~ k) ]][% endfor -%]
 [[ entity(id ~ '.power.entity', a.power.entity) ]]
@@ -99,17 +99,15 @@
 [%- set _ = machines.append(dict(a, **dict(maps, **extra))) -%]
 [%- endif -%]
 [%- endfor -%]
-[%- set reporting = machines | selectattr('state', 'defined') | list -%]
 # Washing machines, dryers and dishwashers (SPEC-101): one sensor per machine of the input.
-[%- if reporting %]
+[%- if machines %]
 template:
-[%- for a in reporting %]
-[%- set order = machines.index(a) %]
-[%- set watched = [a.state] -%]
+[%- for a in machines %]
+[%- set watched = [a.power.entity if a.power is defined else a.state] -%]
 [%- for k in ['phase', 'ends', 'starts', 'door'] if a[k] is defined and a[k] not in watched %][% set _ = watched.append(a[k]) %][% endfor -%]
 [%- if a.remote is defined and a.remote.entity not in watched %][% set _ = watched.append(a.remote.entity) %][% endif %]
   # One calculation per pass; its last result survives a restart. The minute is for what only time brings:
-  # offline, and done that nobody ended.
+  # offline, done that nobody ended, and the waits of a machine known by its power.
   - triggers:
       - trigger: homeassistant
         event: start
@@ -122,9 +120,12 @@ template:
 [%- endfor %]
     variables:
       machine: >-
-        [[ machine(a, order) | trim | indent(8) ]]
+        [[ machine(a, loop.index0) | trim | indent(8) ]]
+[%- if a.state is defined %]
     # A vendor's word that no list knows, once each: with it `states` or `phases` can be completed. Written in
     # the pass that finds it, so that a word present when Home Assistant starts is not missed.
+    # Never add an action here that waits (a delay, asking the device): Home Assistant drops a pass that arrives
+    # while the actions of the last one still run, and the sensor would miss that change.
     actions:
       - if:
           - condition: template
@@ -135,6 +136,7 @@ template:
               level: warning
               logger: domosenso.appliances
               message: "sensor.appliances_[[ a.id ]]: the word '{{ machine.new_word }}' is not known; add it to the machine's states or phases"
+[%- endif %]
     sensor:
       - name: Appliances [[ a.id | replace('_', ' ') ]]
         unique_id: appliances_[[ a.id ]]
@@ -148,4 +150,38 @@ template:
 [%- endfor %]
 [%- else %]
 template: []
+[%- endif %]
+[%- set asked = machines | selectattr('refresh', 'defined') | selectattr('refresh') | list %]
+[%- if asked %]
+
+automation:
+  # Some machines tell their cloud that they run, but not the phase or the end: Home Assistant then keeps what it
+  # read at its start. While one runs it is asked every five minutes; one reading is enough, the device answers
+  # with all of them. On its own, because an action that waits must not stand in the sensor's block.
+  - id: appliances_refresh
+    alias: Appliances refresh
+    description: While a machine runs that does not report its phase and end by itself, ask it every five minutes.
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: time_pattern
+        minutes: "/5"
+      - trigger: state
+        entity_id:
+[%- for a in asked %]
+          - [[ a.state ]]
+[%- endfor %]
+        for: "00:00:30"
+    actions:
+[%- for a in asked %]
+      - if:
+          - condition: template
+            value_template: >-
+              {{ states('[[ a.state ]]') in [ [%- for w in a.states.running %][[ ha_string(w) ]][% if not loop.last %], [% endif %][% endfor -%] ] }}
+        then:
+          - action: homeassistant.update_entity
+            continue_on_error: true
+            target:
+              entity_id: [[ a.ends | default(a.phase | default(a.state)) ]]
+[%- endfor %]
 [%- endif %]

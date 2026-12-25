@@ -76,9 +76,10 @@ def test_bad_input_is_refused(tmp_path, change, text):
     ({"power": {"entity": "sensor.p", "above": "10"}}, "power.above must be a number"),
     ({"power": {"entity": "sensor.p", "above": 10, "end_after": -1}}, "power.end_after must be a number"),
     ({"power": {"entity": "sensor.p", "above": 10, "below": 1}}, "power.below is not known"),
-    ({"refresh": True}, "refresh is not used with power"),
-    ({"phase": "sensor.x"}, "phase is not used with power"),
-    ({"buttons": {"start": "button.x"}}, "buttons is not used with power"),
+    *[({key: value}, f"dishwasher: power has no {key}") for key, value in {
+        "phase": "sensor.x", "ends": "sensor.x", "starts": "sensor.x", "program": "select.x", "temperature": "select.x",
+        "spin": "select.x", "delay": "number.x", "remote": {"entity": "sensor.x"}, "buttons": {"start": "button.x"},
+        "states": {"running": ["on"]}, "phases": {"wash": ["on"]}, "refresh": True}.items()],
 ])
 def test_a_machine_known_by_its_power_is_checked(tmp_path, change, text):
     with pytest.raises(RenderError, match=f"appliances: .*{text}"):
@@ -140,6 +141,13 @@ def test_the_demo_home_renders(tmp_path):
     assert yaml.safe_load((tmp_path / "assistant-bindings.yaml").read_text()) == {"subjects": [], "policies": []}
 
 
+def test_the_demo_home_has_every_entity_it_names():
+    demo = yaml.safe_load((ROOT / "examples/demo-home/states.yaml").read_text())
+    named = set(re.findall(r"(?:sensor|binary_sensor|select|number|button)\.\w+", (ROOT / "examples/demo-home/inputs/appliances.yaml").read_text()))
+    assert len(named) == 21 and named <= set(demo["states"])
+    assert {*demo["minutes_ahead"], *demo["before_start"]} <= named
+
+
 # --- the rules --------------------------------------------------------------------------------------
 
 T0 = datetime.fromisoformat("2026-01-05T08:00:00+01:00")
@@ -165,12 +173,12 @@ def block_of(pkg, sensor_id="sensor.appliances_washer"):
     return block, block["sensor"][0]
 
 
-def play(tmp_path, appliance, events, start=None, until=0, log=None):
+def play(tmp_path, appliance, events, start=None, until=0, log=None, unit="W"):
     """events: [(seconds or time, role, word)]. The sensor after each event and each full minute, its own
     last state fed back as Home Assistant does: [(time, state, attributes)] at every change.
     start: what it held before (time, state, attributes), as after a restart; the role "boot" is Home
     Assistant's start, before which nothing is calculated. until: seconds after the last event that go on with nothing but minutes. log: a list
-    that gets (time, message) of every line the block writes into Home Assistant's log."""
+    that gets (time, message) of every line the block writes into Home Assistant's log. unit: that of the role "power"."""
     block, sensor = block_of(render(tmp_path, [appliance]), f"sensor.appliances_{appliance['id']}")
     entity = sensor["default_entity_id"]
     timed = [(t if isinstance(t, datetime) else at(t), role, word) for t, role, word in events]
@@ -189,6 +197,8 @@ def play(tmp_path, appliance, events, start=None, until=0, log=None):
         platform = {None: "time_pattern", "boot": "homeassistant"}.get(role, "state")
         if role in ROLES:
             world[ROLES[role]] = (word, {})
+        if role == "power":
+            world["sensor.p"] = (str(word), {"unit_of_measurement": unit})
         booting = booting and role != "boot"
         if booting:
             continue
@@ -304,6 +314,18 @@ def test_phase_left_over_that_was_away_at_the_start(tmp_path):
     assert after(seen, 119)[1]["phase"] is None
 
 
+@pytest.mark.parametrize("word", ["rinse", "anticrease"])
+def test_phase_left_over_that_was_away_from_one_run_to_the_next(tmp_path, word):
+    away = [*RUN, (100, "phase", "rinse"), (200, "phase", word), (300, "phase", "unavailable"), (600, "state", "end_of_cycle"),
+            (700, "state", "idle"), (800, "state", "running")]
+    seen = play(tmp_path, FULL, [*away, (900, "phase", word)], until=60)
+    assert seen[-1][1] == "running" and seen[-1][2]["since"] == iso(800) and seen[-1][2]["phase"] is None
+    seen = play(tmp_path, FULL, [*away, (900, "phase", word), (1000, "phase", "wash")])
+    assert after(seen, 999)[1]["phase"] is None and seen[-1][2]["phase"] == "wash"
+    # What it says for the first time after the outage is new.
+    assert play(tmp_path, FULL, [*away, (900, "phase", "wash")])[-1][2]["phase"] == "wash"
+
+
 def test_restart_during_a_run(tmp_path):
     before = play(tmp_path, FULL, [(0, "state", "idle"), (0, "phase", "spin"), (60, "state", "running")], until=60)
     seen = play(tmp_path, FULL, [(300, "state", "unavailable"), (300, "phase", "unavailable"), (300, "boot", None),
@@ -402,6 +424,15 @@ def test_an_end_reported_by_a_ready_machine_hides_no_finished_run(tmp_path):
     before = play(tmp_path, FULL, [*RUN, (70, "ends", iso(1800))])[-1]
     seen = play(tmp_path, FULL, [(4000, "state", "idle"), (4000, "ends", iso(9000)), (4000, "boot", None)], start=before)
     assert seen[-1][1] == "done" and seen[-1][2]["finished"] == iso(1800)
+
+
+def test_an_end_that_returns_before_the_state_belongs_to_no_run(tmp_path):
+    away = [*RUN, (70, "ends", iso(1800)), (600, "state", "unavailable"), (600, "ends", "unavailable")]
+    seen = play(tmp_path, FULL, [*away, (4000, "ends", iso(9000)), (4001, "state", "idle")])
+    assert seen[-1][1] == "done" and seen[-1][2]["finished"] == iso(1800)
+    # The machine still runs: the new end is its own.
+    seen = play(tmp_path, FULL, [*away, (4000, "ends", iso(9000)), (4001, "state", "running")])
+    assert after(seen, 4000)[1]["ends"] == iso(1800) and seen[-1][2]["ends"] == iso(9000)
 
 
 def test_back_and_ended_is_done(tmp_path):
@@ -678,7 +709,8 @@ def test_controls_lists_only_the_given_roles(tmp_path):
 def test_a_sensor_says_which_machine_it_is(tmp_path):
     label = 'Mum\'s "big" {{ washer }}'
     pkg = render(tmp_path, [DISHWASHER, {**FULL, "label": label}, {**WASHER, "id": "dryer", "kind": "dryer"}])
-    assert [s["default_entity_id"] for s in sensors(pkg)] == ["sensor.appliances_washer", "sensor.appliances_dryer"]
+    assert [s["default_entity_id"] for s in sensors(pkg)] == [
+        "sensor.appliances_dishwasher", "sensor.appliances_washer", "sensor.appliances_dryer"]
     fixed = {}
     for sensor in sensors(pkg):
         block, _ = block_of(pkg, sensor["default_entity_id"])
@@ -686,6 +718,7 @@ def test_a_sensor_says_which_machine_it_is(tmp_path):
         fixed[sensor["unique_id"]] = {k: native(evaluate(sensor["attributes"][k], {}, machine=machine))
                                       for k in ("component", "id", "kind", "label", "order")}
     assert fixed == {
+        "appliances_dishwasher": {"component": "appliances", "id": "dishwasher", "kind": "dishwasher", "label": None, "order": 0},
         "appliances_washer": {"component": "appliances", "id": "washer", "kind": "washer", "label": label, "order": 1},
         "appliances_dryer": {"component": "appliances", "id": "dryer", "kind": "dryer", "label": None, "order": 2}}
 
@@ -711,8 +744,185 @@ def test_memory(tmp_path):
     seen = play(tmp_path, FULL, [(0, "phase", "spin"), (0, "state", "idle"), (0, "boot", None), (60, "state", "running"),
                                  (100, "phase", "anticrease"), (200, "state", "unavailable"), (210, "door", "off"), (230, "door", "on")])
     memory = [a["memory"] for _, _, a in seen]
-    assert memory[0] == {"stage": "none", "open": False, "stale": "spin", "shut": False, "lost": None, "phase_lost": None, "back": False, "last": "ready", "words": []}
+    assert memory[0] == {"stage": "none", "open": False, "stale": "spin", "heard": "spin", "shut": False, "lost": None, "phase_lost": None, "back": False, "last": "ready", "words": []}
     assert after(seen, 60)[1]["memory"] == {**memory[0], "stage": "run", "open": True, "last": "running"}
-    assert after(seen, 100)[1]["memory"] == {**memory[0], "stage": "done", "open": True, "stale": None, "last": "done"}
+    assert after(seen, 100)[1]["memory"] == {**memory[0], "stage": "done", "open": True, "stale": None, "heard": "anticrease", "last": "done"}
     assert after(seen, 210)[1]["memory"]["shut"] is True
-    assert memory[-1] == {**memory[0], "stage": "handled", "open": True, "stale": None, "shut": True, "lost": iso(200), "phase_lost": iso(200), "back": True, "last": "ready"}
+    assert memory[-1] == {**memory[0], "stage": "handled", "open": True, "stale": None, "heard": "anticrease", "shut": True, "lost": iso(200), "phase_lost": iso(200), "back": True, "last": "ready"}
+
+
+# --- a machine known by its power -------------------------------------------------------------------
+
+CURVE = [(0, 2), (5, 2000), (20, 4), (32, 60), (40, 2100), (55, 3), (69, 30), (72, 1)]  # minute, W; above 10
+PLUG_DOOR = {**DISHWASHER, "door": ROLES["door"]}
+
+
+def watts(*curve):
+    return [(minute * 60, "power", value) for minute, value in curve]
+
+
+def m(minutes):
+    return iso(minutes * 60)
+
+
+def test_quiet_spells_are_one_run(tmp_path):
+    seen = play(tmp_path, DISHWASHER, watts(*CURVE), until=15 * 60)
+    assert states_of(seen) == ["ready", "running", "done"]
+    assert when(seen, "running") == at(7 * 60) and when(seen, "done") == at(87 * 60)
+    assert attribute(seen, "since") == [None, m(5)]
+    assert attribute(seen, "finished") == [None, m(72)]
+
+
+def test_power_changes_its_memory_only_at_the_limit(tmp_path):
+    noise = [(minute + 0.5, 1900 + minute) for minute in range(6, 20)]
+    seen = play(tmp_path, DISHWASHER, watts(*CURVE, *noise), until=30 * 60)
+    pairs = [(a["memory"]["above_since"], a["memory"]["quiet_since"]) for _, _, a in seen]
+    assert pairs == [(None, None), (m(5), None), (m(5), None), (m(5), m(20)), (m(5), None), (m(5), m(55)), (m(5), None), (m(5), m(72)), (None, None)]
+    assert [t for t, _, _ in seen] == [at(60 * x) for x in (0, 5, 7, 20, 32, 55, 69, 72, 87)]
+
+
+def test_a_short_peak_is_no_run(tmp_path):
+    seen = play(tmp_path, DISHWASHER, watts((0, 2), (5, 2000), (6.5, 2), (7, 2000), (8.5, 10)), until=1800)
+    assert states_of(seen) == ["ready"] and attribute(seen, "since") == [None]
+    assert seen[-1][2]["memory"]["above_since"] is None
+
+
+def test_waits_that_pass_between_two_minutes_count(tmp_path):
+    """Above for 2:05 and quiet for 15:05, both over before the next full minute looks."""
+    seen = play(tmp_path, DISHWASHER, [(0, "power", 2), (330, "power", 2000), (455, "power", 2)])
+    assert states_of(seen) == ["ready", "running"] and seen[-1][2]["since"] == iso(330) and seen[-1][2]["memory"]["quiet_since"] == iso(455)
+    seen = play(tmp_path, DISHWASHER, [(0, "power", 2), (330, "power", 2000), (1230, "power", 2), (2135, "power", 2000)], until=180)
+    assert states_of(seen) == ["ready", "running", "done", "running"]
+    assert after(seen, 2135)[1]["finished"] == iso(1230) and seen[-1][2]["since"] == iso(2135)
+
+
+@pytest.mark.parametrize("word", ["unavailable", "unknown"])
+def test_plug_lost_in_a_quiet_spell(tmp_path, word):
+    lost = [*CURVE[:3], (21, word), (31, 4)]
+    seen = play(tmp_path, DISHWASHER, watts(*lost), until=15 * 60)
+    assert states_of(seen) == ["ready", "running", "offline", "running", "done"]
+    assert when(seen, "offline") == at(24 * 60)
+    back = after(seen, 31 * 60)
+    assert back[0] == "running" and back[1]["since"] == m(5) and back[1]["memory"]["quiet_since"] == m(31)
+    assert when(seen, "done") == at(46 * 60) and seen[-1][2]["finished"] == m(31) and seen[-1][2]["since"] == m(5)
+    # The next heating: one run to the end of the curve.
+    seen = play(tmp_path, DISHWASHER, watts(*lost, *CURVE[3:]), until=15 * 60)
+    assert when(seen, "done") == at(87 * 60) and seen[-1][2]["since"] == m(5) and seen[-1][2]["finished"] == m(72)
+
+
+def test_a_short_loss_changes_nothing_in_the_counting(tmp_path):
+    seen = play(tmp_path, DISHWASHER, watts(*CURVE[:3], (30, "unavailable"), (32, 4)), until=180)
+    assert states_of(seen) == ["ready", "running", "done"]
+    assert when(seen, "done") == at(35 * 60) and seen[-1][2]["finished"] == m(20)
+    # The wait passes while the plug is away: only a reading tells.
+    seen = play(tmp_path, DISHWASHER, watts(*CURVE[:3], (34, "unavailable"), (35.5, 4)))
+    assert when(seen, "done") == at(35.5 * 60) and seen[-1][2]["finished"] == m(20)
+    # It heats again on its return: it was not seen quiet for the whole wait.
+    seen = play(tmp_path, DISHWASHER, watts(*CURVE[:3], (34, "unavailable"), (35.5, 2000)), until=180)
+    assert states_of(seen) == ["ready", "running"] and seen[-1][2]["memory"]["quiet_since"] is None
+    # The same at the start.
+    seen = play(tmp_path, DISHWASHER, watts((0, 2), (5, 2000), (6, "unavailable"), (7.5, 2000)))
+    assert states_of(seen) == ["ready", "running"] and seen[-1][2]["since"] == m(5)
+    seen = play(tmp_path, DISHWASHER, watts((0, 2), (5, 2000), (6, "unavailable"), (7.5, 2)), until=180)
+    assert states_of(seen) == ["ready"]
+
+
+def test_a_long_loss_without_a_run_begins_from_nothing(tmp_path):
+    seen = play(tmp_path, DISHWASHER, watts((0, 2), (5, 2000), (6, "unavailable"), (16, 2000)), until=180)
+    assert states_of(seen) == ["ready", "offline", "ready", "running"]
+    assert when(seen, "running") == at(18 * 60) and seen[-1][2]["since"] == m(16)
+
+
+@pytest.mark.parametrize("plug", [[(25, 4)], [(25, "unavailable"), (25.5, 4)]])
+def test_restart_in_a_quiet_spell(tmp_path, plug):
+    before = play(tmp_path, DISHWASHER, watts(*CURVE[:3]))[-1]
+    seen = play(tmp_path, DISHWASHER, [*watts(*plug), (25 * 60, "boot", None)], start=before, until=16 * 60)
+    back = plug[-1][0]
+    assert states_of(seen) == ["running", "done"]
+    assert after(seen, back * 60)[1]["memory"]["quiet_since"] == m(back) and after(seen, back * 60)[1]["since"] == m(5)
+    assert seen[-1][2]["finished"] == m(back) and at((back + 15) * 60) <= when(seen, "done") < at((back + 16) * 60)
+
+
+def test_restart_while_the_machine_heats(tmp_path):
+    before = play(tmp_path, DISHWASHER, watts(*CURVE[:3]))[-1]
+    seen = play(tmp_path, DISHWASHER, [*watts((40, 2100)), (40 * 60, "boot", None)], start=before, until=60)
+    assert states_of(seen) == ["running"] and seen[-1][2]["since"] == m(5) and seen[-1][2]["memory"]["quiet_since"] is None
+    # No run was open: the wait for the start is new too.
+    before = play(tmp_path, DISHWASHER, watts((0, 2), (5, 2000)))[-1]
+    seen = play(tmp_path, DISHWASHER, [*watts((10, 2000)), (10 * 60, "boot", None)], start=before, until=180)
+    assert states_of(seen) == ["ready", "running"] and seen[-1][2]["since"] == m(10)
+
+
+def test_done_of_a_machine_known_by_its_power_ends(tmp_path):
+    short = watts((0, 2), (5, 2000), (20, 4))
+    seen = play(tmp_path, DISHWASHER, short, until=2 * 3600 + 120)
+    assert states_of(seen) == ["ready", "running", "done", "ready"] and seen[-1][0] == at(20 * 60 + 2 * 3600)
+    door = [*short, (30, "door", "off")]
+    seen = play(tmp_path, PLUG_DOOR, [*door, (50 * 60, "door", "on")])
+    assert states_of(seen) == ["ready", "running", "done", "ready"] and seen[-1][0] == at(50 * 60)
+    seen = play(tmp_path, PLUG_DOOR, door, until=12 * 3600)
+    assert states_of(seen) == ["ready", "running", "done", "ready"] and seen[-1][0] == at(20 * 60 + 12 * 3600)
+    # Opened before the end was certain: taken care of.
+    seen = play(tmp_path, PLUG_DOOR, [*door, (30 * 60, "door", "on")], until=600)
+    assert states_of(seen) == ["ready", "running", "ready"]
+
+
+def test_two_loads_on_a_plug(tmp_path):
+    seen = play(tmp_path, DISHWASHER, watts((0, 2), (5, 2000), (20, 4), (50, 2000)), until=180)
+    assert states_of(seen) == ["ready", "running", "done", "running"]
+    assert seen[-1][2]["since"] == m(50) and seen[-1][2]["finished"] is None
+
+
+def test_done_stays_when_the_plug_is_lost(tmp_path):
+    seen = play(tmp_path, DISHWASHER, watts((0, 2), (5, 2000), (20, 4), (40, "unavailable"), (50, 4)), until=60)
+    assert states_of(seen) == ["ready", "running", "done"] and seen[-1][2]["finished"] == m(20)
+
+
+def test_power_has_no_phase_end_or_controls(tmp_path):
+    seen = play(tmp_path, {**PLUG_DOOR, "label": "Dishes"}, [*watts(*CURVE), (0, "door", "off")], until=15 * 60)
+    for _, _, attributes in seen[1:]:
+        assert {k: attributes[k] for k in ("phase", "ends", "starts", "remote", "controls")} == {
+            "phase": None, "ends": None, "starts": None, "remote": None, "controls": {}}
+        assert (attributes["door"], attributes["label"], attributes["contact"]) == ("closed", "Dishes", True)
+
+
+def test_kilowatts(tmp_path):
+    curve = watts((0, 0.002), (5, 2.0), (20, 0.01))
+    seen = play(tmp_path, DISHWASHER, curve, until=15 * 60, unit="kW")
+    assert states_of(seen) == ["ready", "running", "done"]
+    assert seen[-1][2]["since"] == m(5) and seen[-1][2]["finished"] == m(20)
+
+
+@pytest.mark.parametrize("unit, word", [("kWh", 2000), ("VA", 2000), (None, 2000), ("W", "high"), ("W", "nan")])
+def test_a_reading_that_is_no_power_is_no_contact(tmp_path, unit, word):
+    seen = play(tmp_path, DISHWASHER, watts((0, word)), until=600, unit=unit)
+    assert states_of(seen) == ["offline"] and seen[-1][2]["contact"] is False
+
+
+def test_a_power_sensor_watches_its_plug_and_door(tmp_path):
+    block, _ = block_of(render(tmp_path, [PLUG_DOOR]), "sensor.appliances_dishwasher")
+    assert block["triggers"][-1] == {"trigger": "state", "entity_id": ["sensor.p", "binary_sensor.w_door"]}
+
+
+# --- the refresh ------------------------------------------------------------------------------------
+
+def test_refresh_only_while_running(tmp_path):
+    asked = [{**FULL, "refresh": True, "states": {"running": ["it's on", "running"]}},
+             {**WASHER, "id": "dryer", "state": "sensor.d_state", "phase": "sensor.d_phase", "refresh": True},
+             {**WASHER, "id": "plain", "state": "sensor.x_state", "refresh": True}, {**WASHER, "id": "quiet"}, DISHWASHER]
+    auto, = render(tmp_path / "a", asked)["automation"]
+    assert auto["id"] == "appliances_refresh" and auto["alias"] == "Appliances refresh" and auto["mode"] == "single"
+    assert auto["triggers"] == [{"trigger": "time_pattern", "minutes": "/5"},
+                                {"trigger": "state", "entity_id": ["sensor.w_state", "sensor.d_state", "sensor.x_state"], "for": "00:00:30"}]
+    calls = [step["then"][0] for step in auto["actions"]]
+    assert [(c["action"], c["target"]["entity_id"], c["continue_on_error"]) for c in calls] == [
+        ("homeassistant.update_entity", e, True) for e in ("sensor.w_end", "sensor.d_phase", "sensor.x_state")]
+    condition, = auto["actions"][0]["if"]
+    for word, wanted in (("running", True), ("it's on", True), ("idle", False), ("paused", False), ("end_of_cycle", False), ("unavailable", False)):
+        assert native(evaluate(condition["value_template"], {"sensor.w_state": (word, {})})) is wanted
+    assert "automation" not in render(tmp_path / "b", [WASHER, DISHWASHER])
+
+
+def test_the_refresh_is_never_an_action_of_the_sensor(tmp_path):
+    for block in render(tmp_path, [{**FULL, "refresh": True}, DISHWASHER])["template"]:
+        assert "update_entity" not in json.dumps(block)
