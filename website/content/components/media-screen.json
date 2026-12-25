@@ -13,8 +13,8 @@
   ],
   "views": [],
   "id": "media-screen",
-  "version": "0.6.0",
-  "sourceCommit": "67845c9ec921338c78975a338adf94faf2b27e25",
+  "version": "0.7.0",
+  "sourceCommit": "cb61e0b70f479ffef5e426c2fad6e4a3e3e00d96",
   "evidencePaths": [
     "components/media-screen/README.md",
     "components/media-screen/component.yaml"
