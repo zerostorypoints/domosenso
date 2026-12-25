@@ -210,9 +210,11 @@ export function sceneMachines(scene, lang = "en") {
       ["error", { since: iso(-20) }], ["delayed", { starts: iso(150) }], ["paused", { since: iso(-20) }], ["running", dishes], ["running", { ...washing, contact: false }]];
     for (let i = 0; i < Number(crowd[2]); i++) {
       const kind = kinds[i % 3], n = seen[kind] = (seen[kind] ?? 0) + 1, [state, more] = i < on ? does[i % does.length] : [["ready", "off", "ready", "off", "offline"][i % 5], {}];
+      // Each kind does what it can do.
+      const phase = { dryer: { wash: "dry", rinse: "dry", spin: "cool" }, dishwasher: { spin: "rinse" } }[kind]?.[more.phase] ?? more.phase;
       const label = crowd[1] ? `${words[kind][L]} ${["Einliegerwohnung", "Gästewohnung", "Waschküche"][i % 3]} ${n}` : `${words[kind][L]}${n > 1 ? ` ${n}` : ""}`;
       if (crowd[4] === "-late") for (const k of ["ends", "starts"]) if (more[k]) more[k] = iso(11 * 60 + 11);
-      add(`${kind}${n > 1 ? `_${n}` : ""}`, kind, state, "kitchen", { label, ...more, ...(crowd[4] === "-open" && state !== "running" && { door: "open" }) }, i < on && kind === "washer" ? load : []);
+      add(`${kind}${n > 1 ? `_${n}` : ""}`, kind, state, "kitchen", { label, ...more, ...(phase && { phase }), ...(crowd[4] === "-open" && state !== "running" && { door: "open" }) }, i < on && kind === "washer" ? load : []);
     }
   }
   else if (scene === "kitchen") { dishwasher("running", "kitchen", { ...dishes, readings: { power: "sensor.dishwasher_plug_power", energy: "sensor.dishwasher_plug_energy" } });

@@ -335,11 +335,11 @@
       el.click();
     }
     // ?then=<scene>[,<scene>...]: the machines change after the page has loaded, one scene after the other.
-    for (const scene of (q.get("then") || "").split(",").filter(Boolean)) {
-      await new Promise((r) => setTimeout(r, 700));
+    window.__then = async (scene) => {
       const { sceneMachines } = await import("./fixture-hass.mjs"), kept = Object.entries(app._hass.states).filter(([id]) => !id.startsWith("sensor.appliances_"));
       app.hass = { ...app._hass, states: { ...Object.fromEntries(kept), ...sceneMachines(scene, opts.lang) } };
-    }
+    };
+    for (const scene of (q.get("then") || "").split(",").filter(Boolean)) { await new Promise((r) => setTimeout(r, 700)); await window.__then(scene); }
     // Settled: give widgets their statistics and forecasts, then look for horizontal overflow. The
     // layout is measured in the font the page asked for: a run whose Geist file was still loading
     // measured the fallback font's wider labels, and passed or failed by timing.

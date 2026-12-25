@@ -335,6 +335,48 @@ test("two fingers: nothing moves before the last one is lifted", (t) => {
   assert.deepEqual(groups(v)[0], ["x5"]);
 });
 
+for (const ends of ["pointerup", "pointercancel"]) {
+  test(`quick touches one after the other, each with an id of its own, leave nothing behind: ${ends}`, (t) => {
+    const v = show(ctxOf(many(6, 1)), t), before = groups(v), touch = (type, pointerId) => v.card("x3").dispatchEvent(new window.PointerEvent(type, { bubbles: true, composed: true, pointerId, pointerType: "touch" }));
+    touch("pointerdown", 2); touch(ends, 2);
+    t.mock.timers.tick(283);
+    touch("pointerdown", 3);
+    v.page.update(ctxOf(many(6).map((_, i) => many.one(i, i === 5 ? "running" : "ready"))));
+    t.mock.timers.tick(1000);
+    assert.deepEqual(groups(v), before, "the second is still down");
+    touch("pointerup", 3);
+    assert.deepEqual(groups(v), before, "the click comes first");
+    t.mock.timers.tick(400);
+    assert.deepEqual(groups(v)[0], ["x5"]);
+  });
+}
+
+// blur: the window goes; hidden: the page; a new first finger: the browser says that no other touch is down.
+const LOST = {
+  blur: () => window.dispatchEvent(new window.Event("blur")),
+  hidden: () => { Object.defineProperty(document, "hidden", { configurable: true, value: true }); document.dispatchEvent(new window.Event("visibilitychange")); },
+  "a new first finger": (touch) => { touch("pointerdown", 9, true); touch("pointerup", 9, true); },
+};
+for (const [name, end] of Object.entries(LOST)) {
+  test(`a finger whose lift never comes does not hold the room for good: ${name}`, (t) => {
+    t.after(() => { delete document.hidden; });
+    const v = show(ctxOf(many(6, 1)), t), before = groups(v), touch = (type, pointerId, isPrimary = false) => v.card("x3").dispatchEvent(new window.PointerEvent(type, { bubbles: true, composed: true, pointerId, pointerType: "touch", isPrimary }));
+    touch("pointerdown", 2); touch("pointerdown", 3);
+    v.page.update(ctxOf(many(6).map((_, i) => many.one(i, i === 5 ? "running" : "ready"))));
+    t.mock.timers.tick(1000);
+    assert.deepEqual(groups(v), before);
+    end(touch); t.mock.timers.tick(400);
+    assert.deepEqual(groups(v)[0], ["x5"]);
+  });
+}
+
+test("a changed language reaches the tiles and names that are there", (t) => {
+  const v = show(ctxOf(many(6, 5)), t), tile = v.card("x5"), said = v.text("x5", ".big");
+  v.page.update({ ...ctxOf(many(6, 5)), t: (key) => `<${key}>` });
+  assert.equal(v.card("x5"), tile, "the same tile");
+  assert.notEqual(v.text("x5", ".big"), said);
+});
+
 test("among more than three a long name has lines of its own; up to three stay as they are", (t) => {
   const named = (n, on, label) => ctxOf(many(n, on).map(([id, st]) => [id, { ...st, attributes: { ...st.attributes, label: `${label} ${st.attributes.order}` } }]));
   const v = show(named(6, 3, "Waschmaschine Einliegerwohnung"), t), long = () => v.host.querySelector(".apl").hasAttribute("data-long");

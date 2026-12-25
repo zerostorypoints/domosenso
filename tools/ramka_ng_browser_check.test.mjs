@@ -187,7 +187,7 @@ test("the ambient top zone has its cases on their own harness", () => {
     assert.ok(c.name.startsWith(`zone-${url.searchParams.get("page")}-${url.searchParams.get("kind")}-`), c.name);
   }
   // The viewport turned with the longest pill up, both ways: the zone and the flexible card follow.
-  const resized = matrix().filter((c) => c.resize);
+  const resized = matrix().filter((c) => c.resize && !c.touch);
   assert.deepEqual(ZONE_RESIZE_PAGES, ["climate", "air", "plants", "music"]);
   assert.deepEqual(resized.map((c) => c.name), ZONE_RESIZE_PAGES.flatMap((p) => [`zone-resize-${p}-shrink`, `zone-resize-${p}-grow`]));
   for (const c of resized) {

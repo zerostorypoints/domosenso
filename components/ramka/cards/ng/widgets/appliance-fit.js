@@ -71,8 +71,8 @@ export function fitTiles(tiles, { w, h }, sizes, { strip = false, width = about 
     const f = say(inner.w, s, 0, { nm: .1, big: .17, ln: .075 }), high = inner.h - f.high - 8;
     if (f.whole && high >= sizes.whole && high * MACHINE <= inner.w) return done("above", f, { high: f.high });
   }
-  // Its telling part. Fewer words before they get small; then a little less of the picture before the large text does.
-  const LARGE = STEPS.slice(0, 5), tries = [[1, [0, 1, 2], LARGE], [.75, [2], LARGE], [.5, [2], LARGE], [.35, [2], STEPS], [0, [2, 3], [TIGHT]]];
+  // Its telling part. Fewer words before they get small; then a little less of the picture; the large text gets tight last.
+  const LARGE = STEPS.slice(0, 5), tries = [[1, [0, 1, 2], LARGE], [.75, [2], LARGE], [.5, [2], LARGE], [.35, [2], STEPS], [.35, [2], [[-1, 0]]], [0, [2, 3], [TIGHT]]];
   let last = null;
   for (const [need, levels, steps] of tries) for (const level of levels) for (const s of steps) {
     const f = last = say(inner.w, s, level, { nm: .085, big: .2, ln: .066 });

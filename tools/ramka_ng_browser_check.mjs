@@ -267,6 +267,9 @@ export function matrix() {
       for (const e of ["delayed", "running", "error"]) cases.push({ name: `appliances-sheet-${e}-night-${s}`, query: { ...sheet, theme: "dark", machines: `smart-${e}` }, width, height });
       cases.push({ name: `appliances-sheet-plug-day-${s}`, query: { ...sheet, theme: "light", machines: "kitchen", tap: '.apc[data-machine="dishwasher"]', absent: ".aps button" }, width, height });
     }
+    // Real touch: two quick ones must not hold the order of the room (pages/appliances.js, `fingers`).
+    if (s === "1280x800") cases.push({ name: `appliances-room-touch-night-${s}`, query: { ...page, theme: "dark", machines: "room-6-1" }, width, height, resize: [[width, height], [width, height]],
+      touch: { on: '.apc[data-machine="washer"]', then: "room-6-5", expect: ".tiles .apt", absent: ".apl .apc" } });
     if (s === "1100x720") for (const e of ["elevens", "elevens3"]) cases.push({ name: `appliances-${e}-night-${s}`, query: { ...page, theme: "dark", machines: e }, width, height });
   }
   // The appliances in Ambient: a space alone and side by side, as the takeover beside the music, across the room and near.
@@ -505,7 +508,10 @@ const withTimeout = (promise, ms, what) => {
     .finally(() => clearTimeout(timer));
 };
 
-export async function resizedCase(bin, url, [first, second], shotPath, { stepMs = 15000, caseMs = 90000 } = {}) {
+// touch: {on, then, expect, absent}: instead of a new size, two quick real touches on the first element matching `on`, the
+// first cancelled by the browser, the second a short swipe that begins before the page has settled; then the machines
+// change to the scene `then`, and the page must follow.
+export async function resizedCase(bin, url, [first, second], shotPath, { stepMs = 15000, caseMs = 90000, touch = null } = {}) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), CDP_PROFILE));
   leftProfiles.add(profile);
   const child = spawn(bin, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
@@ -567,13 +573,26 @@ export async function resizedCase(bin, url, [first, second], shotPath, { stepMs 
       return r.result?.value;
     };
     await size(first);
+    if (touch) await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
     await send("Page.navigate", { url });
     let title = "loading";
     for (let i = 0; i < 100 && /^loading/.test(title ?? "loading"); i++) { await sleep(100); title = await evaluate("document.title"); }
     const before = title === "OK" ? [] : [String(title).replace(/^ERR: /, "")];
+    if (touch) {
+      const q = (s) => `document.querySelector("ramka-app").shadowRoot.querySelector(${JSON.stringify(s)})`;
+      const [x, y] = JSON.parse(await evaluate(`(() => { const r = ${q(touch.on)}.getBoundingClientRect(); return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2]); })()`));
+      const finger = (type, dx = 0) => send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" || type === "touchCancel" ? [] : [{ x: x + dx, y }] });
+      await finger("touchStart"); await finger("touchCancel");
+      await sleep(100);
+      await finger("touchStart"); await finger("touchMove", 40); await finger("touchMove", 80); await finger("touchEnd");
+      await sleep(600);
+      await evaluate(`window.__then(${JSON.stringify(touch.then)}).then(() => true)`);
+      await sleep(600);
+      if (!await evaluate(`!!${q(touch.expect)} && !${q(touch.absent)}`)) before.push(`after two quick touches the machines keep their old places (no ${touch.expect}, or still ${touch.absent})`);
+    }
     await size(second);
     await sleep(1000);
-    const after = await evaluate("JSON.stringify(window.__check ? window.__check() : ['no check'])");
+    const after = touch ? "[]" : await evaluate("JSON.stringify(window.__check ? window.__check() : ['no check'])");
     const shot = await send("Page.captureScreenshot", { format: "png" });
     if (shot.data) fs.writeFileSync(shotPath, Buffer.from(shot.data, "base64"));
     const problems = [...before.map((m) => `${first.join("x")}: ${m}`), ...JSON.parse(after ?? "[]").map((m) => `${second.join("x")}: ${m}`)];
@@ -605,10 +624,11 @@ export async function run(args, { bin = args.chrome ?? findChrome() } = {}) {
     const pad = cases.some((c) => c.harness) ? await domPad(bin, profile) : 0;
     for (const c of cases) {
       const url = caseUrl(base, c);
-      if (c.resize) {
+      if (c.resize) {      // A touch case has the same size twice.
         // A Chrome that never opened its DevTools port (seen once in 80 runs) is started once more.
-        let verdict = await resizedCase(bin, url, c.resize, path.join(out, fileName(c)));
-        if (/^no DevTools port/.test(verdict.message)) verdict = await resizedCase(bin, url, c.resize, path.join(out, fileName(c)));
+        const once = () => resizedCase(bin, url, c.resize, path.join(out, fileName(c)), { touch: c.touch });
+        let verdict = await once();
+        if (/^no DevTools port/.test(verdict.message)) verdict = await once();
         if (!verdict.ok) failures.push({ name: c.name, message: verdict.message });
         console.log(`${verdict.ok ? "ok  " : "FAIL"} ${c.name}${verdict.message ? `: ${verdict.message}` : ""}`);
         continue;

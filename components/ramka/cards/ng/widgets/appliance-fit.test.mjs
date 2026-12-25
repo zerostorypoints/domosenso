@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fitTiles, wideOf } from "./appliance-fit.js";
+import { about, fitTiles, wideOf } from "./appliance-fit.js";
 
 // The page's sizes (design/tokens.js): the least and the most of name, large text and line; rest: the large text of one at rest.
 const NEAR = { nm: [15, 24], big: [20, 64], ln: [13, 17], rest: 24, whole: 150 };
@@ -57,5 +57,15 @@ test("where the least sizes have no room, tighter ones do, and at last the line 
   for (const list of [SOME, LONG]) {
     const f = fitTiles(list, { w: 200, h: 73 }, tight);
     assert.deepEqual([f.form, f.items.every((i) => i.th <= 73 && i.whole)], ["crop", true]);
+  }
+});
+
+test("before the large text gets tight, name and line do: long names and an end on the next day, across the room", () => {
+  const tight = { nm: [20, 36, 15], big: [30, 116, 17], ln: [20, 30, 15], rest: 44, whole: 170 };
+  // The page's own font is a little narrower than the estimate.
+  for (const [w, h] of [[252, 142], [252, 150]]) {
+    const f = fitTiles(LONG, { w, h }, tight, { width: (s, part) => about(s, part) * .92 });
+    assert.deepEqual([f.form, f.nm, f.ln], ["crop", 15, 15]);
+    for (const i of f.items) assert.ok(i.big >= 30 && i.whole && i.tw <= w && i.th <= h && (h - i.th >= h * .14 || w - i.tw >= w * .13), JSON.stringify(f));
   }
 });

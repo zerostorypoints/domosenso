@@ -25,6 +25,8 @@ img, i { position: absolute; display: block; margin: 0; }
 :host([data-part]) { overflow: hidden; border-radius: var(--round); }
 :host([data-part]) .frame { left: var(--fl); top: var(--ft); bottom: auto; width: var(--fw); height: var(--fh); aspect-ratio: auto; transform: none; }
 :host([data-part]) .frame::before { display: none; }
+/* A round part ends by itself; a square one would end in a line under the picture. */
+:host([data-part="square"]) { --end: linear-gradient(to bottom, black 58%, transparent 96%); -webkit-mask-image: var(--end); mask-image: var(--end); }
 .in[data-square] { height: auto; aspect-ratio: 1; top: 50%; transform: translateY(-50%); }
 .shade { left: 0; top: 0; width: 100%; height: 100%; background: var(--app-shade); }
 .frame[data-scene="offline"] { filter: grayscale(1) contrast(.75); opacity: .82; }
@@ -58,20 +60,24 @@ export function stillPicture(host, machine) {
   el.setAttribute("aria-hidden", "true");
   root.innerHTML = `<style>${CSS}\n${TONES}</style>`;
   host.append(el);
-  let shown = null, last = null, failed = false;
+  let shown = null, last = null, failed = false, noOpen = false;
   // A machine without its own picture would leave its drum hanging in the air, and the one before it tells what is no longer
   // so; another part may be missing.
   root.addEventListener("error", (e) => {
     failed ||= root.lastElementChild.contains(e.target);
     if (!e.target.matches?.(".body, .open")) e.target.remove?.();
+    // Without the picture of its open door the closed one stands in, as in the moving one.
+    else if (e.target.matches(".open") && root.lastElementChild.contains(e.target)) { root.lastElementChild.remove(); noOpen = true; update(last); }
     else if (root.lastElementChild.contains(e.target)) for (const f of root.querySelectorAll(".frame")) f.remove();
     else e.target.closest(".frame").remove();
   }, true);
   // The network was away: once more when somebody looks again, not with every reading.
-  const again = () => { if (failed && !document.hidden) { shown = null; update(last); } };
+  const again = () => { if ((failed || noOpen) && !document.hidden) { noOpen = false; shown = null; update(last); } };
   document.addEventListener("visibilitychange", again);
-  function update(m) {
-    last = m;
+  function update(machine) {
+    last = machine;
+    noOpen &&= isOpen(machine);
+    const m = noOpen ? { ...machine, door: null } : machine;
     const scene = sceneOf(m), look = [m.kind, scene, loaded(m), isOpen(m)].join();
     if (look === shown) return;
     shown = look; failed = false;
@@ -91,5 +97,5 @@ export function stillPicture(host, machine) {
     there();
   }
   update(machine);
-  return { update, part: (on) => el.toggleAttribute("data-part", on), destroy() { document.removeEventListener("visibilitychange", again); el.remove(); } };
+  return { update, part(on) { if (on) el.dataset.part = GEOMETRY[`${KINDS[last.kind].picture}-closed`].glass ? "round" : "square"; else delete el.dataset.part; }, destroy() { document.removeEventListener("visibilitychange", again); el.remove(); } };
 }

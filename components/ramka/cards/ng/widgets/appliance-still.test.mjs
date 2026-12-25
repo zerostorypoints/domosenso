@@ -82,17 +82,32 @@ test("a picture that failed leaves no outdated one behind and is tried again whe
   const { p, root } = mounted(t, m({ state: "running" })), frames = () => [...root.querySelectorAll(".frame")].map((f) => [f.dataset.scene, "there" in f.dataset]);
   const show = () => document.dispatchEvent(new window.Event("visibilitychange"));
   arrive(root);
-  p.update(m({ state: "done", door: "open" }));
-  root.querySelector(".open").dispatchEvent(new window.Event("error"));
+  p.update(m({ state: "done" }));
+  root.querySelector(".frame:last-of-type .body").dispatchEvent(new window.Event("error"));
   assert.deepEqual(frames(), [], "the running one would tell something else");
   show();
   arrive(root);
-  assert.deepEqual(frames(), [["open", true]]);
+  assert.deepEqual(frames(), [["done", true]]);
   const kept = root.querySelector(".frame");
   show();
   assert.equal(root.querySelector(".frame"), kept, "one that is there is left alone");
   p.destroy();
   assert.doesNotThrow(show);
+});
+
+test("without the picture of the open door the closed one stands in, until the page shows again or the door is opened anew", (t) => {
+  const { p, root, parts } = mounted(t, m({ state: "done", door: "open" })), fail = () => root.querySelector(".open").dispatchEvent(new window.Event("error"));
+  const now = () => [root.querySelectorAll(".frame").length, parts().at(-1), "there" in root.querySelector(".frame").dataset, root.querySelector(".frame").hasAttribute("data-open")];
+  fail(); arrive(root);
+  assert.deepEqual(now(), [1, "washer-closed", true, false]);
+  p.update(m({ state: "done", door: "open", since: new Date() }));
+  assert.deepEqual(now(), [1, "washer-closed", true, false], "not with every reading");
+  document.dispatchEvent(new window.Event("visibilitychange"));
+  assert.ok(root.querySelector(".open"), "once more");
+  fail(); arrive(root);
+  assert.deepEqual(now(), [1, "washer-closed", true, false]);
+  p.update(m({ state: "done" })); p.update(m({ state: "done", door: "open" })); arrive(root);
+  assert.deepEqual(now(), [1, "washer-open", true, true]);
 });
 
 test("its telling part: the opening with its rim, by the geometry and the table of kinds", (t) => {

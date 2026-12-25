@@ -154,7 +154,7 @@ export const APPLIANCES = {
     const [row, none, tiles, names] = root.children, label = names.firstChild, more = names.lastChild;
     const hosts = { large: row, tiles, names };
     const cards = new Map();         // machine id -> {form, el, write(m, now), update(m)?, destroy()}
-    const fingers = new Set();       // the pointers that are down
+    const fingers = new Map();       // the pointers that are down, and of what kind: id -> pointerType
     const fitted = fitter(tiles);
     let plan = null, settle = null;
 
@@ -191,7 +191,8 @@ export const APPLIANCES = {
       const it = make("button", m);
       it.el.dataset.machine = m.id;
       it.el.setAttribute("aria-haspopup", "dialog");
-      return Object.assign(it, { write: it.write.bind(it, ctx) });
+      const { write } = it;
+      return Object.assign(it, { write: (one, now) => write(ctx, one, now) });
     }
     const MAKE = { large: build, tile: (m) => small(tile, m), name: (m) => small(nameOf, m) };
 
@@ -199,7 +200,7 @@ export const APPLIANCES = {
     function planFor(space) {
       const { w = 1280, h = 800 } = ctx.size ?? {}, upright = ctx.size?.orientation === "portrait";
       const room = { w: w - HEAD_H, h: h - HEAD_H, upright };
-      if (fingers.size && plan?.space === space?.id) {
+      if ((fingers.size || settle) && plan?.space === space?.id) {
         const now = new Map(space?.machines.map((m) => [m.id, m]));
         const kept = Object.fromEntries(["large", "tiles", "names", "more"].map((k) => [k, plan[k].map((m) => now.get(m.id) ?? m)]));
         return { ...plan, ...kept, upright };
@@ -250,14 +251,21 @@ export const APPLIANCES = {
       if (all.length > 1) ctx.go({ page: "appliances", sub: all[(i + (dir < 0 ? -1 : 1) + all.length) % all.length].id });
     }
 
-    const press = (e) => { clearTimeout(settle); settle = null; fingers.add(e.pointerId); };
-    const lift = (e) => {
-      if (e.type === "blur" ? e.target !== window || !fingers.size : !fingers.has(e.pointerId)) return;
-      if (e.type !== "blur" && fingers.size > 1) { fingers.delete(e.pointerId); return; }
-      clearTimeout(settle); settle = setTimeout(() => { fingers.clear(); draw(); }, SETTLE_MS);
+    // The room holds still while a finger is down and a moment after the last one, for the click that follows.
+    const press = (e) => {
+      clearTimeout(settle); settle = null;
+      // A first finger says that no other of its kind is down: one whose lift never came is forgotten.
+      if (e.isPrimary) for (const [id, type] of fingers) if (type === e.pointerType) fingers.delete(id);
+      fingers.set(e.pointerId, e.pointerType);
     };
+    const lifted = () => { if (!fingers.size) { clearTimeout(settle); settle = setTimeout(() => { settle = null; draw(); }, SETTLE_MS); } };
+    const lift = (e) => { if (fingers.delete(e.pointerId)) lifted(); };
+    // Lifts that happen elsewhere are not told here.
+    const away = (e) => { if (fingers.size && (e.type === "blur" ? e.target === window : document.hidden)) { fingers.clear(); lifted(); } };
     root.addEventListener("pointerdown", press);
-    for (const type of ["pointerup", "pointercancel", "blur"]) window.addEventListener(type, lift, true);
+    window.addEventListener("blur", away, true);
+    document.addEventListener("visibilitychange", away);
+    for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, lift, true);
 
     root.addEventListener("click", (e) => {
       const el = e.target.closest?.("[data-machine], [data-more]");
@@ -273,7 +281,8 @@ export const APPLIANCES = {
       update(c) { ctx = c; draw(); },
       destroy() {
         clearInterval(timer); clearTimeout(settle); fitted.destroy();
-        for (const type of ["pointerup", "pointercancel", "blur"]) window.removeEventListener(type, lift, true);
+        for (const type of ["pointerup", "pointercancel"]) window.removeEventListener(type, lift, true);
+        window.removeEventListener("blur", away, true); document.removeEventListener("visibilitychange", away);
         if (LIVE === live) LIVE = null;
         for (const card of cards.values()) card.destroy();
         cards.clear();
