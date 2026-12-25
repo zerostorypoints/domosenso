@@ -87,12 +87,14 @@ export function measureAnew() {
 
 // ---- One machine --------------------------------------------------------------------------------
 
+// How long a door's turn may take, in ms: a little more than its transition.
+const TURN = 600;
 const CSS = `
 :host { ${applianceCss()} display: block; position: relative; width: 100%; height: 100%; container-type: size; pointer-events: none; }
 img, canvas, i { position: absolute; display: block; margin: 0; }
 /* --room: how high the picture may be for the host's width; more than 125cqw lets its clear margins hang over the sides. */
 .frame { position: absolute; left: 50%; bottom: 0; height: min(100cqh, var(--room, 125cqw)); aspect-ratio: 880 / 1100; margin-left: calc(min(100cqh, var(--room, 125cqw)) * -.4);
-  transform-origin: 50% 96%; transition: transform .5s ease; }
+  transform-origin: 50% 96%; }
 .frame::before { content: ""; position: absolute; left: 7%; width: 86%; bottom: 1.6%; height: 6%; background: var(--app-floor); }
 .frame[data-waiting] { opacity: 0 !important; }
 .picture { left: 0; top: 0; width: 100%; height: 100%; }
@@ -116,7 +118,9 @@ img, canvas, i { position: absolute; display: block; margin: 0; }
 .pause::before, .pause::after { content: ""; position: absolute; top: 28%; height: 44%; width: 11%; border-radius: 99px; background: var(--app-mark); }
 .pause::before { left: 33%; } .pause::after { right: 33%; }
 .standby { background: var(--app-standby); opacity: 0; transition: opacity .5s; }
-.glass, .open { transition: opacity .5s ease; }
+/* Only a door that opens or shuts before one's eyes moves the picture; a page that opens, or a new size, does not. */
+:host([data-turning]) .frame { transition: transform .5s ease; }
+:host([data-turning]) .glass, :host([data-turning]) .open { transition: opacity .5s ease; }
 :host([data-scene="ready"]) .standby, :host([data-scene="delayed"]) .standby, :host([data-scene="done"]) .standby, :host([data-scene="open"]) .standby { opacity: .3; }
 :host([data-scene="offline"]) .frame { filter: grayscale(1) contrast(.75); opacity: .82; }
 :host([data-open]) .frame { transform: var(--open, none); }
@@ -146,7 +150,7 @@ export function mountMachine(host, options) {
   const glow = [0, 0], glowFrom = [0, 0];
   // The parts whose picture failed: each with the mark that keeps its place.
   let lost = [];
-  let painted = -Infinity, text = null, minute = 0, width = 0, sized = false, nap = 0;
+  let painted = -Infinity, text = null, minute = 0, width = 0, sized = false, nap = 0, turning = 0;
 
   // ---- Building: once per kind of machine
 
@@ -312,7 +316,13 @@ export function mountMachine(host, options) {
     if (failed && !again && next === scene && kindOf(seen) === kind) return;
     if (failed || kindOf(seen) !== kind) { build(); first = true; }
     el.dataset.size = opts.size;
-    el.toggleAttribute("data-open", isOpen(seen));
+    const door = isOpen(seen);
+    if (!first && !losing && !resting() && door !== el.hasAttribute("data-open")) {
+      el.toggleAttribute("data-turning", true);
+      clearTimeout(turning);
+      turning = setTimeout(() => el.toggleAttribute("data-turning", false), TURN);
+    }
+    el.toggleAttribute("data-open", door);
     el.toggleAttribute("data-asleep", Boolean(opts.asleep));
     if (first || next !== scene || motionNow !== motion || full !== loadTo) {
       clearTimeout(nap); nap = 0;
@@ -474,7 +484,7 @@ export function mountMachine(host, options) {
       gone = true;
       live.delete(self);
       rest();
-      clearTimeout(minute); clearTimeout(nap);
+      clearTimeout(minute); clearTimeout(nap); clearTimeout(turning);
       document.removeEventListener("visibilitychange", onVisible);
       reduced?.removeEventListener?.("change", onReduced);
       observer?.disconnect();

@@ -487,3 +487,24 @@ test("the display changes when a minute is over for its end, not for the clock",
   assert.equal(looked, seen + 1);
   m.destroy();
 });
+
+// Opened with its door open, a machine must stand where it belongs: only a door that opens before one's eyes moves it.
+test("the picture moves only when the door itself changes", async () => {
+  const { mountMachine } = await fresh();
+  const h = host(), at = (door) => options({ machine: machine({ state: "done", door }) }), m = mountMachine(h, at("open")), el = h.firstElementChild;
+  assert.ok("open" in el.dataset && !("turning" in el.dataset), "at the beginning");
+  m.update(at("open"));
+  assert.ok(!("turning" in el.dataset), "nothing new");
+  m.update(at("closed"));
+  assert.ok("turning" in el.dataset, "closed while seen");
+  await new Promise((r) => setTimeout(r, 700));
+  assert.ok(!("turning" in el.dataset), "and at rest again");
+  m.update({ ...at("closed"), asleep: true });
+  m.update({ ...at("open"), asleep: true });
+  assert.ok("open" in el.dataset && !("turning" in el.dataset), "not while nobody sees it");
+  m.destroy();
+  const css = h.innerHTML, sheet = mountMachine(h, at("open")), text = h.firstElementChild.shadowRoot.querySelector("style").textContent;
+  assert.equal(css, "");
+  assert.doesNotMatch(text.replace(/:host\(\[data-turning\]\)[^{]*\{[^}]*\}/g, ""), /\.frame[^{]*\{[^}]*transition|\.glass, \.open \{ transition/);
+  sheet.destroy();
+});
