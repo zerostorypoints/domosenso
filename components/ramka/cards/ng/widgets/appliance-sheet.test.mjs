@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import "../../testing/dom-env.mjs";
 import "../ramka-app.js";
 import { actionsOf } from "./appliance-sheet.js";
-import { forgetCommands } from "./appliance-command.js";
+import { forgetCommands, refusal, send } from "./appliance-command.js";
 
 // The whole app: what a finger does on the page, what the sheet shows and what Home Assistant gets.
 const NOW = new Date(2026, 11, 6, 14, 30);
@@ -38,7 +38,7 @@ afterEach(() => { apps.forEach((a) => a.remove()); apps = []; forgetCommands(); 
 const tick = (ms) => { if (ms > 5000) mock.timers.tick(ms); else for (; ms > 0; ms -= 10) mock.timers.tick(Math.min(10, ms)); };
 const settle = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
 
-function open(over = washer(), { lang = "pl", answer = () => Promise.resolve(), sheet = "washer", hass: more = {}, page = "appliances" } = {}) {
+function open(over = washer(), { lang = "pl", answer = () => Promise.resolve(), sheet = "washer", hass: more = {}, page = "appliances", screen = CONFIG.screen } = {}) {
   apps.splice(0).forEach((a) => a.remove());
   const calls = [];
   const states = { "input_select.r_ui": st("dashboard"), "input_text.r_page": st(page), "input_select.r_pl": st("near"), "input_boolean.r_rot": st("off"), "input_text.r_rots": st("overview"), "input_select.r_theme": st("dark"), ...PARTS, ...over };
@@ -46,7 +46,7 @@ function open(over = washer(), { lang = "pl", answer = () => Promise.resolve(), 
     formatEntityState: (s, v) => { const value = v ?? s.state; return WORDS[value] ?? (s.attributes.unit_of_measurement ? `${String(value).replace(".", ",")} ${s.attributes.unit_of_measurement}` : value); },
     callService: (d, s, data) => { if (d.startsWith("input_")) return Promise.resolve(); calls.push([`${d}.${s}`, data]); return answer(d, s, data); }, ...more };
   const app = document.createElement("ramka-app");
-  app.setConfig(CONFIG);
+  app.setConfig({ ...CONFIG, screen });
   document.body.append(app); apps.push(app);
   app.hass = hass;
   const root = app.shadowRoot, $ = (s) => root.querySelector(s), $$ = (s) => [...root.querySelectorAll(s)];
@@ -270,7 +270,7 @@ test("judged by Home Assistant at the second, not by what is drawn", async () =>
     [(v) => { v.app._hass = { ...v.app._hass, states: { ...v.app._hass.states, ...washer("paused") } }; }, "Stan urządzenia właśnie się zmienił, więc nic nie zostało wysłane."],
     [(v) => { v.app._hass = { ...v.app._hass, states: { ...v.app._hass.states, "sensor.appliances_washer": st("unavailable") } }; }, "Urządzenie nie ma teraz połączenia, więc nic nie zostało wysłane."],
     [(v) => { v.app._hass = { ...v.app._hass, states: { ...v.app._hass.states, ...washer("ready", { contact: false }) } }; }, "Urządzenie nie ma teraz połączenia, więc nic nie zostało wysłane."],
-    [(v) => { v.app._hass = { ...v.app._hass, states: { ...v.app._hass.states, ...washer("ready", { remote: false }) } }; }, "Zdalne sterowanie jest na urządzeniu wyłączone, więc nic nie zostało wysłane."],
+    [(v) => { v.app._hass = { ...v.app._hass, states: { ...v.app._hass.states, ...washer("ready", { remote: false }) } }; }, "Urządzenie nie zgłasza włączonego zdalnego sterowania, więc nic nie zostało wysłane."],
     [(v) => v.put({ "button.w_start": st("unavailable") }), "Ta funkcja urządzenia jest teraz niedostępna, więc nic nie zostało wysłane."],
     [(v) => v.put({ "button.w_start": undefined }), "Ta funkcja urządzenia jest teraz niedostępna, więc nic nie zostało wysłane."],
     [(v) => v.put({}, { connected: false }), "Brak połączenia z Home Assistant, więc nic nie zostało wysłane."],
@@ -520,6 +520,60 @@ test("the words are there in all three languages", () => {
     for (const s of ["off", "done", "error", "offline"]) { v.put(washer(s)); assert.ok(v.help() && !/ng\.|\{/.test(v.help())); }
     for (const kind of ["washer", "dryer", "washer_dryer", "dishwasher"]) { v.put(washer("ready", { kind, remote: false })); assert.ok(v.help() && !/ng\.|\{/.test(v.help()), kind); }
   }
+});
+
+// ---- A screen that only shows
+
+const STATES = ["ready", "delayed", "running", "paused", "off", "done", "error", "offline"];
+const SHOWN = { id: "wall", appliance_control: false };
+const orders = (state) => [...Object.keys(BUTTONS).map((role) => ({ role, state })), { role: "program", state, setting: true, option: "eco" },
+  { role: "temperature", state, setting: true, option: "30" }, { role: "delay", state, setting: true, value: 2 }].map((o) => ({ entity: "sensor.appliances_washer", ...o }));
+
+test("appliance_control false: no state and no control sends anything, and the sheet offers none", async () => {
+  for (const state of STATES) for (const remote of [true, false, null]) {
+    const v = open(washer(state, { remote, contact: state !== "offline" }), { screen: SHOWN });
+    assert.equal(v.$$(".aps button").length, 0, `${state} ${remote}`);
+    assert.doesNotMatch(v.help(), /zdaln/, state);
+    v.$$(".aps *").forEach((el) => { hold(el, 20); el.click(); });
+    for (const o of orders(state)) assert.equal(send(v.app._ctxNow, o), "locked", `${state} ${o.role}`);
+    tick(2000); await settle();
+    assert.deepEqual(v.calls, [], state);
+  }
+});
+
+test("a screen that only shows still tells program, temperature, delay and readings, in the home's words", () => {
+  const rows = (screen) => open(washer("ready"), { screen }).rows(), seen = rows(SHOWN);
+  assert.deepEqual(seen, rows(CONFIG.screen));
+  assert.deepEqual(seen.slice(0, 2), [["Program", "Bawełna"], ["Temperatura", "40"]]);
+  assert.ok(seen.some(([k]) => k === "Opóźnienie") && seen.some(([k]) => k === "Pobór mocy"));
+});
+
+test("control is on without the key or with true; with anything else, or a screen nobody knows, nothing is sent", () => {
+  const v = open(), order = orders("ready").find((o) => o.role === "start"), ctx = v.app._ctxNow;
+  const why = (config) => refusal({ ...ctx, config }, order), withKey = (k) => why({ ...CONFIG, screen: { id: "wall", appliance_control: k } });
+  assert.deepEqual([why(CONFIG), withKey(undefined), withKey(true)], [null, null, null]);
+  for (const k of [false, null, "false", "true", 0, 1]) assert.equal(withKey(k), "locked", String(k));
+  for (const config of [undefined, null, {}, { ...CONFIG, screen: null }]) assert.equal(why(config), "locked");
+  assert.equal(refusal({ ...ctx, config: { ...CONFIG, screen: SHOWN }, latest: () => null }, order), "locked", "asked first");
+});
+
+test("no sentence says that remote control is off where that is not known", () => {
+  for (const lang of ["en", "de", "pl"]) {
+    const v = open(washer("ready"), { lang }), said = v.app._ctxNow.t("ng.appliances.sheet.refused.remote");
+    assert.doesNotMatch(said, /is off|ausgeschaltet|wyłączone/);
+    for (const why of ["remote", "locked"]) assert.doesNotMatch(v.app._ctxNow.t(`ng.appliances.sheet.refused.${why}`), /ng\./);
+    // Out of reach the remote control is unknown and comes as false: the connection is what matters.
+    v.put(washer("ready", { remote: false, contact: false }));
+    assert.equal(v.help(), v.app._ctxNow.t("ng.appliances.sheet.help.offline"));
+    v.put(washer("offline", { remote: false, contact: false }));
+    assert.equal(v.help(), v.app._ctxNow.t("ng.appliances.sheet.help.offline"));
+  }
+});
+
+test("an id of digits opens the sheet of its machine", () => {
+  const v = open(washer("ready", { id: 7 }, "7"), { sheet: null });
+  v.tap('[data-machine="7"]'); tick(500);
+  assert.deepEqual([v.$(".aps").dataset.state, v.roles()], ["ready", ["start"]]);
 });
 
 // ---- The list behind the number, and the way back to a machine that is a tile or a name

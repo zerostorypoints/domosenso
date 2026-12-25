@@ -37,6 +37,8 @@ test("a machine carries what its sensor says, times as dates", () => {
     starts: null, finished: null, door: "closed", contact: true, remote: true, controls, area: "bathroom", area_name: "Bathroom", readings });
   assert.equal(one(sensor("dryer", "ready", { label: "Upstairs" })).m.name, "Upstairs");
   assert.equal(one(sensor("dryer", "ready"), { lang: "pl" }).m.name, "Suszarka");
+  const digits = one(sensor("dryer", "ready", { id: 7, label: 0 })).m;
+  assert.deepEqual([digits.id, digits.name], ["7", "0"], "Home Assistant gives an attribute of digits as a number");
 });
 
 test("an Area that is a plain number is a text like any other", () => {

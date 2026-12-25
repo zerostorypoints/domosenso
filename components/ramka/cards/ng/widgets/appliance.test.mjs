@@ -141,21 +141,69 @@ test("a picture that fails to load leaves name and state, no broken image", asyn
   m.destroy();
 });
 
-test("under 20 frames a second for 5 s the machine turns calm until reload", async () => {
+const motionOf = (h) => h.firstElementChild.dataset.motion;
+
+test("under 20 frames a second for 5 s the machine turns calm, after 5 s more it stands still", async () => {
   const { mountMachine } = await fresh();
   const h = host(), m = mountMachine(h, options());
-  const motion = () => h.firstElementChild.dataset.motion;
   run(4500, 60);
   run(1500, 20);
   run(4500, 60);
-  assert.equal(motion(), "full", "short spells do not count");
-  run(3000, 60);
-  assert.equal(motion(), "calm");
+  assert.equal(motionOf(h), "full", "short spells do not count");
+  run(1500, 60);
+  assert.equal(motionOf(h), "calm");
+  run(3500, 60);
   run(8000, 20);
-  assert.equal(motion(), "calm");
+  assert.equal(motionOf(h), "calm", "measured anew: calm is quick enough");
   const other = host(), n = mountMachine(other, options());
-  assert.equal(other.firstElementChild.dataset.motion, "calm", "a machine mounted later too");
+  assert.equal(motionOf(other), "calm", "a machine mounted later too");
+  run(6500, 60);
+  assert.deepEqual([motionOf(h), motionOf(other), asked.size], ["still", "still", 0]);
   m.destroy(); n.destroy();
+});
+
+test("a machine set to calm that is slow stands still at once", async () => {
+  const { mountMachine } = await fresh();
+  const h = host(), m = mountMachine(h, options({ motion: "calm" }));
+  run(6500, 60);
+  assert.equal(motionOf(h), "still");
+  m.destroy();
+});
+
+test("a blocked moment, or a page that comes back, is not slow drawing", async () => {
+  const { mountMachine } = await fresh();
+  const h = host(), m = mountMachine(h, options());
+  for (let i = 0; i < 12; i++) { step(960); run(200, 20); }
+  assert.equal(motionOf(h), "full", "one long frame in every second");
+  for (let i = 0; i < 3; i++) { run(4500, 60); visibility(true); now += 7000; visibility(false); }
+  assert.equal(motionOf(h), "full", "hidden in between");
+  for (let i = 0; i < 3; i++) { run(4500, 60); step(3000); }
+  assert.equal(motionOf(h), "full", "blocked for long in between");
+  m.destroy();
+});
+
+test("measured anew the machine has its own motion again", async () => {
+  const { mountMachine, measureAnew } = await fresh();
+  const h = host(), m = mountMachine(h, options());
+  run(13000, 60);
+  assert.equal(motionOf(h), "still");
+  measureAnew();
+  assert.deepEqual([motionOf(h), asked.size], ["full", 1]);
+  run(4500, 60);
+  assert.equal(motionOf(h), "full", "from the beginning");
+  run(2000, 60);
+  assert.equal(motionOf(h), "calm");
+  m.destroy();
+});
+
+test("the pause mark pulses a few times and then rests, visible; asleep it waits instead of beginning anew", async () => {
+  const { mountMachine } = await fresh();
+  const h = host(), m = mountMachine(h, options({ machine: machine({ state: "paused" }) })), css = h.firstElementChild.shadowRoot.querySelector("style").textContent;
+  assert.doesNotMatch(css, /infinite/);
+  assert.match(css, /:host\(\[data-scene="paused"\]\[data-motion="full"\]\) \.pause \{ animation: pulse 2\.4s ease-in-out 3; \}/);
+  assert.match(css, /:host\(\[data-asleep\]\) \.pause \{ animation-play-state: paused; \}/);
+  assert.equal(Number(layer(h, "pause").style.opacity), 1);
+  m.destroy();
 });
 
 test("the system's reduced motion means still", async () => {

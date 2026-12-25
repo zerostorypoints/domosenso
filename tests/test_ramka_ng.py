@@ -65,6 +65,9 @@ def test_valid_ng_has_no_errors():
     (screens(wall(appliance_areas="kitchen")), "appliance_areas"),
     (screens(wall(appliance_areas=["The Kitchen"])), "appliance_areas"),
     (screens(wall(appliance_areas=[True])), "appliance_areas"),
+    (screens(wall(appliance_control="false")), "appliance_control"),
+    (screens(wall(appliance_control=0)), "appliance_control"),
+    (screens(wall(appliance_control=None)), "appliance_control"),
 ])
 def test_ng_screens_validated(ng, text):
     errors = cc.check_ramka_ng({"ng": ng}, rooms=["living_room"])
@@ -1680,6 +1683,36 @@ def test_appliance_areas_may_be_numbers(tmp_path):
 def test_appliance_areas_that_are_no_list_of_ids_stop_the_render(tmp_path, areas):
     with pytest.raises(Exception, match="appliance_areas of the screen wall"):
         render_files(tmp_path, {**demo_inputs(), "ng": screens(wall(tablet=True, appliance_areas=areas))})
+
+
+def test_appliance_control_is_on_unless_a_screen_locks_it(tmp_path):
+    def cards(name, **kw):
+        ng = screens(wall(tablet=True, **kw), {"id": "ipad", "placement": "hand"})
+        assert cc.check_ramka_ng({"ng": ng}) == []
+        files = render_all(tmp_path / name, {**demo_inputs(), "ng": ng})
+        return files, [[v["cards"][0]["screen"] for v in files[f"ramka-{which}.en.yaml"]["views"] if v["cards"][0].get("type") == "custom:ramka-app"] for which in ("ng",)][0]
+
+    default, plain = cards("a")
+    same, on = cards("b", appliance_control=True)
+    _, locked = cards("c", appliance_control=False)
+    assert same == default and all("appliance_control" not in s for s in plain + on)
+    assert locked[0]["appliance_control"] is False and "appliance_control" not in locked[1]
+
+
+def test_a_locked_screen_is_locked_in_every_language_and_in_the_preview(tmp_path):
+    inputs = {**demo_inputs(), "ng": screens(wall(tablet=True, appliance_control=False))}
+    found = 0
+    for name, body in render_files(tmp_path, inputs).items():
+        text = body.decode()
+        assert text.count("appliance_control: false") == text.count("type: custom:ramka-app"), name
+        found += text.count("appliance_control: false")
+    assert found >= 3
+
+
+@pytest.mark.parametrize("value", ["false", "no", 0, 1, [], {"x": 1}])
+def test_appliance_control_that_is_no_bool_stops_the_render(tmp_path, value):
+    with pytest.raises(Exception, match="appliance_control of the screen wall"):
+        render_files(tmp_path, {**demo_inputs(), "ng": screens(wall(tablet=True, appliance_control=value))})
 
 
 @pytest.mark.parametrize("off", [None, False])

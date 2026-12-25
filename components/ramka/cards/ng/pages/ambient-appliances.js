@@ -16,7 +16,7 @@ import { wideOf } from "../widgets/appliance-fit.js";
 import { columnsFor, layoutOf } from "../widgets/appliance-layout.js";
 import { TILE_CSS, WEIGHT, arrange, fitter, restingCount, sizesOf, text, tile, widthOf } from "../widgets/appliance-tile.js";
 import { FAR_LARGE } from "../design/tokens.js";
-import { APPLIANCES, isAsleep } from "./appliances.js";
+import { APPLIANCES, isResting } from "./appliances.js";
 
 export const APPLIANCES_STEP = "appliances";
 const TICK_MS = 15000;
@@ -85,21 +85,34 @@ export function activeSpaces(ctx, now = Date.now()) {
   return spaces(ctx).map((s) => ({ id: stepId(s), until: activeUntil(s, now) })).filter((c) => c.until !== null);
 }
 
-// What each machine was last heard of doing, per card: entity -> state and run.
+// What each machine was last heard of doing, per card: entity -> {space, said: state and run}. A sensor that is gone (the template
+// entities reloaded, one after the other) is still in it, so that its return is no news; of those the last ones are kept.
 const HEARD = new WeakMap();
+const AWAY_MOST = 40;
 // The takeover's claims (core/ambient-takeover.js). The key is what a swipe's dismissal lasts for: every machine's state
 // and its run, so that the next load is another one also when nobody saw it begin. One that is offline counts as what it
-// did before: its sensor's return is no news. A space that may be active for all we know is silent, not over.
+// did before, as does one whose sensor is gone. A space that may be active for all we know is silent, not over.
 export function applianceClaims(ctx, now = Date.now()) {
   if (!available(ctx)) return [];
   if (!HEARD.has(ctx.config)) HEARD.set(ctx.config, new Map());
-  const heard = HEARD.get(ctx.config);
-  return spaces(ctx).map((s) => {
-    for (const m of s.machines) if (m.state !== "offline") heard.set(m.entity, `${m.state}:${m.since?.getTime() ?? ""}`);
+  const heard = HEARD.get(ctx.config), all = spaces(ctx), here = new Set();
+  for (const s of all) for (const m of s.machines) {
+    const said = m.state === "offline" ? heard.get(m.entity)?.said ?? "" : `${m.state}:${m.since?.getTime() ?? ""}`;
+    here.add(m.entity);
+    // Set anew it is the newest.
+    heard.delete(m.entity);
+    heard.set(m.entity, { space: s.id, said });
+  }
+  const away = [...heard.keys()].filter((e) => !here.has(e));
+  for (const e of away.splice(0, Math.max(0, away.length - AWAY_MOST))) heard.delete(e);
+  const missing = new Set(away.map((e) => heard.get(e).space));
+  const keyOf = (id) => [...heard].filter(([, h]) => h.space === id).map(([e, h]) => `${e}:${h.said}`).sort().join();
+  const claims = all.map((s) => {
     const until = activeUntil(s, now), silent = until === null;
-    return silent && !s.machines.some((m) => m.state === "offline") ? null
-      : { id: stepId(s), key: s.machines.map((m) => `${m.id}:${heard.get(m.entity) ?? ""}`).join(), until, silent };
+    return silent && !missing.has(s.id) && !s.machines.some((m) => m.state === "offline") ? null : { id: stepId(s), key: keyOf(s.id), until, silent };
   }).filter(Boolean);
+  for (const id of missing) if (!all.some((s) => s.id === id)) claims.push({ id: stepId({ id }), key: keyOf(id), until: null, silent: true });
+  return claims;
 }
 export const applianceHelperIds = (config) => [config?.helpers?.appliances_mode, config?.helpers?.appliances_motion].filter(Boolean);
 
@@ -119,7 +132,7 @@ export const AMBIENT_APPLIANCES = {
     line.className = "aaq";
     let entities = [];
 
-    const options = (m) => ({ machine: m, motion: ctx.settings?.appliances_motion ?? "full", size: "far", asleep: isAsleep(ctx) });
+    const options = (m) => ({ machine: m, motion: ctx.settings?.appliances_motion ?? "full", size: "far", asleep: isResting(ctx) });
 
     function build(m) {
       const el = document.createElement("div");
@@ -206,6 +219,7 @@ export const AMBIENT_APPLIANCES = {
     draw();
     return {
       update(c) { ctx = c; draw(); },
+      onCover(c) { ctx = c; draw(); },
       destroy() {
         clearInterval(timer); fitted.destroy();
         for (const card of cards.values()) card.destroy();

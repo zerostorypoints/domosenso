@@ -287,6 +287,9 @@ screen:
 [%- if s.appliance_areas and inputs.appliances | default(false) %]
   appliance_areas: [[ s.appliance_areas | list | tojson ]]
 [%- endif %]
+[%- if not s.appliance_control and inputs.appliances | default(false) %]
+  appliance_control: false
+[%- endif %]
 [%- if s.local %]
 local: true
 [%- endif %]

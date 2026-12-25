@@ -12,7 +12,7 @@ export const UNASSIGNED = "no-area";
 
 const date = (v) => { const d = new Date(v ?? NaN); return Number.isNaN(d.getTime()) ? null : d; };
 
-// An Area called "101" comes as a number.
+// A name or an id of digits alone, as an Area called "101", comes as a number.
 const name = (v) => (v == null || v === "" ? null : String(v));
 
 // What a machine is and whether its run is open, by its sensor: an unavailable template sensor has lost its attributes.
@@ -32,7 +32,7 @@ export function machines(ctx) {
     const st = ctx.hass.states[id], a = attributesOf(id, st);
     if (!a || !KINDS[a.kind]) continue;
     found.push([Number(a.order) || 0, {
-      entity: id, id: a.id ?? id.slice(PREFIX.length), kind: a.kind, name: a.label || ctx.t(`ng.appliances.kind.${a.kind}`),
+      entity: id, id: name(a.id) ?? id.slice(PREFIX.length), kind: a.kind, name: name(a.label) ?? ctx.t(`ng.appliances.kind.${a.kind}`),
       state: STATES.has(st.state) ? st.state : "offline", phase: a.phase ?? null,
       since: date(a.since), ends: date(a.ends), starts: date(a.starts), finished: date(a.finished),
       door: a.door ?? null, contact: a.contact ?? null, remote: a.remote ?? null, controls: a.controls ?? {},

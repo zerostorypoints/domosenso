@@ -20,10 +20,15 @@
 [%- if none in _ids -%]
 [[ fail('ramka: appliance_areas of the screen ' ~ s.id ~ ' must be a list of area ids (or unassigned), not ' ~ _areas) ]]
 [%- endif -%]
+[#- appliance_control: a word like "false" would read as true, so only a bool is taken. -#]
+[%- set _control = s.get('appliance_control', true) -%]
+[%- if _control is not boolean -%]
+[[ fail('ramka: appliance_control of the screen ' ~ s.id ~ ' must be true or false, not ' ~ _control) ]]
+[%- endif -%]
 [%- set _ = ng_screens.append({'id': s.id, 'label': s.get('label') if s.get('label') else (s.id | replace('_', ' ') | title),
       'placement': s.placement, 'room': s.get('room') if s.get('room') else none, 'tablet': s.get('tablet') == true,
       'local': s.get('local') == true, 'stand': s.get('stand') if s.get('stand') else none,
-      'appliance_areas': _ids}) -%]
+      'appliance_areas': _ids, 'appliance_control': _control}) -%]
 [%- endfor -%]
 [%- endif -%]
 [%- set _tablets = ng_screens | selectattr('tablet') | list -%]

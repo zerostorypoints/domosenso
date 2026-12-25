@@ -175,7 +175,7 @@ export const APPLIANCES = {
     }
 
     const options = (m) => ({ machine: m, motion: ctx.settings?.appliances_motion ?? "full", size: "page",
-      asleep: isAsleep(ctx) });
+      asleep: isResting(ctx) });
 
     function build(m) {
       const el = document.createElement("button");
@@ -279,6 +279,7 @@ export const APPLIANCES = {
     draw();
     return {
       update(c) { ctx = c; draw(); },
+      onCover(c) { ctx = c; for (const m of plan.large) cards.get(m.id)?.update(m); },
       destroy() {
         clearInterval(timer); clearTimeout(settle); fitted.destroy();
         for (const type of ["pointerup", "pointercancel"]) window.removeEventListener(type, lift, true);
@@ -294,8 +295,15 @@ export const APPLIANCES = {
 };
 
 export const modeOf = (config) => `input_select.${config.prefix}_mode`;
-// Whether the wall tablet's screen is off: nothing moves then.
-export const isAsleep = (ctx) => !!ctx.config.screen?.tablet && ctx.state(modeOf(ctx.config)).value === "off";
+// Whether the wall tablet's screen is off: nothing moves then. A `local` screen is opened by phones too, which the home's mode
+// does not move (core/store.js); there the tablet is the one that is signed in as the kiosk user.
+export function isAsleep(ctx) {
+  const { screen, local, kiosk_user: kiosk } = ctx.config;
+  if (!screen?.tablet || ctx.state(modeOf(ctx.config)).value !== "off") return false;
+  return !local || (!!kiosk && ctx.hass?.user?.name?.toLowerCase() === String(kiosk).toLowerCase());
+}
+// Nothing moves under a sheet either (ramka-app.js, `covered`): its blur would be drawn anew with every frame.
+export const isResting = (ctx) => isAsleep(ctx) || !!ctx.covered;
 function list(el, items) {
   el.hidden = !items.length;
   const html = items.map((s) => `<span>${esc(s)}</span>`).join("");

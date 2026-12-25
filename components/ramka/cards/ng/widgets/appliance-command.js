@@ -26,8 +26,16 @@ const machineOf = (ctx, hass, entity) => machines({ ...ctx, hass }).find((m) => 
 // The settings a Start would begin with, to compare: what they were when the finger came down, and now.
 export const startsWith = (hass, m) => JSON.stringify(["program", "temperature", "spin", "delay"].map((role) => [m.controls[role], hass.states[m.controls[role]]?.state]));
 
+// Whether this screen may send a machine anything (the input `appliance_control` of the screen). It is written into the card
+// only to lock it; what is no plain yes, or a screen nobody knows, sends nothing. It locks this surface, not Home Assistant.
+export function mayControl(ctx) {
+  const screen = ctx.config?.screen;
+  return !!screen && (screen.appliance_control === undefined || screen.appliance_control === true);
+}
+
 // Why a command must not go out: null when it may. `order`: {entity, state, role, seen? (startsWith), setting?, option?}.
 export function refusal(ctx, order) {
+  if (!mayControl(ctx)) return "locked";
   const hass = now(ctx);
   // A lost connection may keep a message and send it when it is back.
   if (!hass || hass.connected === false || hass.connection?.connected === false) return "disconnected";

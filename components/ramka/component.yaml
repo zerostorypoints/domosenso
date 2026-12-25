@@ -251,11 +251,13 @@ inputs:
     default: null
     example: {width: 1100, height: 720}
   ng:                           # Ramka NG (SPEC-072): absent or enabled: false renders nothing of it, today's Ramka byte for byte
-    type: "{enabled?: bool, screens?: list[{id, label?, placement, room?, tablet?: bool, stand?: entity_id, local?: bool, appliance_areas?: list[area_id]}]}"
+    type: "{enabled?: bool, screens?: list[{id, label?, placement, room?, tablet?: bool, stand?: entity_id, local?: bool, appliance_areas?: list[area_id], appliance_control?: bool}]}"
     default: null               # id a slug [a-z0-9_]+, unique; label defaults to the id title-cased; placement far | near | hand;
     example:                    # room a key of the home's rooms; tablet true on at most one screen (the component's tablet);
       enabled: true             # stand: a sensor whose Charging / Full means the screen sits on its stand. Checked by catalog_check.
                                 # appliance_areas: with `appliances`, the Areas (their ids, or unassigned) whose machines the screen shows; without it all.
+                                # appliance_control false: that screen only shows its machines and sends them nothing, whatever the inputs of
+                                # `appliances` name; default true. It locks this surface; it is no permission of Home Assistant.
                                 # local true: each device that opens the screen keeps its own page, mode and settings (no presence, no assistant moves it)
       screens:
         - {id: wall, label: Living room wall, placement: far, room: living_room, tablet: true}

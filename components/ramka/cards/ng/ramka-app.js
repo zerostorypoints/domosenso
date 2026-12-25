@@ -17,6 +17,7 @@ import { dashboardNow, readDeviceScreen, readStart, writeDeviceScreen, writeStar
 import { WIDGETS } from "./widgets/index.js";
 import { esc } from "./widgets/base.js";
 import { checkCommands } from "./widgets/appliance-command.js";
+import { measureAnew } from "./widgets/appliance.js";
 import { pageOf, hasPage, watched } from "./shell/pages.js";
 import { railHtml, RAIL_CSS } from "./shell/rail.js";
 import { headerHtml, timeText, HEADER_CSS } from "./shell/header.js";
@@ -31,7 +32,7 @@ import "./pages/home.js";
 import "./pages/air.js";
 import "./pages/climate.js";
 import "./pages/energy.js";
-import "./pages/appliances.js";
+import { isAsleep } from "./pages/appliances.js";
 import "./pages/controls.js";
 import "./pages/music.js";
 import { selectPlant } from "./pages/plants.js";
@@ -119,6 +120,7 @@ class RamkaApp extends HTMLElement {
     this._page = null;            // {id, handle}
     this._widgets = new Set();    // handles mounted through a page
     this._sheet = null;           // {id, handle}
+    this._covers = new Set();     // what lies over the page, on a blur: "sheet", "timer"
     this._shown = {};             // what is on screen: ui, page, sub, missing, tokens
     this._items = [];
     this._tick = null;
@@ -323,6 +325,7 @@ class RamkaApp extends HTMLElement {
       route: s.route, ui, settings: s,
       placement: s.placement || this._config.screen?.placement || "near",
       sheet: this._sheet?.id ?? null,
+      covered: this._covers.size > 0,
       go: (r) => this._go(r),
       setUi: (u) => { this._store.setUi(this._hass, u); this._render(this._hass); },
       // A forced render: the page gets the store's optimistic value at once (Settings draws from it).
@@ -345,6 +348,7 @@ class RamkaApp extends HTMLElement {
     const ctx = this._ctx(s, ui);
     this._ctxNow = ctx;
     this._waitForAmbient(ui, s);
+    this._watchMotion(ctx);
     const pageId = missing ? null : ui === "ambient" ? (hasPage("ambient") ? "ambient" : null)
       : hasPage(s.route.page, ctx) ? s.route.page : hasPage("home", ctx) ? "home" : null;
     const shown = this._shown;
@@ -405,7 +409,7 @@ class RamkaApp extends HTMLElement {
       this._timers?.destroy();
       this._timers = null;
     } else {
-      this._timers ??= screenTimers(st, open => this._ambient?.pass?.hold("timer", open));
+      this._timers ??= screenTimers(st, open => { this._ambient?.pass?.hold("timer", open); this._coverBy("timer", open); });
       this._timers.update(ctx);
     }
   }
@@ -558,6 +562,7 @@ class RamkaApp extends HTMLElement {
     this._ambient?.pass?.hold("sheet", true);
     this._sheet = { id: realId, handle };
     if (this._ctxNow) this._ctxNow.sheet = realId;
+    this._coverBy("sheet", true);
   }
 
   _closeSheet(render = true) {
@@ -570,7 +575,26 @@ class RamkaApp extends HTMLElement {
     el.replaceChildren();
     delete el.dataset.sheet;
     if (this._ctxNow) this._ctxNow.sheet = null;
+    this._coverBy("sheet", false);
     if (render) this._render(this._hass);
+  }
+
+  // Something came to lie over the page, or is gone. `onCover` is the page's optional hook for it: what moves there rests
+  // meanwhile (the appliances), as the blur over it would be drawn anew with every frame.
+  _coverBy(who, on) {
+    if (this._covers.has(who) === on) return;
+    if (on) this._covers.add(who); else this._covers.delete(who);
+    if (!this._ctxNow) return;
+    this._ctxNow.covered = this._covers.size > 0;
+    this._page?.handle.onCover?.(this._ctxNow);
+  }
+
+  // Motion that slow drawing took from the machines (widgets/appliance.js) is given back when it is chosen anew, on whatever
+  // page, and when the tablet wakes.
+  _watchMotion(ctx) {
+    if (!this._config.appliances_page) return;
+    const was = this._motion, is = this._motion = { chosen: ctx.settings.appliances_motion, asleep: isAsleep(ctx) };
+    if (was && (was.chosen !== is.chosen || (was.asleep && !is.asleep))) measureAnew();
   }
 
   _startClock() {

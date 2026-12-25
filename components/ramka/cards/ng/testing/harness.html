@@ -191,6 +191,7 @@
   try {
     const config = await (await fetch("./fixture-config.json")).json();
     if (q.get("nosensor") === "1") config.rooms = [];
+    if (q.get("aplcontrol") === "0") config.screen.appliance_control = false;
     // ?co2=<n>: the first n rooms also get a CO₂ sensor (Air across the room with several rooms).
     const co2 = Number(q.get("co2")) || 0;
     if (co2) config.rooms = config.rooms.map((r, i) => (i < co2 && !r.co2 ? { ...r, co2: `sensor.${r.id}_co2` } : r));

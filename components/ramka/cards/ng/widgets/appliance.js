@@ -19,7 +19,7 @@ import { applianceCss } from "../design/tokens.js";
 const BLEND = 500;                 // ms from one state to the next
 const PAINT = 1000 / 30 - 3;       // ms between two paintings of the canvas, a little less than 30 a second
 const HALF = .5;                   // the canvas's resolution
-const SLOW_FPS = 20, SLOW_FOR = 5; // under so many frames a second, for so many seconds: calm
+const SLOW_FPS = 20, SLOW_FOR = 5; // under so many frames a second, for so many seconds: one step quieter
 
 // As fontFace in design/tokens.js: the pictures carry this module's version, /local/ files are kept for a month.
 export const pictureUrl = (name) => new URL(`../art/appliances/${name}.webp`, import.meta.url).href + new URL(import.meta.url).search;
@@ -39,7 +39,10 @@ export function displayText(machine, now) {
 // ---- The loop all machines share ----------------------------------------------------------------
 
 const live = new Set();
-let asked = 0, before = null, slow = false, slowFor = 0, counted = 0, countedFrom = 0;
+let asked = 0, before = null, slowFor = 0, counted = 0, countedFrom = 0, longest = 0;
+// What slow drawing has taken: 1 the water and what else is `full`, 2 all motion. A tablet whose graphics are the limit draws
+// `calm` nearly as slowly as `full`, so it is measured again.
+let level = 0;
 
 function wake() {
   if (!asked && [...live].some((m) => m.wants())) asked = requestAnimationFrame(tick);
@@ -58,15 +61,28 @@ function tick(now) {
   for (const m of live) if (m.wants()) { m.step(dt, now); more = m.wants() || more; }
   if (more) asked ||= requestAnimationFrame(tick); else before = null;
 }
+function count(from) { counted = longest = 0; countedFrom = from; }
 function measure(now, gone) {
-  if (slow) return;
-  if (!gone || gone > 1000) { counted = 0; countedFrom = now; slowFor = 0; return; }
-  counted++;
+  if (level === 2) return;
+  // The first frame after a rest or a hidden page, or a page that was blocked for long.
+  if (!gone || gone > 1000) { count(now); slowFor = 0; return; }
+  counted++; longest = Math.max(longest, gone);
   const span = now - countedFrom;
   if (span < 1000) return;
-  slowFor = counted * 1000 / span < SLOW_FPS ? slowFor + 1 : 0;
-  counted = 0; countedFrom = now;
-  if (slowFor >= SLOW_FOR) { slow = true; for (const m of live) m.refresh(); }
+  // Slow is what is slow also without its longest frame: that one may be a moment in which the page did something else.
+  slowFor = counted > 1 && (counted - 1) * 1000 / (span - longest) < SLOW_FPS ? slowFor + 1 : 0;
+  count(now);
+  if (slowFor < SLOW_FOR) return;
+  slowFor = 0;
+  level = [...live].some((m) => m.full()) ? 1 : 2;
+  for (const m of live) m.refresh();
+}
+// The motion was chosen anew, or the tablet has slept: what slow drawing took is given back, and measured from the beginning.
+export function measureAnew() {
+  slowFor = 0; count(before ?? 0);
+  if (!level) return;
+  level = 0;
+  for (const m of live) m.refresh();
 }
 
 // ---- One machine --------------------------------------------------------------------------------
@@ -93,7 +109,9 @@ img, canvas, i { position: absolute; display: block; margin: 0; }
 .lip { box-shadow: var(--app-lip); }
 .light, .glass, .lip { position: absolute; pointer-events: none; }
 .pause { left: 50%; top: 50%; width: 13cqh; height: 13cqh; max-width: 40%; margin: -6.5cqh 0 0 -6.5cqh; border-radius: 50%; background: var(--app-mark-back); opacity: 0; will-change: opacity; }
-:host([data-scene="paused"][data-motion="full"]:not([data-asleep])) .pause { animation: pulse 2.4s ease-in-out infinite; }
+/* A few times when it stops, then it rests: a pause may last for hours. */
+:host([data-scene="paused"][data-motion="full"]) .pause { animation: pulse 2.4s ease-in-out 3; }
+:host([data-asleep]) .pause { animation-play-state: paused; }
 @keyframes pulse { 50% { opacity: .4; } }
 .pause::before, .pause::after { content: ""; position: absolute; top: 28%; height: 44%; width: 11%; border-radius: 99px; background: var(--app-mark); }
 .pause::before { left: 33%; } .pause::after { right: 33%; }
@@ -282,7 +300,7 @@ export function mountMachine(host, options) {
   // ---- State
 
   const resting = () => Boolean(document.hidden || opts.asleep || !sized);
-  const wanted = () => (reduced?.matches || opts.motion === "still" ? "still" : slow && opts.motion === "full" ? "calm" : opts.motion);
+  const wanted = () => (reduced?.matches || opts.motion === "still" || level === 2 ? "still" : level && opts.motion === "full" ? "calm" : opts.motion);
 
   const visible = () => (noOpen && kindOf(opts.machine) === kind ? { ...opts.machine, door: null } : opts.machine);
 
@@ -428,6 +446,7 @@ export function mountMachine(host, options) {
       if (still) nap = setTimeout(() => { nap = 0; time += still; wake(); }, still);
     },
     refresh: () => change(false),
+    full: () => motion === "full" && self.wants(),
   };
 
   const onVisible = () => {

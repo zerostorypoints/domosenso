@@ -502,6 +502,7 @@ export const AMBIENT = {
       screen: moveScreen, step: stepView, enlarge, closePicture,
       // A hosted card on the step on show (the music's visual) gets every hass.
       onHass(h) { step?.handle.onHass?.(h); },
+      onCover(c) { step?.handle.onCover?.(c); },
       // The app destroys the widgets it mounted (the layout's and a step's) before this.
       destroy() {
         batch.prepare();

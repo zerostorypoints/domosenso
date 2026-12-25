@@ -15,8 +15,10 @@ What to know before you switch it on ([README](README.md#appliances-0550-spec-10
   without an Area stands under "Unassigned". `appliance_areas` on a screen of `ng.screens` limits what it shows.
 - In Ambient nothing appears by itself: *In Ambient* stands on *By the list*, and `appliances` is not in the list. Change
   either per screen in Settings.
-- **Every screen with the page can start and stop a machine whose `buttons` you name** in the inputs of `appliances`, by a hold
-  of one second. There is no switch per screen. Leave `buttons` out for a view that only shows.
+- **Every screen with the page can control a machine**: start and stop it by a hold of one second if the inputs of `appliances` name
+  its `buttons`, and change its program, temperature, spin and delay if they name a `select` or `delay`, also without `buttons`.
+  For a view that only shows, set `appliance_control: false` on the screen in `ng.screens`: it then sends a machine nothing,
+  whatever those inputs name. This locks the screen, not Home Assistant: whoever is signed in there can still use the entities.
 - Two helpers per screen are new: `input_select.<p>_ng_<s>_appliances_mode` and `input_select.<p>_ng_<s>_appliances_motion`.
 
 Not tested yet: the hold in Safari and on an iPad, commands on a real machine, and the page on a real wall tablet,

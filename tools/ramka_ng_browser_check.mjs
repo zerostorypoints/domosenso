@@ -263,6 +263,7 @@ export function matrix() {
     cases.push({ name: `appliances-sheet-ready-night-${s}`, query: { ...sheet, theme: "dark", machines: "smart-ready", expect: '.sheet.on [data-act="start"],[data-role="delay"]' }, width, height });
     cases.push({ name: `appliances-sheet-paused-day-${s}`, query: { ...sheet, theme: "light", machines: "smart-paused", lang: "de", expect: '.sheet.on [data-act="resume"],[data-act="stop"]' }, width, height });
     cases.push({ name: `appliances-sheet-remote-night-${s}`, query: { ...sheet, theme: "dark", machines: "smart-remote", lang: "de", absent: "[data-act]" }, width, height });
+    cases.push({ name: `appliances-sheet-locked-night-${s}`, query: { ...sheet, theme: "dark", machines: "smart-ready", aplcontrol: "0", absent: ".aps button" }, width, height });
     if (s === "1280x800") {
       for (const e of ["delayed", "running", "error"]) cases.push({ name: `appliances-sheet-${e}-night-${s}`, query: { ...sheet, theme: "dark", machines: `smart-${e}` }, width, height });
       cases.push({ name: `appliances-sheet-plug-day-${s}`, query: { ...sheet, theme: "light", machines: "kitchen", tap: '.apc[data-machine="dishwasher"]', absent: ".aps button" }, width, height });

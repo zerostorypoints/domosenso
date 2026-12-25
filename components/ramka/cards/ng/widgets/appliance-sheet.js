@@ -6,13 +6,14 @@
 // what is drawn, and one that may not says why in a sentence (appliance-command.js). Start also means the settings it was
 // pressed with: one that changes under the finger ends the hold. A button belongs to one state of
 // the machine: a reading that arrives leaves it and the finger on it alone, another state takes it away.
+// A screen with `appliance_control: false` only shows: no button, no list, and no word about remote control.
 import { registerSheet, sheetOf } from "../shell/sheets.js";
 import { icon } from "../shell/icons.js";
 import { morph } from "./morph.js";
 import { CHEVRON, esc } from "./base.js";
 import { holdButton } from "./hold-button.js";
 import { clock, lines, machines, span } from "./appliance-data.js";
-import { actionsOf, commandOf, readCommand, refusal, send, startsWith, waiting, watchCommands } from "./appliance-command.js";
+import { actionsOf, commandOf, mayControl, readCommand, refusal, send, startsWith, waiting, watchCommands } from "./appliance-command.js";
 
 export { actionsOf } from "./appliance-command.js";
 
@@ -137,7 +138,7 @@ function mount(host, ctx, find) {
   const words = (el, s) => { el.hidden = !s; if (el.textContent !== s) el.textContent = s; };
   const rest = () => { quiet = performance.now() + QUIET_MS; };
   const word = (entity, value) => { const s = ctx.hass.states[entity]; return typeof ctx.hass.formatEntityState === "function" ? ctx.hass.formatEntityState(s, value) : [value ?? s.state, s.attributes?.unit_of_measurement].filter(Boolean).join(" "); };
-  const editable = () => m.state === "ready" && m.remote !== false && m.contact !== false;
+  const editable = () => mayControl(ctx) && m.state === "ready" && m.remote !== false && m.contact !== false;
 
   function say(key, wrong) {
     clearTimeout(hush);
@@ -160,7 +161,7 @@ function mount(host, ctx, find) {
   }
 
   function drawActs() {
-    const roles = m.contact === false || m.remote === false ? [] : actionsOf(m), key = `${m.state} ${roles}`;
+    const roles = !mayControl(ctx) || m.contact === false || m.remote === false ? [] : actionsOf(m), key = `${m.state} ${roles}`;
     if (key !== shown) {
       if (holds.some((h) => h.active)) say(`refused.${refusal(ctx, { entity: m.entity, state: shown.split(" ")[0] }) ?? "changed"}`);
       holds.forEach((h) => h.destroy());
@@ -175,7 +176,7 @@ function mount(host, ctx, find) {
     let help = "";
     if (m.contact === false && m.state !== "done") help = t("sheet.help.offline");
     else if (["off", "done", "error", "offline"].includes(m.state)) help = t(`sheet.help.${m.state}`);
-    else if (m.remote === false && Object.values(m.controls).some((id) => /^(button|select|number)\./.test(id))) help = t(`sheet.remote.${m.kind}`);
+    else if (mayControl(ctx) && m.remote === false && Object.values(m.controls).some((id) => /^(button|select|number)\./.test(id))) help = t(`sheet.remote.${m.kind}`);
     words($(".aps-help"), help);
   }
 

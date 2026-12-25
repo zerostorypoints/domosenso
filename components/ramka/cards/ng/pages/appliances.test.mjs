@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import "../../testing/dom-env.mjs";
 import { makeContext } from "../core/context.js";
-import { APPLIANCES } from "./appliances.js";
+import { APPLIANCES, isAsleep } from "./appliances.js";
 import { railHtml, railFolds } from "../shell/rail.js";
 import "../ramka-app.js";
 
@@ -259,6 +259,24 @@ test("minutes are counted down by one timer of 15 s that ends with the page", (t
   assert.deepEqual([v.text("washer", ".big"), v.text("washer", ".sm")], ["Lada moment", "od 14:02"]);
   v.page.destroy();
   assert.deepEqual([v.host.childElementCount, v.every], [0, []]);
+});
+
+test("a label or an id of digits is a text, also among five machines", (t) => {
+  const five = (over) => [m("washer", "running", { ...kitchen, ...over }), ...[1, 2, 3, 4].map((i) => m(`dryer_${i}`, i > 2 ? "running" : "ready", kitchen))];
+  const v = show(ctxOf(five({ label: 7 })), t);
+  assert.equal(v.text("washer", ".nm"), "7");
+  v.page.update(ctxOf(five({ id: 12, label: 12 })));
+  assert.equal(v.text("12", ".nm"), "12");
+  v.page.update(ctxOf([1, 2, 3, 4, 5].map((i) => m(`dryer_${i}`, "ready", { ...kitchen, id: i, label: i }))));
+  assert.deepEqual(v.cards(), ["1", "2", "3", "4", "5"]);
+});
+
+test("the tablet's dark screen rests the tablet, not the phones that open the same local screen", () => {
+  const asleep = (config, user, mode = "off") => { const ctx = ctxOf([["input_select.r_mode", { state: mode }]], { config }); ctx.hass.user = user && { name: user }; return isAsleep(ctx); };
+  const tablet = { screen: { tablet: true } }, local = { ...tablet, local: true }, known = { ...local, kiosk_user: "Ramka" };
+  assert.deepEqual([asleep(tablet), asleep(tablet, null, "ambient"), asleep({ screen: {} })], [true, false, false]);
+  assert.deepEqual([asleep(local), asleep(local, "Anna"), asleep(known, "Anna"), asleep(known)], [false, false, false, false]);
+  assert.deepEqual([asleep(known, "ramka"), asleep(known, "Ramka", "ambient")], [true, false], "the tablet by its user");
 });
 
 test("without any sensor there is one empty line", (t) => {

@@ -166,8 +166,8 @@ exists once; a machine moved in Home Assistant, or an Area with a new name, is t
 away keeps its Area. No Area is null for both. So is an `area` of the inputs that Home Assistant does not know: the
 entity's Area does not stand in for it, because a wrong id is a mistake a person must see.
 
-`remote` is true when the word of `remote.entity` is in `allowed`, false for any other word, and null without the
-input or while the entity is unknown or unavailable.
+`remote` is true when the word of `remote.entity` is in `allowed`, false for any other word and
+while the entity is unknown or unavailable, and null without the input: a lock nothing is heard of is shut.
 
 Also `automation.appliances_refresh` (additive-only). Consumes no other component's entities.
 
@@ -227,7 +227,8 @@ Laundry and kitchen are different places, and homes differ: a laundry room of it
 washer in the kitchen. So a view shows the machines of one Area of Home Assistant, as `area` of their sensors says.
 
 - **No Area:** the machine stands in a view "Unassigned" (de "Nicht zugeordnet", pl "Nieprzypisane"), always the last.
-  Nothing is guessed from its kind. Onboarding names such machines and proposes to set their Area in Home Assistant.
+  Nothing is guessed from its kind. That onboarding
+  names such machines and proposes to set their Area in Home Assistant is **not built yet**: no skill does it.
 - **Title:** a space with only washers and dryers is "Laundry" (de "Wäsche", pl "Pranie"), whatever the room is called; any
   other has the Area's name. Two spaces that would both be "Laundry" get their Area's names.
 - **Order:** by the first machine in the inputs. A space without machines does not exist.
@@ -337,9 +338,12 @@ of buttons that fits the state:
 - After a command the button waits for the machine: up to 30 s "sent", then the new state, or that the machine did
   not confirm. An error Home Assistant returns is shown in the sheet. Never sent twice by itself.
 - **Remote control off** (`remote: false`): the buttons give way to a sentence to switch remote control on at the machine,
-  and program, temperature, spin and delay are read only. The Electrolux integration
+  and program, temperature, spin and delay are read only. A `remote` entity without a value counts as off. The Electrolux integration
   (2026.12.3) refuses the buttons without it; some of its selects also take `not_safety_relevant_enabled`.
 - Role not given in the inputs: that control is not there.
+- **A screen that only shows:** `appliance_control: false` on a screen of `ng.screens` (default true). It sends a machine nothing,
+  whatever the inputs name: no buttons, all settings read only, no sentence about remote control. It is asked first, before
+  every command, and a screen whose configuration is not known sends nothing. It locks the surface, not Home Assistant.
 - **Delayed start** is set only through an entity of the device (`delay`), in its own steps, shown both as the time
   until then and as the clock time ("Start in 2 h (16:30)"). Home Assistant does not play the timer itself: it could not tell that the door was opened or the machine
   switched itself off meanwhile. The official Electrolux integration (2026.12.3) shows a delayed start but cannot
@@ -381,16 +385,17 @@ Layers back to front: drum, laundry, water and light, body, reflection on the gl
 | cool | as dry, the glow fades to neutral |
 | anticrease (done) | a short turn every 20 s, quiet light, "can be emptied" |
 | done | still, steady light, "can be emptied" |
-| paused | motion stops where it is, slightly dim, a slow pulse of the pause mark |
+| paused | motion stops where it is, slightly dim; the pause mark pulses slowly three times, then stands |
 | error | still, coral edge and text; with the door open the open picture in that light; laundry only if a run had begun |
 | door open, not running and not offline | the open picture |
 
 Changes blend over about half a second. The state is always in words too, never by colour or motion alone.
 
 **Load.** Transforms for the pictures, one canvas at 30 frames a second at most for water, foam and mist. Nothing is
-drawn while the page is hidden, the screen is off or everything stands still. Per screen a setting `motion`: `full`
+drawn while the page is hidden, the screen is off, a sheet lies over the page or everything stands still. Per screen a setting `motion`: `full`
 (default), `calm` (turning only), `still`. If the drawing stays under 20 frames a second for 5 seconds, the screen
-goes to `calm` by itself until it is reloaded. The measure is a slow wall tablet. The system's reduced motion means
+goes to `calm` by itself, and after 5 more such seconds to `still`; another choice in Settings, the tablet's waking or a
+reload gives it back. The measure is a slow wall tablet. The system's reduced motion means
 `still`. Water and foam are only used for washers, spray for dishwashers. If a picture does not load, name and state
 remain.
 

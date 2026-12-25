@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { demoStates, ROOMS, LIMITS, NOW } from "../widgets/testing/demo.mjs";
 import { registerPage, clearPages, pageOf } from "../shell/pages.js";
 import { stepsOf } from "./ambient.js";
+import { applianceClaims } from "./ambient-appliances.js";
 import "../ramka-app.js";
 
 const REAL = Object.fromEntries(["ambient", "music", "ambient-music", "appliances", "ambient-appliances"].map((id) => [id, pageOf(id)]));
@@ -278,6 +279,33 @@ test("a sensor that is away for a moment brings nothing back that was sent away;
     assert.equal(stepOf(app), LAUNDRY);
     app.remove();
   }
+});
+
+test("sensors that are gone altogether and come back with the same runs bring nothing back; a new run does", () => {
+  const without = (app, ...ids) => { const states = { ...app.hass.states }; for (const id of ids) delete states[`sensor.appliances_${id}`]; app.hass = { ...app.hass, states }; };
+  const second = dryer("running", { since: ago(20) });
+  const app = appOf(hassOf({ mode: "takeover", over: { ...washer(), ...second } }));
+  up(app);
+  assert.equal(stepOf(app), "climate");
+  // One after the other, as Home Assistant takes them away and brings them back.
+  without(app, "washer"); assert.equal(stepOf(app), "climate", "the first is gone");
+  without(app, "dryer"); mock.timers.tick(MIN); assert.equal(stepOf(app), "climate");
+  put(app, second); assert.equal(stepOf(app), "climate", "one is back");
+  put(app, washer()); assert.equal(stepOf(app), "climate", "both are");
+  // Gone while another one rests beside it.
+  put(app, dryer("ready")); assert.equal(stepOf(app), LAUNDRY, "news"); up(app);
+  const left = stepOf(app);
+  assert.notEqual(left, LAUNDRY);
+  without(app, "washer"); put(app, washer()); assert.equal(stepOf(app), left);
+  without(app, "washer", "dryer");
+  put(app, washer("running", { since: ago(0) })); assert.equal(stepOf(app), LAUNDRY, "another load");
+});
+
+test("what is remembered of sensors that are gone is bounded", () => {
+  const config = { ...CONFIG }, of = (states) => applianceClaims({ config, hass: { states }, t: (k) => k, lang: "en" });
+  for (let i = 0; i < 300; i++) of({ [`sensor.appliances_x${i}`]: st("running", { component: "appliances", id: `x${i}`, kind: "washer", area: `room_${i}`, since: ago(1) }) });
+  assert.ok(of({}).length <= 40, String(of({}).length));
+  assert.ok(of({}).every((c) => c.silent));
 });
 
 test("a machine that is offline for good does not silence the one beside it", () => {

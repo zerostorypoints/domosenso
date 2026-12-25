@@ -199,6 +199,8 @@ def check_ramka_ng(inputs: dict, rooms: list[str] | None = None) -> list[str]:
             errors.append(f"{where}.stand: '{stand}' is not an entity id")
         if not isinstance(screen.get("local", False), bool):
             errors.append(f"{where}.local: '{screen.get('local')}' is not true or false")
+        if not isinstance(screen.get("appliance_control", True), bool):
+            errors.append(f"{where}.appliance_control: '{screen.get('appliance_control')}' is not true or false")
         areas = screen.get("appliance_areas") or []
         # An id of digits alone is a number in YAML.
         if not (isinstance(areas, list) and all(isinstance(a, (str, int)) and not isinstance(a, bool) and _SLUG.match(str(a)) for a in areas)):
