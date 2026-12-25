@@ -127,3 +127,51 @@ test("a clock set back does not stop the turns", () => {
   s.pass(20000);
   assert.equal(s.again(), "laundry");
 });
+
+test("a wait is an hour at most: a longer one fires at once in a browser, over and over", () => {
+  const s = setup(), day = 24 * 3600e3;
+  s.set({ ...laundry, until: s.now() + 60 * day });
+  assert.deepEqual([...s.timers.values()].map((x) => x.at - s.now()), [3600e3]);
+  s.pass(day);
+  assert.equal(s.log.length, 24, "armed again each time");
+  assert.equal(s.timers.size, 1);
+  s.pass(59 * day);
+  assert.equal(s.log.at(-1), null, "and it ends when it ends");
+  assert.equal(s.timers.size, 0);
+});
+
+test("held, the turn waits with what is left of it; an end still holds", () => {
+  const s = setup();
+  s.set(music, laundry);
+  s.pass(15000);
+  s.takeover.hold(true);
+  assert.equal(s.timers.size, 0);
+  s.pass(3600e3);
+  assert.equal(s.again(), "music");
+  s.takeover.hold(false);
+  s.pass(4999);
+  assert.deepEqual(s.log, []);
+  s.pass(1);
+  assert.deepEqual(s.log, ["laundry"], "one turn, not all that were missed");
+  s.pass(19999);
+  assert.equal(s.log.length, 1);
+  s.set(music, { ...laundry, until: s.now() + 60000 });
+  s.takeover.hold(true);
+  s.pass(60000);
+  assert.deepEqual(s.log.slice(1), ["music"], "the end came in the dark, no turn did");
+});
+
+test("a silent claim asks for nothing and keeps its dismissal; another key ends that", () => {
+  const s = setup();
+  assert.equal(s.set({ ...laundry, silent: true }), null);
+  s.set(laundry);
+  s.takeover.dismiss();
+  assert.equal(s.set({ ...laundry, silent: true }), null);
+  assert.equal(s.set(laundry), null, "still dismissed");
+  s.set({ ...laundry, silent: true });
+  assert.equal(s.set({ ...laundry, key: "washer:done" }), "laundry");
+  s.takeover.dismiss();
+  s.set({ ...laundry, key: "washer:done", silent: true });
+  s.set();
+  assert.equal(s.set({ ...laundry, key: "washer:done" }), "laundry", "it ended meanwhile");
+});

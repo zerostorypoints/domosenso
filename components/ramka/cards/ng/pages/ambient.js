@@ -35,7 +35,7 @@ import { FAR } from "./ambient-far.js";
 import { NEAR } from "./ambient-near.js";
 import { EMPTY } from "./ambient-empty.js";
 import { musicMode, musicHelperIds, MUSIC_STEP } from "./ambient-music.js";
-import { activeSpaces, applianceSteps, applianceHelperIds, APPLIANCES_STEP } from "./ambient-appliances.js";
+import { activeSpaces, applianceClaims, applianceSteps, applianceHelperIds, APPLIANCES_STEP } from "./ambient-appliances.js";
 import { isAsleep } from "./appliances.js";
 // Ambient's own screens register themselves on import.
 import "./ambient-climate.js";
@@ -47,7 +47,7 @@ import { STATUS_CSS, eventVisible, shortcutHtml } from "./ambient-status.js";
 import { watchDuty, entitiesOf as statusEntities } from "./status.js";
 import { createBatch } from "./ambient-batch.js";
 import { createPass, STEP_MS } from "../core/ambient-pass.js";
-import { createTakeover } from "../core/ambient-takeover.js";
+import { createTakeover, MAX_WAIT_MS } from "../core/ambient-takeover.js";
 import "./ambient-plan.js";
 
 export { STEP_MS };
@@ -92,7 +92,7 @@ const subOf = (step) => (step.includes(":") ? step.slice(step.indexOf(":") + 1) 
 // Who asks for the screen now, for core/ambient-takeover.js.
 function claimsOf(ctx) {
   const music = musicMode(ctx) === "takeover" && hasPage(TAKEOVER, ctx) ? [{ id: TAKEOVER, key: "playing" }] : [];
-  return ctx.settings?.appliances_mode === "takeover" && !isAsleep(ctx) ? [...music, ...activeSpaces(ctx)] : music;
+  return ctx.settings?.appliances_mode === "takeover" && !isAsleep(ctx) ? [...music, ...applianceClaims(ctx)] : music;
 }
 // The spaces that are screens because something in them is active.
 const joining = (ctx) => (ctx.settings?.appliances_mode === "active" ? activeSpaces(ctx) : []);
@@ -117,7 +117,8 @@ export const kindOf = (ctx) =>
 
 // The screens: the rotation list (rotation on or off), each id once, with the pages that are not
 // registered left out; overview alone when the list is empty and on the screen without a sensor. The appliances
-// join it while they are active, if so set.
+// join it while they are active, if so set: at its end while it turns, else right after the screen it starts with, so
+// that one swipe up reaches them.
 export function stepsOf(ctx, kind = kindOf(ctx)) {
   const joined = joining(ctx).map((c) => c.id);
   if (kind === "empty") return ["overview", ...joined];
@@ -125,7 +126,14 @@ export function stepsOf(ctx, kind = kindOf(ctx)) {
     all.indexOf(id) === i && (id === "overview" || (id !== "ambient" && hasPage(screenOf(id), ctx))))
     .flatMap((id) => (id === APPLIANCES_STEP ? applianceSteps(ctx) : [id]));
   const list = ids.length ? ids : ["overview"];
-  list.push(...joined.filter((id) => !list.includes(id)));
+  if (ctx.settings.rotate) list.push(...joined.filter((id) => !list.includes(id)));
+  else if (joined.length) {
+    const others = list.filter((id) => !joined.includes(id));
+    // It starts with the overview, in the list or not; without a card there, with the list's first other screen.
+    const start = (overviewBlank(ctx, kind) && others.find((id) => id !== "overview")) || "overview";
+    others.splice(others.indexOf(start) + 1, 0, ...joined);
+    list.splice(0, list.length, ...others);
+  }
   if (musicMode(ctx) === "rotation" && hasPage(TAKEOVER, ctx) && !list.includes(MUSIC_STEP)) list.push(MUSIC_STEP);
   return list;
 }
@@ -338,7 +346,11 @@ export const AMBIENT = {
       root.append(popup);
       popup.showModal();
     }
-    const visibility = () => pass.hold("hidden", document.visibilityState === "hidden");
+    const visibility = () => {
+      const hidden = document.visibilityState === "hidden";
+      pass.hold("hidden", hidden);
+      takeover.hold(hidden);
+    };
     document.addEventListener("visibilitychange", visibility);
     visibility();
     const sensorIds = () => {
@@ -406,7 +418,7 @@ export const AMBIENT = {
       // A space leaves the list by itself when its last finished load is old.
       clearTimeout(rest);
       const until = Math.min(...joined.map((s) => s.until));
-      rest = Number.isFinite(until) ? setTimeout(refresh, Math.max(0, until - Date.now())) : null;
+      rest = Number.isFinite(until) ? setTimeout(refresh, Math.min(MAX_WAIT_MS, Math.max(0, until - Date.now()))) : null;
       const asleep = c.config.screen?.tablet && c.state("input_select." + c.config.prefix + "_mode").value === "off";
       const rotate = !!c.settings?.rotate && next !== "empty" && !asleep;
       pass.hold("manual", !rotate);
@@ -414,6 +426,12 @@ export const AMBIENT = {
       pass.hold("sheet", !!c.sheet);
       const raw = ids.map(id => ({ key:id, page:id,
         dwellsMs: id === "plants" && rotate ? plantTimes(c) : [STEP_MS] }));
+      // Nothing turns: from a space that has left, back towards the first screen, not on to one nobody chose.
+      if (!rotate) for (let n = raw.length; n >= 0; n--) {
+        const at = pass.snapshot().key;
+        if (!at.startsWith(`${APPLIANCES_STEP}:`) || ids.includes(at)) break;
+        pass.move("screen", -1);
+      }
       let interleaved, stops;
       pass.sync(raw, JSON.stringify([rotate, c.settings.rotation, c.settings.photo_mode]), (list, passId, current) => {
         interleaved = batch.sync(c, passId, rotate ? ids : []);
@@ -455,7 +473,12 @@ export const AMBIENT = {
     root.addEventListener("ramka-view", () => pass.move("view", 0));
     function moveScreen(delta) {
       // The swipe leaves the takeover on screen: for the other one, or for the screen beside the one it covers.
-      if (!taken || !takeover.dismiss()) pass.move("screen", delta);
+      const sent = taken;
+      if (!sent || !takeover.dismiss()) {
+        pass.move("screen", delta);
+        // The same space is a screen of the list too: on past it, else the swipe would change nothing.
+        if (sent && pass.snapshot().key === sent) pass.move("screen", delta);
+      }
       refresh();
     }
     function stepView(dir) {

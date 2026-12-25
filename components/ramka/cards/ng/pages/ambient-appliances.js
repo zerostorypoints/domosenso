@@ -64,12 +64,27 @@ const stepId = (space) => `${APPLIANCES_STEP}:${space.id}`;
 // The steps `appliances` of the rotation list stands for.
 export const applianceSteps = (ctx) => (available(ctx) ? spaces(ctx).map(stepId) : []);
 
-// The spaces where something is active: the step's id, until when (activeUntil), and what a swipe's dismissal lasts
-// for: every machine's state, and its run, so that the next load is another one also when nobody saw it begin.
+// The spaces where something is active: the step's id, and until when (activeUntil).
 export function activeSpaces(ctx, now = Date.now()) {
   if (!available(ctx)) return [];
-  return spaces(ctx).map((s) => ({ id: stepId(s), key: s.machines.map((m) => `${m.id}:${m.state}:${m.since?.getTime() ?? ""}`).join(), until: activeUntil(s, now) }))
-    .filter((c) => c.until !== null);
+  return spaces(ctx).map((s) => ({ id: stepId(s), until: activeUntil(s, now) })).filter((c) => c.until !== null);
+}
+
+// What each machine was last heard of doing, per card: entity -> state and run.
+const HEARD = new WeakMap();
+// The takeover's claims (core/ambient-takeover.js). The key is what a swipe's dismissal lasts for: every machine's state
+// and its run, so that the next load is another one also when nobody saw it begin. One that is offline counts as what it
+// did before: its sensor's return is no news. A space that may be active for all we know is silent, not over.
+export function applianceClaims(ctx, now = Date.now()) {
+  if (!available(ctx)) return [];
+  if (!HEARD.has(ctx.config)) HEARD.set(ctx.config, new Map());
+  const heard = HEARD.get(ctx.config);
+  return spaces(ctx).map((s) => {
+    for (const m of s.machines) if (m.state !== "offline") heard.set(m.entity, `${m.state}:${m.since?.getTime() ?? ""}`);
+    const until = activeUntil(s, now), silent = until === null;
+    return silent && !s.machines.some((m) => m.state === "offline") ? null
+      : { id: stepId(s), key: s.machines.map((m) => `${m.id}:${heard.get(m.entity) ?? ""}`).join(), until, silent };
+  }).filter(Boolean);
 }
 export const applianceHelperIds = (config) => [config?.helpers?.appliances_mode, config?.helpers?.appliances_motion].filter(Boolean);
 

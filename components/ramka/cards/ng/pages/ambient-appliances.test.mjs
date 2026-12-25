@@ -130,7 +130,7 @@ test("active: a space joins the list while something in it is active and leaves 
 
 test("active: a load that is done leaves after 2 hours without any reading, also while it is on screen", () => {
   const app = appOf(hassOf({ mode: "active", over: dishes("done", { finished: ago(110) }) }));
-  up(app); up(app);
+  up(app);
   assert.equal(stepOf(app), KITCHEN);
   mock.timers.tick(10 * MIN + 1);
   assert.equal(stepOf(app), "overview");
@@ -146,6 +146,40 @@ test("active with the rotation off: one swipe away, also in the layout without r
   assert.equal($(bare, ".amb").dataset.layout, "empty");
   up(bare);
   assert.equal(stepOf(bare), LAUNDRY);
+});
+
+const SEEDED = "overview,climate,air,photos";
+const walk = (app, n, go = up) => { const seen = [stepOf(app)]; for (let i = 1; i < n; i++) { go(app); seen.push(stepOf(app)); } return seen; };
+
+test("active with the rotation off: the spaces stand right after the overview of the seeded list, in order", () => {
+  stubPage("ambient-photos");
+  const app = appOf(hassOf({ mode: "active", rotation: SEEDED, over: { ...washer(), ...dishes("running") } }));
+  assert.deepEqual(walk(app, 7), ["overview", LAUNDRY, KITCHEN, "climate", "air", "photos", "overview"]);
+  put(app, { "input_boolean.r_rot": st("on") });
+  assert.deepEqual(round(app, 7), ["overview", "climate", "air", "photos", LAUNDRY, KITCHEN, "overview"], "turning, they stay at the end");
+});
+
+test("active with the rotation off: one swipe up from the first screen, whatever the list", () => {
+  const first = (rotation, over = washer()) => walk(appOf(hassOf({ mode: "active", rotation, over })), 3);
+  assert.deepEqual(first("climate,overview,air"), ["overview", LAUNDRY, "air"], "the overview stands in the middle");
+  assert.deepEqual(first("climate,air"), ["overview", LAUNDRY, "climate"], "the overview is not in the list, but shows first");
+  stubPage("ambient-energy"); stubPage("ambient-status");
+  assert.deepEqual(first("energy,status"), ["energy", LAUNDRY, "status"], "an overview without a card gives way to the first of the list");
+  assert.deepEqual(first("overview,climate,appliances", { ...washer(), ...dishes() }), ["overview", LAUNDRY, "climate"], "one that is in the list comes forward");
+});
+
+test("active with the rotation off: a space that comes and goes moves nobody; one that goes while on screen leads back", () => {
+  const app = appOf(hassOf({ mode: "active", rotation: SEEDED, over: { ...washer("ready"), ...dishes() } }));
+  up(app); up(app);
+  assert.equal(stepOf(app), "air");
+  const node = $(app, ".amb-step").firstElementChild;
+  for (const over of [washer(), dishes("running"), washer("ready"), dishes()]) { put(app, over); assert.equal(stepOf(app), "air"); }
+  assert.equal($(app, ".amb-step").firstElementChild, node, "not mounted again");
+  put(app, { ...washer(), ...dishes("running") });
+  down(app); down(app);
+  assert.equal(stepOf(app), KITCHEN);
+  put(app, { ...washer("ready"), ...dishes() });
+  assert.equal(stepOf(app), "overview", "it does not stay on a screen nobody chose");
 });
 
 test("active: an overview that is the only screen of the list, or the list's only one with cards, stays", () => {
@@ -186,6 +220,87 @@ test("two spaces that work alternate every 20 s, as with the music", () => {
   play(app, false);
   put(app, dishes());
   assert.deepEqual(round(app, 2), [LAUNDRY, LAUNDRY]);
+});
+
+for (const rotate of ["off", "on"]) test(`takeover with \`appliances\` in the list, rotation ${rotate}: a swipe leaves the space, up and down`, () => {
+  const after = (rotation, go, over = washer()) => { const app = appOf(hassOf({ mode: "takeover", rotate, rotation, over })); assert.equal(stepOf(app), LAUNDRY); go(app); return stepOf(app); };
+  assert.equal(after("overview,appliances,climate", up), "climate");
+  assert.equal(after("overview,climate,appliances", down), "climate");
+  assert.equal(after("overview,climate,appliances", up), "climate");
+  assert.equal(after("overview,appliances,climate", down), "climate");
+  assert.equal(after("overview,appliances", up), LAUNDRY, "an overview without a card is no screen");
+  assert.equal(after("appliances", up), LAUNDRY, "nothing else is there");
+  assert.equal(after("appliances", down), LAUNDRY);
+});
+
+test("takeover beside the list: the step sent away is still a step of the list", () => {
+  const app = appOf(hassOf({ mode: "takeover", rotate: "on", rotation: "overview,appliances,climate", over: washer() }));
+  up(app);
+  assert.deepEqual(round(app, 4), ["climate", "overview", LAUNDRY, "climate"]);
+});
+
+const OFFLINE = { "sensor.appliances_washer": st("unavailable") };
+test("a sensor that is away for a moment brings nothing back that was sent away; a new load does", () => {
+  for (const other of [{}, dryer("running", { since: ago(20) })]) {
+    const app = appOf(hassOf({ mode: "takeover", over: { ...washer(), ...other } }));
+    up(app);
+    assert.equal(stepOf(app), "climate");
+    put(app, OFFLINE);
+    mock.timers.tick(MIN);
+    assert.equal(stepOf(app), "climate");
+    put(app, washer());
+    assert.equal(stepOf(app), "climate");
+    put(app, OFFLINE);
+    put(app, washer("running", { since: ago(0) }));
+    assert.equal(stepOf(app), LAUNDRY);
+    app.remove();
+  }
+});
+
+test("a machine that is offline for good does not silence the one beside it", () => {
+  const app = appOf(hassOf({ mode: "takeover", over: { ...washer(), ...dryer("running", { since: ago(20) }) } }));
+  put(app, OFFLINE);
+  up(app);
+  assert.equal(stepOf(app), "climate");
+  put(app, dryer("done", { since: ago(20), finished: ago(0) }));
+  assert.equal(stepOf(app), LAUNDRY);
+});
+
+function hide(hidden) {
+  Object.defineProperty(document, "visibilityState", { value: hidden ? "hidden" : "visible", configurable: true });
+  Object.defineProperty(document, "hidden", { value: hidden, configurable: true });
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+test("a hidden page takes no turns; back again, the turn goes on where it was", () => {
+  const app = appOf(hassOf({ mode: "takeover", playing: true, over: { ...washer(), ...dishes("done", { finished: ago(60) }) } }));
+  try {
+    assert.equal(stepOf(app), "ambient-music");
+    mock.timers.tick(5000);
+    hide(true);
+    const node = $(app, ".amb-step").firstElementChild;
+    mock.timers.tick(30 * MIN);
+    assert.equal($(app, ".amb-step").firstElementChild, node);
+    hide(false);
+    mock.timers.tick(14999);
+    assert.equal(stepOf(app), "ambient-music");
+    mock.timers.tick(1);
+    assert.equal(stepOf(app), LAUNDRY);
+    mock.timers.tick(19999);
+    assert.equal(stepOf(app), LAUNDRY);
+    mock.timers.tick(1);
+    assert.equal(stepOf(app), KITCHEN);
+    hide(true);
+    mock.timers.tick(40 * MIN);
+    assert.notEqual(stepOf(app), KITCHEN, "its two hours were over in the dark");
+  } finally { hide(false); delete document.visibilityState; delete document.hidden; }
+});
+
+test("a clock far behind the load's end: no wait is longer than an hour", () => {
+  const set = globalThis.setTimeout, waits = [];
+  globalThis.setTimeout = (f, ms, ...a) => { waits.push(ms); return set(f, ms, ...a); };
+  for (const mode of ["active", "takeover"]) appOf(hassOf({ mode, over: dishes("done", { finished: ago(-60 * 24 * 60) }) }));
+  assert.ok(waits.includes(3600e3));
+  assert.equal(waits.filter((ms) => ms > 3600e3).length, 0, String(waits));
 });
 
 test("takeover works in the layout without room sensors", () => {
@@ -387,6 +502,26 @@ test("hours of alternating leave no timer, frame, observer or listener behind; n
     app.remove();
     assert.deepEqual(now(), [0, 0, 0, 0]);
   } finally { document.addEventListener = add; document.removeEventListener = remove; }
+});
+
+test("hours of alternating with the music's screen leave nothing behind either", () => {
+  globalThis.ResizeObserver = class { observe() { live.observers.add(this); } unobserve() {} disconnect() { live.observers.delete(this); } };
+  const targets = [document, window], kept = targets.map((t) => [t.addEventListener, t.removeEventListener]);
+  for (const t of targets) {
+    const { addEventListener: add, removeEventListener: remove } = t;
+    t.addEventListener = function (...a) { live.listeners++; return add.apply(this, a); };
+    t.removeEventListener = function (...a) { live.listeners--; return remove.apply(this, a); };
+  }
+  try {
+    const now = () => [live.timers.size, live.frames.size, live.observers.size, live.listeners].join();
+    const app = appOf(hassOf({ mode: "takeover", rotation: SEEDED, playing: true, over: washer() }));
+    mock.timers.tick(40000);
+    const on = { "ambient-music": new Set(), [LAUNDRY]: new Set() };
+    for (let i = 0; i < 720; i++) { mock.timers.tick(20000); on[stepOf(app)].add(now()); }
+    assert.deepEqual(Object.values(on).map((s) => s.size), [1, 1], JSON.stringify(Object.values(on).map((s) => [...s])));
+    app.remove();
+    assert.equal(now(), "0,0,0,0");
+  } finally { targets.forEach((t, i) => { [t.addEventListener, t.removeEventListener] = kept[i]; }); }
 });
 
 test("while it shows, the machines move; once it leaves no frame is asked for", () => {
