@@ -187,3 +187,10 @@ test("a blend goes from one frame to the other, a turn the short way", () => {
   assert.equal(((blendFrame(out, a, b, .5).laundry.turn % 360) + 360) % 360, 0);
   assert.equal(blendFrame(out, a, b, 1).laundry.pieces[2].x, b.laundry.pieces[2].x);
 });
+
+test("the heap and its folds stay together when a spin begins or ends", () => {
+  for (const ms of [0, 700, 5000]) {
+    const l = frameAt("spin", ms, "full").laundry;
+    for (const part of [l, ...l.folds]) assert.deepEqual([part.x, part.y, part.turn, part.squash], [l.x, l.y, 0, 0], `${ms}`);
+  }
+});

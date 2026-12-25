@@ -247,7 +247,7 @@ export const APPLIANCE = {
 };
 
 // The same as custom properties of a machine: its hole, the shade in it, one glow per tone, the ring's
-// inner shadow over the drum's edge (cqh: a hundredth of the machine's room), the light on a display at rest.
+// inner shadow over the drum's edge, the shadow it stands on (cqh: a hundredth of the machine's room), the light on a display at rest.
 const tint = (name, a) => `rgba(${APPLIANCE[name]},${a})`;
 const glow = (name, inner, outer) => ({
   [`--app-glow-${name}`]: `radial-gradient(closest-side, ${tint(name, inner * .35)} 0%, ${tint(name, inner * .55)} 60%, ${tint(name, inner)} 100%)`,
@@ -258,6 +258,7 @@ export const applianceCss = () => decls({
   "--app-shade": `radial-gradient(circle at 50% 46%, ${tint("dark", .8)} 0%, ${tint("dark", .92)} 55%, ${tint("dark", 1)} 100%)`,
   "--app-lip": `inset 0 1.7cqh 2.4cqh ${tint("dark", .8)}, inset 0 0 1.6cqh .3cqh ${tint("dark", .85)}, inset 0 -.2cqh .5cqh ${tint("shine", .1)}`,
   "--app-under": `radial-gradient(closest-side, ${tint("dark", .75)} 0%, ${tint("dark", .5)} 55%, ${tint("dark", 0)} 100%)`,
+  "--app-floor": `radial-gradient(closest-side, ${tint("dark", .6)} 0%, ${tint("dark", .34)} 55%, ${tint("dark", 0)} 100%)`,
   "--app-standby": `radial-gradient(closest-side, ${tint("light", .5)}, ${tint("light", 0)})`,
   "--app-mark": tint("shine", .92), "--app-mark-back": tint("dark", .5),
   ...glow("water", .2, .34), ...glow("heat", .4, .62), ...glow("alert", .34, .6), ...glow("light", .07, .16),

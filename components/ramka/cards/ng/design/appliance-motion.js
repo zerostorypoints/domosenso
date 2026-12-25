@@ -217,7 +217,6 @@ export function frameAt(scene, ms, motion, out = newFrame()) {
     p.x = HEAP.x; p.y = HEAP.y; p.turn = 0; p.squash = 0;
   }
   if (scene in TURNS) turning(out, scene, time / 1000);
-  if (scene === "spin") l.turn = out.drum;
   if (scene === "paused") out.pause = 1;
   if (scene === "cool" && motion !== "still") out.glow = .12 + .88 * Math.exp(-time / 9000);
   if (!full) return out;

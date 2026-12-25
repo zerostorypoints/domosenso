@@ -11,7 +11,7 @@ import NOTICES_EN from "./testing/fixture-notices.en.json" with { type: "json" }
 import LEGACY_SNAPSHOT from "./testing/legacy-attention.snapshot.json" with { type: "json" };
 
 // The pages the app registers on import (Ambient, Home, Controls, Settings), kept before the tests clear the registry for their stubs.
-const REAL = { air: pageOf("air"), ambient: pageOf("ambient"), home: pageOf("home"), settings: pageOf("settings") };
+const REAL = { air: pageOf("air"), ambient: pageOf("ambient"), home: pageOf("home"), settings: pageOf("settings"), appliances: pageOf("appliances") };
 
 // A screen's helpers, the attention sensor and the weather, as Task 6 renders the card config.
 const helpers = { ui: "input_select.r_ui", page: "input_text.r_page", placement: "input_select.r_pl",
@@ -904,4 +904,26 @@ test("a local screen set to return when back on its stand returns after a minute
     assert.equal($(app, ".stage").dataset.ui, "ambient");
     app.remove();
   } finally { mock.timers.reset(); }
+});
+
+test("appliances: a rail entry leads to its space; a machine that comes or goes redraws page and rail", async () => {
+  registerPage("appliances", REAL.appliances);
+  const machine = (id, kind, area, order) => st("running", { component: "appliances", id, kind, area, area_name: area, order });
+  const one = { "sensor.appliances_washer": machine("washer", "washer", "bath", 1) };
+  const dish = { "sensor.appliances_dishwasher": machine("dishwasher", "dishwasher", "kitchen", 2) };
+  const hass = hassOf({ ui: "dashboard", page: "appliances", over: one });
+  const app = document.createElement("ramka-app");
+  app.setConfig({ ...CONFIG, appliances_page: true });
+  document.body.append(app);
+  app.hass = hass;
+  const entries = () => [...app.shadowRoot.querySelectorAll('.rail [data-page="appliances"]')];
+  const cards = () => [...app.shadowRoot.querySelectorAll(".apc")].map((c) => c.dataset.machine);
+  assert.deepEqual([entries().map((b) => b.dataset.sub), cards()], [["bath"], ["washer"]]);
+  app.hass = { ...hass, states: { ...hass.states, ...dish } };
+  assert.deepEqual([entries().map((b) => b.dataset.sub), cards()], [["bath", "kitchen"], ["washer"]]);
+  entries()[1].click();
+  assert.deepEqual([cards(), entries().map((b) => b.getAttribute("aria-current"))], [["dishwasher"], [null, "page"]]);
+  app.hass = { ...hass, states: { ...hass.states } };
+  assert.deepEqual([entries().map((b) => b.dataset.sub), cards()], [["bath"], ["washer"]]);
+  app.remove();
 });

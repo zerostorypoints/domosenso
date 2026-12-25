@@ -1,0 +1,131 @@
+// The component appliances' sensors (SPEC-101) as what the views say: machines, the spaces they stand in,
+// and their words. Reads nothing but sensor.appliances_*; the rules are the component's.
+import { formatDate } from "../../lib/i18n.js";
+import { KINDS } from "./appliance-kinds.js";
+
+const STATES = new Set(["off", "ready", "delayed", "running", "paused", "done", "error", "offline"]);
+const PREFIX = "sensor.appliances_";
+const MINUTE = 60000, DONE_MS = 120 * MINUTE;
+export const UNASSIGNED = "unassigned";
+
+const date = (v) => { const d = new Date(v ?? NaN); return Number.isNaN(d.getTime()) ? null : d; };
+
+// An Area called "101" comes as a number.
+const name = (v) => (v == null || v === "" ? null : String(v));
+
+// What a machine is, by its sensor: an unavailable template sensor has lost its attributes.
+const known = new Map();
+function attributesOf(id, st) {
+  const a = st?.attributes ?? {};
+  if (a.component === "appliances") { known.set(id, { component: a.component, id: a.id, kind: a.kind, label: a.label, order: a.order, area: a.area, area_name: a.area_name }); return a; }
+  return st?.state === "unavailable" ? known.get(id) : undefined;
+}
+
+// The sensors' ids, for whoever has to notice a machine that comes or goes.
+export const applianceIds = (hass) => Object.keys(hass?.states ?? {}).filter((id) => id.startsWith(PREFIX));
+
+export function machines(ctx) {
+  const found = [];
+  for (const id of applianceIds(ctx.hass)) {
+    const st = ctx.hass.states[id], a = attributesOf(id, st);
+    if (!a || !KINDS[a.kind]) continue;
+    found.push([Number(a.order) || 0, {
+      entity: id, id: a.id ?? id.slice(PREFIX.length), kind: a.kind, name: a.label || ctx.t(`ng.appliances.kind.${a.kind}`),
+      state: STATES.has(st.state) ? st.state : "offline", phase: a.phase ?? null,
+      since: date(a.since), ends: date(a.ends), starts: date(a.starts), finished: date(a.finished),
+      door: a.door ?? null, contact: a.contact ?? null, remote: a.remote ?? null, controls: a.controls ?? {},
+      area: name(a.area), area_name: name(a.area_name), readings: a.readings ?? {},
+    }]);
+  }
+  return found.sort(([a, m], [b, n]) => a - b || (m.id < n.id ? -1 : 1)).map(([, m]) => m);
+}
+
+export const active = (m, now) => ["delayed", "running", "paused", "error"].includes(m.state)
+  || (m.state === "done" && !!m.finished && now - m.finished < DONE_MS);
+
+// How far a run is, 0..1; null while its end is not known.
+export function progress(m, now) {
+  if (m.state !== "running" || !m.since || !m.ends) return null;
+  const whole = m.ends - m.since;
+  return whole > 0 ? Math.min(1, Math.max(0, (now - m.since) / whole)) : 1;
+}
+
+// ---- Words
+
+const clock = (ctx, d, now) => {
+  const time = formatDate(ctx.hass, d, { hour: "2-digit", minute: "2-digit" });
+  return d.toDateString() === now.toDateString() ? time : `${formatDate(ctx.hass, d, { weekday: "short" })} ${time}`;
+};
+// Whole minutes, begun ones counted, as on the machine's display.
+function span(ctx, ms) {
+  const all = Math.ceil(ms / MINUTE), h = Math.floor(all / 60), m = all % 60;
+  return [h && ctx.t("ng.appliances.hour", { n: h }), (m || !h) && ctx.t("ng.appliances.min", { n: m })].filter(Boolean).join(" ");
+}
+const word = (m) => KINDS[m.kind].words?.[m.phase] ?? m.phase;
+const said = (ctx, key) => { const text = ctx.t(key); return text === key ? "" : text; };
+
+// status: the state in a word; phase: what it does, where `big` does not say it already; big: what matters now;
+// small: when; settings: program, temperature, spin and door. What is not known is not there.
+export function lines(ctx, m, now) {
+  const t = (key, vars) => ctx.t(`ng.appliances.${key}`, vars), when = (key, d) => (d ? [t(key, { time: clock(ctx, d, now) })] : []);
+  const status = t(`state.${m.state}`);
+  let phase = "", big = status, small = [];
+  if (m.state === "running") {
+    phase = m.phase ? said(ctx, `ng.appliances.phase.${word(m)}`) : "";
+    const left = m.ends ? m.ends - now : null;
+    if (left !== null) big = left > 0 ? span(ctx, left) : t("soon");
+    else if (phase) { big = phase; phase = ""; }
+    small = [...(left > 0 ? when("end", m.ends) : []), ...when("since", m.since)];
+  } else if (m.state === "done") {
+    big = t("unload");
+    small = when("since", m.finished);
+  } else if (m.state === "delayed") {
+    if (m.starts > now) { big = span(ctx, m.starts - now); small = when("start", m.starts); }
+  } else if (m.state === "paused" || m.state === "error") small = when("began", m.since);
+  if (m.contact === false && m.state !== "offline") small.push(t("no_contact"));
+  return { status, phase, big, small, settings: m.state === "offline" ? [] : settings(ctx, m) };
+}
+
+const SETTINGS = ["program", "temperature", "spin"];
+function settings(ctx, m) {
+  const out = [];
+  for (const role of SETTINGS) {
+    const id = m.controls[role];
+    if (!id || !ctx.state(id).available) continue;
+    const st = ctx.hass.states[id];
+    out.push(typeof ctx.hass.formatEntityState === "function" ? ctx.hass.formatEntityState(st) : st.state);
+  }
+  // A machine that runs is shut: only an open door is worth a word then.
+  if (m.door === "open" || (m.door === "closed" && m.state !== "running")) out.push(ctx.t(`ng.appliances.door.${m.door}`));
+  return out.filter(Boolean);
+}
+// What the words above read beside the machine's own sensor.
+export const settingIds = (m) => SETTINGS.map((role) => m.controls[role]).filter(Boolean);
+
+// ---- Spaces: where the machines stand, by their Area in Home Assistant
+
+export function spaces(ctx) {
+  const by = new Map(), only = ctx.config?.screen?.appliance_areas ?? [];
+  for (const m of machines(ctx)) {
+    const id = m.area ?? UNASSIGNED;
+    if (only.length && !only.includes(id)) continue;
+    if (!by.has(id)) by.set(id, []);
+    by.get(id).push(m);
+  }
+  const all = [...by].map(([id, list]) => ({ id, machines: list, laundry: list.every((m) => KINDS[m.kind].laundry) }));
+  const laundries = all.filter((s) => s.laundry && s.id !== UNASSIGNED).length;
+  return all.sort((a, b) => (a.id === UNASSIGNED) - (b.id === UNASSIGNED)).map(({ id, laundry, machines: list }) => ({
+    id, machines: list, icon: KINDS[(laundry ? list[0] : list.find((m) => !KINDS[m.kind].laundry)).kind].icon,
+    title: id === UNASSIGNED ? ctx.t("ng.appliances.unassigned") : laundry && laundries === 1 ? ctx.t("ng.appliances.laundry") : list.find((m) => m.area_name)?.area_name ?? id,
+  }));
+}
+
+// "The washer rinses, the dryer stands still"; for machines without an Area, where one is given.
+export function sentence(ctx, space, now) {
+  if (space.id === UNASSIGNED) return ctx.t("ng.appliances.unassigned_hint");
+  return space.machines.map((m, i) => {
+    const kind = ctx.t(`ng.appliances.kind.${m.kind}`), name = i && m.name === kind ? ctx.t(`ng.appliances.mid.${m.kind}`) : m.name;
+    const does = m.state === "running" && m.phase ? said(ctx, `ng.appliances.says.${word(m)}`) : "";
+    return (does || ctx.t(`ng.appliances.says.${m.state}`)).replace("{name}", () => name);
+  }).join(", ");
+}

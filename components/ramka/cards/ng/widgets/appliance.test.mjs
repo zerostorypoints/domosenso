@@ -333,6 +333,62 @@ test("a picture that failed is tried again with the next state or when the page 
   m.destroy();
 });
 
+test("a part of the machine that failed is tried again with the next state or when the page is seen again", async () => {
+  const { mountMachine } = await fresh();
+  const h = host(), m = mountMachine(h, options());
+  const names = ["drum", "garment-shirt", "laundry"], order = () => [...layer(h, "hole").children].map((e) => e.dataset.layer);
+  const before = order();
+  const lose = () => { for (const n of names) layer(h, n).dispatchEvent(new window.Event("error")); };
+  lose();
+  m.update(options());
+  assert.deepEqual(names.map((n) => layer(h, n)), [null, null, null], "the same state tries nothing");
+  m.update(options({ machine: machine({ phase: "rinse" }) }));
+  assert.deepEqual(order(), before, "each in its place");
+  lose();
+  assert.equal(layer(h, "drum"), null);
+  visibility(true); visibility(false);
+  assert.deepEqual(order(), before);
+  m.destroy();
+  const d = host(), n = mountMachine(d, options({ machine: machine({ kind: "dishwasher", phase: null }) }));
+  layer(d, "dishwasher-arm-top").dispatchEvent(new window.Event("error"));
+  assert.equal(layer(d, "dishwasher-arm-top"), null);
+  n.update(options({ machine: machine({ kind: "dishwasher", state: "done", phase: null }) }));
+  assert.ok(layer(d, "dishwasher-arm-top"));
+  n.destroy();
+});
+
+test("an open picture that failed is tried again too, once per try", async () => {
+  const { mountMachine } = await fresh();
+  const h = host(), m = mountMachine(h, options({ machine: machine({ state: "done", door: "open" }) })), el = h.firstElementChild;
+  layer(h, "open").dispatchEvent(new window.Event("error"));
+  assert.equal(layer(h, "open"), null);
+  m.update(options({ machine: machine({ state: "done", door: "open" }) }));
+  assert.equal(layer(h, "open"), null, "the same state tries nothing");
+  m.update(options({ machine: machine({ state: "ready", door: "open" }) }));
+  assert.ok(layer(h, "open") && "open" in el.dataset);
+  layer(h, "open").dispatchEvent(new window.Event("error"));
+  assert.equal(el.dataset.scene, "ready");
+  visibility(true); visibility(false);
+  assert.ok(layer(h, "open") && "open" in el.dataset);
+  m.destroy();
+});
+
+test("the pause mark leaves from where its pulse is", async () => {
+  const { mountMachine } = await fresh();
+  const h = host(), m = mountMachine(h, options({ machine: machine({ state: "paused" }) }));
+  run(600);
+  globalThis.getComputedStyle = (node) => ({ opacity: node.dataset.layer === "pause" ? "0.4" : "1" });
+  m.update(options());
+  delete globalThis.getComputedStyle;
+  const mark = () => Number(layer(h, "pause").style.opacity);
+  assert.equal(mark(), .4);
+  step(20); step(20);
+  assert.ok(mark() < .4 && mark() > .3, `${mark()}`);
+  run(600);
+  assert.equal(mark(), 0);
+  m.destroy();
+});
+
 test("a late error of a replaced picture leaves the new machine alone", async () => {
   const { mountMachine } = await fresh();
   const h = host(), m = mountMachine(h, options()), old = layer(h, "body");

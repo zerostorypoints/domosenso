@@ -964,7 +964,8 @@
       "settings": "Einstellungen",
       "air_attention": "Luft, braucht Aufmerksamkeit",
       "plan": "Grundriss",
-      "energy_details": "Energie im Detail"
+      "energy_details": "Energie im Detail",
+      "appliances": "Geräte"
     },
     "plants": {
       "sub_fine": "Allen Pflanzen geht es gut",
@@ -1493,6 +1494,80 @@
         "tomorrow": "morgen, {time}"
       },
       "now": "Jetzt"
+    },
+    "appliances": {
+      "laundry": "Wäsche",
+      "unassigned": "Nicht zugeordnet",
+      "unassigned_hint": "Den Bereich legst du in Home Assistant fest.",
+      "none": "Noch kein Gerät eingerichtet",
+      "soon": "Gleich fertig",
+      "unload": "Jetzt ausräumen",
+      "since": "seit {time}",
+      "end": "Ende {time}",
+      "start": "Start {time}",
+      "began": "gestartet {time}",
+      "min": "{n} min",
+      "hour": "{n} h",
+      "door": {
+        "open": "Tür offen",
+        "closed": "Tür zu"
+      },
+      "no_contact": "keine Verbindung",
+      "view": "Ansicht {page} von {pages}",
+      "kind": {
+        "washer": "Waschmaschine",
+        "dryer": "Tumbler",
+        "washer_dryer": "Waschtrockner",
+        "dishwasher": "Geschirrspüler"
+      },
+      "mid": {
+        "washer": "Waschmaschine",
+        "dryer": "Tumbler",
+        "washer_dryer": "Waschtrockner",
+        "dishwasher": "Geschirrspüler"
+      },
+      "state": {
+        "off": "Aus",
+        "ready": "Läuft nicht",
+        "delayed": "Wartet auf Start",
+        "running": "Läuft",
+        "paused": "Pause",
+        "done": "Fertig",
+        "error": "Störung",
+        "offline": "Keine Verbindung"
+      },
+      "phase": {
+        "prewash": "Vorwäsche",
+        "wash": "Waschen",
+        "dishes": "Reinigen",
+        "rinse": "Spülen",
+        "spin": "Schleudern",
+        "drain": "Abpumpen",
+        "steam": "Dampf",
+        "dry": "Trocknen",
+        "cool": "Abkühlen",
+        "anticrease": "Auflockern"
+      },
+      "says": {
+        "off": "{name} ist aus",
+        "ready": "{name} steht still",
+        "delayed": "{name} wartet auf den Start",
+        "running": "{name} läuft",
+        "paused": "{name} macht Pause",
+        "done": "{name} kann ausgeräumt werden",
+        "error": "{name} meldet eine Störung",
+        "offline": "{name} hat keine Verbindung",
+        "prewash": "{name} wäscht vor",
+        "wash": "{name} wäscht",
+        "dishes": "{name} reinigt",
+        "rinse": "{name} spült",
+        "spin": "{name} schleudert",
+        "drain": "{name} pumpt ab",
+        "steam": "{name} dampft",
+        "dry": "{name} trocknet",
+        "cool": "{name} kühlt ab",
+        "anticrease": "{name} kann ausgeräumt werden"
+      }
     }
   },
   "meta": {

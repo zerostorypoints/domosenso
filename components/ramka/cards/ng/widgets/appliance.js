@@ -76,6 +76,7 @@ const CSS = `
 img, canvas, i { position: absolute; display: block; margin: 0; }
 .frame { position: absolute; left: 50%; bottom: 0; height: min(100cqh, 125cqw); aspect-ratio: 880 / 1100; margin-left: calc(min(100cqh, 125cqw) * -.4);
   transform-origin: 50% 96%; transition: transform .5s ease; }
+.frame::before { content: ""; position: absolute; left: 7%; width: 86%; bottom: 1.6%; height: 6%; background: var(--app-floor); }
 .frame[data-waiting] { opacity: 0 !important; }
 .picture { left: 0; top: 0; width: 100%; height: 100%; }
 .open { left: -50%; width: 150%; opacity: 0; }
@@ -124,6 +125,8 @@ export function mountMachine(host, options) {
   // Two lights, so that one colour can give way to another: the one that is lit, both as shown and where the blend began.
   let lit = 0;
   const glow = [0, 0], glowFrom = [0, 0];
+  // The parts whose picture failed: each with the mark that keeps its place.
+  let lost = [];
   let painted = -Infinity, text = null, minute = 0, width = 0, sized = false, nap = 0;
 
   // ---- Building: once per kind of machine
@@ -141,8 +144,10 @@ export function mountMachine(host, options) {
       // An error of a picture that has been replaced says nothing about the new ones.
       if (img.getRootNode() !== root) return;
       if (label === "body") { fail(); return; }
-      img.remove();
-      if (label === "open") { noOpen = true; change(false); }
+      const place = document.createComment("");
+      img.replaceWith(place);
+      lost.push({ img, place, src: pictureUrl(name) });
+      if (label === "open") { noOpen = true; change(false, false, true); }
     });
     img.src = pictureUrl(name);
     return img;
@@ -150,7 +155,7 @@ export function mountMachine(host, options) {
 
   function build() {
     kind = kindOf(opts.machine);
-    failed = noOpen = false;
+    failed = noOpen = false; lost = [];
     delete el.dataset.failed;
     const geo = GEOMETRY[`${kind}-closed`], aspect = geo.w / geo.h, dish = kind === "dishwasher";
     const style = document.createElement("style");
@@ -222,6 +227,13 @@ export function mountMachine(host, options) {
     rest();
   }
 
+  // The parts that failed are tried once more, as the machine itself is.
+  function retry() {
+    const parts = lost;
+    lost = []; noOpen = false;
+    for (const { img, place, src } of parts) { place.replaceWith(img); img.src = src; }
+  }
+
   // ---- Sizes. Without one (a hidden container, a host taken out of the page) the machine is at rest.
 
   function resize() {
@@ -271,10 +283,13 @@ export function mountMachine(host, options) {
   const resting = () => Boolean(document.hidden || opts.asleep || !sized);
   const wanted = () => (reduced?.matches || opts.motion === "still" ? "still" : slow && opts.motion === "full" ? "calm" : opts.motion);
 
-  function change(first, again = false) {
+  const visible = () => (noOpen && kindOf(opts.machine) === kind ? { ...opts.machine, door: null } : opts.machine);
+
+  // again: a new state is not needed to try lost pictures once more; losing: one was lost just now, so none is tried.
+  function change(first, again = false, losing = false) {
     if (gone) return;
-    const seen = noOpen && kindOf(opts.machine) === kind ? { ...opts.machine, door: null } : opts.machine;
-    const next = sceneOf(seen), motionNow = wanted(), full = loaded(seen) ? 1 : 0;
+    if (lost.length && !losing && (again || sceneOf(visible()) !== scene)) retry();
+    const seen = visible(), next = sceneOf(seen), motionNow = wanted(), full = loaded(seen) ? 1 : 0;
     if (failed && !again && next === scene && kindOf(seen) === kind) return;
     if (failed || kindOf(seen) !== kind) { build(); first = true; }
     el.dataset.size = opts.size;
@@ -289,6 +304,9 @@ export function mountMachine(host, options) {
         heldTime = turned ? time : 0;
       }
       copy(from, shown);
+      // The mark pulses in CSS: it leaves from where the pulse has it.
+      const pulse = scene === "paused" && L ? globalThis.getComputedStyle?.(L.pause).opacity : "";
+      if (pulse) from.pause = Number(pulse);
       loadFrom = load; loadTo = full; speedFrom = speed;
       // A machine already turning goes on turning, a paused one where it stopped; one at rest starts from rest.
       if (next !== scene || first) time = scene === "paused" && next === held ? heldTime : turned && next !== "anticrease" ? 800 : 0;
@@ -413,6 +431,7 @@ export function mountMachine(host, options) {
 
   const onVisible = () => {
     if (failed && !document.hidden) { change(true, true); return; }
+    if (lost.length && !document.hidden) change(false, true);
     if (resting()) rest(); else wake();
     showDigits();
   };

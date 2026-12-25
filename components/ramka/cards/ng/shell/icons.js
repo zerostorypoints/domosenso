@@ -24,6 +24,9 @@ const PATHS = {
   rain: '<path d="M7 14a4 4 0 0 1 .5-7.97A5 5 0 0 1 17 7a3 3 0 0 1 .5 6.97"/><path d="M8 17l-1 3M12 17l-1 3M16 17l-1 3"/>',
   snow: '<path d="M7 14a4 4 0 0 1 .5-7.97A5 5 0 0 1 17 7a3 3 0 0 1 .5 6.97"/><path d="M8 18v.01M12 17v.01M16 18v.01M10 21v.01M14 21v.01"/>',
   energy: '<path d="M13 2 4 14h7l-1 8 9-12h-7Z"/>',
+  washer: '<rect x="4" y="3" width="16" height="18" rx="2.5"/><circle cx="12" cy="13.5" r="4.5"/><path d="M8.4 14.5c1.2-1 2.4-1 3.6 0s2.4 1 3.6 0M7.5 6h2"/>',
+  kitchen: '<path d="M7 3v5a2.5 2.5 0 0 1-5 0V3M4.5 3v18M17 13V3c-2.6 1-4 3.6-4 7v3h4Zm0 0v8" transform="translate(2 0)"/>',
+  appliances: '<rect x="4" y="3" width="16" height="18" rx="2.5"/><circle cx="12" cy="13.5" r="4.5"/><path d="M7.5 6h2M14.5 6h2"/>',
   energy_details: '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
   bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7Z"/>',
   // The controls' icons (v13 #p-controls).

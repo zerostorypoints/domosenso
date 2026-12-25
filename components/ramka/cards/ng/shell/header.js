@@ -24,9 +24,10 @@ function weatherHtml(ctx) {
 function switchHtml(ctx, page) {
   const items = (typeof page?.switch === "function" ? page.switch(ctx) : null) ?? [];
   if (!items.length) return "";
+  // An item may say itself whether it is on (`on`): the page then knows better than the route.
   const pressed = ctx.route.sub ?? items[0].sub;
   return `<div class="seg" role="group">${items.map((i) =>
-    `<button data-sub="${esc(i.sub)}" aria-pressed="${i.sub === pressed}">${esc(i.label)}</button>`).join("")}</div>`;
+    `<button data-sub="${esc(i.sub)}" aria-pressed="${i.on ?? i.sub === pressed}">${esc(i.label)}</button>`).join("")}</div>`;
 }
 
 // Keep a stable entry and a return path on every dashboard page. Routine pills

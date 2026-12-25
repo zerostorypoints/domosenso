@@ -728,6 +728,7 @@
     ]
   },
   "energy_page": true,
+  "appliances_page": true,
   "calendar": {
     "entities": [
       "calendar.family"

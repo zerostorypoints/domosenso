@@ -16,7 +16,7 @@ import { tokenCss, fontFace, resolveLook } from "./design/tokens.js";
 import { dashboardNow, readDeviceScreen, readStart, writeDeviceScreen, writeStart, SCREEN_ID } from "./core/device-screen.js";
 import { WIDGETS } from "./widgets/index.js";
 import { esc } from "./widgets/base.js";
-import { pageOf, hasPage } from "./shell/pages.js";
+import { pageOf, hasPage, watched } from "./shell/pages.js";
 import { railHtml, RAIL_CSS } from "./shell/rail.js";
 import { headerHtml, timeText, HEADER_CSS } from "./shell/header.js";
 import { attentionEntities, attentionItems, pillAction, markCompact, PILL_CSS } from "./shell/pill.js";
@@ -30,6 +30,7 @@ import "./pages/home.js";
 import "./pages/air.js";
 import "./pages/climate.js";
 import "./pages/energy.js";
+import "./pages/appliances.js";
 import "./pages/controls.js";
 import "./pages/music.js";
 import { selectPlant } from "./pages/plants.js";
@@ -343,6 +344,8 @@ class RamkaApp extends HTMLElement {
     const pageId = missing ? null : ui === "ambient" ? (hasPage("ambient") ? "ambient" : null)
       : hasPage(s.route.page, ctx) ? s.route.page : hasPage("home", ctx) ? "home" : null;
     const shown = this._shown;
+    // Entities a page finds by itself: also one that has just come or gone.
+    const found = prev && prev.states !== hass.states ? [...new Set([...watched(ctx, prev), ...watched(ctx, hass)])] : [];
     const changed = (ids) => !prev || (ids ?? []).some((id) => id && prev.states?.[id] !== hass.states?.[id]);
 
     // Tokens: theme, look, mode, placement and the font.
@@ -378,7 +381,7 @@ class RamkaApp extends HTMLElement {
       // HA can deliver the device registry after the first state snapshot.
       const registryChanged = prev?.entities !== hass.entities;
       const printerPage = pageId === "controls" || pageId === "status";
-      if (this._page && ((printerPage && registryChanged) || changed(this._page.handle.entities))) this._page.handle.update?.(ctx);
+      if (this._page && ((printerPage && registryChanged) || changed(this._page.handle.entities) || (pageOf(pageId)?.watch && changed(found)))) this._page.handle.update?.(ctx);
       for (const w of this._widgets) if (changed(w.entities)) w.update?.(ctx);
       if (this._sheet && ((this._sheet.id === "status.printer" && registryChanged) || changed(this._sheet.handle.entities))) this._updateSheet(ctx);
     }
@@ -388,7 +391,7 @@ class RamkaApp extends HTMLElement {
 
     // Header and rail: on a new mode, route or size, or when what they read changed.
     const own = [...attentionEntities(this._config), this._config.weather, ...Object.values(this._config.helpers)];
-    if (force || modeChanged || routeChanged || changed(own) || changed(this._page?.handle.entities)) {
+    if (force || modeChanged || routeChanged || changed(own) || changed(found) || changed(this._page?.handle.entities)) {
       this._items = missing ? [] : attentionItems(ctx);
       this._drawChrome(ctx, pageId ? pageOf(pageId) : null);
     }
@@ -641,7 +644,7 @@ class RamkaApp extends HTMLElement {
       this._store.setUi(hass, "ambient");
       this._render(hass);
     } else if (el.matches(".rail [data-page]")) {
-      this._go(el.dataset.page);
+      this._go(el.dataset.sub ? { page: el.dataset.page, sub: el.dataset.sub } : el.dataset.page);
     } else if (el.matches("[data-sub]")) {
       this._go({ page: this._shown.page, sub: el.dataset.sub });
     } else if (el.matches("[data-open]")) {
