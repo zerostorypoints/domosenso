@@ -444,15 +444,47 @@ test("what works takes the room, what rests is smaller and dimmed; all at rest a
   assert.deepEqual([root().style.getPropertyValue("--shares"), rest()], ["1.5fr 1.5fr 1fr", ["washer_2"]]);
 });
 
-test("more than three: what works comes first, the others a swipe to the side away", () => {
+// n machines of the bathroom, the first `on` of them running.
+const many = (n, on = 0) => Object.assign({}, ...Array.from({ length: n }, (_, i) => m(`x${i}`, i < on ? "running" : "ready", { ...bath, ...(i < on ? RUN : {}), kind: ["washer", "dryer", "dishwasher"][i % 3], label: `Nr ${i}`, order: i })));
+const quiet = (app) => { const el = $(app, ".aap .aaq"); return el.hidden ? null : el.textContent; };
+const moving = (app) => [...app.shadowRoot.querySelectorAll(".aap *")].filter((el) => el.shadowRoot?.querySelector("canvas")).length;
+
+test("more than three: up to three that are on are large, the others one quiet line; one turn and no view to the side", () => {
   const app = appOf(hassOf({ mode: "takeover", over: { ...washer("ready"), ...dryer(), ...m("washer_2", "off", bath), ...m("dryer_2", "running", { ...bath, ...RUN }) } }));
-  assert.deepEqual(cards(app), ["dryer_2", "washer", "dryer"]);
-  assert.equal($(app, ".pager .pg-v").children.length, 2);
+  assert.deepEqual([cards(app), quiet(app)], [["dryer_2"], "Nie pracują: Pralka · Suszarka · Pralka"]);
+  assert.equal($(app, ".pager .pg-v")?.children.length ?? 0, 0);
+  const node = card(app, "dryer_2");
   app._onSwipe("left");
-  assert.deepEqual([stepOf(app), cards(app)], [LAUNDRY, ["washer_2"]]);
-  assert.deepEqual([...$(app, ".pager .pg-v").children].map((i) => i.className), ["", "cur"]);
+  assert.deepEqual([stepOf(app), cards(app), card(app, "dryer_2") === node], [LAUNDRY, ["dryer_2"], true]);
   put(app, m("washer_2", "ready", { area: "attic" }));
-  assert.deepEqual(cards(app), ["washer", "dryer", "dryer_2"], "the view that went leads back to the first, three stand in the home's order");
+  assert.deepEqual([cards(app), quiet(app), card(app, "dryer_2") === node], [["washer", "dryer", "dryer_2"], null, true], "three stand in the home's order");
+});
+
+test("more than three on: tiles that stand still; the line ends with a number where it is full", () => {
+  const app = appOf(hassOf({ mode: "takeover", over: many(8, 3) })), root = $(app, ".aap");
+  assert.deepEqual([cards(app), root.dataset.count, moving(app), quiet(app)], [["x0", "x1", "x2"], "3", 3, "Nie pracują: Nr 3 · Nr 4 · Nr 5 · Nr 6 · Nr 7"]);
+  put(app, many(16, 5));
+  assert.deepEqual([cards(app), moving(app)], [["x0", "x1", "x2", "x3", "x4"], 0]);
+  assert.match(quiet(app), /^Nie pracują: Nr 5 · .* · \d+ wyłączon(e|ych)$/);
+  assert.deepEqual([says(app, "x0", ".nm"), says(app, "x0", ".big"), says(app, "x0", ".ln")], ["Nr 0", "24 min", "Płukanie · koniec 21:37"]);
+  assert.equal($(app, ".aap button"), null, "nothing to press");
+});
+
+test("all at rest: equal tiles up to six, names above", () => {
+  const app = appOf(hassOf({ rotation: "appliances", over: many(6) }));
+  assert.deepEqual([cards(app).length, quiet(app), app.shadowRoot.querySelectorAll(".aap .apn").length], [6, null, 0]);
+  put(app, many(9));
+  assert.deepEqual([cards(app), quiet(app), [...app.shadowRoot.querySelectorAll(".aap .apn .nm")].map((e) => e.textContent).at(-1)], [[], null, "Nr 8"]);
+});
+
+test("a tap on a tile, a name or the line opens the space's page", () => {
+  for (const [n, on, at] of [[8, 5, ".apt"], [8, 1, ".aaq"], [9, 0, ".apn"]]) {
+    const app = appOf(hassOf({ rotation: "appliances", over: many(n, on) }));
+    $(app, `.aap ${at}`).click();
+    assert.equal($(app, ".aap"), null, at);
+    assert.equal(app.hass.calls.some(([, , v]) => String(v).startsWith("appliances")), true, at);
+    app.remove();
+  }
 });
 
 test("an open door changes the picture alone: the card, its words and its neighbour stay", () => {

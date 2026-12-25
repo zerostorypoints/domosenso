@@ -1,7 +1,8 @@
 // The appliances in Ambient (`ambient-appliances`, SPEC-101): one screen per space (an Area; the page's `sub`), built
 // to be read from across a kitchen: the machine large, its name, and the largest thing of all the time left or
 // that it can be emptied. What works takes the room; what rests beside it is smaller and dimmed; if all rest they are equal.
-// More than three machines: those that work first, the others a swipe to the side away.
+// More than three machines are one screen too (widgets/appliance-layout.js): those that are on large, or as tiles where they
+// are more than three; the ones at rest are one quiet line. If all rest they are equal tiles, or names.
 //
 // A tap opens the space's page. No command leaves from here: there is no control on the screen.
 //
@@ -11,10 +12,12 @@
 import { registerPage } from "../shell/pages.js";
 import { active, activeUntil, lines, spaces } from "../widgets/appliance-data.js";
 import { mountMachine } from "../widgets/appliance.js";
-import { APPLIANCES, WEIGHT, isAsleep, text, widthOf } from "./appliances.js";
+import { columnsFor, isOn, layoutOf } from "../widgets/appliance-layout.js";
+import { NAME_CSS, TILE_CSS, WEIGHT, arrange, nameOf, restingCount, text, tile, widthOf } from "../widgets/appliance-tile.js";
+import { FAR_LARGE } from "../design/tokens.js";
+import { APPLIANCES, isAsleep } from "./appliances.js";
 
 export const APPLIANCES_STEP = "appliances";
-const PER_VIEW = 3;
 const TICK_MS = 15000;
 
 const CSS = `
@@ -54,11 +57,17 @@ const CSS = `
 .aap[data-orient="portrait"][data-count="3"] .big { font-size: min(var(--most), calc(42cqw / var(--whole))); white-space: nowrap; }
 .aap[data-count="1"] .aac { --most: var(--v-scr-hero); }
 .aap[data-count="1"] .big { font-weight: 200; }
-`;
+
+/* More than three. The line at rest stands under them all, across the columns. */
+.aap .aaq { grid-column: 1 / -1; padding: 0 4px; font-size: var(--t-scr-line); line-height: 1.4; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aap[data-grid] { grid-template: repeat(var(--rows), minmax(0, 1fr)) / repeat(var(--cols), minmax(0, 1fr)); }
+.aap .apt { --nm-min: var(--t-scr-line); --ln-min: var(--t-scr-cap); --nm-most: var(--t-scr-time); --ln-most: var(--t-scr-cond); --big-most: var(--v-apl); --tall: 24cqh; --rest-most: var(--t-scr-event); }
+.aap .apn { height: 100%; padding: 0 26px; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card); flex-direction: column; justify-content: center; align-items: flex-start; gap: 4px; font-size: var(--t-scr-line); }
+.aap .apn .nm { max-width: 100%; font-size: var(--t-scr-name); font-weight: 500; }
+${TILE_CSS}${NAME_CSS}`;
 
 const available = (ctx) => APPLIANCES.available(ctx);
 const spaceOf = (ctx, sub) => spaces(ctx).find((s) => s.id === sub) ?? null;
-const viewsOf = (space) => Math.max(1, Math.ceil((space?.machines.length ?? 0) / PER_VIEW));
 const stepId = (space) => `${APPLIANCES_STEP}:${space.id}`;
 
 // The steps `appliances` of the rotation list stands for.
@@ -91,7 +100,6 @@ export const applianceHelperIds = (config) => [config?.helpers?.appliances_mode,
 export const AMBIENT_APPLIANCES = {
   available,
   title: (ctx, sub) => spaceOf(ctx, sub)?.title ?? ctx.t("ng.rail.appliances"),
-  views: (ctx, sub) => viewsOf(spaceOf(ctx, sub)),
 
   mount(host, ctx, { sub }) {
     const style = document.createElement("style"), root = document.createElement("div");
@@ -100,8 +108,11 @@ export const AMBIENT_APPLIANCES = {
     root.dataset.go = "appliances";
     root.dataset.sub = sub;
     host.append(style, root);
-    const cards = new Map();         // machine id -> {el, parts, picture}
-    let at = 0, entities = [];
+    const cards = new Map();         // machine id -> {form, el, update(m)?, destroy()}; a tile or name also write()
+    const line = document.createElement("div"), number = document.createElement("div");
+    line.className = "aaq";
+    number.className = "apn"; number.innerHTML = '<span class="nm"></span>';
+    let entities = [];
 
     const options = (m) => ({ machine: m, motion: ctx.settings?.appliances_motion ?? "full", size: "far", asleep: isAsleep(ctx) });
 
@@ -110,8 +121,22 @@ export const AMBIENT_APPLIANCES = {
       el.className = "aac"; el.dataset.appliance = m.id;
       el.innerHTML = '<div class="nm"></div><div class="ph"></div><div class="pic"></div><div class="big"></div><div class="sm"></div>';
       const parts = Object.fromEntries(["nm", "ph", "big", "sm"].map((k) => [k, el.querySelector(`.${k}`)]));
-      return { el, parts, picture: mountMachine(el.querySelector(".pic"), options(m)) };
+      const picture = mountMachine(el.querySelector(".pic"), options(m));
+      return { el, parts, update: (one) => picture.update(options(one)), destroy() { picture.destroy(); el.remove(); } };
     }
+    const small = (make, m) => { const it = make("div", m); it.el.dataset.appliance = m.id; return it; };
+    const MAKE = { large: build, tile: (m) => small(tile, m), name: (m) => nameOf("div", m) };
+
+    // As many names as the line holds, the number that may follow them included.
+    function fit(rest) {
+      const em = parseFloat(FAR_LARGE["--t-scr-line"]), most = ((ctx.size?.w ?? 1280) - 60) / em / 1.06;
+      const all = widthOf(`${ctx.t("ng.appliances.rest_label")}: `), names = rest.map((m) => widthOf(`${m.name} · `));
+      if (all + names.reduce((a, b) => a + b, 0) <= most) return rest.length;
+      let n = 0, w = all + widthOf(restingCount(ctx, rest.length));
+      while (w + names[n] <= most) w += names[n++];
+      return n;
+    }
+    const lineOf = ({ names, more }) => `${ctx.t("ng.appliances.rest_label")}: ${[...names.map((m) => m.name), ...(more.length ? [restingCount(ctx, more.length)] : [])].join(" · ")}`;
 
     function write({ el, parts }, m, now) {
       const s = lines(ctx, m, now);
@@ -127,26 +152,40 @@ export const AMBIENT_APPLIANCES = {
     }
 
     function draw() {
-      const now = new Date(), space = spaceOf(ctx, sub), views = viewsOf(space);
-      const works = (m) => active(m, now);
-      let all = space?.machines ?? [];
-      if (views > 1) all = [...all.filter(works), ...all.filter((m) => !works(m))];
-      if (at >= views) at = 0;
-      const machines = all.slice(at * PER_VIEW, (at + 1) * PER_VIEW), n = machines.length, on = machines.filter(works).length;
-      const mixed = on > 0 && on < n, upright = ctx.size?.orientation === "portrait";
+      const now = new Date(), all = spaceOf(ctx, sub)?.machines ?? [], works = (m) => active(m, now);
+      const upright = ctx.size?.orientation === "portrait";
+      // Names are a line under what is on; where nothing is they are all there is, and fit as on the page.
+      const plan = layoutOf(all, { far: true, fit: all.some(isOn) ? fit : null });
+      const { large, tiles } = plan, alone = !large.length && !tiles.length && plan.names.length > 0, n = large.length;
+      const on = large.filter(works).length, mixed = all.length === n && on > 0 && on < n;
       root.dataset.count = n;
       root.dataset.orient = upright ? "portrait" : "landscape";
+      root.toggleAttribute("data-grid", !n && all.length > 0);
       // One that works beside two at rest has half the room.
-      root.style.setProperty("--shares", machines.map((m) => `${mixed && works(m) ? (on > 1 ? 1.5 : 2) : 1}fr`).join(" ") || "1fr");
-      for (const [id, card] of cards) if (!machines.some((m) => m.id === id)) { card.picture.destroy(); card.el.remove(); cards.delete(id); }
-      machines.forEach((m, i) => {
+      root.style.setProperty("--shares", large.map((m) => `${mixed && works(m) ? (on > 1 ? 1.5 : 2) : 1}fr`).join(" ") || "1fr");
+      const cells = alone ? plan.names.length + (plan.more.length ? 1 : 0) : tiles.length, { w = 1280, h = 800 } = ctx.size ?? {};
+      const cols = columnsFor(cells, w - 48, (h - 150) * (alone ? 2 : 1), alone ? 200 : 0);
+      root.style.setProperty("--cols", cols);
+      root.style.setProperty("--rows", Math.ceil(cells / cols) || 1);
+      const forms = [...large.map((m) => ["large", m]), ...tiles.map((m) => ["tile", m]), ...(alone ? plan.names.map((m) => ["name", m]) : [])];
+      const els = forms.map(([form, m]) => {
         let card = cards.get(m.id);
-        if (card) card.picture.update(options(m)); else cards.set(m.id, card = build(m));
-        if (root.children[i] !== card.el) root.insertBefore(card.el, root.children[i] ?? null);
-        card.el.toggleAttribute("data-dim", mixed && !works(m));
-        card.el.dataset.words = (upright ? n > 1 : n === 1 || (n === 2 && mixed && works(m))) ? "beside" : "under";
-        write(card, m, now);
+        if (card?.form !== form) { card?.destroy(); cards.set(m.id, card = { ...MAKE[form](m), form }); } else card.update?.(m);
+        if (form !== "large") card.write(ctx, m, now, { far: true, bare: plan.dense, alone });
+        else {
+          card.el.toggleAttribute("data-dim", mixed && !works(m));
+          card.el.dataset.words = (upright ? n > 1 : n === 1 || (n === 2 && mixed && works(m))) ? "beside" : "under";
+          write(card, m, now);
+        }
+        return card.el;
       });
+      for (const [id, card] of cards) if (!forms.some(([, m]) => m.id === id)) { card.destroy(); cards.delete(id); }
+      number.hidden = !alone || !plan.more.length;
+      text(number.firstChild, number.hidden ? "" : restingCount(ctx, plan.more.length));
+      line.hidden = alone || !plan.names.length && !plan.more.length;
+      text(line, line.hidden ? "" : lineOf(plan));
+      arrange(root, [...els, ...(number.hidden ? [] : [number]), line]);
+      if (number.hidden) number.remove();
       entities = all.map((m) => m.entity);
     }
 
@@ -155,16 +194,9 @@ export const AMBIENT_APPLIANCES = {
     draw();
     return {
       update(c) { ctx = c; draw(); },
-      view: () => at,
-      step(dir) {
-        const n = viewsOf(spaceOf(ctx, sub));
-        at = (at + dir + n) % n;
-        draw();
-        root.dispatchEvent(new Event("ramka-pager", { bubbles: true, composed: true }));
-      },
       destroy() {
         clearInterval(timer);
-        for (const card of cards.values()) card.picture.destroy();
+        for (const card of cards.values()) card.destroy();
         cards.clear();
         host.replaceChildren();
       },

@@ -75,24 +75,151 @@ test("three stand side by side with the text under the picture; portrait has the
   assert.deepEqual([v.count(), root.dataset.words], ["2", "beside"]);
 });
 
-test("four machines are two views of three; a swipe goes on to the next space and round", (t) => {
-  const went = [], all = [washer(), dryer(), m("washer_2", "off", bath), m("dryer_2", "off", bath), dishes()];
-  const ctx = (sub) => ctxOf(all, { sub, went }), v = show(ctx(null), t);
-  assert.deepEqual([v.cards(), APPLIANCES.views(ctx(null))], [["washer", "dryer", "washer_2"], 3]);
-  assert.equal(v.host.querySelector(".dots").getAttribute("aria-label"), "Widok 1 z 2");
-  APPLIANCES.step(1);
-  assert.deepEqual([v.cards(), v.count(), went.length], [["dryer_2"], "1", 0]);
+// ---- More than three: one screen per room (widgets/appliance-layout.js)
+
+// n machines of a room, the first `on` of them running; kinds repeat, names count.
+const many = (n, on = 0, over = {}) => Array.from({ length: n }, (_, i) => many.one(i, i < on ? "running" : "ready", over));
+many.one = (i, state, over = {}) => m(`x${i}`, state, { ...bath, kind: ["washer", "dryer", "dishwasher"][i % 3], label: `Nr ${i}`, order: i, ...(state === "running" && { since: iso(14, 2), ends: iso(14, 56) }), ...over });
+const names = (v, where) => [...v.host.querySelectorAll(`${where} [data-machine]`)].map((el) => el.dataset.machine);
+const groups = (v) => [".row", ".tiles", ".names"].map((w) => names(v, w));
+const moving = (v) => [...v.host.querySelectorAll("*")].filter((el) => el.shadowRoot?.querySelector("canvas")).length;
+const pressed = (el, type) => el.dispatchEvent(new window.PointerEvent(type, { bubbles: true, composed: true, pointerId: 1, isPrimary: true }));
+
+test("a space is one view: a swipe leads to the next space and round", (t) => {
+  const went = [], all = [...many(5, 1), dishes()], ctx = (sub) => ctxOf(all, { sub, went }), v = show(ctx(null), t);
+  assert.deepEqual([APPLIANCES.views(ctx(null)), v.cards().length], [2, 5]);
   APPLIANCES.step(1);
   assert.deepEqual(went.pop(), { page: "appliances", sub: "kitchen" });
   v.page.update(ctx("kitchen"));
-  assert.deepEqual([v.cards(), v.host.querySelector(".dots").hidden], [["dishwasher"], true]);
-  APPLIANCES.step(-1);
+  assert.deepEqual(v.cards(), ["dishwasher"]);
+  APPLIANCES.step(1);
   assert.deepEqual(went.pop(), { page: "appliances", sub: "bathroom" });
-  v.page.update(ctx("bathroom"));
-  assert.deepEqual(v.cards(), ["dryer_2"], "back to the last view, not the first");
-  // Opened from the rail, a space begins with its first machines.
-  v.page.update(ctx("kitchen")); v.page.update(ctx("bathroom"));
-  assert.deepEqual(v.cards(), ["washer", "dryer", "washer_2"]);
+  v.page.update(ctxOf(many(5), { went }));
+  APPLIANCES.step(-1);
+  assert.deepEqual([went, APPLIANCES.views(ctxOf(many(20)))], [[], 1], "one space: nowhere to go");
+});
+
+test("four to six: what is on is large, what rests a tile with name and state", (t) => {
+  const v = show(ctxOf(many(6, 2)), t);
+  assert.deepEqual([groups(v), v.count(), moving(v)], [[["x0", "x1"], ["x2", "x3", "x4", "x5"], []], "2", 2]);
+  assert.deepEqual([".nm", ".big"].map((s) => v.text("x2", s)), ["Nr 2", "Nie pracuje"]);
+  assert.equal(v.card("x2").getAttribute("aria-label"), "Nr 2, Nie pracuje");
+  assert.ok(v.card("x2").querySelector(".pic").firstElementChild, "a still picture");
+  v.page.update(ctxOf(many(6, 4)));
+  assert.deepEqual([groups(v), moving(v)], [[[], ["x0", "x1", "x2", "x3", "x4", "x5"], []], 0]);
+  assert.deepEqual([".nm", ".big", ".ln"].map((s) => v.text("x0", s)), ["Nr 0", "24 min", "Pracuje · koniec 14:56"]);
+});
+
+test("a tile says what the large card says: the phase, a lost contact, a fault", (t) => {
+  const v = show(ctxOf([many.one(0, "running", { phase: "wash" }), many.one(1, "running", { contact: false }), many.one(2, "error"), many.one(3, "done", { finished: iso(13, 5) }), many.one(4, "paused")]), t);
+  assert.deepEqual(names(v, ".tiles"), ["x2", "x3", "x4", "x0", "x1"]);
+  assert.deepEqual(["x0", "x1", "x2", "x3"].map((id) => [v.text(id, ".big"), v.text(id, ".ln")]), [["24 min", "Pranie · koniec 14:56"], ["24 min", "Pracuje · koniec 14:56 · brak połączenia"], ["Usterka", ""], ["Można wyjąć", "od 13:05"]]);
+  assert.deepEqual(["x0", "x2", "x3"].map((id) => v.card(id).dataset.weight), ["work", "alert", "wait"]);
+});
+
+test("seven and more: the resting by name; above twelve a number, in the right plural", (t) => {
+  const v = show(ctxOf(many(8, 1)), t), number = () => { const el = v.host.querySelector("[data-more]"); return el.hidden ? null : el.textContent.trim(); };
+  assert.deepEqual([groups(v), number()], [[[], ["x0"], ["x1", "x2", "x3", "x4", "x5", "x6", "x7"]], null]);
+  assert.deepEqual([v.card("x1").localName, v.card("x1").textContent.trim(), v.card("x1").getAttribute("aria-label")], ["button", "Nr 1", "Nr 1, Nie pracuje"]);
+  assert.equal(v.host.querySelector(".apl").hasAttribute("data-alone"), false);
+  for (const [n, says] of [[13, "2 wyłączone"], [15, "4 wyłączone"], [16, "5 wyłączonych"], [24, "13 wyłączonych"], [33, "22 wyłączone"]]) {
+    v.page.update(ctxOf(many(n, 1)));
+    assert.deepEqual([names(v, ".names").length, number()], [10, says]);
+  }
+  for (const [lang, says] of [["en", "5 off"], ["de", "5 ausgeschaltet"]]) { v.page.update(ctxOf(many(16, 1), { lang })); assert.equal(number(), says); }
+  v.page.update(ctxOf(many(9)));
+  assert.deepEqual([groups(v), v.host.querySelector(".apl").hasAttribute("data-alone")], [[[], [], many(9).map((_, i) => `x${i}`)], true]);
+});
+
+test("names that would need more than three rows give way to the number", (t) => {
+  const long = (n) => many(n, 1).map(([id, st]) => [id, { ...st, attributes: { ...st.attributes, label: `Waschmaschine Einliegerwohnung ${st.attributes.order}` } }]);
+  const v = show(ctxOf(long(12), { size: { w: 500, h: 860 } }), t), more = () => v.host.querySelector("[data-more]");
+  assert.deepEqual([names(v, ".names").length, more().textContent.trim()], [1, "10 wyłączonych"]);
+  v.page.update(ctxOf(many(12, 1)));
+  assert.deepEqual([names(v, ".names").length, more().hidden], [11, true]);
+});
+
+test("a machine that starts moves up; the pictures of the others are not mounted anew", (t) => {
+  const v = show(ctxOf(many(6, 1)), t), pic = (id) => v.card(id).querySelector(".pic").firstElementChild;
+  const before = Object.fromEntries(["x0", "x1", "x2", "x3", "x4"].map((id) => [id, pic(id)]));
+  const start = (on, state = "running") => many(6).map((_, i) => many.one(i, on.includes(i) ? state : "ready"));
+  v.page.update(ctxOf(start([0, 5])));
+  assert.deepEqual(groups(v), [["x0", "x5"], ["x1", "x2", "x3", "x4"], []]);
+  for (const id of Object.keys(before)) assert.equal(pic(id), before[id], id);
+  // As tiles in another order they keep their pictures as well.
+  const tiles = (states) => ctxOf(states.map((s, i) => many.one(i, s)));
+  v.page.update(tiles(["running", "running", "running", "running", "ready", "ready"]));
+  const still = pic("x3");
+  v.page.update(tiles(["running", "running", "running", "error", "ready", "ready"]));
+  assert.deepEqual([names(v, ".tiles")[0], pic("x3")], ["x3", still]);
+  assert.equal(pic("x4"), before.x4);
+});
+
+test("never more than three machines move, whatever the room holds", (t) => {
+  const v = show(ctxOf(many(3, 3)), t);
+  for (const [n, on] of [[3, 0], [4, 3], [6, 3], [6, 6], [8, 3], [12, 12], [20, 14]]) { v.page.update(ctxOf(many(n, on))); assert.ok(moving(v) <= 3, `${n} machines, ${on} on: ${moving(v)}`); }
+  assert.equal(v.host.querySelectorAll(".tiles .pic").length, 14);
+  assert.equal([...v.host.querySelectorAll(".tiles .pic")].some((el) => el.firstElementChild), false, "fourteen on: words only");
+});
+
+test("where three large ones have no room, fewer are; the others tell theirs as tiles", (t) => {
+  const v = show(ctxOf(many(6, 3), { size: { w: 500, h: 860 } }), t);
+  assert.deepEqual(groups(v).map((g) => g.length), [0, 6, 0]);
+  v.page.update(ctxOf(many(6, 3), { size: { w: 800, h: 1280 } }));
+  assert.deepEqual(groups(v).map((g) => g.length), [3, 3, 0]);
+});
+
+test("the focus stays on a machine that changes its place, also into the number", (t) => {
+  const v = show(ctxOf(many(6, 1)), t), focused = () => document.activeElement?.dataset.machine;
+  v.card("x5").focus();
+  v.page.update(ctxOf(many(6).map((_, i) => many.one(i, i === 5 ? "running" : "ready"))));
+  assert.deepEqual([names(v, ".row"), focused()], [["x5"], "x5"]);
+  v.page.update(ctxOf(many(6)));
+  assert.equal(focused(), "x5");
+  v.page.update(ctxOf(many(20).map((_, i) => many.one(i, i === 5 ? "error" : "ready"))));
+  v.card("x5").focus();
+  v.page.update(ctxOf([...many(20, 0).filter(([id]) => !id.endsWith("x5")), many.one(5, "ready", { order: 99 })]));
+  assert.ok(document.activeElement.hasAttribute("data-more"));
+});
+
+test("nothing changes its place under a finger; after the lift it does, and the words never wait", (t) => {
+  const v = show(ctxOf(many(6, 1)), t), next = ctxOf(many(6).map((_, i) => many.one(i, i === 5 ? "running" : "ready"))), before = groups(v);
+  pressed(v.card("x3"), "pointerdown");
+  v.page.update(next);
+  assert.deepEqual([groups(v), v.text("x0", ".big"), v.text("x5", ".big")], [before, "Nie pracuje", "24 min"]);
+  // One that is gone keeps its place too, and nothing throws.
+  v.page.update(ctxOf(many(5)));
+  assert.deepEqual(groups(v), before);
+  v.page.update(next);
+  pressed(v.card("x3"), "pointerup");
+  assert.deepEqual(groups(v), before, "the click comes first");
+  t.mock.timers.tick(400);
+  assert.deepEqual(groups(v), [["x5"], ["x0", "x1", "x2", "x3", "x4"], []]);
+  pressed(v.card("x3"), "pointerdown"); pressed(v.card("x3"), "pointercancel"); t.mock.timers.tick(400);
+  v.page.update(ctxOf(many(6, 1)));
+  assert.deepEqual(groups(v), before);
+  // Another space is another screen: it does not wait.
+  pressed(v.card("x3"), "pointerdown");
+  v.page.update(ctxOf([...many(6), dishes()], { sub: "kitchen" }));
+  assert.deepEqual(v.cards(), ["dishwasher"]);
+});
+
+test("every machine opens its sheet, the number its list", (t) => {
+  const v = show(ctxOf(many(6, 1)), t), opened = [], open = (ctx) => Object.assign(ctx, { openSheet: (id) => opened.push(id) });
+  v.page.update(open(ctxOf(many(6, 1))));
+  v.card("x0").click(); v.card("x4").click();
+  v.page.update(open(ctxOf(many(20, 1))));
+  v.card("x0").click(); v.card("x4").click(); v.host.querySelector("[data-more]").click();
+  assert.deepEqual(opened, ["appliance.x0", "appliance.x4", "appliance.x0", "appliance.x4", "appliances.more"]);
+});
+
+test("of many machines the sentence says what is on, or that nothing is", () => {
+  const says = (list, lang) => APPLIANCES.sentence(ctxOf(list, { lang }));
+  assert.equal(says(many(6, 2)), "Nr 0 i Nr 1 pracują");
+  assert.equal(says([many.one(0, "ready"), many.one(1, "running"), many.one(2, "ready"), many.one(3, "error")]), "Nr 3 zgłasza usterkę, Nr 1 pracuje");
+  assert.deepEqual(["pl", "en", "de"].map((l) => says(many(8), l)), ["Nic nie pracuje", "Nothing is running", "Nichts läuft"]);
+  assert.deepEqual([4, 5, 12, 22].map((n) => says(many(24, n))), ["4 urządzenia pracują lub czekają", "5 urządzeń pracuje lub czeka", "12 urządzeń pracuje lub czeka", "22 urządzenia pracują lub czekają"]);
+  assert.deepEqual(["en", "de"].map((l) => says(many(12, 5), l)), ["5 appliances are running or waiting", "5 Geräte laufen oder warten"]);
 });
 
 test("a machine that disappears between two updates leaves the others where they are", (t) => {

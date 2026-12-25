@@ -7,7 +7,7 @@
 // While it is held `--hold` on el goes from 0 to 1 (the ring). onHold comes once per press, just after the second: a page
 // that was busy may run its timer while the finger's lift still waits, so the timer never acts itself. It gives way
 // first, and how long the finger was down is told by the lift's own time, not by when the page got to it.
-// onShort when it was let go before, and for a click without a press (a screen reader's double tap).
+// onShort when it was let go before, when the page gave no frames to act in, and for a click without a press (a screen reader's double tap).
 // `aria-disabled` keeps the button from acting; it stays in the tab order, so that the focus is not lost.
 export const HOLD_MS = 1000;
 const MOVE_PX = 10;
@@ -16,7 +16,7 @@ const MOVE_PX = 10;
 // Known limit: a lift that the browser itself delivers hundreds of ms late, while the page runs freely, cannot be told
 // from a finger that is still there.
 const ROUNDS = 3;
-// A page without frames (not on the screen) would leave the hold for whenever it is shown again: it ends instead.
+// A page without frames would leave the hold for whenever they come back: it ends instead, as one let go too soon.
 const FRAMELESS_MS = 1500;
 // A lift the page hears of later than this no longer sends: the machine would start when nobody expects it.
 const STALE_MS = 300;
@@ -44,6 +44,12 @@ export function holdButton(el, { onBegin, onHold, onShort } = {}) {
     ended = performance.now();
     stop();
   }
+  // Ended by the page, not by the finger: whoever can see the button is told.
+  function giveUp() {
+    const seen = able() && document.visibilityState !== "hidden";
+    cancel();
+    if (seen) onShort?.();
+  }
   function ring() {
     if (!press || press.done) return;
     el.style.setProperty("--hold", String(+Math.min(1, (performance.now() - press.from) / HOLD_MS).toFixed(3)));
@@ -53,7 +59,7 @@ export function holdButton(el, { onBegin, onHold, onShort } = {}) {
     if (!press || press.done) return;
     if (!able()) { cancel(); return; }
     if (press.rounds < ROUNDS) {
-      if (!press.rounds++) limit = setTimeout(cancel, FRAMELESS_MS);
+      if (!press.rounds++) limit = setTimeout(giveUp, FRAMELESS_MS);
       timer = setTimeout(() => { turn = globalThis.requestAnimationFrame?.(due); }, 0);
       return;
     }

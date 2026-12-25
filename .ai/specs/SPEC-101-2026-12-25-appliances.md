@@ -259,12 +259,35 @@ by name, and read nothing but `sensor.appliances_*`.
 - Two machines, landscape: side by side, each a card with its name and state, the picture with the texts beside it
   (phase, time left, end, since) and one line of program, temperature, spin or door.
 - One machine: the picture on the left, the texts large on the right. Three: side by side, the texts under the
-  picture. Four or more: three per view, swiped as Ramka's other pages with several views. Portrait: one above the
-  other.
+  picture. Four or more: see "One screen per space". Portrait: one above the other.
 - A thin line of progress from `since` to `ends` shows only when `ends` is known.
 - The largest text is what matters now: time left while it runs with a known end, else the phase or the state.
 - The time left counts down in the browser. Past its end and still running: "any moment now".
 - What a machine does not report leaves no gap and no dash.
+
+### One screen per space
+
+The question a room answers is: what is on now, and in what state. So a space is always one screen; nothing that is on
+hides behind a swipe. A swipe leads to the next space.
+
+| machines in the space | what it shows |
+|---|---|
+| 1 to 3 | large, moving, as above |
+| 4 to 6 | those that are active large and moving (at most three), the others as small still tiles; four or more active: all as tiles |
+| 7 to 12 | the active as tiles with state and time, the resting ones by name in one row |
+| more than 12 | the same, and the resting ones that do not fit become a number ("8 off") that opens their list |
+
+- Active here is as for Ambient, and `done` counts as long as the machine says it. What is active is never cut, never a
+  number and never needs a swipe: tiles get denser and at last lose their picture.
+- Order: error, waits for you (done, paused), running, delayed, resting; inside a group as in the inputs. An offline
+  machine rests, unless its run is still open. Nothing changes its place under a finger.
+- All resting: equal tiles up to six, names above that.
+- Every machine, also one that is only a name, opens its sheet with a tap and has a target of at least 44 px.
+- At most three pictures move. Tiles are still.
+- Ambient follows the same rule with fewer words: up to three active large, more as tiles, the resting ones in one quiet
+  line. A space takes one turn.
+
+Twelve per space is the size it is designed and tested for, not a limit in the inputs.
 
 ### The Ambient screen
 

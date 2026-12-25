@@ -2,6 +2,7 @@
 // and their words. Reads nothing but sensor.appliances_*; the rules are the component's.
 import { formatDate } from "../../lib/i18n.js";
 import { KINDS } from "./appliance-kinds.js";
+import { isOn, layoutOf } from "./appliance-layout.js";
 
 const STATES = new Set(["off", "ready", "delayed", "running", "paused", "done", "error", "offline"]);
 const PREFIX = "sensor.appliances_";
@@ -136,7 +137,14 @@ export function spaces(ctx) {
 // "The washer rinses, the dryer stands still", or "The washer and the dryer stand still"; for machines without an Area, where one is given.
 export function sentence(ctx, space, now) {
   if (space.id === UNASSIGNED) return ctx.t("ng.appliances.unassigned_hint");
-  const all = space.machines.map((m, i) => {
+  // Of more than three only what is on, in the screen's order; of many of those their number.
+  const { large, tiles } = layoutOf(space.machines, { far: true }), on = space.machines.length > 3 ? [...large, ...tiles].filter(isOn) : space.machines;
+  if (!on.length) return ctx.t("ng.appliances.quiet");
+  if (on.length > 3) {
+    const key = `ng.appliances.busy.${new Intl.PluralRules(ctx.lang).select(on.length)}`, said = ctx.t(key, { count: on.length });
+    return said === key ? ctx.t("ng.appliances.busy.other", { count: on.length }) : said;
+  }
+  const all = on.map((m, i) => {
     const kind = ctx.t(`ng.appliances.kind.${m.kind}`), name = i && m.name === kind ? ctx.t(`ng.appliances.mid.${m.kind}`) : m.name;
     const doing = m.state === "running" && m.phase ? said(ctx, `ng.appliances.says.${word(m)}`) : "";
     return { name, key: doing ? word(m) : m.state, does: doing || ctx.t(`ng.appliances.says.${m.state}`) };

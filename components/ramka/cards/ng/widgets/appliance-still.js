@@ -1,0 +1,71 @@
+// One machine as a still picture, for a tile (widgets/appliance-tile.js): the same layers as the moving one
+// (widgets/appliance.js) as they are when nothing turns, without its loop, its canvases and its digits. The picture
+// stays as it is while the state's look does, and a new one takes over only when it can be drawn. The caller writes name and state, which are there without it too.
+import { GEOMETRY } from "../art/appliances/geometry.js";
+import { HEAP, frameAt, isOpen, loaded, newFrame, sceneOf, toneOf } from "../design/appliance-motion.js";
+import { applianceCss } from "../design/tokens.js";
+import { KINDS } from "./appliance-kinds.js";
+import { pictureUrl } from "./appliance.js";
+
+const CSS = `
+:host { ${applianceCss()} display: block; position: relative; width: 100%; height: 100%; container-type: size; pointer-events: none; }
+img, i { position: absolute; display: block; margin: 0; }
+/* The clear margin of the picture hangs over the sides, as in the moving one. */
+.frame { position: absolute; left: 50%; bottom: 0; height: min(100cqh, 150cqw); aspect-ratio: 880 / 1100; transform: translateX(-50%); }
+.frame::before { content: ""; position: absolute; left: 7%; width: 86%; bottom: 1.6%; height: 6%; background: var(--app-floor); }
+/* Nothing is seen before the machine's own picture: else its drum would hang in the air. */
+.frame:not([data-there]) { visibility: hidden; }
+/* The door needs room to its left: the machine steps back for it. */
+.frame[data-open] { transform: translateX(-33%) scale(.62); transform-origin: 50% 96%; }
+.body, .in { left: 0; top: 0; width: 100%; height: 100%; }
+.open { left: -50%; top: 0; width: 150%; height: 100%; }
+.hole { position: absolute; overflow: hidden; background: var(--app-hole); }
+.round { border-radius: 50%; }
+.in[data-square] { height: auto; aspect-ratio: 1; top: 50%; transform: translateY(-50%); }
+.shade { left: 0; top: 0; width: 100%; height: 100%; background: var(--app-shade); }
+.frame[data-scene="offline"] { filter: grayscale(1) contrast(.75); opacity: .82; }
+`;
+const TONES = ["water", "heat", "alert", "light"].map((t) => `.light[data-tone="${t}"] { background: var(--app-glow-${t}); box-shadow: var(--app-halo-${t}); }`).join("\n");
+
+const pct = (v) => `${+(v * 100).toFixed(2)}%`;
+const box = (x, y, w, h) => `left:${pct(x)};top:${pct(y)};width:${pct(w)};height:${pct(h)}`;
+const img = (name, classes, more = "") => `<img src="${pictureUrl(name)}" class="${classes}" alt="" draggable="false" decoding="sync" ${more}>`;
+
+function html(machine, scene) {
+  const { picture, inside, load } = KINDS[machine.kind], geo = GEOMETRY[`${picture}-closed`], round = !!geo.glass, aspect = geo.w / geo.h;
+  const at = round ? [geo.glass.cx - geo.glass.r, geo.glass.cy - geo.glass.r * aspect, geo.glass.r * 2, geo.glass.r * 2 * aspect] : geo.window;
+  const f = frameAt(scene, 0, "still", newFrame()), size = HEAP.size / 2, l = f.laundry;
+  const heap = load && loaded(machine) ? img(load, "", `style="${box(.5 - size / 2 + l.x / 2, .5 - size / 2 + l.y / 2, size, size)}"`) : "";
+  const open = isOpen(machine) && GEOMETRY[`${picture}-open`];
+  return `<div class="frame"><div class="hole${round ? " round" : ""}" style="${box(...at)}">${inside.map((n) => img(n, "in", round ? "" : "data-square")).join("")}${heap}<i class="shade" style="opacity:${+f.dim.toFixed(2)}"></i></div>`
+    + `${open ? img(`${picture}-open`, "open") : img(`${picture}-closed`, "body")}<i class="light${round ? " round" : ""}" data-tone="${toneOf(scene)}" style="${box(...at)};opacity:${+f.glow.toFixed(2)}"></i></div>`;
+}
+
+export function stillPicture(host, machine) {
+  const el = document.createElement("div"), root = el.attachShadow({ mode: "open" });
+  el.setAttribute("aria-hidden", "true");
+  root.innerHTML = `<style>${CSS}\n${TONES}</style>`;
+  host.append(el);
+  let shown = null;
+  // A machine without its own picture would leave its drum hanging in the air; another part may be missing.
+  root.addEventListener("error", (e) => { if (e.target.matches?.(".body, .open")) e.target.closest(".frame").remove(); else e.target.remove?.(); }, true);
+  function update(m) {
+    const scene = sceneOf(m), look = [m.kind, scene, loaded(m), isOpen(m)].join();
+    if (look === shown) return;
+    shown = look;
+    const t = document.createElement("template");
+    t.innerHTML = html(m, scene);
+    const frame = t.content.firstChild;
+    frame.dataset.scene = scene;
+    frame.toggleAttribute("data-open", isOpen(m));
+    root.append(frame);
+    // By `load`, not decode(): a hidden page (the screen is off) holds decode() back, and the tile would be empty when it
+    // comes on. decoding="sync" draws all parts in the same frame.
+    const waits = new Set([...frame.querySelectorAll("img")].filter((i) => !(i.complete && i.naturalWidth)));
+    const there = () => { if (waits.size || look !== shown || !frame.isConnected) return; for (const old of root.querySelectorAll(".frame")) if (old !== frame) old.remove(); frame.dataset.there = ""; };
+    for (const i of [...waits]) for (const type of ["load", "error"]) i.addEventListener(type, () => { waits.delete(i); there(); }, { once: true });
+    there();
+  }
+  update(machine);
+  return { update, destroy: () => el.remove() };
+}

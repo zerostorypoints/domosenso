@@ -185,11 +185,11 @@ test("a page that gives no frames ends the hold instead of leaving it for later"
   const { el, seen, ring, hold } = button();
   at("pointerdown", {}, el);
   mock.timers.tick(1000); mock.timers.tick(100); mock.timers.tick(1500);
-  assert.deepEqual([seen, hold.active, ring()], [[], false, ""]);
+  assert.deepEqual([seen, hold.active, ring()], [["short"], false, ""], "the page is there to be read: it says why nothing happened");
   tick(3000); at("pointerup", {}, el);
-  assert.deepEqual(seen, [], "frames that come back find nothing");
+  assert.deepEqual(seen, ["short"], "frames that come back find nothing");
   tick(1000); at("pointerdown", {}, el); tick(1100);
-  assert.deepEqual(seen, ["hold"]);
+  assert.deepEqual(seen, ["short", "hold"]);
 });
 
 test("a page hidden while the button waits for the lift sends nothing", () => {

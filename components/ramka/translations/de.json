@@ -1531,7 +1531,20 @@
         "closed": "Tür zu"
       },
       "no_contact": "keine Verbindung",
-      "view": "Ansicht {page} von {pages}",
+      "rest_label": "Nicht in Betrieb",
+      "quiet": "Nichts läuft",
+      "resting": {
+        "one": "{count} ausgeschaltet",
+        "few": "{count} ausgeschaltet",
+        "many": "{count} ausgeschaltet",
+        "other": "{count} ausgeschaltet"
+      },
+      "busy": {
+        "one": "{count} Gerät läuft oder wartet",
+        "few": "{count} Geräte laufen oder warten",
+        "many": "{count} Geräte laufen oder warten",
+        "other": "{count} Geräte laufen oder warten"
+      },
       "kind": {
         "washer": "Waschmaschine",
         "dryer": "Tumbler",

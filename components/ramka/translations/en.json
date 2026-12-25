@@ -1531,7 +1531,20 @@
         "closed": "door closed"
       },
       "no_contact": "no connection",
-      "view": "View {page} of {pages}",
+      "rest_label": "Not running",
+      "quiet": "Nothing is running",
+      "resting": {
+        "one": "{count} off",
+        "few": "{count} off",
+        "many": "{count} off",
+        "other": "{count} off"
+      },
+      "busy": {
+        "one": "{count} appliance is running or waiting",
+        "few": "{count} appliances are running or waiting",
+        "many": "{count} appliances are running or waiting",
+        "other": "{count} appliances are running or waiting"
+      },
       "kind": {
         "washer": "Washing machine",
         "dryer": "Dryer",

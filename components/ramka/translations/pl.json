@@ -1531,7 +1531,20 @@
         "closed": "drzwi zamknięte"
       },
       "no_contact": "brak połączenia",
-      "view": "Widok {page} z {pages}",
+      "rest_label": "Nie pracują",
+      "quiet": "Nic nie pracuje",
+      "resting": {
+        "one": "{count} wyłączone",
+        "few": "{count} wyłączone",
+        "many": "{count} wyłączonych",
+        "other": "{count} wyłączonych"
+      },
+      "busy": {
+        "one": "{count} urządzenie pracuje lub czeka",
+        "few": "{count} urządzenia pracują lub czekają",
+        "many": "{count} urządzeń pracuje lub czeka",
+        "other": "{count} urządzeń pracuje lub czeka"
+      },
       "kind": {
         "washer": "Pralka",
         "dryer": "Suszarka",

@@ -106,6 +106,23 @@ export function openMachine(ctx, id) {
   ctx.openSheet(sheetId(id));
 }
 
+// A dialog has the keyboard to itself while it is open: Escape closes it, Tab stays in it. Returns what ends that.
+export function keepKeyboard(card, root, label) {
+  if (!card) return () => {};
+  const onKey = (e) => {
+    if (e.key === "Escape") { e.preventDefault(); card.querySelector(".x")?.click(); return; }
+    if (e.key !== "Tab") return;
+    const all = [...card.querySelectorAll("button")], here = root.activeElement;
+    const to = e.shiftKey ? (here === all[0] || here === card ? all.at(-1) : null) : here === all.at(-1) ? all[0] : null;
+    if (to) { e.preventDefault(); to.focus(); }
+  };
+  card.tabIndex = -1;
+  card.setAttribute("aria-label", label);
+  card.addEventListener("keydown", onKey);
+  card.focus({ preventScroll: true });
+  return () => card.removeEventListener("keydown", onKey);
+}
+
 function mount(host, ctx, find) {
   const t = (key, vars) => ctx.t(`ng.appliances.${key}`, vars);
   host.innerHTML = `<style>${CSS}</style><div class="aps"><div class="aps-now"><div class="ph"></div><b class="big"></b><div class="sm"></div><div class="aps-help"></div><div class="aps-acts"></div>`
@@ -246,20 +263,7 @@ function mount(host, ctx, find) {
     else if (b.hasAttribute("data-set")) { if (draft) order({ role: "delay", state: "ready", setting: true, value: draft.value }); else toggle("delay"); }
   });
 
-  // The dialog has the keyboard to itself while it is open.
-  const onKey = (e) => {
-    if (e.key === "Escape") { e.preventDefault(); card.querySelector(".x")?.click(); return; }
-    if (e.key !== "Tab") return;
-    const all = [...card.querySelectorAll("button")], here = root.activeElement;
-    const to = e.shiftKey ? (here === all[0] || here === card ? all.at(-1) : null) : here === all.at(-1) ? all[0] : null;
-    if (to) { e.preventDefault(); to.focus(); }
-  };
-  if (card) {
-    card.tabIndex = -1;
-    card.setAttribute("aria-label", m?.name ?? "");
-    card.addEventListener("keydown", onKey);
-    card.focus({ preventScroll: true });
-  }
+  const release = keepKeyboard(card, root, m?.name ?? "");
 
   const unwatch = watchCommands(draw), timer = setInterval(draw, TICK_MS);
   rest();
@@ -269,9 +273,10 @@ function mount(host, ctx, find) {
     destroy() {
       clearInterval(timer); clearTimeout(hush); unwatch();
       holds.forEach((h) => h.destroy());
-      card?.removeEventListener("keydown", onKey);
+      release();
       readCommand(m.entity);
-      [...(root.querySelectorAll?.(".apc[data-machine]") ?? [])].find((el) => el.dataset.machine === m.id)?.focus({ preventScroll: true });
+      // Back to the machine, wherever it stands by now; one that is only counted, to the number.
+      ([...(root.querySelectorAll?.("[data-machine]") ?? [])].find((el) => el.dataset.machine === m.id) ?? root.querySelector?.(".apl [data-more]"))?.focus({ preventScroll: true });
       host.replaceChildren();
     },
     get entities() { return [m.entity, ...Object.values(m.controls), ...Object.values(m.readings)]; },

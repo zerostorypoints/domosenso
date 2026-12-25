@@ -238,6 +238,17 @@ export function matrix() {
     cases.push({ name: `appliances-lost3-day-${s}`, query: { ...page, theme: "light", machines: "lost3" }, width, height });
     cases.push({ name: `appliances-long-night-${s}`, query: { ...page, theme: "dark", machines: "long", lang: "de" }, width, height });
     cases.push({ name: `appliances-spaces-night-${s}`, query: { ...page, theme: "dark", machines: "spaces", details: "1" }, width, height });
+    // More than three machines on one screen (widgets/appliance-layout.js): large ones over a strip, tiles, names, the number and its list.
+    const room = (name, query) => cases.push({ name: `appliances-room-${name}-${s}`, query: { ...page, theme: "dark", ...query }, width, height });
+    room("4-1-night", { machines: "room-4-1", expect: ".apl[data-strip] .apc" });
+    room("6-3-day", { machines: "room-6-3", theme: "light" });
+    room("6-5-night", { machines: "room-6-5", expect: ".tiles .apt", absent: ".apc" });
+    room("8-2-day", { machines: "room-8-2", theme: "light", expect: ".names .apn" });
+    room("9-0-night", { machines: "room-9-0", expect: ".apl[data-alone] .apn" });
+    room("12-4-de", { machines: "roomlong-12-4", lang: "de" });
+    room("16-5-night", { machines: "room-16-5", expect: "[data-more]:not([hidden])" });
+    room("20-14-day", { machines: "room-20-14", theme: "light" });
+    room("list-night", { machines: "room-16-5", tap: ".apl [data-more]", expect: ".sheet.on .apm" });
     // A machine's sheet (widgets/appliance-sheet.js), opened by a tap on its card.
     const sheet = { ...page, tap: '.apc[data-machine="washer"]', expect: ".sheet.on .aps" };
     cases.push({ name: `appliances-sheet-ready-night-${s}`, query: { ...sheet, theme: "dark", machines: "smart-ready", expect: '.sheet.on [data-act="start"],[data-role="delay"]' }, width, height });
@@ -262,6 +273,12 @@ export function matrix() {
     add("lost3-day", { machines: "lost3", aplmode: "takeover", theme: "light" });
     add("one-of-two-night", { machines: "resting", aplmode: "takeover" });
     add("long-night", { machines: "long", aplmode: "takeover", lang: "de" });
+    add("room-4-1-night", { machines: "room-4-1", aplmode: "takeover" });
+    add("room-6-5-night", { machines: "room-6-5", aplmode: "takeover", expect: ".aap .apt" });
+    add("room-8-3-day", { machines: "room-8-3", aplmode: "takeover", theme: "light", expect: ".aap .aaq:not([hidden])" });
+    add("room-9-0-night", { machines: "room-9-0", screen: "appliances", expect: ".aap .apn" });
+    add("room-12-4-de", { machines: "roomlong-12-4", aplmode: "takeover", lang: "de", expect: ".aap .apt" });
+    add("room-20-14-night", { machines: "room-20-14", aplmode: "takeover", expect: ".aap .apt" });
     add("rest-day", { machines: "rest", screen: "appliances", theme: "light" });
     if (s === "1280x800") {
       add("open-day", { machines: "open", aplmode: "takeover", theme: "light" });

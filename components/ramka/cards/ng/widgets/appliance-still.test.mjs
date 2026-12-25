@@ -1,0 +1,67 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import "../../testing/dom-env.mjs";
+import { KINDS } from "./appliance-kinds.js";
+import { stillPicture } from "./appliance-still.js";
+
+const m = (over = {}) => ({ id: "a", kind: "washer", state: "ready", phase: null, since: null, door: "closed", ...over });
+function mounted(t, machine) {
+  const host = document.createElement("div");
+  document.body.append(host);
+  t.after(() => host.remove());
+  const p = stillPicture(host, machine), root = host.firstElementChild.shadowRoot;
+  return { p, host, root, parts: () => [...root.querySelectorAll(".frame:last-of-type img")].map((i) => /([\w-]+)\.webp/.exec(i.getAttribute("src"))[1]) };
+}
+// The pictures of every frame arrive, as a browser says it; a decode() that never ends is a page that is hidden.
+const arrive = (root) => root.querySelectorAll("img").forEach((i) => i.dispatchEvent(new window.Event("load")));
+const settled = () => new Promise((r) => setTimeout(r));
+
+test("every kind has a still picture without a canvas", (t) => {
+  for (const kind of Object.keys(KINDS)) {
+    const { root, parts } = mounted(t, m({ kind }));
+    assert.ok(parts().at(-1).endsWith("-closed"), kind);
+    assert.equal(root.querySelector("canvas"), null);
+  }
+});
+
+test("it shows the load of a run, and an open door", (t) => {
+  assert.deepEqual(mounted(t, m()).parts(), ["drum", "washer-closed"]);
+  assert.deepEqual(mounted(t, m({ state: "running" })).parts(), ["drum", "laundry", "washer-closed"]);
+  assert.deepEqual(mounted(t, m({ state: "done", door: "open" })).parts(), ["drum", "laundry", "washer-open"]);
+});
+
+test("the picture stays while its look does; a new look takes over when all its parts are there, the last one wins", (t) => {
+  const { p, root } = mounted(t, m({ state: "running" })), there = (f) => "there" in f.dataset;
+  const first = root.querySelector(".frame");
+  first.querySelector(".body").dispatchEvent(new window.Event("load"));
+  assert.equal(there(first), false, "its drum is still on the way");
+  arrive(root);
+  assert.ok(there(first));
+  p.update(m({ state: "running", since: new Date() }));
+  assert.equal(root.querySelector(".frame"), first);
+  p.update(m({ state: "error" })); p.update(m({ state: "off" }));
+  assert.ok(first.isConnected && there(first), "still the old one");
+  arrive(root);
+  assert.deepEqual([...root.querySelectorAll(".frame")].map((f) => [f.dataset.scene, there(f)]), [["off", true]]);
+});
+
+test("a tile made while the screen is off has its picture when the screen comes on", async (t) => {
+  // A hidden page holds decode() back for as long as it is hidden.
+  const was = window.HTMLImageElement.prototype.decode;
+  window.HTMLImageElement.prototype.decode = () => new Promise(() => {});
+  t.after(() => { window.HTMLImageElement.prototype.decode = was; });
+  const { root } = mounted(t, m());
+  arrive(root); await settled();
+  assert.ok("there" in root.querySelector(".frame").dataset);
+});
+
+test("without the machine's own picture nothing is left hanging; another part may be missing", async (t) => {
+  const { root } = mounted(t, m({ state: "running" })), fail = (s) => root.querySelector(s).dispatchEvent(new window.Event("error"));
+  fail(".in");
+  assert.ok(root.querySelector(".body"));
+  arrive(root);
+  assert.ok("there" in root.querySelector(".frame").dataset, "the missing part does not hold the picture back");
+  fail(".body");
+  await settled();
+  assert.equal(root.querySelector(".frame"), null);
+});
