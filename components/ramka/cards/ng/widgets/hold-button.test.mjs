@@ -4,19 +4,19 @@ import "../../testing/dom-env.mjs";
 import { HOLD_MS, holdButton } from "./hold-button.js";
 
 const saved = {};
-let frames = [];
+let frames = new Map(), asked = 0;
 beforeEach(() => {
   mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1e12 });
   Object.assign(saved, { now: performance.now, raf: globalThis.requestAnimationFrame, caf: globalThis.cancelAnimationFrame });
   performance.now = () => Date.now();
-  frames = [];
-  globalThis.requestAnimationFrame = (f) => frames.push(f);
-  globalThis.cancelAnimationFrame = (id) => { frames[id - 1] = null; };
+  frames = new Map();
+  globalThis.requestAnimationFrame = (f) => { frames.set(++asked, f); return asked; };
+  globalThis.cancelAnimationFrame = (id) => frames.delete(id);
 });
 afterEach(() => { performance.now = saved.now; globalThis.requestAnimationFrame = saved.raf; globalThis.cancelAnimationFrame = saved.caf; document.body.replaceChildren(); mock.timers.reset(); });
-// In small steps: one long one runs its timers with the clock already at its end, which is a page that stood still.
-const tick = (ms) => { for (; ms > 0; ms -= 10) mock.timers.tick(Math.min(10, ms)); };
-const frame = () => { const run = frames; frames = []; run.forEach((f) => f?.()); };
+const frame = () => { const run = frames; frames = new Map(); run.forEach((f) => f()); };
+// A page that runs freely: a frame at least every 10 ms.
+const tick = (ms) => { for (; ms > 0; ms -= 10) { mock.timers.tick(Math.min(10, ms)); frame(); } };
 
 function button() {
   const el = document.createElement("button"), seen = [];
@@ -139,14 +139,66 @@ for (const late of [0, 10, 50, 100, 900]) test(`a lift at 300 ms that waits behi
   assert.deepEqual(seen, ["short", "hold"]);
 });
 
-test("a page that stands still again while it waits for the lift waits once more", () => {
-  const { el, seen } = button(), t0 = Date.now();
-  let extra = 0;
-  performance.now = () => Date.now() + extra;
-  at("pointerdown", { stamp: t0 }, el); tick(1000); extra = 400; tick(50);
+// A page with one thread: `blocks` are [asked for at, busy until], the finger lifts at `lift`. Input comes with a frame,
+// and `first` says which goes first after a block, the tasks that wait or the frame. Returns [what happened, when].
+function thread({ blocks = [], lift, first, until = 6000 }) {
+  const real = [globalThis.setTimeout, globalThis.clearTimeout], out = [], el = document.createElement("button");
+  let now = 0, id = 0, next = 16, tasks = [], lifted = false;
+  performance.now = () => now;
+  globalThis.setTimeout = (f, ms = 0) => { tasks.push({ id: ++id, at: now + Math.max(1, ms), f }); return id; };
+  globalThis.clearTimeout = (t) => { tasks = tasks.filter((x) => x.id !== t); };
+  try {
+    document.body.append(el);
+    holdButton(el, { onHold: () => out.push(["hold", now]), onShort: () => out.push(["short", now]) });
+    at("pointerdown", { stamp: 0 }, el);
+    for (const [from, to] of blocks) setTimeout(() => { now = Math.max(now, to); }, from);
+    while (now < until) {
+      const task = tasks.filter((x) => x.at <= now).sort((a, b) => a.at - b.at || a.id - b.id)[0], due = next <= now;
+      if (task && !(due && first === "frame")) { tasks = tasks.filter((x) => x !== task); task.f(); }
+      else if (due) {
+        if (!lifted && lift <= now) { lifted = true; at("pointerup", { stamp: lift }, el); }
+        frame();
+        next = now + 16;
+      } else now++;
+    }
+  } finally { [globalThis.setTimeout, globalThis.clearTimeout] = real; }
+  return out;
+}
+const chain = (n, len) => Array.from({ length: n }, (_, i) => [20 + i * (len + 5), 20 + i * (len + 5) + len]);
+
+for (const first of ["tasks", "frame"]) {
+  for (const blocks of [[[20, 1005], [1001, 1095]], [[20, 1005], [1001, 1060]], [[20, 1040], [1001, 1085], [1002, 1130]], [[20, 1040]], [[20, 1300]]])
+    test(`a lift at 300 ms behind blocks until ${blocks.map((b) => b[1]).join(", ")} is a short press (${first} first)`, () => {
+      assert.deepEqual(thread({ blocks, lift: 300, first }).map(([what]) => what), ["short"]);
+    });
+
+  test(`a real hold is sent once and soon, on a free page and a busy one (${first} first)`, () => {
+    for (const [blocks, by] of [[[], 1070], [chain(30, 90), 1500], [chain(20, 150), 1800]]) {
+      const out = thread({ blocks, lift: 2500, first });
+      assert.deepEqual(out.map(([what]) => what), ["hold"]);
+      assert.ok(out[0][1] >= 1000 && out[0][1] <= by, `${out[0][1]} ms`);
+    }
+  });
+}
+
+test("a page that gives no frames ends the hold instead of leaving it for later", () => {
+  const { el, seen, ring, hold } = button();
+  at("pointerdown", {}, el);
+  mock.timers.tick(1000); mock.timers.tick(100); mock.timers.tick(1500);
+  assert.deepEqual([seen, hold.active, ring()], [[], false, ""]);
+  tick(3000); at("pointerup", {}, el);
+  assert.deepEqual(seen, [], "frames that come back find nothing");
+  tick(1000); at("pointerdown", {}, el); tick(1100);
+  assert.deepEqual(seen, ["hold"]);
+});
+
+test("a page hidden while the button waits for the lift sends nothing", () => {
+  const { el, seen } = button();
+  at("pointerdown", {}, el); mock.timers.tick(1000);
+  Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+  document.dispatchEvent(new window.Event("visibilitychange")); delete document.visibilityState;
+  tick(5000);
   assert.deepEqual(seen, []);
-  at("pointerup", { stamp: t0 + 700 }, el); tick(5000);
-  assert.deepEqual(seen, ["short"]);
 });
 
 test("a lift just after the second is a hold, by its own time and the page's", () => {

@@ -28,14 +28,14 @@ let apps = [], saved = {};
 beforeEach(() => {
   mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: NOW });
   saved = { now: performance.now, ro: globalThis.ResizeObserver, raf: globalThis.requestAnimationFrame, caf: globalThis.cancelAnimationFrame };
-  globalThis.requestAnimationFrame = () => 1; globalThis.cancelAnimationFrame = () => {};
+  globalThis.requestAnimationFrame = (f) => setTimeout(f, 16); globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
   performance.now = () => Date.now();
   globalThis.ResizeObserver = undefined;
   forgetCommands();
 });
 afterEach(() => { apps.forEach((a) => a.remove()); apps = []; forgetCommands(); performance.now = saved.now; globalThis.ResizeObserver = saved.ro; globalThis.requestAnimationFrame = saved.raf; globalThis.cancelAnimationFrame = saved.caf; mock.timers.reset(); });
-// In small steps where a finger may be down: a long one looks like a page that stood still.
-const tick = (ms) => { if (ms > 5000) mock.timers.tick(ms); else for (; ms > 0; ms -= 50) mock.timers.tick(Math.min(50, ms)); };
+// In small steps where a finger may be down, so that frames come as on a page that runs.
+const tick = (ms) => { if (ms > 5000) mock.timers.tick(ms); else for (; ms > 0; ms -= 10) mock.timers.tick(Math.min(10, ms)); };
 const settle = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
 
 function open(over = washer(), { lang = "pl", answer = () => Promise.resolve(), sheet = "washer", hass: more = {}, page = "appliances" } = {}) {
@@ -408,6 +408,20 @@ test("a chosen delay stays until it is set or its own row is closed", async () =
   // Closed on purpose.
   v.tap('[data-role="delay"]'); hold(v.act("start")); await settle();
   assert.deepEqual(v.calls, [press("button.w_start")]);
+});
+
+test("when the delay is taken over the focus goes to its row", async () => {
+  const v = open(), focus = () => v.root.activeElement, taken = { "number.w_delay": st("0.5", PARTS["number.w_delay"].attributes) };
+  v.tap('[data-role="delay"]'); tick(500); v.tap('[data-step="1"]'); v.$("[data-set]").focus(); v.tap("[data-set]"); await settle();
+  v.put(taken);
+  assert.deepEqual([v.$(".aps-delay"), focus()?.dataset.role], [null, "delay"]);
+  // Not when it is elsewhere, and the dialog has it when the row is no button any more.
+  v.put({ "number.w_delay": PARTS["number.w_delay"] }); tick(500);
+  v.tap('[data-role="delay"]'); tick(500); v.tap('[data-step="1"]'); v.tap("[data-set]"); await settle(); v.act("start").focus();
+  v.put(taken);
+  assert.equal(focus()?.dataset.act, "start");
+  tick(500); v.tap('[data-role="delay"]'); tick(500); v.$('[data-step="1"]').focus(); v.put(washer("running"));
+  assert.ok(focus()?.classList.contains("card"));
 });
 
 test("a delay that was sent but not taken over still keeps Start from beginning at once", async () => {

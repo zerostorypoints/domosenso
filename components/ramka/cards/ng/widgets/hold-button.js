@@ -11,24 +11,30 @@
 // `aria-disabled` keeps the button from acting; it stays in the tab order, so that the focus is not lost.
 export const HOLD_MS = 1000;
 const MOVE_PX = 10;
-// How long the timer gives way: some frames, for browsers that hand input over with the next one or from another
-// process. A wait in which the page stood still again (longer than this over it) proves nothing and is repeated.
-const GRACE_MS = 50, STALL_MS = 50;
+// How the timer gives way: rounds of a task and then a frame, with which browsers hand over the input that waits. Rounds and not
+// milliseconds, because a page that is busy again fills any time without looking at its input.
+// Known limit: a lift that the browser itself delivers hundreds of ms late, while the page runs freely, cannot be told
+// from a finger that is still there.
+const ROUNDS = 3;
+// A page without frames (not on the screen) would leave the hold for whenever it is shown again: it ends instead.
+const FRAMELESS_MS = 1500;
 // A lift the page hears of later than this no longer sends: the machine would start when nobody expects it.
 const STALE_MS = 300;
 // The click that ends a press comes right after it.
 const CLICK_MS = 500;
 
 export function holdButton(el, { onBegin, onHold, onShort } = {}) {
-  let press = null;                 // {id: pointer id or key, x, y, stamp: the event's time, from: when the page got it, asked: since when the timer gives way, done}
-  let timer = null, frame = null, ended = -Infinity, refused = null;
+  let press = null;                 // {id: pointer id or key, x, y, stamp: the event's time, from: when the page got it, rounds: how often the timer has given way, done}
+  let timer = null, limit = null, frame = null, turn = null, ended = -Infinity, refused = null;
   const off = () => el.disabled || el.getAttribute("aria-disabled") === "true";
   const able = () => !off() && el.isConnected;
 
   function stop() {
     clearTimeout(timer);
+    clearTimeout(limit);
     globalThis.cancelAnimationFrame?.(frame);
-    timer = frame = null;
+    globalThis.cancelAnimationFrame?.(turn);
+    timer = limit = frame = turn = null;
     el.style.removeProperty("--hold");
     delete el.dataset.held;
   }
@@ -46,10 +52,9 @@ export function holdButton(el, { onBegin, onHold, onShort } = {}) {
   function due() {
     if (!press || press.done) return;
     if (!able()) { cancel(); return; }
-    const now = performance.now();
-    if (press.asked === null || now - press.asked > GRACE_MS + STALL_MS) {
-      press.asked = now;
-      timer = setTimeout(due, GRACE_MS);
+    if (press.rounds < ROUNDS) {
+      if (!press.rounds++) limit = setTimeout(cancel, FRAMELESS_MS);
+      timer = setTimeout(() => { turn = globalThis.requestAnimationFrame?.(due); }, 0);
       return;
     }
     press.done = true;
@@ -57,7 +62,7 @@ export function holdButton(el, { onBegin, onHold, onShort } = {}) {
     onHold?.();
   }
   function begin(id, e) {
-    press = { id, x: e.clientX, y: e.clientY, stamp: e.timeStamp, from: performance.now(), asked: null, done: false };
+    press = { id, x: e.clientX, y: e.clientY, stamp: e.timeStamp, from: performance.now(), rounds: 0, done: false };
     el.style.setProperty("--hold", "0");
     el.dataset.held = "";
     timer = setTimeout(due, HOLD_MS);

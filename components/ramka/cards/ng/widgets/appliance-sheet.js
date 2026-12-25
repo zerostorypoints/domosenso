@@ -198,6 +198,7 @@ function mount(host, ctx, find) {
 
   function draw() {
     const inside = root.activeElement && root.activeElement !== card && host.contains(root.activeElement);
+    const delaying = inside && root.activeElement.closest(".aps-delay");
     // A machine that is taken out of the home while its sheet is open is out of reach.
     m = find(ctx) ?? { ...m, state: "offline", controls: {}, readings: {} };
     const s = lines(ctx, m, new Date());
@@ -213,8 +214,8 @@ function mount(host, ctx, find) {
     const now = busy ? { text: t("sheet.sent") } : said ?? failed;
     note.dataset.kind = now?.wrong ? "wrong" : "";
     if (note.textContent !== (now?.text ?? "")) note.textContent = now?.text ?? "";
-    // What had the focus is gone: it stays in the sheet, on nothing that acts.
-    if (inside && !host.contains(root.activeElement)) card?.focus({ preventScroll: true });
+    // What had the focus is gone: it stays in the sheet, on nothing that acts. The delay's own row only opens and closes.
+    if (inside && !host.contains(root.activeElement)) ((delaying && rows.querySelector('[data-role="delay"]')) || card)?.focus({ preventScroll: true });
   }
 
   function toggle(role) {
