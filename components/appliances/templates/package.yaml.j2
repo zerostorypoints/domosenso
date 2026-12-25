@@ -163,6 +163,7 @@ template: []
 [%- endif %]
 [%- set asked = machines | selectattr('refresh', 'defined') | selectattr('refresh') | list %]
 [%- if asked %]
+[%- macro running(a) -%] states('[[ a.state ]]') in [ [%- for w in a.states.running %][[ ha_string(w) ]][% if not loop.last %], [% endif %][% endfor -%] ] [%- endmacro %]
 
 automation:
   # Some machines tell their cloud that they run, but not the phase or the end: Home Assistant then keeps what it
@@ -181,13 +182,20 @@ automation:
 [%- for a in asked %]
           - [[ a.state ]]
 [%- endfor %]
+        # A change of the word alone: an integration may touch an attribute with every answer, and would be asked again.
+        not_to: [unavailable, unknown]
         for: "00:00:30"
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ [% for a in asked %][[ running(a) | trim ]][% if not loop.last %]
+          or [% endif %][% endfor %] }}
     actions:
 [%- for a in asked %]
       - if:
           - condition: template
             value_template: >-
-              {{ states('[[ a.state ]]') in [ [%- for w in a.states.running %][[ ha_string(w) ]][% if not loop.last %], [% endif %][% endfor -%] ] }}
+              {{ [[ running(a) | trim ]] }}
         then:
           - action: homeassistant.update_entity
             continue_on_error: true

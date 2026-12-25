@@ -15,9 +15,11 @@
     last   the state shown before that, which holds for two minutes and over a word nobody knows
     room   the Area's id and name as they were read: a name like "101" is a number in the attribute, and would seem new
     words  vendor words no list knows that were already logged
-    at     the pass that last changed anything here or in what the sensor shows, or that found a restart. Home Assistant
+    at     the pass that last changed anything here or in what the sensor shows, or that found that nobody watched. Home Assistant
            writes the restored sensor again when it starts, so a sensor written at another moment than `at` was not
            watched in between. The trigger `homeassistant: start` cannot tell it: entities may report before it comes.
+           Nor was it watched when the last pass (`last_reported`, which moves without a change too) is not a minute
+           ago: the clock jumped, by a late time server or a suspended host, and waits cannot be counted over it.
     emptied  power only: the door was opened in this quiet spell
     above_since, quiet_since  power only: since when it is above the limit (kept to the end of the run), and since
            when a run is quiet. They change when the limit is crossed, not with each reading.
@@ -39,7 +41,7 @@
 {%- set reported_phase = [[ translation(a.phases) ]].get(phase_word) -%}
 {%- set strange = ([word] if not gone and raw is none else [])
   + ([phase_word] if not gone and reported_phase is none and phase_word not in ['unknown', 'unavailable'] else []) -%}
-{%- set back = old.get('back', false) or restarted -%}
+{%- set back = old.get('back', false) or unwatched -%}
 {%- set still_back = raw is none and (gone or back) -%}
 [%- endmacro -%]
 
@@ -52,7 +54,7 @@
 {%- set gone = factor is none or not is_number(reading) -%}
 {%- set above = not gone and reading | float * factor > [[ a.power.above ]] -%}
 {%- set lost_at = as_datetime(old.get('lost')) if old.get('lost') else none -%}
-{%- set back = old.get('back', false) or restarted or (lost_at is not none and t - lost_at > timedelta(minutes=2)) -%}
+{%- set back = old.get('back', false) or unwatched or (lost_at is not none and t - lost_at > timedelta(minutes=2)) -%}
 {%- set still_back = gone and back -%}
 {%- set above_since = old.get('above_since') -%}
 {%- set quiet_since = old.get('quiet_since') -%}
@@ -100,8 +102,9 @@
 {%- set ends = state_attr('sensor.appliances_[[ a.id ]]', 'ends') -%}
 {%- set finished = state_attr('sensor.appliances_[[ a.id ]]', 'finished') -%}
 {%- set door = {'on': 'open', 'off': 'closed'}.get([% if a.door is defined %]states('[[ a.door ]]')[% else %]none[% endif %]) -%}
-{%- set restarted = old.get('at') is none
-  or (states.sensor.appliances_[[ a.id ]].last_updated - as_datetime(old.at)).total_seconds() | abs > 5 -%}
+{%- set own = states.sensor.appliances_[[ a.id ]] -%}
+{%- set unwatched = old.get('at') is none or (own.last_updated - as_datetime(old.at)).total_seconds() | abs > 5
+  or not -5 <= (t - own.last_reported).total_seconds() <= 150 -%}
 [[ measured(a) if a.power is defined else reported(a) ]]
 
 [#- A run is first seen in its pause only when nobody watched before. A pause that was watched is that of a
@@ -213,7 +216,7 @@
     [%- if a.power is defined %] 'above_since': above_since, 'quiet_since': quiet_since, 'emptied': emptied and stage == 'run',[% endif %]
     'room': [area, room_name], 'words': (words + [strange])[-20:] if strange else words}} -%}
 [#- Nothing new: `at` stays, and Home Assistant has nothing to write. #]
-{%- set held = namespace(same=not restarted and states('sensor.appliances_[[ a.id ]]') == state and dict(old, at=none) == dict(says.memory, at=none)) -%}
+{%- set held = namespace(same=not unwatched and states('sensor.appliances_[[ a.id ]]') == state and dict(old, at=none) == dict(says.memory, at=none)) -%}
 {%- for k in ['phase', 'since', 'ends', 'starts', 'finished', 'door', 'contact', 'remote'] -%}
 {%- set held.same = held.same and state_attr('sensor.appliances_[[ a.id ]]', k) == says[k] -%}
 {%- endfor -%}

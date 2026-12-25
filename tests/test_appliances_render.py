@@ -186,7 +186,7 @@ def block_of(pkg, sensor_id="sensor.appliances_washer"):
     return block, block["sensor"][0]
 
 
-def play(tmp_path, appliance, events, start=None, until=0, log=None, unit="W", areas=None, stands=None):
+def play(tmp_path, appliance, events, start=None, until=0, log=None, unit="W", areas=None, stands=None, clock=None, slow=None):
     """events: [(seconds or time, role, word)]. The sensor after each event and each full minute, its own
     last state fed back as Home Assistant does: [(time, state, attributes)] at every change.
     start: what it held before (time, state, attributes), as after a restart, written again at the first event; the
@@ -194,7 +194,9 @@ def play(tmp_path, appliance, events, start=None, until=0, log=None, unit="W", a
     entities before that trigger comes, as it can in Home Assistant. until: seconds after the last event that go on with nothing but minutes. log: a list
     that gets (time, message) of every line the block writes into Home Assistant's log. unit: that of the role "power".
     areas, stands: the areas of the home and where its entities stand, as `evaluate` takes them; the roles of the same
-    names change them. The role "reading" is an entity the machine shows and does not watch."""
+    names change them. The role "reading" is an entity the machine shows and does not watch.
+    clock: (seconds, shift): from that moment the home's clock shows `shift` seconds more, as after a late time server or
+    a suspended host. slow: (seconds, delay): what the pass at that moment gives is written `delay` seconds later."""
     block, sensor = block_of(render(tmp_path, [appliance]), f"sensor.appliances_{appliance['id']}")
     entity = sensor["default_entity_id"]
     timed = [(t if isinstance(t, datetime) else at(t), role, word) for t, role, word in events]
@@ -204,13 +206,16 @@ def play(tmp_path, appliance, events, start=None, until=0, log=None, unit="W", a
     while minute <= end:
         timed.append((minute, None, None))
         minute += timedelta(minutes=1)
-    world, held, seen = {}, None, []
+    world, held, result, seen = {}, None, None, []
     registry = {"areas": areas or {}, "stands": stands or {}}
     booting = any(role == "boot" for _, role, _ in timed)
     if start:
         # Home Assistant keeps a state over a restart as JSON.
-        world[entity] = (start[1], json.loads(json.dumps(start[2])), timed[0][0])
+        world[entity] = (start[1], json.loads(json.dumps(start[2])), timed[0][0], timed[0][0])
     for now, role, word in sorted(timed, key=lambda e: e[0]):
+        written = now + timedelta(seconds=slow[1] if slow and now == at(slow[0]) else 0)
+        if clock and now >= at(clock[0]):
+            now, written = now + timedelta(seconds=clock[1]), written + timedelta(seconds=clock[1])
         platform = {None: "time_pattern", "boot": "homeassistant"}.get(role, "state")
         if role in ROLES:
             world[ROLES[role]] = (word, {})
@@ -233,14 +238,16 @@ def play(tmp_path, appliance, events, start=None, until=0, log=None, unit="W", a
                 assert action["action"] == "system_log.write"
                 if log is not None:
                     log.append((now, evaluate(action["data"]["message"], world, now=now, **{name: value})))
-        if value == held:
-            continue  # the state and every attribute are read from the variable alone: test_a_pass_is_one_calculation
-        held = value
-        result = (evaluate(sensor["state"], world, now=now, **{name: value}),
-                  {k: native(evaluate(v, world, now=now, **{name: value})) for k, v in sensor["attributes"].items()})
+        if value != held:  # the state and every attribute are read from the variable alone: test_a_pass_is_one_calculation
+            held = value
+            result = (evaluate(sensor["state"], world, now=now, **{name: value}),
+                      {k: native(evaluate(v, world, now=now, **{name: value})) for k, v in sensor["attributes"].items()})
+        # Home Assistant moves last_updated only with a change, last_reported with every pass.
         if world.get(entity, ())[:2] != result:
-            world[entity] = (*result, now)
+            world[entity] = (*result, written, written)
             seen.append((now, *result))
+        else:
+            world[entity] = (*world[entity][:3], written)
     return seen
 
 
@@ -894,6 +901,36 @@ def test_a_clock_that_went_back_is_a_restart(tmp_path):
     assert seen[-1][2]["memory"]["quiet_since"] == m(15)
 
 
+@pytest.mark.parametrize("shift", [3600, 180, -3600])
+def test_a_clock_that_jumps_in_a_quiet_spell_ends_no_run(tmp_path, shift):
+    """Home Assistant starts with a wrong clock and the time server is heard two minutes later."""
+    before = play(tmp_path, DISHWASHER, watts(*CURVE[:3]))[-1]
+    seen = play(tmp_path, DISHWASHER, watts((25, 4)), start=before, until=20 * 60, clock=(27 * 60, shift))
+    new = 27 * 60 + shift
+    assert states_of(seen) == ["running", "done"] and when(seen, "done") == at(new + 15 * 60)
+    assert seen[-1][2]["finished"] == iso(new) and len(seen) == 3  # the start, the jump, the end
+
+
+def test_a_clock_that_jumps_begins_no_run(tmp_path):
+    seen = play(tmp_path, DISHWASHER, watts((0, 2), (5, 2000), (6.5, 3)), until=600, clock=(6 * 60, 3600))
+    assert states_of(seen) == ["ready"]
+    seen = play(tmp_path, DISHWASHER, watts((0, 2), (5, 2000)), until=600, clock=(6 * 60, 3600))
+    assert states_of(seen) == ["ready", "running"]
+    assert when(seen, "running") == at(8 * 60 + 3600) and seen[-1][2]["since"] == m(66)
+
+
+def test_a_clock_set_right_by_a_minute_changes_nothing(tmp_path):
+    seen = play(tmp_path, DISHWASHER, watts(*CURVE[:3]), until=15 * 60, clock=(22 * 60, 60))
+    assert when(seen, "done") == at(35 * 60) and seen[-1][2]["finished"] == m(20)
+
+
+@pytest.mark.parametrize("delay, quiet, writes", [(1, 20, 0), (6, 21, 1)])
+def test_a_slow_write_is_a_restart_only_after_five_seconds(tmp_path, delay, quiet, writes):
+    seen = play(tmp_path, DISHWASHER, watts(*CURVE[:3]), until=20 * 60, slow=(20 * 60, delay))
+    assert when(seen, "done") == at((quiet + 15) * 60) and seen[-1][2]["finished"] == m(quiet)
+    assert len([t for t, _, _ in seen if at(20 * 60) < t < when(seen, "done")]) == writes
+
+
 def test_ready_before_the_start_trigger_after_a_known_end_is_done(tmp_path):
     before = play(tmp_path, FULL, [*RUN, (70, "ends", iso(3600))])[-1]
     for first in ([], [(7200, "state", "unavailable")]):
@@ -1057,13 +1094,19 @@ def test_refresh_only_while_running(tmp_path):
     auto, = render(tmp_path / "a", asked)["automation"]
     assert auto["id"] == "appliances_refresh" and auto["alias"] == "Appliances refresh" and auto["mode"] == "single"
     assert auto["triggers"] == [{"trigger": "time_pattern", "minutes": "/5"},
-                                {"trigger": "state", "entity_id": ["sensor.w_state", "sensor.d_state", "sensor.x_state"], "for": "00:00:30"}]
+                                {"trigger": "state", "entity_id": ["sensor.w_state", "sensor.d_state", "sensor.x_state"], "not_to": ["unavailable", "unknown"], "for": "00:00:30"}]
     calls = [step["then"][0] for step in auto["actions"]]
     assert [(c["action"], c["target"]["entity_id"], c["continue_on_error"]) for c in calls] == [
         ("homeassistant.update_entity", e, True) for e in ("sensor.w_end", "sensor.d_phase", "sensor.x_state")]
     condition, = auto["actions"][0]["if"]
     for word, wanted in (("running", True), ("it's on", True), ("idle", False), ("paused", False), ("end_of_cycle", False), ("unavailable", False)):
         assert native(evaluate(condition["value_template"], {"sensor.w_state": (word, {})})) is wanted
+    # The automation itself starts only while one of them runs.
+    condition, = auto["conditions"]
+    for home, wanted in (({}, False), ({"sensor.w_state": "idle", "sensor.d_state": "end_of_cycle"}, False),
+                         ({"sensor.w_state": "it's on"}, True), ({"sensor.w_state": "idle", "sensor.x_state": "running"}, True)):
+        world = {e: (word, {}) for e, word in home.items()}
+        assert native(evaluate(condition["value_template"], world)) is wanted
     assert "automation" not in render(tmp_path / "b", [WASHER, DISHWASHER])
 
 

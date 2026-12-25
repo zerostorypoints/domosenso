@@ -49,7 +49,7 @@ def _local(value):
 
 
 def evaluate(template, states, this=None, now=NOW, areas=None, stands=None, **extra):
-    """states: {entity_id: (state, {attributes}[, last_updated])}. areas: {area id: name}. stands: {entity id: area id}. The rendered text, as Home Assistant's templates give it."""
+    """states: {entity_id: (state, {attributes}[, last_updated[, last_reported]])}. areas: {area id: name}. stands: {entity id: area id}. The rendered text, as Home Assistant's templates give it."""
     env = jinja2.Environment(extensions=["jinja2.ext.loopcontrols", "jinja2.ext.do"], undefined=jinja2.StrictUndefined)
     missing = object()
 
@@ -74,12 +74,12 @@ def evaluate(template, states, this=None, now=NOW, areas=None, stands=None, **ex
     env.tests["datetime"] = lambda v: isinstance(v, datetime)
 
     class States:
-        """`states('a.b')` and `states.a.b.last_updated`."""
+        """`states('a.b')` and `states.a.b.last_updated`, `.last_reported`."""
         def __call__(self, entity):
             return states.get(entity, ("unknown", {}))[0]
 
         def __getattr__(self, domain):
-            return {e.split(".")[1]: {"last_updated": s[2]} for e, s in states.items() if e.split(".")[0] == domain and len(s) > 2}
+            return {e.split(".")[1]: {"last_updated": s[2], "last_reported": s[-1]} for e, s in states.items() if e.split(".")[0] == domain and len(s) > 2}
 
     areas, stands = areas or {}, stands or {}
     glob = {

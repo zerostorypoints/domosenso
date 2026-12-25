@@ -206,10 +206,12 @@ Also `automation.appliances_refresh` (additive-only). Consumes no other componen
    the counting, but only a reading begins or ends a run.
    A start of Home Assistant is a loss of contact too, however short. The sensor sees it by itself, by the moment it was
    last written against the moment it remembers: an entity may report before Home Assistant says that it has started.
+   So is a jump of the clock (a time server heard late, a suspended host): a pass over 150 s after the last one, or
+   over 5 s before it, was not watched.
 7. An unknown state word keeps the last state and gives one log line with the word. If it is the first word ever, the
    state is `offline` with `contact` true.
 
-`refresh` works as in `energy` (one automation, only while running). A home that lists a machine in both keeps it
+`refresh` works as in `energy` (one automation, only while a listed machine is running; a changed attribute is no reason to ask). A home that lists a machine in both keeps it
 on in one place.
 
 ## Part 2: Ramka NG

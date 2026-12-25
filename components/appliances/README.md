@@ -15,7 +15,10 @@ For each machine one of the two:
 | `power` | any other, on a plug or meter of its own | only that it runs or has ended: no phase, no end time, no controls |
 
 A plug for `power` must be rated for the machine's full load. Its limit and waits are starting values: a dishwasher
-draws almost nothing for minutes between heating and while it soaks or dries, so record one cycle and set them.
+draws almost nothing for minutes between heating and while it soaks or dries. The default `end_after` of 15 minutes must be
+checked against a recorded cycle of your machine: take a time longer than its longest quiet spell. One that is too short
+shows as `done` in the middle of a wash, and then as a new run with a later start.
+A dishwasher that opens its own door to dry is given without `door`: the sensor would take that for emptied.
 `above` is in W; the entity's unit must be W or kW, else the machine is `offline`.
 
 ```yaml
@@ -62,7 +65,7 @@ the start, the end, the door, the Area and more as attributes (`component.yaml`)
 - A phase left over from the last load is not shown: it counts once the machine reports another one during the run.
 - With `power` the sensor says only `ready`, `running`, `done` or `offline`. It runs once the power was above the limit for
   `start_after`, and is done once it was below for `end_after`; the start and the end are the moments the power
-  crossed the limit. After a loss of over 2 minutes or a restart the run goes on and `end_after` counts anew.
+  crossed the limit. After a loss of over 2 minutes, a restart or a jump of the clock the run goes on and `end_after` counts anew.
   With a `door`, one opened after the last heating means emptied: the sensor goes from `running` to `ready`.
 - `area` and `area_name` follow Home Assistant within a minute, also while the machine is away.
 - The start and `done` survive a restart of Home Assistant. A machine that is away for over 2 minutes is `offline`.
