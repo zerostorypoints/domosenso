@@ -74,7 +74,7 @@ Where the logic lives:
 
 ## Devices and integrations
 
-- A smart machine with an integration that offers a state entity. Tested words: Home Assistant's Electrolux
+- A smart machine with an integration that offers a state entity. Default words: those of Home Assistant's Electrolux
   integration (core, `ha_min` 2026.9), set up by a person with their own key.
 - Or any machine on a plug or meter that measures power: rated for 16 A continuously, with a local connection,
   where the socket can be reached; otherwise a meter module fitted by an electrician.
@@ -141,6 +141,10 @@ State, one of: `off`, `ready`, `delayed`, `running`, `paused`, `done`, `error`, 
 Attributes: `component: appliances`, `id`, `kind`, `label`, `phase` (`prewash`, `wash`, `rinse`, `spin`, `drain`,
 `steam`, `dry`, `cool`, `anticrease` or null), `since`, `ends`, `starts`, `finished` (ISO times or null), `door`
 (`open`, `closed`, null), `contact`, `remote` (true, false, null), `controls` (the entity ids given, by role).
+
+`remote` is true when the word of `remote.entity` is in `allowed`, false for any other word, and null without the
+input or while the entity is unknown or unavailable.
+
 Also `automation.appliances_refresh` (additive-only). Consumes no other component's entities.
 
 ### Rules
@@ -175,10 +179,13 @@ on in one place.
 ### Input
 
 `appliances: true` in Ramka's inputs, as `energy: true`. The page finds every `sensor.appliances_*`. The rail gets
-"Appliances" (pl "Urządzenia"; with only washers and dryers Polish names the laundry instead) after Energy.
+the view after Energy. Its title, for a home with only washers and dryers: Laundry (de "Wäsche", pl "Pranie");
+otherwise Appliances (de "Geräte", pl "Urządzenia").
 
 ### The Dashboard page
 
+- The page header, Ramka's own: the title, one sentence that sums up what the machines do ("the washer rinses, the
+  dryer stands still") and the clock.
 - Two machines, landscape: side by side, each a card with its name and state, the picture with the texts beside it
   (phase, time left, end, since) and one line of program, temperature, spin or door.
 - One machine: the picture on the left, the texts large on the right. Three: side by side, the texts under the
@@ -220,7 +227,7 @@ of buttons that fits the state:
 
 | state | buttons | program, temperature, spin, delay |
 |---|---|---|
-| ready | Start | can be changed |
+| ready | Start | can be changed, unless `remote` is false |
 | delayed | Pause; then Stop to cancel | read only |
 | running | Pause | read only |
 | paused | Resume, Stop | read only |
@@ -232,12 +239,12 @@ of buttons that fits the state:
   integration works; nothing starts by it.
 - After a command the button waits for the machine: up to 30 s "sent", then the new state, or that the machine did
   not confirm. An error Home Assistant returns is shown in the sheet. Never sent twice by itself.
-- **Remote control off** (`remote: false`): the buttons are replaced by a sentence to switch remote control on at the
-  machine. The Electrolux integration
+- **Remote control off** (`remote: false`): the buttons give way to a sentence to switch remote control on at the machine,
+  and program, temperature, spin and delay are read only. The Electrolux integration
   (2026.12.3) refuses the buttons without it; some of its selects also take `not_safety_relevant_enabled`.
 - Role not given in the inputs: that control is not there.
-- **Delayed start** is set only through an entity of the device (`delay`), in its own steps, shown with the clock
-  time. Home Assistant does not play the timer itself: it could not tell that the door was opened or the machine
+- **Delayed start** is set only through an entity of the device (`delay`), in its own steps, shown both as the time
+  until then and as the clock time ("Start in 2 h (16:30)"). Home Assistant does not play the timer itself: it could not tell that the door was opened or the machine
   switched itself off meanwhile. The official Electrolux integration (2026.12.3) shows a delayed start but cannot
   set one; a home with another integration that can names its number entity in `delay`.
 

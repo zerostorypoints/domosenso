@@ -53,6 +53,7 @@ def sensors(pkg):
     ({"remote": {"allowed": ["enabled"]}}, "remote needs entity"),
     ({"remote": {"entity": "sensor.r", "allow": ["x"]}}, "remote.allow is not known"),
     ({"remote": {"entity": "sensor.r", "allowed": []}}, "remote.allowed must be a list of words"),
+    ({"buttons": ["button.x"]}, "buttons must be a mapping"),
     ({"buttons": {"open": "button.x"}}, "buttons.open is not known"),
     ({"buttons": {"start": "switch.plug"}}, "buttons.start must be a button entity"),
 ])
@@ -62,7 +63,10 @@ def test_bad_input_is_refused(tmp_path, change, text):
 
 
 @pytest.mark.parametrize("change, text", [
+    ({"power": "sensor.p"}, "power must be a mapping"),
     ({"power": {"above": 10}}, "power needs entity"),
+    ({"power": {"entity": "sensor.p", "above": -1}}, "power.above must be a number"),
+    ({"power": {"entity": "sensor.p", "above": 10, "start_after": -1}}, "power.start_after must be a number"),
     ({"power": {"entity": "sensor.p"}}, "power needs above"),
     ({"power": {"entity": "sensor.p", "above": "10"}}, "power.above must be a number"),
     ({"power": {"entity": "sensor.p", "above": 10, "end_after": -1}}, "power.end_after must be a number"),

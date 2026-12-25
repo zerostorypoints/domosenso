@@ -32,7 +32,7 @@
 [%- macro words(name, value) -%]
 [%- if value is string or value is mapping or value is not sequence or not value or (value | reject('string') | list) or (value | select('eq', '') | list) %][[ fail('appliances: ' ~ name ~ ' must be a list of words') ]][% endif -%]
 [%- endmacro -%]
-[%- macro minutes(name, value) -%]
+[%- macro number(name, value) -%]
 [%- if value is not number or value is boolean or value < 0 %][[ fail('appliances: ' ~ name ~ ' must be a number, 0 or more, not ' ~ value) ]][% endif -%]
 [%- endmacro -%]
 
@@ -58,7 +58,7 @@
 [%- for k in ['entity', 'above'] if a.power[k] is not defined %][[ fail('appliances: ' ~ id ~ '.power needs ' ~ k) ]][% endfor -%]
 [[ entity(id ~ '.power.entity', a.power.entity) ]]
 [%- set power = {'entity': a.power.entity, 'above': a.power.above, 'start_after': a.power.start_after | default(2), 'end_after': a.power.end_after | default(15)} -%]
-[%- for k in ['above', 'start_after', 'end_after'] %][[ minutes(id ~ '.power.' ~ k, power[k]) ]][% endfor -%]
+[%- for k in ['above', 'start_after', 'end_after'] %][[ number(id ~ '.power.' ~ k, power[k]) ]][% endfor -%]
 [%- set _ = machines.append(dict(a, power=power)) -%]
 [%- else -%]
 [[ entity(id ~ '.state', a.state) ]]
