@@ -9,7 +9,7 @@
 # from templates/, ramka-preview.<lang>.yaml (unless preview_dashboard is false) and, with ng,
 # ramka-ng.<lang>.yaml and ramka-start.<lang>.yaml. Upgrade notes for an existing home: UPGRADE.md.
 id: ramka
-version: 0.54.0
+version: 0.55.0
 summary: Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar
 description_key: meta.description
 photo: null
@@ -263,7 +263,7 @@ inputs:
   energy:                       # 0.54.0 (SPEC-100): Ramka NG's Energy page with the component energy's cards, and its advice and
     type: bool                  # sources as the first tiles of the Status page. Needs that component; its readings listed in
     default: false              # status.power (sensor.energy_*) chart their day in the colours of the sources.
-  appliances:                   # Ramka NG's Appliances page (SPEC-101): washers, dryers and dishwashers as they work, a view per Area
+  appliances:                   # 0.55.0 (SPEC-101): Ramka NG's Appliances page: washers, dryers and dishwashers as they work, a view per Area
     type: bool                  # of Home Assistant. Needs the component appliances, whose sensors the page finds by itself. Classic
     default: false              # has no such page.
 

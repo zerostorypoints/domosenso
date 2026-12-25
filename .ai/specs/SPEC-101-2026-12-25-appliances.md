@@ -1,8 +1,8 @@
 # SPEC-101 The appliances component and its view in Ramka NG
 
 Status: approved 2026-12-25 by the owner.
-Base: built on `claude/ramka-energy-page` at `ac36e304` (pull request 550, not merged), whose rail, registry and
-package template the page also touches. It merges after that branch.
+Base: built on `claude/ramka-energy-page` at `ac36e304` (pull request 550, merged into `main` since), whose rail, registry and
+package template the page also touches.
 
 ## Intent
 

@@ -2,7 +2,29 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## 0.54.0 (unreleased) · NG Energy page
+## 0.55.0 (unreleased) · NG Appliances page
+
+Optional. Install the component `appliances` 0.1.0, map the machines in its inputs and set `appliances: true` here: Ramka NG
+gets the page Appliances and an Ambient screen, with washers, dryers and dishwashers that move as they work. Without
+the input nothing changes; Classic has no such page. Render and deploy both together, restart Home Assistant
+and refresh the dashboard.
+
+What to know before you switch it on ([README](README.md#appliances-0550-spec-101)):
+
+- The page finds the machines by itself, one screen per Area of Home Assistant. Set the machines' Areas there; one
+  without an Area stands under "Unassigned". `appliance_areas` on a screen of `ng.screens` limits what it shows.
+- In Ambient nothing appears by itself: *In Ambient* stands on *By the list*, and `appliances` is not in the list. Change
+  either per screen in Settings.
+- **Every screen with the page can start and stop a machine whose `buttons` you name** in the inputs of `appliances`, by a hold
+  of one second. There is no switch per screen. Leave `buttons` out for a view that only shows.
+- Two helpers per screen are new: `input_select.<p>_ng_<s>_appliances_mode` and `input_select.<p>_ng_<s>_appliances_motion`.
+
+Not tested yet: the hold in Safari and on an iPad, commands on a real machine, and the page on a real wall tablet,
+neither its look from a distance nor its speed over hours. It was tested in Chrome on a computer.
+
+To revert, remove the input, render and deploy. The component `appliances` can stay.
+
+## 0.54.0 (2026-12-25) · NG Energy page
 
 Optional. Install the component `energy` 0.1.0 and set `energy: true`: Ramka NG gets
 the page Energy with its cards (which source feeds the home, what electricity costs,
