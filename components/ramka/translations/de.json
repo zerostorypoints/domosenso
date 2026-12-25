@@ -1356,6 +1356,21 @@
         "sub": "Die Seite Energie öffnet sie immer mit einem Tippen",
         "off": "Auf der Seite Energie",
         "on": "Auch im Menü"
+      },
+      "appliances": {
+        "title": "Geräte",
+        "mode": "In Ambient",
+        "motion": "Bewegung",
+        "list": "Nach Liste",
+        "active": "Wenn aktiv",
+        "takeover": "Im Vordergrund",
+        "full": "Voll",
+        "calm": "Ruhig",
+        "still": "Keine",
+        "sub_list": "Sie erscheinen, wenn sie in der Liste der Ansichten stehen",
+        "sub_active": "Sie kommen zu den Ansichten dazu, solange etwas läuft oder bereitsteht",
+        "sub_active_swipe": "Ambient wechselt nicht: wische nach oben, solange etwas läuft oder bereitsteht",
+        "sub_takeover": "Sie ersetzen die Ansicht, solange etwas läuft oder bereitsteht"
       }
     },
     "empty": {
@@ -1379,6 +1394,8 @@
       "theme": "Design",
       "font": "Schrift",
       "look": "Stil",
+      "appliances_mode": "Geräte in Ambient",
+      "appliances_motion": "Bewegung der Geräte",
       "timer": "Timer zurück zu Ambient",
       "reset": "Diesen Bildschirm zurücksetzen",
       "reset_confirm": "Die Ramka-NG-Einstellungen dieses Bildschirms auf ihre ersten Werte zurücksetzen?"

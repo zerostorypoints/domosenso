@@ -301,6 +301,10 @@ helpers:
 [%- if inputs.energy | default(false) %]
   energy_details: input_boolean.[[ p ]]_[[ h ]]energy_details
 [%- endif %]
+[%- if inputs.appliances | default(false) %]
+  appliances_mode: input_select.[[ p ]]_[[ h ]]appliances_mode
+  appliances_motion: input_select.[[ p ]]_[[ h ]]appliances_motion
+[%- endif %]
 [%- if inputs.photo_dir | default(none) %]
   photo_mode: input_select.[[ p ]]_[[ h ]]photo_mode
 [%- endif %]

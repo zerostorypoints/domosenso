@@ -44,6 +44,12 @@ export function machines(ctx) {
 export const active = (m, now) => ["delayed", "running", "paused", "error"].includes(m.state)
   || (m.state === "done" && !!m.finished && now - m.finished < DONE_MS);
 
+// Until when (ms) a space is active: null while nothing in it is, Infinity while a machine works, else 2 hours after its last load was done.
+export function activeUntil(space, now) {
+  const on = space.machines.filter((m) => active(m, now));
+  return on.length ? Math.max(...on.map((m) => (m.state === "done" ? m.finished.getTime() + DONE_MS : Infinity))) : null;
+}
+
 // How far a run is, 0..1; null while its end is not known.
 export function progress(m, now) {
   if (m.state !== "running" || !m.since || !m.ends) return null;
@@ -70,20 +76,22 @@ const said = (ctx, key) => { const text = ctx.t(key); return text === key ? "" :
 export function lines(ctx, m, now) {
   const t = (key, vars) => ctx.t(`ng.appliances.${key}`, vars), when = (key, d) => (d ? [t(key, { time: clock(ctx, d, now) })] : []);
   const status = t(`state.${m.state}`);
+  // Without contact the start gives way to that: a card has room for two.
+  const lost = m.contact === false && m.state !== "offline", began = (key) => (lost ? [] : when(key, m.since));
   let phase = "", big = status, small = [];
   if (m.state === "running") {
     phase = m.phase ? said(ctx, `ng.appliances.phase.${word(m)}`) : "";
     const left = m.ends ? m.ends - now : null;
     if (left !== null) big = left > 0 ? span(ctx, left) : t("soon");
     else if (phase) { big = phase; phase = ""; }
-    small = [...(left > 0 ? when("end", m.ends) : []), ...when("since", m.since)];
+    small = [...(left > 0 ? when("end", m.ends) : []), ...began("since")];
   } else if (m.state === "done") {
     big = t("unload");
     small = when("since", m.finished);
   } else if (m.state === "delayed") {
     if (m.starts > now) { big = span(ctx, m.starts - now); small = when("start", m.starts); }
-  } else if (m.state === "paused" || m.state === "error") small = when("began", m.since);
-  if (m.contact === false && m.state !== "offline") small.push(t("no_contact"));
+  } else if (m.state === "paused" || m.state === "error") small = began("began");
+  if (lost) small.push(t("no_contact"));
   return { status, phase, big, small, settings: m.state === "offline" ? [] : settings(ctx, m) };
 }
 

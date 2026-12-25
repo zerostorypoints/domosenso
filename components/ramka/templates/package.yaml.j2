@@ -116,6 +116,18 @@
   data:
     option: follow_rotation
 [%- endif %]
+[%- if inputs.appliances | default(false) %]
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_appliances_mode
+  data:
+    option: list
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_appliances_motion
+  data:
+    option: full
+[%- endif %]
 - action: input_text.set_value
   target:
     entity_id: input_text.[[ p ]]_ng_[[ ng.id ]]_hidden
@@ -569,6 +581,18 @@ input_select:
   [[ p ]]_ng_[[ ng.id ]]_event_preview:
     name: [[ named(' ng ' ~ ng.label ~ ' event preview') ]]
     options: [follow_rotation, show, hide]
+  [%- endif %]
+  [%- if inputs.appliances | default(false) %]
+  # When the machines come into Ambient by themselves (by the rotation list, while active, instead of the screen
+  # on show), and how much their pictures move (SPEC-101).
+  [[ p ]]_ng_[[ ng.id ]]_appliances_mode:
+    name: [[ named(' ng ' ~ ng.label ~ ' appliances mode') ]]
+    icon: mdi:washing-machine
+    options: [list, active, takeover]
+  [[ p ]]_ng_[[ ng.id ]]_appliances_motion:
+    name: [[ named(' ng ' ~ ng.label ~ ' appliances motion') ]]
+    icon: mdi:rotate-360
+    options: [full, calm, still]
   [%- endif %]
   [[ p ]]_ng_[[ ng.id ]]_theme:
     name: [[ named(' ng ' ~ ng.label ~ ' theme') ]]

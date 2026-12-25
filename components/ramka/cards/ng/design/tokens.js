@@ -164,6 +164,8 @@ export const TOKENS = {
     // smallest text on an Ambient screen and the height of a tile's curve of the day.
     "--v-scr-out": "72px", "--v-scr-solo": "144px", "--v-scr-min": "40px", "--t-scr-cond": "24px",
     "--t-scr-min": "18px", "--t-scr-hum": "22px", "--t-scr-mm": "20px", "--h-scr-curve": "76px", "--t-scr-room": "28px",
+    // The appliances' screen (pages/ambient-appliances.js): the time left of one of several machines; one alone has --v-scr-hero.
+    "--v-apl": "88px",
     // A photo shown whole lies over a blurred, dimmed copy of itself (widgets/photo-fill.js).
     "--photo-blur": "36px", "--photo-dim": ".55",
     // Photo captions are read from across the room: the title and the date near the sofa (the overview's
@@ -206,6 +208,7 @@ export const FAR_LARGE = {
   // under 48 in a dense grid, nothing under 22, the curve of the day 96 high.
   "--v-scr-out": "92px", "--v-scr-solo": "184px", "--v-scr-min": "48px", "--t-scr-cond": "30px",
   "--t-scr-min": "22px", "--t-scr-hum": "32px", "--t-scr-mm": "22px", "--h-scr-curve": "96px", "--t-scr-room": "36px",
+  "--v-apl": "116px",
   // The overview's Inside, Outside and Air cards (v14 O2): the inside 112, the outside 64, the CO₂ 88.
   // Photo captions (title 38 px, the date stays 24) and the level of the room in the takeover, read
   // from across the room: the number 64, its "dB in the room" 26.

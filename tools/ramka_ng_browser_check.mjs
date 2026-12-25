@@ -11,7 +11,7 @@
 // settings-{night,day}-<W>x<H>, settings-pl-night-<W>x<H> (in Polish), settings-system-day-<W>x<H>
 // (the system font; the harness fails a settings button outside its card); energy-<state>-{night,day}-<W>x<H>
 // the Energy page, its details and its Ambient screen. appliances-<scene>-{night,day}-<W>x<H>
-// the Appliances page with the machines of a scene (sceneMachines in testing/fixture-hass.mjs). `empty` is Ambient far
+// the Appliances page with the machines of a scene (sceneMachines in testing/fixture-hass.mjs), appliances-ambient-<scene>-... their screen in Ambient. `empty` is Ambient far
 // with no room sensor in the config;
 // ambient-short-{night,day}-<W>x<H> the overview across the room on a short WebView (SHORT_SIZES),
 // paused music and a long condition (the harness fails when a card cuts a text off);
@@ -235,9 +235,30 @@ export function matrix() {
     cases.push({ name: `appliances-three-day-${s}`, query: { ...page, theme: "light", machines: "three" }, width, height });
     cases.push({ name: `appliances-open-day-${s}`, query: { ...page, theme: "light", machines: "open" }, width, height });
     cases.push({ name: `appliances-one-night-${s}`, query: { ...page, theme: "dark", machines: "kitchen" }, width, height });
+    cases.push({ name: `appliances-lost3-day-${s}`, query: { ...page, theme: "light", machines: "lost3" }, width, height });
     cases.push({ name: `appliances-long-night-${s}`, query: { ...page, theme: "dark", machines: "long", lang: "de" }, width, height });
     cases.push({ name: `appliances-spaces-night-${s}`, query: { ...page, theme: "dark", machines: "spaces", details: "1" }, width, height });
     if (s === "1100x720") for (const e of ["elevens", "elevens3"]) cases.push({ name: `appliances-${e}-night-${s}`, query: { ...page, theme: "dark", machines: e }, width, height });
+  }
+  // The appliances in Ambient: a space alone and side by side, as the takeover beside the music, across the room and near.
+  for (const s of ["500x860", "1100x600", ...SIZES, "800x1280"]) {
+    const [width, height] = size(s);
+    const amb = { ui: "ambient", placement: "far", music: "paused", lang: "pl", theme: "dark", expect: ".aap[data-go=appliances] .aac" };
+    const add = (name, query) => cases.push({ name: `appliances-ambient-${name}-${s}`, query: { ...amb, ...query }, width, height });
+    add("done-night", { machines: "done", aplmode: "takeover" });
+    add("pair-day", { machines: "pair", aplmode: "takeover", theme: "light" });
+    add("near-night", { machines: "done", aplmode: "takeover", placement: "near" });
+    add("kitchen-night", { machines: "kitchen", aplmode: "takeover" });
+    add("three-night", { machines: "three", aplmode: "takeover" });
+    add("lost3-day", { machines: "lost3", aplmode: "takeover", theme: "light" });
+    add("one-of-two-night", { machines: "resting", aplmode: "takeover" });
+    add("long-night", { machines: "long", aplmode: "takeover", lang: "de" });
+    add("rest-day", { machines: "rest", screen: "appliances", theme: "light" });
+    if (s === "1280x800") {
+      add("open-day", { machines: "open", aplmode: "takeover", theme: "light" });
+      add("four-night", { machines: "four", aplmode: "takeover" });
+      add("music-night", { machines: "pair", aplmode: "takeover", music: "", expect: ".amus" });
+    }
   }
   // Settings with the longest labels (Polish) and with the system font, wider than Geist on Linux:
   // every button stays inside its card.

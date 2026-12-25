@@ -303,3 +303,35 @@ test("a local screen does not offer the stand and shows a minute in its place", 
   assert.equal(host.querySelector('[data-set="back"] [data-v="stand"]'), null);
   assert.deepEqual(pressed(host, "back"), ["60"]);
 });
+
+const APPLIANCES = { appliances_mode: "input_select.r_ng_wall_appliances_mode", appliances_motion: "input_select.r_ng_wall_appliances_motion" };
+const withAppliances = ({ mode = "list", motion = "full", states = {}, ...over } = {}) => setup({
+  cfg: config({ helpers: { ...HELPERS, ...APPLIANCES }, appliances_page: true, rooms: [{ id: "living", name: "Living room", temperature: "sensor.t" }], ...over }),
+  states: { ...baseStates(states), [APPLIANCES.appliances_mode]: { state: mode, attributes: {} }, [APPLIANCES.appliances_motion]: { state: motion, attributes: {} } } });
+const subOf = (host) => host.querySelector('[data-set="appliances_mode"]').closest(".opt").querySelector(".sub").textContent;
+
+test("a home with appliances chooses when they come and how they move; another sees neither", () => {
+  const { host, click, calls } = withAppliances();
+  assert.deepEqual([pressed(host, "appliances_mode"), pressed(host, "appliances_motion")], [["list"], ["full"]]);
+  assert.deepEqual(["appliances_mode", "appliances_motion"].map((k) => [...host.querySelectorAll(`[data-set="${k}"] button`)].map((b) => b.dataset.v)), [["list", "active", "takeover"], ["full", "calm", "still"]]);
+  click('[data-set="appliances_mode"] [data-v="takeover"]');
+  click('[data-set="appliances_motion"] [data-v="calm"]');
+  assert.deepEqual(calls, [["input_select", "select_option", { entity_id: APPLIANCES.appliances_mode, option: "takeover" }], ["input_select", "select_option", { entity_id: APPLIANCES.appliances_motion, option: "calm" }]]);
+  assert.deepEqual([pressed(host, "appliances_mode"), pressed(host, "appliances_motion")], [["takeover"], ["calm"]]);
+  for (const over of [{ appliances_page: undefined }, { helpers: HELPERS }]) assert.equal(withAppliances(over).host.querySelector('[data-set^="appliances"]'), null);
+});
+
+test("each mode says what it does; `active` says that a swipe is needed where Ambient does not turn", () => {
+  const texts = ["list", "active", "takeover"].map((mode) => subOf(withAppliances({ mode }).host));
+  assert.equal(new Set(texts).size, 3);
+  assert.match(texts[1], /swipe/);
+  assert.doesNotMatch(subOf(withAppliances({ mode: "active", states: { rotate: "on" } }).host), /swipe/);
+  assert.match(subOf(withAppliances({ mode: "active", states: { rotate: "on" }, rooms: [] }).host), /swipe/, "a screen without a room sensor never turns");
+});
+
+test("the rotation list offers the appliances only to a home that has them", () => {
+  const { host, click, calls } = withAppliances();
+  click('[data-rot="appliances"]');
+  assert.deepEqual(calls.at(-1)[2].value, "overview,climate,air,photos,appliances");
+  assert.equal(setup().host.querySelector('[data-rot="appliances"]'), null);
+});

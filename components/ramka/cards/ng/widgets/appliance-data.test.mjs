@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { makeContext } from "../core/context.js";
-import { UNASSIGNED, active, lines, machines, progress, sentence, spaces } from "./appliance-data.js";
+import { UNASSIGNED, active, activeUntil, lines, machines, progress, sentence, spaces } from "./appliance-data.js";
 import en from "../../../translations/en.json" with { type: "json" };
 import de from "../../../translations/de.json" with { type: "json" };
 import polish from "../../../translations/pl.json" with { type: "json" };
@@ -78,7 +78,10 @@ test("every other state in its words", () => {
 
 test("a machine known by its power is running since, no more", () => {
   assert.deepEqual(said(sensor("dishwasher", "running", { since: iso(13, 40) }), { lang: "pl" }), { status: "Pracuje", phase: "", big: "Pracuje", small: ["od 13:40"], settings: [] });
-  assert.deepEqual(said(sensor("dishwasher", "running", { since: iso(13, 40), contact: false }), { lang: "pl" }).small, ["od 13:40", "brak połączenia"]);
+  assert.deepEqual(said(sensor("dishwasher", "running", { since: iso(13, 40), contact: false }), { lang: "pl" }).small, ["brak połączenia"]);
+  assert.deepEqual(said(sensor("washer", "running", { since: iso(13, 40), ends: iso(14, 56), contact: false }), { lang: "pl" }).small, ["koniec 14:56", "brak połączenia"], "the start gives way: there is room for two");
+  assert.deepEqual(said(sensor("washer", "paused", { since: iso(13, 40), contact: false }), { lang: "pl" }).small, ["brak połączenia"]);
+  assert.deepEqual(said(sensor("washer", "done", { finished: iso(13, 40), contact: false }), { lang: "pl" }).small, ["od 13:40", "brak połączenia"], "that is when it ended");
 });
 
 test("nothing unknown is written: no dash, no empty line", () => {
@@ -210,4 +213,12 @@ test("Laundry gives way to a space that is called so; Unassigned is no Area's id
   const own = { area: "unassigned", area_name: "Unassigned stock" };
   assert.deepEqual(spaces(ctxOf([sensor("dishwasher", "ready", own), sensor("washer", "ready")])).map((s) => [s.id, s.title]), [["unassigned", "Unassigned stock"], [UNASSIGNED, "Unassigned"]]);
   assert.doesNotMatch(UNASSIGNED, /^[a-z0-9_]+$/);
+});
+
+test("a space is active until its last finished load is 2 hours old, without end while a machine works", () => {
+  const until = (...list) => activeUntil({ machines: machines(ctxOf(list)) }, NOW);
+  assert.equal(until(sensor("washer", "ready"), sensor("dryer", "off")), null);
+  assert.equal(until(sensor("washer", "done", { finished: iso(13, 32) }), sensor("dryer", "done", { finished: iso(14, 2) })), at(16, 2).getTime());
+  assert.equal(until(sensor("washer", "done", { finished: iso(13, 32) }), sensor("dryer", "paused")), Infinity);
+  assert.equal(until(sensor("washer", "done", { finished: iso(12, 32) })), null);
 });

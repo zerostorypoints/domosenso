@@ -13,6 +13,9 @@
 //                                     page nothing to show (Controls with every device hidden)
 //   })
 //
+// An Ambient screen (`ambient-<id>`) that stands for several, one per sub (pages/ambient-appliances.js), gets the sub:
+// title(ctx, sub), views(ctx, sub) and mount(host, ctx, {sub}).
+//
 // `widget(name | module, host, opts)` mounts a widget (widgets/index.js) through the app, which then
 // updates it only when one of its `entities` changed. ctx carries, beside core/context.js:
 // route, ui, placement, settings (the store's read), sheet (the open sheet or null), go(route),

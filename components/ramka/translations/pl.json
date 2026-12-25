@@ -1356,6 +1356,21 @@
         "sub": "Na stronie Energia zawsze otwiera je dotknięcie",
         "off": "Na stronie Energia",
         "on": "Także w menu"
+      },
+      "appliances": {
+        "title": "Urządzenia",
+        "mode": "W Ambient",
+        "motion": "Ruch",
+        "list": "Według listy",
+        "active": "Gdy pracują",
+        "takeover": "Na wierzchu",
+        "full": "Pełny",
+        "calm": "Spokojny",
+        "still": "Brak",
+        "sub_list": "Widać je, gdy są na liście ekranów",
+        "sub_active": "Dołączają do ekranów, gdy coś pracuje lub czeka na opróżnienie",
+        "sub_active_swipe": "Ekrany się nie przełączają: przesuń w górę, gdy coś pracuje lub czeka na opróżnienie",
+        "sub_takeover": "Zastępują ekran, gdy coś pracuje lub czeka na opróżnienie"
       }
     },
     "empty": {
@@ -1379,6 +1394,8 @@
       "theme": "Motyw",
       "font": "Krój pisma",
       "look": "Styl",
+      "appliances_mode": "Urządzenia w Ambient",
+      "appliances_motion": "Ruch urządzeń",
       "timer": "Licznik powrotu do Ambient",
       "reset": "Resetuj ten ekran",
       "reset_confirm": "Przywrócić pierwsze wartości ustawień Ramka NG tego ekranu?"

@@ -366,11 +366,13 @@ provides:                       # <prefix> from inputs
     - {id: "input_text.<prefix>_ng_<s>_page", stability: stable, note: "with ng; max 64, the Dashboard page and sub-view, first value home; page ids are additive (SPEC-072)"}
     - {id: "input_select.<prefix>_ng_<s>_photo_mode", stability: stable, options: [separate, interleaved], note: "with ng and photo_dir, separate by default (SPEC-091)"}
     - {id: "input_select.<prefix>_ng_<s>_event_preview", stability: stable, options: [follow_rotation, show, hide], note: "with ng and calendar, follow_rotation by default (SPEC-091)"}
-    - {id: "input_text.<prefix>_ng_<s>_{rotation,hidden}", stability: stable, note: "with ng; rotation max 255, initially overview,climate,air,photos, accepts status (SPEC-091); hidden max 255, the entity ids of the inputs' devices left out of this screen's Controls, first value empty (every device) (SPEC-072)"}
+    - {id: "input_text.<prefix>_ng_<s>_{rotation,hidden}", stability: stable, note: "with ng; rotation max 255, initially overview,climate,air,photos, accepts status (SPEC-091) and, with appliances, appliances (every space, SPEC-101); hidden max 255, the entity ids of the inputs' devices left out of this screen's Controls, first value empty (every device) (SPEC-072)"}
     - {id: "input_select.<prefix>_ng_<s>_placement", stability: stable, options: [far, near, hand], note: "with ng; first value the screen's input (SPEC-072)"}
     - {id: "input_select.<prefix>_ng_<s>_back", stability: stable, options: ["30", "60", "300", stand], note: "with ng; seconds back to Ambient, or stand; first value 60, stand for placement hand (SPEC-072)"}
     - {id: "input_select.<prefix>_ng_<s>_approach", stability: stable, options: [home, controls, stay], note: "with ng; what a person arriving gets; first value home (SPEC-072)"}
     - {id: "input_boolean.<prefix>_ng_<s>_energy_details", stability: stable, note: "with ng and energy; the details of the Energy page in the rail; first value off (SPEC-100)"}
+    - {id: "input_select.<prefix>_ng_<s>_appliances_mode", stability: stable, options: [list, active, takeover], note: "with ng and appliances; when the machines come into Ambient; first value list (SPEC-101)"}
+    - {id: "input_select.<prefix>_ng_<s>_appliances_motion", stability: stable, options: [full, calm, still], note: "with ng and appliances; how much their pictures move; first value full (SPEC-101)"}
     - {id: "input_boolean.<prefix>_ng_<s>_rotate", stability: stable, note: "with ng; opt-in Ambient rotation; first value off (SPEC-072)"}
     - {id: "input_select.<prefix>_ng_<s>_theme", stability: stable, options: [dark, light], note: "with ng; per-screen look; first value dark (SPEC-072)"}
     - {id: "input_select.<prefix>_ng_<s>_font", stability: stable, options: [geist, system, own], note: "with ng; per-screen typeface; first value geist (SPEC-072)"}

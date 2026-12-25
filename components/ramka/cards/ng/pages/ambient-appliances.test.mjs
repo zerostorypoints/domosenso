@@ -1,0 +1,397 @@
+// The appliances in Ambient (SPEC-101): a screen per space, the three modes, the takeover beside the music's.
+// Nothing is switched from here, and nothing runs on when a screen leaves.
+import { test, beforeEach, afterEach, mock } from "node:test";
+import assert from "node:assert/strict";
+import { demoStates, ROOMS, LIMITS, NOW } from "../widgets/testing/demo.mjs";
+import { registerPage, clearPages, pageOf } from "../shell/pages.js";
+import { stepsOf } from "./ambient.js";
+import "../ramka-app.js";
+
+const REAL = Object.fromEntries(["ambient", "music", "ambient-music", "appliances", "ambient-appliances"].map((id) => [id, pageOf(id)]));
+const helpers = { ui: "input_select.r_ui", page: "input_text.r_page", placement: "input_select.r_pl",
+  back: "input_select.r_back", approach: "input_select.r_ap", rotate: "input_boolean.r_rot",
+  rotation: "input_text.r_rots", hidden: "input_text.r_hid", theme: "input_select.r_theme", font: "input_select.r_font",
+  appliances_mode: "input_select.r_apl_mode", appliances_motion: "input_select.r_apl_motion" };
+const CONFIG = {
+  prefix: "r", lang: "pl", screen: { id: "wall", label: "Wall", placement: "far", room: "living", tablet: true },
+  helpers, attention: "sensor.r_attention", weather: "weather.home", rooms: ROOMS, air_limits: LIMITS, appliances_page: true,
+  media: { player: "media_player.living", label: "Speaker", hifisync: { enabled: false, listeners: null } }, reload: "input_button.r_reload",
+};
+const EMPTY = { ...CONFIG, rooms: [], air_limits: null };
+
+const st = (state, attributes = {}) => ({ state: String(state), attributes, last_changed: "2026-12-06T20:00:00Z" });
+const MIN = 60000, ago = (min) => new Date(NOW.getTime() - min * MIN).toISOString();
+const ORDER = ["washer", "dryer", "washer_2", "dryer_2", "dishwasher"];
+const m = (id, state, over = {}) => ({ [`sensor.appliances_${id}`]: st(state, { component: "appliances", id, kind: id.replace(/_\d$/, ""), order: ORDER.indexOf(id), contact: true, controls: {}, ...over }) });
+const bath = { area: "bathroom", area_name: "Łazienka" }, kitchen = { area: "kitchen", area_name: "Kuchnia" };
+const RUN = { since: ago(60), ends: ago(-24), phase: "rinse" };
+const washer = (state = "running", o = {}) => m("washer", state, { ...bath, ...(state === "running" ? RUN : {}), ...o });
+const dryer = (state = "ready", o = {}) => m("dryer", state, { ...bath, ...o });
+const dishes = (state = "ready", o = {}) => m("dishwasher", state, { ...kitchen, ...(state === "running" ? { since: ago(30) } : {}), ...o });
+
+function hassOf({ mode = "list", motion = "full", rotate = "off", rotation = "overview,climate", playing = false, over = {} } = {}) {
+  const calls = [];
+  const states = {
+    ...demoStates(),
+    "input_select.r_ui": st("ambient"), "input_text.r_page": st("home"), "input_select.r_pl": st("far"),
+    "input_select.r_back": st("60"), "input_select.r_ap": st("home"), "input_boolean.r_rot": st(rotate),
+    "input_text.r_rots": st(rotation), "input_text.r_hid": st(""), "input_select.r_theme": st("dark"), "input_select.r_font": st("geist"),
+    "input_select.r_apl_mode": st(mode), "input_select.r_apl_motion": st(motion), "input_select.r_mode": st("ambient"),
+    "sensor.r_attention": st(0, { items: [] }), "binary_sensor.r_media_playing": st(playing ? "on" : "off"),
+    "input_select.r_music_mode": st("takeover"), "input_boolean.r_page_music": st("on"), ...over,
+  };
+  states["media_player.living"] = st(playing ? "playing" : "paused", states["media_player.living"].attributes);
+  return { language: "pl", states, calls, callService: (d, s, data) => calls.push([`${d}.${s}`, data.entity_id, data.option ?? data.value]),
+    hassUrl: (p) => `http://ha.local${p}`, callWS: () => Promise.resolve({}),
+    connection: { subscribeMessage: () => Promise.resolve(() => {}) } };
+}
+const put = (app, over) => { app.hass = { ...app.hass, states: { ...app.hass.states, ...over } }; };
+const play = (app, on = true) => put(app, { "binary_sensor.r_media_playing": st(on ? "on" : "off"), "media_player.living": st(on ? "playing" : "paused", app.hass.states["media_player.living"].attributes) });
+
+function stubPage(name) {
+  registerPage(name, { title: () => name, sentence: () => "", mount: () => ({ entities: [], update() {} }) });
+}
+// What runs: the timers, the frames asked for and the observers, each counted until it ends.
+const live = { timers: new Set(), frames: new Set(), observers: new Set(), listeners: 0 };
+const saved = {};
+beforeEach(() => {
+  mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: NOW });
+  for (const n of ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "requestAnimationFrame", "cancelAnimationFrame", "ResizeObserver"]) saved[n] = globalThis[n];
+  for (const s of [live.timers, live.frames, live.observers]) s.clear();
+  live.listeners = 0;
+  for (const [set, clear, once] of [["setTimeout", "clearTimeout", true], ["setInterval", "clearInterval", false]]) {
+    globalThis[set] = (f, ms, ...a) => { const id = saved[set](() => { if (once) live.timers.delete(id); f(...a); }, ms); live.timers.add(id); return id; };
+    globalThis[clear] = (id) => { live.timers.delete(id); saved[clear](id); };
+  }
+  let n = 0;
+  globalThis.requestAnimationFrame = () => { live.frames.add(++n); return n; };
+  globalThis.cancelAnimationFrame = (id) => live.frames.delete(id);
+  globalThis.ResizeObserver = undefined;
+  clearPages();
+  for (const [id, page] of Object.entries(REAL)) if (page) registerPage(id, page);
+  stubPage("home"); stubPage("ambient-climate"); stubPage("ambient-air");
+  document.body.replaceChildren();
+});
+afterEach(() => { document.body.replaceChildren(); Object.assign(globalThis, saved); mock.timers.reset(); });
+
+function appOf(hass, config = CONFIG) {
+  const app = document.createElement("ramka-app");
+  app.setConfig(config);
+  document.body.append(app);
+  app.hass = hass;
+  return app;
+}
+const $ = (app, s) => app.shadowRoot.querySelector(s);
+const stepOf = (app) => $(app, ".amb").dataset.step;
+const title = (app) => $(app, ".top h1").textContent;
+const card = (app, id) => $(app, `.aap [data-appliance="${id}"]`);
+const cards = (app) => [...app.shadowRoot.querySelectorAll(".aap [data-appliance]")].map((c) => c.dataset.appliance);
+const says = (app, id, s) => card(app, id).querySelector(s).textContent.replaceAll("\u00a0", " ");
+const picture = (app, id) => card(app, id).querySelector(".pic").firstElementChild;
+const up = (app) => app._onSwipe("up"), down = (app) => app._onSwipe("down");
+const round = (app, n) => { const seen = [stepOf(app)]; for (let i = 1; i < n; i++) { mock.timers.tick(20000); seen.push(stepOf(app)); } return seen; };
+const LAUNDRY = "appliances:bathroom", KITCHEN = "appliances:kitchen";
+
+// ---- The three modes
+
+test("list: a working machine changes nothing; `appliances` in the list stands for every space, one after the other", () => {
+  const all = { ...washer(), ...dryer(), ...dishes() };
+  const app = appOf(hassOf({ rotate: "on", over: all }));
+  assert.deepEqual(round(app, 3), ["overview", "climate", "overview"]);
+  put(app, { "input_text.r_rots": st("overview,appliances,climate") });
+  assert.deepEqual(round(app, 5), ["overview", LAUNDRY, KITCHEN, "climate", "overview"]);
+});
+
+test("a screen is titled as its space on the page, machines without an Area too", () => {
+  const app = appOf(hassOf({ rotation: "appliances", over: { ...washer(), ...dishes("ready", { area: 101, area_name: 101 }), ...m("dryer", "ready", { area: null }) } }));
+  const seen = [];
+  for (let i = 0; i < 3; i++) { seen.push([stepOf(app), title(app)]); up(app); }
+  assert.deepEqual(seen, [[LAUNDRY, "Pranie"], ["appliances:101", "101"], ["appliances:no-area", "Nieprzypisane"]]);
+});
+
+test("`appliances` in the list of a home without machines, or without the page, is no screen", () => {
+  assert.equal(stepOf(appOf(hassOf({ rotation: "appliances" }))), "overview");
+  const app = appOf(hassOf({ rotation: "appliances,climate", mode: "takeover", over: washer() }), { ...CONFIG, appliances_page: undefined });
+  up(app);
+  assert.equal(stepOf(app), "climate");
+  up(app);
+  assert.equal(stepOf(app), "climate", "nothing else is in the list");
+});
+
+test("active: a space joins the list while something in it is active and leaves it after", () => {
+  const app = appOf(hassOf({ mode: "active", rotate: "on", over: { ...washer(), ...dishes() } }));
+  assert.equal($(app, ".pager .pg-s").children.length, 3);
+  assert.deepEqual(round(app, 4), ["overview", "climate", LAUNDRY, "overview"]);
+  put(app, washer("ready"));
+  assert.deepEqual(round(app, 3), ["overview", "climate", "overview"]);
+  put(app, { ...washer("ready"), "input_text.r_rots": st("overview,climate,appliances"), ...dishes("running") });
+  assert.deepEqual(round(app, 5), ["overview", "climate", LAUNDRY, KITCHEN, "overview"], "in the list already: once, not twice");
+});
+
+test("active: a load that is done leaves after 2 hours without any reading, also while it is on screen", () => {
+  const app = appOf(hassOf({ mode: "active", over: dishes("done", { finished: ago(110) }) }));
+  up(app); up(app);
+  assert.equal(stepOf(app), KITCHEN);
+  mock.timers.tick(10 * MIN + 1);
+  assert.equal(stepOf(app), "overview");
+});
+
+test("active with the rotation off: one swipe away, also in the layout without room sensors", () => {
+  const app = appOf(hassOf({ mode: "active", rotation: "overview", over: washer() }));
+  mock.timers.tick(5 * MIN);
+  assert.equal(stepOf(app), "overview");
+  up(app);
+  assert.equal(stepOf(app), LAUNDRY);
+  const bare = appOf(hassOf({ mode: "active", over: washer() }), EMPTY);
+  assert.equal($(bare, ".amb").dataset.layout, "empty");
+  up(bare);
+  assert.equal(stepOf(bare), LAUNDRY);
+});
+
+test("active: an overview that is the only screen of the list, or the list's only one with cards, stays", () => {
+  const app = appOf(hassOf({ mode: "active", rotate: "on", rotation: "overview", over: washer() }));
+  assert.deepEqual(round(app, 3), ["overview", LAUNDRY, "overview"]);
+  assert.ok($(app, ".amb-base [data-widget]"), "with its cards");
+});
+
+test("a list of the appliances alone shows them instead of a black overview", () => {
+  const app = appOf(hassOf({ rotate: "on", rotation: "appliances", over: { ...washer("ready"), ...dishes() } }));
+  assert.deepEqual(round(app, 3), [LAUNDRY, KITCHEN, LAUNDRY]);
+});
+
+test("without the input the steps are the list's, whatever the sensors say", () => {
+  const ctx = { config: { ...CONFIG, appliances_page: undefined }, hass: { states: washer() }, settings: { rotation: ["overview"], appliances_mode: "active" }, state: () => ({}) };
+  assert.deepEqual(stepsOf(ctx, "far"), ["overview"]);
+});
+
+// ---- The takeover
+
+test("takeover: only the space where something is active stands in, and the rotation returns to the screen it left", () => {
+  const app = appOf(hassOf({ mode: "takeover", rotate: "on", over: { ...washer("ready"), ...dryer(), ...dishes() } }));
+  assert.deepEqual(round(app, 2), ["overview", "climate"]);
+  put(app, washer());
+  assert.deepEqual([stepOf(app), title(app), cards(app)], [LAUNDRY, "Pranie", ["washer", "dryer"]]);
+  assert.equal($(app, ".pager .pg-s"), null);
+  mock.timers.tick(3 * MIN);
+  assert.equal(stepOf(app), LAUNDRY);
+  put(app, washer("ready"));
+  assert.equal(stepOf(app), "climate");
+});
+
+test("two spaces that work alternate every 20 s, as with the music", () => {
+  const app = appOf(hassOf({ mode: "takeover", over: { ...washer(), ...dishes("running") } }));
+  assert.deepEqual(round(app, 4), [LAUNDRY, KITCHEN, LAUNDRY, KITCHEN]);
+  play(app);
+  assert.deepEqual(round(app, 4), ["ambient-music", KITCHEN, LAUNDRY, "ambient-music"]);
+  play(app, false);
+  put(app, dishes());
+  assert.deepEqual(round(app, 2), [LAUNDRY, LAUNDRY]);
+});
+
+test("takeover works in the layout without room sensors", () => {
+  const app = appOf(hassOf({ mode: "takeover", over: washer() }), EMPTY);
+  assert.equal(stepOf(app), LAUNDRY);
+});
+
+test("a swipe sends away the one on screen until a machine's state changes; a phase does not count", () => {
+  const app = appOf(hassOf({ mode: "takeover", playing: true, over: { ...washer(), ...dryer() } }));
+  assert.equal(stepOf(app), "ambient-music");
+  mock.timers.tick(20000);
+  assert.equal(stepOf(app), LAUNDRY);
+  up(app);
+  assert.equal(stepOf(app), "ambient-music", "the other takeover is what comes next");
+  up(app);
+  assert.equal(stepOf(app), "climate");
+  put(app, washer("running", { phase: "spin" }));
+  mock.timers.tick(MIN);
+  assert.equal(stepOf(app), "climate");
+  put(app, washer("done", { finished: ago(0), since: ago(60) }));
+  assert.equal(stepOf(app), LAUNDRY);
+  down(app);
+  assert.equal(stepOf(app), "overview");
+});
+
+test("what was sent away stays away after the Dashboard and after the screen slept; the next load shows", () => {
+  const app = appOf(hassOf({ mode: "takeover", over: washer("done", { finished: ago(5), since: ago(60) }) }));
+  up(app);
+  assert.equal(stepOf(app), "climate");
+  put(app, { "input_select.r_ui": st("dashboard") });
+  put(app, { "input_select.r_ui": st("ambient") });
+  assert.equal(stepOf(app), "climate");
+  put(app, { "input_select.r_mode": st("off") });
+  put(app, { "input_select.r_mode": st("ambient") });
+  assert.equal(stepOf(app), "overview");
+  // A whole load while nobody looked: done again, but another one.
+  put(app, { "input_select.r_ui": st("dashboard") });
+  put(app, washer("done", { finished: ago(0), since: ago(3) }));
+  put(app, { "input_select.r_ui": st("ambient") });
+  assert.equal(stepOf(app), LAUNDRY);
+});
+
+test("nothing is claimed while the tablet's mode is off", () => {
+  const app = appOf(hassOf({ mode: "takeover", over: { ...washer(), "input_select.r_mode": st("off") } }));
+  assert.equal(stepOf(app), "overview");
+  assert.equal(live.frames.size, 0);
+  put(app, { "input_select.r_mode": st("ambient") });
+  assert.equal(stepOf(app), LAUNDRY);
+});
+
+test("a finished load stands in for 2 hours, then the screen is itself again without any reading", () => {
+  const app = appOf(hassOf({ mode: "takeover", over: washer("done", { finished: ago(119) }) }));
+  assert.equal(stepOf(app), LAUNDRY);
+  mock.timers.tick(MIN);
+  assert.equal(stepOf(app), "overview");
+});
+
+test("a screen's appliance_areas narrow Ambient as they narrow the page", () => {
+  const all = { ...washer("running", { area: null }), ...dishes("running"), ...m("dryer", "running", { ...RUN, area: 101, area_name: 101 }) };
+  const seen = (areas) => { const app = appOf(hassOf({ mode: "takeover", over: all }), { ...CONFIG, screen: { ...CONFIG.screen, appliance_areas: areas } }); return [...new Set(round(app, 4))]; };
+  assert.deepEqual(seen(["kitchen"]), [KITCHEN]);
+  assert.deepEqual(seen([101, "unassigned"]), ["appliances:101", "appliances:no-area"]);
+  assert.deepEqual(seen(["attic"]), ["overview"]);
+});
+
+test("a machine the screen knew nothing of takes over when it comes", () => {
+  const app = appOf(hassOf({ mode: "takeover" }));
+  assert.equal(stepOf(app), "overview");
+  put(app, washer());
+  assert.equal(stepOf(app), LAUNDRY);
+});
+
+// ---- No command
+
+test("no service is called by a swipe or a hold; a tap opens the space's page and nothing else", () => {
+  const app = appOf(hassOf({ mode: "takeover", over: { ...washer("ready", { remote: true, controls: { start: "button.start", stop: "button.stop", program: "select.p" } }), ...dryer("done", { finished: ago(1) }), ...dishes("running") } }));
+  mock.timers.tick(20000);
+  assert.equal(stepOf(app), KITCHEN);
+  const fire = (type, x) => { const e = new window.MouseEvent(type, { bubbles: true, composed: true, clientX: x, clientY: 100 }); Object.defineProperty(e, "pointerId", { value: 1 }); card(app, "dishwasher").dispatchEvent(e); };
+  assert.equal($(app, ".aap button, .aap input, .aap select"), null);
+  fire("pointerdown", 100); mock.timers.tick(3000); fire("pointerup", 100);
+  for (const dir of ["left", "right"]) app._onSwipe(dir);
+  assert.deepEqual(app.hass.calls, []);
+  assert.equal(stepOf(app), KITCHEN);
+  fire("click", 100);
+  assert.deepEqual(app.hass.calls, [["input_select.select_option", "input_select.r_ui", "dashboard"], ["input_text.set_value", "input_text.r_page", "appliances/kitchen"]]);
+  document.body.replaceChildren();
+  const swiped = appOf(hassOf({ mode: "takeover", over: washer() }));
+  up(swiped); down(swiped); mock.timers.tick(MIN);
+  assert.deepEqual(swiped.hass.calls, []);
+});
+
+// ---- What it shows
+
+test("a card says the name, what it does, the time left large and the end; not the settings or the start", () => {
+  const app = appOf(hassOf({ mode: "takeover", over: { ...washer("running", { controls: { program: "select.p" } }), "select.p": st("Bawełna"), ...dryer("done", { finished: ago(31) }) } }));
+  assert.deepEqual([".nm", ".ph", ".big", ".sm"].map((s) => says(app, "washer", s)), ["Pralka", "Płukanie", "24 min", "koniec 21:37"]);
+  assert.deepEqual([".nm", ".big", ".sm"].map((s) => says(app, "dryer", s)), ["Suszarka", "Można wyjąć", "od 20:42"]);
+  assert.equal(card(app, "dryer").querySelector(".ph").hidden, true);
+  assert.doesNotMatch($(app, ".aap").textContent, /Bawełna/);
+  assert.equal(picture(app, "washer").dataset.size, "far");
+});
+
+test("a delayed start says what the time is for; a lost contact is said", () => {
+  const app = appOf(hassOf({ mode: "takeover", over: { ...washer("delayed", { starts: ago(-150) }), ...dryer("running", { ...RUN, phase: "dry", contact: false }) } }));
+  assert.deepEqual([".ph", ".big", ".sm"].map((s) => says(app, "washer", s)), ["Czeka na start", "2 h 30 min", "start 23:43"]);
+  assert.equal(says(app, "dryer", ".sm"), "brak połączenia", "one line, and that is the one to know");
+});
+
+test("what works takes the room, what rests is smaller and dimmed; all at rest are equal", () => {
+  const app = appOf(hassOf({ rotation: "appliances", over: { ...washer(), ...dryer(), ...m("washer_2", "off", bath) } }));
+  const root = () => $(app, ".aap"), rest = () => cards(app).filter((id) => card(app, id).hasAttribute("data-dim"));
+  assert.deepEqual([root().dataset.count, root().style.getPropertyValue("--shares")], ["3", "2fr 1fr 1fr"], "half the width");
+  assert.deepEqual(rest(), ["dryer", "washer_2"]);
+  put(app, washer("ready"));
+  assert.deepEqual([root().style.getPropertyValue("--shares"), rest()], ["1fr 1fr 1fr", []]);
+  put(app, { ...washer(), ...dryer("done", { finished: ago(1) }) });
+  assert.deepEqual([root().style.getPropertyValue("--shares"), rest()], ["1.5fr 1.5fr 1fr", ["washer_2"]]);
+});
+
+test("more than three: what works comes first, the others a swipe to the side away", () => {
+  const app = appOf(hassOf({ mode: "takeover", over: { ...washer("ready"), ...dryer(), ...m("washer_2", "off", bath), ...m("dryer_2", "running", { ...bath, ...RUN }) } }));
+  assert.deepEqual(cards(app), ["dryer_2", "washer", "dryer"]);
+  assert.equal($(app, ".pager .pg-v").children.length, 2);
+  app._onSwipe("left");
+  assert.deepEqual([stepOf(app), cards(app)], [LAUNDRY, ["washer_2"]]);
+  assert.deepEqual([...$(app, ".pager .pg-v").children].map((i) => i.className), ["", "cur"]);
+  put(app, m("washer_2", "ready", { area: "attic" }));
+  assert.deepEqual(cards(app), ["washer", "dryer", "dryer_2"], "the view that went leads back to the first, three stand in the home's order");
+});
+
+test("an open door changes the picture alone: the card, its words and its neighbour stay", () => {
+  const done = { finished: ago(1) };
+  const app = appOf(hassOf({ rotation: "appliances", over: { ...washer("done", done), ...dryer() } }));
+  const node = card(app, "washer"), shares = $(app, ".aap").style.getPropertyValue("--shares");
+  assert.equal(picture(app, "washer").hasAttribute("data-open"), false);
+  put(app, washer("done", { ...done, door: "open" }));
+  assert.equal(picture(app, "washer").hasAttribute("data-open"), true);
+  assert.equal(card(app, "washer"), node);
+  assert.deepEqual([$(app, ".aap").style.getPropertyValue("--shares"), says(app, "washer", ".big"), cards(app)], [shares, "Można wyjąć", ["washer", "dryer"]]);
+});
+
+test("the time never runs below nothing, however long the screen stands", () => {
+  const app = appOf(hassOf({ mode: "takeover", over: { ...washer(), ...dryer("delayed", { starts: ago(-10) }) } }));
+  mock.timers.tick(MIN);
+  assert.equal(says(app, "washer", ".big"), "23 min");
+  for (let i = 0; i < 40; i++) {
+    mock.timers.tick(5 * MIN);
+    assert.doesNotMatch($(app, ".aap").textContent, /[-−]\s?\d/);
+  }
+  assert.deepEqual([says(app, "washer", ".big"), says(app, "washer", ".sm")], ["Lada moment", "od niedz. 20:13"]);
+  assert.equal(says(app, "dryer", ".big"), "Czeka na start");
+});
+
+test("the motion setting reaches Ambient and the page at once; the system's reduced motion is still", () => {
+  const match = globalThis.matchMedia;
+  const app = appOf(hassOf({ mode: "takeover", motion: "calm", over: washer() }));
+  assert.equal(picture(app, "washer").dataset.motion, "calm");
+  put(app, { "input_select.r_apl_motion": st("still") });
+  assert.equal(picture(app, "washer").dataset.motion, "still");
+  put(app, { "input_select.r_ui": st("dashboard"), "input_text.r_page": st("appliances") });
+  const onPage = () => $(app, '[data-machine="washer"] .pic').firstElementChild.dataset.motion;
+  assert.equal(onPage(), "still");
+  put(app, { "input_select.r_apl_motion": st("calm") });
+  assert.equal(onPage(), "calm");
+  put(app, { "input_select.r_apl_motion": st("full") });
+  assert.equal(onPage(), "full");
+  document.body.replaceChildren();
+  globalThis.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+  try { assert.equal(picture(appOf(hassOf({ mode: "takeover", over: washer() })), "washer").dataset.motion, "still"); }
+  finally { globalThis.matchMedia = match; }
+});
+
+// ---- Nothing is left behind
+
+test("hours of alternating leave no timer, frame, observer or listener behind; nor does leaving Ambient", () => {
+  globalThis.ResizeObserver = class { observe() { live.observers.add(this); } unobserve() {} disconnect() { live.observers.delete(this); } };
+  const add = document.addEventListener, remove = document.removeEventListener;
+  document.addEventListener = function (...a) { live.listeners++; return add.apply(this, a); };
+  document.removeEventListener = function (...a) { live.listeners--; return remove.apply(this, a); };
+  try {
+    const now = () => [live.timers.size, live.frames.size, live.observers.size, live.listeners];
+    const app = appOf(hassOf({ over: { ...washer("ready"), ...dryer(), ...dishes() } }));
+    const before = now();
+    put(app, { "input_select.r_apl_mode": st("takeover"), ...washer(), ...dishes("running") });
+    mock.timers.tick(20000);
+    const counts = new Set();
+    for (let i = 0; i < 360; i++) { mock.timers.tick(20000); if (stepOf(app) === KITCHEN) counts.add(now().join()); }
+    assert.equal(counts.size, 1, [...counts].join(" / "));
+    put(app, { ...washer("ready"), ...dishes() });
+    assert.equal(stepOf(app), "overview");
+    assert.deepEqual(now(), before, "the screens have left");
+    put(app, { ...washer(), ...dishes("running") });
+    put(app, { "input_select.r_ui": st("dashboard") });
+    const dash = now();
+    put(app, { "input_select.r_ui": st("ambient") });
+    put(app, { "input_select.r_ui": st("dashboard") });
+    assert.deepEqual(now(), dash, "Ambient has closed");
+    app.remove();
+    assert.deepEqual(now(), [0, 0, 0, 0]);
+  } finally { document.addEventListener = add; document.removeEventListener = remove; }
+});
+
+test("while it shows, the machines move; once it leaves no frame is asked for", () => {
+  const app = appOf(hassOf({ mode: "takeover", over: washer() }));
+  assert.equal(live.frames.size, 1);
+  up(app);
+  assert.equal(live.frames.size, 0);
+});

@@ -623,7 +623,7 @@ class RamkaApp extends HTMLElement {
       let target = "home", sheet = null;
       if (hit("[data-tocontrols]")) target = hasPage("controls", this._ctxNow) ? "controls" : "home";
       else if (hit("[data-attn]")) { const a = pillAction(this._items, this._can()); if (a?.page) target = a.page; sheet = a?.sheet ?? null; }
-      else { const g = hit("[data-go]"); if (g && hasPage(g.dataset.go, this._ctxNow)) target = g.dataset.go; }
+      else { const g = hit("[data-go]"); if (g && hasPage(g.dataset.go, this._ctxNow)) target = g.dataset.sub ? { page: g.dataset.go, sub: g.dataset.sub } : g.dataset.go; }
       this._store.setUi(hass, "dashboard");
       this._go(target);
       if (sheet) this._openSheet(sheet);

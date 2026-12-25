@@ -67,7 +67,7 @@ const CSS = `
 .apl[data-words="under"] .pic { height: 100%; width: 100%; aspect-ratio: auto; margin-left: 0; }
 .apl[data-words="under"] .say { align-self: start; margin-left: 0; padding-top: 4px; }
 .apl:is([data-words="under"], [data-count="3"]) .big { font-size: min(var(--most), calc(100cqw / var(--whole))); white-space: nowrap; }
-.apl[data-words="under"] .sm { display: flex; flex-wrap: wrap; column-gap: 18px; }
+.apl[data-words="under"] .sm { display: flex; flex-wrap: wrap; column-gap: 12px; font-size: min(var(--t-amb-pill), 6.9cqw); }
 /* Upright the height decides how large the machine is. */
 .apl[data-orient="portrait"] .apc { --pic: 62%; }
 .apl[data-orient="portrait"] .say { margin-left: 14px; }
@@ -81,10 +81,10 @@ const current = (ctx, all) => all.find((s) => s.id === ctx.route?.sub) ?? all[0]
 const knows = (ctx) => machinesOf(ctx).length > 0;
 const viewsOf = (space) => Math.max(1, Math.ceil((space?.machines.length ?? 0) / PER_VIEW));
 const dotOf = (space) => (space.machines.some((m) => m.state === "error") ? "alert" : space.machines.some((m) => m.state === "done") ? "routine" : undefined);
-const WEIGHT = { running: "work", delayed: "work", paused: "work", done: "wait", error: "alert" };
+export const WEIGHT = { running: "work", delayed: "work", paused: "work", done: "wait", error: "alert" };
 // About how wide a text is, in em of the font's light weight. Its digits are tabular: all as wide as one another.
 const wide = (c) => (/[mwMW]/.test(c) ? .82 : /[ijl.\u00a0]/.test(c) ? .24 : /[frt]/.test(c) ? .34 : /[A-Z]/.test(c) ? .64 : /[0-9]/.test(c) ? .57 : .53);
-const widthOf = (text) => [...text].reduce((n, c) => n + (c === " " ? .24 : wide(c)), 0);
+export const widthOf = (text) => [...text].reduce((n, c) => n + (c === " " ? .24 : wide(c)), 0);
 
 export const APPLIANCES = {
   available: (ctx) => !!ctx?.config?.appliances_page,
@@ -128,8 +128,8 @@ export const APPLIANCES = {
       if (el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
     }
 
-    const options = (m) => ({ machine: m, motion: ctx.settings?.motion ?? "full", size: "page",
-      asleep: !!config.screen?.tablet && ctx.state(modeOf(config)).value === "off" });
+    const options = (m) => ({ machine: m, motion: ctx.settings?.appliances_motion ?? "full", size: "page",
+      asleep: isAsleep(ctx) });
 
     function build(m) {
       const el = document.createElement("button");
@@ -187,18 +187,20 @@ export const APPLIANCES = {
         cards.clear();
         host.replaceChildren();
       },
-      get entities() { return [...machines.flatMap((m) => [m.entity, ...settingIds(m)]), modeOf(config)]; },
+      get entities() { return [...machines.flatMap((m) => [m.entity, ...settingIds(m)]), modeOf(config), config.helpers?.appliances_motion].filter(Boolean); },
     };
   },
 };
 
-const modeOf = (config) => `input_select.${config.prefix}_mode`;
+export const modeOf = (config) => `input_select.${config.prefix}_mode`;
+// Whether the wall tablet's screen is off: nothing moves then.
+export const isAsleep = (ctx) => !!ctx.config.screen?.tablet && ctx.state(modeOf(ctx.config)).value === "off";
 // A part without words is not there.
-function text(el, s, keep = false) {
+export function text(el, s, keep = false) {
   if (!keep) el.hidden = !s;
   if (el.textContent !== s) el.textContent = s;
 }
-function list(el, items) {
+export function list(el, items) {
   el.hidden = !items.length;
   const html = items.map((s) => `<span>${esc(s)}</span>`).join("");
   if (el.innerHTML !== html) el.innerHTML = html;

@@ -1,5 +1,6 @@
 """Ramka NG, the `ng` input: off means today's Ramka byte for byte; invalid screens are refused."""
 import copy
+import difflib
 import json
 import re
 from pathlib import Path
@@ -107,7 +108,8 @@ def test_ng_helpers_per_screen(tmp_path):
                           ("theme", ["dark", "light"]), ("font", ["geist", "system", "own"]),
                           ("look", ["sharp", "editorial", "warm"])):
             assert ent("input_select", f"{s}_{key}")["options"] == opts, (s, key)
-        for key, choices in (("photo_mode", ["separate", "interleaved"]), ("event_preview", ["follow_rotation", "show", "hide"])):
+        for key, choices in (("photo_mode", ["separate", "interleaved"]), ("event_preview", ["follow_rotation", "show", "hide"]),
+                             ("appliances_mode", ["list", "active", "takeover"]), ("appliances_motion", ["full", "calm", "still"])):
             helper = ent("input_select", f"{s}_{key}")
             assert helper["options"] == choices and "initial" not in helper
         assert (ent("input_select", f"{s}_frontend") is not None) is tablet
@@ -576,7 +578,7 @@ def test_ng_dashboard_views_and_config(tmp_path):
             assert APP_KEYS <= set(card) and set(card) - APP_KEYS <= PAGE_KEYS, set(card) ^ APP_KEYS
             assert card["type"] == "custom:ramka-app" and card["prefix"] == p and card["lang"] == lang
             assert card["screen"]["id"] == sid and set(card["screen"]) == {"id", "label", "placement", "room", "tablet", "stand"}
-            want = HELPER_KEYS | {"photo_mode", "event_preview"} | ({"frontend"} if sid == "wall" else set())
+            want = HELPER_KEYS | {"photo_mode", "event_preview", "appliances_mode", "appliances_motion"} | ({"frontend"} if sid == "wall" else set())
             assert set(card["helpers"]) == want
             assert card["helpers"]["ui"] == f"input_select.{p}_ng_{sid}_ui"
             assert card["helpers"]["hidden"] == f"input_text.{p}_ng_{sid}_hidden"
@@ -724,7 +726,7 @@ def test_ng_reset_script_sets_the_seed_values(tmp_path):
         assert choice["conditions"][0]["value_template"] == f"{{{{ screen == '{s}' }}}}"
         sets = _sets(choice["sequence"])
         assert sets and all(f"_ng_{s}_" in e for e, _, _ in sets)
-        for field, default in [("photo_mode", "separate"), ("event_preview", "follow_rotation")]:
+        for field, default in [("photo_mode", "separate"), ("event_preview", "follow_rotation"), ("appliances_mode", "list"), ("appliances_motion", "full")]:
             assert (f"input_select.{p}_ng_{s}_{field}", "input_select.select_option", default) in sets
         union |= sets
     # The reset leaves the frontend select alone: switching frontends is its own choice.
@@ -1682,23 +1684,39 @@ def test_appliance_areas_that_are_no_list_of_ids_stop_the_render(tmp_path, areas
 
 @pytest.mark.parametrize("off", [None, False])
 def test_the_appliances_input_changes_only_its_own_lines(tmp_path, off):
-    """With the input: one line per NG card and the page among the tablet's screens. Without it no trace of the page."""
+    """With the input: the page and its two settings, and nothing else moves. Without it no trace of either."""
     inputs = demo_inputs()
     without = {k: v for k, v in inputs.items() if k != "appliances"} | ({} if off is None else {"appliances": off})
     on, plain = render_files(tmp_path / "on", inputs), render_files(tmp_path / "off", without)
     assert set(on) == set(plain)
     item = '{"icon": "mdi:washing-machine", "id": "appliances", "label": "Appliances"}, '
-    cards = 0
+    cards = rows = 0
     for name, body in on.items():
         text, before = body.decode(), plain[name].decode()
         assert "appliances" not in before, name
         cards += text.count("appliances_page: true\n")
-        text = "".join(line for line in text.splitlines(keepends=True) if line.strip() != "appliances_page: true")
         if name == "package.yaml":
             assert text.count(item) == 1 and '"appliances", ' in text
             text = text.replace(item, "").replace('"appliances", ', "")
-        assert text == before, name
+        # What is left are whole passages of its own, each naming it; no line of another is changed or gone.
+        diff = list(difflib.unified_diff(before.splitlines(), text.splitlines(), lineterm="", n=0))[2:]
+        assert not [line for line in diff if line.startswith("-")], name
+        passages = "\n".join(diff).split("@@")[2::2]
+        assert all("appliances" in p for p in passages), (name, passages)
+        rows += sum(line.startswith("+              - entity: input_select.") for line in diff)
     assert cards == 12, "two screens, three languages, the dashboard and the preview"
+    assert rows == 12, "two settings, two screens, three languages of the settings dashboard"
+
+
+def test_the_appliances_settings_are_in_the_contract_and_named(tmp_path):
+    inputs = demo_inputs()
+    p = inputs["prefix"]
+    entities = {e["id"]: e for e in yaml.safe_load((COMP / "component.yaml").read_text(encoding="utf-8"))["provides"]["entities"]}
+    pkg = ng_package(tmp_path, inputs)
+    for key, options in (("mode", ["list", "active", "takeover"]), ("motion", ["full", "calm", "still"])):
+        contract = entities[f"input_select.<prefix>_ng_<s>_appliances_{key}"]
+        assert contract["stability"] == "stable" and contract["options"] == options
+        assert pkg["input_select"][f"{p}_ng_wall_appliances_{key}"]["options"] == options
 
 
 def test_power_flow_is_gone(tmp_path):

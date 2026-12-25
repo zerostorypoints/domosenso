@@ -1356,6 +1356,21 @@
         "sub": "The Energy page always opens them with a tap",
         "off": "On the Energy page",
         "on": "Also in the menu"
+      },
+      "appliances": {
+        "title": "Appliances",
+        "mode": "In Ambient",
+        "motion": "Motion",
+        "list": "By the list",
+        "active": "While active",
+        "takeover": "In front",
+        "full": "Full",
+        "calm": "Calm",
+        "still": "None",
+        "sub_list": "They show when they are in the list of screens",
+        "sub_active": "They join the screens while something runs or can be emptied",
+        "sub_active_swipe": "Ambient does not turn: swipe up to see them while something runs or can be emptied",
+        "sub_takeover": "They stand in for the screen while something runs or can be emptied"
       }
     },
     "empty": {
@@ -1379,6 +1394,8 @@
       "theme": "Theme",
       "font": "Typeface",
       "look": "Look",
+      "appliances_mode": "Appliances in Ambient",
+      "appliances_motion": "Motion of the appliances",
       "timer": "Back-to-Ambient timer",
       "reset": "Reset this screen",
       "reset_confirm": "Set this screen's Ramka NG settings back to their first values?"
