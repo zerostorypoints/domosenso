@@ -326,6 +326,8 @@ class RamkaApp extends HTMLElement {
       // A forced render: the page gets the store's optimistic value at once (Settings draws from it).
       setOption: (k, v) => { this._store.setOption(this._hass, k, v); this._render(this._hass, { force: true }); },
       toast: (t) => this.toast(t),
+      // Home Assistant as it is at the moment of asking: a view's ctx is as old as the last change it lists.
+      latest: () => this._hass,
       // A full render now (a fresh ctx, every page and widget updated, the header drawn): Ambient's rotation turns with it.
       refresh: () => this._render(this._hass, { force: true }),
     });

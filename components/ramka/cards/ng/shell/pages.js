@@ -19,7 +19,8 @@
 // `widget(name | module, host, opts)` mounts a widget (widgets/index.js) through the app, which then
 // updates it only when one of its `entities` changed. ctx carries, beside core/context.js:
 // route, ui, placement, settings (the store's read), sheet (the open sheet or null), go(route),
-// setUi(ui), setOption(key, value), toast({key, icon, text, sub, ms}).
+// setUi(ui), setOption(key, value), toast({key, icon, text, sub, ms}), latest() (the newest hass, for what must not
+// act on an older one).
 //
 // Only registered pages are reachable: the rail lists them, the Controls entry needs `controls`.
 const PAGES = new Map();

@@ -1606,7 +1606,55 @@
         "cool": "{names} are cooling",
         "anticrease": "{names} can be emptied"
       },
-      "and": "{names} and {last}"
+      "and": "{names} and {last}",
+      "sheet": {
+        "program": "Program",
+        "temperature": "Temperature",
+        "spin": "Spin",
+        "delay": "Delay",
+        "no_delay": "no delay",
+        "delayed": "Starts in {span} ({time})",
+        "earlier": "Start earlier",
+        "later": "Start later",
+        "set": "Set",
+        "act": {
+          "start": "Start",
+          "pause": "Pause",
+          "resume": "Resume",
+          "stop": "Cancel program"
+        },
+        "hold": "Hold the button for one second.",
+        "sent": "Sent. Waiting for the machine to answer.",
+        "unconfirmed": "The machine has not confirmed the command. Go and see what it does.",
+        "failed": "Home Assistant reports an error: {error}",
+        "refused": {
+          "disconnected": "No connection to Home Assistant, so nothing was sent.",
+          "offline": "The machine has no connection right now, so nothing was sent.",
+          "changed": "The machine's state has just changed, so nothing was sent.",
+          "remote": "Remote control is off at the machine, so nothing was sent.",
+          "control": "This function of the machine is not available right now, so nothing was sent.",
+          "draft": "The delay is not set yet. Press Set, or close the delay's row, then start."
+        },
+        "help": {
+          "off": "Switch the machine on at its panel.",
+          "done": "Open the door and take everything out.",
+          "error": "Read the message on the machine's display.",
+          "offline": "Check that the machine has power and a network connection."
+        },
+        "remote": {
+          "washer": "To control it from here, switch on remote control at the washing machine. Many machines ask for this before every start.",
+          "dryer": "To control it from here, switch on remote control at the dryer. Many machines ask for this before every start.",
+          "washer_dryer": "To control it from here, switch on remote control at the washer-dryer. Many machines ask for this before every start.",
+          "dishwasher": "To control it from here, switch on remote control at the dishwasher. Many machines ask for this before every start."
+        },
+        "reading": {
+          "power": "Power",
+          "energy": "Energy used",
+          "temperature": "Temperature sensor",
+          "humidity": "Humidity",
+          "water": "Water used"
+        }
+      }
     }
   },
   "meta": {

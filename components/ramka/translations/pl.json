@@ -1606,7 +1606,55 @@
         "cool": "{names} stygną",
         "anticrease": "{names} czekają na opróżnienie"
       },
-      "and": "{names} i {last}"
+      "and": "{names} i {last}",
+      "sheet": {
+        "program": "Program",
+        "temperature": "Temperatura",
+        "spin": "Wirowanie",
+        "delay": "Opóźnienie",
+        "no_delay": "bez opóźnienia",
+        "delayed": "Start za {span} ({time})",
+        "earlier": "Start wcześniej",
+        "later": "Start później",
+        "set": "Ustaw",
+        "act": {
+          "start": "Start",
+          "pause": "Pauza",
+          "resume": "Wznów",
+          "stop": "Przerwij program"
+        },
+        "hold": "Przytrzymaj przycisk przez sekundę.",
+        "sent": "Wysłano. Czekamy na odpowiedź urządzenia.",
+        "unconfirmed": "Urządzenie nie potwierdziło polecenia. Sprawdź na miejscu, co robi.",
+        "failed": "Home Assistant zgłasza błąd: {error}",
+        "refused": {
+          "disconnected": "Brak połączenia z Home Assistant, więc nic nie zostało wysłane.",
+          "offline": "Urządzenie nie ma teraz połączenia, więc nic nie zostało wysłane.",
+          "changed": "Stan urządzenia właśnie się zmienił, więc nic nie zostało wysłane.",
+          "remote": "Zdalne sterowanie jest na urządzeniu wyłączone, więc nic nie zostało wysłane.",
+          "control": "Ta funkcja urządzenia jest teraz niedostępna, więc nic nie zostało wysłane.",
+          "draft": "Opóźnienie nie jest jeszcze ustawione. Naciśnij Ustaw albo zamknij ten wiersz, a potem uruchom."
+        },
+        "help": {
+          "off": "Włącz urządzenie na jego panelu.",
+          "done": "Otwórz drzwi i wyjmij zawartość.",
+          "error": "Przeczytaj komunikat na wyświetlaczu urządzenia.",
+          "offline": "Sprawdź, czy urządzenie ma prąd i połączenie z siecią."
+        },
+        "remote": {
+          "washer": "Żeby sterować stąd, włącz zdalne sterowanie na pralce. Wiele urządzeń prosi o to przed każdym uruchomieniem.",
+          "dryer": "Żeby sterować stąd, włącz zdalne sterowanie na suszarce. Wiele urządzeń prosi o to przed każdym uruchomieniem.",
+          "washer_dryer": "Żeby sterować stąd, włącz zdalne sterowanie na pralko-suszarce. Wiele urządzeń prosi o to przed każdym uruchomieniem.",
+          "dishwasher": "Żeby sterować stąd, włącz zdalne sterowanie na zmywarce. Wiele urządzeń prosi o to przed każdym uruchomieniem."
+        },
+        "reading": {
+          "power": "Pobór mocy",
+          "energy": "Zużycie energii",
+          "temperature": "Czujnik temperatury",
+          "humidity": "Wilgotność",
+          "water": "Zużycie wody"
+        }
+      }
     }
   },
   "meta": {

@@ -427,11 +427,7 @@ export const AMBIENT = {
       const raw = ids.map(id => ({ key:id, page:id,
         dwellsMs: id === "plants" && rotate ? plantTimes(c) : [STEP_MS] }));
       // Nothing turns: from a space that has left, back towards the first screen, not on to one nobody chose.
-      if (!rotate) for (let n = raw.length; n >= 0; n--) {
-        const at = pass.snapshot().key;
-        if (!at.startsWith(`${APPLIANCES_STEP}:`) || ids.includes(at)) break;
-        pass.move("screen", -1);
-      }
+      if (!rotate) pass.back((key) => !key.startsWith(`${APPLIANCES_STEP}:`) || ids.includes(key));
       let interleaved, stops;
       pass.sync(raw, JSON.stringify([rotate, c.settings.rotation, c.settings.photo_mode]), (list, passId, current) => {
         interleaved = batch.sync(c, passId, rotate ? ids : []);

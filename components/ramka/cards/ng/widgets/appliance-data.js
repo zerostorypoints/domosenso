@@ -59,12 +59,12 @@ export function progress(m, now) {
 
 // ---- Words
 
-const clock = (ctx, d, now) => {
+export const clock = (ctx, d, now) => {
   const time = formatDate(ctx.hass, d, { hour: "2-digit", minute: "2-digit" });
   return d.toDateString() === now.toDateString() ? time : `${formatDate(ctx.hass, d, { weekday: "short" })} ${time}`;
 };
 // Whole minutes, begun ones counted, as on the machine's display.
-function span(ctx, ms) {
+export function span(ctx, ms) {
   const all = Math.ceil(ms / MINUTE), h = Math.floor(all / 60), m = all % 60;
   return [h && ctx.t("ng.appliances.hour", { n: h }), (m || !h) && ctx.t("ng.appliances.min", { n: m })].filter(Boolean).join(" ");
 }

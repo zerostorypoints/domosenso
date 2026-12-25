@@ -1606,7 +1606,55 @@
         "cool": "{names} kühlen ab",
         "anticrease": "{names} können ausgeräumt werden"
       },
-      "and": "{names} und {last}"
+      "and": "{names} und {last}",
+      "sheet": {
+        "program": "Programm",
+        "temperature": "Temperatur",
+        "spin": "Schleudern",
+        "delay": "Startverzögerung",
+        "no_delay": "ohne Verzögerung",
+        "delayed": "Start in {span} ({time})",
+        "earlier": "Früher starten",
+        "later": "Später starten",
+        "set": "Übernehmen",
+        "act": {
+          "start": "Start",
+          "pause": "Pause",
+          "resume": "Fortsetzen",
+          "stop": "Programm abbrechen"
+        },
+        "hold": "Halte die Taste eine Sekunde lang gedrückt.",
+        "sent": "Gesendet. Wir warten auf die Antwort des Geräts.",
+        "unconfirmed": "Das Gerät hat den Befehl nicht bestätigt. Schau am Gerät nach, was es tut.",
+        "failed": "Home Assistant meldet einen Fehler: {error}",
+        "refused": {
+          "disconnected": "Keine Verbindung zu Home Assistant, darum wurde nichts gesendet.",
+          "offline": "Das Gerät hat gerade keine Verbindung, darum wurde nichts gesendet.",
+          "changed": "Der Zustand des Geräts hat sich gerade geändert, darum wurde nichts gesendet.",
+          "remote": "Die Fernsteuerung ist am Gerät ausgeschaltet, darum wurde nichts gesendet.",
+          "control": "Diese Funktion des Geräts ist gerade nicht verfügbar, darum wurde nichts gesendet.",
+          "draft": "Die Verzögerung ist noch nicht übernommen. Tippe auf Übernehmen oder schliesse die Zeile, dann starte."
+        },
+        "help": {
+          "off": "Schalte das Gerät an seinem Bedienfeld ein.",
+          "done": "Öffne die Tür und räume alles aus.",
+          "error": "Lies die Meldung auf der Anzeige des Geräts.",
+          "offline": "Prüfe, ob das Gerät Strom und eine Netzwerkverbindung hat."
+        },
+        "remote": {
+          "washer": "Damit du von hier aus steuern kannst, schalte an der Waschmaschine die Fernsteuerung ein. Viele Geräte verlangen das vor jedem Start.",
+          "dryer": "Damit du von hier aus steuern kannst, schalte am Tumbler die Fernsteuerung ein. Viele Geräte verlangen das vor jedem Start.",
+          "washer_dryer": "Damit du von hier aus steuern kannst, schalte am Waschtrockner die Fernsteuerung ein. Viele Geräte verlangen das vor jedem Start.",
+          "dishwasher": "Damit du von hier aus steuern kannst, schalte am Geschirrspüler die Fernsteuerung ein. Viele Geräte verlangen das vor jedem Start."
+        },
+        "reading": {
+          "power": "Leistung",
+          "energy": "Stromverbrauch",
+          "temperature": "Temperatursensor",
+          "humidity": "Luftfeuchtigkeit",
+          "water": "Wasserverbrauch"
+        }
+      }
     }
   },
   "meta": {

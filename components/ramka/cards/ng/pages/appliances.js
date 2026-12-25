@@ -6,12 +6,13 @@
 // left, what it does, or that it can be emptied. One machine has the room to itself; two stand side by side; three too,
 // with the words under the picture; more are views of three, turned by a swipe, which goes on into the next
 // space. Upright they stand one above the other. The order is the home's; what works is brighter, what rests
-// steps back. The words are widgets/appliance-data.js's; a tap (data-machine) is for the machine's sheet.
+// steps back. The words are widgets/appliance-data.js's; a tap opens the machine's sheet (widgets/appliance-sheet.js).
 import { registerPage } from "../shell/pages.js";
 import { RAIL_MOST, railFolds } from "../shell/rail.js";
 import { esc } from "../widgets/base.js";
 import { applianceIds, lines, machines as machinesOf, progress, sentence, settingIds, spaces } from "../widgets/appliance-data.js";
 import { mountMachine } from "../widgets/appliance.js";
+import { openMachine } from "../widgets/appliance-sheet.js";
 
 const PER_VIEW = 3;
 const TICK_MS = 15000;
@@ -134,6 +135,7 @@ export const APPLIANCES = {
     function build(m) {
       const el = document.createElement("button");
       el.type = "button"; el.className = "apc"; el.dataset.machine = m.id;
+      el.setAttribute("aria-haspopup", "dialog");
       el.innerHTML = '<span class="top"><b class="nm"></b><span class="st"></span></span><span class="pic"></span>'
         + '<span class="say"><span class="ph"></span><span class="big"></span><span class="bar"><i></i></span><span class="sm"></span></span><span class="set"></span>';
       const parts = Object.fromEntries(["nm", "st", "ph", "big", "bar", "sm", "set"].map((k) => [k, el.querySelector(`.${k}`)]));
@@ -172,6 +174,8 @@ export const APPLIANCES = {
       VIEW.set(config, next);
       if (next.space === here.space) draw(); else ctx.go({ page: "appliances", sub: next.space });
     }
+
+    row.addEventListener("click", (e) => { const el = e.target.closest?.("[data-machine]"); if (el) openMachine(ctx, el.dataset.machine); });
 
     // The minutes go down without a word from Home Assistant.
     const timer = setInterval(() => { const now = new Date(); for (const m of machines) write(cards.get(m.id), m, now); }, TICK_MS);

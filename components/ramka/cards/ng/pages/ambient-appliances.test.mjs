@@ -182,6 +182,29 @@ test("active with the rotation off: a space that comes and goes moves nobody; on
   assert.equal(stepOf(app), "overview", "it does not stay on a screen nobody chose");
 });
 
+test("active with the rotation off: a first space that rests leads to the start screen, not round to the last", () => {
+  for (const rotation of ["climate,air", "overview,climate,air"]) {
+    const app = appOf(hassOf({ mode: "active", rotation, over: { ...washer(), ...dishes("running") } }));
+    up(app);
+    assert.equal(stepOf(app), LAUNDRY);
+    put(app, washer("ready"));
+    assert.equal(stepOf(app), "overview", rotation);
+    up(app); up(app);
+    assert.equal(stepOf(app), "climate", "past the space that still works");
+    // Both at once, from the second.
+    down(app);
+    assert.equal(stepOf(app), KITCHEN);
+    put(app, dishes());
+    assert.equal(stepOf(app), "overview", rotation);
+  }
+  stubPage("ambient-energy"); stubPage("ambient-status");
+  const app = appOf(hassOf({ mode: "active", rotation: "energy,status", over: washer() }));
+  up(app);
+  assert.equal(stepOf(app), LAUNDRY);
+  put(app, washer("ready"));
+  assert.equal(stepOf(app), "energy", "an overview without a card gives way to the first of the list");
+});
+
 test("active: an overview that is the only screen of the list, or the list's only one with cards, stays", () => {
   const app = appOf(hassOf({ mode: "active", rotate: "on", rotation: "overview", over: washer() }));
   assert.deepEqual(round(app, 3), ["overview", LAUNDRY, "overview"]);

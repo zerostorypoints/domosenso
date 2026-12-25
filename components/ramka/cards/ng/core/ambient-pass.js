@@ -61,6 +61,14 @@ export function createPass({ now = () => performance.now(), schedule = setTimeou
     }
     restart();
   }
+  // From a screen that does not stay to the nearest one before it that does, else to what Ambient starts with.
+  function back(stays) {
+    if (disposed || stays(key)) return;
+    const before = list.slice(0, Math.max(0, list.findIndex(s => s.key === key))).filter(s => stays(s.key));
+    key = before.length ? before[before.length - 1].key : "overview";
+    view = 0;
+    restart();
+  }
   return {
     sync(stops, nextRevision, arrange) {
       const prior = current();
@@ -105,6 +113,7 @@ export function createPass({ now = () => performance.now(), schedule = setTimeou
       else { holds.delete(reason); arm(); }
     },
     move,
+    back,
     snapshot: () => ({ passId, key, view, remainingMs: remaining() }),
     destroy() { disposed = true; stop(); },
   };
