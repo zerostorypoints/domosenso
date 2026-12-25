@@ -40,8 +40,7 @@ artifacts:
 provides:
   # One sensor per machine of the input. Ids and states are stable; attributes may be added.
   entities:
-    - {id: "sensor.appliances_<id>", stability: stable, note: "off | ready | delayed | running | paused | done | error | offline; attributes component (appliances), id, kind, label (null: the surface names the kind), phase (prewash | wash | rinse | spin | drain | steam | dry | cool | anticrease | null), since, ends, starts, finished (ISO times or null), door (open | closed | null), contact (bool), remote (bool or null), controls (the entity ids given, by role: program, temperature, spin, delay, start, pause, resume, stop), order (place in the input, from 0), unknown_word (the last vendor word no list knows, or null), memory (the rules' own notes, not for reading)"}
-    - {id: automation.appliances_unknown_word, unique_id: appliances_unknown_word, stability: additive-only, note: "writes a vendor's word that no list knows into the log, once"}
+    - {id: "sensor.appliances_<id>", stability: stable, note: "off | ready | delayed | running | paused | done | error | offline; attributes component (appliances), id, kind, label (null: the surface names the kind), phase (prewash | wash | rinse | spin | drain | steam | dry | cool | anticrease | null), since, ends, starts, finished (ISO times or null), door (open | closed | null), contact (bool), remote (bool or null), controls (the entity ids given, by role: program, temperature, spin, delay, start, pause, resume, stop), order (place in the input, from 0), memory (the rules' own notes, not for reading)"}
     - {id: automation.appliances_refresh, unique_id: appliances_refresh, stability: additive-only, note: "with refresh on a machine; asks its device every five minutes while it runs"}
 
 consumes: []

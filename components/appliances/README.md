@@ -35,7 +35,8 @@ appliances:
 
 `states` and `phases` translate another integration's words; the defaults are those of Home Assistant's Electrolux
 integration. Write `"off"` in quotes: YAML reads a bare `off` as false. A word that no list knows changes
-nothing and is written to Home Assistant's log once.
+nothing and is written to Home Assistant's log once. If the very first word is such a one, there is no state to keep:
+the sensor shows `offline` with `contact: true`.
 
 ## What it tells
 
@@ -47,3 +48,4 @@ the start, the end, the door and more as attributes (`component.yaml`).
 - A fault does not end a run: a wash that goes on after it keeps its start.
 - A phase left over from the last load is not shown: it counts once the machine reports another one during the run.
 - The start and `done` survive a restart of Home Assistant. A machine that is away for over 2 minutes is `offline`.
+- Reloading the template entities during a run can lose what the sensor remembers: the start, and that a run was seen.

@@ -165,11 +165,12 @@ def block_of(pkg, sensor_id="sensor.appliances_washer"):
     return block, block["sensor"][0]
 
 
-def play(tmp_path, appliance, events, start=None, until=0):
+def play(tmp_path, appliance, events, start=None, until=0, log=None):
     """events: [(seconds or time, role, word)]. The sensor after each event and each full minute, its own
     last state fed back as Home Assistant does: [(time, state, attributes)] at every change.
     start: what it held before (time, state, attributes), as after a restart; the role "boot" is Home
-    Assistant's start, before which nothing is calculated. until: seconds after the last event that go on with nothing but minutes."""
+    Assistant's start, before which nothing is calculated. until: seconds after the last event that go on with nothing but minutes. log: a list
+    that gets (time, message) of every line the block writes into Home Assistant's log."""
     block, sensor = block_of(render(tmp_path, [appliance]), f"sensor.appliances_{appliance['id']}")
     entity = sensor["default_entity_id"]
     timed = [(t if isinstance(t, datetime) else at(t), role, word) for t, role, word in events]
@@ -193,6 +194,14 @@ def play(tmp_path, appliance, events, start=None, until=0):
             continue
         (name, template), = block["variables"].items()
         value = native(evaluate(template, world, now=now, trigger={"platform": platform}))
+        # The block's actions run in the same pass, after the variables and before the sensor.
+        for step in block.get("actions", []):
+            (condition,) = step["if"]
+            if evaluate(condition["value_template"], world, now=now, **{name: value}) == "True":
+                (action,) = step["then"]
+                assert action["action"] == "system_log.write"
+                if log is not None:
+                    log.append((now, evaluate(action["data"]["message"], world, now=now, **{name: value})))
         if value == held:
             continue  # the state and every attribute are read from the variable alone: test_a_pass_is_one_calculation
         held = value
@@ -268,7 +277,7 @@ def test_recorded_dryer_is_done_when_it_loosens(tmp_path):
     assert when(seen, "done") == loosening
     assert attribute(seen, "finished") == [None, loosening.isoformat()]
     assert attribute(seen, "since") == [None, moment("dryer", "state", "running").isoformat(), None]
-    assert [p for p in attribute(seen, "phase") if p] == ["dry", "anticrease", "anticrease"]  # gone for the restart
+    assert attribute(seen, "phase") == [None, "dry", "anticrease", None]  # the restart in between changes nothing
     opened = [t for t, r, v in recorded("dryer") if (r, v) == ("door", "on") and t > loosening][0]
     assert [t for t, s, _ in seen if s == "ready" and t > loosening][0] == opened
 
@@ -310,7 +319,28 @@ def test_restart_keeps_a_phase_that_counts(tmp_path):
     assert before[-1][2]["phase"] == "rinse"
     seen = play(tmp_path, FULL, [(300, "state", "unavailable"), (300, "phase", "unavailable"), (300, "boot", None), (301, "state", "running"), (302, "phase", "rinse")], start=before[-1])
     assert states_of(seen) == ["running"]
-    assert seen[-1][2]["phase"] == "rinse" and seen[-1][2]["since"] == iso(60)
+    assert attribute(seen, "phase") == ["rinse"] and seen[-1][2]["since"] == iso(60)
+
+
+def test_a_short_loss_holds_the_phase(tmp_path):
+    away = [*RUN, (100, "phase", "rinse"), (299, "state", "unavailable"), (299, "phase", "unavailable")]
+    # The state may come back a moment before the phase.
+    seen = play(tmp_path, FULL, [*away, (300, "state", "running"), (301, "phase", "rinse"), (400, "phase", "spin")])
+    assert attribute(seen, "phase") == [None, "rinse", "spin"]
+    seen = play(tmp_path, FULL, away, until=180)
+    assert after(seen, 419)[1]["phase"] == "rinse"
+    assert seen[-1][1] == "offline" and seen[-1][0] == at(420) and seen[-1][2]["phase"] is None
+    # Only the phase is away: no fact after two minutes.
+    seen = play(tmp_path, FULL, [*RUN, (100, "phase", "rinse"), (299, "phase", "unavailable")], until=180)
+    assert seen[-1][1] == "running" and seen[-1][0] == at(420) and seen[-1][2]["phase"] is None
+
+
+def test_a_held_phase_ends_with_its_run(tmp_path):
+    away = [*RUN, (100, "phase", "rinse"), (299, "phase", "unavailable")]
+    for word in ("end_of_cycle", "idle"):
+        seen = play(tmp_path, FULL, [*away, (310, "state", word), (320, "state", "running")])
+        assert after(seen, 310)[1]["phase"] is None
+        assert seen[-1][1] == "running" and seen[-1][2]["phase"] is None
 
 
 def test_a_phase_unknown_while_the_machine_is_away_frees_nothing(tmp_path):
@@ -357,6 +387,21 @@ def test_back_and_ready_after_a_known_end(tmp_path, ends, state, finished, word)
     seen = play(tmp_path, FULL, [*RUN, (70, "ends", ends), (600, "state", "unavailable"), (600, "ends", "unavailable"), (4000, "state", word)])
     assert seen[-1][1] == ("off" if state == "ready" and word == "off" else state)
     assert seen[-1][2]["finished"] == finished
+
+
+def test_an_unknown_word_does_not_use_up_the_return(tmp_path):
+    away = [*RUN, (70, "ends", iso(1800)), (600, "state", "unavailable")]
+    seen = play(tmp_path, FULL, [*away, (4000, "state", "cooking"), (4100, "state", "idle")])
+    assert seen[-1][1] == "done" and seen[-1][2]["finished"] == iso(1800)
+    # A known word does.
+    seen = play(tmp_path, FULL, [*away, (4000, "state", "running"), (4100, "state", "idle")])
+    assert seen[-1][1] == "ready" and seen[-1][2]["finished"] is None
+
+
+def test_an_end_reported_by_a_ready_machine_hides_no_finished_run(tmp_path):
+    before = play(tmp_path, FULL, [*RUN, (70, "ends", iso(1800))])[-1]
+    seen = play(tmp_path, FULL, [(4000, "state", "idle"), (4000, "ends", iso(9000)), (4000, "boot", None)], start=before)
+    assert seen[-1][1] == "done" and seen[-1][2]["finished"] == iso(1800)
 
 
 def test_back_and_ended_is_done(tmp_path):
@@ -432,6 +477,36 @@ def test_a_pause_without_a_run_opens_one(tmp_path):
     seen = play(tmp_path, FULL, [(0, "state", "paused"), (300, "state", "running"), (600, "state", "end_of_cycle")])
     assert states_of(seen) == ["paused", "running", "done"]
     assert attribute(seen, "since") == [iso(0)]
+
+
+def test_a_pause_that_was_watched_opens_no_run(tmp_path):
+    seen = play(tmp_path, FULL, [*READY, (100, "state", "paused"), (200, "state", "end_of_cycle")], until=60)
+    assert states_of(seen) == ["ready", "paused", "ready"] and attribute(seen, "since") == [None]
+    seen = play(tmp_path, FULL, [*READY, (100, "state", "paused"), (300, "state", "running")])
+    assert attribute(seen, "since") == [None, iso(300)]
+
+
+def test_a_pause_after_a_loss_opens_a_run(tmp_path):
+    seen = play(tmp_path, FULL, [*READY, (100, "state", "unavailable"), (400, "state", "paused"), (500, "state", "running")])
+    assert states_of(seen) == ["ready", "offline", "paused", "running"]
+    assert attribute(seen, "since") == [None, iso(400)]
+
+
+def test_a_pause_after_the_end_begins_no_run(tmp_path):
+    ended = [*RUN, (600, "state", "end_of_cycle"), (700, "state", "paused")]
+    seen = play(tmp_path, FULL, [*ended, (800, "state", "idle")])
+    assert states_of(seen) == ["ready", "running", "done"]
+    assert seen[-1][2]["since"] == iso(60) and seen[-1][2]["finished"] == iso(600)
+    seen = play(tmp_path, FULL, [*ended, (750, "state", "unavailable"), (760, "state", "paused")])
+    assert states_of(seen) == ["ready", "running", "done"] and seen[-1][2]["finished"] == iso(600)
+    seen = play(tmp_path, FULL, [*ended, (750, "door", "on")], until=60)
+    assert states_of(seen) == ["ready", "running", "done", "paused"] and seen[-1][2]["since"] is None
+
+
+def test_a_delayed_start_with_a_fault_that_is_paused_is_no_run(tmp_path):
+    seen = play(tmp_path, FULL, [*READY, (30, "state", "delayed_start"), (100, "state", "alarm"), (200, "state", "paused"), (900, "state", "running")])
+    assert states_of(seen) == ["ready", "delayed", "error", "paused", "running"]
+    assert attribute(seen, "since") == [None, iso(900)]
 
 
 def test_a_delayed_start_that_is_paused_is_no_run(tmp_path):
@@ -534,7 +609,7 @@ def test_a_door_closed_in_the_last_run_counts_no_more(tmp_path):
 
 
 def test_done_stays_whatever_the_vendor_says(tmp_path):
-    words = ["ready_to_start", "idle", "off", "alarm", "delayed_start", "cooking", "end_of_cycle"]
+    words = ["ready_to_start", "idle", "off", "alarm", "delayed_start", "paused", "cooking", "end_of_cycle"]
     seen = play(tmp_path, FULL, [*RUN, ENDED, *[(700 + 10 * i, "state", w) for i, w in enumerate(words)]])
     assert states_of(seen) == ["ready", "running", "done"]
 
@@ -562,19 +637,28 @@ def test_ends_in_another_zone_has_the_homes(tmp_path):
 
 
 def test_unknown_word_keeps_the_state_and_logs_once(tmp_path):
+    log = []
     seen = play(tmp_path, FULL, [*RUN, (100, "phase", "tumble"), (200, "state", "cooking"), (300, "state", "running"), (400, "phase", "wash"),
-                                 (500, "phase", "tumble"), (600, "state", "cooking")], until=180)
+                                 (500, "phase", "tumble"), (600, "state", "cooking")], until=180, log=log)
     assert states_of(seen) == ["ready", "running"]
-    assert attribute(seen, "unknown_word") == [None, "tumble", "cooking"]  # each change is one line in the log
     assert attribute(seen, "phase") == [None, "wash", None]
-    # Two at once: one after the other.
-    seen = play(tmp_path, FULL, [*RUN, (100, "state", "cooking"), (100, "phase", "tumble")], until=300)
-    assert attribute(seen, "unknown_word") == [None, "cooking", "tumble"]
-    (rule,) = [a for a in render(tmp_path, [FULL, DISHWASHER])["automation"] if a["id"] == "appliances_unknown_word"]
-    (trigger,) = rule["triggers"]
-    assert trigger == {"trigger": "state", "entity_id": ["sensor.appliances_washer"], "attribute": "unknown_word"}
-    (action,) = rule["actions"]
-    assert action["action"] == "system_log.write" and "unknown_word" in action["data"]["message"]
+    line = "sensor.appliances_washer: the word '{}' is not known; add it to the machine's states or phases"
+    assert log == [(at(100), line.format("tumble")), (at(200), line.format("cooking"))]
+
+
+def test_two_unknown_words_at_once_are_both_logged(tmp_path):
+    log = []
+    play(tmp_path, FULL, [*RUN, (100, "phase", "tumble"), (100, "state", "cooking")], until=300, log=log)
+    assert sorted(re.search("'(.*?)'", line)[1] for _, line in log) == ["cooking", "tumble"]
+
+
+def test_an_unknown_word_at_the_start_is_logged_once(tmp_path):
+    log = []
+    first = play(tmp_path, FULL, [(0, "state", "cooking"), (0, "boot", None)], until=300, log=log)
+    assert [t for t, _ in log] == [at(0)] and "'cooking'" in log[0][1]
+    assert first[-1][1] == "offline" and first[-1][2]["contact"] is True
+    play(tmp_path, FULL, [(900, "state", "cooking"), (900, "boot", None)], start=first[-1], until=300, log=log)
+    assert len(log) == 1
 
 
 def test_remote(tmp_path):
@@ -627,8 +711,8 @@ def test_memory(tmp_path):
     seen = play(tmp_path, FULL, [(0, "phase", "spin"), (0, "state", "idle"), (0, "boot", None), (60, "state", "running"),
                                  (100, "phase", "anticrease"), (200, "state", "unavailable"), (210, "door", "off"), (230, "door", "on")])
     memory = [a["memory"] for _, _, a in seen]
-    assert memory[0] == {"stage": "none", "open": False, "stale": "spin", "shut": False, "lost": None, "last": "ready", "words": []}
+    assert memory[0] == {"stage": "none", "open": False, "stale": "spin", "shut": False, "lost": None, "phase_lost": None, "back": False, "last": "ready", "words": []}
     assert after(seen, 60)[1]["memory"] == {**memory[0], "stage": "run", "open": True, "last": "running"}
     assert after(seen, 100)[1]["memory"] == {**memory[0], "stage": "done", "open": True, "stale": None, "last": "done"}
     assert after(seen, 210)[1]["memory"]["shut"] is True
-    assert memory[-1] == {**memory[0], "stage": "handled", "open": True, "stale": None, "shut": True, "lost": iso(200), "last": "ready"}
+    assert memory[-1] == {**memory[0], "stage": "handled", "open": True, "stale": None, "shut": True, "lost": iso(200), "phase_lost": iso(200), "back": True, "last": "ready"}

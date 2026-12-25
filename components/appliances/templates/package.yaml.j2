@@ -123,45 +123,29 @@ template:
     variables:
       machine: >-
         [[ machine(a, order) | trim | indent(8) ]]
+    # A vendor's word that no list knows, once each: with it `states` or `phases` can be completed. Written in
+    # the pass that finds it, so that a word present when Home Assistant starts is not missed.
+    actions:
+      - if:
+          - condition: template
+            value_template: "{{ machine.new_word is not none }}"
+        then:
+          - action: system_log.write
+            data:
+              level: warning
+              logger: domosenso.appliances
+              message: "sensor.appliances_[[ a.id ]]: the word '{{ machine.new_word }}' is not known; add it to the machine's states or phases"
     sensor:
       - name: Appliances [[ a.id | replace('_', ' ') ]]
         unique_id: appliances_[[ a.id ]]
         default_entity_id: sensor.appliances_[[ a.id ]]
         attributes:
           component: appliances
-[%- for k in ['id', 'kind', 'label', 'order', 'phase', 'since', 'ends', 'starts', 'finished', 'door', 'contact', 'remote', 'controls', 'unknown_word', 'memory'] %]
+[%- for k in ['id', 'kind', 'label', 'order', 'phase', 'since', 'ends', 'starts', 'finished', 'door', 'contact', 'remote', 'controls', 'memory'] %]
           [[ k ]]: "{{ machine.[[ k ]] }}"
 [%- endfor %]
         state: "{{ machine.state }}"
 [%- endfor %]
-
-automation:
-  # A vendor's word that no list knows, once each: with it `states` or `phases` can be completed. A sensor
-  # that comes back after a reload brings its last word along; that one was logged before.
-  - id: appliances_unknown_word
-    alias: Appliances unknown word
-    description: Write a word of a machine that no list knows into the log.
-    mode: queued
-    triggers:
-      - trigger: state
-        entity_id:
-[%- for a in reporting %]
-          - sensor.appliances_[[ a.id ]]
-[%- endfor %]
-        attribute: unknown_word
-    conditions:
-      - condition: template
-        value_template: >-
-          {{ trigger.from_state is not none and trigger.from_state.state != 'unavailable'
-             and trigger.to_state is not none and trigger.to_state.attributes.get('unknown_word') is not none }}
-    actions:
-      - action: system_log.write
-        data:
-          level: warning
-          logger: domosenso.appliances
-          message: >-
-            {{ trigger.to_state.entity_id }}: the word '{{ trigger.to_state.attributes.unknown_word }}' is not known;
-            add it to the machine's states or phases
 [%- else %]
 template: []
 [%- endif %]
