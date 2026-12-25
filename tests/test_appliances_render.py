@@ -323,7 +323,7 @@ def test_a_run_that_ended_while_home_assistant_was_down(tmp_path):
     before = play(tmp_path, FULL, [*RUN, (70, "ends", iso(3600))])
     for back in ([(7200, "state", "idle"), (7200, "boot", None)], [(7200, "boot", None), (7200, "state", "idle")]):
         seen = play(tmp_path, FULL, [(7200, "door", "off"), *back], start=before[-1])
-        assert seen[-1][1] == "done" and seen[-1][2]["finished"] == iso(7200)
+        assert seen[-1][1] == "done" and seen[-1][2]["finished"] == iso(3600)
 
 
 def test_short_loss_holds_the_state(tmp_path):
@@ -351,7 +351,7 @@ def test_done_wins_over_offline(tmp_path):
     assert seen[-1][2]["contact"] is False
 
 
-@pytest.mark.parametrize("ends, state, finished", [(iso(1800), "done", iso(4000)), (iso(9000), "ready", None), ("unknown", "ready", None)])
+@pytest.mark.parametrize("ends, state, finished", [(iso(1800), "done", iso(1800)), (iso(9000), "ready", None), ("unknown", "ready", None)])
 @pytest.mark.parametrize("word", ["ready_to_start", "off"])
 def test_back_and_ready_after_a_known_end(tmp_path, ends, state, finished, word):
     seen = play(tmp_path, FULL, [*RUN, (70, "ends", ends), (600, "state", "unavailable"), (600, "ends", "unavailable"), (4000, "state", word)])
@@ -365,7 +365,55 @@ def test_back_and_ended_is_done(tmp_path):
     assert seen[-1][2]["finished"] == iso(4000)
 
 
-@pytest.mark.parametrize("word, state", [("ready_to_start", "ready"), ("off", "off"), ("alarm", "error")])
+@pytest.mark.parametrize("ends, finished", [(1800, 1800), (9000, 4000)])
+def test_back_and_ended_finished_at_its_known_end(tmp_path, ends, finished):
+    seen = play(tmp_path, FULL, [*RUN, (70, "ends", iso(ends)), (600, "state", "unavailable"), (4000, "state", "end_of_cycle")])
+    assert seen[-1][1] == "done" and seen[-1][2]["finished"] == iso(finished)
+
+
+def test_a_seen_end_is_the_moment_it_was_seen(tmp_path):
+    seen = play(tmp_path, FULL, [*RUN, (70, "ends", iso(500)), (600, "state", "end_of_cycle")])
+    assert seen[-1][1] == "done" and seen[-1][2]["finished"] == iso(600)
+
+
+def test_a_known_end_too_long_ago_is_ready(tmp_path):
+    back = 1800 + 12 * 3600
+    before = play(tmp_path, FULL, [*RUN, (70, "ends", iso(1800))])[-1]
+    seen = play(tmp_path, FULL, [(back, "state", "end_of_cycle"), (back, "door", "off"), (back, "boot", None)], start=before)
+    assert states_of(seen) == ["ready"] and seen[-1][2]["finished"] == iso(1800)
+
+
+FAULT = (300, "state", "alarm")
+
+
+def test_a_fault_keeps_the_run_open(tmp_path):
+    seen = play(tmp_path, FULL, [*RUN, (100, "phase", "wash"), FAULT, (900, "state", "running")])
+    assert states_of(seen) == ["ready", "running", "error", "running"]
+    assert attribute(seen, "since") == [None, iso(60)]
+    assert attribute(seen, "phase") == [None, "wash", None, "wash"]
+
+
+def test_ended_after_a_fault_is_done(tmp_path):
+    seen = play(tmp_path, FULL, [*RUN, FAULT, (900, "state", "end_of_cycle")])
+    assert states_of(seen) == ["ready", "running", "error", "done"]
+    assert seen[-1][2]["finished"] == iso(900) and seen[-1][2]["since"] == iso(60)
+
+
+@pytest.mark.parametrize("word, state", [("idle", "ready"), ("off", "off")])
+def test_ready_after_a_fault_is_not_done(tmp_path, word, state):
+    seen = play(tmp_path, FULL, [*RUN, FAULT, (900, "state", word), (1000, "state", "end_of_cycle"), (1100, "state", "running")])
+    assert after(seen, 900)[0] == state and "done" not in states_of(seen)
+    assert after(seen, 900)[1]["since"] is None and after(seen, 900)[1]["finished"] is None
+    assert seen[-1][2]["since"] == iso(1100)
+
+
+def test_a_fault_without_a_run_opens_none(tmp_path):
+    seen = play(tmp_path, FULL, [*READY, (30, "state", "alarm"), (100, "state", "end_of_cycle"), (200, "state", "alarm"), (300, "state", "running")])
+    assert states_of(seen) == ["ready", "error", "ready", "error", "running"]
+    assert attribute(seen, "since") == [None, iso(300)]
+
+
+@pytest.mark.parametrize("word, state", [("ready_to_start", "ready"), ("off", "off")])
 @pytest.mark.parametrize("paused", [[], [(500, "state", "paused")]])
 def test_cancelled(tmp_path, word, state, paused):
     seen = play(tmp_path, FULL, [*RUN, (70, "ends", iso(550)), *paused, (600, "state", word)])
@@ -452,6 +500,37 @@ def test_done_ends(tmp_path):
         seen = play(tmp_path, appliance, world, start=done, until=300)
         assert [(t, s) for t, s, _ in seen] == [(at(late), "ready")]  # nothing changes before
         assert seen[-1][2]["finished"] == iso(600) and seen[-1][2]["since"] is None
+
+
+OPEN_RUN = [(0, "state", "idle"), (0, "door", "on"), (60, "state", "running")]
+
+
+def test_open_after_closed_in_the_run_is_taken_care_of(tmp_path):
+    seen = play(tmp_path, FULL, [*OPEN_RUN, (70, "door", "off"), (500, "door", "on"), ENDED])
+    assert states_of(seen) == ["ready", "running", "ready"]
+    assert seen[-1][2]["finished"] == iso(600)
+    # Opened in the middle and shut again: the laundry is inside.
+    seen = play(tmp_path, FULL, [*RUN, (300, "door", "on"), (400, "door", "off"), ENDED, (800, "door", "on")])
+    assert states_of(seen) == ["ready", "running", "done", "ready"] and when(seen, "done") == at(600)
+
+
+@pytest.mark.parametrize("word", ["on", "unavailable"])
+def test_a_door_never_seen_closed_proves_nothing(tmp_path, word):
+    events = [(0, "state", "idle"), (0, "door", word), (60, "state", "running"), (300, "door", "unavailable"), (310, "door", word), ENDED]
+    seen = play(tmp_path, FULL, events, until=2 * 3600 + 120)
+    assert states_of(seen) == ["ready", "running", "done", "ready"]
+    assert seen[-1][0] == at(600 + 2 * 3600)
+
+
+def test_a_door_closed_after_the_end_then_open_ends_done(tmp_path):
+    seen = play(tmp_path, FULL, [*OPEN_RUN, ENDED, (700, "door", "off"), (900, "door", "on")])
+    assert states_of(seen) == ["ready", "running", "done", "ready"]
+    assert after(seen, 899)[0] == "done" and seen[-1][0] == at(900)
+
+
+def test_a_door_closed_in_the_last_run_counts_no_more(tmp_path):
+    seen = play(tmp_path, FULL, [*RUN, ENDED, (700, "door", "on"), (710, "state", "idle"), (800, "state", "running"), (1500, "state", "end_of_cycle")])
+    assert states_of(seen) == ["ready", "running", "done", "ready", "running", "done"]
 
 
 def test_done_stays_whatever_the_vendor_says(tmp_path):
@@ -546,9 +625,10 @@ def test_a_pass_is_one_calculation(tmp_path):
 
 def test_memory(tmp_path):
     seen = play(tmp_path, FULL, [(0, "phase", "spin"), (0, "state", "idle"), (0, "boot", None), (60, "state", "running"),
-                                 (100, "phase", "anticrease"), (200, "state", "unavailable"), (230, "door", "on")])
+                                 (100, "phase", "anticrease"), (200, "state", "unavailable"), (210, "door", "off"), (230, "door", "on")])
     memory = [a["memory"] for _, _, a in seen]
-    assert memory[0] == {"stage": "none", "open": False, "stale": "spin", "lost": None, "last": "ready", "words": []}
+    assert memory[0] == {"stage": "none", "open": False, "stale": "spin", "shut": False, "lost": None, "last": "ready", "words": []}
     assert after(seen, 60)[1]["memory"] == {**memory[0], "stage": "run", "open": True, "last": "running"}
     assert after(seen, 100)[1]["memory"] == {**memory[0], "stage": "done", "open": True, "stale": None, "last": "done"}
-    assert memory[-1] == {**memory[0], "stage": "handled", "open": True, "stale": None, "lost": iso(200), "last": "ready"}
+    assert after(seen, 210)[1]["memory"]["shut"] is True
+    assert memory[-1] == {**memory[0], "stage": "handled", "open": True, "stale": None, "shut": True, "lost": iso(200), "last": "ready"}

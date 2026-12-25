@@ -150,14 +150,18 @@ Also `automation.appliances_refresh` (additive-only). Consumes no other componen
 ### Rules
 
 1. **Run.** Begins when the vendor's state becomes running and no run is open. `since` is that moment; it survives
-   pauses, loss of contact and a restart. A run closes when the vendor's state is a real one other than running,
-   paused or delayed; only after that can the state alone begin the next.
+   pauses, a fault, loss of contact and a restart. A run closes when the vendor's state is a real one other than
+   running, paused, delayed or error; only after that can the state alone begin the next. A fault without an open run
+   opens none, nor does the pause of a delayed start.
 2. **Done.** From an open run: the vendor says ended, or the phase counts (rule 4) and is `anticrease`. `finished`
    is that moment. It stays `done` whatever the vendor says next, also without contact, until the door opens, a new
-   run begins, or 12 hours pass; without a door entity 2 hours. A machine known by its power has no word for ended:
+   run begins, or 12 hours pass. The door counts only if it was seen closed since the run began: if it then stands
+   open when the machine says ended, the laundry is taken care of and the state is `ready` at once. A door that was
+   never seen closed proves nothing, and `done` ends after 2 hours, as without a door entity. Unavailable is
+   neither closed nor open. A machine known by its power has no word for ended:
    the end of its run is the end. Running that goes on after done is the tail of the same load and changes nothing,
    unless a working phase (not `anticrease`) newly arrives: that is a new run.
-3. **Ended by hand.** From a run or a pause straight to ready or off, with no ended in between: not done.
+3. **Ended by hand.** From a run, a pause or a fault straight to ready or off, with no ended in between: not done.
 4. **Phase** counts only when its entity changed after the run began; what it held before is left over from the
    last load. It is null otherwise, and whenever nothing runs, except for the loosening after done. A word that no
    list knows is null and is logged once. The price: two loads whose phase never changes between them show
@@ -167,7 +171,8 @@ Also `automation.appliances_refresh` (additive-only). Consumes no other componen
 6. **Offline** when the state entity is unavailable for over 2 minutes; until then the last state holds. `done`
    wins over offline. The attribute `contact` (true or false) tells the loss in every state. When contact returns,
    an open run goes on if the machine still runs, and is done if it says ended. If it is ready or off by then, it
-   is done when `ends` was known and has passed, else ready: nobody saw how it ended. A machine known by its power
+   is done when `ends` was known and has passed, else ready: nobody saw how it ended. `finished` of a run found done
+   is `ends` when it is known and has passed, else the moment of return. A machine known by its power
    keeps its run instead, and `end_after` counts anew from the return: a quiet spell and an end look the same.
 7. An unknown state word keeps the last state and gives one log line with the word.
 

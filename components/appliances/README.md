@@ -43,6 +43,7 @@ nothing and is written to Home Assistant's log once.
 the start, the end, the door and more as attributes (`component.yaml`).
 
 - `done` follows only a run that was seen. It lasts until the door opens, a new run begins or 12 hours pass; without a
-  `door` 2 hours.
+  `door`, or with one that was never seen closed since the run began, 2 hours.
+- A fault does not end a run: a wash that goes on after it keeps its start.
 - A phase left over from the last load is not shown: it counts once the machine reports another one during the run.
 - The start and `done` survive a restart of Home Assistant. A machine that is away for over 2 minutes is `offline`.

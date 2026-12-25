@@ -5,8 +5,9 @@
 
   What it remembers, in the attribute `memory`:
     stage  none | run | done | handled (emptied, or done for too long)
-    open   the vendor has not left running, paused or delayed since the run began: no new run by the state alone
+    open   the vendor has not left running, paused, delayed or error since the run began: no new run by the state alone
     stale  the phase entity's word from before the run; the phase counts only once this is gone
+    shut   the door was seen closed since the run began; else an open one is a stale reading and proves nothing
     lost   since when the state entity is away
     last   the state shown before that, which holds for two minutes and over a word nobody knows
     words  vendor words no list knows that were already logged
@@ -37,6 +38,7 @@
 {%- set stage = old.get('stage', 'none') -%}
 {%- set was_open = old.get('open', false) -%}
 {%- set stale = old.get('stale') -%}
+{%- set shut = old.get('shut', false) -%}
 {%- set last = old.get('last') -%}
 {%- set since = state_attr('sensor.appliances_[[ a.id ]]', 'since') -%}
 {%- set ends = state_attr('sensor.appliances_[[ a.id ]]', 'ends') -%}
@@ -48,7 +50,7 @@
 [#- A run seen first in its pause begins there; a delayed start that is paused is no run: only it leaves
     `paused` without a run open. #]
 {%- set begins = not was_open and (raw == 'running' or (raw == 'paused' and last not in ['delayed', 'paused'])) -%}
-{%- set open = begins or (was_open and raw in ['running', 'paused', 'delayed', none]) -%}
+{%- set open = begins or (was_open and raw in ['running', 'paused', 'delayed', 'error', none]) -%}
 
 [#- The phase. Without a run the last word is kept as the one that will be left over. #]
 {%- if not gone and phase_word != 'unavailable' -%}
@@ -65,22 +67,26 @@
 {%- set since = stamp -%}
 {%- set ends = none -%}
 {%- set finished = none -%}
+{%- set shut = false -%}
 {%- endif -%}
+{%- set shut = shut or door == 'closed' -%}
 [%- if a.ends is defined %]
 {%- set reported_end = as_datetime(states('[[ a.ends ]]'), none) -%}
 {%- if since and reported_end is not none and as_local(reported_end) > as_datetime(since) -%}
 {%- set ends = as_local(reported_end).isoformat() -%}
 {%- endif -%}
 [%- endif %]
+[#- An end nobody saw was at `ends`, when that is known and has passed. #]
+{%- set unseen_end = ends if back and raw in ['ended', 'ready', 'off'] and ends and as_datetime(ends) <= t else none -%}
 {%- if stage == 'run' -%}
-{%- if raw == 'ended' or phase == 'anticrease' or (back and raw in ['ready', 'off'] and ends and as_datetime(ends) <= t) -%}
+{%- if raw == 'ended' or phase == 'anticrease' or unseen_end -%}
 {%- set stage = 'done' -%}
-{%- set finished = stamp -%}
+{%- set finished = unseen_end or stamp -%}
 {%- elif not open -%}
 {%- set stage = 'none' -%}
 {%- endif -%}
 {%- endif -%}
-{%- if stage == 'done' and (door == 'open' or t - as_datetime(finished) >= timedelta(hours=[[ 12 if a.door is defined else 2 ]])) -%}
+{%- if stage == 'done' and ((door == 'open' and shut) or t - as_datetime(finished) >= timedelta(hours=12 if shut else 2)) -%}
 {%- set stage = 'handled' -%}
 {%- endif -%}
 {%- if stage not in ['run', 'done'] -%}
@@ -117,6 +123,6 @@
   'remote': [% if a.remote is defined %]states('[[ a.remote.entity ]]') in [ [%- for w in a.remote.allowed %][[ ha_string(w) ]], [% endfor -%] ] if has_value('[[ a.remote.entity ]]') else none[% else %]none[% endif %],
   'controls': {[% for role in ['program', 'temperature', 'spin', 'delay'] if a[role] is defined %]'[[ role ]]': '[[ a[role] ]]', [% endfor %][% for role, button in (a.buttons | default({})).items() %]'[[ role ]]': '[[ button ]]', [% endfor %]},
   'unknown_word': strange or state_attr('sensor.appliances_[[ a.id ]]', 'unknown_word'),
-  'memory': {'stage': stage, 'open': open, 'stale': stale, 'lost': lost, 'last': known,
+  'memory': {'stage': stage, 'open': open, 'stale': stale, 'shut': shut, 'lost': lost, 'last': known,
     'words': (words + [strange])[-20:] if strange else words}} }}
 [%- endmacro -%]
