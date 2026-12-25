@@ -954,6 +954,7 @@
       "controls": "Controls",
       "climate": "Climate",
       "air": "Air",
+      "energy": "Energy",
       "music": "Music",
       "photos": "Photos",
       "plants": "Plants",
@@ -962,7 +963,8 @@
       "ambient": "Ambient",
       "settings": "Settings",
       "air_attention": "Air, needs attention",
-      "plan": "Plan"
+      "plan": "Plan",
+      "energy_details": "Energy details"
     },
     "plants": {
       "sub_fine": "Every plant is fine",
@@ -1337,15 +1339,22 @@
       },
       "device": {
         "title": "This device",
-        "sub": "Which screen this browser opens; remembered on this device only",
+        "sub": "Home Assistant starts with Ramka here; remembered on this device only",
         "set": "Open this screen on this device",
         "forget": "Forget",
-        "current": "Opens the {screen} screen"
+        "current": "Starts with Ramka, screen {screen}",
+        "profile": "Your Home Assistant profile names another dashboard, and that one opens: change it in the profile"
       },
       "exit": {
         "title": "Exit",
         "sub": "Tap: the Overview. Hold: this dashboard without kiosk mode.",
         "button": "Exit"
+      },
+      "energy": {
+        "title": "Energy details",
+        "sub": "The Energy page always opens them with a tap",
+        "off": "On the Energy page",
+        "on": "Also in the menu"
       }
     },
     "empty": {
@@ -1454,6 +1463,36 @@
       "draws_hifi": "Hi-fi draws",
       "level": "{level}",
       "hifi_waiting": "Waiting for HiFiSync to describe the system"
+    },
+    "energy": {
+      "missing": "The energy component is not installed",
+      "since": "{what} since {time}",
+      "source": {
+        "solar": "Sun",
+        "battery": "Battery",
+        "grid": "Grid"
+      },
+      "now_from": {
+        "solar": "Mostly from the sun",
+        "battery": "Mostly from the battery",
+        "grid": "Mostly from the grid"
+      },
+      "tile": {
+        "main": "Main source",
+        "from_solar": "Home from the sun",
+        "from_battery": "Home from the battery",
+        "from_grid": "Home from the grid",
+        "advice": "Washing and dishes"
+      },
+      "advice": {
+        "now": "Good moment now",
+        "wait": "Better wait until {time}",
+        "wait_open": "Better wait",
+        "any": "Any time is fine",
+        "unknown": "Not known right now",
+        "tomorrow": "tomorrow, {time}"
+      },
+      "now": "Now"
     }
   },
   "meta": {

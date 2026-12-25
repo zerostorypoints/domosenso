@@ -9,7 +9,8 @@
 // A name is a file name without .png, or its beginning up to a dash ("ambient-far" runs every
 // size and theme of it). Ambient: ambient-{far,near,empty}-{night,day}-<W>x<H>; Settings:
 // settings-{night,day}-<W>x<H>, settings-pl-night-<W>x<H> (in Polish), settings-system-day-<W>x<H>
-// (the system font; the harness fails a settings button outside its card). `empty` is Ambient far
+// (the system font; the harness fails a settings button outside its card); energy-<state>-{night,day}-<W>x<H>
+// the Energy page, its details and its Ambient screen. `empty` is Ambient far
 // with no room sensor in the config;
 // ambient-short-{night,day}-<W>x<H> the overview across the room on a short WebView (SHORT_SIZES),
 // paused music and a long condition (the harness fails when a card cuts a text off);
@@ -210,6 +211,20 @@ export function matrix() {
       const [width, height] = size(s);
       cases.push({ name: `settings-${mode}-${s}`, query: { ui: "dashboard", page: "settings", placement: "near", theme }, width, height });
     }
+  }
+  // The Energy page and its Ambient screen with the component energy's cards (SPEC-100), in Polish
+  // too: the picture and the details, on the tablets' sizes and a short WebView.
+  // 500 px is the narrowest window headless Chrome lays out: a large phone.
+  for (const s of ["500x860", "1100x600", ...SIZES]) {
+    const [width, height] = size(s);
+    const page = { ui: "dashboard", page: "energy", placement: "near", expect: "[data-card=glance]" };
+    cases.push({ name: `energy-sun-day-${s}`, query: { ...page, theme: "light", energy: "sun" }, width, height });
+    cases.push({ name: `energy-mix-night-${s}`, query: { ...page, theme: "dark", energy: "mix", lang: "pl" }, width, height });
+    cases.push({ name: `energy-details-night-${s}`, query: { ...page, theme: "dark", energy: "mix", lang: "pl", page: "energy/day", expect: "[data-card=cost]" }, width, height });
+    cases.push({ name: `energy-details-day-${s}`, query: { ...page, theme: "light", energy: "night", lang: "pl", page: "energy_details", details: "1", expect: "[data-card=cost]" }, width, height });
+    if (width > 560) cases.push({ name: `energy-ambient-night-${s}`, query: { ui: "ambient", placement: "far", music: "paused", theme: "dark", energy: "mix", lang: "pl", screen: "energy", expect: "[data-go=energy]" }, width, height });
+    if (s === "1100x600" || s === "500x860") cases.push({ name: `energy-many-day-${s}`, query: { ...page, theme: "light", energy: "many", lang: "pl" }, width, height });
+    if (s === "1280x800") for (const e of ["sun", "battery", "night", "dear", "many"]) cases.push({ name: `energy-glow-${e}-${s}`, query: { ui: "ambient", placement: "far", music: "paused", theme: "dark", energy: e, lang: "pl", screen: "energy", expect: "[data-go=energy]" }, width, height });
   }
   // Settings with the longest labels (Polish) and with the system font, wider than Geist on Linux:
   // every button stays inside its card.

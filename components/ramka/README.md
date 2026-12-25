@@ -1093,7 +1093,8 @@ every group. In the optional interleaved mode each photo gets its configured tim
 A stalled load times out after 12 s. The screen list lives in `input_text.<p>_ng_<s>_rotation` (first value
 `overview,climate,air,photos`; `calendar` can be added). Off, Ambient stays on one screen, and the
 swipes still move through the same list. A list without `overview` starts on the overview and leaves
-it after the first 20 s for good. **The overview's cards follow the list**: the Climate cards (Inside,
+it after the first 20 s for good. An overview for which the list leaves no card is replaced by the next screen of the list; without one
+it shows all its cards. **The overview's cards follow the list**: the Climate cards (Inside,
 Outside, the rooms strip) show only while `climate` is in it, the CO₂ card only with `air`, and so on;
 an empty list shows every card.
 
@@ -1373,6 +1374,22 @@ the preview, and they have no reload, start page or frontend helper.
 
 `node tools/ramka_ng_browser_check.mjs --out <dir>` takes screenshots of the NG screens of the demo
 home.
+
+### Energy (0.54.0, SPEC-100)
+
+With `energy: true` and the component `energy` installed, Ramka NG has the page Energy. It opens on a
+picture of what flows where now, what electricity costs and what the appliances do; a tap leads to the details: the
+advice, the cost, the use by source over 24 hours or 7 days, and the battery. Each screen remembers which of the two
+it shows (`input_boolean.<prefix>_ng_<s>_energy_details`). Ambient's rotation can show the picture as its page `energy`. The Status page leads with the advice over the full width, then the main source and what the home
+takes from each source. A reading `sensor.energy_*` under `status.power` charts its day in the colours of the
+sources. The page and the tiles work nothing out; signs, prices and the advice are the component's.
+
+### A screen that several devices open (0.54.0)
+
+`local: true` on a screen of `ng.screens` keeps page, mode and settings on each device, in its browser, so two phones
+do not turn each other's page. Nothing in the home moves such a screen: no presence, no approach, no assistant, no
+stand. It returns to Ambient by itself after the time in its settings. A wall tablet with a presence sensor needs a
+screen of its own without `local`.
 
 ## Preview dashboard
 

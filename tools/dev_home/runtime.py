@@ -208,7 +208,7 @@ class Demo:
         # Pocket's package exists only with its wifi_survey input (the demo's is on).
         # media-screen (SPEC-068): its helpers and its listening sensor, which Pocket's Media reads.
         for component, package in [('timers', 'timers.yaml'), ('climate-air', 'climate_air.yaml'), ('pocket', 'pocket.yaml'),
-                                   ('media-screen', 'media_screen.yaml')]:
+                                   ('media-screen', 'media_screen.yaml'), ('energy', 'energy.yaml')]:
             rendered = self.path / f'rendered-{component}'
             shutil.rmtree(rendered, ignore_errors=True)
             component_inputs = yaml.safe_load((fixture / f'inputs/{component}.yaml').read_text()) or {}

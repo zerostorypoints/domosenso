@@ -251,6 +251,11 @@
 [%- set _ = pages.update({'status': status_cfg}) -%]
 [%- endif -%]
 [%- if energy %][% set _ = pages.update({'energy': energy}) %][% endif -%]
+[#- energy (SPEC-100): the Energy page and its Status tiles; the card's own `energy` is the home's price and loads. -#]
+[%- if inputs.power_flow is defined and inputs.power_flow -%]
+[[ fail('ramka: power_flow moved to the component energy: name the readings in its input power, and set energy: true here') ]]
+[%- endif -%]
+[%- if inputs.energy | default(false) %][% set _ = pages.update({'energy_page': true}) %][% endif -%]
 [%- if calendars %][% set _ = pages.update({'calendar': {'entities': calendars | list}}) %][% endif -%]
 [%- if inputs.photo_dir is defined and inputs.photo_dir -%]
 [%- set _ = pages.update({'photos': {'image': 'image.' ~ p ~ '_photo', 'series': 'sensor.' ~ p ~ '_photo_series', 'path': 'input_text.' ~ p ~ '_photo',
@@ -277,6 +282,9 @@ screen:
   room: [[ s.room | yaml if s.room is not none else 'null' ]]
   tablet: [[ s.tablet | lower ]]
   stand: [[ s.stand if s.stand is not none else 'null' ]]
+[%- if s.local %]
+local: true
+[%- endif %]
 helpers:
   ui: input_select.[[ p ]]_[[ h ]]ui
   page: input_text.[[ p ]]_[[ h ]]page
@@ -285,6 +293,9 @@ helpers:
   approach: input_select.[[ p ]]_[[ h ]]approach
   rotate: input_boolean.[[ p ]]_[[ h ]]rotate
   rotation: input_text.[[ p ]]_[[ h ]]rotation
+[%- if inputs.energy | default(false) %]
+  energy_details: input_boolean.[[ p ]]_[[ h ]]energy_details
+[%- endif %]
 [%- if inputs.photo_dir | default(none) %]
   photo_mode: input_select.[[ p ]]_[[ h ]]photo_mode
 [%- endif %]

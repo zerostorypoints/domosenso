@@ -63,6 +63,7 @@ catalog). Parse the lines, do not guess from the exit code of anything else.
 | `deploy <target> --apply` | backs up, copies, runs `check_config`, restarts, updates Lovelace resources; `--remove-orphans <path>...`, `--prune-resources`, `--confirm <plan hash>` |
 | `rollback <target> [<deploy id>]` | restores the target from the backup of its last (or named) deploy |
 | `snapshot <target> [--out <file>]` | records the target's entities, automations, scripts, helpers, dashboards, Lovelace resources, log errors, kiosk profiles; default `.domosenso/snap/<target>.json` |
+| `history <target> --plan` / `--apply` | copies the long-term statistics of a replaced reading into a component's new sensor; `--apply` writes to the target and has no undo but a backup |
 | `compare <a> <b> [--explain <file>]` | two snapshots, differences minus those explained in `domosenso/equivalence.yaml` |
 | `verify <target> --baseline <snapshot> [--day-after] [--settle <seconds>] [--no-wait]` | the running target against a snapshot taken before the change; waits for Home Assistant to be `RUNNING` and, right after a deploy, up to 180 s for entities to come back |
 

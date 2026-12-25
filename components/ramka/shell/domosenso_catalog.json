@@ -42,6 +42,10 @@
    ],
    "page": true
   },
+  "energy": {
+   "notices": [],
+   "page": false
+  },
   "floorplan": {
    "notices": [],
    "page": true

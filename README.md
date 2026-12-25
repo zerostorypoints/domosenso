@@ -120,6 +120,7 @@ and a manifest that says what it needs and which versions it was tested on.
 - **notices** — the home's notices in one place: the responses people give on any screen and the home's policy per kind of notice (quiet hours, a daily cap on interrupts, muted kinds), kept in Home Assistant. Development; no production home acceptance yet.
 - **timers** — shared countdown helpers with restore enabled, classic Ramka controls and separate assistant command metadata. Development; no production home acceptance yet.
 - **weather** — current weather and forecast from Met.no. Tested in 1 home.
+- **energy** — which source feeds the home, what electricity costs and whether now is a good moment for the washing or the dishwasher. Development; no production home acceptance yet.
 - **watchdog** — every sensor of the home checked for readings that stopped, entities that stay unavailable and low batteries, plus the health signals a home names, reported as notices through the notices hub. Development; no production home acceptance yet.
 - **backup** — nightly full backup, catch-up after a restart, retention and a stale-backup alert. Tested in 1 home.
 - **remote-access** — Home Assistant from anywhere through a Cloudflare Tunnel, no open port. Tested in 0 homes.

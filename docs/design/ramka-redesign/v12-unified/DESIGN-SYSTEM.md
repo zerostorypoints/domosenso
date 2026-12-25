@@ -152,9 +152,21 @@ The theme is chosen by hand, as today. A light or dark theme changes tokens only
 - Idle pages change with a slow cross-fade.
 - Nothing pulses or blinks, attention included.
 
+One meaning is added by the Energy screen: a price is never coral, except while the home buys dear electricity.
+Then the price, what runs on it and the light in the picture's corner are coral, to be seen from across the room.
+
+## What is checked
+
+`components/ramka/cards/ng/design/look.test.mjs` reads the CSS of every page and widget, and of every card
+another component lends to a page (Energy, the floor plan), and fails when a text's size is not a token, a
+value (`--v-*`) is not light (200 to 300), or a state colours a surface instead of the value or a thin mark.
+What was there before the check is listed in it and may only shrink. The rest of this page is for the eye:
+put the new screen's shot beside Climate's and Air's.
+
 ## Checklist for a new screen
 
 - It uses the shell: rail, the header with the right side in its order, cards on the grid.
+- Each card has the header line: title and grey note, then the value, then the chart or the list.
 - Each card has one subject that does not change with state.
 - Whatever needs a person reaches the pill and the rail dot, and nothing else is coral.
 - Every number takes a value token, and the page has at most one hero.

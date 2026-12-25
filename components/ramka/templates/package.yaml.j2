@@ -445,6 +445,7 @@
     'climate': (inputs.climate | default([]) or []) | selectattr('temperature', 'defined') | selectattr('temperature') | list | length > 0,
     'air': air_rooms | selectattr('co2', 'defined') | list | length > 0 or air_rooms | selectattr('pm2_5', 'defined') | list | length > 0
       or air_rooms | selectattr('voc', 'defined') | list | length > 0 or air_rooms | selectattr('nox', 'defined') | list | length > 0,
+    'energy': inputs.energy | default(false),
     'music': mp,
     'photos': inputs.photo_dir is defined and inputs.photo_dir,
     'plants': inputs.plants is defined and (inputs.plants is string or (inputs.plants | default([]) or []) | selectattr('entity', 'defined') | list | length > 0),
@@ -456,9 +457,9 @@
     'settings': true} -%]
 [%- set ng_page_names = {'overview': ('Overview', 'mdi:view-dashboard'), 'home': ('Home', 'mdi:home'),
     'controls': ('Controls', 'mdi:lightbulb-group'), 'climate': ('Climate', 'mdi:thermometer'), 'air': ('Air', 'mdi:air-filter'),
-    'music': ('Music', 'mdi:music'), 'photos': ('Photos', 'mdi:image'), 'plants': ('Plants', 'mdi:flower'),
+    'energy': ('Energy', 'mdi:lightning-bolt'), 'music': ('Music', 'mdi:music'), 'photos': ('Photos', 'mdi:image'), 'plants': ('Plants', 'mdi:flower'),
     'status': ('Status', 'mdi:information'), 'calendar': ('Calendar', 'mdi:calendar'), 'settings': ('Settings', 'mdi:cog')} -%]
-[%- for id in ['overview', 'home', 'controls', 'climate', 'air', 'music', 'photos', 'plants', 'status', 'calendar', 'settings'] if ng_has[id] -%]
+[%- for id in ['overview', 'home', 'controls', 'climate', 'air', 'energy', 'music', 'photos', 'plants', 'status', 'calendar', 'settings'] if ng_has[id] -%]
 [%- set _ = ng_pages.append({'id': id, 'label': ng_page_names[id][0], 'icon': ng_page_names[id][1]}) -%]
 [%- endfor -%]
 [%- endif -%]
@@ -721,6 +722,12 @@ input_boolean:
   [[ p ]]_ng_[[ ng.id ]]_rotate:
     name: [[ named(' ng ' ~ ng.label ~ ' rotate') ]]
     icon: mdi:rotate-right
+[%- if inputs.energy | default(false) %]
+  # The details of the Energy page as a page of their own in the rail; off at first.
+  [[ p ]]_ng_[[ ng.id ]]_energy_details:
+    name: [[ named(' ng ' ~ ng.label ~ ' energy details') ]]
+    icon: mdi:chart-bar
+[%- endif %]
 [%- endfor %]
   [[ p ]]_ambient_music:
     name: [[ named(' ambient shows the music') ]]

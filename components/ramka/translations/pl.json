@@ -954,6 +954,7 @@
       "controls": "Kontrolki",
       "climate": "Klimat",
       "air": "Powietrze",
+      "energy": "Energia",
       "music": "Muzyka",
       "photos": "Zdjęcia",
       "plants": "Rośliny",
@@ -962,7 +963,8 @@
       "ambient": "Ambient",
       "settings": "Ustawienia",
       "air_attention": "Powietrze, wymaga uwagi",
-      "plan": "Plan"
+      "plan": "Plan",
+      "energy_details": "Szczegóły"
     },
     "plants": {
       "sub_fine": "Wszystkie rośliny mają się dobrze",
@@ -1337,15 +1339,22 @@
       },
       "device": {
         "title": "To urządzenie",
-        "sub": "Który ekran otwiera ta przeglądarka; zapamiętane tylko na tym urządzeniu",
+        "sub": "Home Assistant otwiera tu od razu Ramkę; zapamiętane tylko na tym urządzeniu",
         "set": "Otwieraj ten ekran na tym urządzeniu",
         "forget": "Zapomnij",
-        "current": "Otwiera ekran {screen}"
+        "current": "Otwiera od razu Ramkę, ekran {screen}",
+        "profile": "W Twoim profilu Home Assistant wybrano inny pulpit i to on się otwiera: zmień go w profilu"
       },
       "exit": {
         "title": "Wyjście",
         "sub": "Dotknij: przegląd. Przytrzymaj: ten pulpit bez trybu kiosku.",
         "button": "Wyjdź"
+      },
+      "energy": {
+        "title": "Szczegóły energii",
+        "sub": "Na stronie Energia zawsze otwiera je dotknięcie",
+        "off": "Na stronie Energia",
+        "on": "Także w menu"
       }
     },
     "empty": {
@@ -1454,6 +1463,36 @@
       "draws_hifi": "Hi-fi pobiera",
       "level": "{level}",
       "hifi_waiting": "Czekam, aż HiFiSync opisze system"
+    },
+    "energy": {
+      "missing": "Komponent energii nie jest zainstalowany",
+      "since": "{what} od {time}",
+      "source": {
+        "solar": "Słońce",
+        "battery": "Akumulator",
+        "grid": "Sieć"
+      },
+      "now_from": {
+        "solar": "Głównie ze słońca",
+        "battery": "Głównie z akumulatora",
+        "grid": "Głównie z sieci"
+      },
+      "tile": {
+        "main": "Główne źródło",
+        "from_solar": "Dom ze słońca",
+        "from_battery": "Dom z akumulatora",
+        "from_grid": "Dom z sieci",
+        "advice": "Pranie i zmywanie"
+      },
+      "advice": {
+        "now": "Teraz jest dobry moment",
+        "wait": "Lepiej poczekać do {time}",
+        "wait_open": "Lepiej poczekać",
+        "any": "Pora bez znaczenia",
+        "unknown": "Teraz nie wiadomo",
+        "tomorrow": "jutra, {time}"
+      },
+      "now": "Teraz"
     }
   },
   "meta": {

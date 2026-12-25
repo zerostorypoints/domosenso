@@ -4,7 +4,7 @@ import { esc } from "../widgets/base.js";
 import { icon } from "./icons.js";
 import { hasPage } from "./pages.js";
 
-const GROUPS = [["home", "controls"], ["climate", "air", "music", "photos", "plants", "status", "calendar"]];
+const GROUPS = [["home", "controls"], ["climate", "air", "energy", "energy_details", "music", "photos", "plants", "status", "calendar"]];
 
 export function railHtml(ctx, { current, dots, routineDots = new Set() }) {
   const item = (id) => {

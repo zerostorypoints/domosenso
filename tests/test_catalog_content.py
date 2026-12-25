@@ -14,7 +14,7 @@ REPO = Path(__file__).resolve().parent.parent
 DEMO = REPO / "examples" / "demo-home"
 MEDIA = DEMO / "media"
 
-COMPONENTS = ["audio-sensor", "awnings", "backup", "bermuda-presence", "ble-reception", "calendar", "climate-air", "floorplan", "gate-remote", "knob", "lights", "live-sound", "media", "media-knob", "media-screen", "music-bar", "notices", "plants", "pocket", "ramka", "remote-access", "roon", "screen-host", "timers", "watchdog", "weather"]
+COMPONENTS = ["audio-sensor", "awnings", "backup", "bermuda-presence", "ble-reception", "calendar", "climate-air", "energy", "floorplan", "gate-remote", "knob", "lights", "live-sound", "media", "media-knob", "media-screen", "music-bar", "notices", "plants", "pocket", "ramka", "remote-access", "roon", "screen-host", "timers", "watchdog", "weather"]
 KINDS = ["air-quality-sensor", "android-tablet", "ble-proxy", "esp32-board", "knob-display", "led-strip", "mains-meter", "mqtt-broker", "music-bar-display",
          "network-audio-player", "plant-sensor", "roon-core", "rts-awning", "sound-sensor", "temperature-humidity-sensor", "wind-sensor"]
 DEVICES = ["anticater-vk01", "cc1101", "esp32-p4-nano-wifi6-db", "esp32-s3-im73d122", "guition-jc3636k718c", "hegel-h400", "hlk-ld2410c", "hue-bridge", "m5stack-atom-echos3r", "m5stack-atom-lite", "m5stack-led-strip-sk6812", "m5stack-module-cc1101", "m5stack-unit-co2l", "mi-flora", "roon-core", "ruuvi-air", "shelly-pm-mini-gen3", "tapo-t315", "tcl-9469x"]
@@ -362,6 +362,21 @@ ENTITY_OWNER = {
     "binary_sensor.kitchen_smoke": None, "binary_sensor.bathroom_leak": None, "siren.hall_siren": None,
     "person.alex": None, "person.sam": None,
     "calendar.family": "calendar",
+    # the demo home's inverter: its integration's entities, read by energy
+    "sensor.inverter_load_power": None,
+    "sensor.grid_import_cost": None,
+    "sensor.grid_export_compensation": None,
+    "sensor.tariff_total_price": None,
+    "sensor.solar_forecast_today": None,
+    "sensor.solar_forecast_tomorrow": None,
+    "sensor.inverter_pv_power": None,
+    "sensor.inverter_battery_power": None,
+    "sensor.inverter_battery_soc": None,
+    "sensor.inverter_grid_power": None,
+    "sensor.inverter_load_today": None,
+    "sensor.inverter_pv_today": None,
+    "sensor.inverter_import_today": None,
+    "sensor.inverter_export_today": None,
     "sensor.electricity_price": None, "sensor.office_desk_energy": None, "sensor.printer_print_status": None,
     "sensor.office_desk_power": None, "sensor.printer_task_name": None, "sensor.printer_remaining_time": None,
 }

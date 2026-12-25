@@ -23,6 +23,8 @@ const PATHS = {
   cloud: '<path d="M7 18a4 4 0 0 1 .5-7.97A5 5 0 0 1 17 11a3 3 0 0 1 .5 6.97Z"/>',
   rain: '<path d="M7 14a4 4 0 0 1 .5-7.97A5 5 0 0 1 17 7a3 3 0 0 1 .5 6.97"/><path d="M8 17l-1 3M12 17l-1 3M16 17l-1 3"/>',
   snow: '<path d="M7 14a4 4 0 0 1 .5-7.97A5 5 0 0 1 17 7a3 3 0 0 1 .5 6.97"/><path d="M8 18v.01M12 17v.01M16 18v.01M10 21v.01M14 21v.01"/>',
+  energy: '<path d="M13 2 4 14h7l-1 8 9-12h-7Z"/>',
+  energy_details: '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
   bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7Z"/>',
   // The controls' icons (v13 #p-controls).
   bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/>',

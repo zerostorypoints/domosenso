@@ -476,6 +476,17 @@ it once, with no wait loop of your own. It ends in `verified`: everything loaded
 loaded, nothing that had a value went unavailable, no new configuration error in the log. The next morning, `verify ... --day-after`
 and `sensor.newest_backup_age` below 24 show the first nightly backup ran.
 
+## 9. The history from before
+
+A component that gives a reading a new id would leave its charts empty before today. Always offer the owner to
+bring the old history along, once the components are deployed and the next full hour has passed:
+
+1. `domosenso history production --plan` lists each new sensor, the reading it replaces and since when.
+2. A cost, or another figure with no history of its own, can be worked out from what is there:
+   `--cost <cost sensor>=<energy counter> --prices <file>` with the tariff's prices of the past.
+3. Show the plan. After a fresh backup and the owner's yes, run it with `--apply --confirm <hash>`: it writes to
+   Home Assistant's statistics and has no undo but the backup.
+
 ## Release limits (as of 2026-10-23)
 
 - Read each selected manifest's field evidence. Released website entries, including `ramka/0.2.0`,

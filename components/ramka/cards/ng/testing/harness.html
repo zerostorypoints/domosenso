@@ -78,6 +78,8 @@
     notices: q.get("notices") === "hub" ? "hub" : "none",
     hub: q.get("hub") || "",      // the hub's scene variant (fixture-hass.mjs sceneNotices)
     lang: q.get("lang") === "pl" ? "pl" : "en",
+    energy: q.get("energy") || "",   // the component energy's moment (fixture-hass.mjs sceneEnergy)
+    details: q.get("details") === "1",
     font: ["system", "own"].includes(q.get("font")) ? q.get("font") : "",   // the font helper (else geist)
   };
   // The header's inset: the title's left edge from the screen's edge (the rail's in the Dashboard)
@@ -100,9 +102,10 @@
     const h = h1.getBoundingClientRect();
     const tt = { left: t.left, right: Math.min(t.right, h.right), bottom: t.bottom, width: t.width };
     const items = [h1.textContent.trim() ? tt : null, ...[...top.querySelectorAll(".right > *")].map((e) => e.getBoundingClientRect())].filter((r) => r && r.width);
-    const gaps = items.slice(1).map((r, i) => r1(r.left - items[i].right));
+    // On a phone the controls stand in a row of their own under the title.
+    const gaps = items.slice(1).flatMap((r, i) => (r.top >= items[i].bottom ? [] : [r1(r.left - items[i].right)]));
     const bottom = Math.max(...items.map((r) => r.bottom));
-    const m = { ui, title: h1.textContent.trim() ? r1(t.left - left) : null, clock: r1(s.right - c.right), bodyL: r1(b.left - left), bodyR: r1(s.right - b.right),
+    const m = { ui, title: h1.textContent.trim() ? r1(t.left - left) : null, clock: c.width ? r1(s.right - c.right) : null, bodyL: r1(b.left - left), bodyR: r1(s.right - b.right),
       token, below: r1(b.top - bottom), gaps, clockPx: parseFloat(getComputedStyle(time).fontSize) };
     const meta = document.createElement("meta");
     meta.name = "ramka-header"; meta.content = JSON.stringify(m);
@@ -204,6 +207,9 @@
       let left = airRooms - 1;
       config.rooms = config.rooms.map((r) => (left > 0 && !r.co2 && r.temperature ? (left -= 1, { ...r, co2: `sensor.${r.id}_co2` }) : r));
     }
+    // The dashboard's language is the card's (it wins over Home Assistant's).
+    config.lang = opts.lang;
+    if (opts.energy) await Promise.all(["now", "advice", "cost", "flow"].map((n) => import(`../../../../energy/cards/energy-${n}-card.js`)));
     config.screen = { ...config.screen, placement: opts.placement };
     // ?screen=plan: the home has the floorplan component: its own card, with the demo home's plan.
     if ((q.get("screen") === "plan" || q.has("ambientC")) && !config.floorplan) {

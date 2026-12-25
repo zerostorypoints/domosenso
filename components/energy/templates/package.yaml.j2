@@ -1,0 +1,494 @@
+[#
+  The energy component's Home Assistant package (SPEC-100). Rendered once per home (lang en) by
+  tools/domosenso_render.py; double square brackets are the renderer's, {{ }} / {% %} stay for Home
+  Assistant. Inputs: component.yaml `inputs:`.
+
+  The home's readings become entities with fixed ids, one unit and one sign; everything after them reads
+  only those entities. Nothing here switches a device.
+#]
+[%- from '_advice.jinja' import advice -%]
+[%- set power = inputs.power | default({}) -%]
+[%- set today = inputs.today | default({}) -%]
+[%- set price_source = home.energy.price if (home and home.energy is defined and home.energy.price is defined) else none -%]
+[%- set price = inputs.price | default({}) -%]
+[%- set cost = inputs.cost | default({}) -%]
+[%- set selling = inputs.selling | default({'mode': 'none'}) -%]
+[%- set forecast = inputs.forecast | default({}) -%]
+[%- set wish = inputs.advice | default({}) -%]
+[#- Typical values, to be replaced by measured ones. A load without a label is named by the card. -#]
+[%- set typical = [ {'id': 'dishwasher', 'kwh': 1.0, 'hours': 2}, {'id': 'washer', 'kwh': 0.8, 'hours': 1} ] -%]
+[%- set wanted = wish.loads if wish.loads is defined else typical -%]
+[%- set appliances = inputs.appliances | default([]) -%]
+[#- Render-time checks. -#]
+[%- set ID = 'abcdefghijklmnopqrstuvwxyz0123456789_' -%]
+[%- macro entity(name, value) -%]
+[%- if value is not string or (value.split('.') | length) != 2 or not value.split('.')[0] or not value.split('.')[1] or (value | list | reject('in', ID ~ '.') | list) %][[ fail('energy: ' ~ name ~ ' must be an entity id, not ' ~ value) ]][% endif -%]
+[%- endmacro -%]
+[%- macro known(name, value, keys) -%]
+[%- if value is not mapping %][[ fail('energy: ' ~ name ~ ' must be a mapping') ]][% endif -%]
+[%- for k in value if k not in keys %][[ fail('energy: ' ~ name ~ '.' ~ k ~ ' is not known; use ' ~ keys | join(', ')) ]][% endfor -%]
+[%- endmacro -%]
+[%- macro one_of(name, value, choices) -%]
+[%- if value not in choices %][[ fail('energy: ' ~ name ~ ' must be ' ~ choices | join(' or ') ~ ', not ' ~ value) ]][% endif -%]
+[%- endmacro -%]
+[#- The name of a field in somebody's list: letters, digits, `_`, `-` and spaces. -#]
+[%- macro field(name, value) -%]
+[%- if value is not string or not value or (value | lower | list | reject('in', ID ~ '- ') | list) %][[ fail('energy: ' ~ name ~ ' must be the name of a field, not ' ~ value) ]][% endif -%]
+[%- endmacro -%]
+[%- macro names(name, value) -%]
+[%- if value is string or value is mapping or value is not sequence or not value %][[ fail('energy: ' ~ name ~ ' must be a list of states') ]][% endif -%]
+[%- for v in value %][[ field(name, v) ]][% endfor -%]
+[%- endmacro -%]
+[%- macro number(name, value, low, high) -%]
+[%- if value is not number or value is boolean or value < low or value > high %][[ fail('energy: ' ~ name ~ ' must be a number from ' ~ low ~ ' to ' ~ high ~ ', not ' ~ value) ]][% endif -%]
+[%- endmacro -%]
+[#- A Home Assistant string literal: JSON, with braces and percent signs escaped so that the text cannot
+    open a template of its own. -#]
+[%- macro ha_string(text) -%][[ text | string | tojson | replace('{', '\\u007b') | replace('}', '\\u007d') | replace('%', '\\u0025') ]][%- endmacro -%]
+[%- set checks %]
+[[ known('power', power, ['home', 'solar', 'battery', 'battery_positive', 'battery_level', 'grid', 'grid_positive']) ]]
+[%- if power.grid is not defined and power.home is not defined %][[ fail('energy: power needs grid or home') ]][% endif -%]
+[%- for k in ['home', 'solar', 'battery', 'battery_level', 'grid'] if power[k] is defined %][[ entity('power.' ~ k, power[k]) ]][% endfor -%]
+[[ one_of('power.battery_positive', power.battery_positive | default('discharging'), ['discharging', 'charging']) ]]
+[[ one_of('power.grid_positive', power.grid_positive | default('buying'), ['buying', 'selling']) ]]
+[[ known('today', today, ['used', 'solar', 'bought', 'sold']) ]]
+[%- for k, v in today.items() %][[ entity('today.' ~ k, v) ]][% endfor -%]
+[[ known('price', price, ['currency', 'ahead', 'cheap_below', 'dear_from']) ]]
+[[ known('cost', cost, ['bought', 'sold']) ]]
+[[ known('selling', selling, ['mode', 'price', 'factor']) ]]
+[%- if price_source %]
+[[ entity('price (home.energy.price)', price_source) ]]
+[%- if price.currency is not defined or price.currency is not string or not price.currency.isalpha() or not price.currency.isupper() or price.currency | length != 3 %][[ fail('energy: price.currency is needed with home.energy.price: three capital letters, for example EUR') ]][% endif -%]
+[%- for k in ['cheap_below', 'dear_from'] if price[k] is defined %][[ number('price.' ~ k, price[k], -10, 1000) ]][% endfor -%]
+[%- if price.dear_from is defined and price.cheap_below is not defined %][[ fail('energy: price.dear_from needs price.cheap_below') ]][% endif -%]
+[%- if price.dear_from is defined and price.dear_from < price.cheap_below %][[ fail('energy: price.dear_from must not be below price.cheap_below') ]][% endif -%]
+[%- if price.ahead is defined %]
+[[ known('price.ahead', price.ahead, ['entity', 'attribute', 'time', 'value']) ]]
+[%- for k in ['entity', 'attribute', 'time', 'value'] if price.ahead[k] is not defined %][[ fail('energy: price.ahead needs ' ~ k) ]][% endfor -%]
+[[ entity('price.ahead.entity', price.ahead.entity) ]]
+[%- for k in ['attribute', 'time', 'value'] %][[ field('price.ahead.' ~ k, price.ahead[k]) ]][% endfor -%]
+[%- endif -%]
+[%- endif -%]
+[%- for k, list in cost.items() -%]
+[%- if list is string or list is mapping or list is not sequence %][[ fail('energy: cost.' ~ k ~ ' must be a list of cost sensors') ]][% endif -%]
+[%- for e in list %][[ entity('cost.' ~ k, e) ]][% endfor -%]
+[%- endfor -%]
+[[ one_of('measured_by', inputs.measured_by | default('meter'), ['meter', 'inverter']) ]]
+[[ one_of('selling.mode', selling.mode | default('none'), ['none', 'price', 'net_metering']) ]]
+[%- if selling.mode | default('none') == 'price' %][% if selling.price is not defined %][[ fail('energy: selling.price is needed with mode price') ]][% endif %][[ entity('selling.price', selling.price) ]][% endif -%]
+[%- if selling.factor is defined and (selling.factor is not number or selling.factor is boolean or selling.factor < 0) %][[ fail('energy: selling.factor must be a number, not ' ~ selling.factor) ]][% endif -%]
+[%- if forecast %]
+[[ known('forecast', forecast, ['entity', 'tomorrow', 'attribute', 'time', 'value', 'unit', 'shape']) ]]
+[[ one_of('forecast.shape', forecast.shape | default('list'), ['list', 'map']) ]]
+[[ one_of('forecast.unit', forecast.unit | default('kW'), ['W', 'kW', 'Wh', 'kWh']) ]]
+[%- for k in ['entity', 'attribute'] + ([] if forecast.shape | default('list') == 'map' else ['time', 'value']) if forecast[k] is not defined %][[ fail('energy: forecast needs ' ~ k) ]][% endfor -%]
+[[ entity('forecast.entity', forecast.entity) ]]
+[%- if forecast.tomorrow is defined %][[ entity('forecast.tomorrow', forecast.tomorrow) ]][% endif -%]
+[%- for k in ['attribute', 'time', 'value'] if forecast[k] is defined %][[ field('forecast.' ~ k, forecast[k]) ]][% endfor -%]
+[%- endif -%]
+[[ known('advice', wish, ['loads', 'worth_waiting']) ]]
+[[ number('advice.worth_waiting', wish.worth_waiting | default(18), 0, 100) ]]
+[%- if wanted is string or wanted is mapping or wanted is not sequence %][[ fail('energy: advice.loads must be a list') ]][% endif -%]
+[%- set seen = [] -%]
+[%- for l in wanted -%]
+[%- set at = 'advice.loads[' ~ loop.index0 ~ ']' -%]
+[[ known(at, l, ['id', 'label', 'kwh', 'hours']) ]]
+[%- if l.id is not defined or l.id is not string or not l.id or l.id | list | reject('in', ID) | list %][[ fail('energy: ' ~ at ~ '.id must be small letters, digits and _') ]][% endif -%]
+[%- if l.id in seen %][[ fail('energy: ' ~ at ~ '.id ' ~ l.id ~ ' is there twice') ]][% endif -%]
+[%- set _ = seen.append(l.id) -%]
+[%- for k in ['kwh', 'hours'] if l[k] is not defined %][[ fail('energy: ' ~ at ~ ' needs ' ~ k) ]][% endfor -%]
+[[ number(at ~ '.kwh', l.kwh, 0.01, 100) ]]
+[[ number(at ~ '.hours', l.hours, 0.25, 24) ]]
+[%- endfor -%]
+[%- if appliances is string or appliances is mapping or appliances is not sequence %][[ fail('energy: appliances must be a list') ]][% endif -%]
+[%- set named = [] -%]
+[%- for a in appliances -%]
+[%- set at = 'appliances[' ~ loop.index0 ~ ']' -%]
+[[ known(at, a, ['id', 'label', 'entity', 'running', 'above', 'unless', 'stopped', 'phase', 'ends', 'refresh']) ]]
+[%- if a.id is not defined or a.id is not string or not a.id or a.id | list | reject('in', ID) | list %][[ fail('energy: ' ~ at ~ '.id must be small letters, digits and _') ]][% endif -%]
+[%- if a.id in named %][[ fail('energy: ' ~ at ~ '.id ' ~ a.id ~ ' is there twice') ]][% endif -%]
+[%- set _ = named.append(a.id) -%]
+[%- if a.entity is not defined %][[ fail('energy: ' ~ at ~ ' needs entity') ]][% endif -%]
+[[ entity(at ~ '.entity', a.entity) ]]
+[%- if a.above is defined and a.running is defined %][[ fail('energy: ' ~ at ~ ' takes running or above, not both') ]][% endif -%]
+[%- if a.above is defined %][[ number(at ~ '.above', a.above, 0, 100000) ]][% endif -%]
+[%- if a.running is defined %][[ names(at ~ '.running', a.running) ]][% endif -%]
+[%- if a.stopped is defined %][[ names(at ~ '.stopped', a.stopped) ]][% endif -%]
+[%- if a.phase is defined %][[ entity(at ~ '.phase', a.phase) ]][% endif -%]
+[%- if a.ends is defined %][[ entity(at ~ '.ends', a.ends) ]][% endif -%]
+[%- if a.refresh is defined and a.refresh is not boolean %][[ fail('energy: ' ~ at ~ '.refresh must be true or false') ]][% endif -%]
+[%- if a.refresh | default(false) and a.above is defined %][[ fail('energy: ' ~ at ~ '.refresh is for an appliance with states, not for a plug with above') ]][% endif -%]
+[%- if a.unless is defined %][[ known(at ~ '.unless', a.unless, ['entity', 'states']) ]]
+[%- if a.unless.entity is not defined or a.unless.states is not defined %][[ fail('energy: ' ~ at ~ '.unless needs entity and states') ]][% endif -%]
+[[ entity(at ~ '.unless.entity', a.unless.entity) ]][[ names(at ~ '.unless.states', a.unless.states) ]][% endif -%]
+[%- endfor -%]
+[% endset -%]
+[#- Whether an appliance runs: its state, or a plug's power above a limit; `unless` is a state of another
+    entity in which it only looks as if it did. -#]
+[%- macro runs(a) -%]
+([% if a.above is defined %]states('[[ a.entity ]]') | float(0) > [[ a.above ]][% else %]states('[[ a.entity ]]') in ['[[ a.running | default(['running', 'on']) | join("', '") ]]'][% endif %][% if a.unless is defined %] and states('[[ a.unless.entity ]]') not in ['[[ a.unless.states | join("', '") ]]'][% endif %])
+[%- endmacro -%]
+[%- set cycles = [ ('today', 'daily'), ('week', 'weekly'), ('month', 'monthly') ] -%]
+[%- set signs = {'home': 1, 'solar': 1, 'battery': -1 if power.battery_positive | default('') == 'charging' else 1, 'grid': -1 if power.grid_positive | default('') == 'selling' else 1} -%]
+[%- set titles = {'home': 'Home', 'solar': 'Solar', 'battery': 'Battery', 'grid': 'Grid'} -%]
+[#- The parts a home or a grid without its own reading is calculated from. -#]
+[%- set others = [] -%]
+[%- for k in ['solar', 'battery'] if power[k] is defined %][% set _ = others.append(k) %][% endfor -%]
+[%- macro sum(names, sign) -%]
+[%- for k in names %] [[ sign ]] states('sensor.energy_[[ k ]]_power') | float[% endfor -%]
+[%- endmacro -%]
+[%- macro numbers(ids) -%]
+"{{ [% for id in ids %][% if not loop.first %] and [% endif %]states('[[ id ]]') | is_number[% endfor %] }}"
+[%- endmacro -%]
+[%- macro ids(names) -%]
+[%- for k in names %]sensor.energy_[[ k ]]_power[% if not loop.last %],[% endif %][% endfor -%]
+[%- endmacro -%]
+[%- macro part(k) -%][% if power[k] is defined %]states('sensor.energy_[[ k ]]_power') | float[% else %]0[% endif %][%- endmacro -%]
+[%- macro head(id, name, basis='calculated') %]
+      - name: [[ name ]]
+        unique_id: energy_[[ id ]]
+        default_entity_id: sensor.energy_[[ id ]]
+        attributes:
+          component: energy
+          basis: [[ basis ]]
+[%- endmacro -%]
+[%- set NIGHT_BASIS -%]
+"{{ 'measured' if states('[[ power.solar | default('') ]]') | is_number else 'calculated' }}"
+[%- endset -%]
+[#- A price entity's unit as a factor to the currency per kWh: energy kWh, MWh or Wh; cents and their
+    like divided by 100 (SPEC-066). No unit is a number helper in the currency per kWh; an energy unit
+    not known gives 0, and the price is then unavailable. -#]
+[%- macro unit_factor(id) %]
+          {% set unit = (state_attr('[[ id ]]', 'unit_of_measurement') or '') | string %}
+          {% set per = unit.split('/')[1] | trim if '/' in unit else 'kWh' %}
+          {% set factor = {'kWh': 1, 'MWh': 0.001, 'Wh': 1000}.get(per, 0) * (0.01 if unit.split('/')[0] | trim | lower in ['ct', 'c', 'cent', 'cents', '¢', 'p', 'rp.', 'rp', 'öre', 'øre', 'gr'] else 1) %}
+[%- endmacro -%]
+[%- macro watts() %]
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+[%- endmacro -%]
+[%- set with_advice = price_source and wanted -%]
+[%- set with_sun_average = with_advice and power.solar is defined -%]
+template:
+  - sensor:
+      # The readings in W: battery above zero gives, grid above zero buys.
+[%- for k in ['home', 'solar', 'battery', 'grid'] if power[k] is defined %]
+[[ head(k ~ '_power', 'Energy ' ~ titles[k] | lower ~ ' power', 'measured' if k != 'solar' else NIGHT_BASIS) ]]
+          source: [[ power[k] ]]
+          sign: "{{ [[ signs[k] ]] }}"
+[%- if k == 'home' %]
+          measured_by: [[ inputs.measured_by | default('meter') ]]
+[%- endif %]
+[[ watts() ]]
+[%- if k == 'solar' %]
+        # An inverter without a battery switches off before sunset and wakes after sunrise: no reading
+        # in the dark or under a sun below 10 degrees is no sun.
+        availability: "{{ states('[[ power.solar ]]') | is_number or is_state('sun.sun', 'below_horizon') or state_attr('sun.sun', 'elevation') | float(90) < 10 }}"
+[%- else %]
+        availability: [[ numbers([power[k]]) ]]
+[%- endif %]
+        state: "{{ (states('[[ power[k] ]]') | float(0) * {'kW': 1000, 'MW': 1000000}.get(state_attr('[[ power[k] ]]', 'unit_of_measurement'), 1) * [[ signs[k] ]] + 0) | round(1) }}"
+[%- endfor %]
+[%- if power.home is not defined %]
+[[ head('home_power', 'Energy home power') ]]
+          source: "{{ none }}"
+          sign: "{{ 1 }}"
+          measured_by: [[ inputs.measured_by | default('meter') ]]
+[[ watts() ]]
+        availability: [[ numbers(ids(others + ['grid']).split(',')) ]]
+        state: "{{ [0, 0[[ sum(['grid'] + others, '+') ]]] | max | round(1) }}"
+[%- endif %]
+[%- if power.grid is not defined %]
+[[ head('grid_power', 'Energy grid power') ]]
+          source: "{{ none }}"
+          sign: "{{ 1 }}"
+[[ watts() ]]
+        availability: [[ numbers(ids(others + ['home']).split(',')) ]]
+        state: "{{ (states('sensor.energy_home_power') | float[[ sum(others, '-') ]]) | round(1) }}"
+[%- endif %]
+[%- if power.battery_level is defined %]
+[[ head('battery_level', 'Energy battery level', 'measured') ]]
+          source: [[ power.battery_level ]]
+        unit_of_measurement: "%"
+        device_class: battery
+        state_class: measurement
+        availability: [[ numbers([power.battery_level]) ]]
+        state: "{{ states('[[ power.battery_level ]]') | float }}"
+[%- endif %]
+      # The home's use by source: the sun first, then the battery, and the grid gives the rest.
+[%- set parts %]
+          {% set home = [0, states('sensor.energy_home_power') | float] | max %}
+          {% set solar = [home, [0, [[ part('solar') ]]] | max] | min %}
+          {% set battery = [home - solar, [0, [[ part('battery') ]]] | max] | min %}
+          {% set grid = home - solar - battery %}
+[%- endset %]
+[%- for k in others + ['grid'] %]
+[[ head('home_from_' ~ k, 'Energy home from ' ~ titles[k] | lower) ]]
+[[ watts() ]]
+        availability: [[ numbers(ids(['home'] + others).split(',')) ]]
+        state: >-
+[[ parts ]]
+          {{ [[ k ]] | round(1) }}
+[%- endfor %]
+[%- if with_sun_average %]
+      # What the sun gives beyond the home's use; the advice reads its average below.
+[[ head('surplus_power', 'Energy surplus power') ]]
+[[ watts() ]]
+        availability: [[ numbers(['sensor.energy_solar_power', 'sensor.energy_home_power']) ]]
+        state: "{{ (states('sensor.energy_solar_power') | float - states('sensor.energy_home_power') | float) | round(1) }}"
+[%- endif %]
+[[ head('main_source', 'Energy main source') ]]
+        availability: [[ numbers(ids(['home'] + others).split(',')) ]]
+        state: >-
+[[ parts ]]
+          {{ 'none' if home <= 0 else 'solar' if solar >= battery and solar >= grid else 'battery' if battery >= grid else 'grid' }}
+[%- if price_source %]
+[%- set selling_mode = selling.mode | default('none') -%]
+[%- set per_kwh = price.currency ~ '/kWh' %]
+      # What a kWh costs and what a sold one brings.
+[[ head('price_now', 'Energy price now', 'measured') ]]
+          source: [[ price_source ]]
+[%- for k in ['cheap_below', 'dear_from'] if price[k] is defined %]
+          [[ k ]]: "{{ [[ price[k] ]] }}"
+[%- endfor %]
+        unit_of_measurement: [[ per_kwh ]]
+        state_class: measurement
+        availability: >-
+[[ unit_factor(price_source) ]]
+          {{ states('[[ price_source ]]') | is_number and factor > 0 }}
+        state: >-
+[[ unit_factor(price_source) ]]
+          {{ (states('[[ price_source ]]') | float * factor) | round(5) }}
+[[ head('sell_value', 'Energy sell value') ]]
+          mode: [[ selling_mode ]]
+        unit_of_measurement: [[ per_kwh ]]
+        state_class: measurement
+[%- if selling_mode == 'price' %]
+        availability: >-
+[[ unit_factor(selling.price) ]]
+          {{ states('[[ selling.price ]]') | is_number and factor > 0 }}
+        state: >-
+[[ unit_factor(selling.price) ]]
+          {{ (states('[[ selling.price ]]') | float * factor * [[ selling.factor | default(1) ]]) | round(5) }}
+[%- elif selling_mode == 'net_metering' %]
+        availability: "{{ states('sensor.energy_price_now') | is_number }}"
+        state: "{{ (states('sensor.energy_price_now') | float * [[ selling.factor | default(1) ]]) | round(5) }}"
+[%- else %]
+        state: "{{ 0 }}"
+[%- endif %]
+[%- if price.ahead is defined %]
+[%- set rows %]
+[[ unit_factor(price.ahead.entity) ]]
+          {% set ns = namespace(rows=[], out=[]) %}
+          {% for item in state_attr('[[ price.ahead.entity ]]', '[[ price.ahead.attribute ]]') or [] if item is mapping and item.get('[[ price.ahead.value ]]') | is_number %}
+          {% set start = as_datetime(item.get('[[ price.ahead.time ]]'), none) %}
+          {% if start %}{% set ns.rows = ns.rows + [{'start': as_timestamp(as_local(start)), 'price': (item.get('[[ price.ahead.value ]]') | float * factor) | round(5)}] %}{% endif %}
+          {% endfor %}
+          {% set rows = ns.rows | sort(attribute='start') %}
+          {% for row in rows %}
+          {% set end = rows[loop.index0 + 1].start if not loop.last else row.start + (row.start - rows[loop.index0 - 1].start if rows | length > 1 else 3600) %}
+          {% if end > as_timestamp(now()) and end > row.start %}{% set ns.out = ns.out + [{'start': as_local(as_datetime(row.start)).isoformat(), 'end': as_local(as_datetime(end)).isoformat(), 'price': row.price}] %}{% endif %}
+          {% endfor %}
+[%- endset %]
+      # The known prices from now on, compared in seconds: a day may have 23 or 25 hours. A price holds until the next one starts; the last one lasts as
+      # long as the one before it.
+[[ head('price_ahead', 'Energy price ahead') ]]
+          prices: >-
+[[ rows | replace('\n  ', '\n    ') ]]
+            {{ ns.out }}
+        unit_of_measurement: h
+        availability: "{{ states('[[ price.ahead.entity ]]') not in ['unavailable', 'unknown'] }}"
+        state: >-
+[[ rows ]]
+          {{ ((as_timestamp(ns.out[-1].end) - as_timestamp(now())) / 3600) | round(1) if ns.out else 0 }}
+[%- endif %]
+[[ head('cost_rate', 'Energy cost rate') ]]
+        unit_of_measurement: [[ price.currency ]]/h
+        state_class: measurement
+        availability: [[ numbers(['sensor.energy_grid_power', 'sensor.energy_price_now']) ]]
+        state: "{{ ([0, states('sensor.energy_grid_power') | float] | max / 1000 * states('sensor.energy_price_now') | float) | round(4) }}"
+[%- for kind, label in [('bought', 'cost'), ('sold', 'sold_value')] if cost[kind] is defined and cost[kind] %]
+[%- for period, cycle in cycles %]
+[%- set meters = [] -%]
+[%- for e in cost[kind] %][% set _ = meters.append('sensor.energy_meter_' ~ kind ~ '_' ~ loop.index ~ '_' ~ period) %][% endfor %]
+[[ head(label ~ '_' ~ period, 'Energy ' ~ label | replace('_', ' ') ~ ' ' ~ period) ]]
+        unit_of_measurement: [[ price.currency ]]
+        device_class: monetary
+        state_class: total
+        last_reset: "{{ state_attr('[[ meters[0] ]]', 'last_reset') }}"
+        availability: [[ numbers(meters) ]]
+        state: "{{ (0[% for m in meters %] + states('[[ m ]]') | float[% endfor %]) | round(2) }}"
+[%- endfor %]
+[%- endfor %]
+[%- endif %]
+[%- if today %]
+      # The day's counters.
+[%- for k in ['used', 'solar', 'bought', 'sold'] if today[k] is defined %]
+[[ head(k ~ '_today', 'Energy ' ~ k ~ ' today', 'measured') ]]
+          source: [[ today[k] ]]
+        unit_of_measurement: kWh
+        device_class: energy
+        state_class: total_increasing
+        availability: [[ numbers([today[k]]) ]]
+        state: "{{ (states('[[ today[k] ]]') | float * {'Wh': 0.001, 'MWh': 1000}.get(state_attr('[[ today[k] ]]', 'unit_of_measurement'), 1)) | round(3) }}"
+[%- endfor %]
+[%- endif %]
+[%- if appliances %]
+[%- set watched = [] -%]
+[%- for a in appliances -%]
+[%- for e in [a.entity] + ([a.unless.entity] if a.unless is defined else []) + ([a.phase] if a.phase is defined else []) + ([a.ends] if a.ends is defined else []) if e not in watched %][% set _ = watched.append(e) %][% endfor -%]
+[%- endfor %]
+  # The appliances that draw much: whether each runs, since when, and when it was last done. The times
+  # come from the sensor's own last state, which survives a restart; a reading that is gone for a while
+  # is no end.
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: state
+        entity_id:
+[%- for e in watched %]
+          - [[ e ]]
+[%- endfor %]
+    variables:
+      appliances: >-
+        {%- set before = state_attr('sensor.energy_appliances', 'appliances') or [] -%}
+        {%- set ns = namespace(out=[]) -%}
+        {%- for a in [
+[%- for a in appliances %]
+          {'id': '[[ a.id ]]', 'label': [% if a.label is defined %][[ ha_string(a.label) ]][% else %]none[% endif %], 'runs': [[ runs(a) ]], 'state': states('[[ a.entity ]]'), 'phase': [% if a.phase is defined %]states('[[ a.phase ]]')[% else %]none[% endif %], 'ends': [% if a.ends is defined %]states('[[ a.ends ]]')[% else %]none[% endif %],
+           'stopped': ['[[ a.stopped | default([]) | join("', '") ]]']},
+[%- endfor %]
+        ] -%}
+          {%- set old = before | selectattr('id', 'eq', a.id) | list | first | default({}) -%}
+          {%- set since = old.get('since') -%}
+          {%- set gone = a.state in ['unknown', 'unavailable'] -%}
+          {%- set ended = since and not a.runs and not gone -%}
+          {%- set ns.out = ns.out + [{'id': a.id, 'label': a.label, 'running': a.runs,
+            'phase': a.phase if a.runs and a.phase not in ['unknown', 'unavailable'] else none,
+            'ends': a.ends if a.runs and a.ends not in ['unknown', 'unavailable'] else none,
+            'since': (since or now().isoformat()) if a.runs else since if gone else none,
+            'finished': none if a.runs or (ended and a.state in a.stopped) else now().isoformat() if ended else old.get('finished')}] -%}
+        {%- endfor -%}
+        {{ ns.out }}
+    sensor:
+[[ head('appliances', 'Energy appliances') ]]
+          appliances: "{{ appliances }}"
+        state: "{{ appliances | selectattr('running') | list | count }}"
+[%- endif %]
+[%- if with_advice %]
+[%- set loads = [] -%]
+[%- for l in wanted -%]
+[%- set _ = loads.append({'id': l.id, 'label': ha_string(l.label) if l.label is defined else 'none', 'kwh': l.kwh,
+  'steps': (l.hours * 4) | round(0, 'ceil') | int}) -%]
+[%- endfor -%]
+[%- set needed = ['sensor.energy_price_now'] -%]
+[%- for k in ['home', 'solar', 'battery', 'grid'] if power[k] is defined %][% set _ = needed.append('sensor.energy_' ~ k ~ '_power') %][% endfor -%]
+[%- if power.battery is defined and power.battery_level is defined %][% set _ = needed.append('sensor.energy_battery_level') %][% endif -%]
+[%- if with_sun_average %][% set _ = needed.append('sensor.energy_surplus_15min') %][% endif -%]
+[%- if with_sun_average and selling.mode | default('none') == 'price' %][% set _ = needed.append('sensor.energy_sell_value') %][% endif -%]
+[%- set has = {'ahead': price.ahead is defined, 'solar': with_sun_average, 'level': power.battery is defined and power.battery_level is defined,
+  'forecast': with_sun_average and forecast | length > 0, 'readings': needed} -%]
+[%- set steps = loads | map(attribute='steps') | max %]
+  # Whether now is a good moment for each load. One calculation per pass; its last result survives a
+  # restart. No pass at the start itself: readings are still missing then and would replace it.
+  - triggers:
+      - trigger: time_pattern
+        minutes: "/5"
+      - trigger: state
+        entity_id: sensor.energy_price_now
+        not_from: [unknown, unavailable]
+    variables:
+      advice: >-
+        [[ advice(loads, steps, wish.worth_waiting | default(18), has, selling, forecast) | trim | indent(8) ]]
+    sensor:
+[[ head('advice', 'Energy advice') ]]
+          loads: "{{ advice }}"
+        state: >-
+          {% set verdicts = advice | map(attribute='verdict') | list %}
+          {{ 'now' if 'now' in verdicts else 'wait' if 'wait' in verdicts else 'any' if 'any' in verdicts else 'unknown' }}
+[%- endif %]
+[%- if with_sun_average %]
+
+sensor:
+  - platform: statistics
+    name: Energy surplus 15min
+    unique_id: energy_surplus_15min
+    entity_id: sensor.energy_surplus_power
+    state_characteristic: average_step
+    max_age: {minutes: 15}
+    keep_last_sample: true
+[%- if forecast %]
+  - platform: statistics
+    name: Energy home average 24h
+    unique_id: energy_home_average_24h
+    entity_id: sensor.energy_home_power
+    state_characteristic: average_step
+    max_age: {hours: 24}
+    keep_last_sample: true
+[%- endif %]
+[%- endif %]
+[%- if price_source and (cost.bought | default([]) or cost.sold | default([])) %]
+
+# Day, week and month of Home Assistant's own running cost: one meter per sensor, so that a sensor that
+# starts later after a restart is not counted as a jump.
+utility_meter:
+[%- for kind in ['bought', 'sold'] %]
+[%- for e in cost[kind] | default([]) %]
+[%- set n = loop.index %]
+[%- for period, cycle in cycles %]
+  energy_meter_[[ kind ]]_[[ n ]]_[[ period ]]:
+    name: Energy meter [[ kind ]] [[ n ]] [[ period ]]
+    unique_id: energy_meter_[[ kind ]]_[[ n ]]_[[ period ]]
+    source: [[ e ]]
+    cycle: [[ cycle ]]
+[%- endfor %]
+[%- endfor %]
+[%- endfor %]
+[%- endif %]
+[%- set asked = appliances | selectattr('refresh', 'defined') | selectattr('refresh') | list %]
+[%- if asked %]
+
+automation:
+  # Some appliances tell their cloud that they run, but not the phase or the end: Home Assistant then keeps
+  # what it read at its start. While one runs it is asked every five minutes; one reading is enough,
+  # the device answers with all of them.
+  - id: energy_appliances_refresh
+    alias: Energy appliances refresh
+    description: While an appliance runs that does not report its phase and end by itself, ask it every five minutes.
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: time_pattern
+        minutes: "/5"
+      - trigger: state
+        entity_id:
+[%- for a in asked %]
+          - [[ a.entity ]]
+[%- endfor %]
+        for: "00:00:30"
+    actions:
+[%- for a in asked %]
+      - if:
+          - condition: template
+            value_template: "{{ states('[[ a.entity ]]') in ['[[ a.running | default(['running', 'on']) | join("', '") ]]'] }}"
+        then:
+          - action: homeassistant.update_entity
+            continue_on_error: true
+            target:
+              entity_id: [[ a.ends | default(a.phase | default(a.unless.entity if a.unless is defined else a.entity)) ]]
+[%- endfor %]
+[%- endif %]
+[%- if price_source and (price.ahead is defined or wanted) %]
+
+# Lists that change every few minutes and are read only live.
+recorder:
+  exclude:
+    entities:
+[%- if price.ahead is defined %]
+      - sensor.energy_price_ahead
+[%- endif %]
+[%- if wanted %]
+      - sensor.energy_advice
+[%- endif %]
+[%- endif %]

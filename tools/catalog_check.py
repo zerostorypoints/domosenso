@@ -197,6 +197,8 @@ def check_ramka_ng(inputs: dict, rooms: list[str] | None = None) -> list[str]:
         stand = screen.get("stand")
         if stand is not None and not (isinstance(stand, str) and _ENTITY_ID.match(stand)):
             errors.append(f"{where}.stand: '{stand}' is not an entity id")
+        if not isinstance(screen.get("local", False), bool):
+            errors.append(f"{where}.local: '{screen.get('local')}' is not true or false")
         room = screen.get("room")
         if room is not None and rooms is not None and room not in rooms:
             errors.append(f"{where}.room: '{room}' is not a room of the home")

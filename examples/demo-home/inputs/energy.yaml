@@ -1,0 +1,24 @@
+# The demo home's energy inputs (SPEC-100): an inverter with solar panels and a battery.
+power:
+  home: sensor.inverter_load_power
+  solar: sensor.inverter_pv_power
+  battery: sensor.inverter_battery_power
+  battery_positive: discharging
+  battery_level: sensor.inverter_battery_soc
+  grid: sensor.inverter_grid_power
+  grid_positive: buying
+today:
+  used: sensor.inverter_load_today
+  solar: sensor.inverter_pv_today
+  bought: sensor.inverter_import_today
+  sold: sensor.inverter_export_today
+price:                            # the price now is energy.price of home.inputs.yaml
+  currency: EUR
+  ahead: {entity: sensor.tariff_total_price, attribute: prices, time: time, value: price}
+cost:
+  bought: [sensor.grid_import_cost]
+  sold: [sensor.grid_export_compensation]
+selling:
+  mode: net_metering
+  factor: 0.5
+forecast: {entity: sensor.solar_forecast_today, tomorrow: sensor.solar_forecast_tomorrow, attribute: detailedHourly, time: period_start, value: pv_estimate, unit: kW}

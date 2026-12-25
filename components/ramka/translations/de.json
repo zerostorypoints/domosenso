@@ -954,6 +954,7 @@
       "controls": "Bedienung",
       "climate": "Klima",
       "air": "Luft",
+      "energy": "Energie",
       "music": "Musik",
       "photos": "Fotos",
       "plants": "Pflanzen",
@@ -962,7 +963,8 @@
       "ambient": "Ambient",
       "settings": "Einstellungen",
       "air_attention": "Luft, braucht Aufmerksamkeit",
-      "plan": "Grundriss"
+      "plan": "Grundriss",
+      "energy_details": "Energie im Detail"
     },
     "plants": {
       "sub_fine": "Allen Pflanzen geht es gut",
@@ -1337,15 +1339,22 @@
       },
       "device": {
         "title": "Dieses Gerät",
-        "sub": "Welchen Bildschirm dieser Browser öffnet; nur auf diesem Gerät gemerkt",
+        "sub": "Home Assistant startet hier mit Ramka; nur auf diesem Gerät gemerkt",
         "set": "Diesen Bildschirm auf diesem Gerät öffnen",
         "forget": "Vergessen",
-        "current": "Öffnet den Bildschirm {screen}"
+        "current": "Startet mit Ramka, Bildschirm {screen}",
+        "profile": "In deinem Home-Assistant-Profil ist ein anderes Dashboard gewählt, und dieses öffnet sich: dort ändern"
       },
       "exit": {
         "title": "Beenden",
         "sub": "Tippen: die Übersicht. Halten: dieses Dashboard ohne Kioskmodus.",
         "button": "Beenden"
+      },
+      "energy": {
+        "title": "Energie im Detail",
+        "sub": "Die Seite Energie öffnet sie immer mit einem Tippen",
+        "off": "Auf der Seite Energie",
+        "on": "Auch im Menü"
       }
     },
     "empty": {
@@ -1454,6 +1463,36 @@
       "draws_hifi": "Hi-Fi zieht",
       "level": "{level}",
       "hifi_waiting": "Warten darauf, dass HiFiSync die Anlage beschreibt"
+    },
+    "energy": {
+      "missing": "Die Komponente Energie ist nicht installiert",
+      "since": "{what} seit {time}",
+      "source": {
+        "solar": "Sonne",
+        "battery": "Batterie",
+        "grid": "Netz"
+      },
+      "now_from": {
+        "solar": "Vor allem von der Sonne",
+        "battery": "Vor allem aus der Batterie",
+        "grid": "Vor allem aus dem Netz"
+      },
+      "tile": {
+        "main": "Hauptquelle",
+        "from_solar": "Haus von der Sonne",
+        "from_battery": "Haus aus der Batterie",
+        "from_grid": "Haus aus dem Netz",
+        "advice": "Waschen und Abwaschen"
+      },
+      "advice": {
+        "now": "Jetzt ist ein guter Moment",
+        "wait": "Besser warten bis {time}",
+        "wait_open": "Besser warten",
+        "any": "Der Zeitpunkt ist egal",
+        "unknown": "Gerade nicht bekannt",
+        "tomorrow": "morgen, {time}"
+      },
+      "now": "Jetzt"
     }
   },
   "meta": {

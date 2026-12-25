@@ -284,3 +284,22 @@ test("rotation never truncates an id", () => {
     else assert.ok(host.querySelector("[role=alert]"));
   }
 });
+
+test("Open this screen on this device makes Ramka the dashboard Home Assistant starts with here", () => {
+  window.localStorage.clear();
+  window.history.pushState(null, "", "/ramka-ng-en/wall");
+  const { host, click, calls } = setup();
+  click('[data-dev-act="set"]');
+  assert.equal(window.localStorage.getItem("defaultPanel"), '"ramka-ng-en"');
+  assert.doesNotMatch(host.textContent, /another dashboard/);
+  click('[data-dev-act="forget"]');
+  assert.equal(window.localStorage.getItem("defaultPanel"), null);
+  assert.deepEqual(calls, [], "nothing is written to the home");
+});
+
+test("a local screen does not offer the stand and shows a minute in its place", () => {
+  window.localStorage.clear();
+  const { host } = setup({ cfg: config({ local: true }), states: baseStates({ back: "stand" }) });
+  assert.equal(host.querySelector('[data-set="back"] [data-v="stand"]'), null);
+  assert.deepEqual(pressed(host, "back"), ["60"]);
+});

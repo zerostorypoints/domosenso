@@ -277,13 +277,12 @@ test("the overview follows the rotation list: a card shows only with its screen 
     ["overview,climate,photos,calendar", ["photo", "inside-far", "sky", "event"]],
     ["overview,climate,air,calendar", ["inside-far", "sky", "air-far", "event"]],
     ["overview,climate,air,photos", ["photo", "inside-far", "sky", "air-far"]],
-    ["overview", []],
+    ["overview", ["photo", "inside-far", "sky", "air-far"]],      // no other screen: all of them, never none
   ];
   for (const [rotation, want] of cases) {
     document.body.replaceChildren();
     const app = appOf(hassOf({ rotation }));
     assert.deepEqual(widgets(app), want, rotation);
-    if (rotation === "overview") continue;      // nothing left to show
     for (const o of ["landscape", "portrait"]) {
       const g = rowsOf(gridOf(app, o));
       assert.ok(rects(g), `${rotation} ${o}: ${g}`);
@@ -761,3 +760,26 @@ for (const mode of ["separate", "interleaved"]) {
     }
   });
 }
+
+// A list whose screens have no card on the overview (Energy has none) would leave it black.
+test("an overview without a card gives way to the list's first screen, rotation off and on", () => {
+  stubPage("ambient-energy");
+  for (const rotate of ["off", "on"]) for (const placement of ["far", "near"]) {
+    const app = appOf(hassOf({ rotate, placement, rotation: "overview,energy" }));
+    assert.equal(amb(app).dataset.step, "energy", `${rotate} ${placement}`);
+    assert.ok($(app, ".stub-ambient-energy"));
+    app.remove();
+  }
+});
+test("an overview without a card and without another screen shows all its cards", () => {
+  const app = appOf(hassOf({ rotation: "overview,energy" }));
+  assert.equal(amb(app).dataset.step, "overview");
+  assert.deepEqual(widgets(app).slice(0, 4), ["photo", "inside-far", "sky", "air-far"]);
+});
+test("an overview that has a card stays the first screen, Energy the next", () => {
+  stubPage("ambient-energy");
+  const app = appOf(hassOf({ rotate: "on", rotation: "overview,climate,energy" }));
+  assert.equal(amb(app).dataset.step, "overview");
+  mock.timers.tick(20000);
+  assert.notEqual(amb(app).dataset.step, "overview");
+});

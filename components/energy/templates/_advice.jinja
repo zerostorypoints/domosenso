@@ -1,0 +1,159 @@
+[#
+  Whether now is a good moment for a load (SPEC-100, "The advice"): the Home Assistant template that gives
+  the list [{id, label, verdict, start, saving, reason, since}]. Everything is worked out on a grid of
+  quarter hours counted in UTC from the last full one, so a change of clocks moves nothing:
+    P  price of each quarter            W  kW of sun left over in each quarter
+    U  what the loads before this one already take of W, kWh
+  A later start is the beginning of a quarter. Now lies `f` of a quarter behind the grid, so its run
+  weighs the two quarters each step touches.
+
+  loads: [{id, label, kwh, steps}]; has: {ahead, solar, level, forecast, readings}.
+#]
+[#- What a kWh of own sun costs: what selling it would have brought, never more than buying. -#]
+[%- macro sun_price(selling) -%]
+[%- if selling.mode | default('none') == 'price' -%][sell, price] | min
+[%- elif selling.mode | default('none') == 'net_metering' -%]price * [[ [1, selling.factor | default(1)] | min ]]
+[%- else -%]0[%- endif -%]
+[%- endmacro -%]
+[%- set to_kw = {'W': '0.001', 'kW': '1', 'Wh': '3.6 / length', 'kWh': '3600 / length'} -%]
+[%- macro advice(loads, longest, worth, has, selling, forecast) %]
+{%- set quarters = [[ 97 + longest ]] -%}
+{%- set stamp = now() -%}
+{%- set ts = as_timestamp(stamp) -%}
+{%- set q0 = (ts // 900) * 900 -%}
+{%- set f = (ts - q0) / 900 -%}
+{%- set price_now = states('sensor.energy_price_now') | float(0) -%}
+{%- set ns = namespace(P=[], W=[], periods=[], U=[0] * [[ longest ]], out=[]) -%}
+[#- Prices. A slot fills the quarters up to its end; past the last one its price goes on. #]
+[%- if has.ahead %]
+{%- for slot in state_attr('sensor.energy_price_ahead', 'prices') or [] -%}
+{%- if loop.first -%}
+{%- set gap = ((as_timestamp(slot.start) - q0) / 900) | round(0, 'ceil') | int -%}
+{%- if gap > 0 -%}{%- set ns.P = [price_now] * gap -%}{%- endif -%}
+{%- endif -%}
+{%- set count = ((as_timestamp(slot.end) - q0) / 900) | round(0, 'ceil') | int - ns.P | length -%}
+{%- if count > 0 and ns.P | length < quarters -%}{%- set ns.P = ns.P + [slot.price] * count -%}{%- endif -%}
+{%- endfor -%}
+{%- set known = ns.P | length -%}
+{%- if known -%}{%- set ns.P = ns.P + [ns.P[-1]] * quarters -%}{%- endif -%}
+[%- else %]
+{%- set known = quarters -%}
+{%- set ns.P = [price_now] * quarters -%}
+[%- endif %]
+{%- set sell = states('sensor.energy_sell_value') | float(0) -%}
+{%- set average = (ns.P[:96] | sum) / 96 -%}
+[#- The sun left over: the forecast less what the home uses on average; the first hour as measured. #]
+[%- if has.solar %]
+{%- set measured = [0, states('sensor.energy_surplus_15min') | float(0) / 1000] | max -%}
+[%- else %]
+{%- set measured = 0 -%}
+[%- endif %]
+[%- if has.forecast %]
+{%- set home = states('sensor.energy_home_average_24h') | float(states('sensor.energy_home_power') | float(0)) / 1000 -%}
+[%- for entity in [forecast.entity, forecast.tomorrow | default(none)] if entity %]
+{%- set raw = state_attr('[[ entity ]]', '[[ forecast.attribute ]]') -%}
+[%- if forecast.shape | default('list') == 'map' %]
+{%- for time, value in (raw if raw is mapping else {}).items() if value | is_number -%}
+{%- set start = as_timestamp(time, none) -%}
+[%- else %]
+{%- for item in (raw if raw is not string and raw is not mapping and raw is iterable else []) if item is mapping and item.get('[[ forecast.value ]]') | is_number -%}
+{%- set value = item.get('[[ forecast.value ]]') -%}
+{%- set start = as_timestamp(item.get('[[ forecast.time ]]'), none) -%}
+[%- endif %]
+{%- if start is not none -%}{%- set ns.periods = ns.periods + [{'t': start, 'v': value | float}] -%}{%- endif -%}
+{%- endfor -%}
+[%- endfor %]
+{%- set periods = ns.periods | sort(attribute='t') -%}
+{%- for p in periods -%}
+{%- set length = [3600, (periods[loop.index0 + 1].t if not loop.last else p.t + 3600) - p.t] | min -%}
+{%- set first = ((p.t - q0) / 900) | round(0) | int -%}
+{%- set last = ((p.t + length - q0) / 900) | round(0) | int -%}
+{%- if last > ns.W | length and first < quarters -%}
+{%- set gap = [0, first - ns.W | length] | max -%}
+{%- set kw = p.v * [[ to_kw[forecast.unit | default('kW')] ]] -%}
+{%- set ns.W = ns.W + [0] * gap + [ [0, kw - home] | max ] * (last - ns.W | length - gap) -%}
+{%- endif -%}
+{%- endfor -%}
+{%- set planned = ns.W | length > 0 -%}
+{%- if planned -%}{%- set ns.W = [measured] * 4 + (ns.W + [0] * quarters)[4:quarters] -%}{%- endif -%}
+[%- else %]
+{%- set planned = false -%}
+[%- endif %]
+{%- set sunset = as_timestamp(state_attr('sun.sun', 'next_setting'), 0) if is_state('sun.sun', 'above_horizon') else 0 -%}
+[#- The battery gives only from now on, and not for free: the price now, or the day's average when lower. #]
+{%- set battery = [% if has.level %]states('sensor.energy_battery_level') | float(0) > 30[% else %]false[% endif %] -%}
+{%- set missing = known == 0[% for e in has.readings %] or not states('[[ e ]]') | is_number[% endfor %] -%}
+{%- set before = state_attr('sensor.energy_advice', 'loads') -%}
+{%- set before = before if before is not none and before is not string and before is not mapping and before is iterable else [] -%}
+{%- for load in [
+[%- for l in loads %]
+  {'id': '[[ l.id ]]', 'label': [[ l.label ]], 'kwh': [[ l.kwh ]], 'steps': [[ l.steps ]]}[% if not loop.last %],[% endif %]
+[%- endfor %]
+] -%}
+{%- set e = load.kwh / load.steps -%}
+{%- set worth = [[ worth ]] / 100 * load.kwh * average | abs -%}
+{%- set r = namespace(cost=0, sun=0, best=none, dearest=none, runs=[], verdict='unknown', start=none, saving=none, reason='missing', since=stamp.isoformat()) -%}
+{%- if not missing -%}
+[#- A run that starts now. #]
+{%- for i in range(load.steps) -%}
+{%- set price = (1 - f) * ns.P[i] + f * ns.P[i + 1] -%}
+{%- set kw = measured if i < 4 or (not planned and ts + i * 900 < sunset) else ((1 - f) * ns.W[i] + f * ns.W[i + 1] if planned else 0) -%}
+{%- set own = [e, [0, kw / 4 - ns.U[i]] | max] | min -%}
+{%- set r.sun = r.sun + own -%}
+{%- set r.cost = r.cost + own * [[ sun_price(selling) ]] + (e - own) * ([price, average] | min if battery else price) -%}
+{%- endfor -%}
+[#- Every later start inside the known prices. #]
+{%- for k in range(1, [96, known] | min) -%}
+{%- set run = namespace(cost=0, sun=0) -%}
+{%- for i in range(load.steps) -%}
+{%- set price = ns.P[k + i] -%}
+{%- set own = [e, [0, ns.W[k + i] / 4 - ns.U[i]] | max] | min if planned else 0 -%}
+{%- set run.sun = run.sun + own -%}
+{%- set run.cost = run.cost + own * [[ sun_price(selling) ]] + (e - own) * price -%}
+{%- endfor -%}
+{%- set r.runs = r.runs + [{'k': k, 'cost': run.cost, 'sun': run.sun}] -%}
+{%- endfor -%}
+{%- if r.runs -%}
+{%- set r.best = r.runs | map(attribute='cost') | min -%}
+{%- set r.dearest = r.runs | map(attribute='cost') | max -%}
+{%- set soonest = r.runs | selectattr('cost', 'le', r.best + worth) | first -%}
+{%- endif -%}
+{%- if r.runs and r.cost - r.best > worth -%}
+{%- set r.verdict = 'wait' -%}
+{%- set r.start = q0 + soonest.k * 900 -%}
+{%- set r.saving = r.cost - soonest.cost -%}
+[#- The sun is the reason when it carries half the load, or when the later hours cost no less. #]
+{%- set same = ns.P[soonest.k:soonest.k + load.steps] | sum >= ns.P[:load.steps] | sum -%}
+{%- set r.reason = 'sun' if soonest.sun * 2 >= load.kwh or (soonest.sun > 0 and same) else 'dear_zone' -%}
+{%- elif r.runs and r.dearest - r.cost >= worth and r.dearest - r.cost > 0.0001 -%}
+{%- set r.verdict = 'now' -%}
+{%- set r.saving = r.dearest - r.cost -%}
+{%- set r.reason = 'sun' if r.sun * 2 >= load.kwh else ('battery' if battery and average < ns.P[0] else 'cheap_zone') -%}
+{%- else -%}
+{%- set r.verdict = 'any' -%}
+{%- set r.reason = 'battery' if battery and r.sun * 2 < load.kwh else 'flat' -%}
+{%- endif -%}
+{%- if r.start is not none -%}{%- set r.start = as_local(as_datetime(r.start)).isoformat() -%}{%- endif -%}
+{%- if r.saving is not none -%}{%- set r.saving = r.saving | round(2) if r.saving >= 0.05 else none -%}{%- endif -%}
+{%- endif -%}
+{%- set new = {'id': load.id, 'label': load.label, 'verdict': r.verdict, 'start': r.start, 'saving': r.saving, 'reason': r.reason, 'since': r.since} -%}
+[#- Calm: a verdict stands for 15 minutes, unless a value went missing or the named start has come. #]
+{%- set old = (before | select('mapping') | selectattr('id', 'defined') | selectattr('id', 'eq', load.id) | list + [none])[0] -%}
+{%- set old = old if old is not none and old.get('verdict') in ['now', 'wait', 'any'] else none -%}
+{%- set since = as_datetime(old.get('since'), none) if old is not none and old.get('since') is string else none -%}
+{%- if since is not none and new.verdict != 'unknown' -%}
+{%- set start = as_datetime(old.get('start'), none) if old.get('start') is string else none -%}
+{%- if old.verdict == new.verdict -%}
+{%- set new = dict(new, since=old.since) -%}
+{%- elif stamp - since < timedelta(minutes=15) and (start is none or stamp < start) -%}
+{%- set new = dict(new, verdict=old.verdict, start=old.get('start'), saving=old.get('saving'), reason=old.get('reason'), since=old.since) -%}
+{%- endif -%}
+{%- endif -%}
+{%- set ns.out = ns.out + [new] -%}
+[#- What this load would take of the sun is gone for the next one. #]
+{%- set taken = namespace(U=[]) -%}
+{%- for u in ns.U -%}{%- set taken.U = taken.U + [u + (e if loop.index0 < load.steps else 0)] -%}{%- endfor -%}
+{%- set ns.U = taken.U -%}
+{%- endfor -%}
+{{ ns.out }}
+[%- endmacro %]

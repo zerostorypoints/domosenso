@@ -13,6 +13,8 @@ from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .energy import costs, lists, midnight
+
 DOMAIN = 'domosenso_demo'
 CONFIG_SCHEMA = vol.Schema({DOMAIN: vol.Schema({vol.Optional('weather_delay', default=0): vol.All(vol.Coerce(int), vol.Range(min=0, max=60))})}, extra=vol.ALLOW_EXTRA)
 PLATFORM_DOMAINS = {'light', 'media_player', 'weather', 'calendar'}
@@ -41,6 +43,8 @@ def record(hass, domain, service, data):
 @callback
 def publish(hass):
     runtime = hass.data[DOMAIN]
+    for entity_id, attributes in lists(midnight(dt_util.now()), runtime['baseline'].get('energy_day')).items():
+        runtime['attributes'][entity_id] = {**runtime['attributes'].get(entity_id, {}), **attributes}
     for entity_id, state in runtime['states'].items():
         domain, slug = entity_id.split('.', 1)
         if domain in PLATFORM_DOMAINS or domain.startswith('input_') or slug.startswith('ramka_'):
@@ -62,6 +66,17 @@ async def async_setup(hass, config):
         'entities': {}, 'actions': stored['actions'], 'store': store, 'queue_index': 0, 'weather_delay': config[DOMAIN]['weather_delay'],
     }
     publish(hass)
+    # A meter of the day starts with its source's first change: the costs begin at 0 and get their
+    # fixture value once Home Assistant runs.
+    meters = costs(runtime['states'])
+    for entity_id in meters:
+        hass.states.async_set(entity_id, '0', runtime['attributes'][entity_id])
+
+    @callback
+    def count_costs(_event):
+        for entity_id in meters:
+            hass.states.async_set(entity_id, str(runtime['states'][entity_id]), runtime['attributes'][entity_id])
+    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, count_costs)
     hass.states.async_set('sensor.domosenso_demo_actions', str(len(runtime['actions'])),
                           {'friendly_name': 'Recorded demo actions',
                            'last_action': runtime['actions'][-1] if runtime['actions'] else None})
