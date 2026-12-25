@@ -122,7 +122,7 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 | `since`, `ends`, `finished`, `starts` | when the run began, will end, has ended; when a delayed one starts; null when not known |
 | `door` | `open`, `closed` or null |
 | `contact` | whether the machine is heard of now, in every state |
-| `remote` | whether it takes commands; null when it does not say |
+| `remote` | whether it takes commands; false also while its entity has no value, null without `remote` in the inputs |
 | `controls`, `readings` | the entity ids of the inputs, by role; their values are read there |
 | `area`, `area_name` | where it stands, or null |
 | `component` | `appliances`, by which a surface finds the sensors |
@@ -145,6 +145,10 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 - **A machine taken out of the inputs** leaves its sensor behind in Home Assistant as unavailable. A Ramka page that
   was open then goes on showing it as "No connection". Delete the entity in Home Assistant, or reload the page on the
   tablet.
+- **Do not rename `sensor.appliances_<id>`** in Home Assistant. The sensor reads its own last state by that id, and a renamed one
+  forgets at every pass when the run began and that it was seen. For another name give a `label`, for another id change `id`.
+- **A dryer without a door sensor can say `ready` while it still turns**: after 2 hours `done` ends, but the anti-crease phase of some
+  machines goes on for longer.
 - The rules were tested against one recorded cycle each of a washer and a dryer, and against invented ones; for
   `power` only against invented curves. Compare the sensor with your machine for a few loads before you build on it.
 - `done` is a rule, not a measurement: nothing here sees whether the drum is empty.

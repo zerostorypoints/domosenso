@@ -723,7 +723,11 @@ def test_an_unknown_word_at_the_start_is_logged_once(tmp_path):
 
 def test_remote(tmp_path):
     seen = play(tmp_path, FULL, [*READY, (10, "remote", "enabled"), (20, "remote", "temporary_locked"), (30, "remote", "unavailable")])
-    assert attribute(seen, "remote") == [None, True, False, None]
+    assert attribute(seen, "remote") == [False, True, False]  # nothing heard of it counts as not allowed
+    for word in ("unavailable", "unknown"):
+        assert attribute(play(tmp_path, FULL, [*READY, (10, "remote", "enabled"), (30, "remote", word)]), "remote") == [False, True, False]
+    listed = {**FULL, "remote": {"entity": ROLES["remote"], "allowed": ["enabled", "unavailable"]}}
+    assert attribute(play(tmp_path, listed, [*READY, (10, "remote", "unavailable")]), "remote") == [False], "no word opens a lock that is silent"
     plain = {k: v for k, v in FULL.items() if k != "remote"}
     assert attribute(play(tmp_path, plain, READY), "remote") == [None]
 
