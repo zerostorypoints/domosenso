@@ -337,3 +337,20 @@ def test_verdict_survives_a_restart(tmp_path):
     now = at("13:10")
     [load] = advise(tmp_path, now, price=two_zones, previous=before(8, now, "now"))[1]
     assert load["verdict"] == "now" and datetime.fromisoformat(load["since"]) == now - timedelta(minutes=8)
+
+
+def little_sun(hour):
+    """0.2 kW left over from 10:00 to 14:00: less than half of what the load draws."""
+    return 0.2 if 10 <= hour < 14 else 0.0
+
+
+def test_a_little_sun_at_one_price_is_named_as_the_sun(tmp_path):
+    _, [load] = advise(tmp_path, at("07:00"), sun=little_sun, worth_waiting=5)
+    assert (load["verdict"], load["reason"], named(load, at("07:00"))) == ("wait", "sun", "09:45")
+
+
+def test_a_little_sun_does_not_hide_the_cheaper_zone(tmp_path):
+    _, [load] = advise(tmp_path, at("08:00"), price=two_zones, sun=little_sun, worth_waiting=5)
+    assert (load["verdict"], load["reason"], named(load, at("08:00"))) == ("wait", "dear_zone", "11:45")
+    _, [load] = advise(tmp_path, at("16:00"), price=two_zones, sun=little_sun, worth_waiting=5)
+    assert (load["verdict"], load["reason"]) == ("wait", "dear_zone")

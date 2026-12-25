@@ -122,7 +122,9 @@
 {%- set r.verdict = 'wait' -%}
 {%- set r.start = q0 + soonest.k * 900 -%}
 {%- set r.saving = r.cost - soonest.cost -%}
-{%- set r.reason = 'sun' if soonest.sun * 2 >= load.kwh else 'dear_zone' -%}
+[#- The sun is the reason when it carries half the load, or when the later hours cost no less. #]
+{%- set same = ns.P[soonest.k:soonest.k + load.steps] | sum >= ns.P[:load.steps] | sum -%}
+{%- set r.reason = 'sun' if soonest.sun * 2 >= load.kwh or (soonest.sun > 0 and same) else 'dear_zone' -%}
 {%- elif r.runs and r.dearest - r.cost >= worth and r.dearest - r.cost > 0.0001 -%}
 {%- set r.verdict = 'now' -%}
 {%- set r.saving = r.dearest - r.cost -%}
