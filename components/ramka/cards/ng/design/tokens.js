@@ -267,11 +267,11 @@ export const applianceCss = () => decls({
   // Three bars, as a display has that waits to be set, and their shine around them.
   "--app-standby": [30, 50, 70].map((x) => `linear-gradient(${tint("digits", .95)}, ${tint("digits", .95)}) ${x}% 50% / 11% 9% no-repeat`).join(", ") + `, radial-gradient(ellipse 60% 75%, ${tint("digits", .3)}, ${tint("digits", 0)})`,
   // The lamp in a dishwasher that works: white light, laid over the racks as light falls (overlay): dishes and
-  // glass shine, shadows stay dark, a soft glow leaves the window. Orange while it dries.
+  // glass shine, shadows stay dark. Orange while it dries.
   ...Object.fromEntries(["lamp", "lampWarm"].map((n) => [`--app-${n === "lamp" ? "lamp" : "lamp-warm"}`,
-    `radial-gradient(ellipse 72% 72% at 50% 50%, ${tint(n, .8)} 25%, ${tint(n, .7)} 70%, ${tint(n, .5)})`])),
+    `radial-gradient(ellipse 72% 72% at 50% 50%, ${tint(n, .45)} 25%, ${tint(n, .4)} 70%, ${tint(n, .3)})`])),
   "--app-mark": tint("shine", .92), "--app-mark-back": tint("dark", .5),
-  ...glow("water", .2, .34), ...glow("heat", .4, .62), ...glow("alert", .34, .6), ...glow("light", .07, .16), ...glow("light", .2, .42, "on"), ...glow("lamp", .24, .62), ...glow("lampWarm", .12, .26, "lamp-warm"),
+  ...glow("water", .2, .34), ...glow("heat", .4, .62), ...glow("alert", .34, .6), ...glow("light", .07, .16), ...glow("light", .2, .42, "on"), ...glow("lamp", .07, .16), ...glow("lampWarm", .12, .26, "lamp-warm"),
 });
 
 // The look a value names, or the default for anything else.
