@@ -150,7 +150,11 @@
         "runs": "działa",
         "done": "gotowe",
         "wait": "poczekaj",
-        "until": "poczekaj do {time}"
+        "until": "poczekaj do {time}",
+        "paused": "pauza",
+        "fault": "usterka",
+        "planned": "start zaplanowany",
+        "starts": "start o {time}"
       },
       "title": "Skąd jest prąd",
       "appliances": "Urządzenia",

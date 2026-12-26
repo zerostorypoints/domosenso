@@ -150,7 +150,11 @@
         "runs": "läuft",
         "done": "fertig",
         "wait": "warten",
-        "until": "warten bis {time}"
+        "until": "warten bis {time}",
+        "paused": "pausiert",
+        "fault": "Störung",
+        "planned": "Start ist geplant",
+        "starts": "startet um {time}"
       },
       "title": "Woher der Strom kommt",
       "appliances": "Geräte",

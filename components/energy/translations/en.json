@@ -150,7 +150,11 @@
         "runs": "running",
         "done": "done",
         "wait": "wait",
-        "until": "wait until {time}"
+        "until": "wait until {time}",
+        "paused": "paused",
+        "fault": "fault",
+        "planned": "start is planned",
+        "starts": "starts at {time}"
       },
       "title": "Where the power comes from",
       "appliances": "Appliances",
