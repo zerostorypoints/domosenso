@@ -75,11 +75,41 @@ test("one machine with a meter shows what it measures, what the run used and its
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(facts(v, "dishwasher"), ["Moc1960W", "Zużycie od startu0,82kWh", "Napięcie231V"]);
   const curve = v.card("dishwasher").querySelector(".curve");
-  assert.deepEqual([curve.hidden, plain(curve.textContent)], [false, "Pobór mocy od startunajwięcej 1900 W13:40teraz"]);
+  assert.deepEqual([curve.hidden, plain(curve.textContent)], [false, "Pobór mocy od startu1960 W70 W13:4014:0014:15teraz"]);
   assert.match(plain(v.card("dishwasher").getAttribute("aria-label")), /Moc 1960 W, Zużycie od startu 0,82 kWh/);
   v.page.update(ctx);
   assert.equal(asked.length, 1, "one read a minute");
   assert.ok(v.page.entities.includes("sensor.e"));
+});
+
+test("a machine that tells its phases shows its course: named parts, now and the end; among three the bar has the parts", async (t) => {
+  const ctx = ctxOf([washer(), dryer()]), sec = (h, min) => new Date(iso(h, min)) / 1000;
+  ctx.hass.callWS = async (q) => ({ [q.entity_ids[0]]: [{ s: "running", a: { phase: "wash" }, lu: sec(14, 2) }, { s: "running", a: { phase: "rinse" }, lu: sec(14, 20) }] });
+  const v = show(ctx, t), washing = v.card("washer");
+  assert.equal(washing.querySelector(".bar").hidden, false, "until the history is there the bar stands in");
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual([washing.dataset.chart, washing.querySelector(".bar").hidden, plain(washing.querySelector(".course").textContent)], ["course", true, "PraniePłukanie14:02teraz14:56"]);
+  assert.deepEqual([...washing.querySelectorAll(".band i")].map((i) => [i.dataset.as, i.style.width]), [["past", "33.33%"], ["now", "22.22%"], ["left", "44.44%"]]);
+  const three = ctxOf([washer(), dryer(), m("washer_2", "ready", bath)]);
+  three.hass.callWS = ctx.hass.callWS;
+  v.page.update(three);
+  assert.deepEqual([washing.querySelector(".course").hidden, washing.querySelectorAll(".bar[data-parts] i").length], [true, 3]);
+});
+
+test("among more machines each one with a meter keeps its line, on a card and on a tile; one without has none", async (t) => {
+  const from = new Date(iso(13, 40)) / 1000, history = async (q) => Object.fromEntries(q.entity_ids.map((id) => [id, id === "sensor.p" ? [{ s: "70", lu: from }, { s: "1900", lu: from + 600 }] : []]));
+  const line = (v, id) => { const el = v.host.querySelector(`[data-machine="${id}"] .curve`); return el.hidden ? null : plain(el.querySelector(".marks").textContent); };
+  const with3 = ctxOf([dishes({ ...bath, readings: { power: "sensor.p" } }), m("washer_2", "ready", bath), m("washer_3", "ready", bath)]);
+  Object.assign(with3.hass.states, plug); with3.hass.callWS = history;
+  const v = show(with3, t);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual([line(v, "dishwasher"), line(v, "washer_2"), v.host.querySelector(".apl").hasAttribute("data-curves")], ["1960 W70 W", null, true]);
+  const many = ctxOf([dishes({ ...bath, readings: { power: "sensor.p" } }), ...[2, 3, 4, 5, 6, 7].map((n) => m(`washer_${n}`, "running", { ...bath, since: iso(14, 0) }))]);
+  Object.assign(many.hass.states, plug); many.hass.callWS = history;
+  v.page.update(many);
+  await new Promise((r) => setImmediate(r));
+  assert.ok(v.host.querySelector('.apt[data-machine="dishwasher"]'), "a tile now");
+  assert.deepEqual([line(v, "dishwasher"), line(v, "washer_2")], ["1960 W70 W", null]);
 });
 
 test("a history that cannot be read leaves the measured values", async (t) => {

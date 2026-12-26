@@ -1,6 +1,6 @@
-// The run of a machine with a meter (pages/appliances.js): its power since the start and what it has used, from
-// the Recorder's history. One read a minute per machine; between two reads the last answer stands.
-import { FAIL_AGE, sessionCache } from "./history.js";
+// The run of a machine (pages/appliances.js), from the Recorder's history: with a meter its power since the start and what
+// it has used, read once a minute; of every machine that tells its phases what it did when, read every five minutes.
+import { FAIL_AGE, MAX_AGE, sessionCache } from "./history.js";
 
 const FRESH = 60 * 1000;
 // More points than this say nothing more in a card: they are averaged by time.
@@ -67,22 +67,70 @@ export function readRun(hass, m, now) {
   return entry.promise;
 }
 
-// The run as two paths in a box of 100 x 100: {line, area, most, last}; null under two readings. A value holds until the
-// next one, so the line goes in steps; a time without a reading is a gap.
+// Round clock times within a run, four at most and none near its ends: [{t, x (percent)}].
+export function timesOf({ from, to }) {
+  const whole = to - from, step = [5, 10, 15, 30, 60, 120, 240, 480, 1440].map((n) => n * 60000).find((s) => whole / s <= 4.5) ?? whole;
+  const zone = new Date(from).getTimezoneOffset() * 60000, out = [];
+  for (let t = Math.ceil((from - zone) / step) * step + zone; t < to; t += step) {
+    const x = ((t - from) / whole) * 100;
+    if (x > 15 && x < 85) out.push({ t, x: +x.toFixed(2) });
+  }
+  return out;
+}
+
+// What a machine did when: [{from, to, key}] without a gap, key its phase, "paused", or null where it told none.
+export function courseOf(rows, m, { from, to }) {
+  const out = [];
+  const add = (t, key) => {
+    const last = out.at(-1);
+    if (last && last.key === key) return;
+    if (last) last.to = t;
+    out.push({ from: t, to, key });
+  };
+  for (const r of rows) if (r.t <= to && !["unavailable", "unknown"].includes(r.state)) add(Math.max(from, r.t), r.key);
+  if (!out.length) out.push({ from, to, key: null });
+  out[0].from = from;
+  // What it does this moment may be newer than what was read.
+  if (m.state !== "done") add(to, keyOf(m.state, m.phase));
+  return out.filter((s) => s.to > s.from || s === out.at(-1)).reduce((all, s) => {
+    const last = all.at(-1);
+    // A phase told for some seconds only is no part of its own.
+    if (last && (last.key === s.key || (s.to - s.from < 20000 && s !== out.at(-1)))) last.to = s.to; else all.push(s);
+    return all;
+  }, []);
+}
+const keyOf = (state, phase) => (state === "paused" ? "paused" : phase ?? null);
+
+// The rows of a machine's own sensor over its run: [{t, state, key}]; null when they cannot be read.
+export function readCourse(hass, m, now) {
+  const span = runOf(m, now);
+  if (!span || typeof hass?.callWS !== "function") return Promise.resolve(null);
+  const at = now.getTime(), cache = sessionCache(sessions, hass, at), key = JSON.stringify(["course", m.entity, span.from, m.state === "done"]);
+  const hit = cache.get(key);
+  if (hit && at - hit.at < (hit.failed ? FAIL_AGE : MAX_AGE)) return hit.promise;
+  const entry = { at, failed: false, promise: null };
+  entry.promise = Promise.resolve().then(() => hass.callWS({
+    type: "history/history_during_period", start_time: new Date(span.from).toISOString(), end_time: new Date(span.to).toISOString(),
+    entity_ids: [m.entity], minimal_response: false, no_attributes: false, significant_changes_only: false,
+  })).then((result) => (Array.isArray(result?.[m.entity]) ? result[m.entity] : []).map((r) => ({ t: (r.lu ?? r.lc) * 1000, state: r.s, key: keyOf(r.s, r.a?.phase) })).filter((r) => Number.isFinite(r.t)))
+    .catch(() => { entry.failed = true; return null; });
+  cache.set(key, entry);
+  return entry.promise;
+}
+
+// The run as one path in a box of 100 x 100: {line, marks, last}; marks are the most and the least it drew, [{v, y}], the
+// least left out where it stands beside the most. Null under two readings.
 export function drawRun(run) {
-  const rows = run?.power ?? [], seen = rows.filter((r) => r.v !== null);
+  const rows = run?.power ?? [], seen = rows.map((r) => r.v).filter((v) => v !== null);
   if (seen.length < 2) return null;
   // Little power stays low: the noise of a machine at rest must not fill the card.
-  const most = Math.max(...seen.map((r) => r.v)), top = Math.max(100, most);
+  const most = Math.max(...seen), least = Math.max(0, Math.min(...seen)), top = Math.max(100, most);
   const X = (t) => +(((t - run.from) / (run.to - run.from)) * 100).toFixed(2), Y = (v) => +(100 - (Math.max(0, v) / top) * 100).toFixed(2);
-  let line = "", area = "", open = null;
+  let line = "";
   rows.forEach((r, i) => {
     if (r.v === null) return;
-    const x = X(r.t), y = Y(r.v), end = X(rows[i + 1]?.t ?? run.to), joins = open !== null;
-    line += joins ? `V${y}H${end}` : `M${x},${y}H${end}`;
-    area += joins ? `V${y}H${end}` : `M${x},100V${y}H${end}`;
-    open = x;
-    if (!rows[i + 1] || rows[i + 1].v === null) { area += "V100Z"; open = null; }
+    const end = X(rows[i + 1]?.t ?? run.to);
+    line += rows[i - 1] && rows[i - 1].v !== null ? `V${Y(r.v)}H${end}` : `M${X(r.t)},${Y(r.v)}H${end}`;
   });
-  return { line, area, most, last: rows.at(-1).v === null ? null : Y(rows.at(-1).v) };
+  return { line, marks: [most, least].map((v) => ({ v, y: Y(v) })).filter((m, i) => !i || m.y - Y(most) >= 40), last: rows.at(-1).v === null ? null : Y(rows.at(-1).v) };
 }

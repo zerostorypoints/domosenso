@@ -1698,7 +1698,6 @@
         },
         "washes_up": "Washing up",
         "curve": "Power since the start",
-        "peak": "at most {value}",
         "now": "now"
       }
     }

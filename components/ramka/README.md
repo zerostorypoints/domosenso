@@ -1433,9 +1433,12 @@ smaller they get:
   only with `on_above` in the inputs of `appliances`; without it the machine says "Not running".
 - `power`, `voltage` and `current` among a machine's `readings` stand beside its state, on the page, its tiles and in Ambient.
 - One or two machines alone in their Area have room for more: under each stands, large and with its name, what the meter
-  shows, or without one the program, the temperature and the spin or the door. One machine with `power` also shows its power
-  since the start, and with `energy` (Wh, kWh or MWh) what the run has used. Both come from the Recorder's history, read
-  once a minute; a sensor the Recorder leaves out has no curve.
+  shows, or without one the program, the temperature and the spin or the door. A machine with `power` also shows its power
+  since the start with the most and the least it drew, and with `energy` (Wh, kWh or MWh) what the run has used. One
+  without a meter shows the course of its program: what it did when, by the phases it tells, and what is left. All of it
+  comes from the Recorder's history; a sensor the Recorder leaves out has none. Among
+  three or more a machine with a meter keeps a small line with its most and least, on tiles while they are high enough;
+  the bar of one without shows those parts.
 - Ambient follows the same rule with fewer words: up to three that are on stay large however many machines there are,
   more become tiles, and those at rest are named in one line.
 - Twelve per Area is the size it is designed for. More are shown, with smaller words.

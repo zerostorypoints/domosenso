@@ -1698,7 +1698,6 @@
         },
         "washes_up": "Spült",
         "curve": "Leistung seit dem Start",
-        "peak": "höchstens {value}",
         "now": "jetzt"
       }
     }

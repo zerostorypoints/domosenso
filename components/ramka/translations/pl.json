@@ -1698,7 +1698,6 @@
         },
         "washes_up": "Myje",
         "curve": "Pobór mocy od startu",
-        "peak": "najwięcej {value}",
         "now": "teraz"
       }
     }

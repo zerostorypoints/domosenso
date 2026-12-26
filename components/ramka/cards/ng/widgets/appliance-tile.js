@@ -131,13 +131,17 @@ function rulerOf(host) {
     } };
 }
 
-// Keeps the tiles of a screen fitted: by their words and, as the host changes, by their size.
+// Keeps the tiles of a screen fitted: by their words and, as the host changes, by their size. Where one has a curve (`curve`)
+// and they are high enough for it, all leave their foot free, so that the pictures stand level.
+const CURVE_FROM = 190, CURVE_FOOT = 50;
 export function fitter(host, { far = false } = {}) {
   let cards = [], strip = false, last = "";
   const ruler = rulerOf(host);
   function fit() {
-    const w = cards[0]?.el.offsetWidth, h = cards[0]?.el.offsetHeight;
-    if (!w || !h) return;
+    const w = cards[0]?.el.offsetWidth, full = cards[0]?.el.offsetHeight;
+    if (!w || !full) return;
+    const foot = full >= CURVE_FROM && cards.some((c) => c.curve?.()), h = foot ? full - CURVE_FOOT : full;
+    host.toggleAttribute("data-curves", foot);
     const tiles = cards.map((c) => c.words()), sizes = sizesOf(host, far), key = JSON.stringify([w, h, strip, sizes, tiles]);
     if (key === last && cards.every((c) => c.el.dataset.form)) return;
     last = key;

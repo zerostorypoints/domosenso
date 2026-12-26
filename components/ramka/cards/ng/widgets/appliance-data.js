@@ -69,8 +69,11 @@ export function span(ctx, ms) {
   const all = Math.ceil(ms / MINUTE), h = Math.floor(all / 60), m = all % 60;
   return [h && ctx.t("ng.appliances.hour", { n: h }), (m || !h) && ctx.t("ng.appliances.min", { n: m })].filter(Boolean).join(" ");
 }
-const word = (m) => KINDS[m.kind].words?.[m.phase] ?? m.phase;
+const word = (m, phase = m.phase) => KINDS[m.kind].words?.[phase] ?? phase;
 const said = (ctx, key) => { const text = ctx.t(key); return text === key ? "" : text; };
+
+// A part of a run by its key (widgets/appliance-run.js); "" for one the machine told no name of.
+export const partName = (ctx, m, key) => (!key ? "" : key === "paused" ? ctx.t("ng.appliances.state.paused") : said(ctx, `ng.appliances.phase.${word(m, key)}`));
 
 // Switched on and at rest; a plug that cannot tell (`powered` null) is not taken for it.
 export const isIdle = (m) => m.state === "ready" && m.powered === true;

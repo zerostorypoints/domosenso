@@ -12,13 +12,14 @@
 import { registerPage } from "../shell/pages.js";
 import { RAIL_MOST, railFolds } from "../shell/rail.js";
 import { CHEVRON, esc } from "../widgets/base.js";
-import { applianceIds, clock, displayWord, facts, lines, machines as machinesOf, progress, sentence, settingIds, spaces, span, under } from "../widgets/appliance-data.js";
+import { applianceIds, clock, displayWord, facts, lines, machines as machinesOf, progress, sentence, partName, settingIds, spaces, span, under } from "../widgets/appliance-data.js";
 import { TOKENS } from "../design/tokens.js";
 import { mountMachine } from "../widgets/appliance.js";
 import { wideOf } from "../widgets/appliance-fit.js";
 import { columnsFor, layoutOf } from "../widgets/appliance-layout.js";
 import { openResting } from "../widgets/appliance-list-sheet.js";
-import { drawRun, readRun } from "../widgets/appliance-run.js";
+import { courseOf, readCourse, readRun, runOf } from "../widgets/appliance-run.js";
+import { CURVE_CSS, CURVE_HTML, clockHtml, html, writeCurve } from "../widgets/appliance-curve.js";
 import { openMachine } from "../widgets/appliance-sheet.js";
 import { NAME_CSS, TILE_CSS, arrange, fitter, nameOf, restingCount, sizesOf, text, tile, weightOf, widthOf } from "../widgets/appliance-tile.js";
 
@@ -87,16 +88,19 @@ const CSS = `
 
 /* One or two machines, and no others: the picture leaves room for what is measured or set, each large under its name. */
 .apc :is(.facts, .curve) { display: none; }
-.apl[data-roomy] .apc { --pic: 60%; grid-template: "top top" var(--top) "pic say" minmax(0, 1fr) "facts facts" auto "set set" auto / minmax(0, var(--pic)) minmax(0, 1fr); padding: 24px 30px; }
+.apl[data-roomy] .apc { --pic: 60%; grid-template: "top top" var(--top) "pic say" minmax(0, 1fr) "curve curve" auto "facts facts" auto "set set" auto / minmax(0, var(--pic)) minmax(0, 1fr); padding: 24px 30px; }
 /* An open door stands beside the machine. */
 .apl[data-roomy] .apc[data-ajar] { --pic: 67.5%; }
 .apl[data-roomy] .apc .pic { height: 100%; width: 100%; margin-left: -8px; aspect-ratio: auto; }
 .apl[data-roomy] .apc .say { margin-left: 16px; }
 .apl[data-roomy] .apc .st { font-size: var(--t-amb-pill); }
 .apl[data-roomy] .apc .facts:not([hidden]) { grid-area: facts; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-top: 14px; padding-top: 20px; border-top: 1px solid var(--divider); }
+/* Upright a card keeps the height its parts need; what is more is scrolled. */
+.apl[data-roomy][data-count="2"][data-orient="portrait"] .row { grid-auto-rows: minmax(max-content, 1fr); }
+.apl[data-roomy][data-count="2"][data-orient="portrait"] .apc { min-height: 480px; }
 .apc .fact { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; container-type: inline-size; }
 .apc .fact + .fact { padding-left: 20px; border-left: 1px solid var(--divider); }
-.apc .fact > span { display: block; font-size: var(--t-lead); line-height: 1.3; color: var(--muted); overflow-wrap: anywhere; }
+.apc .fact > span { display: block; font-size: min(var(--t-lead), 17cqw); line-height: 1.3; color: var(--muted); overflow-wrap: anywhere; }
 /* As large as its words let it be (--w, in em); a long program takes a second line. */
 .apc .fact b { --most: var(--v-fact); display: block; margin-top: 4px; font-size: max(var(--t-body), min(var(--most), calc(100cqw / var(--w)))); line-height: 1.15; font-weight: 350; letter-spacing: -.025em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .apc .fact i { margin-left: .18em; font-style: normal; font-size: .55em; letter-spacing: 0; color: var(--muted); white-space: nowrap; }
@@ -107,30 +111,59 @@ const CSS = `
 .apl[data-roomy][data-count="1"][data-orient="landscape"] .apc[data-ajar] { --pic: 50%; }
 .apl[data-roomy][data-count="1"][data-orient="landscape"] .apc { --pic: 38%; grid-template: "top top" var(--top) "pic say" minmax(0, 1fr) "pic facts" auto "pic curve" minmax(0, 1.1fr) "pic set" auto / minmax(0, var(--pic)) minmax(0, 1fr); }
 /* Without a curve the words and what is set stand in the middle, together. */
-.apl[data-roomy][data-count="1"][data-orient="landscape"] .apc:not([data-curve]) { grid-template: "top top" var(--top) "pic say" minmax(0, 1.25fr) "pic facts" minmax(0, 1fr) "pic set" auto / minmax(0, var(--pic)) minmax(0, 1fr); }
-.apl[data-roomy][data-count="1"][data-orient="landscape"] .apc:not([data-curve]) :is(.say, .facts) { align-self: end; }
-.apl[data-roomy][data-count="1"][data-orient="landscape"] .apc:not([data-curve]) .facts { align-self: start; margin-top: 44px; }
+.apl[data-roomy][data-count="1"][data-orient="landscape"] .apc[data-chart=""] { grid-template: "top top" var(--top) "pic say" minmax(0, 1.25fr) "pic facts" minmax(0, 1fr) "pic set" auto / minmax(0, var(--pic)) minmax(0, 1fr); }
+.apl[data-roomy][data-count="1"][data-orient="landscape"] .apc[data-chart=""] :is(.say, .facts) { align-self: end; }
+.apl[data-roomy][data-count="1"][data-orient="landscape"] .apc[data-chart=""] .facts { align-self: start; margin-top: 44px; }
 .apl[data-roomy][data-count="1"][data-orient="portrait"] .apc { grid-template: "top top" var(--top) "pic say" minmax(0, 1fr) "facts facts" auto "curve curve" auto "set set" auto / minmax(0, var(--pic)) minmax(0, 1fr); }
-.apl[data-roomy][data-count="1"][data-orient="landscape"] .apc :is(.say, .facts, .curve, .set) { margin-left: 44px; }
+.apl[data-roomy][data-count="1"][data-orient="landscape"] .apc :is(.say, .facts, .curve, .course, .set) { margin-left: 44px; }
 .apl[data-roomy][data-count="1"][data-orient="landscape"] .apc .facts { margin-top: 0; padding-top: 0; border-top: 0; }
 .apl[data-roomy][data-count="1"][data-orient="landscape"] .apc:not([data-weight="rest"], [data-weight="on"]) .big { --most: min(var(--v-hero), 11.5vh); }
 .apl[data-roomy][data-count="1"] .apc .fact b { --most: var(--v-m); }
-.apl[data-roomy][data-count="1"] .apc .curve:not([hidden]) { grid-area: curve; display: flex; flex-direction: column; min-height: 0; margin-top: 34px; }
-.apl[data-roomy][data-count="1"][data-orient="portrait"] .apc .plot { flex: none; height: 180px; }
-.apc .curve > span { flex: none; display: flex; justify-content: space-between; gap: 16px; font-size: var(--t-lead); line-height: 1.3; color: var(--muted); font-variant-numeric: tabular-nums; }
-.apc .curve b { font-weight: 400; }
-.apc .curve .plot { flex: 1; display: block; min-height: 0; position: relative; margin: 14px 0 8px; border-bottom: 1px solid var(--divider); }
-.apc .plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.apc .plot .ln { fill: none; stroke: var(--live); stroke-width: 2.5px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.apc .plot .ar { fill: var(--live); opacity: .16; }
-.apc .plot i { position: absolute; left: 100%; top: var(--y); width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--live); box-shadow: 0 0 0 3px var(--card-tone); }
+.apl[data-roomy][data-count="1"][data-orient="landscape"] .apc[data-chart="course"] { grid-template-rows: var(--top) minmax(0, 1.2fr) auto minmax(0, .9fr) auto; }
+.apl[data-roomy][data-count="1"][data-orient="landscape"] .apc[data-chart="course"] .course { margin-top: 48px; }
 
-.apl[data-count="1"][data-orient="landscape"] .apc { --pic: 54%; padding: 26px 34px; }
-.apl[data-count="1"] .apc .big { --most: var(--v-hero); font-weight: 200; }
-.apl[data-count="1"] .apc:is([data-weight="rest"], [data-weight="on"]) .big { --most: var(--v-m); font-weight: 300; }
-.apl[data-count="1"] .apc .ph { font-size: var(--t-scr-time); }
-.apl[data-count="1"] .apc .sm { font-size: var(--t-sheet); }
-.apl[data-count="1"] .apc .bar { max-width: 420px; }
+/* Power since the start: its most and least stand left of it, the clock under it. */
+.apl[data-roomy] .apc .curve:not([hidden]) { grid-area: curve; display: flex; flex-direction: column; min-height: 0; margin-top: 18px; }
+.apl[data-roomy][data-count="1"] .apc .curve:not([hidden]) { margin-top: 28px; }
+.apc :is(.curve, .course) :is(b, em) { font-weight: 400; font-style: normal; }
+.apc :is(.curve, .course) > :is(.hd, .when) { flex: none; display: block; font-size: var(--t-lead); line-height: 1.3; color: var(--muted); font-variant-numeric: tabular-nums; }
+.apc .when { position: relative; }
+.apc .when:not(:empty) { display: flex; justify-content: space-between; }
+.apc .when .at { position: absolute; transform: translateX(-50%); }
+/* Beside another machine the curve needs the height of the settings' line; they are in the machine's sheet. */
+.apl[data-roomy][data-count="2"] .apc[data-chart="power"] .set { display: none; }
+.apl[data-roomy][data-count="2"][data-orient="portrait"] .apc[data-chart="power"] { min-height: 520px; }
+.apl[data-roomy][data-count="2"][data-orient="portrait"] .apc[data-chart="power"] :is(.curve .hd, .sm span + span) { display: none; }
+@media (max-height: 700px) {
+  .apl[data-roomy][data-count="2"][data-orient="landscape"] .apc[data-chart="power"] :is(.curve .hd, .sm span + span) { display: none; }
+  .apl[data-roomy][data-count="2"][data-orient="landscape"] .apc[data-chart="power"] .bar { margin-top: 10px; }
+  .apl[data-roomy][data-count="2"][data-orient="landscape"] .apc[data-chart="power"] .sm { margin-top: 8px; }
+}
+.apl[data-roomy] .apc .plot { flex: none; height: clamp(52px, 11.5vh, 100px); margin: 16px 0 8px var(--axis); }
+.apl[data-roomy][data-count="1"][data-orient="landscape"] .apc .plot { flex: 1; height: auto; }
+.apl[data-roomy][data-count="1"][data-orient="portrait"] .apc .plot { height: 180px; }
+.apc .curve .when { margin-left: var(--axis); container-type: inline-size; }
+@container (max-width: 380px) { .apc .curve .at { display: none; } }
+
+/* The course of a program: a band of its parts. */
+.apc .course { display: none; }
+.apl[data-roomy] .apc .course:not([hidden]) { display: block; min-width: 0; grid-area: curve; margin-top: 18px; }
+.apc .course :is(.parts, .band) { display: flex; gap: 3px; }
+.apc .parts span { min-width: 0; overflow: hidden; container-type: inline-size; font-size: var(--t-lead); line-height: 1.3; height: 1.3em; color: var(--muted); }
+.apc .parts [data-as="now"] { color: var(--text); }
+/* A name that has no room is left out, not cut. */
+.apc .parts b { display: block; width: max-content; max-width: calc((100cqw - var(--w) * 1.04em) * 9999); overflow: hidden; white-space: nowrap; }
+.apc .band { margin: 8px 0; }
+.apc .band i { height: 12px; min-width: 2px; border-radius: 3px; background: color-mix(in oklab, var(--live) 45%, var(--card-tone)); }
+.apc .band i:first-child { border-radius: 6px 3px 3px 6px; }
+.apc .band i:last-child { border-radius: 3px 6px 6px 3px; }
+.apc .band [data-as="now"] { background: var(--live); }
+.apc .band :is([data-as="left"], [data-as="paused"]) { background: var(--divider); }
+/* Among three or more the bar shows its parts, without words. */
+.apc .bar[data-parts] { display: flex; gap: 2px; height: 6px; background: none; }
+.apc .bar[data-parts] i { min-width: 2px; border-radius: 2px; background: color-mix(in oklab, var(--live) 45%, var(--card-tone)); transition: none; }
+.apc .bar[data-parts] [data-as="now"] { background: var(--live); }
+.apc .bar[data-parts] :is([data-as="left"], [data-as="paused"]) { background: var(--divider); }
 
 /* Three: the words under the picture, each on one line, so that the machines stand level. */
 .apl[data-words="under"] .apc { grid-template: "top" var(--top) "pic" minmax(0, 1fr) "say" 170px "set" 30px / minmax(0, 1fr); padding: 20px 22px; }
@@ -142,7 +175,20 @@ const CSS = `
 .apl[data-orient="portrait"] .apc { --pic: 62%; }
 .apl[data-orient="portrait"] .apc .say { margin-left: 14px; }
 .apl[data-orient="portrait"][data-count="3"] .apc { --pic: 40%; }
-${TILE_CSS}${NAME_CSS}`;
+
+/* Among three or more, where there is less room: the line and its two numbers, in a row that every card has, so that the machines stand level. */
+.apl:not([data-roomy]) .apc .curve:not([hidden]) { grid-area: curve; display: flex; margin: 20px 4px 10px 0; }
+.apl:not([data-roomy]) :is(.apc, .apt) .curve > :is(.hd, .when) { display: none; }
+.apl:not([data-roomy]) .apc .curve { --axis: 64px; }
+.apl[data-curves][data-count="3"][data-orient="portrait"]:not([data-strip]) .row { grid-auto-rows: minmax(350px, 1fr); }
+.apl[data-curves] .apc { grid-template: "top top" var(--top) "pic say" minmax(0, 1fr) "curve curve" 66px "set set" 24px / minmax(0, var(--pic)) minmax(0, 1fr); }
+.apl[data-curves][data-words="under"] .apc { grid-template: "top" var(--top) "pic" minmax(0, 1fr) "say" 166px "curve" 66px "set" 30px / minmax(0, 1fr); }
+/* A tile has it at its foot, if it is high enough (fitter). */
+.apt .curve { --axis: 52px; position: absolute; left: 16px; right: 20px; bottom: 16px; height: 30px; }
+.apt .curve .marks em { font-size: var(--t-cap); margin-right: 8px; }
+.tiles:not([data-curves]) .apt .curve { display: none; }
+.tiles[data-curves] .apt .in { bottom: 50px; }
+${CURVE_CSS}${TILE_CSS}${NAME_CSS}`;
 
 let LIVE = null;                     // the mounted page, for the step the app calls on a swipe
 
@@ -218,37 +264,52 @@ export const APPLIANCES = {
       list(parts.sm, small);
       text(parts.set, settings.join(" · "));
       factsInto(parts.facts, told);
-      curveInto(parts.curve, plan.large.length === 1 && told.some((f) => f.key === "power") ? run : null, m, now);
-      el.toggleAttribute("data-curve", !parts.curve.hidden);
-      parts.bar.hidden = done === null;
-      if (done !== null) parts.bar.firstElementChild.style.transform = `scaleX(${+done.toFixed(4)})`;
+      const powered = !!m.readings.power && writeCurve(ctx, parts.curve, card.run, m, now);
+      if (!powered) parts.curve.hidden = true;
+      const past = card.rows && !(roomy && m.readings.power) ? partsOf(card.rows, m, now) : null, course = roomy ? past : null;
+      parts.course.hidden = !course;
+      if (course) courseInto(parts.course, course, m, now);
+      el.dataset.chart = powered ? "power" : course ? "course" : "";
+      root.toggleAttribute("data-curves", !roomy && [...row.children].some((one) => one.dataset.chart === "power"));
+      parts.bar.hidden = done === null || !!course;
+      parts.bar.toggleAttribute("data-parts", !!past && !course);
+      html(parts.bar, past && !course ? past.band : "<i></i>");
+      if (done !== null && !past) parts.bar.firstElementChild.style.transform = `scaleX(${+done.toFixed(4)})`;
       const label = [m.name, status, s.phase, s.big, ...small, ...told.map((f) => `${f.label} ${f.value} ${f.unit}`.trim()), ...settings].filter(Boolean).join(", ");
       if (el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
     }
 
     // The run is read beside the words, which do not wait for it.
     function follow(card, m, now) {
-      if (!plan.roomy || (!m.readings.power && !m.readings.energy)) return;
       const key = m.since?.getTime();
-      if (card.of !== key) { card.of = key; card.run = null; }
+      if (card.of !== key) { card.of = key; card.run = card.rows = null; }
+      const kept = () => !card.gone && card.of === key;
+      if (card.parts && !m.readings.power) readCourse(ctx.hass, m, now).then((rows) => {
+        if (!kept() || !rows || rows === card.rows) return;
+        card.rows = rows;
+        card.draw();
+      });
+      if (!m.readings.power && !(plan.roomy && m.readings.energy)) return;
       readRun(ctx.hass, m, now).then((run) => {
-        if (card.gone || card.of !== key || !run || run === card.run) return;
+        if (!kept() || !run || run === card.run) return;
         card.run = run;
-        write(card, card.m, new Date());
+        card.draw();
       });
     }
-    function curveInto(el, run, m, now) {
-      const drawn = drawRun(run);
-      el.hidden = !drawn;
-      if (!drawn) return;
-      const [head, plot, foot] = el.children, [svg, dot] = plot.children, [area, line] = svg.children;
-      text(head.firstChild, ctx.t("ng.appliances.room.curve"));
-      text(head.lastChild, ctx.t("ng.appliances.room.peak", { value: `${Math.round(drawn.most)} ${ctx.hass.states[m.readings.power]?.attributes?.unit_of_measurement ?? ""}`.trim() }));
-      area.setAttribute("d", drawn.area); line.setAttribute("d", drawn.line);
-      dot.hidden = m.state === "done" || drawn.last === null;
-      if (!dot.hidden) dot.style.setProperty("--y", `${drawn.last}%`);
-      text(foot.firstChild, clock(ctx, new Date(run.from), now));
-      text(foot.lastChild, m.state === "done" ? clock(ctx, new Date(run.to), now) : ctx.t("ng.appliances.room.now"));
+    // What the machine did when, and what is left: one band, its parts named where they have the room.
+    function partsOf(rows, m, now) {
+      const past = runOf(m, now);
+      if (!past) return null;
+      const live = m.state !== "done", end = m.state === "running" && m.ends > now ? m.ends.getTime() : past.to, x = (t) => ((t - past.from) / (end - past.from)) * 100, did = courseOf(rows, m, past);
+      const all = did.map((p, i) => ({ name: partName(ctx, m, p.key), w: x(p.to) - x(p.from), as: live && i === did.length - 1 ? "now" : p.key === "paused" ? "paused" : "past" })).filter((p) => p.w > 0);
+      if (end > past.to) all.push({ name: "", w: 100 - x(past.to), as: "left" });
+      return { ...past, end, here: x(past.to), all, band: all.map((p) => `<i data-as="${p.as}" style="width:${p.w.toFixed(2)}%"></i>`).join("") };
+    }
+    function courseInto(el, { from, to, end, here, all, band }, m, now) {
+      const [names, strip, foot] = el.children, at = (t) => clock(ctx, new Date(t), now), word = ctx.t("ng.appliances.room.now");
+      html(names, all.map((p) => `<span data-as="${p.as}" style="width:${p.w.toFixed(2)}%;--w:${widthOf(p.name).toFixed(2)}"><b>${esc(p.name)}</b></span>`).join(""));
+      html(strip, band);
+      html(foot, clockHtml(at(from), end > to && here > 22 && here < 78 ? [[word, here]] : [], end > to || m.state === "done" ? at(end) : word));
     }
 
     const options = (m) => ({ machine: m, word: displayWord(ctx, m), motion: ctx.settings?.appliances_motion ?? "full", size: "page",
@@ -260,9 +321,10 @@ export const APPLIANCES = {
       el.setAttribute("aria-haspopup", "dialog");
       el.innerHTML = '<span class="top"><b class="nm"></b><span class="st"></span></span><span class="pic"></span>'
         + '<span class="say"><span class="ph"></span><span class="big"></span><span class="bar"><i></i></span><span class="sm"></span></span><span class="facts"></span>'
-        + '<span class="curve" aria-hidden="true"><span><b></b><b></b></span><span class="plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="ar"/><path class="ln"/></svg><i></i></span><span><b></b><b></b></span></span><span class="set"></span>';
-      const parts = Object.fromEntries(["nm", "st", "ph", "big", "bar", "sm", "facts", "curve", "set"].map((k) => [k, el.querySelector(`.${k}`)]));
-      const card = { el, parts, m, run: null, of: null, gone: false }, picture = mountMachine(el.querySelector(".pic"), options(m));
+        + CURVE_HTML
+        + '<span class="course" aria-hidden="true"><span class="parts"></span><span class="band"></span><span class="when"></span></span><span class="set"></span>';
+      const parts = Object.fromEntries(["nm", "st", "ph", "big", "bar", "sm", "facts", "curve", "course", "set"].map((k) => [k, el.querySelector(`.${k}`)]));
+      const card = { el, parts, m, run: null, rows: null, of: null, gone: false, draw: () => write(card, card.m, new Date()) }, picture = mountMachine(el.querySelector(".pic"), options(m));
       return { el, write(one, now) { card.m = one; follow(card, one, now); write(card, one, now); }, update: (one) => picture.update(options(one)), destroy() { card.gone = true; picture.destroy(); el.remove(); } };
     }
     function small(make, m) {
@@ -272,7 +334,13 @@ export const APPLIANCES = {
       const { write } = it;
       return Object.assign(it, { write: (one, now) => write(ctx, one, now) });
     }
-    const MAKE = { large: build, tile: (m) => small(tile, m), name: (m) => small(nameOf, m) };
+    function metered(m) {
+      const it = small(tile, m), { write: words, destroy } = it;
+      it.el.insertAdjacentHTML("beforeend", CURVE_HTML);
+      const curve = it.el.lastElementChild, card = { m, run: null, rows: null, of: null, gone: false, draw() { curve.hidden = !card.m.readings.power || !writeCurve(ctx, curve, card.run, card.m, new Date()); fitted.fit(); } };
+      return Object.assign(it, { curve: () => !curve.hidden, write(one, now) { card.m = one; words(one, now); follow(card, one, now); card.draw(); }, destroy() { card.gone = true; destroy(); } });
+    }
+    const MAKE = { large: build, tile: metered, name: (m) => small(nameOf, m) };
 
     // Who stands where. Under a finger nobody changes places: the machines are the new ones, their places the old.
     function planFor(space) {

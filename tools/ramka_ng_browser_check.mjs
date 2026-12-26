@@ -235,6 +235,8 @@ export function matrix() {
     cases.push({ name: `appliances-three-day-${s}`, query: { ...page, theme: "light", machines: "three" }, width, height });
     cases.push({ name: `appliances-open-day-${s}`, query: { ...page, theme: "light", machines: "open" }, width, height });
     cases.push({ name: `appliances-one-night-${s}`, query: { ...page, theme: "dark", machines: "kitchen" }, width, height });
+    // A washer with a meter beside a dryer without one: power for the one, the course of its program for the other.
+    cases.push({ name: `appliances-metered-night-${s}`, query: { ...page, theme: "dark", machines: "smart-running" }, width, height });
     // Switched on, off, and on by a plug, whose power and voltage stand beside the state.
     for (const theme of ["night", "day"]) cases.push({ name: `appliances-power-${theme}-${s}`, query: { ...page, theme: theme === "day" ? "light" : "dark", machines: "power" }, width, height });
     cases.push({ name: `appliances-lost3-day-${s}`, query: { ...page, theme: "light", machines: "lost3" }, width, height });
@@ -242,6 +244,8 @@ export function matrix() {
     cases.push({ name: `appliances-spaces-night-${s}`, query: { ...page, theme: "dark", machines: "spaces", details: "1" }, width, height });
     // More than three machines on one screen (widgets/appliance-layout.js): large ones over a strip, tiles, names, the number and its list.
     const room = (name, query) => cases.push({ name: `appliances-room-${name}-${s}`, query: { ...page, theme: "dark", ...query }, width, height });
+    // With meters: the light line on cards and on tiles, as the room for each shrinks.
+    for (const n of ["3-3", "4-2", "6-5", "12-12", "14-14"]) room(`${n}-watts-night`, { machines: `room-${n}-watts` });
     room("4-1-night", { machines: "room-4-1", expect: ".apl[data-strip] .apc" });
     room("6-3-day", { machines: "room-6-3", theme: "light" });
     room("6-3-de", { machines: "roomlong-6-3", lang: "de" });
@@ -450,7 +454,9 @@ function chrome(bin, args, profile) {
 // Headless Chrome's --dump-dom run lays the page out shorter than --window-size (its window keeps
 // room for a frame: 87 px on macOS), while --screenshot uses the full size. A case on its own harness
 // (the classic layers, whose page checks its viewport against `size`) gets its verdict at the
-// screenshot's size: the dump runs this many pixels taller. NG's cases keep the plain size.
+// screenshot's size: the dump runs this many pixels taller. So do the appliances' cases, whose words
+// are measured against one another. NG's other cases keep the plain size.
+const atFullSize = (c) => !!c.harness || c.name.startsWith("appliances-");
 export async function domPad(bin, profile, height = 720) {
   const probe = `data:text/html,<title>x</title><script>document.title="vh"+innerHeight</script>`;
   const r = await chrome(bin, ["--dump-dom", `--window-size=1100,${height}`, probe], profile);
@@ -625,7 +631,7 @@ export async function run(args, { bin = args.chrome ?? findChrome() } = {}) {
   const failures = [];
   const headers = [];
   try {
-    const pad = cases.some((c) => c.harness) ? await domPad(bin, profile) : 0;
+    const pad = cases.some(atFullSize) ? await domPad(bin, profile) : 0;
     for (const c of cases) {
       const url = caseUrl(base, c);
       if (c.resize) {      // A touch case has the same size twice.
@@ -639,7 +645,7 @@ export async function run(args, { bin = args.chrome ?? findChrome() } = {}) {
       }
       const size = `--window-size=${c.width},${c.height}`;
       const shot = await chrome(bin, [`--screenshot=${path.join(out, fileName(c))}`, size, url], profile);
-      const dom = await chrome(bin, ["--dump-dom", c.harness ? `--window-size=${c.width},${c.height + pad}` : size, url], profile);
+      const dom = await chrome(bin, ["--dump-dom", atFullSize(c) ? `--window-size=${c.width},${c.height + pad}` : size, url], profile);
       const verdict = dom.status === 0 ? parseVerdict(dom.stdout) : { ok: false, message: `chrome exited ${dom.status}: ${(dom.stderr || dom.error?.message || "").slice(-200)}` };
       const shotOk = shot.status === 0 && fs.existsSync(path.join(out, fileName(c)));
       const message = !shotOk ? `no screenshot (chrome exited ${shot.status})` : verdict.message;

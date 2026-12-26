@@ -181,7 +181,7 @@ export function statesFor(config, o) {
 // space, the dishwasher in the kitchen: two spaces), `done`, `open`, `kitchen` (a plug's dishwasher alone), `one`,
 // `three`, `four`, `unassigned`, `rest`, `fault`, `long` (a label of 28 letters, a program with a long name), `spaces` (five),
 // `lost3` (three, one without contact), `resting` (one of two works), `power` (one switched on, one off, one on a plug that tells it is on), `elevens` and `elevens3` (two and three machines with 11 min and 1 h 11 min left: many ones),
-// `room-<n>-<on>` (n machines in the kitchen, the first <on> of them active in every way there is; `roomlong-<n>-<on>`: with long names; `-late` after it: what works ends the next day; `-open`: what stands has its door open),
+// `room-<n>-<on>` (n machines in the kitchen, the first <on> of them active in every way there is; `roomlong-<n>-<on>`: with long names; `-late` after it: what works ends the next day; `-open`: what stands has its door open; `-watts`: what is active has a meter),
 // `smart-<state>` (a washer with its buttons, settings and a plug's readings, and a dryer; `smart-remote`: ready, remote control off at the machine).
 const ROOM_NAMES = { bathroom: ["Bathroom", "Bad", "Łazienka"], kitchen: ["Kitchen", "Küche", "Kuchnia"], cellar: ["Cellar", "Keller", "Piwnica"], garage: ["Garage", "Garage", "Garaż"], attic: ["Attic", "Estrich", "Poddasze"] };
 const PLUG = { power: "sensor.dishwasher_plug_power", voltage: "sensor.dishwasher_plug_voltage", energy: "sensor.dishwasher_plug_energy" };
@@ -203,7 +203,7 @@ export function sceneMachines(scene, lang = "en") {
   const waits = { since: iso(-140), finished: iso(-31), door: "closed" }, dishes = { since: iso(-42) };
   const washer = (state, area, more, id = "washer") => add(id, "washer", state, area, more, load), dryer = (state, area, more, id = "dryer") => add(id, "dryer", state, area, more, [COTTON[L]]);
   const dishwasher = (state, area, more) => add("dishwasher", "dishwasher", state, area, more);
-  const crowd = /^room(long)?-(\d+)-(\d+)(-late|-open)?$/.exec(scene);
+  const crowd = /^room(long)?-(\d+)-(\d+)(-late|-open|-watts)?$/.exec(scene);
   if (["kitchen", "power"].includes(scene)) out["sensor.dishwasher_plug_voltage"] = st("231", { unit_of_measurement: "V" });
   if (crowd) {
     const on = Number(crowd[3]), kinds = ["washer", "dryer", "dishwasher"], seen = {};
@@ -216,7 +216,9 @@ export function sceneMachines(scene, lang = "en") {
       const phase = { dryer: { wash: "dry", rinse: "dry", spin: "cool" }, dishwasher: { spin: "rinse" } }[kind]?.[more.phase] ?? more.phase;
       const label = crowd[1] ? `${words[kind][L]} ${["Einliegerwohnung", "Gästewohnung", "Waschküche"][i % 3]} ${n}` : `${words[kind][L]}${n > 1 ? ` ${n}` : ""}`;
       if (crowd[4] === "-late") for (const k of ["ends", "starts"]) if (more[k]) more[k] = iso(11 * 60 + 11);
-      add(`${kind}${n > 1 ? `_${n}` : ""}`, kind, state, "kitchen", { label, ...more, ...(phase && { phase }), ...(crowd[4] === "-open" && state !== "running" && { door: "open" }) }, i < on && kind === "washer" ? load : []);
+      const meter = crowd[4] === "-watts" && i < on ? `sensor.${kind}_${n}_meter_power` : null;
+      if (meter) out[meter] = st(state === "done" ? "1" : { washer: "184", dryer: "655", dishwasher: "1910" }[kind], { unit_of_measurement: "W" });
+      add(`${kind}${n > 1 ? `_${n}` : ""}`, kind, state, "kitchen", { label, ...(meter && { readings: { power: meter } }), ...more, ...(phase && { phase }), ...(crowd[4] === "-open" && state !== "running" && { door: "open" }) }, i < on && kind === "washer" ? load : []);
     }
   }
   else if (scene === "kitchen") { dishwasher("running", "kitchen", { ...dishes, readings: PLUG });
@@ -337,9 +339,16 @@ function history(req, states) {
   const out = {};
   const start = Date.parse(req.start_time), end = Date.parse(req.end_time);
   for (const id of req.entity_ids ?? []) {
+    // A machine's own sensor, with its phases as they followed one another.
+    if (id.startsWith("sensor.appliances_") && states[id]?.attributes?.since) {
+      const { kind, phase } = states[id].attributes, live = phase ?? null;
+      const course = kind === "dryer" ? [[0, null], [.1, "dry"]] : kind === "washer" ? [[0, null], [.05, "wash"], [.62, "drain"], [.66, live]] : [[0, live]];
+      out[id] = course.map(([x, key]) => ({ s: "running", a: { phase: key }, lu: (start + x * (end - start)) / 1000 }));
+      continue;
+    }
     // A dishwasher's plug: it heats twice, and its counter rises with that.
-    if (/dishwasher_plug_(power|energy)$/.test(id)) {
-      const heats = (x) => (x > .07 && x < .33) || x > .64, power = id.endsWith("power");
+    if (/(dishwasher_plug|_meter)_(power|energy)$/.test(id)) {
+      const heats = /washer_\d+_meter/.test(id) && !id.includes("dish") ? (x) => x > .06 && x < .28 : id.includes("dryer") ? (x) => x > .04 && x % .3 < .24 : (x) => (x > .07 && x < .33) || x > .64, power = id.endsWith("power");
       let used = 12.4;
       out[id] = Array.from({ length: 85 }, (_, i) => {
         const x = i / 84, w = heats(x) ? 1900 + 40 * Math.sin(i * 1.7) : 70 + 12 * Math.sin(i);

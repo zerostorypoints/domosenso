@@ -409,7 +409,14 @@
             const range = document.createRange(); range.selectNodeContents(el);
             const r = range.getBoundingClientRect();
             if (r.width && (r.right > s.right + 1 || r.left < s.left - 1)) cut.push(`${name} "${el.textContent}" runs ${Math.round(r.right - s.right)} px out of its column`);
-            if (r.width && !set.hidden && r.bottom > set.getBoundingClientRect().top + 1) cut.push(`${name} "${el.textContent}" runs into the settings line`);
+            if (r.width && set.offsetHeight && r.bottom > set.getBoundingClientRect().top + 1) cut.push(`${name} "${el.textContent}" runs into the settings line`);
+            // Clear of the state above it and of the measurements and the chart under it, too.
+            // The letters' own height: a line's box is taller than they are.
+            const air = r.height / Math.max(1, range.getClientRects().length) * .16;
+            for (const as of [".st", ".facts", ".curve", ".course"]) {
+              const o = host.querySelector(as)?.getBoundingClientRect();
+              if (r.width && o?.height && r.left < o.right - 1 && r.right > o.left + 1 && r.top + air < o.bottom - 1 && r.bottom - air > o.top + 1) cut.push(`${name} "${el.textContent}" runs into ${as} (${Math.round(r.top + air)}..${Math.round(r.bottom - air)}, ${Math.round(o.top)}..${Math.round(o.bottom)})`);
+            }
           }
         }
         // The small forms of a machine (widgets/appliance-tile.js): every word of a tile inside it and clear of its picture, each to be
@@ -433,8 +440,10 @@
             if (host.dataset.form === "crop") {
               // The picture is faded out in the corner that the words take.
               const px = (k) => parseFloat(getComputedStyle(host).getPropertyValue(k));
-              if (r.width && (r.right > c.left + px("--tw") + 4 || r.top < c.bottom - px("--th") - 3)) cut.push(`${name} "${el.textContent}" over its picture`);
-            } else if (r.width && pic?.width && r.left < pic.right - 1 && r.top < pic.bottom - 1) cut.push(`${name} "${el.textContent}" over its picture`);
+              if (r.width && (r.right > c.left + px("--tw") + 4 || r.top < host.querySelector(".in").getBoundingClientRect().bottom - px("--th") - 3)) cut.push(`${name} "${el.textContent}" over its picture`);
+            } else if (r.width && pic?.width && r.left < pic.right - 1 && r.top < pic.bottom - 1) cut.push(`${name} "${el.textContent}" over its picture (${host.dataset.form}, ${Math.round(r.left - pic.right)})`);
+            const line = host.querySelector(".curve")?.getBoundingClientRect();
+            if (r.width && line?.height && r.bottom > line.top - 4) cut.push(`${name} "${el.textContent}" over its curve`);
           }
         }
         // Among more than three machines the names of the large ones are whole.
