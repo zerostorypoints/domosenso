@@ -63,7 +63,9 @@ export function mount(host, ctx, opts = {}) {
       q(".rh span").textContent = rh == null ? "" : value(rh) + "%";
       q(".rh").setAttribute("aria-label", ctx.t("ng.climate.humidity") + " " + q(".rh span").textContent);
     }
-    q(".hero").innerHTML = v == null ? "—" : `${esc(value(v, 1))}<small>°</small>`;
+    const temperature = v != null && opts.showHumidity
+      ? v.toLocaleString(ctx.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : value(v, 1);
+    q(".hero").innerHTML = v == null ? "—" : `${esc(temperature)}<small>°</small>`;
     host.style.setProperty("--glow", tint(v, 0.26));
     // Today: the rooms' hourly means averaged, then the mean now.
     const line = rows ? meanLine(rows, ids) : [];

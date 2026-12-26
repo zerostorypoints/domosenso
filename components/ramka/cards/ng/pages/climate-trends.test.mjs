@@ -14,6 +14,18 @@ test("the overview includes available humidity and drops unavailable values", ()
   view.destroy();
 });
 
+test("the overview and trends round the same half-tenth consistently", () => {
+  const ctx = ctxOf(demoHass({ "sensor.living_t": { state: "21.45" } }));
+  ctx.config = { climate: { rooms: ROOMS } };
+  const host = hostOf(), screen = hostOf();
+  const view = inside(host, ctx, { rooms: [ROOMS[0]], showHumidity: true });
+  const trends = climateTrends(true).mount(screen, ctx);
+  assert.match(host.shadowRoot.querySelector(".hero").textContent, /21[.,]5/);
+  assert.match(screen.querySelector(".tr-reading").textContent, /21[.,]5/);
+  trends.destroy();
+  view.destroy();
+});
+
 test("omit invalid and out-of-window values and preserve zeros", () => {
   assert.deepEqual(samples([{ start: 5, mean: null }, { start: 0, mean: 17 },
     { start: 4, mean: 0, min: 0, max: 1 }, { start: 12, mean: 2 }], 1, 10),
