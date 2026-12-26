@@ -2,13 +2,21 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## 0.58.0 · Configurable full-screen weather (SPEC-106)
+## 0.58.0 · Full-screen weather (SPEC-106), indoor climate and plant charts
 
-Existing screens keep their layout and rotation. To opt in, set `weather_widget` on each
+Existing rotations stay unchanged. To opt in to weather, set `weather_widget` on each
 chosen NG screen, [configure the source](README.md#full-screen-weather-spec-106), render,
 reload and select the views in Settings. Existing JavaScript factories remain available.
 Remove any custom registrations for the same views before switching to this configuration.
 Deselect the views and remove the mapping to revert.
+
+The optional [Climate module](README.md#full-screen-weather-spec-106) pairs temperature
+and humidity readings using Recorder statistics. Keep the existing Climate view by
+omitting the custom registration.
+
+Ambient automatically gives one or two plants larger photos when space allows and
+plots up to 24 hours of soil moisture from the first two five-minute samples.
+Larger collections keep their seven-day charts. No plant configuration changes are required.
 
 ## 0.57.0 (2026-12-26) · One window for each device
 

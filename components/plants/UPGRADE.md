@@ -2,7 +2,7 @@
 
 Newest first. Each entry says what changed and what a home that already runs the component has to do.
 
-## 0.9.0 (unreleased) · Watering summaries
+## 0.9.0 (2026-12-18) · Watering summaries
 
 Keep the existing `notify.mobile_app_…` action. Upgrade Notices to 0.4.0 and Ramka
 to 0.53.0 before setting `water_notification_tag` and optionally `dry_recovery_delta`
