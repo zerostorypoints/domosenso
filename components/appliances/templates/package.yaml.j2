@@ -21,6 +21,8 @@
       'anticrease': ['anticrease']} -%]
 [#- What only a machine that reports its state can have: power tells no phase, end or fault, and a plug is never switched. -#]
 [%- set SMART = ['states', 'phase', 'phases', 'ends', 'starts', 'program', 'temperature', 'spin', 'delay', 'remote', 'buttons', 'refresh'] -%]
+[#- What only a speaker can have: the entities that set its sound. -#]
+[%- set SOUND = {'bass': 'number', 'treble': 'number', 'loudness': 'switch'} -%]
 
 [#- What another device may add to any machine. -#]
 [%- set READINGS = ['power', 'voltage', 'current', 'energy', 'temperature', 'humidity', 'water'] -%]
@@ -56,7 +58,7 @@
 [%- endif -%]
 [%- if id in seen %][[ fail('appliances: id ' ~ id ~ ' is there twice') ]][% endif -%]
 [%- set _ = seen.append(id) -%]
-[[ known(id, a, ['id', 'kind', 'label', 'state', 'power', 'player', 'door', 'area', 'readings'] + SMART) ]]
+[[ known(id, a, ['id', 'kind', 'label', 'state', 'power', 'player', 'door', 'area', 'readings'] + SMART + SOUND | list) ]]
 [%- if a.kind | default('') not in KINDS %][[ fail('appliances: ' ~ id ~ '.kind must be ' ~ KINDS | join(', ')) ]][% endif -%]
 [%- if a.label is defined and (a.label is not string or not a.label | trim) %][[ fail('appliances: ' ~ id ~ '.label must be text') ]][% endif -%]
 [%- set order = loop.index0 -%]
@@ -64,6 +66,8 @@
 [%- if a.player is not defined %][[ fail('appliances: ' ~ id ~ ' needs player, its media_player') ]][% endif -%]
 [[ entity(id ~ '.player', a.player, 'media_player') ]]
 [%- for k in ['state', 'power', 'door'] + SMART if a[k] is defined %][[ fail('appliances: ' ~ id ~ ': a ' ~ a.kind ~ ' has no ' ~ k) ]][% endfor -%]
+[%- for k, domain in SOUND.items() if a[k] is defined %][[ entity(id ~ '.' ~ k, a[k], domain) ]][% endfor -%]
+[%- elif SOUND | select('in', a) | list %][[ fail('appliances: ' ~ id ~ ': a ' ~ a.kind ~ ' has no ' ~ (SOUND | select('in', a) | first)) ]]
 [%- elif a.player is defined %][[ fail('appliances: ' ~ id ~ ': a ' ~ a.kind ~ ' has no player') ]]
 [%- elif (a.state is defined) == (a.power is defined) %][[ fail('appliances: ' ~ id ~ ' needs state or power, one of the two') ]][% endif -%]
 [%- if a.door is defined %][[ entity(id ~ '.door', a.door) ]][% endif -%]
@@ -181,7 +185,7 @@ template:
         default_entity_id: sensor.appliances_[[ a.id ]]
         attributes:
           component: appliances
-[%- for k in ['id', 'kind', 'label', 'order', 'area', 'area_name', 'phase', 'since', 'ends', 'starts', 'finished', 'door', 'contact', 'powered', 'remote', 'controls', 'readings', 'memory'] %]
+[%- for k in ['id', 'kind', 'label', 'order', 'area', 'area_name', 'phase', 'since', 'ends', 'starts', 'finished', 'last_run', 'door', 'contact', 'powered', 'remote', 'controls', 'readings', 'memory'] %]
           [[ k ]]: "{{ machine.[[ k ]] }}"
 [%- endfor %]
         state: "{{ machine.state }}"
@@ -220,6 +224,7 @@ template:
           label: "{{ device.label }}"
           order: [[ a.order ]]
           player: [[ a.player ]]
+          controls: "{{ { [%- for role in SOUND if a[role] is defined %]'[[ role ]]': '[[ a[role] ]]', [% endfor -%] } }}"
           readings: "{{ { [%- for role, entity in (a.readings | default({})).items() %]'[[ role ]]': '[[ entity ]]', [% endfor -%] } }}"
 [%- for k in ['area', 'area_name', 'contact', 'powered'] %]
           [[ k ]]: "{{ device.[[ k ]] }}"

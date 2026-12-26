@@ -19,6 +19,10 @@
 [%- set typical = [ {'id': 'dishwasher', 'kwh': 1.0, 'hours': 2}, {'id': 'washer', 'kwh': 0.8, 'hours': 1} ] -%]
 [%- set wanted = wish.loads if wish.loads is defined else typical -%]
 [%- set appliances = inputs.appliances | default([]) -%]
+[%- set meters = inputs.meters | default({}) -%]
+[%- set green = meters.green | default({}) if meters is mapping else {} -%]
+[%- set by_phase = ['phases', 'voltages', 'currents', 'apparent', 'reactive', 'factors'] -%]
+[%- set singles = ['apparent_total', 'reactive_total', 'factor_total', 'frequency', 'demand_max', 'neutral_max', 'reactive_in_total', 'reactive_out_total'] -%]
 [#- Render-time checks. -#]
 [%- set ID = 'abcdefghijklmnopqrstuvwxyz0123456789_' -%]
 [%- macro entity(name, value) -%]
@@ -100,6 +104,21 @@
 [[ number(at ~ '.kwh', l.kwh, 0.01, 100) ]]
 [[ number(at ~ '.hours', l.hours, 0.25, 24) ]]
 [%- endfor -%]
+[[ known('meters', meters, ['grid', 'green']) ]]
+[%- if meters %]
+[%- if power.grid is not defined %][[ fail('energy: meters needs power.grid, the grid meter\'s own reading') ]][% endif -%]
+[%- for m, own in [('green', ['power', 'power_positive', 'given_total', 'taken_total']), ('grid', ['bought_total', 'sold_total'])] -%]
+[%- set meter = meters[m] | default({}) -%]
+[[ known('meters.' ~ m, meter, own + by_phase + singles) ]]
+[%- for k in own + singles if k != 'power_positive' and meter[k] is defined %][[ entity('meters.' ~ m ~ '.' ~ k, meter[k]) ]][% endfor -%]
+[%- for k in by_phase if meter[k] is defined -%]
+[%- if meter[k] is string or meter[k] is mapping or meter[k] is not sequence or not 1 <= meter[k] | length <= 3 %][[ fail('energy: meters.' ~ m ~ '.' ~ k ~ ' must be a list of one to three sensors') ]][% endif -%]
+[%- for e in meter[k] %][[ entity('meters.' ~ m ~ '.' ~ k, e) ]][% endfor -%]
+[%- endfor -%]
+[%- endfor -%]
+[%- for k in ['power', 'given_total'] if green[k] is not defined %][[ fail('energy: meters.green needs ' ~ k) ]][% endfor -%]
+[[ one_of('meters.green.power_positive', green.power_positive | default('giving'), ['giving', 'taking']) ]]
+[%- endif -%]
 [%- if appliances is string or appliances is mapping or appliances is not sequence %][[ fail('energy: appliances must be a list') ]][% endif -%]
 [%- set named = [] -%]
 [%- for a in appliances -%]
@@ -334,6 +353,41 @@ template:
         state: "{{ (states('[[ today[k] ]]') | float * {'Wh': 0.001, 'MWh': 1000}.get(state_attr('[[ today[k] ]]', 'unit_of_measurement'), 1)) | round(3) }}"
 [%- endfor %]
 [%- endif %]
+[%- if meters %]
+[%- set green_sign = -1 if green.power_positive | default('giving') == 'taking' else 1 %]
+      # A second meter between the home and its own sources: above zero they give, below zero they take.
+[[ head('green_power', 'Energy green power', 'measured') ]]
+          source: [[ green.power ]]
+          sign: "{{ [[ green_sign ]] }}"
+[[ watts() ]]
+        availability: [[ numbers([green.power]) ]]
+        state: "{{ (states('[[ green.power ]]') | float(0) * {'kW': 1000, 'MW': 1000000}.get(state_attr('[[ green.power ]]', 'unit_of_measurement'), 1) * [[ green_sign ]] + 0) | round(1) }}"
+[%- for k in ['given', 'taken'] if green[k ~ '_total'] is defined %]
+[%- set daily = 'sensor.energy_meter_green_' ~ k ~ '_today' %]
+[[ head('green_' ~ k ~ '_today', 'Energy green ' ~ k ~ ' today', 'measured') ]]
+          source: [[ daily ]]
+        unit_of_measurement: kWh
+        device_class: energy
+        state_class: total_increasing
+        availability: [[ numbers([daily]) ]]
+        state: "{{ (states('[[ daily ]]') | float * {'Wh': 0.001, 'MWh': 1000}.get(state_attr('[[ daily ]]', 'unit_of_measurement'), 1)) | round(3) }}"
+[%- endfor %]
+      # Which of the two feeds the home more. Only the sources can sell, and only the grid can feed them
+      # backwards. Always available, so that the entities it names stay readable; unknown without a reading.
+[[ head('meters', 'Energy meters') ]]
+[%- for m, totals in [('grid', ['bought_total', 'sold_total']), ('green', ['given_total', 'taken_total'])] %]
+[%- set meter = meters[m] | default({}) %]
+          [[ m ]]: "{{ {[% for k in totals + singles if meter[k] is defined %]'[[ k ]]': '[[ meter[k] ]]', [% endfor %][% for k in by_phase if k in ['phases', 'voltages'] or meter[k] is defined %]'[[ k ]]': [[ meter[k] | default([]) | list ]][% if not loop.last %], [% endif %][% endfor %]} }}"
+[%- endfor %]
+        state: >-
+          {% set grid, green = states('sensor.energy_grid_power'), states('sensor.energy_green_power') %}
+          {% if not (grid | is_number and green | is_number) %}{{ none }}{% else %}
+          {% set grid, green = grid | float, green | float %}
+          {% set by_grid = [0, grid] | max - [0, -green] | max %}
+          {% set by_green = [0, green] | max - [0, -grid] | max %}
+          {{ 'none' if [by_grid, by_green] | max < 30 else 'green' if by_green > by_grid else 'grid' }}
+          {% endif %}
+[%- endif %]
 [%- if appliances %]
 [%- set watched = [] -%]
 [%- for a in appliances -%]
@@ -428,12 +482,20 @@ sensor:
     keep_last_sample: true
 [%- endif %]
 [%- endif %]
-[%- if price_source and (cost.bought | default([]) or cost.sold | default([])) %]
+[%- set cost_meters = price_source and (cost.bought | default([]) or cost.sold | default([])) %]
+[%- if cost_meters or meters %]
 
 # Day, week and month of Home Assistant's own running cost: one meter per sensor, so that a sensor that
-# starts later after a restart is not counted as a jump.
+# starts later after a restart is not counted as a jump. The day of the green meter's totals.
 utility_meter:
-[%- for kind in ['bought', 'sold'] %]
+[%- for k in ['given', 'taken'] if green[k ~ '_total'] is defined %]
+  energy_meter_green_[[ k ]]_today:
+    name: Energy meter green [[ k ]] today
+    unique_id: energy_meter_green_[[ k ]]_today
+    source: [[ green[k ~ '_total'] ]]
+    cycle: daily
+[%- endfor %]
+[%- for kind in (['bought', 'sold'] if cost_meters else []) %]
 [%- for e in cost[kind] | default([]) %]
 [%- set n = loop.index %]
 [%- for period, cycle in cycles %]

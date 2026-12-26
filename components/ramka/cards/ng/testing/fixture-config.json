@@ -730,6 +730,8 @@
     ]
   },
   "energy_page": true,
+  "installation_page": true,
+  "devices_page": true,
   "appliances_page": true,
   "calendar": {
     "entities": [

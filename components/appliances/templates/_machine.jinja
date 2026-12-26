@@ -101,6 +101,7 @@
 {%- set since = state_attr('sensor.appliances_[[ a.id ]]', 'since') -%}
 {%- set ends = state_attr('sensor.appliances_[[ a.id ]]', 'ends') -%}
 {%- set finished = state_attr('sensor.appliances_[[ a.id ]]', 'finished') -%}
+{%- set last_run = state_attr('sensor.appliances_[[ a.id ]]', 'last_run') -%}
 {%- set door = {'on': 'open', 'off': 'closed'}.get([% if a.door is defined %]states('[[ a.door ]]')[% else %]none[% endif %]) -%}
 {%- set own = states.sensor.appliances_[[ a.id ]] -%}
 {%- set unwatched = old.get('at') is none or (own.last_updated - as_datetime(old.at)).total_seconds() | abs > 5
@@ -163,6 +164,10 @@
 {%- set stage = 'none' -%}
 {%- endif -%}
 {%- endif -%}
+[#- The last run that ended: `since` and `finished` leave with it, this stays until the next one ends. #]
+{%- if stage == 'done' and since and finished -%}
+{%- set last_run = {'since': since, 'finished': finished} -%}
+{%- endif -%}
 {%- if stage == 'done' and ([% if a.power is defined %]emptied or [% endif %](door == 'open' and shut) or t - as_datetime(finished) >= timedelta(hours=12 if shut else 2)) -%}
 {%- set stage = 'handled' -%}
 {%- endif -%}
@@ -214,7 +219,7 @@
   'label': [% if a.label is defined %][[ ha_string(a.label) ]][% else %]none[% endif %],
   'area': area, 'area_name': room_name,
   'phase': shown_phase if state in ['running', 'paused', 'done'] else none,
-  'since': since, 'ends': ends, 'starts': [% if a.starts is defined %]starts[% else %]none[% endif %], 'finished': finished,
+  'since': since, 'ends': ends, 'starts': [% if a.starts is defined %]starts[% else %]none[% endif %], 'finished': finished, 'last_run': last_run,
   'door': door, 'contact': not gone, 'powered': powered,
   [#- None is "no such lock", and a surface then lets commands go: a lock nothing is heard of is shut. #]
   'remote': [% if a.remote is defined %]has_value('[[ a.remote.entity ]]') and states('[[ a.remote.entity ]]') in [ [%- for w in a.remote.allowed %][[ ha_string(w) ]], [% endfor -%] ] [% else %]none[% endif %],
@@ -227,7 +232,7 @@
     'room': [area, room_name], 'words': (words + [strange])[-20:] if strange else words}} -%}
 [#- Nothing new: `at` stays, and Home Assistant has nothing to write. #]
 {%- set held = namespace(same=not unwatched and states('sensor.appliances_[[ a.id ]]') == state and dict(old, at=none) == dict(says.memory, at=none)) -%}
-{%- for k in ['phase', 'since', 'ends', 'starts', 'finished', 'door', 'contact', 'powered', 'remote'] -%}
+{%- for k in ['phase', 'since', 'ends', 'starts', 'finished', 'last_run', 'door', 'contact', 'powered', 'remote'] -%}
 {%- set held.same = held.same and state_attr('sensor.appliances_[[ a.id ]]', k) == says[k] -%}
 {%- endfor -%}
 {{ dict(says, memory=dict(says.memory, at=old.at if held.same else stamp)) }}

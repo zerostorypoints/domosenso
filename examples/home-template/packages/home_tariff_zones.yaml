@@ -1,0 +1,61 @@
+# For a tariff with a dear and a cheap price at fixed hours: copy to packages/ (a `local:` file of the home) and
+# replace the prices, the hours, the free days and the unit. THE VALUES BELOW ARE INVENTED: take them from the
+# contract and the operator's tariff. Add up everything that depends on use (energy, network, taxes), no fixed fees.
+# Then: `energy: {price: sensor.home_electricity_price}` in domosenso/home.inputs.yaml, and in domosenso/energy.inputs.yaml
+#   price: {currency: EUR, cheap_below: 0.25, ahead: {entity: sensor.home_electricity_price, attribute: prices, time: start, value: price}}
+# `cheap_below` lies between the two prices.
+#
+# The zones follow the clock on the wall. Some meters stay on winter time all year: their zones are an hour later in
+# summer. Ask the operator.
+template:
+  - triggers:
+      - trigger: time_pattern
+        minutes: 0
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: event_template_reloaded
+    variables:
+      # From a date on, newest last. A new price is a new row.
+      rates:
+        - {from: "2026-01-01", dear: 0.35, cheap: 0.15}
+      # The dear hours of a working day, from and to (the end is not dear any more): [[6, 13], [15, 22]] for two blocks.
+      dear_hours: [[6, 21]]
+      # Weekdays that are cheap all day, 1 is Monday. [] if the tariff knows none.
+      cheap_weekdays: [6, 7]
+      # Public holidays that are cheap all day: fixed dates, and days counted from Easter Sunday
+      # (-2 Good Friday, 1 Easter Monday, 39 Ascension, 50 Whit Monday, 60 Corpus Christi). [] if the tariff knows none.
+      holidays: ["01-01", "12-25", "12-26"]
+      easter_days: [1]
+      hours: >-
+        {% set ns = namespace(rows=[]) %}
+        {% for day in [0, 1] %}
+        {% set date = (today_at('12:00') + timedelta(days=day)).date() %}
+        {% set y = date.year %}
+        {# Easter Sunday, the anonymous Gregorian algorithm. #}
+        {% set a = y % 19 %}{% set b = y // 100 %}{% set c = y % 100 %}
+        {% set h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30 %}
+        {% set l = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7 %}
+        {% set m = (a + 11 * h + 22 * l) // 451 %}
+        {% set n = h + l - 7 * m + 114 %}
+        {% set easter = date.replace(month=n // 31, day=n % 31 + 1) %}
+        {% set free = date.isoweekday() in cheap_weekdays or date.strftime('%m-%d') in holidays or (date - easter).days in easter_days %}
+        {% set rate = rates | selectattr('from', 'le', date.isoformat()) | list | last %}
+        {% for hour in range(24) %}
+        {% set zone = namespace(dear=false) %}
+        {% for block in dear_hours %}{% if block[0] <= hour < block[1] %}{% set zone.dear = true %}{% endif %}{% endfor %}
+        {% set start = as_local(strptime(date.isoformat() ~ ' %02d:00' % hour, '%Y-%m-%d %H:%M')) %}
+        {% set ns.rows = ns.rows + [{'start': start.isoformat(), 'price': rate.dear if zone.dear and not free else rate.cheap}] %}
+        {% endfor %}
+        {% endfor %}
+        {{ ns.rows }}
+    sensor:
+      - name: Home electricity price
+        unique_id: home_electricity_price
+        default_entity_id: sensor.home_electricity_price
+        icon: mdi:cash-clock
+        unit_of_measurement: EUR/kWh
+        state_class: measurement
+        state: "{{ hours[now().hour].price }}"
+        attributes:
+          prices: "{{ hours }}"

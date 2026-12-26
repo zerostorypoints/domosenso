@@ -1,0 +1,51 @@
+# For meters that only have lifetime counters, or an inverter that does not know what the whole home used: copy to
+# packages/ (a `local:` file of the home), put the home's counters in place of the five `source` examples and name the
+# results under `today` in domosenso/energy.inputs.yaml:
+#   today: {used: sensor.home_used_today, bought: sensor.home_grid_bought_today, sold: sensor.home_grid_sold_today, solar: sensor.home_solar_today}
+# Leave this file out where the inverter or meter already has counters of the day for the whole home.
+# Without a battery or panels take their counters out here and in both templates below.
+#
+# Every counter goes through a utility meter, also one that starts again by itself: so all begin the day at the same moment.
+# `always_available`: an inverter that sleeps at night does not hold yesterday's total into the morning.
+# `periodically_resetting: false`: what was used while a counter was silent or Home Assistant restarted is added when it
+# comes back, on the day it comes back. It also suits a counter that starts again by itself.
+# On the first day a new meter stays `unknown` until its source changes, and the total waits for all five. Counters that only
+# count the day can be taken over at once: action `utility_meter.calibrate` with the source's present value.
+utility_meter:
+  home_grid_bought_today: {source: sensor.grid_meter_import, name: Home grid bought today, unique_id: home_grid_bought_today, cycle: daily, periodically_resetting: false, always_available: true}
+  home_grid_sold_today: {source: sensor.grid_meter_export, name: Home grid sold today, unique_id: home_grid_sold_today, cycle: daily, periodically_resetting: false, always_available: true}
+  home_solar_today: {source: sensor.inverter_pv_energy, name: Home solar today, unique_id: home_solar_today, cycle: daily, periodically_resetting: false, always_available: true}
+  home_battery_given_today: {source: sensor.inverter_battery_discharge, name: Home battery given today, unique_id: home_battery_given_today, cycle: daily, periodically_resetting: false, always_available: true}
+  home_battery_taken_today: {source: sensor.inverter_battery_charge, name: Home battery taken today, unique_id: home_battery_taken_today, cycle: daily, periodically_resetting: false, always_available: true}
+
+# Bought less sold, plus the sun, plus what the battery gave less what it took. The inverter's losses are in it.
+# The counters report at different moments, so the balance dips now and then, and Home Assistant would take a dip for a
+# new start and count the day twice. Therefore the sensor never falls within a day. It is worked out half a minute past
+# every fifth minute and once more just before midnight, and only after every counter has been read once. For the same reason
+# a counter that jumps to 0 and back spoils the total until midnight: look for one if a day is far too large.
+template:
+  - triggers:
+      - trigger: time_pattern
+        minutes: /5
+        seconds: 30
+      - trigger: time
+        at: "23:59:50"
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ has_value('sensor.home_grid_bought_today') and has_value('sensor.home_grid_sold_today') and has_value('sensor.home_solar_today')
+             and has_value('sensor.home_battery_given_today') and has_value('sensor.home_battery_taken_today') }}
+    sensor:
+      - name: Home used today
+        unique_id: home_used_today
+        default_entity_id: sensor.home_used_today
+        unit_of_measurement: kWh
+        device_class: energy
+        state_class: total_increasing
+        state: >-
+          {% set before = this.state | float(0) if this is defined and this and this.attributes.get('day') == now().date().isoformat() else 0 %}
+          {{ [before, states('sensor.home_grid_bought_today') | float - states('sensor.home_grid_sold_today') | float
+                      + states('sensor.home_solar_today') | float + states('sensor.home_battery_given_today') | float
+                      - states('sensor.home_battery_taken_today') | float] | max | round(2) }}
+        attributes:
+          day: "{{ now().date().isoformat() }}"
