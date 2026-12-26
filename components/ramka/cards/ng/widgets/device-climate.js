@@ -184,7 +184,14 @@ function mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
 
   function draw() {
     const inside = root.activeElement && root.activeElement !== card && host.contains(root.activeElement);
-    m = getDevice().machine;
+    const nextMachine = getDevice().machine;
+    if (m.climate !== nextMachine.climate || m.entity !== nextMachine.entity) {
+      // A replacement may have the same mode and limits. Pending input belongs to the old unit.
+      if (draft || hold?.active || open || chosen) say("refused.changed");
+      drop();
+      shown = open = chosen = null;
+    }
+    m = nextMachine;
     if (isOn(m)) chosen = null;
     settle();
     box.dataset.state = m.state;

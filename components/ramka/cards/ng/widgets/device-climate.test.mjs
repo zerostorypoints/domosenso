@@ -292,3 +292,19 @@ test("an option that disappeared during a hold or between taps cannot be sent", 
   fan.$('[data-option="low"]').click();
   assert.deepEqual([off.calls, on.calls], [[], []]);
 });
+
+test("a replacement unit never inherits a pending temperature or power hold", async (t) => {
+  const temp = homeOf(), power = homeOf(), a = show(t, temp), b = show(t, power);
+  await quiet();
+  a.$('[data-step="1"]').click();
+  const pressed = hold(b.$('[data-act="off"]'));
+  for (const [ctx, view] of [[temp, a], [power, b]]) {
+    const changed = ctx.with("cool"), states = changed.hass.states;
+    states["climate.replacement"] = states[`climate.${ctx.id}`];
+    states[`sensor.appliances_${ctx.id}`].attributes.climate = "climate.replacement";
+    view.put(changed);
+  }
+  await pressed;
+  assert.deepEqual(temp.calls, []);
+  assert.deepEqual(power.calls, []);
+});
