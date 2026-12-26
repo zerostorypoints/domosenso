@@ -1595,7 +1595,10 @@ rest_command:
     timeout: 20
 ```
 
-Tap a day or swipe sideways to select one of the next five days. Daytime shows the highest
+The hourly chart opens at the start of the current hour in Home Assistant’s time zone.
+It rolls forward on the hour and shows twelve consecutive hours across midnight and
+clock changes. The headline describes that same window. Tap a day or swipe sideways
+for its daytime hours. Tap **Now** to return to the rolling forecast. Daytime shows the highest
 temperature and highest hourly chance of precipitation from 08:00 to 20:00. Each bar uses a
 fixed 0–100% scale. The 08:00 slot uses the [Open-Meteo](https://open-meteo.com/en/docs)
 probability for the hour ending at 09:00. A missing hour leaves the daily chance blank (—).

@@ -55,6 +55,7 @@ test("forecast cards and hour bars show absolute chances including zero", () => 
   const view = forecastPage({ entity: "sensor.hours", city: "Demo", now: () => start }).mount(host, c);
   try {
     assert.match(host.querySelector(".wx-amount").textContent, /35%/);
+    host.querySelector("[data-day]").click();
     assert.match(host.querySelector(".wx-hours").textContent, /0%/);
     assert.equal(host.querySelector(".wx-slot.wx-wet b").getAttribute("style"), "--amount:35%");
     assert.doesNotMatch(host.textContent, / mm/);
@@ -82,7 +83,7 @@ test("tap and sideways swipe select dates without opening the dashboard", () => 
   assert.equal(buttons.length, 5);
   buttons[4].click();
   assert.equal(bubbled, false);
-  assert.equal(view.view(), 4);
+  assert.equal(view.view(), 5);
   view.step(1);
   assert.equal(view.view(), 0);
   assert.equal(host.querySelectorAll(".wx-slot").length, 12);
@@ -177,7 +178,7 @@ test("the same registry serves different forecasts without room sensors or a sha
   const page = pageOf("ambient-weather");
   assert.match(page.title(first), /Central/);
   assert.match(page.title(second), /West/);
-  assert.equal(page.views(second), 1);
+  assert.equal(page.views(second), 2);
   const a = page.mount(hostOf(), first), b = page.mount(hostOf(), second);
   try {
     a.step(1);
@@ -208,5 +209,44 @@ test("rain and satellite contact only their configured provider and scale the ma
       assert.ok(host.querySelector(".wx-state").textContent);
       urls.length = 0;
     } finally { screen.destroy(); }
+  }
+});
+
+test("rolling precipitation starts this local hour, crosses midnight, and uses the end of each interval", () => {
+  const h = hours(), hour = 3600000;
+  let time = start + 22 * hour + 59 * 60000;
+  h.precipitation_probability[22] = 92;
+  h.precipitation_probability[23] = 46;
+  h.precipitation_probability[24] = 0;
+  h.precipitation_probability[25] = null;
+  const ctx = ctxOf(demoHass({ "sensor.hours": { state: new Date(start).toISOString(), attributes: { hourly:h } } }));
+  ctx.hass.config = { time_zone:"Europe/Warsaw" };
+  const host = hostOf(), view = forecastPage({city:"Demo", entity:"sensor.hours", now:()=>time}).mount(host, ctx);
+  const bars = () => [...host.querySelectorAll(".wx-slot")].map(b => b.textContent);
+  try {
+    assert.equal(bars().length,12);
+    assert.deepEqual(bars().slice(0,3),["46%23:00","0%00:00","—01:00"]);
+    assert.equal(host.querySelectorAll(".wx-slot.wx-midnight").length,1);
+    assert.doesNotMatch(host.querySelector(".wx-heading").textContent,/92%/);
+    time += 60000;
+    view.update(ctx);
+    assert.equal(bars()[0],"0%00:00");
+    host.querySelector("[data-day]").click();
+    assert.match(bars()[0],/08:00$/);
+    host.querySelector("[data-now]").click();
+    assert.equal(bars()[0],"0%00:00");
+  } finally { view.destroy(); }
+});
+
+test("rolling hours skip spring gaps and distinguish repeated autumn hours by their instant", async () => {
+  const { rollingHours } = await import("./ambient-weather.js");
+  for (const [month, day, expected] of [[2,29,["01:00","03:00"]],[9,25,["02:00","02:00"]]]) {
+    const t = Date.UTC(2026,month,day), h = hours();
+    h.time = h.time.map((_,i) => t/1000 + i*3600);
+    h.precipitation_probability[1] = 10;
+    h.precipitation_probability[2] = 81;
+    const slots = rollingHours(h,"Europe/Warsaw",t+15000);
+    assert.deepEqual(slots.slice(0,2).map(s=>s.label),expected);
+    assert.deepEqual(slots.slice(0,2).map(s=>s.chance),[10,81]);
   }
 });
