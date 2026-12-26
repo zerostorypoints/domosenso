@@ -17,6 +17,14 @@ export function mapGrid(lat, lon) {
     tiles: [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]] };
 }
 
+// The detail background is a square in EPSG:3857 centred on the chosen town.
+// Landmarks and radar tiles must use the same scale, including at a tile edge.
+export function detailGrid(cx, cy, zoom) {
+  if (!Number.isFinite(zoom) || zoom < 2 || zoom > 5) return null;
+  const left = 50 - cx * zoom, top = 50 - cy * zoom;
+  return { left, top, size: 100 * zoom, position: (x, y) => [left + zoom * x, top + zoom * y] };
+}
+
 export function radarFrame(data, now) {
   const frame = data?.radar?.past?.at(-1);
   if (data?.host !== "https://tilecache.rainviewer.com" || !/^\/v2\/radar\/[a-z0-9]+$/i.test(frame?.path) ||
@@ -30,6 +38,12 @@ const CSS = `
 .wx-grid{width:max(100cqw,100cqh);height:max(100cqw,100cqh);position:absolute;left:clamp(min(0px,100cqw - 100cqh),50cqw - var(--x),0px);top:clamp(min(0px,100cqh - 100cqw),50cqh - var(--y),0px)}
 .wx-grid img,.wx-tiles{display:block;width:100%;height:100%;position:absolute;inset:0;pointer-events:none}
 .wx-grid>img{filter:brightness(.85)}
+.wx-grid.wx-close{left:50%;top:50%;transform:translate(-50%,-50%)}
+.wx-grid.wx-close>img{filter:none}
+.wx-haze{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.wx-close .wx-haze{filter:blur(.12cqw) saturate(1.28) drop-shadow(0 0 .26cqw color-mix(in srgb,var(--out) 45%,transparent))}
+.wx-credit{text-align:right;font-size:min(1.45cqw,3cqh);line-height:1.28}
+.wx-controls{display:flex;gap:.7cqw;flex-shrink:0}
 .wx-grid .wx-tiles{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
 .wx-grid .wx-tiles[hidden]{display:none}
 .wx-tiles img{position:static;min-width:0;min-height:0}
@@ -60,14 +74,16 @@ function picture(url) {
   });
 }
 
-export function radarPage({ lat, lon, city, places = [] }) {
+export function radarPage({ lat, lon, city, places = [], detail = null }) {
   const grid = mapGrid(lat, lon);
   const [cx, cy] = grid.position(lat, lon);
-  const labels = [[lat, lon, city], ...places].map(([a, b, name], i) => {
-    const [x, y] = grid.position(a, b);
+  const layout = detail?.url ? detailGrid(cx, cy, detail.zoom) : null;
+  const labels = near => [[lat, lon, near ? detail.label ?? city : city], ...(near ? detail.places ?? [] : places)].map(([a, b, name], i) => {
+    const point = grid.position(a, b);
+    const [x, y] = near ? layout.position(...point) : point;
     return `<div class="wx-site ${i ? "" : "wx-center"}" style="left:${x}%;top:${y}%"><span>${esc(name)}</span></div>`;
   }).join("");
-  let satellite, radar, scanAt, loadedAt = 0, pending;
+  let background, satellite, radar, scanAt, loadedAt = 0, pending;
   async function load() {
     const now = Date.now();
     if (pending) return pending;
@@ -85,7 +101,9 @@ export function radarPage({ lat, lon, city, places = [] }) {
       const images = await Promise.all(grid.tiles.map(([x, y]) => picture(`${frame.url}/512/7/${x}/${y}/2/1_1.png`)));
       return { images, time: frame.time };
     };
-    pending = Promise.allSettled([picture(url), tiles()]).then(([a, b]) => {
+    const land = layout && !background ? picture(detail.url) : background;
+    pending = Promise.allSettled([picture(url), tiles(), land]).then(([a, b, base]) => {
+      background = base.value;
       satellite = a.value;
       scanAt = Date.parse(scan);
       radar = b.value;
@@ -101,37 +119,54 @@ export function radarPage({ lat, lon, city, places = [] }) {
       const t = (k, vars) => esc(ctx.t(`ng.ambient.forecast.${k}`, vars));
       const clock = time => new Date(time).toLocaleTimeString(ctx.lang, {
         timeZone: ctx.hass.config?.time_zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-      let alive = true, show = true;
+      let alive = true, show = true, wide = false;
       const root = document.createElement("div");
       root.className = "wx-map";
       host.append(root);
       root.innerHTML = `<style>${CSS}</style><div class="wx-pane"><div class="wx-grid" style="--x:${cx}cqmax;--y:${cy}cqmax"></div><div class="wx-state">${t("waiting")}</div></div>
-        <div class="wx-meta"><button type="button" disabled>${t("radar")}</button>
+        <div class="wx-meta"><div class="wx-controls"><button type="button" disabled>${t("radar")}</button>
+          ${layout ? `<button type="button" disabled>${t("satellite")}</button>` : ""}</div>
         <span class="wx-credit">© EUMETSAT · RainViewer</span></div>`;
-      const button = root.querySelector("button");
+      const [button, switchMap] = root.querySelectorAll("button");
       function draw() {
         if (!alive) return;
         const surface = root.querySelector(".wx-grid");
-        surface.innerHTML = `<div class="wx-tiles"></div>${labels}`;
-        if (satellite) surface.prepend(satellite);
+        const near = !!background && (!wide || !satellite);
+        const image = near ? background : satellite;
+        surface.classList.toggle("wx-close", near);
+        surface.innerHTML = `<div class="wx-haze"><div class="wx-tiles"></div></div>${labels(near)}`;
+        if (image) surface.prepend(image);
+        if (switchMap) {
+          switchMap.disabled = !background || !satellite;
+          switchMap.setAttribute("aria-pressed", String(!near && !!satellite));
+        }
         const bounds = root.querySelector(".wx-pane").getBoundingClientRect();
+        const taken = [surface.querySelector(".wx-center").getBoundingClientRect()];
         for (const label of surface.querySelectorAll(".wx-site:not(.wx-center)")) {
           const box = label.getBoundingClientRect();
-          label.hidden = box.left < bounds.left || box.right > bounds.right || box.top < bounds.top || box.bottom > bounds.bottom;
+          label.hidden = box.left < bounds.left || box.right > bounds.right || box.top < bounds.top || box.bottom > bounds.bottom ||
+            taken.some(r => r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top);
+          if (!label.hidden) taken.push(box);
         }
         const layer = surface.querySelector(".wx-tiles");
+        if (near) Object.assign(layer.style, {
+          left: layout.left + "%", top: layout.top + "%", width: layout.size + "%", height: layout.size + "%",
+        });
         if (radar) layer.append(...radar.images);
         layer.hidden = !show || !radar;
-        button.disabled = !radar || !satellite;
+        button.disabled = !radar || !image;
         button.setAttribute("aria-pressed", String(!layer.hidden));
         const sat = t("satellite") + " · " + (satellite ? clock(scanAt) : t("missing"));
         const rain = t("radar") + " · " + (radar ? clock(radar.time) : t("missing"));
-        root.querySelector(".wx-state").textContent = show ? rain : sat;
-        root.querySelector(".wx-credit").textContent = (show ? sat + "   ·   " : "") + "© EUMETSAT · RainViewer";
+        root.querySelector(".wx-state").textContent = show ? rain : near ? city : sat;
+        const credit = near ? detail.credit : (show ? sat + " · " : "") + "© EUMETSAT";
+        root.querySelector(".wx-credit").textContent = credit + (show ? " · RainViewer" : "");
       }
-      button.addEventListener("click", e => {
+      root.querySelector(".wx-controls").addEventListener("click", e => {
         e.stopPropagation();
-        show = !show;
+        if (e.target === switchMap) wide = !wide;
+        else if (e.target === button) show = !show;
+        else return;
         draw();
         root.dispatchEvent(new CustomEvent("ramka-view", { bubbles: true }));
       });

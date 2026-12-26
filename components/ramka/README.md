@@ -1475,6 +1475,16 @@ These providers receive the client's IP and the map region. No HA credentials ar
 The two times are independent. Tap the radar button to compare with the satellite alone.
 A missing radar layer is labelled separately and does not imply dry weather.
 
+For a sharper local view, pass `detail: { url, zoom, credit, label, places }` to the radar
+factory. Use a licensed square map of the area, stored on HA. Include its attribution in
+`credit`. An optional short `label` names the centre, and `places` lists nearby towns in order
+of priority. The image must be centred on the same coordinates in Web Mercator (EPSG:3857).
+Its projected side in metres must equal `2 * Math.PI * 6378137 / (64 * zoom)`, with zoom
+between 2 and 5. For example, 2.5 shows about 250,469 projected metres across. Use at least
+2048 pixels per side. The satellite button switches back to the wider view. The close view
+softens radar edges for visibility without adding echoes where no precipitation was detected.
+The radar layer still has its original measurement resolution.
+
 ### Appliances (0.55.0, SPEC-101)
 
 With `appliances: true` and the component [`appliances`](../appliances/README.md) installed, Ramka NG shows washers, dryers,

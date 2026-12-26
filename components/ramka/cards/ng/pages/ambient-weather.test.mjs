@@ -68,3 +68,15 @@ test("radar and satellite share Mercator bounds, untrusted or expired frames are
   assert.equal(radarFrame(data, start + 7200000), null);
   assert.equal(radarFrame({ ...data, host: "https://example.com" }, start), null);
 });
+
+test("the detail map anchors the radar and nearby towns to the same point without stretching axes", async () => {
+  const { detailGrid } = await import("./ambient-radar.js");
+  const layout = detailGrid(39, 61, 2.5);
+  assert.deepEqual(layout.position(39, 61), [50, 50]);
+  assert.deepEqual(layout.position(49, 56), [75, 37.5]);
+  assert.equal(layout.size, 250);
+  assert.equal(layout.left + 0.39 * layout.size, 50);
+  assert.equal(layout.top + 0.61 * layout.size, 50);
+  assert.equal(detailGrid(25, 30, 1), null);
+  assert.equal(detailGrid(75, 50, Infinity), null);
+});
