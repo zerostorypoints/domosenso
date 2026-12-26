@@ -1,7 +1,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { hassOf, state } from "../testing/home.mjs";
-import { clearDevices, readDevices } from "./device-list.js";
+import { clearDevices, clearMachines, joined, machinesOf, readDevices } from "./device-list.js";
 
 const PREFS = {
   energy_sources: [
@@ -19,7 +19,7 @@ const hassWith = (answer, states = {}) => {
   return Object.assign(hass, { asked });
 };
 const failure = (code) => Object.assign(new Error(code), { code });
-beforeEach(() => clearDevices());
+beforeEach(() => { clearDevices(); clearMachines(); });
 
 test("devices and the home's counters, in both shapes of a grid", async () => {
   const got = await readDevices(hassWith(PREFS, { "sensor.lamp_energy": state(1, { friendly_name: "Lamp" }) }));
@@ -66,4 +66,35 @@ test("without the grid there is no total of the home", async () => {
   const got = await readDevices(hassWith({ ...PREFS, energy_sources: PREFS.energy_sources.slice(2) }));
   assert.deepEqual(got.home, { plus: [], minus: [], sleeps: [] });
   assert.equal(got.devices.length, 3);
+});
+
+const machine = (id, over = {}, value = "ready") => ({ [`sensor.appliances_${id}`]: state(value, { component: "appliances", id, kind: "washer", order: 0, label: null, readings: {}, ...over }) });
+const inHome = (...parts) => hassOf(Object.assign({}, ...parts));
+const D = (stat, over = {}) => ({ stat, rate: null, name: "Set", within: null, ...over });
+const named = (m) => m.name ?? m.kind;
+
+test("machines come from the sensors of appliances, in their order", () => {
+  const hass = inHome(machine("b", { order: 1, kind: "dryer", readings: { energy: "sensor.b_kwh", power: "sensor.b_w" }, phase: "dry", since: "2026-06-18T10:00:00Z" }, "running"), machine("a", { label: "Big one" }), { "sensor.appliances_x": state(1) });
+  const [a, b] = machinesOf(hass);
+  assert.deepEqual([a.id, a.name, a.stat, a.rate, a.state, a.entity], ["a", "Big one", null, null, "ready", "sensor.appliances_a"]);
+  assert.deepEqual([b.id, b.name, b.kind, b.stat, b.rate, b.phase, b.since], ["b", null, "dryer", "sensor.b_kwh", "sensor.b_w", "dry", "2026-06-18T10:00:00Z"]);
+});
+test("a machine whose sensor is away is still known, out of reach", () => {
+  machinesOf(inHome(machine("a", { readings: { energy: "sensor.a_kwh" } }, "running")));
+  const [a] = machinesOf(hassOf({ "sensor.appliances_a": state("unavailable") }));
+  assert.deepEqual([a.id, a.stat, a.state], ["a", "sensor.a_kwh", "offline"]);
+  assert.deepEqual(machinesOf(hassOf({})), []);
+});
+test("the settings and the machines are one list, each device once", () => {
+  const list = machinesOf(inHome(machine("alone", { readings: { energy: "sensor.a_kwh", power: "sensor.a_w" } }), machine("both", { order: 1, label: "Mine", readings: { energy: "sensor.b_kwh", power: "sensor.b_w" } }),
+    machine("byrate", { order: 2, readings: { energy: "sensor.other_kwh", power: "sensor.c_w" } }), machine("nometer", { order: 3 }), machine("second", { order: 4, readings: { energy: "sensor.a_kwh" } })));
+  assert.deepEqual(joined([D("sensor.b_kwh", { within: "sensor.main" }), D("sensor.c_kwh", { rate: "sensor.c_w" }), D("sensor.circuit")], list, named), [
+    { stat: "sensor.b_kwh", rate: "sensor.b_w", name: "Set", within: "sensor.main", machine: "both" },
+    { stat: "sensor.c_kwh", rate: "sensor.c_w", name: "Set", within: null, machine: "byrate" },
+    { stat: "sensor.circuit", rate: null, name: "Set", within: null, machine: null },
+    { stat: "sensor.a_kwh", rate: "sensor.a_w", name: "washer", within: null, machine: "alone" }]);
+});
+test("two channels of one device stay two", () => {
+  const list = machinesOf(inHome(machine("a", { readings: { energy: "sensor.plug_1" } })));
+  assert.deepEqual(joined([D("sensor.plug_2")], list, named).map((d) => [d.stat, d.machine]), [["sensor.plug_2", null], ["sensor.plug_1", "a"]]);
 });

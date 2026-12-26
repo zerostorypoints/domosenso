@@ -251,7 +251,14 @@
       "includes": "razem z: {names}",
       "incomplete": "zużycie domu niepełne",
       "none": "Nie ma jeszcze urządzeń. Otwórz Energię w menu bocznym Home Assistanta, w menu ⋮ u góry wybierz edycję i dodaj urządzenie na dole strony.",
-      "unreadable": "Nie udało się odczytać danych z Home Assistant"
+      "unreadable": "Nie udało się odczytać danych z Home Assistant",
+      "machine": {
+        "washer": "Pralka",
+        "dryer": "Suszarka",
+        "washer_dryer": "Pralko-suszarka",
+        "dishwasher": "Zmywarka",
+        "speaker": "Głośnik"
+      }
     }
   }
 }

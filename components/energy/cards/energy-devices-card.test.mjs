@@ -1,7 +1,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { all, hassOf, power, state, words } from "./testing/home.mjs";
-import { clearDevices } from "./lib/device-list.js";
+import { clearDevices, clearMachines } from "./lib/device-list.js";
 import { clearSums } from "./lib/device-sums.js";
 import "./energy-devices-card.js";
 
@@ -41,7 +41,7 @@ const settle = () => new Promise((r) => setImmediate(() => setImmediate(r)));
 const rows = (card) => all(card, "[data-stat]"), of = (card, stat) => all(card, `[data-stat="${stat}"]`)[0];
 const rest = (card) => all(card, "[data-rest]")[0];
 const click = async (card, period) => { all(card, `[data-period=${period}]`)[0].click(); await settle(); };
-beforeEach(() => { clearDevices(); clearSums(); made.forEach((c) => c.remove()); made = []; });
+beforeEach(() => { clearDevices(); clearMachines(); clearSums(); made.forEach((c) => c.remove()); made = []; });
 
 test("now: the largest first with its power, its part and its bar; the remainder below the list", async (t) => {
   const { card } = mount(t, { language: "pl" });
@@ -234,4 +234,41 @@ test("a name is text, the timer ends with the card, an unknown period is refused
   await settle();
   assert.equal(asked.length, count);
   assert.throws(() => document.createElement("energy-devices-card").setConfig({ period: "year" }), /period/);
+});
+
+const OVEN = { "sensor.appliances_oven": state("running", { component: "appliances", id: "oven", kind: "dishwasher", label: null, order: 0, readings: { energy: "sensor.oven_energy", power: "sensor.oven_power" } }), "sensor.oven_power": W(100), "sensor.oven_energy": W(3, "kWh") };
+test("a machine with a meter is listed without being in the settings, and counts", async (t) => {
+  const { card } = mount(t, { states: { ...STATES, ...OVEN }, stats: (m) => ({ ...(m.period === "hour" ? HOURS : FIVE), "sensor.oven_energy": [row(MONDAY, 0), row(MIDNIGHT, 0.5), LAST] }) });
+  await settle();
+  assert.equal(words(of(card, "sensor.oven_energy")), "3 Dishwasher 100 W 4 %");
+  await click(card, "today");
+  assert.match(words(of(card, "sensor.oven_energy")), /Dishwasher.* 0\.5 kWh/);
+});
+test("a machine that comes while the card is open is listed; alone it is enough for a list", async (t) => {
+  const { card, push } = mount(t, { prefs: { ...PREFS, device_consumption: [] } });
+  await settle();
+  assert.match(words(card), /No devices yet/);
+  push(OVEN);
+  t.mock.timers.tick(10_000);
+  await settle();
+  assert.ok(of(card, "sensor.oven_energy"));
+  assert.doesNotMatch(words(card), /No devices yet/);
+});
+test("machines alone are no list while the settings cannot be read", async (t) => {
+  const { card } = mount(t, { states: { ...STATES, ...OVEN }, prefs: new Error("no") });
+  await settle();
+  assert.match(words(card), /data could not be read/);
+});
+test("a tap tells which device it was; who answers it keeps Home Assistant's details closed", async (t) => {
+  const { card } = mount(t, { states: { ...STATES, ...OVEN } }), told = [], opened = [];
+  await settle();
+  const device = (e) => { told.push([e.detail, e.composed]); if (e.detail.machine) e.preventDefault(); }, info = (e) => opened.push(e.detail.entityId);
+  document.body.addEventListener("domosenso-device", device);
+  document.body.addEventListener("hass-more-info", info);
+  of(card, "sensor.oven_energy").click();
+  of(card, "sensor.dryer_energy").click();
+  document.body.removeEventListener("domosenso-device", device);
+  document.body.removeEventListener("hass-more-info", info);
+  assert.deepEqual(told, [[{ machine: "oven", stat: "sensor.oven_energy", rate: "sensor.oven_power", name: "Dishwasher" }, true], [{ machine: null, stat: "sensor.dryer_energy", rate: "sensor.dryer_power", name: "Dryer" }, true]]);
+  assert.deepEqual(opened, ["sensor.dryer_power"]);
 });

@@ -251,7 +251,14 @@
       "includes": "together with: {names}",
       "incomplete": "the home's use is incomplete",
       "none": "No devices yet. Open Energy in Home Assistant's sidebar, choose Edit in the ⋮ menu at the top, and add a device at the bottom of the page.",
-      "unreadable": "Home Assistant's data could not be read"
+      "unreadable": "Home Assistant's data could not be read",
+      "machine": {
+        "washer": "Washing machine",
+        "dryer": "Dryer",
+        "washer_dryer": "Washer dryer",
+        "dishwasher": "Dishwasher",
+        "speaker": "Speaker"
+      }
     }
   }
 }

@@ -251,7 +251,14 @@
       "includes": "zusammen mit: {names}",
       "incomplete": "Verbrauch des Hauses unvollständig",
       "none": "Noch keine Geräte. Öffne Energie in der Seitenleiste von Home Assistant, wähle oben im Menü ⋮ das Bearbeiten und füge unten auf der Seite ein Gerät hinzu.",
-      "unreadable": "Die Daten von Home Assistant konnten nicht gelesen werden"
+      "unreadable": "Die Daten von Home Assistant konnten nicht gelesen werden",
+      "machine": {
+        "washer": "Waschmaschine",
+        "dryer": "Trockner",
+        "washer_dryer": "Waschtrockner",
+        "dishwasher": "Geschirrspüler",
+        "speaker": "Lautsprecher"
+      }
     }
   }
 }
