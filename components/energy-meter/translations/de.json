@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "description": "Gibt jedem Stromzähler, gleich welcher Marke, dieselben wenigen Sensoren: Leistung, Energie in beide Richtungen und ob der Zähler antwortet. Es liest Zähler, die Home Assistant schon kennt, oder Modbus-Zähler über einen ESP32. Es schätzt nie.",
+    "assistant": {
+      "explain": {
+        "title": "Über die Stromzähler",
+        "description": "Die Komponente zeigt Stromzähler jeder Marke mit denselben Sensoren, Einheiten und Vorzeichen. Sie liest nur und schätzt nie. Die installierten Metadaten zeigen keine aktuellen Messwerte.",
+        "examples": [
+          "Was macht die Komponente für Stromzähler?"
+        ]
+      }
+    }
+  }
+}

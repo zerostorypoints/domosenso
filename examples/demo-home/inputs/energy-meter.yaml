@@ -1,0 +1,12 @@
+# The demo home's electricity meters (SPEC-103): what the inverter reads at the grid, and the office desk's plug.
+meters:
+  - id: grid
+    label: Grid
+    role: grid
+    phases: 3
+    source: {entities: {power: sensor.inverter_grid_power}}
+  - id: office_desk
+    label: Office desk
+    role: device
+    phases: 1
+    source: {entities: {power: sensor.office_desk_power, energy: sensor.office_desk_energy}}
