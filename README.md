@@ -124,6 +124,7 @@ and a manifest that says what it needs and which versions it was tested on.
 - **energy-meter** — any electricity meter, whatever its make, behind the same few entities: one Home Assistant already has, or Modbus meters (first the Eastron SDM630) read by an ESP32. Development; no production home acceptance yet.
 - **installation-diagram** — the home's electrical installation as it is wired, drawn live from a description in a file: meters, inverters, panels, battery and circuits. For those who know theirs. Development; no production home acceptance yet.
 - **appliances** — whether the washing machine, the dryer and the dishwasher run, what they do and whether they wait to be emptied; a smart machine, or any other through the power of its plug; and whether a speaker plays. Development; no production home acceptance yet.
+- **energy-meter** — any electricity meter, whatever its make, behind the same few entities: one Home Assistant already has, or Modbus meters (first the Eastron SDM630) read by an ESP32. Development; no production home acceptance yet.
 - **watchdog** — every sensor of the home checked for readings that stopped, entities that stay unavailable and low batteries, plus the health signals a home names, reported as notices through the notices hub. Development; no production home acceptance yet.
 - **backup** — nightly full backup, catch-up after a restart, retention and a stale-backup alert. Tested in 1 home.
 - **remote-access** — Home Assistant from anywhere through a Cloudflare Tunnel, no open port. Tested in 0 homes.
