@@ -975,6 +975,7 @@
       "no_reading": "Kein Messwert",
       "all_good": "Alles gut",
       "water_under": "giessen unter {min} %",
+      "soil": "Bodenfeuchte",
       "moisture_days": "Bodenfeuchte der letzten {count} Tage",
       "dots": "{count} Pflanzen, Seite {page} von {pages}"
     },
@@ -1177,6 +1178,8 @@
         "stale": "Letzte Aktualisierung",
         "radar": "Niederschlagsradar",
         "satellite": "Satellit",
+        "whereRain": "Wo fällt Niederschlag?",
+        "clouds": "Bewölkung",
         "map": "Satellit und Radar",
         "waiting": "Karte wird geladen…",
         "missing": "Keine Daten",

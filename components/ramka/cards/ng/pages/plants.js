@@ -122,17 +122,18 @@ export function available(ctx) {
 const PAGE = new WeakMap();
 let LIVE = null;
 
-// The statistics of the moisture sensors: one read per set of plants, kept for half an hour.
+// The statistics of the moisture sensors: cache each resolution separately.
 const STATS = new Map();
 export const clearPlantStats = () => STATS.clear();
-export function plantStats(hass, ids, days, now = Date.now()) {
+export function plantStats(hass, ids, days, now = Date.now(), period = "hour") {
   if (!ids.length || typeof hass?.callWS !== "function") return Promise.resolve({});
-  const key = `${[...ids].sort().join(",")}|${days}`;
+  const key = `${[...ids].sort().join(",")}|${days}|${period}`;
   const hit = STATS.get(key);
-  if (hit && now - hit.at < (hit.failed ? FAIL_AGE : STATS_AGE)) return hit.promise;
+  const age = period === "5minute" ? 5 * 60 * 1000 : STATS_AGE;
+  if (hit && now - hit.at < (hit.failed ? FAIL_AGE : age)) return hit.promise;
   const entry = { at: now, failed: false, promise: null };
   entry.promise = Promise.resolve().then(() => hass.callWS({
-    type: "recorder/statistics_during_period", period: "hour", types: ["mean"], statistic_ids: ids,
+    type: "recorder/statistics_during_period", period, types: ["mean"], statistic_ids: ids,
     start_time: new Date(now - days * DAY).toISOString(),
   })).then((r) => r ?? {}, () => { entry.failed = true; return {}; });
   STATS.set(key, entry);
@@ -190,18 +191,21 @@ function smoothPath(pts) {
 // The moisture of the last days against the band under the watering threshold; the latest value
 // as a dot with its number. `small` (a list row) leaves out the texts; `quiet` (Ambient, across the
 // room) too, and draws a plant that is fine in the neutral curve colour, not green.
-export function drawMoisture(svg, ctx, { p, r }, stats, { days, now, small = false, quiet = false } = {}) {
+export function drawMoisture(svg, ctx, { p, r }, stats, { days, now, small = false, quiet = false, recent = false } = {}) {
   svg.replaceChildren();
   const [W, H] = size(svg);
   if (!W || r.hydro) return false;
   const rows = moistureRows(stats, ctx.hass, p).filter((x) => x.mean != null);
   if (rows.length < 2) return false;
-  const t1 = now, t0 = now - days * DAY;
-  const pts = rows.map((x) => [Number(x.start), Number(x.mean)]).filter(([t]) => t >= t0 - HOUR);
+  const pts = rows.map((x) => [Number(x.start), Number(x.mean)]).filter(([t, v]) =>
+    Number.isFinite(v) && t <= now && t >= now - days * DAY - (recent ? 0 : HOUR));
   if (pts.length < 2) return false;
+  const t1 = recent ? pts.at(-1)[0] : now, t0 = recent ? pts[0][0] : now - days * DAY;
+  if (t0 >= t1) return false;
   const min = r.b.moisture.lo;
   const vals = pts.map((q) => q[1]);
-  const lo = 0, hi = Math.max(...vals, min) + 8;
+  const lo = recent ? Math.max(0, Math.min(...vals, min) - 2) : 0;
+  const hi = Math.max(...vals, min) + (recent ? 3 : 8);
   const top = small ? 2 : 18, bottom = small ? 2 : 4;
   const Y = (v) => H - bottom - ((H - top - bottom) * (Math.min(Math.max(v, lo), hi) - lo)) / (hi - lo);
   const X = (t) => Math.max(0, Math.min(W, ((t - t0) / (t1 - t0)) * W));
@@ -214,7 +218,7 @@ export function drawMoisture(svg, ctx, { p, r }, stats, { days, now, small = fal
   const segments = [[]];
   const stitched = legacyHistory(ctx.hass, p);
   pts.forEach(([t, v], i) => {
-    if (stitched && i > 0 && t - pts[i - 1][0] > HOUR) segments.push([]);
+    if (i > 0 && (recent || stitched) && t - pts[i - 1][0] > (recent ? 10 * 60000 : HOUR)) segments.push([]);
     segments.at(-1).push([X(t), Y(v)]);
   });
   const d = segments.filter((s) => s.length).map((s) => (s.length > 1 ? smoothPath(s) : `M${s[0][0]} ${s[0][1]}`)).join(" ");

@@ -975,6 +975,7 @@
       "no_reading": "Brak odczytu",
       "all_good": "Wszystko dobrze",
       "water_under": "podlać poniżej {min} %",
+      "soil": "Wilgotność gleby",
       "moisture_days": "Wilgotność gleby, {count} dni",
       "dots": "Roślin: {count}, strona {page} z {pages}"
     },
@@ -1177,6 +1178,8 @@
         "stale": "Ostatnia aktualizacja",
         "radar": "Radar opadów",
         "satellite": "Satelita",
+        "whereRain": "Gdzie pada?",
+        "clouds": "Zachmurzenie",
         "map": "Satelita i radar",
         "waiting": "Pobieram mapę…",
         "missing": "Brak danych",

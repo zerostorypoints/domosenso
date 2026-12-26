@@ -975,6 +975,7 @@
       "no_reading": "No reading",
       "all_good": "All good",
       "water_under": "water under {min} %",
+      "soil": "Soil moisture",
       "moisture_days": "{count} days of soil moisture",
       "dots": "{count} plants, page {page} of {pages}"
     },
@@ -1177,6 +1178,8 @@
         "stale": "Last update",
         "radar": "Rain radar",
         "satellite": "Satellite",
+        "whereRain": "Where is it raining?",
+        "clouds": "Cloud cover",
         "map": "Satellite and radar",
         "waiting": "Loading map…",
         "missing": "Data unavailable",

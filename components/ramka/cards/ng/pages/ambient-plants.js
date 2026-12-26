@@ -3,7 +3,7 @@
 // those that need something first: its photo (else the plant drawing), its name and room, and a
 // large label that answers "what now": "Water now" or what it needs (amber), else when it wants water
 // next ("in 4 days", "Tomorrow"), else "All good". Along the foot the soil moisture of the last
-// days against the watering band (plants.js drawMoisture, quiet: neutral when fine, amber when
+// day for one or two plants, otherwise seven days, against the watering band (plants.js drawMoisture, quiet: neutral when fine, amber when
 // not), the moisture now in the corner. A plant that needs something gets a faint amber corner
 // glow; nothing else carries colour. Hydroculture plants have no moisture line.
 //
@@ -13,7 +13,7 @@
 import { registerPage } from "../shell/pages.js";
 import { esc, value } from "../widgets/base.js";
 import { tileCss } from "../widgets/tile-curve.js";
-import { plantName, plantRoom, statisticIds } from "../../lib/plants.js";
+import { plantName, plantRoom, statisticIds, moistureRows, DAY } from "../../lib/plants.js";
 import { available, rowsOf, plantStats, drawMoisture, tone } from "./plants.js";
 
 import { plantDwells } from "../core/ambient-pass.js";
@@ -52,6 +52,19 @@ ${tileCss("asp")}
   .asp-tile .nm .n { font-size: clamp(18px, 7cqw, 24px); }
 }
 .asp-tile.need .pct { color: var(--tungsten); }
+.asp-tile .soil, .asp-tile .times { display: none; }
+@container tile (min-height: 360px) and (min-width: 290px) {
+  .asp-grid.focus .pic { width: min(36cqw, 31cqh); border-radius: var(--r-grid); }
+  .asp-grid.focus .nm .n { font-size: var(--t-scr-room); }
+  .asp-grid.focus .nm .r { color: var(--muted); }
+  .asp-grid.focus .big { font-size: var(--v-scr-min); font-weight: 300; margin: 3cqh 0 0; }
+  .asp-grid.focus .pct { display: flex; width: 100%; justify-content: space-between; align-items: baseline;
+    font-size: var(--t-scr-room); color: var(--text); margin-top: auto; }
+  .asp-grid.focus .ln { stroke-width: 2.8px; }
+  .asp-grid.focus .soil { display: inline; font-size: var(--t-scr-min); color: var(--muted); }
+  .asp-grid.focus .band { margin: 0 4px; flex: 0 1 25cqh; max-height: 25cqh; }
+  .asp-grid.focus .times:not(:empty) { display: flex; justify-content: space-between; font-size: var(--t-scr-min); color: var(--muted); }
+}
 `;
 
 // The plant drawing of the Plants page (a pot and two leaves) for a plant without a photo.
@@ -99,11 +112,27 @@ export const AMBIENT_PLANTS = {
     const config = ctx.config ?? {};
     let stats = null, statsKey = null, shown = [], timer = null, every = null, drawn = null;
 
+    let recent = false;
     function charts() {
       const now = nowOf(ctx).getTime();
       grid.querySelectorAll("svg.ml").forEach((svg) => {
         const row = shown.find((x) => x.p.entity === svg.dataset.plant);
-        if (row) drawMoisture(svg, ctx, row, stats, { days: DAYS, now, quiet: true });
+        if (!row) return;
+        const drawnLine = drawMoisture(svg, ctx, row, stats, { days: recent ? 1 : DAYS, now, quiet: true, recent });
+        const times = svg.parentElement.nextElementSibling;
+        if (!recent || !times) return;
+        times.replaceChildren();
+        if (!drawnLine) return;
+        const samples = moistureRows(stats, ctx.hass, row.p).filter(x =>
+          Number.isFinite(x.mean) && x.start >= now - DAY && x.start <= now);
+        const clock = new Intl.DateTimeFormat(ctx.lang, { timeZone: ctx.hass.config?.time_zone,
+          hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+        for (const point of [samples[0], samples.at(-1)]) {
+          if (!point) continue;
+          const label = document.createElement("span");
+          label.textContent = clock.format(point.start) + " · " + value(point.mean, 0) + "%";
+          times.append(label);
+        }
       });
     }
 
@@ -115,13 +144,15 @@ export const AMBIENT_PLANTS = {
       if (page >= pages) { page = 0; PAGE.set(config, 0); }
       shown = rows.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE);
       const n = shown.length;
+      recent = rows.length <= 2;
+      grid.classList.toggle("focus", recent);
       const cols = n <= 1 ? 1 : n <= 4 || ctx.size?.orientation === "portrait" ? 2 : 3;
       const html = shown.map(({ p, r }) => {
         const [big, unit] = answerOf(ctx, r);
         const pic = r.a?.entity_picture
           ? `<img alt="" src="${esc(typeof ctx.hass?.hassUrl === "function" ? ctx.hass.hassUrl(r.a.entity_picture) : r.a.entity_picture)}">` : PLANT;
-        const pct = !r.hydro && Number.isFinite(r.v?.moisture) ? `<div class="pct">${esc(value(r.v.moisture, 0))} %</div>` : "";
-        const band = r.hydro ? "" : `<div class="band" aria-hidden="true"><svg class="ml" data-plant="${esc(p.entity)}"></svg></div>`;
+        const pct = !r.hydro && Number.isFinite(r.v?.moisture) ? `<div class="pct"><span class="soil">${esc(ctx.t("ng.plants.soil"))}</span>${esc(value(r.v.moisture, 0))} %</div>` : "";
+        const band = r.hydro ? "" : `<div class="band" data-show="curve" aria-hidden="true"><svg class="ml" data-plant="${esc(p.entity)}"></svg></div><div class="times"></div>`;
         return `<div class="asp-tile ${tone(r)}" data-plant="${esc(p.entity)}"><div class="glow"></div><div class="asp-in">
           <div class="hd"><div class="pic">${pic}</div><div class="nm"><span class="n">${esc(plantName(ctx.hass, p, r.a))}</span><span class="r">${esc(plantRoom(ctx.hass, p))}</span></div></div>
           <div class="big">${esc(big)}${unit ? `<small>${esc(unit)}</small>` : ""}</div>${pct}${band}</div></div>`;
@@ -135,10 +166,11 @@ export const AMBIENT_PLANTS = {
         grid.innerHTML = html;
       }
       const ids = statisticIds(ctx.hass, rows.map((x) => x.p));
-      const key = ids.join(",");
+      const at = nowOf(ctx).getTime();
+      const key = ids.join(",") + "|" + (recent ? Math.floor(at / 300000) : "week");
       if (key !== statsKey) {
         statsKey = key;
-        plantStats(ctx.hass, ids, DAYS, nowOf(ctx).getTime()).then((s) => { if (statsKey === key) { stats = s; charts(); } });
+        plantStats(ctx.hass, ids, recent ? 1 : DAYS, at, recent ? "5minute" : "hour").then((s) => { if (statsKey === key) { stats = s; charts(); } });
       }
       charts();
     }

@@ -1124,6 +1124,13 @@ The rail lists the pages this home's inputs give (a page with nothing to show is
 | Calendar | today with its events and the to-do list, the next six days | |
 | Settings | this screen's settings, below | |
 
+In Ambient, one or two plants get larger photos when space allows. Their soil moisture
+charts use up to 24 hours of five-minute Recorder means, spanning the available samples
+from the second point onward. Gaps over ten minutes break the curve. The first and last
+labels are local sample times and means. The headline percentage is the current reading.
+Larger collections keep the seven-day hourly chart. Dashboard cards retain their own range.
+Hydroculture plants have no soil chart.
+
 **Gestures in the Dashboard**: the rail changes the page; swipe left or right steps the page's views
 (Controls, Music, Photos, Plants); Climate and Air change their range with the header's switch.
 Opening a page or a view never switches anything; a tap on one control calls one service.
@@ -1412,6 +1419,20 @@ Neither page is registered by default. Each point in `nearby` is a triple of lat
 and label. Use central European locations within the Meteosat footprint and local radar coverage.
 Remove the two entries and module to revert. When updating, change the module imports to the new
 card version and reload the client. Never overwrite managed files.
+
+For two automatic stops, replace the combined radar registration with these two pages
+and include `radar,clouds` in the HA rotation. They share the same requests and cache.
+The first shows precipitation over the local map when configured, the second shows
+only the satellite scan. Each shows its own timestamp, without layer controls.
+
+```js
+const maps = radarPage({ city, lat, lon, places: nearby, detail });
+registerPage("ambient-radar", maps.rain);
+registerPage("ambient-clouds", maps.clouds);
+```
+
+Omit `detail` for radar tiles with town labels alone. If the satellite image is unavailable,
+the cloud page reports missing data. It never substitutes a terrain map.
 
 Use a timestamp sensor in HA with an `hourly` attribute in the shape returned by
 [Open-Meteo](https://open-meteo.com/en/docs). For a personal installation, the following is a

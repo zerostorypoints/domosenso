@@ -111,3 +111,14 @@ test("the detail map anchors the radar and nearby towns to the same point withou
   assert.equal(detailGrid(25, 30, 1), null);
   assert.equal(detailGrid(75, 50, Infinity), null);
 });
+
+test("radar and cloud stops share a loader and have independent titles", async () => {
+  const { radarPage } = await import("./ambient-radar.js");
+  const map = radarPage({ city: "Demo", lat: 48, lon: 10 });
+  const ctx = { t: key => key.split(".").at(-1) };
+  assert.equal(map.title(ctx), "map");
+  assert.equal(map.rain.title(ctx), "whereRain");
+  assert.equal(map.clouds.title(ctx), "clouds");
+  assert.equal(map.rain.preload, map.clouds.preload);
+  assert.equal(map.preload, map.rain.preload);
+});

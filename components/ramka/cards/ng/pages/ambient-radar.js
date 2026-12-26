@@ -112,68 +112,82 @@ export function radarPage({ lat, lon, city, places = [], detail = null }) {
     });
     return pending;
   }
-  return {
-    title: c => c.t("ng.ambient.forecast.map"),
-    preload: load,
-    mount(host, ctx) {
-      const t = (k, vars) => esc(ctx.t(`ng.ambient.forecast.${k}`, vars));
-      const clock = time => new Date(time).toLocaleTimeString(ctx.lang, {
-        timeZone: ctx.hass.config?.time_zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-      let alive = true, show = true, wide = false;
-      const root = document.createElement("div");
-      root.className = "wx-map";
-      host.append(root);
-      root.innerHTML = `<style>${CSS}</style><div class="wx-pane"><div class="wx-grid" style="--x:${cx}cqmax;--y:${cy}cqmax"></div><div class="wx-state">${t("waiting")}</div></div>
-        <div class="wx-meta"><div class="wx-controls"><button type="button" disabled>${t("radar")}</button>
-          ${layout ? `<button type="button" disabled>${t("satellite")}</button>` : ""}</div>
-        <span class="wx-credit">© EUMETSAT · RainViewer</span></div>`;
-      const [button, switchMap] = root.querySelectorAll("button");
-      function draw() {
-        if (!alive) return;
-        const surface = root.querySelector(".wx-grid");
-        const near = !!background && (!wide || !satellite);
-        const image = near ? background : satellite;
-        surface.classList.toggle("wx-close", near);
-        surface.innerHTML = `<div class="wx-haze"><div class="wx-tiles"></div></div>${labels(near)}`;
-        if (image) surface.prepend(image);
-        if (switchMap) {
-          switchMap.disabled = !background || !satellite;
-          switchMap.setAttribute("aria-pressed", String(!near && !!satellite));
-        }
-        const bounds = root.querySelector(".wx-pane").getBoundingClientRect();
-        const taken = [surface.querySelector(".wx-center").getBoundingClientRect()];
-        for (const label of surface.querySelectorAll(".wx-site:not(.wx-center)")) {
-          const box = label.getBoundingClientRect();
-          label.hidden = box.left < bounds.left || box.right > bounds.right || box.top < bounds.top || box.bottom > bounds.bottom ||
-            taken.some(r => r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top);
-          if (!label.hidden) taken.push(box);
-        }
-        const layer = surface.querySelector(".wx-tiles");
-        if (near) Object.assign(layer.style, {
-          left: layout.left + "%", top: layout.top + "%", width: layout.size + "%", height: layout.size + "%",
-        });
-        if (radar) layer.append(...radar.images);
-        layer.hidden = !show || !radar;
+  function page(mode) {
+    return {
+      title: c => c.t(`ng.ambient.forecast.${mode}`),
+      preload: load,
+      mount: (host, ctx) => mount(host, ctx, mode),
+    };
+  }
+  return { ...page("map"), rain: page("whereRain"), clouds: page("clouds") };
+
+  function mount(host, ctx, mode) {
+    const interactive = mode === "map", clouds = mode === "clouds";
+    const t = (k, vars) => esc(ctx.t(`ng.ambient.forecast.${k}`, vars));
+    const clock = time => new Date(time).toLocaleTimeString(ctx.lang, {
+      timeZone: ctx.hass.config?.time_zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    let alive = true, show = !clouds, wide = clouds;
+    const root = document.createElement("div");
+    root.className = "wx-map";
+    host.append(root);
+    const controls = interactive ? `<div class="wx-controls"><button type="button" disabled>${t("radar")}</button>
+        ${layout ? `<button type="button" disabled>${t("satellite")}</button>` : ""}</div>` : `<span>${esc(city)}</span>`;
+    root.innerHTML = `<style>${CSS}</style><div class="wx-pane"><div class="wx-grid" style="--x:${cx}cqmax;--y:${cy}cqmax"></div><div class="wx-state">${t("waiting")}</div></div>
+      <div class="wx-meta">${controls}<span class="wx-credit"></span></div>`;
+    const [button, switchMap] = root.querySelectorAll("button");
+    function draw() {
+      if (!alive) return;
+      const surface = root.querySelector(".wx-grid");
+      const near = !!background && (!wide || (interactive && !satellite));
+      const image = near ? background : (clouds || interactive) ? satellite : null;
+      if (clouds && !satellite) {
+        surface.replaceChildren();
+        root.querySelector(".wx-state").textContent = t("missing");
+        root.querySelector(".wx-credit").textContent = "© EUMETSAT";
+        return;
+      }
+      surface.classList.toggle("wx-close", near);
+      surface.innerHTML = `<div class="wx-haze"><div class="wx-tiles"></div></div>${labels(near)}`;
+      if (image) surface.prepend(image.cloneNode());
+      if (switchMap) {
+        switchMap.disabled = !background || !satellite;
+        switchMap.setAttribute("aria-pressed", String(!near && !!satellite));
+      }
+      const bounds = root.querySelector(".wx-pane").getBoundingClientRect();
+      const taken = [surface.querySelector(".wx-center").getBoundingClientRect()];
+      for (const label of surface.querySelectorAll(".wx-site:not(.wx-center)")) {
+        const box = label.getBoundingClientRect();
+        label.hidden = box.left < bounds.left || box.right > bounds.right || box.top < bounds.top || box.bottom > bounds.bottom ||
+          taken.some(r => r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top);
+        if (!label.hidden) taken.push(box);
+      }
+      const layer = surface.querySelector(".wx-tiles");
+      if (near) Object.assign(layer.style, {
+        left: layout.left + "%", top: layout.top + "%", width: layout.size + "%", height: layout.size + "%",
+      });
+      if (show && radar) layer.append(...radar.images.map(img => img.cloneNode()));
+      layer.hidden = !show || !radar;
+      if (button) {
         button.disabled = !radar || !image;
         button.setAttribute("aria-pressed", String(!layer.hidden));
-        const sat = t("satellite") + " · " + (satellite ? clock(scanAt) : t("missing"));
-        const rain = t("radar") + " · " + (radar ? clock(radar.time) : t("missing"));
-        root.querySelector(".wx-state").textContent = show ? rain : near ? city : sat;
-        const credit = near ? detail.credit : (show ? sat + " · " : "") + "© EUMETSAT";
-        root.querySelector(".wx-credit").textContent = credit + (show ? " · RainViewer" : "");
       }
-      root.querySelector(".wx-controls").addEventListener("click", e => {
-        e.stopPropagation();
-        if (e.target === switchMap) wide = !wide;
-        else if (e.target === button) show = !show;
-        else return;
-        draw();
-        root.dispatchEvent(new CustomEvent("ramka-view", { bubbles: true }));
-      });
-      const refresh = () => load().then(draw);
-      refresh();
-      const timer = setInterval(refresh, 120000);
-      return { entities: [], destroy() { alive = false; clearInterval(timer); root.remove(); } };
-    },
-  };
+      const sat = t("satellite") + " · " + (satellite ? clock(scanAt) : t("missing"));
+      const rain = t("radar") + " · " + (radar ? clock(radar.time) : t("missing"));
+      root.querySelector(".wx-state").textContent = show ? rain : near ? city : sat;
+      const credit = near ? detail.credit : image ? (show ? sat + " · " : "") + "© EUMETSAT" : "";
+      root.querySelector(".wx-credit").textContent = [credit, show && "RainViewer"].filter(Boolean).join(" · ");
+    }
+    root.querySelector(".wx-controls")?.addEventListener("click", e => {
+      e.stopPropagation();
+      if (e.target === switchMap) wide = !wide;
+      else if (e.target === button) show = !show;
+      else return;
+      draw();
+      root.dispatchEvent(new CustomEvent("ramka-view", { bubbles: true }));
+    });
+    const refresh = () => load().then(draw);
+    refresh();
+    const timer = setInterval(refresh, 120000);
+    return { entities: [], destroy() { alive = false; clearInterval(timer); root.remove(); } };
+  }
 }
