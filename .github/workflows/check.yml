@@ -60,10 +60,10 @@ jobs:
           GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
         run: python3 tools/ci_scope.py --ci-part catalog
 
-  # Chrome needs a separate runner from the concurrent HA containers.
+  # Chrome needs a separate runner from the concurrent HA containers. All cases take about 20 minutes.
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       scope: ${{ steps.verify.outputs.scope }}
       tree: ${{ steps.verify.outputs.tree }}

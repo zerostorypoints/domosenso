@@ -219,6 +219,44 @@ export function painter(canvas, kind, arms = []) {
     },
   };
 }
+// The air that comes out of a unit on the wall: soft streaks that sink, spread a little and are gone before the lower edge. tone():
+// their colour. As painter() above; the same moment gives the same picture, so it is there too where nothing moves.
+const STREAKS = 26;
+export function airPainter(canvas, tone) {
+  const g = canvas.getContext?.("2d") ?? null, sprites = new Map();
+  let W = 0, H = 0, blank = true;
+  const part = (n, i) => { const v = Math.sin(n * 12.9898 + i * 78.233) * 43758.5453; return v - Math.floor(v); };
+  return {
+    size(w, h) {
+      w = Math.round(w); h = Math.round(h);
+      if (!g || (w === W && h === H) || w < 2 || h < 2) return;
+      W = canvas.width = w; H = canvas.height = h; blank = true;
+    },
+    draw(frame, ms) {
+      if (!g || !W) return false;
+      const empty = frame.air <= .01;
+      if (empty && blank) return false;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, W, H);
+      blank = empty;
+      if (empty) return false;
+      const name = tone();
+      if (!sprites.has(name)) sprites.set(name, blobSprite(64, name));
+      const s = sprites.get(name);
+      for (let i = 0; i < STREAKS; i++) {
+        const at = ms / 1000 * (.2 + .1 * part(i, 1)) + part(i, 2), n = Math.floor(at), p = at - n;
+        const u = (i + .2 + .6 * part(n, i)) / STREAKS, out = (u - .5) * .22, long = H * (.5 + .3 * part(n, i + 40)), wide = W * (.09 + .1 * part(n, i + 80));
+        const y = p * (H - long * .45), x = W * (.1 + .8 * u + out * p * .5) + W * .008 * Math.sin(ms / 900 + i);
+        g.setTransform(1, 0, out * .5, 1, x, y);
+        g.globalAlpha = frame.air * .5 * Math.sin(Math.PI * Math.min(1, p * 1.02)) * (1 - p * .45);
+        g.drawImage(s, -wide / 2, -long * .3, wide, long);
+      }
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalAlpha = 1;
+      return true;
+    },
+  };
+}
 const LINE = [[.05, "water", .22], [.016, "shine", .7]];
 const TAIL = ink("shine", .32);
 

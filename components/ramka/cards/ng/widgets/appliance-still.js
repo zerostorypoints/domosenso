@@ -2,10 +2,10 @@
 // (widgets/appliance.js) as they are when nothing turns, without its loop, its canvases and its digits. The picture
 // stays as it is while the state's look does, and a new one takes over only when it can be drawn. The caller writes name and state, which are there without it too.
 import { GEOMETRY } from "../art/appliances/geometry.js";
-import { HEAP, frameAt, isOpen, loaded, newFrame, isLit, sceneOf, toneOf } from "../design/appliance-motion.js";
+import { HEAP, blows, frameAt, isOpen, loaded, newFrame, isLit, sceneOf, toneOf } from "../design/appliance-motion.js";
 import { applianceCss } from "../design/tokens.js";
 import { KINDS } from "./appliance-kinds.js";
-import { pictureUrl } from "./appliance.js";
+import { AIR_CSS, pictureUrl } from "./appliance.js";
 
 const CSS = `
 :host { ${applianceCss()} display: block; position: relative; width: 100%; height: 100%; container-type: size; pointer-events: none; }
@@ -14,6 +14,8 @@ img, i { position: absolute; display: block; margin: 0; }
 .frame { position: absolute; left: 50%; bottom: 0; height: min(100cqh, 150cqw); aspect-ratio: 880 / 1100; transform: translateX(-50%); }
 .frame::before { content: ""; position: absolute; left: 7%; width: 86%; bottom: 1.6%; height: 6%; background: var(--app-floor); }
 .frame[data-slim]::before { left: 19%; width: 62%; }
+.frame[data-wall]::before { display: none; }
+.plume { left: 4%; width: 92%; top: 38.4%; height: 60%; background: var(--app-air); }
 /* Nothing is seen before the machine's own picture: else its drum would hang in the air. */
 .frame:not([data-there]) { visibility: hidden; }
 /* The door needs room to its left: the machine steps back for it, unless the place is wide enough for both (slotOf). */
@@ -36,11 +38,12 @@ img, i { position: absolute; display: block; margin: 0; }
 .shade { left: 0; top: 0; width: 100%; height: 100%; background: var(--app-shade); }
 .frame[data-scene="offline"] { filter: grayscale(1) contrast(.75); opacity: .82; }
 `;
-const TONES = ["water", "heat", "alert", "light", "on", "lamp", "lamp-warm"].map((t) => `.light[data-tone="${t}"] { background: var(--app-glow-${t}); box-shadow: var(--app-halo-${t}); }`).join("\n");
+const TONES = ["water", "heat", "alert", "light", "on", "lamp", "lamp-warm"].map((t) => `.light[data-tone="${t}"] { background: var(--app-glow-${t}); box-shadow: var(--app-halo-${t}); }`).join("\n") + AIR_CSS;
 
 // What tells the kind from afar, as fractions of its closed picture: x, y, width, height.
 export function partOf(kind) {
   const { picture, rim } = KINDS[kind], geo = GEOMETRY[`${picture}-closed`], aspect = geo.w / geo.h;
+  if (geo.part) return geo.part;
   if (geo.glass) { const r = geo.glass.r * rim; return [geo.glass.cx - r, geo.glass.cy - r * aspect, r * 2, r * 2 * aspect]; }
   const [x, y, w, h] = geo.window, more = w * (rim - 1) / 2;
   return [x - more, y - more * aspect, w + more * 2, h + more * 2 * aspect];
@@ -58,6 +61,11 @@ function html(machine, scene) {
   const { picture, inside, load } = KINDS[machine.kind], geo = GEOMETRY[`${picture}-closed`], round = !!geo.glass, aspect = geo.w / geo.h;
   const at = round ? [geo.glass.cx - geo.glass.r, geo.glass.cy - geo.glass.r * aspect, geo.glass.r * 2, geo.glass.r * 2 * aspect] : geo.window;
   const f = frameAt(scene, 0, "still", newFrame()), size = HEAP.size / 2, l = f.laundry;
+  if (geo.wall) {
+    const on = blows(scene), tone = toneOf(scene);
+    return `<div class="frame" data-wall>${on ? `<i class="plume" data-tone="${tone}"></i>` : ""}${img(`${picture}-${on ? "open" : "closed"}`, "body")}`
+      + `<i class="light" data-tone="${tone}" style="${box(...at)};opacity:${+f.glow.toFixed(2)}"></i>${isLit(machine) ? `<i class="standby" style="${box(...geo.display)}"></i>` : ""}</div>`;
+  }
   const heap = load && loaded(machine) ? img(load, "", `style="${box(.5 - size / 2 + l.x / 2, .5 - size / 2 + l.y / 2, size, size)}"`) : "";
   const open = isOpen(machine) && GEOMETRY[`${picture}-open`];
   return `<div class="frame"><div class="hole${round ? " round" : ""}" style="${box(...at)}">${inside.map((n) => img(n, "in", round ? "" : "data-square")).join("")}${heap}<i class="shade" style="opacity:${+f.dim.toFixed(2)}"></i>${["spray", "mist"].includes(scene) ? `<i class="lamp"${scene === "mist" ? " data-warm" : ""}></i>` : ""}</div>`

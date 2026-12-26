@@ -10,8 +10,9 @@
 [%- set appliances = inputs.appliances | default([]) -%]
 [%- set ID = 'abcdefghijklmnopqrstuvwxyz0123456789_' -%]
 [%- set RUNS = ['washer', 'dryer', 'washer_dryer', 'dishwasher'] -%]
-[#- Simply on or off: no run, no end. A speaker is known by its media player. -#]
-[%- set SIMPLE = ['speaker'] -%]
+[#- Simply on or off: no run, no end. Each is known by the one entity named here: key and domain. -#]
+[%- set SOURCE = {'speaker': ['player', 'media_player'], 'air_conditioner': ['climate', 'climate']} -%]
+[%- set SIMPLE = SOURCE | list -%]
 [%- set KINDS = RUNS + SIMPLE -%]
 [#- The words of Home Assistant's Electrolux integration. -#]
 [%- set STATES = {'running': ['running'], 'paused': ['paused'], 'delayed': ['delayed_start'], 'ended': ['end_of_cycle'],
@@ -26,6 +27,8 @@
 
 [#- What another device may add to any machine. -#]
 [%- set READINGS = ['power', 'voltage', 'current', 'energy', 'temperature', 'humidity', 'water'] -%]
+[#- What only an air conditioner reports. -#]
+[%- set OWN_READINGS = {'air_conditioner': ['compressor']} -%]
 
 [%- macro entity(name, value, domain=none) -%]
 [%- if value is not string or (value.split('.') | length) != 2 or not value.split('.')[0] or not value.split('.')[1] or (value | list | reject('in', ID ~ '.') | list) %][[ fail('appliances: ' ~ name ~ ' must be an entity id, not ' ~ value) ]][% endif -%]
@@ -58,24 +61,27 @@
 [%- endif -%]
 [%- if id in seen %][[ fail('appliances: id ' ~ id ~ ' is there twice') ]][% endif -%]
 [%- set _ = seen.append(id) -%]
-[[ known(id, a, ['id', 'kind', 'label', 'state', 'power', 'player', 'door', 'area', 'readings'] + SMART + SOUND | list) ]]
+[[ known(id, a, ['id', 'kind', 'label', 'state', 'power', 'player', 'climate', 'door', 'area', 'readings'] + SMART + SOUND | list) ]]
 [%- if a.kind | default('') not in KINDS %][[ fail('appliances: ' ~ id ~ '.kind must be ' ~ KINDS | join(', ')) ]][% endif -%]
 [%- if a.label is defined and (a.label is not string or not a.label | trim) %][[ fail('appliances: ' ~ id ~ '.label must be text') ]][% endif -%]
 [%- set order = loop.index0 -%]
 [%- if a.kind in SIMPLE -%]
-[%- if a.player is not defined %][[ fail('appliances: ' ~ id ~ ' needs player, its media_player') ]][% endif -%]
-[[ entity(id ~ '.player', a.player, 'media_player') ]]
+[%- set key, domain = SOURCE[a.kind] -%]
+[%- if a[key] is not defined %][[ fail('appliances: ' ~ id ~ ' needs ' ~ key ~ (', its media_player' if key == 'player' else ', its climate entity')) ]][% endif -%]
+[[ entity(id ~ '.' ~ key, a[key], domain) ]]
+[%- for other in SOURCE.values() if other[0] != key and a[other[0]] is defined %][[ fail('appliances: ' ~ id ~ ': a ' ~ a.kind ~ ' has no ' ~ other[0]) ]][% endfor -%]
 [%- for k in ['state', 'power', 'door'] + SMART if a[k] is defined %][[ fail('appliances: ' ~ id ~ ': a ' ~ a.kind ~ ' has no ' ~ k) ]][% endfor -%]
+[%- for k in SOUND if a.kind != 'speaker' and a[k] is defined %][[ fail('appliances: ' ~ id ~ ': a ' ~ a.kind ~ ' has no ' ~ k) ]][% endfor -%]
 [%- for k, domain in SOUND.items() if a[k] is defined %][[ entity(id ~ '.' ~ k, a[k], domain) ]][% endfor -%]
 [%- elif SOUND | select('in', a) | list %][[ fail('appliances: ' ~ id ~ ': a ' ~ a.kind ~ ' has no ' ~ (SOUND | select('in', a) | first)) ]]
-[%- elif a.player is defined %][[ fail('appliances: ' ~ id ~ ': a ' ~ a.kind ~ ' has no player') ]]
+[%- elif a.player is defined or a.climate is defined %][[ fail('appliances: ' ~ id ~ ': a ' ~ a.kind ~ ' has no ' ~ ('player' if a.player is defined else 'climate')) ]]
 [%- elif (a.state is defined) == (a.power is defined) %][[ fail('appliances: ' ~ id ~ ' needs state or power, one of the two') ]][% endif -%]
 [%- if a.door is defined %][[ entity(id ~ '.door', a.door) ]][% endif -%]
 [%- if a.area is defined and (a.area is not string or not a.area or (a.area | list | reject('in', ID) | list)) -%]
 [[ fail('appliances: ' ~ id ~ '.area must be an area id (small letters, digits and _), not ' ~ a.area) ]]
 [%- endif -%]
 [%- if a.readings is defined -%]
-[[ known(id ~ '.readings', a.readings, READINGS, true) ]]
+[[ known(id ~ '.readings', a.readings, READINGS + OWN_READINGS.get(a.kind, []), true) ]]
 [%- for k, v in a.readings.items() %][[ entity(id ~ '.readings.' ~ k, v, 'sensor') ]][% endfor -%]
 [%- endif -%]
 [%- if a.kind in SIMPLE -%]
@@ -132,7 +138,7 @@
 [%- set _ = machines.append(dict(a, order=order, **dict(maps, **extra))) -%]
 [%- endif -%]
 [%- endfor -%]
-# Washing machines, dryers, dishwashers and speakers (SPEC-101): one sensor per device of the input.
+# Washing machines, dryers, dishwashers, speakers and air conditioners (SPEC-101, SPEC-106): one sensor per device of the input.
 [%- if machines or players %]
 template:
 [%- for a in machines %]
@@ -191,27 +197,44 @@ template:
         state: "{{ machine.state }}"
 [%- endfor %]
 [%- for a in players %]
-  # A device that is simply on or off: what its player says, in our words. The minute is for a changed Area.
+[%- set source = a[SOURCE[a.kind][0]] %]
+[%- set cools = a.kind == 'air_conditioner' %]
+  # A device that is simply on or off: what its own entity says, in our words. The minute is for a changed Area.
+[%- if cools %]
+  # Temperatures are the entity's own to tell: here each would be a row in the history.
+[%- else %]
   # What plays is the player's own to tell: here it would be a row in the history with every song.
+[%- endif %]
   - triggers:
       - trigger: homeassistant
         event: start
       - trigger: time_pattern
         minutes: "/1"
       - trigger: state
-        entity_id: [[ a.player ]]
+        entity_id: [[ source ]]
         to: ~
     variables:
       device: >-
-        {%- set word = states('[[ a.player ]]') -%}
+        {%- set word = states('[[ source ]]') -%}
+[%- if cools %]
+        {%- set gone = word not in ['off', 'cool', 'heat', 'heat_cool', 'auto', 'dry', 'fan_only'] -%}
+[%- else %]
         {%- set gone = word in ['unknown', 'unavailable'] -%}
+[%- endif %]
 [%- if a.area is defined %]
         {%- set area = '[[ a.area ]]' if '[[ a.area ]]' in areas() else none -%}
 [%- else %]
-        {%- set area = area_id('[[ a.player ]]') -%}
+        {%- set area = area_id('[[ source ]]') -%}
 [%- endif %]
         {{ {'label': [% if a.label is defined %][[ ha_string(a.label) ]][% else %]none[% endif %],
+[%- if cools %]
+          'state': 'offline' if gone else word,
+          'last_mode': word if not gone and word != 'off' else
+            (state_attr('sensor.appliances_[[ a.id ]]', 'last_mode')
+             if state_attr('sensor.appliances_[[ a.id ]]', 'climate') == '[[ source ]]' else none),
+[%- else %]
           'state': 'offline' if gone else {'playing': 'playing', 'buffering': 'playing', 'paused': 'paused', 'off': 'off'}.get(word, 'ready'),
+[%- endif %]
           'area': area, 'area_name': area_name(area) if area else none, 'contact': not gone, 'powered': none if gone else word != 'off'} }}
     sensor:
       - name: Appliances [[ a.id | replace('_', ' ') ]]
@@ -223,8 +246,13 @@ template:
           kind: [[ a.kind ]]
           label: "{{ device.label }}"
           order: [[ a.order ]]
-          player: [[ a.player ]]
+[%- if cools %]
+          climate: [[ source ]]
+          last_mode: "{{ device.last_mode }}"
+[%- else %]
+          player: [[ source ]]
           controls: "{{ { [%- for role in SOUND if a[role] is defined %]'[[ role ]]': '[[ a[role] ]]', [% endfor -%] } }}"
+[%- endif %]
           readings: "{{ { [%- for role, entity in (a.readings | default({})).items() %]'[[ role ]]': '[[ entity ]]', [% endfor -%] } }}"
 [%- for k in ['area', 'area_name', 'contact', 'powered'] %]
           [[ k ]]: "{{ device.[[ k ]] }}"

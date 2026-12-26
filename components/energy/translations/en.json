@@ -261,7 +261,8 @@
         "dryer": "Dryer",
         "washer_dryer": "Washer dryer",
         "dishwasher": "Dishwasher",
-        "speaker": "Speaker"
+        "speaker": "Speaker",
+        "air_conditioner": "Air conditioner"
       }
     },
     "device": {

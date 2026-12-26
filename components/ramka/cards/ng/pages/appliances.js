@@ -1,4 +1,4 @@
-// Appliances (`appliances`, SPEC-101): the washers, dryers, dishwashers and speakers of the component appliances, one view
+// Appliances (`appliances`, SPEC-101): the washers, dryers, dishwashers, speakers and air conditioners of the component appliances, one view
 // per space of the home. A space is an Area of Home Assistant and the page's `sub`; the rail has an entry
 // for all (shell/rail.js); with more than one the page has a row of rooms on top (widgets/appliance-rooms.js).
 //
@@ -304,7 +304,7 @@ function mountRoom(host, ctx) {
 
   function write(card, m, now) {
     const { el, parts } = card, { roomy } = plan, s = lines(ctx, m, now), done = progress(m, now);
-    const small = roomy ? s.small : under(m, s), run = roomy ? card.run : null, told = roomy ? facts(ctx, m, run?.used ?? null) : [];
+    const small = roomy ? (m.climate ? [] : s.small) : under(m, s), run = roomy ? card.run : null, told = roomy ? facts(ctx, m, run?.used ?? null) : [];
     const titled = roomy && !!s.title;
     if (titled) { s.big = s.title; small.splice(0, small.length, ...(s.artist ? [s.artist] : [])); }
     if (titled) el.dataset.titled = widthOf(s.title) > 12 ? "long" : ""; else delete el.dataset.titled;

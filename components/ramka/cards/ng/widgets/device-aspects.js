@@ -5,14 +5,17 @@
 //   mount(host, ctx, getDevice, {onOpen}) -> {update(ctx), destroy(), hide?(), open?, floor?, entities}}
 // A new one is added to ASPECTS; the others and the window (device-sheet.js) do not change.
 import { machines } from "./appliance-data.js";
+import { climate } from "./device-climate.js";
 import { control } from "./device-control.js";
 import { energy } from "./device-energy.js";
 import { media } from "./device-media.js";
 import { measures } from "./device-measures.js";
 
-export const ASPECTS = [control, media, energy, measures];
+export const ASPECTS = [control, climate, media, energy, measures];
 
 const BESIDE = ["temperature", "humidity", "water"];
+// What only the inputs can name: Home Assistant has no class for it that says so.
+const NAMED = [...BESIDE, "compressor"];
 const classOf = (ctx, id) => ctx.hass.states[id]?.attributes?.device_class;
 
 // The visible sensors of the Home Assistant device an entity belongs to, without diagnostics; none where that is not known.
@@ -32,7 +35,7 @@ export function deviceOf(ctx, ref) {
   // A device with several counters has several circuits, and nothing says which one a voltage or a current belongs to.
   const single = !m && beside.filter((id) => classOf(ctx, id) === "energy").length === 1;
   const one = (kind) => { const found = single ? beside.filter((id) => classOf(ctx, id) === kind) : []; return found.length === 1 ? found[0] : null; };
-  const others = BESIDE.filter((role) => r[role]).map((role) => ({ role, entity: r[role], name: null }));
+  const others = NAMED.filter((role) => r[role]).map((role) => ({ role, entity: r[role], name: null }));
   for (const id of beside) if (BESIDE.includes(classOf(ctx, id)) && !others.some((o) => o.entity === id)) others.push({ role: classOf(ctx, id), entity: id, name: ctx.hass.states[id].attributes.friendly_name ?? null });
   return { key: m ? `appliance.${m.id}` : `meter.${stat ?? rate}`, name: m?.name ?? ref.name ?? stat ?? rate, machine: m, stat, rate,
     voltage: r.voltage ?? one("voltage"), current: r.current ?? one("current"), others: others.filter((o) => ctx.state(o.entity).available) };

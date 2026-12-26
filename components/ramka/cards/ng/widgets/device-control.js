@@ -23,7 +23,7 @@ const SECONDS = { s: 1, min: 60, h: 3600 };
 // An entity that counts in seconds or minutes is stepped by a quarter of an hour, in whole steps of its own.
 const FINE_S = 300, COARSE_S = 900;
 
-const CSS = `
+export const CONTROL_CSS = `
 .aps { align-content: start; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 32px; }
 .aps[data-single], .aps[data-narrow] { grid-template-columns: minmax(0, 1fr); }
 .aps-now { align-self: start; min-width: 0; }
@@ -96,7 +96,7 @@ export const control = {
 
 function mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
   const t = (key, vars) => ctx.t(`ng.appliances.${key}`, vars);
-  host.innerHTML = `<style>${CSS}</style><div class="aps"><div class="aps-now"><div class="aps-help"></div><div class="aps-acts"></div>`
+  host.innerHTML = `<style>${CONTROL_CSS}</style><div class="aps"><div class="aps-now"><div class="aps-help"></div><div class="aps-acts"></div>`
     + '<p class="aps-note" role="status"></p></div><div class="aps-side"><div class="aps-rows"></div><p class="aps-why"></p></div></div>';
   const $ = (s) => host.querySelector(s), box = $(".aps"), acts = $(".aps-acts"), rows = $(".aps-rows"), note = $(".aps-note");
   const root = host.getRootNode(), card = host.closest(".card");

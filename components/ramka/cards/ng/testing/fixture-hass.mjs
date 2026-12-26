@@ -189,7 +189,7 @@ export function statesFor(config, o) {
 const ROOM_NAMES = { bathroom: ["Bathroom", "Bad", "Łazienka"], kitchen: ["Kitchen", "Küche", "Kuchnia"], cellar: ["Cellar", "Keller", "Piwnica"], garage: ["Garage", "Garage", "Garaż"], attic: ["Attic", "Estrich", "Poddasze"], living: ["Living room", "Wohnzimmer", "Pokój dzienny"] };
 const PLUG = { power: "sensor.dishwasher_plug_power", voltage: "sensor.dishwasher_plug_voltage", energy: "sensor.dishwasher_plug_energy" };
 const COTTON = ["Cotton", "Baumwolle", "Bawełna"], SPIN = ["1200 rpm", "1200 U/min", "1200 obr./min"];
-export const MACHINE_SCENES = ["pair", "done", "open", "kitchen", "one", "three", "four", "unassigned", "rest", "fault", "long", "spaces", "elevens", "elevens3", "lost3", "resting", "power", "speaker", "speakerlong", "speakerquiet", "living", "home", "homeopen", "homebig", "homefull",
+export const MACHINE_SCENES = ["pair", "done", "open", "kitchen", "one", "three", "four", "unassigned", "rest", "fault", "long", "spaces", "elevens", "elevens3", "lost3", "resting", "power", "speaker", "speakerlong", "speakerquiet", "air", "airheat", "airoff", "airnew", "airbeside", "living", "home", "homeopen", "homebig", "homefull",
   "room-4-1", "room-6-3", "room-6-5", "room-8-2", "room-8-3", "room-9-0", "room-12-4", "room-16-5", "room-20-14", "roomlong-6-2", "roomlong-6-3", "room-12-0", "room-14-14", "room-14-14-open", "roomlong-12-4", "roomlong-12-12-late", "roomlong-13-12-late", "roomlong-6-5-late", "roomlong-20-14-late",
   "smart-ready", "smart-delayed", "smart-running", "smart-paused", "smart-error", "smart-remote", "device"];
 export function sceneMachines(scene, lang = "en") {
@@ -211,6 +211,15 @@ export function sceneMachines(scene, lang = "en") {
   const speaker = (state, title, artist = "The Quiet Meridian") => {
     add("speaker", "speaker", state, "living", { player: "media_player.sofa" });
     out["media_player.sofa"] = st({ ready: "idle" }[state] ?? state, { friendly_name: "Sofa", volume_level: .18, is_volume_muted: false, ...(title && { media_title: title, media_artist: artist, source: "Spotify Connect" }) });
+  };
+  // An air conditioner with a counter of its energy and no meter of its power.
+  const air = (state, more = {}) => {
+    add("air_conditioner", "air_conditioner", state, "living", { climate: "climate.living_room", last_mode: state === "off" ? "cool" : state, readings: { energy: "sensor.ac_energy", humidity: "sensor.ac_humidity", compressor: "sensor.ac_compressor" }, ...more });
+    out["climate.living_room"] = st(state, { friendly_name: "Air conditioner", hvac_modes: ["auto", "cool", "dry", "fan_only", "heat", "off"], supported_features: 425, current_temperature: 25.5, temperature: state === "heat" ? 23 : 22, min_temp: 16, max_temp: 30, target_temp_step: .5,
+      fan_mode: "auto", fan_modes: ["auto", "low", "medium", "high"], swing_modes: ["off", "vertical"], swing_mode: "off" });
+    out["sensor.ac_energy"] = st("184.2", { unit_of_measurement: "kWh", device_class: "energy", state_class: "total_increasing" });
+    out["sensor.ac_humidity"] = st("52", { unit_of_measurement: "%", device_class: "humidity" });
+    out["sensor.ac_compressor"] = st(state === "off" ? "0" : "38", { unit_of_measurement: "Hz", device_class: "frequency", friendly_name: "Compressor" });
   };
   if (crowd) {
     const on = Number(crowd[3]), kinds = ["washer", "dryer", "dishwasher"], seen = {};
@@ -235,6 +244,11 @@ export function sceneMachines(scene, lang = "en") {
   else if (scene === "speaker") speaker("playing", "Glass Hours");
   else if (scene === "speakerlong") speaker("paused", "Symphony No. 9 in D minor, Op. 125: IV. Finale, Ode to Joy (Live from the Old Town Hall)", "The Radio Symphony Orchestra and the City Choir");
   else if (scene === "speakerquiet") speaker("ready");
+  else if (scene === "air") air("cool");
+  else if (scene === "airheat") air("heat");
+  else if (scene === "airoff") air("off");
+  else if (scene === "airnew") air("off", { last_mode: null });
+  else if (scene === "airbeside") { air("cool"); washer("running", "living", washing); dryer("ready", "living", { door: "closed" }); }
   // A speaker beside a machine, and a whole home: the bathroom, the kitchen and the living room.
   else if (scene === "living") { speaker("playing", "Glass Hours"); washer("running", "living", washing); }
   else if (scene === "home") { washer("running", "bathroom", washing); dryer("done", "bathroom", waits); speaker("playing", "Glass Hours"); dishwasher("running", "kitchen", { ...dishes, readings: PLUG });

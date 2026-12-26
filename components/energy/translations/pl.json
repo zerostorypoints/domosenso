@@ -261,7 +261,8 @@
         "dryer": "Suszarka",
         "washer_dryer": "Pralko-suszarka",
         "dishwasher": "Zmywarka",
-        "speaker": "Głośnik"
+        "speaker": "Głośnik",
+        "air_conditioner": "Klimatyzator"
       }
     },
     "device": {
