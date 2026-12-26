@@ -1725,6 +1725,17 @@
         "many": "{count} devices",
         "other": "{count} devices"
       }
+    },
+    "device": {
+      "tab": {
+        "control": "Control",
+        "media": "Media",
+        "energy": "Energy",
+        "measures": "Measurements"
+      },
+      "charts": "Charts in Home Assistant",
+      "gone": "No longer in Home Assistant",
+      "locked": "The settings can be changed while the machine is not running."
     }
   },
   "meta": {

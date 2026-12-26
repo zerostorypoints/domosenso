@@ -54,7 +54,7 @@ function open(over = washer(), { lang = "pl", answer = () => Promise.resolve(), 
     card: () => $('.apc[data-machine="washer"]'), tap: (s) => { const el = typeof s === "string" ? $(s) : s; el.click(); return el; },
     openSheet() { v.card().click(); tick(500); }, close: () => $(".sheet .x").click(),
     roles: () => $$(".aps [data-act]").map((b) => b.dataset.act), act: (r) => $(`.aps [data-act="${r}"]`), off: () => $$(".aps button").every((b) => b.getAttribute("aria-disabled") === "true"),
-    note: () => plain($(".aps-note").textContent), help: () => ($(".aps-help").hidden ? "" : plain($(".aps-help").textContent)), rows: () => $$(".aps-rows .rw").map((r) => [plain(r.querySelector(".k").textContent), plain(r.querySelector(".v").textContent)]) };
+    note: () => plain($(".aps-note").textContent), help: () => { const el = $(".aps-help") ?? $(".dv-help"); return el.hidden ? "" : plain(el.textContent); }, rows: () => $$(".aps-rows .rw, .dvm button").map((r) => [plain(r.querySelector(".k").textContent), plain(r.querySelector(".v").textContent)]) };
   if (sheet) v.openSheet();
   return v;
 }
@@ -454,7 +454,7 @@ test("a select without a value yet is shown empty and can be set", async () => {
   v.tap('[data-option="eco"]'); await settle();
   assert.deepEqual(v.calls, [["select.select_option", { entity_id: "select.w_program", option: "eco" }]]);
   v.put(washer("running"));
-  assert.notEqual(v.rows()[0][0], "Program", "nothing to say while it cannot be set");
+  assert.deepEqual(v.rows()[0], ["Program", "—"], "every setting stays in sight");
 });
 
 test("the delay is sent in the entity's own unit and within its limits", async () => {
@@ -489,9 +489,9 @@ test("readings are listed with Home Assistant's own value and unit; an unavailab
 
 test("the time left goes down by itself and no timer outlives the sheet", () => {
   const v = open(washer("running", { since: iso(-20), ends: iso(24), phase: "rinse" }));
-  assert.deepEqual([plain(v.$(".aps-now .big").textContent), plain(v.$(".aps-now .ph").textContent)], ["24 min", "Płukanie"]);
+  assert.equal(plain(v.$(".dv-line").textContent), "Płukanie · 24 min · koniec 14:54 · od 14:10");
   tick(60000);
-  assert.equal(plain(v.$(".aps-now .big").textContent), "23 min");
+  assert.match(plain(v.$(".dv-line").textContent), /· 23 min ·/);
 });
 
 test("the keyboard does it all; Escape closes and the focus returns to the card", async () => {
@@ -516,7 +516,7 @@ test("the keyboard does it all; Escape closes and the focus returns to the card"
 test("the words are there in all three languages", () => {
   for (const lang of ["en", "de", "pl"]) {
     const v = open(washer("paused"), { lang });
-    assert.doesNotMatch(v.$(".aps-now").textContent + v.$(".aps-rows").textContent + v.$(".sh").textContent, /ng\.|\{/);
+    assert.doesNotMatch(v.$(".aps-now").textContent + v.$(".aps-rows").textContent + v.$(".dv-line").textContent + v.$(".sh").textContent, /ng\.|\{/);
     for (const s of ["off", "done", "error", "offline"]) { v.put(washer(s)); assert.ok(v.help() && !/ng\.|\{/.test(v.help())); }
     for (const kind of ["washer", "dryer", "washer_dryer", "dishwasher"]) { v.put(washer("ready", { kind, remote: false })); assert.ok(v.help() && !/ng\.|\{/.test(v.help()), kind); }
   }

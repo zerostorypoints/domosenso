@@ -1725,6 +1725,17 @@
         "many": "{count} urządzeń",
         "other": "{count} urządzenia"
       }
+    },
+    "device": {
+      "tab": {
+        "control": "Kontrola",
+        "media": "Media",
+        "energy": "Energia",
+        "measures": "Pomiary"
+      },
+      "charts": "Wykresy w Home Assistant",
+      "gone": "Nie ma go już w Home Assistant",
+      "locked": "Ustawienia zmienisz, gdy urządzenie nie pracuje."
     }
   },
   "meta": {

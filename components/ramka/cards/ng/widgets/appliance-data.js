@@ -22,7 +22,7 @@ const name = (v) => (v == null || v === "" ? null : String(v));
 const known = new Map();
 function attributesOf(id, st) {
   const a = st?.attributes ?? {};
-  if (a.component === "appliances") { known.set(id, { component: a.component, id: a.id, kind: a.kind, label: a.label, order: a.order, player: a.player, area: a.area, area_name: a.area_name, since: a.since, finished: a.finished }); return a; }
+  if (a.component === "appliances") { known.set(id, { component: a.component, id: a.id, kind: a.kind, label: a.label, order: a.order, player: a.player, area: a.area, area_name: a.area_name, since: a.since, finished: a.finished, controls: a.controls, readings: a.readings }); return a; }
   return st?.state === "unavailable" ? known.get(id) : undefined;
 }
 

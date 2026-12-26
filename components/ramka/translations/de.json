@@ -1725,6 +1725,17 @@
         "many": "{count} Geräte",
         "other": "{count} Geräte"
       }
+    },
+    "device": {
+      "tab": {
+        "control": "Steuerung",
+        "media": "Medien",
+        "energy": "Energie",
+        "measures": "Messwerte"
+      },
+      "charts": "Diagramme in Home Assistant",
+      "gone": "Nicht mehr in Home Assistant",
+      "locked": "Die Einstellungen lassen sich ändern, solange das Gerät nicht läuft."
     }
   },
   "meta": {
