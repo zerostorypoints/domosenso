@@ -27,7 +27,7 @@ button { border: 0; padding: 0; background: none; color: inherit; font: inherit;
 button[data-entity] { cursor: pointer; }
 button > * { pointer-events: none; }
 .now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-height: 48px; }
-.now b { font-size: 36px; font-weight: 300; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.now b { font-size: var(--v-m); font-weight: 300; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .now span { font-size: var(--t-body); color: var(--muted); }
 .plot { height: 110px; margin-top: 10px; border: solid var(--line); border-width: 1px 0; }
 .plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
@@ -38,7 +38,7 @@ button > * { pointer-events: none; }
 .fig { min-width: 0; min-height: 44px; padding-left: 16px; border-left: 1px solid var(--line); }
 .fig:first-child { padding-left: 0; border-left: 0; }
 .fig > span, .fig > small { display: block; font-size: var(--t-sub); color: var(--muted); }
-.fig b { display: block; font-size: 26px; font-weight: 300; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fig b { display: block; font-size: var(--v-xs); font-weight: 300; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fig b i { font-style: normal; font-size: var(--t-sub); letter-spacing: 0; color: var(--muted); }
 .fig small { min-height: 1.3em; }
 .more { display: flex; flex-wrap: wrap; gap: 0 26px; margin-top: 12px; border-top: 1px solid var(--line); }
