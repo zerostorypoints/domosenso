@@ -1,6 +1,7 @@
+// The card is made here and at once, not as the pages host theirs: the window takes its height from it when it opens.
+//
 // The aspect "energy" of a device's window: all that concerns electricity, drawn by the card of the component energy
 // (energy-device-card). Ramka adds what only it knows: what this run has used, or the last one that ended.
-import { mountHosted } from "../shell/hosted.js";
 import { runs } from "./appliance-data.js";
 import { readRun, runOf } from "./appliance-run.js";
 
@@ -18,7 +19,16 @@ export const energy = {
   mount(host, ctx, getDevice) {
     const { stat, rate, voltage, current } = getDevice(), config = Object.fromEntries(Object.entries({ stat, rate, voltage, current }).filter(([, v]) => v));
     let run = null, asked = null, dead = false;
-    const card = mountHosted(host, `custom:${CARD}`, config, ctx.hass, { empty: ctx.t("ng.energy.missing"), props: { run } });
+    let card = document.createElement(CARD);
+    // A card that throws leaves a line of text; the window and its other tabs go on.
+    const set = (work) => {
+      if (!card) return;
+      try { work(card); } catch { card.remove(); card = null; host.textContent = ctx.t("ng.energy.missing"); }
+    };
+    const give = () => set((c) => { c.run = run; c.hass = ctx.hass; });
+    set((c) => c.setConfig({ type: `custom:${CARD}`, ...config }));
+    give();
+    if (card) host.append(card);
     function count() {
       const m = getDevice().machine, now = new Date();
       if (!m || !stat || !runs(m)) return;
@@ -33,10 +43,10 @@ export const energy = {
         const kwh = read.used;
         if (run?.kwh === kwh && run?.key === key) return;
         run = kwh === null ? null : { key, label: ctx.t(`ng.device.run.${over ? "last" : "this"}.${m.kind}`), kwh };
-        card.update(ctx.hass, { run });
+        give();
       });
     }
     count();
-    return { update(c) { ctx = c; count(); card.update(ctx.hass, { run }); }, destroy() { dead = true; card.destroy(); host.replaceChildren(); }, entities: Object.values(config) };
+    return { update(c) { ctx = c; count(); give(); }, destroy() { dead = true; host.replaceChildren(); }, entities: Object.values(config) };
   },
 };

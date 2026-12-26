@@ -34,6 +34,19 @@ async function show(t, ctx) {
   await settle(); await settle();
   return { card: host.querySelector("energy-device-card"), put: async (next) => { c = next; handle.update(next); await settle(); } };
 }
+test("the card stands at once, so the window has its height from the first moment", (t) => {
+  window.loadCardHelpers = () => new Promise(() => {});            // as in Home Assistant, where they take a moment
+  t.after(() => { delete window.loadCardHelpers; });
+  const host = document.createElement("div"), ctx = ctxOf("ready"), handle = energy.mount(host, ctx, () => deviceOf(ctx, { machine: "d" }));
+  t.after(() => handle.destroy());
+  assert.ok(host.querySelector("energy-device-card"));
+});
+test("a card that fails leaves a word and the window goes on", async (t) => {
+  const v = await show(t, ctxOf("ready"));
+  Object.defineProperty(v.card, "hass", { set() { throw new Error("no"); } });
+  await v.put(ctxOf("off"));
+  assert.equal(v.card.isConnected, false);
+});
 test("the card gets the meters, every hass and this run", async (t) => {
   const v = await show(t, ctxOf("running", { since: iso(-60) }));
   assert.deepEqual([v.card.config.stat, v.card.config.rate, v.card.config.voltage, v.card.config.current], ["sensor.kwh", "sensor.w", "sensor.v", undefined]);

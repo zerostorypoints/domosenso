@@ -70,19 +70,20 @@ function lineOf(ctx, d) {
 
 // False where there is no such device, for the caller to do what it did before.
 export function openDevice(ctx, ref, aspect = null) {
-  const first = deviceOf(ctx, ref);
+  // A page may hold a context older than what Home Assistant says now.
+  const now = { ...ctx, hass: ctx.latest?.() ?? ctx.hass }, first = deviceOf(now, ref);
   if (!first) return false;
-  registerSheet(first.key, { title: () => first.name, mount: (host, c) => mount(host, c, ref, aspect) });
+  registerSheet(first.key, { title: () => first.name, mount: (host, c) => mount(host, c, ref, aspect, first) });
   ctx.openSheet(first.key);
   return true;
 }
 
-function mount(host, ctx, ref, wanted) {
+function mount(host, ctx, ref, wanted, first) {
   host.innerHTML = `<style>${CSS}</style><div class="dv"><div class="dv-line"></div><div class="dv-help"></div><div class="dv-tabs" role="tablist"></div><div class="dv-panels"><div class="dv-grid"></div></div>`
     + `<div class="dv-foot"><button type="button"><span></span>${CHEVRON}</button></div></div>`;
   const $ = (s) => host.querySelector(s), line = $(".dv-line"), tabs = $(".dv-tabs"), box = $(".dv-panels"), grid = $(".dv-grid"), foot = $(".dv-foot");
   const root = host.getRootNode(), card = host.closest(".card"), parts = new Map();      // aspect id -> {aspect, el, handle}
-  let device = deviceOf(ctx, ref), shown = null, dead = false, seen = { width: 0, height: 0 };
+  let device = deviceOf(ctx, ref) ?? first, shown = null, dead = false, seen = { width: 0, height: 0 };
 
   function fit() {
     if (dead) return;

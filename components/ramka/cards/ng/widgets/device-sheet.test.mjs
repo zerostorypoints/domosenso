@@ -122,6 +122,25 @@ test("a plain meter has a window; away and gone it says so", () => {
   v.take("sensor.kwh"); v.take("sensor.w");
   assert.equal(v.line(), "Nie ma go już w Home Assistant");
 });
+test("a meter that is deleted with the sensors beside it leaves the window whole", () => {
+  const entities = { "sensor.kwh": { device_id: "d" }, "sensor.hum": { device_id: "d" } };
+  const v = open({ "sensor.kwh": st(3, { device_class: "energy" }) }, { ref: { stat: "sensor.kwh", name: "Heater" }, hass: { entities } });
+  v.put({ "sensor.hum": st("49", { device_class: "humidity" }) });
+  const states = { ...v.app.hass.states }; delete states["sensor.kwh"]; delete states["sensor.hum"];
+  v.app.hass = { ...v.app.hass, states };
+  assert.equal(v.line(), "Nie ma go już w Home Assistant");
+  assert.match(plain(v.$(".dvm").textContent), /—/);
+  tick(20000);
+});
+test("a device deleted a moment before the tap opens no window that cannot be closed", () => {
+  const v = open(), ctx = { ...v.app._ctxNow };
+  v.$(".sheet .sh button").click(); tick(1000);
+  v.take("sensor.appliances_m");
+  openDevice(ctx, { machine: "m" }); tick(500);
+  const on = v.$(".sheet.on");
+  if (on) { v.$(".sheet .sh button").click(); tick(1000); }
+  assert.equal(v.$(".sheet.on"), null);
+});
 test("Home Assistant's charts of what the tab shows, without loading the page anew", () => {
   const v = open(), went = [], saw = () => went.push(window.location.pathname + window.location.search), before = window.location.href;
   window.addEventListener("location-changed", saw);

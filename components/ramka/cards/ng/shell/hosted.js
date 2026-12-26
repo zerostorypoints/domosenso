@@ -8,11 +8,10 @@
 // `onFail` is told when the card could not be created (its config or its hass setter threw), so the
 // caller may draw its own fallback in place of the empty line.
 //
-//   mountHosted(host, type, config, hass, {empty?: text, wait?: ms, onFail?: () => void, props?: {}}) -> {update(hass, props?), destroy()}
-// `props` are set on the card as its properties, before its hass. A card that throws later leaves the empty line too: the page goes on.
+//   mountHosted(host, type, config, hass, {empty?: text, wait?: ms, onFail?: () => void}) -> {update(hass), destroy()}
 const WAIT_MS = 3000;
 
-export function mountHosted(host, type, config, hass, { empty = "", wait = WAIT_MS, onFail, props = {} } = {}) {
+export function mountHosted(host, type, config, hass, { empty = "", wait = WAIT_MS, onFail } = {}) {
   const name = String(type ?? "").replace(/^custom:/, "");
   let card = null, line = null, dead = false, timer = null;
 
@@ -34,7 +33,6 @@ export function mountHosted(host, type, config, hass, { empty = "", wait = WAIT_
       else { el = document.createElement(name); el.setConfig?.(full); }
       if (el?.localName !== name) throw new Error(`not ${name}`);
       // A card whose hass setter throws is as broken as one whose config does: the empty line, no JS error.
-      Object.assign(el, props);
       el.hass = hass;
     } catch {
       if (dead) return;
@@ -58,18 +56,9 @@ export function mountHosted(host, type, config, hass, { empty = "", wait = WAIT_
   }
 
   return {
-    update(h, more) {
+    update(h) {
       hass = h;
-      if (more) props = { ...props, ...more };
-      if (!card) return;
-      try {
-        if (more) Object.assign(card, more);
-        card.hass = h;
-      } catch {
-        card.remove();
-        card = null;
-        showEmpty();
-      }
+      if (card) card.hass = h;
     },
     destroy() {
       dead = true;

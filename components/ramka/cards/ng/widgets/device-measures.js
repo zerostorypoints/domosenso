@@ -15,7 +15,7 @@ const CSS = `
 `;
 
 const rowsOf = (ctx, d) => [...(energyCard() ? [] : ELECTRIC.filter(([, key]) => d[key] && ctx.state(d[key]).available).map(([role, key]) => ({ role, entity: d[key], name: null }))), ...d.others];
-const word = (ctx, id) => { const s = ctx.hass.states[id]; return typeof ctx.hass.formatEntityState === "function" ? ctx.hass.formatEntityState(s) : [s.state, s.attributes?.unit_of_measurement].filter(Boolean).join(" "); };
+const word = (ctx, id) => { const s = ctx.hass.states[id]; if (!s) return "—"; return typeof ctx.hass.formatEntityState === "function" ? ctx.hass.formatEntityState(s) : [s.state, s.attributes?.unit_of_measurement].filter(Boolean).join(" "); };
 
 export const measures = {
   id: "measures",
