@@ -1,7 +1,7 @@
 # SPEC-106 An air conditioner among the appliances
 
 Status: approved 2026-12-26 by the owner.
-Base: appliances 0.2.0, ramka 0.57.0, energy 0.4.0; released as appliances 0.3.0, ramka 0.58.0, energy 0.4.1.
+Base: appliances 0.2.0, ramka 0.57.0, energy 0.4.0; released as appliances 0.3.0, ramka 0.59.0, energy 0.4.1.
 Extends SPEC-101 (the second type of device: simply on or off) and SPEC-105 (one window for each device).
 
 ## Intent
@@ -77,7 +77,7 @@ do not take it for a machine with a run.
 
 ## Compatibility and notices
 
-Additive: nothing changes for a home without the kind. A Ramka older than 0.58.0 does not show it. Notices: none.
+Additive: nothing changes for a home without the kind. A Ramka older than 0.59.0 does not show it. Notices: none.
 
 ## Tests
 

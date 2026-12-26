@@ -343,3 +343,13 @@ test("the rotation list offers the appliances only to a home that has them", () 
   assert.deepEqual(calls.at(-1)[2].value, "overview,climate,air,photos,appliances");
   assert.equal(setup().host.querySelector('[data-rot="appliances"]'), null);
 });
+
+test("only configured weather screens are offered and their rotation order is preserved", () => {
+  const cfg = config({weather_widget:{city:"Central", views:["clouds","radar"], lat:48, lon:11}});
+  const { host, calls, click } = setup({cfg, states:baseStates({rotation:"overview,clouds"})});
+  assert.equal(host.querySelector('[data-rot="weather"]'), null);
+  assert.equal(host.querySelector('[data-rot="clouds"]').textContent, "Cloud cover");
+  click('[data-rot="radar"]');
+  assert.equal(calls.at(-1)[2].value,"overview,clouds,radar");
+  assert.equal(setup().host.querySelector('[data-rot="radar"]'),null);
+});

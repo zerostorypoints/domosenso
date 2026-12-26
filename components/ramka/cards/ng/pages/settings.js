@@ -14,13 +14,16 @@ import { registerPage } from "../shell/pages.js";
 import { sensorRooms } from "./ambient-cards.js";
 import { dashboardNow, namedStart, readDeviceScreen, readStart, writeDeviceScreen, writeStart } from "../core/device-screen.js";
 
+import { weatherLabel, weatherViews } from "../widgets/weather.js";
+
 const MAX_HIDDEN = 255;           // the `hidden` helper's input_text max
 const ROTATION_PAGES = ["overview", "climate", "air", "status", "energy", "plants", "photos", "plan", "calendar", "appliances"];
 // Offered only to a home that has them: its plants, the floorplan component, the component appliances.
 const NEEDS = { calendar: "calendar", plants: "plants", plan: "floorplan", energy: "energy_page", appliances: "appliances_page" };
-const rotationPages = ({ config: c }) => ROTATION_PAGES.filter((p) =>
+const rotationPages = ({ config: c }) => [...ROTATION_PAGES, ...weatherViews(c)].filter((p) =>
   p === "status" ? c?.status?.items?.length || c?.mains?.power || c?.power_meters?.length
     : !NEEDS[p] || !!c?.[NEEDS[p]]);
+const rotationLabel = p => weatherLabel(p) ?? (p === "overview" ? "ng.settings.turn.overview" : `ng.rail.${p}`);
 export function editRotation(ids, id) {
   return [...new Set(ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id])];
 }
@@ -129,7 +132,7 @@ registerPage("settings", {
         return `<div class="segrow preference"><span>${esc(t(`ng.settings.turn.${key}`))}</span>`
           + seg(key, values.map(v => [v, t(`ng.settings.turn.${v}`)]), eff(key)) + "</div>";
       };
-      const screens = rotation.filter((p) => rotationPages(ctx).includes(p)).map((p) => t(p === "overview" ? "ng.settings.turn.overview" : `ng.rail.${p}`));
+      const screens = rotation.filter((p) => rotationPages(ctx).includes(p)).map((p) => t(rotationLabel(p)));
 
       const cards = [
         ...(ctx.frame ? [card("controls", "Frame Pilot", t("ng.settings.frame"),
@@ -148,7 +151,7 @@ registerPage("settings", {
         card("photos", t("ng.settings.turn.title"), rotate ? t("ng.settings.turn.sub_on", { screens: screens.join(", ") }) : t("ng.settings.turn.sub_off"),
           seg("rotate", [["off", t("ng.settings.turn.off")], ["on", t("ng.settings.turn.every", { seconds: ROTATION_S })]], rotate ? "on" : "off")
           + `<div class="ckl">${rotationPages(ctx).map((p) =>
-            `<button data-rot="${p}" class="${rotation.includes(p) ? "on" : ""}">${esc(t(p === "overview" ? "ng.settings.turn.overview" : `ng.rail.${p}`))}</button>`).join("")}</div>`
+            `<button data-rot="${p}" class="${rotation.includes(p) ? "on" : ""}">${esc(t(rotationLabel(p)))}</button>`).join("")}</div>`
           + (rotationWarning ? `<div class="warn" role="alert">${esc(t("ng.settings.turn.too_long"))}</div>` : "")
           + choice("photo_mode", ["separate", "interleaved"])
           + choice("event_preview", ["follow_rotation", "show", "hide"])),

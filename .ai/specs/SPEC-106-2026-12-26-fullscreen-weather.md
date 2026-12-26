@@ -1,0 +1,70 @@
+# SPEC-106 Full-screen weather for Ramka NG
+
+Status: approved 2026-12-26. Requested by the owner. Extends SPEC-072.
+
+## Goal
+
+Home Assistant supplies measurements and the hourly forecast. Ramka adds a full-screen
+day and night comparison, hourly rain chances and local observation maps to Ambient.
+Any home can choose these views per screen without writing a JavaScript adapter.
+The layout belongs to Ramka. Each home chooses its own sources, map centre and labels.
+
+## Devices and integrations
+
+An existing NG screen and HA 2026.12.2. No new runtime or account. A home choosing
+the forecast sets up an hourly sensor using the existing Open-Meteo example in the
+Ramka README. The optional weather entity supplies current conditions in Celsius.
+Map views contact RainViewer for rain or EUMETSAT for satellite imagery from the
+browser. Enable only with suitable coverage and permission to use those services.
+Use a public town centre. The user must check coverage and third-party terms.
+
+## Inputs
+
+Optional mapping `ng.screens[].weather_widget`, absent by default. Example:
+
+```yaml
+weather_widget:
+  city: Central
+  views: [weather, radar, clouds]
+  entity: sensor.hourly_forecast
+  days: 5
+  current: true
+  night: true
+  precipitation: true
+  lat: 48.14
+  lon: 11.58
+  zoom: 2.5
+  places: [[48.29, 11.48, North]]
+  history: true
+  cloud_history: true
+```
+
+City is a required label. Views is a nonempty selection, default [weather].
+Forecast requires an hourly sensor. Days is an integer 1–5, default 5. The three
+display flags default to true. Map views require numeric latitude and longitude.
+Zoom is a crop factor from 1 to 5, default 1. Optional places are latitude,
+longitude and label triples. Both two-hour animation switches default to false.
+An optional local square radar background uses a local image URL and credit.
+The hourly entity must match the chosen location and HA time zone.
+
+## Provides, consumes and ownership
+
+No new entities. Additive card configuration on custom:ramka-app. Use the existing
+rotation helper and Settings screen to include or remove available weather views.
+Read the chosen HA sensor and existing current weather. Managed dashboard and
+card files, instance screen inputs, local feed and optional background. Never
+request an excluded map source. No private locations or images in the catalog.
+
+## Compatibility and notices
+
+Existing homes keep their rendered output and rotation. Retain the JavaScript
+factories for custom setups. Document opt-in and removal in UPGRADE.md.
+Stale or missing data are labelled on the screen. No new notices or actions.
+
+## Tests and limits
+
+Check catalog validation, render two screens independently, test NG navigation,
+forecast options, coordinate bounds, map selection, disabled network sources,
+and render browser previews with synthetic data. Coverage outside the providers'
+footprints is unverified. No new weather service, location lookup, runtime editor
+for coordinates, production rollout or release.

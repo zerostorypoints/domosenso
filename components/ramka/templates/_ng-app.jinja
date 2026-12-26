@@ -331,6 +331,9 @@ helpers:
 [%- if s.tablet and not preview %]
   frontend: input_select.[[ p ]]_[[ h ]]frontend
 [%- endif %]
+[%- if s.weather_widget %]
+weather_widget: [[ s.weather_widget | tojson ]]
+[%- endif %]
 attention: sensor.[[ p ]]_attention
 [#- The notices hub (SPEC-078): always named, as a render does not know the home's other components;
     the card is in hub mode only while the hub has a state, a numeric kinds_index and the strings

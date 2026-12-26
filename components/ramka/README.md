@@ -1124,6 +1124,13 @@ The rail lists the pages this home's inputs give (a page with nothing to show is
 | Calendar | today with its events and the to-do list, the next six days | |
 | Settings | this screen's settings, below | |
 
+In Ambient, one or two plants get larger photos when space allows. Their soil moisture
+charts use up to 24 hours of five-minute Recorder means, spanning the available samples
+from the second point onward. Gaps over ten minutes break the curve. The first and last
+labels are local sample times and means. The headline percentage is the current reading.
+Larger collections keep the seven-day hourly chart. Dashboard cards retain their own range.
+Hydroculture plants have no soil chart.
+
 **Gestures in the Dashboard**: the rail changes the page; swipe left or right steps the page's views
 (Controls, Music, Photos, Plants); Climate and Air change their range with the header's switch.
 Opening a page or a view never switches anything; a tap on one control calls one service.
@@ -1398,6 +1405,224 @@ do not turn each other's page. Nothing in the home moves such a screen: no prese
 stand. It returns to Ambient by itself after the time in its settings. A wall tablet with a presence sensor needs a
 screen of its own without `local`.
 
+### Optional five-day forecast and satellite radar
+
+#### Full-screen weather (SPEC-106)
+
+Add `weather_widget` to an existing screen under `ng.screens` in the Ramka inputs.
+Keep its id and other settings. This example shows two independent screens.
+The wall can show all three views. The desk offers a compact three-day forecast.
+
+```yaml
+ng:
+  enabled: true
+  screens:
+    - id: wall
+      placement: far
+      weather_widget:
+        city: Central
+        views: [weather, radar, clouds]
+        entity: sensor.hourly_forecast
+        days: 5
+        current: true
+        night: true
+        precipitation: true
+        lat: 48.14
+        lon: 11.58
+        zoom: 2.5
+        places: [[48.29, 11.48, North], [48.02, 11.41, South]]
+        history: true
+        cloud_history: true
+    - id: desk
+      placement: near
+      weather_widget:
+        city: Central
+        entity: sensor.hourly_forecast
+        days: 3
+        night: false
+        precipitation: false
+```
+
+1. For a forecast, set up the [hourly sensor](#hourly-forecast-source) below. Use
+   the same location and HA time zone for the observations, forecast and map.
+   For maps alone choose `views: [radar, clouds]` and omit the hourly sensor.
+2. Render Ramka, install the new cards and dashboard, then reload the screen.
+3. In the NG Settings rotation section select the desired views. Enable automatic
+   rotation or swipe vertically to change screens. Select only Weather to leave it
+   full-screen. Tap a date or swipe sideways for another day. Existing rotations
+   are preserved. Removing a view from Settings stops loading it on future visits.
+4. To remove the widget, deselect its entries, remove the mapping, render and reload.
+
+| Option | Meaning and default |
+| --- | --- |
+| `city` | Required label. Use a public place name. |
+| `views` | Available rotation entries. Defaults to `[weather]`. Also accepts `radar` and `clouds`. |
+| `entity` | Required for weather. HA timestamp sensor with hourly data in Celsius. |
+| `days` | 1 to 5 future days, starting tomorrow. Defaults to 5. |
+| `current`, `night`, `precipitation` | Independent switches, all on by default. Current conditions use the existing HA weather entity. For a different area turn off `current`. |
+| `lat`, `lon` | Required for maps. Decimal degrees, latitude −84 to 84 and longitude −178.5 to 178.5. Coverage depends on the provider. |
+| `zoom` | Crop around the selected point from 1 (default) to 5. This keeps the original observation resolution. |
+| `places` | Optional list of latitude, longitude and label triples. Crowded or off-screen labels are skipped. |
+| `history`, `cloud_history` | Animate up to two hours of available rain and cloud observations respectively. Both default to false. |
+| `background` | Optional radar image, e.g. `{url: /local/maps/central.png, credit: Local survey}`. Set zoom to 2–5. See projection below. |
+
+The browser requests map imagery only for the views it opens. RainViewer sees the
+tile area and EUMETSAT the satellite extent. Labels stay local. Keep provider credits visible.
+Check usage terms and regional coverage below. Use a town centre instead of a private address.
+This also works without indoor sensors. No added HA helpers, accounts or scripts are needed
+for rotation. A missing feed is labelled. No precipitation measurement is inferred from a missing scan.
+
+#### Existing JavaScript registrations
+
+Choose one method per page id. Remove old weather registrations when switching to the mapping
+so they cannot override the per-screen settings. For a custom layout, the original factories remain
+available. Load a **home-owned** Lovelace module after the Ramka app. Import
+`registerPage` from the same version of `cards/ng/shell/pages.js` as the app and the two factories
+from `cards/ng/pages/ambient-weather.js` and `cards/ng/pages/ambient-radar.js`. For example,
+in that module, with the public town centre and nearby labels chosen by the household:
+
+```js
+registerPage("ambient-weather", forecastPage({ city, entity: "sensor.hourly_forecast" }));
+registerPage("ambient-radar", radarPage({ city, lat, lon, places: nearby }));
+```
+
+Append `weather,radar` to the existing screen rotation helper in HA. Keep the existing entries.
+Neither page is registered by default. Each point in `nearby` is a triple of latitude, longitude
+and label. Use central European locations within the Meteosat footprint and local radar coverage.
+Remove the two entries and module to revert. When updating, change the module imports to the new
+card version and reload the client. Never overwrite managed files.
+
+For an indoor Climate view with paired temperature and humidity charts, import the
+following after the NG app in the dashboard module. This replaces the Climate pages
+for the module's session. Omit the block to keep the default layout.
+
+```js
+import { climateTrends } from "./cards/ng/pages/climate-trends.js";
+import { WIDGETS } from "./cards/ng/widgets/index.js";
+import * as inside from "./cards/ng/widgets/inside-far.js";
+registerPage("ambient-climate", climateTrends(true));
+registerPage("climate", climateTrends(false));
+WIDGETS["inside-far"] = {
+  mount: (host, ctx, opts) => inside.mount(host, ctx, { ...opts, showHumidity: true }),
+};
+```
+
+Pair temperature and humidity entities in each `climate.rooms` entry. The far
+overview averages available humidity readings in `rooms`. Use `climate.pressure`
+for an optional pressure strip. Include those sensors in Recorder with measurement
+statistics. Ambient shows 24 hours per room. Swipe sideways to change rooms.
+The dashboard also offers 7 and 30 days. Lines show five-minute means for the
+day and hourly means for longer periods, with measured extremes below.
+The axis begins at the first available interval and respects missing data.
+The dashboard uses the existing HA connection and stores no separate history.
+
+For two automatic stops, replace the combined radar registration with these two pages
+and include `radar,clouds` in the HA rotation. They share the same requests and cache.
+The first shows precipitation over the local map when configured, the second shows
+only the satellite scan. Each shows its own timestamp, without layer controls.
+
+```js
+const maps = radarPage({ city, lat, lon, places: nearby, detail });
+registerPage("ambient-radar", maps.rain);
+registerPage("ambient-clouds", maps.clouds);
+```
+
+Set `history: true` on `radarPage` to loop up to two hours of observed precipitation
+on the separate rain page. The timestamp advances in local time and pauses at the latest
+observation. Missing scans are skipped. The cloud page has a separate option.
+History uses up to 13 sets of four map tiles, reusing unchanged scans from memory.
+Check [RainViewer usage terms](https://www.rainviewer.com/api.html) before enabling it.
+This public API is for personal or educational use. Keep the provider attribution visible.
+
+Set `cloudHistory: true` to replay the last two available hours of [GeoColour](https://view.eumetsat.int/productviewer/productDetails/mtg_fd%3Argb_geocolour?v=default)
+on the cloud page. This uses up to 13 regional images at ten-minute intervals, ending
+about 40 minutes behind real time. Scans are cached independently of radar. One good
+image is shown as a still. The interactive map stays on the latest scan. Keep the
+EUMETSAT and NASA credits visible.
+
+Omit `detail` for radar tiles with town labels alone. If the satellite image is unavailable,
+the cloud page reports missing data. It never substitutes a terrain map.
+
+#### Hourly forecast source
+
+Use a timestamp sensor in HA with an `hourly` attribute in the shape returned by
+[Open-Meteo](https://open-meteo.com/en/docs). For a personal installation, the following is a
+minimal example. Merge into existing sections. Set the coordinates and timezone to the area
+chosen for the map. A failed request retains the last valid data. Check provider terms before
+using a hosted or commercial service.
+
+```yaml
+template:
+- triggers:
+  - trigger: homeassistant
+    event: start
+  - trigger: time_pattern
+    minutes: "/5"
+    id: scheduled
+  - trigger: event
+    event_type: refresh_hourly_forecast
+  conditions:
+  - condition: template
+    value_template: >-
+      {{ trigger.id != 'scheduled' or
+         state_attr('sensor.hourly_forecast', 'last_fetch_ok') != true or
+         as_timestamp(now()) - as_timestamp(states('sensor.hourly_forecast'), 0) >= 1740 }}
+  actions:
+  - action: rest_command.fetch_hourly_forecast
+    response_variable: result
+    continue_on_error: true
+  - variables:
+      data: >-
+        {{ result.content.hourly if result is defined and result.status == 200 and
+           result.content is mapping and result.content.hourly is mapping else {} }}
+      valid: >-
+        {{ data.time is defined and data.time | length >= 152 and
+           data.time | length == data.temperature_2m | count and
+           data.time | length == data.precipitation_probability | count and
+           data.time | length == data.weather_code | count }}
+  sensor:
+  - name: Hourly forecast
+    unique_id: hourly_forecast
+    default_entity_id: sensor.hourly_forecast
+    device_class: timestamp
+    state: "{{ now().isoformat() if valid else this.state | default('unknown') }}"
+    attributes:
+      hourly: "{{ data if valid else this.attributes.hourly | default({}) }}"
+      last_fetch_ok: "{{ valid }}"
+rest_command:
+  fetch_hourly_forecast:
+    url: "https://api.open-meteo.com/v1/forecast?latitude=48.14&longitude=11.58&hourly=temperature_2m,weather_code,precipitation_probability&forecast_days=8&timezone=Europe%2FBerlin&timeformat=unixtime"
+    timeout: 20
+```
+
+The hourly chart opens at the start of the current hour in Home Assistant’s time zone.
+It rolls forward on the hour and shows twelve consecutive hours across midnight and
+clock changes. The headline describes that same window. Tap a day or swipe sideways
+for its daytime hours. Tap **Now** to return to the rolling forecast. Daytime shows the highest
+temperature and highest hourly chance of precipitation from 08:00 to 20:00. Each bar uses a
+fixed 0–100% scale. The 08:00 slot uses the [Open-Meteo](https://open-meteo.com/en/docs)
+probability for the hour ending at 09:00. A missing hour leaves the daily chance blank (—).
+Night shows the minimum
+from 20:00 to the next 08:00 in the HA time zone. Missing readings are shown as dashes.
+The header also uses the screen's existing current weather in Celsius.
+
+The map client requests a regional [EUMETView](https://view.eumetsat.int/) MTG GeoColour
+scan about 40 minutes behind the clock to allow for processing, and the latest
+[RainViewer](https://www.rainviewer.com/api/weather-maps-api.html) radar composite.
+These providers receive the client's IP and the map region. No HA credentials are sent.
+The two times are independent. Tap the radar button to compare with the satellite alone.
+A missing radar layer is labelled separately and does not imply dry weather.
+
+For a sharper local view, pass `detail: { url, zoom, credit, label, places }` to the radar
+factory. Use a licensed square map of the area, stored on HA. Include its attribution in
+`credit`. An optional short `label` names the centre, and `places` lists nearby towns in order
+of priority. The image must be centred on the same coordinates in Web Mercator (EPSG:3857).
+Its projected side in metres must equal `2 * Math.PI * 6378137 / (64 * zoom)`, with zoom
+between 2 and 5. For example, 2.5 shows about 250,469 projected metres across. Use at least
+2048 pixels per side. The satellite button switches back to the wider view. The close view
+softens radar edges for visibility without adding echoes where no precipitation was detected.
+The radar layer still has its original measurement resolution.
+
 ### Appliances (0.55.0, SPEC-101)
 
 With `appliances: true` and the component [`appliances`](../appliances/README.md) installed, Ramka NG shows washers, dryers,
@@ -1537,7 +1762,7 @@ to come and look, and a room of nothing but speakers has no Ambient screen. The 
 
 ### Air conditioners
 
-An air conditioner (0.58.0, SPEC-106; `kind: air_conditioner` in the inputs of `appliances`, with its `climate`) shows its mode, the room's
+An air conditioner (0.59.0, SPEC-106; `kind: air_conditioner` in the inputs of `appliances`, with its `climate`) shows its mode, the room's
 temperature and, while it is on, the target. In an automatic mode the word is what the unit does, where its entity says so. Its flap opens and
 air flows below it: teal when it cools or dries, amber when it heats. Without a power sensor no power is shown, only the kWh of its counter.
 

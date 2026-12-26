@@ -975,6 +975,7 @@
       "no_reading": "Kein Messwert",
       "all_good": "Alles gut",
       "water_under": "giessen unter {min} %",
+      "soil": "Bodenfeuchte",
       "moisture_days": "Bodenfeuchte der letzten {count} Tage",
       "dots": "{count} Pflanzen, Seite {page} von {pages}"
     },
@@ -1165,6 +1166,30 @@
       "respond_timeout": "Keine Antwort vom Mitteilungsdienst"
     },
     "ambient": {
+      "forecast": {
+        "title": "Wetter",
+        "day": "Tag",
+        "night": "Nacht",
+        "range": "Tag 08–20 · Folgende Nacht 20–08",
+        "hours": "Niederschlagschance pro Stunde",
+        "now": "Jetzt",
+        "window": "Nächste 12 Stunden",
+        "dryWindow": "Niederschlagschance in den nächsten 12 Stunden 0 %",
+        "dry": "Niederschlagschance tagsüber 0 %",
+        "peak": "Höchste Niederschlagschance um {time} · {chance}",
+        "partial": "Unvollständige Vorhersage",
+        "stale": "Letzte Aktualisierung",
+        "radar": "Niederschlagsradar",
+        "satellite": "Satellit",
+        "whereRain": "Wo fällt Niederschlag?",
+        "clouds": "Bewölkung",
+        "map": "Satellit und Radar",
+        "waiting": "Karte wird geladen…",
+        "missing": "Keine Daten",
+        "rain": "Regen",
+        "snow": "Schnee",
+        "updated": "Abgerufen um {time}"
+      },
       "controls": "Bedienung",
       "inside": "Drinnen",
       "outside": "Draussen",

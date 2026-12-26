@@ -9,7 +9,7 @@
 # from templates/, ramka-preview.<lang>.yaml (unless preview_dashboard is false) and, with ng,
 # ramka-ng.<lang>.yaml and ramka-start.<lang>.yaml. Upgrade notes for an existing home: UPGRADE.md.
 id: ramka
-version: 0.58.0
+version: 0.59.0
 summary: Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar
 description_key: meta.description
 photo: null
@@ -251,7 +251,8 @@ inputs:
     default: null
     example: {width: 1100, height: 720}
   ng:                           # Ramka NG (SPEC-072): absent or enabled: false renders nothing of it, today's Ramka byte for byte
-    type: "{enabled?: bool, screens?: list[{id, label?, placement, room?, tablet?: bool, stand?: entity_id, local?: bool, appliance_areas?: list[area_id], appliance_control?: bool}]}"
+    type: "{enabled?: bool, screens?: list[{id, label?, placement, room?, tablet?: bool, stand?: entity_id, local?: bool, appliance_areas?: list[area_id], appliance_control?: bool, weather_widget?: map}]}"
+    # SPEC-106: per-screen weather_widget options and forecast source in README, Full-screen weather.
     default: null               # id a slug [a-z0-9_]+, unique; label defaults to the id title-cased; placement far | near | hand;
     example:                    # room a key of the home's rooms; tablet true on at most one screen (the component's tablet);
       enabled: true             # stand: a sensor whose Charging / Full means the screen sits on its stand. Checked by catalog_check.

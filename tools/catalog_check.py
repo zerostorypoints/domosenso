@@ -170,9 +170,60 @@ def _artifact_paths(artifacts: dict) -> list[tuple[str, str, bool]]:
 
 RAMKA_NG_PLACEMENTS = ["far", "near", "hand"]
 # The same list as in components/ramka/templates/_ng.jinja.
-RAMKA_NG_SCREEN_KEYS = ["id", "label", "placement", "room", "tablet", "stand", "local", "appliance_areas", "appliance_control"]
+RAMKA_NG_SCREEN_KEYS = ["id", "label", "placement", "room", "tablet", "stand", "local", "appliance_areas", "appliance_control", "weather_widget"]
 _SLUG = re.compile(r"^[a-z0-9_]+$")
 _ENTITY_ID = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
+
+
+def check_weather_widget(spec, where: str) -> list[str]:
+    """SPEC-106. Check before rendering drops nulls or serialises the screen."""
+    if not isinstance(spec, dict):
+        return [f"{where}: expected a mapping"]
+    flags = {"current", "night", "precipitation", "history", "cloud_history"}
+    keys = flags | {"city", "views", "entity", "days", "lat", "lon", "zoom", "places", "background"}
+    errors = [f"{where}.{k}: unknown weather option" for k in spec if k not in keys]
+
+    def text(v):
+        return isinstance(v, str) and bool(v.strip())
+
+    def between(v, low, high):
+        return type(v) in (float, int) and low <= v <= high
+
+    def coordinates(lat, lon):
+        # The 2x2 radar footprint must fit in the Mercator tile range at z7.
+        return between(lat, -84, 84) and between(lon, -178.5, 178.5)
+
+    if not text(spec.get("city")):
+        errors.append(f"{where}.city: give a location label")
+    for key in flags.intersection(spec):
+        if not isinstance(spec[key], bool):
+            errors.append(f"{where}.{key}: expected true or false")
+    views = spec.get("views", ["weather"])
+    if (not isinstance(views, list) or not views or any(v not in ("weather", "radar", "clouds") for v in views)
+            or len(set(views)) != len(views)):
+        return errors + [f"{where}.views: choose weather, radar or clouds without duplicates"]
+    if "weather" in views or "entity" in spec:
+        if not isinstance(spec.get("entity"), str) or not re.fullmatch(r"sensor[.][a-z0-9_]+", spec["entity"]):
+            errors.append(f"{where}.entity: expected an hourly sensor")
+    if type(spec.get("days", 5)) is not int or not 1 <= spec.get("days", 5) <= 5:
+        errors.append(f"{where}.days: expected an integer from 1 to 5")
+    if ("radar" in views or "clouds" in views or "lat" in spec or "lon" in spec) and not coordinates(
+            spec.get("lat"), spec.get("lon")):
+        errors.append(f"{where}: give lat (-84 to 84) and lon (-178.5 to 178.5)")
+    places = spec.get("places", [])
+    if not isinstance(places, list) or any(
+            not isinstance(p, list) or len(p) != 3 or not coordinates(*p[:2]) or not text(p[2]) for p in places):
+        errors.append(f"{where}.places: expected a list of [latitude, longitude, label]")
+    minimum = 2 if "background" in spec else 1
+    if not between(spec.get("zoom", 1), minimum, 5):
+        errors.append(f"{where}.zoom: expected a number from {minimum} to 5")
+    if "background" in spec:
+        bg = spec["background"]
+        if ("radar" not in views or not isinstance(bg, dict) or set(bg) != {"url", "credit"}
+                or not text(bg["credit"]) or not text(bg["url"]) or ".." in bg["url"]
+                or not re.fullmatch(r"/local/[a-zA-Z0-9_./-]+[.](png|jpg|jpeg|webp)", bg["url"])):
+            errors.append(f"{where}.background: supply a local radar image under /local/ and credit")
+    return errors
 
 
 def check_ramka_ng(inputs: dict, rooms: list[str] | None = None) -> list[str]:
@@ -186,6 +237,8 @@ def check_ramka_ng(inputs: dict, rooms: list[str] | None = None) -> list[str]:
     for n, screen in enumerate(ng.get("screens") or []):
         where = f"ng.screens.{n}"
         errors += [f"{where}.{key}: not a key of a screen ({', '.join(RAMKA_NG_SCREEN_KEYS)})" for key in screen if key not in RAMKA_NG_SCREEN_KEYS]
+        if "weather_widget" in screen:
+            errors += check_weather_widget(screen["weather_widget"], f"{where}.weather_widget")
         sid = screen.get("id")
         if not isinstance(sid, str) or not _SLUG.match(sid):
             errors.append(f"{where}.id: '{sid}' is not a slug ([a-z0-9_]+)")

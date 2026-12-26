@@ -2,13 +2,33 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## 0.58.0 (unreleased) · Air conditioner
+## 0.59.0 (unreleased) · Air conditioner
 
 Nothing to do. An air conditioner stands among the appliances once `appliances` 0.3.0 has one in its inputs. Its card shows the mode, the
 room's temperature and the target; its window turns it on and off and sets mode, temperature and fan.
 
 - Whoever can use this screen can then switch it. `appliance_control: false` at a screen leaves the values and takes the buttons away.
 - With the component `energy` take 0.4.1 too.
+
+## 0.58.0 · Full-screen weather (SPEC-106), indoor climate and plant charts
+
+NG Air and Overview keep the hourly curve when a reading returns within one
+minute. The detailed chart still shows the gap. Time above the CO₂ limit restarts
+after any interruption. No configuration change is needed.
+
+Existing rotations stay unchanged. To opt in to weather, set `weather_widget` on each
+chosen NG screen, [configure the source](README.md#full-screen-weather-spec-106), render,
+reload and select the views in Settings. Existing JavaScript factories remain available.
+Remove any custom registrations for the same views before switching to this configuration.
+Deselect the views and remove the mapping to revert.
+
+The optional [Climate module](README.md#full-screen-weather-spec-106) pairs temperature
+and humidity readings using Recorder statistics. Keep the existing Climate view by
+omitting the custom registration.
+
+Ambient automatically gives one or two plants larger photos when space allows and
+plots up to 24 hours of soil moisture from the first two five-minute samples.
+Larger collections keep their seven-day charts. No plant configuration changes are required.
 
 ## 0.57.0 (2026-12-26) · One window for each device
 

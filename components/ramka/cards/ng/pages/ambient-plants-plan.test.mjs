@@ -299,3 +299,17 @@ test("a particulate-only station before a CO₂ station keeps the air-only layou
     assert.ok(todoOf(ctx).some(item=>item.kind==="high" && item.text.includes("Window")));
   }
 });
+
+test("the one-day moisture chart uses five-minute data without replacing the dashboard cache", async () => {
+  const { plantStats, clearPlantStats } = await import("./plants.js");
+  clearPlantStats();
+  const calls = [];
+  const hass = { callWS: async q => { calls.push(q.period); return {}; } };
+  const id = ["sensor.soil"];
+  await plantStats(hass, id, 1, 0, "5minute");
+  await plantStats(hass, id, 1, 0);
+  await plantStats(hass, id, 1, 290000, "5minute");
+  await plantStats(hass, id, 1, 301000, "5minute");
+  assert.deepEqual(calls, ["5minute", "hour", "5minute"]);
+  clearPlantStats();
+});

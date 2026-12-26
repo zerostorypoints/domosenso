@@ -975,6 +975,7 @@
       "no_reading": "Brak odczytu",
       "all_good": "Wszystko dobrze",
       "water_under": "podlać poniżej {min} %",
+      "soil": "Wilgotność gleby",
       "moisture_days": "Wilgotność gleby, {count} dni",
       "dots": "Roślin: {count}, strona {page} z {pages}"
     },
@@ -1165,6 +1166,30 @@
       "respond_timeout": "Brak odpowiedzi systemu powiadomień"
     },
     "ambient": {
+      "forecast": {
+        "title": "Pogoda",
+        "day": "Dzień",
+        "night": "Noc",
+        "range": "Dzień 8–20 · Następna noc 20–8",
+        "hours": "Szansa opadów co godzinę",
+        "now": "Teraz",
+        "window": "Najbliższe 12 godzin",
+        "dryWindow": "Szansa opadów w ciągu 12 godzin 0%",
+        "dry": "Szansa opadów w dzień 0%",
+        "peak": "Największa szansa opadów o {time} · {chance}",
+        "partial": "Brak części danych",
+        "stale": "Ostatnia aktualizacja",
+        "radar": "Radar opadów",
+        "satellite": "Satelita",
+        "whereRain": "Gdzie pada?",
+        "clouds": "Zachmurzenie",
+        "map": "Satelita i radar",
+        "waiting": "Pobieram mapę…",
+        "missing": "Brak danych",
+        "rain": "Deszcz",
+        "snow": "Śnieg",
+        "updated": "Pobrano o {time}"
+      },
       "controls": "Kontrolki",
       "inside": "W domu",
       "outside": "Na zewnątrz",

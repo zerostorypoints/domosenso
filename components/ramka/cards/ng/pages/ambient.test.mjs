@@ -783,3 +783,14 @@ test("an overview that has a card stays the first screen, Energy the next", () =
   mock.timers.tick(20000);
   assert.notEqual(amb(app).dataset.step, "overview");
 });
+
+test("weather-only screens start and rotate without a room sensor", () => {
+  for (const id of ["weather", "clouds"]) stubPage("ambient-" + id);
+  const config = { ...CONFIG, rooms: [], weather_widget: { views: ["weather", "clouds"] } };
+  const app = appOf(hassOf({rotate:"on", rotation:"weather,air,clouds"}), config);
+  assert.equal(amb(app).dataset.step, "weather");
+  mock.timers.tick(20000);
+  assert.equal(amb(app).dataset.step, "clouds");
+  mock.timers.tick(20000);
+  assert.equal(amb(app).dataset.step, "weather");
+});
