@@ -1,0 +1,11 @@
+[#
+  The Modbus models a gateway can read (SPEC-103), one per file in esphome/models/.
+  phases: the values of a meter's `phases` it can serve. polls: its rates, for the load of the bus:
+  every so many seconds, how many reads (runs of neighbouring registers) of how many registers in all.
+#]
+[%- set MODELS = {
+  'sdm630': {'name': 'Eastron SDM630-Modbus V2', 'phases': [3], 'polls': [
+    {'every': 10, 'reads': 2, 'registers': 20},
+    {'every': 60, 'reads': 4, 'registers': 40},
+    {'every': 300, 'reads': 6, 'registers': 36}]},
+} -%]

@@ -1,0 +1,701 @@
+# domosenso component energy-meter: one Eastron SDM630-Modbus V2 on a gateway's bus (SPEC-103), pulled by the
+# home's device file once per meter, next to gateway.yaml, with these vars:
+#
+#   meter           a prefix for this meter's ids inside the firmware
+#   address         its Modbus address, 1 to 247
+#   bus             the id of the bus in gateway.yaml: rs485
+#   device          the id of the meter's device in `esphome: devices:`. It is a part of every entity's
+#                   identity: change it and Home Assistant loses the history, or gives it to another meter
+#   name_<reading>  the name of each entity
+#
+# Read only. Input registers (function 4), FLOAT32, from the maker's Modbus sheet. Three controllers with
+# one address give three rates: every 10 s, every minute, every 5 minutes. `timeout` turns a value into
+# unknown when the meter stops answering, so that no stale one stays.
+
+modbus_controller:
+  - id: ${meter}
+    address: ${address}
+    modbus_id: ${bus}
+    update_interval: 10s
+    max_cmd_retries: 1
+  - id: ${meter}_minute
+    address: ${address}
+    modbus_id: ${bus}
+    update_interval: 60s
+    max_cmd_retries: 1
+  - id: ${meter}_rare
+    address: ${address}
+    modbus_id: ${bus}
+    update_interval: 5min
+    max_cmd_retries: 1
+
+binary_sensor:
+  - platform: template
+    # Follows the voltage, which `timeout` turns into unknown. The controller's own on_online fires only after a failure.
+    lambda: return !std::isnan(id(${meter}_voltage_l1).state);
+    device_id: ${device}
+    name: ${name_online}
+    device_class: connectivity
+    entity_category: diagnostic
+
+sensor:
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}
+    device_id: ${device}
+    id: ${meter}_voltage_l1
+    name: ${name_voltage_l1}
+    register_type: read
+    address: 0
+    value_type: FP32
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - round: 1
+      - timeout: 60s
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}
+    device_id: ${device}
+    name: ${name_voltage_l2}
+    register_type: read
+    address: 2
+    value_type: FP32
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - round: 1
+      - timeout: 60s
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}
+    device_id: ${device}
+    name: ${name_voltage_l3}
+    register_type: read
+    address: 4
+    value_type: FP32
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - round: 1
+      - timeout: 60s
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}
+    device_id: ${device}
+    name: ${name_current_l1}
+    register_type: read
+    address: 6
+    value_type: FP32
+    unit_of_measurement: "A"
+    device_class: current
+    state_class: measurement
+    accuracy_decimals: 2
+    filters:
+      - round: 2
+      - timeout: 60s
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}
+    device_id: ${device}
+    name: ${name_current_l2}
+    register_type: read
+    address: 8
+    value_type: FP32
+    unit_of_measurement: "A"
+    device_class: current
+    state_class: measurement
+    accuracy_decimals: 2
+    filters:
+      - round: 2
+      - timeout: 60s
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}
+    device_id: ${device}
+    name: ${name_current_l3}
+    register_type: read
+    address: 10
+    value_type: FP32
+    unit_of_measurement: "A"
+    device_class: current
+    state_class: measurement
+    accuracy_decimals: 2
+    filters:
+      - round: 2
+      - timeout: 60s
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}
+    device_id: ${device}
+    name: ${name_power_l1}
+    register_type: read
+    address: 12
+    value_type: FP32
+    unit_of_measurement: "W"
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 0
+    filters:
+      - round: 0
+      - timeout: 60s
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}
+    device_id: ${device}
+    name: ${name_power_l2}
+    register_type: read
+    address: 14
+    value_type: FP32
+    unit_of_measurement: "W"
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 0
+    filters:
+      - round: 0
+      - timeout: 60s
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}
+    device_id: ${device}
+    name: ${name_power_l3}
+    register_type: read
+    address: 16
+    value_type: FP32
+    unit_of_measurement: "W"
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 0
+    filters:
+      - round: 0
+      - timeout: 60s
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}
+    device_id: ${device}
+    name: ${name_power}
+    register_type: read
+    address: 52
+    value_type: FP32
+    unit_of_measurement: "W"
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 0
+    filters:
+      - round: 0
+      - timeout: 60s
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_minute
+    device_id: ${device}
+    name: ${name_apparent_power_l1}
+    register_type: read
+    address: 18
+    value_type: FP32
+    unit_of_measurement: "VA"
+    device_class: apparent_power
+    state_class: measurement
+    accuracy_decimals: 0
+    filters:
+      - round: 0
+      - timeout: 5min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_minute
+    device_id: ${device}
+    name: ${name_apparent_power_l2}
+    register_type: read
+    address: 20
+    value_type: FP32
+    unit_of_measurement: "VA"
+    device_class: apparent_power
+    state_class: measurement
+    accuracy_decimals: 0
+    filters:
+      - round: 0
+      - timeout: 5min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_minute
+    device_id: ${device}
+    name: ${name_apparent_power_l3}
+    register_type: read
+    address: 22
+    value_type: FP32
+    unit_of_measurement: "VA"
+    device_class: apparent_power
+    state_class: measurement
+    accuracy_decimals: 0
+    filters:
+      - round: 0
+      - timeout: 5min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_minute
+    device_id: ${device}
+    name: ${name_reactive_power_l1}
+    register_type: read
+    address: 24
+    value_type: FP32
+    unit_of_measurement: "var"
+    device_class: reactive_power
+    state_class: measurement
+    accuracy_decimals: 0
+    filters:
+      - round: 0
+      - timeout: 5min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_minute
+    device_id: ${device}
+    name: ${name_reactive_power_l2}
+    register_type: read
+    address: 26
+    value_type: FP32
+    unit_of_measurement: "var"
+    device_class: reactive_power
+    state_class: measurement
+    accuracy_decimals: 0
+    filters:
+      - round: 0
+      - timeout: 5min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_minute
+    device_id: ${device}
+    name: ${name_reactive_power_l3}
+    register_type: read
+    address: 28
+    value_type: FP32
+    unit_of_measurement: "var"
+    device_class: reactive_power
+    state_class: measurement
+    accuracy_decimals: 0
+    filters:
+      - round: 0
+      - timeout: 5min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_minute
+    device_id: ${device}
+    name: ${name_power_factor_l1}
+    register_type: read
+    address: 30
+    value_type: FP32
+    device_class: power_factor
+    state_class: measurement
+    accuracy_decimals: 2
+    filters:
+      - round: 2
+      - timeout: 5min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_minute
+    device_id: ${device}
+    name: ${name_power_factor_l2}
+    register_type: read
+    address: 32
+    value_type: FP32
+    device_class: power_factor
+    state_class: measurement
+    accuracy_decimals: 2
+    filters:
+      - round: 2
+      - timeout: 5min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_minute
+    device_id: ${device}
+    name: ${name_power_factor_l3}
+    register_type: read
+    address: 34
+    value_type: FP32
+    device_class: power_factor
+    state_class: measurement
+    accuracy_decimals: 2
+    filters:
+      - round: 2
+      - timeout: 5min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_minute
+    device_id: ${device}
+    name: ${name_phase_angle_l1}
+    register_type: read
+    address: 36
+    value_type: FP32
+    unit_of_measurement: "°"
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - round: 1
+      - timeout: 5min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_minute
+    device_id: ${device}
+    name: ${name_phase_angle_l2}
+    register_type: read
+    address: 38
+    value_type: FP32
+    unit_of_measurement: "°"
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - round: 1
+      - timeout: 5min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_minute
+    device_id: ${device}
+    name: ${name_phase_angle_l3}
+    register_type: read
+    address: 40
+    value_type: FP32
+    unit_of_measurement: "°"
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - round: 1
+      - timeout: 5min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_minute
+    device_id: ${device}
+    name: ${name_apparent_power}
+    register_type: read
+    address: 56
+    value_type: FP32
+    unit_of_measurement: "VA"
+    device_class: apparent_power
+    state_class: measurement
+    accuracy_decimals: 0
+    filters:
+      - round: 0
+      - timeout: 5min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_minute
+    device_id: ${device}
+    name: ${name_reactive_power}
+    register_type: read
+    address: 60
+    value_type: FP32
+    unit_of_measurement: "var"
+    device_class: reactive_power
+    state_class: measurement
+    accuracy_decimals: 0
+    filters:
+      - round: 0
+      - timeout: 5min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_minute
+    device_id: ${device}
+    name: ${name_power_factor}
+    register_type: read
+    address: 62
+    value_type: FP32
+    device_class: power_factor
+    state_class: measurement
+    accuracy_decimals: 2
+    filters:
+      - round: 2
+      - timeout: 5min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_minute
+    device_id: ${device}
+    name: ${name_frequency}
+    register_type: read
+    address: 70
+    value_type: FP32
+    unit_of_measurement: "Hz"
+    device_class: frequency
+    state_class: measurement
+    accuracy_decimals: 2
+    filters:
+      - round: 2
+      - timeout: 5min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_minute
+    device_id: ${device}
+    name: ${name_energy_imported}
+    register_type: read
+    address: 72
+    value_type: FP32
+    unit_of_measurement: "kWh"
+    device_class: energy
+    state_class: total_increasing
+    accuracy_decimals: 2
+    filters:
+      - round: 2
+      - timeout: 5min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_minute
+    device_id: ${device}
+    name: ${name_energy_exported}
+    register_type: read
+    address: 74
+    value_type: FP32
+    unit_of_measurement: "kWh"
+    device_class: energy
+    state_class: total_increasing
+    accuracy_decimals: 2
+    filters:
+      - round: 2
+      - timeout: 5min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_minute
+    device_id: ${device}
+    name: ${name_reactive_energy_imported}
+    register_type: read
+    address: 76
+    value_type: FP32
+    unit_of_measurement: "kvarh"
+    device_class: reactive_energy
+    state_class: total_increasing
+    accuracy_decimals: 2
+    filters:
+      - round: 2
+      - timeout: 5min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_minute
+    device_id: ${device}
+    name: ${name_reactive_energy_exported}
+    register_type: read
+    address: 78
+    value_type: FP32
+    unit_of_measurement: "kvarh"
+    device_class: reactive_energy
+    state_class: total_increasing
+    accuracy_decimals: 2
+    filters:
+      - round: 2
+      - timeout: 5min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_rare
+    device_id: ${device}
+    name: ${name_power_demand}
+    register_type: read
+    address: 84
+    value_type: FP32
+    unit_of_measurement: "W"
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 0
+    filters:
+      - round: 0
+      - timeout: 20min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_rare
+    device_id: ${device}
+    name: ${name_power_demand_max}
+    register_type: read
+    address: 86
+    value_type: FP32
+    unit_of_measurement: "W"
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 0
+    filters:
+      - round: 0
+      - timeout: 20min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_rare
+    device_id: ${device}
+    name: ${name_apparent_power_demand}
+    register_type: read
+    address: 100
+    value_type: FP32
+    unit_of_measurement: "VA"
+    device_class: apparent_power
+    state_class: measurement
+    accuracy_decimals: 0
+    filters:
+      - round: 0
+      - timeout: 20min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_rare
+    device_id: ${device}
+    name: ${name_apparent_power_demand_max}
+    register_type: read
+    address: 102
+    value_type: FP32
+    unit_of_measurement: "VA"
+    device_class: apparent_power
+    state_class: measurement
+    accuracy_decimals: 0
+    filters:
+      - round: 0
+      - timeout: 20min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_rare
+    device_id: ${device}
+    name: ${name_neutral_current_demand}
+    register_type: read
+    address: 104
+    value_type: FP32
+    unit_of_measurement: "A"
+    device_class: current
+    state_class: measurement
+    accuracy_decimals: 2
+    filters:
+      - round: 2
+      - timeout: 20min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_rare
+    device_id: ${device}
+    name: ${name_neutral_current_demand_max}
+    register_type: read
+    address: 106
+    value_type: FP32
+    unit_of_measurement: "A"
+    device_class: current
+    state_class: measurement
+    accuracy_decimals: 2
+    filters:
+      - round: 2
+      - timeout: 20min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_rare
+    device_id: ${device}
+    name: ${name_voltage_l1_l2}
+    register_type: read
+    address: 200
+    value_type: FP32
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - round: 1
+      - timeout: 20min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_rare
+    device_id: ${device}
+    name: ${name_voltage_l2_l3}
+    register_type: read
+    address: 202
+    value_type: FP32
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - round: 1
+      - timeout: 20min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_rare
+    device_id: ${device}
+    name: ${name_voltage_l3_l1}
+    register_type: read
+    address: 204
+    value_type: FP32
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - round: 1
+      - timeout: 20min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_rare
+    device_id: ${device}
+    name: ${name_neutral_current}
+    register_type: read
+    address: 224
+    value_type: FP32
+    unit_of_measurement: "A"
+    device_class: current
+    state_class: measurement
+    accuracy_decimals: 2
+    filters:
+      - round: 2
+      - timeout: 20min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_rare
+    device_id: ${device}
+    name: ${name_voltage_thd_l1}
+    register_type: read
+    address: 234
+    value_type: FP32
+    unit_of_measurement: "%"
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - round: 1
+      - timeout: 20min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_rare
+    device_id: ${device}
+    name: ${name_voltage_thd_l2}
+    register_type: read
+    address: 236
+    value_type: FP32
+    unit_of_measurement: "%"
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - round: 1
+      - timeout: 20min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_rare
+    device_id: ${device}
+    name: ${name_voltage_thd_l3}
+    register_type: read
+    address: 238
+    value_type: FP32
+    unit_of_measurement: "%"
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - round: 1
+      - timeout: 20min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_rare
+    device_id: ${device}
+    name: ${name_current_thd_l1}
+    register_type: read
+    address: 240
+    value_type: FP32
+    unit_of_measurement: "%"
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - round: 1
+      - timeout: 20min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_rare
+    device_id: ${device}
+    name: ${name_current_thd_l2}
+    register_type: read
+    address: 242
+    value_type: FP32
+    unit_of_measurement: "%"
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - round: 1
+      - timeout: 20min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_rare
+    device_id: ${device}
+    name: ${name_current_thd_l3}
+    register_type: read
+    address: 244
+    value_type: FP32
+    unit_of_measurement: "%"
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - round: 1
+      - timeout: 20min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_rare
+    device_id: ${device}
+    name: ${name_energy_total}
+    register_type: read
+    address: 342
+    value_type: FP32
+    unit_of_measurement: "kWh"
+    device_class: energy
+    state_class: total_increasing
+    accuracy_decimals: 2
+    filters:
+      - round: 2
+      - timeout: 20min
+  - platform: modbus_controller
+    modbus_controller_id: ${meter}_rare
+    device_id: ${device}
+    name: ${name_reactive_energy_total}
+    register_type: read
+    address: 344
+    value_type: FP32
+    unit_of_measurement: "kvarh"
+    device_class: reactive_energy
+    state_class: total_increasing
+    accuracy_decimals: 2
+    filters:
+      - round: 2
+      - timeout: 20min

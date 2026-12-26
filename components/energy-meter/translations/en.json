@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "description": "Gives every electricity meter, whatever its make, the same few sensors: power, energy in both directions, and whether the meter answers. It reads meters that are already in Home Assistant, or Modbus meters through an ESP32. It never estimates.",
+    "assistant": {
+      "explain": {
+        "title": "About electricity meters",
+        "description": "The energy meter component shows electricity meters of any make with the same sensors, units and signs. It reads only and never estimates. Installed metadata does not show current readings.",
+        "examples": [
+          "What does the energy meter component do?"
+        ]
+      }
+    }
+  }
+}

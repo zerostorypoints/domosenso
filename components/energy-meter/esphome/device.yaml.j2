@@ -1,0 +1,67 @@
+[# One device file per item of the `gateways` input, written once by `domosenso add` into the home's
+   esphome_dir as <name>.yaml (SPEC-103, SPEC-015). The home owns it afterwards: a later meter is one
+   more device and one more package block here, by hand (README.md). -#]
+[%- from '_readings.jinja' import READINGS -%]
+[%- set mine = [] -%]
+[%- for m in inputs.meters | default([]) if m.source.modbus is defined and m.source.modbus.gateway == item.name %][% set _ = mine.append(m) %][% endfor -%]
+# [[ item.name ]]: a gateway that reads electricity meters over Modbus. Written once by `domosenso add`
+# from [[ component.id ]] [[ component.version ]], this home's file from now on; the packages are the catalog's at that tag.
+#
+# A meter's history hangs on its device `id` and on the names below. Choose them before the first flash.
+# On a gateway that already runs, keep the ones it has: two meters have the same reading names, so with
+# other device ids Home Assistant can give one meter's history to the other, without an error.
+# tools/esphome_identity.py in the catalog compares the old build with the new one (README.md).
+substitutions:
+  name: [[ item.name | yaml ]]
+  friendly_name: [[ item.friendly_name | default(item.name) | yaml ]]
+  tx_pin: [[ item.tx_pin | yaml ]]
+  rx_pin: [[ item.rx_pin | yaml ]]
+  baud_rate: "[[ item.baud_rate | default(9600) ]]"
+  parity: [[ item.parity | default('NONE') | yaml ]]
+  stop_bits: "[[ item.stop_bits | default(1) ]]"
+[%- if item.area is defined or mine %]
+
+esphome:
+[%- if item.area is defined %]
+  area: [[ item.area | yaml ]]
+[%- endif %]
+[%- if mine %]
+  devices:
+[%- for m in mine %]
+    - id: meter_[[ m.id ]]
+      name: [[ m.label | yaml ]]
+      relation: via               # reached through this board
+[%- endfor %]
+[%- endif %]
+[%- endif %]
+
+packages:
+  gateway: github://zerostorypoints/domosenso/components/[[ component.id ]]/esphome/gateway.yaml@[[ component.id ]]/[[ component.version ]]
+[%- for m in mine %]
+[%- if m.source.modbus.model not in READINGS %][[ fail('energy-meter: model ' ~ m.source.modbus.model ~ ' is not known; use ' ~ READINGS | join(', ')) ]][% endif %]
+  meter_[[ m.id ]]:
+    url: https://github.com/zerostorypoints/domosenso
+    ref: [[ component.id ]]/[[ component.version ]]
+    files:
+      - path: components/[[ component.id ]]/esphome/models/[[ m.source.modbus.model ]].yaml
+        vars:
+          meter: modbus_[[ m.id ]]
+          address: [[ m.source.modbus.address ]]
+          bus: rs485
+          device: meter_[[ m.id ]]
+[%- for key, name in READINGS[m.source.modbus.model] %]
+          name_[[ key ]]: [[ name | yaml ]]
+[%- endfor %]
+[%- endfor %]
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    encryption:  # uploads authenticated with the API key

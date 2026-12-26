@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "description": "Daje każdemu licznikowi prądu, niezależnie od marki, te same kilka czujników: moc, energię w obie strony i to, czy licznik odpowiada. Czyta liczniki, które Home Assistant już zna, albo liczniki Modbus przez ESP32. Nigdy nie szacuje.",
+    "assistant": {
+      "explain": {
+        "title": "O licznikach prądu",
+        "description": "Komponent pokazuje liczniki prądu każdej marki z tymi samymi czujnikami, jednostkami i znakami. Tylko czyta i nigdy nie szacuje. Zainstalowane metadane nie pokazują bieżących odczytów.",
+        "examples": [
+          "Co robi komponent licznika prądu?"
+        ]
+      }
+    }
+  }
+}
