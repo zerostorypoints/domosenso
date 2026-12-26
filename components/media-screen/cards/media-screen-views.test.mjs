@@ -1134,7 +1134,9 @@ test("landscape: the range, the balance in the key's three colours, key · chord
   assert.equal(de.el.querySelector(".key").textContent, "d-Moll · g · 118 BPM");
 });
 
-test("landscape: the picture's runs name the local keys, the present line, the gaps, the volume step's tick, the times at its ends", () => {
+test("landscape: the picture's runs name the local keys, the present line, the gaps, the volume step's tick, the times at its ends", (t) => {
+  // Draw at the player fixture's timestamp even if earlier DOM tests took over a second.
+  t.mock.method(Date, "now", () => LS_NOW);
   const view = new TrackLandscapeView(moodDeck({ value: null }, {}, "pl"));
   view.update(lsData(lsSensor(), lsPlayer(240)));
   const d = view.drawn;

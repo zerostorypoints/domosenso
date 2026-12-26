@@ -6,7 +6,8 @@ Original source: Apache-2.0, copyright 2026 ZeroStoryPoints GmbH; see ../LICENSE
 
 ## Local build and checks
 
-Use Node 22. From this directory:
+Use the latest Node 22 patch (minimum 22.13.0) or Node 24 and above.
+The test tools need Node to load ES modules from CommonJS. From this directory:
 
 ```sh
 npm ci
@@ -21,6 +22,11 @@ npm run e2e
 `next build` exports HTML to `out/`. `python3 scripts/serve.py` serves that output
 on loopback port 4336. No runtime API, Python service or Home Assistant connection
 is part of the deployed website.
+
+The npm overrides for `glob`, `minimatch` and `parse5` keep Jest, jsdom and ESLint on
+patched dependencies. ESLint plugins that use the older `minimatch` 3 API keep it.
+When updating those tools, remove each override once a clean install passes
+`npm audit`, the checks above and `npm test -- --runInBand --coverage` without it.
 
 ## Updating public content
 
