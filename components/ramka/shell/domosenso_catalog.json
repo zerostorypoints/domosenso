@@ -50,6 +50,10 @@
    "notices": [],
    "page": false
   },
+  "energy-meter": {
+   "notices": [],
+   "page": false
+  },
   "floorplan": {
    "notices": [],
    "page": true
@@ -68,7 +72,7 @@
   },
   "live-sound": {
    "notices": [],
-   "page": false
+   "page": true
   },
   "media": {
    "notices": [],

@@ -2,7 +2,7 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## 0.55.0 (unreleased) · NG Appliances page
+## 0.55.0 (2026-12-26) · NG Appliances page
 
 Optional. Install the component `appliances` 0.1.0, map the machines in its inputs and set `appliances: true` here: Ramka NG
 gets the page Appliances and an Ambient screen, with washers, dryers and dishwashers that move as they work. Without

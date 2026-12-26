@@ -1,0 +1,86 @@
+# Domosenso component manifest: energy-meter (SPEC-103). Any electricity meter behind the same few
+# entities, whatever its make: one that Home Assistant already has, or a Modbus meter read by an ESP32
+# gateway. It reads only, and it never estimates: a value the meter does not give has no entity.
+id: energy-meter
+version: 0.1.0
+summary: Any electricity meter, whatever its make, behind the same few entities
+description_key: meta.description
+photo: null
+
+devices:
+  requires: []
+  optional:                       # a gateway for Modbus meters
+    - kind: esp32-board
+      count: "1 per bus"
+      note: "a plain ESP32 DevKit with 4 MB of flash"
+    - kind: rs485-converter
+      note: "3.3 V logic, between the board and the bus"
+    - kind: modbus-electricity-meter
+      note: "a model of the README's table"
+
+host:
+  installs: [container, haos]
+  ha_min: "2026.9"
+
+integrations:
+  - {name: template, source: core, setup: "none: the package's sensors"}
+  - {name: esphome, source: core, required: false, setup: "with a gateway: flash the device file `add` writes, then add the node in Settings → Devices & services"}
+
+inputs:
+  # role says what the meter measures, and with it the ordinary direction (power above zero, `energy`):
+  # grid: the home buys; source: it gives to the home (an inverter); device: the device uses.
+  # A source is entities or modbus. entities needs power or phase_power (one id per phase); W, kW, Wh and
+  # kWh are read. Beside modbus, entities only names the gateway's ids when they are not the default ones.
+  # invert: the meter is wired the other way: power changes its sign and the two energies change places.
+  meters:
+    type: "list[{id: slug, label: string, role: grid | source | device, phases: 1 | 3, source: {entities?: {power?, phase_power?: list[entity_id], energy?, energy_returned?, online?}, modbus?: {gateway, model: sdm630, address: int}, invert?: bool}}]"
+    default: []
+    example: [{id: grid, label: Main meter, role: grid, phases: 3, source: {modbus: {gateway: meter-gateway, model: sdm630, address: 1}}}, {id: heating, label: Floor heating, role: device, phases: 1, source: {entities: {power: sensor.plug_power, energy: sensor.plug_energy}}}]
+  gateways:                       # one ESP32 with an RS485 converter each; only for modbus
+    type: "list[{name: slug, friendly_name?: string, area?: area_name, tx_pin, rx_pin, baud_rate?: int, parity?: NONE | EVEN | ODD, stop_bits?: 1 | 2}]"
+    default: []
+    example: [{name: meter-gateway, friendly_name: Meter gateway, tx_pin: GPIO17, rx_pin: GPIO16, baud_rate: 9600, parity: NONE}]
+
+assistant:
+  version: 1
+  definition: assistant.yaml
+  bindings: templates/assistant-bindings.yaml.j2
+
+artifacts:
+  templates:
+    - templates/assistant-bindings.yaml.j2
+    - templates/package.yaml.j2   # -> packages/energy_meter.yaml
+  esphome:                        # with gateways
+    packages:                     # remote packages, github://zerostorypoints/domosenso/components/energy-meter/esphome/<file>@energy-meter/<version>
+      - {file: esphome/gateway.yaml, project: domosenso.energy-meter}
+      - {file: esphome/models/sdm630.yaml}   # once per meter, with vars (device.yaml.j2)
+    instance: examples/demo-home/esphome/<name>.yaml
+    devices:
+      {template: esphome/device.yaml.j2, each: gateways, file: <name>.yaml}
+    secrets: [wifi_ssid, wifi_password, api_encryption_key]
+  ha_packages: []
+  services: []
+
+provides:
+  # Ids, units and signs are stable. An entity whose value the meter does not give is not there; one
+  # whose reading is missing is unavailable.
+  entities:
+    - {id: "sensor.energy_meter_<id>_power", quantity: power, stability: stable, note: "W; above zero the role's ordinary direction; the sum of the phases when the meter gives no total; attributes component, id, role, phases, and model with modbus (additive-only)"}
+    - {id: "sensor.energy_meter_<id>_power_{l1,l2,l3}", quantity: power, stability: stable, note: "W; with phases 3, when the meter gives them"}
+    - {id: "sensor.energy_meter_<id>_energy", stability: stable, note: "kWh, total increasing; the ordinary direction"}
+    - {id: "sensor.energy_meter_<id>_energy_returned", stability: stable, note: "kWh, total increasing; the other direction"}
+    - {id: "binary_sensor.energy_meter_<id>_online", stability: stable, note: "the source's own online entity, else whether the power has a number"}
+
+    # with a gateway: the entities of each meter's own device; ids built by HA from the meter's label and
+    # the names in the device file. The other readings of a model (voltage, current, ...) are beside them.
+    - {id: "sensor.<label slug>_{power,power_l1,power_l2,power_l3,energy_imported,energy_exported}", stability: stable, from: esphome}
+    - {id: "binary_sensor.<label slug>_online", stability: stable, from: esphome}
+    - {id: "sensor.<friendly name slug>_wi_fi_signal", stability: stable, from: esphome}
+
+consumes: []
+
+tested:
+  ha: ["2026.12.2"]
+  esphome: ["2026.12.2"]        # config and compile of the demo device file
+  homes: 0
+local_only: true
