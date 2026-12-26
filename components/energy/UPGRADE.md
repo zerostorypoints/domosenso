@@ -10,7 +10,8 @@ With the component `appliances` 0.1.0 or later in the same home, every device is
   with that meter as its upstream device. Otherwise it is counted twice, and the use without a meter of its own is too low.
 - The picture of the now and the advice take what runs, is paused, waits or can be emptied from `appliances`. Then the
   input `appliances` here can go. **First give each entry of `advice.loads` the `id` its machine has in `appliances`**: they are matched by nothing
-  else, and with another id a machine that runs is still advised to start. Then remove the input. If its entries had `refresh: true`, set `refresh: true` at the machine in the inputs of
+  else, and with another id a machine that runs is still advised to start. Without `advice.loads` in your inputs the ids are `dishwasher` and `washer`:
+  write the list out if your machines are called otherwise. Then remove the entries that are machines there, and the input when none is left. If its entries had `refresh: true`, set `refresh: true` at the machine in the inputs of
   `appliances` instead; the automation is then `automation.appliances_refresh`. A home without `appliances` changes nothing.
 
 New: `custom:energy-device-card`, all that one device tells about electricity. A tap on a device in a card sends the event
