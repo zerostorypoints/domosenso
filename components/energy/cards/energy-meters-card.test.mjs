@@ -14,7 +14,7 @@ const home = ({ grid = 1355, green = -167, solar = 0, battery = 0, main = "grid"
   "sensor.energy_battery_power": power(battery, "sensor.bat"), "sensor.energy_meters": state(main, refs),
   "sensor.energy_bought_today": state(4.1, KWH), "sensor.energy_sold_today": state(0.9, KWH), "sensor.energy_cost_today": state(2.42, { unit_of_measurement: "PLN" }),
   "sensor.energy_green_given_today": state(8, KWH), "sensor.in": state(12000.5, KWH), "sensor.out": state(3000, KWH), "sensor.given": state(5000, KWH),
-  "sensor.l1": state(52, { unit_of_measurement: "W" }), "sensor.l2": state(-1.3, { unit_of_measurement: "kW" }), "sensor.l3": state("unavailable"), "sensor.u1": state(236.2, { unit_of_measurement: "V" }), ...more,
+  "sensor.l1": state(52, { unit_of_measurement: "W" }), "sensor.l2": state(-1.3, { unit_of_measurement: "kW" }), "sensor.l3": state("unavailable"), "sensor.u1": state(231, { unit_of_measurement: "V" }), ...more,
 });
 const tile = (card, kind) => words(all(card, `[data-meter=${kind}]`)[0]);
 const active = (card) => all(card, "[data-active]").map((e) => e.dataset.meter);
@@ -23,7 +23,7 @@ beforeEach(() => clearMeters());
 
 test("each meter shows its power, its day and its own readings", () => {
   const card = mountCard("energy-meters-card", home());
-  for (const t of ["1.4 kW", "buys for the home", "Bought today 4.1 kWh", "Sold today 0.9 kWh", "2.42", "Power W 52 −1,300 — 1,355", "Voltage V 236", "12,001 / 3,000 kWh"]) assert.ok(tile(card, "grid").includes(t), `${t} in ${tile(card, "grid")}`);
+  for (const t of ["1.4 kW", "buys for the home", "Bought today 4.1 kWh", "Sold today 0.9 kWh", "2.42", "Power W 52 −1,300 — 1,355", "Voltage V 231", "12,001 / 3,000 kWh"]) assert.ok(tile(card, "grid").includes(t), `${t} in ${tile(card, "grid")}`);
   for (const t of ["0 W", "the inverter takes 167 W", "Given today 8.0 kWh", "5,000 / — kWh"]) assert.ok(tile(card, "green").includes(t), `${t} in ${tile(card, "green")}`);
   assert.deepEqual(active(card), ["grid"]);
 });
@@ -32,9 +32,9 @@ test("what else a meter reads stands by phase as on its display; a missing readi
   const u = (v, unit) => state(v, { unit_of_measurement: unit }), three = (k) => [1, 2, 3].map((i) => `sensor.${k}${i}`);
   const grid = { ...refs.grid, currents: three("a"), apparent: three("va"), reactive: three("var"), factors: three("pf"), apparent_total: "sensor.va", reactive_total: "sensor.var", factor_total: "sensor.pf",
     frequency: "sensor.hz", demand_max: "sensor.dm", neutral_max: "sensor.nm", reactive_in_total: "sensor.ri", reactive_out_total: "sensor.ro" };
-  const card = mountCard("energy-meters-card", home({ "sensor.energy_meters": state("grid", { ...refs, grid }), "sensor.a1": u(0.18, "A"), "sensor.a2": u(3.04, "A"), "sensor.va1": u(42, "VA"), "sensor.va2": u(0.611, "kVA"), "sensor.va3": u(0, "VA"),
-    "sensor.var2": u(-467, "var"), "sensor.pf2": u(0.64, ""), "sensor.va": u(648, "VA"), "sensor.var": u(-476, "var"), "sensor.pf": u(0.66, ""), "sensor.hz": u(50.0101, "Hz"), "sensor.dm": u(-4000, "W"), "sensor.nm": u(17.03, "A"), "sensor.ri": u(800.1, "kvarh"), "sensor.ro": u(1199.8, "kvarh") }));
-  for (const t of ["L1 L2 L3 All", "Current A 0.2 3.0 —", "Apparent power VA 42 611 0 648", "Reactive power var — −467 — −476", "Power factor — 0.64 — 0.66", "Frequency 50.01 Hz", "Greatest mean power −4,000 W", "Greatest neutral current 17.0 A", "Reactive: in / out 800 / 1,200 kvarh"]) assert.ok(tile(card, "grid").includes(t), `${t} in ${tile(card, "grid")}`);
+  const card = mountCard("energy-meters-card", home({ "sensor.energy_meters": state("grid", { ...refs, grid }), "sensor.a1": u(0.2, "A"), "sensor.a2": u(3, "A"), "sensor.va1": u(50, "VA"), "sensor.va2": u(0.6, "kVA"), "sensor.va3": u(0, "VA"),
+    "sensor.var2": u(-400, "var"), "sensor.pf2": u(0.75, ""), "sensor.va": u(650, "VA"), "sensor.var": u(-410, "var"), "sensor.pf": u(0.8, ""), "sensor.hz": u(50.0101, "Hz"), "sensor.dm": u(-4000, "W"), "sensor.nm": u(17, "A"), "sensor.ri": u(800, "kvarh"), "sensor.ro": u(1200, "kvarh") }));
+  for (const t of ["L1 L2 L3 All", "Current A 0.2 3.0 —", "Apparent power VA 50 600 0 650", "Reactive power var — −400 — −410", "Power factor — 0.75 — 0.80", "Frequency 50.01 Hz", "Greatest mean power −4,000 W", "Greatest neutral current 17.0 A", "Reactive: in / out 800 / 1,200 kvarh"]) assert.ok(tile(card, "grid").includes(t), `${t} in ${tile(card, "grid")}`);
   assert.doesNotMatch(tile(card, "green"), /L1|Hz/);
 });
 

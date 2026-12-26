@@ -6,22 +6,28 @@
 # Without a battery or panels take their counters out here and in both templates below.
 #
 # Every counter goes through a utility meter, also one that starts again by itself: so all begin the day at the same moment.
+# `always_available`: an inverter that sleeps at night does not hold yesterday's total into the morning.
+# `periodically_resetting: false`: what was used while a counter was silent or Home Assistant restarted is added when it
+# comes back, on the day it comes back. It also suits a counter that starts again by itself.
 utility_meter:
-  home_grid_bought_today: {source: sensor.grid_meter_import, name: Home grid bought today, unique_id: home_grid_bought_today, cycle: daily}
-  home_grid_sold_today: {source: sensor.grid_meter_export, name: Home grid sold today, unique_id: home_grid_sold_today, cycle: daily}
-  home_solar_today: {source: sensor.inverter_pv_energy, name: Home solar today, unique_id: home_solar_today, cycle: daily}
-  home_battery_given_today: {source: sensor.inverter_battery_discharge, name: Home battery given today, unique_id: home_battery_given_today, cycle: daily}
-  home_battery_taken_today: {source: sensor.inverter_battery_charge, name: Home battery taken today, unique_id: home_battery_taken_today, cycle: daily}
+  home_grid_bought_today: {source: sensor.grid_meter_import, name: Home grid bought today, unique_id: home_grid_bought_today, cycle: daily, periodically_resetting: false, always_available: true}
+  home_grid_sold_today: {source: sensor.grid_meter_export, name: Home grid sold today, unique_id: home_grid_sold_today, cycle: daily, periodically_resetting: false, always_available: true}
+  home_solar_today: {source: sensor.inverter_pv_energy, name: Home solar today, unique_id: home_solar_today, cycle: daily, periodically_resetting: false, always_available: true}
+  home_battery_given_today: {source: sensor.inverter_battery_discharge, name: Home battery given today, unique_id: home_battery_given_today, cycle: daily, periodically_resetting: false, always_available: true}
+  home_battery_taken_today: {source: sensor.inverter_battery_charge, name: Home battery taken today, unique_id: home_battery_taken_today, cycle: daily, periodically_resetting: false, always_available: true}
 
 # Bought less sold, plus the sun, plus what the battery gave less what it took. The inverter's losses are in it.
 # The counters report at different moments, so the balance dips now and then, and Home Assistant would take a dip for a
 # new start and count the day twice. Therefore the sensor never falls within a day. It is worked out half a minute past
-# every fifth minute, clear of midnight, and keeps its value while a counter is silent.
+# every fifth minute and once more just before midnight, and only after every counter has been read once. For the same reason
+# a counter that jumps to 0 and back spoils the total until midnight: look for one if a day is far too large.
 template:
   - triggers:
       - trigger: time_pattern
         minutes: /5
         seconds: 30
+      - trigger: time
+        at: "23:59:50"
     conditions:
       - condition: template
         value_template: >-

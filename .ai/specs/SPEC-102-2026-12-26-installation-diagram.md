@@ -1,7 +1,7 @@
 # SPEC-102 The installation diagram
 
 Status: approved 2026-12-26 by the owner.
-Base: released with energy 0.3.0 and ramka 0.56.0.
+Base: to be released with energy 0.3.0 and ramka 0.56.0.
 
 ## Intent
 

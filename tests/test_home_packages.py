@@ -78,15 +78,24 @@ def test_the_days_use_never_falls_within_a_day_and_begins_again_after_it():
     assert used(at(2026, 6, 16, 0, 0), later, 0.1, 0, 0, 0, 0) == ("0.1", "2026-06-16")
 
 
-def test_the_days_use_waits_while_a_counter_is_silent():
+def test_the_days_use_waits_until_every_counter_has_been_read():
     noon = used(at(2026, 6, 15, 12, 0), None, 1, 0, 1, 0, 0)
-    assert used(at(2026, 6, 15, 12, 5), noon, 1.2, 0, "unavailable", 0, 0) == noon
+    assert used(at(2026, 6, 15, 12, 5), noon, 1.2, 0, "unknown", 0, 0) == noon
 
 
 def test_every_counter_of_the_balance_starts_with_the_day():
     meters = load("home_energy_day.yaml")["utility_meter"]
     assert set(meters) == {f"home_{k}_today" for k in COUNTERS}
     assert {m["cycle"] for m in meters.values()} == {"daily"}
+
+
+def test_a_counter_that_sleeps_neither_holds_the_day_nor_loses_what_was_used():
+    for meter in load("home_energy_day.yaml")["utility_meter"].values():
+        assert meter["always_available"] is True and meter["periodically_resetting"] is False
+
+
+def test_the_last_minutes_of_the_day_are_counted():
+    assert {"trigger": "time", "at": "23:59:50"} in load("home_energy_day.yaml")["template"][0]["triggers"]
 
 
 def test_the_radars_stand_in_is_present_and_near_nobody():

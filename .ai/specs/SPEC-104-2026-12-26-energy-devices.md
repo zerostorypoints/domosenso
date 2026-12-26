@@ -1,7 +1,7 @@
 # SPEC-104 Which devices use the most electricity
 
 Status: approved 2026-12-26 by the owner.
-Base: released as energy 0.3.0 and ramka 0.56.0.
+Base: to be released as energy 0.3.0 and ramka 0.56.0.
 
 ## Intent
 

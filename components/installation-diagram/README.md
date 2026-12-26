@@ -55,8 +55,11 @@ each meter down to its own, and lead the bus from one to the other; circuits han
 
 - **An inverter nobody reads.** A three-phase inverter gives about the same on each phase. If another source works on L2 only, what
   the meter in front of both reads on L1 and L3 is the first one's: 1.5 × (L1 + L3), with `min: 0` and `certainty: estimated`.
-- **Circuits on an inverter's backup output** do not pass the meter in front of it. They use what the inverter takes at its grid port
-  plus what it gives from sun and battery, in the signs of its own readings.
+- **Circuits on an inverter's backup output** have no meter of their own. From the grid they are fed through the meter in front of the
+  inverter, from sun and battery past it. They use what the inverter takes at its grid port plus its own output (the AC side), each
+  positive in that direction. Panels plus battery instead of the output would count the inverter's losses as use.
+- **An undivided three-phase inverter** beside a grid with `phases` leaves the home grey. Give its line a third of the power on each
+  phase, with `certainty: estimated`.
 - **Grid port or current transformer.** An inverter may report both. The port is what flows through the inverter, the transformer what
   flows where it is clamped, often far more. Take the port for the inverter's line, and compare it with a meter once.
 - **Take the terms of one sum from devices read at the same moment**, such as two meters on one gateway. Readings seconds apart

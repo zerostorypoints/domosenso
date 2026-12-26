@@ -81,7 +81,8 @@ Copied files go to `packages/home_*.yaml`, listed under `local:` in `domosenso.y
 2. Write `blocks` and `lines` from that. Meters follow one rule in every home (README, "How to draw meters"): wires pass from
    north to south, never side to side, and a bus below joins two meters.
 3. Name circuits as the owner names them, in their language; a name of their own is not translated.
-4. A source on one phase gets its phase (`phases: {l2: …}`), else the colours behind it stay grey.
+4. Beside a line with `phases` every source needs them, else the colours behind it stay grey: a source on one phase gets that
+   phase (`phases: {l2: …}`), a three-phase inverter with one reading a third on each, `certainty: estimated`.
 5. A flow nobody measures is calculated from others or `certainty: estimated` (README, "Flows nobody measures"). If it can be neither, leave its `power` out
    and the picture shows a dash. Never invent a number to fill it.
 6. Render, then show the picture and compare it with the readings at two moments. The owner confirms it.
