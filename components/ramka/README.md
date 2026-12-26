@@ -1446,7 +1446,7 @@ template:
       valid: >-
         {{ data.time is defined and data.time | length >= 152 and
            data.time | length == data.temperature_2m | count and
-           data.time | length == data.precipitation | count and
+           data.time | length == data.precipitation_probability | count and
            data.time | length == data.weather_code | count }}
   sensor:
   - name: Hourly forecast
@@ -1459,12 +1459,15 @@ template:
       last_fetch_ok: "{{ valid }}"
 rest_command:
   fetch_hourly_forecast:
-    url: "https://api.open-meteo.com/v1/forecast?latitude=48.14&longitude=11.58&hourly=temperature_2m,weather_code,precipitation&forecast_days=8&timezone=Europe%2FBerlin&timeformat=unixtime"
+    url: "https://api.open-meteo.com/v1/forecast?latitude=48.14&longitude=11.58&hourly=temperature_2m,weather_code,precipitation_probability&forecast_days=8&timezone=Europe%2FBerlin&timeformat=unixtime"
     timeout: 20
 ```
 
 Tap a day or swipe sideways to select one of the next five days. Daytime shows the highest
-hourly reading and accumulated precipitation from 08:00 to 20:00. Night shows the minimum
+temperature and highest hourly chance of precipitation from 08:00 to 20:00. Each bar uses a
+fixed 0–100% scale. The 08:00 slot uses the [Open-Meteo](https://open-meteo.com/en/docs)
+probability for the hour ending at 09:00. A missing hour leaves the daily chance blank (—).
+Night shows the minimum
 from 20:00 to the next 08:00 in the HA time zone. Missing readings are shown as dashes.
 The header also uses the screen's existing current weather in Celsius.
 

@@ -27,22 +27,25 @@ export function forecastDays(h, timeZone, now) {
   const rows = [];
   for (const [i, t] of (Array.isArray(h?.time) ? h.time : []).entries()) {
     if (!Number.isFinite(t)) continue;
-    // Open-Meteo's precipitation at 09:00 covers 08:00 to 09:00.
-    rows.push({ ...local(t * 1000), t, temp: h.temperature_2m?.[i], code: h.weather_code?.[i],
-      rain: h.time[i + 1] === t + 3600 ? h.precipitation?.[i + 1] : null });
+    // The 09:00 probability and precipitation code describe 08:00–09:00.
+    const next = h.time[i + 1] === t + 3600;
+    const chance = next ? h.precipitation_probability?.[i + 1] : null;
+    rows.push({ ...local(t * 1000), t, temp: h.temperature_2m?.[i],
+      code: next ? h.weather_code?.[i + 1] : null,
+      chance: Number.isFinite(chance) && chance >= 0 && chance <= 100 ? chance : null });
   }
   return Array.from({ length: 5 }, (_, i) => {
     const date = today + (i + 1) * DAY;
     const day = rows.filter(r => r.day === date && r.hour >= 8 && r.hour < 20);
     const night = rows.filter(r => (r.day === date && r.hour >= 20) || (r.day === date + DAY && r.hour < 8));
-    const slots = Array.from({ length: 12 }, (_, k) => day.find(r => r.hour === k + 8)?.rain ?? null);
+    const slots = Array.from({ length: 12 }, (_, k) => day.find(r => r.hour === k + 8)?.chance ?? null);
     const temps = day.map(r => r.temp), lows = night.map(r => r.temp);
     const fullNight = night[0]?.hour === 20 && night.at(-1)?.hour === 7 &&
       night.every((r, k) => !k || r.t === night[k - 1].t + 3600);
-    const wettest = slots.indexOf(Math.max(...slots));
-    const code = slots[wettest] > 0 ? Math.max(day[wettest]?.code ?? 0, 51) : day.find(r => r.hour === 14)?.code;
-    return { date: new Date(date), slots, wettest, sky: condition(code),
-      total: complete(slots) ? slots.reduce((a, b) => a + b, 0) : null,
+    const chance = complete(slots) ? Math.max(...slots) : null;
+    const peak = slots.indexOf(chance);
+    const code = day.find(r => r.hour === (chance > 0 ? peak + 8 : 13))?.code;
+    return { date: new Date(date), slots, chance, peak, sky: condition(code),
       high: temps.length === 12 && complete(temps) ? Math.max(...temps) : null,
       low: fullNight && complete(lows) ? Math.min(...lows) : null };
   });
@@ -60,7 +63,7 @@ const CSS = `
 .wx-week [data-day]{font:inherit;display:flex;flex-direction:column;justify-content:space-evenly;align-items:center;padding:1cqh 0;cursor:pointer;min-height:0;touch-action:none}
 .wx-week [data-day][aria-selected=true]{background:color-mix(in srgb,var(--out) 12%,var(--card-bg));border-color:var(--out);box-shadow:inset 0 0 0 1px var(--out)}
 .wx-day,.wx-night,.wx-hi,.wx-amount{display:flex;align-items:center;gap:.38em}
-.wx-day{font-size:min(2.04cqw,4cqh);font-weight:620;text-transform:capitalize}
+.wx-day{font-size:min(2.76cqw,5.3cqh);letter-spacing:-.03em;font-weight:680;text-transform:capitalize}
 .wx-date,.wx-night small,.wx-week .wx-label{font-size:min(1.63cqw,3.15cqh);color:var(--muted)}
 .wx-hi{font-size:min(5.8cqw,11cqh);font-weight:540;letter-spacing:-.05em;line-height:1}
 .wx-shell svg.i{width:1.18em;height:1.18em;flex:none}
@@ -81,7 +84,8 @@ const CSS = `
  .wx-page{grid-template-rows:7% 44% 34% 10.5%}
  .wx-hours{grid-template-columns:repeat(6,1fr)}
  .wx-slot,.wx-line,.wx-footer,.wx-line span,.wx-heading span{font-size:2.5cqw}
- .wx-day,.wx-amount,.wx-date,.wx-week .wx-label,.wx-night small{font-size:2.6cqw}
+ .wx-day{font-size:3.5cqw}
+ .wx-amount,.wx-date,.wx-week .wx-label,.wx-night small{font-size:2.6cqw}
  .wx-hi{font-size:7cqw}.wx-night{font-size:4cqw;flex-direction:column}
  .wx-footer,.wx-line{flex-wrap:wrap}
 }`;
@@ -104,17 +108,16 @@ export function forecastPage({ entity, city, now = Date.now }) {
         const t = (k, vars) => esc(ctx.t(`ng.ambient.forecast.${k}`, vars));
         const sky = k => k ? esc(ctx.t(`ng.ambient.condition.${k}`)) : "—";
         const days = forecastDays(feed.attrs.hourly, zone, now());
-        const number = new Intl.NumberFormat(ctx.lang, { maximumFractionDigits: 2 });
-        const mm = n => Number.isFinite(n) ? number.format(n) : "—";
+        const percent = n => Number.isFinite(n) ? Math.round(n) + "%" : "—";
         const temp = n => Number.isFinite(n) ? Math.round(n) + "°" : "—";
         const when = (d, opts) => d.date.toLocaleDateString(ctx.lang, { ...opts, timeZone: "UTC" });
         const dayName = d => when(d, { weekday: root.clientWidth < root.clientHeight ? "short" : "long" });
-        const d = days[index], max = Math.max(...d.slots);
+        const d = days[index];
         const stamp = Date.parse(feed.value);
         const stale = feed.attrs.last_fetch_ok === false || now() - stamp > 5400000;
         const updated = Number.isFinite(stamp) ? (stale ? t("stale") + " " : "") + new Date(stamp).toLocaleString(ctx.lang,
           { timeZone: zone, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : t("missing");
-        const summary = d.total == null ? t("partial") : max > 0 ? t("peak", { time: hours(d.wettest + 8) }) : t("dry");
+        const summary = d.chance == null ? t("partial") : d.chance > 0 ? t("peak", { time: hours(d.peak + 8), chance: percent(d.chance) }) : t("dry");
         root.innerHTML = `<style>${CSS}</style><div class="wx-page">
           <div class="wx-heading">${summary}<span>${weather.available ? weatherIcon(weather.value) + sky(weather.value) + " · " + temp(weather.attrs.temperature) : ""}</span></div>
           <div class="wx-week" role="tablist">${days.map((day, i) => `<div role="tab" tabindex="${index === i ? 0 : -1}" data-day="${i}" aria-selected="${index === i}">
@@ -122,9 +125,9 @@ export function forecastPage({ entity, city, now = Date.now }) {
             <span class="wx-symbol" role="img" aria-label="${sky(day.sky)}">${day.sky ? weatherIcon(day.sky) : "—"}</span>
             <span class="wx-label">${t("day")}</span><span class="wx-hi">${temp(day.high)}</span>
             <span class="wx-night">${icon("ambient")}<small>${t("night")}</small>${temp(day.low)}</span>
-            <span class="wx-amount ${day.total > 0 ? "wx-wet" : ""}">${day.total > 0 ? icon("rain") : ""}${mm(day.total)} mm</span></div>`).join("")}</div>
+            <span class="wx-amount ${day.chance > 0 ? "wx-wet" : ""}">${day.chance > 0 ? icon("rain") : ""}${percent(day.chance)}</span></div>`).join("")}</div>
           <div class="wx-detail"><div class="wx-line"><strong>${dayName(d)} · ${sky(d.sky)}</strong><span>${t("hours")}</span></div>
-          <div class="wx-hours">${d.slots.map((v, i) => `<div class="wx-slot ${v > 0 ? "wx-wet" : ""}"><b style="--amount:${v > 0 ? 100 * v / max : 0}%">${mm(v)}</b>${hours(i + 8)}</div>`).join("")}</div></div>
+          <div class="wx-hours">${d.slots.map((v, i) => `<div class="wx-slot ${v > 0 ? "wx-wet" : ""}"><b style="--amount:${v ?? 0}%">${percent(v)}</b>${hours(i + 8)}</div>`).join("")}</div></div>
           <div class="wx-footer"><span>${t("range")}</span><span>Open-Meteo · ${updated}</span></div></div>`;
       }
       // Ambient delegates gestures starting on a button to that control. A tablist

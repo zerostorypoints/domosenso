@@ -7,27 +7,58 @@ import { mapGrid, radarFrame } from "./ambient-radar.js";
 const start = Date.UTC(2026, 11, 28);
 const hours = () => ({
   time: Array.from({ length: 192 }, (_, i) => start / 1000 + i * 3600),
-  temperature_2m: Array(192).fill(5), precipitation: Array(192).fill(0), weather_code: Array(192).fill(3)
+  temperature_2m: Array(192).fill(5), precipitation_probability: Array(192).fill(0), weather_code: Array(192).fill(3)
 });
 
 test("five future local days across New Year, rain belongs to the preceding hour, night to the following dawn", () => {
   const h = hours();
-  h.precipitation[32] = 9;
-  h.precipitation[33] = 0.5;
-  h.precipitation[44] = 2;
-  h.precipitation[45] = 9;
+  h.precipitation_probability[32] = 99;
+  h.precipitation_probability[33] = 15;
+  h.precipitation_probability[44] = 60;
+  h.precipitation_probability[45] = 99;
   h.temperature_2m[48] = -3;
   h.temperature_2m[33] = 13;
   const days = forecastDays(h, "UTC", start);
   assert.equal(days.length, 5);
   assert.equal(days[4].date.toISOString().slice(0, 10), "2027-01-02");
-  assert.deepEqual([days[0].high, days[0].low, days[0].total], [13, -3, 2.5]);
+  assert.deepEqual([days[0].high, days[0].low, days[0].chance], [13, -3, 60]);
   assert.equal(days[0].slots.length, 12);
-  assert.equal(days[0].slots[0], 0.5);
-  assert.equal(days[0].slots[11], 2);
-  h.precipitation[44] = null;
-  assert.equal(forecastDays(h, "UTC", start)[0].total, null);
+  assert.equal(days[0].slots[0], 15);
+  assert.equal(days[0].slots[11], 60);
+  h.precipitation_probability[44] = null;
+  assert.equal(forecastDays(h, "UTC", start)[0].chance, null);
   assert.equal(forecastDays({}, "UTC", start)[0].low, null);
+});
+
+test("hourly chances use a fixed percent scale and never turn millimetres or missing values into percentages", () => {
+  const h = hours();
+  h.precipitation_probability[33] = 35;
+  h.precipitation_probability[34] = 100;
+  const day = () => forecastDays(h, "UTC", start)[0];
+  assert.equal(day().chance, 100);
+  assert.equal(day().sky, "cloudy");
+  for (const bad of [101, -1, "35", null]) {
+    h.precipitation_probability[34] = bad;
+    assert.equal(day().chance, null);
+    assert.equal(day().slots[1], null);
+  }
+  delete h.precipitation_probability;
+  h.precipitation = Array(192).fill(2);
+  assert.equal(day().chance, null);
+});
+
+test("forecast cards and hour bars show absolute chances including zero", () => {
+  const h = hours();
+  h.precipitation_probability[36] = 35;
+  const host = hostOf(1024, 560);
+  const c = ctxOf(demoHass({ "sensor.hours": { state: new Date(start).toISOString(), attributes: { hourly: h } } }));
+  const view = forecastPage({ entity: "sensor.hours", city: "Demo", now: () => start }).mount(host, c);
+  try {
+    assert.match(host.querySelector(".wx-amount").textContent, /35%/);
+    assert.match(host.querySelector(".wx-hours").textContent, /0%/);
+    assert.equal(host.querySelector(".wx-slot.wx-wet b").getAttribute("style"), "--amount:35%");
+    assert.doesNotMatch(host.textContent, / mm/);
+  } finally { view.destroy(); }
 });
 
 test("a short or long night is grouped by the home's clock", () => {
