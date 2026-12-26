@@ -229,7 +229,9 @@ template:
         {{ {'label': [% if a.label is defined %][[ ha_string(a.label) ]][% else %]none[% endif %],
 [%- if cools %]
           'state': 'offline' if gone else word,
-          'last_mode': state_attr('sensor.appliances_[[ a.id ]]', 'last_mode') if gone or word == 'off' else word,
+          'last_mode': word if not gone and word != 'off' else
+            (state_attr('sensor.appliances_[[ a.id ]]', 'last_mode')
+             if state_attr('sensor.appliances_[[ a.id ]]', 'climate') == '[[ source ]]' else none),
 [%- else %]
           'state': 'offline' if gone else {'playing': 'playing', 'buffering': 'playing', 'paused': 'paused', 'off': 'off'}.get(word, 'ready'),
 [%- endif %]

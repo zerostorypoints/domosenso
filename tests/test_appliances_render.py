@@ -1307,6 +1307,8 @@ def test_an_air_conditioner_that_is_on_says_its_mode(tmp_path, word):
 @pytest.mark.parametrize("word, state, powered, contact", [
     ("off", "off", False, True), ("unavailable", "offline", None, False), ("unknown", "offline", None, False), ("boost", "offline", None, False)])
 def test_an_air_conditioner_that_is_off_or_away_keeps_its_last_mode(tmp_path, word, state, powered, contact):
-    for before, last in (({"last_mode": "cool"}, "cool"), ({}, None)):
+    for before, last in (({"climate": "climate.living", "last_mode": "cool"}, "cool"),
+                         ({"climate": "climate.other", "last_mode": "heat"}, None),
+                         ({"last_mode": "cool"}, None), ({}, None)):
         said = air(tmp_path, word, before)
         assert (said[0], said[1]["powered"], said[1]["contact"], said[1]["last_mode"]) == (state, powered, contact, last)
