@@ -51,6 +51,19 @@ The wires of a meter pass through it from north to south: they come in at the to
 Two meters are joined by a bus of three wires below them. So give a `junction` under each meter, in the row of the bus, lead
 each meter down to its own, and lead the bus from one to the other; circuits hang from the bus.
 
+## Flows nobody measures
+
+- **An inverter nobody reads.** A three-phase inverter gives about the same on each phase. If another source works on L2 only, what
+  the meter in front of both reads on L1 and L3 is the first one's: 1.5 × (L1 + L3), with `min: 0` and `certainty: estimated`.
+- **Circuits on an inverter's backup output** do not pass the meter in front of it. They use what the inverter takes at its grid port
+  plus what it gives from sun and battery, in the signs of its own readings.
+- **Grid port or current transformer.** An inverter may report both. The port is what flows through the inverter, the transformer what
+  flows where it is clamped, often far more. Take the port for the inverter's line, and compare it with a meter once.
+- **Take the terms of one sum from devices read at the same moment**, such as two meters on one gateway. Readings seconds apart
+  give power that is not there whenever a load starts.
+- **A sum that does not fit may be the wiring.** A circuit connected on the wrong side of a meter shows up twice or not at all. Ask an
+  electrician to look; do not bend the formula until it fits, or it is wrong again after the repair.
+
 ## What the picture says
 
 - The symbols are those of electrical diagrams (IEC 60617) where people can read them: a meter with its strip and `Wh`,

@@ -78,10 +78,11 @@ Copied files go to `packages/home_*.yaml`, listed under `local:` in `domosenso.y
 
 1. Read the owner's sketch back in words, wire by wire: grid, meters, inverters, battery, circuits, and what is switched. Ask
    about every joint you are not sure of. **Stop until they say it is right.**
-2. Write `blocks` and `lines` from that. Draw meters as the README says: wires in at the top, out at the bottom.
-3. Name circuits as the owner names them, in their language.
+2. Write `blocks` and `lines` from that. Meters follow one rule in every home (README, "How to draw meters"): wires pass from
+   north to south, never side to side, and a bus below joins two meters.
+3. Name circuits as the owner names them, in their language; a name of their own is not translated.
 4. A source on one phase gets its phase (`phases: {l2: …}`), else the colours behind it stay grey.
-5. A flow nobody measures is calculated from others or `certainty: estimated`. If it can be neither, leave its `power` out
+5. A flow nobody measures is calculated from others or `certainty: estimated` (README, "Flows nobody measures"). If it can be neither, leave its `power` out
    and the picture shows a dash. Never invent a number to fill it.
 6. Render, then show the picture and compare it with the readings at two moments. The owner confirms it.
 
