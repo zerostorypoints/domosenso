@@ -1079,6 +1079,86 @@
       }
     },
     {
+      "outcome": "Watch the spectrum rise with each beat on Media screen. Optional analysis shows the tempo and how bass changes across the room.",
+      "categories": [
+        "media-display"
+      ],
+      "hardware": "required",
+      "ui": "consumer",
+      "deviceIds": [
+        "m5stack-atom-echos3r",
+        "esp32-s3-im73d122"
+      ],
+      "setup": [
+        "Connect an ESP32-S3 gateway to the screen host through its native USB port. Set bssid to the access point used by your audio sensors, flash the gateway and add it to Home Assistant through ESPHome.",
+        "Set live_gateway on each audio-sensor board to the gateway’s Wi-Fi station MAC address. Update the board firmware and check that all boards share the gateway’s channel.",
+        "Install and start the live-sound relay on the screen host. Check /health on port 8124 by default. Each active board should report fresh frames.",
+        "Set live_feed on Media screen to the relay’s local HTTP address and select the board’s spectrum_sensor. Open the Live map or enable sound_live to see the latest readings.",
+        "For tempo and room analysis, install and start the optional analysis service. Set analysis to true and supply screen_host in Live sound. Render the Home Assistant package and check the new sensors."
+      ],
+      "views": [],
+      "id": "live-sound",
+      "version": "0.2.0",
+      "sourceCommit": "cb61e0b70f479ffef5e426c2fad6e4a3e3e00d96",
+      "evidencePaths": [
+        "components/live-sound/README.md",
+        "components/live-sound/component.yaml",
+        "components/live-sound/UPGRADE.md"
+      ],
+      "scenario": {
+        "states": [
+          {
+            "label": "Live",
+            "headline": "See a drum hit as it happens",
+            "detail": "The sensor sends each spectrum reading to the USB gateway. The relay passes the latest reading to Media screen.",
+            "values": [
+              {
+                "label": "Source",
+                "value": "USB gateway"
+              },
+              {
+                "label": "Display",
+                "value": "Live spectrum"
+              }
+            ],
+            "level": 92
+          },
+          {
+            "label": "Rhythm",
+            "headline": "Follow the beat",
+            "detail": "With analysis enabled, one board can track the tempo. The Rhythm view follows the beat while the music plays and the tracker has a reliable estimate.",
+            "values": [
+              {
+                "label": "Tempo",
+                "value": "112 BPM"
+              },
+              {
+                "label": "Tracker",
+                "value": "Locked"
+              }
+            ],
+            "level": 80
+          },
+          {
+            "label": "Fallback",
+            "headline": "Keep the spectrum on screen",
+            "detail": "If the relay stops sending fresh readings, Media screen uses the spectrum sensor in Home Assistant. The bars follow a slower average until the live feed returns.",
+            "values": [
+              {
+                "label": "Source",
+                "value": "Home Assistant"
+              },
+              {
+                "label": "Live feed",
+                "value": "Stale"
+              }
+            ],
+            "level": 48
+          }
+        ]
+      }
+    },
+    {
       "outcome": "Put album art, track details and listening views on a browser screen across the room.",
       "categories": [
         "media-display"
@@ -1089,7 +1169,8 @@
       "setup": [
         "Choose an existing Home Assistant media player. Add optional sound or listening-history sensors for the views you want.",
         "Render the display and settings dashboards, register them in Home Assistant and open the display in a compatible browser.",
-        "Use the settings dashboard to choose the layout and rotation. To list it on Screen Host, use the published screen content sensor."
+        "Use the settings dashboard to choose the layout and rotation. To list it on Screen Host, use the published screen content sensor.",
+        "For a live spectrum, connect live_feed to the Live sound relay and set spectrum_sensor. For Track landscape, enable Live sound analysis, set landscape_sensor to sensor.live_sound_landscape and turn on the view in settings."
       ],
       "views": [],
       "id": "media-screen",
