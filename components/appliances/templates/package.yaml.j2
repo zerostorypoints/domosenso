@@ -9,7 +9,10 @@
 [%- from '_machine.jinja' import machine, ha_string -%]
 [%- set appliances = inputs.appliances | default([]) -%]
 [%- set ID = 'abcdefghijklmnopqrstuvwxyz0123456789_' -%]
-[%- set KINDS = ['washer', 'dryer', 'washer_dryer', 'dishwasher'] -%]
+[%- set RUNS = ['washer', 'dryer', 'washer_dryer', 'dishwasher'] -%]
+[#- Simply on or off: no run, no end. A speaker is known by its media player. -#]
+[%- set SIMPLE = ['speaker'] -%]
+[%- set KINDS = RUNS + SIMPLE -%]
 [#- The words of Home Assistant's Electrolux integration. -#]
 [%- set STATES = {'running': ['running'], 'paused': ['paused'], 'delayed': ['delayed_start'], 'ended': ['end_of_cycle'],
       'ready': ['ready_to_start', 'idle'], 'off': ['off'], 'error': ['alarm']} -%]
@@ -43,6 +46,7 @@
 
 [%- if appliances is string or appliances is mapping or appliances is not sequence %][[ fail('appliances: appliances must be a list') ]][% endif -%]
 [%- set machines = [] -%]
+[%- set players = [] -%]
 [%- set seen = [] -%]
 [%- for a in appliances -%]
 [%- if a is not mapping %][[ fail('appliances: appliances[' ~ loop.index0 ~ '] must be a mapping') ]][% endif -%]
@@ -52,10 +56,16 @@
 [%- endif -%]
 [%- if id in seen %][[ fail('appliances: id ' ~ id ~ ' is there twice') ]][% endif -%]
 [%- set _ = seen.append(id) -%]
-[[ known(id, a, ['id', 'kind', 'label', 'state', 'power', 'door', 'area', 'readings'] + SMART) ]]
+[[ known(id, a, ['id', 'kind', 'label', 'state', 'power', 'player', 'door', 'area', 'readings'] + SMART) ]]
 [%- if a.kind | default('') not in KINDS %][[ fail('appliances: ' ~ id ~ '.kind must be ' ~ KINDS | join(', ')) ]][% endif -%]
 [%- if a.label is defined and (a.label is not string or not a.label | trim) %][[ fail('appliances: ' ~ id ~ '.label must be text') ]][% endif -%]
-[%- if (a.state is defined) == (a.power is defined) %][[ fail('appliances: ' ~ id ~ ' needs state or power, one of the two') ]][% endif -%]
+[%- set order = loop.index0 -%]
+[%- if a.kind in SIMPLE -%]
+[%- if a.player is not defined %][[ fail('appliances: ' ~ id ~ ' needs player, its media_player') ]][% endif -%]
+[[ entity(id ~ '.player', a.player, 'media_player') ]]
+[%- for k in ['state', 'power', 'door'] + SMART if a[k] is defined %][[ fail('appliances: ' ~ id ~ ': a ' ~ a.kind ~ ' has no ' ~ k) ]][% endfor -%]
+[%- elif a.player is defined %][[ fail('appliances: ' ~ id ~ ': a ' ~ a.kind ~ ' has no player') ]]
+[%- elif (a.state is defined) == (a.power is defined) %][[ fail('appliances: ' ~ id ~ ' needs state or power, one of the two') ]][% endif -%]
 [%- if a.door is defined %][[ entity(id ~ '.door', a.door) ]][% endif -%]
 [%- if a.area is defined and (a.area is not string or not a.area or (a.area | list | reject('in', ID) | list)) -%]
 [[ fail('appliances: ' ~ id ~ '.area must be an area id (small letters, digits and _), not ' ~ a.area) ]]
@@ -64,7 +74,9 @@
 [[ known(id ~ '.readings', a.readings, READINGS, true) ]]
 [%- for k, v in a.readings.items() %][[ entity(id ~ '.readings.' ~ k, v, 'sensor') ]][% endfor -%]
 [%- endif -%]
-[%- if a.power is defined -%]
+[%- if a.kind in SIMPLE -%]
+[%- set _ = players.append(dict(a, order=order)) -%]
+[%- elif a.power is defined -%]
 [%- for k in SMART if a[k] is defined %][[ fail('appliances: ' ~ id ~ ': power has no ' ~ k) ]][% endfor -%]
 [[ known(id ~ '.power', a.power, ['entity', 'above', 'on_above', 'start_after', 'end_after']) ]]
 [%- for k in ['entity', 'above'] if a.power[k] is not defined %][[ fail('appliances: ' ~ id ~ '.power needs ' ~ k) ]][% endfor -%]
@@ -76,7 +88,7 @@
 [%- if a.power.on_above >= a.power.above %][[ fail('appliances: ' ~ id ~ '.power.on_above must be less than above') ]][% endif -%]
 [%- set power = dict(power, on_above=a.power.on_above) -%]
 [%- endif -%]
-[%- set _ = machines.append(dict(a, power=power)) -%]
+[%- set _ = machines.append(dict(a, power=power, order=order)) -%]
 [%- else -%]
 [[ entity(id ~ '.state', a.state) ]]
 [%- for k in ['phase', 'ends', 'starts', 'program', 'temperature', 'spin'] if a[k] is defined %][[ entity(id ~ '.' ~ k, a[k]) ]][% endfor -%]
@@ -111,11 +123,11 @@
 [[ words(id ~ '.remote.allowed', allowed) ]]
 [%- set _ = extra.update({'remote': {'entity': a.remote.entity, 'allowed': allowed}}) -%]
 [%- endif -%]
-[%- set _ = machines.append(dict(a, **dict(maps, **extra))) -%]
+[%- set _ = machines.append(dict(a, order=order, **dict(maps, **extra))) -%]
 [%- endif -%]
 [%- endfor -%]
-# Washing machines, dryers and dishwashers (SPEC-101): one sensor per machine of the input.
-[%- if machines %]
+# Washing machines, dryers, dishwashers and speakers (SPEC-101): one sensor per device of the input.
+[%- if machines or players %]
 template:
 [%- for a in machines %]
 [%- set watched = [a.power.entity if a.power is defined else a.state] -%]
@@ -144,7 +156,7 @@ template:
 [%- endif %]
     variables:
       machine: >-
-        [[ machine(a, loop.index0) | trim | indent(8) ]]
+        [[ machine(a, a.order) | trim | indent(8) ]]
 [%- if a.state is defined %]
     # A vendor's word that no list knows, once each: with it `states` or `phases` can be completed. Written in
     # the pass that finds it, so that a word present when Home Assistant starts is not missed.
@@ -171,6 +183,45 @@ template:
           [[ k ]]: "{{ machine.[[ k ]] }}"
 [%- endfor %]
         state: "{{ machine.state }}"
+[%- endfor %]
+[%- for a in players %]
+  # A device that is simply on or off: what its player says, in our words. The minute is for a changed Area.
+  # What plays is the player's own to tell: here it would be a row in the history with every song.
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: "/1"
+      - trigger: state
+        entity_id: [[ a.player ]]
+        to: ~
+    variables:
+      device: >-
+        {%- set word = states('[[ a.player ]]') -%}
+        {%- set gone = word in ['unknown', 'unavailable'] -%}
+[%- if a.area is defined %]
+        {%- set area = '[[ a.area ]]' if '[[ a.area ]]' in areas() else none -%}
+[%- else %]
+        {%- set area = area_id('[[ a.player ]]') -%}
+[%- endif %]
+        {{ {'state': 'offline' if gone else {'playing': 'playing', 'buffering': 'playing', 'paused': 'paused', 'off': 'off'}.get(word, 'ready'),
+          'area': area, 'area_name': area_name(area) if area else none, 'contact': not gone, 'powered': none if gone else word != 'off'} }}
+    sensor:
+      - name: Appliances [[ a.id | replace('_', ' ') ]]
+        unique_id: appliances_[[ a.id ]]
+        default_entity_id: sensor.appliances_[[ a.id ]]
+        attributes:
+          component: appliances
+          id: "[[ a.id ]]"
+          kind: [[ a.kind ]]
+          label: [% if a.label is defined %][[ ha_string(a.label) ]][% else %]"{{ none }}"[% endif %]
+          order: [[ a.order ]]
+          player: [[ a.player ]]
+          readings: "{{ { [%- for role, entity in (a.readings | default({})).items() %]'[[ role ]]': '[[ entity ]]', [% endfor -%] } }}"
+[%- for k in ['area', 'area_name', 'contact', 'powered'] %]
+          [[ k ]]: "{{ device.[[ k ]] }}"
+[%- endfor %]
+        state: "{{ device.state }}"
 [%- endfor %]
 [%- else %]
 template: []

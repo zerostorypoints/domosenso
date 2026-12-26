@@ -1,6 +1,7 @@
 # appliances
 
-Whether the washing machine, the dryer and the dishwasher run, what they do, and whether they wait to be emptied.
+Whether the washing machine, the dryer and the dishwasher run, what they do, and whether they wait to be emptied;
+and of a speaker, whether it plays.
 The component sends a machine no command and never switches a plug. It passes on the names of the machine's buttons and
 settings, and a surface may use them: Ramka NG does, with its input `appliances: true`
 ([how](../ramka/README.md#appliances-0550-spec-101)).
@@ -15,6 +16,10 @@ For each machine one of the two:
 |---|---|---|
 | `state` | a smart machine with an entity that says what it does | the state, and what else the machine reports: phase, end, door, program |
 | `power` | any other, on a plug or meter of its own | only that it runs or has ended: no phase, no end time, no controls |
+
+A `speaker` is simply on or off and has neither: it needs `player`, its `media_player`. Its states are `playing`, `paused`, `ready`
+(silent), `off` and `offline`. The sensor passes on the player's id; title, source and volume are read there, so a song that
+changes writes nothing here. Of the other inputs it takes `label`, `area` and `readings`.
 
 A plug for `power` must be rated for the machine's full load. Its limit and waits are starting values: a dishwasher
 draws almost nothing for minutes between heating and while it soaks or dries. The default `end_after` of 15 minutes must be
@@ -38,7 +43,7 @@ of `state` and `power`; whatever else the machine reports is optional, and what 
 ```yaml
 appliances:
   - id: washer
-    kind: washer              # washer | dryer | washer_dryer | dishwasher
+    kind: washer              # washer | dryer | washer_dryer | dishwasher | speaker
     state: sensor.washer_state
     phase: sensor.washer_phase
     ends: sensor.washer_end

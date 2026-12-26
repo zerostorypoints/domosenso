@@ -33,7 +33,7 @@ test("machines are found by their component and sorted by order", () => {
 test("a machine carries what its sensor says, times as dates", () => {
   const readings = { power: "sensor.plug_power" }, controls = { program: "select.washer_program" };
   const { m } = one(sensor("washer", "running", { ...bath, since: iso(14, 2), ends: iso(14, 56), door: "closed", remote: true, controls, readings, phase: "rinse" }));
-  assert.deepEqual(m, { entity: "sensor.appliances_washer", id: "washer", kind: "washer", name: "Washing machine", state: "running", phase: "rinse", since: at(14, 2), ends: at(14, 56),
+  assert.deepEqual(m, { entity: "sensor.appliances_washer", id: "washer", kind: "washer", name: "Washing machine", state: "running", player: null, phase: "rinse", since: at(14, 2), ends: at(14, 56),
     starts: null, finished: null, door: "closed", contact: true, powered: null, remote: true, controls, area: "bathroom", area_name: "Bathroom", readings });
   assert.equal(one(sensor("dryer", "ready", { label: "Upstairs" })).m.name, "Upstairs");
   assert.equal(one(sensor("dryer", "ready"), { lang: "pl" }).m.name, "Suszarka");

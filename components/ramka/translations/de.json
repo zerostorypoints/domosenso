@@ -1551,13 +1551,15 @@
         "washer": "Waschmaschine",
         "dryer": "Tumbler",
         "washer_dryer": "Waschtrockner",
-        "dishwasher": "Geschirrspüler"
+        "dishwasher": "Geschirrspüler",
+        "speaker": "Lautsprecher"
       },
       "mid": {
         "washer": "Waschmaschine",
         "dryer": "Tumbler",
         "washer_dryer": "Waschtrockner",
-        "dishwasher": "Geschirrspüler"
+        "dishwasher": "Geschirrspüler",
+        "speaker": "Lautsprecher"
       },
       "state": {
         "off": "Aus",
@@ -1568,7 +1570,10 @@
         "paused": "Pause",
         "done": "Fertig",
         "error": "Störung",
-        "offline": "Keine Verbindung"
+        "offline": "Keine Verbindung",
+        "playing": "Spielt",
+        "stopped": "Pause",
+        "quiet": "Still"
       },
       "display": {
         "running": "LÄUFT",
@@ -1607,7 +1612,10 @@
         "steam": "{name} dampft",
         "dry": "{name} trocknet",
         "cool": "{name} kühlt ab",
-        "anticrease": "{name} kann ausgeräumt werden"
+        "anticrease": "{name} kann ausgeräumt werden",
+        "playing": "{name} spielt",
+        "stopped": "{name} macht Pause",
+        "quiet": "{name} ist still"
       },
       "all": {
         "off": "{names} sind aus",
@@ -1627,7 +1635,10 @@
         "steam": "{names} dampfen",
         "dry": "{names} trocknen",
         "cool": "{names} kühlen ab",
-        "anticrease": "{names} können ausgeräumt werden"
+        "anticrease": "{names} können ausgeräumt werden",
+        "playing": "{names} spielen",
+        "stopped": "{names} machen Pause",
+        "quiet": "{names} sind still"
       },
       "and": "{names} und {last}",
       "sheet": {
@@ -1690,7 +1701,9 @@
           "voltage": "Spannung",
           "current": "Stromstärke",
           "used": "Verbrauch seit Start",
-          "door": "Tür"
+          "door": "Tür",
+          "source": "Quelle",
+          "volume": "Lautstärke"
         },
         "door_is": {
           "open": "Offen",
@@ -1698,7 +1711,8 @@
         },
         "washes_up": "Spült",
         "curve": "Leistung seit dem Start",
-        "now": "jetzt"
+        "now": "jetzt",
+        "muted": "Stumm"
       }
     }
   },

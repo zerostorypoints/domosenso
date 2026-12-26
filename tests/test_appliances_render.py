@@ -1158,3 +1158,45 @@ def test_refresh_only_while_running(tmp_path):
 def test_the_refresh_is_never_an_action_of_the_sensor(tmp_path):
     for block in render(tmp_path, [{**FULL, "refresh": True}, DISHWASHER])["template"]:
         assert "update_entity" not in json.dumps(block)
+
+
+# ---- A speaker: simply on or off
+
+SPEAKER = {"id": "sofa", "kind": "speaker", "player": "media_player.sofa"}
+
+
+@pytest.mark.parametrize("change, text", [
+    ({"player": None}, "needs player"),
+    ({"player": "sensor.sofa"}, "player must be a media_player entity"),
+    ({"state": "sensor.x"}, "a speaker has no state"),
+    ({"power": {"entity": "sensor.p", "above": 3}}, "a speaker has no power"),
+    ({"door": "binary_sensor.d"}, "a speaker has no door"),
+    ({"ends": "sensor.e"}, "a speaker has no ends"),
+    ({"kind": "washer", "state": "sensor.x"}, "a washer has no player"),
+])
+def test_a_speaker_is_checked(tmp_path, change, text):
+    with pytest.raises(RenderError, match=re.escape(text)):
+        render(tmp_path, [{**SPEAKER, **change}])
+
+
+def test_a_speaker_stands_in_the_order_of_the_input(tmp_path):
+    orders = {s["unique_id"]: s["attributes"]["order"] for s in sensors(render(tmp_path, [SPEAKER, WASHER]))}
+    assert orders["appliances_sofa"] == 0
+    assert [m["order"] for m in machines(SPEAKER, WASHER)] == [1]
+
+
+@pytest.mark.parametrize("word, state, powered, contact", [
+    ("playing", "playing", True, True), ("buffering", "playing", True, True), ("paused", "paused", True, True), ("idle", "ready", True, True),
+    ("on", "ready", True, True), ("off", "off", False, True), ("unavailable", "offline", None, False), ("unknown", "offline", None, False)])
+def test_a_speaker_says_what_its_player_does(tmp_path, word, state, powered, contact):
+    block = render(tmp_path, [{**SPEAKER, "label": "Sofa", "readings": {"power": "sensor.p"}}])["template"][0]
+    world = {"media_player.sofa": (word, {})}
+    place = {"areas": {"living": "Living room"}, "stands": {"media_player.sofa": "living"}}
+    device = native(evaluate(block["variables"]["device"], world, **place))
+    sensor = block["sensor"][0]
+    said = {k: native(evaluate(v, world, device=device, **place)) if isinstance(v, str) else v for k, v in sensor["attributes"].items()}
+    assert native(evaluate(sensor["state"], world, device=device)) == state
+    assert said == {"component": "appliances", "id": "sofa", "kind": "speaker", "label": "Sofa", "order": 0, "player": "media_player.sofa",
+                    "readings": {"power": "sensor.p"}, "area": "living", "area_name": "Living room", "contact": contact, "powered": powered}
+    # A song that changes is no news here.
+    assert block["triggers"][2] == {"trigger": "state", "entity_id": "media_player.sofa", "to": None}

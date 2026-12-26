@@ -1,4 +1,4 @@
-// Appliances (`appliances`, SPEC-101): the washers, dryers and dishwashers of the component appliances, one view
+// Appliances (`appliances`, SPEC-101): the washers, dryers, dishwashers and speakers of the component appliances, one view
 // per space of the home. A space is an Area of Home Assistant and the page's `sub`; the rail has an entry
 // for each (shell/rail.js; one for all where they do not fit, then the header's switch leads to them).
 //
@@ -12,7 +12,7 @@
 import { registerPage } from "../shell/pages.js";
 import { RAIL_MOST, railFolds } from "../shell/rail.js";
 import { CHEVRON, esc } from "../widgets/base.js";
-import { applianceIds, clock, displayWord, facts, lines, machines as machinesOf, progress, sentence, partName, settingIds, spaces, span, under } from "../widgets/appliance-data.js";
+import { applianceIds, clock, displayWord, facts, lines, machines as machinesOf, meterIds, progress, sentence, partName, settingIds, spaces, span, under } from "../widgets/appliance-data.js";
 import { TOKENS } from "../design/tokens.js";
 import { mountMachine } from "../widgets/appliance.js";
 import { wideOf } from "../widgets/appliance-fit.js";
@@ -77,6 +77,12 @@ const CSS = `
 /* As large as its longest word (--w, in em) lets it be: what is large must not break or be cut. */
 .apc .big { --most: var(--v-l); font-size: min(var(--most), calc(100cqw / var(--w))); line-height: 1.06; font-weight: 300; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
 .apc:is([data-weight="rest"], [data-weight="on"]) .big { --most: var(--v-s); letter-spacing: -.02em; }
+/* A song's title is as long as it likes: smaller, and at most four lines, a long one three. */
+.apc[data-titled] .big { --most: var(--v-s); line-height: 1.16; letter-spacing: -.02em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; overflow-wrap: anywhere; }
+.apl[data-roomy][data-count="1"] .apc[data-titled] .big { --most: var(--v-l); }
+.apl[data-roomy] .apc[data-titled="long"] .big.big { --most: var(--v-xs); -webkit-line-clamp: 3; }
+.apl[data-roomy][data-count="1"] .apc[data-titled="long"] .big.big { --most: var(--v-s); }
+@media (max-height: 700px) { .apl[data-roomy][data-count="1"] .apc[data-titled="long"] .big.big { --most: var(--v-xs); } }
 .apc .bar { height: 4px; margin-top: 20px; border-radius: 2px; background: var(--divider); overflow: hidden; }
 .apc .bar i { display: block; height: 100%; border-radius: 2px; background: var(--live); transform-origin: 0 50%; transition: transform .6s ease; }
 .apc .sm { margin-top: 16px; font-size: min(var(--t-amb-pill), 14cqw); line-height: 1.45; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -248,6 +254,9 @@ export const APPLIANCES = {
     function write(card, m, now) {
       const { el, parts } = card, { roomy } = plan, s = lines(ctx, m, now), done = progress(m, now);
       const small = roomy ? s.small : under(m, s), run = roomy ? card.run : null, told = roomy ? facts(ctx, m, run?.used ?? null) : [];
+      const titled = roomy && !!s.title;
+      if (titled) { s.big = s.title; small.splice(0, small.length, ...(s.artist ? [s.artist] : [])); }
+      if (titled) el.dataset.titled = widthOf(s.title) > 12 ? "long" : ""; else delete el.dataset.titled;
       if (roomy && s.big === s.status && m.state === "running") {
         // With an end unknown, how long it has worked is worth a word.
         if (m.kind === "dishwasher") s.big = ctx.t("ng.appliances.room.washes_up");
@@ -437,7 +446,7 @@ export const APPLIANCES = {
         cards.clear();
         host.replaceChildren();
       },
-      get entities() { return [...plan.large.flatMap((m) => [m.entity, ...settingIds(m), m.readings.energy]), ...[...plan.tiles, ...plan.names, ...plan.more].map((m) => m.entity), modeOf(config), config.helpers?.appliances_motion].filter(Boolean); },
+      get entities() { return [...plan.large.flatMap((m) => [m.entity, ...settingIds(m), m.readings.energy]), ...[...plan.tiles, ...plan.names, ...plan.more].flatMap((m) => [m.entity, ...meterIds(m)]), modeOf(config), config.helpers?.appliances_motion].filter(Boolean); },
     };
   },
 };

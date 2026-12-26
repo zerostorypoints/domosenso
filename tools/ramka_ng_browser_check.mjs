@@ -235,6 +235,8 @@ export function matrix() {
     cases.push({ name: `appliances-three-day-${s}`, query: { ...page, theme: "light", machines: "three" }, width, height });
     cases.push({ name: `appliances-open-day-${s}`, query: { ...page, theme: "light", machines: "open" }, width, height });
     cases.push({ name: `appliances-one-night-${s}`, query: { ...page, theme: "dark", machines: "kitchen" }, width, height });
+    // A speaker: alone, with a long title in its pause, silent, and beside a machine.
+    for (const [e, theme] of [["speaker", "dark"], ["speakerlong", "light"], ["speakerquiet", "dark"], ["living", "dark"]]) cases.push({ name: `appliances-${e}-${s}`, query: { ...page, theme, machines: e }, width, height });
     // A washer with a meter beside a dryer without one: power for the one, the course of its program for the other.
     cases.push({ name: `appliances-metered-night-${s}`, query: { ...page, theme: "dark", machines: "smart-running" }, width, height });
     // Switched on, off, and on by a plug, whose power and voltage stand beside the state.

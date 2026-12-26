@@ -5,6 +5,9 @@ import { KINDS } from "./appliance-kinds.js";
 import { isOn, layoutOf } from "./appliance-layout.js";
 
 const STATES = new Set(["off", "ready", "delayed", "running", "paused", "done", "error", "offline"]);
+// What a simple device does, in words that no run shares: a speaker that pauses keeps nobody waiting.
+const SIMPLE = { playing: "playing", paused: "stopped", ready: "quiet", off: "off" };
+const stateOf = (kind, s) => (KINDS[kind].simple ? SIMPLE[s] : STATES.has(s) && s) || "offline";
 const PREFIX = "sensor.appliances_";
 const MINUTE = 60000, DONE_MS = 120 * MINUTE;
 // The space of machines without an Area: an id no Area can have. A screen's appliance_areas calls it `unassigned`.
@@ -19,7 +22,7 @@ const name = (v) => (v == null || v === "" ? null : String(v));
 const known = new Map();
 function attributesOf(id, st) {
   const a = st?.attributes ?? {};
-  if (a.component === "appliances") { known.set(id, { component: a.component, id: a.id, kind: a.kind, label: a.label, order: a.order, area: a.area, area_name: a.area_name, since: a.since, finished: a.finished }); return a; }
+  if (a.component === "appliances") { known.set(id, { component: a.component, id: a.id, kind: a.kind, label: a.label, order: a.order, player: a.player, area: a.area, area_name: a.area_name, since: a.since, finished: a.finished }); return a; }
   return st?.state === "unavailable" ? known.get(id) : undefined;
 }
 
@@ -33,7 +36,7 @@ export function machines(ctx) {
     if (!a || !KINDS[a.kind]) continue;
     found.push([Number(a.order) || 0, {
       entity: id, id: name(a.id) ?? id.slice(PREFIX.length), kind: a.kind, name: name(a.label) ?? ctx.t(`ng.appliances.kind.${a.kind}`),
-      state: STATES.has(st.state) ? st.state : "offline", phase: a.phase ?? null,
+      state: stateOf(a.kind, st.state), player: a.player ?? null, phase: a.phase ?? null,
       since: date(a.since), ends: date(a.ends), starts: date(a.starts), finished: date(a.finished),
       door: a.door ?? null, contact: a.contact ?? null, powered: a.powered ?? null, remote: a.remote ?? null, controls: a.controls ?? {},
       area: name(a.area), area_name: name(a.area_name), readings: a.readings ?? {},
@@ -42,6 +45,8 @@ export function machines(ctx) {
   return found.sort(([a, m], [b, n]) => a - b || (m.id < n.id ? -1 : 1)).map(([, m]) => m);
 }
 
+// Whether anything of it is waited for.
+export const runs = (m) => !KINDS[m.kind].simple;
 export const active = (m, now) => ["delayed", "running", "paused", "error"].includes(m.state)
   || (m.state === "done" && !!m.finished && now - m.finished < DONE_MS);
 
@@ -85,7 +90,17 @@ function meter(ctx, m) {
   return METER.map((role) => m.readings[role]).filter((id) => id && ctx.state(id).available).map((id) => inWords(ctx, id)).join(" · ");
 }
 
-// status: the state in a word; phase: what it does, where `big` does not say it already; big: what matters now;
+// What a speaker plays, of what its media player tells, and how loud: {title, artist, source, volume (0..1), muted}.
+export function playOf(ctx, m) {
+  const a = (m.player && ctx.hass.states[m.player]?.attributes) || {}, on = ["playing", "stopped"].includes(m.state);
+  const title = on ? name(a.media_title) ?? name(a.media_channel) ?? "" : "", artist = on ? name(a.media_artist) ?? "" : "";
+  return { title, artist, source: on ? name(a.source) ?? name(a.app_name) ?? "" : "", volume: typeof a.volume_level === "number" ? a.volume_level : null, muted: a.is_volume_muted === true };
+}
+// A title in a line that is not its own.
+const LINE = 30;
+const short = (s) => (s.length > LINE ? `${s.slice(0, LINE - 1).trimEnd()}…` : s);
+
+// title: what plays, for a card with the room to say it in large. status: the state in a word; phase: what it does, where `big` does not say it already; big: what matters now;
 // small: when; meter: what its plug measures; settings: program, temperature, spin and door. What is not known is not there.
 export function lines(ctx, m, now) {
   const t = (key, vars) => ctx.t(`ng.appliances.${key}`, vars), when = (key, d) => (d ? [t(key, { time: clock(ctx, d, now) })] : []);
@@ -93,6 +108,10 @@ export function lines(ctx, m, now) {
   // Without contact the start gives way to that: a card has room for two.
   const lost = m.contact === false && m.state !== "offline", began = (key) => (lost ? [] : when(key, m.since));
   let phase = "", big = status, small = [];
+  if (!runs(m)) {
+    const { title, artist } = playOf(ctx, m);
+    return { status, phase, big, small: [title, artist].filter(Boolean).map(short), title, artist, meter: meter(ctx, m), settings: [] };
+  }
   if (m.state === "running") {
     phase = m.phase ? said(ctx, `ng.appliances.phase.${word(m)}`) : "";
     const left = m.ends ? m.ends - now : null;
@@ -137,6 +156,13 @@ export function facts(ctx, m, used = null) {
   if (m.state === "offline") return [];
   const t = (key) => ctx.t(`ng.appliances.${key}`), there = (id) => id && ctx.state(id).available;
   const measured = METER.filter((role) => there(m.readings[role])).map((role) => ({ key: role, label: t(`room.fact.${role}`), ...parted(inWords(ctx, m.readings[role])) }));
+  if (!runs(m)) {
+    const { source, volume, muted } = playOf(ctx, m), heard = [];
+    if (source) heard.push({ key: "source", label: t("room.fact.source"), value: source, unit: "" });
+    if (muted) heard.push({ key: "volume", label: t("room.fact.volume"), value: t("room.muted"), unit: "" });
+    else if (volume !== null) heard.push({ key: "volume", label: t("room.fact.volume"), value: String(Math.round(volume * 100)), unit: "%" });
+    return [...heard, ...measured].slice(0, 3);
+  }
   if (measured.length) {
     if (used !== null) measured.splice(measured[0].key === "power" ? 1 : 0, 0, { key: "used", label: t("room.fact.used"), value: used.toLocaleString(ctx.lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), unit: "kWh" });
     return measured.slice(0, 3);
@@ -147,7 +173,7 @@ export function facts(ctx, m, used = null) {
   return set.length > 3 ? [...set.slice(0, 2), set.at(-1)] : set;
 }
 // What the words above read beside the machine's own sensor.
-export const meterIds = (m) => METER.map((role) => m.readings[role]).filter(Boolean);
+export const meterIds = (m) => [m.player, ...METER.map((role) => m.readings[role])].filter(Boolean);
 export const settingIds = (m) => [...SETTINGS.map((role) => m.controls[role]).filter(Boolean), ...meterIds(m)];
 
 // The word on a machine's display while it counts no time there; "" where the picture says it.
@@ -166,14 +192,14 @@ export function spaces(ctx) {
     if (!by.has(id)) by.set(id, []);
     by.get(id).push(m);
   }
-  const all = [...by].map(([id, list]) => ({ id, machines: list, laundry: list.every((m) => KINDS[m.kind].laundry) }));
+  const all = [...by].map(([id, list]) => ({ id, machines: list, laundry: list.some(runs) && list.filter(runs).every((m) => KINDS[m.kind].laundry) }));
   const laundries = all.filter((s) => s.laundry && s.id !== UNASSIGNED).length;
   const called = (s) => s.machines.find((m) => m.area_name)?.area_name ?? s.id;
   // "Laundry" says more than "Bathroom", unless another space of the home is called so.
   const laundryName = ctx.t("ng.appliances.laundry"), same = (a, b) => a.toLowerCase() === b.toLowerCase();
   const generic = (s) => s.laundry && laundries === 1 && !all.some((o) => o.id !== s.id && o.id !== UNASSIGNED && same(called(o), laundryName));
   return all.sort((a, b) => (a.id === UNASSIGNED) - (b.id === UNASSIGNED)).map((s) => ({
-    id: s.id, machines: s.machines, icon: KINDS[(s.laundry ? s.machines[0] : s.machines.find((m) => !KINDS[m.kind].laundry)).kind].icon,
+    id: s.id, machines: s.machines, icon: KINDS[(s.machines.find((m) => runs(m) && KINDS[m.kind].laundry === s.laundry) ?? s.machines[0]).kind].icon,
     title: s.id === UNASSIGNED ? ctx.t("ng.appliances.unassigned") : generic(s) ? laundryName : called(s),
   }));
 }

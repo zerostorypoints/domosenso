@@ -12,6 +12,7 @@ test("every row of the motion table has its scene", () => {
     ["steam", { phase: "steam" }], ["steam", { kind: "dryer", phase: "steam" }],
     ["dry", { kind: "dryer", phase: "dry" }], ["cool", { kind: "dryer", phase: "cool" }],
     ["wash", { kind: "washer_dryer", phase: "wash" }], ["dry", { kind: "washer_dryer", phase: "dry" }],
+    ["play", { kind: "speaker", state: "playing" }], ["quiet", { kind: "speaker", state: "stopped" }], ["quiet", { kind: "speaker", state: "off" }],
     ["run", { kind: "dryer" }], ["anticrease", { kind: "dryer", state: "done", phase: "anticrease" }],
     ["done", { state: "done" }], ["paused", { state: "paused", phase: "spin" }], ["error", { state: "error" }],
     ["open", { state: "off", door: "open" }], ["open", { state: "ready", door: "open" }],

@@ -407,7 +407,8 @@
           const say = host.querySelector(".say"), s = say.getBoundingClientRect(), set = host.querySelector(".set"), name = host.dataset.machine;
           for (const el of say.querySelectorAll(".ph, .big, .sm span")) {
             const range = document.createRange(); range.selectNodeContents(el);
-            const r = range.getBoundingClientRect();
+            // A title is cut after its last line: what is cut is not seen.
+            const r = (host.hasAttribute("data-titled") && el.matches(".big") ? el : range).getBoundingClientRect();
             if (r.width && (r.right > s.right + 1 || r.left < s.left - 1)) cut.push(`${name} "${el.textContent}" runs ${Math.round(r.right - s.right)} px out of its column`);
             if (r.width && set.offsetHeight && r.bottom > set.getBoundingClientRect().top + 1) cut.push(`${name} "${el.textContent}" runs into the settings line`);
             // Clear of the state above it and of the measurements and the chart under it, too.

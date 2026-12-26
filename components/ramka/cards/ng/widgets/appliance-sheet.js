@@ -13,6 +13,7 @@ import { morph } from "./morph.js";
 import { CHEVRON, esc } from "./base.js";
 import { holdButton } from "./hold-button.js";
 import { clock, lines, machines, span } from "./appliance-data.js";
+import { KINDS } from "./appliance-kinds.js";
 import { actionsOf, commandOf, mayControl, readCommand, refusal, send, startsWith, waiting, watchCommands } from "./appliance-command.js";
 
 export { actionsOf } from "./appliance-command.js";
@@ -103,6 +104,9 @@ const sheetFor = (id) => {
 };
 
 export function openMachine(ctx, id) {
+  // What a page of Ramka controls already is controlled there.
+  const m = machines(ctx).find((one) => one.id === id), page = m && KINDS[m.kind].page;
+  if (page && m.player && m.player === ctx.config.media?.player) { ctx.go({ page }); return; }
   if (!sheetOf(sheetId(id))) registerSheet(sheetId(id), sheetFor(id));
   ctx.openSheet(sheetId(id));
 }

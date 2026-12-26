@@ -10,7 +10,7 @@
 // `appliances` stands for every space; by the screen's `appliances_mode` also while something in it is active
 // (`active`), or instead of the screen on show, as the music (`takeover`).
 import { registerPage } from "../shell/pages.js";
-import { active, activeUntil, displayWord, lines, meterIds, spaces } from "../widgets/appliance-data.js";
+import { active, activeUntil, displayWord, lines, meterIds, runs, spaces as allSpaces } from "../widgets/appliance-data.js";
 import { mountMachine } from "../widgets/appliance.js";
 import { wideOf } from "../widgets/appliance-fit.js";
 import { columnsFor, layoutOf } from "../widgets/appliance-layout.js";
@@ -73,6 +73,8 @@ const CSS = `
 ${TILE_CSS}`;
 
 const available = (ctx) => APPLIANCES.available(ctx);
+// A space of nothing but simple devices has no screen here: nobody waits for a speaker, and music has its own.
+const spaces = (ctx) => allSpaces(ctx).filter((s) => s.machines.some(runs));
 const spaceOf = (ctx, sub) => spaces(ctx).find((s) => s.id === sub) ?? null;
 const stepId = (space) => `${APPLIANCES_STEP}:${space.id}`;
 
@@ -96,7 +98,7 @@ export function applianceClaims(ctx, now = Date.now()) {
   if (!available(ctx)) return [];
   if (!HEARD.has(ctx.config)) HEARD.set(ctx.config, new Map());
   const heard = HEARD.get(ctx.config), all = spaces(ctx), here = new Set();
-  for (const s of all) for (const m of s.machines) {
+  for (const s of all) for (const m of s.machines.filter(runs)) {
     const said = m.state === "offline" ? heard.get(m.entity)?.said ?? "" : `${m.state}:${m.since?.getTime() ?? ""}`;
     here.add(m.entity);
     // Set anew it is the newest.
@@ -109,7 +111,7 @@ export function applianceClaims(ctx, now = Date.now()) {
   const keyOf = (id) => [...heard].filter(([, h]) => h.space === id).map(([e, h]) => `${e}:${h.said}`).sort().join();
   const claims = all.map((s) => {
     const until = activeUntil(s, now), silent = until === null;
-    return silent && !missing.has(s.id) && !s.machines.some((m) => m.state === "offline") ? null : { id: stepId(s), key: keyOf(s.id), until, silent };
+    return silent && !missing.has(s.id) && !s.machines.some((m) => runs(m) && m.state === "offline") ? null : { id: stepId(s), key: keyOf(s.id), until, silent };
   }).filter(Boolean);
   for (const id of missing) if (!all.some((s) => s.id === id)) claims.push({ id: stepId({ id }), key: keyOf(id), until: null, silent: true });
   return claims;
@@ -181,7 +183,7 @@ export const AMBIENT_APPLIANCES = {
     }
 
     function draw() {
-      const now = new Date(), all = spaceOf(ctx, sub)?.machines ?? [], works = (m) => active(m, now);
+      const now = new Date(), all = spaceOf(ctx, sub)?.machines ?? [], works = (m) => active(m, now) || m.state === "playing";
       const upright = ctx.size?.orientation === "portrait";
       const plan = layoutOf(all, { far: true, fit });
       const { large, tiles } = plan, n = large.length;

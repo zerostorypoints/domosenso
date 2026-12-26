@@ -1,4 +1,4 @@
-// One washer, dryer or dishwasher as a picture that moves as it works: layered pictures, moved by
+// One washer, dryer, dishwasher or speaker as a picture that moves as it works: layered pictures, moved by
 // transforms, and one small canvas for water, foam, mist and spray.
 //
 //   const m = mountMachine(host, { machine, motion, size, asleep });
@@ -15,6 +15,7 @@ import { ARMS, GEOMETRY } from "../art/appliances/geometry.js";
 import { FOAM, FOLDS, GARMENTS, HEAP, armWidth, blendFrame, frameAt, isLit, isOpen, loaded, moving, newFrame, sceneOf, stillFor, toneOf, waterLevel } from "../design/appliance-motion.js";
 import { paintDigits, paintGlass, painter } from "../design/appliance-paint.js";
 import { applianceCss } from "../design/tokens.js";
+import { KINDS } from "./appliance-kinds.js";
 
 const BLEND = 500;                 // ms from one state to the next
 const PAINT = 1000 / 30 - 3;       // ms between two paintings of the canvas, a little less than 30 a second
@@ -96,6 +97,7 @@ img, canvas, i { position: absolute; display: block; margin: 0; }
 .frame { position: absolute; left: 50%; bottom: 0; height: min(100cqh, var(--room, 125cqw)); aspect-ratio: 880 / 1100; margin-left: calc(min(100cqh, var(--room, 125cqw)) * -.4);
   transform-origin: 50% 96%; }
 .frame::before { content: ""; position: absolute; left: 7%; width: 86%; bottom: 1.6%; height: 6%; background: var(--app-floor); }
+.frame[data-slim]::before { left: 19%; width: 62%; }
 .frame[data-waiting] { opacity: 0 !important; }
 .picture { left: 0; top: 0; width: 100%; height: 100%; }
 .open { left: -50%; width: 150%; opacity: 0; }
@@ -134,7 +136,8 @@ img, canvas, i { position: absolute; display: block; margin: 0; }
 `;
 const TONES = ["water", "heat", "alert", "light", "on", "lamp", "lamp-warm"].map((t) => `.light[data-tone="${t}"] { background: var(--app-glow-${t}); box-shadow: var(--app-halo-${t}); }`).join("\n");
 
-const kindOf = (machine) => (machine.kind === "dishwasher" ? "dishwasher" : machine.kind === "dryer" ? "dryer" : "washer");
+const kindOf = (machine) => KINDS[machine.kind]?.picture ?? "washer";
+const CONE = .03;                  // how much larger a cone looks at its furthest
 const pct = (v) => `${+(v * 100).toFixed(3)}%`;
 const place = (el, x, y, w, h) => { Object.assign(el.style, { left: pct(x), top: pct(y), width: pct(w), height: pct(h) }); return el; };
 
@@ -184,13 +187,14 @@ export function mountMachine(host, options) {
     kind = kindOf(opts.machine);
     failed = noOpen = false; lost = [];
     delete el.dataset.failed;
-    const geo = GEOMETRY[`${kind}-closed`], aspect = geo.w / geo.h, dish = kind === "dishwasher";
+    const geo = GEOMETRY[`${kind}-closed`], aspect = geo.w / geo.h, dish = kind === "dishwasher", speaker = kind === "speaker";
     const style = document.createElement("style");
     style.textContent = `${CSS}\n${TONES}`;
     const frame = document.createElement("div");
     frame.className = "frame";
     // Nothing is seen before the machine's own picture: else its drum would hang in the air.
     frame.dataset.waiting = "";
+    frame.toggleAttribute("data-slim", geo.box[2] < .6);
     root.replaceChildren(style, frame);
     const shake = layer("div", "shake", "picture shake", frame);
     shake.style.position = "absolute";
@@ -210,7 +214,8 @@ export function mountMachine(host, options) {
       picture("dishwasher-inside", "fill", rack);
       L.arms = ARMS.map((a) => { const arm = picture(a.name, "arm", rack); arm.style.top = pct(a.y - .03125); return arm; });
       picture("dishwasher-hubs", "fill", rack);
-    } else {
+    } else if (speaker) L.cone = picture("speaker-woofer", "fill cloth", hole);
+    else {
       L.drum = picture("drum", "fill drum", hole);
       L.drumFast = picture("drum-fast", "fill drum", hole);
       L.pieces = [];
@@ -224,9 +229,10 @@ export function mountMachine(host, options) {
     }
     L.shade = layer("i", "shade", "fill shade", hole);
     if (dish) layer("i", "lamp", "fill lamp", hole);
-    L.live = layer("canvas", "live", "fill live", hole);
+    paint = null;
+    if (!speaker) L.live = layer("canvas", "live", "fill live", hole);
     // The rack's picture is square, the window is not.
-    paint = painter(L.live, dish ? "window" : "drum", dish ? ARMS.map((a) => .5 + (a.y - .5) * w / (h / aspect)) : []);
+    if (!speaker) paint = painter(L.live, dish ? "window" : "drum", dish ? ARMS.map((a) => .5 + (a.y - .5) * w / (h / aspect)) : []);
     if (kind === "washer") L.foam = FOAM.map((f, i) => {
       const img = picture("foam", "cloth", hole, `foam-${i}`);
       return place(img, .5 - f.w / 4, .5 - f.h / 4, f.w / 2, f.h / 2);
@@ -234,10 +240,10 @@ export function mountMachine(host, options) {
     picture(`${kind}-closed`, "picture", shake, "body").addEventListener("load", () => { delete frame.dataset.waiting; });
     if (GEOMETRY[`${kind}-open`]) picture(`${kind}-open`, "picture open", shake, "open");
     L.lights = ["a", "b"].map((n) => place(layer("i", `light-${n}`, `light ${shape}`, shake), x, y, w, h));
-    L.glass = place(layer("canvas", "glass", `glass ${shape}`, shake), x, y, w, h);
+    if (!speaker) L.glass = place(layer("canvas", "glass", `glass ${shape}`, shake), x, y, w, h);
     place(layer("i", "lip", `lip ${shape}`, shake), x, y, w, h);
-    L.standby = place(layer("i", "standby", "standby", shake), ...geo.display);
-    L.digits = place(layer("canvas", "digits", "digits", shake), ...geo.display);
+    if (geo.display) L.standby = place(layer("i", "standby", "standby", shake), ...geo.display);
+    if (geo.display) L.digits = place(layer("canvas", "digits", "digits", shake), ...geo.display);
     L.pause = layer("i", "pause", "pause", hole);
     glow.fill(0); lit = 0;
     text = null; width = 0; spun = 0;
@@ -285,11 +291,14 @@ export function mountMachine(host, options) {
     width = box;
     const dpr = globalThis.devicePixelRatio || 1, geo = GEOMETRY[`${kind}-closed`];
     const w = L.hole.clientWidth, h = L.hole.clientHeight;
-    paint.size(w * dpr * HALF, h * dpr * HALF);
+    paint?.size(w * dpr * HALF, h * dpr * HALF);
     // A new size empties the canvas; a machine that stands paints no next frame.
     if (scene) paintNow();
-    L.glass.width = Math.round(w * dpr); L.glass.height = Math.round(h * dpr);
-    paintGlass(L.glass, kind === "dishwasher" ? "window" : "drum");
+    if (L.glass) {
+      L.glass.width = Math.round(w * dpr); L.glass.height = Math.round(h * dpr);
+      paintGlass(L.glass, kind === "dishwasher" ? "window" : "drum");
+    }
+    if (!L.digits) return;
     L.digits.width = Math.round(geo.display[2] * box * dpr); L.digits.height = Math.round(geo.display[3] * high * dpr);
     text = null;
     showDigits();
@@ -299,7 +308,7 @@ export function mountMachine(host, options) {
 
   function showDigits() {
     clearTimeout(minute);
-    if (!L || gone) return;
+    if (!L?.digits || gone) return;
     const now = (opts.now ?? Date.now)(), time = displayText(opts.machine, now), next = time || (isLit(opts.machine) && opts.word) || "", left = countdown(opts.machine, now);
     const shownText = `${next}|${toneOf(scene)}`;
     el.toggleAttribute("data-lit", !next && isLit(opts.machine));
@@ -402,6 +411,7 @@ export function mountMachine(host, options) {
 
   function paintNow(now = -Infinity) {
     painted = now;
+    if (!paint) return;
     fade(L.live, motion !== "calm" && paint.draw(shown, flow, spun) ? 1 : 0);
   }
 
@@ -421,6 +431,8 @@ export function mountMachine(host, options) {
       turn(L.ring, deg); turn(L.ringFast, deg);
       fade(L.ring, ring * (1 - fast)); fade(L.ringFast, ring * fast);
       if (moved(L.shake, f.shake)) L.shake.style.transform = f.shake ? `translate(${f.shake.toFixed(2)}px,${(f.shake * -.4).toFixed(2)}px)` : "none";
+    } else if (L.cone) {
+      if (moved(L.cone, f.cone)) L.cone.style.transform = `scale(${(1 + CONE * f.cone).toFixed(4)})`;
     } else for (let i = 0; i < L.arms.length; i++) {
       const w = armWidth(i, spun);
       if (moved(L.arms[i], w)) L.arms[i].style.transform = `scaleX(${w.toFixed(3)})`;
@@ -502,7 +514,7 @@ export function mountMachine(host, options) {
 }
 
 function copy(out, f) {
-  for (const key of ["drum", "shake", "tilt", "water", "foam", "mist", "glow", "spray", "dim", "pause"]) out[key] = f[key];
+  for (const key of ["drum", "shake", "tilt", "water", "foam", "mist", "glow", "spray", "dim", "pause", "cone"]) out[key] = f[key];
   const a = out.laundry, b = f.laundry;
   Object.assign(a, { x: b.x, y: b.y, turn: b.turn, squash: b.squash, ring: b.ring });
   a.pieces.forEach((p, i) => Object.assign(p, b.pieces[i]));

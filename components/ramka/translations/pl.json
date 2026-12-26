@@ -1551,13 +1551,15 @@
         "washer": "Pralka",
         "dryer": "Suszarka",
         "washer_dryer": "Pralko-suszarka",
-        "dishwasher": "Zmywarka"
+        "dishwasher": "Zmywarka",
+        "speaker": "Głośnik"
       },
       "mid": {
         "washer": "pralka",
         "dryer": "suszarka",
         "washer_dryer": "pralko-suszarka",
-        "dishwasher": "zmywarka"
+        "dishwasher": "zmywarka",
+        "speaker": "głośnik"
       },
       "state": {
         "off": "Wyłączone",
@@ -1568,7 +1570,10 @@
         "paused": "Pauza",
         "done": "Gotowe",
         "error": "Usterka",
-        "offline": "Brak połączenia"
+        "offline": "Brak połączenia",
+        "playing": "Gra",
+        "stopped": "Pauza",
+        "quiet": "Nie gra"
       },
       "display": {
         "running": "PRACUJE",
@@ -1607,7 +1612,10 @@
         "steam": "{name} odświeża parą",
         "dry": "{name} suszy",
         "cool": "{name} stygnie",
-        "anticrease": "{name} czeka na opróżnienie"
+        "anticrease": "{name} czeka na opróżnienie",
+        "playing": "{name} gra",
+        "stopped": "{name} ma pauzę",
+        "quiet": "{name} milczy"
       },
       "all": {
         "off": "{names} stoją",
@@ -1627,7 +1635,10 @@
         "steam": "{names} odświeżają parą",
         "dry": "{names} suszą",
         "cool": "{names} stygną",
-        "anticrease": "{names} czekają na opróżnienie"
+        "anticrease": "{names} czekają na opróżnienie",
+        "playing": "{names} grają",
+        "stopped": "{names} mają pauzę",
+        "quiet": "{names} milczą"
       },
       "and": "{names} i {last}",
       "sheet": {
@@ -1690,7 +1701,9 @@
           "voltage": "Napięcie",
           "current": "Natężenie",
           "used": "Zużycie od startu",
-          "door": "Drzwi"
+          "door": "Drzwi",
+          "source": "Źródło",
+          "volume": "Głośność"
         },
         "door_is": {
           "open": "Otwarte",
@@ -1698,7 +1711,8 @@
         },
         "washes_up": "Myje",
         "curve": "Pobór mocy od startu",
-        "now": "teraz"
+        "now": "teraz",
+        "muted": "Wyciszona"
       }
     }
   },

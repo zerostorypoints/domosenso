@@ -6,7 +6,7 @@
 // its rising side, lets it go near the top, it falls in an arc, squashes as it lands and slides back.
 
 export const SCENES = ["off", "offline", "ready", "on", "delayed", "run", "wash", "rinse", "drain", "spin", "steam", "dry", "cool",
-  "anticrease", "done", "paused", "error", "open", "spray", "mist"];
+  "anticrease", "done", "paused", "error", "open", "spray", "mist", "play", "quiet"];
 
 const RAMP = 0.8;                 // seconds to start turning and to stop
 const LEG = 9, REST = 2;          // wash: one way, still, the other way, still
@@ -23,7 +23,7 @@ const TURNS = {
 const LIGHT = {
   off: [.62, 0], offline: [.7, 0], ready: [.6, .12], on: [.04, .9], delayed: [.3, .4], run: [.16, .4], wash: [.12, .7], rinse: [.1, .7],
   drain: [.14, .6], spin: [.14, .6], steam: [.14, .6], dry: [.1, 1], cool: [.14, .5], anticrease: [.24, .3], done: [.14, .4],
-  paused: [.36, .3], error: [.45, .8], open: [0, .25], spray: [.02, 1], mist: [.06, .9],
+  paused: [.36, .3], error: [.45, .8], open: [0, .25], spray: [.02, 1], mist: [.06, .9], play: [0, 0], quiet: [.22, 0],
 };
 // The colour of that light, a name of APPLIANCE's tones in tokens.js.
 const TONES = { wash: "water", rinse: "water", drain: "water", spin: "water", steam: "water", dry: "heat", cool: "heat", error: "alert", on: "on", spray: "lamp", mist: "lamp-warm" };
@@ -45,6 +45,7 @@ export const isLit = ({ state, powered }) => (state === "offline" ? false : type
 export function sceneOf(machine) {
   const { kind, state, phase } = machine;
   if (state === "offline" || state === "error") return state;
+  if (kind === "speaker") return state === "playing" ? "play" : "quiet";
   if (state === "running") return kind === "dishwasher" ? (phase === "dry" ? "mist" : "spray") : (PHASES[kind === "dryer" ? "dryer" : "washer"][phase] ?? "run");
   if (isOpen(machine)) return "open";
   if (state === "ready" && machine.powered === true) return "on";
@@ -54,7 +55,7 @@ export function sceneOf(machine) {
 
 export function moving(scene, motion) {
   if (motion === "still") return false;
-  return scene in TURNS || (motion !== "calm" && (scene === "spray" || scene === "mist"));
+  return scene in TURNS || scene === "play" || (motion !== "calm" && (scene === "spray" || scene === "mist"));
 }
 
 // How long a scene that moves stands still from this moment on, in ms: anticrease between two turns.
@@ -99,7 +100,7 @@ export const waterLevel = (frame) => 1.04 - .62 * frame.water;
 const piece = () => ({ x: 0, y: 0, turn: 0, squash: 0 });
 export const newFrame = () => ({
   drum: 0, laundry: { x: 0, y: 0, turn: 0, squash: 0, ring: false, pieces: GARMENTS.map(piece), folds: FOLDS.map(piece) },
-  shake: 0, tilt: 0, water: 0, foam: 0, mist: 0, glow: 0, spray: 0, dim: 0, pause: 0,
+  shake: 0, tilt: 0, water: 0, foam: 0, mist: 0, glow: 0, spray: 0, dim: 0, pause: 0, cone: 0,
 });
 
 const clamp = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -205,11 +206,18 @@ function lean(out, part, at, dir, lively) {
   out.squash = lively * part.give * Math.sin((at - part.lag) * TWO_PI);
 }
 
+// How far a loudspeaker's cone stands out, about 0..1: a beat that dies away, and a softer one between two. It is not the
+// music's own: Home Assistant does not know that.
+function beat(s) {
+  const at = s / .62, n = Math.floor(at), t = at - n, soft = (t + .5) % 1;
+  return smooth(t / .06) * Math.exp(-5 * t) + .35 * smooth(soft / .06) * Math.exp(-6 * soft) * (.6 + .4 * chance(n, 3));
+}
+
 // The frame of a scene after ms: drum, laundry { x, y, turn, squash, ring, pieces }, tilt (the water's
 // slope, positive: higher on the left), shake in px, the rest 0..1. `out` is filled and returned.
 export function frameAt(scene, ms, motion, out = newFrame()) {
   const time = motion === "still" ? 0 : ms, l = out.laundry, full = motion !== "calm";
-  out.drum = 0; out.shake = 0; out.tilt = 0; out.water = 0; out.foam = 0; out.mist = 0; out.spray = 0; out.pause = 0;
+  out.drum = 0; out.shake = 0; out.tilt = 0; out.water = 0; out.foam = 0; out.mist = 0; out.spray = 0; out.pause = 0; out.cone = 0;
   [out.dim, out.glow] = LIGHT[scene];
   l.x = HEAP.x; l.y = HEAP.y; l.turn = 0; l.squash = 0; l.ring = scene === "spin";
   for (let i = 0; i < GARMENTS.length; i++) {
@@ -222,6 +230,7 @@ export function frameAt(scene, ms, motion, out = newFrame()) {
   }
   if (scene in TURNS) turning(out, scene, time / 1000);
   if (scene === "paused") out.pause = 1;
+  if (scene === "play" && motion !== "still") out.cone = beat(time / 1000) * (full ? 1 : .5);
   if (scene === "cool" && motion !== "still") out.glow = .12 + .88 * Math.exp(-time / 9000);
   if (!full) return out;
   if (scene === "wash" || scene === "rinse") out.water = 1;
@@ -236,7 +245,7 @@ export function frameAt(scene, ms, motion, out = newFrame()) {
 
 // out = a towards b by k; angles go the short way.
 export function blendFrame(out, a, b, k) {
-  for (const key of ["shake", "tilt", "water", "foam", "mist", "glow", "spray", "dim", "pause"]) out[key] = mix(a[key], b[key], k);
+  for (const key of ["shake", "tilt", "water", "foam", "mist", "glow", "spray", "dim", "pause", "cone"]) out[key] = mix(a[key], b[key], k);
   out.drum = b.drum;
   const l = out.laundry, la = a.laundry, lb = b.laundry;
   l.ring = mix(+la.ring, +lb.ring, k);

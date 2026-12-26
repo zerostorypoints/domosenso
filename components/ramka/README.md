@@ -1079,7 +1079,7 @@ Ambient's screens, each built to be read from across the room:
 | `plan` | the configured floor plan |
 | `photos` | the shared series or short breaks from one local album per pass |
 | `calendar` | today's and the next days' events |
-| `appliances` | the washers, dryers and dishwashers, one screen per Area ([below](#appliances-0550-spec-101)) |
+| `appliances` | the washers, dryers, dishwashers and speakers, one screen per Area ([below](#appliances-0550-spec-101)) |
 
 **Gestures on Ambient**: swipe up or down for the next or previous screen of the rotation list; swipe
 left or right for the views of the screen on show (one room on Climate, the next photo on Photos,
@@ -1495,10 +1495,18 @@ Known limits: a machine taken out of the inputs stays on an open page as "No con
 Home Assistant or the page is reloaded. A command under way is known only to the page that sent it: a reload forgets it,
 and another screen sees only the machine's state. Two machines of one kind need a `label` each.
 
+### Speakers
+
+A speaker (`kind: speaker` in the inputs of `appliances`, with its `player`) stands in its Area beside the machines. It shows
+what plays, by whom, from where and how loud, as its `media_player` tells; its cone moves while it plays, in a beat of its own,
+because Home Assistant does not know the music's. A tap opens Ramka's Music page when that page controls the same player
+(`media_player`), else a sheet without controls. A speaker has no run: it never comes in front in Ambient, a pause is no reason
+to come and look, and a room of nothing but speakers has no Ambient screen. The Music screen is there for that.
+
 ### The machines' pictures
 
-`cards/ng/art/appliances/` holds the washer, the dryer and the dishwasher as layers (bodies with a clear
-opening, drum, laundry, foam, the inside of the dishwasher). The widget `cards/ng/widgets/appliance.js` turns the
+`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher and the speaker as layers (bodies with a clear
+opening, the speaker's cone, drum, laundry, foam, the inside of the dishwasher). The widget `cards/ng/widgets/appliance.js` turns the
 drum, tumbles the laundry and draws water, mist, spray, the reflection on the glass and the display's digits.
 
 - The pictures are AI-generated, with OpenAI's image generation. They show no brand and no existing product, and were

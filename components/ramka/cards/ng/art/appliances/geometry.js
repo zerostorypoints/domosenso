@@ -7,6 +7,7 @@ export const GEOMETRY = {
   "dryer-closed": {"w": 880, "h": 1100, "glass": {"cx": 0.5, "cy": 0.4816, "r": 0.2778}, "display": [0.5361, 0.0758, 0.3354, 0.0895], "box": [0.1064, 0.048, 0.7925, 0.9]},
   "dryer-open": {"w": 1320, "h": 1100, "glass": {"cx": 0.6667, "cy": 0.4816, "r": 0.1852}, "display": [0.6908, 0.0758, 0.2236, 0.0895], "box": [0.04, 0.048, 0.8926, 0.9]},
   "dishwasher-closed": {"w": 880, "h": 1100, "window": [0.2119, 0.3066, 0.5815, 0.4066], "display": [0.5356, 0.077, 0.3345, 0.0898], "box": [0.1069, 0.048, 0.7915, 0.9027]},
+  "speaker-closed": {"w": 880, "h": 1100, "glass": {"cx": 0.498, "cy": 0.4874, "r": 0.1905}, "box": [0.2678, 0.0482, 0.4634, 0.9027]},
 };
 // The middle of each spray arm, a fraction of the height of dishwasher-inside.
 export const ARMS = [{"name": "dishwasher-arm-top", "y": 0.4072}, {"name": "dishwasher-arm-bottom", "y": 0.8887}];

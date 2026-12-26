@@ -13,6 +13,7 @@ img, i { position: absolute; display: block; margin: 0; }
 /* The clear margin of the picture hangs over the sides, as in the moving one. */
 .frame { position: absolute; left: 50%; bottom: 0; height: min(100cqh, 150cqw); aspect-ratio: 880 / 1100; transform: translateX(-50%); }
 .frame::before { content: ""; position: absolute; left: 7%; width: 86%; bottom: 1.6%; height: 6%; background: var(--app-floor); }
+.frame[data-slim]::before { left: 19%; width: 62%; }
 /* Nothing is seen before the machine's own picture: else its drum would hang in the air. */
 .frame:not([data-there]) { visibility: hidden; }
 /* The door needs room to its left: the machine steps back for it. */
@@ -55,7 +56,7 @@ function html(machine, scene) {
   const heap = load && loaded(machine) ? img(load, "", `style="${box(.5 - size / 2 + l.x / 2, .5 - size / 2 + l.y / 2, size, size)}"`) : "";
   const open = isOpen(machine) && GEOMETRY[`${picture}-open`];
   return `<div class="frame"><div class="hole${round ? " round" : ""}" style="${box(...at)}">${inside.map((n) => img(n, "in", round ? "" : "data-square")).join("")}${heap}<i class="shade" style="opacity:${+f.dim.toFixed(2)}"></i>${["spray", "mist"].includes(scene) ? `<i class="lamp"${scene === "mist" ? " data-warm" : ""}></i>` : ""}</div>`
-    + `${open ? img(`${picture}-open`, "open") : img(`${picture}-closed`, "body")}<i class="light${round ? " round" : ""}" data-tone="${toneOf(scene)}" style="${box(...at)};opacity:${+f.glow.toFixed(2)}"></i>${isLit(machine) && !open ? `<i class="standby" style="${box(...geo.display)}"></i>` : ""}</div>`;
+    + `${open ? img(`${picture}-open`, "open") : img(`${picture}-closed`, "body")}<i class="light${round ? " round" : ""}" data-tone="${toneOf(scene)}" style="${box(...at)};opacity:${+f.glow.toFixed(2)}"></i>${geo.display && isLit(machine) && !open ? `<i class="standby" style="${box(...geo.display)}"></i>` : ""}</div>`;
 }
 
 export function stillPicture(host, machine) {
@@ -90,7 +91,7 @@ export function stillPicture(host, machine) {
     t.innerHTML = html(m, scene);
     const frame = t.content.firstChild;
     frame.dataset.scene = scene;
-    frame.toggleAttribute("data-open", isOpen(m));
+    frame.toggleAttribute("data-open", isOpen(m)); frame.toggleAttribute("data-slim", geo.box[2] < .6);
     root.append(frame);
     // By `load`, not decode(): a hidden page (the screen is off) holds decode() back, and the tile would be empty when it
     // comes on. decoding="sync" draws all parts in the same frame.

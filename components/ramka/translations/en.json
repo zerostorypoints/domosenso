@@ -1551,13 +1551,15 @@
         "washer": "Washing machine",
         "dryer": "Dryer",
         "washer_dryer": "Washer-dryer",
-        "dishwasher": "Dishwasher"
+        "dishwasher": "Dishwasher",
+        "speaker": "Speaker"
       },
       "mid": {
         "washer": "washing machine",
         "dryer": "dryer",
         "washer_dryer": "washer-dryer",
-        "dishwasher": "dishwasher"
+        "dishwasher": "dishwasher",
+        "speaker": "speaker"
       },
       "state": {
         "off": "Off",
@@ -1568,7 +1570,10 @@
         "paused": "Paused",
         "done": "Done",
         "error": "Fault",
-        "offline": "No connection"
+        "offline": "No connection",
+        "playing": "Playing",
+        "stopped": "Paused",
+        "quiet": "Not playing"
       },
       "display": {
         "running": "ON",
@@ -1607,7 +1612,10 @@
         "steam": "{name} is steaming",
         "dry": "{name} is drying",
         "cool": "{name} is cooling",
-        "anticrease": "{name} can be emptied"
+        "anticrease": "{name} can be emptied",
+        "playing": "{name} is playing",
+        "stopped": "{name} is paused",
+        "quiet": "{name} is silent"
       },
       "all": {
         "off": "{names} are off",
@@ -1627,7 +1635,10 @@
         "steam": "{names} are steaming",
         "dry": "{names} are drying",
         "cool": "{names} are cooling",
-        "anticrease": "{names} can be emptied"
+        "anticrease": "{names} can be emptied",
+        "playing": "{names} are playing",
+        "stopped": "{names} are paused",
+        "quiet": "{names} are silent"
       },
       "and": "{names} and {last}",
       "sheet": {
@@ -1690,7 +1701,9 @@
           "voltage": "Voltage",
           "current": "Current",
           "used": "Used since the start",
-          "door": "Door"
+          "door": "Door",
+          "source": "Source",
+          "volume": "Volume"
         },
         "door_is": {
           "open": "Open",
@@ -1698,7 +1711,8 @@
         },
         "washes_up": "Washing up",
         "curve": "Power since the start",
-        "now": "now"
+        "now": "now",
+        "muted": "Muted"
       }
     }
   },
