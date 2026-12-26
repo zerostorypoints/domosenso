@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import "../../testing/dom-env.mjs";
+import { CURVE_HTML, writeCurve } from "./appliance-curve.js";
 import { clearRuns, courseOf, drawRun, readRun, risen, runOf, thinned, timesOf } from "./appliance-run.js";
 
 const NOW = new Date(2026, 11, 6, 14, 0), at = (min) => new Date(NOW.getTime() - min * 60000);
@@ -15,6 +17,8 @@ test("what a counter rose, also over a gap and a new beginning", () => {
   const rows = (...vs) => vs.map((v, i) => ({ t: i, v }));
   assert.equal(risen(rows(1, 1.5, null, 2)), 1);
   assert.equal(risen(rows(5, 6, .5, 1)), 2);
+  assert.equal(risen(rows(1523.4, 1523.42, 1523.41, 1524)).toFixed(2), "0.60", "a small fall is no new beginning");
+  assert.equal(risen(rows(1523.4, 0, 0, 1523.5)).toFixed(2), "0.10", "nor is a single stray nought");
   assert.equal(risen(rows(null)), null);
   assert.equal(risen(rows(3)), 0);
 });
@@ -23,6 +27,35 @@ test("many readings are averaged by time, a gap stays a gap", () => {
   const rows = Array.from({ length: 2400 }, (_, i) => ({ t: i, v: i >= 1000 && i < 1200 ? null : 10 })), out = thinned(rows, { from: 0, to: 2400 });
   assert.equal(out.length, 240);
   assert.deepEqual([out[0].v, out[110].v, out[239].v], [10, null, 10]);
+});
+
+test("a short peak and a short fall keep their height among many readings", () => {
+  const rows = Array.from({ length: 2400 }, (_, i) => ({ t: i, v: i === 1003 ? 2200 : i === 1800 ? 5 : 60 })), out = thinned(rows, { from: 0, to: 2400 }).map((r) => r.v);
+  assert.deepEqual([Math.max(...out), Math.min(...out)], [2200, 5]);
+  const one = thinned(rows.map((r) => ({ t: r.t, v: r.t === 1007 ? 5 : r.t === 1800 ? 60 : r.v })), { from: 0, to: 2400 });
+  assert.deepEqual([Math.max(...one.map((r) => r.v)), Math.min(...one.map((r) => r.v))], [2200, 5], "both in one step");
+  assert.ok(one.every((r, i) => !i || r.t > one[i - 1].t));
+});
+
+test("a sensor in kW fills the card as one in W; what has not changed is not written again", () => {
+  const host = document.createElement("div");
+  host.innerHTML = CURVE_HTML;
+  const ctx = { hass: { states: { "sensor.p": { state: "2.1", attributes: { unit_of_measurement: "kW" } } } }, lang: "en", locale: {}, t: (k) => k, config: {} };
+  const run = { from: +at(60), to: +NOW, power: [{ t: +at(60), v: .06 }, { t: +at(30), v: 2.1 }] }, el = host.firstElementChild;
+  assert.equal(writeCurve(ctx, el, run, machine(), NOW), true);
+  const marks = [...el.querySelectorAll("em")];
+  assert.deepEqual(marks.map((e) => e.textContent), ["2.1\u00a0kW", "0.06\u00a0kW"]);
+  assert.match(el.querySelector("path").getAttribute("d"), /V0H/);
+  writeCurve(ctx, el, run, machine(), NOW);
+  assert.equal(el.querySelector("em"), marks[0]);
+});
+
+test("a run that is over is whole once the Recorder had time for its end", async () => {
+  clearRuns();
+  const hass = { states: {}, callWS: async () => ({}) }, done = machine({ state: "done", finished: at(10) });
+  assert.equal((await readRun(hass, done, new Date(+at(10) + 5000))).whole, false);
+  assert.equal((await readRun(hass, done, NOW)).whole, true);
+  assert.equal((await readRun(hass, machine(), NOW)).whole, false);
 });
 
 test("the line goes in steps, holds the last value until the end and breaks where nothing was read", () => {

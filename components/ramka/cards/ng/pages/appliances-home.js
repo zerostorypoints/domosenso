@@ -10,7 +10,7 @@ import { slotOf } from "../widgets/appliance-still.js";
 import { TILE_CSS, arrange, fitter, text } from "../widgets/appliance-tile.js";
 import { CHEVRON } from "../widgets/base.js";
 import { icon } from "../shell/icons.js";
-import { isResting } from "./appliances.js";
+import { isResting, modeOf } from "./appliances.js";
 
 export const HOME = "whole-home";
 // So many devices move here as they do in their room; more would be too much for a wall tablet, and for the eye.
@@ -92,7 +92,7 @@ export function mountHome(host, ctx) {
   const style = document.createElement("style"), root = document.createElement("div");
   style.textContent = CSS; root.className = "aph"; host.append(style, root);
   const cards = new Map(), rooms = new Map();
-  let all = [], few = false;
+  let all = [], few = false, drawing = false;
   const box = () => { const { w = 1280, h = 800 } = ctx.size ?? {}; return { w: root.clientWidth || w - 100, h: root.clientHeight || h - 90 }; };
   const live = (m) => few && { machine: m, word: displayWord(ctx, m), motion: ctx.settings?.appliances_motion ?? "full", size: "page", asleep: isResting(ctx) };
   // Where the cards stand follows from how the devices' words and pictures fit.
@@ -110,7 +110,13 @@ export function mountHome(host, ctx) {
     return plan.fit;
   }
   const fitted = fitter(root, { box, plan: place });
+  // A line that comes or goes while the rooms are written waits: not all of them have their card yet.
+  const refit = () => { if (!drawing) fitted.fit(); };
   function draw() {
+    drawing = true;
+    try { write(); } finally { drawing = false; }
+  }
+  function write() {
     const now = new Date();
     all = spaces(ctx);
     few = all.reduce((n, s) => n + s.machines.length, 0) <= MOVING;
@@ -128,7 +134,7 @@ export function mountHome(host, ctx) {
       text(r.el.querySelector("b"), s.title);
       const els = s.machines.map((m) => {
         let card = cards.get(m.id);
-        if (!card) cards.set(m.id, card = meteredTile(() => ctx, m, () => fitted.fit(), { live, long: true }));
+        if (!card) cards.set(m.id, card = meteredTile(() => ctx, m, refit, { live, long: true }));
         card.write(m, now);
         shown.add(m.id);
         return card.el;
@@ -147,5 +153,5 @@ export function mountHome(host, ctx) {
   const timer = setInterval(draw, TICK_MS);
   draw();
   return { update(c) { ctx = c; draw(); }, onCover(c) { ctx = c; draw(); }, destroy() { clearInterval(timer); fitted.destroy(); for (const c of cards.values()) c.destroy(); host.replaceChildren(); },
-    get entities() { return all.flatMap((s) => s.machines.flatMap((m) => [m.entity, ...meterIds(m)])); } };
+    get entities() { return [...all.flatMap((s) => s.machines.flatMap((m) => [m.entity, ...meterIds(m)])), modeOf(ctx.config), ctx.config.helpers?.appliances_motion].filter(Boolean); } };
 }

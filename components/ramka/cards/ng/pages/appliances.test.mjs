@@ -5,6 +5,7 @@ import { makeContext } from "../core/context.js";
 import { APPLIANCES, isAsleep } from "./appliances.js";
 import { bandsOf, cellOf, planOf } from "./appliances-home.js";
 import { roomsIn } from "../widgets/appliance-rooms.js";
+import { clearRuns } from "../widgets/appliance-run.js";
 import { railHtml } from "../shell/rail.js";
 import "../ramka-app.js";
 
@@ -331,16 +332,38 @@ test("more than one space opens with the whole home, as does a space that vanish
 });
 
 test("the whole home: a room's name leads to it, a device opens as in its room", (t) => {
-  const went = [], opened = [], ctx = Object.assign(ctxOf([washer(), dryer(), dishes()], { went }), { openSheet: (id) => opened.push(id) }), v = show(ctx, t);
+  const went = [], opened = [], ctx = Object.assign(ctxOf([washer(), dryer(), dishes()], { went, config: { helpers: { appliances_motion: "input_select.motion" } } }), { openSheet: (id) => opened.push(id) }), v = show(ctx, t);
   assert.deepEqual([...v.host.querySelectorAll("[data-room]")].map((b) => [b.dataset.room, b.textContent.trim()]), [["bathroom", "Pranie"], ["kitchen", "Kuchnia"]]);
   v.host.querySelector('[data-room="kitchen"]').click();
   assert.deepEqual(went.pop(), { page: "appliances", sub: "kitchen" });
   v.card("dryer").click();
   assert.equal(opened.length, 1);
-  assert.ok(["washer", "dryer", "dishwasher"].every((id) => v.page.entities.includes(`sensor.appliances_${id}`)));
+  assert.ok([...["washer", "dryer", "dishwasher"].map((id) => `sensor.appliances_${id}`), "input_select.r_mode", "input_select.motion"].every((id) => v.page.entities.includes(id)));
   // One that comes gets its place; a room that goes takes its name along.
   v.page.update(ctxOf([washer(), dryer(), m("washer_2", "ready", { ...bath, area: "cellar", area_name: "Piwnica" })]));
   assert.deepEqual([[...v.host.querySelectorAll("[data-room]")].map((b) => b.dataset.room), v.cards()], [["bathroom", "cellar"], ["washer", "dryer", "washer_2"]]);
+});
+
+test("the whole home: a run's line that goes as a room comes breaks nothing, and a finished run is read once", async (t) => {
+  clearRuns();
+  let asked = 0;
+  const from = +new Date(iso(13, 40)) / 1000, meter = (state, over) => [dishes({ readings: { power: "sensor.p" }, ...over }), ["sensor.p", { state: "60", attributes: { unit_of_measurement: "W" } }]].map((e, i) => (i ? e : [e[0], { ...e[1], state }]));
+  const next = (entries) => { const c = ctxOf(entries); c.hass.callWS = async () => { asked++; return { "sensor.p": [{ s: "60", lu: from }, { s: "2000", lu: from + 600 }] }; }; return c; };
+  const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
+  const over = [washer(), ...meter("done", { finished: iso(14, 20) })], v = show(next(over), t);
+  await settle();
+  assert.equal(v.card("dishwasher").querySelector(".curve").hidden, false);
+  for (let i = 0; i < 8; i++) { t.mock.timers.tick(60000); v.page.update(next(over)); await settle(); }
+  assert.equal(asked, 1);
+  assert.doesNotThrow(() => v.page.update(next([...meter("ready", { since: null }), washer(), m("dryer", "ready", { area: "attic", area_name: "Strych" })])));
+  assert.equal(v.cards().length, 3);
+});
+
+test("a room opened from its card's head hands the focus to its button in the row", (t) => {
+  const list = [washer(), dishes()], v = show(ctxOf(list), t);
+  v.host.querySelector('[data-room="kitchen"]').focus();
+  v.page.update(ctxOf(list, { sub: "kitchen" }));
+  assert.equal(document.activeElement?.dataset.view, "kitchen");
 });
 
 test("rooms stand in bands as they fit, each filled to its width, one with more devices than columns in rows of its own", () => {

@@ -1282,7 +1282,7 @@
       "back": {
         "title": "Powrót do Ambient",
         "sub": "Po takim czasie bez dotyku; trzymana strona zostaje",
-        "sub_off": "Dashboard zostaje, dopóki sam nie włączysz Ambient",
+        "sub_off": "Dashboard zostaje do ręcznego włączenia Ambient",
         "off": "Nigdy",
         "sub_hand": "Na podstawce: Ambient podczas ładowania, w ręku dashboard",
         "s30": "30 s",

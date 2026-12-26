@@ -33,7 +33,7 @@ export function meteredTile(ctxOf, machine, refit, options) {
       if (of !== key) { of = key; run = null; }
       it.write(ctxOf(), m, now);
       draw();
-      if (m.readings.power) readRun(ctxOf().hass, m, now).then((read) => { if (gone || of !== key || !read || read === run) return; run = read; draw(); });
+      if (m.readings.power && !(run?.whole && m.state === "done")) readRun(ctxOf().hass, m, now).then((read) => { if (gone || of !== key || !read || read === run) return; run = read; draw(); });
     },
     destroy() { gone = true; it.destroy(); } };
 }

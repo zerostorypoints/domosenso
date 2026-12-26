@@ -266,9 +266,12 @@ ${ROOMS_CSS}`;
       root.dataset.orient = ctx.size?.orientation ?? "landscape";
       const within = inner(), whole = wholeHome(ctx);
       if (view && whole === home) { view.update(within); return; }
+      // What had the focus goes with the view: the row's button for the new one takes it.
+      const held = body.contains(root.getRootNode().activeElement);
       view?.destroy();
       home = whole;
       view = (home ? mountHome : mountRoom)(body, within);
+      if (held) root.querySelector('.apr [aria-pressed="true"]')?.focus({ preventScroll: true });
     }
     update(ctx);
     const live = { step(dir) {
@@ -347,6 +350,7 @@ function mountRoom(host, ctx) {
       card.draw();
     });
     if (!m.readings.power && !(plan.roomy && m.readings.energy)) return;
+    if (card.run?.whole && m.state === "done") return;
     readRun(ctx.hass, m, now).then((run) => {
       if (!kept() || !run || run === card.run) return;
       card.run = run;

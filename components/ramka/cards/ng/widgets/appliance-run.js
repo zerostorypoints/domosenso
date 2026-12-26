@@ -18,36 +18,51 @@ export function runOf(m, now) {
   return to > from ? { from, to } : null;
 }
 
-// A counter's rise over its rows: one that begins anew counts from there.
+// A counter's rise over its rows. One that begins anew counts from there; one that falls a little, or for one reading
+// only, does not: its total since it was made would count as used.
+const ANEW = .9;
 export function risen(rows) {
-  let sum = 0, last = null;
-  for (const { v } of rows) {
-    if (v === null) continue;
-    if (last !== null) sum += v >= last ? v - last : v;
+  const told = rows.map((r) => r.v).filter((v, i, all) => v !== null && v !== all[i - 1]);
+  if (!told.length) return null;
+  let sum = 0, last = told[0];
+  for (let i = 1; i < told.length; i++) {
+    const v = told[i];
+    if (v < last && (v >= last * ANEW || told[i + 1] >= last * ANEW)) continue;
+    sum += v >= last ? v - last : v;
     last = v;
   }
-  return last === null ? null : sum;
+  return sum;
 }
 
-// Rows [{t, v}] between two times, each value holding until the next; null is a time without a reading.
+// Rows [{t, v}] between two times, each value holding until the next; null is a time without a reading. An average hides
+// a short peak: the most and the least stand in their places as they were.
 export function thinned(rows, { from, to }) {
   const inside = rows.map((r) => ({ t: Math.max(from, r.t), v: r.v })).filter((r) => r.t <= to);
   if (inside.length <= MOST) return inside;
   const step = (to - from) / MOST, out = [];
+  let most = null, least = null;
   for (let k = 0, i = 0; k < MOST; k++) {
     const a = from + k * step, b = a + step;
     let sum = 0, time = 0;
     while (i + 1 < inside.length && inside[i + 1].t <= a) i++;
     for (let j = i; j < inside.length && inside[j].t < b; j++) {
       const long = Math.min(b, inside[j + 1]?.t ?? to) - Math.max(a, inside[j].t);
-      if (inside[j].v !== null && long > 0) { sum += inside[j].v * long; time += long; }
+      const { v } = inside[j];
+      if (v === null || long <= 0) continue;
+      sum += v * long; time += long;
+      if (!most || v > most.v) most = { k, v };
+      if (!least || v < least.v) least = { k, v };
     }
     out.push({ t: a, v: time ? sum / time : null });
   }
+  if (!most || most.v === least.v) return out;
+  out[most.k].v = most.v;
+  if (least.k === most.k) out.splice(most.k + 1, 0, { t: out[most.k].t + step / 2, v: least.v }); else out[least.k].v = least.v;
   return out;
 }
 
-// {power: [{t, v}], used (kWh, or null)} of a run; null when it cannot be read.
+// {power: [{t, v}], used (kWh, or null), whole} of a run; null when it cannot be read. whole: it is over, and was read when
+// the Recorder had all of it, so that nobody needs to read it again.
 export function readRun(hass, m, now) {
   const span = runOf(m, now), { power, energy } = m.readings;
   if (!span || (!power && !energy) || typeof hass?.callWS !== "function") return Promise.resolve(null);
@@ -61,7 +76,7 @@ export function readRun(hass, m, now) {
   })).then((result) => {
     const rows = (id) => (Array.isArray(result?.[id]) ? result[id] : []).map((r) => ({ t: (r.lu ?? r.lc) * 1000, v: numeric(r.s) })).filter((r) => Number.isFinite(r.t));
     const factor = KWH[hass.states?.[energy]?.attributes?.unit_of_measurement], rise = factor ? risen(rows(energy)) : null;
-    return { ...span, power: thinned(rows(power), span), used: rise === null ? null : rise * factor };
+    return { ...span, whole: m.state === "done" && at - span.to >= FRESH, power: thinned(rows(power), span), used: rise === null ? null : rise * factor };
   }).catch(() => { entry.failed = true; return null; });
   cache.set(key, entry);
   return entry.promise;
@@ -119,12 +134,13 @@ export function readCourse(hass, m, now) {
 }
 
 // The run as one path in a box of 100 x 100: {line, marks, last}; marks are the most and the least it drew, [{v, y}], the
-// least left out where it stands beside the most. Null under two readings.
-export function drawRun(run) {
+// least left out where it stands beside the most. Null under two readings. low: what fills the card at least, in the
+// sensor's unit.
+export function drawRun(run, low = 100) {
   const rows = run?.power ?? [], seen = rows.map((r) => r.v).filter((v) => v !== null);
   if (seen.length < 2) return null;
   // Little power stays low: the noise of a machine at rest must not fill the card.
-  const most = Math.max(...seen), least = Math.max(0, Math.min(...seen)), top = Math.max(100, most);
+  const most = Math.max(...seen), least = Math.max(0, Math.min(...seen)), top = Math.max(low, most);
   const X = (t) => +(((t - run.from) / (run.to - run.from)) * 100).toFixed(2), Y = (v) => +(100 - (Math.max(0, v) / top) * 100).toFixed(2);
   let line = "";
   rows.forEach((r, i) => {

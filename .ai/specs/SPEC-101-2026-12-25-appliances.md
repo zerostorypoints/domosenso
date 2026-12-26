@@ -288,7 +288,7 @@ hides behind a swipe. A swipe leads to the next space.
   machine rests, unless its run is still open. Nothing changes its place under a finger.
 - All resting: equal tiles up to twelve, dimmed, by the same rule for their pictures; names only for those beyond.
 - Every machine, also one that is only a name, opens its sheet with a tap and has a target of at least 44 px.
-- At most three pictures move. Tiles are still.
+- At most three pictures move, on the whole home up to four. Tiles are still.
 - Ambient follows the same rule with fewer words: up to three active large, more as tiles, the resting ones in one quiet
   line. A space takes one turn.
 

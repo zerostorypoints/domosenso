@@ -17,19 +17,22 @@ export const CURVE_CSS = `
 `;
 export const CURVE_HTML = '<span class="curve pwr" aria-hidden="true" hidden><span class="hd"></span><span class="plot"><span class="marks"></span><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="ln"/></svg><i></i></span><span class="when"></span></span>';
 
-export function html(el, inner) { if (el.innerHTML !== inner) el.innerHTML = inner; }
+// What was written, not what stands there: a browser gives a hard space back as an entity.
+const written = new WeakMap();
+export function html(el, inner) { if (written.get(el) !== inner) { el.innerHTML = inner; written.set(el, inner); } }
 export const clockHtml = (first, between, last) => `<b>${esc(first)}</b>${between.map(([word, x]) => `<b style="left:${x.toFixed(2)}%" class="at">${esc(word)}</b>`).join("")}<b>${esc(last)}</b>`;
 
 // Draws the run; false, and nothing there, where it has no two readings.
 export function writeCurve(ctx, el, run, m, now) {
   const reading = ctx.hass.states[m.readings.power], live = m.state === "done" ? NaN : parseFloat(reading?.state);
   // The run is up to a minute old: what is measured now closes the line.
-  const drawn = drawRun(run && Number.isFinite(live) ? { ...run, power: [...run.power, { t: run.to, v: live }] } : run);
+  const unit = reading?.attributes?.unit_of_measurement ?? "", kilo = unit === "kW";
+  const drawn = drawRun(run && Number.isFinite(live) ? { ...run, power: [...run.power, { t: run.to, v: live }] } : run, kilo ? .1 : 100);
   el.hidden = !drawn;
   if (!drawn) return false;
-  const [head, plot, foot] = el.children, [marks, svg, dot] = plot.children, at = (t) => clock(ctx, new Date(t), now), unit = reading?.attributes?.unit_of_measurement ?? "";
+  const [head, plot, foot] = el.children, [marks, svg, dot] = plot.children, at = (t) => clock(ctx, new Date(t), now);
   html(head, esc(ctx.t("ng.appliances.room.curve")));
-  html(marks, drawn.marks.map(({ v, y }) => `<em style="top:${y}%">${esc(`${v.toLocaleString(ctx.lang, { maximumFractionDigits: v < 10 ? 1 : 0, useGrouping: false })}\u00a0${unit}`)}</em>`).join(""));
+  html(marks, drawn.marks.map(({ v, y }) => `<em style="top:${y}%">${esc(`${v.toLocaleString(ctx.lang, { maximumFractionDigits: kilo ? 2 : v < 10 ? 1 : 0, useGrouping: false })}\u00a0${unit}`)}</em>`).join(""));
   svg.firstElementChild.setAttribute("d", drawn.line);
   dot.hidden = m.state === "done" || drawn.last === null;
   if (!dot.hidden) dot.style.setProperty("--y", `${drawn.last}%`);
