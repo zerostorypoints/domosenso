@@ -1,2 +1,172 @@
-[# The meters' package (SPEC-103). -#]
-{}
+[#
+  The meters' Home Assistant package (SPEC-103). Rendered once per home (lang en) by
+  tools/domosenso_render.py; double square brackets are the renderer's, {{ }} stays for Home Assistant.
+  Inputs: component.yaml `inputs:`.
+
+  Every meter ends as the same few entities. They only read other entities: those the home names, or
+  those of an ESPHome gateway. Nothing here is estimated: what a source does not give has no entity.
+#]
+[%- from '_models.jinja' import MODELS -%]
+[%- set meters = inputs.meters | default([]) -%]
+[%- set gateways = inputs.gateways | default([]) -%]
+[%- set LETTERS = 'abcdefghijklmnopqrstuvwxyz' -%]
+[%- set ID = LETTERS ~ '0123456789_' -%]
+[%- macro known(at, value, keys) -%]
+[%- if value is not mapping %][[ fail('energy-meter: ' ~ at ~ ' must be a mapping') ]][% endif -%]
+[%- for k in value if k not in keys %][[ fail('energy-meter: ' ~ at ~ '.' ~ k ~ ' is not known; use ' ~ keys | join(', ')) ]][% endfor -%]
+[%- endmacro -%]
+[%- macro needs(at, value, keys) -%]
+[%- for k in keys if value[k] is not defined %][[ fail('energy-meter: ' ~ at ~ ' needs ' ~ k) ]][% endfor -%]
+[%- endmacro -%]
+[%- macro one_of(at, value, choices) -%]
+[%- if value is boolean or value not in choices %][[ fail('energy-meter: ' ~ at ~ ' must be ' ~ choices | join(' or ') ~ ', not ' ~ value) ]][% endif -%]
+[%- endmacro -%]
+[%- macro entity(at, value, domain) -%]
+[%- if value is not string or not value.startswith(domain ~ '.') or not value[domain | length + 1:] or (value[domain | length + 1:] | list | reject('in', ID) | list) %][[ fail('energy-meter: ' ~ at ~ ' must be a ' ~ domain ~ "'s entity id, not " ~ value) ]][% endif -%]
+[%- endmacro -%]
+[%- macro list_of(at, value) -%]
+[%- if value is string or value is mapping or value is not sequence %][[ fail('energy-meter: ' ~ at ~ ' must be a list') ]][% endif -%]
+[%- endmacro -%]
+[#- What Home Assistant makes of a plain label in an entity id. -#]
+[%- macro slug(label) -%]
+[%- set ns = namespace(out='') -%]
+[%- for c in label | lower %][% if c in ID and c != '_' %][% set ns.out = ns.out ~ c %][% elif ns.out and not ns.out.endswith('_') %][% set ns.out = ns.out ~ '_' %][% endif %][% endfor -%]
+[[ ns.out[:-1] if ns.out.endswith('_') else ns.out ]]
+[%- endmacro -%]
+[%- set resolved = [] -%]
+[%- set checks %]
+[[ list_of('meters', meters) ]][[ list_of('gateways', gateways) ]]
+[%- set buses = {} -%]
+[%- for g in gateways -%]
+[%- set at = 'gateways[' ~ loop.index0 ~ ']' -%]
+[[ known(at, g, ['name', 'friendly_name', 'area', 'tx_pin', 'rx_pin', 'baud_rate', 'parity', 'stop_bits']) ]][[ needs(at, g, ['name', 'tx_pin', 'rx_pin']) ]]
+[%- if g.name is not string or not g.name or g.name | length > 31 or g.name.startswith('-') or g.name.endswith('-') or g.name | list | reject('in', LETTERS ~ '0123456789-') | list %][[ fail('energy-meter: ' ~ at ~ '.name must be at most 31 small letters, digits and -, not ' ~ g.name) ]][% endif -%]
+[%- if g.name in buses %][[ fail('energy-meter: ' ~ at ~ '.name ' ~ g.name ~ ' is there twice') ]][% endif -%]
+[%- if g.tx_pin == g.rx_pin %][[ fail('energy-meter: ' ~ at ~ '.tx_pin and rx_pin must differ') ]][% endif -%]
+[[ one_of(at ~ '.baud_rate', g.baud_rate | default(9600), [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200]) ]]
+[[ one_of(at ~ '.parity', g.parity | default('NONE'), ['NONE', 'EVEN', 'ODD']) ]]
+[[ one_of(at ~ '.stop_bits', g.stop_bits | default(1), [1, 2]) ]]
+[%- set _ = buses.update({g.name: {'baud': g.baud_rate | default(9600), 'addresses': [], 'ids': [], 'load': []}}) -%]
+[%- endfor -%]
+[%- set seen = [] -%]
+[%- set slugs = [] -%]
+[%- for m in meters -%]
+[%- set at = 'meters[' ~ loop.index0 ~ ']' -%]
+[[ known(at, m, ['id', 'label', 'role', 'phases', 'source']) ]][[ needs(at, m, ['id', 'label', 'role', 'phases', 'source']) ]]
+[%- if m.id is not string or not m.id or m.id[0] not in LETTERS or m.id.endswith('_') or '__' in m.id or m.id | list | reject('in', ID) | list %][[ fail('energy-meter: ' ~ at ~ '.id must be small letters, digits and single _, with a letter first, not ' ~ m.id) ]][% endif -%]
+[%- if m.id in seen %][[ fail('energy-meter: ' ~ at ~ '.id ' ~ m.id ~ ' is there twice') ]][% endif -%]
+[%- set _ = seen.append(m.id) -%]
+[%- if m.label is not string or not m.label.strip() or '{' in m.label %][[ fail('energy-meter: ' ~ at ~ '.label must be a text without {') ]][% endif -%]
+[[ one_of(at ~ '.role', m.role, ['grid', 'source', 'device']) ]][[ one_of(at ~ '.phases', m.phases, [1, 3]) ]]
+[%- set at = at ~ '.source' -%]
+[[ known(at, m.source, ['entities', 'modbus', 'invert']) ]]
+[%- if m.source.entities is not defined and m.source.modbus is not defined %][[ fail('energy-meter: ' ~ at ~ ' needs entities or modbus') ]][% endif -%]
+[%- set invert = m.source.invert | default(false) -%]
+[%- if invert is not boolean %][[ fail('energy-meter: ' ~ at ~ '.invert must be true or false') ]][% endif -%]
+[%- set given = m.source.entities | default({}) -%]
+[[ known(at ~ '.entities', given, ['power', 'phase_power', 'energy', 'energy_returned', 'online']) ]]
+[%- for k in ['power', 'energy', 'energy_returned'] if given[k] is defined %][[ entity(at ~ '.entities.' ~ k, given[k], 'sensor') ]][% endfor -%]
+[%- if given.online is defined %][[ entity(at ~ '.entities.online', given.online, 'binary_sensor') ]][% endif -%]
+[%- if given.phase_power is defined -%]
+[[ list_of(at ~ '.entities.phase_power', given.phase_power) ]]
+[%- if given.phase_power | length != m.phases %][[ fail('energy-meter: ' ~ at ~ '.entities.phase_power must list ' ~ m.phases ~ ', one for each phase') ]][% endif -%]
+[%- for p in given.phase_power %][[ entity(at ~ '.entities.phase_power', p, 'sensor') ]][% endfor -%]
+[%- endif -%]
+[%- set ids = {} -%]
+[%- set modbus = m.source.modbus -%]
+[%- if modbus is defined -%]
+[%- set at = at ~ '.modbus' -%]
+[[ known(at, modbus, ['gateway', 'model', 'address']) ]][[ needs(at, modbus, ['gateway', 'model', 'address']) ]]
+[%- if modbus.gateway not in buses %][[ fail('energy-meter: ' ~ at ~ '.gateway ' ~ modbus.gateway ~ ' is not in gateways') ]][% endif -%]
+[%- if modbus.model not in MODELS %][[ fail('energy-meter: ' ~ at ~ '.model ' ~ modbus.model ~ ' is not known; use ' ~ MODELS | join(', ')) ]][% endif -%]
+[%- set bus, model = buses[modbus.gateway], MODELS[modbus.model] -%]
+[%- if modbus.address is not integer or modbus.address is boolean or not 1 <= modbus.address <= 247 %][[ fail('energy-meter: ' ~ at ~ '.address must be a whole number from 1 to 247, not ' ~ modbus.address) ]][% endif -%]
+[%- if modbus.address in bus.addresses %][[ fail('energy-meter: ' ~ at ~ ': address ' ~ modbus.address ~ ' is on the gateway ' ~ modbus.gateway ~ ' twice') ]][% endif -%]
+[%- if m.phases not in model.phases %][[ fail('energy-meter: meters[' ~ loop.index0 ~ '].phases must be ' ~ model.phases | join(' or ') ~ ' for ' ~ modbus.model) ]][% endif -%]
+[%- set _ = bus.addresses.append(modbus.address) -%]
+[%- set _ = bus.ids.append(m.id) -%]
+[#- 13 bytes of frame of 11 bits, a quarter of a second for the turn of the bus and the meter's answer. -#]
+[%- for p in model.polls %][% set _ = bus.load.append((p.reads * (13 * 11 / bus.baud + 0.25) + p.registers * 22 / bus.baud) / p.every) %][% endfor -%]
+[%- if given | length < 5 -%]
+[%- if m.label | lower | list | reject('in', ID ~ ' -.()/') | list %][[ fail('energy-meter: meters[' ~ loop.index0 ~ '].label: Home Assistant makes its own entity ids of "' ~ m.label ~ '"; name them under source.entities (power, phase_power, energy, energy_returned, online) or use plain letters') ]][% endif -%]
+[%- set s = slug(m.label) -%]
+[%- if s in slugs or not s %][[ fail('energy-meter: meters[' ~ loop.index0 ~ '].label "' ~ m.label ~ '" gives the same entity ids as another meter; name them under source.entities') ]][% endif -%]
+[%- set _ = slugs.append(s) -%]
+[%- set ids = {'power': 'sensor.' ~ s ~ '_power', 'phase_power': ['sensor.' ~ s ~ '_power_l1', 'sensor.' ~ s ~ '_power_l2', 'sensor.' ~ s ~ '_power_l3'][:m.phases],
+    'energy': 'sensor.' ~ s ~ '_energy_imported', 'energy_returned': 'sensor.' ~ s ~ '_energy_exported', 'online': 'binary_sensor.' ~ s ~ '_online'} -%]
+[%- set _ = resolved.append(dict(m, **{'model': modbus.model, 'invert': invert, 'from': dict(ids, **given)})) -%]
+[%- else -%]
+[%- set _ = resolved.append(dict(m, **{'model': modbus.model, 'invert': invert, 'from': given})) -%]
+[%- endif -%]
+[%- else -%]
+[%- if given.power is not defined and given.phase_power is not defined %][[ fail('energy-meter: ' ~ at ~ '.entities needs power or phase_power') ]][% endif -%]
+[%- set _ = resolved.append(dict(m, **{'model': none, 'invert': invert, 'from': given})) -%]
+[%- endif -%]
+[%- endfor -%]
+[%- for name, bus in buses.items() if bus.load | sum > 0.75 %][[ fail('energy-meter: gateway ' ~ name ~ ' cannot read all its meters in time at ' ~ bus.baud ~ ' baud: ' ~ bus.ids | join(', ') ~ '; use a higher baud_rate or a second gateway') ]][% endfor -%]
+[% endset -%]
+[%- macro there(ids, units, online) -%]
+{{ [% if online %]is_state('[[ online ]]', 'on') and [% endif %][% for e in ids %]is_number(states('[[ e ]]')) and state_attr('[[ e ]]', 'unit_of_measurement') in ['[[ units | join("', '") ]]'][% if not loop.last %] and [% endif %][% endfor %] }}
+[%- endmacro -%]
+[%- macro watts(ids, invert) -%]
+{{ ([% if invert %]-1 * [% endif %]([% for e in ids %]states('[[ e ]]') | float * (1000 if state_attr('[[ e ]]', 'unit_of_measurement') == 'kW' else 1)[% if not loop.last %] + [% endif %][% endfor %])) | round(1) + 0 }}
+[%- endmacro -%]
+[%- macro about(m, name, key) -%]
+[%- set title = m.label ~ ' ' ~ name %]
+      - name: [[ title | yaml ]]
+        unique_id: energy_meter_[[ m.id ]]_[[ key ]]
+[%- endmacro -%]
+[%- macro power(m, name, key, ids) -%]
+[[ about(m, name, key) ]]
+        default_entity_id: sensor.energy_meter_[[ m.id ]]_[[ key ]]
+        device_class: power
+        state_class: measurement
+        unit_of_measurement: W
+        availability: "[[ there(ids, ['W', 'kW'], m.from.online | default(none)) ]]"
+        state: "[[ watts(ids, m.invert) ]]"
+        attributes:
+          component: energy-meter
+          id: [[ m.id ]]
+          role: [[ m.role ]]
+          phases: "[[ m.phases ]]"
+[%- if m.model %]
+          model: [[ m.model ]]
+[%- endif %]
+[%- endmacro -%]
+[%- macro energy(m, name, key, id) -%]
+[[ about(m, name, key) ]]
+        default_entity_id: sensor.energy_meter_[[ m.id ]]_[[ key ]]
+        device_class: energy
+        state_class: total_increasing
+        unit_of_measurement: kWh
+        availability: "[[ there([id], ['Wh', 'kWh'], m.from.online | default(none)) ]]"
+        state: "{{ (states('[[ id ]]') | float * (0.001 if state_attr('[[ id ]]', 'unit_of_measurement') == 'Wh' else 1)) | round(3) }}"
+        attributes:
+          component: energy-meter
+          id: [[ m.id ]]
+          role: [[ m.role ]]
+[%- endmacro -%]
+[%- if resolved -%]
+# Electricity meters (SPEC-103): every meter as the same few entities. Read only, nothing estimated.
+template:
+  - sensor:
+[%- for m in resolved -%]
+[%- set phases = m.from.phase_power | default([]) -%]
+[[ power(m, 'power', 'power', [m.from.power] if m.from.power is defined else phases) ]]
+[%- if m.phases == 3 %][% for p in phases %][[ power(m, 'power L' ~ loop.index, 'power_l' ~ loop.index, [p]) ]][% endfor %][% endif -%]
+[%- set forward, back = ('energy_returned', 'energy') if m.invert else ('energy', 'energy_returned') -%]
+[%- if m.from[forward] is defined %][[ energy(m, 'energy', 'energy', m.from[forward]) ]][% endif -%]
+[%- if m.from[back] is defined %][[ energy(m, 'energy returned', 'energy_returned', m.from[back]) ]][% endif -%]
+[%- endfor %]
+  - binary_sensor:
+[%- for m in resolved -%]
+[[ about(m, 'online', 'online') ]]
+        default_entity_id: binary_sensor.energy_meter_[[ m.id ]]_online
+        device_class: connectivity
+        state: "[% if m.from.online is defined %]{{ is_state('[[ m.from.online ]]', 'on') }}[% else %][[ there([m.from.power] if m.from.power is defined else m.from.phase_power, ['W', 'kW'], none) ]][% endif %]"
+        attributes:
+          component: energy-meter
+          id: [[ m.id ]]
+          role: [[ m.role ]]
+[%- endfor %]
+[%- endif %]
