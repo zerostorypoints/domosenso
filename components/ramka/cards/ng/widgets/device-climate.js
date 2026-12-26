@@ -34,6 +34,24 @@ const isOn = (m) => !["off", "offline"].includes(m.state);
 // The entity's own names of its fan speeds, as Home Assistant writes them.
 const fanName = (ctx, s, v) => (typeof ctx.hass.formatEntityAttributeValue === "function" ? ctx.hass.formatEntityAttributeValue(s, "fan_mode", v) : String(v));
 
+function temperatureLimits(hass, a) {
+  // In °F Home Assistant tells whole degrees, whatever the unit's own step.
+  const given = Number(a.target_temp_step), step = hass.config?.unit_system?.temperature === "°F" ? Math.max(1, given || 1) : given > 0 ? given : .5;
+  return { min: Number(a.min_temp ?? 7), max: Number(a.max_temp ?? 35), step };
+}
+
+// Recheck what the unit accepts when the command leaves, including after a hold or debounce.
+function supported(hass, unit, service, data) {
+  const a = unit.attributes ?? {};
+  if (service === "set_hvac_mode") return a.hvac_modes?.includes(data.hvac_mode);
+  if (!MODES.includes(unit.state)) return false;
+  if (service === "turn_off") return has(unit, TURN_OFF);
+  if (service === "set_fan_mode") return has(unit, FAN) && a.fan_modes?.includes(data.fan_mode);
+  if (service !== "set_temperature" || !has(unit, TARGET) || !Number.isFinite(a.temperature)) return false;
+  const { min, max, step } = temperatureLimits(hass, a), n = (data.temperature - min) / step;
+  return data.temperature >= min && data.temperature <= max && Math.abs(n - Math.round(n)) < 1e-6;
+}
+
 export const climate = {
   id: "control",
   there: (ctx, d) => !!d.machine?.climate && !!entityOf(ctx, d.machine) && (mayControl(ctx) || isOn(d.machine)),
@@ -54,6 +72,7 @@ function mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
   const rest = () => { quiet = performance.now() + QUIET_MS; };
   const attrs = () => entityOf(ctx, m)?.attributes ?? {};
   const modeNow = () => entityOf(ctx, m)?.state;
+  const maySend = () => mayControl(ctx) && m.state !== "offline" && ctx.hass.states[m.entity]?.state === modeNow();
   const modes = () => MODES.filter((v) => attrs().hvac_modes?.includes(v));
   const startMode = () => [chosen, m.lastMode, modes().length === 1 ? modes()[0] : null].find((v) => v && modes().includes(v)) ?? null;
 
@@ -63,7 +82,11 @@ function mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
     if (said) hush = setTimeout(() => { said = null; draw(); }, SAY_MS);
   }
   function order(service, data, done, mode = modeNow()) {
-    const id = m.climate, why = send(ctx, { entity: m.entity, mode, call: ["climate", service, { entity_id: id, ...data }], done: (h) => !!h.states[id] && done(h.states[id]) });
+    const id = m.climate, why = send(ctx, {
+      entity: m.entity, mode, call: ["climate", service, { entity_id: id, ...data }],
+      supported: (h, unit) => supported(h, unit, service, data),
+      done: (h) => !!h.states[id] && done(h.states[id]),
+    });
     say(why && why !== "busy" ? `refused.${why}` : null);
     draw();
     return why;
@@ -73,7 +96,7 @@ function mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
   // ---- On and off
 
   function drawActs() {
-    const may = mayControl(ctx) && m.state !== "offline", off = attrs().hvac_modes?.includes("off"), start = m.state === "off" ? startMode() : null;
+    const may = maySend(), off = attrs().hvac_modes?.includes("off"), start = m.state === "off" ? startMode() : null;
     const act = !may ? null : isOn(m) ? (off || has(entityOf(ctx, m), TURN_OFF) ? "off" : null) : start && "on", key = `${act} ${start} ${modeNow()}`;
     if (key !== shown) {
       // What the finger was held for is no longer what it would do.
@@ -92,22 +115,21 @@ function mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
 
   // ---- The temperature
 
-  const limits = () => {
-    // In °F Home Assistant tells whole degrees, whatever the unit's own step.
-    const a = attrs(), given = Number(a.target_temp_step), step = ctx.hass.config?.unit_system?.temperature === "°F" ? Math.max(1, given || 1) : given > 0 ? given : .5;
-    return { min: Number(a.min_temp ?? 7), max: Number(a.max_temp ?? 35), step };
-  };
+  const limits = () => temperatureLimits(ctx.hass, attrs());
   // The next value on the unit's own grid.
   function next(from, dir) {
-    const { min, max, step } = limits(), n = from / step, k = dir > 0 ? Math.floor(n + 1e-6) + 1 : Math.ceil(n - 1e-6) - 1;
-    return +Math.min(max, Math.max(min, k * step)).toFixed(3);
+    const { min, max, step } = limits(), n = (from - min) / step, k = dir > 0 ? Math.floor(n + 1e-6) + 1 : Math.ceil(n - 1e-6) - 1;
+    const last = Math.floor((max - min) / step + 1e-6);
+    return +(min + Math.max(0, Math.min(last, k)) * step).toFixed(3);
   }
   const drop = () => { clearTimeout(draft?.timer); draft = null; };
   function tap(dir) {
     const from = draft?.value ?? climateOf(ctx, m).target;
     if (from === null) return;
     clearTimeout(draft?.timer);
-    draft = { value: next(from, dir), mode: modeNow(), timer: setTimeout(flush, SETTLE_MS) };
+    const last = commandOf(ctx, m.entity);
+    draft = { value: next(from, dir), mode: modeNow(), timer: setTimeout(flush, SETTLE_MS),
+      after: last?.status === "sent" ? last : null };
     draw();
   }
   // Confirmed too by a unit that rounds: it moved, and to less than a step from what was asked for.
@@ -125,7 +147,9 @@ function mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
   }
   function settle() {
     if (!draft) return;
-    if (draft.mode !== modeNow() || m.state === "offline") { drop(); say("refused.changed"); return; }
+    // A rejection can arrive before the first debounce has expired.
+    if (draft.after && draft.after.status !== "sent") { drop(); return; }
+    if (draft.mode !== modeNow() || !maySend()) { drop(); say("refused.changed"); return; }
     if (draft.timer !== null || waiting(ctx, m.entity)) return;
     // Taken over, or not: from here on the unit's own value stands. What waited goes only after a command that was confirmed: another
     // one after a failure would come unexpected and hide the message.
@@ -140,14 +164,14 @@ function mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
       ? `<div class="aps-list" role="group" aria-label="${esc(label)}">${listOf(role).map((o) => `<button type="button" data-option="${esc(o)}" aria-pressed="${o === now}">${esc(name(o))}</button>`).join("")}</div>` : ""}</div>`
     : `<div class="aps-row"><div class="rw"><span class="k">${esc(label)}</span><span class="v">${esc(value)}</span></div></div>`);
   function drawRows() {
-    const s = entityOf(ctx, m), on = isOn(m), may = mayControl(ctx) && m.state !== "offline", c = climateOf(ctx, m), out = [], modeName = (v) => t(`mode.${v}`);
+    const s = entityOf(ctx, m), on = isOn(m), may = maySend(), c = climateOf(ctx, m), out = [], modeName = (v) => t(`mode.${v}`);
     // A list that is no longer what was opened closes: a tap must not meet another option than it aimed at.
     if (open && (!may || JSON.stringify([modeNow(), listOf(open.role)]) !== open.of)) { open = null; rest(); }
     if (on) {
       const single = has(s, TARGET) && c.target !== null, value = draft?.value ?? c.target;
       if (single && may) {
         const { min, max } = limits(), b = (dir, name, ic, stop) => `<button type="button" data-step="${dir}" aria-label="${esc(t(name))}"${stop ? " disabled" : ""}>${icon(ic)}</button>`;
-        out.push(`<div class="aps-row"><div class="set"><span class="k">${esc(sheet("temperature"))}</span>${b(-1, "cooler", "minus", value <= min)}<span class="n" aria-live="polite">${esc(degrees(ctx, value))}</span>${b(1, "warmer", "plus", value >= max)}</div></div>`);
+        out.push(`<div class="aps-row"><div class="set"><span class="k">${esc(sheet("temperature"))}</span>${b(-1, "cooler", "minus", value <= min)}<span class="n" aria-live="polite">${esc(degrees(ctx, value))}</span>${b(1, "warmer", "plus", value >= max || next(value, 1) <= value)}</div></div>`);
       } else if (targetOf(ctx, c)) out.push(rowHtml("temperature", sheet("temperature"), targetOf(ctx, c)));
     }
     const mode = on ? modeNow() : startMode();
@@ -179,7 +203,7 @@ function mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
 
   rows.addEventListener("click", (e) => {
     const b = e.target.closest?.("button");
-    if (!b || b.disabled || performance.now() < quiet) return;
+    if (!b || b.disabled || !maySend() || performance.now() < quiet) return;
     if (b.dataset.step) { tap(Number(b.dataset.step)); return; }
     if (waiting(ctx, m.entity)) return;
     if (b.dataset.role) {

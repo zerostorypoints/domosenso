@@ -34,7 +34,7 @@ export function mayControl(ctx) {
 }
 
 // Why a command must not go out: null when it may. `order`: {entity, state, role, seen? (startsWith), setting?, option?}; for
-// an air conditioner {entity, mode, call: [domain, service, data], done(hass)}: `mode` is what its climate entity said when it was given.
+// an air conditioner {entity, mode, call: [domain, service, data], supported(hass, unit), done(hass)}: `mode` is what its climate entity said when it was given.
 export function refusal(ctx, order) {
   if (!mayControl(ctx)) return "locked";
   const hass = now(ctx);
@@ -42,7 +42,13 @@ export function refusal(ctx, order) {
   if (!hass || hass.connected === false || hass.connection?.connected === false) return "disconnected";
   const m = machineOf(ctx, hass, order.entity);
   if (!m || m.state === "offline" || m.contact === false) return "offline";
-  if (order.call) return hass.states[m.climate]?.state === order.mode ? null : "changed";
+  if (order.call) {
+    // The summary and the climate entity arrive separately. A mode tap must never turn on a unit.
+    const unit = hass.states[m.climate];
+    if (!unit || m.climate !== order.call[2].entity_id || unit.state !== order.mode ||
+        hass.states[m.entity].state !== order.mode || !order.supported(hass, unit)) return "changed";
+    return null;
+  }
   if (m.state !== order.state) return "changed";
   if (m.remote === false) return "remote";
   const target = hass.states[m.controls[order.role]];

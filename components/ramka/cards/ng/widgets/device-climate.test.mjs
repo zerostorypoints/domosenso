@@ -219,7 +219,9 @@ test("in °F it goes by whole degrees; a mode the window does not know is a dash
   await quiet(); v.$('[data-step="1"]').click();
   assert.equal(v.text(".n"), "73°");
   const odd = homeOf("cool"); odd.hass.states[`climate.${odd.id}`].state = "off";
-  assert.equal(show(t, odd).text('[data-role="mode"] .v'), "—");
+  const stale = show(t, odd);
+  assert.ok(stale.$$(".v").some((el) => el.textContent === "—"));
+  assert.equal(stale.$$("button").length, 0);
 });
 test("the compressor has its name under the measurements", (t) => {
   const extra = { "sensor.c": st(38, { unit_of_measurement: "Hz" }) }, ctx = homeOf("cool", {}, { readings: { compressor: "sensor.c" }, extra }), host = document.createElement("div"), d = deviceOf(ctx, { machine: ctx.id });
@@ -227,4 +229,66 @@ test("the compressor has its name under the measurements", (t) => {
   const handle = measures.mount(host, ctx, () => d); t.after(() => { handle.destroy(); host.remove(); });
   assert.match(host.textContent, /Sprężarka/);
   assert.doesNotMatch(host.textContent, /ng\./);
+});
+
+test("a stale summary cannot start a unit by selecting a mode or setting a temperature", async (t) => {
+  const ctx = homeOf(), v = show(t, ctx), off = ctx.with("off");
+  off.hass.states[`sensor.appliances_${ctx.id}`] = ctx.hass.states[`sensor.appliances_${ctx.id}`];
+  v.put(off);
+  await quiet();
+  assert.equal(v.$$("button").length, 0);
+  v.put(ctx.with("off"));
+  assert.ok(v.$('[data-act="on"]'));
+  assert.deepEqual(ctx.calls, []);
+});
+
+test("recheck the live unit at dispatch even before the next screen update", async (t) => {
+  const ctx = homeOf(), v = show(t, ctx);
+  await quiet();
+  v.$('[data-role="mode"]').click();
+  await quiet();
+  ctx.latest = () => ctx.with("off").hass;
+  v.$('[data-option="heat"]').click();
+  assert.deepEqual(ctx.calls, []);
+});
+
+test("a rejection during the temperature debounce cancels the queued change", async (t) => {
+  const ctx = homeOf(), v = show(t, ctx), call = ctx.hass.callService;
+  let reject;
+  ctx.hass.callService = (...a) => { call(...a); return new Promise((_, no) => { reject = no; }); };
+  await quiet(); v.$('[data-role="fan"]').click(); await quiet(); v.$('[data-option="low"]').click(); await quiet();
+  v.$('[data-step="1"]').click();
+  reject(new Error("cloud refused"));
+  await wait(SETTLE_MS + 60);
+  assert.deepEqual(ctx.calls.map(([s]) => s), ["climate.set_fan_mode"]);
+  assert.match(v.text(".aps-note"), /cloud refused/);
+  assert.equal(v.text(".n"), "22°");
+});
+
+test("the latest limits and target support apply to an unsent temperature", async (t) => {
+  const changes = [{ supported_features: 0 }, { temperature: null }, { max_temp: 22 }, { target_temp_step: 1 }];
+  const units = changes.map(() => homeOf()), views = units.map((ctx) => show(t, ctx));
+  await quiet();
+  views.forEach((v, i) => {
+    v.$('[data-step="1"]').click();
+    units[i].latest = () => units[i].with("cool", changes[i]).hass;
+    v.close();
+  });
+  assert.deepEqual(units.map((ctx) => ctx.calls), changes.map(() => []));
+});
+
+test("temperature steps are relative to the minimum", async (t) => {
+  const ctx = homeOf("cool", { min_temp: 16.5, target_temp_step: 1, temperature: 20.5 }), v = show(t, ctx);
+  await quiet(); v.$('[data-step="1"]').click(); v.close();
+  assert.equal(ctx.calls[0][1].temperature, 21.5);
+});
+
+test("an option that disappeared during a hold or between taps cannot be sent", async (t) => {
+  const off = homeOf("off"), on = homeOf(), start = show(t, off), fan = show(t, on);
+  off.latest = () => off.with("off", { hvac_modes: ["heat", "off"] }).hass;
+  await hold(start.$('[data-act="on"]'));
+  fan.$('[data-role="fan"]').click(); await quiet();
+  on.latest = () => on.with("cool", { fan_modes: ["auto", "high"] }).hass;
+  fan.$('[data-option="low"]').click();
+  assert.deepEqual([off.calls, on.calls], [[], []]);
 });

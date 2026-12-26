@@ -13,7 +13,7 @@ import { registerPage } from "../shell/pages.js";
 import { active, activeUntil, displayWord, lines, meterIds, runs, spaces as allSpaces } from "../widgets/appliance-data.js";
 import { mountMachine } from "../widgets/appliance.js";
 import { wideOf } from "../widgets/appliance-fit.js";
-import { columnsFor, layoutOf } from "../widgets/appliance-layout.js";
+import { columnsFor, isOn, layoutOf } from "../widgets/appliance-layout.js";
 import { TILE_CSS, arrange, fitter, restingCount, sizesOf, text, tile, weightOf, widthOf } from "../widgets/appliance-tile.js";
 import { FAR_LARGE } from "../design/tokens.js";
 import { APPLIANCES, isResting } from "./appliances.js";
