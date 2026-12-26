@@ -67,11 +67,13 @@ function lineOf(ctx, d) {
   return [...new Set([first, s.big, ...s.small, m.door && m.state !== "offline" ? ctx.t(`ng.appliances.door.${m.door}`) : ""])].filter(Boolean);
 }
 
+// False where there is no such device, for the caller to do what it did before.
 export function openDevice(ctx, ref, aspect = null) {
   const first = deviceOf(ctx, ref);
-  if (!first) return;
+  if (!first) return false;
   registerSheet(first.key, { title: () => first.name, mount: (host, c) => mount(host, c, ref, aspect) });
   ctx.openSheet(first.key);
+  return true;
 }
 
 function mount(host, ctx, ref, wanted) {
@@ -121,7 +123,7 @@ function mount(host, ctx, ref, wanted) {
         el.dataset.panel = aspect.id; el.id = `dv-${aspect.id}`;
         el.setAttribute("role", "tabpanel"); el.setAttribute("aria-labelledby", `dv-tab-${aspect.id}`);
         grid.append(el);
-        parts.set(aspect.id, { aspect, el, handle: aspect.mount(el, ctx, () => device, { onOpen: fit, redraw: draw }) });
+        parts.set(aspect.id, { aspect, el, handle: aspect.mount(el, ctx, () => device, { onOpen: fit }) });
       }
       const order = ASPECTS.map((a) => a.id), sorted = [...parts].sort(([a], [b]) => order.indexOf(a) - order.indexOf(b));
       parts.clear();
@@ -156,6 +158,7 @@ function mount(host, ctx, ref, wanted) {
   const sizes = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
   sizes?.observe(grid); sizes?.observe(box);
   draw();
+  for (const a of ASPECTS) a.ready?.(() => { if (!dead) draw(); });
   const timer = setInterval(draw, TICK_MS);
   return {
     update(c) { ctx = c; draw(); },

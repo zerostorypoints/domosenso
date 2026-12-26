@@ -1735,7 +1735,32 @@
       },
       "charts": "Diagramme in Home Assistant",
       "gone": "Nicht mehr in Home Assistant",
-      "locked": "Die Einstellungen lassen sich ändern, solange das Gerät nicht läuft."
+      "locked": "Die Einstellungen lassen sich ändern, solange das Gerät nicht läuft.",
+      "music": "Seite Musik",
+      "sound": {
+        "title": "Bässe, Höhen, Loudness",
+        "bass": "Bässe",
+        "treble": "Höhen",
+        "loudness": "Loudness",
+        "less": "weniger",
+        "more": "mehr",
+        "on": "ein",
+        "off": "aus"
+      },
+      "run": {
+        "this": {
+          "washer": "Diese Wäsche",
+          "dryer": "Dieser Trockengang",
+          "washer_dryer": "Dieses Programm",
+          "dishwasher": "Dieser Spülgang"
+        },
+        "last": {
+          "washer": "Letzte Wäsche",
+          "dryer": "Letzter Trockengang",
+          "washer_dryer": "Letztes Programm",
+          "dishwasher": "Letzter Spülgang"
+        }
+      }
     }
   },
   "meta": {

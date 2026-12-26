@@ -1735,7 +1735,32 @@
       },
       "charts": "Wykresy w Home Assistant",
       "gone": "Nie ma go już w Home Assistant",
-      "locked": "Ustawienia zmienisz, gdy urządzenie nie pracuje."
+      "locked": "Ustawienia zmienisz, gdy urządzenie nie pracuje.",
+      "music": "Strona Muzyka",
+      "sound": {
+        "title": "Tony niskie, wysokie, loudness",
+        "bass": "Tony niskie",
+        "treble": "Tony wysokie",
+        "loudness": "Loudness",
+        "less": "mniej",
+        "more": "więcej",
+        "on": "włączone",
+        "off": "wyłączone"
+      },
+      "run": {
+        "this": {
+          "washer": "To pranie",
+          "dryer": "To suszenie",
+          "washer_dryer": "Ten program",
+          "dishwasher": "To mycie"
+        },
+        "last": {
+          "washer": "Ostatnie pranie",
+          "dryer": "Ostatnie suszenie",
+          "washer_dryer": "Ostatni program",
+          "dishwasher": "Ostatnie mycie"
+        }
+      }
     }
   },
   "meta": {

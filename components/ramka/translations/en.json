@@ -1735,7 +1735,32 @@
       },
       "charts": "Charts in Home Assistant",
       "gone": "No longer in Home Assistant",
-      "locked": "The settings can be changed while the machine is not running."
+      "locked": "The settings can be changed while the machine is not running.",
+      "music": "Music page",
+      "sound": {
+        "title": "Bass, treble, loudness",
+        "bass": "Bass",
+        "treble": "Treble",
+        "loudness": "Loudness",
+        "less": "less",
+        "more": "more",
+        "on": "on",
+        "off": "off"
+      },
+      "run": {
+        "this": {
+          "washer": "This wash",
+          "dryer": "This drying",
+          "washer_dryer": "This programme",
+          "dishwasher": "This wash"
+        },
+        "last": {
+          "washer": "Last wash",
+          "dryer": "Last drying",
+          "washer_dryer": "Last programme",
+          "dishwasher": "Last wash"
+        }
+      }
     }
   },
   "meta": {

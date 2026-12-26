@@ -1,13 +1,16 @@
 // What a device is made of, and its aspects: each a thing one wants to know or do, not a kind of sensor (SPEC-105).
 //
 // An aspect: {id, there(ctx, device), entities(ctx, device) -> for Home Assistant's charts,
-//   mount(host, ctx, getDevice, {onOpen, redraw}) -> {update(ctx), destroy(), hide?(), open?, floor?, entities}}
+//   ready?(done) when what it needs is loaded later,
+//   mount(host, ctx, getDevice, {onOpen}) -> {update(ctx), destroy(), hide?(), open?, floor?, entities}}
 // A new one is added to ASPECTS; the others and the window (device-sheet.js) do not change.
 import { machines } from "./appliance-data.js";
 import { control } from "./device-control.js";
+import { energy } from "./device-energy.js";
+import { media } from "./device-media.js";
 import { measures } from "./device-measures.js";
 
-export const ASPECTS = [control, measures];
+export const ASPECTS = [control, media, energy, measures];
 
 const BESIDE = ["temperature", "humidity", "water"];
 const classOf = (ctx, id) => ctx.hass.states[id]?.attributes?.device_class;

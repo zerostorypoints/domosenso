@@ -159,3 +159,23 @@ test("the devices that use the most are a view where the home asks for it", asyn
   assert.deepEqual(shown().map(([type]) => type), [GLANCE]);
   handle.destroy();
 });
+
+test("a device tapped in a card opens its window on Energy; what has none is left to Home Assistant", async () => {
+  const { sheetOf } = await import("../shell/sheets.js"), more = { "sensor.kwh": st(3), "sensor.appliances_dish": st("ready", { component: "appliances", id: "dish", kind: "dishwasher", order: 0, controls: {}, readings: { energy: "sensor.dish_kwh" } }) };
+  for (const [sub, type] of [["devices", DEVICES], ["now", GLANCE]]) {
+    made = [];
+    const opened = [], went = [], ctx = Object.assign(ctxOf({ ...ALL, ...more }, { sub, config: { energy_page: true, devices_page: true } }), { openSheet: (id) => opened.push(id), go: (r) => went.push(r) });
+    const { host, handle } = mountPage(ctx);
+    await flush();
+    const card = made.find((c) => c.config.type === type), tell = (detail) => card.dispatchEvent(new window.CustomEvent("domosenso-device", { bubbles: true, composed: true, cancelable: true, detail }));
+    assert.equal(tell({ machine: "dish", stat: "sensor.dish_kwh", rate: null, name: "Dish" }), false);
+    assert.equal(tell({ machine: null, stat: "sensor.kwh", rate: null, name: "Heater" }), false);
+    assert.equal(tell({ machine: null, stat: "supplier:pump", rate: null, name: "Pump" }), true, "no entity, no window");
+    assert.deepEqual([opened, went], [["appliance.dish", "meter.sensor.kwh"], []], sub);
+    assert.ok(sheetOf("appliance.dish"));
+    handle.destroy();
+    tell({ machine: null, stat: "sensor.kwh", rate: null, name: "Heater" });
+    assert.equal(opened.length, 2);
+    host.remove();
+  }
+});

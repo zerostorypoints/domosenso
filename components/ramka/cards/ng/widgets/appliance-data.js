@@ -15,6 +15,9 @@ export const UNASSIGNED = "no-area";
 
 const date = (v) => { const d = new Date(v ?? NaN); return Number.isNaN(d.getTime()) ? null : d; };
 
+// The last run that ended: {since, finished}, or null.
+const lastOf = (r) => { const since = date(r?.since), finished = date(r?.finished); return since && finished ? { since, finished } : null; };
+
 // A name or an id of digits alone, as an Area called "101", comes as a number.
 const name = (v) => (v == null || v === "" ? null : String(v));
 
@@ -22,7 +25,7 @@ const name = (v) => (v == null || v === "" ? null : String(v));
 const known = new Map();
 function attributesOf(id, st) {
   const a = st?.attributes ?? {};
-  if (a.component === "appliances") { known.set(id, { component: a.component, id: a.id, kind: a.kind, label: a.label, order: a.order, player: a.player, area: a.area, area_name: a.area_name, since: a.since, finished: a.finished, controls: a.controls, readings: a.readings }); return a; }
+  if (a.component === "appliances") { known.set(id, { component: a.component, id: a.id, kind: a.kind, label: a.label, order: a.order, player: a.player, area: a.area, area_name: a.area_name, since: a.since, finished: a.finished, controls: a.controls, readings: a.readings, last_run: a.last_run }); return a; }
   return st?.state === "unavailable" ? known.get(id) : undefined;
 }
 
@@ -37,7 +40,7 @@ export function machines(ctx) {
     found.push([Number(a.order) || 0, {
       entity: id, id: name(a.id) ?? id.slice(PREFIX.length), kind: a.kind, name: name(a.label) ?? ctx.t(`ng.appliances.kind.${a.kind}`),
       state: stateOf(a.kind, st.state), player: a.player ?? null, phase: a.phase ?? null,
-      since: date(a.since), ends: date(a.ends), starts: date(a.starts), finished: date(a.finished),
+      since: date(a.since), ends: date(a.ends), starts: date(a.starts), finished: date(a.finished), lastRun: lastOf(a.last_run),
       door: a.door ?? null, contact: a.contact ?? null, powered: a.powered ?? null, remote: a.remote ?? null, controls: a.controls ?? {},
       area: name(a.area), area_name: name(a.area_name), readings: a.readings ?? {},
     }]);

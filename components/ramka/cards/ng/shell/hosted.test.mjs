@@ -112,3 +112,20 @@ test("a setConfig that throws calls onFail too", async () => {
   await settle();
   assert.equal(failed, 1);
 });
+
+test("what the host gives with an update is set on the card, also before it exists; a card that throws on it leaves the empty line", async () => {
+  class Given extends HTMLElement { setConfig() {} set hass(h) { this.got = [...(this.got ?? []), h]; if (h.bad) throw new Error("no"); } }
+  customElements.define("given-card", Given);
+  const host = document.createElement("div"); document.body.append(host);
+  const h = mountHosted(host, "custom:given-card", {}, { n: 1 }, { empty: "nothing" });
+  h.update({ n: 2 }, { run: "a" });
+  await new Promise((r) => setTimeout(r, 0));
+  const card = host.querySelector("given-card");
+  assert.deepEqual([card.run, card.got.at(-1).n], ["a", 2]);
+  h.update({ n: 3 }, { run: null });
+  assert.equal(card.run, null);
+  h.update({ bad: true });
+  assert.deepEqual([host.querySelector("given-card"), host.textContent], [null, "nothing"]);
+  h.update({ n: 4 });
+  h.destroy(); host.remove();
+});
