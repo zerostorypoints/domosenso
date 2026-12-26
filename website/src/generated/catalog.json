@@ -914,6 +914,113 @@
       "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/25d746ff51bfce70a2be8a690e820388a690532f/components/lights/UPGRADE.md"
     },
     {
+      "id": "live-sound",
+      "version": "0.2.0",
+      "sourceTag": "live-sound/0.2.0",
+      "sourceCommit": "cb61e0b70f479ffef5e426c2fad6e4a3e3e00d96",
+      "summary": "Every audio-sensor frame to the screens within milliseconds, by ESP-NOW, a USB gateway and a relay",
+      "requirements": [
+        {
+          "kind": "esp32-board",
+          "count": "1",
+          "power": "5 V USB, the screen host's port"
+        },
+        {
+          "kind": "sound-sensor",
+          "count": "1 or more"
+        }
+      ],
+      "integrations": [
+        {
+          "name": "esphome",
+          "source": "core",
+          "setup": "adopt the gateway in Home Assistant once flashed (discovery confirmation), with the API key from the home's ESPHome secrets"
+        },
+        {
+          "name": "rest",
+          "source": "core",
+          "setup": "nothing: with the input analysis the package reads the analysis service's /analysis (SPEC-085)"
+        },
+        {
+          "name": "ESPHome (firmware)",
+          "source": "firmware",
+          "tested": "2026.9.1",
+          "setup": "flash the gateway the first time over USB; then OTA. Some XMC-flash modules need a patched bootloader (README.md)"
+        }
+      ],
+      "optionalRequirements": [],
+      "installationRole": "installs",
+      "testedHa": [
+        "2026.9.2"
+      ],
+      "testedEspHome": [
+        "2026.9.1"
+      ],
+      "testedHomes": 0,
+      "host": {
+        "installs": [
+          "container",
+          "haos"
+        ],
+        "ha_min": "2026.9"
+      },
+      "localOnly": true,
+      "limitations": [
+        "The gateway and the audio sensors must share a Wi-Fi channel. A sensor that roams to another channel loses its live feed.",
+        "Keep the relay on a trusted local network and its files under root ownership. The display loads scripts over HTTP that run with the permissions of the signed-in Home Assistant user.",
+        "Tempo works with one board. Room curve needs at least two synchronised boards that send bass data. Key and chord estimates require firmware that sends chroma data."
+      ],
+      "inputs": [
+        {
+          "name": "gateway_name",
+          "type": "slug",
+          "required": false
+        },
+        {
+          "name": "bssid",
+          "type": "mac",
+          "required": true
+        },
+        {
+          "name": "boards",
+          "type": "list[{name: str, mac: mac}]",
+          "required": false
+        },
+        {
+          "name": "analysis",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "analysis_port",
+          "type": "int",
+          "required": false
+        },
+        {
+          "name": "room_curve_reference",
+          "type": "mac",
+          "required": false
+        },
+        {
+          "name": "rhythm_board",
+          "type": "mac",
+          "required": false
+        },
+        {
+          "name": "screen_host",
+          "type": "str",
+          "required": false
+        },
+        {
+          "name": "relay_port",
+          "type": "int",
+          "required": false
+        }
+      ],
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/cb61e0b70f479ffef5e426c2fad6e4a3e3e00d96/components/live-sound",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/cb61e0b70f479ffef5e426c2fad6e4a3e3e00d96/components/live-sound/UPGRADE.md"
+    },
+    {
       "id": "media",
       "version": "0.2.0",
       "sourceTag": "media/0.2.0",
