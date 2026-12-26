@@ -29,6 +29,7 @@ const CSS = `${CONTROL_CSS}
 :host([plain]) { padding: 0; background: none; box-shadow: none; border-radius: 0; overflow: visible; }
 :host([plain]) :is(.bgart, .veil) { display: none; }
 :host([plain]) .np { margin-top: 0; }
+@media (max-height: 660px) { :host([plain]) :is(.np img, .np .nocover) { width: 64px; height: 64px; } :host([plain]) .nocover span { display: none; } }
 .bgart { position: absolute; inset: -60px; background: center / cover no-repeat; filter: blur(50px) saturate(1.3); opacity: .4; pointer-events: none; }
 .veil { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, color-mix(in srgb, var(--card-tone) 10%, transparent), color-mix(in srgb, var(--card-tone) 65%, transparent)); }
 .fg { position: relative; z-index: 1; display: flex; flex-direction: column; flex: 1; min-height: 0; }

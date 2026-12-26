@@ -24,7 +24,7 @@ const SECONDS = { s: 1, min: 60, h: 3600 };
 const FINE_S = 300, COARSE_S = 900;
 
 const CSS = `
-.aps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 32px; }
+.aps { align-content: start; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 32px; }
 .aps[data-single], .aps[data-narrow] { grid-template-columns: minmax(0, 1fr); }
 .aps-now { align-self: start; min-width: 0; }
 .aps:not([data-narrow]) .aps-now { position: sticky; top: 0; }

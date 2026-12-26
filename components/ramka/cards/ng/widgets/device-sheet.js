@@ -23,6 +23,7 @@ const CSS = `
 .dv > * { flex: none; }
 .dv [hidden] { display: none; }
 .dv-line { min-height: 1.4em; font-size: var(--t-lead); line-height: 1.4; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.dv-line:empty { display: none; }
 .dv-line b { font-weight: 500; color: var(--text); }
 .dv-line[data-state="error"] b { color: var(--alert); }
 .dv-help { margin-top: 12px; font-size: var(--t-lead); line-height: 1.45; }

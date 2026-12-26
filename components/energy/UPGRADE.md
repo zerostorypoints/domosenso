@@ -1,5 +1,18 @@
 # energy: upgrade notes
 
+## 0.4.0
+
+With the component `appliances` 0.1.0 or later in the same home, every device is entered once:
+
+- A machine of `appliances` with `readings.energy` is in the list of the devices by itself; it needs no entry in the Energy settings.
+  One that is in both is one row, with the name of the settings.
+- The picture of the now and the advice take what runs, is paused, waits or can be emptied from `appliances`. Then the
+  input `appliances` here can go: remove it. If its entries had `refresh: true`, set `refresh: true` at the machine in the inputs of
+  `appliances` instead; the automation is then `automation.appliances_refresh`. A home without `appliances` changes nothing.
+
+New: `custom:energy-device-card`, all that one device tells about electricity. A tap on a device in a card sends the event
+`domosenso-device`; where nobody takes it, Home Assistant's details open as before.
+
 ## 0.3.0
 
 Nothing to do. New: `custom:energy-devices-card`, the devices that use the most electricity

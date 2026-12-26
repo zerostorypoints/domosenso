@@ -40,6 +40,11 @@ test("the power now with the day's highest, and the day's line with its gap", as
   push({ "sensor.w": U(2100, "W") });
   assert.match(words(card), /2,100 W now, highest today 2,100 W/);
 });
+test("the value on show belongs to the day, also where the history does not have it yet", async (t) => {
+  const { card } = mount(t, { states: { ...STATES, "sensor.w": U(1900, "W") } });
+  await settle();
+  assert.equal(words(all(card, ".now")[0]), "1,900 W now, highest today 1,900 W");
+});
 test("a power in kW is told in W", async (t) => {
   const { card } = mount(t, { states: { ...STATES, "sensor.w": U(1.2, "kW") }, day: () => ({ "sensor.w": [point(MIDNIGHT, 1.5)] }) });
   await settle();

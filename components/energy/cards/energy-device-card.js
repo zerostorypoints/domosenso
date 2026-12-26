@@ -78,7 +78,7 @@ const content = {
       // The day read is up to five minutes old: what is measured since closes the line.
       if (!last || last.v !== w) live.push(last = { t: now, v: w });
       // Midnight is only known with the day read; before that the line is empty, its place is kept.
-      const from = day?.from ?? now, { d, most } = powerPath(day ? [...day.rows, ...live.filter((r) => r.t >= from)] : [], from, now);
+      const from = day?.from ?? now, { d, most } = powerPath(day ? [...day.rows, ...live.filter((r) => r.t >= from), { t: now, v: w }] : [], from, now);
       const note = w == null ? ctx.t("card.devices.offline") : most == null ? t("now") : t("now_most", { value: `${amount(ctx, most, 0)} W` });
       return `<button type="button" class="now"${entity(rate)}><b>${esc(amount(ctx, w, 0))}${w == null ? "" : " W"}</b><span>${esc(note)}</span></button>
         <div class="plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg></div>
