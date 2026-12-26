@@ -235,6 +235,8 @@ export function matrix() {
     cases.push({ name: `appliances-three-day-${s}`, query: { ...page, theme: "light", machines: "three" }, width, height });
     cases.push({ name: `appliances-open-day-${s}`, query: { ...page, theme: "light", machines: "open" }, width, height });
     cases.push({ name: `appliances-one-night-${s}`, query: { ...page, theme: "dark", machines: "kitchen" }, width, height });
+    // Switched on, off, and on by a plug, whose power and voltage stand beside the state.
+    for (const theme of ["night", "day"]) cases.push({ name: `appliances-power-${theme}-${s}`, query: { ...page, theme: theme === "day" ? "light" : "dark", machines: "power" }, width, height });
     cases.push({ name: `appliances-lost3-day-${s}`, query: { ...page, theme: "light", machines: "lost3" }, width, height });
     cases.push({ name: `appliances-long-night-${s}`, query: { ...page, theme: "dark", machines: "long", lang: "de" }, width, height });
     cases.push({ name: `appliances-spaces-night-${s}`, query: { ...page, theme: "dark", machines: "spaces", details: "1" }, width, height });
@@ -296,6 +298,7 @@ export function matrix() {
     add("room-14-14-day", { machines: "room-14-14", aplmode: "takeover", theme: "light", expect: ".aap .apt[data-form]" });
     add("room-12-4-de", { machines: "roomlong-12-4", aplmode: "takeover", lang: "de", expect: ".aap .apt" });
     add("room-20-14-night", { machines: "room-20-14", aplmode: "takeover", expect: ".aap .apt" });
+    add("power-night", { machines: "power", screen: "appliances" });
     add("rest-day", { machines: "rest", screen: "appliances", theme: "light" });
     if (s === "1280x800") {
       add("open-day", { machines: "open", aplmode: "takeover", theme: "light" });

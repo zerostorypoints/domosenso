@@ -1281,7 +1281,9 @@
       },
       "back": {
         "title": "Powrót do Ambient",
-        "sub": "Po minucie bez dotyku; trzymana strona zostaje",
+        "sub": "Po takim czasie bez dotyku; trzymana strona zostaje",
+        "sub_off": "Dashboard zostaje, dopóki sam nie włączysz Ambient",
+        "off": "Nigdy",
         "sub_hand": "Na podstawce: Ambient podczas ładowania, w ręku dashboard",
         "s30": "30 s",
         "s60": "1 min",
@@ -1560,12 +1562,20 @@
       "state": {
         "off": "Wyłączone",
         "ready": "Nie pracuje",
+        "on": "Włączone",
         "delayed": "Czeka na start",
         "running": "Pracuje",
         "paused": "Pauza",
         "done": "Gotowe",
         "error": "Usterka",
         "offline": "Brak połączenia"
+      },
+      "display": {
+        "running": "PRACUJE",
+        "dishes": "MYJE",
+        "dry": "SUSZY",
+        "paused": "PAUZA",
+        "done": "KONIEC"
       },
       "phase": {
         "prewash": "Pranie wstępne",
@@ -1665,6 +1675,8 @@
         },
         "reading": {
           "power": "Pobór mocy",
+          "voltage": "Napięcie",
+          "current": "Natężenie prądu",
           "energy": "Zużycie energii",
           "temperature": "Czujnik temperatury",
           "humidity": "Wilgotność",

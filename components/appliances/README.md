@@ -20,8 +20,14 @@ A plug for `power` must be rated for the machine's full load. Its limit and wait
 draws almost nothing for minutes between heating and while it soaks or dries. The default `end_after` of 15 minutes must be
 checked against a recorded cycle of your machine: take a time longer than its longest quiet spell. One that is too short
 shows as `done` in the middle of a wash, and then as a new run with a later start.
+The default `start_after` of 0.1 minutes (6 s) shows a start almost at once and still passes over a pulse; `0` waits for nothing.
+No wait helps against a plug that reports rarely, as some do through their maker's cloud: a short run can then be missed.
 A dishwasher that opens its own door to dry is given without `door`: the sensor would take that for emptied.
 `above` is in W; the entity's unit must be W or kW, else the machine is `offline`.
+
+`on_above` (W, optional) tells a machine that is switched on from one that is off: at that power or less it is `off`, above it
+`ready`. Read the plug with the machine off, and on but not started, and take a value between the two, as 0.5 for 0 W and 1 W.
+Without it such a machine is always `ready`, and `powered` is null. Leave it out if the two do not differ.
 
 ## Mapping a machine
 
@@ -42,8 +48,8 @@ appliances:
     buttons: {start: button.washer_start, pause: button.washer_pause, resume: button.washer_resume, stop: button.washer_stop}
   - id: dishwasher
     kind: dishwasher
-    power: {entity: sensor.dishwasher_plug_power, above: 10, start_after: 2, end_after: 15}  # W, minutes, minutes
-    readings: {energy: sensor.dishwasher_plug_energy}  # power | energy | temperature | humidity | water
+    power: {entity: sensor.dishwasher_plug_power, above: 10, start_after: 0.1, end_after: 15}  # W, minutes, minutes
+    readings: {energy: sensor.dishwasher_plug_energy}  # power | voltage | current | energy | temperature | humidity | water
     area: kitchen             # only if the plug's Area in Home Assistant is not where the machine stands
 ```
 
@@ -122,6 +128,7 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 | `since`, `ends`, `finished`, `starts` | when the run began, will end, has ended; when a delayed one starts; null when not known |
 | `door` | `open`, `closed` or null |
 | `contact` | whether the machine is heard of now, in every state |
+| `powered` | whether it is switched on; null when offline, and for a plug without `on_above`. A machine that is `done` may have switched itself off |
 | `remote` | whether it takes commands; false also while its entity has no value, null without `remote` in the inputs |
 | `controls`, `readings` | the entity ids of the inputs, by role; their values are read there |
 | `area`, `area_name` | where it stands, or null |
@@ -132,7 +139,7 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
   `door`, or with one that was never seen closed since the run began, 2 hours.
 - A fault does not end a run: a wash that goes on after it keeps its start.
 - A phase left over from the last load is not shown: it counts once the machine reports another one during the run.
-- With `power` the sensor says only `ready`, `running`, `done` or `offline`. It runs once the power was above the limit for
+- With `power` the sensor says only `ready`, `running`, `done` or `offline`, and with `on_above` also `off`. It runs once the power was above the limit for
   `start_after`, and is done once it was below for `end_after`; the start and the end are the moments the power
   crossed the limit. After a loss of over 2 minutes, a restart or a jump of the clock the run goes on and `end_after` counts anew.
   With a `door`, one opened after the last heating means emptied: the sensor goes from `running` to `ready`.

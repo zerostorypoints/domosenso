@@ -109,7 +109,7 @@ def test_ng_helpers_per_screen(tmp_path):
     ent = lambda dom, key: pkg[dom].get(f"{p}_ng_{key}")
     for s, tablet in (("wall", True), ("ipad", False)):
         for key, opts in (("ui", ["ambient", "dashboard"]), ("placement", ["far", "near", "hand"]),
-                          ("back", ["30", "60", "300", "stand"]), ("approach", ["home", "controls", "stay"]),
+                          ("back", ["30", "60", "300", "stand", "off"]), ("approach", ["home", "controls", "stay"]),
                           ("theme", ["dark", "light"]), ("font", ["geist", "system", "own"]),
                           ("look", ["sharp", "editorial", "warm"])):
             assert ent("input_select", f"{s}_{key}")["options"] == opts, (s, key)
@@ -256,6 +256,7 @@ def test_ng_automations_exist_per_screen(tmp_path):
 
         done = autos[f"{p}_ng_{s}_back_done"]
         assert done["triggers"][0]["event_type"] == "timer.finished"
+        assert f"not is_state('input_select.{p}_ng_{s}_back', 'off')" in done["conditions"][0]["value_template"], "a running time ends in nothing once it is off"
         assert done["triggers"][0]["event_data"] == {"entity_id": f"timer.{p}_ng_{s}_back"}
         assert done["actions"][-1]["target"]["entity_id"] == f"input_select.{p}_ng_{s}_ui"
         assert done["actions"][-1]["data"] == {"option": "ambient"}

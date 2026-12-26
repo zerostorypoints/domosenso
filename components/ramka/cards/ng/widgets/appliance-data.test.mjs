@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { makeContext } from "../core/context.js";
 import { isOn } from "./appliance-layout.js";
-import { UNASSIGNED, active, activeUntil, lines, machines, progress, sentence, spaces } from "./appliance-data.js";
+import { UNASSIGNED, active, activeUntil, displayWord, lines, machines, meterIds, progress, sentence, settingIds, spaces, under } from "./appliance-data.js";
 import en from "../../../translations/en.json" with { type: "json" };
 import de from "../../../translations/de.json" with { type: "json" };
 import polish from "../../../translations/pl.json" with { type: "json" };
@@ -34,7 +34,7 @@ test("a machine carries what its sensor says, times as dates", () => {
   const readings = { power: "sensor.plug_power" }, controls = { program: "select.washer_program" };
   const { m } = one(sensor("washer", "running", { ...bath, since: iso(14, 2), ends: iso(14, 56), door: "closed", remote: true, controls, readings, phase: "rinse" }));
   assert.deepEqual(m, { entity: "sensor.appliances_washer", id: "washer", kind: "washer", name: "Washing machine", state: "running", phase: "rinse", since: at(14, 2), ends: at(14, 56),
-    starts: null, finished: null, door: "closed", contact: true, remote: true, controls, area: "bathroom", area_name: "Bathroom", readings });
+    starts: null, finished: null, door: "closed", contact: true, powered: null, remote: true, controls, area: "bathroom", area_name: "Bathroom", readings });
   assert.equal(one(sensor("dryer", "ready", { label: "Upstairs" })).m.name, "Upstairs");
   assert.equal(one(sensor("dryer", "ready"), { lang: "pl" }).m.name, "Suszarka");
   const digits = one(sensor("dryer", "ready", { id: 7, label: 0 })).m;
@@ -63,7 +63,7 @@ test("big says the time left, any moment now, the phase, then the state", () => 
 
 test("with the time left the phase stands beside it; small are the end and the start as clock times", () => {
   const s = said(sensor("washer", "running", { since: iso(14, 2), ends: iso(14, 56), phase: "rinse" }), { lang: "pl" });
-  assert.deepEqual(s, { status: "Pracuje", phase: "Płukanie", big: `24${NB}min`, small: ["koniec 14:56", "od 14:02"], settings: [] });
+  assert.deepEqual(s, { status: "Pracuje", phase: "Płukanie", big: `24${NB}min`, small: ["koniec 14:56", "od 14:02"], meter: "", settings: [] });
   assert.deepEqual(said(sensor("washer", "running", { since: iso(14, 2), ends: iso(14, 30) }), { lang: "pl" }).small, ["od 14:02"], "an end that has passed is not named");
 });
 
@@ -80,7 +80,7 @@ test("every other state in its words", () => {
 });
 
 test("a machine known by its power is running since, no more", () => {
-  assert.deepEqual(said(sensor("dishwasher", "running", { since: iso(13, 40) }), { lang: "pl" }), { status: "Pracuje", phase: "", big: "Pracuje", small: ["od 13:40"], settings: [] });
+  assert.deepEqual(said(sensor("dishwasher", "running", { since: iso(13, 40) }), { lang: "pl" }), { status: "Pracuje", phase: "", big: "Pracuje", small: ["od 13:40"], meter: "", settings: [] });
   assert.deepEqual(said(sensor("dishwasher", "running", { since: iso(13, 40), contact: false }), { lang: "pl" }).small, ["brak połączenia"]);
   assert.deepEqual(said(sensor("washer", "running", { since: iso(13, 40), ends: iso(14, 56), contact: false }), { lang: "pl" }).small, ["koniec 14:56", "brak połączenia"], "the start gives way: there is room for two");
   assert.deepEqual(said(sensor("washer", "paused", { since: iso(13, 40), contact: false }), { lang: "pl" }).small, ["brak połączenia"]);
@@ -234,4 +234,31 @@ test("a machine whose sensor is away for a moment in the middle of a run is not 
   assert.deepEqual([away.state, away.since?.toISOString(), isOn(away)], ["offline", "2026-12-06T13:00:00.000Z", true]);
   read("done", { ...attributes, finished: "2026-12-06T14:00:00Z" });
   assert.equal(isOn(read("unavailable")), false, "its run was over");
+});
+
+test("switched on is said only of a machine that is known to be", () => {
+  const word = (state, powered) => said(sensor("washer", state, { powered }), { lang: "pl" }).big;
+  assert.deepEqual([word("ready", true), word("ready", null), word("ready", undefined), word("off", false), word("done", false)], ["Włączone", "Nie pracuje", "Nie pracuje", "Wyłączone", "Można wyjąć"]);
+});
+
+test("the meter stands beside the state, with Home Assistant's own values, as the second of two lines", () => {
+  const readings = { power: "sensor.p", voltage: "sensor.v", current: "sensor.c", energy: "sensor.e" }, val = (state, u) => ({ state, attributes: { unit_of_measurement: u } });
+  const more = { "sensor.p": val("1960", "W"), "sensor.v": val("231", "V"), "sensor.c": val("unavailable", "A"), "sensor.e": val("0.4", "kWh") };
+  const of = (state, over = {}) => { const { ctx, m } = one(sensor("washer", state, { readings, ...over }), { more }); const s = lines(ctx, m, NOW); return [s.meter, under(m, s)]; };
+  assert.deepEqual(of("ready"), ["1960 W · 231 V", ["1960 W · 231 V"]]);
+  assert.deepEqual(of("running", { since: iso(14, 2), ends: iso(14, 56) })[1], ["ends 14:56", "1960 W · 231 V"]);
+  assert.deepEqual(of("running", { since: iso(14, 2), contact: false })[1], ["no connection", "1960 W · 231 V"], "that nothing is heard is never left out");
+  assert.deepEqual(of("offline"), ["", []]);
+  assert.deepEqual(meterIds({ readings }), ["sensor.p", "sensor.v", "sensor.c"]);
+  assert.ok(settingIds(one(sensor("washer", "ready", { readings })).m).includes("sensor.v"), "the page follows it");
+});
+
+test("the display's word says what the machine does, and nothing while it stands", () => {
+  const word = (kind, state, over) => { const { ctx, m } = one(sensor(kind, state, over)); return displayWord(ctx, m); };
+  assert.equal(word("dishwasher", "running"), "WASHING");
+  assert.equal(word("dishwasher", "running", { phase: "dry" }), "DRYING");
+  assert.equal(word("washer", "running"), "ON");
+  assert.equal(word("washer", "paused"), "PAUSE");
+  assert.equal(word("dryer", "done"), "DONE");
+  for (const state of ["ready", "off", "offline", "delayed"]) assert.equal(word("dishwasher", state), "");
 });

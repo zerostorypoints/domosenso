@@ -895,6 +895,20 @@ test("a removed screen also gives back where Home Assistant starts, unless that 
   }
 });
 
+test("a local screen that is never to return stays on the Dashboard, also when that is chosen while the time runs", () => {
+  window.localStorage.clear();
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const app = appOf(hassOf({ over: { "input_select.r_back": st("60") } }), { ...CONFIG, local: true });
+    mock.timers.tick(30000);
+    app._ctxNow.setOption("back", "off");
+    app.hass = { ...app._hass };
+    mock.timers.tick(3600000);
+    assert.equal($(app, ".stage").dataset.ui, "dashboard");
+    app.remove();
+  } finally { mock.timers.reset(); window.localStorage.clear(); }
+});
+
 test("a local screen set to return when back on its stand returns after a minute: it has no stand", () => {
   window.localStorage.clear();
   mock.timers.enable({ apis: ["setTimeout"] });

@@ -20,7 +20,7 @@
 [%- set SMART = ['states', 'phase', 'phases', 'ends', 'starts', 'program', 'temperature', 'spin', 'delay', 'remote', 'buttons', 'refresh'] -%]
 
 [#- What another device may add to any machine. -#]
-[%- set READINGS = ['power', 'energy', 'temperature', 'humidity', 'water'] -%]
+[%- set READINGS = ['power', 'voltage', 'current', 'energy', 'temperature', 'humidity', 'water'] -%]
 
 [%- macro entity(name, value, domain=none) -%]
 [%- if value is not string or (value.split('.') | length) != 2 or not value.split('.')[0] or not value.split('.')[1] or (value | list | reject('in', ID ~ '.') | list) %][[ fail('appliances: ' ~ name ~ ' must be an entity id, not ' ~ value) ]][% endif -%]
@@ -66,11 +66,16 @@
 [%- endif -%]
 [%- if a.power is defined -%]
 [%- for k in SMART if a[k] is defined %][[ fail('appliances: ' ~ id ~ ': power has no ' ~ k) ]][% endfor -%]
-[[ known(id ~ '.power', a.power, ['entity', 'above', 'start_after', 'end_after']) ]]
+[[ known(id ~ '.power', a.power, ['entity', 'above', 'on_above', 'start_after', 'end_after']) ]]
 [%- for k in ['entity', 'above'] if a.power[k] is not defined %][[ fail('appliances: ' ~ id ~ '.power needs ' ~ k) ]][% endfor -%]
 [[ entity(id ~ '.power.entity', a.power.entity) ]]
-[%- set power = {'entity': a.power.entity, 'above': a.power.above, 'start_after': a.power.start_after | default(2), 'end_after': a.power.end_after | default(15)} -%]
+[%- set power = {'entity': a.power.entity, 'above': a.power.above, 'start_after': a.power.start_after | default(0.1), 'end_after': a.power.end_after | default(15)} -%]
 [%- for k in ['above', 'start_after', 'end_after'] %][[ number(id ~ '.power.' ~ k, power[k]) ]][% endfor -%]
+[%- if a.power.on_above is defined -%]
+[[ number(id ~ '.power.on_above', a.power.on_above) ]]
+[%- if a.power.on_above >= a.power.above %][[ fail('appliances: ' ~ id ~ '.power.on_above must be less than above') ]][% endif -%]
+[%- set power = dict(power, on_above=a.power.on_above) -%]
+[%- endif -%]
 [%- set _ = machines.append(dict(a, power=power)) -%]
 [%- else -%]
 [[ entity(id ~ '.state', a.state) ]]
@@ -128,6 +133,15 @@ template:
 [%- for e in watched %]
           - [[ e ]]
 [%- endfor %]
+[%- if a.power is defined and a.power.start_after > 0 %]
+[%- set over = (a.power.start_after * 60) | round(0, 'ceil') | int + 1 %]
+      # The wait for a start is over: seconds must not last until the next minute. One more, for the reading's own way here.
+      - trigger: template
+        value_template: >-
+          {{ states('[[ a.power.entity ]]') | float(0) * {'W': 1, 'kW': 1000}.get(state_attr('[[ a.power.entity ]]', 'unit_of_measurement'), 0) > [[ a.power.above ]] }}
+        for:
+          seconds: [[ over ]]
+[%- endif %]
     variables:
       machine: >-
         [[ machine(a, loop.index0) | trim | indent(8) ]]
@@ -153,7 +167,7 @@ template:
         default_entity_id: sensor.appliances_[[ a.id ]]
         attributes:
           component: appliances
-[%- for k in ['id', 'kind', 'label', 'order', 'area', 'area_name', 'phase', 'since', 'ends', 'starts', 'finished', 'door', 'contact', 'remote', 'controls', 'readings', 'memory'] %]
+[%- for k in ['id', 'kind', 'label', 'order', 'area', 'area_name', 'phase', 'since', 'ends', 'starts', 'finished', 'door', 'contact', 'powered', 'remote', 'controls', 'readings', 'memory'] %]
           [[ k ]]: "{{ machine.[[ k ]] }}"
 [%- endfor %]
         state: "{{ machine.state }}"

@@ -180,12 +180,13 @@ export function statesFor(config, o) {
 // The component appliances' sensors (SPEC-101) of a fictional home, by scene: `pair` (washer and dryer in one
 // space, the dishwasher in the kitchen: two spaces), `done`, `open`, `kitchen` (a plug's dishwasher alone), `one`,
 // `three`, `four`, `unassigned`, `rest`, `fault`, `long` (a label of 28 letters, a program with a long name), `spaces` (five),
-// `lost3` (three, one without contact), `resting` (one of two works), `elevens` and `elevens3` (two and three machines with 11 min and 1 h 11 min left: many ones),
+// `lost3` (three, one without contact), `resting` (one of two works), `power` (one switched on, one off, one on a plug that tells it is on), `elevens` and `elevens3` (two and three machines with 11 min and 1 h 11 min left: many ones),
 // `room-<n>-<on>` (n machines in the kitchen, the first <on> of them active in every way there is; `roomlong-<n>-<on>`: with long names; `-late` after it: what works ends the next day; `-open`: what stands has its door open),
 // `smart-<state>` (a washer with its buttons, settings and a plug's readings, and a dryer; `smart-remote`: ready, remote control off at the machine).
 const ROOM_NAMES = { bathroom: ["Bathroom", "Bad", "Łazienka"], kitchen: ["Kitchen", "Küche", "Kuchnia"], cellar: ["Cellar", "Keller", "Piwnica"], garage: ["Garage", "Garage", "Garaż"], attic: ["Attic", "Estrich", "Poddasze"] };
+const PLUG = { power: "sensor.dishwasher_plug_power", voltage: "sensor.dishwasher_plug_voltage", energy: "sensor.dishwasher_plug_energy" };
 const COTTON = ["Cotton", "Baumwolle", "Bawełna"], SPIN = ["1200 rpm", "1200 U/min", "1200 obr./min"];
-export const MACHINE_SCENES = ["pair", "done", "open", "kitchen", "one", "three", "four", "unassigned", "rest", "fault", "long", "spaces", "elevens", "elevens3", "lost3", "resting",
+export const MACHINE_SCENES = ["pair", "done", "open", "kitchen", "one", "three", "four", "unassigned", "rest", "fault", "long", "spaces", "elevens", "elevens3", "lost3", "resting", "power",
   "room-4-1", "room-6-3", "room-6-5", "room-8-2", "room-8-3", "room-9-0", "room-12-4", "room-16-5", "room-20-14", "roomlong-6-2", "roomlong-6-3", "room-12-0", "room-14-14", "room-14-14-open", "roomlong-12-4", "roomlong-12-12-late", "roomlong-13-12-late", "roomlong-6-5-late", "roomlong-20-14-late",
   "smart-ready", "smart-delayed", "smart-running", "smart-paused", "smart-error", "smart-remote"];
 export function sceneMachines(scene, lang = "en") {
@@ -195,7 +196,7 @@ export function sceneMachines(scene, lang = "en") {
     const controls = Object.fromEntries(settings.map((v, i) => [["program", "temperature", "spin"][i], `select.${id}_${["program", "temperature", "spin"][i]}`]));
     Object.entries(controls).forEach(([, entity], i) => { out[entity] = st(settings[i]); });
     out[`sensor.appliances_${id}`] = st(state, { component: "appliances", id, kind, label: null, order: ++order, phase: null, since: null, ends: null, starts: null, finished: null, door: null,
-      contact: true, remote: null, controls, area, area_name: area && ROOM_NAMES[area][L], readings: {}, ...more });
+      contact: true, powered: state === "offline" ? null : state !== "off", remote: null, controls, area, area_name: area && ROOM_NAMES[area][L], readings: {}, ...more });
   };
   const load = [COTTON[L], "40°", SPIN[L]];
   const washing = { since: iso(-71), ends: iso(24), phase: "rinse", door: "closed" }, drying = { since: iso(-26), ends: iso(84), phase: "dry", door: "closed" };
@@ -203,6 +204,7 @@ export function sceneMachines(scene, lang = "en") {
   const washer = (state, area, more, id = "washer") => add(id, "washer", state, area, more, load), dryer = (state, area, more, id = "dryer") => add(id, "dryer", state, area, more, [COTTON[L]]);
   const dishwasher = (state, area, more) => add("dishwasher", "dishwasher", state, area, more);
   const crowd = /^room(long)?-(\d+)-(\d+)(-late|-open)?$/.exec(scene);
+  if (["kitchen", "power"].includes(scene)) out["sensor.dishwasher_plug_voltage"] = st("231", { unit_of_measurement: "V" });
   if (crowd) {
     const on = Number(crowd[3]), kinds = ["washer", "dryer", "dishwasher"], seen = {};
     const words = { washer: ["Washing machine", "Waschmaschine", "Pralka"], dryer: ["Dryer", "Tumbler", "Suszarka"], dishwasher: ["Dishwasher", "Geschirrspüler", "Zmywarka"] };
@@ -217,8 +219,10 @@ export function sceneMachines(scene, lang = "en") {
       add(`${kind}${n > 1 ? `_${n}` : ""}`, kind, state, "kitchen", { label, ...more, ...(phase && { phase }), ...(crowd[4] === "-open" && state !== "running" && { door: "open" }) }, i < on && kind === "washer" ? load : []);
     }
   }
-  else if (scene === "kitchen") { dishwasher("running", "kitchen", { ...dishes, readings: { power: "sensor.dishwasher_plug_power", energy: "sensor.dishwasher_plug_energy" } });
+  else if (scene === "kitchen") { dishwasher("running", "kitchen", { ...dishes, readings: PLUG });
     out["sensor.dishwasher_plug_power"] = st("1960", { unit_of_measurement: "W" }); out["sensor.dishwasher_plug_energy"] = st(["0.4", "0.4", "0,4"][L], { unit_of_measurement: "kWh" }); }
+  else if (scene === "power") { washer("ready", "kitchen", { door: "closed" }); dryer("off", "kitchen", { door: "closed" }); dishwasher("ready", "kitchen", { readings: PLUG });
+    out["sensor.dishwasher_plug_power"] = st("1", { unit_of_measurement: "W" }); }
   else if (scene === "one") washer("running", "bathroom", { ...washing, phase: "wash", ends: iso(84) });
   else if (scene === "three") { washer("running", "kitchen", { ...washing, phase: "wash" }); dryer("done", "kitchen", waits); dishwasher("running", "kitchen", { ...dishes, phase: "wash", ends: iso(65) }); }
   else if (scene === "four") { washer("running", "bathroom", { ...washing, phase: "spin" }); dryer("running", "bathroom", drying); washer("ready", "bathroom", { door: "closed" }, "washer_2"); dryer("off", "bathroom", {}, "dryer_2"); }

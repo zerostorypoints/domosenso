@@ -1281,7 +1281,9 @@
       },
       "back": {
         "title": "Zurück zu Ambient",
-        "sub": "Nach einer Minute ohne Berührung; eine gehaltene Seite bleibt",
+        "sub": "Nach dieser Zeit ohne Berührung; eine gehaltene Seite bleibt",
+        "sub_off": "Das Dashboard bleibt, bis du Ambient selbst öffnest",
+        "off": "Nie",
         "sub_hand": "Im Ständer: Ambient beim Laden, das Dashboard in der Hand",
         "s30": "30 s",
         "s60": "1 Min.",
@@ -1560,12 +1562,20 @@
       "state": {
         "off": "Aus",
         "ready": "Läuft nicht",
+        "on": "Eingeschaltet",
         "delayed": "Wartet auf Start",
         "running": "Läuft",
         "paused": "Pause",
         "done": "Fertig",
         "error": "Störung",
         "offline": "Keine Verbindung"
+      },
+      "display": {
+        "running": "LÄUFT",
+        "dishes": "SPÜLT",
+        "dry": "TROCKNET",
+        "paused": "PAUSE",
+        "done": "FERTIG"
       },
       "phase": {
         "prewash": "Vorwäsche",
@@ -1665,6 +1675,8 @@
         },
         "reading": {
           "power": "Leistung",
+          "voltage": "Spannung",
+          "current": "Stromstärke",
           "energy": "Stromverbrauch",
           "temperature": "Temperatursensor",
           "humidity": "Luftfeuchtigkeit",

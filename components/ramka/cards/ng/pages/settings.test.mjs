@@ -304,6 +304,14 @@ test("a local screen does not offer the stand and shows a minute in its place", 
   assert.deepEqual(pressed(host, "back"), ["60"]);
 });
 
+test("Ambient can be kept from coming back by itself, and the card then says so", () => {
+  window.localStorage.clear();
+  const { host } = setup({ cfg: config({ local: true }), states: baseStates({ back: "off", placement: "hand" }) });
+  assert.deepEqual(pressed(host, "back"), ["off"]);
+  assert.match(host.textContent, /The dashboard stays until you open Ambient yourself/);
+  assert.doesNotMatch(setup({ cfg: config({ local: true }), states: baseStates({ back: "60", placement: "hand" }) }).host.textContent, /On its stand/, "a local screen has none");
+});
+
 const APPLIANCES = { appliances_mode: "input_select.r_ng_wall_appliances_mode", appliances_motion: "input_select.r_ng_wall_appliances_motion" };
 const withAppliances = ({ mode = "list", motion = "full", states = {}, ...over } = {}) => setup({
   cfg: config({ helpers: { ...HELPERS, ...APPLIANCES }, appliances_page: true, rooms: [{ id: "living", name: "Living room", temperature: "sensor.t" }], ...over }),

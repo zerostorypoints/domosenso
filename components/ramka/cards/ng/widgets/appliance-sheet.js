@@ -22,7 +22,7 @@ const TICK_MS = 15000, SAY_MS = 8000;
 const QUIET_MS = 400;
 const ICON = { start: "play", pause: "pause", resume: "play", stop: "stop" };
 const CHOICES = ["program", "temperature", "spin"];
-const READINGS = ["power", "energy", "temperature", "humidity", "water"];
+const READINGS = ["power", "voltage", "current", "energy", "temperature", "humidity", "water"];
 const SECONDS = { s: 1, min: 60, h: 3600 };
 // An entity that counts in seconds or minutes is stepped by a quarter of an hour, in whole steps of its own.
 const FINE_S = 300, COARSE_S = 900;

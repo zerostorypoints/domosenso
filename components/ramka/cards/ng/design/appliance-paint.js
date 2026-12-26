@@ -33,7 +33,7 @@ function jetSprite(w, h) {
   for (const [at, a] of [[0, 1], [.15, .85], [.55, .45], [1, 0]]) fill.addColorStop(at, ink("shine", a));
   g.fillStyle = fill;
   for (const wide of [1, .55, .22]) {
-    g.globalAlpha = .6;
+    g.globalAlpha = .8;
     g.beginPath();
     g.moveTo(w / 2 - w * .05, h); g.lineTo(w / 2 - w * wide / 2, 0); g.lineTo(w / 2 + w * wide / 2, 0); g.lineTo(w / 2 + w * .05, h);
     g.fill();
@@ -81,7 +81,7 @@ export function painter(canvas, kind, arms = []) {
     W = canvas.width = w; H = canvas.height = h; R = W / 2; blank = true;
     water = g.createLinearGradient(0, H * .6, 0, H);
     water.addColorStop(0, ink("waterTop", .26)); water.addColorStop(.3, ink("waterDeep", .36)); water.addColorStop(1, ink("waterDeep", .66));
-    sprites = { blob: blobSprite(Math.max(24, R * 1.1), "light"), drop: dropSprite(Math.max(4, R * .075)), jet: jetSprite(Math.max(6, R * .15), H * .46) };
+    sprites = { blob: blobSprite(Math.max(24, R * 1.1), "light"), drop: dropSprite(Math.max(4, R * .075)), jet: jetSprite(Math.max(6, R * .2), H * .48) };
   }
 
   // The surface's height at x (radii): tilted by the drum, with two waves running over it.
@@ -269,13 +269,27 @@ export function paintGlass(canvas, kind) {
 // Seven segments, as bits: top, upper right, lower right, bottom, lower left, upper left, middle.
 const SEGMENTS = [63, 6, 91, 79, 102, 109, 125, 7, 127, 111];
 
-// "1:05" on the machine's display, right-aligned, unlit segments just visible; nothing for "".
+// A word on the display, as wide as it lets it be.
+function paintWord(g, w, h, text, tone) {
+  let size = h * .54;
+  const font = () => { g.font = `600 ${size}px ui-monospace, "Roboto Mono", monospace`; };
+  font();
+  const wide = g.measureText(text).width;
+  if (wide > w * .84) { size *= w * .84 / wide; font(); }
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.shadowColor = ink(tone, .85); g.shadowBlur = h * .14; g.fillStyle = ink(tone, 1);
+  g.fillText(text, w / 2, h * .52);
+  g.shadowBlur = 0;
+}
+
+// "1:05" or a word on the machine's display, the time right-aligned, unlit segments just visible; nothing for "".
 export function paintDigits(canvas, text, warm) {
   const g = canvas.getContext?.("2d"), w = canvas.width, h = canvas.height;
   if (!g || w < 2) return;
   g.clearRect(0, 0, w, h);
   if (!text) return;
   const tone = warm ? "digitsHeat" : "digits";
+  if (!/^[\d:]+$/.test(text)) { paintWord(g, w, h, text, tone); return; }
   const high = h * .56, wide = high * .5, gap = high * .2, thick = high * .1, top = (h - high) / 2;
   g.lineCap = "round"; g.lineWidth = thick;
   g.transform(1, 0, -.07, 1, h * .035, 0);

@@ -1137,7 +1137,7 @@ the same helpers.
 | setting | values | first value |
 |---|---|---|
 | This screen (placement) | across the room, near the sofa, in the hand | the input's `placement` |
-| Back to Ambient | 30 s, 1 min, 5 min, on its stand | 1 min; on its stand for `hand` |
+| Back to Ambient | never, 30 s, 1 min, 5 min, on its stand | 1 min; on its stand for `hand` |
 | When someone walks up (approach) | open Controls, open Home, stay in Ambient | Controls |
 | Controls on this screen | the lights, covers and player of the inputs; a device unticked is hidden on this screen | every device |
 | Turn through screens (rotation) | off, or every 20 s through the chosen screens | off; overview, climate, air, photos |
@@ -1429,6 +1429,9 @@ smaller they get:
   number, "8 not running", which opens their list. An upright screen may show fewer machines large.
 - The largest words are the time left when the end is known, else the phase or the state, or "Can be emptied". What a
   machine does not report is left out.
+- A machine that is switched on has light inside and on its display; one that is off is dark. A plug tells the difference
+  only with `on_above` in the inputs of `appliances`; without it the machine says "Not running".
+- `power`, `voltage` and `current` among a machine's `readings` stand beside its state, on the page, its tiles and in Ambient.
 - Ambient follows the same rule with fewer words: up to three that are on stay large however many machines there are,
   more become tiles, and those at rest are named in one line.
 - Twelve per Area is the size it is designed for. More are shown, with smaller words.

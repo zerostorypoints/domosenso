@@ -2,7 +2,7 @@
 // (widgets/appliance.js) as they are when nothing turns, without its loop, its canvases and its digits. The picture
 // stays as it is while the state's look does, and a new one takes over only when it can be drawn. The caller writes name and state, which are there without it too.
 import { GEOMETRY } from "../art/appliances/geometry.js";
-import { HEAP, frameAt, isOpen, loaded, newFrame, sceneOf, toneOf } from "../design/appliance-motion.js";
+import { HEAP, frameAt, isOpen, loaded, newFrame, isLit, sceneOf, toneOf } from "../design/appliance-motion.js";
 import { applianceCss } from "../design/tokens.js";
 import { KINDS } from "./appliance-kinds.js";
 import { pictureUrl } from "./appliance.js";
@@ -28,10 +28,13 @@ img, i { position: absolute; display: block; margin: 0; }
 /* A round part ends by itself; a square one would end in a line under the picture. */
 :host([data-part="square"]) { --end: linear-gradient(to bottom, black 58%, transparent 96%); -webkit-mask-image: var(--end); mask-image: var(--end); }
 .in[data-square] { height: auto; aspect-ratio: 1; top: 50%; transform: translateY(-50%); }
+.standby { background: var(--app-standby); }
+.lamp { left: 0; top: 0; width: 100%; height: 100%; background: var(--app-lamp); }
+.lamp[data-warm] { background: var(--app-lamp-warm); }
 .shade { left: 0; top: 0; width: 100%; height: 100%; background: var(--app-shade); }
 .frame[data-scene="offline"] { filter: grayscale(1) contrast(.75); opacity: .82; }
 `;
-const TONES = ["water", "heat", "alert", "light"].map((t) => `.light[data-tone="${t}"] { background: var(--app-glow-${t}); box-shadow: var(--app-halo-${t}); }`).join("\n");
+const TONES = ["water", "heat", "alert", "light", "on", "lamp", "lamp-warm"].map((t) => `.light[data-tone="${t}"] { background: var(--app-glow-${t}); box-shadow: var(--app-halo-${t}); }`).join("\n");
 
 // What tells the kind from afar, as fractions of its closed picture: x, y, width, height.
 export function partOf(kind) {
@@ -51,8 +54,8 @@ function html(machine, scene) {
   const f = frameAt(scene, 0, "still", newFrame()), size = HEAP.size / 2, l = f.laundry;
   const heap = load && loaded(machine) ? img(load, "", `style="${box(.5 - size / 2 + l.x / 2, .5 - size / 2 + l.y / 2, size, size)}"`) : "";
   const open = isOpen(machine) && GEOMETRY[`${picture}-open`];
-  return `<div class="frame"><div class="hole${round ? " round" : ""}" style="${box(...at)}">${inside.map((n) => img(n, "in", round ? "" : "data-square")).join("")}${heap}<i class="shade" style="opacity:${+f.dim.toFixed(2)}"></i></div>`
-    + `${open ? img(`${picture}-open`, "open") : img(`${picture}-closed`, "body")}<i class="light${round ? " round" : ""}" data-tone="${toneOf(scene)}" style="${box(...at)};opacity:${+f.glow.toFixed(2)}"></i></div>`;
+  return `<div class="frame"><div class="hole${round ? " round" : ""}" style="${box(...at)}">${inside.map((n) => img(n, "in", round ? "" : "data-square")).join("")}${heap}<i class="shade" style="opacity:${+f.dim.toFixed(2)}"></i>${["spray", "mist"].includes(scene) ? `<i class="lamp"${scene === "mist" ? " data-warm" : ""}></i>` : ""}</div>`
+    + `${open ? img(`${picture}-open`, "open") : img(`${picture}-closed`, "body")}<i class="light${round ? " round" : ""}" data-tone="${toneOf(scene)}" style="${box(...at)};opacity:${+f.glow.toFixed(2)}"></i>${isLit(machine) && !open ? `<i class="standby" style="${box(...geo.display)}"></i>` : ""}</div>`;
 }
 
 export function stillPicture(host, machine) {
@@ -78,7 +81,7 @@ export function stillPicture(host, machine) {
     last = machine;
     noOpen &&= isOpen(machine);
     const m = noOpen ? { ...machine, door: null } : machine;
-    const scene = sceneOf(m), look = [m.kind, scene, loaded(m), isOpen(m)].join();
+    const scene = sceneOf(m), look = [m.kind, scene, loaded(m), isOpen(m), isLit(m)].join();
     if (look === shown) return;
     shown = look; failed = false;
     const [x, y, w, h] = partOf(m.kind), geo = GEOMETRY[`${KINDS[m.kind].picture}-closed`];

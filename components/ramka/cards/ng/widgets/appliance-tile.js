@@ -5,13 +5,15 @@
 // shows its telling part (widgets/appliance-fit.js).
 import { TOKENS } from "../design/tokens.js";
 import { esc } from "./base.js";
-import { lines } from "./appliance-data.js";
+import { isIdle, lines } from "./appliance-data.js";
 import { about, fitTiles, widthOf } from "./appliance-fit.js";
 import { stillPicture } from "./appliance-still.js";
 
 export { widthOf };
 
-export const WEIGHT = { running: "work", delayed: "work", paused: "work", done: "wait", error: "alert" };
+const WEIGHT = { running: "work", delayed: "work", paused: "work", done: "wait", error: "alert" };
+// A machine that is switched on and waits is not as quiet as one that is off.
+export const weightOf = (m) => WEIGHT[m.state] ?? (isIdle(m) ? "on" : "rest");
 // A part without words is not there.
 export function text(el, s, keep = false) {
   if (!keep) el.hidden = !s;
@@ -30,7 +32,7 @@ export const TILE_CSS = `
 .apt { position: relative; overflow: hidden; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card);
   color: var(--text); font: inherit; text-align: left; --live: var(--faint); }
 .apt[data-weight="work"] { --live: var(--tungsten); }
-.apt[data-weight="wait"] { --live: var(--text); }
+.apt:is([data-weight="wait"], [data-weight="on"]) { --live: var(--text); }
 .apt[data-weight="alert"] { --live: var(--alert); }
 .apt .in { position: absolute; inset: 0; padding: var(--pad, 13px) 16px; display: grid; }
 .apt .pic { display: block; position: relative; min-width: 0; min-height: 0; }
@@ -80,11 +82,11 @@ export function tile(tag, machine) {
       const lost = m.contact === false && m.state !== "offline" ? s.small.slice(-1) : [], when = s.small.slice(0, 1), few = [does, lost[0] ?? when[0]].filter(Boolean);
       picture.update(m);
       el.dataset.state = m.state;
-      el.dataset.weight = WEIGHT[m.state] ?? "rest";
+      el.dataset.weight = weightOf(m);
       text(nm, m.name); text(big, s.big);
-      words = { name: m.name, big: s.big, rest: el.dataset.weight === "rest", said: [far ? few : [does, ...when, ...lost.filter((w) => w !== when[0])].filter(Boolean), few, [lost[0] ?? (does || when[0])].filter(Boolean)] };
+      words = { name: m.name, big: s.big, rest: ["rest", "on"].includes(el.dataset.weight), said: [[...(far ? few : [does, ...when, ...lost.filter((w) => w !== when[0])]), s.meter].filter(Boolean), few, [lost[0] ?? (does || when[0])].filter(Boolean)] };
       line();
-      const label = [m.name, ...(s.status === s.big ? [] : [s.status]), s.phase, s.big, ...s.small].filter(Boolean).join(", ");
+      const label = [m.name, ...(s.status === s.big ? [] : [s.status]), s.phase, s.big, ...s.small, s.meter].filter(Boolean).join(", ");
       if (tag === "button" && el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
     },
     fit({ form, nm: name, ln: small, level: l, pad, pw = 0, high = 0, art }, { big: large, tw, th }) {

@@ -10,11 +10,11 @@
 // `appliances` stands for every space; by the screen's `appliances_mode` also while something in it is active
 // (`active`), or instead of the screen on show, as the music (`takeover`).
 import { registerPage } from "../shell/pages.js";
-import { active, activeUntil, lines, spaces } from "../widgets/appliance-data.js";
+import { active, activeUntil, displayWord, lines, meterIds, spaces } from "../widgets/appliance-data.js";
 import { mountMachine } from "../widgets/appliance.js";
 import { wideOf } from "../widgets/appliance-fit.js";
 import { columnsFor, layoutOf } from "../widgets/appliance-layout.js";
-import { TILE_CSS, WEIGHT, arrange, fitter, restingCount, sizesOf, text, tile, widthOf } from "../widgets/appliance-tile.js";
+import { TILE_CSS, arrange, fitter, restingCount, sizesOf, text, tile, weightOf, widthOf } from "../widgets/appliance-tile.js";
 import { FAR_LARGE } from "../design/tokens.js";
 import { APPLIANCES, isResting } from "./appliances.js";
 
@@ -33,7 +33,7 @@ const CSS = `
 .aac .pic { grid-area: pic; position: relative; min-width: 0; min-height: 0; margin: 6px 0 10px; }
 /* The words of all cards stand on the same lines, whatever their size. */
 .aac .big { grid-area: big; display: flex; align-items: flex-end; height: calc(var(--most) * 1.1); font-size: min(var(--most), calc(98cqw / var(--whole))); line-height: 1.1; font-weight: 300; letter-spacing: -.035em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.aac .sm { grid-area: sm; min-height: 1.35em; font-size: min(var(--t-scr-cond), 9cqw); line-height: 1.35; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.aac .sm { grid-area: sm; min-height: 1.35em; font-size: min(var(--t-scr-cond), 9cqw, calc(98cqw / var(--whole, 1))); line-height: 1.35; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .aac[data-weight="alert"] .big { color: var(--alert); }
 .aac[data-weight="rest"] :is(.nm, .big) { color: var(--muted); }
 .aap[data-orient="portrait"] .aac[data-words="beside"] .nm { font-size: min(var(--t-scr-time), 6cqw); }
@@ -47,7 +47,7 @@ const CSS = `
 .aac[data-words="beside"] { padding: 20px 34px 24px; column-gap: 0; grid-template: "nm nm" auto "pic ." minmax(0, 1fr) "pic ph" auto "pic big" auto "pic sm" auto "pic ." minmax(0, 1.2fr) / 54% minmax(0, 1fr); }
 .aac[data-words="beside"] :is(.ph, .big, .sm) { margin-left: 3cqw; }
 .aac[data-words="beside"] .ph { font-size: min(var(--t-scr-time), 5.5cqw); }
-.aac[data-words="beside"] .sm { font-size: min(var(--t-scr-time), 5cqw); margin-top: 14px; }
+.aac[data-words="beside"] .sm { font-size: min(var(--t-scr-time), 5cqw, calc(42cqw / var(--whole, 1))); margin-top: 14px; }
 .aac[data-words="beside"] .big { display: block; height: auto; white-space: normal; font-size: min(var(--most), calc(42cqw / var(--w))); }
 .aac[data-words="beside"][data-dim] .big { font-size: min(var(--t-scr-big), calc(42cqw / var(--w))); }
 /* Three upright: a row is too low for a line above the machine, and for two lines of the large text. */
@@ -132,7 +132,7 @@ export const AMBIENT_APPLIANCES = {
     line.className = "aaq";
     let entities = [];
 
-    const options = (m) => ({ machine: m, motion: ctx.settings?.appliances_motion ?? "full", size: "far", asleep: isResting(ctx) });
+    const options = (m) => ({ machine: m, word: displayWord(ctx, m), motion: ctx.settings?.appliances_motion ?? "full", size: "far", asleep: isResting(ctx) });
 
     function build(m) {
       const el = document.createElement("div");
@@ -167,15 +167,17 @@ export const AMBIENT_APPLIANCES = {
 
     function write({ el, parts }, m, now) {
       const s = lines(ctx, m, now);
-      el.dataset.weight = WEIGHT[m.state] ?? "rest";
+      el.dataset.weight = weightOf(m);
       text(parts.nm, m.name);
       // What it does; a time alone does not say what it is the time to.
       text(parts.ph, s.phase || (m.state !== "done" && s.status !== s.big ? s.status : ""));
       text(parts.big, s.big);
       parts.big.style.setProperty("--w", Math.max(...s.big.split(" ").map(widthOf)).toFixed(2));
       parts.big.style.setProperty("--whole", widthOf(s.big).toFixed(2));
-      // One line: when; or that nothing is heard of the machine, the last of them.
-      text(parts.sm, (m.contact === false ? s.small.at(-1) : s.small[0]) ?? "", true);
+      // One line: when, or that nothing is heard of the machine, the last of them; and what its meter shows.
+      const said = [(m.contact === false ? s.small.at(-1) : s.small[0]) ?? "", s.meter].filter(Boolean).join(" · ");
+      text(parts.sm, said, true);
+      parts.sm.style.setProperty("--whole", Math.max(1, widthOf(said)).toFixed(2));
     }
 
     function draw() {
@@ -211,7 +213,7 @@ export const AMBIENT_APPLIANCES = {
       text(line, line.hidden ? "" : lineOf(plan));
       arrange(root, [...els, line]);
       fitted.set(tiles.map((m) => cards.get(m.id)));
-      entities = all.map((m) => m.entity);
+      entities = all.flatMap((m) => [m.entity, ...meterIds(m)]);
     }
 
     // The minutes go down, and a finished load comes to rest, without a word from Home Assistant.

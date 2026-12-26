@@ -22,6 +22,8 @@ What to know before you switch it on ([README](README.md#appliances-0550-spec-10
 - **A key of `ng.screens` that Ramka does not know now stops the render**, with or without `appliances`; before, it was passed over. The message
   names the key and the known ones: `id`, `label`, `placement`, `room`, `tablet`, `stand`, `local`, `appliance_areas`,
   `appliance_control`. Correct or remove it. `appliance_control:` without a value is refused too.
+- *Back to Ambient* has the new choice *Never* (`off` of `input_select.<p>_ng_<s>_back`), with or without `appliances`: for a tablet or a computer
+  somebody works at. Nothing changes until it is chosen.
 - Two helpers per screen are new: `input_select.<p>_ng_<s>_appliances_mode` and `input_select.<p>_ng_<s>_appliances_motion`.
 
 Not tested yet: the hold in Safari and on an iPad, commands on a real machine, and the page on a real wall tablet,

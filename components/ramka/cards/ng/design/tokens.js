@@ -248,15 +248,15 @@ export const SKY = {
 // and blue only: the painter and applianceCss() add the opacity.
 export const APPLIANCE = {
   water: "79,209,181", heat: "255,138,36", alert: "255,107,95", light: "214,230,238",
-  waterTop: "150,205,210", waterDeep: "34,88,102", shine: "255,255,255", dark: "6,7,9", digits: "142,240,220", digitsHeat: "255,196,122",
+  waterTop: "150,205,210", waterDeep: "34,88,102", shine: "255,255,255", dark: "6,7,9", lamp: "38,132,255", lampWarm: "255,132,30", digits: "142,240,220", digitsHeat: "255,196,122",
 };
 
 // The same as custom properties of a machine: its hole, the shade in it, one glow per tone, the ring's
 // inner shadow over the drum's edge, the shadow it stands on (cqh: a hundredth of the machine's room), the light on a display at rest.
 const tint = (name, a) => `rgba(${APPLIANCE[name]},${a})`;
-const glow = (name, inner, outer) => ({
-  [`--app-glow-${name}`]: `radial-gradient(closest-side, ${tint(name, inner * .35)} 0%, ${tint(name, inner * .55)} 60%, ${tint(name, inner)} 100%)`,
-  [`--app-halo-${name}`]: `0 0 2.6cqh ${tint(name, outer)}, 0 0 .5cqh ${tint(name, outer)}`,
+const glow = (name, inner, outer, as = name) => ({
+  [`--app-glow-${as}`]: `radial-gradient(closest-side, ${tint(name, inner * .35)} 0%, ${tint(name, inner * .55)} 60%, ${tint(name, inner)} 100%)`,
+  [`--app-halo-${as}`]: `0 0 2.6cqh ${tint(name, outer)}, 0 0 .5cqh ${tint(name, outer)}`,
 });
 export const applianceCss = () => decls({
   "--app-hole": `rgb(${APPLIANCE.dark})`,
@@ -264,9 +264,13 @@ export const applianceCss = () => decls({
   "--app-lip": `inset 0 1.7cqh 2.4cqh ${tint("dark", .8)}, inset 0 0 1.6cqh .3cqh ${tint("dark", .85)}, inset 0 -.2cqh .5cqh ${tint("shine", .1)}`,
   "--app-under": `radial-gradient(closest-side, ${tint("dark", .75)} 0%, ${tint("dark", .5)} 55%, ${tint("dark", 0)} 100%)`,
   "--app-floor": `radial-gradient(closest-side, ${tint("dark", .6)} 0%, ${tint("dark", .34)} 55%, ${tint("dark", 0)} 100%)`,
-  "--app-standby": `radial-gradient(closest-side, ${tint("light", .5)}, ${tint("light", 0)})`,
+  // Three bars, as a display has that waits to be set, and their shine around them.
+  "--app-standby": [30, 50, 70].map((x) => `linear-gradient(${tint("digits", .95)}, ${tint("digits", .95)}) ${x}% 50% / 11% 9% no-repeat`).join(", ") + `, radial-gradient(ellipse 60% 75%, ${tint("digits", .3)}, ${tint("digits", 0)})`,
+  // The lamp in a dishwasher that works: a glow from the window's edge in a colour nothing at rest has; the dishes keep theirs. Warm while it dries.
+  ...Object.fromEntries(["lamp", "lampWarm"].map((n) => [`--app-${n === "lamp" ? "lamp" : "lamp-warm"}`,
+    `radial-gradient(ellipse 72% 72% at 50% 50%, ${tint(n, .03)} 35%, ${tint(n, .14)} 72%, ${tint(n, .34)})`])),
   "--app-mark": tint("shine", .92), "--app-mark-back": tint("dark", .5),
-  ...glow("water", .2, .34), ...glow("heat", .4, .62), ...glow("alert", .34, .6), ...glow("light", .07, .16),
+  ...glow("water", .2, .34), ...glow("heat", .4, .62), ...glow("alert", .34, .6), ...glow("light", .07, .16), ...glow("light", .2, .42, "on"), ...glow("lamp", .16, .4), ...glow("lampWarm", .16, .4, "lamp-warm"),
 });
 
 // The look a value names, or the default for anything else.

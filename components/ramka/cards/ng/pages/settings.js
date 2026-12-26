@@ -136,8 +136,8 @@ registerPage("settings", {
           `<div class="seg wide"><button data-frame-open>${esc(t("ng.settings.open_frame"))}</button></div>`)] : []),
         card("home", t("ng.settings.screen.title"), t("ng.settings.screen.sub"),
           seg("placement", ["far", "near", "hand"].map((v) => [v, t(`ng.settings.screen.${v}`)]), place)),
-        card("ambient", t("ng.settings.back.title"), t(hand ? "ng.settings.back.sub_hand" : "ng.settings.back.sub"),
-          seg("back", [["30", t("ng.settings.back.s30")], ["60", t("ng.settings.back.s60")], ["300", t("ng.settings.back.s300")], ...(local ? [] : [["stand", t("ng.settings.back.stand")]])], back)),
+        card("ambient", t("ng.settings.back.title"), t(`ng.settings.back.${back === "off" ? "sub_off" : hand && !local ? "sub_hand" : "sub"}`),
+          seg("back", [["off", t("ng.settings.back.off")], ["30", t("ng.settings.back.s30")], ["60", t("ng.settings.back.s60")], ["300", t("ng.settings.back.s300")], ...(local ? [] : [["stand", t("ng.settings.back.stand")]])], back)),
         // Walking up to it moves the home's shared screen, never a local one.
         ...(local ? [] : [card("status", t("ng.settings.approach.title"), t(hand ? "ng.settings.approach.sub_hand" : "ng.settings.approach.sub"),
           seg("approach", ["home", "controls", "stay"].map((v) => [v, t(`ng.settings.approach.${v}`)]), approach, { disabled: hand }))]),

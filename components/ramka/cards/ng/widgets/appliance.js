@@ -12,7 +12,7 @@
 // All machines share one requestAnimationFrame loop. It runs only while something moves or blends and
 // stops while the page is hidden or a machine is asleep.
 import { ARMS, GEOMETRY } from "../art/appliances/geometry.js";
-import { FOAM, FOLDS, GARMENTS, HEAP, armWidth, blendFrame, frameAt, isOpen, loaded, moving, newFrame, sceneOf, stillFor, toneOf, waterLevel } from "../design/appliance-motion.js";
+import { FOAM, FOLDS, GARMENTS, HEAP, armWidth, blendFrame, frameAt, isLit, isOpen, loaded, moving, newFrame, sceneOf, stillFor, toneOf, waterLevel } from "../design/appliance-motion.js";
 import { paintDigits, paintGlass, painter } from "../design/appliance-paint.js";
 import { applianceCss } from "../design/tokens.js";
 
@@ -117,18 +117,22 @@ img, canvas, i { position: absolute; display: block; margin: 0; }
 @keyframes pulse { 50% { opacity: .4; } }
 .pause::before, .pause::after { content: ""; position: absolute; top: 28%; height: 44%; width: 11%; border-radius: 99px; background: var(--app-mark); }
 .pause::before { left: 33%; } .pause::after { right: 33%; }
+.lamp { background: var(--app-lamp); opacity: 0; transition: opacity .5s; }
+:host([data-scene="mist"]) .lamp { background: var(--app-lamp-warm); }
+:host(:is([data-scene="spray"], [data-scene="mist"])) .lamp { opacity: 1; }
 .standby { background: var(--app-standby); opacity: 0; transition: opacity .5s; }
 /* Only a door that opens or shuts before one's eyes moves the picture; a page that opens, or a new size, does not. */
 :host([data-turning]) .frame { transition: transform .5s ease; }
 :host([data-turning]) .glass, :host([data-turning]) .open { transition: opacity .5s ease; }
-:host([data-scene="ready"]) .standby, :host([data-scene="delayed"]) .standby, :host([data-scene="done"]) .standby, :host([data-scene="open"]) .standby { opacity: .3; }
+/* A display without digits still says that the machine is on. */
+:host([data-lit]) .standby { opacity: 1; }
 :host([data-scene="offline"]) .frame { filter: grayscale(1) contrast(.75); opacity: .82; }
 :host([data-open]) .frame { transform: var(--open, none); }
 :host([data-open]) .open { opacity: 1; }
 :host([data-open]) .glass { opacity: 0; }
 :host([data-motion="still"]) * { transition: none; }
 `;
-const TONES = ["water", "heat", "alert", "light"].map((t) => `.light[data-tone="${t}"] { background: var(--app-glow-${t}); box-shadow: var(--app-halo-${t}); }`).join("\n");
+const TONES = ["water", "heat", "alert", "light", "on", "lamp", "lamp-warm"].map((t) => `.light[data-tone="${t}"] { background: var(--app-glow-${t}); box-shadow: var(--app-halo-${t}); }`).join("\n");
 
 const kindOf = (machine) => (machine.kind === "dishwasher" ? "dishwasher" : machine.kind === "dryer" ? "dryer" : "washer");
 const pct = (v) => `${+(v * 100).toFixed(3)}%`;
@@ -162,7 +166,7 @@ export function mountMachine(host, options) {
   };
   const picture = (name, classes, parent, label = name) => {
     const img = layer("img", label, classes, parent);
-    img.alt = ""; img.draggable = false; img.decoding = label === "body" ? "sync" : "async";
+    img.alt = ""; img.draggable = false; img.decoding = ["body", "dishwasher-inside"].includes(label) ? "sync" : "async";   // no window without its racks
     img.addEventListener("error", () => {
       // An error of a picture that has been replaced says nothing about the new ones.
       if (img.getRootNode() !== root) return;
@@ -219,6 +223,7 @@ export function mountMachine(host, options) {
       L.ringFast = picture("laundry-fast", "fill cloth", hole);
     }
     L.shade = layer("i", "shade", "fill shade", hole);
+    if (dish) layer("i", "lamp", "fill lamp", hole);
     L.live = layer("canvas", "live", "fill live", hole);
     // The rack's picture is square, the window is not.
     paint = painter(L.live, dish ? "window" : "drum", dish ? ARMS.map((a) => .5 + (a.y - .5) * w / (h / aspect)) : []);
@@ -295,10 +300,11 @@ export function mountMachine(host, options) {
   function showDigits() {
     clearTimeout(minute);
     if (!L || gone) return;
-    const now = (opts.now ?? Date.now)(), next = displayText(opts.machine, now), left = countdown(opts.machine, now);
+    const now = (opts.now ?? Date.now)(), time = displayText(opts.machine, now), next = time || (isLit(opts.machine) && opts.word) || "", left = countdown(opts.machine, now);
     const shownText = `${next}|${toneOf(scene)}`;
+    el.toggleAttribute("data-lit", !next && isLit(opts.machine));
     if (shownText !== text) { text = shownText; paintDigits(L.digits, next, toneOf(scene) === "heat"); }
-    if (next && !resting()) minute = setTimeout(showDigits, (left % 60000 || 60000) + 20);
+    if (time && !resting()) minute = setTimeout(showDigits, (left % 60000 || 60000) + 20);
   }
 
   // ---- State

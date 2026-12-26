@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = ROOT / "components/appliances"
 
 WASHER = {"id": "washer", "kind": "washer", "state": "sensor.w_state"}
-DISHWASHER = {"id": "dishwasher", "kind": "dishwasher", "power": {"entity": "sensor.p", "above": 10}}
+DISHWASHER = {"id": "dishwasher", "kind": "dishwasher", "power": {"entity": "sensor.p", "above": 10, "start_after": 2}}
 
 
 def render(tmp_path, appliances):
@@ -37,7 +37,7 @@ BAD_PLACE_AND_READINGS = [
     ({"area": 7}, "area must be an area id"),
     ({"area": ""}, "area must be an area id"),
     ({"readings": ["sensor.x"]}, "readings must be a mapping"),
-    ({"readings": {"pressure": "sensor.x"}}, "readings has no 'pressure'; use power, energy, temperature, humidity, water"),
+    ({"readings": {"pressure": "sensor.x"}}, "readings has no 'pressure'; use power, voltage, current, energy, temperature, humidity, water"),
     ({"readings": {"power": "plug"}}, "readings.power must be an entity id"),
     ({"readings": {"energy": "number.x"}}, "readings.energy must be a sensor entity"),
 ]
@@ -88,6 +88,8 @@ def test_bad_input_is_refused(tmp_path, change, text):
     ({"power": {"entity": "sensor.p", "above": "10"}}, "power.above must be a number"),
     ({"power": {"entity": "sensor.p", "above": 10, "end_after": -1}}, "power.end_after must be a number"),
     ({"power": {"entity": "sensor.p", "above": 10, "below": 1}}, "power.below is not known"),
+    ({"power": {"entity": "sensor.p", "above": 10, "on_above": "1"}}, "power.on_above must be a number"),
+    ({"power": {"entity": "sensor.p", "above": 10, "on_above": 10}}, "power.on_above must be less than above"),
     *[({key: value}, f"dishwasher: power has no {key}") for key, value in {
         "phase": "sensor.x", "ends": "sensor.x", "starts": "sensor.x", "program": "select.x", "temperature": "select.x",
         "spin": "select.x", "delay": "number.x", "remote": {"entity": "sensor.x"}, "buttons": {"start": "button.x"},
@@ -140,8 +142,8 @@ def test_a_given_list_of_words_replaces_that_one_default():
 
 
 def test_power_has_its_waits_and_no_words():
-    (plain,) = machines(DISHWASHER)
-    assert plain["power"] == {"entity": "sensor.p", "above": 10, "start_after": 2, "end_after": 15}
+    (plain,) = machines({**DISHWASHER, "power": {"entity": "sensor.p", "above": 10}})
+    assert plain["power"] == {"entity": "sensor.p", "above": 10, "start_after": 0.1, "end_after": 15}
     assert "states" not in plain and "phases" not in plain
     (given,) = machines({**DISHWASHER, "power": {"entity": "sensor.p", "above": 5, "start_after": 0, "end_after": 30}})
     assert (given["power"]["start_after"], given["power"]["end_after"]) == (0, 30)
@@ -829,6 +831,44 @@ def test_waits_that_pass_between_two_minutes_count(tmp_path):
     assert after(seen, 2135)[1]["finished"] == iso(1230) and seen[-1][2]["since"] == iso(2135)
 
 
+def test_a_start_is_seen_within_seconds(tmp_path):
+    """An espresso is done in half a minute: the wait is short, and its end is looked at when it is over, not at the next minute."""
+    quick = {**DISHWASHER, "power": {"entity": "sensor.p", "above": 10}}
+    (over,) = [t for t in block_of(render(tmp_path, [quick]), "sensor.appliances_dishwasher")[0]["triggers"] if t["trigger"] == "template"]
+    assert over["for"] == {"seconds": 7}
+    for value, unit, high in [("10", "W", "False"), ("11", "W", "True"), ("0.02", "kW", "True"), ("unavailable", "W", "False"), ("11", "V", "False")]:
+        assert evaluate(over["value_template"], {"sensor.p": (value, {"unit_of_measurement": unit})}, now=at(0)) == high, (value, unit)
+    seen = play(tmp_path, quick, [(0, "power", 1), (5, "power", 1200), (5 + 7, None, None), (35, "power", 1)])
+    assert when(seen, "running") == at(12) and seen[-1][2]["since"] == iso(5)
+    peak = play(tmp_path, quick, [(0, "power", 1), (5, "power", 1200), (8, "power", 1)], until=1200)
+    assert states_of(peak) == ["ready"], "a pulse of three seconds is no run"
+    at_once = {**quick, "power": {**quick["power"], "start_after": 0}}
+    assert not [t for t in block_of(render(tmp_path, [at_once]), "sensor.appliances_dishwasher")[0]["triggers"] if t["trigger"] == "template"]
+    assert when(play(tmp_path, at_once, [(0, "power", 1), (5, "power", 1200)]), "running") == at(5)
+
+
+def test_a_plug_tells_off_from_switched_on(tmp_path):
+    told = {**DISHWASHER, "power": {**DISHWASHER["power"], "on_above": 0.5}}
+    curve = watts((0, 0), (1, 1), (5, 2000), (60, 1), (90, 0), (100, 1))
+    seen = play(tmp_path, told, curve, until=3 * 3600)
+    assert states_of(seen) == ["off", "ready", "running", "done", "ready"]
+    # Done is done, also once the machine has switched itself off.
+    assert [(s, a["powered"]) for s, a in (after(seen, 60 * m) for m in (0.5, 2, 30, 80, 95, 101))] == [
+        ("off", False), ("ready", True), ("running", True), ("done", True), ("done", False), ("done", True)]
+    assert states_of(play(tmp_path, told, watts((0, 0.5), (1, 0.6)))) == ["off", "ready"], "at the limit it is off"
+
+
+def test_a_plug_without_that_limit_does_not_say_whether_it_is_on(tmp_path):
+    seen = play(tmp_path, DISHWASHER, watts((0, 0), (1, 1), (5, 2000)), until=600)
+    assert states_of(seen) == ["ready", "running"] and attribute(seen, "powered") == [None]
+
+
+def test_a_smart_machine_says_whether_it_is_on(tmp_path):
+    seen = play(tmp_path, FULL, [(0, "state", "off"), (60, "state", "idle"), (120, "state", "unavailable"), (400, "state", "off")])
+    assert [(s, a["powered"]) for _, s, a in seen if a["contact"]] == [("off", False), ("ready", True), ("off", False)]
+    assert after(seen, 200)[1]["powered"] is True and after(seen, 350)[1]["powered"] is None, "as before for the two minutes of grace"
+
+
 @pytest.mark.parametrize("word", ["unavailable", "unknown"])
 def test_plug_lost_in_a_quiet_spell(tmp_path, word):
     lost = [*CURVE[:3], (21, word), (31, 4)]
@@ -1029,7 +1069,7 @@ def test_a_reading_that_is_no_power_is_no_contact(tmp_path, unit, word):
 
 def test_a_power_sensor_watches_its_plug_and_door(tmp_path):
     block, _ = block_of(render(tmp_path, [PLUG_DOOR]), "sensor.appliances_dishwasher")
-    assert block["triggers"][-1] == {"trigger": "state", "entity_id": ["sensor.p", "binary_sensor.w_door"]}
+    assert block["triggers"][-2] == {"trigger": "state", "entity_id": ["sensor.p", "binary_sensor.w_door"]}
 
 
 # --- where a machine stands, readings from other devices -------------------------------------------------
@@ -1081,7 +1121,8 @@ def test_an_area_named_like_a_number_is_written_once(tmp_path, name):
 def test_readings_are_named_and_never_watched(tmp_path, appliance, events):
     given = {"power": "sensor.meter", "energy": "sensor.e", "temperature": "sensor.t", "humidity": "sensor.h", "water": "sensor.l"}
     block, _ = block_of(render(tmp_path, [{**appliance, "readings": given}]), f"sensor.appliances_{appliance['id']}")
-    assert not set(given.values()) & set(block["triggers"][-1]["entity_id"])
+    (watched,) = [t["entity_id"] for t in block["triggers"] if t["trigger"] == "state"]
+    assert not set(given.values()) & set(watched)
     plain = play(tmp_path, appliance, events, until=600)
     assert {str(a["readings"]) for _, _, a in plain} == {"{}"}
     seen = play(tmp_path, {**appliance, "readings": given}, [*events, *[(70 + 7 * i, "reading", i) for i in range(20)]], until=600)

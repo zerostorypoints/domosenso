@@ -72,7 +72,7 @@
 {%- else -%}
 {%- set above_since = above_since or (stamp if above else none) -%}
 {%- set loud = above_since is not none and (t if above else crossed) - as_datetime(above_since) >= timedelta(minutes=[[ a.power.start_after ]]) -%}
-{%- set raw = 'running' if loud else 'ready' -%}
+{%- set raw = 'running' if loud else [% if a.power.on_above is defined %]'off' if reading | float * factor <= [[ a.power.on_above ]] else [% endif %]'ready' -%}
 {%- endif -%}
 {%- endif -%}
 {%- set began = above_since -%}
@@ -184,6 +184,12 @@
 {%- set lost = (old.get('lost') or stamp) if gone else none -%}
 {%- set offline = known is none or (gone and stage != 'done' and t - as_datetime(lost) > timedelta(minutes=2)) -%}
 {%- set state = 'offline' if offline else known -%}
+[#- Whether it is switched on; also a machine that is done may have switched itself off. A plug without `on_above` does not tell. #]
+[%- if a.power is defined and a.power.on_above is not defined %]
+{%- set powered = none -%}
+[%- else %]
+{%- set powered = none if offline else raw != 'off' if raw is not none else state_attr('sensor.appliances_[[ a.id ]]', 'powered') -%}
+[%- endif %]
 [%- if a.starts is defined %]
 {%- set reported_start = as_datetime(states('[[ a.starts ]]'), none) -%}
 {%- set starts = none if state != 'delayed' else as_local(reported_start).isoformat() if reported_start is not none
@@ -206,7 +212,7 @@
   'area': area, 'area_name': room_name,
   'phase': shown_phase if state in ['running', 'paused', 'done'] else none,
   'since': since, 'ends': ends, 'starts': [% if a.starts is defined %]starts[% else %]none[% endif %], 'finished': finished,
-  'door': door, 'contact': not gone,
+  'door': door, 'contact': not gone, 'powered': powered,
   [#- None is "no such lock", and a surface then lets commands go: a lock nothing is heard of is shut. #]
   'remote': [% if a.remote is defined %]has_value('[[ a.remote.entity ]]') and states('[[ a.remote.entity ]]') in [ [%- for w in a.remote.allowed %][[ ha_string(w) ]], [% endfor -%] ] [% else %]none[% endif %],
   'controls': {[% for role in ['program', 'temperature', 'spin', 'delay'] if a[role] is defined %]'[[ role ]]': '[[ a[role] ]]', [% endfor %][% for role, button in (a.buttons | default({})).items() %]'[[ role ]]': '[[ button ]]', [% endfor %]},
@@ -218,7 +224,7 @@
     'room': [area, room_name], 'words': (words + [strange])[-20:] if strange else words}} -%}
 [#- Nothing new: `at` stays, and Home Assistant has nothing to write. #]
 {%- set held = namespace(same=not unwatched and states('sensor.appliances_[[ a.id ]]') == state and dict(old, at=none) == dict(says.memory, at=none)) -%}
-{%- for k in ['phase', 'since', 'ends', 'starts', 'finished', 'door', 'contact', 'remote'] -%}
+{%- for k in ['phase', 'since', 'ends', 'starts', 'finished', 'door', 'contact', 'powered', 'remote'] -%}
 {%- set held.same = held.same and state_attr('sensor.appliances_[[ a.id ]]', k) == says[k] -%}
 {%- endfor -%}
 {{ dict(says, memory=dict(says.memory, at=old.at if held.same else stamp)) }}

@@ -11,14 +11,14 @@
 import { registerPage } from "../shell/pages.js";
 import { RAIL_MOST, railFolds } from "../shell/rail.js";
 import { CHEVRON, esc } from "../widgets/base.js";
-import { applianceIds, lines, machines as machinesOf, progress, sentence, settingIds, spaces } from "../widgets/appliance-data.js";
+import { applianceIds, displayWord, lines, machines as machinesOf, progress, sentence, settingIds, spaces, under } from "../widgets/appliance-data.js";
 import { TOKENS } from "../design/tokens.js";
 import { mountMachine } from "../widgets/appliance.js";
 import { wideOf } from "../widgets/appliance-fit.js";
 import { columnsFor, layoutOf } from "../widgets/appliance-layout.js";
 import { openResting } from "../widgets/appliance-list-sheet.js";
 import { openMachine } from "../widgets/appliance-sheet.js";
-import { NAME_CSS, TILE_CSS, WEIGHT, arrange, fitter, nameOf, restingCount, sizesOf, text, tile, widthOf } from "../widgets/appliance-tile.js";
+import { NAME_CSS, TILE_CSS, arrange, fitter, nameOf, restingCount, sizesOf, text, tile, weightOf, widthOf } from "../widgets/appliance-tile.js";
 
 const TICK_MS = 15000;
 // The page's lists of widgets/appliance-layout.js and the form of a machine in each.
@@ -61,7 +61,7 @@ const CSS = `
   grid-template: "top top" var(--top) "pic say" minmax(0, 1fr) "set set" 24px / minmax(0, var(--pic)) minmax(0, 1fr); --pic: 67.5%; --top: 32px; --room: 150cqw; --live: var(--faint); }
 .apc > span, .apc .say > span { display: block; }
 .apc[data-weight="work"] { --live: var(--tungsten); }
-.apc[data-weight="wait"] { --live: var(--text); }
+.apc:is([data-weight="wait"], [data-weight="on"]) { --live: var(--text); }
 .apc[data-weight="alert"] { --live: var(--alert); }
 .apc:focus-visible { outline: 2px solid var(--tungsten); outline-offset: -2px; }
 .apc .top { grid-area: top; display: flex; align-items: center; gap: 14px; min-width: 0; }
@@ -73,7 +73,7 @@ const CSS = `
 .apc .ph { font-size: var(--t-amb-now); color: var(--muted); margin-bottom: 6px; overflow-wrap: anywhere; }
 /* As large as its longest word (--w, in em) lets it be: what is large must not break or be cut. */
 .apc .big { --most: var(--v-l); font-size: min(var(--most), calc(100cqw / var(--w))); line-height: 1.06; font-weight: 300; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
-.apc[data-weight="rest"] .big { --most: var(--v-s); letter-spacing: -.02em; }
+.apc:is([data-weight="rest"], [data-weight="on"]) .big { --most: var(--v-s); letter-spacing: -.02em; }
 .apc .bar { height: 4px; margin-top: 20px; border-radius: 2px; background: var(--divider); overflow: hidden; }
 .apc .bar i { display: block; height: 100%; border-radius: 2px; background: var(--live); transform-origin: 0 50%; transition: transform .6s ease; }
 .apc .sm { margin-top: 16px; font-size: min(var(--t-amb-pill), 14cqw); line-height: 1.45; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -86,7 +86,7 @@ const CSS = `
 /* One machine: the room is its own. */
 .apl[data-count="1"][data-orient="landscape"] .apc { --pic: 54%; padding: 26px 34px; }
 .apl[data-count="1"] .apc .big { --most: var(--v-hero); font-weight: 200; }
-.apl[data-count="1"] .apc[data-weight="rest"] .big { --most: var(--v-m); font-weight: 300; }
+.apl[data-count="1"] .apc:is([data-weight="rest"], [data-weight="on"]) .big { --most: var(--v-m); font-weight: 300; }
 .apl[data-count="1"] .apc .ph { font-size: var(--t-scr-time); }
 .apl[data-count="1"] .apc .sm { font-size: var(--t-sheet); }
 .apl[data-count="1"] .apc .bar { max-width: 420px; }
@@ -162,19 +162,19 @@ export const APPLIANCES = {
       const s = lines(ctx, m, now), done = progress(m, now);
       const status = s.status === s.big ? "" : s.status;
       el.dataset.state = m.state;
-      el.dataset.weight = WEIGHT[m.state] ?? "rest";
+      el.dataset.weight = weightOf(m);
       text(parts.nm, m.name); text(parts.st, status, true); parts.st.hidden = !status && el.dataset.weight === "rest"; text(parts.ph, s.phase);
       text(parts.big, s.big); parts.big.style.setProperty("--w", Math.max(...s.big.split(" ").map(widthOf)).toFixed(2));
       parts.big.style.setProperty("--whole", widthOf(s.big).toFixed(2));
-      list(parts.sm, s.small);
+      list(parts.sm, under(m, s));
       text(parts.set, s.settings.join(" · "));
       parts.bar.hidden = done === null;
       if (done !== null) parts.bar.firstElementChild.style.transform = `scaleX(${+done.toFixed(4)})`;
-      const label = [m.name, status, s.phase, s.big, ...s.small, ...s.settings].filter(Boolean).join(", ");
+      const label = [m.name, status, s.phase, s.big, ...under(m, s), ...s.settings].filter(Boolean).join(", ");
       if (el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
     }
 
-    const options = (m) => ({ machine: m, motion: ctx.settings?.appliances_motion ?? "full", size: "page",
+    const options = (m) => ({ machine: m, word: displayWord(ctx, m), motion: ctx.settings?.appliances_motion ?? "full", size: "page",
       asleep: isResting(ctx) });
 
     function build(m) {

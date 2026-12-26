@@ -123,7 +123,7 @@ appliances:
     remote: {entity: sensor.washer_remote, allowed: [enabled]}
     buttons: {start: button.washer_start, pause: button.washer_pause, resume: button.washer_resume, stop: button.washer_stop}
     refresh: true                         # ask the device every 5 min while it runs
-    readings: {power: sensor.washer_plug_power, energy: sensor.washer_plug_energy}  # power | energy | temperature | humidity | water
+    readings: {power: sensor.washer_plug_power, energy: sensor.washer_plug_energy}  # power | voltage | current | energy | temperature | humidity | water
     area: laundry_room                    # an area id; else the Area Home Assistant has for the machine
 ```
 
@@ -139,15 +139,15 @@ key, both or neither of `state` and `power`, an entity id that is none, `delay` 
 ```yaml
   - id: dishwasher
     kind: dishwasher
-    power: {entity: sensor.dishwasher_plug_power, above: 10, start_after: 2, end_after: 15}   # W, minutes, minutes
+    power: {entity: sensor.dishwasher_plug_power, above: 10, start_after: 0.1, end_after: 15}   # W, minutes, minutes
     door: binary_sensor.dishwasher_door   # optional: a plain contact sensor
 ```
 
-It runs once the power has been above the limit for `start_after` (default 2), and has ended once it has been below
+It runs once the power has been above the limit for `start_after` (default 0.1: 6 s), and has ended once it has been below
 for `end_after` (default 15): a dishwasher draws almost nothing for minutes between heating and while it soaks or
 dries. `since` is the first moment above the limit and `finished` the first of the quiet spell that proved to be the
 end, not the later moments at which that was certain. The unit is W; a reading in kW is converted, any other unit or
-word is no contact. States are only `ready`, `running`, `done` and `offline`: power tells no phase, no end
+word is no contact. States are only `ready`, `running`, `done` and `offline`, and `off` with `on_above` (at that power or less it is switched off): power tells no phase, no end
 time, no pause and no fault, so none is shown, there are no controls, and `render` refuses the keys for them. The
 view never offers to switch the plug: that would cut a wash in the middle. `power` works for any kind, and takes
 `area` and `readings` like any other machine.
@@ -157,7 +157,7 @@ view never offers to switch the plug: that would cut a wash in the middle. `powe
 State, one of: `off`, `ready`, `delayed`, `running`, `paused`, `done`, `error`, `offline`.
 Attributes: `component: appliances`, `id`, `kind`, `label`, `phase` (`prewash`, `wash`, `rinse`, `spin`, `drain`,
 `steam`, `dry`, `cool`, `anticrease` or null), `since`, `ends`, `starts`, `finished` (ISO times or null), `door`
-(`open`, `closed`, null), `contact`, `remote` (true, false, null), `controls` (the entity ids given, by role), `readings` (the same for `readings`, `{}`
+(`open`, `closed`, null), `contact`, `powered` (switched on: true, false, or null when that is not known), `remote` (true, false, null), `controls` (the entity ids given, by role), `readings` (the same for `readings`, `{}`
 without), `area` (area id or null), `area_name` (or null), `order` (the place in the inputs).
 
 **Where a machine stands.** `area` in the inputs, else the Area of its `state` or `power` entity, which is its device's

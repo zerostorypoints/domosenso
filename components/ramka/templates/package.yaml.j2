@@ -565,6 +565,7 @@ input_select:
       - "60"
       - "300"
       - stand
+      - "off"
   [[ p ]]_ng_[[ ng.id ]]_approach:
     name: [[ named(' ng ' ~ ng.label ~ ' approach') ]]
     icon: mdi:hand-wave
@@ -4366,10 +4367,10 @@ automation:
 [%- endif %]
 [%- for ng in ng_screens %]
   # Ramka NG, back to Ambient: the Dashboard shown or another page opened restarts the screen's back
-  # timer with the `_back` seconds; `stand` starts none (the stand decides, automation below).
+  # timer with the `_back` seconds; `stand` starts none (the stand decides, automation below), nor does `off`.
   - id: [[ p ]]_ng_[[ ng.id ]]_back_start
     alias: [[ named(' NG ' ~ ng.id ~ ' back start') ]]
-    description: "The Dashboard shown or its page changed: restart the back-to-Ambient timer, unless back is stand."
+    description: "The Dashboard shown or its page changed: restart the back-to-Ambient timer, unless back is stand or off."
     mode: restart
     triggers:
       - trigger: state
@@ -4404,6 +4405,10 @@ automation:
         event_type: timer.finished
         event_data:
           entity_id: timer.[[ p ]]_ng_[[ ng.id ]]_back
+    conditions:
+      # Switched off while the time was already running.
+      - condition: template
+        value_template: "{{ not is_state('input_select.[[ p ]]_ng_[[ ng.id ]]_back', 'off') }}"
     actions:
       - action: input_select.select_option
         target:

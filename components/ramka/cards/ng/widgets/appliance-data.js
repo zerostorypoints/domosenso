@@ -35,7 +35,7 @@ export function machines(ctx) {
       entity: id, id: name(a.id) ?? id.slice(PREFIX.length), kind: a.kind, name: name(a.label) ?? ctx.t(`ng.appliances.kind.${a.kind}`),
       state: STATES.has(st.state) ? st.state : "offline", phase: a.phase ?? null,
       since: date(a.since), ends: date(a.ends), starts: date(a.starts), finished: date(a.finished),
-      door: a.door ?? null, contact: a.contact ?? null, remote: a.remote ?? null, controls: a.controls ?? {},
+      door: a.door ?? null, contact: a.contact ?? null, powered: a.powered ?? null, remote: a.remote ?? null, controls: a.controls ?? {},
       area: name(a.area), area_name: name(a.area_name), readings: a.readings ?? {},
     }]);
   }
@@ -72,11 +72,21 @@ export function span(ctx, ms) {
 const word = (m) => KINDS[m.kind].words?.[m.phase] ?? m.phase;
 const said = (ctx, key) => { const text = ctx.t(key); return text === key ? "" : text; };
 
+// Switched on and at rest; a plug that cannot tell (`powered` null) is not taken for it.
+export const isIdle = (m) => m.state === "ready" && m.powered === true;
+
+// What its meter shows now, for beside the state: power, voltage and current, as Home Assistant writes them.
+const METER = ["power", "voltage", "current"];
+function meter(ctx, m) {
+  if (m.state === "offline") return "";
+  return METER.map((role) => m.readings[role]).filter((id) => id && ctx.state(id).available).map((id) => inWords(ctx, id)).join(" · ");
+}
+
 // status: the state in a word; phase: what it does, where `big` does not say it already; big: what matters now;
-// small: when; settings: program, temperature, spin and door. What is not known is not there.
+// small: when; meter: what its plug measures; settings: program, temperature, spin and door. What is not known is not there.
 export function lines(ctx, m, now) {
   const t = (key, vars) => ctx.t(`ng.appliances.${key}`, vars), when = (key, d) => (d ? [t(key, { time: clock(ctx, d, now) })] : []);
-  const status = t(`state.${m.state}`);
+  const status = t(`state.${isIdle(m) ? "on" : m.state}`);
   // Without contact the start gives way to that: a card has room for two.
   const lost = m.contact === false && m.state !== "offline", began = (key) => (lost ? [] : when(key, m.since));
   let phase = "", big = status, small = [];
@@ -93,24 +103,34 @@ export function lines(ctx, m, now) {
     if (m.starts > now) { big = span(ctx, m.starts - now); small = when("start", m.starts); }
   } else if (m.state === "paused" || m.state === "error") small = began("began");
   if (lost) small.push(t("no_contact"));
-  return { status, phase, big, small, settings: m.state === "offline" ? [] : settings(ctx, m) };
+  return { status, phase, big, small, meter: meter(ctx, m), settings: m.state === "offline" ? [] : settings(ctx, m) };
 }
 
+// The lines under the large words of a card, which has room for two: with a meter it is the second.
+export const under = (m, s) => (s.meter ? [...s.small.slice(...(m.contact === false ? [-1] : [0, 1])), s.meter] : s.small);
+
 const SETTINGS = ["program", "temperature", "spin"];
+const inWords = (ctx, id) => { const st = ctx.hass.states[id]; return typeof ctx.hass.formatEntityState === "function" ? ctx.hass.formatEntityState(st) : [st.state, st.attributes?.unit_of_measurement].filter(Boolean).join(" "); };
 function settings(ctx, m) {
   const out = [];
   for (const role of SETTINGS) {
     const id = m.controls[role];
     if (!id || !ctx.state(id).available) continue;
-    const st = ctx.hass.states[id];
-    out.push(typeof ctx.hass.formatEntityState === "function" ? ctx.hass.formatEntityState(st) : st.state);
+    out.push(inWords(ctx, id));
   }
   // A machine that runs is shut: only an open door is worth a word then.
   if (m.door === "open" || (m.door === "closed" && m.state !== "running")) out.push(ctx.t(`ng.appliances.door.${m.door}`));
   return out.filter(Boolean);
 }
 // What the words above read beside the machine's own sensor.
-export const settingIds = (m) => SETTINGS.map((role) => m.controls[role]).filter(Boolean);
+export const meterIds = (m) => METER.map((role) => m.readings[role]).filter(Boolean);
+export const settingIds = (m) => [...SETTINGS.map((role) => m.controls[role]).filter(Boolean), ...meterIds(m)];
+
+// The word on a machine's display while it counts no time there; "" where the picture says it.
+export function displayWord(ctx, m) {
+  const key = m.state === "running" ? (m.kind === "dishwasher" && m.phase !== "dry" ? "dishes" : m.phase === "dry" ? "dry" : "running") : ["paused", "done"].includes(m.state) ? m.state : null;
+  return key ? ctx.t(`ng.appliances.display.${key}`) : "";
+}
 
 // ---- Spaces: where the machines stand, by their Area in Home Assistant
 

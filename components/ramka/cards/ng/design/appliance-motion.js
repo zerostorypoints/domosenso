@@ -5,7 +5,7 @@
 // clockwise. Laundry is a heap at the bottom and a few single garments: the drum carries a garment up
 // its rising side, lets it go near the top, it falls in an arc, squashes as it lands and slides back.
 
-export const SCENES = ["off", "offline", "ready", "delayed", "run", "wash", "rinse", "drain", "spin", "steam", "dry", "cool",
+export const SCENES = ["off", "offline", "ready", "on", "delayed", "run", "wash", "rinse", "drain", "spin", "steam", "dry", "cool",
   "anticrease", "done", "paused", "error", "open", "spray", "mist"];
 
 const RAMP = 0.8;                 // seconds to start turning and to stop
@@ -21,12 +21,12 @@ const TURNS = {
 };
 // How dark it is inside (dim) and how strong the machine's own light is (glow).
 const LIGHT = {
-  off: [.62, 0], offline: [.7, 0], ready: [.6, .12], delayed: [.45, .1], run: [.16, .4], wash: [.12, .7], rinse: [.1, .7],
+  off: [.62, 0], offline: [.7, 0], ready: [.6, .12], on: [.04, .9], delayed: [.3, .4], run: [.16, .4], wash: [.12, .7], rinse: [.1, .7],
   drain: [.14, .6], spin: [.14, .6], steam: [.14, .6], dry: [.1, 1], cool: [.14, .5], anticrease: [.24, .3], done: [.14, .4],
-  paused: [.36, .3], error: [.45, .8], open: [0, .25], spray: [.06, .8], mist: [.12, .6],
+  paused: [.36, .3], error: [.45, .8], open: [0, .25], spray: [.02, 1], mist: [.06, .9],
 };
 // The colour of that light, a name of APPLIANCE's tones in tokens.js.
-const TONES = { wash: "water", rinse: "water", drain: "water", spin: "water", steam: "water", dry: "heat", cool: "heat", error: "alert" };
+const TONES = { wash: "water", rinse: "water", drain: "water", spin: "water", steam: "water", dry: "heat", cool: "heat", error: "alert", on: "on", spray: "lamp", mist: "lamp-warm" };
 export const toneOf = (scene) => TONES[scene] ?? "light";
 
 const PHASES = {
@@ -39,11 +39,15 @@ const PHASES = {
 export const isOpen = ({ kind, state, door }) => door === "open" && kind !== "dishwasher" && state !== "running" && state !== "offline";
 
 // The scene of a machine. A fault keeps its own light, whether the door is open or not.
+// Whether the machine's display is lit: it is switched on, as far as is known. One that is done may have switched itself off.
+export const isLit = ({ state, powered }) => (state === "offline" ? false : typeof powered === "boolean" ? powered : ["delayed", "running", "paused", "done"].includes(state));
+
 export function sceneOf(machine) {
   const { kind, state, phase } = machine;
   if (state === "offline" || state === "error") return state;
   if (state === "running") return kind === "dishwasher" ? (phase === "dry" ? "mist" : "spray") : (PHASES[kind === "dryer" ? "dryer" : "washer"][phase] ?? "run");
   if (isOpen(machine)) return "open";
+  if (state === "ready" && machine.powered === true) return "on";
   if (state === "done") return phase === "anticrease" && kind !== "dishwasher" ? "anticrease" : "done";
   return ["ready", "delayed", "paused"].includes(state) ? state : "off";
 }

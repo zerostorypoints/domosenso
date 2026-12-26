@@ -6,7 +6,7 @@ import { CHEVRON, esc } from "./base.js";
 import { morph } from "./morph.js";
 import { lines, machines } from "./appliance-data.js";
 import { keepKeyboard, openMachine } from "./appliance-sheet.js";
-import { WEIGHT, restingCount } from "./appliance-tile.js";
+import { restingCount, weightOf } from "./appliance-tile.js";
 
 const SHEET = "appliances.more", TICK_MS = 15000;
 // What has just appeared under a finger is not meant by the second tap of a double one.
@@ -32,7 +32,7 @@ export function openResting(ctx, ids) {
       host.innerHTML = `<style>${CSS}</style><div></div>`;
       function draw() {
         const now = new Date();
-        morph(host.lastElementChild, list().map((m) => `<button type="button" class="apm" data-row="${esc(m.id)}" data-weight="${WEIGHT[m.state] ?? "rest"}"><b>${esc(m.name)}</b><span>${esc(lines(c, m, now).big)}</span>${CHEVRON}</button>`).join(""));
+        morph(host.lastElementChild, list().map((m) => `<button type="button" class="apm" data-row="${esc(m.id)}" data-weight="${weightOf(m)}"><b>${esc(m.name)}</b><span>${esc(lines(c, m, now).big)}</span>${CHEVRON}</button>`).join(""));
       }
       const onClick = (e) => { const b = e.target.closest?.("[data-row]"); if (b && performance.now() - began >= QUIET_MS) openMachine(c, b.dataset.row); };
       host.addEventListener("click", onClick);

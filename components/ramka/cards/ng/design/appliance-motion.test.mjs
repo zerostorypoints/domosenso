@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SCENES, sceneOf, isOpen, moving, frameAt, loaded, blendFrame, newFrame, stillFor, armWidth } from "./appliance-motion.js";
+import { isLit, SCENES, sceneOf, isOpen, moving, frameAt, loaded, blendFrame, newFrame, stillFor, armWidth } from "./appliance-motion.js";
 
 const machine = (over) => ({ kind: "washer", state: "running", phase: null, door: "closed", ...over });
 
 test("every row of the motion table has its scene", () => {
   const rows = [
-    ["off", { state: "off" }], ["offline", { state: "offline" }], ["ready", { state: "ready" }],
+    ["off", { state: "off" }], ["offline", { state: "offline" }], ["ready", { state: "ready" }], ["on", { state: "ready", powered: true }], ["ready", { state: "ready", powered: null }],
     ["delayed", { state: "delayed" }], ["run", {}], ["wash", { phase: "prewash" }], ["wash", { phase: "wash" }],
     ["rinse", { phase: "rinse" }], ["drain", { phase: "drain" }], ["spin", { phase: "spin" }],
     ["steam", { phase: "steam" }], ["steam", { kind: "dryer", phase: "steam" }],
@@ -193,4 +193,9 @@ test("the heap and its folds stay together when a spin begins or ends", () => {
     const l = frameAt("spin", ms, "full").laundry;
     for (const part of [l, ...l.folds]) assert.deepEqual([part.x, part.y, part.turn, part.squash], [l.x, l.y, 0, 0], `${ms}`);
   }
+});
+
+test("a display is lit while the machine is on, as far as is known", () => {
+  const lit = (state, powered) => isLit({ state, powered });
+  assert.deepEqual([lit("ready", true), lit("ready", null), lit("off", false), lit("done", false), lit("done", null), lit("running", null), lit("offline", true)], [true, false, false, false, true, true, false]);
 });

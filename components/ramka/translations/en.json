@@ -1281,7 +1281,9 @@
       },
       "back": {
         "title": "Back to Ambient",
-        "sub": "After a minute without a touch; a page you hold stays",
+        "sub": "After this time without a touch; a page you hold stays",
+        "sub_off": "The dashboard stays until you open Ambient yourself",
+        "off": "Never",
         "sub_hand": "On its stand: Ambient while it charges, the dashboard in the hand",
         "s30": "30 s",
         "s60": "1 min",
@@ -1560,12 +1562,20 @@
       "state": {
         "off": "Off",
         "ready": "Not running",
+        "on": "Switched on",
         "delayed": "Waits to start",
         "running": "Running",
         "paused": "Paused",
         "done": "Done",
         "error": "Fault",
         "offline": "No connection"
+      },
+      "display": {
+        "running": "ON",
+        "dishes": "WASHING",
+        "dry": "DRYING",
+        "paused": "PAUSE",
+        "done": "DONE"
       },
       "phase": {
         "prewash": "Prewash",
@@ -1665,6 +1675,8 @@
         },
         "reading": {
           "power": "Power",
+          "voltage": "Voltage",
+          "current": "Current",
           "energy": "Energy used",
           "temperature": "Temperature sensor",
           "humidity": "Humidity",
