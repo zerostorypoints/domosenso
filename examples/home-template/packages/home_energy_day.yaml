@@ -9,6 +9,8 @@
 # `always_available`: an inverter that sleeps at night does not hold yesterday's total into the morning.
 # `periodically_resetting: false`: what was used while a counter was silent or Home Assistant restarted is added when it
 # comes back, on the day it comes back. It also suits a counter that starts again by itself.
+# On the first day a new meter stays `unknown` until its source changes, and the total waits for all five. Counters that only
+# count the day can be taken over at once: action `utility_meter.calibrate` with the source's present value.
 utility_meter:
   home_grid_bought_today: {source: sensor.grid_meter_import, name: Home grid bought today, unique_id: home_grid_bought_today, cycle: daily, periodically_resetting: false, always_available: true}
   home_grid_sold_today: {source: sensor.grid_meter_export, name: Home grid sold today, unique_id: home_grid_sold_today, cycle: daily, periodically_resetting: false, always_available: true}
