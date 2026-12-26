@@ -9,6 +9,14 @@ photo: null
 
 devices:
   requires: []
+  optional:                       # a gateway for Modbus meters
+    - kind: esp32-board
+      count: "1 per bus"
+      note: "a plain ESP32 DevKit with 4 MB of flash"
+    - kind: rs485-converter
+      note: "3.3 V logic, between the board and the bus"
+    - kind: modbus-electricity-meter
+      note: "a model of the README's table"
 
 host:
   installs: [container, haos]
@@ -16,6 +24,7 @@ host:
 
 integrations:
   - {name: template, source: core, setup: "none: the package's sensors"}
+  - {name: esphome, source: core, required: false, setup: "with a gateway: flash the device file `add` writes, then add the node in Settings → Devices & services"}
 
 inputs:
   # role says what the meter measures, and with it the ordinary direction (power above zero, `energy`):
@@ -41,6 +50,14 @@ artifacts:
   templates:
     - templates/assistant-bindings.yaml.j2
     - templates/package.yaml.j2   # -> packages/energy_meter.yaml
+  esphome:                        # with gateways
+    packages:                     # remote packages, github://zerostorypoints/domosenso/components/energy-meter/esphome/<file>@energy-meter/<version>
+      - {file: esphome/gateway.yaml, project: domosenso.energy-meter}
+      - {file: esphome/models/sdm630.yaml}   # once per meter, with vars (device.yaml.j2)
+    instance: examples/demo-home/esphome/<name>.yaml
+    devices:
+      {template: esphome/device.yaml.j2, each: gateways, file: <name>.yaml}
+    secrets: [wifi_ssid, wifi_password, api_encryption_key]
   ha_packages: []
   services: []
 
@@ -54,9 +71,16 @@ provides:
     - {id: "sensor.energy_meter_<id>_energy_returned", stability: stable, note: "kWh, total increasing; the other direction"}
     - {id: "binary_sensor.energy_meter_<id>_online", stability: stable, note: "the source's own online entity, else whether the power has a number"}
 
+    # with a gateway: the entities of each meter's own device; ids built by HA from the meter's label and
+    # the names in the device file. The other readings of a model (voltage, current, ...) are beside them.
+    - {id: "sensor.<label slug>_{power,power_l1,power_l2,power_l3,energy_imported,energy_exported}", stability: stable, from: esphome}
+    - {id: "binary_sensor.<label slug>_online", stability: stable, from: esphome}
+    - {id: "sensor.<friendly name slug>_wi_fi_signal", stability: stable, from: esphome}
+
 consumes: []
 
 tested:
   ha: ["2026.12.2"]
+  esphome: ["2026.12.2"]        # config and compile of the demo device file
   homes: 0
 local_only: true

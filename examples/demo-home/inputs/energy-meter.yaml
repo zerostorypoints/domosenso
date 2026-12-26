@@ -10,3 +10,18 @@ meters:
     role: device
     phases: 1
     source: {entities: {power: sensor.office_desk_power, energy: sensor.office_desk_energy}}
+  - id: heat_pump
+    label: Heat pump
+    role: device
+    phases: 3
+    source: {modbus: {gateway: meter-gateway, model: sdm630, address: 1}}
+  - id: garage
+    label: Garage
+    role: device
+    phases: 3
+    source: {modbus: {gateway: meter-gateway, model: sdm630, address: 2}}
+gateways:
+  - name: meter-gateway
+    friendly_name: Meter gateway
+    tx_pin: GPIO17
+    rx_pin: GPIO16

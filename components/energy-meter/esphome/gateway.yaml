@@ -1,0 +1,54 @@
+# domosenso component energy-meter: an ESP32 with an RS485 converter that reads electricity meters over
+# Modbus RTU (SPEC-103). Shared as a remote package: a home's device file (device.yaml.j2) sets the
+# substitutions below, pulls this file once and one file of models/ per meter, and adds the meters'
+# devices, Wi-Fi, the API key and OTA (a remote package reads no secret).
+#
+# It reads only. Every device on the bus has the same baud rate, parity and stop bits, and its own address.
+
+substitutions:
+  name: meter-gateway
+  friendly_name: Meter gateway
+  tx_pin: GPIO17                # to the converter's DI (on some modules marked RX)
+  rx_pin: GPIO16                # to the converter's RO (on some modules marked TX)
+  baud_rate: "9600"
+  parity: NONE
+  stop_bits: "1"
+  wifi_signal_name: Wi-Fi signal
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  min_version: 2026.12.0
+  project:
+    name: domosenso.energy-meter
+    version: 0.1.0  # the manifest's version (catalog_check)
+
+esp32:
+  variant: esp32
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+
+logger:
+  baud_rate: 0                  # the log goes over Wi-Fi: no serial port is taken from the bus
+
+uart:
+  id: rs485_uart
+  tx_pin: ${tx_pin}
+  rx_pin: ${rx_pin}
+  baud_rate: ${baud_rate}
+  data_bits: 8
+  parity: ${parity}
+  stop_bits: ${stop_bits}
+
+modbus:
+  id: rs485
+  uart_id: rs485_uart
+  # The default 600 ms would fill the 10 s poll of two meters at 2400 baud.
+  turnaround_time: 150ms
+
+sensor:
+  - platform: wifi_signal
+    name: ${wifi_signal_name}
+    entity_category: diagnostic
+    update_interval: 60s

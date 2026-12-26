@@ -1,0 +1,155 @@
+# meter-gateway: a gateway that reads electricity meters over Modbus. Written once by `domosenso add`
+# from energy-meter 0.1.0, this home's file from now on; the packages are the catalog's at that tag.
+#
+# A meter's history hangs on its device `id` and on the names below. Choose them before the first flash.
+# On a gateway that already runs, keep the ones it has: two meters have the same reading names, so with
+# other device ids Home Assistant can give one meter's history to the other, without an error.
+# tools/esphome_identity.py in the catalog compares the old build with the new one (README.md).
+substitutions:
+  name: "meter-gateway"
+  friendly_name: "Meter gateway"
+  tx_pin: "GPIO17"
+  rx_pin: "GPIO16"
+  baud_rate: "9600"
+  parity: "NONE"
+  stop_bits: "1"
+
+esphome:
+  devices:
+    - id: meter_heat_pump
+      name: "Heat pump"
+    - id: meter_garage
+      name: "Garage"
+
+packages:
+  gateway: github://zerostorypoints/domosenso/components/energy-meter/esphome/gateway.yaml@energy-meter/0.1.0
+  meter_heat_pump:
+    url: https://github.com/zerostorypoints/domosenso
+    ref: energy-meter/0.1.0
+    files:
+      - path: components/energy-meter/esphome/models/sdm630.yaml
+        vars:
+          meter: modbus_heat_pump
+          address: 1
+          bus: rs485
+          device: meter_heat_pump
+          name_online: "Online"
+          name_power: "Power"
+          name_power_l1: "Power L1"
+          name_power_l2: "Power L2"
+          name_power_l3: "Power L3"
+          name_energy_imported: "Energy imported"
+          name_energy_exported: "Energy exported"
+          name_voltage_l1: "Voltage L1"
+          name_voltage_l2: "Voltage L2"
+          name_voltage_l3: "Voltage L3"
+          name_current_l1: "Current L1"
+          name_current_l2: "Current L2"
+          name_current_l3: "Current L3"
+          name_apparent_power_l1: "Apparent power L1"
+          name_apparent_power_l2: "Apparent power L2"
+          name_apparent_power_l3: "Apparent power L3"
+          name_reactive_power_l1: "Reactive power L1"
+          name_reactive_power_l2: "Reactive power L2"
+          name_reactive_power_l3: "Reactive power L3"
+          name_power_factor_l1: "Power factor L1"
+          name_power_factor_l2: "Power factor L2"
+          name_power_factor_l3: "Power factor L3"
+          name_phase_angle_l1: "Phase angle L1"
+          name_phase_angle_l2: "Phase angle L2"
+          name_phase_angle_l3: "Phase angle L3"
+          name_apparent_power: "Apparent power"
+          name_reactive_power: "Reactive power"
+          name_power_factor: "Power factor"
+          name_frequency: "Frequency"
+          name_reactive_energy_imported: "Reactive energy imported"
+          name_reactive_energy_exported: "Reactive energy exported"
+          name_power_demand: "Power demand"
+          name_power_demand_max: "Power demand maximum"
+          name_apparent_power_demand: "Apparent power demand"
+          name_apparent_power_demand_max: "Apparent power demand maximum"
+          name_neutral_current_demand: "Neutral current demand"
+          name_neutral_current_demand_max: "Neutral current demand maximum"
+          name_voltage_l1_l2: "Voltage L1-L2"
+          name_voltage_l2_l3: "Voltage L2-L3"
+          name_voltage_l3_l1: "Voltage L3-L1"
+          name_neutral_current: "Neutral current"
+          name_voltage_thd_l1: "Voltage THD L1"
+          name_voltage_thd_l2: "Voltage THD L2"
+          name_voltage_thd_l3: "Voltage THD L3"
+          name_current_thd_l1: "Current THD L1"
+          name_current_thd_l2: "Current THD L2"
+          name_current_thd_l3: "Current THD L3"
+          name_energy_total: "Energy total"
+          name_reactive_energy_total: "Reactive energy total"
+  meter_garage:
+    url: https://github.com/zerostorypoints/domosenso
+    ref: energy-meter/0.1.0
+    files:
+      - path: components/energy-meter/esphome/models/sdm630.yaml
+        vars:
+          meter: modbus_garage
+          address: 2
+          bus: rs485
+          device: meter_garage
+          name_online: "Online"
+          name_power: "Power"
+          name_power_l1: "Power L1"
+          name_power_l2: "Power L2"
+          name_power_l3: "Power L3"
+          name_energy_imported: "Energy imported"
+          name_energy_exported: "Energy exported"
+          name_voltage_l1: "Voltage L1"
+          name_voltage_l2: "Voltage L2"
+          name_voltage_l3: "Voltage L3"
+          name_current_l1: "Current L1"
+          name_current_l2: "Current L2"
+          name_current_l3: "Current L3"
+          name_apparent_power_l1: "Apparent power L1"
+          name_apparent_power_l2: "Apparent power L2"
+          name_apparent_power_l3: "Apparent power L3"
+          name_reactive_power_l1: "Reactive power L1"
+          name_reactive_power_l2: "Reactive power L2"
+          name_reactive_power_l3: "Reactive power L3"
+          name_power_factor_l1: "Power factor L1"
+          name_power_factor_l2: "Power factor L2"
+          name_power_factor_l3: "Power factor L3"
+          name_phase_angle_l1: "Phase angle L1"
+          name_phase_angle_l2: "Phase angle L2"
+          name_phase_angle_l3: "Phase angle L3"
+          name_apparent_power: "Apparent power"
+          name_reactive_power: "Reactive power"
+          name_power_factor: "Power factor"
+          name_frequency: "Frequency"
+          name_reactive_energy_imported: "Reactive energy imported"
+          name_reactive_energy_exported: "Reactive energy exported"
+          name_power_demand: "Power demand"
+          name_power_demand_max: "Power demand maximum"
+          name_apparent_power_demand: "Apparent power demand"
+          name_apparent_power_demand_max: "Apparent power demand maximum"
+          name_neutral_current_demand: "Neutral current demand"
+          name_neutral_current_demand_max: "Neutral current demand maximum"
+          name_voltage_l1_l2: "Voltage L1-L2"
+          name_voltage_l2_l3: "Voltage L2-L3"
+          name_voltage_l3_l1: "Voltage L3-L1"
+          name_neutral_current: "Neutral current"
+          name_voltage_thd_l1: "Voltage THD L1"
+          name_voltage_thd_l2: "Voltage THD L2"
+          name_voltage_thd_l3: "Voltage THD L3"
+          name_current_thd_l1: "Current THD L1"
+          name_current_thd_l2: "Current THD L2"
+          name_current_thd_l3: "Current THD L3"
+          name_energy_total: "Energy total"
+          name_reactive_energy_total: "Reactive energy total"
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    encryption:  # uploads authenticated with the API key
