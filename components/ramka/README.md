@@ -1420,6 +1420,30 @@ and label. Use central European locations within the Meteosat footprint and loca
 Remove the two entries and module to revert. When updating, change the module imports to the new
 card version and reload the client. Never overwrite managed files.
 
+For an indoor Climate view with paired temperature and humidity charts, import the
+following after the NG app in the dashboard module. This replaces the Climate pages
+for the module's session. Omit the block to keep the default layout.
+
+```js
+import { climateTrends } from "./cards/ng/pages/climate-trends.js";
+import { WIDGETS } from "./cards/ng/widgets/index.js";
+import * as inside from "./cards/ng/widgets/inside-far.js";
+registerPage("ambient-climate", climateTrends(true));
+registerPage("climate", climateTrends(false));
+WIDGETS["inside-far"] = {
+  mount: (host, ctx, opts) => inside.mount(host, ctx, { ...opts, showHumidity: true }),
+};
+```
+
+Pair temperature and humidity entities in each `climate.rooms` entry. The far
+overview averages available humidity readings in `rooms`. Use `climate.pressure`
+for an optional pressure strip. Include those sensors in Recorder with measurement
+statistics. Ambient shows 24 hours per room. Swipe sideways to change rooms.
+The dashboard also offers 7 and 30 days. Lines show five-minute means for the
+day and hourly means for longer periods, with measured extremes below.
+The axis begins at the first available interval and respects missing data.
+The dashboard uses the existing HA connection and stores no separate history.
+
 For two automatic stops, replace the combined radar registration with these two pages
 and include `radar,clouds` in the HA rotation. They share the same requests and cache.
 The first shows precipitation over the local map when configured, the second shows

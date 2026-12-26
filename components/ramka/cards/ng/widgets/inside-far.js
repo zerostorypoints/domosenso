@@ -4,7 +4,7 @@
 // The card is the size container: the hero follows its height and width, so a short WebView
 // shrinks it instead of cutting it off. A tap opens Climate.
 //
-//   opts: { rooms: [{id, name, temperature}], now?: () => Date }
+//   opts: { rooms: [{id, name, temperature, humidity?}], showHumidity?: boolean, now?: () => Date }
 import { attach, esc, header, value, numberOf } from "./base.js";
 import { pathOf } from "./chart.js";
 import { hourly, meanLine } from "./history.js";
@@ -21,6 +21,11 @@ svg.crv .ln { fill: none; stroke-width: 3px; vector-effect: non-scaling-stroke; 
 .ct span[data-note] { font-size: var(--t-note-far); color: var(--faint); }
 .hero { position: relative; margin-top: 6px; white-space: nowrap; font-weight: 200; letter-spacing: -0.06em; line-height: 1; font-variant-numeric: tabular-nums;
   font-size: min(var(--v-in-far), calc(100cqh - 1.2 * var(--t-title-far) - 6px), calc((100cqw - 4px) / 2.3)); }
+.inside-line { display:flex; align-items:center; gap:3cqw; justify-content:space-between; }
+.inside-line .hero { font-weight:200; font-size:min(var(--v-in-far),calc(82cqh - var(--t-title-far)),25cqw); }
+.rh { display:flex; align-items:center; gap:.18em; color:var(--out); font-size:min(10cqw,26cqh); letter-spacing:-.04em; font-weight:450; }
+.rh[hidden] { display:none; }
+.rh svg { width:.7em; fill:currentColor; }
 .hero small { position: relative; top: -1.05em; font-size: .36em; color: var(--muted); letter-spacing: 0; margin-left: .04em; }
 `;
 
@@ -32,6 +37,7 @@ export function mount(host, ctx, opts = {}) {
   host.dataset.far = "";
   const rooms = (opts.rooms ?? []).filter((r) => r.temperature);
   const ids = rooms.map((r) => r.temperature);
+  const humidity = opts.showHumidity ? rooms.map(r => r.humidity).filter(Boolean) : [];
   const now = () => opts.now?.() ?? new Date();
   let rows = null, asked = null;
   body.innerHTML = `<i class="glow"></i>
@@ -39,10 +45,24 @@ export function mount(host, ctx, opts = {}) {
     ${header(ctx.t("ng.ambient.inside"), "", false)}<div class="hero"></div>`;
   const q = (s) => body.querySelector(s);
 
+  if (humidity.length) {
+    const line = document.createElement("div");
+    line.className = "inside-line";
+    line.append(q(".hero"));
+    line.insertAdjacentHTML("beforeend", '<div class="rh"><svg viewBox="0 0 20 26" aria-hidden="true"><path d="M10 1C7 6 1 12 1 16a9 9 0 0018 0C19 12 13 6 10 1Z"/></svg><span></span></div>');
+    body.append(line);
+  }
+
   const current = () => mean(ids.map((id) => numberOf(ctx.state(id))).filter((v) => v != null));
 
   function draw() {
     const v = current();
+    if (humidity.length) {
+      const rh = mean(humidity.map(id => numberOf(ctx.state(id))).filter(n => n != null));
+      q(".rh").hidden = rh == null;
+      q(".rh span").textContent = rh == null ? "" : value(rh) + "%";
+      q(".rh").setAttribute("aria-label", ctx.t("ng.climate.humidity") + " " + q(".rh span").textContent);
+    }
     q(".hero").innerHTML = v == null ? "—" : `${esc(value(v, 1))}<small>°</small>`;
     host.style.setProperty("--glow", tint(v, 0.26));
     // Today: the rooms' hourly means averaged, then the mean now.
@@ -77,5 +97,5 @@ export function mount(host, ctx, opts = {}) {
   }
 
   update(ctx);
-  return { update, destroy() { body.remove(); }, entities: [...ids] };
+  return { update, destroy() { body.remove(); }, entities: [...ids, ...humidity] };
 }
