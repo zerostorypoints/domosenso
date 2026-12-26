@@ -6,7 +6,8 @@ Original source: Apache-2.0, copyright 2026 ZeroStoryPoints GmbH; see ../LICENSE
 
 ## Local build and checks
 
-Use Node 22. From this directory:
+Use the latest Node 22 patch (minimum 22.13.0) or Node 24 and above.
+The test tools need Node to load ES modules from CommonJS. From this directory:
 
 ```sh
 npm ci

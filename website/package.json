@@ -42,7 +42,7 @@
   },
   "description": "The DomoSenso framework website",
   "engines": {
-    "node": ">=22"
+    "node": "^22.13.0 || >=24"
   },
   "license": "Apache-2.0",
   "author": "ZeroStoryPoints GmbH"
