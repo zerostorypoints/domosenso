@@ -126,6 +126,18 @@ def test_attributes_and_classes(tmp_path):
     assert power["unique_id"] == "energy_meter_grid_power" and power["name"] == "Main power"
 
 
+def test_attributes_keep_their_type(tmp_path):
+    pkg = package(tmp_path, change(PLUG, id="on"))
+    attributes = sensors(pkg)["sensor.energy_meter_on_power"][0]["attributes"]
+    assert (attributes["id"], attributes["phases"]) == ("on", 1)
+    assert all(e["attributes"]["id"] == "on" for block in pkg["template"] for e in [*block.get("sensor", []), *block.get("binary_sensor", [])])
+
+
+def test_one_phase_with_a_total_may_name_it_twice(tmp_path):
+    same = change(PLUG, "source.entities.phase_power", ["sensor.p"])
+    assert world(package(tmp_path, same), {"sensor.p": ("5", W)})["plug_power"] == 5
+
+
 def test_nothing_is_estimated_or_switched(tmp_path):
     pkg = package(tmp_path, GRID, PLUG)
     assert set(pkg) == {"template"}
@@ -147,6 +159,9 @@ def test_nothing_is_estimated_or_switched(tmp_path):
     ([change(PLUG, "source.entities.power", "plug")], "source.entities.power must be a sensor's entity id"),
     ([change(PLUG, "source.entities.online", "sensor.p")], "source.entities.online must be a binary_sensor's entity id"),
     ([change(PLUG, "source.entities.enegry", "sensor.e")], "source.entities.enegry is not known"),
+    ([change(GRID, "source.entities.phase_power", ["sensor.a", "sensor.b", "sensor.a"])], "source.entities names sensor.a twice"),
+    ([change(GRID, "source.entities.energy_returned", "sensor.in")], "source.entities names sensor.in twice"),
+    ([change(GRID, "source.entities.power", "sensor.a")], "source.entities names sensor.a twice"),
     ([change(PLUG, colour="red")], "meters[0].colour is not known"),
     ([change(PLUG, "source.invert", "yes")], "source.invert must be true or false"),
 ])
@@ -183,6 +198,7 @@ def at(address, **more):
     ([MODBUS, change(at(2), "source.modbus.address", 1)], [GATEWAY], "address 1 is on the gateway meters twice"),
     ([change(MODBUS, phases=1)], [GATEWAY], "phases must be 3 for sdm630"),
     ([change(MODBUS, label="Zähler")], [GATEWAY], "name them under source.entities"),
+    ([change(MODBUS, "source.entities", ALL, label="Main/meter")], [GATEWAY], "meters[0].label must have no /"),
     ([MODBUS, change(at(2), label="main-meter")], [GATEWAY], "gives the same entity ids as another"),
     ([MODBUS], [GATEWAY, GATEWAY], "gateways[1].name meters is there twice"),
     ([MODBUS], [{**GATEWAY, "name": "My meters"}], "gateways[0].name"),

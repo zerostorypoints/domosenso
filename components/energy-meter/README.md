@@ -54,10 +54,13 @@ gateways:
 1. Work inside a distribution board is for an electrician.
 2. Every meter on the bus has its own address and the same baud rate, parity and stop bits. They are set
    on the meter.
-3. `domosenso add` writes `<gateway>.yaml` into the home's ESPHome folder, once. Add a fixed address there
-   if you want one, put the secrets it names in place, and flash it. Then add the node in Settings →
-   Devices & services. Every meter is its own device there, with all its readings.
-4. Compare the readings with the meter's display.
+3. **Write `domosenso/energy-meter.inputs.yaml`, with the gateway and its meters, before
+   `domosenso add energy-meter@<version>`.** `add` keeps your file and writes `<gateway>.yaml` into the
+   home's ESPHome folder. It does so only this first time: `render` and `update` never write it, and do not
+   say that it is missing. If you were late, see "A gateway or a meter, later".
+4. Add a fixed address there if you want one, put the secrets it names in place, and flash it. Then add the
+   node in Settings → Devices & services. Every meter is its own device there, with all its readings.
+5. Compare the readings with the meter's display.
 
 Polls: power, voltage and current every 10 s; energies every minute; the rest every 5 minutes. A slow
 bus holds only so many meters (at 2400 baud six SDM630): `render` refuses more.
@@ -67,10 +70,13 @@ names in the device file (`sensor.main_meter_power`). If yours are different (an
 letters outside a to z), name them under `entities` beside `modbus`; `deploy --plan` prints
 `missing-entity` for one that is not there.
 
-### One more meter, later
+### A gateway or a meter, later
 
-`add` writes the device file only the first time. For another meter, add it to the inputs, then to the
-device file by hand: one line under `esphome: devices:` (`{id: meter_<id>, name: <label>, relation: via}`) and a copy of
+`add` writes device files only the first time. For another gateway, add it to the inputs, then copy
+`examples/demo-home/esphome/meter-gateway.yaml` of the catalog, at the version your home has locked, into
+the home's ESPHome folder as `<gateway>.yaml`. Change its substitutions, devices and meters to yours.
+
+For another meter, add it to the inputs, then to the device file by hand: one line under `esphome: devices:` (`{id: meter_<id>, name: <label>, relation: via}`) and a copy of
 another meter's block under `packages:` with a new key and its own `meter`, `address` and `device`.
 
 ### A gateway that already runs: keep its ids
@@ -79,8 +85,11 @@ Home Assistant knows a reading by the board, the `id` of the meter's device in t
 reading's name. All of them are in the device file. **If the device ids change while two meters have
 readings of the same name, Home Assistant can give one meter's history to the other, without an error.**
 
-Before you flash a gateway that already runs, keep its device ids and names, and compare both builds.
-Every difference is printed; flash only after `ok`:
+The same happens if two meters change their `address`.
+
+Before you flash a gateway that already runs, keep its device ids and names, and compare both builds. The
+tool compares every entity's name, device, meter address, register, unit and class, but not filters or
+lambdas. Flash only after `ok`, or when you understand every difference it prints:
 
 ```bash
 esphome config old.yaml > /tmp/old.txt

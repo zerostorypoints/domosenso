@@ -72,6 +72,12 @@
 [%- if given.phase_power | length != m.phases %][[ fail('energy-meter: ' ~ at ~ '.entities.phase_power must list ' ~ m.phases ~ ', one for each phase') ]][% endif -%]
 [%- for p in given.phase_power %][[ entity(at ~ '.entities.phase_power', p, 'sensor') ]][% endfor -%]
 [%- endif -%]
+[#- One entity in two places gives a wrong number: a phase counted twice, or all that is bought also sold. -#]
+[%- set named = [] -%]
+[%- for e in ([given.power] if given.power is defined and m.phases == 3 else []) + given.phase_power | default([]) + ([given.energy] if given.energy is defined else []) + ([given.energy_returned] if given.energy_returned is defined else []) -%]
+[%- if e in named %][[ fail('energy-meter: ' ~ at ~ '.entities names ' ~ e ~ ' twice') ]][% endif -%]
+[%- set _ = named.append(e) -%]
+[%- endfor -%]
 [%- set ids = {} -%]
 [%- set modbus = m.source.modbus -%]
 [%- if modbus is defined -%]
@@ -87,8 +93,9 @@
 [%- set _ = bus.ids.append(m.id) -%]
 [#- 13 bytes of frame of 11 bits, a quarter of a second for the turn of the bus and the meter's answer. -#]
 [%- for p in model.polls %][% set _ = bus.load.append((p.reads * (13 * 11 / bus.baud + 0.25) + p.registers * 22 / bus.baud) / p.every) %][% endfor -%]
+[%- if '/' in m.label %][[ fail('energy-meter: meters[' ~ loop.index0 ~ '].label must have no /: ESPHome does not take it in a name') ]][% endif -%]
 [%- if given | length < 5 -%]
-[%- if m.label | lower | list | reject('in', ID ~ ' -.()/') | list %][[ fail('energy-meter: meters[' ~ loop.index0 ~ '].label: Home Assistant makes its own entity ids of "' ~ m.label ~ '"; name them under source.entities (power, phase_power, energy, energy_returned, online) or use plain letters') ]][% endif -%]
+[%- if m.label | lower | list | reject('in', ID ~ ' -.()') | list %][[ fail('energy-meter: meters[' ~ loop.index0 ~ '].label: Home Assistant makes its own entity ids of "' ~ m.label ~ '"; name them under source.entities (power, phase_power, energy, energy_returned, online) or use plain letters') ]][% endif -%]
 [%- set s = slug(m.label) -%]
 [%- if s in slugs or not s %][[ fail('energy-meter: meters[' ~ loop.index0 ~ '].label "' ~ m.label ~ '" gives the same entity ids as another meter; name them under source.entities') ]][% endif -%]
 [%- set _ = slugs.append(s) -%]
@@ -126,9 +133,9 @@
         state: "[[ watts(ids, m.invert) ]]"
         attributes:
           component: energy-meter
-          id: [[ m.id ]]
+          id: [[ m.id | yaml ]]
           role: [[ m.role ]]
-          phases: "[[ m.phases ]]"
+          phases: [[ m.phases ]]
 [%- if m.model %]
           model: [[ m.model ]]
 [%- endif %]
@@ -143,7 +150,7 @@
         state: "{{ (states('[[ id ]]') | float * (0.001 if state_attr('[[ id ]]', 'unit_of_measurement') == 'Wh' else 1)) | round(3) }}"
         attributes:
           component: energy-meter
-          id: [[ m.id ]]
+          id: [[ m.id | yaml ]]
           role: [[ m.role ]]
 [%- endmacro -%]
 [%- if resolved -%]
@@ -166,7 +173,7 @@ template:
         state: "[% if m.from.online is defined %]{{ is_state('[[ m.from.online ]]', 'on') }}[% else %][[ there([m.from.power] if m.from.power is defined else m.from.phase_power, ['W', 'kW'], none) ]][% endif %]"
         attributes:
           component: energy-meter
-          id: [[ m.id ]]
+          id: [[ m.id | yaml ]]
           role: [[ m.role ]]
 [%- endfor %]
 [%- endif %]
