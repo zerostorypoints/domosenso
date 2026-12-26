@@ -856,6 +856,14 @@ def test_a_plug_tells_off_from_switched_on(tmp_path):
     assert [(s, a["powered"]) for s, a in (after(seen, 60 * m) for m in (0.5, 2, 30, 80, 95, 101))] == [
         ("off", False), ("ready", True), ("running", True), ("done", True), ("done", False), ("done", True)]
     assert states_of(play(tmp_path, told, watts((0, 0.5), (1, 0.6)))) == ["off", "ready"], "at the limit it is off"
+    assert states_of(play(tmp_path, told, watts((0, 0.0005), (1, 0.0006)), unit="kW")) == ["off", "ready"]
+
+
+def test_a_plug_that_is_off_at_the_end_never_says_on(tmp_path):
+    told = {**DISHWASHER, "power": {**DISHWASHER["power"], "on_above": 0.5}}
+    seen = play(tmp_path, told, watts((0, 1), (5, 2000), (20, 0), (22, 2000), (60, 0)), until=3 * 3600)
+    assert states_of(seen) == ["ready", "running", "done", "off"]
+    assert {(s, a["powered"]) for _, s, a in seen} == {("ready", True), ("running", True), ("done", False), ("off", False)}
 
 
 def test_a_plug_without_that_limit_does_not_say_whether_it_is_on(tmp_path):
@@ -1124,7 +1132,9 @@ def test_readings_are_named_and_never_watched(tmp_path, appliance, events):
     (watched,) = [t["entity_id"] for t in block["triggers"] if t["trigger"] == "state"]
     assert not set(given.values()) & set(watched)
     plain = play(tmp_path, appliance, events, until=600)
-    assert {str(a["readings"]) for _, _, a in plain} == {"{}"}
+    # A plug that proves the run is shown with the machine too, unless another meter is named.
+    proof = {"power": appliance["power"]["entity"]} if "power" in appliance else {}
+    assert all(a["readings"] == proof for _, _, a in plain)
     seen = play(tmp_path, {**appliance, "readings": given}, [*events, *[(70 + 7 * i, "reading", i) for i in range(20)]], until=600)
     assert [(t, s) for t, s, _ in seen] == [(t, s) for t, s, _ in plain]
     assert all(a["readings"] == given for _, _, a in seen)
@@ -1177,6 +1187,14 @@ SPEAKER = {"id": "sofa", "kind": "speaker", "player": "media_player.sofa"}
 def test_a_speaker_is_checked(tmp_path, change, text):
     with pytest.raises(RenderError, match=re.escape(text)):
         render(tmp_path, [{**SPEAKER, **change}])
+
+
+@pytest.mark.parametrize("label", ["{{ now() }}", "Bar {# x", 'Mum\'s "big" one'])
+def test_a_speakers_label_is_text_and_no_template(tmp_path, label):
+    block = render(tmp_path, [{**SPEAKER, "label": label}])["template"][0]
+    world = {"media_player.sofa": ("off", {})}
+    device = native(evaluate(block["variables"]["device"], world))
+    assert native(evaluate(block["sensor"][0]["attributes"]["label"], world, device=device)) == label
 
 
 def test_a_speaker_stands_in_the_order_of_the_input(tmp_path):

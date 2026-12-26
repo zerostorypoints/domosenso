@@ -1,6 +1,7 @@
 # SPEC-101 The appliances component and its view in Ramka NG
 
-Status: approved 2026-12-25 by the owner.
+Status: approved 2026-12-25 by the owner. Amended 2026-12-26 with what the owner asked for since: speakers, the whole home
+with its row of rooms, the power line and the course, *Never* for Back to Ambient.
 Base: built on `claude/ramka-energy-page` at `ac36e304` (pull request 550, merged into `main` since), whose rail, registry and
 package template the page also touches.
 
@@ -24,7 +25,7 @@ It works for any home, screen and vendor.
 4. No command from an accidental touch.
 5. The user of each screen decides whether and how the view comes by itself.
 6. Honest: what is not reported is not invented.
-7. Machines are shown where they stand: one view per room, not one list of everything.
+7. Machines are shown where they stand: one view per room, and a whole home that keeps the rooms apart.
 
 ## Non-goals
 
@@ -127,7 +128,7 @@ appliances:
     area: laundry_room                    # an area id; else the Area Home Assistant has for the machine
 ```
 
-Only `id`, `kind` and `state` are required. Two machines of one kind are fine. An empty list is valid.
+Required are `id`, `kind` and one of `state` and `power`; of a speaker `id`, `kind` and `player`. Two machines of one kind are fine. An empty list is valid.
 
 A list given under `states` or `phases` replaces the default list of that one word; the others keep theirs. One
 vendor word stands for one of ours. `render` refuses: an id that is no slug or is there twice, an unknown kind or
@@ -150,11 +151,18 @@ end, not the later moments at which that was certain. The unit is W; a reading i
 word is no contact. States are only `ready`, `running`, `done` and `offline`, and `off` with `on_above` (at that power or less it is switched off): power tells no phase, no end
 time, no pause and no fault, so none is shown, there are no controls, and `render` refuses the keys for them. The
 view never offers to switch the plug: that would cut a wash in the middle. `power` works for any kind, and takes
-`area` and `readings` like any other machine.
+`area` and `readings` like any other machine. Its sensor is shown as `readings.power` unless another one is named there.
+
+**A speaker** (`kind: speaker`) is simply on or off: no run, no end. It needs `player`, a `media_player`, and takes `label`, `area`
+and `readings`; `render` refuses every other key, and `player` on a machine. Its sensor says `playing` (also while it buffers),
+`paused`, `off`, `offline` (unavailable or unknown, at once), and `ready` for any other word. It has `player` and lacks the attributes
+of a run, the door, `remote`, `controls` and `memory`. Title, source and volume are read at the player: here each song would be
+a row in the history.
 
 ### Provides: `sensor.appliances_<id>` (stable; attributes additive-only)
 
-State, one of: `off`, `ready`, `delayed`, `running`, `paused`, `done`, `error`, `offline`.
+State, one of: `off`, `ready`, `delayed`, `running`, `paused`, `done`, `error`, `offline`; of a speaker
+also `playing`, see above.
 Attributes: `component: appliances`, `id`, `kind`, `label`, `phase` (`prewash`, `wash`, `rinse`, `spin`, `drain`,
 `steam`, `dry`, `cool`, `anticrease` or null), `since`, `ends`, `starts`, `finished` (ISO times or null), `door`
 (`open`, `closed`, null), `contact`, `powered` (switched on: true, false, or null when that is not known), `remote` (true, false, null), `controls` (the entity ids given, by role), `readings` (the same for `readings`, `{}`
@@ -219,7 +227,7 @@ on in one place.
 ### Input
 
 `appliances: true` in Ramka's inputs, as `energy: true`. The page finds every `sensor.appliances_*`. The rail gets
-one entry per *space* after Energy.
+one entry after Energy: the space, or with more than one the home, with the most urgent of their dots.
 
 ### Spaces
 
@@ -241,15 +249,15 @@ washer in the kitchen. So a view shows the machines of one Area of Home Assistan
 | a laundry room, dishwasher in the kitchen | Laundry, Kitchen |
 | washer and dishwasher in the kitchen | Kitchen, with both |
 
-### Later kinds (outlook: nothing of this is built)
+### Kinds, built and later
 
 | type | devices | what it has |
 |---|---|---|
 | with a run | washer, dryer, dishwasher; later oven, coffee machine, cooking machine | start, end, done: the rules of part 1 |
-| simply on or off | later audio, air conditioning, TV, fridge | on, off, offline and what it is doing; no run, no end |
+| simply on or off | speaker; later air conditioning, TV, fridge | on, off, offline and what it is doing; no run, no end |
 
-The second type gets its own short rules in this component when its first device is built, and its tap opens the page
-Ramka already has (music, climate), not a second set of controls. Kept open now: a *kind* is one entry in a table
+Each device of the second type gets its own short rules in this component when it is built, as the speaker has in part 1. It
+gets no second set of controls beside the page Ramka already has (music, climate). Kept open: a *kind* is one entry in a table
 (picture, motion, lines of text, what counts as active, what a tap opens); page, spaces, Ambient and takeover know no kind
 by name, and read nothing but `sensor.appliances_*`.
 
@@ -265,6 +273,19 @@ by name, and read nothing but `sensor.appliances_*`.
 - The largest text is what matters now: time left while it runs with a known end, else the phase or the state.
 - The time left counts down in the browser. Past its end and still running: "any moment now".
 - What a machine does not report leaves no gap and no dash.
+
+### The whole home
+
+With more than one space the page opens with all of them: a card per space in the order of the inputs, each machine a picture
+with its words beside it, all of one scale and all large words of one size. Up to four machines move there, more stand still. Where
+whole machines have no room each shows its telling part. A row of large buttons, the whole home and every space with what matters
+most in it, stands above both the home and each space: the way in and back. A swipe goes round through the home and the spaces.
+
+### The run so far
+
+From the Recorder's history, nothing guessed. A machine with a power reading has a line of its power since the start, with the
+most and the least it drew; an energy reading says what the run used. A machine without a meter shows its course: which phase
+it told when, and what is left. Room for it decides: large for one or two machines in a space, small for more.
 
 ### One screen per space
 
@@ -406,7 +427,8 @@ remain.
 ## Compatibility and notices
 
 - A new component: no existing home changes until it adds it. Without `appliances: true` Ramka renders as before,
-  byte for byte. Classic Ramka gets nothing.
+  byte for byte, but for two things in every Ramka NG: Back to Ambient has the choice *Never* (`off`), and an unknown key of
+  `ng.screens` stops the render. Classic Ramka gets nothing.
 - Texts in English, German and Polish.
 - Versions: `appliances` 0.1.0, `ramka` the next minor one, with its `UPGRADE.md` entry.
 - Notices: the change tells people nothing.

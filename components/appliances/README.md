@@ -18,7 +18,7 @@ For each machine one of the two:
 | `power` | any other, on a plug or meter of its own | only that it runs or has ended: no phase, no end time, no controls |
 
 A `speaker` is simply on or off and has neither: it needs `player`, its `media_player`. Its states are `playing`, `paused`, `ready`
-(silent), `off` and `offline`. The sensor passes on the player's id; title, source and volume are read there, so a song that
+(silent), `off` and `offline`, the last at once when the player is unavailable. The sensor passes on the player's id; title, source and volume are read there, so a song that
 changes writes nothing here. Of the other inputs it takes `label`, `area` and `readings`.
 
 A plug for `power` must be rated for the machine's full load. Its limit and waits are starting values: a dishwasher
@@ -26,7 +26,9 @@ draws almost nothing for minutes between heating and while it soaks or dries. Th
 checked against a recorded cycle of your machine: take a time longer than its longest quiet spell. One that is too short
 shows as `done` in the middle of a wash, and then as a new run with a later start.
 The default `start_after` of 0.1 minutes (6 s) shows a start almost at once and still passes over a pulse; `0` waits for nothing.
-No wait helps against a plug that reports rarely, as some do through their maker's cloud: a short run can then be missed.
+A plug that reports rarely, as some do through their maker's cloud, errs both ways: a short run can be missed, and one high
+reading counts as drawn until the next one comes, so that a pulse becomes a run and then `done` for hours. Give such a plug a
+`start_after` longer than the time between its reports.
 A dishwasher that opens its own door to dry is given without `door`: the sensor would take that for emptied.
 `above` is in W; the entity's unit must be W or kW, else the machine is `offline`.
 
@@ -65,7 +67,8 @@ Also for a machine with `state`: `starts` (when a delayed start begins), `delay`
 nobody can tell them apart.
 
 `readings` adds sensors of any other device to a machine: an energy meter to a smart washer, a
-temperature or humidity sensor beside any. They are shown with it and change nothing about its state.
+temperature or humidity sensor beside any. They are shown with it and change nothing about its state. The sensor under `power`
+is shown as `readings.power` by itself; name another there if that one measures better.
 
 A machine stands in the Area that Home Assistant has for its `state` or `power` entity, else for that entity's device.
 Set it there; `area` is for the case that it is wrong for the machine. It takes the area's id, not its name (Settings >
@@ -113,7 +116,8 @@ A plug or meter with `power` is enough for "runs" and "can be emptied", for any 
 
 ## What it tells
 
-`sensor.appliances_<id>`: `off`, `ready`, `delayed`, `running`, `paused`, `done`, `error` or `offline`, with the phase,
+`sensor.appliances_<id>`: `off`, `ready`, `delayed`, `running`, `paused`, `done`, `error` or `offline`, of a speaker `playing`,
+`paused`, `ready`, `off` or `offline`, with the phase,
 the start, the end, the door, the Area and more as attributes. A machine asked with `refresh` also brings
 `automation.appliances_refresh`.
 
@@ -121,10 +125,11 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 |---|---|
 | `off`, `ready` | nothing runs, nothing waits |
 | `delayed` | a delayed start is set |
-| `running`, `paused` | a program is under way |
+| `running`, `paused` | a program is under way; a speaker that is `paused` holds what it played |
+| `playing` | a speaker plays |
 | `done` | it has ended and waits to be emptied; also while the dryer loosens the load |
 | `error` | the machine reports a fault |
-| `offline` | nothing was heard of it for over 2 minutes |
+| `offline` | nothing was heard of it for over 2 minutes; of a speaker's player, now |
 
 | attribute | holds |
 |---|---|
@@ -133,12 +138,16 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 | `since`, `ends`, `finished`, `starts` | when the run began, will end, has ended; when a delayed one starts; null when not known |
 | `door` | `open`, `closed` or null |
 | `contact` | whether the machine is heard of now, in every state |
-| `powered` | whether it is switched on; null when offline, and for a plug without `on_above`. A machine that is `done` may have switched itself off |
+| `powered` | whether it is switched on; null when offline, and for a plug without `on_above`; with it true through a whole run, also in its quiet spells. A machine that is `done` may have switched itself off |
 | `remote` | whether it takes commands; false also while its entity has no value, null without `remote` in the inputs |
 | `controls`, `readings` | the entity ids of the inputs, by role; their values are read there |
 | `area`, `area_name` | where it stands, or null |
 | `component` | `appliances`, by which a surface finds the sensors |
+| `player` | a speaker's media player |
 | `memory` | the rules' own notes, not for reading |
+
+A speaker's sensor has only `component`, `id`, `kind`, `label`, `order`, `player`, `readings`, `area`, `area_name`, `contact` and
+`powered`; the others are absent, not null.
 
 - `done` follows only a run that was seen. It lasts until the door opens, a new run begins or 12 hours pass; without a
   `door`, or with one that was never seen closed since the run began, 2 hours.

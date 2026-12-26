@@ -163,11 +163,12 @@ export function facts(ctx, m, used = null) {
     else if (volume !== null) heard.push({ key: "volume", label: t("room.fact.volume"), value: String(Math.round(volume * 100)), unit: "%" });
     return [...heard, ...measured].slice(0, 3);
   }
+  const spent = used === null ? [] : [{ key: "used", label: t("room.fact.used"), value: used.toLocaleString(ctx.lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), unit: "kWh" }];
   if (measured.length) {
-    if (used !== null) measured.splice(measured[0].key === "power" ? 1 : 0, 0, { key: "used", label: t("room.fact.used"), value: used.toLocaleString(ctx.lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), unit: "kWh" });
+    measured.splice(measured[0].key === "power" ? 1 : 0, 0, ...spent);
     return measured.slice(0, 3);
   }
-  const set = SETTINGS.filter((role) => there(m.controls[role])).map((role) => ({ key: role, label: t(`sheet.${role}`), ...parted(inWords(ctx, m.controls[role])) }));
+  const set = [...spent, ...SETTINGS.filter((role) => there(m.controls[role])).map((role) => ({ key: role, label: t(`sheet.${role}`), ...parted(inWords(ctx, m.controls[role])) }))];
   if (doorTold(m)) set.push({ key: "door", label: t("room.fact.door"), value: t(`room.door_is.${m.door}`), unit: "" });
   // An open door is worth more than how fast it spins.
   return set.length > 3 ? [...set.slice(0, 2), set.at(-1)] : set;

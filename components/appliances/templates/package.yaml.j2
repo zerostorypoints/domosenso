@@ -88,7 +88,9 @@
 [%- if a.power.on_above >= a.power.above %][[ fail('appliances: ' ~ id ~ '.power.on_above must be less than above') ]][% endif -%]
 [%- set power = dict(power, on_above=a.power.on_above) -%]
 [%- endif -%]
-[%- set _ = machines.append(dict(a, power=power, order=order)) -%]
+[#- What proves the run is also what the machine draws: shown with it unless another meter is named. -#]
+[%- set shown = {'power': a.power.entity} if a.power.entity.startswith('sensor.') else {} -%]
+[%- set _ = machines.append(dict(a, power=power, order=order, readings=dict(shown, **(a.readings | default({}))))) -%]
 [%- else -%]
 [[ entity(id ~ '.state', a.state) ]]
 [%- for k in ['phase', 'ends', 'starts', 'program', 'temperature', 'spin'] if a[k] is defined %][[ entity(id ~ '.' ~ k, a[k]) ]][% endfor -%]
@@ -204,7 +206,8 @@ template:
 [%- else %]
         {%- set area = area_id('[[ a.player ]]') -%}
 [%- endif %]
-        {{ {'state': 'offline' if gone else {'playing': 'playing', 'buffering': 'playing', 'paused': 'paused', 'off': 'off'}.get(word, 'ready'),
+        {{ {'label': [% if a.label is defined %][[ ha_string(a.label) ]][% else %]none[% endif %],
+          'state': 'offline' if gone else {'playing': 'playing', 'buffering': 'playing', 'paused': 'paused', 'off': 'off'}.get(word, 'ready'),
           'area': area, 'area_name': area_name(area) if area else none, 'contact': not gone, 'powered': none if gone else word != 'off'} }}
     sensor:
       - name: Appliances [[ a.id | replace('_', ' ') ]]
@@ -214,7 +217,7 @@ template:
           component: appliances
           id: "[[ a.id ]]"
           kind: [[ a.kind ]]
-          label: [% if a.label is defined %][[ ha_string(a.label) ]][% else %]"{{ none }}"[% endif %]
+          label: "{{ device.label }}"
           order: [[ a.order ]]
           player: [[ a.player ]]
           readings: "{{ { [%- for role, entity in (a.readings | default({})).items() %]'[[ role ]]': '[[ entity ]]', [% endfor -%] } }}"

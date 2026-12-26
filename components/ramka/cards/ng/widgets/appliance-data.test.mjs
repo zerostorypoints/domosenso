@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { makeContext } from "../core/context.js";
 import { isOn } from "./appliance-layout.js";
-import { UNASSIGNED, active, activeUntil, displayWord, lines, machines, meterIds, progress, sentence, settingIds, spaces, under } from "./appliance-data.js";
+import { UNASSIGNED, active, activeUntil, displayWord, facts, lines, machines, meterIds, progress, sentence, settingIds, spaces, under } from "./appliance-data.js";
 import en from "../../../translations/en.json" with { type: "json" };
 import de from "../../../translations/de.json" with { type: "json" };
 import polish from "../../../translations/pl.json" with { type: "json" };
@@ -251,6 +251,13 @@ test("the meter stands beside the state, with Home Assistant's own values, as th
   assert.deepEqual(of("offline"), ["", []]);
   assert.deepEqual(meterIds({ readings }), ["sensor.p", "sensor.v", "sensor.c"]);
   assert.ok(settingIds(one(sensor("washer", "ready", { readings })).m).includes("sensor.v"), "the page follows it");
+});
+
+test("what a run used is said by an energy meter alone, before the settings", () => {
+  const { ctx, m } = one(sensor("washer", "running", { since: iso(14, 2), door: "open", readings: { energy: "sensor.e" } }), { more: { "sensor.e": { state: "9", attributes: { unit_of_measurement: "kWh" } } } });
+  assert.deepEqual(facts(ctx, m, .6).map((f) => f.key), ["used", "door"]);
+  assert.equal(facts(ctx, m, .6)[0].value, "0.60");
+  assert.deepEqual(facts(ctx, m).map((f) => f.key), ["door"]);
 });
 
 test("the display's word says what the machine does, and nothing while it stands", () => {

@@ -1,10 +1,10 @@
 {
   "meta": {
-    "description": "Shows whether the washing machine, the dryer and the dishwasher run, what they do, since when, when they end and whether laundry waits. A smart machine reports it; any other is known by the power of its own plug. It switches nothing.",
+    "description": "Shows whether the washing machine, the dryer and the dishwasher run, what they do, since when, when they end and whether laundry waits. A smart machine reports it; any other is known by the power of its own plug. Of a speaker it shows whether it plays. It switches nothing.",
     "assistant": {
       "explain": {
         "title": "About appliances",
-        "description": "The appliances component keeps one sensor per washing machine, dryer and dishwasher: whether it runs, its phase, its start and end and whether it waits to be emptied. It sends a machine no command. Installed metadata does not show current readings.",
+        "description": "The appliances component keeps one sensor per washing machine, dryer and dishwasher: whether it runs, its phase, its start and end and whether it waits to be emptied; and one per speaker: whether it plays. It sends a machine no command. Installed metadata does not show current readings.",
         "examples": [
           "What does the appliances component do?"
         ]

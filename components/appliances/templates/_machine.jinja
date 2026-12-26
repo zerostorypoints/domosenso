@@ -187,6 +187,9 @@
 [#- Whether it is switched on; also a machine that is done may have switched itself off. A plug without `on_above` does not tell. #]
 [%- if a.power is defined and a.power.on_above is not defined %]
 {%- set powered = none -%}
+[%- elif a.power is defined %]
+[#- A run goes on through its quiet spells, without power too; at rest and once done the reading says it. #]
+{%- set powered = none if offline else true if state == 'running' else reading | float * factor > [[ a.power.on_above ]] if not gone else state_attr('sensor.appliances_[[ a.id ]]', 'powered') -%}
 [%- else %]
 {%- set powered = none if offline else raw != 'off' if raw is not none else state_attr('sensor.appliances_[[ a.id ]]', 'powered') -%}
 [%- endif %]
