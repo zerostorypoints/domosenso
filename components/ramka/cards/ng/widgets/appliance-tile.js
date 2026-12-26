@@ -12,7 +12,7 @@ import { stillPicture } from "./appliance-still.js";
 
 export { widthOf };
 
-const WEIGHT = { running: "work", delayed: "work", paused: "work", playing: "work", done: "wait", error: "alert" };
+const WEIGHT = { running: "work", delayed: "work", paused: "work", playing: "work", cooling: "work", heating: "work", drying: "work", fan: "work", auto: "work", done: "wait", error: "alert" };
 // A machine that is switched on and waits is not as quiet as one that is off.
 export const weightOf = (m) => WEIGHT[m.state] ?? (isIdle(m) ? "on" : "rest");
 // A part without words is not there.
@@ -88,7 +88,7 @@ export function tile(tag, machine, { live = null, long = false } = {}) {
   return { el, words: () => words,
     write(ctx, m, now, { far = false } = {}) {
       const s = lines(ctx, m, now), does = s.phase || (m.state !== "done" && s.status !== s.big ? s.status : "");
-      const lost = m.contact === false && m.state !== "offline" ? s.small.slice(-1) : [], when = long && s.title ? [s.title, s.artist].filter(Boolean).map((w) => short(w, TITLE)) : s.small.slice(0, 1), few = [does, lost[0] ?? when[0]].filter(Boolean);
+      const lost = m.contact === false && m.state !== "offline" ? s.small.slice(-1) : [], when = long && s.title ? [s.title, s.artist].filter(Boolean).map((w) => short(w, TITLE)) : s.small.slice(0, m.climate ? 2 : 1), few = [does, lost[0] ?? when[0]].filter(Boolean);
       seen = m;
       if (moves && !live(m)) move(false);
       picture.update(moves ? live(m) : m);

@@ -1,5 +1,5 @@
-// One washer, dryer, dishwasher or speaker as a picture that moves as it works: layered pictures, moved by
-// transforms, and one small canvas for water, foam, mist and spray.
+// One washer, dryer, dishwasher, speaker or air conditioner as a picture that moves as it works: layered pictures, moved by
+// transforms, and one small canvas for water, foam, mist, spray and air.
 //
 //   const m = mountMachine(host, { machine, motion, size, asleep });
 //   m.update({ machine, motion, size, asleep }); m.destroy();
@@ -13,7 +13,7 @@
 // stops while the page is hidden or a machine is asleep.
 import { ARMS, GEOMETRY } from "../art/appliances/geometry.js";
 import { FOAM, FOLDS, GARMENTS, HEAP, armWidth, blendFrame, frameAt, isLit, isOpen, loaded, moving, newFrame, sceneOf, stillFor, toneOf, waterLevel } from "../design/appliance-motion.js";
-import { paintDigits, paintGlass, painter } from "../design/appliance-paint.js";
+import { airPainter, paintDigits, paintGlass, painter } from "../design/appliance-paint.js";
 import { applianceCss } from "../design/tokens.js";
 import { KINDS } from "./appliance-kinds.js";
 
@@ -123,6 +123,10 @@ img, canvas, i { position: absolute; display: block; margin: 0; }
 :host([data-scene="mist"]) .lamp { background: var(--app-lamp-warm); }
 :host(:is([data-scene="spray"], [data-scene="mist"])) .lamp { opacity: 1; }
 .standby { background: var(--app-standby); opacity: 0; transition: opacity .5s; }
+/* A unit on the wall stands on nothing. Its air comes out of the outlet and is gone before the floor. */
+.frame[data-wall]::before { display: none; }
+.air { left: 4%; width: 92%; top: 38.4%; height: 60%; position: absolute; }
+.plume { background: var(--app-air); }
 /* Only a door that opens or shuts before one's eyes moves the picture; a page that opens, or a new size, does not. */
 :host([data-turning]) .frame { transition: transform .5s ease; }
 :host([data-turning]) .glass, :host([data-turning]) .open { transition: opacity .5s ease; }
@@ -134,7 +138,9 @@ img, canvas, i { position: absolute; display: block; margin: 0; }
 :host([data-open]) .glass { opacity: 0; }
 :host([data-motion="still"]) * { transition: none; }
 `;
-const TONES = ["water", "heat", "alert", "light", "on", "lamp", "lamp-warm"].map((t) => `.light[data-tone="${t}"] { background: var(--app-glow-${t}); box-shadow: var(--app-halo-${t}); }`).join("\n");
+// The plume below a unit on the wall, by the light's colour.
+export const AIR_CSS = `\n.plume[data-tone="water"] { --app-air: var(--app-air-water); } .plume[data-tone="heat"] { --app-air: var(--app-air-heat); } .plume { --app-air: var(--app-air-light); }`;
+const TONES = ["water", "heat", "alert", "light", "on", "lamp", "lamp-warm"].map((t) => `.light[data-tone="${t}"] { background: var(--app-glow-${t}); box-shadow: var(--app-halo-${t}); }`).join("\n") + AIR_CSS;
 
 const kindOf = (machine) => KINDS[machine.kind]?.picture ?? "washer";
 const CONE = .03;                  // how much larger a cone looks at its furthest
@@ -198,6 +204,9 @@ export function mountMachine(host, options) {
     root.replaceChildren(style, frame);
     const shake = layer("div", "shake", "picture shake", frame);
     shake.style.position = "absolute";
+    glow.fill(0); lit = 0;
+    text = null; width = 0; spun = 0;
+    if (geo.wall) { buildWall(geo, frame, shake); return; }
     // A hair larger than the opening, so that its edge lies behind the machine's.
     const [x, y, w, h] = dish ? geo.window : [geo.glass.cx - geo.glass.r, geo.glass.cy - geo.glass.r * aspect, geo.glass.r * 2, geo.glass.r * 2 * aspect];
     const over = .004, shape = dish ? "flat" : "round";
@@ -245,8 +254,22 @@ export function mountMachine(host, options) {
     if (geo.display) L.standby = place(layer("i", "standby", "standby", shake), ...geo.display);
     if (geo.display) L.digits = place(layer("canvas", "digits", "digits", shake), ...geo.display);
     L.pause = layer("i", "pause", "pause", hole);
-    glow.fill(0); lit = 0;
-    text = null; width = 0; spun = 0;
+    resize();
+  }
+  // Shut, and over it the same unit with its flap open; below the outlet the air: a soft plume and streaks that sink in it.
+  function buildWall(geo, frame, shake) {
+    frame.dataset.wall = "";
+    const air = layer("div", "air", "air", shake);
+    L = { frame, shake, hole: air };
+    L.plume = layer("i", "plume", "fill plume", air);
+    L.live = layer("canvas", "live", "fill live", air);
+    // Air that dies down keeps its colour.
+    paint = airPainter(L.live, () => L.plume.dataset.tone ?? toneOf(scene));
+    picture(`${kind}-closed`, "picture", shake, "body").addEventListener("load", () => { delete frame.dataset.waiting; });
+    L.flap = picture(`${kind}-open`, "picture", shake, "flap");
+    L.lights = ["a", "b"].map((n) => place(layer("i", `light-${n}`, "light flat", shake), ...geo.window));
+    L.standby = place(layer("i", "standby", "standby", shake), ...geo.display);
+    L.digits = place(layer("canvas", "digits", "digits", shake), ...geo.display);
     resize();
   }
 
@@ -349,7 +372,7 @@ export function mountMachine(host, options) {
       }
       copy(from, shown);
       // The mark pulses in CSS: it leaves from where the pulse has it.
-      const pulse = scene === "paused" && L ? globalThis.getComputedStyle?.(L.pause).opacity : "";
+      const pulse = scene === "paused" && L?.pause ? globalThis.getComputedStyle?.(L.pause).opacity : "";
       if (pulse) from.pause = Number(pulse);
       loadFrom = load; loadTo = full; speedFrom = speed;
       // A machine already turning goes on turning, a paused one where it stopped; one at rest starts from rest.
@@ -360,6 +383,7 @@ export function mountMachine(host, options) {
       aim();
       lastDrum = target.drum;
       light();
+      if (L.plume && target.air) L.plume.dataset.tone = toneOf(scene);
       if (k === 1) speed = 0;
       show(true);
     }
@@ -412,7 +436,7 @@ export function mountMachine(host, options) {
   function paintNow(now = -Infinity) {
     painted = now;
     if (!paint) return;
-    fade(L.live, motion !== "calm" && paint.draw(shown, flow, spun) ? 1 : 0);
+    fade(L.live, (motion !== "calm" || L.flap) && paint.draw(shown, flow, spun) ? 1 : 0);
   }
 
   function show(force, now = 0) {
@@ -433,6 +457,8 @@ export function mountMachine(host, options) {
       if (moved(L.shake, f.shake)) L.shake.style.transform = f.shake ? `translate(${f.shake.toFixed(2)}px,${(f.shake * -.4).toFixed(2)}px)` : "none";
     } else if (L.cone) {
       if (moved(L.cone, f.cone)) L.cone.style.transform = `scale(${(1 + CONE * f.cone).toFixed(4)})`;
+    } else if (L.flap) {
+      fade(L.flap, f.air); fade(L.plume, f.air);
     } else for (let i = 0; i < L.arms.length; i++) {
       const w = armWidth(i, spun);
       if (moved(L.arms[i], w)) L.arms[i].style.transform = `scaleX(${w.toFixed(3)})`;
@@ -445,8 +471,8 @@ export function mountMachine(host, options) {
       const x = foam.x + f.tilt * 1.1 + .07 * Math.sin(flow / 1900 + i * 2.2), y = waterLevel(f) + f.tilt * x + .012 * Math.sin(flow / 420 + i * 1.7);
       if (moved(node, x, y, f.tilt)) node.style.transform = `translate(${(x / foam.w * 100).toFixed(2)}%,${(y / foam.h * 100).toFixed(2)}%) rotate(${(f.tilt * 50).toFixed(2)}deg)${i % 2 ? " scaleX(-1)" : ""}`;
     }
-    fade(L.shade, f.dim);
-    fade(L.pause, f.pause);
+    if (L.shade) fade(L.shade, f.dim);
+    if (L.pause) fade(L.pause, f.pause);
     for (let i = 0; i < 2; i++) {
       glow[i] = glowFrom[i] + ((i === lit ? target.glow : 0) - glowFrom[i]) * k;
       fade(L.lights[i], glow[i]);
@@ -514,7 +540,7 @@ export function mountMachine(host, options) {
 }
 
 function copy(out, f) {
-  for (const key of ["drum", "shake", "tilt", "water", "foam", "mist", "glow", "spray", "dim", "pause", "cone"]) out[key] = f[key];
+  for (const key of ["drum", "shake", "tilt", "water", "foam", "mist", "glow", "spray", "dim", "pause", "cone", "air"]) out[key] = f[key];
   const a = out.laundry, b = f.laundry;
   Object.assign(a, { x: b.x, y: b.y, turn: b.turn, squash: b.squash, ring: b.ring });
   a.pieces.forEach((p, i) => Object.assign(p, b.pieces[i]));

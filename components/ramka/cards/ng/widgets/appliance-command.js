@@ -33,7 +33,8 @@ export function mayControl(ctx) {
   return !!screen && (screen.appliance_control === undefined || screen.appliance_control === true);
 }
 
-// Why a command must not go out: null when it may. `order`: {entity, state, role, seen? (startsWith), setting?, option?}.
+// Why a command must not go out: null when it may. `order`: {entity, state, role, seen? (startsWith), setting?, option?}; for
+// an air conditioner {entity, mode, call: [domain, service, data], done(hass)}: `mode` is what its climate entity said when it was given.
 export function refusal(ctx, order) {
   if (!mayControl(ctx)) return "locked";
   const hass = now(ctx);
@@ -41,6 +42,7 @@ export function refusal(ctx, order) {
   if (!hass || hass.connected === false || hass.connection?.connected === false) return "disconnected";
   const m = machineOf(ctx, hass, order.entity);
   if (!m || m.state === "offline" || m.contact === false) return "offline";
+  if (order.call) return hass.states[m.climate]?.state === order.mode ? null : "changed";
   if (m.state !== order.state) return "changed";
   if (m.remote === false) return "remote";
   const target = hass.states[m.controls[order.role]];
@@ -80,21 +82,22 @@ export function send(ctx, order) {
   if (waiting(ctx, entity)) return "busy";
   const why = refusal(ctx, order);
   if (why) return why;
-  const hass = now(ctx), id = machineOf(ctx, hass, entity).controls[role];
+  const hass = now(ctx), id = order.call ? null : machineOf(ctx, hass, entity).controls[role];
   const answered = (h) => { const m = machineOf(ctx, h, entity); return !!m && m.state !== "offline" && !NO_ANSWER[role].includes(m.state); };
-  const [what, done] = order.option !== undefined ? [SERVICE.option(id, order.option), (h) => h.states[id]?.state === order.option]
+  const [what, done] = order.call ? [order.call, order.done] : order.option !== undefined ? [SERVICE.option(id, order.option), (h) => h.states[id]?.state === order.option]
     : order.value !== undefined ? [SERVICE.value(id, order.value), (h) => Math.abs(parseFloat(h.states[id]?.state) - order.value) < 1e-6]
     : [["button", "press", { entity_id: id }], answered];
   drop(entity);
   // Out of reach is no state: null.
-  const state = (h) => { const m = machineOf(ctx, h, entity); return m && m.state !== "offline" && m.contact !== false ? m.state : null; };
+  const state = order.call ? (h) => { const s = h.states[order.call[2].entity_id]?.state; return s && !["unavailable", "unknown"].includes(s) ? s : null; }
+    : (h) => { const m = machineOf(ctx, h, entity); return m && m.state !== "offline" && m.contact !== false ? m.state : null; };
   const mine = { status: "sent", error: "", done, state, left: null, timer: null };
   LAST.set(entity, mine);
   const over = (status, error = "") => {
     if (LAST.get(entity) !== mine || mine.status !== "sent") return;
     clearTimeout(mine.timer);
     if (commandOf(ctx, entity)) {
-      Object.assign(mine, { status, error, left: state(now(ctx)) ?? order.state });
+      Object.assign(mine, { status, error, left: state(now(ctx)) ?? order.mode ?? order.state });
       mine.timer = setTimeout(() => { if (LAST.get(entity) === mine) { drop(entity); tell(); } }, FORGET_MS);
       mine.timer?.unref?.();
     }

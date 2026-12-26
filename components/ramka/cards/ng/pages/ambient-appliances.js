@@ -183,7 +183,7 @@ export const AMBIENT_APPLIANCES = {
     }
 
     function draw() {
-      const now = new Date(), all = spaceOf(ctx, sub)?.machines ?? [], works = (m) => active(m, now) || m.state === "playing";
+      const now = new Date(), all = spaceOf(ctx, sub)?.machines ?? [], works = (m) => active(m, now) || (!runs(m) && isOn(m));
       const upright = ctx.size?.orientation === "portrait";
       const plan = layoutOf(all, { far: true, fit });
       const { large, tiles } = plan, n = large.length;

@@ -261,7 +261,8 @@
         "dryer": "Trockner",
         "washer_dryer": "Waschtrockner",
         "dishwasher": "Geschirrspüler",
-        "speaker": "Lautsprecher"
+        "speaker": "Lautsprecher",
+        "air_conditioner": "Klimagerät"
       }
     },
     "device": {

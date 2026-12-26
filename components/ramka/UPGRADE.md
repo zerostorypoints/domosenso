@@ -2,7 +2,15 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## 0.57.0 (unreleased) · One window for each device
+## 0.58.0 (unreleased) · Air conditioner
+
+Nothing to do. An air conditioner stands among the appliances once `appliances` 0.3.0 has one in its inputs. Its card shows the mode, the
+room's temperature and the target; its window turns it on and off and sets mode, temperature and fan.
+
+- Whoever can use this screen can then switch it. `appliance_control: false` at a screen leaves the values and takes the buttons away.
+- With the component `energy` take 0.4.1 too.
+
+## 0.57.0 (2026-12-26) · One window for each device
 
 Nothing to do. A device opens the same window from Appliances and from Energy, with a tab for each of its aspects: Control, Media,
 Energy, Measurements. Only the tabs it has something for are there.

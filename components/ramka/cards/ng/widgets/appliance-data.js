@@ -5,9 +5,12 @@ import { KINDS } from "./appliance-kinds.js";
 import { isOn, layoutOf } from "./appliance-layout.js";
 
 const STATES = new Set(["off", "ready", "delayed", "running", "paused", "done", "error", "offline"]);
-// What a simple device does, in words that no run shares: a speaker that pauses keeps nobody waiting.
-const SIMPLE = { playing: "playing", paused: "stopped", ready: "quiet", off: "off" };
-const stateOf = (kind, s) => (KINDS[kind].simple ? SIMPLE[s] : STATES.has(s) && s) || "offline";
+// What an air conditioner in an automatic mode does now, where its climate entity says it.
+const DOES = { heating: "heating", cooling: "cooling", drying: "drying" };
+const stateOf = (kind, s, action) => {
+  const { simple, states } = KINDS[kind], state = (simple ? states[s] : STATES.has(s) && s) || "offline";
+  return state === "auto" ? DOES[action] ?? state : state;
+};
 const PREFIX = "sensor.appliances_";
 const MINUTE = 60000, DONE_MS = 120 * MINUTE;
 // The space of machines without an Area: an id no Area can have. A screen's appliance_areas calls it `unassigned`.
@@ -25,7 +28,7 @@ const name = (v) => (v == null || v === "" ? null : String(v));
 const known = new Map();
 function attributesOf(id, st) {
   const a = st?.attributes ?? {};
-  if (a.component === "appliances") { known.set(id, { component: a.component, id: a.id, kind: a.kind, label: a.label, order: a.order, player: a.player, area: a.area, area_name: a.area_name, since: a.since, finished: a.finished, controls: a.controls, readings: a.readings, last_run: a.last_run }); return a; }
+  if (a.component === "appliances") { known.set(id, { component: a.component, id: a.id, kind: a.kind, label: a.label, order: a.order, player: a.player, climate: a.climate, last_mode: a.last_mode, area: a.area, area_name: a.area_name, since: a.since, finished: a.finished, controls: a.controls, readings: a.readings, last_run: a.last_run }); return a; }
   return st?.state === "unavailable" ? known.get(id) : undefined;
 }
 
@@ -39,7 +42,7 @@ export function machines(ctx) {
     if (!a || !KINDS[a.kind]) continue;
     found.push([Number(a.order) || 0, {
       entity: id, id: name(a.id) ?? id.slice(PREFIX.length), kind: a.kind, name: name(a.label) ?? ctx.t(`ng.appliances.kind.${a.kind}`),
-      state: stateOf(a.kind, st.state), player: a.player ?? null, phase: a.phase ?? null,
+      state: stateOf(a.kind, st.state, ctx.hass.states[a.climate]?.attributes?.hvac_action), player: a.player ?? null, climate: a.climate ?? null, lastMode: a.last_mode ?? null, phase: a.phase ?? null,
       since: date(a.since), ends: date(a.ends), starts: date(a.starts), finished: date(a.finished), lastRun: lastOf(a.last_run),
       door: a.door ?? null, contact: a.contact ?? null, powered: a.powered ?? null, remote: a.remote ?? null, controls: a.controls ?? {},
       area: name(a.area), area_name: name(a.area_name), readings: a.readings ?? {},
@@ -99,6 +102,15 @@ export function playOf(ctx, m) {
   const title = on ? name(a.media_title) ?? name(a.media_channel) ?? "" : "", artist = on ? name(a.media_artist) ?? "" : "";
   return { title, artist, source: on ? name(a.source) ?? name(a.app_name) ?? "" : "", volume: typeof a.volume_level === "number" ? a.volume_level : null, muted: a.is_volume_muted === true };
 }
+// What an air conditioner's climate entity tells: {now, target, low, high, fan}, the temperatures as numbers, null where there is none.
+export function climateOf(ctx, m) {
+  const a = (m.climate && ctx.hass.states[m.climate]?.attributes) || {}, on = !["off", "offline"].includes(m.state), known = m.state !== "offline";
+  const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null), set = (v) => (on ? num(v) : null);
+  return { now: known ? num(a.current_temperature) : null, target: set(a.temperature), low: set(a.target_temp_low), high: set(a.target_temp_high), fan: on ? a.fan_mode ?? null : null };
+}
+export const degrees = (ctx, v) => `${v.toLocaleString(ctx.lang, { maximumFractionDigits: 1 })}°`;
+// The target in words: one temperature, or a range; "" without.
+export const targetOf = (ctx, { target, low, high }) => (target !== null ? degrees(ctx, target) : low !== null && high !== null ? `${low.toLocaleString(ctx.lang)}–${degrees(ctx, high)}` : "");
 // A title in a line that is not its own.
 const LINE = 30;
 export const short = (s, most = LINE) => (s.length > most ? `${s.slice(0, most - 1).trimEnd()}…` : s);
@@ -111,6 +123,11 @@ export function lines(ctx, m, now) {
   // Without contact the start gives way to that: a card has room for two.
   const lost = m.contact === false && m.state !== "offline", began = (key) => (lost ? [] : when(key, m.since));
   let phase = "", big = status, small = [];
+  if (m.climate) {
+    const c = climateOf(ctx, m), target = targetOf(ctx, c);
+    small = [...(c.now !== null ? [t("room_is", { value: degrees(ctx, c.now) })] : []), ...(target ? [t("target_is", { value: target })] : [])];
+    return { status, phase, big, small, meter: meter(ctx, m), settings: [] };
+  }
   if (!runs(m)) {
     const { title, artist } = playOf(ctx, m);
     return { status, phase, big, small: [title, artist].filter(Boolean).map((s) => short(s)), title, artist, meter: meter(ctx, m), settings: [] };
@@ -159,6 +176,12 @@ export function facts(ctx, m, used = null) {
   if (m.state === "offline") return [];
   const t = (key) => ctx.t(`ng.appliances.${key}`), there = (id) => id && ctx.state(id).available;
   const measured = METER.filter((role) => there(m.readings[role])).map((role) => ({ key: role, label: t(`room.fact.${role}`), ...parted(inWords(ctx, m.readings[role])) }));
+  if (m.climate) {
+    const c = climateOf(ctx, m), target = targetOf(ctx, c), said = [];
+    if (c.now !== null) said.push({ key: "inside", label: t("room.fact.inside"), value: degrees(ctx, c.now), unit: "" });
+    if (target) said.push({ key: "target", label: t("room.fact.target"), value: target, unit: "" });
+    return [...said, ...measured].slice(0, 3);
+  }
   if (!runs(m)) {
     const { source, volume, muted } = playOf(ctx, m), heard = [];
     if (source) heard.push({ key: "source", label: t("room.fact.source"), value: source, unit: "" });
@@ -177,11 +200,12 @@ export function facts(ctx, m, used = null) {
   return set.length > 3 ? [...set.slice(0, 2), set.at(-1)] : set;
 }
 // What the words above read beside the machine's own sensor.
-export const meterIds = (m) => [m.player, ...METER.map((role) => m.readings[role])].filter(Boolean);
+export const meterIds = (m) => [m.player, m.climate, ...METER.map((role) => m.readings[role])].filter(Boolean);
 export const settingIds = (m) => [...SETTINGS.map((role) => m.controls[role]).filter(Boolean), ...meterIds(m)];
 
 // The word on a machine's display while it counts no time there; "" where the picture says it.
 export function displayWord(ctx, m) {
+  if (m.climate) { const { target } = climateOf(ctx, m); return target === null ? "" : String(target); }
   const key = m.state === "running" ? (m.kind === "dishwasher" && m.phase !== "dry" ? "dishes" : m.phase === "dry" ? "dry" : "running") : ["paused", "done"].includes(m.state) ? m.state : null;
   return key ? ctx.t(`ng.appliances.display.${key}`) : "";
 }
@@ -221,7 +245,9 @@ export function sentence(ctx, space, now) {
   const all = on.map((m, i) => {
     const kind = ctx.t(`ng.appliances.kind.${m.kind}`), name = i && m.name === kind ? ctx.t(`ng.appliances.mid.${m.kind}`) : m.name;
     const doing = m.state === "running" && m.phase ? said(ctx, `ng.appliances.says.${word(m)}`) : "";
-    return { name, key: doing ? word(m) : m.state, does: doing || ctx.t(`ng.appliances.says.${m.state}`) };
+    // A machine that is off stands still; a unit on the wall is only switched off.
+    const state = m.climate && m.state === "off" ? "not_on" : m.state;
+    return { name, key: doing ? word(m) : state, does: doing || ctx.t(`ng.appliances.says.${state}`) };
   });
   if (all.length > 1 && all.every((m) => m.does === all[0].does)) {
     const names = all.map((m) => m.name), last = names.pop();

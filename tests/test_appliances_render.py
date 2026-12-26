@@ -1253,3 +1253,60 @@ def test_a_speaker_says_what_its_player_does(tmp_path, word, state, powered, con
                     "controls": {}, "readings": {"power": "sensor.p"}, "area": "living", "area_name": "Living room", "contact": contact, "powered": powered}
     # A song that changes is no news here.
     assert block["triggers"][2] == {"trigger": "state", "entity_id": "media_player.sofa", "to": None}
+
+
+# ---- An air conditioner (SPEC-106): on or off too, its state the mode of its climate entity
+
+AIR = {"id": "ac", "kind": "air_conditioner", "climate": "climate.living"}
+
+
+@pytest.mark.parametrize("change, text", [
+    ({"climate": None}, "ac needs climate, its climate entity"),
+    ({"climate": "sensor.x"}, "climate must be a climate entity"),
+    ({"player": "media_player.x"}, "a air_conditioner has no player"),
+    ({"state": "sensor.x"}, "a air_conditioner has no state"),
+    ({"power": {"entity": "sensor.p", "above": 3}}, "a air_conditioner has no power"),
+    ({"bass": "number.x"}, "a air_conditioner has no bass"),
+    ({"kind": "speaker", "player": "media_player.x"}, "a speaker has no climate"),
+    ({"kind": "washer", "state": "sensor.x"}, "a washer has no climate"),
+    ({"readings": {"compressor": "number.x"}}, "readings.compressor must be a sensor entity"),
+    ({"readings": {"pressure": "sensor.x"}}, "readings has no 'pressure'"),
+])
+def test_an_air_conditioner_is_checked(tmp_path, change, text):
+    with pytest.raises(RenderError, match=re.escape(text)):
+        render(tmp_path, [{**AIR, **change}])
+
+
+def test_only_an_air_conditioner_has_a_compressor(tmp_path):
+    with pytest.raises(RenderError, match="readings has no 'compressor'"):
+        render(tmp_path, [{**WASHER, "readings": {"compressor": "sensor.x"}}])
+
+
+def air(tmp_path, word, before=None):
+    """(state, attributes) of its sensor, whose own last attributes were `before`."""
+    block = render(tmp_path, [{**AIR, "readings": {"energy": "sensor.e", "compressor": "sensor.c"}}])["template"][0]
+    world = {"climate.living": (word, {"temperature": 22}), "sensor.appliances_ac": ("offline", before or {})}
+    place = {"areas": {"living": "Living room"}, "stands": {"climate.living": "living"}}
+    device = native(evaluate(block["variables"]["device"], world, **place))
+    sensor = block["sensor"][0]
+    # A temperature that changes is no news here.
+    assert block["triggers"][2] == {"trigger": "state", "entity_id": "climate.living", "to": None}
+    return native(evaluate(sensor["state"], world, device=device)), {
+        k: native(evaluate(v, world, device=device, **place)) if isinstance(v, str) else v for k, v in sensor["attributes"].items()}
+
+
+@pytest.mark.parametrize("word", ["cool", "heat", "heat_cool", "auto", "dry", "fan_only"])
+def test_an_air_conditioner_that_is_on_says_its_mode(tmp_path, word):
+    state, said = air(tmp_path, word, {"last_mode": "heat"})
+    assert state == word
+    assert said == {"component": "appliances", "id": "ac", "kind": "air_conditioner", "label": None, "order": 0, "climate": "climate.living",
+                    "last_mode": word, "readings": {"energy": "sensor.e", "compressor": "sensor.c"}, "area": "living", "area_name": "Living room",
+                    "contact": True, "powered": True}
+
+
+@pytest.mark.parametrize("word, state, powered, contact", [
+    ("off", "off", False, True), ("unavailable", "offline", None, False), ("unknown", "offline", None, False), ("boost", "offline", None, False)])
+def test_an_air_conditioner_that_is_off_or_away_keeps_its_last_mode(tmp_path, word, state, powered, contact):
+    for before, last in (({"last_mode": "cool"}, "cool"), ({}, None)):
+        said = air(tmp_path, word, before)
+        assert (said[0], said[1]["powered"], said[1]["contact"], said[1]["last_mode"]) == (state, powered, contact, last)

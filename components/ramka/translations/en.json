@@ -1555,14 +1555,16 @@
         "dryer": "Dryer",
         "washer_dryer": "Washer-dryer",
         "dishwasher": "Dishwasher",
-        "speaker": "Speaker"
+        "speaker": "Speaker",
+        "air_conditioner": "Air conditioner"
       },
       "mid": {
         "washer": "washing machine",
         "dryer": "dryer",
         "washer_dryer": "washer-dryer",
         "dishwasher": "dishwasher",
-        "speaker": "speaker"
+        "speaker": "speaker",
+        "air_conditioner": "air conditioner"
       },
       "state": {
         "off": "Off",
@@ -1576,7 +1578,12 @@
         "offline": "No connection",
         "playing": "Playing",
         "stopped": "Paused",
-        "quiet": "Not playing"
+        "quiet": "Not playing",
+        "cooling": "Cooling",
+        "heating": "Heating",
+        "drying": "Drying",
+        "fan": "Fan only",
+        "auto": "Auto"
       },
       "display": {
         "running": "ON",
@@ -1618,7 +1625,13 @@
         "anticrease": "{name} can be emptied",
         "playing": "{name} is playing",
         "stopped": "{name} is paused",
-        "quiet": "{name} is silent"
+        "quiet": "{name} is silent",
+        "cooling": "{name} is cooling",
+        "heating": "{name} is heating",
+        "drying": "{name} is drying the air",
+        "fan": "{name} moves the air",
+        "auto": "{name} is on automatic",
+        "not_on": "{name} is off"
       },
       "all": {
         "off": "{names} are off",
@@ -1641,7 +1654,13 @@
         "anticrease": "{names} can be emptied",
         "playing": "{names} are playing",
         "stopped": "{names} are paused",
-        "quiet": "{names} are silent"
+        "quiet": "{names} are silent",
+        "cooling": "{names} are cooling",
+        "heating": "{names} are heating",
+        "drying": "{names} are drying the air",
+        "fan": "{names} move the air",
+        "auto": "{names} are on automatic",
+        "not_on": "{names} are off"
       },
       "and": "{names} and {last}",
       "sheet": {
@@ -1694,7 +1713,8 @@
           "energy": "Energy used",
           "temperature": "Temperature sensor",
           "humidity": "Humidity",
-          "water": "Water used"
+          "water": "Water used",
+          "compressor": "Compressor"
         }
       },
       "room": {
@@ -1706,7 +1726,9 @@
           "used": "Used since the start",
           "door": "Door",
           "source": "Source",
-          "volume": "Volume"
+          "volume": "Volume",
+          "inside": "In the room",
+          "target": "Set to"
         },
         "door_is": {
           "open": "Open",
@@ -1724,7 +1746,9 @@
         "few": "{count} devices",
         "many": "{count} devices",
         "other": "{count} devices"
-      }
+      },
+      "room_is": "{value} in the room",
+      "target_is": "set to {value}"
     },
     "device": {
       "tab": {
@@ -1760,6 +1784,24 @@
           "dryer": "Last drying",
           "washer_dryer": "Last programme",
           "dishwasher": "Last wash"
+        }
+      },
+      "climate": {
+        "turn_on": "Turn on: {mode}",
+        "turn_off": "Turn off",
+        "choose": "Choose a mode first, then turn it on.",
+        "mode_row": "Mode",
+        "start_mode": "Mode when turned on",
+        "fan": "Fan speed",
+        "cooler": "lower temperature",
+        "warmer": "higher temperature",
+        "mode": {
+          "cool": "cooling",
+          "heat": "heating",
+          "heat_cool": "heating or cooling",
+          "auto": "automatic",
+          "dry": "drying",
+          "fan_only": "fan only"
         }
       }
     }

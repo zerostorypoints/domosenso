@@ -1555,14 +1555,16 @@
         "dryer": "Suszarka",
         "washer_dryer": "Pralko-suszarka",
         "dishwasher": "Zmywarka",
-        "speaker": "Głośnik"
+        "speaker": "Głośnik",
+        "air_conditioner": "Klimatyzator"
       },
       "mid": {
         "washer": "pralka",
         "dryer": "suszarka",
         "washer_dryer": "pralko-suszarka",
         "dishwasher": "zmywarka",
-        "speaker": "głośnik"
+        "speaker": "głośnik",
+        "air_conditioner": "klimatyzator"
       },
       "state": {
         "off": "Wyłączone",
@@ -1576,7 +1578,12 @@
         "offline": "Brak połączenia",
         "playing": "Gra",
         "stopped": "Pauza",
-        "quiet": "Nie gra"
+        "quiet": "Nie gra",
+        "cooling": "Chłodzi",
+        "heating": "Grzeje",
+        "drying": "Osusza",
+        "fan": "Wentyluje",
+        "auto": "Auto"
       },
       "display": {
         "running": "PRACUJE",
@@ -1618,7 +1625,13 @@
         "anticrease": "{name} czeka na opróżnienie",
         "playing": "{name} gra",
         "stopped": "{name} ma pauzę",
-        "quiet": "{name} milczy"
+        "quiet": "{name} milczy",
+        "cooling": "{name} chłodzi",
+        "heating": "{name} grzeje",
+        "drying": "{name} osusza powietrze",
+        "fan": "{name} wentyluje",
+        "auto": "{name} pracuje w trybie auto",
+        "not_on": "{name} nie pracuje"
       },
       "all": {
         "off": "{names} stoją",
@@ -1641,7 +1654,13 @@
         "anticrease": "{names} czekają na opróżnienie",
         "playing": "{names} grają",
         "stopped": "{names} mają pauzę",
-        "quiet": "{names} milczą"
+        "quiet": "{names} milczą",
+        "cooling": "{names} chłodzą",
+        "heating": "{names} grzeją",
+        "drying": "{names} osuszają powietrze",
+        "fan": "{names} wentylują",
+        "auto": "{names} pracują w trybie auto",
+        "not_on": "{names} nie pracują"
       },
       "and": "{names} i {last}",
       "sheet": {
@@ -1694,7 +1713,8 @@
           "energy": "Zużycie energii",
           "temperature": "Czujnik temperatury",
           "humidity": "Wilgotność",
-          "water": "Zużycie wody"
+          "water": "Zużycie wody",
+          "compressor": "Sprężarka"
         }
       },
       "room": {
@@ -1706,7 +1726,9 @@
           "used": "Zużycie od startu",
           "door": "Drzwi",
           "source": "Źródło",
-          "volume": "Głośność"
+          "volume": "Głośność",
+          "inside": "W pokoju",
+          "target": "Ustawione"
         },
         "door_is": {
           "open": "Otwarte",
@@ -1724,7 +1746,9 @@
         "few": "{count} urządzenia",
         "many": "{count} urządzeń",
         "other": "{count} urządzenia"
-      }
+      },
+      "room_is": "w pokoju {value}",
+      "target_is": "ustawione {value}"
     },
     "device": {
       "tab": {
@@ -1760,6 +1784,24 @@
           "dryer": "Ostatnie suszenie",
           "washer_dryer": "Ostatni program",
           "dishwasher": "Ostatnie mycie"
+        }
+      },
+      "climate": {
+        "turn_on": "Włącz: {mode}",
+        "turn_off": "Wyłącz",
+        "choose": "Najpierw wybierz tryb, potem włącz.",
+        "mode_row": "Tryb",
+        "start_mode": "Tryb po włączeniu",
+        "fan": "Siła nawiewu",
+        "cooler": "obniż temperaturę",
+        "warmer": "podnieś temperaturę",
+        "mode": {
+          "cool": "chłodzenie",
+          "heat": "ogrzewanie",
+          "heat_cool": "ogrzewanie lub chłodzenie",
+          "auto": "automatyczny",
+          "dry": "osuszanie",
+          "fan_only": "sam nawiew"
         }
       }
     }
