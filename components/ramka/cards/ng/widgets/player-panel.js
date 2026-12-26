@@ -5,7 +5,8 @@
 // left out while the service sensor reads the no-skip service (Spotify by default), as the classic
 // now-playing card does. Off or not reachable, the transport and the volume are disabled.
 //
-//   opts: { player, label?, service_sensor?, no_skip?: text | [text], calendar?: bool, now?: () => Date }
+//   opts: { player, label?, service_sensor?, no_skip?: text | [text], calendar?: bool, now?: () => Date,
+//           plain?: bool (a part of a window: no title, no frame, no Standby), locked?: bool (nothing to press) }
 import { attach, esc, header, coverOf, callService, CONTROL_CSS, noCover } from "./base.js";
 import { morph } from "./morph.js";
 import { icon } from "../shell/icons.js";
@@ -25,6 +26,10 @@ const CSS = `${CONTROL_CSS}
 :host([compact]) .lv { font-size:var(--t-amb-now); }
 :host([compact]) .two .btn { padding:8px; }
 :host([compact]) .vslider { margin-top:11px; height:7px; }
+:host([plain]) { padding: 0; background: none; box-shadow: none; border-radius: 0; overflow: visible; }
+:host([plain]) :is(.bgart, .veil) { display: none; }
+:host([plain]) .np { margin-top: 0; }
+@media (max-height: 660px) { :host([plain]) :is(.np img, .np .nocover) { width: 64px; height: 64px; } :host([plain]) .nocover span { display: none; } }
 .bgart { position: absolute; inset: -60px; background: center / cover no-repeat; filter: blur(50px) saturate(1.3); opacity: .4; pointer-events: none; }
 .veil { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, color-mix(in srgb, var(--card-tone) 10%, transparent), color-mix(in srgb, var(--card-tone) 65%, transparent)); }
 .fg { position: relative; z-index: 1; display: flex; flex-direction: column; flex: 1; min-height: 0; }
@@ -74,8 +79,9 @@ export function mount(host, ctx, opts = {}) {
   const body = attach(host, CSS);
   const now = () => opts.now?.() ?? new Date();
   host.toggleAttribute("compact", !!opts.compact);
-  // MediaPlayerEntityFeature. Older integrations may omit the mask.
-  const features = { pause:1, volume:4, prev:16, next:32, turn_on:128, standby:256, quieter:1024, louder:1024, play:16384 };
+  host.toggleAttribute("plain", !!opts.plain);
+  // MediaPlayerEntityFeature. Older integrations may omit the mask. A step needs VOLUME_SET or VOLUME_STEP, either is enough.
+  const features = { pause:1, volume:4, prev:16, next:32, turn_on:128, standby:256, quieter:4 | 1024, louder:4 | 1024, play:16384 };
   const supports = (what) => {
     const mask = ctx.state(opts.player).attrs.supported_features;
     return mask == null || Boolean(mask & features[what]);
@@ -111,13 +117,13 @@ export function mount(host, ctx, opts = {}) {
       : `<button class="btn" data-do="turn_on"${s.available && supports("turn_on") ? "" : " disabled"}>${icon("power")}${esc(ctx.t("ng.controls.turn_on"))}</button>`;
     const cal = opts.calendar ? `<button class="btn" data-go="calendar">${icon("calendar")}${esc(ctx.t("ng.rail.calendar"))}</button>` : "";
     morph(body, `<div class="bgart" aria-hidden="true"${cover ? ` style="background-image:url(&quot;${esc(cover.replace(/["\\]/g, "\\$&"))}&quot;)"` : ""}></div><div class="veil"></div><div class="fg">`
-      + `<button class="music-link" data-go="music">${header(ctx.t("ng.rail.music"), [opts.label, live && source].filter(Boolean).join(" · "), true)}</button>`
+      + (opts.plain ? "" : `<button class="music-link" data-go="music">${header(ctx.t("ng.rail.music"), [opts.label, live && source].filter(Boolean).join(" · "), true)}</button>`)
       + `<div class="np">${cover ? `<img alt=""${art.logo ? ' class="logo"' : ""} src="${esc(cover)}">` : noCover(has ? s : null)}`
       + `<div><b>${esc(title)}</b><span>${esc(has ? a.media_artist ?? "" : "")}</span>${where ? `<em>${esc(where)}</em>` : ""}</div></div>`
-      + `<div class="tport${skip ? "" : " one"}">${skip ? b("prev", "prev") : ""}${pp}${skip ? b("next", "next") : ""}</div>`
-      + `<div class="volrow">${b("quieter", "minus")}<div class="lv tab">${vol ?? "—"}<small>${esc(ctx.t("ng.controls.volume"))}</small></div>${b("louder", "plus")}</div>`
-      + `<div class="vslider" role="slider" aria-label="${esc(ctx.t("ng.controls.volume_label"))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${vol ?? 0}"${live && supports("volume") ? "" : ' aria-disabled="true"'}><i style="width:${vol ?? 0}%"></i></div>`
-      + `<div class="two${cal ? "" : " one"}">${standby}${cal}</div></div>`);
+      + (opts.locked ? "" : `<div class="tport${skip ? "" : " one"}">${skip ? b("prev", "prev") : ""}${pp}${skip ? b("next", "next") : ""}</div>`)
+      + `<div class="volrow">${opts.locked ? "<span></span>" : b("quieter", "minus")}<div class="lv tab">${vol ?? "—"}<small>${esc(ctx.t("ng.controls.volume"))}</small></div>${opts.locked ? "" : b("louder", "plus")}</div>`
+      + (opts.locked ? "" : `<div class="vslider" role="slider" aria-label="${esc(ctx.t("ng.controls.volume_label"))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${vol ?? 0}"${live && supports("volume") ? "" : ' aria-disabled="true"'}><i style="width:${vol ?? 0}%"></i></div>`)
+      + `${opts.plain ? "" : `<div class="two${cal ? "" : " one"}">${standby}${cal}</div>`}</div>`);
   }
 
   const SERVICES = {

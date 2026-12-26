@@ -28,6 +28,7 @@
       &sheet=<id> (that sheet open, e.g. attn: the notice centre) &tap=<selector> (then a tap on the
       first element of the card matching it, e.g. a line's Later)
       &appliances=<scene>[:<kind>][,...]&motion=full|calm|still&height=<px>&fps (machines alone: appliances.mjs)
+      &row=<n>&tabs=<tab> (a device tapped in the list of the devices; every tab of its window checked)
       &then=<scene>[,<scene>...] (the machines change to it once the page has loaded)
       &machines=<scene>, room-<n>-<on> (the Appliances page's sensors, fixture-hass.mjs sceneMachines)
       &aplmode=active|takeover (how they come into Ambient; screen=appliances is their first space, &up=<n> the next)
@@ -164,7 +165,8 @@
       const h = g ? Math.max(r.height, g.height) : r.height;
       if (r.width < touch - 0.5 || h < touch - 0.5) out.push(`${where}: ${name(b)} ${Math.round(r.width)}x${Math.round(r.height)} under the touch size ${touch} px`);
       const x = r.left + r.width / 2, y = r.top + r.height / 2;
-      if (sheet && (y < view.top || y > view.bottom)) continue;
+      const part = b.closest(".dv-panels")?.getBoundingClientRect() ?? view;
+      if (sheet && (y < part.top || y > part.bottom)) continue;
       const hit = root.elementFromPoint(x, y);
       if (hit && !b.contains(hit)) out.push(`${where}: ${name(b)} covered by ${name(hit)}`);
     }
@@ -225,7 +227,7 @@
     // The dashboard's language is the card's (it wins over Home Assistant's).
     config.lang = opts.lang;
     if (opts.installation) await import("../../../../installation-diagram/cards/installation-diagram-card.js");
-    if (opts.energy) await Promise.all(["now", "advice", "cost", "flow", "meters", "devices"].map((n) => import(`../../../../energy/cards/energy-${n}-card.js`)));
+    if (opts.energy) await Promise.all(["now", "advice", "cost", "flow", "meters", "devices", "device"].map((n) => import(`../../../../energy/cards/energy-${n}-card.js`)));
     config.screen = { ...config.screen, placement: opts.placement };
     // ?screen=plan: the home has the floorplan component: its own card, with the demo home's plan.
     if ((q.get("screen") === "plan" || q.has("ambientC")) && !config.floorplan) {
@@ -350,6 +352,34 @@
       const find = (root) => root.querySelector("energy-devices-card") ?? [...root.querySelectorAll("*")].map((e) => e.shadowRoot && find(e.shadowRoot)).find(Boolean);
       find(document).shadowRoot.querySelector(`[data-period="${q.get("devices")}"]`).click();
     }
+    // ?row=<n>: a tap on the n-th device of that card.
+    if (q.has("row")) {
+      await new Promise((r) => setTimeout(r, 600));
+      const find = (root) => root.querySelector("energy-devices-card") ?? [...root.querySelectorAll("*")].map((e) => e.shadowRoot && find(e.shadowRoot)).find(Boolean);
+      find(document).shadowRoot.querySelectorAll("[data-stat]")[Number(q.get("row"))].click();
+    }
+    // ?tabs=<tab>: every tab of a device's window has one height, fits the screen and can be touched; then that tab stays open.
+    const windowErrors = [];
+    if (q.has("tabs")) {
+      await new Promise((r) => setTimeout(r, 1500));
+      const card = app.shadowRoot.querySelector(".sheet.on .card"), all = [...app.shadowRoot.querySelectorAll('.dv [role="tab"]')].map((b) => b.dataset.tab), heights = {};
+      const small = (root, tab) => { for (const el of root.querySelectorAll("*")) {
+        const r = el.getBoundingClientRect(), shown = r.width > 0 && getComputedStyle(el).visibility !== "hidden";
+        if (el.localName === "button" && shown && (r.height < 43.5 || r.width < 43.5)) windowErrors.push(`${tab}: ${el.textContent.trim().slice(0, 20) || el.getAttribute("aria-label")} ${Math.round(r.width)}x${Math.round(r.height)}`);
+        if (el.shadowRoot && shown) small(el.shadowRoot, tab);
+      } };
+      for (const tab of all.length ? all : [""]) {
+        if (tab) app.shadowRoot.querySelector(`.dv [data-tab="${tab}"]`).click();
+        await new Promise((r) => setTimeout(r, 200));
+        const r = card.getBoundingClientRect();
+        heights[tab] = r.height;
+        if (r.top < 0 || r.bottom > innerHeight + 1) windowErrors.push(`${tab}: the window passes the screen (${Math.round(r.top)}..${Math.round(r.bottom)})`);
+        small(card, tab);
+        windowErrors.push(...layers(app.shadowRoot).map((m) => `${tab}: ${m}`));
+      }
+      if (Math.max(...Object.values(heights)) - Math.min(...Object.values(heights)) > 1) windowErrors.push(`the tabs differ in height: ${JSON.stringify(heights)}`);
+      if (q.get("tabs")) { const b = app.shadowRoot.querySelector(`.dv [data-tab="${q.get("tabs")}"]`); if (b) b.click(); else windowErrors.push(`no tab ${q.get("tabs")} among ${all}`); }
+    }
     // ?then=<scene>[,<scene>...]: the machines change after the page has loaded, one scene after the other.
     window.__then = async (scene) => {
       const { sceneMachines } = await import("./fixture-hass.mjs"), kept = Object.entries(app._hass.states).filter(([id]) => !id.startsWith("sensor.appliances_"));
@@ -361,7 +391,7 @@
     // measured the fallback font's wider labels, and passed or failed by timing.
     await new Promise((r) => setTimeout(r, 2500));
     await document.fonts.ready;
-    const extra = [];
+    const extra = [...windowErrors];
     const width = document.documentElement.clientWidth;
     if (document.documentElement.scrollWidth > width) extra.push(`document scrolls horizontally (${document.documentElement.scrollWidth} > ${width})`);
     const walk = (root, out) => {

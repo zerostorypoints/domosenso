@@ -150,7 +150,11 @@
         "runs": "działa",
         "done": "gotowe",
         "wait": "poczekaj",
-        "until": "poczekaj do {time}"
+        "until": "poczekaj do {time}",
+        "paused": "pauza",
+        "fault": "usterka",
+        "planned": "start zaplanowany",
+        "starts": "start o {time}"
       },
       "title": "Skąd jest prąd",
       "appliances": "Urządzenia",
@@ -251,7 +255,26 @@
       "includes": "razem z: {names}",
       "incomplete": "zużycie domu niepełne",
       "none": "Nie ma jeszcze urządzeń. Otwórz Energię w menu bocznym Home Assistanta, w menu ⋮ u góry wybierz edycję i dodaj urządzenie na dole strony.",
-      "unreadable": "Nie udało się odczytać danych z Home Assistant"
+      "unreadable": "Nie udało się odczytać danych z Home Assistant",
+      "machine": {
+        "washer": "Pralka",
+        "dryer": "Suszarka",
+        "washer_dryer": "Pralko-suszarka",
+        "dishwasher": "Zmywarka",
+        "speaker": "Głośnik"
+      }
+    },
+    "device": {
+      "now": "teraz",
+      "now_most": "teraz, najwięcej dziś {value}",
+      "axis_now": "teraz",
+      "today": "Dziś",
+      "week": "Ten tydzień",
+      "month": "Ten miesiąc",
+      "voltage": "Napięcie",
+      "current": "Natężenie",
+      "meter": "Licznik",
+      "old": "stan z {time}, brak nowszych danych"
     }
   }
 }

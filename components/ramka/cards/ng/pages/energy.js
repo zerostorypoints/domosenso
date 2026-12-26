@@ -12,12 +12,15 @@
 // `energy_details` is the same details as a page of their own in the rail, for a home whose screen asks for
 // it (Settings, helper energy_details; off at first). Ambient shows the page's first screen as it is.
 //
+// A device tapped in a card (its event domosenso-device) opens its window on the tab Energy (widgets/device-sheet.js).
+//
 // The page hosts the cards as it hosts the floor plan (shell/hosted.js) and works nothing out: the
 // readings are the component's entities. Without the component it shows one empty line. The advice and
 // the cost are there where the home has a price, the battery where it has one.
 import { registerPage } from "../shell/pages.js";
 import { mountHosted } from "../shell/hosted.js";
 import { formatDate } from "../../lib/i18n.js";
+import { openDevice } from "../widgets/device-sheet.js";
 import { MAIN, mainNow } from "../widgets/energy-tile.js";
 
 const CSS = `
@@ -70,6 +73,8 @@ export const ENERGY = {
 
   mount(host, ctx) {
     let shown = null, view = null;
+    const onDevice = (e) => { if (openDevice(ctx, e.detail, "energy")) e.preventDefault(); };
+    host.addEventListener("domosenso-device", onDevice);
     function update(c) {
       ctx = c;
       const sub = ctx.route?.sub;
@@ -81,7 +86,7 @@ export const ENERGY = {
       view = next(host, ctx);
     }
     update(ctx);
-    return { update, onHass(h) { view.update({ ...ctx, hass: h }); }, destroy() { view.destroy(); }, entities: [MAIN] };
+    return { update, onHass(h) { view.update({ ...ctx, hass: h }); }, destroy() { host.removeEventListener("domosenso-device", onDevice); view.destroy(); }, entities: [MAIN] };
   },
 };
 

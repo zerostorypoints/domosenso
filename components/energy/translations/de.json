@@ -150,7 +150,11 @@
         "runs": "läuft",
         "done": "fertig",
         "wait": "warten",
-        "until": "warten bis {time}"
+        "until": "warten bis {time}",
+        "paused": "pausiert",
+        "fault": "Störung",
+        "planned": "Start ist geplant",
+        "starts": "startet um {time}"
       },
       "title": "Woher der Strom kommt",
       "appliances": "Geräte",
@@ -251,7 +255,26 @@
       "includes": "zusammen mit: {names}",
       "incomplete": "Verbrauch des Hauses unvollständig",
       "none": "Noch keine Geräte. Öffne Energie in der Seitenleiste von Home Assistant, wähle oben im Menü ⋮ das Bearbeiten und füge unten auf der Seite ein Gerät hinzu.",
-      "unreadable": "Die Daten von Home Assistant konnten nicht gelesen werden"
+      "unreadable": "Die Daten von Home Assistant konnten nicht gelesen werden",
+      "machine": {
+        "washer": "Waschmaschine",
+        "dryer": "Trockner",
+        "washer_dryer": "Waschtrockner",
+        "dishwasher": "Geschirrspüler",
+        "speaker": "Lautsprecher"
+      }
+    },
+    "device": {
+      "now": "jetzt",
+      "now_most": "jetzt, heute höchstens {value}",
+      "axis_now": "jetzt",
+      "today": "Heute",
+      "week": "Diese Woche",
+      "month": "Dieser Monat",
+      "voltage": "Spannung",
+      "current": "Strom",
+      "meter": "Zähler",
+      "old": "Stand {time}, keine neueren Daten"
     }
   }
 }

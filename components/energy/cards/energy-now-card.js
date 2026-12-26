@@ -16,9 +16,12 @@ import { daysOf, today } from "./lib/days.js";
 import { shares } from "./lib/shares.js";
 import { dearHours, pastPrices } from "./lib/past.js";
 import { flowsOf, IDLE } from "./lib/flows.js";
+import { machinesOf } from "./lib/device-list.js";
+import { doingWords, doneSince, runningIds, runningOf } from "./lib/running.js";
 import { AHEAD, amount, LEVEL_TONE, levelNow, moneyUnit, PRICE, TONE, when } from "./lib/level.js";
 
 const ADVICE = "sensor.energy_advice", APPLIANCES = "sensor.energy_appliances";
+const BUSY = ["paused", "delayed", "error"];
 const PARTS = ["flow", "today", "loads"];
 const NAMED = ["dishwasher", "washer", "dryer", "oven", "coffee", "climate"];
 // The phases an appliance may name, with a word of their own; any other just runs.
@@ -29,8 +32,6 @@ const WHY = ["sun", "dear_zone"];
 const NAMES = 3;
 const COST = "sensor.energy_cost_today", USED = "sensor.energy_used_today", RATE = "sensor.energy_cost_rate";
 const HOUR = 3600e3, QUARTER = HOUR / 4;
-// "Done" is news for this long.
-const NEWS = HOUR;
 
 const PATHS = {
   solar_home: "M200 88V126", grid_home: "M98 165H157", battery_home: "M200 238V204",
@@ -327,17 +328,14 @@ function dayChart(ctx, flow, rows, prices) {
 
 // The advice's loads and the appliances that run, or were done within the hour, without being one of them.
 function rowsOf(ctx) {
-  const raw = ctx.state(APPLIANCES).attrs.appliances, now = Date.now();
-  const all = (Array.isArray(raw) ? raw : []).filter(Boolean).map((a) => {
-    const ago = now - Date.parse(a.finished ?? "");
-    return { ...a, running: a.running === true, done: a.running !== true && ago >= 0 && ago <= NEWS ? Math.floor(ago / 60e3) : null };
-  });
-  const loads = loadsOf(ctx).map((l) => { const a = all.find((x) => x.id === l.id); return { ...l, phase: a?.phase ?? null, ends: a?.ends ?? null, running: !!a?.running, done: a?.done ?? null, since: a?.since ?? null }; });
-  return [...loads, ...all.filter((a) => (a.running || a.done != null) && !loads.some((l) => l.id === a.id))];
+  const all = runningOf(ctx).map((a) => ({ ...a, done: doneSince(a) }));
+  const loads = loadsOf(ctx).map((l) => { const a = all.find((x) => x.id === l.id); return { ...l, kind: a?.kind ?? null, state: a?.state ?? null, starts: a?.starts ?? null, label: l.label ?? a?.label ?? null, phase: a?.phase ?? null, ends: a?.ends ?? null, running: !!a?.running, done: a?.done ?? null, since: a?.since ?? null }; });
+  return [...loads, ...all.filter((a) => (a.running || a.done != null || a.state === "delayed") && !loads.some((l) => l.id === a.id))];
 }
 const loadsOf = (ctx) => (Array.isArray(ctx.state(ADVICE).attrs.loads) ? ctx.state(ADVICE).attrs.loads.filter((l) => l?.verdict) : []);
-const nameOf = (ctx, a) => a.label ?? (NAMED.includes(a.id) ? ctx.t(`card.advice.load.${a.id}`) : a.id);
-const doing = (ctx, a) => ctx.t(PHASES.includes(a.phase) ? `card.now.phase.${a.phase}` : "card.now.load.runs");
+const nameOf = (ctx, a) => a.label ?? (NAMED.includes(a.id) ? ctx.t(`card.advice.load.${a.id}`) : a.kind ? ctx.t(`card.devices.machine.${a.kind}`) : a.id);
+const doing = (ctx, a) => (BUSY.includes(a.state) ? doingWords(ctx, a) : ctx.t(PHASES.includes(a.phase) ? `card.now.phase.${a.phase}` : "card.now.load.runs"));
+const turns = (a) => a.running && a.state !== "paused";
 const marks = (a, tone) => `data-load="${esc(a.id)}"${a.running ? " data-running" : ""}${a.done != null ? " data-done" : ""} data-tone="${tone}" style="--tone: ${tone === "none" ? "var(--text)" : TONE[tone]}"`;
 const sentence = (kind, tone, mark, title, note, more = "") => `<div class="lead" data-lead="${kind}" ${more || `style="--tone: ${tone === "none" ? "var(--text)" : TONE[tone]}"`}>${mark}<div><b>${esc(title)}</b>${note && `<small>${esc(note)}</small>`}</div></div>`;
 
@@ -346,31 +344,33 @@ const sentence = (kind, tone, mark, title, note, more = "") => `<div class="lead
 // at rest without a word; from four on only names, and pictures alone for those at rest, so that many fit.
 function appliancesPart(ctx, list, words) {
   const start = (a) => Date.parse(a.start ?? ""), on = words?.tone === "stop" ? "stop" : "none";
-  const running = list.filter((a) => a.running).sort((a, b) => Date.parse(b.since ?? "") - Date.parse(a.since ?? "") || 0);
+  const running = list.filter((a) => a.running).sort((a, b) => turns(b) - turns(a) || Date.parse(b.since ?? "") - Date.parse(a.since ?? "") || 0), work = running.filter(turns);
   const done = list.filter((a) => !a.running && a.done != null).sort((a, b) => a.done - b.done);
-  const waits = list.filter((a) => !a.running && a.done == null && a.verdict === "wait").sort((a, b) => (start(a) || Infinity) - (start(b) || Infinity) || 0);
-  const first = waits.filter((a) => a.start === waits[0].start), rest = list.filter((a) => ![...running, ...done, ...waits].includes(a));
+  const held = list.filter((a) => !a.running && BUSY.includes(a.state));
+  const waits = list.filter((a) => !a.running && a.done == null && !held.includes(a) && a.verdict === "wait").sort((a, b) => (start(a) || Infinity) - (start(b) || Infinity) || 0);
+  const first = waits.filter((a) => a.start === waits[0].start), rest = list.filter((a) => ![...running, ...done, ...held, ...waits].includes(a));
   const own = words?.on === "own", cheap = own || words?.now.level === "cheap";
   const ago = (a) => (a.done < 1 ? ctx.t("card.now.just") : ctx.t("card.now.ago", { minutes: a.done }));
   let lead = "", told = [];
   if (first.length) {
     lead = sentence("wait", "dear", CLOCK, Number.isNaN(start(first[0])) ? ctx.t("card.now.load.wait") : ctx.t("card.now.load.until", { time: when(ctx, start(first[0])) }), WHY.includes(first[0].reason) ? ctx.t(`card.now.why.${first[0].reason}`) : "");
-  } else if (running.length > 1) {
-    lead = sentence("several", on, `<svg class="app" viewBox="0 0 48 48" aria-hidden="true">${OTHER}</svg>`, plural(ctx.hass, running.length, { few: ctx.t("card.now.several.few", { count: running.length }), other: ctx.t("card.now.several.many", { count: running.length }) }), "");
+  } else if (work.length > 1) {
+    lead = sentence("several", on, `<svg class="app" viewBox="0 0 48 48" aria-hidden="true">${OTHER}</svg>`, plural(ctx.hass, work.length, { few: ctx.t("card.now.several.few", { count: work.length }), other: ctx.t("card.now.several.many", { count: work.length }) }), "");
   } else if (running.length) {
     const a = running[0], since = Date.parse(a.since ?? ""), ends = Date.parse(a.ends ?? "");
     const span = ends > Date.now() ? ctx.t("card.now.until.dear", { time: when(ctx, ends) }) : Number.isNaN(since) ? "" : ctx.t("card.now.load.from", { time: when(ctx, since) });
-    lead = sentence("runs", on, pictureOf(a.id, true, false, "runs"), doing(ctx, a), [nameOf(ctx, a), span].filter(Boolean).join(" · "), marks(a, on));
+    lead = sentence("runs", on, pictureOf(a.id, turns(a), false, "runs"), doing(ctx, a), [nameOf(ctx, a), span].filter(Boolean).join(" · "), marks(a, on));
     told = [a];
   } else if (done.length) {
     lead = sentence("done", "none", pictureOf(done[0].id, false, true, "done"), ctx.t("card.now.load.done"), `${nameOf(ctx, done[0])} · ${ago(done[0])}`, marks(done[0], "none"));
     told = [done[0]];
-  } else if (cheap) lead = sentence("cheap", "none", SMILE, ctx.t(`card.now.go.${own ? "own" : "cheap"}`), "");
+  } else if (cheap && (rest.length || !held.length)) lead = sentence("cheap", "none", SMILE, ctx.t(`card.now.go.${own ? "own" : "cheap"}`), "");
   const others = list.filter((a) => !told.includes(a)).length, few = others <= NAMES;
-  const chip = (a, tone, text, state, says = "") => `<span class="chip" ${marks(a, tone)} role="img" aria-label="${esc([nameOf(ctx, a), says].filter(Boolean).join(" "))}">${pictureOf(a.id, a.running, false, state)}${text && `<span>${esc(text)}</span>`}</span>`;
+  const chip = (a, tone, text, state, says = "") => `<span class="chip" ${marks(a, tone)} role="img" aria-label="${esc([nameOf(ctx, a), says].filter(Boolean).join(" "))}">${pictureOf(a.id, turns(a), false, state)}${text && `<span>${esc(text)}</span>`}</span>`;
   const left = (group) => group.filter((a) => !told.includes(a));
   const chips = [
     ...left(running).map((a) => chip(a, on, few ? `${nameOf(ctx, a)} ${doing(ctx, a)}` : nameOf(ctx, a), "runs", doing(ctx, a))),
+    ...held.map((a) => chip(a, "none", `${nameOf(ctx, a)} ${doing(ctx, a)}`, "runs", doing(ctx, a))),
     ...left(waits).map((a) => { const says = Number.isNaN(start(a)) ? ctx.t("card.now.load.wait") : ctx.t("card.now.until.dear", { time: when(ctx, start(a)) }); return chip(a, "dear", few && !first.includes(a) ? `${nameOf(ctx, a)} ${says}` : nameOf(ctx, a), "wait", says); }),
     ...left(done).map((a) => chip(a, "none", `${nameOf(ctx, a)} ${ctx.t("card.now.load.done")}`, "done", ctx.t("card.now.load.done"))),
   ];
@@ -415,11 +415,18 @@ const content = {
       const html = `<div class="now"${parts.flow && side ? "" : " data-alone"}>${parts.flow}${side ? `<div class="side">${side}</div>` : ""}</div>`;
       if (html !== drawn) body.innerHTML = drawn = html;
     }
+    // A machine named here is a device: who shows one keeps the tap, else it is a tap on the card.
+    body.addEventListener("click", (e) => {
+      const id = e.target.closest?.("[data-load]")?.dataset.load, m = id && machinesOf(ctx.hass).find((one) => one.id === id);
+      if (!m) return;
+      const detail = { machine: m.id, stat: m.stat, rate: m.rate, name: m.name ?? nameOf(ctx, { id: m.id, kind: m.kind }) };
+      if (!host.dispatchEvent(Object.assign(new Event("domosenso-device", { bubbles: true, composed: true, cancelable: true }), { detail }))) e.stopPropagation();
+    });
     update(ctx);
     // "until", the chart and "5 min ago" move with the clock.
     const tick = setInterval(() => update(ctx), 60e3);
     tick.unref?.();
-    return { update, destroy() { dead = true; clearInterval(tick); body.remove(); } };
+    return { reads: () => runningIds(ctx), update, destroy() { dead = true; clearInterval(tick); body.remove(); } };
   },
 };
 

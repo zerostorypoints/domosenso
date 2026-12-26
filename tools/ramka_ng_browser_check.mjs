@@ -294,8 +294,15 @@ export function matrix() {
     cases.push({ name: `appliances-sheet-locked-night-${s}`, query: { ...sheet, theme: "dark", machines: "smart-ready", aplcontrol: "0", absent: ".aps button" }, width, height });
     if (s === "1280x800") {
       for (const e of ["delayed", "running", "error"]) cases.push({ name: `appliances-sheet-${e}-night-${s}`, query: { ...sheet, theme: "dark", machines: `smart-${e}` }, width, height });
-      cases.push({ name: `appliances-sheet-plug-day-${s}`, query: { ...sheet, theme: "light", machines: "kitchen", tap: '.apc[data-machine="dishwasher"]', absent: ".aps button" }, width, height });
+      cases.push({ name: `appliances-sheet-plug-day-${s}`, query: { ...sheet, theme: "light", machines: "kitchen", tap: '.apc[data-machine="dishwasher"]', expect: ".sheet.on .dv", absent: ".aps" }, width, height });
     }
+    // A device's window with its tabs (widgets/device-sheet.js, SPEC-105): one height for all of them.
+    const device = { ...page, machines: "device", energy: "mix" }, from = (id) => ({ tap: `.apc[data-machine="${id}"], .apt[data-machine="${id}"], [data-machine="${id}"]`, expect: ".sheet.on .dv" });
+    for (const [n, k, q] of [["washer", "night", { ...from("washer"), tabs: "control" }], ["washer-energy", "day", { ...from("washer"), tabs: "energy" }], ["washer-measures", "night", { ...from("washer"), tabs: "measures" }],
+      ["dishwasher", "night", { ...from("dishwasher"), tabs: "" }], ["dishwasher-de", "day", { ...from("dishwasher"), tabs: "", lang: "de" }], ["washer-de", "day", { ...from("washer"), tabs: "control", lang: "de" }],
+      ["speaker", "day", { ...from("speaker"), tabs: "media" }], ["speaker-energy", "night", { ...from("speaker"), tabs: "energy" }],
+      ["meter", "night", { page: "energy/devices", devices: "today", row: "0", tabs: "", expect: ".sheet.on .dv" }]])
+      cases.push({ name: `device-${n}-${k}-${s}`, query: { ...device, ...q, theme: THEMES[k] }, width, height });
     // Real touch: two quick ones must not hold the order of the room (pages/appliances.js, `fingers`).
     if (s === "1280x800") cases.push({ name: `appliances-room-touch-night-${s}`, query: { ...page, theme: "dark", machines: "room-6-1" }, width, height, resize: [[width, height], [width, height]],
       touch: { on: '.apc[data-machine="washer"]', then: "room-6-5", expect: ".tiles .apt", absent: ".apl .apc" } });

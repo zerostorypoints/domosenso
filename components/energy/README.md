@@ -73,6 +73,7 @@ It is an approximation:
 | `custom:energy-advice-card` | the verdict in large type; a tap turns it to the reasons and the coming prices |
 | `custom:energy-cost-card` | today with the two weeks before as bars, this week, this month, cost per hour now, sold this week |
 | `custom:energy-devices-card` | the devices with a meter of their own, largest first, now, today, this week and this month, and what has no meter; `period: now`, `today`, `week` or `month` is the view it opens on |
+| `custom:energy-device-card` | one device: its power now and over the day, kWh today, this week and this month, voltage and current; `stat` (energy meter) or `rate` (power sensor), or both, `voltage`, `current` |
 | `custom:energy-flow-card` | `hours: 24` or `168`, `parts` of `chart`, `today`, `now`, `battery` |
 | `custom:energy-now-card` | a picture of what flows where now; the tariff's price, the day's cost and the last 24 hours by source; one sentence about the appliances and each with a mark of its state (wait, may start, runs, done); `parts` of `flow`, `today`, `loads` |
 | `custom:energy-meters-card` | the grid's meter and the green one side by side, which feeds the home, the day by source, the last 24 hours |
@@ -101,7 +102,11 @@ list within five minutes, without a render or a restart. The card makes no entit
 - An external statistic has hourly values only, so its device is up to an hour or more behind.
 - Devices more than 5 % above the home mean that the home's total misses something: a dash instead of a wrong number.
 - A device behind another one's meter is entered there with its upstream device, and is then not counted twice, only for the time the other meter counted.
-- A tap on a device opens the details of its sensor.
+- A machine of the component `appliances` with an energy meter (`readings.energy`) is on the list by itself. If the settings have the same
+  meter, it is one row with the name given there. One behind another listed meter must be entered in the settings, with that meter as its upstream
+  device: only there is said what lies behind what.
+- A tap on a device opens its window in Ramka NG, elsewhere the details of its sensor. The card sends `domosenso-device`, an event that
+  bubbles, with `{machine, stat, rate, name}`; who opens something of its own calls `preventDefault()`.
 
 ## Two meters
 
@@ -126,6 +131,10 @@ meters:
 - Loads on an inverter's backup output lie behind the green meter and are in neither part.
 
 ## Appliances that run
+
+With the component `appliances` in the home leave this input out: its machines are here by themselves, with their phase, pause,
+delayed start and door. Each `id` of `advice.loads` must then be the `id` of the machine in `appliances`; with another one a machine that
+runs is still advised to start. The input is for a home without it, or for something that is no machine there.
 
 `appliances` names what draws much: an entity whose state says that it runs, or a smart plug's power above a limit.
 The now card says one thing about them, the first that applies: wait and until when, what runs, what is done, or
