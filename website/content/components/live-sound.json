@@ -14,8 +14,8 @@
     "Set live_gateway on each audio-sensor board to the gateway’s Wi-Fi station MAC address. Update the board firmware and check that all boards share the gateway’s channel.",
     "Install and start the live-sound relay on the screen host. Check /health on port 8124 by default. Each active board should report fresh frames.",
     "In Media screen, set live_feed to the relay’s local HTTP address and spectrum_sensor to the board’s spectrum entity.",
-    "For the Sound map, load the Floorplan card and set floorplan_area to the room with the display. Render again, then select Live in the map settings or turn on the sound_live switch.",
-    "For tempo and room analysis, install and start the optional analysis service. Set analysis to true and supply screen_host in Live sound. Render the Home Assistant package and check the new sensors."
+    "For Sound map, load the Floorplan card and set floorplan_area to the room with the display. Render and deploy Media screen, then reload it. In settings, turn on the Sound map view and select Live as its map mode.",
+    "For tempo and room analysis, install and start the optional analysis service. Set analysis to true and supply screen_host in Live sound. Render and deploy the Home Assistant package, then check the new sensors. To follow the beat, turn on Rhythm in Media screen settings."
   ],
   "views": [],
   "id": "live-sound",
@@ -31,7 +31,7 @@
       {
         "label": "Live",
         "headline": "See a drum hit as it happens",
-        "detail": "The sensor sends each spectrum reading to the USB gateway. The relay passes the latest reading to Media screen.",
+        "detail": "The sensor sends each spectrum reading to the USB gateway. The relay passes the latest reading to the bars on Media screen’s Sound map.",
         "values": [
           {
             "label": "Source",
@@ -39,7 +39,7 @@
           },
           {
             "label": "Display",
-            "value": "Live spectrum"
+            "value": "Sound map"
           }
         ],
         "level": 92
@@ -62,8 +62,8 @@
       },
       {
         "label": "Fallback",
-        "headline": "Keep the spectrum on screen",
-        "detail": "If the relay stops sending fresh readings, Media screen uses the latest spectrum from Home Assistant. The bars follow the relay again when fresh readings return.",
+        "headline": "Keep the Sound map bars moving",
+        "detail": "If the relay stops sending fresh readings, the Sound map’s bars use the latest spectrum from Home Assistant. The separate Spectrum view needs a live feed.",
         "values": [
           {
             "label": "Source",

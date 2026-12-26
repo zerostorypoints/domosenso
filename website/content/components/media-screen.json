@@ -10,8 +10,8 @@
     "Choose an existing Home Assistant media player. Add optional sound or listening-history sensors for the views you want.",
     "Render the display and settings dashboards, register them in Home Assistant and open the display in a compatible browser.",
     "Use the settings dashboard to choose the layout and rotation. To list it on Screen Host, use the published screen content sensor.",
-    "For a live Sound map, load the Floorplan card, set floorplan_area and spectrum_sensor, and point live_feed at the Live sound relay. Render again and select Live in the map settings.",
-    "For Track landscape, enable Live sound analysis and set landscape_sensor to sensor.live_sound_landscape. Render again and turn on the view in settings. Key and chord estimates need boards with chroma firmware."
+    "For a live Sound map, load the Floorplan card, set floorplan_area and spectrum_sensor, and point live_feed at the Live sound relay. Render, deploy and reload the display. In settings, turn on the Sound map view and select Live as its map mode.",
+    "For Track landscape, enable Live sound analysis and set landscape_sensor to sensor.live_sound_landscape. Render, deploy and reload the display, then turn on the view in settings. Key and chord estimates need boards with chroma firmware."
   ],
   "views": [],
   "id": "media-screen",
