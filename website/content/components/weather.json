@@ -20,7 +20,7 @@
       "preview": "/previews/clock-weather.svg",
       "previewType": "illustration",
       "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-      "sourceCommit": "346a56b811098722adf649f22ab1fe79d5cea6dd",
+      "sourceCommit": "37a8641db2f5c5ac31866471835815e4a904753b",
       "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
     }
   ],
