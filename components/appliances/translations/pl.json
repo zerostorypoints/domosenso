@@ -4,7 +4,7 @@
     "assistant": {
       "explain": {
         "title": "O sprzęcie AGD",
-        "description": "Komponent sprzętu AGD prowadzi po jednym sensorze dla pralki, suszarki i zmywarki: czy pracuje, na jakim jest etapie, kiedy zaczął i skończy oraz czy czeka na opróżnienie; a także po jednym dla głośników: czy grają. Nie wysyła urządzeniom żadnych poleceń. Zainstalowane metadane nie pokazują bieżących odczytów.",
+        "description": "Komponent sprzętu domowego prowadzi po jednym sensorze dla pralki, suszarki, zmywarki i głośnika: czy pracuje lub gra, na jakim jest etapie, kiedy zaczął i skończy oraz czy czeka na opróżnienie. Nie wysyła żadnych poleceń. Zainstalowane metadane nie pokazują bieżących odczytów.",
         "examples": [
           "Co robi komponent sprzętu AGD?"
         ]

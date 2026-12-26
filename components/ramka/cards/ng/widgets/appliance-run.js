@@ -22,7 +22,7 @@ export function runOf(m, now) {
 // only, does not: its total since it was made would count as used.
 const ANEW = .9;
 export function risen(rows) {
-  const told = rows.map((r) => r.v).filter((v, i, all) => v !== null && v !== all[i - 1]);
+  const told = rows.map((r) => r.v).filter((v) => v !== null).filter((v, i, all) => v !== all[i - 1]);
   if (!told.length) return null;
   let sum = 0, last = told[0];
   for (let i = 1; i < told.length; i++) {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matrix, parseArgs, selectCases, fileName, caseUrl, parseVerdict, findChrome, parseHeader, headerMismatches, SIZES, SHORT_SIZES, CENTRE_SIZES, CLASSIC_SIZES, HEADER_SIZES, HEADER_SCREENS, HEADER_PAGES, ZONE_PAGES, ZONE_KINDS, ZONE_EXTRA, ZONE_RESIZES, ZONE_RESIZE_PAGES, resizedCase, removeProfile } from "./ramka_ng_browser_check.mjs";
+import { matrix, parseArgs, selectCases, fileName, caseUrl, parseVerdict, findChrome, parseHeader, headerMismatches, SIZES, SHORT_SIZES, CENTRE_SIZES, CLASSIC_SIZES, HEADER_SIZES, HEADER_SCREENS, HEADER_PAGES, ZONE_PAGES, ZONE_KINDS, ZONE_EXTRA, ZONE_RESIZES, ZONE_RESIZE_PAGES, resizedCase, removeProfile, chrome } from "./ramka_ng_browser_check.mjs";
 import { NOW, statesFor } from "../components/ramka/cards/ng/testing/fixture-hass.mjs";
 import fs from "node:fs";
 import os from "node:os";
@@ -56,7 +56,9 @@ test("the cases carry the harness query", () => {
 });
 
 test("argument parsing", () => {
-  assert.deepEqual(parseArgs(["--out", "d", "--only", "a,b", "--only", "c"]), { out: "d", only: ["a", "b", "c"], chrome: null });
+  assert.deepEqual(parseArgs(["--out", "d", "--only", "a,b", "--only", "c"]), { out: "d", only: ["a", "b", "c"], chrome: null, jobs: null });
+  assert.equal(parseArgs(["--out", "d", "--jobs", "3"]).jobs, 3);
+  for (const n of ["0", "x", "1.5"]) assert.throws(() => parseArgs(["--out", "d", "--jobs", n]), /--jobs/);
   assert.throws(() => parseArgs([]), /--out/);
   assert.throws(() => parseArgs(["--out"]), /needs a value/);
   assert.throws(() => parseArgs(["--out", "d", "--nope"]), /unknown/);
@@ -322,4 +324,14 @@ test("Air checks reject a hidden chart even when all three widget hosts exist", 
   assert.deepEqual(airErrors(root, "dashboard", 800, 600), []);
   chart.checkVisibility = () => false;
   assert.match(airErrors(root, "dashboard", 800, 600).join(" "), /chart/);
+});
+
+test("a browser that hangs with a helper holding its output is ended", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ramka-ng-hang-")), bin = path.join(dir, "chrome");
+  fs.writeFileSync(bin, "#!/bin/sh\nsleep 20 &\nwait\n", { mode: 0o755 });
+  const from = Date.now(), r = await chrome(bin, [], dir, { limit: 300 });
+  fs.rmSync(dir, { recursive: true, force: true });
+  assert.ok(Date.now() - from < 5000);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /no answer in 0.3 s/);
 });

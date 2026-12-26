@@ -253,9 +253,9 @@ test("the meter stands beside the state, with Home Assistant's own values, as th
   assert.ok(settingIds(one(sensor("washer", "ready", { readings })).m).includes("sensor.v"), "the page follows it");
 });
 
-test("what a run used is said by an energy meter alone, before the settings", () => {
+test("what a run used is said by an energy meter alone; the settings keep their small line", () => {
   const { ctx, m } = one(sensor("washer", "running", { since: iso(14, 2), door: "open", readings: { energy: "sensor.e" } }), { more: { "sensor.e": { state: "9", attributes: { unit_of_measurement: "kWh" } } } });
-  assert.deepEqual(facts(ctx, m, .6).map((f) => f.key), ["used", "door"]);
+  assert.deepEqual(facts(ctx, m, .6).map((f) => f.key), ["used"]);
   assert.equal(facts(ctx, m, .6)[0].value, "0.60");
   assert.deepEqual(facts(ctx, m).map((f) => f.key), ["door"]);
 });

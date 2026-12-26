@@ -18,7 +18,7 @@ test("what a counter rose, also over a gap and a new beginning", () => {
   assert.equal(risen(rows(1, 1.5, null, 2)), 1);
   assert.equal(risen(rows(5, 6, .5, 1)), 2);
   assert.equal(risen(rows(1523.4, 1523.42, 1523.41, 1524)).toFixed(2), "0.60", "a small fall is no new beginning");
-  assert.equal(risen(rows(1523.4, 0, 0, 1523.5)).toFixed(2), "0.10", "nor is a single stray nought");
+  assert.equal(risen(rows(1523.4, 0, null, 0, 1523.5)).toFixed(2), "0.10", "nor is a single stray nought");
   assert.equal(risen(rows(null)), null);
   assert.equal(risen(rows(3)), 0);
 });

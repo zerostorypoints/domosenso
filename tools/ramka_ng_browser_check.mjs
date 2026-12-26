@@ -4,7 +4,9 @@
 // when the page logged an error or the document scrolls horizontally (the harness writes its
 // verdict into the page title).
 //
-//   node tools/ramka_ng_browser_check.mjs --out <dir> [--only <name>[,<name>...]] [--chrome <path>]
+//   node tools/ramka_ng_browser_check.mjs --out <dir> [--only <name>[,<name>...]] [--chrome <path>] [--jobs <n>]
+//
+// --jobs: so many cases side by side, each with a Chrome profile of its own; by default one less than the processors, four at most.
 //
 // A name is a file name without .png, or its beginning up to a dash ("ambient-far" runs every
 // size and theme of it). Ambient: ambient-{far,near,empty}-{night,day}-<W>x<H>; Settings:
@@ -329,7 +331,7 @@ export function matrix() {
 }
 
 export function parseArgs(argv) {
-  const args = { out: null, only: [], chrome: null };
+  const args = { out: null, only: [], chrome: null, jobs: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const value = () => {
@@ -339,6 +341,10 @@ export function parseArgs(argv) {
     if (a === "--out") args.out = value();
     else if (a === "--only") args.only.push(...value().split(",").filter(Boolean));
     else if (a === "--chrome") args.chrome = value();
+    else if (a === "--jobs") {
+      args.jobs = Number(value());
+      if (!Number.isInteger(args.jobs) || args.jobs < 1) throw new Error("--jobs needs a whole number from 1");
+    }
     else throw new Error(`unknown argument ${a}`);
   }
   if (!args.out) throw new Error("--out <dir> is required");
@@ -444,16 +450,21 @@ export function serve(root = ROOT) {
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ server, base: `http://127.0.0.1:${server.address().port}` })));
 }
 
-function chrome(bin, args, profile) {
+export function chrome(bin, args, profile, { limit = 90000 } = {}) {
   const common = ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check", `--user-data-dir=${profile}`, "--virtual-time-budget=6000"];
   // Asynchronous on purpose: the static server lives in this process, and a synchronous spawn would
   // block the event loop it needs to answer Chrome's requests.
   return new Promise((resolve) => {
-    const child = spawn(bin, [...common, ...args]);
+    // A group of its own: one that hangs is ended with its helpers, which would hold its output open for ever.
+    const child = spawn(bin, [...common, ...args], { detached: true });
     let stdout = "", stderr = "";
     child.stdout.on("data", (d) => { stdout += d; });
     child.stderr.on("data", (d) => { stderr += d; });
-    const timer = setTimeout(() => child.kill("SIGKILL"), 90000);
+    const timer = setTimeout(() => {
+      try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); }
+      stderr += `\nno answer in ${limit / 1000} s`;
+      child.stdout.destroy(); child.stderr.destroy();
+    }, limit);
     child.on("error", (error) => { clearTimeout(timer); resolve({ status: null, stdout, stderr, error }); });
     child.on("close", (status) => { clearTimeout(timer); resolve({ status, stdout, stderr }); });
   });
@@ -634,13 +645,15 @@ export async function run(args, { bin = args.chrome ?? findChrome() } = {}) {
   const cases = selectCases(matrix(), args.only);
   const out = path.resolve(args.out);
   fs.mkdirSync(out, { recursive: true });
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "ramka-ng-chrome-"));
+  const jobs = Math.min(cases.length, args.jobs ?? Math.max(1, Math.min(4, os.availableParallelism() - 1)));
+  const profiles = Array.from({ length: jobs }, () => fs.mkdtempSync(path.join(os.tmpdir(), "ramka-ng-chrome-")));
   const { server, base } = await serve();
   const failures = [];
   const headers = [];
   try {
-    const pad = cases.some(atFullSize) ? await domPad(bin, profile) : 0;
-    for (const c of cases) {
+    const pad = cases.some(atFullSize) ? await domPad(bin, profiles[0]) : 0;
+    const waiting = cases.values();
+    const work = async (profile) => { for (const c of waiting) {
       const url = caseUrl(base, c);
       if (c.resize) {      // A touch case has the same size twice.
         // A Chrome that never opened its DevTools port (seen once in 80 runs) is started once more.
@@ -660,14 +673,17 @@ export async function run(args, { bin = args.chrome ?? findChrome() } = {}) {
       if (!shotOk || !verdict.ok) failures.push({ name: c.name, message });
       if (c.name.startsWith("header-")) headers.push({ name: c.name, size: `${c.width}x${c.height}`, header: parseHeader(dom.stdout) });
       console.log(`${shotOk && verdict.ok ? "ok  " : "FAIL"} ${c.name}${message ? `: ${message}` : ""}`);
-    }
+    } };
+    await Promise.all(profiles.map(work));
+    const place = new Map(cases.map((c, i) => [c.name, i]));
+    headers.sort((a, b) => place.get(a.name) - place.get(b.name));
     for (const m of headerMismatches(headers)) {
       failures.push({ name: "header-inset", message: m });
       console.log(`FAIL header-inset: ${m}`);
     }
   } finally {
     server.close();
-    await removeProfile(profile);
+    for (const profile of profiles) await removeProfile(profile);
   }
   return { cases, failures };
 }

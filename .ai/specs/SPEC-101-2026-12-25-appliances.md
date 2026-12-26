@@ -165,8 +165,8 @@ State, one of: `off`, `ready`, `delayed`, `running`, `paused`, `done`, `error`, 
 also `playing`, see above.
 Attributes: `component: appliances`, `id`, `kind`, `label`, `phase` (`prewash`, `wash`, `rinse`, `spin`, `drain`,
 `steam`, `dry`, `cool`, `anticrease` or null), `since`, `ends`, `starts`, `finished` (ISO times or null), `door`
-(`open`, `closed`, null), `contact`, `powered` (switched on: true, false, or null when that is not known), `remote` (true, false, null), `controls` (the entity ids given, by role), `readings` (the same for `readings`, `{}`
-without), `area` (area id or null), `area_name` (or null), `order` (the place in the inputs).
+(`open`, `closed`, null), `contact`, `powered` (switched on: true, false, or null when that is not known; of a plug with `on_above` true through a whole run, also in a quiet spell without power), `remote` (true, false, null), `controls` (the entity ids given, by role), `readings` (the same for `readings`, `{}`
+without; of a plug at least its `power` when that is a `sensor`), `area` (area id or null), `area_name` (or null), `order` (the place in the inputs).
 
 **Where a machine stands.** `area` in the inputs, else the Area of its `state` or `power` entity, which is its device's
 Area when the entity has none. For a machine known by a plug it is the plug's. The component resolves it, so the rule
