@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 import pytest
+from domosenso_render import RenderError
 import yaml
 
 import catalog_check as cc
@@ -804,7 +805,7 @@ def test_every_ng_key_is_in_every_language():
 # ---- Task 1 of the pages plan: every page's sources in the ramka-app config ------------------------
 
 PAGE_KEYS = {"wind_sensor", "lights", "lights_all_off", "covers", "actions", "timers", "power_meters", "mains", "climate", "air",
-             "plants", "status", "energy", "energy_page", "appliances_page", "photos", "floorplan", "exit_left", "kiosk_user"}
+             "plants", "status", "energy", "energy_page", "installation_page", "devices_page", "appliances_page", "photos", "floorplan", "exit_left", "kiosk_user"}
 # Entities other components own (audio-sensor's music aliases), which the music visual reads.
 FOREIGN = {"sensor.music_spectrum", "sensor.music_spl_offset", "sensor.music_level",
            # the notices component's (SPEC-077); the card reads them only while the hub is there
@@ -960,7 +961,7 @@ def test_ng_config_power_meters_instead_of_mains(tmp_path):
 def test_ng_config_leaves_out_what_the_home_lacks(tmp_path):
     inputs = demo_inputs()
     for key in ("media_player", "covers", "plants", "calendar", "lights", "lights_all_off", "actions", "photo_dir",
-                "climate", "outside", "air", "energy", "appliances", "mains", "kiosk_user", "music_visual", "pressure"):
+                "climate", "outside", "air", "energy", "installation_diagram", "energy_devices", "appliances", "mains", "kiosk_user", "music_visual", "pressure"):
         inputs.pop(key, None)
     inputs["status"] = {}
     card = render_all(tmp_path, inputs)["ramka-ng.en.yaml"]["views"][0]["cards"][0]
@@ -995,7 +996,7 @@ def test_ng_screens_follow_the_homes_inputs(tmp_path):
     # A home without the sources: their pages are not listed (as the pages are not registered).
     inputs = demo_inputs()
     for key in ("media_player", "covers", "plants", "calendar", "lights", "lights_all_off", "actions", "photo_dir",
-                "climate", "outside", "air", "energy", "appliances", "mains", "music_visual", "pressure"):
+                "climate", "outside", "air", "energy", "installation_diagram", "energy_devices", "appliances", "mains", "music_visual", "pressure"):
         inputs.pop(key, None)
     inputs["status"] = {}
     inputs["status_page"] = False
@@ -1654,6 +1655,8 @@ def test_energy_adds_the_page(tmp_path):
     """SPEC-100: the page and its tiles read the component energy; the input only shows them."""
     inputs = {**demo_inputs(), "ng": screens(wall(tablet=True))}
     inputs.pop("energy", None)
+    inputs.pop("installation_diagram", None)
+    inputs.pop("energy_devices", None)
     plain = render_files(tmp_path / "plain", inputs)
     files = render_files(tmp_path / "energy", {**inputs, "energy": True})
     card = yaml.safe_load(files["ramka-ng.en.yaml"])["views"][0]["cards"][0]
@@ -1662,6 +1665,28 @@ def test_energy_adds_the_page(tmp_path):
     # The page is in the screen contract (and so in the page select) only with the input.
     assert any(re.search(rb"[\"']id[\"']: [\"']energy[\"']", body) for body in files.values())
     assert not any(re.search(rb"[\"']id[\"']: [\"']energy[\"']", body) for body in plain.values())
+
+
+def test_the_wiring_is_a_view_of_the_energy_page(tmp_path):
+    """SPEC-102: off unless the home asks for it, and only on the Energy page."""
+    inputs = {**demo_inputs(), "ng": screens(wall(tablet=True)), "energy": True}
+    inputs.pop("installation_diagram", None)
+    card = lambda files: yaml.safe_load(files["ramka-ng.en.yaml"])["views"][0]["cards"][0]
+    assert card(render_files(tmp_path / "with", {**inputs, "installation_diagram": True}))["installation_page"] is True
+    assert "installation_page" not in card(render_files(tmp_path / "without", inputs))
+    with pytest.raises(RenderError, match="set energy: true"):
+        render_files(tmp_path / "alone", {**inputs, "energy": False, "energy_devices": False, "installation_diagram": True})
+
+
+def test_the_devices_are_a_view_of_the_energy_page(tmp_path):
+    """SPEC-104: off unless the home asks for it, and only on the Energy page."""
+    inputs = {**demo_inputs(), "ng": screens(wall(tablet=True)), "energy": True}
+    inputs.pop("energy_devices", None)
+    card = lambda files: yaml.safe_load(files["ramka-ng.en.yaml"])["views"][0]["cards"][0]
+    assert card(render_files(tmp_path / "with", {**inputs, "energy_devices": True}))["devices_page"] is True
+    assert "devices_page" not in card(render_files(tmp_path / "without", inputs))
+    with pytest.raises(RenderError, match="energy_devices is a view of the Energy page; set energy: true"):
+        render_files(tmp_path / "alone", {**inputs, "energy": False, "installation_diagram": False, "energy_devices": True})
 
 
 def test_appliances_adds_the_page(tmp_path):

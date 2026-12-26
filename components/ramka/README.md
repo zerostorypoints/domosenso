@@ -1381,7 +1381,10 @@ home.
 
 ### Energy (0.54.0, SPEC-100)
 
-With `energy: true` and the component `energy` installed, Ramka NG has the page Energy. It opens on a
+With `energy: true` and the component `energy` installed, Ramka NG has the page Energy (with a second electricity meter in `energy`'s input `meters` also
+*Sources* (0.56.0): both meters side by side, and with `installation_diagram: true` and the component `installation-diagram`
+*Installation* (0.56.0): the home's wiring, and with `energy_devices: true` (0.56.0, `energy` 0.3.0) *Devices*: which of them use the
+most now, today, this week and this month: those of Home Assistant's Energy settings and the machines of `appliances` with an energy meter). It opens on a
 picture of what flows where now, what electricity costs and what the appliances do; a tap leads to the details: the
 advice, the cost, the use by source over 24 hours or 7 days, and the battery. Each screen remembers which of the two
 it shows (`input_boolean.<prefix>_ng_<s>_energy_details`). Ambient's rotation can show the picture as its page `energy`. The Status page leads with the advice over the full width, then the main source and what the home
@@ -1469,15 +1472,30 @@ Active is as "on" above, but a finished load only for 2 hours. A swipe up or dow
 state changes; a new phase does not bring it back. None of the three switches the rotation on or wakes a dark screen. A
 tap opens the page; Ambient itself has no control.
 
-**Control.** A tap on a machine opens its sheet with what it reports and, for the roles its inputs name, its controls:
+**A device's window** (0.57.0, SPEC-105). A tap on a machine, here or on the page Energy, opens its window: its name and what it does, and a
+tab for each of its aspects. Only those it has are there; with one there is no row of tabs. The window keeps one height.
+
+| tab | there when | shows |
+|---|---|---|
+| Control | the inputs of `appliances` name buttons or settings | see below |
+| Media | it is a speaker | cover, title, transport and volume; bass, treble and loudness where named; the way to the page Music where that page plays it |
+| Energy | `energy` 0.4.0 is installed and it has a power sensor or an energy counter | its power now and today, kWh of this or the last run, today, this week and this month, voltage, current |
+| Measurements | it measures temperature, humidity or water | each with its value; without `energy` the electrical readings too |
+
+*Charts in Home Assistant* opens the page History with the entities of the tab. A device that is only a meter, entered in Home Assistant's
+Energy settings, has the same window from the page Energy. A machine whose counter stands only in those settings shows its kWh there, not when
+opened from Appliances: name the counter under `readings` too.
+
+**Control.** For the roles its inputs name, the tab Control has:
 
 - **Start** (while the machine is ready), **Pause** (running, or waiting for its delayed start), **Resume** and
   **Cancel program** (paused) act only when held for one second, with a finger, the mouse, Enter or Space. A short tap
-  only says so. A command is sent once and never repeated by itself; for up to 30 s the sheet waits for the machine to
+  only says so. A command is sent once and never repeated by itself; for up to 30 s the tab waits for the machine to
   answer, then says that it has not confirmed.
 - Program, temperature, spin and the delay can be changed while the machine is ready: a tap opens the list, a second
-  one chooses. A setting named as a `sensor` can only be read.
-- If the machine does not report its remote control as on, the sheet says to switch it on there and offers none of these.
+  one chooses. A setting named as a `sensor` can only be read. Program, temperature and
+  spin stay in sight with their values while the machine works; the delay is shown while it is ready.
+- If the machine does not report its remote control as on, the tab says to switch it on there and offers none of these.
 - What the inputs of `appliances` name is there on every screen with the page, for everyone who can touch it. A screen
   that is only to show gets `appliance_control: false` (default true):
 

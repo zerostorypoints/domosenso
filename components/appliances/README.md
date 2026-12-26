@@ -19,7 +19,8 @@ For each machine one of the two:
 
 A `speaker` is simply on or off and has neither: it needs `player`, its `media_player`. Its states are `playing`, `paused`, `ready`
 (silent), `off` and `offline`, the last at once when the player is unavailable. The sensor passes on the player's id; title, source and volume are read there, so a song that
-changes writes nothing here. Of the other inputs it takes `label`, `area` and `readings`.
+changes writes nothing here. Of the other inputs it takes `label`, `area` and `readings`. `bass` and `treble` (numbers) and `loudness` (a
+switch) are optional: the entities that set its sound, passed on in `controls`.
 
 A plug for `power` must be rated for the machine's full load. Its limit and waits are starting values: a dishwasher
 draws almost nothing for minutes between heating and while it soaks or dries. The default `end_after` of 15 minutes must be
@@ -136,6 +137,7 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 | `id`, `kind`, `label`, `order` | from the inputs; `label` is null without one, `order` is the place in the list |
 | `phase` | `prewash`, `wash`, `rinse`, `spin`, `drain`, `steam`, `dry`, `cool`, `anticrease` or null |
 | `since`, `ends`, `finished`, `starts` | when the run began, will end, has ended; when a delayed one starts; null when not known |
+| `last_run` | `{since, finished}` of the last run that ended, also after the machine was emptied or switched off; null before the first. A cancelled run is none |
 | `door` | `open`, `closed` or null |
 | `contact` | whether the machine is heard of now, in every state |
 | `powered` | whether it is switched on; null when offline, and for a plug without `on_above`; with it true through a whole run, also in its quiet spells. A machine that is `done` may have switched itself off |
@@ -146,7 +148,7 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 | `player` | a speaker's media player |
 | `memory` | the rules' own notes, not for reading |
 
-A speaker's sensor has only `component`, `id`, `kind`, `label`, `order`, `player`, `readings`, `area`, `area_name`, `contact` and
+A speaker's sensor has only `component`, `id`, `kind`, `label`, `order`, `player`, `controls`, `readings`, `area`, `area_name`, `contact` and
 `powered`; the others are absent, not null.
 
 - `done` follows only a run that was seen. It lasts until the door opens, a new run begins or 12 hours pass; without a

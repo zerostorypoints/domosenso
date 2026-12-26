@@ -225,9 +225,21 @@ export function matrix() {
     cases.push({ name: `energy-mix-night-${s}`, query: { ...page, theme: "dark", energy: "mix", lang: "pl" }, width, height });
     cases.push({ name: `energy-details-night-${s}`, query: { ...page, theme: "dark", energy: "mix", lang: "pl", page: "energy/day", expect: "[data-card=cost]" }, width, height });
     cases.push({ name: `energy-details-day-${s}`, query: { ...page, theme: "light", energy: "night", lang: "pl", page: "energy_details", details: "1", expect: "[data-card=cost]" }, width, height });
+    for (const [e, k, theme] of [["night", "night", "dark"], ["sun", "day", "light"], ["battery", "night", "dark"]]) cases.push({ name: `energy-sources-${e}-${k}-${s}`, query: { ...page, theme, energy: e, lang: "pl", page: "energy/sources", expect: "energy-meters-card" }, width, height });
+    for (const [scene, k, theme] of [["night", "night", "dark"], ["sun", "day", "light"], ["string", "day", "light"], ["battery", "night", "dark"], ["outage", "night", "dark"]]) cases.push({ name: `installation-${scene}-${k}-${s}`, query: { ...page, theme, energy: scene === "sun" ? "sun" : "night", installation: scene, page: "energy/installation", expect: "installation-diagram-card" }, width, height });
+    // The devices that use the most (SPEC-104): each view, and the longest names in German.
+    for (const [period, k, lang] of [["now", "night", "pl"], ["now", "day", "de"], ["today", "day", "pl"], ["week", "night", "de"], ["month", "day", "pl"]]) cases.push({ name: `energy-devices-${period}-${k}-${s}`,
+      query: { ...page, theme: THEMES[k], energy: "mix", installation: "battery", lang, page: "energy/devices", devices: period, expect: "energy-devices-card" }, width, height });
+    cases.push({ name: `installation-open-night-${s}`, query: { ...page, theme: "dark", energy: "night", lang: "pl", installation: "battery", page: "energy/installation", expect: "installation-diagram-card", open: "workshop" }, width, height });
+    cases.push({ name: `installation-legend-night-${s}`, query: { ...page, theme: "dark", energy: "night", lang: "pl", installation: "battery", page: "energy/installation", expect: "installation-diagram-card", open: "legend" }, width, height });
     if (width > 560) cases.push({ name: `energy-ambient-night-${s}`, query: { ui: "ambient", placement: "far", music: "paused", theme: "dark", energy: "mix", lang: "pl", screen: "energy", expect: "[data-go=energy]" }, width, height });
     if (s === "1100x600" || s === "500x860") cases.push({ name: `energy-many-day-${s}`, query: { ...page, theme: "light", energy: "many", lang: "pl" }, width, height });
     if (s === "1280x800") for (const e of ["sun", "battery", "night", "dear", "many"]) cases.push({ name: `energy-glow-${e}-${s}`, query: { ui: "ambient", placement: "far", music: "paused", theme: "dark", energy: e, lang: "pl", screen: "energy", expect: "[data-go=energy]" }, width, height });
+  }
+  // Six views beside the title, the pill and the bell: also beside Home Assistant's own sidebar and on an upright tablet.
+  for (const s of ["800x1280", "908x800", "1024x768", ...SIZES]) for (const lang of ["pl", "de"]) {
+    const [width, height] = size(s);
+    cases.push({ name: `energy-header-many-${lang}-${s}`, query: { ui: "dashboard", placement: "near", theme: "dark", energy: "mix", installation: "battery", lang, page: "energy/devices", devices: "now", notices: "hub", hub: "one", attn: 3, expect: ".top .seg[data-many]" }, width, height });
   }
   // The Appliances page (SPEC-101): two, three and one machine, an open door, long German names, many spaces.
   for (const s of ["500x860", "1100x600", ...SIZES]) {
@@ -282,8 +294,15 @@ export function matrix() {
     cases.push({ name: `appliances-sheet-locked-night-${s}`, query: { ...sheet, theme: "dark", machines: "smart-ready", aplcontrol: "0", absent: ".aps button" }, width, height });
     if (s === "1280x800") {
       for (const e of ["delayed", "running", "error"]) cases.push({ name: `appliances-sheet-${e}-night-${s}`, query: { ...sheet, theme: "dark", machines: `smart-${e}` }, width, height });
-      cases.push({ name: `appliances-sheet-plug-day-${s}`, query: { ...sheet, theme: "light", machines: "kitchen", tap: '.apc[data-machine="dishwasher"]', absent: ".aps button" }, width, height });
+      cases.push({ name: `appliances-sheet-plug-day-${s}`, query: { ...sheet, theme: "light", machines: "kitchen", tap: '.apc[data-machine="dishwasher"]', expect: ".sheet.on .dv", absent: ".aps" }, width, height });
     }
+    // A device's window with its tabs (widgets/device-sheet.js, SPEC-105): one height for all of them.
+    const device = { ...page, machines: "device", energy: "mix" }, from = (id) => ({ tap: `.apc[data-machine="${id}"], .apt[data-machine="${id}"], [data-machine="${id}"]`, expect: ".sheet.on .dv" });
+    for (const [n, k, q] of [["washer", "night", { ...from("washer"), tabs: "control" }], ["washer-energy", "day", { ...from("washer"), tabs: "energy" }], ["washer-measures", "night", { ...from("washer"), tabs: "measures" }],
+      ["dishwasher", "night", { ...from("dishwasher"), tabs: "" }], ["dishwasher-de", "day", { ...from("dishwasher"), tabs: "", lang: "de" }], ["washer-de", "day", { ...from("washer"), tabs: "control", lang: "de" }],
+      ["speaker", "day", { ...from("speaker"), tabs: "media" }], ["speaker-energy", "night", { ...from("speaker"), tabs: "energy" }],
+      ["meter", "night", { page: "energy/devices", devices: "today", row: "0", tabs: "", expect: ".sheet.on .dv" }]])
+      cases.push({ name: `device-${n}-${k}-${s}`, query: { ...device, ...q, theme: THEMES[k] }, width, height });
     // Real touch: two quick ones must not hold the order of the room (pages/appliances.js, `fingers`).
     if (s === "1280x800") cases.push({ name: `appliances-room-touch-night-${s}`, query: { ...page, theme: "dark", machines: "room-6-1" }, width, height, resize: [[width, height], [width, height]],
       touch: { on: '.apc[data-machine="washer"]', then: "room-6-5", expect: ".tiles .apt", absent: ".apl .apc" } });

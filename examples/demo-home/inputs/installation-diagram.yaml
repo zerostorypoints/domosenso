@@ -1,0 +1,14 @@
+# The demo home's wiring (SPEC-102): the grid, an inverter with solar panels and a battery, and the home.
+blocks:
+  - {id: grid, kind: grid, at: [0, 0], power: {sum: [{entity: sensor.inverter_grid_power}]}}
+  - {id: house, kind: junction, at: [1, 0]}
+  - {id: solar, kind: solar, at: [2, 1], power: {sum: [{entity: sensor.inverter_pv_power}]}}
+  - {id: inverter, kind: inverter, at: [2, 0], power: {sum: [{entity: sensor.inverter_pv_power}, {entity: sensor.inverter_battery_power}]}}
+  - {id: battery, kind: battery, at: [3, 0], level: sensor.inverter_battery_soc, power: {sum: [{entity: sensor.inverter_battery_power}]}}
+  - {id: home, kind: loads, label: Home, at: [1, 1], power: {sum: [{entity: sensor.inverter_load_power}]}}
+lines:
+  - {from: grid, to: house, power: {sum: [{entity: sensor.inverter_grid_power}]}}
+  - {from: inverter, to: house, power: {sum: [{block: inverter}]}}
+  - {from: solar, to: inverter, power: {sum: [{block: solar}]}}
+  - {from: battery, to: inverter, power: {sum: [{block: battery}]}}
+  - {from: house, to: home, power: {sum: [{block: home}]}}

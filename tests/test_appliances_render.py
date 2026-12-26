@@ -639,6 +639,29 @@ def test_done_ends(tmp_path):
         assert seen[-1][2]["finished"] == iso(600) and seen[-1][2]["since"] is None
 
 
+def test_the_last_run_stays_until_the_next_one_ended(tmp_path):
+    first = {"since": iso(60), "finished": iso(600)}
+    seen = play(tmp_path, FULL, [*RUN, ENDED, (700, "door", "on"), (800, "state", "off"), (900, "door", "off"), (1000, "state", "running"), (1500, "state", "end_of_cycle")])
+    assert attribute(seen, "last_run") == [None, first, {"since": iso(1000), "finished": iso(1500)}]
+    assert after(seen, 600)[1]["last_run"] == first and after(seen, 1499)[1]["last_run"] == first
+    cancelled = play(tmp_path, FULL, [*RUN, ENDED, (700, "door", "on"), (900, "door", "off"), (1000, "state", "running"), (1500, "state", "idle")])
+    assert cancelled[-1][2]["last_run"] == first
+
+
+@pytest.mark.parametrize("appliance, hours", [(FULL, 12), (NO_DOOR, 2)])
+def test_the_last_run_outlives_done_and_a_restart(tmp_path, appliance, hours):
+    done = play(tmp_path, appliance, [*[e for e in RUN if e[1] in appliance], ENDED])[-1]
+    late = 600 + hours * 3600
+    seen = play(tmp_path, appliance, [(late - 150, "state", "idle"), (late - 150, "door", "off"), (late - 150, "boot", None)], start=done, until=300)
+    assert seen[-1][1] == "ready" and attribute(seen, "last_run") == [{"since": iso(60), "finished": iso(600)}]
+
+
+def test_a_plug_keeps_its_last_run(tmp_path):
+    seen = play(tmp_path, DISHWASHER, watts(*CURVE), until=3 * 3600)
+    assert seen[-1][1] == "ready"
+    assert seen[-1][2]["last_run"] == {"since": next(a["since"] for _, s, a in seen if s == "running"), "finished": seen[-1][2]["finished"]}
+
+
 OPEN_RUN = [(0, "state", "idle"), (0, "door", "on"), (60, "state", "running")]
 
 
@@ -1183,6 +1206,10 @@ SPEAKER = {"id": "sofa", "kind": "speaker", "player": "media_player.sofa"}
     ({"door": "binary_sensor.d"}, "a speaker has no door"),
     ({"ends": "sensor.e"}, "a speaker has no ends"),
     ({"kind": "washer", "state": "sensor.x"}, "a washer has no player"),
+    ({"bass": "switch.x"}, "sofa.bass must be a number entity"),
+    ({"treble": "sensor.x"}, "sofa.treble must be a number entity"),
+    ({"loudness": "number.x"}, "sofa.loudness must be a switch entity"),
+    ({"player": None, "kind": "washer", "state": "sensor.x", "bass": "number.x"}, "a washer has no bass"),
 ])
 def test_a_speaker_is_checked(tmp_path, change, text):
     with pytest.raises(RenderError, match=re.escape(text)):
@@ -1195,6 +1222,14 @@ def test_a_speakers_label_is_text_and_no_template(tmp_path, label):
     world = {"media_player.sofa": ("off", {})}
     device = native(evaluate(block["variables"]["device"], world))
     assert native(evaluate(block["sensor"][0]["attributes"]["label"], world, device=device)) == label
+
+
+def test_a_speaker_names_the_entities_of_its_sound(tmp_path):
+    given = {"bass": "number.sofa_bass", "treble": "number.sofa_treble", "loudness": "switch.sofa_loudness"}
+    said = lambda speaker: native(evaluate(render(tmp_path, [speaker])["template"][0]["sensor"][0]["attributes"]["controls"], {}))  # noqa: E731
+    assert said({**SPEAKER, **given}) == given
+    assert said({**SPEAKER, "bass": "number.sofa_bass"}) == {"bass": "number.sofa_bass"}
+    assert said(SPEAKER) == {}
 
 
 def test_a_speaker_stands_in_the_order_of_the_input(tmp_path):
@@ -1215,6 +1250,6 @@ def test_a_speaker_says_what_its_player_does(tmp_path, word, state, powered, con
     said = {k: native(evaluate(v, world, device=device, **place)) if isinstance(v, str) else v for k, v in sensor["attributes"].items()}
     assert native(evaluate(sensor["state"], world, device=device)) == state
     assert said == {"component": "appliances", "id": "sofa", "kind": "speaker", "label": "Sofa", "order": 0, "player": "media_player.sofa",
-                    "readings": {"power": "sensor.p"}, "area": "living", "area_name": "Living room", "contact": contact, "powered": powered}
+                    "controls": {}, "readings": {"power": "sensor.p"}, "area": "living", "area_name": "Living room", "contact": contact, "powered": powered}
     # A song that changes is no news here.
     assert block["triggers"][2] == {"trigger": "state", "entity_id": "media_player.sofa", "to": None}

@@ -150,7 +150,11 @@
         "runs": "running",
         "done": "done",
         "wait": "wait",
-        "until": "wait until {time}"
+        "until": "wait until {time}",
+        "paused": "paused",
+        "fault": "fault",
+        "planned": "start is planned",
+        "starts": "starts at {time}"
       },
       "title": "Where the power comes from",
       "appliances": "Appliances",
@@ -185,6 +189,92 @@
         "few": "{count} running",
         "many": "{count} running"
       }
+    },
+    "meters": {
+      "title_day": "What fed the home",
+      "grid": "Grid",
+      "green": "Green",
+      "active": "feeds the home",
+      "green_share": "{share} % green",
+      "today": "today",
+      "hours": "By hour, the last 24 hours",
+      "below": "below the line: sold",
+      "bought": "Bought today",
+      "sold": "Sold today",
+      "cost": "Cost today",
+      "total_grid": "Meter: bought / sold",
+      "given": "Given today",
+      "from_solar": "from the sun",
+      "from_battery": "from the battery",
+      "taken": "Taken by the inverter today",
+      "total_green": "Meter: given / taken",
+      "no_reading": "no reading",
+      "rest": "at rest",
+      "missing": "No second meter is set up",
+      "no_history": "The history begins with the first full minutes",
+      "grid_is": {
+        "home": "buys for the home",
+        "inverter": "buys for the inverter and the battery",
+        "sells": "sells what is left"
+      },
+      "green_is": {
+        "solar": "from the sun",
+        "battery": "from the battery",
+        "both": "from the sun and the battery",
+        "gives": "gives to the home",
+        "sold": "all of it is sold",
+        "takes": "the inverter takes {power}"
+      },
+      "power_by": "Power",
+      "voltage_by": "Voltage",
+      "current_by": "Current",
+      "apparent_by": "Apparent power",
+      "reactive_by": "Reactive power",
+      "factor_by": "Power factor",
+      "all_phases": "All",
+      "frequency": "Frequency",
+      "demand_max": "Greatest mean power",
+      "neutral_max": "Greatest neutral current",
+      "reactive_total": "Reactive: in / out"
+    },
+    "devices": {
+      "title": "What uses the most",
+      "period": {
+        "now": "Now",
+        "today": "Day",
+        "week": "Week",
+        "month": "Month"
+      },
+      "rest": "Without a meter of its own",
+      "offline": "no connection",
+      "no_power": "no power reading",
+      "no_data": "no data yet",
+      "since": "since {time}",
+      "until": "until {time}",
+      "within": "part of: {name}",
+      "includes": "together with: {names}",
+      "incomplete": "the home's use is incomplete",
+      "none": "No devices yet. Open Energy in Home Assistant's sidebar, choose Edit in the ⋮ menu at the top, and add a device at the bottom of the page.",
+      "unreadable": "Home Assistant's data could not be read",
+      "machine": {
+        "washer": "Washing machine",
+        "dryer": "Dryer",
+        "washer_dryer": "Washer dryer",
+        "dishwasher": "Dishwasher",
+        "speaker": "Speaker"
+      }
+    },
+    "device": {
+      "now": "now",
+      "now_most": "now, highest today {value}",
+      "axis_now": "now",
+      "today": "Today",
+      "week": "This week",
+      "month": "This month",
+      "voltage": "Voltage",
+      "current": "Current",
+      "meter": "Meter",
+      "old": "as of {time}, no newer data"
     }
   }
 }

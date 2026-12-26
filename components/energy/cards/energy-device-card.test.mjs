@@ -1,0 +1,161 @@
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { all, hassOf, state, words } from "./testing/home.mjs";
+import { clearSums } from "./lib/device-sums.js";
+import { clearDays, powerPath } from "./lib/day-power.js";
+import "./energy-device-card.js";
+
+const U = (v, unit) => state(v, { unit_of_measurement: unit });
+const NOW = Date.parse("2026-06-18T18:00:00Z"), HOUR = 3600e3;       // a Thursday, 20:00 in Warsaw
+const MIDNIGHT = Date.parse("2026-06-17T22:00:00Z"), MONDAY = Date.parse("2026-06-14T22:00:00Z"), FIRST = Date.parse("2026-05-31T22:00:00Z");
+const STATES = { "sensor.w": U(1850, "W"), "sensor.kwh": U(12.4, "kWh"), "sensor.v": U(231, "V"), "sensor.a": U(8.04, "A") };
+const row = (start, change) => ({ start, change }), LAST = row(NOW - 300e3, 0);
+const STATS = (m) => (m.period === "hour" ? { "sensor.kwh": [row(FIRST, 1), row(MONDAY, 3.6)] } : { "sensor.kwh": [row(MIDNIGHT, 1.6), LAST] });
+const point = (t, v) => ({ s: String(v), lu: t / 1000 });
+const DAY = { "sensor.w": [point(MIDNIGHT, 0), point(MIDNIGHT + 8 * HOUR, 1870), point(MIDNIGHT + 9 * HOUR, "unavailable"), point(MIDNIGHT + 10 * HOUR, 5)] };
+let made = [];
+const settle = () => new Promise((r) => setImmediate(() => setImmediate(r)));
+beforeEach(() => { clearSums(); clearDays(); made.forEach((c) => c.remove()); made = []; });
+function mount(t, { config = { stat: "sensor.kwh", rate: "sensor.w" }, states = STATES, stats = STATS, day = () => DAY, language = "en" } = {}) {
+  t.mock.timers.enable({ apis: ["setInterval", "Date"], now: NOW });
+  const home = { stats, day }, asked = [];
+  const callWS = async (m) => { asked.push(m); const a = m.type.startsWith("history/") ? await home.day(m) : await home.stats(m); if (a instanceof Error) throw a; return a; };
+  const card = document.createElement("energy-device-card");
+  card.setConfig({ type: "custom:energy-device-card", ...config });
+  const hass = Object.assign(hassOf(states, language, callWS), { config: { time_zone: "Europe/Warsaw" } });
+  card.hass = hass;
+  document.body.append(card);
+  made.push(card);
+  return { card, home, asked, push: (more) => { card.hass = { ...hass, states: { ...states, ...more } }; } };
+}
+const figure = (card, key) => { const el = all(card, `[data-figure=${key}]`)[0]; return el && words(el); };
+const line = (card) => all(card, "path")[0]?.getAttribute("d");
+
+test("the power now with the day's highest, and the day's line with its gap", async (t) => {
+  const { card, asked, push } = mount(t);
+  await settle();
+  assert.equal(words(all(card, ".now")[0]), "1,850 W now, highest today 1,870 W");
+  assert.equal((line(card).match(/M/g) ?? []).length, 2, "unavailable is a gap");
+  assert.equal(asked.find((m) => m.type === "history/history_during_period").start_time, new Date(MIDNIGHT).toISOString());
+  push({ "sensor.w": U(2100, "W") });
+  assert.match(words(card), /2,100 W now, highest today 2,100 W/);
+});
+test("the value on show belongs to the day, also where the history does not have it yet", async (t) => {
+  const { card } = mount(t, { states: { ...STATES, "sensor.w": U(1900, "W") } });
+  await settle();
+  assert.equal(words(all(card, ".now")[0]), "1,900 W now, highest today 1,900 W");
+});
+test("a power in kW is told in W", async (t) => {
+  const { card } = mount(t, { states: { ...STATES, "sensor.w": U(1.2, "kW") }, day: () => ({ "sensor.w": [point(MIDNIGHT, 1.5)] }) });
+  await settle();
+  assert.match(words(card), /1,200 W now, highest today 1,500 W/);
+});
+test("kWh of today, the week and the month, with since when", async (t) => {
+  const { card } = mount(t, { language: "pl" });
+  await settle();
+  assert.deepEqual(["today", "week", "month"].map((k) => figure(card, k)), ["Dziś 1,6 kWh", "Ten tydzień 5,2 kWh", "Ten miesiąc 6,2 kWh"]);
+});
+test("a meter that is new says since when; one without a row has no data yet", async (t) => {
+  const young = mount(t, { language: "pl", stats: (m) => (m.period === "hour" ? {} : { "sensor.kwh": [row(MIDNIGHT + 14 * HOUR, 0.5), LAST] }) });
+  await settle();
+  assert.deepEqual([figure(young.card, "today"), figure(young.card, "week")], ["Dziś 0,5 kWh od 14:00", "Ten tydzień 0,5 kWh od 18 cze"]);
+  clearSums();
+  t.mock.timers.reset();
+  const none = mount(t, { language: "pl", stats: () => ({}) });
+  await settle();
+  assert.equal(figure(none.card, "month"), "Ten miesiąc — jeszcze brak danych");
+});
+test("the run is a fourth figure while it is given", async (t) => {
+  const { card } = mount(t);
+  await settle();
+  assert.equal(all(card, "[data-figure]").length, 3);
+  card.run = { label: "This wash", kwh: 0.61 };
+  assert.equal(figure(card, "run"), "This wash 0.6 kWh");
+  card.run = null;
+  assert.equal(all(card, "[data-figure]").length, 3);
+});
+test("without a power sensor no line, without a counter no kWh", async (t) => {
+  const meter = mount(t, { config: { stat: "sensor.kwh" } });
+  await settle();
+  assert.deepEqual([all(meter.card, ".now, svg").length, all(meter.card, "[data-figure]").length], [0, 3]);
+  assert.ok(!meter.asked.some((m) => m.type.startsWith("history/")));
+  t.mock.timers.reset();
+  const power = mount(t, { config: { rate: "sensor.w" } });
+  await settle();
+  assert.deepEqual([all(power.card, ".now").length, all(power.card, "[data-figure]").length], [1, 0]);
+  assert.throws(() => document.createElement("energy-device-card").setConfig({}), /stat or rate/);
+});
+test("voltage, current and the counter, where they are named and can be read", async (t) => {
+  const { card, push } = mount(t, { config: { stat: "sensor.kwh", rate: "sensor.w", voltage: "sensor.v", current: "sensor.a" } });
+  await settle();
+  assert.equal(words(all(card, ".more")[0]), "Voltage 231 V Current 8.0 A Meter 12.4 kWh");
+  push({ "sensor.v": state("unavailable") });
+  assert.doesNotMatch(words(card), /Voltage/);
+});
+test("a tap on a reading opens Home Assistant's details of its sensor", async (t) => {
+  const { card } = mount(t, { config: { stat: "sensor.kwh", rate: "sensor.w", voltage: "sensor.v" } }), got = [];
+  await settle();
+  const listen = (e) => got.push([e.detail.entityId, e.composed]);
+  document.body.addEventListener("hass-more-info", listen);
+  all(card, "[data-entity]").forEach((e) => e.click());
+  document.body.removeEventListener("hass-more-info", listen);
+  assert.deepEqual([...new Set(got.map(([id]) => id))].sort(), ["sensor.kwh", "sensor.v", "sensor.w"]);
+  assert.ok(got.every(([, composed]) => composed));
+});
+test("after a failed read what is shown stays and says of when it is", async (t) => {
+  const { card, home } = mount(t);
+  await settle();
+  assert.equal(all(card, "[data-old]")[0].hidden, true);
+  home.stats = home.day = () => new Error("no");
+  t.mock.timers.tick(5 * 60_000 + 10_000);
+  await settle();
+  assert.equal(figure(card, "today"), "Today 1.6 kWh");
+  assert.match(words(all(card, "[data-old]")[0]), /as of 20:00/);
+});
+test("nothing could be read: it says so, and the power now still stands", async (t) => {
+  const { card } = mount(t, { stats: () => new Error("no"), day: () => new Error("no") });
+  await settle();
+  assert.match(words(card), /1,850 W now/);
+  assert.match(words(card), /data could not be read/);
+});
+test("a sensor out of reach says so", async (t) => {
+  const { card } = mount(t, { states: { ...STATES, "sensor.w": state("unavailable") } });
+  await settle();
+  assert.match(words(all(card, ".now")[0]), /^— no connection/);
+});
+test("all its parts are there before the first answer, so that it does not grow", async (t) => {
+  const { card } = mount(t, { config: { stat: "sensor.kwh", rate: "sensor.w", voltage: "sensor.v" } });
+  const count = () => ["svg", ".now", "[data-figure]", ".figs small", ".more", ".axis"].map((s) => all(card, s).length);
+  const before = count();
+  await settle();
+  assert.deepEqual(count(), before);
+});
+test("after midnight the day begins anew", async (t) => {
+  const { card, asked } = mount(t);
+  await settle();
+  t.mock.timers.tick(4 * HOUR + 60_000);
+  await settle();
+  assert.equal(asked.filter((m) => m.type.startsWith("history/")).at(-1).start_time, "2026-06-18T22:00:00.000Z");
+  assert.ok(card.isConnected);
+});
+test("a night without answers: what was counted for another day, week or month does not stand under this one", async (t) => {
+  const { card, home } = mount(t);
+  await settle();
+  home.stats = home.day = () => new Error("down");
+  t.mock.timers.tick(4 * HOUR + 60_000);
+  await settle();
+  assert.deepEqual(["week", "month"].map((k) => figure(card, k)), ["This week 5.2 kWh", "This month 6.2 kWh"]);
+  assert.doesNotMatch(figure(card, "today"), /\d/);
+  assert.equal(words(all(card, ".now")[0]), "1,850 W now");
+  t.mock.timers.tick(4 * 24 * HOUR);                                 // into Monday
+  await settle();
+  assert.doesNotMatch(figure(card, "week"), /\d/);
+  assert.match(figure(card, "month"), /6\.2 kWh/);
+});
+test("a sensor that reports every second is a short line that keeps its peak", () => {
+  const rows = Array.from({ length: 50_000 }, (_, i) => ({ t: i * 1000, v: i === 20_001 ? 3000 : 10 }));
+  const { d, most } = powerPath(rows, 0, 50_000_000);
+  assert.equal(most, 3000);
+  assert.ok(d.length < 40_000);
+  assert.match(d, /V0(\.0)?H/);
+});

@@ -1,0 +1,156 @@
+[#
+  The installation diagram's Home Assistant package (SPEC-102). Rendered once per home (lang en) by
+  tools/domosenso_render.py; double square brackets are the renderer's, {{ }} / {% %} stay for Home
+  Assistant. Inputs: component.yaml `inputs:`.
+
+  Each block with a power becomes a sensor, in W and one sign, that says how certain its value is. The
+  checked description itself goes to the card as an attribute. Nothing here switches a device.
+#]
+[%- set blocks = inputs.blocks | default([]) -%]
+[%- set lines = inputs.lines | default([]) -%]
+[%- set outage = inputs.outage | default({}) -%]
+[%- set KINDS = ['grid', 'meter', 'solar', 'battery', 'inverter', 'loads', 'junction'] -%]
+[%- set CERTAIN = ['measured', 'calculated', 'estimated'] -%]
+[%- set PHASES = ['l1', 'l2', 'l3'] -%]
+[%- set ID = 'abcdefghijklmnopqrstuvwxyz0123456789_' -%]
+[%- macro stop(text) -%][[ fail('installation-diagram: ' ~ text) ]][%- endmacro -%]
+[%- macro entity(name, value) -%]
+[%- if value is not string or (value.split('.') | length) != 2 or not value.split('.')[0] or not value.split('.')[1] or (value | list | reject('in', ID ~ '.') | list) %][[ stop(name ~ ' must be an entity id, not ' ~ value) ]][% endif -%]
+[%- endmacro -%]
+[%- macro known(name, value, keys) -%]
+[%- if value is not mapping %][[ stop(name ~ ' must be a mapping') ]][% endif -%]
+[%- for k in value if k not in keys %][[ stop(name ~ '.' ~ k ~ ' is not known; use ' ~ keys | join(', ')) ]][% endfor -%]
+[%- endmacro -%]
+[%- macro listed(name, value) -%]
+[%- if value is string or value is mapping or value is not sequence or not value %][[ stop(name ~ ' must be a list') ]][% endif -%]
+[%- endmacro -%]
+[%- macro number(name, value) -%]
+[%- if value is not number or value is boolean %][[ stop(name ~ ' must be a number, not ' ~ value) ]][% endif -%]
+[%- endmacro -%]
+[%- macro one_of(name, value, choices) -%]
+[%- if value not in choices %][[ stop(name ~ ' must be ' ~ choices | join(' or ') ~ ', not ' ~ value) ]][% endif -%]
+[%- endmacro -%]
+[%- macro place(name, value) -%]
+[[ listed(name, value) ]]
+[%- if value | length != 2 %][[ stop(name ~ ' must be [column, row]') ]][% endif -%]
+[%- for v in value %][[ number(name, v) ]][% if not 0 <= v <= 20 or v * 4 != (v * 4) | int %][[ stop(name ~ ' takes quarter steps from 0 to 20, not ' ~ v) ]][% endif %][% endfor -%]
+[%- endmacro -%]
+[#- `powered`: the blocks a term may name, those listed above it, which rules out a ring. -#]
+[%- macro power_of(name, value, powered) -%]
+[[ known(name, value, ['sum', 'min']) ]]
+[%- if value.sum is not defined %][[ stop(name ~ ' needs sum') ]][% endif -%]
+[[ listed(name ~ '.sum', value.sum) ]]
+[%- if value.min is defined %][[ number(name ~ '.min', value.min) ]][% endif -%]
+[%- for t in value.sum -%]
+[[ known(name ~ '.sum', t, ['entity', 'block', 'factor']) ]]
+[%- if (t.entity is defined) == (t.block is defined) %][[ stop(name ~ '.sum: a term is an entity or a block') ]][% endif -%]
+[%- if t.entity is defined %][[ entity(name ~ '.sum', t.entity) ]][% elif t.block not in powered %][[ stop(name ~ '.sum: ' ~ t.block ~ ' is no block with a power listed above it') ]][% endif -%]
+[%- if t.factor is defined %][[ number(name ~ '.factor', t.factor) ]][% endif -%]
+[%- endfor -%]
+[%- endmacro -%]
+[%- macro ha_string(text) -%][[ text | string | tojson | replace('{', '\\u007b') | replace('}', '\\u007d') | replace('%', '\\u0025') ]][%- endmacro -%]
+[%- set ids = [] -%][%- set powered = [] -%][%- set places = [] -%]
+[%- set checks %]
+[[ listed('blocks', blocks) ]]
+[%- if lines is string or lines is mapping or lines is not sequence %][[ stop('lines must be a list') ]][% endif -%]
+[%- for b in blocks -%]
+[[ known('blocks', b, ['id', 'kind', 'label', 'at', 'items', 'power', 'certainty', 'backed_up', 'readings', 'level']) ]]
+[%- if b.id is not defined or b.id is not string or not b.id or (b.id | list | reject('in', ID) | list) %][[ stop('every block needs an id of small letters, digits and _') ]][% endif -%]
+[%- set at = 'blocks.' ~ b.id -%]
+[%- if b.id in ids %][[ stop('two blocks have the id ' ~ b.id) ]][% endif -%]
+[%- if b.kind is not defined %][[ stop(at ~ ' needs kind') ]][% endif -%][[ one_of(at ~ '.kind', b.kind, KINDS) ]]
+[%- if b.at is not defined %][[ stop(at ~ ' needs at') ]][% endif -%][[ place(at ~ '.at', b.at) ]]
+[%- if b.at | join(',') in places %][[ stop(at ~ ' stands in the place of another block') ]][% endif -%]
+[%- if b.label is defined and b.label is not string %][[ stop(at ~ '.label must be text') ]][% endif -%]
+[%- if 'items' in b %][[ listed(at ~ '.items', b['items']) ]][% for i in b['items'] if i is not string %][[ stop(at ~ '.items must be texts') ]][% endfor %][% endif -%]
+[%- if b.backed_up is defined and b.backed_up is not boolean %][[ stop(at ~ '.backed_up must be true or false') ]][% endif -%]
+[%- if b.readings is defined %][[ listed(at ~ '.readings', b.readings) ]][% for e in b.readings %][[ entity(at ~ '.readings', e) ]][% endfor %][% endif -%]
+[%- if b.level is defined %][[ entity(at ~ '.level', b.level) ]][% endif -%]
+[%- if b.certainty is defined %][[ one_of(at ~ '.certainty', b.certainty, CERTAIN) ]][% if b.power is not defined %][[ stop(at ~ '.certainty needs power') ]][% endif %][% endif -%]
+[%- if b.power is defined %][[ power_of(at ~ '.power', b.power, powered) ]][% set _ = powered.append(b.id) %][% endif -%]
+[%- set _ = ids.append(b.id) -%][%- set _ = places.append(b.at | join(',')) -%]
+[%- endfor -%]
+[%- for l in lines -%]
+[%- set at = 'lines.' ~ loop.index -%]
+[[ known(at, l, ['from', 'to', 'power', 'phases', 'wires', 'ct', 'certainty', 'switch', 'on_when', 'via']) ]]
+[%- for k in ['from', 'to'] if l[k] is not defined or l[k] not in ids %][[ stop(at ~ '.' ~ k ~ ' must be the id of a block, not ' ~ l[k] | default('nothing')) ]][% endfor -%]
+[%- if l.from == l.to %][[ stop(at ~ ' leads from ' ~ l.from ~ ' to itself') ]][% endif -%]
+[%- if (l.power is defined) == (l.phases is defined) %][[ stop(at ~ ' needs power or phases, one of them') ]][% endif -%]
+[%- if l.power is defined %][[ power_of(at ~ '.power', l.power, powered) ]][% else %][[ known(at ~ '.phases', l.phases, PHASES) ]][% if not l.phases %][[ stop(at ~ '.phases is empty') ]][% endif %][% for p, v in l.phases.items() %][[ power_of(at ~ '.phases.' ~ p, v, powered) ]][% endfor %][% endif -%]
+[%- if l.wires is defined and l.wires is not boolean %][[ stop(at ~ '.wires must be true or false') ]][% endif -%]
+[%- if l.ct is defined and (not l.wires | default(false) or l.ct not in l.phases | default({})) %][[ stop(at ~ '.ct must be a phase of a line with wires') ]][% endif -%]
+[%- if l.wires | default(false) and l.phases is not defined %][[ stop(at ~ '.wires needs phases') ]][% endif -%]
+[%- if l.certainty is defined %][[ one_of(at ~ '.certainty', l.certainty, CERTAIN) ]][% endif -%]
+[%- if l.switch is defined and (l.switch is not string or not l.switch) %][[ stop(at ~ '.switch must be a name') ]][% endif -%]
+[%- if l.switch is defined and l.on_when is not defined %][[ stop(at ~ '.switch needs on_when') ]][% endif -%]
+[%- if l.on_when is defined -%]
+[[ known(at ~ '.on_when', l.on_when, ['entity', 'block', 'above', 'state']) ]]
+[%- if (l.on_when.entity is defined) == (l.on_when.block is defined) %][[ stop(at ~ '.on_when needs an entity or a block') ]][% endif -%]
+[%- if (l.on_when.above is defined) == (l.on_when.state is defined) %][[ stop(at ~ '.on_when needs above or state') ]][% endif -%]
+[%- if l.on_when.entity is defined %][[ entity(at ~ '.on_when.entity', l.on_when.entity) ]][% elif l.on_when.block not in powered %][[ stop(at ~ '.on_when: ' ~ l.on_when.block ~ ' is no block with a power') ]][% endif -%]
+[%- if l.on_when.above is defined %][[ number(at ~ '.on_when.above', l.on_when.above) ]][% elif l.on_when.state is not string %][[ stop(at ~ '.on_when.state must be text; put it in quotes') ]][% endif -%]
+[%- endif -%]
+[%- if l.via is defined %][[ listed(at ~ '.via', l.via) ]][% for p in l.via %][[ place(at ~ '.via', p) ]][% endfor %][% endif -%]
+[%- endfor -%]
+[%- if outage -%]
+[[ known('outage', outage, ['entity', 'state']) ]]
+[%- if outage.entity is not defined %][[ stop('outage needs entity') ]][% endif -%][[ entity('outage.entity', outage.entity) ]]
+[%- if outage.state is defined and (outage.state is not string or not outage.state or (outage.state | lower | list | reject('in', ID ~ '- ') | list)) %][[ stop('outage.state must be the text of a state; put it in quotes') ]][% endif -%]
+[%- endif -%]
+[%- endset -%]
+[#- The card gets the blocks without their sums, which are sensors here, and the lines as they are. -#]
+[%- set shown = [] -%]
+[%- for b in blocks -%]
+[%- set o = {'powered': b.power is defined} -%]
+[%- for k, v in b.items() if k not in ['power', 'certainty'] %][% set _ = o.update({k: v}) %][% endfor -%]
+[%- set _ = shown.append(o) -%]
+[%- endfor -%]
+[%- macro id_of(t) -%][[ t.entity if t.entity is defined else 'sensor.installation_' ~ t.block ~ '_power' ]][%- endmacro -%]
+[%- set outage_state = "'" ~ outage.state | default('off') ~ "'" -%]
+[%- set dies = [] -%]
+[%- for b in blocks if not b.backed_up | default(false) and b.kind not in ['solar', 'battery'] %][% set _ = dies.append(b.id) %][% endfor -%]
+template:
+  - sensor:
+[%- for b in blocks if b.power is defined %]
+[%- set terms = b.power.sum -%]
+[%- set plain = terms | length == 1 and terms[0].entity is defined and terms[0].factor | default(1) in [1, -1] -%]
+[%- set own = b.certainty | default('measured' if plain else 'calculated') %]
+      - name: "Installation [[ b.id ]] power"
+        default_entity_id: sensor.installation_[[ b.id ]]_power
+        unique_id: installation_[[ b.id ]]_power
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        attributes:
+          component: installation-diagram
+          # An estimate stays one in every sum it is part of, while it counts (30 W).
+          certainty: "{{ [% for t in terms if t.block is defined and own != 'estimated' %]'estimated' if state_attr('[[ id_of(t) ]]', 'certainty') == 'estimated' and states('[[ id_of(t) ]]') | float(0) | abs >= 30 else [% endfor %]'[[ own ]]' }}"
+        # Without the grid a block that dies with it counts as nothing, also when its meter is silent.
+        availability: "{{ [% for t in terms %][% if outage and t.block is defined and t.block in dies %](is_state('[[ outage.entity ]]', [[ outage_state ]]) or states('[[ id_of(t) ]]') | is_number)[% else %]states('[[ id_of(t) ]]') | is_number[% endif %][% if not loop.last %] and [% endif %][% endfor %] }}"
+        state: >-
+          {% set k = {'kW': 1000, 'MW': 1000000} %}
+          {% set sum = [% for t in terms %]states('[[ id_of(t) ]]') | float(0) * k.get(state_attr('[[ id_of(t) ]]', 'unit_of_measurement'), 1) * [[ t.factor | default(1) ]][% if not loop.last %] + [% endif %][% endfor %] %}
+          {{ ([% if b.power.min is defined %][sum, [[ b.power.min ]]] | max[% else %]sum[% endif %] + 0) | round(1) }}
+[%- endfor %]
+      # Whether the grid is there, and the description of the installation for the card. Always available,
+      # so that the description stays readable; unknown without a reading.
+      - name: "Installation diagram"
+        default_entity_id: sensor.installation_diagram
+        unique_id: installation_diagram
+        attributes:
+          component: installation-diagram
+          diagram: >-
+            {{ [[ ha_string({'blocks': shown, 'lines': lines} | tojson) ]] | from_json }}
+[%- if outage %]
+        state: >-
+          {% set grid = states('[[ outage.entity ]]') %}
+          {{ none if grid in ['unknown', 'unavailable'] else 'outage' if grid == [[ ha_string(outage.state | default('off')) ]] else 'on_grid' }}
+[%- else %]
+        state: "{{ none }}"
+[%- endif %]
+
+# A description that never changes needs no history.
+recorder:
+  exclude:
+    entities:
+      - sensor.installation_diagram
