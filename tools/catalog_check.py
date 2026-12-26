@@ -169,6 +169,8 @@ def _artifact_paths(artifacts: dict) -> list[tuple[str, str, bool]]:
 
 
 RAMKA_NG_PLACEMENTS = ["far", "near", "hand"]
+# The same list as in components/ramka/templates/_ng.jinja.
+RAMKA_NG_SCREEN_KEYS = ["id", "label", "placement", "room", "tablet", "stand", "local", "appliance_areas", "appliance_control"]
 _SLUG = re.compile(r"^[a-z0-9_]+$")
 _ENTITY_ID = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
 
@@ -183,6 +185,7 @@ def check_ramka_ng(inputs: dict, rooms: list[str] | None = None) -> list[str]:
     tablets = 0
     for n, screen in enumerate(ng.get("screens") or []):
         where = f"ng.screens.{n}"
+        errors += [f"{where}.{key}: not a key of a screen ({', '.join(RAMKA_NG_SCREEN_KEYS)})" for key in screen if key not in RAMKA_NG_SCREEN_KEYS]
         sid = screen.get("id")
         if not isinstance(sid, str) or not _SLUG.match(sid):
             errors.append(f"{where}.id: '{sid}' is not a slug ([a-z0-9_]+)")
@@ -199,6 +202,12 @@ def check_ramka_ng(inputs: dict, rooms: list[str] | None = None) -> list[str]:
             errors.append(f"{where}.stand: '{stand}' is not an entity id")
         if not isinstance(screen.get("local", False), bool):
             errors.append(f"{where}.local: '{screen.get('local')}' is not true or false")
+        if not isinstance(screen.get("appliance_control", True), bool):
+            errors.append(f"{where}.appliance_control: '{screen.get('appliance_control')}' is not true or false")
+        areas = screen.get("appliance_areas") or []
+        # An id of digits alone is a number in YAML.
+        if not (isinstance(areas, list) and all(isinstance(a, (str, int)) and not isinstance(a, bool) and _SLUG.match(str(a)) for a in areas)):
+            errors.append(f"{where}.appliance_areas: '{areas}' is not a list of area ids")
         room = screen.get("room")
         if room is not None and rooms is not None and room not in rooms:
             errors.append(f"{where}.room: '{room}' is not a room of the home")

@@ -1,0 +1,110 @@
+// One machine as a still picture, for a tile (widgets/appliance-tile.js): the same layers as the moving one
+// (widgets/appliance.js) as they are when nothing turns, without its loop, its canvases and its digits. The picture
+// stays as it is while the state's look does, and a new one takes over only when it can be drawn. The caller writes name and state, which are there without it too.
+import { GEOMETRY } from "../art/appliances/geometry.js";
+import { HEAP, frameAt, isOpen, loaded, newFrame, isLit, sceneOf, toneOf } from "../design/appliance-motion.js";
+import { applianceCss } from "../design/tokens.js";
+import { KINDS } from "./appliance-kinds.js";
+import { pictureUrl } from "./appliance.js";
+
+const CSS = `
+:host { ${applianceCss()} display: block; position: relative; width: 100%; height: 100%; container-type: size; pointer-events: none; }
+img, i { position: absolute; display: block; margin: 0; }
+/* The clear margin of the picture hangs over the sides, as in the moving one. */
+.frame { position: absolute; left: 50%; bottom: 0; height: min(100cqh, 150cqw); aspect-ratio: 880 / 1100; transform: translateX(-50%); }
+.frame::before { content: ""; position: absolute; left: 7%; width: 86%; bottom: 1.6%; height: 6%; background: var(--app-floor); }
+.frame[data-slim]::before { left: 19%; width: 62%; }
+/* Nothing is seen before the machine's own picture: else its drum would hang in the air. */
+.frame:not([data-there]) { visibility: hidden; }
+/* The door needs room to its left: the machine steps back for it, unless the place is wide enough for both (slotOf). */
+.frame[data-open] { transform: translateX(-33%) scale(.62); transform-origin: 50% 96%; }
+@container (min-aspect-ratio: 112 / 100) { .frame[data-open] { transform: translateX(-22.3%); } }
+.body, .in { left: 0; top: 0; width: 100%; height: 100%; }
+.open { left: -50%; top: 0; width: 150%; height: 100%; }
+.hole { position: absolute; overflow: hidden; background: var(--app-hole); }
+.round { border-radius: 50%; }
+/* Seen closer: the element is as large as the machine's telling part (partOf), the picture as much larger. */
+:host([data-part]) { overflow: hidden; border-radius: var(--round); }
+:host([data-part]) .frame { left: var(--fl); top: var(--ft); bottom: auto; width: var(--fw); height: var(--fh); aspect-ratio: auto; transform: none; }
+:host([data-part]) .frame::before { display: none; }
+/* A round part ends by itself; a square one would end in a line under the picture. */
+:host([data-part="square"]) { --end: linear-gradient(to bottom, black 58%, transparent 96%); -webkit-mask-image: var(--end); mask-image: var(--end); }
+.in[data-square] { height: auto; aspect-ratio: 1; top: 50%; transform: translateY(-50%); }
+.standby { background: var(--app-standby); }
+.lamp { mix-blend-mode: overlay; left: 0; top: 0; width: 100%; height: 100%; background: var(--app-lamp); }
+.lamp[data-warm] { background: var(--app-lamp-warm); }
+.shade { left: 0; top: 0; width: 100%; height: 100%; background: var(--app-shade); }
+.frame[data-scene="offline"] { filter: grayscale(1) contrast(.75); opacity: .82; }
+`;
+const TONES = ["water", "heat", "alert", "light", "on", "lamp", "lamp-warm"].map((t) => `.light[data-tone="${t}"] { background: var(--app-glow-${t}); box-shadow: var(--app-halo-${t}); }`).join("\n");
+
+// What tells the kind from afar, as fractions of its closed picture: x, y, width, height.
+export function partOf(kind) {
+  const { picture, rim } = KINDS[kind], geo = GEOMETRY[`${picture}-closed`], aspect = geo.w / geo.h;
+  if (geo.glass) { const r = geo.glass.r * rim; return [geo.glass.cx - r, geo.glass.cy - r * aspect, r * 2, r * 2 * aspect]; }
+  const [x, y, w, h] = geo.window, more = w * (rim - 1) / 2;
+  return [x - more, y - more * aspect, w + more * 2, h + more * 2 * aspect];
+}
+
+// How wide a place is, by its height, in which a machine is as large with its door open as one that is shut.
+const SHUT = .74, AJAR = 1.14;
+export const slotOf = (m) => (m.door === "open" && GEOMETRY[`${KINDS[m.kind].picture}-open`] ? AJAR : SHUT);
+
+const pct = (v) => `${+(v * 100).toFixed(2)}%`;
+const box = (x, y, w, h) => `left:${pct(x)};top:${pct(y)};width:${pct(w)};height:${pct(h)}`;
+const img = (name, classes, more = "") => `<img src="${pictureUrl(name)}" class="${classes}" alt="" draggable="false" decoding="sync" ${more}>`;
+
+function html(machine, scene) {
+  const { picture, inside, load } = KINDS[machine.kind], geo = GEOMETRY[`${picture}-closed`], round = !!geo.glass, aspect = geo.w / geo.h;
+  const at = round ? [geo.glass.cx - geo.glass.r, geo.glass.cy - geo.glass.r * aspect, geo.glass.r * 2, geo.glass.r * 2 * aspect] : geo.window;
+  const f = frameAt(scene, 0, "still", newFrame()), size = HEAP.size / 2, l = f.laundry;
+  const heap = load && loaded(machine) ? img(load, "", `style="${box(.5 - size / 2 + l.x / 2, .5 - size / 2 + l.y / 2, size, size)}"`) : "";
+  const open = isOpen(machine) && GEOMETRY[`${picture}-open`];
+  return `<div class="frame"><div class="hole${round ? " round" : ""}" style="${box(...at)}">${inside.map((n) => img(n, "in", round ? "" : "data-square")).join("")}${heap}<i class="shade" style="opacity:${+f.dim.toFixed(2)}"></i>${["spray", "mist"].includes(scene) ? `<i class="lamp"${scene === "mist" ? " data-warm" : ""}></i>` : ""}</div>`
+    + `${open ? img(`${picture}-open`, "open") : img(`${picture}-closed`, "body")}<i class="light${round ? " round" : ""}" data-tone="${toneOf(scene)}" style="${box(...at)};opacity:${+f.glow.toFixed(2)}"></i>${geo.display && isLit(machine) && !open ? `<i class="standby" style="${box(...geo.display)}"></i>` : ""}</div>`;
+}
+
+export function stillPicture(host, machine) {
+  const el = document.createElement("div"), root = el.attachShadow({ mode: "open" });
+  el.setAttribute("aria-hidden", "true");
+  root.innerHTML = `<style>${CSS}\n${TONES}</style>`;
+  host.append(el);
+  let shown = null, last = null, failed = false, noOpen = false;
+  // A machine without its own picture would leave its drum hanging in the air, and the one before it tells what is no longer
+  // so; another part may be missing.
+  root.addEventListener("error", (e) => {
+    failed ||= root.lastElementChild.contains(e.target);
+    if (!e.target.matches?.(".body, .open")) e.target.remove?.();
+    // Without the picture of its open door the closed one stands in, as in the moving one.
+    else if (e.target.matches(".open") && root.lastElementChild.contains(e.target)) { root.lastElementChild.remove(); noOpen = true; update(last); }
+    else if (root.lastElementChild.contains(e.target)) for (const f of root.querySelectorAll(".frame")) f.remove();
+    else e.target.closest(".frame").remove();
+  }, true);
+  // The network was away: once more when somebody looks again, not with every reading.
+  const again = () => { if ((failed || noOpen) && !document.hidden) { noOpen = false; shown = null; update(last); } };
+  document.addEventListener("visibilitychange", again);
+  function update(machine) {
+    last = machine;
+    noOpen &&= isOpen(machine);
+    const m = noOpen ? { ...machine, door: null } : machine;
+    const scene = sceneOf(m), look = [m.kind, scene, loaded(m), isOpen(m), isLit(m)].join();
+    if (look === shown) return;
+    shown = look; failed = false;
+    const [x, y, w, h] = partOf(m.kind), geo = GEOMETRY[`${KINDS[m.kind].picture}-closed`];
+    for (const [k, v] of Object.entries({ "--fl": pct(-x / w), "--ft": pct(-y / h), "--fw": pct(1 / w), "--fh": pct(1 / h), "--ratio": (w * geo.w / (h * geo.h)).toFixed(3), "--round": geo.glass ? "50%" : "9%" })) el.style.setProperty(k, v);
+    const t = document.createElement("template");
+    t.innerHTML = html(m, scene);
+    const frame = t.content.firstChild;
+    frame.dataset.scene = scene;
+    frame.toggleAttribute("data-open", isOpen(m)); frame.toggleAttribute("data-slim", geo.box[2] < .6);
+    root.append(frame);
+    // By `load`, not decode(): a hidden page (the screen is off) holds decode() back, and the tile would be empty when it
+    // comes on. decoding="sync" draws all parts in the same frame.
+    const waits = new Set([...frame.querySelectorAll("img")].filter((i) => !(i.complete && i.naturalWidth)));
+    const there = () => { if (waits.size || look !== shown || frame.parentNode !== root) return; for (const old of root.querySelectorAll(".frame")) if (old !== frame) old.remove(); frame.dataset.there = ""; };
+    for (const i of [...waits]) for (const type of ["load", "error"]) i.addEventListener(type, () => { waits.delete(i); there(); }, { once: true });
+    there();
+  }
+  update(machine);
+  return { update, part(on) { if (on) el.dataset.part = GEOMETRY[`${KINDS[last.kind].picture}-closed`].glass ? "round" : "square"; else delete el.dataset.part; }, destroy() { document.removeEventListener("visibilitychange", again); el.remove(); } };
+}

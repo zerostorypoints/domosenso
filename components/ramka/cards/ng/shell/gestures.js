@@ -23,7 +23,7 @@ export function attachGestures(el, { onSwipe, onTap } = {}) {
   // pointer of type touch is ignored: its touch events count.
   const begin = (e, x, y, id) => {
     const path = e.composedPath?.() ?? [e.target];
-    if (path.some((n) => n?.nodeType === 1 && n.matches?.(OWN) && !n.matches("[data-quick], .as-machine, .as-group, .as-all"))) return;
+    if (path.some((n) => n?.nodeType === 1 && n.matches?.(OWN) && !n.matches("[data-quick], .apc, .as-machine, .as-group, .as-all"))) return;
     start = { id, x, y, t: Date.now() };
   };
   const finish = (e, x, y, id) => {

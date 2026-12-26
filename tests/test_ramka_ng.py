@@ -1,5 +1,6 @@
 """Ramka NG, the `ng` input: off means today's Ramka byte for byte; invalid screens are refused."""
 import copy
+import difflib
 import json
 import re
 from pathlib import Path
@@ -61,6 +62,14 @@ def test_valid_ng_has_no_errors():
     (screens(wall(id="Living Room")), "slug"),
     (screens(wall(stand="not an entity")), "stand"),
     (screens(wall(room="nowhere")), "room"),
+    (screens(wall(appliance_areas="kitchen")), "appliance_areas"),
+    (screens(wall(appliance_areas=["The Kitchen"])), "appliance_areas"),
+    (screens(wall(appliance_areas=[True])), "appliance_areas"),
+    (screens(wall(appliance_control="false")), "appliance_control"),
+    (screens(wall(appliance_control=0)), "appliance_control"),
+    (screens(wall(appliance_control=None)), "appliance_control"),
+    (screens(wall(appliances_control=False)), "ng.screens.0.appliances_control: not a key of a screen (id, label, "),
+    (screens(wall(appliances_control=None)), "ng.screens.0.appliances_control: not a key of a screen"),
 ])
 def test_ng_screens_validated(ng, text):
     errors = cc.check_ramka_ng({"ng": ng}, rooms=["living_room"])
@@ -100,11 +109,12 @@ def test_ng_helpers_per_screen(tmp_path):
     ent = lambda dom, key: pkg[dom].get(f"{p}_ng_{key}")
     for s, tablet in (("wall", True), ("ipad", False)):
         for key, opts in (("ui", ["ambient", "dashboard"]), ("placement", ["far", "near", "hand"]),
-                          ("back", ["30", "60", "300", "stand"]), ("approach", ["home", "controls", "stay"]),
+                          ("back", ["30", "60", "300", "stand", "off"]), ("approach", ["home", "controls", "stay"]),
                           ("theme", ["dark", "light"]), ("font", ["geist", "system", "own"]),
                           ("look", ["sharp", "editorial", "warm"])):
             assert ent("input_select", f"{s}_{key}")["options"] == opts, (s, key)
-        for key, choices in (("photo_mode", ["separate", "interleaved"]), ("event_preview", ["follow_rotation", "show", "hide"])):
+        for key, choices in (("photo_mode", ["separate", "interleaved"]), ("event_preview", ["follow_rotation", "show", "hide"]),
+                             ("appliances_mode", ["list", "active", "takeover"]), ("appliances_motion", ["full", "calm", "still"])):
             helper = ent("input_select", f"{s}_{key}")
             assert helper["options"] == choices and "initial" not in helper
         assert (ent("input_select", f"{s}_frontend") is not None) is tablet
@@ -246,6 +256,7 @@ def test_ng_automations_exist_per_screen(tmp_path):
 
         done = autos[f"{p}_ng_{s}_back_done"]
         assert done["triggers"][0]["event_type"] == "timer.finished"
+        assert f"not is_state('input_select.{p}_ng_{s}_back', 'off')" in done["conditions"][0]["value_template"], "a running time ends in nothing once it is off"
         assert done["triggers"][0]["event_data"] == {"entity_id": f"timer.{p}_ng_{s}_back"}
         assert done["actions"][-1]["target"]["entity_id"] == f"input_select.{p}_ng_{s}_ui"
         assert done["actions"][-1]["data"] == {"option": "ambient"}
@@ -479,7 +490,7 @@ def test_screen_contract_follows_ng(tmp_path):
     assert "ng:" not in state
     # Every NG page this home's inputs give, in the rail's order (Task 9 of the pages plan).
     ids = re.findall(r'"id": "(\w+)"', screens.split("{% else %}")[0])
-    assert ids == ["overview", "home", "controls", "climate", "air", "energy", "music", "photos", "plants", "status", "calendar", "settings"]
+    assert ids == ["overview", "home", "controls", "climate", "air", "energy", "appliances", "music", "photos", "plants", "status", "calendar", "settings"]
     assert '"icon"' in screens and '"label"' in screens
     # screen_show: a page id under NG sets _ui dashboard and _page.
     show = pkg["script"]["ramka_screen_show"]
@@ -573,7 +584,7 @@ def test_ng_dashboard_views_and_config(tmp_path):
             assert APP_KEYS <= set(card) and set(card) - APP_KEYS <= PAGE_KEYS, set(card) ^ APP_KEYS
             assert card["type"] == "custom:ramka-app" and card["prefix"] == p and card["lang"] == lang
             assert card["screen"]["id"] == sid and set(card["screen"]) == {"id", "label", "placement", "room", "tablet", "stand"}
-            want = HELPER_KEYS | {"photo_mode", "event_preview"} | ({"frontend"} if sid == "wall" else set())
+            want = HELPER_KEYS | {"photo_mode", "event_preview", "appliances_mode", "appliances_motion"} | ({"frontend"} if sid == "wall" else set())
             assert set(card["helpers"]) == want
             assert card["helpers"]["ui"] == f"input_select.{p}_ng_{sid}_ui"
             assert card["helpers"]["hidden"] == f"input_text.{p}_ng_{sid}_hidden"
@@ -721,7 +732,7 @@ def test_ng_reset_script_sets_the_seed_values(tmp_path):
         assert choice["conditions"][0]["value_template"] == f"{{{{ screen == '{s}' }}}}"
         sets = _sets(choice["sequence"])
         assert sets and all(f"_ng_{s}_" in e for e, _, _ in sets)
-        for field, default in [("photo_mode", "separate"), ("event_preview", "follow_rotation")]:
+        for field, default in [("photo_mode", "separate"), ("event_preview", "follow_rotation"), ("appliances_mode", "list"), ("appliances_motion", "full")]:
             assert (f"input_select.{p}_ng_{s}_{field}", "input_select.select_option", default) in sets
         union |= sets
     # The reset leaves the frontend select alone: switching frontends is its own choice.
@@ -793,7 +804,7 @@ def test_every_ng_key_is_in_every_language():
 # ---- Task 1 of the pages plan: every page's sources in the ramka-app config ------------------------
 
 PAGE_KEYS = {"wind_sensor", "lights", "lights_all_off", "covers", "actions", "timers", "power_meters", "mains", "climate", "air",
-             "plants", "status", "energy", "energy_page", "photos", "floorplan", "exit_left", "kiosk_user"}
+             "plants", "status", "energy", "energy_page", "appliances_page", "photos", "floorplan", "exit_left", "kiosk_user"}
 # Entities other components own (audio-sensor's music aliases), which the music visual reads.
 FOREIGN = {"sensor.music_spectrum", "sensor.music_spl_offset", "sensor.music_level",
            # the notices component's (SPEC-077); the card reads them only while the hub is there
@@ -949,7 +960,7 @@ def test_ng_config_power_meters_instead_of_mains(tmp_path):
 def test_ng_config_leaves_out_what_the_home_lacks(tmp_path):
     inputs = demo_inputs()
     for key in ("media_player", "covers", "plants", "calendar", "lights", "lights_all_off", "actions", "photo_dir",
-                "climate", "outside", "air", "energy", "mains", "kiosk_user", "music_visual", "pressure"):
+                "climate", "outside", "air", "energy", "appliances", "mains", "kiosk_user", "music_visual", "pressure"):
         inputs.pop(key, None)
     inputs["status"] = {}
     card = render_all(tmp_path, inputs)["ramka-ng.en.yaml"]["views"][0]["cards"][0]
@@ -978,13 +989,13 @@ def test_ng_screens_follow_the_homes_inputs(tmp_path):
     pkg = ng_package(tmp_path, full_inputs())
     screens = _template_sensor(pkg, "ramka_screen")["attributes"]["screens"]
     listed = json.loads(ha(screens, {"input_select.ramka_ng_wall_frontend": "ng"}))
-    assert [x["id"] for x in listed] == ["overview", "home", "controls", "climate", "air", "energy", "music", "photos", "plants",
+    assert [x["id"] for x in listed] == ["overview", "home", "controls", "climate", "air", "energy", "appliances", "music", "photos", "plants",
                                          "status", "calendar", "settings"]
     assert all(x["label"] and x["icon"].startswith("mdi:") for x in listed)
     # A home without the sources: their pages are not listed (as the pages are not registered).
     inputs = demo_inputs()
     for key in ("media_player", "covers", "plants", "calendar", "lights", "lights_all_off", "actions", "photo_dir",
-                "climate", "outside", "air", "energy", "mains", "music_visual", "pressure"):
+                "climate", "outside", "air", "energy", "appliances", "mains", "music_visual", "pressure"):
         inputs.pop(key, None)
     inputs["status"] = {}
     inputs["status_page"] = False
@@ -1651,6 +1662,129 @@ def test_energy_adds_the_page(tmp_path):
     # The page is in the screen contract (and so in the page select) only with the input.
     assert any(re.search(rb"[\"']id[\"']: [\"']energy[\"']", body) for body in files.values())
     assert not any(re.search(rb"[\"']id[\"']: [\"']energy[\"']", body) for body in plain.values())
+
+
+def test_appliances_adds_the_page(tmp_path):
+    """SPEC-101: the page finds the component's sensors by itself; the input only shows it."""
+    inputs = demo_inputs()
+    assert inputs["appliances"] is True
+    inputs["ng"] = screens(wall(tablet=True, appliance_areas=["kitchen", "unassigned"]), {"id": "ipad", "placement": "hand"})
+    cards = [v["cards"][0] for v in render_all(tmp_path / "a", inputs)["ramka-ng.en.yaml"]["views"]]
+    assert [c["appliances_page"] for c in cards] == [True, True]
+    assert cards[0]["screen"]["appliance_areas"] == ["kitchen", "unassigned"]
+    assert "appliance_areas" not in cards[1]["screen"]
+
+
+def test_appliance_areas_may_be_numbers(tmp_path):
+    ng = screens(wall(tablet=True, appliance_areas=[101, "kitchen"]))
+    assert cc.check_ramka_ng({"ng": ng}) == []
+    card = render_all(tmp_path, {**demo_inputs(), "ng": ng})["ramka-ng.en.yaml"]["views"][0]["cards"][0]
+    assert card["screen"]["appliance_areas"] == ["101", "kitchen"]
+
+
+@pytest.mark.parametrize("areas", ["kitchen", 101, {"kitchen": True}, ["The Kitchen"], [""], [True], [None], [["kitchen"]]])
+def test_appliance_areas_that_are_no_list_of_ids_stop_the_render(tmp_path, areas):
+    with pytest.raises(Exception, match="appliance_areas of the screen wall"):
+        render_files(tmp_path, {**demo_inputs(), "ng": screens(wall(tablet=True, appliance_areas=areas))})
+
+
+def test_appliance_control_is_on_unless_a_screen_locks_it(tmp_path):
+    def cards(name, **kw):
+        ng = screens(wall(tablet=True, **kw), {"id": "ipad", "placement": "hand"})
+        assert cc.check_ramka_ng({"ng": ng}) == []
+        files = render_all(tmp_path / name, {**demo_inputs(), "ng": ng})
+        return files, [[v["cards"][0]["screen"] for v in files[f"ramka-{which}.en.yaml"]["views"] if v["cards"][0].get("type") == "custom:ramka-app"] for which in ("ng",)][0]
+
+    default, plain = cards("a")
+    same, on = cards("b", appliance_control=True)
+    _, locked = cards("c", appliance_control=False)
+    assert same == default and all("appliance_control" not in s for s in plain + on)
+    assert locked[0]["appliance_control"] is False and "appliance_control" not in locked[1]
+
+
+def test_a_locked_screen_is_locked_in_every_language_and_in_the_preview(tmp_path):
+    inputs = {**demo_inputs(), "ng": screens(wall(tablet=True, appliance_control=False))}
+    found = 0
+    for name, body in render_files(tmp_path, inputs).items():
+        text = body.decode()
+        assert text.count("appliance_control: false") == text.count("type: custom:ramka-app"), name
+        found += text.count("appliance_control: false")
+    assert found >= 3
+
+
+@pytest.mark.parametrize("value", ["false", "no", 0, 1, [], {"x": 1}])
+def test_appliance_control_that_is_no_bool_stops_the_render(tmp_path, value):
+    with pytest.raises(Exception, match="appliance_control of the screen wall"):
+        render_files(tmp_path, {**demo_inputs(), "ng": screens(wall(tablet=True, appliance_control=value))})
+
+
+def every_key():
+    return {"label": "Hall", "room": "living_room", "tablet": True, "local": True, "stand": "sensor.hall_battery",
+            "appliance_areas": ["kitchen"], "appliance_control": False}
+
+
+def test_every_known_key_of_a_screen_is_taken_by_the_check_and_the_render(tmp_path):
+    ng = screens(wall(**every_key()))
+    assert set(ng["screens"][0]) == set(cc.RAMKA_NG_SCREEN_KEYS)
+    assert cc.check_ramka_ng({"ng": ng}) == []
+    assert "ramka-ng.en.yaml" in render_files(tmp_path, {**demo_inputs(), "ng": ng})
+    # What is optional may also stand there without a value, but for the lock.
+    empty = {k: None for k in every_key() if k != "appliance_control"}
+    assert cc.check_ramka_ng({"ng": screens(wall(**{**empty, "local": False}))}) == []
+    render_files(tmp_path / "empty", {**demo_inputs(), "ng": screens(wall(**empty))})
+
+
+@pytest.mark.parametrize("kw, text", [
+    ({"appliances_control": False}, "ng.screens.1.appliances_control: not a key of a screen (id, label, placement, room, tablet, "
+     "stand, local, appliance_areas, appliance_control)"),
+    ({"Room": "living_room"}, "ng.screens.1.Room: not a key of a screen"),
+    ({True: 1}, "ng.screens.1.True: not a key of a screen"),
+    # Empty: the lock was meant, and the renderer drops a key without a value before a template sees it.
+    ({"appliance_control": None}, "ng.screens[1].appliance_control needs a value or must be omitted"),
+    ({"appliances_control": None}, "ng.screens[1].appliances_control needs a value or must be omitted"),
+])
+def test_a_misspelt_or_empty_key_of_a_screen_stops_the_render(tmp_path, kw, text):
+    ng = screens(wall(), {"id": "ipad", "placement": "hand", **kw})
+    with pytest.raises(Exception, match=re.escape(text)):
+        render_files(tmp_path, {**demo_inputs(), "ng": ng})
+    render_files(tmp_path / "off", {**demo_inputs(), "ng": {**ng, "enabled": False}})  # nothing of it is rendered
+
+
+@pytest.mark.parametrize("off", [None, False])
+def test_the_appliances_input_changes_only_its_own_lines(tmp_path, off):
+    """With the input: the page and its two settings, and nothing else moves. Without it no trace of either."""
+    inputs = demo_inputs()
+    without = {k: v for k, v in inputs.items() if k != "appliances"} | ({} if off is None else {"appliances": off})
+    on, plain = render_files(tmp_path / "on", inputs), render_files(tmp_path / "off", without)
+    assert set(on) == set(plain)
+    item = '{"icon": "mdi:washing-machine", "id": "appliances", "label": "Appliances"}, '
+    cards = rows = 0
+    for name, body in on.items():
+        text, before = body.decode(), plain[name].decode()
+        assert "appliances" not in before, name
+        cards += text.count("appliances_page: true\n")
+        if name == "package.yaml":
+            assert text.count(item) == 1 and '"appliances", ' in text
+            text = text.replace(item, "").replace('"appliances", ', "")
+        # What is left are whole passages of its own, each naming it; no line of another is changed or gone.
+        diff = list(difflib.unified_diff(before.splitlines(), text.splitlines(), lineterm="", n=0))[2:]
+        assert not [line for line in diff if line.startswith("-")], name
+        passages = "\n".join(diff).split("@@")[2::2]
+        assert all("appliances" in p for p in passages), (name, passages)
+        rows += sum(line.startswith("+              - entity: input_select.") for line in diff)
+    assert cards == 12, "two screens, three languages, the dashboard and the preview"
+    assert rows == 12, "two settings, two screens, three languages of the settings dashboard"
+
+
+def test_the_appliances_settings_are_in_the_contract_and_named(tmp_path):
+    inputs = demo_inputs()
+    p = inputs["prefix"]
+    entities = {e["id"]: e for e in yaml.safe_load((COMP / "component.yaml").read_text(encoding="utf-8"))["provides"]["entities"]}
+    pkg = ng_package(tmp_path, inputs)
+    for key, options in (("mode", ["list", "active", "takeover"]), ("motion", ["full", "calm", "still"])):
+        contract = entities[f"input_select.<prefix>_ng_<s>_appliances_{key}"]
+        assert contract["stability"] == "stable" and contract["options"] == options
+        assert pkg["input_select"][f"{p}_ng_wall_appliances_{key}"]["options"] == options
 
 
 def test_power_flow_is_gone(tmp_path):

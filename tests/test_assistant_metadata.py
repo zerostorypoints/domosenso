@@ -198,7 +198,7 @@ def test_every_existing_catalog_capability_has_a_canonical_projection_without_op
         artifact = metadata((root, manifest, definitions, bindings))
         assert {x['id'] for x in artifact['definitions']['capabilities']} == {x['id'] for x in definitions['capabilities']}
         total += len(definitions['capabilities'])
-    assert total == 52  # 42 prior capabilities plus ble-reception.explain (SPEC-060), screen-host.explain (SPEC-064), media-screen.explain (SPEC-065), music-bar.explain (SPEC-063), notices.explain (SPEC-077), watchdog.explain (SPEC-079), live-sound.explain (SPEC-084), media-knob.explain (SPEC-097), energy.explain (SPEC-100) and energy-meter.explain (SPEC-103)
+    assert total == 53  # 42 prior capabilities plus ble-reception.explain (SPEC-060), screen-host.explain (SPEC-064), media-screen.explain (SPEC-065), music-bar.explain (SPEC-063), notices.explain (SPEC-077), watchdog.explain (SPEC-079), live-sound.explain (SPEC-084), media-knob.explain (SPEC-097) , energy.explain (SPEC-100) and appliances.explain (SPEC-101) and energy-meter.explain (SPEC-103)
 
 
 def test_catalog_accepts_only_declared_anchor_phrase_lists(component):

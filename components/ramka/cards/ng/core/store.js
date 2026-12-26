@@ -1,5 +1,5 @@
 // The Ramka's state lives in Home Assistant helpers (config.helpers: {ui, page, placement, back,
-// approach, rotate, rotation, hidden, theme, font, look, frontend?, energy_details?}). The store reads them and writes
+// approach, rotate, rotation, hidden, theme, font, look, frontend?, energy_details?, appliances_mode?, appliances_motion?}). The store reads them and writes
 // them back by the helper's domain. A write shows at once (optimistic) and its own echo, the
 // helper still holding the old value for a moment, does not undo it; a different new value, an
 // automation's, does.
@@ -24,6 +24,9 @@ function load(key) {
 function save(key, values) {
   try { window.localStorage.setItem(key, JSON.stringify(values)); } catch { /* kept in memory */ }
 }
+
+// Helpers a home may not have yet: their first option stands in, and their absence is no fault.
+const OPTIONAL = new Set(["photo_mode", "event_preview", "energy_details", "appliances_mode", "appliances_motion"]);
 
 export function createStore(config, { now = Date.now } = {}) {
   const helpers = config?.helpers ?? {};
@@ -65,8 +68,9 @@ export function createStore(config, { now = Date.now } = {}) {
   return {
     read(hass) {
       const missing = Object.entries(helpers)
-        .filter(([k, id]) => k !== "photo_mode" && k !== "event_preview" && k !== "energy_details" && id && !hass?.states?.[id])
+        .filter(([k, id]) => !OPTIONAL.has(k) && id && !hass?.states?.[id])
         .map(([, id]) => id);
+      const oneOf = (key, options) => { const v = value(hass, key); return options.includes(v) ? v : options[0]; };
       const previewMode = value(hass, "event_preview");
       return {
         ui: value(hass, "ui") ?? "",
@@ -78,6 +82,8 @@ export function createStore(config, { now = Date.now } = {}) {
         photo_mode: value(hass, "photo_mode") === "interleaved" ? "interleaved" : "separate",
         rotate: value(hass, "rotate") === "on",
         energy_details: value(hass, "energy_details") === "on",
+        appliances_mode: oneOf("appliances_mode", ["list", "active", "takeover"]),
+        appliances_motion: oneOf("appliances_motion", ["full", "calm", "still"]),
         rotation: list(value(hass, "rotation")),
         hidden: list(value(hass, "hidden")),
         theme: value(hass, "theme") ?? "",

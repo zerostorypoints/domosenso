@@ -964,7 +964,8 @@
       "settings": "Ustawienia",
       "air_attention": "Powietrze, wymaga uwagi",
       "plan": "Plan",
-      "energy_details": "Szczegóły"
+      "energy_details": "Szczegóły",
+      "appliances": "Urządzenia"
     },
     "plants": {
       "sub_fine": "Wszystkie rośliny mają się dobrze",
@@ -1280,7 +1281,9 @@
       },
       "back": {
         "title": "Powrót do Ambient",
-        "sub": "Po minucie bez dotyku; trzymana strona zostaje",
+        "sub": "Po takim czasie bez dotyku; trzymana strona zostaje",
+        "sub_off": "Dashboard zostaje do ręcznego włączenia Ambient",
+        "off": "Nigdy",
         "sub_hand": "Na podstawce: Ambient podczas ładowania, w ręku dashboard",
         "s30": "30 s",
         "s60": "1 min",
@@ -1355,6 +1358,21 @@
         "sub": "Na stronie Energia zawsze otwiera je dotknięcie",
         "off": "Na stronie Energia",
         "on": "Także w menu"
+      },
+      "appliances": {
+        "title": "Urządzenia",
+        "mode": "W Ambient",
+        "motion": "Ruch",
+        "list": "Według listy",
+        "active": "Gdy pracują",
+        "takeover": "Na wierzchu",
+        "full": "Pełny",
+        "calm": "Spokojny",
+        "still": "Brak",
+        "sub_list": "Widać je, gdy są na liście ekranów",
+        "sub_active": "Dołączają do ekranów, gdy coś pracuje lub czeka na opróżnienie",
+        "sub_active_swipe": "Ekrany się nie przełączają: przesuń w górę, gdy coś pracuje lub czeka na opróżnienie",
+        "sub_takeover": "Zastępują ekran, gdy coś pracuje lub czeka na opróżnienie"
       }
     },
     "empty": {
@@ -1378,6 +1396,8 @@
       "theme": "Motyw",
       "font": "Krój pisma",
       "look": "Styl",
+      "appliances_mode": "Urządzenia w Ambient",
+      "appliances_motion": "Ruch urządzeń",
       "timer": "Licznik powrotu do Ambient",
       "reset": "Resetuj ten ekran",
       "reset_confirm": "Przywrócić pierwsze wartości ustawień Ramka NG tego ekranu?"
@@ -1493,6 +1513,215 @@
         "tomorrow": "jutra, {time}"
       },
       "now": "Teraz"
+    },
+    "appliances": {
+      "laundry": "Pranie",
+      "unassigned": "Nieprzypisane",
+      "unassigned_hint": "Obszar ustawisz w Home Assistant.",
+      "none": "Nie ma jeszcze żadnych urządzeń",
+      "none_here": "W obszarach tego ekranu nie ma urządzeń",
+      "soon": "Lada moment",
+      "unload": "Można wyjąć",
+      "since": "od {time}",
+      "end": "koniec {time}",
+      "start": "start {time}",
+      "began": "początek {time}",
+      "min": "{n} min",
+      "hour": "{n} h",
+      "door": {
+        "open": "drzwi otwarte",
+        "closed": "drzwi zamknięte"
+      },
+      "no_contact": "brak połączenia",
+      "rest_label": "Nie pracują",
+      "quiet": "Nic nie pracuje",
+      "resting": {
+        "one": "{count} nie pracuje",
+        "few": "{count} nie pracują",
+        "many": "{count} nie pracuje",
+        "other": "{count} nie pracuje"
+      },
+      "busy": {
+        "one": "{count} urządzenie pracuje lub czeka",
+        "few": "{count} urządzenia pracują lub czekają",
+        "many": "{count} urządzeń pracuje lub czeka",
+        "other": "{count} urządzeń pracuje lub czeka"
+      },
+      "kind": {
+        "washer": "Pralka",
+        "dryer": "Suszarka",
+        "washer_dryer": "Pralko-suszarka",
+        "dishwasher": "Zmywarka",
+        "speaker": "Głośnik"
+      },
+      "mid": {
+        "washer": "pralka",
+        "dryer": "suszarka",
+        "washer_dryer": "pralko-suszarka",
+        "dishwasher": "zmywarka",
+        "speaker": "głośnik"
+      },
+      "state": {
+        "off": "Wyłączone",
+        "ready": "Nie pracuje",
+        "on": "Włączone",
+        "delayed": "Czeka na start",
+        "running": "Pracuje",
+        "paused": "Pauza",
+        "done": "Gotowe",
+        "error": "Usterka",
+        "offline": "Brak połączenia",
+        "playing": "Gra",
+        "stopped": "Pauza",
+        "quiet": "Nie gra"
+      },
+      "display": {
+        "running": "PRACUJE",
+        "dishes": "MYJE",
+        "dry": "SUSZY",
+        "paused": "PAUZA",
+        "done": "KONIEC"
+      },
+      "phase": {
+        "prewash": "Pranie wstępne",
+        "wash": "Pranie",
+        "dishes": "Zmywanie",
+        "rinse": "Płukanie",
+        "spin": "Wirowanie",
+        "drain": "Spust wody",
+        "steam": "Para",
+        "dry": "Suszenie",
+        "cool": "Chłodzenie",
+        "anticrease": "Luzowanie"
+      },
+      "says": {
+        "off": "{name} stoi",
+        "ready": "{name} stoi",
+        "delayed": "{name} czeka na start",
+        "running": "{name} pracuje",
+        "paused": "{name} ma pauzę",
+        "done": "{name} czeka na opróżnienie",
+        "error": "{name} zgłasza usterkę",
+        "offline": "{name} nie ma połączenia",
+        "prewash": "{name} pierze wstępnie",
+        "wash": "{name} pierze",
+        "dishes": "{name} zmywa",
+        "rinse": "{name} płucze",
+        "spin": "{name} wiruje",
+        "drain": "{name} odpompowuje wodę",
+        "steam": "{name} odświeża parą",
+        "dry": "{name} suszy",
+        "cool": "{name} stygnie",
+        "anticrease": "{name} czeka na opróżnienie",
+        "playing": "{name} gra",
+        "stopped": "{name} ma pauzę",
+        "quiet": "{name} milczy"
+      },
+      "all": {
+        "off": "{names} stoją",
+        "ready": "{names} stoją",
+        "delayed": "{names} czekają na start",
+        "running": "{names} pracują",
+        "paused": "{names} mają pauzę",
+        "done": "{names} czekają na opróżnienie",
+        "error": "{names} zgłaszają usterkę",
+        "offline": "{names} nie mają połączenia",
+        "prewash": "{names} piorą wstępnie",
+        "wash": "{names} piorą",
+        "dishes": "{names} zmywają",
+        "rinse": "{names} płuczą",
+        "spin": "{names} wirują",
+        "drain": "{names} odpompowują wodę",
+        "steam": "{names} odświeżają parą",
+        "dry": "{names} suszą",
+        "cool": "{names} stygną",
+        "anticrease": "{names} czekają na opróżnienie",
+        "playing": "{names} grają",
+        "stopped": "{names} mają pauzę",
+        "quiet": "{names} milczą"
+      },
+      "and": "{names} i {last}",
+      "sheet": {
+        "program": "Program",
+        "temperature": "Temperatura",
+        "spin": "Wirowanie",
+        "delay": "Opóźnienie",
+        "no_delay": "bez opóźnienia",
+        "delayed": "Start za {span} ({time})",
+        "earlier": "Start wcześniej",
+        "later": "Start później",
+        "set": "Ustaw",
+        "act": {
+          "start": "Start",
+          "pause": "Pauza",
+          "resume": "Wznów",
+          "stop": "Przerwij program"
+        },
+        "hold": "Przytrzymaj przycisk przez sekundę.",
+        "sent": "Wysłano. Czekamy na odpowiedź urządzenia.",
+        "unconfirmed": "Urządzenie nie potwierdziło polecenia. Sprawdź na miejscu, co robi.",
+        "failed": "Home Assistant zgłasza błąd: {error}",
+        "refused": {
+          "disconnected": "Brak połączenia z Home Assistant, więc nic nie zostało wysłane.",
+          "offline": "Urządzenie nie ma teraz połączenia, więc nic nie zostało wysłane.",
+          "changed": "Stan urządzenia właśnie się zmienił, więc nic nie zostało wysłane.",
+          "remote": "Urządzenie nie zgłasza włączonego zdalnego sterowania, więc nic nie zostało wysłane.",
+          "locked": "Ten ekran tylko pokazuje urządzenie, więc nic nie zostało wysłane.",
+          "control": "Ta funkcja urządzenia jest teraz niedostępna, więc nic nie zostało wysłane.",
+          "draft": "Opóźnienie nie jest jeszcze ustawione. Naciśnij Ustaw albo zamknij ten wiersz, a potem uruchom.",
+          "settings": "Ustawienia właśnie się zmieniły, więc nic nie zostało wysłane.",
+          "draft_away": "Wybranego opóźnienia nie da się teraz ustawić, więc nic nie zostało wysłane. Aby uruchomić bez niego, zamknij to okno i otwórz je ponownie."
+        },
+        "help": {
+          "off": "Włącz urządzenie na jego panelu.",
+          "done": "Otwórz drzwi i wyjmij zawartość.",
+          "error": "Przeczytaj komunikat na wyświetlaczu urządzenia.",
+          "offline": "Sprawdź, czy urządzenie ma prąd i połączenie z siecią."
+        },
+        "remote": {
+          "washer": "Żeby sterować stąd, włącz zdalne sterowanie na pralce. Wiele urządzeń prosi o to przed każdym uruchomieniem.",
+          "dryer": "Żeby sterować stąd, włącz zdalne sterowanie na suszarce. Wiele urządzeń prosi o to przed każdym uruchomieniem.",
+          "washer_dryer": "Żeby sterować stąd, włącz zdalne sterowanie na pralko-suszarce. Wiele urządzeń prosi o to przed każdym uruchomieniem.",
+          "dishwasher": "Żeby sterować stąd, włącz zdalne sterowanie na zmywarce. Wiele urządzeń prosi o to przed każdym uruchomieniem."
+        },
+        "reading": {
+          "power": "Pobór mocy",
+          "voltage": "Napięcie",
+          "current": "Natężenie prądu",
+          "energy": "Zużycie energii",
+          "temperature": "Czujnik temperatury",
+          "humidity": "Wilgotność",
+          "water": "Zużycie wody"
+        }
+      },
+      "room": {
+        "since_for": "od {time}, już {span}",
+        "fact": {
+          "power": "Moc",
+          "voltage": "Napięcie",
+          "current": "Natężenie",
+          "used": "Zużycie od startu",
+          "door": "Drzwi",
+          "source": "Źródło",
+          "volume": "Głośność"
+        },
+        "door_is": {
+          "open": "Otwarte",
+          "closed": "Zamknięte"
+        },
+        "washes_up": "Myje",
+        "curve": "Pobór mocy od startu",
+        "now": "teraz",
+        "muted": "Wyciszona"
+      },
+      "whole_home": "Cały dom",
+      "rooms": "Pomieszczenia",
+      "devices": {
+        "one": "{count} urządzenie",
+        "few": "{count} urządzenia",
+        "many": "{count} urządzeń",
+        "other": "{count} urządzenia"
+      }
     }
   },
   "meta": {

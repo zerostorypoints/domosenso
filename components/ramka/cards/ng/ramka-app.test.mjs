@@ -11,7 +11,7 @@ import NOTICES_EN from "./testing/fixture-notices.en.json" with { type: "json" }
 import LEGACY_SNAPSHOT from "./testing/legacy-attention.snapshot.json" with { type: "json" };
 
 // The pages the app registers on import (Ambient, Home, Controls, Settings), kept before the tests clear the registry for their stubs.
-const REAL = { air: pageOf("air"), ambient: pageOf("ambient"), home: pageOf("home"), settings: pageOf("settings") };
+const REAL = { air: pageOf("air"), ambient: pageOf("ambient"), home: pageOf("home"), settings: pageOf("settings"), appliances: pageOf("appliances") };
 
 // A screen's helpers, the attention sensor and the weather, as Task 6 renders the card config.
 const helpers = { ui: "input_select.r_ui", page: "input_text.r_page", placement: "input_select.r_pl",
@@ -895,6 +895,20 @@ test("a removed screen also gives back where Home Assistant starts, unless that 
   }
 });
 
+test("a local screen that is never to return stays on the Dashboard, also when that is chosen while the time runs", () => {
+  window.localStorage.clear();
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const app = appOf(hassOf({ over: { "input_select.r_back": st("60") } }), { ...CONFIG, local: true });
+    mock.timers.tick(30000);
+    app._ctxNow.setOption("back", "off");
+    app.hass = { ...app._hass };
+    mock.timers.tick(3600000);
+    assert.equal($(app, ".stage").dataset.ui, "dashboard");
+    app.remove();
+  } finally { mock.timers.reset(); window.localStorage.clear(); }
+});
+
 test("a local screen set to return when back on its stand returns after a minute: it has no stand", () => {
   window.localStorage.clear();
   mock.timers.enable({ apis: ["setTimeout"] });
@@ -904,4 +918,28 @@ test("a local screen set to return when back on its stand returns after a minute
     assert.equal($(app, ".stage").dataset.ui, "ambient");
     app.remove();
   } finally { mock.timers.reset(); }
+});
+
+test("appliances: one rail entry; a second room makes it the whole home, whose names lead to the rooms", async () => {
+  registerPage("appliances", REAL.appliances);
+  const machine = (id, kind, area, order) => st("running", { component: "appliances", id, kind, area, area_name: area, order });
+  const one = { "sensor.appliances_washer": machine("washer", "washer", "bath", 1) };
+  const dish = { "sensor.appliances_dishwasher": machine("dishwasher", "dishwasher", "kitchen", 2) };
+  const hass = hassOf({ ui: "dashboard", page: "appliances", over: one });
+  const app = document.createElement("ramka-app");
+  app.setConfig({ ...CONFIG, appliances_page: true });
+  document.body.append(app);
+  app.hass = hass;
+  const entries = () => [...app.shadowRoot.querySelectorAll('.rail [data-page="appliances"]')];
+  const cards = () => [...app.shadowRoot.querySelectorAll("[data-machine]")].map((c) => c.dataset.machine);
+  assert.deepEqual([entries().map((b) => b.dataset.sub), cards()], [["bath"], ["washer"]]);
+  app.hass = { ...hass, states: { ...hass.states, ...dish } };
+  assert.deepEqual([entries().map((b) => b.dataset.sub), cards()], [[undefined], ["washer", "dishwasher"]]);
+  app.shadowRoot.querySelector('[data-room="kitchen"]').click();
+  assert.deepEqual([cards(), entries().map((b) => b.getAttribute("aria-current"))], [["dishwasher"], ["page"]]);
+  app.shadowRoot.querySelector('.apr [data-view="whole-home"]').click();
+  assert.deepEqual(cards(), ["washer", "dishwasher"]);
+  app.hass = { ...hass, states: { ...hass.states } };
+  assert.deepEqual([entries().map((b) => b.dataset.sub), cards()], [["bath"], ["washer"]]);
+  app.remove();
 });

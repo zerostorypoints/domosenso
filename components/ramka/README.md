@@ -1079,6 +1079,7 @@ Ambient's screens, each built to be read from across the room:
 | `plan` | the configured floor plan |
 | `photos` | the shared series or short breaks from one local album per pass |
 | `calendar` | today's and the next days' events |
+| `appliances` | the washers, dryers, dishwashers and speakers, one screen per Area ([below](#appliances-0550-spec-101)) |
 
 **Gestures on Ambient**: swipe up or down for the next or previous screen of the rotation list; swipe
 left or right for the views of the screen on show (one room on Climate, the next photo on Photos,
@@ -1115,6 +1116,7 @@ The rail lists the pages this home's inputs give (a page with nothing to show is
 | Controls | the player, the lights with *All lights off*, blinds and awnings, actions, timers | Switches, Plan (the floorplan component's card, when it is installed) |
 | Climate | the temperature chart with the outside band, the rooms with the week's range, humidity, pressure | 24 h, 7 days (the header's switch) |
 | Air | the readings with sparks, the chart with the limits and trend events, the rooms | 24 h, 4 h (the header's switch) |
+| Appliances | washers, dryers and dishwashers as they work ([below](#appliances-0550-spec-101)) | one per Area |
 | Music | the player across the page, the volume, the quality line, the visual | Now playing, System and Room (with HiFiSync) |
 | Photos | the photo across the page, its caption, *Stay here*, *Next event* | the previous and next photo |
 | Plants | the plants and their moisture, hydroculture apart | its pages, when the plants need more than one |
@@ -1135,10 +1137,12 @@ the same helpers.
 | setting | values | first value |
 |---|---|---|
 | This screen (placement) | across the room, near the sofa, in the hand | the input's `placement` |
-| Back to Ambient | 30 s, 1 min, 5 min, on its stand | 1 min; on its stand for `hand` |
+| Back to Ambient | never, 30 s, 1 min, 5 min, on its stand | 1 min; on its stand for `hand` |
 | When someone walks up (approach) | open Controls, open Home, stay in Ambient | Controls |
 | Controls on this screen | the lights, covers and player of the inputs; a device unticked is hidden on this screen | every device |
 | Turn through screens (rotation) | off, or every 20 s through the chosen screens | off; overview, climate, air, photos |
+| Appliances: in Ambient (with `appliances`) | by the list, while active, in front | by the list |
+| Appliances: motion (with `appliances`) | full, calm, none | full |
 | Look: theme | dark, light | dark |
 | Look: look | sharp, editorial, warm | sharp |
 | Look: typeface | Geist (shipped with the Ramka), system, a home's own (the system face for now) | Geist |
@@ -1390,6 +1394,144 @@ sources. The page and the tiles work nothing out; signs, prices and the advice a
 do not turn each other's page. Nothing in the home moves such a screen: no presence, no approach, no assistant, no
 stand. It returns to Ambient by itself after the time in its settings. A wall tablet with a presence sensor needs a
 screen of its own without `local`.
+
+### Appliances (0.55.0, SPEC-101)
+
+With `appliances: true` and the component [`appliances`](../appliances/README.md) installed, Ramka NG shows washers, dryers,
+dishwashers and speakers as machines that move as they work. It finds every `sensor.appliances_<id>` by itself; what a machine
+does, and when it counts as done, is that component's rule. Without the input nothing of this is rendered.
+
+**One view per Area.** The machines of one Area of Home Assistant share a view, in the order of the inputs. An Area
+with only washers and dryers is called "Laundry"; every other, and both if two would be called so, carries its Area's
+name. Machines without an Area stand under "Unassigned", the last view. The rail has one entry. The
+row of rooms or a swipe left or right leads to the others. To show
+only some Areas on a screen, by their ids:
+
+```yaml
+ng:
+  screens:
+    - {id: kitchen, placement: far, room: kitchen, appliance_areas: [kitchen, unassigned]}
+```
+
+**The whole home.** With machines in more than one Area the page opens with all of them on one screen: a card per room, and
+in it each machine with its words beside it. All machines are of one scale, whether a door stands open or not, and all large
+words of one size. The cards stand in the order of the inputs and fill their row. The more devices, the smaller they
+get; where whole machines with their words have no room, as fourteen on a screen 600 px high, each shows its door. A machine
+with `power` has its line since the start, with the most and the least it drew and the clock, where the words leave room for it. Up
+to four machines move here too, more stand still. A tap on a machine is the same as in its room. On a phone the cards are
+scrolled.
+
+**The row of rooms.** With more than one Area a row of large buttons stands above both the whole home and each room: "Whole
+home" and the rooms, each with what matters most in it, the one on show filled. It is the way into a room and the way back,
+always in the same place. The head of a room's card leads there too. On a screen up to 700 px high, or where the names need the room, the
+buttons say the name alone, in more than one row if need be. A screen with one Area opens with that Area and has no such row.
+
+**One screen per Area.** All that is on is on that one screen, never behind a swipe. The more machines, the
+smaller they get:
+
+| machines in the Area | on the page |
+|---|---|
+| 1 to 3 | all large and moving |
+| 4 to 6 | up to three that are on, large and moving; the others as small still tiles. More than three on: all as tiles |
+| 7 or more | those that are on as tiles, those at rest by name |
+| 4 or more, nothing on | tiles of equal size, up to twelve; the rest by name |
+
+- On is what runs, is paused, waits for its delayed start, reports a fault or can be emptied. Above three machines a
+  fault comes first, then what waits for a person, what runs, and the delayed ones.
+- Every tile has a picture; where the whole machine has no room, its door. Names at rest that find no place become a
+  number, "8 not running", which opens their list. An upright screen may show fewer machines large.
+- The largest words are the time left when the end is known, else the phase or the state, or "Can be emptied". What a
+  machine does not report is left out.
+- A machine that is switched on has light inside and on its display; one that is off is dark. A plug tells the difference
+  only with `on_above` in the inputs of `appliances`; without it the machine says "Not running".
+- `power`, `voltage` and `current` among a machine's `readings` stand beside its state, on the page, its tiles and in Ambient.
+- One or two machines alone in their Area have room for more: under each stands, large and with its name, what the meter
+  shows, or without one the program, the temperature and the spin or the door. A machine with `power` also shows its power
+  since the start with the most and the least it drew, and with `energy` (Wh, kWh or MWh) what the run has used. One
+  without a meter shows the course of its program: what it did when, by the phases it tells, and what is left. All of it
+  comes from the Recorder's history; a sensor the Recorder leaves out has none. Among
+  three or more a machine with a meter keeps a small line with its most and least, on tiles while they are high enough;
+  the bar of one without shows those parts.
+- While a door stands open, all large machines of that room are drawn in the scale that leaves room for it.
+- Ambient follows the same rule with fewer words: up to three that are on stay large however many machines there are,
+  more become tiles, and those at rest are named in one line.
+- Twelve per Area is the size it is designed for. More are shown, with smaller words.
+
+**In Ambient**, per screen in Settings (*In Ambient*, `input_select.<p>_ng_<s>_appliances_mode`):
+
+| value | the machines come |
+|---|---|
+| `list` (first value) | only when `appliances` is among the chosen screens; it stands for every Area of the screen, one after the other |
+| `active` | an Area joins the screens while something in it is active. If Ambient does not turn, it is one swipe up from the first screen |
+| `takeover` | an active Area stands in for the screen on show, as the music does; with the music or a second Area they take turns every 20 s |
+
+Active is as "on" above, but a finished load only for 2 hours. A swipe up or down sends a takeover away until a machine's
+state changes; a new phase does not bring it back. None of the three switches the rotation on or wakes a dark screen. A
+tap opens the page; Ambient itself has no control.
+
+**Control.** A tap on a machine opens its sheet with what it reports and, for the roles its inputs name, its controls:
+
+- **Start** (while the machine is ready), **Pause** (running, or waiting for its delayed start), **Resume** and
+  **Cancel program** (paused) act only when held for one second, with a finger, the mouse, Enter or Space. A short tap
+  only says so. A command is sent once and never repeated by itself; for up to 30 s the sheet waits for the machine to
+  answer, then says that it has not confirmed.
+- Program, temperature, spin and the delay can be changed while the machine is ready: a tap opens the list, a second
+  one chooses. A setting named as a `sensor` can only be read.
+- If the machine does not report its remote control as on, the sheet says to switch it on there and offers none of these.
+- What the inputs of `appliances` name is there on every screen with the page, for everyone who can touch it. A screen
+  that is only to show gets `appliance_control: false` (default true):
+
+  ```yaml
+  ng:
+    screens:
+      - {id: hall, placement: far, appliance_control: false}
+  ```
+
+  It then sends a machine nothing and offers no button and no choice; program, temperature, delay and readings can still be
+  read. This locks the screen's own surface. It is no permission of Home Assistant: the same user can press the
+  machine's entities elsewhere, and another screen without the key still controls it.
+  A misspelt key of a screen, or this one without a value, stops the render, since the control would stay on.
+
+**Motion** (`input_select.<p>_ng_<s>_appliances_motion`): `full`, `calm` (the drum turns, no water, foam or mist; a
+dishwasher stands still) or `still`. A device that asks for reduced motion gets `still`. A screen that draws fewer
+than 20 frames a second for 5 seconds goes from `full` to `calm`, and after 5 more such seconds to `still`. Settings goes
+on showing what was chosen; choosing another value, the tablet's screen going off and on, or a reload gives it back. At
+most three machines move, on the whole home up to four, and none while the page is hidden, the tablet's screen is off or a sheet is open.
+On a screen with both `tablet: true` and `local: true` only the user named in `kiosk_user` counts as the tablet; phones there
+go on while it sleeps. Without `kiosk_user` nothing tells the tablet from a phone, and its machines move on behind a dark
+panel that still shows the page. Set `kiosk_user` there, or let the panel itself sleep, which hides the page.
+
+**Not tested yet**: the hold in Safari and on an iPad, or with a screen reader; a command to a real machine; the page on
+a real wall tablet, that is its look from a distance and its speed and memory over hours. The tests ran in Chrome
+on a computer, with touches sent by a script.
+
+Known limits: a machine taken out of the inputs stays on an open page as "No connection" until its entity is deleted in
+Home Assistant or the page is reloaded. A command under way is known only to the page that sent it: a reload forgets it,
+and another screen sees only the machine's state. Two machines of one kind need a `label` each.
+
+### Speakers
+
+A speaker (`kind: speaker` in the inputs of `appliances`, with its `player`) stands in its Area beside the machines. It shows
+what plays, by whom, from where and how loud, as its `media_player` tells; its cone moves while it plays, in a beat of its own,
+because Home Assistant does not know the music's. A tap opens Ramka's Music page when that page controls the same player
+(`media_player`), else a sheet without controls. A speaker has no run: it never comes in front in Ambient, a pause is no reason
+to come and look, and a room of nothing but speakers has no Ambient screen. The Music screen is there for that.
+
+### The machines' pictures
+
+`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher and the speaker as layers (bodies with a clear
+opening, the speaker's cone, drum, laundry, foam, the inside of the dishwasher). The widget `cards/ng/widgets/appliance.js` turns the
+drum, tumbles the laundry and draws water, mist, spray, the reflection on the glass and the display's digits.
+
+- The pictures are AI-generated, with OpenAI's image generation. They show no brand and no existing product, and were
+  then cut, scaled and packed by a script, which also cut single garments and folds out of the heap of laundry and
+  the spray arms out of the dishwasher, and smeared the drum and the laundry for the spin. `geometry.js` comes from the same script. Neither is edited by hand.
+- They are published under the catalog's licence (Apache-2.0) as far as rights in them exist. OpenAI's terms
+  leave the output to the person who made it, who may publish it but may not pass it off as made by a human:
+  [terms of use](https://openai.com/policies/row-terms-of-use/), [for Europe](https://openai.com/policies/eu-terms-of-use/)
+  (in force since 1 and 16 January 2026, read on 25 December 2026).
+- To look at one state: `cards/ng/testing/harness.html?appliances=wash,dry,spray&motion=full&fps`, served from
+  the root of the catalog over http.
 
 ## Preview dashboard
 

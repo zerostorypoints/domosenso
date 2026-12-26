@@ -23,10 +23,14 @@
       the fixture-notices.<lang>.json the browser check serves as /local/domosenso/notices/<lang>.json;
       without it no hub entity, so the card stays in legacy mode as before) &hub=centre|one|bell (the
       hub's scene variant, fixture-hass.mjs sceneNotices; centre adds the weather's wind and warnings)
-      &lang=pl (Home Assistant's language: the card's texts and the notices strings in Polish)
+      &lang=pl|de (Home Assistant's language: the card's texts and the notices strings)
       &attn=centre (legacy: three attention items from three components, one with a long label)
       &sheet=<id> (that sheet open, e.g. attn: the notice centre) &tap=<selector> (then a tap on the
       first element of the card matching it, e.g. a line's Later)
+      &appliances=<scene>[:<kind>][,...]&motion=full|calm|still&height=<px>&fps (machines alone: appliances.mjs)
+      &then=<scene>[,<scene>...] (the machines change to it once the page has loaded)
+      &machines=<scene>, room-<n>-<on> (the Appliances page's sensors, fixture-hass.mjs sceneMachines)
+      &aplmode=active|takeover (how they come into Ambient; screen=appliances is their first space, &up=<n> the next)
       &aircheck=overview|ambient|dashboard (require visible Air content)
       &expect=<selectors> / &absent=<selectors> (comma-separated: the scene fails unless each is
       present / while any is present in the card)
@@ -77,9 +81,11 @@
     calendar: q.get("calendar") || "",
     notices: q.get("notices") === "hub" ? "hub" : "none",
     hub: q.get("hub") || "",      // the hub's scene variant (fixture-hass.mjs sceneNotices)
-    lang: q.get("lang") === "pl" ? "pl" : "en",
+    lang: ["pl", "de"].includes(q.get("lang")) ? q.get("lang") : "en",
     energy: q.get("energy") || "",   // the component energy's moment (fixture-hass.mjs sceneEnergy)
     details: q.get("details") === "1",
+    machines: q.get("machines") || "",   // the component appliances' scene (fixture-hass.mjs sceneMachines)
+    aplmode: q.get("aplmode") || "", motion: q.get("motion") || "",
     font: ["system", "own"].includes(q.get("font")) ? q.get("font") : "",   // the font helper (else geist)
   };
   // The header's inset: the title's left edge from the screen's edge (the rail's in the Dashboard)
@@ -176,9 +182,16 @@
     const problems = [...window.__errors, ...extra];
     document.title = problems.length ? `ERR: ${problems.join(" | ")}` : "OK";
   };
+  // ?appliances=<scene>[:<kind>][,...]: washer, dryer and dishwasher alone, without the app (appliances.mjs).
+  if (q.has("appliances")) {
+    try { (await import("./appliances.mjs")).showAppliances(q); } catch (e) { note(e?.stack || e); }
+    setTimeout(() => { document.title = window.__errors.length ? `ERR: ${window.__errors.join(" | ")}` : "OK"; }, 1500);
+    await new Promise(() => {});   // the app's scenes below are not for it
+  }
   try {
     const config = await (await fetch("./fixture-config.json")).json();
     if (q.get("nosensor") === "1") config.rooms = [];
+    if (q.get("aplcontrol") === "0") config.screen.appliance_control = false;
     // ?co2=<n>: the first n rooms also get a CO₂ sensor (Air across the room with several rooms).
     const co2 = Number(q.get("co2")) || 0;
     if (co2) config.rooms = config.rooms.map((r, i) => (i < co2 && !r.co2 ? { ...r, co2: `sensor.${r.id}_co2` } : r));
@@ -259,7 +272,7 @@
     // name makes a long label, from three components.
     const attn = Number(q.get("attn")) || 0;
     const { SCENE_PLACES } = await import("./fixture-hass.mjs");
-    const places = SCENE_PLACES[opts.lang];
+    const places = SCENE_PLACES[opts.lang] ?? SCENE_PLACES.en;
     const legacyCentre = () => [
       { key: "air_living_room", icon: "mdi:molecule-co2", label_key: "ng.attention.air", vars: { room: places.room, value: 1240 }, page: "air", sheet: null, since: "2026-12-06T19:00:00Z" },
       { key: "weather", icon: "mdi:weather-windy", label_key: "ng.attention.weather", vars: {}, page: null, sheet: "warnings", since: "2026-12-06T19:30:00Z" },
@@ -322,6 +335,12 @@
       if (!el) throw new Error(`tap: nothing matches ${q.get("tap")}`);
       el.click();
     }
+    // ?then=<scene>[,<scene>...]: the machines change after the page has loaded, one scene after the other.
+    window.__then = async (scene) => {
+      const { sceneMachines } = await import("./fixture-hass.mjs"), kept = Object.entries(app._hass.states).filter(([id]) => !id.startsWith("sensor.appliances_"));
+      app.hass = { ...app._hass, states: { ...Object.fromEntries(kept), ...sceneMachines(scene, opts.lang) } };
+    };
+    for (const scene of (q.get("then") || "").split(",").filter(Boolean)) { await new Promise((r) => setTimeout(r, 700)); await window.__then(scene); }
     // Settled: give widgets their statistics and forecasts, then look for horizontal overflow. The
     // layout is measured in the font the page asked for: a run whose Geist file was still loading
     // measured the fallback font's wider labels, and passed or failed by timing.
@@ -335,7 +354,7 @@
         const r = el.getBoundingClientRect();
         // Decorative layers (aria-hidden, e.g. a blurred cover clipped by its card) may extend past the edge.
         if (r.width > 0 && el.getAttribute("aria-hidden") !== "true" && (r.right > width + 1 || r.left < -1)) out.push(`${el.localName}.${String(el.className?.baseVal ?? el.className).split(" ")[0]} ${Math.round(r.left)}..${Math.round(r.right)}`);
-        if (el.shadowRoot) walk(el.shadowRoot, out);
+        if (el.shadowRoot && el.getAttribute("aria-hidden") !== "true") walk(el.shadowRoot, out);
       }
     };
     const over = [];
@@ -361,6 +380,7 @@
     // Across the room the Inside and Air cards fit their values to the card: every text and the
     // 24 hours lie wholly inside the card's padding box, and no text is cut short in its own box.
     const cut = [];
+    const texts = (el) => [...el.childNodes].flatMap((n) => (n.nodeType === 3 ? [n] : texts(n)));
     const clip = (root) => {
       for (const host of root.querySelectorAll("*")) {
         if (host.shadowRoot && host.hasAttribute("data-far") && ["climate", "air"].includes(host.dataset.go)) {
@@ -381,6 +401,75 @@
             else if (getComputedStyle(el).overflow !== "visible" && el.localName !== "svg"
               && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) cut.push(`${name} cut short`);
           }
+        }
+        // The Appliances page: the large text stays in its column, above the settings line, and the words clear of the machine's body.
+        if (host.classList?.contains("apc")) {
+          const say = host.querySelector(".say"), s = say.getBoundingClientRect(), set = host.querySelector(".set"), name = host.dataset.machine;
+          for (const el of say.querySelectorAll(".ph, .big, .sm span")) {
+            const range = document.createRange(); range.selectNodeContents(el);
+            // A title is cut after its last line: what is cut is not seen.
+            const r = (host.hasAttribute("data-titled") && el.matches(".big") ? el : range).getBoundingClientRect();
+            if (r.width && (r.right > s.right + 1 || r.left < s.left - 1)) cut.push(`${name} "${el.textContent}" runs ${Math.round(r.right - s.right)} px out of its column`);
+            if (r.width && set.offsetHeight && r.bottom > set.getBoundingClientRect().top + 1) cut.push(`${name} "${el.textContent}" runs into the settings line`);
+            // Clear of the state above it and of the measurements and the chart under it, too.
+            // The letters' own height: a line's box is taller than they are.
+            const air = r.height / Math.max(1, range.getClientRects().length) * .16;
+            for (const as of [".st", ".facts", ".curve", ".course"]) {
+              const o = host.querySelector(as)?.getBoundingClientRect();
+              if (r.width && o?.height && r.left < o.right - 1 && r.right > o.left + 1 && r.top + air < o.bottom - 1 && r.bottom - air > o.top + 1) cut.push(`${name} "${el.textContent}" runs into ${as} (${Math.round(r.top + air)}..${Math.round(r.bottom - air)}, ${Math.round(o.top)}..${Math.round(o.bottom)})`);
+            }
+          }
+        }
+        // The small forms of a machine (widgets/appliance-tile.js): every word of a tile inside it and clear of its picture, each to be
+        // hit with a finger, and a name whole or cut with dots inside its button. All of them on the screen, without scrolling.
+        if (host.classList?.contains("apt") || host.classList?.contains("apn")) {
+          const c = host.getBoundingClientRect(), name = host.dataset.machine ?? host.dataset.appliance ?? "number", pic = host.querySelector(".pic")?.getBoundingClientRect();
+          if (host.localName === "button" && c.height && (c.height < 44 || c.width < 44)) cut.push(`${name}: ${Math.round(c.width)}x${Math.round(c.height)}, too small to hit`);
+          // On a phone the rooms of a whole home are scrolled.
+          if (c.height && !(innerWidth <= 560 && host.closest(".aph")) && (c.bottom > innerHeight + 1 || c.top < 0)) cut.push(`${name} is not on the screen (${Math.round(c.top)}..${Math.round(c.bottom)})`);
+          const still = pic?.width && host.querySelector(".pic").firstElementChild?.shadowRoot;
+          if (pic?.width && !still?.querySelector(".frame[data-there], .frame > .shake")?.querySelector("img")) cut.push(`${name} has no picture`);
+          for (const el of host.querySelectorAll(".nm, .big, .ln, .st")) {
+            if (el.hidden || !el.textContent) continue;
+            const range = document.createRange(); range.selectNodeContents(el);
+            const r = range.getBoundingClientRect(), right = host.classList.contains("apn") ? Math.min(r.right, el.getBoundingClientRect().right) : r.right;
+            if (r.width && (r.left < c.left || right > c.right - 4 || r.top < c.top || r.bottom > c.bottom)) cut.push(`${name} "${el.textContent}" outside its tile (${Math.round(r.top - c.top)}..${Math.round(r.bottom - c.top)} of ${Math.round(c.height)})`);
+            // No word is broken: a text node that begins and ends a word stands on one line.
+            for (const node of texts(el)) for (const w of node.data.matchAll(/[^\s\u00a0]+/g)) {
+              range.setStart(node, w.index); range.setEnd(node, w.index + w[0].length);
+              if (new Set([...range.getClientRects()].map((q) => Math.round(q.top))).size > 1) cut.push(`${name} "${w[0]}" is broken`);
+            }
+            if (host.dataset.form === "crop") {
+              // The picture is faded out in the corner that the words take.
+              const px = (k) => parseFloat(getComputedStyle(host).getPropertyValue(k));
+              if (r.width && (r.right > c.left + px("--tw") + 4 || r.top < host.querySelector(".in").getBoundingClientRect().bottom - px("--th") - 3)) cut.push(`${name} "${el.textContent}" over its picture`);
+            } else if (r.width && pic?.width && r.left < pic.right - 1 && r.top < pic.bottom - 1) cut.push(`${name} "${el.textContent}" over its picture (${host.dataset.form}, ${Math.round(r.left - pic.right)})`);
+            const line = host.querySelector(".curve")?.getBoundingClientRect();
+            if (r.width && line?.height && r.bottom > line.top - 4) cut.push(`${name} "${el.textContent}" over its curve`);
+          }
+        }
+        // Among more than three machines the names of the large ones are whole.
+        if (host.matches?.(":is(.apl[data-many] .apc, .aap[data-long] .aac)")) {
+          const nm = host.querySelector(".nm");
+          if (nm.scrollWidth > nm.clientWidth + 1) cut.push(`"${nm.textContent}" cut short`);
+        }
+        // The appliances in Ambient (pages/ambient-appliances.js): every word inside its card, none cut, none over another.
+        if (host.classList?.contains("aac")) {
+          const c = host.getBoundingClientRect(), boxes = [];
+          for (const el of host.querySelectorAll(".nm, .ph, .big, .sm")) {
+            if (el.hidden || !el.textContent) continue;
+            const range = document.createRange(); range.selectNodeContents(el);
+            // The letters' own height: a line's box is taller than they are.
+            const line = range.getBoundingClientRect(), air = line.height * .16, name = `${host.dataset.appliance} "${el.textContent}"`;
+            const r = { left: line.left, right: el.matches(".nm") ? Math.min(line.right, el.getBoundingClientRect().right) : line.right, top: line.top + air, bottom: line.bottom - air };
+            if (r.left < c.left || r.right > c.right - 8 || r.top < c.top || r.bottom > c.bottom - 4) cut.push(`${name} outside its card`);
+            if (el.scrollWidth > el.clientWidth + 1 && !el.matches(".nm")) cut.push(`${name} cut short (${el.scrollWidth} > ${el.clientWidth})`);
+            if (boxes.some((b) => Math.min(b.right, r.right) - Math.max(b.left, r.left) > 1 && Math.min(b.bottom, r.bottom) - Math.max(b.top, r.top) > 1)) cut.push(`${name} over another word`);
+            boxes.push(r);
+          }
+          const pic = host.querySelector(".pic").getBoundingClientRect(), big = parseFloat(getComputedStyle(host.querySelector(".big")).fontSize);
+          if (pic.height < 80) cut.push(`${host.dataset.appliance}: the machine is ${Math.round(pic.height)} px high`);
+          if (["nm", "ph", "sm"].some((k) => parseFloat(getComputedStyle(host.querySelector(`.${k}`)).fontSize) > big + .5)) cut.push(`${host.dataset.appliance}: the time is not the largest`);
         }
         // The Air screen (pages/ambient-air.js): every text and the curves inside their tile (else the
         // screen), none cut short.

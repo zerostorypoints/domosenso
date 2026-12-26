@@ -42,7 +42,7 @@ One ESP32 with an RS485 converter reads all the meters of one bus.
 
 | `model` | meter | phases | read in a home |
 |---|---|---|---|
-| `sdm630` | Eastron SDM630-Modbus V2 | 3 | not yet with this component |
+| `sdm630` | Eastron SDM630-Modbus V2 | 3 | two meters on one gateway; equal to the firmware before it, the displays not compared yet |
 
 ```yaml
 meters:

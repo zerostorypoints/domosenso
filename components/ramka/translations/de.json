@@ -964,7 +964,8 @@
       "settings": "Einstellungen",
       "air_attention": "Luft, braucht Aufmerksamkeit",
       "plan": "Grundriss",
-      "energy_details": "Energie im Detail"
+      "energy_details": "Energie im Detail",
+      "appliances": "Geräte"
     },
     "plants": {
       "sub_fine": "Allen Pflanzen geht es gut",
@@ -1280,7 +1281,9 @@
       },
       "back": {
         "title": "Zurück zu Ambient",
-        "sub": "Nach einer Minute ohne Berührung; eine gehaltene Seite bleibt",
+        "sub": "Nach dieser Zeit ohne Berührung; eine gehaltene Seite bleibt",
+        "sub_off": "Das Dashboard bleibt, bis du Ambient selbst öffnest",
+        "off": "Nie",
         "sub_hand": "Im Ständer: Ambient beim Laden, das Dashboard in der Hand",
         "s30": "30 s",
         "s60": "1 Min.",
@@ -1355,6 +1358,21 @@
         "sub": "Die Seite Energie öffnet sie immer mit einem Tippen",
         "off": "Auf der Seite Energie",
         "on": "Auch im Menü"
+      },
+      "appliances": {
+        "title": "Geräte",
+        "mode": "In Ambient",
+        "motion": "Bewegung",
+        "list": "Nach Liste",
+        "active": "Wenn aktiv",
+        "takeover": "Im Vordergrund",
+        "full": "Voll",
+        "calm": "Ruhig",
+        "still": "Keine",
+        "sub_list": "Sie erscheinen, wenn sie in der Liste der Ansichten stehen",
+        "sub_active": "Sie kommen zu den Ansichten dazu, solange etwas läuft oder bereitsteht",
+        "sub_active_swipe": "Ambient wechselt nicht: wische nach oben, solange etwas läuft oder bereitsteht",
+        "sub_takeover": "Sie ersetzen die Ansicht, solange etwas läuft oder bereitsteht"
       }
     },
     "empty": {
@@ -1378,6 +1396,8 @@
       "theme": "Design",
       "font": "Schrift",
       "look": "Stil",
+      "appliances_mode": "Geräte in Ambient",
+      "appliances_motion": "Bewegung der Geräte",
       "timer": "Timer zurück zu Ambient",
       "reset": "Diesen Bildschirm zurücksetzen",
       "reset_confirm": "Die Ramka-NG-Einstellungen dieses Bildschirms auf ihre ersten Werte zurücksetzen?"
@@ -1493,6 +1513,215 @@
         "tomorrow": "morgen, {time}"
       },
       "now": "Jetzt"
+    },
+    "appliances": {
+      "laundry": "Wäsche",
+      "unassigned": "Nicht zugeordnet",
+      "unassigned_hint": "Den Bereich legst du in Home Assistant fest.",
+      "none": "Noch kein Gerät eingerichtet",
+      "none_here": "In den Bereichen dieses Bildschirms steht kein Gerät",
+      "soon": "Gleich fertig",
+      "unload": "Jetzt ausräumen",
+      "since": "seit {time}",
+      "end": "Ende {time}",
+      "start": "Start {time}",
+      "began": "gestartet {time}",
+      "min": "{n} min",
+      "hour": "{n} h",
+      "door": {
+        "open": "Tür offen",
+        "closed": "Tür zu"
+      },
+      "no_contact": "keine Verbindung",
+      "rest_label": "Nicht in Betrieb",
+      "quiet": "Nichts läuft",
+      "resting": {
+        "one": "{count} nicht in Betrieb",
+        "few": "{count} nicht in Betrieb",
+        "many": "{count} nicht in Betrieb",
+        "other": "{count} nicht in Betrieb"
+      },
+      "busy": {
+        "one": "{count} Gerät läuft oder wartet",
+        "few": "{count} Geräte laufen oder warten",
+        "many": "{count} Geräte laufen oder warten",
+        "other": "{count} Geräte laufen oder warten"
+      },
+      "kind": {
+        "washer": "Waschmaschine",
+        "dryer": "Tumbler",
+        "washer_dryer": "Waschtrockner",
+        "dishwasher": "Geschirrspüler",
+        "speaker": "Lautsprecher"
+      },
+      "mid": {
+        "washer": "Waschmaschine",
+        "dryer": "Tumbler",
+        "washer_dryer": "Waschtrockner",
+        "dishwasher": "Geschirrspüler",
+        "speaker": "Lautsprecher"
+      },
+      "state": {
+        "off": "Aus",
+        "ready": "Läuft nicht",
+        "on": "Eingeschaltet",
+        "delayed": "Wartet auf Start",
+        "running": "Läuft",
+        "paused": "Pause",
+        "done": "Fertig",
+        "error": "Störung",
+        "offline": "Keine Verbindung",
+        "playing": "Spielt",
+        "stopped": "Pause",
+        "quiet": "Still"
+      },
+      "display": {
+        "running": "LÄUFT",
+        "dishes": "SPÜLT",
+        "dry": "TROCKNET",
+        "paused": "PAUSE",
+        "done": "FERTIG"
+      },
+      "phase": {
+        "prewash": "Vorwäsche",
+        "wash": "Waschen",
+        "dishes": "Reinigen",
+        "rinse": "Spülen",
+        "spin": "Schleudern",
+        "drain": "Abpumpen",
+        "steam": "Dampf",
+        "dry": "Trocknen",
+        "cool": "Abkühlen",
+        "anticrease": "Auflockern"
+      },
+      "says": {
+        "off": "{name} ist aus",
+        "ready": "{name} steht still",
+        "delayed": "{name} wartet auf den Start",
+        "running": "{name} läuft",
+        "paused": "{name} macht Pause",
+        "done": "{name} kann ausgeräumt werden",
+        "error": "{name} meldet eine Störung",
+        "offline": "{name} hat keine Verbindung",
+        "prewash": "{name} wäscht vor",
+        "wash": "{name} wäscht",
+        "dishes": "{name} reinigt",
+        "rinse": "{name} spült",
+        "spin": "{name} schleudert",
+        "drain": "{name} pumpt ab",
+        "steam": "{name} dampft",
+        "dry": "{name} trocknet",
+        "cool": "{name} kühlt ab",
+        "anticrease": "{name} kann ausgeräumt werden",
+        "playing": "{name} spielt",
+        "stopped": "{name} macht Pause",
+        "quiet": "{name} ist still"
+      },
+      "all": {
+        "off": "{names} sind aus",
+        "ready": "{names} stehen still",
+        "delayed": "{names} warten auf den Start",
+        "running": "{names} laufen",
+        "paused": "{names} machen Pause",
+        "done": "{names} können ausgeräumt werden",
+        "error": "{names} melden eine Störung",
+        "offline": "{names} haben keine Verbindung",
+        "prewash": "{names} waschen vor",
+        "wash": "{names} waschen",
+        "dishes": "{names} reinigen",
+        "rinse": "{names} spülen",
+        "spin": "{names} schleudern",
+        "drain": "{names} pumpen ab",
+        "steam": "{names} dampfen",
+        "dry": "{names} trocknen",
+        "cool": "{names} kühlen ab",
+        "anticrease": "{names} können ausgeräumt werden",
+        "playing": "{names} spielen",
+        "stopped": "{names} machen Pause",
+        "quiet": "{names} sind still"
+      },
+      "and": "{names} und {last}",
+      "sheet": {
+        "program": "Programm",
+        "temperature": "Temperatur",
+        "spin": "Schleudern",
+        "delay": "Startverzögerung",
+        "no_delay": "ohne Verzögerung",
+        "delayed": "Start in {span} ({time})",
+        "earlier": "Früher starten",
+        "later": "Später starten",
+        "set": "Übernehmen",
+        "act": {
+          "start": "Start",
+          "pause": "Pause",
+          "resume": "Fortsetzen",
+          "stop": "Programm abbrechen"
+        },
+        "hold": "Halte die Taste eine Sekunde lang gedrückt.",
+        "sent": "Gesendet. Wir warten auf die Antwort des Geräts.",
+        "unconfirmed": "Das Gerät hat den Befehl nicht bestätigt. Schau am Gerät nach, was es tut.",
+        "failed": "Home Assistant meldet einen Fehler: {error}",
+        "refused": {
+          "disconnected": "Keine Verbindung zu Home Assistant, darum wurde nichts gesendet.",
+          "offline": "Das Gerät hat gerade keine Verbindung, darum wurde nichts gesendet.",
+          "changed": "Der Zustand des Geräts hat sich gerade geändert, darum wurde nichts gesendet.",
+          "remote": "Das Gerät meldet keine eingeschaltete Fernsteuerung, darum wurde nichts gesendet.",
+          "locked": "Dieser Bildschirm zeigt das Gerät nur an, darum wurde nichts gesendet.",
+          "control": "Diese Funktion des Geräts ist gerade nicht verfügbar, darum wurde nichts gesendet.",
+          "draft": "Die Verzögerung ist noch nicht übernommen. Tippe auf Übernehmen oder schliesse die Zeile, dann starte.",
+          "settings": "Die Einstellungen haben sich gerade geändert, darum wurde nichts gesendet.",
+          "draft_away": "Die gewählte Verzögerung lässt sich gerade nicht einstellen, darum wurde nichts gesendet. Um ohne sie zu starten, schliesse dieses Fenster und öffne es neu."
+        },
+        "help": {
+          "off": "Schalte das Gerät an seinem Bedienfeld ein.",
+          "done": "Öffne die Tür und räume alles aus.",
+          "error": "Lies die Meldung auf der Anzeige des Geräts.",
+          "offline": "Prüfe, ob das Gerät Strom und eine Netzwerkverbindung hat."
+        },
+        "remote": {
+          "washer": "Damit du von hier aus steuern kannst, schalte an der Waschmaschine die Fernsteuerung ein. Viele Geräte verlangen das vor jedem Start.",
+          "dryer": "Damit du von hier aus steuern kannst, schalte am Tumbler die Fernsteuerung ein. Viele Geräte verlangen das vor jedem Start.",
+          "washer_dryer": "Damit du von hier aus steuern kannst, schalte am Waschtrockner die Fernsteuerung ein. Viele Geräte verlangen das vor jedem Start.",
+          "dishwasher": "Damit du von hier aus steuern kannst, schalte am Geschirrspüler die Fernsteuerung ein. Viele Geräte verlangen das vor jedem Start."
+        },
+        "reading": {
+          "power": "Leistung",
+          "voltage": "Spannung",
+          "current": "Stromstärke",
+          "energy": "Stromverbrauch",
+          "temperature": "Temperatursensor",
+          "humidity": "Luftfeuchtigkeit",
+          "water": "Wasserverbrauch"
+        }
+      },
+      "room": {
+        "since_for": "seit {time}, schon {span}",
+        "fact": {
+          "power": "Leistung",
+          "voltage": "Spannung",
+          "current": "Stromstärke",
+          "used": "Verbrauch seit Start",
+          "door": "Tür",
+          "source": "Quelle",
+          "volume": "Lautstärke"
+        },
+        "door_is": {
+          "open": "Offen",
+          "closed": "Zu"
+        },
+        "washes_up": "Spült",
+        "curve": "Leistung seit dem Start",
+        "now": "jetzt",
+        "muted": "Stumm"
+      },
+      "whole_home": "Ganzes Zuhause",
+      "rooms": "Räume",
+      "devices": {
+        "one": "{count} Gerät",
+        "few": "{count} Geräte",
+        "many": "{count} Geräte",
+        "other": "{count} Geräte"
+      }
     }
   },
   "meta": {

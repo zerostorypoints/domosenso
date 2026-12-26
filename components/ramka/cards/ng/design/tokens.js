@@ -164,6 +164,12 @@ export const TOKENS = {
     // smallest text on an Ambient screen and the height of a tile's curve of the day.
     "--v-scr-out": "72px", "--v-scr-solo": "144px", "--v-scr-min": "40px", "--t-scr-cond": "24px",
     "--t-scr-min": "18px", "--t-scr-hum": "22px", "--t-scr-mm": "20px", "--h-scr-curve": "76px", "--t-scr-room": "28px",
+    // The appliances' screen (pages/ambient-appliances.js): the time left of one of several machines; one alone has --v-scr-hero.
+    "--v-apl": "88px",
+    // The appliances' page: what is measured or set, of one of two machines; one alone has --v-m.
+    "--v-fact": "38px",
+    // The buttons that are held (widgets/appliance-sheet.js): wider than the finger on them, so that the ring is seen. Stop is the smaller.
+    "--d-hold": "104px", "--d-hold-stop": "56px",
     // A photo shown whole lies over a blurred, dimmed copy of itself (widgets/photo-fill.js).
     "--photo-blur": "36px", "--photo-dim": ".55",
     // Photo captions are read from across the room: the title and the date near the sofa (the overview's
@@ -206,6 +212,7 @@ export const FAR_LARGE = {
   // under 48 in a dense grid, nothing under 22, the curve of the day 96 high.
   "--v-scr-out": "92px", "--v-scr-solo": "184px", "--v-scr-min": "48px", "--t-scr-cond": "30px",
   "--t-scr-min": "22px", "--t-scr-hum": "32px", "--t-scr-mm": "22px", "--h-scr-curve": "96px", "--t-scr-room": "36px",
+  "--v-apl": "116px",
   // The overview's Inside, Outside and Air cards (v14 O2): the inside 112, the outside 64, the CO₂ 88.
   // Photo captions (title 38 px, the date stays 24) and the level of the room in the takeover, read
   // from across the room: the number 64, its "dB in the room" 26.
@@ -237,6 +244,37 @@ export const SKY = {
   "--on-sky": "#FFFFFF", "--on-sky-muted": "rgba(255,255,255,.80)", "--on-sky-faint": "rgba(255,255,255,.70)",
   "--sky-edge": "inset 0 0 0 1px rgba(255,255,255,.06), inset 0 1px 0 rgba(255,255,255,.08)",
 };
+
+// The machines (widgets/appliance.js): the light inside them, water, foam, glass and the digits on their
+// display. A machine is an object with its own light, so these do not follow the theme or the look. Red, green
+// and blue only: the painter and applianceCss() add the opacity.
+export const APPLIANCE = {
+  water: "79,209,181", heat: "255,138,36", alert: "255,107,95", light: "214,230,238",
+  waterTop: "150,205,210", waterDeep: "34,88,102", shine: "255,255,255", dark: "6,7,9", lamp: "255,250,240", lampWarm: "255,132,30", digits: "142,240,220", digitsHeat: "255,196,122",
+};
+
+// The same as custom properties of a machine: its hole, the shade in it, one glow per tone, the ring's
+// inner shadow over the drum's edge, the shadow it stands on (cqh: a hundredth of the machine's room), the light on a display at rest.
+const tint = (name, a) => `rgba(${APPLIANCE[name]},${a})`;
+const glow = (name, inner, outer, as = name) => ({
+  [`--app-glow-${as}`]: `radial-gradient(closest-side, ${tint(name, inner * .35)} 0%, ${tint(name, inner * .55)} 60%, ${tint(name, inner)} 100%)`,
+  [`--app-halo-${as}`]: `0 0 2.6cqh ${tint(name, outer)}, 0 0 .5cqh ${tint(name, outer)}`,
+});
+export const applianceCss = () => decls({
+  "--app-hole": `rgb(${APPLIANCE.dark})`,
+  "--app-shade": `radial-gradient(circle at 50% 46%, ${tint("dark", .8)} 0%, ${tint("dark", .92)} 55%, ${tint("dark", 1)} 100%)`,
+  "--app-lip": `inset 0 1.7cqh 2.4cqh ${tint("dark", .8)}, inset 0 0 1.6cqh .3cqh ${tint("dark", .85)}, inset 0 -.2cqh .5cqh ${tint("shine", .1)}`,
+  "--app-under": `radial-gradient(closest-side, ${tint("dark", .75)} 0%, ${tint("dark", .5)} 55%, ${tint("dark", 0)} 100%)`,
+  "--app-floor": `radial-gradient(closest-side, ${tint("dark", .6)} 0%, ${tint("dark", .34)} 55%, ${tint("dark", 0)} 100%)`,
+  // Three bars, as a display has that waits to be set, and their shine around them.
+  "--app-standby": [30, 50, 70].map((x) => `linear-gradient(${tint("digits", .95)}, ${tint("digits", .95)}) ${x}% 50% / 11% 9% no-repeat`).join(", ") + `, radial-gradient(ellipse 60% 75%, ${tint("digits", .3)}, ${tint("digits", 0)})`,
+  // The lamp in a dishwasher that works: white light, laid over the racks as light falls (overlay): dishes and
+  // glass shine, shadows stay dark. Orange while it dries.
+  ...Object.fromEntries(["lamp", "lampWarm"].map((n) => [`--app-${n === "lamp" ? "lamp" : "lamp-warm"}`,
+    `radial-gradient(ellipse 72% 72% at 50% 50%, ${tint(n, .45)} 25%, ${tint(n, .4)} 70%, ${tint(n, .3)})`])),
+  "--app-mark": tint("shine", .92), "--app-mark-back": tint("dark", .5),
+  ...glow("water", .2, .34), ...glow("heat", .4, .62), ...glow("alert", .34, .6), ...glow("light", .07, .16), ...glow("light", .2, .42, "on"), ...glow("lamp", .07, .16), ...glow("lampWarm", .12, .26, "lamp-warm"),
+});
 
 // The look a value names, or the default for anything else.
 export const lookOf = (v) => (LOOK_IDS.includes(v) ? v : DEFAULT_LOOK);

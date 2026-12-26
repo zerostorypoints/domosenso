@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matrix, parseArgs, selectCases, fileName, caseUrl, parseVerdict, findChrome, parseHeader, headerMismatches, SIZES, SHORT_SIZES, CENTRE_SIZES, CLASSIC_SIZES, HEADER_SIZES, HEADER_SCREENS, HEADER_PAGES, ZONE_PAGES, ZONE_KINDS, ZONE_EXTRA, ZONE_RESIZES, ZONE_RESIZE_PAGES, resizedCase, removeProfile } from "./ramka_ng_browser_check.mjs";
+import { matrix, parseArgs, selectCases, fileName, caseUrl, parseVerdict, findChrome, parseHeader, headerMismatches, SIZES, SHORT_SIZES, CENTRE_SIZES, CLASSIC_SIZES, HEADER_SIZES, HEADER_SCREENS, HEADER_PAGES, ZONE_PAGES, ZONE_KINDS, ZONE_EXTRA, ZONE_RESIZES, ZONE_RESIZE_PAGES, resizedCase, removeProfile, chrome } from "./ramka_ng_browser_check.mjs";
 import { NOW, statesFor } from "../components/ramka/cards/ng/testing/fixture-hass.mjs";
 import fs from "node:fs";
 import os from "node:os";
+import { spawn } from "node:child_process";
 import path from "node:path";
 
 test("the Air fixture is fresh relative to the local browser clock", () => {
@@ -56,7 +57,9 @@ test("the cases carry the harness query", () => {
 });
 
 test("argument parsing", () => {
-  assert.deepEqual(parseArgs(["--out", "d", "--only", "a,b", "--only", "c"]), { out: "d", only: ["a", "b", "c"], chrome: null });
+  assert.deepEqual(parseArgs(["--out", "d", "--only", "a,b", "--only", "c"]), { out: "d", only: ["a", "b", "c"], chrome: null, jobs: null });
+  assert.equal(parseArgs(["--out", "d", "--jobs", "3"]).jobs, 3);
+  for (const n of ["0", "x", "1.5"]) assert.throws(() => parseArgs(["--out", "d", "--jobs", n]), /--jobs/);
   assert.throws(() => parseArgs([]), /--out/);
   assert.throws(() => parseArgs(["--out"]), /needs a value/);
   assert.throws(() => parseArgs(["--out", "d", "--nope"]), /unknown/);
@@ -187,7 +190,7 @@ test("the ambient top zone has its cases on their own harness", () => {
     assert.ok(c.name.startsWith(`zone-${url.searchParams.get("page")}-${url.searchParams.get("kind")}-`), c.name);
   }
   // The viewport turned with the longest pill up, both ways: the zone and the flexible card follow.
-  const resized = matrix().filter((c) => c.resize);
+  const resized = matrix().filter((c) => c.resize && !c.touch);
   assert.deepEqual(ZONE_RESIZE_PAGES, ["climate", "air", "plants", "music"]);
   assert.deepEqual(resized.map((c) => c.name), ZONE_RESIZE_PAGES.flatMap((p) => [`zone-resize-${p}-shrink`, `zone-resize-${p}-grow`]));
   for (const c of resized) {
@@ -322,4 +325,34 @@ test("Air checks reject a hidden chart even when all three widget hosts exist", 
   assert.deepEqual(airErrors(root, "dashboard", 800, 600), []);
   chart.checkVisibility = () => false;
   assert.match(airErrors(root, "dashboard", 800, 600).join(" "), /chart/);
+});
+
+test("a browser that hangs with a helper holding its output is ended", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ramka-ng-hang-")), bin = path.join(dir, "chrome");
+  fs.writeFileSync(bin, "#!/bin/sh\nsleep 20 &\nwait\n", { mode: 0o755 });
+  const from = Date.now(), r = await chrome(bin, [], dir, { limit: 300 });
+  fs.rmSync(dir, { recursive: true, force: true });
+  assert.ok(Date.now() - from < 5000);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /no answer in 0.3 s/);
+});
+
+test("an interrupted run leaves no browser and no profile behind", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ramka-ng-stop-")), bin = path.join(dir, "chrome"), told = path.join(dir, "pid");
+  fs.writeFileSync(bin, `#!/bin/sh\necho $$ > "${told}.new"\nmv "${told}.new" "${told}"\nsleep 20 &\nwait\n`, { mode: 0o755 });
+  const until = async (ready) => { for (let i = 0; i < 200 && !ready(); i++) await new Promise((r) => setTimeout(r, 50)); return ready(); };
+  const profiles = path.join(dir, "tmp");
+  fs.mkdirSync(profiles);
+  const tool = spawn(process.execPath, ["tools/ramka_ng_browser_check.mjs", "--out", path.join(dir, "out"), "--chrome", bin, "--jobs", "2", "--only", "ambient-far"], { env: { ...process.env, TMPDIR: profiles }, stdio: "ignore" });
+  try {
+    assert.ok(await until(() => fs.existsSync(told)), "a browser has started");
+    const pid = Number(fs.readFileSync(told, "utf8")), ended = new Promise((r) => tool.on("exit", r));
+    tool.kill("SIGTERM");
+    await ended;
+    assert.ok(await until(() => { try { process.kill(-pid, 0); return false; } catch { return true; } }), "its whole group is gone");
+    assert.deepEqual(fs.readdirSync(profiles), []);
+  } finally {
+    tool.kill("SIGKILL");
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

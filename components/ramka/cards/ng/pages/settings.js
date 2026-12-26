@@ -11,12 +11,13 @@ import { esc } from "../widgets/base.js";
 import { icon } from "../shell/icons.js";
 import { fontStack, lookOf } from "../design/tokens.js";
 import { registerPage } from "../shell/pages.js";
+import { sensorRooms } from "./ambient-cards.js";
 import { dashboardNow, namedStart, readDeviceScreen, readStart, writeDeviceScreen, writeStart } from "../core/device-screen.js";
 
 const MAX_HIDDEN = 255;           // the `hidden` helper's input_text max
-const ROTATION_PAGES = ["overview", "climate", "air", "status", "energy", "plants", "photos", "plan", "calendar"];
-// Plants and Plan are offered only to a home that has them (its plants, the floorplan component).
-const NEEDS = { calendar: "calendar", plants: "plants", plan: "floorplan", energy: "energy_page" };
+const ROTATION_PAGES = ["overview", "climate", "air", "status", "energy", "plants", "photos", "plan", "calendar", "appliances"];
+// Offered only to a home that has them: its plants, the floorplan component, the component appliances.
+const NEEDS = { calendar: "calendar", plants: "plants", plan: "floorplan", energy: "energy_page", appliances: "appliances_page" };
 const rotationPages = ({ config: c }) => ROTATION_PAGES.filter((p) =>
   p === "status" ? c?.status?.items?.length || c?.mains?.power || c?.power_meters?.length
     : !NEEDS[p] || !!c?.[NEEDS[p]]);
@@ -135,8 +136,8 @@ registerPage("settings", {
           `<div class="seg wide"><button data-frame-open>${esc(t("ng.settings.open_frame"))}</button></div>`)] : []),
         card("home", t("ng.settings.screen.title"), t("ng.settings.screen.sub"),
           seg("placement", ["far", "near", "hand"].map((v) => [v, t(`ng.settings.screen.${v}`)]), place)),
-        card("ambient", t("ng.settings.back.title"), t(hand ? "ng.settings.back.sub_hand" : "ng.settings.back.sub"),
-          seg("back", [["30", t("ng.settings.back.s30")], ["60", t("ng.settings.back.s60")], ["300", t("ng.settings.back.s300")], ...(local ? [] : [["stand", t("ng.settings.back.stand")]])], back)),
+        card("ambient", t("ng.settings.back.title"), t(`ng.settings.back.${back === "off" ? "sub_off" : hand && !local ? "sub_hand" : "sub"}`),
+          seg("back", [["off", t("ng.settings.back.off")], ["30", t("ng.settings.back.s30")], ["60", t("ng.settings.back.s60")], ["300", t("ng.settings.back.s300")], ...(local ? [] : [["stand", t("ng.settings.back.stand")]])], back)),
         // Walking up to it moves the home's shared screen, never a local one.
         ...(local ? [] : [card("status", t("ng.settings.approach.title"), t(hand ? "ng.settings.approach.sub_hand" : "ng.settings.approach.sub"),
           seg("approach", ["home", "controls", "stay"].map((v) => [v, t(`ng.settings.approach.${v}`)]), approach, { disabled: hand }))]),
@@ -161,6 +162,14 @@ registerPage("settings", {
       if (ctx.config?.energy_page && ctx.hass?.states?.[ctx.config?.helpers?.energy_details]) {
         cards.push(card("energy", t("ng.settings.energy.title"), t("ng.settings.energy.sub"),
           seg("energy_details", [["off", t("ng.settings.energy.off")], ["on", t("ng.settings.energy.on")]], eff("energy_details") ? "on" : "off")));
+      }
+      // When the appliances come into Ambient by themselves, and how much they move.
+      if (ctx.config?.appliances_page && ["appliances_mode", "appliances_motion"].every((k) => ctx.hass?.states?.[ctx.config?.helpers?.[k]])) {
+        const mode = eff("appliances_mode"), turns = rotate && sensorRooms(ctx.config).length > 0;
+        const row = (key, values) => `<div class="segrow preference"><span>${esc(t(`ng.settings.appliances.${key}`))}</span>`
+          + `${seg(`appliances_${key}`, values.map((v) => [v, t(`ng.settings.appliances.${v}`)]), eff(`appliances_${key}`))}</div>`;
+        cards.push(card("washer", t("ng.settings.appliances.title"), t(`ng.settings.appliances.sub_${mode}${mode === "active" && !turns ? "_swipe" : ""}`),
+          row("mode", ["list", "active", "takeover"]) + row("motion", ["full", "calm", "still"])));
       }
       const lang = ctx.config?.lang || "en";
       const here = ctx.config?.screen?.id;

@@ -1,0 +1,27 @@
+# SPEC-101: the demo home's two smart machines and a dishwasher known by its plug.
+appliances:
+  - id: washer
+    kind: washer
+    state: sensor.washer_state
+    phase: sensor.washer_phase
+    ends: sensor.washer_end
+    starts: sensor.washer_start
+    door: binary_sensor.washer_door
+    program: select.washer_program
+    temperature: select.washer_temperature
+    spin: select.washer_spin
+    delay: number.washer_start_delay
+    remote: {entity: sensor.washer_remote}
+    buttons: {start: button.washer_start, pause: button.washer_pause, resume: button.washer_resume, stop: button.washer_stop}
+    refresh: true
+  - id: dryer
+    kind: dryer
+    state: sensor.dryer_state
+    phase: sensor.dryer_phase
+    ends: sensor.dryer_end
+    door: binary_sensor.dryer_door
+    program: sensor.dryer_program
+  - id: dishwasher
+    kind: dishwasher
+    power: {entity: sensor.dishwasher_plug_power, above: 10}
+    door: binary_sensor.dishwasher_door
