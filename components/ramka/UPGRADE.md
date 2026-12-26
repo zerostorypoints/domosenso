@@ -10,6 +10,7 @@ Energy, Measurements. Only the tabs it has something for are there.
 - A speaker opens its window too, also the one the page Music plays; a row in it leads to Music.
 - Energy needs `energy` 0.4.0. Without `energy` the electrical readings stand under Measurements.
 - A speaker's bass, treble and loudness need `appliances` 0.2.0 with the entities named there.
+- Volume down and up also work for a player that only takes a level, as a Sonos does.
 
 ## 0.56.0 (unreleased) · Sources, Installation and Devices on the Energy page
 

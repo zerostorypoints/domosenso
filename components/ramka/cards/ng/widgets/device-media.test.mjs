@@ -43,6 +43,10 @@ test("what plays, its buttons and the volume, without standby and calendar", (t)
   v.put(ctxOf({ player: { ...SONG, volume_level: .3 } }));
   assert.match(v.inner.querySelector(".lv").textContent, /30/);
 });
+test("volume down and up work where the player takes a step or a level, as Home Assistant allows", (t) => {
+  const can = (supported_features) => { const v = show(t, ctxOf({ player: { ...SONG, supported_features } })); return ["quieter", "louder"].map((k) => !v.inner.querySelector(`[data-do="${k}"]`).disabled); };
+  assert.deepEqual([can(4), can(1024), can(1)], [[true, true], [true, true], [false, false]]);
+});
 test("paused, off and away", (t) => {
   assert.ok(show(t, ctxOf({ state: "paused" })).inner.querySelector('[data-do="play"]:not([disabled])'));
   for (const state of ["off", "unavailable"]) assert.equal(show(t, ctxOf({ state })).inner.querySelectorAll("[data-do]:not([disabled])").length, 0, state);

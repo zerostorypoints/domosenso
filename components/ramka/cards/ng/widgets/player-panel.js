@@ -80,8 +80,8 @@ export function mount(host, ctx, opts = {}) {
   const now = () => opts.now?.() ?? new Date();
   host.toggleAttribute("compact", !!opts.compact);
   host.toggleAttribute("plain", !!opts.plain);
-  // MediaPlayerEntityFeature. Older integrations may omit the mask.
-  const features = { pause:1, volume:4, prev:16, next:32, turn_on:128, standby:256, quieter:1024, louder:1024, play:16384 };
+  // MediaPlayerEntityFeature. Older integrations may omit the mask. A step needs VOLUME_SET or VOLUME_STEP, either is enough.
+  const features = { pause:1, volume:4, prev:16, next:32, turn_on:128, standby:256, quieter:4 | 1024, louder:4 | 1024, play:16384 };
   const supports = (what) => {
     const mask = ctx.state(opts.player).attrs.supported_features;
     return mask == null || Boolean(mask & features[what]);
