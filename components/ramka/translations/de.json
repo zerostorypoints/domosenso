@@ -1714,7 +1714,14 @@
         "now": "jetzt",
         "muted": "Stumm"
       },
-      "whole_home": "Ganzes Zuhause"
+      "whole_home": "Ganzes Zuhause",
+      "rooms": "Räume",
+      "devices": {
+        "one": "{count} Gerät",
+        "few": "{count} Geräte",
+        "many": "{count} Geräte",
+        "other": "{count} Geräte"
+      }
     }
   },
   "meta": {

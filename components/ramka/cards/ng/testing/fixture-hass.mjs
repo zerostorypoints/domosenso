@@ -179,14 +179,14 @@ export function statesFor(config, o) {
 
 // The component appliances' sensors (SPEC-101) of a fictional home, by scene: `pair` (washer and dryer in one
 // space, the dishwasher in the kitchen: two spaces), `done`, `open`, `kitchen` (a plug's dishwasher alone), `one`,
-// `three`, `four`, `unassigned`, `rest`, `fault`, `long` (a label of 28 letters, a program with a long name), `spaces` (five),
+// `three`, `four`, `home`, `homeopen`, `homebig` and `homefull` (whole homes of 4, 4, 10 and 14 devices), `unassigned`, `rest`, `fault`, `long` (a label of 28 letters, a program with a long name), `spaces` (five),
 // `lost3` (three, one without contact), `resting` (one of two works), `power` (one switched on, one off, one on a plug that tells it is on), `elevens` and `elevens3` (two and three machines with 11 min and 1 h 11 min left: many ones),
 // `room-<n>-<on>` (n machines in the kitchen, the first <on> of them active in every way there is; `roomlong-<n>-<on>`: with long names; `-late` after it: what works ends the next day; `-open`: what stands has its door open; `-watts`: what is active has a meter),
 // `smart-<state>` (a washer with its buttons, settings and a plug's readings, and a dryer; `smart-remote`: ready, remote control off at the machine).
 const ROOM_NAMES = { bathroom: ["Bathroom", "Bad", "Łazienka"], kitchen: ["Kitchen", "Küche", "Kuchnia"], cellar: ["Cellar", "Keller", "Piwnica"], garage: ["Garage", "Garage", "Garaż"], attic: ["Attic", "Estrich", "Poddasze"], living: ["Living room", "Wohnzimmer", "Pokój dzienny"] };
 const PLUG = { power: "sensor.dishwasher_plug_power", voltage: "sensor.dishwasher_plug_voltage", energy: "sensor.dishwasher_plug_energy" };
 const COTTON = ["Cotton", "Baumwolle", "Bawełna"], SPIN = ["1200 rpm", "1200 U/min", "1200 obr./min"];
-export const MACHINE_SCENES = ["pair", "done", "open", "kitchen", "one", "three", "four", "unassigned", "rest", "fault", "long", "spaces", "elevens", "elevens3", "lost3", "resting", "power", "speaker", "speakerlong", "speakerquiet", "living", "home", "homebig",
+export const MACHINE_SCENES = ["pair", "done", "open", "kitchen", "one", "three", "four", "unassigned", "rest", "fault", "long", "spaces", "elevens", "elevens3", "lost3", "resting", "power", "speaker", "speakerlong", "speakerquiet", "living", "home", "homeopen", "homebig", "homefull",
   "room-4-1", "room-6-3", "room-6-5", "room-8-2", "room-8-3", "room-9-0", "room-12-4", "room-16-5", "room-20-14", "roomlong-6-2", "roomlong-6-3", "room-12-0", "room-14-14", "room-14-14-open", "roomlong-12-4", "roomlong-12-12-late", "roomlong-13-12-late", "roomlong-6-5-late", "roomlong-20-14-late",
   "smart-ready", "smart-delayed", "smart-running", "smart-paused", "smart-error", "smart-remote"];
 export function sceneMachines(scene, lang = "en") {
@@ -236,7 +236,12 @@ export function sceneMachines(scene, lang = "en") {
   else if (scene === "living") { speaker("playing", "Glass Hours"); washer("running", "living", washing); }
   else if (scene === "home") { washer("running", "bathroom", washing); dryer("done", "bathroom", waits); speaker("playing", "Glass Hours"); dishwasher("running", "kitchen", { ...dishes, readings: PLUG });
     out["sensor.dishwasher_plug_power"] = st("1960", { unit_of_measurement: "W" }); out["sensor.dishwasher_plug_voltage"] = st("231", { unit_of_measurement: "V" }); }
+  // The door open and nothing running, a load to take out and a long title: pictures and words of every width.
+  else if (scene === "homeopen") { washer("ready", "bathroom", { door: "open" }); dryer("ready", "bathroom", { door: "open" }); dishwasher("done", "kitchen", { ...waits, readings: PLUG }); speaker("playing", "The Long Way Out of the Valley", "The Quiet Meridian");
+    out["sensor.dishwasher_plug_power"] = st("0", { unit_of_measurement: "W" }); out["sensor.dishwasher_plug_voltage"] = st("225", { unit_of_measurement: "V" }); }
   else if (scene === "homebig") { washer("running", "bathroom", washing); dryer("done", "bathroom", waits); dishwasher("running", "kitchen", dishes); speaker("playing", "Glass Hours"); washer("ready", "cellar", {}, "washer_2"); dryer("running", "cellar", drying, "dryer_2"); dryer("off", "cellar", {}, "dryer_3"); washer("off", "attic", {}, "washer_3"); washer("delayed", "garage", { starts: iso(150) }, "washer_4"); dryer("ready", "garage", {}, "dryer_4"); }
+  // Fourteen devices in six rooms.
+  else if (scene === "homefull") { washer("running", "bathroom", washing); dryer("done", "bathroom", waits); dishwasher("running", "kitchen", dishes); speaker("playing", "Glass Hours"); washer("ready", "cellar", {}, "washer_2"); dryer("running", "cellar", drying, "dryer_2"); dryer("off", "cellar", {}, "dryer_3"); washer("off", "attic", {}, "washer_3"); washer("delayed", "garage", { starts: iso(150) }, "washer_4"); dryer("ready", "garage", {}, "dryer_4"); washer("running", "kitchen", { ...washing, phase: "wash" }, "washer_5"); dryer("error", "garage", { since: iso(-20) }, "dryer_5"); washer("paused", "attic", { since: iso(-20) }, "washer_6"); dryer("ready", "attic", { door: "closed" }, "dryer_6"); }
   else if (scene === "one") washer("running", "bathroom", { ...washing, phase: "wash", ends: iso(84) });
   else if (scene === "three") { washer("running", "kitchen", { ...washing, phase: "wash" }); dryer("done", "kitchen", waits); dishwasher("running", "kitchen", { ...dishes, phase: "wash", ends: iso(65) }); }
   else if (scene === "four") { washer("running", "bathroom", { ...washing, phase: "spin" }); dryer("running", "bathroom", drying); washer("ready", "bathroom", { door: "closed" }, "washer_2"); dryer("off", "bathroom", {}, "dryer_2"); }

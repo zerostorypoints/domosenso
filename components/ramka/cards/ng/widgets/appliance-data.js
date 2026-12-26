@@ -98,7 +98,7 @@ export function playOf(ctx, m) {
 }
 // A title in a line that is not its own.
 const LINE = 30;
-const short = (s) => (s.length > LINE ? `${s.slice(0, LINE - 1).trimEnd()}…` : s);
+export const short = (s, most = LINE) => (s.length > most ? `${s.slice(0, most - 1).trimEnd()}…` : s);
 
 // title: what plays, for a card with the room to say it in large. status: the state in a word; phase: what it does, where `big` does not say it already; big: what matters now;
 // small: when; meter: what its plug measures; settings: program, temperature, spin and door. What is not known is not there.
@@ -110,7 +110,7 @@ export function lines(ctx, m, now) {
   let phase = "", big = status, small = [];
   if (!runs(m)) {
     const { title, artist } = playOf(ctx, m);
-    return { status, phase, big, small: [title, artist].filter(Boolean).map(short), title, artist, meter: meter(ctx, m), settings: [] };
+    return { status, phase, big, small: [title, artist].filter(Boolean).map((s) => short(s)), title, artist, meter: meter(ctx, m), settings: [] };
   }
   if (m.state === "running") {
     phase = m.phase ? said(ctx, `ng.appliances.phase.${word(m)}`) : "";

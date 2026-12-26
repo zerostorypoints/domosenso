@@ -1,6 +1,6 @@
 // Appliances (`appliances`, SPEC-101): the washers, dryers, dishwashers and speakers of the component appliances, one view
 // per space of the home. A space is an Area of Home Assistant and the page's `sub`; the rail has an entry
-// for each (shell/rail.js; one for all where they do not fit, then the header's switch leads to them).
+// for all (shell/rail.js); with more than one the page has a row of rooms on top (widgets/appliance-rooms.js).
 //
 // A machine is a card: its picture as it works (widgets/appliance.js) and beside it, large, what matters now: the time
 // left, what it does, or that it can be emptied. One machine has the room to itself; two stand side by side; three too,
@@ -21,7 +21,9 @@ import { openResting } from "../widgets/appliance-list-sheet.js";
 import { courseOf, readCourse, readRun, runOf } from "../widgets/appliance-run.js";
 import { CURVE_CSS, CURVE_HTML, clockHtml, html, writeCurve } from "../widgets/appliance-curve.js";
 import { METERED_CSS, meteredTile } from "../widgets/appliance-metered.js";
+import { ROOMS_CSS, mountRooms } from "../widgets/appliance-rooms.js";
 import { openMachine } from "../widgets/appliance-sheet.js";
+import { slotOf } from "../widgets/appliance-still.js";
 import { NAME_CSS, TILE_CSS, arrange, fitter, nameOf, restingCount, sizesOf, text, tile, weightOf, widthOf } from "../widgets/appliance-tile.js";
 
 const TICK_MS = 15000;
@@ -113,6 +115,11 @@ const CSS = `
 .apc .fact i { margin-left: .18em; font-style: normal; font-size: .55em; letter-spacing: 0; color: var(--muted); white-space: nowrap; }
 .apc[data-weight="rest"] .fact b { color: var(--muted); }
 .apl[data-roomy] .apc .set:not([hidden]) { margin-top: 12px; }
+
+/* With a door open all pictures have the shape in which the machine beside its door is as large as one that is shut. */
+.apl[data-ajar] .apc .pic.pic { height: auto; width: 100%; max-height: 100%; aspect-ratio: 1.14; margin-left: 0; }
+.apl[data-ajar][data-roomy] .apc { --pic: 67.5%; }
+.apl[data-ajar][data-orient="portrait"] .apc .pic.pic { max-height: 24vh; }
 
 /* One machine: the room is its own. */
 .apl[data-roomy][data-count="1"][data-orient="landscape"] .apc[data-ajar] { --pic: 50%; }
@@ -224,7 +231,8 @@ function mostLarge(n, { w, h, upright }) {
 const dotOf = (space) => (space.machines.some((m) => m.state === "error") ? "alert" : space.machines.some((m) => m.state === "done") ? "routine" : undefined);
 export const APPLIANCES = {
   available: (ctx) => !!ctx?.config?.appliances_page,
-  title: (ctx) => current(ctx, spaces(ctx))?.title ?? ctx.t("ng.rail.appliances"),
+  // The row of rooms says which one is on show.
+  title(ctx) { const all = spaces(ctx); return all.length === 1 ? all[0].title : ctx.t("ng.rail.appliances"); },
   sentence(ctx) { const all = spaces(ctx), space = wholeHome(ctx, all) ? { id: HOME, machines: all.flatMap((s) => s.machines) } : current(ctx, all); return space ? sentence(ctx, space, new Date()) : ""; },
   // One entry: the room, or for more than one the home, with the most urgent of their dots.
   rail(ctx) {
@@ -232,29 +240,46 @@ export const APPLIANCES = {
     if (all.length < 2) return all.map((s) => ({ sub: s.id, label: s.title, icon: s.icon, dot: dotOf(s), current: true }));
     return [{ label: ctx.t("ng.rail.appliances"), icon: "appliances", dot: ["alert", "routine"].find((d) => all.some((s) => dotOf(s) === d)), current: true }];
   },
-  // From a room back to the home.
-  switch(ctx) { const all = spaces(ctx); return all.length > 1 && current(ctx, all) ? [{ sub: HOME, label: ctx.t("ng.appliances.whole_home"), on: false }] : []; },
   watch: applianceIds,
   views: (ctx) => Math.max(1, subsOf(spaces(ctx)).length),
   step(dir) { LIVE?.step(dir); },
 
   mount(host, ctx) {
-    let home = wholeHome(ctx), view = (home ? mountHome : mountRoom)(host, ctx);
+    const style = document.createElement("style"), root = document.createElement("div"), body = document.createElement("div");
+    style.textContent = `.apw { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); } .apw > .apr { flex: none; } .apw > .apb { flex: 1; min-height: 0; }
+/* Upright the header has less room: the sentence stands under the title, whole. */
+@media (min-width: 561px) { .stage:has(.apw[data-orient="portrait"]) .tl { flex-direction: column; align-items: flex-start; gap: 0; } .stage:has(.apw[data-orient="portrait"]) .tl > * { max-width: 100%; } .stage:has(.apw[data-orient="portrait"]) .tl h1 { font-size: var(--t-sheet); line-height: 1.2; } .stage:has(.apw[data-orient="portrait"]) .tl p { font-size: var(--t-sub); } }
+${ROOMS_CSS}`;
+    root.className = "apw"; body.className = "apb";
+    root.append(body); host.append(style, root);
+    let bar = null, home = null, view = null;
+    // The row of rooms, and what it leaves of the screen for the view under it.
+    function inner() {
+      const all = spaces(ctx);
+      if (all.length < 2) { bar?.destroy(); bar = null; return ctx; }
+      if (!bar) { bar = mountRooms(root, HOME); root.prepend(root.lastChild); }
+      bar.update(ctx, all, current(ctx, all)?.id ?? null);
+      return ctx.size ? { ...ctx, size: { ...ctx.size, h: ctx.size.h - bar.high - GAP } } : ctx;
+    }
+    function update(c) {
+      ctx = c;
+      root.dataset.orient = ctx.size?.orientation ?? "landscape";
+      const within = inner(), whole = wholeHome(ctx);
+      if (view && whole === home) { view.update(within); return; }
+      view?.destroy();
+      home = whole;
+      view = (home ? mountHome : mountRoom)(body, within);
+    }
+    update(ctx);
     const live = { step(dir) {
       const all = subsOf(spaces(ctx)), i = Math.max(0, all.indexOf(ctx.route?.sub));
       if (all.length > 1) ctx.go({ page: "appliances", sub: all[(i + (dir < 0 ? -1 : 1) + all.length) % all.length] });
     } };
     LIVE = live;
     return {
-      update(c) {
-        ctx = c;
-        if (wholeHome(c) === home) { view.update(c); return; }
-        home = !home;
-        view.destroy();
-        view = (home ? mountHome : mountRoom)(host, c);
-      },
-      onCover(c) { ctx = c; view.onCover(c); },
-      destroy() { if (LIVE === live) LIVE = null; view.destroy(); },
+      update,
+      onCover(c) { ctx = c; view.onCover(inner()); },
+      destroy() { if (LIVE === live) LIVE = null; bar?.destroy(); view.destroy(); host.replaceChildren(); },
       get entities() { return view.entities; },
     };
   },
@@ -393,6 +418,8 @@ function mountRoom(host, ctx) {
     root.dataset.count = large.length;
     root.dataset.orient = upright ? "portrait" : "landscape";
     root.dataset.words = large.length > 2 && !upright ? "under" : "beside";
+    // A door that stands open needs room: all large machines of the room then have the same scale.
+    root.toggleAttribute("data-ajar", large.some((m) => m.door === "open" && slotOf(m) > 1));
     root.toggleAttribute("data-long", plan.tiles.length + plan.names.length > 0 && large.some((m) => widthOf(m.name) * NAME_EM * 1.45 > plan.name));
     root.toggleAttribute("data-many", plan.tiles.length + plan.names.length > 0);
     root.toggleAttribute("data-strip", plan.strip);

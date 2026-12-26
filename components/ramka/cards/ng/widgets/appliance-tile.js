@@ -5,7 +5,7 @@
 // shows its telling part (widgets/appliance-fit.js).
 import { TOKENS } from "../design/tokens.js";
 import { esc } from "./base.js";
-import { isIdle, lines } from "./appliance-data.js";
+import { isIdle, lines, short } from "./appliance-data.js";
 import { about, fitTiles, widthOf } from "./appliance-fit.js";
 import { mountMachine } from "./appliance.js";
 import { stillPicture } from "./appliance-still.js";
@@ -63,8 +63,10 @@ export const TILE_CSS = `
 `;
 
 // tag: "button" where a tap is the machine's own. far: Ambient, which says less. live(m): what mountMachine
-// (widgets/appliance.js) needs for it, if it is to move; where only a part of it is shown it stands all the same.
-export function tile(tag, machine, { live = null } = {}) {
+// (widgets/appliance.js) needs for it, if it is to move; where only a part of it is shown it stands all the same. long: what plays is told in
+// full, up to TITLE letters, with who plays it.
+const TITLE = 60;
+export function tile(tag, machine, { live = null, long = false } = {}) {
   const el = document.createElement(tag);
   if (tag === "button") el.type = "button";
   el.className = "apt";
@@ -86,7 +88,7 @@ export function tile(tag, machine, { live = null } = {}) {
   return { el, words: () => words,
     write(ctx, m, now, { far = false } = {}) {
       const s = lines(ctx, m, now), does = s.phase || (m.state !== "done" && s.status !== s.big ? s.status : "");
-      const lost = m.contact === false && m.state !== "offline" ? s.small.slice(-1) : [], when = s.small.slice(0, 1), few = [does, lost[0] ?? when[0]].filter(Boolean);
+      const lost = m.contact === false && m.state !== "offline" ? s.small.slice(-1) : [], when = long && s.title ? [s.title, s.artist].filter(Boolean).map((w) => short(w, TITLE)) : s.small.slice(0, 1), few = [does, lost[0] ?? when[0]].filter(Boolean);
       seen = m;
       if (moves && !live(m)) move(false);
       picture.update(moves ? live(m) : m);
@@ -98,11 +100,11 @@ export function tile(tag, machine, { live = null } = {}) {
       const label = [m.name, ...(s.status === s.big ? [] : [s.status]), s.phase, s.big, ...s.small, s.meter].filter(Boolean).join(", ");
       if (tag === "button" && el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
     },
-    fit({ form, nm: name, ln: small, level: l, pad, pw = 0, high = 0, art }, { big: large, tw, th }) {
+    fit({ form, nm: name, ln: small, level: l, pad, pw = 0, high = 0, tall = 0, art }, { big: large, tw, th }) {
       el.dataset.form = form;
       move(form !== "crop" && !!live?.(seen));
       if (!moves) picture.part(form === "crop");
-      const px = { "--nm-is": name, "--big-is": large, "--ln-is": small, "--tw": tw, "--th": th, "--pad": pad, "--pw": pw, "--high": high, ...(art && { "--aw": art.size, "--soft": art.soft, "--ar": art.right, "--at": art.top }) };
+      const px = { "--nm-is": name, "--big-is": large, "--ln-is": small, "--tw": tw, "--th": th, "--pad": pad, "--pw": pw, "--high": high, "--tall": tall, ...(art && { "--aw": art.size, "--soft": art.soft, "--ar": art.right, "--at": art.top }) };
       for (const [k, v] of Object.entries(px)) el.style.setProperty(k, `${+v.toFixed(1)}px`);
       if (l !== level) { level = l; line(); }
     },
@@ -142,12 +144,22 @@ function rulerOf(host) {
 }
 
 // Keeps the tiles of a screen fitted: by their words and, as the host changes, by their size. Where one has a curve (`curve`)
-// and they are high enough for it, all leave their foot free, so that the pictures stand level.
+// and they are high enough for it, all leave their foot free, so that the pictures stand level. plan(tiles, sizes, width): the host's
+// own way to fit them into its box(), which also places them (pages/appliances-home.js); shape: what else it depends on.
 const CURVE_FROM = 190, CURVE_FOOT = 50;
-export function fitter(host, { far = false } = {}) {
-  let cards = [], strip = false, last = "";
+export function fitter(host, { far = false, box = null, plan = null } = {}) {
+  let cards = [], strip = false, shape = null, last = "";
   const ruler = rulerOf(host);
+  function planned() {
+    if (!cards.length) return;
+    const tiles = cards.map((c) => ({ ...c.words(), curve: !!c.curve?.() })), sizes = sizesOf(host, far), key = JSON.stringify([box(), shape, sizes, tiles]);
+    if (key === last && cards.every((c) => c.el.dataset.form)) return;
+    last = key;
+    const f = plan(tiles, sizes, ruler.width);
+    cards.forEach((c, i) => c.fit(f, f.items[i]));
+  }
   function fit() {
+    if (plan) { planned(); return; }
     const w = cards[0]?.el.offsetWidth, full = cards[0]?.el.offsetHeight;
     if (!w || !full) return;
     const foot = full >= CURVE_FROM && cards.some((c) => c.curve?.()), h = foot ? full - CURVE_FOOT : full;
@@ -163,7 +175,7 @@ export function fitter(host, { far = false } = {}) {
   // A font that comes later has other widths.
   const again = () => { ruler.forget(); last = ""; fit(); };
   document.fonts?.addEventListener?.("loadingdone", again);
-  return { width: ruler.width, set(list, o = {}) { cards = list; strip = !!o.strip; fit(); }, fit, destroy() { seen?.disconnect(); ruler.remove(); document.fonts?.removeEventListener?.("loadingdone", again); } };
+  return { width: ruler.width, set(list, o = {}) { cards = list; strip = !!o.strip; shape = o.shape ?? null; fit(); }, fit, destroy() { seen?.disconnect(); ruler.remove(); document.fonts?.removeEventListener?.("loadingdone", again); } };
 }
 
 // A machine at rest as its name; its state is a word of its own only where it is no plain rest.

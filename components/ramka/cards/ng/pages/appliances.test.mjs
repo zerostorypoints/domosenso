@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import "../../testing/dom-env.mjs";
 import { makeContext } from "../core/context.js";
 import { APPLIANCES, isAsleep } from "./appliances.js";
-import { columnsOf, pack } from "./appliances-home.js";
+import { bandsOf, cellOf, planOf } from "./appliances-home.js";
+import { roomsIn } from "../widgets/appliance-rooms.js";
 import { railHtml } from "../shell/rail.js";
 import "../ramka-app.js";
 
@@ -342,12 +343,44 @@ test("the whole home: a room's name leads to it, a device opens as in its room",
   assert.deepEqual([[...v.host.querySelectorAll("[data-room]")].map((b) => b.dataset.room), v.cards()], [["bathroom", "cellar"], ["washer", "dryer", "washer_2"]]);
 });
 
-test("rooms stand in rows as they fit, one with more devices than columns in rows of its own", () => {
-  assert.deepEqual(pack([2, 1, 1], 4), { rooms: [{ at: 0, span: 2, row: 0, rows: 1 }, { at: 2, span: 1, row: 0, rows: 1 }, { at: 3, span: 1, row: 0, rows: 1 }], rows: 1, heads: 1 });
-  assert.deepEqual(pack([2, 2, 1], 3), { rooms: [{ at: 0, span: 2, row: 0, rows: 1 }, { at: 0, span: 2, row: 1, rows: 1 }, { at: 2, span: 1, row: 1, rows: 1 }], rows: 2, heads: 2 });
-  assert.deepEqual(pack([5, 1], 2).rooms, [{ at: 0, span: 2, row: 0, rows: 3 }, { at: 0, span: 1, row: 3, rows: 1 }]);
-  assert.deepEqual([columnsOf([2, 1, 1], 1160, 700).cols, columnsOf([2, 1, 1], 360, 700).cols, columnsOf([], 1160, 700)], [4, 2, null]);
-  assert.ok(columnsOf([9, 9, 9], 360, 700).high >= 118, "rather scrolled than too low to read");
+test("rooms stand in bands as they fit, each filled to its width, one with more devices than columns in rows of its own", () => {
+  assert.deepEqual(bandsOf([2, 1, 1], 2), [{ rooms: [0], span: 2, rows: 1 }, { rooms: [1, 2], span: 2, rows: 1 }]);
+  assert.deepEqual(bandsOf([2, 2, 1], 3), [{ rooms: [0], span: 2, rows: 1 }, { rooms: [1, 2], span: 3, rows: 1 }]);
+  assert.deepEqual(bandsOf([5, 1], 2), [{ rooms: [0], span: 2, rows: 3 }, { rooms: [1], span: 1, rows: 1 }]);
+  assert.deepEqual(cellOf(bandsOf([2, 1, 1], 2), { w: 1164, h: 614 }), { w: 575, h: 250 });
+});
+
+const SIZES = { nm: [15, 24, 13], big: [20, 64, 16], ln: [13, 17, 15], rest: 24, whole: 150 };
+const said = (n) => Array.from({ length: n }, () => ({ name: "Suszarka", big: "Można wyjąć", said: [["od 20:42"], ["od 20:42"], ["od 20:42"]] }));
+test("the whole home gives all machines one height, open door or not, and all words one size", () => {
+  const four = planOf([2, 1, 1], said(4), { w: 1164, h: 623 }, SIZES, { slot: 1.14 }), { fit } = four;
+  assert.deepEqual([four.cols, fit.form, new Set(fit.items.map((i) => i.big)).size, Math.round(fit.pw)], [2, "beside", 1, Math.round(fit.tall * 1.14)]);
+  assert.ok(fit.tall > 200, `${fit.tall}`);
+  const many = planOf([2, 2, 1, 3, 3, 3], said(14), { w: 1164, h: 623 }, SIZES, { slot: .74 });
+  assert.deepEqual([many.fit.form, many.head < four.head], ["beside", true], "whole machines, the heads lower");
+  const dense = planOf([2, 2, 1, 3, 3, 3], said(14), { w: 984, h: 440 }, SIZES, { slot: .74 });
+  assert.deepEqual([dense.fit.form, new Set(dense.fit.items.map((i) => i.big)).size], ["crop", 1], "else their telling parts");
+  assert.ok(planOf([9, 9, 9], said(27), { w: 360, h: 600 }, SIZES, { slot: .74 }).cell.h >= 150, "a phone rather scrolls");
+});
+
+test("a run with a meter has its line where the words leave room for it", () => {
+  const tiles = said(4).map((t, i) => ({ ...t, curve: i === 2 })), cv = (box) => planOf([2, 1, 1], tiles, box, SIZES, { slot: 1.14 }).fit.items.map((i) => i.cv > 0);
+  assert.deepEqual(cv({ w: 1164, h: 623 }), [false, false, true, false]);
+  assert.deepEqual(cv({ w: 984, h: 440 }), [false, false, false, false]);
+});
+
+test("the row of rooms says less, then takes more rows, before a name is cut", () => {
+  const four = ["Cały dom", "Pranie", "Kuchnia", "Pokój dzienny"].map((name) => ({ name, said: "Można wyjąć" }));
+  assert.deepEqual(roomsIn(four, 1164), { cols: 4, rows: 1, icon: true, said: true, high: 60 });
+  assert.deepEqual(roomsIn(four, 984, true), { cols: 4, rows: 1, icon: true, said: false, high: 44 });
+  assert.deepEqual(roomsIn(four, 384), { cols: 2, rows: 2, icon: false, said: false, high: 96 });
+});
+
+test("a door that opens gives every machine of the room the same shape", (t) => {
+  const v = show(ctxOf([washer(), dryer({ door: "open" })]), t), root = v.host.querySelector(".apl");
+  assert.equal(root.hasAttribute("data-ajar"), true);
+  v.page.update(ctxOf([washer(), dryer({ door: "closed" })]));
+  assert.equal(root.hasAttribute("data-ajar"), false);
 });
 
 test("minutes are counted down by one timer of 15 s that ends with the page", (t) => {
@@ -419,10 +452,20 @@ test("only a rail with such a page draws together on a short screen", () => {
   assert.match(html(ctxOf([washer()], { size: low, config: { appliances_page: undefined } })), /<nav class="rail" aria-label/);
 });
 
-test("a room has the way back to the home in the header; the home and an only room have none", () => {
-  const all = [washer(), dishes()], back = (list, sub) => APPLIANCES.switch(ctxOf(list, { sub }));
-  assert.deepEqual(back(all, "kitchen"), [{ sub: "whole-home", label: "Cały dom", on: false }]);
-  assert.deepEqual([back(all, null), back(all, "whole-home"), back([washer()], "bathroom")], [[], [], []]);
+test("the row of rooms is the way into a room and back, and stays where it is; an only room has none", (t) => {
+  const all = [washer({ state: undefined }), dryer(), m("dishwasher", "done", { ...kitchen, finished: iso(14, 0) })], went = [], v = show(ctxOf(all, { went }), t);
+  const bar = () => [...v.host.querySelectorAll(".apr button")].map((b) => [b.dataset.view, ...[...b.querySelectorAll("b, small")].map((e) => plain(e.textContent)), b.getAttribute("aria-pressed")]);
+  assert.deepEqual(bar(), [["whole-home", "Cały dom", "3 urządzenia", "true"], ["bathroom", "Pranie", "24 min", "false"], ["kitchen", "Kuchnia", "Można wyjąć", "false"]]);
+  const first = v.host.querySelector(".apr");
+  v.host.querySelector('[data-view="kitchen"]').click();
+  assert.deepEqual(went.pop(), { page: "appliances", sub: "kitchen" });
+  const inside = ctxOf(all, { went, sub: "kitchen" });
+  v.page.update(inside);
+  assert.deepEqual([bar().map((b) => b[3]), v.cards(), v.host.querySelector(".apr") === first, APPLIANCES.title(inside)], [["false", "false", "true"], ["dishwasher"], true, "Urządzenia"]);
+  v.host.querySelector('[data-view="whole-home"]').click();
+  assert.deepEqual(went.pop(), { page: "appliances", sub: "whole-home" });
+  v.page.update(ctxOf([washer()]));
+  assert.deepEqual([v.host.querySelector(".apr"), v.every.length], [null, 1]);
 });
 
 test("the large text's size does not depend on which digits it has", (t) => {

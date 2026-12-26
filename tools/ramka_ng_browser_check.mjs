@@ -237,9 +237,12 @@ export function matrix() {
     cases.push({ name: `appliances-one-night-${s}`, query: { ...page, theme: "dark", machines: "kitchen" }, width, height });
     // A speaker: alone, with a long title in its pause, silent, and beside a machine.
     for (const [e, theme] of [["speaker", "dark"], ["speakerlong", "light"], ["speakerquiet", "dark"], ["living", "dark"]]) cases.push({ name: `appliances-${e}-${s}`, query: { ...page, theme, machines: e }, width, height });
-    for (const e of ["home", "homebig"]) cases.push({ name: `appliances-${e}-night-${s}`, query: { ...page, theme: "dark", machines: e, expect: ".aph .apt[data-form]" }, width, height });
-    // A room of that home, with the way back.
-    cases.push({ name: `appliances-homeroom-day-${s}`, query: { ...page, theme: "light", machines: "home", page: "appliances/bathroom", expect: ".seg [data-sub=whole-home]" }, width, height });
+    // The whole home, a card per room, up to fourteen devices; with doors that stand open; and a room of it under the row of rooms.
+    const bar = ".apr [data-view=whole-home]";
+    for (const [mode, theme] of Object.entries(THEMES)) {
+      for (const e of ["home", "homeopen", "homebig", "homefull"]) cases.push({ name: `appliances-${e}-${mode}-${s}`, query: { ...page, theme, machines: e, ...(width > 560 && { notices: "hub", hub: "one" }), expect: `.aph .apt[data-form],${bar}[aria-pressed=true]` }, width, height });
+      for (const e of ["home", "homeopen"]) cases.push({ name: `appliances-${e}room-${mode}-${s}`, query: { ...page, theme, machines: e, page: "appliances/bathroom", expect: `${bar}[aria-pressed=false],.apr [data-view=bathroom][aria-pressed=true]` }, width, height });
+    }
     // A washer with a meter beside a dryer without one: power for the one, the course of its program for the other.
     cases.push({ name: `appliances-metered-night-${s}`, query: { ...page, theme: "dark", machines: "smart-running" }, width, height });
     // Switched on, off, and on by a plug, whose power and voltage stand beside the state.

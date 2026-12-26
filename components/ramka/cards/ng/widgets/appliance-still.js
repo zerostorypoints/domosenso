@@ -16,8 +16,9 @@ img, i { position: absolute; display: block; margin: 0; }
 .frame[data-slim]::before { left: 19%; width: 62%; }
 /* Nothing is seen before the machine's own picture: else its drum would hang in the air. */
 .frame:not([data-there]) { visibility: hidden; }
-/* The door needs room to its left: the machine steps back for it. */
+/* The door needs room to its left: the machine steps back for it, unless the place is wide enough for both (slotOf). */
 .frame[data-open] { transform: translateX(-33%) scale(.62); transform-origin: 50% 96%; }
+@container (min-aspect-ratio: 112 / 100) { .frame[data-open] { transform: translateX(-22.3%); } }
 .body, .in { left: 0; top: 0; width: 100%; height: 100%; }
 .open { left: -50%; top: 0; width: 150%; height: 100%; }
 .hole { position: absolute; overflow: hidden; background: var(--app-hole); }
@@ -44,6 +45,10 @@ export function partOf(kind) {
   const [x, y, w, h] = geo.window, more = w * (rim - 1) / 2;
   return [x - more, y - more * aspect, w + more * 2, h + more * 2 * aspect];
 }
+
+// How wide a place is, by its height, in which a machine is as large with its door open as one that is shut.
+const SHUT = .74, AJAR = 1.14;
+export const slotOf = (m) => (m.door === "open" && GEOMETRY[`${KINDS[m.kind].picture}-open`] ? AJAR : SHUT);
 
 const pct = (v) => `${+(v * 100).toFixed(2)}%`;
 const box = (x, y, w, h) => `left:${pct(x)};top:${pct(y)};width:${pct(w)};height:${pct(h)}`;

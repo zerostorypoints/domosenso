@@ -1403,8 +1403,8 @@ does, and when it counts as done, is that component's rule. Without the input no
 
 **One view per Area.** The machines of one Area of Home Assistant share a view, in the order of the inputs. An Area
 with only washers and dryers is called "Laundry"; every other, and both if two would be called so, carries its Area's
-name. Machines without an Area stand under "Unassigned", the last view. The rail has one entry. A
-swipe left or right goes to the next view. To show
+name. Machines without an Area stand under "Unassigned", the last view. The rail has one entry. The
+row of rooms or a swipe left or right leads to the others. To show
 only some Areas on a screen, by their ids:
 
 ```yaml
@@ -1413,10 +1413,18 @@ ng:
     - {id: kitchen, placement: far, room: kitchen, appliance_areas: [kitchen, unassigned]}
 ```
 
-**The whole home.** With machines in more than one Area the page opens with all of them on one screen, under the names of
-their rooms. A name leads to the room's own view, whose header leads back; a tap on a machine is the same in both. The
-tiles are of one size and stand in the order of the inputs. Up to four machines move here too, more stand still. On a phone
-the rooms are scrolled. A screen with one Area opens with that Area, as before.
+**The whole home.** With machines in more than one Area the page opens with all of them on one screen: a card per room, and
+in it each machine with its words beside it. All machines are of one scale, whether a door stands open or not, and all large
+words of one size. The cards stand in the order of the inputs and fill their row. The more devices, the smaller they
+get; where whole machines with their words have no room, as fourteen on a screen 600 px high, each shows its door. A machine
+with `power` has its line since the start, with the most and the least it drew and the clock, where the words leave room for it. Up
+to four machines move here too, more stand still. A tap on a machine is the same as in its room. On a phone the cards are
+scrolled.
+
+**The row of rooms.** With more than one Area a row of large buttons stands above both the whole home and each room: "Whole
+home" and the rooms, each with what matters most in it, the one on show filled. It is the way into a room and the way back,
+always in the same place. The head of a room's card leads there too. On a screen up to 700 px high, or where the names need the room, the
+buttons say the name alone, in more than one row if need be. A screen with one Area opens with that Area and has no such row.
 
 **One screen per Area.** All that is on is on that one screen, never behind a swipe. The more machines, the
 smaller they get:
@@ -1444,6 +1452,7 @@ smaller they get:
   comes from the Recorder's history; a sensor the Recorder leaves out has none. Among
   three or more a machine with a meter keeps a small line with its most and least, on tiles while they are high enough;
   the bar of one without shows those parts.
+- While a door stands open, all large machines of that room are drawn in the scale that leaves room for it.
 - Ambient follows the same rule with fewer words: up to three that are on stay large however many machines there are,
   more become tiles, and those at rest are named in one line.
 - Twelve per Area is the size it is designed for. More are shown, with smaller words.

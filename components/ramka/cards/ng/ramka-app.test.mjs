@@ -937,7 +937,7 @@ test("appliances: one rail entry; a second room makes it the whole home, whose n
   assert.deepEqual([entries().map((b) => b.dataset.sub), cards()], [[undefined], ["washer", "dishwasher"]]);
   app.shadowRoot.querySelector('[data-room="kitchen"]').click();
   assert.deepEqual([cards(), entries().map((b) => b.getAttribute("aria-current"))], [["dishwasher"], ["page"]]);
-  app.shadowRoot.querySelector('.seg [data-sub="whole-home"]').click();
+  app.shadowRoot.querySelector('.apr [data-view="whole-home"]').click();
   assert.deepEqual(cards(), ["washer", "dishwasher"]);
   app.hass = { ...hass, states: { ...hass.states } };
   assert.deepEqual([entries().map((b) => b.dataset.sub), cards()], [["bath"], ["washer"]]);

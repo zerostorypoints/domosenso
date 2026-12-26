@@ -1714,7 +1714,14 @@
         "now": "now",
         "muted": "Muted"
       },
-      "whole_home": "Whole home"
+      "whole_home": "Whole home",
+      "rooms": "Rooms",
+      "devices": {
+        "one": "{count} device",
+        "few": "{count} devices",
+        "many": "{count} devices",
+        "other": "{count} devices"
+      }
     }
   },
   "meta": {
