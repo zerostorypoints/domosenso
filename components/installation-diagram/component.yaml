@@ -1,0 +1,68 @@
+# Domosenso component manifest: installation-diagram (SPEC-102). A diagram of the home's own electrical
+# installation, drawn from a description the home writes. For those who know theirs; it switches nothing.
+id: installation-diagram
+version: 0.1.0
+summary: A live diagram of the home's electrical installation, drawn from a description in a file
+description_key: meta.description
+photo: null
+
+devices:
+  requires: []
+
+host:
+  installs: [container, haos]
+  ha_min: "2026.9"
+
+integrations:
+  - {name: template, source: core, setup: "none: the package's sensors"}
+
+inputs:
+  blocks:                         # what stands in the installation; README, "The description"
+    type: "list[{id, kind: grid | meter | solar | battery | inverter | loads | junction, at: [column, row], label?, items?: list[str], power?: {sum: list[{entity | block, factor?}], min?}, certainty?: measured | calculated | estimated, backed_up?: bool, readings?: list[entity_id], level?: entity_id}]"
+    required: true
+    example:
+      - {id: grid, kind: grid, at: [0, 0], power: {sum: [{entity: sensor.grid_meter_power}]}}
+      - {id: house, kind: junction, at: [1, 0]}
+      - {id: solar, kind: solar, at: [2, 0], power: {sum: [{entity: sensor.inverter_pv_power}]}}
+      - {id: home, kind: loads, label: Home, at: [1, 1], power: {sum: [{entity: sensor.grid_meter_power}, {entity: sensor.inverter_pv_power}]}}
+  lines:                          # what flows between them, above zero from `from` to `to`
+    type: "list[{from, to, power | phases: {l1?, l2?, l3?}, wires?, ct?: phase, certainty?, switch?, on_when?: {entity | block, above | state}, via?: list[[column, row]]}]"
+    default: []
+    example:
+      - {from: grid, to: house, power: {sum: [{entity: sensor.grid_meter_power}]}}
+      - {from: solar, to: house, power: {sum: [{entity: sensor.inverter_pv_power}]}}
+      - {from: house, to: home, power: {sum: [{block: home}]}}
+  outage:                         # the entity that says whether the grid is there, and its state in an outage (default "off")
+    type: "{entity, state?}"
+    default: {}
+    example: {entity: binary_sensor.inverter_grid, state: "off"}
+
+assistant:
+  version: 1
+  definition: assistant.yaml
+  bindings: templates/assistant-bindings.yaml.j2
+
+artifacts:
+  templates:
+    - templates/assistant-bindings.yaml.j2
+    - templates/package.yaml.j2   # -> packages/installation_diagram.yaml
+  ha_packages: []
+  install_path: www/domosenso/installation-diagram/<version>/
+  dashboard_cards:
+    - cards/installation-diagram-card.js
+  services: []
+
+provides:
+  entities:
+    - {id: "sensor.installation_<block>_power", quantity: power, stability: stable, note: "W; grid above zero buys; battery, solar and inverter above zero give; loads above zero use; attributes component and certainty (measured | calculated | estimated); unavailable while a term has no reading"}
+    - {id: sensor.installation_diagram, stability: stable, note: "on_grid | outage; unknown without a reading; attribute diagram {blocks, lines}, the checked description; not recorded"}
+  surfaces:
+    - {id: "custom:installation-diagram-card", stability: stable, note: "no config; a tap on a block opens its readings"}
+    - {id: "card styles", stability: additive-only, note: "Ramka's custom properties where a host sets them, else Home Assistant's theme"}
+
+consumes: []
+
+tested:
+  ha: ["2026.12.2"]
+  homes: 0
+local_only: true

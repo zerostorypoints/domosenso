@@ -1,5 +1,35 @@
 # energy: upgrade notes
 
+## 0.4.0
+
+With the component `appliances` 0.1.0 or later in the same home, every device is entered once. Look at the first two points before you update:
+
+- A machine of `appliances` with `readings.energy` is in the list of the devices by itself; it needs no entry in the Energy settings.
+  One that is in both is one row, with the name of the settings.
+  **A machine behind a meter that is in the settings already**, such as a dishwasher on a metered kitchen circuit, must be entered there too,
+  with that meter as its upstream device. Otherwise it is counted twice, and the use without a meter of its own is too low.
+- The picture of the now and the advice take what runs, is paused, waits or can be emptied from `appliances`. Then the
+  input `appliances` here can go. **First give each entry of `advice.loads` the `id` its machine has in `appliances`**: they are matched by nothing
+  else, and with another id a machine that runs is still advised to start. Without `advice.loads` in your inputs the ids are `dishwasher` and `washer`:
+  write the list out if your machines are called otherwise. Then remove the entries that are machines there, and the input when none is left. If its entries had `refresh: true`, set `refresh: true` at the machine in the inputs of
+  `appliances` instead; the automation is then `automation.appliances_refresh`. A home without `appliances` changes nothing.
+
+New: `custom:energy-device-card`, all that one device tells about electricity. A tap on a device in a card sends the event
+`domosenso-device`; where nobody takes it, the tap does what it did before.
+
+## 0.3.0
+
+Nothing to do. New: `custom:energy-devices-card`, the devices that use the most electricity
+([README](README.md#devices-that-use-the-most)). It lists what Home Assistant's Energy settings name under Individual
+devices; Ramka NG 0.56.0 shows it as *Devices* on its Energy page with `energy_devices: true`.
+
+## 0.2.0
+
+Optional: a second electricity meter between the home and its own sources. Name it under `meters`
+([README](README.md#two-meters)) and render; Ramka NG 0.56.0 then has *Sources* on its Energy page. Without the input
+nothing changes. The day's counters of the new meter start with the installation, so they are whole from the next
+midnight on.
+
 ## 0.1.0
 
 First version.

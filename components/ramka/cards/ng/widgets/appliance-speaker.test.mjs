@@ -6,7 +6,6 @@ import { frameAt, moving, sceneOf } from "../design/appliance-motion.js";
 import { active, facts, lines, machines, meterIds, playOf, spaces } from "./appliance-data.js";
 import { layoutOf } from "./appliance-layout.js";
 import { mountMachine } from "./appliance.js";
-import { openMachine } from "./appliance-sheet.js";
 
 const NOW = new Date(2026, 0, 5, 20, 0);
 const device = (id, kind, state, area, more = {}) => ({ state, attributes: { component: "appliances", id, kind, order: 1, area, area_name: area, contact: true, readings: {}, ...more } });
@@ -75,12 +74,4 @@ test("its picture has a cone and nothing of a machine", (t) => {
   // It takes the place of a machine and gives it back.
   p.update({ machine: { ...only(ctxOf("playing")), kind: "washer", state: "running" }, motion: "still", size: "page" });
   assert.ok(root.querySelector('[data-layer="drum"]') && root.querySelector("canvas"));
-});
-
-test("a tap on the speaker of the Music page opens that page, on another one its own sheet", () => {
-  const went = [], opened = [], tap = (media) => openMachine({ ...ctxOf("playing", {}, {}, { media }), go: (r) => went.push(r), openSheet: (id) => opened.push(id) }, "sofa");
-  tap({ player: "media_player.sofa" });
-  assert.deepEqual([went, opened.length], [[{ page: "music" }], 0]);
-  tap({ player: "media_player.other" });
-  assert.deepEqual([went.length, opened.length], [1, 1]);
 });

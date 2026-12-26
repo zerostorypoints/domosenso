@@ -149,3 +149,64 @@ test("satellite history uses 13 distinct UTC scans ending on the last delayed te
   assert.equal(times[0], Date.UTC(2026, 11, 31, 22));
   assert.ok(times.slice(1).every((time, i) => time - times[i] === 600000));
 });
+
+test("a short forecast hides all deselected details and wraps at the configured number of days", () => {
+  const ctx = ctxOf(demoHass()), host = hostOf();
+  const page = forecastPage({city:"Central", entity:"sensor.hourly", days:2, current:false, night:false, precipitation:false});
+  const handle = page.mount(host, ctx);
+  try {
+    assert.equal(page.views(), 2);
+    assert.deepEqual(handle.entities, ["sensor.hourly"]);
+    assert.equal(host.querySelectorAll("[data-day]").length, 2);
+    assert.equal(host.querySelector(".wx-night,.wx-detail,.wx-amount,.wx-heading"), null);
+    handle.step(-1);
+    assert.equal(handle.view(), 1);
+    handle.step(1);
+    assert.equal(handle.view(), 0);
+  } finally { handle.destroy(); }
+});
+
+test("the same registry serves different forecasts without room sensors or a shared day selection", async () => {
+  const { stepsOf } = await import("./ambient.js");
+  const { hasPage, pageOf } = await import("../shell/pages.js");
+  const instance = (city, days) => ({...ctxOf(demoHass()), config:{ rooms:[],
+    weather_widget:{city, days, entity:"sensor.hourly"} }, settings:{ rotation:["weather","radar","clouds"], rotate:true }});
+  const first = instance("Central", 3), second = instance("West", 1);
+  assert.deepEqual(stepsOf(first), ["weather"]);
+  assert.equal(hasPage("ambient-weather", {config:{}}), false);
+  const page = pageOf("ambient-weather");
+  assert.match(page.title(first), /Central/);
+  assert.match(page.title(second), /West/);
+  assert.equal(page.views(second), 1);
+  const a = page.mount(hostOf(), first), b = page.mount(hostOf(), second);
+  try {
+    a.step(1);
+    assert.equal(a.view(), 1);
+    assert.equal(b.view(), 0);
+  } finally { a.destroy(); b.destroy(); }
+});
+
+test("rain and satellite contact only their configured provider and scale the map", async t => {
+  await import("../widgets/weather.js");
+  const { pageOf } = await import("../shell/pages.js");
+  const urls = [];
+  const originalImage = globalThis.Image;
+  globalThis.Image = class {
+    set src(url) { urls.push(url); queueMicrotask(() => this.onerror()); }
+  };
+  t.after(() => { globalThis.Image = originalImage; });
+  t.mock.method(globalThis, "fetch", async url => { urls.push(url); return {ok:false}; });
+  for (const id of ["radar","clouds"]) {
+    const host = hostOf(), ctx = ctxOf(demoHass());
+    ctx.config = { weather_widget:{views:[id], city:"North", lat:48, lon:11, zoom:2.5} };
+    const screen = pageOf("ambient-" + id).mount(host, ctx);
+    try {
+      await new Promise(resolve => setTimeout(resolve, 5));
+      assert.deepEqual(urls.map(url => new URL(url).hostname),
+        [id === "radar" ? "api.rainviewer.com" : "view.eumetsat.int"]);
+      assert.equal(host.querySelector(".wx-grid").style.getPropertyValue("--side"), "250cqmax");
+      assert.ok(host.querySelector(".wx-state").textContent);
+      urls.length = 0;
+    } finally { screen.destroy(); }
+  }
+});

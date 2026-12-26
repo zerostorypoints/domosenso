@@ -1534,7 +1534,10 @@
         "unknown": "Gerade nicht bekannt",
         "tomorrow": "morgen, {time}"
       },
-      "now": "Jetzt"
+      "now": "Jetzt",
+      "sources": "Quellen",
+      "installation": "Installation",
+      "devices": "Geräte"
     },
     "appliances": {
       "laundry": "Wäsche",
@@ -1743,6 +1746,43 @@
         "few": "{count} Geräte",
         "many": "{count} Geräte",
         "other": "{count} Geräte"
+      }
+    },
+    "device": {
+      "tab": {
+        "control": "Steuerung",
+        "media": "Medien",
+        "energy": "Energie",
+        "measures": "Messwerte"
+      },
+      "charts": "Diagramme in Home Assistant",
+      "gone": "Nicht mehr in Home Assistant",
+      "idle": "Hier gibt es jetzt nichts einzustellen oder zu starten.",
+      "locked": "Die Einstellungen lassen sich ändern, solange das Gerät nicht läuft.",
+      "music": "Seite Musik",
+      "sound": {
+        "title": "Bässe, Höhen, Loudness",
+        "bass": "Bässe",
+        "treble": "Höhen",
+        "loudness": "Loudness",
+        "less": "weniger",
+        "more": "mehr",
+        "on": "ein",
+        "off": "aus"
+      },
+      "run": {
+        "this": {
+          "washer": "Diese Wäsche",
+          "dryer": "Dieser Trockengang",
+          "washer_dryer": "Dieses Programm",
+          "dishwasher": "Dieser Spülgang"
+        },
+        "last": {
+          "washer": "Letzte Wäsche",
+          "dryer": "Letzter Trockengang",
+          "washer_dryer": "Letztes Programm",
+          "dishwasher": "Letzter Spülgang"
+        }
       }
     }
   },

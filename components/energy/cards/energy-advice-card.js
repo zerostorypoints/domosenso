@@ -8,6 +8,7 @@
 import { attach, esc, header, value, ROWS_CSS, rowHtml } from "./lib/base.js";
 import { define } from "./lib/context.js";
 import { formatDate } from "./lib/i18n.js";
+import { busy, doingWords, runningIds, runningOf } from "./lib/running.js";
 import { adviceOf, amount, levelNow, moneyUnit, TONE } from "./lib/level.js";
 
 const ADVICE = "sensor.energy_advice", APPLIANCES = "sensor.energy_appliances", PRICE = "sensor.energy_price_now", AHEAD = "sensor.energy_price_ahead";
@@ -47,16 +48,15 @@ const startOf = (load) => { const d = load.start ? new Date(load.start) : null; 
 
 function loadsOf(ctx) {
   const s = ctx.state(ADVICE);
-  const all = ctx.state(APPLIANCES).attrs.appliances;
-  const runs = (id) => Array.isArray(all) && all.some((a) => a?.id === id && a.running === true);
-  return Array.isArray(s.attrs.loads) ? s.attrs.loads.filter((l) => l && VERDICTS.includes(l.verdict)).map((l) => ({ ...l, running: runs(l.id) })) : [];
+  const all = runningOf(ctx), of = (id) => all.find((a) => a.id === id);
+  return Array.isArray(s.attrs.loads) ? s.attrs.loads.filter((l) => l && VERDICTS.includes(l.verdict)).map((l) => { const a = of(l.id); return { ...l, label: l.label ?? a?.label ?? null, kind: a?.kind ?? null, busy: busy(a), doing: doingWords(ctx, a) }; }) : [];
 }
 // The first load that can start now, else the earliest wait, else any time, else not known.
 function leading(loads) {
   const waits = loads.filter((l) => l.verdict === "wait").sort((a, b) => (startOf(a) ?? Infinity) - (startOf(b) ?? Infinity));
   return loads.find((l) => l.verdict === "now") ?? waits[0] ?? loads.find((l) => l.verdict === "any") ?? loads[0];
 }
-const nameOf = (ctx, l) => l.label ?? (NAMED.includes(l.id) ? ctx.t(`card.advice.load.${l.id}`) : l.id);
+const nameOf = (ctx, l) => l.label ?? (NAMED.includes(l.id) ? ctx.t(`card.advice.load.${l.id}`) : l.kind ? ctx.t(`card.devices.machine.${l.kind}`) : l.id);
 const reasonOf = (ctx, l) => (REASONS.includes(l.reason) ? ctx.t(`card.advice.reason.${l.reason}`) : "");
 
 function savingOf(ctx, l) {
@@ -78,7 +78,7 @@ function headline(ctx, l, level) {
   return ctx.t("card.advice.wait", { time: later(start) ? ctx.t("card.advice.tomorrow", { time }) : time });
 }
 function shortly(ctx, l, level) {
-  if (l.running) return ctx.t("card.now.load.runs");
+  if (l.busy) return l.doing;
   if (l.verdict === "any" && level && level !== "flat") return ctx.t(`card.now.load.${adviceOf(ctx, l, level).key}`);
   if (l.verdict !== "wait") return ctx.t(`card.advice.row.${l.verdict}`);
   const start = startOf(l);
@@ -88,12 +88,14 @@ function shortly(ctx, l, level) {
 
 function front(ctx, loads) {
   // The headline is about a load that can still be started.
-  const free = loads.filter((l) => !l.running), lead = leading(free.length ? free : loads);
+  const free = loads.filter((l) => !l.busy);
+  // Nothing left to start: what the first one does stands in the place of the advice.
+  const lead = free.length ? leading(free) : { ...loads[0], verdict: "any", reason: null, saving: null };
   const level = levelNow(ctx)?.level;
   const why = [lead.verdict === "any" ? "" : reasonOf(ctx, lead), savingOf(ctx, lead)].filter(Boolean).join(" · ");
-  const tone = (l) => adviceOf(ctx, l, level).tone;
+  const tone = (l) => (l.busy ? "none" : adviceOf(ctx, l, level).tone);
   return `<div class="front"><div class="head" data-verdict="${lead.verdict}" style="--tone:${TONE[tone(lead)]}"><svg viewBox="0 0 24 24" aria-hidden="true">${SYMBOL[lead.verdict]}</svg>
-    <div><b>${esc(headline(ctx, lead, level))}</b><span>${esc(why)}</span></div></div>
+    <div><b>${esc(lead.busy ? [nameOf(ctx, lead), lead.doing].join(" ") : headline(ctx, lead, level))}</b><span>${esc(why)}</span></div></div>
     <div class="rows">${loads.map((l) => rowHtml({ name: nameOf(ctx, l), value: shortly(ctx, l, level), tone: TONE[tone(l)], more: `data-load="${esc(l.id)}" data-tone="${tone(l)}"` })).join("")}</div></div>`;
 }
 
@@ -135,7 +137,7 @@ const content = {
         : `${title}<div class="empty">${esc(ctx.t("card.advice.missing"))}</div>`;
     }
     draw();
-    return { update(c) { ctx = c; draw(); }, destroy() { body.remove(); } };
+    return { reads: () => runningIds(ctx), update(c) { ctx = c; draw(); }, destroy() { body.remove(); } };
   },
 };
 

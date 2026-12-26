@@ -58,7 +58,7 @@ const CSS = `
 .wx-heading{font-size:min(2.4cqw,4.4cqh);font-weight:550}
 .wx-heading span,.wx-line span,.wx-footer{font-size:min(1.7cqw,3.1cqh);color:var(--muted);font-weight:450}
 .wx-heading span{display:flex;gap:.6em;align-items:center}
-.wx-week,.wx-hours{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1cqw}
+.wx-week,.wx-hours{display:grid;grid-template-columns:repeat(var(--wx-days),minmax(0,1fr));gap:1cqw}
 .wx-week [data-day],.wx-detail{background:var(--card-bg);color:inherit;box-shadow:var(--shadow-card);border:1px solid var(--card-edge);border-radius:1.6cqw}
 .wx-week [data-day]{font:inherit;display:flex;flex-direction:column;justify-content:space-evenly;align-items:center;padding:1cqh 0;cursor:pointer;min-height:0;touch-action:none}
 .wx-week [data-day][aria-selected=true]{background:color-mix(in srgb,var(--out) 12%,var(--card-bg));border-color:var(--out);box-shadow:inset 0 0 0 1px var(--out)}
@@ -88,26 +88,34 @@ const CSS = `
  .wx-amount,.wx-date,.wx-week .wx-label,.wx-night small{font-size:2.6cqw}
  .wx-hi{font-size:7cqw}.wx-night{font-size:4cqw;flex-direction:column}
  .wx-footer,.wx-line{flex-wrap:wrap}
-}`;
+}
+.wx-simple .wx-page{grid-template-rows:8% 1fr 8%}
+.wx-no-heading .wx-page{grid-template-rows:1fr 8%}
+.wx-simple .wx-heading{justify-content:flex-end}
+`;
 
-export function forecastPage({ entity, city, now = Date.now }) {
+export function forecastPage({ entity, city, now = Date.now, days: count = 5, current = true,
+  night = true, precipitation = true }) {
   return {
     title: c => c.t("ng.ambient.forecast.title") + " · " + city,
-    views: () => 5,
+    views: () => count,
     mount(host, ctx) {
       const root = document.createElement("div");
       root.className = "wx-shell";
+      root.style.setProperty("--wx-days", count);
+      root.classList.toggle("wx-simple", !precipitation);
+      root.classList.toggle("wx-no-heading", !current && !precipitation);
       host.append(root);
       let index = 0, signature;
       function render() {
-        const feed = ctx.state(entity), weather = ctx.state(ctx.config.weather);
+        const feed = ctx.state(entity), weather = current && ctx.config.weather ? ctx.state(ctx.config.weather) : { attrs: {} };
         const zone = ctx.hass.config?.time_zone ?? "UTC";
         const key = [index, feed.value, feed.attrs.last_fetch_ok, weather.value, weather.attrs.temperature, ctx.lang, Math.floor(now() / 60000)].join("|");
         if (key === signature) return;
         signature = key;
         const t = (k, vars) => esc(ctx.t(`ng.ambient.forecast.${k}`, vars));
         const sky = k => k ? esc(ctx.t(`ng.ambient.condition.${k}`)) : "—";
-        const days = forecastDays(feed.attrs.hourly, zone, now());
+        const days = forecastDays(feed.attrs.hourly, zone, now()).slice(0, count);
         const percent = n => Number.isFinite(n) ? Math.round(n) + "%" : "—";
         const temp = n => Number.isFinite(n) ? Math.round(n) + "°" : "—";
         const when = (d, opts) => d.date.toLocaleDateString(ctx.lang, { ...opts, timeZone: "UTC" });
@@ -119,16 +127,16 @@ export function forecastPage({ entity, city, now = Date.now }) {
           { timeZone: zone, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : t("missing");
         const summary = d.chance == null ? t("partial") : d.chance > 0 ? t("peak", { time: hours(d.peak + 8), chance: percent(d.chance) }) : t("dry");
         root.innerHTML = `<style>${CSS}</style><div class="wx-page">
-          <div class="wx-heading">${summary}<span>${weather.available ? weatherIcon(weather.value) + sky(weather.value) + " · " + temp(weather.attrs.temperature) : ""}</span></div>
+          ${current || precipitation ? `<div class="wx-heading">${precipitation ? summary : ""}<span>${weather.available ? weatherIcon(weather.value) + sky(weather.value) + " · " + temp(weather.attrs.temperature) : ""}</span></div>` : ""}
           <div class="wx-week" role="tablist">${days.map((day, i) => `<div role="tab" tabindex="${index === i ? 0 : -1}" data-day="${i}" aria-selected="${index === i}">
             <span class="wx-day">${dayName(day)}</span><span class="wx-date">${when(day, { day: "2-digit", month: "2-digit" })}</span>
             <span class="wx-symbol" role="img" aria-label="${sky(day.sky)}">${day.sky ? weatherIcon(day.sky) : "—"}</span>
             <span class="wx-label">${t("day")}</span><span class="wx-hi">${temp(day.high)}</span>
-            <span class="wx-night">${icon("ambient")}<small>${t("night")}</small>${temp(day.low)}</span>
-            <span class="wx-amount ${day.chance > 0 ? "wx-wet" : ""}">${day.chance > 0 ? icon("rain") : ""}${percent(day.chance)}</span></div>`).join("")}</div>
-          <div class="wx-detail"><div class="wx-line"><strong>${dayName(d)} · ${sky(d.sky)}</strong><span>${t("hours")}</span></div>
-          <div class="wx-hours">${d.slots.map((v, i) => `<div class="wx-slot ${v > 0 ? "wx-wet" : ""}"><b style="--amount:${v ?? 0}%">${percent(v)}</b>${hours(i + 8)}</div>`).join("")}</div></div>
-          <div class="wx-footer"><span>${t("range")}</span><span>Open-Meteo · ${updated}</span></div></div>`;
+            ${night ? `<span class="wx-night">${icon("ambient")}<small>${t("night")}</small>${temp(day.low)}</span>` : ""}
+            ${precipitation ? `<span class="wx-amount ${day.chance > 0 ? "wx-wet" : ""}">${day.chance > 0 ? icon("rain") : ""}${percent(day.chance)}</span>` : ""}</div>`).join("")}</div>
+          ${precipitation ? `<div class="wx-detail"><div class="wx-line"><strong>${dayName(d)} · ${sky(d.sky)}</strong><span>${t("hours")}</span></div>
+          <div class="wx-hours">${d.slots.map((v, i) => `<div class="wx-slot ${v > 0 ? "wx-wet" : ""}"><b style="--amount:${v ?? 0}%">${percent(v)}</b>${hours(i + 8)}</div>`).join("")}</div></div>` : ""}
+          <div class="wx-footer"><span>${night ? t("range") : t("day") + " 08–20"}</span><span>Open-Meteo · ${updated}</span></div></div>`;
       }
       // Ambient delegates gestures starting on a button to that control. A tablist
       // keeps the global two-axis swipe navigation and supports keyboard selection.
@@ -136,7 +144,7 @@ export function forecastPage({ entity, city, now = Date.now }) {
         if (!e.target.closest("[data-day]") || !["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
         e.preventDefault();
         e.stopPropagation();
-        index = e.key === "Home" ? 0 : e.key === "End" ? 4 : (index + (e.key === "ArrowRight" ? 1 : 4)) % 5;
+        index = e.key === "Home" ? 0 : e.key === "End" ? count - 1 : (index + count + (e.key === "ArrowRight" ? 1 : -1)) % count;
         render();
         root.querySelector('[aria-selected="true"]').focus();
         root.dispatchEvent(new CustomEvent("ramka-view", { bubbles: true }));
@@ -153,8 +161,8 @@ export function forecastPage({ entity, city, now = Date.now }) {
       });
       render();
       const timer = setInterval(render, 60000);
-      return { entities: [entity, ctx.config.weather].filter(Boolean), view: () => index,
-        step(dir) { index = (index + dir + 5) % 5; render(); },
+      return { entities: [entity, current && ctx.config.weather].filter(Boolean), view: () => index,
+        step(dir) { index = (index + dir + count) % count; render(); },
         update(c) { ctx = c; render(); }, destroy() { clearInterval(timer); root.remove(); } };
     },
   };

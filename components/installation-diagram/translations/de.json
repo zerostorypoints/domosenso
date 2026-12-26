@@ -1,0 +1,56 @@
+{
+  "meta": {
+    "description": "Zeichnet die Elektroinstallation des Hauses, wie sie verdrahtet ist, nach einer Beschreibung in einer Datei: Zähler, Wechselrichter, Solarmodule, Akku und Stromkreise, mit dem, was jetzt wohin fliesst und aus welcher Quelle. Für alle, die ihre Installation kennen. Schaltet nichts.",
+    "assistant": {
+      "explain": {
+        "title": "Über das Installationsschema",
+        "description": "Das Installationsschema zeichnet die eigene Verdrahtung des Hauses nach einer Beschreibung und zeigt, was wohin fliesst. Es schaltet nichts und ist kein Schutz. Installierte Metadaten zeigen keine aktuellen Messwerte.",
+        "examples": [
+          "Was macht das Installationsschema?"
+        ]
+      }
+    }
+  },
+  "card": {
+    "name": "Installation",
+    "missing": "Noch keine Installation beschrieben",
+    "outage": "Kein Strom aus dem Netz",
+    "no_power": "ohne Strom",
+    "no_reading": "kein Messwert",
+    "no_flow": "kein Fluss",
+    "position": "Stellung unbekannt",
+    "rest": "in Ruhe",
+    "buys": "Bezug",
+    "sells": "Verkauf",
+    "gives": "gibt ab",
+    "charges": "lädt",
+    "close": "Schliessen",
+    "open": "Messwerte von {name} zeigen",
+    "calculated": "berechnet",
+    "measured": "gemessen",
+    "estimated": "Schätzung",
+    "legend": {
+      "name": "Legende",
+      "dashed": "gestrichelt: kein Fluss",
+      "contact": "Schalter, ? = Stellung unbekannt",
+      "ct": "CT, misst den Strom"
+    },
+    "kind": {
+      "grid": "Netz",
+      "meter": "Zähler",
+      "solar": "Solarmodule",
+      "battery": "Akku",
+      "inverter": "Wechselrichter",
+      "loads": "Stromkreise",
+      "junction": "Verbindung"
+    },
+    "source": {
+      "grid": "Netz",
+      "solar": "Sonne",
+      "battery": "Akku"
+    },
+    "to": "nach {name}",
+    "from": "von {name}",
+    "mix": "Gespeist aus"
+  }
+}

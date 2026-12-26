@@ -137,6 +137,11 @@ computer through `uvx`, at the version the catalog pins.
 `<port>` and `<asset>` filled in and the `setup` steps (the component's README has them in full). A
 flash that erases a board in use erases its pairings: ask first.
 
+## 5.0 Electricity (`energy`, `energy-meter`, `installation-diagram`, `appliances`)
+
+Run the skill `set-up-energy` before filling their inputs: what a reading measures and its sign have to be settled with
+the owner, and it says which views the home's meters allow.
+
 ## 5.1 The audio-sensor (only for `audio-sensor`)
 
 An M5Stack Atom EchoS3R per room (SPEC-018). Ask, per sensor: the room and the Home Assistant area,

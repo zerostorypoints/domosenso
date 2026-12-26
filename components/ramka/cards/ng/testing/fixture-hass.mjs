@@ -1,6 +1,7 @@
 // A fake `hass` for the browser check (tools/ramka_ng_browser_check.mjs): a state for every entity
 // the card config names, demo values like the v13 prototype (21.7° inside, -0.3° outside, CO₂ up to
 // 1240, a playing track, a photo from examples/demo-home/media). Fictional values; no network.
+import { SCENES, WIRED, statesOf as wiringOf } from "../../../../installation-diagram/cards/testing/home.mjs";
 
 export const NOW = new Date(2026, 11, 6, 21, 13);
 
@@ -156,7 +157,8 @@ export function statesFor(config, o) {
     } else states[id] = st("on");
   }
   if (o.notices === "hub" && o.hub === "centre") Object.assign(states, sceneWeather(o.lang));
-  if (o.energy) Object.assign(states, sceneEnergy(o.energy));
+  if (o.energy) Object.assign(states, sceneEnergy(o.energy), deviceStates());
+  if (o.installation) Object.assign(states, wiringOf(SCENES[o.installation], WIRED));
   if (o.machines) Object.assign(states, sceneMachines(o.machines, o.lang));
   if (o.ambientC) {
     states[config.photos.albums] = st(1,{chosen:[o.ambientC === "empty" ? "Missing" : "Sea"]});
@@ -182,13 +184,14 @@ export function statesFor(config, o) {
 // `three`, `four`, `home`, `homeopen`, `homebig` and `homefull` (whole homes of 4, 4, 10 and 14 devices), `unassigned`, `rest`, `fault`, `long` (a label of 28 letters, a program with a long name), `spaces` (five),
 // `lost3` (three, one without contact), `resting` (one of two works), `power` (one switched on, one off, one on a plug that tells it is on), `elevens` and `elevens3` (two and three machines with 11 min and 1 h 11 min left: many ones),
 // `room-<n>-<on>` (n machines in the kitchen, the first <on> of them active in every way there is; `roomlong-<n>-<on>`: with long names; `-late` after it: what works ends the next day; `-open`: what stands has its door open; `-watts`: what is active has a meter),
+// `device` (a washer, a dishwasher and a speaker with all a device's window can show),
 // `smart-<state>` (a washer with its buttons, settings and a plug's readings, and a dryer; `smart-remote`: ready, remote control off at the machine).
 const ROOM_NAMES = { bathroom: ["Bathroom", "Bad", "Łazienka"], kitchen: ["Kitchen", "Küche", "Kuchnia"], cellar: ["Cellar", "Keller", "Piwnica"], garage: ["Garage", "Garage", "Garaż"], attic: ["Attic", "Estrich", "Poddasze"], living: ["Living room", "Wohnzimmer", "Pokój dzienny"] };
 const PLUG = { power: "sensor.dishwasher_plug_power", voltage: "sensor.dishwasher_plug_voltage", energy: "sensor.dishwasher_plug_energy" };
 const COTTON = ["Cotton", "Baumwolle", "Bawełna"], SPIN = ["1200 rpm", "1200 U/min", "1200 obr./min"];
 export const MACHINE_SCENES = ["pair", "done", "open", "kitchen", "one", "three", "four", "unassigned", "rest", "fault", "long", "spaces", "elevens", "elevens3", "lost3", "resting", "power", "speaker", "speakerlong", "speakerquiet", "living", "home", "homeopen", "homebig", "homefull",
   "room-4-1", "room-6-3", "room-6-5", "room-8-2", "room-8-3", "room-9-0", "room-12-4", "room-16-5", "room-20-14", "roomlong-6-2", "roomlong-6-3", "room-12-0", "room-14-14", "room-14-14-open", "roomlong-12-4", "roomlong-12-12-late", "roomlong-13-12-late", "roomlong-6-5-late", "roomlong-20-14-late",
-  "smart-ready", "smart-delayed", "smart-running", "smart-paused", "smart-error", "smart-remote"];
+  "smart-ready", "smart-delayed", "smart-running", "smart-paused", "smart-error", "smart-remote", "device"];
 export function sceneMachines(scene, lang = "en") {
   const L = Math.max(0, ["en", "de", "pl"].indexOf(lang)), out = {};
   let order = 0;
@@ -250,8 +253,8 @@ export function sceneMachines(scene, lang = "en") {
   else if (scene === "resting") { washer("running", "bathroom", washing); dryer("ready", "bathroom", { door: "closed" }); }
   else if (scene === "lost3") { washer("running", "bathroom", { ...washing, contact: false }); dryer("running", "bathroom", drying); washer("ready", "bathroom", { door: "closed" }, "washer_2"); }
   else if (scene.startsWith("elevens")) { washer("running", "bathroom", { ...washing, ends: iso(11) }); dryer("running", "bathroom", { ...drying, ends: iso(71) }); if (scene === "elevens3") washer("running", "bathroom", { ...washing, ends: iso(671) }, "washer_2"); }
-  else if (scene.startsWith("smart-")) {
-    const state = scene.slice(6), run = { since: iso(-71), door: "closed" };
+  else if (scene.startsWith("smart-") || scene === "device") {
+    const state = scene === "device" ? "ready" : scene.slice(6), run = { since: iso(-71), door: "closed" };
     washer(state === "remote" ? "ready" : state, "bathroom", { door: "closed", remote: state !== "remote", ...({ delayed: { starts: iso(150) }, running: washing, paused: run, error: run }[state]),
       readings: { power: "sensor.washer_plug_power", energy: "sensor.washer_plug_energy", water: "sensor.washer_water" } });
     dryer("ready", "bathroom", { door: "closed" });
@@ -264,6 +267,18 @@ export function sceneMachines(scene, lang = "en") {
     out["number.washer_delay"] = st(0, { min: 0, max: 12, step: 1, unit_of_measurement: "h" });
     out["sensor.washer_plug_power"] = st(state === "running" ? "412" : "2", { unit_of_measurement: "W" }); out["sensor.washer_plug_energy"] = st(["0.6", "0.6", "0,6"][L], { unit_of_measurement: "kWh" });
     out["sensor.washer_water"] = st("38", { unit_of_measurement: "l" });
+    if (scene === "device") {
+      const last = { since: iso(-200), finished: iso(-90) }, meters = (id, w) => {
+        for (const [k, v, unit] of [["power", w, "W"], ["energy", "120", "kWh"], ["voltage", "231", "V"], ["current", (w / 231).toFixed(2), "A"]]) out[`sensor.metered_${id}_${k}`] = st(v, { unit_of_measurement: unit });
+        return Object.fromEntries(["power", "energy", "voltage", "current"].map((k) => [k, `sensor.metered_${id}_${k}`]));
+      };
+      Object.assign(out["sensor.appliances_washer"].attributes, { state: "ready", last_run: last, readings: { ...meters("washer_meter", 2), water: "sensor.washer_water", temperature: "sensor.washer_temperature" } });
+      out["sensor.washer_temperature"] = st("23.4", { unit_of_measurement: "°C" });
+      dishwasher("running", "kitchen", { ...dishes, label: L === 1 ? "Geschirrspüler Einliegerwohnung Untergeschoss" : null, readings: meters("dishwasher_plug", 1960) });
+      speaker("playing", "Glass Hours");
+      Object.assign(out["sensor.appliances_speaker"].attributes, { controls: { bass: "number.sofa_bass", treble: "number.sofa_treble", loudness: "switch.sofa_loudness" }, readings: { ...meters("speaker_plug", 9), temperature: "sensor.washer_temperature" } });
+      Object.assign(out, { "number.sofa_bass": st(2, { min: -10, max: 10, step: 1 }), "number.sofa_treble": st(0, { min: -10, max: 10, step: 1 }), "switch.sofa_loudness": st("on") });
+    }
   }
   else if (scene === "long") { washer("running", "bathroom", { ...washing, phase: "drain", ends: null, label: "Waschmaschine Gästewohnung 1" }, "washer"); dryer("done", "bathroom", { ...waits, label: "Tumbler Einliegerwohnung UG1", finished: iso(-60 * 9) });
     out["select.washer_program"] = st("Baumwolle Eco 40-60 mit Vorwäsche und Extraspülen"); }
@@ -297,10 +312,26 @@ export function sceneEnergy(moment) {
   const load = (id) => ({ id, label: null, saving: null, since: NOW.toISOString(), start: null,
     ...(moment === "sun" ? { verdict: "now", reason: "sun" } : moment === "night" ? { verdict: "any", reason: "flat" } : moment === "battery" ? { verdict: "any", reason: "battery" } : { verdict: "wait", reason: "dear_zone", start: wait, saving: id === "washer" ? 0.14 : 0.17 }) });
   const main = Object.entries(from).sort((a, b) => b[1] - a[1])[0][0];
+  // The second meter: what the inverter gives the home and the grid, or takes for the battery.
+  const green = home - grid, total = (v) => st(v, { unit_of_measurement: "kWh" }), of3 = (id, vs, unit) => vs.map((v, i) => [`sensor.${id}_${i + 1}`, st(v, { unit_of_measurement: unit })]);
+  const by3 = (id) => [1, 2, 3].map((i) => `sensor.${id}_${i}`);
+  const reads = (id) => ({ ...Object.fromEntries([["currents", "a"], ["apparent", "va"], ["reactive", "var"], ["factors", "pf"]].map(([k, s]) => [k, by3(`${id}_${s}`)])),
+    ...Object.fromEntries(["apparent_total", "reactive_total", "factor_total", "frequency", "demand_max", "neutral_max", "reactive_in_total", "reactive_out_total"].map((k) => [k, `sensor.${id}_${k}`])) });
+  const values = (id, ws, most) => {
+    const va = ws.map((v) => Math.abs(v) * 1.1), sum = (vs) => vs.reduce((a, b) => a + b, 0), one = (k, v, unit) => [`sensor.${id}_${k}`, st(v, { unit_of_measurement: unit })];
+    return Object.fromEntries([...of3(`${id}_a`, va.map((v) => v / 232), "A"), ...of3(`${id}_va`, va, "VA"), ...of3(`${id}_var`, ws.map((v) => -0.45 * v), "var"), ...of3(`${id}_pf`, ws.map((v) => (v ? Math.sign(v) * 0.91 : 1)), ""),
+      one("apparent_total", sum(va), "VA"), one("reactive_total", -0.45 * sum(ws), "var"), one("factor_total", 0.87, ""), one("frequency", 50.01, "Hz"), one("demand_max", most, "W"), one("neutral_max", 17, "A"), one("reactive_in_total", 800, "kvarh"), one("reactive_out_total", 1200, "kvarh")]);
+  };
   return {
     "sensor.energy_home_power": w(home, "sensor.load", { measured_by: "inverter" }), "sensor.energy_solar_power": w(solar, "sensor.pv"), "sensor.energy_battery_power": w(battery, "sensor.bat"),
     "sensor.energy_grid_power": w(grid, "sensor.grid"), "sensor.energy_battery_level": st(level, { unit_of_measurement: "%" }), "sensor.energy_main_source": st(main),
     ...Object.fromEntries(Object.entries(from).map(([k, v]) => [`sensor.energy_home_from_${k}`, w(v)])),
+    "sensor.energy_green_power": w(green, "sensor.green"), "sensor.energy_green_given_today": kwh(8.9), "sensor.energy_green_taken_today": kwh(1.8),
+    "sensor.energy_meters": st(grid > Math.max(0, green) ? "grid" : "green", { component: "energy",
+      grid: { bought_total: "sensor.meter_in", sold_total: "sensor.meter_out", phases: by3("meter_w"), voltages: by3("meter_v"), ...reads("meter") }, green: { given_total: "sensor.green_out", taken_total: "sensor.green_in", phases: by3("green_w"), voltages: by3("meter_v"), ...reads("green") } }),
+    ...values("meter", [210, grid - 420, 210], -4000), ...values("green", [0, green, 0], 5000),
+    "sensor.meter_in": total(12000.5), "sensor.meter_out": total(3000), "sensor.green_out": total(5000), "sensor.green_in": total(1000.5),
+    ...Object.fromEntries([...of3("meter_w", [210, grid - 420, 210], "W"), ...of3("meter_v", [236.2, 231.7, 234.1], "V"), ...of3("green_w", [0, green, 0], "W")]),
     "sensor.energy_used_today": kwh(14.2), "sensor.energy_solar_today": kwh(9.1), "sensor.energy_bought_today": kwh(6.3), "sensor.energy_sold_today": kwh(1.4),
     "sensor.energy_price_now": st(price, { unit_of_measurement: "EUR/kWh", cheap_below: 0.2 }), "sensor.energy_price_ahead": st(26, { prices }),
     "sensor.energy_cost_rate": st((Math.max(0, grid) * price / 1000).toFixed(2), { unit_of_measurement: "EUR/h" }), "sensor.energy_cost_today": money(1.62),
@@ -311,6 +342,24 @@ export function sceneEnergy(moment) {
     "sensor.energy_advice": st("wait", { component: "energy", loads: [load("washer"), load("dryer"), load("dishwasher")] }),
   };
 }
+// The devices of the Energy settings (SPEC-104): fictional; one silent, one inside another, one whose meter
+// began yesterday, one without a power sensor. [id, names, W, kWh of an hour, within]
+const DEVICES = [["oven", ["Oven", "Backofen", "Piekarnik"], 760, 0.11], ["heat_pump", ["Hot water heat pump", "Warmwasser-Wärmepumpe im Heizungskeller", "Pompa ciepła do wody"], 540, 0.31],
+  ["rack", ["Media rack", "Medienschrank", "Szafka RTV"], 138, 0.09], ["tv", ["Television", "Fernseher", "Telewizor"], 92, 0.04, "rack"], ["washer", ["Washer", "Waschmaschine", "Pralka"], 0, 0.05],
+  ["freezer", ["Freezer", "Gefrierschrank", "Zamrażarka"], null, 0.03], ["pump", ["Garden pump", "Gartenpumpe", "Pompa ogrodowa"], undefined, 0.02]];
+const own = (id, k) => `sensor.metered_${id}_${k}`;
+const energyPrefs = (lang) => ({ energy_sources: [{ type: "grid", stat_energy_from: own("grid", "in"), stat_energy_to: own("grid", "out") }],
+  device_consumption: DEVICES.map(([id, names, w, , within]) => ({ stat_consumption: own(id, "energy"), name: names[["en", "de", "pl"].indexOf(lang)] ?? names[0],
+    ...(w !== undefined && { stat_rate: own(id, "power") }), ...(within && { included_in_stat: own(within, "energy") }) })) });
+const deviceStates = () => Object.fromEntries(DEVICES.flatMap(([id, , w]) => [[own(id, "energy"), st("120", { unit_of_measurement: "kWh" })],
+  ...(w === undefined ? [] : [[own(id, "power"), st(w ?? "unavailable", { unit_of_measurement: "W" })]])]));
+function deviceStatistics(req, id) {
+  const step = req.period === "5minute" ? 300e3 : 3600e3, hour = { [own("grid", "in")]: 0.9, [own("grid", "out")]: 0.06 }[id] ?? DEVICES.find(([d]) => id === own(d, "energy"))?.[3] ?? { [own("dishwasher_plug", "energy")]: 0.06, [own("washer_meter", "energy")]: 0.05, [own("speaker_plug", "energy")]: 0.01 }[id] ?? 0;
+  const from = Math.max(Date.parse(req.start_time), id === own("washer", "energy") ? NOW.getTime() - 20 * 3600e3 : 0), out = [];
+  for (let t = from; t < Date.parse(req.end_time); t += step) out.push({ start: t, end: t + step, change: (hour * step) / 3600e3 });
+  return out;
+}
+
 // Their statistics: a home with a sunny noon and a busy evening, five weeks back.
 function energyStatistics(req, id) {
   const step = { "5minute": 300e3, hour: 3600e3, day: 24 * 3600e3 }[req.period] ?? 3600e3;
@@ -323,7 +372,8 @@ function energyStatistics(req, id) {
     const solar = Math.max(0, 3200 * Math.sin((Math.PI * (h - 7)) / 10)) * (h > 7 && h < 17 ? 1 : 0) * (0.6 + 0.4 * Math.sin(n / 24)), home = 700 + 500 * Math.abs(Math.sin(n * 1.7)) + (h > 16 && h < 22 ? 1400 : 0);
     const bySun = Math.min(home, solar), byBattery = h > 16 && h < 23 ? (home - bySun) * 0.6 : 0;
     const mean = { "sensor.energy_price_now": h >= 6 && h < 22 ? 0.31 : 0.14, "sensor.energy_home_power": home, "sensor.energy_solar_power": solar, "sensor.energy_home_from_solar": bySun, "sensor.energy_home_from_battery": byBattery,
-      "sensor.energy_home_from_grid": home - bySun - byBattery, "sensor.energy_battery_level": 55 + 30 * Math.sin((h - 10) / 4), "sensor.energy_battery_power": byBattery || -Math.max(0, solar - home) / 2 }[id] ?? 400;
+      "sensor.energy_home_from_grid": home - bySun - byBattery, "sensor.energy_battery_level": 55 + 30 * Math.sin((h - 10) / 4), "sensor.energy_battery_power": byBattery || -Math.max(0, solar - home) / 2,
+      "sensor.energy_green_power": bySun + byBattery + Math.max(0, solar - home) / 2 - (h < 4 ? 900 : 0), "sensor.energy_grid_power": home - bySun - byBattery - Math.max(0, solar - home) / 2 + (h < 4 ? 900 : 0) }[id] ?? 400;
     const change = req.period === "day" && id === "sensor.energy_used_today" ? 17 + 4 * Math.sin(n / 24 * 2.3) : req.period === "day" ? 1.4 + 1.1 * Math.abs(Math.sin(n / 24 * 2.3)) : 0.1;
     out.push({ start: t, end: t + step, mean, min: mean * 0.8, max: mean * 1.2, change, sum: sum += change, state: sum });
   }
@@ -336,6 +386,7 @@ function energyStatistics(req, id) {
 function statistics(req, states) {
   const out = {};
   for (const id of req.statistic_ids ?? []) {
+    if (id.startsWith("sensor.metered_")) { out[id] = deviceStatistics(req, id); continue; }
     if (id.startsWith("sensor.energy_")) { out[id] = energyStatistics(req, id); continue; }
     const base = Number(states[id]?.state) || 21;
     out[id] = Array.from({ length: 24 }, (_, i) => {
@@ -400,7 +451,7 @@ export function makeHass(config, o, onChange = () => {}) {
   const make = (states) => ({
     language: o.lang || "en", states,
     hassUrl: (p) => p,
-    callWS: (req) => Promise.resolve(req?.type === "recorder/statistics_during_period" ? statistics(req, states)
+    callWS: (req) => Promise.resolve(req?.type === "energy/get_prefs" ? energyPrefs(o.lang) : req?.type === "recorder/statistics_during_period" ? statistics(req, states)
       : req?.type === "history/history_during_period" ? history(req, states) : {}),
     callApi: (method, path) => Promise.resolve(path.startsWith("calendars/") ? calendarEvents(o.calendar === "none") : {}),
     connection: { subscribeMessage: (cb, msg) => { cb({ forecast: forecast(msg.forecast_type) }); return Promise.resolve(() => {}); } },

@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 import pytest
+from domosenso_render import RenderError
 import yaml
 
 import catalog_check as cc
@@ -804,7 +805,7 @@ def test_every_ng_key_is_in_every_language():
 # ---- Task 1 of the pages plan: every page's sources in the ramka-app config ------------------------
 
 PAGE_KEYS = {"wind_sensor", "lights", "lights_all_off", "covers", "actions", "timers", "power_meters", "mains", "climate", "air",
-             "plants", "status", "energy", "energy_page", "appliances_page", "photos", "floorplan", "exit_left", "kiosk_user"}
+             "plants", "status", "energy", "energy_page", "installation_page", "devices_page", "appliances_page", "photos", "floorplan", "exit_left", "kiosk_user"}
 # Entities other components own (audio-sensor's music aliases), which the music visual reads.
 FOREIGN = {"sensor.music_spectrum", "sensor.music_spl_offset", "sensor.music_level",
            # the notices component's (SPEC-077); the card reads them only while the hub is there
@@ -960,7 +961,7 @@ def test_ng_config_power_meters_instead_of_mains(tmp_path):
 def test_ng_config_leaves_out_what_the_home_lacks(tmp_path):
     inputs = demo_inputs()
     for key in ("media_player", "covers", "plants", "calendar", "lights", "lights_all_off", "actions", "photo_dir",
-                "climate", "outside", "air", "energy", "appliances", "mains", "kiosk_user", "music_visual", "pressure"):
+                "climate", "outside", "air", "energy", "installation_diagram", "energy_devices", "appliances", "mains", "kiosk_user", "music_visual", "pressure"):
         inputs.pop(key, None)
     inputs["status"] = {}
     card = render_all(tmp_path, inputs)["ramka-ng.en.yaml"]["views"][0]["cards"][0]
@@ -995,7 +996,7 @@ def test_ng_screens_follow_the_homes_inputs(tmp_path):
     # A home without the sources: their pages are not listed (as the pages are not registered).
     inputs = demo_inputs()
     for key in ("media_player", "covers", "plants", "calendar", "lights", "lights_all_off", "actions", "photo_dir",
-                "climate", "outside", "air", "energy", "appliances", "mains", "music_visual", "pressure"):
+                "climate", "outside", "air", "energy", "installation_diagram", "energy_devices", "appliances", "mains", "music_visual", "pressure"):
         inputs.pop(key, None)
     inputs["status"] = {}
     inputs["status_page"] = False
@@ -1654,6 +1655,8 @@ def test_energy_adds_the_page(tmp_path):
     """SPEC-100: the page and its tiles read the component energy; the input only shows them."""
     inputs = {**demo_inputs(), "ng": screens(wall(tablet=True))}
     inputs.pop("energy", None)
+    inputs.pop("installation_diagram", None)
+    inputs.pop("energy_devices", None)
     plain = render_files(tmp_path / "plain", inputs)
     files = render_files(tmp_path / "energy", {**inputs, "energy": True})
     card = yaml.safe_load(files["ramka-ng.en.yaml"])["views"][0]["cards"][0]
@@ -1662,6 +1665,28 @@ def test_energy_adds_the_page(tmp_path):
     # The page is in the screen contract (and so in the page select) only with the input.
     assert any(re.search(rb"[\"']id[\"']: [\"']energy[\"']", body) for body in files.values())
     assert not any(re.search(rb"[\"']id[\"']: [\"']energy[\"']", body) for body in plain.values())
+
+
+def test_the_wiring_is_a_view_of_the_energy_page(tmp_path):
+    """SPEC-102: off unless the home asks for it, and only on the Energy page."""
+    inputs = {**demo_inputs(), "ng": screens(wall(tablet=True)), "energy": True}
+    inputs.pop("installation_diagram", None)
+    card = lambda files: yaml.safe_load(files["ramka-ng.en.yaml"])["views"][0]["cards"][0]
+    assert card(render_files(tmp_path / "with", {**inputs, "installation_diagram": True}))["installation_page"] is True
+    assert "installation_page" not in card(render_files(tmp_path / "without", inputs))
+    with pytest.raises(RenderError, match="set energy: true"):
+        render_files(tmp_path / "alone", {**inputs, "energy": False, "energy_devices": False, "installation_diagram": True})
+
+
+def test_the_devices_are_a_view_of_the_energy_page(tmp_path):
+    """SPEC-104: off unless the home asks for it, and only on the Energy page."""
+    inputs = {**demo_inputs(), "ng": screens(wall(tablet=True)), "energy": True}
+    inputs.pop("energy_devices", None)
+    card = lambda files: yaml.safe_load(files["ramka-ng.en.yaml"])["views"][0]["cards"][0]
+    assert card(render_files(tmp_path / "with", {**inputs, "energy_devices": True}))["devices_page"] is True
+    assert "devices_page" not in card(render_files(tmp_path / "without", inputs))
+    with pytest.raises(RenderError, match="energy_devices is a view of the Energy page; set energy: true"):
+        render_files(tmp_path / "alone", {**inputs, "energy": False, "installation_diagram": False, "energy_devices": True})
 
 
 def test_appliances_adds_the_page(tmp_path):
@@ -1720,7 +1745,8 @@ def test_appliance_control_that_is_no_bool_stops_the_render(tmp_path, value):
 
 def every_key():
     return {"label": "Hall", "room": "living_room", "tablet": True, "local": True, "stand": "sensor.hall_battery",
-            "appliance_areas": ["kitchen"], "appliance_control": False}
+            "appliance_areas": ["kitchen"], "appliance_control": False,
+            "weather_widget": {"entity": "sensor.hourly", "city": "Central"}}
 
 
 def test_every_known_key_of_a_screen_is_taken_by_the_check_and_the_render(tmp_path):
@@ -1728,15 +1754,15 @@ def test_every_known_key_of_a_screen_is_taken_by_the_check_and_the_render(tmp_pa
     assert set(ng["screens"][0]) == set(cc.RAMKA_NG_SCREEN_KEYS)
     assert cc.check_ramka_ng({"ng": ng}) == []
     assert "ramka-ng.en.yaml" in render_files(tmp_path, {**demo_inputs(), "ng": ng})
-    # What is optional may also stand there without a value, but for the lock.
-    empty = {k: None for k in every_key() if k != "appliance_control"}
+    # What is optional may also stand there without a value, except the lock and the weather mapping.
+    empty = {k: None for k in every_key() if k not in ("appliance_control", "weather_widget")}
     assert cc.check_ramka_ng({"ng": screens(wall(**{**empty, "local": False}))}) == []
     render_files(tmp_path / "empty", {**demo_inputs(), "ng": screens(wall(**empty))})
 
 
 @pytest.mark.parametrize("kw, text", [
     ({"appliances_control": False}, "ng.screens.1.appliances_control: not a key of a screen (id, label, placement, room, tablet, "
-     "stand, local, appliance_areas, appliance_control)"),
+     "stand, local, appliance_areas, appliance_control, weather_widget)"),
     ({"Room": "living_room"}, "ng.screens.1.Room: not a key of a screen"),
     ({True: 1}, "ng.screens.1.True: not a key of a screen"),
     # Empty: the lock was meant, and the renderer drops a key without a value before a template sees it.
@@ -1803,3 +1829,32 @@ def test_a_local_screen_says_so_to_its_card_and_the_others_stay_as_they_were(tmp
 
 def test_local_is_true_or_false():
     assert any("local" in e for e in cc.check_ramka_ng({"ng": screens(wall(local="yes"))}))
+
+
+def test_weather_widget_per_screen(tmp_path):
+    forecast = dict(city="Central", entity="sensor.hourly_forecast", days=3, night=False, current=False)
+    maps = dict(city="North", views=["clouds", "radar"], lat=48.2, lon=11.6, zoom=2.5,
+                places=[[48, 11.6, "South"]], history=True, cloud_history=False,
+                background={"url": "/local/maps/base.png", "credit": "Local"})
+    inputs = {**demo_inputs(), "ng": screens(wall(weather_widget=forecast),
+              wall(id="desk", weather_widget=maps), wall(id="other"))}
+    assert not cc.check_ramka_ng(inputs)
+    files = render_all(tmp_path, inputs)
+    for lang in ["en", "de", "pl"]:
+        cards = [v["cards"][0] for v in files[f"ramka-ng.{lang}.yaml"]["views"]]
+        assert [c.get("weather_widget") for c in cards] == [forecast, maps, None]
+
+
+@pytest.mark.parametrize("change", [
+    {"days": 0}, {"days": True}, {"days": 6}, {"current": "false"}, {"night": None},
+    {"views": ["rain"]}, {"views": []}, {"views": ["clouds", "clouds"]}, {"views": "weather"},
+    {"places": [[1, 200, "West"]]}, {"places": [["bad"]]}, {"entity": "weather.example"},
+    {"views": ["radar"]}, {"views": ["clouds"], "lat": 98, "lon": 4}, {"zoom": 9},
+    {"city": " "}, {"unknown": True}, {"background": {"url": "//external/map", "credit": "C"}},
+])
+def test_bad_weather_widget_stops_render(tmp_path, change):
+    spec = {"city": "Central", "entity": "sensor.hourly", **change}
+    inputs = {"ng": screens(wall(weather_widget=spec))}
+    assert any("weather_widget" in s for s in cc.check_ramka_ng(inputs))
+    with pytest.raises(dr.RenderError, match="weather_widget"):
+        render_files(tmp_path, {**demo_inputs(), **inputs})

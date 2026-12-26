@@ -1,0 +1,56 @@
+{
+  "meta": {
+    "description": "Rysuje instalację elektryczną domu tak, jak jest połączona, na podstawie opisu w pliku: liczniki, falowniki, panele, akumulator i obwody, z tym, co teraz dokąd płynie i z jakiego źródła. Dla osób, które znają swoją instalację. Niczego nie przełącza.",
+    "assistant": {
+      "explain": {
+        "title": "O schemacie instalacji",
+        "description": "Schemat instalacji rysuje własne połączenia domu na podstawie opisu i pokazuje, co dokąd płynie. Niczego nie przełącza i nie jest zabezpieczeniem. Zainstalowane metadane nie pokazują bieżących odczytów.",
+        "examples": [
+          "Co robi schemat instalacji?"
+        ]
+      }
+    }
+  },
+  "card": {
+    "name": "Instalacja",
+    "missing": "Instalacja nie jest jeszcze opisana",
+    "outage": "Brak prądu z sieci",
+    "no_power": "bez prądu",
+    "no_reading": "brak odczytu",
+    "no_flow": "brak przepływu",
+    "position": "położenie nieznane",
+    "rest": "spoczynek",
+    "buys": "pobór",
+    "sells": "sprzedaż",
+    "gives": "oddaje",
+    "charges": "ładuje się",
+    "close": "Zamknij",
+    "open": "Pokaż odczyty: {name}",
+    "calculated": "wyliczone",
+    "measured": "zmierzone",
+    "estimated": "szacunek",
+    "legend": {
+      "name": "Legenda",
+      "dashed": "przerywana: nic nie płynie",
+      "contact": "przełącznik, ? = położenie nieznane",
+      "ct": "CT, mierzy prąd"
+    },
+    "kind": {
+      "grid": "Sieć",
+      "meter": "Licznik",
+      "solar": "Panele",
+      "battery": "Akumulator",
+      "inverter": "Falownik",
+      "loads": "Obwody",
+      "junction": "Połączenie"
+    },
+    "source": {
+      "grid": "Sieć",
+      "solar": "Słońce",
+      "battery": "Akumulator"
+    },
+    "to": "do: {name}",
+    "from": "z: {name}",
+    "mix": "Źródło prądu"
+  }
+}

@@ -78,6 +78,7 @@ calendars or floor plans. A real home lives in its own repository.
 | [energy](components/energy/component.yaml) | Which source feeds the home, what electricity costs and when to start a load |
 | [energy-meter](components/energy-meter/component.yaml) | Any electricity meter, whatever its make, behind the same few entities |
 | [gate-remote](components/gate-remote/component.yaml) | A garage door or gate opened by sending its own handset's fixed code from an ESP32 and a CC1101 |
+| [installation-diagram](components/installation-diagram/component.yaml) | The home's electrical installation as it is wired, drawn live from a description in a file |
 | [knob](components/knob/component.yaml) | A handheld round knob with a touch screen (Guition JC3636K718C): menu, blind volume and brightness, Climate & air, quick actions; content from the domosenso_knob integration ([upgrade notes](components/knob/UPGRADE.md)) |
 | [lights](components/lights/component.yaml) | Philips Hue lights per room |
 | [media](components/media/component.yaml) | A network audio player as a media player (tested: Hegel H400) |
@@ -110,6 +111,7 @@ updates that preserve customizations, prerequisites, verification and where mode
 | [triage-issues](.ai/skills/triage-issues/SKILL.md) | rank the open issues, propose labels, pick the next one and work it after a go-ahead |
 | [add-component](.ai/skills/add-component/SKILL.md) | one component into an onboarded home, end to end: integrations, containers, ESPHome device files and firmware, render, deploy, verify |
 | [set-up-ramka-ng](.ai/skills/set-up-ramka-ng/SKILL.md) | try or switch on Ramka NG in a home: the `ng` inputs, dashboards, deploy after a go-ahead, each device's start page |
+| [set-up-energy](.ai/skills/set-up-energy/SKILL.md) | map a home's inverter, meters, tariff, wiring and machines to the energy views |
 | [render-and-stage](.ai/skills/render-and-stage/SKILL.md) | try a changed component in a home (`render --catalog-dev`, staging), release it, `update` the home |
 
 ## Checks

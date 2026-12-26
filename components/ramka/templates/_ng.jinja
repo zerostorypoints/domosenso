@@ -9,7 +9,7 @@
 [%- for s in _ng.screens | default([]) -%]
 [#- A misspelt key would leave its default standing, for appliance_control the open one. The same list: RAMKA_NG_SCREEN_KEYS in
     tools/catalog_check.py. A key without a value never gets here: tools/domosenso_render.py refuses it. -#]
-[%- set _keys = ['id', 'label', 'placement', 'room', 'tablet', 'stand', 'local', 'appliance_areas', 'appliance_control'] -%]
+[%- set _keys = ['id', 'label', 'placement', 'room', 'tablet', 'stand', 'local', 'appliance_areas', 'appliance_control', 'weather_widget'] -%]
 [%- set _n = loop.index0 -%]
 [%- for k in s if k not in _keys -%]
 [[ fail('ramka: ng.screens.' ~ _n ~ '.' ~ k ~ ': not a key of a screen (' ~ (_keys | join(', ')) ~ ')') ]]
@@ -35,7 +35,7 @@
 [%- set _ = ng_screens.append({'id': s.id, 'label': s.get('label') if s.get('label') else (s.id | replace('_', ' ') | title),
       'placement': s.placement, 'room': s.get('room') if s.get('room') else none, 'tablet': s.get('tablet') == true,
       'local': s.get('local') == true, 'stand': s.get('stand') if s.get('stand') else none,
-      'appliance_areas': _ids, 'appliance_control': _control}) -%]
+      'appliance_areas': _ids, 'appliance_control': _control, 'weather_widget': s.get('weather_widget')}) -%]
 [%- endfor -%]
 [%- endif -%]
 [%- set _tablets = ng_screens | selectattr('tablet') | list -%]

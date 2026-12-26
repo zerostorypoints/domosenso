@@ -48,6 +48,9 @@ const CSS = `
 .wx-pane{position:relative;overflow:hidden;border-radius:1.6cqw;background:var(--card-bg);container-type:size}
 .wx-grid{width:max(100cqw,100cqh);height:max(100cqw,100cqh);position:absolute;left:clamp(min(0px,100cqw - 100cqh),50cqw - var(--x),0px);top:clamp(min(0px,100cqh - 100cqw),50cqh - var(--y) + var(--pan,0px),0px)}
 .wx-grid img,.wx-tiles{display:block;width:100%;height:100%;position:absolute;inset:0;pointer-events:none}
+.wx-grid.wx-crop:not(.wx-close){width:var(--side);height:var(--side);
+ left:clamp(100cqw - var(--side),50cqw - var(--crop-x),0px);
+ top:clamp(100cqh - var(--side),50cqh - var(--crop-y),0px)}
 .wx-grid>img,.wx-satellite{filter:brightness(.85)}
 .wx-satellite{position:absolute;inset:0}
 .wx-map:has(.wx-playback) .wx-grid:has(.wx-satellite){--pan:2.6cqw}
@@ -101,7 +104,9 @@ export function satelliteTimes(now) {
   return Array.from({ length: 13 }, (_, i) => end - (12 - i) * 600000);
 }
 
-export function radarPage({ lat, lon, city, places = [], detail = null, history = false, cloudHistory = false }) {
+export function radarPage({ lat, lon, city, places = [], detail = null, history = false, cloudHistory = false,
+  layer: source = "both", zoom = 1 }) {
+  const wantRadar = source !== "clouds", wantClouds = source !== "radar";
   const grid = mapGrid(lat, lon);
   const [cx, cy] = grid.position(lat, lon);
   const layout = detail?.url ? detailGrid(cx, cy, detail.zoom) : null;
@@ -137,7 +142,7 @@ export function radarPage({ lat, lon, city, places = [], detail = null, history 
   async function load() {
     const now = Date.now();
     if (pending) return pending;
-    if (now - loadedAt < (satellite && radar ? 600000 : 120000)) return;
+    if (now - loadedAt < ((!wantClouds || satellite) && (!wantRadar || radar) ? 600000 : 120000)) return;
     // Request a single scan across the whole extent. The default may mosaic several scans.
 
     const url = "https://view.eumetsat.int/geoserver/wms?service=WMS&version=1.1.1&request=GetMap" +
@@ -151,8 +156,9 @@ export function radarPage({ lat, lon, city, places = [], detail = null, history 
       if (!scans.length) return null;
       return { latest: await readFrame(rainLoop, scans.at(-1)), scans };
     };
-    const land = layout && !background ? picture(detail.url) : background;
-    pending = Promise.allSettled([readFrame(cloudLoop, skies.at(-1)), tiles(), land]).then(([a, b, base]) => {
+    const land = wantRadar && layout && !background ? picture(detail.url) : background;
+    pending = Promise.allSettled([wantClouds ? readFrame(cloudLoop, skies.at(-1)) : null,
+      wantRadar ? tiles() : null, land]).then(([a, b, base]) => {
       background = base.value;
       satellite = a.value;
       prepare(cloudLoop, cloudHistory && skies, satellite);
@@ -185,6 +191,15 @@ export function radarPage({ lat, lon, city, places = [], detail = null, history 
         ${layout ? `<button type="button" disabled>${t("satellite")}</button>` : ""}</div>` : `<span>${esc(city)}</span>`;
     root.innerHTML = `<style>${CSS}</style><div class="wx-pane"><div class="wx-grid" style="--x:${cx}cqmax;--y:${cy}cqmax"></div><div class="wx-state">${t("waiting")}</div></div>
       <div class="wx-meta">${controls}<span class="wx-credit"></span></div>`;
+    // Scale the image, marker positions and radar footprint together. The
+    // local background already has its own projection at the requested zoom.
+    if (zoom > 1 && zoom <= 5) {
+      const area = root.querySelector(".wx-grid");
+      area.classList.add("wx-crop");
+      area.style.setProperty("--side", 100 * zoom + "cqmax");
+      area.style.setProperty("--crop-x", cx * zoom + "cqmax");
+      area.style.setProperty("--crop-y", cy * zoom + "cqmax");
+    }
     const [button, switchMap] = root.querySelectorAll("button");
     const loop = clouds ? cloudLoop : rainLoop;
     const badge = root.querySelector(".wx-state");

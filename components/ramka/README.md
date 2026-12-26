@@ -1388,7 +1388,10 @@ home.
 
 ### Energy (0.54.0, SPEC-100)
 
-With `energy: true` and the component `energy` installed, Ramka NG has the page Energy. It opens on a
+With `energy: true` and the component `energy` installed, Ramka NG has the page Energy (with a second electricity meter in `energy`'s input `meters` also
+*Sources* (0.56.0): both meters side by side, and with `installation_diagram: true` and the component `installation-diagram`
+*Installation* (0.56.0): the home's wiring, and with `energy_devices: true` (0.56.0, `energy` 0.3.0) *Devices*: which of them use the
+most now, today, this week and this month: those of Home Assistant's Energy settings and the machines of `appliances` with an energy meter). It opens on a
 picture of what flows where now, what electricity costs and what the appliances do; a tap leads to the details: the
 advice, the cost, the use by source over 24 hours or 7 days, and the battery. Each screen remembers which of the two
 it shows (`input_boolean.<prefix>_ng_<s>_energy_details`). Ambient's rotation can show the picture as its page `energy`. The Status page leads with the advice over the full width, then the main source and what the home
@@ -1404,7 +1407,76 @@ screen of its own without `local`.
 
 ### Optional five-day forecast and satellite radar
 
-For an existing NG screen, load a **home-owned** Lovelace module after the Ramka app. Import
+#### Full-screen weather (SPEC-106)
+
+Add `weather_widget` to an existing screen under `ng.screens` in the Ramka inputs.
+Keep its id and other settings. This example shows two independent screens.
+The wall can show all three views. The desk offers a compact three-day forecast.
+
+```yaml
+ng:
+  enabled: true
+  screens:
+    - id: wall
+      placement: far
+      weather_widget:
+        city: Central
+        views: [weather, radar, clouds]
+        entity: sensor.hourly_forecast
+        days: 5
+        current: true
+        night: true
+        precipitation: true
+        lat: 48.14
+        lon: 11.58
+        zoom: 2.5
+        places: [[48.29, 11.48, North], [48.02, 11.41, South]]
+        history: true
+        cloud_history: true
+    - id: desk
+      placement: near
+      weather_widget:
+        city: Central
+        entity: sensor.hourly_forecast
+        days: 3
+        night: false
+        precipitation: false
+```
+
+1. For a forecast, set up the [hourly sensor](#hourly-forecast-source) below. Use
+   the same location and HA time zone for the observations, forecast and map.
+   For maps alone choose `views: [radar, clouds]` and omit the hourly sensor.
+2. Render Ramka, install the new cards and dashboard, then reload the screen.
+3. In the NG Settings rotation section select the desired views. Enable automatic
+   rotation or swipe vertically to change screens. Select only Weather to leave it
+   full-screen. Tap a date or swipe sideways for another day. Existing rotations
+   are preserved. Removing a view from Settings stops loading it on future visits.
+4. To remove the widget, deselect its entries, remove the mapping, render and reload.
+
+| Option | Meaning and default |
+| --- | --- |
+| `city` | Required label. Use a public place name. |
+| `views` | Available rotation entries. Defaults to `[weather]`. Also accepts `radar` and `clouds`. |
+| `entity` | Required for weather. HA timestamp sensor with hourly data in Celsius. |
+| `days` | 1 to 5 future days, starting tomorrow. Defaults to 5. |
+| `current`, `night`, `precipitation` | Independent switches, all on by default. Current conditions use the existing HA weather entity. For a different area turn off `current`. |
+| `lat`, `lon` | Required for maps. Decimal degrees, latitude −84 to 84 and longitude −178.5 to 178.5. Coverage depends on the provider. |
+| `zoom` | Crop around the selected point from 1 (default) to 5. This keeps the original observation resolution. |
+| `places` | Optional list of latitude, longitude and label triples. Crowded or off-screen labels are skipped. |
+| `history`, `cloud_history` | Animate up to two hours of available rain and cloud observations respectively. Both default to false. |
+| `background` | Optional radar image, e.g. `{url: /local/maps/central.png, credit: Local survey}`. Set zoom to 2–5. See projection below. |
+
+The browser requests map imagery only for the views it opens. RainViewer sees the
+tile area and EUMETSAT the satellite extent. Labels stay local. Keep provider credits visible.
+Check usage terms and regional coverage below. Use a town centre instead of a private address.
+This also works without indoor sensors. No added HA helpers, accounts or scripts are needed
+for rotation. A missing feed is labelled. No precipitation measurement is inferred from a missing scan.
+
+#### Existing JavaScript registrations
+
+Choose one method per page id. Remove old weather registrations when switching to the mapping
+so they cannot override the per-screen settings. For a custom layout, the original factories remain
+available. Load a **home-owned** Lovelace module after the Ramka app. Import
 `registerPage` from the same version of `cards/ng/shell/pages.js` as the app and the two factories
 from `cards/ng/pages/ambient-weather.js` and `cards/ng/pages/ambient-radar.js`. For example,
 in that module, with the public town centre and nearby labels chosen by the household:
@@ -1470,6 +1542,8 @@ EUMETSAT and NASA credits visible.
 
 Omit `detail` for radar tiles with town labels alone. If the satellite image is unavailable,
 the cloud page reports missing data. It never substitutes a terrain map.
+
+#### Hourly forecast source
 
 Use a timestamp sensor in HA with an `hourly` attribute in the shape returned by
 [Open-Meteo](https://open-meteo.com/en/docs). For a personal installation, the following is a
@@ -1620,15 +1694,30 @@ Active is as "on" above, but a finished load only for 2 hours. A swipe up or dow
 state changes; a new phase does not bring it back. None of the three switches the rotation on or wakes a dark screen. A
 tap opens the page; Ambient itself has no control.
 
-**Control.** A tap on a machine opens its sheet with what it reports and, for the roles its inputs name, its controls:
+**A device's window** (0.57.0, SPEC-105). A tap on a machine, here or on the page Energy, opens its window: its name and what it does, and a
+tab for each of its aspects. Only those it has are there; with one there is no row of tabs. The window keeps one height.
+
+| tab | there when | shows |
+|---|---|---|
+| Control | the inputs of `appliances` name buttons or settings | see below |
+| Media | it is a speaker | cover, title, transport and volume; bass, treble and loudness where named; the way to the page Music where that page plays it |
+| Energy | `energy` 0.4.0 is installed and it has a power sensor or an energy counter | its power now and today, kWh of this or the last run, today, this week and this month, voltage, current |
+| Measurements | it measures temperature, humidity or water | each with its value; without `energy` the electrical readings too |
+
+*Charts in Home Assistant* opens the page History with the entities of the tab. A device that is only a meter, entered in Home Assistant's
+Energy settings, has the same window from the page Energy. A machine whose counter stands only in those settings shows its kWh there, not when
+opened from Appliances: name the counter under `readings` too.
+
+**Control.** For the roles its inputs name, the tab Control has:
 
 - **Start** (while the machine is ready), **Pause** (running, or waiting for its delayed start), **Resume** and
   **Cancel program** (paused) act only when held for one second, with a finger, the mouse, Enter or Space. A short tap
-  only says so. A command is sent once and never repeated by itself; for up to 30 s the sheet waits for the machine to
+  only says so. A command is sent once and never repeated by itself; for up to 30 s the tab waits for the machine to
   answer, then says that it has not confirmed.
 - Program, temperature, spin and the delay can be changed while the machine is ready: a tap opens the list, a second
-  one chooses. A setting named as a `sensor` can only be read.
-- If the machine does not report its remote control as on, the sheet says to switch it on there and offers none of these.
+  one chooses. A setting named as a `sensor` can only be read. Program, temperature and
+  spin stay in sight with their values while the machine works; the delay is shown while it is ready.
+- If the machine does not report its remote control as on, the tab says to switch it on there and offers none of these.
 - What the inputs of `appliances` name is there on every screen with the page, for everyone who can touch it. A screen
   that is only to show gets `appliance_control: false` (default true):
 

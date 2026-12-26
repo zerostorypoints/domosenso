@@ -39,7 +39,7 @@ from pathlib import Path
 import yaml
 from jinja2 import BytecodeCache, Environment, FileSystemLoader, StrictUndefined, TemplateError, Undefined
 
-from catalog_check import flatten
+from catalog_check import check_weather_widget, flatten
 
 DEFAULT_LANGS = ["en", "de", "pl"]
 LANG_SUFFIX = ".lang.yaml.j2"
@@ -277,6 +277,10 @@ def render_component(
         ng = inputs.get("ng")
         if isinstance(ng, dict) and ng.get("enabled") and isinstance(ng.get("screens"), list):
             for i, screen in enumerate(ng["screens"]):
+                if isinstance(screen, dict) and "weather_widget" in screen:
+                    errors = check_weather_widget(screen["weather_widget"], f"ng.screens[{i}].weather_widget")
+                    if errors:
+                        raise RenderError("ramka: " + "; ".join(errors))
                 for key, value in screen.items() if isinstance(screen, dict) else ():
                     if value is None and key not in ("id", "label", "placement", "room", "tablet", "stand", "local", "appliance_areas"):
                         raise RenderError(f"ramka: ng.screens[{i}].{key} needs a value or must be omitted")

@@ -64,6 +64,8 @@ plants:
   - {entity: plant.basil, label: Kitchen, min_brightness: 1000, room: kitchen}
 
 energy: true                      # the Energy page and its Status tiles, from the component energy (inputs/energy.yaml)
+installation_diagram: true        # the Energy page's Installation, from the component installation-diagram
+energy_devices: true              # the Energy page's Devices, from the component energy
 appliances: true                  # the Appliances page, from the component appliances (inputs/appliances.yaml)
 status:
   contacts:

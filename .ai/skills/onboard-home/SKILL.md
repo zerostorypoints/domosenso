@@ -71,7 +71,8 @@ One short question at a time, with a default where there is one.
    or an iPad as that screen is not supported: the Ramka's layout is tested on one landscape tablet
    size, and it drives the screen with Android Companion app commands.
 6. **What they want**: wall tablet, climate overview, backups, plants, lights, presence, awnings,
-   music on the tablet, anything else.
+   music on the tablet, electricity (solar panels, battery, tariff, what the washing machine does: later, with the
+   skill `set-up-energy`), anything else.
 7. **Home name** (one word for the directory and `AGENTS.md`, not a person's name), **where** the
    home repository goes (default `~/<name>-home`), **language** of the home repository's text.
 

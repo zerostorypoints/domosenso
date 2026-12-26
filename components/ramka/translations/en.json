@@ -1534,7 +1534,10 @@
         "unknown": "Not known right now",
         "tomorrow": "tomorrow, {time}"
       },
-      "now": "Now"
+      "now": "Now",
+      "sources": "Sources",
+      "installation": "Installation",
+      "devices": "Devices"
     },
     "appliances": {
       "laundry": "Laundry",
@@ -1743,6 +1746,43 @@
         "few": "{count} devices",
         "many": "{count} devices",
         "other": "{count} devices"
+      }
+    },
+    "device": {
+      "tab": {
+        "control": "Control",
+        "media": "Media",
+        "energy": "Energy",
+        "measures": "Measurements"
+      },
+      "charts": "Charts in Home Assistant",
+      "gone": "No longer in Home Assistant",
+      "idle": "There is nothing to set or start here now.",
+      "locked": "The settings can be changed while the machine is not running.",
+      "music": "Music page",
+      "sound": {
+        "title": "Bass, treble, loudness",
+        "bass": "Bass",
+        "treble": "Treble",
+        "loudness": "Loudness",
+        "less": "less",
+        "more": "more",
+        "on": "on",
+        "off": "off"
+      },
+      "run": {
+        "this": {
+          "washer": "This wash",
+          "dryer": "This drying",
+          "washer_dryer": "This programme",
+          "dishwasher": "This wash"
+        },
+        "last": {
+          "washer": "Last wash",
+          "dryer": "Last drying",
+          "washer_dryer": "Last programme",
+          "dishwasher": "Last wash"
+        }
       }
     }
   },

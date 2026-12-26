@@ -2,12 +2,36 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## 0.56.0 · Optional Ambient forecast and radar
+## 0.58.0 · Configurable full-screen weather (SPEC-106)
 
-Existing screens keep their layout. To opt in, install the new cards and add the home-owned module,
-hourly HA sensor and rotation entries described in [the setup guide](README.md#optional-five-day-forecast-and-satellite-radar).
-Restart HA after changing the template sensor and reload the screen. The map uses two external
-image providers. It can be omitted independently.
+Existing screens keep their layout and rotation. To opt in, set `weather_widget` on each
+chosen NG screen, [configure the source](README.md#full-screen-weather-spec-106), render,
+reload and select the views in Settings. Existing JavaScript factories remain available.
+Remove any custom registrations for the same views before switching to this configuration.
+Deselect the views and remove the mapping to revert.
+
+## 0.57.0 (2026-12-26) · One window for each device
+
+Nothing to do. A device opens the same window from Appliances and from Energy, with a tab for each of its aspects: Control, Media,
+Energy, Measurements. Only the tabs it has something for are there.
+
+- A speaker opens its window too, also the one the page Music plays; a row in it leads to Music.
+- Energy needs `energy` 0.4.0. Without `energy` the electrical readings stand under Measurements.
+- A speaker's bass, treble and loudness need `appliances` 0.2.0 with the entities named there.
+- Volume down and up also work for a player that only takes a level, as a Sonos does.
+
+## 0.56.0 (unreleased) · Sources, Installation and Devices on the Energy page
+
+Three optional views; without their inputs nothing changes.
+
+*Sources* shows both electricity meters side by side where the component `energy` 0.3.0 has a second one (its input `meters`).
+
+With `installation_diagram: true` and the component `installation-diagram` the page has *Installation*, the home's
+wiring as a diagram.
+
+With the component `energy` 0.3.0 and `energy_devices: true` the Energy page has *Devices*: the devices with a meter of
+their own, largest first, now, today, this week and this month, and what has no meter. Enter the devices in Home
+Assistant: Energy in the sidebar, ⋮ > Edit dashboard, Individual electrical devices.
 
 ## 0.55.0 (2026-12-26) · NG Appliances page
 
