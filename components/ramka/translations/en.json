@@ -1682,6 +1682,24 @@
           "humidity": "Humidity",
           "water": "Water used"
         }
+      },
+      "room": {
+        "since_for": "since {time}, {span} so far",
+        "fact": {
+          "power": "Power",
+          "voltage": "Voltage",
+          "current": "Current",
+          "used": "Used since the start",
+          "door": "Door"
+        },
+        "door_is": {
+          "open": "Open",
+          "closed": "Closed"
+        },
+        "washes_up": "Washing up",
+        "curve": "Power since the start",
+        "peak": "at most {value}",
+        "now": "now"
       }
     }
   },

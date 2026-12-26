@@ -337,6 +337,17 @@ function history(req, states) {
   const out = {};
   const start = Date.parse(req.start_time), end = Date.parse(req.end_time);
   for (const id of req.entity_ids ?? []) {
+    // A dishwasher's plug: it heats twice, and its counter rises with that.
+    if (/dishwasher_plug_(power|energy)$/.test(id)) {
+      const heats = (x) => (x > .07 && x < .33) || x > .64, power = id.endsWith("power");
+      let used = 12.4;
+      out[id] = Array.from({ length: 85 }, (_, i) => {
+        const x = i / 84, w = heats(x) ? 1900 + 40 * Math.sin(i * 1.7) : 70 + 12 * Math.sin(i);
+        used += (w / 1000) * (end - start) / 3600e3 / 84;
+        return { s: power ? String(Math.round(w)) : used.toFixed(2), lu: (start + x * (end - start)) / 1000 };
+      });
+      continue;
+    }
     const base = Number(states[id]?.state);
     if (!Number.isFinite(base)) continue;
     const n = Math.max(1, Math.floor((end - start) / 300e3));

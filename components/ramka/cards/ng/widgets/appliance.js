@@ -166,7 +166,7 @@ export function mountMachine(host, options) {
   };
   const picture = (name, classes, parent, label = name) => {
     const img = layer("img", label, classes, parent);
-    img.alt = ""; img.draggable = false; img.decoding = ["body", "dishwasher-inside"].includes(label) ? "sync" : "async";   // no window without its racks
+    img.alt = ""; img.draggable = false; img.decoding = ["body", "open", "dishwasher-inside", "drum"].includes(label) ? "sync" : "async";   // no window without its racks or its drum, no opening without its door
     img.addEventListener("error", () => {
       // An error of a picture that has been replaced says nothing about the new ones.
       if (img.getRootNode() !== root) return;

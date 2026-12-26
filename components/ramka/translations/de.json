@@ -1682,6 +1682,24 @@
           "humidity": "Luftfeuchtigkeit",
           "water": "Wasserverbrauch"
         }
+      },
+      "room": {
+        "since_for": "seit {time}, schon {span}",
+        "fact": {
+          "power": "Leistung",
+          "voltage": "Spannung",
+          "current": "Stromstärke",
+          "used": "Verbrauch seit Start",
+          "door": "Tür"
+        },
+        "door_is": {
+          "open": "Offen",
+          "closed": "Zu"
+        },
+        "washes_up": "Spült",
+        "curve": "Leistung seit dem Start",
+        "peak": "höchstens {value}",
+        "now": "jetzt"
       }
     }
   },

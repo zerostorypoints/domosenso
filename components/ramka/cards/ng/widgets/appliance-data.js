@@ -111,6 +111,8 @@ export const under = (m, s) => (s.meter ? [...s.small.slice(...(m.contact === fa
 
 const SETTINGS = ["program", "temperature", "spin"];
 const inWords = (ctx, id) => { const st = ctx.hass.states[id]; return typeof ctx.hass.formatEntityState === "function" ? ctx.hass.formatEntityState(st) : [st.state, st.attributes?.unit_of_measurement].filter(Boolean).join(" "); };
+// A machine that runs is shut: only an open door is worth a word then.
+const doorTold = (m) => m.door === "open" || (m.door === "closed" && m.state !== "running");
 function settings(ctx, m) {
   const out = [];
   for (const role of SETTINGS) {
@@ -118,9 +120,28 @@ function settings(ctx, m) {
     if (!id || !ctx.state(id).available) continue;
     out.push(inWords(ctx, id));
   }
-  // A machine that runs is shut: only an open door is worth a word then.
-  if (m.door === "open" || (m.door === "closed" && m.state !== "running")) out.push(ctx.t(`ng.appliances.door.${m.door}`));
+  if (doorTold(m)) out.push(ctx.t(`ng.appliances.door.${m.door}`));
   return out.filter(Boolean);
+}
+// A value as Home Assistant writes it, its unit apart: "1200 rpm" is a number and a word, "Cotton" is one word.
+export function parted(text) {
+  const found = /^([+\-\u2212]?\d[\d.,'\u2019\u00a0\u202f ]*?)[\u00a0\u202f ]*([^\d.,'\u2019\u00a0\u202f ].*)?$/.exec(text);
+  return found && found[2] !== "\u00b0" ? { value: found[1], unit: found[2] ?? "" } : { value: text, unit: "" };
+}
+// What a card with room says in large, each with its name: what the meter shows and what the run has used, or else the
+// settings. `used` in kWh (widgets/appliance-run.js), null while it is not known.
+export function facts(ctx, m, used = null) {
+  if (m.state === "offline") return [];
+  const t = (key) => ctx.t(`ng.appliances.${key}`), there = (id) => id && ctx.state(id).available;
+  const measured = METER.filter((role) => there(m.readings[role])).map((role) => ({ key: role, label: t(`room.fact.${role}`), ...parted(inWords(ctx, m.readings[role])) }));
+  if (measured.length) {
+    if (used !== null) measured.splice(measured[0].key === "power" ? 1 : 0, 0, { key: "used", label: t("room.fact.used"), value: used.toLocaleString(ctx.lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), unit: "kWh" });
+    return measured.slice(0, 3);
+  }
+  const set = SETTINGS.filter((role) => there(m.controls[role])).map((role) => ({ key: role, label: t(`sheet.${role}`), ...parted(inWords(ctx, m.controls[role])) }));
+  if (doorTold(m)) set.push({ key: "door", label: t("room.fact.door"), value: t(`room.door_is.${m.door}`), unit: "" });
+  // An open door is worth more than how fast it spins.
+  return set.length > 3 ? [...set.slice(0, 2), set.at(-1)] : set;
 }
 // What the words above read beside the machine's own sensor.
 export const meterIds = (m) => METER.map((role) => m.readings[role]).filter(Boolean);

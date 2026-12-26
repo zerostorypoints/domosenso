@@ -55,9 +55,52 @@ test("a card says name, state, phase, time left, when and the settings", (t) => 
 
 test("a machine known by its power runs since, without an end or a phase", (t) => {
   const v = show(ctxOf([dishes()]), t);
-  assert.deepEqual([v.count(), v.text("dishwasher", ".big"), v.text("dishwasher", ".sm")], ["1", "Pracuje", "od 13:40"]);
-  assert.deepEqual([v.text("dishwasher", ".st"), v.card("dishwasher").querySelector(".st").hidden], ["", false], "its light is on, the word is said once");
+  assert.deepEqual([v.count(), v.text("dishwasher", ".big"), v.text("dishwasher", ".sm")], ["1", "Myje", "od 13:40, już 52 min"]);
+  assert.equal(v.text("dishwasher", ".st"), "Pracuje");
   for (const s of [".ph", ".bar", ".set"]) assert.equal(v.card("dishwasher").querySelector(s).hidden, true, s);
+});
+
+const val = (state, unit) => ({ state, attributes: { unit_of_measurement: unit } });
+const PLUG = { power: "sensor.p", voltage: "sensor.v", energy: "sensor.e" };
+const plug = { "sensor.p": val("1960", "W"), "sensor.v": val("231", "V"), "sensor.e": val("0.98", "kWh") };
+const facts = (v, id) => [...v.card(id).querySelectorAll(".fact")].map((f) => plain(f.textContent));
+
+test("one machine with a meter shows what it measures, what the run used and its power since the start", async (t) => {
+  const ctx = ctxOf([dishes({ readings: PLUG })]), asked = [], from = new Date(iso(13, 40)) / 1000;
+  Object.assign(ctx.hass.states, plug);
+  ctx.hass.callWS = async (q) => { asked.push(q); return { "sensor.p": [{ s: "70", lu: from }, { s: "1900", lu: from + 600 }], "sensor.e": [{ s: "0.10", lu: from }, { s: "0.92", lu: from + 900 }] }; };
+  const v = show(ctx, t);
+  assert.deepEqual(facts(v, "dishwasher"), ["Moc1960W", "Napięcie231V"], "the words do not wait for the history");
+  assert.equal(v.card("dishwasher").querySelector(".curve").hidden, true);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(facts(v, "dishwasher"), ["Moc1960W", "Zużycie od startu0,82kWh", "Napięcie231V"]);
+  const curve = v.card("dishwasher").querySelector(".curve");
+  assert.deepEqual([curve.hidden, plain(curve.textContent)], [false, "Pobór mocy od startunajwięcej 1900 W13:40teraz"]);
+  assert.match(plain(v.card("dishwasher").getAttribute("aria-label")), /Moc 1960 W, Zużycie od startu 0,82 kWh/);
+  v.page.update(ctx);
+  assert.equal(asked.length, 1, "one read a minute");
+  assert.ok(v.page.entities.includes("sensor.e"));
+});
+
+test("a history that cannot be read leaves the measured values", async (t) => {
+  const ctx = ctxOf([dishes({ readings: PLUG })]);
+  Object.assign(ctx.hass.states, plug);
+  ctx.hass.callWS = async () => { throw new Error("no"); };
+  const v = show(ctx, t);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(facts(v, "dishwasher"), ["Moc1960W", "Napięcie231V"]);
+});
+
+test("without a meter the settings are the large ones, once; among three they stay one line", (t) => {
+  const controls = { program: "select.p", temperature: "select.t", spin: "select.s" }, set = { "select.p": val("Bawełna"), "select.t": val("40°"), "select.s": val("1200 obr./min") };
+  const ctx = ctxOf([washer({ controls }), dryer()]);
+  Object.assign(ctx.hass.states, set);
+  const v = show(ctx, t);
+  assert.deepEqual([facts(v, "washer"), v.card("washer").querySelector(".set").hidden], [["ProgramBawełna", "Temperatura40°", "Wirowanie1200obr./min"], true]);
+  const more = ctxOf([washer({ controls }), dryer(), m("washer_2", "running", bath)]);
+  Object.assign(more.hass.states, set);
+  v.page.update(more);
+  assert.deepEqual([facts(v, "washer"), v.text("washer", ".set")], [[], "Bawełna · 40° · 1200 obr./min"]);
 });
 
 test("done waits, a fault is attention", (t) => {

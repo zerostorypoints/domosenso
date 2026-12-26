@@ -166,6 +166,8 @@ export const TOKENS = {
     "--t-scr-min": "18px", "--t-scr-hum": "22px", "--t-scr-mm": "20px", "--h-scr-curve": "76px", "--t-scr-room": "28px",
     // The appliances' screen (pages/ambient-appliances.js): the time left of one of several machines; one alone has --v-scr-hero.
     "--v-apl": "88px",
+    // The appliances' page: what is measured or set, of one of two machines; one alone has --v-m.
+    "--v-fact": "38px",
     // The buttons that are held (widgets/appliance-sheet.js): wider than the finger on them, so that the ring is seen. Stop is the smaller.
     "--d-hold": "104px", "--d-hold-stop": "56px",
     // A photo shown whole lies over a blurred, dimmed copy of itself (widgets/photo-fill.js).

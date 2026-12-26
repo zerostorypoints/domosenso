@@ -1682,6 +1682,24 @@
           "humidity": "Wilgotność",
           "water": "Zużycie wody"
         }
+      },
+      "room": {
+        "since_for": "od {time}, już {span}",
+        "fact": {
+          "power": "Moc",
+          "voltage": "Napięcie",
+          "current": "Natężenie",
+          "used": "Zużycie od startu",
+          "door": "Drzwi"
+        },
+        "door_is": {
+          "open": "Otwarte",
+          "closed": "Zamknięte"
+        },
+        "washes_up": "Myje",
+        "curve": "Pobór mocy od startu",
+        "peak": "najwięcej {value}",
+        "now": "teraz"
       }
     }
   },
