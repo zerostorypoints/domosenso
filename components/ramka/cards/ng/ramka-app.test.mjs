@@ -920,7 +920,7 @@ test("a local screen set to return when back on its stand returns after a minute
   } finally { mock.timers.reset(); }
 });
 
-test("appliances: a rail entry leads to its space; a machine that comes or goes redraws page and rail", async () => {
+test("appliances: one rail entry; a second room makes it the whole home, whose names lead to the rooms", async () => {
   registerPage("appliances", REAL.appliances);
   const machine = (id, kind, area, order) => st("running", { component: "appliances", id, kind, area, area_name: area, order });
   const one = { "sensor.appliances_washer": machine("washer", "washer", "bath", 1) };
@@ -931,12 +931,14 @@ test("appliances: a rail entry leads to its space; a machine that comes or goes 
   document.body.append(app);
   app.hass = hass;
   const entries = () => [...app.shadowRoot.querySelectorAll('.rail [data-page="appliances"]')];
-  const cards = () => [...app.shadowRoot.querySelectorAll(".apc")].map((c) => c.dataset.machine);
+  const cards = () => [...app.shadowRoot.querySelectorAll("[data-machine]")].map((c) => c.dataset.machine);
   assert.deepEqual([entries().map((b) => b.dataset.sub), cards()], [["bath"], ["washer"]]);
   app.hass = { ...hass, states: { ...hass.states, ...dish } };
-  assert.deepEqual([entries().map((b) => b.dataset.sub), cards()], [["bath", "kitchen"], ["washer"]]);
-  entries()[1].click();
-  assert.deepEqual([cards(), entries().map((b) => b.getAttribute("aria-current"))], [["dishwasher"], [null, "page"]]);
+  assert.deepEqual([entries().map((b) => b.dataset.sub), cards()], [[undefined], ["washer", "dishwasher"]]);
+  app.shadowRoot.querySelector('[data-room="kitchen"]').click();
+  assert.deepEqual([cards(), entries().map((b) => b.getAttribute("aria-current"))], [["dishwasher"], ["page"]]);
+  app.shadowRoot.querySelector('.seg [data-sub="whole-home"]').click();
+  assert.deepEqual(cards(), ["washer", "dishwasher"]);
   app.hass = { ...hass, states: { ...hass.states } };
   assert.deepEqual([entries().map((b) => b.dataset.sub), cards()], [["bath"], ["washer"]]);
   app.remove();

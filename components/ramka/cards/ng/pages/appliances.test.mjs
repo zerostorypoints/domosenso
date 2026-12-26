@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import "../../testing/dom-env.mjs";
 import { makeContext } from "../core/context.js";
 import { APPLIANCES, isAsleep } from "./appliances.js";
-import { railHtml, railFolds } from "../shell/rail.js";
+import { columnsOf, pack } from "./appliances-home.js";
+import { railHtml } from "../shell/rail.js";
 import "../ramka-app.js";
 
 const NOW = new Date(2026, 11, 6, 14, 32);
@@ -158,13 +159,16 @@ const groups = (v) => [".row", ".tiles", ".names"].map((w) => names(v, w));
 const moving = (v) => [...v.host.querySelectorAll("*")].filter((el) => el.shadowRoot?.querySelector("canvas")).length;
 const pressed = (el, type) => el.dispatchEvent(new window.PointerEvent(type, { bubbles: true, composed: true, pointerId: 1, isPrimary: true }));
 
-test("a space is one view: a swipe leads to the next space and round", (t) => {
-  const went = [], all = [...many(5, 1), dishes()], ctx = (sub) => ctxOf(all, { sub, went }), v = show(ctx(null), t);
-  assert.deepEqual([APPLIANCES.views(ctx(null)), v.cards().length], [2, 5]);
+test("a swipe leads through the whole home and its spaces, and round", (t) => {
+  const went = [], all = [...many(5, 1), dishes()], ctx = (sub) => ctxOf(all, { sub, went }), v = show(ctx("bathroom"), t);
+  assert.deepEqual([APPLIANCES.views(ctx(null)), v.cards().length], [3, 5]);
   APPLIANCES.step(1);
   assert.deepEqual(went.pop(), { page: "appliances", sub: "kitchen" });
   v.page.update(ctx("kitchen"));
   assert.deepEqual(v.cards(), ["dishwasher"]);
+  APPLIANCES.step(1);
+  assert.deepEqual(went.pop(), { page: "appliances", sub: "whole-home" });
+  v.page.update(ctx("whole-home"));
   APPLIANCES.step(1);
   assert.deepEqual(went.pop(), { page: "appliances", sub: "bathroom" });
   v.page.update(ctxOf(many(5), { went }));
@@ -312,13 +316,38 @@ test("the picture is kept mounted across updates and machines keep the inputs' o
   assert.equal(picture.dataset.scene, "run");
 });
 
-test("a space that vanished falls to the first", (t) => {
-  const ctx = ctxOf([washer(), dishes()], { sub: "attic" }), v = show(ctx, t);
-  assert.deepEqual(v.cards(), ["washer"]);
-  assert.deepEqual([APPLIANCES.title(ctx), APPLIANCES.sentence(ctx)], ["Pranie", "Pralka płucze"]);
-  const next = ctxOf([washer(kitchen), dishes()], { sub: "bathroom" });
+test("more than one space opens with the whole home, as does a space that vanished", (t) => {
+  for (const sub of [null, "attic"]) {
+    const ctx = ctxOf([washer(), dishes()], { sub }), v = show(ctx, t);
+    assert.ok(v.host.querySelector(".aph"));
+    assert.deepEqual(v.cards(), ["washer", "dishwasher"]);
+    assert.deepEqual([APPLIANCES.title(ctx), APPLIANCES.sentence(ctx)], ["Urządzenia", "Pralka płucze, zmywarka pracuje"]);
+    t.mock.timers.reset();
+  }
+  const v = show(ctxOf([washer(), dishes()], { sub: "bathroom" }), t), next = ctxOf([washer(kitchen), dishes()], { sub: "bathroom" });
   v.page.update(next);
-  assert.deepEqual([v.cards(), APPLIANCES.title(next)], [["washer", "dishwasher"], "Kuchnia"]);
+  assert.deepEqual([v.host.querySelector(".aph"), v.cards(), APPLIANCES.title(next)], [null, ["washer", "dishwasher"], "Kuchnia"], "one space is left");
+});
+
+test("the whole home: a room's name leads to it, a device opens as in its room", (t) => {
+  const went = [], opened = [], ctx = Object.assign(ctxOf([washer(), dryer(), dishes()], { went }), { openSheet: (id) => opened.push(id) }), v = show(ctx, t);
+  assert.deepEqual([...v.host.querySelectorAll("[data-room]")].map((b) => [b.dataset.room, b.textContent.trim()]), [["bathroom", "Pranie"], ["kitchen", "Kuchnia"]]);
+  v.host.querySelector('[data-room="kitchen"]').click();
+  assert.deepEqual(went.pop(), { page: "appliances", sub: "kitchen" });
+  v.card("dryer").click();
+  assert.equal(opened.length, 1);
+  assert.ok(["washer", "dryer", "dishwasher"].every((id) => v.page.entities.includes(`sensor.appliances_${id}`)));
+  // One that comes gets its place; a room that goes takes its name along.
+  v.page.update(ctxOf([washer(), dryer(), m("washer_2", "ready", { ...bath, area: "cellar", area_name: "Piwnica" })]));
+  assert.deepEqual([[...v.host.querySelectorAll("[data-room]")].map((b) => b.dataset.room), v.cards()], [["bathroom", "cellar"], ["washer", "dryer", "washer_2"]]);
+});
+
+test("rooms stand in rows as they fit, one with more devices than columns in rows of its own", () => {
+  assert.deepEqual(pack([2, 1, 1], 4), { rooms: [{ at: 0, span: 2, row: 0, rows: 1 }, { at: 2, span: 1, row: 0, rows: 1 }, { at: 3, span: 1, row: 0, rows: 1 }], rows: 1, heads: 1 });
+  assert.deepEqual(pack([2, 2, 1], 3), { rooms: [{ at: 0, span: 2, row: 0, rows: 1 }, { at: 0, span: 2, row: 1, rows: 1 }, { at: 2, span: 1, row: 1, rows: 1 }], rows: 2, heads: 2 });
+  assert.deepEqual(pack([5, 1], 2).rooms, [{ at: 0, span: 2, row: 0, rows: 3 }, { at: 0, span: 1, row: 3, rows: 1 }]);
+  assert.deepEqual([columnsOf([2, 1, 1], 1160, 700).cols, columnsOf([2, 1, 1], 360, 700).cols, columnsOf([], 1160, 700)], [4, 2, null]);
+  assert.ok(columnsOf([9, 9, 9], 360, 700).high >= 118, "rather scrolled than too low to read");
 });
 
 test("minutes are counted down by one timer of 15 s that ends with the page", (t) => {
@@ -374,12 +403,11 @@ test("the page reads the machines and the entities of their settings", (t) => {
 const rail = (ctx) => { const d = document.createElement("div"); d.innerHTML = railHtml(ctx, { current: ctx.route.page, dots: new Set() }); return [...d.querySelectorAll('[data-page="appliances"]')]; };
 const area = (id) => ({ area: id, area_name: id.toUpperCase() });
 
-test("the rail has one entry per space, each with its own dot and aria-current", () => {
-  const all = [washer({}), m("dryer", "done", { ...bath, finished: iso(13, 5) }), m("dishwasher", "error", kitchen)];
-  const [laundry, kit] = rail(ctxOf(all, { sub: "kitchen" }));
-  assert.deepEqual([laundry, kit].map((b) => [b.dataset.sub, b.textContent, b.getAttribute("aria-current"), b.className]),
-    [["bathroom", "Pranie", null, "dot routine"], ["kitchen", "Kuchnia", "page", "dot"]]);
-  assert.deepEqual(rail(ctxOf(all, { sub: "gone" })).map((b) => b.getAttribute("aria-current")), ["page", null]);
+test("the rail has one entry: the only space, or the home with the most urgent dot", () => {
+  const all = [washer({}), m("dryer", "done", { ...bath, finished: iso(13, 5) })], fault = m("dishwasher", "error", kitchen), of = (list, o) => rail(ctxOf(list, o)).map((b) => [b.dataset.sub, b.textContent, b.getAttribute("aria-current"), b.className]);
+  assert.deepEqual(of(all), [["bathroom", "Pranie", "page", "dot routine"]]);
+  assert.deepEqual(of([...all, dishes()]), [[undefined, "Urządzenia", "page", "dot routine"]]);
+  assert.deepEqual(of([...all, fault], { sub: "bathroom" }), [[undefined, "Urządzenia", "page", "dot"]]);
   assert.deepEqual(rail(ctxOf([])).map((b) => [b.dataset.sub, b.textContent]), [[undefined, "Urządzenia"]]);
   assert.deepEqual(rail(ctxOf(all, { config: { appliances_page: undefined } })), []);
 });
@@ -391,18 +419,10 @@ test("only a rail with such a page draws together on a short screen", () => {
   assert.match(html(ctxOf([washer()], { size: low, config: { appliances_page: undefined } })), /<nav class="rail" aria-label/);
 });
 
-test("at most four spaces get an entry; on a rail too short for them they are one, with the page's switch", () => {
-  const all = ["a", "b", "c", "d", "e"].map((id, i) => m(`washer_${i}`, "ready", area(id)));
-  const tall = ctxOf(all, { sub: "e" });
-  assert.equal(railFolds(tall), false);
-  assert.deepEqual(rail(tall).map((b) => b.dataset.sub), ["a", "b", "c", "d"]);
-  assert.deepEqual([APPLIANCES.switch(tall).map((e) => [e.sub, e.on]), APPLIANCES.views(tall)], [[["a", false], ["b", false], ["c", false], ["d", false], ["e", true]], 5], "the fifth is reached by the switch");
-  assert.deepEqual(APPLIANCES.switch(ctxOf(all.slice(0, 4))), []);
-  const low = ctxOf(all, { sub: "b", size: { w: 1280, h: 300 } });
-  assert.equal(railFolds(low), true);
-  assert.deepEqual(rail(low).map((b) => [b.dataset.sub, b.textContent, b.getAttribute("aria-current")]), [[undefined, "Urządzenia", "page"]]);
-  assert.deepEqual(APPLIANCES.switch(low), [{ sub: "a", label: "A", on: false }, { sub: "b", label: "B", on: true }, { sub: "c", label: "C", on: false }, { sub: "d", label: "D", on: false }, { sub: "e", label: "E", on: false }]);
-  assert.equal(railFolds(ctxOf(all.slice(0, 1), { size: { w: 1280, h: 300 } })), false, "one entry gains nothing by folding");
+test("a room has the way back to the home in the header; the home and an only room have none", () => {
+  const all = [washer(), dishes()], back = (list, sub) => APPLIANCES.switch(ctxOf(list, { sub }));
+  assert.deepEqual(back(all, "kitchen"), [{ sub: "whole-home", label: "Cały dom", on: false }]);
+  assert.deepEqual([back(all, null), back(all, "whole-home"), back([washer()], "bathroom")], [[], [], []]);
 });
 
 test("the large text's size does not depend on which digits it has", (t) => {

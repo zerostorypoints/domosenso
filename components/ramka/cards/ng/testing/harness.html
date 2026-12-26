@@ -425,9 +425,10 @@
         if (host.classList?.contains("apt") || host.classList?.contains("apn")) {
           const c = host.getBoundingClientRect(), name = host.dataset.machine ?? host.dataset.appliance ?? "number", pic = host.querySelector(".pic")?.getBoundingClientRect();
           if (host.localName === "button" && c.height && (c.height < 44 || c.width < 44)) cut.push(`${name}: ${Math.round(c.width)}x${Math.round(c.height)}, too small to hit`);
-          if (c.height && (c.bottom > innerHeight + 1 || c.top < 0)) cut.push(`${name} is not on the screen (${Math.round(c.top)}..${Math.round(c.bottom)})`);
+          // On a phone the rooms of a whole home are scrolled.
+          if (c.height && !(innerWidth <= 560 && host.closest(".aph")) && (c.bottom > innerHeight + 1 || c.top < 0)) cut.push(`${name} is not on the screen (${Math.round(c.top)}..${Math.round(c.bottom)})`);
           const still = pic?.width && host.querySelector(".pic").firstElementChild?.shadowRoot;
-          if (pic?.width && !still?.querySelector(".frame[data-there]")) cut.push(`${name} has no picture`);
+          if (pic?.width && !still?.querySelector(".frame[data-there], .frame > .shake")?.querySelector("img")) cut.push(`${name} has no picture`);
           for (const el of host.querySelectorAll(".nm, .big, .ln, .st")) {
             if (el.hidden || !el.textContent) continue;
             const range = document.createRange(); range.selectNodeContents(el);

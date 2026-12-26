@@ -9,8 +9,8 @@
 // large and with its name, and of one machine with a meter the power since the start (widgets/appliance-run.js). More machines still are one screen (widgets/appliance-layout.js): what is on stays
 // large as long as there is room, else it is a tile; what rests is a tile, a name or part of a number. A swipe leads to the next space.
 // The words are widgets/appliance-data.js's; a tap opens the machine's sheet (widgets/appliance-sheet.js).
+import { HOME, mountHome } from "./appliances-home.js";
 import { registerPage } from "../shell/pages.js";
-import { RAIL_MOST, railFolds } from "../shell/rail.js";
 import { CHEVRON, esc } from "../widgets/base.js";
 import { applianceIds, clock, displayWord, facts, lines, machines as machinesOf, meterIds, progress, sentence, partName, settingIds, spaces, span, under } from "../widgets/appliance-data.js";
 import { TOKENS } from "../design/tokens.js";
@@ -20,6 +20,7 @@ import { columnsFor, layoutOf } from "../widgets/appliance-layout.js";
 import { openResting } from "../widgets/appliance-list-sheet.js";
 import { courseOf, readCourse, readRun, runOf } from "../widgets/appliance-run.js";
 import { CURVE_CSS, CURVE_HTML, clockHtml, html, writeCurve } from "../widgets/appliance-curve.js";
+import { METERED_CSS, meteredTile } from "../widgets/appliance-metered.js";
 import { openMachine } from "../widgets/appliance-sheet.js";
 import { NAME_CSS, TILE_CSS, arrange, fitter, nameOf, restingCount, sizesOf, text, tile, weightOf, widthOf } from "../widgets/appliance-tile.js";
 
@@ -189,16 +190,15 @@ const CSS = `
 .apl[data-curves][data-count="3"][data-orient="portrait"]:not([data-strip]) .row { grid-auto-rows: minmax(350px, 1fr); }
 .apl[data-curves] .apc { grid-template: "top top" var(--top) "pic say" minmax(0, 1fr) "curve curve" 66px "set set" 24px / minmax(0, var(--pic)) minmax(0, 1fr); }
 .apl[data-curves][data-words="under"] .apc { grid-template: "top" var(--top) "pic" minmax(0, 1fr) "say" 166px "curve" 66px "set" 30px / minmax(0, 1fr); }
-/* A tile has it at its foot, if it is high enough (fitter). */
-.apt .curve { --axis: 52px; position: absolute; left: 16px; right: 20px; bottom: 16px; height: 30px; }
-.apt .curve .marks em { font-size: var(--t-cap); margin-right: 8px; }
-.tiles:not([data-curves]) .apt .curve { display: none; }
-.tiles[data-curves] .apt .in { bottom: 50px; }
-${CURVE_CSS}${TILE_CSS}${NAME_CSS}`;
+${METERED_CSS}${CURVE_CSS}${TILE_CSS}${NAME_CSS}`;
 
 let LIVE = null;                     // the mounted page, for the step the app calls on a swipe
 
-const current = (ctx, all) => all.find((s) => s.id === ctx.route?.sub) ?? all[0] ?? null;
+// The room on screen; null for the whole home, which is what a home of more than one room opens with, and for none.
+const current = (ctx, all) => all.find((s) => s.id === ctx.route?.sub) ?? (all.length === 1 ? all[0] : null);
+const wholeHome = (ctx, all = spaces(ctx)) => all.length > 1 && !current(ctx, all);
+// The views a swipe leads through: the whole home, then its rooms.
+const subsOf = (all) => (all.length > 1 ? [HOME, ...all.map((s) => s.id)] : all.map((s) => s.id));
 const knows = (ctx) => machinesOf(ctx).length > 0;
 const stripColumns = (n, w) => { const c = Math.min(n, Math.max(2, Math.floor(w / STRIP_W))); return c > 2 && n % c === 1 ? c - 1 : c; };
 function namesThatFit(ctx, rest, w) {
@@ -225,231 +225,239 @@ const dotOf = (space) => (space.machines.some((m) => m.state === "error") ? "ale
 export const APPLIANCES = {
   available: (ctx) => !!ctx?.config?.appliances_page,
   title: (ctx) => current(ctx, spaces(ctx))?.title ?? ctx.t("ng.rail.appliances"),
-  sentence(ctx) { const space = current(ctx, spaces(ctx)); return space ? sentence(ctx, space, new Date()) : ""; },
+  sentence(ctx) { const all = spaces(ctx), space = wholeHome(ctx, all) ? { id: HOME, machines: all.flatMap((s) => s.machines) } : current(ctx, all); return space ? sentence(ctx, space, new Date()) : ""; },
+  // One entry: the room, or for more than one the home, with the most urgent of their dots.
   rail(ctx) {
-    const all = spaces(ctx), here = current(ctx, all);
-    return all.map((s) => ({ sub: s.id, label: s.title, icon: s.icon, dot: dotOf(s), current: s === here }));
+    const all = spaces(ctx);
+    if (all.length < 2) return all.map((s) => ({ sub: s.id, label: s.title, icon: s.icon, dot: dotOf(s), current: true }));
+    return [{ label: ctx.t("ng.rail.appliances"), icon: "appliances", dot: ["alert", "routine"].find((d) => all.some((s) => dotOf(s) === d)), current: true }];
   },
-  // Where the rail does not lead to every space, the header does.
-  switch(ctx) { const all = APPLIANCES.rail(ctx); return railFolds(ctx) || all.length > RAIL_MOST ? all.map((e) => ({ sub: e.sub, label: e.label, on: e.current })) : []; },
+  // From a room back to the home.
+  switch(ctx) { const all = spaces(ctx); return all.length > 1 && current(ctx, all) ? [{ sub: HOME, label: ctx.t("ng.appliances.whole_home"), on: false }] : []; },
   watch: applianceIds,
-  // One view per space: a swipe leads to the next one.
-  views: (ctx) => Math.max(1, spaces(ctx).length),
+  views: (ctx) => Math.max(1, subsOf(spaces(ctx)).length),
   step(dir) { LIVE?.step(dir); },
 
   mount(host, ctx) {
-    const { config } = ctx;
-    const style = document.createElement("style"), root = document.createElement("div");
-    style.textContent = CSS;
-    root.className = "apl";
-    root.innerHTML = `<div class="row"></div><div class="none"></div><div class="tiles"></div><div class="names"><span class="lb"></span><button type="button" class="apn" data-more aria-haspopup="dialog"><span class="nm"></span>${CHEVRON}</button></div>`;
-    host.append(style, root);
-    const [row, none, tiles, names] = root.children, label = names.firstChild, more = names.lastChild;
-    const hosts = { large: row, tiles, names };
-    const cards = new Map();         // machine id -> {form, el, write(m, now), update(m)?, destroy()}
-    const fingers = new Map();       // the pointers that are down, and of what kind: id -> pointerType
-    const fitted = fitter(tiles);
-    let plan = null, settle = null;
-
-    function write(card, m, now) {
-      const { el, parts } = card, { roomy } = plan, s = lines(ctx, m, now), done = progress(m, now);
-      const small = roomy ? s.small : under(m, s), run = roomy ? card.run : null, told = roomy ? facts(ctx, m, run?.used ?? null) : [];
-      const titled = roomy && !!s.title;
-      if (titled) { s.big = s.title; small.splice(0, small.length, ...(s.artist ? [s.artist] : [])); }
-      if (titled) el.dataset.titled = widthOf(s.title) > 12 ? "long" : ""; else delete el.dataset.titled;
-      if (roomy && s.big === s.status && m.state === "running") {
-        // With an end unknown, how long it has worked is worth a word.
-        if (m.kind === "dishwasher") s.big = ctx.t("ng.appliances.room.washes_up");
-        if (m.since && m.contact !== false && now - m.since >= 60000) small.splice(0, 1, ctx.t("ng.appliances.room.since_for", { time: clock(ctx, m.since, now), span: span(ctx, Math.floor((now - m.since) / 60000) * 60000) }));
-      }
-      const settings = told.some((f) => ["program", "temperature", "spin", "door"].includes(f.key)) ? [] : s.settings;
-      const status = s.status === s.big ? "" : s.status;
-      el.dataset.state = m.state;
-      el.toggleAttribute("data-ajar", m.door === "open");
-      el.dataset.weight = weightOf(m);
-      text(parts.nm, m.name); text(parts.st, status, true); parts.st.hidden = !status && el.dataset.weight === "rest"; text(parts.ph, s.phase);
-      text(parts.big, s.big); parts.big.style.setProperty("--w", Math.max(...s.big.split(" ").map(widthOf)).toFixed(2));
-      parts.big.style.setProperty("--whole", widthOf(s.big).toFixed(2));
-      list(parts.sm, small);
-      text(parts.set, settings.join(" · "));
-      factsInto(parts.facts, told);
-      const powered = !!m.readings.power && writeCurve(ctx, parts.curve, card.run, m, now);
-      if (!powered) parts.curve.hidden = true;
-      const past = card.rows && !(roomy && m.readings.power) ? partsOf(card.rows, m, now) : null, course = roomy ? past : null;
-      parts.course.hidden = !course;
-      if (course) courseInto(parts.course, course, m, now);
-      el.dataset.chart = powered ? "power" : course ? "course" : "";
-      root.toggleAttribute("data-curves", !roomy && [...row.children].some((one) => one.dataset.chart === "power"));
-      parts.bar.hidden = done === null || !!course;
-      parts.bar.toggleAttribute("data-parts", !!past && !course);
-      html(parts.bar, past && !course ? past.band : "<i></i>");
-      if (done !== null && !past) parts.bar.firstElementChild.style.transform = `scaleX(${+done.toFixed(4)})`;
-      const label = [m.name, status, s.phase, s.big, ...small, ...told.map((f) => `${f.label} ${f.value} ${f.unit}`.trim()), ...settings].filter(Boolean).join(", ");
-      if (el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
-    }
-
-    // The run is read beside the words, which do not wait for it.
-    function follow(card, m, now) {
-      const key = m.since?.getTime();
-      if (card.of !== key) { card.of = key; card.run = card.rows = null; }
-      const kept = () => !card.gone && card.of === key;
-      if (card.parts && !m.readings.power) readCourse(ctx.hass, m, now).then((rows) => {
-        if (!kept() || !rows || rows === card.rows) return;
-        card.rows = rows;
-        card.draw();
-      });
-      if (!m.readings.power && !(plan.roomy && m.readings.energy)) return;
-      readRun(ctx.hass, m, now).then((run) => {
-        if (!kept() || !run || run === card.run) return;
-        card.run = run;
-        card.draw();
-      });
-    }
-    // What the machine did when, and what is left: one band, its parts named where they have the room.
-    function partsOf(rows, m, now) {
-      const past = runOf(m, now);
-      if (!past) return null;
-      const live = m.state !== "done", end = m.state === "running" && m.ends > now ? m.ends.getTime() : past.to, x = (t) => ((t - past.from) / (end - past.from)) * 100, did = courseOf(rows, m, past);
-      const all = did.map((p, i) => ({ name: partName(ctx, m, p.key), w: x(p.to) - x(p.from), as: live && i === did.length - 1 ? "now" : p.key === "paused" ? "paused" : "past" })).filter((p) => p.w > 0);
-      if (end > past.to) all.push({ name: "", w: 100 - x(past.to), as: "left" });
-      return { ...past, end, here: x(past.to), all, band: all.map((p) => `<i data-as="${p.as}" style="width:${p.w.toFixed(2)}%"></i>`).join("") };
-    }
-    function courseInto(el, { from, to, end, here, all, band }, m, now) {
-      const [names, strip, foot] = el.children, at = (t) => clock(ctx, new Date(t), now), word = ctx.t("ng.appliances.room.now");
-      html(names, all.map((p) => `<span data-as="${p.as}" style="width:${p.w.toFixed(2)}%;--w:${widthOf(p.name).toFixed(2)}"><b>${esc(p.name)}</b></span>`).join(""));
-      html(strip, band);
-      html(foot, clockHtml(at(from), end > to && here > 22 && here < 78 ? [[word, here]] : [], end > to || m.state === "done" ? at(end) : word));
-    }
-
-    const options = (m) => ({ machine: m, word: displayWord(ctx, m), motion: ctx.settings?.appliances_motion ?? "full", size: "page",
-      asleep: isResting(ctx) });
-
-    function build(m) {
-      const el = document.createElement("button");
-      el.type = "button"; el.className = "apc"; el.dataset.machine = m.id;
-      el.setAttribute("aria-haspopup", "dialog");
-      el.innerHTML = '<span class="top"><b class="nm"></b><span class="st"></span></span><span class="pic"></span>'
-        + '<span class="say"><span class="ph"></span><span class="big"></span><span class="bar"><i></i></span><span class="sm"></span></span><span class="facts"></span>'
-        + CURVE_HTML
-        + '<span class="course" aria-hidden="true"><span class="parts"></span><span class="band"></span><span class="when"></span></span><span class="set"></span>';
-      const parts = Object.fromEntries(["nm", "st", "ph", "big", "bar", "sm", "facts", "curve", "course", "set"].map((k) => [k, el.querySelector(`.${k}`)]));
-      const card = { el, parts, m, run: null, rows: null, of: null, gone: false, draw: () => write(card, card.m, new Date()) }, picture = mountMachine(el.querySelector(".pic"), options(m));
-      return { el, write(one, now) { card.m = one; follow(card, one, now); write(card, one, now); }, update: (one) => picture.update(options(one)), destroy() { card.gone = true; picture.destroy(); el.remove(); } };
-    }
-    function small(make, m) {
-      const it = make("button", m);
-      it.el.dataset.machine = m.id;
-      it.el.setAttribute("aria-haspopup", "dialog");
-      const { write } = it;
-      return Object.assign(it, { write: (one, now) => write(ctx, one, now) });
-    }
-    function metered(m) {
-      const it = small(tile, m), { write: words, destroy } = it;
-      it.el.insertAdjacentHTML("beforeend", CURVE_HTML);
-      const curve = it.el.lastElementChild, card = { m, run: null, rows: null, of: null, gone: false, draw() { curve.hidden = !card.m.readings.power || !writeCurve(ctx, curve, card.run, card.m, new Date()); fitted.fit(); } };
-      return Object.assign(it, { curve: () => !curve.hidden, write(one, now) { card.m = one; words(one, now); follow(card, one, now); card.draw(); }, destroy() { card.gone = true; destroy(); } });
-    }
-    const MAKE = { large: build, tile: metered, name: (m) => small(nameOf, m) };
-
-    // Who stands where. Under a finger nobody changes places: the machines are the new ones, their places the old.
-    function planFor(space) {
-      const { w = 1280, h = 800 } = ctx.size ?? {}, upright = ctx.size?.orientation === "portrait";
-      const room = { w: w - HEAD_H, h: h - HEAD_H, upright };
-      if ((fingers.size || settle) && plan?.space === space?.id) {
-        const now = new Map(space?.machines.map((m) => [m.id, m]));
-        const kept = Object.fromEntries(["large", "tiles", "names", "more"].map((k) => [k, plan[k].map((m) => now.get(m.id) ?? m)]));
-        return { ...plan, ...kept, upright };
-      }
-      const all = space?.machines ?? [], l = layoutOf(all, { most: mostLarge(all.length, room), fit: (rest) => namesThatFit(ctx, rest, room.w) });
-      const strip = l.large.length > 0 && l.tiles.length > 0;
-      const cols = strip ? stripColumns(l.tiles.length, room.w)
-        : columnsFor(l.tiles.length, room.w, room.h - (l.names.length || l.more.length ? 60 : 0), wideOf(l.tiles, sizesOf(root, false), fitted.width) + GAP);
-      return { ...l, space: space?.id, strip, cols, upright, name: (upright ? room.w : room.w / Math.max(1, l.large.length) - GAP) - NAME_BESIDE };
-    }
-
-    function draw() {
-      const now = new Date(), space = current(ctx, spaces(ctx)), within = root.getRootNode(), was = within.activeElement;
-      plan = planFor(space);
-      const { large, upright } = plan;
-      plan.roomy = large.length > 0 && large.length < 3 && !plan.tiles.length && !plan.names.length && !plan.more.length;
-      root.toggleAttribute("data-roomy", plan.roomy);
-      root.dataset.count = large.length;
-      root.dataset.orient = upright ? "portrait" : "landscape";
-      root.dataset.words = large.length > 2 && !upright ? "under" : "beside";
-      root.toggleAttribute("data-long", plan.tiles.length + plan.names.length > 0 && large.some((m) => widthOf(m.name) * NAME_EM * 1.45 > plan.name));
-      root.toggleAttribute("data-many", plan.tiles.length + plan.names.length > 0);
-      root.toggleAttribute("data-strip", plan.strip);
-      root.style.setProperty("--cols", plan.cols);
-      none.hidden = !!space; row.hidden = !large.length; tiles.hidden = !plan.tiles.length; names.hidden = !plan.names.length && !plan.more.length;
-      text(none, space ? "" : ctx.t(knows(ctx) ? "ng.appliances.none_here" : "ng.appliances.none"), true);
-      const focused = root.contains(was) ? was.dataset.machine ?? (was === more ? "" : null) : null;
-      const shown = new Set();
-      for (const [list, form] of Object.entries(FORMS)) {
-        const els = plan[list].map((m) => {
-          let card = cards.get(m.id);
-          if (card?.form !== form) { card?.destroy(); cards.set(m.id, card = { ...MAKE[form](m), form }); } else card.update?.(m);
-          card.write(m, now);
-          shown.add(m.id);
-          return card.el;
-        });
-        arrange(hosts[list], list === "names" ? [label, ...els, more] : els);
-      }
-      for (const [id, card] of cards) if (!shown.has(id)) { card.destroy(); cards.delete(id); }
-      fitted.set(plan.tiles.map((m) => cards.get(m.id)), { strip: plan.strip });
-      text(label, !plan.names.length ? "" : ctx.t("ng.appliances.rest_label"));
-      more.hidden = !plan.more.length;
-      text(more.firstChild, plan.more.length ? restingCount(ctx, plan.more.length) : "", true);
-      // A machine that has taken another form, or that was moved, has lost the focus.
-      if (focused !== null && within.activeElement !== was) (cards.get(focused)?.el ?? (more.hidden ? null : more))?.focus({ preventScroll: true });
-    }
-
-    function step(dir) {
-      const all = spaces(ctx), i = all.indexOf(current(ctx, all));
-      if (all.length > 1) ctx.go({ page: "appliances", sub: all[(i + (dir < 0 ? -1 : 1) + all.length) % all.length].id });
-    }
-
-    // The room holds still while a finger is down and a moment after the last one, for the click that follows.
-    const press = (e) => {
-      clearTimeout(settle); settle = null;
-      // A first finger says that no other of its kind is down: one whose lift never came is forgotten.
-      if (e.isPrimary) for (const [id, type] of fingers) if (type === e.pointerType) fingers.delete(id);
-      fingers.set(e.pointerId, e.pointerType);
-    };
-    const lifted = () => { if (!fingers.size) { clearTimeout(settle); settle = setTimeout(() => { settle = null; draw(); }, SETTLE_MS); } };
-    const lift = (e) => { if (fingers.delete(e.pointerId)) lifted(); };
-    // Lifts that happen elsewhere are not told here.
-    const away = (e) => { if (fingers.size && (e.type === "blur" ? e.target === window : document.hidden)) { fingers.clear(); lifted(); } };
-    root.addEventListener("pointerdown", press);
-    window.addEventListener("blur", away, true);
-    document.addEventListener("visibilitychange", away);
-    for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, lift, true);
-
-    root.addEventListener("click", (e) => {
-      const el = e.target.closest?.("[data-machine], [data-more]");
-      if (el === more) openResting(ctx, plan.more.map((m) => m.id)); else if (el) openMachine(ctx, el.dataset.machine);
-    });
-
-    // The minutes go down without a word from Home Assistant.
-    const timer = setInterval(() => { const now = new Date(); for (const list of Object.keys(FORMS)) for (const m of plan[list]) cards.get(m.id).write(m, now); fitted.fit(); }, TICK_MS);
-    const live = { step };
+    let home = wholeHome(ctx), view = (home ? mountHome : mountRoom)(host, ctx);
+    const live = { step(dir) {
+      const all = subsOf(spaces(ctx)), i = Math.max(0, all.indexOf(ctx.route?.sub));
+      if (all.length > 1) ctx.go({ page: "appliances", sub: all[(i + (dir < 0 ? -1 : 1) + all.length) % all.length] });
+    } };
     LIVE = live;
-    draw();
     return {
-      update(c) { ctx = c; draw(); },
-      onCover(c) { ctx = c; for (const m of plan.large) cards.get(m.id)?.update(m); },
-      destroy() {
-        clearInterval(timer); clearTimeout(settle); fitted.destroy();
-        for (const type of ["pointerup", "pointercancel"]) window.removeEventListener(type, lift, true);
-        window.removeEventListener("blur", away, true); document.removeEventListener("visibilitychange", away);
-        if (LIVE === live) LIVE = null;
-        for (const card of cards.values()) card.destroy();
-        cards.clear();
-        host.replaceChildren();
+      update(c) {
+        ctx = c;
+        if (wholeHome(c) === home) { view.update(c); return; }
+        home = !home;
+        view.destroy();
+        view = (home ? mountHome : mountRoom)(host, c);
       },
-      get entities() { return [...plan.large.flatMap((m) => [m.entity, ...settingIds(m), m.readings.energy]), ...[...plan.tiles, ...plan.names, ...plan.more].flatMap((m) => [m.entity, ...meterIds(m)]), modeOf(config), config.helpers?.appliances_motion].filter(Boolean); },
+      onCover(c) { ctx = c; view.onCover(c); },
+      destroy() { if (LIVE === live) LIVE = null; view.destroy(); },
+      get entities() { return view.entities; },
     };
   },
 };
+
+function mountRoom(host, ctx) {
+  const { config } = ctx;
+  const style = document.createElement("style"), root = document.createElement("div");
+  style.textContent = CSS;
+  root.className = "apl";
+  root.innerHTML = `<div class="row"></div><div class="none"></div><div class="tiles"></div><div class="names"><span class="lb"></span><button type="button" class="apn" data-more aria-haspopup="dialog"><span class="nm"></span>${CHEVRON}</button></div>`;
+  host.append(style, root);
+  const [row, none, tiles, names] = root.children, label = names.firstChild, more = names.lastChild;
+  const hosts = { large: row, tiles, names };
+  const cards = new Map();         // machine id -> {form, el, write(m, now), update(m)?, destroy()}
+  const fingers = new Map();       // the pointers that are down, and of what kind: id -> pointerType
+  const fitted = fitter(tiles);
+  let plan = null, settle = null;
+
+  function write(card, m, now) {
+    const { el, parts } = card, { roomy } = plan, s = lines(ctx, m, now), done = progress(m, now);
+    const small = roomy ? s.small : under(m, s), run = roomy ? card.run : null, told = roomy ? facts(ctx, m, run?.used ?? null) : [];
+    const titled = roomy && !!s.title;
+    if (titled) { s.big = s.title; small.splice(0, small.length, ...(s.artist ? [s.artist] : [])); }
+    if (titled) el.dataset.titled = widthOf(s.title) > 12 ? "long" : ""; else delete el.dataset.titled;
+    if (roomy && s.big === s.status && m.state === "running") {
+      // With an end unknown, how long it has worked is worth a word.
+      if (m.kind === "dishwasher") s.big = ctx.t("ng.appliances.room.washes_up");
+      if (m.since && m.contact !== false && now - m.since >= 60000) small.splice(0, 1, ctx.t("ng.appliances.room.since_for", { time: clock(ctx, m.since, now), span: span(ctx, Math.floor((now - m.since) / 60000) * 60000) }));
+    }
+    const settings = told.some((f) => ["program", "temperature", "spin", "door"].includes(f.key)) ? [] : s.settings;
+    const status = s.status === s.big ? "" : s.status;
+    el.dataset.state = m.state;
+    el.toggleAttribute("data-ajar", m.door === "open");
+    el.dataset.weight = weightOf(m);
+    text(parts.nm, m.name); text(parts.st, status, true); parts.st.hidden = !status && el.dataset.weight === "rest"; text(parts.ph, s.phase);
+    text(parts.big, s.big); parts.big.style.setProperty("--w", Math.max(...s.big.split(" ").map(widthOf)).toFixed(2));
+    parts.big.style.setProperty("--whole", widthOf(s.big).toFixed(2));
+    list(parts.sm, small);
+    text(parts.set, settings.join(" · "));
+    factsInto(parts.facts, told);
+    const powered = !!m.readings.power && writeCurve(ctx, parts.curve, card.run, m, now);
+    if (!powered) parts.curve.hidden = true;
+    const past = card.rows && !(roomy && m.readings.power) ? partsOf(card.rows, m, now) : null, course = roomy ? past : null;
+    parts.course.hidden = !course;
+    if (course) courseInto(parts.course, course, m, now);
+    el.dataset.chart = powered ? "power" : course ? "course" : "";
+    root.toggleAttribute("data-curves", !roomy && [...row.children].some((one) => one.dataset.chart === "power"));
+    parts.bar.hidden = done === null || !!course;
+    parts.bar.toggleAttribute("data-parts", !!past && !course);
+    html(parts.bar, past && !course ? past.band : "<i></i>");
+    if (done !== null && !past) parts.bar.firstElementChild.style.transform = `scaleX(${+done.toFixed(4)})`;
+    const label = [m.name, status, s.phase, s.big, ...small, ...told.map((f) => `${f.label} ${f.value} ${f.unit}`.trim()), ...settings].filter(Boolean).join(", ");
+    if (el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
+  }
+
+  // The run is read beside the words, which do not wait for it.
+  function follow(card, m, now) {
+    const key = m.since?.getTime();
+    if (card.of !== key) { card.of = key; card.run = card.rows = null; }
+    const kept = () => !card.gone && card.of === key;
+    if (card.parts && !m.readings.power) readCourse(ctx.hass, m, now).then((rows) => {
+      if (!kept() || !rows || rows === card.rows) return;
+      card.rows = rows;
+      card.draw();
+    });
+    if (!m.readings.power && !(plan.roomy && m.readings.energy)) return;
+    readRun(ctx.hass, m, now).then((run) => {
+      if (!kept() || !run || run === card.run) return;
+      card.run = run;
+      card.draw();
+    });
+  }
+  // What the machine did when, and what is left: one band, its parts named where they have the room.
+  function partsOf(rows, m, now) {
+    const past = runOf(m, now);
+    if (!past) return null;
+    const live = m.state !== "done", end = m.state === "running" && m.ends > now ? m.ends.getTime() : past.to, x = (t) => ((t - past.from) / (end - past.from)) * 100, did = courseOf(rows, m, past);
+    const all = did.map((p, i) => ({ name: partName(ctx, m, p.key), w: x(p.to) - x(p.from), as: live && i === did.length - 1 ? "now" : p.key === "paused" ? "paused" : "past" })).filter((p) => p.w > 0);
+    if (end > past.to) all.push({ name: "", w: 100 - x(past.to), as: "left" });
+    return { ...past, end, here: x(past.to), all, band: all.map((p) => `<i data-as="${p.as}" style="width:${p.w.toFixed(2)}%"></i>`).join("") };
+  }
+  function courseInto(el, { from, to, end, here, all, band }, m, now) {
+    const [names, strip, foot] = el.children, at = (t) => clock(ctx, new Date(t), now), word = ctx.t("ng.appliances.room.now");
+    html(names, all.map((p) => `<span data-as="${p.as}" style="width:${p.w.toFixed(2)}%;--w:${widthOf(p.name).toFixed(2)}"><b>${esc(p.name)}</b></span>`).join(""));
+    html(strip, band);
+    html(foot, clockHtml(at(from), end > to && here > 22 && here < 78 ? [[word, here]] : [], end > to || m.state === "done" ? at(end) : word));
+  }
+
+  const options = (m) => ({ machine: m, word: displayWord(ctx, m), motion: ctx.settings?.appliances_motion ?? "full", size: "page",
+    asleep: isResting(ctx) });
+
+  function build(m) {
+    const el = document.createElement("button");
+    el.type = "button"; el.className = "apc"; el.dataset.machine = m.id;
+    el.setAttribute("aria-haspopup", "dialog");
+    el.innerHTML = '<span class="top"><b class="nm"></b><span class="st"></span></span><span class="pic"></span>'
+      + '<span class="say"><span class="ph"></span><span class="big"></span><span class="bar"><i></i></span><span class="sm"></span></span><span class="facts"></span>'
+      + CURVE_HTML
+      + '<span class="course" aria-hidden="true"><span class="parts"></span><span class="band"></span><span class="when"></span></span><span class="set"></span>';
+    const parts = Object.fromEntries(["nm", "st", "ph", "big", "bar", "sm", "facts", "curve", "course", "set"].map((k) => [k, el.querySelector(`.${k}`)]));
+    const card = { el, parts, m, run: null, rows: null, of: null, gone: false, draw: () => write(card, card.m, new Date()) }, picture = mountMachine(el.querySelector(".pic"), options(m));
+    return { el, write(one, now) { card.m = one; follow(card, one, now); write(card, one, now); }, update: (one) => picture.update(options(one)), destroy() { card.gone = true; picture.destroy(); el.remove(); } };
+  }
+  function small(make, m) {
+    const it = make("button", m);
+    it.el.dataset.machine = m.id;
+    it.el.setAttribute("aria-haspopup", "dialog");
+    const { write } = it;
+    return Object.assign(it, { write: (one, now) => write(ctx, one, now) });
+  }
+  const MAKE = { large: build, tile: (m) => meteredTile(() => ctx, m, () => fitted.fit()), name: (m) => small(nameOf, m) };
+
+  // Who stands where. Under a finger nobody changes places: the machines are the new ones, their places the old.
+  function planFor(space) {
+    const { w = 1280, h = 800 } = ctx.size ?? {}, upright = ctx.size?.orientation === "portrait";
+    const room = { w: w - HEAD_H, h: h - HEAD_H, upright };
+    if ((fingers.size || settle) && plan?.space === space?.id) {
+      const now = new Map(space?.machines.map((m) => [m.id, m]));
+      const kept = Object.fromEntries(["large", "tiles", "names", "more"].map((k) => [k, plan[k].map((m) => now.get(m.id) ?? m)]));
+      return { ...plan, ...kept, upright };
+    }
+    const all = space?.machines ?? [], l = layoutOf(all, { most: mostLarge(all.length, room), fit: (rest) => namesThatFit(ctx, rest, room.w) });
+    const strip = l.large.length > 0 && l.tiles.length > 0;
+    const cols = strip ? stripColumns(l.tiles.length, room.w)
+      : columnsFor(l.tiles.length, room.w, room.h - (l.names.length || l.more.length ? 60 : 0), wideOf(l.tiles, sizesOf(root, false), fitted.width) + GAP);
+    return { ...l, space: space?.id, strip, cols, upright, name: (upright ? room.w : room.w / Math.max(1, l.large.length) - GAP) - NAME_BESIDE };
+  }
+
+  function draw() {
+    const now = new Date(), space = current(ctx, spaces(ctx)), within = root.getRootNode(), was = within.activeElement;
+    plan = planFor(space);
+    const { large, upright } = plan;
+    plan.roomy = large.length > 0 && large.length < 3 && !plan.tiles.length && !plan.names.length && !plan.more.length;
+    root.toggleAttribute("data-roomy", plan.roomy);
+    root.dataset.count = large.length;
+    root.dataset.orient = upright ? "portrait" : "landscape";
+    root.dataset.words = large.length > 2 && !upright ? "under" : "beside";
+    root.toggleAttribute("data-long", plan.tiles.length + plan.names.length > 0 && large.some((m) => widthOf(m.name) * NAME_EM * 1.45 > plan.name));
+    root.toggleAttribute("data-many", plan.tiles.length + plan.names.length > 0);
+    root.toggleAttribute("data-strip", plan.strip);
+    root.style.setProperty("--cols", plan.cols);
+    none.hidden = !!space; row.hidden = !large.length; tiles.hidden = !plan.tiles.length; names.hidden = !plan.names.length && !plan.more.length;
+    text(none, space ? "" : ctx.t(knows(ctx) ? "ng.appliances.none_here" : "ng.appliances.none"), true);
+    const focused = root.contains(was) ? was.dataset.machine ?? (was === more ? "" : null) : null;
+    const shown = new Set();
+    for (const [list, form] of Object.entries(FORMS)) {
+      const els = plan[list].map((m) => {
+        let card = cards.get(m.id);
+        if (card?.form !== form) { card?.destroy(); cards.set(m.id, card = { ...MAKE[form](m), form }); } else card.update?.(m);
+        card.write(m, now);
+        shown.add(m.id);
+        return card.el;
+      });
+      arrange(hosts[list], list === "names" ? [label, ...els, more] : els);
+    }
+    for (const [id, card] of cards) if (!shown.has(id)) { card.destroy(); cards.delete(id); }
+    fitted.set(plan.tiles.map((m) => cards.get(m.id)), { strip: plan.strip });
+    text(label, !plan.names.length ? "" : ctx.t("ng.appliances.rest_label"));
+    more.hidden = !plan.more.length;
+    text(more.firstChild, plan.more.length ? restingCount(ctx, plan.more.length) : "", true);
+    // A machine that has taken another form, or that was moved, has lost the focus.
+    if (focused !== null && within.activeElement !== was) (cards.get(focused)?.el ?? (more.hidden ? null : more))?.focus({ preventScroll: true });
+  }
+
+  // The room holds still while a finger is down and a moment after the last one, for the click that follows.
+  const press = (e) => {
+    clearTimeout(settle); settle = null;
+    // A first finger says that no other of its kind is down: one whose lift never came is forgotten.
+    if (e.isPrimary) for (const [id, type] of fingers) if (type === e.pointerType) fingers.delete(id);
+    fingers.set(e.pointerId, e.pointerType);
+  };
+  const lifted = () => { if (!fingers.size) { clearTimeout(settle); settle = setTimeout(() => { settle = null; draw(); }, SETTLE_MS); } };
+  const lift = (e) => { if (fingers.delete(e.pointerId)) lifted(); };
+  // Lifts that happen elsewhere are not told here.
+  const away = (e) => { if (fingers.size && (e.type === "blur" ? e.target === window : document.hidden)) { fingers.clear(); lifted(); } };
+  root.addEventListener("pointerdown", press);
+  window.addEventListener("blur", away, true);
+  document.addEventListener("visibilitychange", away);
+  for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, lift, true);
+
+  root.addEventListener("click", (e) => {
+    const el = e.target.closest?.("[data-machine], [data-more]");
+    if (el === more) openResting(ctx, plan.more.map((m) => m.id)); else if (el) openMachine(ctx, el.dataset.machine);
+  });
+
+  // The minutes go down without a word from Home Assistant.
+  const timer = setInterval(() => { const now = new Date(); for (const list of Object.keys(FORMS)) for (const m of plan[list]) cards.get(m.id).write(m, now); fitted.fit(); }, TICK_MS);
+  draw();
+  return {
+    update(c) { ctx = c; draw(); },
+    onCover(c) { ctx = c; for (const m of plan.large) cards.get(m.id)?.update(m); },
+    destroy() {
+      clearInterval(timer); clearTimeout(settle); fitted.destroy();
+      for (const type of ["pointerup", "pointercancel"]) window.removeEventListener(type, lift, true);
+      window.removeEventListener("blur", away, true); document.removeEventListener("visibilitychange", away);
+      for (const card of cards.values()) card.destroy();
+      cards.clear();
+      host.replaceChildren();
+    },
+    get entities() { return [...plan.large.flatMap((m) => [m.entity, ...settingIds(m), m.readings.energy]), ...[...plan.tiles, ...plan.names, ...plan.more].flatMap((m) => [m.entity, ...meterIds(m)]), modeOf(config), config.helpers?.appliances_motion].filter(Boolean); },
+  };
+}
 
 export const modeOf = (config) => `input_select.${config.prefix}_mode`;
 // The mode of the tablet's screen as the home has it, on whatever device this runs.

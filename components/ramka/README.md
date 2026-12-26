@@ -1397,14 +1397,14 @@ screen of its own without `local`.
 
 ### Appliances (0.55.0, SPEC-101)
 
-With `appliances: true` and the component [`appliances`](../appliances/README.md) installed, Ramka NG shows washers, dryers
-and dishwashers as machines that move as they work. It finds every `sensor.appliances_<id>` by itself; what a machine
+With `appliances: true` and the component [`appliances`](../appliances/README.md) installed, Ramka NG shows washers, dryers,
+dishwashers and speakers as machines that move as they work. It finds every `sensor.appliances_<id>` by itself; what a machine
 does, and when it counts as done, is that component's rule. Without the input nothing of this is rendered.
 
 **One view per Area.** The machines of one Area of Home Assistant share a view, in the order of the inputs. An Area
 with only washers and dryers is called "Laundry"; every other, and both if two would be called so, carries its Area's
-name. Machines without an Area stand under "Unassigned", the last view. The rail has an entry per view, up to four;
-with more, or where the rail is too short, the header leads to them. A swipe left or right goes to the next. To show
+name. Machines without an Area stand under "Unassigned", the last view. The rail has one entry. A
+swipe left or right goes to the next view. To show
 only some Areas on a screen, by their ids:
 
 ```yaml
@@ -1412,6 +1412,11 @@ ng:
   screens:
     - {id: kitchen, placement: far, room: kitchen, appliance_areas: [kitchen, unassigned]}
 ```
+
+**The whole home.** With machines in more than one Area the page opens with all of them on one screen, under the names of
+their rooms. A name leads to the room's own view, whose header leads back; a tap on a machine is the same in both. The
+tiles are of one size and stand in the order of the inputs. Up to four machines move here too, more stand still. On a phone
+the rooms are scrolled. A screen with one Area opens with that Area, as before.
 
 **One screen per Area.** All that is on is on that one screen, never behind a swipe. The more machines, the
 smaller they get:

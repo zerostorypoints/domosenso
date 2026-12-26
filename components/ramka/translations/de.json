@@ -1713,7 +1713,8 @@
         "curve": "Leistung seit dem Start",
         "now": "jetzt",
         "muted": "Stumm"
-      }
+      },
+      "whole_home": "Ganzes Zuhause"
     }
   },
   "meta": {

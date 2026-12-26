@@ -1713,7 +1713,8 @@
         "curve": "Power since the start",
         "now": "now",
         "muted": "Muted"
-      }
+      },
+      "whole_home": "Whole home"
     }
   },
   "meta": {

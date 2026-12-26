@@ -7,6 +7,7 @@ import { TOKENS } from "../design/tokens.js";
 import { esc } from "./base.js";
 import { isIdle, lines } from "./appliance-data.js";
 import { about, fitTiles, widthOf } from "./appliance-fit.js";
+import { mountMachine } from "./appliance.js";
 import { stillPicture } from "./appliance-still.js";
 
 export { widthOf };
@@ -35,7 +36,7 @@ export const TILE_CSS = `
 .apt:is([data-weight="wait"], [data-weight="on"]) { --live: var(--text); }
 .apt[data-weight="alert"] { --live: var(--alert); }
 .apt .in { position: absolute; inset: 0; padding: var(--pad, 13px) 16px; display: grid; }
-.apt .pic { display: block; position: relative; min-width: 0; min-height: 0; }
+.apt .pic { --room: 150cqw; display: block; position: relative; min-width: 0; min-height: 0; }
 .apt .say { display: block; position: relative; min-width: 0; }
 .apt .say > span { display: block; }
 .apt-ruler { position: absolute; width: 0; height: 0; overflow: hidden; visibility: hidden; contain: strict; }
@@ -61,15 +62,21 @@ export const TILE_CSS = `
 .apt[data-form="crop"] .pic > * { position: absolute; right: var(--ar); top: var(--at); width: var(--aw); height: auto; aspect-ratio: var(--ratio); }
 `;
 
-// tag: "button" where a tap is the machine's own. far: Ambient, which says less.
-export function tile(tag, machine) {
+// tag: "button" where a tap is the machine's own. far: Ambient, which says less. live(m): what mountMachine
+// (widgets/appliance.js) needs for it, if it is to move; where only a part of it is shown it stands all the same.
+export function tile(tag, machine, { live = null } = {}) {
   const el = document.createElement(tag);
   if (tag === "button") el.type = "button";
   el.className = "apt";
   el.innerHTML = '<span class="in"><span class="pic"></span><span class="say"><span class="nm"></span><span class="big"></span><span class="ln"></span></span></span>';
   const [pic, nm, big, ln] = [".pic", ".nm", ".big", ".ln"].map((s) => el.querySelector(s));
-  const picture = stillPicture(pic, machine);
-  let words = null, level = 0;
+  let picture = stillPicture(pic, machine), moves = false, seen = machine, words = null, level = 0;
+  function move(want) {
+    if (want === moves) return;
+    moves = want;
+    picture.destroy(); pic.replaceChildren();
+    picture = want ? mountMachine(pic, live(seen)) : stillPicture(pic, seen);
+  }
   // A line breaks between its parts, not inside one.
   function line() {
     const parts = (words.said[level] ?? []).map((w, i, all) => `<span>${esc(w)}${i < all.length - 1 ? " ·" : ""}</span>`).join(" ");
@@ -80,7 +87,9 @@ export function tile(tag, machine) {
     write(ctx, m, now, { far = false } = {}) {
       const s = lines(ctx, m, now), does = s.phase || (m.state !== "done" && s.status !== s.big ? s.status : "");
       const lost = m.contact === false && m.state !== "offline" ? s.small.slice(-1) : [], when = s.small.slice(0, 1), few = [does, lost[0] ?? when[0]].filter(Boolean);
-      picture.update(m);
+      seen = m;
+      if (moves && !live(m)) move(false);
+      picture.update(moves ? live(m) : m);
       el.dataset.state = m.state;
       el.dataset.weight = weightOf(m);
       text(nm, m.name); text(big, s.big);
@@ -91,7 +100,8 @@ export function tile(tag, machine) {
     },
     fit({ form, nm: name, ln: small, level: l, pad, pw = 0, high = 0, art }, { big: large, tw, th }) {
       el.dataset.form = form;
-      picture.part(form === "crop");
+      move(form !== "crop" && !!live?.(seen));
+      if (!moves) picture.part(form === "crop");
       const px = { "--nm-is": name, "--big-is": large, "--ln-is": small, "--tw": tw, "--th": th, "--pad": pad, "--pw": pw, "--high": high, ...(art && { "--aw": art.size, "--soft": art.soft, "--ar": art.right, "--at": art.top }) };
       for (const [k, v] of Object.entries(px)) el.style.setProperty(k, `${+v.toFixed(1)}px`);
       if (l !== level) { level = l; line(); }

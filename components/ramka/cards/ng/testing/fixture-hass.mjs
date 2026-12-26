@@ -186,7 +186,7 @@ export function statesFor(config, o) {
 const ROOM_NAMES = { bathroom: ["Bathroom", "Bad", "Łazienka"], kitchen: ["Kitchen", "Küche", "Kuchnia"], cellar: ["Cellar", "Keller", "Piwnica"], garage: ["Garage", "Garage", "Garaż"], attic: ["Attic", "Estrich", "Poddasze"], living: ["Living room", "Wohnzimmer", "Pokój dzienny"] };
 const PLUG = { power: "sensor.dishwasher_plug_power", voltage: "sensor.dishwasher_plug_voltage", energy: "sensor.dishwasher_plug_energy" };
 const COTTON = ["Cotton", "Baumwolle", "Bawełna"], SPIN = ["1200 rpm", "1200 U/min", "1200 obr./min"];
-export const MACHINE_SCENES = ["pair", "done", "open", "kitchen", "one", "three", "four", "unassigned", "rest", "fault", "long", "spaces", "elevens", "elevens3", "lost3", "resting", "power", "speaker", "speakerlong", "speakerquiet", "living", "home",
+export const MACHINE_SCENES = ["pair", "done", "open", "kitchen", "one", "three", "four", "unassigned", "rest", "fault", "long", "spaces", "elevens", "elevens3", "lost3", "resting", "power", "speaker", "speakerlong", "speakerquiet", "living", "home", "homebig",
   "room-4-1", "room-6-3", "room-6-5", "room-8-2", "room-8-3", "room-9-0", "room-12-4", "room-16-5", "room-20-14", "roomlong-6-2", "roomlong-6-3", "room-12-0", "room-14-14", "room-14-14-open", "roomlong-12-4", "roomlong-12-12-late", "roomlong-13-12-late", "roomlong-6-5-late", "roomlong-20-14-late",
   "smart-ready", "smart-delayed", "smart-running", "smart-paused", "smart-error", "smart-remote"];
 export function sceneMachines(scene, lang = "en") {
@@ -236,6 +236,7 @@ export function sceneMachines(scene, lang = "en") {
   else if (scene === "living") { speaker("playing", "Glass Hours"); washer("running", "living", washing); }
   else if (scene === "home") { washer("running", "bathroom", washing); dryer("done", "bathroom", waits); speaker("playing", "Glass Hours"); dishwasher("running", "kitchen", { ...dishes, readings: PLUG });
     out["sensor.dishwasher_plug_power"] = st("1960", { unit_of_measurement: "W" }); out["sensor.dishwasher_plug_voltage"] = st("231", { unit_of_measurement: "V" }); }
+  else if (scene === "homebig") { washer("running", "bathroom", washing); dryer("done", "bathroom", waits); dishwasher("running", "kitchen", dishes); speaker("playing", "Glass Hours"); washer("ready", "cellar", {}, "washer_2"); dryer("running", "cellar", drying, "dryer_2"); dryer("off", "cellar", {}, "dryer_3"); washer("off", "attic", {}, "washer_3"); washer("delayed", "garage", { starts: iso(150) }, "washer_4"); dryer("ready", "garage", {}, "dryer_4"); }
   else if (scene === "one") washer("running", "bathroom", { ...washing, phase: "wash", ends: iso(84) });
   else if (scene === "three") { washer("running", "kitchen", { ...washing, phase: "wash" }); dryer("done", "kitchen", waits); dishwasher("running", "kitchen", { ...dishes, phase: "wash", ends: iso(65) }); }
   else if (scene === "four") { washer("running", "bathroom", { ...washing, phase: "spin" }); dryer("running", "bathroom", drying); washer("ready", "bathroom", { door: "closed" }, "washer_2"); dryer("off", "bathroom", {}, "dryer_2"); }

@@ -231,12 +231,15 @@ export function matrix() {
   for (const s of ["500x860", "1100x600", ...SIZES]) {
     const [width, height] = size(s);
     const page = { ui: "dashboard", page: "appliances", placement: "near", lang: "pl", expect: "[data-machine]" };
-    cases.push({ name: `appliances-pair-night-${s}`, query: { ...page, theme: "dark", machines: "pair" }, width, height });
+    cases.push({ name: `appliances-pair-night-${s}`, query: { ...page, theme: "dark", machines: "pair", page: "appliances/bathroom" }, width, height });
     cases.push({ name: `appliances-three-day-${s}`, query: { ...page, theme: "light", machines: "three" }, width, height });
-    cases.push({ name: `appliances-open-day-${s}`, query: { ...page, theme: "light", machines: "open" }, width, height });
+    cases.push({ name: `appliances-open-day-${s}`, query: { ...page, theme: "light", machines: "open", page: "appliances/bathroom" }, width, height });
     cases.push({ name: `appliances-one-night-${s}`, query: { ...page, theme: "dark", machines: "kitchen" }, width, height });
     // A speaker: alone, with a long title in its pause, silent, and beside a machine.
     for (const [e, theme] of [["speaker", "dark"], ["speakerlong", "light"], ["speakerquiet", "dark"], ["living", "dark"]]) cases.push({ name: `appliances-${e}-${s}`, query: { ...page, theme, machines: e }, width, height });
+    for (const e of ["home", "homebig"]) cases.push({ name: `appliances-${e}-night-${s}`, query: { ...page, theme: "dark", machines: e, expect: ".aph .apt[data-form]" }, width, height });
+    // A room of that home, with the way back.
+    cases.push({ name: `appliances-homeroom-day-${s}`, query: { ...page, theme: "light", machines: "home", page: "appliances/bathroom", expect: ".seg [data-sub=whole-home]" }, width, height });
     // A washer with a meter beside a dryer without one: power for the one, the course of its program for the other.
     cases.push({ name: `appliances-metered-night-${s}`, query: { ...page, theme: "dark", machines: "smart-running" }, width, height });
     // Switched on, off, and on by a plug, whose power and voltage stand beside the state.
