@@ -334,3 +334,54 @@ test("a conflicting device class cannot be overridden by the CO₂ unit", () => 
   const ctx={hass:{states:{"sensor.c":{state:"1300",attributes:{device_class:"carbon_monoxide",unit_of_measurement:"ppm"}}}}};
   assert.equal(air.shown(ctx,{entity:"sensor.c",kind:"co2"}),false);
 });
+
+test("brief air interruptions keep hourly curves without crediting continuous exposure", async () => {
+  const { hourly, HOUR } = await import("./history.js");
+  const id = "sensor.c", src = airSources({ rooms: [{ id: "office", co2: id }] });
+  let now = 30 * HOUR + 100000;
+  const samples = [3, 2, 1].map(i => ({ start: (30-i)*HOUR, mean: 1800 }));
+  const ctx = { now: () => new Date(now), hass: { states: {}, callWS: async () => ({ [id]: samples }) } };
+  const at = (state, delta) => {
+    now += delta;
+    ctx.hass.states[id] = { state, last_changed: new Date(now).toISOString() };
+    return air.airScope(ctx, src);
+  };
+  const curve = async scope => (await hourly(ctx.hass, [id], now, scope))[id];
+  assert.equal((await curve(at("1800", 0))).length, 3);
+  const lost = at("unknown", 1000);
+  assert.equal((await curve(lost)).length, 3);
+  const back = at("1800", 4000);
+  const rows = await curve(back);
+  assert.deepEqual(rows.map(r => r.t), samples.map(r => r.start));
+  assert.deepEqual(back.gaps[id], [now - 4000], "the detailed chart keeps its gap");
+  assert.equal(highSince(rows, 1500), null, "an outage breaks the high duration");
+  at("unavailable", 1000);
+  assert.equal((await curve(at("1800", 60000))).length, 3);
+  at("unknown", 1000);
+  assert.deepEqual(await curve(at("1800", 60001)), []);
+  at("unavailable", 1000);
+  assert.deepEqual(await curve(at("1800", 3000)), [], "a short gap cannot undo a longer one");
+});
+
+test("a recent reconnect cannot hide an older loss or pass data from a replacement", async () => {
+  const { hourly, HOUR } = await import("./history.js");
+  const id = "sensor.c", config = { rooms: [{ id: "office", co2: id }] };
+  const now = 30 * HOUR + 120000;
+  const state = { state: "unknown", last_changed: new Date(now - 90000).toISOString() };
+  const ctx = { airSelection: {}, now: () => new Date(now), hass: {
+    states: { [id]: state }, callWS: async () => ({ [id]: [{ start: now - HOUR, mean: 800 }] }),
+  } };
+  const src = airSources(config);
+  air.airScope(ctx, src);
+  state.state = "800";
+  const back = air.airScope(ctx, src);
+  assert.deepEqual((await hourly(ctx.hass, [id], now, back))[id], []);
+  ctx.airSelection = {};
+  air.airScope(ctx, src);
+  state.state = "unavailable";
+  state.last_changed = new Date(now).toISOString();
+  air.airScope(ctx, src);
+  state.state = "800";
+  const moved = airSources(config, { [id]: { fromMs: now, deviceId: "replacement" } });
+  assert.deepEqual((await hourly(ctx.hass, [id], now, air.airScope(ctx, moved)))[id], []);
+});

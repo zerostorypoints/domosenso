@@ -320,7 +320,7 @@ export function highSince(rows, high) {
   if (!Array.isArray(rows) || !rows.length) return null;
   let since = null;
   for (let i = rows.length - 1; i >= 0 && rows[i].mean > high; i--) {
-    if (since != null && since - rows[i].t > HOUR) break;
+    if (rows[i].beforeGap || (since != null && since - rows[i].t > HOUR)) break;
     since = rows[i].t;
   }
   return since;
@@ -333,6 +333,7 @@ export const clearAirSeries = () => { sessions = new WeakMap(); };
 
 // A changed visible set invalidates late replies even after a hide → show cycle.
 const scopes = new WeakMap();
+const BRIEF_LOSS_MS = 60_000;
 let generation = 0;
 export function airScope(ctx, src) {
   const configured = src.stations.flatMap(s => s.channels);
@@ -349,15 +350,26 @@ export function airScope(ctx, src) {
   // Recorder has not persisted them by the time the source recovers.
   const now = ctx.now?.().getTime() ?? Date.now();
   const same = prev?.session === session && prev?.user === user;
-  const gaps = {};
-  for (const c of configured) {
-    const id = c.entity;
+  // The detailed series records every gap. Hourly charts can keep their
+  // aggregates during a dropout, then resume only for a brief loss.
+  const gaps = {}, pending = {}, sparkBreaks = {};
+  for (const { entity: id } of configured) {
     const times = same ? (prev.scope.gaps[id] ?? []).filter(t => t >= now - 24 * HOUR) : [];
-    if (lost.includes(id) && !(same && prev.lost.includes(id))) times.push(now);
+    const start = same ? prev.pending[id] : undefined;
+    const cutoff = same ? prev.scope.sparkBreaks[id] : undefined;
+    if (cutoff >= now - 24 * HOUR) sparkBreaks[id] = cutoff;
+    if (lost.includes(id)) {
+      if (start == null) times.push(now);
+      // A screen may first see an already unavailable sensor.
+      const changed = Date.parse(ctx.hass.states[id].last_changed);
+      pending[id] = start ?? (Number.isFinite(changed) ? Math.min(changed, now) : now);
+    } else if (start != null && (!channels.some(c => c.entity === id) || now < start || now - start > BRIEF_LOSS_MS)) {
+      sparkBreaks[id] = now;
+    }
     if (times.length) gaps[id] = times;
   }
-  const scope = { binding, starts, gaps, epoch: ++generation };
-  scopes.set(owner, { session, user, scope, lost });
+  const scope = { binding, starts, gaps, sparkBreaks, epoch: ++generation };
+  scopes.set(owner, { session, user, scope, pending });
   return scope;
 }
 

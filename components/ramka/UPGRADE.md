@@ -4,6 +4,10 @@ Newest first. Each entry says what changed and what a home that already runs the
 
 ## 0.58.0 · Full-screen weather (SPEC-106), indoor climate and plant charts
 
+NG Air and Overview keep the hourly curve when a reading returns within one
+minute. The detailed chart still shows the gap. Time above the CO₂ limit restarts
+after any interruption. No configuration change is needed.
+
 Existing rotations stay unchanged. To opt in to weather, set `weather_widget` on each
 chosen NG screen, [configure the source](README.md#full-screen-weather-spec-106), render,
 reload and select the views in Settings. Existing JavaScript factories remain available.

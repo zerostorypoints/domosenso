@@ -57,7 +57,10 @@ export function hourly(hass, ids, now = Date.now(), scope = {}) {
       .sort((a, b) => a.t - b.t);
     // Hourly means straddling an outage cannot prove a continuous run.
     const gap = scope.gaps?.[id]?.at(-1);
-    const run = gap == null ? rows : rows.filter(r => r.t > gap);
+    const cutoff = scope.sparkBreaks ? scope.sparkBreaks[id] : gap;
+    const run = cutoff == null ? rows : rows.filter(r => r.t > cutoff);
+    // Keep chart points separate from the evidence for "high for N hours".
+    if (gap != null) for (const r of run) if (r.t <= gap) r.beforeGap = true;
     return [id, scope.starts ? contiguous(run, now) : rows];
   })))
     .catch(() => {
