@@ -9,7 +9,7 @@
 # from templates/, ramka-preview.<lang>.yaml (unless preview_dashboard is false) and, with ng,
 # ramka-ng.<lang>.yaml and ramka-start.<lang>.yaml. Upgrade notes for an existing home: UPGRADE.md.
 id: ramka
-version: 0.54.0
+version: 0.55.0
 summary: Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar
 description_key: meta.description
 photo: null
@@ -251,10 +251,13 @@ inputs:
     default: null
     example: {width: 1100, height: 720}
   ng:                           # Ramka NG (SPEC-072): absent or enabled: false renders nothing of it, today's Ramka byte for byte
-    type: "{enabled?: bool, screens?: list[{id, label?, placement, room?, tablet?: bool, stand?: entity_id, local?: bool}]}"
+    type: "{enabled?: bool, screens?: list[{id, label?, placement, room?, tablet?: bool, stand?: entity_id, local?: bool, appliance_areas?: list[area_id], appliance_control?: bool}]}"
     default: null               # id a slug [a-z0-9_]+, unique; label defaults to the id title-cased; placement far | near | hand;
     example:                    # room a key of the home's rooms; tablet true on at most one screen (the component's tablet);
       enabled: true             # stand: a sensor whose Charging / Full means the screen sits on its stand. Checked by catalog_check.
+                                # appliance_areas: with `appliances`, the Areas (their ids, or unassigned) whose machines the screen shows; without it all.
+                                # appliance_control false: that screen only shows its machines and sends them nothing, whatever the inputs of
+                                # `appliances` name; default true. It locks this surface; it is no permission of Home Assistant.
                                 # local true: each device that opens the screen keeps its own page, mode and settings (no presence, no assistant moves it)
       screens:
         - {id: wall, label: Living room wall, placement: far, room: living_room, tablet: true}
@@ -262,6 +265,9 @@ inputs:
   energy:                       # 0.54.0 (SPEC-100): Ramka NG's Energy page with the component energy's cards, and its advice and
     type: bool                  # sources as the first tiles of the Status page. Needs that component; its readings listed in
     default: false              # status.power (sensor.energy_*) chart their day in the colours of the sources.
+  appliances:                   # 0.55.0 (SPEC-101): Ramka NG's Appliances page: washers, dryers and dishwashers as they work, a view per Area
+    type: bool                  # of Home Assistant. Needs the component appliances, whose sensors the page finds by itself. Classic
+    default: false              # has no such page.
 
 # What the dashboard asks of `media_player`. Required: the states off / on / idle / playing /
 # paused / buffering / unavailable, turn_on, turn_off, media_play, media_pause, volume_level with
@@ -362,11 +368,13 @@ provides:                       # <prefix> from inputs
     - {id: "input_text.<prefix>_ng_<s>_page", stability: stable, note: "with ng; max 64, the Dashboard page and sub-view, first value home; page ids are additive (SPEC-072)"}
     - {id: "input_select.<prefix>_ng_<s>_photo_mode", stability: stable, options: [separate, interleaved], note: "with ng and photo_dir, separate by default (SPEC-091)"}
     - {id: "input_select.<prefix>_ng_<s>_event_preview", stability: stable, options: [follow_rotation, show, hide], note: "with ng and calendar, follow_rotation by default (SPEC-091)"}
-    - {id: "input_text.<prefix>_ng_<s>_{rotation,hidden}", stability: stable, note: "with ng; rotation max 255, initially overview,climate,air,photos, accepts status (SPEC-091); hidden max 255, the entity ids of the inputs' devices left out of this screen's Controls, first value empty (every device) (SPEC-072)"}
+    - {id: "input_text.<prefix>_ng_<s>_{rotation,hidden}", stability: stable, note: "with ng; rotation max 255, initially overview,climate,air,photos, accepts status (SPEC-091) and, with appliances, appliances (every space, SPEC-101); hidden max 255, the entity ids of the inputs' devices left out of this screen's Controls, first value empty (every device) (SPEC-072)"}
     - {id: "input_select.<prefix>_ng_<s>_placement", stability: stable, options: [far, near, hand], note: "with ng; first value the screen's input (SPEC-072)"}
-    - {id: "input_select.<prefix>_ng_<s>_back", stability: stable, options: ["30", "60", "300", stand], note: "with ng; seconds back to Ambient, or stand; first value 60, stand for placement hand (SPEC-072)"}
+    - {id: "input_select.<prefix>_ng_<s>_back", stability: stable, options: ["30", "60", "300", stand, "off"], note: "with ng; seconds back to Ambient, stand, or off: never by itself; first value 60, stand for placement hand (SPEC-072)"}
     - {id: "input_select.<prefix>_ng_<s>_approach", stability: stable, options: [home, controls, stay], note: "with ng; what a person arriving gets; first value home (SPEC-072)"}
     - {id: "input_boolean.<prefix>_ng_<s>_energy_details", stability: stable, note: "with ng and energy; the details of the Energy page in the rail; first value off (SPEC-100)"}
+    - {id: "input_select.<prefix>_ng_<s>_appliances_mode", stability: stable, options: [list, active, takeover], note: "with ng and appliances; when the machines come into Ambient; first value list (SPEC-101)"}
+    - {id: "input_select.<prefix>_ng_<s>_appliances_motion", stability: stable, options: [full, calm, still], note: "with ng and appliances; how much their pictures move; first value full (SPEC-101)"}
     - {id: "input_boolean.<prefix>_ng_<s>_rotate", stability: stable, note: "with ng; opt-in Ambient rotation; first value off (SPEC-072)"}
     - {id: "input_select.<prefix>_ng_<s>_theme", stability: stable, options: [dark, light], note: "with ng; per-screen look; first value dark (SPEC-072)"}
     - {id: "input_select.<prefix>_ng_<s>_font", stability: stable, options: [geist, system, own], note: "with ng; per-screen typeface; first value geist (SPEC-072)"}
@@ -465,6 +473,8 @@ consumes:                       # with music_visual (0.4.0): audio-sensor's musi
   - {component: energy, id: "sensor.energy_{used,solar,bought,sold}_today"}
   - {component: energy, id: sensor.energy_cost_rate}
   - {component: energy, id: sensor.energy_advice}
+  # With the input appliances (SPEC-101): the Appliances page reads every machine's sensor.
+  - {component: appliances, id: "sensor.appliances_<id>"}
   # The power and status cards (0.33.0, SPEC-066) call Home Assistant's websocket API, not entities:
   # `energy/get_prefs` (the Energy preferences' individual devices and grid price; any user may call
   # it, and Home Assistant answers not_found "No prefs" when Energy was never configured, read as no

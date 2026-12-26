@@ -964,7 +964,8 @@
       "settings": "Settings",
       "air_attention": "Air, needs attention",
       "plan": "Plan",
-      "energy_details": "Energy details"
+      "energy_details": "Energy details",
+      "appliances": "Appliances"
     },
     "plants": {
       "sub_fine": "Every plant is fine",
@@ -1280,7 +1281,9 @@
       },
       "back": {
         "title": "Back to Ambient",
-        "sub": "After a minute without a touch; a page you hold stays",
+        "sub": "After this time without a touch; a page you hold stays",
+        "sub_off": "The dashboard stays until you open Ambient yourself",
+        "off": "Never",
         "sub_hand": "On its stand: Ambient while it charges, the dashboard in the hand",
         "s30": "30 s",
         "s60": "1 min",
@@ -1355,6 +1358,21 @@
         "sub": "The Energy page always opens them with a tap",
         "off": "On the Energy page",
         "on": "Also in the menu"
+      },
+      "appliances": {
+        "title": "Appliances",
+        "mode": "In Ambient",
+        "motion": "Motion",
+        "list": "By the list",
+        "active": "While active",
+        "takeover": "In front",
+        "full": "Full",
+        "calm": "Calm",
+        "still": "None",
+        "sub_list": "They show when they are in the list of screens",
+        "sub_active": "They join the screens while something runs or can be emptied",
+        "sub_active_swipe": "Ambient does not turn: swipe up to see them while something runs or can be emptied",
+        "sub_takeover": "They stand in for the screen while something runs or can be emptied"
       }
     },
     "empty": {
@@ -1378,6 +1396,8 @@
       "theme": "Theme",
       "font": "Typeface",
       "look": "Look",
+      "appliances_mode": "Appliances in Ambient",
+      "appliances_motion": "Motion of the appliances",
       "timer": "Back-to-Ambient timer",
       "reset": "Reset this screen",
       "reset_confirm": "Set this screen's Ramka NG settings back to their first values?"
@@ -1493,6 +1513,215 @@
         "tomorrow": "tomorrow, {time}"
       },
       "now": "Now"
+    },
+    "appliances": {
+      "laundry": "Laundry",
+      "unassigned": "Unassigned",
+      "unassigned_hint": "You can set their area in Home Assistant.",
+      "none": "No appliance is set up yet",
+      "none_here": "No appliance stands in this screen's areas",
+      "soon": "Any moment now",
+      "unload": "Can be emptied",
+      "since": "since {time}",
+      "end": "ends {time}",
+      "start": "starts {time}",
+      "began": "started {time}",
+      "min": "{n} min",
+      "hour": "{n} h",
+      "door": {
+        "open": "door open",
+        "closed": "door closed"
+      },
+      "no_contact": "no connection",
+      "rest_label": "Not running",
+      "quiet": "Nothing is running",
+      "resting": {
+        "one": "{count} not running",
+        "few": "{count} not running",
+        "many": "{count} not running",
+        "other": "{count} not running"
+      },
+      "busy": {
+        "one": "{count} appliance is running or waiting",
+        "few": "{count} appliances are running or waiting",
+        "many": "{count} appliances are running or waiting",
+        "other": "{count} appliances are running or waiting"
+      },
+      "kind": {
+        "washer": "Washing machine",
+        "dryer": "Dryer",
+        "washer_dryer": "Washer-dryer",
+        "dishwasher": "Dishwasher",
+        "speaker": "Speaker"
+      },
+      "mid": {
+        "washer": "washing machine",
+        "dryer": "dryer",
+        "washer_dryer": "washer-dryer",
+        "dishwasher": "dishwasher",
+        "speaker": "speaker"
+      },
+      "state": {
+        "off": "Off",
+        "ready": "Not running",
+        "on": "Switched on",
+        "delayed": "Waits to start",
+        "running": "Running",
+        "paused": "Paused",
+        "done": "Done",
+        "error": "Fault",
+        "offline": "No connection",
+        "playing": "Playing",
+        "stopped": "Paused",
+        "quiet": "Not playing"
+      },
+      "display": {
+        "running": "ON",
+        "dishes": "WASHING",
+        "dry": "DRYING",
+        "paused": "PAUSE",
+        "done": "DONE"
+      },
+      "phase": {
+        "prewash": "Prewash",
+        "wash": "Washing",
+        "dishes": "Washing",
+        "rinse": "Rinsing",
+        "spin": "Spinning",
+        "drain": "Draining",
+        "steam": "Steam",
+        "dry": "Drying",
+        "cool": "Cooling",
+        "anticrease": "Loosening"
+      },
+      "says": {
+        "off": "{name} is off",
+        "ready": "{name} stands still",
+        "delayed": "{name} waits to start",
+        "running": "{name} is running",
+        "paused": "{name} is paused",
+        "done": "{name} can be emptied",
+        "error": "{name} reports a fault",
+        "offline": "{name} has no connection",
+        "prewash": "{name} is prewashing",
+        "wash": "{name} is washing",
+        "dishes": "{name} is washing",
+        "rinse": "{name} is rinsing",
+        "spin": "{name} is spinning",
+        "drain": "{name} is draining",
+        "steam": "{name} is steaming",
+        "dry": "{name} is drying",
+        "cool": "{name} is cooling",
+        "anticrease": "{name} can be emptied",
+        "playing": "{name} is playing",
+        "stopped": "{name} is paused",
+        "quiet": "{name} is silent"
+      },
+      "all": {
+        "off": "{names} are off",
+        "ready": "{names} stand still",
+        "delayed": "{names} wait to start",
+        "running": "{names} are running",
+        "paused": "{names} are paused",
+        "done": "{names} can be emptied",
+        "error": "{names} report a fault",
+        "offline": "{names} have no connection",
+        "prewash": "{names} are prewashing",
+        "wash": "{names} are washing",
+        "dishes": "{names} are washing",
+        "rinse": "{names} are rinsing",
+        "spin": "{names} are spinning",
+        "drain": "{names} are draining",
+        "steam": "{names} are steaming",
+        "dry": "{names} are drying",
+        "cool": "{names} are cooling",
+        "anticrease": "{names} can be emptied",
+        "playing": "{names} are playing",
+        "stopped": "{names} are paused",
+        "quiet": "{names} are silent"
+      },
+      "and": "{names} and {last}",
+      "sheet": {
+        "program": "Program",
+        "temperature": "Temperature",
+        "spin": "Spin",
+        "delay": "Delay",
+        "no_delay": "no delay",
+        "delayed": "Starts in {span} ({time})",
+        "earlier": "Start earlier",
+        "later": "Start later",
+        "set": "Set",
+        "act": {
+          "start": "Start",
+          "pause": "Pause",
+          "resume": "Resume",
+          "stop": "Cancel program"
+        },
+        "hold": "Hold the button for one second.",
+        "sent": "Sent. Waiting for the machine to answer.",
+        "unconfirmed": "The machine has not confirmed the command. Go and see what it does.",
+        "failed": "Home Assistant reports an error: {error}",
+        "refused": {
+          "disconnected": "No connection to Home Assistant, so nothing was sent.",
+          "offline": "The machine has no connection right now, so nothing was sent.",
+          "changed": "The machine's state has just changed, so nothing was sent.",
+          "remote": "The machine does not report remote control as switched on, so nothing was sent.",
+          "locked": "This screen only shows the machine, so nothing was sent.",
+          "control": "This function of the machine is not available right now, so nothing was sent.",
+          "draft": "The delay is not set yet. Press Set, or close the delay's row, then start.",
+          "settings": "The settings have just changed, so nothing was sent.",
+          "draft_away": "The delay you chose cannot be set right now, so nothing was sent. To start without it, close this window and open it again."
+        },
+        "help": {
+          "off": "Switch the machine on at its panel.",
+          "done": "Open the door and take everything out.",
+          "error": "Read the message on the machine's display.",
+          "offline": "Check that the machine has power and a network connection."
+        },
+        "remote": {
+          "washer": "To control it from here, switch on remote control at the washing machine. Many machines ask for this before every start.",
+          "dryer": "To control it from here, switch on remote control at the dryer. Many machines ask for this before every start.",
+          "washer_dryer": "To control it from here, switch on remote control at the washer-dryer. Many machines ask for this before every start.",
+          "dishwasher": "To control it from here, switch on remote control at the dishwasher. Many machines ask for this before every start."
+        },
+        "reading": {
+          "power": "Power",
+          "voltage": "Voltage",
+          "current": "Current",
+          "energy": "Energy used",
+          "temperature": "Temperature sensor",
+          "humidity": "Humidity",
+          "water": "Water used"
+        }
+      },
+      "room": {
+        "since_for": "since {time}, {span} so far",
+        "fact": {
+          "power": "Power",
+          "voltage": "Voltage",
+          "current": "Current",
+          "used": "Used since the start",
+          "door": "Door",
+          "source": "Source",
+          "volume": "Volume"
+        },
+        "door_is": {
+          "open": "Open",
+          "closed": "Closed"
+        },
+        "washes_up": "Washing up",
+        "curve": "Power since the start",
+        "now": "now",
+        "muted": "Muted"
+      },
+      "whole_home": "Whole home",
+      "rooms": "Rooms",
+      "devices": {
+        "one": "{count} device",
+        "few": "{count} devices",
+        "many": "{count} devices",
+        "other": "{count} devices"
+      }
     }
   },
   "meta": {

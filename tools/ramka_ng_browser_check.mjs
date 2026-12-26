@@ -4,13 +4,16 @@
 // when the page logged an error or the document scrolls horizontally (the harness writes its
 // verdict into the page title).
 //
-//   node tools/ramka_ng_browser_check.mjs --out <dir> [--only <name>[,<name>...]] [--chrome <path>]
+//   node tools/ramka_ng_browser_check.mjs --out <dir> [--only <name>[,<name>...]] [--chrome <path>] [--jobs <n>]
+//
+// --jobs: so many cases side by side, each with a Chrome profile of its own; by default one less than the processors, four at most.
 //
 // A name is a file name without .png, or its beginning up to a dash ("ambient-far" runs every
 // size and theme of it). Ambient: ambient-{far,near,empty}-{night,day}-<W>x<H>; Settings:
 // settings-{night,day}-<W>x<H>, settings-pl-night-<W>x<H> (in Polish), settings-system-day-<W>x<H>
 // (the system font; the harness fails a settings button outside its card); energy-<state>-{night,day}-<W>x<H>
-// the Energy page, its details and its Ambient screen. `empty` is Ambient far
+// the Energy page, its details and its Ambient screen. appliances-<scene>-{night,day}-<W>x<H>
+// the Appliances page with the machines of a scene (sceneMachines in testing/fixture-hass.mjs), appliances-ambient-<scene>-... their screen in Ambient. `empty` is Ambient far
 // with no room sensor in the config;
 // ambient-short-{night,day}-<W>x<H> the overview across the room on a short WebView (SHORT_SIZES),
 // paused music and a long condition (the harness fails when a card cuts a text off);
@@ -226,6 +229,97 @@ export function matrix() {
     if (s === "1100x600" || s === "500x860") cases.push({ name: `energy-many-day-${s}`, query: { ...page, theme: "light", energy: "many", lang: "pl" }, width, height });
     if (s === "1280x800") for (const e of ["sun", "battery", "night", "dear", "many"]) cases.push({ name: `energy-glow-${e}-${s}`, query: { ui: "ambient", placement: "far", music: "paused", theme: "dark", energy: e, lang: "pl", screen: "energy", expect: "[data-go=energy]" }, width, height });
   }
+  // The Appliances page (SPEC-101): two, three and one machine, an open door, long German names, many spaces.
+  for (const s of ["500x860", "1100x600", ...SIZES]) {
+    const [width, height] = size(s);
+    const page = { ui: "dashboard", page: "appliances", placement: "near", lang: "pl", expect: "[data-machine]" };
+    cases.push({ name: `appliances-pair-night-${s}`, query: { ...page, theme: "dark", machines: "pair", page: "appliances/bathroom" }, width, height });
+    cases.push({ name: `appliances-three-day-${s}`, query: { ...page, theme: "light", machines: "three" }, width, height });
+    cases.push({ name: `appliances-open-day-${s}`, query: { ...page, theme: "light", machines: "open", page: "appliances/bathroom" }, width, height });
+    cases.push({ name: `appliances-one-night-${s}`, query: { ...page, theme: "dark", machines: "kitchen" }, width, height });
+    // A speaker: alone, with a long title in its pause, silent, and beside a machine.
+    for (const [e, theme] of [["speaker", "dark"], ["speakerlong", "light"], ["speakerquiet", "dark"], ["living", "dark"]]) cases.push({ name: `appliances-${e}-${s}`, query: { ...page, theme, machines: e }, width, height });
+    // The whole home, a card per room, up to fourteen devices; with doors that stand open; and a room of it under the row of rooms.
+    const bar = ".apr [data-view=whole-home]";
+    for (const [mode, theme] of Object.entries(THEMES)) {
+      for (const e of ["home", "homeopen", "homebig", "homefull"]) cases.push({ name: `appliances-${e}-${mode}-${s}`, query: { ...page, theme, machines: e, ...(width > 560 && { notices: "hub", hub: "one" }), expect: `.aph .apt[data-form],${bar}[aria-pressed=true]` }, width, height });
+      for (const e of ["home", "homeopen"]) cases.push({ name: `appliances-${e}room-${mode}-${s}`, query: { ...page, theme, machines: e, page: "appliances/bathroom", expect: `${bar}[aria-pressed=false],.apr [data-view=bathroom][aria-pressed=true]` }, width, height });
+    }
+    // A washer with a meter beside a dryer without one: power for the one, the course of its program for the other.
+    cases.push({ name: `appliances-metered-night-${s}`, query: { ...page, theme: "dark", machines: "smart-running" }, width, height });
+    // Switched on, off, and on by a plug, whose power and voltage stand beside the state.
+    for (const theme of ["night", "day"]) cases.push({ name: `appliances-power-${theme}-${s}`, query: { ...page, theme: theme === "day" ? "light" : "dark", machines: "power" }, width, height });
+    cases.push({ name: `appliances-lost3-day-${s}`, query: { ...page, theme: "light", machines: "lost3" }, width, height });
+    cases.push({ name: `appliances-long-night-${s}`, query: { ...page, theme: "dark", machines: "long", lang: "de" }, width, height });
+    cases.push({ name: `appliances-spaces-night-${s}`, query: { ...page, theme: "dark", machines: "spaces", details: "1" }, width, height });
+    // More than three machines on one screen (widgets/appliance-layout.js): large ones over a strip, tiles, names, the number and its list.
+    const room = (name, query) => cases.push({ name: `appliances-room-${name}-${s}`, query: { ...page, theme: "dark", ...query }, width, height });
+    // With meters: the light line on cards and on tiles, as the room for each shrinks.
+    for (const n of ["3-3", "4-2", "6-5", "12-12", "14-14"]) room(`${n}-watts-night`, { machines: `room-${n}-watts` });
+    room("4-1-night", { machines: "room-4-1", expect: ".apl[data-strip] .apc" });
+    room("6-3-day", { machines: "room-6-3", theme: "light" });
+    room("6-3-de", { machines: "roomlong-6-3", lang: "de" });
+    // Large to tile and back once every picture is in the cache.
+    room("change-tiles-night", { machines: "room-6-1", then: "room-6-5", expect: ".tiles .apt" });
+    room("change-back-day", { machines: "room-6-1", then: "room-6-5,room-6-2", theme: "light", expect: ".apl[data-strip] .apt" });
+    room("6-5-night", { machines: "room-6-5", expect: ".tiles .apt", absent: ".apc" });
+    room("8-2-day", { machines: "room-8-2", theme: "light", expect: ".names .apn" });
+    room("9-0-night", { machines: "room-9-0", expect: ".tiles .apt[data-form]", absent: ".apn[data-machine]" });
+    room("12-0-day", { machines: "room-12-0", theme: "light", expect: ".tiles .apt[data-form]" });
+    // Long names and an end on the next day: no word may break or leave its tile.
+    for (const n of ["6-5", "12-12", "13-12", "20-14"]) room(`${n}-late-de`, { machines: `roomlong-${n}-late`, lang: "de" });
+    room("14-14-night", { machines: "room-14-14", expect: ".tiles .apt[data-form]" });
+    room("14-14-open-day", { machines: "room-14-14-open", theme: "light", expect: ".tiles .apt[data-form]" });
+    room("12-4-de", { machines: "roomlong-12-4", lang: "de" });
+    room("16-5-night", { machines: "room-16-5", expect: "[data-more]:not([hidden])" });
+    room("20-14-day", { machines: "room-20-14", theme: "light" });
+    room("list-night", { machines: "room-16-5", tap: ".apl [data-more]", expect: ".sheet.on .apm" });
+    // A machine's sheet (widgets/appliance-sheet.js), opened by a tap on its card.
+    const sheet = { ...page, tap: '.apc[data-machine="washer"]', expect: ".sheet.on .aps" };
+    cases.push({ name: `appliances-sheet-ready-night-${s}`, query: { ...sheet, theme: "dark", machines: "smart-ready", expect: '.sheet.on [data-act="start"],[data-role="delay"]' }, width, height });
+    cases.push({ name: `appliances-sheet-paused-day-${s}`, query: { ...sheet, theme: "light", machines: "smart-paused", lang: "de", expect: '.sheet.on [data-act="resume"],[data-act="stop"]' }, width, height });
+    cases.push({ name: `appliances-sheet-remote-night-${s}`, query: { ...sheet, theme: "dark", machines: "smart-remote", lang: "de", absent: "[data-act]" }, width, height });
+    cases.push({ name: `appliances-sheet-locked-night-${s}`, query: { ...sheet, theme: "dark", machines: "smart-ready", aplcontrol: "0", absent: ".aps button" }, width, height });
+    if (s === "1280x800") {
+      for (const e of ["delayed", "running", "error"]) cases.push({ name: `appliances-sheet-${e}-night-${s}`, query: { ...sheet, theme: "dark", machines: `smart-${e}` }, width, height });
+      cases.push({ name: `appliances-sheet-plug-day-${s}`, query: { ...sheet, theme: "light", machines: "kitchen", tap: '.apc[data-machine="dishwasher"]', absent: ".aps button" }, width, height });
+    }
+    // Real touch: two quick ones must not hold the order of the room (pages/appliances.js, `fingers`).
+    if (s === "1280x800") cases.push({ name: `appliances-room-touch-night-${s}`, query: { ...page, theme: "dark", machines: "room-6-1" }, width, height, resize: [[width, height], [width, height]],
+      touch: { on: '.apc[data-machine="washer"]', then: "room-6-5", expect: ".tiles .apt", absent: ".apl .apc" } });
+    if (s === "1100x720") for (const e of ["elevens", "elevens3"]) cases.push({ name: `appliances-${e}-night-${s}`, query: { ...page, theme: "dark", machines: e }, width, height });
+  }
+  // The appliances in Ambient: a space alone and side by side, as the takeover beside the music, across the room and near.
+  for (const s of ["500x860", "1100x600", ...SIZES, "800x1280"]) {
+    const [width, height] = size(s);
+    const amb = { ui: "ambient", placement: "far", music: "paused", lang: "pl", theme: "dark", expect: ".aap[data-go=appliances] .aac" };
+    const add = (name, query) => cases.push({ name: `appliances-ambient-${name}-${s}`, query: { ...amb, ...query }, width, height });
+    add("done-night", { machines: "done", aplmode: "takeover" });
+    add("pair-day", { machines: "pair", aplmode: "takeover", theme: "light" });
+    add("near-night", { machines: "done", aplmode: "takeover", placement: "near" });
+    add("kitchen-night", { machines: "kitchen", aplmode: "takeover" });
+    add("three-night", { machines: "three", aplmode: "takeover" });
+    add("lost3-day", { machines: "lost3", aplmode: "takeover", theme: "light" });
+    add("one-of-two-night", { machines: "resting", aplmode: "takeover" });
+    add("long-night", { machines: "long", aplmode: "takeover", lang: "de" });
+    add("room-4-1-night", { machines: "room-4-1", aplmode: "takeover" });
+    add("room-6-3-de", { machines: "roomlong-6-3", aplmode: "takeover", lang: "de", expect: ".aap[data-long] .aac" });
+    add("room-change-night", { machines: "room-6-1", then: "room-6-5,room-6-1,room-6-4", aplmode: "takeover", expect: ".aap .apt" });
+    add("room-6-5-night", { machines: "room-6-5", aplmode: "takeover", expect: ".aap .apt" });
+    add("room-8-3-day", { machines: "room-8-3", aplmode: "takeover", theme: "light", expect: ".aap .aaq:not([hidden])" });
+    add("room-9-0-night", { machines: "room-9-0", screen: "appliances", expect: ".aap .apt[data-form]" });
+    for (const n of ["6-5", "12-12", "13-12", "20-14"]) add(`room-${n}-late-de`, { machines: `roomlong-${n}-late`, aplmode: "takeover", lang: "de", expect: ".aap .apt" });
+    add("room-14-14-day", { machines: "room-14-14", aplmode: "takeover", theme: "light", expect: ".aap .apt[data-form]" });
+    add("room-12-4-de", { machines: "roomlong-12-4", aplmode: "takeover", lang: "de", expect: ".aap .apt" });
+    add("room-20-14-night", { machines: "room-20-14", aplmode: "takeover", expect: ".aap .apt" });
+    add("power-night", { machines: "power", screen: "appliances" });
+    add("rest-day", { machines: "rest", screen: "appliances", theme: "light" });
+    if (s === "1280x800") {
+      add("open-day", { machines: "open", aplmode: "takeover", theme: "light" });
+      add("four-night", { machines: "four", aplmode: "takeover" });
+      add("music-night", { machines: "pair", aplmode: "takeover", music: "", expect: ".amus" });
+    }
+  }
   // Settings with the longest labels (Polish) and with the system font, wider than Geist on Linux:
   // every button stays inside its card.
   for (const s of SIZES) {
@@ -237,7 +331,7 @@ export function matrix() {
 }
 
 export function parseArgs(argv) {
-  const args = { out: null, only: [], chrome: null };
+  const args = { out: null, only: [], chrome: null, jobs: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const value = () => {
@@ -247,6 +341,10 @@ export function parseArgs(argv) {
     if (a === "--out") args.out = value();
     else if (a === "--only") args.only.push(...value().split(",").filter(Boolean));
     else if (a === "--chrome") args.chrome = value();
+    else if (a === "--jobs") {
+      args.jobs = Number(value());
+      if (!Number.isInteger(args.jobs) || args.jobs < 1) throw new Error("--jobs needs a whole number from 1");
+    }
     else throw new Error(`unknown argument ${a}`);
   }
   if (!args.out) throw new Error("--out <dir> is required");
@@ -352,16 +450,23 @@ export function serve(root = ROOT) {
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ server, base: `http://127.0.0.1:${server.address().port}` })));
 }
 
-function chrome(bin, args, profile) {
+export function chrome(bin, args, profile, { limit = 90000 } = {}) {
   const common = ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check", `--user-data-dir=${profile}`, "--virtual-time-budget=6000"];
   // Asynchronous on purpose: the static server lives in this process, and a synchronous spawn would
   // block the event loop it needs to answer Chrome's requests.
   return new Promise((resolve) => {
-    const child = spawn(bin, [...common, ...args]);
+    // A group of its own: one that hangs is ended with its helpers, which would hold its output open for ever.
+    // An interrupt of this tool does not reach that group: the exit handler ends it.
+    const child = spawn(bin, [...common, ...args], { detached: true });
+    guardChrome(child, true);
     let stdout = "", stderr = "";
     child.stdout.on("data", (d) => { stdout += d; });
     child.stderr.on("data", (d) => { stderr += d; });
-    const timer = setTimeout(() => child.kill("SIGKILL"), 90000);
+    const timer = setTimeout(() => {
+      endChrome(child, true);
+      stderr += `\nno answer in ${limit / 1000} s`;
+      child.stdout.destroy(); child.stderr.destroy();
+    }, limit);
     child.on("error", (error) => { clearTimeout(timer); resolve({ status: null, stdout, stderr, error }); });
     child.on("close", (status) => { clearTimeout(timer); resolve({ status, stdout, stderr }); });
   });
@@ -370,7 +475,9 @@ function chrome(bin, args, profile) {
 // Headless Chrome's --dump-dom run lays the page out shorter than --window-size (its window keeps
 // room for a frame: 87 px on macOS), while --screenshot uses the full size. A case on its own harness
 // (the classic layers, whose page checks its viewport against `size`) gets its verdict at the
-// screenshot's size: the dump runs this many pixels taller. NG's cases keep the plain size.
+// screenshot's size: the dump runs this many pixels taller. So do the appliances' cases, whose words
+// are measured against one another. NG's other cases keep the plain size.
+const atFullSize = (c) => !!c.harness || c.name.startsWith("appliances-");
 export async function domPad(bin, profile, height = 720) {
   const probe = `data:text/html,<title>x</title><script>document.title="vh"+innerHeight</script>`;
   const r = await chrome(bin, ["--dump-dom", `--window-size=1100,${height}`, probe], profile);
@@ -389,7 +496,10 @@ export async function domPad(bin, profile, height = 720) {
 // to start, and a command's error reply fail the case at once, with every command still waiting. The
 // Chrome is killed when the case ends and, while one runs, when this process exits or is interrupted.
 const CDP_PROFILE = "ramka-ng-cdp-";
-const liveChromes = new Set();
+const liveChromes = new Map();
+function endChrome(child, group) {
+  try { if (group && child.pid) process.kill(-child.pid, "SIGKILL"); else child.kill("SIGKILL"); } catch { /* gone */ }
+}
 // Profiles not yet removed; the exit handler removes what it still can.
 const leftProfiles = new Set();
 
@@ -413,13 +523,14 @@ export async function removeProfile(dir, { rm = fs.rmSync, attempts = 5, delayMs
   }
 }
 let exitHooks = false;
-function guardChrome(child) {
-  liveChromes.add(child);
+// group: the child leads a process group of its own.
+function guardChrome(child, group = false) {
+  liveChromes.set(child, group);
   child.on("exit", () => liveChromes.delete(child));
   if (exitHooks) return;
   exitHooks = true;
   const killAll = () => {
-    for (const c of liveChromes) { try { c.kill("SIGKILL"); } catch { /* gone */ } }
+    for (const [c, group] of liveChromes) endChrome(c, group);
     for (const dir of leftProfiles) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* still in use */ } }
   };
   process.on("exit", killAll);
@@ -432,7 +543,10 @@ const withTimeout = (promise, ms, what) => {
     .finally(() => clearTimeout(timer));
 };
 
-export async function resizedCase(bin, url, [first, second], shotPath, { stepMs = 15000, caseMs = 90000 } = {}) {
+// touch: {on, then, expect, absent}: instead of a new size, two quick real touches on the first element matching `on`, the
+// first cancelled by the browser, the second a short swipe that begins before the page has settled; then the machines
+// change to the scene `then`, and the page must follow.
+export async function resizedCase(bin, url, [first, second], shotPath, { stepMs = 15000, caseMs = 90000, touch = null } = {}) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), CDP_PROFILE));
   leftProfiles.add(profile);
   const child = spawn(bin, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
@@ -494,13 +608,26 @@ export async function resizedCase(bin, url, [first, second], shotPath, { stepMs 
       return r.result?.value;
     };
     await size(first);
+    if (touch) await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
     await send("Page.navigate", { url });
     let title = "loading";
     for (let i = 0; i < 100 && /^loading/.test(title ?? "loading"); i++) { await sleep(100); title = await evaluate("document.title"); }
     const before = title === "OK" ? [] : [String(title).replace(/^ERR: /, "")];
+    if (touch) {
+      const q = (s) => `document.querySelector("ramka-app").shadowRoot.querySelector(${JSON.stringify(s)})`;
+      const [x, y] = JSON.parse(await evaluate(`(() => { const r = ${q(touch.on)}.getBoundingClientRect(); return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2]); })()`));
+      const finger = (type, dx = 0) => send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" || type === "touchCancel" ? [] : [{ x: x + dx, y }] });
+      await finger("touchStart"); await finger("touchCancel");
+      await sleep(100);
+      await finger("touchStart"); await finger("touchMove", 40); await finger("touchMove", 80); await finger("touchEnd");
+      await sleep(600);
+      await evaluate(`window.__then(${JSON.stringify(touch.then)}).then(() => true)`);
+      await sleep(600);
+      if (!await evaluate(`!!${q(touch.expect)} && !${q(touch.absent)}`)) before.push(`after two quick touches the machines keep their old places (no ${touch.expect}, or still ${touch.absent})`);
+    }
     await size(second);
     await sleep(1000);
-    const after = await evaluate("JSON.stringify(window.__check ? window.__check() : ['no check'])");
+    const after = touch ? "[]" : await evaluate("JSON.stringify(window.__check ? window.__check() : ['no check'])");
     const shot = await send("Page.captureScreenshot", { format: "png" });
     if (shot.data) fs.writeFileSync(shotPath, Buffer.from(shot.data, "base64"));
     const problems = [...before.map((m) => `${first.join("x")}: ${m}`), ...JSON.parse(after ?? "[]").map((m) => `${second.join("x")}: ${m}`)];
@@ -524,39 +651,46 @@ export async function run(args, { bin = args.chrome ?? findChrome() } = {}) {
   const cases = selectCases(matrix(), args.only);
   const out = path.resolve(args.out);
   fs.mkdirSync(out, { recursive: true });
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "ramka-ng-chrome-"));
+  const jobs = Math.min(cases.length, args.jobs ?? Math.max(1, Math.min(4, os.availableParallelism() - 1)));
+  const profiles = Array.from({ length: jobs }, () => fs.mkdtempSync(path.join(os.tmpdir(), "ramka-ng-chrome-")));
+  for (const profile of profiles) leftProfiles.add(profile);
   const { server, base } = await serve();
   const failures = [];
   const headers = [];
   try {
-    const pad = cases.some((c) => c.harness) ? await domPad(bin, profile) : 0;
-    for (const c of cases) {
+    const pad = cases.some(atFullSize) ? await domPad(bin, profiles[0]) : 0;
+    const waiting = cases.values();
+    const work = async (profile) => { for (const c of waiting) {
       const url = caseUrl(base, c);
-      if (c.resize) {
+      if (c.resize) {      // A touch case has the same size twice.
         // A Chrome that never opened its DevTools port (seen once in 80 runs) is started once more.
-        let verdict = await resizedCase(bin, url, c.resize, path.join(out, fileName(c)));
-        if (/^no DevTools port/.test(verdict.message)) verdict = await resizedCase(bin, url, c.resize, path.join(out, fileName(c)));
+        const once = () => resizedCase(bin, url, c.resize, path.join(out, fileName(c)), { touch: c.touch });
+        let verdict = await once();
+        if (/^no DevTools port/.test(verdict.message)) verdict = await once();
         if (!verdict.ok) failures.push({ name: c.name, message: verdict.message });
         console.log(`${verdict.ok ? "ok  " : "FAIL"} ${c.name}${verdict.message ? `: ${verdict.message}` : ""}`);
         continue;
       }
       const size = `--window-size=${c.width},${c.height}`;
       const shot = await chrome(bin, [`--screenshot=${path.join(out, fileName(c))}`, size, url], profile);
-      const dom = await chrome(bin, ["--dump-dom", c.harness ? `--window-size=${c.width},${c.height + pad}` : size, url], profile);
+      const dom = await chrome(bin, ["--dump-dom", atFullSize(c) ? `--window-size=${c.width},${c.height + pad}` : size, url], profile);
       const verdict = dom.status === 0 ? parseVerdict(dom.stdout) : { ok: false, message: `chrome exited ${dom.status}: ${(dom.stderr || dom.error?.message || "").slice(-200)}` };
       const shotOk = shot.status === 0 && fs.existsSync(path.join(out, fileName(c)));
       const message = !shotOk ? `no screenshot (chrome exited ${shot.status})` : verdict.message;
       if (!shotOk || !verdict.ok) failures.push({ name: c.name, message });
       if (c.name.startsWith("header-")) headers.push({ name: c.name, size: `${c.width}x${c.height}`, header: parseHeader(dom.stdout) });
       console.log(`${shotOk && verdict.ok ? "ok  " : "FAIL"} ${c.name}${message ? `: ${message}` : ""}`);
-    }
+    } };
+    await Promise.all(profiles.map(work));
+    const place = new Map(cases.map((c, i) => [c.name, i]));
+    headers.sort((a, b) => place.get(a.name) - place.get(b.name));
     for (const m of headerMismatches(headers)) {
       failures.push({ name: "header-inset", message: m });
       console.log(`FAIL header-inset: ${m}`);
     }
   } finally {
     server.close();
-    await removeProfile(profile);
+    for (const profile of profiles) await removeProfile(profile);
   }
   return { cases, failures };
 }

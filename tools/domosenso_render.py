@@ -272,6 +272,14 @@ def render_component(
             for i, group in enumerate(air):
                 if isinstance(group, dict) and "station" in group and group["station"] is None:
                     raise RenderError(f"ramka: air[{i}].station needs a key or must be omitted")
+        # SPEC-101: `appliance_control:` without a value would be dropped and leave the control on, a misspelt key without one
+        # would go unseen. On the other keys no value means the same as no key.
+        ng = inputs.get("ng")
+        if isinstance(ng, dict) and ng.get("enabled") and isinstance(ng.get("screens"), list):
+            for i, screen in enumerate(ng["screens"]):
+                for key, value in screen.items() if isinstance(screen, dict) else ():
+                    if value is None and key not in ("id", "label", "placement", "room", "tablet", "stand", "local", "appliance_areas"):
+                        raise RenderError(f"ramka: ng.screens[{i}].{key} needs a value or must be omitted")
     inputs = drop_none(inputs)  # so that `is defined` in a template means "the home gave a value"
     if home is _NO_HOME and manifest.get("uses_home") is True:
         raise RenderError(f"{manifest.get('id')}: uses_home is true but no home inputs were given")

@@ -1,0 +1,175 @@
+# appliances
+
+Whether the washing machine, the dryer and the dishwasher run, what they do, and whether they wait to be emptied;
+and of a speaker, whether it plays.
+The component sends a machine no command and never switches a plug. It passes on the names of the machine's buttons and
+settings, and a surface may use them: Ramka NG does, with its input `appliances: true`
+([how](../ramka/README.md#appliances-0550-spec-101)).
+
+Development: not released. Specification: `.ai/specs/SPEC-101-2026-12-25-appliances.md`.
+
+## What it needs
+
+For each machine one of the two:
+
+| input | for | it tells |
+|---|---|---|
+| `state` | a smart machine with an entity that says what it does | the state, and what else the machine reports: phase, end, door, program |
+| `power` | any other, on a plug or meter of its own | only that it runs or has ended: no phase, no end time, no controls |
+
+A `speaker` is simply on or off and has neither: it needs `player`, its `media_player`. Its states are `playing`, `paused`, `ready`
+(silent), `off` and `offline`, the last at once when the player is unavailable. The sensor passes on the player's id; title, source and volume are read there, so a song that
+changes writes nothing here. Of the other inputs it takes `label`, `area` and `readings`.
+
+A plug for `power` must be rated for the machine's full load. Its limit and waits are starting values: a dishwasher
+draws almost nothing for minutes between heating and while it soaks or dries. The default `end_after` of 15 minutes must be
+checked against a recorded cycle of your machine: take a time longer than its longest quiet spell. One that is too short
+shows as `done` in the middle of a wash, and then as a new run with a later start.
+The default `start_after` of 0.1 minutes (6 s) shows a start almost at once and still passes over a pulse; `0` waits for nothing.
+A plug that reports rarely, as some do through their maker's cloud, errs both ways: a short run can be missed, and one high
+reading counts as drawn until the next one comes, so that a pulse becomes a run and then `done` for hours. Give such a plug a
+`start_after` longer than the time between its reports.
+A dishwasher that opens its own door to dry is given without `door`: the sensor would take that for emptied.
+`above` is in W; the entity's unit must be W or kW, else the machine is `offline`.
+
+`on_above` (W, optional) tells a machine that is switched on from one that is off: at that power or less it is `off`, above it
+`ready`. Read the plug with the machine off, and on but not started, and take a value between the two, as 0.5 for 0 W and 1 W.
+Without it such a machine is always `ready`, and `powered` is null. Leave it out if the two do not differ.
+
+## Mapping a machine
+
+`sensor.appliances_<id>` is the home's own entity for the machine. The inputs name what it is read from, so a plug can later
+give way to an integration, or a meter be added, without a change to views or automations. Required are `id`, `kind` and one
+of `state` and `power`; whatever else the machine reports is optional, and what is not named is not shown.
+
+```yaml
+appliances:
+  - id: washer
+    kind: washer              # washer | dryer | washer_dryer | dishwasher | speaker
+    state: sensor.washer_state
+    phase: sensor.washer_phase
+    ends: sensor.washer_end
+    door: binary_sensor.washer_door
+    remote: {entity: sensor.washer_remote}
+    program: select.washer_program      # a select, or a sensor that can only be read; so too temperature and spin
+    buttons: {start: button.washer_start, pause: button.washer_pause, resume: button.washer_resume, stop: button.washer_stop}
+  - id: dishwasher
+    kind: dishwasher
+    power: {entity: sensor.dishwasher_plug_power, above: 10, start_after: 0.1, end_after: 15}  # W, minutes, minutes
+    readings: {energy: sensor.dishwasher_plug_energy}  # power | voltage | current | energy | temperature | humidity | water
+    area: kitchen             # only if the plug's Area in Home Assistant is not where the machine stands
+```
+
+Also for a machine with `state`: `starts` (when a delayed start begins), `delay` (a number that sets it, in s, min or h),
+`states`, `phases` and `refresh`, all below or in `component.yaml`.
+
+**Two machines of one kind** need a `label` each. Without it both carry the name of their kind, "Washing machine", and
+nobody can tell them apart.
+
+`readings` adds sensors of any other device to a machine: an energy meter to a smart washer, a
+temperature or humidity sensor beside any. They are shown with it and change nothing about its state. The sensor under `power`
+is shown as `readings.power` by itself; name another there if that one measures better.
+
+A machine stands in the Area that Home Assistant has for its `state` or `power` entity, else for that entity's device.
+Set it there; `area` is for the case that it is wrong for the machine. It takes the area's id, not its name (Settings >
+Areas; the id is in the address of the area's page). An id Home Assistant does not have leaves the machine without an
+Area: the entity's own Area does not stand in for a mistake. Ramka NG shows the machines of each Area together, and those
+without one under "Unassigned".
+
+Some clouds report only that a machine runs. With `refresh: true` Home Assistant then asks its `ends` entity (else
+`phase`, else `state`) every five minutes while it runs; a machine listed in `energy` too needs it in one place only.
+
+`states` and `phases` translate another integration's words; the defaults are those of Home Assistant's Electrolux
+integration. Write `"off"` in quotes: YAML reads a bare `off` as false. A word that no list knows changes
+nothing and is written to Home Assistant's log once. If the very first word is such a one, there is no state to keep:
+the sensor shows `offline` with `contact: true`.
+
+## Electrolux and AEG
+
+Home Assistant's own Electrolux integration, by its code in 2026.12.3 and by recorded cycles of a washer and a dryer:
+
+- **The end and the start are disabled** when the integration is added. Enable the machine's end sensor, and the start
+  sensor for a delayed start, in Home Assistant before you name them in `ends` and `starts`. The end may still have no
+  value for a whole run.
+- **The phase may be stale.** It can come minutes after the start and stay on its last word after the end. The sensor
+  therefore shows a phase only during a run, and only once it has changed in that run. If two loads in a row report
+  the same single phase, the second one says "running" without a phase. `refresh: true` asks more often; it cannot
+  bring what the machine does not report.
+- **Remote control must be switched on at the machine.** Without it the integration refuses every button, and changes
+  of the program, the temperature or the spin (some settings excepted). Name its sensor in `remote`, so that a surface
+  can say so instead of failing.
+- **A delayed start can be seen, not set**: the integration has no entity for it. `delay` is for another integration
+  that has one, as a `number`.
+- **No energy or water use** of a washer, dryer or dishwasher. A meter's sensors can be added with `readings`.
+
+## A machine without an integration
+
+A plug or meter with `power` is enough for "runs" and "can be emptied", for any kind. Its limits:
+
+- It tells no phase, no end time, no pause and no fault, and there is nothing to control. `render` refuses the inputs
+  for them beside `power`.
+- The end is certain only `end_after` minutes late. The time shown is right all the same: it is the moment the power
+  fell.
+- A program cancelled by hand looks like one that ended.
+- Without a `door` nobody knows that it was emptied: `done` then ends after 2 hours.
+- The plug's Area is usually right for the machine; if not, give `area`.
+
+## What it tells
+
+`sensor.appliances_<id>`: `off`, `ready`, `delayed`, `running`, `paused`, `done`, `error` or `offline`, of a speaker `playing`,
+`paused`, `ready`, `off` or `offline`, with the phase,
+the start, the end, the door, the Area and more as attributes. A machine asked with `refresh` also brings
+`automation.appliances_refresh`.
+
+| state | means |
+|---|---|
+| `off`, `ready` | nothing runs, nothing waits |
+| `delayed` | a delayed start is set |
+| `running`, `paused` | a program is under way; a speaker that is `paused` holds what it played |
+| `playing` | a speaker plays |
+| `done` | it has ended and waits to be emptied; also while the dryer loosens the load |
+| `error` | the machine reports a fault |
+| `offline` | nothing was heard of it for over 2 minutes; of a speaker's player, now |
+
+| attribute | holds |
+|---|---|
+| `id`, `kind`, `label`, `order` | from the inputs; `label` is null without one, `order` is the place in the list |
+| `phase` | `prewash`, `wash`, `rinse`, `spin`, `drain`, `steam`, `dry`, `cool`, `anticrease` or null |
+| `since`, `ends`, `finished`, `starts` | when the run began, will end, has ended; when a delayed one starts; null when not known |
+| `door` | `open`, `closed` or null |
+| `contact` | whether the machine is heard of now, in every state |
+| `powered` | whether it is switched on; null when offline, and for a plug without `on_above`; with it true through a whole run, also in its quiet spells. A machine that is `done` may have switched itself off |
+| `remote` | whether it takes commands; false also while its entity has no value, null without `remote` in the inputs |
+| `controls`, `readings` | the entity ids of the inputs, by role; their values are read there |
+| `area`, `area_name` | where it stands, or null |
+| `component` | `appliances`, by which a surface finds the sensors |
+| `player` | a speaker's media player |
+| `memory` | the rules' own notes, not for reading |
+
+A speaker's sensor has only `component`, `id`, `kind`, `label`, `order`, `player`, `readings`, `area`, `area_name`, `contact` and
+`powered`; the others are absent, not null.
+
+- `done` follows only a run that was seen. It lasts until the door opens, a new run begins or 12 hours pass; without a
+  `door`, or with one that was never seen closed since the run began, 2 hours.
+- A fault does not end a run: a wash that goes on after it keeps its start.
+- A phase left over from the last load is not shown: it counts once the machine reports another one during the run.
+- With `power` the sensor says only `ready`, `running`, `done` or `offline`, and with `on_above` also `off`. It runs once the power was above the limit for
+  `start_after`, and is done once it was below for `end_after`; the start and the end are the moments the power
+  crossed the limit. After a loss of over 2 minutes, a restart or a jump of the clock the run goes on and `end_after` counts anew.
+  With a `door`, one opened after the last heating means emptied: the sensor goes from `running` to `ready`.
+- `area` and `area_name` follow Home Assistant within a minute, also while the machine is away.
+- The start and `done` survive a restart of Home Assistant. A machine that is away for over 2 minutes is `offline`.
+- Reloading the template entities during a run can lose what the sensor remembers: the start, and that a run was seen.
+
+## Limits
+
+- **A machine taken out of the inputs** leaves its sensor behind in Home Assistant as unavailable. A Ramka page that
+  was open then goes on showing it as "No connection". Delete the entity in Home Assistant, or reload the page on the
+  tablet.
+- **Do not rename `sensor.appliances_<id>`** in Home Assistant. The sensor reads its own last state by that id, and a renamed one
+  forgets at every pass when the run began and that it was seen. For another name give a `label`, for another id change `id`.
+- **A dryer without a door sensor can say `ready` while it still turns**: after 2 hours `done` ends, but the anti-crease phase of some
+  machines goes on for longer.
+- The rules were tested against one recorded cycle each of a washer and a dryer, and against invented ones; for
+  `power` only against invented curves. Compare the sensor with your machine for a few loads before you build on it.
+- `done` is a rule, not a measurement: nothing here sees whether the drum is empty.

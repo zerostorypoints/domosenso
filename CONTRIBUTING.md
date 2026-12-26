@@ -66,6 +66,7 @@ calendars or floor plans. A real home lives in its own repository.
 
 | Component | What it does |
 |---|---|
+| [appliances](components/appliances/component.yaml) | Whether the washing machine, dryer and dishwasher run, what they do and whether they wait to be emptied |
 | [audio-sensor](components/audio-sensor/component.yaml) | Room sound level and third-octave spectrum from Atom EchoS3R or ESP32-S3 + IM73D122 (0.5.0 unreleased, hardware acceptance pending), calibrated in dB SPL, with a wave and a meter card |
 | [awnings](components/awnings/component.yaml) | Somfy RTS awnings through an ESPSomfy-RTS radio node, with the awnings' wind sensor |
 | [backup](components/backup/component.yaml) | Nightly backups with rolling retention, backup sensors and a stale alert |

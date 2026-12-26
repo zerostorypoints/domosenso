@@ -116,6 +116,18 @@
   data:
     option: follow_rotation
 [%- endif %]
+[%- if inputs.appliances | default(false) %]
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_appliances_mode
+  data:
+    option: list
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_appliances_motion
+  data:
+    option: full
+[%- endif %]
 - action: input_text.set_value
   target:
     entity_id: input_text.[[ p ]]_ng_[[ ng.id ]]_hidden
@@ -446,6 +458,7 @@
     'air': air_rooms | selectattr('co2', 'defined') | list | length > 0 or air_rooms | selectattr('pm2_5', 'defined') | list | length > 0
       or air_rooms | selectattr('voc', 'defined') | list | length > 0 or air_rooms | selectattr('nox', 'defined') | list | length > 0,
     'energy': inputs.energy | default(false),
+    'appliances': inputs.appliances | default(false),
     'music': mp,
     'photos': inputs.photo_dir is defined and inputs.photo_dir,
     'plants': inputs.plants is defined and (inputs.plants is string or (inputs.plants | default([]) or []) | selectattr('entity', 'defined') | list | length > 0),
@@ -457,9 +470,9 @@
     'settings': true} -%]
 [%- set ng_page_names = {'overview': ('Overview', 'mdi:view-dashboard'), 'home': ('Home', 'mdi:home'),
     'controls': ('Controls', 'mdi:lightbulb-group'), 'climate': ('Climate', 'mdi:thermometer'), 'air': ('Air', 'mdi:air-filter'),
-    'energy': ('Energy', 'mdi:lightning-bolt'), 'music': ('Music', 'mdi:music'), 'photos': ('Photos', 'mdi:image'), 'plants': ('Plants', 'mdi:flower'),
+    'energy': ('Energy', 'mdi:lightning-bolt'), 'appliances': ('Appliances', 'mdi:washing-machine'), 'music': ('Music', 'mdi:music'), 'photos': ('Photos', 'mdi:image'), 'plants': ('Plants', 'mdi:flower'),
     'status': ('Status', 'mdi:information'), 'calendar': ('Calendar', 'mdi:calendar'), 'settings': ('Settings', 'mdi:cog')} -%]
-[%- for id in ['overview', 'home', 'controls', 'climate', 'air', 'energy', 'music', 'photos', 'plants', 'status', 'calendar', 'settings'] if ng_has[id] -%]
+[%- for id in ['overview', 'home', 'controls', 'climate', 'air', 'energy', 'appliances', 'music', 'photos', 'plants', 'status', 'calendar', 'settings'] if ng_has[id] -%]
 [%- set _ = ng_pages.append({'id': id, 'label': ng_page_names[id][0], 'icon': ng_page_names[id][1]}) -%]
 [%- endfor -%]
 [%- endif -%]
@@ -552,6 +565,7 @@ input_select:
       - "60"
       - "300"
       - stand
+      - "off"
   [[ p ]]_ng_[[ ng.id ]]_approach:
     name: [[ named(' ng ' ~ ng.label ~ ' approach') ]]
     icon: mdi:hand-wave
@@ -568,6 +582,18 @@ input_select:
   [[ p ]]_ng_[[ ng.id ]]_event_preview:
     name: [[ named(' ng ' ~ ng.label ~ ' event preview') ]]
     options: [follow_rotation, show, hide]
+  [%- endif %]
+  [%- if inputs.appliances | default(false) %]
+  # When the machines come into Ambient by themselves (by the rotation list, while active, instead of the screen
+  # on show), and how much their pictures move (SPEC-101).
+  [[ p ]]_ng_[[ ng.id ]]_appliances_mode:
+    name: [[ named(' ng ' ~ ng.label ~ ' appliances mode') ]]
+    icon: mdi:washing-machine
+    options: [list, active, takeover]
+  [[ p ]]_ng_[[ ng.id ]]_appliances_motion:
+    name: [[ named(' ng ' ~ ng.label ~ ' appliances motion') ]]
+    icon: mdi:rotate-360
+    options: [full, calm, still]
   [%- endif %]
   [[ p ]]_ng_[[ ng.id ]]_theme:
     name: [[ named(' ng ' ~ ng.label ~ ' theme') ]]
@@ -4341,10 +4367,10 @@ automation:
 [%- endif %]
 [%- for ng in ng_screens %]
   # Ramka NG, back to Ambient: the Dashboard shown or another page opened restarts the screen's back
-  # timer with the `_back` seconds; `stand` starts none (the stand decides, automation below).
+  # timer with the `_back` seconds; `stand` starts none (the stand decides, automation below), nor does `off`.
   - id: [[ p ]]_ng_[[ ng.id ]]_back_start
     alias: [[ named(' NG ' ~ ng.id ~ ' back start') ]]
-    description: "The Dashboard shown or its page changed: restart the back-to-Ambient timer, unless back is stand."
+    description: "The Dashboard shown or its page changed: restart the back-to-Ambient timer, unless back is stand or off."
     mode: restart
     triggers:
       - trigger: state
@@ -4379,6 +4405,10 @@ automation:
         event_type: timer.finished
         event_data:
           entity_id: timer.[[ p ]]_ng_[[ ng.id ]]_back
+    conditions:
+      # Switched off while the time was already running.
+      - condition: template
+        value_template: "{{ not is_state('input_select.[[ p ]]_ng_[[ ng.id ]]_back', 'off') }}"
     actions:
       - action: input_select.select_option
         target:

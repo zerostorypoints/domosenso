@@ -95,6 +95,14 @@ test("seeded screen tolerates absent and invalid optional helpers", () => {
     assert.deepEqual([s.photo_mode, s.event_preview, s.missing], ["separate", "follow_rotation", []]);
   }
 });
+test("the appliances' settings: seeds without a helper or with a word no option has, none of them missing", () => {
+  const refs = { ...helpers, appliances_mode: "input_select.apm", appliances_motion: "input_select.apo" };
+  const read = (over) => { const s = createStore({ helpers: refs }).read(mkHass(over)); return [s.appliances_mode, s.appliances_motion, s.missing]; };
+  assert.deepEqual(read({}), ["list", "full", []]);
+  assert.deepEqual(read({ "input_select.apm": "often", "input_select.apo": "wild" }), ["list", "full", []]);
+  assert.deepEqual(read({ "input_select.apm": "takeover", "input_select.apo": "still" }), ["takeover", "still", []]);
+  assert.deepEqual(read({ "input_select.apm": "active", "input_select.apo": "calm" }), ["active", "calm", []]);
+});
 const LOCAL = { helpers, prefix: "r", screen: { id: "wall" }, local: true };
 test("a local screen keeps its page, mode and settings on this device: nothing is written to the home, nothing of it is followed", () => {
   window.localStorage.clear();

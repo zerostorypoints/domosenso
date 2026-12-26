@@ -23,6 +23,8 @@
     "rotate": "input_boolean.ramka_ng_wall_rotate",
     "rotation": "input_text.ramka_ng_wall_rotation",
     "energy_details": "input_boolean.ramka_ng_wall_energy_details",
+    "appliances_mode": "input_select.ramka_ng_wall_appliances_mode",
+    "appliances_motion": "input_select.ramka_ng_wall_appliances_motion",
     "photo_mode": "input_select.ramka_ng_wall_photo_mode",
     "event_preview": "input_select.ramka_ng_wall_event_preview",
     "hidden": "input_text.ramka_ng_wall_hidden",
@@ -728,6 +730,7 @@
     ]
   },
   "energy_page": true,
+  "appliances_page": true,
   "calendar": {
     "entities": [
       "calendar.family"

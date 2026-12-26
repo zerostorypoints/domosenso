@@ -1,5 +1,9 @@
 {
  "components": {
+  "appliances": {
+   "notices": [],
+   "page": false
+  },
   "audio-sensor": {
    "notices": [],
    "page": true

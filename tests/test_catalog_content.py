@@ -14,7 +14,7 @@ REPO = Path(__file__).resolve().parent.parent
 DEMO = REPO / "examples" / "demo-home"
 MEDIA = DEMO / "media"
 
-COMPONENTS = ["audio-sensor", "awnings", "backup", "bermuda-presence", "ble-reception", "calendar", "climate-air", "energy", "floorplan", "gate-remote", "knob", "lights", "live-sound", "media", "media-knob", "media-screen", "music-bar", "notices", "plants", "pocket", "ramka", "remote-access", "roon", "screen-host", "timers", "watchdog", "weather"]
+COMPONENTS = ["appliances", "audio-sensor", "awnings", "backup", "bermuda-presence", "ble-reception", "calendar", "climate-air", "energy", "floorplan", "gate-remote", "knob", "lights", "live-sound", "media", "media-knob", "media-screen", "music-bar", "notices", "plants", "pocket", "ramka", "remote-access", "roon", "screen-host", "timers", "watchdog", "weather"]
 KINDS = ["air-quality-sensor", "android-tablet", "ble-proxy", "esp32-board", "knob-display", "led-strip", "mains-meter", "mqtt-broker", "music-bar-display",
          "network-audio-player", "plant-sensor", "roon-core", "rts-awning", "sound-sensor", "temperature-humidity-sensor", "wind-sensor"]
 DEVICES = ["anticater-vk01", "cc1101", "esp32-p4-nano-wifi6-db", "esp32-s3-im73d122", "guition-jc3636k718c", "hegel-h400", "hlk-ld2410c", "hue-bridge", "m5stack-atom-echos3r", "m5stack-atom-lite", "m5stack-led-strip-sk6812", "m5stack-module-cc1101", "m5stack-unit-co2l", "mi-flora", "roon-core", "ruuvi-air", "shelly-pm-mini-gen3", "tapo-t315", "tcl-9469x"]
@@ -362,6 +362,12 @@ ENTITY_OWNER = {
     "binary_sensor.kitchen_smoke": None, "binary_sensor.bathroom_leak": None, "siren.hall_siren": None,
     "person.alex": None, "person.sam": None,
     "calendar.family": "calendar",
+    # the demo home's washer, dryer and dishwasher plug: their integrations' entities, read by appliances
+    **{e: None for e in [*(f"sensor.washer_{x}" for x in ("state", "phase", "end", "start", "remote")),
+                         *(f"select.washer_{x}" for x in ("program", "temperature", "spin")), "number.washer_start_delay",
+                         *(f"button.washer_{x}" for x in ("start", "pause", "resume", "stop")),
+                         *(f"sensor.dryer_{x}" for x in ("state", "phase", "end", "program")), "sensor.dishwasher_plug_power",
+                         *(f"binary_sensor.{x}_door" for x in ("washer", "dryer", "dishwasher"))]},
     # the demo home's inverter: its integration's entities, read by energy
     "sensor.inverter_load_power": None,
     "sensor.grid_import_cost": None,

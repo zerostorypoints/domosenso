@@ -1,0 +1,271 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { makeContext } from "../core/context.js";
+import { isOn } from "./appliance-layout.js";
+import { UNASSIGNED, active, activeUntil, displayWord, facts, lines, machines, meterIds, progress, sentence, settingIds, spaces, under } from "./appliance-data.js";
+import en from "../../../translations/en.json" with { type: "json" };
+import de from "../../../translations/de.json" with { type: "json" };
+import polish from "../../../translations/pl.json" with { type: "json" };
+
+const STRINGS = { en, de, pl: polish };
+const NOW = new Date(2026, 11, 6, 14, 32);
+const at = (h, m, day = 6) => new Date(2026, 11, day, h, m);
+const iso = (...a) => at(...a).toISOString();
+const NB = "\u00a0";
+
+let orders = 0;
+const sensor = (id, state, over = {}) => [`sensor.appliances_${id}`, { state, attributes: { component: "appliances", id, kind: id, label: null, order: ++orders,
+  phase: null, since: null, ends: null, starts: null, finished: null, door: null, contact: true, remote: null, controls: {}, area: null, area_name: null, readings: {}, ...over } }];
+function ctxOf(entries, { lang = "en", areas, more = {}, hass = {} } = {}) {
+  return makeContext({ hass: { language: lang, states: { ...Object.fromEntries(entries), ...more }, ...hass },
+    config: { appliances_page: true, screen: areas ? { appliance_areas: areas } : {} }, size: { w: 1280, h: 800 } });
+}
+const one = (entry, o) => { const ctx = ctxOf([entry], o); return { ctx, m: machines(ctx)[0] }; };
+const said = (entry, o) => { const { ctx, m } = one(entry, o); return lines(ctx, m, NOW); };
+const bath = { area: "bathroom", area_name: "Bathroom" }, kitchen = { area: "kitchen", area_name: "Kitchen" };
+
+test("machines are found by their component and sorted by order", () => {
+  const ctx = ctxOf([sensor("dryer", "ready", { order: 1 }), sensor("dishwasher", "ready", { order: 0 }), sensor("washer", "ready", { order: 1 })],
+    { more: { "sensor.appliances_by_hand": { state: "running", attributes: {} }, "sensor.x": { state: "1", attributes: { component: "energy" } } } });
+  assert.deepEqual(machines(ctx).map((m) => m.id), ["dishwasher", "dryer", "washer"]);
+});
+
+test("a machine carries what its sensor says, times as dates", () => {
+  const readings = { power: "sensor.plug_power" }, controls = { program: "select.washer_program" };
+  const { m } = one(sensor("washer", "running", { ...bath, since: iso(14, 2), ends: iso(14, 56), door: "closed", remote: true, controls, readings, phase: "rinse" }));
+  assert.deepEqual(m, { entity: "sensor.appliances_washer", id: "washer", kind: "washer", name: "Washing machine", state: "running", player: null, phase: "rinse", since: at(14, 2), ends: at(14, 56),
+    starts: null, finished: null, door: "closed", contact: true, powered: null, remote: true, controls, area: "bathroom", area_name: "Bathroom", readings });
+  assert.equal(one(sensor("dryer", "ready", { label: "Upstairs" })).m.name, "Upstairs");
+  assert.equal(one(sensor("dryer", "ready"), { lang: "pl" }).m.name, "Suszarka");
+  const digits = one(sensor("dryer", "ready", { id: 7, label: 0 })).m;
+  assert.deepEqual([digits.id, digits.name], ["7", "0"], "Home Assistant gives an attribute of digits as a number");
+});
+
+test("an Area that is a plain number is a text like any other", () => {
+  const ctx = ctxOf([sensor("washer", "ready", { area: 101, area_name: 101 }), sensor("dishwasher", "ready", { area: 0, area_name: 0 }), sensor("dryer", "ready", { area: "", area_name: "" })], { areas: ["101", "0", "unassigned"] });
+  assert.deepEqual(machines(ctx).map((m) => [m.area, m.area_name]), [["101", "101"], ["0", "0"], [null, null]]);
+  assert.deepEqual(spaces(ctx).map((s) => [s.id, s.title]), [["101", "Laundry"], ["0", "0"], [UNASSIGNED, "Unassigned"]]);
+  assert.deepEqual(spaces(ctxOf([sensor("washer", "ready", { area: 101, area_name: 101 })], { areas: [101] })).map((s) => s.id), ["101"], "a list may hold numbers");
+});
+
+test("a kind this version does not know is left out", () => {
+  assert.deepEqual(machines(ctxOf([sensor("oven", "running")])), []);
+});
+
+test("big says the time left, any moment now, the phase, then the state", () => {
+  const run = (o) => sensor("washer", "running", { since: iso(14, 2), ...o });
+  for (const [lang, want] of Object.entries({ en: ["24 min", "1 h 24 min", "2 h", "Any moment now", "Rinsing", "Running"], pl: ["24 min", "1 h 24 min", "2 h", "Lada moment", "Płukanie", "Pracuje"] })) {
+    const got = [{ ends: iso(14, 56), phase: "rinse" }, { ends: iso(15, 56) }, { ends: iso(16, 32) }, { ends: iso(14, 30), phase: "spin" }, { phase: "rinse" }, {}]
+      .map((o) => said(run(o), { lang }).big.replaceAll(NB, " "));
+    assert.deepEqual(got, want);
+  }
+});
+
+test("with the time left the phase stands beside it; small are the end and the start as clock times", () => {
+  const s = said(sensor("washer", "running", { since: iso(14, 2), ends: iso(14, 56), phase: "rinse" }), { lang: "pl" });
+  assert.deepEqual(s, { status: "Pracuje", phase: "Płukanie", big: `24${NB}min`, small: ["koniec 14:56", "od 14:02"], meter: "", settings: [] });
+  assert.deepEqual(said(sensor("washer", "running", { since: iso(14, 2), ends: iso(14, 30) }), { lang: "pl" }).small, ["od 14:02"], "an end that has passed is not named");
+});
+
+test("every other state in its words", () => {
+  const pl = (entry) => { const { status, big, small } = said(entry, { lang: "pl" }); return [status, big.replaceAll(NB, " "), small]; };
+  assert.deepEqual(pl(sensor("washer", "done", { since: iso(16, 30, 5), finished: iso(18, 2, 5) })), ["Gotowe", "Można wyjąć", ["od sob. 18:02"]]);
+  assert.deepEqual(pl(sensor("dishwasher", "done", { finished: iso(13, 5) })), ["Gotowe", "Można wyjąć", ["od 13:05"]]);
+  assert.deepEqual(pl(sensor("washer", "delayed", { starts: iso(16, 2) })), ["Czeka na start", "1 h 30 min", ["start 16:02"]]);
+  assert.deepEqual(pl(sensor("washer", "delayed")), ["Czeka na start", "Czeka na start", []]);
+  assert.deepEqual(pl(sensor("washer", "paused", { since: iso(14, 2), ends: iso(14, 56) })), ["Pauza", "Pauza", ["początek 14:02"]]);
+  assert.deepEqual(pl(sensor("dryer", "error", { since: iso(14, 2) })), ["Usterka", "Usterka", ["początek 14:02"]]);
+  assert.deepEqual(pl(sensor("dryer", "ready", { since: null })), ["Nie pracuje", "Nie pracuje", []]);
+  assert.deepEqual(pl(sensor("dryer", "off")), ["Wyłączone", "Wyłączone", []]);
+});
+
+test("a machine known by its power is running since, no more", () => {
+  assert.deepEqual(said(sensor("dishwasher", "running", { since: iso(13, 40) }), { lang: "pl" }), { status: "Pracuje", phase: "", big: "Pracuje", small: ["od 13:40"], meter: "", settings: [] });
+  assert.deepEqual(said(sensor("dishwasher", "running", { since: iso(13, 40), contact: false }), { lang: "pl" }).small, ["brak połączenia"]);
+  assert.deepEqual(said(sensor("washer", "running", { since: iso(13, 40), ends: iso(14, 56), contact: false }), { lang: "pl" }).small, ["koniec 14:56", "brak połączenia"], "the start gives way: there is room for two");
+  assert.deepEqual(said(sensor("washer", "paused", { since: iso(13, 40), contact: false }), { lang: "pl" }).small, ["brak połączenia"]);
+  assert.deepEqual(said(sensor("washer", "done", { finished: iso(13, 40), contact: false }), { lang: "pl" }).small, ["od 13:40", "brak połączenia"], "that is when it ended");
+});
+
+test("nothing unknown is written: no dash, no empty line", () => {
+  const controls = { program: "select.p", temperature: "select.t", spin: "select.s", start: "button.b" };
+  const more = { "select.p": { state: "cotton", attributes: {} }, "select.t": { state: "unknown", attributes: {} } };
+  for (const state of ["off", "ready", "delayed", "running", "paused", "done", "error", "offline"]) for (const entry of [sensor("washer", state, { controls }), sensor("washer", state)]) {
+    const s = said(entry, { more });
+    for (const text of [s.status, s.big, ...s.small, ...s.settings]) assert.ok(text && !/[—–{}]|unknown|null|undefined|Invalid|NaN/.test(text), `${state}: ${text}`);
+  }
+  assert.deepEqual(said(sensor("washer", "ready", { controls }), { more }).settings, ["cotton"]);
+});
+
+test("settings are Home Assistant's own words, then the door", () => {
+  const controls = { spin: "select.s", program: "select.p", temperature: "select.t" };
+  const more = { "select.p": { state: "cotton", attributes: {} }, "select.t": { state: "40", attributes: {} }, "select.s": { state: "1200", attributes: {} } };
+  const hass = { formatEntityState: (s) => ({ cotton: "Bawełna", 40: "40°", 1200: "1200 obr./min" })[s.state] };
+  const o = { lang: "pl", more, hass };
+  assert.deepEqual(said(sensor("washer", "running", { controls, door: "closed" }), o).settings, ["Bawełna", "40°", "1200 obr./min"], "a door that must be shut is not named");
+  assert.deepEqual(said(sensor("washer", "done", { controls, door: "open" }), o).settings, ["Bawełna", "40°", "1200 obr./min", "drzwi otwarte"]);
+  assert.deepEqual(said(sensor("dryer", "ready", { door: "closed" }), o).settings, ["drzwi zamknięte"]);
+  assert.deepEqual(said(sensor("washer", "offline", { controls, door: "open" }), o).settings, [], "nothing old from a machine without contact");
+});
+
+test("progress stays in 0..1 with a wrong clock and a moved end", () => {
+  const p = (since, ends, now = NOW, state = "running") => progress(one(sensor("washer", state, { since, ends })).m, now);
+  assert.equal(p(iso(14, 2), iso(15, 2)), .5);
+  assert.equal(p(iso(14, 40), iso(15, 2)), 0, "the clock is behind");
+  assert.equal(p(iso(14, 2), iso(14, 20)), 1);
+  assert.equal(p(iso(14, 2), iso(16, 2)), .25, "the end moved later");
+  assert.equal(p(iso(14, 2), iso(14, 2)), 1);
+  assert.equal(p(iso(14, 2), null), null);
+  assert.equal(p(null, iso(15, 2)), null);
+  assert.equal(p(iso(14, 2), iso(15, 2), NOW, "done"), null);
+});
+
+test("an unavailable sensor is offline and does not throw", () => {
+  const ctx = ctxOf([sensor("washer", "running", bath), sensor("dryer", "running", bath)]);
+  assert.equal(machines(ctx).length, 2);
+  // Home Assistant drops a template sensor's attributes with it: what the machine is, is remembered.
+  const next = ctxOf([sensor("washer", "running", { ...bath, order: 0 }), ["sensor.appliances_dryer", { state: "unavailable", attributes: { friendly_name: "Appliances dryer" } }]]);
+  const dryer = machines(next).find((m) => m.id === "dryer");
+  assert.deepEqual([dryer.state, dryer.kind, dryer.area, dryer.since, dryer.phase], ["offline", "dryer", "bathroom", null, null]);
+  assert.deepEqual([lines(next, dryer, NOW).big, sentence(next, spaces(next)[0], NOW)], ["No connection", "Washing machine is running, dryer has no connection"]);
+  assert.deepEqual(machines(ctxOf([["sensor.appliances_never", { state: "unavailable", attributes: {} }]])), [], "never seen: nothing is guessed");
+  assert.equal(one(sensor("washer", "a word of tomorrow")).m.state, "offline");
+  assert.equal(one(sensor("washer", "running", { since: "None", controls: null, readings: null })).m.since, null);
+  assert.deepEqual(machines(makeContext({ hass: null, config: {}, size: { w: 1, h: 1 } })), []);
+});
+
+test("done is active for 2 h; ready, off and offline are not", () => {
+  const is = (state, o) => active(one(sensor("washer", state, o)).m, NOW);
+  assert.deepEqual(["delayed", "running", "paused", "error"].map((s) => is(s)), [true, true, true, true]);
+  assert.deepEqual(["ready", "off", "offline"].map((s) => is(s)), [false, false, false]);
+  assert.equal(is("done", { finished: iso(12, 33) }), true);
+  assert.equal(is("done", { finished: iso(12, 31) }), false);
+  assert.equal(is("done"), false);
+});
+
+const seen = (ctx) => spaces(ctx).map((s) => [s.id, s.title, s.icon, s.machines.map((m) => m.id)]);
+const pl = { lang: "pl" };
+const inPl = (o, name) => ({ ...o, area_name: name });
+
+test("one space per area; the first home's three machines give Pranie and Kuchnia", () => {
+  assert.deepEqual(seen(ctxOf([sensor("washer", "running", inPl(bath, "Łazienka")), sensor("dryer", "ready", inPl(bath, "Łazienka")), sensor("dishwasher", "ready", inPl(kitchen, "Kuchnia"))], pl)),
+    [["bathroom", "Pranie", "washer", ["washer", "dryer"]], ["kitchen", "Kuchnia", "kitchen", ["dishwasher"]]]);
+});
+
+test("washer and dishwasher in one area give one space with the area's name", () => {
+  assert.deepEqual(seen(ctxOf([sensor("washer", "running", kitchen), sensor("dishwasher", "ready", kitchen)])), [["kitchen", "Kitchen", "kitchen", ["washer", "dishwasher"]]]);
+});
+
+test("machines without an area stand in Unassigned, the last space; without such machines it does not exist", () => {
+  const { area, area_name, ...older } = sensor("dryer", "ready", { order: 9999 })[1].attributes;
+  const ctx = ctxOf([sensor("washer", "running"), ["sensor.appliances_dryer", { state: "ready", attributes: older }], sensor("dishwasher", "ready", kitchen)], pl);
+  assert.deepEqual(seen(ctx), [["kitchen", "Kitchen", "kitchen", ["dishwasher"]], [UNASSIGNED, "Nieprzypisane", "washer", ["washer", "dryer"]]]);
+  assert.equal(sentence(ctx, spaces(ctx)[1], NOW), "Obszar ustawisz w Home Assistant.");
+  assert.deepEqual(seen(ctxOf([sensor("washer", "running")], { lang: "de" })).map((s) => s[1]), ["Nicht zugeordnet"]);
+});
+
+test("two laundries are told apart by their area's names", () => {
+  const cellar = { area: "cellar", area_name: "Cellar" };
+  assert.deepEqual(seen(ctxOf([sensor("washer", "ready", bath), sensor("dryer", "ready", cellar), sensor("dishwasher", "ready", kitchen)])).map((s) => s[1]), ["Bathroom", "Cellar", "Kitchen"]);
+  assert.equal(seen(ctxOf([sensor("washer", "ready", { area: "a1" }), sensor("dryer", "ready", cellar)]))[0][1], "a1", "an area without a name");
+});
+
+test("a machine whose area changes moves; a space left empty disappears", () => {
+  const before = [sensor("washer", "ready", bath), sensor("dishwasher", "ready", kitchen)];
+  assert.deepEqual(seen(ctxOf(before)).map((s) => s[0]), ["bathroom", "kitchen"]);
+  assert.deepEqual(seen(ctxOf([sensor("washer", "ready", { ...kitchen, order: 1 }), sensor("dishwasher", "ready", { ...kitchen, order: 2 })])), [["kitchen", "Kitchen", "kitchen", ["washer", "dishwasher"]]]);
+});
+
+test("appliance_areas of a screen narrows the spaces", () => {
+  const all = [sensor("washer", "ready", bath), sensor("dishwasher", "ready", kitchen), sensor("dryer", "ready")];
+  const ids = (areas) => seen(ctxOf(all, { areas })).map((s) => s[0]);
+  assert.deepEqual(ids(["kitchen"]), ["kitchen"]);
+  assert.deepEqual(ids(["kitchen", "bathroom"]), ["bathroom", "kitchen"], "the inputs' order stays");
+  assert.deepEqual(ids(["unassigned"]), [UNASSIGNED]);
+  assert.deepEqual(ids([]), ["bathroom", "kitchen", UNASSIGNED]);
+});
+
+test("the sentence says what every machine of the space does", () => {
+  const say = (entries, o) => { const ctx = ctxOf(entries, o); return sentence(ctx, spaces(ctx)[0], NOW); };
+  assert.equal(say([sensor("washer", "running", { ...bath, phase: "rinse" }), sensor("dryer", "ready", bath)], pl), "Pralka płucze, suszarka stoi");
+  assert.equal(say([sensor("dishwasher", "running", { ...kitchen, phase: "wash" })], pl), "Zmywarka zmywa");
+  assert.equal(say([sensor("washer", "done", { ...bath, phase: "anticrease" }), sensor("dryer", "paused", { ...bath, label: "Keller" })], { lang: "de" }), "Waschmaschine kann ausgeräumt werden, Keller macht Pause");
+});
+
+test("machines that all say the same are joined, in every language and state", () => {
+  const say = (entries, o) => { const ctx = ctxOf(entries, o); return sentence(ctx, spaces(ctx)[0], NOW); };
+  const both = (state, more = {}) => [sensor("washer", state, { ...bath, ...more }), sensor("dryer", state, { ...bath, ...more })];
+  assert.equal(say(both("done"), pl), "Pralka i suszarka czekają na opróżnienie");
+  assert.equal(say(both("done"), { lang: "de" }), "Waschmaschine und Tumbler können ausgeräumt werden");
+  assert.equal(say(both("done")), "Washing machine and dryer can be emptied");
+  assert.equal(say([...both("ready"), sensor("dishwasher", "off", bath)], pl), "Pralka, suszarka i zmywarka stoją", "two states, one word");
+  assert.equal(say([sensor("washer", "done", bath), sensor("dryer", "running", { ...bath, phase: "anticrease" })], pl), "Pralka i suszarka czekają na opróżnienie");
+  for (const lang of ["en", "de", "pl"]) {
+    const { says, all } = STRINGS[lang].ng.appliances;
+    assert.deepEqual(Object.keys(all), Object.keys(says));
+    for (const key of Object.keys(says)) assert.ok(all[key].includes("{names}"), `${lang} ${key}`);
+  }
+  assert.equal(say([sensor("washer", "running", { ...bath, phase: "steam" })], pl), "Pralka odświeża parą");
+  assert.equal(say([sensor("dryer", "running", { ...bath, phase: "cool" })], pl), "Suszarka stygnie");
+});
+
+test("Laundry gives way to a space that is called so; Unassigned is no Area's id", () => {
+  const mixed = { area: "hall", area_name: "Laundry" };
+  const ctx = ctxOf([sensor("washer", "ready", bath), sensor("dishwasher", "ready", mixed)]);
+  assert.deepEqual(spaces(ctx).map((s) => s.title), ["Bathroom", "Laundry"]);
+  const own = { area: "unassigned", area_name: "Unassigned stock" };
+  assert.deepEqual(spaces(ctxOf([sensor("dishwasher", "ready", own), sensor("washer", "ready")])).map((s) => [s.id, s.title]), [["unassigned", "Unassigned stock"], [UNASSIGNED, "Unassigned"]]);
+  assert.doesNotMatch(UNASSIGNED, /^[a-z0-9_]+$/);
+});
+
+test("a space is active until its last finished load is 2 hours old, without end while a machine works", () => {
+  const until = (...list) => activeUntil({ machines: machines(ctxOf(list)) }, NOW);
+  assert.equal(until(sensor("washer", "ready"), sensor("dryer", "off")), null);
+  assert.equal(until(sensor("washer", "done", { finished: iso(13, 32) }), sensor("dryer", "done", { finished: iso(14, 2) })), at(16, 2).getTime());
+  assert.equal(until(sensor("washer", "done", { finished: iso(13, 32) }), sensor("dryer", "paused")), Infinity);
+  assert.equal(until(sensor("washer", "done", { finished: iso(12, 32) })), null);
+});
+
+test("a machine whose sensor is away for a moment in the middle of a run is not at rest", () => {
+  const attributes = { component: "appliances", id: "gone", kind: "washer", since: "2026-12-06T13:00:00Z", finished: null };
+  const read = (state, a = {}) => machines({ hass: { states: { "sensor.appliances_gone": { state, attributes: a } } }, t: (k) => k })[0];
+  read("running", attributes);
+  const away = read("unavailable");
+  assert.deepEqual([away.state, away.since?.toISOString(), isOn(away)], ["offline", "2026-12-06T13:00:00.000Z", true]);
+  read("done", { ...attributes, finished: "2026-12-06T14:00:00Z" });
+  assert.equal(isOn(read("unavailable")), false, "its run was over");
+});
+
+test("switched on is said only of a machine that is known to be", () => {
+  const word = (state, powered) => said(sensor("washer", state, { powered }), { lang: "pl" }).big;
+  assert.deepEqual([word("ready", true), word("ready", null), word("ready", undefined), word("off", false), word("done", false)], ["Włączone", "Nie pracuje", "Nie pracuje", "Wyłączone", "Można wyjąć"]);
+});
+
+test("the meter stands beside the state, with Home Assistant's own values, as the second of two lines", () => {
+  const readings = { power: "sensor.p", voltage: "sensor.v", current: "sensor.c", energy: "sensor.e" }, val = (state, u) => ({ state, attributes: { unit_of_measurement: u } });
+  const more = { "sensor.p": val("1960", "W"), "sensor.v": val("231", "V"), "sensor.c": val("unavailable", "A"), "sensor.e": val("0.4", "kWh") };
+  const of = (state, over = {}) => { const { ctx, m } = one(sensor("washer", state, { readings, ...over }), { more }); const s = lines(ctx, m, NOW); return [s.meter, under(m, s)]; };
+  assert.deepEqual(of("ready"), ["1960 W · 231 V", ["1960 W · 231 V"]]);
+  assert.deepEqual(of("running", { since: iso(14, 2), ends: iso(14, 56) })[1], ["ends 14:56", "1960 W · 231 V"]);
+  assert.deepEqual(of("running", { since: iso(14, 2), contact: false })[1], ["no connection", "1960 W · 231 V"], "that nothing is heard is never left out");
+  assert.deepEqual(of("offline"), ["", []]);
+  assert.deepEqual(meterIds({ readings }), ["sensor.p", "sensor.v", "sensor.c"]);
+  assert.ok(settingIds(one(sensor("washer", "ready", { readings })).m).includes("sensor.v"), "the page follows it");
+});
+
+test("what a run used is said by an energy meter alone; the settings keep their small line", () => {
+  const { ctx, m } = one(sensor("washer", "running", { since: iso(14, 2), door: "open", readings: { energy: "sensor.e" } }), { more: { "sensor.e": { state: "9", attributes: { unit_of_measurement: "kWh" } } } });
+  assert.deepEqual(facts(ctx, m, .6).map((f) => f.key), ["used"]);
+  assert.equal(facts(ctx, m, .6)[0].value, "0.60");
+  assert.deepEqual(facts(ctx, m).map((f) => f.key), ["door"]);
+});
+
+test("the display's word says what the machine does, and nothing while it stands", () => {
+  const word = (kind, state, over) => { const { ctx, m } = one(sensor(kind, state, over)); return displayWord(ctx, m); };
+  assert.equal(word("dishwasher", "running"), "WASHING");
+  assert.equal(word("dishwasher", "running", { phase: "dry" }), "DRYING");
+  assert.equal(word("washer", "running"), "ON");
+  assert.equal(word("washer", "paused"), "PAUSE");
+  assert.equal(word("dryer", "done"), "DONE");
+  for (const state of ["ready", "off", "offline", "delayed"]) assert.equal(word("dishwasher", state), "");
+});

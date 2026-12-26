@@ -24,9 +24,10 @@ function weatherHtml(ctx) {
 function switchHtml(ctx, page) {
   const items = (typeof page?.switch === "function" ? page.switch(ctx) : null) ?? [];
   if (!items.length) return "";
+  // An item may say itself whether it is on (`on`): the page then knows better than the route.
   const pressed = ctx.route.sub ?? items[0].sub;
   return `<div class="seg" role="group">${items.map((i) =>
-    `<button data-sub="${esc(i.sub)}" aria-pressed="${i.sub === pressed}">${esc(i.label)}</button>`).join("")}</div>`;
+    `<button data-sub="${esc(i.sub)}" aria-pressed="${i.on ?? i.sub === pressed}">${esc(i.label)}</button>`).join("")}</div>`;
 }
 
 // Keep a stable entry and a return path on every dashboard page. Routine pills
@@ -77,6 +78,7 @@ export const HEADER_CSS = `
   .stage[data-ui="dashboard"] :is(.top p, .right .wx, .right .time) { display: none; }
   .stage[data-ui="dashboard"] .right { flex-wrap: wrap; margin-left: 0; gap: 8px; }
   .stage[data-ui="dashboard"] .seg button { padding-inline: 12px; }
+  .stage[data-ui="dashboard"] .seg { flex: 0 1 auto; flex-wrap: wrap; }
 }
 .stage[data-ui="ambient"] .top { gap: var(--gap-amb-head); }
 .stage[data-ui="ambient"] .right { gap: var(--gap-amb-head); }
