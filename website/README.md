@@ -22,6 +22,11 @@ npm run e2e
 on loopback port 4336. No runtime API, Python service or Home Assistant connection
 is part of the deployed website.
 
+The npm overrides for `glob`, `minimatch` and `parse5` keep Jest, jsdom and ESLint on
+patched dependencies. ESLint plugins that use the older `minimatch` 3 API keep it.
+When updating those tools, remove each override once a clean install passes
+`npm audit`, the checks above and `npm test -- --runInBand --coverage` without it.
+
 ## Updating public content
 
 `content/publication.json` selects exact component tags and commit SHAs and an
