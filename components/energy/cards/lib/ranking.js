@@ -56,12 +56,17 @@ export function rankNow({ devices, watts, homeWatts, excessMs }) {
     patient: excessMs < EXCESS_MS, silent: (d) => read.get(d.stat) == null && !covered(d) });
 }
 
+// What a meter counted in a period: {value (kWh, or null), since, until}, the times only where it did not count all of it.
+export function countedIn({ start, end, rows: data }, stat) {
+  const rows = data.get(stat) ?? [], span = spanOf(rows, start, end);
+  return { value: sumIn(rows, start, end), since: span && span.from > start ? span.from : null, until: span && span.to < end ? span.to : null };
+}
+
 export function rankPeriod({ devices, home, sums: { start, end, rows: data } }) {
   const of = (stat) => data.get(stat) ?? [];
   const rows = devices.map((d) => {
-    const value = sumIn(of(d.stat), start, end), span = spanOf(of(d.stat), start, end);
-    return { stat: d.stat, name: d.name, within: d.within, kind: value == null ? "no_data" : value < REST_KWH ? "zero" : "on", value,
-      since: span && span.from > start ? span.from : null, until: span && span.to < end ? span.to : null };
+    const { value, since, until } = countedIn({ start, end, rows: data }, d.stat);
+    return { stat: d.stat, name: d.name, within: d.within, kind: value == null ? "no_data" : value < REST_KWH ? "zero" : "on", value, since, until };
   });
   // The home and the devices are set against each other only while all of the home's counters counted.
   const spans = [...home.plus, ...home.minus].map((s) => {

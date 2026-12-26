@@ -263,6 +263,18 @@
         "dishwasher": "Dishwasher",
         "speaker": "Speaker"
       }
+    },
+    "device": {
+      "now": "now",
+      "now_most": "now, highest today {value}",
+      "axis_now": "now",
+      "today": "Today",
+      "week": "This week",
+      "month": "This month",
+      "voltage": "Voltage",
+      "current": "Current",
+      "meter": "Meter",
+      "old": "as of {time}, no newer data"
     }
   }
 }

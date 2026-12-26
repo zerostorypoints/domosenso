@@ -263,6 +263,18 @@
         "dishwasher": "Zmywarka",
         "speaker": "Głośnik"
       }
+    },
+    "device": {
+      "now": "teraz",
+      "now_most": "teraz, najwięcej dziś {value}",
+      "axis_now": "teraz",
+      "today": "Dziś",
+      "week": "Ten tydzień",
+      "month": "Ten miesiąc",
+      "voltage": "Napięcie",
+      "current": "Natężenie",
+      "meter": "Licznik",
+      "old": "stan z {time}, brak nowszych danych"
     }
   }
 }

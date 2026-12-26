@@ -263,6 +263,18 @@
         "dishwasher": "Geschirrspüler",
         "speaker": "Lautsprecher"
       }
+    },
+    "device": {
+      "now": "jetzt",
+      "now_most": "jetzt, heute höchstens {value}",
+      "axis_now": "jetzt",
+      "today": "Heute",
+      "week": "Diese Woche",
+      "month": "Dieser Monat",
+      "voltage": "Spannung",
+      "current": "Strom",
+      "meter": "Zähler",
+      "old": "Stand {time}, keine neueren Daten"
     }
   }
 }

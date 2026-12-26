@@ -79,6 +79,7 @@ artifacts:
   dashboard_cards:
     - cards/energy-advice-card.js         # is now a good moment for a load; a tap shows reasons and prices
     - cards/energy-cost-card.js           # cost today with the two weeks before, this week, this month, now, sold
+    - cards/energy-device-card.js         # one device: its power now and today, its energy today, this week and this month
     - cards/energy-devices-card.js        # the devices that use the most, now, today, this week, this month, and what has no meter
     - cards/energy-flow-card.js           # the home's use by source over a day or a week, now, the battery
     - cards/energy-meters-card.js         # two meters side by side: which feeds the home, the day, the last 24 hours
@@ -113,6 +114,7 @@ provides:
   surfaces:
     - {id: "custom:energy-advice-card", stability: stable, note: "no config; the headline carries data-verdict; a tap turns the card to its reasons and prices"}
     - {id: "custom:energy-cost-card", stability: stable, note: "no config; a value whose entity is not there is left out"}
+    - {id: "custom:energy-device-card", stability: stable, note: "config stat (energy counter) and rate (power sensor), one of them needed, voltage, current; property run {label, kwh} | null, a further figure; no title and no frame, for a host's window"}
     - {id: "custom:energy-devices-card", stability: stable, note: "config period (now | today | week | month; default now), the view it opens on; its devices are Home Assistant's Energy settings, Individual devices"}
     - {id: "custom:energy-flow-card", stability: stable, note: "config hours (24 | 168; default 24), parts (list of chart, today, now, battery; default all); a host that sets its height sets --energy-part-min: 0px"}
     - {id: "custom:energy-now-card", stability: stable, note: "config parts (list of flow, today, loads; default all); an appliance of sensor.energy_appliances that runs says so instead of its advice; fills the height its host gives, at least 320 px without one"}
