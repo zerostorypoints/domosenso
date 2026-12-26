@@ -1512,7 +1512,10 @@
         "unknown": "Teraz nie wiadomo",
         "tomorrow": "jutra, {time}"
       },
-      "now": "Teraz"
+      "now": "Teraz",
+      "sources": "Źródła",
+      "installation": "Instalacja",
+      "devices": "Urządzenia"
     },
     "appliances": {
       "laundry": "Pranie",

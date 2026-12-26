@@ -4,7 +4,7 @@ import { hostOf } from "../widgets/testing/demo.mjs";
 import { makeContext } from "../core/context.js";
 import { AMBIENT_ENERGY, ENERGY, ENERGY_DETAILS } from "./energy.js";
 
-const FLOW = "custom:energy-flow-card", ADVICE = "custom:energy-advice-card", COST = "custom:energy-cost-card", GLANCE = "custom:energy-now-card";
+const FLOW = "custom:energy-flow-card", ADVICE = "custom:energy-advice-card", COST = "custom:energy-cost-card", GLANCE = "custom:energy-now-card", METERS = "custom:energy-meters-card", WIRING = "custom:installation-diagram-card", DEVICES = "custom:energy-devices-card";
 const st = (state, attributes = {}, last_changed = "2026-12-06T09:30:00") => ({ state: String(state), attributes, last_changed });
 const ALL = { "sensor.energy_home_power": st(500), "sensor.energy_battery_power": st(100), "sensor.energy_main_source": st("grid"),
   "sensor.energy_advice": st("now"), "sensor.energy_cost_rate": st(0.2) };
@@ -34,7 +34,7 @@ test("without the component the page shows its empty line, once", async () => {
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(host.textContent.replace(ENERGY_CSS(host), "").trim(), "The energy component is not installed");
   ENERGY.waitMs = undefined;
-  for (const type of [FLOW, ADVICE, COST, GLANCE]) {
+  for (const type of [FLOW, ADVICE, COST, GLANCE, METERS, WIRING, DEVICES]) {
     customElements.define(type.slice(7), class extends HTMLElement {
       setConfig(c) { this.config = c; made.push(this); }
       set hass(h) { this.got = h; }
@@ -96,6 +96,21 @@ test("the page opens on the picture; a tap leads to the details, the switch back
   handle.destroy();
 });
 
+test("a second meter brings Sources to the switch and its card; without one the picture stands", async () => {
+  const two = { ...ALL, "sensor.energy_meters": st("grid") };
+  assert.deepEqual(ENERGY.switch(ctxOf(two)).map((x) => [x.sub, x.label]), [["now", "Now"], ["sources", "Sources"], ["day", "24 h"], ["week", "7 days"]]);
+  const { handle } = mountPage(ctxOf(two, { sub: "sources" }));
+  await flush();
+  assert.deepEqual(shown().map(([type]) => type), [METERS]);
+  handle.update(ctxOf(two, { sub: "day" }));
+  await flush();
+  assert.equal(shown().length, 5);
+  handle.update(ctxOf(ALL, { sub: "sources" }));
+  await flush();
+  assert.deepEqual(shown().map(([type]) => type), [GLANCE]);
+  handle.destroy();
+});
+
 test("the details are a page of their own only where the screen asks for them", async () => {
   assert.equal(ENERGY_DETAILS.available(ctxOf(ALL)), false);
   const ctx = Object.assign(ctxOf(ALL, { sub: null }), { settings: { energy_details: true } });
@@ -112,5 +127,35 @@ test("Ambient shows the page's first screen, advice included, and leads to the p
   await flush();
   assert.deepEqual(made.at(-1).config, { type: GLANCE });
   assert.ok(host.querySelector('[data-go="energy"]'));
+  handle.destroy();
+});
+
+test("the wiring is there only where the home asks for it and its component is there", async () => {
+  const states = { ...ALL, "sensor.installation_diagram": st("on_grid") }, asked = { energy_page: true, installation_page: true };
+  const subs = (s, config) => ENERGY.switch(ctxOf(s, { config })).map((x) => x.sub);
+  assert.deepEqual(subs(states, asked), ["now", "installation", "day", "week"]);
+  assert.deepEqual(subs(states, { energy_page: true }), ["now", "day", "week"]);
+  assert.deepEqual(subs(ALL, asked), ["now", "day", "week"]);
+  const { handle } = mountPage(ctxOf(states, { sub: "installation", config: asked }));
+  await flush();
+  assert.deepEqual(shown().map(([type]) => type), [WIRING]);
+  handle.update(ctxOf(states, { sub: "installation" }));
+  await flush();
+  assert.deepEqual(shown().map(([type]) => type), [GLANCE]);
+  handle.destroy();
+});
+
+test("the devices that use the most are a view where the home asks for it", async () => {
+  const asked = { energy_page: true, devices_page: true }, full = { ...ALL, "sensor.energy_meters": st("grid"), "sensor.installation_diagram": st("on_grid") };
+  const subs = (s, config) => ENERGY.switch(ctxOf(s, { config })).map((x) => x.sub);
+  assert.deepEqual(subs(ALL, asked), ["now", "devices", "day", "week"]);
+  assert.deepEqual(subs(full, { ...asked, installation_page: true }), ["now", "sources", "installation", "devices", "day", "week"]);
+  assert.equal(ENERGY.switch(ctxOf(ALL, { config: asked }))[1].label, "Devices");
+  const { handle } = mountPage(ctxOf(ALL, { sub: "devices", config: asked }));
+  await flush();
+  assert.deepEqual(shown().map(([type]) => type), [DEVICES]);
+  handle.update(ctxOf(ALL, { sub: "devices" }));
+  await flush();
+  assert.deepEqual(shown().map(([type]) => type), [GLANCE]);
   handle.destroy();
 });

@@ -1381,7 +1381,10 @@ home.
 
 ### Energy (0.54.0, SPEC-100)
 
-With `energy: true` and the component `energy` installed, Ramka NG has the page Energy. It opens on a
+With `energy: true` and the component `energy` installed, Ramka NG has the page Energy (with a second electricity meter in `energy`'s input `meters` also
+*Sources* (0.56.0): both meters side by side, and with `installation_diagram: true` and the component `installation-diagram`
+*Installation* (0.56.0): the home's wiring, and with `energy_devices: true` (0.56.0, `energy` 0.3.0) *Devices*: which of them use the
+most now, today, this week and this month, as entered in Home Assistant's Energy settings). It opens on a
 picture of what flows where now, what electricity costs and what the appliances do; a tap leads to the details: the
 advice, the cost, the use by source over 24 hours or 7 days, and the battery. Each screen remembers which of the two
 it shows (`input_boolean.<prefix>_ng_<s>_energy_details`). Ambient's rotation can show the picture as its page `energy`. The Status page leads with the advice over the full width, then the main source and what the home

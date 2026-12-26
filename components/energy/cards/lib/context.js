@@ -19,7 +19,8 @@ export function contextOf(hass, config) {
   };
 }
 
-// `reads`: the ids a card draws from; `config(raw)` returns the checked config or throws.
+// `reads`: the ids a card draws from; a view that learns of further ones while it is shown names them with
+// its own `reads()`, and gets every hass, also one it need not draw, through `keep(ctx)`. `config(raw)` returns the checked config or throws.
 export function define(name, { reads, content, config = (c) => c, size, description }) {
   class EnergyCard extends HTMLElement {
     setConfig(raw) {
@@ -31,7 +32,10 @@ export function define(name, { reads, content, config = (c) => c, size, descript
     set hass(hass) {
       const old = this._hass;
       this._hass = hass;
-      if (old && this._view && language(old) === language(hass) && reads.every((id) => old.states?.[id] === hass.states?.[id])) return;
+      if (old && this._view && language(old) === language(hass) && [...reads, ...(this._view.reads?.() ?? [])].every((id) => old.states?.[id] === hass.states?.[id])) {
+        this._view.keep?.(contextOf(hass, this._config));
+        return;
+      }
       this._draw();
     }
 

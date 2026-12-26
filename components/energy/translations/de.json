@@ -185,6 +185,73 @@
         "few": "{count} Geräte laufen",
         "many": "{count} Geräte laufen"
       }
+    },
+    "meters": {
+      "title_day": "Woher das Haus versorgt wurde",
+      "grid": "Netz",
+      "green": "Grün",
+      "active": "versorgt das Haus",
+      "green_share": "{share} % grün",
+      "today": "heute",
+      "hours": "Pro Stunde, letzte 24 Stunden",
+      "below": "unter der Linie: eingespeist",
+      "bought": "Heute bezogen",
+      "sold": "Heute eingespeist",
+      "cost": "Kosten heute",
+      "total_grid": "Zähler: bezogen / eingespeist",
+      "given": "Heute geliefert",
+      "from_solar": "von der Sonne",
+      "from_battery": "aus der Batterie",
+      "taken": "Heute vom Wechselrichter bezogen",
+      "total_green": "Zähler: geliefert / bezogen",
+      "no_reading": "kein Messwert",
+      "rest": "in Ruhe",
+      "missing": "Kein zweiter Zähler eingerichtet",
+      "no_history": "Der Verlauf beginnt nach den ersten Minuten",
+      "grid_is": {
+        "home": "Bezug für das Haus",
+        "inverter": "Bezug für Wechselrichter und Batterie",
+        "sells": "speist den Überschuss ein"
+      },
+      "green_is": {
+        "solar": "von der Sonne",
+        "battery": "aus der Batterie",
+        "both": "von Sonne und Batterie",
+        "gives": "liefert ans Haus",
+        "sold": "alles wird eingespeist",
+        "takes": "der Wechselrichter bezieht {power}"
+      },
+      "power_by": "Leistung",
+      "voltage_by": "Spannung",
+      "current_by": "Strom",
+      "apparent_by": "Scheinleistung",
+      "reactive_by": "Blindleistung",
+      "factor_by": "Leistungsfaktor",
+      "all_phases": "Gesamt",
+      "frequency": "Frequenz",
+      "demand_max": "Höchste mittlere Leistung",
+      "neutral_max": "Höchster Neutralleiterstrom",
+      "reactive_total": "Blindenergie: Bezug / Abgabe"
+    },
+    "devices": {
+      "title": "Was am meisten verbraucht",
+      "period": {
+        "now": "Jetzt",
+        "today": "Tag",
+        "week": "Woche",
+        "month": "Monat"
+      },
+      "rest": "Ohne eigenen Zähler",
+      "offline": "keine Verbindung",
+      "no_power": "keine Leistungsanzeige",
+      "no_data": "noch keine Daten",
+      "since": "seit {time}",
+      "until": "bis {time}",
+      "within": "Teil von: {name}",
+      "includes": "zusammen mit: {names}",
+      "incomplete": "Verbrauch des Hauses unvollständig",
+      "none": "Noch keine Geräte. Öffne Energie in der Seitenleiste von Home Assistant, wähle oben im Menü ⋮ das Bearbeiten und füge unten auf der Seite ein Gerät hinzu.",
+      "unreadable": "Die Daten von Home Assistant konnten nicht gelesen werden"
     }
   }
 }

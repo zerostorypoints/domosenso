@@ -1,0 +1,19 @@
+# For a home whose tablet has no presence radar: copy to packages/ (a `local:` file of the home) and name both
+# entities under `radar` in domosenso/ramka.inputs.yaml:
+#   radar: {presence: binary_sensor.home_ramka_presence, distance: sensor.home_ramka_distance}
+# Somebody is always present, so the screen stays lit; 0 cm is read as nobody near, so controls open on a tap only.
+# A screen that is always lit uses more power and ages faster. Replace this file when there is a radar.
+template:
+  - binary_sensor:
+      - name: Home Ramka presence
+        unique_id: home_ramka_presence
+        default_entity_id: binary_sensor.home_ramka_presence
+        device_class: presence
+        state: "{{ true }}"
+    sensor:
+      - name: Home Ramka distance
+        unique_id: home_ramka_distance
+        default_entity_id: sensor.home_ramka_distance
+        unit_of_measurement: cm
+        device_class: distance
+        state: "{{ 0 }}"

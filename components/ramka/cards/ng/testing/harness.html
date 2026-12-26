@@ -82,6 +82,7 @@
     notices: q.get("notices") === "hub" ? "hub" : "none",
     hub: q.get("hub") || "",      // the hub's scene variant (fixture-hass.mjs sceneNotices)
     lang: ["pl", "de"].includes(q.get("lang")) ? q.get("lang") : "en",
+    installation: q.get("installation") || "",   // a moment of the fictional installation (installation-diagram testing/home.mjs)
     energy: q.get("energy") || "",   // the component energy's moment (fixture-hass.mjs sceneEnergy)
     details: q.get("details") === "1",
     machines: q.get("machines") || "",   // the component appliances' scene (fixture-hass.mjs sceneMachines)
@@ -107,8 +108,9 @@
     // A title cut short with an ellipsis ends where its h1 does.
     const h = h1.getBoundingClientRect();
     const tt = { left: t.left, right: Math.min(t.right, h.right), bottom: t.bottom, width: t.width };
-    const items = [h1.textContent.trim() ? tt : null, ...[...top.querySelectorAll(".right > *")].map((e) => e.getBoundingClientRect())].filter((r) => r && r.width);
-    // On a phone the controls stand in a row of their own under the title.
+    const items = [h1.textContent.trim() ? tt : null, ...[...top.querySelectorAll(".right > *")].map((e) => e.getBoundingClientRect())].filter((r) => r && r.width)
+      .sort((a, b) => (a.bottom <= b.top ? -1 : b.bottom <= a.top ? 1 : a.left - b.left));
+    // On a narrow page the controls stand in a row of their own under the title.
     const gaps = items.slice(1).flatMap((r, i) => (r.top >= items[i].bottom ? [] : [r1(r.left - items[i].right)]));
     const bottom = Math.max(...items.map((r) => r.bottom));
     const m = { ui, title: h1.textContent.trim() ? r1(t.left - left) : null, clock: c.width ? r1(s.right - c.right) : null, bodyL: r1(b.left - left), bodyR: r1(s.right - b.right),
@@ -222,7 +224,8 @@
     }
     // The dashboard's language is the card's (it wins over Home Assistant's).
     config.lang = opts.lang;
-    if (opts.energy) await Promise.all(["now", "advice", "cost", "flow"].map((n) => import(`../../../../energy/cards/energy-${n}-card.js`)));
+    if (opts.installation) await import("../../../../installation-diagram/cards/installation-diagram-card.js");
+    if (opts.energy) await Promise.all(["now", "advice", "cost", "flow", "meters", "devices"].map((n) => import(`../../../../energy/cards/energy-${n}-card.js`)));
     config.screen = { ...config.screen, placement: opts.placement };
     // ?screen=plan: the home has the floorplan component: its own card, with the demo home's plan.
     if ((q.get("screen") === "plan" || q.has("ambientC")) && !config.floorplan) {
@@ -335,6 +338,18 @@
       if (!el) throw new Error(`tap: nothing matches ${q.get("tap")}`);
       el.click();
     }
+    // ?open=<block>: that block of the installation diagram open.
+    if (q.get("open")) {
+      await new Promise((r) => setTimeout(r, 300));
+      const find = (root) => root.querySelector("installation-diagram-card") ?? [...root.querySelectorAll("*")].map((e) => e.shadowRoot && find(e.shadowRoot)).find(Boolean);
+      find(document).shadowRoot.querySelector(q.get("open") === "legend" ? ".key" : `[data-block="${q.get("open")}"]`).dispatchEvent(new Event("click"));
+    }
+    // ?devices=<period>: that view of the energy devices card.
+    if (q.get("devices")) {
+      await new Promise((r) => setTimeout(r, 300));
+      const find = (root) => root.querySelector("energy-devices-card") ?? [...root.querySelectorAll("*")].map((e) => e.shadowRoot && find(e.shadowRoot)).find(Boolean);
+      find(document).shadowRoot.querySelector(`[data-period="${q.get("devices")}"]`).click();
+    }
     // ?then=<scene>[,<scene>...]: the machines change after the page has loaded, one scene after the other.
     window.__then = async (scene) => {
       const { sceneMachines } = await import("./fixture-hass.mjs"), kept = Object.entries(app._hass.states).filter(([id]) => !id.startsWith("sensor.appliances_"));
@@ -352,6 +367,8 @@
     const walk = (root, out) => {
       for (const el of root.querySelectorAll("*")) {
         const r = el.getBoundingClientRect();
+        // What stands in a part made to scroll sideways may be wider than it; the part itself may not.
+        if (el.parentElement?.closest("[data-scrolls]")) continue;
         // Decorative layers (aria-hidden, e.g. a blurred cover clipped by its card) may extend past the edge.
         if (r.width > 0 && el.getAttribute("aria-hidden") !== "true" && (r.right > width + 1 || r.left < -1)) out.push(`${el.localName}.${String(el.className?.baseVal ?? el.className).split(" ")[0]} ${Math.round(r.left)}..${Math.round(r.right)}`);
         if (el.shadowRoot && el.getAttribute("aria-hidden") !== "true") walk(el.shadowRoot, out);

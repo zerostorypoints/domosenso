@@ -62,6 +62,10 @@
    "notices": [],
    "page": true
   },
+  "installation-diagram": {
+   "notices": [],
+   "page": false
+  },
   "knob": {
    "notices": [],
    "page": true

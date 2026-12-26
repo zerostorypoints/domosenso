@@ -4,6 +4,11 @@
 // over 24 h or 7 days by source, the day's counters and the battery. What feeds the home now is the
 // picture's. On a screen too short for all of it the details scroll.
 //
+// A home with a second meter, between it and its own sources, has one more: both meters side by side
+// (`sources`, energy-meters-card), there while the component's sensor.energy_meters is. A home that asks for
+// it (input installation_diagram, SPEC-102) has its wiring as a diagram (`installation`),
+// and with energy_devices (SPEC-104) the devices that use the most (`devices`, energy-devices-card).
+//
 // `energy_details` is the same details as a page of their own in the rail, for a home whose screen asks for
 // it (Settings, helper energy_details; off at first). Ambient shows the page's first screen as it is.
 //
@@ -29,6 +34,8 @@ const CSS = `
 .enp [data-card="battery"] { flex: 0 0 32%; }
 .enp .enow1 { flex: 1 1 0; min-height: 0; cursor: pointer; }
 .enp .enow1 > * { height: 100%; }
+.enp .einst, .enp .edev { flex: 1 1 0; min-height: 0; }
+.enp .emeters { flex: 1 0 auto; min-width: 0; display: grid; }
 .enp .hosted-empty { height: auto; padding: 18px 20px; font-size: var(--t-body); color: var(--muted); }
 .enp[data-orient="portrait"] .etop { grid-template-columns: minmax(0, 1fr); }
 `;
@@ -57,23 +64,30 @@ export const ENERGY = {
     const from = new Date(ctx.hass.states[MAIN]?.last_changed ?? NaN);
     return Number.isNaN(from.getTime()) ? what : ctx.t("ng.energy.since", { what, time: formatDate(ctx.hass, from, { hour: "2-digit", minute: "2-digit" }) });
   },
-  switch: (ctx) => [{ sub: "now", label: ctx.t("ng.energy.now") }, ...SPANS(ctx)],
+  switch: (ctx) => [{ sub: "now", label: ctx.t("ng.energy.now") }, ...(hasMeters(ctx) ? [{ sub: "sources", label: ctx.t("ng.energy.sources") }] : []),
+    ...(hasInstallation(ctx) ? [{ sub: "installation", label: ctx.t("ng.energy.installation") }] : []),
+    ...(hasDevices(ctx) ? [{ sub: "devices", label: ctx.t("ng.energy.devices") }] : []), ...SPANS(ctx)],
 
   mount(host, ctx) {
     let shown = null, view = null;
     function update(c) {
       ctx = c;
-      const detailed = ["day", "week"].includes(ctx.route?.sub);
-      if (view && detailed === shown) { view.update(ctx); return; }
+      const sub = ctx.route?.sub;
+      const next = ["day", "week"].includes(sub) ? details : sub === "sources" && hasMeters(ctx) ? meters : sub === "installation" && hasInstallation(ctx) ? installation
+        : sub === "devices" && hasDevices(ctx) ? devices : picture;
+      if (view && next === shown) { view.update(ctx); return; }
       view?.destroy();
-      shown = detailed;
-      view = (detailed ? details : picture)(host, ctx);
+      shown = next;
+      view = next(host, ctx);
     }
     update(ctx);
     return { update, onHass(h) { view.update({ ...ctx, hass: h }); }, destroy() { view.destroy(); }, entities: [MAIN] };
   },
 };
 
+const hasMeters = (ctx) => !!ctx.hass?.states?.["sensor.energy_meters"];
+const hasInstallation = (ctx) => !!ctx.config?.installation_page && !!ctx.hass?.states?.["sensor.installation_diagram"];
+const hasDevices = (ctx) => !!ctx.config?.devices_page;
 const SPANS = (ctx) => [{ sub: "day", label: ctx.t("ng.climate.day") }, { sub: "week", label: ctx.t("ng.climate.week") }];
 const waiting = () => (ENERGY.waitMs === undefined ? {} : { wait: ENERGY.waitMs });
 
@@ -83,6 +97,27 @@ function picture(host, ctx) {
   const slot = host.querySelector(".enow1");
   slot.addEventListener("click", () => ctx.go?.({ page: "energy", sub: "day" }));
   const card = mountHosted(slot, "custom:energy-now-card", {}, ctx.hass, { empty: ctx.t("ng.energy.missing"), ...waiting() });
+  return { update(c) { ctx = c; card.update(c.hass); }, destroy() { card.destroy(); host.replaceChildren(); } };
+}
+
+// The two meters. They keep their own height where the screen is too short, and the page scrolls.
+function meters(host, ctx) {
+  host.innerHTML = `<style>${CSS}</style><div class="enp"><div class="emeters" data-card="meters"></div></div>`;
+  const card = mountHosted(host.querySelector(".emeters"), "custom:energy-meters-card", {}, ctx.hass, { empty: ctx.t("ng.energy.missing"), ...waiting() });
+  return { update(c) { ctx = c; card.update(c.hass); }, destroy() { card.destroy(); host.replaceChildren(); } };
+}
+
+// The home's wiring; it fills the page and scrolls sideways in itself where the screen is narrow.
+function installation(host, ctx) {
+  host.innerHTML = `<style>${CSS}</style><div class="enp"><div class="einst" data-card="installation"></div></div>`;
+  const card = mountHosted(host.querySelector(".einst"), "custom:installation-diagram-card", {}, ctx.hass, { empty: ctx.t("ng.energy.missing"), ...waiting() });
+  return { update(c) { ctx = c; card.update(c.hass); }, destroy() { card.destroy(); host.replaceChildren(); } };
+}
+
+// The devices that use the most; the list scrolls in the card.
+function devices(host, ctx) {
+  host.innerHTML = `<style>${CSS}</style><div class="enp"><div class="edev" data-card="devices"></div></div>`;
+  const card = mountHosted(host.querySelector(".edev"), "custom:energy-devices-card", {}, ctx.hass, { empty: ctx.t("ng.energy.missing"), ...waiting() });
   return { update(c) { ctx = c; card.update(c.hass); }, destroy() { card.destroy(); host.replaceChildren(); } };
 }
 

@@ -185,6 +185,73 @@
         "few": "działają {count} urządzenia",
         "many": "działa {count} urządzeń"
       }
+    },
+    "meters": {
+      "title_day": "Co zasilało dom",
+      "grid": "Sieć",
+      "green": "Zielona",
+      "active": "zasila dom",
+      "green_share": "{share}% zielonej",
+      "today": "dziś",
+      "hours": "Godzina po godzinie, ostatnie 24 godziny",
+      "below": "pod linią: sprzedaż",
+      "bought": "Pobrano dziś",
+      "sold": "Sprzedano dziś",
+      "cost": "Koszt dziś",
+      "total_grid": "Licznik: pobrano / sprzedano",
+      "given": "Oddano dziś",
+      "from_solar": "ze słońca",
+      "from_battery": "z akumulatora",
+      "taken": "Pobrał falownik dziś",
+      "total_green": "Licznik: oddano / pobrano",
+      "no_reading": "brak odczytu",
+      "rest": "spoczynek",
+      "missing": "Nie ustawiono drugiego licznika",
+      "no_history": "Historia zacznie się po pierwszych minutach",
+      "grid_is": {
+        "home": "pobór dla domu",
+        "inverter": "pobór dla falownika i akumulatora",
+        "sells": "sprzedaż nadwyżki"
+      },
+      "green_is": {
+        "solar": "ze słońca",
+        "battery": "z akumulatora",
+        "both": "ze słońca i z akumulatora",
+        "gives": "zasila dom",
+        "sold": "wszystko idzie na sprzedaż",
+        "takes": "falownik pobiera {power}"
+      },
+      "power_by": "Moc",
+      "voltage_by": "Napięcie",
+      "current_by": "Prąd",
+      "apparent_by": "Moc pozorna",
+      "reactive_by": "Moc bierna",
+      "factor_by": "Współcz. mocy",
+      "all_phases": "Razem",
+      "frequency": "Częstotliwość",
+      "demand_max": "Największa moc średnia",
+      "neutral_max": "Największy prąd N",
+      "reactive_total": "Bierna: pobrana / oddana"
+    },
+    "devices": {
+      "title": "Co pobiera najwięcej",
+      "period": {
+        "now": "Teraz",
+        "today": "Dzień",
+        "week": "Tydzień",
+        "month": "Miesiąc"
+      },
+      "rest": "Bez własnego pomiaru",
+      "offline": "brak połączenia",
+      "no_power": "brak odczytu mocy",
+      "no_data": "jeszcze brak danych",
+      "since": "od {time}",
+      "until": "do {time}",
+      "within": "wliczone w: {name}",
+      "includes": "razem z: {names}",
+      "incomplete": "zużycie domu niepełne",
+      "none": "Nie ma jeszcze urządzeń. Otwórz Energię w menu bocznym Home Assistanta, w menu ⋮ u góry wybierz edycję i dodaj urządzenie na dole strony.",
+      "unreadable": "Nie udało się odczytać danych z Home Assistant"
     }
   }
 }

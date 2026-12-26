@@ -1512,7 +1512,10 @@
         "unknown": "Not known right now",
         "tomorrow": "tomorrow, {time}"
       },
-      "now": "Now"
+      "now": "Now",
+      "sources": "Sources",
+      "installation": "Installation",
+      "devices": "Devices"
     },
     "appliances": {
       "laundry": "Laundry",

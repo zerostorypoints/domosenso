@@ -527,3 +527,66 @@ def test_a_wrong_refresh_is_refused(tmp_path, bad):
 
 def test_without_appliances_there_is_no_entity(tmp_path):
     assert "sensor.energy_appliances" not in sensors(render(tmp_path))
+
+
+GREEN = {"power": "sensor.green", "given_total": "sensor.green_out", "taken_total": "sensor.green_in", "phases": ["sensor.g1", "sensor.g2", "sensor.g3"]}
+METERS = {"green": GREEN, "grid": {"bought_total": "sensor.grid_in", "sold_total": "sensor.grid_out", "voltages": ["sensor.u1"]}}
+
+
+def test_the_green_meter_becomes_entities(tmp_path):
+    pkg = render(tmp_path, meters=METERS)
+    found = sensors(pkg)
+    assert pkg["utility_meter"]["energy_meter_green_given_today"] == {
+        "name": "Energy meter green given today", "unique_id": "energy_meter_green_given_today", "source": "sensor.green_out", "cycle": "daily"}
+    power = found["sensor.energy_green_power"][0]
+    assert power["attributes"]["source"] == "sensor.green"
+    assert float(evaluate(power["state"], {"sensor.green": ("-0.4", {"unit_of_measurement": "kW"})})) == -400
+    taken = found["sensor.energy_green_taken_today"][0]
+    assert float(evaluate(taken["state"], {"sensor.energy_meter_green_taken_today": ("1500", {"unit_of_measurement": "Wh"})})) == 1.5
+    refs = {k: native(evaluate(found["sensor.energy_meters"][0]["attributes"][k], {})) for k in ("grid", "green")}
+    assert refs == {"grid": {"bought_total": "sensor.grid_in", "sold_total": "sensor.grid_out", "phases": [], "voltages": ["sensor.u1"]},
+                    "green": {"given_total": "sensor.green_out", "taken_total": "sensor.green_in", "phases": GREEN["phases"], "voltages": []}}
+
+
+def test_what_else_a_meter_reads_goes_to_its_tile(tmp_path):
+    more = {**{k: [f"sensor.{k}_{i}" for i in (1, 2, 3)] for k in ("currents", "apparent", "reactive", "factors")},
+            **{k: f"sensor.{k}" for k in ("apparent_total", "reactive_total", "factor_total", "frequency", "demand_max", "neutral_max", "reactive_in_total", "reactive_out_total")}}
+    found = sensors(render(tmp_path, meters={"green": {**GREEN, **more}, "grid": more}))["sensor.energy_meters"][0]["attributes"]
+    assert native(evaluate(found["grid"], {})) == {**more, "phases": [], "voltages": []}
+    assert native(evaluate(found["green"], {})) == {**{k: v for k, v in GREEN.items() if k != "power"}, **more, "voltages": []}
+
+
+def test_a_green_meter_wired_the_other_way_round(tmp_path):
+    power = sensors(render(tmp_path, meters={"green": {**GREEN, "power_positive": "taking"}}))["sensor.energy_green_power"][0]
+    assert float(evaluate(power["state"], {"sensor.green": ("-700", W)})) == 700
+    assert power["attributes"]["sign"] == "{{ -1 }}"
+
+
+@pytest.mark.parametrize("grid, green, active", [
+    (1355, -167, "grid"), (-900, 1600, "green"), (90, 720, "green"), (720, 90, "grid"),
+    (1800, -1790, "none"),          # the grid only charges the battery
+    (-900, 890, "none"), (5, 3, "none"), ("unavailable", 700, "None"), (300, "unknown", "None")])
+def test_which_meter_feeds_the_home(tmp_path, grid, green, active):
+    state = sensors(render(tmp_path, meters=METERS))["sensor.energy_meters"][0]["state"]
+    assert evaluate(state, {"sensor.energy_grid_power": (str(grid), W), "sensor.energy_green_power": (str(green), W)}).strip() == active
+
+
+def test_without_a_second_meter_there_is_no_entity_of_it(tmp_path):
+    pkg = render(tmp_path)
+    assert not [i for i in sensors(pkg) if "green" in i or "meters" in i]
+    assert "utility_meter" not in pkg
+
+
+def test_the_meters_of_cost_and_of_the_green_meter_stand_together(tmp_path):
+    pkg = render(tmp_path, home=HOME_PRICE, price={"currency": "PLN"}, cost={"bought": ["sensor.a"]}, meters=METERS)
+    assert {"energy_meter_bought_1_today", "energy_meter_green_given_today", "energy_meter_green_taken_today"} <= set(pkg["utility_meter"])
+
+
+@pytest.mark.parametrize("bad", [
+    {"meters": {"grid": METERS["grid"]}}, {"meters": {"green": {"power": "sensor.green"}}}, {"meters": {"green": {**GREEN, "power_positive": "buying"}}},
+    {"meters": {"green": {**GREEN, "phases": "sensor.g1"}}}, {"meters": {"green": {**GREEN, "phases": ["a.b"] * 4}}}, {"meters": {"green": {**GREEN, "volts": []}}},
+    {"meters": {"green": {**GREEN, "currents": "sensor.i"}}}, {"meters": {"green": {**GREEN, "frequency": ["sensor.f"]}}},
+    {"meters": METERS, "power": {"home": "sensor.load"}}])
+def test_wrong_meters_are_refused(tmp_path, bad):
+    with pytest.raises(RenderError):
+        render(tmp_path, **bad)

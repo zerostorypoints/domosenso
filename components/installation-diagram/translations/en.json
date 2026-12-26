@@ -1,0 +1,56 @@
+{
+  "meta": {
+    "description": "Draws the home's electrical installation as it is wired, from a description in a file: meters, inverters, solar panels, battery and circuits, with what flows where now and from which source. For homes that know their installation. It switches nothing.",
+    "assistant": {
+      "explain": {
+        "title": "About the installation diagram",
+        "description": "The installation diagram draws the home's own wiring from a description and shows what flows where. It switches nothing and is no protection. Installed metadata does not show current readings.",
+        "examples": [
+          "What does the installation diagram do?"
+        ]
+      }
+    }
+  },
+  "card": {
+    "name": "Installation",
+    "missing": "No installation is described yet",
+    "outage": "No power from the grid",
+    "no_power": "no power",
+    "no_reading": "no reading",
+    "no_flow": "no flow",
+    "position": "position not known",
+    "rest": "at rest",
+    "buys": "buying",
+    "sells": "selling",
+    "gives": "giving",
+    "charges": "charging",
+    "close": "Close",
+    "open": "Show the readings of {name}",
+    "calculated": "calculated",
+    "measured": "measured",
+    "estimated": "estimate",
+    "legend": {
+      "name": "Legend",
+      "dashed": "dashed: no flow",
+      "contact": "switch, ? = position not known",
+      "ct": "CT, measures the current"
+    },
+    "kind": {
+      "grid": "Grid",
+      "meter": "Meter",
+      "solar": "Solar panels",
+      "battery": "Battery",
+      "inverter": "Inverter",
+      "loads": "Circuits",
+      "junction": "Junction"
+    },
+    "source": {
+      "grid": "Grid",
+      "solar": "Sun",
+      "battery": "Battery"
+    },
+    "to": "to {name}",
+    "from": "from {name}",
+    "mix": "Fed by"
+  }
+}

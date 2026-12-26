@@ -2,6 +2,19 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.56.0 (unreleased) · Sources, Installation and Devices on the Energy page
+
+Three optional views; without their inputs nothing changes.
+
+*Sources* shows both electricity meters side by side where the component `energy` 0.3.0 has a second one (its input `meters`).
+
+With `installation_diagram: true` and the component `installation-diagram` the page has *Installation*, the home's
+wiring as a diagram.
+
+With the component `energy` 0.3.0 and `energy_devices: true` the Energy page has *Devices*: the devices with a meter of
+their own, largest first, now, today, this week and this month, and what has no meter. Enter the devices in Home
+Assistant: Energy in the sidebar, ⋮ > Edit dashboard, Individual electrical devices.
+
 ## 0.55.0 (2026-12-26) · NG Appliances page
 
 Optional. Install the component `appliances` 0.1.0, map the machines in its inputs and set `appliances: true` here: Ramka NG

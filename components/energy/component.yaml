@@ -1,7 +1,7 @@
 # Domosenso component manifest: energy (SPEC-100). What electricity costs, which source feeds the home,
 # and whether now is a good moment to start a load. It reads and advises; it switches nothing.
 id: energy
-version: 0.1.0
+version: 0.3.0
 summary: Which source feeds the home, what electricity costs and whether now is a good moment for a load
 description_key: meta.description
 photo: null
@@ -19,7 +19,7 @@ integrations:
   - {name: template, source: core, setup: "none: the package's sensors"}
   - {name: utility_meter, source: core, setup: "none: the package's meters of the day, week and month"}
   - {name: statistics, source: core, setup: "none: the package's averages, with solar and a price"}
-  - {name: energy, source: core, required: false, setup: "Settings > Dashboards > Energy: give the grid its price entity; Home Assistant then makes the cost sensors the input cost names"}
+  - {name: energy, source: core, required: false, setup: "Energy in the sidebar, ⋮ > Edit dashboard: give the grid its price entity; Home Assistant then makes the cost sensors the input cost names. Individual devices: every meter energy-devices-card is to list"}
 
 inputs:
   power:                          # live readings in W or kW; `grid` or `home` is needed, the other is then calculated
@@ -38,6 +38,10 @@ inputs:
     type: "{bought?: list[str], sold?: list[str]}"
     default: {}
     example: {bought: [sensor.grid_import_cost], sold: [sensor.grid_export_compensation]}
+  meters:                         # 0.2.0: a second electricity meter, between the home and its own sources (the green one), with power.grid the grid meter's own reading; optional totals, and what else either meter reads, for its tile: by phase (lists of 1 to 3) phases (power), voltages, currents, apparent, reactive, factors; for all phases apparent_total, reactive_total, factor_total, frequency, demand_max (the greatest mean power), neutral_max (the greatest mean neutral current), reactive_in_total, reactive_out_total
+    type: "{green: {power, power_positive?: giving | taking, given_total, taken_total?, ...readings}, grid?: {bought_total?, sold_total?, ...readings}}; readings: {phases?, voltages?, currents?, apparent?, reactive?, factors?: list[str], apparent_total?, reactive_total?, factor_total?, frequency?, demand_max?, neutral_max?, reactive_in_total?, reactive_out_total?}"
+    default: {}
+    example: {green: {power: sensor.solar_meter_power, given_total: sensor.solar_meter_export, taken_total: sensor.solar_meter_import}, grid: {bought_total: sensor.grid_meter_import, sold_total: sensor.grid_meter_export}}
   measured_by:                    # inverter: the readings are the inverter's, not the electricity meter's; the cards then say the costs are an estimate
     type: "meter | inverter"
     default: meter
@@ -75,7 +79,9 @@ artifacts:
   dashboard_cards:
     - cards/energy-advice-card.js         # is now a good moment for a load; a tap shows reasons and prices
     - cards/energy-cost-card.js           # cost today with the two weeks before, this week, this month, now, sold
+    - cards/energy-devices-card.js        # the devices that use the most, now, today, this week, this month, and what has no meter
     - cards/energy-flow-card.js           # the home's use by source over a day or a week, now, the battery
+    - cards/energy-meters-card.js         # two meters side by side: which feeds the home, the day, the last 24 hours
     - cards/energy-now-card.js            # a picture of what flows where now, cheap or dear, start the washing or wait
   services: []
 
@@ -89,6 +95,10 @@ provides:
     - {id: "sensor.energy_home_from_{solar,battery,grid}", quantity: power, stability: stable, note: "W; the home's use by source: the sun first, then the battery, then the grid"}
     - {id: sensor.energy_main_source, stability: stable, note: "solar | battery | grid | none (the home uses nothing)"}
     - {id: "sensor.energy_{used,solar,bought,sold}_today", stability: stable, note: "kWh since midnight, from the inputs today"}
+    # With meters.
+    - {id: sensor.energy_green_power, quantity: power, stability: stable, note: "W; the meter between the home and its own sources: above zero they give, below zero they take; attributes source and sign"}
+    - {id: "sensor.energy_green_{given,taken}_today", stability: stable, note: "kWh since midnight, from meters.green's totals; the day of the installation counts from then"}
+    - {id: sensor.energy_meters, stability: stable, note: "grid | green | none, the meter that feeds the home more, none below 30 W; unknown without a reading; attributes grid {bought_total?, sold_total?, phases, voltages, and the other readings named} and green {given_total, taken_total?, and the same}: the home's entities"}
     # With a price (energy.price of the home inputs); <cur> is price.currency.
     - {id: sensor.energy_price_now, stability: stable, note: "<cur>/kWh; attributes source, and cheap_below and dear_from where the home fixes them"}
     - {id: sensor.energy_sell_value, stability: stable, note: "<cur>/kWh, what a sold kWh brings; 0 with selling mode none; attribute mode"}
@@ -103,8 +113,10 @@ provides:
   surfaces:
     - {id: "custom:energy-advice-card", stability: stable, note: "no config; the headline carries data-verdict; a tap turns the card to its reasons and prices"}
     - {id: "custom:energy-cost-card", stability: stable, note: "no config; a value whose entity is not there is left out"}
+    - {id: "custom:energy-devices-card", stability: stable, note: "config period (now | today | week | month; default now), the view it opens on; its devices are Home Assistant's Energy settings, Individual devices"}
     - {id: "custom:energy-flow-card", stability: stable, note: "config hours (24 | 168; default 24), parts (list of chart, today, now, battery; default all); a host that sets its height sets --energy-part-min: 0px"}
     - {id: "custom:energy-now-card", stability: stable, note: "config parts (list of flow, today, loads; default all); an appliance of sensor.energy_appliances that runs says so instead of its advice; fills the height its host gives, at least 320 px without one"}
+    - {id: "custom:energy-meters-card", stability: stable, note: "no config; needs the input meters, else one line says so"}
     - {id: "card styles", stability: additive-only, note: "Ramka's custom properties (--card-bg, --text, --muted, --s1, --s2, --s3 and sizes) where a host sets them, else Home Assistant's theme"}
 
 consumes: []

@@ -73,6 +73,33 @@ const NOTHING = Promise.resolve([]);
 const millis = (v) => (typeof v === "number" ? v : typeof v === "string" ? Date.parse(v) : NaN);
 const numeric = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 
+// The Recorder's means of `ids` over the last `hours`: [[t, {id: value}]] in time order. `before` names, per
+// id, the home's own sensor and its sign, which fill in for the time before the component was installed.
+export async function means(hass, ids, before, hours, now) {
+  const step = stepOf(hours), old = ids.filter((id) => before[id]);
+  const result = await hass.callWS({
+    type: "recorder/statistics_during_period",
+    start_time: new Date(Math.floor((now - hours * HOUR) / step) * step).toISOString(),
+    end_time: new Date(now).toISOString(),
+    statistic_ids: [...ids, ...old.map((id) => before[id].id)],
+    period: step === HOUR ? "hour" : "5minute",
+    types: ["mean"],
+    units: { power: "W" },
+  });
+  const at = new Map();
+  const read = (id, from, sign) => {
+    for (const r of Array.isArray(result?.[from]) ? result[from] : []) {
+      const t = millis(r.start), v = numeric(r.mean);
+      if (!Number.isFinite(t) || v == null) continue;
+      if (!at.has(t)) at.set(t, {});
+      at.get(t)[id] ??= v * sign;
+    }
+  };
+  for (const id of ids) read(id, id, 1);
+  for (const id of old) read(id, before[id].id, before[id].sign);
+  return [...at].sort((a, b) => a[0] - b[0]);
+}
+
 // [{t, home, solar, battery, grid, level, sun, gives, net}] in time order over the last `hours`: the
 // split, then the readings themselves (the battery's level, the sun's power, the battery's while it
 // gives, the grid's), null where not configured. A row missing a power the split needs is left out. `step` is the rows' length in ms.
@@ -83,32 +110,11 @@ export function flowHistory(hass, flow, hours, now = Date.now()) {
   const key = JSON.stringify([flow, hours]);
   const hit = cache.get(key);
   if (hit && now - hit.at < (hit.failed ? FAIL_AGE : MAX_AGE)) return hit.promise;
-  const step = stepOf(hours);
   const ids = [...powerIds(flow), ...[flow.battery_level, flow.grid].filter(Boolean)];
-  const before = ids.map((id) => flow.before[id]).filter(Boolean);
   const entry = { at: now, failed: false, promise: null };
-  entry.promise = Promise.resolve().then(() => hass.callWS({
-    type: "recorder/statistics_during_period",
-    start_time: new Date(Math.floor((now - hours * HOUR) / step) * step).toISOString(),
-    end_time: new Date(now).toISOString(),
-    statistic_ids: [...ids, ...before.map((b) => b.id)],
-    period: step === HOUR ? "hour" : "5minute",
-    types: ["mean"],
-    units: { power: "W" },
-  })).then((result) => {
-    const at = new Map();
-    const read = (id, from, sign) => {
-      for (const r of Array.isArray(result?.[from]) ? result[from] : []) {
-        const t = millis(r.start), v = numeric(r.mean);
-        if (!Number.isFinite(t) || v == null) continue;
-        if (!at.has(t)) at.set(t, {});
-        at.get(t)[id] ??= v * sign;
-      }
-    };
-    for (const id of ids) read(id, id, 1);
-    for (const id of ids) if (flow.before[id]) read(id, flow.before[id].id, flow.before[id].sign);
+  entry.promise = means(hass, ids, flow.before, hours, now).then((at) => {
     const need = powerIds(flow);
-    return [...at].sort((a, b) => a[0] - b[0]).filter(([, r]) => need.every((id) => r[id] != null)).map(([t, r]) => ({
+    return at.filter(([, r]) => need.every((id) => r[id] != null)).map(([t, r]) => ({
       t, ...split(r[flow.home], r[flow.solar], r[flow.battery] ?? null), level: r[flow.battery_level] ?? null,
       sun: r[flow.solar] ?? null, gives: r[flow.battery] ?? null, net: r[flow.grid] ?? null,
     }));

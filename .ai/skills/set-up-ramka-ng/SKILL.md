@@ -72,6 +72,10 @@ ng:
   the snapshot or the states, on the device the owner names; confirm it with them. Leave it out when
   there is none: *Back to Ambient* then uses a time.
 
+The pages Energy and Appliances are switched on by inputs of their own (`energy`, `appliances`, ...) once their components
+are in the home: skill `set-up-energy`. A tablet without a radar takes the stand-in
+`<catalog>/examples/home-template/packages/home_ramka_no_radar.yaml`.
+
 ## 3. Register the dashboards
 
 The catalog does not render `configuration.yaml`. Under `lovelace: dashboards:`, per language the
