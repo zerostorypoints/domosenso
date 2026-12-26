@@ -268,9 +268,9 @@ export const applianceCss = () => decls({
   "--app-standby": [30, 50, 70].map((x) => `linear-gradient(${tint("digits", .95)}, ${tint("digits", .95)}) ${x}% 50% / 11% 9% no-repeat`).join(", ") + `, radial-gradient(ellipse 60% 75%, ${tint("digits", .3)}, ${tint("digits", 0)})`,
   // The lamp in a dishwasher that works: a glow from the window's edge in a colour nothing at rest has; the dishes keep theirs. Warm while it dries.
   ...Object.fromEntries(["lamp", "lampWarm"].map((n) => [`--app-${n === "lamp" ? "lamp" : "lamp-warm"}`,
-    `radial-gradient(ellipse 72% 72% at 50% 50%, ${tint(n, .01)} 40%, ${tint(n, .08)} 74%, ${tint(n, .22)})`])),
+    `radial-gradient(ellipse 72% 72% at 50% 50%, ${tint(n, 0)} 45%, ${tint(n, .05)} 76%, ${tint(n, .15)})`])),
   "--app-mark": tint("shine", .92), "--app-mark-back": tint("dark", .5),
-  ...glow("water", .2, .34), ...glow("heat", .4, .62), ...glow("alert", .34, .6), ...glow("light", .07, .16), ...glow("light", .2, .42, "on"), ...glow("lamp", .09, .18), ...glow("lampWarm", .09, .18, "lamp-warm"),
+  ...glow("water", .2, .34), ...glow("heat", .4, .62), ...glow("alert", .34, .6), ...glow("light", .07, .16), ...glow("light", .2, .42, "on"), ...glow("lamp", .06, .14), ...glow("lampWarm", .06, .14, "lamp-warm"),
 });
 
 // The look a value names, or the default for anything else.
