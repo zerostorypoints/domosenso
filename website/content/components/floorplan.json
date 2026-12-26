@@ -35,7 +35,7 @@
       "preview": "/previews/floorplan.svg",
       "previewType": "illustration",
       "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-      "sourceCommit": "ce45e14d35ffa2f4f528840e04d587743604fafa",
+      "sourceCommit": "c93302cea086612652602f09e62981b0904a0a82",
       "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
     }
   ],
