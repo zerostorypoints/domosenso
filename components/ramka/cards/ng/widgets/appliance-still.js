@@ -29,7 +29,7 @@ img, i { position: absolute; display: block; margin: 0; }
 :host([data-part="square"]) { --end: linear-gradient(to bottom, black 58%, transparent 96%); -webkit-mask-image: var(--end); mask-image: var(--end); }
 .in[data-square] { height: auto; aspect-ratio: 1; top: 50%; transform: translateY(-50%); }
 .standby { background: var(--app-standby); }
-.lamp { left: 0; top: 0; width: 100%; height: 100%; background: var(--app-lamp); }
+.lamp { mix-blend-mode: overlay; left: 0; top: 0; width: 100%; height: 100%; background: var(--app-lamp); }
 .lamp[data-warm] { background: var(--app-lamp-warm); }
 .shade { left: 0; top: 0; width: 100%; height: 100%; background: var(--app-shade); }
 .frame[data-scene="offline"] { filter: grayscale(1) contrast(.75); opacity: .82; }

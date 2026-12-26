@@ -117,9 +117,9 @@ img, canvas, i { position: absolute; display: block; margin: 0; }
 @keyframes pulse { 50% { opacity: .4; } }
 .pause::before, .pause::after { content: ""; position: absolute; top: 28%; height: 44%; width: 11%; border-radius: 99px; background: var(--app-mark); }
 .pause::before { left: 33%; } .pause::after { right: 33%; }
-.lamp { background: var(--app-lamp); opacity: 0; transition: opacity .5s; }
-:host([data-scene="mist"]) .lamp { background: var(--app-lamp-warm); }
-:host(:is([data-scene="spray"], [data-scene="mist"])) .lamp { opacity: 1; }
+.lamp { mix-blend-mode: overlay; background: var(--app-lamp); opacity: 0; transition: opacity .5s; }
+:host([data-scene="mist"]) .lamp { mix-blend-mode: overlay; background: var(--app-lamp-warm); }
+:host(:is([data-scene="spray"], [data-scene="mist"])) .lamp { mix-blend-mode: overlay; opacity: 1; }
 .standby { background: var(--app-standby); opacity: 0; transition: opacity .5s; }
 /* Only a door that opens or shuts before one's eyes moves the picture; a page that opens, or a new size, does not. */
 :host([data-turning]) .frame { transition: transform .5s ease; }

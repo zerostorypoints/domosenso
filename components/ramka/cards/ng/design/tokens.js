@@ -248,7 +248,7 @@ export const SKY = {
 // and blue only: the painter and applianceCss() add the opacity.
 export const APPLIANCE = {
   water: "79,209,181", heat: "255,138,36", alert: "255,107,95", light: "214,230,238",
-  waterTop: "150,205,210", waterDeep: "34,88,102", shine: "255,255,255", dark: "6,7,9", lamp: "38,132,255", lampWarm: "255,132,30", digits: "142,240,220", digitsHeat: "255,196,122",
+  waterTop: "150,205,210", waterDeep: "34,88,102", shine: "255,255,255", dark: "6,7,9", lamp: "255,196,80", lampWarm: "255,132,30", digits: "142,240,220", digitsHeat: "255,196,122",
 };
 
 // The same as custom properties of a machine: its hole, the shade in it, one glow per tone, the ring's
@@ -266,11 +266,12 @@ export const applianceCss = () => decls({
   "--app-floor": `radial-gradient(closest-side, ${tint("dark", .6)} 0%, ${tint("dark", .34)} 55%, ${tint("dark", 0)} 100%)`,
   // Three bars, as a display has that waits to be set, and their shine around them.
   "--app-standby": [30, 50, 70].map((x) => `linear-gradient(${tint("digits", .95)}, ${tint("digits", .95)}) ${x}% 50% / 11% 9% no-repeat`).join(", ") + `, radial-gradient(ellipse 60% 75%, ${tint("digits", .3)}, ${tint("digits", 0)})`,
-  // The lamp in a dishwasher that works: a glow from the window's edge in a colour nothing at rest has; the dishes keep theirs. Warm while it dries.
+  // The lamp in a dishwasher that works: soft yellow light, laid over the racks as light falls (overlay): bright
+  // dishes turn warm, shadows stay dark. Orange while it dries.
   ...Object.fromEntries(["lamp", "lampWarm"].map((n) => [`--app-${n === "lamp" ? "lamp" : "lamp-warm"}`,
-    `radial-gradient(ellipse 72% 72% at 50% 50%, ${tint(n, 0)} 45%, ${tint(n, .05)} 76%, ${tint(n, .15)})`])),
+    `radial-gradient(ellipse 72% 72% at 50% 50%, ${tint(n, .5)} 25%, ${tint(n, .6)} 70%, ${tint(n, .65)})`])),
   "--app-mark": tint("shine", .92), "--app-mark-back": tint("dark", .5),
-  ...glow("water", .2, .34), ...glow("heat", .4, .62), ...glow("alert", .34, .6), ...glow("light", .07, .16), ...glow("light", .2, .42, "on"), ...glow("lamp", .06, .14), ...glow("lampWarm", .06, .14, "lamp-warm"),
+  ...glow("water", .2, .34), ...glow("heat", .4, .62), ...glow("alert", .34, .6), ...glow("light", .07, .16), ...glow("light", .2, .42, "on"), ...glow("lamp", .1, .22), ...glow("lampWarm", .12, .26, "lamp-warm"),
 });
 
 // The look a value names, or the default for anything else.
