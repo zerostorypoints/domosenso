@@ -70,7 +70,7 @@ letters outside a to z), name them under `entities` beside `modbus`; `deploy --p
 ### One more meter, later
 
 `add` writes the device file only the first time. For another meter, add it to the inputs, then to the
-device file by hand: one line under `esphome: devices:` (`{id: meter_<id>, name: <label>}`) and a copy of
+device file by hand: one line under `esphome: devices:` (`{id: meter_<id>, name: <label>, relation: via}`) and a copy of
 another meter's block under `packages:` with a new key and its own `meter`, `address` and `device`.
 
 ### A gateway that already runs: keep its ids

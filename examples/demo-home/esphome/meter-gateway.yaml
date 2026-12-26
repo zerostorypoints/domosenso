@@ -18,8 +18,10 @@ esphome:
   devices:
     - id: meter_heat_pump
       name: "Heat pump"
+      relation: via               # reached through this board
     - id: meter_garage
       name: "Garage"
+      relation: via               # reached through this board
 
 packages:
   gateway: github://zerostorypoints/domosenso/components/energy-meter/esphome/gateway.yaml@energy-meter/0.1.0

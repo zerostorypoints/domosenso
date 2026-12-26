@@ -46,6 +46,10 @@
    "notices": [],
    "page": false
   },
+  "energy-meter": {
+   "notices": [],
+   "page": false
+  },
   "floorplan": {
    "notices": [],
    "page": true

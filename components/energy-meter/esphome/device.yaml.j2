@@ -30,6 +30,7 @@ esphome:
 [%- for m in mine %]
     - id: meter_[[ m.id ]]
       name: [[ m.label | yaml ]]
+      relation: via               # reached through this board
 [%- endfor %]
 [%- endif %]
 [%- endif %]

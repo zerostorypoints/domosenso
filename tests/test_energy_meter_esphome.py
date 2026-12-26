@@ -93,7 +93,8 @@ def test_the_default_names_give_the_ids_the_package_reads():
 
 def test_each_meter_is_a_device_of_its_own():
     file = FILES["meter-gateway.yaml"]
-    assert [(d["id"], d["name"]) for d in file["esphome"]["devices"]] == [("meter_heat_pump", "Heat pump"), ("meter_garage", "Garage")]
+    assert file["esphome"]["devices"] == [{"id": "meter_heat_pump", "name": "Heat pump", "relation": "via"},
+                                          {"id": "meter_garage", "name": "Garage", "relation": "via"}]
     assert [m["vars"]["device"] for m in METERS] == ["meter_heat_pump", "meter_garage"]
     assert [m["vars"]["address"] for m in METERS] == [1, 2]
     assert len({m["vars"]["meter"] for m in METERS}) == 2
