@@ -34,12 +34,15 @@
     "typescript": "^5"
   },
   "overrides": {
+    "glob@>=9 <15": "^14.0.9",
+    "minimatch@>=7 <12": "^11.0.27",
+    "parse5@>=7 <9": "^8.1.1",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3"
   },
   "description": "The DomoSenso framework website",
   "engines": {
-    "node": ">=22"
+    "node": "^22.13.0 || >=24"
   },
   "license": "Apache-2.0",
   "author": "ZeroStoryPoints GmbH"

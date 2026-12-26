@@ -10,7 +10,7 @@
     "test": "node --test 'components/**/*.test.mjs' 'tools/**/*.test.mjs' 'packages/frame-studio/*.test.mjs'"
   },
   "devDependencies": {
-    "happy-dom": "^20.0.0"
+    "happy-dom": "^21.0.4"
   },
   "license": "Apache-2.0",
   "author": "ZeroStoryPoints GmbH"
