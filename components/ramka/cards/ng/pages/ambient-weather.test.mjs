@@ -122,3 +122,21 @@ test("radar and cloud stops share a loader and have independent titles", async (
   assert.equal(map.rain.preload, map.clouds.preload);
   assert.equal(map.preload, map.rain.preload);
 });
+
+test("radar history is chronological and covers exactly the two hours ending at the latest observation", async () => {
+  const { radarHistory } = await import("./ambient-radar.js");
+  const latest = start / 1000 - 480;
+  const frame = i => ({ time: latest - i * 600, path: "/v2/radar/f" + i });
+  const data = { host: "https://tilecache.rainviewer.com", radar: {
+    past: [...Array.from({ length: 14 }, (_, i) => frame(i)), frame(3), null,
+      { ...frame(0), time: start / 1000 + 300 }, { ...frame(1), path: "/invalid" }],
+  } };
+  const rows = radarHistory(data, start);
+  assert.equal(rows.length, 13);
+  assert.equal(rows[0].time, (latest - 7200) * 1000);
+  assert.equal(rows.at(-1).time, latest * 1000);
+  assert.ok(rows.every((r, i) => r.url === data.host + frame(12 - i).path));
+  assert.deepEqual(radarHistory(data, start + 7200000), []);
+  assert.deepEqual(radarHistory({ ...data, host: "https://example.com" }, start), []);
+  assert.deepEqual(radarHistory({ radar: { past: {} } }, start), []);
+});

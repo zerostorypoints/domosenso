@@ -25,12 +25,23 @@ export function detailGrid(cx, cy, zoom) {
   return { left, top, size: 100 * zoom, position: (x, y) => [left + zoom * x, top + zoom * y] };
 }
 
-export function radarFrame(data, now) {
-  const frame = data?.radar?.past?.at(-1);
-  if (data?.host !== "https://tilecache.rainviewer.com" || !/^\/v2\/radar\/[a-z0-9]+$/i.test(frame?.path) ||
-      !Number.isFinite(frame.time) || Math.abs(now - frame.time * 1000) > 3600000) return null;
-  return { url: data.host + frame.path, time: frame.time * 1000 };
+// A window of observations, not a forecast. Some feeds omit individual scans.
+export function radarHistory(data, now) {
+  const past = data?.radar?.past;
+  if (data?.host !== "https://tilecache.rainviewer.com" || !Array.isArray(past)) return [];
+  const scans = new Map();
+  for (const item of past) {
+    if (!Number.isSafeInteger(item?.time) || item.time * 1000 > now ||
+        !/^\/v2\/radar\/[a-z0-9]+$/i.test(item.path)) continue;
+    scans.set(item.time * 1000, data.host + item.path);
+  }
+  const times = [...scans.keys()].sort((a, b) => a - b);
+  const last = times.at(-1);
+  if (!last || now - last > 3600000) return [];
+  return times.filter(time => last - time <= 7200000).slice(-13).map(time => ({ time, url: scans.get(time) }));
 }
+
+export const radarFrame = (data, now) => radarHistory(data, now).at(-1) ?? null;
 
 const CSS = `
 .wx-map{height:100%;display:grid;container-type:size;grid-template-rows:minmax(0,1fr) auto;gap:1.5%}
@@ -43,6 +54,14 @@ const CSS = `
 .wx-haze{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .wx-close .wx-haze{filter:blur(.12cqw) saturate(1.28) drop-shadow(0 0 .26cqw color-mix(in srgb,var(--out) 45%,transparent))}
 .wx-credit{text-align:right;font-size:min(1.45cqw,3cqh);line-height:1.28}
+.wx-credit a{color:inherit;text-underline-offset:.2em}
+.wx-playback{display:flex;align-items:center;gap:1cqw;font-size:min(1.9cqw,4cqh);font-variant-numeric:tabular-nums;padding:.5cqh 1cqw 1cqh;color:var(--text)}
+.wx-playback[hidden]{display:none}
+.wx-track{height:.46em;border-radius:1em;background:var(--line);position:relative;flex:1}
+.wx-track:after{content:"";position:absolute;inset:0 auto 0 0;width:var(--at);border-radius:1em;background:var(--out)}
+.wx-track i{position:absolute;top:50%;left:var(--at);transform:translate(-50%,-50%);width:.9em;height:.9em;border-radius:50%;background:var(--out);box-shadow:0 0 0 .11em var(--card-bg);z-index:1}
+.wx-map:has(.wx-playback){grid-template-rows:minmax(0,1fr) auto auto}
+.wx-map .wx-state{font-variant-numeric:tabular-nums}
 .wx-controls{display:flex;gap:.7cqw;flex-shrink:0}
 .wx-grid .wx-tiles{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
 .wx-grid .wx-tiles[hidden]{display:none}
@@ -62,7 +81,7 @@ const CSS = `
 @container (aspect-ratio < 1/1){.wx-meta{flex-wrap:wrap;font-size:2.6cqw}.wx-site{font-size:2.7cqw}.wx-site.wx-center{font-size:3.4cqw}}
 `;
 
-// Cache only the latest images in memory so rotating back does not reload the same frame.
+// Keep image data only in memory. Reuse unchanged scans across rotations.
 function picture(url) {
   const img = new Image();
   img.referrerPolicy = "no-referrer";
@@ -74,7 +93,7 @@ function picture(url) {
   });
 }
 
-export function radarPage({ lat, lon, city, places = [], detail = null }) {
+export function radarPage({ lat, lon, city, places = [], detail = null, history = false }) {
   const grid = mapGrid(lat, lon);
   const [cx, cy] = grid.position(lat, lon);
   const layout = detail?.url ? detailGrid(cx, cy, detail.zoom) : null;
@@ -84,6 +103,24 @@ export function radarPage({ lat, lon, city, places = [], detail = null }) {
     return `<div class="wx-site ${i ? "" : "wx-center"}" style="left:${x}%;top:${y}%"><span>${esc(name)}</span></div>`;
   }).join("");
   let background, satellite, radar, scanAt, loadedAt = 0, pending;
+  let frames = [], filling;
+  async function readFrame(frame) {
+    const cached = frames.find(r => r.url === frame.url && r.time === frame.time);
+    if (cached) return cached;
+    const images = await Promise.all(grid.tiles.map(([x, y]) => picture(`${frame.url}/512/7/${x}/${y}/2/1_1.png`)));
+    return { ...frame, images };
+  }
+  // Start with the latest scan. Load older scans one at a time in the background,
+  // so a slow history request cannot hold up the current radar or the satellite.
+  async function backfill(scans, latest) {
+    const sequence = [latest];
+    for (const scan of scans.slice(0, -1).reverse()) {
+      if (latest !== radar) return;
+      const frame = await readFrame(scan).catch(() => null);
+      if (frame) sequence.unshift(frame);
+    }
+    if (latest === radar) frames = sequence;
+  }
   async function load() {
     const now = Date.now();
     if (pending) return pending;
@@ -96,17 +133,18 @@ export function radarPage({ lat, lon, city, places = [], detail = null }) {
     const tiles = async () => {
       const response = await fetch("https://api.rainviewer.com/public/weather-maps.json",
         { referrerPolicy: "no-referrer", signal: AbortSignal.timeout(10000) });
-      const frame = response.ok && radarFrame(await response.json(), now);
-      if (!frame) return null;
-      const images = await Promise.all(grid.tiles.map(([x, y]) => picture(`${frame.url}/512/7/${x}/${y}/2/1_1.png`)));
-      return { images, time: frame.time };
+      const scans = response.ok ? radarHistory(await response.json(), now) : [];
+      if (!scans.length) return null;
+      return { latest: await readFrame(scans.at(-1)), scans };
     };
     const land = layout && !background ? picture(detail.url) : background;
     pending = Promise.allSettled([picture(url), tiles(), land]).then(([a, b, base]) => {
       background = base.value;
       satellite = a.value;
       scanAt = Date.parse(scan);
-      radar = b.value;
+      radar = b.value?.latest;
+      if (radar && history) filling = backfill(b.value.scans, radar);
+      else { frames = []; filling = null; }
       loadedAt = now;
       pending = null;
     });
@@ -135,8 +173,32 @@ export function radarPage({ lat, lon, city, places = [], detail = null }) {
     root.innerHTML = `<style>${CSS}</style><div class="wx-pane"><div class="wx-grid" style="--x:${cx}cqmax;--y:${cy}cqmax"></div><div class="wx-state">${t("waiting")}</div></div>
       <div class="wx-meta">${controls}<span class="wx-credit"></span></div>`;
     const [button, switchMap] = root.querySelectorAll("button");
+    const animate = history && !interactive && !clouds;
+    const badge = root.querySelector(".wx-state");
+    let tick, generation = 0;
+    function play(layer, scans) {
+      if (!alive || scans.length < 2) return;
+      const first = scans[0].time, last = scans.at(-1).time;
+      const bar = document.createElement("div");
+      bar.className = "wx-playback";
+      bar.innerHTML = `<span>${clock(first)}</span><div class="wx-track"><i></i></div><span>${clock(last)}</span>`;
+      root.querySelector(".wx-meta").before(bar);
+      let index = 0;
+      function step() {
+        const scan = scans[index];
+        layer.replaceChildren(...scan.images);
+        badge.textContent = t("radar") + " · " + clock(scan.time);
+        bar.style.setProperty("--at", 100 * (scan.time - first) / (last - first) + "%");
+        index = (index + 1) % scans.length;
+        tick = setTimeout(step, index ? 650 : 2300);
+      }
+      step();
+    }
     function draw() {
       if (!alive) return;
+      const turn = ++generation;
+      clearTimeout(tick);
+      root.querySelector(".wx-playback")?.remove();
       const surface = root.querySelector(".wx-grid");
       const near = !!background && (!wide || (interactive && !satellite));
       const image = near ? background : (clouds || interactive) ? satellite : null;
@@ -175,7 +237,19 @@ export function radarPage({ lat, lon, city, places = [], detail = null }) {
       const rain = t("radar") + " · " + (radar ? clock(radar.time) : t("missing"));
       root.querySelector(".wx-state").textContent = show ? rain : near ? city : sat;
       const credit = near ? detail.credit : image ? (show ? sat + " · " : "") + "© EUMETSAT" : "";
-      root.querySelector(".wx-credit").textContent = [credit, show && "RainViewer"].filter(Boolean).join(" · ");
+      const source = root.querySelector(".wx-credit");
+      source.textContent = credit;
+      if (show) {
+        const link = document.createElement("a");
+        link.href = "https://www.rainviewer.com/";
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "RainViewer";
+        source.append(credit ? " · " : "", link);
+      }
+      if (animate && radar && filling) filling.then(() => {
+        if (turn === generation && alive && radar === frames.at(-1)) play(layer, frames);
+      });
     }
     root.querySelector(".wx-controls")?.addEventListener("click", e => {
       e.stopPropagation();
@@ -188,6 +262,6 @@ export function radarPage({ lat, lon, city, places = [], detail = null }) {
     const refresh = () => load().then(draw);
     refresh();
     const timer = setInterval(refresh, 120000);
-    return { entities: [], destroy() { alive = false; clearInterval(timer); root.remove(); } };
+    return { entities: [], destroy() { alive = false; clearTimeout(tick); clearInterval(timer); root.remove(); } };
   }
 }

@@ -1431,6 +1431,13 @@ registerPage("ambient-radar", maps.rain);
 registerPage("ambient-clouds", maps.clouds);
 ```
 
+Set `history: true` on `radarPage` to loop up to two hours of observed precipitation
+on the separate rain page. The timestamp advances in local time and pauses at the latest
+observation. Missing scans are skipped. The cloud page remains a single satellite image.
+History uses up to 13 sets of four map tiles, reusing unchanged scans from memory.
+Check [RainViewer usage terms](https://www.rainviewer.com/api.html) before enabling it.
+This public API is for personal or educational use. Keep the provider attribution visible.
+
 Omit `detail` for radar tiles with town labels alone. If the satellite image is unavailable,
 the cloud page reports missing data. It never substitutes a terrain map.
 
