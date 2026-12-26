@@ -140,3 +140,12 @@ test("radar history is chronological and covers exactly the two hours ending at 
   assert.deepEqual(radarHistory({ ...data, host: "https://example.com" }, start), []);
   assert.deepEqual(radarHistory({ radar: { past: {} } }, start), []);
 });
+
+test("satellite history uses 13 distinct UTC scans ending on the last delayed ten-minute boundary", async () => {
+  const { satelliteTimes } = await import("./ambient-radar.js");
+  const times = satelliteTimes(Date.UTC(2027, 0, 1, 0, 42, 59));
+  assert.equal(times.length, 13);
+  assert.equal(times.at(-1), Date.UTC(2027, 0, 1));
+  assert.equal(times[0], Date.UTC(2026, 11, 31, 22));
+  assert.ok(times.slice(1).every((time, i) => time - times[i] === 600000));
+});

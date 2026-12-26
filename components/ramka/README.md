@@ -1433,10 +1433,16 @@ registerPage("ambient-clouds", maps.clouds);
 
 Set `history: true` on `radarPage` to loop up to two hours of observed precipitation
 on the separate rain page. The timestamp advances in local time and pauses at the latest
-observation. Missing scans are skipped. The cloud page remains a single satellite image.
+observation. Missing scans are skipped. The cloud page has a separate option.
 History uses up to 13 sets of four map tiles, reusing unchanged scans from memory.
 Check [RainViewer usage terms](https://www.rainviewer.com/api.html) before enabling it.
 This public API is for personal or educational use. Keep the provider attribution visible.
+
+Set `cloudHistory: true` to replay the last two available hours of [GeoColour](https://view.eumetsat.int/productviewer/productDetails/mtg_fd%3Argb_geocolour?v=default)
+on the cloud page. This uses up to 13 regional images at ten-minute intervals, ending
+about 40 minutes behind real time. Scans are cached independently of radar. One good
+image is shown as a still. The interactive map stays on the latest scan. Keep the
+EUMETSAT and NASA credits visible.
 
 Omit `detail` for radar tiles with town labels alone. If the satellite image is unavailable,
 the cloud page reports missing data. It never substitutes a terrain map.
