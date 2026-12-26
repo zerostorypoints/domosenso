@@ -1,7 +1,7 @@
 # appliances
 
 Whether the washing machine, the dryer and the dishwasher run, what they do, and whether they wait to be emptied;
-and of a speaker, whether it plays.
+of a speaker, whether it plays; and of an air conditioner, its mode.
 The component sends a machine no command and never switches a plug. It passes on the names of the machine's buttons and
 settings, and a surface may use them: Ramka NG does, with its input `appliances: true`
 ([how](../ramka/README.md#appliances-0550-spec-101)).
@@ -21,6 +21,10 @@ A `speaker` is simply on or off and has neither: it needs `player`, its `media_p
 (silent), `off` and `offline`, the last at once when the player is unavailable. The sensor passes on the player's id; title, source and volume are read there, so a song that
 changes writes nothing here. Of the other inputs it takes `label`, `area` and `readings`. `bass` and `treble` (numbers) and `loudness` (a
 switch) are optional: the entities that set its sound, passed on in `controls`.
+
+An `air_conditioner` is simply on or off too and needs `climate`, its `climate` entity ([SPEC-106](../../.ai/specs/SPEC-106-2026-12-26-air-conditioner.md)). Its state is that
+entity's mode; temperatures, fan and what else it can do are read there. It takes `label`, `area` and `readings`, and only it may
+name `compressor` among them, its frequency. Name `power` only where something measures it: without it no surface shows a power.
 
 A plug for `power` must be rated for the machine's full load. Its limit and waits are starting values: a dishwasher
 draws almost nothing for minutes between heating and while it soaks or dries. The default `end_after` of 15 minutes must be
@@ -46,7 +50,7 @@ of `state` and `power`; whatever else the machine reports is optional, and what 
 ```yaml
 appliances:
   - id: washer
-    kind: washer              # washer | dryer | washer_dryer | dishwasher | speaker
+    kind: washer              # washer | dryer | washer_dryer | dishwasher | speaker | air_conditioner
     state: sensor.washer_state
     phase: sensor.washer_phase
     ends: sensor.washer_end
@@ -63,6 +67,15 @@ appliances:
 
 Also for a machine with `state`: `starts` (when a delayed start begins), `delay` (a number that sets it, in s, min or h),
 `states`, `phases` and `refresh`, all below or in `component.yaml`.
+
+An air conditioner needs little:
+
+```yaml
+  - id: air_conditioner
+    kind: air_conditioner
+    climate: climate.living_room
+    readings: {energy: sensor.air_conditioner_energy, compressor: sensor.air_conditioner_compressor}  # optional
+```
 
 **Two machines of one kind** need a `label` each. Without it both carry the name of their kind, "Washing machine", and
 nobody can tell them apart.
@@ -118,7 +131,7 @@ A plug or meter with `power` is enough for "runs" and "can be emptied", for any 
 ## What it tells
 
 `sensor.appliances_<id>`: `off`, `ready`, `delayed`, `running`, `paused`, `done`, `error` or `offline`, of a speaker `playing`,
-`paused`, `ready`, `off` or `offline`, with the phase,
+`paused`, `ready`, `off` or `offline`, of an air conditioner its mode, with the phase,
 the start, the end, the door, the Area and more as attributes. A machine asked with `refresh` also brings
 `automation.appliances_refresh`.
 
@@ -128,9 +141,10 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 | `delayed` | a delayed start is set |
 | `running`, `paused` | a program is under way; a speaker that is `paused` holds what it played |
 | `playing` | a speaker plays |
+| `cool`, `heat`, `heat_cool`, `auto`, `dry`, `fan_only` | an air conditioner is on, in this mode |
 | `done` | it has ended and waits to be emptied; also while the dryer loosens the load |
 | `error` | the machine reports a fault |
-| `offline` | nothing was heard of it for over 2 minutes; of a speaker's player, now |
+| `offline` | nothing was heard of it for over 2 minutes; of a speaker's player and of an air conditioner, now |
 
 | attribute | holds |
 |---|---|
@@ -146,10 +160,11 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 | `area`, `area_name` | where it stands, or null |
 | `component` | `appliances`, by which a surface finds the sensors |
 | `player` | a speaker's media player |
+| `climate`, `last_mode` | an air conditioner's climate entity, and its last mode that was not `off`: null until one was seen, kept over a restart |
 | `memory` | the rules' own notes, not for reading |
 
 A speaker's sensor has only `component`, `id`, `kind`, `label`, `order`, `player`, `controls`, `readings`, `area`, `area_name`, `contact` and
-`powered`; the others are absent, not null.
+`powered`; the others are absent, not null. An air conditioner's has `climate` and `last_mode` in place of `player` and `controls`.
 
 - `done` follows only a run that was seen. It lasts until the door opens, a new run begins or 12 hours pass; without a
   `door`, or with one that was never seen closed since the run began, 2 hours.

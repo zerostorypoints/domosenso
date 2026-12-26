@@ -296,6 +296,12 @@ export function matrix() {
       for (const e of ["delayed", "running", "error"]) cases.push({ name: `appliances-sheet-${e}-night-${s}`, query: { ...sheet, theme: "dark", machines: `smart-${e}` }, width, height });
       cases.push({ name: `appliances-sheet-plug-day-${s}`, query: { ...sheet, theme: "light", machines: "kitchen", tap: '.apc[data-machine="dishwasher"]', expect: ".sheet.on .dv", absent: ".aps" }, width, height });
     }
+    // An air conditioner (SPEC-106): on, off and beside machines, and what its window offers.
+    for (const [e, theme] of [["air", "dark"], ["airheat", "light"], ["airoff", "light"], ["airbeside", "dark"]]) cases.push({ name: `appliances-${e}-${s}`, query: { ...page, theme, machines: e }, width, height });
+    const unit = { ...page, tap: '[data-machine="air_conditioner"]', energy: "mix" };
+    cases.push({ name: `appliances-sheet-air-night-${s}`, query: { ...unit, theme: "dark", machines: "air", expect: '.sheet.on [data-act="off"],[data-step="1"],[data-role="fan"]' }, width, height });
+    cases.push({ name: `appliances-sheet-airnew-day-${s}`, query: { ...unit, theme: "light", lang: "de", machines: "airnew", expect: '.sheet.on [data-role="mode"]', absent: "[data-act],[data-step]" }, width, height });
+    cases.push({ name: `appliances-sheet-airlocked-night-${s}`, query: { ...unit, theme: "dark", machines: "air", aplcontrol: "0", expect: ".sheet.on .aps", absent: ".aps button" }, width, height });
     // A device's window with its tabs (widgets/device-sheet.js, SPEC-105): one height for all of them.
     const device = { ...page, machines: "device", energy: "mix" }, from = (id) => ({ tap: `.apc[data-machine="${id}"], .apt[data-machine="${id}"], [data-machine="${id}"]`, expect: ".sheet.on .dv" });
     for (const [n, k, q] of [["washer", "night", { ...from("washer"), tabs: "control" }], ["washer-energy", "day", { ...from("washer"), tabs: "energy" }], ["washer-measures", "night", { ...from("washer"), tabs: "measures" }],

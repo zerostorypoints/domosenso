@@ -1,5 +1,9 @@
 # energy: upgrade notes
 
+## 0.4.1
+
+Nothing to do. An air conditioner of `appliances` 0.3.0 is listed by its name and is not taken for a machine with a run.
+
 ## 0.4.0
 
 With the component `appliances` 0.1.0 or later in the same home, every device is entered once. Look at the first two points before you update:

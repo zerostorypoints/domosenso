@@ -1580,14 +1580,16 @@
         "dryer": "Tumbler",
         "washer_dryer": "Waschtrockner",
         "dishwasher": "Geschirrspüler",
-        "speaker": "Lautsprecher"
+        "speaker": "Lautsprecher",
+        "air_conditioner": "Klimagerät"
       },
       "mid": {
         "washer": "Waschmaschine",
         "dryer": "Tumbler",
         "washer_dryer": "Waschtrockner",
         "dishwasher": "Geschirrspüler",
-        "speaker": "Lautsprecher"
+        "speaker": "Lautsprecher",
+        "air_conditioner": "Klimagerät"
       },
       "state": {
         "off": "Aus",
@@ -1601,7 +1603,12 @@
         "offline": "Keine Verbindung",
         "playing": "Spielt",
         "stopped": "Pause",
-        "quiet": "Still"
+        "quiet": "Still",
+        "cooling": "Kühlt",
+        "heating": "Heizt",
+        "drying": "Entfeuchtet",
+        "fan": "Lüftet",
+        "auto": "Automatik"
       },
       "display": {
         "running": "LÄUFT",
@@ -1643,7 +1650,13 @@
         "anticrease": "{name} kann ausgeräumt werden",
         "playing": "{name} spielt",
         "stopped": "{name} macht Pause",
-        "quiet": "{name} ist still"
+        "quiet": "{name} ist still",
+        "cooling": "{name} kühlt",
+        "heating": "{name} heizt",
+        "drying": "{name} entfeuchtet",
+        "fan": "{name} lüftet",
+        "auto": "{name} läuft automatisch",
+        "not_on": "{name} ist aus"
       },
       "all": {
         "off": "{names} sind aus",
@@ -1666,7 +1679,13 @@
         "anticrease": "{names} können ausgeräumt werden",
         "playing": "{names} spielen",
         "stopped": "{names} machen Pause",
-        "quiet": "{names} sind still"
+        "quiet": "{names} sind still",
+        "cooling": "{names} kühlen",
+        "heating": "{names} heizen",
+        "drying": "{names} entfeuchten",
+        "fan": "{names} lüften",
+        "auto": "{names} laufen automatisch",
+        "not_on": "{names} sind aus"
       },
       "and": "{names} und {last}",
       "sheet": {
@@ -1719,7 +1738,8 @@
           "energy": "Stromverbrauch",
           "temperature": "Temperatursensor",
           "humidity": "Luftfeuchtigkeit",
-          "water": "Wasserverbrauch"
+          "water": "Wasserverbrauch",
+          "compressor": "Kompressor"
         }
       },
       "room": {
@@ -1731,7 +1751,9 @@
           "used": "Verbrauch seit Start",
           "door": "Tür",
           "source": "Quelle",
-          "volume": "Lautstärke"
+          "volume": "Lautstärke",
+          "inside": "Im Raum",
+          "target": "Eingestellt"
         },
         "door_is": {
           "open": "Offen",
@@ -1749,7 +1771,9 @@
         "few": "{count} Geräte",
         "many": "{count} Geräte",
         "other": "{count} Geräte"
-      }
+      },
+      "room_is": "{value} im Raum",
+      "target_is": "eingestellt {value}"
     },
     "device": {
       "tab": {
@@ -1785,6 +1809,24 @@
           "dryer": "Letzter Trockengang",
           "washer_dryer": "Letztes Programm",
           "dishwasher": "Letzter Spülgang"
+        }
+      },
+      "climate": {
+        "turn_on": "Einschalten: {mode}",
+        "turn_off": "Ausschalten",
+        "choose": "Wähle zuerst einen Modus, dann schalte ein.",
+        "mode_row": "Modus",
+        "start_mode": "Modus beim Einschalten",
+        "fan": "Lüfterstufe",
+        "cooler": "Temperatur senken",
+        "warmer": "Temperatur erhöhen",
+        "mode": {
+          "cool": "Kühlen",
+          "heat": "Heizen",
+          "heat_cool": "Heizen oder Kühlen",
+          "auto": "Automatik",
+          "dry": "Entfeuchten",
+          "fan_only": "nur Lüften"
         }
       }
     }

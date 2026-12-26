@@ -12,7 +12,7 @@ const LARGE = 3, SMALL_ROOM = 6;
 // What a room is made for. Past it the machines at rest become a number.
 const ROOM = 12;
 
-const RANK = { error: 0, done: 1, paused: 1, running: 2, delayed: 3, playing: 3 };
+const RANK = { error: 0, done: 1, paused: 1, running: 2, delayed: 3, playing: 3, cooling: 3, heating: 3, drying: 3, fan: 3, auto: 3 };
 const REST = 4;
 // A machine that is not heard of rests, unless its run is still open.
 export const rank = (m) => (m.state === "offline" && m.since && !m.finished ? RANK.running : RANK[m.state] ?? REST);

@@ -622,3 +622,12 @@ test("among more than three a long name has lines of its own; up to three stay a
   const named = (n, on) => Object.fromEntries(Object.entries(many(n, on)).map(([id, st], i) => [id, { ...st, attributes: { ...st.attributes, label: `Waschmaschine Einliegerwohnung ${i}` } }]));
   for (const [n, long] of [[5, true], [3, false]]) { const app = appOf(hassOf({ mode: "takeover", over: named(n, 3) })); assert.equal($(app, ".aap").hasAttribute("data-long"), long); app.remove(); }
 });
+
+test("Ambient draws a room with both a washer and a running air conditioner", () => {
+  const over = { ...washer(), ...m("air_conditioner", "cool", { ...bath, climate: "climate.unit" }),
+    "climate.unit": st("cool", { temperature: 22 }) };
+  const app = appOf(hassOf({ rotation: "appliances", over }));
+  assert.equal(stepOf(app), LAUNDRY);
+  assert.deepEqual(cards(app).sort(), ["air_conditioner", "washer"]);
+  assert.equal(says(app, "air_conditioner", ".big"), "Chłodzi");
+});
