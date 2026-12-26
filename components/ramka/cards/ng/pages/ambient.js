@@ -38,6 +38,7 @@ import { musicMode, musicHelperIds, MUSIC_STEP } from "./ambient-music.js";
 import { activeSpaces, applianceClaims, applianceSteps, applianceHelperIds, APPLIANCES_STEP } from "./ambient-appliances.js";
 import { isAsleep } from "./appliances.js";
 // Ambient's own screens register themselves on import.
+import { weatherViews } from "../widgets/weather.js";
 import "./ambient-climate.js";
 import "./ambient-air.js";
 import "./ambient-photos.js";
@@ -121,7 +122,12 @@ export const kindOf = (ctx) =>
 // that one swipe up reaches them.
 export function stepsOf(ctx, kind = kindOf(ctx)) {
   const joined = joining(ctx).map((c) => c.id);
-  if (kind === "empty") return ["overview", ...joined];
+  if (kind === "empty") {
+    const views = weatherViews(ctx.config);
+    const chosen = [...new Set(ctx.settings?.rotation ?? [])].filter(id => id === "overview" ||
+      (views.includes(id) && hasPage(screenOf(id), ctx)));
+    return [...(chosen.length ? chosen : ["overview"]), ...joined];
+  }
   const ids = (ctx.settings.rotation ?? []).filter((id, i, all) =>
     all.indexOf(id) === i && (id === "overview" || (id !== "ambient" && hasPage(screenOf(id), ctx))))
     .flatMap((id) => (id === APPLIANCES_STEP ? applianceSteps(ctx) : [id]));
@@ -420,7 +426,7 @@ export const AMBIENT = {
       const until = Math.min(...joined.map((s) => s.until));
       rest = Number.isFinite(until) ? setTimeout(refresh, Math.min(MAX_WAIT_MS, Math.max(0, until - Date.now()))) : null;
       const asleep = c.config.screen?.tablet && c.state("input_select." + c.config.prefix + "_mode").value === "off";
-      const rotate = !!c.settings?.rotate && next !== "empty" && !asleep;
+      const rotate = !!c.settings?.rotate && (next !== "empty" || ids.some(id => weatherViews(c.config).includes(id))) && !asleep;
       pass.hold("manual", !rotate);
       pass.hold("takeover", !!taken);
       pass.hold("sheet", !!c.sheet);
@@ -435,7 +441,9 @@ export const AMBIENT = {
         return stops;
       });
       pass.hold("dashboard", false);
-      if (ids === others && !stops.some((s) => s.key === pass.snapshot().key)) pass.move("screen", 1);
+      // A weather-only screen has no initial overview stop, even without indoor sensors.
+      const weatherStart = !ids.includes("overview") && ids.some(id => weatherViews(c.config).includes(id));
+      if ((ids === others || weatherStart) && !stops.some(s => s.key === pass.snapshot().key)) pass.move("screen", 1);
       const { key, view } = pass.snapshot();
       const stop = stops.find(s => s.key === key);
       const id = taken ?? stop?.page ?? "overview";

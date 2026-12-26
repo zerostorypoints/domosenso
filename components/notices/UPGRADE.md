@@ -1,6 +1,6 @@
 # notices: upgrade notes
 
-## 0.4.0 (unreleased) · Reviewed conditions
+## 0.4.0 (2026-12-18) · Reviewed conditions
 
 Refresh the Hub package and the generated index, restart HA and reload Ramka
 0.53.0. Existing receipts remain valid. Older displays can still show reviewed

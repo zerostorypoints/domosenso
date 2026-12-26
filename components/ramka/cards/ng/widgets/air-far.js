@@ -57,15 +57,18 @@ export function mount(host, ctx, opts = {}) {
   const svg = q("svg.spark");
   const stopResize = onResize(svg, () => draw());
 
-  // The room with the highest CO₂ now (the first in the config's order on a tie), else the first.
+  // Prefer the highest live value. With only one visible source its
+  // history is still unambiguous when the current reading drops out.
   function worstRoom() {
     let best = null, bestV = -Infinity;
+    const visible = [];
     for (const r of rooms) {
       if (!access.visible(ctx, r)) continue;
+      visible.push(r);
       const v = numberOf(ctx.state(r.co2));
       if (v != null && v > bestV) { best = r; bestV = v; }
     }
-    return best ?? null;
+    return best ?? (visible.length === 1 ? visible[0] : null);
   }
 
   function draw() {
@@ -76,6 +79,7 @@ export function mount(host, ctx, opts = {}) {
     svg.setAttribute("aria-label", ctx.t("ng.ambient.chart_co2", { limit: raised }));
     spark(svg, vals, co2Level(v, { raised, high }) === "high" ? "var(--alert)" : "var(--s3)",
       { levels: { raised, high, base: "var(--s3)" }, lo: CO2_SCALE.lo, hi: Math.max(900, ...vals.map((x) => x + 100)), limit: raised });
+    if (v == null) svg.querySelector("circle")?.remove();
   }
 
   function update(c) {

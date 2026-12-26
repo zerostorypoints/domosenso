@@ -65,3 +65,23 @@ test("Air (O2), several rooms: the worst room's value with its name in the note,
   assert.deepEqual(w.entities, ["sensor.living_co2", "sensor.bed_co2", "sensor.office_co2", LIMITS.raised, LIMITS.high]);
   w.destroy();
 });
+
+test("Air overview keeps the hourly trace without a live value or dot during a brief loss", async () => {
+  clearHistory();
+  const host = hostOf(600, 58), hass = demoHass(), ctx = ctxOf(hass);
+  const w = airFar.mount(host, ctx, { rooms: [ROOMS[0]], limits: LIMITS, now: () => NOW });
+  const q = s => host.shadowRoot.querySelector(s);
+  for (const state of ["642", "unknown", "642"]) {
+    hass.states[ROOMS[0].co2] = st(state);
+    w.update(ctx);
+    await tick(); await tick();
+    assert.ok(q("svg.spark path.ln"), state);
+    assert.equal(!!q("svg.spark circle"), state !== "unknown");
+    assert.equal(q(".score b").textContent.includes("642"), state !== "unknown");
+  }
+  delete hass.states[ROOMS[0].co2];
+  w.update(ctx);
+  await tick();
+  assert.equal(q("svg.spark path.ln"), null, "lost access still clears the curve");
+  w.destroy();
+});

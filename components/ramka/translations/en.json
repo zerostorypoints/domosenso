@@ -975,6 +975,7 @@
       "no_reading": "No reading",
       "all_good": "All good",
       "water_under": "water under {min} %",
+      "soil": "Soil moisture",
       "moisture_days": "{count} days of soil moisture",
       "dots": "{count} plants, page {page} of {pages}"
     },
@@ -1165,6 +1166,30 @@
       "respond_timeout": "No answer from the notices hub"
     },
     "ambient": {
+      "forecast": {
+        "title": "Weather",
+        "day": "Day",
+        "night": "Night",
+        "range": "Day 08–20 · Following night 20–08",
+        "hours": "Hourly chance of precipitation",
+        "now": "Now",
+        "window": "Next 12 hours",
+        "dryWindow": "Chance of precipitation in the next 12 hours 0%",
+        "dry": "Daytime chance of precipitation 0%",
+        "peak": "Highest chance at {time} · {chance}",
+        "partial": "Incomplete forecast",
+        "stale": "Last update",
+        "radar": "Rain radar",
+        "satellite": "Satellite",
+        "whereRain": "Where is it raining?",
+        "clouds": "Cloud cover",
+        "map": "Satellite and radar",
+        "waiting": "Loading map…",
+        "missing": "Data unavailable",
+        "rain": "Rain",
+        "snow": "Snow",
+        "updated": "Fetched at {time}"
+      },
       "controls": "Controls",
       "inside": "Inside",
       "outside": "Outside",
