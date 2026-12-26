@@ -4,6 +4,7 @@ import { matrix, parseArgs, selectCases, fileName, caseUrl, parseVerdict, findCh
 import { NOW, statesFor } from "../components/ramka/cards/ng/testing/fixture-hass.mjs";
 import fs from "node:fs";
 import os from "node:os";
+import { spawn } from "node:child_process";
 import path from "node:path";
 
 test("the Air fixture is fresh relative to the local browser clock", () => {
@@ -334,4 +335,24 @@ test("a browser that hangs with a helper holding its output is ended", async () 
   assert.ok(Date.now() - from < 5000);
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /no answer in 0.3 s/);
+});
+
+test("an interrupted run leaves no browser and no profile behind", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ramka-ng-stop-")), bin = path.join(dir, "chrome"), told = path.join(dir, "pid");
+  fs.writeFileSync(bin, `#!/bin/sh\necho $$ > "${told}.new"\nmv "${told}.new" "${told}"\nsleep 20 &\nwait\n`, { mode: 0o755 });
+  const until = async (ready) => { for (let i = 0; i < 200 && !ready(); i++) await new Promise((r) => setTimeout(r, 50)); return ready(); };
+  const profiles = path.join(dir, "tmp");
+  fs.mkdirSync(profiles);
+  const tool = spawn(process.execPath, ["tools/ramka_ng_browser_check.mjs", "--out", path.join(dir, "out"), "--chrome", bin, "--jobs", "2", "--only", "ambient-far"], { env: { ...process.env, TMPDIR: profiles }, stdio: "ignore" });
+  try {
+    assert.ok(await until(() => fs.existsSync(told)), "a browser has started");
+    const pid = Number(fs.readFileSync(told, "utf8")), ended = new Promise((r) => tool.on("exit", r));
+    tool.kill("SIGTERM");
+    await ended;
+    assert.ok(await until(() => { try { process.kill(-pid, 0); return false; } catch { return true; } }), "its whole group is gone");
+    assert.deepEqual(fs.readdirSync(profiles), []);
+  } finally {
+    tool.kill("SIGKILL");
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

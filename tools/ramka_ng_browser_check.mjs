@@ -456,12 +456,14 @@ export function chrome(bin, args, profile, { limit = 90000 } = {}) {
   // block the event loop it needs to answer Chrome's requests.
   return new Promise((resolve) => {
     // A group of its own: one that hangs is ended with its helpers, which would hold its output open for ever.
+    // An interrupt of this tool does not reach that group: the exit handler ends it.
     const child = spawn(bin, [...common, ...args], { detached: true });
+    guardChrome(child, true);
     let stdout = "", stderr = "";
     child.stdout.on("data", (d) => { stdout += d; });
     child.stderr.on("data", (d) => { stderr += d; });
     const timer = setTimeout(() => {
-      try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); }
+      endChrome(child, true);
       stderr += `\nno answer in ${limit / 1000} s`;
       child.stdout.destroy(); child.stderr.destroy();
     }, limit);
@@ -494,7 +496,10 @@ export async function domPad(bin, profile, height = 720) {
 // to start, and a command's error reply fail the case at once, with every command still waiting. The
 // Chrome is killed when the case ends and, while one runs, when this process exits or is interrupted.
 const CDP_PROFILE = "ramka-ng-cdp-";
-const liveChromes = new Set();
+const liveChromes = new Map();
+function endChrome(child, group) {
+  try { if (group && child.pid) process.kill(-child.pid, "SIGKILL"); else child.kill("SIGKILL"); } catch { /* gone */ }
+}
 // Profiles not yet removed; the exit handler removes what it still can.
 const leftProfiles = new Set();
 
@@ -518,13 +523,14 @@ export async function removeProfile(dir, { rm = fs.rmSync, attempts = 5, delayMs
   }
 }
 let exitHooks = false;
-function guardChrome(child) {
-  liveChromes.add(child);
+// group: the child leads a process group of its own.
+function guardChrome(child, group = false) {
+  liveChromes.set(child, group);
   child.on("exit", () => liveChromes.delete(child));
   if (exitHooks) return;
   exitHooks = true;
   const killAll = () => {
-    for (const c of liveChromes) { try { c.kill("SIGKILL"); } catch { /* gone */ } }
+    for (const [c, group] of liveChromes) endChrome(c, group);
     for (const dir of leftProfiles) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* still in use */ } }
   };
   process.on("exit", killAll);
@@ -647,6 +653,7 @@ export async function run(args, { bin = args.chrome ?? findChrome() } = {}) {
   fs.mkdirSync(out, { recursive: true });
   const jobs = Math.min(cases.length, args.jobs ?? Math.max(1, Math.min(4, os.availableParallelism() - 1)));
   const profiles = Array.from({ length: jobs }, () => fs.mkdtempSync(path.join(os.tmpdir(), "ramka-ng-chrome-")));
+  for (const profile of profiles) leftProfiles.add(profile);
   const { server, base } = await serve();
   const failures = [];
   const headers = [];
