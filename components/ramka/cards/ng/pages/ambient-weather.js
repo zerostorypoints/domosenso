@@ -1,0 +1,158 @@
+// Opt-in Ambient page. HA owns the hourly feed, timestamps are UTC seconds.
+import { weatherIcon, icon } from "../shell/icons.js";
+import { esc } from "../widgets/base.js";
+
+const DAY = 86400000;
+const hours = (n) => String(n).padStart(2, "0") + ":00";
+const complete = (a) => a.length && a.every(Number.isFinite);
+function condition(code) {
+  if (!Number.isFinite(code)) return null;
+  if (code >= 95) return "lightning";
+  if (code >= 85 || (code >= 71 && code <= 77)) return "snowy";
+  if ([57, 66, 67].includes(code)) return "snowy-rainy";
+  if (code >= 51) return code === 65 || code === 82 ? "pouring" : "rainy";
+  if (code >= 45) return "fog";
+  return code === 3 ? "cloudy" : code ? "partlycloudy" : "sunny";
+}
+
+export function forecastDays(h, timeZone, now) {
+  // Local calendar keys keep both occurrences of a repeated hour on the same night.
+  const fmt = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit",
+    day: "2-digit", hour: "2-digit", hourCycle: "h23" });
+  function local(ms) {
+    const p = Object.fromEntries(fmt.formatToParts(ms).map(v => [v.type, +v.value]));
+    return { day: Date.UTC(p.year, p.month - 1, p.day), hour: p.hour };
+  }
+  const today = local(now).day;
+  const rows = [];
+  for (const [i, t] of (Array.isArray(h?.time) ? h.time : []).entries()) {
+    if (!Number.isFinite(t)) continue;
+    // Open-Meteo's precipitation at 09:00 covers 08:00 to 09:00.
+    rows.push({ ...local(t * 1000), t, temp: h.temperature_2m?.[i], code: h.weather_code?.[i],
+      rain: h.time[i + 1] === t + 3600 ? h.precipitation?.[i + 1] : null });
+  }
+  return Array.from({ length: 5 }, (_, i) => {
+    const date = today + (i + 1) * DAY;
+    const day = rows.filter(r => r.day === date && r.hour >= 8 && r.hour < 20);
+    const night = rows.filter(r => (r.day === date && r.hour >= 20) || (r.day === date + DAY && r.hour < 8));
+    const slots = Array.from({ length: 12 }, (_, k) => day.find(r => r.hour === k + 8)?.rain ?? null);
+    const temps = day.map(r => r.temp), lows = night.map(r => r.temp);
+    const fullNight = night[0]?.hour === 20 && night.at(-1)?.hour === 7 &&
+      night.every((r, k) => !k || r.t === night[k - 1].t + 3600);
+    const wettest = slots.indexOf(Math.max(...slots));
+    const code = slots[wettest] > 0 ? Math.max(day[wettest]?.code ?? 0, 51) : day.find(r => r.hour === 14)?.code;
+    return { date: new Date(date), slots, wettest, sky: condition(code),
+      total: complete(slots) ? slots.reduce((a, b) => a + b, 0) : null,
+      high: temps.length === 12 && complete(temps) ? Math.max(...temps) : null,
+      low: fullNight && complete(lows) ? Math.min(...lows) : null };
+  });
+}
+
+const CSS = `
+.wx-shell{container-type:size;height:100%;width:100%;color:var(--text);font-variant-numeric:tabular-nums}
+.wx-page{height:100%;display:grid;grid-template-rows:7% 56% 27% 5.5%;gap:1.5%;line-height:1.1}
+.wx-line,.wx-footer,.wx-heading{display:flex;align-items:center;justify-content:space-between;gap:1cqw}
+.wx-heading{font-size:min(2.4cqw,4.4cqh);font-weight:550}
+.wx-heading span,.wx-line span,.wx-footer{font-size:min(1.7cqw,3.1cqh);color:var(--muted);font-weight:450}
+.wx-heading span{display:flex;gap:.6em;align-items:center}
+.wx-week,.wx-hours{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1cqw}
+.wx-week [data-day],.wx-detail{background:var(--card-bg);color:inherit;box-shadow:var(--shadow-card);border:1px solid var(--card-edge);border-radius:1.6cqw}
+.wx-week [data-day]{font:inherit;display:flex;flex-direction:column;justify-content:space-evenly;align-items:center;padding:1cqh 0;cursor:pointer;min-height:0;touch-action:none}
+.wx-week [data-day][aria-selected=true]{background:color-mix(in srgb,var(--out) 12%,var(--card-bg));border-color:var(--out);box-shadow:inset 0 0 0 1px var(--out)}
+.wx-day,.wx-night,.wx-hi,.wx-amount{display:flex;align-items:center;gap:.38em}
+.wx-day{font-size:min(2.04cqw,4cqh);font-weight:620;text-transform:capitalize}
+.wx-date,.wx-night small,.wx-week .wx-label{font-size:min(1.63cqw,3.15cqh);color:var(--muted)}
+.wx-hi{font-size:min(5.8cqw,11cqh);font-weight:540;letter-spacing:-.05em;line-height:1}
+.wx-shell svg.i{width:1.18em;height:1.18em;flex:none}
+.wx-shell .wx-symbol{font-size:min(4.4cqw,8.7cqh);height:1.18em}
+.wx-night{font-size:min(3cqw,5.9cqh);font-weight:530}
+.wx-night svg.i{color:var(--muted);width:.78em;height:.78em}
+.wx-amount{font-size:min(2.1cqw,4cqh);color:var(--muted)}
+.wx-wet,.wx-slot.wx-wet b{color:var(--out)}
+.wx-detail{display:grid;grid-template-rows:30% 70%;padding:1cqh 1.65cqw 1.8cqh;min-height:0}
+.wx-line{font-size:min(1.98cqw,3.7cqh)}
+.wx-hours{grid-template-columns:repeat(12,minmax(0,1fr));gap:.5cqw;padding-top:1cqh}
+.wx-slot{display:grid;grid-template-rows:1fr auto;gap:1cqh;text-align:center;color:var(--muted);font-size:min(1.65cqw,3.1cqh)}
+.wx-slot b{display:grid;place-items:center;position:relative;font-size:1.2em;isolation:isolate;border-radius:.6cqw;overflow:hidden;background:var(--chip);font-weight:550}
+.wx-slot b:before{content:"";position:absolute;inset:auto 0 0;height:var(--amount);background:var(--out);opacity:.24;z-index:-1}
+.wx-slot.wx-wet b{border-bottom:2px solid currentColor}
+.wx-footer{font-size:min(1.48cqw,2.95cqh)}
+@container (aspect-ratio < 1/1){
+ .wx-page{grid-template-rows:7% 44% 34% 10.5%}
+ .wx-hours{grid-template-columns:repeat(6,1fr)}
+ .wx-slot,.wx-line,.wx-footer,.wx-line span,.wx-heading span{font-size:2.5cqw}
+ .wx-day,.wx-amount,.wx-date,.wx-week .wx-label,.wx-night small{font-size:2.6cqw}
+ .wx-hi{font-size:7cqw}.wx-night{font-size:4cqw;flex-direction:column}
+ .wx-footer,.wx-line{flex-wrap:wrap}
+}`;
+
+export function forecastPage({ entity, city, now = Date.now }) {
+  return {
+    title: c => c.t("ng.ambient.forecast.title") + " · " + city,
+    views: () => 5,
+    mount(host, ctx) {
+      const root = document.createElement("div");
+      root.className = "wx-shell";
+      host.append(root);
+      let index = 0, signature;
+      function render() {
+        const feed = ctx.state(entity), weather = ctx.state(ctx.config.weather);
+        const zone = ctx.hass.config?.time_zone ?? "UTC";
+        const key = [index, feed.value, feed.attrs.last_fetch_ok, weather.value, weather.attrs.temperature, ctx.lang, Math.floor(now() / 60000)].join("|");
+        if (key === signature) return;
+        signature = key;
+        const t = (k, vars) => esc(ctx.t(`ng.ambient.forecast.${k}`, vars));
+        const sky = k => k ? esc(ctx.t(`ng.ambient.condition.${k}`)) : "—";
+        const days = forecastDays(feed.attrs.hourly, zone, now());
+        const number = new Intl.NumberFormat(ctx.lang, { maximumFractionDigits: 2 });
+        const mm = n => Number.isFinite(n) ? number.format(n) : "—";
+        const temp = n => Number.isFinite(n) ? Math.round(n) + "°" : "—";
+        const when = (d, opts) => d.date.toLocaleDateString(ctx.lang, { ...opts, timeZone: "UTC" });
+        const dayName = d => when(d, { weekday: root.clientWidth < root.clientHeight ? "short" : "long" });
+        const d = days[index], max = Math.max(...d.slots);
+        const stamp = Date.parse(feed.value);
+        const stale = feed.attrs.last_fetch_ok === false || now() - stamp > 5400000;
+        const updated = Number.isFinite(stamp) ? (stale ? t("stale") + " " : "") + new Date(stamp).toLocaleString(ctx.lang,
+          { timeZone: zone, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : t("missing");
+        const summary = d.total == null ? t("partial") : max > 0 ? t("peak", { time: hours(d.wettest + 8) }) : t("dry");
+        root.innerHTML = `<style>${CSS}</style><div class="wx-page">
+          <div class="wx-heading">${summary}<span>${weather.available ? weatherIcon(weather.value) + sky(weather.value) + " · " + temp(weather.attrs.temperature) : ""}</span></div>
+          <div class="wx-week" role="tablist">${days.map((day, i) => `<div role="tab" tabindex="${index === i ? 0 : -1}" data-day="${i}" aria-selected="${index === i}">
+            <span class="wx-day">${dayName(day)}</span><span class="wx-date">${when(day, { day: "2-digit", month: "2-digit" })}</span>
+            <span class="wx-symbol" role="img" aria-label="${sky(day.sky)}">${day.sky ? weatherIcon(day.sky) : "—"}</span>
+            <span class="wx-label">${t("day")}</span><span class="wx-hi">${temp(day.high)}</span>
+            <span class="wx-night">${icon("ambient")}<small>${t("night")}</small>${temp(day.low)}</span>
+            <span class="wx-amount ${day.total > 0 ? "wx-wet" : ""}">${day.total > 0 ? icon("rain") : ""}${mm(day.total)} mm</span></div>`).join("")}</div>
+          <div class="wx-detail"><div class="wx-line"><strong>${dayName(d)} · ${sky(d.sky)}</strong><span>${t("hours")}</span></div>
+          <div class="wx-hours">${d.slots.map((v, i) => `<div class="wx-slot ${v > 0 ? "wx-wet" : ""}"><b style="--amount:${v > 0 ? 100 * v / max : 0}%">${mm(v)}</b>${hours(i + 8)}</div>`).join("")}</div></div>
+          <div class="wx-footer"><span>${t("range")}</span><span>Open-Meteo · ${updated}</span></div></div>`;
+      }
+      // Ambient delegates gestures starting on a button to that control. A tablist
+      // keeps the global two-axis swipe navigation and supports keyboard selection.
+      root.addEventListener("keydown", e => {
+        if (!e.target.closest("[data-day]") || !["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        index = e.key === "Home" ? 0 : e.key === "End" ? 4 : (index + (e.key === "ArrowRight" ? 1 : 4)) % 5;
+        render();
+        root.querySelector('[aria-selected="true"]').focus();
+        root.dispatchEvent(new CustomEvent("ramka-view", { bubbles: true }));
+        ctx.refresh?.();
+      });
+      root.addEventListener("click", e => {
+        const button = e.target.closest("[data-day]");
+        if (!button) return;
+        e.stopPropagation();
+        index = Number(button.dataset.day);
+        render();
+        root.dispatchEvent(new CustomEvent("ramka-view", { bubbles: true }));
+        ctx.refresh?.();
+      });
+      render();
+      const timer = setInterval(render, 60000);
+      return { entities: [entity, ctx.config.weather].filter(Boolean), view: () => index,
+        step(dir) { index = (index + dir + 5) % 5; render(); },
+        update(c) { ctx = c; render(); }, destroy() { clearInterval(timer); root.remove(); } };
+    },
+  };
+}

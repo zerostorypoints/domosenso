@@ -1165,6 +1165,25 @@
       "respond_timeout": "Brak odpowiedzi systemu powiadomień"
     },
     "ambient": {
+      "forecast": {
+        "title": "Pogoda",
+        "day": "Dzień",
+        "night": "Noc",
+        "range": "Dzień 8–20 · Następna noc 20–8",
+        "hours": "Opady w dzień · mm/h",
+        "dry": "Bez opadów w dzień",
+        "peak": "Najwięcej opadów od {time}",
+        "partial": "Brak części danych",
+        "stale": "Ostatnia aktualizacja",
+        "radar": "Radar opadów",
+        "satellite": "Satelita",
+        "map": "Satelita i radar",
+        "waiting": "Pobieram mapę…",
+        "missing": "Brak danych",
+        "rain": "Deszcz",
+        "snow": "Śnieg",
+        "updated": "Pobrano o {time}"
+      },
       "controls": "Kontrolki",
       "inside": "W domu",
       "outside": "Na zewnątrz",

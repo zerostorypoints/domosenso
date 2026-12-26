@@ -2,6 +2,13 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.56.0 · Optional Ambient forecast and radar
+
+Existing screens keep their layout. To opt in, install the new cards and add the home-owned module,
+hourly HA sensor and rotation entries described in [the setup guide](README.md#optional-five-day-forecast-and-satellite-radar).
+Restart HA after changing the template sensor and reload the screen. The map uses two external
+image providers. It can be omitted independently.
+
 ## 0.55.0 (2026-12-26) · NG Appliances page
 
 Optional. Install the component `appliances` 0.1.0, map the machines in its inputs and set `appliances: true` here: Ramka NG

@@ -1,0 +1,70 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { ctxOf, demoHass, hostOf } from "../widgets/testing/demo.mjs";
+import { forecastDays, forecastPage } from "./ambient-weather.js";
+import { mapGrid, radarFrame } from "./ambient-radar.js";
+
+const start = Date.UTC(2026, 11, 28);
+const hours = () => ({
+  time: Array.from({ length: 192 }, (_, i) => start / 1000 + i * 3600),
+  temperature_2m: Array(192).fill(5), precipitation: Array(192).fill(0), weather_code: Array(192).fill(3)
+});
+
+test("five future local days across New Year, rain belongs to the preceding hour, night to the following dawn", () => {
+  const h = hours();
+  h.precipitation[32] = 9;
+  h.precipitation[33] = 0.5;
+  h.precipitation[44] = 2;
+  h.precipitation[45] = 9;
+  h.temperature_2m[48] = -3;
+  h.temperature_2m[33] = 13;
+  const days = forecastDays(h, "UTC", start);
+  assert.equal(days.length, 5);
+  assert.equal(days[4].date.toISOString().slice(0, 10), "2027-01-02");
+  assert.deepEqual([days[0].high, days[0].low, days[0].total], [13, -3, 2.5]);
+  assert.equal(days[0].slots.length, 12);
+  assert.equal(days[0].slots[0], 0.5);
+  assert.equal(days[0].slots[11], 2);
+  h.precipitation[44] = null;
+  assert.equal(forecastDays(h, "UTC", start)[0].total, null);
+  assert.equal(forecastDays({}, "UTC", start)[0].low, null);
+});
+
+test("a short or long night is grouped by the home's clock", () => {
+  for (const month of [2, 9]) {
+    const base = Date.UTC(2026, month, month === 2 ? 27 : 23);
+    const h = hours();
+    h.time = h.time.map(t => t + (base - start) / 1000);
+    h.temperature_2m[48 + (month === 2 ? 5 : 6)] = -4;
+    assert.equal(forecastDays(h, "Europe/Berlin", base)[0].low, -4);
+  }
+});
+
+test("tap and sideways swipe select dates without opening the dashboard", () => {
+  const host = hostOf(1024, 560);
+  const c = ctxOf(demoHass({ "sensor.hours": { state: new Date(start).toISOString(), attributes: { hourly: hours() } } }));
+  const page = forecastPage({ entity: "sensor.hours", city: "Demo", now: () => start });
+  const view = page.mount(host, c);
+  let bubbled = false;
+  host.addEventListener("click", () => { bubbled = true; });
+  const buttons = host.querySelectorAll('[role="tab"][data-day]');
+  assert.equal(buttons.length, 5);
+  buttons[4].click();
+  assert.equal(bubbled, false);
+  assert.equal(view.view(), 4);
+  view.step(1);
+  assert.equal(view.view(), 0);
+  assert.equal(host.querySelectorAll(".wx-slot").length, 12);
+  view.destroy();
+});
+
+test("radar and satellite share Mercator bounds, untrusted or expired frames are rejected", () => {
+  const grid = mapGrid(48, 10);
+  const [x, y] = grid.position(48, 10);
+  assert.ok(x > 24 && x < 76 && y > 24 && y < 76);
+  assert.equal(grid.tiles.length, 4);
+  const data = { host: "https://tilecache.rainviewer.com", radar: { past: [{ time: start / 1000, path: "/v2/radar/1ab" }] } };
+  assert.ok(radarFrame(data, start));
+  assert.equal(radarFrame(data, start + 7200000), null);
+  assert.equal(radarFrame({ ...data, host: "https://example.com" }, start), null);
+});

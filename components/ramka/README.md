@@ -1395,6 +1395,86 @@ do not turn each other's page. Nothing in the home moves such a screen: no prese
 stand. It returns to Ambient by itself after the time in its settings. A wall tablet with a presence sensor needs a
 screen of its own without `local`.
 
+### Optional five-day forecast and satellite radar
+
+For an existing NG screen, load a **home-owned** Lovelace module after the Ramka app. Import
+`registerPage` from the same version of `cards/ng/shell/pages.js` as the app and the two factories
+from `cards/ng/pages/ambient-weather.js` and `cards/ng/pages/ambient-radar.js`. For example,
+in that module, with the public town centre and nearby labels chosen by the household:
+
+```js
+registerPage("ambient-weather", forecastPage({ city, entity: "sensor.hourly_forecast" }));
+registerPage("ambient-radar", radarPage({ city, lat, lon, places: nearby }));
+```
+
+Append `weather,radar` to the existing screen rotation helper in HA. Keep the existing entries.
+Neither page is registered by default. Each point in `nearby` is a triple of latitude, longitude
+and label. Use central European locations within the Meteosat footprint and local radar coverage.
+Remove the two entries and module to revert. When updating, change the module imports to the new
+card version and reload the client. Never overwrite managed files.
+
+Use a timestamp sensor in HA with an `hourly` attribute in the shape returned by
+[Open-Meteo](https://open-meteo.com/en/docs). For a personal installation, the following is a
+minimal example. Merge into existing sections. Set the coordinates and timezone to the area
+chosen for the map. A failed request retains the last valid data. Check provider terms before
+using a hosted or commercial service.
+
+```yaml
+template:
+- triggers:
+  - trigger: homeassistant
+    event: start
+  - trigger: time_pattern
+    minutes: "/5"
+    id: scheduled
+  - trigger: event
+    event_type: refresh_hourly_forecast
+  conditions:
+  - condition: template
+    value_template: >-
+      {{ trigger.id != 'scheduled' or
+         state_attr('sensor.hourly_forecast', 'last_fetch_ok') != true or
+         as_timestamp(now()) - as_timestamp(states('sensor.hourly_forecast'), 0) >= 1740 }}
+  actions:
+  - action: rest_command.fetch_hourly_forecast
+    response_variable: result
+    continue_on_error: true
+  - variables:
+      data: >-
+        {{ result.content.hourly if result is defined and result.status == 200 and
+           result.content is mapping and result.content.hourly is mapping else {} }}
+      valid: >-
+        {{ data.time is defined and data.time | length >= 152 and
+           data.time | length == data.temperature_2m | count and
+           data.time | length == data.precipitation | count and
+           data.time | length == data.weather_code | count }}
+  sensor:
+  - name: Hourly forecast
+    unique_id: hourly_forecast
+    default_entity_id: sensor.hourly_forecast
+    device_class: timestamp
+    state: "{{ now().isoformat() if valid else this.state | default('unknown') }}"
+    attributes:
+      hourly: "{{ data if valid else this.attributes.hourly | default({}) }}"
+      last_fetch_ok: "{{ valid }}"
+rest_command:
+  fetch_hourly_forecast:
+    url: "https://api.open-meteo.com/v1/forecast?latitude=48.14&longitude=11.58&hourly=temperature_2m,weather_code,precipitation&forecast_days=8&timezone=Europe%2FBerlin&timeformat=unixtime"
+    timeout: 20
+```
+
+Tap a day or swipe sideways to select one of the next five days. Daytime shows the highest
+hourly reading and accumulated precipitation from 08:00 to 20:00. Night shows the minimum
+from 20:00 to the next 08:00 in the HA time zone. Missing readings are shown as dashes.
+The header also uses the screen's existing current weather in Celsius.
+
+The map client requests a regional [EUMETView](https://view.eumetsat.int/) MTG GeoColour
+scan about 40 minutes behind the clock to allow for processing, and the latest
+[RainViewer](https://www.rainviewer.com/api/weather-maps-api.html) radar composite.
+These providers receive the client's IP and the map region. No HA credentials are sent.
+The two times are independent. Tap the radar button to compare with the satellite alone.
+A missing radar layer is labelled separately and does not imply dry weather.
+
 ### Appliances (0.55.0, SPEC-101)
 
 With `appliances: true` and the component [`appliances`](../appliances/README.md) installed, Ramka NG shows washers, dryers,
