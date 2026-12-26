@@ -13,7 +13,8 @@
     "Connect an ESP32-S3 gateway to the screen host through its native USB port. Set bssid to the access point used by your audio sensors, flash the gateway and add it to Home Assistant through ESPHome.",
     "Set live_gateway on each audio-sensor board to the gateway’s Wi-Fi station MAC address. Update the board firmware and check that all boards share the gateway’s channel.",
     "Install and start the live-sound relay on the screen host. Check /health on port 8124 by default. Each active board should report fresh frames.",
-    "Set live_feed on Media screen to the relay’s local HTTP address and select the board’s spectrum_sensor. Open the Live map or enable sound_live to see the latest readings.",
+    "In Media screen, set live_feed to the relay’s local HTTP address and spectrum_sensor to the board’s spectrum entity.",
+    "For the Sound map, load the Floorplan card and set floorplan_area to the room with the display. Render again, then select Live in the map settings or turn on the sound_live switch.",
     "For tempo and room analysis, install and start the optional analysis service. Set analysis to true and supply screen_host in Live sound. Render the Home Assistant package and check the new sensors."
   ],
   "views": [],
@@ -62,7 +63,7 @@
       {
         "label": "Fallback",
         "headline": "Keep the spectrum on screen",
-        "detail": "If the relay stops sending fresh readings, Media screen uses the spectrum sensor in Home Assistant. The bars follow a slower average until the live feed returns.",
+        "detail": "If the relay stops sending fresh readings, Media screen uses the latest spectrum from Home Assistant. The bars follow the relay again when fresh readings return.",
         "values": [
           {
             "label": "Source",

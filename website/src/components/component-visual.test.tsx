@@ -9,6 +9,6 @@ test('Live sound illustrates the current feed, optional rhythm and Home Assistan
   renderToStaticMarkup(<ComponentVisual id="live-sound" level={level} index={index}/>));
  expect(examples[0]).toContain('ESP32-S3');
  expect(examples[1]).toContain('BPM');
- expect(examples[2]).toContain('HA');
+ expect(examples[2]).toContain('HA · SENSOR');
  for(const example of examples) expect(example).not.toContain('climate-gauge');
 });

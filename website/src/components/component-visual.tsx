@@ -6,7 +6,7 @@ function LiveSound({index,level}:{index:number;level:number}) {
  const bands=[36,56,70,62,80,96,86,66,45,54,60,78,66,58,43,32,45,59,48,36,22,28,21,14];
  return <svg viewBox="0 0 264 202" width="264" style={{position:'relative',zIndex:1}} fill="currentColor">
   <text x="132" y="26" textAnchor="middle" fontSize="11" letterSpacing="2" fontFamily="var(--mono)">
-   {rhythm?'BEAT TRACKER':fallback?'HA · 10 S MEAN':'ESP32-S3 · LIVE'}
+   {rhythm?'BEAT TRACKER':fallback?'HA · SENSOR':'ESP32-S3 · LIVE'}
   </text>
   {rhythm?<g transform="translate(132 115)">
    <circle r="69" fill="none" stroke="#79966c"/>
