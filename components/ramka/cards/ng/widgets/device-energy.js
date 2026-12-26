@@ -10,11 +10,21 @@ const CARD = "energy-device-card";
 // The machine as it stood when its last run ended; that stays until the next one begins.
 const ended = (m) => (m.lastRun ? { ...m, state: "done", since: m.lastRun.since, finished: m.lastRun.finished } : null);
 
+// Windows open before the card is loaded. One wait for all: in a home without it that promise never settles, and what waits stays in memory.
+const early = new Set();
+let waits = false;
+function cardReady(done) {
+  if (globalThis.customElements?.get(CARD)) return () => {};
+  early.add(done);
+  if (!waits) { waits = true; globalThis.customElements?.whenDefined(CARD).then(() => { const all = [...early]; early.clear(); all.forEach((f) => f()); }); }
+  return () => early.delete(done);
+}
+
 export const energy = {
   id: "energy",
   there: (ctx, d) => !!(d.stat || d.rate) && !!globalThis.customElements?.get(CARD),
   // The card may be loaded after the window was opened.
-  ready(done) { if (!globalThis.customElements?.get(CARD)) globalThis.customElements?.whenDefined(CARD).then(done); },
+  ready: cardReady,
   entities: (ctx, d) => [d.rate, d.stat, d.voltage, d.current].filter(Boolean),
   mount(host, ctx, getDevice) {
     const { stat, rate, voltage, current } = getDevice(), config = Object.fromEntries(Object.entries({ stat, rate, voltage, current }).filter(([, v]) => v));

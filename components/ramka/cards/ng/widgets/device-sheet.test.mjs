@@ -159,3 +159,41 @@ test("a tap on a measurement asks for Home Assistant's details", () => {
 test("its words are there in all three languages", () => {
   for (const lang of ["en", "de", "pl"]) assert.doesNotMatch(open(machine("running"), { lang }).$(".sheet .card").textContent.replace(/<style[^]*?style>/g, "").split("}").at(-1), /ng\./, lang);
 });
+
+test("Control is there only with something to show, and says so when there is nothing to do", () => {
+  const buttons = { controls: { start: "button.s" } }, v = open(machine("running", buttons), { screen: { id: "wall", appliance_control: false } });
+  assert.deepEqual([v.tabs(), !!v.panel("control"), !!v.panel("measures")], [[], false, true]);
+  assert.ok(open(machine(), { screen: { id: "wall", appliance_control: false } }).panel("control"), "its settings can be read");
+  const w = open(machine("running", buttons));
+  assert.equal(plain(w.$(".aps-help").textContent), "Teraz nie ma tu nic do ustawienia ani uruchomienia.");
+  w.put(machine("ready", buttons));
+  assert.equal(plain(w.$(".aps-help").textContent), "");
+});
+test("Tab stays in a window without tabs and charts", () => {
+  const v = open(machine("done", { kind: "dishwasher", controls: {}, readings: {}, finished: iso(-1) })), x = v.$(".sheet .card .x");
+  x.focus();
+  const e = new window.KeyboardEvent("keydown", { key: "Tab", bubbles: true, composed: true, cancelable: true });
+  x.dispatchEvent(e);
+  assert.deepEqual([e.defaultPrevented, v.root.activeElement === x], [true, true]);
+});
+test("closed, the focus is back on what opened it, also in a card of another component", () => {
+  // A page without the machine's own tile, as Energy is.
+  const v = open({ ...machine(), "input_text.r_page": st("overview") }), host = document.createElement("div"), b = document.createElement("button");
+  v.$(".sheet .card .x").click(); tick(1000);
+  host.attachShadow({ mode: "open" }).append(b); v.root.append(host);
+  b.focus();
+  openDevice(v.app._ctxNow, { machine: "m" }); tick(500);
+  let back = 0;
+  b.addEventListener("focus", () => { back++; });
+  v.$(".sheet .card .x").click(); tick(1000);
+  assert.equal(back, 1);
+});
+// The last one: a card once defined stays.
+test("a card that comes late does not take the person from the tab they chose", async () => {
+  const over = machine("ready", { readings: { humidity: "sensor.hum", energy: "sensor.kwh" } }), v = open({ ...over, "sensor.kwh": st(3, { unit_of_measurement: "kWh" }) }, { aspect: "energy" });
+  v.tab("measures").click();
+  customElements.define("energy-device-card", class extends HTMLElement { setConfig() {} });
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  tick(100);
+  assert.deepEqual(v.tabs(), [["Kontrola", "false"], ["Energia", "false"], ["Pomiary", "true"]]);
+});

@@ -1735,6 +1735,7 @@
       },
       "charts": "Charts in Home Assistant",
       "gone": "No longer in Home Assistant",
+      "idle": "There is nothing to set or start here now.",
       "locked": "The settings can be changed while the machine is not running.",
       "music": "Music page",
       "sound": {

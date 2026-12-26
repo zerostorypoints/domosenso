@@ -48,7 +48,7 @@ Head: name, and one line of what the device does, in every tab. Aspects, always 
 
 ## Interfaces
 
-- `domosenso-device`: an event of `energy`'s cards, bubbling, composed, cancelable, `detail {machine, stat, rate, name}`. Not prevented: `hass-more-info`.
+- `domosenso-device`: an event of `energy`'s cards, bubbling, composed, cancelable, `detail {machine, stat, rate, name}`. Not prevented: `hass-more-info` from the list; on the now card it stays a tap on the card.
 - `custom:energy-device-card` `{stat?, rate?, voltage?, current?}`, property `run` `{label, kwh}` or null.
 - `sensor.appliances_<id>`: `last_run` `{since, finished}` or null, kept over a restart; a speaker's `controls` `{bass?, treble?, loudness?}`.
 - An aspect in Ramka: `{id, there, entities, mount}` in `widgets/device-aspects.js`; a new one is an entry there.

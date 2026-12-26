@@ -1493,8 +1493,8 @@ opened from Appliances: name the counter under `readings` too.
   only says so. A command is sent once and never repeated by itself; for up to 30 s the tab waits for the machine to
   answer, then says that it has not confirmed.
 - Program, temperature, spin and the delay can be changed while the machine is ready: a tap opens the list, a second
-  one chooses. A setting named as a `sensor` can only be read. All settings stay in
-  sight with their values while the machine works.
+  one chooses. A setting named as a `sensor` can only be read. Program, temperature and
+  spin stay in sight with their values while the machine works; the delay is shown while it is ready.
 - If the machine does not report its remote control as on, the tab says to switch it on there and offers none of these.
 - What the inputs of `appliances` name is there on every screen with the page, for everyone who can touch it. A screen
   that is only to show gets `appliance_control: false` (default true):

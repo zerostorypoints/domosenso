@@ -88,7 +88,8 @@ const settingsOf = (ctx, m) => [...CHOICES, "delay"].map((role) => m.controls[ro
 
 export const control = {
   id: "control",
-  there: (ctx, d) => !!d.machine && runs(d.machine) && Object.keys(d.machine.controls).length > 0,
+  // A screen that may not control has only the settings to show.
+  there: (ctx, d) => !!d.machine && runs(d.machine) && (mayControl(ctx) ? Object.keys(d.machine.controls) : settingsOf(ctx, d.machine)).length > 0,
   entities: (ctx, d) => [d.machine.entity, ...settingsOf(ctx, d.machine)],
   mount,
 };
@@ -195,6 +196,7 @@ function mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
     const now = busy ? { text: t("sheet.sent") } : said ?? failed;
     note.dataset.kind = now?.wrong ? "wrong" : "";
     if (note.textContent !== (now?.text ?? "")) note.textContent = now?.text ?? "";
+    if (acts.hidden && rows.hidden && !$(".aps-help").textContent && !note.textContent) words($(".aps-help"), ctx.t("ng.device.idle"));
     // What had the focus is gone: it stays in the sheet, on nothing that acts. The delay's own row only opens and closes.
     if (inside && !host.contains(root.activeElement)) ((delaying && rows.querySelector('[data-role="delay"]')) || card)?.focus({ preventScroll: true });
     onOpen();

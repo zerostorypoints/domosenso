@@ -12,7 +12,7 @@
 import { attach, esc, numberOf } from "./lib/base.js";
 import { define } from "./lib/context.js";
 import { hoursOf, powerPath, readDay, WATTS } from "./lib/day-power.js";
-import { readSums } from "./lib/device-sums.js";
+import { periodStart, readSums } from "./lib/device-sums.js";
 import { formatDate } from "./lib/i18n.js";
 import { amount } from "./lib/level.js";
 import { countedIn } from "./lib/ranking.js";
@@ -68,6 +68,9 @@ const content = {
       if (dead) return;
       if (read && read !== day) { day = read; live = live.filter((r) => r.t > read.at); }
       counted.forEach((c, i) => { if (c) sums[PERIODS[i]] = c; });
+      // Without an answer the last one stays, as long as it is about this day, week or month.
+      for (const p of PERIODS) if (sums[p] && sums[p].start !== periodStart(p, now, zone())) delete sums[p];
+      if (day && day.from !== periodStart("today", now, zone())) day = null;
       failed = (!!rate && !read) || counted.includes(null);
       if (!failed) good = Math.min(...[read?.at, ...counted.map((c) => c?.end)].filter(Number.isFinite));
       draw();

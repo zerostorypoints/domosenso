@@ -46,7 +46,7 @@ export function keepKeyboard(card, root, label) {
   const onKey = (e) => {
     if (e.key === "Escape") { e.preventDefault(); card.querySelector(".x")?.click(); return; }
     if (e.key !== "Tab") return;
-    const all = [...card.querySelectorAll("button")].filter((b) => !b.closest("[inert]") && b.tabIndex >= 0), here = root.activeElement;
+    const all = [...card.querySelectorAll("button")].filter((b) => !b.closest("[inert], [hidden]") && b.tabIndex >= 0), here = root.activeElement;
     const to = e.shiftKey ? (here === all[0] || here === card ? all.at(-1) : null) : here === all.at(-1) ? all[0] : null;
     if (to) { e.preventDefault(); to.focus(); }
   };
@@ -55,6 +55,13 @@ export function keepKeyboard(card, root, label) {
   card.addEventListener("keydown", onKey);
   card.focus({ preventScroll: true });
   return () => card.removeEventListener("keydown", onKey);
+}
+
+// What has the focus, also inside the cards of other components.
+function focused(root) {
+  let el = root.activeElement;
+  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+  return el ?? null;
 }
 
 // What a device does, first the word that matters: "Rinsing · 24 min · ends 14:54 · door closed".
@@ -82,7 +89,7 @@ function mount(host, ctx, ref, wanted, first) {
   host.innerHTML = `<style>${CSS}</style><div class="dv"><div class="dv-line"></div><div class="dv-help"></div><div class="dv-tabs" role="tablist"></div><div class="dv-panels"><div class="dv-grid"></div></div>`
     + `<div class="dv-foot"><button type="button"><span></span>${CHEVRON}</button></div></div>`;
   const $ = (s) => host.querySelector(s), line = $(".dv-line"), tabs = $(".dv-tabs"), box = $(".dv-panels"), grid = $(".dv-grid"), foot = $(".dv-foot");
-  const root = host.getRootNode(), card = host.closest(".card"), parts = new Map();      // aspect id -> {aspect, el, handle}
+  const root = host.getRootNode(), card = host.closest(".card"), from = focused(root), parts = new Map();      // aspect id -> {aspect, el, handle}
   let device = deviceOf(ctx, ref) ?? first, shown = null, dead = false, seen = { width: 0, height: 0 };
 
   function fit() {
@@ -140,11 +147,12 @@ function mount(host, ctx, ref, wanted, first) {
     fit();
   }
 
-  tabs.addEventListener("click", (e) => { const id = e.target.closest?.("[data-tab]")?.dataset.tab; if (id) show(id); });
+  tabs.addEventListener("click", (e) => { const id = e.target.closest?.("[data-tab]")?.dataset.tab; if (id) { wanted = null; show(id); } });
   tabs.addEventListener("keydown", (e) => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key], ids = [...parts.keys()];
     if (!step) return;
     e.preventDefault();
+    wanted = null;
     show(ids[(ids.indexOf(shown) + step + ids.length) % ids.length], true);
   });
   foot.addEventListener("click", (e) => {
@@ -161,7 +169,7 @@ function mount(host, ctx, ref, wanted, first) {
   const sizes = typeof ResizeObserver === "function" ? new ResizeObserver(() => requestAnimationFrame(fit)) : null;
   sizes?.observe(grid); sizes?.observe(box);
   draw();
-  for (const a of ASPECTS) a.ready?.(() => { if (!dead) draw(); });
+  const stops = ASPECTS.map((a) => a.ready?.(() => { if (!dead) draw(); }));
   const timer = setInterval(draw, TICK_MS);
   return {
     update(c) { ctx = c; draw(); },
@@ -169,11 +177,14 @@ function mount(host, ctx, ref, wanted, first) {
       dead = true;
       clearInterval(timer);
       sizes?.disconnect();
+      stops.forEach((stop) => stop?.());
       const id = device.machine?.id;
       for (const p of parts.values()) p.handle.destroy();
       release();
-      // Back to the machine, wherever it stands by now; one that is only counted, to the number.
-      if (id) ([...(root.querySelectorAll?.("[data-machine]") ?? [])].find((el) => el.dataset.machine === id) ?? root.querySelector?.(".apl [data-more]"))?.focus({ preventScroll: true });
+      // Back to the machine, wherever it stands by now; one that is only counted, to the number; else to what opened the window.
+      const own = id ? [...(root.querySelectorAll?.("[data-machine]") ?? [])].find((el) => el.dataset.machine === id) ?? root.querySelector?.(".apl [data-more]") : null;
+      const back = own ?? (from?.isConnected ? from : null);
+      back?.focus?.({ preventScroll: true });
       host.replaceChildren();
     },
     get entities() { return [device.machine?.entity, device.stat, device.rate, device.voltage, device.current, ...device.others.map((o) => o.entity), ...[...parts.values()].flatMap((p) => p.handle.entities ?? [])].filter(Boolean); },

@@ -138,6 +138,20 @@ test("after midnight the day begins anew", async (t) => {
   assert.equal(asked.filter((m) => m.type.startsWith("history/")).at(-1).start_time, "2026-06-18T22:00:00.000Z");
   assert.ok(card.isConnected);
 });
+test("a night without answers: what was counted for another day, week or month does not stand under this one", async (t) => {
+  const { card, home } = mount(t);
+  await settle();
+  home.stats = home.day = () => new Error("down");
+  t.mock.timers.tick(4 * HOUR + 60_000);
+  await settle();
+  assert.deepEqual(["week", "month"].map((k) => figure(card, k)), ["This week 5.2 kWh", "This month 6.2 kWh"]);
+  assert.doesNotMatch(figure(card, "today"), /\d/);
+  assert.equal(words(all(card, ".now")[0]), "1,850 W now");
+  t.mock.timers.tick(4 * 24 * HOUR);                                 // into Monday
+  await settle();
+  assert.doesNotMatch(figure(card, "week"), /\d/);
+  assert.match(figure(card, "month"), /6\.2 kWh/);
+});
 test("a sensor that reports every second is a short line that keeps its peak", () => {
   const rows = Array.from({ length: 50_000 }, (_, i) => ({ t: i * 1000, v: i === 20_001 ? 3000 : 10 }));
   const { d, most } = powerPath(rows, 0, 50_000_000);

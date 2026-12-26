@@ -1735,6 +1735,7 @@
       },
       "charts": "Wykresy w Home Assistant",
       "gone": "Nie ma go już w Home Assistant",
+      "idle": "Teraz nie ma tu nic do ustawienia ani uruchomienia.",
       "locked": "Ustawienia zmienisz, gdy urządzenie nie pracuje.",
       "music": "Strona Muzyka",
       "sound": {

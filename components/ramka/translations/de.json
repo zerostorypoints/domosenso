@@ -1735,6 +1735,7 @@
       },
       "charts": "Diagramme in Home Assistant",
       "gone": "Nicht mehr in Home Assistant",
+      "idle": "Hier gibt es jetzt nichts einzustellen oder zu starten.",
       "locked": "Die Einstellungen lassen sich ändern, solange das Gerät nicht läuft.",
       "music": "Seite Musik",
       "sound": {

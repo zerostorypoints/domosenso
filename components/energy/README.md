@@ -103,7 +103,8 @@ list within five minutes, without a render or a restart. The card makes no entit
 - Devices more than 5 % above the home mean that the home's total misses something: a dash instead of a wrong number.
 - A device behind another one's meter is entered there with its upstream device, and is then not counted twice, only for the time the other meter counted.
 - A machine of the component `appliances` with an energy meter (`readings.energy`) is on the list by itself. If the settings have the same
-  meter, it is one row with the name given there.
+  meter, it is one row with the name given there. One behind another listed meter must be entered in the settings, with that meter as its upstream
+  device: only there is said what lies behind what.
 - A tap on a device opens its window in Ramka NG, elsewhere the details of its sensor. The card sends `domosenso-device`, an event that
   bubbles, with `{machine, stat, rate, name}`; who opens something of its own calls `preventDefault()`.
 
@@ -132,7 +133,8 @@ meters:
 ## Appliances that run
 
 With the component `appliances` in the home leave this input out: its machines are here by themselves, with their phase, pause,
-delayed start and door. The input is for a home without it, or for something that is no machine there.
+delayed start and door. Each `id` of `advice.loads` must then be the `id` of the machine in `appliances`; with another one a machine that
+runs is still advised to start. The input is for a home without it, or for something that is no machine there.
 
 `appliances` names what draws much: an entity whose state says that it runs, or a smart plug's power above a limit.
 The now card says one thing about them, the first that applies: wait and until when, what runs, what is done, or

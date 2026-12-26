@@ -20,6 +20,7 @@ test("not there before the card of energy is; it says when it comes", async () =
   const ctx = ctxOf("ready"), d = deviceOf(ctx, { machine: "d" });
   let came = 0;
   energy.ready(() => { came++; });
+  energy.ready(() => { came += 10; })();                           // a window that closed before
   assert.equal(energy.there(ctx, d), false);
   customElements.define("energy-device-card", class extends HTMLElement { setConfig(c) { this.config = c; } });
   await settle();
