@@ -157,7 +157,8 @@ function mount(host, ctx, ref, wanted, first) {
     if (entityId) host.dispatchEvent(new window.CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId } }));
   });
   const release = keepKeyboard(card, root, device.name);
-  const sizes = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
+  // In the next frame: a size changed while sizes are being told is an error of the page in Chrome.
+  const sizes = typeof ResizeObserver === "function" ? new ResizeObserver(() => requestAnimationFrame(fit)) : null;
   sizes?.observe(grid); sizes?.observe(box);
   draw();
   for (const a of ASPECTS) a.ready?.(() => { if (!dead) draw(); });
