@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ctxOf, demoHass, hostOf } from "../widgets/testing/demo.mjs";
-import { forecastDays, forecastPage } from "./ambient-weather.js";
+import { forecastDays, forecastPage, lightOf } from "./ambient-weather.js";
 import { mapGrid, radarFrame } from "./ambient-radar.js";
 
 const start = Date.UTC(2026, 11, 28);
@@ -249,4 +249,42 @@ test("rolling hours skip spring gaps and distinguish repeated autumn hours by th
     assert.deepEqual(slots.slice(0,2).map(s=>s.label),expected);
     assert.deepEqual(slots.slice(0,2).map(s=>s.chance),[10,81]);
   }
+});
+
+test("the page Weather offers the screen's views; a map asks its service only once it is opened", async t => {
+  const { WEATHER } = await import("./weather.js");
+  const { railHtml } = await import("../shell/rail.js");
+  const urls = [];
+  t.mock.method(globalThis, "fetch", async url => { urls.push(url); return {ok:false}; });
+  const at = (views, sub) => ({...ctxOf(demoHass()), config:{ rooms:[], weather_widget:{views, city:"Central", entity:"sensor.hourly", lat:48, lon:11} }, route:{page:"weather", sub} });
+  assert.equal(WEATHER.available({config:{}}), false);
+  const all = ["weather","radar","clouds"], ctx = at(all, null);
+  assert.equal(WEATHER.sentence(ctx), "Central");
+  assert.deepEqual(WEATHER.switch(ctx).map(x => [x.sub, x.label, x.on]), [["weather","Forecast",true],["radar","Rain radar",false],["clouds","Cloud cover",false]]);
+  assert.deepEqual(WEATHER.switch(at(["weather"], null)), []);
+  assert.match(railHtml(ctx, {current:"weather", dots:new Set()}), /data-page="weather"[^>]*aria-current="page"/);
+  assert.doesNotMatch(railHtml({...ctx, config:{rooms:[]}}, {current:"home", dots:new Set()}), /data-page="weather"/);
+  const host = hostOf(), handle = WEATHER.mount(host, ctx, {});
+  assert.ok(host.querySelector(".wx-week"));
+  assert.ok(handle.entities.includes("sensor.hourly"));
+  assert.equal(urls.length, 0);
+  handle.update(at(all, "radar"));
+  assert.equal(host.querySelector(".wx-week"), null);
+  assert.ok(host.querySelector(".wx-map"));
+  assert.equal(host.children.length, 1);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual(urls.map(url => new URL(url).hostname), ["api.rainviewer.com"]);
+  handle.destroy();
+  assert.equal(host.children.length, 0);
+});
+
+test("a day's light is its sky's colour, two of them on a mixed day", () => {
+  const two = (...of) => { const [a, b] = lightOf(...of); return a !== b; };
+  assert.deepEqual([two("sunny", 1), two("cloudy", 0), two("rainy", .1), two("partlycloudy", .5), two("rainy", .5), two("snowy-rainy")], [false, false, false, true, true, true]);
+  assert.equal(lightOf(null), null);
+  const h = hours();
+  h.weather_code.fill(0);
+  h.weather_code[37] = 61; h.precipitation_probability[37] = 80;      // a shower on a sunny day
+  const [day] = forecastDays(h, "UTC", start);
+  assert.deepEqual([day.sky, two(day.sky, day.sun)], ["rainy", true]);
 });

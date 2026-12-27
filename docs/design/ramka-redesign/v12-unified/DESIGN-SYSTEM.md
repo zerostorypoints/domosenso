@@ -88,6 +88,25 @@ in coral, the sentence under the title.
 - **Elevation:** one shadow for cards; sheets and toasts sit higher. There are no borders, except
   the selection outline.
 
+## Tiles and charts
+
+A page of readings is a row of tiles over one chart card, as Air's. Start a new one from it. The Weather page is the
+one that keeps its far view near the sofa too: large, centred, a glance across the room. It shares the rest below.
+
+- **Seen from a few steps away first.** A restyle never makes a value smaller or takes a reading away; when a page has to
+  choose between looking like its neighbours and being read from there, it is read.
+
+- **A tile begins at the left** (not Weather's): a grey or plain label at `--t-ctl` to `--t-body` size, its icon at the right end; the
+  value under it (`--v-m`, in a dense row `--v-s`) with a small grey unit; then a thin bar, a spark or one line of facts.
+- **The chosen tile** has a 2 px outline in `--text`, whatever its content's colour.
+- **Between tiles and cards** there is `--gap`; the corners are `--r-grid`. Neither is a share of the screen.
+- **A chart** has its axis at the left in the unit itself (kW, °, %), with two to four round steps and hairlines; a limit
+  is a dashed line with its value on the axis. A legend stands at the top, and only where the axis does not say it.
+- **A state may light a tile's corner:** a soft light from the top left (85 % × 75 %, gone at 70 %), in the state's own
+  colour of the palette. The sky's: sun `--s2`, clouds `--muted`, rain `--s1`, snow `--out`, fog `--faint`, a storm `--s1`
+  towards `--alert`. A mixed state has its second colour beside the first. The text on it keeps its colour.
+- **Room goes to what is read,** not to what fills it: a chart that needs a look gives way to the list beside it.
+
 ## Type
 
 The default is Geist, bundled with the Ramka. A home can pick another redistributable font; it is
@@ -155,11 +174,24 @@ The theme is chosen by hand, as today. A light or dark theme changes tokens only
 One meaning is added by the Energy screen: a price is never coral, except while the home buys dear electricity.
 Then the price, what runs on it and the light in the picture's corner are coral, to be seen from across the room.
 
+## Words
+
+A screen is read in passing, from a few steps away: it shows, it does not tell.
+
+- **Nothing is said twice.** No sentence repeats what a number, a bar or an icon on the same page already shows.
+  The one sentence of state in the header is the page's only sentence; an empty or broken state may add one.
+- **A label is one to three words:** “clouds 40 %”, not “clouds cover 40 % of the sky while the sun is up”.
+- An icon that is understood needs no word beside it; its name goes to `aria-label`.
+- A unit stands once for a chart, not explained (“kWh”, not “kWh in each hour”).
+- Before adding a text, take it away and look: if nobody would miss it, it stays away.
+
 ## What is checked
 
 `components/ramka/cards/ng/design/look.test.mjs` reads the CSS of every page and widget, and of every card
 another component lends to a page (Energy, the floor plan), and fails when a text's size is not a token, a
-value (`--v-*`) is not light (200 to 300), or a state colours a surface instead of the value or a thin mark.
+value is not light (200 to 300), a weight above that is not a whole hundred, or a state colours a surface instead of the value or a thin mark.
+A value is a text sized by `--v-*`, also through a property of the card's own, or by the screen from 4 % of its width
+or 5.5 % of its height on (`cqw`, `cqh`): a full-screen page that grows with the screen keeps the same weights.
 What was there before the check is listed in it and may only shrink. The rest of this page is for the eye:
 put the new screen's shot beside Climate's and Air's.
 
@@ -170,5 +202,7 @@ put the new screen's shot beside Climate's and Air's.
 - Each card has one subject that does not change with state.
 - Whatever needs a person reaches the pill and the rail dot, and nothing else is coral.
 - Every number takes a value token, and the page has at most one hero.
+- Its shot was put beside Air's and Climate's: tiles, chosen outline, axis, corners and gaps are the same (Tiles and charts).
+- Every text was taken away once, and only what was missed came back (Words).
 - Every tappable card shows the chevron.
 - It works in Night and Day, and across the room as well as near the sofa.

@@ -590,3 +590,85 @@ def test_the_meters_of_cost_and_of_the_green_meter_stand_together(tmp_path):
 def test_wrong_meters_are_refused(tmp_path, bad):
     with pytest.raises(RenderError):
         render(tmp_path, **bad)
+
+
+# --- the solar forecast as one list (SPEC-107) --------------------------------------------------------
+
+def forecast_of(tmp_path, states, now=NOW, **forecast):
+    """(state, hours) of sensor.energy_solar_forecast, or None while it is unavailable."""
+    pkg = render(tmp_path, forecast={"entity": "sensor.day0", "tomorrow": "sensor.day1", "later": ["sensor.day2"], "attribute": "steps", **forecast})
+    sensor, block = sensors(pkg)["sensor.energy_solar_forecast"]
+    hours = native(evaluate(block["variables"]["hours"], states, now=now))
+    if evaluate(sensor["availability"], states, now=now, hours=hours) != "True":
+        return None
+    assert "sensor.energy_solar_forecast" in pkg["recorder"]["exclude"]["entities"]
+    return native(evaluate(sensor["state"], states, now=now, hours=hours)), native(evaluate(sensor["attributes"]["hours"], states, hours=hours))
+
+
+def moment(day, hour, minute=0):
+    return NOW.replace(day=15 + day, hour=hour, minute=minute)
+
+
+def test_the_forecasts_of_all_days_are_one_list(tmp_path):
+    states = {f"sensor.day{d}": ("9", {"steps": {moment(d, h).isoformat(): 500 * (d + 1) * (h == 12) for h in (13, 12)}}) for d in range(3)}
+    state, hours = forecast_of(tmp_path, states, shape="map", unit="Wh")
+    assert state == 0.5
+    assert [h["kwh"] for h in hours] == [0.5, 0, 1, 0, 1.5, 0]
+    assert [h["start"] for h in hours] == [int(moment(d, h).timestamp()) for d in range(3) for h in (12, 13)]
+    assert forecast_of(tmp_path, states, now=moment(1, 0, 1), shape="map", unit="Wh")[0] == 1     # the state is the day's
+
+
+def test_a_missing_today_is_unknown_not_zero(tmp_path):
+    states = {"sensor.day0": ("unavailable", {}), "sensor.day1": ("9", {"steps": {moment(1, 12).isoformat(): 500}})}
+    state, hours = forecast_of(tmp_path, states, shape="map", unit="Wh")
+    assert (state, [h["kwh"] for h in hours]) == (None, [0.5])
+
+
+@pytest.mark.parametrize("unit, value, kwh", [("kW", 2, 1), ("W", 2000, 1), ("kWh", 2, 2)])
+def test_a_forecast_as_a_list_of_half_hours(tmp_path, unit, value, kwh):
+    steps = [{"at": moment(0, 12, m).isoformat(), "pv": value} for m in (0, 30)] + [{"at": moment(0, 13).isoformat(), "pv": 0}, {"at": "never", "pv": 1}, {"at": moment(0, 14).isoformat()}]
+    # The same day in two lists counts once.
+    states = {"sensor.day0": ("9", {"steps": steps}), "sensor.day1": ("9", {"steps": steps})}
+    state, hours = forecast_of(tmp_path, states, unit=unit, time="at", value="pv")
+    assert [h["kwh"] for h in hours] == [kwh, kwh, 0]
+    assert state == 2 * kwh
+
+
+def test_without_a_forecast_nothing_is_said(tmp_path):
+    assert forecast_of(tmp_path, {"sensor.day0": ("unavailable", {})}, shape="map", unit="Wh") is None
+    assert "sensor.energy_solar_forecast" not in sensors(render(tmp_path))
+    for later in ("sensor.x", [], ["not an entity"]):
+        with pytest.raises(RenderError, match="energy: forecast.later"):
+            render(tmp_path, forecast={"entity": "sensor.a", "attribute": "x", "shape": "map", "later": later})
+
+
+def test_the_forecast_leaves_the_other_sensors_as_they_were(tmp_path):
+    """A comment or a line that slips into the template before it would become that sensor's state."""
+    forecast = {"entity": "sensor.a", "tomorrow": "sensor.b", "attribute": "x", "shape": "map"}
+    for given in ({}, {"advice": {"loads": []}}, {"appliances": [{"id": "washer", "entity": "sensor.washer", "running": ["run"]}]},
+                  {"meters": {"green": {"power": "sensor.green", "power_positive": "giving", "given_total": "sensor.given", "taken_total": "sensor.taken"},
+                              "grid": {"bought_total": "sensor.in", "sold_total": "sensor.out"}}}, {"today": {"used": "sensor.used"}}):
+        without, with_it = sensors(render(tmp_path, HOME, price=PRICE, **given)), sensors(render(tmp_path, HOME, price=PRICE, forecast=forecast, **given))
+        assert set(with_it) - set(without) == {"sensor.energy_solar_forecast"}
+        assert {k: with_it[k][0] for k in without} == {k: v[0] for k, v in without.items()}
+
+
+def test_the_peak_power_of_the_panels(tmp_path):
+    forecast = {"entity": "sensor.a", "attribute": "x", "shape": "map"}
+    told = lambda **more: sensors(render(tmp_path, forecast={**forecast, **more}))["sensor.energy_solar_forecast"][0]["attributes"].get("peak_power")
+    assert told(peak_power=6400) == 6400
+    assert told() is None
+    for bad in (0, -5, "6.4 kW", True):
+        with pytest.raises(RenderError, match="energy: forecast.peak_power"):
+            told(peak_power=bad)
+
+
+def test_the_weather_and_the_provider_of_the_forecast(tmp_path):
+    forecast = {"entity": "sensor.a", "attribute": "x", "shape": "map"}
+    told = lambda **more: sensors(render(tmp_path, forecast={**forecast, **more}))["sensor.energy_solar_forecast"][0]["attributes"]
+    full = told(weather="sensor.sky", provider="Open-Meteo: \"solar\"")
+    assert (full["source"], full["weather"], full["provider"]) == ("sensor.a", "sensor.sky", "Open-Meteo: \"solar\"")
+    assert not {"weather", "provider"} & set(told())
+    for bad in ({"weather": "the sky"}, {"provider": ""}, {"provider": 5}, {"provider": "{{ 1 }}"}):
+        with pytest.raises(RenderError, match="energy: forecast"):
+            told(**bad)

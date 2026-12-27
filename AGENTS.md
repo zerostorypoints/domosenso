@@ -126,6 +126,9 @@ Rules:
 - **Cards** are plain ES modules loaded as Lovelace resources of type `module`, no bundler; JSON is
   imported `with { type: "json" }`; strings come from `card.*` keys through `cards/lib/i18n.js`
   (`no-literals.test.mjs` fails on a Polish or German literal in a card).
+- **A Ramka NG screen, or a card shown on one, follows its design system.** Before drawing or reviewing
+  one, read `docs/design/ramka-redesign/v12-unified/DESIGN-SYSTEM.md`, then compare its screenshot with an
+  existing page's. `look.test.mjs` checks sizes, weights and fills; never add to its `KNOWN` list for new work.
 - **ESPHome** components ship remote packages; a home's device file is thin (substitutions,
   `packages:` pulling `github://zerostorypoints/domosenso/components/<id>/esphome/<file>@<id>/<version>`,
   secrets). A package does not validate on its own: checks validate the demo home's device files.
