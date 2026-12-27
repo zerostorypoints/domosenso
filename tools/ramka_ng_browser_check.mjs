@@ -564,10 +564,6 @@ export async function openBrowser(bin, { stepMs = 30000 } = {}) {
       const { result, exceptionDetails } = await page("Runtime.evaluate", { returnByValue: true,
         expression: `({ title: document.title, header: document.querySelector('meta[name="ramka-header"]')?.content ?? null })` });
       if (exceptionDetails) throw new Error(`page threw: ${exceptionDetails.text}`);
-      // What waits for a drawn frame (a chart that measures its box) has its turn before the picture is taken.
-      await page("Emulation.setVirtualTimePolicy", { policy: "advance" });
-      await page("Runtime.evaluate", { awaitPromise: true,
-        expression: "new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))))" });
       const { data } = await page("Page.captureScreenshot", { format: "png" });
       fs.writeFileSync(shotPath, Buffer.from(data, "base64"));
       return result.value;
