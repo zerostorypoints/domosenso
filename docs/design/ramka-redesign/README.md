@@ -52,6 +52,9 @@ designs.
 | **v13, modes** (a reply to the review of v12) | Two modes of one product. **Ambient**, read from where you are: no rail, the date and a larger clock in the same header, cards that never change subject, nothing that switches. **Dashboard**, for a person at the screen: v12's rail and pages, the same on the Ramka, a wall panel and an iPad. Turning through screens in Ambient is opt-in per screen. A tap, or someone walking up, opens the Dashboard; a tap on a card opens its page; it returns to Ambient after a minute. Placement changes Ambient only. Controls lists only the devices chosen for the screen, and opening it switches nothing. Empty states for a home with no sensor or no device. The rules are in [DESIGN-SYSTEM.md](v13-modes/DESIGN-SYSTEM.md). | [v13-modes/prototype.html](v13-modes/prototype.html) |
 | v1, type on light (dropped) | Large serif numbers set directly on a sky-coloured gradient that follows the sun, no cards. Without cards and imagery it read as unfinished rather than premium. Kept for the record. | [v1-cinematic/prototype.html](v1-cinematic/prototype.html) |
 
+**The Ramka on a phone:** a review of the built Ramka NG at phone sizes, with priorities and an order of work:
+[phone-review/README.md](phone-review/README.md).
+
 v2 and the two v3 options share one system:
 
 - **Surfaces:** a graphite background `#18191C`, cards `#232428` with 22–24 px corners and one soft
