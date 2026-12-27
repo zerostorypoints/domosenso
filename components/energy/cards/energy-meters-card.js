@@ -52,7 +52,8 @@ i.d { display: inline-block; width: 10px; height: 10px; border-radius: 3px; marg
 .bar i { border-radius: 3px; min-width: 3px; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: var(--t-sub); color: var(--muted); }
 .legend .h { margin-right: auto; }
-svg.hours { display: block; width: 100%; flex: 1; min-height: 110px; margin-top: 8px; overflow: visible; }
+/* A height of its own: left to its content, it would follow the ratio of its viewBox (lib/chart.js) and could only grow. */
+svg.hours { display: block; width: 100%; flex: 1 1 150px; min-height: 110px; margin-top: 8px; overflow: visible; }
 .empty { font-size: var(--t-body); color: var(--muted); }`;
 
 const kwh = (ctx, v, digits = 1) => `${amount(ctx, v, digits)} kWh`;
