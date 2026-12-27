@@ -13,6 +13,8 @@
 [#- What cooks is known by its power alone. How long it must be quiet to have ended, in minutes, where the 15 of a wash are too long. -#]
 [%- set COOKS = ['cooker', 'oven', 'hob', 'kettle'] -%]
 [%- set QUIET = {'hob': 2, 'kettle': 0.5} -%]
+[#- The limit a device works above, in W, where neither the input nor its least power tells one: a start, to be set by its own curve. -#]
+[%- set WORKS = {'washer': 5, 'dryer': 5, 'washer_dryer': 5, 'dishwasher': 5, 'cooker': 15, 'oven': 100, 'hob': 30, 'kettle': 100, 'fridge': 15} -%]
 [#- Simply on or off: no run, no end. Each is known by the one entity named here: key and domain. -#]
 [%- set SOURCE = {'speaker': ['player', 'media_player'], 'air_conditioner': ['climate', 'climate'], 'tv': ['player', 'media_player']} -%]
 [%- set SIMPLE = SOURCE | list -%]
@@ -52,6 +54,25 @@
 [%- if value is not number or value is boolean or value < 0 %][[ fail('appliances: ' ~ name ~ ' must be a number, 0 or more, not ' ~ value) ]][% endif -%]
 [%- endmacro -%]
 
+[#- What it draws by its maker, its plate or a measurement: the least while it works, and the most. -#]
+[%- macro rating(id, rated) -%]
+[[ known(id ~ '.rated', rated, ['min', 'max', 'source']) ]]
+[%- if rated.min is not defined and rated.max is not defined %][[ fail('appliances: ' ~ id ~ '.rated needs min or max') ]][% endif -%]
+[%- for k in ['min', 'max'] if rated[k] is defined -%]
+[[ number(id ~ '.rated.' ~ k, rated[k]) ]]
+[%- if rated[k] == 0 %][[ fail('appliances: ' ~ id ~ '.rated.' ~ k ~ ' must be more than 0; leave it out while it is not known') ]][% endif -%]
+[%- endfor -%]
+[%- if rated.min is defined and rated.max is defined and rated.min > rated.max %][[ fail('appliances: ' ~ id ~ '.rated.min must not be more than max') ]][% endif -%]
+[%- endmacro -%]
+[#- Half of the least it draws at work: well above standby and below every reading of the work itself. -#]
+[%- macro limit(a) -%][[ a.rated.min / 2 if a.rated is defined and a.rated.min is defined else WORKS[a.kind] ]][%- endmacro -%]
+[#- The same three attributes on every sensor. -#]
+[%- macro powers(a) %]
+          power_min: "{{ [[ a.rated.min if a.rated is defined and a.rated.min is defined else 'none' ]] }}"
+          power_max: "{{ [[ a.rated.max if a.rated is defined and a.rated.max is defined else 'none' ]] }}"
+          power_above: "{{ [[ a.power.above if a.power is defined else 'none' ]] }}"
+[%- endmacro -%]
+
 [%- if appliances is string or appliances is mapping or appliances is not sequence %][[ fail('appliances: appliances must be a list') ]][% endif -%]
 [%- set machines = [] -%]
 [%- set players = [] -%]
@@ -68,11 +89,12 @@
 [%- if d.name is defined %][% set _ = base.update({'label': d.name}) %][% endif -%]
 [%- if d.area is defined %][% set _ = base.update({'area': d.area}) %][% endif -%]
 [%- if d.meter is defined %][% set _ = base.update({'readings': dict(d.meter)}) %][% endif -%]
+[%- if d.rated is defined %][% set _ = base.update({'rated': d.rated}) %][% endif -%]
 [%- if d.id not in told -%]
 [%- set _ = silent.append(dict(base, order=loop.index0)) -%]
 [%- else -%]
 [%- for a in appliances if a is mapping and a.id | default(none) == d.id -%]
-[%- for k in ['kind', 'label', 'area'] if a[k] is defined and base[k] is defined and a[k] != base[k] %][[ fail('appliances: ' ~ d.id ~ '.' ~ k ~ " is '" ~ a[k] ~ "' here and '" ~ base[k] ~ "' in the devices of the home inputs; keep one") ]][% endfor -%]
+[%- for k in ['kind', 'label', 'area', 'rated'] if a[k] is defined and base[k] is defined and a[k] != base[k] %][[ fail('appliances: ' ~ d.id ~ '.' ~ k ~ " is '" ~ a[k] ~ "' here and '" ~ base[k] ~ "' in the devices of the home inputs; keep one") ]][% endfor -%]
 [%- set both = dict(base, **a) -%]
 [%- if base.readings is defined and a.readings is mapping -%]
 [%- for k, v in a.readings.items() if base.readings[k] is defined and base.readings[k] != v %][[ fail('appliances: ' ~ d.id ~ '.readings.' ~ k ~ ' is ' ~ v ~ ' here and ' ~ base.readings[k] ~ ' in the devices of the home inputs; keep one') ]][% endfor -%]
@@ -92,7 +114,7 @@
 [%- endif -%]
 [%- if id in seen %][[ fail('appliances: id ' ~ id ~ ' is there twice') ]][% endif -%]
 [%- set _ = seen.append(id) -%]
-[[ known(id, a, ['id', 'kind', 'label', 'state', 'power', 'player', 'climate', 'door', 'area', 'readings'] + SMART + SOUND | list) ]]
+[[ known(id, a, ['id', 'kind', 'label', 'state', 'power', 'player', 'climate', 'door', 'area', 'readings', 'rated'] + SMART + SOUND | list) ]]
 [%- if a.kind | default('') not in KINDS %][[ fail('appliances: ' ~ id ~ '.kind must be ' ~ KINDS | join(', ')) ]][% endif -%]
 [%- if a.label is defined and (a.label is not string or not a.label | trim) %][[ fail('appliances: ' ~ id ~ '.label must be text') ]][% endif -%]
 [%- set order = place -%]
@@ -115,6 +137,7 @@
 [%- if a.area is defined and (a.area is not string or not a.area or (a.area | list | reject('in', ID) | list)) -%]
 [[ fail('appliances: ' ~ id ~ '.area must be an area id (small letters, digits and _), not ' ~ a.area) ]]
 [%- endif -%]
+[%- if a.rated is defined %][[ rating(id, a.rated) ]][% endif -%]
 [%- if a.readings is defined -%]
 [[ known(id ~ '.readings', a.readings, READINGS + OWN_READINGS.get(a.kind, []), true) ]]
 [%- for k, v in a.readings.items() %][[ entity(id ~ '.readings.' ~ k, v, 'sensor') ]][% endfor -%]
@@ -125,8 +148,9 @@
 [%- set shown = {} -%]
 [%- if a.power is defined -%]
 [[ known(id ~ '.power', a.power, ['entity', 'above']) ]]
-[%- for k in ['entity', 'above'] if a.power[k] is not defined %][[ fail('appliances: ' ~ id ~ '.power needs ' ~ k) ]][% endfor -%]
+[%- if a.power.entity is not defined %][[ fail('appliances: ' ~ id ~ '.power needs entity') ]][% endif -%]
 [[ entity(id ~ '.power.entity', a.power.entity) ]]
+[%- set a = dict(a, power={'entity': a.power.entity, 'above': a.power.above | default(limit(a) | float)}) -%]
 [[ number(id ~ '.power.above', a.power.above) ]]
 [%- if a.power.entity.startswith('sensor.') %][% set _ = shown.update({'power': a.power.entity}) %][% endif -%]
 [%- endif -%]
@@ -134,13 +158,13 @@
 [%- elif a.power is defined -%]
 [%- for k in SMART if a[k] is defined %][[ fail('appliances: ' ~ id ~ ': power has no ' ~ k) ]][% endfor -%]
 [[ known(id ~ '.power', a.power, ['entity', 'above', 'on_above', 'start_after', 'end_after']) ]]
-[%- for k in ['entity', 'above'] if a.power[k] is not defined %][[ fail('appliances: ' ~ id ~ '.power needs ' ~ k) ]][% endfor -%]
+[%- if a.power.entity is not defined %][[ fail('appliances: ' ~ id ~ '.power needs entity') ]][% endif -%]
 [[ entity(id ~ '.power.entity', a.power.entity) ]]
-[%- set power = {'entity': a.power.entity, 'above': a.power.above, 'start_after': a.power.start_after | default(0.1), 'end_after': a.power.end_after | default(QUIET.get(a.kind, 15))} -%]
+[%- set power = {'entity': a.power.entity, 'above': a.power.above | default(limit(a) | float), 'start_after': a.power.start_after | default(0.1), 'end_after': a.power.end_after | default(QUIET.get(a.kind, 15))} -%]
 [%- for k in ['above', 'start_after', 'end_after'] %][[ number(id ~ '.power.' ~ k, power[k]) ]][% endfor -%]
 [%- if a.power.on_above is defined -%]
 [[ number(id ~ '.power.on_above', a.power.on_above) ]]
-[%- if a.power.on_above >= a.power.above %][[ fail('appliances: ' ~ id ~ '.power.on_above must be less than above') ]][% endif -%]
+[%- if a.power.on_above >= power.above %][[ fail('appliances: ' ~ id ~ '.power.on_above must be less than above') ]][% endif -%]
 [%- set power = dict(power, on_above=a.power.on_above) -%]
 [%- endif -%]
 [#- What proves the run is also what the machine draws: shown with it unless another meter is named. -#]
@@ -239,7 +263,7 @@ template:
           runs: true
 [%- for k in ['id', 'kind', 'label', 'order', 'area', 'area_name', 'phase', 'since', 'ends', 'starts', 'finished', 'last_run', 'door', 'door_entity', 'contact', 'powered', 'remote', 'controls', 'readings', 'memory'] %]
           [[ k ]]: "{{ machine.[[ k ]] }}"
-[%- endfor %]
+[%- endfor %][[ powers(a) ]]
         state: "{{ machine.state }}"
 [%- endfor %]
 [%- for a in players %]
@@ -309,7 +333,7 @@ template:
           readings: "{{ { [%- for role, entity in (a.readings | default({})).items() %]'[[ role ]]': '[[ entity ]]', [% endfor -%] } }}"
 [%- for k in ['area', 'area_name', 'contact', 'powered'] %]
           [[ k ]]: "{{ device.[[ k ]] }}"
-[%- endfor %]
+[%- endfor %][[ powers(a) ]]
         state: "{{ device.state }}"
 [%- endfor %]
 [%- for a in fridges %]
@@ -364,7 +388,7 @@ template:
 [%- for k in ['area', 'area_name', 'contact'] %]
           [[ k ]]: "{{ device.[[ k ]] }}"
 [%- endfor %]
-          powered: "{{ none }}"
+          powered: "{{ none }}"[[ powers(a) ]]
         state: "{{ device.state }}"
 [%- endfor %]
 [%- for a in silent %]
@@ -400,7 +424,7 @@ template:
           area: "{{ area }}"
           area_name: "{{ area_name(area) if area else none }}"
           contact: "{{ none }}"
-          powered: "{{ none }}"
+          powered: "{{ none }}"[[ powers(a) ]]
         state: no_data
 [%- endfor %]
 [%- else %]

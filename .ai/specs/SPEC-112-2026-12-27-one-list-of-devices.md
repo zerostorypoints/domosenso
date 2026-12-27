@@ -24,7 +24,7 @@ meter or a kind this version does not know; a state, a power or a "does not run"
 
 ## The list: `devices` in the home inputs
 
-`{id, kind, name?, area?, meter?: {energy?, power?, voltage?, current?}}`. All but `id` and `kind` are optional. `id` is that of the sensor
+`{id, kind, name?, area?, rated?: {min?, max?, source?}, meter?: {energy?, power?, voltage?, current?}}`. All but `id` and `kind` are optional. `id` is that of the sensor
 `sensor.appliances_<id>`. `kind` is a slug; one that `appliances` does not know is allowed for a device it reads no state of.
 
 - An entry of the input `appliances` with the same `id` adds how its state is known. `kind`, `label`, `area` and the readings may then be left out there;
@@ -40,6 +40,13 @@ by it and needs no list of kinds. New kind `cooker`, a cooking processor: known 
 
 New kinds `oven`, `hob` and `kettle`, known by `power` in the same way. How long one must be quiet to have ended, and how long `done` is news, differs: 15 and 30 minutes for an oven, whose
 heater pauses; 2 and none for a hob, which when off is only off; half a minute and 10 for a kettle. New kind `fridge`: always on, no run; `cooling` or `idle` by its compressor's power, `no_data` with a door alone.
+
+## What a device draws
+
+`rated` holds the least power at work and the most, in W, with their source; the sensor passes them on as `power_min` and `power_max`, on every kind. They are facts of that model, from its
+maker, its plate or its own meter, and are left out while nobody knows them: a percentage of a guessed maximum would be a number nobody measured. The limit above which a device works is separate:
+`above`, else half of `min`, else a start by the kind, and on the sensor as `power_above`, so that it can be compared with the curve and then set. A surface shows the share of `max` beside the power,
+at most 100 %, and none below 1 %.
 
 ## Energy
 

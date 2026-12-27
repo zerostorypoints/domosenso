@@ -36,6 +36,16 @@ def test_home_inputs_are_loaded_and_validated(tmp_path):
     assert result["rooms"][0]["id"] == "living_room"
 
 
+@pytest.mark.parametrize("rated, good", [({"min": 60, "max": 2200, "source": "plate"}, True), ({"max": 0}, False), ({"source": "plate"}, False), ({"max": "2 kW"}, False)])
+def test_the_power_of_a_device_is_numbers_in_watts(tmp_path, rated, good):
+    home = make_home(tmp_path, {**ROOMS, "devices": [{"id": "oven", "kind": "oven", "rated": rated}]})
+    if good:
+        assert load_home_inputs(home)["devices"][0]["rated"] == rated
+    else:
+        with pytest.raises(DomosensoError):
+            load_home_inputs(home)
+
+
 def test_missing_file_names_the_path(tmp_path):
     with pytest.raises(DomosensoError) as exc:
         load_home_inputs(make_home(tmp_path))

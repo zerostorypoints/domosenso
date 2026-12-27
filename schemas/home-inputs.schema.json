@@ -337,6 +337,21 @@
         "area": {
           "$ref": "#/$defs/area"
         },
+        "rated": {
+          "description": "The power it draws, in W: `min` the least while it works, `max` the most. Left out while nobody knows it; never guessed",
+          "type": "object",
+          "additionalProperties": false,
+          "anyOf": [{"required": ["min"]}, {"required": ["max"]}],
+          "properties": {
+            "min": {"type": "number", "exclusiveMinimum": 0},
+            "max": {"type": "number", "exclusiveMinimum": 0},
+            "source": {
+              "description": "Where the numbers are from: a page of the maker, `plate` or `measured`",
+              "type": "string",
+              "pattern": "\\S"
+            }
+          }
+        },
         "meter": {
           "description": "What measures it, and only it",
           "type": "object",

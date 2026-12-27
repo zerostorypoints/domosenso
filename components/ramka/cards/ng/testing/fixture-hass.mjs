@@ -243,7 +243,7 @@ export function sceneMachines(scene, lang = "en") {
       add(`${kind}${n > 1 ? `_${n}` : ""}`, kind, state, "kitchen", { label, ...(meter && { readings: { power: meter } }), ...more, ...(phase && { phase }), ...(crowd[4] === "-open" && state !== "running" && { door: "open" }) }, i < on && kind === "washer" ? load : []);
     }
   }
-  else if (scene === "kitchen") { dishwasher("running", "kitchen", { ...dishes, readings: PLUG });
+  else if (scene === "kitchen") { dishwasher("running", "kitchen", { ...dishes, readings: PLUG, power_max: 2200 });
     out["sensor.dishwasher_plug_power"] = st("1960", { unit_of_measurement: "W" }); out["sensor.dishwasher_plug_energy"] = st(["0.4", "0.4", "0,4"][L], { unit_of_measurement: "kWh" }); }
   else if (scene === "power") { washer("ready", "kitchen", { door: "closed" }); dryer("off", "kitchen", { door: "closed" }); dishwasher("ready", "kitchen", { readings: PLUG });
     out["sensor.dishwasher_plug_power"] = st("1", { unit_of_measurement: "W" }); }
@@ -261,7 +261,7 @@ export function sceneMachines(scene, lang = "en") {
   // An oven, a hob, a kettle and a fridge, by their power: one alone, all at work, all at rest or done, and a whole kitchen.
   else if (["oven", "hob", "kettle", "fridge", "cookall", "cookrest", "kitchenbusy"].includes(scene)) {
     const plain = { contact: true, powered: null }, rest = scene === "cookrest", only = (k) => scene === k || ["cookall", "cookrest"].includes(scene);
-    const watts = (id, w) => { out[`sensor.${id}_power`] = st(String(w), { unit_of_measurement: "W" }); return { readings: { power: `sensor.${id}_power` } }; };
+    const watts = (id, w) => { out[`sensor.${id}_power`] = st(String(w), { unit_of_measurement: "W" }); return { readings: { power: `sensor.${id}_power` }, power_max: { oven: 3500, hob: 7200, kettle: 2200, fridge: 120 }[id] }; };
     if (scene === "kitchenbusy") { dishwasher("running", "kitchen", dishes); add("cooker", "cooker", "no_data", "kitchen", { contact: null, powered: null }); add("oven", "oven", "running", "kitchen", { ...plain, since: iso(-35), ...watts("oven", 2150) }); add("fridge", "fridge", "cooling", "kitchen", { ...plain, runs: false, ...watts("fridge", 84) }); add("hob", "hob", "ready", "kitchen", { ...plain, ...watts("hob", 1) }); add("kettle", "kettle", "ready", "kitchen", { ...plain, ...watts("kettle", 0) }); }
     if (only("oven")) add("oven", "oven", rest ? "done" : "running", "kitchen", { ...plain, since: iso(-35), ...(rest && { finished: iso(-6) }), ...watts("oven", rest ? 3 : 2150) });
     if (only("hob")) add("hob", "hob", rest ? "ready" : "running", "kitchen", { ...plain, ...(!rest && { since: iso(-12) }), ...watts("hob", rest ? 1 : 1480) });
@@ -318,7 +318,7 @@ export function sceneMachines(scene, lang = "en") {
       };
       Object.assign(out["sensor.appliances_washer"].attributes, { state: "ready", last_run: last, readings: { ...meters("washer_meter", 2), water: "sensor.washer_water", temperature: "sensor.washer_temperature" } });
       out["sensor.washer_temperature"] = st("23.4", { unit_of_measurement: "°C" });
-      dishwasher("running", "kitchen", { ...dishes, label: L === 1 ? "Geschirrspüler Einliegerwohnung Untergeschoss" : null, readings: meters("dishwasher_plug", 1960) });
+      dishwasher("running", "kitchen", { ...dishes, label: L === 1 ? "Geschirrspüler Einliegerwohnung Untergeschoss" : null, power_max: 2200, readings: meters("dishwasher_plug", 1960) });
       speaker("playing", "Glass Hours");
       Object.assign(out["sensor.appliances_speaker"].attributes, { controls: { bass: "number.sofa_bass", treble: "number.sofa_treble", loudness: "switch.sofa_loudness" }, readings: { ...meters("speaker_plug", 9), temperature: "sensor.washer_temperature" } });
       Object.assign(out, { "number.sofa_bass": st(2, { min: -10, max: 10, step: 1 }), "number.sofa_treble": st(0, { min: -10, max: 10, step: 1 }), "switch.sofa_loudness": st("on") });

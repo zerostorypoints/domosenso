@@ -276,6 +276,7 @@
     },
     "device": {
       "now": "now",
+      "of_full": "{share} of its full power ({value})",
       "now_most": "now, highest today {value}",
       "axis_now": "now",
       "today": "Today",

@@ -73,7 +73,7 @@ It is an approximation:
 | `custom:energy-advice-card` | the verdict in large type; a tap turns it to the reasons and the coming prices |
 | `custom:energy-cost-card` | today with the two weeks before as bars, this week, this month, cost per hour now, sold this week |
 | `custom:energy-devices-card` | the devices with a meter of their own, largest first, now, today, this week and this month, and what has no meter; `period: now`, `today`, `week` or `month` is the view it opens on |
-| `custom:energy-device-card` | one device: its power now and over the day, kWh today, this week and this month, voltage and current; `stat` (energy meter) or `rate` (power sensor), or both, `voltage`, `current` |
+| `custom:energy-device-card` | one device: its power now and over the day, kWh today, this week and this month, voltage and current; `stat` (energy meter) or `rate` (power sensor), or both, `voltage`, `current`, `max` (its full power in W: the card then says how much of it is drawn) |
 | `custom:energy-flow-card` | `hours: 24` or `168`, `parts` of `chart`, `today`, `now`, `battery` |
 | `custom:energy-now-card` | a picture of what flows where now; the tariff's price, the day's cost and the last 24 hours by source; one sentence about the appliances and each with a mark of its state (wait, may start, runs, done); `parts` of `flow`, `today`, `loads` |
 | `custom:energy-forecast-card` | what the sun should give: five days, the chosen one by hour, and today's forecast beside what was made |

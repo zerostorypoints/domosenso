@@ -40,7 +40,7 @@ or what the program is; and one that is `ready` may still be hot. A hob ends wit
 kettle, 2 for a hob and 15 for the others by default: an oven that holds its temperature draws nothing for minutes, a hob at a low step for seconds. Ovens and hobs are
 wired, often on several phases: they need a meter of that circuit, not a plug, and one circuit for both cannot tell them apart.
 
-A `fridge` is always on. It takes `power` (`entity` and `above` only), `door`, or both: `cooling` while its compressor draws more than `above`, else `idle`, without `power`
+A `fridge` is always on. It takes `power` (`entity` and an optional `above` only), `door`, or both: `cooling` while its compressor draws more than `above`, else `idle`, without `power`
 `no_data`. `idle` does not say that it is cold inside: name a sensor for that in `readings.temperature`. Nothing here warns of a door left open. Never switch its plug.
 
 Most cooking processors tell Home Assistant nothing about their work, a cloud account with recipes included: put it on a plug and give it
@@ -62,6 +62,26 @@ appliances:
 
 Here an entry then says only how the state is known. `kind`, `label` (`name` there), `area` and `readings` (`meter`) stated in both must be equal. A device without an entry
 here has the state `no_data`; its meter is shown, its work is not guessed from it. Its `kind` may be any word. The order is that of `devices`, then of the other entries.
+
+### What a device draws
+
+`rated` of a device, in W: `min` the least it draws while it works, `max` the most, and `source`, where the numbers are from: a page of the maker, `plate` or
+`measured`. Its sensor passes them on as `power_min` and `power_max`; a surface then says how much of its full power the device draws now.
+
+```yaml
+  - {id: oven, kind: oven, rated: {min: 60, max: 3500, source: "https://maker.example/manual.pdf"}, meter: {power: sensor.oven_power}}
+```
+
+To fill it in, for a new device and for one that has none yet:
+
+1. Take the exact model from the plate or from Home Assistant's device, and read "rated power", "connected load" or "total power" in the maker's manual or data sheet
+   for your voltage. A sibling model's number, an energy label (an average) or a shop's text alone is not enough.
+2. Not found: read the plate on the device. Neither: leave `max` out; no percentage is shown then. Never enter a typical value of the kind.
+3. The least power is seldom printed. Leave `min` out until a meter has seen the device work, then enter the lowest reading that is still work, with `source: measured`.
+4. After a few runs compare both with the meter. A single reading far above the plate is the meter's error.
+
+The limit `above`, over which the device counts as working, may be left out: it is then half of `min`, or without that a start by the kind (5 W for a washer, dryer or
+dishwasher, 15 for a cooker or fridge, 30 for a hob, 100 for an oven or kettle). `power_above` of the sensor shows the one in use. Once the curve is known, set `above` by it.
 
 A plug for `power` must be rated for the machine's full load. Its limit and waits are starting values: a dishwasher
 draws almost nothing for minutes between heating and while it soaks or dries. The default `end_after` of 15 minutes must be
@@ -191,6 +211,7 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 | attribute | holds |
 |---|---|
 | `id`, `kind`, `label`, `order` | from the inputs; `label` is null without one, `order` is the place in the list |
+| `power_min`, `power_max`, `power_above` | in W: the least it draws at work, the most, and the limit above which it counts as working; null where not known |
 | `runs` | whether this kind works in runs with an end; false for what is simply on or off |
 | `phase` | `prewash`, `wash`, `rinse`, `spin`, `drain`, `steam`, `dry`, `cool`, `anticrease` or null |
 | `since`, `ends`, `finished`, `starts` | when the run began, will end, has ended; when a delayed one starts; null when not known |
@@ -207,8 +228,8 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 | `climate`, `last_mode` | an air conditioner's climate entity, and its last mode that was not `off`: null until one was seen, kept over a restart |
 | `memory` | the rules' own notes, not for reading |
 
-A speaker's sensor has only `component`, `id`, `kind`, `label`, `order`, `player`, `controls`, `readings`, `area`, `area_name`, `contact` and
-`powered`; the others are absent, not null. An air conditioner's has `climate` and `last_mode` in place of `player` and `controls`.
+A speaker's sensor has only `component`, `id`, `kind`, `label`, `order`, `player`, `controls`, `readings`, `area`, `area_name`, `contact`,
+`powered` and `power_min`, `power_max`, `power_above`; the others are absent, not null. An air conditioner's has `climate` and `last_mode` in place of `player` and `controls`.
 
 - `done` follows only a run that was seen; how long it lasts for what cooks stands above. For the others it lasts until the door opens, a new run begins or 12 hours pass; without a
   `door`, or with one that was never seen closed since the run began, 2 hours.

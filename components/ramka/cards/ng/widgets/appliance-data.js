@@ -34,7 +34,7 @@ export const untold = (m) => m.state === "no_data" || !!kindOf(m).always;
 const known = new Map();
 function attributesOf(id, st) {
   const a = st?.attributes ?? {};
-  if (a.component === "appliances") { known.set(id, { component: a.component, id: a.id, kind: a.kind, runs: a.runs, label: a.label, order: a.order, player: a.player, climate: a.climate, last_mode: a.last_mode, area: a.area, area_name: a.area_name, since: a.since, finished: a.finished, controls: a.controls, readings: a.readings, last_run: a.last_run }); return a; }
+  if (a.component === "appliances") { known.set(id, { component: a.component, id: a.id, kind: a.kind, runs: a.runs, label: a.label, order: a.order, player: a.player, climate: a.climate, last_mode: a.last_mode, area: a.area, area_name: a.area_name, since: a.since, finished: a.finished, controls: a.controls, readings: a.readings, last_run: a.last_run, power_max: a.power_max }); return a; }
   return st?.state === "unavailable" ? known.get(id) : undefined;
 }
 
@@ -51,7 +51,7 @@ export function machines(ctx) {
       state: stateOf(a, st.state, ctx.hass.states[a.climate]?.attributes?.hvac_action), player: a.player ?? null, climate: a.climate ?? null, lastMode: a.last_mode ?? null, phase: a.phase ?? null,
       since: date(a.since), ends: date(a.ends), starts: date(a.starts), finished: date(a.finished), lastRun: lastOf(a.last_run),
       door: a.door ?? null, contact: a.contact ?? null, powered: a.powered ?? null, remote: a.remote ?? null, controls: a.controls ?? {},
-      area: name(a.area), area_name: name(a.area_name), readings: a.readings ?? {},
+      area: name(a.area), area_name: name(a.area_name), readings: a.readings ?? {}, most: Number(a.power_max) || null,
     }]);
   }
   return found.sort(([a, m], [b, n]) => a - b || (m.id < n.id ? -1 : 1)).map(([, m]) => m);
@@ -99,9 +99,19 @@ export const isIdle = (m) => m.state === "ready" && m.powered === true;
 
 // What its meter shows now, for beside the state: power, voltage and current, as Home Assistant writes them.
 const METER = ["power", "voltage", "current"];
+// How much of its full power it draws, in whole percent; null where one of the two is not known, or it draws next to nothing.
+export function shareOf(ctx, m) {
+  const st = m.most && m.state !== "offline" ? ctx.hass.states[m.readings.power] : null, factor = { W: 1, kW: 1000 }[st?.attributes?.unit_of_measurement];
+  const share = Math.round(parseFloat(st?.state) * factor / m.most * 100);
+  return share >= 1 ? Math.min(100, share) : null;
+}
+const percent = (ctx, share) => (share / 100).toLocaleString(ctx.lang, { style: "percent" });
 function meter(ctx, m) {
   if (m.state === "offline") return "";
-  return METER.map((role) => m.readings[role]).filter((id) => id && ctx.state(id).available).map((id) => inWords(ctx, id)).join(" · ");
+  return METER.filter((role) => m.readings[role] && ctx.state(m.readings[role]).available).map((role) => {
+    const share = role === "power" ? shareOf(ctx, m) : null;
+    return `${inWords(ctx, m.readings[role])}${share === null ? "" : ` (${percent(ctx, share)})`}`;
+  }).join(" · ");
 }
 
 // What a speaker plays, of what its media player tells, and how loud: {title, artist, source, volume (0..1), muted}.
@@ -190,7 +200,7 @@ export function parted(text) {
 export function facts(ctx, m, used = null) {
   if (m.state === "offline") return [];
   const t = (key) => ctx.t(`ng.appliances.${key}`), there = (id) => id && ctx.state(id).available;
-  const measured = METER.filter((role) => there(m.readings[role])).map((role) => ({ key: role, label: t(`room.fact.${role}`), ...parted(inWords(ctx, m.readings[role])) }));
+  const measured = METER.filter((role) => there(m.readings[role])).map((role) => ({ key: role, label: [t(`room.fact.${role}`), role === "power" && shareOf(ctx, m) !== null ? percent(ctx, shareOf(ctx, m)) : ""].filter(Boolean).join(" · "), ...parted(inWords(ctx, m.readings[role])) }));
   if (m.climate) {
     const c = climateOf(ctx, m), target = targetOf(ctx, c), said = [];
     if (c.now !== null) said.push({ key: "inside", label: t("room.fact.inside"), value: degrees(ctx, c.now), unit: "" });

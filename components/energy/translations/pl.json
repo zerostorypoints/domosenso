@@ -276,6 +276,7 @@
     },
     "device": {
       "now": "teraz",
+      "of_full": "{share} pełnej mocy ({value})",
       "now_most": "teraz, najwięcej dziś {value}",
       "axis_now": "teraz",
       "today": "Dziś",
