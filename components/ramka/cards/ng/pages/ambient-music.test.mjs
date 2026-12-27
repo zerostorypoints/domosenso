@@ -393,3 +393,10 @@ test("off: the music is no screen of the list; in the rotation it is, whatever t
   assert.equal(screens("rotation", {}, "takeover", "on"), 3);
   assert.equal(screens("rotation", NO_PAGE, "takeover", "on"), 3);
 });
+
+test("a music helper that is not there yet: the home's mode, and no notice instead of the page", () => {
+  const hass = hassOf(), app = appOf(hass, OWN);
+  assert.equal($(app, ".notice"), null);
+  play(app, hass);
+  assert.ok($(app, ".amus"));
+});

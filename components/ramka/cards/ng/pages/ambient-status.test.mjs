@@ -36,3 +36,10 @@ test("status in a stored list is no screen; alone it leaves the overview with al
   assert.deepEqual(stepsOf(c),["overview"]);
   assert.equal(overviewScreens(c),null);
 });
+test("status alone in a stored list hides no event", () => {
+  const c = context("follow_rotation");
+  c.settings.rotation = ["status"];
+  assert.equal(eventVisible(c),true);
+  c.settings.rotation = ["status","climate"];
+  assert.equal(eventVisible(c),false);
+});

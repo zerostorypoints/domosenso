@@ -135,9 +135,22 @@ export const AMBIENT_APPLIANCES = {
     root.style.height = "100%";
     root.dataset.go = "appliances";
     host.append(root);
+    // What the machines of the room it came for did last: news there bring that room back.
+    const said = new Map();
+    function news(all) {
+      let any = false;
+      for (const m of all.find((s) => s.id === sub)?.machines.filter(runs) ?? []) {
+        if (m.state === "offline") continue;
+        const now = `${m.state}:${m.since?.getTime() ?? ""}`;
+        any ||= said.has(m.entity) && said.get(m.entity) !== now;
+        said.set(m.entity, now);
+      }
+      return any;
+    }
     function draw(c) {
       ctx = c;
-      const all = rooms();
+      const all = rooms(), back = sub && news(all) && room !== sub;
+      if (back) room = sub;
       // A room somebody turned to and that is gone gives way to all; the one a machine called for waits for it.
       if (room !== null && room !== sub && !all.some((s) => s.id === room)) room = null;
       const next = room ?? (all.length === 1 ? all[0].id : null);
@@ -146,6 +159,7 @@ export const AMBIENT_APPLIANCES = {
       shown = next;
       if (next === null) delete root.dataset.sub; else root.dataset.sub = next;
       part = next === null ? mountHome(root, ctx, { far: true }) : mountRoom(root, ctx, next);
+      if (back) root.dispatchEvent(new Event("ramka-view", { bubbles: true, composed: true }));
     }
     draw(ctx);
     return {

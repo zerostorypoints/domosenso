@@ -353,7 +353,7 @@ export function matrix() {
   // The appliances in Ambient: a space alone and side by side, as the takeover beside the music, across the room and near.
   for (const s of ["500x860", "1100x600", ...SIZES, "800x1280"]) {
     const [width, height] = size(s);
-    const amb = { ui: "ambient", placement: "far", music: "paused", lang: "pl", theme: "dark", expect: ".aap[data-go=appliances] .aac" };
+    const amb = { ui: "ambient", placement: "far", music: "paused", lang: "pl", theme: "dark", expect: "[data-go=appliances] .aap .aac" };
     const add = (name, query) => cases.push({ name: `appliances-ambient-${name}-${s}`, query: { ...amb, ...query }, width, height });
     add("done-night", { machines: "done", aplmode: "takeover" });
     add("pair-day", { machines: "pair", aplmode: "takeover", theme: "light" });
@@ -374,7 +374,7 @@ export function matrix() {
     add("room-12-4-de", { machines: "roomlong-12-4", aplmode: "takeover", lang: "de", expect: ".aap .apt" });
     add("room-20-14-night", { machines: "room-20-14", aplmode: "takeover", expect: ".aap .apt" });
     add("power-night", { machines: "power", screen: "appliances" });
-    add("rest-day", { machines: "rest", screen: "appliances", theme: "light" });
+    add("rest-day", { machines: "rest", screen: "appliances", theme: "light", expect: "[data-go=appliances] .aph[data-far]" });
     if (s === "1280x800") {
       add("open-day", { machines: "open", aplmode: "takeover", theme: "light" });
       add("four-night", { machines: "four", aplmode: "takeover" });

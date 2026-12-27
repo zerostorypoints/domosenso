@@ -533,6 +533,8 @@ export const AMBIENT = {
       get entities() {
         return [...sensorIds(), ...helperIds(), ...(ctx.config.calendar?.entities ?? []),
           ...statusEntities(ctx), ctx.config.photos?.image, ctx.config.photos?.albums,
+          // What Energy's screens depend on may come after the page.
+          ...(ctx.config.energy_page ? ["sensor.installation_diagram", "sensor.energy_solar_forecast"] : []),
           ctx.config.plants?.page_s, ...musicHelperIds(ctx.config), ...applianceHelperIds(ctx.config), ...(step?.handle.entities ?? [])].filter(Boolean);
       },
     };

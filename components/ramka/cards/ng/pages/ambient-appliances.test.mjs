@@ -692,3 +692,11 @@ test("a takeover opens on the room of its machine, also after somebody turned to
   put(app, washer("running", { since: ago(0) }));
   assert.equal(title(app), "Pranie");
 });
+
+test("news of the machine that called bring its room back, also in the title", () => {
+  const app = appOf(hassOf({ mode: "takeover", over: { ...washer(), ...dishes() } }));
+  side(app);
+  assert.equal(title(app), "Kuchnia");
+  put(app, washer("paused"));
+  assert.deepEqual([stepOf(app), title(app)], [LAUNDRY, "Pranie"]);
+});

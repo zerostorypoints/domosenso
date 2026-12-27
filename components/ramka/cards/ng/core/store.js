@@ -26,7 +26,7 @@ function save(key, values) {
 }
 
 // Helpers a home may not have yet: their first option stands in, and their absence is no fault.
-const OPTIONAL = new Set(["photo_mode", "event_preview", "energy_details", "appliances_mode", "appliances_motion"]);
+const OPTIONAL = new Set(["photo_mode", "event_preview", "energy_details", "music_mode", "appliances_mode", "appliances_motion"]);
 
 export function createStore(config, { now = Date.now } = {}) {
   const helpers = config?.helpers ?? {};

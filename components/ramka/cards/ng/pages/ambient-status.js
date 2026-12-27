@@ -18,7 +18,8 @@ export const STATUS_CSS = `
 
 export function eventVisible(ctx) {
   if (!ctx.config?.calendar?.entities?.some(id => ctx.state(id).available)) return false;
-  const { rotation, event_preview } = ctx.settings;
+  // As overviewScreens (pages/ambient.js): `status` in a stored list is no screen.
+  const { event_preview } = ctx.settings, rotation = ctx.settings.rotation?.filter((id) => id !== "status");
   if (event_preview === "show") return true;
   return event_preview !== "hide" && (!rotation?.length || rotation.includes("calendar"));
 }
