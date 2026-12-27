@@ -1,0 +1,51 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<!-- Opened by tools/radar_map.py: draws the map for Ramka's rain radar and posts it back as WebP. -->
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" crossorigin
+  integrity="sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj"></script>
+<div id="map" style="width:1024px;height:1024px"></div>
+<script type="module">
+import { wholeTile } from "./tile.mjs";
+
+const { lat, lon, zoom, tiles } = Object.fromEntries(new URLSearchParams(location.search));
+const send = (path, body) => fetch(path, { method: "POST", body });
+const fail = error => send("/failed", String(error?.message ?? error));
+
+const layers = [{ id: "land", type: "background", paint: { "background-color": "#2b3035" } }];
+const of = (...classes) => ["in", ["get", "class"], ["literal", classes]];
+const fill = (id, source, filter, color) => layers.push({ id, type: "fill", source: "osm", "source-layer": source, filter,
+  paint: { "fill-color": color, "fill-antialias": false } });
+const line = (id, source, filter, color, width, more = {}) => layers.push({ id, type: "line", source: "osm", "source-layer": source, filter,
+  layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": color, "line-width": width, ...more } });
+
+fill("forest", "landcover", of("wood", "forest"), "#2c4236");
+fill("built-up", "landuse", of("residential", "suburb", "neighbourhood"), "#4a4e55");
+fill("water", "water", ["has", "class"], "#3d6a8c");
+line("river", "waterway", of("river"), "#4478a0", 1.5);
+line("primary", "transportation", of("primary"), "#50555c", .8);
+line("trunk", "transportation", of("trunk"), "#747a84", 1.2);
+line("motorway", "transportation", of("motorway"), "#9298a3", 1.7);
+line("region", "boundary", ["all", ["==", ["get", "admin_level"], 4], ["!=", ["get", "maritime"], 1]], "#b4bac4", 1,
+  { "line-opacity": .65, "line-dasharray": [3, 3] });
+line("country", "boundary", ["all", ["==", ["get", "admin_level"], 2], ["!=", ["get", "maritime"], 1]], "#d0d5dd", 1.4,
+  { "line-opacity": .75 });
+
+// Ramka's picture is 2π·6378137/(64·zoom) metres wide; the map's world is 512·2^z px, so 1024 px are z = 7 + log2(zoom).
+try {
+  const source = await (await fetch(tiles)).json();
+  maplibregl.addProtocol("whole", async ({ url }, { signal }) => {
+    try {
+      return { data: await wholeTile(url.slice("whole://".length), { signal }) };
+    } catch (error) {
+      await fail(error);
+      throw error;
+    }
+  });
+  const map = new maplibregl.Map({ container: "map", center: [+lon, +lat], zoom: 7 + Math.log2(+zoom), pixelRatio: 3,
+    style: { version: 8, layers, sources: { osm: { type: "vector", tiles: source.tiles.map(url => "whole://" + url), maxzoom: source.maxzoom } } },
+    interactive: false, attributionControl: false, fadeDuration: 0, preserveDrawingBuffer: true });
+  map.on("error", e => fail(e.error));
+  map.once("idle", () => map.getCanvas().toBlob(blob => blob?.type === "image/webp" ? send("/picture", blob) : fail("no WebP"), "image/webp", .92));
+} catch (error) { fail(error); }
+</script>

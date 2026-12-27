@@ -1447,6 +1447,8 @@ ng:
         places: [[48.29, 11.48, North], [48.02, 11.41, South]]
         history: true
         cloud_history: true
+        # The map under the rain; draw it first ("The map under the rain radar"). Without it a dry day shows town names on an empty card.
+        # background: {url: /local/home-maps/radar-1.webp, credit: "© OpenMapTiles © OpenStreetMap"}
     - id: desk
       placement: near
       weather_widget:
@@ -1460,6 +1462,7 @@ ng:
 1. For a forecast, set up the [hourly sensor](#hourly-forecast-source) below. Use
    the same location and HA time zone for the observations, forecast and map.
    For maps alone choose `views: [radar, clouds]` and omit the hourly sensor.
+   With `radar`, ask whether the home wants [the map under the rain](#the-map-under-the-rain-radar) and draw it.
 2. Render Ramka, install the new cards and dashboard, then reload the screen.
 3. In the NG Settings rotation section select the desired views. Enable automatic
    rotation or swipe vertically to change screens. Select only Weather to leave it
@@ -1475,16 +1478,37 @@ ng:
 | `days` | 1 to 5 future days, starting tomorrow. Defaults to 5. |
 | `current`, `night`, `precipitation` | Independent switches, all on by default. Current conditions use the existing HA weather entity. For a different area turn off `current`. |
 | `lat`, `lon` | Required for maps. Decimal degrees, latitude −84 to 84 and longitude −178.5 to 178.5. Coverage depends on the provider. |
-| `zoom` | Crop around the selected point from 1 (default) to 5. This keeps the original observation resolution. |
+| `zoom` | Crop around the selected point from 1 (default) to 5. It holds for both maps and keeps the original observation resolution: a satellite pixel covers one to three kilometres in central Europe, so a close crop shows the clouds as blocks on a large screen. Look at both views before choosing. |
 | `places` | Optional list of latitude, longitude and label triples. Crowded or off-screen labels are skipped. |
 | `history`, `cloud_history` | Animate up to two hours of available rain and cloud observations respectively. Both default to false. |
-| `background` | Optional radar image, e.g. `{url: /local/maps/central.png, credit: Local survey}`. Set zoom to 2–5. See projection below. |
+| `background` | The map under the rain, `{url, credit}`; needs zoom 2–5. **Without it the radar has no map**: only rain and town names on an empty card, which on a dry day looks broken. [How to draw it](#the-map-under-the-rain-radar). |
 
 The browser requests map imagery only for the views it opens. RainViewer sees the
 tile area and EUMETSAT the satellite extent. Labels stay local. Keep provider credits visible.
 Check usage terms and regional coverage below. Use a town centre instead of a private address.
 This also works without indoor sensors. No added HA helpers, accounts or scripts are needed
 for rotation. A missing feed is labelled. No precipitation measurement is inferred from a missing scan.
+
+#### The map under the rain radar
+
+One picture of the area, kept in the home: rivers, lakes, forests, built-up areas, main roads and borders in colours that leave the
+rain the strongest. The catalog's tool draws it from OpenStreetMap data for the point and the `zoom` (2 to 5) of a screen's
+`weather_widget`. It needs Chrome, and the internet once: OpenFreeMap sees the area of the tiles, unpkg.com serves the drawing library,
+and neither gets the point. From the home repository:
+
+```bash
+uv run --project <catalog> python <catalog>/tools/radar_map.py home-assistant/www/home-maps/radar-1.webp --screen wall
+```
+
+1. Look at the picture, then name it in `background: {url: /local/home-maps/radar-1.webp, credit: "© OpenMapTiles © OpenStreetMap"}`.
+   The credit is a condition of the data's licences.
+2. Add `www/home-maps/*.webp` to `local:` in `domosenso.yaml`, so that the deploy carries it. Render.
+3. Another `lat`, `lon` or `zoom` needs a new picture under a new name (`radar-2.webp`): browsers keep the old file for weeks.
+   Screens with different points or scales need a picture each.
+
+A picture that does not load leaves the radar as it is without one. The picture's middle is the chosen point, and Home Assistant
+serves `/local/` without a login: another reason for a town centre instead of the address, or for asking the owner.
+A map of your own works too; its projection is described [below](#hourly-forecast-source).
 
 #### Existing JavaScript registrations
 
