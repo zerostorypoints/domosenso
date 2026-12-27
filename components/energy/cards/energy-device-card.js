@@ -87,7 +87,8 @@ const content = {
       // Midnight is only known with the day read; before that the line is empty, its place is kept.
       const from = day?.from ?? now, { d, most } = powerPath(day ? [...day.rows, ...live.filter((r) => r.t >= from), { t: now, v: w }] : [], from, now);
       const note = w == null ? ctx.t("card.devices.offline") : most == null ? t("now") : t("now_most", { value: `${amount(ctx, most, 0)} W` });
-      const { max } = ctx.config, share = max && w != null ? Math.min(100, Math.max(0, Math.round(w / max * 100))) : null;
+      // Below 1 % nothing is said: the device rests.
+      const { max } = ctx.config, part = max && w != null ? Math.round(w / max * 100) : 0, share = part >= 1 ? Math.min(100, part) : null;
       return `<button type="button" class="now"${entity(rate)}><b>${esc(amount(ctx, w, 0))}${w == null ? "" : " W"}</b><span>${esc(note)}</span>${share == null ? "" : `<span data-share>${esc(t(ctx.config.typical ? "of_typical" : "of_full", { share: new Intl.NumberFormat(language(ctx.hass), { style: "percent" }).format(share / 100), value: `${amount(ctx, max, 0)} W` }))}</span>`}</button>${share == null ? "" : `<div class="part" aria-hidden="true"><i style="width:${share}%"></i></div>`}
         <div class="plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg></div>
         <div class="axis" aria-hidden="true"><span>${day ? esc(moment(from, CLOCK)) : "&nbsp;"}</span>${day ? hoursOf(from, now).map(({ t: at, x }) => `<span class="at" style="left:${x.toFixed(2)}%">${esc(moment(at, CLOCK))}</span>`).join("") : ""}<span>${esc(t("axis_now"))}</span></div>`;

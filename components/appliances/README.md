@@ -37,7 +37,7 @@ sure only by cable.
 
 An `oven`, a `hob`, a `kettle`, a `coffee_machine` and a `cooker` (a cooking processor) are known by `power` alone. Power tells that they work, never how hot they are, which zone is on
 or what the program is; and one that is `ready` may still be hot. A hob ends without `done`, a kettle is `done` for 10 minutes, an oven for 30, once its end is certain. `end_after` is 0.5 minutes for a
-kettle, 2 for a hob and 15 for the others by default: an oven that holds its temperature draws nothing for minutes, a hob at a low step for seconds. Ovens and hobs are
+kettle, 2 for a hob, 5 for a coffee machine and 15 for the others by default: an oven that holds its temperature draws nothing for minutes, a hob at a low step for seconds. Ovens and hobs are
 wired, often on several phases: they need a meter of that circuit, not a plug, and one circuit for both cannot tell them apart.
 
 A `coffee_machine` is `running` while it is on and keeps itself warm, whether or not coffee is made: its heater comes on for seconds every few minutes, and `end_after` (5 minutes by default)

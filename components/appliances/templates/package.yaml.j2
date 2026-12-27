@@ -103,6 +103,7 @@
 [%- if d.rated is defined %][% set _ = base.update({'rated': d.rated}) %][% endif -%]
 [%- if d.type is defined %][[ sort(d) ]][% set _ = base.update({'type': d.type}) %][% endif -%]
 [%- if d.id not in told -%]
+[%- if d.rated is defined %][[ rating(d.id, d.rated) ]][% endif -%]
 [%- set _ = silent.append(dict(base, order=loop.index0)) -%]
 [%- else -%]
 [%- for a in appliances if a is mapping and a.id | default(none) == d.id -%]

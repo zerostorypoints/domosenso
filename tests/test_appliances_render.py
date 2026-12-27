@@ -1545,6 +1545,8 @@ def test_the_limit_made_of_the_least_power_decides(tmp_path):
 def test_two_different_powers_are_refused(tmp_path):
     with pytest.raises(RenderError, match="oven.rated is"):
         with_devices(tmp_path, [{"id": "oven", "kind": "oven", "rated": {"max": 1}}], [{"id": "oven", "rated": {"max": 2}, "power": {"entity": "sensor.p"}}])
+    with pytest.raises(RenderError, match="rated.min must not be more than max"):  # also before its meter comes
+        with_devices(tmp_path, [{"id": "oven", "kind": "oven", "rated": {"min": 100, "max": 50}}], [])
 
 
 def test_usual_numbers_are_marked_as_such(tmp_path):
