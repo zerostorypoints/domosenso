@@ -1,0 +1,108 @@
+{
+  "outcome": "See which source feeds the home, what electricity costs, and whether now is a good moment to start the washing or the dishwasher.",
+  "categories": [
+    "utilities"
+  ],
+  "hardware": "none",
+  "ui": "own",
+  "deviceIds": [],
+  "views": [],
+  "setup": [
+    "Find one live power reading in Home Assistant, of the grid or of the whole home, in W or kW. Solar panels, a battery and counters of the day each add to it. Say which way a positive battery or grid reading points (battery_positive, grid_positive).",
+    "For costs and advice, name the price per kWh as energy.price in the home’s shared inputs and its currency in price. It holds everything that depends on use and no fixed fees. Optional: a list of coming prices (price.ahead) lets the advice wait for a cheaper hour, and an hourly solar forecast (forecast) lets it wait for the sun.",
+    "Add the component with the domosenso add command, render and deploy. Home Assistant gets the sensors in packages/energy.yaml and eight dashboard cards. The cards need no Ramka; Ramka NG, from Ramka 0.54.0, shows them on its Energy page with energy: true.",
+    "In Home Assistant’s Energy settings, give the bought energy its price entity, then name the cost sensors Home Assistant makes in the input cost and render again. For the list of devices, enter each device’s meter there under Individual devices."
+  ],
+  "id": "energy",
+  "version": "0.5.1",
+  "sourceCommit": "713226a2c9c08ea07b50a7bd7f633aec804739ca",
+  "evidencePaths": [
+    "components/energy/component.yaml",
+    "components/energy/README.md",
+    "components/energy/UPGRADE.md"
+  ],
+  "scenario": {
+    "states": [
+      {
+        "label": "Sources",
+        "headline": "The sun covers most of the use",
+        "detail": "The home’s use is split by a rule, not measured: the sun first, then the battery, and the grid gives the rest.",
+        "values": [
+          {
+            "label": "Home uses",
+            "value": "1.4 kW"
+          },
+          {
+            "label": "From the sun",
+            "value": "1.1 kW"
+          },
+          {
+            "label": "From the battery",
+            "value": "0.3 kW"
+          }
+        ],
+        "level": 79
+      },
+      {
+        "label": "Wait",
+        "headline": "Better wait until 22:00",
+        "detail": "With a list of coming prices, the advice says wait when the cheapest start saves enough: by default more than 18 % of what the load costs at the average price.",
+        "values": [
+          {
+            "label": "Price now",
+            "value": "0.32 EUR/kWh"
+          },
+          {
+            "label": "Price from 22:00",
+            "value": "0.18 EUR/kWh"
+          },
+          {
+            "label": "Dishwasher, 1 kWh",
+            "value": "saves 0.14 EUR"
+          }
+        ],
+        "level": 30
+      },
+      {
+        "label": "Start now",
+        "headline": "Good moment now",
+        "detail": "The sun gives more than the home uses, and a later start would cost clearly more. The component only advises; it never switches a device.",
+        "values": [
+          {
+            "label": "Sun",
+            "value": "3.2 kW"
+          },
+          {
+            "label": "Home uses",
+            "value": "0.9 kW"
+          },
+          {
+            "label": "Left over",
+            "value": "2.3 kW"
+          }
+        ],
+        "level": 90
+      },
+      {
+        "label": "Cost",
+        "headline": "What the electricity has cost",
+        "detail": "Home Assistant’s own cost sensors, added up for the day, the week from Monday and the month. Without fixed fees, so lower than the bill.",
+        "values": [
+          {
+            "label": "Today",
+            "value": "1.84 EUR"
+          },
+          {
+            "label": "This week",
+            "value": "9.60 EUR"
+          },
+          {
+            "label": "This month",
+            "value": "38.20 EUR"
+          }
+        ],
+        "level": 50
+      }
+    ]
+  }
+}

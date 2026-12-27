@@ -48,7 +48,7 @@
   },
   "energy": {
    "notices": [],
-   "page": false
+   "page": true
   },
   "energy-meter": {
    "notices": [],
