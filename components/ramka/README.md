@@ -1493,7 +1493,8 @@ for rotation. A missing feed is labelled. No precipitation measurement is inferr
 
 One picture of the area, kept in the home: rivers, lakes, forests, built-up areas, main roads and borders in colours that leave the
 rain the strongest. The catalog's tool draws it from OpenStreetMap data for the point and the `zoom` (2 to 5) of a screen's
-`weather_widget`. It needs Chrome. From the home repository:
+`weather_widget`. It needs Chrome, and the internet once: OpenFreeMap sees the area of the tiles, unpkg.com serves the drawing library,
+and neither gets the point. From the home repository:
 
 ```bash
 uv run --project <catalog> python <catalog>/tools/radar_map.py home-assistant/www/home-maps/radar-1.webp --screen wall

@@ -75,3 +75,9 @@ def test_refuses_a_scale_at_which_ramka_ignores_the_picture(home, zoom):
 def test_refuses_a_screen_without_the_widget(home, screen):
     with pytest.raises(SystemExit, match=f"FAIL no weather_widget on a screen {screen}"):
         run(home(), screen=screen)
+
+
+def test_a_browser_that_does_not_start_is_a_failure_line(home, monkeypatch):
+    monkeypatch.setenv("CHROME_BIN", "/nope/chrome")
+    with pytest.raises(SystemExit, match="FAIL browser /nope/chrome"):
+        run(home())

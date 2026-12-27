@@ -23,7 +23,7 @@ uv run tools/publish_release.py <id>            # the website's mechanical updat
 uv run tools/catalog_index.py [--check]         # the Ramka's catalog index (shell/domosenso_catalog.json)
 uv run tools/category_index.py [--check]        # the floor plan's lib/categories.json
 uv run tools/make_demo_media.py                 # regenerates examples/demo-home/media/
-uv run tools/radar_map.py <new.webp> --screen <id>  # the map under Ramka's rain radar, run from a home's root
+uv run tools/radar_map.py <new.webp> --screen <id> --inputs <home>/domosenso/ramka.inputs.yaml  # the map under Ramka's rain radar
 python3 tools/ci_scope.py --commit              # the tests of the current edits, before committing
 python3 tools/ci_scope.py                       # the tests of the reviewed branch before the PR, see CHECKS.md
 python3 tools/affected_tests.py <path>...       # the tests that belong to these files

@@ -6,8 +6,8 @@ From the home repository's root:
 
 The centre and the scale are those of the screen's `weather_widget`. Then name the picture in its `background`. Draw a new
 one when lat, lon or zoom changes, under a new name: browsers keep the old file for weeks. Needs Google Chrome or Chromium and
-the internet. Only map tiles are requested; the home's point stays on this computer. The data is OpenStreetMap's through
-OpenFreeMap (OpenMapTiles): keep the credit this prints.
+the internet: MapLibre comes from unpkg.com, the map tiles from OpenFreeMap, which sees the area; the home's point stays on
+this computer. The data is OpenStreetMap's (OpenMapTiles): keep the credit this prints.
 """
 import argparse
 import http.server
@@ -71,10 +71,13 @@ def draw(lat, lon, zoom, tiles, chrome):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     query = urllib.parse.urlencode({"lat": lat, "lon": lon, "zoom": zoom, "tiles": tiles})
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
-        browser = subprocess.Popen([chrome, "--headless=new", f"--user-data-dir={profile}", "--no-first-run",
-                                    "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--remote-debugging-port=0",
-                                    f"http://127.0.0.1:{server.server_port}/?{query}"],
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            browser = subprocess.Popen([chrome, "--headless=new", f"--user-data-dir={profile}", "--no-first-run",
+                                        "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--remote-debugging-port=0",
+                                        f"http://127.0.0.1:{server.server_port}/?{query}"],
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as error:
+            sys.exit(f"FAIL browser {chrome}: {error.strerror}")
         try:
             done.wait(WAIT)
         finally:
