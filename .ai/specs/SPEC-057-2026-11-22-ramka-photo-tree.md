@@ -164,18 +164,27 @@ showed again and again (45 times each in two days; a seven-photo folder 301 time
 The rotation file becomes `{"photos": {folder: [shown]}, "last_event": folder}`; the photos shown
 in an older file's cycles are kept.
 
-## Amendment 4 (2026-12-27): large folders weigh less
+## Amendment 4 (2026-12-27): no photo twice, and large folders weigh less
 
 Amendment 3 gave every photo the same chance. On an archive of about 20 000 photos with folders of
-over 1000, one trip then filled every sixth series, and its owner saw "the same album again".
+over 1000, one trip then filled every sixth series, and its owner saw "the same album again". The
+same owner then saw single photos twice. The history of 918 photos shown had two causes: the same
+shot in two files (`x.jpg` and `x_.jpg` in one folder, a whole trip saved again in another), and 12
+photos shown again right after a restart of Home Assistant.
 
-- An event has as many turns in a cycle as the square root of its photos, at least one, and is drawn
-  at random, weighted by its turns left. The event shown last is still left out while another has
-  turns left. A new cycle of turns starts once every event of the chosen folders has had its turns.
-- Each event has its own cycle of photos: none comes twice before every photo of that event has come
-  once. The common cycle over all photos is dropped. It fixes each folder's share at its share of the
-  photos whatever the weights are: small folders would run out first and the large ones be left over.
-- The square root keeps what Amendment 3 was made for: a folder with one or two photos has one turn,
-  not as many as every other folder.
+- In a cycle an event shows all its photos up to 100, and ten times the square root of their number
+  above that. It is drawn at random, weighted by the photos it still has to show. All photos of every
+  event in one cycle would fix each folder's share at its share of the photos whatever the weights
+  are: small folders would run out first and the large ones be left over.
+- The five events shown last rest while others have photos left.
+- An event with too few photos left does not end the series: the next event drawn fills it up, but
+  never from a new cycle.
+- With `photo_source`, each photo shown leaves its look (a difference hash of 16 x 16 points of the copy
+  made for the screen). A photo within 24 points of a remembered one, in any of four rotations, is
+  passed over and counts as shown. Measured on 118 photos: copies differ in up to 13 points,
+  different photos in 48 and more. The last 4000 looks are kept, until the next cycle.
+- With Ramka NG, automation `<prefix>_ng_photo_after_restart` moves the restored series on by the
+  photos of one minute: Home Assistant restores its position from before the last photos.
 
-`.ramka_rotation.json` gains `turns` (folder: turns taken); a file without it is read as before.
+`.ramka_rotation.json` becomes `{"photos", "taken", "recent", "looks"}`; what an earlier picker showed
+counts for the running cycle.

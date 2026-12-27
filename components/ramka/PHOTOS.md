@@ -10,10 +10,11 @@ agent answering an owner's question, and for the owner. Read from the code of th
 - **An event is a folder.** The caption names the folder the photo lies in, exactly as it is
   written on disk, and with the setting "Folder levels in the caption" also the folders above it
   (`Lisbon › Day 1`). Nothing else names it: no album, no tag, no EXIF field.
-- **Large folders come more often, but not by all their photos.** Each time the photos page comes
-  round, an event is drawn at random, weighted by the square root of its photos, then up to five of
-  them (the Photos page's count), ten seconds each. No photo comes twice before every photo of its
-  event has come once, and the same event never comes twice in a row while another has turns left.
+- **No photo comes twice in a cycle.** Each time the photos page comes round, an event is drawn at
+  random, then up to five of its photos (the Photos page's count), ten seconds each. An event with
+  too few photos left is followed by the next one in the same series.
+- **A large folder does not crowd out the small ones.** An event of up to 100 photos shows each of
+  them once in a cycle, a larger one a part: 350 of 1200.
 - **The date comes from the photo** (EXIF "date taken"), and only when it has none from the file's
   modification time.
 
@@ -92,13 +93,17 @@ lists every event folder (as above) and the folders above them: the photo tree. 
 on the settings dashboard's Photos page (folder paths, `2026` or `2026/07`), only the folders inside
 them count. Then:
 
-1. **An event**, at random, weighted by its turns left in the running cycle. An event has as many
-   turns as the square root of its photos: 1 for a single photo, 10 for 100 photos, 30 for 900. The
-   event shown last is left out while another has turns left.
-2. **Photos of that event.** Up to the Photos page's count (default 5) of the event's photos not
-   yet shown, in random order; fewer when fewer are left. Once all of them have been shown, the
-   event starts over with its photos.
-3. **A new cycle** of turns starts once every event of the chosen folders has had its turns.
+1. **An event**, at random, weighted by the photos it still has to show in the running cycle: all of
+   an event of up to 100 photos, ten times the square root of a larger one's (200 of 400, 350 of
+   1200). The five events shown last rest while others have photos left.
+2. **Photos of that event** not yet shown, in random order, up to the Photos page's count (default
+   5). When the event has fewer, the next event drawn fills the series up.
+3. **A new cycle** starts once every event of the chosen folders has shown its photos. A large event
+   goes on with the photos it has not shown yet, and starts over once it has shown all.
+
+With `photo_source`, a photo that looks like one of the last 4000 shown in the cycle is passed over:
+the same shot saved again under another name, smaller, turned or in another folder. Two shots taken one after
+the other still count as two photos.
 
 The cycle is kept in `.ramka_rotation.json` next to `photo_dir` (for `/config/www/ramka`:
 `/config/www/.ramka_rotation.json`). A folder or photo added mid-cycle joins the running cycle; a
@@ -112,11 +117,10 @@ series, shorter.
 
 What follows from that:
 
-- **A large folder does not crowd out the small ones.** A folder with 1000 photos fills about three
-  times as many series as one with 100, and a folder with one photo has one series in a cycle. A
-  single photo of a small folder so comes more often than one of a large folder.
-- **How the tree is arranged counts.** A trip in ten day folders has more turns than the same photos
-  in one folder.
+- **How the tree is arranged counts for large folders.** A trip of 1000 photos in ten day folders
+  shows all of them in a cycle, in one folder about 320.
+- With 2500 photos in folders of up to 100 and five per series, a cycle is about 500 series (about
+  17 hours of ambient mode at one series every two minutes).
 - To show a set of photos more often, choose its folders as albums on the Photos page.
 - An empty `photo_dir` (no event folder) skips the photos page.
 - Nothing is drawn while the music view is on, the tablet is off or in controls mode: the loop

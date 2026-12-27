@@ -47,6 +47,10 @@ PART_AGE = 3600  # seconds an unfinished listing is gone on with
 LIST_AGE = 600  # seconds a listing holds; the runs that go on reading dates do not list again
 READERS = 4
 MAX_EDGE = 1920
+FILL = 12  # seconds after which a series is no longer filled up from further events
+LOOKS = 4000  # photos shown whose look is remembered, so a copy of one in another file is passed over
+PLAIN = 10  # of 256: a photo with less between its darkest and brightest spot is not compared
+SAME = 24  # of 256: two copies of a photo differ in up to 13 points, two different photos in 48 and more
 SKIP_SUFFIX = ".files"  # "<photo>.jpg.files": the thumbnails an old album program left beside each photo
 
 
@@ -258,6 +262,40 @@ def copy_for_screen(src, dst):
     os.replace(tmp, dst)
 
 
+def looks_of(path):
+    """The photo's look in its four rotations, 256 points each: is a spot brighter than the one right of it?
+    A copy saved again, smaller or turned keeps it, whatever its name, size or date say. [] for a photo
+    of nearly one brightness: two of those would look the same."""
+    with Image.open(path) as im:
+        im.draft("L", (256, 256))
+        im = im.convert("L").resize((128, 128), Image.Resampling.BOX)
+    low, high = im.resize((16, 16), Image.Resampling.BOX).getextrema()
+    if high - low < PLAIN:
+        return []
+    out = []
+    for turn in (None, Image.Transpose.ROTATE_90, Image.Transpose.ROTATE_180, Image.Transpose.ROTATE_270):
+        small = (im if turn is None else im.transpose(turn)).resize((17, 16), Image.Resampling.BOX).tobytes()
+        bits = (small[y * 17 + x] > small[y * 17 + x + 1] for y in range(16) for x in range(16))
+        out.append(sum(bit << i for i, bit in enumerate(bits)))
+    return out
+
+
+def seen_before(path, looks):
+    """Whether a photo that looks the same is among `looks`; if not, it is added."""
+    try:
+        turned = looks_of(path)
+    except Exception as e:  # the photo itself was just written: show it rather than stop
+        print(f"look not read: {e}", file=sys.stderr)
+        return False
+    if not turned:
+        return False
+    if any((int(old, 16) ^ look).bit_count() <= SAME for old in looks for look in turned):
+        return True
+    looks.append(f"{turned[0]:x}")
+    del looks[:-LOOKS]
+    return False
+
+
 def caption_entry(source, photo_dir, rel, known):
     """Copy one photo for the screen and return its entry for index.json; None when that fails."""
     name = hashlib.sha1(f"{rel}|{known['size']}|{known['mtime']}".encode("utf-8")).hexdigest()[:20]
@@ -316,13 +354,15 @@ def pick(photo_dir, source, state_dir, count, chosen=()):
         return answer([])
     state_path = os.path.join(state_dir, ramka_pick.STATE_NAME)
     state = ramka_pick.fresh_state(ramka_pick.load_state(state_path), every)
-    entries = []
-    for _ in range(3):  # an event whose drawn photos are all damaged or gone: another one
-        folder = ramka_pick.pick_event(folders, state)
-        names = ramka_pick.series(folders[folder], state["photos"].setdefault(folder, []), max(count, 0))
+    entries, start = [], time.monotonic()
+    # An event with too few photos left, or with damaged ones and copies among them: the next one fills up.
+    for _ in range(ramka_pick.DRAWS):
+        folder, names = ramka_pick.draw(folders, state, max(count, 0) - len(entries), new_cycle=not entries)
         made = [caption_entry(source, photo_dir, f"{folder}/{n}", photos[f"{folder}/{n}"]) for n in names]
-        entries = [e for e in made if e]
-        if entries or not names:
+        entries += [e for e in made if e and not seen_before(os.path.join(photo_dir, e["path"]), state["looks"])]
+        if not names or len(entries) >= count or time.monotonic() - start > FILL:
+            break
+        if not any(made) and not reachable(source):
             break
     if not entries:
         if reachable(source):

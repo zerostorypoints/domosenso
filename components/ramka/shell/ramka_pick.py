@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
-"""Pick the Ramka's next photo series from the photo tree. A large folder comes more often than a
-small one, but far less than its photos would give it: a hundred times the photos, ten times the series.
+"""Pick the Ramka's next photo series from the photo tree. No photo comes twice in a cycle, and a
+large folder does not crowd out the small ones.
 
 The photo tree is every folder below the root that holds JPEGs at some depth; hidden folders and
 @-folders such as a NAS's @eaDir are skipped, and photos directly in the root are not shown. A
-folder that holds photos itself is an event. Each draw:
+folder that holds photos itself is an event. In a cycle an event of up to 100 photos shows each of
+them once, a larger one ten times the square root of its photos (350 of 1200). Each draw:
 
-1. takes an event at random, weighted by its turns left in the running cycle, never the event shown
-   last when another has turns left. An event has as many turns as the square root of its photos;
-2. shows up to N of that event's photos not yet shown, in random order (fewer when fewer are left),
-   and starts over with them once each has been shown;
-3. starts a new cycle once every event of the chosen folders has had its turns.
-
-So no photo comes twice before every photo of its event has come once. The photos have no common
-cycle: showing each of them once before any again would give a large folder its full share back.
+1. takes an event at random, weighted by the photos it still has to show in the running cycle; the
+   events shown last rest while others have photos left;
+2. shows up to N of those photos, in random order. When the event has fewer, the next event drawn
+   fills the series up;
+3. starts a new cycle once every event of the chosen folders has shown its photos. A large event
+   goes on with the photos it has not shown yet.
 
 The cycle lives in <root>/../.ramka_rotation.json, outside the photo tree. Folders and photos added
 since join the running cycle, removed ones drop out. With albums chosen on the settings dashboard's
@@ -22,6 +21,8 @@ chosen path that is gone is skipped, and with none left every folder is, each sa
 Prints JSON for the ambient loop's response_variable:
 
     {"event": "Day 1", "folder": "2025/Lisbon/Day 1", "photos": ["2025/Lisbon/Day 1/a.jpg", ...]}
+
+`event` and `folder` are those of the first photo.
 
 Called by the ramka package's shell_command.<prefix>_pick with the photo_dir input (installed as
 /config/shell/ramka_pick.py):
@@ -43,6 +44,9 @@ import sys
 
 STATE_NAME = ".ramka_rotation.json"
 MAX_PATH = 255  # input_text.<prefix>_photo holds "<folder path>/<file>"
+WHOLE = 10  # an event of up to WHOLE * WHOLE photos shows them all in one cycle
+REST = 5  # the events shown last, which rest while others have photos left
+DRAWS = 12  # events drawn at most to fill one series
 LONG_DIR = "@ramka-long"  # stand-ins for longer paths; "@" keeps it out of the draw and the index walk
 
 
@@ -123,36 +127,45 @@ def save_state(path, state):
         print(f"rotation not saved: {e}", file=sys.stderr)
 
 
-def turns(photos):
-    """The series an event gets in one cycle: the square root of its photos, at least one."""
-    return max(1, round(math.sqrt(len(photos))))
+def quota(photos):
+    """The photos an event shows in one cycle: all of a small one, a part of a large one."""
+    return min(len(photos), math.ceil(WHOLE * math.sqrt(len(photos))))
 
 
-def pick_event(folders, state):
-    """An event drawn with a weight of its turns left in the running cycle, noted in `state` (its turn
-    and `last_event`); once every event has had its turns, a new cycle starts over these folders."""
-    used, last = state["turns"], state["last_event"]
-    left = {f: max(0, turns(ps) - used.get(f, 0)) for f, ps in folders.items()}
-    if not any(left.values()):
+def draw(folders, state, count, new_cycle=True):
+    """The next event and up to `count` of its photos not yet shown, noted in `state`. When every event
+    has shown its photos a new cycle starts, or with new_cycle=False the answer is (None, [])."""
+    taken, recent = state["taken"], state["recent"]
+    left = {f: quota(ps) - taken.get(f, 0) for f, ps in folders.items()}
+    if not any(n > 0 for n in left.values()):
+        if not new_cycle:
+            return None, []
         for f in folders:
-            used.pop(f, None)
-        left = {f: turns(ps) for f, ps in folders.items()}
-    weighted = {f: n for f, n in left.items() if n and f != last} or {f: n for f, n in left.items() if n}
+            taken.pop(f, None)
+        state["looks"].clear()
+        left = {f: quota(ps) for f, ps in folders.items()}
+    left = {f: n for f, n in left.items() if n > 0}
+    weighted = {}
+    for rest in (min(REST, len(folders) // 2), 1, 0):
+        resting = recent[-rest:] if rest else []
+        weighted = weighted or {f: n for f, n in left.items() if f not in resting}
     names = sorted(weighted)
     folder = random.choices(names, weights=[weighted[f] for f in names])[0]
-    used[folder] = used.get(folder, 0) + 1
-    state["last_event"] = folder
-    return folder
+    picked = series(folders[folder], state["photos"].setdefault(folder, []), min(count, left[folder]), taken.get(folder, 0))
+    taken[folder] = taken.get(folder, 0) + len(picked)
+    recent.append(folder)
+    del recent[:-REST]
+    return folder, picked
 
 
-def series(photos, cycle, count):
-    """Up to `count` different photos of an event not yet shown in its cycle, added to it; once every
-    one has been shown, its cycle starts over."""
+def series(photos, cycle, count, taken=0):
+    """Up to `count` different photos of an event not yet shown, added to `cycle`; once every one has
+    been shown, it starts over with all but the `taken` last ones, which the running cycle has shown."""
     shown = set(cycle)
     left = [p for p in photos if p not in shown]
     if not left:
-        cycle.clear()
-        left = list(photos)
+        del cycle[:len(cycle) - taken]
+        left = [p for p in photos if p not in set(cycle)]
     random.shuffle(left)
     picked = left[:count]
     cycle.extend(picked)
@@ -160,22 +173,27 @@ def series(photos, cycle, count):
 
 
 def fresh_state(state, all_folders):
-    """The photos shown and the turns taken in the running cycles, kept for the folders and photos that
-    still exist (from a file of any earlier picker), and the event shown last."""
-    last = state.get("last_event")
-    if not isinstance(last, str):
-        old = state.get("last") or last
-        last = ""
-        if isinstance(old, dict):  # an earlier picker, a folder per level: the deepest one it walked into
-            last = max((t for t in old.values() if isinstance(t, str) and t in all_folders), key=len, default="")
-    used = state.get("turns")
+    """The draw's memory, kept for the folders and photos that still exist, from a file of any earlier picker:
+    `photos` (folder: photos shown), `taken` (folder: how many of them in the running cycle), `recent` (the
+    events shown last, the newest at the end) and `looks` (what the photos shown look like, ramka_source.py)."""
+    recent = state.get("recent")
+    if not isinstance(recent, list):
+        last = state.get("last_event") or state.get("last")
+        if isinstance(last, dict):  # a picker that went level by level: the deepest folder it walked into
+            last = max((t for t in last.values() if isinstance(t, str) and t in all_folders), key=len, default="")
+        recent = [last]
     there = {f: set(ps) for f, ps in all_folders.items()}
+    photos = {f: [p for p in c if p in there[f]]
+              for f, c in state.get("photos", {}).items() if f in all_folders and isinstance(c, list)}
+    taken = state.get("taken")
+    if not isinstance(taken, dict):  # what an earlier picker showed belongs to the running cycle
+        taken = {f: min(len(c), quota(all_folders[f])) for f, c in photos.items()}
+    looks = state.get("looks")
     return {
-        "photos": {f: [p for p in c if p in there[f]]
-                   for f, c in state.get("photos", {}).items() if f in all_folders and isinstance(c, list)},
-        "turns": {f: n for f, n in (used if isinstance(used, dict) else {}).items()
-                  if f in all_folders and isinstance(n, int)},
-        "last_event": last if last in all_folders else "",
+        "photos": photos,
+        "taken": {f: n for f, n in taken.items() if f in all_folders and isinstance(n, int)},
+        "recent": [f for f in recent if isinstance(f, str) and f in all_folders],
+        "looks": looks if isinstance(looks, list) else [],
     }
 
 
@@ -200,18 +218,22 @@ def main(root, count, chosen=()):
     state_path = os.path.join(parent, STATE_NAME)
     state = fresh_state(load_state(state_path), all_folders)
 
-    folder = pick_event(folders, state)
-    names = series(folders[folder], state["photos"].setdefault(folder, []), max(count, 0))
+    rels = []
+    for _ in range(DRAWS):
+        folder, names = draw(folders, state, max(count, 0) - len(rels), new_cycle=not rels)
+        rels += [f"{folder.replace(os.sep, '/')}/{n}" for n in names]
+        if not names or len(rels) >= count:
+            break
     save_state(state_path, state)
     try:  # the picker before rotation cycles (ramka 0.21 and older) remembered only the last folder
         os.remove(os.path.join(parent, ".ramka_last_pick"))
     except OSError:
         pass
 
-    rel = folder.replace(os.sep, "/")
-    picked = [shown_path(root, f"{rel}/{p}") for p in names]
+    rel = rels[0].rsplit("/", 1)[0] if rels else ""
+    picked = [shown_path(root, p) for p in rels]
     refresh_index_if_stale(root, picked)
-    print(json.dumps({"event": os.path.basename(folder), "folder": rel, "photos": picked}, ensure_ascii=False))
+    print(json.dumps({"event": rel.rsplit("/", 1)[-1], "folder": rel, "photos": picked}, ensure_ascii=False))
 
 
 def refresh_index_if_stale(root, picked):
