@@ -182,9 +182,9 @@
     },
     {
       "id": "ramka",
-      "version": "0.64.0",
-      "tag": "ramka/0.64.0",
-      "commit": "193185cdf43be42433a7b47d4da42a87ae30ea2e",
+      "version": "0.65.0",
+      "tag": "ramka/0.65.0",
+      "commit": "675e631d82687f1090dd139a2aa3733a0385d018",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ]
