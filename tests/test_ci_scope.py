@@ -466,6 +466,19 @@ def test_ci_runs_chrome_only_in_its_own_part(scope, monkeypatch):
         assert not calls
 
 
+@pytest.mark.parametrize("scope", ["full", "lights", "plants", "ramka", "ramka-ng", "ramka-ng-ha", "ramka-ng-runner",
+                                   "ramka-air", "version", "docs", "agents", "website"])
+def test_ci_runs_containers_for_every_scope_with_a_runtime(scope, monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(ci, "run", lambda *args, **kwargs: calls.append((args, kwargs["env"]["CHECK_COMPONENT"])))
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    ci.check(scope, part="containers")
+    if scope in ("ramka-air", "version", "docs", "agents", "website"):
+        assert not calls and f"No container checks for {scope}" in capsys.readouterr().out
+    else:
+        assert calls == [(("tools/check-all.sh", "--ci-containers"), "" if scope == "full" else scope)]
+
+
 def test_ng_release_with_documentation_fixtures_and_runner(catalog):
     old = '    - {id: "input_text.<prefix>_ng_<s>_rotation", stability: stable, note: "initial"}\n'
     extra = '    - {id: "input_select.<prefix>_ng_<s>_photos", stability: stable, options: [one, two], note: "new"}\n'
@@ -560,7 +573,7 @@ def test_reuse_full_only_for_verified_main_push(monkeypatch):
 
 def test_reuse_never_mints_release_evidence(monkeypatch):
     monkeypatch.setattr(ci, "run", lambda *args, **kwargs: pytest.fail("unexpected suite"))
-    for part in ("catalog", "browser"):
+    for part in ("catalog", "containers", "browser"):
         ci.check("verified-push", part=part)
     jobs = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text())["jobs"]
     assert jobs["catalog-proof"]["if"] == "needs.framework.outputs.scope == 'full'"

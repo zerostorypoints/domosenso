@@ -358,6 +358,9 @@ def check(scope, paths=(), *, commit=False, part=None):
         return
     if part == "browser":
         return browser_checks(scope)
+    if part == "containers" and scope not in ("full", *NG_SCOPES, *COMPONENTS):
+        print(f"No container checks for {scope}")
+        return
     if not commit and os.getenv("GITHUB_ACTIONS") != "true" and (paths is None or any(
             p.startswith("components/") for p in paths)):
         hold_file = Path(".github/release-hold")
@@ -378,7 +381,7 @@ def check(scope, paths=(), *, commit=False, part=None):
             check_website()
             # As in Actions the website was checked separately. Do not build it twice.
             env["CI"] = "true"
-        args = ["--ci-catalog"] if part == "catalog" else []
+        args = [f"--ci-{part}"] if part else []
         run("tools/check-all.sh", *args, env=env)
         return
     from affected_tests import WITH_AGENTS, WITH_TEXT
@@ -406,7 +409,7 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--commit", action="store_true", help="check current local edits against HEAD, without deployment tests")
     mode.add_argument("--full", action="store_true", help="select the full catalog and website checks locally")
-    mode.add_argument("--ci-part", choices=("catalog", "browser"), help=argparse.SUPPRESS)
+    mode.add_argument("--ci-part", choices=("catalog", "containers", "browser"), help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.ci_part and (os.getenv("GITHUB_ACTIONS") != "true" or os.getenv("GITHUB_JOB") != args.ci_part):
         parser.error("--ci-part requires the matching Actions job")
