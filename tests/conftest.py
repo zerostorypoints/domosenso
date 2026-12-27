@@ -21,3 +21,12 @@ def _private_config_home(tmp_path):
         os.environ.pop("XDG_CONFIG_HOME", None)
     else:
         os.environ["XDG_CONFIG_HOME"] = before
+
+
+def pytest_configure(config):
+    """The whole suite waits its turn on this machine (tools/queue_run.py); chosen files run at once."""
+    if hasattr(config, "workerinput") or config.option.collectonly:
+        return
+    if not any(str(arg).startswith(("tests/", "/")) or "::" in str(arg) for arg in config.invocation_params.args):
+        from queue_run import acquire
+        config._heavy_lock = acquire("pytest")

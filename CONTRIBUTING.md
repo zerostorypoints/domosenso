@@ -119,8 +119,8 @@ updates that preserve customizations, prerequisites, verification and where mode
 They need Docker or `uv` and flash nothing. Run from the repository root.
 
 ```bash
-python3 tools/ci_scope.py --commit              # current edits before committing
-python3 tools/ci_scope.py                       # reviewed branch before the PR, see CHECKS.md
+python3 tools/ci_scope.py --commit              # the tests of the current edits, before committing
+python3 tools/ci_scope.py                       # the tests of the reviewed branch before the PR, see CHECKS.md
 tools/check-all.sh                           # all of the below: agents_check, pytest, npm test,
                                              # catalog_check, ha-check and esphome-check for every component
 uv run tools/agents_check.py                 # AGENTS.md within 32,768 bytes, CLAUDE.md, skills and their links

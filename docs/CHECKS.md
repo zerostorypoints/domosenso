@@ -6,51 +6,56 @@ with Codex, Claude Code or a terminal.
 
 ## When to run each check
 
-1. While editing, reproduce the failure and run focused tests for each fix. Run a specific HA
-   or browser scenario early when the change depends on it.
-2. Before a commit, check the intended edits against HEAD. The selector includes staged,
-   unstaged and untracked files. Tests run on disk, so keep the index and working files in sync.
-   Check the plan if needed and then execute it.
+| When | Command | What runs |
+| --- | --- | --- |
+| while editing | one test file, `-k` or `--only` | what you change |
+| before a commit | `python3 tools/ci_scope.py --commit` | the tests of the changed parts |
+| before opening or updating a PR | `python3 tools/ci_scope.py` | the same against `origin/main`, the tests of other parts that name them, release preflight, website export |
+| on the PR | GitHub Actions | the full set for the scope below, once |
+| every night, by hand, before a tag without CI evidence | `tools/check-all.sh`, Actions | everything |
 
-   ```sh
-   python3 tools/ci_scope.py --commit --plan
-   python3 tools/ci_scope.py --commit
-   ```
+```sh
+git fetch origin main --tags
+python3 tools/ci_scope.py --plan      # the CI scope and, below it, the local tests
+python3 tools/ci_scope.py
+```
 
-3. Before opening or updating a PR, fetch the base and preview the entire branch. Finish
-   independent review, fix any findings and run the selected checks on the final clean revision.
+`--commit` compares the staged, unstaged and untracked files with HEAD. Tests run on disk, so keep the index and
+the working files in sync. The branch command compares the whole branch with `origin/main`; run it on the final
+clean revision, after independent review. Fetch tags without force; investigate conflicts and leave published
+tags intact. Record the revision, base, scope, results and omissions. Reuse a successful run only with the same
+revision, base, scope and environment. Never narrow a failed check to obtain a pass.
 
-   ```sh
-   git fetch origin main --tags
-   python3 tools/ci_scope.py --plan
-   python3 tools/ci_scope.py
-   ```
+Neither command starts a container, a browser or a build of the website. Run what the change depends on by
+name: `tools/ha-check.sh <id>` after a change to a package, `node tools/ramka_ng_browser_check.mjs --out <dir>
+--only <case>` after a change to a screen. If the base cannot be refreshed, the PR targets another branch or a CI
+failure has to be reproduced, `python3 tools/ci_scope.py --full` runs the website and the catalog locally. Keep
+[screen acceptance](HOME_STAGING.md#screen-changes) and the [demo decision](LOCAL_DEVELOPMENT.md) separate.
 
-The local branch command runs the release preflight against `origin/main` for component changes.
-Explicit full checks run preflight on all components. Both use the same hold list as the PR. Fetch tags without force. Investigate conflicts and leave
-published tags intact. A dirty tree or an unfetched tag can make the preflight incomplete.
+## How the local tests are chosen
 
-Record the revision, base, scope, results and omissions. Reuse a successful run only with the
-same revision, base, scope and environment. Repeat after changes. Never narrow a failed check
-to obtain a pass. If the base cannot be refreshed, the PR targets another branch or the risk
-exceeds the plan, run `python3 tools/ci_scope.py --full` for the website and catalog locally.
-Keep [screen acceptance](HOME_STAGING.md#screen-changes) and the
-[demo decision](LOCAL_DEVELOPMENT.md) separate.
+`tools/affected_tests.py` reads the choice from the sources; there is no list to maintain.
 
-## Local commit checks
+- A Python test belongs to a tool it imports, directly or through other tools, and to a file it names.
+- It belongs to a component when its name starts with the component's or it names that component's files most.
+  Before a PR every other test that names the component is added.
+- A card test belongs to every file it reaches through imports, and to its component's templates, themes and
+  translations.
+- The catalog, privacy, documentation and agent-file tests always run.
+- `pyproject.toml`, the lock files, `package.json`, `schemas/`, `tests/conftest.py`, and any file no test can be
+  tied to, run all fast checks (`tools/check-all.sh --local`).
 
-`--commit` is local only. With a readable diff it skips containers, browser checks and web builds.
-For one supported component it runs agent, catalog content, selection, component and strict catalog
-checks. Ramka includes its Node tests. Air-only edits use the Ramka Node suite and skip Python
-render tests. Documentation and agent checks stay as below. Website edits require
-`npm ci --prefix website` after dependency changes and run lint, types and unit tests.
-Version-only and broader edits use `tools/check-all.sh --local` (all Python and Node tests,
-agent files, strict catalog and website export), plus web checks for mixed website edits.
-An unreadable Git comparison falls back to full verification.
+On the 264 commits of three weeks that changed a test together with other files, the choice before a commit
+left out such a test in 10 and the choice before a PR in 2. CI is what covers those.
 
-For example, after committing shared renderer changes, editing just the NG Air page selects
-`ramka-air` for the next commit. The reviewed branch still selects `full` because it includes
-the renderer. A local commit check cannot provide release evidence.
+An unreadable Git comparison falls back to the full set. A local check never provides release evidence.
+
+## One heavy run at a time
+
+Sessions work side by side on one machine. The full pytest run, `tools/check-all.sh` and more than 100 browser
+cases take a lock in the clone's Git directory (`tools/queue_run.py`) and print `queue: waiting for <who>` until it is
+free. The system releases it when the process ends; after 30 minutes the run starts anyway. Chosen test files
+and a few cases never wait. CI does not queue. `python3 tools/queue_run.py -- <command>` queues any other command.
 
 ## Reviewed branch and GitHub Actions
 
@@ -85,19 +90,18 @@ selection. Keep private screen staging and run full if the change affects additi
 Component selection keeps the Ramka configuration variants for consumers. Plants also checks
 hydroculture and the notices hub. Lights keeps the long presence test and real time windows. Ramka keeps the full
 browser matrix, startup, notices hub and plant configuration. Other components use the full suite.
-The website job always verifies the export against remote tags. Locally the website scope installs
-the website dependencies and runs the web checks. This includes mixed changes with website files
-or the root README, whose installation commands must match the site. Install Chromium first with
-`(cd website && npm ci && npx playwright install chromium)`.
+The website job always verifies the export against remote tags. Locally, changes with website files
+or the root README (its installation commands must match the site) run lint, types and unit tests; run
+`npm ci --prefix website` once. The build and its browser tests are CI's, or `--full`'s: install Chromium first with
+`(cd website && npx playwright install chromium)`.
 
 Report the scope, failures, omitted checks and any extra verification. A scoped success is partial
 evidence. To check the entire catalog or investigate multiple failures, run `tools/check-all.sh`
 without scheduler overrides. The selected run stops at a failed sequential prerequisite. Once
 the parallel runtime checks start, they finish together and report elapsed seconds individually.
-A successful `tools/check-all.sh --local` still omits the browser and container checks.
+A successful `tools/check-all.sh --local` omits the browser and container checks.
 Locally, browser and container scenarios share the `CHECK_JOBS` limit (a positive integer, default four).
 Actions requires Chrome for full and Ramka runs, including the release fallback.
-The Air profile requires Chrome locally and on Actions.
 
 ## Comparison and release
 
@@ -112,6 +116,11 @@ container load. Each selects its scope from the same event. The browser job runs
 for full and general Ramka checks, all cases for runner edits, NG cases for other NG scopes, the Air subset for `ramka-air`, and reports when Chrome is unnecessary.
 The required `framework` job fails unless both succeed for the same nonempty scope and Git tree.
 Neither part alone provides release evidence.
+
+The browser check reads only the files its pages may load (`SERVED` in `tools/ramka_ng_browser_check.mjs`; a page
+that asks for another one fails the run). When a full scope changes none of them, nor the check itself, and one of
+the last ten commits of main with the same files has complete evidence, its browser result stands and the job
+says from which commit. Without such evidence the browser runs. Nightly and manual runs always check afresh.
 
 On a push to main that would repeat a full run, both jobs consult the release verifier.
 A successful app-bound framework, website and full-catalog result for the same tree permits

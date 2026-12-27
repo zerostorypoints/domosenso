@@ -60,7 +60,7 @@ jobs:
           GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
         run: python3 tools/ci_scope.py --ci-part catalog
 
-  # Chrome needs a separate runner from the concurrent HA containers. All cases take about 20 minutes.
+  # Chrome needs a separate runner from the concurrent HA containers. 
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -77,7 +77,8 @@ jobs:
       - name: Run selected browser checks
         id: verify
         env:
-          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+          # Reads the evidence of main's commits: a pull request that touches no file of the pages reuses it.
+          GH_TOKEN: ${{ github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' && github.token || '' }}
         run: python3 tools/ci_scope.py --ci-part browser
 
   # A skipped required job could allow a merge. Always report both outcomes.
