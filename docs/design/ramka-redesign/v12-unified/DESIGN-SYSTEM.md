@@ -67,6 +67,45 @@ review of v11, which had grown four layouts for one product. Prototype:
 - **Sheets:** centred over the page with the page dimmed behind. They hold details of a thing
   without its own page, and the attention list. Close them with ×.
 
+## Phone sizes
+
+Ramka NG is a dashboard of Home Assistant, so anybody can open it on a phone. It is designed for the tablet on the wall,
+and **every screen must stay readable and usable on a phone** (the owner's decision on 2026-12-27). It is not designed for the phone first:
+the look, the pages and their content are the same. The app made for the phone is Pocket.
+
+**One screen, fitted.** A card fits itself to the width it gets (container queries), not to a device. Only where a part cannot
+shrink and stay useful does it have a compact form. That form is the same part with the same choices and the same result, drawn smaller.
+
+| Part | Wide | Compact |
+|---|---|---|
+| view switch in the header (Energy, Weather) | beside the title | one row that scrolls sideways, the chosen view in sight, the cut edge showing that there is more |
+| buttons that choose a room (Appliances) | a row, or rows of equal ones | the same one row |
+| header | title, sentence, pill, bell, switch, weather, time | one row of title and one bell with its count, then the sentence, then the switch; the phone has its own clock |
+| rail | icon and label at the left | every page within two taps, upright and on its side; at most a seventh of the width, or of the height |
+| row of tiles | side by side | two by two, or one per row; never narrower than what they say |
+| list with names and values | columns | one item per row, the name first |
+| chart | beside its list | under it, at least 180 px high; fewer labels, not smaller ones |
+| sheet | centred card | the screen's width; its title and × stay while it scrolls |
+
+What holds at 360 to 430 px of width, and on its side at 844 × 390:
+
+1. **Nothing is lost silently.** A name and its value are both readable or the item moves to a row of its own. A value is never cut: “300 W” may
+   not read “3”. A name may end in “…” when enough of it stays to tell it apart. What does not fit in number says so (“+2”).
+2. **The content comes first.** Header and switches take at most a fifth of the height below Home Assistant's bar.
+3. **The page scrolls, once.** Rows keep their natural height instead of sharing the screen's. No list scrolls inside a page that scrolls, and nothing
+   scrolls sideways but a switch, a map or a diagram, which show that they do. A new reading never moves what is being read.
+4. **Touch.** A target is at least 44 × 44 px (`--h-ctl`), and targets never overlap: a tap does what the label under the finger says.
+5. **Text** is drawn at 12 px or more, also inside a picture that shrinks; the rail's label may have 11, a diagram that scrolls in itself 10. What is read first keeps its `--v-*` token, one step smaller at most.
+   This is the one exception to “a restyle never makes a value smaller”: a phone is held in the hand.
+6. **The edges.** The page fits under Home Assistant's bar and inside the safe areas, and starts at its top when it is opened.
+7. **A drawing opens over the whole screen.** What is drawn wider than a phone and is lost in pieces (the home's wiring, a floor plan) has a button
+   that opens it whole, lying on its side when that shows it larger; it is moved and enlarged with the fingers and with buttons. `shell/zoom.js` does it.
+8. **It stays where it was put.** On a screen that several devices open (`local`) a phone does not return to Ambient by itself.
+
+A compact form changes nothing on the wall: the tablet's shots are compared before and after. One place decides what counts as a phone; no
+page has a width of its own for it. Appliances, Music, Settings and most of Energy already fit; what does not yet is listed, with its
+cause, in the [phone review](../phone-review/README.md), and the order of work in SPEC-108. A new screen has no such grace.
+
 ## Attention
 
 | How many | The pill says | A tap |
@@ -192,7 +231,8 @@ another component lends to a page (Energy, the floor plan), and fails when a tex
 value is not light (200 to 300), a weight above that is not a whole hundred, or a state colours a surface instead of the value or a thin mark.
 A value is a text sized by `--v-*`, also through a property of the card's own, or by the screen from 4 % of its width
 or 5.5 % of its height on (`cqw`, `cqh`): a full-screen page that grows with the screen keeps the same weights.
-What was there before the check is listed in it and may only shrink. The rest of this page is for the eye:
+What was there before the check is listed in it and may only shrink. `tools/ramka_ng_phone_check.mjs` opens every page at
+true phone sizes in Home Assistant's frame and holds the rules of "Phone sizes": the shell has to pass, what a page still breaks is listed there and may only shrink. With `--tablet` and `--diff` it compares the wall before and after. The rest of this page is for the eye:
 put the new screen's shot beside Climate's and Air's.
 
 ## Checklist for a new screen
@@ -205,4 +245,5 @@ put the new screen's shot beside Climate's and Air's.
 - Its shot was put beside Air's and Climate's: tiles, chosen outline, axis, corners and gaps are the same (Tiles and charts).
 - Every text was taken away once, and only what was missed came back (Words).
 - Every tappable card shows the chevron.
+- It was looked at on a phone, 390 × 844 and 844 × 390: everything readable, nothing overlapping, every target 44 px (Phone sizes).
 - It works in Night and Day, and across the room as well as near the sofa.

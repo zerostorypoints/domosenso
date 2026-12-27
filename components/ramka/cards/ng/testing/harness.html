@@ -101,11 +101,12 @@
     const body = root.querySelector(".page > .body"), rail = root.querySelector(".side");
     if (!stage || !h1 || !time || !body) return ["header: no stage, title, clock or body"];
     const ui = stage.dataset.ui, s = stage.getBoundingClientRect();
-    const left = ui === "dashboard" && rail ? rail.getBoundingClientRect().right : s.left;
+    const phone = ui === "dashboard" && stage.dataset.form === "phone";      // its menu may lie at the bottom, and it has edges of its own
+    const left = phone && stage.hasAttribute("data-upright") ? s.left : ui === "dashboard" && rail ? rail.getBoundingClientRect().right : s.left;
     // The title's text box (the h1 may be wider than its text); a screen without a title (the photo) has none.
     const range = document.createRange(); range.selectNodeContents(h1);
     const t = range.getBoundingClientRect(), c = time.getBoundingClientRect(), b = body.getBoundingClientRect();
-    const token = parseFloat(getComputedStyle(stage).getPropertyValue(ui === "ambient" ? "--inset-amb" : "--inset-dash"));
+    const token = parseFloat(getComputedStyle(stage).getPropertyValue(stage.dataset.form === "phone" ? "--page-edge" : ui === "ambient" ? "--inset-amb" : "--inset-dash"));
     const r1 = (v) => Math.round(v * 10) / 10;
     // The header's items, left to right: the title, then the right side's (pill, Controls or switch, weather, clock).
     // A title cut short with an ellipsis ends where its h1 does.
@@ -126,7 +127,7 @@
     for (const k of ["title", "clock", "bodyL", "bodyR"]) if (!near(m[k], token)) out.push(`header inset: ${k} ${m[k]} px, the ${ui} inset is ${token} px`);
     // Negative space: the header's items never touch, and the body keeps its distance from the header.
     if (gaps.some((g) => g < 12)) out.push(`header crowded: gaps ${gaps.join(", ")} px`);
-    const minBelow = ui === "ambient" ? 20 : 12;
+    const minBelow = ui === "ambient" ? 20 : phone ? 8 : 12;
     if (m.below < minBelow) out.push(`header too close to the content: ${m.below} px (at least ${minBelow})`);
     return out;
   }
@@ -138,7 +139,7 @@
     const out = [];
     const stage = root.querySelector(".stage");
     if (!stage) return out;
-    const sheet = root.querySelector(".sheet.on .card");
+    const sheet = root.querySelector(".sheet.on .card, dialog.zoom[open] .zm-bar");
     const top = sheet ?? root.querySelector(".top");
     if (!top) return out;
     const where = sheet ? "sheet" : "header";
@@ -167,6 +168,9 @@
       const h = g ? Math.max(r.height, g.height) : r.height;
       if (r.width < touch - 0.5 || h < touch - 0.5) out.push(`${where}: ${name(b)} ${Math.round(r.width)}x${Math.round(r.height)} under the touch size ${touch} px`);
       const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      // A choice that a scrolling row (shell/strip.js) keeps for later is not covered.
+      const row = b.closest("[data-strip]")?.getBoundingClientRect();
+      if (row && (x < row.left || x > row.right)) continue;
       const part = b.closest(".dv-panels")?.getBoundingClientRect() ?? view;
       if (sheet && (y < part.top || y > part.bottom)) continue;
       const hit = root.elementFromPoint(x, y);
@@ -243,6 +247,7 @@
     // The app and its pages: a page registers itself when its module loads.
     await Promise.all(["../ramka-app.js", "../pages/ambient.js", "../pages/settings.js"].map((m) => import(m)));
     const app = document.querySelector("ramka-app");
+    if (q.get("timer")) config.timers = [{ entity: "timer.kitchen", label: "Kitchen" }];      // ?timer=1: one that runs
     opts.ambientC = q.get("ambientC");
     if (opts.ambientC) {
       opts.rotate = "on";
@@ -307,6 +312,7 @@
         temperature_2m: per((h, d) => 3 - d + 4 * Math.sin((Math.PI * (h - 8)) / 12)), precipitation_probability: per((h, d) => (d % 2 ? Math.max(0, 70 - 9 * Math.abs(h - 14)) : 0)), weather_code: per((h, d) => [0, 61, 2, 71, 3, 0, 0][d]) } } };
       return { ...h, states: { ...h.states, "sensor.hourly_forecast": feed } }; };
     // ?cond=<condition>: the weather's state (a real one, "partlycloudy", or any longer text).
+    const withTimer = (h) => (q.get("timer") ? { ...h, states: { ...h.states, "timer.kitchen": { state: "active", attributes: { duration: "0:20:00", remaining: "0:12:34", finishes_at: new Date(Date.now() + 754000).toISOString() } } } } : h);
     const withCond = (h) => { const c = q.get("cond"); if (!c) return h;
       const states = { ...h.states };
       for (const id of Object.keys(states)) if (id.startsWith("weather.")) states[id] = { ...states[id], state: c };
@@ -329,7 +335,7 @@
       const entities = Object.fromEntries(Object.keys(states).map((id) => [id, { entity_id: id, area_id: areaOf(id) ?? null }]).filter(([, r]) => r.area_id));
       const areas = Object.fromEntries(areaIds.map((a) => [a, { area_id: a, name: (a[0].toUpperCase() + a.slice(1)).replace(/_/g, " ") }]));
       return { ...h, states, entities, areas, devices: {} }; };
-    const patch = (h) => withPlanAreas(withMusicMode(withCond(withVoc(withOutsideRoom(withAttn(withForecast(pausePlayer(h))))))));
+    const patch = (h) => withTimer(withPlanAreas(withMusicMode(withCond(withVoc(withOutsideRoom(withAttn(withForecast(pausePlayer(h)))))))));
     app.hass = patch(makeHass(config, opts, (h) => { app.hass = patch(h); }));
     if (opts.ambientC) {
       await new Promise(r => setTimeout(r,300));
@@ -427,7 +433,7 @@
       for (const el of root.querySelectorAll("*")) {
         const r = el.getBoundingClientRect();
         // What stands in a part made to scroll sideways may be wider than it; the part itself may not.
-        if (el.parentElement?.closest("[data-scrolls]")) continue;
+        if (el.parentElement?.closest("[data-scrolls], [data-strip]")) continue;
         // Decorative layers (aria-hidden, e.g. a blurred cover clipped by its card) may extend past the edge.
         if (r.width > 0 && el.getAttribute("aria-hidden") !== "true" && (r.right > width + 1 || r.left < -1)) out.push(`${el.localName}.${String(el.className?.baseVal ?? el.className).split(" ")[0]} ${Math.round(r.left)}..${Math.round(r.right)}`);
         if (el.shadowRoot && el.getAttribute("aria-hidden") !== "true") walk(el.shadowRoot, out);
@@ -519,7 +525,7 @@
           const c = host.getBoundingClientRect(), name = host.dataset.machine ?? host.dataset.appliance ?? "number", pic = host.querySelector(".pic")?.getBoundingClientRect();
           if (host.localName === "button" && c.height && (c.height < 44 || c.width < 44)) cut.push(`${name}: ${Math.round(c.width)}x${Math.round(c.height)}, too small to hit`);
           // On a phone the rooms of a whole home are scrolled.
-          if (c.height && !(innerWidth <= 560 && host.closest(".aph")) && (c.bottom > innerHeight + 1 || c.top < 0)) cut.push(`${name} is not on the screen (${Math.round(c.top)}..${Math.round(c.bottom)})`);
+          if (c.height && !(innerWidth <= 560 && host.closest(".aph")) && !host.closest('.stage[data-form="phone"][data-ui="dashboard"]') && (c.bottom > innerHeight + 1 || c.top < 0)) cut.push(`${name} is not on the screen (${Math.round(c.top)}..${Math.round(c.bottom)})`);
           const still = pic?.width && host.querySelector(".pic").firstElementChild?.shadowRoot;
           if (pic?.width && !still?.querySelector(".frame[data-there], .frame > .shake")?.querySelector("img")) cut.push(`${name} has no picture`);
           for (const el of host.querySelectorAll(".nm, .big, .ln, .st")) {
@@ -645,6 +651,7 @@
       if (!options) continue;
       const label = options.previousElementSibling.getBoundingClientRect();
       const group = options.getBoundingClientRect();
+      if (group.top >= label.bottom - 1) continue;      // on a phone the choice stands under its label
       if (Math.abs(label.top + label.height/2 - group.top - group.height/2) > 2) extra.push("off-centre " + key);
     }
     extra.push(...layers(app.shadowRoot));

@@ -110,6 +110,7 @@ export const MUSIC = {
       ctx = c;
       root.dataset.orient = ctx.size?.orientation ?? "landscape";
       view();
+      for (const el of root.querySelectorAll("[data-widget]")) { if (ctx.form === "phone") el.dataset.form = "phone"; else delete el.dataset.form; }
       player.update(ctx);
       hifi?.update(ctx);
     }

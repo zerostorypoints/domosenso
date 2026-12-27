@@ -50,6 +50,9 @@ const CSS = `
 .apl[data-strip] .apt .pic { opacity: 1; }
 .apl[data-strip][data-orient="portrait"] .row { grid-auto-rows: minmax(0, 1fr); }
 .apl[data-strip][data-orient="portrait"] .apc :is(.bar, .sm) { margin-top: 8px; }
+/* On a phone the page is scrolled: a large machine keeps the height its picture and words need. */
+.stage[data-form="phone"] .apl[data-strip][data-orient="portrait"] .row { flex: none; grid-auto-rows: 300px; overflow: visible; }
+.stage[data-form="phone"] .apl[data-strip][data-curves][data-orient="portrait"] .row { grid-auto-rows: 372px; }
 .apl[data-strip]:not([data-words="under"]) .apc .sm { display: flex; flex-wrap: wrap; column-gap: 14px; }
 .apl[data-strip][data-count="1"] .apc .big { --most: min(var(--v-hero), 14vh); }
 /* A long name among more than three: two lines, in every card, so that the machines stand level. */
@@ -255,11 +258,11 @@ ${ROOMS_CSS}`;
     let bar = null, home = null, view = null;
     // The row of rooms, and what it leaves of the screen for the view under it.
     function inner() {
-      const all = spaces(ctx);
-      if (all.length < 2) { bar?.destroy(); bar = null; return ctx; }
+      const all = spaces(ctx), menu = ctx.form === "phone" && ctx.size?.orientation === "portrait" ? 58 : 0;      // a phone's menu lies under the page
+      if (all.length < 2) { bar?.destroy(); bar = null; return menu ? { ...ctx, size: { ...ctx.size, h: ctx.size.h - menu } } : ctx; }
       if (!bar) { bar = mountRooms(root, HOME); root.prepend(root.lastChild); }
       bar.update(ctx, all, current(ctx, all)?.id ?? null);
-      return ctx.size ? { ...ctx, size: { ...ctx.size, h: ctx.size.h - bar.high - GAP } } : ctx;
+      return ctx.size ? { ...ctx, size: { ...ctx.size, h: ctx.size.h - bar.high - GAP - menu } } : ctx;
     }
     function update(c) {
       ctx = c;

@@ -31,6 +31,10 @@ const CSS = `
 .dv-tabs button { min-width: 0; min-height: var(--h-ctl); padding: 0 8px; border: 0; border-radius: calc(var(--r-ctl) - 3px); background: none; color: var(--muted); font: inherit; font-size: var(--t-ctl); overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .dv-tabs button[aria-selected="true"] { background: var(--seg-selected-bg); color: var(--seg-selected-fg); font-weight: 600; }
 .dv .dv-panels { flex: 0 1 auto; min-height: 0; margin-top: 18px; overflow: hidden auto; scrollbar-width: none; }
+/* A phone: the whole window scrolls, or only a strip of the panel is left beside its tabs. */
+.stage[data-form="phone"] .sheet:is([data-sheet^="appliance."], [data-sheet^="meter."]) .card { overflow: hidden auto; }
+.stage[data-form="phone"] :is(.sb, .dv) { flex: none; }
+.stage[data-form="phone"] .dv .dv-panels { overflow: visible; }
 .dv-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
 .dv-grid > div { grid-area: 1 / 1; min-width: 0; }
 .dv-grid > [inert] { visibility: hidden; }
@@ -46,7 +50,8 @@ export function keepKeyboard(card, root, label) {
   const onKey = (e) => {
     if (e.key === "Escape") { e.preventDefault(); card.querySelector(".x")?.click(); return; }
     if (e.key !== "Tab") return;
-    const all = [...card.querySelectorAll("button")].filter((b) => !b.closest("[inert], [hidden]") && b.tabIndex >= 0), here = root.activeElement;
+    const all = [...card.querySelectorAll("button, summary, a[href], input, select, textarea, [tabindex]")]
+      .filter((b) => !b.disabled && !b.closest("[inert], [hidden], details:not([open]) > :not(summary)") && b.tabIndex >= 0), here = root.activeElement;
     const to = e.shiftKey ? (here === all[0] || here === card ? all.at(-1) : null) : here === all.at(-1) ? all[0] : null;
     if (to) { e.preventDefault(); to.focus(); }
   };

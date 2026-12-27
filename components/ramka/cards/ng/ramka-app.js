@@ -9,7 +9,7 @@
 import { frameAvailable, screenTimers, signal, TIMER_CSS } from "./shell/timers.js";
 import { makeContext } from "./core/context.js";
 import { reviewPlant } from "./shell/centre.js";
-import { hubStrings, loadStrings, routine } from "./core/notices.js";
+import { hubStrings, loadStrings } from "./core/notices.js";
 import { language } from "../lib/i18n.js";
 import { createStore } from "./core/store.js";
 import { tokenCss, fontFace, resolveLook } from "./design/tokens.js";
@@ -24,6 +24,11 @@ import { headerHtml, timeText, HEADER_CSS } from "./shell/header.js";
 import { attentionEntities, attentionItems, pillAction, markCompact, PILL_CSS } from "./shell/pill.js";
 import { sheetOf, sheetHtml, SHEET_CSS } from "./shell/sheets.js";
 import { createToasts, TOAST_CSS } from "./shell/toasts.js";
+import { strip, unstrip, STRIP_CSS } from "./shell/strip.js";
+import { ZOOM_CSS } from "./shell/zoom.js";
+import { PHONE_CSS } from "./shell/phone.js";
+import { dotsOf, MORE_CSS } from "./shell/more.js";
+import { keepKeyboard } from "./widgets/device-sheet.js";
 import { attachGestures } from "./shell/gestures.js";
 import { pagerHtml, PAGER_CSS } from "./shell/pager.js";
 // The pages register themselves on import.
@@ -45,7 +50,9 @@ import "./pages/weather.js";
 import "./widgets/warnings-sheet.js";
 
 const APP_CSS = `
-:host { display: block; height: var(--ramka-height, calc(100dvh - var(--kiosk-header-height, var(--header-height, 0px)))); }
+/* What Home Assistant leaves of the screen: under its bar and inside the safe areas, which its view pads. */
+:host { display: block; height: var(--ramka-height, calc(100dvh - var(--kiosk-header-height, var(--header-height, 0px))
+  - var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) - var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))); }
 * { box-sizing: border-box; }
 /* Every page and widget lives in this shadow root: a [hidden] element stays hidden even where a rule gives it a display. */
 [hidden] { display: none !important; }
@@ -65,6 +72,12 @@ const APP_CSS = `
 .page { display: grid; grid-template-rows: 56px minmax(0, 1fr); gap: var(--page-gap); padding: var(--page-top) var(--page-edge) var(--page-edge); min-width: 0; min-height: 0; position: relative; }
 .stage[data-ui="ambient"] .page { grid-template-rows: var(--h-amb-head) minmax(0, 1fr); }
 .body { position: relative; min-width: 0; min-height: 0; }
+/* A phone (core/context.js formOf): upright the menu lies at the bottom, on its side it stays at the left. */
+.stage[data-form="phone"] { --page-top: 8px; --page-edge: 12px; }
+.stage[data-form="phone"][data-ui="dashboard"] { --page-gap: 10px; }
+.stage[data-form="phone"][data-ui="dashboard"][data-upright] { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
+.stage[data-form="phone"][data-ui="dashboard"][data-upright] .side { grid-area: 2 / 1; }
+.stage[data-form="phone"][data-ui="dashboard"][data-upright] .toasts { bottom: 72px; }
 /* An Ambient screen that bleeds (the photo, page.bleed) lies under the whole stage, the header a light
    overlay on it with a scrim at the top. */
 .stage[data-bleed] .page, .stage[data-bleed] .body { position: static; }
@@ -78,7 +91,7 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
   display: flex; flex-direction: column; gap: 10px; }
 .notice b { font-size: var(--t-title); font-weight: 500; color: var(--alert); }
 .notice span { font-size: var(--t-sub); color: var(--muted); overflow-wrap: anywhere; }
-${TIMER_CSS}${RAIL_CSS}${HEADER_CSS}${PILL_CSS}${SHEET_CSS}${TOAST_CSS}${PAGER_CSS}`;
+${TIMER_CSS}${RAIL_CSS}${HEADER_CSS}${PILL_CSS}${SHEET_CSS}${TOAST_CSS}${PAGER_CSS}${STRIP_CSS}${MORE_CSS}${ZOOM_CSS}${PHONE_CSS}`;
 
 // The look (design/tokens.js): `?look=` on the page's address, for trying one on a screen, wins
 // over the screen's look helper, which wins over the card config's optional `look`.
@@ -279,6 +292,8 @@ class RamkaApp extends HTMLElement {
     this._tick = null;
     this._ro?.disconnect();
     this._ro = null;
+    this._actsSize?.disconnect();
+    this._acts = null;
     this._closeSheet(false);
     this._unmountPage();
     this._resetAmbient();
@@ -312,7 +327,7 @@ class RamkaApp extends HTMLElement {
     this._el = { tokens: $("style[data-tokens]"), stage: $(".stage"), side: $(".side"), top: $(".top"), body: $(".body"), sheet: $(".sheet"), pager: $(".pager") };
     this._toasts = createToasts($(".toasts"));
     root.addEventListener("click", (e) => this._onClick(e));
-    root.addEventListener("pointerdown", () => { if (this._ctxNow) this._waitForAmbient(this._ctxNow.ui, this._ctxNow.settings, true); }, { passive: true });
+    for (const ev of ["pointerdown", "ramka-touch"]) root.addEventListener(ev, () => { if (this._ctxNow) this._waitForAmbient(this._ctxNow.ui, this._ctxNow.settings, true); }, { passive: true });
     // A screen that stepped its own view (a swipe, a tap, its own timer): the pager follows.
     for (const ev of ["ramka-view", "ramka-pager"]) root.addEventListener(ev, () => this._drawPager());
     // So does the title, where a screen names its views (a room of the appliances).
@@ -323,6 +338,15 @@ class RamkaApp extends HTMLElement {
 
   _ctx(s, ui) {
     const ctx = makeContext({ hass: this._hass, airSelection: this._airSelection, config: this._config, navigate: (r) => this._go(r), openSheet: (id) => this._openSheet(id), size: this._size });
+    // A keyboard on the screen takes height from the card: whoever types keeps the form they began in.
+    if (this._form?.w === this._size.w && this._form.form !== ctx.form) {
+      let typed = this.shadowRoot.activeElement;
+      while (typed?.shadowRoot?.activeElement) typed = typed.shadowRoot.activeElement;
+      if (typed?.matches("input, textarea")) ctx.form = this._form.form;
+    }
+    this._form = { form: ctx.form, w: this._size.w };
+    // A phone is held, not hung: the shared choice of when Ambient comes back does not bind it, one made on it does.
+    if (ctx.form === "phone" && this._config.local && !s.back_own) s = { ...s, back: "off" };
     return Object.assign(ctx, {
       frame: frameAvailable() && hasPage("settings", ctx) ? () => signal("open") : null,
       route: s.route, ui, settings: s,
@@ -350,7 +374,7 @@ class RamkaApp extends HTMLElement {
     const ui = !missing && s.ui === "dashboard" ? "dashboard" : "ambient";
     const ctx = this._ctx(s, ui);
     this._ctxNow = ctx;
-    this._waitForAmbient(ui, s);
+    this._waitForAmbient(ui, ctx.settings);
     this._watchMotion(ctx);
     const pageId = missing ? null : ui === "ambient" ? (hasPage("ambient") ? "ambient" : null)
       : hasPage(s.route.page, ctx) ? s.route.page : hasPage("home", ctx) ? "home" : null;
@@ -369,10 +393,12 @@ class RamkaApp extends HTMLElement {
     st.dataset.place = ctx.placement;
     st.dataset.theme = theme;
     st.dataset.look = look;
+    st.dataset.form = ctx.form;
+    st.toggleAttribute("data-upright", ctx.size.orientation === "portrait");
 
     const modeChanged = ui !== shown.ui || missing !== shown.missing;
     const routeChanged = pageId !== shown.page || (s.route.sub ?? null) !== shown.sub;
-    if (modeChanged || routeChanged) this._closeSheet(false);
+    if (modeChanged || routeChanged || (this._sheet?.id === "more" && ctx.form !== "phone")) this._closeSheet(false);
 
     // The page: a new one is mounted; the same one updates by its entities, or all on a new size or sub.
     if (missing) {
@@ -434,14 +460,22 @@ class RamkaApp extends HTMLElement {
   }
 
   _drawChrome(ctx, page) {
-    const dots = new Set(this._items.map((i) => i.page).filter(Boolean));
-    const routineDots = new Set(dots);
-    for (const item of this._items) if (!routine(item)) routineDots.delete(item.page);
+    const { dots, routineDots } = dotsOf(this._items);
     // Written only when the markup differs, so a tile's change on the page leaves the header and rail alone.
     const rail = ctx.ui === "dashboard" ? railHtml(ctx, { current: ctx.route.page, dots, routineDots }) : "";
     const top = headerHtml(ctx, { page, items: this._items, now: new Date() });
     if (rail !== this._chrome?.rail) this._el.side.innerHTML = rail;
     if (top !== this._chrome?.top) { this._el.top.innerHTML = top; markCompact(this._el.top); }
+    const seg = this._el.top.querySelector(".seg");
+    if (seg) { if (ctx.form === "phone") strip(seg, `${ctx.route.page}/${seg.querySelector('[aria-pressed="true"]')?.dataset.sub}`, this._el.top); else unstrip(seg); }
+    // The width of what stands at the header's right on a phone, for a row that shares its line (widgets/appliance-rooms.js).
+    const acts = this._el.top.querySelector(".acts");
+    if (acts !== this._acts && typeof ResizeObserver === "function") {
+      this._acts = acts;
+      this._actsSize?.disconnect();
+      this._actsSize = acts && new ResizeObserver(() => this._el.stage.style.setProperty("--acts", `${Math.ceil(acts.getBoundingClientRect().width)}px`));
+      this._actsSize?.observe(acts);
+    }
     this._chrome = { rail, top };
   }
 
@@ -458,10 +492,12 @@ class RamkaApp extends HTMLElement {
   _mountWidget(name, el, opts, ctx) {
     const mod = typeof name === "string" ? WIDGETS[name] : name;
     if (!mod?.mount) throw new Error(`ramka-app: no widget ${String(name)}`);
+    const form = (c) => { if (c.form === "phone" && c.ui !== "ambient") el.dataset.form = "phone"; else delete el.dataset.form; };      // for the widget's own rules
+    form(this._ctxNow ?? ctx);
     const inner = mod.mount(el, this._ctxNow ?? ctx, opts);
     const handle = {
       get entities() { return inner.entities; },
-      update: (c) => inner.update?.(c),
+      update: (c) => { form(c); inner.update?.(c); },
       destroy: () => { this._widgets.delete(handle); inner.destroy?.(); },
     };
     this._widgets.add(handle);
@@ -563,7 +599,13 @@ class RamkaApp extends HTMLElement {
     el.classList.add("on");
     const handle = sheet.mount(el.querySelector(".sb"), ctx) ?? {};
     this._ambient?.pass?.hold("sheet", true);
-    this._sheet = { id: realId, handle };
+    // A window with a keyboard rule of its own (the device's) has named its card by now.
+    const card = el.querySelector(".card");
+    // The others give the focus back to what opened them; the header may have been written anew meanwhile.
+    const from = this.shadowRoot.activeElement, same = ["data-more", "data-centre", "data-attn"].find((a) => from?.hasAttribute(a));
+    const end = card.hasAttribute("aria-label") ? null : keepKeyboard(card, this.shadowRoot, sheet.title?.(ctx) ?? "");
+    const release = end && (() => { end(); return () => (from?.isConnected ? from : same && this.shadowRoot.querySelector(`[${same}]`))?.focus?.({ preventScroll: true }); });
+    this._sheet = { id: realId, handle, release };
     if (this._ctxNow) this._ctxNow.sheet = realId;
     this._coverBy("sheet", true);
   }
@@ -571,6 +613,7 @@ class RamkaApp extends HTMLElement {
   _closeSheet(render = true) {
     if (!this._sheet) return;
     this._sheet.handle.destroy?.();
+    const refocus = this._sheet.release?.();
     this._sheet = null;
     this._ambient?.pass?.hold("sheet", false);
     const el = this._el.sheet;
@@ -580,6 +623,7 @@ class RamkaApp extends HTMLElement {
     if (this._ctxNow) this._ctxNow.sheet = null;
     this._coverBy("sheet", false);
     if (render) this._render(this._hass);
+    refocus?.();
   }
 
   // Something came to lie over the page, or is gone. `onCover` is the page's optional hook for it: what moves there rests
@@ -662,9 +706,11 @@ class RamkaApp extends HTMLElement {
     }
 
     if (path[0] === this._el.sheet || hit(".sheet .x")) { this._closeSheet(); return; }
-    const el = hit("[data-attn], [data-centre], .rail [data-ambient], .rail [data-page], .seg > [data-sub], [data-open], [data-go]");
+    const el = hit("[data-attn], [data-centre], .rail [data-more], .rail [data-ambient], .pages [data-ambient], .rail [data-page], .pages [data-page], .seg > [data-sub], [data-open], [data-go]");
     if (!el) return;
-    if (el.matches("[data-centre]")) {
+    if (el.matches(".rail [data-more]")) {
+      this._openSheet("more");
+    } else if (el.matches("[data-centre]")) {
       this._openSheet("attn");
     } else if (el.matches("[data-attn]")) {
       const a = pillAction(this._items, this._can());
@@ -674,7 +720,7 @@ class RamkaApp extends HTMLElement {
       this._closeSheet(false);
       this._store.setUi(hass, "ambient");
       this._render(hass);
-    } else if (el.matches(".rail [data-page]")) {
+    } else if (el.matches(".rail [data-page], .pages [data-page]")) {
       this._go(el.dataset.sub ? { page: el.dataset.page, sub: el.dataset.sub } : el.dataset.page);
     } else if (el.matches("[data-sub]")) {
       this._go({ page: this._shown.page, sub: el.dataset.sub });

@@ -10,7 +10,7 @@ import { esc, value } from "../widgets/base.js";
 import { icon, weatherIcon } from "./icons.js";
 import { hasPage } from "./pages.js";
 import { pillHtml } from "./pill.js";
-import { hasCentre } from "../core/notices.js";
+import { hasCentre, routine } from "../core/notices.js";
 
 export const timeText = (ctx, now) => formatDate(ctx.hass, now, { hour: "2-digit", minute: "2-digit" });
 
@@ -40,19 +40,29 @@ function bellHtml(ctx) {
   return `<button class="bell" data-centre title="${label}" aria-label="${label}">${icon("bell")}</button>`;
 }
 
+// A phone has room for one: the bell with the count of what the pill would say, coral where the pill is. It opens the centre,
+// where everything stands; a home without the centre keeps its pill, as its icon and count.
+function oneBell(ctx, items) {
+  if (!hasCentre(ctx)) return pillHtml(ctx, items, true) + bellHtml(ctx);
+  if (!items.length) return bellHtml(ctx) || `<button class="bell" data-centre aria-label="${esc(ctx.t("ng.attention.centre"))}">${icon("bell")}</button>`;
+  const label = esc(`${ctx.t("ng.attention.centre")}, ${items.length}`), alert = items.some((i) => !routine(i));
+  return `<button class="bell" data-centre data-count${alert ? " data-alert" : ""} title="${label}" aria-label="${label}">${icon("bell")}<span>${items.length}</span></button>`;
+}
+
 // page: the registered page on screen (or null); items: the attention items; now: a Date.
 export function headerHtml(ctx, { page, items, now }) {
   const ambient = ctx.ui === "ambient";
   const label = esc(ctx.t("ng.ambient.controls"));
   const middle = ambient
     ? (hasPage("controls", ctx) ? `<button class="cbtn" data-tocontrols title="${label}" aria-label="${label}">${icon("controls")}</button>` : "")
-    : (ctx.route?.page === "controls" && hasPage("calendar", ctx)
-      ? `<button class="bell" data-go="calendar" aria-label="${esc(ctx.t("ng.rail.calendar"))}">${icon("calendar")}</button>` : "") + switchHtml(ctx, page);
+    : switchHtml(ctx, page);
+  const calendar = !ambient && ctx.route?.page === "controls" && hasPage("calendar", ctx)
+    ? `<button class="bell" data-go="calendar" aria-label="${esc(ctx.t("ng.rail.calendar"))}">${icon("calendar")}</button>` : "";
   const title = page?.title?.(ctx) ?? "";
   // Ambient is read from across the room: the title only. The Dashboard keeps its sentence.
   const sentence = ambient || (ctx.route?.page === "controls" && ctx.size?.orientation === "portrait") ? "" : `<p>${esc(page?.sentence?.(ctx) ?? "")}</p>`;
   return `<div class="tl"><h1>${esc(title)}</h1>${sentence}</div>
-    <div class="right">${pillHtml(ctx, items)}${bellHtml(ctx)}${middle}${weatherHtml(ctx)}<b class="time">${esc(timeText(ctx, now))}</b></div>`;
+    <div class="right">${ctx.form === "phone" && !ambient ? `<div class="acts">${oneBell(ctx, items)}${calendar}</div>` : pillHtml(ctx, items) + bellHtml(ctx) + calendar}${middle}${weatherHtml(ctx)}<b class="time">${esc(timeText(ctx, now))}</b></div>`;
 }
 
 export const HEADER_CSS = `
@@ -74,31 +84,43 @@ export const HEADER_CSS = `
 .cbtn svg.i { width: 26px; height: 26px; }
 /* Many or long views (data-many) do not fit beside the title, the pill and the bell on every screen. By the page's own width, as Home
    Assistant's sidebar may stand beside it: the title, the weather and the clock, and under them the rest. */
-@media (min-width: 561px) {
-  .page:has(> .top .seg[data-many]) { container: many / inline-size; grid-template-rows: auto minmax(0, 1fr); }
-  .top:has(.seg[data-many]) { min-height: 56px; }
-  @container many (max-width: 980px) {
-    .top:has(.seg[data-many]) { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; gap: 8px 0; }
-    .top:has(.seg[data-many]) .tl { grid-area: 1 / 1 / 2 / 4; }
-    .top:has(.seg[data-many]) .right { display: contents; }
-    .top:has(.seg[data-many]) :is(.wx, .time) { grid-row: 1; margin-left: 14px; }
-    .top:has(.seg[data-many]) .wx { grid-column: 4; }
-    .top:has(.seg[data-many]) .time { grid-column: 5; }
-    .top:has(.seg[data-many]) .right > :not(.wx, .time, .seg) { grid-row: 2; margin-right: 14px; }
-    .seg[data-many] { grid-area: 2 / 3 / 3 / 6; justify-self: end; }
-  }
-  @container many (max-width: 760px) { .seg[data-many] button { padding-inline: 9px; } }
+.stage:not([data-form="phone"]) .page:has(> .top .seg[data-many]) { container: many / inline-size; grid-template-rows: auto minmax(0, 1fr); }
+.stage:not([data-form="phone"]) .top:has(.seg[data-many]) { min-height: 56px; }
+@container many (max-width: 980px) {
+  .stage:not([data-form="phone"]) .top:has(.seg[data-many]) { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; gap: 8px 0; }
+  .stage:not([data-form="phone"]) .top:has(.seg[data-many]) .tl { grid-area: 1 / 1 / 2 / 4; }
+  .stage:not([data-form="phone"]) .top:has(.seg[data-many]) .right { display: contents; }
+  .stage:not([data-form="phone"]) .top:has(.seg[data-many]) :is(.wx, .time) { grid-row: 1; margin-left: 14px; }
+  .stage:not([data-form="phone"]) .top:has(.seg[data-many]) .wx { grid-column: 4; }
+  .stage:not([data-form="phone"]) .top:has(.seg[data-many]) .time { grid-column: 5; }
+  .stage:not([data-form="phone"]) .top:has(.seg[data-many]) .right > :not(.wx, .time, .seg) { grid-row: 2; margin-right: 14px; }
+  .stage:not([data-form="phone"]) .seg[data-many] { grid-area: 2 / 3 / 3 / 6; justify-self: end; }
 }
-/* A phone: the title over the controls, and no control past the screen's edge. */
-@media (max-width: 560px) {
-  .stage[data-ui="dashboard"] .page { grid-template-rows: auto minmax(0, 1fr); }
-  .stage[data-ui="dashboard"] .top { flex-wrap: wrap; gap: 8px; }
-  .stage[data-ui="dashboard"] .top .tl { flex: 1 0 100%; }
-  .stage[data-ui="dashboard"] :is(.top p, .right .wx, .right .time) { display: none; }
-  .stage[data-ui="dashboard"] .right { flex-wrap: wrap; margin-left: 0; gap: 8px; }
-  .stage[data-ui="dashboard"] .seg button { padding-inline: 12px; }
-  .stage[data-ui="dashboard"] .seg { flex: 0 1 auto; flex-wrap: wrap; }
-}
+@container many (max-width: 760px) { .stage:not([data-form="phone"]) .seg[data-many] button { padding-inline: 9px; } }
+
+/* A phone (SPEC-108): the title and one bell, the sentence, the views in one row (shell/strip.js); it has a clock of its own. On its side all in one row. */
+.stage[data-form="phone"][data-ui="dashboard"] .page { grid-template-rows: auto minmax(0, 1fr); }
+.stage[data-form="phone"][data-ui="dashboard"] :is(.wx, .time) { display: none; }
+.stage[data-form="phone"][data-ui="dashboard"] .top { gap: 8px 12px; min-height: var(--h-ctl); }
+.stage[data-form="phone"][data-ui="dashboard"] .top .tl { min-width: 0; flex: 1 1 0; }
+.stage[data-form="phone"][data-ui="dashboard"] .right { margin-left: 0; gap: 12px; min-width: 0; }
+.stage[data-form="phone"][data-ui="dashboard"] .seg button { min-height: var(--h-ctl); padding: 0 14px; flex: 1 0 auto; }
+.stage[data-form="phone"][data-ui="dashboard"] .seg { flex: 0 1 auto; padding: 0; min-width: 0; }
+.stage[data-form="phone"][data-ui="dashboard"][data-upright] .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.stage[data-form="phone"][data-ui="dashboard"][data-upright] :is(.tl, .right) { display: contents; }
+.stage[data-form="phone"][data-ui="dashboard"][data-upright] h1 { grid-area: 1 / 1; }
+.stage[data-form="phone"][data-ui="dashboard"][data-upright] .acts { grid-area: 1 / 2; }
+.stage[data-form="phone"][data-ui="dashboard"][data-upright] .top p { grid-column: 1 / -1; margin-top: -6px; font-size: var(--t-body); }
+.stage[data-form="phone"][data-ui="dashboard"][data-upright] .top p:empty { display: none; }
+.stage[data-form="phone"][data-ui="dashboard"][data-upright] .seg { grid-column: 1 / -1; }
+.stage[data-form="phone"][data-ui="dashboard"]:not([data-upright]) .top p { display: none; }
+.stage[data-form="phone"][data-ui="dashboard"]:not([data-upright]) .top .tl { flex: 0 1 auto; }
+.stage[data-form="phone"][data-ui="dashboard"]:not([data-upright]) .right { flex: 1 1 0; justify-content: flex-end; }
+.stage[data-form="phone"][data-ui="dashboard"]:not([data-upright]) .acts { order: 2; }
+.stage[data-form="phone"][data-ui="dashboard"] .acts { display: flex; align-items: center; gap: 8px; flex: none; }
+.stage[data-form="phone"] .acts .timer-pill { min-height: var(--h-ctl); padding: 0 12px; gap: 6px; font-size: var(--t-body); border-radius: var(--r-ctl); }
+.bell[data-count] { width: auto; min-width: var(--h-ctl); padding: 0 12px; gap: 6px; font: inherit; font-size: var(--t-body); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
+.bell[data-alert] { background: var(--alert); color: var(--on-alert); }
 .stage[data-ui="ambient"] .top { gap: var(--gap-amb-head); }
 .stage[data-ui="ambient"] .right { gap: var(--gap-amb-head); }
 .stage[data-ui="ambient"] .top h1 { font-size: var(--t-amb-title); }

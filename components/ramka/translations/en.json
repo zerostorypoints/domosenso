@@ -949,6 +949,14 @@
       "sentence_allday": "{event}, all day",
       "sentence_none": "Nothing planned today"
     },
+    "zoom": {
+      "open": "Full screen",
+      "close": "Close",
+      "larger": "Larger",
+      "smaller": "Smaller",
+      "whole": "Whole drawing",
+      "turn": "Turn"
+    },
     "rail": {
       "home": "Home",
       "controls": "Controls",
@@ -962,6 +970,7 @@
       "status": "Status",
       "calendar": "Calendar",
       "ambient": "Ambient",
+      "more": "More",
       "settings": "Settings",
       "air_attention": "Air, needs attention",
       "plan": "Plan",

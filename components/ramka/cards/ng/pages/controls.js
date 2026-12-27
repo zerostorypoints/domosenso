@@ -4,6 +4,7 @@ import { mountMachine, tilesOf, entitiesOf } from "./status.js";
 import { registerPage } from "../shell/pages.js";
 import { shownDevices } from "../widgets/base.js";
 import { mountHosted } from "../shell/hosted.js";
+import { fullScreen } from "../shell/zoom.js";
 
 const CSS = `
 .ctl { height: 100%; min-height: 0; }
@@ -32,8 +33,8 @@ const CSS = `
   .ctrl [data-machine] { flex-basis: 98px; padding: 8px 14px; gap: 3px; line-height:1.15; }
   .ctrl [data-machine] progress { flex-shrink:0; }
 }
-.plan { height: 100%; min-height: 0; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card); padding: 14px; overflow: hidden; display: flex; flex-direction: column; }
-.plan > * { flex: 1; min-height: 0; }
+.plan { position: relative; height: 100%; min-height: 0; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card); padding: 14px; overflow: hidden; display: flex; flex-direction: column; }
+.plan > :not(.zm-open) { flex: 1; min-height: 0; }
 .plan .hosted-empty { flex: none; margin: auto; font-size: var(--t-body); color: var(--muted); }
 .ctrl[hidden], .plan[hidden] { display: none; }
 `;
@@ -41,6 +42,7 @@ const CSS = `
 // The grid of the Switches view for the cards present: player 318 px, lights the rest, the side
 // column 292 px (the rest when there are no lights). Portrait: player and side column on top, lights under.
 export function switchesGrid(has, orient) {
+  if (orient === "phone") return { columns: "", rows: "", areas: [] };      // one column (shell/phone.js)
   if (orient === "portrait") {
     const top = ["player", "side"].filter((a) => has.has(a));
     if (!has.has("lights")) return { columns: top.map(() => "minmax(0, 1fr)").join(" "), rows: "1fr", areas: [top.join(" ")] };
@@ -97,7 +99,7 @@ export const CONTROLS = {
     root.append(sw, plan);
     host.append(style, root);
 
-    let key = null, handles = [], machines = [], hosted = null;
+    let key = null, handles = [], machines = [], hosted = null, whole = null;
 
     function build() {
       const p = present(ctx);
@@ -140,7 +142,7 @@ export const CONTROLS = {
 
     function layout() {
       const has = new Set([...sw.children].map((e) => e.dataset.area));
-      const g = switchesGrid(has, ctx.size?.orientation ?? "landscape");
+      const g = switchesGrid(has, ctx.form === "phone" ? "phone" : ctx.size?.orientation ?? "landscape");
       sw.style.gridTemplateColumns = g.columns;
       sw.style.gridTemplateRows = g.rows;
       sw.style.gridTemplateAreas = g.areas.map((r) => `"${r}"`).join(" ");
@@ -153,7 +155,10 @@ export const CONTROLS = {
       if (onPlan && !hosted) {
         hosted = mountHosted(plan, ctx.config.floorplan.config.type, ctx.config.floorplan.config, ctx.hass, { empty: ctx.t("ng.controls.plan_missing"), wait: CONTROLS.planWaitMs });
       }
+      if (onPlan && !whole) whole = fullScreen(plan, ctx, { title: ctx.t("ng.controls.plan"), own: true,
+        mount: (el) => mountHosted(el, ctx.config.floorplan.config.type, ctx.config.floorplan.config, ctx.hass, { empty: ctx.t("ng.controls.plan_missing"), wait: CONTROLS.planWaitMs }) });
       hosted?.update(ctx.hass);
+      whole?.update(ctx);
     }
 
     function update(c) {
@@ -181,12 +186,13 @@ export const CONTROLS = {
         if (LIVE === live) LIVE = null;
         for (const m of machines) m.destroy();
         hosted?.destroy();
-        hosted = null;
+        whole?.destroy();
+        hosted = whole = null;
         host.replaceChildren();
       },
       // On the plan the hosted card gets every hass directly, so the page lists no state ids for it
       // (listing them would re-render the header and rail on every state change).
-      onHass(h) { hosted?.update(h); },
+      onHass(h) { hosted?.update(h); whole?.update({ ...ctx, hass: h }); },
       // The hidden helper rebuilds the view.
       get entities() { return [ctx.config?.helpers?.hidden, ...(machines.length ? entitiesOf(ctx) : [])].filter(Boolean); },
     };

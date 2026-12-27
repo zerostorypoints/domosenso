@@ -22,6 +22,12 @@ const CSS = `
 .rm.high b em { color: var(--alert); }
 .more { flex: none; font-size: var(--t-amb-pill); font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 .go { margin-left: auto; color: var(--faint); display: grid; flex: none; }
+/* A phone has the height for all of them: a line each. */
+:host([data-form="phone"]) { flex-direction: column; align-items: stretch; gap: 0; white-space: normal; padding: 14px 18px; }
+:host([data-form="phone"]) .rm { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+:host([data-form="phone"]) .rm span { font-size: var(--t-body); color: var(--text); }
+:host([data-form="phone"]) .ol { padding-bottom: 8px; }
+:host([data-form="phone"]) .go { position: absolute; right: 18px; top: 16px; }
 `;
 
 // How many of the items fit in `room` px (each item's width plus one gap): all when they do, else
@@ -55,6 +61,7 @@ export function mount(host, ctx, opts = {}) {
   function fit() {
     items.forEach((el) => { el.hidden = false; });
     more.hidden = true;
+    if (host.dataset.form === "phone") return;
     const inner = host.clientWidth - 40;   // the :host's padding, 20 px each side
     if (!(inner > 0)) return;
     // The title, then each shown item and "+N" after a gap, then the chevron after one more.

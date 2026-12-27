@@ -117,6 +117,7 @@ scenario on a real Home Assistant or ESPHome) and `browser`. The longest scenari
 Assistant's own timers, so it starts at once instead of after the fast checks, and Chrome stays independent of
 container load. Each job selects its scope from the same event. The browser job runs the full matrix
 for full and general Ramka checks, all cases for runner edits, NG cases for other NG scopes, the Air subset for `ramka-air`, and reports when Chrome is unnecessary.
+After it the phone check (`tools/ramka_ng_phone_check.mjs`, SPEC-108) opens the pages of Ramka NG at phone sizes, for `ramka-air` only the page Air.
 The required `framework` job fails unless all three succeed for the same nonempty scope and Git tree.
 No part alone provides release evidence.
 

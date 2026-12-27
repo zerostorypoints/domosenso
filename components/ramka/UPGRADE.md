@@ -2,6 +2,18 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.66.0 (unreleased) · Ramka NG at phone sizes (SPEC-108)
+
+Nothing to do; the tablet stays as it is. Take `energy` 0.5.4 with it for the Energy page. On a phone, whether narrow (under 600 px) or on its side:
+
+- The menu is at the bottom, four pages and More. On its side it stays at the left, with the same five entries.
+- The views of a page and the rooms of Appliances stand in one row that scrolls sideways. The header has one bell, with its count.
+- A screen with `local: true` no longer goes back to Ambient by itself on a phone, unless that was chosen on it.
+- The card keeps inside a phone's safe areas, so its page no longer slides under Home Assistant's bar.
+- Every page is one column that scrolls, with cards as high as their content; nothing is cut or laid over something else.
+- A device's window scrolls as a whole; its tabs no longer leave only a strip for the values.
+- The wiring diagram and the floor plan have a button for the full screen. There the diagram is moved with one finger and enlarged with two.
+
 ## 0.65.0 (unreleased) · Photos straight from a NAS (SPEC-109)
 
 Nothing to do. A home whose photos lie on a NAS can leave them there: mount the share in Home Assistant with an account that

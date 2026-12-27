@@ -63,6 +63,12 @@ const CSS = `${CONTROL_CSS}
   :host([compact]) .tport { padding-top: 4px; }
   :host([compact]) .vslider { margin-top: 9px; }
 }
+:host([data-form="phone"]) :is(.tport, .volrow) button { height: 48px; }
+:host([data-form="phone"]) .music-link { min-height: 44px; display: flex; align-items: center; gap: 12px; }
+:host([data-form="phone"]) .two .btn { min-height: 44px; }
+:host([data-form="phone"]) .np { display: flex; }
+/* As high as a finger needs; the line stays thin. */
+:host([data-form="phone"]) .vslider { height: 8px; box-sizing: content-box; border-block: 18px solid transparent; background-clip: padding-box; margin-block: 0; touch-action: pan-y; }
 `;
 
 const GONE = new Set(["unknown", "unavailable"]);
