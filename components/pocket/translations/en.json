@@ -547,7 +547,9 @@
         },
         "no_area": "No area",
         "empty": "No power, energy, current or voltage sensors in Home Assistant yet.",
-        "rule": "The sum of the power meters listed on this page, one per device: a meter behind another device that is measured is left out."
+        "rule": "The sum of the power meters listed on this page, one per device: a meter behind another device that is measured is left out.",
+        "rule_home": "The use of the whole home, from the energy component. The meters on this page are not added to it.",
+        "home": "Whole home"
       },
       "plants": {
         "title": "Plants",

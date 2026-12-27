@@ -547,7 +547,9 @@
         },
         "no_area": "Kein Bereich",
         "empty": "In Home Assistant gibt es noch keine Sensoren für Leistung, Energie, Strom oder Spannung.",
-        "rule": "Die Summe der Leistungszähler auf dieser Seite, einer pro Gerät: ein Zähler hinter einem anderen gemessenen Gerät fehlt."
+        "rule": "Die Summe der Leistungszähler auf dieser Seite, einer pro Gerät: ein Zähler hinter einem anderen gemessenen Gerät fehlt.",
+        "rule_home": "Der Verbrauch des ganzen Zuhauses, aus der Komponente energy. Die Zähler auf dieser Seite werden nicht dazugezählt.",
+        "home": "Ganzes Zuhause"
       },
       "plants": {
         "title": "Pflanzen",

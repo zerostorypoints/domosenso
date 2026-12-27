@@ -30,7 +30,7 @@ import { TABS, optionalPages } from "./router.js";
 import { areasOf } from "./areas.js";
 import { checksOf } from "./checks.js";
 import { playersOf } from "./media.js";
-import { powerSensors, powerNow, watts } from "./power.js";
+import { HOME_POWER, calculated, powerSensors, powerNow, watts } from "./power.js";
 import { plantsOf } from "./plants.js";
 import { lightsOnIn, number, pluralOf } from "./page-kit.js";
 import { wattsText } from "../pages/power-page.js";
@@ -100,14 +100,18 @@ const SUMMARIES = {
     if (!ids.length) return null;
     const now = powerNow(ctx.hass, groups);
     const states = ctx.hass?.states ?? {};
-    const silent = ids.filter((id) => !states[id] || GONE.has(states[id].state)).length;
+    // Calculated sensors are no meters; the home's own figure counts only when it is missing.
+    const meters = ids.filter((id) => !calculated(ctx.hass, id));
+    const silent = [...meters, ...ids.filter((id) => id === HOME_POWER)]
+      .filter((id) => !states[id] || GONE.has(states[id].state)).length;
     const head = now ? wattsText(ctx, now.watts) : ctx.t("card.pocket.format.none");
     if (silent) return { head, status: ctx.t(`card.pocket.sections.power.silent.${pluralOf(ctx, silent)}`, { count: silent }), tone: "fair" };
     if (today) {
       return { head, status: ctx.t("card.pocket.sections.power.today", {
         value: ctx.t("card.pocket.trend.value", { value: number(ctx, today.kwh, today.kwh < 10 ? 2 : 1), unit: "kWh" }) }) };
     }
-    const reading = ids.filter((id) => watts(ctx.hass, id) != null).length || ids.length;
+    if (!meters.length) return { head, status: ctx.t("card.pocket.power.home") };
+    const reading = meters.filter((id) => watts(ctx.hass, id) != null).length || meters.length;
     return { head, status: ctx.t(`card.pocket.power.meters.${pluralOf(ctx, reading)}`, { count: reading }) };
   },
 
