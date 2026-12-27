@@ -353,6 +353,13 @@ export function sceneEnergy(moment) {
     "sensor.energy_appliances": st(moment === "sun" ? 0 : 1, { component: "energy", appliances: [["washer", moment !== "sun", null], ["dryer", false, moment === "sun" ? null : iso(-5)],
       ...(many ? [["oven", true, null], ["climate", true, null], ["coffee", false, iso(-12)]] : [])]
       .map(([id, running, finished]) => ({ id, label: null, running, phase: running ? { washer: "spin", climate: "cooling" }[id] ?? null : null, since: running ? iso(-53) : null, ends: running && id === "washer" ? iso(22) : null, finished })) }),
+    // Six days of sun, the third a dull one; the days are long as in summer in the sunny scene, else short.
+    "sensor.energy_solar_forecast": st(9.6, { component: "energy", unit_of_measurement: "kWh", peak_power: 2600, provider: "Open-Meteo", source: "sensor.energy_solar_forecast", weather: "sensor.sky", hours: [0.8, 1, 0.22, 0.65, 0.9, 0.4].flatMap((share, d) => Array.from({ length: 24 }, (_, h) => {
+      const [from, to] = moment === "sun" ? [5, 21] : [8, 16], arc = h >= from && h < to ? Math.sin((Math.PI * (h + 0.5 - from)) / (to - from)) : 0;
+      return { start: Math.round(new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() + d, h).getTime() / 1000), kwh: Number((2.4 * share * arc).toFixed(3)) };
+    })) }),
+    "sensor.sky": st("on", { hourly: (() => { const days = [[1, 15], [2, 40], [61, 98], [3, 80], [0, 5], [71, 100], [45, 90]], each = (f) => days.flatMap((d, i) => Array.from({ length: 24 }, (_, h) => f(d, i, h)));
+      return { time: each((d, i, h) => new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() + i, h).getTime() / 1000), weather_code: each(([code], i, h) => (i === 1 ? (h < 11 ? 3 : h < 14 ? 1 : 2) : code)), cloud_cover: each(([, cloud], i, h) => (i === 1 ? (h < 11 ? 90 : h < 14 ? 10 : 45) : cloud)) }; })() }),
     "sensor.energy_advice": st("wait", { component: "energy", loads: [load("washer"), load("dryer"), load("dishwasher")] }),
   };
 }

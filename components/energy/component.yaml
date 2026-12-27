@@ -1,7 +1,7 @@
 # Domosenso component manifest: energy (SPEC-100). What electricity costs, which source feeds the home,
 # and whether now is a good moment to start a load. It reads and advises; it switches nothing.
 id: energy
-version: 0.4.1
+version: 0.5.0
 summary: Which source feeds the home, what electricity costs and whether now is a good moment for a load
 description_key: meta.description
 photo: null
@@ -49,8 +49,8 @@ inputs:
     type: "{mode: none | price | net_metering, price?, factor?}"
     default: {mode: none}
     example: {mode: net_metering, factor: 0.8}
-  forecast:                       # an hourly solar forecast; without it the sun counts only now
-    type: "{entity, attribute, shape?: list | map, time?, value?, unit?: W | kW | Wh | kWh, tomorrow?}"   # map: time to value; list: the names of its fields
+  forecast:                       # an hourly solar forecast; without it the sun counts only now; later: the days after tomorrow, peak_power: of all panels in W, weather: an hourly forecast (attribute hourly as Open-Meteo gives it, weather_code and cloud_cover), provider: the source's name to show, all (0.5.0) for energy-forecast-card
+    type: "{entity, attribute, shape?: list | map, time?, value?, unit?: W | kW | Wh | kWh, tomorrow?, later?: list[str], peak_power?: float, weather?: entity_id, provider?: str}"   # map: time to value; list: the names of its fields
     default: {}
     example: {entity: sensor.solar_forecast_today, tomorrow: sensor.solar_forecast_tomorrow, attribute: detailedHourly, time: period_start, value: pv_estimate, unit: kW}
   advice:                         # hours: the time in which a load draws nearly all of its energy; worth_waiting: % of what it costs at the average price
@@ -82,6 +82,7 @@ artifacts:
     - cards/energy-device-card.js         # one device: its power now and today, its energy today, this week and this month
     - cards/energy-devices-card.js        # the devices that use the most, now, today, this week, this month, and what has no meter
     - cards/energy-flow-card.js           # the home's use by source over a day or a week, now, the battery
+    - cards/energy-forecast-card.js       # what the sun should give: five days, one of them by hour, today's forecast beside what was made
     - cards/energy-meters-card.js         # two meters side by side: which feeds the home, the day, the last 24 hours
     - cards/energy-now-card.js            # a picture of what flows where now, cheap or dear, start the washing or wait
   services: []
@@ -96,6 +97,7 @@ provides:
     - {id: "sensor.energy_home_from_{solar,battery,grid}", quantity: power, stability: stable, note: "W; the home's use by source: the sun first, then the battery, then the grid"}
     - {id: sensor.energy_main_source, stability: stable, note: "solar | battery | grid | none (the home uses nothing)"}
     - {id: "sensor.energy_{used,solar,bought,sold}_today", stability: stable, note: "kWh since midnight, from the inputs today"}
+    - {id: sensor.energy_solar_forecast, stability: stable, note: "with forecast; kWh the sun should give today; attribute hours [{start (seconds since 1970), kwh}] of every named day, sorted, hours without sun included; source (the entity of today); peak_power (W), weather and provider when given; unknown without a row of today, unavailable without any; not recorded"}
     # With meters.
     - {id: sensor.energy_green_power, quantity: power, stability: stable, note: "W; the meter between the home and its own sources: above zero they give, below zero they take; attributes source and sign"}
     - {id: "sensor.energy_green_{given,taken}_today", stability: stable, note: "kWh since midnight, from meters.green's totals; the day of the installation counts from then"}
@@ -118,6 +120,7 @@ provides:
     - {id: "custom:energy-devices-card", stability: stable, note: "config period (now | today | week | month; default now), the view it opens on; its devices are those of Home Assistant's Energy settings, Individual devices, and the machines of appliances with readings.energy"}
     - {id: "custom:energy-flow-card", stability: stable, note: "config hours (24 | 168; default 24), parts (list of chart, today, now, battery; default all); a host that sets its height sets --energy-part-min: 0px"}
     - {id: "custom:energy-now-card", stability: stable, note: "config parts (list of flow, today, loads; default all); an appliance of sensor.energy_appliances that runs says so instead of its advice; fills the height its host gives, at least 320 px without one"}
+    - {id: "custom:energy-forecast-card", stability: stable, note: "no config; the days sensor.energy_solar_forecast has, five at most, from today while sun is left, else from tomorrow"}
     - {id: "custom:energy-meters-card", stability: stable, note: "no config; needs the input meters, else one line says so"}
     - {id: "card styles", stability: additive-only, note: "Ramka's custom properties (--card-bg, --text, --muted, --s1, --s2, --s3 and sizes) where a host sets them, else Home Assistant's theme"}
 

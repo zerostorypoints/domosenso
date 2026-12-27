@@ -15,6 +15,19 @@ function condition(code) {
   return code === 3 ? "cloudy" : code ? "partlycloudy" : "sunny";
 }
 
+// The light in a day's corner is its sky's colour (the design system, Tiles and charts); a mixed day has a second one beside it.
+const SUN = "var(--s2)", CLOUD = "var(--muted)", RAIN = "var(--s1)", SNOW = "var(--out)";
+const LIGHT = { sunny: SUN, cloudy: CLOUD, fog: "var(--faint)", rainy: RAIN, pouring: RAIN, snowy: SNOW, lightning: "color-mix(in oklab, var(--s1) 60%, var(--alert))" };
+export function lightOf(sky, sun = 0) {
+  if (sky === "partlycloudy") return [SUN, CLOUD];
+  if (sky === "snowy-rainy") return [SNOW, RAIN];
+  const main = LIGHT[sky];
+  return main ? [main, main !== SUN && main !== CLOUD && sun >= 1 / 3 ? SUN : main] : null;
+}
+const lit = day => { const l = lightOf(day.sky, day.sun); return l ? `data-sky="${day.sky}" style="--glow:${l[0]};--glow-2:${l[1]};--glow-2-k:${l[0] === l[1] ? 0 : 22}%"` : ""; };
+// A partly cloudy day has the sun in its icon: beside a cloudy one the two must differ.
+const picture = sky => sky === "partlycloudy" ? icon("weather") : weatherIcon(sky);
+
 const validChance = value => Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
 
 // Open-Meteo timestamps mark interval ends. Step in elapsed time, then label in
@@ -59,7 +72,10 @@ export function forecastDays(h, timeZone, now) {
     const chance = complete(slots) ? Math.max(...slots) : null;
     const peak = slots.indexOf(chance);
     const code = day.find(r => r.hour === (chance > 0 ? peak + 8 : 13))?.code;
-    return { date: new Date(date), slots, chance, peak, sky: condition(code),
+    // How much of the day the sun shows: a clear hour counts whole, a partly cloudy one half.
+    const codes = day.map(r => r.code).filter(Number.isFinite);
+    const sun = codes.length ? codes.reduce((sum, c) => sum + (c < 2 ? 1 : c === 2 ? .5 : 0), 0) / codes.length : 0;
+    return { date: new Date(date), slots, sun, chance, peak, sky: condition(code),
       high: temps.length === 12 && complete(temps) ? Math.max(...temps) : null,
       low: fullNight && complete(lows) ? Math.min(...lows) : null };
   });
@@ -69,42 +85,50 @@ const CSS = `
 .wx-shell{container-type:size;height:100%;width:100%;color:var(--text);font-variant-numeric:tabular-nums}
 .wx-page{height:100%;display:grid;grid-template-rows:7% 56% 27% 5.5%;gap:1.5%;line-height:1.1}
 .wx-line,.wx-footer,.wx-heading{display:flex;align-items:center;justify-content:space-between;gap:1cqw}
-.wx-heading{font-size:min(2.4cqw,4.4cqh);font-weight:550}
-.wx-heading span,.wx-line span,.wx-footer{font-size:min(1.7cqw,3.1cqh);color:var(--muted);font-weight:450}
+.wx-heading{font-size:min(2.4cqw,4.4cqh);font-weight:300;letter-spacing:-.02em}
+.wx-heading span,.wx-line span,.wx-footer{font-size:min(1.7cqw,3.1cqh);color:var(--muted);font-weight:400;letter-spacing:0}
 .wx-heading span{display:flex;gap:.6em;align-items:center}
-.wx-week,.wx-hours{display:grid;grid-template-columns:repeat(var(--wx-days),minmax(0,1fr));gap:1cqw}
-.wx-week [data-day],.wx-detail{background:var(--card-bg);color:inherit;box-shadow:var(--shadow-card);border:1px solid var(--card-edge);border-radius:1.6cqw}
-.wx-week [data-day]{font:inherit;display:flex;flex-direction:column;justify-content:space-evenly;align-items:center;padding:1cqh 0;cursor:pointer;min-height:0;touch-action:none}
-.wx-week [data-day][aria-selected=true]{background:color-mix(in srgb,var(--out) 12%,var(--card-bg));border-color:var(--out);box-shadow:inset 0 0 0 1px var(--out)}
+.wx-week,.wx-hours{display:grid;grid-template-columns:repeat(var(--wx-days),minmax(0,1fr));gap:var(--gap)}
+.wx-week [data-day],.wx-detail{background:var(--card-bg);color:inherit;box-shadow:var(--shadow-card);border-radius:var(--r-grid)}
+.wx-week [data-day]{position:relative;overflow:hidden;border:2px solid transparent;font:inherit;display:flex;flex-direction:column;justify-content:space-evenly;align-items:center;padding:1cqh 0;cursor:pointer;min-height:0;touch-action:none}
+.wx-week [data-day][aria-selected=true]{border-color:var(--text)}
+.wx-week [data-day]>*{position:relative}
+.wx-week [data-sky]:before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(85% 75% at 0% 0%,color-mix(in oklab,var(--glow) 26%,transparent),transparent 70%),radial-gradient(70% 75% at 62% 0%,color-mix(in oklab,var(--glow-2) var(--glow-2-k,0%),transparent),transparent 70%)}
 .wx-day,.wx-night,.wx-hi,.wx-amount{display:flex;align-items:center;gap:.38em}
-.wx-day{font-size:min(2.76cqw,5.3cqh);letter-spacing:-.03em;font-weight:680;text-transform:capitalize}
+.wx-day{font-size:min(2.6cqw,5cqh);letter-spacing:-.01em;font-weight:600;text-transform:capitalize}
+.wx-day span,.wx-line strong span{font:inherit;color:inherit}.wx-short{display:none}
 .wx-date,.wx-night small,.wx-week .wx-label{font-size:min(1.63cqw,3.15cqh);color:var(--muted)}
-.wx-hi{font-size:min(5.8cqw,11cqh);font-weight:540;letter-spacing:-.05em;line-height:1}
+.wx-hi{font-size:min(5.8cqw,11cqh);font-weight:300;letter-spacing:-.04em;line-height:1}
 .wx-shell svg.i{width:1.18em;height:1.18em;flex:none}
-.wx-shell .wx-symbol{font-size:min(4.4cqw,8.7cqh);height:1.18em}
-.wx-night{font-size:min(3cqw,5.9cqh);font-weight:530}
+.wx-shell .wx-symbol{font-size:min(4.4cqw,8.7cqh);font-weight:300;height:1.18em}
+/* A line icon keeps its line when it is drawn large. */
+.wx-shell .wx-symbol svg.i{stroke-width:1.2}
+.wx-night{font-size:min(3cqw,5.9cqh);font-weight:300}
+.wx-night small{font-weight:400}
 .wx-night svg.i{color:var(--muted);width:.78em;height:.78em}
 .wx-amount{font-size:min(2.1cqw,4cqh);color:var(--muted)}
 .wx-wet,.wx-slot.wx-wet b{color:var(--out)}
 .wx-detail{display:grid;grid-template-rows:30% 70%;padding:1cqh 1.65cqw 1.8cqh;min-height:0}
 .wx-line{font-size:min(1.98cqw,3.7cqh)}
-.wx-line strong{display:flex;align-items:center;gap:1cqw}
+.wx-line strong{font-weight:600;display:flex;align-items:center;gap:1cqw}
 .wx-line button{font:inherit;font-weight:600;line-height:1.15;padding:.22em .75em;cursor:pointer;border-radius:2em;border:1px solid var(--out);background:var(--chip);color:var(--out)}
 .wx-line button[aria-pressed=true]{background:color-mix(in srgb,var(--out) 16%,var(--card-bg))}
 .wx-hours .wx-midnight{border-inline-start:2px solid var(--out);padding-inline-start:.35cqw}
-.wx-hours .wx-first{color:var(--out);font-weight:650}
+.wx-hours .wx-first{color:var(--out);font-weight:600}
 .wx-hours{grid-template-columns:repeat(12,minmax(0,1fr));gap:.5cqw;padding-top:1cqh}
 .wx-slot{display:grid;grid-template-rows:1fr auto;gap:1cqh;text-align:center;color:var(--muted);font-size:min(1.65cqw,3.1cqh)}
-.wx-slot b{display:grid;place-items:center;position:relative;font-size:1.2em;isolation:isolate;border-radius:.6cqw;overflow:hidden;background:var(--chip);font-weight:550}
+.wx-slot b{display:grid;place-items:center;position:relative;font-size:1.2em;isolation:isolate;border-radius:.6cqw;overflow:hidden;background:var(--chip);font-weight:400}
 .wx-slot b:before{content:"";position:absolute;inset:auto 0 0;height:var(--amount);background:var(--out);opacity:.24;z-index:-1}
 .wx-slot.wx-wet b{border-bottom:2px solid currentColor}
 .wx-footer{font-size:min(1.48cqw,2.95cqh)}
 @container (aspect-ratio < 1/1){
  .wx-page{grid-template-rows:7% 44% 34% 10.5%}
  .wx-hours{grid-template-columns:repeat(6,1fr)}
- .wx-slot,.wx-line,.wx-footer,.wx-line span,.wx-heading span{font-size:2.5cqw}
- .wx-day{font-size:3.5cqw}
- .wx-amount,.wx-date,.wx-week .wx-label,.wx-night small{font-size:2.6cqw}
+ .wx-long{display:none}.wx-short{display:inline}
+ .wx-heading{font-size:max(var(--t-body),2.4cqw)}
+ .wx-slot,.wx-line,.wx-footer,.wx-line span,.wx-heading span{font-size:max(var(--t-cap),2.5cqw)}
+ .wx-day{font-size:max(var(--t-title),3.5cqw)}
+ .wx-amount,.wx-date,.wx-week .wx-label,.wx-night small{font-size:max(var(--t-cap),2.6cqw)}
  .wx-hi{font-size:7cqw}.wx-night{font-size:4cqw;flex-direction:column}
  .wx-footer,.wx-line{flex-wrap:wrap}
 }
@@ -140,7 +164,8 @@ export function forecastPage({ entity, city, now = Date.now, days: count = 5, cu
         const percent = n => Number.isFinite(n) ? Math.round(n) + "%" : "—";
         const temp = n => Number.isFinite(n) ? Math.round(n) + "°" : "—";
         const when = (d, opts) => d.date.toLocaleDateString(ctx.lang, { ...opts, timeZone: "UTC" });
-        const dayName = d => when(d, { weekday: root.clientWidth < root.clientHeight ? "short" : "long" });
+        // Both names, and the shape of the room picks one in CSS: the first draw may come before the page has a size.
+        const dayName = d => `<span class="wx-long">${when(d, { weekday: "long" })}</span><span class="wx-short">${when(d, { weekday: "short" })}</span>`;
         const d = days[index], live = index === -1;
         const slots = live ? rollingHours(feed.attrs.hourly, zone, instant) :
           d.slots.map((chance, i) => ({ label: hours(i + 8), chance }));
@@ -154,9 +179,9 @@ export function forecastPage({ entity, city, now = Date.now, days: count = 5, cu
           t("peak", { time: slots[values.indexOf(peak)].label, chance: percent(peak) }) : t(live ? "dryWindow" : "dry");
         root.innerHTML = `<style>${CSS}</style><div class="wx-page">
           ${current || precipitation ? `<div class="wx-heading">${precipitation ? summary : ""}<span>${weather.available ? weatherIcon(weather.value) + sky(weather.value) + " · " + temp(weather.attrs.temperature) : ""}</span></div>` : ""}
-          <div class="wx-week" role="tablist">${days.map((day, i) => `<div role="tab" tabindex="${Math.max(index, 0) === i ? 0 : -1}" data-day="${i}" aria-selected="${index === i}">
+          <div class="wx-week" role="tablist">${days.map((day, i) => `<div role="tab" tabindex="${Math.max(index, 0) === i ? 0 : -1}" data-day="${i}" ${lit(day)} aria-selected="${index === i}">
             <span class="wx-day">${dayName(day)}</span><span class="wx-date">${when(day, { day: "2-digit", month: "2-digit" })}</span>
-            <span class="wx-symbol" role="img" aria-label="${sky(day.sky)}">${day.sky ? weatherIcon(day.sky) : "—"}</span>
+            <span class="wx-symbol" role="img" aria-label="${sky(day.sky)}">${day.sky ? picture(day.sky) : "—"}</span>
             <span class="wx-label">${t("day")}</span><span class="wx-hi">${temp(day.high)}</span>
             ${night ? `<span class="wx-night">${icon("ambient")}<small>${t("night")}</small>${temp(day.low)}</span>` : ""}
             ${precipitation ? `<span class="wx-amount ${day.chance > 0 ? "wx-wet" : ""}">${day.chance > 0 ? icon("rain") : ""}${percent(day.chance)}</span>` : ""}</div>`).join("")}</div>

@@ -40,6 +40,7 @@ import { resolveTarget } from "./pages/status.js";
 import "./pages/settings.js";
 import "./pages/photos.js";
 import "./pages/calendar.js";
+import "./pages/weather.js";
 // The sheets that are no page's own register on import too.
 import "./widgets/warnings-sheet.js";
 

@@ -954,6 +954,7 @@
       "controls": "Bedienung",
       "climate": "Klima",
       "air": "Luft",
+      "weather": "Wetter",
       "energy": "Energie",
       "music": "Musik",
       "photos": "Fotos",
@@ -1540,7 +1541,8 @@
       "now": "Jetzt",
       "sources": "Quellen",
       "installation": "Installation",
-      "devices": "Geräte"
+      "devices": "Geräte",
+      "forecast": "Prognose"
     },
     "appliances": {
       "laundry": "Wäsche",

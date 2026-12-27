@@ -34,7 +34,7 @@ so the cost is lower than the bill, and the cost card says "without fixed fees".
 | `energy.price` and `price.currency` | the price now, the cost per hour, the advice | sources only: no cost, no advice |
 | `price.ahead` | waiting for a cheaper hour | the price now is taken for the next 24 hours |
 | `cost.bought`, `cost.sold` | the money of the day, week and month | those rows are left out |
-| `forecast` | waiting for the sun | the sun counts only now |
+| `forecast` | waiting for the sun, and the coming days on `energy-forecast-card` | the sun counts only now, no forecast to see |
 
 By hand, once (Energy in the sidebar, ⋮ > Edit dashboard): give the grid's bought energy its price entity, and the sold
 energy `sensor.energy_sell_value`. Home Assistant then makes the cost sensors; name them in `cost`. Do not add up
@@ -76,6 +76,7 @@ It is an approximation:
 | `custom:energy-device-card` | one device: its power now and over the day, kWh today, this week and this month, voltage and current; `stat` (energy meter) or `rate` (power sensor), or both, `voltage`, `current` |
 | `custom:energy-flow-card` | `hours: 24` or `168`, `parts` of `chart`, `today`, `now`, `battery` |
 | `custom:energy-now-card` | a picture of what flows where now; the tariff's price, the day's cost and the last 24 hours by source; one sentence about the appliances and each with a mark of its state (wait, may start, runs, done); `parts` of `flow`, `today`, `loads` |
+| `custom:energy-forecast-card` | what the sun should give: five days, the chosen one by hour, and today's forecast beside what was made |
 | `custom:energy-meters-card` | the grid's meter and the green one side by side, which feeds the home, the day by source, the last 24 hours |
 
 They need no Ramka. Ramka NG opens its page Energy on `energy-now-card` with `energy: true`; a tap leads to the
@@ -85,6 +86,34 @@ Status page. The charts read the history of the home's own sensors for the time 
 Cheap and dear come from `price.cheap_below` (and `dear_from`), in currency per kWh, for a tariff with fixed zones.
 Without them the price now is compared with the coming ones. With `measured_by: inverter` the cards say that the costs
 are an estimate: an inverter reads what passes through it, not what the electricity meter counts.
+
+## The solar forecast
+
+`energy-forecast-card` draws `sensor.energy_solar_forecast`, which joins the days the input `forecast` names into one list in kWh:
+
+```yaml
+forecast:
+  entity: sensor.home_energy_production_today
+  tomorrow: sensor.home_energy_production_tomorrow
+  later: [sensor.home_energy_production_d2, sensor.home_energy_production_d3, sensor.home_energy_production_d4, sensor.home_energy_production_d5]
+  peak_power: 6400          # W, all panels together
+  weather: sensor.hourly_forecast   # the sky of each day
+  provider: Open-Meteo      # shown under the card with the time of the forecast
+  attribute: wh_period
+  shape: map
+  unit: Wh
+```
+
+- That is Open-Meteo Solar Forecast; if its entities of the later days are disabled, enable them in Home Assistant.
+- It begins with today while sun is left, else with tomorrow. With `today.solar` it says what was made beside today's forecast.
+- It shows the forecast as it comes and corrects nothing. One that is always too high has the wrong peak power, direction or shade in its integration.
+- With `peak_power` the colour of an hour says what share of it the sun gives: five shades of the sun's yellow, from under 10 % to 75 % and more,
+  the same in winter and summer. A bar of full height is all the panels can give, with an axis in kW, and a day's bar is its best hour on
+  the same scale. Without it the best hour shown is the full height and all are of one colour.
+- `weather` is a sensor whose attribute `hourly` holds Open-Meteo's `time`, `weather_code` and `cloud_cover` ([the one Ramka's weather uses](../ramka/README.md#hourly-forecast-source),
+  with `cloud_cover` added to its request). The card then shows the sky of each day and hour and how much of it the clouds cover in the hours the panels work, the main reason for a weak day.
+  Shade and snow on the panels it cannot know.
+- The advice reads today and tomorrow only.
 
 ## Devices that use the most
 

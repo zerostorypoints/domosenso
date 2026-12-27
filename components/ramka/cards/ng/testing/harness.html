@@ -83,6 +83,7 @@
     notices: q.get("notices") === "hub" ? "hub" : "none",
     hub: q.get("hub") || "",      // the hub's scene variant (fixture-hass.mjs sceneNotices)
     lang: ["pl", "de"].includes(q.get("lang")) ? q.get("lang") : "en",
+    weather: q.get("weather") || "",             // the full-screen weather's views (weather_widget), comma separated
     installation: q.get("installation") || "",   // a moment of the fictional installation (installation-diagram testing/home.mjs)
     energy: q.get("energy") || "",   // the component energy's moment (fixture-hass.mjs sceneEnergy)
     details: q.get("details") === "1",
@@ -224,10 +225,12 @@
       let left = airRooms - 1;
       config.rooms = config.rooms.map((r) => (left > 0 && !r.co2 && r.temperature ? (left -= 1, { ...r, co2: `sensor.${r.id}_co2` }) : r));
     }
+    // ?weather=<views>: the full-screen weather of a fictional place; the maps would ask their services.
+    if (opts.weather) config.weather_widget = { city: "Central", views: opts.weather.split(","), entity: "sensor.hourly_forecast", lat: 48.14, lon: 11.58, zoom: 2.5 };
     // The dashboard's language is the card's (it wins over Home Assistant's).
     config.lang = opts.lang;
     if (opts.installation) await import("../../../../installation-diagram/cards/installation-diagram-card.js");
-    if (opts.energy) await Promise.all(["now", "advice", "cost", "flow", "meters", "devices", "device"].map((n) => import(`../../../../energy/cards/energy-${n}-card.js`)));
+    if (opts.energy) await Promise.all(["now", "advice", "cost", "flow", "meters", "forecast", "devices", "device"].map((n) => import(`../../../../energy/cards/energy-${n}-card.js`)));
     config.screen = { ...config.screen, placement: opts.placement };
     // ?screen=plan: the home has the floorplan component: its own card, with the demo home's plan.
     if ((q.get("screen") === "plan" || q.has("ambientC")) && !config.floorplan) {
@@ -295,6 +298,13 @@
       return { ...h, states: { ...h.states, [config.climate.widgets.entity]: { state: String(rooms.length), attributes: { rooms } } } }; };
     const withVoc = (h) => { const v = q.get("voc"); const t = (config.air?.rooms ?? []).flatMap((r) => r.tiles ?? []).find((x) => x.name === "VOC");
       return v && t ? { ...h, states: { ...h.states, [t.entity]: { state: v, attributes: {} } } } : h; };
+    // ?weather=…: its hourly forecast, as Open-Meteo gives it.
+    const withForecast = (h) => { if (!opts.weather) return h;
+      const from = new Date(); from.setHours(0, 0, 0, 0);
+      const time = Array.from({ length: 168 }, (_, i) => from.getTime() / 1000 + i * 3600), per = (f) => time.map((_, i) => f(i % 24, Math.floor(i / 24)));
+      const feed = { entity_id: "sensor.hourly_forecast", state: new Date().toISOString(), attributes: { last_fetch_ok: true, hourly: { time,
+        temperature_2m: per((h, d) => 3 - d + 4 * Math.sin((Math.PI * (h - 8)) / 12)), precipitation_probability: per((h, d) => (d % 2 ? Math.max(0, 70 - 9 * Math.abs(h - 14)) : 0)), weather_code: per((h, d) => [0, 61, 2, 71, 3, 0, 0][d]) } } };
+      return { ...h, states: { ...h.states, "sensor.hourly_forecast": feed } }; };
     // ?cond=<condition>: the weather's state (a real one, "partlycloudy", or any longer text).
     const withCond = (h) => { const c = q.get("cond"); if (!c) return h;
       const states = { ...h.states };
@@ -318,7 +328,7 @@
       const entities = Object.fromEntries(Object.keys(states).map((id) => [id, { entity_id: id, area_id: areaOf(id) ?? null }]).filter(([, r]) => r.area_id));
       const areas = Object.fromEntries(areaIds.map((a) => [a, { area_id: a, name: (a[0].toUpperCase() + a.slice(1)).replace(/_/g, " ") }]));
       return { ...h, states, entities, areas, devices: {} }; };
-    const patch = (h) => withPlanAreas(withMusicMode(withCond(withVoc(withOutsideRoom(withAttn(pausePlayer(h)))))));
+    const patch = (h) => withPlanAreas(withMusicMode(withCond(withVoc(withOutsideRoom(withAttn(withForecast(pausePlayer(h))))))));
     app.hass = patch(makeHass(config, opts, (h) => { app.hass = patch(h); }));
     if (opts.ambientC) {
       await new Promise(r => setTimeout(r,300));

@@ -11,7 +11,7 @@ const FALLBACK = {
   "--faint": "var(--secondary-text-color, #77777c)", "--line": "var(--divider-color, rgba(127,127,127,.25))",
   "--chip": "var(--secondary-background-color, rgba(127,127,127,.15))",
   "--good": "var(--success-color, #1a8a4e)", "--alert": "var(--error-color, #c62828)", "--raised": "var(--warning-color, #946800)",
-  "--s1": "#5b86e5", "--s2": "#d9a514", "--s3": "#2fb39a",
+  "--s1": "#5b86e5", "--s2": "#d9a514", "--s3": "#2fb39a", "--out": "#4aa3e0",
   "--font": "var(--ha-font-family-body, inherit)", "--r-grid": "var(--ha-card-border-radius, 12px)",
   "--shadow-card": "var(--ha-card-box-shadow, none)", "--gap": "14px",
   "--chart-line": "1.6px", "--chart-fill-opacity": ".1",

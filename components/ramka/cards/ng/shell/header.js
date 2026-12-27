@@ -26,7 +26,9 @@ function switchHtml(ctx, page) {
   if (!items.length) return "";
   // An item may say itself whether it is on (`on`): the page then knows better than the route.
   const pressed = ctx.route.sub ?? items[0].sub;
-  return `<div class="seg"${items.length > 5 ? " data-many" : ""} role="group">${items.map((i) =>
+  // Six views, or three with long names (the weather's), are as wide as a row beside the title has room for.
+  const wide = items.length > 5 || items.reduce((n, i) => n + String(i.label).length, 0) > 28;
+  return `<div class="seg"${wide ? " data-many" : ""} role="group">${items.map((i) =>
     `<button data-sub="${esc(i.sub)}" aria-pressed="${i.on ?? i.sub === pressed}">${esc(i.label)}</button>`).join("")}</div>`;
 }
 
@@ -70,7 +72,7 @@ export const HEADER_CSS = `
 .cbtn { display: flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r-ctl); background: none; color: var(--muted);
   width: var(--h-ctl); height: var(--h-ctl); padding: 0; cursor: pointer; flex: none; }
 .cbtn svg.i { width: 26px; height: 26px; }
-/* Six views do not fit beside the title, the pill and the bell on every screen. By the page's own width, as Home
+/* Many or long views (data-many) do not fit beside the title, the pill and the bell on every screen. By the page's own width, as Home
    Assistant's sidebar may stand beside it: the title, the weather and the clock, and under them the rest. */
 @media (min-width: 561px) {
   .page:has(> .top .seg[data-many]) { container: many / inline-size; grid-template-rows: auto minmax(0, 1fr); }
@@ -85,6 +87,7 @@ export const HEADER_CSS = `
     .top:has(.seg[data-many]) .right > :not(.wx, .time, .seg) { grid-row: 2; margin-right: 14px; }
     .seg[data-many] { grid-area: 2 / 3 / 3 / 6; justify-self: end; }
   }
+  @container many (max-width: 760px) { .seg[data-many] button { padding-inline: 9px; } }
 }
 /* A phone: the title over the controls, and no control past the screen's edge. */
 @media (max-width: 560px) {
