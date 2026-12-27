@@ -6140,3 +6140,25 @@ def test_m1_station_conflicts(tmp_path, change):
 def test_m1_station_requires_list(tmp_path):
     with pytest.raises(dr.RenderError, match=r"air.station"):
         render(tmp_path, {**demo_inputs(), "air": {"station": "desk", "voc": "sensor.index"}})
+
+
+# Photos that stay on a NAS (photo_source, SPEC-109).
+def test_photo_source_replaces_the_commands_and_reads_until_done(tmp_path):
+    inputs = demo_inputs()
+    inputs["photo_source"] = "/media/photos/"
+    package = render(tmp_path, inputs)["package.yaml"]
+    commands = package["shell_command"]
+    assert commands["ramka_index"] == "python3 /config/shell/ramka_source.py index '/media/photos' /config"
+    assert commands["ramka_albums"] == "python3 /config/shell/ramka_source.py albums '/media/photos' /config"
+    assert commands["ramka_pick"].startswith(
+        "python3 /config/shell/ramka_source.py pick /config/www/ramka '/media/photos' /config {{ count | default(5) }}")
+    [index] = [a for a in package["automation"] if a.get("id") == "ramka_photo_index"]
+    assert "repeat" in index["actions"][-1]
+
+
+@pytest.mark.parametrize("bad", ["media/photos", "/config/photos", "/media/it's"])
+def test_photo_source_must_be_a_safe_path_outside_www(tmp_path, bad):
+    inputs = demo_inputs()
+    inputs["photo_source"] = bad
+    with pytest.raises(Exception, match="photo_source"):
+        render(tmp_path, inputs)

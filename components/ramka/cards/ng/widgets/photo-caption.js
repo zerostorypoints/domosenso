@@ -18,6 +18,7 @@ export function captionOf(path) {
   const parts = String(path ?? "").split("/").filter(Boolean);
   if (parts.length < 2) return null;
   const folder = parts[parts.length - 2];
+  if (folder.startsWith("@")) return null; // a stand-in or a copy of the series: its folder is no event
   const m = folder.match(DATED);
   if (!m) return { title: folder, date: null };
   const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));

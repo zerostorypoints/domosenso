@@ -1,7 +1,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { demoHass, ctxOf, hostOf, text } from "./testing/demo.mjs";
-import { captionFor, loadIndex, clearIndexes } from "./photo-caption.js";
+import { captionFor, captionOf, loadIndex, clearIndexes } from "./photo-caption.js";
 import { mount } from "./photo-card.js";
 import { makeContext } from "../core/context.js";
 
@@ -70,4 +70,9 @@ test("two subscribers share an in-flight read, failed reads can retry", async ()
   await assert.rejects(readIndex("/retry.json"));
   globalThis.fetch = good;
   assert.deepEqual(await readIndex("/retry.json"), IDX.photos);
+});
+
+test("a copy of the series has no caption of its own until the index names its folder", () => {
+  assert.equal(captionOf("@series/0a1b2c.jpg"), null);
+  assert.equal(captionOf("Trips/Rome/a.jpg").title, "Rome");
 });

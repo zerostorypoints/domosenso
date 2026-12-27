@@ -124,7 +124,8 @@ def save_state(path, state):
 def pick_event(folders, shown, last):
     """An event drawn with a weight of its photos not yet shown (`shown`: folder -> photos shown in the
     running cycle, changed in place); every photo shown starts a new cycle over these folders."""
-    left = {f: sum(p not in set(shown.get(f, ())) for p in ps) for f, ps in folders.items()}
+    seen = {f: set(shown.get(f, ())) for f in folders}
+    left = {f: sum(p not in seen[f] for p in ps) for f, ps in folders.items()}
     if not any(left.values()):
         for f in folders:
             shown[f] = []
@@ -153,24 +154,28 @@ def fresh_state(state, all_folders):
         last = ""
         if isinstance(old, dict):  # the level-by-level picker: the deepest folder it walked into
             last = max((t for t in old.values() if isinstance(t, str) and t in all_folders), key=len, default="")
+    there = {f: set(ps) for f, ps in all_folders.items()}
     return {
-        "photos": {f: [p for p in c if p in set(all_folders[f])]
+        "photos": {f: [p for p in c if p in there[f]]
                    for f, c in state.get("photos", {}).items() if f in all_folders and isinstance(c, list)},
         "last_event": last if last in all_folders else "",
     }
 
 
-def main(root, count, chosen=()):
-    folders = leaf_folders(root)
-    all_folders = folders
+def choose(folders, chosen):
+    """The folders inside the chosen albums; every folder when none is chosen or none is left."""
     chosen = [os.path.normpath(a.replace("/", os.sep)) for a in chosen if a]
     known = nodes(folders)
     valid = [a for a in chosen if a in known]
     for a in chosen:
         if a not in valid:
             print(f"album {a.replace(os.sep, '/')} not found" + ("" if valid else ", using all"), file=sys.stderr)
-    if valid:
-        folders = {f: p for f, p in folders.items() if in_branch(f, valid)}
+    return {f: p for f, p in folders.items() if in_branch(f, valid)} if valid else folders
+
+
+def main(root, count, chosen=()):
+    all_folders = leaf_folders(root)
+    folders = choose(all_folders, chosen)
     if not folders:
         print(json.dumps({"event": "", "folder": "", "photos": []}))
         return
