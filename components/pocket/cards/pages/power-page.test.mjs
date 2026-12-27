@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import "../testing/dom-env.mjs";
 import * as power from "./power-page.js";
 import { pages } from "./index.js";
-import { ctxOf, hassOf, baseStates, powerHass, st, text, texts } from "../testing/demo-home.mjs";
+import { ctxOf, hassOf, baseStates, energyHass, powerHass, st, text, texts } from "../testing/demo-home.mjs";
 import { clearHistoryCache } from "../lib/trend.js";
 import { clearEnergyCache } from "../lib/energy.js";
 
@@ -163,4 +163,25 @@ test("every row's trend arrow from one history call, on open and every refresh",
   assert.ok(rows > 2);
   assert.equal(calls.length, 1, `${rows} rows, one call`);
   assert.equal(calls[0].entity_ids.length, rows);
+});
+
+test("with the energy component Now is the whole home, and its sheet says so", () => {
+  const ctx = ctxOf({ hass: energyHass() });
+  const now = mount(ctx).querySelector('[data-square="now"]');
+  assert.equal(text(now.querySelector(".num")), "640 W");
+  assert.equal(text(now.querySelector(".lab")), "Whole home");
+  const sheet = power.powerSheet.render(ctx, power.powerSpec(ctx));
+  document.body.appendChild(sheet);
+  assert.equal(text(sheet.querySelector(".dtitle span")), "640 W");
+  assert.equal(sheet.querySelectorAll(".drow").length, 1);
+  assert.match(text(sheet.querySelector(".rule")), /whole home/);
+});
+
+test("the home's power without a reading: a dash, and the sheet still speaks of the home", () => {
+  const ctx = ctxOf({ hass: energyHass({ "sensor.energy_home_power": st("unavailable", { device_class: "power", unit_of_measurement: "W" }) }) });
+  assert.equal(text(mount(ctx).querySelector('[data-square="now"] .num')), "—");
+  const sheet = power.powerSheet.render(ctx, power.powerSpec(ctx));
+  document.body.appendChild(sheet);
+  assert.match(text(sheet.querySelector(".rule")), /whole home/);
+  assert.ok(sheet.querySelector(".none").hidden);
 });

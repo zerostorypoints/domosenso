@@ -1,7 +1,8 @@
 // The Power page (#/power), on the page contract of pages/index.js. It needs no input: every meter
 // comes from Home Assistant's registries (lib/power.js, the way an area's All sensors are found).
 //   - squares, one size in a two-column grid as every widget grid: Now (lib/power.js powerNow: the
-//     sum of the power meters that measure separate loads, and how many), opening the meters sheet
+//     sum of the power meters that measure separate loads, and how many, or with the energy
+//     component the whole home's power), opening the meters sheet
 //     (powerSheet below: each counted meter, each opening its trend); Today (lib/energy.js: today's
 //     kWh from Home Assistant's Energy dashboard, the grid's import or the devices'), opening the
 //     trend of its first statistic when that is an entity; each hidden while it has nothing;
@@ -172,7 +173,8 @@ function updateSquares(parts, ctx, groups) {
   if (now) {
     setText(parts.now.querySelector(".num"), wattsText(ctx, now.watts));
     const count = now.entities.length;
-    setLine(parts.now.querySelector(".lab"), [{ text: ctx.t(`card.pocket.power.meters.${pluralOf(ctx, count)}`, { count }) }]);
+    setLine(parts.now.querySelector(".lab"), [{ text: now.home ? ctx.t("card.pocket.power.home")
+      : ctx.t(`card.pocket.power.meters.${pluralOf(ctx, count)}`, { count }) }]);
   }
   const today = todayNow(ctx.hass, parts.onTrend);
   parts.today.hidden = !today;
@@ -232,7 +234,7 @@ function drawSheet(parts, ctx) {
     setArrow(cell.arrow, ctx, trendNow(ctx.hass, cell.id, "power", parts.onReady));
   }
   setText(parts.subtitle, now ? wattsText(ctx, now.watts) : "");
-  setText(parts.rule, ctx.t("card.pocket.power.rule"));
+  setText(parts.rule, ctx.t(now?.home ? "card.pocket.power.rule_home" : "card.pocket.power.rule"));
   parts.empty.hidden = ids.length > 0;
   setText(parts.empty, ids.length ? "" : ctx.t("card.pocket.power.empty"));
 }

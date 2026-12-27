@@ -13,7 +13,7 @@ Nothing to do; the tablet stays as it is. On a phone, whether narrow (under 600 
 
 Climate, Status, Controls, Plants, Air and Calendar are not fitted to a phone yet.
 
-## 0.60.0 (unreleased) · The solar forecast on the Energy page, a page Weather
+## 0.60.0 (2026-12-27) · The solar forecast on the Energy page, a page Weather
 
 Nothing to do. With `energy` 0.5.0 and its input `forecast` the Energy page has one more view, Forecast (SPEC-107): what the
 sun should give over the coming days, by hour, and today's forecast beside what was made.

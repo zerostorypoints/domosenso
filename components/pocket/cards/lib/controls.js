@@ -7,7 +7,8 @@
 //   groupedByArea(hass, config, t, ids) -> [{key, name, ids}]   the pocket's areas in order (by
 //       their HA area), then HA's other areas by name, then no area (name ""); ids by name
 //   coversOf(hass, config), contactsOf(hass, config), locksOf(hass, config) -> [id]   the ones the
-//       home inputs' rooms list (in order), then the ones found by area
+//       home inputs' rooms list (in order), then the ones found by area; an appliance's door is a
+//       contact only when a room lists it
 //   listedOf(config, kind) -> [{id, name?, room}]   what the rooms list for covers / contacts / locks
 //   labelOf(hass, config, id) -> string   the listed name, else HA's friendly name
 //   timersOf(hass, config) -> [id]   the timers a list in the inputs names (config.timers, legacy or
@@ -72,8 +73,16 @@ export function timersOf(hass, config) {
     .sort((a, b) => nameOf(hass, a).localeCompare(nameOf(hass, b)) || (a < b ? -1 : 1));
 }
 export const locksOf = (hass, config) => withListed(hass, config, "locks", ofDomain(hass, "lock"));
-export const contactsOf = (hass, config) => withListed(hass, config, "contacts", ofDomain(hass, "binary_sensor",
-  (state) => CONTACT_CLASSES.includes(state.attributes?.device_class)));
+// A washer's door has the same device class as the front door. The appliances component names the ones
+// that belong to its machines (door_entity, appliances 0.4.0): they are no doors of the home.
+const applianceDoors = (hass) => new Set(Object.entries(hass?.states ?? {})
+  .filter(([id, state]) => id.startsWith("sensor.") && state?.attributes?.component === "appliances")
+  .map(([, state]) => state.attributes.door_entity).filter(Boolean));
+export function contactsOf(hass, config) {
+  const machines = applianceDoors(hass);
+  return withListed(hass, config, "contacts", ofDomain(hass, "binary_sensor",
+    (state) => CONTACT_CLASSES.includes(state.attributes?.device_class)).filter((id) => !machines.has(id)));
+}
 
 const nameOf = (hass, id) => hass?.states?.[id]?.attributes?.friendly_name || id;
 

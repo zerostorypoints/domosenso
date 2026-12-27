@@ -547,7 +547,9 @@
         },
         "no_area": "Bez obszaru",
         "empty": "W Home Assistant nie ma jeszcze czujników mocy, energii, prądu ani napięcia.",
-        "rule": "Suma liczników mocy z tej strony, po jednym na urządzenie: licznik za innym mierzonym urządzeniem jest pominięty."
+        "rule": "Suma liczników mocy z tej strony, po jednym na urządzenie: licznik za innym mierzonym urządzeniem jest pominięty.",
+        "rule_home": "Zużycie całego domu z komponentu energy. Liczniki z tej strony nie są do niego doliczane.",
+        "home": "Cały dom"
       },
       "plants": {
         "title": "Rośliny",

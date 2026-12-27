@@ -172,6 +172,21 @@ export function powerHass(extraStates = {}) {
   return hass;
 }
 
+// The same home with the energy component's sensors in it (SPEC-100): calculated from the meters above,
+// without a device, the average of the surplus without the component's mark (a statistics sensor).
+export function energyHass(extra = {}) {
+  const W = { device_class: "power", unit_of_measurement: "W", state_class: "measurement" };
+  const own = { ...W, component: "energy", basis: "calculated" };
+  const hass = powerHass({
+    "sensor.energy_home_power": st(640, own), "sensor.energy_solar_power": st(2100, own),
+    "sensor.energy_battery_power": st(-900, own), "sensor.energy_grid_power": st(-560, own),
+    "sensor.energy_home_from_solar": st(640, own), "sensor.energy_surplus_power": st(1460, own),
+    "sensor.energy_surplus_15min": st(1460, W), ...extra,
+  });
+  for (const id of Object.keys(hass.states)) if (id.startsWith("sensor.energy_")) hass.entities[id] = reg(id, { platform: "template" });
+  return hass;
+}
+
 // A home with many plants (the plants component's entities and attributes): one with a Mi Flora
 // device in an area, others placed by the component's room only, one with the plant integration's
 // problem only, one without any reading, one with a low battery.
