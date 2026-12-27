@@ -109,7 +109,6 @@ export function matrix() {
   for (const [scene,theme,s,expect] of [
     ["home","dark","1100x600",".amb-shortcuts button + button"],
     ["home","light","1100x720",".amb-shortcuts button + button"],
-    ["status","light","1100x720",".as-machine,.as-all"],
     ["break","light","820x1180",".aph[data-local-photo] .pf-fg"],
     ["plants","dark","1100x720",".asp-grid"],
     ["plants","light","1100x600",".asp-grid"],
@@ -343,10 +342,20 @@ export function matrix() {
       touch: { on: '.apc[data-machine="washer"]', then: "room-6-5", expect: ".tiles .apt", absent: ".apl .apc" } });
     if (s === "1100x720") for (const e of ["elevens", "elevens3"]) cases.push({ name: `appliances-${e}-night-${s}`, query: { ...page, theme: "dark", machines: e }, width, height });
   }
+  // Ambient's screens of SPEC-111: all rooms of the appliances and one of them, the wiring and the forecast; on a TV too.
+  for (const s of ["1100x600", ...SIZES, "1920x1080", "800x1280"]) {
+    const [width, height] = size(s);
+    for (const [mode, theme] of Object.entries(THEMES)) {
+      const amb = { ui: "ambient", placement: "far", music: "paused", lang: mode === "night" ? "pl" : "de", theme };
+      for (const m of ["home", "homebig", "homefull"]) cases.push({ name: `ambient-rooms-${m}-${mode}-${s}`, query: { ...amb, machines: m, screen: "appliances", expect: "[data-go=appliances]" }, width, height });
+      cases.push({ name: `ambient-wiring-${mode}-${s}`, query: { ...amb, energy: "mix", installation: "battery", screen: "energy_installation", expect: "[data-sub=installation] installation-diagram-card" }, width, height });
+      cases.push({ name: `ambient-forecast-${mode}-${s}`, query: { ...amb, energy: "sun", screen: "energy_forecast", expect: "[data-sub=forecast] energy-forecast-card" }, width, height });
+    }
+  }
   // The appliances in Ambient: a space alone and side by side, as the takeover beside the music, across the room and near.
   for (const s of ["500x860", "1100x600", ...SIZES, "800x1280"]) {
     const [width, height] = size(s);
-    const amb = { ui: "ambient", placement: "far", music: "paused", lang: "pl", theme: "dark", expect: ".aap[data-go=appliances] .aac" };
+    const amb = { ui: "ambient", placement: "far", music: "paused", lang: "pl", theme: "dark", expect: "[data-go=appliances] .aap .aac" };
     const add = (name, query) => cases.push({ name: `appliances-ambient-${name}-${s}`, query: { ...amb, ...query }, width, height });
     add("done-night", { machines: "done", aplmode: "takeover" });
     add("pair-day", { machines: "pair", aplmode: "takeover", theme: "light" });
@@ -367,7 +376,7 @@ export function matrix() {
     add("room-12-4-de", { machines: "roomlong-12-4", aplmode: "takeover", lang: "de", expect: ".aap .apt" });
     add("room-20-14-night", { machines: "room-20-14", aplmode: "takeover", expect: ".aap .apt" });
     add("power-night", { machines: "power", screen: "appliances" });
-    add("rest-day", { machines: "rest", screen: "appliances", theme: "light" });
+    add("rest-day", { machines: "rest", screen: "appliances", theme: "light", expect: "[data-go=appliances] .aph[data-far]" });
     if (s === "1280x800") {
       add("open-day", { machines: "open", aplmode: "takeover", theme: "light" });
       add("four-night", { machines: "four", aplmode: "takeover" });

@@ -363,3 +363,40 @@ test("the real wave card over 70 s of the real update cadence: same card, same c
     Card.prototype.setConfig = setConfig;
   }
 });
+
+// ---- The screen's own mode (SPEC-111)
+
+const OWN = { ...CONFIG, helpers: { ...helpers, music_mode: "input_select.r_own_music" } };
+const own = (value, over = {}, mode = "takeover", rotate = "off") => {
+  stubPage("ambient-climate");
+  const hass = hassOf({ mode, rotate, over: { "input_select.r_own_music": st(value), ...over } }), app = appOf(hass, OWN);
+  play(app, hass);
+  return app;
+};
+const NO_PAGE = { "input_boolean.r_page_music": st("off") };
+
+test("the screen's own mode stands before the home's, also where the home hides the music", () => {
+  const taken = (...a) => !!$(own(...a), ".amus");
+  assert.equal(taken("home"), true);
+  assert.equal(taken("home", {}, "rotation"), false);
+  assert.equal(taken("off"), false);
+  assert.equal(taken("rotation"), false);
+  assert.equal(taken("takeover", {}, "rotation"), true);
+  assert.equal(taken("takeover", NO_PAGE), true);
+  assert.equal(taken("home", NO_PAGE), false);
+  assert.equal(taken("unknown"), true, "a helper that is not there yet: the home's mode");
+});
+
+test("off: the music is no screen of the list; in the rotation it is, whatever the home says", () => {
+  const screens = (value, ...a) => $(own(value, ...a), ".pager .pg-s").children.length;
+  assert.equal(screens("off", {}, "rotation", "on"), 2);
+  assert.equal(screens("rotation", {}, "takeover", "on"), 3);
+  assert.equal(screens("rotation", NO_PAGE, "takeover", "on"), 3);
+});
+
+test("a music helper that is not there yet: the home's mode, and no notice instead of the page", () => {
+  const hass = hassOf(), app = appOf(hass, OWN);
+  assert.equal($(app, ".notice"), null);
+  play(app, hass);
+  assert.ok($(app, ".amus"));
+});

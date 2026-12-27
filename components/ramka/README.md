@@ -1074,12 +1074,13 @@ Ambient's screens, each built to be read from across the room:
 | `overview` | the layout above |
 | `climate` | every room as a tinted tile with its range and the curve of the day, the outside on its sky; left and right step to one room |
 | `air` | one or two rooms: the CO₂ large with its last 12 hours and the other readings; three or more: CO₂ by room |
-| `status` | active machines, grouped summaries and a link to the full Status page |
 | `plants` | groups of up to six plants, including the final partial group |
 | `plan` | the configured floor plan |
 | `photos` | the shared series or short breaks from one local album per pass |
 | `calendar` | today's and the next days' events |
-| `appliances` | the washers, dryers, dishwashers, speakers, air conditioners and TVs, one screen per Area ([below](#appliances-0550-spec-101)) |
+| `appliances` | the washers, dryers, dishwashers, speakers, air conditioners and TVs: every room at once, left and right each room ([below](#appliances-0550-spec-101)) |
+| `energy` | the energy at this moment, as on the page Energy |
+| `energy_installation`, `energy_forecast` | the wiring and the solar forecast, each where the page Energy has that view |
 
 **Gestures on Ambient**: swipe up or down for the next or previous screen of the rotation list; swipe
 left or right for the views of the screen on show (one room on Climate, the next photo on Photos,
@@ -1087,6 +1088,9 @@ the HiFiSync views on the music). Tap a full-screen Ambient photo or the clock t
 Dashboard Home in one step, in both separate and interleaved mode. Tap the overview thumbnail
 to enlarge that picture. Open Photos from the Dashboard rail for the dedicated slideshow.
 A swipe restarts the rotation's timer.
+
+`status` is no screen of Ambient since 0.64.0; the page Status stays in the Dashboard. A stored list that names it still gives the
+overview its shortcuts to a printer or a dishwasher.
 
 **Rotation is opt-in** (*Turn through screens* in Settings, `input_boolean.<p>_ng_<s>_rotate`): on,
 Ambient normally gives each screen 20 s. Plants stays for at least 20 s and finishes
@@ -1105,6 +1109,10 @@ the quality line, the visual, and with HiFiSync the system and the room in turn)
 screen on show; when it stops, Ambient goes back to the screen it left. A swipe up or down leaves the
 music until the player stops. With `rotation`, `music` joins the rotation list while the player
 plays. A tap opens the Music page.
+
+**Per screen** (0.64.0, SPEC-111): *Music in Ambient* in Settings (`input_select.<p>_ng_<s>_music_mode`) is `takeover`, `rotation`
+or `off` for that screen alone. Its first value `home` follows the home's helper above, and shows nothing while the home's Music page is
+switched off. A screen with `local: true` keeps the choice in its own browser.
 
 ### Dashboard
 
@@ -1691,8 +1699,8 @@ smaller they get:
 
 | value | the machines come |
 |---|---|
-| `list` (first value) | only when `appliances` is among the chosen screens; it stands for every Area of the screen, one after the other |
-| `active` | an Area joins the screens while something in it is active. If Ambient does not turn, it is one swipe up from the first screen |
+| `list` (first value) | only when `appliances` is among the chosen screens: one screen with every room and every device; a swipe left or right shows one room after the other |
+| `active` | an Area joins the screens while something in it is active. If Ambient does not turn, it is one swipe up from the first screen. While Ambient turns through a list with `appliances`, that screen shows it already |
 | `takeover` | an active Area stands in for the screen on show, as the music does; with the music or a second Area they take turns every 20 s |
 
 Active is as "on" above, but a finished load only for 2 hours. A swipe up or down sends a takeover away until a machine's
@@ -1761,7 +1769,7 @@ A speaker (`kind: speaker` in the inputs of `appliances`, with its `player`) sta
 what plays, by whom, from where and how loud, as its `media_player` tells; its cone moves while it plays, in a beat of its own,
 because Home Assistant does not know the music's. A tap opens Ramka's Music page when that page controls the same player
 (`media_player`), else a sheet without controls. A speaker has no run: it never comes in front in Ambient, a pause is no reason
-to come and look, and a room of nothing but speakers has no Ambient screen. The Music screen is there for that.
+to come and look, and a room of nothing but speakers comes only with all the rooms (`appliances` in the list).
 
 ### TVs
 
