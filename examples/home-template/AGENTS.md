@@ -116,6 +116,9 @@ The setup starts an isolated empty HA; home deployment, fixtures and acceptance 
 
 - Change a component's value: edit `domosenso/<id>.inputs.yaml`, `domosenso render`, review the
   diff, `deploy staging --apply`, look at it, then ask for production.
+- Switch on a view or an option: read its table of options in the component's README and tell the owner what you leave out and how
+  the screen looks without it. Look at the view with data and in its quiet state (no rain, nothing playing), at their screen's size,
+  and say yourself what looks empty or coarse. That it loads is not enough.
 - Take a new component version: `domosenso update <id>`, read the `note` lines, follow the
   component's `UPGRADE.md` (`update` has already rendered), then staging.
 - A bug in a component is fixed **in the catalog** and released as a tag; this repository only

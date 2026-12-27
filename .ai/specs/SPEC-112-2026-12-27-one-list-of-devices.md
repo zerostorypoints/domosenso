@@ -1,7 +1,7 @@
 # SPEC-112 One list of a home's devices
 
 Status: the direction approved 2026-12-27 by the owner; a trial in a home comes before the merge.
-Base: appliances 0.5.0, energy 0.5.4, ramka 0.66.0; planned as appliances 0.6.0, energy 0.6.0, ramka 0.67.0.
+Base: appliances 0.5.0, energy 0.5.4, ramka 0.66.0; planned as appliances 0.6.0, energy 0.6.0, ramka 0.68.0.
 Extends SPEC-101 (machines), SPEC-104 (the largest consumers) and SPEC-105 (one window for each device). It reverses one rule of
 SPEC-105: a machine's own name wins over the one in Home Assistant's Energy settings.
 

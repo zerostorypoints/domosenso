@@ -48,6 +48,10 @@ and Pocket, say what will appear, in which room or view, and where it will sit i
 rotation. Note missing prerequisites or unsupported views. Check which HA and client serve each
 installation in scope, including a standalone tablet.
 
+**Name what you leave out.** Go through the optional inputs of what you switch on. Tell the owner about each one whose absence they
+would see (a background, a picture, a scale, a unit, a history), what the screen looks like without it and what it takes to have it.
+Describe a view as it will be with their inputs, not as the README describes it at its fullest.
+
 Give the owner that expected display change alongside the prerequisites (integrations, containers,
 firmware, secrets). Preserve existing reading sources and page order unless the request changes
 them. For example, with `climate-air` and an air-quality sensor in a room without an air page, add
@@ -245,7 +249,14 @@ Before production approval, inspect the rendered Ramka and Pocket changes agains
 baseline. Check that each relevant page binds the intended HA entities, displays the expected
 readings or controls, and keeps the previous order and navigation unless agreed otherwise. For a
 new page, check both its place in the rendered list and the selector or swipe range that reaches
-it. Use the home's staging instance when available. Include the expected visible result and the
+it. Use the home's staging instance when available.
+
+Look at each new or changed view as the person in front of it will: does it say something, and can it be read from where they
+stand? Loading without an error is not enough. Look at it with data and in its quiet state (no rain, nothing playing, no
+warning), at the size of their screen. Show the owner both and name whatever looks empty, coarse or unfinished yourself; do not
+wait until they find it.
+
+Include the expected visible result and the
 evidence in the deployment plan, and explain any gap between the requested and supported screens.
 
 ```bash
