@@ -40,6 +40,10 @@ if [ "$#" -gt 0 ]; then
 fi
 ROOT=$(pwd)
 [ -f "$ROOT/tools/catalog_check.py" ] || { echo "run from the repository root" >&2; exit 2; }
+# Another session's heavy check on this machine goes first (tools/queue_run.py); CI does not wait.
+if [ -z "${DOMOSENSO_QUEUE_HELD:-}${CI:-}" ] && [ "${GITHUB_ACTIONS:-}" != true ] && [ -f tools/queue_run.py ] && command -v python3 >/dev/null; then
+  exec env CHECK_COMPONENT="$component" python3 tools/queue_run.py -- "$0" "$@"
+fi
 JOBS=${CHECK_JOBS:-4}
 if ! [[ "$JOBS" =~ ^[1-9][0-9]*$ ]] || ! [ "$JOBS" -gt 0 ] 2>/dev/null; then
   echo "CHECK_JOBS must be a positive integer" >&2

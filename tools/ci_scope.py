@@ -177,23 +177,31 @@ def ng_translation(path, comparisons):
     return True
 
 
+def event_base(env):
+    """The commit an Actions event compares with, contained in the checkout; None for a full run."""
+    event = env["GITHUB_EVENT_NAME"]
+    payload = json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text())
+    if event == "pull_request":
+        base = payload["pull_request"]["base"]["sha"]
+    elif event == "merge_group":
+        base = payload["merge_group"]["base_sha"]
+    elif event == "push":
+        base = payload["before"]
+    else:
+        return None
+    if not re.fullmatch("[0-9a-f]{40}", base):
+        return None
+    # Actions checks out the PR merge, the merge group or the pushed commit.
+    git("merge-base", "--is-ancestor", base, "HEAD")
+    return base
+
+
 def comparison(env, *, commit=False):
     try:
         if env.get("GITHUB_ACTIONS") == "true":
-            event = env["GITHUB_EVENT_NAME"]
-            payload = json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text())
-            if event == "pull_request":
-                base = payload["pull_request"]["base"]["sha"]
-            elif event == "merge_group":
-                base = payload["merge_group"]["base_sha"]
-            elif event == "push":
-                base = payload["before"]
-            else:
+            base = event_base(env)
+            if base is None:
                 return None
-            if not re.fullmatch("[0-9a-f]{40}", base):
-                return None
-            # Actions checks out the PR merge, the merge group or the pushed commit.
-            git("merge-base", "--is-ancestor", base, "HEAD")
         elif not commit:
             base = git("merge-base", "origin/main", "HEAD").strip()
         # Include committed, staged, unstaged and untracked changes. Keep both sides of
@@ -247,6 +255,52 @@ def verified_push(env):
     return True
 
 
+def browser_input(path):
+    """Whether a file can change the browser check's result: what its pages may read, or the check itself."""
+    try:
+        line = re.search(r"^export const SERVED = /(.+)/;$", Path("tools/ramka_ng_browser_check.mjs").read_text(), re.M)
+        served = re.compile(line[1].replace("\\/", "/"))
+    except (OSError, TypeError, re.error):
+        return True
+    return bool(served.match(path) or path.startswith("tools/ramka_ng_") or
+                path in {"tools/ci_scope.py", "tools/release.py", ".github/workflows/check.yml"})
+
+
+def proven_browser(env):
+    """The commit of main whose full run already checked these very pages, or None.
+
+    Its files that the browser check reads are the same as here, so its result is this one's too, and the full
+    proof stays true. The nightly run and a run by hand check them afresh."""
+    from release import ReleaseError, github_json, parse_required_checks, verify_ci
+    try:
+        if env.get("GITHUB_ACTIONS") != "true" or (base := event_base(env)) is None:
+            return None
+        same = []
+        for sha in git("rev-list", "--first-parent", "-n", "10", base).split():
+            if any(map(browser_input, filter(None, git("diff", "--no-renames", "--name-only", "-z", sha, "HEAD").split("\0")))):
+                break
+            same.append(sha)
+        # Any doubt about these pages on any of the commits means a fresh run: a browser job that ever failed there
+        # (the nightly one, a new Chrome; a later run that reused a result would hide it), or a check still running.
+        for sha in same:
+            pages = github_json(Path.cwd(), f"repos/{env['GITHUB_REPOSITORY']}/commits/{sha}/check-runs?filter=all&per_page=100",
+                                paginate=True)
+            runs = [r for page in pages for r in page["check_runs"] if (r.get("app") or {}).get("id") == 15368]
+            browser = [r for r in runs if r["name"] == "browser"]
+            last = max((r for r in runs if r["name"] == "framework"), key=lambda r: r["id"], default=None)
+            if any(r["status"] != "completed" or r["conclusion"] != "success" for r in [*browser, *([last] if last else [])]):
+                return None
+        for sha in same:
+            try:
+                verify_ci(Path.cwd(), sha, parse_required_checks(["framework=15368", "website=15368"]))
+                return sha
+            except ReleaseError:
+                continue      # a merge with a short run has no full proof; the one before it may
+    except (ReleaseError, OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError):
+        pass
+    return None
+
+
 def run(*args, **kwargs):
     subprocess.run(args, check=True, **kwargs)
 
@@ -272,6 +326,31 @@ def browser_checks(scope):
         run("node", "tools/ramka_ng_browser_check.mjs", "--out", shots, *only)
 
 
+def check_affected(scope, paths, *, commit):
+    """On a developer's machine: the tests the change can break. The whole set runs once, in CI."""
+    from affected_tests import affected
+    chosen = affected(paths, consumers=not commit)
+    if chosen is None:
+        print("A changed file is not tied to certain tests: running all fast checks", flush=True)
+        run("tools/check-all.sh", "--local", env=dict(os.environ, CHECK_COMPONENT="", CHECK_FAIL_FAST="1"))
+    else:
+        python, node = chosen
+        print(f"Affected tests: {len(python)} Python files, {len(node)} card files", flush=True)
+        run("uv", "run", "tools/agents_check.py")
+        # A shared tool selects most of the suite: that waits its turn like the whole of it.
+        turn = ["python3", "tools/queue_run.py", "--"] if len(python) > 40 else []
+        run(*turn, "uv", "run", "pytest", "-q", "-n", "auto", "--maxprocesses", "8", *python)
+        if node:
+            run("node", "--test", "--test-reporter=dot", *node)
+        run("uv", "run", "tools/catalog_check.py", "--strict")
+        if not commit:
+            run("uv", "run", "tools/export_website.py", "--check")
+    if any(map(website_input, paths)):
+        check_web_edits()
+    print(f"partial checks passed ({scope}); not run here: containers and browser"
+          + ("" if commit else ". CI runs the full set on the pull request"))
+
+
 def check(scope, paths=(), *, commit=False, part=None):
     print(f"Check scope: {scope}" + (" (local edits)" if commit else ""), flush=True)
     if scope == "verified-push":
@@ -287,30 +366,11 @@ def check(scope, paths=(), *, commit=False, part=None):
                  if (name := line.split("#")[0].strip()) for arg in ("--hold", name)]
         base = [] if paths is None else ["--changed-since", "origin/main"]
         run("uv", "run", "tools/release_preflight.py", *base, *holds)
-    if scope in ("version", "local") or (scope == "ramka-air" and not commit):
+    if part is None and os.getenv("GITHUB_ACTIONS") != "true" and paths is not None and scope not in ("docs", "agents", "website"):
+        return check_affected(scope, paths, commit=commit)
+    if scope in ("version", "ramka-air"):
         run("tools/check-all.sh", "--local", env=dict(os.environ, CHECK_COMPONENT="", CHECK_FAIL_FAST="1"))
-        if scope == "ramka-air" and part is None:
-            browser_checks(scope)
-        if commit and any(map(website_input, paths)):
-            check_web_edits()
         print(f"partial checks passed ({scope})")
-        return
-    if commit and scope in (*COMPONENTS, "ramka-air", *NG_SCOPES):
-        name = scope.split("-")[0]
-        run("uv", "run", "tools/agents_check.py")
-        tests = ["tests/test_catalog_content.py", "tests/test_ci_scope.py"]
-        if scope != "ramka-air":
-            tests += sorted(map(str, Path("tests").glob(f"test_{name}_*.py")))
-            if scope in NG_SCOPES:
-                tests.extend(["tests/test_docs.py", "tests/test_release_preflight.py", "tests/test_timers.py"])
-            if name == "ramka":
-                tests.append("tests/test_assistant_bindings.py")
-        run("uv", "run", "pytest", "-q", "-n", "auto", *tests)
-        if name == "ramka":
-            extra = ["tools/ramka_ng_browser_check.test.mjs"] if scope in NG_SCOPES else []
-            run("node", "--test", "components/ramka/**/*.test.mjs", *extra)
-        run("uv", "run", "tools/catalog_check.py", "--strict")
-        print(f"partial checks passed ({scope} edits)")
         return
     if scope in ("full", *NG_SCOPES, *COMPONENTS):
         env = dict(os.environ, CHECK_COMPONENT="" if scope == "full" else scope, CHECK_FAIL_FAST="1")
@@ -321,34 +381,28 @@ def check(scope, paths=(), *, commit=False, part=None):
         args = ["--ci-catalog"] if part == "catalog" else []
         run("tools/check-all.sh", *args, env=env)
         return
+    from affected_tests import WITH_AGENTS, WITH_TEXT
     tests = ["tests/test_docs.py", "tests/test_catalog_content.py", "tests/test_agents_check.py",
              "tests/test_ci_scope.py"]
     if scope == "website":
         tests.extend(str(path) for path in sorted(Path("tests").glob("test_website*.py")))
         tests.extend(["tests/test_publish_release.py", "tests/test_indexnow.py"])
     if scope == "docs":
-        tests.extend([
-            "tests/test_release_preflight.py",
-            "tests/test_ramka_render.py::test_settings_dashboard_is_documented",
-            "tests/test_ramka_render.py::test_preview_dashboard_is_documented_and_its_card_is_a_resource",
-        ])
+        tests.extend(WITH_TEXT)
     if scope == "agents":
-        tests.append("tests/test_agent_workspace.py")
+        tests.extend(WITH_AGENTS)
     run("uv", "run", "tools/agents_check.py")
     run("uv", "run", "pytest", "-q", *tests)
     run("uv", "run", "tools/catalog_check.py", "--strict")
     run("uv", "run", "tools/export_website.py", "--check")
     if scope == "website" and os.getenv("GITHUB_ACTIONS") != "true":
-        if commit:
-            check_web_edits()
-        else:
-            check_website()
+        check_web_edits()      # CI builds the site and runs its browser tests
     print(f"partial checks passed ({scope})")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--plan", action="store_true", help="print the selected scope without running it")
+    parser.add_argument("--plan", action="store_true", help="print the selected scope (and locally the affected tests) without running it")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--commit", action="store_true", help="check current local edits against HEAD, without deployment tests")
     mode.add_argument("--full", action="store_true", help="select the full catalog and website checks locally")
@@ -362,13 +416,26 @@ if __name__ == "__main__":
         parser.error(str(error))
     if args.plan:
         print(scope)
+        if os.getenv("GITHUB_ACTIONS") != "true" and paths is not None:
+            from affected_tests import affected
+            chosen = affected(paths, consumers=not args.commit)
+            print("every fast check" if chosen is None else "\n".join([*chosen[0], *chosen[1]]))
     else:
+        proven = None
+        if paths is None:
+            from queue_run import acquire
+            turn = acquire("ci_scope.py --full")      # noqa: F841, open until this process ends
         try:
             if args.ci_part and scope == "full" and paths and verified_push(os.environ):
                 scope = "verified-push"
+            elif args.ci_part == "browser" and scope == "full" and paths and (sha := proven_browser(os.environ)):
+                proven = sha
             if args.ci_part:
                 os.environ.pop("GH_TOKEN", None)
-            check(scope, paths, commit=args.commit, part=args.ci_part)
+            if proven:
+                print(f"Check scope: {scope}\nThe browser check's files are those of {proven}, whose full run passed: its result stands.")
+            else:
+                check(scope, paths, commit=args.commit, part=args.ci_part)
             if os.getenv("GITHUB_ACTIONS") == "true":
                 tree = git("rev-parse", "HEAD^{tree}").strip()
                 with open(os.environ["GITHUB_OUTPUT"], "a") as output:

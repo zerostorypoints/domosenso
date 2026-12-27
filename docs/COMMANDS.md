@@ -23,8 +23,10 @@ uv run tools/publish_release.py <id>            # the website's mechanical updat
 uv run tools/catalog_index.py [--check]         # the Ramka's catalog index (shell/domosenso_catalog.json)
 uv run tools/category_index.py [--check]        # the floor plan's lib/categories.json
 uv run tools/make_demo_media.py                 # regenerates examples/demo-home/media/
-python3 tools/ci_scope.py --commit              # current edits before committing
-python3 tools/ci_scope.py                       # reviewed branch before the PR, see CHECKS.md
+python3 tools/ci_scope.py --commit              # the tests of the current edits, before committing
+python3 tools/ci_scope.py                       # the tests of the reviewed branch before the PR, see CHECKS.md
+python3 tools/affected_tests.py <path>...       # the tests that belong to these files
+python3 tools/queue_run.py -- <command>         # runs a heavy command when no other session runs one
 tools/check-all.sh                              # everything
 ```
 

@@ -24,7 +24,7 @@ checks through forks. A home adopts a released version separately, through its o
    install and restart. Select demo conservatively using the `run-demo` policy in `AGENTS.md`;
    record the decision and reason even when skipping.
 5. **Review.** After independent review run `python3 tools/ci_scope.py` once on the final
-   branch revision. Open a normal, ready-for-review PR when authorised and complete, with test evidence,
+   branch revision; the full set runs in CI, not on your machine. Open a normal, ready-for-review PR when authorised and complete, with test evidence,
    compatibility notes and applicable screenshots. Do not create a draft PR unless explicitly
    requested; unfinished work stays on its task branch. An independent agent reviews the current
    revision. For ordinary PRs into `main`, [request a reviewer by PR author](AGENT_WORKFLOW.md#reviewer-routing).

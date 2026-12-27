@@ -407,8 +407,7 @@ name or the page name; under a notice banner the title or the weather banner sho
 label lies under the pill. With the
 header and the sidebar the zone's box is the view's: below and beside them. The figures go into `<meta name="ramka-zone">`.
 `zone-resize-{climate,air,plants,music}-{shrink,grow}` turn the viewport with the longest pill up,
-1280x800 to 800x1280 and back, in one Chrome driven over the DevTools protocol (a `--dump-dom` run renders
-no frames, so no ResizeObserver runs there), and check both sizes. Each DevTools step times out, each case
+1280x800 to 800x1280 and back, in a Chrome of its own in real time, and check both sizes. Each DevTools step times out, each case
 has a deadline, and the runner kills its Chrome (profile `ramka-ng-cdp-*`) when a case ends and when it
 exits or is interrupted. Stand-ins: the sections view (its classes and padding, not Home Assistant's
 own), `ha-icon` and `ha-card` as above, blocks for the charts, the mains, the agenda and the
