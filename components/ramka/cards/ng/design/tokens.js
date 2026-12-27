@@ -179,6 +179,9 @@ export const TOKENS = {
     "--cap-shade": "linear-gradient(0deg, rgba(0,0,0,.34) 0%, rgba(0,0,0,.16) 12%, rgba(0,0,0,.05) 22%, transparent 30%)",
     // The header over a photo: a faint, eased shade at the top; the glow under the clock does the rest.
     "--photo-scrim": "linear-gradient(180deg, rgba(0,0,0,.26) 0%, rgba(0,0,0,.12) 45%, rgba(0,0,0,.03) 80%, transparent 100%)",
+    "--t-photo-camera": "clamp(13px, 1.45vw, 19px)",
+    "--cap-glow-subtle": "0 1px 2px rgba(0,0,0,.58), 0 0 3px rgba(0,0,0,.30)",
+    "--cap-drop-subtle": "drop-shadow(0 1px 2px rgba(0,0,0,.54))",
     "--cap-glow": "0 1px 3px rgba(0,0,0,.6), 0 0 24px rgba(0,0,0,.5)", "--cap-drop": "drop-shadow(0 1px 3px rgba(0,0,0,.6))",
     // The room's level on the Music page (--v-db, the unit --t-db-unit) and the takeover (--v-db-amb).
     "--v-db": "28px", "--v-db-amb": "32px", "--t-db-unit": "20px", "--t-db-unit-amb": "20px", "--t-np-q-amb": "18px",

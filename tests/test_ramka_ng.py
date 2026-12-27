@@ -114,7 +114,8 @@ def test_ng_helpers_per_screen(tmp_path):
                           ("theme", ["dark", "light"]), ("font", ["geist", "system", "own"]),
                           ("look", ["sharp", "editorial", "warm"])):
             assert ent("input_select", f"{s}_{key}")["options"] == opts, (s, key)
-        for key, choices in (("photo_mode", ["separate", "interleaved"]), ("event_preview", ["follow_rotation", "show", "hide"]),
+        for key, choices in (("photo_mode", ["separate", "interleaved"]), ("photo_exif", ["off","on"]),
+                             ("photo_shadow", ["standard","subtle","off"]), ("event_preview", ["follow_rotation", "show", "hide"]),
                              ("music_mode", ["home", "takeover", "rotation", "off"]),
                              ("appliances_mode", ["list", "active", "takeover"]), ("appliances_motion", ["full", "calm", "still"])):
             helper = ent("input_select", f"{s}_{key}")
@@ -586,7 +587,7 @@ def test_ng_dashboard_views_and_config(tmp_path):
             assert APP_KEYS <= set(card) and set(card) - APP_KEYS <= PAGE_KEYS, set(card) ^ APP_KEYS
             assert card["type"] == "custom:ramka-app" and card["prefix"] == p and card["lang"] == lang
             assert card["screen"]["id"] == sid and set(card["screen"]) == {"id", "label", "placement", "room", "tablet", "stand"}
-            want = HELPER_KEYS | {"photo_mode", "event_preview", "music_mode", "appliances_mode", "appliances_motion"} | ({"frontend"} if sid == "wall" else set())
+            want = HELPER_KEYS | {"photo_mode", "photo_exif", "photo_shadow", "event_preview", "music_mode", "appliances_mode", "appliances_motion"} | ({"frontend"} if sid == "wall" else set())
             assert set(card["helpers"]) == want
             assert card["helpers"]["ui"] == f"input_select.{p}_ng_{sid}_ui"
             assert card["helpers"]["hidden"] == f"input_text.{p}_ng_{sid}_hidden"
@@ -639,7 +640,7 @@ def test_ng_dashboard_optional_parts_are_null(tmp_path):
     no_co2["air"] = {"score": "sensor.dining_air_quality_score"}
     assert render_all(tmp_path / "s", no_co2)["ramka-ng.en.yaml"]["views"][0]["cards"][0]["air_limits"] is None
     card = render_all(tmp_path, inputs)["ramka-ng.en.yaml"]["views"][0]["cards"][0]
-    assert not {"photo_mode", "event_preview"} & card["helpers"].keys()
+    assert not {"photo_mode", "photo_exif", "photo_shadow", "event_preview"} & card["helpers"].keys()
     assert card["photo"] is None and card["air_limits"] is None
     # A home without a player or calendars: no media or calendar key (the pages are not registered).
     assert "media" not in card and "calendar" not in card
@@ -734,7 +735,7 @@ def test_ng_reset_script_sets_the_seed_values(tmp_path):
         assert choice["conditions"][0]["value_template"] == f"{{{{ screen == '{s}' }}}}"
         sets = _sets(choice["sequence"])
         assert sets and all(f"_ng_{s}_" in e for e, _, _ in sets)
-        for field, default in [("photo_mode", "separate"), ("event_preview", "follow_rotation"), ("music_mode", "home"), ("appliances_mode", "list"), ("appliances_motion", "full")]:
+        for field, default in [("photo_mode", "separate"), ("photo_exif", "off"), ("photo_shadow", "standard"), ("event_preview", "follow_rotation"), ("music_mode", "home"), ("appliances_mode", "list"), ("appliances_motion", "full")]:
             assert (f"input_select.{p}_ng_{s}_{field}", "input_select.select_option", default) in sets
         union |= sets
     # The reset leaves the frontend select alone: switching frontends is its own choice.

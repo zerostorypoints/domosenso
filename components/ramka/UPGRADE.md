@@ -2,6 +2,14 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## Unreleased · Camera details and small text shadows in NG (SPEC-112)
+
+Old dashboards keep their appearance. To add both settings, render and deploy the updated
+Ramka package, NG dashboard and card resources together. Check the HA configuration,
+restart HA to create the per-screen selectors and reload the dashboard. With `photo_dir`,
+look in **Settings → Turn through screens**. Defaults are camera details off and standard
+text shadow. A screen without the new helpers continues to work. No reimport is needed.
+
 ## 0.66.0 (2026-12-27) · Ramka NG at phone sizes (SPEC-108)
 
 Nothing to do; the tablet stays as it is. Take `energy` 0.5.4 with it for the Energy page. On a phone, whether narrow (under 600 px) or on its side:

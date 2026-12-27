@@ -128,11 +128,11 @@ registerPage("settings", {
         return twin && DEVICE_KEY[d.kind] ? t(DEVICE_KEY[d.kind], { name }) : name;
       };
       const hasFrontend = !!ctx.config?.helpers?.frontend && ctx.settings.frontend != null;
-      const choice = (key, values) => {
+      const choice = (key, values, names = {}) => {
         const state = ctx.hass?.states?.[ctx.config?.helpers?.[key]]?.state;
         if (!values.includes(state)) return "";
         return `<div class="segrow preference"><span>${esc(t(`ng.settings.turn.${key}`))}</span>`
-          + seg(key, values.map(v => [v, t(`ng.settings.turn.${v}`)]), eff(key)) + "</div>";
+          + seg(key, values.map(v => [v, t(`ng.settings.turn.${names[v] ?? v}`)]), eff(key)) + "</div>";
       };
       const screens = rotation.filter((p) => rotationPages(ctx).includes(p)).map((p) => t(rotationLabel(p)));
 
@@ -156,6 +156,8 @@ registerPage("settings", {
             `<button data-rot="${p}" class="${rotation.includes(p) ? "on" : ""}">${esc(t(rotationLabel(p)))}</button>`).join("")}</div>`
           + (rotationWarning ? `<div class="warn" role="alert">${esc(t("ng.settings.turn.too_long"))}</div>` : "")
           + choice("photo_mode", ["separate", "interleaved"])
+          + choice("photo_exif", ["off", "on"])
+          + choice("photo_shadow", ["standard", "subtle", "off"], {off:"no_shadow"})
           + choice("event_preview", ["follow_rotation", "show", "hide"])),
         card("sun", t("ng.settings.look.title"), t("ng.settings.look.sub"),
           `<div class="segrow">${seg("theme", [["dark", t("ng.settings.look.dark")], ["light", t("ng.settings.look.light")]], theme)}`

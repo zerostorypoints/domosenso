@@ -377,3 +377,14 @@ test("Energy's wiring and forecast are offered where the page has them", async (
   assert.deepEqual(offered({ energy_page: true }), [["energy", "Energy"]]);
   assert.deepEqual(offered({}, there), []);
 });
+
+test("only usable caption settings appear and choose HA options", () => {
+  const cfg = config({ photos:{image:"image.frame"}, helpers:{ ...HELPERS, photo_exif:"input_select.details", photo_shadow:"input_select.glow" } });
+  assert.equal(setup({cfg}).host.querySelector('[data-set="photo_exif"]'),null);
+  const { calls, click } = setup({cfg,states:{...baseStates(), "input_select.details":{state:"off"}, "input_select.glow":{state:"standard"}}});
+  click('[data-set="photo_exif"] [data-v="on"]');
+  click('[data-set="photo_shadow"] [data-v="subtle"]');
+  assert.deepEqual(calls.map(x=>x[2]), [
+    {entity_id:"input_select.details",option:"on"}, {entity_id:"input_select.glow",option:"subtle"},
+  ]);
+});

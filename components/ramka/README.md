@@ -1255,6 +1255,10 @@ wall and the iPad show the same photo.
   past the last photo a new series starts, as today.
 - **Captions** follow today's rules: the event from the index file, or the folders of the photo's
   path by the caption levels (Photos, *Folder levels in the caption*), and the date.
+- **Camera details and shadow** are per screen. In *Settings → Turn through screens*,
+  enable *Camera details (EXIF)* to put camera and exposure data under the date. Choose
+  *Text shadow → Subtle* for a shorter shadow on the small text, or *Off* for none.
+  The large clock and the shading over the photo stay the same. See [Photos](PHOTOS.md#the-caption).
 - **The card matches the photo's shape**: the overview's photo card shows the next photo of the
   series whose shape fits it (a tall card a portrait photo, a wide card a landscape one) and fills the
   card. The Photos page and Ambient's photo screen show the photo whole over a blurred copy.

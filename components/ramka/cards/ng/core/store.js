@@ -26,7 +26,7 @@ function save(key, values) {
 }
 
 // Helpers a home may not have yet: their first option stands in, and their absence is no fault.
-const OPTIONAL = new Set(["photo_mode", "event_preview", "energy_details", "music_mode", "appliances_mode", "appliances_motion"]);
+const OPTIONAL = new Set(["photo_mode", "photo_exif", "photo_shadow", "event_preview", "energy_details", "music_mode", "appliances_mode", "appliances_motion"]);
 
 export function createStore(config, { now = Date.now } = {}) {
   const helpers = config?.helpers ?? {};
@@ -81,6 +81,8 @@ export function createStore(config, { now = Date.now } = {}) {
         approach: value(hass, "approach") ?? "",
         event_preview: ["show", "hide"].includes(previewMode) ? previewMode : "follow_rotation",
         photo_mode: value(hass, "photo_mode") === "interleaved" ? "interleaved" : "separate",
+        photo_exif: raw(hass, "photo_exif") == null ? "off" : oneOf("photo_exif", ["off", "on"]),
+        photo_shadow: raw(hass, "photo_shadow") == null ? "standard" : oneOf("photo_shadow", ["standard", "subtle", "off"]),
         rotate: value(hass, "rotate") === "on",
         energy_details: value(hass, "energy_details") === "on",
         music_mode: oneOf("music_mode", ["home", "takeover", "rotation", "off"]),

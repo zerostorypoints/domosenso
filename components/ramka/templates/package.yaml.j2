@@ -108,6 +108,16 @@
     entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_photo_mode
   data:
     option: separate
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_photo_exif
+  data:
+    option: "off"
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_photo_shadow
+  data:
+    option: standard
 [%- endif %]
 [%- if calendars %]
 - action: input_select.select_option
@@ -594,6 +604,12 @@ input_select:
   [[ p ]]_ng_[[ ng.id ]]_photo_mode:
     name: [[ named(' ng ' ~ ng.label ~ ' photo mode') ]]
     options: [separate, interleaved]
+  [[ p ]]_ng_[[ ng.id ]]_photo_exif:
+    name: [[ named(' ng ' ~ ng.label ~ ' photo camera details') ]]
+    options: ["off", "on"]
+  [[ p ]]_ng_[[ ng.id ]]_photo_shadow:
+    name: [[ named(' ng ' ~ ng.label ~ ' photo text shadow') ]]
+    options: [standard, subtle, "off"]
   [%- endif %]
   [%- if calendars %]
   [[ p ]]_ng_[[ ng.id ]]_event_preview:

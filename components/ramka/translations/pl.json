@@ -1343,6 +1343,12 @@
         "device_player": "{name}"
       },
       "turn": {
+        "photo_exif": "Dane aparatu (EXIF)",
+        "no_shadow": "Brak",
+        "photo_shadow": "Cień napisów",
+        "on": "Włączone",
+        "standard": "Standardowy",
+        "subtle": "Delikatny",
         "photo_mode": "Zdjęcia",
         "separate": "Osobny pokaz",
         "interleaved": "Album na cały obieg",

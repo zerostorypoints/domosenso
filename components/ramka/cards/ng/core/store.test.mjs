@@ -125,3 +125,22 @@ test("a local screen still switches the home's frontend, and works with the stor
   window.localStorage.setItem("ramka-ng-state:r:wall", "{broken");
   assert.equal(createStore(LOCAL).read(h).ui, "dashboard");
 });
+
+test("camera and shadow are per-screen options and legacy helpers stay optional", () => {
+  const refs = { ...helpers, photo_exif: "input_select.details", photo_shadow: "input_select.glow" };
+  const old = mkHass();
+  const read = createStore({ helpers: refs }).read(old);
+  assert.deepEqual([read.photo_exif, read.photo_shadow, read.missing], ["off", "standard", []]);
+  const hass = mkHass({ "input_select.details": "off", "input_select.glow": "standard" });
+  const a = { helpers: refs, local: true, screen: { id: "gallery" } };
+  const b = { ...a, screen: { id: "other" } };
+  const store = createStore(a);
+  for (const [k,v] of [["photo_exif","on"], ["photo_shadow","subtle"]]) {
+    store.setOption(hass, k, v);
+    assert.equal(store.read(hass)[k], v);
+    assert.equal(createStore(a).read(hass)[k], v);
+    assert.notEqual(createStore(b).read(hass)[k], v);
+    assert.notEqual(createStore(a).read(old)[k], v, "a removed helper leaves no stale preference");
+  }
+  assert.deepEqual(hass.calls, []);
+});

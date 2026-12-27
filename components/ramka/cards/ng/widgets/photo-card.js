@@ -17,7 +17,10 @@
 import { attach, esc, pictureOf } from "./base.js";
 import { captionFor, captionOf, loadIndex, photoEntry } from "./photo-caption.js";
 
+import { cameraLine, CAMERA_CSS } from "./photo-details.js";
+
 const CSS = `
+${CAMERA_CSS}
 :host { padding: 0; }
 img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; border-radius: var(--r-card); }
 .shade { position: absolute; inset: 0; border-radius: var(--r-card);
@@ -25,8 +28,8 @@ img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover
 .empty { position: absolute; inset: 0; display: grid; place-items: center; background: var(--chip); color: var(--faint); font-size: var(--v-s); font-weight: 300; }
 .cap { position: absolute; z-index: 1; text-shadow: var(--cap-glow); left: 22px; right: 22px; bottom: 20px; color: var(--on-photo); min-width: 0; }
 .cap b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; font-size: var(--t-cap-title); line-height: 1.12; font-weight: 500; letter-spacing: -0.02em; }
-.cap span { display: block; font-size: var(--t-cap-date); margin-top: 6px; opacity: .88; }
-.cap:empty { display: none; }
+.cap span { text-shadow: var(--photo-small-shadow, var(--cap-glow)); display: block; font-size: var(--t-cap-date); margin-top: 6px; opacity: .88; }
+.cap b:empty, .cap span:empty { display: none; }
 `;
 
 export { captionOf };
@@ -52,6 +55,13 @@ export function mount(host, ctx, opts = {}) {
   const root = attach(host, CSS);
   if (opts.local) host.dataset.localPhoto = "";
   else host.dataset.go = "photos";
+  const details = cameraLine();
+  const caption = '<div class="cap"><b></b><span></span><small class="photo-camera"></small></div>';
+  function label(cap, source) {
+    root.querySelector("b").textContent = cap?.title ?? "";
+    root.querySelector("span").textContent = cap?.date ?? "";
+    details.show(root.querySelector(".photo-camera"), ctx, source);
+  }
   let src = null;
   const capCfg = (c) => ({ path: opts.path, index: opts.index ?? c.config?.photos?.index, caption_levels: opts.caption_levels ?? c.config?.photos?.caption_levels });
 
@@ -69,13 +79,12 @@ export function mount(host, ctx, opts = {}) {
       const cap = captionFor(ctx, capCfg(ctx), entry);
       if (src !== url) {
         src = url;
-        root.innerHTML = `<img alt=""><div class="shade"></div><div class="cap"><b></b><span></span></div>`;
+        root.innerHTML = `<img alt=""><div class="shade"></div>${caption}`;
         const img = root.querySelector("img");
         img.onerror = () => opts.failed(opts.local);
         img.src = url;
       }
-      root.querySelector("b").textContent = cap?.title ?? "";
-      root.querySelector("span").textContent = cap?.date ?? "";
+      label(cap, { entry, url, index: capCfg(ctx).index });
       return;
     }
     let url = pictureOf(ctx, ctx.state(opts.image));
@@ -87,7 +96,6 @@ export function mount(host, ctx, opts = {}) {
       shown = pick.path;
     }
     const cap = shown ? captionFor(Object.assign(Object.create(ctx), { state: (id) => (id === "__shown" ? { value: shown } : ctx.state(id)) }), { ...capCfg(ctx), path: "__shown" }) : null;
-    const caption = cap ? `<b>${esc(cap.title)}</b>${cap.date ? `<span>${esc(cap.date)}</span>` : ""}` : "";
     if (opts.path || seriesId) loadIndex(idxUrl, () => update(ctx), opts.path ? ctx.state(opts.path).value : undefined);
     if (!url) {
       src = null;
@@ -96,15 +104,15 @@ export function mount(host, ctx, opts = {}) {
     }
     if (url !== src || !root.querySelector("img")) {
       src = url;
-      root.innerHTML = `<img alt="" src="${esc(url)}"><div class="shade"></div><div class="cap"></div>`;
+      root.innerHTML = `<img alt="" src="${esc(url)}"><div class="shade"></div>${caption}`;
     }
-    root.querySelector(".cap").innerHTML = caption;
+    label(cap, { entry: photoEntry(idxUrl, shown), index: idxUrl, url });
   }
 
   update(ctx);
   return {
     update,
-    destroy() { const img = root.querySelector("img"); if (img) img.onerror = null; root.remove(); },
-    entities: [opts.image, opts.path, opts.path && capCfg(ctx).caption_levels].filter(Boolean),
+    destroy() { details.destroy(); const img = root.querySelector("img"); if (img) img.onerror = null; root.remove(); },
+    entities: [opts.image, opts.path, ctx.config?.helpers?.photo_exif, opts.path && capCfg(ctx).caption_levels].filter(Boolean),
   };
 }

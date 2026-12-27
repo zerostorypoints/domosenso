@@ -94,6 +94,17 @@ const AMBIENT = { far: { placement: "far" }, near: { placement: "near" }, empty:
 export function matrix() {
   const cases = [];
   const size = (s) => s.split("x").map(Number);
+  for (const [view, theme, dims, photoShadow, options] of [
+    ["photos", "light", "1100x720", "subtle", {ui:"dashboard", page:"photos"}],
+    ["phone", "dark", "390x844", "off", {ui:"dashboard", page:"photos"}],
+    ["ambient", "dark", "1100x720", "subtle", {screen:"photos"}],
+    ["interleaved", "light", "820x1180", "standard", {ambientC:"break"}],
+    ["overview", "dark", "1100x720", "off", {ambientC:"home"}],
+  ]) {
+    const [width,height] = size(dims);
+    cases.push({name:"photo-caption-"+view, width, height,
+      query:{ui:"ambient", placement:"far", music:"paused", theme, photoShadow, ...options}});
+  }
   for (const theme of ["dark", "light"]) {
     cases.push({name:`ambient-compact-air-${theme}`, width:1100, height:720,
       query:{ui:"ambient", screen:"air", placement:"far", music:"paused", airrooms:4, aircheck:"ambient", theme}});
@@ -497,7 +508,8 @@ export function serve(root = ROOT) {
   const server = http.createServer((req, res) => {
     const asked = decodeURIComponent(new URL(req.url, "http://x").pathname);
     if (asked === "/local/ambient-c/index.json") {
-      const photos = Array.from({length:5},(_,i)=>({folder:"Sea", event:"Summer by the sea",path:i+".jpg"}));
+      const photos = Array.from({length:5},(_,i)=>({folder:"Sea", event:"Summer by the sea", path:i+".jpg",
+        camera:"Demo Camera", lens:"Wide angle zoom 16–35 mm", focal:"28 mm", aperture:"f/5.6", exposure:"1/250 s", iso:"ISO 200"}));
       res.writeHead(200,{"content-type":"application/json"}).end(JSON.stringify({photos}));
       return;
     }

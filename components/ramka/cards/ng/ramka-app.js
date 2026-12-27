@@ -83,6 +83,11 @@ const APP_CSS = `
 .stage[data-bleed] .page, .stage[data-bleed] .body { position: static; }
 .stage[data-bleed]::before { content: ""; position: absolute; z-index: 1; left: 0; right: 0; top: 0; height: 140px; pointer-events: none;
   background: var(--photo-scrim); }
+.stage[data-photo-shadow="subtle"] { --photo-small-shadow: var(--cap-glow-subtle); --photo-small-drop: var(--cap-drop-subtle); }
+.stage[data-photo-shadow="off"] { --photo-small-shadow: none; --photo-small-drop: none; }
+.stage[data-bleed]:has(.aph) .top { text-shadow: var(--photo-small-shadow, var(--cap-glow)); }
+.stage[data-bleed]:has(.aph) .top .time { text-shadow: var(--cap-glow); }
+.stage[data-bleed]:has(.aph) .top svg { filter: var(--photo-small-drop, var(--cap-drop)); }
 .stage[data-bleed] .top svg { filter: var(--cap-drop); }
 .stage[data-bleed] .top { position: relative; z-index: 2; text-shadow: var(--cap-glow); --text: var(--on-photo); --muted: var(--on-photo); --chip: var(--scrim); }
 .view { height: 100%; min-height: 0; }
@@ -403,6 +408,7 @@ class RamkaApp extends HTMLElement {
     st.dataset.theme = theme;
     st.dataset.look = look;
     st.dataset.form = ctx.form;
+    st.dataset.photoShadow = s.photo_shadow;
     st.toggleAttribute("data-upright", ctx.size.orientation === "portrait");
 
     const modeChanged = ui !== shown.ui || missing !== shown.missing;

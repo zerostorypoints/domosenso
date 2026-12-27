@@ -249,6 +249,8 @@
     const app = document.querySelector("ramka-app");
     if (q.get("timer")) config.timers = [{ entity: "timer.kitchen", label: "Kitchen" }];      // ?timer=1: one that runs
     opts.ambientC = q.get("ambientC");
+    opts.photoShadow = q.get("photoShadow");
+    if (opts.photoShadow) config.photos.index = "/local/ambient-c/index.json";
     if (opts.ambientC) {
       opts.rotate = "on";
       opts.list = "overview,climate,air,status,plants,photos,plan";
@@ -646,7 +648,21 @@
           extra.push("Ambient overflow " + el.className + " " + el.textContent.trim().slice(0,25));
       }
     }
-    for (const key of ["photo_mode","event_preview"]) {
+    if (opts.photoShadow) {
+      const line = app.shadowRoot.querySelector(".photo-camera") ??
+        app.shadowRoot.querySelector('[data-widget="photo"]')?.shadowRoot?.querySelector(".photo-camera");
+      if (!line?.textContent.includes("ISO 200")) extra.push("missing camera details");
+      else {
+        const rect = line.getBoundingClientRect();
+        const shadow = getComputedStyle(line).textShadow;
+        if (!rect.height || rect.left < 0 || rect.right > innerWidth || rect.bottom > innerHeight) extra.push("caption outside frame");
+        if ((shadow === "none") !== (opts.photoShadow === "off")) extra.push("incorrect camera shadow");
+        if (opts.photoShadow === "subtle" && shadow.includes("24px")) extra.push("full shadow on small text");
+        const actions = app.shadowRoot.querySelector(".ph-acts");
+        if (actions && rect.right > actions.getBoundingClientRect().left) extra.push("camera details overlap controls");
+      }
+    }
+    for (const key of ["photo_mode","photo_exif","photo_shadow","event_preview"]) {
       const options = app.shadowRoot.querySelector(`[data-set="${key}"]`);
       if (!options) continue;
       const label = options.previousElementSibling.getBoundingClientRect();

@@ -323,6 +323,8 @@ helpers:
 [%- endif %]
 [%- if inputs.photo_dir | default(none) %]
   photo_mode: input_select.[[ p ]]_[[ h ]]photo_mode
+  photo_exif: input_select.[[ p ]]_[[ h ]]photo_exif
+  photo_shadow: input_select.[[ p ]]_[[ h ]]photo_shadow
 [%- endif %]
 [%- if calendars %]
   event_preview: input_select.[[ p ]]_[[ h ]]event_preview

@@ -27,6 +27,8 @@
     "appliances_mode": "input_select.ramka_ng_wall_appliances_mode",
     "appliances_motion": "input_select.ramka_ng_wall_appliances_motion",
     "photo_mode": "input_select.ramka_ng_wall_photo_mode",
+    "photo_exif": "input_select.ramka_ng_wall_photo_exif",
+    "photo_shadow": "input_select.ramka_ng_wall_photo_shadow",
     "event_preview": "input_select.ramka_ng_wall_event_preview",
     "hidden": "input_text.ramka_ng_wall_hidden",
     "theme": "input_select.ramka_ng_wall_theme",

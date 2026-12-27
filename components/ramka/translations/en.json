@@ -1343,6 +1343,12 @@
         "device_player": "{name}"
       },
       "turn": {
+        "photo_exif": "Camera details (EXIF)",
+        "no_shadow": "None",
+        "photo_shadow": "Text shadow",
+        "on": "On",
+        "standard": "Standard",
+        "subtle": "Subtle",
         "photo_mode": "Photos",
         "separate": "Separate show",
         "interleaved": "One album per pass",
