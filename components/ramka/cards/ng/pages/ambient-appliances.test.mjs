@@ -700,3 +700,12 @@ test("news of the machine that called bring its room back, also in the title", (
   put(app, washer("paused"));
   assert.deepEqual([stepOf(app), title(app)], [LAUNDRY, "Pranie"]);
 });
+
+test("a TV beside a machine tells its app from afar, never a title", () => {
+  const tv = { ...m("tv", "on", { ...bath, player: "media_player.tv" }), "media_player.tv": st("playing", { source: "Netflix", media_title: "A Private Film", entity_picture: "/api/A Private Film" }) };
+  const app = appOf(hassOf({ rotation: "appliances", over: { ...washer(), ...tv } }));
+  assert.deepEqual([stepOf(app), cards(app).includes("tv")], [ALL, true]);
+  const drawn = (el) => [...el.querySelectorAll("*")].reduce((all, e) => all + (e.shadowRoot ? e.shadowRoot.innerHTML + drawn(e.shadowRoot) : ""), el.innerHTML);
+  assert.match(drawn(app.shadowRoot), /Netflix/);
+  assert.doesNotMatch(drawn(app.shadowRoot), /A Private Film/);
+});

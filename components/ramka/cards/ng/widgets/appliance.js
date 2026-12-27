@@ -139,8 +139,8 @@ img, canvas, i { position: absolute; display: block; margin: 0; }
 :host([data-motion="still"]) * { transition: none; }
 `;
 // The screen of a TV, here and in the still picture; `height` is the frame's, so wide that the TV just fits its place.
-export const screenCss = (height) => `/* A TV stands on its foot; its screen is behind the frame. */
-.frame[data-screen] { height: ${height}; }
+export const screenCss = (height) => `/* A TV is low: at the floor it would leave the card empty above it. Its middle, 73.2 % down the picture, is the host's middle. A cut-out (data-part) has its own place. */
+:host(:not([data-part])) .frame[data-screen] { height: ${height}; bottom: calc(50cqh - ${height} * .268); }
 .frame[data-screen]::before { left: 27%; width: 46%; bottom: 2.4%; height: 4.6%; }
 .wall { left: -9%; width: 118%; top: 40%; height: 64%; background: var(--app-scene-wall); }
 .screen { position: absolute; overflow: hidden; background: var(--app-hole); }

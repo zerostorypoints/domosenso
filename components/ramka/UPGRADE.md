@@ -15,7 +15,7 @@ Nothing has to be done. What changes on a screen that already runs:
 
 ## 0.63.0 · TV
 
-Nothing to do. A TV stands among the appliances once `appliances` 0.5.0 has one in its inputs. Its card shows whether it is on and
+Nothing to do. 0.61.0 and 0.62.0 were not released. A TV stands among the appliances once `appliances` 0.5.0 has one in its inputs. Its card shows whether it is on and
 its app or input, never a title; its window turns it on and off and sets volume, sound, playback and source.
 
 - Whoever can use this screen can then switch it. `appliance_control: false` at a screen leaves the values and takes the buttons away.

@@ -2,7 +2,7 @@
 
 ## 0.5.3
 
-Nothing to do. A TV of `appliances` 0.5.0 is listed by its name and is not taken for a machine with a run.
+Nothing to do. 0.5.2 was not released. A TV of `appliances` 0.5.0 is listed by its name and is not taken for a machine with a run.
 
 ## 0.5.1
 
