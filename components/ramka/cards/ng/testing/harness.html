@@ -31,6 +31,7 @@
       &row=<n>&tabs=<tab> (a device tapped in the list of the devices; every tab of its window checked)
       &then=<scene>[,<scene>...] (the machines change to it once the page has loaded)
       &machines=<scene>, room-<n>-<on> (the Appliances page's sensors, fixture-hass.mjs sceneMachines)
+      &keep=1 (every part that scrolls is scrolled to its end and must stay there while the readings change)
       &aplmode=active|takeover (how they come into Ambient; screen=appliances is their first space, &up=<n> the next)
       &aircheck=overview|ambient|dashboard (require visible Air content)
       &expect=<selectors> / &absent=<selectors> (comma-separated: the scene fails unless each is
@@ -390,6 +391,24 @@
       if (Math.max(...Object.values(heights)) - Math.min(...Object.values(heights)) > 1) windowErrors.push(`the tabs differ in height: ${JSON.stringify(heights)}`);
       if (q.get("tabs")) { const b = app.shadowRoot.querySelector(`.dv [data-tab="${q.get("tabs")}"]`); if (b) b.click(); else windowErrors.push(`no tab ${q.get("tabs")} among ${all}`); }
     }
+    // A new reading comes every few seconds: who has scrolled down must stay where they are.
+    async function scrollKept(card) {
+      const parts = (root) => [...root.querySelectorAll("*")].flatMap((el) => [...(/auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 8 ? [el] : []), ...(el.shadowRoot ? parts(el.shadowRoot) : [])]);
+      const name = (el) => `${el.getRootNode().host?.localName ?? "document"} .${[...el.classList].join(".")}`;
+      const seen = parts(document).map((el) => { el.scrollTop = el.scrollHeight; return { el, name: name(el), top: el.scrollTop }; }), lost = new Set();
+      if (!seen.some((s) => s.top > 0)) return ["nothing scrolls here"];
+      for (const step of [1, 2]) {
+        const now = new Date(Date.now() + step * 1000).toISOString();
+        // Every measured value moves a little, by less than what would change a page's layout.
+        card.hass = { ...card._hass, states: Object.fromEntries(Object.entries(card._hass.states).map(([id, s]) => {
+          const v = id.startsWith("sensor.") && s.attributes?.unit_of_measurement && s.state !== "" ? Number(s.state) : NaN;
+          return [id, Number.isFinite(v) ? { ...s, state: String(Math.round((v + (v >= 10 ? step : v ? step / 10 : 0)) * 100) / 100), last_updated: now } : s];
+        })) };
+        await new Promise((r) => setTimeout(r, 400));
+        for (const s of seen) if (!s.el.isConnected || s.el.scrollTop < Math.min(s.top, s.el.scrollHeight - s.el.clientHeight) - 2) lost.add(`${s.name} lost its scroll position (${s.top} -> ${s.el.isConnected ? s.el.scrollTop : "rebuilt"})`);
+      }
+      return [...lost];
+    }
     // ?then=<scene>[,<scene>...]: the machines change after the page has loaded, one scene after the other.
     window.__then = async (scene) => {
       const { sceneMachines } = await import("./fixture-hass.mjs"), kept = Object.entries(app._hass.states).filter(([id]) => !id.startsWith("sensor.appliances_"));
@@ -619,6 +638,7 @@
       extra.push(...airErrors(app.shadowRoot, q.get("aircheck"), innerWidth, innerHeight));
     }
     extra.push(...headerInset(app.shadowRoot));
+    if (q.get("keep") === "1") extra.push(...await scrollKept(app));
     finish(extra);
   } catch (e) {
     finish([e?.stack || e]);

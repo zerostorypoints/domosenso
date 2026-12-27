@@ -400,6 +400,9 @@ function appliancesPart(ctx, list, words) {
 const content = {
   mount(host, ctx) {
     const body = attach(host, CSS);
+    // On a phone this part scrolls: it stays while its content is drawn anew, or each reading would throw the reader back to the top.
+    const now = body.appendChild(document.createElement("div"));
+    now.className = "now";
     let drawn = null, dead = false;
     const known = { rows: [], prices: [], days: {} }, asked = {};
     // What the Recorder knows comes later and is asked again as its cache ages.
@@ -428,8 +431,9 @@ const content = {
         loads: wants.includes("loads") && loads.length ? `<div class="p" data-part="loads">${appliancesPart(ctx, loads, words)}</div>` : "",
       };
       const side = parts.today + parts.loads;
-      const html = `<div class="now"${parts.flow && side ? "" : " data-alone"}>${parts.flow}${side ? `<div class="side">${side}</div>` : ""}</div>`;
-      if (html !== drawn) body.innerHTML = drawn = html;
+      const html = `${parts.flow}${side ? `<div class="side">${side}</div>` : ""}`;
+      now.toggleAttribute("data-alone", !(parts.flow && side));
+      if (html !== drawn) now.innerHTML = drawn = html;
     }
     // A machine named here is a device: who shows one keeps the tap, else it is a tap on the card.
     body.addEventListener("click", (e) => {
