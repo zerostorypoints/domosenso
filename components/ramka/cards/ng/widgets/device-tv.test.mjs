@@ -6,7 +6,8 @@ import pl from "../../../translations/pl.json" with { type: "json" };
 import { moving, sceneOf } from "../design/appliance-motion.js";
 import { active, facts, lines, machines, meterIds, sentence, spaces } from "./appliance-data.js";
 import { layoutOf } from "./appliance-layout.js";
-import { mountMachine } from "./appliance.js";
+import { GEOMETRY } from "../art/appliances/geometry.js";
+import { mountMachine, screenCss } from "./appliance.js";
 import { stillPicture } from "./appliance-still.js";
 import { ASPECTS, deviceOf } from "./device-aspects.js";
 import { tv } from "./device-tv.js";
@@ -127,4 +128,8 @@ test("every word of the window is translated", async (t) => {
   const v = show(t, homeOf("on", { is_volume_muted: true, source: undefined }));
   await quiet(); v.$('[data-role="source"]').click();
   assert.doesNotMatch(v.host.innerHTML.replace(/<style>.*?<\/style>/s, ""), /ng\.\w/);
+});
+test("the TV stands in the middle of its card, not at the floor", () => {
+  const [, y, , h] = GEOMETRY["tv-closed"].box, below = Number(/bottom: calc\(50cqh - H \* ([.\d]+)\)/.exec(screenCss("H"))[1]);
+  assert.ok(Math.abs(1 - y - h / 2 - below) < .005);
 });
