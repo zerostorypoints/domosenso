@@ -41,7 +41,8 @@ failure has to be reproduced, `python3 tools/ci_scope.py --full` runs the websit
   Before a PR every other test that names the component is added.
 - A card test belongs to every file it reaches through imports, and to its component's templates, themes and
   translations.
-- The catalog, privacy, documentation and agent-file tests always run.
+- The tests of the whole catalog (content, privacy, indexes, categories, notices, installation), the documentation
+  and the agent files always run; website and Markdown files add their own.
 - `pyproject.toml`, the lock files, `package.json`, `schemas/`, `tests/conftest.py`, and any file no test can be
   tied to, run all fast checks (`tools/check-all.sh --local`).
 
@@ -119,7 +120,7 @@ Neither part alone provides release evidence.
 
 The browser check reads only the files its pages may load (`SERVED` in `tools/ramka_ng_browser_check.mjs`; a page
 that asks for another one fails the run). When a full scope changes none of them, nor the check itself, and one of
-the last ten commits of main with the same files has complete evidence, its browser result stands and the job
+the last ten commits of main with the same files has complete evidence, and no later run failed on it, its browser result stands and the job
 says from which commit. Without such evidence the browser runs. Nightly and manual runs always check afresh.
 
 On a push to main that would repeat a full run, both jobs consult the release verifier.

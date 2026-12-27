@@ -346,9 +346,12 @@ def test_an_explicit_or_uncertain_full_run_keeps_everything(in_repository):
     assert "tools/check-all.sh" in in_repository and "npm run e2e" in in_repository
 
 
-def full_run_of(monkeypatch, proven):
+def full_run_of(monkeypatch, proven, runs=None):
     import release
     asked = []
+    monkeypatch.setattr(release, "github_json", lambda _root, path, **kw: [{"check_runs": [
+        {"id": i, "name": "framework", "status": "completed", "conclusion": result, "app": {"id": 15368}}
+        for i, result in enumerate((runs or {}).get(path.split("/commits/")[1].split("/")[0], []))]}])
 
     def verify(_root, sha, _required):
         asked.append(sha)
@@ -374,7 +377,8 @@ def test_browser_result_is_reused_only_from_a_proven_commit_with_the_same_pages(
     git("commit", "-qm", "work")
     payload = Path(".git/event.json")
     payload.write_text(json.dumps({"pull_request": {"base": {"sha": base}}}))
-    env = {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "pull_request", "GITHUB_EVENT_PATH": str(payload)}
+    env = {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "pull_request", "GITHUB_EVENT_PATH": str(payload),
+           "GITHUB_REPOSITORY": "owner/catalog"}
     asked = full_run_of(monkeypatch, {older})
     assert ci.proven_browser(env) == older and asked == [base, older]
     for event in ("schedule", "workflow_dispatch"):
@@ -382,7 +386,14 @@ def test_browser_result_is_reused_only_from_a_proven_commit_with_the_same_pages(
     assert ci.proven_browser({}) is None
     full_run_of(monkeypatch, set())
     assert ci.proven_browser(env) is None
-    full_run_of(monkeypatch, {older, base})
+    # The nightly run turned red after the merge: neither its own older success nor an earlier commit counts.
+    for red in (base, older):
+        full_run_of(monkeypatch, {older}, {red: ["success", "failure"]})
+        assert ci.proven_browser(env) is None
+    full_run_of(monkeypatch, {older, base}, {base: ["success", "failure"]})
+    assert ci.proven_browser(env) is None
+    full_run_of(monkeypatch, {older, base}, {base: ["failure", "success"]})
+    assert ci.proven_browser(env) == base
     for name in ("components/energy/cards/energy-now-card.js", "tools/ci_scope.py", "tools/ramka_ng_browser_check.mjs"):
         path = Path(name)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -395,7 +406,7 @@ def test_browser_result_is_reused_only_from_a_proven_commit_with_the_same_pages(
 
 @pytest.mark.parametrize("path,expected", [
     ("components/ramka/cards/ng/ramka-app.js", True), ("components/floorplan/cards/floorplan-card.js", True),
-    ("components/ramka/translations/pl.json", True), ("examples/demo-home/floorplan.json", True),
+    ("components/ramka/translations/pl.json", True), ("components/energy/translations/en.json", True), ("examples/demo-home/floorplan.json", True),
     ("tools/ramka_ng_phone_check.mjs", True), (".github/workflows/check.yml", True),
     ("components/energy/templates/package.yaml.j2", False), ("tests/test_ramka_ng.py", False), ("tools/release_status.py", False),
 ])

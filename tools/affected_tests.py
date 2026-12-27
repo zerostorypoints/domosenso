@@ -17,7 +17,12 @@ TEXT = re.compile(r"(?:docs|[.]ai)/.+[.](?:md|html|png|jpe?g|webp)|components/[\
                   r"[.](?:agents|claude)/skills/[\w-]+|(?:AGENTS|CLAUDE|CONTRIBUTING|README)[.]md")
 # What every test stands on.
 SHARED = re.compile(r"pyproject[.]toml|uv[.]lock|package(-lock)?[.]json|[.]python-version|tests/conftest[.]py|tools/testing/.+|schemas/.+")
-ALWAYS = ("tests/test_catalog_content.py", "tests/test_docs.py", "tests/test_agents_check.py")
+# Tests of the whole catalog: they walk every component, device or category and so name none.
+ALWAYS = ("tests/test_catalog_content.py", "tests/test_docs.py", "tests/test_agents_check.py", "tests/test_catalog_index.py",
+          "tests/test_categories.py", "tests/test_notices.py", "tests/test_install.py")
+# What the scopes `docs` and `website` of ci_scope.py add, for a change that mixes them with others.
+WITH_TEXT = ("tests/test_release_preflight.py",)
+WITH_WEBSITE = ("tests/test_website*.py", "tests/test_publish_release.py", "tests/test_indexnow.py")
 
 
 def _python_deps(root: Path) -> dict[Path, str]:
@@ -70,8 +75,12 @@ def _reach(start: Path, cache: dict) -> set[Path]:
 def affected(paths, root: Path = Path("."), *, consumers: bool = True) -> tuple[list[str], list[str]] | None:
     """(pytest files, node test files) for the changed paths, or None when one of them has no known test."""
     root = root.resolve()
+    paths = set(paths)
     changed = {p for p in paths if not TEXT.fullmatch(p) and not p.startswith("website/")}
     python, node = {t for t in ALWAYS if (root / t).is_file()}, set()
+    extra = (*(WITH_TEXT if any(map(TEXT.fullmatch, paths)) else ()),
+             *(WITH_WEBSITE if any(p.startswith("website/") or p == "README.md" for p in paths) else ()))
+    python |= {str(t.relative_to(root)) for pattern in extra for t in root.glob(pattern)}
     if not changed:
         return sorted(python), []
     if any(SHARED.fullmatch(p) for p in changed):
@@ -84,7 +93,7 @@ def affected(paths, root: Path = Path("."), *, consumers: bool = True) -> tuple[
     cache: dict = {}
     reached = {t: _reach(t, cache) for t in card_tests}
     texts = {t: t.read_text(errors="replace") for t in card_tests}
-    for name in changed:
+    for name in changed - set(ALWAYS):
         path, found = root / name, set()
         parts = Path(name).parts
         if path in tests:
@@ -112,7 +121,8 @@ def affected(paths, root: Path = Path("."), *, consumers: bool = True) -> tuple[
                 found.add(test)      # a translation, theme or template read by the component's cards
         if consumers or not found:
             found |= users
-        if not found and not (component and not path.exists()):
+        # A test that runs anyway says nothing about whether this file is covered.
+        if not {str(t.relative_to(root)) for t in found} - set(ALWAYS):
             return None
         for test in found:
             (python if test.suffix == ".py" else node).add(str(test.relative_to(root)))

@@ -50,3 +50,18 @@ def test_what_every_test_stands_on_or_none_names_runs_everything(path):
     # The name is put together here, or this very file would name it.
     assert pick(path.replace("no-test-names-this", "no-test-" + "names-it")) is None
     assert pick("docs/notes.md", path.replace("no-test-names-this", "no-test-" + "names-it")) is None
+
+
+@pytest.mark.parametrize("path", ["devices/m5stack-atom-lite.yaml", "components/weather/component.yaml", "categories/other.yaml"])
+def test_tests_that_walk_the_whole_catalog_are_never_left_out(path):
+    chosen = pick(path, consumers=False)
+    assert chosen is None or {"tests/test_catalog_index.py", "tests/test_categories.py", "tests/test_notices.py"} <= set(chosen[0])
+
+
+def test_mixed_changes_keep_the_tests_of_their_text_and_website_parts():
+    python, _ = pick("components/energy/cards/energy-now-card.js", "website/content/publication.json", "docs/CHECKS.md")
+    assert {"tests/test_energy_render.py", "tests/test_website_export.py", "tests/test_release_preflight.py"} <= set(python)
+
+
+def test_a_deleted_file_nothing_names_runs_everything():
+    assert pick("components/" + "gone/cards/x.js") is None      # whole, the name would stand in this file

@@ -271,19 +271,28 @@ def proven_browser(env):
 
     Its files that the browser check reads are the same as here, so its result is this one's too, and the full
     proof stays true. The nightly run and a run by hand check them afresh."""
-    from release import ReleaseError, parse_required_checks, verify_ci
+    from release import ReleaseError, github_json, parse_required_checks, verify_ci
     try:
         if env.get("GITHUB_ACTIONS") != "true" or (base := event_base(env)) is None:
             return None
         for sha in git("rev-list", "--first-parent", "-n", "10", base).split():
             if any(map(browser_input, filter(None, git("diff", "--no-renames", "--name-only", "-z", sha, "HEAD").split("\0")))):
                 return None
+            # A later run on the same commit (the nightly one, a new Chrome) may have failed since: then these
+            # pages are in doubt, and neither this commit's older success nor an earlier commit speaks for them.
+            pages = github_json(Path.cwd(), f"repos/{env['GITHUB_REPOSITORY']}/commits/{sha}/check-runs?filter=all&per_page=100",
+                                paginate=True)
+            for name in ("framework", "browser"):
+                done = [r for page in pages for r in page["check_runs"] if r["name"] == name and r["status"] == "completed"
+                        and (r.get("app") or {}).get("id") == 15368]
+                if done and max(done, key=lambda r: r["id"])["conclusion"] != "success":
+                    return None
             try:
                 verify_ci(Path.cwd(), sha, parse_required_checks(["framework=15368", "website=15368"]))
                 return sha
             except ReleaseError:
                 continue      # a merge with a short run has no full proof; the one before it may
-    except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError):
+    except (ReleaseError, OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError):
         pass
     return None
 
@@ -324,7 +333,9 @@ def check_affected(scope, paths, *, commit):
         python, node = chosen
         print(f"Affected tests: {len(python)} Python files, {len(node)} card files", flush=True)
         run("uv", "run", "tools/agents_check.py")
-        run("uv", "run", "pytest", "-q", "-n", "auto", "--maxprocesses", "8", *python)
+        # A shared tool selects most of the suite: that waits its turn like the whole of it.
+        turn = ["python3", "tools/queue_run.py", "--"] if len(python) > 40 else []
+        run(*turn, "uv", "run", "pytest", "-q", "-n", "auto", "--maxprocesses", "8", *python)
         if node:
             run("node", "--test", "--test-reporter=dot", *node)
         run("uv", "run", "tools/catalog_check.py", "--strict")
@@ -410,6 +421,9 @@ if __name__ == "__main__":
             print("every fast check" if chosen is None else "\n".join([*chosen[0], *chosen[1]]))
     else:
         proven = None
+        if paths is None:
+            from queue_run import acquire
+            turn = acquire("ci_scope.py --full")      # noqa: F841, open until this process ends
         try:
             if args.ci_part and scope == "full" and paths and verified_push(os.environ):
                 scope = "verified-push"

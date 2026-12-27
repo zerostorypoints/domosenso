@@ -57,3 +57,18 @@ def test_every_heavy_check_waits_its_turn():
     assert "queue_run.py" in (root / "tools/check-all.sh").read_text()
     assert "queue_run.py" in (root / "tools/ramka_ng_browser_check.mjs").read_text()
     assert "queue_run" in (root / "tests/conftest.py").read_text()
+
+
+@pytest.mark.parametrize("args,waits", [([], True), (["tests/"], True), (["--junitxml", "/tmp/x.xml"], True),
+                                        (["tests/test_timers.py"], False), (["./tests/test_timers.py::test_a"], False), (["-k", "timers"], False)])
+def test_only_the_whole_suite_waits(args, waits, free, tmp_path, monkeypatch):
+    asked = []
+    monkeypatch.setattr(queue_run, "acquire", lambda what: asked.append(what))
+    root = TOOL.parents[1]
+    config = pytest.Config.fromdictargs({}, ["-p", "no:cacheprovider", "-c", str(root / "pyproject.toml"), *args])
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("the_conftest", root / "tests/conftest.py")
+    conftest = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(conftest)
+    conftest.pytest_configure(config)
+    assert bool(asked) == waits

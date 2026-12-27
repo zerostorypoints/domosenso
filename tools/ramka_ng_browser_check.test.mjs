@@ -365,8 +365,10 @@ test("one Chrome serves many cases: each at its size, with storage of its own, i
       assert.deepEqual([png().readUInt32BE(16), png().readUInt32BE(20)], [width, height]);
     }
     assert.ok(Date.now() - from < 9000, "ten seconds of the pages' waits did not pass on the clock");
+    assert.equal(browser.broken, false);
     process.kill(-browser.pid, "SIGKILL");
     await assert.rejects(browser.one(url, { width: 800, height: 600 }, path.join(dir, "x.png")), /chrome exited|DevTools socket/);
+    assert.equal(browser.broken, true);
   } finally { await browser.close(); server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

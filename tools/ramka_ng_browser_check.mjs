@@ -452,7 +452,7 @@ const NOTICES_FIXTURE = (lang) => `/components/ramka/cards/ng/testing/fixture-no
 
 // The files a page of this check may read. tools/ci_scope.py reads this line: a change to none of them (nor to
 // the check itself) cannot change its result. A page that asks for another file fails the run.
-export const SERVED = /^(components\/[\w-]+\/cards\/|components\/ramka\/(translations|themes)\/|examples\/demo-home\/)/;
+export const SERVED = /^(components\/[\w-]+\/(cards|translations|themes)\/|examples\/demo-home\/|branding\/assets\/)/;
 
 // A static server rooted at the repository (the harness reaches ../../../../examples/...).
 export function serve(root = ROOT) {
@@ -564,6 +564,10 @@ export async function openBrowser(bin, { stepMs = 30000 } = {}) {
       const { result, exceptionDetails } = await page("Runtime.evaluate", { returnByValue: true,
         expression: `({ title: document.title, header: document.querySelector('meta[name="ramka-header"]')?.content ?? null })` });
       if (exceptionDetails) throw new Error(`page threw: ${exceptionDetails.text}`);
+      // What waits for a drawn frame (a chart that measures its box) has its turn before the picture is taken.
+      await page("Emulation.setVirtualTimePolicy", { policy: "advance" });
+      await page("Runtime.evaluate", { awaitPromise: true,
+        expression: "new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))))" });
       const { data } = await page("Page.captureScreenshot", { format: "png" });
       fs.writeFileSync(shotPath, Buffer.from(data, "base64"));
       return result.value;
@@ -572,7 +576,7 @@ export async function openBrowser(bin, { stepMs = 30000 } = {}) {
       if (!broken) await send("Target.disposeBrowserContext", { browserContextId });
     }
   };
-  return { one, close, pid: child.pid };
+  return { one, close, pid: child.pid, get broken() { return !!broken; } };
 }
 
 // A case that resizes the viewport (`resize: [[w, h], [w, h]]`) runs in a Chrome of its own. The page loads at the first size and settles; the viewport
@@ -753,8 +757,8 @@ export async function run(args, { bin = args.chrome ?? findChrome() } = {}) {
       for (const c of waiting) {
         const url = caseUrl(base, c), shot = path.join(out, fileName(c));
         let verdict;
-        // A Chrome that breaks (seen once in 80 starts) is replaced and the case runs once more. What the
-        // page itself says is never asked twice.
+        // A Chrome that does not start or that ends (seen once in 80 starts) is replaced and the case runs once
+        // more. What the page itself says or does, a hang included, is never asked twice.
         if (c.resize) {      // A touch case has the same size twice.
           const once = () => resizedCase(bin, url, c.resize, shot, { touch: c.touch });
           verdict = await once();
@@ -766,8 +770,9 @@ export async function run(args, { bin = args.chrome ?? findChrome() } = {}) {
             verdict = parseVerdict(title);
             if (c.name.startsWith("header-")) headers.push({ name: c.name, size: `${c.width}x${c.height}`, header: parseHeader(header) });
           } catch (e) {
+            const ended = !browser || browser.broken;
             await drop();
-            if (attempt > 1) verdict = { ok: false, message: String(e?.message ?? e) };
+            if (attempt > 1 || !ended) verdict = { ok: false, message: String(e?.message ?? e) };
             else console.log(`retry ${c.name}: ${e?.message ?? e}`);
           }
         }
@@ -804,7 +809,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const child = spawn("python3", [path.join(ROOT, "tools/queue_run.py"), "--", process.execPath, ...process.argv.slice(1)],
         { stdio: "inherit", env: { ...process.env, DOMOSENSO_QUEUE_HELD: "" } });
       for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));
-      process.exit(await new Promise((resolve) => { child.on("exit", (code) => resolve(code ?? 1)); child.on("error", () => resolve(2)); }));
+      const code = await new Promise((resolve) => { child.on("exit", (c) => resolve(c ?? 1)); child.on("error", () => resolve(null)); });
+      if (code != null) process.exit(code);
+      console.error("queue: python3 not found, running without a turn");
     }
     const { failures, cases } = await run(args);
     console.log(failures.length ? `FAIL ${failures.length} of ${cases.length}` : `ok ${cases.length} screenshots`);
