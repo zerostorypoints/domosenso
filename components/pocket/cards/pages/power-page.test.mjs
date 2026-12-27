@@ -176,3 +176,12 @@ test("with the energy component Now is the whole home, and its sheet says so", (
   assert.equal(sheet.querySelectorAll(".drow").length, 1);
   assert.match(text(sheet.querySelector(".rule")), /whole home/);
 });
+
+test("the home's power without a reading: a dash, and the sheet still speaks of the home", () => {
+  const ctx = ctxOf({ hass: energyHass({ "sensor.energy_home_power": st("unavailable", { device_class: "power", unit_of_measurement: "W" }) }) });
+  assert.equal(text(mount(ctx).querySelector('[data-square="now"] .num')), "—");
+  const sheet = power.powerSheet.render(ctx, power.powerSpec(ctx));
+  document.body.appendChild(sheet);
+  assert.match(text(sheet.querySelector(".rule")), /whole home/);
+  assert.ok(sheet.querySelector(".none").hidden);
+});

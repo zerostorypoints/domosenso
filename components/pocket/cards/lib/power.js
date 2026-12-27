@@ -13,8 +13,8 @@
 //   classOf(hass, id) -> device class | undefined   the state's, else the registry's
 //   watts(hass, id) -> number | null    a power sensor's value in W (W, kW, MW), null when not a number
 //   powerNow(hass, groups) -> {watts, entities: [id], home?: true} | null   the home's power now: with
-//       the energy component its own figure (home: true; null while that has no reading, never a sum in
-//       its place), else the sum of the power sensors that measure separate loads (COUNTED below);
+//       the energy component its own figure (home: true; watts null while that has no reading, never a
+//       sum in its place), else the sum of the power sensors that measure separate loads (COUNTED below);
 //       null with no power sensor reading
 //   calculated(hass, id) -> boolean   a sensor a component works out from the home's meters (energy's,
 //       installation-diagram's): shown like any other, but no meter and never part of the sum
@@ -35,9 +35,11 @@ import { entityArea, haAreaOf, registryIndex, shownEntity } from "./sensors.js";
 export const CLASSES = ["power", "apparent_power", "power_factor", "energy", "current", "voltage"];
 const GONE = new Set(["unavailable", "unknown"]);
 export const HOME_POWER = "sensor.energy_home_power";
-const CALCULATED_BY = new Set(["energy", "installation-diagram"]);
-// Averages of the energy component that Home Assistant's statistics make: they carry no mark.
-const AVERAGES = new Set(["sensor.energy_surplus_15min", "sensor.energy_home_average_24h"]);
+const DIAGRAM = "sensor.installation_diagram";
+// By id, not by the mark `component`: Home Assistant drops a sensor's own attributes while it is
+// unavailable, and those its statistics and utility meters make never have the mark.
+const OF_ENERGY = /^sensor\.energy_((home|solar|battery|grid|green|surplus)_power|home_from_(solar|battery|grid)|(used|solar|bought|sold)_today|(meter_)?green_(given|taken)_today|surplus_15min|home_average_24h)$/;
+const OF_DIAGRAM = /^sensor\.installation_.+_power$/;
 const FACTORS = { w: 1, kw: 1000, mw: 1e6 };
 
 export function classOf(hass, id) {
@@ -129,16 +131,14 @@ export function watts(hass, id) {
   return Number.isFinite(value) && factor ? value * factor : null;
 }
 
-export const calculated = (hass, id) => AVERAGES.has(id)
-  || CALCULATED_BY.has(hass?.states?.[id]?.attributes?.component);
+// A restored state is what Home Assistant kept of a component that is gone.
+const there = (hass, id) => !!hass?.states?.[id] && hass.states[id].attributes?.restored !== true;
+
+export const calculated = (hass, id) => (OF_ENERGY.test(id) && there(hass, HOME_POWER))
+  || (OF_DIAGRAM.test(id) && there(hass, DIAGRAM));
 
 export function powerNow(hass, groups) {
-  // A restored state is what Home Assistant kept of a component that is gone.
-  const home = hass?.states?.[HOME_POWER];
-  if (home && home.attributes?.restored !== true) {
-    const value = watts(hass, HOME_POWER);
-    return value == null ? null : { watts: value, entities: [HOME_POWER], home: true };
-  }
+  if (there(hass, HOME_POWER)) return { watts: watts(hass, HOME_POWER), entities: [HOME_POWER], home: true };
   // The highest power reading of each device (an entity without a device stands for itself).
   const best = new Map();           // device id or entity id -> {id, watts, device}
   for (const group of groups ?? []) {

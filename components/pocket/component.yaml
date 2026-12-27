@@ -119,8 +119,16 @@ consumes:
   - {component: audio-sensor, id: sensor.music_level}
   - {component: audio-sensor, id: sensor.music_spl_offset}
   - {component: audio-sensor, element: room-meter-card}
-  # With energy: the home's power now, in place of the sum of the meters.
-  - {component: energy, id: sensor.energy_home_power}
+  # With energy: the home's power now, in place of the sum of the meters. Its other power and energy
+  # sensors, and the diagram's blocks, are known by id so that they are not counted as meters.
+  - {component: energy, id: "sensor.energy_{home,solar,battery,grid}_power"}
+  - {component: energy, id: "sensor.energy_home_from_{solar,battery,grid}"}
+  - {component: energy, id: "sensor.energy_{used,solar,bought,sold}_today"}
+  - {component: energy, id: sensor.energy_green_power}
+  - {component: energy, id: "sensor.energy_green_{given,taken}_today"}
+  - {component: energy, id: sensor.energy_surplus_power}
+  - {component: installation-diagram, id: "sensor.installation_<block>_power"}
+  - {component: installation-diagram, id: sensor.installation_diagram}
   # With appliances: which doors are a machine's (attribute door_entity) and so no doors of the home.
   - {component: appliances, id: "sensor.appliances_<id>"}
   # With plants: the Plants page reads every plant.* the plants component sets up, its readings'

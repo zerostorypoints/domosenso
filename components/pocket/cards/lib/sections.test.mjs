@@ -52,7 +52,7 @@ test("Power: power now; a meter that reads nothing makes it worth a look", () =>
 
 test("Power with the energy component: the home's, and its sensors are no meters", () => {
   const garage = { "sensor.garage_power": st(0, { device_class: "power", unit_of_measurement: "W" }) };
-  const own = { device_class: "power", unit_of_measurement: "W", component: "energy" };
+  const own = { device_class: "power", unit_of_measurement: "W" };   // unavailable: the mark is gone
   const plain = pick(sectionsOf(ctxOf({ hass: powerHass(garage) })), "power");
   const power = pick(sectionsOf(ctxOf({ hass: energyHass({ ...garage, "sensor.energy_solar_power": st("unavailable", own) }) })), "power");
   assert.equal(power.head, "640 W");
