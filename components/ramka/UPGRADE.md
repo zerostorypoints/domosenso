@@ -2,6 +2,11 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.62.0 (unreleased) · Photos straight from a NAS (SPEC-109)
+
+Nothing to do. A home whose photos lie on a NAS can leave them there: mount the share in Home Assistant with an account that
+may only read, set `photo_source: /media/<name>` beside `photo_dir`, render and restart. See [PHOTOS.md](PHOTOS.md#photos-that-stay-on-a-nas).
+
 ## 0.60.0 (2026-12-27) · The solar forecast on the Energy page, a page Weather
 
 Nothing to do. With `energy` 0.5.0 and its input `forecast` the Energy page has one more view, Forecast (SPEC-107): what the

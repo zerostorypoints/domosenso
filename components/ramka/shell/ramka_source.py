@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+"""The Ramka's photos from a folder outside /config/www, such as a NAS share mounted at /media/photos
+(input photo_source, SPEC-109). The photos stay there and nothing is ever written there.
+
+    ramka_source.py index  <source> <state dir>                         -> {"photos": n, "pending": m}
+    ramka_source.py albums <source> <state dir>                         -> {"albums": [...]}
+    ramka_source.py pick <photo_dir> <source> <state dir> <count> [<album path> ...]
+                                                    -> {"event": ..., "folder": ..., "photos": [...]}
+
+`index` lists the photos into <state dir>/.ramka_photos.json and reads the date and camera of the new
+and changed ones, for at most BUDGET seconds, since Home Assistant ends a shell command after 60;
+"pending" says how many are left for the next run. The list and the rotation name the family's folders,
+so both lie outside www, which Home Assistant serves without a login.
+
+`pick` draws as ramka_pick.py does and writes the series as screen-sized JPEGs without EXIF (no place)
+into <photo_dir>/@series, with <photo_dir>/index.json for the captions of these photos only. The series
+before stays too, as a screen may still show it; older copies go. With the source out of reach the last
+series is returned again.
+"""
+import hashlib
+import json
+import os
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+
+from PIL import Image, ImageOps
+
+import ramka_index
+import ramka_pick
+
+LIST_NAME = ".ramka_photos.json"
+SERIES_DIR = "@series"
+BUDGET = 40  # seconds of reading per index run
+LIST_AGE = 600  # seconds a listing holds; the runs that go on reading dates do not list again
+READERS = 4
+MAX_EDGE = 1920
+SKIP_SUFFIX = ".files"  # "<photo>.jpg.files": the thumbnails an old album program left beside each photo
+
+
+class Unreachable(Exception):
+    """The source cannot be read now: not mounted, switched off, or empty."""
+
+
+def write_json(path, data):
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+    os.replace(tmp, path)
+
+
+def walk(source):
+    """({path: (size, mtime)}, [folders that could not be read]) of the source's JPEGs below its top folder."""
+    found, failed, todo = {}, [], [""]
+    while todo:
+        rel = todo.pop()
+        try:
+            with os.scandir(os.path.join(source, rel)) as entries:
+                for e in entries:
+                    if e.name.startswith((".", "@", "#")):
+                        continue
+                    path = f"{rel}/{e.name}" if rel else e.name
+                    if e.is_dir():
+                        if not e.name.lower().endswith(SKIP_SUFFIX):
+                            todo.append(path)
+                    elif rel and e.name.lower().endswith((".jpg", ".jpeg")):
+                        st = e.stat()
+                        found[path] = (st.st_size, int(st.st_mtime))
+        except OSError as e:
+            failed.append(rel)
+            print(f"folder not read: {rel or source}: {e.strerror}", file=sys.stderr)
+    return found, failed
+
+
+def refresh_list(source, state_dir, max_age=LIST_AGE):
+    """The photo list, listed again when older than max_age. What is known of an unchanged photo stays,
+    and so do the photos of a folder that could not be read this time."""
+    path = os.path.join(state_dir, LIST_NAME)
+    known = ramka_pick.load_state(path)
+    photos = known.get("photos", {}) if known.get("source") == source else {}
+    if photos and 0 <= time.time() - known.get("listed", 0) < max_age:
+        return known
+    found, failed = walk(source)
+    if not found:  # an unmounted share is a missing or an empty folder: never a reason to forget the photos
+        if photos:
+            print("source out of reach, the list stays", file=sys.stderr)
+            return known
+        raise Unreachable(source)
+    new = {}
+    for rel, (size, mtime) in found.items():
+        old = photos.get(rel)
+        new[rel] = old if old and (old["size"], old["mtime"]) == (size, mtime) else {"size": size, "mtime": mtime}
+    for rel, old in photos.items():
+        if rel not in new and any(not f or rel.startswith(f + "/") for f in failed):
+            new[rel] = old
+    known = {"source": source, "listed": int(time.time()), "photos": new}
+    write_json(path, known)
+    return known
+
+
+def details(source, rel):
+    """What the caption needs of one photo; {"bad": True} for a damaged one, None when it cannot be read now."""
+    path = os.path.join(source, rel)
+    try:
+        when, size, info = ramka_index.taken(path)
+        if when is None:
+            with open(path, "rb") as f:  # a damaged photo reads, one on a NAS that went away does not
+                f.read(1)
+            return {"bad": True}
+    except OSError:
+        return None
+    return {"date": when, "w": size[0], "h": size[1], **info}
+
+
+def pending(photos):
+    return [rel for rel, p in photos.items() if "date" not in p and not p.get("bad")]
+
+
+def index(source, state_dir, budget=BUDGET):
+    start = time.monotonic()
+    known = refresh_list(source, state_dir)
+    photos = known["photos"]
+    todo = pending(photos)
+    with ThreadPoolExecutor(READERS) as pool:
+        for i in range(0, len(todo), 100):
+            if time.monotonic() - start > budget:
+                break
+            batch = todo[i:i + 100]
+            got = list(pool.map(lambda rel: details(source, rel), batch))
+            for rel, d in zip(batch, got):
+                if d:
+                    photos[rel].update(d)
+            if not any(got):  # nothing of a whole batch: the source went away
+                break
+    if todo:
+        write_json(os.path.join(state_dir, LIST_NAME), known)
+    return {"photos": len(photos), "pending": len(pending(photos))}
+
+
+def folders_of(photos):
+    out = {}
+    for rel in sorted(photos):
+        if not photos[rel].get("bad"):
+            folder, name = rel.rsplit("/", 1)
+            out.setdefault(folder, []).append(name)
+    return out
+
+
+def copy_for_screen(src, dst):
+    """A JPEG of at most MAX_EDGE pixels, turned upright, with its colour profile and no other metadata."""
+    with Image.open(src) as im:
+        icc = im.info.get("icc_profile") if im.mode == "RGB" else None
+        im.draft("RGB", (MAX_EDGE, MAX_EDGE))
+        im = ImageOps.exif_transpose(im).convert("RGB")
+        im.thumbnail((MAX_EDGE, MAX_EDGE))
+        im.info = {}
+        tmp = f"{dst}.{os.getpid()}.tmp"
+        im.save(tmp, "JPEG", quality=88, icc_profile=icc)
+    os.replace(tmp, dst)
+
+
+def caption_entry(source, photo_dir, rel, known):
+    """Copy one photo for the screen and return its entry for index.json; None when that fails."""
+    name = hashlib.sha1(f"{rel}|{known['size']}|{known['mtime']}".encode("utf-8")).hexdigest()[:20]
+    short = f"{SERIES_DIR}/{name}.jpg"
+    try:
+        if not os.path.exists(os.path.join(photo_dir, short)):
+            copy_for_screen(os.path.join(source, rel), os.path.join(photo_dir, short))
+        d = known if "date" in known else details(source, rel)
+    except Exception as e:  # Pillow raises many kinds for a damaged file
+        print(f"photo left out: {rel}: {e}", file=sys.stderr)
+        return None
+    if not d or d.get("bad"):
+        return None
+    folder = rel.rsplit("/", 1)[0]
+    extra = {k: v for k, v in d.items() if k not in ("size", "mtime", "w", "h")}
+    return {"path": short, "event": folder.rsplit("/", 1)[-1], "folder": folder, "width": d["w"], "height": d["h"], **extra}
+
+
+def reachable(source):
+    try:
+        with os.scandir(source) as entries:
+            return any(True for _ in entries)
+    except OSError:
+        return False
+
+
+def answer(entries):
+    first = entries[0] if entries else {"event": "", "folder": ""}
+    return {"event": first["event"], "folder": first["folder"], "photos": [e["path"] for e in entries]}
+
+
+def pick(photo_dir, source, state_dir, count, chosen=()):
+    series_dir = os.path.join(photo_dir, SERIES_DIR)
+    os.makedirs(series_dir, exist_ok=True)
+    index_path = os.path.join(photo_dir, "index.json")
+    before = ramka_pick.load_state(index_path)
+    last = [p for p in before.get("photos", [])[:before.get("series", 0)]
+            if os.path.exists(os.path.join(photo_dir, p["path"]))]
+    if not reachable(source):
+        print("source out of reach, the last series again", file=sys.stderr)
+        return answer(last)
+    try:
+        photos = refresh_list(source, state_dir, max_age=float("inf"))["photos"]
+    except Unreachable:
+        print("no photos in the source", file=sys.stderr)
+        return answer(last)
+    every = folders_of(photos)
+    folders = ramka_pick.choose(every, chosen)
+    if not folders:
+        return answer([])
+    state_path = os.path.join(state_dir, ramka_pick.STATE_NAME)
+    state = ramka_pick.fresh_state(ramka_pick.load_state(state_path), every)
+    entries = []
+    for _ in range(3):  # an event whose drawn photos are all damaged or gone: another one
+        folder = ramka_pick.pick_event(folders, state["photos"], state["last_event"])
+        state["last_event"] = folder
+        names = ramka_pick.series(folders[folder], state["photos"].setdefault(folder, []), max(count, 0))
+        made = [caption_entry(source, photo_dir, f"{folder}/{n}", photos[f"{folder}/{n}"]) for n in names]
+        entries = [e for e in made if e]
+        if entries or not names:
+            break
+    if not entries:
+        if reachable(source):
+            ramka_pick.save_state(state_path, state)
+        return answer(last)
+    ramka_pick.save_state(state_path, state)
+    now = {e["path"] for e in entries}
+    kept = entries + [p for p in last if p["path"] not in now]
+    write_json(index_path, {"generated": datetime.now().isoformat(timespec="seconds"), "count": len(kept),
+                            "series": len(entries), "photos": kept})
+    keep = {p["path"] for p in kept}
+    for name in os.listdir(series_dir):
+        if f"{SERIES_DIR}/{name}" not in keep:
+            try:
+                os.remove(os.path.join(series_dir, name))
+            except OSError:
+                pass
+    return answer(entries)
+
+
+def main(argv):
+    command, args = argv[0], argv[1:]
+    if command == "pick":
+        out = pick(args[0], args[1], args[2], int(args[3]), args[4:])
+    else:
+        try:
+            if command == "index":
+                out = index(*args)
+            else:
+                out = {"albums": ramka_pick.albums(folders_of(refresh_list(*args, max_age=float("inf"))["photos"]))}
+        except Unreachable:
+            print("source out of reach", file=sys.stderr)
+            out = {"photos": 0, "pending": 0} if command == "index" else {"albums": []}
+    print(json.dumps(out, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

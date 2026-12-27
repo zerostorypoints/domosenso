@@ -46,6 +46,23 @@ holds only other folders (`2026/`, `07/` above) is no event and never shown by i
 - from the captions only: a file Pillow cannot open (damaged, or not really a JPEG) gets no index
   entry; it can still be drawn and then shows without a caption, or not at all.
 
+## Photos that stay on a NAS
+
+With `photo_source` (0.62.0, SPEC-109) the photos stay in a folder outside `/config/www`, such as a NAS share mounted at
+`/media/photos`, and nothing is written there. `photo_dir` then holds only copies for the screen, at most 1920 pixels long and
+without EXIF, of the series on screen and the one before, in `@series/`.
+
+- **Mount the share with an account that may only read it.** Home Assistant's form for a network share has no read-only
+  switch, and an administrator can delete files in the media browser.
+- Everything below about events, the draw and albums is the same. Folders ending in `.files` are left out too: an old album
+  program's thumbnails, one folder per photo.
+- The list of all photos (`/config/.ramka_photos.json`) and the cycle (`/config/.ramka_rotation.json`) lie outside `www`,
+  because `/local/` needs no login and both name the folders. `index.json` names only the copied photos.
+- The list is made again at start and every 15 minutes. The dates of new photos are read in runs of 40 seconds, one after
+  another; a photo can be shown before its turn.
+- With the NAS off, the last series stays on screen and the list is kept.
+- The Folder integration is not needed.
+
 ## Event names come from the file system
 
 The name on screen is the last part of the folder's path, as it is: `2026/07/Lake trip` shows

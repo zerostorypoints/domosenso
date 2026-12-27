@@ -199,6 +199,16 @@
 [%- set index_command = 'python3 /config/shell/ramka_index.py ' ~ photo_dir -%]
 [%- set albums_command = 'python3 /config/shell/ramka_pick.py ' ~ photo_dir ~ ' --albums' -%]
 [%- set index_description = 'Rebuild ' ~ photo_dir ~ '/index.json: at start, every 15 min, on a folder change.' -%]
+[#- photo_source (SPEC-109): the photos lie outside www, such as a NAS share; shell/ramka_source.py lists them
+    into /config and puts only the series on screen into photo_dir. -#]
+[%- set photo_source = (inputs.photo_source | default(none) or '').rstrip('/') -%]
+[%- if photo_source -%]
+[%- if not photo_source.startswith('/') or "'" in photo_source or (photo_source ~ '/').startswith('/config/www/') -%][[ fail('ramka: photo_source is an absolute path outside /config/www, without a quote') ]][%- endif -%]
+[%- set source_command = 'python3 /config/shell/ramka_source.py ' -%]
+[%- set index_command = source_command ~ "index '" ~ photo_source ~ "' /config" -%]
+[%- set albums_command = source_command ~ "albums '" ~ photo_source ~ "' /config" -%]
+[%- set index_description = 'List the photos of ' ~ photo_source ~ ' and read their dates: at start and every 15 min.' -%]
+[%- endif -%]
 [%- endif -%]
 [#- The ambient pages this home has, in rotation order (0.2.0): climate, air, plants and photos only
     with their inputs (photos: photo_dir); status unless status_page is false (0.3.0). The input_select keeps all five options (FROZEN), so
@@ -1168,7 +1178,7 @@ shell_command:
   # response_variable. A templated command runs without a shell, its arguments split like a shell's:
   # each album is single-quoted, a quote in its name closed, escaped and reopened.
   [[ p ]]_pick: >-
-    python3 /config/shell/ramka_pick.py [[ photo_dir ]] {{ count | default(5) }}{% for a in (albums if albums is defined and albums is not string and albums is iterable else []) %} '{{ a | replace("'", "'\\''") }}'{% endfor %}
+    python3 /config/shell/[% if photo_source %]ramka_source.py pick [[ photo_dir ]] '[[ photo_source ]]' /config[% else %]ramka_pick.py [[ photo_dir ]][% endif %] {{ count | default(5) }}{% for a in (albums if albums is defined and albums is not string and albums is iterable else []) %} '{{ a | replace("'", "'\\''") }}'{% endfor %}
   # The albums to choose from (sensor.[[ p ]]_photo_albums): every folder that holds photos at some depth (SPEC-057).
   [[ p ]]_albums: [[ albums_command | yaml ]]
 [%- endif %]
@@ -3856,6 +3866,18 @@ automation:
           available: >-
             {% set lines = (albums.stdout | default('')).strip().splitlines() %}
             {{ (lines | last | from_json).albums if lines else [] }}
+[%- if photo_source %]
+      # A large archive's dates take longer than a shell command may run: go on until none is left.
+      - repeat:
+          sequence:
+            - action: shell_command.[[ p ]]_index
+              response_variable: indexed
+          until:
+            - condition: template
+              value_template: >-
+                {% set lines = (indexed.stdout | default('')).strip().splitlines() %}
+                {{ repeat.index >= 60 or not lines or (lines | last | from_json).pending == 0 }}
+[%- endif %]
 [%- endif %]
 
   # 5. The ambient rhythm: climate 30 s, air 15 s, plants 20 s, a photo series (five of 10 s by
