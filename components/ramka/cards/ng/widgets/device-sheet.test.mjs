@@ -60,7 +60,7 @@ test("a tab for each aspect; one aspect has no row of tabs, none has the head an
 test("a device nothing tells the work of says so, and what would tell it", () => {
   const v = open(machine("no_data", { kind: "cooker", contact: null, remote: null, controls: {}, readings: {} }));
   assert.deepEqual([v.$(".sh b").textContent, v.line(), v.tabs()], ["Robot kuchenny", "Stan nieznany · Bath", []]);
-  assert.match(plain(v.$(".dv-help").textContent), /gniazdko z pomiarem mocy/);
+  assert.match(plain(v.$(".dv-help").textContent), /pomiar mocy, w gniazdku albo w obwodzie/);
   const measured = open(machine("no_data", { kind: "cooker", contact: null, remote: null, controls: {}, readings: { power: "sensor.w" } }));
   assert.match(plain(measured.$(".dv-help").textContent), /^Moc tego urządzenia jest mierzona/);
 });

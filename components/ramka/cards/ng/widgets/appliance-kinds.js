@@ -3,7 +3,8 @@
 // is behind the glass of the still one (appliance-still.js), and what a run puts in; `rim`: what tells the kind from
 // afar is its opening (art/appliances/geometry.js), so much wider that its frame is in it; `words`: a phase that
 // is called differently for this kind; `simple`: it is on or off and has no run, so nothing of it is waited for; `states`: its
-// sensor's words as this page's, none of which a run has: a speaker that pauses keeps nobody waiting.
+// sensor's words as this page's, none of which a run has: a speaker that pauses keeps nobody waiting; `always`: it is
+// never off, so nobody is told that it does not run.
 const DRUM = { inside: ["drum"], load: "laundry", rim: 1.2 };
 export const KINDS = {
   washer: { icon: "washer", laundry: true, picture: "washer", ...DRUM },
@@ -12,6 +13,11 @@ export const KINDS = {
   dishwasher: { icon: "kitchen", laundry: false, picture: "dishwasher", inside: ["dishwasher-inside", "dishwasher-hubs"], rim: 1.06, words: { wash: "dishes" } },
   // Its food lies in the window like the picture `food`, seen from above; `finished`: when it is done nothing has to be taken out.
   cooker: { icon: "cooker", laundry: false, picture: "cooker", inside: ["cooker-inside"], food: "cooker-food", rim: 1, finished: true },
+  oven: { icon: "oven", laundry: false, picture: "oven", inside: ["oven-inside"], rim: 1, finished: true },
+  hob: { icon: "hob", laundry: false, picture: "hob", inside: [], rim: 1, finished: true },
+  kettle: { icon: "kettle", laundry: false, picture: "kettle", inside: ["kettle-inside"], rim: 1, finished: true },
+  // Always on: whether its compressor works now is no news, so it rests on every page and is not in Ambient.
+  fridge: { icon: "fridge", laundry: false, picture: "fridge", inside: [], rim: 1, simple: true, always: true, states: { cooling: "chilling", idle: "at_rest" } },
   speaker: { icon: "speaker", laundry: false, picture: "speaker", inside: ["speaker-woofer"], rim: 1.3, simple: true, states: { playing: "playing", paused: "stopped", ready: "quiet", off: "off" } },
   air_conditioner: { icon: "air_conditioner", laundry: false, picture: "air-conditioner", inside: [], rim: 1, simple: true,
     states: { off: "off", cool: "cooling", heat: "heating", dry: "drying", fan_only: "fan", auto: "auto", heat_cool: "auto" } },

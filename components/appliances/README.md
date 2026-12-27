@@ -35,7 +35,15 @@ An LG TV (integration `webostv`) is `unavailable` while it is off, and so `offli
 `webostv.turn_on` wakes it (Wake-on-LAN); with that automation it is `off` and can be switched on. Waking needs the TV's own setting for it and is
 sure only by cable.
 
-A `cooker` is a cooking processor. Most tell Home Assistant nothing about their work, a cloud account with recipes included: put it on a plug and give it
+An `oven`, a `hob`, a `kettle` and a `cooker` (a cooking processor) are known by `power` alone. Power tells that they work, never how hot they are, which zone is on
+or what the program is; and one that is `ready` may still be hot. A hob ends without `done`, a kettle is `done` for 10 minutes, an oven for 30. `end_after` is 0.5 minutes for a
+kettle, 2 for a hob and 15 for the others by default: an oven that holds its temperature draws nothing for minutes, a hob at a low step for seconds. Ovens and hobs are
+wired, often on several phases: they need a meter of that circuit, not a plug, and one circuit for both cannot tell them apart.
+
+A `fridge` is always on. It takes `power` (`entity` and `above` only), `door`, or both: `cooling` while its compressor draws more than `above`, else `idle`, without `power`
+`no_data`. `idle` does not say that it is cold inside: name a sensor for that in `readings.temperature`. Nothing here warns of a door left open. Never switch its plug.
+
+Most cooking processors tell Home Assistant nothing about their work, a cloud account with recipes included: put it on a plug and give it
 `power`, or list it as a device without a state (below).
 
 ### Devices of the home
@@ -79,7 +87,7 @@ of `state` and `power`; whatever else the machine reports is optional, and what 
 ```yaml
 appliances:
   - id: washer
-    kind: washer              # washer | dryer | washer_dryer | dishwasher | speaker | air_conditioner | tv
+    kind: washer              # washer | dryer | washer_dryer | dishwasher | cooker | oven | hob | kettle | fridge | speaker | air_conditioner | tv
     state: sensor.washer_state
     phase: sensor.washer_phase
     ends: sensor.washer_end
@@ -173,6 +181,7 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 | `delayed` | a delayed start is set |
 | `running`, `paused` | a program is under way; a speaker that is `paused` holds what it played |
 | `playing` | a speaker plays |
+| `cooling`, `idle` | a fridge's compressor works, or does not at the moment |
 | `cool`, `heat`, `heat_cool`, `auto`, `dry`, `fan_only` | an air conditioner is on, in this mode |
 | `done` | it has ended and waits to be emptied; also while the dryer loosens the load |
 | `error` | the machine reports a fault |
@@ -201,7 +210,7 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 A speaker's sensor has only `component`, `id`, `kind`, `label`, `order`, `player`, `controls`, `readings`, `area`, `area_name`, `contact` and
 `powered`; the others are absent, not null. An air conditioner's has `climate` and `last_mode` in place of `player` and `controls`.
 
-- `done` follows only a run that was seen. It lasts until the door opens, a new run begins or 12 hours pass; without a
+- `done` follows only a run that was seen; how long it lasts for what cooks stands above. For the others it lasts until the door opens, a new run begins or 12 hours pass; without a
   `door`, or with one that was never seen closed since the run began, 2 hours.
 - A fault does not end a run: a wash that goes on after it keeps its start.
 - A phase left over from the last load is not shown: it counts once the machine reports another one during the run.

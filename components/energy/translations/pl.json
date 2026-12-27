@@ -267,7 +267,11 @@
         "speaker": "Głośnik",
         "air_conditioner": "Klimatyzator",
         "tv": "Telewizor",
-        "cooker": "Robot kuchenny"
+        "cooker": "Robot kuchenny",
+        "oven": "Piekarnik",
+        "hob": "Płyta grzewcza",
+        "kettle": "Czajnik",
+        "fridge": "Lodówka"
       }
     },
     "device": {

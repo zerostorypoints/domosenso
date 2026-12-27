@@ -12,7 +12,7 @@
 import { HOME, mountHome } from "./appliances-home.js";
 import { registerPage } from "../shell/pages.js";
 import { CHEVRON, esc } from "../widgets/base.js";
-import { applianceIds, clock, displayWord, facts, lines, machines as machinesOf, meterIds, progress, sentence, partName, settingIds, spaces, span, under } from "../widgets/appliance-data.js";
+import { applianceIds, clock, displayWord, facts, lines, machines as machinesOf, meterIds, progress, sentence, partName, settingIds, spaces, span, under, untold } from "../widgets/appliance-data.js";
 import { TOKENS } from "../design/tokens.js";
 import { mountMachine } from "../widgets/appliance.js";
 import { wideOf } from "../widgets/appliance-fit.js";
@@ -215,7 +215,7 @@ function namesThatFit(ctx, rest, w) {
   const chip = (words) => words.reduce((n, s) => n + widthOf(s) * NAME_EM + NAME_GAP, NAME_PAD);
   let rows = 1, x = chip([ctx.t("ng.appliances.rest_label")]) - NAME_PAD + NAME_GAP;
   const place = (size) => { if (x + size > w && x > 0) { rows++; x = 0; } x += Math.min(w, size); return rows <= NAME_ROWS; };
-  const sizes = rest.map((m) => chip(["offline", "no_data"].includes(m.state) ? [m.name, ctx.t(`ng.appliances.state.${m.state}`)] : [m.name])), number = chip([restingCount(ctx, rest), "mm"]);
+  const sizes = rest.map((m) => chip(m.state === "offline" || untold(m) ? [m.name, ctx.t(`ng.appliances.state.${m.state}`)] : [m.name])), number = chip([restingCount(ctx, rest), "mm"]);
   let n = 0;
   for (let i = 0; i < sizes.length; i++) {
     if (!place(sizes[i])) return n;
@@ -447,7 +447,7 @@ function mountRoom(host, ctx) {
     }
     for (const [id, card] of cards) if (!shown.has(id)) { card.destroy(); cards.delete(id); }
     fitted.set(plan.tiles.map((m) => cards.get(m.id)), { strip: plan.strip });
-    text(label, !plan.names.length ? "" : ctx.t(plan.names.some((m) => m.state === "no_data") ? "ng.appliances.others_label" : "ng.appliances.rest_label"));
+    text(label, !plan.names.length ? "" : ctx.t(plan.names.some(untold) ? "ng.appliances.others_label" : "ng.appliances.rest_label"));
     more.hidden = !plan.more.length;
     text(more.firstChild, plan.more.length ? restingCount(ctx, plan.more) : "", true);
     // A machine that has taken another form, or that was moved, has lost the focus.

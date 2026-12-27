@@ -5,7 +5,7 @@
 // shows its telling part (widgets/appliance-fit.js).
 import { TOKENS } from "../design/tokens.js";
 import { esc } from "./base.js";
-import { isIdle, lines, short } from "./appliance-data.js";
+import { isIdle, lines, short, untold } from "./appliance-data.js";
 import { about, fitTiles, widthOf } from "./appliance-fit.js";
 import { mountMachine } from "./appliance.js";
 import { stillPicture } from "./appliance-still.js";
@@ -194,7 +194,7 @@ export function nameOf(tag, machine) {
     write(ctx, m, now) {
       const s = lines(ctx, m, now);
       text(el.firstChild, m.name);
-      text(el.lastChild, ["offline", "no_data"].includes(m.state) ? s.big : "");
+      text(el.lastChild, m.state === "offline" || untold(m) ? s.big : "");
       const label = [m.name, s.big].join(", ");
       if (tag === "button" && el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
     },
@@ -205,8 +205,8 @@ export function nameOf(tag, machine) {
 // "8 not running": in the plural form of the language, from its own keys.
 export function restingCount(ctx, machines) {
   const count = machines.length;
-  // That it does not run is not said of one that nothing tells the work of.
-  if (machines.some((m) => m.state === "no_data")) return ctx.t("ng.appliances.more_count", { count });
+  // That it does not run is said only of what tells it.
+  if (machines.some(untold)) return ctx.t("ng.appliances.more_count", { count });
   const key = `ng.appliances.resting.${new Intl.PluralRules(ctx.lang).select(count)}`, said = ctx.t(key, { count });
   return said === key ? ctx.t("ng.appliances.resting.other", { count }) : said;
 }

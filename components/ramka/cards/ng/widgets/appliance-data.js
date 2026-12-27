@@ -25,6 +25,9 @@ const lastOf = (r) => { const since = date(r?.since), finished = date(r?.finishe
 // A name or an id of digits alone, as an Area called "101", comes as a number.
 const name = (v) => (v == null || v === "" ? null : String(v));
 
+// Nobody is told that it does not run: nothing tells it, or it is a fridge, which only rests between two times.
+export const untold = (m) => m.state === "no_data" || !!kindOf(m).always;
+
 // What a machine is and whether its run is open, by its sensor: an unavailable template sensor has lost its attributes.
 const known = new Map();
 function attributesOf(id, st) {
@@ -139,7 +142,7 @@ export function lines(ctx, m, now) {
   if (m.kind === "tv") return { status, phase, big: short(tvOf(ctx, m).source) || status, small, meter: meter(ctx, m), settings: [] };
   if (!runs(m)) {
     const { title, artist } = playOf(ctx, m);
-    return { status, phase, big, small: [title, artist].filter(Boolean).map((s) => short(s)), title, artist, meter: meter(ctx, m), settings: [] };
+    return { status, phase, big, small: [...[title, artist].filter(Boolean).map((s) => short(s)), ...(m.door === "open" ? [t("door.open")] : [])], title, artist, meter: meter(ctx, m), settings: [] };
   }
   if (m.state === "running") {
     phase = m.phase ? said(ctx, `ng.appliances.phase.${word(m)}`) : "";
@@ -197,6 +200,7 @@ export function facts(ctx, m, used = null) {
     if (source && !tv) heard.push({ key: "source", label: t("room.fact.source"), value: source, unit: "" });
     if (muted) heard.push({ key: "volume", label: t("room.fact.volume"), value: t("room.muted"), unit: "" });
     else if (volume !== null) heard.push({ key: "volume", label: t("room.fact.volume"), value: String(Math.round(volume * 100)), unit: tv ? "" : "%" });
+    if (m.door) heard.push({ key: "door", label: t("room.fact.door"), value: t(`room.door_is.${m.door}`), unit: "" });
     return [...heard, ...measured].slice(0, 3);
   }
   const spent = used === null ? [] : [{ key: "used", label: t("room.fact.used"), value: used.toLocaleString(ctx.lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), unit: "kWh" }];
@@ -222,12 +226,12 @@ export function displayWord(ctx, m) {
 
 // ---- Spaces: where the machines stand, by their Area in Home Assistant
 
-// all: false leaves out what nothing tells the work of.
+// all: false leaves out what nothing tells the work of, and what is always on.
 export function spaces(ctx, { all: every = true } = {}) {
   const by = new Map(), only = (ctx.config?.screen?.appliance_areas ?? []).map((v) => (v === "unassigned" ? UNASSIGNED : String(v)));
   for (const m of machines(ctx)) {
     const id = m.area ?? UNASSIGNED;
-    if ((only.length && !only.includes(id)) || (!every && m.state === "no_data")) continue;
+    if ((only.length && !only.includes(id)) || (!every && untold(m))) continue;
     if (!by.has(id)) by.set(id, []);
     by.get(id).push(m);
   }
@@ -248,7 +252,7 @@ export function sentence(ctx, space, now) {
   if (space.id === UNASSIGNED) return ctx.t("ng.appliances.unassigned_hint");
   // Of more than three only what is on, in the screen's order; of many of those their number.
   // That nothing works is said only of what tells it.
-  const told = space.machines.filter((m) => m.state !== "no_data"), { large, tiles } = layoutOf(told, { far: true }), on = !told.length ? space.machines.slice(0, 3) : told.length > 3 ? [...large, ...tiles].filter(isOn) : told;
+  const told = space.machines.filter((m) => !untold(m)), { large, tiles } = layoutOf(told, { far: true }), on = !told.length ? space.machines.slice(0, 3) : told.length > 3 ? [...large, ...tiles].filter(isOn) : told;
   if (!on.length) return ctx.t("ng.appliances.quiet");
   if (on.length > 3) {
     const key = `ng.appliances.busy.${new Intl.PluralRules(ctx.lang).select(on.length)}`, said = ctx.t(key, { count: on.length });
@@ -257,8 +261,8 @@ export function sentence(ctx, space, now) {
   const all = on.map((m, i) => {
     const kind = ctx.t(`ng.appliances.kind.${m.kind}`), name = i && m.name === kind ? ctx.t(`ng.appliances.mid.${m.kind}`) : m.name;
     const doing = m.state === "running" && m.phase ? said(ctx, `ng.appliances.says.${word(m)}`) : "";
-    // A machine that is off stands still; a unit on the wall is only switched off.
-    const state = m.state !== "off" ? m.state : m.climate ? "not_on" : m.kind === "tv" ? "switched_off" : m.state;
+    // A machine that is off stands still; a unit on the wall is only switched off, and a hob does not run: it may still be hot.
+    const state = ["off", "ready"].includes(m.state) && kindOf(m).finished ? "not_running" : m.state !== "off" ? m.state : m.climate ? "not_on" : m.kind === "tv" ? "switched_off" : m.state;
     if (state === "done" && kindOf(m).finished) return { name, key: "finished", does: ctx.t("ng.appliances.says.finished") };
     return { name, key: doing ? word(m) : state, does: doing || ctx.t(`ng.appliances.says.${state}`) };
   });

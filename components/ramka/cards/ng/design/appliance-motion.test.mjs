@@ -18,6 +18,8 @@ test("every row of the motion table has its scene", () => {
     ["offline", { kind: "air_conditioner", state: "offline" }],
     ["screen", { kind: "tv", state: "showing" }], ["black", { kind: "tv", state: "off" }], ["offline", { kind: "tv", state: "offline" }],
     ["cook", { kind: "cooker" }], ["done", { kind: "cooker", state: "done" }], ["off", { kind: "cooker", state: "no_data" }],
+    ["bake", { kind: "oven" }], ["simmer", { kind: "hob" }], ["boil", { kind: "kettle" }], ["done", { kind: "kettle", state: "done" }], ["off", { kind: "hob", state: "no_data" }],
+    ["hum", { kind: "fridge", state: "chilling" }], ["rest", { kind: "fridge", state: "at_rest" }], ["off", { kind: "fridge", state: "no_data" }], ["offline", { kind: "fridge", state: "offline" }], ["rest", { kind: "fridge", state: "at_rest", door: "open" }], ["ready", { kind: "oven", state: "ready", door: "open" }],
     ["run", { kind: "dryer" }], ["anticrease", { kind: "dryer", state: "done", phase: "anticrease" }],
     ["done", { state: "done" }], ["paused", { state: "paused", phase: "spin" }], ["error", { state: "error" }],
     ["open", { state: "off", door: "open" }], ["open", { state: "ready", door: "open" }],
@@ -37,6 +39,11 @@ test("standing scenes do not move", () => {
     assert.equal(moving(s, "full"), false, s);
     assert.deepEqual(frameAt(s, 0, "full"), frameAt(s, 5000, "full"), s);
   }
+});
+
+test("what works in the kitchen moves by CSS alone: the loop of the machines rests", () => {
+  for (const s of ["bake", "simmer", "boil", "hum", "rest"]) assert.equal(moving(s, "full"), false, s);
+  assert.deepEqual(["simmer", "boil", "bake", "hum"].map((s) => { const f = frameAt(s, 0, "still"); return [f.steam > 0, f.ember]; }), [[true, 0], [true, 0], [false, 1], [false, 0]]);
 });
 
 test("wash turns both ways and rests", () => {

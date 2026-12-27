@@ -9,7 +9,7 @@ Nothing to do. With `appliances` 0.6.0 and `energy` 0.6.0:
 - The view *Devices* of the Energy page is called *Usage*, so that *Devices* is one page. It names the machines without a meter under its list.
 - A device of the home inputs that nothing tells the work of stands on the page Appliances as "State unknown". Ambient leaves it out.
 - A kind this version has no picture of is shown by its name with a plain icon; before, it was missing without a word.
-- New kind `cooker`, a cooking processor, with its own picture. Ramka never starts it.
+- New kinds with their own pictures: `cooker` (a cooking processor), `oven`, `hob`, `kettle` and `fridge`. Ramka only shows them.
 
 ## 0.66.0 (unreleased) · Ramka NG at phone sizes (SPEC-108)
 

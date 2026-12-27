@@ -267,7 +267,11 @@
         "speaker": "Speaker",
         "air_conditioner": "Air conditioner",
         "tv": "TV",
-        "cooker": "Cooking processor"
+        "cooker": "Cooking processor",
+        "oven": "Oven",
+        "hob": "Hob",
+        "kettle": "Kettle",
+        "fridge": "Fridge"
       }
     },
     "device": {

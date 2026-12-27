@@ -38,6 +38,9 @@ New state `no_data`. New attribute `runs`: whether this kind works in runs with 
 by it and needs no list of kinds. New kind `cooker`, a cooking processor: known by `power`, or in the list without a state. It is done when it has ended; nothing says
 "take it out". No surface starts it, heats or sets a speed.
 
+New kinds `oven`, `hob` and `kettle`, known by `power` in the same way. How long one must be quiet to have ended, and how long `done` is news, differs: 15 and 30 minutes for an oven, whose
+heater pauses; 2 and none for a hob, which when off is only off; half a minute and 10 for a kettle. New kind `fridge`: always on, no run; `cooling` or `idle` by its compressor's power, `no_data` with a door alone.
+
 ## Energy
 
 - A machine is called as on every other page. The Energy settings name only what is no machine.
@@ -54,3 +57,5 @@ by it and needs no list of kinds. New kind `cooker`, a cooking processor: known 
 - `no_data` rests and is never waited for: "State unknown" and no claim that it does not work. Ambient leaves it out. Its window says why it is empty.
 - A kind this version does not know is shown by its name with a plain icon.
 - `cooker`: pictures of an invented one, food that turns slowly while it runs. AI-generated, as the others.
+- `oven`, `hob`, `kettle`, `fridge`: the same. Their pictures show that they draw power, by CSS alone; no zone, heat or boiling is claimed, and "Not running" is no word about being safe to touch.
+- `fridge` rests on every page, whether its compressor works or not, and is not in Ambient: every half hour it would take the place of what someone waits for.

@@ -1598,7 +1598,11 @@
         "speaker": "Speaker",
         "air_conditioner": "Air conditioner",
         "tv": "TV",
-        "cooker": "Cooking processor"
+        "cooker": "Cooking processor",
+        "oven": "Oven",
+        "hob": "Hob",
+        "kettle": "Kettle",
+        "fridge": "Fridge"
       },
       "mid": {
         "washer": "washing machine",
@@ -1608,7 +1612,11 @@
         "speaker": "speaker",
         "air_conditioner": "air conditioner",
         "tv": "TV",
-        "cooker": "cooking processor"
+        "cooker": "cooking processor",
+        "oven": "oven",
+        "hob": "hob",
+        "kettle": "kettle",
+        "fridge": "fridge"
       },
       "state": {
         "off": "Off",
@@ -1629,7 +1637,9 @@
         "fan": "Fan only",
         "auto": "Auto",
         "showing": "On",
-        "no_data": "State unknown"
+        "no_data": "State unknown",
+        "chilling": "Cooling",
+        "at_rest": "At rest"
       },
       "display": {
         "running": "ON",
@@ -1678,9 +1688,12 @@
         "fan": "{name} moves the air",
         "auto": "{name} is on automatic",
         "not_on": "{name} is off",
+        "not_running": "{name} is not running",
         "showing": "{name} is on",
         "switched_off": "{name} is off",
         "no_data": "{name} does not tell what it does",
+        "chilling": "{name} is cooling",
+        "at_rest": "{name} is at rest",
         "finished": "{name} is done"
       },
       "all": {
@@ -1711,9 +1724,12 @@
         "fan": "{names} move the air",
         "auto": "{names} are on automatic",
         "not_on": "{names} are off",
+        "not_running": "{names} are not running",
         "showing": "{names} are on",
         "switched_off": "{names} are off",
         "no_data": "{names} do not tell what they do",
+        "chilling": "{names} are cooling",
+        "at_rest": "{names} are at rest",
         "finished": "{names} are done"
       },
       "and": "{names} and {last}",
@@ -1754,7 +1770,7 @@
           "error": "Read the message on the machine's display.",
           "offline": "Check that the machine has power and a network connection.",
           "no_data_power": "The power of this device is measured, but the home is not set up to tell from it whether the device works.",
-          "no_data": "Home Assistant is not told whether this device works. A plug that measures its power, or an integration of the device, would tell it."
+          "no_data": "Home Assistant is not told whether this device works. A meter of its power, in a plug or in its circuit, or an integration of the device, would tell it."
         },
         "remote": {
           "washer": "To control it from here, switch on remote control at the washing machine. Many machines ask for this before every start.",
@@ -1834,14 +1850,20 @@
           "dryer": "This drying",
           "washer_dryer": "This programme",
           "dishwasher": "This wash",
-          "cooker": "This cooking"
+          "cooker": "This cooking",
+          "oven": "This baking",
+          "hob": "This cooking",
+          "kettle": "This boil"
         },
         "last": {
           "washer": "Last wash",
           "dryer": "Last drying",
           "washer_dryer": "Last programme",
           "dishwasher": "Last wash",
-          "cooker": "Last cooking"
+          "cooker": "Last cooking",
+          "oven": "Last baking",
+          "hob": "Last cooking",
+          "kettle": "Last boil"
         }
       },
       "climate": {

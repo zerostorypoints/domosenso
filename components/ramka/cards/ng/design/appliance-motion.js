@@ -6,7 +6,8 @@
 // its rising side, lets it go near the top, it falls in an arc, squashes as it lands and slides back.
 
 export const SCENES = ["off", "offline", "ready", "on", "delayed", "run", "wash", "rinse", "drain", "spin", "steam", "dry", "cool",
-  "anticrease", "done", "paused", "error", "open", "spray", "mist", "play", "quiet", "shut", "chill", "warm", "breeze", "screen", "black", "cook"];
+  "anticrease", "done", "paused", "error", "open", "spray", "mist", "play", "quiet", "shut", "chill", "warm", "breeze", "screen", "black", "cook",
+  "bake", "simmer", "boil", "hum", "rest"];
 
 const RAMP = 0.8;                 // seconds to start turning and to stop
 const LEG = 9, REST = 2;          // wash: one way, still, the other way, still
@@ -26,9 +27,14 @@ const LIGHT = {
   drain: [.14, .6], spin: [.14, .6], steam: [.14, .6], dry: [.1, 1], cool: [.14, .5], anticrease: [.24, .3], done: [.14, .4],
   paused: [.36, .3], error: [.45, .8], open: [0, .25], spray: [.02, 1], mist: [.06, .9], play: [0, 0], quiet: [.22, 0],
   shut: [0, 0], chill: [0, .22], warm: [0, .26], breeze: [0, .12], screen: [0, 0], black: [0, 0], cook: [.04, .3],
+  bake: [.03, .5], simmer: [0, .9], boil: [0, .5], hum: [0, .9], rest: [0, 0],
 };
 // The colour of that light, a name of APPLIANCE's tones in tokens.js.
-const TONES = { wash: "water", rinse: "water", drain: "water", spin: "water", steam: "water", dry: "heat", cool: "heat", error: "alert", on: "on", spray: "lamp", mist: "lamp-warm", chill: "water", warm: "heat" };
+const TONES = { wash: "water", rinse: "water", drain: "water", spin: "water", steam: "water", dry: "heat", cool: "heat", error: "alert", on: "on", spray: "lamp", mist: "lamp-warm", chill: "water", warm: "heat", bake: "heat", simmer: "heat", boil: "water", hum: "water" };
+// What works in the kitchen, known by its power: that it works, not what it does.
+const KITCHEN = { cooker: "cook", oven: "bake", hob: "simmer", kettle: "boil" };
+// Steam, over a pot and out of a spout.
+const STEAM = { simmer: .8, boil: 1 };
 // The air conditioner's: what it does with the air that comes out of it.
 const AIR = { off: "shut", cooling: "chill", drying: "chill", heating: "warm", fan: "breeze", auto: "breeze" };
 export const blows = (scene) => ["chill", "warm", "breeze"].includes(scene);
@@ -39,13 +45,14 @@ const PHASES = {
   dryer: { steam: "steam", dry: "dry", cool: "cool", anticrease: "anticrease" },
 };
 
-// Whether the open picture is shown: only for a machine that is known not to run, and not for a dishwasher,
-// which has none.
-export const isOpen = ({ kind, state, door }) => door === "open" && kind !== "dishwasher" && state !== "running" && state !== "offline";
+// Whether the open picture is shown: only for a machine that is known not to run, and for one
+// that has such a picture.
+const OPENS = ["washer", "dryer", "washer_dryer"];
+export const isOpen = ({ kind, state, door }) => door === "open" && OPENS.includes(kind) && state !== "running" && state !== "offline";
 
 // The scene of a machine. A fault keeps its own light, whether the door is open or not.
 // Whether the machine's display is lit: it is switched on, as far as is known. One that is done may have switched itself off.
-export const isLit = ({ state, powered }) => (state === "offline" ? false : typeof powered === "boolean" ? powered : ["delayed", "running", "paused", "done"].includes(state));
+export const isLit = ({ state, powered }) => (state === "offline" ? false : typeof powered === "boolean" ? powered : ["delayed", "running", "paused", "done", "chilling", "at_rest"].includes(state));
 
 export function sceneOf(machine) {
   const { kind, state, phase } = machine;
@@ -53,8 +60,8 @@ export function sceneOf(machine) {
   if (kind === "air_conditioner") return AIR[state] ?? "shut";
   if (kind === "tv") return state === "showing" ? "screen" : "black";
   if (kind === "speaker") return state === "playing" ? "play" : "quiet";
-  // Its power tells that it works, not whether it heats, stirs or chops.
-  if (kind === "cooker" && state === "running") return "cook";
+  if (kind === "fridge") return state === "chilling" ? "hum" : state === "at_rest" ? "rest" : "off";
+  if (state === "running" && Object.hasOwn(KITCHEN, kind)) return KITCHEN[kind];
   if (state === "running") return kind === "dishwasher" ? (phase === "dry" ? "mist" : "spray") : (PHASES[kind === "dryer" ? "dryer" : "washer"][phase] ?? "run");
   if (isOpen(machine)) return "open";
   if (state === "ready" && machine.powered === true) return "on";
@@ -109,7 +116,7 @@ export const waterLevel = (frame) => 1.04 - .62 * frame.water;
 const piece = () => ({ x: 0, y: 0, turn: 0, squash: 0 });
 export const newFrame = () => ({
   drum: 0, laundry: { x: 0, y: 0, turn: 0, squash: 0, ring: false, pieces: GARMENTS.map(piece), folds: FOLDS.map(piece) },
-  shake: 0, tilt: 0, water: 0, foam: 0, mist: 0, glow: 0, spray: 0, dim: 0, pause: 0, cone: 0, air: 0, screen: 0,
+  shake: 0, tilt: 0, water: 0, foam: 0, mist: 0, glow: 0, spray: 0, dim: 0, pause: 0, cone: 0, air: 0, screen: 0, steam: 0, ember: 0,
 });
 
 const clamp = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -226,7 +233,7 @@ function beat(s) {
 // slope, positive: higher on the left), shake in px, the rest 0..1. `out` is filled and returned.
 export function frameAt(scene, ms, motion, out = newFrame()) {
   const time = motion === "still" ? 0 : ms, l = out.laundry, full = motion !== "calm";
-  out.drum = 0; out.shake = 0; out.tilt = 0; out.water = 0; out.foam = 0; out.mist = 0; out.spray = 0; out.pause = 0; out.cone = 0; out.air = blows(scene) ? 1 : 0; out.screen = scene === "screen" ? 1 : 0;
+  out.drum = 0; out.shake = 0; out.tilt = 0; out.water = 0; out.foam = 0; out.mist = 0; out.spray = 0; out.pause = 0; out.cone = 0; out.air = blows(scene) ? 1 : 0; out.screen = scene === "screen" ? 1 : 0; out.steam = STEAM[scene] ?? 0; out.ember = scene === "bake" ? 1 : 0;
   [out.dim, out.glow] = LIGHT[scene];
   l.x = HEAP.x; l.y = HEAP.y; l.turn = 0; l.squash = 0; l.ring = scene === "spin";
   for (let i = 0; i < GARMENTS.length; i++) {
@@ -254,7 +261,7 @@ export function frameAt(scene, ms, motion, out = newFrame()) {
 
 // out = a towards b by k; angles go the short way.
 export function blendFrame(out, a, b, k) {
-  for (const key of ["shake", "tilt", "water", "foam", "mist", "glow", "spray", "dim", "pause", "cone", "air", "screen"]) out[key] = mix(a[key], b[key], k);
+  for (const key of ["shake", "tilt", "water", "foam", "mist", "glow", "spray", "dim", "pause", "cone", "air", "screen", "steam", "ember"]) out[key] = mix(a[key], b[key], k);
   out.drum = b.drum;
   const l = out.laundry, la = a.laundry, lb = b.laundry;
   l.ring = mix(+la.ring, +lb.ring, k);

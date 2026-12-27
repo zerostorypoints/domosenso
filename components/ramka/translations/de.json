@@ -1598,7 +1598,11 @@
         "speaker": "Lautsprecher",
         "air_conditioner": "Klimagerät",
         "tv": "Fernseher",
-        "cooker": "Küchenmaschine"
+        "cooker": "Küchenmaschine",
+        "oven": "Backofen",
+        "hob": "Kochfeld",
+        "kettle": "Wasserkocher",
+        "fridge": "Kühlschrank"
       },
       "mid": {
         "washer": "Waschmaschine",
@@ -1608,7 +1612,11 @@
         "speaker": "Lautsprecher",
         "air_conditioner": "Klimagerät",
         "tv": "Fernseher",
-        "cooker": "Küchenmaschine"
+        "cooker": "Küchenmaschine",
+        "oven": "Backofen",
+        "hob": "Kochfeld",
+        "kettle": "Wasserkocher",
+        "fridge": "Kühlschrank"
       },
       "state": {
         "off": "Aus",
@@ -1629,7 +1637,9 @@
         "fan": "Lüftet",
         "auto": "Automatik",
         "showing": "Ein",
-        "no_data": "Status unklar"
+        "no_data": "Status unklar",
+        "chilling": "Kühlt",
+        "at_rest": "In Ruhe"
       },
       "display": {
         "running": "LÄUFT",
@@ -1678,9 +1688,12 @@
         "fan": "{name} lüftet",
         "auto": "{name} läuft automatisch",
         "not_on": "{name} ist aus",
+        "not_running": "{name} läuft nicht",
         "showing": "{name} ist an",
         "switched_off": "{name} ist aus",
         "no_data": "{name}: Status unklar",
+        "chilling": "{name} kühlt",
+        "at_rest": "{name} ist in Ruhe",
         "finished": "{name} ist fertig"
       },
       "all": {
@@ -1711,9 +1724,12 @@
         "fan": "{names} lüften",
         "auto": "{names} laufen automatisch",
         "not_on": "{names} sind aus",
+        "not_running": "{names} laufen nicht",
         "showing": "{names} sind an",
         "switched_off": "{names} sind aus",
         "no_data": "{names}: Status unklar",
+        "chilling": "{names} kühlen",
+        "at_rest": "{names} sind in Ruhe",
         "finished": "{names} sind fertig"
       },
       "and": "{names} und {last}",
@@ -1754,7 +1770,7 @@
           "error": "Lies die Meldung auf der Anzeige des Geräts.",
           "offline": "Prüfe, ob das Gerät Strom und eine Netzwerkverbindung hat.",
           "no_data_power": "Die Leistung dieses Geräts wird gemessen, aber es ist nicht eingerichtet, daran zu erkennen, ob es läuft.",
-          "no_data": "Home Assistant erfährt nicht, ob dieses Gerät läuft. Ein Stecker, der die Leistung misst, oder eine Integration des Geräts würde es melden."
+          "no_data": "Home Assistant erfährt nicht, ob dieses Gerät läuft. Eine Leistungsmessung, im Stecker oder im Stromkreis, oder eine Integration des Geräts würde es melden."
         },
         "remote": {
           "washer": "Damit du von hier aus steuern kannst, schalte an der Waschmaschine die Fernsteuerung ein. Viele Geräte verlangen das vor jedem Start.",
@@ -1834,14 +1850,20 @@
           "dryer": "Dieser Trockengang",
           "washer_dryer": "Dieses Programm",
           "dishwasher": "Dieser Spülgang",
-          "cooker": "Dieser Kochgang"
+          "cooker": "Dieser Kochgang",
+          "oven": "Dieser Backgang",
+          "hob": "Dieser Kochgang",
+          "kettle": "Dieses Aufkochen"
         },
         "last": {
           "washer": "Letzte Wäsche",
           "dryer": "Letzter Trockengang",
           "washer_dryer": "Letztes Programm",
           "dishwasher": "Letzter Spülgang",
-          "cooker": "Letzter Kochgang"
+          "cooker": "Letzter Kochgang",
+          "oven": "Letzter Backgang",
+          "hob": "Letzter Kochgang",
+          "kettle": "Letztes Aufkochen"
         }
       },
       "climate": {

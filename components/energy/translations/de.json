@@ -267,7 +267,11 @@
         "speaker": "Lautsprecher",
         "air_conditioner": "Klimagerät",
         "tv": "Fernseher",
-        "cooker": "Küchenmaschine"
+        "cooker": "Küchenmaschine",
+        "oven": "Backofen",
+        "hob": "Kochfeld",
+        "kettle": "Wasserkocher",
+        "fridge": "Kühlschrank"
       }
     },
     "device": {

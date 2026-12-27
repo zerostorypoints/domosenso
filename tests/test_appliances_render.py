@@ -48,7 +48,7 @@ BAD_PLACE_AND_READINGS = [
     ({"id": "washer_"}, "id must be a slug"),
     ({"id": "wash__1"}, "id must be a slug"),
     ({"id": None}, "id must be a slug"),
-    ({"kind": "oven"}, "kind must be"),
+    ({"kind": "toaster"}, "kind must be"),
     ({"kind": None}, "kind must be"),
     ({"state": None}, "state or power"),
     ({"power": {"entity": "sensor.p", "above": 10}}, "state or power"),  # both given
@@ -1417,3 +1417,67 @@ def test_what_the_list_and_the_input_say_together_is_checked(tmp_path, devices, 
 def test_whether_a_kind_works_in_runs_is_told(tmp_path):
     blocks = render(tmp_path, [WASHER, {"id": "cooker", "kind": "cooker", "power": {"entity": "sensor.p", "above": 10}}, TV])["template"]
     assert [b["sensor"][0]["attributes"]["runs"] for b in blocks] == [True, True, False]
+
+
+# --- what cooks, and the fridge ---------------------------------------------------------------------------
+
+def by_power(kind, **power):
+    return {"id": kind, "kind": kind, "power": {"entity": "sensor.p", "above": 10, **power}}
+
+
+@pytest.mark.parametrize("kind, quiet", [("cooker", 15), ("oven", 15), ("hob", 2), ("kettle", 0.5)])
+def test_what_cooks_is_known_by_its_power_alone(tmp_path, kind, quiet):
+    (plain,) = machines(by_power(kind))
+    assert plain["power"]["end_after"] == quiet
+    (given,) = machines(by_power(kind, end_after=7))
+    assert given["power"]["end_after"] == 7
+    with pytest.raises(RenderError, match=f"a {kind} has no state; use power"):
+        render(tmp_path, [{"id": kind, "kind": kind, "state": "sensor.w_state"}])
+
+
+@pytest.mark.parametrize("kind, news", [("oven", 30), ("kettle", 10)])
+def test_what_cooks_is_done_only_for_a_while(tmp_path, kind, news):
+    seen = play(tmp_path, by_power(kind), watts((0, 0), (5, 2000), (15, 0)), until=2 * 3600)
+    assert states_of(seen) == ["ready", "running", "done", "ready"]
+    assert seen[-1][0] == at((15 + news) * 60)
+
+
+def test_a_hob_that_is_off_is_never_done(tmp_path):
+    # A low step switches the zone on and off within the two minutes: still one use.
+    seen = play(tmp_path, by_power("hob"), watts((0, 0), (5, 1500), (10, 0), (11, 1500), (15, 0)), until=3600)
+    assert states_of(seen) == ["ready", "running", "ready"]
+    assert seen[-1][0] == at(17 * 60)
+
+
+FRIDGE = {"id": "fridge", "kind": "fridge", "power": {"entity": "sensor.p", "above": 20}}
+
+
+def fridge_says(tmp_path, fridge, world):
+    block = render(tmp_path, [fridge])["template"][0]
+    device = native(evaluate(block["variables"]["device"], world, areas={}, stands={}))
+    sensor = block["sensor"][0]
+    said = {k: native(evaluate(v, world, device=device, areas={}, stands={})) if isinstance(v, str) else v for k, v in sensor["attributes"].items()}
+    return native(evaluate(sensor["state"], world, device=device)), said
+
+
+@pytest.mark.parametrize("word, unit, state, contact", [
+    ("85", "W", "cooling", True), ("20", "W", "idle", True), ("0.09", "kW", "cooling", True),
+    ("unavailable", "W", "offline", False), ("unknown", "W", "offline", False), ("85", "kWh", "offline", False)])
+def test_a_fridge_says_whether_its_compressor_works(tmp_path, word, unit, state, contact):
+    said_state, said = fridge_says(tmp_path, FRIDGE, {"sensor.p": (word, {"unit_of_measurement": unit})})
+    assert (said_state, said["contact"], said["runs"], said["kind"], said["powered"]) == (state, contact, False, "fridge", None)
+    assert said["readings"] == {"power": "sensor.p"}
+
+
+@pytest.mark.parametrize("word, door", [("on", "open"), ("off", "closed"), ("unavailable", None)])
+def test_a_fridge_known_by_its_door_alone(tmp_path, word, door):
+    state, said = fridge_says(tmp_path, {"id": "fridge", "kind": "fridge", "door": "binary_sensor.f"}, {"binary_sensor.f": (word, {})})
+    assert (state, said["door"], said["door_entity"], said["contact"]) == ("no_data", door, "binary_sensor.f", None)
+
+
+@pytest.mark.parametrize("change, text", [
+    ({"state": "sensor.x"}, "a fridge has no state"), ({"power": None}, "needs power or door"),
+    ({"power": {"entity": "sensor.p"}}, "power needs above"), ({"power": {"entity": "sensor.p", "above": 20, "end_after": 5}}, "end_after")])
+def test_a_fridge_is_checked(tmp_path, change, text):
+    with pytest.raises(RenderError, match=re.escape(text)):
+        render(tmp_path, [{**FRIDGE, **change}])

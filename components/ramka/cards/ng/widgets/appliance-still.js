@@ -6,7 +6,8 @@ import { HEAP, blows, frameAt, isOpen, loaded, newFrame, isLit, sceneOf, toneOf 
 import { applianceCss } from "../design/tokens.js";
 import { kindOf } from "./appliance-kinds.js";
 import { plainPicture } from "./appliance-plain.js";
-import { AIR_CSS, FOOD_CSS, PATCHES, TV_HIGH, pictureUrl, screenCss } from "./appliance.js";
+import { AIR_CSS, FOOD_CSS, PATCHES, TV_HIGH, pictureUrl, screenCss, spoutBox } from "./appliance.js";
+import { KITCHEN_CSS, bubblesHtml, embersHtml, steamHtml } from "./appliance-kitchen.js";
 
 const CSS = `
 :host { ${applianceCss()} display: block; position: relative; width: 100%; height: 100%; container-type: size; pointer-events: none; }
@@ -34,6 +35,7 @@ img, i { position: absolute; display: block; margin: 0; }
 :host([data-part="square"]) { --end: linear-gradient(to bottom, black 58%, transparent 96%); -webkit-mask-image: var(--end); mask-image: var(--end); }
 .in[data-square] { height: auto; aspect-ratio: 1; top: 50%; transform: translateY(-50%); }
 ${FOOD_CSS}.food img { width: 100%; height: 100%; }
+${KITCHEN_CSS}.bubble { transform: scale(var(--size)); }
 .standby { background: var(--app-standby); }
 .lamp { mix-blend-mode: overlay; left: 0; top: 0; width: 100%; height: 100%; background: var(--app-lamp); }
 .lamp[data-warm] { background: var(--app-lamp-warm); }
@@ -71,6 +73,15 @@ function html(machine, scene) {
   if (geo.screen) {
     const on = scene === "screen";
     return `<div class="frame" data-screen>${on ? '<i class="wall"></i>' : ""}<div class="screen" style="${box(...at)}">${on ? `<div class="scene">${PATCHES.map((p) => `<i class="patch" data-tone="${p}"></i>`).join("")}</div>` : ""}<i class="sheen"></i></div>${img(`${picture}-closed`, "body")}</div>`;
+  }
+  const steam = (from, at) => (f.steam ? `<div class="steam" data-from="${from}" style="${box(...at)};opacity:${f.steam}">${steamHtml()}</div>` : "");
+  const lamp = (more = "") => `<i class="light${more}" data-tone="${toneOf(scene)}" style="${box(...at)};opacity:${+f.glow.toFixed(2)}"></i>`, display = isLit(machine) ? `<i class="standby" style="${box(...(geo.display ?? []))}"></i>` : "";
+  if (geo.pot) return `<div class="frame" data-wall>${img(`${picture}-closed`, "body")}${lamp(" round")}${loaded(machine) ? img("hob-pot", "", `style="${box(...geo.pot)}"`) : ""}${steam("pot", geo.pot)}${display}</div>`;
+  if (geo.shut) return `<div class="frame">${img(`${picture}-closed`, "body")}${lamp()}${display}</div>`;
+  if (picture === "oven" || picture === "kettle") {
+    const full = loaded(machine), hole = picture === "oven" ? img("oven-inside", "oven-in") + (full ? img("oven-dish", "dish") : "") + (f.ember ? `<div class="embers">${embersHtml()}</div>` : "")
+      : img("kettle-inside", "bowl") + (full ? `<div class="water">${f.steam ? `<div class="bubbles">${bubblesHtml()}</div>` : ""}</div>` : "");
+    return `<div class="frame"><div class="hole" style="${box(...at)}">${hole}<i class="shade" style="opacity:${+f.dim.toFixed(2)}"></i></div>${img(`${picture}-closed`, "body")}${lamp()}${geo.spout ? steam("spout", spoutBox(geo)) : ""}${display}</div>`;
   }
   const heap = food ? (loaded(machine) ? `<div class="food">${img(food, "")}</div>` : "") : load && loaded(machine) ? img(load, "", `style="${box(.5 - size / 2 + l.x / 2, .5 - size / 2 + l.y / 2, size, size)}"`) : "";
   const open = isOpen(machine) && GEOMETRY[`${picture}-open`];

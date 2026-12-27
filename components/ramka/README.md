@@ -1809,9 +1809,13 @@ A kind this version does not know is shown by its name with a plain icon, on or 
 
 A `cooker` says that it works and that it is done, from its power alone; the food in its picture turns for "works" and tells no heat, speed or step.
 
+An `oven`, a `hob` and a `kettle` do the same: the lit oven with its dish, the pot on a zone, the water and the steam mean only "it draws power". Which zone is on, how hot anything is
+and whether the water boils nobody knows, and "Not running" does not say that it has cooled down. A `fridge` is always on: "Cooling" while its compressor works, else "At rest". It
+is never counted among what does not run, does not come forward when it cools and is not in Ambient; its open door is told on the page. Ramka switches none of them.
+
 ### The machines' pictures
 
-`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher, the speaker, the air conditioner, the TV and an invented cooking processor as layers (bodies with a clear
+`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher, the speaker, the air conditioner, the TV and an invented cooking processor, oven, hob, kettle and fridge as layers (bodies with a clear
 opening, the speaker's cone, drum, laundry, foam, the inside of the dishwasher). The widget `cards/ng/widgets/appliance.js` turns the
 drum, tumbles the laundry and draws water, mist, spray, air, the reflection on the glass and the display's digits.
 
