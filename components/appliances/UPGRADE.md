@@ -1,5 +1,10 @@
 # appliances: upgrade notes
 
+## 0.5.0
+
+Nothing to do. New: the kind `tv`, known by its `player`. Ramka shows and controls it from 0.63.0; an older one does not show it.
+With the component `energy` in the same home take 0.5.3 or later, which knows it is no machine with a run.
+
 ## 0.4.0
 
 Nothing to do. New: a machine's sensor has the attribute `door_entity`, the entity id of its `door` in the inputs, or null.

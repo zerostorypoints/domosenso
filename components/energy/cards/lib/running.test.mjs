@@ -44,11 +44,11 @@ test("a machine that works beside a paused one is the sentence; a paused picture
   assert.match(both.text, /running Dishwasher · from 15:00 Washing machine paused/);
   assert.equal(all(both.card, "[data-load=washer] .turn").length, 0);
 });
-test("a machine named by nobody is called by its kind; a speaker and an air conditioner are no load", (t) => {
+test("a machine named by nobody is called by its kind; a speaker, an air conditioner and a TV are no load", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
-  const text = part({ ...machine("running", { since: ago(5) }, "w2"), ...machine("playing", { kind: "speaker", label: "Radio" }, "radio"), ...machine("cool", { kind: "air_conditioner", label: "Cooler" }, "ac") }).text;
+  const text = part({ ...machine("running", { since: ago(5) }, "w2"), ...machine("playing", { kind: "speaker", label: "Radio" }, "radio"), ...machine("cool", { kind: "air_conditioner", label: "Cooler" }, "ac"), ...machine("on", { kind: "tv", label: "Telly" }, "tv") }).text;
   assert.match(text, /running Washing machine/);
-  assert.doesNotMatch(text, /Radio|w2/);
+  assert.doesNotMatch(text, /Radio|Telly|w2/);
 });
 test("a new state of a machine redraws both cards", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: NOW });

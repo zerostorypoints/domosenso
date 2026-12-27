@@ -1385,6 +1385,7 @@
         "off": "Auf der Seite Energie",
         "on": "Auch im Menü"
       },
+      "music": {"title": "Musik in Ambient", "takeover": "Übernimmt", "rotation": "In der Rotation", "off": "Nicht zeigen", "sub": {"takeover": "Spielt Musik, übernimmt sie den Bildschirm; wischen, um sie wegzuschicken", "rotation": "Spielt Musik, ist sie einer der Bildschirme", "off": "Musik erscheint nicht in Ambient"}},
       "appliances": {
         "title": "Geräte",
         "mode": "In Ambient",
@@ -1422,6 +1423,7 @@
       "theme": "Design",
       "font": "Schrift",
       "look": "Stil",
+      "music_mode": "Musik in Ambient",
       "appliances_mode": "Geräte in Ambient",
       "appliances_motion": "Bewegung der Geräte",
       "timer": "Timer zurück zu Ambient",
@@ -1583,7 +1585,8 @@
         "washer_dryer": "Waschtrockner",
         "dishwasher": "Geschirrspüler",
         "speaker": "Lautsprecher",
-        "air_conditioner": "Klimagerät"
+        "air_conditioner": "Klimagerät",
+        "tv": "Fernseher"
       },
       "mid": {
         "washer": "Waschmaschine",
@@ -1591,7 +1594,8 @@
         "washer_dryer": "Waschtrockner",
         "dishwasher": "Geschirrspüler",
         "speaker": "Lautsprecher",
-        "air_conditioner": "Klimagerät"
+        "air_conditioner": "Klimagerät",
+        "tv": "Fernseher"
       },
       "state": {
         "off": "Aus",
@@ -1610,7 +1614,8 @@
         "heating": "Heizt",
         "drying": "Entfeuchtet",
         "fan": "Lüftet",
-        "auto": "Automatik"
+        "auto": "Automatik",
+        "showing": "Ein"
       },
       "display": {
         "running": "LÄUFT",
@@ -1658,7 +1663,9 @@
         "drying": "{name} entfeuchtet",
         "fan": "{name} lüftet",
         "auto": "{name} läuft automatisch",
-        "not_on": "{name} ist aus"
+        "not_on": "{name} ist aus",
+        "showing": "{name} ist an",
+        "switched_off": "{name} ist aus"
       },
       "all": {
         "off": "{names} sind aus",
@@ -1687,7 +1694,9 @@
         "drying": "{names} entfeuchten",
         "fan": "{names} lüften",
         "auto": "{names} laufen automatisch",
-        "not_on": "{names} sind aus"
+        "not_on": "{names} sind aus",
+        "showing": "{names} sind an",
+        "switched_off": "{names} sind aus"
       },
       "and": "{names} und {last}",
       "sheet": {
@@ -1830,6 +1839,20 @@
           "dry": "Entfeuchten",
           "fan_only": "nur Lüften"
         }
+      },
+      "tv": {
+        "turn_on": "Einschalten",
+        "turn_off": "Ausschalten",
+        "volume": "Lautstärke",
+        "quieter": "leiser",
+        "louder": "lauter",
+        "sound": "Ton",
+        "muted": "stumm",
+        "heard": "ein",
+        "play": "Wiedergabe",
+        "play_pause": "Abspielen oder anhalten",
+        "source": "App oder Eingang",
+        "none": "nichts gewählt"
       }
     }
   },

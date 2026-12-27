@@ -268,8 +268,9 @@ test("rotation preserves custom order and only explicit choices write", () => {
     photos:{image:"image.frame"}, calendar:{entities:["calendar.family"]}, status:{items:[{entity:"sensor.print"}]} });
   const { calls, click } = setup({cfg, states:{...baseStates({rotation:"plan,photos,air"}), "input_select.photos":{state:"separate"}, "input_select.events":{state:"hide"}}});
   assert.equal(calls.length,0);
-  click('[data-rot="status"]');
-  assert.equal(calls.pop()[2].value,"plan,photos,air,status");
+  assert.equal(setup({cfg}).host.querySelector('[data-rot="status"]'),null,"no screen of Ambient any more");
+  click('[data-rot="climate"]');
+  assert.equal(calls.pop()[2].value,"plan,photos,air,climate");
   click('[data-set="photo_mode"] [data-v="interleaved"]');
   click('[data-set="event_preview"] [data-v="show"]');
   assert.deepEqual(calls.map(x=>[x[1],x[2].option]),[["select_option","interleaved"],["select_option","show"]]);
@@ -352,4 +353,27 @@ test("only configured weather screens are offered and their rotation order is pr
   click('[data-rot="radar"]');
   assert.equal(calls.at(-1)[2].value,"overview,clouds,radar");
   assert.equal(setup().host.querySelector('[data-rot="radar"]'),null);
+});
+
+test("the music's mode: the home's is pressed until this screen has its own; a local screen keeps its choice to itself", () => {
+  const helpers = { ...HELPERS, music_mode: "input_select.r_ng_wall_music_mode" }, media = { player: "media_player.speaker" };
+  const states = (own, home = "rotation", page = "on") => ({ ...baseStates(), "input_select.r_ng_wall_music_mode": { state: own }, "input_select.r_music_mode": { state: home }, "input_boolean.r_page_music": { state: page } });
+  const at = (own, ...o) => pressed(setup({ cfg: config({ prefix: "r", helpers, media }), states: states(own, ...o) }).host, "music_mode");
+  assert.deepEqual([at("home"), at("home", "takeover"), at("home", "takeover", "off"), at("off"), at("takeover")], [["rotation"], ["takeover"], ["off"], ["off"], ["takeover"]]);
+  const wall = setup({ cfg: config({ prefix: "r", helpers, media }), states: states("home") });
+  wall.click('[data-set="music_mode"] [data-v="off"]');
+  assert.deepEqual(wall.calls, [["input_select", "select_option", { entity_id: helpers.music_mode, option: "off" }]]);
+  const own = setup({ cfg: config({ prefix: "r", helpers, media, local: true }), states: states("home") });
+  own.click('[data-set="music_mode"] [data-v="off"]');
+  assert.deepEqual([own.calls, pressed(own.host, "music_mode")], [[], ["off"]]);
+  window.localStorage.clear();
+  assert.equal(setup({ cfg: config({ prefix: "r", media }) }).host.querySelector('[data-set="music_mode"]'), null, "no helper yet, no choice");
+});
+test("Energy's wiring and forecast are offered where the page has them", async () => {
+  await import("./energy.js");
+  const offered = (cfg, over = {}) => [...setup({ cfg: config(cfg), states: { ...baseStates(), ...over } }).host.querySelectorAll('[data-rot^="energy"]')].map((b) => [b.dataset.rot, b.textContent]);
+  const there = { "sensor.installation_diagram": { state: "on_grid" }, "sensor.energy_solar_forecast": { state: "3" } };
+  assert.deepEqual(offered({ energy_page: true, installation_page: true }, there), [["energy", "Energy"], ["energy_installation", "Installation"], ["energy_forecast", "Forecast"]]);
+  assert.deepEqual(offered({ energy_page: true }), [["energy", "Energy"]]);
+  assert.deepEqual(offered({}, there), []);
 });

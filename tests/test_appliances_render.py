@@ -1261,6 +1261,45 @@ def test_a_speaker_says_what_its_player_does(tmp_path, word, state, powered, con
     assert block["triggers"][2] == {"trigger": "state", "entity_id": "media_player.sofa", "to": None}
 
 
+# ---- A TV (SPEC-110): on or off, and nothing about what it shows
+
+TV = {"id": "tv", "kind": "tv", "player": "media_player.tv"}
+
+
+@pytest.mark.parametrize("change, text", [
+    ({"player": None}, "tv needs player, its media_player"),
+    ({"player": "switch.tv"}, "player must be a media_player entity"),
+    ({"climate": "climate.x"}, "a tv has no climate"),
+    ({"bass": "number.x"}, "a tv has no bass"),
+    ({"power": {"entity": "sensor.p", "above": 5}}, "a tv has no power"),
+    ({"readings": {"compressor": "sensor.x"}}, "readings has no 'compressor'"),
+])
+def test_a_tv_is_checked(tmp_path, change, text):
+    with pytest.raises(RenderError, match=re.escape(text)):
+        render(tmp_path, [{**TV, **change}])
+
+
+@pytest.mark.parametrize("word, state, powered, contact", [
+    ("on", "on", True, True), ("playing", "on", True, True), ("paused", "on", True, True), ("idle", "on", True, True),
+    ("off", "off", False, True), ("standby", "off", False, True), ("unavailable", "offline", None, False), ("unknown", "offline", None, False)])
+def test_a_tv_says_whether_it_is_on_and_no_title(tmp_path, word, state, powered, contact):
+    block = render(tmp_path, [{**TV, "readings": {"power": "sensor.p"}}])["template"][0]
+    world = {"media_player.tv": (word, {"media_title": "A private film", "source": "Cinema"})}
+    place = {"areas": {"living": "Living room"}, "stands": {"media_player.tv": "living"}}
+    device = native(evaluate(block["variables"]["device"], world, **place))
+    sensor = block["sensor"][0]
+    said = {k: native(evaluate(v, world, device=device, **place)) if isinstance(v, str) else v for k, v in sensor["attributes"].items()}
+    assert native(evaluate(sensor["state"], world, device=device)) == state
+    assert said == {"component": "appliances", "id": "tv", "kind": "tv", "label": None, "order": 0, "player": "media_player.tv",
+                    "controls": {}, "readings": {"power": "sensor.p"}, "area": "living", "area_name": "Living room", "contact": contact, "powered": powered}
+
+
+def test_a_speaker_in_standby_is_still_powered(tmp_path):
+    block = render(tmp_path, [SPEAKER])["template"][0]
+    device = native(evaluate(block["variables"]["device"], {"media_player.sofa": ("standby", {})}))
+    assert (device["state"], device["powered"]) == ("ready", True)
+
+
 # ---- An air conditioner (SPEC-106): on or off too, its state the mode of its climate entity
 
 AIR = {"id": "ac", "kind": "air_conditioner", "climate": "climate.living"}

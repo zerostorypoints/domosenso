@@ -7,7 +7,7 @@ import { fitBeside, fitTiles } from "../widgets/appliance-fit.js";
 import { meteredTile } from "../widgets/appliance-metered.js";
 import { openMachine } from "../widgets/appliance-sheet.js";
 import { slotOf } from "../widgets/appliance-still.js";
-import { TILE_CSS, arrange, fitter, text } from "../widgets/appliance-tile.js";
+import { TILE_CSS, arrange, fitter, text, tile } from "../widgets/appliance-tile.js";
 import { CHEVRON } from "../widgets/base.js";
 import { icon } from "../shell/icons.js";
 import { isResting, modeOf } from "./appliances.js";
@@ -18,6 +18,8 @@ const MOVING = 4;
 const TICK_MS = 15000, HEAD = 44, FOOT = 6, GAP = 14, LEAST_W = 150;
 // Where the machines would get smaller than SMALL the cards' heads give way: the row of rooms above has the large buttons.
 const LOW_HEAD = 30, SMALL = 120;
+// Across the room: a room's name is read from there too, and stays.
+const FAR_HEAD = 58;
 // On a phone the rooms are scrolled: a device is so high there at least.
 const PHONE = 560, PHONE_H = 150;
 
@@ -40,8 +42,8 @@ export function cellOf(bands, { w, h }, head = HEAD) {
 }
 // The columns that give the machines the most, and how the devices look in them: {bands, cols, cell, fit, head}.
 export function planOf(sizes, tiles, box, px, o = {}) {
-  const plan = columns(sizes, tiles, box, px, o, HEAD), tall = plan?.fit.tall ?? 0;
-  if (!plan || tall >= SMALL || box.w < PHONE) return plan;
+  const plan = columns(sizes, tiles, box, px, o, o.head ?? HEAD), tall = plan?.fit.tall ?? 0;
+  if (!plan || o.head || tall >= SMALL || box.w < PHONE) return plan;
   const low = columns(sizes, tiles, box, px, o, LOW_HEAD);
   return !tall || (low.fit.tall ?? 0) > tall * 1.08 ? low : plan;
 }
@@ -68,6 +70,10 @@ const CSS = `
 .aph .rm svg { flex: none; width: 20px; height: 20px; color: var(--muted); }
 .aph .rm svg:last-child { margin-left: auto; width: 18px; height: 18px; }
 .aph .rm b { min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aph[data-far] :is(.rm, .apt) { cursor: inherit; }
+.aph[data-far] .rm { padding: 0 22px; font-size: var(--t-scr-line); }
+.aph[data-far] .rm svg { width: 26px; height: 26px; }
+.aph[data-far] .rm svg:last-child { margin-left: 0; }
 /* A narrow card keeps its name whole and does without the arrow. */
 .aph .rmc { container-type: inline-size; }
 @container (max-width: 210px) { .aph .rm svg:last-child { display: none; } }
@@ -88,16 +94,17 @@ const CSS = `
 .aph .apt .curve .when .at { display: none; }
 ${CURVE_CSS}${TILE_CSS}`;
 
-export function mountHome(host, ctx) {
+// far: Ambient's screen (pages/ambient-appliances.js): larger words, no curves and nothing to press, so that a swipe begins anywhere.
+export function mountHome(host, ctx, { far = false } = {}) {
   const style = document.createElement("style"), root = document.createElement("div");
-  style.textContent = CSS; root.className = "aph"; host.append(style, root);
+  style.textContent = CSS; root.className = "aph"; root.toggleAttribute("data-far", far); host.append(style, root);
   const cards = new Map(), rooms = new Map();
   let all = [], few = false, drawing = false;
   const box = () => { const { w = 1280, h = 800 } = ctx.size ?? {}; return { w: root.clientWidth || w - 100, h: root.clientHeight || h - 90 }; };
   const live = (m) => few && { machine: m, word: displayWord(ctx, m), motion: ctx.settings?.appliances_motion ?? "full", size: "page", asleep: isResting(ctx) };
   // Where the cards stand follows from how the devices' words and pictures fit.
   function place(tiles, px, width) {
-    const size = box(), plan = planOf(all.map((s) => s.machines.length), tiles, size, px, { slot: Math.max(...all.flatMap((s) => s.machines.map(slotOf))), width });
+    const size = box(), plan = planOf(all.map((s) => s.machines.length), tiles, size, px, { slot: Math.max(...all.flatMap((s) => s.machines.map(slotOf))), width, ...(far && { head: FAR_HEAD }) });
     for (const { rooms: at, span, rows } of plan.bands) for (const i of at) {
       const { el, list } = rooms.get(all[i].id), n = all[i].machines.length, own = Math.min(n, plan.cols);
       // A hair less than its share: a sum that is rounded up would break the band.
@@ -109,7 +116,7 @@ export function mountHome(host, ctx) {
     }
     return plan.fit;
   }
-  const fitted = fitter(root, { box, plan: place });
+  const fitted = fitter(root, { box, far, plan: place });
   // A line that comes or goes while the rooms are written waits: not all of them have their card yet.
   const refit = () => { if (!drawing) fitted.fit(); };
   function draw() {
@@ -126,16 +133,16 @@ export function mountHome(host, ctx) {
       if (!r) {
         const el = document.createElement("div");
         el.className = "rmc";
-        el.innerHTML = `<button type="button" class="rm"><i></i><b></b>${CHEVRON}</button><div class="ms"></div>`;
-        el.firstChild.dataset.room = s.id;
+        el.innerHTML = far ? '<div class="rm"><i></i><b></b></div><div class="ms"></div>' : `<button type="button" class="rm"><i></i><b></b>${CHEVRON}</button><div class="ms"></div>`;
+        if (!far) el.firstChild.dataset.room = s.id;
         rooms.set(s.id, r = { el, list: el.lastChild, icon: null });
       }
       if (r.icon !== s.icon) { r.icon = s.icon; r.el.firstChild.firstElementChild.outerHTML = icon(s.icon); }
       text(r.el.querySelector("b"), s.title);
       const els = s.machines.map((m) => {
         let card = cards.get(m.id);
-        if (!card) cards.set(m.id, card = meteredTile(() => ctx, m, refit, { live, long: true }));
-        card.write(m, now);
+        if (!card) cards.set(m.id, card = far ? tile("div", m, { live, long: true }) : meteredTile(() => ctx, m, refit, { live, long: true }));
+        if (far) card.write(ctx, m, now, { far }); else card.write(m, now);
         shown.add(m.id);
         return card.el;
       });
@@ -146,7 +153,7 @@ export function mountHome(host, ctx) {
     arrange(root, all.map((s) => rooms.get(s.id).el));
     fitted.set([...shown].map((id) => cards.get(id)), { shape: all.map((s) => [s.id, s.machines.map(slotOf)]) });
   }
-  root.addEventListener("click", (e) => {
+  if (!far) root.addEventListener("click", (e) => {
     const m = e.target.closest?.("[data-machine]"), r = e.target.closest?.("[data-room]");
     if (m) openMachine(ctx, m.dataset.machine); else if (r) ctx.go({ page: "appliances", sub: r.dataset.room });
   });

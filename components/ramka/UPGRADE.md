@@ -2,6 +2,25 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.64.0 · Ambient: all rooms, the wiring, the forecast, the music per screen
+
+Nothing has to be done. What changes on a screen that already runs:
+
+- `appliances` in the list of Ambient's screens is one screen with every room and every device, also those with only a speaker or a TV.
+  A swipe left or right shows one room after the other. It was a screen per room before.
+- Settings offers *Music in Ambient* per screen: in front, in the rotation, or not at all. Until somebody chooses, the home's setting holds
+  (`input_select.<p>_music_mode`). The new helper `input_select.<p>_ng_<s>_music_mode` comes with the package: restart Home Assistant.
+- Settings offers Energy's Installation and Forecast as screens of Ambient, where the page Energy has them. Neither is chosen by itself.
+- Status is no screen of Ambient any more. A stored list may still name it: it is passed over, and the overview keeps its shortcuts.
+
+## 0.63.0 · TV
+
+Nothing to do. 0.61.0 and 0.62.0 were not released. A TV stands among the appliances once `appliances` 0.5.0 has one in its inputs. Its card shows whether it is on and
+its app or input, never a title; its window turns it on and off and sets volume, sound, playback and source.
+
+- Whoever can use this screen can then switch it. `appliance_control: false` at a screen leaves the values and takes the buttons away.
+- With the component `energy` take 0.5.3 too.
+
 ## 0.60.0 (2026-12-27) · The solar forecast on the Energy page, a page Weather
 
 Nothing to do. With `energy` 0.5.0 and its input `forecast` the Energy page has one more view, Forecast (SPEC-107): what the

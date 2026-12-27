@@ -1385,6 +1385,7 @@
         "off": "Na stronie Energia",
         "on": "Także w menu"
       },
+      "music": {"title": "Muzyka w Ambient", "takeover": "Przejmuje ekran", "rotation": "W rotacji", "off": "Nie pokazuj", "sub": {"takeover": "Gdy gra muzyka, zajmuje cały ekran; przesuń, aby ją odesłać", "rotation": "Gdy gra muzyka, jest jednym z ekranów", "off": "Muzyka nie pojawia się w Ambient"}},
       "appliances": {
         "title": "Urządzenia",
         "mode": "W Ambient",
@@ -1422,6 +1423,7 @@
       "theme": "Motyw",
       "font": "Krój pisma",
       "look": "Styl",
+      "music_mode": "Muzyka w Ambient",
       "appliances_mode": "Urządzenia w Ambient",
       "appliances_motion": "Ruch urządzeń",
       "timer": "Licznik powrotu do Ambient",
@@ -1583,7 +1585,8 @@
         "washer_dryer": "Pralko-suszarka",
         "dishwasher": "Zmywarka",
         "speaker": "Głośnik",
-        "air_conditioner": "Klimatyzator"
+        "air_conditioner": "Klimatyzator",
+        "tv": "Telewizor"
       },
       "mid": {
         "washer": "pralka",
@@ -1591,7 +1594,8 @@
         "washer_dryer": "pralko-suszarka",
         "dishwasher": "zmywarka",
         "speaker": "głośnik",
-        "air_conditioner": "klimatyzator"
+        "air_conditioner": "klimatyzator",
+        "tv": "telewizor"
       },
       "state": {
         "off": "Wyłączone",
@@ -1610,7 +1614,8 @@
         "heating": "Grzeje",
         "drying": "Osusza",
         "fan": "Wentyluje",
-        "auto": "Auto"
+        "auto": "Auto",
+        "showing": "Włączone"
       },
       "display": {
         "running": "PRACUJE",
@@ -1658,7 +1663,9 @@
         "drying": "{name} osusza powietrze",
         "fan": "{name} wentyluje",
         "auto": "{name} pracuje w trybie auto",
-        "not_on": "{name} nie pracuje"
+        "not_on": "{name} nie pracuje",
+        "showing": "{name} jest włączony",
+        "switched_off": "{name} jest wyłączony"
       },
       "all": {
         "off": "{names} stoją",
@@ -1687,7 +1694,9 @@
         "drying": "{names} osuszają powietrze",
         "fan": "{names} wentylują",
         "auto": "{names} pracują w trybie auto",
-        "not_on": "{names} nie pracują"
+        "not_on": "{names} nie pracują",
+        "showing": "{names} są włączone",
+        "switched_off": "{names} są wyłączone"
       },
       "and": "{names} i {last}",
       "sheet": {
@@ -1830,6 +1839,20 @@
           "dry": "osuszanie",
           "fan_only": "sam nawiew"
         }
+      },
+      "tv": {
+        "turn_on": "Włącz",
+        "turn_off": "Wyłącz",
+        "volume": "Głośność",
+        "quieter": "ciszej",
+        "louder": "głośniej",
+        "sound": "Dźwięk",
+        "muted": "wyciszony",
+        "heard": "włączony",
+        "play": "Odtwarzanie",
+        "play_pause": "Odtwórz lub zatrzymaj",
+        "source": "Aplikacja lub wejście",
+        "none": "nie wybrano"
       }
     }
   },

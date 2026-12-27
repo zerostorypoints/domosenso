@@ -5,7 +5,7 @@ import { GEOMETRY } from "../art/appliances/geometry.js";
 import { HEAP, blows, frameAt, isOpen, loaded, newFrame, isLit, sceneOf, toneOf } from "../design/appliance-motion.js";
 import { applianceCss } from "../design/tokens.js";
 import { KINDS } from "./appliance-kinds.js";
-import { AIR_CSS, pictureUrl } from "./appliance.js";
+import { AIR_CSS, PATCHES, TV_HIGH, pictureUrl, screenCss } from "./appliance.js";
 
 const CSS = `
 :host { ${applianceCss()} display: block; position: relative; width: 100%; height: 100%; container-type: size; pointer-events: none; }
@@ -38,7 +38,7 @@ img, i { position: absolute; display: block; margin: 0; }
 .shade { left: 0; top: 0; width: 100%; height: 100%; background: var(--app-shade); }
 .frame[data-scene="offline"] { filter: grayscale(1) contrast(.75); opacity: .82; }
 `;
-const TONES = ["water", "heat", "alert", "light", "on", "lamp", "lamp-warm"].map((t) => `.light[data-tone="${t}"] { background: var(--app-glow-${t}); box-shadow: var(--app-halo-${t}); }`).join("\n") + AIR_CSS;
+const TONES = ["water", "heat", "alert", "light", "on", "lamp", "lamp-warm"].map((t) => `.light[data-tone="${t}"] { background: var(--app-glow-${t}); box-shadow: var(--app-halo-${t}); }`).join("\n") + AIR_CSS + `\n${screenCss(TV_HIGH)}`;
 
 // What tells the kind from afar, as fractions of its closed picture: x, y, width, height.
 export function partOf(kind) {
@@ -65,6 +65,10 @@ function html(machine, scene) {
     const on = blows(scene), tone = toneOf(scene);
     return `<div class="frame" data-wall>${on ? `<i class="plume" data-tone="${tone}"></i>` : ""}${img(`${picture}-${on ? "open" : "closed"}`, "body")}`
       + `<i class="light" data-tone="${tone}" style="${box(...at)};opacity:${+f.glow.toFixed(2)}"></i>${isLit(machine) ? `<i class="standby" style="${box(...geo.display)}"></i>` : ""}</div>`;
+  }
+  if (geo.screen) {
+    const on = scene === "screen";
+    return `<div class="frame" data-screen>${on ? '<i class="wall"></i>' : ""}<div class="screen" style="${box(...at)}">${on ? `<div class="scene">${PATCHES.map((p) => `<i class="patch" data-tone="${p}"></i>`).join("")}</div>` : ""}<i class="sheen"></i></div>${img(`${picture}-closed`, "body")}</div>`;
   }
   const heap = load && loaded(machine) ? img(load, "", `style="${box(.5 - size / 2 + l.x / 2, .5 - size / 2 + l.y / 2, size, size)}"`) : "";
   const open = isOpen(machine) && GEOMETRY[`${picture}-open`];
