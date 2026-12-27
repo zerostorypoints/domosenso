@@ -190,6 +190,10 @@ inputs:
     type: path                  # entities, shell commands or index automation (0.2.0)
     default: null
     example: /config/www/ramka
+  photo_source:                 # with photo_dir: the photos stay in this folder outside /config, such as a NAS
+    type: path                  # share Home Assistant mounts, and photo_dir holds only the series on screen
+    default: null               # (SPEC-109). Mount it read-only; nothing is written there
+    example: /media/photos
   tablet_device:                # required: the Companion app's notify action and sensor slug
     type: "{notify: notify.mobile_app_*, sensors: slug}"   # sensor.<slug>_light_sensor, _battery_level,
     example: {notify: notify.mobile_app_dining_tablet, sensors: dining_tablet}   # _app_importance, _charger_type,
@@ -348,6 +352,7 @@ artifacts:
   shell:                        # -> /config/shell/: the photo loop's picker and the caption index
     - shell/ramka_pick.py       #    (shell_command.<prefix>_pick / _index call them with photo_dir)
     - shell/ramka_index.py
+    - shell/ramka_source.py     #    the same from a folder outside www (photo_source, SPEC-109)
     - shell/domosenso_discover.py  #  the settings' About page: shell_command.<prefix>_discover (SPEC-023)
     - shell/domosenso_catalog.json  # what it links with: tools/catalog_index.py (SPEC-023)
   themes:                       # -> /config/themes/, with `frontend: themes: !include_dir_merge_named themes`;

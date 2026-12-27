@@ -1,9 +1,12 @@
 """The ramka component's shell scripts (installed as /config/shell/): photo picker and caption index."""
+import fcntl
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 SHELL = Path(__file__).resolve().parent.parent / "components" / "ramka" / "shell"
@@ -247,3 +250,239 @@ def test_a_stand_in_no_photo_needs_goes(tmp_path):
     (deep / "a.jpg").unlink()
     run("ramka_index.py", root)
     assert list((root / "@ramka-long").iterdir()) == []
+
+
+# Photos from a folder outside www (ramka_source.py, SPEC-109).
+def _source(tmp_path):
+    """(photo_dir, source, state dir): the source holds two events, thumbnails and a loose photo."""
+    source, state = tmp_path / "media" / "photos", tmp_path / "config"
+    root = state / "www" / "ramka"
+    root.mkdir(parents=True)
+    for n in range(4):
+        photo(source / "Wakacje" / "Babcia 'Zosia' i żółw" / f"{n}.jpg", (2400 + n, 1200))
+    photo(source / "garden" / "b.JPG", (30, 40))
+    photo(source / "garden" / "b.JPG.files" / "vcm_s_kf_m160_160x120.jpg")
+    photo(source / "@eaDir" / "c.jpg")
+    photo(source / "loose.jpg")
+    return root, source, state
+
+
+def _pick(root, source, state, count=2, *albums):
+    result = run("ramka_source.py", "pick", root, source, state, count, *albums)
+    return json.loads(result.stdout)
+
+
+def _files(folder):
+    return {str(p.relative_to(folder)): (p.stat().st_size, p.stat().st_mtime_ns) for p in folder.rglob("*")}
+
+
+def test_source_index_lists_outside_www_and_reads_dates(tmp_path):
+    root, source, state = _source(tmp_path)
+    assert json.loads(run("ramka_source.py", "index", source, state).stdout) == {"photos": 5, "pending": 0}
+    photos = json.loads((state / ".ramka_photos.json").read_text(encoding="utf-8"))["photos"]
+    assert set(photos) == {f"Wakacje/Babcia 'Zosia' i żółw/{n}.jpg" for n in range(4)} | {"garden/b.JPG"}
+    assert all(p["date"] for p in photos.values())
+    assert list((state / "www").rglob("*.json")) == []
+    assert json.loads(run("ramka_source.py", "albums", source, state).stdout) == {
+        "albums": ["Wakacje", "Wakacje/Babcia 'Zosia' i żółw", "garden"]}
+
+
+def test_source_pick_copies_only_two_series_and_never_writes_to_the_source(tmp_path):
+    root, source, state = _source(tmp_path)
+    own = root / "own" / "keep.jpg"
+    photo(own)  # a home that had its photos here before
+    before = _files(source)
+    for _ in range(6):
+        picked = _pick(root, source, state)
+        assert picked["photos"] and all(p.startswith("@series/") for p in picked["photos"])
+        index = json.loads((root / "index.json").read_text(encoding="utf-8"))
+        by_path = {p["path"]: p for p in index["photos"]}
+        assert set(picked["photos"]) <= set(by_path) and len(by_path) <= 4
+        assert {f"@series/{p.name}" for p in (root / "@series").iterdir()} == set(by_path)
+        assert by_path[picked["photos"][0]]["folder"] == picked["folder"]
+        with Image.open(root / picked["photos"][0]) as im:
+            assert max(im.size) <= 1920
+    assert own.is_file() and _files(source) == before
+    assert not (state / "www" / ".ramka_rotation.json").exists() and (state / ".ramka_rotation.json").is_file()
+
+
+def test_source_pick_shows_every_photo_once_per_cycle_and_respects_albums(tmp_path):
+    root, source, state = _source(tmp_path)
+    shown = [p for _ in range(5) for p in _pick(root, source, state, 1)["photos"]]
+    assert len(set(shown)) == 5
+    assert {_pick(root, source, state, 1, "garden")["folder"] for _ in range(3)} == {"garden"}
+
+
+def test_source_copy_is_upright_and_without_metadata(tmp_path):
+    root, source, state = _source(tmp_path)
+    exif = Image.Exif()
+    exif[274], exif[36867], exif[34853] = 6, "2012:09:03 10:00:00", {1: "N", 2: (50.0, 1.0, 2.0)}
+    path = source / "trip" / "a.jpg"
+    path.parent.mkdir()
+    Image.new("RGB", (40, 30), "teal").save(path, "JPEG", exif=exif, comment=b"private")
+    [short] = _pick(root, source, state, 1, "trip")["photos"]
+    with Image.open(root / short) as im:
+        assert im.size == (30, 40) and not dict(im.getexif()) and "comment" not in im.info
+    entry = json.loads((root / "index.json").read_text(encoding="utf-8"))["photos"][0]
+    assert entry["date"].startswith("2012-09-03") and (entry["width"], entry["height"]) == (30, 40)
+
+
+def test_source_out_of_reach_keeps_the_list_and_the_last_series(tmp_path):
+    root, source, state = _source(tmp_path)
+    run("ramka_source.py", "index", source, state)
+    last = _pick(root, source, state)
+    listed, rotation = (state / ".ramka_photos.json").read_text(), (state / ".ramka_rotation.json").read_text()
+    source.rename(tmp_path / "away")
+    assert _pick(root, source, state) == last
+    source.mkdir()  # what an unmounted share looks like
+    assert _pick(root, source, state) == last
+    known = json.loads(listed)
+    known["listed"] = 0  # due for a new listing
+    (state / ".ramka_photos.json").write_text(json.dumps(known))
+    assert json.loads(run("ramka_source.py", "index", source, state).stdout)["photos"] == 5
+    assert (state / ".ramka_rotation.json").read_text() == rotation
+
+
+def test_source_without_photos_yet(tmp_path):
+    root, source = tmp_path / "www" / "ramka", tmp_path / "none"
+    empty = {"event": "", "folder": "", "photos": []}
+    assert _pick(root, source, tmp_path) == empty
+    assert json.loads(run("ramka_source.py", "index", source, tmp_path).stdout) == {"photos": 0, "pending": 0}
+    assert json.loads(run("ramka_source.py", "albums", source, tmp_path).stdout) == {"albums": []}
+
+
+def test_source_folder_that_cannot_be_read_keeps_its_photos(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(SHELL))
+    import ramka_source
+    root, source, state = _source(tmp_path)
+    ramka_source.index(str(source), str(state))
+    real = ramka_source.scan
+
+    def broken(src, rel, found, failed, todo):
+        if rel == "garden":
+            failed.append(rel)
+        else:
+            real(src, rel, found, failed, todo)
+
+    monkeypatch.setattr(ramka_source, "scan", broken)
+    monkeypatch.setattr(ramka_source, "LIST_AGE", -1)
+    assert "garden/b.JPG" in ramka_source.refresh_list(str(source), str(state))["photos"]
+    monkeypatch.setattr(ramka_source, "scan", real)
+    (source / "garden" / "b.JPG").unlink()  # read, and really gone
+    assert "garden/b.JPG" not in ramka_source.refresh_list(str(source), str(state))["photos"]
+
+
+def test_source_index_goes_on_where_it_stopped(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(SHELL))
+    import ramka_source
+    root, source, state = _source(tmp_path)
+    monkeypatch.setattr(ramka_source, "lock", lambda *a, **k: True)
+    ramka_source.refresh_list(str(source), str(state))
+    assert ramka_source.index(str(source), str(state), budget=-1) == {"photos": 5, "pending": 5}
+    assert ramka_source.index(str(source), str(state)) == {"photos": 5, "pending": 0}
+    monkeypatch.setattr(ramka_source, "details", lambda *a: pytest.fail("read again"))
+    assert ramka_source.index(str(source), str(state)) == {"photos": 5, "pending": 0}
+
+
+def test_source_damaged_photo_is_left_out(tmp_path):
+    root, source, state = _source(tmp_path)
+    (source / "garden" / "bad.jpg").write_bytes(b"no jpeg")
+    for _ in range(3):  # before the index knows it, and after
+        assert len(_pick(root, source, state, 5, "garden")["photos"]) == 1
+    run("ramka_source.py", "index", source, state)
+    assert len(_pick(root, source, state, 5, "garden")["photos"]) == 1
+
+
+def _module(monkeypatch):
+    monkeypatch.syspath_prepend(str(SHELL))
+    import ramka_source
+    monkeypatch.setattr(ramka_source, "_locks", [])
+    return ramka_source
+
+
+def test_source_that_does_not_answer_gives_the_last_series(tmp_path):
+    """A read from a share that went away blocks; the pick still answers, with the series it has."""
+    root, source, state = _source(tmp_path)
+    last = _pick(root, source, state)
+    code = ("import sys, time; sys.path.insert(0, sys.argv[1]); import ramka_source as r; r.PICK_DEADLINE = 1; "
+            "r.reachable = lambda s: time.sleep(60); r.main(sys.argv[2:])")
+    start = time.monotonic()
+    result = subprocess.run([sys.executable, "-c", code, str(SHELL), "pick", root, source, state, "2"],
+                            capture_output=True, text=True, timeout=30)
+    assert json.loads(result.stdout) == last and "no answer" in result.stderr and time.monotonic() - start < 20
+
+
+def test_source_second_pick_at_once_leaves_the_files_of_the_first(tmp_path, monkeypatch):
+    root, source, state = _source(tmp_path)
+    last = _pick(root, source, state)
+    module = _module(monkeypatch)
+    real = module.lock
+    monkeypatch.setattr(module, "lock", lambda path, wait=0: real(path))
+    before = _files(root)
+    with open(state / ".ramka_rotation.json.lock", "w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        assert module.pick(str(root), str(source), str(state), 2) == last
+    assert _files(root) == before
+
+
+def test_source_unreadable_photos_neither_block_the_others_nor_repeat(tmp_path, monkeypatch):
+    root, source, state = _source(tmp_path)
+    module = _module(monkeypatch)
+    monkeypatch.setattr(module, "BATCH", 2)
+    real = module.details
+    monkeypatch.setattr(module, "details", lambda s, rel: None if rel.startswith("Wakacje") else real(s, rel))
+    assert module.index(str(source), str(state)) == {"photos": 5, "pending": 4}
+    module._locks.clear()  # the first run has ended
+    assert module.index(str(source), str(state)) == {"photos": 5, "pending": 0}  # none could be read: later
+
+
+def test_source_photo_out_of_reach_for_a_moment_is_not_damaged(tmp_path, monkeypatch):
+    root, source, state = _source(tmp_path)
+    module = _module(monkeypatch)
+    exif = Image.Exif()
+    exif[306] = "2010:07:01 12:00:00"
+    Image.new("RGB", (30, 40)).save(source / "garden" / "b.JPG", exif=exif)
+    real, failures = module.ramka_index.taken, [(None, None, None)]
+    monkeypatch.setattr(module.ramka_index, "taken", lambda path: failures.pop() if failures else real(path))
+    assert module.details(str(source), "garden/b.JPG")["date"].startswith("2010-07-01")  # not the file's own date
+    monkeypatch.setattr(module.ramka_index, "taken", lambda path: (None, None, None))
+    assert module.details(str(source), "garden/b.JPG")["w"] == 30  # it opens, its EXIF never reads
+    assert module.details(str(source), "garden/gone.jpg") is None
+    (source / "garden" / "bad.jpg").write_bytes(b"no jpeg")
+    assert module.details(str(source), "garden/bad.jpg") == {"bad": True}
+
+
+def test_source_slow_listing_goes_on_in_the_next_run(tmp_path, monkeypatch):
+    root, source, state = _source(tmp_path)
+    module = _module(monkeypatch)
+    real, clock = module.scan, [0.0]
+
+    def slow(*args):
+        clock[0] += 30
+        real(*args)
+
+    monkeypatch.setattr(module, "scan", slow)
+    monkeypatch.setattr(module.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(module, "lock", lambda *a, **k: True)
+    answers = [module.index(str(source), str(state))]
+    assert answers[0]["pending"] == 1 and (state / module.PART_NAME).exists()
+    assert not (state / module.LIST_NAME).exists()
+    while answers[-1]["pending"]:
+        answers.append(module.index(str(source), str(state)))
+        assert len(answers) < 6
+    assert answers[-1]["photos"] == 5 and not (state / module.PART_NAME).exists()
+
+
+def test_source_pick_before_the_list_is_complete_draws_from_what_is_found(tmp_path, monkeypatch):
+    root, source, state = _source(tmp_path)
+    part = {"source": str(source), "started": int(time.time()), "failed": [], "todo": ["Wakacje"],
+            "found": {"garden/b.JPG": [1, 2]}}
+    (state / ".ramka_photos.part.json").write_text(json.dumps(part))
+    assert _pick(root, source, state)["event"] == "garden"
+    assert not (state / ".ramka_photos.json").exists()
+
+
+def test_source_link_to_nothing_hides_only_itself(tmp_path):
+    root, source, state = _source(tmp_path)
+    (source / "garden" / "0.jpg").symlink_to(source / "gone.jpg")
+    assert json.loads(run("ramka_source.py", "index", source, state).stdout) == {"photos": 5, "pending": 0}
