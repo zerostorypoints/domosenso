@@ -1385,15 +1385,7 @@
         "off": "On the Energy page",
         "on": "Also in the menu"
       },
-      "music": {
-        "title": "Music in Ambient",
-        "takeover": "Takes over",
-        "rotation": "In the rotation",
-        "off": "Not shown",
-        "sub_takeover": "While music plays it takes the screen; swipe to send it away",
-        "sub_rotation": "While music plays it is one of the screens",
-        "sub_off": "Music does not appear in Ambient"
-      },
+      "music": {"title": "Music in Ambient", "takeover": "Takes over", "rotation": "In the rotation", "off": "Not shown", "sub": {"takeover": "While music plays it takes the screen; swipe to send it away", "rotation": "While music plays it is one of the screens", "off": "Music does not appear in Ambient"}},
       "appliances": {
         "title": "Appliances",
         "mode": "In Ambient",

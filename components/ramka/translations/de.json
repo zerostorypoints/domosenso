@@ -1385,15 +1385,7 @@
         "off": "Auf der Seite Energie",
         "on": "Auch im Menü"
       },
-      "music": {
-        "title": "Musik in Ambient",
-        "takeover": "Übernimmt",
-        "rotation": "In der Rotation",
-        "off": "Nicht zeigen",
-        "sub_takeover": "Spielt Musik, übernimmt sie den Bildschirm; wischen, um sie wegzuschicken",
-        "sub_rotation": "Spielt Musik, ist sie einer der Bildschirme",
-        "sub_off": "Musik erscheint nicht in Ambient"
-      },
+      "music": {"title": "Musik in Ambient", "takeover": "Übernimmt", "rotation": "In der Rotation", "off": "Nicht zeigen", "sub": {"takeover": "Spielt Musik, übernimmt sie den Bildschirm; wischen, um sie wegzuschicken", "rotation": "Spielt Musik, ist sie einer der Bildschirme", "off": "Musik erscheint nicht in Ambient"}},
       "appliances": {
         "title": "Geräte",
         "mode": "In Ambient",

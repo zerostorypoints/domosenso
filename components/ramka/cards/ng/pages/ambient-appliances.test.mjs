@@ -638,12 +638,12 @@ test("Ambient draws a room with both a washer and a running air conditioner", ()
 
 // ---- Every room, and each (SPEC-111)
 
-const speaker = () => ({ ...m("sonos", "playing", { kind: "speaker", area: "dining", area_name: "Jadalnia", player: "media_player.living" }) });
+const speaker = () => ({ ...m("sonos", "playing", { kind: "speaker", area: "attic", area_name: "Poddasze", player: "media_player.living" }) });
 const pager = (app) => $(app, ".pager .pg-v")?.children.length ?? 0;
 
 test("all rooms: speakers' rooms too, left and right through them and back, with the title and the pager", () => {
   const app = appOf(hassOf({ rotation: "appliances", over: { ...washer("ready"), ...dishes(), ...speaker() } }));
-  assert.deepEqual(roomsShown(app).sort(), ["Jadalnia", "Kuchnia", "Pranie"]);
+  assert.deepEqual(roomsShown(app).sort(), ["Kuchnia", "Poddasze", "Pranie"]);
   assert.equal(title(app), "Urządzenia");
   assert.equal(pager(app), 4);
   side(app, "right");
@@ -673,7 +673,7 @@ test("a room that is gone while on screen gives way to all rooms", () => {
   assert.equal(title(app), "Pranie");
   put(app, { "sensor.appliances_washer": undefined });
   assert.equal(title(app), "Urządzenia");
-  assert.deepEqual(roomsShown(app).sort(), ["Jadalnia", "Kuchnia"]);
+  assert.deepEqual(roomsShown(app).sort(), ["Kuchnia", "Poddasze"]);
 });
 
 test("a takeover sent away in a home of several rooms may be followed by all of them", () => {

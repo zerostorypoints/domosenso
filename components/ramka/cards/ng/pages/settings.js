@@ -171,7 +171,7 @@ registerPage("settings", {
       // How the music shares this screen's Ambient; until something is chosen here, as the home does.
       if (ctx.config?.media?.player && ctx.hass?.states?.[ctx.config?.helpers?.music_mode]) {
         const mode = musicChoice(ctx);
-        cards.push(card("music", t("ng.settings.music.title"), t(`ng.settings.music.sub_${mode}`),
+        cards.push(card("music", t("ng.settings.music.title"), t(`ng.settings.music.sub.${mode}`),
           seg("music_mode", ["takeover", "rotation", "off"].map((v) => [v, t(`ng.settings.music.${v}`)]), mode)));
       }
       // When the appliances come into Ambient by themselves, and how much they move.
