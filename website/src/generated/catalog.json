@@ -660,6 +660,111 @@
       "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/7cc740ffb2c20a3106f4c5ef5646afbc006237b6/components/climate-air/UPGRADE.md"
     },
     {
+      "id": "energy",
+      "version": "0.5.1",
+      "sourceTag": "energy/0.5.1",
+      "sourceCommit": "713226a2c9c08ea07b50a7bd7f633aec804739ca",
+      "summary": "Which source feeds the home, what electricity costs and whether now is a good moment for a load",
+      "requirements": [],
+      "integrations": [
+        {
+          "name": "template",
+          "source": "core",
+          "setup": "none: the package's sensors"
+        },
+        {
+          "name": "utility_meter",
+          "source": "core",
+          "setup": "none: the package's meters of the day, week and month"
+        },
+        {
+          "name": "statistics",
+          "source": "core",
+          "setup": "none: the package's averages, with solar and a price"
+        },
+        {
+          "name": "energy",
+          "source": "core",
+          "required": false,
+          "setup": "Energy in the sidebar, ⋮ > Edit dashboard: give the grid its price entity; Home Assistant then makes the cost sensors the input cost names. Individual devices: every meter energy-devices-card is to list"
+        }
+      ],
+      "optionalRequirements": [],
+      "installationRole": "installs",
+      "testedHa": [
+        "2026.12.2"
+      ],
+      "testedEspHome": [],
+      "testedHomes": 0,
+      "host": {
+        "installs": [
+          "container",
+          "haos"
+        ],
+        "ha_min": "2026.9"
+      },
+      "localOnly": true,
+      "limitations": [
+        "In use in one home since December 2026, but the release records no field-tested home yet; checked on Home Assistant 2026.12.2.",
+        "Needs at least one live power reading, of the grid or of the home. Without a price it shows sources only: no cost and no advice. Costs count from the installation.",
+        "The advice is an approximation. It spreads a load’s energy evenly over its hours, uses typical values until you enter measured ones, and does not know how much the evening will use. With readings from an inverter instead of the electricity meter, the costs are an estimate."
+      ],
+      "inputs": [
+        {
+          "name": "power",
+          "type": "{home?, solar?, battery?, battery_positive?, battery_level?, grid?, grid_positive?}",
+          "required": true
+        },
+        {
+          "name": "today",
+          "type": "{used?, solar?, bought?, sold?}",
+          "required": false
+        },
+        {
+          "name": "price",
+          "type": "{currency, ahead?: {entity, attribute, time, value}, cheap_below?, dear_from?}",
+          "required": false
+        },
+        {
+          "name": "cost",
+          "type": "{bought?: list[str], sold?: list[str]}",
+          "required": false
+        },
+        {
+          "name": "meters",
+          "type": "{green: {power, power_positive?: giving | taking, given_total, taken_total?, ...readings}, grid?: {bought_total?, sold_total?, ...readings}}; readings: {phases?, voltages?, currents?, apparent?, reactive?, factors?: list[str], apparent_total?, reactive_total?, factor_total?, frequency?, demand_max?, neutral_max?, reactive_in_total?, reactive_out_total?}",
+          "required": false
+        },
+        {
+          "name": "measured_by",
+          "type": "meter | inverter",
+          "required": false
+        },
+        {
+          "name": "selling",
+          "type": "{mode: none | price | net_metering, price?, factor?}",
+          "required": false
+        },
+        {
+          "name": "forecast",
+          "type": "{entity, attribute, shape?: list | map, time?, value?, unit?: W | kW | Wh | kWh, tomorrow?, later?: list[str], peak_power?: float, weather?: entity_id, provider?: str}",
+          "required": false
+        },
+        {
+          "name": "advice",
+          "type": "{loads?: list[{id, label?, kwh, hours}], worth_waiting?}",
+          "required": false
+        },
+        {
+          "name": "appliances",
+          "type": "list[{id, label?, entity, running?: list[str], above?: number, unless?: {entity, states: list[str]}, stopped?: list[str], phase?: entity_id, ends?: entity_id, refresh?: bool}]",
+          "required": false
+        }
+      ],
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/713226a2c9c08ea07b50a7bd7f633aec804739ca/components/energy",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/713226a2c9c08ea07b50a7bd7f633aec804739ca/components/energy/UPGRADE.md"
+    },
+    {
       "id": "floorplan",
       "version": "0.8.0",
       "sourceTag": "floorplan/0.8.0",
@@ -1643,9 +1748,9 @@
     },
     {
       "id": "ramka",
-      "version": "0.59.0",
-      "sourceTag": "ramka/0.59.0",
-      "sourceCommit": "99830cf90c4cddaf16bc678eaa671bf0ed0408b9",
+      "version": "0.60.0",
+      "sourceTag": "ramka/0.60.0",
+      "sourceCommit": "aa7ba652dedb97df0652af97f838eeb581cbb38b",
       "summary": "Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar",
       "requirements": [
         {
@@ -2046,8 +2151,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/99830cf90c4cddaf16bc678eaa671bf0ed0408b9/components/ramka",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/99830cf90c4cddaf16bc678eaa671bf0ed0408b9/components/ramka/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/aa7ba652dedb97df0652af97f838eeb581cbb38b/components/ramka",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/aa7ba652dedb97df0652af97f838eeb581cbb38b/components/ramka/UPGRADE.md"
     },
     {
       "id": "roon",

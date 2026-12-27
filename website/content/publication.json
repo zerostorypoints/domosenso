@@ -68,6 +68,17 @@
       ]
     },
     {
+      "id": "energy",
+      "version": "0.5.1",
+      "tag": "energy/0.5.1",
+      "commit": "713226a2c9c08ea07b50a7bd7f633aec804739ca",
+      "limitations": [
+        "In use in one home since December 2026, but the release records no field-tested home yet; checked on Home Assistant 2026.12.2.",
+        "Needs at least one live power reading, of the grid or of the home. Without a price it shows sources only: no cost and no advice. Costs count from the installation.",
+        "The advice is an approximation. It spreads a load’s energy evenly over its hours, uses typical values until you enter measured ones, and does not know how much the evening will use. With readings from an inverter instead of the electricity meter, the costs are an estimate."
+      ]
+    },
+    {
       "id": "floorplan",
       "version": "0.8.0",
       "tag": "floorplan/0.8.0",
@@ -171,9 +182,9 @@
     },
     {
       "id": "ramka",
-      "version": "0.59.0",
-      "tag": "ramka/0.59.0",
-      "commit": "99830cf90c4cddaf16bc678eaa671bf0ed0408b9",
+      "version": "0.60.0",
+      "tag": "ramka/0.60.0",
+      "commit": "aa7ba652dedb97df0652af97f838eeb581cbb38b",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ]
