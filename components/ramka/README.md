@@ -1815,7 +1815,7 @@ is never counted among what does not run, does not come forward when it cools an
 
 ### The machines' pictures
 
-`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher, the speaker, the air conditioner, the TV and an invented cooking processor, oven, hob, kettle, coffee machine and fridge as layers (bodies with a clear
+`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher, the speaker, the air conditioner, the TV and an invented cooking processor, oven, hob, kettle, coffee machine (automatic, and with a portafilter) and fridge as layers (bodies with a clear
 opening, the speaker's cone, drum, laundry, foam, the inside of the dishwasher). The widget `cards/ng/widgets/appliance.js` turns the
 drum, tumbles the laundry and draws water, mist, spray, air, the reflection on the glass and the display's digits.
 

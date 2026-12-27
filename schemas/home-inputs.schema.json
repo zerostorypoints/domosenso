@@ -329,6 +329,10 @@
           "type": "string",
           "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
         },
+        "type": {
+          "description": "Which sort of its kind: a `coffee_machine` is `automatic` (beans to cup) or `portafilter` (an espresso machine). A screen shows the picture of that sort",
+          "enum": ["automatic", "portafilter"]
+        },
         "name": {
           "description": "One name, the same on every page; without it the kind's word",
           "type": "string",

@@ -7,7 +7,7 @@ Nothing to do. New (SPEC-112):
 - The home inputs may list the home's `devices`: each gets a sensor, also one that nothing tells the work of (state `no_data`). An entry of `appliances` with the
   same `id` then needs only what tells its state. The list decides the order. Take `energy` 0.6.0 and `ramka` 0.67.0 with it: an older Ramka shows such a device as out of reach, and one of a kind it does not know not at all.
 - The kinds `cooker` (a cooking processor), `oven`, `hob`, `kettle` and `coffee_machine`, by their power, and `fridge`, by its power, its door or both.
-- `rated` of a device: the least and the most power it draws, on its sensor as `power_min` and `power_max`. `typical: true` marks numbers that are only usual for such a device (`power_typical`). `above` may be left out; `power_above` tells the limit in use.
+- `rated` of a device: the least and the most power it draws, on its sensor as `power_min` and `power_max`. `type` of a coffee machine (`automatic`, `portafilter`) chooses its picture. `typical: true` marks numbers that are only usual for such a device (`power_typical`). `above` may be left out; `power_above` tells the limit in use.
 - The attribute `runs`: whether the kind works in runs with an end.
 
 ## 0.5.0

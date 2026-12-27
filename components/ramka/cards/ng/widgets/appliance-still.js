@@ -45,8 +45,8 @@ ${KITCHEN_CSS}.bubble { transform: scale(var(--size)); }
 const TONES = ["water", "heat", "alert", "light", "on", "lamp", "lamp-warm"].map((t) => `.light[data-tone="${t}"] { background: var(--app-glow-${t}); box-shadow: var(--app-halo-${t}); }`).join("\n") + AIR_CSS + `\n${screenCss(TV_HIGH)}`;
 
 // What tells the kind from afar, as fractions of its closed picture: x, y, width, height.
-export function partOf(kind) {
-  const { picture, rim } = kindOf(kind), geo = GEOMETRY[`${picture}-closed`], aspect = geo.w / geo.h;
+export function partOf(of) {
+  const { picture, rim } = kindOf(of), geo = GEOMETRY[`${picture}-closed`], aspect = geo.w / geo.h;
   if (geo.part) return geo.part;
   if (geo.glass) { const r = geo.glass.r * rim; return [geo.glass.cx - r, geo.glass.cy - r * aspect, r * 2, r * 2 * aspect]; }
   const [x, y, w, h] = geo.window, more = w * (rim - 1) / 2;
@@ -114,10 +114,10 @@ export function stillPicture(host, machine) {
     last = machine;
     noOpen &&= isOpen(machine);
     const m = noOpen ? { ...machine, door: null } : machine;
-    const scene = sceneOf(m), look = [m.kind, scene, loaded(m), isOpen(m), isLit(m)].join();
+    const scene = sceneOf(m), look = [m.kind, m.type, scene, loaded(m), isOpen(m), isLit(m)].join();
     if (look === shown) return;
     shown = look; failed = false;
-    const [x, y, w, h] = partOf(m.kind), geo = GEOMETRY[`${kindOf(m).picture}-closed`];
+    const [x, y, w, h] = partOf(m), geo = GEOMETRY[`${kindOf(m).picture}-closed`];
     for (const [k, v] of Object.entries({ "--fl": pct(-x / w), "--ft": pct(-y / h), "--fw": pct(1 / w), "--fh": pct(1 / h), "--ratio": (w * geo.w / (h * geo.h)).toFixed(3), "--round": geo.glass ? "50%" : "9%" })) el.style.setProperty(k, v);
     const t = document.createElement("template");
     t.innerHTML = html(m, scene);

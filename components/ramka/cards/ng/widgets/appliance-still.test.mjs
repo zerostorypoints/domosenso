@@ -122,8 +122,8 @@ test("a cooker's food is in its bowl only once it has worked", (t) => {
   assert.deepEqual(names("running"), ["cooker-inside", "cooker-food", "cooker-closed"]);
 });
 test("oven, hob, kettle and coffee machine: what is in them only while they work, or have; a fridge stays shut", (t) => {
-  const seen = (kind, state) => { const root = mounted(t, m({ kind, state })).host.firstElementChild.shadowRoot;
-    return [[...root.querySelectorAll("img")].map((i) => /(oven|hob|kettle|coffee|fridge)-\w+/.exec(i.src)[0]), [".water", ".steam", ".embers", ".standby"].filter((s) => root.querySelector(s))]; };
+  const seen = (kind, state, over) => { const root = mounted(t, m({ kind, state, ...over })).host.firstElementChild.shadowRoot;
+    return [[...root.querySelectorAll("img")].map((i) => /(oven|hob|kettle|coffee|espresso|fridge)-\w+/.exec(i.src)[0]), [".water", ".steam", ".embers", ".standby"].filter((s) => root.querySelector(s))]; };
   assert.deepEqual(seen("oven", "no_data"), [["oven-inside", "oven-closed"], []]);
   assert.deepEqual(seen("oven", "running"), [["oven-inside", "oven-dish", "oven-closed"], [".embers", ".standby"]]);
   assert.deepEqual(seen("hob", "no_data"), [["hob-closed"], []]);
@@ -133,6 +133,8 @@ test("oven, hob, kettle and coffee machine: what is in them only while they work
   assert.deepEqual(seen("kettle", "done"), [["kettle-inside", "kettle-closed"], [".water", ".standby"]]);
   assert.deepEqual(seen("coffee_machine", "ready"), [["coffee-closed"], []]);
   assert.deepEqual(seen("coffee_machine", "running"), [["coffee-closed", "coffee-cup"], [".steam", ".standby"]]);
+  assert.deepEqual(seen("coffee_machine", "running", { type: "portafilter" })[0], ["espresso-closed", "coffee-cup"], "its type chooses the picture");
+  assert.deepEqual(seen("coffee_machine", "ready", { type: "a later word" })[0], ["coffee-closed"]);
   assert.deepEqual(seen("fridge", "chilling"), [["fridge-closed"], [".standby"]]);
   assert.deepEqual(seen("fridge", "no_data"), [["fridge-closed"], []]);
 });

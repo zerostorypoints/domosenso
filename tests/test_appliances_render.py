@@ -1555,3 +1555,20 @@ def test_usual_numbers_are_marked_as_such(tmp_path):
     assert said(max=2200, typical=True) is True
     with pytest.raises(RenderError, match="typical must be true or false"):
         render(tmp_path, [{"id": "oven", "kind": "oven", "power": {"entity": "sensor.p"}, "rated": {"max": 2200, "typical": "yes"}}])
+
+
+@pytest.mark.parametrize("known", [False, True])
+def test_a_coffee_machine_says_which_type_it_is(tmp_path, known):
+    def said(**more):
+        power = [{"id": "coffee", "power": {"entity": "sensor.p"}}] if known else []
+        pkg = with_devices(tmp_path, [{"id": "coffee", "kind": "coffee_machine", **more}], power)
+        return native(evaluate(pkg["template"][0]["sensor"][0]["attributes"]["type"], {}))
+    assert said() is None
+    assert said(type="portafilter") == "portafilter"
+    with pytest.raises(RenderError, match="only a coffee_machine has a type"):
+        with_devices(tmp_path, [{"id": "coffee", "kind": "kettle", "type": "automatic"}], [])
+
+
+def test_a_type_that_does_not_exist_is_refused(tmp_path):
+    with pytest.raises(RenderError, match="type must be automatic or portafilter"):
+        render(tmp_path, [{"id": "coffee", "kind": "coffee_machine", "type": "drip", "power": {"entity": "sensor.p"}}])

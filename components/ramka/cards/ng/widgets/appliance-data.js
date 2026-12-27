@@ -34,7 +34,7 @@ export const untold = (m) => m.state === "no_data" || !!kindOf(m).always;
 const known = new Map();
 function attributesOf(id, st) {
   const a = st?.attributes ?? {};
-  if (a.component === "appliances") { known.set(id, { component: a.component, id: a.id, kind: a.kind, runs: a.runs, label: a.label, order: a.order, player: a.player, climate: a.climate, last_mode: a.last_mode, area: a.area, area_name: a.area_name, since: a.since, finished: a.finished, controls: a.controls, readings: a.readings, last_run: a.last_run, power_max: a.power_max, power_typical: a.power_typical }); return a; }
+  if (a.component === "appliances") { known.set(id, { component: a.component, id: a.id, kind: a.kind, runs: a.runs, label: a.label, order: a.order, player: a.player, climate: a.climate, last_mode: a.last_mode, area: a.area, area_name: a.area_name, since: a.since, finished: a.finished, controls: a.controls, readings: a.readings, last_run: a.last_run, power_max: a.power_max, power_typical: a.power_typical, type: a.type }); return a; }
   return st?.state === "unavailable" ? known.get(id) : undefined;
 }
 
@@ -51,7 +51,7 @@ export function machines(ctx) {
       state: stateOf(a, st.state, ctx.hass.states[a.climate]?.attributes?.hvac_action), player: a.player ?? null, climate: a.climate ?? null, lastMode: a.last_mode ?? null, phase: a.phase ?? null,
       since: date(a.since), ends: date(a.ends), starts: date(a.starts), finished: date(a.finished), lastRun: lastOf(a.last_run),
       door: a.door ?? null, contact: a.contact ?? null, powered: a.powered ?? null, remote: a.remote ?? null, controls: a.controls ?? {},
-      area: name(a.area), area_name: name(a.area_name), readings: a.readings ?? {}, most: Number(a.power_max) || null, typical: a.power_typical === true,
+      area: name(a.area), area_name: name(a.area_name), readings: a.readings ?? {}, most: Number(a.power_max) || null, typical: a.power_typical === true, type: a.type ?? null,
     }]);
   }
   return found.sort(([a, m], [b, n]) => a - b || (m.id < n.id ? -1 : 1)).map(([, m]) => m);

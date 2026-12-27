@@ -42,6 +42,8 @@ wired, often on several phases: they need a meter of that circuit, not a plug, a
 
 A `coffee_machine` is `running` while it is on and keeps itself warm, whether or not coffee is made: its heater comes on for seconds every few minutes, and `end_after` (5 minutes by default)
 must be longer than that pause. Switched off it is `ready`, without `done`.
+Say which sort it is with `type`: `automatic` (beans to cup) or `portafilter` (an espresso machine). Whoever enters one asks for it: a screen shows the picture of that sort. Without `type` it is
+shown as an automatic one.
 
 A `fridge` is always on. It takes `power` (`entity` and an optional `above` only), `door`, or both: `cooling` while its compressor draws more than `above`, else `idle`, without `power`
 `no_data`. `idle` does not say that it is cold inside: name a sensor for that in `readings.temperature`. Nothing here warns of a door left open. Never switch its plug.
@@ -216,6 +218,7 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 | attribute | holds |
 |---|---|
 | `id`, `kind`, `label`, `order` | from the inputs; `label` is null without one, `order` is the place in the list |
+| `type` | of a coffee machine: `automatic`, `portafilter`, or null where nobody said; other kinds do not have it |
 | `power_typical` | true: `power_min` and `power_max` are usual for such a device, not its own |
 | `power_min`, `power_max`, `power_above` | in W: the least it draws at work, the most, and the limit above which it counts as working; null where not known |
 | `runs` | whether this kind works in runs with an end; false for what is simply on or off |

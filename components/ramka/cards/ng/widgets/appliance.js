@@ -172,9 +172,9 @@ const DRIFT_CSS = `
 export const AIR_CSS = `\n.plume[data-tone="water"] { --app-air: var(--app-air-water); } .plume[data-tone="heat"] { --app-air: var(--app-air-heat); } .plume { --app-air: var(--app-air-light); }`;
 const TONES = ["water", "heat", "alert", "light", "on", "lamp", "lamp-warm"].map((t) => `.light[data-tone="${t}"] { background: var(--app-glow-${t}); box-shadow: var(--app-halo-${t}); }`).join("\n") + AIR_CSS;
 
-const kindOf = (machine) => factsOf(machine.kind).picture;
+const kindOf = (machine) => factsOf(machine).picture;
 // The kinds of appliance-kitchen.js.
-const OWN = { oven: 1, hob: 1, kettle: 1, coffee: 1, fridge: 1 };
+const OWN = { oven: 1, hob: 1, kettle: 1, coffee: 1, espresso: 1, fridge: 1 };
 // Where the steam of a kettle is: left of its spout and above it.
 export const spoutBox = ({ spout: [x, y] }) => [x - .13, y - .13, .2, .15];
 // Over the cup of a coffee machine, up to its spouts.
@@ -333,7 +333,7 @@ export function mountMachine(host, options) {
   function buildCoffee(geo, frame, shake) {
     L = { frame, shake };
     paint = null;
-    picture("coffee-closed", "picture", shake, "body").addEventListener("load", () => { delete frame.dataset.waiting; });
+    picture(`${kind}-closed`, "picture", shake, "body").addEventListener("load", () => { delete frame.dataset.waiting; });
     L.lights = ["a", "b"].map((n) => place(layer("i", `light-${n}`, "light soft", shake), ...geo.window));
     L.hole = L.food = place(picture("coffee-cup", "", shake), ...geo.cup);
     steamAt(shake, "cup", cupSteam(geo));
