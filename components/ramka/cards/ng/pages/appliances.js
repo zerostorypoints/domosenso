@@ -12,7 +12,7 @@
 import { HOME, mountHome } from "./appliances-home.js";
 import { registerPage } from "../shell/pages.js";
 import { CHEVRON, esc } from "../widgets/base.js";
-import { applianceIds, clock, displayWord, facts, lines, machines as machinesOf, meterIds, progress, sentence, partName, settingIds, spaces, span, under, untold } from "../widgets/appliance-data.js";
+import { applianceIds, besideName, clock, displayWord, facts, lines, machines as machinesOf, meterIds, progress, sentence, partName, settingIds, spaces, span, under, untold } from "../widgets/appliance-data.js";
 import { TOKENS } from "../design/tokens.js";
 import { mountMachine } from "../widgets/appliance.js";
 import { wideOf } from "../widgets/appliance-fit.js";
@@ -23,6 +23,7 @@ import { CURVE_CSS, CURVE_HTML, clockHtml, html, writeCurve } from "../widgets/a
 import { METERED_CSS, meteredTile } from "../widgets/appliance-metered.js";
 import { ROOMS_CSS, mountRooms } from "../widgets/appliance-rooms.js";
 import { openMachine } from "../widgets/appliance-sheet.js";
+import { kindOf } from "../widgets/appliance-kinds.js";
 import { slotOf } from "../widgets/appliance-still.js";
 import { NAME_CSS, TILE_CSS, arrange, fitter, nameOf, restingCount, sizesOf, text, tile, weightOf, widthOf } from "../widgets/appliance-tile.js";
 
@@ -215,7 +216,7 @@ function namesThatFit(ctx, rest, w) {
   const chip = (words) => words.reduce((n, s) => n + widthOf(s) * NAME_EM + NAME_GAP, NAME_PAD);
   let rows = 1, x = chip([ctx.t("ng.appliances.rest_label")]) - NAME_PAD + NAME_GAP;
   const place = (size) => { if (x + size > w && x > 0) { rows++; x = 0; } x += Math.min(w, size); return rows <= NAME_ROWS; };
-  const sizes = rest.map((m) => chip(m.state === "offline" || untold(m) ? [m.name, ctx.t(`ng.appliances.state.${m.state}`)] : [m.name])), number = chip([restingCount(ctx, rest), "mm"]);
+  const sizes = rest.map((m) => chip([m.name, besideName(ctx, m)].filter(Boolean))), number = chip([restingCount(ctx, rest), "mm"]);
   let n = 0;
   for (let i = 0; i < sizes.length; i++) {
     if (!place(sizes[i])) return n;
@@ -308,6 +309,8 @@ function mountRoom(host, ctx) {
   function write(card, m, now) {
     const { el, parts } = card, { roomy } = plan, s = lines(ctx, m, now), done = progress(m, now);
     const small = roomy ? (m.climate ? [] : s.small) : under(m, s), run = roomy ? card.run : null, told = roomy ? facts(ctx, m, run?.used ?? null) : [];
+    // A door among the facts is not said once more above them.
+    if (kindOf(m).always && told.some((f) => f.key === "door")) small.length = 0;
     const titled = roomy && !!s.title;
     if (titled) { s.big = s.title; small.splice(0, small.length, ...(s.artist ? [s.artist] : [])); }
     if (titled) el.dataset.titled = widthOf(s.title) > 12 ? "long" : ""; else delete el.dataset.titled;
@@ -319,7 +322,7 @@ function mountRoom(host, ctx) {
     const settings = told.some((f) => ["program", "temperature", "spin", "door"].includes(f.key)) ? [] : s.settings;
     const status = s.status === s.big ? "" : s.status;
     el.dataset.state = m.state;
-    el.toggleAttribute("data-ajar", m.door === "open");
+    el.toggleAttribute("data-ajar", m.door === "open" && slotOf(m) > 1);
     el.dataset.weight = weightOf(m);
     text(parts.nm, m.name); text(parts.st, status, true); parts.st.hidden = !status && el.dataset.weight === "rest"; text(parts.ph, s.phase);
     text(parts.big, s.big); parts.big.style.setProperty("--w", Math.max(...s.big.split(" ").map(widthOf)).toFixed(2));

@@ -5,7 +5,7 @@
 // shows its telling part (widgets/appliance-fit.js).
 import { TOKENS } from "../design/tokens.js";
 import { esc } from "./base.js";
-import { isIdle, lines, short, untold } from "./appliance-data.js";
+import { besideName, isIdle, lines, short, untold } from "./appliance-data.js";
 import { about, fitTiles, widthOf } from "./appliance-fit.js";
 import { mountMachine } from "./appliance.js";
 import { stillPicture } from "./appliance-still.js";
@@ -194,8 +194,9 @@ export function nameOf(tag, machine) {
     write(ctx, m, now) {
       const s = lines(ctx, m, now);
       text(el.firstChild, m.name);
-      text(el.lastChild, m.state === "offline" || untold(m) ? s.big : "");
-      const label = [m.name, s.big].join(", ");
+      const beside = besideName(ctx, m);
+      text(el.lastChild, beside);
+      const label = [m.name, beside || s.big].join(", ");
       if (tag === "button" && el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
     },
     destroy() { el.remove(); },

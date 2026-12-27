@@ -1,8 +1,9 @@
+import { foremost } from "./appliance-rooms.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { makeContext } from "../core/context.js";
 import { isOn } from "./appliance-layout.js";
-import { UNASSIGNED, active, activeUntil, displayWord, facts, lines, machines, meterIds, progress, sentence, settingIds, spaces, under, untold } from "./appliance-data.js";
+import { UNASSIGNED, active, activeUntil, displayWord, facts, lines, machines, meterIds, progress, sentence, settingIds, spaces, under, untold, besideName } from "./appliance-data.js";
 import en from "../../../translations/en.json" with { type: "json" };
 import de from "../../../translations/de.json" with { type: "json" };
 import polish from "../../../translations/pl.json" with { type: "json" };
@@ -93,6 +94,19 @@ test("a fridge is never told to stand still: it cools or rests, and is waited fo
   const beside = ctxOf([sensor("fridge", "cooling", kitchen), sensor("dishwasher", "ready", kitchen)]);
   assert.equal(sentence(beside, spaces(beside)[0], NOW), "Dishwasher stands still");
   assert.deepEqual(spaces(beside, { all: false }).map((one) => one.machines.map((x) => x.id)), [["dishwasher"]], "it is not in Ambient");
+});
+test("a room at rest is told by what tells its work, not by its fridge", () => {
+  const all = machines(ctxOf([sensor("fridge", "cooling", { ...kitchen, order: 0 }), sensor("dishwasher", "ready", { ...kitchen, order: 1 })]));
+  assert.equal(foremost(all).kind, "dishwasher");
+});
+test("beside a name alone stands what is more than a plain rest", () => {
+  const says = (kind, state, over) => { const { ctx, m } = one(sensor(kind, state, { ...kitchen, ...over })); return besideName(ctx, m); };
+  assert.deepEqual([says("washer", "ready"), says("washer", "offline"), says("cooker", "no_data"), says("fridge", "idle"), says("fridge", "cooling", { door: "open" }), says("fridge", "no_data", { door: "open" })],
+    ["", "No connection", "State unknown", "At rest", "Cooling, door open", "State unknown, door open"]);
+});
+test("a hob that is off is not called so: it may still be hot", () => {
+  const { ctx, m } = one(sensor("hob", "off", { ...kitchen, powered: false }));
+  assert.equal(lines(ctx, m, NOW).big, "Not running");
 });
 test("an oven, a hob and a kettle work like a cooker, and leave nothing to take out", () => {
   for (const [kind, name] of [["oven", "Oven"], ["hob", "Hob"], ["kettle", "Kettle"]]) {

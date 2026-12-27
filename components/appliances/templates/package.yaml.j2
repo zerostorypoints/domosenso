@@ -332,7 +332,9 @@ template:
         {%- set reading = states('[[ a.power.entity ]]') -%}
         {%- set factor = {'W': 1, 'kW': 1000}.get(state_attr('[[ a.power.entity ]]', 'unit_of_measurement')) -%}
         {%- set gone = factor is none or not is_number(reading) -%}
-        {%- set state = 'offline' if gone else 'cooling' if reading | float * factor > [[ a.power.above ]] else 'idle' -%}
+        {%- set held = states('sensor.appliances_[[ a.id ]]') -%}
+        {%- set short = reading in ['unavailable', 'unknown'] and held in ['cooling', 'idle'] and states.[[ a.power.entity ]] is not none and now() - states.[[ a.power.entity ]].last_updated <= timedelta(minutes=2) -%}
+        {%- set state = held if short else 'offline' if gone else 'cooling' if reading | float * factor > [[ a.power.above ]] else 'idle' -%}
 [%- else %]
         {%- set gone = none -%}
         {%- set state = 'no_data' -%}

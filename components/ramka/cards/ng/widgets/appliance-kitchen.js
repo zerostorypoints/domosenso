@@ -25,16 +25,16 @@ export const bubblesHtml = () => BUBBLES.map(([x, size, s, wait], i) => `<i clas
 export const steamHtml = () => '<i class="wisp"></i>'.repeat(3);
 export const embersHtml = () => '<i class="ember top"></i><i class="ember bottom"></i>';
 
-// Only the moving picture has these. A bubble starts at the bottom, whatever its place in the still one.
+// Only the moving picture has these. They hang on the motion and not on the scene, so what fades out goes on moving; hidden parts (visibility) cost nothing. A bubble starts at the bottom, whatever its place in the still one.
 export const KITCHEN_MOVES = `
 .bubble { scale: var(--size); }
 :host([data-motion="full"]) .bubble { bottom: -4% !important; }
-:host([data-scene="boil"][data-motion="full"]) .bubble { animation: bubble var(--s) ease-in var(--wait) infinite; }
-:host([data-scene="boil"][data-motion="full"]) .wisp { animation: puff 2.6s linear infinite; }
-:host([data-scene="simmer"][data-motion="full"]) .wisp { animation: waft 5.4s ease-in-out infinite; }
-:host([data-scene="bake"][data-motion="full"]) .ember { animation: ember 6s ease-in-out infinite alternate; }
+:host([data-motion="full"]) .bubble { animation: bubble var(--s) ease-in var(--wait) infinite; }
+:host([data-motion="full"]) [data-from="spout"] .wisp { animation: puff 2.6s linear infinite; }
+:host([data-motion="full"]) [data-from="pot"] .wisp { animation: waft 5.4s ease-in-out infinite; }
+:host([data-motion="full"]) .ember { animation: ember 6s ease-in-out infinite alternate; }
 :host([data-motion="full"]) .wisp:nth-child(2) { animation-delay: -.9s; } :host([data-motion="full"]) .wisp:nth-child(3) { animation-delay: -1.7s; }
-:host([data-scene="simmer"][data-motion="full"]) .wisp:nth-child(2) { animation-delay: -1.8s; } :host([data-scene="simmer"][data-motion="full"]) .wisp:nth-child(3) { animation-delay: -3.6s; }
+:host([data-motion="full"]) [data-from="pot"] .wisp:nth-child(2) { animation-delay: -1.8s; } :host([data-motion="full"]) [data-from="pot"] .wisp:nth-child(3) { animation-delay: -3.6s; }
 :host([data-asleep]) :is(.bubble, .wisp, .ember) { animation-play-state: paused !important; }
 @keyframes bubble { 0% { transform: none; opacity: 0; } 12% { opacity: 1; } 88% { opacity: .9; } 100% { transform: translate(30%, -1900%); opacity: 0; } }
 @keyframes puff { 0% { transform: translate(24%, 30%) scale(.4); opacity: 0; } 25% { opacity: .9; } 100% { transform: translate(-30%, -46%) scale(1.25); opacity: 0; } }

@@ -88,7 +88,7 @@
 {%- set strange = [] -%}
 [%- endmacro -%]
 
-[#- For how many minutes `done` is news where nothing has to be taken out at once: water cools, and a hob that is off is only off. -#]
+[#- For how many minutes, once the end is certain, `done` is news where nothing has to be taken out at once: water cools, and a hob that is off is only off. -#]
 [%- set NEWS = {'oven': 30, 'kettle': 10, 'hob': 0} -%]
 [%- macro machine(a, order) %]
 {%- set t = now() -%}
@@ -170,7 +170,7 @@
 {%- if stage == 'done' and since and finished -%}
 {%- set last_run = {'since': since, 'finished': finished} -%}
 {%- endif -%}
-{%- if stage == 'done' and ([% if a.power is defined %]emptied or [% endif %](door == 'open' and shut) or t - as_datetime(finished) >= timedelta([% if a.kind in NEWS %]minutes=[[ NEWS[a.kind] ]][% else %]hours=12 if shut else 2[% endif %])) -%}
+{%- if stage == 'done' and ([% if a.power is defined %]emptied or [% endif %](door == 'open' and shut) or t - as_datetime(finished) >= timedelta([% if a.kind in NEWS %]minutes=[[ NEWS[a.kind] and NEWS[a.kind] + a.power.end_after ]][% else %]hours=12 if shut else 2[% endif %])) -%}
 {%- set stage = 'handled' -%}
 {%- endif -%}
 {%- if stage not in ['run', 'done'] -%}

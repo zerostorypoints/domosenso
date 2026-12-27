@@ -64,6 +64,12 @@ test("a device nothing tells the work of says so, and what would tell it", () =>
   const measured = open(machine("no_data", { kind: "cooker", contact: null, remote: null, controls: {}, readings: { power: "sensor.w" } }));
   assert.match(plain(measured.$(".dv-help").textContent), /^Moc tego urządzenia jest mierzona/);
 });
+test("a fridge's window says that its door is open; a hob's never that it should be switched on", () => {
+  const fridge = open(machine("idle", { kind: "fridge", contact: true, remote: null, controls: {}, readings: {}, door: "open" }));
+  assert.equal(fridge.line(), "W spoczynku · drzwi otwarte · Bath");
+  const hob = open(machine("off", { kind: "hob", contact: true, remote: null, controls: {}, readings: {}, door: null }));
+  assert.deepEqual([hob.$(".dv-line b").textContent, hob.$(".dv-help").hidden], ["Nie pracuje", true]);
+});
 test("it opens on the aspect asked for, else on the first", () => {
   assert.equal(open(machine(), { aspect: "measures" }).tab("measures").getAttribute("aria-selected"), "true");
   assert.equal(open(machine(), { aspect: "energy" }).tab("control").getAttribute("aria-selected"), "true");

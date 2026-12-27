@@ -25,6 +25,8 @@ const lastOf = (r) => { const since = date(r?.since), finished = date(r?.finishe
 // A name or an id of digits alone, as an Area called "101", comes as a number.
 const name = (v) => (v == null || v === "" ? null : String(v));
 
+// What a machine that is only a name says beside it; "" for a plain rest.
+export const besideName = (ctx, m) => (m.state !== "offline" && !untold(m) ? "" : [ctx.t(`ng.appliances.state.${m.state}`), kindOf(m).always && m.door === "open" && m.state !== "offline" ? ctx.t("ng.appliances.door.open") : ""].filter(Boolean).join(", "));
 // Nobody is told that it does not run: nothing tells it, or it is a fridge, which only rests between two times.
 export const untold = (m) => m.state === "no_data" || !!kindOf(m).always;
 
@@ -130,7 +132,8 @@ export const short = (s, most = LINE) => (s.length > most ? `${s.slice(0, most -
 // small: when; meter: what its plug measures; settings: program, temperature, spin and door. What is not known is not there.
 export function lines(ctx, m, now) {
   const t = (key, vars) => ctx.t(`ng.appliances.${key}`, vars), when = (key, d) => (d ? [t(key, { time: clock(ctx, d, now) })] : []);
-  const status = t(`state.${isIdle(m) ? "on" : m.state}`);
+  // What cooks may still be hot when it is off.
+  const status = t(`state.${isIdle(m) ? "on" : m.state === "off" && kindOf(m).finished ? "ready" : m.state}`);
   // Without contact the start gives way to that: a card has room for two.
   const lost = m.contact === false && m.state !== "offline", began = (key) => (lost ? [] : when(key, m.since));
   let phase = "", big = status, small = [];

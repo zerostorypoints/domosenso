@@ -1439,7 +1439,12 @@ def test_what_cooks_is_known_by_its_power_alone(tmp_path, kind, quiet):
 def test_what_cooks_is_done_only_for_a_while(tmp_path, kind, news):
     seen = play(tmp_path, by_power(kind), watts((0, 0), (5, 2000), (15, 0)), until=2 * 3600)
     assert states_of(seen) == ["ready", "running", "done", "ready"]
-    assert seen[-1][0] == at((15 + news) * 60)
+    waits = {"oven": 15, "kettle": 0.5}[kind]
+    done = when(seen, "done")
+    assert at((15 + waits) * 60) <= done <= at((16 + waits) * 60)
+    assert seen[-1][0] - done >= timedelta(minutes=news - 1)
+    # A longer wait for the end leaves `done` its time.
+    assert "done" in states_of(play(tmp_path, by_power(kind, end_after=news + 5), watts((0, 0), (5, 2000), (15, 0)), until=3 * 3600))
 
 
 def test_a_hob_that_is_off_is_never_done(tmp_path):
@@ -1467,6 +1472,13 @@ def test_a_fridge_says_whether_its_compressor_works(tmp_path, word, unit, state,
     said_state, said = fridge_says(tmp_path, FRIDGE, {"sensor.p": (word, {"unit_of_measurement": unit})})
     assert (said_state, said["contact"], said["runs"], said["kind"], said["powered"]) == (state, contact, False, "fridge", None)
     assert said["readings"] == {"power": "sensor.p"}
+
+
+def test_a_fridge_keeps_its_state_through_a_short_loss(tmp_path):
+    away = {"sensor.p": ("unavailable", {}, at(0), at(0)), "sensor.appliances_fridge": ("cooling", {}, at(0), at(0))}
+    template = render(tmp_path, [FRIDGE])["template"][0]["variables"]["device"]
+    says = [native(evaluate(template, away, now=at(s), areas={}, stands={})) for s in (60, 180)]
+    assert [(d["state"], d["contact"]) for d in says] == [("cooling", False), ("offline", False)]
 
 
 @pytest.mark.parametrize("word, door", [("on", "open"), ("off", "closed"), ("unavailable", None)])
