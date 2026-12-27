@@ -76,6 +76,15 @@ The pages Energy and Appliances are switched on by inputs of their own (`energy`
 are in the home: skill `set-up-energy`. A tablet without a radar takes the stand-in
 `<catalog>/examples/home-template/packages/home_ramka_no_radar.yaml`.
 
+Full-screen weather is switched on by `weather_widget` on a screen (`components/ramka/README.md`, "Full-screen weather"). Settle
+these with the owner before the first render; each changes what they see:
+
+- **`background`**: without it the rain radar has no map, only rain and town names on an empty card. Never call that view a map
+  when it is left out. Offer to draw the map (`tools/radar_map.py`) and show the picture.
+- **`zoom`**: how much country both maps show. A close crop turns the clouds into blocks on a large screen; show both.
+- **The point**: a town centre or the home. The weather services see the area, and a map drawn for the point can be opened
+  without a login.
+
 ## 3. Register the dashboards
 
 The catalog does not render `configuration.yaml`. Under `lovelace: dashboards:`, per language the

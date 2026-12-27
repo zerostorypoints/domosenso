@@ -78,3 +78,19 @@ forecast options, coordinate bounds, map selection, disabled network sources,
 and render browser previews with synthetic data. Coverage outside the providers'
 footprints is unverified. No new weather service, location lookup, runtime editor
 for coordinates, production rollout or release.
+
+## Amendment 1: the map under the rain radar (2026-12-27)
+
+Requested by the owner after a first home ran the radar without `background`: a dry day showed town names on an empty card, and nobody had
+said that a map was possible. The option existed; making the picture was left to the home, and the README named it "optional radar image".
+
+- `tools/radar_map.py <new.webp> --screen <id> [--inputs <file>] [--tiles <TileJSON>]` draws the picture for the point and zoom of a
+  `weather_widget`. It ends with `ok <path> <bytes> bytes, credit: <credit>` or `FAIL <reason>` and exit 1. It never overwrites a
+  picture and saves none when a tile is missing or empty.
+- The tool is run by hand and is not a part of `render`: a render stays without network and browser.
+- The README says what the view looks like without the map. The skills `set-up-ramka-ng` and `add-component` and the home template
+  have the agent name left-out options that a person sees, and look at a view in its quiet state too.
+- The card, the inputs and the rendered output do not change. No new component version.
+
+Alternatives: live map tiles in the card (one more service while the view is open, and a card change); shipping pictures in the catalog
+(they belong to one place, and places of homes do not enter the catalog).
