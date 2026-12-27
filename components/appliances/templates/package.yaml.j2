@@ -1,7 +1,7 @@
 [#
   The appliances component's Home Assistant package (SPEC-101). Rendered once per home (lang en) by
   tools/domosenso_render.py; double square brackets are the renderer's, {{ }} / {% %} stay for Home
-  Assistant. Inputs: component.yaml `inputs:`.
+  Assistant. Inputs: component.yaml `inputs:`, and `devices` of the home inputs (SPEC-112).
 
   `machines` is the input after its checks, with the defaults filled in; the sensors read only that. Their
   rules are in _machine.jinja.
@@ -9,7 +9,7 @@
 [%- from '_machine.jinja' import machine, ha_string -%]
 [%- set appliances = inputs.appliances | default([]) -%]
 [%- set ID = 'abcdefghijklmnopqrstuvwxyz0123456789_' -%]
-[%- set RUNS = ['washer', 'dryer', 'washer_dryer', 'dishwasher'] -%]
+[%- set RUNS = ['washer', 'dryer', 'washer_dryer', 'dishwasher', 'cooker'] -%]
 [#- Simply on or off: no run, no end. Each is known by the one entity named here: key and domain. -#]
 [%- set SOURCE = {'speaker': ['player', 'media_player'], 'air_conditioner': ['climate', 'climate'], 'tv': ['player', 'media_player']} -%]
 [%- set SIMPLE = SOURCE | list -%]
@@ -52,8 +52,35 @@
 [%- if appliances is string or appliances is mapping or appliances is not sequence %][[ fail('appliances: appliances must be a list') ]][% endif -%]
 [%- set machines = [] -%]
 [%- set players = [] -%]
+[#- Known only as a device of the home: nothing tells what it does. -#]
+[%- set silent = [] -%]
+[#- The home's list: what each device is. An entry of `appliances` adds how its state is known; a value in both must be the same. -#]
+[%- set listed = (home.devices | default([])) if home is defined and home else [] -%]
+[%- set told = appliances | select('mapping') | map(attribute='id', default=none) | list -%]
+[%- set merged = [] -%]
+[%- for d in listed -%]
+[%- if d.id in listed[:loop.index0] | map(attribute='id') | list %][[ fail('appliances: devices of the home inputs: id ' ~ d.id ~ ' is there twice') ]][% endif -%]
+[%- set base = {'id': d.id, 'kind': d.kind} -%]
+[%- if d.name is defined %][% set _ = base.update({'label': d.name}) %][% endif -%]
+[%- if d.area is defined %][% set _ = base.update({'area': d.area}) %][% endif -%]
+[%- if d.meter is defined %][% set _ = base.update({'readings': dict(d.meter)}) %][% endif -%]
+[%- if d.id not in told -%]
+[%- set _ = silent.append(dict(base, order=loop.index0)) -%]
+[%- else -%]
+[%- for a in appliances if a is mapping and a.id | default(none) == d.id -%]
+[%- for k in ['kind', 'label', 'area'] if a[k] is defined and base[k] is defined and a[k] != base[k] %][[ fail('appliances: ' ~ d.id ~ '.' ~ k ~ " is '" ~ a[k] ~ "' here and '" ~ base[k] ~ "' in the devices of the home inputs; keep one") ]][% endfor -%]
+[%- set both = dict(base, **a) -%]
+[%- if base.readings is defined and a.readings is mapping -%]
+[%- for k, v in a.readings.items() if base.readings[k] is defined and base.readings[k] != v %][[ fail('appliances: ' ~ d.id ~ '.readings.' ~ k ~ ' is ' ~ v ~ ' here and ' ~ base.readings[k] ~ ' in the devices of the home inputs; keep one') ]][% endfor -%]
+[%- set _ = both.update({'readings': dict(base.readings, **a.readings)}) -%]
+[%- endif -%]
+[%- set _ = merged.append([listed.index(d), both]) -%]
+[%- endfor -%]
+[%- endif -%]
+[%- endfor -%]
+[%- for a in appliances if a is not mapping or a.id | default(none) not in listed | map(attribute='id') | list %][% set _ = merged.append([listed | length + loop.index0, a]) %][% endfor -%]
 [%- set seen = [] -%]
-[%- for a in appliances -%]
+[%- for place, a in merged -%]
 [%- if a is not mapping %][[ fail('appliances: appliances[' ~ loop.index0 ~ '] must be a mapping') ]][% endif -%]
 [%- set id = a.id | default('') -%]
 [%- if id is not string or not id or (id | list | reject('in', ID) | list) or id[:1] == '_' or id[-1:] == '_' or '__' in id -%]
@@ -64,7 +91,7 @@
 [[ known(id, a, ['id', 'kind', 'label', 'state', 'power', 'player', 'climate', 'door', 'area', 'readings'] + SMART + SOUND | list) ]]
 [%- if a.kind | default('') not in KINDS %][[ fail('appliances: ' ~ id ~ '.kind must be ' ~ KINDS | join(', ')) ]][% endif -%]
 [%- if a.label is defined and (a.label is not string or not a.label | trim) %][[ fail('appliances: ' ~ id ~ '.label must be text') ]][% endif -%]
-[%- set order = loop.index0 -%]
+[%- set order = place -%]
 [%- if a.kind in SIMPLE -%]
 [%- set key, domain = SOURCE[a.kind] -%]
 [%- if a[key] is not defined %][[ fail('appliances: ' ~ id ~ ' needs ' ~ key ~ (', its media_player' if key == 'player' else ', its climate entity')) ]][% endif -%]
@@ -75,6 +102,7 @@
 [%- for k, domain in SOUND.items() if a[k] is defined %][[ entity(id ~ '.' ~ k, a[k], domain) ]][% endfor -%]
 [%- elif SOUND | select('in', a) | list %][[ fail('appliances: ' ~ id ~ ': a ' ~ a.kind ~ ' has no ' ~ (SOUND | select('in', a) | first)) ]]
 [%- elif a.player is defined or a.climate is defined %][[ fail('appliances: ' ~ id ~ ': a ' ~ a.kind ~ ' has no ' ~ ('player' if a.player is defined else 'climate')) ]]
+[%- elif a.kind == 'cooker' and a.state is defined %][[ fail('appliances: ' ~ id ~ ': a cooker has no state; use power') ]]
 [%- elif (a.state is defined) == (a.power is defined) %][[ fail('appliances: ' ~ id ~ ' needs state or power, one of the two') ]][% endif -%]
 [%- if a.door is defined %][[ entity(id ~ '.door', a.door) ]][% endif -%]
 [%- if a.area is defined and (a.area is not string or not a.area or (a.area | list | reject('in', ID) | list)) -%]
@@ -138,8 +166,8 @@
 [%- set _ = machines.append(dict(a, order=order, **dict(maps, **extra))) -%]
 [%- endif -%]
 [%- endfor -%]
-# Washing machines, dryers, dishwashers, speakers, air conditioners and TVs (SPEC-101, SPEC-106, SPEC-110): one sensor per device of the input.
-[%- if machines or players %]
+# Washing machines, dryers, dishwashers, cookers, speakers, air conditioners and TVs (SPEC-101, SPEC-106, SPEC-110, SPEC-112): one sensor per device.
+[%- if machines or players or silent %]
 template:
 [%- for a in machines %]
 [%- set watched = [a.power.entity if a.power is defined else a.state] -%]
@@ -191,6 +219,7 @@ template:
         default_entity_id: sensor.appliances_[[ a.id ]]
         attributes:
           component: appliances
+          runs: true
 [%- for k in ['id', 'kind', 'label', 'order', 'area', 'area_name', 'phase', 'since', 'ends', 'starts', 'finished', 'last_run', 'door', 'door_entity', 'contact', 'powered', 'remote', 'controls', 'readings', 'memory'] %]
           [[ k ]]: "{{ machine.[[ k ]] }}"
 [%- endfor %]
@@ -250,6 +279,7 @@ template:
           component: appliances
           id: "[[ a.id ]]"
           kind: [[ a.kind ]]
+          runs: false
           label: "{{ device.label }}"
           order: [[ a.order ]]
 [%- if cools %]
@@ -264,6 +294,42 @@ template:
           [[ k ]]: "{{ device.[[ k ]] }}"
 [%- endfor %]
         state: "{{ device.state }}"
+[%- endfor %]
+[%- for a in silent %]
+  # A device of the home that nothing tells the work of: it is there, by its name. The minute is for a changed Area.
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: "/1"
+    variables:
+      label: >-
+        {{ [% if a.label is defined %][[ ha_string(a.label) ]][% else %]none[% endif %] }}
+      area: >-
+[%- if a.area is defined %]
+        {{ '[[ a.area ]]' if '[[ a.area ]]' in areas() else none }}
+[%- elif a.readings is defined %]
+        {{ area_id('[[ a.readings.values() | first ]]') }}
+[%- else %]
+        {{ none }}
+[%- endif %]
+    sensor:
+      - name: Appliances [[ a.id | replace('_', ' ') ]]
+        unique_id: appliances_[[ a.id ]]
+        default_entity_id: sensor.appliances_[[ a.id ]]
+        attributes:
+          component: appliances
+          id: "[[ a.id ]]"
+          kind: "[[ a.kind ]]"
+          runs: [% if a.kind in RUNS %]true[% else %]false[% endif %]
+          label: "{{ label }}"
+          order: [[ a.order ]]
+          readings: "{{ { [%- for role, entity in (a.readings | default({})).items() %]'[[ role ]]': '[[ entity ]]', [% endfor -%] } }}"
+          area: "{{ area }}"
+          area_name: "{{ area_name(area) if area else none }}"
+          contact: "{{ none }}"
+          powered: "{{ none }}"
+        state: no_data
 [%- endfor %]
 [%- else %]
 template: []

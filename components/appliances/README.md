@@ -10,7 +10,7 @@ Development: not released. Specification: `.ai/specs/SPEC-101-2026-12-25-applian
 
 ## What it needs
 
-For each machine one of the two:
+For each machine one of the two, or neither for a device that only [is there](#devices-of-the-home):
 
 | input | for | it tells |
 |---|---|---|
@@ -34,6 +34,26 @@ switched off, so never cut its power.
 An LG TV (integration `webostv`) is `unavailable` while it is off, and so `offline` here, until an automation with the trigger
 `webostv.turn_on` wakes it (Wake-on-LAN); with that automation it is `off` and can be switched on. Waking needs the TV's own setting for it and is
 sure only by cable.
+
+A `cooker` is a cooking processor. Most tell Home Assistant nothing about their work, a cloud account with recipes included: put it on a plug and give it
+`power`, or list it as a device without a state (below).
+
+### Devices of the home
+
+`devices` in the home inputs lists what the home has, each device once ([SPEC-112](../../.ai/specs/SPEC-112-2026-12-27-one-list-of-devices.md)):
+
+```yaml
+# home inputs
+devices:
+  - {id: dishwasher, kind: dishwasher, area: kitchen, meter: {energy: sensor.dishwasher_plug_energy, power: sensor.dishwasher_plug_power}}
+  - {id: cooker, kind: cooker, name: Cooking processor, area: kitchen}      # nothing tells its work yet
+# inputs of appliances
+appliances:
+  - {id: dishwasher, power: {entity: sensor.dishwasher_plug_power, above: 10}}
+```
+
+Here an entry then says only how the state is known. `kind`, `label` (`name` there), `area` and `readings` (`meter`) stated in both must be equal. A device without an entry
+here has the state `no_data`; its meter is shown, its work is not guessed from it. Its `kind` may be any word. The order is that of `devices`, then of the other entries.
 
 A plug for `power` must be rated for the machine's full load. Its limit and waits are starting values: a dishwasher
 draws almost nothing for minutes between heating and while it soaks or dries. The default `end_after` of 15 minutes must be
@@ -156,11 +176,13 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 | `cool`, `heat`, `heat_cool`, `auto`, `dry`, `fan_only` | an air conditioner is on, in this mode |
 | `done` | it has ended and waits to be emptied; also while the dryer loosens the load |
 | `error` | the machine reports a fault |
+| `no_data` | nothing tells what this device does; it says neither that it works nor that it does not |
 | `offline` | nothing was heard of it for over 2 minutes; of a speaker's player and of an air conditioner, now |
 
 | attribute | holds |
 |---|---|
 | `id`, `kind`, `label`, `order` | from the inputs; `label` is null without one, `order` is the place in the list |
+| `runs` | whether this kind works in runs with an end; false for what is simply on or off |
 | `phase` | `prewash`, `wash`, `rinse`, `spin`, `drain`, `steam`, `dry`, `cool`, `anticrease` or null |
 | `since`, `ends`, `finished`, `starts` | when the run began, will end, has ended; when a delayed one starts; null when not known |
 | `last_run` | `{since, finished}` of the last run that ended, also after the machine was emptied or switched off; null before the first. A cancelled run is none |

@@ -110,6 +110,17 @@ test("without the picture of the open door the closed one stands in, until the p
   assert.deepEqual(now(), [1, "washer-open", true, true]);
 });
 
+test("a kind without a picture has a plain icon, in both forms, and no frame of another machine", (t) => {
+  const { p, host } = mounted(t, m({ kind: "vacuum", state: "no_data" })), el = host.firstElementChild;
+  assert.ok(el.hasAttribute("data-plain") && el.shadowRoot.querySelector("svg") && !el.shadowRoot.querySelector("img"));
+  p.part(true); p.update(m({ kind: "vacuum", state: "showing" })); p.destroy();
+  assert.equal(host.children.length, 0);
+});
+test("a cooker's food is in its bowl only once it has worked", (t) => {
+  const names = (state) => [...mounted(t, m({ kind: "cooker", state })).host.firstElementChild.shadowRoot.querySelectorAll("img")].map((i) => /cooker-\w+/.exec(i.src)[0]);
+  assert.deepEqual(names("no_data"), ["cooker-inside", "cooker-closed"]);
+  assert.deepEqual(names("running"), ["cooker-inside", "cooker-food", "cooker-closed"]);
+});
 test("its telling part: the opening with its rim, by the geometry and the table of kinds", (t) => {
   for (const kind of Object.keys(KINDS)) {
     const { p, host } = mounted(t, m({ kind })), el = host.firstElementChild, before = el.shadowRoot.querySelector(".frame");
@@ -119,9 +130,9 @@ test("its telling part: the opening with its rim, by the geometry and the table 
     const [x, y, w, h] = partOf(kind), geo = GEOMETRY[`${KINDS[kind].picture}-closed`];
     // A unit on the wall is known by itself and the air below it.
     if (geo.wall) { const [bx, by, bw, bh] = geo.box; assert.ok(x < bx && y < by && x + w > bx + bw && y + h > by + bh * 1.5, kind); continue; }
-    // The whole opening is in it, and not the panel with the display above.
+    // The whole opening is in it, and not the panel with the display above, or below.
     const [gx, gy, gw, gh] = geo.window ?? [geo.glass.cx - geo.glass.r, geo.glass.cy - geo.glass.r * geo.w / geo.h, geo.glass.r * 2, geo.glass.r * 2 * geo.w / geo.h];
-    assert.ok(x < gx && y < gy && x + w > gx + gw && y + h > gy + gh && (!geo.display || y > geo.display[1] + geo.display[3]), kind);
+    assert.ok(x < gx && y < gy && x + w > gx + gw && y + h > gy + gh && (!geo.display || y > geo.display[1] + geo.display[3] || y + h <= geo.display[1]), kind);
     if (geo.glass) assert.ok(Math.abs(w * geo.w - h * geo.h) < 1, "round");
   }
 });

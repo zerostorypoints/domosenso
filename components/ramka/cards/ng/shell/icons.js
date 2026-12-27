@@ -37,6 +37,8 @@ const PATHS = {
   air_conditioner: '<rect x="3" y="4" width="18" height="8" rx="2"/><path d="M6.5 9h11M8 15.5c0 1.5-1.5 1.5-1.5 3.5M12 15.5v4M16 15.5c0 1.5 1.5 1.5 1.5 3.5"/>',
   energy_details: '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
   bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7Z"/>',
+  cooker: '<path d="M6 4h12M7 4l1 9h8l1-9M17 6h2.5v5H16.5M5 13h14v7H5zM8 16.5h5"/><circle cx="16" cy="16.5" r="1"/>',
+  device: '<rect x="5" y="4" width="14" height="16" rx="2.5"/><path d="M9 8h6"/><circle cx="12" cy="14" r="2.5"/>',
   // The controls' icons (v13 #p-controls).
   bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/>',
   blinds: '<path d="M4 4h16M5 4v9h14V4M5 7h14M5 10h14M12 13v4"/><circle cx="12" cy="18.5" r="1.5"/>',

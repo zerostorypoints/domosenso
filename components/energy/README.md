@@ -132,8 +132,9 @@ list within five minutes, without a render or a restart. The card makes no entit
 - Devices more than 5 % above the home mean that the home's total misses something: a dash instead of a wrong number.
 - A device behind another one's meter is entered there with its upstream device, and is then not counted twice, only for the time the other meter counted.
 - A machine of the component `appliances` with an energy meter (`readings.energy`) is on the list by itself. If the settings have the same
-  meter, it is one row with the name given there. One behind another listed meter must be entered in the settings, with that meter as its upstream
+  meter, or the same power sensor, it is one row under the machine's own name (since 0.6.0); a row says when both name different counters, or when two machines share one. One behind another listed meter must be entered in the settings, with that meter as its upstream
   device: only there is said what lies behind what.
+- A machine with only a power sensor is ranked in "now". Nothing says whether another meter holds it, so it is not subtracted from the home's use: it is also in the row of that meter or in the remainder, and says so. Machines without a meter, over a period also those without a counter, are named under the list: their use is in "Without a meter of its own".
 - A tap on a device opens its window in Ramka NG, elsewhere the details of its sensor. The card sends `domosenso-device`, an event that
   bubbles, with `{machine, stat, rate, name}`; who opens something of its own calls `preventDefault()`.
 

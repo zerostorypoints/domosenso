@@ -31,7 +31,8 @@ function neighbours(ctx, id) {
 export function deviceOf(ctx, ref) {
   const m = ref.machine != null ? machines(ctx).find((one) => one.id === ref.machine) ?? null : null;
   if (!m && (ref.machine != null || ![ref.stat, ref.rate].some((id) => id && ctx.hass.states[id]))) return null;
-  const r = m?.readings ?? {}, stat = r.energy ?? ref.stat ?? null, rate = r.power ?? ref.rate ?? null;
+  // The counter that was tapped is the one the window shows, also where the machine names another (SPEC-112).
+  const r = m?.readings ?? {}, stat = ref.stat ?? r.energy ?? null, rate = ref.rate ?? r.power ?? null;
   const beside = neighbours(ctx, stat ?? rate);
   // A device with several counters has several circuits, and nothing says which one a voltage or a current belongs to.
   const single = !m && beside.filter((id) => classOf(ctx, id) === "energy").length === 1;

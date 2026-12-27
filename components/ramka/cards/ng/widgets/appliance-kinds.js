@@ -10,8 +10,17 @@ export const KINDS = {
   dryer: { icon: "washer", laundry: true, picture: "dryer", ...DRUM },
   washer_dryer: { icon: "washer", laundry: true, picture: "washer", ...DRUM },
   dishwasher: { icon: "kitchen", laundry: false, picture: "dishwasher", inside: ["dishwasher-inside", "dishwasher-hubs"], rim: 1.06, words: { wash: "dishes" } },
+  // Its food lies in the window like the picture `food`, seen from above; `finished`: when it is done nothing has to be taken out.
+  cooker: { icon: "cooker", laundry: false, picture: "cooker", inside: ["cooker-inside"], food: "cooker-food", rim: 1, finished: true },
   speaker: { icon: "speaker", laundry: false, picture: "speaker", inside: ["speaker-woofer"], rim: 1.3, simple: true, states: { playing: "playing", paused: "stopped", ready: "quiet", off: "off" } },
   air_conditioner: { icon: "air_conditioner", laundry: false, picture: "air-conditioner", inside: [], rim: 1, simple: true,
     states: { off: "off", cool: "cooling", heat: "heating", dry: "drying", fan_only: "fan", auto: "auto", heat_cool: "auto" } },
   tv: { icon: "tv", laundry: false, picture: "tv", inside: [], rim: 1, simple: true, states: { on: "showing", off: "off" } },
 };
+// A kind that only a newer `appliances`, or the home's own list of devices, knows: by its name, with a plain icon (SPEC-112).
+const PLAIN = { icon: "device", laundry: false, picture: null, inside: [], rim: 1, simple: true,
+  states: { on: "showing", off: "off", ready: "ready", running: "running", paused: "stopped", done: "ready", error: "error", playing: "playing" } };
+// The same with a run, where its sensor says so (`runs`); what is to be done at its end is not known.
+const PLAIN_RUN = { ...PLAIN, simple: false, states: undefined, finished: true };
+// of: a kind, or a machine.
+export const kindOf = (of) => { const kind = of?.kind ?? of; return Object.hasOwn(KINDS, kind) ? KINDS[kind] : of?.runs === true ? PLAIN_RUN : PLAIN; };

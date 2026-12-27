@@ -194,7 +194,7 @@ export function nameOf(tag, machine) {
     write(ctx, m, now) {
       const s = lines(ctx, m, now);
       text(el.firstChild, m.name);
-      text(el.lastChild, m.state === "offline" ? s.big : "");
+      text(el.lastChild, ["offline", "no_data"].includes(m.state) ? s.big : "");
       const label = [m.name, s.big].join(", ");
       if (tag === "button" && el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
     },
@@ -203,7 +203,10 @@ export function nameOf(tag, machine) {
 }
 
 // "8 not running": in the plural form of the language, from its own keys.
-export function restingCount(ctx, count) {
+export function restingCount(ctx, machines) {
+  const count = machines.length;
+  // That it does not run is not said of one that nothing tells the work of.
+  if (machines.some((m) => m.state === "no_data")) return ctx.t("ng.appliances.more_count", { count });
   const key = `ng.appliances.resting.${new Intl.PluralRules(ctx.lang).select(count)}`, said = ctx.t(key, { count });
   return said === key ? ctx.t("ng.appliances.resting.other", { count }) : said;
 }

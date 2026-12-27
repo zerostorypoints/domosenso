@@ -125,7 +125,7 @@ export function mountHome(host, ctx, { far = false } = {}) {
   }
   function write() {
     const now = new Date();
-    all = spaces(ctx);
+    all = spaces(ctx, { all: !far });      // across the room only what tells what it does
     few = all.reduce((n, s) => n + s.machines.length, 0) <= MOVING;
     const shown = new Set();
     for (const s of all) {

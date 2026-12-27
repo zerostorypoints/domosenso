@@ -253,6 +253,9 @@
       "until": "bis {time}",
       "within": "Teil von: {name}",
       "includes": "zusammen mit: {names}",
+      "two_meters": "zwei verschiedene Zähler: beim Gerät und in den Energie-Einstellungen",
+      "apart": "auch in einer anderen Zeile enthalten",
+      "unmetered": "ohne Zähler: {names}",
       "incomplete": "Verbrauch des Hauses unvollständig",
       "none": "Noch keine Geräte. Öffne Energie in der Seitenleiste von Home Assistant, wähle oben im Menü ⋮ das Bearbeiten und füge unten auf der Seite ein Gerät hinzu.",
       "unreadable": "Die Daten von Home Assistant konnten nicht gelesen werden",
@@ -263,7 +266,8 @@
         "dishwasher": "Geschirrspüler",
         "speaker": "Lautsprecher",
         "air_conditioner": "Klimagerät",
-        "tv": "Fernseher"
+        "tv": "Fernseher",
+        "cooker": "Küchenmaschine"
       }
     },
     "device": {

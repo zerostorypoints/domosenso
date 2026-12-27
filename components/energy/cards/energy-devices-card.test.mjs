@@ -254,6 +254,29 @@ test("a machine that comes while the card is open is listed; alone it is enough 
   assert.ok(of(card, "sensor.oven_energy"));
   assert.doesNotMatch(words(card), /No devices yet/);
 });
+const made_of = (id, over) => ({ [`sensor.appliances_${id}`]: state("ready", { component: "appliances", id, kind: "washer", label: null, order: 0, runs: true, readings: {}, ...over }) });
+test("what has no meter is named under the list; one with only a power is ranked now and named for a day (SPEC-112)", async (t) => {
+  const states = { ...STATES, ...made_of("radio", { kind: "speaker", label: "Radio" }), ...made_of("cooker", { kind: "cooker", order: 1 }), ...made_of("fan", { label: "Fan", order: 2, readings: { power: "sensor.fan_w" } }), "sensor.fan_w": W(900) };
+  const { card } = mount(t, { states });
+  await settle();
+  assert.equal(words(of(card, "sensor.fan_w")), "2 Fan also counted in another row 900 W 36 %");
+  assert.match(words(rest(card)), /without a meter: Radio, Cooking processor/);
+  await click(card, "today");
+  assert.equal(of(card, "sensor.fan_w"), undefined);
+  assert.match(words(rest(card)), /without a meter: Fan, Radio, Cooking processor/);
+});
+test("with nothing measured at all the machines are named all the same", async (t) => {
+  const { card } = mount(t, { prefs: { energy_sources: [] }, states: { ...made_of("radio", { label: "Radio" }) } });
+  await settle();
+  assert.match(words(all(card, ".empty")[0]), /^Without a meter: Radio\. No devices/);
+});
+test("two counters of one device, and two devices on one counter, are said in the row", async (t) => {
+  const states = { ...STATES, ...made_of("dryer", { kind: "dryer", readings: { energy: "sensor.other", power: "sensor.dryer_power" } }), ...made_of("washer", { order: 1, label: "Mine", readings: { energy: "sensor.washer_energy" } }), ...made_of("second", { order: 2, label: "Second", readings: { energy: "sensor.washer_energy" } }) };
+  const { card } = mount(t, { states });
+  await settle();
+  assert.match(words(of(card, "sensor.dryer_energy")), /two different counters/);
+  assert.match(words(of(card, "sensor.washer_energy")), /Mine together with: Second/);
+});
 test("machines alone are no list while the settings cannot be read", async (t) => {
   const { card } = mount(t, { states: { ...STATES, ...OVEN }, prefs: new Error("no") });
   await settle();

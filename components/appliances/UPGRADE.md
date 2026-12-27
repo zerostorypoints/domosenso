@@ -1,5 +1,14 @@
 # appliances: upgrade notes
 
+## 0.6.0
+
+Nothing to do. New (SPEC-112):
+
+- The home inputs may list the home's `devices`: each gets a sensor, also one that nothing tells the work of (state `no_data`). An entry of `appliances` with the
+  same `id` then needs only what tells its state. The list decides the order. Take `energy` 0.6.0 and `ramka` 0.67.0 with it: an older Ramka shows such a device as out of reach, and one of a kind it does not know not at all.
+- The kind `cooker`, a cooking processor.
+- The attribute `runs`: whether the kind works in runs with an end.
+
 ## 0.5.0
 
 Nothing to do. New: the kind `tv`, known by its `player`. Ramka shows and controls it from 0.63.0; an older one does not show it.

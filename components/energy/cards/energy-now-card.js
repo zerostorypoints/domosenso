@@ -16,7 +16,7 @@ import { daysOf, today } from "./lib/days.js";
 import { shares } from "./lib/shares.js";
 import { dearHours, pastPrices } from "./lib/past.js";
 import { flowsOf, IDLE } from "./lib/flows.js";
-import { machinesOf } from "./lib/device-list.js";
+import { machineName, machinesOf } from "./lib/device-list.js";
 import { doingWords, doneSince, runningIds, runningOf } from "./lib/running.js";
 import { AHEAD, amount, LEVEL_TONE, levelNow, moneyUnit, PRICE, TONE, when } from "./lib/level.js";
 
@@ -350,7 +350,7 @@ function rowsOf(ctx) {
   return [...loads, ...all.filter((a) => (a.running || a.done != null || a.state === "delayed") && !loads.some((l) => l.id === a.id))];
 }
 const loadsOf = (ctx) => (Array.isArray(ctx.state(ADVICE).attrs.loads) ? ctx.state(ADVICE).attrs.loads.filter((l) => l?.verdict) : []);
-const nameOf = (ctx, a) => a.label ?? (NAMED.includes(a.id) ? ctx.t(`card.advice.load.${a.id}`) : a.kind ? ctx.t(`card.devices.machine.${a.kind}`) : a.id);
+const nameOf = (ctx, a) => a.label ?? (NAMED.includes(a.id) ? ctx.t(`card.advice.load.${a.id}`) : a.kind ? machineName(ctx, { id: a.id, kind: a.kind }) : a.id);
 const doing = (ctx, a) => (BUSY.includes(a.state) ? doingWords(ctx, a) : ctx.t(PHASES.includes(a.phase) ? `card.now.phase.${a.phase}` : "card.now.load.runs"));
 const turns = (a) => a.running && a.state !== "paused";
 const marks = (a, tone) => `data-load="${esc(a.id)}"${a.running ? " data-running" : ""}${a.done != null ? " data-done" : ""} data-tone="${tone}" style="--tone: ${tone === "none" ? "var(--text)" : TONE[tone]}"`;

@@ -50,6 +50,13 @@
           }
         }
       }
+    },
+    "devices": {
+      "description": "The home's devices (SPEC-112), each once: `appliances` makes one sensor of each, and every page names it so. What tells its state is the input of `appliances` with the same id.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/device"
+      }
     }
   },
   "$defs": {
@@ -299,6 +306,58 @@
               "type": "number",
               "minimum": 0,
               "maximum": 1
+            }
+          }
+        }
+      }
+    },
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "description": "That of its sensor, sensor.appliances_<id>",
+          "type": "string",
+          "pattern": "^[a-z0-9]+(_[a-z0-9]+)*$"
+        },
+        "kind": {
+          "description": "A kind of `appliances`, or another word for a device without a state",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+        },
+        "name": {
+          "description": "One name, the same on every page; without it the kind's word",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "area": {
+          "$ref": "#/$defs/area"
+        },
+        "meter": {
+          "description": "What measures it, and only it",
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "energy": {
+              "type": "string",
+              "pattern": "^sensor\\.[a-z0-9_]+$"
+            },
+            "power": {
+              "type": "string",
+              "pattern": "^sensor\\.[a-z0-9_]+$"
+            },
+            "voltage": {
+              "type": "string",
+              "pattern": "^sensor\\.[a-z0-9_]+$"
+            },
+            "current": {
+              "type": "string",
+              "pattern": "^sensor\\.[a-z0-9_]+$"
             }
           }
         }

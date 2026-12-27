@@ -6,7 +6,7 @@ import "../energy-now-card.js";
 import "../energy-advice-card.js";
 
 const NOW = new Date(2026, 5, 15, 16, 0).getTime(), ago = (min) => new Date(NOW - min * 60e3).toISOString();
-const machine = (value, over = {}, id = "washer") => ({ [`sensor.appliances_${id}`]: state(value, { component: "appliances", id, kind: "washer", label: null, order: 0, readings: {}, ...over }) });
+const machine = (value, over = {}, id = "washer") => ({ [`sensor.appliances_${id}`]: state(value, { component: "appliances", id, kind: "washer", label: null, order: 0, runs: true, readings: {}, ...over }) });
 const ADVICE = { "sensor.energy_advice": advice(load("washer", "now", { reason: "sun" })) };
 const part = (states) => { const c = mountCard("energy-now-card", { ...HOME, ...ADVICE, ...states }, { config: { parts: ["loads"] } }); return { card: c, text: words(c), lead: all(c, "[data-lead]")[0]?.dataset.lead ?? null }; };
 const told = (states) => { const c = mountCard("energy-advice-card", { ...ADVICE, ...states }); return { text: words(c), verdict: all(c, ".head")[0].dataset.verdict }; };
@@ -46,7 +46,7 @@ test("a machine that works beside a paused one is the sentence; a paused picture
 });
 test("a machine named by nobody is called by its kind; a speaker, an air conditioner and a TV are no load", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
-  const text = part({ ...machine("running", { since: ago(5) }, "w2"), ...machine("playing", { kind: "speaker", label: "Radio" }, "radio"), ...machine("cool", { kind: "air_conditioner", label: "Cooler" }, "ac"), ...machine("on", { kind: "tv", label: "Telly" }, "tv") }).text;
+  const text = part({ ...machine("running", { since: ago(5) }, "w2"), ...machine("playing", { kind: "speaker", runs: false, label: "Radio" }, "radio"), ...machine("cool", { kind: "air_conditioner", runs: false, label: "Cooler" }, "ac"), ...machine("on", { kind: "tv", runs: false, label: "Telly" }, "tv") }).text;
   assert.match(text, /running Washing machine/);
   assert.doesNotMatch(text, /Radio|Telly|w2/);
 });
@@ -73,4 +73,8 @@ test("a tap on a machine tells which; answered, it goes no further", (t) => {
   assert.deepEqual([clicks, got.length], [2, 2]);
   document.body.removeEventListener("click", count);
   document.body.removeEventListener("domosenso-device", listen);
+});
+test("where nothing tells the work of a machine, energy's own input does", () => {
+  const own = { "sensor.energy_appliances": state(1, { appliances: [{ id: "washer", label: "Washer", running: true, since: ago(30) }] }) };
+  assert.equal(part({ ...machine("no_data"), ...own }).lead, "runs");
 });

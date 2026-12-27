@@ -4,8 +4,9 @@
 import { GEOMETRY } from "../art/appliances/geometry.js";
 import { HEAP, blows, frameAt, isOpen, loaded, newFrame, isLit, sceneOf, toneOf } from "../design/appliance-motion.js";
 import { applianceCss } from "../design/tokens.js";
-import { KINDS } from "./appliance-kinds.js";
-import { AIR_CSS, PATCHES, TV_HIGH, pictureUrl, screenCss } from "./appliance.js";
+import { kindOf } from "./appliance-kinds.js";
+import { plainPicture } from "./appliance-plain.js";
+import { AIR_CSS, FOOD_CSS, PATCHES, TV_HIGH, pictureUrl, screenCss } from "./appliance.js";
 
 const CSS = `
 :host { ${applianceCss()} display: block; position: relative; width: 100%; height: 100%; container-type: size; pointer-events: none; }
@@ -32,6 +33,7 @@ img, i { position: absolute; display: block; margin: 0; }
 /* A round part ends by itself; a square one would end in a line under the picture. */
 :host([data-part="square"]) { --end: linear-gradient(to bottom, black 58%, transparent 96%); -webkit-mask-image: var(--end); mask-image: var(--end); }
 .in[data-square] { height: auto; aspect-ratio: 1; top: 50%; transform: translateY(-50%); }
+${FOOD_CSS}.food img { width: 100%; height: 100%; }
 .standby { background: var(--app-standby); }
 .lamp { mix-blend-mode: overlay; left: 0; top: 0; width: 100%; height: 100%; background: var(--app-lamp); }
 .lamp[data-warm] { background: var(--app-lamp-warm); }
@@ -42,7 +44,7 @@ const TONES = ["water", "heat", "alert", "light", "on", "lamp", "lamp-warm"].map
 
 // What tells the kind from afar, as fractions of its closed picture: x, y, width, height.
 export function partOf(kind) {
-  const { picture, rim } = KINDS[kind], geo = GEOMETRY[`${picture}-closed`], aspect = geo.w / geo.h;
+  const { picture, rim } = kindOf(kind), geo = GEOMETRY[`${picture}-closed`], aspect = geo.w / geo.h;
   if (geo.part) return geo.part;
   if (geo.glass) { const r = geo.glass.r * rim; return [geo.glass.cx - r, geo.glass.cy - r * aspect, r * 2, r * 2 * aspect]; }
   const [x, y, w, h] = geo.window, more = w * (rim - 1) / 2;
@@ -51,14 +53,14 @@ export function partOf(kind) {
 
 // How wide a place is, by its height, in which a machine is as large with its door open as one that is shut.
 const SHUT = .74, AJAR = 1.14;
-export const slotOf = (m) => (m.door === "open" && GEOMETRY[`${KINDS[m.kind].picture}-open`] ? AJAR : SHUT);
+export const slotOf = (m) => (m.door === "open" && GEOMETRY[`${kindOf(m).picture}-open`] ? AJAR : SHUT);
 
 const pct = (v) => `${+(v * 100).toFixed(2)}%`;
 const box = (x, y, w, h) => `left:${pct(x)};top:${pct(y)};width:${pct(w)};height:${pct(h)}`;
 const img = (name, classes, more = "") => `<img src="${pictureUrl(name)}" class="${classes}" alt="" draggable="false" decoding="sync" ${more}>`;
 
 function html(machine, scene) {
-  const { picture, inside, load } = KINDS[machine.kind], geo = GEOMETRY[`${picture}-closed`], round = !!geo.glass, aspect = geo.w / geo.h;
+  const { picture, inside, load, food } = kindOf(machine), geo = GEOMETRY[`${picture}-closed`], round = !!geo.glass, aspect = geo.w / geo.h;
   const at = round ? [geo.glass.cx - geo.glass.r, geo.glass.cy - geo.glass.r * aspect, geo.glass.r * 2, geo.glass.r * 2 * aspect] : geo.window;
   const f = frameAt(scene, 0, "still", newFrame()), size = HEAP.size / 2, l = f.laundry;
   if (geo.wall) {
@@ -70,13 +72,14 @@ function html(machine, scene) {
     const on = scene === "screen";
     return `<div class="frame" data-screen>${on ? '<i class="wall"></i>' : ""}<div class="screen" style="${box(...at)}">${on ? `<div class="scene">${PATCHES.map((p) => `<i class="patch" data-tone="${p}"></i>`).join("")}</div>` : ""}<i class="sheen"></i></div>${img(`${picture}-closed`, "body")}</div>`;
   }
-  const heap = load && loaded(machine) ? img(load, "", `style="${box(.5 - size / 2 + l.x / 2, .5 - size / 2 + l.y / 2, size, size)}"`) : "";
+  const heap = food ? (loaded(machine) ? `<div class="food">${img(food, "")}</div>` : "") : load && loaded(machine) ? img(load, "", `style="${box(.5 - size / 2 + l.x / 2, .5 - size / 2 + l.y / 2, size, size)}"`) : "";
   const open = isOpen(machine) && GEOMETRY[`${picture}-open`];
-  return `<div class="frame"><div class="hole${round ? " round" : ""}" style="${box(...at)}">${inside.map((n) => img(n, "in", round ? "" : "data-square")).join("")}${heap}<i class="shade" style="opacity:${+f.dim.toFixed(2)}"></i>${["spray", "mist"].includes(scene) ? `<i class="lamp"${scene === "mist" ? " data-warm" : ""}></i>` : ""}</div>`
+  return `<div class="frame"><div class="hole${round ? " round" : ""}" style="${box(...at)}">${inside.map((n) => (food ? img(n, "bowl") : img(n, "in", round ? "" : "data-square"))).join("")}${heap}<i class="shade" style="opacity:${+f.dim.toFixed(2)}"></i>${["spray", "mist"].includes(scene) ? `<i class="lamp"${scene === "mist" ? " data-warm" : ""}></i>` : ""}</div>`
     + `${open ? img(`${picture}-open`, "open") : img(`${picture}-closed`, "body")}<i class="light${round ? " round" : ""}" data-tone="${toneOf(scene)}" style="${box(...at)};opacity:${+f.glow.toFixed(2)}"></i>${geo.display && isLit(machine) && !open ? `<i class="standby" style="${box(...geo.display)}"></i>` : ""}</div>`;
 }
 
 export function stillPicture(host, machine) {
+  if (!kindOf(machine).picture) return plainPicture(host, machine);
   const el = document.createElement("div"), root = el.attachShadow({ mode: "open" });
   el.setAttribute("aria-hidden", "true");
   root.innerHTML = `<style>${CSS}\n${TONES}</style>`;
@@ -102,7 +105,7 @@ export function stillPicture(host, machine) {
     const scene = sceneOf(m), look = [m.kind, scene, loaded(m), isOpen(m), isLit(m)].join();
     if (look === shown) return;
     shown = look; failed = false;
-    const [x, y, w, h] = partOf(m.kind), geo = GEOMETRY[`${KINDS[m.kind].picture}-closed`];
+    const [x, y, w, h] = partOf(m.kind), geo = GEOMETRY[`${kindOf(m).picture}-closed`];
     for (const [k, v] of Object.entries({ "--fl": pct(-x / w), "--ft": pct(-y / h), "--fw": pct(1 / w), "--fh": pct(1 / h), "--ratio": (w * geo.w / (h * geo.h)).toFixed(3), "--round": geo.glass ? "50%" : "9%" })) el.style.setProperty(k, v);
     const t = document.createElement("template");
     t.innerHTML = html(m, scene);
@@ -118,5 +121,5 @@ export function stillPicture(host, machine) {
     there();
   }
   update(machine);
-  return { update, part(on) { if (on) el.dataset.part = GEOMETRY[`${KINDS[last.kind].picture}-closed`].glass ? "round" : "square"; else delete el.dataset.part; }, destroy() { document.removeEventListener("visibilitychange", again); el.remove(); } };
+  return { update, part(on) { if (on) el.dataset.part = GEOMETRY[`${kindOf(last).picture}-closed`].glass ? "round" : "square"; else delete el.dataset.part; }, destroy() { document.removeEventListener("visibilitychange", again); el.remove(); } };
 }

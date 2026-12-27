@@ -6,7 +6,7 @@
 // its rising side, lets it go near the top, it falls in an arc, squashes as it lands and slides back.
 
 export const SCENES = ["off", "offline", "ready", "on", "delayed", "run", "wash", "rinse", "drain", "spin", "steam", "dry", "cool",
-  "anticrease", "done", "paused", "error", "open", "spray", "mist", "play", "quiet", "shut", "chill", "warm", "breeze", "screen", "black"];
+  "anticrease", "done", "paused", "error", "open", "spray", "mist", "play", "quiet", "shut", "chill", "warm", "breeze", "screen", "black", "cook"];
 
 const RAMP = 0.8;                 // seconds to start turning and to stop
 const LEG = 9, REST = 2;          // wash: one way, still, the other way, still
@@ -18,13 +18,14 @@ const TURNS = {
   run: { rpm: 30, release: 112 }, wash: { rpm: 45, release: 128, bothWays: true }, rinse: { rpm: 45, release: 128, bothWays: true },
   drain: { rpm: 20, release: 88 }, steam: { rpm: 15, release: 78 }, dry: { rpm: 40, release: 124 }, cool: { rpm: 40, release: 124 },
   anticrease: { rpm: 60 / (4 - RAMP), release: 88, stop: 4, every: 20 }, spin: { rpm: 100, release: 0 },
+  cook: { rpm: 7, release: 0 },
 };
 // How dark it is inside (dim) and how strong the machine's own light is (glow).
 const LIGHT = {
   off: [.62, 0], offline: [.7, 0], ready: [.6, .12], on: [.04, .9], delayed: [.3, .4], run: [.16, .4], wash: [.12, .7], rinse: [.1, .7],
   drain: [.14, .6], spin: [.14, .6], steam: [.14, .6], dry: [.1, 1], cool: [.14, .5], anticrease: [.24, .3], done: [.14, .4],
   paused: [.36, .3], error: [.45, .8], open: [0, .25], spray: [.02, 1], mist: [.06, .9], play: [0, 0], quiet: [.22, 0],
-  shut: [0, 0], chill: [0, .22], warm: [0, .26], breeze: [0, .12], screen: [0, 0], black: [0, 0],
+  shut: [0, 0], chill: [0, .22], warm: [0, .26], breeze: [0, .12], screen: [0, 0], black: [0, 0], cook: [.04, .3],
 };
 // The colour of that light, a name of APPLIANCE's tones in tokens.js.
 const TONES = { wash: "water", rinse: "water", drain: "water", spin: "water", steam: "water", dry: "heat", cool: "heat", error: "alert", on: "on", spray: "lamp", mist: "lamp-warm", chill: "water", warm: "heat" };
@@ -52,6 +53,8 @@ export function sceneOf(machine) {
   if (kind === "air_conditioner") return AIR[state] ?? "shut";
   if (kind === "tv") return state === "showing" ? "screen" : "black";
   if (kind === "speaker") return state === "playing" ? "play" : "quiet";
+  // Its power tells that it works, not whether it heats, stirs or chops.
+  if (kind === "cooker" && state === "running") return "cook";
   if (state === "running") return kind === "dishwasher" ? (phase === "dry" ? "mist" : "spray") : (PHASES[kind === "dryer" ? "dryer" : "washer"][phase] ?? "run");
   if (isOpen(machine)) return "open";
   if (state === "ready" && machine.powered === true) return "on";
@@ -179,7 +182,7 @@ function turning(out, scene, seconds) {
   }
   const way = travelled(t, speed, end);
   out.drum = base + dir * way;
-  if (scene === "spin") return;
+  if (scene === "spin" || scene === "cook") return;
   const up = smooth(t / RAMP), down = end === Infinity ? 1 : smooth((end - t) / RAMP);
   const lively = up * down;
   const total = end === Infinity ? 0 : speed * (end - RAMP);

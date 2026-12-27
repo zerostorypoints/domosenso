@@ -15,7 +15,8 @@ import { ARMS, GEOMETRY } from "../art/appliances/geometry.js";
 import { FOAM, FOLDS, GARMENTS, HEAP, armWidth, blendFrame, frameAt, isLit, isOpen, loaded, moving, newFrame, sceneOf, stillFor, toneOf, waterLevel } from "../design/appliance-motion.js";
 import { airPainter, paintDigits, paintGlass, painter } from "../design/appliance-paint.js";
 import { applianceCss } from "../design/tokens.js";
-import { KINDS } from "./appliance-kinds.js";
+import { kindOf as factsOf } from "./appliance-kinds.js";
+import { plainPicture } from "./appliance-plain.js";
 
 const BLEND = 500;                 // ms from one state to the next
 const PAINT = 1000 / 30 - 3;       // ms between two paintings of the canvas, a little less than 30 a second
@@ -90,6 +91,10 @@ export function measureAnew() {
 
 // How long a door's turn may take, in ms: a little more than its transition.
 const TURN = 600;
+// The bowl of a cooking processor, here and in the still picture: its window is high and narrow, its food a disc seen from above, that turns.
+export const FOOD_CSS = `.bowl { position: absolute; left: 50%; top: 0; width: auto; height: 100%; aspect-ratio: 1; transform: translateX(-50%); }
+.food { position: absolute; left: 50%; top: 84%; width: 134%; aspect-ratio: 1; transform: translate(-50%, -50%) scaleY(.4); }
+`;
 const CSS = `
 :host { ${applianceCss()} display: block; position: relative; width: 100%; height: 100%; container-type: size; pointer-events: none; }
 img, canvas, i { position: absolute; display: block; margin: 0; }
@@ -106,7 +111,7 @@ img, canvas, i { position: absolute; display: block; margin: 0; }
 .flat { border-radius: 2.4% / 2.8%; }
 .fill { left: 0; top: 0; width: 100%; height: 100%; }
 .rack { left: 0; top: 50%; width: 100%; aspect-ratio: 1; transform: translateY(-50%); position: absolute; }
-.arm { left: 0; width: 100%; height: 6.25%; }
+${FOOD_CSS}.arm { left: 0; width: 100%; height: 6.25%; }
 .cloth, .drum, .arm, canvas.live, .light, .shade, .shake { will-change: transform, opacity; }
 .under { left: 6%; width: 88%; top: 58%; height: 44%; background: var(--app-under); }
 .shade { background: var(--app-shade); }
@@ -166,12 +171,13 @@ const DRIFT_CSS = `
 export const AIR_CSS = `\n.plume[data-tone="water"] { --app-air: var(--app-air-water); } .plume[data-tone="heat"] { --app-air: var(--app-air-heat); } .plume { --app-air: var(--app-air-light); }`;
 const TONES = ["water", "heat", "alert", "light", "on", "lamp", "lamp-warm"].map((t) => `.light[data-tone="${t}"] { background: var(--app-glow-${t}); box-shadow: var(--app-halo-${t}); }`).join("\n") + AIR_CSS;
 
-const kindOf = (machine) => KINDS[machine.kind]?.picture ?? "washer";
+const kindOf = (machine) => factsOf(machine.kind).picture;
 const CONE = .03;                  // how much larger a cone looks at its furthest
 const pct = (v) => `${+(v * 100).toFixed(3)}%`;
 const place = (el, x, y, w, h) => { Object.assign(el.style, { left: pct(x), top: pct(y), width: pct(w), height: pct(h) }); return el; };
 
 export function mountMachine(host, options) {
+  if (!kindOf(options.machine)) return plainPicture(host, options.machine);
   const el = document.createElement("div"), root = el.attachShadow({ mode: "open" });
   el.setAttribute("aria-hidden", "true");
   host.append(el);
@@ -199,7 +205,7 @@ export function mountMachine(host, options) {
   };
   const picture = (name, classes, parent, label = name) => {
     const img = layer("img", label, classes, parent);
-    img.alt = ""; img.draggable = false; img.decoding = ["body", "open", "dishwasher-inside", "drum"].includes(label) ? "sync" : "async";   // no window without its racks or its drum, no opening without its door
+    img.alt = ""; img.draggable = false; img.decoding = ["body", "open", "dishwasher-inside", "cooker-inside", "drum"].includes(label) ? "sync" : "async";   // no window without its racks or its drum, no opening without its door
     img.addEventListener("error", () => {
       // An error of a picture that has been replaced says nothing about the new ones.
       if (img.getRootNode() !== root) return;
@@ -217,7 +223,7 @@ export function mountMachine(host, options) {
     kind = kindOf(opts.machine);
     failed = noOpen = false; lost = [];
     delete el.dataset.failed;
-    const geo = GEOMETRY[`${kind}-closed`], aspect = geo.w / geo.h, dish = kind === "dishwasher", speaker = kind === "speaker";
+    const geo = GEOMETRY[`${kind}-closed`], aspect = geo.w / geo.h, dish = kind === "dishwasher", speaker = kind === "speaker", bowl = kind === "cooker";
     const style = document.createElement("style");
     style.textContent = `${CSS}\n${TONES}${geo.screen ? `\n${screenCss(TV_HIGH)}.frame[data-screen] { margin-left: calc(${TV_HIGH} * -.4); }${DRIFT_CSS}` : ""}`;
     const frame = document.createElement("div");
@@ -233,8 +239,8 @@ export function mountMachine(host, options) {
     if (geo.wall) { buildWall(geo, frame, shake); return; }
     if (geo.screen) { buildScreen(geo, frame, shake); return; }
     // A hair larger than the opening, so that its edge lies behind the machine's.
-    const [x, y, w, h] = dish ? geo.window : [geo.glass.cx - geo.glass.r, geo.glass.cy - geo.glass.r * aspect, geo.glass.r * 2, geo.glass.r * 2 * aspect];
-    const over = .004, shape = dish ? "flat" : "round";
+    const [x, y, w, h] = geo.window ? geo.window : [geo.glass.cx - geo.glass.r, geo.glass.cy - geo.glass.r * aspect, geo.glass.r * 2, geo.glass.r * 2 * aspect];
+    const over = .004, shape = geo.window ? "flat" : "round";
     const hole = layer("div", "hole", `hole ${shape}`, shake);
     place(hole, x - over, y - over, w + 2 * over, h + 2 * over);
     L = { frame, shake, hole };
@@ -248,6 +254,10 @@ export function mountMachine(host, options) {
       picture("dishwasher-inside", "fill", rack);
       L.arms = ARMS.map((a) => { const arm = picture(a.name, "arm", rack); arm.style.top = pct(a.y - .03125); return arm; });
       picture("dishwasher-hubs", "fill", rack);
+    } else if (bowl) {
+      picture("cooker-inside", "bowl", hole);
+      L.food = layer("div", "food", "food", hole);
+      L.stew = picture("cooker-food", "fill cloth", L.food);
     } else if (speaker) L.cone = picture("speaker-woofer", "fill cloth", hole);
     else {
       L.drum = picture("drum", "fill drum", hole);
@@ -264,9 +274,11 @@ export function mountMachine(host, options) {
     L.shade = layer("i", "shade", "fill shade", hole);
     if (dish) layer("i", "lamp", "fill lamp", hole);
     paint = null;
-    if (!speaker) L.live = layer("canvas", "live", "fill live", hole);
+    // Neither water nor steam: nothing tells of them.
+    const wet = !speaker && !bowl;
+    if (wet) L.live = layer("canvas", "live", "fill live", hole);
     // The rack's picture is square, the window is not.
-    if (!speaker) paint = painter(L.live, dish ? "window" : "drum", dish ? ARMS.map((a) => .5 + (a.y - .5) * w / (h / aspect)) : []);
+    if (wet) paint = painter(L.live, dish ? "window" : "drum", dish ? ARMS.map((a) => .5 + (a.y - .5) * w / (h / aspect)) : []);
     if (kind === "washer") L.foam = FOAM.map((f, i) => {
       const img = picture("foam", "cloth", hole, `foam-${i}`);
       return place(img, .5 - f.w / 4, .5 - f.h / 4, f.w / 2, f.h / 2);
@@ -357,7 +369,7 @@ export function mountMachine(host, options) {
     if (scene) paintNow();
     if (L.glass) {
       L.glass.width = Math.round(w * dpr); L.glass.height = Math.round(h * dpr);
-      paintGlass(L.glass, kind === "dishwasher" ? "window" : "drum");
+      paintGlass(L.glass, geo.window ? "window" : "drum");
     }
     if (!L.digits) return;
     L.digits.width = Math.round(geo.display[2] * box * dpr); L.digits.height = Math.round(geo.display[3] * high * dpr);
@@ -493,6 +505,8 @@ export function mountMachine(host, options) {
       turn(L.ring, deg); turn(L.ringFast, deg);
       fade(L.ring, ring * (1 - fast)); fade(L.ringFast, ring * fast);
       if (moved(L.shake, f.shake)) L.shake.style.transform = f.shake ? `translate(${f.shake.toFixed(2)}px,${(f.shake * -.4).toFixed(2)}px)` : "none";
+    } else if (L.food) {
+      fade(L.food, load); turn(L.stew, angle % 360);
     } else if (L.cone) {
       if (moved(L.cone, f.cone)) L.cone.style.transform = `scale(${(1 + CONE * f.cone).toFixed(4)})`;
     } else if (L.flap) {

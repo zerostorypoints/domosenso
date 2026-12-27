@@ -33,3 +33,7 @@ energy:
       label: 3D printer
       meter: sensor.office_desk_energy
       activity: sensor.printer_print_status
+# The home's devices, each once. The first has a state of its own (inputs of appliances, the same id); nothing tells the work of the second.
+devices:
+  - {id: dishwasher, kind: dishwasher}
+  - {id: cooker, kind: cooker, name: Cooking processor, area: kitchen}

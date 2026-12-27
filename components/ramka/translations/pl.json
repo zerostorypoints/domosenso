@@ -1552,7 +1552,7 @@
       "now": "Teraz",
       "sources": "Źródła",
       "installation": "Instalacja",
-      "devices": "Urządzenia",
+      "devices": "Zużycie",
       "forecast": "Prognoza"
     },
     "appliances": {
@@ -1575,6 +1575,8 @@
       },
       "no_contact": "brak połączenia",
       "rest_label": "Nie pracują",
+      "others_label": "Pozostałe",
+      "more_count": "jeszcze {count}",
       "quiet": "Nic nie pracuje",
       "resting": {
         "one": "{count} nie pracuje",
@@ -1595,7 +1597,8 @@
         "dishwasher": "Zmywarka",
         "speaker": "Głośnik",
         "air_conditioner": "Klimatyzator",
-        "tv": "Telewizor"
+        "tv": "Telewizor",
+        "cooker": "Robot kuchenny"
       },
       "mid": {
         "washer": "pralka",
@@ -1604,7 +1607,8 @@
         "dishwasher": "zmywarka",
         "speaker": "głośnik",
         "air_conditioner": "klimatyzator",
-        "tv": "telewizor"
+        "tv": "telewizor",
+        "cooker": "robot kuchenny"
       },
       "state": {
         "off": "Wyłączone",
@@ -1624,7 +1628,8 @@
         "drying": "Osusza",
         "fan": "Wentyluje",
         "auto": "Auto",
-        "showing": "Włączone"
+        "showing": "Włączone",
+        "no_data": "Stan nieznany"
       },
       "display": {
         "running": "PRACUJE",
@@ -1674,7 +1679,9 @@
         "auto": "{name} pracuje w trybie auto",
         "not_on": "{name} nie pracuje",
         "showing": "{name} jest włączony",
-        "switched_off": "{name} jest wyłączony"
+        "switched_off": "{name} jest wyłączony",
+        "no_data": "{name}: stan nieznany",
+        "finished": "{name}: gotowe"
       },
       "all": {
         "off": "{names} stoją",
@@ -1705,7 +1712,9 @@
         "auto": "{names} pracują w trybie auto",
         "not_on": "{names} nie pracują",
         "showing": "{names} są włączone",
-        "switched_off": "{names} są wyłączone"
+        "switched_off": "{names} są wyłączone",
+        "no_data": "{names}: stan nieznany",
+        "finished": "{names}: gotowe"
       },
       "and": "{names} i {last}",
       "sheet": {
@@ -1743,7 +1752,9 @@
           "off": "Włącz urządzenie na jego panelu.",
           "done": "Otwórz drzwi i wyjmij zawartość.",
           "error": "Przeczytaj komunikat na wyświetlaczu urządzenia.",
-          "offline": "Sprawdź, czy urządzenie ma prąd i połączenie z siecią."
+          "offline": "Sprawdź, czy urządzenie ma prąd i połączenie z siecią.",
+          "no_data_power": "Moc tego urządzenia jest mierzona, ale nie ustawiono, jak z niej poznać, czy ono pracuje.",
+          "no_data": "Home Assistant nie wie, czy to urządzenie pracuje. Powiedziałoby to gniazdko z pomiarem mocy albo integracja urządzenia."
         },
         "remote": {
           "washer": "Żeby sterować stąd, włącz zdalne sterowanie na pralce. Wiele urządzeń prosi o to przed każdym uruchomieniem.",
@@ -1822,13 +1833,15 @@
           "washer": "To pranie",
           "dryer": "To suszenie",
           "washer_dryer": "Ten program",
-          "dishwasher": "To mycie"
+          "dishwasher": "To mycie",
+          "cooker": "To gotowanie"
         },
         "last": {
           "washer": "Ostatnie pranie",
           "dryer": "Ostatnie suszenie",
           "washer_dryer": "Ostatni program",
-          "dishwasher": "Ostatnie mycie"
+          "dishwasher": "Ostatnie mycie",
+          "cooker": "Ostatnie gotowanie"
         }
       },
       "climate": {

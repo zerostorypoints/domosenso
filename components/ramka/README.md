@@ -1399,8 +1399,8 @@ home.
 With `energy: true` and the component `energy` installed, Ramka NG has the page Energy (with a second electricity meter in `energy`'s input `meters` also
 *Sources* (0.56.0): both meters side by side, and with `installation_diagram: true` and the component `installation-diagram`
 *Installation* (0.56.0): the home's wiring, with `energy`'s input `forecast` *Forecast* (0.60.0, `energy` 0.5.0): what the sun should give,
-by day and hour, and with `energy_devices: true` (0.56.0, `energy` 0.3.0) *Devices*: which of them use the
-most now, today, this week and this month: those of Home Assistant's Energy settings and the machines of `appliances` with an energy meter). It opens on a
+by day and hour, and with `energy_devices: true` (0.56.0, `energy` 0.3.0) *Usage* (*Devices* before 0.67.0): what uses the
+most now, today, this week and this month: the devices of Home Assistant's Energy settings and the machines of `appliances`; those without a meter are named below). It opens on a
 picture of what flows where now, what electricity costs and what the appliances do; a tap leads to the details: the
 advice, the cost, the use by source over 24 hours or 7 days, and the battery. Each screen remembers which of the two
 it shows (`input_boolean.<prefix>_ng_<s>_energy_details`). Ambient's rotation can show the picture as its page `energy`. The Status page leads with the advice over the full width, then the main source and what the home
@@ -1800,9 +1800,18 @@ The tab **Control** offers what the `climate` entity has, and nothing else:
 A command counts once the entity confirms it, within 30 seconds, and is never repeated by itself. A unit in its maker's cloud may take longer: the
 note then says to look at the unit. It brings no Ambient screen by itself, like a speaker.
 
+### Devices that tell little (0.67.0, SPEC-112)
+
+A device of the home inputs (`devices`) that nothing tells the work of has the state `no_data`: the page says "State unknown", and never that it does not work. What a meter
+shows of it is there. Its window says what would tell its state. Ambient leaves it out, and nothing of it is waited for.
+
+A kind this version does not know is shown by its name with a plain icon, on or off where its sensor says so.
+
+A `cooker` says that it works and that it is done, from its power alone; the food in its picture turns for "works" and tells no heat, speed or step.
+
 ### The machines' pictures
 
-`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher, the speaker, the air conditioner and the TV as layers (bodies with a clear
+`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher, the speaker, the air conditioner, the TV and an invented cooking processor as layers (bodies with a clear
 opening, the speaker's cone, drum, laundry, foam, the inside of the dishwasher). The widget `cards/ng/widgets/appliance.js` turns the
 drum, tumbles the laundry and draws water, mist, spray, air, the reflection on the glass and the display's digits.
 

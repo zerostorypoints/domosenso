@@ -112,6 +112,13 @@ test("a screen is titled as its space on the page, machines without an Area too"
   assert.deepEqual(seen, [[ALL, "Urządzenia"], [ALL, "Pranie"], [ALL, "101"], [ALL, "Nieprzypisane"], [ALL, "Urządzenia"]]);
 });
 
+test("a device nothing tells the work of is on no Ambient screen", () => {
+  const cooker = m("cooker", "no_data", { area: "hall", area_name: "Hol", contact: null });
+  const app = appOf(hassOf({ rotation: "appliances", over: { ...washer(), ...dishes(), ...cooker } })), seen = [];
+  for (let i = 0; i < 4; i++) { seen.push(title(app)); side(app); }
+  assert.deepEqual(seen, ["Urządzenia", "Pranie", "Kuchnia", "Urządzenia"]);
+  assert.equal(stepOf(appOf(hassOf({ rotation: "appliances", over: cooker }))), "overview");
+});
 test("`appliances` in the list of a home without machines, or without the page, is no screen", () => {
   assert.equal(stepOf(appOf(hassOf({ rotation: "appliances" }))), "overview");
   const app = appOf(hassOf({ rotation: "appliances,climate", mode: "takeover", over: washer() }), { ...CONFIG, appliances_page: undefined });

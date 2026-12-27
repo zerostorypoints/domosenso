@@ -5,7 +5,7 @@ import { callService, CHEVRON, esc } from "./base.js";
 import { morph } from "./morph.js";
 import { icon } from "../shell/icons.js";
 import { mayControl } from "./appliance-command.js";
-import { KINDS } from "./appliance-kinds.js";
+import { kindOf } from "./appliance-kinds.js";
 import { mount as mountPlayer } from "./player-panel.js";
 
 const SOUND = ["bass", "treble", "loudness"];
@@ -35,7 +35,7 @@ const soundOf = (ctx, m) => SOUND.filter((role) => m.controls[role] && ctx.hass.
 export const media = {
   id: "media",
   // A TV has its own (device-tv.js): this one tells the title.
-  there: (ctx, d) => !!d.machine?.player && !!KINDS[d.machine.kind].simple && d.machine.kind !== "tv",
+  there: (ctx, d) => !!d.machine?.player && !!kindOf(d.machine).simple && d.machine.kind !== "tv",
   entities: (ctx, d) => [d.machine.player, ...soundOf(ctx, d.machine).map((role) => d.machine.controls[role])],
   mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
     host.innerHTML = `<style>${CSS}</style><div class="dvp"></div><div class="dvr"></div>`;

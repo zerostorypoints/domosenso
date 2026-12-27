@@ -1255,7 +1255,7 @@ def test_a_speaker_says_what_its_player_does(tmp_path, word, state, powered, con
     sensor = block["sensor"][0]
     said = {k: native(evaluate(v, world, device=device, **place)) if isinstance(v, str) else v for k, v in sensor["attributes"].items()}
     assert native(evaluate(sensor["state"], world, device=device)) == state
-    assert said == {"component": "appliances", "id": "sofa", "kind": "speaker", "label": "Sofa", "order": 0, "player": "media_player.sofa",
+    assert said == {"component": "appliances", "id": "sofa", "kind": "speaker", "runs": False, "label": "Sofa", "order": 0, "player": "media_player.sofa",
                     "controls": {}, "readings": {"power": "sensor.p"}, "area": "living", "area_name": "Living room", "contact": contact, "powered": powered}
     # A song that changes is no news here.
     assert block["triggers"][2] == {"trigger": "state", "entity_id": "media_player.sofa", "to": None}
@@ -1290,7 +1290,7 @@ def test_a_tv_says_whether_it_is_on_and_no_title(tmp_path, word, state, powered,
     sensor = block["sensor"][0]
     said = {k: native(evaluate(v, world, device=device, **place)) if isinstance(v, str) else v for k, v in sensor["attributes"].items()}
     assert native(evaluate(sensor["state"], world, device=device)) == state
-    assert said == {"component": "appliances", "id": "tv", "kind": "tv", "label": None, "order": 0, "player": "media_player.tv",
+    assert said == {"component": "appliances", "id": "tv", "kind": "tv", "runs": False, "label": None, "order": 0, "player": "media_player.tv",
                     "controls": {}, "readings": {"power": "sensor.p"}, "area": "living", "area_name": "Living room", "contact": contact, "powered": powered}
 
 
@@ -1344,7 +1344,7 @@ def air(tmp_path, word, before=None):
 def test_an_air_conditioner_that_is_on_says_its_mode(tmp_path, word):
     state, said = air(tmp_path, word, {"last_mode": "heat"})
     assert state == word
-    assert said == {"component": "appliances", "id": "ac", "kind": "air_conditioner", "label": None, "order": 0, "climate": "climate.living",
+    assert said == {"component": "appliances", "id": "ac", "kind": "air_conditioner", "runs": False, "label": None, "order": 0, "climate": "climate.living",
                     "last_mode": word, "readings": {"energy": "sensor.e", "compressor": "sensor.c"}, "area": "living", "area_name": "Living room",
                     "contact": True, "powered": True}
 
@@ -1357,3 +1357,63 @@ def test_an_air_conditioner_that_is_off_or_away_keeps_its_last_mode(tmp_path, wo
                          ({"last_mode": "cool"}, None), ({}, None)):
         said = air(tmp_path, word, before)
         assert (said[0], said[1]["powered"], said[1]["contact"], said[1]["last_mode"]) == (state, powered, contact, last)
+
+
+# ---- The home's list of devices (SPEC-112): what each is; an entry of the input adds how its state is known
+
+def with_devices(tmp_path, devices, appliances=()):
+    render_component(COMPONENT, {"appliances": list(appliances)}, tmp_path, ["en"], home={"rooms": [{"id": "kitchen", "name": "Kitchen"}], "devices": devices})
+    return yaml.safe_load((tmp_path / "package.yaml").read_text())
+
+
+METER = {"energy": "sensor.p_energy", "power": "sensor.p"}
+
+
+def test_a_device_nothing_tells_the_work_of_has_a_sensor_that_says_so(tmp_path):
+    pkg = with_devices(tmp_path, [{"id": "cooker", "kind": "cooker", "name": 'The "big" one\'s', "area": "kitchen"}, {"id": "robot", "kind": "vacuum", "meter": METER}])
+    place = {"areas": {"kitchen": "Kitchen"}, "stands": {"sensor.p_energy": "kitchen"}}
+    said = []
+    for block in pkg["template"]:
+        given = {k: native(evaluate(v, {}, **place)) for k, v in block["variables"].items()}
+        sensor = block["sensor"][0]
+        assert sensor["state"] == "no_data"
+        said.append({k: native(evaluate(v, {}, **given, **place)) if isinstance(v, str) else v for k, v in sensor["attributes"].items()})
+    rest = {"component": "appliances", "area": "kitchen", "area_name": "Kitchen", "contact": None, "powered": None}
+    assert said == [{**rest, "id": "cooker", "kind": "cooker", "runs": True, "label": 'The "big" one\'s', "order": 0, "readings": {}},
+                    {**rest, "id": "robot", "kind": "vacuum", "runs": False, "label": None, "order": 1, "readings": METER}]
+
+
+def test_an_entry_with_the_same_id_adds_the_state_and_the_list_the_rest(tmp_path):
+    entry = {"id": "dishwasher", "power": {"entity": "sensor.p", "above": 10}}
+    split = with_devices(tmp_path / "a", [{"id": "dishwasher", "kind": "dishwasher", "name": "Mine", "area": "kitchen", "meter": METER}], [entry])
+    whole = render(tmp_path / "b", [{**entry, "kind": "dishwasher", "label": "Mine", "area": "kitchen", "readings": METER}])
+    assert split == whole
+
+
+def test_the_list_gives_the_order_and_the_other_entries_follow(tmp_path):
+    pkg = with_devices(tmp_path, [{"id": "cooker", "kind": "cooker"}, {"id": "tv", "kind": "tv"}], [WASHER, {"id": "tv", "player": "media_player.tv"}])
+    order = {}
+    for block in pkg["template"]:
+        a = block["sensor"][0]["attributes"]
+        found = a["order"] if isinstance(a["order"], int) else re.search(r"'order': (\d+)", block["variables"]["machine"]).group(1)
+        order[block["sensor"][0]["unique_id"]] = int(found)
+    assert order == {"appliances_cooker": 0, "appliances_tv": 1, "appliances_washer": 2}
+
+
+@pytest.mark.parametrize("devices, entry, text", [
+    ([{"id": "washer", "kind": "dryer"}], WASHER, "washer.kind is 'washer' here and 'dryer' in the devices of the home inputs"),
+    ([{"id": "washer", "kind": "washer", "name": "Mine"}], {**WASHER, "label": "Yours"}, "washer.label is 'Yours' here and 'Mine'"),
+    ([{"id": "washer", "kind": "washer", "meter": METER}], {**WASHER, "readings": {"energy": "sensor.other"}}, "washer.readings.energy is sensor.other here and sensor.p_energy"),
+    ([{"id": "washer", "kind": "washer"}, {"id": "washer", "kind": "washer"}], WASHER, "id washer is there twice"),
+    ([{"id": "washer", "kind": "vacuum"}], {"id": "washer", "state": "sensor.w"}, "washer.kind must be washer"),
+    ([{"id": "washer", "kind": "washer"}], {"id": "washer"}, "washer needs state or power"),
+    ([{"id": "c", "kind": "cooker"}], {"id": "c", "state": "sensor.c"}, "a cooker has no state; use power"),
+])
+def test_what_the_list_and_the_input_say_together_is_checked(tmp_path, devices, entry, text):
+    with pytest.raises(RenderError, match=re.escape(text)):
+        with_devices(tmp_path, devices, [entry])
+
+
+def test_whether_a_kind_works_in_runs_is_told(tmp_path):
+    blocks = render(tmp_path, [WASHER, {"id": "cooker", "kind": "cooker", "power": {"entity": "sensor.p", "above": 10}}, TV])["template"]
+    assert [b["sensor"][0]["attributes"]["runs"] for b in blocks] == [True, True, False]

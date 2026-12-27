@@ -1,14 +1,15 @@
 // The component appliances' sensors (SPEC-101) as what the views say: machines, the spaces they stand in,
 // and their words. Reads nothing but sensor.appliances_*; the rules are the component's.
 import { formatDate } from "../../lib/i18n.js";
-import { KINDS } from "./appliance-kinds.js";
+import { kindOf } from "./appliance-kinds.js";
 import { isOn, layoutOf } from "./appliance-layout.js";
 
 const STATES = new Set(["off", "ready", "delayed", "running", "paused", "done", "error", "offline"]);
 // What an air conditioner in an automatic mode does now, where its climate entity says it.
 const DOES = { heating: "heating", cooling: "cooling", drying: "drying" };
-const stateOf = (kind, s, action) => {
-  const { simple, states } = KINDS[kind], state = (simple ? states[s] : STATES.has(s) && s) || "offline";
+const stateOf = (a, s, action) => {
+  if (s === "no_data") return s;
+  const { simple, states } = kindOf(a), state = (simple ? states[s] : STATES.has(s) && s) || "offline";
   return state === "auto" ? DOES[action] ?? state : state;
 };
 const PREFIX = "sensor.appliances_";
@@ -28,7 +29,7 @@ const name = (v) => (v == null || v === "" ? null : String(v));
 const known = new Map();
 function attributesOf(id, st) {
   const a = st?.attributes ?? {};
-  if (a.component === "appliances") { known.set(id, { component: a.component, id: a.id, kind: a.kind, label: a.label, order: a.order, player: a.player, climate: a.climate, last_mode: a.last_mode, area: a.area, area_name: a.area_name, since: a.since, finished: a.finished, controls: a.controls, readings: a.readings, last_run: a.last_run }); return a; }
+  if (a.component === "appliances") { known.set(id, { component: a.component, id: a.id, kind: a.kind, runs: a.runs, label: a.label, order: a.order, player: a.player, climate: a.climate, last_mode: a.last_mode, area: a.area, area_name: a.area_name, since: a.since, finished: a.finished, controls: a.controls, readings: a.readings, last_run: a.last_run }); return a; }
   return st?.state === "unavailable" ? known.get(id) : undefined;
 }
 
@@ -39,10 +40,10 @@ export function machines(ctx) {
   const found = [];
   for (const id of applianceIds(ctx.hass)) {
     const st = ctx.hass.states[id], a = attributesOf(id, st);
-    if (!a || !KINDS[a.kind]) continue;
+    if (!a) continue;
     found.push([Number(a.order) || 0, {
-      entity: id, id: name(a.id) ?? id.slice(PREFIX.length), kind: a.kind, name: name(a.label) ?? ctx.t(`ng.appliances.kind.${a.kind}`),
-      state: stateOf(a.kind, st.state, ctx.hass.states[a.climate]?.attributes?.hvac_action), player: a.player ?? null, climate: a.climate ?? null, lastMode: a.last_mode ?? null, phase: a.phase ?? null,
+      entity: id, id: name(a.id) ?? id.slice(PREFIX.length), kind: a.kind, runs: a.runs ?? null, name: name(a.label) ?? (said(ctx, `ng.appliances.kind.${a.kind}`) || (name(a.id) ?? id.slice(PREFIX.length))),
+      state: stateOf(a, st.state, ctx.hass.states[a.climate]?.attributes?.hvac_action), player: a.player ?? null, climate: a.climate ?? null, lastMode: a.last_mode ?? null, phase: a.phase ?? null,
       since: date(a.since), ends: date(a.ends), starts: date(a.starts), finished: date(a.finished), lastRun: lastOf(a.last_run),
       door: a.door ?? null, contact: a.contact ?? null, powered: a.powered ?? null, remote: a.remote ?? null, controls: a.controls ?? {},
       area: name(a.area), area_name: name(a.area_name), readings: a.readings ?? {},
@@ -51,8 +52,10 @@ export function machines(ctx) {
   return found.sort(([a, m], [b, n]) => a - b || (m.id < n.id ? -1 : 1)).map(([, m]) => m);
 }
 
-// Whether anything of it is waited for.
-export const runs = (m) => !KINDS[m.kind].simple;
+// Whether anything of it is waited for; nothing is where nothing tells its work.
+export const runs = (m) => !kindOf(m).simple && m.state !== "no_data";
+// Whether its kind works in runs, known or not: what a room is called does not change with what is known.
+const works = (m) => !kindOf(m).simple;
 export const active = (m, now) => ["delayed", "running", "paused", "error"].includes(m.state)
   || (m.state === "done" && !!m.finished && now - m.finished < DONE_MS);
 
@@ -80,7 +83,7 @@ export function span(ctx, ms) {
   const all = Math.ceil(ms / MINUTE), h = Math.floor(all / 60), m = all % 60;
   return [h && ctx.t("ng.appliances.hour", { n: h }), (m || !h) && ctx.t("ng.appliances.min", { n: m })].filter(Boolean).join(" ");
 }
-const word = (m, phase = m.phase) => KINDS[m.kind].words?.[phase] ?? phase;
+const word = (m, phase = m.phase) => kindOf(m).words?.[phase] ?? phase;
 const said = (ctx, key) => { const text = ctx.t(key); return text === key ? "" : text; };
 
 // A part of a run by its key (widgets/appliance-run.js); "" for one the machine told no name of.
@@ -145,7 +148,7 @@ export function lines(ctx, m, now) {
     else if (phase) { big = phase; phase = ""; }
     small = [...(left > 0 ? when("end", m.ends) : []), ...began("since")];
   } else if (m.state === "done") {
-    big = t("unload");
+    if (!kindOf(m).finished) big = t("unload");
     small = when("since", m.finished);
   } else if (m.state === "delayed") {
     if (m.starts > now) { big = span(ctx, m.starts - now); small = when("start", m.starts); }
@@ -219,22 +222,23 @@ export function displayWord(ctx, m) {
 
 // ---- Spaces: where the machines stand, by their Area in Home Assistant
 
-export function spaces(ctx) {
+// all: false leaves out what nothing tells the work of.
+export function spaces(ctx, { all: every = true } = {}) {
   const by = new Map(), only = (ctx.config?.screen?.appliance_areas ?? []).map((v) => (v === "unassigned" ? UNASSIGNED : String(v)));
   for (const m of machines(ctx)) {
     const id = m.area ?? UNASSIGNED;
-    if (only.length && !only.includes(id)) continue;
+    if ((only.length && !only.includes(id)) || (!every && m.state === "no_data")) continue;
     if (!by.has(id)) by.set(id, []);
     by.get(id).push(m);
   }
-  const all = [...by].map(([id, list]) => ({ id, machines: list, laundry: list.some(runs) && list.filter(runs).every((m) => KINDS[m.kind].laundry) }));
+  const all = [...by].map(([id, list]) => ({ id, machines: list, laundry: list.some(works) && list.filter(works).every((m) => kindOf(m).laundry) }));
   const laundries = all.filter((s) => s.laundry && s.id !== UNASSIGNED).length;
   const called = (s) => s.machines.find((m) => m.area_name)?.area_name ?? s.id;
   // "Laundry" says more than "Bathroom", unless another space of the home is called so.
   const laundryName = ctx.t("ng.appliances.laundry"), same = (a, b) => a.toLowerCase() === b.toLowerCase();
   const generic = (s) => s.laundry && laundries === 1 && !all.some((o) => o.id !== s.id && o.id !== UNASSIGNED && same(called(o), laundryName));
   return all.sort((a, b) => (a.id === UNASSIGNED) - (b.id === UNASSIGNED)).map((s) => ({
-    id: s.id, machines: s.machines, icon: KINDS[(s.machines.find((m) => runs(m) && KINDS[m.kind].laundry === s.laundry) ?? s.machines[0]).kind].icon,
+    id: s.id, machines: s.machines, icon: kindOf(s.machines.find((m) => runs(m) && kindOf(m).laundry === s.laundry) ?? s.machines[0]).icon,
     title: s.id === UNASSIGNED ? ctx.t("ng.appliances.unassigned") : generic(s) ? laundryName : called(s),
   }));
 }
@@ -243,7 +247,8 @@ export function spaces(ctx) {
 export function sentence(ctx, space, now) {
   if (space.id === UNASSIGNED) return ctx.t("ng.appliances.unassigned_hint");
   // Of more than three only what is on, in the screen's order; of many of those their number.
-  const { large, tiles } = layoutOf(space.machines, { far: true }), on = space.machines.length > 3 ? [...large, ...tiles].filter(isOn) : space.machines;
+  // That nothing works is said only of what tells it.
+  const told = space.machines.filter((m) => m.state !== "no_data"), { large, tiles } = layoutOf(told, { far: true }), on = !told.length ? space.machines.slice(0, 3) : told.length > 3 ? [...large, ...tiles].filter(isOn) : told;
   if (!on.length) return ctx.t("ng.appliances.quiet");
   if (on.length > 3) {
     const key = `ng.appliances.busy.${new Intl.PluralRules(ctx.lang).select(on.length)}`, said = ctx.t(key, { count: on.length });
@@ -254,6 +259,7 @@ export function sentence(ctx, space, now) {
     const doing = m.state === "running" && m.phase ? said(ctx, `ng.appliances.says.${word(m)}`) : "";
     // A machine that is off stands still; a unit on the wall is only switched off.
     const state = m.state !== "off" ? m.state : m.climate ? "not_on" : m.kind === "tv" ? "switched_off" : m.state;
+    if (state === "done" && kindOf(m).finished) return { name, key: "finished", does: ctx.t("ng.appliances.says.finished") };
     return { name, key: doing ? word(m) : state, does: doing || ctx.t(`ng.appliances.says.${state}`) };
   });
   if (all.length > 1 && all.every((m) => m.does === all[0].does)) {

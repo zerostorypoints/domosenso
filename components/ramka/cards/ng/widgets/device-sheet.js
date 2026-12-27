@@ -5,6 +5,7 @@
 // grows, and a list that opens scrolls inside. It never passes the screen.
 //
 //   openDevice(ctx, {machine?: id, stat?, rate?, name?}, aspect?)
+import { kindOf } from "./appliance-kinds.js";
 import { registerSheet } from "../shell/sheets.js";
 import { CHEVRON, esc } from "./base.js";
 import { morph } from "./morph.js";
@@ -148,7 +149,7 @@ function mount(host, ctx, ref, wanted, first) {
     const next = parts.has(wanted) ? wanted : parts.has(shown) ? shown : parts.keys().next().value ?? null;
     if (parts.has(wanted)) wanted = null;
     if (next !== shown) show(next); else { for (const [key, { el }] of parts) el.toggleAttribute("inert", key !== shown); drawTabs(); }
-    const m = device.machine, help = $(".dv-help"), says = m && !parts.has("control") && runs(m) && !device.gone && ["off", "done", "error", "offline"].includes(m.state) ? ctx.t(`ng.appliances.sheet.help.${m.state}`) : "";
+    const m = device.machine, help = $(".dv-help"), says = m && !device.gone && (m.state === "no_data" || (!parts.has("control") && runs(m) && ["off", "done", "error", "offline"].includes(m.state) && !(m.state === "done" && kindOf(m).finished))) ? ctx.t(`ng.appliances.sheet.help.${m.state === "no_data" && m.readings.power ? "no_data_power" : m.state}`) : "";
     help.hidden = !says; help.textContent = says;
     fit();
   }

@@ -2,6 +2,15 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.67.0 (unreleased) · One list of a home's devices (SPEC-112)
+
+Nothing to do. With `appliances` 0.6.0 and `energy` 0.6.0:
+
+- The view *Devices* of the Energy page is called *Usage*, so that *Devices* is one page. It names the machines without a meter under its list.
+- A device of the home inputs that nothing tells the work of stands on the page Appliances as "State unknown". Ambient leaves it out.
+- A kind this version has no picture of is shown by its name with a plain icon; before, it was missing without a word.
+- New kind `cooker`, a cooking processor, with its own picture. Ramka never starts it.
+
 ## 0.66.0 (unreleased) · Ramka NG at phone sizes (SPEC-108)
 
 Nothing to do; the tablet stays as it is. Take `energy` 0.5.4 with it for the Energy page. On a phone, whether narrow (under 600 px) or on its side:
