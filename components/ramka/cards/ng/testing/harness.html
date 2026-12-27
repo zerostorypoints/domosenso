@@ -436,6 +436,23 @@
     const over = [];
     walk(document, over);
     if (over.length) extra.push(`overflows horizontally: ${over.slice(0, 3).join("; ")}`);
+    // A chart writes its measured size into its viewBox (size() in chart.js), and a viewBox gives the svg a ratio.
+    // Where the stylesheet leaves the height to that ratio, the chart can only grow: it keeps its tallest
+    // moment and pushes its lower edge out of sight. So another viewBox may not change a chart's height.
+    const ratchets = [];
+    const charts = (root) => {
+      for (const el of root.querySelectorAll("*")) {
+        if (el.shadowRoot) charts(el.shadowRoot);
+        const w = el.clientWidth, h = el.clientHeight, box = el.localName === "svg" && el.getAttribute("viewBox");
+        if (!box || w < 60 || box !== `0 0 ${w} ${h}`) continue;   // an icon, or a drawing with a size of its own
+        el.setAttribute("viewBox", `0 0 ${w} ${h * 4}`);
+        const grown = el.clientHeight;
+        el.setAttribute("viewBox", box);
+        if (grown > h + 1) ratchets.push(`svg.${el.getAttribute("class")} ${h} -> ${grown}`);
+      }
+    };
+    charts(document);
+    if (ratchets.length) extra.push(`a chart's height follows its own viewBox: ${ratchets.slice(0, 3).join("; ")}`);
     // The settings page (pages/settings.js): every button inside its card's padding, so a segment
     // too wide for its card fails in either column, not only where it reaches the screen's edge.
     const spill = [];
