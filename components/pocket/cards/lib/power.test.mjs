@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { powerSensors, powerNow, watts, classOf, entityName, CLASSES } from "./power.js";
-import { config, powerHass, st } from "../testing/demo-home.mjs";
+import { config, energyHass, powerHass, st } from "../testing/demo-home.mjs";
 
 const shape = (groups) => groups.map((g) => [g.areaId, g.area?.id ?? null, g.devices.map((d) => [d.name, d.entities])]);
 
@@ -88,4 +88,25 @@ test("a hass update with the same registries and meters groups nothing again: th
   delete gone.states["sensor.heater_power"];
   assert.ok(!powerSensors(gone, config).some((g) => g.areaId === "bedroom"), "a meter's state gone: grouped again");
   assert.notEqual(powerSensors({ ...next, entities: { ...base.entities } }, config), first, "a new registry");
+});
+
+const W = { device_class: "power", unit_of_measurement: "W", state_class: "measurement" };
+
+test("with the energy component the power now is the home's, not the sum of its sensors", () => {
+  const hass = energyHass();
+  assert.deepEqual(powerNow(hass, powerSensors(hass, config)), { watts: 640, entities: ["sensor.energy_home_power"], home: true });
+});
+
+test("the home's power without a reading gives none, not a sum in its place", () => {
+  const hass = energyHass({ "sensor.energy_home_power": st("unavailable", { ...W, component: "energy" }) });
+  assert.equal(powerNow(hass, powerSensors(hass, config)), null);
+});
+
+test("a leftover of the removed energy component is not the home's power, and calculated sensors are no loads", () => {
+  const plain = powerNow(powerHass(), powerSensors(powerHass(), config));
+  const hass = energyHass({ "sensor.energy_home_power": st("unavailable", { ...W, restored: true }),
+    "sensor.energy_surplus_15min": st("unavailable", { ...W, restored: true }),
+    "sensor.installation_house_power": st(5000, { ...W, component: "installation-diagram" }) });
+  hass.entities["sensor.installation_house_power"] = { entity_id: "sensor.installation_house_power", platform: "template" };
+  assert.deepEqual(powerNow(hass, powerSensors(hass, config)), plain);
 });

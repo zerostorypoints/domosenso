@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import "../testing/dom-env.mjs";
 import { sectionsOf } from "./sections.js";
 import * as home from "../pages/home-page.js";
-import { config, st, baseStates, hassOf, ctxOf, powerHass, plantsHass, text } from "../testing/demo-home.mjs";
+import { config, st, baseStates, hassOf, ctxOf, energyHass, powerHass, plantsHass, text } from "../testing/demo-home.mjs";
 
 const pick = (list, page) => list.find((s) => s.page === page);
 
@@ -48,6 +48,17 @@ test("Power: power now; a meter that reads nothing makes it worth a look", () =>
   assert.ok(power.head && power.head !== "—");
   assert.equal(power.tone, "fair", "the demo's garage meter is unavailable");
   assert.match(power.status, /not reading/);
+});
+
+test("Power with the energy component: the home's, and its sensors are no meters", () => {
+  const garage = { "sensor.garage_power": st(0, { device_class: "power", unit_of_measurement: "W" }) };
+  const own = { device_class: "power", unit_of_measurement: "W", component: "energy" };
+  const plain = pick(sectionsOf(ctxOf({ hass: powerHass(garage) })), "power");
+  const power = pick(sectionsOf(ctxOf({ hass: energyHass({ ...garage, "sensor.energy_solar_power": st("unavailable", own) }) })), "power");
+  assert.equal(power.head, "640 W");
+  assert.equal(power.status, plain.status, "as many meters as without the component");
+  const lost = pick(sectionsOf(ctxOf({ hass: energyHass({ ...garage, "sensor.energy_home_power": st("unavailable", own) }) })), "power");
+  assert.deepEqual([lost.head, lost.status, lost.tone], ["—", "1 meter not reading", "fair"]);
 });
 
 test("Plants: how many need care and the worst; poor for a thirsty plant", () => {

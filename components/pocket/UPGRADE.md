@@ -2,19 +2,32 @@
 
 Newest first. Each entry says what changed and what a home that already runs the pocket has to do.
 
-## Unreleased: Room curve before and after (SPEC-091)
+## 0.5.0 (2026-12-27): The home's power, and doors that are doors
+
+- **With the component `energy`, power now is the whole home's** (`sensor.energy_home_power`), on Home,
+  in Systems and on the Power page. Until now its sensors were added up as if each were a meter: a home
+  using 640 W could read 5.48 kW. While that sensor has no reading Pocket shows none. The sensors of
+  `energy` and `installation-diagram` are no longer counted as meters; the Power page still lists them.
+  A home with neither component sees no change.
+- **An appliance's open door is no safety issue** and is not among the home's doors in Safety and
+  Controls → Status. It needs `appliances` 0.4.0 or later, which names the doors of its machines: update
+  it too. A door that a room of the home inputs lists under `contacts` stays. A machine that is not
+  in the inputs of `appliances` is not recognised: hide its door in Home Assistant.
+- Nothing to change in the inputs. Render and deploy.
+
+### Room curve before and after (SPEC-091)
 
 - **Additive.** With a media screen whose `room_curve_sensor` is set and live-sound's SPEC-091 buttons,
   "Mark before" and "End comparison" (it confirms in place) sit under the view chips while the screen
   shows Room curve, and in Screen settings under "Room curve: before and after". Needs media-screen
   rendered again (its listening sensor names the buttons). Nothing to change in Pocket.
 
-## Unreleased: the Room curve chip (SPEC-090)
+### The Room curve chip (SPEC-090)
 
 - **Additive.** With a media screen whose `room_curve_sensor` is set, Pocket lists a "Room curve" chip
   right after Boomy notes, and its switch in Screen settings. Nothing to change.
 
-## Unreleased: the Boomy notes chip (SPEC-088)
+### The Boomy notes chip (SPEC-088)
 
 - **Additive.** With a media screen whose `boomy_sensor` is set, Pocket lists a "Boomy notes" chip after
   Rhythm, and its switch in Screen settings. Nothing to change.

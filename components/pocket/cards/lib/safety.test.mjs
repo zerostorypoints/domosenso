@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { alarmsOf, issuesOf, occupiedAreas, peopleOf, reporting, sirensOf } from "./safety.js";
+import { contactsOf } from "./controls.js";
 import { config, st } from "../testing/demo-home.mjs";
 
 function safetyHass(extra = {}) {
@@ -61,4 +62,17 @@ test("issues: alarms, sirens, open doors and windows, unlocked locks, open cover
   assert.deepEqual(issuesOf(quiet, config), [{ kind: "siren", id: "siren.hall" }]);
   assert.equal(reporting(hass.states["binary_sensor.hall_co"]), false);
   assert.equal(reporting(hass.states["binary_sensor.kitchen_smoke"]), true);
+});
+
+test("an appliance's open door is no door of the home, unless a room of the home inputs lists it", () => {
+  const hass = safetyHass({
+    "binary_sensor.washer_door": st("on", { friendly_name: "Washer door", device_class: "door" }),
+    "sensor.appliances_washer": st("ready", { component: "appliances", id: "washer", kind: "washer", door: "open", door_entity: "binary_sensor.washer_door" }),
+    "sensor.appliances_dryer": st("ready", { component: "appliances", id: "dryer", kind: "dryer", door: null, door_entity: null }),
+  });
+  const open = (cfg) => issuesOf(hass, cfg).filter((i) => i.kind === "open").map((i) => i.id);
+  assert.deepEqual(open(config), ["binary_sensor.front_door"]);
+  assert.ok(!contactsOf(hass, config).includes("binary_sensor.washer_door"));
+  assert.deepEqual(open({ ...config, rooms: [{ ...config.rooms[0], contacts: ["binary_sensor.washer_door"] }] }),
+    ["binary_sensor.washer_door", "binary_sensor.front_door"]);
 });

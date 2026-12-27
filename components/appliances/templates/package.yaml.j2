@@ -191,7 +191,7 @@ template:
         default_entity_id: sensor.appliances_[[ a.id ]]
         attributes:
           component: appliances
-[%- for k in ['id', 'kind', 'label', 'order', 'area', 'area_name', 'phase', 'since', 'ends', 'starts', 'finished', 'last_run', 'door', 'contact', 'powered', 'remote', 'controls', 'readings', 'memory'] %]
+[%- for k in ['id', 'kind', 'label', 'order', 'area', 'area_name', 'phase', 'since', 'ends', 'starts', 'finished', 'last_run', 'door', 'door_entity', 'contact', 'powered', 'remote', 'controls', 'readings', 'memory'] %]
           [[ k ]]: "{{ machine.[[ k ]] }}"
 [%- endfor %]
         state: "{{ machine.state }}"
