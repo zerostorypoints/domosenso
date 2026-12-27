@@ -19,9 +19,20 @@ function count(ctx, folded) {
 const room = (ctx) => ctx.size?.h ?? Infinity;
 // Without such a page the rail is as it always was, however short the screen.
 const most = (ctx) => Math.max(0, ...GROUPS.flat().map((id) => (hasPage(id, ctx) ? entriesOf(ctx, id).length : 0)));
-export const railFolds = (ctx) => most(ctx) > 1 && heightOf(count(ctx, false), TIGHT) > room(ctx);
+// A phone's menu: four pages and "More", which opens the rest (shell/more.js). At the bottom upright, at the left on its side.
+const FIRST = ["home", "climate", "energy", "appliances", "controls", "weather", "air", "music", "status", "calendar", "plants", "photos", "energy_details"];
+const BAR = 5;
+const allOf = (ctx) => [...GROUPS.flat(), "ambient", "settings"].filter((id) => hasPage(id, ctx));
+export function barOf(ctx) {
+  const all = allOf(ctx);
+  if (all.length <= BAR) return { bar: all, more: [] };
+  const bar = FIRST.filter((id) => all.includes(id)).slice(0, BAR - 1);
+  return { bar: all.filter((id) => bar.includes(id)), more: all.filter((id) => !bar.includes(id)) };
+}
 
-export function railHtml(ctx, { current, dots, routineDots = new Set() }) {
+export const railFolds = (ctx) => ctx.form === "phone" ? most(ctx) > 1 : most(ctx) > 1 && heightOf(count(ctx, false), TIGHT) > room(ctx);
+
+export function railHtml(ctx, { current, dots, routineDots = new Set(), only = null }) {
   const folds = railFolds(ctx);
   const button = (id, { sub, label, icon: name, dot, current: on }) =>
     `<button data-page="${id}"${sub == null ? "" : ` data-sub="${esc(sub)}"`} aria-label="${esc(label)}"${on ? ' aria-current="page"' : ""}${dot ? (dot === "routine" ? ' class="dot routine"' : ' class="dot"') : ""}>${icon(name)}<span>${esc(label)}</span></button>`;
@@ -31,11 +42,19 @@ export function railHtml(ctx, { current, dots, routineDots = new Set() }) {
     const dot = dots.has(id) ? (routineDots.has(id) ? "routine" : "alert") : ["alert", "routine"].find((d) => entries.some((e) => e.dot === d));
     return button(id, { label: ctx.t(`ng.rail.${id}`), icon: id, dot, current: here });
   };
+  const ambient = () => { const label = ctx.t("ng.rail.ambient"); return `<button data-ambient aria-label="${esc(label)}">${icon("ambient")}<span>${esc(label)}</span></button>`; };
+  if (ctx.form === "phone") {
+    const { bar, more } = barOf(ctx), draw = (ids) => ids.map((id) => (id === "ambient" ? ambient() : item(id))).join("");
+    if (only === "more") return draw(more);
+    // More stands for what it holds: it is the current one on their pages, and has their dots.
+    const waits = more.filter((id) => dots.has(id)), label = ctx.t("ng.rail.more");
+    const last = more.length ? `<button data-more aria-haspopup="dialog" aria-label="${esc(label)}"${more.includes(current) ? ' aria-current="page"' : ""}${waits.length ? ` class="dot${waits.every((id) => routineDots.has(id)) ? " routine" : ""}"` : ""}>${icon("more")}<span>${esc(label)}</span></button>` : "";
+    return `<nav class="rail" aria-label="${esc(ctx.t("ng.shell.pages"))}">${draw(bar)}${last}</nav>`;
+  }
   const groups = GROUPS.map((g) => g.filter((id) => hasPage(id, ctx)).map(item).join("")).filter(Boolean);
   const end = [];
   if (hasPage("ambient", ctx)) {
-    const label = ctx.t("ng.rail.ambient");
-    end.push(`<button data-ambient aria-label="${esc(label)}">${icon("ambient")}<span>${esc(label)}</span></button>`);
+    end.push(ambient());
   }
   if (hasPage("settings", ctx)) end.push(item("settings"));
   const tail = end.length ? `<div class="end">${end.join("")}</div>` : "";
@@ -58,4 +77,12 @@ export const RAIL_CSS = `
 .rail .dot.routine::after { box-sizing: border-box; border: 1.5px solid var(--muted); background: transparent; }
 .rail .sep { width: 30px; height: 1px; background: var(--line); margin: 4px 0; flex: none; }
 .rail .end { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.stage[data-form="phone"] .rail { padding: 6px 0; overflow: hidden auto; scrollbar-width: none; }
+.stage[data-form="phone"] .rail button { min-height: var(--h-ctl); }
+.stage[data-form="phone"][data-upright] .rail { flex-direction: row; justify-content: space-around; gap: 0; padding: 4px 4px; border-top: 1px solid var(--line); overflow: hidden; }
+.stage[data-form="phone"][data-upright] .rail button { flex: 1 1 0; width: auto; min-width: 0; max-width: 96px; padding: 5px 0 4px; gap: 2px; }
+.stage[data-form="phone"][data-upright] .rail button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stage[data-form="phone"][data-upright] .rail .dot::after { top: 4px; right: calc(50% - 18px); }
+.stage[data-form="phone"]:not([data-upright]) .rail { justify-content: space-between; }
+.stage[data-form="phone"]:not([data-upright]) .rail button { padding: 3px 0 2px; gap: 2px; }
 `;

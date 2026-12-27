@@ -2,6 +2,17 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.61.0 (unreleased) · Ramka NG at phone sizes, first part (SPEC-108)
+
+Nothing to do; the tablet stays as it is. On a phone, whether narrow (under 600 px) or on its side:
+
+- The menu is at the bottom, four pages and More. On its side it stays at the left, with the same five entries.
+- The views of a page and the rooms of Appliances stand in one row that scrolls sideways. The header has one bell, with its count.
+- A screen with `local: true` no longer goes back to Ambient by itself on a phone, unless that was chosen on it.
+- The card keeps inside a phone's safe areas, so its page no longer slides under Home Assistant's bar.
+
+Climate, Status, Controls, Plants, Air and Calendar are not fitted to a phone yet.
+
 ## 0.60.0 (unreleased) · The solar forecast on the Energy page, a page Weather
 
 Nothing to do. With `energy` 0.5.0 and its input `forecast` the Energy page has one more view, Forecast (SPEC-107): what the

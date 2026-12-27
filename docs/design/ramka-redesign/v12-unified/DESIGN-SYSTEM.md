@@ -229,8 +229,8 @@ another component lends to a page (Energy, the floor plan), and fails when a tex
 value is not light (200 to 300), a weight above that is not a whole hundred, or a state colours a surface instead of the value or a thin mark.
 A value is a text sized by `--v-*`, also through a property of the card's own, or by the screen from 4 % of its width
 or 5.5 % of its height on (`cqw`, `cqh`): a full-screen page that grows with the screen keeps the same weights.
-What was there before the check is listed in it and may only shrink. The browser check opens the pages that scroll at 500 px and on a phone's side
-and holds their scroll position; true phone widths are not checked yet (SPEC-108, package 0). The rest of this page is for the eye:
+What was there before the check is listed in it and may only shrink. `tools/ramka_ng_phone_check.mjs` opens every page at
+true phone sizes in Home Assistant's frame and holds the rules of "Phone sizes": the shell has to pass, what a page still breaks is listed there and may only shrink. With `--tablet` and `--diff` it compares the wall before and after. The rest of this page is for the eye:
 put the new screen's shot beside Climate's and Air's.
 
 ## Checklist for a new screen

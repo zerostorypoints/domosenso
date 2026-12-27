@@ -1,6 +1,6 @@
 # SPEC-108 Ramka NG at phone sizes
 
-Status: direction and requirements decided by the owner on 2026-12-27; the packages below are proposed, none is started.
+Status: direction and requirements decided by the owner on 2026-12-27; packages 0 and 1 are built (ramka 0.61.0), the others are proposed.
 Base: ramka 0.60.0, energy 0.5.0 (both unreleased when this was written).
 
 ## Intent
@@ -15,6 +15,12 @@ Whoever opens Ramka NG on a phone can read every page and use it. The tablet on 
   room buttons of Appliances above all, which fill too much of a phone's screen today.
 - The rules are in the design system, "Phone sizes". The problems, with evidence and cause, are in
   `docs/design/ramka-redesign/phone-review/README.md`; the numbers below are its.
+
+- The menu is a bar at the bottom with four pages and "More" (the owner's choice). On its side a phone has 313 px of height, so the same five
+  entries stand at the left. The four are the first of a fixed order that the home has: Home, Climate, Energy, Appliances, then Controls and the others.
+- A phone is a card under 600 px wide, or under 480 px high and under 960 px wide (`formOf` in `core/context.js`). The card's height is the screen's
+  less the bars, whatever it holds, so the form cannot swing.
+- A `local` screen does not go back to Ambient by itself on a phone, unless that was chosen on it.
 
 ## Order of work
 
@@ -31,15 +37,11 @@ Each package can be released alone. After package 2 every page can be read; look
 ## Rules
 
 - Compact rules stand under one attribute of the shell. A card of another component, which does not know the shell, uses its container's width.
-- The width that decides comes from the card, the height from the window less Home Assistant's bar. The card's own height may not decide:
-  it grows with its content, and the form would switch back and forth.
 - A difference on the tablet is a fault unless the package names it. Known: Status overlaps at 820 x 1180 today and will change.
 - No new input. A home has nothing to do.
 
 ## Open
 
-- **The rail on a phone:** a bar at the bottom with four pages and "More", or a narrower rail at the left. The bar gives the content the whole
-  width (366 instead of 274 of 390 px in the review's experiment) and is near the thumb; the narrow rail looks more like the tablet, and saves less. Proposed: the bar.
 - Not checked on a real phone yet, nor in Safari's engine.
 
 ## Not included

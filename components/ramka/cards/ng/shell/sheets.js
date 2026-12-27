@@ -78,4 +78,13 @@ export const SHEET_CSS = `
 .wl .chip { width: 44px; height: 44px; border-radius: var(--r-ctl); display: grid; place-items: center; flex: none;
   background: color-mix(in oklab, var(--alert) 16%, transparent); color: var(--alert); }
 .btn { font: inherit; font-size: var(--t-ctl); border: 0; border-radius: var(--r-ctl); background: var(--chip); color: var(--text); padding: 12px 18px; cursor: pointer; white-space: nowrap; }
+.sheet .card:focus { outline: none; }
+/* A phone: the screen's width, from the bottom; the title and × stay while the rest scrolls. */
+.stage[data-form="phone"] .sheet { place-items: end center; }
+.stage[data-form="phone"] .sheet .card { width: 100%; max-height: calc(100% - 12px); padding: 0 16px 16px; border-radius: var(--r-card) var(--r-card) 0 0; }
+.stage[data-form="phone"] .sh { position: sticky; top: 0; z-index: 2; flex: none; flex-wrap: wrap; gap: 0 12px; padding: 12px 56px 8px 0; background: var(--surface); }
+.stage[data-form="phone"] .sh b { min-width: 0; min-height: 44px; display: flex; align-items: center; white-space: normal; overflow-wrap: anywhere; }
+.stage[data-form="phone"] .sh span { white-space: normal; }
+.stage[data-form="phone"] .sh span:empty { display: none; }
+.stage[data-form="phone"] .sh .x { position: absolute; top: 12px; right: 0; }
 ${CENTRE_CSS}`;

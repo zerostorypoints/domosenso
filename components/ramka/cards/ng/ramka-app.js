@@ -9,7 +9,7 @@
 import { frameAvailable, screenTimers, signal, TIMER_CSS } from "./shell/timers.js";
 import { makeContext } from "./core/context.js";
 import { reviewPlant } from "./shell/centre.js";
-import { hubStrings, loadStrings, routine } from "./core/notices.js";
+import { hubStrings, loadStrings } from "./core/notices.js";
 import { language } from "../lib/i18n.js";
 import { createStore } from "./core/store.js";
 import { tokenCss, fontFace, resolveLook } from "./design/tokens.js";
@@ -24,6 +24,9 @@ import { headerHtml, timeText, HEADER_CSS } from "./shell/header.js";
 import { attentionEntities, attentionItems, pillAction, markCompact, PILL_CSS } from "./shell/pill.js";
 import { sheetOf, sheetHtml, SHEET_CSS } from "./shell/sheets.js";
 import { createToasts, TOAST_CSS } from "./shell/toasts.js";
+import { strip, unstrip, STRIP_CSS } from "./shell/strip.js";
+import { dotsOf, MORE_CSS } from "./shell/more.js";
+import { keepKeyboard } from "./widgets/device-sheet.js";
 import { attachGestures } from "./shell/gestures.js";
 import { pagerHtml, PAGER_CSS } from "./shell/pager.js";
 // The pages register themselves on import.
@@ -45,7 +48,9 @@ import "./pages/weather.js";
 import "./widgets/warnings-sheet.js";
 
 const APP_CSS = `
-:host { display: block; height: var(--ramka-height, calc(100dvh - var(--kiosk-header-height, var(--header-height, 0px)))); }
+/* What Home Assistant leaves of the screen: under its bar and inside the safe areas, which its view pads. */
+:host { display: block; height: var(--ramka-height, calc(100dvh - var(--kiosk-header-height, var(--header-height, 0px))
+  - var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) - var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))); }
 * { box-sizing: border-box; }
 /* Every page and widget lives in this shadow root: a [hidden] element stays hidden even where a rule gives it a display. */
 [hidden] { display: none !important; }
@@ -65,6 +70,11 @@ const APP_CSS = `
 .page { display: grid; grid-template-rows: 56px minmax(0, 1fr); gap: var(--page-gap); padding: var(--page-top) var(--page-edge) var(--page-edge); min-width: 0; min-height: 0; position: relative; }
 .stage[data-ui="ambient"] .page { grid-template-rows: var(--h-amb-head) minmax(0, 1fr); }
 .body { position: relative; min-width: 0; min-height: 0; }
+/* A phone (core/context.js formOf): upright the menu lies at the bottom, on its side it stays at the left. */
+.stage[data-form="phone"] { --page-top: 8px; --page-edge: 12px; --page-gap: 10px; }
+.stage[data-form="phone"][data-ui="dashboard"][data-upright] { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
+.stage[data-form="phone"][data-ui="dashboard"][data-upright] .side { grid-area: 2 / 1; }
+.stage[data-form="phone"][data-ui="dashboard"][data-upright] .toasts { bottom: 72px; }
 /* An Ambient screen that bleeds (the photo, page.bleed) lies under the whole stage, the header a light
    overlay on it with a scrim at the top. */
 .stage[data-bleed] .page, .stage[data-bleed] .body { position: static; }
@@ -78,7 +88,7 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
   display: flex; flex-direction: column; gap: 10px; }
 .notice b { font-size: var(--t-title); font-weight: 500; color: var(--alert); }
 .notice span { font-size: var(--t-sub); color: var(--muted); overflow-wrap: anywhere; }
-${TIMER_CSS}${RAIL_CSS}${HEADER_CSS}${PILL_CSS}${SHEET_CSS}${TOAST_CSS}${PAGER_CSS}`;
+${TIMER_CSS}${RAIL_CSS}${HEADER_CSS}${PILL_CSS}${SHEET_CSS}${TOAST_CSS}${PAGER_CSS}${STRIP_CSS}${MORE_CSS}`;
 
 // The look (design/tokens.js): `?look=` on the page's address, for trying one on a screen, wins
 // over the screen's look helper, which wins over the card config's optional `look`.
@@ -321,6 +331,8 @@ class RamkaApp extends HTMLElement {
 
   _ctx(s, ui) {
     const ctx = makeContext({ hass: this._hass, airSelection: this._airSelection, config: this._config, navigate: (r) => this._go(r), openSheet: (id) => this._openSheet(id), size: this._size });
+    // A phone is held, not hung: the shared choice of when Ambient comes back does not bind it, one made on it does.
+    if (ctx.form === "phone" && this._config.local && !s.back_own) s = { ...s, back: "off" };
     return Object.assign(ctx, {
       frame: frameAvailable() && hasPage("settings", ctx) ? () => signal("open") : null,
       route: s.route, ui, settings: s,
@@ -348,7 +360,7 @@ class RamkaApp extends HTMLElement {
     const ui = !missing && s.ui === "dashboard" ? "dashboard" : "ambient";
     const ctx = this._ctx(s, ui);
     this._ctxNow = ctx;
-    this._waitForAmbient(ui, s);
+    this._waitForAmbient(ui, ctx.settings);
     this._watchMotion(ctx);
     const pageId = missing ? null : ui === "ambient" ? (hasPage("ambient") ? "ambient" : null)
       : hasPage(s.route.page, ctx) ? s.route.page : hasPage("home", ctx) ? "home" : null;
@@ -367,6 +379,8 @@ class RamkaApp extends HTMLElement {
     st.dataset.place = ctx.placement;
     st.dataset.theme = theme;
     st.dataset.look = look;
+    st.dataset.form = ctx.form;
+    st.toggleAttribute("data-upright", ctx.size.orientation === "portrait");
 
     const modeChanged = ui !== shown.ui || missing !== shown.missing;
     const routeChanged = pageId !== shown.page || (s.route.sub ?? null) !== shown.sub;
@@ -432,14 +446,14 @@ class RamkaApp extends HTMLElement {
   }
 
   _drawChrome(ctx, page) {
-    const dots = new Set(this._items.map((i) => i.page).filter(Boolean));
-    const routineDots = new Set(dots);
-    for (const item of this._items) if (!routine(item)) routineDots.delete(item.page);
+    const { dots, routineDots } = dotsOf(this._items);
     // Written only when the markup differs, so a tile's change on the page leaves the header and rail alone.
     const rail = ctx.ui === "dashboard" ? railHtml(ctx, { current: ctx.route.page, dots, routineDots }) : "";
     const top = headerHtml(ctx, { page, items: this._items, now: new Date() });
     if (rail !== this._chrome?.rail) this._el.side.innerHTML = rail;
     if (top !== this._chrome?.top) { this._el.top.innerHTML = top; markCompact(this._el.top); }
+    const seg = this._el.top.querySelector(".seg");
+    if (seg) { if (ctx.form === "phone") strip(seg, `${ctx.route.page}/${seg.querySelector('[aria-pressed="true"]')?.dataset.sub}`); else unstrip(seg); }
     this._chrome = { rail, top };
   }
 
@@ -561,7 +575,10 @@ class RamkaApp extends HTMLElement {
     el.classList.add("on");
     const handle = sheet.mount(el.querySelector(".sb"), ctx) ?? {};
     this._ambient?.pass?.hold("sheet", true);
-    this._sheet = { id: realId, handle };
+    // A window with a keyboard rule of its own (the device's) has named its card by now.
+    const card = el.querySelector(".card");
+    const release = card.hasAttribute("aria-label") ? null : keepKeyboard(card, this.shadowRoot, sheet.title?.(ctx) ?? "");
+    this._sheet = { id: realId, handle, release };
     if (this._ctxNow) this._ctxNow.sheet = realId;
     this._coverBy("sheet", true);
   }
@@ -569,6 +586,7 @@ class RamkaApp extends HTMLElement {
   _closeSheet(render = true) {
     if (!this._sheet) return;
     this._sheet.handle.destroy?.();
+    this._sheet.release?.();
     this._sheet = null;
     this._ambient?.pass?.hold("sheet", false);
     const el = this._el.sheet;
@@ -660,9 +678,11 @@ class RamkaApp extends HTMLElement {
     }
 
     if (path[0] === this._el.sheet || hit(".sheet .x")) { this._closeSheet(); return; }
-    const el = hit("[data-attn], [data-centre], .rail [data-ambient], .rail [data-page], .seg > [data-sub], [data-open], [data-go]");
+    const el = hit("[data-attn], [data-centre], .rail [data-more], .rail [data-ambient], .pages [data-ambient], .rail [data-page], .pages [data-page], .seg > [data-sub], [data-open], [data-go]");
     if (!el) return;
-    if (el.matches("[data-centre]")) {
+    if (el.matches(".rail [data-more]")) {
+      this._openSheet("more");
+    } else if (el.matches("[data-centre]")) {
       this._openSheet("attn");
     } else if (el.matches("[data-attn]")) {
       const a = pillAction(this._items, this._can());
@@ -672,7 +692,7 @@ class RamkaApp extends HTMLElement {
       this._closeSheet(false);
       this._store.setUi(hass, "ambient");
       this._render(hass);
-    } else if (el.matches(".rail [data-page]")) {
+    } else if (el.matches(".rail [data-page], .pages [data-page]")) {
       this._go(el.dataset.sub ? { page: el.dataset.page, sub: el.dataset.sub } : el.dataset.page);
     } else if (el.matches("[data-sub]")) {
       this._go({ page: this._shown.page, sub: el.dataset.sub });
