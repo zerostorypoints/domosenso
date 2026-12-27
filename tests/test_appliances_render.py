@@ -1294,6 +1294,12 @@ def test_a_tv_says_whether_it_is_on_and_no_title(tmp_path, word, state, powered,
                     "controls": {}, "readings": {"power": "sensor.p"}, "area": "living", "area_name": "Living room", "contact": contact, "powered": powered}
 
 
+def test_a_speaker_in_standby_is_still_powered(tmp_path):
+    block = render(tmp_path, [SPEAKER])["template"][0]
+    device = native(evaluate(block["variables"]["device"], {"media_player.sofa": ("standby", {})}))
+    assert (device["state"], device["powered"]) == ("ready", True)
+
+
 # ---- An air conditioner (SPEC-106): on or off too, its state the mode of its climate entity
 
 AIR = {"id": "ac", "kind": "air_conditioner", "climate": "climate.living"}

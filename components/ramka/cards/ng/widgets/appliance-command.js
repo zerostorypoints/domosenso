@@ -33,14 +33,19 @@ export function mayControl(ctx) {
   return !!screen && (screen.appliance_control === undefined || screen.appliance_control === true);
 }
 
+// Home Assistant as it is now, or null while it is out of reach: a lost connection may keep a message and send it when it is back.
+export function reachable(ctx) {
+  const hass = now(ctx);
+  return !hass || hass.connected === false || hass.connection?.connected === false ? null : hass;
+}
+
 // Why a command must not go out: null when it may. `order`: {entity, state, role, seen? (startsWith), setting?, option?}; for
 // a device that is simply on or off {entity, mode, call: [domain, service, data], supported(hass, unit), done(hass)}: `mode` is what its own entity, the
 // climate entity or the TV's media_player, said when it was given.
 export function refusal(ctx, order) {
   if (!mayControl(ctx)) return "locked";
-  const hass = now(ctx);
-  // A lost connection may keep a message and send it when it is back.
-  if (!hass || hass.connected === false || hass.connection?.connected === false) return "disconnected";
+  const hass = reachable(ctx);
+  if (!hass) return "disconnected";
   const m = machineOf(ctx, hass, order.entity);
   if (!m || m.state === "offline" || m.contact === false) return "offline";
   if (order.call) {

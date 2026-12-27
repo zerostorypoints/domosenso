@@ -9,7 +9,10 @@ import { layoutOf } from "./appliance-layout.js";
 import { GEOMETRY } from "../art/appliances/geometry.js";
 import { mountMachine, screenCss } from "./appliance.js";
 import { stillPicture } from "./appliance-still.js";
+import { forgetCommands } from "./appliance-command.js";
 import { ASPECTS, deviceOf } from "./device-aspects.js";
+import { openDevice } from "./device-sheet.js";
+import "../ramka-app.js";
 import { tv } from "./device-tv.js";
 
 const NOW = new Date(2026, 0, 5, 20, 0), TITLE = "A Private Film", ALL = 24381 | 128;
@@ -47,9 +50,9 @@ test("on, off and out of reach have their word and picture, and keep nobody wait
 });
 test("the card says the app or input in large, else that it is on", () => {
   const say = (c) => { const s = lines(c, only(c), NOW); return [s.big, s.status]; };
-  assert.deepEqual(say(homeOf("on")), ["Netflix", "Włączony"]);
-  assert.deepEqual(say(homeOf("on", { source: undefined, app_name: "Kino" })), ["Kino", "Włączony"]);
-  assert.deepEqual(say(homeOf("on", { source: undefined })), ["Włączony", "Włączony"]);
+  assert.deepEqual(say(homeOf("on")), ["Netflix", "Włączone"]);
+  assert.deepEqual(say(homeOf("on", { source: undefined, app_name: "Kino" })), ["Kino", "Włączone"]);
+  assert.deepEqual(say(homeOf("on", { source: undefined })), ["Włączone", "Włączone"]);
   assert.deepEqual(say(homeOf("off")), ["Wyłączone", "Wyłączone"], "a source an integration keeps while it is off is not told");
   const ctx = homeOf("on");
   assert.deepEqual(facts(ctx, only(ctx)).map((f) => [f.key, f.value]), [["volume", "15"]]);
@@ -133,4 +136,53 @@ test("the TV stands in the middle of its card, not at the floor", () => {
   const [, y, , h] = GEOMETRY["tv-closed"].box, below = Number(/bottom: calc\(50cqh - H \* ([.\d]+)\)/.exec(screenCss("H"))[1]);
   assert.ok(Math.abs(1 - y - h / 2 - below) < .005);
   assert.match(screenCss("H"), /:host\(:not\(\[data-part\]\)\) \.frame\[data-screen\] \{ height/, "a small tile shows a cut-out, which this would push out of sight");
+});
+test("while Home Assistant is away, or the TV has gone off unseen, no tap goes out", async (t) => {
+  for (const [spoil, says] of [[(c) => { c.hass.connected = false; }, /Brak połączenia/], [(c) => { c.hass.states[c.entity].state = "off"; }, /właśnie się zmienił/]]) {
+    const ctx = homeOf("on"), v = show(t, ctx);
+    await quiet(); spoil(ctx);
+    for (const what of ["up", "mute", "play"]) v.$(`[data-do="${what}"]`).click();
+    v.$('[data-role="source"]').click(); await quiet(); v.$('[data-option="2"]')?.click();
+    assert.equal(ctx.calls.length, 0);
+    assert.match(v.text(".aps-note"), says);
+  }
+});
+test("quick taps add up where the player has no steps, until it tells its volume", async (t) => {
+  const ctx = homeOf("on", { supported_features: 4 }), v = show(t, ctx), n = () => v.text(".n");
+  await quiet();
+  for (let i = 0; i < 3; i++) v.$('[data-do="up"]').click();
+  assert.deepEqual(ctx.calls.map((c) => c[1].volume_level), [.2, .25, .3]);
+  assert.equal(n(), "30");
+  v.put(ctx.with("on", { volume_level: .3 })); v.put(ctx.with("on", { volume_level: .1 }));
+  assert.equal(n(), "10");
+});
+test("a TV that is out of reach once it is off has done what was asked; a switch-on is not confirmed by that", async (t) => {
+  const ctx = homeOf("on"), v = show(t, ctx);
+  await hold(v.$('[data-act="off"]')); await wait(20);
+  v.put(ctx.with("unavailable"));
+  assert.equal(v.text(".aps-note"), "");
+  const off = homeOf("standby"), w = show(t, off);
+  await hold(w.$('[data-act="on"]')); await wait(20);
+  assert.deepEqual(off.calls.at(-1), ["media_player.turn_on", { entity_id: off.entity }]);
+  w.put(off.with("unavailable"));
+  assert.match(w.text(".aps-note"), /Czekamy/);
+  forgetCommands();
+});
+// Everything that is drawn, the shadow roots and the attributes too.
+const drawn = (el) => [...el.querySelectorAll("*")].reduce((s, e) => s + (e.shadowRoot ? e.shadowRoot.innerHTML + drawn(e.shadowRoot) : ""), el.innerHTML ?? "");
+test("the whole app tells no title: page, tile and window", (t) => {
+  const ids = { ui: "input_select.r_ui", page: "input_text.r_page", placement: "input_select.r_pl", rotate: "input_boolean.r_rot", rotation: "input_text.r_rots", theme: "input_select.r_theme" };
+  const other = (id) => ({ [`sensor.appliances_${id}`]: st("running", { component: "appliances", id, kind: "washer", order: 1, area: "living", area_name: "Living room", contact: true, controls: {}, since: new Date().toISOString() }) });
+  for (const [more, window] of [[0, false], [5, false], [0, true]]) {
+    const home = homeOf("playing", { entity_picture: `/api/${TITLE}` }), app = document.createElement("ramka-app");
+    app.setConfig({ prefix: "r", screen: { id: "wall" }, helpers: ids, appliances_page: true });
+    document.body.append(app); t.after(() => app.remove());
+    const states = { ...home.hass.states, "input_select.r_ui": st("dashboard"), "input_text.r_page": st("appliances"), "input_select.r_pl": st("near"), "input_boolean.r_rot": st("off"), "input_text.r_rots": st("appliances"), "input_select.r_theme": st("dark") };
+    for (let i = 0; i < more; i++) Object.assign(states, other(`w${i}`));
+    app.hass = { ...home.hass, states, callWS: async () => ({}), connection: { connected: true, subscribeMessage: async () => () => {} } };
+    if (window) openDevice(app._ctxNow, { machine: home.id });
+    const html = drawn(app.shadowRoot);
+    assert.match(html, /Netflix/, `with ${more} others the TV is shown`);
+    assert.doesNotMatch(html, new RegExp(TITLE), `with ${more} others`);
+  }
 });
