@@ -168,7 +168,7 @@ in an older file's cycles are kept.
 
 Amendment 3 gave every photo the same chance. On an archive of about 20 000 photos with folders of
 over 1000, one trip then filled every sixth series, and its owner saw "the same album again". The
-same owner then saw single photos twice. The history of 918 photos shown had two causes: the same
+same owner then saw single photos twice. The history of about 900 photos shown had two causes: the same
 shot in two files (`x.jpg` and `x_.jpg` in one folder, a whole trip saved again in another), and 12
 photos shown again right after a restart of Home Assistant.
 
@@ -182,9 +182,10 @@ photos shown again right after a restart of Home Assistant.
 - With `photo_source`, each photo shown leaves its look (a difference hash of 16 x 16 points of the copy
   made for the screen). A photo within 24 points of a remembered one, in any of four rotations, is
   passed over. Measured on 118 photos: copies differ in up to 13 points,
-  different photos in 48 and more. As many looks count as photos that rest.
-- With Ramka NG, automation `<prefix>_ng_photo_after_restart` moves the restored series on by the
-  photos of one minute: Home Assistant restores its position from before the last photos.
+  different photos in 48 and more. As many looks count as photos that rest. Where
+  copies leave a series short, the older half of the looks is forgotten, or no photo could come again.
+- With Ramka NG, automation `<prefix>_ng_photo_after_restart` counts the restored
+  series as over: Home Assistant restores its position from before the last photos.
 
 `.ramka_rotation.json` becomes `{"photos", "shown", "recent", "looks"}`; what an earlier picker showed
 counts as shown lately. Ramka NG's Ambient with photos between its screens keeps the same number in the

@@ -4388,25 +4388,23 @@ automation:
         target:
           entity_id: input_button.[[ p ]]_reload
 [%- if 'photos' in pages %]
-  # After a restart Home Assistant restores the series as it stood up to a minute before, so its last
-  # photos came a second time. The series goes on as many photos later as fit into that minute.
+  # After a restart Home Assistant restores the series as it stood some time before (a minute after a
+  # clean stop, up to 15 after a power cut), so its last photos came a second time. The restored series
+  # counts as over: the next photo is the first one of a new series.
   - id: [[ p ]]_ng_photo_after_restart
     alias: [[ named(' NG photo after restart') ]]
-    description: "After a restart: the photo series goes on behind the photos shown just before it."
+    description: "After a restart: a new photo series, as the restored one is older than what was shown."
     mode: single
     triggers:
       - trigger: homeassistant
         event: start
     actions:
-      - wait_template: "{{ states('sensor.[[ p ]]_photo_series') not in ['unknown', 'unavailable'] and has_value('input_number.[[ p ]]_photo_s') }}"
+      - wait_template: "{{ states('sensor.[[ p ]]_photo_series') not in ['unknown', 'unavailable'] }}"
         timeout: 60
         continue_on_timeout: false
       - event: [[ p ]]_photo_series
         event_data:
-          index: >-
-            {% set s = 'sensor.[[ p ]]_photo_series' %}
-            {% set ahead = (60 / [states('input_number.[[ p ]]_photo_s') | float([[ photo_defaults.photo_s ]]), 1] | max) | round(0, 'ceil') | int %}
-            {{ [state_attr(s, 'index') | int(0) + ahead, (state_attr(s, 'photos') or []) | count] | min }}
+          index: "{{ (state_attr('sensor.[[ p ]]_photo_series', 'photos') or []) | count }}"
   # Ramka NG, the photos' pace: under NG the classic loop is off (classic_only), so this advances the
   # one photo series every photo_s while the tablet opens NG and the Ramka is not off: through
   # script.[[ p ]]_ng_photo_step, which starts a new series (or the first one) when it is over or

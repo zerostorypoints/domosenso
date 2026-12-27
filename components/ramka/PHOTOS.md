@@ -106,7 +106,8 @@ them count. Then:
 
 With `photo_source`, a photo that looks like one of those that rest is passed over: the same shot saved
 again under another name, smaller, turned or in another folder. Two shots taken one after the other
-still count as two photos.
+still count as two photos. Where so many photos are copies that a series stays short, the older ones may
+come again sooner than the setting says.
 
 Ramka NG's Ambient with photos *between the screens* draws on its own, from the photos in `index.json`, and
 keeps the same number of them from coming again. With `photo_source` those are only the last two

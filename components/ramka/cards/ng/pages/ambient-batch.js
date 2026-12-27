@@ -106,7 +106,7 @@ export function createBatch({ readIndex = fetchIndex, random = Math.random, refr
     if (!pic || pic.generation !== generation) return;
     const group = draw?.groups[pic.group];
     if (group?.[pic.view] !== pic.entry) return;
-    const replacement = !replaced.has(pic.entry) && draw.reserve.pop();
+    const replacement = !replaced.has(pic.entry) && draw.reserve.shift();
     if (replacement) {
       replaced.add(replacement);
       group[pic.view] = replacement;

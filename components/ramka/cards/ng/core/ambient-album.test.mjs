@@ -73,3 +73,12 @@ test("a photo comes again only when no new one is left, the oldest first", () =>
   assert.deepEqual(third.slice(2), first.slice(0,3));  // then the oldest
   assert.deepEqual(pass(), first.slice(3,8));
 });
+
+test("the reserve gives the oldest photo first, also behind the last new ones", () => {
+  const list = Array.from({ length: 12 }, (_, i) => ({ path: `A/${i}.jpg`, folder: "A" }));
+  const all = { all: true, chosen: [] };
+  const seen = drawAlbum(list, all, "", 1, () => 0, list.map(x => x.path));
+  assert.deepEqual([...seen.groups.flat(), ...seen.reserve].map(x => x.path), list.map(x => x.path));
+  const mixed = drawAlbum(list, all, "", 1, () => 0, list.slice(0, 10).map(x => x.path));
+  assert.deepEqual(mixed.reserve.map(x => x.path), list.slice(1, 10).map(x => x.path));
+});

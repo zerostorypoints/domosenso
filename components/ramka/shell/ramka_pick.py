@@ -46,7 +46,7 @@ MAX_PATH = 255  # input_text.<prefix>_photo holds "<folder path>/<file>"
 AGAIN_AFTER = 1000  # photos before one comes again, when the caller does not say
 MEMORY = 5000  # photos shown that are remembered: the most --again-after can ask for
 REST = 5  # the events shown last, which rest while others have photos left
-DRAWS = 12  # events drawn at most to fill one series
+DRAWS = 12  # events drawn at most to fill one series, besides one for each of its photos
 LONG_DIR = "@ramka-long"  # stand-ins for longer paths; "@" keeps it out of the draw and the index walk
 
 
@@ -179,8 +179,9 @@ def fresh_state(state, all_folders):
             last = max((t for t in last.values() if isinstance(t, str) and t in all_folders), key=len, default="")
         recent = [last]
     there = {f: set(ps) for f, ps in all_folders.items()}
-    photos = {f: [p for p in c if p in there[f]]
-              for f, c in state.get("photos", {}).items() if f in all_folders and isinstance(c, list)}
+    photos = state.get("photos")
+    photos = {f: [p for p in c if isinstance(p, str) and p in there[f]]
+              for f, c in (photos if isinstance(photos, dict) else {}).items() if f in all_folders and isinstance(c, list)}
     shown = state.get("shown")
     if not isinstance(shown, list):  # an earlier picker kept no order: all it showed counts as shown lately
         shown = [f"{f}/{p}" for f, c in photos.items() for p in c]
@@ -189,7 +190,7 @@ def fresh_state(state, all_folders):
         "photos": photos,
         "shown": [s for s in shown if isinstance(s, str)][-MEMORY:],
         "recent": [f for f in recent if isinstance(f, str) and f in all_folders],
-        "looks": [x for x in looks if isinstance(x, str)][-MEMORY:] if isinstance(looks, list) else [],
+        "looks": [x for x in looks if isinstance(x, str) and set(x) <= set("0123456789abcdef")][-MEMORY:] if isinstance(looks, list) else [],
     }
 
 
@@ -225,7 +226,7 @@ def main(root, count, chosen=(), again=AGAIN_AFTER):
     state = fresh_state(load_state(state_path), all_folders)
 
     rels = []
-    for _ in range(DRAWS):
+    for _ in range(DRAWS + max(count, 0)):
         folder, names = draw(folders, state, max(count, 0) - len(rels), again, len(rels))
         rels += [f"{folder.replace(os.sep, '/')}/{n}" for n in names]
         if not names or len(rels) >= count:

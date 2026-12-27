@@ -1230,16 +1230,14 @@ def test_ng_photo_tick_only_with_a_tablet_screen_and_photos(tmp_path):
 
 
 def test_the_series_goes_on_behind_the_photos_shown_before_a_restart(tmp_path):
-    """Home Assistant restores the series up to a minute old: three photos came twice at every restart."""
+    """Home Assistant restores an older series, whose last photos came twice at every restart: it counts as over."""
     from test_ramka_render import ha
     pkg = ng_package(tmp_path, demo_inputs())
     [auto] = [a for a in pkg["automation"] if a["id"] == "ramka_ng_photo_after_restart"]
     assert auto["triggers"] == [{"trigger": "homeassistant", "event": "start"}]
     index = auto["actions"][1]["event_data"]["index"]
-    at = lambda i, count, photo_s: ha(index, attrs={"sensor.ramka_photo_series": {"photos": ["a"] * count, "index": i}},
-                                      states={"input_number.ramka_photo_s": str(photo_s)})
-    assert at(10, 20, 10) == "16" and at(10, 20, 15) == "14" and at(10, 20, 40) == "12"
-    assert at(17, 20, 10) == "20" and at(0, 0, 10) == "0"  # over: the tick starts a new series
+    at = lambda i, count: ha(index, attrs={"sensor.ramka_photo_series": {"photos": ["a"] * count, "index": i}})
+    assert at(10, 20) == "20" and at(20, 20) == "20" and at(0, 0) == "0"  # over: the tick starts a new series
 
 
 def test_ng_photo_tick_is_in_the_contract():

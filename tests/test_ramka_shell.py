@@ -574,3 +574,33 @@ def test_source_pick_passes_over_copies_and_fills_the_series(tmp_path):
 def test_source_plain_photos_are_not_taken_for_copies(tmp_path):
     root, source, state = _source(tmp_path)
     assert len(_pick(root, source, state, 20)["photos"]) == 5
+
+
+def test_source_pick_goes_on_where_every_photo_has_a_copy(tmp_path):
+    """The looks known must not cover every photo there is: the same series played for good."""
+    root, source, state = tmp_path / "config" / "www" / "ramka", tmp_path / "photos", tmp_path / "config"
+    root.mkdir(parents=True)
+    for n in range(12):
+        scene(source / "trip" / f"{n}.jpg", n)
+        scene(source / "trip again" / f"{n}.jpg", n, size=(320, 240))
+    series = [tuple(_pick(root, source, state, 4)["photos"]) for _ in range(12)]
+    assert all(set(a) != set(b) for a, b in zip(series, series[1:]))
+    assert all(len(s) == len(set(s)) for s in series) and sum(len(s) for s in series) >= 40
+
+
+def test_pick_fills_a_series_from_many_folders_of_one_photo(tmp_path):
+    root = tmp_path / "www" / "ramka"
+    for n in range(60):
+        (root / f"day {n}").mkdir(parents=True)
+        (root / f"day {n}" / "a.jpg").write_bytes(b"x")
+    assert len(json.loads(run("ramka_pick.py", root, 20).stdout)["photos"]) == 20
+
+
+@pytest.mark.parametrize("kept", [{"photos": None}, {"photos": []}, {"photos": {"a": [["x"], "0.jpg"]}},
+                                  {"photos": {}, "shown": 3, "recent": {}, "looks": ["no hex", 4, "1f"]}])
+def test_fresh_state_reads_any_file(monkeypatch, kept):
+    monkeypatch.syspath_prepend(str(SHELL))
+    import ramka_pick
+    state = ramka_pick.fresh_state(kept, {"a": ["0.jpg"]})
+    assert ramka_pick.draw({"a": ["0.jpg"]}, state, 1)[1] == ["0.jpg"]
+    assert state["looks"] in ([], ["1f"])

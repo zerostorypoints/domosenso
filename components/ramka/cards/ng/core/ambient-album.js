@@ -78,7 +78,7 @@ export function drawAlbum(entries, selection, previous, slots, random = Math.ran
       if (reserve.length >= wanted) break;
       reserve.push(...shuffle(fresh.get(name), random));
     }
-    if (reserve.length < wanted) reserve.push(...old.slice(0, wanted - reserve.length));
+    if (reserve.length < wanted) reserve.push(...old);
   } else {
     reserve = old;
     album = [...albums].find(([, list]) => list.includes(reserve[0]))[0];

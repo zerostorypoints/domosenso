@@ -10,7 +10,7 @@ Restart Home Assistant after the deploy: there is a new helper, `input_number.<p
 - A folder comes by the square root of its photos, so one large trip no longer fills the page: 1200 photos come about 3.5 times as often as 100.
 - A folder with too few photos is followed by the next one in the same series, also in Ambient with photos between the screens.
 - With `photo_source`, the same shot saved in a second file (another name, size, rotation or folder) is passed over.
-- With Ramka NG, the series goes on after a restart behind the photos shown before it; up to three of them came a second time.
+- With Ramka NG, a restart of Home Assistant begins a new series; the last photos of the one before came a second time.
 
 The photos already shown are kept. See [PHOTOS.md](PHOTOS.md#how-the-draw-works).
 

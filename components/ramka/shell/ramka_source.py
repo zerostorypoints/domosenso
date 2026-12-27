@@ -294,6 +294,12 @@ def seen_before(path, looks, last):
     return False
 
 
+def forget_half(looks, so_far):
+    """Drop the older half of the looks, never those of the running series: where most photos are copies of
+    each other, every look there is would be known, and no photo could ever come again."""
+    del looks[:(max(len(looks) - so_far, 0) + 1) // 2]
+
+
 def caption_entry(source, photo_dir, rel, known):
     """Copy one photo for the screen and return its entry for index.json; None when that fails."""
     name = hashlib.sha1(f"{rel}|{known['size']}|{known['mtime']}".encode("utf-8")).hexdigest()[:20]
@@ -352,14 +358,18 @@ def pick(photo_dir, source, state_dir, count, chosen=(), again=ramka_pick.AGAIN_
         return answer([])
     state_path = os.path.join(state_dir, ramka_pick.STATE_NAME)
     state = ramka_pick.fresh_state(ramka_pick.load_state(state_path), every)
-    entries, start = [], time.monotonic()
+    entries, start, copies = [], time.monotonic(), 0
     # An event with too few photos left, or with damaged ones and copies among them: the next one fills up.
-    for _ in range(ramka_pick.DRAWS):
+    draws = ramka_pick.DRAWS + max(count, 0)
+    for n in range(draws):
+        before = len(entries)
         folder, names = ramka_pick.draw(folders, state, max(count, 0) - len(entries), again, len(entries))
         made = [caption_entry(source, photo_dir, f"{folder}/{n}", photos[f"{folder}/{n}"]) for n in names]
         for name, entry in zip(names, made):
             last_ones = ramka_pick.window(folders, again, len(entries))
-            if entry and not seen_before(os.path.join(photo_dir, entry["path"]), state["looks"], last_ones):
+            copy = entry and seen_before(os.path.join(photo_dir, entry["path"]), state["looks"], last_ones)
+            copies += bool(copy)
+            if entry and not copy:
                 entries.append(entry)
             else:  # not on the screen, so it does not count among the photos shown
                 state["shown"].remove(f"{folder}/{name}")
@@ -367,6 +377,10 @@ def pick(photo_dir, source, state_dir, count, chosen=(), again=ramka_pick.AGAIN_
             break
         if not any(made) and not reachable(source):
             break
+        if copies and len(entries) == before and n >= ramka_pick.DRAWS // 2:
+            forget_half(state["looks"], len(entries))
+    if copies and len(entries) < count:
+        forget_half(state["looks"], len(entries))
     if not entries:
         if reachable(source):
             ramka_pick.save_state(state_path, state)
