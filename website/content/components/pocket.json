@@ -1,7 +1,7 @@
 {
   "id": "pocket",
-  "version": "0.4.0",
-  "sourceCommit": "011905f4f8cf04851a42064690391a28e285edcb",
+  "version": "0.5.0",
+  "sourceCommit": "7478d15ec57029a53a0fa442c0ea2c313a52dda8",
   "outcome": "Check your rooms, control lights and see what was happening when a reading changed.",
   "categories": [
     "media-display",
@@ -22,7 +22,7 @@
       "preview": "/previews/pocket-trends.png",
       "previewType": "illustration",
       "layout": "Phone dashboard. Paired trend sheets offer 4 h and 24 h ranges.",
-      "sourceCommit": "011905f4f8cf04851a42064690391a28e285edcb",
+      "sourceCommit": "7478d15ec57029a53a0fa442c0ea2c313a52dda8",
       "evidencePath": "components/pocket/cards/lib/trend-sheet.js"
     }
   ],
