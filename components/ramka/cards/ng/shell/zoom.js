@@ -1,11 +1,12 @@
 // A drawing over the whole screen of a phone: moved with a finger, made larger with two, by a double tap or the buttons.
 // For what is drawn wider than a phone and loses its sense in pieces (the home's wiring, a floor plan).
 //
-//   fullScreen(slot, ctx, {title, mount(host) -> {update(hass), destroy()}, frame?: [w, h], own?}) -> {update(ctx), destroy()}
+//   fullScreen(slot, ctx, {title, mount(host) -> {update(hass), destroy()}, frame?: [w, h], own?, detail?}) -> {update(ctx), destroy()}
 //
 // It puts a button on `slot`, on a phone only. Opened, the drawing is mounted a second time in a frame of the size it has on a
 // tablet, so that it needs no form of its own, and the frame is scaled. A drawing much wider than the screen lies on its side at first;
 // when the phone is turned it is fitted anew. `own`: the drawing has gestures of its own and gets the plain screen.
+// `detail(host)`: what the drawing opens over itself on a tap; the screen goes to it, and back when it is closed.
 // It stands in a <dialog>: above Home Assistant's bar, closed by Escape, and the focus goes back to the button.
 import { esc } from "../widgets/base.js";
 import { icon } from "./icons.js";
@@ -32,8 +33,15 @@ export function scaled(at, by, [px, py], frame, view) {
   return held({ ...at, k, x: px - (px - at.x) * r, y: py - (py - at.y) * r }, frame, view);
 }
 
-export function fullScreen(slot, ctx, { title, mount, frame = [1180, 720], own = false }) {
-  let dialog = null, card = null, at = null, watch = null, taken = null;
+// The screen filled with a part of the drawing, a rectangle [x, y, w, h] on the screen as it is now; not larger than it is easy to read.
+export function filled(at, [x, y, w, h], frame, [vw, vh]) {
+  const [u, v, pw, ph] = [x - at.x, y - at.y, w, h].map((n) => n / at.k);
+  const k = Math.max(fitted(frame, [vw, vh], at.turned).k, Math.min((vw - 24) / pw, (vh - 24) / ph, 1.2));
+  return held({ ...at, k, x: vw / 2 - (u + pw / 2) * k, y: vh / 2 - (v + ph / 2) * k }, frame, [vw, vh]);
+}
+
+export function fullScreen(slot, ctx, { title, mount, frame = [1180, 720], own = false, detail = () => null }) {
+  let dialog = null, card = null, at = null, back = null, watch = null, taken = null;
   const button = document.createElement("button");
   button.type = "button";
   button.className = "zm-open";
@@ -62,6 +70,8 @@ export function fullScreen(slot, ctx, { title, mount, frame = [1180, 720], own =
     const host = dialog.querySelector(".zm-frame"), view = dialog.querySelector(".zm-view");
     // The page under it must not take a stroke for its own.
     for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "click", "touchstart", "touchmove", "touchend"]) dialog.addEventListener(type, (e) => e.stopPropagation());
+    // It is a touch of the screen all the same: the time until Ambient starts anew.
+    dialog.addEventListener("pointerdown", () => slot.dispatchEvent(new Event("ramka-touch", { bubbles: true })));
     dialog.addEventListener("close", shut);
     dialog.addEventListener("click", (e) => { const what = e.target.closest?.("[data-do]")?.dataset.do; if (what) DO[what](); });
     if (dialog.showModal) dialog.showModal(); else dialog.setAttribute("open", "");
@@ -73,8 +83,22 @@ export function fullScreen(slot, ctx, { title, mount, frame = [1180, 720], own =
     const middle = () => size().map((v) => v / 2);
     Object.assign(DO, { larger: () => put(scaled(at, 1.5, middle(), frame, size())), smaller: () => put(scaled(at, 1 / 1.5, middle(), frame, size())),
       whole: () => put(fitted(frame, size(), at.turned)), turn: () => put(fitted(frame, size(), !at.turned)) });
+    // Focus may scroll what is not to be scrolled.
+    const level = () => { view.scrollLeft = view.scrollTop = 0; };
+    view.addEventListener("scroll", level);
+    const look = () => {
+      const part = detail(host), open = !!part && !part.hidden;
+      if (open === !!back) return;
+      level();
+      if (!open) { put(held(back, frame, size())); back = null; return; }
+      const r = part.getBoundingClientRect(), v = view.getBoundingClientRect();
+      back = at;
+      put(filled(at, [r.left - v.left, r.top - v.top, r.width, r.height], frame, size()));
+    };
+    for (const type of ["click", "keyup"]) view.addEventListener(type, look);
+    dialog.addEventListener("cancel", (e) => { if (back) e.preventDefault(); });      // Escape closes the detail first
     put(fitted(frame, size()));
-    if (typeof ResizeObserver === "function") { let was = String(size()); watch = new ResizeObserver(() => { const now = String(size()); if (now !== was) { was = now; put(fitted(frame, size())); } }); watch.observe(view); }
+    if (typeof ResizeObserver === "function") { let was = String(size()); watch = new ResizeObserver(() => { const now = String(size()); if (now !== was) { was = now; back = null; put(fitted(frame, size())); look(); } }); watch.observe(view); }
     taken = strokes(view, { get: () => at, put, size, frame });
   }
 
@@ -84,7 +108,7 @@ export function fullScreen(slot, ctx, { title, mount, frame = [1180, 720], own =
     dialog = null;
     watch?.disconnect(); watch = null;
     taken?.(); taken = null;
-    card?.destroy(); card = null;
+    card?.destroy(); card = back = null;
     if (d.open) d.close?.();
     d.remove();
     if (button.isConnected && !button.hidden) button.focus({ preventScroll: true });
@@ -104,7 +128,11 @@ function strokes(view, { get, put, size, frame }) {
   const point = (e) => { const r = view.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const middle = (ps) => [0, 1].map((i) => ps.reduce((s, p) => s + p[i], 0) / ps.length);
   const apart = (ps) => (ps.length > 1 ? Math.hypot(ps[0][0] - ps[1][0], ps[0][1] - ps[1][1]) : 0);
-  on("pointerdown", (e) => { if (!down.size) { moved = false; start = point(e); } else moved = true; down.set(e.pointerId, point(e)); });
+  // What scrolls in the drawing itself (a long detail) keeps the finger.
+  const scrolls = (e) => e.composedPath().slice(0, e.composedPath().indexOf(view)).some((n) => n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(n.nodeType === 1 ? getComputedStyle(n).overflowY : ""));
+  // touch-action does not reach a scroller inside: without this the browser takes the stroke for it, also when it has nothing to scroll.
+  on("touchmove", (e) => { if (e.cancelable && !scrolls(e)) e.preventDefault(); }, { passive: false });
+  on("pointerdown", (e) => { if (scrolls(e)) return; if (!down.size) { moved = false; start = point(e); } else moved = true; down.set(e.pointerId, point(e)); });
   on("pointermove", (e) => {
     if (!down.has(e.pointerId)) return;
     const before = [...down.values()].slice(0, 2), p = point(e);
@@ -117,7 +145,7 @@ function strokes(view, { get, put, size, frame }) {
   });
   const up = (e) => {
     if (!down.delete(e.pointerId) || down.size || e.type === "pointercancel") return;
-    if (moved) { last = null; return; }
+    if (moved) { last = null; setTimeout(() => { moved = false; }, 100); return; }
     const p = point(e), t = e.timeStamp;
     if (last && t - last.t < TWICE_MS && Math.hypot(p[0] - last.p[0], p[1] - last.p[1]) < 30) {
       const at = get(), whole = fitted(frame, size(), at.turned);

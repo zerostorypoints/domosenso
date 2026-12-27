@@ -39,6 +39,7 @@ export function cases() {
   add("shell-timer-alert-rooms", { page: "appliances", timer: "1", notices: "", hub: "", attn: "2", expect: "[data-timer-pill], .attn" }, BOTH);
   add("page-controls-plan", { page: "controls/plan", screen: "plan" }, BOTH);
   add("sheet-zoom", { page: "energy/installation", tap: "[data-zoom]", expect: "dialog.zoom[open] .zm-frame > *" }, BOTH);
+  for (const c of out.slice(-2)) c.fingers = true;
   add("shell-calm", { page: "energy", hub: "bell" }, BOTH);
   add("shell-day", { page: "energy", theme: "light" }, UPRIGHT);
   add("sheet-more", { page: "home", sheet: "more" }, EVERYWHERE);
@@ -62,7 +63,7 @@ export function tabletCases() {
   return out;
 }
 
-// What a page may still break, by rule, until its package of SPEC-108 is done. New work adds nothing here.
+// What a page may still break, by rule. New work adds nothing here (the floor plan is another component's card, first opened by this check in 0.61.0).
 export const KNOWN = {
   "page-controls-plan": ["cut", "small"],
   "page-energy-installation": ["small", "tiny"],
@@ -210,6 +211,27 @@ const FREEZE = `addEventListener("DOMContentLoaded", () => { const css = new CSS
 const STILL = `(async () => { const walk = (r) => { for (const e of r.querySelectorAll("*")) { if (e.localName === "svg") { e.pauseAnimations(); e.setCurrentTime(0); } if (e.shadowRoot) walk(e.shadowRoot); } }; walk(document);
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return 1; })()`;
 
+// The full screen under real fingers: an enlarged drawing follows one, and what a tap opens is in sight.
+async function fingers(send, evaluate) {
+  const bad = [], touch = (type, ...at) => send("Input.dispatchTouchEvent", { type, touchPoints: at.map(([x, y]) => ({ x, y })) });
+  const ask = (f) => evaluate(`(() => { const root = document.querySelector("ramka-app").shadowRoot, view = root.querySelector(".zm-view"), frame = view.querySelector(".zm-frame"), card = frame.firstElementChild.shadowRoot; ${f} })()`);
+  const box = "const r = frame.getBoundingClientRect(); return [r.x, r.y];";
+  await ask('for (let i = 0; i < 2; i += 1) root.querySelector(".zoom [data-do=larger]").click();');
+  const [w, h] = await ask("return [view.clientWidth, view.clientHeight];"), [x, y] = [w / 2, h * .4], was = await ask(box);
+  await touch("touchStart", [x, y]);
+  for (let i = 1; i <= 12; i += 1) await touch("touchMove", [x - 5 * i, y - 5 * i]);
+  await touch("touchEnd");
+  const is = await ask(box), by = [is[0] - was[0], is[1] - was[1]];
+  if (by.some((n) => n > -45 || n < -65)) bad.push(`full screen: moved by ${by.map(Math.round)} under a finger that moved by -60,-60`);
+  await sleep(400);
+  const block = await ask('const v = view.getBoundingClientRect(); for (const g of card.querySelectorAll("[data-block]")) { const r = g.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; if (x > v.left + 20 && x < v.right - 20 && y > v.top + 20 && y < v.bottom - 20) return [x, y]; } return null;');
+  if (!block) return [...bad, "full screen: no block in sight to tap"];
+  await touch("touchStart", block); await touch("touchEnd"); await sleep(400);
+  const seen = await ask('const p = card.querySelector(".panel"), r = p.getBoundingClientRect(), v = view.getBoundingClientRect(); return { open: !p.hidden, in: r.left >= v.left - 1 && r.right <= v.right + 1 && r.top >= v.top - 1 && r.bottom <= v.bottom + 1, off: view.scrollLeft + view.scrollTop };');
+  if (!seen.open || !seen.in || seen.off) bad.push(`full screen: the detail of a tapped block is ${seen.open ? "not wholly in sight" : "not opened"} (scrolled ${seen.off})`);
+  return bad;
+}
+
 async function one(port, base, c, out) {
   const [W, H] = c.size.split("x").map(Number), insets = PHONES[c.size] ?? [0, 0, 0];
   return tab(port, async ({ send, evaluate }) => {
@@ -225,6 +247,7 @@ async function one(port, base, c, out) {
     await evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))");
     await sleep(400);
     const found = c.tablet ? { verdict: title, shell: [], page: {} } : await evaluate(`(${measure})(${JSON.stringify([W, H, ...insets])})`);
+    if (c.fingers) found.shell.push(...await fingers(send, evaluate));
     if (c.tablet) await evaluate(STILL);
     const shot = await send("Page.captureScreenshot", { format: "png" });
     fs.writeFileSync(path.join(out, `${c.name}.png`), Buffer.from(shot.data, "base64"));

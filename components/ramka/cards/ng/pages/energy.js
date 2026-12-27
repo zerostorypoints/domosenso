@@ -130,7 +130,8 @@ function installation(host, ctx) {
   host.innerHTML = `<style>${CSS}</style><div class="enp"><div class="einst" data-card="installation"></div></div>`;
   const slot = host.querySelector(".einst");
   const make = (el) => mountHosted(el, "custom:installation-diagram-card", {}, ctx.hass, { empty: ctx.t("ng.energy.missing"), ...waiting() });
-  const card = make(slot), whole = fullScreen(slot, ctx, { title: ctx.t("ng.energy.installation"), mount: make });
+  const card = make(slot), whole = fullScreen(slot, ctx, { title: ctx.t("ng.energy.installation"), mount: make,
+    detail: (el) => el.querySelector("installation-diagram-card")?.shadowRoot?.querySelector(".panel") });
   return { update(c) { ctx = c; card.update(c.hass); whole.update(c); }, destroy() { whole.destroy(); card.destroy(); host.replaceChildren(); } };
 }
 

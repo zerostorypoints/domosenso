@@ -181,3 +181,14 @@ test("who types keeps the form when the keyboard takes the height", () => {
 test("the tablet's room buttons still share their rows", () => {
   assert.equal(roomsIn(Array.from({ length: 9 }, (_, i) => ({ name: `Long room name ${i}`, said: "Running" })), 700).rows > 1, true);
 });
+
+test("a widget has the phone's form in the dashboard only, and follows the size", () => {
+  const app = appOf(PHONE), el = document.createElement("div"), ctx = (size, ui) => Object.assign(ctxOf(size), { ui });
+  app._ctxNow = null;
+  const w = app._mountWidget({ mount: () => ({ entities: [], update() {}, destroy() {} }) }, el, {}, ctx(PHONE, "dashboard"));
+  assert.equal(el.dataset.form, "phone");
+  w.update(ctx(PHONE, "ambient")); assert.equal(el.dataset.form, undefined);
+  w.update(ctx(PHONE, "dashboard")); assert.equal(el.dataset.form, "phone");
+  w.update(ctx(WALL, "dashboard")); assert.equal(el.dataset.form, undefined);
+  w.destroy();
+});

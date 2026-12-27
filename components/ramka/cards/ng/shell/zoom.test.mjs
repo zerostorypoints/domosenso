@@ -1,7 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import "../../testing/dom-env.mjs";
-import { fitted, fullScreen, held, scaled } from "./zoom.js";
+import { filled, fitted, fullScreen, held, scaled } from "./zoom.js";
 import { PHONE_CSS } from "./phone.js";
 
 const FRAME = [1180, 720], UP = [390, 700], SIDE = [750, 390];
@@ -24,6 +24,38 @@ test("enlarged, the drawing keeps the point under the finger, its edges stay out
   const far = held({ ...big, x: 500, y: -5000 }, FRAME, UP);
   assert.equal(far.x, 0); near(far.y, 700 - 1180 * far.k);
   near(scaled(at, 0.2, p, FRAME, UP).k, at.k); near(scaled(at, 100, p, FRAME, UP).k, at.k * 5);
+});
+
+test("a detail fills the screen without growing beyond what is easy to read", () => {
+  const at = fitted(FRAME, UP), part = [20, 450, 80, 190], to = filled(at, part, FRAME, UP);
+  assert.ok(to.k <= 1.2 && to.k > at.k);
+  const x = to.x + ((part[0] - at.x) / at.k) * to.k, y = to.y + ((part[1] - at.y) / at.k) * to.k;
+  assert.ok(x >= 0 && x + (part[2] / at.k) * to.k <= UP[0] && y >= 0 && y + (part[3] / at.k) * to.k <= UP[1]);
+});
+
+test("the screen goes to what a tap opens and back when it is closed, and a touch is told to the app", () => {
+  const slot = document.createElement("div"), panel = document.createElement("div");
+  let touched = 0;
+  panel.hidden = true;
+  document.body.append(slot);
+  slot.addEventListener("ramka-touch", () => { touched += 1; });
+  const it = fullScreen(slot, { form: "phone", hass: {}, t: (k) => k }, { title: "Wiring", detail: () => panel, mount: (el) => { el.append(panel); return { update() {}, destroy() {} }; } });
+  slot.querySelector("[data-zoom]").click();
+  const view = document.querySelector(".zm-view"), frame = document.querySelector(".zm-frame");
+  Object.defineProperties(view, { clientWidth: { value: UP[0] }, clientHeight: { value: UP[1] } });
+  document.querySelector('[data-do="whole"]').click();
+  panel.getBoundingClientRect = () => ({ left: 20, top: 500, width: 80, height: 190 });
+  const before = frame.style.transform;
+  panel.hidden = false; view.click();
+  assert.notEqual(frame.style.transform, before);
+  const cancel = new Event("cancel", { cancelable: true });
+  document.querySelector("dialog.zoom").dispatchEvent(cancel);
+  assert.equal(cancel.defaultPrevented, true, "Escape closes the detail, not the screen");
+  panel.hidden = true; view.click();
+  assert.equal(frame.style.transform, before);
+  document.querySelector("dialog.zoom").dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  assert.equal(touched, 1);
+  it.destroy();
 });
 
 test("only a phone has the button; it opens the drawing a second time and takes it away on closing", () => {

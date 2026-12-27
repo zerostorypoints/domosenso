@@ -327,7 +327,7 @@ class RamkaApp extends HTMLElement {
     this._el = { tokens: $("style[data-tokens]"), stage: $(".stage"), side: $(".side"), top: $(".top"), body: $(".body"), sheet: $(".sheet"), pager: $(".pager") };
     this._toasts = createToasts($(".toasts"));
     root.addEventListener("click", (e) => this._onClick(e));
-    root.addEventListener("pointerdown", () => { if (this._ctxNow) this._waitForAmbient(this._ctxNow.ui, this._ctxNow.settings, true); }, { passive: true });
+    for (const ev of ["pointerdown", "ramka-touch"]) root.addEventListener(ev, () => { if (this._ctxNow) this._waitForAmbient(this._ctxNow.ui, this._ctxNow.settings, true); }, { passive: true });
     // A screen that stepped its own view (a swipe, a tap, its own timer): the pager follows.
     for (const ev of ["ramka-view", "ramka-pager"]) root.addEventListener(ev, () => this._drawPager());
     // One gesture listener per app; the gestures layer swallows the click that ends a swipe.
@@ -490,7 +490,7 @@ class RamkaApp extends HTMLElement {
   _mountWidget(name, el, opts, ctx) {
     const mod = typeof name === "string" ? WIDGETS[name] : name;
     if (!mod?.mount) throw new Error(`ramka-app: no widget ${String(name)}`);
-    const form = (c) => { if (c.form === "phone") el.dataset.form = "phone"; else delete el.dataset.form; };      // for the widget's own rules
+    const form = (c) => { if (c.form === "phone" && c.ui !== "ambient") el.dataset.form = "phone"; else delete el.dataset.form; };      // for the widget's own rules
     form(this._ctxNow ?? ctx);
     const inner = mod.mount(el, this._ctxNow ?? ctx, opts);
     const handle = {

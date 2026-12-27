@@ -110,7 +110,7 @@ export function rowsOf(ctx) {
   return plantRows(ctx.hass, cfg, trOf(ctx), nowOf(ctx).getTime());
 }
 // A phone scrolls: all plants are one page there.
-export const layoutOf = (ctx, rows = rowsOf(ctx)) => ctx.form === "phone" ? plantPages(rows.length, Math.max(1, rows.length), { list: false }) : plantPages(rows.length, numberOf(ctx, plantsConfig(ctx)?.per_page, 6), plantsConfig(ctx) ?? {});
+export const layoutOf = (ctx, rows = rowsOf(ctx)) => ctx.form === "phone" && ctx.ui !== "ambient" ? plantPages(rows.length, Math.max(1, rows.length), { list: false }) : plantPages(rows.length, numberOf(ctx, plantsConfig(ctx)?.per_page, 6), plantsConfig(ctx) ?? {});
 
 export function available(ctx) {
   const cfg = plantsConfig(ctx);
