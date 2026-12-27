@@ -325,8 +325,7 @@ def browser_checks(scope):
     only = ["--only", cases] if cases else []
     with tempfile.TemporaryDirectory() as shots:
         run("node", "tools/ramka_ng_browser_check.mjs", "--out", shots, *only)
-        if scope != "ramka-air":
-            run("node", "tools/ramka_ng_phone_check.mjs", "--out", shots)
+        run("node", "tools/ramka_ng_phone_check.mjs", "--out", shots, *(["--only", "page-air"] if scope == "ramka-air" else []))
 
 
 def check_affected(scope, paths, *, commit):

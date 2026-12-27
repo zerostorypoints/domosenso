@@ -461,8 +461,8 @@ def test_ci_runs_chrome_only_in_its_own_part(scope, monkeypatch):
     ci.check(scope, part="browser")
     if scope in ("full", "ramka", "ramka-air"):
         assert "tools/ramka_ng_browser_check.mjs" in calls[0]
-        # The phone sizes go with everything but an edit of the Air view alone.
-        assert [c[1] for c in calls[1:]] == ([] if scope == "ramka-air" else ["tools/ramka_ng_phone_check.mjs"])
+        assert [c[1] for c in calls[1:]] == ["tools/ramka_ng_phone_check.mjs"]
+        assert ("page-air" in calls[1]) == (scope == "ramka-air")
         assert ("--only" in calls[0]) == (scope == "ramka-air")
     else:
         assert not calls

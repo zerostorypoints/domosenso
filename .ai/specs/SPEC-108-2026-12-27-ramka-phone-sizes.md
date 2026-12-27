@@ -1,6 +1,6 @@
 # SPEC-108 Ramka NG at phone sizes
 
-Status: direction and requirements decided by the owner on 2026-12-27; packages 0, 1 and 2 and most of 3 are built (ramka 0.61.0, energy 0.5.2); the rest is proposed.
+Status: direction and requirements decided by the owner on 2026-12-27; packages 0, 1 and 2 and most of 3 are built (ramka 0.66.0, energy 0.5.4); the rest is proposed.
 Base: ramka 0.60.0, energy 0.5.0 (both unreleased when this was written).
 
 ## Intent
