@@ -132,4 +132,5 @@ test("every word of the window is translated", async (t) => {
 test("the TV stands in the middle of its card, not at the floor", () => {
   const [, y, , h] = GEOMETRY["tv-closed"].box, below = Number(/bottom: calc\(50cqh - H \* ([.\d]+)\)/.exec(screenCss("H"))[1]);
   assert.ok(Math.abs(1 - y - h / 2 - below) < .005);
+  assert.match(screenCss("H"), /:host\(:not\(\[data-part\]\)\) \.frame\[data-screen\] \{ height/, "a small tile shows a cut-out, which this would push out of sight");
 });
