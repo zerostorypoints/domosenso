@@ -2,7 +2,7 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## 0.60.0 (unreleased) · The solar forecast on the Energy page, a page Weather
+## 0.60.0 (2026-12-27) · The solar forecast on the Energy page, a page Weather
 
 Nothing to do. With `energy` 0.5.0 and its input `forecast` the Energy page has one more view, Forecast (SPEC-107): what the
 sun should give over the coming days, by hour, and today's forecast beside what was made.
