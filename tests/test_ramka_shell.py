@@ -356,16 +356,20 @@ def test_source_folder_that_cannot_be_read_keeps_its_photos(tmp_path, monkeypatc
     import ramka_source
     root, source, state = _source(tmp_path)
     ramka_source.index(str(source), str(state))
-    real = ramka_source.walk
+    real = ramka_source.scan
 
-    def broken(src):
-        found, _ = real(src)
-        return {k: v for k, v in found.items() if not k.startswith("garden/")}, ["garden"]
+    def broken(src, rel, found, failed, todo):
+        if rel == "garden":
+            failed.append(rel)
+        else:
+            real(src, rel, found, failed, todo)
 
-    monkeypatch.setattr(ramka_source, "walk", broken)
-    assert "garden/b.JPG" in ramka_source.refresh_list(str(source), str(state), max_age=0)["photos"]
-    monkeypatch.setattr(ramka_source, "walk", lambda src: (broken(src)[0], []))  # read, and really gone
-    assert "garden/b.JPG" not in ramka_source.refresh_list(str(source), str(state), max_age=0)["photos"]
+    monkeypatch.setattr(ramka_source, "scan", broken)
+    monkeypatch.setattr(ramka_source, "LIST_AGE", -1)
+    assert "garden/b.JPG" in ramka_source.refresh_list(str(source), str(state))["photos"]
+    monkeypatch.setattr(ramka_source, "scan", real)
+    (source / "garden" / "b.JPG").unlink()  # read, and really gone
+    assert "garden/b.JPG" not in ramka_source.refresh_list(str(source), str(state))["photos"]
 
 
 def test_source_index_goes_on_where_it_stopped(tmp_path, monkeypatch):
@@ -373,6 +377,7 @@ def test_source_index_goes_on_where_it_stopped(tmp_path, monkeypatch):
     import ramka_source
     root, source, state = _source(tmp_path)
     monkeypatch.setattr(ramka_source, "lock", lambda *a, **k: True)
+    ramka_source.refresh_list(str(source), str(state))
     assert ramka_source.index(str(source), str(state), budget=-1) == {"photos": 5, "pending": 5}
     assert ramka_source.index(str(source), str(state)) == {"photos": 5, "pending": 0}
     monkeypatch.setattr(ramka_source, "details", lambda *a: pytest.fail("read again"))
@@ -434,8 +439,50 @@ def test_source_unreadable_photos_neither_block_the_others_nor_repeat(tmp_path, 
 def test_source_photo_out_of_reach_for_a_moment_is_not_damaged(tmp_path, monkeypatch):
     root, source, state = _source(tmp_path)
     module = _module(monkeypatch)
+    exif = Image.Exif()
+    exif[306] = "2010:07:01 12:00:00"
+    Image.new("RGB", (30, 40)).save(source / "garden" / "b.JPG", exif=exif)
+    real, failures = module.ramka_index.taken, [(None, None, None)]
+    monkeypatch.setattr(module.ramka_index, "taken", lambda path: failures.pop() if failures else real(path))
+    assert module.details(str(source), "garden/b.JPG")["date"].startswith("2010-07-01")  # not the file's own date
     monkeypatch.setattr(module.ramka_index, "taken", lambda path: (None, None, None))
-    assert module.details(str(source), "garden/b.JPG")["w"] == 30  # it opens now
+    assert module.details(str(source), "garden/b.JPG")["w"] == 30  # it opens, its EXIF never reads
     assert module.details(str(source), "garden/gone.jpg") is None
     (source / "garden" / "bad.jpg").write_bytes(b"no jpeg")
     assert module.details(str(source), "garden/bad.jpg") == {"bad": True}
+
+
+def test_source_slow_listing_goes_on_in_the_next_run(tmp_path, monkeypatch):
+    root, source, state = _source(tmp_path)
+    module = _module(monkeypatch)
+    real, clock = module.scan, [0.0]
+
+    def slow(*args):
+        clock[0] += 30
+        real(*args)
+
+    monkeypatch.setattr(module, "scan", slow)
+    monkeypatch.setattr(module.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(module, "lock", lambda *a, **k: True)
+    answers = [module.index(str(source), str(state))]
+    assert answers[0]["pending"] == 1 and (state / module.PART_NAME).exists()
+    assert not (state / module.LIST_NAME).exists()
+    while answers[-1]["pending"]:
+        answers.append(module.index(str(source), str(state)))
+        assert len(answers) < 6
+    assert answers[-1]["photos"] == 5 and not (state / module.PART_NAME).exists()
+
+
+def test_source_pick_before_the_list_is_complete_draws_from_what_is_found(tmp_path, monkeypatch):
+    root, source, state = _source(tmp_path)
+    part = {"source": str(source), "started": int(time.time()), "failed": [], "todo": ["Wakacje"],
+            "found": {"garden/b.JPG": [1, 2]}}
+    (state / ".ramka_photos.part.json").write_text(json.dumps(part))
+    assert _pick(root, source, state)["event"] == "garden"
+    assert not (state / ".ramka_photos.json").exists()
+
+
+def test_source_link_to_nothing_hides_only_itself(tmp_path):
+    root, source, state = _source(tmp_path)
+    (source / "garden" / "0.jpg").symlink_to(source / "gone.jpg")
+    assert json.loads(run("ramka_source.py", "index", source, state).stdout) == {"photos": 5, "pending": 0}

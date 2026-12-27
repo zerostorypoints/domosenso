@@ -3851,6 +3851,9 @@ automation:
     alias: [[ named(' photo index') ]]
     description: [[ index_description | yaml ]]
     mode: single
+[%- if photo_source %]
+    max_exceeded: silent  # the first reading of a large archive outlasts the next quarter of an hour
+[%- endif %]
     triggers:
       - trigger: homeassistant
         event: start

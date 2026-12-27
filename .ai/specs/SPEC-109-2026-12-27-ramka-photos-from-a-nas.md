@@ -24,6 +24,7 @@ Ramka component; any home with its photos on a NAS has the same need.
 - Nothing is written to the source. An empty or missing source is one out of reach: the list and the last series stay.
 - A NAS that does not answer does not hold the screen: a pick gives up after 25 seconds and returns the last series, an
   index run after 52 and keeps what it has read. Only one pick and one index run work at a time.
+- A listing that takes longer than one run goes on in the next; until the first is complete a pick draws from what is found.
 - A folder that cannot be read keeps its photos in the list. A damaged photo is left out.
 - Left out: hidden, `@` and `#` folders, folders ending in `.files`, photos in the top folder, anything but JPEG.
 

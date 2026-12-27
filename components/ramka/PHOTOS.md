@@ -48,7 +48,7 @@ holds only other folders (`2026/`, `07/` above) is no event and never shown by i
 
 ## Photos that stay on a NAS
 
-With `photo_source` (0.62.0, SPEC-109) the photos stay in a folder outside `/config/www`, such as a NAS share mounted at
+With `photo_source` (0.65.0, SPEC-109) the photos stay in a folder outside `/config/www`, such as a NAS share mounted at
 `/media/photos`, and nothing is written there. `photo_dir` then holds only copies for the screen, at most 1920 pixels long and
 without EXIF, of the series on screen and the one before, in `@series/`.
 
