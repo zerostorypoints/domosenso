@@ -10,20 +10,22 @@
 import { esc } from "../widgets/base.js";
 import { icon } from "../shell/icons.js";
 import { fontStack, lookOf } from "../design/tokens.js";
-import { registerPage } from "../shell/pages.js";
+import { hasPage, registerPage } from "../shell/pages.js";
 import { sensorRooms } from "./ambient-cards.js";
 import { dashboardNow, namedStart, readDeviceScreen, readStart, writeDeviceScreen, writeStart } from "../core/device-screen.js";
 
 import { weatherLabel, weatherViews } from "../widgets/weather.js";
+import { musicChoice, musicIds } from "../widgets/music-data.js";
 
 const MAX_HIDDEN = 255;           // the `hidden` helper's input_text max
-const ROTATION_PAGES = ["overview", "climate", "air", "status", "energy", "plants", "photos", "plan", "calendar", "appliances"];
+const ROTATION_PAGES = ["overview", "climate", "air", "energy", "energy_installation", "energy_forecast", "plants", "photos", "plan", "calendar", "appliances"];
 // Offered only to a home that has them: its plants, the floorplan component, the component appliances.
 const NEEDS = { calendar: "calendar", plants: "plants", plan: "floorplan", energy: "energy_page", appliances: "appliances_page" };
-const rotationPages = ({ config: c }) => [...ROTATION_PAGES, ...weatherViews(c)].filter((p) =>
-  p === "status" ? c?.status?.items?.length || c?.mains?.power || c?.power_meters?.length
-    : !NEEDS[p] || !!c?.[NEEDS[p]]);
-const rotationLabel = p => weatherLabel(p) ?? (p === "overview" ? "ng.settings.turn.overview" : `ng.rail.${p}`);
+// Views of the Energy page that are Ambient screens too, where the page has them: id -> their name.
+const ENERGY_VIEWS = { energy_installation: "ng.energy.installation", energy_forecast: "ng.energy.forecast" };
+const rotationPages = (ctx, c = ctx.config) => [...ROTATION_PAGES, ...weatherViews(c)].filter((p) =>
+  ENERGY_VIEWS[p] ? hasPage(`ambient-${p}`, ctx) : !NEEDS[p] || !!c?.[NEEDS[p]]);
+const rotationLabel = p => ENERGY_VIEWS[p] ?? weatherLabel(p) ?? (p === "overview" ? "ng.settings.turn.overview" : `ng.rail.${p}`);
 export function editRotation(ids, id) {
   return [...new Set(ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id])];
 }
@@ -166,6 +168,12 @@ registerPage("settings", {
         cards.push(card("energy", t("ng.settings.energy.title"), t("ng.settings.energy.sub"),
           seg("energy_details", [["off", t("ng.settings.energy.off")], ["on", t("ng.settings.energy.on")]], eff("energy_details") ? "on" : "off")));
       }
+      // How the music shares this screen's Ambient; until something is chosen here, as the home does.
+      if (ctx.config?.media?.player && ctx.hass?.states?.[ctx.config?.helpers?.music_mode]) {
+        const mode = musicChoice(ctx);
+        cards.push(card("music", t("ng.settings.music.title"), t(`ng.settings.music.sub_${mode}`),
+          seg("music_mode", ["takeover", "rotation", "off"].map((v) => [v, t(`ng.settings.music.${v}`)]), mode)));
+      }
       // When the appliances come into Ambient by themselves, and how much they move.
       if (ctx.config?.appliances_page && ["appliances_mode", "appliances_motion"].every((k) => ctx.hass?.states?.[ctx.config?.helpers?.[k]])) {
         const mode = eff("appliances_mode"), turns = rotate && sensorRooms(ctx.config).length > 0;
@@ -270,7 +278,7 @@ registerPage("settings", {
         for (const type of ["pointerup", "pointercancel", "pointerleave"]) host.removeEventListener(type, onUp);
         host.replaceChildren();
       },
-      get entities() { return Object.values(ctx.config?.helpers ?? {}); },
+      get entities() { const { mode, page } = musicIds(ctx.config); return [...Object.values(ctx.config?.helpers ?? {}), mode, page].filter(Boolean); },
     };
   },
 });

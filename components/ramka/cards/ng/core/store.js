@@ -82,6 +82,7 @@ export function createStore(config, { now = Date.now } = {}) {
         photo_mode: value(hass, "photo_mode") === "interleaved" ? "interleaved" : "separate",
         rotate: value(hass, "rotate") === "on",
         energy_details: value(hass, "energy_details") === "on",
+        music_mode: oneOf("music_mode", ["home", "takeover", "rotation", "off"]),
         appliances_mode: oneOf("appliances_mode", ["list", "active", "takeover"]),
         appliances_motion: oneOf("appliances_motion", ["full", "calm", "still"]),
         rotation: list(value(hass, "rotation")),

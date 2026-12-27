@@ -315,6 +315,8 @@ class RamkaApp extends HTMLElement {
     root.addEventListener("pointerdown", () => { if (this._ctxNow) this._waitForAmbient(this._ctxNow.ui, this._ctxNow.settings, true); }, { passive: true });
     // A screen that stepped its own view (a swipe, a tap, its own timer): the pager follows.
     for (const ev of ["ramka-view", "ramka-pager"]) root.addEventListener(ev, () => this._drawPager());
+    // So does the title, where a screen names its views (a room of the appliances).
+    root.addEventListener("ramka-view", () => { if (this._chrome && this._ctxNow?.ui === "ambient" && this._page) this._drawChrome(this._ctxNow, pageOf(this._page.id)); });
     // One gesture listener per app; the gestures layer swallows the click that ends a swipe.
     this._detach = attachGestures(root, { onSwipe: (dir) => this._onSwipe(dir) });
   }

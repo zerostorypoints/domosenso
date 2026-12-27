@@ -1385,6 +1385,15 @@
         "off": "Na stronie Energia",
         "on": "Także w menu"
       },
+      "music": {
+        "title": "Muzyka w Ambient",
+        "takeover": "Przejmuje ekran",
+        "rotation": "W rotacji",
+        "off": "Nie pokazuj",
+        "sub_takeover": "Gdy gra muzyka, zajmuje cały ekran; przesuń, aby ją odesłać",
+        "sub_rotation": "Gdy gra muzyka, jest jednym z ekranów",
+        "sub_off": "Muzyka nie pojawia się w Ambient"
+      },
       "appliances": {
         "title": "Urządzenia",
         "mode": "W Ambient",
@@ -1422,6 +1431,7 @@
       "theme": "Motyw",
       "font": "Krój pisma",
       "look": "Styl",
+      "music_mode": "Muzyka w Ambient",
       "appliances_mode": "Urządzenia w Ambient",
       "appliances_motion": "Ruch urządzeń",
       "timer": "Licznik powrotu do Ambient",

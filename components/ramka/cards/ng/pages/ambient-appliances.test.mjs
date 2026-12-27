@@ -91,23 +91,25 @@ const says = (app, id, s) => card(app, id).querySelector(s).textContent.replaceA
 const picture = (app, id) => card(app, id).querySelector(".pic").firstElementChild;
 const up = (app) => app._onSwipe("up"), down = (app) => app._onSwipe("down");
 const round = (app, n) => { const seen = [stepOf(app)]; for (let i = 1; i < n; i++) { mock.timers.tick(20000); seen.push(stepOf(app)); } return seen; };
-const LAUNDRY = "appliances:bathroom", KITCHEN = "appliances:kitchen";
+const LAUNDRY = "appliances:bathroom", KITCHEN = "appliances:kitchen", ALL = "appliances";
+const side = (app, dir = "left") => app._onSwipe(dir);
+const roomsShown = (app) => [...app.shadowRoot.querySelectorAll(".aph[data-far] .rm b")].map((b) => b.textContent);
 
 // ---- The three modes
 
-test("list: a working machine changes nothing; `appliances` in the list stands for every space, one after the other", () => {
+test("list: a working machine changes nothing; `appliances` in the list is one screen", () => {
   const all = { ...washer(), ...dryer(), ...dishes() };
   const app = appOf(hassOf({ rotate: "on", over: all }));
   assert.deepEqual(round(app, 3), ["overview", "climate", "overview"]);
   put(app, { "input_text.r_rots": st("overview,appliances,climate") });
-  assert.deepEqual(round(app, 5), ["overview", LAUNDRY, KITCHEN, "climate", "overview"]);
+  assert.deepEqual(round(app, 5), ["overview", ALL, "climate", "overview", ALL]);
 });
 
 test("a screen is titled as its space on the page, machines without an Area too", () => {
   const app = appOf(hassOf({ rotation: "appliances", over: { ...washer(), ...dishes("ready", { area: 101, area_name: 101 }), ...m("dryer", "ready", { area: null }) } }));
   const seen = [];
-  for (let i = 0; i < 3; i++) { seen.push([stepOf(app), title(app)]); up(app); }
-  assert.deepEqual(seen, [[LAUNDRY, "Pranie"], ["appliances:101", "101"], ["appliances:no-area", "Nieprzypisane"]]);
+  for (let i = 0; i < 5; i++) { seen.push([stepOf(app), title(app)]); side(app); }
+  assert.deepEqual(seen, [[ALL, "Urządzenia"], [ALL, "Pranie"], [ALL, "101"], [ALL, "Nieprzypisane"], [ALL, "Urządzenia"]]);
 });
 
 test("`appliances` in the list of a home without machines, or without the page, is no screen", () => {
@@ -126,7 +128,7 @@ test("active: a space joins the list while something in it is active and leaves 
   put(app, washer("ready"));
   assert.deepEqual(round(app, 3), ["overview", "climate", "overview"]);
   put(app, { ...washer("ready"), "input_text.r_rots": st("overview,climate,appliances"), ...dishes("running") });
-  assert.deepEqual(round(app, 5), ["overview", "climate", LAUNDRY, KITCHEN, "overview"], "in the list already: once, not twice");
+  assert.deepEqual(round(app, 5), ["overview", "climate", ALL, "overview", "climate"], "all rooms are in the list already: once, not twice");
 });
 
 test("active: a load that is done leaves after 2 hours without any reading, also while it is on screen", () => {
@@ -164,9 +166,9 @@ test("active with the rotation off: one swipe up from the first screen, whatever
   const first = (rotation, over = washer()) => walk(appOf(hassOf({ mode: "active", rotation, over })), 3);
   assert.deepEqual(first("climate,overview,air"), ["overview", LAUNDRY, "air"], "the overview stands in the middle");
   assert.deepEqual(first("climate,air"), ["overview", LAUNDRY, "climate"], "the overview is not in the list, but shows first");
-  stubPage("ambient-energy"); stubPage("ambient-status");
-  assert.deepEqual(first("energy,status"), ["energy", LAUNDRY, "status"], "an overview without a card gives way to the first of the list");
-  assert.deepEqual(first("overview,climate,appliances", { ...washer(), ...dishes() }), ["overview", LAUNDRY, "climate"], "one that is in the list comes forward");
+  stubPage("ambient-energy"); stubPage("ambient-photos");
+  assert.deepEqual(first("energy,photos"), ["energy", LAUNDRY, "photos"], "an overview without a card gives way to the first of the list");
+  assert.deepEqual(first("overview,climate,appliances", { ...washer(), ...dishes() }), ["overview", LAUNDRY, "climate"], "the room that works comes first, all of them have their place in the list");
 });
 
 test("active with the rotation off: a space that comes and goes moves nobody; one that goes while on screen leads back", () => {
@@ -198,8 +200,8 @@ test("active with the rotation off: a first space that rests leads to the start 
     put(app, dishes());
     assert.equal(stepOf(app), "overview", rotation);
   }
-  stubPage("ambient-energy"); stubPage("ambient-status");
-  const app = appOf(hassOf({ mode: "active", rotation: "energy,status", over: washer() }));
+  stubPage("ambient-energy"); stubPage("ambient-photos");
+  const app = appOf(hassOf({ mode: "active", rotation: "energy,photos", over: washer() }));
   up(app);
   assert.equal(stepOf(app), LAUNDRY);
   put(app, washer("ready"));
@@ -214,7 +216,8 @@ test("active: an overview that is the only screen of the list, or the list's onl
 
 test("a list of the appliances alone shows them instead of a black overview", () => {
   const app = appOf(hassOf({ rotate: "on", rotation: "appliances", over: { ...washer("ready"), ...dishes() } }));
-  assert.deepEqual(round(app, 3), [LAUNDRY, KITCHEN, LAUNDRY]);
+  assert.deepEqual(round(app, 3), [ALL, ALL, ALL]);
+  assert.deepEqual(roomsShown(app), ["Pranie", "Kuchnia"]);
 });
 
 test("without the input the steps are the list's, whatever the sensors say", () => {
@@ -252,15 +255,15 @@ for (const rotate of ["off", "on"]) test(`takeover with \`appliances\` in the li
   assert.equal(after("overview,climate,appliances", down), "climate");
   assert.equal(after("overview,climate,appliances", up), "climate");
   assert.equal(after("overview,appliances,climate", down), "climate");
-  assert.equal(after("overview,appliances", up), LAUNDRY, "an overview without a card is no screen");
-  assert.equal(after("appliances", up), LAUNDRY, "nothing else is there");
-  assert.equal(after("appliances", down), LAUNDRY);
+  assert.equal(after("overview,appliances", up), ALL, "an overview without a card is no screen");
+  assert.equal(after("appliances", up), ALL, "nothing else is there");
+  assert.equal(after("appliances", down), ALL);
 });
 
 test("takeover beside the list: the step sent away is still a step of the list", () => {
   const app = appOf(hassOf({ mode: "takeover", rotate: "on", rotation: "overview,appliances,climate", over: washer() }));
   up(app);
-  assert.deepEqual(round(app, 4), ["climate", "overview", LAUNDRY, "climate"]);
+  assert.deepEqual(round(app, 4), ["climate", "overview", ALL, "climate"]);
 });
 
 const OFFLINE = { "sensor.appliances_washer": st("unavailable") };
@@ -627,7 +630,65 @@ test("Ambient draws a room with both a washer and a running air conditioner", ()
   const over = { ...washer(), ...m("air_conditioner", "cool", { ...bath, climate: "climate.unit" }),
     "climate.unit": st("cool", { temperature: 22 }) };
   const app = appOf(hassOf({ rotation: "appliances", over }));
-  assert.equal(stepOf(app), LAUNDRY);
+  assert.equal(stepOf(app), ALL);
+  assert.equal(title(app), "Pranie", "a home of one room has that room");
   assert.deepEqual(cards(app).sort(), ["air_conditioner", "washer"]);
   assert.equal(says(app, "air_conditioner", ".big"), "Chłodzi");
+});
+
+// ---- Every room, and each (SPEC-111)
+
+const speaker = () => ({ ...m("sonos", "playing", { kind: "speaker", area: "dining", area_name: "Jadalnia", player: "media_player.living" }) });
+const pager = (app) => $(app, ".pager .pg-v")?.children.length ?? 0;
+
+test("all rooms: speakers' rooms too, left and right through them and back, with the title and the pager", () => {
+  const app = appOf(hassOf({ rotation: "appliances", over: { ...washer("ready"), ...dishes(), ...speaker() } }));
+  assert.deepEqual(roomsShown(app).sort(), ["Jadalnia", "Kuchnia", "Pranie"]);
+  assert.equal(title(app), "Urządzenia");
+  assert.equal(pager(app), 4);
+  side(app, "right");
+  assert.equal($(app, ".aph"), null, "one room is on show");
+  const last = title(app);
+  assert.notEqual(last, "Urządzenia");
+  side(app);
+  assert.equal(title(app), "Urządzenia");
+  assert.equal(app.hass.calls.length, 0, "turning writes nothing");
+});
+
+test("all rooms: nothing there can be pressed; a tap opens the page, in a room that room's", () => {
+  const go = (turn) => {
+    const app = appOf(hassOf({ rotation: "appliances", over: { ...washer("ready"), ...dishes() } }));
+    if (turn) side(app);
+    assert.equal($(app, ".amb-step button"), null);
+    $(app, turn ? ".aap" : ".aph .apt").dispatchEvent(new window.MouseEvent("click", { bubbles: true, composed: true }));
+    return app.hass.calls.filter(([, e]) => e === helpers.page).at(-1)[2];
+  };
+  assert.equal(go(false), "appliances");
+  assert.equal(go(true), "appliances/bathroom");
+});
+
+test("a room that is gone while on screen gives way to all rooms", () => {
+  const app = appOf(hassOf({ rotation: "appliances", over: { ...washer("ready"), ...dishes(), ...speaker() } }));
+  for (let i = 0; i < 3 && title(app) !== "Pranie"; i++) side(app);
+  assert.equal(title(app), "Pranie");
+  put(app, { "sensor.appliances_washer": undefined });
+  assert.equal(title(app), "Urządzenia");
+  assert.deepEqual(roomsShown(app).sort(), ["Jadalnia", "Kuchnia"]);
+});
+
+test("a takeover sent away in a home of several rooms may be followed by all of them", () => {
+  const app = appOf(hassOf({ mode: "takeover", rotation: "overview,appliances,climate", over: { ...washer(), ...dishes() } }));
+  up(app);
+  assert.deepEqual([stepOf(app), title(app)], [ALL, "Urządzenia"]);
+});
+
+test("a takeover opens on the room of its machine, also after somebody turned to another", () => {
+  const app = appOf(hassOf({ mode: "takeover", over: { ...washer(), ...dishes() } }));
+  assert.deepEqual([stepOf(app), title(app)], [LAUNDRY, "Pranie"]);
+  side(app);
+  assert.deepEqual([stepOf(app), title(app)], [LAUNDRY, "Kuchnia"]);
+  put(app, washer("ready"));
+  assert.equal(stepOf(app), "overview");
+  put(app, washer("running", { since: ago(0) }));
+  assert.equal(title(app), "Pranie");
 });

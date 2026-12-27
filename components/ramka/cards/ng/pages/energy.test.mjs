@@ -2,7 +2,7 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { hostOf } from "../widgets/testing/demo.mjs";
 import { makeContext } from "../core/context.js";
-import { AMBIENT_ENERGY, ENERGY, ENERGY_DETAILS } from "./energy.js";
+import { AMBIENT_ENERGY, AMBIENT_FORECAST, AMBIENT_INSTALLATION, ENERGY, ENERGY_DETAILS } from "./energy.js";
 
 const FLOW = "custom:energy-flow-card", ADVICE = "custom:energy-advice-card", COST = "custom:energy-cost-card", GLANCE = "custom:energy-now-card", METERS = "custom:energy-meters-card", FORECAST = "custom:energy-forecast-card", WIRING = "custom:installation-diagram-card", DEVICES = "custom:energy-devices-card";
 const st = (state, attributes = {}, last_changed = "2026-12-06T09:30:00") => ({ state: String(state), attributes, last_changed });
@@ -189,5 +189,21 @@ test("a device tapped in a card opens its window on Energy; what has none is lef
     tell({ machine: null, stat: "sensor.kwh", rate: null, name: "Heater" });
     assert.equal(opened.length, 2);
     host.remove();
+  }
+});
+
+test("Ambient has the wiring and the forecast as screens: the page's card, no touch of its own, a tap opens that view", () => {
+  const states = { ...ALL, "sensor.installation_diagram": st("on_grid"), "sensor.energy_solar_forecast": st("3") }, config = { energy_page: true, installation_page: true };
+  for (const [page, sub, title] of [[AMBIENT_INSTALLATION, "installation", "Installation"], [AMBIENT_FORECAST, "forecast", "Forecast"]]) {
+    const ctx = ctxOf(states, { config }), host = hostOf(1280, 800);
+    assert.equal(page.available(ctx), true);
+    assert.equal(page.available(ctxOf(ALL, { config })), false);
+    assert.equal(page.available(ctxOf(states, { config: {} })), false);
+    assert.equal(page.title(ctx), title);
+    const handle = page.mount(host, ctx, {}), el = host.querySelector("[data-go=energy]");
+    assert.equal(el.dataset.sub, sub);
+    assert.match(host.querySelector("style").textContent, /pointer-events: none/);
+    handle.destroy();
+    assert.equal(host.children.length, 0);
   }
 });

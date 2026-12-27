@@ -31,7 +31,8 @@ a list that still names `status` shows a black screen; a swipe or a tap in Ambie
    on that room. Speakers, air conditioners and TVs are shown and still never come by themselves. Turning, a space does not join beside `appliances`.
 3. **Energy.** `energy` as before, `energy_installation` and `energy_forecast`: the page's cards, offered where the page has them. A tap opens that
    view of the page; the card itself takes no touch.
-4. **Status** leaves Ambient and the choice; a stored `status` is read as absent. The Dashboard's page, the overview's shortcuts and the classic Ramka stay.
+4. **Status** leaves Ambient and the choice; a stored `status` is no screen and stays in the list,
+   because the overview's shortcuts to a printer or a dishwasher ask for it (SPEC-091). The Dashboard's page and the classic Ramka stay.
 
 ## Plan
 

@@ -25,8 +25,8 @@
 // for the next or previous screen until the player stops. In rotation mode `music` joins the list
 // while the player plays.
 //
-// The appliances (pages/ambient-appliances.js, the screen's `appliances_mode`): a screen per space, its step
-// `appliances:<space id>`. In takeover mode a space where a machine is active claims the screen as the music
+// The appliances (pages/ambient-appliances.js, the screen's `appliances_mode`): `appliances` in the list is one screen, all
+// rooms and, left and right, each of them; `appliances:<space id>` is the step of a space that is active. In takeover mode a space where a machine is active claims the screen as the music
 // does; several claims alternate (core/ambient-takeover.js), and a swipe sends away the one on screen.
 import { formatDate } from "../../lib/i18n.js";
 import { registerPage, pageOf, hasPage } from "../shell/pages.js";
@@ -35,7 +35,7 @@ import { FAR } from "./ambient-far.js";
 import { NEAR } from "./ambient-near.js";
 import { EMPTY } from "./ambient-empty.js";
 import { musicMode, musicHelperIds, MUSIC_STEP } from "./ambient-music.js";
-import { activeSpaces, applianceClaims, applianceSteps, applianceHelperIds, APPLIANCES_STEP } from "./ambient-appliances.js";
+import { activeSpaces, applianceClaims, applianceHelperIds, APPLIANCES_STEP } from "./ambient-appliances.js";
 import { isAsleep } from "./appliances.js";
 // Ambient's own screens register themselves on import.
 import { weatherViews } from "../widgets/weather.js";
@@ -101,8 +101,9 @@ const joining = (ctx) => (ctx.settings?.appliances_mode === "active" ? activeSpa
 // The screens the overview's cards follow: the rotation list as set (overview and music aside); an
 // empty list sets nothing, so every card shows.
 export function overviewScreens(ctx) {
-  const ids = (ctx.settings?.rotation ?? []).filter((id) => id && id !== "overview" && id !== MUSIC_STEP);
-  return (ctx.settings?.rotation ?? []).length ? new Set(ids) : null;
+  // `status` is no screen since 0.64.0: in a stored list it only asks for the overview's shortcuts (pages/status.js).
+  const list = (ctx.settings?.rotation ?? []).filter((id) => id !== "status");
+  return list.length ? new Set(list.filter((id) => id && id !== "overview" && id !== MUSIC_STEP)) : null;
 }
 // Whether the overview would be black: the list names only screens without a card there (Energy, Status).
 function overviewBlank(c, kind) {
@@ -129,12 +130,12 @@ export function stepsOf(ctx, kind = kindOf(ctx)) {
     return [...(chosen.length ? chosen : ["overview"]), ...joined];
   }
   const ids = (ctx.settings.rotation ?? []).filter((id, i, all) =>
-    all.indexOf(id) === i && (id === "overview" || (id !== "ambient" && hasPage(screenOf(id), ctx))))
-    .flatMap((id) => (id === APPLIANCES_STEP ? applianceSteps(ctx) : [id]));
+    all.indexOf(id) === i && (id === "overview" || (id !== "ambient" && hasPage(screenOf(id), ctx))));
   const list = ids.length ? ids : ["overview"];
-  if (ctx.settings.rotate) list.push(...joined.filter((id) => !list.includes(id)));
+  // Turning, the screen of all rooms shows what works; a room beside it would be there twice.
+  if (ctx.settings.rotate) list.push(...(list.includes(APPLIANCES_STEP) ? [] : joined));
   else if (joined.length) {
-    const others = list.filter((id) => !joined.includes(id));
+    const others = [...list];
     // It starts with the overview, in the list or not; without a card there, with the list's first other screen.
     const start = (overviewBlank(ctx, kind) && others.find((id) => id !== "overview")) || "overview";
     others.splice(others.indexOf(start) + 1, 0, ...joined);
@@ -302,7 +303,7 @@ export const AMBIENT = {
   },
   title(ctx) {
     const page = stepPage(ctx);
-    if (page) return page.title?.(ctx, stepSub(ctx)) ?? "";
+    if (page) return page.title?.(ctx, stepSub(ctx), SHOWN.get(ctx.config)?.view?.()) ?? "";
     return formatDate(ctx.hass, new Date(), { weekday: "long", day: "numeric", month: "long" });
   },
 
@@ -416,7 +417,7 @@ export const AMBIENT = {
       // An overview without a card is never shown: the list's other screens stand in, or all its cards.
       const blank = overviewBlank(c, next), joined = joining(c),
         // What has only joined the list for now is no reason to give up the overview.
-        extra = c.settings?.rotation?.includes(APPLIANCES_STEP) ? [] : joined.map((s) => s.id),
+        extra = joined.map((s) => s.id),
         steps = stepsOf(c, next), others = blank ? steps.filter((id) => id !== "overview") : [];
       const ids = others.some((id) => !extra.includes(id)) ? others : steps;
       duty.update(c);
@@ -480,8 +481,10 @@ export const AMBIENT = {
       const sent = taken;
       if (!sent || !takeover.dismiss()) {
         pass.move("screen", delta);
-        // The same space is a screen of the list too: on past it, else the swipe would change nothing.
-        if (sent && pass.snapshot().key === sent) pass.move("screen", delta);
+        // The same space may be a screen of the list too, by itself or as the home's only one: on past it, else the swipe
+        // would change nothing.
+        const next = pass.snapshot().key, only = next === APPLIANCES_STEP && sent?.startsWith(`${APPLIANCES_STEP}:`) && pageOf(screenOf(next)).views(ctx) < 2;
+        if (sent && (next === sent || only)) pass.move("screen", delta);
       }
       refresh();
     }

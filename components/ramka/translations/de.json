@@ -1385,6 +1385,15 @@
         "off": "Auf der Seite Energie",
         "on": "Auch im Menü"
       },
+      "music": {
+        "title": "Musik in Ambient",
+        "takeover": "Übernimmt",
+        "rotation": "In der Rotation",
+        "off": "Nicht zeigen",
+        "sub_takeover": "Spielt Musik, übernimmt sie den Bildschirm; wischen, um sie wegzuschicken",
+        "sub_rotation": "Spielt Musik, ist sie einer der Bildschirme",
+        "sub_off": "Musik erscheint nicht in Ambient"
+      },
       "appliances": {
         "title": "Geräte",
         "mode": "In Ambient",
@@ -1422,6 +1431,7 @@
       "theme": "Design",
       "font": "Schrift",
       "look": "Stil",
+      "music_mode": "Musik in Ambient",
       "appliances_mode": "Geräte in Ambient",
       "appliances_motion": "Bewegung der Geräte",
       "timer": "Timer zurück zu Ambient",
