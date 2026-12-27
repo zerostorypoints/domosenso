@@ -88,8 +88,8 @@
 {%- set strange = [] -%}
 [%- endmacro -%]
 
-[#- For how many minutes, once the end is certain, `done` is news where nothing has to be taken out at once: water cools, and a hob that is off is only off. -#]
-[%- set NEWS = {'oven': 30, 'kettle': 10, 'hob': 0} -%]
+[#- For how many minutes, once the end is certain, `done` is news where nothing has to be taken out at once: water cools, and a hob or a coffee machine that is off is only off. -#]
+[%- set NEWS = {'oven': 30, 'kettle': 10, 'hob': 0, 'coffee_machine': 0} -%]
 [%- macro machine(a, order) %]
 {%- set t = now() -%}
 {%- set stamp = t.isoformat() -%}

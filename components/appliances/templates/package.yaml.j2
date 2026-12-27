@@ -9,12 +9,12 @@
 [%- from '_machine.jinja' import machine, ha_string -%]
 [%- set appliances = inputs.appliances | default([]) -%]
 [%- set ID = 'abcdefghijklmnopqrstuvwxyz0123456789_' -%]
-[%- set RUNS = ['washer', 'dryer', 'washer_dryer', 'dishwasher', 'cooker', 'oven', 'hob', 'kettle'] -%]
+[%- set RUNS = ['washer', 'dryer', 'washer_dryer', 'dishwasher', 'cooker', 'oven', 'hob', 'kettle', 'coffee_machine'] -%]
 [#- What cooks is known by its power alone. How long it must be quiet to have ended, in minutes, where the 15 of a wash are too long. -#]
-[%- set COOKS = ['cooker', 'oven', 'hob', 'kettle'] -%]
-[%- set QUIET = {'hob': 2, 'kettle': 0.5} -%]
+[%- set COOKS = ['cooker', 'oven', 'hob', 'kettle', 'coffee_machine'] -%]
+[%- set QUIET = {'hob': 2, 'kettle': 0.5, 'coffee_machine': 5} -%]
 [#- The limit a device works above, in W, where neither the input nor its least power tells one: a start, to be set by its own curve. -#]
-[%- set WORKS = {'washer': 5, 'dryer': 5, 'washer_dryer': 5, 'dishwasher': 5, 'cooker': 15, 'oven': 100, 'hob': 30, 'kettle': 100, 'fridge': 15} -%]
+[%- set WORKS = {'washer': 5, 'dryer': 5, 'washer_dryer': 5, 'dishwasher': 5, 'cooker': 15, 'oven': 100, 'hob': 30, 'kettle': 100, 'coffee_machine': 30, 'fridge': 15} -%]
 [#- Simply on or off: no run, no end. Each is known by the one entity named here: key and domain. -#]
 [%- set SOURCE = {'speaker': ['player', 'media_player'], 'air_conditioner': ['climate', 'climate'], 'tv': ['player', 'media_player']} -%]
 [%- set SIMPLE = SOURCE | list -%]
@@ -56,20 +56,22 @@
 
 [#- What it draws by its maker, its plate or a measurement: the least while it works, and the most. -#]
 [%- macro rating(id, rated) -%]
-[[ known(id ~ '.rated', rated, ['min', 'max', 'source']) ]]
+[[ known(id ~ '.rated', rated, ['min', 'max', 'source', 'typical']) ]]
 [%- if rated.min is not defined and rated.max is not defined %][[ fail('appliances: ' ~ id ~ '.rated needs min or max') ]][% endif -%]
 [%- for k in ['min', 'max'] if rated[k] is defined -%]
 [[ number(id ~ '.rated.' ~ k, rated[k]) ]]
 [%- if rated[k] == 0 %][[ fail('appliances: ' ~ id ~ '.rated.' ~ k ~ ' must be more than 0; leave it out while it is not known') ]][% endif -%]
 [%- endfor -%]
+[%- if rated.typical is defined and rated.typical is not boolean %][[ fail('appliances: ' ~ id ~ '.rated.typical must be true or false') ]][% endif -%]
 [%- if rated.min is defined and rated.max is defined and rated.min > rated.max %][[ fail('appliances: ' ~ id ~ '.rated.min must not be more than max') ]][% endif -%]
 [%- endmacro -%]
 [#- Half of the least it draws at work: well above standby and below every reading of the work itself. -#]
 [%- macro limit(a) -%][[ a.rated.min / 2 if a.rated is defined and a.rated.min is defined else WORKS[a.kind] ]][%- endmacro -%]
-[#- The same three attributes on every sensor. -#]
+[#- The same four attributes on every sensor. -#]
 [%- macro powers(a) %]
           power_min: "{{ [[ a.rated.min if a.rated is defined and a.rated.min is defined else 'none' ]] }}"
           power_max: "{{ [[ a.rated.max if a.rated is defined and a.rated.max is defined else 'none' ]] }}"
+          power_typical: "{{ [[ a.rated.typical | default(false) | lower if a.rated is defined else 'false' ]] }}"
           power_above: "{{ [[ a.power.above if a.power is defined else 'none' ]] }}"
 [%- endmacro -%]
 

@@ -41,6 +41,7 @@ const PATHS = {
   oven: '<rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M4 8h16M7.5 5.5h1M15 5.5h1.5M8 11h8v6H8z"/>',
   hob: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9" r="2"/><circle cx="15.5" cy="9" r="2.6"/><circle cx="8.5" cy="15" r="2.6"/><circle cx="15.5" cy="15" r="2"/>',
   kettle: '<path d="M7 7h8l1 10H6zM9 7V5h4v2M7 8.5 4 7M16 9h1.5a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H16M5 20h12"/>',
+  coffee_machine: '<path d="M5 3h14v5H5zM5 8v13h14v-2.5H9V8M12.5 8v2.5h3V8M11.5 13h5v2a2.5 2.5 0 0 1-5 0z"/>',
   fridge: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 14h12M15 7.5v3M15 16.5v1.5"/>',
   device: '<rect x="5" y="4" width="14" height="16" rx="2.5"/><path d="M9 8h6"/><circle cx="12" cy="14" r="2.5"/>',
   // The controls' icons (v13 #p-controls).

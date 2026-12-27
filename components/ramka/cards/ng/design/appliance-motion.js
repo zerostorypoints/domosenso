@@ -7,7 +7,7 @@
 
 export const SCENES = ["off", "offline", "ready", "on", "delayed", "run", "wash", "rinse", "drain", "spin", "steam", "dry", "cool",
   "anticrease", "done", "paused", "error", "open", "spray", "mist", "play", "quiet", "shut", "chill", "warm", "breeze", "screen", "black", "cook",
-  "bake", "simmer", "boil", "hum", "rest"];
+  "bake", "simmer", "boil", "brew", "hum", "rest"];
 
 const RAMP = 0.8;                 // seconds to start turning and to stop
 const LEG = 9, REST = 2;          // wash: one way, still, the other way, still
@@ -27,14 +27,14 @@ const LIGHT = {
   drain: [.14, .6], spin: [.14, .6], steam: [.14, .6], dry: [.1, 1], cool: [.14, .5], anticrease: [.24, .3], done: [.14, .4],
   paused: [.36, .3], error: [.45, .8], open: [0, .25], spray: [.02, 1], mist: [.06, .9], play: [0, 0], quiet: [.22, 0],
   shut: [0, 0], chill: [0, .22], warm: [0, .26], breeze: [0, .12], screen: [0, 0], black: [0, 0], cook: [.04, .3],
-  bake: [.03, .5], simmer: [0, .9], boil: [0, .5], hum: [0, .9], rest: [0, 0],
+  bake: [.03, .5], simmer: [0, .9], boil: [0, .5], brew: [0, .5], hum: [0, .9], rest: [0, 0],
 };
 // The colour of that light, a name of APPLIANCE's tones in tokens.js.
-const TONES = { wash: "water", rinse: "water", drain: "water", spin: "water", steam: "water", dry: "heat", cool: "heat", error: "alert", on: "on", spray: "lamp", mist: "lamp-warm", chill: "water", warm: "heat", bake: "heat", simmer: "heat", boil: "water", hum: "water" };
+const TONES = { wash: "water", rinse: "water", drain: "water", spin: "water", steam: "water", dry: "heat", cool: "heat", error: "alert", on: "on", spray: "lamp", mist: "lamp-warm", chill: "water", warm: "heat", bake: "heat", simmer: "heat", boil: "water", brew: "heat", hum: "water" };
 // What works in the kitchen, known by its power: that it works, not what it does.
-const KITCHEN = { cooker: "cook", oven: "bake", hob: "simmer", kettle: "boil" };
+const KITCHEN = { cooker: "cook", oven: "bake", hob: "simmer", kettle: "boil", coffee_machine: "brew" };
 // Steam, over a pot and out of a spout.
-const STEAM = { simmer: .8, boil: 1 };
+const STEAM = { simmer: .8, boil: 1, brew: .7 };
 // The air conditioner's: what it does with the air that comes out of it.
 const AIR = { off: "shut", cooling: "chill", drying: "chill", heating: "warm", fan: "breeze", auto: "breeze" };
 export const blows = (scene) => ["chill", "warm", "breeze"].includes(scene);

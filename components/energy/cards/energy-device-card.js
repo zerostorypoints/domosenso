@@ -7,6 +7,7 @@
 //   voltage: sensor.oven_voltage    # optional
 //   current: sensor.oven_current    # optional
 //   max: 3500                       # optional: its full power in W; the card then says how much of it is drawn now
+//   typical: true                   # optional: `max` is usual for such a device, not its own; the card then says `about`
 //
 // A host that knows a run of the device sets the property `run` = {label, kwh}; null takes the figure away.
 // The card is a part of a window: it has no title and no frame of its own.
@@ -87,7 +88,7 @@ const content = {
       const from = day?.from ?? now, { d, most } = powerPath(day ? [...day.rows, ...live.filter((r) => r.t >= from), { t: now, v: w }] : [], from, now);
       const note = w == null ? ctx.t("card.devices.offline") : most == null ? t("now") : t("now_most", { value: `${amount(ctx, most, 0)} W` });
       const { max } = ctx.config, share = max && w != null ? Math.min(100, Math.max(0, Math.round(w / max * 100))) : null;
-      return `<button type="button" class="now"${entity(rate)}><b>${esc(amount(ctx, w, 0))}${w == null ? "" : " W"}</b><span>${esc(note)}</span>${share == null ? "" : `<span data-share>${esc(t("of_full", { share: new Intl.NumberFormat(language(ctx.hass), { style: "percent" }).format(share / 100), value: `${amount(ctx, max, 0)} W` }))}</span>`}</button>${share == null ? "" : `<div class="part" aria-hidden="true"><i style="width:${share}%"></i></div>`}
+      return `<button type="button" class="now"${entity(rate)}><b>${esc(amount(ctx, w, 0))}${w == null ? "" : " W"}</b><span>${esc(note)}</span>${share == null ? "" : `<span data-share>${esc(t(ctx.config.typical ? "of_typical" : "of_full", { share: new Intl.NumberFormat(language(ctx.hass), { style: "percent" }).format(share / 100), value: `${amount(ctx, max, 0)} W` }))}</span>`}</button>${share == null ? "" : `<div class="part" aria-hidden="true"><i style="width:${share}%"></i></div>`}
         <div class="plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg></div>
         <div class="axis" aria-hidden="true"><span>${day ? esc(moment(from, CLOCK)) : "&nbsp;"}</span>${day ? hoursOf(from, now).map(({ t: at, x }) => `<span class="at" style="left:${x.toFixed(2)}%">${esc(moment(at, CLOCK))}</span>`).join("") : ""}<span>${esc(t("axis_now"))}</span></div>`;
     }

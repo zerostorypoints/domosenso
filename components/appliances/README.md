@@ -35,10 +35,13 @@ An LG TV (integration `webostv`) is `unavailable` while it is off, and so `offli
 `webostv.turn_on` wakes it (Wake-on-LAN); with that automation it is `off` and can be switched on. Waking needs the TV's own setting for it and is
 sure only by cable.
 
-An `oven`, a `hob`, a `kettle` and a `cooker` (a cooking processor) are known by `power` alone. Power tells that they work, never how hot they are, which zone is on
+An `oven`, a `hob`, a `kettle`, a `coffee_machine` and a `cooker` (a cooking processor) are known by `power` alone. Power tells that they work, never how hot they are, which zone is on
 or what the program is; and one that is `ready` may still be hot. A hob ends without `done`, a kettle is `done` for 10 minutes, an oven for 30, once its end is certain. `end_after` is 0.5 minutes for a
 kettle, 2 for a hob and 15 for the others by default: an oven that holds its temperature draws nothing for minutes, a hob at a low step for seconds. Ovens and hobs are
 wired, often on several phases: they need a meter of that circuit, not a plug, and one circuit for both cannot tell them apart.
+
+A `coffee_machine` is `running` while it is on and keeps itself warm, whether or not coffee is made: its heater comes on for seconds every few minutes, and `end_after` (5 minutes by default)
+must be longer than that pause. Switched off it is `ready`, without `done`.
 
 A `fridge` is always on. It takes `power` (`entity` and an optional `above` only), `door`, or both: `cooling` while its compressor draws more than `above`, else `idle`, without `power`
 `no_data`. `idle` does not say that it is cold inside: name a sensor for that in `readings.temperature`. Nothing here warns of a door left open. Never switch its plug.
@@ -76,12 +79,14 @@ To fill it in, for a new device and for one that has none yet:
 
 1. Take the exact model from the plate or from Home Assistant's device, and read "rated power", "connected load" or "total power" in the maker's manual or data sheet
    for your voltage. A sibling model's number, an energy label (an average) or a shop's text alone is not enough.
-2. Not found: read the plate on the device. Neither: leave `max` out; no percentage is shown then. Never enter a typical value of the kind.
+2. Not found: read the plate on the device. Neither: leave `max` out; no percentage is shown then. If the home wants a number until then, enter the usual one of such
+   devices with `typical: true` and say in `source` what it is made of; every percentage then reads "about". Never enter a usual value without that mark, and replace it
+   when the plate or the meter tells the device's own.
 3. The least power is seldom printed. Leave `min` out until a meter has seen the device work, then enter the lowest reading that is still work, with `source: measured`.
 4. After a few runs compare both with the meter. A single reading far above the plate is the meter's error.
 
 The limit `above`, over which the device counts as working, may be left out: it is then half of `min`, or without that a start by the kind (5 W for a washer, dryer or
-dishwasher, 15 for a cooker or fridge, 30 for a hob, 100 for an oven or kettle). `power_above` of the sensor shows the one in use. Once the curve is known, set `above` by it.
+dishwasher, 15 for a cooker or fridge, 30 for a hob or coffee machine, 100 for an oven or kettle). `power_above` of the sensor shows the one in use. Once the curve is known, set `above` by it.
 
 A plug for `power` must be rated for the machine's full load. Its limit and waits are starting values: a dishwasher
 draws almost nothing for minutes between heating and while it soaks or dries. The default `end_after` of 15 minutes must be
@@ -107,7 +112,7 @@ of `state` and `power`; whatever else the machine reports is optional, and what 
 ```yaml
 appliances:
   - id: washer
-    kind: washer              # washer | dryer | washer_dryer | dishwasher | cooker | oven | hob | kettle | fridge | speaker | air_conditioner | tv
+    kind: washer              # washer | dryer | washer_dryer | dishwasher | cooker | oven | hob | kettle | coffee_machine | fridge | speaker | air_conditioner | tv
     state: sensor.washer_state
     phase: sensor.washer_phase
     ends: sensor.washer_end
@@ -211,6 +216,7 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 | attribute | holds |
 |---|---|
 | `id`, `kind`, `label`, `order` | from the inputs; `label` is null without one, `order` is the place in the list |
+| `power_typical` | true: `power_min` and `power_max` are usual for such a device, not its own |
 | `power_min`, `power_max`, `power_above` | in W: the least it draws at work, the most, and the limit above which it counts as working; null where not known |
 | `runs` | whether this kind works in runs with an end; false for what is simply on or off |
 | `phase` | `prewash`, `wash`, `rinse`, `spin`, `drain`, `steam`, `dry`, `cool`, `anticrease` or null |
@@ -229,7 +235,7 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 | `memory` | the rules' own notes, not for reading |
 
 A speaker's sensor has only `component`, `id`, `kind`, `label`, `order`, `player`, `controls`, `readings`, `area`, `area_name`, `contact`,
-`powered` and `power_min`, `power_max`, `power_above`; the others are absent, not null. An air conditioner's has `climate` and `last_mode` in place of `player` and `controls`.
+`powered` and `power_min`, `power_max`, `power_typical`, `power_above`; the others are absent, not null. An air conditioner's has `climate` and `last_mode` in place of `player` and `controls`.
 
 - `done` follows only a run that was seen; how long it lasts for what cooks stands above. For the others it lasts until the door opens, a new run begins or 12 hours pass; without a
   `door`, or with one that was never seen closed since the run began, 2 hours.

@@ -35,7 +35,7 @@ test("a machine carries what its sensor says, times as dates", () => {
   const readings = { power: "sensor.plug_power" }, controls = { program: "select.washer_program" };
   const { m } = one(sensor("washer", "running", { ...bath, since: iso(14, 2), ends: iso(14, 56), door: "closed", remote: true, controls, readings, phase: "rinse" }));
   assert.deepEqual(m, { entity: "sensor.appliances_washer", id: "washer", kind: "washer", name: "Washing machine", state: "running", player: null, climate: null, lastMode: null, runs: null, phase: "rinse", since: at(14, 2), ends: at(14, 56),
-    starts: null, finished: null, lastRun: null, door: "closed", contact: true, powered: null, remote: true, controls, area: "bathroom", area_name: "Bathroom", readings, most: null });
+    starts: null, finished: null, lastRun: null, door: "closed", contact: true, powered: null, remote: true, controls, area: "bathroom", area_name: "Bathroom", readings, most: null, typical: false });
   assert.equal(one(sensor("dryer", "ready", { label: "Upstairs" })).m.name, "Upstairs");
   assert.equal(one(sensor("dryer", "ready"), { lang: "pl" }).m.name, "Suszarka");
   const last = { since: iso(9, 0), finished: iso(10, 30) };
@@ -105,6 +105,7 @@ test("how much of its full power a device draws stands beside its power, where b
     return [shareOf(ctx, m), lines(ctx, m, NOW).meter, facts(ctx, m)[0]?.label]; };
   assert.deepEqual(says(2100), [60, "2100 W (60%)", "Power · 60%"]);
   assert.equal(says(2.1, {}, "kW")[0], 60);
+  assert.deepEqual(says(2100, { power_typical: true }), [60, "2100 W (~60%)", "Power · ~60%"], "a usual maximum gives a rough share");
   assert.equal(says(3600)[0], 100, "a little over its plate is all of it");
   for (const [w, over] of [[2100, { power_max: null }], [4, {}], ["unavailable", {}]]) assert.equal(says(w, over)[0], null);
   assert.deepEqual(says(2100, { power_max: null }).slice(1), ["2100 W", "Power"]);
@@ -119,7 +120,7 @@ test("a hob that is off is not called so: it may still be hot", () => {
   assert.equal(lines(ctx, m, NOW).big, "Not running");
 });
 test("an oven, a hob and a kettle work like a cooker, and leave nothing to take out", () => {
-  for (const [kind, name] of [["oven", "Oven"], ["hob", "Hob"], ["kettle", "Kettle"]]) {
+  for (const [kind, name] of [["oven", "Oven"], ["hob", "Hob"], ["kettle", "Kettle"], ["coffee_machine", "Coffee machine"]]) {
     const works = one(sensor(kind, "running", { ...kitchen, since: iso(14, 0) })), over = one(sensor(kind, "done", { ...kitchen, since: iso(14, 0), finished: iso(14, 20) }));
     assert.deepEqual([sentence(works.ctx, spaces(works.ctx)[0], NOW), active(works.m, NOW), lines(over.ctx, over.m, NOW).big], [`${name} is running`, true, "Done"]);
     const rests = one(sensor(kind, "ready", kitchen));

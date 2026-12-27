@@ -271,12 +271,14 @@
         "oven": "Oven",
         "hob": "Hob",
         "kettle": "Kettle",
+        "coffee_machine": "Coffee machine",
         "fridge": "Fridge"
       }
     },
     "device": {
       "now": "now",
       "of_full": "{share} of its full power ({value})",
+      "of_typical": "about {share} of its full power (typically {value})",
       "now_most": "now, highest today {value}",
       "axis_now": "now",
       "today": "Today",

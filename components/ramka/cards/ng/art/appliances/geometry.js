@@ -3,7 +3,7 @@
 // A unit on the wall (`wall`) has its outlet as the window, and `part`, what tells it from afar: itself and the air below it.
 // A cooking processor's window is in its bowl; `part` is the bowl.
 // A TV (`screen`) has its screen as the window; `part` is the whole of it, with a little room.
-// A hob is seen from above: its window is the glow of one zone, `pot` the pot on it. `spout`: where a kettle steams. `shut`: a fridge, of which only the display is lit.
+// A hob is seen from above: its window is the glow of one zone, `pot` the pot on it. `spout`: where a kettle steams. A coffee machine's window is the niche below its outlet, `cup` the cup in it. `shut`: a fridge, of which only the display is lit.
 // Written by the script that packs the pictures; not edited by hand.
 export const GEOMETRY = {
   "washer-closed": {"w": 880, "h": 1100, "glass": {"cx": 0.5, "cy": 0.4816, "r": 0.2778}, "display": [0.5361, 0.0758, 0.3354, 0.0895], "box": [0.1074, 0.048, 0.7915, 0.9027]},
@@ -17,6 +17,7 @@ export const GEOMETRY = {
   "oven-closed": {"w": 880, "h": 1100, "window": [0.1406, 0.4995, 0.7183, 0.3066], "display": [0.4843, 0.3088, 0.4043, 0.07], "box": [0.0705, 0.28, 0.8591, 0.6709], "part": [0.0585, 0.268, 0.8831, 0.6949]},
   "hob-closed": {"w": 880, "h": 1100, "window": [0.1028, 0.4283, 0.37, 0.296], "pot": [0.0775, 0.445, 0.4207, 0.2626], "display": [0.1598, 0.7242, 0.6799, 0.0618], "box": [0.0705, 0.2218, 0.8591, 0.5955], "part": [0.0585, 0.2098, 0.8831, 0.6195]},
   "kettle-closed": {"w": 880, "h": 1100, "window": [0.3176, 0.2734, 0.2857, 0.4472], "spout": [0.1554, 0.2361], "display": [0.2025, 0.8109, 0.5132, 0.0949], "box": [0.1136, 0.17, 0.7727, 0.7809], "part": [0.05, 0.1, 0.9, 0.7059]},
+  "coffee-closed": {"w": 880, "h": 1100, "window": [0.22, 0.52, 0.56, 0.4], "cup": [0.3989, 0.594, 0.2023, 0.2449], "display": [0.2659, 0.1742, 0.4683, 0.1286], "box": [0.175, 0.0491, 0.65, 0.9018], "part": [0.06, 0.36, 0.88, 0.6]},
   "fridge-closed": {"w": 880, "h": 1100, "shut": true, "window": [0.4432, 0.2182, 0.1122, 0.047], "display": [0.4432, 0.2182, 0.1122, 0.047], "box": [0.2727, 0.0509, 0.4534, 0.9], "part": [0.12, 0.03, 0.76, 0.72]},
   "speaker-closed": {"w": 880, "h": 1100, "glass": {"cx": 0.498, "cy": 0.4874, "r": 0.1905}, "box": [0.2678, 0.0482, 0.4634, 0.9027]},
 };

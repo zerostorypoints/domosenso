@@ -16,6 +16,8 @@ export const KINDS = {
   oven: { icon: "oven", laundry: false, picture: "oven", inside: ["oven-inside"], rim: 1, finished: true },
   hob: { icon: "hob", laundry: false, picture: "hob", inside: [], rim: 1, finished: true },
   kettle: { icon: "kettle", laundry: false, picture: "kettle", inside: ["kettle-inside"], rim: 1, finished: true },
+  // On and warm: coffee is made in half a minute of the hour it may be on. Off is only off.
+  coffee_machine: { icon: "coffee_machine", laundry: false, picture: "coffee", inside: [], rim: 1, finished: true },
   // Always on: whether its compressor works now is no news, so it rests on every page and is not in Ambient.
   fridge: { icon: "fridge", laundry: false, picture: "fridge", inside: [], rim: 1, simple: true, always: true, states: { cooling: "chilling", idle: "at_rest" } },
   speaker: { icon: "speaker", laundry: false, picture: "speaker", inside: ["speaker-woofer"], rim: 1.3, simple: true, states: { playing: "playing", paused: "stopped", ready: "quiet", off: "off" } },

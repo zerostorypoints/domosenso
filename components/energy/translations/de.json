@@ -271,12 +271,14 @@
         "oven": "Backofen",
         "hob": "Kochfeld",
         "kettle": "Wasserkocher",
+        "coffee_machine": "Kaffeemaschine",
         "fridge": "Kühlschrank"
       }
     },
     "device": {
       "now": "jetzt",
       "of_full": "{share} der vollen Leistung ({value})",
+      "of_typical": "rund {share} der vollen Leistung (typisch {value})",
       "now_most": "jetzt, heute höchstens {value}",
       "axis_now": "jetzt",
       "today": "Heute",

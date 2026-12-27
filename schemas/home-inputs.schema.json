@@ -338,7 +338,7 @@
           "$ref": "#/$defs/area"
         },
         "rated": {
-          "description": "The power it draws, in W: `min` the least while it works, `max` the most. Left out while nobody knows it; never guessed",
+          "description": "The power it draws, in W: `min` the least while it works, `max` the most. Left out while nobody knows it. Numbers of the kind and not of this device are marked `typical`",
           "type": "object",
           "additionalProperties": false,
           "anyOf": [{"required": ["min"]}, {"required": ["max"]}],
@@ -349,6 +349,10 @@
               "description": "Where the numbers are from: a page of the maker, `plate` or `measured`",
               "type": "string",
               "pattern": "\\S"
+            },
+            "typical": {
+              "description": "true: usual numbers for such a device, until its plate or its meter tells its own. A screen says `about`",
+              "type": "boolean"
             }
           }
         },

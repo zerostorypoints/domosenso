@@ -1754,7 +1754,7 @@ dishwasher stands still) or `still`. A device that asks for reduced motion gets 
 than 20 frames a second for 5 seconds goes from `full` to `calm`, and after 5 more such seconds to `still`. Settings goes
 on showing what was chosen; choosing another value, the tablet's screen going off and on, or a reload gives it back. At
 most three machines move, on the whole home up to four, and none while the page is hidden, the tablet's screen is off or a sheet is open.
-A TV's light, an oven's glow, and the steam and bubbles of a hob and a kettle are moved by the browser itself and count among neither: on a screen too slow for them choose `calm`, where they stand.
+A TV's light, an oven's glow, and the steam and bubbles of a hob, a kettle and a coffee machine are moved by the browser itself and count among neither: on a screen too slow for them choose `calm`, where they stand.
 On a screen with both `tablet: true` and `local: true` only the user named in `kiosk_user` counts as the tablet; phones there
 go on while it sleeps. Without `kiosk_user` nothing tells the tablet from a phone, and its machines move on behind a dark
 panel that still shows the page. Set `kiosk_user` there, or let the panel itself sleep, which hides the page.
@@ -1809,13 +1809,13 @@ A kind this version does not know is shown by its name with a plain icon, on or 
 
 A `cooker` says that it works and that it is done, from its power alone; the food in its picture turns for "works" and tells no heat, speed or step.
 
-An `oven`, a `hob` and a `kettle` do the same: the lit oven with its dish, the pot on a zone, the water and the steam mean only "it draws power". Which zone is on, how hot anything is
+An `oven`, a `hob`, a `kettle` and a `coffee_machine` do the same: the lit oven with its dish, the pot on a zone, the water, the full cup and the steam mean only "it draws power". Which zone is on, how hot anything is
 and whether the water boils nobody knows, and "Not running" does not say that it has cooled down. A `fridge` is always on: "Cooling" while its compressor works, else "At rest". It
 is never counted among what does not run, does not come forward when it cools and is not in Ambient; its open door is told on the page. Ramka switches none of them.
 
 ### The machines' pictures
 
-`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher, the speaker, the air conditioner, the TV and an invented cooking processor, oven, hob, kettle and fridge as layers (bodies with a clear
+`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher, the speaker, the air conditioner, the TV and an invented cooking processor, oven, hob, kettle, coffee machine and fridge as layers (bodies with a clear
 opening, the speaker's cone, drum, laundry, foam, the inside of the dishwasher). The widget `cards/ng/widgets/appliance.js` turns the
 drum, tumbles the laundry and draws water, mist, spray, air, the reflection on the glass and the display's digits.
 

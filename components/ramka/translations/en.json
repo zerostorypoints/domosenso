@@ -1602,6 +1602,7 @@
         "oven": "Oven",
         "hob": "Hob",
         "kettle": "Kettle",
+        "coffee_machine": "Coffee machine",
         "fridge": "Fridge"
       },
       "mid": {
@@ -1616,6 +1617,7 @@
         "oven": "oven",
         "hob": "hob",
         "kettle": "kettle",
+        "coffee_machine": "coffee machine",
         "fridge": "fridge"
       },
       "state": {
@@ -1853,7 +1855,8 @@
           "cooker": "This cooking",
           "oven": "This baking",
           "hob": "This cooking",
-          "kettle": "This boil"
+          "kettle": "This boil",
+          "coffee_machine": "Since switched on"
         },
         "last": {
           "washer": "Last wash",
@@ -1863,7 +1866,8 @@
           "cooker": "Last cooking",
           "oven": "Last baking",
           "hob": "Last cooking",
-          "kettle": "Last boil"
+          "kettle": "Last boil",
+          "coffee_machine": "Last time on"
         }
       },
       "climate": {

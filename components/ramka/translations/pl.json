@@ -1602,6 +1602,7 @@
         "oven": "Piekarnik",
         "hob": "Płyta grzewcza",
         "kettle": "Czajnik",
+        "coffee_machine": "Ekspres do kawy",
         "fridge": "Lodówka"
       },
       "mid": {
@@ -1616,6 +1617,7 @@
         "oven": "piekarnik",
         "hob": "płyta grzewcza",
         "kettle": "czajnik",
+        "coffee_machine": "ekspres do kawy",
         "fridge": "lodówka"
       },
       "state": {
@@ -1853,7 +1855,8 @@
           "cooker": "To gotowanie",
           "oven": "To pieczenie",
           "hob": "To gotowanie",
-          "kettle": "To zagotowanie"
+          "kettle": "To zagotowanie",
+          "coffee_machine": "Od włączenia"
         },
         "last": {
           "washer": "Ostatnie pranie",
@@ -1863,7 +1866,8 @@
           "cooker": "Ostatnie gotowanie",
           "oven": "Ostatnie pieczenie",
           "hob": "Ostatnie gotowanie",
-          "kettle": "Ostatnie zagotowanie"
+          "kettle": "Ostatnie zagotowanie",
+          "coffee_machine": "Ostatnie włączenie"
         }
       },
       "climate": {

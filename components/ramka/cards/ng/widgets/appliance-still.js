@@ -6,7 +6,7 @@ import { HEAP, blows, frameAt, isOpen, loaded, newFrame, isLit, sceneOf, toneOf 
 import { applianceCss } from "../design/tokens.js";
 import { kindOf } from "./appliance-kinds.js";
 import { plainPicture } from "./appliance-plain.js";
-import { AIR_CSS, FOOD_CSS, PATCHES, TV_HIGH, pictureUrl, screenCss, spoutBox } from "./appliance.js";
+import { AIR_CSS, FOOD_CSS, PATCHES, TV_HIGH, pictureUrl, screenCss, cupSteam, spoutBox } from "./appliance.js";
 import { KITCHEN_CSS, bubblesHtml, embersHtml, steamHtml } from "./appliance-kitchen.js";
 
 const CSS = `
@@ -77,6 +77,7 @@ function html(machine, scene) {
   const steam = (from, at) => (f.steam ? `<div class="steam" data-from="${from}" style="${box(...at)};opacity:${f.steam}">${steamHtml()}</div>` : "");
   const lamp = (more = "") => `<i class="light${more}" data-tone="${toneOf(scene)}" style="${box(...at)};opacity:${+f.glow.toFixed(2)}"></i>`, display = isLit(machine) ? `<i class="standby" style="${box(...(geo.display ?? []))}"></i>` : "";
   if (geo.pot) return `<div class="frame" data-wall>${img(`${picture}-closed`, "body")}${lamp(" round")}${loaded(machine) ? img("hob-pot", "", `style="${box(...geo.pot)}"`) : ""}${steam("pot", geo.pot)}${display}</div>`;
+  if (geo.cup) return `<div class="frame">${img(`${picture}-closed`, "body")}${lamp(" soft")}${loaded(machine) ? img("coffee-cup", "", `style="${box(...geo.cup)}"`) : ""}${steam("cup", cupSteam(geo))}${display}</div>`;
   if (geo.shut) return `<div class="frame">${img(`${picture}-closed`, "body")}${lamp()}${display}</div>`;
   if (picture === "oven" || picture === "kettle") {
     const full = loaded(machine), hole = picture === "oven" ? img("oven-inside", "oven-in") + (full ? img("oven-dish", "dish") : "") + (f.ember ? `<div class="embers">${embersHtml()}</div>` : "")

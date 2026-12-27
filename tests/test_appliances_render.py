@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = ROOT / "components/appliances"
 
 WASHER = {"id": "washer", "kind": "washer", "state": "sensor.w_state"}
-NO_POWERS = {"power_min": None, "power_max": None, "power_above": None}
+NO_POWERS = {"power_min": None, "power_max": None, "power_above": None, "power_typical": False}
 DISHWASHER = {"id": "dishwasher", "kind": "dishwasher", "power": {"entity": "sensor.p", "above": 10, "start_after": 2}}
 
 
@@ -1430,7 +1430,7 @@ def by_power(kind, **power):
     return {"id": kind, "kind": kind, "power": {"entity": "sensor.p", "above": 10, **power}}
 
 
-@pytest.mark.parametrize("kind, quiet", [("cooker", 15), ("oven", 15), ("hob", 2), ("kettle", 0.5)])
+@pytest.mark.parametrize("kind, quiet", [("cooker", 15), ("oven", 15), ("hob", 2), ("kettle", 0.5), ("coffee_machine", 5)])
 def test_what_cooks_is_known_by_its_power_alone(tmp_path, kind, quiet):
     (plain,) = machines(by_power(kind))
     assert plain["power"]["end_after"] == quiet
@@ -1457,6 +1457,13 @@ def test_a_hob_that_is_off_is_never_done(tmp_path):
     seen = play(tmp_path, by_power("hob"), watts((0, 0), (5, 1500), (10, 0), (11, 1500), (15, 0)), until=3600)
     assert states_of(seen) == ["ready", "running", "ready"]
     assert seen[-1][0] == at(17 * 60)
+
+
+def test_a_coffee_machine_that_keeps_warm_is_one_use_and_never_done(tmp_path):
+    # Warm for half an hour: a short pulse of its heater every three minutes; then off.
+    pulses = [p for m in range(10, 40, 3) for p in ((m, 900), (m + 0.5, 4))]
+    seen = play(tmp_path, by_power("coffee_machine"), watts((0, 0), (5, 1700), (9, 4), *pulses), until=3600)
+    assert states_of(seen) == ["ready", "running", "ready"]
 
 
 FRIDGE = {"id": "fridge", "kind": "fridge", "power": {"entity": "sensor.p", "above": 20}}
@@ -1521,7 +1528,7 @@ def test_the_power_of_a_device_and_the_limit_made_of_it(tmp_path, listed, power,
 
 
 def test_every_kind_known_by_power_has_a_limit_to_start_with(tmp_path):
-    for kind in ("washer", "dryer", "washer_dryer", "dishwasher", "cooker", "oven", "hob", "kettle", "fridge"):
+    for kind in ("washer", "dryer", "washer_dryer", "dishwasher", "cooker", "oven", "hob", "kettle", "coffee_machine", "fridge"):
         (tmp_path / kind).mkdir()
         assert powers(tmp_path / kind, {"id": "d", "kind": kind, "power": {"entity": "sensor.p"}})[2] > 0, kind
 
@@ -1538,3 +1545,13 @@ def test_the_limit_made_of_the_least_power_decides(tmp_path):
 def test_two_different_powers_are_refused(tmp_path):
     with pytest.raises(RenderError, match="oven.rated is"):
         with_devices(tmp_path, [{"id": "oven", "kind": "oven", "rated": {"max": 1}}], [{"id": "oven", "rated": {"max": 2}, "power": {"entity": "sensor.p"}}])
+
+
+def test_usual_numbers_are_marked_as_such(tmp_path):
+    def said(**rated):
+        pkg = with_devices(tmp_path, [{"id": "oven", "kind": "oven", "rated": rated}], [])
+        return native(evaluate(pkg["template"][0]["sensor"][0]["attributes"]["power_typical"], {}))
+    assert said(max=2200) is False
+    assert said(max=2200, typical=True) is True
+    with pytest.raises(RenderError, match="typical must be true or false"):
+        render(tmp_path, [{"id": "oven", "kind": "oven", "power": {"entity": "sensor.p"}, "rated": {"max": 2200, "typical": "yes"}}])

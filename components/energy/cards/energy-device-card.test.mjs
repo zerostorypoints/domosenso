@@ -52,6 +52,9 @@ test("how much of its full power it draws, where that is known", async (t) => {
   assert.equal(all(card, ".part i")[0].getAttribute("style"), "width:84%");
   push({ "sensor.w": U(2300, "W") });
   assert.match(words(all(card, "[data-share]")[0]), /^100%/);
+  card.setConfig({ type: "custom:energy-device-card", ...config, typical: true });
+  await settle();
+  assert.equal(words(all(card, "[data-share]")[0]), "about 100% of its full power (typically 2,200 W)");
   push({ "sensor.w": U("unavailable", "W") });
   assert.equal(all(card, "[data-share]").length, 0);
   assert.throws(() => card.setConfig({ type: "custom:energy-device-card", ...config, max: "much" }), /max is a power/);

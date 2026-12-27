@@ -174,9 +174,11 @@ const TONES = ["water", "heat", "alert", "light", "on", "lamp", "lamp-warm"].map
 
 const kindOf = (machine) => factsOf(machine.kind).picture;
 // The kinds of appliance-kitchen.js.
-const OWN = { oven: 1, hob: 1, kettle: 1, fridge: 1 };
+const OWN = { oven: 1, hob: 1, kettle: 1, coffee: 1, fridge: 1 };
 // Where the steam of a kettle is: left of its spout and above it.
 export const spoutBox = ({ spout: [x, y] }) => [x - .13, y - .13, .2, .15];
+// Over the cup of a coffee machine, up to its spouts.
+export const cupSteam = ({ cup: [x, y, w] }) => [x + w * .1, y - .1, w * .8, .13];
 const CONE = .03;                  // how much larger a cone looks at its furthest
 const pct = (v) => `${+(v * 100).toFixed(3)}%`;
 const place = (el, x, y, w, h) => { Object.assign(el.style, { left: pct(x), top: pct(y), width: pct(w), height: pct(h) }); return el; };
@@ -244,6 +246,7 @@ export function mountMachine(host, options) {
     if (geo.wall) { buildWall(geo, frame, shake); return; }
     if (geo.screen) { buildScreen(geo, frame, shake); return; }
     if (geo.pot) { buildHob(geo, frame, shake); return; }
+    if (geo.cup) { buildCoffee(geo, frame, shake); return; }
     if (geo.shut) { buildShut(geo, frame, shake); return; }
     // A hair larger than the opening, so that its edge lies behind the machine's.
     const [x, y, w, h] = geo.window ? geo.window : [geo.glass.cx - geo.glass.r, geo.glass.cy - geo.glass.r * aspect, geo.glass.r * 2, geo.glass.r * 2 * aspect];
@@ -322,6 +325,18 @@ export function mountMachine(host, options) {
     L.lights = ["a", "b"].map((n) => place(layer("i", `light-${n}`, "light round", shake), ...geo.window));
     L.hole = L.food = place(picture("hob-pot", "", shake), ...geo.pot);
     steamAt(shake, "pot", geo.pot);
+    L.standby = place(layer("i", "standby", "standby", shake), ...geo.display);
+    L.digits = place(layer("canvas", "digits", "digits", shake), ...geo.display);
+    resize();
+  }
+  // The cup stands in front of the machine, on its tray, only while it is on.
+  function buildCoffee(geo, frame, shake) {
+    L = { frame, shake };
+    paint = null;
+    picture("coffee-closed", "picture", shake, "body").addEventListener("load", () => { delete frame.dataset.waiting; });
+    L.lights = ["a", "b"].map((n) => place(layer("i", `light-${n}`, "light soft", shake), ...geo.window));
+    L.hole = L.food = place(picture("coffee-cup", "", shake), ...geo.cup);
+    steamAt(shake, "cup", cupSteam(geo));
     L.standby = place(layer("i", "standby", "standby", shake), ...geo.display);
     L.digits = place(layer("canvas", "digits", "digits", shake), ...geo.display);
     resize();

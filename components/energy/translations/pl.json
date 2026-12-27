@@ -271,12 +271,14 @@
         "oven": "Piekarnik",
         "hob": "Płyta grzewcza",
         "kettle": "Czajnik",
+        "coffee_machine": "Ekspres do kawy",
         "fridge": "Lodówka"
       }
     },
     "device": {
       "now": "teraz",
       "of_full": "{share} pełnej mocy ({value})",
+      "of_typical": "około {share} pełnej mocy (typowo {value})",
       "now_most": "teraz, najwięcej dziś {value}",
       "axis_now": "teraz",
       "today": "Dziś",
