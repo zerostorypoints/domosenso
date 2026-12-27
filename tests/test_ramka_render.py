@@ -1102,6 +1102,7 @@ AIR_LIMITS = {"score_fair": 80, "score_poor": 60, "co2_raised": 800, "co2_high":
 # SPEC-057: the caption names 1 folder level by default.
 PHOTO_DEFAULTS = {"input_number.ramka_photo_count": 5, "input_number.ramka_photo_s": 10,
                   "input_select.ramka_photo_caption_levels": "1"}
+PHOTO_REPEAT = {"input_number.ramka_photo_repeat": 1000}  # a group of its own: seeded in a home that tuned the others
 # The Plants page's settings (SPEC-022), with the demo home's plants.
 PLANT_SETTINGS = {"input_number.ramka_plants_per_page": 6, "input_number.ramka_plants_page_s": 10}
 # The albums are no helper: the reset sends event ramka_photo_albums with all albums, the ticks kept.
@@ -1252,7 +1253,7 @@ DEFAULTS = {
     "input_number.ramka_lux_max": 200, "input_boolean.ramka_ambient_music": "on",
     "input_select.ramka_theme_mode": "dark", "input_boolean.ramka_settings_advanced": "off",
     **{f"input_boolean.ramka_page_{v}": "on" for v in PAGE_VIEWS},
-    **PHOTO_DEFAULTS, **PLANT_SETTINGS, **AIR_DEFAULTS, **CLIMATE_THRESHOLDS, **CLIMATE_NEUTRAL, **CLIMATE_SLOTS,
+    **PHOTO_DEFAULTS, **PHOTO_REPEAT, **PLANT_SETTINGS, **AIR_DEFAULTS, **CLIMATE_THRESHOLDS, **CLIMATE_NEUTRAL, **CLIMATE_SLOTS,
     **MUSIC_TURN_DEFAULTS,
     **WEATHER_DEFAULTS,
 }
@@ -1301,7 +1302,7 @@ PAGE_OF = {
     **{e: "general" for e in DEFAULTS if not e.startswith("input_boolean.ramka_page_")},
     **{e: "controls" for e in CONTROLS_SETTINGS},
     "input_boolean.ramka_ambient_music": None,
-    **{e: "photos" for e in PHOTO_DEFAULTS}, **{e: "plants" for e in PLANT_SETTINGS}, **{e: "air" for e in AIR_DEFAULTS},
+    **{e: "photos" for e in {**PHOTO_DEFAULTS, **PHOTO_REPEAT}}, **{e: "plants" for e in PLANT_SETTINGS}, **{e: "air" for e in AIR_DEFAULTS},
     **{e: "climate" for e in {**CLIMATE_SLOTS, **CLIMATE_THRESHOLDS, **CLIMATE_NEUTRAL}},
     **{f"input_boolean.ramka_page_{v}": v for v in PAGE_VIEWS},
     # The visual's settings are the Live visualization sub-view's (SPEC-025 amendment 1); its switch
@@ -1317,7 +1318,7 @@ GROUP_OF = {
     **{f"input_boolean.ramka_page_{v}": "pages" for v in PAGE_VIEWS},
     **{e: "music_visual" for e in MUSIC_DEFAULTS}, **{e: "music_look" for e in LOOK_DEFAULTS},
     **{e: "music_profiles" for e in PROFILE_DEFAULTS},
-    **{e: "photos" for e in PHOTO_DEFAULTS}, **{e: "plants" for e in PLANT_SETTINGS}, **{e: "air" for e in AIR_DEFAULTS},
+    **{e: "photos" for e in PHOTO_DEFAULTS}, **{e: "photo_repeat" for e in PHOTO_REPEAT}, **{e: "plants" for e in PLANT_SETTINGS}, **{e: "air" for e in AIR_DEFAULTS},
     **{e: "climate_slots" for e in CLIMATE_SLOTS}, **{e: "climate" for e in {**CLIMATE_THRESHOLDS, **CLIMATE_NEUTRAL}},
 }
 # Helpers that are state, not settings: no settings page shows them (SPEC-021, the standing rule).
@@ -1537,9 +1538,9 @@ def test_seed_rule_keeps_tuned_values(demo, plain):
     package = demo["package.yaml"]
     fresh = at_minimum(package)
     music = ["music_visual", "music_look", "music_profiles"]
-    assert seed_groups(package, fresh) == ["pages", "presence_display", "music_turn", "weather", *music, "photos", "plants", "air", "climate", "climate_slots"]
+    assert seed_groups(package, fresh) == ["pages", "presence_display", "music_turn", "weather", *music, "photos", "photo_repeat", "plants", "air", "climate", "climate_slots"]
     upgraded = {**fresh, "input_number.ramka_off_delay_s": 600.0}
-    assert seed_groups(package, upgraded) == ["pages", "music_turn", "weather", *music, "photos", "plants", "air", "climate", "climate_slots"]
+    assert seed_groups(package, upgraded) == ["pages", "music_turn", "weather", *music, "photos", "photo_repeat", "plants", "air", "climate", "climate_slots"]
     on_purpose = {**tuned(package), "input_number.ramka_near_s": 1.0}
     assert seed_groups(package, on_purpose, rooms=[]) == ["pages", *music]
     seeded = {**tuned(package), "input_boolean.ramka_settings_seeded": "on"}
@@ -1561,16 +1562,18 @@ def test_seed_rule_keeps_tuned_values(demo, plain):
                                                                      if e.startswith("input_number.")}}, rooms=[])
     # unknown and unavailable count as untouched.
     unknown = {**fresh, "input_number.ramka_lux_max": "unknown", "input_number.ramka_near_cm": "unavailable"}
-    assert seed_groups(package, unknown) == ["pages", "presence_display", "music_turn", "weather", *music, "photos", "plants", "air", "climate", "climate_slots"]
+    assert seed_groups(package, unknown) == ["pages", "presence_display", "music_turn", "weather", *music, "photos", "photo_repeat", "plants", "air", "climate", "climate_slots"]
     # Without music_visual there is no music group at all.
-    assert seed_groups(plain["package.yaml"], at_minimum(plain["package.yaml"])) == ["pages", "presence_display", "music_turn", "weather", "photos", "plants", "air", "climate", "climate_slots"]
+    assert seed_groups(plain["package.yaml"], at_minimum(plain["package.yaml"])) == ["pages", "presence_display", "music_turn", "weather", "photos", "photo_repeat", "plants", "air", "climate", "climate_slots"]
     # Photos and air are seeded while untouched after the flag too: a home that ran 0.4.0 before
     # amendment 1 gets them at its next start (unknown), one that tuned them keeps them.
     assert seed_groups(plain["package.yaml"], {**at_minimum(plain["package.yaml"]),
-                                               "input_boolean.ramka_settings_seeded": "on"}, rooms=[]) == ["music_turn", "weather", "photos", "plants", "air", "climate_slots"]
+                                               "input_boolean.ramka_settings_seeded": "on"}, rooms=[]) == ["music_turn", "weather", "photos", "photo_repeat", "plants", "air", "climate_slots"]
     one_tuned = {**music_tuned, "input_number.ramka_photo_count": "unknown", "input_number.ramka_photo_s": "unknown",
                  **{f"input_number.ramka_air_{k}": "unknown" for k in AIR_LIMITS}, "input_number.ramka_air_co2_high": 1500.0}
     assert seed_groups(package, one_tuned, rooms=[]) == ["photos"]
+    # The photos before one comes again: a home that tuned its photos before that setting gets its value.
+    assert seed_groups(package, {**music_tuned, "input_number.ramka_photo_repeat": 0.0}, rooms=[]) == ["photo_repeat"]
     # The climate rooms are seeded while the sensor has none (amendment 2), whatever the flag; any
     # list, even an empty one the settings page saved, is the home's.
     assert seed_groups(package, music_tuned) == ["climate"]
@@ -1604,7 +1607,7 @@ def test_reset_page_and_groups(demo):
     assert run_reset(package) == everything
     for page in ["general"] + PAGE_VIEWS + ["controls", "music_live"]:
         assert set(run_reset(package, page=page)) == {e for e in everything if PAGE_OF[e] == page}, page
-    for group in ("presence_display", "pages", "music_turn", "weather", "music_visual", "music_look", "music_profiles", "photos", "plants", "air", "climate",
+    for group in ("presence_display", "pages", "music_turn", "weather", "music_visual", "music_look", "music_profiles", "photos", "photo_repeat", "plants", "air", "climate",
                   "climate_slots"):
         assert set(run_reset(package, groups=[group])) == {e for e in everything if GROUP_OF[e] == group}, group
     assert set(run_reset(package, groups="pages")) == {e for e in everything if GROUP_OF[e] == "pages"}
@@ -1624,7 +1627,7 @@ def test_reset_page_and_groups(demo):
     assert set(fields) == {"page", "groups"}
     assert fields["page"]["selector"]["select"]["options"] == ["general"] + PAGE_VIEWS + ["controls", "music_live", "music_sensor"]
     assert fields["groups"]["selector"]["select"]["options"] == ["presence_display", "pages", "music_turn", "weather", "music_visual", "music_look", "music_profiles",
-                                                                 "photos", "plants", "air", "climate", "climate_slots"]
+                                                                 "photos", "photo_repeat", "plants", "air", "climate", "climate_slots"]
 
 
 def maximal_inputs() -> dict:
@@ -2155,7 +2158,7 @@ BASIC = {
 BASIC["music"] |= {MUSIC_LIVE}
 BASIC[LIVE_VIEW] = {"input_select.ramka_music_visual", "input_select.ramka_music_spectrum_flavour",
                     "input_boolean.ramka_settings_advanced", MUSIC_SOURCE}
-BASIC["photos"] |= {"input_number.ramka_photo_count", "input_number.ramka_photo_s", "input_boolean.ramka_settings_advanced"}
+BASIC["photos"] |= {"input_number.ramka_photo_count", "input_number.ramka_photo_s", "input_number.ramka_photo_repeat", "input_boolean.ramka_settings_advanced"}
 BASIC["climate"] |= {"input_boolean.ramka_settings_advanced"}
 BASIC["plants"] |= {"input_number.ramka_plants_per_page", "input_boolean.ramka_settings_advanced"}
 BASIC["air"] |= {f"input_boolean.ramka_air_{r}" for r in AIR_READINGS} | {"input_boolean.ramka_settings_advanced"}
@@ -3215,6 +3218,9 @@ def test_photo_settings_drive_the_loop(demo):
     assert stage[0] == {"action": "script.ramka_photo_show"}
     [pick] = [s for s in package["script"]["ramka_photo_series_new"]["sequence"] if s.get("action") == "shell_command.ramka_pick"]
     assert ha(pick["data"]["count"], states={"input_number.ramka_photo_count": "3"}) == "3"
+    assert ha(pick["data"]["again_after"], states={"input_number.ramka_photo_repeat": "300.0"}) == "300"
+    assert ha(pick["data"]["again_after"]) == "1000"
+    assert " --again-after=300 '2026 Bern'" in ha(package["shell_command"]["ramka_pick"], count=5, again_after=300, albums=["2026 Bern"])
     attrs = {ALBUMS: {"chosen": ["2024 Kreta", "2026 Bern"], "all": False}}
     assert ha_value(pick["data"]["albums"], attrs=attrs) == ["2024 Kreta", "2026 Bern"]
     # 0.4.0's sensor, without `all`: the chosen ones.
@@ -3234,7 +3240,7 @@ def test_pick_command_quotes_every_album(demo):
 
     package = demo["package.yaml"]
     prog, args = package["shell_command"]["ramka_pick"].split(" ", 1)
-    head = ["python3", "/config/shell/ramka_pick.py", "/config/www/ramka", "3"]
+    head = ["python3", "/config/shell/ramka_pick.py", "/config/www/ramka", "3", "--again-after=1000"]
     for albums in (["2026"], ["Wakacje nad morzem", "Tom's party"], []):
         assert shlex.split(f"{prog} {ha(args, count=3, albums=albums)}") == head + albums
     # A string is not a list of albums (a template that did not render to a list): every album.
@@ -3345,6 +3351,7 @@ def test_time_per_photo_in_photos_basic(demo):
         [entities] = [c for c in basic["cards"] if c["type"] == "entities"]
         assert [r["entity"] for r in rows(entities)] == [
             "input_boolean.ramka_page_photos", "input_number.ramka_photo_count", "input_number.ramka_photo_s",
+            "input_number.ramka_photo_repeat",
             "input_select.ramka_photo_caption_levels", "input_boolean.ramka_settings_advanced"], lang
         [levels] = [r for r in rows(entities) if r["entity"] == "input_select.ramka_photo_caption_levels"]
         assert levels["type"] == "custom:ramka-info-select-row" and set(levels["descriptions"]) == {"1", "2", "3", "all"}, lang

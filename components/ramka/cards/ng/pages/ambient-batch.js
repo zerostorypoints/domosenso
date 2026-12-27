@@ -32,6 +32,12 @@ export function createBatch({ readIndex = fetchIndex, random = Math.random, refr
   let generation = 0, pass, fingerprint, previous, active = false, draw, index;
   let cuts = [], ms, pending = false;
   const replaced = new Set();
+  // The photos of the breaks, the newest last: as many as the setting keeps from coming again.
+  let shown = [], again = 1000;
+  function remember(entries) {
+    const paths = new Set(entries.map(x => x.path));
+    shown = [...shown.filter(x => !paths.has(x)), ...paths].slice(again ? -again : Infinity);
+  }
   function clear() {
     prepare();
     generation++;
@@ -57,6 +63,8 @@ export function createBatch({ readIndex = fetchIndex, random = Math.random, refr
     index = c.index;
     const seconds = Number(ctx.state(c.seconds).value);
     ms = (seconds >= 3 && seconds <= 120 ? seconds : 10) * 1000;
+    const repeat = Number(ctx.state(c.repeat).value);
+    again = c.repeat && repeat >= 0 ? repeat : 1000;
     pending = true;
     const mine = generation;
     readIndex(index).then(entries => {
@@ -64,8 +72,11 @@ export function createBatch({ readIndex = fetchIndex, random = Math.random, refr
       pending = false;
       const folders = selected.available && new Set(selected.available);
       const allowed = folders ? entries.filter(x => folders.has(x?.folder)) : entries;
-      draw = drawAlbum(allowed, selected, previous, cuts.length, random);
-      if (draw) previous = draw.album;
+      draw = drawAlbum(allowed, selected, previous, cuts.length, random, shown);
+      if (draw) {
+        previous = draw.album;
+        remember(draw.groups.flat());
+      }
       refresh();
     }, () => { if (mine === generation) pending = false; });
     return active;
@@ -99,6 +110,7 @@ export function createBatch({ readIndex = fetchIndex, random = Math.random, refr
     if (replacement) {
       replaced.add(replacement);
       group[pic.view] = replacement;
+      remember([replacement]);
     } else group.splice(pic.view,1);
     refresh();
   }

@@ -447,6 +447,8 @@ views:
                 name: "Photos per series"
               - entity: input_number.ramka_photo_s
                 name: "Time per photo"
+              - entity: input_number.ramka_photo_repeat
+                name: "A photo comes again after (photos)"
               - type: custom:ramka-info-select-row
                 entity: input_select.ramka_photo_caption_levels
                 name: "Folder levels in the caption"

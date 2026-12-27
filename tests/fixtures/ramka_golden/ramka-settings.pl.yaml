@@ -447,6 +447,8 @@ views:
                 name: "Zdjęć w serii"
               - entity: input_number.ramka_photo_s
                 name: "Czas na zdjęcie"
+              - entity: input_number.ramka_photo_repeat
+                name: "Zdjęcie wraca najwcześniej po (liczba zdjęć)"
               - type: custom:ramka-info-select-row
                 entity: input_select.ramka_photo_caption_levels
                 name: "Poziomy folderów w podpisie"

@@ -34,7 +34,17 @@ export function localPath(index, path) {
   return index.slice(0, -"index.json".length) + path.split("/").map(encodeURIComponent).join("/");
 }
 
-export function drawAlbum(entries, selection, previous, slots, random = Math.random) {
+function shuffle(list, random) {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
+
+// `shown`: the paths shown before, the newest last. They come again only when nothing else is left, the
+// oldest first. An album with too few new photos for the breaks is filled up from the next ones.
+export function drawAlbum(entries, selection, previous, slots, random = Math.random, shown = []) {
   if (!slots || !selection || !Array.isArray(selection.chosen)) return null;
   const selected = selection.chosen.filter(safePath).sort((a,b) => b.length - a.length);
   const seen = new Set(), albums = new Map();
@@ -49,12 +59,29 @@ export function drawAlbum(entries, selection, previous, slots, random = Math.ran
     albums.get(album).push(entry);
   }
   if (!albums.size) return null;
-  if (albums.size > 1) albums.delete(previous);
-  const album = [...albums.keys()][Math.floor(random() * albums.size)];
-  const reserve = albums.get(album);
-  for (let i = reserve.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [reserve[i], reserve[j]] = [reserve[j], reserve[i]];
+  const age = new Map(shown.map((path, i) => [path, i]));
+  const fresh = new Map();
+  for (const [name, list] of albums) {
+    const left = list.filter(x => !age.has(x.path));
+    if (left.length) fresh.set(name, left);
+  }
+  const old = [...albums.values()].flat().filter(x => age.has(x.path)).sort((x,y) => age.get(x.path) - age.get(y.path));
+  const wanted = slots === 1 ? 3 : 5;
+  let album, reserve;
+  if (fresh.size) {
+    const names = [...fresh.keys()].filter(name => fresh.size === 1 || name !== previous);
+    album = names[Math.floor(random() * names.length)];
+    reserve = shuffle(fresh.get(album), random);
+    const others = shuffle([...fresh.keys()].filter(name => name !== album && name !== previous), random);
+    if (fresh.has(previous) && previous !== album) others.push(previous);
+    for (const name of others) {
+      if (reserve.length >= wanted) break;
+      reserve.push(...shuffle(fresh.get(name), random));
+    }
+    if (reserve.length < wanted) reserve.push(...old.slice(0, wanted - reserve.length));
+  } else {
+    reserve = old;
+    album = [...albums].find(([, list]) => list.includes(reserve[0]))[0];
   }
   const groups = splitPhotos(reserve.length, slots).map(n => reserve.splice(0,n));
   return { album, groups, reserve };

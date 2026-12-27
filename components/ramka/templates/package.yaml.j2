@@ -419,6 +419,8 @@
     them, and the reset sets them with its event, the ('event', key, page, group, event data) entry:
     all albums, the ticked ones kept. -#]
 [%- set photo_defaults = {'photo_count': 5, 'photo_s': 10} -%]
+[#- Photos before one comes again. A group of its own: a home that tuned the two above gets its value at the next start. -#]
+[%- set photo_repeat = 1000 -%]
 [#- The Plants page (SPEC-022): plants per page and seconds per page, read live by plants-card and
     by the plants stage of the ambient loop. -#]
 [%- set plant_defaults_live = {'plants_per_page': 6, 'plants_page_s': 10} -%]
@@ -429,6 +431,7 @@
 [%- set _ = settings.append(('event', 'photo_albums', 'photos', 'photos', {'all': true})) -%]
 [%- set _ = settings.append(('input_select', 'photo_caption_levels', 'photos', 'photos', '1')) -%]
 [%- for key, value in photo_defaults.items() -%][%- set _ = settings.append(('input_number', key, 'photos', 'photos', value)) -%][%- endfor -%]
+[%- set _ = settings.append(('input_number', 'photo_repeat', 'photos', 'photo_repeat', photo_repeat)) -%]
 [%- endif -%]
 [#- The Ramka's named colours (cards/lib/colours.js, COLOURS: the ids in the dropdowns' order, each a
     series colour of the theme): the options of every colour select. colour_slots: the theme slot of
@@ -1030,6 +1033,13 @@ input_number:
     step: 1
     unit_of_measurement: s
     mode: slider
+  [[ p ]]_photo_repeat:
+    name: [[ named(' photos before one comes again') ]]
+    icon: mdi:image-sync
+    min: 0
+    max: 5000
+    step: 100
+    mode: slider
   [%- endif %]
   [%- if inputs.plants is defined %]
   [[ p ]]_plants_per_page:
@@ -1187,12 +1197,12 @@ shell_command:
   # shell/ramka_index.py writes index.json (event and EXIF date per photo) into the photo folder for
   # the photo card's caption; it runs at start and whenever the number of photos changes.
   [[ p ]]_index: [[ index_command | yaml ]]
-  # The next series: the next album, event and `count` photos of the rotation cycles (inside the
-  # chosen albums when there are any; shell/ramka_pick.py, its cycles in .ramka_rotation.json), as JSON on stdout for the loop's
+  # The next series: `count` photos, none of the last `again_after` ones shown (inside the chosen
+  # albums when there are any; shell/ramka_pick.py, its memory in .ramka_rotation.json), as JSON on stdout for the loop's
   # response_variable. A templated command runs without a shell, its arguments split like a shell's:
   # each album is single-quoted, a quote in its name closed, escaped and reopened.
   [[ p ]]_pick: >-
-    python3 /config/shell/[% if photo_source %]ramka_source.py pick [[ photo_dir ]] '[[ photo_source ]]' /config[% else %]ramka_pick.py [[ photo_dir ]][% endif %] {{ count | default(5) }}{% for a in (albums if albums is defined and albums is not string and albums is iterable else []) %} '{{ a | replace("'", "'\\''") }}'{% endfor %}
+    python3 /config/shell/[% if photo_source %]ramka_source.py pick [[ photo_dir ]] '[[ photo_source ]]' /config[% else %]ramka_pick.py [[ photo_dir ]][% endif %] {{ count | default(5) }} --again-after={{ again_after | default([[ photo_repeat ]]) | int([[ photo_repeat ]]) }}{% for a in (albums if albums is defined and albums is not string and albums is iterable else []) %} '{{ a | replace("'", "'\\''") }}'{% endfor %}
   # The albums to choose from (sensor.[[ p ]]_photo_albums): every folder that holds photos at some depth (SPEC-057).
   [[ p ]]_albums: [[ albums_command | yaml ]]
 [%- endif %]
@@ -2446,8 +2456,8 @@ script:
           entity_id: input_text.[[ p ]]_photo
         data:
           value: "{{ photos[index] }}"
-  # A new series (SPEC-026): shell/ramka_pick.py takes the next album of its cycle (inside the
-  # chosen albums), the next event in it, then up to `count` photos not yet shown from it. An
+  # A new series (SPEC-026): shell/ramka_pick.py draws `count` photos inside the chosen albums, from one
+  # event or, when it has too few, the next ones too; none of the last `again_after` ones shown. An
   # empty folder tree gives an empty series. Returns once sensor.[[ p ]]_photo_series holds it.
   [[ p ]]_photo_series_new:
     alias: [[ named(' photo series new') ]]
@@ -2458,6 +2468,7 @@ script:
       - action: shell_command.[[ p ]]_pick
         data:
           count: "{{ states('input_number.[[ p ]]_photo_count') | int([[ photo_defaults.photo_count ]]) }}"
+          again_after: "{{ states('input_number.[[ p ]]_photo_repeat') | int([[ photo_repeat ]]) }}"
           # All albums ticked, none chosen, or the sensor not there yet: every album.
           albums: >-
             {{ [] if state_attr('sensor.[[ p ]]_photo_albums', 'all') else state_attr('sensor.[[ p ]]_photo_albums', 'chosen') or [] }}
@@ -3164,7 +3175,7 @@ script:
         selector:
           select:
             multiple: true
-            options: ["presence_display", "pages", "music_turn", "weather", "music_visual", "music_look", "music_profiles", "photos", "plants", "air", "climate", "climate_slots"]
+            options: ["presence_display", "pages", "music_turn", "weather", "music_visual", "music_look", "music_profiles", "photos", "photo_repeat", "plants", "air", "climate", "climate_slots"]
     sequence:
       - variables:
           only_page: "{{ page | default('', true) }}"
@@ -4220,6 +4231,8 @@ automation:
   #   on, so a home that had the profiles before they were editable gets their values;
   # - photos and air (SPEC-021 amendment 1): their numbers untouched; also after the flag is on, so
   #   a home that ran 0.4.0 before them gets them at its next start.
+  # - photo_repeat: the photos before one comes again untouched (0, the minimum: no limit); also after
+  #   the flag is on, so a home that tuned its photos before it gets 1000.
   # - climate: the rooms while sensor.<prefix>_climate_rooms has none; climate_slots: the number
   #   until input_boolean.<prefix>_climate_slots_seeded is on, and only while it is the slider's min
   #   (a fresh helper's state; a home that had another number keeps it), or whenever it is unknown.
@@ -4239,7 +4252,7 @@ automation:
     actions:
       - variables:
           seed_groups: >-
-            {% set untouched = namespace(presence=true, music_turn=true, weather=true, music=true, look=true, profiles=true, photos=true, plants=true, air=true, climate_slots=true) %}
+            {% set untouched = namespace(presence=true, music_turn=true, weather=true, music=true, look=true, profiles=true, photos=true, photo_repeat=true, plants=true, air=true, climate_slots=true) %}
 [%- if inputs.climate is defined %]
             {% set untouched_climate = state_attr('sensor.[[ p ]]_climate_rooms', 'rooms') is none %}
 [%- endif %]
@@ -4252,7 +4265,7 @@ automation:
 [%- set plant_numbers = [] if inputs.plants is not defined else ['input_number.' ~ p ~ '_plants_per_page', 'input_number.' ~ p ~ '_plants_page_s'] %]
 [%- set air_numbers = [] %]
 [%- for s in settings if s[3] == 'air' and s[0] == 'input_number' %][% set _ = air_numbers.append('input_number.' ~ p ~ '_' ~ s[1]) %][% endfor %]
-[%- for group, numbers in [('photos', photo_numbers), ('plants', plant_numbers), ('air', air_numbers)] if numbers %]
+[%- for group, numbers in [('photos', photo_numbers), ('photo_repeat', [] if inputs.photo_dir is not defined else ['input_number.' ~ p ~ '_photo_repeat']), ('plants', plant_numbers), ('air', air_numbers)] if numbers %]
             {% for e in [[ numbers | tojson ]] if states(e) not in ['unknown', 'unavailable'] and states(e) | float(-1) != state_attr(e, 'min') | float(-2) %}{% set untouched.[[ group ]] = false %}{% endfor %}
 [%- endfor %]
 [%- if inputs.climate is defined %]
@@ -4269,7 +4282,7 @@ automation:
             {% for e in [[ profile_numbers | tojson ]] if states(e) not in ['unknown', 'unavailable'] and states(e) | float(-1) != state_attr(e, 'min') | float(-2) %}{% set untouched.profiles = false %}{% endfor %}
 [%- endif %]
             {% set first = not is_state('input_boolean.[[ p ]]_settings_seeded', 'on') %}
-            {{ ((['pages'] + (['presence_display'] if untouched.presence else [])) if first else [])[% if mp %] + (['music_turn'] if untouched.music_turn else [])[% endif %] + (['weather'] if untouched.weather else [])[% if music_visual %] + (['music_visual'] if untouched.music else []) + (['music_look'] if untouched.look else []) + (['music_profiles'] if untouched.profiles else [])[% endif %][% if photo_numbers %] + (['photos'] if untouched.photos else [])[% endif %][% if plant_numbers %] + (['plants'] if untouched.plants else [])[% endif %][% if air_numbers %] + (['air'] if untouched.air else [])[% endif %][% if inputs.climate is defined %] + (['climate'] if untouched_climate else []) + (['climate_slots'] if untouched.climate_slots else [])[% endif %] }}
+            {{ ((['pages'] + (['presence_display'] if untouched.presence else [])) if first else [])[% if mp %] + (['music_turn'] if untouched.music_turn else [])[% endif %] + (['weather'] if untouched.weather else [])[% if music_visual %] + (['music_visual'] if untouched.music else []) + (['music_look'] if untouched.look else []) + (['music_profiles'] if untouched.profiles else [])[% endif %][% if photo_numbers %] + (['photos'] if untouched.photos else []) + (['photo_repeat'] if untouched.photo_repeat else [])[% endif %][% if plant_numbers %] + (['plants'] if untouched.plants else [])[% endif %][% if air_numbers %] + (['air'] if untouched.air else [])[% endif %][% if inputs.climate is defined %] + (['climate'] if untouched_climate else []) + (['climate_slots'] if untouched.climate_slots else [])[% endif %] }}
       - if:
           - condition: template
             value_template: "{{ seed_groups | count > 0 }}"

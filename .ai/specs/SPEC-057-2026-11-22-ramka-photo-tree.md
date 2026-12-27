@@ -172,19 +172,20 @@ same owner then saw single photos twice. The history of 918 photos shown had two
 shot in two files (`x.jpg` and `x_.jpg` in one folder, a whole trip saved again in another), and 12
 photos shown again right after a restart of Home Assistant.
 
-- In a cycle an event shows all its photos up to 100, and ten times the square root of their number
-  above that. It is drawn at random, weighted by the photos it still has to show. All photos of every
-  event in one cycle would fix each folder's share at its share of the photos whatever the weights
-  are: small folders would run out first and the large ones be left over.
+- A photo does not come again for a set number of photos (`input_number.<prefix>_photo_repeat`, default
+  1000, at most half of the photos there are). There is no cycle any more: one over all photos would
+  fix each folder's share at its share of the photos whatever the weights are, and it keeps a photo
+  away for as long as the archive is large, which the owner found too long.
+- An event is drawn at random, weighted by the square root of its photos.
 - The five events shown last rest while others have photos left.
-- An event with too few photos left does not end the series: the next event drawn fills it up, but
-  never from a new cycle.
+- An event with too few photos left does not end the series: the next event drawn fills it up.
 - With `photo_source`, each photo shown leaves its look (a difference hash of 16 x 16 points of the copy
   made for the screen). A photo within 24 points of a remembered one, in any of four rotations, is
-  passed over and counts as shown. Measured on 118 photos: copies differ in up to 13 points,
-  different photos in 48 and more. The last 4000 looks are kept, until the next cycle.
+  passed over. Measured on 118 photos: copies differ in up to 13 points,
+  different photos in 48 and more. As many looks count as photos that rest.
 - With Ramka NG, automation `<prefix>_ng_photo_after_restart` moves the restored series on by the
   photos of one minute: Home Assistant restores its position from before the last photos.
 
-`.ramka_rotation.json` becomes `{"photos", "taken", "recent", "looks"}`; what an earlier picker showed
-counts for the running cycle.
+`.ramka_rotation.json` becomes `{"photos", "shown", "recent", "looks"}`; what an earlier picker showed
+counts as shown lately. Ramka NG's Ambient with photos between its screens keeps the same number in the
+browser: it drew from the 40 photos of the last two series without knowing what it had shown.

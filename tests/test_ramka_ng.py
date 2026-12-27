@@ -917,7 +917,7 @@ def test_ng_config_carries_every_page_source(tmp_path):
         pf = _cards(classic, "photo-frame-card")[0]
         assert card["photos"] == {"image": pf["entity"], "series": f"sensor.{p}_photo_series", "path": pf["path_entity"],
                                   "albums": f"sensor.{p}_photo_albums", "count": f"input_number.{p}_photo_count",
-                                  "seconds": f"input_number.{p}_photo_s", "index": pf["index"],
+                                  "seconds": f"input_number.{p}_photo_s", "repeat": f"input_number.{p}_photo_repeat", "index": pf["index"],
                                   "caption_levels": pf["caption_levels_entity"]}
         fp = _cards(classic, "floorplan-card")[0]
         assert card["floorplan"] == {"config": _without(fp, "grid_options"), "layers": fp["layers"]}

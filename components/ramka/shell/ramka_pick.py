@@ -1,21 +1,20 @@
 #!/usr/bin/env python3
-"""Pick the Ramka's next photo series from the photo tree. No photo comes twice in a cycle, and a
-large folder does not crowd out the small ones.
+"""Pick the Ramka's next photo series from the photo tree. A photo shown does not come again for a set
+number of photos, and a large folder does not crowd out the small ones.
 
 The photo tree is every folder below the root that holds JPEGs at some depth; hidden folders and
 @-folders such as a NAS's @eaDir are skipped, and photos directly in the root are not shown. A
-folder that holds photos itself is an event. In a cycle an event of up to 100 photos shows each of
-them once, a larger one ten times the square root of its photos (350 of 1200). Each draw:
+folder that holds photos itself is an event. Each draw:
 
-1. takes an event at random, weighted by the photos it still has to show in the running cycle; the
-   events shown last rest while others have photos left;
-2. shows up to N of those photos, in random order. When the event has fewer, the next event drawn
-   fills the series up;
-3. starts a new cycle once every event of the chosen folders has shown its photos. A large event
-   goes on with the photos it has not shown yet.
+1. leaves out the photos among the last `--again-after` ones shown (at most half of all, so that there
+   is always something to draw from);
+2. takes an event at random, weighted by the square root of its photos; the events shown last rest
+   while others have photos;
+3. shows up to N of its photos, in random order, first those it has not shown since it last went
+   through all of them. When it has fewer than N, the next event drawn fills the series up.
 
-The cycle lives in <root>/../.ramka_rotation.json, outside the photo tree. Folders and photos added
-since join the running cycle, removed ones drop out. With albums chosen on the settings dashboard's
+The memory of what was shown lives in <root>/../.ramka_rotation.json, outside the photo tree. Folders and photos added
+since are drawn from at once, removed ones drop out. With albums chosen on the settings dashboard's
 Photos page (folder paths, "2025" or "2025/Lisbon"), only folders inside them are drawn from; a
 chosen path that is gone is skipped, and with none left every folder is, each said on stderr.
 Prints JSON for the ambient loop's response_variable:
@@ -27,7 +26,7 @@ Prints JSON for the ambient loop's response_variable:
 Called by the ramka package's shell_command.<prefix>_pick with the photo_dir input (installed as
 /config/shell/ramka_pick.py):
 
-    python3 /config/shell/ramka_pick.py [/config/www/ramka] [5] [<album path> ...]
+    python3 /config/shell/ramka_pick.py [/config/www/ramka] [5] [--again-after=1000] [<album path> ...]
 
 and with --albums, every folder that holds photos at some depth, the albums to choose from (the
 index automation's shell_command.<prefix>_albums):
@@ -44,7 +43,8 @@ import sys
 
 STATE_NAME = ".ramka_rotation.json"
 MAX_PATH = 255  # input_text.<prefix>_photo holds "<folder path>/<file>"
-WHOLE = 10  # an event of up to WHOLE * WHOLE photos shows them all in one cycle
+AGAIN_AFTER = 1000  # photos before one comes again, when the caller does not say
+MEMORY = 5000  # photos shown that are remembered: the most --again-after can ask for
 REST = 5  # the events shown last, which rest while others have photos left
 DRAWS = 12  # events drawn at most to fill one series
 LONG_DIR = "@ramka-long"  # stand-ins for longer paths; "@" keeps it out of the draw and the index walk
@@ -127,55 +127,51 @@ def save_state(path, state):
         print(f"rotation not saved: {e}", file=sys.stderr)
 
 
-def quota(photos):
-    """The photos an event shows in one cycle: all of a small one, a part of a large one."""
-    return min(len(photos), math.ceil(WHOLE * math.sqrt(len(photos))))
+def window(folders, again, so_far=0):
+    """How many of the photos shown last do not come again: `again`, at most half of the photos there
+    are, and at least the `so_far` ones of the running series."""
+    return max(min(again, MEMORY, sum(len(ps) for ps in folders.values()) // 2), so_far)
 
 
-def draw(folders, state, count, new_cycle=True):
-    """The next event and up to `count` of its photos not yet shown, noted in `state`. When every event
-    has shown its photos a new cycle starts, or with new_cycle=False the answer is (None, [])."""
-    taken, recent = state["taken"], state["recent"]
-    left = {f: quota(ps) - taken.get(f, 0) for f, ps in folders.items()}
-    if not any(n > 0 for n in left.values()):
-        if not new_cycle:
-            return None, []
-        for f in folders:
-            taken.pop(f, None)
-        state["looks"].clear()
-        left = {f: quota(ps) for f, ps in folders.items()}
-    left = {f: n for f, n in left.items() if n > 0}
-    weighted = {}
+def draw(folders, state, count, again=AGAIN_AFTER, so_far=0):
+    """The next event and up to `count` of its photos, noted in `state`; (None, []) when the `so_far` photos of
+    the running series leave none."""
+    shown, recent = state["shown"], state["recent"]
+    last = window(folders, again, so_far)
+    resting = set(shown[-last:]) if last else set()
+    free = {f: [p for p in ps if f"{f}/{p}" not in resting] for f, ps in folders.items()}
+    free = {f: ps for f, ps in free.items() if ps}
+    if not free:
+        return None, []
+    names = []
     for rest in (min(REST, len(folders) // 2), 1, 0):
-        resting = recent[-rest:] if rest else []
-        weighted = weighted or {f: n for f, n in left.items() if f not in resting}
-    names = sorted(weighted)
-    folder = random.choices(names, weights=[weighted[f] for f in names])[0]
-    picked = series(folders[folder], state["photos"].setdefault(folder, []), min(count, left[folder]), taken.get(folder, 0))
-    taken[folder] = taken.get(folder, 0) + len(picked)
+        names = names or sorted(f for f in free if f not in (recent[-rest:] if rest else []))
+    folder = random.choices(names, weights=[math.sqrt(len(folders[f])) for f in names])[0]
+    picked = series(free[folder], state["photos"].setdefault(folder, []), count)
+    shown.extend(f"{folder}/{p}" for p in picked)
+    del shown[:-MEMORY]
     recent.append(folder)
     del recent[:-REST]
     return folder, picked
 
 
-def series(photos, cycle, count, taken=0):
-    """Up to `count` different photos of an event not yet shown, added to `cycle`; once every one has
-    been shown, it starts over with all but the `taken` last ones, which the running cycle has shown."""
-    shown = set(cycle)
-    left = [p for p in photos if p not in shown]
+def series(free, went, count):
+    """Up to `count` of an event's free photos in random order, those not among `went`, the ones it has shown
+    since it last went through all; once none is left it starts over."""
+    left = [p for p in free if p not in set(went)]
     if not left:
-        del cycle[:len(cycle) - taken]
-        left = [p for p in photos if p not in set(cycle)]
+        went.clear()
+        left = list(free)
     random.shuffle(left)
     picked = left[:count]
-    cycle.extend(picked)
+    went.extend(picked)
     return picked
 
 
 def fresh_state(state, all_folders):
     """The draw's memory, kept for the folders and photos that still exist, from a file of any earlier picker:
-    `photos` (folder: photos shown), `taken` (folder: how many of them in the running cycle), `recent` (the
-    events shown last, the newest at the end) and `looks` (what the photos shown look like, ramka_source.py)."""
+    `photos` (folder: photos shown since it last went through all), `shown` (the photos shown last, the newest
+    at the end), `recent` (so the events) and `looks` (what those photos look like, ramka_source.py)."""
     recent = state.get("recent")
     if not isinstance(recent, list):
         last = state.get("last_event") or state.get("last")
@@ -185,16 +181,26 @@ def fresh_state(state, all_folders):
     there = {f: set(ps) for f, ps in all_folders.items()}
     photos = {f: [p for p in c if p in there[f]]
               for f, c in state.get("photos", {}).items() if f in all_folders and isinstance(c, list)}
-    taken = state.get("taken")
-    if not isinstance(taken, dict):  # what an earlier picker showed belongs to the running cycle
-        taken = {f: min(len(c), quota(all_folders[f])) for f, c in photos.items()}
+    shown = state.get("shown")
+    if not isinstance(shown, list):  # an earlier picker kept no order: all it showed counts as shown lately
+        shown = [f"{f}/{p}" for f, c in photos.items() for p in c]
     looks = state.get("looks")
     return {
         "photos": photos,
-        "taken": {f: n for f, n in taken.items() if f in all_folders and isinstance(n, int)},
+        "shown": [s for s in shown if isinstance(s, str)][-MEMORY:],
         "recent": [f for f in recent if isinstance(f, str) and f in all_folders],
-        "looks": looks if isinstance(looks, list) else [],
+        "looks": [x for x in looks if isinstance(x, str)][-MEMORY:] if isinstance(looks, list) else [],
     }
+
+
+def options(args):
+    """The arguments behind the count: (--again-after, the album paths)."""
+    given = [a for a in args if a.startswith("--again-after=")]
+    try:
+        again = max(0, int(given[-1].split("=")[1])) if given else AGAIN_AFTER
+    except ValueError:
+        again = AGAIN_AFTER
+    return again, [a for a in args if a not in given]
 
 
 def choose(folders, chosen):
@@ -208,7 +214,7 @@ def choose(folders, chosen):
     return {f: p for f, p in folders.items() if in_branch(f, valid)} if valid else folders
 
 
-def main(root, count, chosen=()):
+def main(root, count, chosen=(), again=AGAIN_AFTER):
     all_folders = leaf_folders(root)
     folders = choose(all_folders, chosen)
     if not folders:
@@ -220,7 +226,7 @@ def main(root, count, chosen=()):
 
     rels = []
     for _ in range(DRAWS):
-        folder, names = draw(folders, state, max(count, 0) - len(rels), new_cycle=not rels)
+        folder, names = draw(folders, state, max(count, 0) - len(rels), again, len(rels))
         rels += [f"{folder.replace(os.sep, '/')}/{n}" for n in names]
         if not names or len(rels) >= count:
             break
@@ -260,4 +266,5 @@ if __name__ == "__main__":
     if sys.argv[2:3] == ["--albums"]:
         print(json.dumps({"albums": albums(leaf_folders(root))}, ensure_ascii=False))
     else:
-        main(root, int(sys.argv[2]) if len(sys.argv) > 2 else 5, sys.argv[3:])
+        again_after, chosen_albums = options(sys.argv[3:])
+        main(root, int(sys.argv[2]) if len(sys.argv) > 2 else 5, chosen_albums, again_after)

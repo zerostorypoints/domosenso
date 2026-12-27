@@ -10,11 +10,12 @@ agent answering an owner's question, and for the owner. Read from the code of th
 - **An event is a folder.** The caption names the folder the photo lies in, exactly as it is
   written on disk, and with the setting "Folder levels in the caption" also the folders above it
   (`Lisbon › Day 1`). Nothing else names it: no album, no tag, no EXIF field.
-- **No photo comes twice in a cycle.** Each time the photos page comes round, an event is drawn at
-  random, then up to five of its photos (the Photos page's count), ten seconds each. An event with
-  too few photos left is followed by the next one in the same series.
-- **A large folder does not crowd out the small ones.** An event of up to 100 photos shows each of
-  them once in a cycle, a larger one a part: 350 of 1200.
+- **A photo does not come again for a set number of photos.** The Photos page's setting "A photo comes
+  again after" says how many (default 1000). Each time the photos page comes round, an event is drawn
+  at random, then up to five of its photos (the page's count), ten seconds each. An event with too few
+  photos is followed by the next one in the same series.
+- **A large folder does not crowd out the small ones.** An event is drawn by the square root of its
+  photos: 1200 photos come about 3.5 times as often as 100, not 12 times.
 - **The date comes from the photo** (EXIF "date taken"), and only when it has none from the file's
   modification time.
 
@@ -93,21 +94,27 @@ lists every event folder (as above) and the folders above them: the photo tree. 
 on the settings dashboard's Photos page (folder paths, `2026` or `2026/07`), only the folders inside
 them count. Then:
 
-1. **An event**, at random, weighted by the photos it still has to show in the running cycle: all of
-   an event of up to 100 photos, ten times the square root of a larger one's (200 of 400, 350 of
-   1200). The five events shown last rest while others have photos left.
-2. **Photos of that event** not yet shown, in random order, up to the Photos page's count (default
-   5). When the event has fewer, the next event drawn fills the series up.
-3. **A new cycle** starts once every event of the chosen folders has shown its photos. A large event
-   goes on with the photos it has not shown yet, and starts over once it has shown all.
+1. **What rests.** The photos among the last ones shown are left out: as many as the setting "A photo
+   comes again after" says (`input_number.<prefix>_photo_repeat`, 0 to 5000, default 1000), but at most
+   half of the photos in the chosen folders, so that there is always something to draw from. 0 is no
+   limit; a 0 becomes 1000 again at the next restart, as with a new setting.
+2. **An event**, at random, weighted by the square root of its photos. The five events shown last
+   rest while others have photos.
+3. **Photos of that event**, in random order, up to the Photos page's count (default 5): first those it
+   has not shown since it last went through all of them. When it has fewer, the next event drawn fills
+   the series up.
 
-With `photo_source`, a photo that looks like one of the last 4000 shown in the cycle is passed over:
-the same shot saved again under another name, smaller, turned or in another folder. Two shots taken one after
-the other still count as two photos.
+With `photo_source`, a photo that looks like one of those that rest is passed over: the same shot saved
+again under another name, smaller, turned or in another folder. Two shots taken one after the other
+still count as two photos.
 
-The cycle is kept in `.ramka_rotation.json` next to `photo_dir` (for `/config/www/ramka`:
-`/config/www/.ramka_rotation.json`). A folder or photo added mid-cycle joins the running cycle; a
-removed one drops out; deleting the file starts the cycle anew.
+Ramka NG's Ambient with photos *between the screens* draws on its own, from the photos in `index.json`, and
+keeps the same number of them from coming again. With `photo_source` those are only the last two
+series; when all of them have been shown, the oldest comes first. A browser forgets this when the page loads anew.
+
+What was shown is kept in `.ramka_rotation.json` next to `photo_dir` (for `/config/www/ramka`:
+`/config/www/.ramka_rotation.json`). A folder or photo added since is drawn
+from at once, a removed one drops out; deleting the file forgets what was shown.
 
 The loop then shows the series for 10 seconds per photo, the page cross-fades from one to the
 next, and the rotation moves on. One pass of the whole rotation with all five pages is 130
@@ -117,10 +124,9 @@ series, shorter.
 
 What follows from that:
 
-- **How the tree is arranged counts for large folders.** A trip of 1000 photos in ten day folders
-  shows all of them in a cycle, in one folder about 320.
-- With 2500 photos in folders of up to 100 and five per series, a cycle is about 500 series (about
-  17 hours of ambient mode at one series every two minutes).
+- **How the tree is arranged counts.** A trip of 1000 photos in ten day folders comes about three
+  times as often as the same photos in one folder.
+- 1000 photos of ten seconds are not quite three hours of photos.
 - To show a set of photos more often, choose its folders as albums on the Photos page.
 - An empty `photo_dir` (no event folder) skips the photos page.
 - Nothing is drawn while the music view is on, the tablet is off or in controls mode: the loop

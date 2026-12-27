@@ -800,6 +800,13 @@ input_number:
     step: 1
     unit_of_measurement: s
     mode: slider
+  ramka_photo_repeat:
+    name: "Ramka photos before one comes again"
+    icon: mdi:image-sync
+    min: 0
+    max: 5000
+    step: 100
+    mode: slider
   ramka_plants_per_page:
     name: "Ramka plants per page"
     icon: mdi:view-grid-outline
@@ -954,12 +961,12 @@ shell_command:
   # shell/ramka_index.py writes index.json (event and EXIF date per photo) into the photo folder for
   # the photo card's caption; it runs at start and whenever the number of photos changes.
   ramka_index: "python3 /config/shell/ramka_index.py /config/www/ramka"
-  # The next series: the next album, event and `count` photos of the rotation cycles (inside the
-  # chosen albums when there are any; shell/ramka_pick.py, its cycles in .ramka_rotation.json), as JSON on stdout for the loop's
+  # The next series: `count` photos, none of the last `again_after` ones shown (inside the chosen
+  # albums when there are any; shell/ramka_pick.py, its memory in .ramka_rotation.json), as JSON on stdout for the loop's
   # response_variable. A templated command runs without a shell, its arguments split like a shell's:
   # each album is single-quoted, a quote in its name closed, escaped and reopened.
   ramka_pick: >-
-    python3 /config/shell/ramka_pick.py /config/www/ramka {{ count | default(5) }}{% for a in (albums if albums is defined and albums is not string and albums is iterable else []) %} '{{ a | replace("'", "'\\''") }}'{% endfor %}
+    python3 /config/shell/ramka_pick.py /config/www/ramka {{ count | default(5) }} --again-after={{ again_after | default(1000) | int(1000) }}{% for a in (albums if albums is defined and albums is not string and albums is iterable else []) %} '{{ a | replace("'", "'\\''") }}'{% endfor %}
   # The albums to choose from (sensor.ramka_photo_albums): every folder that holds photos at some depth (SPEC-057).
   ramka_albums: "python3 /config/shell/ramka_pick.py /config/www/ramka --albums"
 
@@ -1843,8 +1850,8 @@ script:
           entity_id: input_text.ramka_photo
         data:
           value: "{{ photos[index] }}"
-  # A new series (SPEC-026): shell/ramka_pick.py takes the next album of its cycle (inside the
-  # chosen albums), the next event in it, then up to `count` photos not yet shown from it. An
+  # A new series (SPEC-026): shell/ramka_pick.py draws `count` photos inside the chosen albums, from one
+  # event or, when it has too few, the next ones too; none of the last `again_after` ones shown. An
   # empty folder tree gives an empty series. Returns once sensor.ramka_photo_series holds it.
   ramka_photo_series_new:
     alias: "Ramka photo series new"
@@ -1855,6 +1862,7 @@ script:
       - action: shell_command.ramka_pick
         data:
           count: "{{ states('input_number.ramka_photo_count') | int(5) }}"
+          again_after: "{{ states('input_number.ramka_photo_repeat') | int(1000) }}"
           # All albums ticked, none chosen, or the sensor not there yet: every album.
           albums: >-
             {{ [] if state_attr('sensor.ramka_photo_albums', 'all') else state_attr('sensor.ramka_photo_albums', 'chosen') or [] }}
@@ -2476,7 +2484,7 @@ script:
         selector:
           select:
             multiple: true
-            options: ["presence_display", "pages", "music_turn", "weather", "music_visual", "music_look", "music_profiles", "photos", "plants", "air", "climate", "climate_slots"]
+            options: ["presence_display", "pages", "music_turn", "weather", "music_visual", "music_look", "music_profiles", "photos", "photo_repeat", "plants", "air", "climate", "climate_slots"]
     sequence:
       - variables:
           only_page: "{{ page | default('', true) }}"
@@ -3023,6 +3031,16 @@ script:
               entity_id: input_number.ramka_photo_s
             data:
               value: 10
+      - if:
+          - condition: template
+            value_template: >-
+              {{ only_page in ['', 'photos'] and (not only_groups or 'photo_repeat' in only_groups) }}
+        then:
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.ramka_photo_repeat
+            data:
+              value: 1000
       - if:
           - condition: template
             value_template: >-
@@ -4044,6 +4062,8 @@ automation:
   #   on, so a home that had the profiles before they were editable gets their values;
   # - photos and air (SPEC-021 amendment 1): their numbers untouched; also after the flag is on, so
   #   a home that ran 0.4.0 before them gets them at its next start.
+  # - photo_repeat: the photos before one comes again untouched (0, the minimum: no limit); also after
+  #   the flag is on, so a home that tuned its photos before it gets 1000.
   # - climate: the rooms while sensor.<prefix>_climate_rooms has none; climate_slots: the number
   #   until input_boolean.<prefix>_climate_slots_seeded is on, and only while it is the slider's min
   #   (a fresh helper's state; a home that had another number keeps it), or whenever it is unknown.
@@ -4063,12 +4083,13 @@ automation:
     actions:
       - variables:
           seed_groups: >-
-            {% set untouched = namespace(presence=true, music_turn=true, weather=true, music=true, look=true, profiles=true, photos=true, plants=true, air=true, climate_slots=true) %}
+            {% set untouched = namespace(presence=true, music_turn=true, weather=true, music=true, look=true, profiles=true, photos=true, photo_repeat=true, plants=true, air=true, climate_slots=true) %}
             {% set untouched_climate = state_attr('sensor.ramka_climate_rooms', 'rooms') is none %}
             {% set turn_s = 'input_number.ramka_music_turn_s' %}{% set untouched.music_turn = states(turn_s) in ['unknown', 'unavailable'] or states(turn_s) | float(-1) == state_attr(turn_s, 'min') | float(-2) %}
             {% set banner_s = 'input_number.ramka_weather_banner_s' %}{% set untouched.weather = states(banner_s) in ['unknown', 'unavailable'] or states(banner_s) | float(-1) == state_attr(banner_s, 'min') | float(-2) %}
             {% for e in ['input_number.ramka_off_delay_s', 'input_number.ramka_brightness_min', 'input_number.ramka_brightness_max', 'input_number.ramka_near_cm', 'input_number.ramka_near_s', 'input_number.ramka_controls_hold_s', 'input_number.ramka_lux_max'] if states(e) not in ['unknown', 'unavailable'] and states(e) | float(-1) != state_attr(e, 'min') | float(-2) %}{% set untouched.presence = false %}{% endfor %}
             {% for e in ["input_number.ramka_photo_count", "input_number.ramka_photo_s"] if states(e) not in ['unknown', 'unavailable'] and states(e) | float(-1) != state_attr(e, 'min') | float(-2) %}{% set untouched.photos = false %}{% endfor %}
+            {% for e in ["input_number.ramka_photo_repeat"] if states(e) not in ['unknown', 'unavailable'] and states(e) | float(-1) != state_attr(e, 'min') | float(-2) %}{% set untouched.photo_repeat = false %}{% endfor %}
             {% for e in ["input_number.ramka_plants_per_page", "input_number.ramka_plants_page_s"] if states(e) not in ['unknown', 'unavailable'] and states(e) | float(-1) != state_attr(e, 'min') | float(-2) %}{% set untouched.plants = false %}{% endfor %}
             {% for e in ["input_number.ramka_air_score_fair", "input_number.ramka_air_score_poor", "input_number.ramka_air_co2_raised", "input_number.ramka_air_co2_high", "input_number.ramka_air_pm2_5_raised", "input_number.ramka_air_pm2_5_high", "input_number.ramka_air_voc_raised", "input_number.ramka_air_voc_high", "input_number.ramka_air_nox_raised", "input_number.ramka_air_nox_high"] if states(e) not in ['unknown', 'unavailable'] and states(e) | float(-1) != state_attr(e, 'min') | float(-2) %}{% set untouched.air = false %}{% endfor %}
             {% set slots = 'input_number.ramka_climate_slots' %}
@@ -4077,7 +4098,7 @@ automation:
             {% for e in ["input_number.ramka_music_eq_sub", "input_number.ramka_music_eq_bass", "input_number.ramka_music_eq_low_mid", "input_number.ramka_music_eq_mid", "input_number.ramka_music_eq_presence", "input_number.ramka_music_eq_air", "input_number.ramka_music_hold_s"] if states(e) not in ['unknown', 'unavailable'] and states(e) | float(-1) != state_attr(e, 'min') | float(-2) %}{% set untouched.look = false %}{% endfor %}
             {% for e in ["input_number.ramka_music_behind_speakers_rise_ms", "input_number.ramka_music_behind_speakers_fall_s", "input_number.ramka_music_behind_speakers_hold_s", "input_number.ramka_music_behind_speakers_eq_sub", "input_number.ramka_music_behind_speakers_eq_bass", "input_number.ramka_music_behind_speakers_eq_low_mid", "input_number.ramka_music_behind_speakers_eq_mid", "input_number.ramka_music_behind_speakers_eq_presence", "input_number.ramka_music_behind_speakers_eq_air", "input_number.ramka_music_lively_rise_ms", "input_number.ramka_music_lively_fall_s", "input_number.ramka_music_lively_hold_s", "input_number.ramka_music_lively_eq_sub", "input_number.ramka_music_lively_eq_bass", "input_number.ramka_music_lively_eq_low_mid", "input_number.ramka_music_lively_eq_mid", "input_number.ramka_music_lively_eq_presence", "input_number.ramka_music_lively_eq_air", "input_number.ramka_music_calm_rise_ms", "input_number.ramka_music_calm_fall_s", "input_number.ramka_music_calm_hold_s", "input_number.ramka_music_calm_eq_sub", "input_number.ramka_music_calm_eq_bass", "input_number.ramka_music_calm_eq_low_mid", "input_number.ramka_music_calm_eq_mid", "input_number.ramka_music_calm_eq_presence", "input_number.ramka_music_calm_eq_air", "input_number.ramka_music_analyser_rise_ms", "input_number.ramka_music_analyser_fall_s", "input_number.ramka_music_analyser_hold_s", "input_number.ramka_music_analyser_eq_sub", "input_number.ramka_music_analyser_eq_bass", "input_number.ramka_music_analyser_eq_low_mid", "input_number.ramka_music_analyser_eq_mid", "input_number.ramka_music_analyser_eq_presence", "input_number.ramka_music_analyser_eq_air"] if states(e) not in ['unknown', 'unavailable'] and states(e) | float(-1) != state_attr(e, 'min') | float(-2) %}{% set untouched.profiles = false %}{% endfor %}
             {% set first = not is_state('input_boolean.ramka_settings_seeded', 'on') %}
-            {{ ((['pages'] + (['presence_display'] if untouched.presence else [])) if first else []) + (['music_turn'] if untouched.music_turn else []) + (['weather'] if untouched.weather else []) + (['music_visual'] if untouched.music else []) + (['music_look'] if untouched.look else []) + (['music_profiles'] if untouched.profiles else []) + (['photos'] if untouched.photos else []) + (['plants'] if untouched.plants else []) + (['air'] if untouched.air else []) + (['climate'] if untouched_climate else []) + (['climate_slots'] if untouched.climate_slots else []) }}
+            {{ ((['pages'] + (['presence_display'] if untouched.presence else [])) if first else []) + (['music_turn'] if untouched.music_turn else []) + (['weather'] if untouched.weather else []) + (['music_visual'] if untouched.music else []) + (['music_look'] if untouched.look else []) + (['music_profiles'] if untouched.profiles else []) + (['photos'] if untouched.photos else []) + (['photo_repeat'] if untouched.photo_repeat else []) + (['plants'] if untouched.plants else []) + (['air'] if untouched.air else []) + (['climate'] if untouched_climate else []) + (['climate_slots'] if untouched.climate_slots else []) }}
       - if:
           - condition: template
             value_template: "{{ seed_groups | count > 0 }}"

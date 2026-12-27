@@ -44,12 +44,32 @@ test("all albums uses a single photo folder across breaks, rotating past its sib
   const first = draw(null), next = draw(first.album);
   assert.deepEqual([first.album,next.album], ["2030/Sea","2030/Hills"]);
   assert.deepEqual(first.groups.map(g => g.length), [2,3]);
-  assert.deepEqual(next.groups.map(g => g.length), [2,2]);
+  assert.ok(first.groups.flat().every(e => e.folder === first.album));
+  assert.deepEqual(next.groups.map(g => g.length), [2,3]);  // four of its own, the fifth of another album
+  assert.ok(next.groups.flat().slice(0,4).every(e => e.folder === next.album));
   for (const d of [first,next]) {
     const batch = d.groups.flat();
-    assert.ok(batch.every(e => e.folder === d.album));
     assert.equal(new Set(batch.map(e => e.path)).size, batch.length);
   }
   assert.equal(drawAlbum([], {all:true,chosen:[]}, null, 2), null);
   assert.deepEqual(drawAlbum(tree.slice(-1), {all:true,chosen:[]}, null, 2).groups, [tree.slice(-1)]);
+});
+
+test("a photo comes again only when no new one is left, the oldest first", () => {
+  const photos = (folder, count) => Array.from({length: count}, (_, i) => ({folder, path: folder + "/" + i + ".jpg"}));
+  const tree = [...photos("Sea", 6), ...photos("Hills", 6)];
+  let shown = [], previous = null;
+  const pass = () => {
+    const d = drawAlbum(tree, {all:true,chosen:[]}, previous, 2, Math.random, shown);
+    const paths = d.groups.flat().map(e => e.path);
+    shown = [...shown.filter(p => !paths.includes(p)), ...paths];
+    previous = d.album;
+    return paths;
+  };
+  const first = [...pass(), ...pass()];
+  assert.equal(new Set(first).size, 10);
+  const third = pass();
+  assert.ok(third.slice(0,2).every(p => !first.includes(p)));  // the two left over
+  assert.deepEqual(third.slice(2), first.slice(0,3));  // then the oldest
+  assert.deepEqual(pass(), first.slice(3,8));
 });
