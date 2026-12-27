@@ -2,7 +2,7 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## 0.66.0 (unreleased) · Ramka NG at phone sizes (SPEC-108)
+## 0.66.0 (2026-12-27) · Ramka NG at phone sizes (SPEC-108)
 
 Nothing to do; the tablet stays as it is. Take `energy` 0.5.4 with it for the Energy page. On a phone, whether narrow (under 600 px) or on its side:
 
@@ -14,7 +14,7 @@ Nothing to do; the tablet stays as it is. Take `energy` 0.5.4 with it for the En
 - A device's window scrolls as a whole; its tabs no longer leave only a strip for the values.
 - The wiring diagram and the floor plan have a button for the full screen. There the diagram is moved with one finger and enlarged with two.
 
-## 0.65.0 (unreleased) · Photos straight from a NAS (SPEC-109)
+## 0.65.0 (2026-12-27) · Photos straight from a NAS (SPEC-109)
 
 Nothing to do. A home whose photos lie on a NAS can leave them there: mount the share in Home Assistant with an account that
 may only read, set `photo_source: /media/<name>` beside `photo_dir`, render and restart. See [PHOTOS.md](PHOTOS.md#photos-that-stay-on-a-nas).
