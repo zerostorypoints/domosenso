@@ -944,3 +944,15 @@ test("appliances: one rail entry; a second room makes it the whole home, whose n
   assert.deepEqual([entries().map((b) => b.dataset.sub), cards()], [["bath"], ["washer"]]);
   app.remove();
 });
+
+test("the dedicated Android Home sends Back to Ambient and detached cards stop listening", () => {
+  const app = appOf(hassOf({ ui: "dashboard", page: "air" }));
+  const back = () => window.dispatchEvent(new window.Event("domosenso-frame-back"));
+  back();
+  assert.equal($(app, ".stage").dataset.ui, "ambient");
+  back();
+  assert.equal($(app, ".stage").dataset.ui, "ambient");
+  app.remove();
+  back();
+  assert.equal(app._shown.ui, undefined);
+});

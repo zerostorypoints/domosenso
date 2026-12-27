@@ -86,14 +86,37 @@ const CSS = `
 @container (aspect-ratio < 1/1){.wx-meta{flex-wrap:wrap;font-size:2.6cqw}.wx-site{font-size:2.7cqw}.wx-site.wx-center{font-size:3.4cqw}}
 `;
 
+// Only the transparent radar layer matters. Crop in native pixels so a shower
+// just beyond the viewport cannot activate the map, even at high zoom.
+export function visibleRain(canvas, images, pane, layer) {
+  const tile = images[0].naturalWidth, scale = 2 * tile / layer.width;
+  if (!Number.isFinite(scale) || !pane.width || !pane.height) return false;
+  const x = (pane.left - layer.left) * scale, y = (pane.top - layer.top) * scale;
+  canvas.width = Math.ceil(x + pane.width * scale) - Math.floor(x);
+  canvas.height = Math.ceil(y + pane.height * scale) - Math.floor(y);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return false;
+  images.forEach((img, i) => ctx.drawImage(img,
+    (i % 2) * tile - Math.floor(x), Math.floor(i / 2) * tile - Math.floor(y)));
+  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 16) return true;
+  return false;
+}
+
 // Keep image data only in memory. Reuse unchanged scans across rotations.
-function picture(url) {
+function picture(url, readable = false) {
   const img = new Image();
+  if (readable) img.crossOrigin = "anonymous";
   img.referrerPolicy = "no-referrer";
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => { img.removeAttribute("src"); reject(new Error("map timeout")); }, 12000);
     img.onload = () => { clearTimeout(timeout); resolve(img); };
-    img.onerror = () => { clearTimeout(timeout); reject(new Error("map unavailable")); };
+    img.onerror = () => {
+      clearTimeout(timeout);
+      // A host without CORS can still serve the manual page.
+      if (readable) resolve(picture(url));
+      else reject(new Error("map unavailable"));
+    };
     img.src = url;
   });
 }
@@ -121,7 +144,7 @@ export function radarPage({ lat, lon, city, places = [], detail = null, history 
     const cached = loop.frames?.find(r => r.url === frame.url && r.time === frame.time);
     if (cached) return cached;
     const images = loop === cloudLoop ? [await picture(frame.url)] :
-      await Promise.all(grid.tiles.map(([x, y]) => picture(`${frame.url}/512/7/${x}/${y}/2/1_1.png`)));
+      await Promise.all(grid.tiles.map(([x, y]) => picture(`${frame.url}/512/7/${x}/${y}/2/1_1.png`, true)));
     return { ...frame, images };
   }
   // Current images take priority. Cache only the most recent window of each feed.
@@ -139,7 +162,8 @@ export function radarPage({ lat, lon, city, places = [], detail = null, history 
     loop.filling = latest && scans ? backfill(loop, scans, latest) : null;
     if (!loop.filling) loop.frames = [];
   }
-  async function load() {
+  let scans, checked;
+  async function load(probe = false) {
     const now = Date.now();
     if (pending) return pending;
     if (now - loadedAt < ((!wantClouds || satellite) && (!wantRadar || radar) ? 600000 : 120000)) return;
@@ -163,30 +187,18 @@ export function radarPage({ lat, lon, city, places = [], detail = null, history 
       satellite = a.value;
       prepare(cloudLoop, cloudHistory && skies, satellite);
       radar = b.value?.latest;
-      prepare(rainLoop, history && b.value?.scans, radar);
+      scans = history && b.value?.scans;
+      checked = null;
+      prepare(rainLoop, !probe && scans, radar);
       loadedAt = now;
       pending = null;
     });
     return pending;
   }
-  function page(mode) {
-    return {
-      title: c => c.t(`ng.ambient.forecast.${mode}`),
-      preload: load,
-      mount: (host, ctx) => mount(host, ctx, mode),
-    };
-  }
-  return { ...page("map"), rain: page("whereRain"), clouds: page("clouds") };
-
-  function mount(host, ctx, mode) {
-    const interactive = mode === "map", clouds = mode === "clouds";
-    const t = (k, vars) => esc(ctx.t(`ng.ambient.forecast.${k}`, vars));
-    const clock = time => new Date(time).toLocaleTimeString(ctx.lang, {
-      timeZone: ctx.hass.config?.time_zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-    let alive = true, show = !clouds, wide = clouds;
+  function surfaceOf(interactive, t) {
     const root = document.createElement("div");
     root.className = "wx-map";
-    host.append(root);
+
     const controls = interactive ? `<div class="wx-controls"><button type="button" disabled>${t("radar")}</button>
         ${layout ? `<button type="button" disabled>${t("satellite")}</button>` : ""}</div>` : `<span>${esc(city)}</span>`;
     root.innerHTML = `<style>${CSS}</style><div class="wx-pane"><div class="wx-grid" style="--x:${cx}cqmax;--y:${cy}cqmax"></div><div class="wx-state">${t("waiting")}</div></div>
@@ -200,6 +212,69 @@ export function radarPage({ lat, lon, city, places = [], detail = null, history 
       area.style.setProperty("--crop-x", cx * zoom + "cqmax");
       area.style.setProperty("--crop-y", cy * zoom + "cqmax");
     }
+    return root;
+  }
+  function alignTiles(layer, near) {
+    if (near) Object.assign(layer.style, {
+      left: layout.left + "%", top: layout.top + "%", width: layout.size + "%", height: layout.size + "%",
+    });
+  }
+
+  // Check only the latest observation. The animation can wait until the page
+  // is mounted. Use the same CSS layout for the probe, including the timeline.
+  function hasPrecipitation(host, size) {
+    void load(true);
+    if (!radar || Date.now() - radar.time > 3600000) return false;
+    if (checked && checked.w === size.w && checked.h === size.h) return checked.wet;
+    const probe = surfaceOf(false, () => "");
+    probe.style.cssText = "visibility:hidden;position:absolute;inset:0;pointer-events:none";
+    // A full-bleed photo makes the stage the positioning ancestor.
+    const style = getComputedStyle(host);
+    probe.style.width = (host.clientWidth - parseFloat(style.paddingRight)) + "px";
+    probe.style.height = host.clientHeight + "px";
+    probe.querySelector(".wx-credit").textContent = "RainViewer";
+    if (scans?.length > 1) {
+      const timeline = document.createElement("div");
+      timeline.className = "wx-playback";
+      timeline.textContent = "00:00";
+      probe.querySelector(".wx-meta").before(timeline);
+    }
+    const grid = probe.querySelector(".wx-grid");
+    grid.classList.toggle("wx-close", !!background);
+    grid.innerHTML = '<div class="wx-haze"><div class="wx-tiles"></div></div>';
+    const tiles = grid.querySelector(".wx-tiles");
+    alignTiles(tiles, !!background);
+    host.append(probe);
+    try {
+      const pane = probe.querySelector(".wx-pane").getBoundingClientRect();
+      if (!pane.width || !pane.height) return false;
+      const wet = visibleRain(document.createElement("canvas"), radar.images, pane, tiles.getBoundingClientRect());
+      checked = { w: size.w, h: size.h, wet };
+      return wet;
+    } catch {
+      checked = { w: size.w, h: size.h, wet: false };
+      return false;
+    } finally {
+      probe.remove();
+    }
+  }
+  function page(mode) {
+    return {
+      title: c => c.t(`ng.ambient.forecast.${mode}`),
+      preload: load,
+      mount: (host, ctx) => mount(host, ctx, mode),
+    };
+  }
+  return { ...page("map"), rain: { ...page("whereRain"), hasPrecipitation }, clouds: page("clouds") };
+
+  function mount(host, ctx, mode) {
+    const interactive = mode === "map", clouds = mode === "clouds";
+    const t = (k, vars) => esc(ctx.t(`ng.ambient.forecast.${k}`, vars));
+    const clock = time => new Date(time).toLocaleTimeString(ctx.lang, {
+      timeZone: ctx.hass.config?.time_zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    let alive = true, show = !clouds, wide = clouds;
+    const root = surfaceOf(interactive, t);
+    host.append(root);
     const [button, switchMap] = root.querySelectorAll("button");
     const loop = clouds ? cloudLoop : rainLoop;
     const badge = root.querySelector(".wx-state");
@@ -271,9 +346,7 @@ export function radarPage({ lat, lon, city, places = [], detail = null, history 
         }
       }
       const layer = surface.querySelector(".wx-tiles");
-      if (near) Object.assign(layer.style, {
-        left: layout.left + "%", top: layout.top + "%", width: layout.size + "%", height: layout.size + "%",
-      });
+      alignTiles(layer, near);
       if (show && radar) layer.append(...radar.images.map(img => img.cloneNode()));
       layer.hidden = !show || !radar;
       if (button) {
@@ -310,7 +383,11 @@ export function radarPage({ lat, lon, city, places = [], detail = null, history 
       draw();
       root.dispatchEvent(new CustomEvent("ramka-view", { bubbles: true }));
     });
-    const refresh = () => load().then(draw);
+    const refresh = () => load().then(() => {
+      if (!alive) return;
+      if (!clouds && radar && scans && !rainLoop.filling) prepare(rainLoop, scans, radar);
+      draw();
+    });
     refresh();
     const timer = setInterval(refresh, 120000);
     return { entities: [], destroy() { alive = false; clearTimeout(tick); clearInterval(timer); root.remove(); } };
