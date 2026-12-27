@@ -25,7 +25,7 @@ const CSS = `
 .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; flex: none; margin-bottom: 10px; }
 .top b { font-size: var(--t-title); font-weight: 600; }
 .seg { display: flex; padding: 3px; border: 1px solid var(--line); border-radius: 999px; }
-.seg button { min-height: 38px; padding: 0 16px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: var(--t-sub); cursor: pointer; }
+.seg button { min-height: var(--energy-button, 38px); padding: 0 16px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: var(--t-sub); cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--chip); color: var(--text); font-weight: 600; }
 .list { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .list[data-more] { -webkit-mask-image: linear-gradient(#000 calc(100% - 32px), transparent); mask-image: linear-gradient(#000 calc(100% - 32px), transparent); }

@@ -27,7 +27,8 @@ AIR_CASES = "header-ambient-air,header-ambient-overview,header-dash-air,header-d
 
 NG_SCOPES = ("ramka-ng", "ramka-ng-ha", "ramka-ng-runner")
 NG_CASES = "ambient,header,centre,settings,air,warnings"
-NG_RUNNER = {"tools/ramka_ng_browser_check.mjs", "tools/ramka_ng_browser_check.test.mjs"}
+NG_RUNNER = {"tools/ramka_ng_browser_check.mjs", "tools/ramka_ng_browser_check.test.mjs",
+             "tools/ramka_ng_phone_check.mjs", "tools/ramka_ng_phone_check.test.mjs"}
 
 
 def ng_companion(path):
@@ -324,6 +325,7 @@ def browser_checks(scope):
     only = ["--only", cases] if cases else []
     with tempfile.TemporaryDirectory() as shots:
         run("node", "tools/ramka_ng_browser_check.mjs", "--out", shots, *only)
+        run("node", "tools/ramka_ng_phone_check.mjs", "--out", shots, *(["--only", "page-air"] if scope == "ramka-air" else []))
 
 
 def check_affected(scope, paths, *, commit):

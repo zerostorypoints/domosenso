@@ -460,7 +460,9 @@ def test_ci_runs_chrome_only_in_its_own_part(scope, monkeypatch):
     calls.clear()
     ci.check(scope, part="browser")
     if scope in ("full", "ramka", "ramka-air"):
-        assert len(calls) == 1 and "tools/ramka_ng_browser_check.mjs" in calls[0]
+        assert "tools/ramka_ng_browser_check.mjs" in calls[0]
+        assert [c[1] for c in calls[1:]] == ["tools/ramka_ng_phone_check.mjs"]
+        assert ("page-air" in calls[1]) == (scope == "ramka-air")
         assert ("--only" in calls[0]) == (scope == "ramka-air")
     else:
         assert not calls
@@ -527,6 +529,7 @@ def test_ng_pr_and_local_browser_keep_all_ng_groups(monkeypatch):
     calls = []
     monkeypatch.setattr(ci, "run", lambda *a, **kw: calls.append((a, kw)))
     ci.check("ramka-ng", part="browser")
+    assert "tools/ramka_ng_phone_check.mjs" in calls.pop()[0]
     args, _ = calls.pop()
     assert set(args[args.index("--only")+1].split(",")) == {
         "ambient", "header", "centre", "settings", "air", "warnings"}
@@ -603,7 +606,8 @@ def test_shared_browser_runner_with_ng_needs_every_case(monkeypatch):
     calls = []
     monkeypatch.setattr(ci, "run", lambda *a, **kw: calls.append(a))
     ci.check(scope, paths, part="browser")
-    assert len(calls) == 1 and "--only" not in calls[0]
+    assert [c[1] for c in calls] == ["tools/ramka_ng_browser_check.mjs", "tools/ramka_ng_phone_check.mjs"]
+    assert "--only" not in calls[0]
 
 
 def test_ng_with_shared_translation_keeps_classic(catalog):

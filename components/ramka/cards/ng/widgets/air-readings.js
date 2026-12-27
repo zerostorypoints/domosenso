@@ -28,6 +28,9 @@ const CSS = `
 .rd .w { font-size: var(--t-sub); line-height: 1.3; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .rd.high .v, .rd.high .w { color: var(--alert); }
 .rd svg { display: block; width: 100%; height: 100%; align-self: end; min-height: 0; max-height: 30px; margin-top: 6px; overflow: visible; }
+:host([data-form="phone"]) .reads { height: auto; grid-template-columns: repeat(auto-fit, minmax(min(46%, 140px), 1fr)); grid-auto-rows: minmax(136px, auto); }
+:host([data-form="phone"]) .rd .k { max-height: none; }
+:host([data-form="phone"]) .rd .w { white-space: normal; }
 `;
 
 const WORDS = { good: "ng.ambient.air_good", raised: "ng.ambient.air_raised", high: "ng.air.high" };

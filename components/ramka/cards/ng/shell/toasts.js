@@ -33,6 +33,9 @@ export const TOAST_CSS = `
 .toasts { position: absolute; z-index: 25; right: 16px; bottom: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
 .toast { display: flex; align-items: center; gap: 12px; padding: 10px 18px 10px 10px; border-radius: 999px; background: var(--surface);
   box-shadow: var(--shadow-card); font-size: var(--t-body); white-space: nowrap; pointer-events: auto; }
+.stage[data-form="phone"] .toasts { left: 12px; right: 12px; bottom: 12px; }
+.stage[data-form="phone"] .toast { max-width: 100%; min-width: 0; white-space: normal; border-radius: 28px; }
+.stage[data-form="phone"] .toast .chip { flex: none; }
 .toast .chip { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--chip); color: var(--tungsten); }
 .toast b { font-weight: 500; }
 .toast span { font-size: var(--t-ctl); color: var(--muted); }

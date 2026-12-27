@@ -24,6 +24,9 @@ const CSS = `
 .h .nw { white-space: nowrap; }
 .v { grid-row: 1 / 3; grid-column: 3; font-size: var(--v-m); font-weight: 300; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .v small { font-size: var(--v-xs); color: var(--muted); letter-spacing: 0; }
+:host([data-form="phone"]) .rows { flex: none; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); column-gap: 28px; }
+:host([data-form="phone"]) .v { font-size: var(--v-s); font-weight: 300; }
+:host([data-form="phone"]) .n { white-space: normal; }
 `;
 
 // A room's line: its humidity and its range, each kept whole (a range may break after its dash

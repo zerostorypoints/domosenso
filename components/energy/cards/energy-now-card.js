@@ -197,6 +197,7 @@ svg.pic .run { fill: none; stroke-linecap: round; stroke-dasharray: 1 15; animat
   .say { position: relative; left: 0; top: 0; max-width: none; margin-top: 10px; }
   .now { grid-template-rows: max-content max-content; }
   svg.pic { flex: none; height: 72cqw; }
+  svg.pic text.m { font-size: 15.5px; transform: translateY(4px); } svg.pic text .u { font-size: 16px; } svg.pic text.b .u { font-size: 18px; }
 }`;
 
 const watts = (ctx, w) => (w == null ? ["—", ""] : Math.abs(w) >= 1000 ? [amount(ctx, Math.abs(w) / 1000, 1), "kW"] : [amount(ctx, Math.abs(w), 0), "W"]);

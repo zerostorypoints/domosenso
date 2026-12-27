@@ -502,10 +502,10 @@ test("a page opened while the select is already classic stays (a preview); a rel
   } finally { restore(); }
 });
 
-test("the host is as high as the screen less the header kiosk-mode leaves", () => {
+test("the host is as high as the screen less the header kiosk-mode leaves and the safe areas", () => {
   const app = appOf(hassOf());
   const css = app.shadowRoot.querySelector("style[data-app]").textContent;
-  assert.match(css, /:host \{[^}]*height: var\(--ramka-height, calc\(100dvh - var\(--kiosk-header-height, var\(--header-height, 0px\)\)\)\)/);
+  assert.match(css, /:host \{[^}]*height: var\(--ramka-height, calc\(100dvh - var\(--kiosk-header-height, var\(--header-height, 0px\)\)\s+- var\(--safe-area-inset-top, env\(safe-area-inset-top, 0px\)\) - var\(--safe-area-inset-bottom, /);
 });
 
 test("in the Dashboard a swipe left or right steps the page's views; up and down and one-view pages do nothing", () => {
@@ -691,7 +691,8 @@ test("without a hub the header's markup is today's", () => {
       assert.equal(top(app), LEGACY_SNAPSHOT[name], `${name}, notices key ${!!config.notices}`);
       if (name === "dash2") {
         app._openSheet("attn");
-        assert.equal($(app, ".sheet").innerHTML, LEGACY_SNAPSHOT.sheet);
+        // The card's name and its place in the keyboard's order came later.
+        assert.equal($(app, ".sheet").innerHTML.replace(/ tabindex="-1" aria-label="[^"]*"/, ""), LEGACY_SNAPSHOT.sheet);
       }
       app.remove();
     }

@@ -50,12 +50,12 @@ export function pillLabel(ctx, items) {
 
 // In Ambient the pill is always compact (its icon and the count): words do not read from across the
 // room. The full label is the Dashboard's (and the button's title and accessible name everywhere).
-export function pillHtml(ctx, items) {
+export function pillHtml(ctx, items, short = false) {
   if (!items.length) return "";
   const label = pillLabel(ctx, items);
   const { text, count } = label;
   const quiet = items.every(routine);
-  const compact = quiet || label.compact || ctx.ui === "ambient";
+  const compact = short || quiet || label.compact || ctx.ui === "ambient";
   const ic = items.length === 1 ? mdiIcon(items[0].icon) : icon(quiet ? (items.every(i => i.page === "plants") ? "plants" : "bell") : "alert");
   return `<button class="attn" data-attn${quiet ? " data-routine" : ""} title="${esc(text)}" aria-label="${esc(text)}"${compact ? " data-compact" : ""}>${ic}`
     + `<span class="lbl">${esc(text)}</span><span class="n">${count}</span></button>`;

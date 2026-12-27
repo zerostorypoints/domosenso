@@ -187,7 +187,9 @@ export function screenTimers(stage, onModal = () => {}) {
         pill.className = "timer-pill";
         pill.dataset.timerPill = "";
         pill.onclick = e => { e.stopPropagation(); show(); };
-        top.insertBefore(pill, top.querySelector(".wx, .time"));
+        // A phone keeps it beside the bell (shell/header.js .acts).
+        const acts = top.querySelector(".acts");
+        if (acts) acts.prepend(pill); else top.insertBefore(pill, top.querySelector(".wx, .time"));
       }
       const first = running[0];
       const content = icon("timer") + (first.state === "paused" ? "Ⅱ " : "") + display(first) +

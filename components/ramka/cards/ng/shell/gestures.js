@@ -12,7 +12,7 @@ export const SWIPE_MS = 1500;
 const RATIO = 1.5;
 const TAP_PX = 10;
 const CLICK_GUARD_MS = 500;
-const OWN = 'input, button, select, textarea, label, a[href], [role="slider"], [role="button"], [data-own-gesture], [data-own-swipe]';
+const OWN = 'input, button, select, textarea, label, a[href], [role="slider"], [role="button"], [data-own-gesture], [data-own-swipe], [data-strip]';
 
 export function attachGestures(el, { onSwipe, onTap } = {}) {
   let start = null;

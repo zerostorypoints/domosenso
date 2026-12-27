@@ -224,7 +224,7 @@ def test_the_ci_parts_together_run_every_step_once(checks, tmp_path, component):
 
     parts = [steps(f"--ci-{part}", GITHUB_ACTIONS="true", GITHUB_JOB=part) for part in ("catalog", "containers")]
     assert all(parts)
-    assert sorted(sum(parts, ["==> ramka ng browser check"] if component in ("", "ramka") or "ng" in component else [])) == steps()
+    assert sorted(sum(parts, ["==> ramka ng browser check", "==> ramka ng phone check"] if component in ("", "ramka") or "ng" in component else [])) == steps()
 
 
 @pytest.mark.parametrize("part,step", [("catalog", "pytest"), ("containers", "home-staging-check.py")])

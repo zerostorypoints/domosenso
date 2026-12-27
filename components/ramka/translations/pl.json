@@ -949,6 +949,14 @@
       "sentence_allday": "{event}, cały dzień",
       "sentence_none": "Dziś nic nie zaplanowano"
     },
+    "zoom": {
+      "open": "Pełny ekran",
+      "close": "Zamknij",
+      "larger": "Powiększ",
+      "smaller": "Pomniejsz",
+      "whole": "Cały rysunek",
+      "turn": "Obróć"
+    },
     "rail": {
       "home": "Dom",
       "controls": "Kontrolki",
@@ -962,6 +970,7 @@
       "status": "Stan",
       "calendar": "Kalendarz",
       "ambient": "Ambient",
+      "more": "Więcej",
       "settings": "Ustawienia",
       "air_attention": "Powietrze, wymaga uwagi",
       "plan": "Plan",
