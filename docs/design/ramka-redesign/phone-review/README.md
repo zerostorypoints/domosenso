@@ -6,6 +6,12 @@ All pictures show the browser check's fictional fixture or the demo home, never 
 fixture speaks Polish. Paths are relative to `components/ramka/cards/ng/` unless they start with
 `components/`, `tools/` or `docs/`.
 
+> **Decided by the owner on 2026-12-27, after this review.** Pocket stays the app made for the phone. Ramka NG is a dashboard of
+> Home Assistant and can be opened on a phone, so it must be readable and usable at phone sizes, without a design of its own for the phone.
+> That is option E, with compact forms of the few parts that need one and the shared part of C they rest on. The rules are in the
+> [design system](../v12-unified/DESIGN-SYSTEM.md) ("Phone sizes"), the order of work in `.ai/specs/SPEC-108-2026-12-27-ramka-phone-sizes.md`.
+> Where the text below says otherwise, those two hold.
+
 ## 1. The answer
 
 **Ramka NG as it is today does not make sense on a phone. A phone form of Ramka NG does, built in
