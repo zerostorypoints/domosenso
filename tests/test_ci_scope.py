@@ -458,15 +458,25 @@ def test_ci_runs_chrome_only_in_its_own_part(scope, monkeypatch):
     if scope in ("full", "ramka"):
         assert ("tools/check-all.sh", "--ci-catalog") in calls
     calls.clear()
-    ci.check(scope, part="containers")
-    assert calls == ([("tools/check-all.sh", "--ci-containers")] if scope in ("full", "ramka", "lights") else [])
-    calls.clear()
     ci.check(scope, part="browser")
     if scope in ("full", "ramka", "ramka-air"):
         assert len(calls) == 1 and "tools/ramka_ng_browser_check.mjs" in calls[0]
         assert ("--only" in calls[0]) == (scope == "ramka-air")
     else:
         assert not calls
+
+
+@pytest.mark.parametrize("scope", ["full", "lights", "plants", "ramka", "ramka-ng", "ramka-ng-ha", "ramka-ng-runner",
+                                   "ramka-air", "version", "docs", "agents", "website"])
+def test_ci_runs_containers_for_every_scope_with_a_runtime(scope, monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(ci, "run", lambda *args, **kwargs: calls.append((args, kwargs["env"]["CHECK_COMPONENT"])))
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    ci.check(scope, part="containers")
+    if scope in ("ramka-air", "version", "docs", "agents", "website"):
+        assert not calls and f"No container checks for {scope}" in capsys.readouterr().out
+    else:
+        assert calls == [(("tools/check-all.sh", "--ci-containers"), "" if scope == "full" else scope)]
 
 
 def test_ng_release_with_documentation_fixtures_and_runner(catalog):
