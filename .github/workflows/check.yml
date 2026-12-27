@@ -60,7 +60,27 @@ jobs:
           GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
         run: python3 tools/ci_scope.py --ci-part catalog
 
-  # Chrome needs a separate runner from the concurrent HA containers. All cases take about 20 minutes.
+  # The scenarios on a real Home Assistant wait for its timers, the longest for ten minutes: they start at
+  # once, beside the fast checks, instead of after them.
+  containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      scope: ${{ steps.verify.outputs.scope }}
+      tree: ${{ steps.verify.outputs.tree }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+      - name: Run selected container checks
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+        run: python3 tools/ci_scope.py --ci-part containers
+
+  # Chrome needs a separate runner from the concurrent HA containers. 
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -77,12 +97,13 @@ jobs:
       - name: Run selected browser checks
         id: verify
         env:
-          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+          # Reads the evidence of main's commits: a pull request that touches no file of the pages reuses it.
+          GH_TOKEN: ${{ github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' && github.token || '' }}
         run: python3 tools/ci_scope.py --ci-part browser
 
   # A skipped required job could allow a merge. Always report both outcomes.
   framework:
-    needs: [catalog, browser]
+    needs: [catalog, containers, browser]
     if: always()
     runs-on: ubuntu-latest
     outputs:
@@ -92,17 +113,21 @@ jobs:
       - name: Require matching successful checks
         env:
           CATALOG_RESULT: ${{ needs.catalog.result }}
+          CONTAINERS_RESULT: ${{ needs.containers.result }}
           BROWSER_RESULT: ${{ needs.browser.result }}
           CATALOG_SCOPE: ${{ needs.catalog.outputs.scope }}
+          CONTAINERS_SCOPE: ${{ needs.containers.outputs.scope }}
           BROWSER_SCOPE: ${{ needs.browser.outputs.scope }}
           CATALOG_TREE: ${{ needs.catalog.outputs.tree }}
+          CONTAINERS_TREE: ${{ needs.containers.outputs.tree }}
           BROWSER_TREE: ${{ needs.browser.outputs.tree }}
         run: |
           set -eu
           test "$CATALOG_RESULT" = success
+          test "$CONTAINERS_RESULT" = success
           test "$BROWSER_RESULT" = success
-          test -n "$CATALOG_SCOPE" && test "$CATALOG_SCOPE" = "$BROWSER_SCOPE" || exit 1
-          test -n "$CATALOG_TREE" && test "$CATALOG_TREE" = "$BROWSER_TREE" || exit 1
+          test -n "$CATALOG_SCOPE" && test "$CATALOG_SCOPE" = "$CONTAINERS_SCOPE" && test "$CATALOG_SCOPE" = "$BROWSER_SCOPE" || exit 1
+          test -n "$CATALOG_TREE" && test "$CATALOG_TREE" = "$CONTAINERS_TREE" && test "$CATALOG_TREE" = "$BROWSER_TREE" || exit 1
 
   # Only the full run issues proof for this exact checkout, independently of the
   # required framework status. An abbreviated successful PR cannot certify a tag.
