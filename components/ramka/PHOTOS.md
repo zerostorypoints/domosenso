@@ -10,10 +10,10 @@ agent answering an owner's question, and for the owner. Read from the code of th
 - **An event is a folder.** The caption names the folder the photo lies in, exactly as it is
   written on disk, and with the setting "Folder levels in the caption" also the folders above it
   (`Lisbon › Day 1`). Nothing else names it: no album, no tag, no EXIF field.
-- **Every photo has the same chance.** Each time the photos page comes round, an event is drawn at
-  random, weighted by its photos not yet shown, then up to five of them (the Photos page's count),
-  ten seconds each. No photo comes twice before every photo has come once, and the same event never
-  comes twice in a row while another has photos left.
+- **Large folders come more often, but not by all their photos.** Each time the photos page comes
+  round, an event is drawn at random, weighted by the square root of its photos, then up to five of
+  them (the Photos page's count), ten seconds each. No photo comes twice before every photo of its
+  event has come once, and the same event never comes twice in a row while another has turns left.
 - **The date comes from the photo** (EXIF "date taken"), and only when it has none from the file's
   modification time.
 
@@ -92,12 +92,13 @@ lists every event folder (as above) and the folders above them: the photo tree. 
 on the settings dashboard's Photos page (folder paths, `2026` or `2026/07`), only the folders inside
 them count. Then:
 
-1. **An event**, at random, weighted by its photos not yet shown in the running cycle: an event
-   with 300 photos left is 300 times as likely as one with a single photo left. The event shown
-   last is left out while another has photos left.
+1. **An event**, at random, weighted by its turns left in the running cycle. An event has as many
+   turns as the square root of its photos: 1 for a single photo, 10 for 100 photos, 30 for 900. The
+   event shown last is left out while another has turns left.
 2. **Photos of that event.** Up to the Photos page's count (default 5) of the event's photos not
-   yet shown, in random order; fewer when fewer are left.
-3. **A new cycle** starts once every photo of the chosen folders has been shown.
+   yet shown, in random order; fewer when fewer are left. Once all of them have been shown, the
+   event starts over with its photos.
+3. **A new cycle** of turns starts once every event of the chosen folders has had its turns.
 
 The cycle is kept in `.ramka_rotation.json` next to `photo_dir` (for `/config/www/ramka`:
 `/config/www/.ramka_rotation.json`). A folder or photo added mid-cycle joins the running cycle; a
@@ -111,11 +112,11 @@ series, shorter.
 
 What follows from that:
 
-- **Folders show as often as their photos.** How the tree is arranged (per year, per trip, per day)
-  does not change how often a photo comes: a year with 1000 photos fills about ten times as many
-  series as one with 100, and a folder with one photo shows it once per cycle. With 2500 photos and
-  five per series, a cycle is about 500 series (about 17 hours of ambient mode at one series every
-  two minutes).
+- **A large folder does not crowd out the small ones.** A folder with 1000 photos fills about three
+  times as many series as one with 100, and a folder with one photo has one series in a cycle. A
+  single photo of a small folder so comes more often than one of a large folder.
+- **How the tree is arranged counts.** A trip in ten day folders has more turns than the same photos
+  in one folder.
 - To show a set of photos more often, choose its folders as albums on the Photos page.
 - An empty `photo_dir` (no event folder) skips the photos page.
 - Nothing is drawn while the music view is on, the tablet is off or in controls mode: the loop

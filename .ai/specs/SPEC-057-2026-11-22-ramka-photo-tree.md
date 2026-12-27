@@ -163,3 +163,19 @@ showed again and again (45 times each in two days; a seven-photo folder 301 time
 
 The rotation file becomes `{"photos": {folder: [shown]}, "last_event": folder}`; the photos shown
 in an older file's cycles are kept.
+
+## Amendment 4 (2026-12-27): large folders weigh less
+
+Amendment 3 gave every photo the same chance. On an archive of about 20 000 photos with folders of
+over 1000, one trip then filled every sixth series, and its owner saw "the same album again".
+
+- An event has as many turns in a cycle as the square root of its photos, at least one, and is drawn
+  at random, weighted by its turns left. The event shown last is still left out while another has
+  turns left. A new cycle of turns starts once every event of the chosen folders has had its turns.
+- Each event has its own cycle of photos: none comes twice before every photo of that event has come
+  once. The common cycle over all photos is dropped. It fixes each folder's share at its share of the
+  photos whatever the weights are: small folders would run out first and the large ones be left over.
+- The square root keeps what Amendment 3 was made for: a folder with one or two photos has one turn,
+  not as many as every other folder.
+
+`.ramka_rotation.json` gains `turns` (folder: turns taken); a file without it is read as before.

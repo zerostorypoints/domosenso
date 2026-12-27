@@ -2,6 +2,13 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.67.0 · Photos: large folders come less often
+
+Nothing to do. A folder now comes by the square root of its photos instead of by all of them, so one large trip no longer fills
+the photos page while small folders hardly show: 1200 photos fill about 3.5 times as many series as 100, where it was 12 times.
+Each folder shows all its photos before one of them comes again; there is no longer one cycle over all photos. The photos already
+shown are kept. See [PHOTOS.md](PHOTOS.md#how-the-draw-works).
+
 ## 0.66.0 (2026-12-27) · Ramka NG at phone sizes (SPEC-108)
 
 Nothing to do; the tablet stays as it is. Take `energy` 0.5.4 with it for the Energy page. On a phone, whether narrow (under 600 px) or on its side:

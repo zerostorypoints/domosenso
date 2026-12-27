@@ -318,8 +318,7 @@ def pick(photo_dir, source, state_dir, count, chosen=()):
     state = ramka_pick.fresh_state(ramka_pick.load_state(state_path), every)
     entries = []
     for _ in range(3):  # an event whose drawn photos are all damaged or gone: another one
-        folder = ramka_pick.pick_event(folders, state["photos"], state["last_event"])
-        state["last_event"] = folder
+        folder = ramka_pick.pick_event(folders, state)
         names = ramka_pick.series(folders[folder], state["photos"].setdefault(folder, []), max(count, 0))
         made = [caption_entry(source, photo_dir, f"{folder}/{n}", photos[f"{folder}/{n}"]) for n in names]
         entries = [e for e in made if e]
