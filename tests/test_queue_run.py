@@ -30,6 +30,7 @@ def test_the_second_waits_for_the_first_and_says_for_whom(free, tmp_path, capsys
     said = capsys.readouterr().err
     assert "waiting for first suite" in said and "long enough" in said
     os.close(first)
+    assert os.environ.pop(queue_run.HELD) == "1", "what it starts does not wait again"
     second = queue_run.acquire("second", path=lock, wait=0)
     assert second is not None
     os.close(second)

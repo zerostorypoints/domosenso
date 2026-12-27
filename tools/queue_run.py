@@ -44,6 +44,7 @@ def acquire(what: str, *, path: Path | None = None, wait: float = WAIT_MINUTES *
             if time.monotonic() >= until:
                 print("queue: waited long enough, running beside it", file=sys.stderr, flush=True)
                 os.close(fd)
+                os.environ[HELD] = "1"      # what this process starts must not wait as long again
                 return None
             time.sleep(step)
     os.ftruncate(fd, 0)

@@ -275,18 +275,22 @@ def proven_browser(env):
     try:
         if env.get("GITHUB_ACTIONS") != "true" or (base := event_base(env)) is None:
             return None
+        same = []
         for sha in git("rev-list", "--first-parent", "-n", "10", base).split():
             if any(map(browser_input, filter(None, git("diff", "--no-renames", "--name-only", "-z", sha, "HEAD").split("\0")))):
-                return None
-            # A later run on the same commit (the nightly one, a new Chrome) may have failed since: then these
-            # pages are in doubt, and neither this commit's older success nor an earlier commit speaks for them.
+                break
+            same.append(sha)
+        # Any doubt about these pages on any of the commits means a fresh run: a browser job that ever failed there
+        # (the nightly one, a new Chrome; a later run that reused a result would hide it), or a check still running.
+        for sha in same:
             pages = github_json(Path.cwd(), f"repos/{env['GITHUB_REPOSITORY']}/commits/{sha}/check-runs?filter=all&per_page=100",
                                 paginate=True)
-            for name in ("framework", "browser"):
-                done = [r for page in pages for r in page["check_runs"] if r["name"] == name and r["status"] == "completed"
-                        and (r.get("app") or {}).get("id") == 15368]
-                if done and max(done, key=lambda r: r["id"])["conclusion"] != "success":
-                    return None
+            runs = [r for page in pages for r in page["check_runs"] if (r.get("app") or {}).get("id") == 15368]
+            browser = [r for r in runs if r["name"] == "browser"]
+            last = max((r for r in runs if r["name"] == "framework"), key=lambda r: r["id"], default=None)
+            if any(r["status"] != "completed" or r["conclusion"] != "success" for r in [*browser, *([last] if last else [])]):
+                return None
+        for sha in same:
             try:
                 verify_ci(Path.cwd(), sha, parse_required_checks(["framework=15368", "website=15368"]))
                 return sha
@@ -377,19 +381,16 @@ def check(scope, paths=(), *, commit=False, part=None):
         args = ["--ci-catalog"] if part == "catalog" else []
         run("tools/check-all.sh", *args, env=env)
         return
+    from affected_tests import WITH_AGENTS, WITH_TEXT
     tests = ["tests/test_docs.py", "tests/test_catalog_content.py", "tests/test_agents_check.py",
              "tests/test_ci_scope.py"]
     if scope == "website":
         tests.extend(str(path) for path in sorted(Path("tests").glob("test_website*.py")))
         tests.extend(["tests/test_publish_release.py", "tests/test_indexnow.py"])
     if scope == "docs":
-        tests.extend([
-            "tests/test_release_preflight.py",
-            "tests/test_ramka_render.py::test_settings_dashboard_is_documented",
-            "tests/test_ramka_render.py::test_preview_dashboard_is_documented_and_its_card_is_a_resource",
-        ])
+        tests.extend(WITH_TEXT)
     if scope == "agents":
-        tests.append("tests/test_agent_workspace.py")
+        tests.extend(WITH_AGENTS)
     run("uv", "run", "tools/agents_check.py")
     run("uv", "run", "pytest", "-q", *tests)
     run("uv", "run", "tools/catalog_check.py", "--strict")

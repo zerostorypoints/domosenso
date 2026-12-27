@@ -120,8 +120,9 @@ Neither part alone provides release evidence.
 
 The browser check reads only the files its pages may load (`SERVED` in `tools/ramka_ng_browser_check.mjs`; a page
 that asks for another one fails the run). When a full scope changes none of them, nor the check itself, and one of
-the last ten commits of main with the same files has complete evidence, and no later run failed on it, its browser result stands and the job
-says from which commit. Without such evidence the browser runs. Nightly and manual runs always check afresh.
+the last ten commits of main with the same files has complete evidence, its browser result stands and the job
+says from which commit. Without such evidence the browser runs, and also when
+any of these commits has a failed or unfinished browser job. Nightly and manual runs always check afresh.
 
 On a push to main that would repeat a full run, both jobs consult the release verifier.
 A successful app-bound framework, website and full-catalog result for the same tree permits

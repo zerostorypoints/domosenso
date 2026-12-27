@@ -65,3 +65,19 @@ def test_mixed_changes_keep_the_tests_of_their_text_and_website_parts():
 
 def test_a_deleted_file_nothing_names_runs_everything():
     assert pick("components/" + "gone/cards/x.js") is None      # whole, the name would stand in this file
+
+
+@pytest.mark.parametrize("card,walks", [
+    ("components/energy/cards/energy-now-card.js", ["components/energy/cards/no-literals.test.mjs"]),
+    ("components/ramka/cards/ng/pages/settings.js", ["components/ramka/cards/no-literals.test.mjs", "components/ramka/cards/ng/no-raw-style.test.mjs",
+                                                     "components/ramka/cards/ng/design/look.test.mjs"]),
+    ("components/pocket/cards/pocket-app.js", ["components/pocket/cards/no-cut.test.mjs"])])
+def test_card_tests_that_walk_their_folder_run_for_every_card_in_it(card, walks):
+    assert set(walks) <= set(pick(card, consumers=False)[1])
+
+
+def test_text_beside_a_tool_keeps_the_tests_of_the_docs_and_agents_scopes():
+    python, _ = pick("components/ramka/README.md", "AGENTS.md", "tools/queue_run.py")
+    assert "tests/test_agent_workspace.py" in python and any(t.startswith("tests/test_ramka_render.py") for t in python)
+    python, _ = pick("components/ramka/README.md", "components/ramka/templates/package.yaml.j2")
+    assert "tests/test_ramka_render.py" in python and not any("::" in t for t in python)

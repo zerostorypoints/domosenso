@@ -755,7 +755,7 @@ export async function resizedCase(bin, url, [first, second], shotPath, { stepMs 
   }
 }
 
-export async function run(args, { bin = args.chrome ?? findChrome() } = {}) {
+export async function run(args, { bin = args.chrome ?? findChrome(), start = openBrowser } = {}) {
   if (!bin) throw new Error("Chrome not found (set CHROME_BIN or --chrome)");
   const cases = selectCases(matrix(), args.only);
   const out = path.resolve(args.out);
@@ -770,7 +770,7 @@ export async function run(args, { bin = args.chrome ?? findChrome() } = {}) {
     const waiting = cases.values();
     const work = async () => {
       let browser = null;
-      const open = async () => { browser = await openBrowser(bin); browsers.add(browser); };
+      const open = async () => { browser = await start(bin); browsers.add(browser); };
       const drop = async () => { const b = browser; browser = null; if (b) { browsers.delete(b); await b.close(); } };
       for (const c of waiting) {
         const url = caseUrl(base, c), shot = path.join(out, fileName(c));

@@ -350,8 +350,8 @@ def full_run_of(monkeypatch, proven, runs=None):
     import release
     asked = []
     monkeypatch.setattr(release, "github_json", lambda _root, path, **kw: [{"check_runs": [
-        {"id": i, "name": "framework", "status": "completed", "conclusion": result, "app": {"id": 15368}}
-        for i, result in enumerate((runs or {}).get(path.split("/commits/")[1].split("/")[0], []))]}])
+        {"id": i, "name": name, "status": "completed" if result else "in_progress", "conclusion": result, "app": {"id": 15368}}
+        for i, (name, result) in enumerate((runs or {}).get(path.split("/commits/")[1].split("/")[0], []))]}])
 
     def verify(_root, sha, _required):
         asked.append(sha)
@@ -386,13 +386,16 @@ def test_browser_result_is_reused_only_from_a_proven_commit_with_the_same_pages(
     assert ci.proven_browser({}) is None
     full_run_of(monkeypatch, set())
     assert ci.proven_browser(env) is None
-    # The nightly run turned red after the merge: neither its own older success nor an earlier commit counts.
-    for red in (base, older):
-        full_run_of(monkeypatch, {older}, {red: ["success", "failure"]})
-        assert ci.proven_browser(env) is None
-    full_run_of(monkeypatch, {older, base}, {base: ["success", "failure"]})
-    assert ci.proven_browser(env) is None
-    full_run_of(monkeypatch, {older, base}, {base: ["failure", "success"]})
+    # A red or unfinished run on any of the commits is a doubt, whichever of them has the proof, and also when a
+    # later run is green: that one may have reused a result.
+    red, green, running = "failure", "success", None
+    for sha in (base, older):
+        for proven in ({older}, {older, base}):
+            for runs in ([("browser", red)], [("browser", red), ("browser", green), ("framework", green)], [("browser", "cancelled")],
+                         [("browser", green), ("browser", running)], [("framework", green), ("framework", red)], [("framework", running)]):
+                full_run_of(monkeypatch, proven, {sha: runs})
+                assert ci.proven_browser(env) is None, (sha == base, runs)
+    full_run_of(monkeypatch, {older, base}, {base: [("framework", red), ("framework", green), ("browser", green)]})
     assert ci.proven_browser(env) == base
     for name in ("components/energy/cards/energy-now-card.js", "tools/ci_scope.py", "tools/ramka_ng_browser_check.mjs"):
         path = Path(name)
@@ -615,3 +618,14 @@ def test_explicit_full_includes_release_preflight(monkeypatch):
     monkeypatch.setattr(ci, "run", lambda *a, **kw: calls.append(a))
     ci.check("full", None)
     assert calls[0] == ("uv", "run", "tools/release_preflight.py", "--hold", "remote-access")
+
+
+def test_a_change_that_selects_most_of_the_suite_waits_its_turn(monkeypatch):
+    import affected_tests
+    calls = []
+    monkeypatch.setattr(ci, "run", lambda *args, **kwargs: calls.append(args))
+    for count, waits in ((3, False), (60, True)):
+        calls.clear()
+        monkeypatch.setattr(affected_tests, "affected", lambda *_a, **_kw: ([f"tests/test_{i}.py" for i in range(count)], []))
+        ci.check_affected("full", ["tools/any.py"], commit=True)
+        assert any("tools/queue_run.py" in call and "pytest" in call for call in calls) is waits

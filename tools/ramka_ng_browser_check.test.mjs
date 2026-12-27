@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matrix, parseArgs, selectCases, fileName, caseUrl, parseVerdict, findChrome, parseHeader, headerMismatches, SIZES, SHORT_SIZES, CENTRE_SIZES, CLASSIC_SIZES, HEADER_SIZES, HEADER_SCREENS, HEADER_PAGES, ZONE_PAGES, ZONE_KINDS, ZONE_EXTRA, ZONE_RESIZES, ZONE_RESIZE_PAGES, resizedCase, removeProfile, openBrowser, serve } from "./ramka_ng_browser_check.mjs";
+import { run, matrix, parseArgs, selectCases, fileName, caseUrl, parseVerdict, findChrome, parseHeader, headerMismatches, SIZES, SHORT_SIZES, CENTRE_SIZES, CLASSIC_SIZES, HEADER_SIZES, HEADER_SCREENS, HEADER_PAGES, ZONE_PAGES, ZONE_KINDS, ZONE_EXTRA, ZONE_RESIZES, ZONE_RESIZE_PAGES, resizedCase, removeProfile, openBrowser, serve } from "./ramka_ng_browser_check.mjs";
 import { NOW, statesFor } from "../components/ramka/cards/ng/testing/fixture-hass.mjs";
 import fs from "node:fs";
 import http from "node:http";
@@ -334,8 +334,10 @@ test("a browser that hangs with a helper holding its output is ended", async () 
   try {
     await assert.rejects(openBrowser(bin, { stepMs: 1000 }), /no DevTools port: timed out after 1000 ms/);
     assert.ok(Date.now() - from < 5000);
-    // Until its parent has reaped it macOS answers EPERM for an ended group, not ESRCH.
-    assert.throws(() => process.kill(-Number(fs.readFileSync(told, "utf8")), 0));
+    // Until its parent has reaped it an ended group still answers: EPERM on macOS, yes on Linux.
+    const group = -Number(fs.readFileSync(told, "utf8")), gone = () => { try { process.kill(group, 0); return false; } catch { return true; } };
+    for (let i = 0; i < 100 && !gone(); i++) await new Promise((r) => setTimeout(r, 50));
+    assert.ok(gone(), "its whole group is gone");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -370,6 +372,24 @@ test("one Chrome serves many cases: each at its size, with storage of its own, i
     await assert.rejects(browser.one(url, { width: 800, height: 600 }, path.join(dir, "x.png")), /chrome exited|DevTools socket/);
     assert.equal(browser.broken, true);
   } finally { await browser.close(); server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("only a Chrome that ended is asked again: a page that hangs or fails is asked once", async () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "ramka-ng-again-")), name = matrix()[0].name;
+  const runs = async (...answers) => {
+    let asked = 0, started = 0;
+    const start = async () => { started += 1; const b = { broken: false, close: async () => {}, one: async () => {
+      const a = answers[asked++]; if (a.ended) b.broken = true; if (a.error) throw new Error(a.error); return { title: a.title, header: "" }; } }; return b; };
+    const { failures } = await run({ out, only: [name], jobs: 1 }, { bin: "none", start });
+    return { asked, started, failures: failures.map((f) => f.message) };
+  };
+  try {
+    const good = { title: "OK" };
+    assert.equal(parseVerdict(good.title).ok, true);
+    assert.deepEqual(await runs({ error: "timed out" }, good), { asked: 1, started: 1, failures: ["timed out"] });
+    assert.deepEqual(await runs({ error: "chrome exited", ended: true }, good), { asked: 2, started: 2, failures: [] });
+    assert.deepEqual(await runs({ error: "chrome exited", ended: true }, { error: "chrome exited", ended: true }, good), { asked: 2, started: 2, failures: ["chrome exited"] });
+  } finally { fs.rmSync(out, { recursive: true, force: true }); }
 });
 
 test("an interrupted run leaves no browser and no profile behind", async () => {

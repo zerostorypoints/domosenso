@@ -20,8 +20,13 @@ SHARED = re.compile(r"pyproject[.]toml|uv[.]lock|package(-lock)?[.]json|[.]pytho
 # Tests of the whole catalog: they walk every component, device or category and so name none.
 ALWAYS = ("tests/test_catalog_content.py", "tests/test_docs.py", "tests/test_agents_check.py", "tests/test_catalog_index.py",
           "tests/test_categories.py", "tests/test_notices.py", "tests/test_install.py")
-# What the scopes `docs` and `website` of ci_scope.py add, for a change that mixes them with others.
-WITH_TEXT = ("tests/test_release_preflight.py",)
+# What the scopes `docs`, `agents` and `website` of ci_scope.py add, also for a change that mixes them with others.
+WITH_TEXT = ("tests/test_release_preflight.py", "tests/test_ramka_render.py::test_settings_dashboard_is_documented",
+             "tests/test_ramka_render.py::test_preview_dashboard_is_documented_and_its_card_is_a_resource")
+WITH_AGENTS = ("tests/test_agent_workspace.py",)
+AGENTS = re.compile(r"(?:.+/)?(?:AGENTS|CLAUDE)[.]md|[.](?:ai/skills|agents|claude)/.+")
+# A card test that walks a folder (raw text, raw colours) names no card and imports none.
+WALKS = re.compile(r"\breaddir(?:Sync)?\b|\bglob(?:Sync)?\(")
 WITH_WEBSITE = ("tests/test_website*.py", "tests/test_publish_release.py", "tests/test_indexnow.py")
 
 
@@ -79,8 +84,10 @@ def affected(paths, root: Path = Path("."), *, consumers: bool = True) -> tuple[
     changed = {p for p in paths if not TEXT.fullmatch(p) and not p.startswith("website/")}
     python, node = {t for t in ALWAYS if (root / t).is_file()}, set()
     extra = (*(WITH_TEXT if any(map(TEXT.fullmatch, paths)) else ()),
+             *(WITH_AGENTS if any(map(AGENTS.fullmatch, paths)) else ()),
              *(WITH_WEBSITE if any(p.startswith("website/") or p == "README.md" for p in paths) else ()))
-    python |= {str(t.relative_to(root)) for pattern in extra for t in root.glob(pattern)}
+    python |= {str(t.relative_to(root)) + pattern[len(file):] for pattern in extra for file in [pattern.split("::")[0]]
+               for t in root.glob(file)}
     if not changed:
         return sorted(python), []
     if any(SHARED.fullmatch(p) for p in changed):
@@ -124,9 +131,12 @@ def affected(paths, root: Path = Path("."), *, consumers: bool = True) -> tuple[
         # A test that runs anyway says nothing about whether this file is covered.
         if not {str(t.relative_to(root)) for t in found} - set(ALWAYS):
             return None
+        if component:
+            found |= {t for t in card_tests if component in t.relative_to(root).parts and WALKS.search(texts[t])}
         for test in found:
             (python if test.suffix == ".py" else node).add(str(test.relative_to(root)))
-    return sorted(python), sorted(node)
+    # One test of a file that runs whole would run twice.
+    return sorted(t for t in python if "::" not in t or t.split("::")[0] not in python), sorted(node)
 
 
 if __name__ == "__main__":
