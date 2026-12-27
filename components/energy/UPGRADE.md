@@ -1,5 +1,9 @@
 # energy: upgrade notes
 
+## 0.5.1
+
+Nothing to do. The chart of the last 24 hours in `custom:energy-meters-card` keeps to the height of its card, so the hours under its bars stay in sight.
+
 ## 0.5.0
 
 Nothing to do. A home with `forecast` gets `sensor.energy_solar_forecast` and can show the new `custom:energy-forecast-card`; Ramka NG shows it from 0.60.0.
