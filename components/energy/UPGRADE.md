@@ -1,8 +1,12 @@
 # energy: upgrade notes
 
-## 0.5.2
+## 0.5.4
 
 Nothing to do. On a phone the words in the picture of `custom:energy-now-card` are larger.
+
+## 0.5.3
+
+Nothing to do. 0.5.2 was not released. A TV of `appliances` 0.5.0 is listed by its name and is not taken for a machine with a run.
 
 ## 0.5.1
 

@@ -27,19 +27,25 @@ export function isPlaying(ctx) {
   return ctx.state(player).value === "playing";
 }
 
-// How the music shares Ambient while it plays: "takeover" (the default, also while the helper is
-// missing), "rotation" (Music joins the rotation list), or null (not playing, no player, or the
-// music view switched off).
-export function musicMode(ctx) {
-  if (!isPlaying(ctx)) return null;
+// How the music shares this screen's Ambient: "takeover", "rotation" (Music joins the rotation list) or "off". The
+// screen's own choice (settings.music_mode, SPEC-111), else the home's: "takeover" also while its helper is missing.
+export function musicChoice(ctx) {
+  const own = ctx.settings?.music_mode;
+  if (["takeover", "rotation", "off"].includes(own)) return own;
   const { mode, page } = musicIds(ctx.config);
-  if (page && ctx.hass?.states?.[page] && ctx.state(page).value === "off") return null;
+  if (page && ctx.hass?.states?.[page] && ctx.state(page).value === "off") return "off";
   return mode && ctx.state(mode).value === "rotation" ? "rotation" : "takeover";
+}
+
+// The same while the player plays; null: no music in Ambient now.
+export function musicMode(ctx) {
+  const mode = isPlaying(ctx) ? musicChoice(ctx) : "off";
+  return mode === "off" ? null : mode;
 }
 
 // The ids the takeover follows (Ambient lists them among its entities).
 export const musicHelperIds = (config) =>
-  config?.media?.player ? [config.media.player, ...Object.values(musicIds(config))].filter(Boolean) : [];
+  config?.media?.player ? [config.media.player, ...Object.values(musicIds(config)), config.helpers?.music_mode].filter(Boolean) : [];
 
 // The player now: what it plays, where in the track, the volume, the quality line's parts.
 export function nowOf(ctx, media, nowMs = Date.now()) {

@@ -20,7 +20,7 @@ const KNOWN = {
   "ramka/cards/ng/pages/ambient-air.js": ["weight .asa-tile .t", "weight .asa-main .t"],
   "ramka/cards/ng/pages/ambient-climate.js": ["weight .asc-room .reading", "weight .asc-out .o-v"],
   "ramka/cards/ng/pages/ambient-plants.js": ["size .asp-tile .big", "size .asp-tile .nm .n", "weight .asp-tile .nm .n"],
-  "ramka/cards/ng/pages/ambient-status.js": ["size .amb-shortcuts button", "size .as-title, .as-row", "size .as-machine strong", "weight .as-machine strong", "size .as-machine small, .as-row span"],
+  "ramka/cards/ng/pages/ambient-status.js": ["size .amb-shortcuts button"],
   "ramka/cards/ng/pages/controls.js": ["weight .ctrl [data-machine] strong"],
   "ramka/cards/ng/pages/plants.js": ["fill .gbar .band", "fill .gbar .band"],
   "ramka/cards/ng/pages/status.js": ["fill .stile .chip.bad", "size .stile[data-kind=\"dish\"] .sv:not(:has(small))", "size .stile .sv", "weight .stile .sv", "size .stile[data-flow=\"advice\"] .sv", "weight .ss .cells b"],

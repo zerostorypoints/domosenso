@@ -111,7 +111,7 @@ def test_both_workflows_read_the_one_hold_list():
 
 def test_release_proof_is_separate_from_protected_checks():
     jobs = workflow("check.yml")["jobs"]
-    for part in ("catalog", "browser"):
+    for part in ("catalog", "containers", "browser"):
         job = jobs[part]
         assert "needs" not in job and "if" not in job
         assert job["outputs"]["scope"] == "${{ steps.verify.outputs.scope }}"
@@ -120,10 +120,10 @@ def test_release_proof_is_separate_from_protected_checks():
         assert verify["run"] == f"python3 tools/ci_scope.py --ci-part {part}"
         assert "continue-on-error" not in verify
     gate = jobs["framework"]
-    assert set(gate["needs"]) == {"catalog", "browser"} and gate["if"] == "always()"
+    assert set(gate["needs"]) == {"catalog", "containers", "browser"} and gate["if"] == "always()"
     assert gate["outputs"] == {key: "${{ needs.catalog.outputs." + key + " }}" for key in ("scope", "tree")}
     step, = gate["steps"]
-    for part in ("catalog", "browser"):
+    for part in ("catalog", "containers", "browser"):
         for field in ("result", "outputs.scope", "outputs.tree"):
             assert "${{ needs." + part + "." + field + " }}" in step["env"].values()
     valid = {name: ("success" if ".result" in expr else "full" if ".scope" in expr else "a" * 40)

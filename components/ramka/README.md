@@ -1074,12 +1074,13 @@ Ambient's screens, each built to be read from across the room:
 | `overview` | the layout above |
 | `climate` | every room as a tinted tile with its range and the curve of the day, the outside on its sky; left and right step to one room |
 | `air` | one or two rooms: the CO₂ large with its last 12 hours and the other readings; three or more: CO₂ by room |
-| `status` | active machines, grouped summaries and a link to the full Status page |
 | `plants` | groups of up to six plants, including the final partial group |
 | `plan` | the configured floor plan |
 | `photos` | the shared series or short breaks from one local album per pass |
 | `calendar` | today's and the next days' events |
-| `appliances` | the washers, dryers, dishwashers, speakers and air conditioners, one screen per Area ([below](#appliances-0550-spec-101)) |
+| `appliances` | the washers, dryers, dishwashers, speakers, air conditioners and TVs: every room at once, left and right each room ([below](#appliances-0550-spec-101)) |
+| `energy` | the energy at this moment, as on the page Energy |
+| `energy_installation`, `energy_forecast` | the wiring and the solar forecast, each where the page Energy has that view |
 
 **Gestures on Ambient**: swipe up or down for the next or previous screen of the rotation list; swipe
 left or right for the views of the screen on show (one room on Climate, the next photo on Photos,
@@ -1087,6 +1088,9 @@ the HiFiSync views on the music). Tap a full-screen Ambient photo or the clock t
 Dashboard Home in one step, in both separate and interleaved mode. Tap the overview thumbnail
 to enlarge that picture. Open Photos from the Dashboard rail for the dedicated slideshow.
 A swipe restarts the rotation's timer.
+
+`status` is no screen of Ambient since 0.64.0; the page Status stays in the Dashboard. A stored list that names it still gives the
+overview its shortcuts to a printer or a dishwasher.
 
 **Rotation is opt-in** (*Turn through screens* in Settings, `input_boolean.<p>_ng_<s>_rotate`): on,
 Ambient normally gives each screen 20 s. Plants stays for at least 20 s and finishes
@@ -1105,6 +1109,10 @@ the quality line, the visual, and with HiFiSync the system and the room in turn)
 screen on show; when it stops, Ambient goes back to the screen it left. A swipe up or down leaves the
 music until the player stops. With `rotation`, `music` joins the rotation list while the player
 plays. A tap opens the Music page.
+
+**Per screen** (0.64.0, SPEC-111): *Music in Ambient* in Settings (`input_select.<p>_ng_<s>_music_mode`) is `takeover`, `rotation`
+or `off` for that screen alone. Its first value `home` follows the home's helper above, and shows nothing while the home's Music page is
+switched off. A screen with `local: true` keeps the choice in its own browser.
 
 ### Dashboard
 
@@ -1407,7 +1415,7 @@ that scrolls, one bell, and every page as one column (SPEC-108). The wiring diag
 `local: true` on a screen of `ng.screens` keeps page, mode and settings on each device, in its browser, so two phones
 do not turn each other's page. Nothing in the home moves such a screen: no presence, no approach, no assistant, no
 stand. It returns to Ambient by itself after the time in its settings. A phone
-stays where it is (0.61.0), unless that time was chosen on it. A wall tablet with a presence sensor needs a
+stays where it is (0.66.0), unless that time was chosen on it. A wall tablet with a presence sensor needs a
 screen of its own without `local`.
 
 ### Optional five-day forecast and satellite radar
@@ -1632,7 +1640,7 @@ The radar layer still has its original measurement resolution.
 ### Appliances (0.55.0, SPEC-101)
 
 With `appliances: true` and the component [`appliances`](../appliances/README.md) installed, Ramka NG shows washers, dryers,
-dishwashers, speakers and air conditioners as machines that move as they work. It finds every `sensor.appliances_<id>` by itself; what a machine
+dishwashers, speakers, air conditioners and TVs as machines that move as they work. It finds every `sensor.appliances_<id>` by itself; what a machine
 does, and when it counts as done, is that component's rule. Without the input nothing of this is rendered.
 
 **One view per Area.** The machines of one Area of Home Assistant share a view, in the order of the inputs. An Area
@@ -1695,8 +1703,8 @@ smaller they get:
 
 | value | the machines come |
 |---|---|
-| `list` (first value) | only when `appliances` is among the chosen screens; it stands for every Area of the screen, one after the other |
-| `active` | an Area joins the screens while something in it is active. If Ambient does not turn, it is one swipe up from the first screen |
+| `list` (first value) | only when `appliances` is among the chosen screens: one screen with every room and every device; a swipe left or right shows one room after the other |
+| `active` | an Area joins the screens while something in it is active. If Ambient does not turn, it is one swipe up from the first screen. While Ambient turns through a list with `appliances`, that screen shows it already |
 | `takeover` | an active Area stands in for the screen on show, as the music does; with the music or a second Area they take turns every 20 s |
 
 Active is as "on" above, but a finished load only for 2 hours. A swipe up or down sends a takeover away until a machine's
@@ -1708,7 +1716,7 @@ tab for each of its aspects. Only those it has are there; with one there is no r
 
 | tab | there when | shows |
 |---|---|---|
-| Control | the inputs of `appliances` name buttons or settings, or it is an air conditioner | see below |
+| Control | the inputs of `appliances` name buttons or settings, or it is an air conditioner or a TV | see below |
 | Media | it is a speaker | cover, title, transport and volume; bass, treble and loudness where named; the way to the page Music where that page plays it |
 | Energy | `energy` 0.4.0 is installed and it has a power sensor or an energy counter | its power now and today, kWh of this or the last run, today, this week and this month, voltage, current |
 | Measurements | it measures temperature, humidity, water or its compressor | each with its value; without `energy` the electrical readings too |
@@ -1746,6 +1754,7 @@ dishwasher stands still) or `still`. A device that asks for reduced motion gets 
 than 20 frames a second for 5 seconds goes from `full` to `calm`, and after 5 more such seconds to `still`. Settings goes
 on showing what was chosen; choosing another value, the tablet's screen going off and on, or a reload gives it back. At
 most three machines move, on the whole home up to four, and none while the page is hidden, the tablet's screen is off or a sheet is open.
+A TV's light is moved by the browser itself and counts among neither: on a screen too slow for it choose `calm`, where it stands.
 On a screen with both `tablet: true` and `local: true` only the user named in `kiosk_user` counts as the tablet; phones there
 go on while it sleeps. Without `kiosk_user` nothing tells the tablet from a phone, and its machines move on behind a dark
 panel that still shows the page. Set `kiosk_user` there, or let the panel itself sleep, which hides the page.
@@ -1764,7 +1773,14 @@ A speaker (`kind: speaker` in the inputs of `appliances`, with its `player`) sta
 what plays, by whom, from where and how loud, as its `media_player` tells; its cone moves while it plays, in a beat of its own,
 because Home Assistant does not know the music's. A tap opens Ramka's Music page when that page controls the same player
 (`media_player`), else a sheet without controls. A speaker has no run: it never comes in front in Ambient, a pause is no reason
-to come and look, and a room of nothing but speakers has no Ambient screen. The Music screen is there for that.
+to come and look, and a room of nothing but speakers comes only with all the rooms (`appliances` in the list).
+
+### TVs
+
+A TV (0.63.0, SPEC-110; `kind: tv` in the inputs of `appliances`, with its `player`) says whether it is on and which app or input it shows. It never
+says a title: what somebody watches is theirs. Its screen has a slow play of light, no picture of what runs, and is black when it is off.
+Its window has on and off (held for a second), volume, sound, play or pause, and the app or input, each only where the player has it. On is
+offered only where the integration can wake the TV; one that does not answer within 30 seconds is told as not confirmed. It brings no Ambient screen by itself.
 
 ### Air conditioners
 
@@ -1786,7 +1802,7 @@ note then says to look at the unit. It brings no Ambient screen by itself, like 
 
 ### The machines' pictures
 
-`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher, the speaker and the air conditioner as layers (bodies with a clear
+`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher, the speaker, the air conditioner and the TV as layers (bodies with a clear
 opening, the speaker's cone, drum, laundry, foam, the inside of the dishwasher). The widget `cards/ng/widgets/appliance.js` turns the
 drum, tumbles the laundry and draws water, mist, spray, air, the reflection on the glass and the display's digits.
 

@@ -339,7 +339,7 @@
     app.hass = patch(makeHass(config, opts, (h) => { app.hass = patch(h); }));
     if (opts.ambientC) {
       await new Promise(r => setTimeout(r,300));
-      const count = {break:3,status:4,plants:5}[opts.ambientC] ?? 0;
+      const count = {break:3,plants:4}[opts.ambientC] ?? 0;
       for (let i=0; i<count; i++) app._onSwipe("up");
       if (opts.ambientC === "plants") app._onSwipe("left");
     }
@@ -525,7 +525,7 @@
           const c = host.getBoundingClientRect(), name = host.dataset.machine ?? host.dataset.appliance ?? "number", pic = host.querySelector(".pic")?.getBoundingClientRect();
           if (host.localName === "button" && c.height && (c.height < 44 || c.width < 44)) cut.push(`${name}: ${Math.round(c.width)}x${Math.round(c.height)}, too small to hit`);
           // On a phone the rooms of a whole home are scrolled.
-          if (c.height && !(innerWidth <= 560 && (host.closest(".aph") || host.closest('.stage[data-form="phone"][data-ui="dashboard"]'))) && (c.bottom > innerHeight + 1 || c.top < 0)) cut.push(`${name} is not on the screen (${Math.round(c.top)}..${Math.round(c.bottom)})`);
+          if (c.height && !(innerWidth <= 560 && host.closest(".aph")) && !host.closest('.stage[data-form="phone"][data-ui="dashboard"]') && (c.bottom > innerHeight + 1 || c.top < 0)) cut.push(`${name} is not on the screen (${Math.round(c.top)}..${Math.round(c.bottom)})`);
           const still = pic?.width && host.querySelector(".pic").firstElementChild?.shadowRoot;
           if (pic?.width && !still?.querySelector(".frame[data-there], .frame > .shake")?.querySelector("img")) cut.push(`${name} has no picture`);
           for (const el of host.querySelectorAll(".nm, .big, .ln, .st")) {

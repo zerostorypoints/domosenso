@@ -12,7 +12,7 @@ Use Python satisfying `pyproject.toml`, uv, Docker and Node 22 or later. Install
 Python dependencies. The browser harness uses the existing website's Playwright dependency:
 
 ```sh
-uv sync --frozen
+uv sync --frozen      # Python 3.14 as in CI (.python-version); 3.15 has no fast YAML parser yet
 npm ci
 npm ci --prefix website
 cd website

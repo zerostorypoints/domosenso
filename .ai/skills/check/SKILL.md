@@ -6,18 +6,14 @@ description: Select Domosenso checks for the current diff and explain the scope,
 # check
 
 Follow [Choosing checks](../../../docs/CHECKS.md) from the task worktree in Codex and Claude Code.
-During edits run the affected tests first. Before each commit run `python3 tools/ci_scope.py --commit`.
-Run `git fetch origin main --tags` before branch checks. Stop on conflicting tags and investigate.
-Check that the profile covers all consumers. For NG expect `ramka-ng` for views and
-`ramka-ng-ha` for changes that also affect the package. Keep every Chrome case for
-`ramka-ng-runner`. Keep integration coverage for changes
-to HA behavior. Check the branch release preflight and report any refusal before publishing.
-Preview the branch with `python3 tools/ci_scope.py --plan`. Once independent
-review is complete, run `python3 tools/ci_scope.py` once on the final revision before opening or
-updating the PR. Repeat for a changed revision or base. Reuse evidence for an identical successful
-run. Use `python3 tools/ci_scope.py --full` for uncertain bases, broader risks or a whole-repository
-health check. Use the full catalog command below for release verification.
-Never narrow a failed run to obtain a pass. Preserve staging and demo requirements.
+During edits run only the tests of what you change. Before each commit run `python3 tools/ci_scope.py --commit`.
+Before opening or updating the PR, once independent review is complete, run `git fetch origin main --tags` (stop
+on conflicting tags and investigate), look at `python3 tools/ci_scope.py --plan` and run `python3 tools/ci_scope.py`
+once on the final revision. It names the affected tests; add what the change depends on (`tools/ha-check.sh <id>`,
+browser cases of a changed screen, staging, the demo). Repeat for a changed revision or base.
+The full set runs once, in CI: do not repeat it locally. Use `python3 tools/ci_scope.py --full` for an uncertain base,
+to reproduce a CI failure or for a whole-repository health check. Never narrow a failed run to obtain a pass.
+`queue: waiting for ...` means another session's heavy check runs first: wait, do not start a second copy.
 Report the selected scope, omitted checks and extra evidence. A partial result can satisfy
 the selected PR checks. It cannot establish full catalog health or certify a release.
 

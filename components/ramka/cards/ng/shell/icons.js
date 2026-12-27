@@ -33,6 +33,7 @@ const PATHS = {
   washer: '<rect x="4" y="3" width="16" height="18" rx="2.5"/><circle cx="12" cy="13.5" r="4.5"/><path d="M8.4 14.5c1.2-1 2.4-1 3.6 0s2.4 1 3.6 0M7.5 6h2"/>',
   kitchen: '<path d="M7 3v5a2.5 2.5 0 0 1-5 0V3M4.5 3v18M17 13V3c-2.6 1-4 3.6-4 7v3h4Zm0 0v8" transform="translate(2 0)"/>',
   appliances: '<rect x="4" y="3" width="16" height="18" rx="2.5"/><circle cx="12" cy="13.5" r="4.5"/><path d="M7.5 6h2M14.5 6h2"/>',
+  tv: '<rect x="3" y="4.5" width="18" height="12" rx="1.5"/><path d="M8.5 20h7M12 16.5V20"/>',
   air_conditioner: '<rect x="3" y="4" width="18" height="8" rx="2"/><path d="M6.5 9h11M8 15.5c0 1.5-1.5 1.5-1.5 3.5M12 15.5v4M16 15.5c0 1.5 1.5 1.5 1.5 3.5"/>',
   energy_details: '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
   bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7Z"/>',

@@ -156,8 +156,8 @@ Docker for `ha-check`. Every tool, the `domosenso` command's subcommands and the
 [docs/COMMANDS.md](docs/COMMANDS.md).
 
 ```bash
-python3 tools/ci_scope.py --commit              # current edits before committing
-python3 tools/ci_scope.py                       # reviewed branch before opening or updating a PR
+python3 tools/ci_scope.py --commit              # the changed parts' tests, before committing
+python3 tools/ci_scope.py                       # and their consumers', before opening or updating a PR
 tools/check-all.sh                              # full diagnostics and release gate
 uv run pytest -q -n auto                        # the tools, the catalog's data, the privacy scan
 npm test                                        # every card
@@ -194,19 +194,19 @@ tested**, which is not runtime evidence. When to run it and how:
 
 Codex and Claude Code follow [Choosing checks](docs/CHECKS.md). Keep this timing in plans and handoffs.
 
-1. While editing, run focused regression tests. Before each commit run
-   `python3 tools/ci_scope.py --commit` on the intended edits. This is partial local evidence.
-2. Run `git fetch origin main --tags` and preview the whole branch with `python3 tools/ci_scope.py --plan`.
-   Resolve tag conflicts without moving tags. The local branch check includes release preflight for
-   changed components. Check the selection against the actual dependencies. For NG-only work use
-   the selected `ramka-ng` checks. Package changes also exercise the hub in `ramka-ng-ha`.
-   Changes to the browser runner keep all Chrome cases in `ramka-ng-runner`.
-   Keep screen staging and any extra scenarios justified by the diff. Escalate missed risks to full.
-   After independent review, run `python3 tools/ci_scope.py` once on the final revision before
-   opening or updating a PR. Recheck after edits or a base change. Record the revision, scope,
-   results and omissions. Never narrow a failed run to obtain a pass.
-3. Use `python3 tools/ci_scope.py --full` for an uncertain base, wider impact or a whole-repository
-   health check. Preserve staging, demo, review and full release requirements.
+1. **While editing**, run only the tests of what you change (one file, one `-k`, one `--only` case).
+2. **Before each commit** run `python3 tools/ci_scope.py --commit`: the tests of the changed parts, in seconds.
+3. **Before opening or updating a PR**, after independent review: `git fetch origin main --tags`, look at
+   `python3 tools/ci_scope.py --plan`, then run `python3 tools/ci_scope.py` once on the final revision. It adds
+   the release preflight and the tests of other parts that name the changed ones. Check the choice against the
+   real dependencies and add what the change needs: `tools/ha-check.sh <id>` for a changed package, the
+   browser cases of a changed screen, screen staging. Record revision, scope, results and omissions.
+4. **The full set runs once, in CI, on the PR.** Do not repeat it locally. `python3 tools/ci_scope.py --full` is
+   for an uncertain base, a CI failure to reproduce or a whole-repository health check. A PR is not ready to
+   merge while CI is red; never narrow a failed run to obtain a pass.
+
+Heavy runs of all sessions on one machine wait for each other (`queue: waiting for ...`): let them wait, do
+not start a second copy and do not go around the queue.
 
 `tools/check-all.sh` runs every check, keeps going after a failure, prints `ok   <step>` or
 `FAIL <step>` per step and ends with `all checks passed` (exit 0) or `failed: <step>` lines (exit
@@ -230,6 +230,18 @@ broken config.
 
 Every check has to give a machine-readable pass or fail, so an agent closes its own loop. A new check
 goes into `check-all.sh` as a step.
+
+## Reading and context
+
+Every line a tool prints is paid for again with each later step of the session. What costs most is reading:
+
+- Search first (`rg -n`), then read the part (`sed -n '120,180p'`). Never print a whole file over 300 lines;
+  `components/ramka/README.md`, its `UPGRADE.md` and `docs/COMPATIBILITY.md` are longer than 60 KB each.
+- `git diff --stat` before a diff, then the diff of one file. Do not read again what has not changed.
+- Send long output to a file and read its end or its failures. Look at the screenshots of the changed screens only.
+- One task, one session: start the next task in a new one, with a short handoff.
+- An independent review is one agent with the diff range and the spec, not one per file or per question. A
+  helper agent starts by reading the instructions again: use one for work of its own, not for a few commands.
 
 ## Privacy
 

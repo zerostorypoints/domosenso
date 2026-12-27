@@ -1,4 +1,4 @@
-// One washer, dryer, dishwasher, speaker or air conditioner as a picture that moves as it works: layered pictures, moved by
+// One washer, dryer, dishwasher, speaker, air conditioner or TV as a picture that moves as it works: layered pictures, moved by
 // transforms, and one small canvas for water, foam, mist, spray and air.
 //
 //   const m = mountMachine(host, { machine, motion, size, asleep });
@@ -138,6 +138,30 @@ img, canvas, i { position: absolute; display: block; margin: 0; }
 :host([data-open]) .glass { opacity: 0; }
 :host([data-motion="still"]) * { transition: none; }
 `;
+// The screen of a TV, here and in the still picture; `height` is the frame's, so wide that the TV just fits its place.
+export const screenCss = (height) => `/* A TV is low: at the floor it would leave the card empty above it. Its middle, 73.2 % down the picture, is the host's middle. A cut-out (data-part) has its own place. */
+:host(:not([data-part])) .frame[data-screen] { height: ${height}; bottom: calc(50cqh - ${height} * .268); }
+.frame[data-screen]::before { left: 27%; width: 46%; bottom: 2.4%; height: 4.6%; }
+.wall { left: -9%; width: 118%; top: 40%; height: 64%; background: var(--app-scene-wall); }
+.screen { position: absolute; overflow: hidden; background: var(--app-hole); }
+.scene { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: var(--app-scene); }
+.patch { width: 84%; height: 130%; }
+.patch[data-tone="water"] { left: -18%; top: -46%; background: var(--app-scene-water); }
+.patch[data-tone="heat"] { left: 44%; top: 6%; background: var(--app-scene-heat); }
+.patch[data-tone="light"] { left: 26%; top: -62%; background: var(--app-scene-light); }
+.sheen { left: 0; top: 0; width: 100%; height: 100%; background: var(--app-sheen); }
+`;
+export const TV_HIGH = "min(100cqh, 122cqw)";
+export const PATCHES = ["water", "heat", "light"];
+// It drifts by itself: transforms only, so the loop above rests while a TV is on.
+const DRIFT_CSS = `
+:host([data-scene="screen"][data-motion="full"]) .patch { animation: drift 23s ease-in-out infinite alternate; }
+:host([data-scene="screen"][data-motion="full"]) .patch[data-tone="heat"] { animation-name: drift-back; animation-duration: 31s; }
+:host([data-scene="screen"][data-motion="full"]) .patch[data-tone="light"] { animation-duration: 17s; animation-delay: -6s; }
+:host([data-asleep]) .patch { animation-play-state: paused; }
+@keyframes drift { to { transform: translate(34%, 22%) scale(1.18); } }
+@keyframes drift-back { to { transform: translate(-38%, -20%) scale(.86); } }
+`;
 // The plume below a unit on the wall, by the light's colour.
 export const AIR_CSS = `\n.plume[data-tone="water"] { --app-air: var(--app-air-water); } .plume[data-tone="heat"] { --app-air: var(--app-air-heat); } .plume { --app-air: var(--app-air-light); }`;
 const TONES = ["water", "heat", "alert", "light", "on", "lamp", "lamp-warm"].map((t) => `.light[data-tone="${t}"] { background: var(--app-glow-${t}); box-shadow: var(--app-halo-${t}); }`).join("\n") + AIR_CSS;
@@ -195,7 +219,7 @@ export function mountMachine(host, options) {
     delete el.dataset.failed;
     const geo = GEOMETRY[`${kind}-closed`], aspect = geo.w / geo.h, dish = kind === "dishwasher", speaker = kind === "speaker";
     const style = document.createElement("style");
-    style.textContent = `${CSS}\n${TONES}`;
+    style.textContent = `${CSS}\n${TONES}${geo.screen ? `\n${screenCss(TV_HIGH)}.frame[data-screen] { margin-left: calc(${TV_HIGH} * -.4); }${DRIFT_CSS}` : ""}`;
     const frame = document.createElement("div");
     frame.className = "frame";
     // Nothing is seen before the machine's own picture: else its drum would hang in the air.
@@ -207,6 +231,7 @@ export function mountMachine(host, options) {
     glow.fill(0); lit = 0;
     text = null; width = 0; spun = 0;
     if (geo.wall) { buildWall(geo, frame, shake); return; }
+    if (geo.screen) { buildScreen(geo, frame, shake); return; }
     // A hair larger than the opening, so that its edge lies behind the machine's.
     const [x, y, w, h] = dish ? geo.window : [geo.glass.cx - geo.glass.r, geo.glass.cy - geo.glass.r * aspect, geo.glass.r * 2, geo.glass.r * 2 * aspect];
     const over = .004, shape = dish ? "flat" : "round";
@@ -270,6 +295,19 @@ export function mountMachine(host, options) {
     L.lights = ["a", "b"].map((n) => place(layer("i", `light-${n}`, "light flat", shake), ...geo.window));
     L.standby = place(layer("i", "standby", "standby", shake), ...geo.display);
     L.digits = place(layer("canvas", "digits", "digits", shake), ...geo.display);
+    resize();
+  }
+
+  // Behind its frame the screen: black glass, and over it the light of what is on.
+  function buildScreen(geo, frame, shake) {
+    frame.dataset.screen = "";
+    const wall = layer("i", "wall", "wall", shake), hole = place(layer("div", "screen", "screen", shake), ...geo.window), scene = layer("div", "scene", "scene", hole);
+    for (const tone of PATCHES) layer("i", `patch-${tone}`, "patch", scene).dataset.tone = tone;
+    layer("i", "sheen", "sheen", hole);
+    L = { frame, shake, hole, wall, scene };
+    paint = null;
+    picture(`${kind}-closed`, "picture", shake, "body").addEventListener("load", () => { delete frame.dataset.waiting; });
+    L.lights = ["a", "b"].map((n) => place(layer("i", `light-${n}`, "light flat", shake), ...geo.window));
     resize();
   }
 
@@ -459,6 +497,8 @@ export function mountMachine(host, options) {
       if (moved(L.cone, f.cone)) L.cone.style.transform = `scale(${(1 + CONE * f.cone).toFixed(4)})`;
     } else if (L.flap) {
       fade(L.flap, f.air); fade(L.plume, f.air);
+    } else if (L.scene) {
+      fade(L.scene, f.screen); fade(L.wall, f.screen);
     } else for (let i = 0; i < L.arms.length; i++) {
       const w = armWidth(i, spun);
       if (moved(L.arms[i], w)) L.arms[i].style.transform = `scaleX(${w.toFixed(3)})`;
@@ -540,7 +580,7 @@ export function mountMachine(host, options) {
 }
 
 function copy(out, f) {
-  for (const key of ["drum", "shake", "tilt", "water", "foam", "mist", "glow", "spray", "dim", "pause", "cone", "air"]) out[key] = f[key];
+  for (const key of ["drum", "shake", "tilt", "water", "foam", "mist", "glow", "spray", "dim", "pause", "cone", "air", "screen"]) out[key] = f[key];
   const a = out.laundry, b = f.laundry;
   Object.assign(a, { x: b.x, y: b.y, turn: b.turn, squash: b.squash, ring: b.ring });
   a.pieces.forEach((p, i) => Object.assign(p, b.pieces[i]));

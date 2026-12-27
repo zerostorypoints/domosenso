@@ -16,6 +16,7 @@ test("every row of the motion table has its scene", () => {
     ["shut", { kind: "air_conditioner", state: "off" }], ["chill", { kind: "air_conditioner", state: "cooling" }], ["chill", { kind: "air_conditioner", state: "drying" }],
     ["warm", { kind: "air_conditioner", state: "heating" }], ["breeze", { kind: "air_conditioner", state: "fan" }], ["breeze", { kind: "air_conditioner", state: "auto" }],
     ["offline", { kind: "air_conditioner", state: "offline" }],
+    ["screen", { kind: "tv", state: "showing" }], ["black", { kind: "tv", state: "off" }], ["offline", { kind: "tv", state: "offline" }],
     ["run", { kind: "dryer" }], ["anticrease", { kind: "dryer", state: "done", phase: "anticrease" }],
     ["done", { state: "done" }], ["paused", { state: "paused", phase: "spin" }], ["error", { state: "error" }],
     ["open", { state: "off", door: "open" }], ["open", { state: "ready", door: "open" }],

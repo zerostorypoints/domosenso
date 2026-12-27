@@ -2,17 +2,36 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## 0.61.0 (unreleased) · Ramka NG at phone sizes (SPEC-108)
+## 0.66.0 (unreleased) · Ramka NG at phone sizes (SPEC-108)
 
-Nothing to do; the tablet stays as it is. Take `energy` 0.5.2 with it for the Energy page. On a phone, whether narrow (under 600 px) or on its side:
+Nothing to do; the tablet stays as it is. Take `energy` 0.5.4 with it for the Energy page. On a phone, whether narrow (under 600 px) or on its side:
 
 - The menu is at the bottom, four pages and More. On its side it stays at the left, with the same five entries.
 - The views of a page and the rooms of Appliances stand in one row that scrolls sideways. The header has one bell, with its count.
 - A screen with `local: true` no longer goes back to Ambient by itself on a phone, unless that was chosen on it.
 - The card keeps inside a phone's safe areas, so its page no longer slides under Home Assistant's bar.
-
 - Every page is one column that scrolls, with cards as high as their content; nothing is cut or laid over something else.
+- A device's window scrolls as a whole; its tabs no longer leave only a strip for the values.
 - The wiring diagram and the floor plan have a button for the full screen. There the diagram is moved with one finger and enlarged with two.
+
+## 0.64.0 · Ambient: all rooms, the wiring, the forecast, the music per screen
+
+Nothing has to be done. What changes on a screen that already runs:
+
+- `appliances` in the list of Ambient's screens is one screen with every room and every device, also those with only a speaker or a TV.
+  A swipe left or right shows one room after the other. It was a screen per room before.
+- Settings offers *Music in Ambient* per screen: in front, in the rotation, or not at all. Until somebody chooses, the home's setting holds
+  (`input_select.<p>_music_mode`). The new helper `input_select.<p>_ng_<s>_music_mode` comes with the package: restart Home Assistant.
+- Settings offers Energy's Installation and Forecast as screens of Ambient, where the page Energy has them. Neither is chosen by itself.
+- Status is no screen of Ambient any more. A stored list may still name it: it is passed over, and the overview keeps its shortcuts.
+
+## 0.63.0 · TV
+
+Nothing to do. 0.61.0 and 0.62.0 were not released. A TV stands among the appliances once `appliances` 0.5.0 has one in its inputs. Its card shows whether it is on and
+its app or input, never a title; its window turns it on and off and sets volume, sound, playback and source.
+
+- Whoever can use this screen can then switch it. `appliance_control: false` at a screen leaves the values and takes the buttons away.
+- With the component `energy` take 0.5.3 too.
 
 ## 0.60.0 (2026-12-27) · The solar forecast on the Energy page, a page Weather
 

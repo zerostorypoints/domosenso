@@ -12,7 +12,7 @@ import { stillPicture } from "./appliance-still.js";
 
 export { widthOf };
 
-const WEIGHT = { running: "work", delayed: "work", paused: "work", playing: "work", cooling: "work", heating: "work", drying: "work", fan: "work", auto: "work", done: "wait", error: "alert" };
+const WEIGHT = { running: "work", delayed: "work", paused: "work", playing: "work", cooling: "work", heating: "work", drying: "work", fan: "work", auto: "work", showing: "work", done: "wait", error: "alert" };
 // A machine that is switched on and waits is not as quiet as one that is off.
 export const weightOf = (m) => WEIGHT[m.state] ?? (isIdle(m) ? "on" : "rest");
 // A part without words is not there.

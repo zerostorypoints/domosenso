@@ -22,7 +22,8 @@
 # nothing and uses only a generated, isolated Home Assistant instance.
 set -uo pipefail
 mode=full
-ci_catalog=0
+# In Actions the fast checks and the containers run as two jobs: catalog and containers.
+ci_part=
 # Internal scheduler hints. A narrowed run must never print the release sentinel.
 component=${CHECK_COMPONENT:-}
 # Do not pass the selected scope into nested test fixtures or release checks.
@@ -33,13 +34,18 @@ case "$component" in
 esac
 if [ "$#" -gt 0 ]; then
   if [ "$#" -eq 1 ] && [ "$1" = --local ]; then mode=local
-  elif [ "$#" -eq 1 ] && [ "$1" = --ci-catalog ] && [ "${GITHUB_ACTIONS:-}" = true ] && [ "${GITHUB_JOB:-}" = catalog ]; then
-    ci_catalog=1
+  elif [ "$#" -eq 1 ] && [ "${GITHUB_ACTIONS:-}" = true ] && [ "$1" = "--ci-${GITHUB_JOB:-}" ] &&
+       [[ "$1" = --ci-catalog || "$1" = --ci-containers ]]; then
+    ci_part=$GITHUB_JOB
   else echo "usage: tools/check-all.sh [--local]" >&2; exit 2
   fi
 fi
 ROOT=$(pwd)
 [ -f "$ROOT/tools/catalog_check.py" ] || { echo "run from the repository root" >&2; exit 2; }
+# Another session's heavy check on this machine goes first (tools/queue_run.py); CI does not wait.
+if [ -z "${DOMOSENSO_QUEUE_HELD:-}${CI:-}" ] && [ "${GITHUB_ACTIONS:-}" != true ] && [ -f tools/queue_run.py ] && command -v python3 >/dev/null; then
+  exec env CHECK_COMPONENT="$component" python3 tools/queue_run.py -- "$0" "$@"
+fi
 JOBS=${CHECK_JOBS:-4}
 if ! [[ "$JOBS" =~ ^[1-9][0-9]*$ ]] || ! [ "$JOBS" -gt 0 ] 2>/dev/null; then
   echo "CHECK_JOBS must be a positive integer" >&2
@@ -105,6 +111,7 @@ ha_image() {  # home staging needs the image present and pulls nothing; ha-check
   docker image inspect "$image" > /dev/null 2>&1 || docker pull -q "$image"
 }
 
+if [ "$ci_part" != containers ]; then
 step agents_check uv run tools/agents_check.py
 if [[ "$component" = ramka-ng* ]]; then
   step pytest uv run pytest -q -n auto tests/test_ramka_*.py tests/test_assistant_*.py \
@@ -131,13 +138,14 @@ if [ "$mode" = full ] && git diff --name-only origin/main...HEAD 2>/dev/null | g
   fi
 fi
 step "catalog_check --strict" uv run tools/catalog_check.py --strict
-if [ "$mode" = full ]; then
+fi
+if [ "$mode" = full ] && [ "$ci_part" != catalog ]; then
 # Before the pool: on a fresh machine home staging would start before any ha-check had pulled it.
 step "Home Assistant image" ha_image
 # Start the two longest scenarios first, sharing the same CHECK_JOBS limit.
 background "lights presence behaviour" uv run tools/lights-presence-check.py
 # Ramka NG screenshots: only where Chrome is installed (CHROME_BIN, macOS app or PATH).
-if [ "$ci_catalog" = 1 ]; then
+if [ "$ci_part" = containers ]; then
   echo "Ramka browser coverage is required separately by the framework job"
 elif [[ "$component" = ramka-ng || "$component" = ramka-ng-ha ]]; then
   cases=$(python3 -c 'from tools.ci_scope import NG_CASES; print(NG_CASES)') || exit 1
@@ -186,7 +194,7 @@ echo "skip demo acceptance (opt-in: run-demo PR label or explicit local demo com
 
 echo
 if [ ${#failed[@]} -eq 0 ]; then
-  if [ "$ci_catalog" = 1 ]; then echo "partial checks passed (catalog job)"
+  if [ -n "$ci_part" ]; then echo "partial checks passed ($ci_part job)"
   elif [ -n "$component" ]; then echo "partial checks passed ($component)"
   elif [ "$mode" = full ]; then echo "all checks passed"
   else echo "partial checks passed (HA/ESPHome not run)"

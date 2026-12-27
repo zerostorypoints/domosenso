@@ -45,6 +45,8 @@ export function cases() {
   add("sheet-more", { page: "home", sheet: "more" }, EVERYWHERE);
   add("sheet-notices", { page: "home", sheet: "attn" }, BOTH);
   add("sheet-warnings", { page: "home", sheet: "warnings" }, ["360x740", "844x390"]);
+  add("page-appliances-tv", { page: "appliances", machines: "tvbeside" }, BOTH);
+  add("sheet-tv", { page: "appliances", machines: "tv", tap: '[data-machine="tv"]', expect: '.sheet.on [data-role="source"]' }, BOTH);
   add("sheet-device", { page: "appliances", machines: "device", tap: '[data-machine="washer"]', tabs: "energy" }, UPRIGHT);
   return out;
 }
@@ -68,7 +70,6 @@ export const KNOWN = {
   "page-controls-plan": ["cut", "small"],
   "page-energy-installation": ["small", "tiny"],
   "page-appliances": ["small"],
-  "sheet-device": ["covered"],
 };
 const pageOf = (name) => name.replace(/-\d+x\d+$/, "");
 
@@ -288,7 +289,7 @@ async function main(argv) {
   const todo = (tablet ? tabletCases() : cases()).filter((c) => (!only.length || only.some((o) => c.name.startsWith(o))) && (!sizes.length || sizes.includes(c.size)));
   if (!todo.length) throw new Error("no such case");
   const { serve } = await import(pathToFileURL(path.join(repo, "tools/ramka_ng_browser_check.mjs")).href);
-  const { server, base } = await serve(), results = new Map(), queue = todo.values();
+  const { server, base, refused = new Set() } = await serve(), results = new Map(), queue = todo.values();
   const chromes = await Promise.all(Array.from({ length: Math.min(Number(arg("jobs", 6)), todo.length) }, () => browser(bin)));
   try {
     await Promise.all(chromes.map(async (chrome) => {
@@ -296,6 +297,8 @@ async function main(argv) {
     }));
   } finally { await Promise.all(chromes.map((c) => c.close())); server.close(); }
   const { lines, failed } = judge(todo.map((c) => results.get(c.name)), { full: !tablet && !only.length && !sizes.length });
+  // tools/ci_scope.py trusts SERVED to name every file the result depends on.
+  for (const f of refused) { lines.push(`FAIL ${f} is not among SERVED`); failed.push(f); }
   for (const l of lines) console.log(l);
   if (arg("json")) fs.writeFileSync(arg("json"), JSON.stringify(Object.fromEntries(results), null, 1));
   console.log(failed.length ? `FAIL ${failed.length} of ${todo.length}` : `ok ${todo.length} cases`);
