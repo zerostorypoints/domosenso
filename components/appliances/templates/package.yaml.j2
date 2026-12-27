@@ -11,7 +11,7 @@
 [%- set ID = 'abcdefghijklmnopqrstuvwxyz0123456789_' -%]
 [%- set RUNS = ['washer', 'dryer', 'washer_dryer', 'dishwasher'] -%]
 [#- Simply on or off: no run, no end. Each is known by the one entity named here: key and domain. -#]
-[%- set SOURCE = {'speaker': ['player', 'media_player'], 'air_conditioner': ['climate', 'climate']} -%]
+[%- set SOURCE = {'speaker': ['player', 'media_player'], 'air_conditioner': ['climate', 'climate'], 'tv': ['player', 'media_player']} -%]
 [%- set SIMPLE = SOURCE | list -%]
 [%- set KINDS = RUNS + SIMPLE -%]
 [#- The words of Home Assistant's Electrolux integration. -#]
@@ -138,7 +138,7 @@
 [%- set _ = machines.append(dict(a, order=order, **dict(maps, **extra))) -%]
 [%- endif -%]
 [%- endfor -%]
-# Washing machines, dryers, dishwashers, speakers and air conditioners (SPEC-101, SPEC-106): one sensor per device of the input.
+# Washing machines, dryers, dishwashers, speakers, air conditioners and TVs (SPEC-101, SPEC-106, SPEC-110): one sensor per device of the input.
 [%- if machines or players %]
 template:
 [%- for a in machines %]
@@ -199,9 +199,12 @@ template:
 [%- for a in players %]
 [%- set source = a[SOURCE[a.kind][0]] %]
 [%- set cools = a.kind == 'air_conditioner' %]
+[%- set shows = a.kind == 'tv' %]
   # A device that is simply on or off: what its own entity says, in our words. The minute is for a changed Area.
 [%- if cools %]
   # Temperatures are the entity's own to tell: here each would be a row in the history.
+[%- elif shows %]
+  # Whether it is on, and no more: what somebody watches is not written into a history of its own.
 [%- else %]
   # What plays is the player's own to tell: here it would be a row in the history with every song.
 [%- endif %]
@@ -232,10 +235,12 @@ template:
           'last_mode': word if not gone and word != 'off' else
             (state_attr('sensor.appliances_[[ a.id ]]', 'last_mode')
              if state_attr('sensor.appliances_[[ a.id ]]', 'climate') == '[[ source ]]' else none),
+[%- elif shows %]
+          'state': 'offline' if gone else 'off' if word in ['off', 'standby'] else 'on',
 [%- else %]
           'state': 'offline' if gone else {'playing': 'playing', 'buffering': 'playing', 'paused': 'paused', 'off': 'off'}.get(word, 'ready'),
 [%- endif %]
-          'area': area, 'area_name': area_name(area) if area else none, 'contact': not gone, 'powered': none if gone else word != 'off'} }}
+          'area': area, 'area_name': area_name(area) if area else none, 'contact': not gone, 'powered': none if gone else word not in ['off', 'standby']} }}
     sensor:
       - name: Appliances [[ a.id | replace('_', ' ') ]]
         unique_id: appliances_[[ a.id ]]

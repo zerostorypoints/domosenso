@@ -1,5 +1,9 @@
 # energy: upgrade notes
 
+## 0.5.3
+
+Nothing to do. A TV of `appliances` 0.5.0 is listed by its name and is not taken for a machine with a run.
+
 ## 0.5.1
 
 Nothing to do. The chart of the last 24 hours in `custom:energy-meters-card` keeps to the height of its card, so the hours under its bars stay in sight.

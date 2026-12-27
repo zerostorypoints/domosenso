@@ -1,7 +1,7 @@
 # appliances
 
 Whether the washing machine, the dryer and the dishwasher run, what they do, and whether they wait to be emptied;
-of a speaker, whether it plays; and of an air conditioner, its mode.
+of a speaker, whether it plays; of an air conditioner, its mode; and of a TV, whether it is on.
 The component sends a machine no command and never switches a plug. It passes on the names of the machine's buttons and
 settings, and a surface may use them: Ramka NG does, with its input `appliances: true`
 ([how](../ramka/README.md#appliances-0550-spec-101)).
@@ -25,6 +25,15 @@ switch) are optional: the entities that set its sound, passed on in `controls`.
 An `air_conditioner` is simply on or off too and needs `climate`, its `climate` entity ([SPEC-106](../../.ai/specs/SPEC-106-2026-12-26-air-conditioner.md)). Its state is that
 entity's mode; temperatures, fan and what else it can do are read there. It takes `label`, `area` and `readings`, and only it may
 name `compressor` among them, its frequency. Name `power` only where something measures it: without it no surface shows a power.
+
+A `tv` is simply on or off too and needs `player`, its `media_player` ([SPEC-110](../../.ai/specs/SPEC-110-2026-12-27-tv.md)). Its state is `on`, `off` (also in
+standby) or `offline`; app, input and volume are read at the player. It takes `label`, `area` and `readings`. TV integrations report no
+power: name `power` and `energy` where a plug measures them. That plug only measures: an OLED looks after its panel once it is
+switched off, so never cut its power.
+
+An LG TV (integration `webostv`) is `unavailable` while it is off, and so `offline` here, until an automation with the trigger
+`webostv.turn_on` wakes it (Wake-on-LAN); with that automation it is `off` and can be switched on. Waking needs the TV's own setting for it and is
+sure only by cable.
 
 A plug for `power` must be rated for the machine's full load. Its limit and waits are starting values: a dishwasher
 draws almost nothing for minutes between heating and while it soaks or dries. The default `end_after` of 15 minutes must be
@@ -68,9 +77,12 @@ appliances:
 Also for a machine with `state`: `starts` (when a delayed start begins), `delay` (a number that sets it, in s, min or h),
 `states`, `phases` and `refresh`, all below or in `component.yaml`.
 
-An air conditioner needs little:
+A TV and an air conditioner need little:
 
 ```yaml
+  - id: tv
+    kind: tv
+    player: media_player.living_room_tv
   - id: air_conditioner
     kind: air_conditioner
     climate: climate.living_room

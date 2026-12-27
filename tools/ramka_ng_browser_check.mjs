@@ -323,6 +323,12 @@ export function matrix() {
     cases.push({ name: `appliances-sheet-air-night-${s}`, query: { ...unit, theme: "dark", machines: "air", expect: '.sheet.on [data-act="off"],[data-step="1"],[data-role="fan"]' }, width, height });
     cases.push({ name: `appliances-sheet-airnew-day-${s}`, query: { ...unit, theme: "light", lang: "de", machines: "airnew", expect: '.sheet.on [data-role="mode"]', absent: "[data-act],[data-step]" }, width, height });
     cases.push({ name: `appliances-sheet-airlocked-night-${s}`, query: { ...unit, theme: "dark", machines: "air", aplcontrol: "0", expect: ".sheet.on .aps", absent: ".aps button" }, width, height });
+    // A TV (SPEC-110): on, on without a source, off, out of reach and in a full room; and its window.
+    for (const [e, theme, lang] of [["tv", "dark", "pl"], ["tvhome", "light", "de"], ["tvoff", "dark", "pl"], ["tvaway", "light", "en"], ["tvbeside", "dark", "pl"], ["tvbeside", "light", "de"], ["tvmany", "dark", "pl"]]) cases.push({ name: `appliances-${e}-${THEMES.day === theme ? "day" : "night"}-${s}`, query: { ...page, theme, lang, machines: e }, width, height });
+    const telly = { ...page, tap: '[data-machine="tv"]', energy: "mix" };
+    cases.push({ name: `appliances-sheet-tv-night-${s}`, query: { ...telly, theme: "dark", lang: "pl", machines: "tv", expect: '.sheet.on [data-act="off"],[data-do="up"],[data-role="source"]' }, width, height });
+    cases.push({ name: `appliances-sheet-tvoff-day-${s}`, query: { ...telly, theme: "light", lang: "de", machines: "tvoff", expect: '.sheet.on [data-act="on"]', absent: "[data-do],[data-role]" }, width, height });
+    cases.push({ name: `appliances-sheet-tvlocked-night-${s}`, query: { ...telly, theme: "dark", machines: "tv", aplcontrol: "0", expect: ".sheet.on .aps", absent: ".aps button" }, width, height });
     // A device's window with its tabs (widgets/device-sheet.js, SPEC-105): one height for all of them.
     const device = { ...page, machines: "device", energy: "mix" }, from = (id) => ({ tap: `.apc[data-machine="${id}"], .apt[data-machine="${id}"], [data-machine="${id}"]`, expect: ".sheet.on .dv" });
     for (const [n, k, q] of [["washer", "night", { ...from("washer"), tabs: "control" }], ["washer-energy", "day", { ...from("washer"), tabs: "energy" }], ["washer-measures", "night", { ...from("washer"), tabs: "measures" }],

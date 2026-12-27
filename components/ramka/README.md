@@ -1079,7 +1079,7 @@ Ambient's screens, each built to be read from across the room:
 | `plan` | the configured floor plan |
 | `photos` | the shared series or short breaks from one local album per pass |
 | `calendar` | today's and the next days' events |
-| `appliances` | the washers, dryers, dishwashers, speakers and air conditioners, one screen per Area ([below](#appliances-0550-spec-101)) |
+| `appliances` | the washers, dryers, dishwashers, speakers, air conditioners and TVs, one screen per Area ([below](#appliances-0550-spec-101)) |
 
 **Gestures on Ambient**: swipe up or down for the next or previous screen of the rotation list; swipe
 left or right for the views of the screen on show (one room on Climate, the next photo on Photos,
@@ -1628,7 +1628,7 @@ The radar layer still has its original measurement resolution.
 ### Appliances (0.55.0, SPEC-101)
 
 With `appliances: true` and the component [`appliances`](../appliances/README.md) installed, Ramka NG shows washers, dryers,
-dishwashers, speakers and air conditioners as machines that move as they work. It finds every `sensor.appliances_<id>` by itself; what a machine
+dishwashers, speakers, air conditioners and TVs as machines that move as they work. It finds every `sensor.appliances_<id>` by itself; what a machine
 does, and when it counts as done, is that component's rule. Without the input nothing of this is rendered.
 
 **One view per Area.** The machines of one Area of Home Assistant share a view, in the order of the inputs. An Area
@@ -1704,7 +1704,7 @@ tab for each of its aspects. Only those it has are there; with one there is no r
 
 | tab | there when | shows |
 |---|---|---|
-| Control | the inputs of `appliances` name buttons or settings, or it is an air conditioner | see below |
+| Control | the inputs of `appliances` name buttons or settings, or it is an air conditioner or a TV | see below |
 | Media | it is a speaker | cover, title, transport and volume; bass, treble and loudness where named; the way to the page Music where that page plays it |
 | Energy | `energy` 0.4.0 is installed and it has a power sensor or an energy counter | its power now and today, kWh of this or the last run, today, this week and this month, voltage, current |
 | Measurements | it measures temperature, humidity, water or its compressor | each with its value; without `energy` the electrical readings too |
@@ -1762,6 +1762,13 @@ because Home Assistant does not know the music's. A tap opens Ramka's Music page
 (`media_player`), else a sheet without controls. A speaker has no run: it never comes in front in Ambient, a pause is no reason
 to come and look, and a room of nothing but speakers has no Ambient screen. The Music screen is there for that.
 
+### TVs
+
+A TV (0.63.0, SPEC-110; `kind: tv` in the inputs of `appliances`, with its `player`) says whether it is on and which app or input it shows. It never
+says a title: what somebody watches is theirs. Its screen has a slow play of light, no picture of what runs, and is black when it is off.
+Its window has on and off (held for a second), volume, sound, play or pause, and the app or input, each only where the player has it. On is
+offered only where the integration can wake the TV; one that does not answer within 30 seconds is told as not confirmed. It brings no Ambient screen by itself.
+
 ### Air conditioners
 
 An air conditioner (0.59.0, SPEC-106; `kind: air_conditioner` in the inputs of `appliances`, with its `climate`) shows its mode, the room's
@@ -1782,7 +1789,7 @@ note then says to look at the unit. It brings no Ambient screen by itself, like 
 
 ### The machines' pictures
 
-`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher, the speaker and the air conditioner as layers (bodies with a clear
+`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher, the speaker, the air conditioner and the TV as layers (bodies with a clear
 opening, the speaker's cone, drum, laundry, foam, the inside of the dishwasher). The widget `cards/ng/widgets/appliance.js` turns the
 drum, tumbles the laundry and draws water, mist, spray, air, the reflection on the glass and the display's digits.
 

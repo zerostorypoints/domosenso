@@ -2,6 +2,14 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.63.0 · TV
+
+Nothing to do. A TV stands among the appliances once `appliances` 0.5.0 has one in its inputs. Its card shows whether it is on and
+its app or input, never a title; its window turns it on and off and sets volume, sound, playback and source.
+
+- Whoever can use this screen can then switch it. `appliance_control: false` at a screen leaves the values and takes the buttons away.
+- With the component `energy` take 0.5.3 too.
+
 ## 0.60.0 (2026-12-27) · The solar forecast on the Energy page, a page Weather
 
 Nothing to do. With `energy` 0.5.0 and its input `forecast` the Energy page has one more view, Forecast (SPEC-107): what the
