@@ -661,9 +661,9 @@
     },
     {
       "id": "energy",
-      "version": "0.5.1",
-      "sourceTag": "energy/0.5.1",
-      "sourceCommit": "713226a2c9c08ea07b50a7bd7f633aec804739ca",
+      "version": "0.5.3",
+      "sourceTag": "energy/0.5.3",
+      "sourceCommit": "193185cdf43be42433a7b47d4da42a87ae30ea2e",
       "summary": "Which source feeds the home, what electricity costs and whether now is a good moment for a load",
       "requirements": [],
       "integrations": [
@@ -761,8 +761,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/713226a2c9c08ea07b50a7bd7f633aec804739ca/components/energy",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/713226a2c9c08ea07b50a7bd7f633aec804739ca/components/energy/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/193185cdf43be42433a7b47d4da42a87ae30ea2e/components/energy",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/193185cdf43be42433a7b47d4da42a87ae30ea2e/components/energy/UPGRADE.md"
     },
     {
       "id": "floorplan",
@@ -1748,9 +1748,9 @@
     },
     {
       "id": "ramka",
-      "version": "0.60.0",
-      "sourceTag": "ramka/0.60.0",
-      "sourceCommit": "aa7ba652dedb97df0652af97f838eeb581cbb38b",
+      "version": "0.64.0",
+      "sourceTag": "ramka/0.64.0",
+      "sourceCommit": "193185cdf43be42433a7b47d4da42a87ae30ea2e",
       "summary": "Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar",
       "requirements": [
         {
@@ -2151,8 +2151,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/aa7ba652dedb97df0652af97f838eeb581cbb38b/components/ramka",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/aa7ba652dedb97df0652af97f838eeb581cbb38b/components/ramka/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/193185cdf43be42433a7b47d4da42a87ae30ea2e/components/ramka",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/193185cdf43be42433a7b47d4da42a87ae30ea2e/components/ramka/UPGRADE.md"
     },
     {
       "id": "roon",
