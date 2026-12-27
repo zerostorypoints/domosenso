@@ -1,7 +1,7 @@
 # Domosenso component manifest: installation-diagram (SPEC-102). A diagram of the home's own electrical
 # installation, drawn from a description the home writes. For those who know theirs; it switches nothing.
 id: installation-diagram
-version: 0.1.0
+version: 0.1.1
 summary: A live diagram of the home's electrical installation, drawn from a description in a file
 description_key: meta.description
 photo: null

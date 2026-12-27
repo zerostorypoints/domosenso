@@ -333,7 +333,7 @@
     app.hass = patch(makeHass(config, opts, (h) => { app.hass = patch(h); }));
     if (opts.ambientC) {
       await new Promise(r => setTimeout(r,300));
-      const count = {break:3,status:4,plants:5}[opts.ambientC] ?? 0;
+      const count = {break:3,plants:4}[opts.ambientC] ?? 0;
       for (let i=0; i<count; i++) app._onSwipe("up");
       if (opts.ambientC === "plants") app._onSwipe("left");
     }

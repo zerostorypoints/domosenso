@@ -200,16 +200,16 @@ export const AMBIENT_ENERGY = {
 
 // The wiring and the forecast across the room (SPEC-111): the page's cards, which take no touch here, so that a swipe turns
 // the screens and a tap opens that view of the page.
-const ambientView = (sub, card, there) => ({
+const ambientView = (sub, card, there, config = {}) => ({
   available: (ctx) => ENERGY.available(ctx) && there(ctx),
   title: (ctx) => ctx.t(`ng.energy.${sub}`),
   mount(host, ctx) {
     host.innerHTML = `<style>.aev { height: 100%; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); overflow: hidden; cursor: pointer; } .aev > * { min-width: 0; min-height: 0; height: 100%; pointer-events: none; }</style><div class="aev" data-go="energy" data-sub="${sub}"></div>`;
-    const it = mountHosted(host.querySelector(".aev"), `custom:${card}`, {}, ctx.hass, { empty: ctx.t("ng.energy.missing"), ...waiting() });
+    const it = mountHosted(host.querySelector(".aev"), `custom:${card}`, config, ctx.hass, { empty: ctx.t("ng.energy.missing"), ...waiting() });
     return { update(c) { it.update(c.hass); }, onHass(h) { it.update(h); }, destroy() { it.destroy(); host.replaceChildren(); }, entities: [MAIN] };
   },
 });
-export const AMBIENT_INSTALLATION = ambientView("installation", "installation-diagram-card", hasInstallation);
+export const AMBIENT_INSTALLATION = ambientView("installation", "installation-diagram-card", hasInstallation, { far: true });
 export const AMBIENT_FORECAST = ambientView("forecast", "energy-forecast-card", hasForecast);
 
 registerPage("energy", ENERGY);
