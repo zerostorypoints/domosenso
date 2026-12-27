@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { powerSensors, powerNow, watts, classOf, entityName, CLASSES } from "./power.js";
-import { config, powerHass, st } from "../testing/demo-home.mjs";
+import { calculated, powerSensors, powerNow, watts, classOf, entityName, CLASSES } from "./power.js";
+import { config, energyHass, powerHass, st } from "../testing/demo-home.mjs";
 
 const shape = (groups) => groups.map((g) => [g.areaId, g.area?.id ?? null, g.devices.map((d) => [d.name, d.entities])]);
 
@@ -88,4 +88,38 @@ test("a hass update with the same registries and meters groups nothing again: th
   delete gone.states["sensor.heater_power"];
   assert.ok(!powerSensors(gone, config).some((g) => g.areaId === "bedroom"), "a meter's state gone: grouped again");
   assert.notEqual(powerSensors({ ...next, entities: { ...base.entities } }, config), first, "a new registry");
+});
+
+const W = { device_class: "power", unit_of_measurement: "W", state_class: "measurement" };
+
+test("with the energy component the power now is the home's, not the sum of its sensors", () => {
+  const hass = energyHass();
+  assert.deepEqual(powerNow(hass, powerSensors(hass, config)), { watts: 640, entities: ["sensor.energy_home_power"], home: true });
+});
+
+test("the home's power without a reading stays the home's, not a sum in its place", () => {
+  const hass = energyHass({ "sensor.energy_home_power": st("unavailable", W) });
+  assert.deepEqual(powerNow(hass, powerSensors(hass, config)), { watts: null, entities: ["sensor.energy_home_power"], home: true });
+});
+
+test("a leftover of the removed energy component is not the home's power, and calculated sensors are no loads", () => {
+  const plain = powerNow(powerHass(), powerSensors(powerHass(), config));
+  const add = (states) => {
+    const hass = powerHass(states);
+    for (const id of Object.keys(states)) hass.entities[id] = { entity_id: id, platform: "template" };
+    return powerNow(hass, powerSensors(hass, config));
+  };
+  assert.deepEqual(add({ "sensor.energy_home_power": st("unavailable", { ...W, restored: true }) }), plain);
+  assert.deepEqual(add({ "sensor.installation_diagram": st("on_grid"),
+    "sensor.installation_house_power": st(5000, { ...W, component: "installation-diagram" }) }), plain);
+});
+
+test("calculated: by id, for an unavailable sensor has lost the component's mark; another component's meter is none", () => {
+  const hass = energyHass({ "sensor.energy_solar_power": st("unavailable", W),
+    "sensor.energy_meter_green_given_today": st("unavailable", { device_class: "energy" }),
+    "sensor.energy_meter_heating_power": st(300, { ...W, component: "energy-meter" }) });
+  for (const id of ["sensor.energy_home_power", "sensor.energy_solar_power", "sensor.energy_surplus_15min", "sensor.energy_home_from_solar",
+    "sensor.energy_meter_green_given_today"]) assert.ok(calculated(hass, id), id);
+  for (const id of ["sensor.energy_meter_heating_power", "sensor.mains_power"]) assert.ok(!calculated(hass, id), id);
+  assert.ok(!calculated(powerHass({ "sensor.energy_solar_power": st(5, W) }), "sensor.energy_solar_power"), "a home without the component");
 });

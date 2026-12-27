@@ -163,6 +163,12 @@ def test_the_demo_home_has_every_entity_it_names():
     assert {*demo["minutes_ahead"], *demo["before_start"]} <= named
 
 
+def test_a_machine_names_its_door(tmp_path):
+    """Pocket keeps an appliance's door out of the home's doors by this id."""
+    sensor = lambda appliance: play(tmp_path, appliance, READY)[-1][2]["door_entity"]
+    assert sensor(FULL) == "binary_sensor.w_door" and sensor(NO_DOOR) is None
+
+
 # --- the rules --------------------------------------------------------------------------------------
 
 T0 = datetime.fromisoformat("2026-01-05T08:00:00+01:00")

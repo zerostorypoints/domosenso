@@ -1,5 +1,10 @@
 # appliances: upgrade notes
 
+## 0.4.0
+
+Nothing to do. New: a machine's sensor has the attribute `door_entity`, the entity id of its `door` in the inputs, or null.
+Pocket 0.5.0 reads it, so that an open washer is not reported as an open door of the home.
+
 ## 0.3.0
 
 Nothing to do. New: the kind `air_conditioner`, known by its `climate` entity. Ramka shows and controls it from 0.59.0; an
