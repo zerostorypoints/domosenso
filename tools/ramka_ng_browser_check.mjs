@@ -252,8 +252,9 @@ export function matrix() {
   }
   // Beside Home Assistant's own sidebar the side column is narrow: every appliance stays in sight.
   cases.push({ name: "energy-now-narrow-pl-876x842", query: { ui: "dashboard", placement: "near", theme: "dark", lang: "pl", energy: "mix", page: "energy", notices: "hub", hub: "one", attn: 3 }, width: 876, height: 842 });
-  // Whoever has scrolled down stays there while the readings change: each page that scrolls on a phone, upright and on its side.
-  const scrolls = { "500x780": ["energy", "energy/sources", "energy/devices", "energy/day", "appliances", "settings"], "844x390": ["air", "controls", "energy", "energy/sources", "energy/forecast", "energy/installation", "energy/devices", "energy/day", "settings"] };
+  // Whoever has scrolled down stays there while the readings change: each page that scrolls on a phone, upright and on its side
+  // (Air fits 390 px whole; it scrolls where the browser's own bars take their part of the height).
+  const scrolls = { "500x780": ["energy", "energy/sources", "energy/devices", "energy/day", "appliances", "settings"], "844x300": ["air"], "844x390": ["controls", "energy", "energy/sources", "energy/forecast", "energy/installation", "energy/devices", "energy/day", "settings"] };
   for (const [s, pages] of Object.entries(scrolls)) for (const p of pages) {
     const [width, height] = size(s);
     cases.push({ name: `scroll-${p.replace("/", "-")}-${s}`, query: { ui: "dashboard", placement: "near", theme: "dark", lang: "pl", energy: "mix", installation: "battery", weather: "weather,radar,clouds", machines: "home", page: p, keep: "1" }, width, height });
