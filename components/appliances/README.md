@@ -153,6 +153,7 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 | `since`, `ends`, `finished`, `starts` | when the run began, will end, has ended; when a delayed one starts; null when not known |
 | `last_run` | `{since, finished}` of the last run that ended, also after the machine was emptied or switched off; null before the first. A cancelled run is none |
 | `door` | `open`, `closed` or null |
+| `door_entity` | the entity id of the door in the inputs, or null: a surface can tell it from a door of the home |
 | `contact` | whether the machine is heard of now, in every state |
 | `powered` | whether it is switched on; null when offline, and for a plug without `on_above`; with it true through a whole run, also in its quiet spells. A machine that is `done` may have switched itself off |
 | `remote` | whether it takes commands; false also while its entity has no value, null without `remote` in the inputs |

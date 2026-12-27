@@ -220,7 +220,7 @@
   'area': area, 'area_name': room_name,
   'phase': shown_phase if state in ['running', 'paused', 'done'] else none,
   'since': since, 'ends': ends, 'starts': [% if a.starts is defined %]starts[% else %]none[% endif %], 'finished': finished, 'last_run': last_run,
-  'door': door, 'contact': not gone, 'powered': powered,
+  'door': door, 'door_entity': [% if a.door is defined %]'[[ a.door ]]'[% else %]none[% endif %], 'contact': not gone, 'powered': powered,
   [#- None is "no such lock", and a surface then lets commands go: a lock nothing is heard of is shut. #]
   'remote': [% if a.remote is defined %]has_value('[[ a.remote.entity ]]') and states('[[ a.remote.entity ]]') in [ [%- for w in a.remote.allowed %][[ ha_string(w) ]], [% endfor -%] ] [% else %]none[% endif %],
   'controls': {[% for role in ['program', 'temperature', 'spin', 'delay'] if a[role] is defined %]'[[ role ]]': '[[ a[role] ]]', [% endfor %][% for role, button in (a.buttons | default({})).items() %]'[[ role ]]': '[[ button ]]', [% endfor %]},

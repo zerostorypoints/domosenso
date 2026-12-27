@@ -49,7 +49,8 @@ Use at most one pair per measurement.
   close, all open / all closed), timers (the timers component's user timers, found by their role, or the input `timers` when it lists some: time left, start or pause, cancel), lights (a tile per room,
   All off). Status: covers, doors and windows, lights per room and locks, read-only. Covers, timers,
   contacts (binary sensors of class door, window, garage door or opening) and locks are found by
-  area through the registries; each section only when the home has some.
+  area through the registries; each section only when the home has some. The door of a machine of the
+  appliances component is not a door of the home, here and in Safety, unless a room lists it.
 - **Safety** (`#/safety`; a Systems tile, a bar choice): one answer at the top ("All quiet", or what
   needs a look), then alarms (smoke, gas, carbon monoxide, water leak, tamper; one that is not
   reporting says so), doors and windows, locks (lock at once, unlock after a second tap), covers
@@ -182,14 +183,16 @@ Use at most one pair per measurement.
   other areas, then "No area") and by device. Each row shows the name without the device's in
   front, the value as Home Assistant words it and the last hour's trend arrow (none for `energy`,
   a counter that only rises), and opens its trend. Two squares: **Now**, the sum of the power
-  meters that measure separate loads, opening a sheet of those meters, and **Today**, today's kWh
+  meters that measure separate loads (with the energy component the whole home's power,
+  `sensor.energy_home_power`, instead), opening a sheet of those meters, and **Today**, today's kWh
   from Home Assistant's Energy dashboard (`energy/get_prefs`: the grid's imports, else the
   individual devices not included in another one's; `recorder/statistics_during_period`, period
   day, change, in kWh, from local midnight), opening the import's trend; hidden when the home has
   no energy preferences. The rule of Now, stated on its sheet: device class `power` in W / kW / MW
   only; one sensor per device, its highest reading (a total and its channels or phases would count
   twice); a device connected through another device (`via_device_id`) whose own power is counted
-  is left out; an entity without a device counts on its own. Two meters in series that Home
+  is left out; an entity without a device counts on its own; what `energy` and `installation-diagram`
+  calculate is never counted. Two meters in series that Home
   Assistant does not link (a mains meter and a plug behind it) are both counted. In the catalog a
   meter is so far the `mains-meter` kind (power and voltage, a Shelly PM Mini tested), the `mains`
   input of media and the Ramka; the Power page reads it, and any other meter, from the registries.
