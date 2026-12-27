@@ -9,23 +9,26 @@
 
 `index` lists the photos into <state dir>/.ramka_photos.json and reads the date and camera of the new
 and changed ones, for at most BUDGET seconds, since Home Assistant ends a shell command after 60;
-"pending" says how many are left for the next run. The list and the rotation name the family's folders,
+"pending" says how many are left for the next run, 0 when a run could read none of them. The list and the rotation name the family's folders,
 so both lie outside www, which Home Assistant serves without a login.
 
 `pick` draws as ramka_pick.py does and writes the series as screen-sized JPEGs without EXIF (no place)
 into <photo_dir>/@series, with <photo_dir>/index.json for the captions of these photos only. The series
 before stays too, as a screen may still show it; older copies go. With the source out of reach the last
-series is returned again.
+series is returned again, also when the NAS does not answer at all: a read from a share that went away can
+block for minutes, so the work runs in a thread that is left behind at its deadline.
 """
+import fcntl
 import hashlib
 import json
 import os
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 import ramka_index
 import ramka_pick
@@ -33,6 +36,9 @@ import ramka_pick
 LIST_NAME = ".ramka_photos.json"
 SERIES_DIR = "@series"
 BUDGET = 40  # seconds of reading per index run
+INDEX_DEADLINE, PICK_DEADLINE = 52, 25  # seconds until a run gives up on a NAS that does not answer
+SAVE_EVERY = 10  # seconds between two saves of the list while reading, so a run cut short keeps its work
+BATCH = 40
 LIST_AGE = 600  # seconds a listing holds; the runs that go on reading dates do not list again
 READERS = 4
 MAX_EDGE = 1920
@@ -41,6 +47,25 @@ SKIP_SUFFIX = ".files"  # "<photo>.jpg.files": the thumbnails an old album progr
 
 class Unreachable(Exception):
     """The source cannot be read now: not mounted, switched off, or empty."""
+
+
+def lock(path, wait=0.0):
+    """An exclusive lock on a file for the life of this process; False when another run still holds it."""
+    handle = open(path, "w")
+    until = time.monotonic() + wait
+    while True:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            _locks.append(handle)
+            return True
+        except OSError:
+            if time.monotonic() >= until:
+                handle.close()
+                return False
+            time.sleep(0.2)
+
+
+_locks = []
 
 
 def write_json(path, data):
@@ -58,8 +83,8 @@ def walk(source):
         try:
             with os.scandir(os.path.join(source, rel)) as entries:
                 for e in entries:
-                    if e.name.startswith((".", "@", "#")):
-                        continue
+                    if e.name.startswith((".", "@", "#")) or not e.name.isprintable():
+                        continue  # isprintable: a name that is not UTF-8 cannot be written into the list
                     path = f"{rel}/{e.name}" if rel else e.name
                     if e.is_dir():
                         if not e.name.lower().endswith(SKIP_SUFFIX):
@@ -104,12 +129,16 @@ def details(source, rel):
     path = os.path.join(source, rel)
     try:
         when, size, info = ramka_index.taken(path)
-        if when is None:
-            with open(path, "rb") as f:  # a damaged photo reads, one on a NAS that went away does not
-                f.read(1)
-            return {"bad": True}
+        if when is None:  # taken() does not say why: damaged for good, or only out of reach at that moment
+            with Image.open(path) as im:
+                size = im.size
+            when, info = datetime.fromtimestamp(os.path.getmtime(path)).isoformat(), {}
+    except UnidentifiedImageError:
+        return {"bad": True}
     except OSError:
         return None
+    except Exception:  # Pillow's other kinds: a damaged header, a picture too large to open
+        return {"bad": True}
     return {"date": when, "w": size[0], "h": size[1], **info}
 
 
@@ -118,24 +147,37 @@ def pending(photos):
 
 
 def index(source, state_dir, budget=BUDGET):
-    start = time.monotonic()
+    start = saved = time.monotonic()
+    if not lock(os.path.join(state_dir, LIST_NAME + ".lock")):
+        print("another index run is at work", file=sys.stderr)
+        return {"photos": 0, "pending": 0}
+    path = os.path.join(state_dir, LIST_NAME)
     known = refresh_list(source, state_dir)
     photos = known["photos"]
     todo = pending(photos)
+    tried = read = unsaved = 0
     with ThreadPoolExecutor(READERS) as pool:
-        for i in range(0, len(todo), 100):
+        for i in range(0, len(todo), BATCH):
             if time.monotonic() - start > budget:
                 break
-            batch = todo[i:i + 100]
-            got = list(pool.map(lambda rel: details(source, rel), batch))
-            for rel, d in zip(batch, got):
+            batch = todo[i:i + BATCH]
+            got = 0
+            for rel, d in zip(batch, pool.map(lambda rel: details(source, rel), batch)):
                 if d:
                     photos[rel].update(d)
-            if not any(got):  # nothing of a whole batch: the source went away
+                    got += 1
+            tried += len(batch)
+            read += got
+            unsaved += got
+            if not got and not reachable(source):
                 break
-    if todo:
-        write_json(os.path.join(state_dir, LIST_NAME), known)
-    return {"photos": len(photos), "pending": len(pending(photos))}
+            if unsaved and time.monotonic() - saved > SAVE_EVERY:
+                write_json(path, known)
+                saved, unsaved = time.monotonic(), 0
+    if unsaved:
+        write_json(path, known)
+    # Photos that cannot be read are tried again at the next quarter of an hour, not over and over now.
+    return {"photos": len(photos), "pending": 0 if tried and not read else len(pending(photos))}
 
 
 def folders_of(photos):
@@ -191,13 +233,20 @@ def answer(entries):
     return {"event": first["event"], "folder": first["folder"], "photos": [e["path"] for e in entries]}
 
 
+def last_series(photo_dir):
+    before = ramka_pick.load_state(os.path.join(photo_dir, "index.json"))
+    return [p for p in before.get("photos", [])[:before.get("series", 0)]
+            if os.path.exists(os.path.join(photo_dir, p["path"]))]
+
+
 def pick(photo_dir, source, state_dir, count, chosen=()):
     series_dir = os.path.join(photo_dir, SERIES_DIR)
     os.makedirs(series_dir, exist_ok=True)
     index_path = os.path.join(photo_dir, "index.json")
-    before = ramka_pick.load_state(index_path)
-    last = [p for p in before.get("photos", [])[:before.get("series", 0)]
-            if os.path.exists(os.path.join(photo_dir, p["path"]))]
+    # One pick at a time: each removes the copies it does not know.
+    if not lock(os.path.join(state_dir, ramka_pick.STATE_NAME + ".lock"), wait=10):
+        return answer(last_series(photo_dir))
+    last = last_series(photo_dir)
     if not reachable(source):
         print("source out of reach, the last series again", file=sys.stderr)
         return answer(last)
@@ -240,20 +289,38 @@ def pick(photo_dir, source, state_dir, count, chosen=()):
     return answer(entries)
 
 
+def within(seconds, work, otherwise):
+    """What work() returns, or otherwise() when it is not back in time. The thread is then left behind."""
+    out = []
+
+    def run():
+        try:
+            out.append(work())
+        except Unreachable:
+            print("source out of reach", file=sys.stderr)
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(seconds)
+    if thread.is_alive():
+        print(f"no answer from the source in {seconds} s", file=sys.stderr)
+    return out[0] if out else otherwise()
+
+
 def main(argv):
     command, args = argv[0], argv[1:]
     if command == "pick":
-        out = pick(args[0], args[1], args[2], int(args[3]), args[4:])
+        out = within(PICK_DEADLINE, lambda: pick(args[0], args[1], args[2], int(args[3]), args[4:]),
+                     lambda: answer(last_series(args[0])))
+    elif command == "index":
+        out = within(INDEX_DEADLINE, lambda: index(*args), lambda: {"photos": 0, "pending": 0})
     else:
-        try:
-            if command == "index":
-                out = index(*args)
-            else:
-                out = {"albums": ramka_pick.albums(folders_of(refresh_list(*args, max_age=float("inf"))["photos"]))}
-        except Unreachable:
-            print("source out of reach", file=sys.stderr)
-            out = {"photos": 0, "pending": 0} if command == "index" else {"albums": []}
+        out = within(INDEX_DEADLINE, lambda: {"albums": ramka_pick.albums(folders_of(
+            refresh_list(*args, max_age=float("inf"))["photos"]))}, lambda: {"albums": []})
     print(json.dumps(out, ensure_ascii=False))
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(0)  # not sys.exit: it would wait for readers that hang on the NAS
 
 
 if __name__ == "__main__":

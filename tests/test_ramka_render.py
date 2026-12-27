@@ -6156,7 +6156,7 @@ def test_photo_source_replaces_the_commands_and_reads_until_done(tmp_path):
     assert "repeat" in index["actions"][-1]
 
 
-@pytest.mark.parametrize("bad", ["media/photos", "/config/www/photos", "/media/it's"])
+@pytest.mark.parametrize("bad", ["media/photos", "/config/photos", "/media/it's"])
 def test_photo_source_must_be_a_safe_path_outside_www(tmp_path, bad):
     inputs = demo_inputs()
     inputs["photo_source"] = bad

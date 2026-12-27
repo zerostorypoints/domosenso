@@ -190,7 +190,7 @@ inputs:
     type: path                  # entities, shell commands or index automation (0.2.0)
     default: null
     example: /config/www/ramka
-  photo_source:                 # with photo_dir: the photos stay in this folder outside /config/www, such as a NAS
+  photo_source:                 # with photo_dir: the photos stay in this folder outside /config, such as a NAS
     type: path                  # share Home Assistant mounts, and photo_dir holds only the series on screen
     default: null               # (SPEC-109). Mount it read-only; nothing is written there
     example: /media/photos

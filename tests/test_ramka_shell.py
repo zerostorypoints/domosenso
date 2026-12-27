@@ -1,7 +1,9 @@
 """The ramka component's shell scripts (installed as /config/shell/): photo picker and caption index."""
+import fcntl
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -370,6 +372,7 @@ def test_source_index_goes_on_where_it_stopped(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(SHELL))
     import ramka_source
     root, source, state = _source(tmp_path)
+    monkeypatch.setattr(ramka_source, "lock", lambda *a, **k: True)
     assert ramka_source.index(str(source), str(state), budget=-1) == {"photos": 5, "pending": 5}
     assert ramka_source.index(str(source), str(state)) == {"photos": 5, "pending": 0}
     monkeypatch.setattr(ramka_source, "details", lambda *a: pytest.fail("read again"))
@@ -383,3 +386,56 @@ def test_source_damaged_photo_is_left_out(tmp_path):
         assert len(_pick(root, source, state, 5, "garden")["photos"]) == 1
     run("ramka_source.py", "index", source, state)
     assert len(_pick(root, source, state, 5, "garden")["photos"]) == 1
+
+
+def _module(monkeypatch):
+    monkeypatch.syspath_prepend(str(SHELL))
+    import ramka_source
+    monkeypatch.setattr(ramka_source, "_locks", [])
+    return ramka_source
+
+
+def test_source_that_does_not_answer_gives_the_last_series(tmp_path):
+    """A read from a share that went away blocks; the pick still answers, with the series it has."""
+    root, source, state = _source(tmp_path)
+    last = _pick(root, source, state)
+    code = ("import sys, time; sys.path.insert(0, sys.argv[1]); import ramka_source as r; r.PICK_DEADLINE = 1; "
+            "r.reachable = lambda s: time.sleep(60); r.main(sys.argv[2:])")
+    start = time.monotonic()
+    result = subprocess.run([sys.executable, "-c", code, str(SHELL), "pick", root, source, state, "2"],
+                            capture_output=True, text=True, timeout=30)
+    assert json.loads(result.stdout) == last and "no answer" in result.stderr and time.monotonic() - start < 20
+
+
+def test_source_second_pick_at_once_leaves_the_files_of_the_first(tmp_path, monkeypatch):
+    root, source, state = _source(tmp_path)
+    last = _pick(root, source, state)
+    module = _module(monkeypatch)
+    real = module.lock
+    monkeypatch.setattr(module, "lock", lambda path, wait=0: real(path))
+    before = _files(root)
+    with open(state / ".ramka_rotation.json.lock", "w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        assert module.pick(str(root), str(source), str(state), 2) == last
+    assert _files(root) == before
+
+
+def test_source_unreadable_photos_neither_block_the_others_nor_repeat(tmp_path, monkeypatch):
+    root, source, state = _source(tmp_path)
+    module = _module(monkeypatch)
+    monkeypatch.setattr(module, "BATCH", 2)
+    real = module.details
+    monkeypatch.setattr(module, "details", lambda s, rel: None if rel.startswith("Wakacje") else real(s, rel))
+    assert module.index(str(source), str(state)) == {"photos": 5, "pending": 4}
+    module._locks.clear()  # the first run has ended
+    assert module.index(str(source), str(state)) == {"photos": 5, "pending": 0}  # none could be read: later
+
+
+def test_source_photo_out_of_reach_for_a_moment_is_not_damaged(tmp_path, monkeypatch):
+    root, source, state = _source(tmp_path)
+    module = _module(monkeypatch)
+    monkeypatch.setattr(module.ramka_index, "taken", lambda path: (None, None, None))
+    assert module.details(str(source), "garden/b.JPG")["w"] == 30  # it opens now
+    assert module.details(str(source), "garden/gone.jpg") is None
+    (source / "garden" / "bad.jpg").write_bytes(b"no jpeg")
+    assert module.details(str(source), "garden/bad.jpg") == {"bad": True}

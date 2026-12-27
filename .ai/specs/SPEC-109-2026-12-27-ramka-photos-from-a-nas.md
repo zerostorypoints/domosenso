@@ -22,6 +22,8 @@ Ramka component; any home with its photos on a NAS has the same need.
 - A series is copied to `<photo_dir>/@series/`: at most 1920 pixels, upright, no EXIF, colour profile kept. The current and
   the previous series stay. Files are deleted in that folder only.
 - Nothing is written to the source. An empty or missing source is one out of reach: the list and the last series stay.
+- A NAS that does not answer does not hold the screen: a pick gives up after 25 seconds and returns the last series, an
+  index run after 52 and keeps what it has read. Only one pick and one index run work at a time.
 - A folder that cannot be read keeps its photos in the list. A damaged photo is left out.
 - Left out: hidden, `@` and `#` folders, folders ending in `.files`, photos in the top folder, anything but JPEG.
 

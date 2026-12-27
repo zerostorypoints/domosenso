@@ -203,7 +203,7 @@
     into /config and puts only the series on screen into photo_dir. -#]
 [%- set photo_source = (inputs.photo_source | default(none) or '').rstrip('/') -%]
 [%- if photo_source -%]
-[%- if not photo_source.startswith('/') or "'" in photo_source or (photo_source ~ '/').startswith('/config/www/') -%][[ fail('ramka: photo_source is an absolute path outside /config/www, without a quote') ]][%- endif -%]
+[%- if not photo_source.startswith('/') or "'" in photo_source or (photo_source ~ '/').startswith('/config/') -%][[ fail('ramka: photo_source is an absolute path outside /config, without a quote') ]][%- endif -%]
 [%- set source_command = 'python3 /config/shell/ramka_source.py ' -%]
 [%- set index_command = source_command ~ "index '" ~ photo_source ~ "' /config" -%]
 [%- set albums_command = source_command ~ "albums '" ~ photo_source ~ "' /config" -%]
@@ -2448,10 +2448,13 @@ script:
           albums: >-
             {{ [] if state_attr('sensor.[[ p ]]_photo_albums', 'all') else state_attr('sensor.[[ p ]]_photo_albums', 'chosen') or [] }}
         response_variable: pick
+[%- if photo_source %]
+        continue_on_error: true
+[%- endif %]
       - variables:
           # The JSON is the last line of stdout; anything the script printed before it is ignored.
           picks: >-
-            {% set lines = (pick.stdout | default('')).strip().splitlines() %}
+            {% set lines = ([% if photo_source %](pick | default({})).stdout[% else %]pick.stdout[% endif %] | default('')).strip().splitlines() %}
             {{ (lines | last | from_json).photos if lines else [] }}
       - event: [[ p ]]_photo_series
         event_data:
