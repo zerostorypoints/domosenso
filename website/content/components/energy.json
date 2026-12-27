@@ -10,7 +10,7 @@
   "setup": [
     "Find one live power reading in Home Assistant, of the grid or of the whole home, in W or kW. Solar panels, a battery and counters of the day each add to it. Say which way a positive battery or grid reading points (battery_positive, grid_positive).",
     "For costs and advice, name the price per kWh as energy.price in the home’s shared inputs and its currency in price. It holds everything that depends on use and no fixed fees. Optional: a list of coming prices (price.ahead) lets the advice wait for a cheaper hour, and an hourly solar forecast (forecast) lets it wait for the sun.",
-    "Add the component with the domosenso add command, render and deploy. Home Assistant gets the sensors in packages/energy.yaml and eight dashboard cards. The cards need no Ramka; Ramka NG, from Ramka 0.54.0, shows them on its Energy page with energy: true.",
+    "Add the component with the domosenso add command, render and deploy. Home Assistant gets the sensors in packages/energy.yaml and eight dashboard cards. The cards need no Ramka. Ramka NG has an Energy page with energy: true from Ramka 0.54.0; its views for two meters and for devices (energy_devices: true) need 0.56.0, the solar forecast 0.60.0.",
     "In Home Assistant’s Energy settings, give the bought energy its price entity, then name the cost sensors Home Assistant makes in the input cost and render again. For the list of devices, enter each device’s meter there under Individual devices."
   ],
   "id": "energy",
@@ -45,12 +45,12 @@
       },
       {
         "label": "Wait",
-        "headline": "Better wait until 22:00",
-        "detail": "With a list of coming prices, the advice says wait when the cheapest start saves enough: by default more than 18 % of what the load costs at the average price.",
+        "headline": "Better wait until 21:30",
+        "detail": "With a list of coming prices, the advice says wait when the cheapest start saves enough: by default more than 18 % of what the load costs at the average price. It names the earliest start that is nearly as cheap.",
         "values": [
           {
             "label": "Price now",
-            "value": "0.32 EUR/kWh"
+            "value": "0.34 EUR/kWh"
           },
           {
             "label": "Price from 22:00",
@@ -58,7 +58,7 @@
           },
           {
             "label": "Dishwasher, 1 kWh",
-            "value": "saves 0.14 EUR"
+            "value": "saves 0.12 EUR"
           }
         ],
         "level": 30
