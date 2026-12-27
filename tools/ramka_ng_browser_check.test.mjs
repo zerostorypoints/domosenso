@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matrix, parseArgs, selectCases, fileName, caseUrl, parseVerdict, findChrome, parseHeader, headerMismatches, SIZES, SHORT_SIZES, CENTRE_SIZES, CLASSIC_SIZES, HEADER_SIZES, HEADER_SCREENS, HEADER_PAGES, ZONE_PAGES, ZONE_KINDS, ZONE_EXTRA, ZONE_RESIZES, ZONE_RESIZE_PAGES, resizedCase, removeProfile, chrome } from "./ramka_ng_browser_check.mjs";
+import { run, matrix, parseArgs, selectCases, fileName, caseUrl, parseVerdict, findChrome, parseHeader, headerMismatches, SIZES, SHORT_SIZES, CENTRE_SIZES, CLASSIC_SIZES, HEADER_SIZES, HEADER_SCREENS, HEADER_PAGES, ZONE_PAGES, ZONE_KINDS, ZONE_EXTRA, ZONE_RESIZES, ZONE_RESIZE_PAGES, resizedCase, removeProfile, openBrowser, serve } from "./ramka_ng_browser_check.mjs";
 import { NOW, statesFor } from "../components/ramka/cards/ng/testing/fixture-hass.mjs";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import { spawn } from "node:child_process";
 import path from "node:path";
@@ -57,7 +58,7 @@ test("the cases carry the harness query", () => {
 });
 
 test("argument parsing", () => {
-  assert.deepEqual(parseArgs(["--out", "d", "--only", "a,b", "--only", "c"]), { out: "d", only: ["a", "b", "c"], chrome: null, jobs: null });
+  assert.deepEqual(parseArgs(["--out", "d", "--only", "a,b", "--only", "c"]), { out: "d", only: ["a", "b", "c"], chrome: null, jobs: null, verbose: false });
   assert.equal(parseArgs(["--out", "d", "--jobs", "3"]).jobs, 3);
   for (const n of ["0", "x", "1.5"]) assert.throws(() => parseArgs(["--out", "d", "--jobs", n]), /--jobs/);
   assert.throws(() => parseArgs([]), /--out/);
@@ -66,10 +67,10 @@ test("argument parsing", () => {
 });
 
 test("the verdict is read from the page title", () => {
-  assert.deepEqual(parseVerdict("<html><head><title>OK</title></head>"), { ok: true, message: "" });
-  const bad = parseVerdict("<title>ERR: boom &amp; more</title>");
+  assert.deepEqual(parseVerdict("OK"), { ok: true, message: "" });
+  const bad = parseVerdict("ERR: boom & more");
   assert.equal(bad.ok, false); assert.equal(bad.message, "boom & more");
-  assert.equal(parseVerdict("<title>loading</title>").ok, false);
+  assert.equal(parseVerdict("loading").ok, false);
   assert.equal(parseVerdict("").ok, false);
 });
 
@@ -94,9 +95,8 @@ test("the header's inset: every Ambient screen and every Dashboard page, with al
 });
 
 test("the header's figures are read from the page and compared per mode and size", () => {
-  const dom = '<head><meta name="ramka-header" content="{&quot;ui&quot;:&quot;ambient&quot;,&quot;title&quot;:24,&quot;clock&quot;:24}"></head>';
-  assert.deepEqual(parseHeader(dom), { ui: "ambient", title: 24, clock: 24 });
-  assert.equal(parseHeader("<head></head>"), null);
+  assert.deepEqual(parseHeader('{"ui":"ambient","title":24,"clock":24}'), { ui: "ambient", title: 24, clock: 24 });
+  assert.equal(parseHeader(null), null);
   const r = (name, ui, title, clock) => ({ name, size: "1100x680", header: { ui, title, clock } });
   assert.deepEqual(headerMismatches([r("a", "ambient", 24, 24), r("b", "ambient", null, 24), r("c", "dashboard", 16, 16)]), []);
   const bad = headerMismatches([r("a", "ambient", 24, 24), r("b", "ambient", 28, 24), r("c", "ambient", 24, 20)]);
@@ -328,13 +328,68 @@ test("Air checks reject a hidden chart even when all three widget hosts exist", 
 });
 
 test("a browser that hangs with a helper holding its output is ended", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ramka-ng-hang-")), bin = path.join(dir, "chrome");
-  fs.writeFileSync(bin, "#!/bin/sh\nsleep 20 &\nwait\n", { mode: 0o755 });
-  const from = Date.now(), r = await chrome(bin, [], dir, { limit: 300 });
-  fs.rmSync(dir, { recursive: true, force: true });
-  assert.ok(Date.now() - from < 5000);
-  assert.notEqual(r.status, 0);
-  assert.match(r.stderr, /no answer in 0.3 s/);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ramka-ng-hang-")), bin = path.join(dir, "chrome"), told = path.join(dir, "pid");
+  fs.writeFileSync(bin, `#!/bin/sh\necho $$ > "${told}"\nsleep 20 &\nwait\n`, { mode: 0o755 });
+  const from = Date.now();
+  try {
+    await assert.rejects(openBrowser(bin, { stepMs: 1000 }), /no DevTools port: timed out after 1000 ms/);
+    assert.ok(Date.now() - from < 5000);
+    // Until its parent has reaped it an ended group still answers: EPERM on macOS, yes on Linux.
+    const group = -Number(fs.readFileSync(told, "utf8")), gone = () => { try { process.kill(group, 0); return false; } catch { return true; } };
+    for (let i = 0; i < 100 && !gone(); i++) await new Promise((r) => setTimeout(r, 50));
+    assert.ok(gone(), "its whole group is gone");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a page that reads a file outside SERVED is refused it, and the run is told", async () => {
+  const { server, base, refused } = await serve();
+  try {
+    assert.equal((await fetch(`${base}/components/ramka/cards/ng/ramka-app.js`)).status, 200);
+    assert.equal((await fetch(`${base}/package.json`)).status, 403);
+    assert.deepEqual([...refused], ["package.json"]);
+  } finally { server.close(); }
+});
+
+const CHROME = findChrome();
+test("one Chrome serves many cases: each at its size, with storage of its own, its waits run at once", { skip: !CHROME && "needs Chrome" }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ramka-ng-live-"));
+  const page = `<title>loading</title><meta name="ramka-header" content='{"ui":"x"}'><script>
+    const seen = localStorage.getItem("seen"); localStorage.setItem("seen", "1");
+    setTimeout(() => { document.title = innerWidth + "x" + innerHeight + " " + seen; }, 5000);</script>`;
+  const server = http.createServer((req, res) => res.writeHead(200, { "content-type": "text/html" }).end(page));
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const url = `http://127.0.0.1:${server.address().port}/`, browser = await openBrowser(CHROME);
+  try {
+    const from = Date.now();
+    for (const [width, height] of [[1100, 720], [820, 1180]]) {
+      const shot = path.join(dir, `${width}.png`), png = () => fs.readFileSync(shot);
+      assert.deepEqual(await browser.one(url, { width, height }, shot), { title: `${width}x${height} null`, header: '{"ui":"x"}' });
+      assert.deepEqual([png().readUInt32BE(16), png().readUInt32BE(20)], [width, height]);
+    }
+    assert.ok(Date.now() - from < 9000, "ten seconds of the pages' waits did not pass on the clock");
+    assert.equal(browser.broken, false);
+    process.kill(-browser.pid, "SIGKILL");
+    await assert.rejects(browser.one(url, { width: 800, height: 600 }, path.join(dir, "x.png")), /chrome exited|DevTools socket/);
+    assert.equal(browser.broken, true);
+  } finally { await browser.close(); server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("only a Chrome that ended is asked again: a page that hangs or fails is asked once", async () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "ramka-ng-again-")), name = matrix()[0].name;
+  const runs = async (...answers) => {
+    let asked = 0, started = 0;
+    const start = async () => { started += 1; const b = { broken: false, close: async () => {}, one: async () => {
+      const a = answers[asked++]; if (a.ended) b.broken = true; if (a.error) throw new Error(a.error); return { title: a.title, header: "" }; } }; return b; };
+    const { failures } = await run({ out, only: [name], jobs: 1 }, { bin: "none", start });
+    return { asked, started, failures: failures.map((f) => f.message) };
+  };
+  try {
+    const good = { title: "OK" };
+    assert.equal(parseVerdict(good.title).ok, true);
+    assert.deepEqual(await runs({ error: "timed out" }, good), { asked: 1, started: 1, failures: ["timed out"] });
+    assert.deepEqual(await runs({ error: "chrome exited", ended: true }, good), { asked: 2, started: 2, failures: [] });
+    assert.deepEqual(await runs({ error: "chrome exited", ended: true }, { error: "chrome exited", ended: true }, good), { asked: 2, started: 2, failures: ["chrome exited"] });
+  } finally { fs.rmSync(out, { recursive: true, force: true }); }
 });
 
 test("an interrupted run leaves no browser and no profile behind", async () => {

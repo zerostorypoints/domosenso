@@ -4,9 +4,10 @@
 // when the page logged an error or the document scrolls horizontally (the harness writes its
 // verdict into the page title).
 //
-//   node tools/ramka_ng_browser_check.mjs --out <dir> [--only <name>[,<name>...]] [--chrome <path>] [--jobs <n>]
+//   node tools/ramka_ng_browser_check.mjs --out <dir> [--only <name>[,<name>...]] [--chrome <path>] [--jobs <n>] [--verbose]
 //
-// --jobs: so many cases side by side, each with a Chrome profile of its own; by default one less than the processors, four at most.
+// Prints the cases that fail and a last line; --verbose prints every case.
+// --jobs: so many cases side by side, each in a Chrome of its own; by default one less than the processors, four at most.
 //
 // A name is a file name without .png, or its beginning up to a dash ("ambient-far" runs every
 // size and theme of it). Ambient: ambient-{far,near,empty}-{night,day}-<W>x<H>; Settings:
@@ -251,8 +252,9 @@ export function matrix() {
   }
   // Beside Home Assistant's own sidebar the side column is narrow: every appliance stays in sight.
   cases.push({ name: "energy-now-narrow-pl-876x842", query: { ui: "dashboard", placement: "near", theme: "dark", lang: "pl", energy: "mix", page: "energy", notices: "hub", hub: "one", attn: 3 }, width: 876, height: 842 });
-  // Whoever has scrolled down stays there while the readings change: each page that scrolls on a phone, upright and on its side.
-  const scrolls = { "500x780": ["energy", "energy/sources", "energy/devices", "energy/day", "appliances", "settings"], "844x390": ["air", "controls", "energy", "energy/sources", "energy/forecast", "energy/installation", "energy/devices", "energy/day", "settings"] };
+  // Whoever has scrolled down stays there while the readings change: each page that scrolls on a phone, upright and on its side
+  // (Air fits 390 px whole; it scrolls where the browser's own bars take their part of the height).
+  const scrolls = { "500x780": ["energy", "energy/sources", "energy/devices", "energy/day", "appliances", "settings"], "844x300": ["air"], "844x390": ["controls", "energy", "energy/sources", "energy/forecast", "energy/installation", "energy/devices", "energy/day", "settings"] };
   for (const [s, pages] of Object.entries(scrolls)) for (const p of pages) {
     const [width, height] = size(s);
     cases.push({ name: `scroll-${p.replace("/", "-")}-${s}`, query: { ui: "dashboard", placement: "near", theme: "dark", lang: "pl", energy: "mix", installation: "battery", weather: "weather,radar,clouds", machines: "home", page: p, keep: "1" }, width, height });
@@ -383,7 +385,7 @@ export function matrix() {
 }
 
 export function parseArgs(argv) {
-  const args = { out: null, only: [], chrome: null, jobs: null };
+  const args = { out: null, only: [], chrome: null, jobs: null, verbose: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const value = () => {
@@ -393,6 +395,7 @@ export function parseArgs(argv) {
     if (a === "--out") args.out = value();
     else if (a === "--only") args.only.push(...value().split(",").filter(Boolean));
     else if (a === "--chrome") args.chrome = value();
+    else if (a === "--verbose") args.verbose = true;
     else if (a === "--jobs") {
       args.jobs = Number(value());
       if (!Number.isInteger(args.jobs) || args.jobs < 1) throw new Error("--jobs needs a whole number from 1");
@@ -418,20 +421,16 @@ export function selectCases(all, only) {
 export const fileName = (c) => `${c.name}.png`;
 export const caseUrl = (base, c) => `${base}${c.harness ?? HARNESS}?${new URLSearchParams(c.query)}`;
 
-// The verdict the harness wrote into the title, read from a --dump-dom output.
-export function parseVerdict(dom) {
-  const m = /<title>([\s\S]*?)<\/title>/.exec(dom);
-  const title = (m ? m[1] : "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+// The verdict the harness wrote into the title.
+export function parseVerdict(title) {
   if (title === "OK") return { ok: true, message: "" };
   if (title.startsWith("ERR:")) return { ok: false, message: title.slice(4).trim() };
   return { ok: false, message: title ? `page never settled (title "${title}")` : "no title in the page" };
 }
 
 // The header's figures the harness wrote into a meta tag ({ui, title, clock, ...}), or null.
-export function parseHeader(dom) {
-  const m = /<meta name="ramka-header" content="([^"]*)"/.exec(dom);
-  if (!m) return null;
-  try { return JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&")); } catch { return null; }
+export function parseHeader(content) {
+  try { return JSON.parse(content); } catch { return null; }
 }
 
 // Every screen of a mode at one size puts the title and the clock at the same distance from the
@@ -479,8 +478,13 @@ const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/jav
 const NOTICES_STRINGS = /^\/local\/domosenso\/notices\/([a-z]{2})\.json$/;
 const NOTICES_FIXTURE = (lang) => `/components/ramka/cards/ng/testing/fixture-notices.${lang}.json`;
 
+// The files a page of this check may read. tools/ci_scope.py reads this line: a change to none of them (nor to
+// the check itself) cannot change its result. A page that asks for another file fails the run.
+export const SERVED = /^(components\/[\w-]+\/(cards|translations|themes)\/|examples\/demo-home\/|branding\/assets\/)/;
+
 // A static server rooted at the repository (the harness reaches ../../../../examples/...).
 export function serve(root = ROOT) {
+  const refused = new Set();
   const server = http.createServer((req, res) => {
     const asked = decodeURIComponent(new URL(req.url, "http://x").pathname);
     if (asked === "/local/ambient-c/index.json") {
@@ -496,50 +500,110 @@ export function serve(root = ROOT) {
     const strings = NOTICES_STRINGS.exec(asked);
     const file = path.join(root, path.normalize(strings ? NOTICES_FIXTURE(strings[1]) : asked));
     if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404).end("not found"); return; }
+    const name = path.relative(root, file);
+    if (!SERVED.test(name)) { refused.add(name); res.writeHead(403).end("not among SERVED"); return; }
     res.writeHead(200, { "content-type": MIME[path.extname(file)] ?? "application/octet-stream", "cache-control": "no-store" });
     fs.createReadStream(file).pipe(res);
   });
-  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ server, base: `http://127.0.0.1:${server.address().port}` })));
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ server, refused, base: `http://127.0.0.1:${server.address().port}` })));
 }
 
-export function chrome(bin, args, profile, { limit = 90000 } = {}) {
-  const common = ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check", `--user-data-dir=${profile}`, "--virtual-time-budget=6000"];
-  // Asynchronous on purpose: the static server lives in this process, and a synchronous spawn would
-  // block the event loop it needs to answer Chrome's requests.
-  return new Promise((resolve) => {
-    // A group of its own: one that hangs is ended with its helpers, which would hold its output open for ever.
-    // An interrupt of this tool does not reach that group: the exit handler ends it.
-    const child = spawn(bin, [...common, ...args], { detached: true });
-    guardChrome(child, true);
-    let stdout = "", stderr = "";
-    child.stdout.on("data", (d) => { stdout += d; });
-    child.stderr.on("data", (d) => { stderr += d; });
-    const timer = setTimeout(() => {
-      endChrome(child, true);
-      stderr += `\nno answer in ${limit / 1000} s`;
-      child.stdout.destroy(); child.stderr.destroy();
-    }, limit);
-    child.on("error", (error) => { clearTimeout(timer); resolve({ status: null, stdout, stderr, error }); });
-    child.on("close", (status) => { clearTimeout(timer); resolve({ status, stdout, stderr }); });
-  });
+// One Chrome per job stays alive for all its cases, driven over the DevTools protocol. Starting Chrome twice
+// per case took five times the processor time of the pages themselves. Each case has a browser context of its
+// own (no storage left from the case before) and the size it names. Virtual time runs the page's waits at once:
+// 6 s of them, as long as no request is open.
+//
+// Every command has a timeout (`stepMs`). A Chrome that exits, a socket that closes or a command that fails is
+// an error of the session, never a verdict of the page: `one` throws, and the caller starts a new Chrome.
+const VIRTUAL_MS = 6000;
+// Without the feature Chrome on macOS runs from a copy of itself made at each start. Its library is now and then
+// refused there, and "Google Chrome quit unexpectedly" appears on the screen of whoever works at the machine.
+const FLAGS = ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
+  "--disable-features=MacAppCodeSignClone", "--remote-debugging-port=0"];
+export async function openBrowser(bin, { stepMs = 30000 } = {}) {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "ramka-ng-chrome-"));
+  leftProfiles.add(profile);
+  // A group of its own: one that hangs is ended with its helpers. An interrupt of this tool does not reach
+  // that group: the exit handler ends it.
+  const child = spawn(bin, [...FLAGS, `--user-data-dir=${profile}`, "about:blank"], { detached: true, stdio: ["ignore", "ignore", "pipe"] });
+  guardChrome(child, true);
+  const exited = new Promise((resolve) => { child.on("exit", resolve); child.on("error", resolve); });
+  const waiting = new Map(), expired = new Map();
+  let broken = null, ws = null, id = 0, onBroken;
+  const failed = new Promise((_, reject) => { onBroken = reject; });
+  failed.catch(() => {});
+  const fail = (message) => {
+    if (broken) return;
+    broken = new Error(message);
+    onBroken(broken);
+    for (const { reject } of waiting.values()) reject(broken);
+    waiting.clear();
+  };
+  child.on("error", (e) => fail(`chrome failed to start: ${e.message}`));
+  child.on("exit", (code, signal) => fail(`chrome exited (${signal ?? code})`));
+  const within = (promise, what) => withTimeout(Promise.race([promise, failed]), stepMs, what);
+  const send = (method, params = {}, sessionId) => within(new Promise((resolve, reject) => {
+    if (broken) { reject(broken); return; }
+    waiting.set(++id, { resolve, reject, method });
+    ws.send(JSON.stringify({ id, method, params, sessionId }));
+  }), method);
+  const close = async () => {
+    fail("browser closed");
+    if (ws) { ws.onclose = ws.onerror = ws.onmessage = null; try { ws.close(); } catch { /* closed */ } }
+    endChrome(child, true);
+    child.stderr?.destroy();
+    await withTimeout(exited, 5000, "chrome exit").catch(() => {});
+    await removeProfile(profile);
+  };
+  try {
+    const url = await within(new Promise((resolve) => {
+      let err = "";
+      child.stderr.on("data", (d) => { if (ws) return; err += d; const m = /DevTools listening on (ws:\S+)/.exec(err); if (m) resolve(m[1]); });
+    }), "no DevTools port:");
+    ws = new WebSocket(url);
+    ws.onclose = () => fail("DevTools socket closed");
+    ws.onerror = () => fail("DevTools socket error");
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.method === "Emulation.virtualTimeBudgetExpired") expired.get(m.sessionId)?.();
+      const w = m.id && waiting.get(m.id);
+      if (!w) return;
+      waiting.delete(m.id);
+      if (m.error) w.reject(new Error(`${w.method}: ${m.error.message ?? JSON.stringify(m.error)}`));
+      else w.resolve(m.result ?? {});
+    };
+    await within(new Promise((resolve) => { ws.onopen = resolve; }), "DevTools socket");
+  } catch (e) { await close(); throw e; }
+
+  // One case: its screenshot is written, its title and header figures are answered.
+  const one = async (url, { width, height }, shotPath) => {
+    const { browserContextId } = await send("Target.createBrowserContext");
+    const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId, width, height });
+    const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+    try {
+      const page = (method, params) => send(method, params, sessionId);
+      await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      await page("Emulation.setVirtualTimePolicy", { policy: "pause" });
+      const settled = new Promise((resolve) => { expired.set(sessionId, resolve); });
+      const { errorText } = await page("Page.navigate", { url });
+      if (errorText) throw new Error(`the page did not load: ${errorText}`);
+      await page("Emulation.setVirtualTimePolicy", { policy: "pauseIfNetworkFetchesPending", budget: VIRTUAL_MS });
+      await within(settled, "the page's virtual time");
+      const { result, exceptionDetails } = await page("Runtime.evaluate", { returnByValue: true,
+        expression: `({ title: document.title, header: document.querySelector('meta[name="ramka-header"]')?.content ?? null })` });
+      if (exceptionDetails) throw new Error(`page threw: ${exceptionDetails.text}`);
+      const { data } = await page("Page.captureScreenshot", { format: "png" });
+      fs.writeFileSync(shotPath, Buffer.from(data, "base64"));
+      return result.value;
+    } finally {
+      expired.delete(sessionId);
+      if (!broken) await send("Target.disposeBrowserContext", { browserContextId });
+    }
+  };
+  return { one, close, pid: child.pid, get broken() { return !!broken; } };
 }
 
-// Headless Chrome's --dump-dom run lays the page out shorter than --window-size (its window keeps
-// room for a frame: 87 px on macOS), while --screenshot uses the full size. A case on its own harness
-// (the classic layers, whose page checks its viewport against `size`) gets its verdict at the
-// screenshot's size: the dump runs this many pixels taller. So do the appliances' cases, whose words
-// are measured against one another. NG's other cases keep the plain size.
-const atFullSize = (c) => !!c.harness || c.name.startsWith("appliances-");
-export async function domPad(bin, profile, height = 720) {
-  const probe = `data:text/html,<title>x</title><script>document.title="vh"+innerHeight</script>`;
-  const r = await chrome(bin, ["--dump-dom", `--window-size=1100,${height}`, probe], profile);
-  const m = /<title>vh(\d+)<\/title>/.exec(r.stdout ?? "");
-  return m ? Math.max(0, height - Number(m[1])) : 0;
-}
-
-// A case that resizes the viewport (`resize: [[w, h], [w, h]]`) runs in one Chrome driven over the
-// DevTools protocol: --dump-dom renders no frames (no requestAnimationFrame, no ResizeObserver), so a
-// resize could never reach the page there. The page loads at the first size and settles; the viewport
+// A case that resizes the viewport (`resize: [[w, h], [w, h]]`) runs in a Chrome of its own. The page loads at the first size and settles; the viewport
 // becomes the second size; after a second, the harness's own check (window.__check) runs again and the
 // screenshot is taken at the second size. Real time, no virtual-time budget.
 //
@@ -601,8 +665,7 @@ const withTimeout = (promise, ms, what) => {
 export async function resizedCase(bin, url, [first, second], shotPath, { stepMs = 15000, caseMs = 90000, touch = null } = {}) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), CDP_PROFILE));
   leftProfiles.add(profile);
-  const child = spawn(bin, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
-    `--user-data-dir=${profile}`, "--remote-debugging-port=0", "about:blank"]);
+  const child = spawn(bin, [...FLAGS, `--user-data-dir=${profile}`, "about:blank"]);
   guardChrome(child);
   const exited = new Promise((resolve) => { child.on("exit", resolve); child.on("error", resolve); });
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -698,42 +761,57 @@ export async function resizedCase(bin, url, [first, second], shotPath, { stepMs 
   }
 }
 
-export async function run(args, { bin = args.chrome ?? findChrome() } = {}) {
+export async function run(args, { bin = args.chrome ?? findChrome(), start = openBrowser } = {}) {
   if (!bin) throw new Error("Chrome not found (set CHROME_BIN or --chrome)");
   const cases = selectCases(matrix(), args.only);
   const out = path.resolve(args.out);
   fs.mkdirSync(out, { recursive: true });
   const jobs = Math.min(cases.length, args.jobs ?? Math.max(1, Math.min(4, os.availableParallelism() - 1)));
-  const profiles = Array.from({ length: jobs }, () => fs.mkdtempSync(path.join(os.tmpdir(), "ramka-ng-chrome-")));
-  for (const profile of profiles) leftProfiles.add(profile);
-  const { server, base } = await serve();
+  const { server, base, refused } = await serve();
   const failures = [];
   const headers = [];
+  const browsers = new Set();
+  let done = 0;
   try {
-    const pad = cases.some(atFullSize) ? await domPad(bin, profiles[0]) : 0;
     const waiting = cases.values();
-    const work = async (profile) => { for (const c of waiting) {
-      const url = caseUrl(base, c);
-      if (c.resize) {      // A touch case has the same size twice.
-        // A Chrome that never opened its DevTools port (seen once in 80 runs) is started once more.
-        const once = () => resizedCase(bin, url, c.resize, path.join(out, fileName(c)), { touch: c.touch });
-        let verdict = await once();
-        if (/^no DevTools port/.test(verdict.message)) verdict = await once();
+    const work = async () => {
+      let browser = null;
+      const open = async () => { browser = await start(bin); browsers.add(browser); };
+      const drop = async () => { const b = browser; browser = null; if (b) { browsers.delete(b); await b.close(); } };
+      for (const c of waiting) {
+        const url = caseUrl(base, c), shot = path.join(out, fileName(c));
+        let verdict;
+        // A Chrome that does not start or that ends (seen once in 80 starts) is replaced and the case runs once
+        // more. What the page itself says or does, a hang included, is never asked twice.
+        if (c.resize) {      // A touch case has the same size twice.
+          const once = () => resizedCase(bin, url, c.resize, shot, { touch: c.touch });
+          verdict = await once();
+          if (/^no DevTools port/.test(verdict.message)) verdict = await once();
+        } else for (let attempt = 1; !verdict; attempt++) {
+          try {
+            if (!browser) await open();
+            const { title, header } = await browser.one(url, c, shot);
+            verdict = parseVerdict(title);
+            if (c.name.startsWith("header-")) headers.push({ name: c.name, size: `${c.width}x${c.height}`, header: parseHeader(header) });
+          } catch (e) {
+            const ended = !browser || browser.broken;
+            await drop();
+            if (attempt > 1 || !ended) verdict = { ok: false, message: String(e?.message ?? e) };
+            else console.log(`retry ${c.name}: ${e?.message ?? e}`);
+          }
+        }
         if (!verdict.ok) failures.push({ name: c.name, message: verdict.message });
-        console.log(`${verdict.ok ? "ok  " : "FAIL"} ${c.name}${verdict.message ? `: ${verdict.message}` : ""}`);
-        continue;
+        if (!verdict.ok || args.verbose) console.log(`${verdict.ok ? "ok  " : "FAIL"} ${c.name}${verdict.message ? `: ${verdict.message}` : ""}`);
+        done += 1;
+        if (done % 200 === 0) console.log(`${done} of ${cases.length} checked`);
       }
-      const size = `--window-size=${c.width},${c.height}`;
-      const shot = await chrome(bin, [`--screenshot=${path.join(out, fileName(c))}`, size, url], profile);
-      const dom = await chrome(bin, ["--dump-dom", atFullSize(c) ? `--window-size=${c.width},${c.height + pad}` : size, url], profile);
-      const verdict = dom.status === 0 ? parseVerdict(dom.stdout) : { ok: false, message: `chrome exited ${dom.status}: ${(dom.stderr || dom.error?.message || "").slice(-200)}` };
-      const shotOk = shot.status === 0 && fs.existsSync(path.join(out, fileName(c)));
-      const message = !shotOk ? `no screenshot (chrome exited ${shot.status})` : verdict.message;
-      if (!shotOk || !verdict.ok) failures.push({ name: c.name, message });
-      if (c.name.startsWith("header-")) headers.push({ name: c.name, size: `${c.width}x${c.height}`, header: parseHeader(dom.stdout) });
-      console.log(`${shotOk && verdict.ok ? "ok  " : "FAIL"} ${c.name}${message ? `: ${message}` : ""}`);
-    } };
-    await Promise.all(profiles.map(work));
+      await drop();
+    };
+    await Promise.all(Array.from({ length: jobs }, work));
+    for (const name of refused) {
+      failures.push({ name: "served", message: name });
+      console.log(`FAIL served: ${name} is read by a page but missing from SERVED`);
+    }
     const place = new Map(cases.map((c, i) => [c.name, i]));
     headers.sort((a, b) => place.get(a.name) - place.get(b.name));
     for (const m of headerMismatches(headers)) {
@@ -742,14 +820,24 @@ export async function run(args, { bin = args.chrome ?? findChrome() } = {}) {
     }
   } finally {
     server.close();
-    for (const profile of profiles) await removeProfile(profile);
+    for (const b of browsers) await b.close();
   }
   return { cases, failures };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const { failures, cases } = await run(parseArgs(process.argv.slice(2)));
+    const args = parseArgs(process.argv.slice(2));
+    // A large part of the matrix waits until no other session of this machine runs a heavy check.
+    if (selectCases(matrix(), args.only).length > 100 && !process.env.DOMOSENSO_QUEUE_HELD && !process.env.CI) {
+      const child = spawn("python3", [path.join(ROOT, "tools/queue_run.py"), "--", process.execPath, ...process.argv.slice(1)],
+        { stdio: "inherit", env: { ...process.env, DOMOSENSO_QUEUE_HELD: "" } });
+      for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));
+      const code = await new Promise((resolve) => { child.on("exit", (c) => resolve(c ?? 1)); child.on("error", () => resolve(null)); });
+      if (code != null) process.exit(code);
+      console.error("queue: python3 not found, running without a turn");
+    }
+    const { failures, cases } = await run(args);
     console.log(failures.length ? `FAIL ${failures.length} of ${cases.length}` : `ok ${cases.length} screenshots`);
     process.exit(failures.length ? 1 : 0);
   } catch (e) {

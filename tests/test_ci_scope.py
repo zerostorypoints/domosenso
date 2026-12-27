@@ -193,8 +193,9 @@ def test_mixed_local_changes_run_website_for_untracked_and_staged_files(tmp_path
         scope, paths = ci.select_scope({})
         assert scope == "full"
         ci.check("full", paths)
-        assert "tools/check-all.sh" in calls
-        assert "npm run build" in calls and "npm run e2e" in calls
+        # `other.py` has no known test: every fast check. Containers, the site's build and e2e are CI's.
+        assert "tools/check-all.sh --local" in calls and "npm run typecheck" in calls
+        assert "npm run build" not in calls and "npm run e2e" not in calls
         calls.clear()
         ci.check(*ci.select_scope({}, commit=True), commit=True)
         assert "tools/check-all.sh --local" in calls and "npm run typecheck" in calls
@@ -311,23 +312,115 @@ def test_air_only_requires_a_known_view_file():
     assert ci.classify({page, "components/lights/templates/room.jinja"}) == "full"
 
 
-@pytest.mark.parametrize("scope", ["version", "ramka-air", "local"])
-def test_short_checks_are_partial_and_browser_is_limited_to_air(scope, monkeypatch, capsys):
+@pytest.fixture
+def in_repository(monkeypatch):
+    monkeypatch.chdir(ROOT)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     calls = []
-    monkeypatch.setattr(ci, "run", lambda *a, **kw: calls.append(a))
-    ci.check(scope, {"components/ramka/cards/ng/pages/air.js"})
-    assert ("tools/check-all.sh", "--local") in calls
-    assert any("--only" in c for c in calls) == (scope == "ramka-air")
+    monkeypatch.setattr(ci, "run", lambda *a, **kw: calls.append(" ".join(a)))
+    return calls
+
+
+@pytest.mark.parametrize("scope", ["version", "ramka-air"])
+def test_short_ci_scopes_are_partial(scope, in_repository, monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    ci.check(scope, {"components/ramka/cards/ng/pages/air.js"}, part="catalog")
+    assert in_repository == ["tools/check-all.sh --local"]
     assert "partial" in capsys.readouterr().out
 
 
-def test_fast_component_commit_has_tests_without_containers_or_browser(monkeypatch):
-    calls = []
-    monkeypatch.setattr(ci, "run", lambda *a, **kw: calls.append(" ".join(a)))
-    ci.check("ramka-air", {"components/ramka/cards/ng/pages/air.js"}, commit=True)
-    assert any("node --test" in c and "ramka" in c for c in calls)
-    assert any("test_catalog_content.py" in c for c in calls)
-    assert not any("check-all.sh" in c or "browser_check" in c for c in calls)
+@pytest.mark.parametrize("commit", [True, False])
+def test_local_runs_the_affected_tests_and_leaves_the_rest_to_ci(commit, in_repository, capsys):
+    ci.check("full", {"components/energy/cards/energy-now-card.js"}, commit=commit)
+    pytests = next(c for c in in_repository if " pytest " in c)
+    assert "tests/test_energy_render.py" in pytests and "tests/test_catalog_content.py" in pytests
+    assert "tests/test_release.py" not in pytests
+    assert ("tests/test_ramka_ng.py" in pytests) == (not commit)      # it draws the card: a consumer
+    assert any("node --test" in c and "components/energy/cards/" in c for c in in_repository)
+    assert not any("check-all.sh" in c or "browser_check.mjs" in c for c in in_repository)
+    assert "partial checks passed" in capsys.readouterr().out
+
+
+def test_an_explicit_or_uncertain_full_run_keeps_everything(in_repository):
+    ci.check("full", None)
+    assert "tools/check-all.sh" in in_repository and "npm run e2e" in in_repository
+
+
+def full_run_of(monkeypatch, proven, runs=None):
+    import release
+    asked = []
+    monkeypatch.setattr(release, "github_json", lambda _root, path, **kw: [{"check_runs": [
+        {"id": i, "name": name, "status": "completed" if result else "in_progress", "conclusion": result, "app": {"id": 15368}}
+        for i, (name, result) in enumerate((runs or {}).get(path.split("/commits/")[1].split("/")[0], []))]}])
+
+    def verify(_root, sha, _required):
+        asked.append(sha)
+        if sha not in proven:
+            raise release.ReleaseError("no proof")
+    monkeypatch.setattr(release, "verify_ci", verify)
+    return asked
+
+
+def test_browser_result_is_reused_only_from_a_proven_commit_with_the_same_pages(catalog, monkeypatch):
+    runner = Path("tools/ramka_ng_browser_check.mjs")
+    runner.parent.mkdir()
+    runner.write_text((ROOT / runner).read_text())
+    git("add", ".")
+    git("commit", "-qm", "runner")
+    older = git("rev-parse", "HEAD")
+    Path("notes.md").touch()
+    git("add", ".")
+    git("commit", "-qm", "short run")
+    base = git("rev-parse", "HEAD")
+    Path("tools/other.py").touch()
+    git("add", ".")
+    git("commit", "-qm", "work")
+    payload = Path(".git/event.json")
+    payload.write_text(json.dumps({"pull_request": {"base": {"sha": base}}}))
+    env = {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "pull_request", "GITHUB_EVENT_PATH": str(payload),
+           "GITHUB_REPOSITORY": "owner/catalog"}
+    asked = full_run_of(monkeypatch, {older})
+    assert ci.proven_browser(env) == older and asked == [base, older]
+    for event in ("schedule", "workflow_dispatch"):
+        assert ci.proven_browser(dict(env, GITHUB_EVENT_NAME=event)) is None
+    assert ci.proven_browser({}) is None
+    full_run_of(monkeypatch, set())
+    assert ci.proven_browser(env) is None
+    # A red or unfinished run on any of the commits is a doubt, whichever of them has the proof, and also when a
+    # later run is green: that one may have reused a result.
+    red, green, running = "failure", "success", None
+    for sha in (base, older):
+        for proven in ({older}, {older, base}):
+            for runs in ([("browser", red)], [("browser", red), ("browser", green), ("framework", green)], [("browser", "cancelled")],
+                         [("browser", green), ("browser", running)], [("framework", green), ("framework", red)], [("framework", running)]):
+                full_run_of(monkeypatch, proven, {sha: runs})
+                assert ci.proven_browser(env) is None, (sha == base, runs)
+    full_run_of(monkeypatch, {older, base}, {base: [("framework", red), ("framework", green), ("browser", green)]})
+    assert ci.proven_browser(env) == base
+    for name in ("components/energy/cards/energy-now-card.js", "tools/ci_scope.py", "tools/ramka_ng_browser_check.mjs"):
+        path = Path(name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("changed")
+        git("add", ".")
+        git("commit", "-qm", "a page or the check")
+        assert ci.proven_browser(env) is None, name
+        git("reset", "-q", "--hard", "HEAD~1")
+
+
+@pytest.mark.parametrize("path,expected", [
+    ("components/ramka/cards/ng/ramka-app.js", True), ("components/floorplan/cards/floorplan-card.js", True),
+    ("components/ramka/translations/pl.json", True), ("components/energy/translations/en.json", True), ("examples/demo-home/floorplan.json", True),
+    ("tools/ramka_ng_phone_check.mjs", True), (".github/workflows/check.yml", True),
+    ("components/energy/templates/package.yaml.j2", False), ("tests/test_ramka_ng.py", False), ("tools/release_status.py", False),
+])
+def test_browser_inputs(path, expected, monkeypatch):
+    monkeypatch.chdir(ROOT)
+    assert ci.browser_input(path) is expected
+
+
+def test_browser_inputs_are_unknown_without_the_runner(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert ci.browser_input("docs/any.md")
 
 
 def test_air_with_release_notes_and_plain_bump_keeps_air_coverage(catalog):
@@ -371,6 +464,19 @@ def test_ci_runs_chrome_only_in_its_own_part(scope, monkeypatch):
         assert ("--only" in calls[0]) == (scope == "ramka-air")
     else:
         assert not calls
+
+
+@pytest.mark.parametrize("scope", ["full", "lights", "plants", "ramka", "ramka-ng", "ramka-ng-ha", "ramka-ng-runner",
+                                   "ramka-air", "version", "docs", "agents", "website"])
+def test_ci_runs_containers_for_every_scope_with_a_runtime(scope, monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(ci, "run", lambda *args, **kwargs: calls.append((args, kwargs["env"]["CHECK_COMPONENT"])))
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    ci.check(scope, part="containers")
+    if scope in ("ramka-air", "version", "docs", "agents", "website"):
+        assert not calls and f"No container checks for {scope}" in capsys.readouterr().out
+    else:
+        assert calls == [(("tools/check-all.sh", "--ci-containers"), "" if scope == "full" else scope)]
 
 
 def test_ng_release_with_documentation_fixtures_and_runner(catalog):
@@ -428,9 +534,6 @@ def test_ng_pr_and_local_browser_keep_all_ng_groups(monkeypatch):
     args, kwargs = calls.pop()
     assert args == ("tools/check-all.sh", "--ci-catalog")
     assert kwargs["env"]["CHECK_COMPONENT"] == "ramka-ng"
-    ci.check("ramka-ng", commit=True)
-    assert any("tools/ramka_ng_browser_check.test.mjs" in args for args, _ in calls)
-    assert not any("tools/check-all.sh" in args for args, _ in calls)
 
 
 def test_local_branch_preflight_uses_release_holds(monkeypatch):
@@ -470,7 +573,7 @@ def test_reuse_full_only_for_verified_main_push(monkeypatch):
 
 def test_reuse_never_mints_release_evidence(monkeypatch):
     monkeypatch.setattr(ci, "run", lambda *args, **kwargs: pytest.fail("unexpected suite"))
-    for part in ("catalog", "browser"):
+    for part in ("catalog", "containers", "browser"):
         ci.check("verified-push", part=part)
     jobs = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text())["jobs"]
     assert jobs["catalog-proof"]["if"] == "needs.framework.outputs.scope == 'full'"
@@ -528,3 +631,14 @@ def test_explicit_full_includes_release_preflight(monkeypatch):
     monkeypatch.setattr(ci, "run", lambda *a, **kw: calls.append(a))
     ci.check("full", None)
     assert calls[0] == ("uv", "run", "tools/release_preflight.py", "--hold", "remote-access")
+
+
+def test_a_change_that_selects_most_of_the_suite_waits_its_turn(monkeypatch):
+    import affected_tests
+    calls = []
+    monkeypatch.setattr(ci, "run", lambda *args, **kwargs: calls.append(args))
+    for count, waits in ((3, False), (60, True)):
+        calls.clear()
+        monkeypatch.setattr(affected_tests, "affected", lambda *_a, **_kw: ([f"tests/test_{i}.py" for i in range(count)], []))
+        ci.check_affected("full", ["tools/any.py"], commit=True)
+        assert any("tools/queue_run.py" in call and "pytest" in call for call in calls) is waits

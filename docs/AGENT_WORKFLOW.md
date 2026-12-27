@@ -168,7 +168,8 @@ fictional demo, at the device's size, light and dark, never from a real home
 ([how](LOCAL_DEVELOPMENT.md#screenshots-for-a-pull-request)).
 
 The implementing agent owns its worktree and fixes review findings. A separate review agent uses
-its own worktree/branch at the exact revision. It reports findings and evidence but **never submits
+its own worktree/branch at the exact revision: one agent with the diff range and the spec, which reads
+CI's results instead of running the suites again. It reports findings and evidence but **never submits
 the required human approval**, even if its GitHub CLI is authenticated as a core maintainer.
 
 Piotr or Łukasz makes the product acceptance decision after seeing the result. Use the short
