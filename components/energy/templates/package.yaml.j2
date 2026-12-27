@@ -82,12 +82,19 @@
 [%- if selling.mode | default('none') == 'price' %][% if selling.price is not defined %][[ fail('energy: selling.price is needed with mode price') ]][% endif %][[ entity('selling.price', selling.price) ]][% endif -%]
 [%- if selling.factor is defined and (selling.factor is not number or selling.factor is boolean or selling.factor < 0) %][[ fail('energy: selling.factor must be a number, not ' ~ selling.factor) ]][% endif -%]
 [%- if forecast %]
-[[ known('forecast', forecast, ['entity', 'tomorrow', 'attribute', 'time', 'value', 'unit', 'shape']) ]]
+[[ known('forecast', forecast, ['entity', 'tomorrow', 'later', 'peak_power', 'weather', 'provider', 'attribute', 'time', 'value', 'unit', 'shape']) ]]
 [[ one_of('forecast.shape', forecast.shape | default('list'), ['list', 'map']) ]]
 [[ one_of('forecast.unit', forecast.unit | default('kW'), ['W', 'kW', 'Wh', 'kWh']) ]]
 [%- for k in ['entity', 'attribute'] + ([] if forecast.shape | default('list') == 'map' else ['time', 'value']) if forecast[k] is not defined %][[ fail('energy: forecast needs ' ~ k) ]][% endfor -%]
 [[ entity('forecast.entity', forecast.entity) ]]
 [%- if forecast.tomorrow is defined %][[ entity('forecast.tomorrow', forecast.tomorrow) ]][% endif -%]
+[%- if forecast.peak_power is defined and (forecast.peak_power is not number or forecast.peak_power is boolean or forecast.peak_power <= 0) %][[ fail('energy: forecast.peak_power must be the peak power of all panels in W') ]][% endif -%]
+[%- if forecast.weather is defined %][[ entity('forecast.weather', forecast.weather) ]][% endif -%]
+[%- if forecast.provider is defined and (forecast.provider is not string or not forecast.provider | trim or '{' in forecast.provider) %][[ fail('energy: forecast.provider must be the name of the forecast\'s source') ]][% endif -%]
+[%- if forecast.later is defined %]
+[%- if forecast.later is string or forecast.later is mapping or forecast.later is not sequence or not forecast.later %][[ fail('energy: forecast.later must be a list of entity ids') ]][% endif -%]
+[%- for e in forecast.later %][[ entity('forecast.later', e) ]][% endfor -%]
+[%- endif -%]
 [%- for k in ['attribute', 'time', 'value'] if forecast[k] is defined %][[ field('forecast.' ~ k, forecast[k]) ]][% endfor -%]
 [%- endif -%]
 [[ known('advice', wish, ['loads', 'worth_waiting']) ]]
@@ -430,6 +437,70 @@ template:
           appliances: "{{ appliances }}"
         state: "{{ appliances | selectattr('running') | list | count }}"
 [%- endif %]
+[%- if forecast %]
+[%- set days = [forecast.entity] + ([forecast.tomorrow] if forecast.tomorrow is defined else []) + forecast.later | default([]) -%]
+[%- set power_unit = forecast.unit | default('kW') in ['W', 'kW'] -%]
+[%- set to_kilo = '0.001' if forecast.unit | default('kW') in ['W', 'Wh'] else '1' %]
+  # The forecast of every named day as one list, in kWh. Hours without sun stay in it: a zero is not a missing day.
+  # A step of a power lasts until the next one, an hour at most. A moment two lists have counts once.
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: state
+        entity_id: [[ days | tojson ]]
+      # The state is today's: a new day needs a pass of its own.
+      - trigger: time
+        at: "00:00:30"
+    variables:
+      hours: >-
+        {%- set ns = namespace(read=[], out=[], last=none) -%}
+[%- for e in days %]
+        {%- set raw = state_attr('[[ e ]]', '[[ forecast.attribute ]]') -%}
+[%- if forecast.shape | default('list') == 'map' %]
+        {%- for time, value in (raw if raw is mapping else {}).items() if value | is_number -%}
+        {%- set start = as_timestamp(time, none) -%}
+[%- else %]
+        {%- for item in (raw if raw is not string and raw is not mapping and raw is iterable else []) if item is mapping and item.get('[[ forecast.value ]]') | is_number -%}
+        {%- set value = item.get('[[ forecast.value ]]') -%}
+        {%- set start = as_timestamp(item.get('[[ forecast.time ]]'), none) -%}
+[%- endif %]
+        {%- if start is not none -%}{%- set ns.read = ns.read + [{'t': start | int, 'v': value | float}] -%}{%- endif -%}
+        {%- endfor -%}
+[%- endfor %]
+        {%- set read = ns.read | sort(attribute='t') -%}
+        {%- for r in read if r.t != ns.last -%}
+        {%- set ns.last = r.t -%}
+[%- if power_unit %]
+        {%- set later = read | map(attribute='t') | select('gt', r.t) | first | default(r.t + 3600) -%}
+        {%- set kwh = r.v * [[ to_kilo ]] * [3600, later - r.t] | min / 3600 -%}
+[%- else %]
+        {%- set kwh = r.v * [[ to_kilo ]] -%}
+[%- endif %]
+        {%- set ns.out = ns.out + [{'start': r.t, 'kwh': [0, kwh] | max | round(4)}] -%}
+        {%- endfor -%}
+        {{ ns.out }}
+    sensor:
+[[ head('solar_forecast', 'Energy solar forecast') ]]
+          hours: "{{ hours }}"
+          source: [[ forecast.entity ]]
+[%- if forecast.provider is defined %]
+          provider: [[ forecast.provider | tojson ]]
+[%- endif %]
+[%- if forecast.weather is defined %]
+          weather: [[ forecast.weather ]]
+[%- endif %]
+[%- if forecast.peak_power is defined %]
+          peak_power: [[ forecast.peak_power ]]
+[%- endif %]
+        unit_of_measurement: kWh
+        device_class: energy
+        availability: "{{ hours | length > 0 }}"
+        state: >-
+          {%- set day = as_timestamp(today_at()) -%}
+          {%- set next = as_timestamp(today_at() + timedelta(days=1)) -%}
+          {%- set today = hours | selectattr('start', 'ge', day) | selectattr('start', 'lt', next) | map(attribute='kwh') | list -%}
+          {{ today | sum | round(2) if today else none }}
+[%- endif %]
 [%- if with_advice %]
 [%- set loads = [] -%]
 [%- for l in wanted -%]
@@ -541,16 +612,19 @@ automation:
               entity_id: [[ a.ends | default(a.phase | default(a.unless.entity if a.unless is defined else a.entity)) ]]
 [%- endfor %]
 [%- endif %]
-[%- if price_source and (price.ahead is defined or wanted) %]
+[%- if forecast or (price_source and (price.ahead is defined or wanted)) %]
 
 # Lists that change every few minutes and are read only live.
 recorder:
   exclude:
     entities:
-[%- if price.ahead is defined %]
+[%- if forecast %]
+      - sensor.energy_solar_forecast
+[%- endif %]
+[%- if price_source and price.ahead is defined %]
       - sensor.energy_price_ahead
 [%- endif %]
-[%- if wanted %]
+[%- if price_source and wanted %]
       - sensor.energy_advice
 [%- endif %]
 [%- endif %]

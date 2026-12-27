@@ -276,6 +276,23 @@
       "current": "Strom",
       "meter": "Zähler",
       "old": "Stand {time}, keine neueren Daten"
+    },
+    "forecast": {
+      "today": "heute",
+      "tomorrow": "morgen",
+      "today_made": "Heute {made} von {kwh} kWh",
+      "none": "Gerade keine Solarprognose",
+      "missing": "Keine Solarprognose eingerichtet",
+      "sky": {
+        "sun": "Sonnig",
+        "partly": "Teils bewölkt",
+        "cloud": "Bewölkt",
+        "rain": "Regen",
+        "snow": "Schnee",
+        "fog": "Nebel",
+        "storm": "Gewitter"
+      },
+      "clouds": "Wolken {cloud} %"
     }
   }
 }

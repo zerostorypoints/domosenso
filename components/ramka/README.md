@@ -1390,7 +1390,8 @@ home.
 
 With `energy: true` and the component `energy` installed, Ramka NG has the page Energy (with a second electricity meter in `energy`'s input `meters` also
 *Sources* (0.56.0): both meters side by side, and with `installation_diagram: true` and the component `installation-diagram`
-*Installation* (0.56.0): the home's wiring, and with `energy_devices: true` (0.56.0, `energy` 0.3.0) *Devices*: which of them use the
+*Installation* (0.56.0): the home's wiring, with `energy`'s input `forecast` *Forecast* (0.60.0, `energy` 0.5.0): what the sun should give,
+by day and hour, and with `energy_devices: true` (0.56.0, `energy` 0.3.0) *Devices*: which of them use the
 most now, today, this week and this month: those of Home Assistant's Energy settings and the machines of `appliances` with an energy meter). It opens on a
 picture of what flows where now, what electricity costs and what the appliances do; a tap leads to the details: the
 advice, the cost, the use by source over 24 hours or 7 days, and the battery. Each screen remembers which of the two
@@ -1410,6 +1411,7 @@ screen of its own without `local`.
 #### Full-screen weather (SPEC-106)
 
 Add `weather_widget` to an existing screen under `ng.screens` in the Ramka inputs.
+Its views are then the page Weather of the dashboard (0.60.0), and Settings offers them for Ambient's rotation.
 Keep its id and other settings. This example shows two independent screens.
 The wall can show all three views. The desk offers a compact three-day forecast.
 
@@ -1591,7 +1593,7 @@ template:
       last_fetch_ok: "{{ valid }}"
 rest_command:
   fetch_hourly_forecast:
-    url: "https://api.open-meteo.com/v1/forecast?latitude=48.14&longitude=11.58&hourly=temperature_2m,weather_code,precipitation_probability&forecast_days=8&timezone=Europe%2FBerlin&timeformat=unixtime"
+    url: "https://api.open-meteo.com/v1/forecast?latitude=48.14&longitude=11.58&hourly=temperature_2m,weather_code,precipitation_probability,cloud_cover&forecast_days=8&timezone=Europe%2FBerlin&timeformat=unixtime"
     timeout: 20
 ```
 

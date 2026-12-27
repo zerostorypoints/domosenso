@@ -1,5 +1,13 @@
 # energy: upgrade notes
 
+## 0.5.0
+
+Nothing to do. A home with `forecast` gets `sensor.energy_solar_forecast` and can show the new `custom:energy-forecast-card`; Ramka NG shows it from 0.60.0.
+For more days than today and tomorrow name their entities, in order, in `forecast.later`; with `forecast.peak_power` (W, all panels) the card shows how much of their power the sun gives, with `forecast.weather` each day's sky and its clouds, with `forecast.provider` the source.
+`forecast.weather` may be the sensor Ramka's weather reads; add `cloud_cover` to its request, or the sky is judged from the weather codes and no percentage is shown.
+On a wide screen `custom:energy-now-card` gives the appliances more room and the chart under the price less.
+On a phone it keeps its scroll position when a new reading comes.
+
 ## 0.4.1
 
 Nothing to do. An air conditioner of `appliances` 0.3.0 is listed by its name and is not taken for a machine with a run.

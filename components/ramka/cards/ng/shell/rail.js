@@ -4,7 +4,7 @@ import { esc } from "../widgets/base.js";
 import { icon } from "./icons.js";
 import { hasPage, pageOf } from "./pages.js";
 
-const GROUPS = [["home", "controls"], ["climate", "air", "energy", "energy_details", "appliances", "music", "photos", "plants", "status", "calendar"]];
+const GROUPS = [["home", "controls"], ["climate", "air", "weather", "energy", "energy_details", "appliances", "music", "photos", "plants", "status", "calendar"]];
 
 // A page may have several entries (`rail`, one per sub), at most RAIL_MOST. They fold into one where the rail is too
 // short for all of them at the touch size; the page's own switch then leads to its subs (railFolds).

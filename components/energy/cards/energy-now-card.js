@@ -91,8 +91,9 @@ const CSS = `
   background: radial-gradient(var(--glow-reach, 85% 75%) at 0% 0%, color-mix(in oklab, var(--glow, var(--text)) var(--glow-k, 12%), transparent), transparent 70%); }
 .p[data-glow]::before { opacity: 1; }
 .p > * { position: relative; }
+/* The price needs a look, the appliances are read: what is free goes to them, twice as much as to the chart. */
 .p[data-part="today"] { flex: 1 0 auto; }
-.p[data-part="loads"] { flex: 0 1 auto; }
+.p[data-part="loads"] { flex: 2 1 auto; }
 .p[data-part="loads"]:only-child { flex: 1; }
 .ct { flex-wrap: wrap; row-gap: 2px; flex: none; }
 svg.pic { flex: 1; min-height: 0; width: 100%; margin-top: 6px; overflow: visible; }
@@ -169,6 +170,21 @@ svg.pic .run { fill: none; stroke-linecap: round; stroke-dasharray: 1 15; animat
   .side .p { flex: none; }
   .plot { flex: none; height: 104px; }
   .now[data-alone] { grid-template-rows: minmax(0, 1fr); }
+}
+/* Room to spare: the appliances grow into it, to be told apart from a few steps away. */
+@container (orientation: landscape) and (min-width: 960px) and (min-height: 600px) {
+  .lead { flex: 1 1 auto; margin-top: 8px; }
+  .lead .app { width: clamp(66px, 13cqh, 120px); }
+  .lead b { font-size: clamp(var(--v-s), 3.4cqw, var(--v-m)); font-weight: 300; } .lead small { font-size: max(var(--t-title), 1.6cqw); }
+  .chips { flex: 1 1 auto; align-content: space-evenly; gap: 10px 26px; margin-top: 10px; }
+  .chip { gap: 12px; font-size: max(var(--t-title), 1.6cqw); }
+  .chips:not(:has(.chip:nth-child(5))) .app { width: clamp(44px, 8cqh, 72px); }
+}
+/* A narrow side column (Home Assistant's own sidebar is open): the legend alone, and closer lines. */
+@container (orientation: landscape) and (max-width: 959px) {
+  .cap > span:first-child { display: none; }
+  .lead { margin-top: 8px; }
+  .chips { margin-top: 10px; padding-top: 10px; gap: 6px 16px; }
 }
 /* A short screen: the legend alone, and closer lines, so that every appliance is in sight. */
 @container (orientation: landscape) and (max-height: 540px) {
@@ -384,6 +400,9 @@ function appliancesPart(ctx, list, words) {
 const content = {
   mount(host, ctx) {
     const body = attach(host, CSS);
+    // On a phone this part scrolls: it stays while its content is drawn anew, or each reading would throw the reader back to the top.
+    const now = body.appendChild(document.createElement("div"));
+    now.className = "now";
     let drawn = null, dead = false;
     const known = { rows: [], prices: [], days: {} }, asked = {};
     // What the Recorder knows comes later and is asked again as its cache ages.
@@ -412,8 +431,9 @@ const content = {
         loads: wants.includes("loads") && loads.length ? `<div class="p" data-part="loads">${appliancesPart(ctx, loads, words)}</div>` : "",
       };
       const side = parts.today + parts.loads;
-      const html = `<div class="now"${parts.flow && side ? "" : " data-alone"}>${parts.flow}${side ? `<div class="side">${side}</div>` : ""}</div>`;
-      if (html !== drawn) body.innerHTML = drawn = html;
+      const html = `${parts.flow}${side ? `<div class="side">${side}</div>` : ""}`;
+      now.toggleAttribute("data-alone", !(parts.flow && side));
+      if (html !== drawn) now.innerHTML = drawn = html;
     }
     // A machine named here is a device: who shows one keeps the tap, else it is a tap on the card.
     body.addEventListener("click", (e) => {
