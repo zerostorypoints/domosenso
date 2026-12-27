@@ -25,6 +25,8 @@ import { attentionEntities, attentionItems, pillAction, markCompact, PILL_CSS } 
 import { sheetOf, sheetHtml, SHEET_CSS } from "./shell/sheets.js";
 import { createToasts, TOAST_CSS } from "./shell/toasts.js";
 import { strip, unstrip, STRIP_CSS } from "./shell/strip.js";
+import { ZOOM_CSS } from "./shell/zoom.js";
+import { PHONE_CSS } from "./shell/phone.js";
 import { dotsOf, MORE_CSS } from "./shell/more.js";
 import { keepKeyboard } from "./widgets/device-sheet.js";
 import { attachGestures } from "./shell/gestures.js";
@@ -89,7 +91,7 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
   display: flex; flex-direction: column; gap: 10px; }
 .notice b { font-size: var(--t-title); font-weight: 500; color: var(--alert); }
 .notice span { font-size: var(--t-sub); color: var(--muted); overflow-wrap: anywhere; }
-${TIMER_CSS}${RAIL_CSS}${HEADER_CSS}${PILL_CSS}${SHEET_CSS}${TOAST_CSS}${PAGER_CSS}${STRIP_CSS}${MORE_CSS}`;
+${TIMER_CSS}${RAIL_CSS}${HEADER_CSS}${PILL_CSS}${SHEET_CSS}${TOAST_CSS}${PAGER_CSS}${STRIP_CSS}${MORE_CSS}${ZOOM_CSS}${PHONE_CSS}`;
 
 // The look (design/tokens.js): `?look=` on the page's address, for trying one on a screen, wins
 // over the screen's look helper, which wins over the card config's optional `look`.
@@ -488,10 +490,12 @@ class RamkaApp extends HTMLElement {
   _mountWidget(name, el, opts, ctx) {
     const mod = typeof name === "string" ? WIDGETS[name] : name;
     if (!mod?.mount) throw new Error(`ramka-app: no widget ${String(name)}`);
+    const form = (c) => { if (c.form === "phone") el.dataset.form = "phone"; else delete el.dataset.form; };      // for the widget's own rules
+    form(this._ctxNow ?? ctx);
     const inner = mod.mount(el, this._ctxNow ?? ctx, opts);
     const handle = {
       get entities() { return inner.entities; },
-      update: (c) => inner.update?.(c),
+      update: (c) => { form(c); inner.update?.(c); },
       destroy: () => { this._widgets.delete(handle); inner.destroy?.(); },
     };
     this._widgets.add(handle);

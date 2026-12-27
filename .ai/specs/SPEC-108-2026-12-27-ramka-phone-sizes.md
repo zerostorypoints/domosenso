@@ -1,6 +1,6 @@
 # SPEC-108 Ramka NG at phone sizes
 
-Status: direction and requirements decided by the owner on 2026-12-27; packages 0 and 1 are built (ramka 0.61.0), the others are proposed.
+Status: direction and requirements decided by the owner on 2026-12-27; packages 0, 1 and 2 and most of 3 are built (ramka 0.61.0, energy 0.5.2); the rest is proposed.
 Base: ramka 0.60.0, energy 0.5.0 (both unreleased when this was written).
 
 ## Intent
@@ -22,6 +22,12 @@ Whoever opens Ramka NG on a phone can read every page and use it. The tablet on 
   less the bars, whatever it holds, so the form cannot swing.
 - A `local` screen does not go back to Ambient by itself on a phone, unless that was chosen on it.
 
+- A drawing that is wider than a phone opens over the whole screen and can be enlarged there (the owner's wish, 2026-12-27): the wiring diagram
+  and the floor plan, by `shell/zoom.js`. The diagram is mounted a second time at the size it has on a tablet and scaled, so it needs no phone
+  form. The floor plan has gestures of its own and gets the plain screen.
+- On a phone every page is one column that scrolls, and a card is as high as its content. The rules of the pages stand together in
+  `shell/phone.js`; a widget's own stand in the widget, under `:host([data-form="phone"])`, which the app sets.
+
 ## Order of work
 
 | # | package | solves |
@@ -42,6 +48,9 @@ Each package can be released alone. After package 2 every page can be read; look
 
 ## Open
 
+- Left of package 3: the days of the weather stay a row of narrow columns, which can be read.
+- Small text in the wiring diagram inside the page, and its Legend button (40 px): full screen is the way to read it.
+- On its side the names of the rooms on the Appliances overview are 30 px high; the same rooms are in the row above.
 - Not checked on a real phone yet, nor in Safari's engine.
 
 ## Not included

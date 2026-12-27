@@ -1402,7 +1402,7 @@ sources. The page and the tiles work nothing out; signs, prices and the advice a
 ### A screen that several devices open (0.54.0)
 
 Opened on a phone, the Ramka keeps its pages and fits its shell: the menu at the bottom with four pages and More, views and rooms in one row
-that scrolls, one bell (SPEC-108). The app made for a phone is the component `pocket`.
+that scrolls, one bell, and every page as one column (SPEC-108). The wiring diagram and the floor plan open over the whole screen, where they can be enlarged. The app made for a phone is the component `pocket`.
 
 `local: true` on a screen of `ng.screens` keeps page, mode and settings on each device, in its browser, so two phones
 do not turn each other's page. Nothing in the home moves such a screen: no presence, no approach, no assistant, no

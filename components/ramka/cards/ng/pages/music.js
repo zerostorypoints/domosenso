@@ -74,6 +74,7 @@ export const MUSIC = {
 
     const playerEl = document.createElement("div");
     playerEl.dataset.widget = "music-now";
+    if (ctx.form === "phone") playerEl.dataset.form = "phone";
     nowView.append(playerEl);
     // Mounted here, not through the app: the visual in it gets every hass (onHass).
     const player = nowCard.mount(playerEl, ctx, { media, controls: true });
@@ -100,6 +101,7 @@ export const MUSIC = {
         { loop: true, onChange: () => hifi?.redraw(), load: MUSIC.loadDrawings });
       const el = document.createElement("div");
       el.dataset.widget = "music-hifi";
+      if (ctx.form === "phone") el.dataset.form = "phone";
       hifiView.append(el);
       hifi = hifiCard.mount(el, ctx, { feed, page: v, player: media.player, listeners: media.hifisync?.listeners, step: (d) => live.step(d) });
       feed.want(v);

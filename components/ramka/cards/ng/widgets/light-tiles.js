@@ -42,6 +42,9 @@ const CSS = `${CONTROL_CSS}
   .lt svg.i { width: 18px; height: 18px; }
   .alloff { margin-top: 8px; }
 }
+:host([data-form="phone"]) .ltiles { grid-template-columns: repeat(auto-fit, minmax(min(46%, 150px), 1fr)); grid-auto-rows: minmax(64px, auto); }
+:host([data-form="phone"]) .lt b { white-space: normal; }
+:host([data-form="phone"]) .alloff { min-height: 44px; }
 `;
 
 const GONE = new Set(["unknown", "unavailable"]);

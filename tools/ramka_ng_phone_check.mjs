@@ -37,6 +37,8 @@ export function cases() {
   add("shell-alert", { page: "energy", notices: "", hub: "", attn: "2", expect: ".attn" }, BOTH);
   add("shell-timer", { page: "energy", timer: "1", expect: "[data-timer-pill]" }, BOTH);
   add("shell-timer-alert-rooms", { page: "appliances", timer: "1", notices: "", hub: "", attn: "2", expect: "[data-timer-pill], .attn" }, BOTH);
+  add("page-controls-plan", { page: "controls/plan", screen: "plan" }, BOTH);
+  add("sheet-zoom", { page: "energy/installation", tap: "[data-zoom]", expect: "dialog.zoom[open] .zm-frame > *" }, BOTH);
   add("shell-calm", { page: "energy", hub: "bell" }, BOTH);
   add("shell-day", { page: "energy", theme: "light" }, UPRIGHT);
   add("sheet-more", { page: "home", sheet: "more" }, EVERYWHERE);
@@ -62,27 +64,9 @@ export function tabletCases() {
 
 // What a page may still break, by rule, until its package of SPEC-108 is done. New work adds nothing here.
 export const KNOWN = {
-  "page-home": ["cut", "overlap"],
-  "page-controls": ["covered", "cut", "overlap", "small"],
-  "page-climate": ["cut", "harness", "overlap"],
-  "page-climate-week": ["cut", "harness", "overlap"],
-  "page-air": ["cut"],
-  "page-weather": ["small", "tiny"],
-  "page-energy": ["cut", "tiny"],
+  "page-controls-plan": ["cut", "small"],
   "page-energy-installation": ["small", "tiny"],
-  "page-energy-devices": ["covered", "overlap", "small"],
-  "page-energy-day": ["cut", "overlap"],
-  "page-energy-week": ["cut", "overlap"],
   "page-appliances": ["small"],
-  "page-appliances-bathroom": ["harness", "overlap", "tiny"],
-  "page-music": ["covered", "cut", "small"],
-  "page-plants": ["cut"],
-  "page-status": ["cut", "overlap", "small"],
-  "page-calendar": ["cut", "overlap"],
-  "page-settings": ["small"],
-  "de-weather": ["small"],
-  "de-energy": ["tiny"],
-  "de-settings": ["harness", "sideways", "small"],
   "sheet-device": ["covered"],
 };
 const pageOf = (name) => name.replace(/-\d+x\d+$/, "");
@@ -99,7 +83,7 @@ function measure([W, H, top, bottom]) {
   const seen = (el) => { const r = el.getBoundingClientRect(); if (!r.width || !r.height) return false;
     for (let e = el; e; e = up(e)) { const c = getComputedStyle(e); if (c.visibility === "hidden" || c.display === "none" || Number(c.opacity) < .05 || e.hasAttribute?.("inert")) return false; } return true; };
   const say = (el) => (el.getAttribute?.("aria-label") || el.textContent || el.localName).trim().replace(/\s+/g, " ").slice(0, 28);
-  const sheet = root.querySelector(".sheet.on .card"), side = root.querySelector(".side"), head = root.querySelector(".top"), body = root.querySelector(".page > .body"), stage = root.querySelector(".stage");
+  const sheet = root.querySelector(".sheet.on .card, dialog.zoom[open] .zm-bar"), side = root.querySelector(".side"), head = root.querySelector(".top"), body = root.querySelector(".page > .body"), stage = root.querySelector(".stage");
   const shown = all.filter((el) => (sheet ? within(el, sheet) : true) && seen(el));
   const inShell = (el) => within(el, side) || within(el, head) || (sheet && within(el, sheet.querySelector(".sh")));
   const put = (el, rule, text) => { if (inShell(el)) shell.push(`${rule}: ${text}`); else page[rule].push(text); };

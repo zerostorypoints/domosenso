@@ -139,7 +139,7 @@
     const out = [];
     const stage = root.querySelector(".stage");
     if (!stage) return out;
-    const sheet = root.querySelector(".sheet.on .card");
+    const sheet = root.querySelector(".sheet.on .card, dialog.zoom[open] .zm-bar");
     const top = sheet ?? root.querySelector(".top");
     if (!top) return out;
     const where = sheet ? "sheet" : "header";

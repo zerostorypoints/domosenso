@@ -29,6 +29,8 @@ const CSS = `
 .vent:not([hidden]) + .note { margin-top: 0; }
 .note { margin: 0; margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line); font-size: var(--t-ctl); line-height: 1.45; color: var(--muted); }
 .note:empty { display: none; }
+:host([data-form="phone"]) .rows { overflow: visible; }
+:host([data-form="phone"]) .aroom .nm { overflow-wrap: anywhere; }
 `;
 
 // "for an hour", "for 3 hours": the plural form of the language, from its own keys.

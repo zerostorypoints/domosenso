@@ -30,6 +30,7 @@ const CSS = `${CONTROL_CSS}
   .ab { margin: 0; gap: 4px; }
   .ab button { height: 44px; }
 }
+:host([data-form="phone"]) .ab button { height: 44px; }
 `;
 
 const SERVICES = { open: "cover.open_cover", stop: "cover.stop_cover", close: "cover.close_cover" };

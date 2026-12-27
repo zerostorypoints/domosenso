@@ -1,5 +1,9 @@
 # energy: upgrade notes
 
+## 0.5.2
+
+Nothing to do. On a phone the words in the picture of `custom:energy-now-card` are larger.
+
 ## 0.5.1
 
 Nothing to do. The chart of the last 24 hours in `custom:energy-meters-card` keeps to the height of its card, so the hours under its bars stay in sight.

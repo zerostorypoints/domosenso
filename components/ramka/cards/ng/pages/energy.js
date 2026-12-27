@@ -20,6 +20,7 @@
 // the cost are there where the home has a price, the battery where it has one.
 import { registerPage } from "../shell/pages.js";
 import { mountHosted } from "../shell/hosted.js";
+import { fullScreen } from "../shell/zoom.js";
 import { formatDate } from "../../lib/i18n.js";
 import { openDevice } from "../widgets/device-sheet.js";
 import { MAIN, mainNow } from "../widgets/energy-tile.js";
@@ -39,6 +40,7 @@ const CSS = `
 .enp .enow1 { flex: 1 1 0; min-height: 0; cursor: pointer; }
 .enp .enow1 > * { height: 100%; }
 .enp .einst, .enp .edev { flex: 1 1 0; min-height: 0; }
+.enp .einst { position: relative; }
 .enp .efor { flex: 1 0 auto; min-width: 0; display: grid; }
 .enp .emeters { flex: 1 0 auto; min-width: 0; display: grid; }
 .enp .hosted-empty { height: auto; padding: 18px 20px; font-size: var(--t-body); color: var(--muted); }
@@ -123,11 +125,13 @@ function forecast(host, ctx) {
   return { update(c) { ctx = c; card.update(c.hass); }, destroy() { card.destroy(); host.replaceChildren(); } };
 }
 
-// The home's wiring; it fills the page and scrolls sideways in itself where the screen is narrow.
+// The home's wiring; it fills the page and scrolls sideways in itself where the screen is narrow. A phone has it over the whole screen too.
 function installation(host, ctx) {
   host.innerHTML = `<style>${CSS}</style><div class="enp"><div class="einst" data-card="installation"></div></div>`;
-  const card = mountHosted(host.querySelector(".einst"), "custom:installation-diagram-card", {}, ctx.hass, { empty: ctx.t("ng.energy.missing"), ...waiting() });
-  return { update(c) { ctx = c; card.update(c.hass); }, destroy() { card.destroy(); host.replaceChildren(); } };
+  const slot = host.querySelector(".einst");
+  const make = (el) => mountHosted(el, "custom:installation-diagram-card", {}, ctx.hass, { empty: ctx.t("ng.energy.missing"), ...waiting() });
+  const card = make(slot), whole = fullScreen(slot, ctx, { title: ctx.t("ng.energy.installation"), mount: make });
+  return { update(c) { ctx = c; card.update(c.hass); whole.update(c); }, destroy() { whole.destroy(); card.destroy(); host.replaceChildren(); } };
 }
 
 // The devices that use the most; the list scrolls in the card.

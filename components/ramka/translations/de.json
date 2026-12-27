@@ -949,6 +949,14 @@
       "sentence_allday": "{event}, ganztägig",
       "sentence_none": "Heute nichts geplant"
     },
+    "zoom": {
+      "open": "Vollbild",
+      "close": "Schliessen",
+      "larger": "Grösser",
+      "smaller": "Kleiner",
+      "whole": "Ganze Zeichnung",
+      "turn": "Drehen"
+    },
     "rail": {
       "home": "Zuhause",
       "controls": "Bedienung",

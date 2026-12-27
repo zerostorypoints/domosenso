@@ -64,7 +64,7 @@ export const today = {
     const at = () => (opts.now?.() ?? new Date()).getTime();
     const items = ["used", "solar", "bought", "sold"].filter((k) => flow.today?.[k]);
     const body = attach(host, `
-.kv { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; margin-top: 12px; }
+.kv { display: grid; grid-auto-flow: var(--energy-kv-flow, column); grid-template-columns: var(--energy-kv-columns, none); grid-auto-columns: minmax(0, 1fr); gap: 16px; margin-top: 12px; }
 .kv span { display: block; font-size: var(--t-sub); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kv b { font-size: var(--v-s); font-weight: 300; letter-spacing: -0.03em; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .kv small { font-size: var(--t-sub); color: var(--muted); margin-left: 4px; }

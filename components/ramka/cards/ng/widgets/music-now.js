@@ -77,6 +77,13 @@ const CSS = `
 :host([data-orient="portrait"]) .pl .art { width: var(--cover); }
 :host([data-orient="portrait"]) .pctl { justify-content: center; }
 :host([data-orient="portrait"]) .pl .txt { width: min(560px, 100%); }
+:host([data-form="phone"]) .pl { --cover: min(240px, 60vw, 48vh); padding: 18px 18px 0; gap: 16px; }
+:host([data-form="phone"]) { grid-template-rows: minmax(max-content, 1fr) 72px; }
+:host([data-form="phone"]) .tt { font-size: var(--v-s); margin-top: 0; }
+:host([data-form="phone"]) .pbar { margin-top: 16px; }
+:host([data-form="phone"]) .pctl button { min-width: 48px; min-height: 48px; }
+:host([data-form="phone"]) .pvol .slider { height: 8px; box-sizing: content-box; border-block: 18px solid transparent; background-clip: padding-box; touch-action: pan-y; }
+:host([data-form="phone"]) .wave { padding: 0 18px; }
 ${visualStrip.VISUAL_CSS}
 `;
 

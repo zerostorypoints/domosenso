@@ -98,7 +98,9 @@ What holds at 360 to 430 px of width, and on its side at 844 × 390:
 5. **Text** is drawn at 12 px or more, also inside a picture that shrinks; the rail's label may have 11, a diagram that scrolls in itself 10. What is read first keeps its `--v-*` token, one step smaller at most.
    This is the one exception to “a restyle never makes a value smaller”: a phone is held in the hand.
 6. **The edges.** The page fits under Home Assistant's bar and inside the safe areas, and starts at its top when it is opened.
-7. **It stays where it was put.** On a screen that several devices open (`local`) a phone does not return to Ambient by itself.
+7. **A drawing opens over the whole screen.** What is drawn wider than a phone and is lost in pieces (the home's wiring, a floor plan) has a button
+   that opens it whole, lying on its side when that shows it larger; it is moved and enlarged with the fingers and with buttons. `shell/zoom.js` does it.
+8. **It stays where it was put.** On a screen that several devices open (`local`) a phone does not return to Ambient by itself.
 
 A compact form changes nothing on the wall: the tablet's shots are compared before and after. One place decides what counts as a phone; no
 page has a width of its own for it. Appliances, Music, Settings and most of Energy already fit; what does not yet is listed, with its
