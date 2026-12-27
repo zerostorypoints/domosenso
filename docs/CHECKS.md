@@ -112,11 +112,13 @@ base SHA, merge group base SHA or push's previous SHA. Empty or unreadable compa
 dispatches and nightly runs at 02:17 UTC select full verification. Only older runs of the same
 workflow for the same PR are cancelled.
 
-Actions runs the catalog and browser jobs on separate runners to keep Chrome independent of HA
-container load. Each selects its scope from the same event. The browser job runs the full matrix
+Actions runs three jobs on separate runners: `catalog` (pytest, card tests, `catalog_check`), `containers` (every
+scenario on a real Home Assistant or ESPHome) and `browser`. The longest scenario waits ten minutes for Home
+Assistant's own timers, so it starts at once instead of after the fast checks, and Chrome stays independent of
+container load. Each job selects its scope from the same event. The browser job runs the full matrix
 for full and general Ramka checks, all cases for runner edits, NG cases for other NG scopes, the Air subset for `ramka-air`, and reports when Chrome is unnecessary.
-The required `framework` job fails unless both succeed for the same nonempty scope and Git tree.
-Neither part alone provides release evidence.
+The required `framework` job fails unless all three succeed for the same nonempty scope and Git tree.
+No part alone provides release evidence.
 
 The browser check reads only the files its pages may load (`SERVED` in `tools/ramka_ng_browser_check.mjs`; a page
 that asks for another one fails the run). When a full scope changes none of them, nor the check itself, and one of
@@ -124,7 +126,7 @@ the last ten commits of main with the same files has complete evidence, its brow
 says from which commit. Without such evidence the browser runs, and also when
 any of these commits has a failed or unfinished browser job. Nightly and manual runs always check afresh.
 
-On a push to main that would repeat a full run, both jobs consult the release verifier.
+On a push to main that would repeat a full run, the jobs consult the release verifier.
 A successful app-bound framework, website and full-catalog result for the same tree permits
 `verified-push`. It issues no new proof. Missing evidence runs the selected checks. Disagreement
 fails the required job. Release verifies evidence independently and falls back to full checks

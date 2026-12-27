@@ -458,6 +458,9 @@ def test_ci_runs_chrome_only_in_its_own_part(scope, monkeypatch):
     if scope in ("full", "ramka"):
         assert ("tools/check-all.sh", "--ci-catalog") in calls
     calls.clear()
+    ci.check(scope, part="containers")
+    assert calls == ([("tools/check-all.sh", "--ci-containers")] if scope in ("full", "ramka", "lights") else [])
+    calls.clear()
     ci.check(scope, part="browser")
     if scope in ("full", "ramka", "ramka-air"):
         assert len(calls) == 1 and "tools/ramka_ng_browser_check.mjs" in calls[0]
@@ -560,7 +563,7 @@ def test_reuse_full_only_for_verified_main_push(monkeypatch):
 
 def test_reuse_never_mints_release_evidence(monkeypatch):
     monkeypatch.setattr(ci, "run", lambda *args, **kwargs: pytest.fail("unexpected suite"))
-    for part in ("catalog", "browser"):
+    for part in ("catalog", "containers", "browser"):
         ci.check("verified-push", part=part)
     jobs = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text())["jobs"]
     assert jobs["catalog-proof"]["if"] == "needs.framework.outputs.scope == 'full'"

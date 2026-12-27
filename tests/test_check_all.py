@@ -201,12 +201,36 @@ def test_invalid_concurrency_is_rejected_before_checks(checks, jobs):
     assert not calls
 
 
-def test_ci_catalog_part_never_certifies_a_standalone_pass(checks):
-    assert checks("--ci-catalog")[0].returncode != 0
-    result, calls = checks("--ci-catalog", GITHUB_ACTIONS="true", GITHUB_JOB="catalog", CHROME_BIN="chrome")
-    assert result.returncode == 0 and "ha-check.sh radio" in calls
+@pytest.mark.parametrize("part,other", [("catalog", "containers"), ("containers", "catalog")])
+def test_a_ci_part_runs_only_in_its_job_and_never_certifies_a_pass(checks, part, other):
+    assert checks(f"--ci-{part}")[0].returncode == 2
+    assert checks(f"--ci-{part}", GITHUB_ACTIONS="true", GITHUB_JOB=other)[0].returncode == 2
+    assert checks("--ci-browser", GITHUB_ACTIONS="true", GITHUB_JOB="browser")[0].returncode == 2
+    result, calls = checks(f"--ci-{part}", GITHUB_ACTIONS="true", GITHUB_JOB=part, CHROME_BIN="chrome")
+    assert result.returncode == 0
+    assert ("ha-check.sh radio" in calls) == (part == "containers") and ("pytest" in calls) == (part == "catalog")
     assert "started ramka ng browser check" not in result.stdout
-    assert "partial checks passed" in result.stdout and "all checks passed" not in result.stdout
+    assert f"partial checks passed ({part} job)" in result.stdout and "all checks passed" not in result.stdout
+
+
+@pytest.mark.parametrize("component", ["", "lights", "plants", "ramka", "ramka-ng", "ramka-ng-ha", "ramka-ng-runner"])
+def test_the_ci_parts_together_run_every_step_once(checks, tmp_path, component):
+    (tmp_path / "tools/ramka_ng_browser_check.mjs").touch()
+
+    def steps(*args, **env):
+        result, _ = checks(*args, CHECK_COMPONENT=component, CHROME_BIN="chrome", **env)
+        assert result.returncode == 0
+        return sorted(line for line in result.stdout.splitlines() if line.startswith("==> "))
+
+    parts = [steps(f"--ci-{part}", GITHUB_ACTIONS="true", GITHUB_JOB=part) for part in ("catalog", "containers")]
+    assert all(parts)
+    assert sorted(sum(parts, ["==> ramka ng browser check"] if component in ("", "ramka") or "ng" in component else [])) == steps()
+
+
+@pytest.mark.parametrize("part,step", [("catalog", "pytest"), ("containers", "home-staging-check.py")])
+def test_a_failed_step_fails_its_ci_part(checks, part, step):
+    result, _ = checks(f"--ci-{part}", GITHUB_ACTIONS="true", GITHUB_JOB=part, fail=step)
+    assert result.returncode == 1 and "checks passed" not in result.stdout
 
 
 def test_ng_keeps_config_startup_and_staging_without_unrelated_runtimes(checks):
