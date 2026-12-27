@@ -1385,6 +1385,7 @@
         "off": "On the Energy page",
         "on": "Also in the menu"
       },
+      "music": {"title": "Music in Ambient", "takeover": "Takes over", "rotation": "In the rotation", "off": "Not shown", "sub": {"takeover": "While music plays it takes the screen; swipe to send it away", "rotation": "While music plays it is one of the screens", "off": "Music does not appear in Ambient"}},
       "appliances": {
         "title": "Appliances",
         "mode": "In Ambient",
@@ -1422,6 +1423,7 @@
       "theme": "Theme",
       "font": "Typeface",
       "look": "Look",
+      "music_mode": "Music in Ambient",
       "appliances_mode": "Appliances in Ambient",
       "appliances_motion": "Motion of the appliances",
       "timer": "Back-to-Ambient timer",
@@ -1583,7 +1585,8 @@
         "washer_dryer": "Washer-dryer",
         "dishwasher": "Dishwasher",
         "speaker": "Speaker",
-        "air_conditioner": "Air conditioner"
+        "air_conditioner": "Air conditioner",
+        "tv": "TV"
       },
       "mid": {
         "washer": "washing machine",
@@ -1591,7 +1594,8 @@
         "washer_dryer": "washer-dryer",
         "dishwasher": "dishwasher",
         "speaker": "speaker",
-        "air_conditioner": "air conditioner"
+        "air_conditioner": "air conditioner",
+        "tv": "TV"
       },
       "state": {
         "off": "Off",
@@ -1610,7 +1614,8 @@
         "heating": "Heating",
         "drying": "Drying",
         "fan": "Fan only",
-        "auto": "Auto"
+        "auto": "Auto",
+        "showing": "On"
       },
       "display": {
         "running": "ON",
@@ -1658,7 +1663,9 @@
         "drying": "{name} is drying the air",
         "fan": "{name} moves the air",
         "auto": "{name} is on automatic",
-        "not_on": "{name} is off"
+        "not_on": "{name} is off",
+        "showing": "{name} is on",
+        "switched_off": "{name} is off"
       },
       "all": {
         "off": "{names} are off",
@@ -1687,7 +1694,9 @@
         "drying": "{names} are drying the air",
         "fan": "{names} move the air",
         "auto": "{names} are on automatic",
-        "not_on": "{names} are off"
+        "not_on": "{names} are off",
+        "showing": "{names} are on",
+        "switched_off": "{names} are off"
       },
       "and": "{names} and {last}",
       "sheet": {
@@ -1830,6 +1839,20 @@
           "dry": "drying",
           "fan_only": "fan only"
         }
+      },
+      "tv": {
+        "turn_on": "Turn on",
+        "turn_off": "Turn off",
+        "volume": "Volume",
+        "quieter": "quieter",
+        "louder": "louder",
+        "sound": "Sound",
+        "muted": "muted",
+        "heard": "on",
+        "play": "Playback",
+        "play_pause": "Play or pause",
+        "source": "App or input",
+        "none": "none chosen"
       }
     }
   },

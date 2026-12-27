@@ -263,6 +263,11 @@ const glow = (name, inner, outer, as = name) => ({
 export const applianceCss = () => decls({
   "--app-hole": `rgb(${APPLIANCE.dark})`,
   ...Object.fromEntries(["water", "heat", "light"].map((n) => [`--app-air-${n}`, `radial-gradient(ellipse 50% 94% at 50% 0%, ${tint(n, .4)} 0%, ${tint(n, .24)} 34%, ${tint(n, .08)} 68%, ${tint(n, 0)} 100%)`])),
+  // A TV that is on: a play of light and no picture, and what falls of it on the wall behind.
+  "--app-scene": `linear-gradient(160deg, ${tint("waterDeep", .95)} 0%, ${tint("dark", 1)} 100%)`,
+  ...Object.fromEntries([["water", .5], ["heat", .34], ["light", .4]].map(([n, a]) => [`--app-scene-${n}`, `radial-gradient(closest-side, ${tint(n, a)} 0%, ${tint(n, a * .45)} 50%, ${tint(n, 0)} 100%)`])),
+  "--app-scene-wall": `radial-gradient(closest-side, ${tint("water", .3)} 0%, ${tint("water", .14)} 60%, ${tint("water", 0)} 100%)`,
+  "--app-sheen": `linear-gradient(115deg, ${tint("shine", .09)} 0%, ${tint("shine", .03)} 38%, ${tint("shine", 0)} 38.4%)`,
   "--app-shade": `radial-gradient(circle at 50% 46%, ${tint("dark", .8)} 0%, ${tint("dark", .92)} 55%, ${tint("dark", 1)} 100%)`,
   "--app-lip": `inset 0 1.7cqh 2.4cqh ${tint("dark", .8)}, inset 0 0 1.6cqh .3cqh ${tint("dark", .85)}, inset 0 -.2cqh .5cqh ${tint("shine", .1)}`,
   "--app-under": `radial-gradient(closest-side, ${tint("dark", .75)} 0%, ${tint("dark", .5)} 55%, ${tint("dark", 0)} 100%)`,

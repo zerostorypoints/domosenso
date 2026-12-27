@@ -33,20 +33,27 @@ export function mayControl(ctx) {
   return !!screen && (screen.appliance_control === undefined || screen.appliance_control === true);
 }
 
+// Home Assistant as it is now, or null while it is out of reach: a lost connection may keep a message and send it when it is back.
+export function reachable(ctx) {
+  const hass = now(ctx);
+  return !hass || hass.connected === false || hass.connection?.connected === false ? null : hass;
+}
+
 // Why a command must not go out: null when it may. `order`: {entity, state, role, seen? (startsWith), setting?, option?}; for
-// an air conditioner {entity, mode, call: [domain, service, data], supported(hass, unit), done(hass)}: `mode` is what its climate entity said when it was given.
+// a device that is simply on or off {entity, mode, call: [domain, service, data], supported(hass, unit), done(hass)}: `mode` is what its own entity, the
+// climate entity or the TV's media_player, said when it was given.
 export function refusal(ctx, order) {
   if (!mayControl(ctx)) return "locked";
-  const hass = now(ctx);
-  // A lost connection may keep a message and send it when it is back.
-  if (!hass || hass.connected === false || hass.connection?.connected === false) return "disconnected";
+  const hass = reachable(ctx);
+  if (!hass) return "disconnected";
   const m = machineOf(ctx, hass, order.entity);
   if (!m || m.state === "offline" || m.contact === false) return "offline";
   if (order.call) {
     // The summary and the climate entity arrive separately. A mode tap must never turn on a unit.
-    const unit = hass.states[m.climate];
-    if (!unit || m.climate !== order.call[2].entity_id || unit.state !== order.mode ||
-        hass.states[m.entity].state !== order.mode || !order.supported(hass, unit)) return "changed";
+    const own = m.climate ?? m.player, unit = hass.states[own];
+    // A TV's sensor says only whether it is on.
+    const agrees = m.climate ? hass.states[m.entity].state === order.mode : (m.state === "off") === ["off", "standby"].includes(order.mode);
+    if (!unit || own !== order.call[2].entity_id || unit.state !== order.mode || !agrees || !order.supported(hass, unit)) return "changed";
     return null;
   }
   if (m.state !== order.state) return "changed";

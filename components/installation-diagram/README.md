@@ -9,7 +9,7 @@ Development, not released yet. Specification: `.ai/specs/SPEC-102-2026-12-26-ins
 ## Use
 
 Write the description in the component's inputs and render. The card `custom:installation-diagram-card` needs no
-config. In Ramka NG set `energy: true` and `installation_diagram: true`: the Energy page then has *Installation*.
+config; `far: true` is for a screen that is read across the room (larger words, no Legend button). In Ramka NG set `energy: true` and `installation_diagram: true`: the Energy page then has *Installation*.
 
 ## The description
 

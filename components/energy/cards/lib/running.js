@@ -5,7 +5,7 @@ import { when } from "./level.js";
 
 const LIST = "sensor.energy_appliances";
 // Kinds that are simply on or off: no run to end and no start to advise.
-const SIMPLE = ["speaker", "air_conditioner"];
+const SIMPLE = ["speaker", "air_conditioner", "tv"];
 // "Done" is news for this long.
 export const NEWS = 3600e3;
 
