@@ -259,3 +259,10 @@ test("a wait says why, and an appliance that waits for another hour names it", (
   const both = { "sensor.energy_advice": advice(load("washer", "wait", { start: at(0, 18), reason: "sun" }), load("dryer", "wait", { start: at(0, 21), reason: "dear_zone" })) };
   assert.match(part({ ...DEAR, ...both }).text, /poczekaj do 18:00 będzie słońce Pralka Suszarka do 21:00/);
 });
+
+test("a new reading keeps the part that scrolls on a phone, so nobody is thrown back to the top", () => {
+  const card = mountCard("energy-now-card", home(900, 0, 0, 900)), part = card.shadowRoot.querySelector(".now"), before = part.innerHTML;
+  card.hass = { ...card._hass, states: { ...card._hass.states, ...home(1234, 0, 0, 1234) } };
+  assert.notEqual(part.innerHTML, before);
+  assert.ok(card.shadowRoot.querySelector(".now") === part);
+});

@@ -2,7 +2,15 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## 0.59.0 (unreleased) · Air conditioner
+## 0.60.0 (unreleased) · The solar forecast on the Energy page, a page Weather
+
+Nothing to do. With `energy` 0.5.0 and its input `forecast` the Energy page has one more view, Forecast (SPEC-107): what the
+sun should give over the coming days, by hour, and today's forecast beside what was made.
+
+A screen with `weather_widget` has its views also as the page Weather in the dashboard's rail, without a further input. Which of them
+Ambient turns through stays as chosen in Settings. Their figures are light now, as all of Ramka NG's.
+
+## 0.59.0 (2026-12-26) · Air conditioner
 
 Nothing to do. An air conditioner stands among the appliances once `appliances` 0.3.0 has one in its inputs. Its card shows the mode, the
 room's temperature and the target; its window turns it on and off and sets mode, temperature and fan.

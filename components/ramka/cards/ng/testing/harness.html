@@ -31,6 +31,7 @@
       &row=<n>&tabs=<tab> (a device tapped in the list of the devices; every tab of its window checked)
       &then=<scene>[,<scene>...] (the machines change to it once the page has loaded)
       &machines=<scene>, room-<n>-<on> (the Appliances page's sensors, fixture-hass.mjs sceneMachines)
+      &keep=1 (every part that scrolls is scrolled to its end and must stay there while the readings change)
       &aplmode=active|takeover (how they come into Ambient; screen=appliances is their first space, &up=<n> the next)
       &aircheck=overview|ambient|dashboard (require visible Air content)
       &expect=<selectors> / &absent=<selectors> (comma-separated: the scene fails unless each is
@@ -83,6 +84,7 @@
     notices: q.get("notices") === "hub" ? "hub" : "none",
     hub: q.get("hub") || "",      // the hub's scene variant (fixture-hass.mjs sceneNotices)
     lang: ["pl", "de"].includes(q.get("lang")) ? q.get("lang") : "en",
+    weather: q.get("weather") || "",             // the full-screen weather's views (weather_widget), comma separated
     installation: q.get("installation") || "",   // a moment of the fictional installation (installation-diagram testing/home.mjs)
     energy: q.get("energy") || "",   // the component energy's moment (fixture-hass.mjs sceneEnergy)
     details: q.get("details") === "1",
@@ -224,10 +226,12 @@
       let left = airRooms - 1;
       config.rooms = config.rooms.map((r) => (left > 0 && !r.co2 && r.temperature ? (left -= 1, { ...r, co2: `sensor.${r.id}_co2` }) : r));
     }
+    // ?weather=<views>: the full-screen weather of a fictional place; the maps would ask their services.
+    if (opts.weather) config.weather_widget = { city: "Central", views: opts.weather.split(","), entity: "sensor.hourly_forecast", lat: 48.14, lon: 11.58, zoom: 2.5 };
     // The dashboard's language is the card's (it wins over Home Assistant's).
     config.lang = opts.lang;
     if (opts.installation) await import("../../../../installation-diagram/cards/installation-diagram-card.js");
-    if (opts.energy) await Promise.all(["now", "advice", "cost", "flow", "meters", "devices", "device"].map((n) => import(`../../../../energy/cards/energy-${n}-card.js`)));
+    if (opts.energy) await Promise.all(["now", "advice", "cost", "flow", "meters", "forecast", "devices", "device"].map((n) => import(`../../../../energy/cards/energy-${n}-card.js`)));
     config.screen = { ...config.screen, placement: opts.placement };
     // ?screen=plan: the home has the floorplan component: its own card, with the demo home's plan.
     if ((q.get("screen") === "plan" || q.has("ambientC")) && !config.floorplan) {
@@ -295,6 +299,13 @@
       return { ...h, states: { ...h.states, [config.climate.widgets.entity]: { state: String(rooms.length), attributes: { rooms } } } }; };
     const withVoc = (h) => { const v = q.get("voc"); const t = (config.air?.rooms ?? []).flatMap((r) => r.tiles ?? []).find((x) => x.name === "VOC");
       return v && t ? { ...h, states: { ...h.states, [t.entity]: { state: v, attributes: {} } } } : h; };
+    // ?weather=…: its hourly forecast, as Open-Meteo gives it.
+    const withForecast = (h) => { if (!opts.weather) return h;
+      const from = new Date(); from.setHours(0, 0, 0, 0);
+      const time = Array.from({ length: 168 }, (_, i) => from.getTime() / 1000 + i * 3600), per = (f) => time.map((_, i) => f(i % 24, Math.floor(i / 24)));
+      const feed = { entity_id: "sensor.hourly_forecast", state: new Date().toISOString(), attributes: { last_fetch_ok: true, hourly: { time,
+        temperature_2m: per((h, d) => 3 - d + 4 * Math.sin((Math.PI * (h - 8)) / 12)), precipitation_probability: per((h, d) => (d % 2 ? Math.max(0, 70 - 9 * Math.abs(h - 14)) : 0)), weather_code: per((h, d) => [0, 61, 2, 71, 3, 0, 0][d]) } } };
+      return { ...h, states: { ...h.states, "sensor.hourly_forecast": feed } }; };
     // ?cond=<condition>: the weather's state (a real one, "partlycloudy", or any longer text).
     const withCond = (h) => { const c = q.get("cond"); if (!c) return h;
       const states = { ...h.states };
@@ -318,7 +329,7 @@
       const entities = Object.fromEntries(Object.keys(states).map((id) => [id, { entity_id: id, area_id: areaOf(id) ?? null }]).filter(([, r]) => r.area_id));
       const areas = Object.fromEntries(areaIds.map((a) => [a, { area_id: a, name: (a[0].toUpperCase() + a.slice(1)).replace(/_/g, " ") }]));
       return { ...h, states, entities, areas, devices: {} }; };
-    const patch = (h) => withPlanAreas(withMusicMode(withCond(withVoc(withOutsideRoom(withAttn(pausePlayer(h)))))));
+    const patch = (h) => withPlanAreas(withMusicMode(withCond(withVoc(withOutsideRoom(withAttn(withForecast(pausePlayer(h))))))));
     app.hass = patch(makeHass(config, opts, (h) => { app.hass = patch(h); }));
     if (opts.ambientC) {
       await new Promise(r => setTimeout(r,300));
@@ -379,6 +390,24 @@
       }
       if (Math.max(...Object.values(heights)) - Math.min(...Object.values(heights)) > 1) windowErrors.push(`the tabs differ in height: ${JSON.stringify(heights)}`);
       if (q.get("tabs")) { const b = app.shadowRoot.querySelector(`.dv [data-tab="${q.get("tabs")}"]`); if (b) b.click(); else windowErrors.push(`no tab ${q.get("tabs")} among ${all}`); }
+    }
+    // A new reading comes every few seconds: who has scrolled down must stay where they are.
+    async function scrollKept(card) {
+      const parts = (root) => [...root.querySelectorAll("*")].flatMap((el) => [...(/auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 8 ? [el] : []), ...(el.shadowRoot ? parts(el.shadowRoot) : [])]);
+      const name = (el) => `${el.getRootNode().host?.localName ?? "document"} .${[...el.classList].join(".")}`;
+      const seen = parts(document).map((el) => { el.scrollTop = el.scrollHeight; return { el, name: name(el), top: el.scrollTop }; }), lost = new Set();
+      if (!seen.some((s) => s.top > 0)) return ["nothing scrolls here"];
+      for (const step of [1, 2]) {
+        const now = new Date(Date.now() + step * 1000).toISOString();
+        // Every measured value moves a little, by less than what would change a page's layout.
+        card.hass = { ...card._hass, states: Object.fromEntries(Object.entries(card._hass.states).map(([id, s]) => {
+          const v = id.startsWith("sensor.") && s.attributes?.unit_of_measurement && s.state !== "" ? Number(s.state) : NaN;
+          return [id, Number.isFinite(v) ? { ...s, state: String(Math.round((v + (v >= 10 ? step : v ? step / 10 : 0)) * 100) / 100), last_updated: now } : s];
+        })) };
+        await new Promise((r) => setTimeout(r, 400));
+        for (const s of seen) if (!s.el.isConnected || s.el.scrollTop < Math.min(s.top, s.el.scrollHeight - s.el.clientHeight) - 2) lost.add(`${s.name} lost its scroll position (${s.top} -> ${s.el.isConnected ? s.el.scrollTop : "rebuilt"})`);
+      }
+      return [...lost];
     }
     // ?then=<scene>[,<scene>...]: the machines change after the page has loaded, one scene after the other.
     window.__then = async (scene) => {
@@ -609,6 +638,7 @@
       extra.push(...airErrors(app.shadowRoot, q.get("aircheck"), innerWidth, innerHeight));
     }
     extra.push(...headerInset(app.shadowRoot));
+    if (q.get("keep") === "1") extra.push(...await scrollKept(app));
     finish(extra);
   } catch (e) {
     finish([e?.stack || e]);

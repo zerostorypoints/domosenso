@@ -13,7 +13,8 @@ const instances = new WeakMap();
 export const weatherViews = config => config?.weather_widget ? config.weather_widget.views ?? ["weather"] : [];
 export const weatherLabel = id => Object.hasOwn(titles, id) ? titles[id] : null;
 
-function page(ctx, id) {
+// The view `id` of this screen's weather_widget: {title, views, mount}.
+export function weatherPage(ctx, id) {
   const config = ctx.config, spec = config.weather_widget;
   if (!instances.has(config)) instances.set(config, new Map());
   const pages = instances.get(config);
@@ -34,8 +35,8 @@ function page(ctx, id) {
 for (const id of Object.keys(titles)) {
   registerPage("ambient-" + id, {
     available: ctx => weatherViews(ctx.config).includes(id),
-    title: ctx => page(ctx, id).title(ctx),
-    views: ctx => page(ctx, id).views?.() ?? 1,
-    mount: (host, ctx) => page(ctx, id).mount(host, ctx),
+    title: ctx => weatherPage(ctx, id).title(ctx),
+    views: ctx => weatherPage(ctx, id).views?.() ?? 1,
+    mount: (host, ctx) => weatherPage(ctx, id).mount(host, ctx),
   });
 }

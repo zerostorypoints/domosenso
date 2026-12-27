@@ -55,6 +55,16 @@ Read the chosen HA sensor and existing current weather. Managed dashboard and
 card files, instance screen inputs, local feed and optional background. Never
 request an excluded map source. No private locations or images in the catalog.
 
+## The page Weather (ramka 0.60.0)
+
+Requested by the owner on 2026-12-26: the views were only in Ambient. A screen with `weather_widget` has them also as the page
+Weather of the dashboard, with its own entry in the rail and one switch entry per view. No further input. Ambient's rotation does
+not decide what the page offers. A map is loaded only when its view is opened.
+
+The forecast is the very view Ambient shows, in its proportions and with all it says: it is read from across the room here too
+(the owner's decision on 2026-12-27, after a trial of smaller tiles). A day has its sky's light in the corner, two colours on a
+mixed one, and the chosen one an outline (the design system, Tiles and charts).
+
 ## Compatibility and notices
 
 Existing homes keep their rendered output and rotation. Retain the JavaScript

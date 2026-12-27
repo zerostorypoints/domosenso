@@ -19,6 +19,7 @@ is an electrician's work: say so, and never guide the owner through it.
 |---|---|---|
 | Energy: now, 24 hours, 7 days, advice | one live power reading, of the grid or the whole home; panels, battery and price each add to it | `energy` 0.1.0, Ramka `energy: true` (0.54.0) |
 | *Sources* | a second electricity meter between the home and its own sources; the grid's must be a meter of all phases | `energy` 0.3.0 with `meters` |
+| *Forecast* | panels and an integration with an hourly solar forecast, such as Open-Meteo Solar Forecast or Solcast | `energy` 0.5.0 with `forecast` (Ramka 0.60.0) |
 | *Installation* | an owner who knows the wiring, and a reading for each flow that is to be shown | `installation-diagram` 0.1.0, Ramka `installation_diagram: true` |
 | *Devices* | devices with an energy meter of their own | `energy` 0.3.0, Ramka `energy_devices: true` |
 | page Appliances | a machine's integration with an entity for its state, or a metering plug rated for its full load | `appliances` 0.1.0, Ramka `appliances: true` (0.55.0) |
@@ -33,7 +34,8 @@ commands, so never name somebody's phone to satisfy it.
 
 - *A tablet without a radar*: copy `<catalog>/examples/home-template/packages/home_ramka_no_radar.yaml`.
 - *No tablet*: use the cards on an ordinary Home Assistant dashboard. `custom:energy-now-card`, `energy-advice-card`,
-  `energy-cost-card`, `energy-flow-card`, `energy-meters-card`, `energy-devices-card` and `installation-diagram-card`
+  `energy-cost-card`, `energy-flow-card`, `energy-meters-card`, `energy-devices-card`, `energy-forecast-card` and
+  `installation-diagram-card`
   need no Ramka. The page Appliances does.
 
 ## 2. Ask

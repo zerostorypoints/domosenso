@@ -276,6 +276,23 @@
       "current": "Natężenie",
       "meter": "Licznik",
       "old": "stan z {time}, brak nowszych danych"
+    },
+    "forecast": {
+      "today": "dziś",
+      "tomorrow": "jutro",
+      "today_made": "Dziś {made} z {kwh} kWh",
+      "none": "Teraz nie ma prognozy słońca",
+      "missing": "Prognoza słońca nie jest ustawiona",
+      "sky": {
+        "sun": "Słonecznie",
+        "partly": "Częściowe zachmurzenie",
+        "cloud": "Pochmurno",
+        "rain": "Deszcz",
+        "snow": "Śnieg",
+        "fog": "Mgła",
+        "storm": "Burza"
+      },
+      "clouds": "chmury {cloud} %"
     }
   }
 }

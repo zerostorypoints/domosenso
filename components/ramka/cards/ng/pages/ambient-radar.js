@@ -71,14 +71,14 @@ const CSS = `
 .wx-grid .wx-tiles{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
 .wx-grid .wx-tiles[hidden]{display:none}
 .wx-tiles img{position:static;min-width:0;min-height:0}
-.wx-site{position:absolute;display:grid;justify-items:center;transform:translate(-50%,-.4em);gap:.22em;font-size:min(1.7cqw,4cqh);font-weight:550;white-space:nowrap;color:var(--on-photo)}
+.wx-site{position:absolute;display:grid;justify-items:center;transform:translate(-50%,-.4em);gap:.22em;font-size:min(1.7cqw,4cqh);font-weight:500;white-space:nowrap;color:var(--on-photo)}
 .wx-site[hidden]{display:none}
 .wx-site:before{content:"";width:.65em;height:.65em;background:currentColor;border-radius:50%;box-shadow:0 0 0 .11em var(--scrim)}
 .wx-site span,.wx-state{background:var(--scrim);border-radius:.5em;padding:.2em .5em}
-.wx-site.wx-center{font-size:min(2.2cqw,5.3cqh);font-weight:650}
+.wx-site.wx-center{font-size:min(2.2cqw,5.3cqh);font-weight:600}
 .wx-center:before{background:var(--tungsten);border:.12em solid var(--on-photo);box-shadow:0 0 0 .38em var(--scrim)}
 .wx-center span{margin-top:.22em}
-.wx-state{position:absolute;top:2cqh;left:1.2cqw;color:var(--on-photo);font-size:min(1.75cqw,4.2cqh);font-weight:530}
+.wx-state{position:absolute;top:2cqh;left:1.2cqw;color:var(--on-photo);font-size:min(1.75cqw,4.2cqh);font-weight:500}
 .wx-meta{display:flex;align-items:center;justify-content:space-between;font-size:min(1.65cqw,3.8cqh);color:var(--muted);gap:1cqw;padding:0 0 1cqh}
 .wx-meta button{background:var(--chip);color:var(--text);font:inherit;font-weight:600;cursor:pointer;padding:.48em .9em;border-radius:2em;border:1px solid var(--line)}
 .wx-meta button[aria-pressed=true]{color:var(--out);border-color:currentColor}
