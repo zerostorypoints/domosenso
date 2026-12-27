@@ -116,6 +116,13 @@
   data:
     option: follow_rotation
 [%- endif %]
+[%- if inputs.media_player | default(none) %]
+- action: input_select.select_option
+  target:
+    entity_id: input_select.[[ p ]]_ng_[[ ng.id ]]_music_mode
+  data:
+    option: home
+[%- endif %]
 [%- if inputs.appliances | default(false) %]
 - action: input_select.select_option
   target:
@@ -592,6 +599,13 @@ input_select:
   [[ p ]]_ng_[[ ng.id ]]_event_preview:
     name: [[ named(' ng ' ~ ng.label ~ ' event preview') ]]
     options: [follow_rotation, show, hide]
+  [%- endif %]
+  [%- if inputs.media_player | default(none) %]
+  # How the music shares this screen's Ambient; home: as input_select.[[ p ]]_music_mode says (SPEC-111).
+  [[ p ]]_ng_[[ ng.id ]]_music_mode:
+    name: [[ named(' ng ' ~ ng.label ~ ' music mode') ]]
+    icon: mdi:music
+    options: [home, takeover, rotation, "off"]
   [%- endif %]
   [%- if inputs.appliances | default(false) %]
   # When the machines come into Ambient by themselves (by the rotation list, while active, instead of the screen

@@ -167,3 +167,11 @@ test("a block's panel has the same rows whatever flows", () => {
     assert.equal(new Set(counts).size, 1, [...new Set(counts)].join("\n"));
   }
 });
+
+test("far: larger words by an attribute, and it comes off again", () => {
+  const card = document.createElement("installation-diagram-card");
+  card.setConfig({ far: true });
+  assert.equal(card.hasAttribute("data-far"), true);
+  card.setConfig({});
+  assert.equal(card.hasAttribute("data-far"), false);
+});

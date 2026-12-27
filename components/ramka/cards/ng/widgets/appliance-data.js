@@ -102,6 +102,11 @@ export function playOf(ctx, m) {
   const title = on ? name(a.media_title) ?? name(a.media_channel) ?? "" : "", artist = on ? name(a.media_artist) ?? "" : "";
   return { title, artist, source: on ? name(a.source) ?? name(a.app_name) ?? "" : "", volume: typeof a.volume_level === "number" ? a.volume_level : null, muted: a.is_volume_muted === true };
 }
+// What a TV shows, by its app or input and never by a title: what somebody watches is theirs. {source, volume (0..1), muted}.
+export function tvOf(ctx, m) {
+  const a = ctx.hass.states[m.player]?.attributes ?? {}, on = m.state === "showing";
+  return { source: on ? name(a.source) ?? name(a.app_name) ?? "" : "", volume: on && typeof a.volume_level === "number" ? a.volume_level : null, muted: on && a.is_volume_muted === true };
+}
 // What an air conditioner's climate entity tells: {now, target, low, high, fan}, the temperatures as numbers, null where there is none.
 export function climateOf(ctx, m) {
   const a = (m.climate && ctx.hass.states[m.climate]?.attributes) || {}, on = !["off", "offline"].includes(m.state), known = m.state !== "offline";
@@ -128,6 +133,7 @@ export function lines(ctx, m, now) {
     small = [...(c.now !== null ? [t("room_is", { value: degrees(ctx, c.now) })] : []), ...(target ? [t("target_is", { value: target })] : [])];
     return { status, phase, big, small, meter: meter(ctx, m), settings: [] };
   }
+  if (m.kind === "tv") return { status, phase, big: short(tvOf(ctx, m).source) || status, small, meter: meter(ctx, m), settings: [] };
   if (!runs(m)) {
     const { title, artist } = playOf(ctx, m);
     return { status, phase, big, small: [title, artist].filter(Boolean).map((s) => short(s)), title, artist, meter: meter(ctx, m), settings: [] };
@@ -183,10 +189,11 @@ export function facts(ctx, m, used = null) {
     return [...said, ...measured].slice(0, 3);
   }
   if (!runs(m)) {
-    const { source, volume, muted } = playOf(ctx, m), heard = [];
-    if (source) heard.push({ key: "source", label: t("room.fact.source"), value: source, unit: "" });
+    const tv = m.kind === "tv", { source, volume, muted } = tv ? tvOf(ctx, m) : playOf(ctx, m), heard = [];
+    // A TV's is said in large already.
+    if (source && !tv) heard.push({ key: "source", label: t("room.fact.source"), value: source, unit: "" });
     if (muted) heard.push({ key: "volume", label: t("room.fact.volume"), value: t("room.muted"), unit: "" });
-    else if (volume !== null) heard.push({ key: "volume", label: t("room.fact.volume"), value: String(Math.round(volume * 100)), unit: "%" });
+    else if (volume !== null) heard.push({ key: "volume", label: t("room.fact.volume"), value: String(Math.round(volume * 100)), unit: tv ? "" : "%" });
     return [...heard, ...measured].slice(0, 3);
   }
   const spent = used === null ? [] : [{ key: "used", label: t("room.fact.used"), value: used.toLocaleString(ctx.lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), unit: "kWh" }];
@@ -246,7 +253,7 @@ export function sentence(ctx, space, now) {
     const kind = ctx.t(`ng.appliances.kind.${m.kind}`), name = i && m.name === kind ? ctx.t(`ng.appliances.mid.${m.kind}`) : m.name;
     const doing = m.state === "running" && m.phase ? said(ctx, `ng.appliances.says.${word(m)}`) : "";
     // A machine that is off stands still; a unit on the wall is only switched off.
-    const state = m.climate && m.state === "off" ? "not_on" : m.state;
+    const state = m.state !== "off" ? m.state : m.climate ? "not_on" : m.kind === "tv" ? "switched_off" : m.state;
     return { name, key: doing ? word(m) : state, does: doing || ctx.t(`ng.appliances.says.${state}`) };
   });
   if (all.length > 1 && all.every((m) => m.does === all[0].does)) {

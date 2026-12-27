@@ -13,4 +13,5 @@ export const KINDS = {
   speaker: { icon: "speaker", laundry: false, picture: "speaker", inside: ["speaker-woofer"], rim: 1.3, simple: true, states: { playing: "playing", paused: "stopped", ready: "quiet", off: "off" } },
   air_conditioner: { icon: "air_conditioner", laundry: false, picture: "air-conditioner", inside: [], rim: 1, simple: true,
     states: { off: "off", cool: "cooling", heat: "heating", dry: "drying", fan_only: "fan", auto: "auto", heat_cool: "auto" } },
+  tv: { icon: "tv", laundry: false, picture: "tv", inside: [], rim: 1, simple: true, states: { on: "showing", off: "off" } },
 };

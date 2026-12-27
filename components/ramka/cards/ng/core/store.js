@@ -26,7 +26,7 @@ function save(key, values) {
 }
 
 // Helpers a home may not have yet: their first option stands in, and their absence is no fault.
-const OPTIONAL = new Set(["photo_mode", "event_preview", "energy_details", "appliances_mode", "appliances_motion"]);
+const OPTIONAL = new Set(["photo_mode", "event_preview", "energy_details", "music_mode", "appliances_mode", "appliances_motion"]);
 
 export function createStore(config, { now = Date.now } = {}) {
   const helpers = config?.helpers ?? {};
@@ -82,6 +82,7 @@ export function createStore(config, { now = Date.now } = {}) {
         photo_mode: value(hass, "photo_mode") === "interleaved" ? "interleaved" : "separate",
         rotate: value(hass, "rotate") === "on",
         energy_details: value(hass, "energy_details") === "on",
+        music_mode: oneOf("music_mode", ["home", "takeover", "rotation", "off"]),
         appliances_mode: oneOf("appliances_mode", ["list", "active", "takeover"]),
         appliances_motion: oneOf("appliances_motion", ["full", "calm", "still"]),
         rotation: list(value(hass, "rotation")),

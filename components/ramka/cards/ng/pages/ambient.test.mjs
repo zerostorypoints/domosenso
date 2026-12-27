@@ -562,16 +562,15 @@ test("a local break consumes no HA steps and revocation clears every picture", a
 });
 
 test("shortcuts disappear without moving the deadline", async () => {
-  const { AMBIENT_STATUS } = await import("./ambient-status.js");
-  registerPage("ambient-status",AMBIENT_STATUS);
-  const h = hassOf({rotate:"on",rotation:"overview,status",over:{"sensor.job":st("running")}});
+  stubPage("ambient-air");
+  const h = hassOf({rotate:"on",rotation:"overview,status,air",over:{"sensor.job":st("running")}});
   const app = appOf(h,{...CONFIG,status:{items:[{name:"Printer",entity:"sensor.job",printer:{entity:"sensor.job"}}]}});
   assert.ok($(app,"[data-quick]"));
   mock.timers.tick(15000);
   app.hass = {...h,states:{...h.states,"sensor.job":st("finish")}};
   assert.equal($(app,"[data-quick]"),null);
   mock.timers.tick(5000);
-  assert.equal(amb(app).dataset.step,"status");
+  assert.equal(amb(app).dataset.step,"air");
 });
 
 test("detour to Dashboard preserves the remaining time across unmounts", t => {
@@ -648,7 +647,7 @@ test("a wall tablet sleeping does not interrupt the independent screen", () => {
 
 test("mounted passes give loaded photos full dwell and never step the shared HA series", async t => {
   t.mock.method(performance,"now",()=>Date.now());
-  for (const name of ["climate","air","status","plan"]) stubPage("ambient-"+name);
+  for (const name of ["climate","air","calendar","plan"]) stubPage("ambient-"+name);
   registerPage("ambient-plants",(await import("./ambient-plants.js")).AMBIENT_PLANTS);
   registerPage("ambient-photos",(await import("./ambient-photos.js")).AMBIENT_PHOTOS);
   const photos={...CONFIG.photo,albums:"sensor.albums",index:"/local/pass/index.json",seconds:"input_number.secs"};
@@ -657,7 +656,7 @@ test("mounted passes give loaded photos full dwell and never step the shared HA 
   const entries=Array.from({length:5},(_,i)=>({folder:"Trip/Sea",path:"Trip/Sea/"+i+".jpg"}));
   t.mock.method(globalThis,"fetch",async()=>({ok:true,json:async()=>({photos:entries})}));
   for(const mode of ["separate","interleaved"]){
-    const h=hassOf({rotate:"on",rotation:"overview,climate,air,status,plants,photos,plan",over:{
+    const h=hassOf({rotate:"on",rotation:"overview,climate,air,calendar,plants,photos,plan",over:{
       "timer.test":st("paused",{remaining:"0:04:12"}),"media_player.living":st("idle"),"input_select.photos":st(mode),
       "sensor.albums":st(1,{chosen:["Trip/Sea"],available:["Trip","Trip/Sea"]}),"input_number.secs":st(10)}});
     for(const p of plants) h.states[p.entity]=st("ok");

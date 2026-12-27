@@ -118,8 +118,8 @@ test("a swipe that starts inside [data-own-swipe] is the region's own", () => {
   assert.deepEqual(log.swipes, ["left"]);
 });
 
-test("Status and quick buttons accept touch and pointer swipes without opening a detail", () => {
-  for (const markup of ['<button data-quick></button>', '<button class="as-machine"></button>']) {
+test("Quick buttons and the appliances' cards accept touch and pointer swipes without opening a detail", () => {
+  for (const markup of ['<button data-quick></button>', '<button class="apc"></button>']) {
     const { el,log,detach } = setup();
     el.innerHTML = markup;
     const button = el.firstElementChild;

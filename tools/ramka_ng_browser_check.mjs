@@ -109,7 +109,6 @@ export function matrix() {
   for (const [scene,theme,s,expect] of [
     ["home","dark","1100x600",".amb-shortcuts button + button"],
     ["home","light","1100x720",".amb-shortcuts button + button"],
-    ["status","light","1100x720",".as-machine,.as-all"],
     ["break","light","820x1180",".aph[data-local-photo] .pf-fg"],
     ["plants","dark","1100x720",".asp-grid"],
     ["plants","light","1100x600",".asp-grid"],
@@ -325,6 +324,12 @@ export function matrix() {
     cases.push({ name: `appliances-sheet-air-night-${s}`, query: { ...unit, theme: "dark", machines: "air", expect: '.sheet.on [data-act="off"],[data-step="1"],[data-role="fan"]' }, width, height });
     cases.push({ name: `appliances-sheet-airnew-day-${s}`, query: { ...unit, theme: "light", lang: "de", machines: "airnew", expect: '.sheet.on [data-role="mode"]', absent: "[data-act],[data-step]" }, width, height });
     cases.push({ name: `appliances-sheet-airlocked-night-${s}`, query: { ...unit, theme: "dark", machines: "air", aplcontrol: "0", expect: ".sheet.on .aps", absent: ".aps button" }, width, height });
+    // A TV (SPEC-110): on, on without a source, off, out of reach and in a full room; and its window.
+    for (const [e, theme, lang] of [["tv", "dark", "pl"], ["tvhome", "light", "de"], ["tvoff", "dark", "pl"], ["tvaway", "light", "en"], ["tvbeside", "dark", "pl"], ["tvbeside", "light", "de"], ["tvmany", "dark", "pl"]]) cases.push({ name: `appliances-${e}-${THEMES.day === theme ? "day" : "night"}-${s}`, query: { ...page, theme, lang, machines: e }, width, height });
+    const telly = { ...page, tap: '[data-machine="tv"]', energy: "mix" };
+    cases.push({ name: `appliances-sheet-tv-night-${s}`, query: { ...telly, theme: "dark", lang: "pl", machines: "tv", expect: '.sheet.on [data-act="off"],[data-do="up"],[data-role="source"]' }, width, height });
+    cases.push({ name: `appliances-sheet-tvoff-day-${s}`, query: { ...telly, theme: "light", lang: "de", machines: "tvoff", expect: '.sheet.on [data-act="on"]', absent: "[data-do],[data-role]" }, width, height });
+    cases.push({ name: `appliances-sheet-tvlocked-night-${s}`, query: { ...telly, theme: "dark", machines: "tv", aplcontrol: "0", expect: ".sheet.on .aps", absent: ".aps button" }, width, height });
     // A device's window with its tabs (widgets/device-sheet.js, SPEC-105): one height for all of them.
     const device = { ...page, machines: "device", energy: "mix" }, from = (id) => ({ tap: `.apc[data-machine="${id}"], .apt[data-machine="${id}"], [data-machine="${id}"]`, expect: ".sheet.on .dv" });
     for (const [n, k, q] of [["washer", "night", { ...from("washer"), tabs: "control" }], ["washer-energy", "day", { ...from("washer"), tabs: "energy" }], ["washer-measures", "night", { ...from("washer"), tabs: "measures" }],
@@ -337,10 +342,20 @@ export function matrix() {
       touch: { on: '.apc[data-machine="washer"]', then: "room-6-5", expect: ".tiles .apt", absent: ".apl .apc" } });
     if (s === "1100x720") for (const e of ["elevens", "elevens3"]) cases.push({ name: `appliances-${e}-night-${s}`, query: { ...page, theme: "dark", machines: e }, width, height });
   }
+  // Ambient's screens of SPEC-111: all rooms of the appliances and one of them, the wiring and the forecast; on a TV too.
+  for (const s of ["1100x600", ...SIZES, "1920x1080", "800x1280"]) {
+    const [width, height] = size(s);
+    for (const [mode, theme] of Object.entries(THEMES)) {
+      const amb = { ui: "ambient", placement: "far", music: "paused", lang: mode === "night" ? "pl" : "de", theme };
+      for (const m of ["home", "homebig", "homefull"]) cases.push({ name: `ambient-rooms-${m}-${mode}-${s}`, query: { ...amb, machines: m, screen: "appliances", expect: "[data-go=appliances]" }, width, height });
+      cases.push({ name: `ambient-wiring-${mode}-${s}`, query: { ...amb, energy: "mix", installation: "battery", screen: "energy_installation", expect: "[data-sub=installation] installation-diagram-card" }, width, height });
+      cases.push({ name: `ambient-forecast-${mode}-${s}`, query: { ...amb, energy: "sun", screen: "energy_forecast", expect: "[data-sub=forecast] energy-forecast-card" }, width, height });
+    }
+  }
   // The appliances in Ambient: a space alone and side by side, as the takeover beside the music, across the room and near.
   for (const s of ["500x860", "1100x600", ...SIZES, "800x1280"]) {
     const [width, height] = size(s);
-    const amb = { ui: "ambient", placement: "far", music: "paused", lang: "pl", theme: "dark", expect: ".aap[data-go=appliances] .aac" };
+    const amb = { ui: "ambient", placement: "far", music: "paused", lang: "pl", theme: "dark", expect: "[data-go=appliances] .aap .aac" };
     const add = (name, query) => cases.push({ name: `appliances-ambient-${name}-${s}`, query: { ...amb, ...query }, width, height });
     add("done-night", { machines: "done", aplmode: "takeover" });
     add("pair-day", { machines: "pair", aplmode: "takeover", theme: "light" });
@@ -361,7 +376,7 @@ export function matrix() {
     add("room-12-4-de", { machines: "roomlong-12-4", aplmode: "takeover", lang: "de", expect: ".aap .apt" });
     add("room-20-14-night", { machines: "room-20-14", aplmode: "takeover", expect: ".aap .apt" });
     add("power-night", { machines: "power", screen: "appliances" });
-    add("rest-day", { machines: "rest", screen: "appliances", theme: "light" });
+    add("rest-day", { machines: "rest", screen: "appliances", theme: "light", expect: "[data-go=appliances] .aph[data-far]" });
     if (s === "1280x800") {
       add("open-day", { machines: "open", aplmode: "takeover", theme: "light" });
       add("four-night", { machines: "four", aplmode: "takeover" });

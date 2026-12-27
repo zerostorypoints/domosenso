@@ -51,6 +51,10 @@ svg .b text.s { font-size: 12.5px; fill: var(--muted); }
 .b[data-off] { opacity: .5; --tone: var(--muted); --fed: var(--muted); }
 .a { stroke: var(--card-tone); stroke-width: 1.5; stroke-linejoin: round; paint-order: stroke; pointer-events: none; }
 circle.ct { fill: none; stroke: var(--text); stroke-width: 2; }
+:host([data-far]) .key { display: none; }
+:host([data-far]) svg .b text.n { font-size: 15px; }
+:host([data-far]) svg .b text.v { font-size: 25px; }
+:host([data-far]) svg .b text.s { font-size: 13px; }
 svg text.ct { font-size: 12px; font-weight: 600; fill: var(--muted); }
 .link { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
 .c .hole { fill: var(--card-tone); }
@@ -88,7 +92,8 @@ const LEGEND = "?";
 const MARK = { calculated: "≈ ", estimated: "~ ", measured: "" };
 
 class InstallationDiagramCard extends HTMLElement {
-  setConfig(config) { this._config = { ...(config ?? {}) }; }
+  // far: read across a room and not touched: larger words, no button.
+  setConfig(config) { this._config = { ...(config ?? {}) }; this.toggleAttribute("data-far", this._config.far === true); }
   getCardSize() { return 8; }
   static getStubConfig() { return {}; }
 

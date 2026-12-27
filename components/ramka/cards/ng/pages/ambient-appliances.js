@@ -1,4 +1,5 @@
-// The appliances in Ambient (`ambient-appliances`, SPEC-101): one screen per space (an Area; the page's `sub`), built
+// The appliances in Ambient (`ambient-appliances`, SPEC-101, SPEC-111): first every room with every device (mountHome of
+// pages/appliances-home.js), and left and right, as on Climate, each room (an Area). A room is built
 // to be read from across a kitchen: the machine large, its name, and the largest thing of all the time left or
 // that it can be emptied. What works takes the room; what rests beside it is smaller and dimmed; if all rest they are equal.
 // More than three machines are one screen too (widgets/appliance-layout.js): those that are on large, or as tiles where they
@@ -6,8 +7,8 @@
 //
 // A tap opens the space's page. No command leaves from here: there is no control on the screen.
 //
-// Ambient (pages/ambient.js) shows a space as the step `appliances:<space id>`: from the rotation list, where
-// `appliances` stands for every space; by the screen's `appliances_mode` also while something in it is active
+// Ambient (pages/ambient.js) has it as the step `appliances` from the rotation list. The step `appliances:<space id>` opens
+// on that room (the page's `sub`): by the screen's `appliances_mode` while something in it is active
 // (`active`), or instead of the screen on show, as the music (`takeover`).
 import { registerPage } from "../shell/pages.js";
 import { active, activeUntil, displayWord, lines, meterIds, runs, spaces as allSpaces } from "../widgets/appliance-data.js";
@@ -16,6 +17,7 @@ import { wideOf } from "../widgets/appliance-fit.js";
 import { columnsFor, isOn, layoutOf } from "../widgets/appliance-layout.js";
 import { TILE_CSS, arrange, fitter, restingCount, sizesOf, text, tile, weightOf, widthOf } from "../widgets/appliance-tile.js";
 import { FAR_LARGE } from "../design/tokens.js";
+import { mountHome } from "./appliances-home.js";
 import { APPLIANCES, isResting } from "./appliances.js";
 
 export const APPLIANCES_STEP = "appliances";
@@ -73,13 +75,10 @@ const CSS = `
 ${TILE_CSS}`;
 
 const available = (ctx) => APPLIANCES.available(ctx);
-// A space of nothing but simple devices has no screen here: nobody waits for a speaker, and music has its own.
+// A space of nothing but simple devices never comes by itself: nobody waits for a speaker, and music has its own screen.
 const spaces = (ctx) => allSpaces(ctx).filter((s) => s.machines.some(runs));
-const spaceOf = (ctx, sub) => spaces(ctx).find((s) => s.id === sub) ?? null;
+const spaceOf = (ctx, sub) => allSpaces(ctx).find((s) => s.id === sub) ?? null;
 const stepId = (space) => `${APPLIANCES_STEP}:${space.id}`;
-
-// The steps `appliances` of the rotation list stands for.
-export const applianceSteps = (ctx) => (available(ctx) ? spaces(ctx).map(stepId) : []);
 
 // The spaces where something is active: the step's id, and until when (activeUntil).
 export function activeSpaces(ctx, now = Date.now()) {
@@ -119,120 +118,176 @@ export function applianceClaims(ctx, now = Date.now()) {
 export const applianceHelperIds = (config) => [config?.helpers?.appliances_mode, config?.helpers?.appliances_motion].filter(Boolean);
 
 export const AMBIENT_APPLIANCES = {
-  available,
-  title: (ctx, sub) => spaceOf(ctx, sub)?.title ?? ctx.t("ng.rail.appliances"),
+  available: (ctx) => available(ctx) && allSpaces(ctx).length > 0,
+  // The room on show; all of them are the appliances.
+  title: (ctx, sub, view) => {
+    const rooms = allSpaces(ctx), room = view === undefined ? rooms.find((s) => s.id === sub) : rooms.length === 1 ? rooms[0] : rooms[view - 1];
+    return room?.title ?? ctx.t("ng.rail.appliances");
+  },
+  // All rooms, then each; a home of one room has that room.
+  views: (ctx) => { const n = allSpaces(ctx).length; return n > 1 ? n + 1 : 1; },
 
   mount(host, ctx, { sub }) {
-    const style = document.createElement("style"), root = document.createElement("div");
-    style.textContent = CSS;
-    root.className = "aap";
+    // The room on show (null: all of them) is kept by its id: a room that comes or goes moves nobody.
+    let room = sub ?? null, shown, part = null;
+    const rooms = () => allSpaces(ctx);
+    const root = document.createElement("div");
+    root.style.height = "100%";
     root.dataset.go = "appliances";
-    root.dataset.sub = sub;
-    host.append(style, root);
-    const cards = new Map();         // machine id -> {form, el, update(m)?, destroy()}; a tile or name also write()
-    const line = document.createElement("div"), fitted = fitter(root, { far: true });
-    line.className = "aaq";
-    let entities = [];
-
-    const options = (m) => ({ machine: m, word: displayWord(ctx, m), motion: ctx.settings?.appliances_motion ?? "full", size: "far", asleep: isResting(ctx) });
-
-    function build(m) {
-      const el = document.createElement("div");
-      el.className = "aac"; el.dataset.appliance = m.id;
-      el.innerHTML = '<div class="nm"></div><div class="ph"></div><div class="pic"></div><div class="big"></div><div class="sm"></div>';
-      const parts = Object.fromEntries(["nm", "ph", "big", "sm"].map((k) => [k, el.querySelector(`.${k}`)]));
-      const picture = mountMachine(el.querySelector(".pic"), options(m));
-      return { el, parts, update: (one) => picture.update(options(one)), destroy() { picture.destroy(); el.remove(); } };
+    host.append(root);
+    // What the machines of the room it came for did last: news there bring that room back.
+    const said = new Map();
+    function news(all) {
+      let any = false;
+      for (const m of all.find((s) => s.id === sub)?.machines.filter(runs) ?? []) {
+        if (m.state === "offline") continue;
+        const now = `${m.state}:${m.since?.getTime() ?? ""}`;
+        any ||= said.has(m.entity) && said.get(m.entity) !== now;
+        said.set(m.entity, now);
+      }
+      return any;
     }
-    const small = (m) => { const it = tile("div", m); it.el.dataset.appliance = m.id; return it; };
-    const MAKE = { large: build, tile: small };
-
-    // Whether a name of the large ones is too long for its line, which it shares with the phase where the words are under the picture.
-    function isLong(large, upright) {
-      const { w = 1280 } = ctx.size ?? {}, n = large.length, inner = (upright ? w - 48 : (w - 48) / n - 14) - 52, under = !upright && n > 1 || upright && n === 1;
-      const size = Math.min(parseFloat(FAR_LARGE["--t-scr-time"]), inner * (under ? .086 : .06)), room = upright && n === 3 ? inner * .42 : inner;
-      root.style.setProperty("--nl", large.some((m) => widthOf(m.name) * 1.08 * Math.min(parseFloat(FAR_LARGE["--t-scr-name"]), inner * .074) > inner) ? 2 : 1);
-      return large.some((m) => (widthOf(m.name) * 1.08 + (under && m.phase ? widthOf(lines(ctx, m, new Date()).phase) + .8 : 0)) * size > room);
+    function draw(c) {
+      ctx = c;
+      const all = rooms(), back = sub && news(all) && room !== sub;
+      if (back) room = sub;
+      // A room somebody turned to and that is gone gives way to all; the one a machine called for waits for it.
+      if (room !== null && room !== sub && !all.some((s) => s.id === room)) room = null;
+      const next = room ?? (all.length === 1 ? all[0].id : null);
+      if (part && next === shown) { part.update(ctx); return; }
+      part?.destroy();
+      shown = next;
+      if (next === null) delete root.dataset.sub; else root.dataset.sub = next;
+      part = next === null ? mountHome(root, ctx, { far: true }) : mountRoom(root, ctx, next);
+      if (back) root.dispatchEvent(new Event("ramka-view", { bubbles: true, composed: true }));
     }
-
-    // As many names as the line holds, the number that may follow them included.
-    function fit(rest) {
-      const em = parseFloat(FAR_LARGE["--t-scr-line"]), most = ((ctx.size?.w ?? 1280) - 60) / em / 1.06;
-      const all = widthOf(`${ctx.t("ng.appliances.rest_label")}: `), names = rest.map((m) => widthOf(`${m.name} · `));
-      if (all + names.reduce((a, b) => a + b, 0) <= most) return rest.length;
-      let n = 0, w = all + widthOf(`+${rest.length}`);
-      while (w + names[n] <= most) w += names[n++];
-      return n;
-    }
-    // A number alone is a sentence; after names it says how many more.
-    const lineOf = ({ names, more }) => !names.length ? restingCount(ctx, more.length) : `${ctx.t("ng.appliances.rest_label")}: ${[...names.map((m) => m.name), ...(more.length ? [`+${more.length}`] : [])].join(" · ")}`;
-
-    function write({ el, parts }, m, now) {
-      const s = lines(ctx, m, now);
-      el.dataset.weight = weightOf(m);
-      text(parts.nm, m.name);
-      // What it does; a time alone does not say what it is the time to.
-      text(parts.ph, s.phase || (m.state !== "done" && s.status !== s.big ? s.status : ""));
-      text(parts.big, s.big);
-      parts.big.style.setProperty("--w", Math.max(...s.big.split(" ").map(widthOf)).toFixed(2));
-      parts.big.style.setProperty("--whole", widthOf(s.big).toFixed(2));
-      // One line: when, or that nothing is heard of the machine, the last of them; and what its meter shows.
-      const said = [(m.contact === false ? s.small.at(-1) : s.small[0]) ?? "", s.meter].filter(Boolean).join(" · ");
-      text(parts.sm, said, true);
-      parts.sm.style.setProperty("--whole", Math.max(1, widthOf(said)).toFixed(2));
-    }
-
-    function draw() {
-      const now = new Date(), all = spaceOf(ctx, sub)?.machines ?? [], works = (m) => active(m, now) || (!runs(m) && isOn(m));
-      const upright = ctx.size?.orientation === "portrait";
-      const plan = layoutOf(all, { far: true, fit });
-      const { large, tiles } = plan, n = large.length;
-      const on = large.filter(works).length, mixed = all.length === n && on > 0 && on < n;
-      root.dataset.count = n;
-      root.dataset.orient = upright ? "portrait" : "landscape";
-      root.toggleAttribute("data-long", all.length > n && n > 0 && isLong(large, upright));
-      root.toggleAttribute("data-grid", !n && all.length > 0);
-      // One that works beside two at rest has half the room.
-      root.style.setProperty("--shares", large.map((m) => `${mixed && works(m) ? (on > 1 ? 1.5 : 2) : 1}fr`).join(" ") || "1fr");
-      const { w = 1280, h = 800 } = ctx.size ?? {};
-      const cols = columnsFor(tiles.length, w - 48, h - 150, wideOf(tiles, sizesOf(root, true), fitted.width) + 14);
-      root.style.setProperty("--cols", cols);
-      root.style.setProperty("--rows", Math.ceil(tiles.length / cols) || 1);
-      const forms = [...large.map((m) => ["large", m]), ...tiles.map((m) => ["tile", m])];
-      const els = forms.map(([form, m]) => {
-        let card = cards.get(m.id);
-        if (card?.form !== form) { card?.destroy(); cards.set(m.id, card = { ...MAKE[form](m), form }); } else card.update?.(m);
-        if (form !== "large") card.write(ctx, m, now, { far: true });
-        else {
-          card.el.toggleAttribute("data-dim", mixed && !works(m));
-          card.el.dataset.words = (upright ? n > 1 : n === 1 || (n === 2 && mixed && works(m))) ? "beside" : "under";
-          write(card, m, now);
-        }
-        return card.el;
-      });
-      for (const [id, card] of cards) if (!forms.some(([, m]) => m.id === id)) { card.destroy(); cards.delete(id); }
-      line.hidden = !plan.names.length && !plan.more.length;
-      text(line, line.hidden ? "" : lineOf(plan));
-      arrange(root, [...els, line]);
-      fitted.set(tiles.map((m) => cards.get(m.id)));
-      entities = all.flatMap((m) => [m.entity, ...meterIds(m)]);
-    }
-
-    // The minutes go down, and a finished load comes to rest, without a word from Home Assistant.
-    const timer = setInterval(draw, TICK_MS);
-    draw();
+    draw(ctx);
     return {
-      update(c) { ctx = c; draw(); },
-      onCover(c) { ctx = c; draw(); },
-      destroy() {
-        clearInterval(timer); fitted.destroy();
-        for (const card of cards.values()) card.destroy();
-        cards.clear();
-        host.replaceChildren();
+      update: draw,
+      onCover(c) { ctx = c; part.onCover(c); },
+      view: () => rooms().findIndex((s) => s.id === room) + 1,
+      step(dir) {
+        const ids = [null, ...rooms().map((s) => s.id)], n = ids.length;
+        if (n < 3) return;
+        room = ids[(Math.max(0, ids.indexOf(room)) + dir + n) % n];
+        draw(ctx);
+        root.dispatchEvent(new Event("ramka-view", { bubbles: true, composed: true }));
       },
-      get entities() { return entities; },
+      destroy() { part.destroy(); host.replaceChildren(); },
+      get entities() { return [...new Set([...rooms().flatMap((s) => s.machines.map((m) => m.entity)), ...part.entities])]; },
     };
   },
 };
+
+// One room.
+function mountRoom(host, ctx, sub) {
+  const style = document.createElement("style"), root = document.createElement("div");
+  style.textContent = CSS;
+  root.className = "aap";
+  host.append(style, root);
+  const cards = new Map();         // machine id -> {form, el, update(m)?, destroy()}; a tile or name also write()
+  const line = document.createElement("div"), fitted = fitter(root, { far: true });
+  line.className = "aaq";
+  let entities = [];
+
+  const options = (m) => ({ machine: m, word: displayWord(ctx, m), motion: ctx.settings?.appliances_motion ?? "full", size: "far", asleep: isResting(ctx) });
+
+  function build(m) {
+    const el = document.createElement("div");
+    el.className = "aac"; el.dataset.appliance = m.id;
+    el.innerHTML = '<div class="nm"></div><div class="ph"></div><div class="pic"></div><div class="big"></div><div class="sm"></div>';
+    const parts = Object.fromEntries(["nm", "ph", "big", "sm"].map((k) => [k, el.querySelector(`.${k}`)]));
+    const picture = mountMachine(el.querySelector(".pic"), options(m));
+    return { el, parts, update: (one) => picture.update(options(one)), destroy() { picture.destroy(); el.remove(); } };
+  }
+  const small = (m) => { const it = tile("div", m); it.el.dataset.appliance = m.id; return it; };
+  const MAKE = { large: build, tile: small };
+
+  // Whether a name of the large ones is too long for its line, which it shares with the phase where the words are under the picture.
+  function isLong(large, upright) {
+    const { w = 1280 } = ctx.size ?? {}, n = large.length, inner = (upright ? w - 48 : (w - 48) / n - 14) - 52, under = !upright && n > 1 || upright && n === 1;
+    const size = Math.min(parseFloat(FAR_LARGE["--t-scr-time"]), inner * (under ? .086 : .06)), room = upright && n === 3 ? inner * .42 : inner;
+    root.style.setProperty("--nl", large.some((m) => widthOf(m.name) * 1.08 * Math.min(parseFloat(FAR_LARGE["--t-scr-name"]), inner * .074) > inner) ? 2 : 1);
+    return large.some((m) => (widthOf(m.name) * 1.08 + (under && m.phase ? widthOf(lines(ctx, m, new Date()).phase) + .8 : 0)) * size > room);
+  }
+
+  // As many names as the line holds, the number that may follow them included.
+  function fit(rest) {
+    const em = parseFloat(FAR_LARGE["--t-scr-line"]), most = ((ctx.size?.w ?? 1280) - 60) / em / 1.06;
+    const all = widthOf(`${ctx.t("ng.appliances.rest_label")}: `), names = rest.map((m) => widthOf(`${m.name} · `));
+    if (all + names.reduce((a, b) => a + b, 0) <= most) return rest.length;
+    let n = 0, w = all + widthOf(`+${rest.length}`);
+    while (w + names[n] <= most) w += names[n++];
+    return n;
+  }
+  // A number alone is a sentence; after names it says how many more.
+  const lineOf = ({ names, more }) => !names.length ? restingCount(ctx, more.length) : `${ctx.t("ng.appliances.rest_label")}: ${[...names.map((m) => m.name), ...(more.length ? [`+${more.length}`] : [])].join(" · ")}`;
+
+  function write({ el, parts }, m, now) {
+    const s = lines(ctx, m, now);
+    el.dataset.weight = weightOf(m);
+    text(parts.nm, m.name);
+    // What it does; a time alone does not say what it is the time to.
+    text(parts.ph, s.phase || (m.state !== "done" && s.status !== s.big ? s.status : ""));
+    text(parts.big, s.big);
+    parts.big.style.setProperty("--w", Math.max(...s.big.split(" ").map(widthOf)).toFixed(2));
+    parts.big.style.setProperty("--whole", widthOf(s.big).toFixed(2));
+    // One line: when, or that nothing is heard of the machine, the last of them; and what its meter shows.
+    const said = [(m.contact === false ? s.small.at(-1) : s.small[0]) ?? "", s.meter].filter(Boolean).join(" · ");
+    text(parts.sm, said, true);
+    parts.sm.style.setProperty("--whole", Math.max(1, widthOf(said)).toFixed(2));
+  }
+
+  function draw() {
+    const now = new Date(), all = spaceOf(ctx, sub)?.machines ?? [], works = (m) => active(m, now) || (!runs(m) && isOn(m));
+    const upright = ctx.size?.orientation === "portrait";
+    const plan = layoutOf(all, { far: true, fit });
+    const { large, tiles } = plan, n = large.length;
+    const on = large.filter(works).length, mixed = all.length === n && on > 0 && on < n;
+    root.dataset.count = n;
+    root.dataset.orient = upright ? "portrait" : "landscape";
+    root.toggleAttribute("data-long", all.length > n && n > 0 && isLong(large, upright));
+    root.toggleAttribute("data-grid", !n && all.length > 0);
+    // One that works beside two at rest has half the room.
+    root.style.setProperty("--shares", large.map((m) => `${mixed && works(m) ? (on > 1 ? 1.5 : 2) : 1}fr`).join(" ") || "1fr");
+    const { w = 1280, h = 800 } = ctx.size ?? {};
+    const cols = columnsFor(tiles.length, w - 48, h - 150, wideOf(tiles, sizesOf(root, true), fitted.width) + 14);
+    root.style.setProperty("--cols", cols);
+    root.style.setProperty("--rows", Math.ceil(tiles.length / cols) || 1);
+    const forms = [...large.map((m) => ["large", m]), ...tiles.map((m) => ["tile", m])];
+    const els = forms.map(([form, m]) => {
+      let card = cards.get(m.id);
+      if (card?.form !== form) { card?.destroy(); cards.set(m.id, card = { ...MAKE[form](m), form }); } else card.update?.(m);
+      if (form !== "large") card.write(ctx, m, now, { far: true });
+      else {
+        card.el.toggleAttribute("data-dim", mixed && !works(m));
+        card.el.dataset.words = (upright ? n > 1 : n === 1 || (n === 2 && mixed && works(m))) ? "beside" : "under";
+        write(card, m, now);
+      }
+      return card.el;
+    });
+    for (const [id, card] of cards) if (!forms.some(([, m]) => m.id === id)) { card.destroy(); cards.delete(id); }
+    line.hidden = !plan.names.length && !plan.more.length;
+    text(line, line.hidden ? "" : lineOf(plan));
+    arrange(root, [...els, line]);
+    fitted.set(tiles.map((m) => cards.get(m.id)));
+    entities = all.flatMap((m) => [m.entity, ...meterIds(m)]);
+  }
+
+  // The minutes go down, and a finished load comes to rest, without a word from Home Assistant.
+  const timer = setInterval(draw, TICK_MS);
+  draw();
+  return {
+    update(c) { ctx = c; draw(); },
+    onCover(c) { ctx = c; draw(); },
+    destroy() {
+      clearInterval(timer); fitted.destroy();
+      for (const card of cards.values()) card.destroy();
+      cards.clear();
+      host.replaceChildren();
+    },
+    get entities() { return entities; },
+  };
+}
 
 registerPage("ambient-appliances", AMBIENT_APPLIANCES);

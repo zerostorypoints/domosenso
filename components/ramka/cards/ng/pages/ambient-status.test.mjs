@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeContext } from "../core/context.js";
 import { demoHass, hostOf } from "../widgets/testing/demo.mjs";
-import { AMBIENT_STATUS, eventVisible, shortcutHtml } from "./ambient-status.js";
-import { stepsOf } from "./ambient.js";
+import { eventVisible, shortcutHtml } from "./ambient-status.js";
+import { overviewScreens, stepsOf } from "./ambient.js";
 
 const state = s => ({state:s,attributes:{}});
 const items = [
@@ -23,16 +23,23 @@ test("preview independent of rotation and restricted to readable sources", () =>
   assert.equal(stepsOf(context("show")).includes("calendar"),false);
   assert.equal(eventVisible(context("show",{"calendar.family":undefined})),false);
 });
-test("shortcuts are conditional and all details stay reachable after collapse", () => {
+test("a stored list with status keeps the shortcuts, and they are conditional", () => {
   const host = hostOf(1100,460);
   host.innerHTML = shortcutHtml(context("show"));
   assert.equal(host.querySelectorAll("[data-machine-target]").length,2);
   assert.equal(shortcutHtml(context("show",{"sensor.print":state("finish"),"binary_sensor.duty":state("off")})),"");
-  host.replaceChildren();
-  const h = AMBIENT_STATUS.mount(host,context("show"));
-  assert.equal(host.querySelectorAll("[data-machine-target]").length,2);
-  assert.ok(host.querySelector('[data-go="status"]'));
-  h.update(context("show",{"sensor.print":undefined}));
-  assert.doesNotMatch(host.textContent,/Printer/);
-  h.destroy();
+});
+test("status in a stored list is no screen; alone it leaves the overview with all its cards", () => {
+  const c = context("hide");
+  assert.deepEqual(stepsOf(c),["overview"]);
+  c.settings.rotation = ["status"];
+  assert.deepEqual(stepsOf(c),["overview"]);
+  assert.equal(overviewScreens(c),null);
+});
+test("status alone in a stored list hides no event", () => {
+  const c = context("follow_rotation");
+  c.settings.rotation = ["status"];
+  assert.equal(eventVisible(c),true);
+  c.settings.rotation = ["status","climate"];
+  assert.equal(eventVisible(c),false);
 });
