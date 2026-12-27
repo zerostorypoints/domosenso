@@ -793,3 +793,18 @@ test("weather-only screens start and rotate without a room sensor", () => {
   mock.timers.tick(20000);
   assert.equal(amb(app).dataset.step, "weather");
 });
+
+test("ambient skips radar without a confirmed echo and keeps satellite and forecast", async () => {
+  const { weatherPage } = await import("../widgets/weather.js");
+  for (const id of ["weather", "radar", "clouds"]) stubPage("ambient-" + id);
+  for (const wet of [false, true]) {
+    const config = { ...CONFIG, rooms: [], weather_widget: { lat: 50, lon: 12, views: ["weather", "radar", "clouds"] } };
+    const app = appOf(hassOf({rotate:"on", rotation:"weather,radar,clouds"}), config);
+    weatherPage({ config: app._config }, "radar").hasPrecipitation = () => wet;
+    app.hass = hassOf({rotate:"on", rotation:"weather,radar,clouds"});
+    assert.equal(amb(app).dataset.step, "weather");
+    mock.timers.tick(20000);
+    assert.equal(amb(app).dataset.step, wet ? "radar" : "clouds");
+    app.disconnectedCallback();
+  }
+});

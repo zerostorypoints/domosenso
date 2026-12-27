@@ -48,3 +48,36 @@ test("Air sparks cannot bridge missing hours", async () => {
   const {x} = await hourly(hass,["x"],T,{starts:{}});
   assert.deepEqual(x,[{t:T-HOUR,mean:1300,min:null,max:null}]);
 });
+
+test("Air can draw a missing last or internal hour from five-minute samples without asserting continuity", async () => {
+  const calls = [];
+  const samples = Array.from({length:11}, (_,i) => ({start:T-HOUR+i*MAX_AGE, mean:i, min:i-1, max:i+1}));
+  const hass = { callWS: async q => {
+    calls.push(q);
+    if (q.period === "hour") return { x:[{start:T-2*HOUR,mean:8}], y:[{start:T-2*HOUR,mean:8},{start:T,mean:7}] };
+    return { x:samples, y:samples };
+  }};
+  const scope = { starts:{} };
+  const {x,y} = await hourly(hass,["x","y"],T+1,scope);
+  assert.deepEqual(x.map(r=>r.mean),[8,5]);
+  assert.deepEqual(y.map(r=>r.mean),[8,5,7]);
+  assert.deepEqual(x[1],{t:T-HOUR, mean:5, min:-1, max:11, beforeGap:true});
+  await hourly(hass,["y","x"],T+1000,scope);
+  assert.deepEqual(calls.map(q=>q.period),["hour","5minute"]);
+  assert.equal(Date.parse(calls[1].end_time),T);
+});
+
+test("Sparse, repeated, rebound and failed samples cannot hide a real break", async () => {
+  const partial = Array.from({length:10}, (_,i) => ({start:T-HOUR+i*MAX_AGE, mean:i}));
+  for (const fail of [true,false]) {
+    const hass = {callWS: async q => {
+      if (q.period === "hour") return { x:[{start:T-2*HOUR,mean:7}], y:[{start:T-HOUR,mean:5}] };
+      if (fail) throw Error("not available");
+      return { x:[...partial,...partial], z:Array.from({length:12},(_,i)=>({start:T-HOUR+i*MAX_AGE,mean:i})) };
+    }};
+    const {x,y,z} = await hourly(hass,["x","y","z"],T,{starts:{z:T-5000}});
+    assert.deepEqual(x,[]);
+    assert.equal(y.length,1);
+    assert.deepEqual(z,[]);
+  }
+});
