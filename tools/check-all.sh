@@ -115,7 +115,7 @@ else
 fi
 step "website content" uv run tools/export_website.py --check
 if [[ "$component" = ramka-ng* ]]; then
-  step "Ramka tests" node --test 'components/ramka/**/*.test.mjs' tools/ramka_ng_browser_check.test.mjs
+  step "Ramka tests" node --test 'components/ramka/**/*.test.mjs' tools/ramka_ng_browser_check.test.mjs tools/ramka_ng_phone_check.test.mjs
 else
   step "npm test" npm test --silent
 fi
@@ -142,10 +142,12 @@ if [ "$ci_catalog" = 1 ]; then
 elif [[ "$component" = ramka-ng || "$component" = ramka-ng-ha ]]; then
   cases=$(python3 -c 'from tools.ci_scope import NG_CASES; print(NG_CASES)') || exit 1
   background "ramka ng browser check" node tools/ramka_ng_browser_check.mjs --out "$LOGS/ramka-ng-shots" --only "$cases"
+  background "ramka ng phone check" node tools/ramka_ng_phone_check.mjs --out "$LOGS/ramka-ng-phone" --jobs 3
 elif [[ -n "$component" && "$component" != ramka* ]]; then
   echo "skip ramka ng browser check (scope: $component)"
 elif [ -f tools/ramka_ng_browser_check.mjs ] && { [ -n "${CHROME_BIN:-}" ] || [ -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ] || command -v google-chrome >/dev/null || command -v chromium >/dev/null; }; then
   background "ramka ng browser check" node tools/ramka_ng_browser_check.mjs --out "$LOGS/ramka-ng-shots"
+  background "ramka ng phone check" node tools/ramka_ng_phone_check.mjs --out "$LOGS/ramka-ng-phone" --jobs 3
 elif [ "${GITHUB_ACTIONS:-}" = true ]; then
   echo "FAIL Chrome and the Ramka browser check are required in Actions"
   failed+=("ramka ng browser check")

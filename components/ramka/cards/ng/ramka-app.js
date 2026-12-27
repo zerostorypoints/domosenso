@@ -71,7 +71,8 @@ const APP_CSS = `
 .stage[data-ui="ambient"] .page { grid-template-rows: var(--h-amb-head) minmax(0, 1fr); }
 .body { position: relative; min-width: 0; min-height: 0; }
 /* A phone (core/context.js formOf): upright the menu lies at the bottom, on its side it stays at the left. */
-.stage[data-form="phone"] { --page-top: 8px; --page-edge: 12px; --page-gap: 10px; }
+.stage[data-form="phone"] { --page-top: 8px; --page-edge: 12px; }
+.stage[data-form="phone"][data-ui="dashboard"] { --page-gap: 10px; }
 .stage[data-form="phone"][data-ui="dashboard"][data-upright] { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
 .stage[data-form="phone"][data-ui="dashboard"][data-upright] .side { grid-area: 2 / 1; }
 .stage[data-form="phone"][data-ui="dashboard"][data-upright] .toasts { bottom: 72px; }
@@ -289,6 +290,8 @@ class RamkaApp extends HTMLElement {
     this._tick = null;
     this._ro?.disconnect();
     this._ro = null;
+    this._actsSize?.disconnect();
+    this._acts = null;
     this._closeSheet(false);
     this._unmountPage();
     this._resetAmbient();
@@ -331,6 +334,13 @@ class RamkaApp extends HTMLElement {
 
   _ctx(s, ui) {
     const ctx = makeContext({ hass: this._hass, airSelection: this._airSelection, config: this._config, navigate: (r) => this._go(r), openSheet: (id) => this._openSheet(id), size: this._size });
+    // A keyboard on the screen takes height from the card: whoever types keeps the form they began in.
+    if (this._form?.w === this._size.w && this._form.form !== ctx.form) {
+      let typed = this.shadowRoot.activeElement;
+      while (typed?.shadowRoot?.activeElement) typed = typed.shadowRoot.activeElement;
+      if (typed?.matches("input, textarea")) ctx.form = this._form.form;
+    }
+    this._form = { form: ctx.form, w: this._size.w };
     // A phone is held, not hung: the shared choice of when Ambient comes back does not bind it, one made on it does.
     if (ctx.form === "phone" && this._config.local && !s.back_own) s = { ...s, back: "off" };
     return Object.assign(ctx, {
@@ -384,7 +394,7 @@ class RamkaApp extends HTMLElement {
 
     const modeChanged = ui !== shown.ui || missing !== shown.missing;
     const routeChanged = pageId !== shown.page || (s.route.sub ?? null) !== shown.sub;
-    if (modeChanged || routeChanged) this._closeSheet(false);
+    if (modeChanged || routeChanged || (this._sheet?.id === "more" && ctx.form !== "phone")) this._closeSheet(false);
 
     // The page: a new one is mounted; the same one updates by its entities, or all on a new size or sub.
     if (missing) {
@@ -453,7 +463,15 @@ class RamkaApp extends HTMLElement {
     if (rail !== this._chrome?.rail) this._el.side.innerHTML = rail;
     if (top !== this._chrome?.top) { this._el.top.innerHTML = top; markCompact(this._el.top); }
     const seg = this._el.top.querySelector(".seg");
-    if (seg) { if (ctx.form === "phone") strip(seg, `${ctx.route.page}/${seg.querySelector('[aria-pressed="true"]')?.dataset.sub}`); else unstrip(seg); }
+    if (seg) { if (ctx.form === "phone") strip(seg, `${ctx.route.page}/${seg.querySelector('[aria-pressed="true"]')?.dataset.sub}`, this._el.top); else unstrip(seg); }
+    // The width of what stands at the header's right on a phone, for a row that shares its line (widgets/appliance-rooms.js).
+    const acts = this._el.top.querySelector(".acts");
+    if (acts !== this._acts && typeof ResizeObserver === "function") {
+      this._acts = acts;
+      this._actsSize?.disconnect();
+      this._actsSize = acts && new ResizeObserver(() => this._el.stage.style.setProperty("--acts", `${Math.ceil(acts.getBoundingClientRect().width)}px`));
+      this._actsSize?.observe(acts);
+    }
     this._chrome = { rail, top };
   }
 
@@ -577,7 +595,10 @@ class RamkaApp extends HTMLElement {
     this._ambient?.pass?.hold("sheet", true);
     // A window with a keyboard rule of its own (the device's) has named its card by now.
     const card = el.querySelector(".card");
-    const release = card.hasAttribute("aria-label") ? null : keepKeyboard(card, this.shadowRoot, sheet.title?.(ctx) ?? "");
+    // The others give the focus back to what opened them; the header may have been written anew meanwhile.
+    const from = this.shadowRoot.activeElement, same = ["data-more", "data-centre", "data-attn"].find((a) => from?.hasAttribute(a));
+    const end = card.hasAttribute("aria-label") ? null : keepKeyboard(card, this.shadowRoot, sheet.title?.(ctx) ?? "");
+    const release = end && (() => { end(); return () => (from?.isConnected ? from : same && this.shadowRoot.querySelector(`[${same}]`))?.focus?.({ preventScroll: true }); });
     this._sheet = { id: realId, handle, release };
     if (this._ctxNow) this._ctxNow.sheet = realId;
     this._coverBy("sheet", true);
@@ -586,7 +607,7 @@ class RamkaApp extends HTMLElement {
   _closeSheet(render = true) {
     if (!this._sheet) return;
     this._sheet.handle.destroy?.();
-    this._sheet.release?.();
+    const refocus = this._sheet.release?.();
     this._sheet = null;
     this._ambient?.pass?.hold("sheet", false);
     const el = this._el.sheet;
@@ -596,6 +617,7 @@ class RamkaApp extends HTMLElement {
     if (this._ctxNow) this._ctxNow.sheet = null;
     this._coverBy("sheet", false);
     if (render) this._render(this._hass);
+    refocus?.();
   }
 
   // Something came to lie over the page, or is gone. `onCover` is the page's optional hook for it: what moves there rests

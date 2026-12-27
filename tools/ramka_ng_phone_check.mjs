@@ -34,7 +34,9 @@ export function cases() {
   }
   for (const p of ["energy", "weather", "settings"]) add(`de-${p}`, { page: p, lang: "de" }, ["360x740"]);
   add("page-appliances-many", { page: "appliances", machines: "room-12-4" }, UPRIGHT);
-  add("shell-alert", { page: "energy", notices: "", hub: "", attn: "1" }, BOTH);
+  add("shell-alert", { page: "energy", notices: "", hub: "", attn: "2", expect: ".attn" }, BOTH);
+  add("shell-timer", { page: "energy", timer: "1", expect: "[data-timer-pill]" }, BOTH);
+  add("shell-timer-alert-rooms", { page: "appliances", timer: "1", notices: "", hub: "", attn: "2", expect: "[data-timer-pill], .attn" }, BOTH);
   add("shell-calm", { page: "energy", hub: "bell" }, BOTH);
   add("shell-day", { page: "energy", theme: "light" }, UPRIGHT);
   add("sheet-more", { page: "home", sheet: "more" }, EVERYWHERE);
@@ -77,13 +79,10 @@ export const KNOWN = {
   "page-plants": ["cut"],
   "page-status": ["cut", "overlap", "small"],
   "page-calendar": ["cut", "overlap"],
-  "page-settings": ["harness", "small"],
+  "page-settings": ["small"],
   "de-weather": ["small"],
   "de-energy": ["tiny"],
   "de-settings": ["harness", "sideways", "small"],
-  "shell-alert": ["cut", "tiny"],
-  "shell-calm": ["cut", "tiny"],
-  "shell-day": ["tiny"],
   "sheet-device": ["covered"],
 };
 const pageOf = (name) => name.replace(/-\d+x\d+$/, "");
@@ -167,7 +166,7 @@ function measure([W, H, top, bottom]) {
   for (const el of shown.filter((e) => e.hasAttribute("data-strip"))) { const on = el.querySelector('[aria-pressed="true"]'); if (!on) continue; const r = on.getBoundingClientRect(), b = el.getBoundingClientRect(); if (r.left < b.left - 1 || r.right > b.right + 1) shell.push(`strip: "${say(on)}" is chosen and out of sight`); }
   // What the harness itself found: of the shell, or of the page.
   page.harness = [];
-  if (document.title !== "OK") for (const m of document.title.replace(/^ERR: /, "").split(" | ")) (/^(header|sheet|rail)/.test(m) && !/^sheet: .*(?:\.btn|covered by)/.test(m) ? shell : page.harness).push(m);
+  if (document.title !== "OK") for (const m of document.title.replace(/^ERR: /, "").split(" | ")) (/^(clipped|overflows|off-centre|settings)/.test(m) ? page.harness : shell).push(m);      // an error in a script is never a page's known fault
   return { verdict: document.title, shell: [...new Set(shell)], page };
 }
 /* node:coverage enable */
@@ -254,7 +253,8 @@ export function judge(results, { known = KNOWN, full = false } = {}) {
   const lines = [], failed = [], still = new Set();
   for (const r of results) {
     const page = pageOf(r.name), bad = r.failed ? [r.failed] : [...r.shell], open = [];
-    for (const [rule, found] of Object.entries(r.page ?? {})) if (found.length) {
+    // A case of the shell stands on a page that has a case of its own.
+    for (const [rule, found] of Object.entries(page.startsWith("shell-") ? {} : r.page ?? {})) if (found.length) {
       if ((known[page] ?? []).includes(rule)) { still.add(`${page} ${rule}`); open.push(`${rule} ${found.length}`); } else bad.push(`${rule} ${found.length}: ${found.slice(0, 3).join("; ")}`);
     }
     if (bad.length) failed.push(r.name);
@@ -269,6 +269,7 @@ async function main(argv) {
   if (argv.includes("--diff")) {
     const [a, b] = argv.slice(argv.indexOf("--diff") + 1), names = fs.readdirSync(a).filter((n) => /^tablet.*\.png$/.test(n)).sort();
     const other = names.filter((n) => !fs.existsSync(path.join(b, n)) || !fs.readFileSync(path.join(a, n)).equals(fs.readFileSync(path.join(b, n))));
+    if (!names.length) { console.log("FAIL no shots to compare"); return 1; }
     for (const n of other) console.log(`differs ${n}`);
     console.log(other.length ? `FAIL ${other.length} of ${names.length} differ` : `ok ${names.length} equal`);
     return other.length ? 1 : 0;

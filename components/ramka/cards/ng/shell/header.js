@@ -43,7 +43,7 @@ function bellHtml(ctx) {
 // A phone has room for one: the bell with the count of what the pill would say, coral where the pill is. It opens the centre,
 // where everything stands; a home without the centre keeps its pill, as its icon and count.
 function oneBell(ctx, items) {
-  if (!hasCentre(ctx)) return pillHtml(ctx, items) + bellHtml(ctx);
+  if (!hasCentre(ctx)) return pillHtml(ctx, items, true) + bellHtml(ctx);
   if (!items.length) return bellHtml(ctx) || `<button class="bell" data-centre aria-label="${esc(ctx.t("ng.attention.centre"))}">${icon("bell")}</button>`;
   const label = esc(`${ctx.t("ng.attention.centre")}, ${items.length}`), alert = items.some((i) => !routine(i));
   return `<button class="bell" data-centre data-count${alert ? " data-alert" : ""} title="${label}" aria-label="${label}">${icon("bell")}<span>${items.length}</span></button>`;
@@ -118,6 +118,7 @@ export const HEADER_CSS = `
 .stage[data-form="phone"][data-ui="dashboard"]:not([data-upright]) .right { flex: 1 1 0; justify-content: flex-end; }
 .stage[data-form="phone"][data-ui="dashboard"]:not([data-upright]) .acts { order: 2; }
 .stage[data-form="phone"][data-ui="dashboard"] .acts { display: flex; align-items: center; gap: 8px; flex: none; }
+.stage[data-form="phone"] .acts .timer-pill { min-height: var(--h-ctl); padding: 0 12px; gap: 6px; font-size: var(--t-body); border-radius: var(--r-ctl); }
 .bell[data-count] { width: auto; min-width: var(--h-ctl); padding: 0 12px; gap: 6px; font: inherit; font-size: var(--t-body); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
 .bell[data-alert] { background: var(--alert); color: var(--on-alert); }
 .stage[data-ui="ambient"] .top { gap: var(--gap-amb-head); }

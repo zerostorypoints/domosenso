@@ -13,8 +13,9 @@ const translate = createT({ en, de, pl });
 const GONE = new Set(["unknown", "unavailable"]);
 
 // The one place that decides what counts as a phone (SPEC-108), by the card's own size: beside Home Assistant's sidebar the
-// card is narrower than the window. Its height is the screen's less the bars, whatever it holds, so it cannot swing back.
-export const formOf = ({ w, h }) => (w < 600 || (h < 480 && w < 960) ? "phone" : "wall");
+// card is narrower than the window. Its height is the screen's less the bars, whatever it holds, so it cannot swing back. A phone on
+// its side has at most 440 px; the smallest tablets keep more under Home Assistant's bar.
+export const formOf = ({ w, h }) => (w < 600 || (h < 440 && w < 960) ? "phone" : "wall");
 
 export function makeContext({ hass, config, navigate, openSheet, size, airSelection }) {
   const state = (entityId) => {

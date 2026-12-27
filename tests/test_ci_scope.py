@@ -327,7 +327,7 @@ def test_fast_component_commit_has_tests_without_containers_or_browser(monkeypat
     ci.check("ramka-air", {"components/ramka/cards/ng/pages/air.js"}, commit=True)
     assert any("node --test" in c and "ramka" in c for c in calls)
     assert any("test_catalog_content.py" in c for c in calls)
-    assert not any("check-all.sh" in c or "browser_check" in c for c in calls)
+    assert not any("check-all.sh" in c or "browser_check" in c or "phone_check" in c for c in calls)
 
 
 def test_air_with_release_notes_and_plain_bump_keeps_air_coverage(catalog):
@@ -367,7 +367,9 @@ def test_ci_runs_chrome_only_in_its_own_part(scope, monkeypatch):
     calls.clear()
     ci.check(scope, part="browser")
     if scope in ("full", "ramka", "ramka-air"):
-        assert len(calls) == 1 and "tools/ramka_ng_browser_check.mjs" in calls[0]
+        assert "tools/ramka_ng_browser_check.mjs" in calls[0]
+        # The phone sizes go with everything but an edit of the Air view alone.
+        assert [c[1] for c in calls[1:]] == ([] if scope == "ramka-air" else ["tools/ramka_ng_phone_check.mjs"])
         assert ("--only" in calls[0]) == (scope == "ramka-air")
     else:
         assert not calls
@@ -421,6 +423,7 @@ def test_ng_pr_and_local_browser_keep_all_ng_groups(monkeypatch):
     calls = []
     monkeypatch.setattr(ci, "run", lambda *a, **kw: calls.append((a, kw)))
     ci.check("ramka-ng", part="browser")
+    assert "tools/ramka_ng_phone_check.mjs" in calls.pop()[0]
     args, _ = calls.pop()
     assert set(args[args.index("--only")+1].split(",")) == {
         "ambient", "header", "centre", "settings", "air", "warnings"}
@@ -500,7 +503,8 @@ def test_shared_browser_runner_with_ng_needs_every_case(monkeypatch):
     calls = []
     monkeypatch.setattr(ci, "run", lambda *a, **kw: calls.append(a))
     ci.check(scope, paths, part="browser")
-    assert len(calls) == 1 and "--only" not in calls[0]
+    assert [c[1] for c in calls] == ["tools/ramka_ng_browser_check.mjs", "tools/ramka_ng_phone_check.mjs"]
+    assert "--only" not in calls[0]
 
 
 def test_ng_with_shared_translation_keeps_classic(catalog):

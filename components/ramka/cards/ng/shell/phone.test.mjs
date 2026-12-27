@@ -24,8 +24,8 @@ beforeEach(() => { clearPages(); ALL.forEach((id) => page(id)); document.body.re
 after(() => { document.body.replaceChildren(); clearPages(); });
 
 test("a phone is narrow, or low and not wide; a tablet is neither, also beside the sidebar", () => {
-  for (const s of [[599, 900], [390, 707], [360, 660], [750, 313], [932, 340]]) assert.equal(formOf({ w: s[0], h: s[1] }), "phone", s.join("x"));
-  for (const s of [[600, 900], [1280, 800], [1100, 640], [820, 1180], [960, 479], [1024, 420], [744, 1077]]) assert.equal(formOf({ w: s[0], h: s[1] }), "wall", s.join("x"));
+  for (const s of [[599, 900], [390, 707], [360, 660], [750, 313], [932, 430]]) assert.equal(formOf({ w: s[0], h: s[1] }), "phone", s.join("x"));
+  for (const s of [[600, 900], [1280, 800], [1100, 640], [820, 1180], [853, 477], [960, 400], [1024, 420], [744, 1077]]) assert.equal(formOf({ w: s[0], h: s[1] }), "wall", s.join("x"));
 });
 
 test("the menu has four pages and More, and together they hold every page once", () => {
@@ -96,26 +96,86 @@ test("a sheet has a name, takes the keyboard, and Escape closes it", () => {
 });
 
 test("a row of choices brings the chosen one into sight once, then stays where it was moved", () => {
-  const host = document.createElement("div");
-  host.innerHTML = `<div class="seg"><button aria-pressed="false">a</button><button aria-pressed="true">b</button></div>`;
-  document.body.append(host);
+  // As in the header, where all under .top is written anew with a reading.
+  const top = document.createElement("header"), write = () => { top.innerHTML = `<div class="right"><div class="seg"><button aria-pressed="false">a</button><button aria-pressed="true">b</button></div></div>`; return top.querySelector(".seg"); };
+  document.body.append(top);
   const lay = (el) => { Object.defineProperties(el, { clientWidth: { value: 300, configurable: true }, scrollWidth: { value: 900, configurable: true } });
     el.getBoundingClientRect = () => ({ left: 0, width: 300 }); el.querySelector('[aria-pressed="true"]').getBoundingClientRect = () => ({ left: 600 - el.scrollLeft, width: 100 }); return el; };
-  const el = lay(host.firstChild);
-  strip(el, "energy/b");
+  const el = lay(write());
+  strip(el, "energy/b", top);
   assert.equal(el.scrollLeft, 500);
   assert.ok(el.hasAttribute("data-before") && el.hasAttribute("data-after"));
   el.scrollLeft = 40; el.dispatchEvent(new window.Event("scroll"));
-  strip(el, "energy/b");
-  assert.equal(el.scrollLeft, 40);
-  const html = host.innerHTML; host.innerHTML = html.replace(/ data-[a-z]+=""/g, "");      // the header writes itself anew with a reading
-  const anew = lay(host.firstChild);
-  strip(anew, "energy/b");
-  assert.equal(anew.scrollLeft, 40, "a header drawn anew keeps the row's place");
-  strip(anew, "energy/c");
+  const anew = lay(write());
+  strip(anew, "energy/b", top);
+  assert.equal(anew.scrollLeft, 40, "a header written anew keeps the row's place");
+  strip(anew, "energy/c", top);
   assert.equal(anew.scrollLeft, 500, "another choice is looked for");
   unstrip(anew);
   assert.ok(!anew.hasAttribute("data-strip") && anew.scrollLeft === 0);
+});
+
+test("a row that gets narrower finds its choice again, unless somebody has moved it", () => {
+  const was = globalThis.ResizeObserver; let resized;
+  globalThis.ResizeObserver = class { constructor(f) { resized = f; } observe() {} disconnect() {} };
+  try {
+    const el = document.createElement("div"); let width = 300;
+    el.innerHTML = `<button aria-pressed="true">b</button>`; document.body.append(el);
+    el.getBoundingClientRect = () => ({ left: 0, width });
+    el.firstChild.getBoundingClientRect = () => ({ left: 600 - el.scrollLeft, width: 100 });
+    strip(el, "b");
+    assert.equal(el.scrollLeft, 500);
+    width = 200; resized();
+    assert.equal(el.scrollLeft, 550);
+    el.scrollLeft = 40; el.dispatchEvent(new window.Event("scroll"));
+    width = 300; resized();
+    assert.equal(el.scrollLeft, 40);
+  } finally { globalThis.ResizeObserver = was; }
+});
+
+test("the focus goes back to what opened the sheet, on the tablet too", () => {
+  for (const size of [PHONE, WALL]) {
+    const app = appOf(size), opener = document.createElement("button");
+    $(app, ".body").append(opener); opener.focus();
+    app._openSheet("attn");
+    assert.ok(app.shadowRoot.activeElement?.matches(".card"));
+    $(app, ".sheet .x").click();
+    assert.equal(app.shadowRoot.activeElement, opener);
+    app.remove();
+  }
+});
+
+test("Tab reaches what is no button, and leaves out what is closed", () => {
+  const app = appOf(PHONE);
+  $(app, "[data-more]").click();
+  const sb = $(app, ".sheet .sb"), card = $(app, ".sheet .card");
+  sb.insertAdjacentHTML("beforeend", "<details><summary tabindex=0>week</summary><p><button>in it</button></p></details>");
+  const tab = () => { const e = new window.KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }); app.shadowRoot.activeElement.dispatchEvent(e); return e.defaultPrevented; };
+  [...sb.querySelectorAll(".pages button")].at(-1).focus();
+  assert.equal(tab(), false, "the last button is not the end");
+  card.querySelector("summary").focus();
+  assert.equal(tab(), true);
+  assert.ok(app.shadowRoot.activeElement.matches(".x"));
+});
+
+test("More closes when the screen is no phone any more, and is not rebuilt by a reading that changes nothing", () => {
+  const app = appOf(PHONE);
+  $(app, "[data-more]").click();
+  const first = $(app, ".pages button");
+  app._render(app._hass, { force: true });
+  assert.equal($(app, ".pages button"), first);
+  app.resize(WALL.w, WALL.h);
+  assert.equal($(app, ".sheet.on"), null);
+});
+
+test("who types keeps the form when the keyboard takes the height", () => {
+  const app = appOf({ w: 853, h: 477 }), input = document.createElement("input");
+  assert.equal($(app, ".stage").dataset.form, "wall");
+  $(app, ".body").append(input); input.focus();
+  app.resize(853, 220);
+  assert.equal($(app, ".stage").dataset.form, "wall");
+  input.blur(); app.resize(853, 221);
+  assert.equal($(app, ".stage").dataset.form, "phone");
 });
 
 test("the tablet's room buttons still share their rows", () => {

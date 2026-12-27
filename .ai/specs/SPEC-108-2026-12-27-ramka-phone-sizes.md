@@ -18,7 +18,7 @@ Whoever opens Ramka NG on a phone can read every page and use it. The tablet on 
 
 - The menu is a bar at the bottom with four pages and "More" (the owner's choice). On its side a phone has 313 px of height, so the same five
   entries stand at the left. The four are the first of a fixed order that the home has: Home, Climate, Energy, Appliances, then Controls and the others.
-- A phone is a card under 600 px wide, or under 480 px high and under 960 px wide (`formOf` in `core/context.js`). The card's height is the screen's
+- A phone is a card under 600 px wide, or under 440 px high and under 960 px wide (`formOf` in `core/context.js`). The card's height is the screen's
   less the bars, whatever it holds, so the form cannot swing.
 - A `local` screen does not go back to Ambient by itself on a phone, unless that was chosen on it.
 

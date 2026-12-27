@@ -13,9 +13,10 @@ export const dotsOf = (items) => {
 registerSheet("more", {
   title: (ctx) => ctx.t("ng.rail.more"),
   mount(host, ctx) {
+    let last = null;
     const draw = (c) => {
       const html = `<div class="pages">${railHtml(c, { current: c.route?.page, ...dotsOf(attentionItems(c)), only: "more" })}</div>`;
-      if (html !== host.innerHTML) host.innerHTML = html;
+      if (html !== last) host.innerHTML = last = html;
     };
     draw(ctx);
     return { update: draw, destroy() { host.replaceChildren(); }, entities: attentionEntities(ctx.config) };

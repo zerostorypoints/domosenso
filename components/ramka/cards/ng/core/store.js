@@ -77,7 +77,7 @@ export function createStore(config, { now = Date.now } = {}) {
         route: parseRoute(value(hass, "page")),
         placement: value(hass, "placement") ?? "",
         back: value(hass, "back") ?? "",
-        back_own: own && "back" in local,      // chosen on this very device
+        back_own: (own || preview) && "back" in local,      // chosen on this very device
         approach: value(hass, "approach") ?? "",
         event_preview: ["show", "hide"].includes(previewMode) ? previewMode : "follow_rotation",
         photo_mode: value(hass, "photo_mode") === "interleaved" ? "interleaved" : "separate",

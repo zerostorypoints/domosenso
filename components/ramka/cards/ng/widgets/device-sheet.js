@@ -46,7 +46,8 @@ export function keepKeyboard(card, root, label) {
   const onKey = (e) => {
     if (e.key === "Escape") { e.preventDefault(); card.querySelector(".x")?.click(); return; }
     if (e.key !== "Tab") return;
-    const all = [...card.querySelectorAll("button")].filter((b) => !b.closest("[inert], [hidden]") && b.tabIndex >= 0), here = root.activeElement;
+    const all = [...card.querySelectorAll("button, summary, a[href], input, select, textarea, [tabindex]")]
+      .filter((b) => !b.disabled && !b.closest("[inert], [hidden], details:not([open]) > :not(summary)") && b.tabIndex >= 0), here = root.activeElement;
     const to = e.shiftKey ? (here === all[0] || here === card ? all.at(-1) : null) : here === all.at(-1) ? all[0] : null;
     if (to) { e.preventDefault(); to.focus(); }
   };

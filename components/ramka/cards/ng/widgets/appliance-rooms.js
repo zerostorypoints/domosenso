@@ -34,7 +34,7 @@ export const ROOMS_CSS = `
 .apr[data-said] { grid-auto-rows: ${HIGH}px; gap: ${GAP}px; }
 .apr[data-strip] button { flex: 1 0 auto; }
 /* On its side a phone has no height for two rows: the rooms take the title's place beside the bell, the menu says the page. */
-.stage[data-form="phone"]:not([data-upright]) .apr { position: absolute; z-index: 1; top: calc(0px - var(--h-ctl) - var(--page-gap)); left: 0; right: 76px; }
+.stage[data-form="phone"]:not([data-upright]) .apr { position: absolute; z-index: 1; top: calc(0px - var(--h-ctl) - var(--page-gap)); left: 0; right: calc(var(--acts, 64px) + 12px); }
 .stage[data-form="phone"]:not([data-upright]):has(.apr) h1 { opacity: 0; }
 .apr button { --live: var(--faint); display: flex; align-items: center; gap: 12px; min-width: 0; margin: 0; padding: 0 14px; border: 0; border-radius: var(--r-ctl); background: var(--surface); box-shadow: var(--shadow-card); color: var(--text);
   font: inherit; font-size: var(--t-lead); line-height: 1.3; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
