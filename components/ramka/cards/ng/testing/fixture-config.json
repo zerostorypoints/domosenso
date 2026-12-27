@@ -746,6 +746,7 @@
     "albums": "sensor.ramka_photo_albums",
     "count": "input_number.ramka_photo_count",
     "seconds": "input_number.ramka_photo_s",
+    "repeat": "input_number.ramka_photo_repeat",
     "index": "/local/ramka/index.json",
     "caption_levels": "input_select.ramka_photo_caption_levels"
   },

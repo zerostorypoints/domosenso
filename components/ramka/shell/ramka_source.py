@@ -47,6 +47,9 @@ PART_AGE = 3600  # seconds an unfinished listing is gone on with
 LIST_AGE = 600  # seconds a listing holds; the runs that go on reading dates do not list again
 READERS = 4
 MAX_EDGE = 1920
+FILL = 12  # seconds after which a series is no longer filled up from further events
+PLAIN = 10  # of 256: a photo with less between its darkest and brightest spot is not compared
+SAME = 24  # of 256: two copies of a photo differ in up to 13 points, two different photos in 48 and more
 SKIP_SUFFIX = ".files"  # "<photo>.jpg.files": the thumbnails an old album program left beside each photo
 
 
@@ -258,6 +261,45 @@ def copy_for_screen(src, dst):
     os.replace(tmp, dst)
 
 
+def looks_of(path):
+    """The photo's look in its four rotations, 256 points each: is a spot brighter than the one right of it?
+    A copy saved again, smaller or turned keeps it, whatever its name, size or date say. [] for a photo
+    of nearly one brightness: two of those would look the same."""
+    with Image.open(path) as im:
+        im.draft("L", (256, 256))
+        im = im.convert("L").resize((128, 128), Image.Resampling.BOX)
+    low, high = im.resize((16, 16), Image.Resampling.BOX).getextrema()
+    if high - low < PLAIN:
+        return []
+    out = []
+    for turn in (None, Image.Transpose.ROTATE_90, Image.Transpose.ROTATE_180, Image.Transpose.ROTATE_270):
+        small = (im if turn is None else im.transpose(turn)).resize((17, 16), Image.Resampling.BOX).tobytes()
+        bits = (small[y * 17 + x] > small[y * 17 + x + 1] for y in range(16) for x in range(16))
+        out.append(sum(bit << i for i, bit in enumerate(bits)))
+    return out
+
+
+def seen_before(path, looks, last):
+    """Whether a photo that looks the same is among the `last` ones of `looks`; if not, it is added."""
+    try:
+        turned = looks_of(path)
+    except Exception as e:  # the photo itself was just written: show it rather than stop
+        print(f"look not read: {e}", file=sys.stderr)
+        return False
+    known = [int(old, 16) for old in (looks[-last:] if last else []) if old]
+    if any((old ^ look).bit_count() <= SAME for old in known for look in turned):
+        return True
+    looks.append(f"{turned[0]:x}" if turned else "")
+    del looks[:-ramka_pick.MEMORY]
+    return False
+
+
+def forget_half(looks, so_far):
+    """Drop the older half of the looks, never those of the running series: where most photos are copies of
+    each other, every look there is would be known, and no photo could ever come again."""
+    del looks[:(max(len(looks) - so_far, 0) + 1) // 2]
+
+
 def caption_entry(source, photo_dir, rel, known):
     """Copy one photo for the screen and return its entry for index.json; None when that fails."""
     name = hashlib.sha1(f"{rel}|{known['size']}|{known['mtime']}".encode("utf-8")).hexdigest()[:20]
@@ -295,7 +337,7 @@ def last_series(photo_dir):
             if os.path.exists(os.path.join(photo_dir, p["path"]))]
 
 
-def pick(photo_dir, source, state_dir, count, chosen=()):
+def pick(photo_dir, source, state_dir, count, chosen=(), again=ramka_pick.AGAIN_AFTER):
     series_dir = os.path.join(photo_dir, SERIES_DIR)
     os.makedirs(series_dir, exist_ok=True)
     index_path = os.path.join(photo_dir, "index.json")
@@ -316,15 +358,29 @@ def pick(photo_dir, source, state_dir, count, chosen=()):
         return answer([])
     state_path = os.path.join(state_dir, ramka_pick.STATE_NAME)
     state = ramka_pick.fresh_state(ramka_pick.load_state(state_path), every)
-    entries = []
-    for _ in range(3):  # an event whose drawn photos are all damaged or gone: another one
-        folder = ramka_pick.pick_event(folders, state["photos"], state["last_event"])
-        state["last_event"] = folder
-        names = ramka_pick.series(folders[folder], state["photos"].setdefault(folder, []), max(count, 0))
+    entries, start, copies = [], time.monotonic(), 0
+    # An event with too few photos left, or with damaged ones and copies among them: the next one fills up.
+    draws = ramka_pick.DRAWS + max(count, 0)
+    for n in range(draws):
+        before = len(entries)
+        folder, names = ramka_pick.draw(folders, state, max(count, 0) - len(entries), again, len(entries))
         made = [caption_entry(source, photo_dir, f"{folder}/{n}", photos[f"{folder}/{n}"]) for n in names]
-        entries = [e for e in made if e]
-        if entries or not names:
+        for name, entry in zip(names, made):
+            last_ones = ramka_pick.window(folders, again, len(entries))
+            copy = entry and seen_before(os.path.join(photo_dir, entry["path"]), state["looks"], last_ones)
+            copies += bool(copy)
+            if entry and not copy:
+                entries.append(entry)
+            else:  # not on the screen, so it does not count among the photos shown
+                state["shown"].remove(f"{folder}/{name}")
+        if not names or len(entries) >= count or time.monotonic() - start > FILL:
             break
+        if not any(made) and not reachable(source):
+            break
+        if copies and len(entries) == before and n >= ramka_pick.DRAWS // 2:
+            forget_half(state["looks"], len(entries))
+    if copies and len(entries) < count:
+        forget_half(state["looks"], len(entries))
     if not entries:
         if reachable(source):
             ramka_pick.save_state(state_path, state)
@@ -365,7 +421,8 @@ def within(seconds, work, otherwise):
 def main(argv):
     command, args = argv[0], argv[1:]
     if command == "pick":
-        out = within(PICK_DEADLINE, lambda: pick(args[0], args[1], args[2], int(args[3]), args[4:]),
+        again, chosen = ramka_pick.options(args[4:])
+        out = within(PICK_DEADLINE, lambda: pick(args[0], args[1], args[2], int(args[3]), chosen, again),
                      lambda: answer(last_series(args[0])))
     elif command == "index":
         out = within(INDEX_DEADLINE, lambda: index(*args), lambda: {"photos": 0, "pending": 0})

@@ -29,6 +29,20 @@ test("two passes include two breaks without shared writes", async () => {
   assert.equal(b.sync({...ctx(),settings:{rotate:false}},3,ids),false);
   assert.equal(b.sync(ctx(),4,["overview","photos"]),false);
 });
+test("photos of the breaks do not come again before the set number", async () => {
+  const many = Array.from({length:40},(_,i) => ({folder:"A"+i%4,path:"A"+i%4+"/"+i+".jpg"}));
+  const b = createBatch({readIndex:async()=>many,refresh:()=>{}});
+  const c = {config:{photos:{...photos,repeat:"input_number.repeat"}},settings:{rotate:true,photo_mode:"interleaved"},
+    state:id => ({available:true,value:id === "input_number.repeat" ? "30" : "10",attrs:{all:true,chosen:[]}})};
+  const seen = [];
+  for (let n=1;n<=20;n++) {
+    b.sync(c,n,ids);
+    await Promise.resolve();
+    for (const [key,count] of [["break-1",2],["break-2",3]]) for (let i=0;i<count;i++) seen.push(b.picture(key,i).url);
+  }
+  const last = new Map();
+  seen.forEach((url,i) => { assert.ok(!(i - last.get(url) <= 30), url); last.set(url,i); });
+});
 test("revocation beats load completion, late index waits until next pass", async () => {
   for (const invalidate of [b=>b.atBoundary(),b=>b.sync(ctx(null),1,ids),b=>b.sync(ctx(["B"]),1,ids),b=>b.destroy()]) {
     let finish;
