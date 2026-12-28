@@ -2,6 +2,9 @@
 
 Build a separate Home Assistant project from the shared component catalog.
 
+Planning a wall display? Check the [Android tablet requirements](tablet-requirements.md)
+before choosing a tablet or deciding where to run Home Assistant.
+
 ## Start here: `/onboard-home`
 
 Clone this repository with its tags, open it in Claude Code and type `/onboard-home` (Codex: ask for

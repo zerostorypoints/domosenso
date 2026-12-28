@@ -1,5 +1,8 @@
 # Setting up the Ramka's tablet
 
+Choosing hardware for the native Frame app? Start with the
+[Android tablet requirements](tablet-requirements.md), including Samsung and USB setup.
+
 From a reset Android tablet to the Ramka on screen, with the TCL NXTPAPER 11 Plus (9469X,
 Android 16, `devices/tcl-9469x.yaml`) as the worked example. Other makers name the menus
 differently; what each setting is for is said next to it, so the same switch can be found
