@@ -44,6 +44,10 @@ CONTROL_DIR = "~/.ssh"
 CONTROL_PATH = CONTROL_DIR + "/domosenso-%C"
 SOCKET_PATH_MAX = 104
 MULTIPLEX_OPTIONS = ["-o", "ControlMaster=auto", "-o", "ControlPersist=60", "-o", f"ControlPath={CONTROL_PATH}"]
+# The shared connection takes a command over its Unix socket, which holds 8 KB on macOS: ssh then fails with
+# "Message too long", depending on how fast the other end reads. A longer command (the paths of two versions
+# of a component's cards) gets a connection of its own.
+SHARED_COMMAND_MAX = 4096
 SSH_CONFIG_TIMEOUT_S = 10  # `ssh -G` only reads the configuration
 STDERR_TAIL = 400
 CHECK_TIMEOUT_S = 30  # one probe of `check-target`: nothing it runs takes longer on a working host
@@ -325,7 +329,10 @@ class SshDocker:
 
     def _remote(self, *docker_args: str) -> list[str]:
         """`ssh <host> <one string>`: the string is what the remote shell parses, so every word is quoted."""
-        return ["ssh", *self.options(), self._host, shlex.join([*self._docker, *docker_args])]
+        command, options = shlex.join([*self._docker, *docker_args]), self.options()
+        if len(command.encode()) > SHARED_COMMAND_MAX:
+            options = ["-o", "ControlPath=none", *options]  # ssh takes the first value it is given
+        return ["ssh", *options, self._host, command]
 
     def _sh(self, script: str, args: list[str]) -> list[str]:
         return self._remote("exec", "-i", self._container, "sh", "-c", script, "sh", *args)

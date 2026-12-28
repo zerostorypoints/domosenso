@@ -522,6 +522,24 @@ def test_ssh_calls_share_one_connection(stubs, monkeypatch, tmp_path_factory):
         shutil.rmtree(home)
 
 
+def test_a_long_command_has_a_connection_of_its_own(stubs, monkeypatch, tmp_path_factory):
+    """macOS gives a Unix socket 8 KB, and the shared connection takes a command over one: "Message too long"."""
+    home = _short_home(monkeypatch, tmp_path_factory)
+    try:
+        ssh = SshDocker(make_target("ssh-docker", stubs.config))
+        long = [f"www/some/card-{n:04}.js" for n in range(400)]
+        for run in (ssh.read_many, ssh.delete, ssh.hashes, lambda paths: ssh.survey("r.json", paths, [])):
+            run(["a.yaml"])
+            run(long)
+        # ssh takes the first value it is given.
+        first = [next(o for o in argv if o.startswith("ControlPath=")) for _, argv, _ in stubs.calls("ssh")]
+        assert first == ["ControlPath=~/.ssh/domosenso-%C", "ControlPath=none"] * 4
+        assert all("BatchMode=yes" in argv for _, argv, _ in stubs.calls("ssh"))
+    finally:
+        import shutil
+        shutil.rmtree(home)
+
+
 def test_no_shared_connection_when_the_socket_path_would_be_too_long(stubs, monkeypatch):
     monkeypatch.setenv("HOME", "/" + "h" * 80)
     assert "ControlMaster=auto" not in SshDocker(make_target("ssh-docker", stubs.config)).options()
