@@ -304,7 +304,24 @@
         "fog": "Mgła",
         "storm": "Burza"
       },
-      "clouds": "chmury {cloud} %"
+      "clouds": "chmury {cloud} %",
+      "yesterday": "wczoraj",
+      "made": "produkcja",
+      "told": "prognoza",
+      "of": "{made} z {kwh} kWh",
+      "of_only": "z {kwh}",
+      "until": "do {time}: {of}",
+      "since": "od {date}: {of}",
+      "told_at": "Prognoza z {date}",
+      "week": "Tydzień {n}",
+      "week_short": "Tydz. {n}",
+      "ahead": "prognoza",
+      "so_far": "do dziś",
+      "level": {
+        "day": "Dzień",
+        "week": "Tydzień",
+        "month": "Miesiąc"
+      }
     }
   }
 }

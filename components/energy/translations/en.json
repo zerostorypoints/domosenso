@@ -304,7 +304,24 @@
         "fog": "Fog",
         "storm": "Thunderstorm"
       },
-      "clouds": "clouds {cloud} %"
+      "clouds": "clouds {cloud} %",
+      "yesterday": "yesterday",
+      "made": "made",
+      "told": "forecast",
+      "of": "{made} of {kwh} kWh",
+      "of_only": "of {kwh}",
+      "until": "until {time}: {of}",
+      "since": "since {date}: {of}",
+      "told_at": "Forecast of {date}",
+      "week": "Week {n}",
+      "week_short": "Wk {n}",
+      "ahead": "forecast",
+      "so_far": "so far",
+      "level": {
+        "day": "Day",
+        "week": "Week",
+        "month": "Month"
+      }
     }
   }
 }

@@ -215,7 +215,7 @@ const ambientView = (sub, card, there, config = {}) => ({
   },
 });
 export const AMBIENT_INSTALLATION = ambientView("installation", "installation-diagram-card", hasInstallation, { far: true });
-export const AMBIENT_FORECAST = ambientView("forecast", "energy-forecast-card", hasForecast);
+export const AMBIENT_FORECAST = ambientView("forecast", "energy-forecast-card", hasForecast, { far: true });
 
 registerPage("energy", ENERGY);
 registerPage("energy_details", ENERGY_DETAILS);

@@ -500,6 +500,33 @@ template:
           {%- set next = as_timestamp(today_at() + timedelta(days=1)) -%}
           {%- set today = hours | selectattr('start', 'ge', day) | selectattr('start', 'lt', next) | map(attribute='kwh') | list -%}
           {{ today | sum | round(2) if today else none }}
+  # The forecast as it stood when the day began, counted up at each hour (SPEC-114): the statistics keep it beside what
+  # was made. The day's rows are taken once and live in the attribute, which survives a restart.
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: 0
+      - trigger: state
+        entity_id: sensor.energy_solar_forecast
+    variables:
+      kept: >-
+        {%- set day = as_timestamp(today_at()) -%}
+        {%- set next = as_timestamp(today_at() + timedelta(days=1)) -%}
+        {%- set ns = namespace(rows=[]) -%}
+        {%- for entity in ['sensor.energy_solar_forecast_so_far', 'sensor.energy_solar_forecast'] if not ns.rows -%}
+        {%- set ns.rows = (state_attr(entity, 'hours') or []) | selectattr('start', 'ge', day) | selectattr('start', 'lt', next) | list -%}
+        {%- endfor -%}
+        {{ ns.rows }}
+    sensor:
+[[ head('solar_forecast_so_far', 'Energy solar forecast so far') ]]
+          hours: "{{ kept }}"
+        unit_of_measurement: kWh
+        device_class: energy
+        state_class: total
+        last_reset: "{{ today_at() }}"
+        availability: "{{ kept | length > 0 }}"
+        state: "{{ kept | selectattr('start', 'le', as_timestamp(now())) | map(attribute='kwh') | sum | round(3) }}"
 [%- endif %]
 [%- if with_advice %]
 [%- set loads = [] -%]

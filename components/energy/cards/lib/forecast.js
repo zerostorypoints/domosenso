@@ -2,7 +2,7 @@
 // Days and hours are the viewer's local ones, as in the other cards.
 export const FORECAST = "sensor.energy_solar_forecast";
 const HOUR = 3600e3;
-const midnight = (ms, plus = 0) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + plus).getTime(); };
+export const midnight = (ms, plus = 0) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + plus).getTime(); };
 
 // [{date, kwh, hours: [24 numbers], left}] from today on, only days the forecast has rows for.
 // `left` is what is still to come; the running hour counts whole.
