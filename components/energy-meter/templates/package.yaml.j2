@@ -255,8 +255,9 @@
 {#- Below `top`: a device of another room reported late, so the room waits. -#}
 {{ {'memory': {'raw': c.raw | round(9), 'top': [memory.top, c.raw] | max | round(9), 'last': c.last, 'since': memory.since | default(none)}, 'complete': c.complete} }}
 [%- endmacro -%]
-[#- A counter as an entity. `named`: its name and ids; `about`: its other attributes. -#]
-[%- macro counter(what, named, own, adds, takes, about) %]
+[#- A counter as an entity. `named`: its name and ids; `about`: its other attributes; `online`: what says that its source is reached, as
+    a source may keep its last reading. -#]
+[%- macro counter(what, named, own, adds, takes, about, online=none) %]
   # [[ what ]] Its attribute `memory` outlives a restart, so it is never unavailable. Do not rename it.
   - triggers:
       - trigger: homeassistant
@@ -264,7 +265,7 @@
       # Without `to`: that a source went silent may change its attribute alone.
       - trigger: state
         entity_id:
-[%- for e in adds + takes %]
+[%- for e in adds + takes + ([online] if online else []) %]
           - [[ e ]]
 [%- endfor %]
     conditions:
@@ -281,7 +282,7 @@
         state: "{{ count.memory.top | round(3) }}"
         attributes:
           component: energy-meter[[ about ]]
-          complete: "{{ count.complete }}"
+          complete: "{{ count.complete[% if online %] and is_state('[[ online ]]', 'on')[% endif %] }}"
           since: "{{ count.memory.since }}"
           memory: "{{ count.memory }}"
 [%- endmacro -%]
@@ -389,7 +390,7 @@ template:
           id: [[ m.id | yaml ]]
           role: shared
 [%- endset %]
-[[ counter('What went through the meter, also when another takes its place.', about(m, 'energy', 'energy') ~ '\n        default_entity_id: sensor.energy_meter_' ~ m.id ~ '_energy', 'sensor.energy_meter_' ~ m.id ~ '_energy', [m.from['energy_returned' if m.invert else 'energy']], [], facts) ]]
+[[ counter('What went through the meter, also when another takes its place.', about(m, 'energy', 'energy') ~ '\n        default_entity_id: sensor.energy_meter_' ~ m.id ~ '_energy', 'sensor.energy_meter_' ~ m.id ~ '_energy', [m.from['energy_returned' if m.invert else 'energy']], [], facts, m.from.online | default(none)) ]]
 [%- endfor %]
 [%- for v in virtual if v.energy %][[ counter('What the device has used, whatever measures it.', device_about(v, 'energy'), 'sensor.energy_meter_device_' ~ v.id ~ '_energy', [v.energy], [], device_facts(v, v.energy)) ]]
 [%- endfor %]

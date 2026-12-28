@@ -109,3 +109,14 @@ def test_the_grids_meter_is_still_passed_on(tmp_path):
 def test_what_a_shared_meter_gave_back_is_still_passed_on(tmp_path):
     pkg = package(tmp_path, [change(STRIP, "source.entities.energy_returned", "sensor.back_kwh")], [])
     assert live(pkg, said(7, "sensor.back_kwh"))["sensor.energy_meter_strip_energy_returned"][0] in ("7", "7.0")
+
+
+@pytest.mark.parametrize("reports", ["off", "unavailable"])
+def test_a_shared_meter_out_of_reach_that_keeps_its_last_reading_is_incomplete(tmp_path, reports):
+    own, seen, before = "sensor.energy_meter_strip_energy", [], None
+    pkg = package(tmp_path, [change(STRIP, "source.entities.online", "binary_sensor.s_online")], [])
+    for value, online in ((50, "on"), (51, "on"), (51, reports), (52, "on")):
+        before = step(pkg, {**said(value, "sensor.s_kwh"), "binary_sensor.s_online": (online, {})}, before, own=own)
+        seen.append((float(before["state"]), before["attributes"]["complete"]))
+    assert seen == [(0, True), (1, True), (1, False), (2, True)]
+    assert "binary_sensor.s_online" in str(sensors(pkg)[own][1]["triggers"])

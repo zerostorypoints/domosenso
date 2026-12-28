@@ -145,3 +145,11 @@ test("a source is known by its virtual meter, also while that is away", () => {
 test("without virtual meters every counter is its own", () => {
   assert.equal(virtualOf(hassOf({ "sensor.energy_meter_strip_energy": state(1, { component: "energy-meter", source: "sensor.plug_kwh" }), "sensor.energy_meter_device_x_energy": state(1, { source: "sensor.plug_kwh" }) }))("sensor.plug_kwh"), "sensor.plug_kwh");
 });
+
+test("a virtual meter belongs to the device of what it reads (SPEC-115)", () => {
+  const cls = (device_class, more) => ({ state: "1", attributes: { device_class, ...more } });
+  const hass = { entities: { "sensor.k": { device_id: "plug" }, "sensor.w": { device_id: "plug" } },
+    states: { "sensor.k": cls("energy"), "sensor.w": cls("power"), "sensor.energy_meter_device_m_power": cls("power", { component: "energy-meter", source: "sensor.w" }) } };
+  const { rows } = joined([{ stat: "sensor.k", name: "Plug" }], [{ id: "m", stat: null, rate: "sensor.energy_meter_device_m_power" }], (m) => m.id, plugs(hass));
+  assert.deepEqual(rows.map((r) => [r.stat, r.rate, r.machine]), [["sensor.k", "sensor.energy_meter_device_m_power", "m"]]);
+});

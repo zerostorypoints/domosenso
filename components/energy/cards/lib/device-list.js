@@ -122,19 +122,25 @@ export function plugs(hass) {
   }
   const of = new Map();
   for (const [device, { energy, power }] of by) if (energy.length === 1 && power.length === 1) for (const id of [...energy, ...power]) of.set(id, device);
+  for (const [entity, source] of virtualMeters(hass)) if (of.has(source)) of.set(entity, of.get(source));
   return (id) => of.get(id) ?? null;
 }
 
 // ---- Virtual meters (SPEC-115): energy-meter gives each device a counter and a power of its own, and says in `source` what they read.
 const VIRTUAL = /^sensor\.energy_meter_device_.+_(power|energy)$/;
 const sourceOf = new Map();
-// (id) -> the virtual meter's entity for what it reads, else the id itself: the settings may still name the plug.
-export function virtualOf(hass) {
-  const by = new Map();
+// [[the virtual meter's entity, what it reads]]; one that is away has lost its attributes and is known from before.
+function virtualMeters(hass) {
+  const out = [];
   for (const [entity, st] of Object.entries(hass?.states ?? {})) {
     if (!VIRTUAL.test(entity)) continue;
     if (st.attributes?.component === "energy-meter") sourceOf.set(entity, st.attributes.source);
-    if (sourceOf.get(entity)) by.set(sourceOf.get(entity), entity);
+    if (sourceOf.get(entity)) out.push([entity, sourceOf.get(entity)]);
   }
+  return out;
+}
+// (id) -> the virtual meter's entity for what it reads, else the id itself: the settings may still name the plug.
+export function virtualOf(hass) {
+  const by = new Map(virtualMeters(hass).map(([entity, source]) => [source, entity]));
   return (id) => by.get(id) ?? id;
 }
