@@ -2,12 +2,8 @@
 
 ## 0.10.0
 
-Nothing to do. New (SPEC-112): a `floor_heating` may name its thermostat, `climate`. A screen then shows the temperatures and sets it (`ramka` 0.75.0), and the state is `off` while the thermostat is off.
-
-## 0.9.0
-
-Nothing to do. New (SPEC-112): the kinds `floor_heating` and `water_heater`, by their power: `heating` or `idle`, without a run. Take `ramka` 0.74.0 and `energy` 0.12.0 with it: an older one has no
-name and no picture for them.
+Nothing to do. New (SPEC-112): the kinds `floor_heating` and `water_heater`, by their power: `heating` or `idle`, without a run. A `floor_heating` may name its thermostat, `climate`: a screen
+then shows the temperatures and sets it, and the state is `off` while the thermostat is off. Take `ramka` 0.77.0 and `energy` 0.13.1 with it: an older one has no name and no picture for them.
 
 ## 0.8.0
 
