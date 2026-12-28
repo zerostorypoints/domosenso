@@ -816,6 +816,7 @@
       "photo_albums_how": "The photo series come from the chosen albums: the folders of the photo folder, shown as a tree. Ticking a folder chooses everything inside it. Choose albums opens the list: filter it by the folder's path, sort it by the date in the name (within each folder), select or deselect what it shows, then Save. All albums includes the albums added later. The list follows the folder within 15 minutes.",
       "photo_count": "Photos per series",
       "photo_s": "Time per photo",
+      "photo_repeat": "A photo comes again after (photos)",
       "photo_caption_levels": "Folder levels in the caption",
       "photo_caption_levels_1": "Only the photo’s folder: Day 1",
       "photo_caption_levels_2": "The folder and the one above it: Lisbon › Day 1",
@@ -1343,6 +1344,15 @@
         "device_player": "{name}"
       },
       "turn": {
+        "captions": "Photo captions",
+        "caption_hint": "Auto chooses the text colour separately at the top and bottom of each photo.",
+        "photo_title": "Album title",
+        "photo_date": "Date",
+        "photo_ink": "Text colour",
+        "photo_vignette": "Edge shading",
+        "light": "Light",
+        "auto": "Auto",
+        "dark": "Dark",
         "photo_exif": "Camera details (EXIF)",
         "no_shadow": "None",
         "photo_shadow": "Text shadow",

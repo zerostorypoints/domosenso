@@ -2,13 +2,25 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## Unreleased · Camera details and small text shadows in NG (SPEC-112)
+## 0.69.0 (2026-12-28) · Photo captions and legibility in NG (SPEC-113)
 
-Old dashboards keep their appearance. To add both settings, render and deploy the updated
+Old dashboards keep their appearance. To add the controls, render and deploy the updated
 Ramka package, NG dashboard and card resources together. Check the HA configuration,
 restart HA to create the per-screen selectors and reload the dashboard. With `photo_dir`,
-look in **Settings → Turn through screens**. Defaults are camera details off and standard
-text shadow. A screen without the new helpers continues to work. No reimport is needed.
+look in **Settings → Photo captions**. The title and date start visible, camera details off,
+text light and both shading options standard. No reimport is needed.
+
+## 0.67.0 · Photos: none twice in a while, and large folders come less often
+
+Restart Home Assistant after the deploy: there is a new helper, `input_number.<prefix>_photo_repeat`. It starts at 1000. What changes on the photos page:
+
+- A photo does not come again for a set number of photos: Settings > Photos > "A photo comes again after".
+- A folder comes by the square root of its photos, so one large trip no longer fills the page: 1200 photos come about 3.5 times as often as 100.
+- A folder with too few photos is followed by the next one in the same series, also in Ambient with photos between the screens.
+- With `photo_source`, the same shot saved in a second file (another name, size, rotation or folder) is passed over.
+- With Ramka NG, a restart of Home Assistant begins a new series; the last photos of the one before came a second time.
+
+The photos already shown are kept. See [PHOTOS.md](PHOTOS.md#how-the-draw-works).
 
 ## 0.66.0 (2026-12-27) · Ramka NG at phone sizes (SPEC-108)
 

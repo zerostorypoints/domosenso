@@ -98,6 +98,10 @@ export function matrix() {
     ["photos", "light", "1100x720", "subtle", {ui:"dashboard", page:"photos"}],
     ["phone", "dark", "390x844", "off", {ui:"dashboard", page:"photos"}],
     ["ambient", "dark", "1100x720", "subtle", {screen:"photos"}],
+    ["mixed", "light", "1100x720", "subtle", {screen:"photos", photoScene:"day-night"}],
+    ["inverse", "dark", "1100x720", "off", {screen:"photos", photoScene:"night-day"}],
+    ["bright", "dark", "1100x720", "standard", {screen:"photos", photoScene:"day-day"}],
+    ["night", "light", "1100x720", "subtle", {screen:"photos", photoScene:"night-night"}],
     ["interleaved", "light", "820x1180", "standard", {ambientC:"break"}],
     ["overview", "dark", "1100x720", "off", {ambientC:"home"}],
   ]) {

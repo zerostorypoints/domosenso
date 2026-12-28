@@ -108,6 +108,7 @@ export function entityIds(config) {
 function helperValues(o) {
   return {
     ui: o.ui, page: o.page, placement: o.placement, back: "60", approach: "home", rotate: o.rotate === "on" ? "on" : "off",
+    photo_title: "on", photo_date: "on", photo_ink: o.photoScene ? "auto" : "light", photo_vignette: o.photoScene ? "subtle" : "standard",
     photo_exif: o.photoShadow ? "on" : "off", photo_shadow: o.photoShadow || "standard",
     photo_mode: o.ambientC && o.ambientC !== "separate" ? "interleaved" : "separate", event_preview: o.ambientC ? "show" : "follow_rotation",
     rotation: o.list || o.rotation || "overview,climate,air,photos", hidden: "", theme: o.theme, font: o.font || "geist", look: o.look || "sharp", energy_details: o.details ? "on" : "off", appliances_mode: o.aplmode || "list", appliances_motion: o.motion || "full", frontend: "ramka-ng",

@@ -271,7 +271,7 @@
 [%- if calendars %][% set _ = pages.update({'calendar': {'entities': calendars | list}}) %][% endif -%]
 [%- if inputs.photo_dir is defined and inputs.photo_dir -%]
 [%- set _ = pages.update({'photos': {'image': 'image.' ~ p ~ '_photo', 'series': 'sensor.' ~ p ~ '_photo_series', 'path': 'input_text.' ~ p ~ '_photo',
-    'albums': 'sensor.' ~ p ~ '_photo_albums', 'count': 'input_number.' ~ p ~ '_photo_count', 'seconds': 'input_number.' ~ p ~ '_photo_s',
+    'albums': 'sensor.' ~ p ~ '_photo_albums', 'count': 'input_number.' ~ p ~ '_photo_count', 'seconds': 'input_number.' ~ p ~ '_photo_s', 'repeat': 'input_number.' ~ p ~ '_photo_repeat',
     'index': '/local/' ~ inputs.photo_dir.rstrip('/')[12:] ~ '/index.json', 'caption_levels': 'input_select.' ~ p ~ '_photo_caption_levels'}}) -%]
 [%- endif -%]
 [%- if inputs.floorplan | default(false) -%]
@@ -323,6 +323,10 @@ helpers:
 [%- endif %]
 [%- if inputs.photo_dir | default(none) %]
   photo_mode: input_select.[[ p ]]_[[ h ]]photo_mode
+  photo_title: input_select.[[ p ]]_[[ h ]]photo_title
+  photo_date: input_select.[[ p ]]_[[ h ]]photo_date
+  photo_ink: input_select.[[ p ]]_[[ h ]]photo_ink
+  photo_vignette: input_select.[[ p ]]_[[ h ]]photo_vignette
   photo_exif: input_select.[[ p ]]_[[ h ]]photo_exif
   photo_shadow: input_select.[[ p ]]_[[ h ]]photo_shadow
 [%- endif %]

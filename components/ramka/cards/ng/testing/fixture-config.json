@@ -27,6 +27,10 @@
     "appliances_mode": "input_select.ramka_ng_wall_appliances_mode",
     "appliances_motion": "input_select.ramka_ng_wall_appliances_motion",
     "photo_mode": "input_select.ramka_ng_wall_photo_mode",
+    "photo_title": "input_select.ramka_ng_wall_photo_title",
+    "photo_date": "input_select.ramka_ng_wall_photo_date",
+    "photo_ink": "input_select.ramka_ng_wall_photo_ink",
+    "photo_vignette": "input_select.ramka_ng_wall_photo_vignette",
     "photo_exif": "input_select.ramka_ng_wall_photo_exif",
     "photo_shadow": "input_select.ramka_ng_wall_photo_shadow",
     "event_preview": "input_select.ramka_ng_wall_event_preview",
@@ -748,6 +752,7 @@
     "albums": "sensor.ramka_photo_albums",
     "count": "input_number.ramka_photo_count",
     "seconds": "input_number.ramka_photo_s",
+    "repeat": "input_number.ramka_photo_repeat",
     "index": "/local/ramka/index.json",
     "caption_levels": "input_select.ramka_photo_caption_levels"
   },

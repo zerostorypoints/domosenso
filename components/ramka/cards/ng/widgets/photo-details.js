@@ -105,6 +105,9 @@ export function cameraLine() {
 }
 
 export const CAMERA_CSS = `
+[data-caption-ink="dark"] :is(.aph-cap, .ph-cap, .cap) {
+  color: var(--photo-dark); --cap-glow: var(--photo-halo); --photo-small-shadow: var(--photo-dark-shadow, var(--cap-glow));
+}
 .photo-camera { text-shadow: var(--photo-small-shadow, var(--cap-glow)); display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   font-size: var(--t-photo-camera); line-height: 1.35; font-weight: 500; }
 .photo-camera:empty { display: none; }

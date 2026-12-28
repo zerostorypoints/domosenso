@@ -65,44 +65,112 @@ def test_pick_alternates_folders_and_refreshes_a_stale_index(tmp_path):
     second = json.loads(run("ramka_pick.py", root, 2).stdout)
     assert second["folder"] != first["folder"]
     rotation = json.loads((tmp_path / "www" / ".ramka_rotation.json").read_text(encoding="utf-8"))
-    assert rotation["last_event"] == second["folder"]
+    assert rotation["recent"] == [first["folder"], second["folder"]]
 
 
-def test_pick_shows_every_album_once_per_cycle(tmp_path):
+def test_no_album_comes_again_before_half_of_the_photos_have_come(tmp_path):
     root = tmp_path / "www" / "ramka"
     names = [f"album {n}" for n in range(7)]
     for name in names:
         photo(root / name / "a.jpg")
     (tmp_path / "www" / ".ramka_last_pick").write_text("album 0")
     picks = [json.loads(run("ramka_pick.py", root, 1).stdout)["folder"] for _ in range(21)]
-    for cycle in range(3):
-        assert sorted(picks[cycle * 7:cycle * 7 + 7]) == names
-    assert all(a != b for a, b in zip(picks, picks[1:]))  # no album twice in a row, across cycles too
+    assert set(picks) == set(names)
+    assert all(len(set(picks[n:n + 4])) == 4 for n in range(18))  # seven photos: three rest
     assert not (tmp_path / "www" / ".ramka_last_pick").exists()
-
-
-def test_pick_weighs_events_by_their_photos(tmp_path):
-    """Every photo has the same chance: a folder with one photo comes once per cycle, a large one as
-    often as its photos (on the home: 45 shows in two days of a one-photo folder before)."""
-    root = tmp_path / "www" / "ramka"
-    for n in range(9):
-        photo(root / "big" / f"{n}.jpg")
-    photo(root / "small" / "a.jpg")
-    picks = [json.loads(run("ramka_pick.py", root, 1).stdout)["photos"][0] for _ in range(20)]
-    for cycle in (picks[:10], picks[10:]):
-        assert sorted(cycle) == sorted([f"big/{n}.jpg" for n in range(9)] + ["small/a.jpg"])
 
 
 def test_pick_shows_every_photo_of_an_album_before_any_again(tmp_path):
     root = tmp_path / "www" / "ramka"
     for n in range(7):
         photo(root / "fale" / f"{n}.jpg")
-    series = [json.loads(run("ramka_pick.py", root, 3).stdout)["photos"] for _ in range(4)]
-    assert [len(s) for s in series] == [3, 3, 1, 3] and all(len(s) == len(set(s)) for s in series)
-    assert sorted(series[0] + series[1] + series[2]) == [f"fale/{n}.jpg" for n in range(7)]
-    photo(root / "fale" / "new.jpg")  # a photo added mid-cycle comes in that cycle
+    series = [json.loads(run("ramka_pick.py", root, 3).stdout)["photos"] for _ in range(3)]
+    assert all(len(set(s)) == 3 for s in series)  # the third is filled up although one photo was left
+    assert sorted((series[0] + series[1] + series[2])[:7]) == [f"fale/{n}.jpg" for n in range(7)]
+    photo(root / "fale" / "new.jpg")  # a photo added since is drawn from at once
     rest = [p for _ in range(2) for p in json.loads(run("ramka_pick.py", root, 3).stdout)["photos"]]
-    assert "fale/new.jpg" in rest and len(set(rest + series[3])) == 8
+    assert "fale/new.jpg" in rest
+
+
+@pytest.fixture
+def picker(monkeypatch):
+    monkeypatch.syspath_prepend(str(SHELL))
+    import ramka_pick
+    return ramka_pick
+
+
+def run_series(picker, folders, state, count, again, rounds):
+    """The photos shown by `rounds` series, in order, as main() fills them."""
+    out = []
+    for _ in range(rounds):
+        got = []
+        while len(got) < count:
+            folder, names = picker.draw(folders, state, count - len(got), again, len(got))
+            if not names:
+                break
+            got += [(folder, n) for n in names]
+        out.append(got)
+    return out
+
+
+@pytest.mark.parametrize("again", [100, 1000])
+def test_a_photo_does_not_come_again_within_the_set_number(picker, again):
+    folders = {"huge": [f"{n}.jpg" for n in range(1500)], **{f"small {n}": [f"{i}.jpg" for i in range(n + 1)] for n in range(40)}}
+    shown = [p for s in run_series(picker, folders, picker.fresh_state({}, folders), 20, again, 400) for p in s]
+    assert len(shown) == 8000
+    last = {}
+    for i, p in enumerate(shown):
+        assert i - last.get(p, -99999) > again
+        last[p] = i
+
+
+def test_a_large_folder_comes_by_the_square_root_of_its_photos(picker):
+    folders = {"huge": [f"{n}.jpg" for n in range(2500)], **{f"small {n}": [f"{i}.jpg" for i in range(100)] for n in range(45)}}
+    shown = [p for s in run_series(picker, folders, picker.fresh_state({}, folders), 20, 1000, 1500) for p in s]
+    share = sum(f == "huge" for f, _ in shown) / len(shown)
+    assert 0.06 < share < 0.14  # 50 of 500 by the square root, 2500 of 7000 by its photos
+    assert len({n for f, n in shown if f == "huge"}) == min(2500, sum(f == "huge" for f, _ in shown))  # all before one again
+
+
+def test_a_few_photos_do_not_stop_the_series(picker):
+    """The number is more than the home has: half of its photos rest, and a series never repeats one."""
+    folders = {"a": ["1.jpg", "2.jpg", "3.jpg"], "b": ["1.jpg"]}
+    series = run_series(picker, folders, picker.fresh_state({}, folders), 2, 5000, 50)
+    assert all(len(set(s)) == 2 for s in series)
+    shown = [p for s in series for p in s]
+    assert all(len(set(shown[i:i + 3])) == 3 for i in range(98))
+    assert [len(s) for s in run_series(picker, folders, picker.fresh_state({}, folders), 20, 5000, 3)] == [4, 4, 4]
+
+
+def test_the_folders_shown_last_rest(picker):
+    folders = {f"album {n}": [f"{i}.jpg" for i in range(90)] for n in range(12)}
+    state = picker.fresh_state({}, folders)
+    drawn = [picker.draw(folders, state, 5)[0] for _ in range(100)]
+    assert all(len(set(drawn[i:i + 6])) == 6 for i in range(95))
+
+
+def test_what_an_earlier_picker_showed_rests(picker):
+    folders = {"a": [f"{n}.jpg" for n in range(6)], "b": ["1.jpg"]}
+    state = picker.fresh_state({"photos": {"a": ["0.jpg", "1.jpg"], "b": ["1.jpg"]}, "turns": {"a": 1}, "last_event": "b"}, folders)
+    folder, names = picker.draw(folders, state, 20)
+    assert folder == "a" and sorted(names) == ["2.jpg", "3.jpg", "4.jpg", "5.jpg"]
+
+
+def test_the_number_is_read_among_the_albums(picker):
+    assert picker.options(["--again-after=300", "2026"]) == (300, ["2026"])
+    assert picker.options(["2026"]) == (picker.AGAIN_AFTER, ["2026"])
+    assert picker.options(["--again-after=x"]) == (picker.AGAIN_AFTER, [])
+
+
+def test_a_series_is_filled_from_the_next_folders(tmp_path):
+    root = tmp_path / "www" / "ramka"
+    for folder in "abcd":
+        for n in range(3):
+            photo(root / folder / f"{n}.jpg")
+    series = [json.loads(run("ramka_pick.py", root, 5, "--again-after=100").stdout) for _ in range(3)]
+    assert all(len(set(s["photos"])) == 5 and s["photos"][0].startswith(s["folder"] + "/") for s in series)
+    shown = [p for s in series for p in s["photos"]]
+    assert all(len(set(shown[i:i + 7])) == 7 for i in range(9))  # twelve photos: six rest
 
 
 def test_pick_without_photos(tmp_path):
@@ -172,19 +240,6 @@ def _tree(root):
     photo(root / "2026" / "Oslo" / "a.jpg")
 
 
-def test_pick_shows_every_photo_of_the_tree_once_per_cycle(tmp_path):
-    root = tmp_path / "www" / "ramka"
-    _tree(root)
-    photo(root / "2026" / "Oslo" / "b.jpg")
-    photo(root / "2026" / "Oslo" / "c.jpg")
-    picks = [json.loads(run("ramka_pick.py", root, 1).stdout)["photos"][0] for _ in range(12)]
-    every = ["2025/Lisbon/Day 1/a.jpg", "2025/Lisbon/Day 2/a.jpg", "2025/Porto/a.jpg",
-             "2026/Oslo/a.jpg", "2026/Oslo/b.jpg", "2026/Oslo/c.jpg"]
-    assert sorted(picks[:6]) == every and sorted(picks[6:]) == every
-    folders = [p.rsplit("/", 1)[0] for p in picks]
-    assert all(a != b for a, b in zip(folders, folders[1:]) if "Oslo" not in a)  # a small event never twice in a row
-
-
 def test_own_photos_are_one_more_turn(tmp_path):
     root = tmp_path / "www" / "ramka"
     photo(root / "A" / "a.jpg")
@@ -210,7 +265,7 @@ def test_an_old_rotation_file_is_read(tmp_path):
         "last_event": {"2025": "2025/Porto"}, "photos": {"2025/Porto": ["a.jpg"]}}))
     assert json.loads(run("ramka_pick.py", root, 1).stdout)["folder"] != "2025/Porto"  # its photo was shown
     rotation = json.loads((tmp_path / "www" / ".ramka_rotation.json").read_text(encoding="utf-8"))
-    assert set(rotation) == {"photos", "last_event"} and rotation["photos"]["2025/Porto"] == ["a.jpg"]
+    assert set(rotation) == {"photos", "shown", "recent", "looks"} and rotation["photos"]["2025/Porto"] == ["a.jpg"]
 
 
 def test_a_level_by_level_rotation_file_is_read(tmp_path):
@@ -306,10 +361,10 @@ def test_source_pick_copies_only_two_series_and_never_writes_to_the_source(tmp_p
     assert not (state / "www" / ".ramka_rotation.json").exists() and (state / ".ramka_rotation.json").is_file()
 
 
-def test_source_pick_shows_every_photo_once_per_cycle_and_respects_albums(tmp_path):
+def test_source_pick_keeps_photos_from_coming_again_and_respects_albums(tmp_path):
     root, source, state = _source(tmp_path)
-    shown = [p for _ in range(5) for p in _pick(root, source, state, 1)["photos"]]
-    assert len(set(shown)) == 5
+    shown = [p for _ in range(12) for p in _pick(root, source, state, 1)["photos"]]
+    assert len(shown) == 12 and all(len(set(shown[i:i + 3])) == 3 for i in range(10))  # five photos: two rest
     assert {_pick(root, source, state, 1, "garden")["folder"] for _ in range(3)} == {"garden"}
 
 
@@ -486,3 +541,66 @@ def test_source_link_to_nothing_hides_only_itself(tmp_path):
     root, source, state = _source(tmp_path)
     (source / "garden" / "0.jpg").symlink_to(source / "gone.jpg")
     assert json.loads(run("ramka_source.py", "index", source, state).stdout) == {"photos": 5, "pending": 0}
+
+
+def scene(path, seed, size=(640, 480), turn=0, quality=90):
+    """A photo with a content of its own: coarse blocks of brightness, the same for the same seed."""
+    import random
+    draw = random.Random(seed)
+    small = Image.new("L", (12, 9))
+    small.putdata([draw.randrange(256) for _ in range(108)])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    small.resize(size, Image.Resampling.BICUBIC).rotate(turn, expand=True).convert("RGB").save(path, "JPEG", quality=quality)
+
+
+def test_source_pick_passes_over_copies_and_fills_the_series(tmp_path):
+    """A photo saved again under another name, smaller, turned or in another folder is the same photo."""
+    root, source, state = tmp_path / "config" / "www" / "ramka", tmp_path / "photos", tmp_path / "config"
+    root.mkdir(parents=True)
+    for n in range(3):
+        scene(source / "party" / f"{n}.jpg", n)
+    scene(source / "party" / "0_.jpg", 0, quality=40)
+    scene(source / "party" / "1_.jpg", 1, size=(320, 240))
+    scene(source / "party" / "2_.jpg", 2, turn=90)
+    scene(source / "copies" / "x.jpg", 0, size=(1280, 960))
+    scene(source / "garden" / "g.jpg", 7)
+    picked = _pick(root, source, state, 20)
+    assert len(picked["photos"]) == 4  # three of the party, one of the garden
+    index = json.loads((root / "index.json").read_text(encoding="utf-8"))
+    assert len(index["photos"]) == 4 and len(list((root / "@series").iterdir())) == 4
+    assert len(_pick(root, source, state, 20)["photos"]) == 4  # there are no others: they come again
+
+
+def test_source_plain_photos_are_not_taken_for_copies(tmp_path):
+    root, source, state = _source(tmp_path)
+    assert len(_pick(root, source, state, 20)["photos"]) == 5
+
+
+def test_source_pick_goes_on_where_every_photo_has_a_copy(tmp_path):
+    """The looks known must not cover every photo there is: the same series played for good."""
+    root, source, state = tmp_path / "config" / "www" / "ramka", tmp_path / "photos", tmp_path / "config"
+    root.mkdir(parents=True)
+    for n in range(12):
+        scene(source / "trip" / f"{n}.jpg", n)
+        scene(source / "trip again" / f"{n}.jpg", n, size=(320, 240))
+    series = [tuple(_pick(root, source, state, 4)["photos"]) for _ in range(12)]
+    assert all(set(a) != set(b) for a, b in zip(series, series[1:]))
+    assert all(len(s) == len(set(s)) for s in series) and sum(len(s) for s in series) >= 40
+
+
+def test_pick_fills_a_series_from_many_folders_of_one_photo(tmp_path):
+    root = tmp_path / "www" / "ramka"
+    for n in range(60):
+        (root / f"day {n}").mkdir(parents=True)
+        (root / f"day {n}" / "a.jpg").write_bytes(b"x")
+    assert len(json.loads(run("ramka_pick.py", root, 20).stdout)["photos"]) == 20
+
+
+@pytest.mark.parametrize("kept", [{"photos": None}, {"photos": []}, {"photos": {"a": [["x"], "0.jpg"]}},
+                                  {"photos": {}, "shown": 3, "recent": {}, "looks": ["no hex", 4, "1f"]}])
+def test_fresh_state_reads_any_file(monkeypatch, kept):
+    monkeypatch.syspath_prepend(str(SHELL))
+    import ramka_pick
+    state = ramka_pick.fresh_state(kept, {"a": ["0.jpg"]})
+    assert ramka_pick.draw({"a": ["0.jpg"]}, state, 1)[1] == ["0.jpg"]
+    assert state["looks"] in ([], ["1f"])

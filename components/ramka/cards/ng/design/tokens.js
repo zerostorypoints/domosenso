@@ -171,6 +171,8 @@ export const TOKENS = {
     // The buttons that are held (widgets/appliance-sheet.js): wider than the finger on them, so that the ring is seen. Stop is the smaller.
     "--d-hold": "104px", "--d-hold-stop": "56px",
     // A photo shown whole lies over a blurred, dimmed copy of itself (widgets/photo-fill.js).
+    "--photo-dark": "#101316", "--photo-halo": "0 1px 3px rgba(255,255,255,.62), 0 0 18px rgba(255,255,255,.42)",
+    "--photo-halo-subtle": "0 1px 2px rgba(255,255,255,.56)",
     "--photo-blur": "36px", "--photo-dim": ".55",
     // Photo captions are read from across the room: the title and the date near the sofa (the overview's
     // photo card and Ambient's Photos screen; across the room FAR_LARGE's title), the Dashboard Photos

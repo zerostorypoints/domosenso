@@ -753,7 +753,7 @@ lovelace:
   shows the one it opens (the tablet user's default dashboard, or the Companion app's start page);
   General says so. A live switch waits for the spike (SPEC-021, "language, a spike first"), which
   has not run on the tested tablet yet.
-- **Photos**: photos per series (5), the time per photo (10 s), the folder levels in the caption
+- **Photos**: photos per series (5), the time per photo (10 s), the photos before one comes again (1000), the folder levels in the caption
   (1, 2, 3 or all; 1 shows the photo's folder only, SPEC-057) and, in Advanced, the albums (their
   own section, in the right column next to Basic; the render-time inputs and Reset below): a
   summary of the choice and Choose albums, which opens the album picker, a dialog listing every
@@ -1255,10 +1255,10 @@ wall and the iPad show the same photo.
   past the last photo a new series starts, as today.
 - **Captions** follow today's rules: the event from the index file, or the folders of the photo's
   path by the caption levels (Photos, *Folder levels in the caption*), and the date.
-- **Camera details and shadow** are per screen. In *Settings → Turn through screens*,
-  enable *Camera details (EXIF)* to put camera and exposure data under the date. Choose
-  *Text shadow → Subtle* for a shorter shadow on the small text, or *Off* for none.
-  The large clock and the shading over the photo stay the same. See [Photos](PHOTOS.md#the-caption).
+- **Settings → Photo captions** controls each display separately. Show the album title,
+  date and camera details (EXIF) independently. Use *Text colour → Auto* for a mix of bright
+  and dark images. Adjust edge shading and the shadow on small text separately.
+  Existing displays keep their appearance. See [Photos](PHOTOS.md#the-caption).
 - **The card matches the photo's shape**: the overview's photo card shows the next photo of the
   series whose shape fits it (a tall card a portrait photo, a wide card a landscape one) and fills the
   card. The Photos page and Ambient's photo screen show the photo whole over a blurred copy.

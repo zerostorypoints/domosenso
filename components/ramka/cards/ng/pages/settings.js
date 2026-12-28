@@ -136,6 +136,12 @@ registerPage("settings", {
       };
       const screens = rotation.filter((p) => rotationPages(ctx).includes(p)).map((p) => t(rotationLabel(p)));
 
+      const captions = choice("photo_title", ["on", "off"])
+        + choice("photo_date", ["on", "off"])
+        + choice("photo_exif", ["off", "on"])
+        + choice("photo_ink", ["light", "auto", "dark"])
+        + choice("photo_vignette", ["standard", "subtle", "off"], {off:"no_shadow"})
+        + choice("photo_shadow", ["standard", "subtle", "off"], {off:"no_shadow"});
       const cards = [
         ...(ctx.frame ? [card("controls", "Frame Pilot", t("ng.settings.frame"),
           `<div class="seg wide"><button data-frame-open>${esc(t("ng.settings.open_frame"))}</button></div>`)] : []),
@@ -156,9 +162,8 @@ registerPage("settings", {
             `<button data-rot="${p}" class="${rotation.includes(p) ? "on" : ""}">${esc(t(rotationLabel(p)))}</button>`).join("")}</div>`
           + (rotationWarning ? `<div class="warn" role="alert">${esc(t("ng.settings.turn.too_long"))}</div>` : "")
           + choice("photo_mode", ["separate", "interleaved"])
-          + choice("photo_exif", ["off", "on"])
-          + choice("photo_shadow", ["standard", "subtle", "off"], {off:"no_shadow"})
           + choice("event_preview", ["follow_rotation", "show", "hide"])),
+        ...(captions ? [card("photos", t("ng.settings.turn.captions"), t("ng.settings.turn.caption_hint"), captions)] : []),
         card("sun", t("ng.settings.look.title"), t("ng.settings.look.sub"),
           `<div class="segrow">${seg("theme", [["dark", t("ng.settings.look.dark")], ["light", t("ng.settings.look.light")]], theme)}`
           + `${seg("look", ["sharp", "editorial", "warm"].map((v) => [v, t(`ng.settings.look.${v}`)]), look)}</div>`
