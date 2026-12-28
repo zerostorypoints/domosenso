@@ -300,6 +300,56 @@ test("a read that failed is asked again within seconds, and what was read stays 
   assert.equal(calls, before);
 });
 
+test("a dark day can be drawn over the full height, with two decimals, and back", async () => {
+  clockAt(0, 8);
+  const peak = { "sensor.energy_solar_forecast": state(2, { hours: WEEK, peak_power: 8000 }) };
+  const card = await withPast(peak);
+  await press(card, "Yesterday");
+  const zoom = () => card.shadowRoot.querySelector("button[data-zoom]");
+  assert.equal(zoom().getAttribute("aria-pressed"), "false");
+  assert.deepEqual(text(card, ".h b"), ["0.5", "1.5", "1.0"]);
+  assert.match(all(card, ".h .both")[1].style.height, /\* 0\.25/);
+  zoom().click();
+  assert.equal(zoom().getAttribute("aria-pressed"), "true");
+  assert.deepEqual(text(card, ".h b"), ["0.50", "1.50", "1.00"]);
+  assert.match(all(card, ".h .both")[1].style.height, /\* 1(\.0+)?\)/);
+  assert.equal(all(card, ".lines [data-most]").length, 0);       // the panels' limit is off the drawing
+  const steps = text(card, ".lines span");
+  assert.equal(new Set(steps).size, steps.length);
+  await press(card, "Saturday");
+  assert.equal(zoom().getAttribute("aria-pressed"), "true");     // it stays for the next day
+  zoom().click();
+  assert.equal(all(card, ".lines [data-most]").length, 1);
+  await press(card, "Week");
+  assert.equal(zoom(), null);                                    // weeks and months are over the full height already
+});
+
+test("without the panels' power, or on a day that fills the height, there is nothing to enlarge", async () => {
+  clockAt(0, 8);
+  assert.equal(all(await withPast(), "[data-zoom]").length, 0);
+  assert.equal(all(await withPast({ "sensor.energy_solar_forecast": state(2, { hours: WEEK, peak_power: 1100 }) }), "[data-zoom]").length, 0);
+});
+
+test("a very dark day has no step twice on its axis", async () => {
+  clockAt(0, 8);
+  const hours = day(0, 0.44);
+  const card = mountCard("energy-forecast-card", home(hours, { "sensor.energy_solar_forecast": state(1, { hours, peak_power: 8000 }) }));
+  card.shadowRoot.querySelector("[data-zoom]").click();
+  assert.deepEqual(text(card, ".lines span"), ["0.05", "0.10", "0.15", "0.20 kW"]);
+});
+
+test("made and forecast open Home Assistant's own charts", async () => {
+  clockAt(0, 8);
+  const card = await withPast({ [TOLD]: state(3, { hours: day(0, 4) }) }), opened = [];
+  card.addEventListener("hass-more-info", (e) => opened.push(e.detail.entityId));
+  await press(card, "Yesterday");
+  for (const b of all(card, ".key button")) b.click();
+  assert.deepEqual(opened, ["sensor.energy_solar_today", TOLD]);
+  rest.focus();
+  const far = await withPast({}, { config: { far: true } });
+  assert.equal(all(far, ".key button, [data-zoom]").length, 0);
+});
+
 test("across the room there is no switch", async () => {
   clockAt(0, 8);
   assert.equal(all(await withPast({}, { config: { far: true } }), ".seg").length, 0);
