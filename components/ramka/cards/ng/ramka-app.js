@@ -731,6 +731,7 @@ class RamkaApp extends HTMLElement {
     // A window over Ambient has its own buttons, as on a page; a second quick tap on what lies under it does nothing.
     if (this._shown.ui === "ambient" && this._sheet && !path.includes(this._el.sheet)) return;
     if (this._shown.ui === "ambient" && !this._sheet) {
+      if (this._page?.handle.tap?.(path)) return;
       const machine = hit("[data-machine-target]");
       if (machine) {
         this._goMachine({ kind:machine.dataset.kind, entity:machine.dataset.machineTarget, quick:machine.hasAttribute("data-quick") });
