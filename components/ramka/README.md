@@ -1403,8 +1403,8 @@ home.
 With `energy: true` and the component `energy` installed, Ramka NG has the page Energy (with a second electricity meter in `energy`'s input `meters` also
 *Sources* (0.56.0): both meters side by side, and with `installation_diagram: true` and the component `installation-diagram`
 *Installation* (0.56.0): the home's wiring, with `energy`'s input `forecast` *Forecast* (0.60.0, `energy` 0.5.0): what the sun should give,
-by day and hour, and with `energy_devices: true` (0.56.0, `energy` 0.3.0) *Devices*: which of them use the
-most now, today, this week and this month: those of Home Assistant's Energy settings and the machines of `appliances` with an energy meter). It opens on a
+by day and hour, and with `energy_devices: true` (0.56.0, `energy` 0.3.0) *Usage* (*Devices* before 0.68.0): what uses the
+most now, today, this week and this month: the devices of Home Assistant's Energy settings and the machines of `appliances`; those without a meter are named below). It opens on a
 picture of what flows where now, what electricity costs and what the appliances do; a tap leads to the details: the
 advice, the cost, the use by source over 24 hours or 7 days, and the battery. Each screen remembers which of the two
 it shows (`input_boolean.<prefix>_ng_<s>_energy_details`). Ambient's rotation can show the picture as its page `energy`. The Status page leads with the advice over the full width, then the main source and what the home
@@ -1782,7 +1782,7 @@ dishwasher stands still) or `still`. A device that asks for reduced motion gets 
 than 20 frames a second for 5 seconds goes from `full` to `calm`, and after 5 more such seconds to `still`. Settings goes
 on showing what was chosen; choosing another value, the tablet's screen going off and on, or a reload gives it back. At
 most three machines move, on the whole home up to four, and none while the page is hidden, the tablet's screen is off or a sheet is open.
-A TV's light is moved by the browser itself and counts among neither: on a screen too slow for it choose `calm`, where it stands.
+A TV's light, an oven's glow, and the steam and bubbles of a hob, a kettle and a coffee machine are moved by the browser itself and count among neither: on a screen too slow for them choose `calm`, where they stand.
 On a screen with both `tablet: true` and `local: true` only the user named in `kiosk_user` counts as the tablet; phones there
 go on while it sleeps. Without `kiosk_user` nothing tells the tablet from a phone, and its machines move on behind a dark
 panel that still shows the page. Set `kiosk_user` there, or let the panel itself sleep, which hides the page.
@@ -1828,9 +1828,22 @@ The tab **Control** offers what the `climate` entity has, and nothing else:
 A command counts once the entity confirms it, within 30 seconds, and is never repeated by itself. A unit in its maker's cloud may take longer: the
 note then says to look at the unit. It brings no Ambient screen by itself, like a speaker.
 
+### Devices that tell little (0.68.0, SPEC-112)
+
+A device of the home inputs (`devices`) that nothing tells the work of has the state `no_data`: the page says "State unknown", and never that it does not work. What a meter
+shows of it is there. Its window says what would tell its state. Ambient leaves it out, and nothing of it is waited for.
+
+A kind this version does not know is shown by its name with a plain icon, on or off where its sensor says so.
+
+A `cooker` says that it works and that it is done, from its power alone; the food in its picture turns for "works" and tells no heat, speed or step.
+
+An `oven`, a `hob`, a `kettle` and a `coffee_machine` do the same: the lit oven with its dish, the pot on a zone, the water, the full cup and the steam mean only "it draws power". Which zone is on, how hot anything is
+and whether the water boils nobody knows, and "Not running" does not say that it has cooled down. A `fridge` is always on: "Cooling" while its compressor works, else "At rest". It
+is never counted among what does not run, does not come forward when it cools and is not in Ambient; its open door is told on the page. Ramka switches none of them.
+
 ### The machines' pictures
 
-`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher, the speaker, the air conditioner and the TV as layers (bodies with a clear
+`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher, the speaker, the air conditioner, the TV and an invented cooking processor, oven, hob, kettle, coffee machine (automatic, and with a portafilter) and fridge as layers (bodies with a clear
 opening, the speaker's cone, drum, laundry, foam, the inside of the dishwasher). The widget `cards/ng/widgets/appliance.js` turns the
 drum, tumbles the laundry and draws water, mist, spray, air, the reflection on the glass and the display's digits.
 

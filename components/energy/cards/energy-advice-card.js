@@ -7,6 +7,7 @@
 // symbol and words, so its colour is never the only sign.
 import { attach, esc, header, value, ROWS_CSS, rowHtml } from "./lib/base.js";
 import { define } from "./lib/context.js";
+import { machineName } from "./lib/device-list.js";
 import { formatDate } from "./lib/i18n.js";
 import { busy, doingWords, runningIds, runningOf } from "./lib/running.js";
 import { adviceOf, amount, levelNow, moneyUnit, TONE } from "./lib/level.js";
@@ -56,7 +57,7 @@ function leading(loads) {
   const waits = loads.filter((l) => l.verdict === "wait").sort((a, b) => (startOf(a) ?? Infinity) - (startOf(b) ?? Infinity));
   return loads.find((l) => l.verdict === "now") ?? waits[0] ?? loads.find((l) => l.verdict === "any") ?? loads[0];
 }
-const nameOf = (ctx, l) => l.label ?? (NAMED.includes(l.id) ? ctx.t(`card.advice.load.${l.id}`) : l.kind ? ctx.t(`card.devices.machine.${l.kind}`) : l.id);
+const nameOf = (ctx, l) => l.label ?? (NAMED.includes(l.id) ? ctx.t(`card.advice.load.${l.id}`) : l.kind ? machineName(ctx, { id: l.id, kind: l.kind }) : l.id);
 const reasonOf = (ctx, l) => (REASONS.includes(l.reason) ? ctx.t(`card.advice.reason.${l.reason}`) : "");
 
 function savingOf(ctx, l) {

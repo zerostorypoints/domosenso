@@ -1,8 +1,9 @@
+import { foremost } from "./appliance-rooms.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { makeContext } from "../core/context.js";
 import { isOn } from "./appliance-layout.js";
-import { UNASSIGNED, active, activeUntil, displayWord, facts, lines, machines, meterIds, progress, sentence, settingIds, spaces, under } from "./appliance-data.js";
+import { UNASSIGNED, active, activeUntil, displayWord, facts, lines, machines, meterIds, progress, sentence, settingIds, spaces, under, untold, besideName, shareOf } from "./appliance-data.js";
 import en from "../../../translations/en.json" with { type: "json" };
 import de from "../../../translations/de.json" with { type: "json" };
 import polish from "../../../translations/pl.json" with { type: "json" };
@@ -33,8 +34,8 @@ test("machines are found by their component and sorted by order", () => {
 test("a machine carries what its sensor says, times as dates", () => {
   const readings = { power: "sensor.plug_power" }, controls = { program: "select.washer_program" };
   const { m } = one(sensor("washer", "running", { ...bath, since: iso(14, 2), ends: iso(14, 56), door: "closed", remote: true, controls, readings, phase: "rinse" }));
-  assert.deepEqual(m, { entity: "sensor.appliances_washer", id: "washer", kind: "washer", name: "Washing machine", state: "running", player: null, climate: null, lastMode: null, phase: "rinse", since: at(14, 2), ends: at(14, 56),
-    starts: null, finished: null, lastRun: null, door: "closed", contact: true, powered: null, remote: true, controls, area: "bathroom", area_name: "Bathroom", readings });
+  assert.deepEqual(m, { entity: "sensor.appliances_washer", id: "washer", kind: "washer", name: "Washing machine", state: "running", player: null, climate: null, lastMode: null, runs: null, phase: "rinse", since: at(14, 2), ends: at(14, 56),
+    starts: null, finished: null, lastRun: null, door: "closed", contact: true, powered: null, remote: true, controls, area: "bathroom", area_name: "Bathroom", readings, most: null, typical: false, type: null });
   assert.equal(one(sensor("dryer", "ready", { label: "Upstairs" })).m.name, "Upstairs");
   assert.equal(one(sensor("dryer", "ready"), { lang: "pl" }).m.name, "Suszarka");
   const last = { since: iso(9, 0), finished: iso(10, 30) };
@@ -50,8 +51,81 @@ test("an Area that is a plain number is a text like any other", () => {
   assert.deepEqual(spaces(ctxOf([sensor("washer", "ready", { area: 101, area_name: 101 })], { areas: [101] })).map((s) => s.id), ["101"], "a list may hold numbers");
 });
 
-test("a kind this version does not know is left out", () => {
-  assert.deepEqual(machines(ctxOf([sensor("oven", "running")])), []);
+// SPEC-112: a device is not dropped because this version, or Home Assistant, knows little of it.
+test("a kind this version does not know is there by its name, and nothing of it is waited for", () => {
+  const { ctx, m } = one(sensor("toaster", "on", kitchen));
+  assert.deepEqual([m.name, m.state, lines(ctx, m, NOW).big, active(m, NOW), spaces(ctx)[0].icon], ["toaster", "showing", "On", false, "device"]);
+  assert.deepEqual([one(sensor("toaster", "a new word")).m.state, one(sensor("toaster", "on", { label: "Ours" })).m.name], ["offline", "Ours"]);
+  assert.equal(one(sensor("constructor", "on")).m.name, "constructor");
+});
+test("a device nothing tells the work of says that, and is neither at work nor at rest", () => {
+  const cooker = sensor("cooker", "no_data", { ...kitchen, contact: null, readings: { power: "sensor.w" } }), watts = { "sensor.w": { state: "96", attributes: { unit_of_measurement: "W" } } };
+  const { ctx, m } = one(cooker, { more: watts }), s = lines(ctx, m, NOW);
+  assert.deepEqual([m.name, s.big, s.small, s.meter, active(m, NOW), isOn(m)], ["Cooking processor", "State unknown", [], "96 W", false, false]);
+  assert.equal(sentence(ctx, spaces(ctx)[0], NOW), "Cooking processor does not tell what it does");
+  const beside = ctxOf([cooker, sensor("dishwasher", "ready", kitchen)]);
+  assert.equal(sentence(beside, spaces(beside)[0], NOW), "Dishwasher stands still", "nothing is said for the other");
+  assert.deepEqual(spaces(beside, { all: false }).map((one) => one.machines.map((x) => x.id)), [["dishwasher"]]);
+  assert.deepEqual(spaces(ctxOf([cooker]), { all: false }), []);
+});
+test("an unknown kind that works in runs, as its sensor says, has its states", () => {
+  const says = (state, over) => { const { ctx, m } = one(sensor("bread_maker", state, { ...kitchen, runs: true, ...over })); return [m.state, lines(ctx, m, NOW).big, sentence(ctx, spaces(ctx)[0], NOW)]; };
+  assert.deepEqual(says("done", { finished: iso(14, 20) }), ["done", "Done", "bread_maker is done"]);
+  assert.equal(says("delayed", { starts: iso(18, 0) })[0], "delayed");
+  assert.equal(says("running", { since: iso(14, 0) })[2], "bread_maker is running");
+});
+test("a room is called the same, whether or not the work of a machine in it is known", () => {
+  for (const state of ["no_data", "ready"]) {
+    const ctx = ctxOf([sensor("washer", "ready", kitchen), sensor("cooker", state, kitchen)]);
+    assert.equal(spaces(ctx)[0].title, "Kitchen", state);
+  }
+});
+test("a cooker that is done is done; nothing has to be taken out", () => {
+  const { ctx, m } = one(sensor("cooker", "done", { ...kitchen, since: iso(13, 0), finished: iso(14, 20) }));
+  assert.equal(lines(ctx, m, NOW).big, "Done");
+  assert.equal(sentence(ctx, spaces(ctx)[0], NOW), "Cooking processor is done");
+});
+
+test("a fridge is never told to stand still: it cools or rests, and is waited for in neither", () => {
+  const cools = one(sensor("fridge", "cooling", { ...kitchen, runs: false })), rests = one(sensor("fridge", "idle", { ...kitchen, runs: false, door: "open" }));
+  assert.deepEqual([cools, rests].map(({ ctx, m }) => [m.state, lines(ctx, m, NOW).big, lines(ctx, m, NOW).small, active(m, NOW), isOn(m), untold(m)]),
+    [["chilling", "Cooling", [], false, false, true], ["at_rest", "At rest", ["door open"], false, false, true]]);
+  assert.equal(sentence(cools.ctx, spaces(cools.ctx)[0], NOW), "Fridge is cooling");
+  const beside = ctxOf([sensor("fridge", "cooling", kitchen), sensor("dishwasher", "ready", kitchen)]);
+  assert.equal(sentence(beside, spaces(beside)[0], NOW), "Dishwasher stands still");
+  assert.deepEqual(spaces(beside, { all: false }).map((one) => one.machines.map((x) => x.id)), [["dishwasher"]], "it is not in Ambient");
+});
+test("a room at rest is told by what tells its work, not by its fridge", () => {
+  const all = machines(ctxOf([sensor("fridge", "cooling", { ...kitchen, order: 0 }), sensor("dishwasher", "ready", { ...kitchen, order: 1 })]));
+  assert.equal(foremost(all).kind, "dishwasher");
+});
+test("how much of its full power a device draws stands beside its power, where both are known", () => {
+  const says = (w, over = {}, unit = "W") => { const { ctx, m } = one(sensor("oven", "running", { ...kitchen, readings: { power: "sensor.o" }, power_max: 3500, ...over }));
+    ctx.hass.states["sensor.o"] = { entity_id: "sensor.o", state: String(w), attributes: { unit_of_measurement: unit } };
+    return [shareOf(ctx, m), lines(ctx, m, NOW).meter, facts(ctx, m)[0]?.label]; };
+  assert.deepEqual(says(2100), [60, "2100 W (60%)", "Power · 60%"]);
+  assert.equal(says(2.1, {}, "kW")[0], 60);
+  assert.deepEqual(says(2100, { power_typical: true }), [60, "2100 W (~60%)", "Power · ~60%"], "a usual maximum gives a rough share");
+  assert.equal(says(3600)[0], 100, "a little over its plate is all of it");
+  for (const [w, over] of [[2100, { power_max: null }], [4, {}], ["unavailable", {}]]) assert.equal(says(w, over)[0], null);
+  assert.deepEqual(says(2100, { power_max: null }).slice(1), ["2100 W", "Power"]);
+});
+test("beside a name alone stands what is more than a plain rest", () => {
+  const says = (kind, state, over) => { const { ctx, m } = one(sensor(kind, state, { ...kitchen, ...over })); return besideName(ctx, m); };
+  assert.deepEqual([says("washer", "ready"), says("washer", "offline"), says("cooker", "no_data"), says("fridge", "idle"), says("fridge", "cooling", { door: "open" }), says("fridge", "no_data", { door: "open" })],
+    ["", "No connection", "State unknown", "At rest", "Cooling, door open", "State unknown, door open"]);
+});
+test("a hob that is off is not called so: it may still be hot", () => {
+  const { ctx, m } = one(sensor("hob", "off", { ...kitchen, powered: false }));
+  assert.equal(lines(ctx, m, NOW).big, "Not running");
+});
+test("an oven, a hob and a kettle work like a cooker, and leave nothing to take out", () => {
+  for (const [kind, name] of [["oven", "Oven"], ["hob", "Hob"], ["kettle", "Kettle"], ["coffee_machine", "Coffee machine"]]) {
+    const works = one(sensor(kind, "running", { ...kitchen, since: iso(14, 0) })), over = one(sensor(kind, "done", { ...kitchen, since: iso(14, 0), finished: iso(14, 20) }));
+    assert.deepEqual([sentence(works.ctx, spaces(works.ctx)[0], NOW), active(works.m, NOW), lines(over.ctx, over.m, NOW).big], [`${name} is running`, true, "Done"]);
+    const rests = one(sensor(kind, "ready", kitchen));
+    assert.equal(sentence(rests.ctx, spaces(rests.ctx)[0], NOW), `${name} is not running`);
+  }
 });
 
 test("big says the time left, any moment now, the phase, then the state", () => {

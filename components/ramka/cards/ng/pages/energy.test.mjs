@@ -162,7 +162,7 @@ test("the devices that use the most are a view where the home asks for it", asyn
   const subs = (s, config) => ENERGY.switch(ctxOf(s, { config })).map((x) => x.sub);
   assert.deepEqual(subs(ALL, asked), ["now", "devices", "day", "week"]);
   assert.deepEqual(subs(full, { ...asked, installation_page: true }), ["now", "sources", "installation", "devices", "day", "week"]);
-  assert.equal(ENERGY.switch(ctxOf(ALL, { config: asked }))[1].label, "Devices");
+  assert.equal(ENERGY.switch(ctxOf(ALL, { config: asked }))[1].label, "Usage");
   const { handle } = mountPage(ctxOf(ALL, { sub: "devices", config: asked }));
   await flush();
   assert.deepEqual(shown().map(([type]) => type), [DEVICES]);

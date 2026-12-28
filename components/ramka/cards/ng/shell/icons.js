@@ -37,6 +37,13 @@ const PATHS = {
   air_conditioner: '<rect x="3" y="4" width="18" height="8" rx="2"/><path d="M6.5 9h11M8 15.5c0 1.5-1.5 1.5-1.5 3.5M12 15.5v4M16 15.5c0 1.5 1.5 1.5 1.5 3.5"/>',
   energy_details: '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
   bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7Z"/>',
+  cooker: '<path d="M6 4h12M7 4l1 9h8l1-9M17 6h2.5v5H16.5M5 13h14v7H5zM8 16.5h5"/><circle cx="16" cy="16.5" r="1"/>',
+  oven: '<rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M4 8h16M7.5 5.5h1M15 5.5h1.5M8 11h8v6H8z"/>',
+  hob: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9" r="2"/><circle cx="15.5" cy="9" r="2.6"/><circle cx="8.5" cy="15" r="2.6"/><circle cx="15.5" cy="15" r="2"/>',
+  kettle: '<path d="M7 7h8l1 10H6zM9 7V5h4v2M7 8.5 4 7M16 9h1.5a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H16M5 20h12"/>',
+  coffee_machine: '<path d="M5 3h14v5H5zM5 8v13h14v-2.5H9V8M12.5 8v2.5h3V8M11.5 13h5v2a2.5 2.5 0 0 1-5 0z"/>',
+  fridge: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 14h12M15 7.5v3M15 16.5v1.5"/>',
+  device: '<rect x="5" y="4" width="14" height="16" rx="2.5"/><path d="M9 8h6"/><circle cx="12" cy="14" r="2.5"/>',
   // The controls' icons (v13 #p-controls).
   bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/>',
   blinds: '<path d="M4 4h16M5 4v9h14V4M5 7h14M5 10h14M12 13v4"/><circle cx="12" cy="18.5" r="1.5"/>',

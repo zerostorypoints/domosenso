@@ -3,7 +3,7 @@
 // low or the rooms are many it is its name alone, in as many rows as they need: none hides behind a swipe.
 import { strip, unstrip } from "../shell/strip.js";
 import { icon } from "../shell/icons.js";
-import { isIdle, lines } from "./appliance-data.js";
+import { isIdle, lines, untold } from "./appliance-data.js";
 import { widthOf } from "./appliance-fit.js";
 import { rank } from "./appliance-layout.js";
 import { text, arrange, weightOf } from "./appliance-tile.js";
@@ -14,7 +14,7 @@ const GAP = 14, CLOSE = 8, HIGH = 60, SLIM = 44;
 const BESIDE = 38, ICON = 34, DOT = 15, NAME = 18.5, SAID = 14.6;
 
 // The one machine of a room that is worth a word: what needs somebody, then what works, then what is on.
-export const foremost = (machines) => [...machines].sort((a, b) => rank(a) - rank(b) || isIdle(b) - isIdle(a))[0];
+export const foremost = (machines) => [...machines].sort((a, b) => rank(a) - rank(b) || isIdle(b) - isIdle(a) || untold(a) - untold(b))[0];
 
 // rooms: [{name, said}] -> how the buttons stand in a width: {cols, rows, icon, said, high}; high: of all rows.
 export function roomsIn(rooms, w, low = false) {

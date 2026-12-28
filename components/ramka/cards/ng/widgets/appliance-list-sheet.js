@@ -23,12 +23,13 @@ const CSS = `
 .apm:focus-visible { outline: 2px solid var(--tungsten); outline-offset: 2px; border-radius: var(--r-ctl); }
 `;
 
+const among = (c, ids) => machines(c).filter((m) => ids.includes(m.id));
 export function openResting(ctx, ids) {
   registerSheet(SHEET, {
-    title: (c) => restingCount(c, ids.length),
+    title: (c) => restingCount(c, among(c, ids)),
     mount(host, c) {
       const began = performance.now(), root = host.getRootNode();
-      const list = () => machines(c).filter((m) => ids.includes(m.id)).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+      const list = () => among(c, ids).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
       host.innerHTML = `<style>${CSS}</style><div></div>`;
       function draw() {
         const now = new Date();
@@ -36,7 +37,7 @@ export function openResting(ctx, ids) {
       }
       const onClick = (e) => { const b = e.target.closest?.("[data-row]"); if (b && performance.now() - began >= QUIET_MS) openMachine(c, b.dataset.row); };
       host.addEventListener("click", onClick);
-      const release = keepKeyboard(host.closest(".card"), root, restingCount(c, ids.length)), timer = setInterval(draw, TICK_MS);
+      const release = keepKeyboard(host.closest(".card"), root, restingCount(c, among(c, ids))), timer = setInterval(draw, TICK_MS);
       draw();
       return {
         update(next) { c = next; draw(); },

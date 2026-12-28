@@ -58,7 +58,8 @@ const PREFIX = "sensor.appliances_";
 const known = new Map();
 export const clearMachines = () => known.clear();
 
-// [{entity, id, kind, name (null: by its kind), state, phase, since, ends, starts, finished, stat, rate}], in their order.
+// [{entity, id, kind, name (null: by its kind), state, phase, since, ends, starts, finished, runs, stat, rate}], in their order.
+// runs: whether it works in runs with an end. The sensor says so; one of `appliances` before 0.6.0 has `since` only then.
 export function machinesOf(hass) {
   const found = [];
   for (const [entity, st] of Object.entries(hass?.states ?? {})) {
@@ -71,26 +72,54 @@ export function machinesOf(hass) {
     found.push({ order: Number(a.order) || 0, m: {
       entity, id: String(a.id), kind: a.kind, name: a.label == null || a.label === "" ? null : String(a.label), state: here ? st.state : "offline",
       phase: now.phase ?? null, since: now.since ?? null, ends: now.ends ?? null, starts: now.starts ?? null, finished: now.finished ?? null,
+      runs: typeof a.runs === "boolean" ? a.runs : "since" in a,
       stat: a.readings?.energy ?? null, rate: a.readings?.power ?? null,
     } });
   }
   return found.sort((a, b) => a.order - b.order || (a.m.id < b.m.id ? -1 : 1)).map(({ m }) => m);
 }
 
-// One list of both: the same counter, else the same power sensor, is the same device. The settings name it and say what
-// contains it; a machine they do not have is added. `machine`: its id, or null.
-export function joined(devices, machines, nameOf) {
-  const left = new Set(machines), take = (test) => { const m = [...left].find(test); if (m) left.delete(m); return m; };
+// What a machine is called: by its label, else by its kind, else, for a kind this version has no word for, by its id.
+export function machineName(ctx, m) {
+  if (m.name != null) return m.name;
+  const key = `card.devices.machine.${m.kind}`, word = ctx.t(key);
+  return word === key ? m.id : word;
+}
+
+// One list of both: the same counter, else the same power sensor, is the same device. The settings say what contains it; a machine keeps its own
+// name (SPEC-112). A machine they do not have is added; without a counter (`stat` null) it has only a power, and nothing says whether another
+// meter holds it already (the settings take no device without a counter): `apart`, ranked but not added up.
+// plugOf(id): the device of an entity whose device has one counter and one power sensor; the settings may name the one and the machine the other.
+// {rows: [{stat, rate, name, within, apart, machine (its id, or null), also: [names of other machines on this counter],
+//   meters: true where the settings and the machine name different counters}], unmetered: [names]}
+export function joined(devices, machines, nameOf, plugOf = () => null) {
+  // Those with a counter first, so that the order of the machines decides nothing.
+  const left = new Set([...machines.filter((m) => m.stat), ...machines.filter((m) => !m.stat)]), take = (test) => { const m = [...left].find(test); if (m) left.delete(m); return m; };
   const byMeter = new Map(devices.map((d) => [d, take((m) => m.stat === d.stat)]));
   const rows = devices.map((d) => {
-    const m = byMeter.get(d) ?? (d.rate ? take((one) => one.rate === d.rate) : undefined);
-    return { ...d, rate: d.rate ?? m?.rate ?? null, machine: m?.id ?? null };
+    const m = byMeter.get(d) ?? (d.rate ? take((one) => one.rate === d.rate) : plugOf(d.stat) ? take((one) => !one.stat && one.rate && plugOf(one.rate) === plugOf(d.stat)) : undefined);
+    return { ...d, name: m ? nameOf(m) : d.name, rate: d.rate ?? m?.rate ?? null, apart: false, machine: m?.id ?? null, also: [], meters: !!m?.stat && m.stat !== d.stat };
   });
-  const seen = new Set(rows.map((r) => r.stat));
+  const unmetered = [];
   for (const m of left) {
-    if (!m.stat || seen.has(m.stat)) continue;
-    seen.add(m.stat);
-    rows.push({ stat: m.stat, rate: m.rate, name: nameOf(m), within: null, machine: m.id });
+    const same = rows.find((r) => (m.stat ? r.stat === m.stat : m.rate && (r.rate === m.rate || (!!plugOf(m.rate) && plugOf(m.rate) === plugOf(r.stat)))));
+    if (same) same.also.push(nameOf(m));
+    else if (m.stat || m.rate) rows.push({ stat: m.stat, rate: m.rate, name: nameOf(m), within: null, apart: !m.stat, machine: m.id, also: [], meters: false });
+    else unmetered.push(nameOf(m));
   }
-  return rows;
+  return { rows, unmetered };
+}
+
+// The plugs: entity -> its device, only where that has one counter and one power sensor; of a meter with several circuits nothing says which belong together.
+export function plugs(hass) {
+  const by = new Map();
+  for (const [id, { device_id: device } = {}] of Object.entries(hass?.entities ?? {})) {
+    const what = device && hass.states?.[id]?.attributes?.device_class;
+    if (what !== "energy" && what !== "power") continue;
+    if (!by.has(device)) by.set(device, { energy: [], power: [] });
+    by.get(device)[what].push(id);
+  }
+  const of = new Map();
+  for (const [device, { energy, power }] of by) if (energy.length === 1 && power.length === 1) for (const id of [...energy, ...power]) of.set(id, device);
+  return (id) => of.get(id) ?? null;
 }

@@ -1568,7 +1568,7 @@
       "now": "Now",
       "sources": "Sources",
       "installation": "Installation",
-      "devices": "Devices",
+      "devices": "Usage",
       "forecast": "Forecast"
     },
     "appliances": {
@@ -1591,6 +1591,8 @@
       },
       "no_contact": "no connection",
       "rest_label": "Not running",
+      "others_label": "Others",
+      "more_count": "{count} more",
       "quiet": "Nothing is running",
       "resting": {
         "one": "{count} not running",
@@ -1611,7 +1613,13 @@
         "dishwasher": "Dishwasher",
         "speaker": "Speaker",
         "air_conditioner": "Air conditioner",
-        "tv": "TV"
+        "tv": "TV",
+        "cooker": "Cooking processor",
+        "oven": "Oven",
+        "hob": "Hob",
+        "kettle": "Kettle",
+        "coffee_machine": "Coffee machine",
+        "fridge": "Fridge"
       },
       "mid": {
         "washer": "washing machine",
@@ -1620,7 +1628,13 @@
         "dishwasher": "dishwasher",
         "speaker": "speaker",
         "air_conditioner": "air conditioner",
-        "tv": "TV"
+        "tv": "TV",
+        "cooker": "cooking processor",
+        "oven": "oven",
+        "hob": "hob",
+        "kettle": "kettle",
+        "coffee_machine": "coffee machine",
+        "fridge": "fridge"
       },
       "state": {
         "off": "Off",
@@ -1640,7 +1654,10 @@
         "drying": "Drying",
         "fan": "Fan only",
         "auto": "Auto",
-        "showing": "On"
+        "showing": "On",
+        "no_data": "State unknown",
+        "chilling": "Cooling",
+        "at_rest": "At rest"
       },
       "display": {
         "running": "ON",
@@ -1689,8 +1706,13 @@
         "fan": "{name} moves the air",
         "auto": "{name} is on automatic",
         "not_on": "{name} is off",
+        "not_running": "{name} is not running",
         "showing": "{name} is on",
-        "switched_off": "{name} is off"
+        "switched_off": "{name} is off",
+        "no_data": "{name} does not tell what it does",
+        "chilling": "{name} is cooling",
+        "at_rest": "{name} is at rest",
+        "finished": "{name} is done"
       },
       "all": {
         "off": "{names} are off",
@@ -1720,8 +1742,13 @@
         "fan": "{names} move the air",
         "auto": "{names} are on automatic",
         "not_on": "{names} are off",
+        "not_running": "{names} are not running",
         "showing": "{names} are on",
-        "switched_off": "{names} are off"
+        "switched_off": "{names} are off",
+        "no_data": "{names} do not tell what they do",
+        "chilling": "{names} are cooling",
+        "at_rest": "{names} are at rest",
+        "finished": "{names} are done"
       },
       "and": "{names} and {last}",
       "sheet": {
@@ -1759,7 +1786,9 @@
           "off": "Switch the machine on at its panel.",
           "done": "Open the door and take everything out.",
           "error": "Read the message on the machine's display.",
-          "offline": "Check that the machine has power and a network connection."
+          "offline": "Check that the machine has power and a network connection.",
+          "no_data_power": "The power of this device is measured, but the home is not set up to tell from it whether the device works.",
+          "no_data": "Home Assistant is not told whether this device works. A meter of its power, in a plug or in its circuit, or an integration of the device, would tell it."
         },
         "remote": {
           "washer": "To control it from here, switch on remote control at the washing machine. Many machines ask for this before every start.",
@@ -1838,13 +1867,23 @@
           "washer": "This wash",
           "dryer": "This drying",
           "washer_dryer": "This programme",
-          "dishwasher": "This wash"
+          "dishwasher": "This wash",
+          "cooker": "This cooking",
+          "oven": "This baking",
+          "hob": "This cooking",
+          "kettle": "This boil",
+          "coffee_machine": "Since switched on"
         },
         "last": {
           "washer": "Last wash",
           "dryer": "Last drying",
           "washer_dryer": "Last programme",
-          "dishwasher": "Last wash"
+          "dishwasher": "Last wash",
+          "cooker": "Last cooking",
+          "oven": "Last baking",
+          "hob": "Last cooking",
+          "kettle": "Last boil",
+          "coffee_machine": "Last time on"
         }
       },
       "climate": {

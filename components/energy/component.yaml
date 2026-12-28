@@ -1,7 +1,7 @@
 # Domosenso component manifest: energy (SPEC-100). What electricity costs, which source feeds the home,
 # and whether now is a good moment to start a load. It reads and advises; it switches nothing.
 id: energy
-version: 0.5.4
+version: 0.6.0
 summary: Which source feeds the home, what electricity costs and whether now is a good moment for a load
 description_key: meta.description
 photo: null
@@ -116,8 +116,8 @@ provides:
   surfaces:
     - {id: "custom:energy-advice-card", stability: stable, note: "no config; the headline carries data-verdict; a tap turns the card to its reasons and prices"}
     - {id: "custom:energy-cost-card", stability: stable, note: "no config; a value whose entity is not there is left out"}
-    - {id: "custom:energy-device-card", stability: stable, note: "config stat (energy counter) and rate (power sensor), one of them needed, voltage, current; property run {label, kwh} | null, a further figure; no title and no frame, for a host's window"}
-    - {id: "custom:energy-devices-card", stability: stable, note: "config period (now | today | week | month; default now), the view it opens on; its devices are those of Home Assistant's Energy settings, Individual devices, and the machines of appliances with readings.energy"}
+    - {id: "custom:energy-device-card", stability: stable, note: "config stat (energy counter) and rate (power sensor), one of them needed, voltage, current, max (0.6.0: the full power in W), typical (0.6.0: max is only usual for such a device, so the share says about); property run {label, kwh} | null, a further figure; no title and no frame, for a host's window"}
+    - {id: "custom:energy-devices-card", stability: stable, note: "config period (now | today | week | month; default now), the view it opens on; its devices are those of Home Assistant's Energy settings, Individual devices, and the machines of appliances: ranked by their counter, now also by a power sensor alone, else named as without a meter"}
     - {id: "custom:energy-flow-card", stability: stable, note: "config hours (24 | 168; default 24), parts (list of chart, today, now, battery; default all); a host that sets its height sets --energy-part-min: 0px"}
     - {id: "custom:energy-now-card", stability: stable, note: "config parts (list of flow, today, loads; default all); an appliance of sensor.energy_appliances that runs says so instead of its advice; fills the height its host gives, at least 320 px without one"}
     - {id: "custom:energy-forecast-card", stability: stable, note: "no config; the days sensor.energy_solar_forecast has, five at most, from today while sun is left, else from tomorrow"}

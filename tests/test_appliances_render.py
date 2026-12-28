@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = ROOT / "components/appliances"
 
 WASHER = {"id": "washer", "kind": "washer", "state": "sensor.w_state"}
+NO_POWERS = {"power_min": None, "power_max": None, "power_above": None, "power_typical": False}
 DISHWASHER = {"id": "dishwasher", "kind": "dishwasher", "power": {"entity": "sensor.p", "above": 10, "start_after": 2}}
 
 
@@ -48,7 +49,7 @@ BAD_PLACE_AND_READINGS = [
     ({"id": "washer_"}, "id must be a slug"),
     ({"id": "wash__1"}, "id must be a slug"),
     ({"id": None}, "id must be a slug"),
-    ({"kind": "oven"}, "kind must be"),
+    ({"kind": "toaster"}, "kind must be"),
     ({"kind": None}, "kind must be"),
     ({"state": None}, "state or power"),
     ({"power": {"entity": "sensor.p", "above": 10}}, "state or power"),  # both given
@@ -84,7 +85,11 @@ def test_bad_input_is_refused(tmp_path, change, text):
     ({"power": {"above": 10}}, "power needs entity"),
     ({"power": {"entity": "sensor.p", "above": -1}}, "power.above must be a number"),
     ({"power": {"entity": "sensor.p", "above": 10, "start_after": -1}}, "power.start_after must be a number"),
-    ({"power": {"entity": "sensor.p"}}, "power needs above"),
+    ({"rated": {}}, "rated needs min or max"),
+    ({"rated": {"max": 0}}, "rated.max must be more than 0"),
+    ({"rated": {"max": "2 kW"}}, "rated.max must be a number"),
+    ({"rated": {"min": 90, "max": 80}}, "rated.min must not be more than max"),
+    ({"rated": {"most": 90}}, "most"),
     ({"power": {"entity": "sensor.p", "above": "10"}}, "power.above must be a number"),
     ({"power": {"entity": "sensor.p", "above": 10, "end_after": -1}}, "power.end_after must be a number"),
     ({"power": {"entity": "sensor.p", "above": 10, "below": 1}}, "power.below is not known"),
@@ -1255,7 +1260,7 @@ def test_a_speaker_says_what_its_player_does(tmp_path, word, state, powered, con
     sensor = block["sensor"][0]
     said = {k: native(evaluate(v, world, device=device, **place)) if isinstance(v, str) else v for k, v in sensor["attributes"].items()}
     assert native(evaluate(sensor["state"], world, device=device)) == state
-    assert said == {"component": "appliances", "id": "sofa", "kind": "speaker", "label": "Sofa", "order": 0, "player": "media_player.sofa",
+    assert said == {**NO_POWERS, "component": "appliances", "id": "sofa", "kind": "speaker", "runs": False, "label": "Sofa", "order": 0, "player": "media_player.sofa",
                     "controls": {}, "readings": {"power": "sensor.p"}, "area": "living", "area_name": "Living room", "contact": contact, "powered": powered}
     # A song that changes is no news here.
     assert block["triggers"][2] == {"trigger": "state", "entity_id": "media_player.sofa", "to": None}
@@ -1290,7 +1295,7 @@ def test_a_tv_says_whether_it_is_on_and_no_title(tmp_path, word, state, powered,
     sensor = block["sensor"][0]
     said = {k: native(evaluate(v, world, device=device, **place)) if isinstance(v, str) else v for k, v in sensor["attributes"].items()}
     assert native(evaluate(sensor["state"], world, device=device)) == state
-    assert said == {"component": "appliances", "id": "tv", "kind": "tv", "label": None, "order": 0, "player": "media_player.tv",
+    assert said == {**NO_POWERS, "component": "appliances", "id": "tv", "kind": "tv", "runs": False, "label": None, "order": 0, "player": "media_player.tv",
                     "controls": {}, "readings": {"power": "sensor.p"}, "area": "living", "area_name": "Living room", "contact": contact, "powered": powered}
 
 
@@ -1344,7 +1349,7 @@ def air(tmp_path, word, before=None):
 def test_an_air_conditioner_that_is_on_says_its_mode(tmp_path, word):
     state, said = air(tmp_path, word, {"last_mode": "heat"})
     assert state == word
-    assert said == {"component": "appliances", "id": "ac", "kind": "air_conditioner", "label": None, "order": 0, "climate": "climate.living",
+    assert said == {**NO_POWERS, "component": "appliances", "id": "ac", "kind": "air_conditioner", "runs": False, "label": None, "order": 0, "climate": "climate.living",
                     "last_mode": word, "readings": {"energy": "sensor.e", "compressor": "sensor.c"}, "area": "living", "area_name": "Living room",
                     "contact": True, "powered": True}
 
@@ -1357,3 +1362,215 @@ def test_an_air_conditioner_that_is_off_or_away_keeps_its_last_mode(tmp_path, wo
                          ({"last_mode": "cool"}, None), ({}, None)):
         said = air(tmp_path, word, before)
         assert (said[0], said[1]["powered"], said[1]["contact"], said[1]["last_mode"]) == (state, powered, contact, last)
+
+
+# ---- The home's list of devices (SPEC-112): what each is; an entry of the input adds how its state is known
+
+def with_devices(tmp_path, devices, appliances=()):
+    render_component(COMPONENT, {"appliances": list(appliances)}, tmp_path, ["en"], home={"rooms": [{"id": "kitchen", "name": "Kitchen"}], "devices": devices})
+    return yaml.safe_load((tmp_path / "package.yaml").read_text())
+
+
+METER = {"energy": "sensor.p_energy", "power": "sensor.p"}
+
+
+def test_a_device_nothing_tells_the_work_of_has_a_sensor_that_says_so(tmp_path):
+    pkg = with_devices(tmp_path, [{"id": "cooker", "kind": "cooker", "name": 'The "big" one\'s', "area": "kitchen"}, {"id": "robot", "kind": "vacuum", "meter": METER}])
+    place = {"areas": {"kitchen": "Kitchen"}, "stands": {"sensor.p_energy": "kitchen"}}
+    said = []
+    for block in pkg["template"]:
+        given = {k: native(evaluate(v, {}, **place)) for k, v in block["variables"].items()}
+        sensor = block["sensor"][0]
+        assert sensor["state"] == "no_data"
+        said.append({k: native(evaluate(v, {}, **given, **place)) if isinstance(v, str) else v for k, v in sensor["attributes"].items()})
+    rest = {"component": "appliances", "area": "kitchen", "area_name": "Kitchen", "contact": None, "powered": None}
+    assert said == [{**rest, "id": "cooker", "kind": "cooker", "runs": True, "label": 'The "big" one\'s', "order": 0, "readings": {}, **NO_POWERS},
+                    {**rest, "id": "robot", "kind": "vacuum", "runs": False, "label": None, "order": 1, "readings": METER, **NO_POWERS}]
+
+
+def test_an_entry_with_the_same_id_adds_the_state_and_the_list_the_rest(tmp_path):
+    entry = {"id": "dishwasher", "power": {"entity": "sensor.p", "above": 10}}
+    split = with_devices(tmp_path / "a", [{"id": "dishwasher", "kind": "dishwasher", "name": "Mine", "area": "kitchen", "meter": METER}], [entry])
+    whole = render(tmp_path / "b", [{**entry, "kind": "dishwasher", "label": "Mine", "area": "kitchen", "readings": METER}])
+    assert split == whole
+
+
+def test_the_list_gives_the_order_and_the_other_entries_follow(tmp_path):
+    pkg = with_devices(tmp_path, [{"id": "cooker", "kind": "cooker"}, {"id": "tv", "kind": "tv"}], [WASHER, {"id": "tv", "player": "media_player.tv"}])
+    order = {}
+    for block in pkg["template"]:
+        a = block["sensor"][0]["attributes"]
+        found = a["order"] if isinstance(a["order"], int) else re.search(r"'order': (\d+)", block["variables"]["machine"]).group(1)
+        order[block["sensor"][0]["unique_id"]] = int(found)
+    assert order == {"appliances_cooker": 0, "appliances_tv": 1, "appliances_washer": 2}
+
+
+@pytest.mark.parametrize("devices, entry, text", [
+    ([{"id": "washer", "kind": "dryer"}], WASHER, "washer.kind is 'washer' here and 'dryer' in the devices of the home inputs"),
+    ([{"id": "washer", "kind": "washer", "name": "Mine"}], {**WASHER, "label": "Yours"}, "washer.label is 'Yours' here and 'Mine'"),
+    ([{"id": "washer", "kind": "washer", "meter": METER}], {**WASHER, "readings": {"energy": "sensor.other"}}, "washer.readings.energy is sensor.other here and sensor.p_energy"),
+    ([{"id": "washer", "kind": "washer"}, {"id": "washer", "kind": "washer"}], WASHER, "id washer is there twice"),
+    ([{"id": "washer", "kind": "vacuum"}], {"id": "washer", "state": "sensor.w"}, "washer.kind must be washer"),
+    ([{"id": "washer", "kind": "washer"}], {"id": "washer"}, "washer needs state or power"),
+    ([{"id": "c", "kind": "cooker"}], {"id": "c", "state": "sensor.c"}, "a cooker has no state; use power"),
+])
+def test_what_the_list_and_the_input_say_together_is_checked(tmp_path, devices, entry, text):
+    with pytest.raises(RenderError, match=re.escape(text)):
+        with_devices(tmp_path, devices, [entry])
+
+
+def test_whether_a_kind_works_in_runs_is_told(tmp_path):
+    blocks = render(tmp_path, [WASHER, {"id": "cooker", "kind": "cooker", "power": {"entity": "sensor.p", "above": 10}}, TV])["template"]
+    assert [b["sensor"][0]["attributes"]["runs"] for b in blocks] == [True, True, False]
+
+
+# --- what cooks, and the fridge ---------------------------------------------------------------------------
+
+def by_power(kind, **power):
+    return {"id": kind, "kind": kind, "power": {"entity": "sensor.p", "above": 10, **power}}
+
+
+@pytest.mark.parametrize("kind, quiet", [("cooker", 15), ("oven", 15), ("hob", 2), ("kettle", 0.5), ("coffee_machine", 5)])
+def test_what_cooks_is_known_by_its_power_alone(tmp_path, kind, quiet):
+    (plain,) = machines(by_power(kind))
+    assert plain["power"]["end_after"] == quiet
+    (given,) = machines(by_power(kind, end_after=7))
+    assert given["power"]["end_after"] == 7
+    with pytest.raises(RenderError, match=f"a {kind} has no state; use power"):
+        render(tmp_path, [{"id": kind, "kind": kind, "state": "sensor.w_state"}])
+
+
+@pytest.mark.parametrize("kind, news", [("oven", 30), ("kettle", 10)])
+def test_what_cooks_is_done_only_for_a_while(tmp_path, kind, news):
+    seen = play(tmp_path, by_power(kind), watts((0, 0), (5, 2000), (15, 0)), until=2 * 3600)
+    assert states_of(seen) == ["ready", "running", "done", "ready"]
+    waits = {"oven": 15, "kettle": 0.5}[kind]
+    done = when(seen, "done")
+    assert at((15 + waits) * 60) <= done <= at((16 + waits) * 60)
+    assert seen[-1][0] - done >= timedelta(minutes=news - 1)
+    # A longer wait for the end leaves `done` its time.
+    assert "done" in states_of(play(tmp_path, by_power(kind, end_after=news + 5), watts((0, 0), (5, 2000), (15, 0)), until=3 * 3600))
+
+
+def test_a_hob_that_is_off_is_never_done(tmp_path):
+    # A low step switches the zone on and off within the two minutes: still one use.
+    seen = play(tmp_path, by_power("hob"), watts((0, 0), (5, 1500), (10, 0), (11, 1500), (15, 0)), until=3600)
+    assert states_of(seen) == ["ready", "running", "ready"]
+    assert seen[-1][0] == at(17 * 60)
+
+
+def test_a_coffee_machine_that_keeps_warm_is_one_use_and_never_done(tmp_path):
+    # Warm for half an hour: a short pulse of its heater every three minutes; then off.
+    pulses = [p for m in range(10, 40, 3) for p in ((m, 900), (m + 0.5, 4))]
+    seen = play(tmp_path, by_power("coffee_machine"), watts((0, 0), (5, 1700), (9, 4), *pulses), until=3600)
+    assert states_of(seen) == ["ready", "running", "ready"]
+
+
+FRIDGE = {"id": "fridge", "kind": "fridge", "power": {"entity": "sensor.p", "above": 20}}
+
+
+def fridge_says(tmp_path, fridge, world):
+    block = render(tmp_path, [fridge])["template"][0]
+    device = native(evaluate(block["variables"]["device"], world, areas={}, stands={}))
+    sensor = block["sensor"][0]
+    said = {k: native(evaluate(v, world, device=device, areas={}, stands={})) if isinstance(v, str) else v for k, v in sensor["attributes"].items()}
+    return native(evaluate(sensor["state"], world, device=device)), said
+
+
+@pytest.mark.parametrize("word, unit, state, contact", [
+    ("85", "W", "cooling", True), ("20", "W", "idle", True), ("0.09", "kW", "cooling", True),
+    ("unavailable", "W", "offline", False), ("unknown", "W", "offline", False), ("85", "kWh", "offline", False)])
+def test_a_fridge_says_whether_its_compressor_works(tmp_path, word, unit, state, contact):
+    said_state, said = fridge_says(tmp_path, FRIDGE, {"sensor.p": (word, {"unit_of_measurement": unit})})
+    assert (said_state, said["contact"], said["runs"], said["kind"], said["powered"]) == (state, contact, False, "fridge", None)
+    assert said["readings"] == {"power": "sensor.p"}
+
+
+def test_a_fridge_keeps_its_state_through_a_short_loss(tmp_path):
+    away = {"sensor.p": ("unavailable", {}, at(0), at(0)), "sensor.appliances_fridge": ("cooling", {}, at(0), at(0))}
+    template = render(tmp_path, [FRIDGE])["template"][0]["variables"]["device"]
+    says = [native(evaluate(template, away, now=at(s), areas={}, stands={})) for s in (60, 180)]
+    assert [(d["state"], d["contact"]) for d in says] == [("cooling", False), ("offline", False)]
+
+
+@pytest.mark.parametrize("word, door", [("on", "open"), ("off", "closed"), ("unavailable", None)])
+def test_a_fridge_known_by_its_door_alone(tmp_path, word, door):
+    state, said = fridge_says(tmp_path, {"id": "fridge", "kind": "fridge", "door": "binary_sensor.f"}, {"binary_sensor.f": (word, {})})
+    assert (state, said["door"], said["door_entity"], said["contact"]) == ("no_data", door, "binary_sensor.f", None)
+
+
+@pytest.mark.parametrize("change, text", [
+    ({"state": "sensor.x"}, "a fridge has no state"), ({"power": None}, "needs power or door"),
+    ({"power": {"above": 20}}, "power needs entity"), ({"power": {"entity": "sensor.p", "above": 20, "end_after": 5}}, "end_after")])
+def test_a_fridge_is_checked(tmp_path, change, text):
+    with pytest.raises(RenderError, match=re.escape(text)):
+        render(tmp_path, [{**FRIDGE, **change}])
+
+
+# --- what a device draws ----------------------------------------------------------------------------------
+
+def powers(tmp_path, entry, **listed):
+    """The three attributes of the one sensor, and the limit its rules use."""
+    pkg = with_devices(tmp_path, [{"id": entry["id"], "kind": entry.pop("kind"), **listed}], [entry] if len(entry) > 1 else [])
+    a = pkg["template"][0]["sensor"][0]["attributes"]
+    return [native(evaluate(a[k], {})) for k in ("power_min", "power_max", "power_above")]
+
+
+@pytest.mark.parametrize("listed, power, expected", [
+    ({"rated": {"min": 60, "max": 2200, "source": "plate"}}, {}, [60, 2200, 30]),     # half of its least power
+    ({"rated": {"min": 60, "max": 2200}}, {"above": 12}, [60, 2200, 12]),             # its own curve wins
+    ({"rated": {"max": 2200}}, {}, [None, 2200, 100]),                                # a start by the kind
+    ({}, {}, [None, None, 100]),
+])
+def test_the_power_of_a_device_and_the_limit_made_of_it(tmp_path, listed, power, expected):
+    entry = {"id": "oven", "kind": "oven", "power": {"entity": "sensor.p", **power}}
+    assert powers(tmp_path, entry, **listed) == expected
+
+
+def test_every_kind_known_by_power_has_a_limit_to_start_with(tmp_path):
+    for kind in ("washer", "dryer", "washer_dryer", "dishwasher", "cooker", "oven", "hob", "kettle", "coffee_machine", "fridge"):
+        (tmp_path / kind).mkdir()
+        assert powers(tmp_path / kind, {"id": "d", "kind": kind, "power": {"entity": "sensor.p"}})[2] > 0, kind
+
+
+def test_a_device_without_a_state_tells_its_power_too(tmp_path):
+    assert powers(tmp_path, {"id": "cooker", "kind": "cooker"}, rated={"max": 1500}) == [None, 1500, None]
+
+
+def test_the_limit_made_of_the_least_power_decides(tmp_path):
+    oven = {"id": "oven", "kind": "oven", "rated": {"min": 60}, "power": {"entity": "sensor.p"}}
+    assert states_of(play(tmp_path, oven, watts((0, 28), (5, 40)), until=900)) == ["ready", "running"]
+
+
+def test_two_different_powers_are_refused(tmp_path):
+    with pytest.raises(RenderError, match="oven.rated is"):
+        with_devices(tmp_path, [{"id": "oven", "kind": "oven", "rated": {"max": 1}}], [{"id": "oven", "rated": {"max": 2}, "power": {"entity": "sensor.p"}}])
+    with pytest.raises(RenderError, match="rated.min must not be more than max"):  # also before its meter comes
+        with_devices(tmp_path, [{"id": "oven", "kind": "oven", "rated": {"min": 100, "max": 50}}], [])
+
+
+def test_usual_numbers_are_marked_as_such(tmp_path):
+    def said(**rated):
+        pkg = with_devices(tmp_path, [{"id": "oven", "kind": "oven", "rated": rated}], [])
+        return native(evaluate(pkg["template"][0]["sensor"][0]["attributes"]["power_typical"], {}))
+    assert said(max=2200) is False
+    assert said(max=2200, typical=True) is True
+    with pytest.raises(RenderError, match="typical must be true or false"):
+        render(tmp_path, [{"id": "oven", "kind": "oven", "power": {"entity": "sensor.p"}, "rated": {"max": 2200, "typical": "yes"}}])
+
+
+@pytest.mark.parametrize("known", [False, True])
+def test_a_coffee_machine_says_which_type_it_is(tmp_path, known):
+    def said(**more):
+        power = [{"id": "coffee", "power": {"entity": "sensor.p"}}] if known else []
+        pkg = with_devices(tmp_path, [{"id": "coffee", "kind": "coffee_machine", **more}], power)
+        return native(evaluate(pkg["template"][0]["sensor"][0]["attributes"]["type"], {}))
+    assert said() is None
+    assert said(type="portafilter") == "portafilter"
+    with pytest.raises(RenderError, match="only a coffee_machine has a type"):
+        with_devices(tmp_path, [{"id": "coffee", "kind": "kettle", "type": "automatic"}], [])
+
+
+def test_a_type_that_does_not_exist_is_refused(tmp_path):
+    with pytest.raises(RenderError, match="type must be automatic or portafilter"):
+        render(tmp_path, [{"id": "coffee", "kind": "coffee_machine", "type": "drip", "power": {"entity": "sensor.p"}}])

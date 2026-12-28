@@ -1568,7 +1568,7 @@
       "now": "Jetzt",
       "sources": "Quellen",
       "installation": "Installation",
-      "devices": "Geräte",
+      "devices": "Verbrauch",
       "forecast": "Prognose"
     },
     "appliances": {
@@ -1591,6 +1591,8 @@
       },
       "no_contact": "keine Verbindung",
       "rest_label": "Nicht in Betrieb",
+      "others_label": "Weitere",
+      "more_count": "{count} weitere",
       "quiet": "Nichts läuft",
       "resting": {
         "one": "{count} nicht in Betrieb",
@@ -1611,7 +1613,13 @@
         "dishwasher": "Geschirrspüler",
         "speaker": "Lautsprecher",
         "air_conditioner": "Klimagerät",
-        "tv": "Fernseher"
+        "tv": "Fernseher",
+        "cooker": "Küchenmaschine",
+        "oven": "Backofen",
+        "hob": "Kochfeld",
+        "kettle": "Wasserkocher",
+        "coffee_machine": "Kaffeemaschine",
+        "fridge": "Kühlschrank"
       },
       "mid": {
         "washer": "Waschmaschine",
@@ -1620,7 +1628,13 @@
         "dishwasher": "Geschirrspüler",
         "speaker": "Lautsprecher",
         "air_conditioner": "Klimagerät",
-        "tv": "Fernseher"
+        "tv": "Fernseher",
+        "cooker": "Küchenmaschine",
+        "oven": "Backofen",
+        "hob": "Kochfeld",
+        "kettle": "Wasserkocher",
+        "coffee_machine": "Kaffeemaschine",
+        "fridge": "Kühlschrank"
       },
       "state": {
         "off": "Aus",
@@ -1640,7 +1654,10 @@
         "drying": "Entfeuchtet",
         "fan": "Lüftet",
         "auto": "Automatik",
-        "showing": "Ein"
+        "showing": "Ein",
+        "no_data": "Status unklar",
+        "chilling": "Kühlt",
+        "at_rest": "In Ruhe"
       },
       "display": {
         "running": "LÄUFT",
@@ -1689,8 +1706,13 @@
         "fan": "{name} lüftet",
         "auto": "{name} läuft automatisch",
         "not_on": "{name} ist aus",
+        "not_running": "{name} läuft nicht",
         "showing": "{name} ist an",
-        "switched_off": "{name} ist aus"
+        "switched_off": "{name} ist aus",
+        "no_data": "{name}: Status unklar",
+        "chilling": "{name} kühlt",
+        "at_rest": "{name} ist in Ruhe",
+        "finished": "{name} ist fertig"
       },
       "all": {
         "off": "{names} sind aus",
@@ -1720,8 +1742,13 @@
         "fan": "{names} lüften",
         "auto": "{names} laufen automatisch",
         "not_on": "{names} sind aus",
+        "not_running": "{names} laufen nicht",
         "showing": "{names} sind an",
-        "switched_off": "{names} sind aus"
+        "switched_off": "{names} sind aus",
+        "no_data": "{names}: Status unklar",
+        "chilling": "{names} kühlen",
+        "at_rest": "{names} sind in Ruhe",
+        "finished": "{names} sind fertig"
       },
       "and": "{names} und {last}",
       "sheet": {
@@ -1759,7 +1786,9 @@
           "off": "Schalte das Gerät an seinem Bedienfeld ein.",
           "done": "Öffne die Tür und räume alles aus.",
           "error": "Lies die Meldung auf der Anzeige des Geräts.",
-          "offline": "Prüfe, ob das Gerät Strom und eine Netzwerkverbindung hat."
+          "offline": "Prüfe, ob das Gerät Strom und eine Netzwerkverbindung hat.",
+          "no_data_power": "Die Leistung dieses Geräts wird gemessen, aber es ist nicht eingerichtet, daran zu erkennen, ob es läuft.",
+          "no_data": "Home Assistant erfährt nicht, ob dieses Gerät läuft. Eine Leistungsmessung, im Stecker oder im Stromkreis, oder eine Integration des Geräts würde es melden."
         },
         "remote": {
           "washer": "Damit du von hier aus steuern kannst, schalte an der Waschmaschine die Fernsteuerung ein. Viele Geräte verlangen das vor jedem Start.",
@@ -1838,13 +1867,23 @@
           "washer": "Diese Wäsche",
           "dryer": "Dieser Trockengang",
           "washer_dryer": "Dieses Programm",
-          "dishwasher": "Dieser Spülgang"
+          "dishwasher": "Dieser Spülgang",
+          "cooker": "Dieser Kochgang",
+          "oven": "Dieser Backgang",
+          "hob": "Dieser Kochgang",
+          "kettle": "Dieses Aufkochen",
+          "coffee_machine": "Seit dem Einschalten"
         },
         "last": {
           "washer": "Letzte Wäsche",
           "dryer": "Letzter Trockengang",
           "washer_dryer": "Letztes Programm",
-          "dishwasher": "Letzter Spülgang"
+          "dishwasher": "Letzter Spülgang",
+          "cooker": "Letzter Kochgang",
+          "oven": "Letzter Backgang",
+          "hob": "Letzter Kochgang",
+          "kettle": "Letztes Aufkochen",
+          "coffee_machine": "Letztes Mal an"
         }
       },
       "climate": {

@@ -45,6 +45,25 @@ test("the value on show belongs to the day, also where the history does not have
   await settle();
   assert.equal(words(all(card, ".now")[0]), "1,900 W now, highest today 1,900 W");
 });
+test("how much of its full power it draws, where that is known", async (t) => {
+  const config = { rate: "sensor.w", max: 2200 }, { card, push } = mount(t, { config });
+  await settle();
+  assert.equal(words(all(card, "[data-share]")[0]), "84% of its full power (2,200 W)");
+  assert.equal(all(card, ".part i")[0].getAttribute("style"), "width:84%");
+  push({ "sensor.w": U(2300, "W") });
+  assert.match(words(all(card, "[data-share]")[0]), /^100%/);
+  card.setConfig({ type: "custom:energy-device-card", ...config, typical: true });
+  await settle();
+  assert.equal(words(all(card, "[data-share]")[0]), "about 100% of its full power (typically 2,200 W)");
+  push({ "sensor.w": U("unavailable", "W") });
+  assert.equal(all(card, "[data-share]").length, 0);
+  for (const w of [0, 5, -30]) {
+    push({ "sensor.w": U(w, "W") });
+    assert.match(words(all(card, ".now")[0]), /W now/);
+    assert.equal(all(card, "[data-share], .part").length, 0, `${w} W: next to nothing has no share`);
+  }
+  assert.throws(() => card.setConfig({ type: "custom:energy-device-card", ...config, max: "much" }), /max is a power/);
+});
 test("a power in kW is told in W", async (t) => {
   const { card } = mount(t, { states: { ...STATES, "sensor.w": U(1.2, "kW") }, day: () => ({ "sensor.w": [point(MIDNIGHT, 1.5)] }) });
   await settle();

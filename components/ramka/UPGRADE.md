@@ -10,6 +10,16 @@ restart HA to create the per-screen selectors and reload the dashboard. With `ph
 look in **Settings → Photo captions**. The title and date start visible, camera details off,
 text light and both shading options standard. No reimport is needed.
 
+## 0.68.0 (unreleased) · One list of a home's devices (SPEC-112)
+
+Nothing to do. With `appliances` 0.6.0 and `energy` 0.6.0:
+
+- The view *Devices* of the Energy page is called *Usage*, so that *Devices* is one page. It names the machines without a meter under its list.
+- A device of the home inputs that nothing tells the work of stands on the page Appliances as "State unknown". Ambient leaves it out.
+- A kind this version has no picture of is shown by its name with a plain icon; before, it was missing without a word.
+- Where a device's full power is known (`rated`), its tile and its window say how much of it is drawn now.
+- New kinds with their own pictures: `cooker` (a cooking processor), `oven`, `hob`, `kettle`, `coffee_machine` (two, by its `type`) and `fridge`. Ramka only shows them.
+
 ## 0.67.0 · Photos: none twice in a while, and large folders come less often
 
 Restart Home Assistant after the deploy: there is a new helper, `input_number.<prefix>_photo_repeat`. It starts at 1000. What changes on the photos page:
