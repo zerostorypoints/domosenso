@@ -49,8 +49,8 @@ button > * { pointer-events: none; }
 .fig b i { font-style: normal; font-size: var(--t-sub); letter-spacing: 0; color: var(--muted); }
 .fig small { min-height: 1.3em; }
 .fig em { display: block; font-style: normal; font-size: var(--t-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.fig .mix { margin: 6px 12px 4px 0; } .fig .mix i { height: 6px; border-radius: 3px; }
-.fig .sun { display: block; font-size: var(--t-sub); color: var(--muted); }
+.fig > .mix { display: flex; min-height: 6px; max-width: calc(100% - 12px); margin: 6px 0 4px; } .fig .mix i { height: 6px; border-radius: 3px; }
+.fig .sun { display: block; min-height: 1.3em; font-size: var(--t-sub); color: var(--muted); }
 .price { margin-bottom: 6px; font-size: var(--t-body); color: var(--muted); }
 .more { display: flex; flex-wrap: wrap; gap: 0 26px; margin-top: 12px; border-top: 1px solid var(--line); }
 .more button { min-height: 44px; font-size: var(--t-body); color: var(--muted); }
@@ -100,11 +100,11 @@ const content = {
       const m = money(ctx, value, ctx.state(id).attrs.unit_of_measurement);
       return `<em data-cost>${m.unit && !complete ? "~" : ""}${esc([m.value, m.unit].filter(Boolean).join(" "))}</em>`;
     }
-    // Where it came from: the bar of its source, and the sun's part in words; nothing where this device has no such counter. `late`: since when it was counted.
+    // Where it came from: the bar of its source, and the sun's part in words; nothing where this device has no such counter, and only their place while they are not known. `late`: since when it was counted.
     function sunHtml(value, green, since, late = "") {
       if (!greenOf(ctx.hass, stat)) return "";
       const parts = partsOf({ value, green, since }), text = shareText(ctx, parts);
-      return `${text ? barHtml(ctx, parts, value) : ""}<span class="sun" data-sun>${esc([text, text && late].filter(Boolean).join(", "))}</span>`;
+      return `${text ? barHtml(ctx, parts, value) : '<span class="mix"></span>'}<span class="sun" data-sun>${esc([text, text && late].filter(Boolean).join(", "))}</span>`;
     }
     function powerHtml() {
       const now = Date.now(), w = watts();
@@ -129,7 +129,7 @@ const content = {
         // The cost began later than the kWh: it says since when, unless the kWh do already.
         const paid = costOf(ctx.hass, stat), spent = sums[p] && paid ? countedIn(sums[p], paid) : null, late = spent?.since != null && spent.since > (c?.since ?? sums[p].start) ? ctx.t("card.devices.since", { time: moment(spent.since, how) }) : "";
         const sun = greenOf(ctx.hass, stat), green = sums[p] && sun ? countedIn(sums[p], sun) : null, begun = green?.since ?? sums[p]?.start, told = Math.max(c?.since ?? 0, spent?.since ?? 0, sums[p]?.start ?? 0);
-        const sunny = green ? sunHtml(c?.value ?? null, green.value, green.value == null ? null : countedIn({ ...sums[p], start: begun, end: green.until ?? sums[p].end }, stat).value, begun > told ? ctx.t("card.devices.since", { time: moment(begun, how) }) : "") : "";
+        const sunny = !green ? sunHtml(null, null, null) : sunHtml(c?.value ?? null, green.value, green.value == null ? null : countedIn({ ...sums[p], start: begun, end: green.until ?? sums[p].end }, stat).value, begun > told ? ctx.t("card.devices.since", { time: moment(begun, how) }) : "");
         return figure(p, t(p), c?.value ?? null, [note, late].filter(Boolean).join(", "), stat, costHtml(spent?.value ?? null, !paid || ctx.state(paid).attrs.complete !== false) + sunny);
       }).join("")}</div>`;
     }

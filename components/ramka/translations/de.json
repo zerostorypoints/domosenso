@@ -1814,6 +1814,11 @@
       "whole_home": "Ganzes Zuhause",
       "at_least": "mindestens {value}",
       "draws_now": "{room}, Leistung jetzt: {value}",
+      "source": {
+        "sun": "von der Sonne",
+        "partly": "teils von der Sonne",
+        "grid": "aus dem Netz"
+      },
       "rooms": "Räume",
       "devices": {
         "one": "{count} Gerät",

@@ -91,3 +91,9 @@ test("a cost takes a line below the power, and the words give it its place", () 
   assert.deepEqual([one({ power, cost: "2.15\u00a0zł/h", big: "On" }).aside, one({ power, cost: "2.15\u00a0zł/h", big: "Take out the dishes now" }).aside], [true, false], "its lines end level at the right, and begin level below the words");
   assert.ok(one({ power: "5\u00a0W", cost: "12.15\u00a0zł/h" }).tw >= one({ power: "5\u00a0W" }).tw);
 });
+
+test("a sun beside the cost has its width counted", () => {
+  const near = { nm: [15, 21], big: [20, 40], ln: [13, 18], rest: 30, whole: 150 }, one = (more) => fitTiles([{ name: "Dishwasher", big: "Rinsing", said: [["Ends 22:19"]], rest: false, power: "5\u00a0W", cost: "12.15\u00a0zł/h", ...more }], { w: 300, h: 330 }, near).items[0];
+  assert.ok(one({ sun: true }).tw > one({}).tw || one({ sun: true }).big < one({}).big);
+  assert.deepEqual(one({ sun: false }), one({}));
+});

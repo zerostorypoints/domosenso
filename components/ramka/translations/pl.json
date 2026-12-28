@@ -1814,6 +1814,11 @@
       "whole_home": "Cały dom",
       "at_least": "co najmniej {value}",
       "draws_now": "{room}, pobór teraz: {value}",
+      "source": {
+        "sun": "ze słońca",
+        "partly": "częściowo ze słońca",
+        "grid": "z sieci"
+      },
       "rooms": "Pomieszczenia",
       "devices": {
         "one": "{count} urządzenie",

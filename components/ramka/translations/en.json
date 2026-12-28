@@ -1814,6 +1814,11 @@
       "whole_home": "Whole home",
       "at_least": "at least {value}",
       "draws_now": "{room}, power now: {value}",
+      "source": {
+        "sun": "from the sun",
+        "partly": "partly from the sun",
+        "grid": "from the grid"
+      },
       "rooms": "Rooms",
       "devices": {
         "one": "{count} device",

@@ -17,7 +17,7 @@ export function costOf(hass, id) {
 }
 const counted = (ctx) => Object.keys(ctx.hass?.states ?? {}).some((id) => RATE.test(id));
 
-// "2,15 zł/h"; "~" before one that leaves something out; a dash while nobody knows it.
+// "2.15 €/h"; "~" before one that leaves something out; a dash while nobody knows it.
 export function rateText(ctx, id) {
   const st = id ? ctx.hass?.states?.[id] : null, v = parseFloat(st?.state);
   if (!Number.isFinite(v)) return DASH;

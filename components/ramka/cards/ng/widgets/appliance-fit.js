@@ -6,7 +6,7 @@
 // form: "beside" and "above": the whole machine; "crop": its telling part, large in the upper right corner, faded out
 // before the words at the lower left. tw, th: the corner the words take, their distance to the edge included. high: the
 // highest words, above which all machines stand level.
-// tiles: {name, big, power, cost, said, rest}; power: what stands right of the large text, in the name's size (none: null); cost: a line below it (none: ""); said: the line below in several lengths, each a list of parts, the longest first.
+// tiles: {name, big, power, cost, said, rest}; power: what stands right of the large text, in the name's size (none: null); cost: a line below it (none: ""), with the sign of the sun (sun: true); said: the line below in several lengths, each a list of parts, the longest first.
 // sizes: [least, most, tight] of name, large text and line, in px; tight: where even the least has no room; whole: how high
 // a whole machine is at least. width(text, "nm" | "big" | "pw" | "ln"): how wide a text is, in em; without it about so wide.
 
@@ -36,8 +36,8 @@ const nameOf = (t, width) => { const all = words(t.name, "nm", width); all[0] +=
 const lineOf = (said, col, width) => said.flatMap((s, i, all) => { const w = width(s + (i < all.length - 1 ? DOT : ""), "ln"); return w <= col ? [w] : words(s, "ln", width); });
 
 // The large text with the power (px) at its right (aside), or under it: {w, h, aside}, in px.
-const POWER_GAP = .6, COST = .9;
-const powerWide = (t, nm, width) => (t.power ? Math.max(width(t.power, "pw"), t.cost ? width(t.cost, "pw") * COST : 0) * nm : 0);
+const POWER_GAP = .6, COST = .9, SUN = 1.4;
+const powerWide = (t, nm, width) => (t.power ? Math.max(width(t.power, "pw"), t.cost ? (width(t.cost, "pw") + (t.sun ? SUN : 0)) * COST : 0) * nm : 0);
 function powerIn(col, b, size, pw, nm, paid) {
   const low = paid ? nm * COST * 1.25 : 0;
   const w = b.w * size, h = b.n * size * 1.12;

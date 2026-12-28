@@ -51,7 +51,8 @@ button.r { cursor: pointer; }
 .n { grid-area: n; min-width: 0; font-size: var(--t-lead); overflow-wrap: anywhere; }
 .n small { display: block; margin-top: 2px; font-size: var(--t-sub); color: var(--muted); }
 .b { grid-area: b; min-width: 0; font-size: var(--t-sub); color: var(--muted); }
-.b i { display: block; height: 10px; min-width: 2px; border-radius: 5px; background: var(--s1); }
+.b i { display: block; height: 10px; min-width: 2px; border-radius: 5px; }
+.b > i { background: var(--s1); }
 .v, .s { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .v { grid-area: v; font-size: var(--t-lead); }
 .v small { font-size: var(--t-sub); color: var(--muted); }
@@ -61,7 +62,6 @@ button.r { cursor: pointer; }
 .list[data-costs] { --s: 104px; }
 .list[data-costs] .s { font-size: var(--t-body); }
 .s small { font-size: var(--t-sub); }
-.b .mix i { height: 10px; border-radius: 5px; }
 .legend { display: flex; flex: none; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 6px; color: var(--muted); font-size: var(--t-sub); }
 .legend i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; }
 .since { flex: none; color: var(--muted); font-size: var(--t-sub); text-align: right; }

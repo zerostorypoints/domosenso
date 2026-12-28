@@ -48,6 +48,10 @@ export function cases() {
   add("page-appliances-tv", { page: "appliances", machines: "tvbeside" }, BOTH);
   add("sheet-tv", { page: "appliances", machines: "tv", tap: '[data-machine="tv"]', expect: '.sheet.on [data-role="source"]' }, BOTH);
   add("sheet-device", { page: "appliances", machines: "device", tap: '[data-machine="washer"]', tabs: "energy" }, UPRIGHT);
+  // How much of the electricity came from the sun (SPEC-115): the list, the window and the page of the devices.
+  for (const [n, q] of [["now", { page: "energy/rooms", devices: "now" }], ["month", { page: "energy/devices", devices: "month", lang: "de" }]]) add(`sunny-usage-${n}`, { ...q, machines: "socketshome-sunny" }, BOTH);
+  add("sunny-appliances", { page: "appliances/kitchen", machines: "socketshome-sunny" }, ["430x932"]);
+  add("sheet-sunny", { page: "appliances/kitchen", machines: "socketshome-sunny", tap: '[data-machine="dishwasher"]', tabs: "", expect: ".sheet.on .dv" }, BOTH);
   return out;
 }
 

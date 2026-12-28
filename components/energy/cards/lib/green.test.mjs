@@ -36,9 +36,12 @@ test("the share is of what is known", () => {
   assert.match(shareText(ctx, { sun: 0.004, grid: 1, unknown: 0 }), / 0\u00a0%$/);
 });
 test("a bar has a piece of each part that is there, together as long as the value", () => {
-  assert.equal(barHtml(ctx, { sun: 1, grid: 1, unknown: 0 }, 4), '<span class="mix" style="width:50%" role="img" aria-label="card.devices.from_sun 50\u00a0%"><i data-part="sun" style="flex-grow:1"></i><i data-part="grid" style="flex-grow:1"></i></span>');
+  assert.equal(barHtml(ctx, { sun: 1, grid: 1, unknown: 0 }, 4), '<span class="mix" style="width:50%" role="img" aria-label="card.devices.from_sun 50\u00a0%"><i data-part="sun" style="flex-grow:50"></i><i data-part="grid" style="flex-grow:50"></i></span>');
   assert.equal((barHtml(ctx, { sun: 2, grid: 0, unknown: 0 }, 2).match(/<i /g) ?? []).length, 1);
   assert.equal((barHtml(ctx, { sun: 0.001, grid: 2, unknown: 0 }, 2).match(/<i /g) ?? []).length, 1, "less than a hundredth is not to be seen");
   assert.match(barHtml(ctx, { sun: 0, grid: 0, unknown: 2 }, 2), /aria-label="card\.devices\.source\.unknown"><i data-part="unknown"/);
   assert.equal(barHtml(ctx, { sun: 0, grid: 0, unknown: 0 }, 2), "");
+});
+test("a bar of less than one kWh is filled too: growing parts that add up to less than 1 leave a gap", () => {
+  assert.match(barHtml(ctx, { sun: 0.1, grid: 0.3, unknown: 0 }, 0.4), /width:100%.*flex-grow:25".*flex-grow:75"/);
 });

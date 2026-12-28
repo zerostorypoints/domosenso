@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeContext } from "../core/context.js";
-import { HOME, figureOf, ownPower, powerOf, wattsHtml } from "./room-power.js";
+import { HOME, figureOf, ownPower, placeIds, powerOf, wattsHtml } from "./room-power.js";
 
 const NB = "\u00a0", w = (state, unit = "W", more = {}) => ({ state: String(state), attributes: { unit_of_measurement: unit, ...more } });
 const ctxOf = (states, config = {}, lang = "pl") => makeContext({ hass: { language: lang, states }, config: { appliances_page: true, ...config }, size: { w: 1280, h: 800 } });
@@ -51,4 +51,14 @@ test("the unit and the words are smaller than the number", () => {
   assert.equal(wattsHtml(`1800${NB}W`), `1800<i>${NB}W</i>`);
   assert.equal(wattsHtml(`co najmniej 1950${NB}W`), `<i>co najmniej </i>1950<i>${NB}W</i>`);
   assert.deepEqual([wattsHtml("—"), wattsHtml("<b> 1")], ["—", "<i>&lt;b&gt; </i>1"]);
+});
+
+test("the figure has the sun beside its cost, and its words in the label", () => {
+  const P = KITCHEN, G = `${KITCHEN}_green`, st = { [P]: w(1000, "W", { complete: true }), "sensor.energy_meter_area_kitchen_cost_rate": w(1, "PLN/h"), [G]: w(500) };
+  const { sun, label } = figureOf(ctxOf(st), kitchen);
+  assert.match(sun, /data-sun="half"/);
+  assert.equal(label, `Kuchnia, pobór teraz: 1000${NB}W, 1,00${NB}zł/h, częściowo ze słońca`);
+  assert.ok(placeIds({ states: st }, kitchen).includes(G));
+  delete st[G];
+  assert.equal(figureOf(ctxOf(st), kitchen).sun, undefined);
 });

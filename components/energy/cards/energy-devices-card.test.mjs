@@ -549,20 +549,21 @@ const SUNNY = { ...PRICED, "sensor.energy_meter_sockets_power_green": Z(1000, "W
   "sensor.energy_meter_sockets_energy_green": Z(4, "kWh"), [`${VM("dish")}_energy_green`]: Z(3, "kWh"), [`${VM("ac")}_energy_green`]: Z(1, "kWh"), "sensor.energy_meter_area_kitchen_energy_green": Z(4, "kWh") };
 const sunny = { ...priced, "sensor.energy_meter_sockets_energy_green": [row(MIDNIGHT, 1.5), LAST], [`${VM("dish")}_energy_green`]: [row(MIDNIGHT, 1.4), LAST],
   [`${VM("ac")}_energy_green`]: [row(MIDNIGHT, 1), LAST], "sensor.energy_meter_area_kitchen_energy_green": [row(MIDNIGHT, 2.5), LAST] };
-const parts = (el) => Object.fromEntries([...el.querySelectorAll("[data-part]")].map((i) => [i.dataset.part, Math.round(Number(i.style.flexGrow) * 100) / 100]));
+const pct = (o) => { const all = Object.values(o).reduce((a, b) => a + b, 0); return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round((100 * v) / all)])); };
+const parts = (el) => Object.fromEntries([...el.querySelectorAll("[data-part]")].map((i) => [i.dataset.part, Math.round(Number(i.style.flexGrow))]));
 const partsBy = (card, key) => parts(all(card, `[data-key="${key}"]`)[0]), said = (card, key) => all(card, `[data-key="${key}"] .mix`)[0]?.getAttribute("aria-label").replace("\u00a0", " ");
 const legend = (card) => all(card, ".legend").filter((e) => !e.hidden).map(words).join();
 
 test("now: each bar in the sun's part and the grid's, together as long as before", async (t) => {
   const { card } = mount(t, { states: SUNNY, prefs: BARE, language: "pl", config: { view: "rooms" } });
   await settle();
-  assert.deepEqual(partsBy(card, "machine:dish"), { sun: 900, grid: 900 });
+  assert.deepEqual(partsBy(card, "machine:dish"), pct({ sun: 900, grid: 900 }));
   assert.equal(said(card, "machine:dish"), "50 % ze słońca");
   assert.equal(all(card, '[data-key="machine:dish"] .mix')[0].style.width, `${((100 * 1800) / 1950).toFixed(1)}%`);
-  assert.deepEqual(partsBy(card, "rest:meter:sockets"), { sun: 100, grid: 50 }, "what is left of the meter is left of its sun");
-  assert.deepEqual(partsBy(card, "room:kitchen"), { sun: 1000, grid: 950 });
-  assert.deepEqual(partsBy(card, "machine:washer"), { unknown: 400 });
-  assert.deepEqual(partsBy(card, "unassigned"), { unknown: 650 });
+  assert.deepEqual(partsBy(card, "rest:meter:sockets"), pct({ sun: 100, grid: 50 }), "what is left of the meter is left of its sun");
+  assert.deepEqual(partsBy(card, "room:kitchen"), pct({ sun: 1000, grid: 950 }));
+  assert.deepEqual(partsBy(card, "machine:washer"), pct({ unknown: 400 }));
+  assert.deepEqual(partsBy(card, "unassigned"), pct({ unknown: 650 }));
   assert.equal(legend(card), "ze słońca z sieci nie wiadomo skąd");
   assert.match(byKey(card, "machine:dish"), /1800 W 2,14 zł\/h$/, "no text is added");
 });
@@ -570,8 +571,8 @@ test("now: each bar in the sun's part and the grid's, together as long as before
 test("a day: all from the sun is one part, and the legend names only what is there", async (t) => {
   const { card, asked, push } = mount(t, { states: SUNNY, prefs: BARE, language: "pl", config: { period: "today" }, stats: (m) => (m.period === "hour" ? {} : sunny) });
   await settle();
-  assert.deepEqual(parts(of(card, `${VM("ac")}_energy`)), { sun: 1 });
-  assert.deepEqual(parts(of(card, `${VM("dish")}_energy`)), { sun: 1.4, grid: 0.6 });
+  assert.deepEqual(parts(of(card, `${VM("ac")}_energy`)), pct({ sun: 1 }));
+  assert.deepEqual(parts(of(card, `${VM("dish")}_energy`)), pct({ sun: 1.4, grid: 0.6 }));
   assert.equal(legend(card), "ze słońca z sieci");
   assert.ok(asked.some((m) => m.statistic_ids?.includes(`${VM("dish")}_energy_green`)));
   assert.equal(all(card, ".since").filter((e) => /słońc/.test(words(e))).length, 0);
@@ -583,7 +584,7 @@ test("what was used before the count began is grey, and it is told once since wh
   const { card } = mount(t, { states: SUNNY, prefs: BARE, language: "pl", config: { period: "today" }, stats: (m) => (m.period === "hour" ? {} : late) });
   await settle();
   const dish = of(card, `${VM("dish")}_energy`);
-  assert.deepEqual(parts(dish), { sun: 0.5, grid: 0.5, unknown: 1 });
+  assert.deepEqual(parts(dish), pct({ sun: 0.5, grid: 0.5, unknown: 1 }));
   assert.equal(dish.querySelector(".mix").getAttribute("aria-label").replace("\u00a0", " "), "50 % ze słońca");
   assert.match(legend(card), /nie wiadomo skąd$/);
 });
@@ -591,7 +592,7 @@ test("what was used before the count began is grey, and it is told once since wh
 test("a room that lacks a member's part shows that member's use as unknown", async (t) => {
   const { card } = mount(t, { states: { ...SUNNY, "sensor.energy_meter_area_kitchen_power": sum(2350, "W"), "sensor.energy_meter_area_kitchen_power_green": Z(1000, "W", { complete: false }) }, prefs: BARE, language: "pl", config: { view: "rooms" } });
   await settle();
-  assert.deepEqual(partsBy(card, "room:kitchen"), { sun: 1000, grid: 950, unknown: 400 });
+  assert.deepEqual(partsBy(card, "room:kitchen"), pct({ sun: 1000, grid: 950, unknown: 400 }));
 });
 
 test("a home that does not count the sun looks as before", async (t) => {
@@ -606,5 +607,5 @@ test("the bar follows the sun while the power stands", async (t) => {
   const { card, push } = mount(t, { states: SUNNY, prefs: BARE, language: "pl", config: { view: "rooms" } });
   await settle();
   push({ [`${VM("dish")}_power_green`]: Z(1800, "W") });
-  assert.deepEqual(partsBy(card, "machine:dish"), { sun: 1800 });
+  assert.deepEqual(partsBy(card, "machine:dish"), pct({ sun: 1800 }));
 });

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import "../widgets/testing/demo.mjs";
 import { makeContext } from "../core/context.js";
-import { headerHtml } from "./header.js";
+import { aroundFigure, figureIn, headerHtml } from "./header.js";
 
 const header = (n) => {
   const ctx = Object.assign(makeContext({ hass: { language: "en", states: {} }, config: {}, navigate() {}, size: { w: 820, h: 1180 } }), { route: { page: "energy", sub: null } });
@@ -36,6 +36,11 @@ test("a page's figure stands between its title and its sentence, as a button whe
   assert.equal(side.match(/class="fig"/g).length, 1);
 });
 
+test("the sun stands after the cost, inside the figure", () => {
+  const sun = '<svg class="sun" data-sun="full"><circle/></svg>', html = withFigure({ text: "1950\u00a0W", cost: "2,33\u00a0zł/h", sun, label: "x", go: null }, { w: 1280, h: 800 });
+  assert.ok(html.includes(`<i>\u00a0zł/h</i>${sun}</span></span>`));
+  assert.ok(figureIn(html).includes(sun) && !aroundFigure(html).includes(sun), "a sun that changes redraws the figure only");
+});
 test("the cost stands in the same figure, after the power", () => {
   const html = withFigure({ text: "1950\u00a0W", cost: "2,33\u00a0zł/h", label: "x", go: null }, { w: 1280, h: 800 });
   assert.match(html, /1950<i>\u00a0W<\/i><span class="ct">2,33<i>\u00a0zł\/h<\/i><\/span><\/span>/);

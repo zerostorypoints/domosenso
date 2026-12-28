@@ -137,3 +137,14 @@ test("what a run cost comes with its kWh, in one request; a cost younger than th
   assert.deepEqual(asked, [["sensor.kwh", "sensor.cost"]]);
   assert.deepEqual([await read([row(20, 0), row(30, 0.1)]), await read([])], [null, null]);
 });
+
+test("how much of a run came from the sun comes with it, in kWh; not from a counter younger than the run", async () => {
+  const now = new Date("2026-09-06T12:00:00Z"), from = now.getTime() - 3600e3, rows = (at, ...v) => v.map((s, i) => ({ s: String(s), lu: (at + i * 60e3) / 1000 }));
+  const read = async (green) => {
+    const unit = (u) => ({ attributes: { unit_of_measurement: u } }), hass = { connection: {}, states: { "sensor.kwh": unit("kWh"), "sensor.green": unit("Wh") }, callWS: async () => ({ "sensor.kwh": rows(from, 1, 2), "sensor.green": green }) };
+    return (await readRun(hass, { entity: "sensor.m", state: "running", since: new Date(from), readings: { energy: "sensor.kwh", green: "sensor.green" } }, now)).green;
+  };
+  assert.equal(await read(rows(from, 100, 600)), .5);
+  assert.equal(await read(rows(from + 1800e3, 0, 600)), null);
+  assert.equal(await read([]), null);
+});

@@ -87,3 +87,10 @@ test("no run, or one whose readings are gone, is no figure", async (t) => {
   clearRuns();
   assert.equal((await show(t, ctxOf("ready", { last_run: { since: iso(-60), finished: iso(-10) } }, []))).card.run, null);
 });
+
+test("this run comes with its kWh from the sun where the device counts them", async (t) => {
+  const K = "sensor.energy_meter_device_d_energy", G = `${K}_green`, ctx = ctxOf("running", { since: iso(-60), readings: { energy: K, power: "sensor.w" } });
+  Object.assign(ctx.hass.states, { [K]: st(12, { unit_of_measurement: "kWh" }), [G]: st(3, { unit_of_measurement: "kWh" }) });
+  ctx.hass.callWS = async () => ({ [K]: counted(10, 10.6), [G]: counted(3, 3.3) });
+  assert.ok(Math.abs((await show(t, ctx)).card.run.green - .3) < 1e-9);
+});

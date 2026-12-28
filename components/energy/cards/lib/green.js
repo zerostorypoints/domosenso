@@ -35,5 +35,5 @@ const short = (n) => String(Number(n.toFixed(3)));
 export function barHtml(ctx, parts, most) {
   const all = parts.sun + parts.grid + parts.unknown;
   if (!(all > 0)) return "";
-  return `<span class="mix" style="width:${((100 * all) / most).toFixed(1).replace(/\.0$/, "")}%" role="img" aria-label="${esc(shareText(ctx, parts) || ctx.t("card.devices.source.unknown"))}">${seen(parts).map((k) => `<i data-part="${k}" style="flex-grow:${short(parts[k])}"></i>`).join("")}</span>`;
+  return `<span class="mix" style="width:${((100 * all) / most).toFixed(1).replace(/\.0$/, "")}%" role="img" aria-label="${esc(shareText(ctx, parts) || ctx.t("card.devices.source.unknown"))}">${seen(parts).map((k) => `<i data-part="${k}" style="flex-grow:${short((100 * parts[k]) / all)}"></i>`).join("")}</span>`;
 }

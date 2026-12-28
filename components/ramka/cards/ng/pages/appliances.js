@@ -14,6 +14,7 @@ import { registerPage } from "../shell/pages.js";
 import { CHEVRON, esc } from "../widgets/base.js";
 import { applianceIds, besideName, clock, displayWord, facts, lines, machines as machinesOf, meterIds, progress, sentence, partName, settingIds, spaces, span, untold } from "../widgets/appliance-data.js";
 import { costIds } from "../widgets/cost.js";
+import { sunIds } from "../widgets/sun-sign.js";
 import { figureOf, isKnown, ownPower, placeIds } from "../widgets/room-power.js";
 import { TOKENS } from "../design/tokens.js";
 import { mountMachine } from "../widgets/appliance.js";
@@ -301,7 +302,7 @@ ${ROOMS_CSS}`;
       update,
       onCover(c) { ctx = c; view.onCover(inner()); },
       destroy() { if (LIVE === live) LIVE = null; bar?.destroy(); view.destroy(); host.replaceChildren(); },
-      get entities() { return [...view.entities, ...placeIds(ctx.hass, placeOf(ctx)), ...costIds(ctx.hass, spaces(ctx).flatMap((s) => s.machines))]; },
+      get entities() { return [...view.entities, ...placeIds(ctx.hass, placeOf(ctx)), ...costIds(ctx.hass, spaces(ctx).flatMap((s) => s.machines)), ...sunIds(ctx.hass, spaces(ctx).flatMap((s) => s.machines.map((m) => m.readings?.power)))]; },
     };
   },
 };
@@ -338,7 +339,7 @@ function mountRoom(host, ctx) {
     el.dataset.state = m.state;
     el.toggleAttribute("data-ajar", m.door === "open" && slotOf(m) > 1);
     el.dataset.weight = weightOf(m);
-    text(parts.nm, m.name); watts(parts.pw, s.power, s.cost); text(parts.st, status, true); parts.st.hidden = !status && el.dataset.weight === "rest"; text(parts.ph, s.phase);
+    text(parts.nm, m.name); watts(parts.pw, s.power, s.cost, s.sun?.html); text(parts.st, status, true); parts.st.hidden = !status && el.dataset.weight === "rest"; text(parts.ph, s.phase);
     text(parts.big, s.big); parts.big.style.setProperty("--w", Math.max(...s.big.split(" ").map(widthOf)).toFixed(2));
     parts.big.style.setProperty("--whole", widthOf(s.big).toFixed(2));
     list(parts.sm, small);
@@ -355,7 +356,7 @@ function mountRoom(host, ctx) {
     parts.bar.toggleAttribute("data-parts", !!past && !course);
     html(parts.bar, past && !course ? past.band : "<i></i>");
     if (done !== null && !past) parts.bar.firstElementChild.style.transform = `scaleX(${+done.toFixed(4)})`;
-    const label = [m.name, status, s.phase, s.big, ...small, ...told.map((f) => `${f.label} ${f.value} ${f.unit}`.trim()), ...settings, s.power && isKnown(s.power) && s.power, s.cost].filter(Boolean).join(", ");
+    const label = [m.name, status, s.phase, s.big, ...small, ...told.map((f) => `${f.label} ${f.value} ${f.unit}`.trim()), ...settings, s.power && isKnown(s.power) && s.power, s.cost, s.sun?.label].filter(Boolean).join(", ");
     if (el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
   }
 

@@ -1,7 +1,7 @@
 // The card is made here and at once, not as the pages host theirs: the window takes its height from it when it opens.
 //
 // The aspect "energy" of a device's window: all that concerns electricity, drawn by the card of the component energy
-// (energy-device-card). Ramka adds what only it knows: what this run has used and cost, or the last one that ended.
+// (energy-device-card). Ramka adds what only it knows: what this run has used and cost and how much of it the sun gave, or the last one that ended.
 import { runs } from "./appliance-data.js";
 import { readRun, runOf } from "./appliance-run.js";
 import { costOf } from "./cost.js";
@@ -49,11 +49,11 @@ export const energy = {
       const key = `${which.since?.getTime()} ${over}`;
       if (key !== asked && asked !== null) run = null;
       asked = key;
-      readRun(ctx.hass, { ...which, readings: { energy: stat, cost: costOf(ctx.hass, stat) } }, now).then((read) => {
+      readRun(ctx.hass, { ...which, readings: { energy: stat, cost: costOf(ctx.hass, stat), green: ctx.hass?.states?.[`${stat}_green`] ? `${stat}_green` : null } }, now).then((read) => {
         if (dead || asked !== key || !read) return;
-        const { used: kwh, cost } = read;
-        if (run?.kwh === kwh && run?.cost === cost && run?.key === key) return;
-        run = kwh === null ? null : { key, label: ctx.t(`ng.device.run.${over ? "last" : "this"}.${m.kind}`), kwh, cost };
+        const { used: kwh, cost, green } = read;
+        if (run?.kwh === kwh && run?.cost === cost && run?.green === green && run?.key === key) return;
+        run = kwh === null ? null : { key, label: ctx.t(`ng.device.run.${over ? "last" : "this"}.${m.kind}`), kwh, cost, green };
         give();
       });
     }

@@ -4,6 +4,7 @@ import { formatDate } from "../../lib/i18n.js";
 import { kindOf } from "./appliance-kinds.js";
 import { isOn, layoutOf } from "./appliance-layout.js";
 import { ownRate } from "./cost.js";
+import { sunOf, sunSign } from "./sun-sign.js";
 import { isKnown, ownPower, wattsOf } from "./room-power.js";
 
 const STATES = new Set(["off", "ready", "delayed", "running", "paused", "done", "error", "offline"]);
@@ -141,10 +142,10 @@ const LINE = 30;
 export const short = (s, most = LINE) => (s.length > most ? `${s.slice(0, most - 1).trimEnd()}…` : s);
 
 // title: what plays, for a card with the room to say it in large. status: the state in a word; phase: what it does, where `big` does not say it already; big: what matters now;
-// small: when; power: what it draws, or a dash; cost: what that costs an hour, where it is counted; meter: all its plug measures, for across the room; settings: program, temperature, spin and door. What is not known is not there.
+// small: when; power: what it draws, or a dash; cost: what that costs an hour, where it is counted; sun: beside it, how much the sun gives of it ({html, label}); meter: all its plug measures, for across the room; settings: program, temperature, spin and door. What is not known is not there.
 export function lines(ctx, m, now) {
-  const cost = ownRate(ctx, m);
-  return { ...wordsOf(ctx, m, now), power: ownPower(ctx, m), ...(cost && { cost }) };
+  const cost = ownRate(ctx, m), power = m.readings?.power, sun = cost ? sunOf(ctx, power) : null;
+  return { ...wordsOf(ctx, m, now), power: ownPower(ctx, m), ...(cost && { cost }), ...(sun && { sun: { html: sunSign(ctx, power), label: sun.label } }) };
 }
 function wordsOf(ctx, m, now) {
   const t = (key, vars) => ctx.t(`ng.appliances.${key}`, vars), when = (key, d) => (d ? [t(key, { time: clock(ctx, d, now) })] : []);
