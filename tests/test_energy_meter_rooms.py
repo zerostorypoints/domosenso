@@ -1,4 +1,4 @@
-"""SPEC-113: meters that several devices share, and what each room draws and uses."""
+"""SPEC-117: meters that several devices share, and what each room draws and uses."""
 import copy
 from pathlib import Path
 

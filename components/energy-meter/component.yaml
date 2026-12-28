@@ -1,7 +1,7 @@
 # Domosenso component manifest: energy-meter (SPEC-103). Any electricity meter behind the same few
 # entities, whatever its make: one that Home Assistant already has, or a Modbus meter read by an ESP32
 # gateway. It reads only, and it never estimates: a value the meter does not give has no entity.
-# With the home's list of devices it also says what each room draws and has used (SPEC-113).
+# With the home's list of devices it also says what each room draws and has used (SPEC-117).
 id: energy-meter
 version: 0.5.0
 summary: Any electricity meter, whatever its make, behind the same few entities
@@ -114,4 +114,4 @@ tested:
   esphome: ["2026.12.2"]        # config and compile of the demo device file
   homes: 0
 local_only: true
-uses_home: optional           # `devices` (SPEC-112, SPEC-113): what each measures, in which room, behind which shared meter; without them there are no rooms
+uses_home: optional           # `devices` (SPEC-112, SPEC-117): what each measures, in which room, behind which shared meter; without them there are no rooms

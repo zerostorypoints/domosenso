@@ -379,6 +379,12 @@ provides:                       # <prefix> from inputs
     - {id: "input_select.<prefix>_ng_<s>_ui", stability: stable, options: [ambient, dashboard], note: "with ng; one set per ng screen <s> (SPEC-072); what the screen shows when not off; first value ambient, seeded once by <prefix>_ng_seed"}
     - {id: "input_text.<prefix>_ng_<s>_page", stability: stable, note: "with ng; max 64, the Dashboard page and sub-view, first value home; page ids are additive (SPEC-072)"}
     - {id: "input_select.<prefix>_ng_<s>_photo_mode", stability: stable, options: [separate, interleaved], note: "with ng and photo_dir, separate by default (SPEC-091)"}
+    - {id: "input_select.<prefix>_ng_<s>_photo_title", stability: stable, options: ["on", "off"], note: "with ng and photo_dir, on by default (SPEC-113)"}
+    - {id: "input_select.<prefix>_ng_<s>_photo_date", stability: stable, options: ["on", "off"], note: "with ng and photo_dir, on by default (SPEC-113)"}
+    - {id: "input_select.<prefix>_ng_<s>_photo_ink", stability: stable, options: [light, auto, dark], note: "with ng and photo_dir, light by default (SPEC-113)"}
+    - {id: "input_select.<prefix>_ng_<s>_photo_vignette", stability: stable, options: [standard, subtle, "off"], note: "with ng and photo_dir, standard by default (SPEC-113)"}
+    - {id: "input_select.<prefix>_ng_<s>_photo_exif", stability: stable, options: ["off", "on"], note: "with ng and photo_dir, off by default (SPEC-113)"}
+    - {id: "input_select.<prefix>_ng_<s>_photo_shadow", stability: stable, options: [standard, subtle, "off"], note: "with ng and photo_dir, standard by default (SPEC-113)"}
     - {id: "input_select.<prefix>_ng_<s>_event_preview", stability: stable, options: [follow_rotation, show, hide], note: "with ng and calendar, follow_rotation by default (SPEC-091)"}
     - {id: "input_text.<prefix>_ng_<s>_{rotation,hidden}", stability: stable, note: "with ng; rotation max 255, initially overview,climate,air,photos, accepts, with appliances, appliances (every room, SPEC-111) and, with energy, energy, energy_installation and energy_forecast; status is no screen since 0.64.0 and only asks for the overview's shortcuts; hidden max 255, the entity ids of the inputs' devices left out of this screen's Controls, first value empty (every device) (SPEC-072)"}
     - {id: "input_select.<prefix>_ng_<s>_placement", stability: stable, options: [far, near, hand], note: "with ng; first value the screen's input (SPEC-072)"}

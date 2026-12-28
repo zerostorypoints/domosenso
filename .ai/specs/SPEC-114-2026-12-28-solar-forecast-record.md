@@ -1,7 +1,7 @@
 # SPEC-114 What the sun gave beside what was forecast, by day, week and month
 
 Status: design approved 2026-12-28 by the owner, on drawings.
-Base: energy 0.7.0, ramka 0.69.0; to be released as energy 0.8.0, ramka 0.70.0. Takes back "not included: a record of how good the forecast was" of SPEC-107.
+Base: energy 0.6.0, ramka 0.69.0; to be released as energy 0.7.0, ramka 0.70.0. Takes back "not included: a record of how good the forecast was" of SPEC-107.
 
 ## Intent
 

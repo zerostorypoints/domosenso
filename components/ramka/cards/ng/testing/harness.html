@@ -250,6 +250,9 @@
     const app = document.querySelector("ramka-app");
     if (q.get("timer")) config.timers = [{ entity: "timer.kitchen", label: "Kitchen" }];      // ?timer=1: one that runs
     opts.ambientC = q.get("ambientC");
+    opts.photoShadow = q.get("photoShadow");
+    opts.photoScene = q.get("photoScene");
+    if (opts.photoShadow) config.photos.index = "/local/ambient-c/index.json";
     if (opts.ambientC) {
       opts.rotate = "on";
       opts.list = "overview,climate,air,status,plants,photos,plan";
@@ -656,7 +659,51 @@
           extra.push("Ambient overflow " + el.className + " " + el.textContent.trim().slice(0,25));
       }
     }
-    for (const key of ["photo_mode","event_preview"]) {
+    if (opts.photoScene) {
+      // Switch the loaded photo in place. The caption and header sample independently.
+      const surface = app.shadowRoot.querySelector(".aph");
+      const canvas = document.createElement("canvas");
+      canvas.width = innerWidth;
+      canvas.height = innerHeight;
+      const ctx = canvas.getContext("2d");
+      const [sky, ground] = opts.photoScene.split("-");
+      const fill = ctx.createLinearGradient(0,0,0,innerHeight);
+      fill.addColorStop(.2, sky === "day" ? "#eef7ff" : "#121832");
+      fill.addColorStop(.8, ground === "day" ? "#ffeedd" : "#15213a");
+      ctx.fillStyle = fill;
+      ctx.fillRect(0,0,innerWidth,innerHeight);
+      const photo = surface.querySelector(".pf.on .pf-fg");
+      photo.src = canvas.toDataURL();
+      await new Promise(resolve => setTimeout(resolve, 300));
+      const expected = area => area === "day" ? "dark" : "light";
+      if (surface.dataset.captionInk !== expected(ground) || surface.dataset.headerInk !== expected(sky))
+        extra.push("wrong automatic photo contrast");
+      const ink = area => getComputedStyle(surface).getPropertyValue(area === "day" ? "--photo-dark" : "--on-photo").trim();
+      const probe = document.createElement("span");
+      for (const [selector, area] of [[".top .time",sky],[".aph-cap b",ground]]) {
+        probe.style.color = ink(area);
+        if (getComputedStyle(app.shadowRoot.querySelector(selector)).color !== probe.style.color)
+          extra.push("wrong visible text colour " + selector);
+      }
+      if (getComputedStyle(surface.querySelector(".aph-shade")).opacity !== "0.5" ||
+          getComputedStyle(app.shadowRoot.querySelector(".stage"),"::before").opacity !== "0.5")
+        extra.push("incorrect photo shading");
+    }
+    if (opts.photoShadow) {
+      const line = app.shadowRoot.querySelector(".photo-camera") ??
+        app.shadowRoot.querySelector('[data-widget="photo"]')?.shadowRoot?.querySelector(".photo-camera");
+      if (!line?.textContent.includes("ISO 200")) extra.push("missing camera details");
+      else {
+        const rect = line.getBoundingClientRect();
+        const shadow = getComputedStyle(line).textShadow;
+        if (!rect.height || rect.left < 0 || rect.right > innerWidth || rect.bottom > innerHeight) extra.push("caption outside frame");
+        if ((shadow === "none") !== (opts.photoShadow === "off")) extra.push("incorrect camera shadow");
+        if (opts.photoShadow === "subtle" && shadow.includes("24px")) extra.push("full shadow on small text");
+        const actions = app.shadowRoot.querySelector(".ph-acts");
+        if (actions && rect.right > actions.getBoundingClientRect().left) extra.push("camera details overlap controls");
+      }
+    }
+    for (const key of ["photo_mode","photo_title","photo_date","photo_ink","photo_vignette","photo_exif","photo_shadow","event_preview"]) {
       const options = app.shadowRoot.querySelector(`[data-set="${key}"]`);
       if (!options) continue;
       const label = options.previousElementSibling.getBoundingClientRect();

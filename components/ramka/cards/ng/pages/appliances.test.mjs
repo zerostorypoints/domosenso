@@ -576,7 +576,7 @@ test("tiles are fitted to their size, and again when a word or the size changes"
   assert.deepEqual([forms(), tile.querySelector(".pic").firstElementChild.hasAttribute("data-part")], [["beside"], false]);
 });
 
-// ---- What a device and a room draw (SPEC-113)
+// ---- What a device and a room draw (SPEC-117)
 
 const watts = (v, id) => plain(v.card(id).querySelector(".pw").textContent), hiddenOf = (v, id) => v.card(id).querySelector(".pw").hidden;
 const all = (v) => [...v.host.querySelectorAll("[data-machine]")].map((el) => plain(el.textContent)).join(" | ");

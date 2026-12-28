@@ -1,4 +1,4 @@
-// What a device and a room draw now (SPEC-113), for the page Appliances: a device's own meter, and for a room or the whole home the entity
+// What a device and a room draw now (SPEC-117), for the page Appliances: a device's own meter, and for a room or the whole home the entity
 // that says it. No sum is worked out here: a room's is energy-meter's, the home's is energy's.
 import { esc } from "./base.js";
 import { HOME_RATE, costOf, homeRate, roomRate } from "./cost.js";

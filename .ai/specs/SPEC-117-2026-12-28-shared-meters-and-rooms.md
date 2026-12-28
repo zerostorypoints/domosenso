@@ -1,4 +1,4 @@
-# SPEC-113 A meter for several devices, and what a room uses
+# SPEC-117 A meter for several devices, and what a room uses
 
 Status: approved 2026-12-28 by the owner of the home it is tried in; the trial there comes before the merge.
 Base: SPEC-103 (meters), SPEC-104 (the largest consumers), SPEC-112 (one list of devices); planned as energy-meter 0.2.0, appliances 0.7.0, energy 0.7.0,

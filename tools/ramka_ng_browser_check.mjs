@@ -94,6 +94,21 @@ const AMBIENT = { far: { placement: "far" }, near: { placement: "near" }, empty:
 export function matrix() {
   const cases = [];
   const size = (s) => s.split("x").map(Number);
+  for (const [view, theme, dims, photoShadow, options] of [
+    ["photos", "light", "1100x720", "subtle", {ui:"dashboard", page:"photos"}],
+    ["phone", "dark", "390x844", "off", {ui:"dashboard", page:"photos"}],
+    ["ambient", "dark", "1100x720", "subtle", {screen:"photos"}],
+    ["mixed", "light", "1100x720", "subtle", {screen:"photos", photoScene:"day-night"}],
+    ["inverse", "dark", "1100x720", "off", {screen:"photos", photoScene:"night-day"}],
+    ["bright", "dark", "1100x720", "standard", {screen:"photos", photoScene:"day-day"}],
+    ["night", "light", "1100x720", "subtle", {screen:"photos", photoScene:"night-night"}],
+    ["interleaved", "light", "820x1180", "standard", {ambientC:"break"}],
+    ["overview", "dark", "1100x720", "off", {ambientC:"home"}],
+  ]) {
+    const [width,height] = size(dims);
+    cases.push({name:"photo-caption-"+view, width, height,
+      query:{ui:"ambient", placement:"far", music:"paused", theme, photoShadow, ...options}});
+  }
   for (const theme of ["dark", "light"]) {
     cases.push({name:`ambient-compact-air-${theme}`, width:1100, height:720,
       query:{ui:"ambient", screen:"air", placement:"far", music:"paused", airrooms:4, aircheck:"ambient", theme}});
@@ -236,10 +251,10 @@ export function matrix() {
     // Machines without a meter are named under the list (SPEC-112).
     for (const [period, k, lang] of [["now", "night", "pl"], ["today", "day", "de"]]) cases.push({ name: `energy-usage-${period}-${k}-${s}`,
       query: { ...page, theme: THEMES[k], energy: "mix", installation: "battery", lang, page: "energy/devices", devices: period, machines: "nodatamany", expect: "energy-devices-card" }, width, height });
-    // A room folded by a tap (SPEC-113).
+    // A room folded by a tap (SPEC-117).
     cases.push({ name: `energy-rooms-folded-night-${s}`, query: { ...page, theme: "dark", energy: "mix", installation: "battery", lang: "pl", page: "energy/rooms", devices: "now", machines: "socketshome",
       fold: "room:kitchen", expect: "energy-devices-card" }, width, height });
-    // The rooms of the same card, opened by their route (SPEC-113).
+    // The rooms of the same card, opened by their route (SPEC-117).
     for (const [period, k, lang] of [["now", "night", "pl"], ["now", "day", "de"], ["month", "day", "pl"]]) cases.push({ name: `energy-rooms-${period}-${k}-${s}`,
       query: { ...page, theme: THEMES[k], energy: "mix", installation: "battery", lang, page: "energy/rooms", devices: period, machines: "socketshome", expect: "energy-devices-card" }, width, height });
     // The same with what each costs (SPEC-115), in place of its part.
@@ -307,7 +322,7 @@ export function matrix() {
       for (const e of ["home", "homeopen"]) cases.push({ name: `appliances-${e}room-${mode}-${s}`, query: { ...page, theme, machines: e, page: "appliances/bathroom", expect: `${bar}[aria-pressed=false],.apr [data-view=bathroom][aria-pressed=true]` }, width, height });
     }
     // A washer with a meter beside a dryer without one: power for the one, the course of its program for the other.
-    // What a device and a room draw (SPEC-113): a kitchen with a sum, one that misses a meter, a room without one, the whole home, a long name.
+    // What a device and a room draw (SPEC-117): a kitchen with a sum, one that misses a meter, a room without one, the whole home, a long name.
     const drawn = { ...page, energy: "mix", machines: "sockets", expect: ".top .fig" };
     cases.push({ name: `appliances-draws-night-${s}`, query: { ...drawn, theme: "dark" }, width, height }, { name: `appliances-draws-day-${s}`, query: { ...drawn, theme: "light", lang: "de" }, width, height },
       { name: `appliances-draws-less-night-${s}`, query: { ...drawn, theme: "dark", machines: "socketsless" }, width, height }, { name: `appliances-draws-long-day-${s}`, query: { ...drawn, theme: "light", machines: "socketslong" }, width, height },
@@ -545,7 +560,8 @@ export function serve(root = ROOT) {
   const server = http.createServer((req, res) => {
     const asked = decodeURIComponent(new URL(req.url, "http://x").pathname);
     if (asked === "/local/ambient-c/index.json") {
-      const photos = Array.from({length:5},(_,i)=>({folder:"Sea", event:"Summer by the sea",path:i+".jpg"}));
+      const photos = Array.from({length:5},(_,i)=>({folder:"Sea", event:"Summer by the sea", path:i+".jpg",
+        camera:"Demo Camera", lens:"Wide angle zoom 16–35 mm", focal:"28 mm", aperture:"f/5.6", exposure:"1/250 s", iso:"ISO 200"}));
       res.writeHead(200,{"content-type":"application/json"}).end(JSON.stringify({photos}));
       return;
     }

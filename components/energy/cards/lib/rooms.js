@@ -1,4 +1,4 @@
-// What each room uses, and by what (SPEC-113): a room's own entity of the component energy-meter, and under it the meters its devices share,
+// What each room uses, and by what (SPEC-117): a room's own entity of the component energy-meter, and under it the meters its devices share,
 // with those devices, and its other devices. No sum is worked out here but what is left of a meter, and of the home.
 import { TOLERANCE } from "./ranking.js";
 

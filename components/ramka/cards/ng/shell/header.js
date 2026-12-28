@@ -51,7 +51,7 @@ function oneBell(ctx, items) {
   return `<button class="bell" data-centre data-count${alert ? " data-alert" : ""} title="${label}" aria-label="${label}">${icon("bell")}<span>${items.length}</span></button>`;
 }
 
-// A page's one number, between its title and its sentence (SPEC-113): what the room on show draws. A button where it leads somewhere.
+// A page's one number, between its title and its sentence (SPEC-117): what the room on show draws. A button where it leads somewhere.
 // The figure in a header's markup, and the header without what it says: a number changes far more often than the rest.
 const FIGURE = /<(button|span)[^>]*? class="fig"[^>]*>(?:<span class="ct">[\s\S]*?<\/span>|(?!<\/?span)[\s\S])*?<\/\1>/;
 export const figureIn = (html) => html.match(FIGURE)?.[0] ?? null;

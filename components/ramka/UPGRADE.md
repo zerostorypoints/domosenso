@@ -12,24 +12,29 @@ empty. A device's window (`energy` 0.13.0) says the share of its run. A home wit
 Nothing to do. Where `energy-meter` 0.4.0 counts costs, the page Appliances says what a device costs an hour below what it draws, and what the open room or the whole home does beside
 its name. A device's window has the cost of its run (`energy` 0.11.0). A home without costs looks as before.
 
-## 0.71.0 (unreleased) · Virtual meters (SPEC-115)
-
-Nothing to do. With `energy-meter` 0.3.0 a device's window and curve come from its virtual meter; a run from before it is read at the plug.
-
-## 0.70.0 (unreleased) · The solar forecast and its past (SPEC-114)
-
-Nothing to do. With `energy` 0.8.0 the view Forecast goes back in time by day, week and month. In Ambient it has no switch, as nothing there takes a touch.
-
-## 0.69.0 (unreleased) · What a device and a room draw (SPEC-113)
+## 0.71.0 (unreleased) · What a device and a room draw, and virtual meters (SPEC-117, SPEC-115)
 
 Nothing to do. On the page Appliances of Ramka NG:
 
 - Every device says its own power beside its state, in whole watts, or "—" where no meter measures it alone. Voltage, current and the share of its full power are no longer on
   its card or tile; its window has them, and Ambient is as before.
 - An open room is called by its name. With `energy-meter` 0.2.0 and a room's sum, that stands beside the name, "at least" where one of its meters is missing and "—" in a room that
-  has none; the whole home has the home's use there. With `energy` 0.7.0 a tap on it opens Energy > Usage > Rooms (`energy/rooms`).
+  has none; the whole home has the home's use there. With `energy` 0.8.0 a tap on it opens Energy > Usage > Rooms (`energy/rooms`).
+- With `energy-meter` 0.3.0 a device's window and curve come from its virtual meter; a run from before it is read at the plug.
 
-## 0.68.0 (unreleased) · One list of a home's devices (SPEC-112)
+## 0.70.0 (unreleased) · The solar forecast and its past (SPEC-114)
+
+Nothing to do. With `energy` 0.7.0 the view Forecast goes back in time by day, week and month. In Ambient it has no switch, as nothing there takes a touch.
+
+## 0.69.0 (2026-12-28) · Photo captions and legibility in NG (SPEC-113)
+
+Old dashboards keep their appearance. To add the controls, render and deploy the updated
+Ramka package, NG dashboard and card resources together. Check the HA configuration,
+restart HA to create the per-screen selectors and reload the dashboard. With `photo_dir`,
+look in **Settings → Photo captions**. The title and date start visible, camera details off,
+text light and both shading options standard. No reimport is needed.
+
+## 0.68.0 (2026-12-28) · One list of a home's devices (SPEC-112)
 
 Nothing to do. With `appliances` 0.6.0 and `energy` 0.6.0:
 

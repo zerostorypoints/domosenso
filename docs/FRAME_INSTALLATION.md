@@ -5,6 +5,9 @@ to another host or display. Keep the home's configuration separate from the reus
 The Android pilot provides partial runtime evidence; this guide does not certify other devices or
 operating systems. Record the exact supported profile and outstanding tests for each delivery.
 
+Before buying hardware, check the [Android tablet requirements](tablet-requirements.md)
+and run the acceptance test on one device.
+
 ## What must remain independent
 
 An installation has four parts:

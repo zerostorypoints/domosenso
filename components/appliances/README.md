@@ -232,7 +232,7 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 | `remote` | whether it takes commands; false also while its entity has no value, null without `remote` in the inputs |
 | `controls`, `readings` | the entity ids of the inputs, by role; their values are read there |
 | `area`, `area_name` | where it stands, or null |
-| `behind` | the shared meter of `energy-meter` that measures it with others (SPEC-113), or null |
+| `behind` | the shared meter of `energy-meter` that measures it with others (SPEC-117), or null |
 | `component` | `appliances`, by which a surface finds the sensors |
 | `player` | a speaker's media player |
 | `climate`, `last_mode` | an air conditioner's climate entity, and its last mode that was not `off`: null until one was seen, kept over a restart |

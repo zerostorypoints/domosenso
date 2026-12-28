@@ -1,4 +1,4 @@
-// What uses electricity: by device, the largest first (SPEC-104), or by room (SPEC-113); now by power, over the day, the week and the month by energy.
+// What uses electricity: by device, the largest first (SPEC-104), or by room (SPEC-117); now by power, over the day, the week and the month by energy.
 //
 //   type: custom:energy-devices-card
 //   period: now | today | week | month      # the period it opens on; default now
@@ -6,7 +6,7 @@
 //
 // With costs (SPEC-115) each row says what it costs, in place of its part of the home's use. Where the sun's part is counted, its bar has two colours.
 // The devices are those of Home Assistant's Energy settings (Individual devices), so a new meter needs no
-// render, and the machines of the component appliances; each is there once, and only while its use is known (SPEC-112, SPEC-113).
+// render, and the machines of the component appliances; each is there once, and only while its use is known (SPEC-112, SPEC-117).
 // A tap on a room or on a meter that several devices share folds what is in it; what is folded is kept on this device. A tap on a device sends `domosenso-device` {machine, stat, rate, name}; who does not prevent it gets Home Assistant's details. Nothing is calculated from a state or a nominal power.
 import { attach, esc, numberOf, onResize } from "./lib/base.js";
 import { costOf, hasCosts, money } from "./lib/cost.js";

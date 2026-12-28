@@ -43,7 +43,7 @@ const rest = (card) => all(card, "[data-rest]")[0];
 const click = async (card, period) => { all(card, `[data-period=${period}]`)[0].click(); await settle(); };
 beforeEach(() => { clearDevices(); clearMachines(); clearSums(); made.forEach((c) => c.remove()); made = []; });
 
-test("now: the largest first with its power, its part and its bar; only what is known, and no remainder (SPEC-113)", async (t) => {
+test("now: the largest first with its power, its part and its bar; only what is known, and no remainder (SPEC-117)", async (t) => {
   const { card } = mount(t, { language: "pl" });
   await settle();
   assert.deepEqual(rows(card).map((r) => r.dataset.stat), ["sensor.washer_energy", "sensor.dryer_energy"]);
@@ -315,7 +315,7 @@ test("a tap tells which device it was; who answers it keeps Home Assistant's det
   assert.deepEqual(opened, ["sensor.dryer_power"]);
 });
 
-// ---- The rooms (SPEC-113)
+// ---- The rooms (SPEC-117)
 const meter = (id, over) => state("on", { component: "energy-meter", id, role: "shared", label: "Sockets", area: "kitchen", behind: null, power: `sensor.energy_meter_${id}_power`, energy: `sensor.energy_meter_${id}_energy`, sources: ["sensor.raw_w", "sensor.raw_kwh"], ...over });
 const sum = (v, unit, over) => state(v, { component: "energy-meter", area: "kitchen", complete: true, unmeasured: [], unit_of_measurement: unit, ...over });
 const in_kitchen = (id, kind, order, over) => made_of(id, { kind, order, area: "kitchen", area_name: "Kitchen", behind: null, ...over });

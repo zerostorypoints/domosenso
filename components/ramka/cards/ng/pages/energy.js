@@ -7,7 +7,7 @@
 // A home with a second meter, between it and its own sources, has one more: both meters side by side
 // (`sources`, energy-meters-card), there while the component's sensor.energy_meters is. A home that asks for
 // it (input installation_diagram, SPEC-102) has its wiring as a diagram (`installation`),
-// and with energy_devices (SPEC-104) the devices that use the most (`devices`, energy-devices-card), which `rooms` opens on the rooms (SPEC-113). A home whose
+// and with energy_devices (SPEC-104) the devices that use the most (`devices`, energy-devices-card), which `rooms` opens on the rooms (SPEC-117). A home whose
 // energy inputs name a solar forecast has what the sun should give (`forecast`, SPEC-107, energy-forecast-card).
 //
 // `energy_details` is the same details as a page of their own in the rail, for a home whose screen asks for

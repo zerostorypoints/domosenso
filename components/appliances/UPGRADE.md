@@ -7,7 +7,7 @@ told by the plug itself.
 
 ## 0.7.0
 
-Nothing to do. New (SPEC-113): a device of the home inputs may say which shared meter of `energy-meter` it is `behind`; every sensor passes it on as the attribute `behind`.
+Nothing to do. New (SPEC-117): a device of the home inputs may say which shared meter of `energy-meter` it is `behind`; every sensor passes it on as the attribute `behind`.
 
 ## 0.6.0
 

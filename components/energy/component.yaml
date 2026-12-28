@@ -98,7 +98,7 @@ provides:
     - {id: sensor.energy_main_source, stability: stable, note: "solar | battery | grid | none (the home uses nothing)"}
     - {id: "sensor.energy_{used,solar,bought,sold}_today", stability: stable, note: "kWh since midnight, from the inputs today"}
     - {id: sensor.energy_solar_forecast, stability: stable, note: "with forecast; kWh the sun should give today; attribute hours [{start (seconds since 1970), kwh}] of every named day, sorted, hours without sun included; source (the entity of today); peak_power (W), weather and provider when given; unknown without a row of today, unavailable without any; not recorded"}
-    - {id: sensor.energy_solar_forecast_so_far, stability: stable, note: "with forecast (0.8.0); kWh the forecast of the day's beginning gives up to the end of the running hour, a counter of the day (total, last_reset midnight) for the statistics; attribute hours: that forecast's rows of today; keep it recorded"}
+    - {id: sensor.energy_solar_forecast_so_far, stability: stable, note: "with forecast (0.7.0); kWh the forecast of the day's beginning gives up to the end of the running hour, a counter of the day (total, last_reset midnight) for the statistics; attribute hours: that forecast's rows of today; keep it recorded"}
     # With meters.
     - {id: sensor.energy_green_power, quantity: power, stability: stable, note: "W; the meter between the home and its own sources: above zero they give, below zero they take; attributes source and sign"}
     - {id: "sensor.energy_green_{given,taken}_today", stability: stable, note: "kWh since midnight, from meters.green's totals; the day of the installation counts from then"}

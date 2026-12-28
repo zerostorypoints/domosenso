@@ -436,7 +436,7 @@
           }
         },
         "behind": {
-          "description": "The meter that measures it together with others: the id of one of the `meters` of `energy-meter` with the role `shared` (SPEC-113). `meter` is what measures it alone; a device may have both, one or neither",
+          "description": "The meter that measures it together with others: the id of one of the `meters` of `energy-meter` with the role `shared` (SPEC-117). `meter` is what measures it alone; a device may have both, one or neither",
           "type": "string",
           "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
         },

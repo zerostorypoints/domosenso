@@ -108,6 +108,8 @@ export function entityIds(config) {
 function helperValues(o) {
   return {
     ui: o.ui, page: o.page, placement: o.placement, back: "60", approach: "home", rotate: o.rotate === "on" ? "on" : "off",
+    photo_title: "on", photo_date: "on", photo_ink: o.photoScene ? "auto" : "light", photo_vignette: o.photoScene ? "subtle" : "standard",
+    photo_exif: o.photoShadow ? "on" : "off", photo_shadow: o.photoShadow || "standard",
     photo_mode: o.ambientC && o.ambientC !== "separate" ? "interleaved" : "separate", event_preview: o.ambientC ? "show" : "follow_rotation",
     rotation: o.list || o.rotation || "overview,climate,air,photos", hidden: "", theme: o.theme, font: o.font || "geist", look: o.look || "sharp", energy_details: o.details ? "on" : "off", appliances_mode: o.aplmode || "list", appliances_motion: o.motion || "full", frontend: "ramka-ng",
   };
@@ -134,7 +136,7 @@ export function statesFor(config, o) {
     } else if (domain === "weather") states[id] = st("fog", { temperature: -0.3, humidity: 96, temperature_unit: "°C" });
     else if (domain === "image") states[id] = st("2026-12-06T20:00:00", { entity_picture: PHOTO });
     else if (id === config.photo?.series) states[id] = st("Summer by the sea");
-    else if (id === config.photo?.path) states[id] = st("Albums/2025-07-12 Summer by the sea/IMG_0001.jpg");
+    else if (id === config.photo?.path) states[id] = st(o.photoShadow ? "0.jpg" : "Albums/2025-07-12 Summer by the sea/IMG_0001.jpg");
     else if (id === config.attention) states[id] = st(0, { items: [] });
     // `notices: "none"`: a home without the hub (the card stays in legacy mode).
     else if (id === config.notices) {
@@ -322,7 +324,7 @@ function machinesIn(scene, lang) {
   }
   // The day a kitchen is entered: one plug, and six that nothing tells the work of.
   else if (scene === "kitchennew") { dishwasher("ready", "kitchen"); for (const k of ["cooker", "oven", "hob", "kettle", "coffee_machine", "fridge"]) add(k, k, "no_data", "kitchen", { contact: null, powered: null, ...(k === "coffee_machine" && { type: "portafilter" }) }); }
-  // A kitchen whose sockets share a meter (SPEC-113): the dishwasher has its own plug behind it, the others have none; `socketshome`: the washing room too, which
+  // A kitchen whose sockets share a meter (SPEC-117): the dishwasher has its own plug behind it, the others have none; `socketshome`: the washing room too, which
   // has no sum; `socketsless`: the sum misses one of its meters; `socketslong`: a room with a long name.
   else if (scene.startsWith("sockets")) {
     const W = { unit_of_measurement: "W", device_class: "power", state_class: "measurement" }, KWH = { unit_of_measurement: "kWh", device_class: "energy", state_class: "total_increasing" }, nothing = { contact: null, powered: null };
@@ -588,13 +590,16 @@ function forecast(kind) {
 // The hass the app gets. A write to a helper changes its state and calls `onChange(hass)`, so the
 // page can hand the app a fresh object (as Home Assistant does).
 export function makeHass(config, o, onChange = () => {}) {
+  // A helper echo updates states in the same HA session. A new connection would
+  // remount the current screen on every settings click and restart the slideshow.
+  const connection = { subscribeMessage: (cb, msg) => { cb({ forecast: forecast(msg.forecast_type) }); return Promise.resolve(() => {}); } };
   const make = (states) => ({
     language: o.lang || "en", states,
     hassUrl: (p) => p,
     callWS: (req) => Promise.resolve(req?.type === "energy/get_prefs" ? energyPrefs(o.lang) : req?.type === "recorder/statistics_during_period" ? bySource(req, states, statistics)
       : req?.type === "history/history_during_period" ? bySource(req, states, history) : {}),
     callApi: (method, path) => Promise.resolve(path.startsWith("calendars/") ? calendarEvents(o.calendar === "none") : {}),
-    connection: { subscribeMessage: (cb, msg) => { cb({ forecast: forecast(msg.forecast_type) }); return Promise.resolve(() => {}); } },
+    connection,
     callService(domain, service, data) {
       const id = data?.entity_id;
       if (!id || !states[id]) return Promise.resolve();

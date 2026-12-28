@@ -15,7 +15,7 @@ Nothing to do. New (SPEC-115), in a home with a price: what a kWh costs where a 
 - `sensor.energy_supply_home_price`, or one for each of `energy.supplies` in the home inputs, and with a battery `sensor.energy_battery_content_price`.
 - Where `energy-meter` 0.4.0 counts costs, `custom:energy-devices-card` shows them in place of the percentages, and `custom:energy-device-card` beside the power and under each kWh.
   The latter takes `run.cost` with `run.kwh`.
-- 0.10.0 is another change (SPEC-116).
+- 0.10.0 was not released.
 
 ## 0.9.0
 
@@ -23,21 +23,21 @@ Nothing to do. `custom:energy-devices-card` (SPEC-115): a plug in Home Assistant
 
 ## 0.8.0
 
+Nothing to do. `custom:energy-devices-card` (SPEC-117):
+
+- The list holds only devices whose use is known in the period. Gone are the rows "no connection", "no power reading" and "no data yet", the names of what has no meter, and
+  the row "Without a meter of its own".
+- With rooms from `energy-meter` 0.2.0 and `behind` from `appliances` 0.7.0 it has a second view, `view: rooms`, whose rooms and
+  meters fold at a tap. With older ones it stays a list of devices.
+
+## 0.7.0
+
 Nothing to do. A home with `forecast` (SPEC-114):
 
 - `custom:energy-forecast-card` goes back in time, by day, week and month, and shows what was made beside what was forecast.
 - The new `sensor.energy_solar_forecast_so_far` keeps each day's first forecast in Home Assistant's statistics. The comparison begins with this version;
   older days show what was made alone. Do not keep it out of the recorder.
 - A magnifier draws a dark day over the full height, and a tap on "made" or "forecast" opens Home Assistant's chart of it.
-
-## 0.7.0
-
-Nothing to do. `custom:energy-devices-card` (SPEC-113):
-
-- The list holds only devices whose use is known in the period. Gone are the rows "no connection", "no power reading" and "no data yet", the names of what has no meter, and
-  the row "Without a meter of its own".
-- With rooms from `energy-meter` 0.2.0 and `behind` from `appliances` 0.7.0 it has a second view, `view: rooms`, whose rooms and
-  meters fold at a tap. With older ones it stays a list of devices.
 
 ## 0.6.0
 

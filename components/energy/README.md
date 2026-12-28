@@ -143,7 +143,7 @@ forecast:
   Shade and snow on the panels it cannot know.
 - Day, Week and Month over the tiles choose what a tile is; the tiles scroll back up to 400 days. An outline is the forecast, the fill what was made, and
   a tapped bar says both. This needs `today.solar`, and the recorder must keep `sensor.energy_solar_today` and `sensor.energy_solar_forecast_so_far`.
-- Compared is with the forecast as it stood when the day began. It is kept from 0.8.0 on; a day without it shows only what was made and is left out of the difference.
+- Compared is with the forecast as it stood when the day began. It is kept from 0.7.0 on; a day without it shows only what was made and is left out of the difference.
 - The advice reads today and tomorrow only.
 
 ## Devices that use the most
@@ -154,7 +154,7 @@ list within five minutes, without a render or a restart. The card makes no entit
 
 - Day, week (from Monday) and month run up to now, in Home Assistant's time zone, from its long-term statistics. A meter that
   began later says since when, one that stopped until when; nothing is scaled up.
-- Only what is known in the period is listed: a device without a meter, with a silent one or without data is not there (since 0.7.0). Per cent are parts of the home's
+- Only what is known in the period is listed: a device without a meter, with a silent one or without data is not there (since 0.8.0). Per cent are parts of the home's
   use: now `sensor.energy_home_power`, for a period the grid, solar and battery counters of the same settings, so enter those too.
 - If one of the home's own counters began or stopped within the period, there are no percentages. A solar counter may sleep at night.
 - An external statistic has hourly values only, so its device is up to an hour or more behind.
@@ -167,7 +167,7 @@ list within five minutes, without a render or a restart. The card makes no entit
 - A tap on a device opens its window in Ramka NG, elsewhere the details of its sensor. The card sends `domosenso-device`, an event that
   bubbles, with `{machine, stat, rate, name}`; who opens something of its own calls `preventDefault()`.
 
-**By room** (since 0.7.0): once `energy-meter` gives a room's sum (`sensor.energy_meter_area_<area>_*`), a switch shows the rooms, each with its own number, the meters its
+**By room** (since 0.8.0): once `energy-meter` gives a room's sum (`sensor.energy_meter_area_<area>_*`), a switch shows the rooms, each with its own number, the meters its
 devices share with what is behind them, what is left of such a meter, and its other devices; "—" is not measured. The room's number is that entity's and is not worked out
 again, so after a corrected description the rows may add up to something else until the period ends. Last comes what belongs to no room: the home less the rooms.
 A room whose counter began within the period says since when, and its rows count from then. A meter that several devices share is no device and never in the list of devices.

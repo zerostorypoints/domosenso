@@ -1255,6 +1255,10 @@ wall and the iPad show the same photo.
   past the last photo a new series starts, as today.
 - **Captions** follow today's rules: the event from the index file, or the folders of the photo's
   path by the caption levels (Photos, *Folder levels in the caption*), and the date.
+- **Settings → Photo captions** controls each display separately. Show the album title,
+  date and camera details (EXIF) independently. Use *Text colour → Auto* for a mix of bright
+  and dark images. Adjust edge shading and the shadow on small text separately.
+  Existing displays keep their appearance. See [Photos](PHOTOS.md#the-caption).
 - **The card matches the photo's shape**: the overview's photo card shows the next photo of the
   series whose shape fits it (a tall card a portrait photo, a wide card a landscape one) and fills the
   card. The Photos page and Ambient's photo screen show the photo whole over a blurred copy.
@@ -1400,7 +1404,7 @@ With `energy: true` and the component `energy` installed, Ramka NG has the page 
 *Sources* (0.56.0): both meters side by side, and with `installation_diagram: true` and the component `installation-diagram`
 *Installation* (0.56.0): the home's wiring, with `energy`'s input `forecast` *Forecast* (0.60.0, `energy` 0.5.0): what the sun should give,
 by day and hour, and with `energy_devices: true` (0.56.0, `energy` 0.3.0) *Usage* (*Devices* before 0.68.0): what uses the
-most now, today, this week and this month: the devices of Home Assistant's Energy settings and the machines of `appliances`, or by room since 0.69.0). It opens on a
+most now, today, this week and this month: the devices of Home Assistant's Energy settings and the machines of `appliances`, or by room since 0.71.0). It opens on a
 picture of what flows where now, what electricity costs and what the appliances do; a tap leads to the details: the
 advice, the cost, the use by source over 24 hours or 7 days, and the battery. Each screen remembers which of the two
 it shows (`input_boolean.<prefix>_ng_<s>_energy_details`). Ambient's rotation can show the picture as its page `energy`. The Status page leads with the advice over the full width, then the main source and what the home
@@ -1710,7 +1714,7 @@ smaller they get:
   machine does not report is left out.
 - A machine that is switched on has light inside and on its display; one that is off is dark. A plug tells the difference
   only with `on_above` in the inputs of `appliances`; without it the machine says "Not running".
-- `power` among a machine's `readings` stands beside its state on the page and its tiles, a dash where there is none (0.69.0); `voltage` and `current` are in its window, and in Ambient with the power.
+- `power` among a machine's `readings` stands beside its state on the page and its tiles, a dash where there is none (0.71.0); `voltage` and `current` are in its window, and in Ambient with the power.
 - One or two machines alone in their Area have room for more: under each stands, large and with its name, what it draws,
   or without a meter the program, the temperature and the spin or the door. A machine with `power` also shows its power
   since the start with the most and the least it drew, and with `energy` (Wh, kWh or MWh) what the run has used. One
@@ -1837,7 +1841,7 @@ An `oven`, a `hob`, a `kettle` and a `coffee_machine` do the same: the lit oven 
 and whether the water boils nobody knows, and "Not running" does not say that it has cooled down. A `fridge` is always on: "Cooling" while its compressor works, else "At rest". It
 is never counted among what does not run, does not come forward when it cools and is not in Ambient; its open door is told on the page. Ramka switches none of them.
 
-### What a room draws (0.69.0, SPEC-113)
+### What a room draws (0.71.0, SPEC-117)
 
 Beside the name of an open room stands what it draws now, by `sensor.energy_meter_area_<area>_power` of `energy-meter` (0.2.0), and on the whole home `sensor.energy_home_power`; nothing where the
 entity is missing or silent, "at least" while one of the room's meters is. Ramka adds nothing up: the sum may be more than the tiles say, as a meter that several devices share sees also what no
