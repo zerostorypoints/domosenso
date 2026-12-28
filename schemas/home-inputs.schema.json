@@ -440,6 +440,11 @@
           "type": "string",
           "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
         },
+        "supply": {
+          "description": "Where it hangs: the id of one of `energy.supplies`, for what it costs (SPEC-115). Needed with several supplies, unless a meter around it says it",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+        },
         "meter": {
           "description": "What measures it, and only it",
           "type": "object",

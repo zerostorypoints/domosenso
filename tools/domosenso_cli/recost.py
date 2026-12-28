@@ -1,0 +1,201 @@
+"""`domosenso recost <target> --from <day> --to <day> --plan | --apply`: what finished days cost, worked out again (SPEC-115).
+
+A cost is counted at the price of its moment and never changes by itself. When a price was wrong (a supply described
+wrongly, a tariff entered late), this command takes the hours of the days named: the change of the energy counter times
+that hour's mean price. The price is that of the supply, now of another one (`--as`), or a list (`--prices`, as in
+`history`). Then the rooms: the sum of their meters less those of other rooms behind them. The hours after keep what they
+cost; their running sums move. An hour without a price is named and stays as it is.
+
+A price inside an hour is its mean, so a day worked out again may differ by a little from what was counted live. There is
+no undo but a backup: make one first.
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import bisect
+import hashlib
+import json
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from domosenso_cli import history
+from domosenso_cli.cmd_deploy import _target, confirm_production, connect as _connect
+from domosenso_cli.errors import DomosensoError
+from domosenso_cli.home import HomeConfig
+from domosenso_cli.report import Reporter
+
+connect = _connect
+HOUR = 3600_000
+SMALL = 0.00005
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def add_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("target", help="a target named in domosenso.yaml")
+    parser.add_argument("--from", dest="first", required=True, metavar="DAY", help="the first day, as 2026-12-28")
+    parser.add_argument("--to", dest="last", required=True, metavar="DAY", help="the last day, itself included; it must be over")
+    parser.add_argument("--supply", help="only what hangs on this supply; all without it")
+    parser.add_argument("--as", dest="priced_as", metavar="SUPPLY", help="take the prices of this supply instead of its own")
+    parser.add_argument("--prices", type=Path, help="JSON list of {start (ISO time with zone), price per kWh} instead of a supply's prices")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--plan", action="store_true", help="show what would change; write nothing")
+    mode.add_argument("--apply", action="store_true", help="write the costs")
+    parser.add_argument("--confirm", metavar="HASH", help="the hash of the plan, instead of typing 'production'")
+
+
+def _days(first: str, last: str, zone: ZoneInfo) -> tuple[int, int]:
+    try:
+        a, b = date.fromisoformat(first), date.fromisoformat(last)
+    except ValueError as e:
+        raise DomosensoError(f"--from and --to need days as 2026-12-28: {e}") from e
+    if a > b:
+        raise DomosensoError("--from is after --to")
+    if b >= utcnow().astimezone(zone).date():
+        raise DomosensoError(f"{last} is not over yet: only finished days can be worked out again")
+    midnight = lambda d: int(datetime(d.year, d.month, d.day, tzinfo=zone).timestamp() * 1000)
+    return midnight(a), midnight(b + timedelta(days=1))
+
+
+def _sum_at(rows: list[dict], starts: list[int], at: int) -> float | None:
+    i = bisect.bisect_right(starts, at) - 1
+    return rows[i]["sum"] if i >= 0 else None
+
+
+def _new_hours(rows: list[dict], span: tuple[int, int], change_of) -> tuple[list[dict], float]:
+    """(the rows of the span with their new running sums, by how much the hours after them move). `change_of(before, start)`: the hour's new change, None to keep it."""
+    out, moved = [], 0.0
+    for before, r in zip(rows, rows[1:]):
+        if not span[0] <= r["start"] < span[1]:
+            continue
+        change = change_of(before["start"], r["start"])
+        if change is not None:
+            moved += change - (r["sum"] - before["sum"])
+        state = r.get("state")
+        out.append({"start": history._iso(r["start"]), "sum": round(r["sum"] + moved, 6), "state": None if state is None else round(state + moved, 6)})
+    return out, round(moved, 6)
+
+
+async def make_plan(ha, args) -> tuple[list[dict], list[str]]:
+    span = _days(args.first, args.last, ZoneInfo((await ha.call("get_config"))["time_zone"]))
+    known = {m["statistic_id"]: m for m in await ha.call("recorder/list_statistic_ids")}
+    things, rooms = {}, {}
+    for s in await ha.call("get_states"):
+        a, id = s.get("attributes") or {}, s["entity_id"]
+        if a.get("component") != "energy-meter" or not id.endswith("_cost") or id not in known:
+            continue
+        if a.get("supply"):
+            things[id] = a
+        elif id.startswith("sensor.energy_meter_area_"):
+            rooms[id] = a
+    supplies = {id: args.priced_as or a["supply"] for id, a in things.items()}
+    chosen = [id for id, a in things.items() if args.supply in (None, a["supply"])]
+    listed = history._prices(args.prices) if args.prices else None
+    price_ids = {} if listed else {id: f"sensor.energy_supply_{supplies[id]}_price" for id in chosen}
+    ids = [*things, *rooms, *(id.removesuffix("_cost") + "_energy" for id in chosen), *dict.fromkeys(price_ids.values())]
+    rows = {id: [r for r in got if r.get("sum") is not None or r.get("mean") is not None] for id, got in (await history._hours(ha, ids)).items()}
+    means = {id: {r["start"]: r["mean"] for r in rows[id] if r.get("mean") is not None} for id in price_ids.values()}
+    silent: dict[str, set[int]] = {}
+
+    def price_at(id: str, start: int) -> float | None:
+        if listed:
+            i = bisect.bisect_right(listed[0], start) - 1
+            price = listed[1][i] if i >= 0 else None
+        else:
+            price = means[price_ids[id]].get(start)
+        if price is None:
+            silent.setdefault(str(args.prices) if listed else price_ids[id], set()).add(start)
+        return price
+
+    changed, plan = {}, []
+
+    def note(id: str, new: list[dict], moved: float, old: list[dict]) -> None:
+        before = next((r["sum"] for r in reversed(old) if r["start"] < span[0]), old[0]["sum"])
+        was = {history._iso(r["start"]): r["sum"] for r in old}
+        if any(abs(r["sum"] - was[r["start"]]) >= SMALL for r in new):
+            meta = known[id]
+            plan.append({"id": id, "stats": new, "moved": moved, "end": span[1], "was": was[new[-1]["start"]] - before, "now": new[-1]["sum"] - before, "meta": {
+                "statistic_id": id, "source": "recorder", "name": None, "has_sum": True, "mean_type": meta.get("mean_type", 0),
+                "unit_of_measurement": meta.get("statistics_unit_of_measurement"), "unit_class": meta.get("unit_class")}})
+
+    for id in chosen:
+        energy = rows[id.removesuffix("_cost") + "_energy"]
+        starts = [r["start"] for r in energy]
+
+        def change_of(before: int, start: int, id=id, energy=energy, starts=starts) -> float | None:
+            a, b = _sum_at(energy, starts, before), _sum_at(energy, starts, start)
+            if a is None or b is None:
+                return None
+            price = price_at(id, start)
+            return None if price is None else max(0.0, b - a) * price
+        new, moved = _new_hours(rows[id], span, change_of)
+        if new:
+            note(id, new, moved, rows[id])
+            changed[id] = {int(datetime.fromisoformat(r["start"]).timestamp() * 1000): r["sum"] for r in new}
+    for id, a in sorted(rooms.items()):
+        members = [m for m in (a.get("memory") or {}).get("last") or {} if m in changed]
+        if not members:
+            continue
+        sign = {m: 1 if things[m].get("area") == a.get("area") else -1 for m in members}
+        old = {m: ([r["start"] for r in rows[m]], rows[m]) for m in members}
+
+        def more(m: str, at: int) -> float:
+            """How much more the member had cost at the end of that hour than was counted."""
+            starts, was = old[m]
+            i = bisect.bisect_right([s for s in starts if s < span[1]], at) - 1
+            return changed[m][starts[i]] - was[i]["sum"] if i >= 0 and starts[i] in changed[m] else 0.0
+        sums = {r["start"]: r["sum"] for r in rows[id]}
+
+        def room_change(before: int, start: int, members=members, sign=sign, sums=sums) -> float:
+            return sums[start] - sums[before] + sum(sign[m] * (more(m, start) - more(m, before)) for m in members)
+        new, moved = _new_hours(rows[id], span, room_change)
+        if new:
+            note(id, new, moved, rows[id])
+    return plan, [f"{len(hours)} hours of {id} since {history._iso(min(hours))[:16]}" for id, hours in sorted(silent.items())]
+
+
+async def _written(ha, change: dict) -> bool:
+    last = change["stats"][-1]
+    at = int(datetime.fromisoformat(last["start"]).timestamp() * 1000)
+    for _ in range(history.TRIES):
+        rows = (await history._hours(ha, [change["id"]]))[change["id"]]
+        if any(r["start"] == at and abs(r["sum"] - last["sum"]) < SMALL for r in rows):
+            return True
+        await asyncio.sleep(history.PAUSE)
+    return False
+
+
+async def _run(args: argparse.Namespace, rep: Reporter) -> int:
+    target = _target(HomeConfig.load(args.home), args.target)
+    async with connect(target) as ha:
+        plan, silent = await make_plan(ha, args)
+        for text in silent:
+            rep.line("unpriced", text)
+        for c in plan:
+            rep.line("recost", f"{c['id']} {len(c['stats'])} hours {c['was']:.2f} -> {c['now']:.2f} {c['meta']['unit_of_measurement']}")
+        if not plan:
+            rep.line("nothing to change")
+            return rep.ok()
+        digest = hashlib.sha256(json.dumps([[c["meta"], c["stats"], c["moved"]] for c in plan], sort_keys=True).encode()).hexdigest()[:12]
+        rep.line("hash", digest)
+        if args.plan:
+            return rep.ok()
+        await confirm_production(digest, args.confirm, args.target, rep.json_mode, "recost")
+        for c in plan:
+            for i in range(0, len(c["stats"]), history.CHUNK):
+                await ha.call("recorder/import_statistics", metadata=c["meta"], stats=c["stats"][i:i + history.CHUNK])
+            if not await _written(ha, c):
+                raise DomosensoError(f"{c['id']}: the new hours did not appear; the hours after them were not moved")
+            if c["moved"]:
+                await ha.call("recorder/adjust_sum_statistics", statistic_id=c["id"], start_time=history._iso(c["end"]),
+                              adjustment=c["moved"], adjustment_unit_of_measurement=c["meta"]["unit_of_measurement"])
+            rep.line("recosted", c["id"])
+    return rep.ok()
+
+
+def run(args: argparse.Namespace, rep: Reporter) -> int:
+    return asyncio.run(_run(args, rep))

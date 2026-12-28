@@ -1,13 +1,13 @@
 [#
   What is behind what (SPEC-113), read from the meters with the role shared and the devices of the home inputs. Included by
   package.yaml.j2 after its checks; it fills five collections of the package:
-    nodes   what measures, the outer one before those behind it: {key, name, area, up, top, power, energy}. `up` is the key of the
+    nodes   what measures, the outer one before those behind it: {key, name, area, up, top, power, energy, supply}. `up` is the key of the
             shared meter around it, `top` that of the outermost; `power`, `energy`: its own sensors, never what is behind them, or none. One without an
             area is in that of the meter around it.
     by      the same by their key
     dark    the devices nothing measures: {id, area}
     areas   the areas with something measured
-    virtual the devices with a meter (SPEC-115): {id, name, area, behind, power, energy}, the last two what measures it
+    virtual the devices with a meter (SPEC-115): {id, name, area, behind, power, energy, supply}; power and energy are what measures it
   Two meters are one behind the other or apart; that is only ever entered, never guessed.
 #]
 [%- set devices = (home.devices | default([])) if home is defined and home else [] -%]
@@ -27,9 +27,17 @@
 [%- set _ = owner.update({e: who}) -%]
 [%- endfor -%]
 [%- endmacro -%]
-[%- macro add(key, name, area, behind, power, energy) -%]
+[#- The supply it hangs on (SPEC-115): its own word, else that of the meter around it, else the only one there is. -#]
+[%- set places = (home.energy.supplies | map(attribute='id') | list if home.energy.supplies is defined else ['home']) if costs else [] -%]
+[%- macro hangs(name, own, around) -%]
+[%- if costs and own and own not in places %][[ fail('energy-meter: ' ~ name ~ '.supply ' ~ own ~ ' is not in energy.supplies; use ' ~ places | join(', ')) ]][% endif -%]
+[%- if costs and own and around and around.supply and own != around.supply %][[ fail('energy-meter: ' ~ name ~ ' hangs on ' ~ own ~ ', but the meter ' ~ around.name ~ ' it is behind on ' ~ around.supply) ]][% endif -%]
+[%- endmacro -%]
+[%- macro add(key, name, area, behind, power, energy, supply=none) -%]
 [%- set around = by.get('meter:' ~ behind) if behind else none -%]
-[%- set n = {'key': key, 'name': name, 'area': area or (around.area if around else none), 'up': around.key if around else none, 'top': around.top if around else key, 'power': power, 'energy': energy} -%]
+[[ hangs(name, supply, around) ]]
+[%- set n = {'key': key, 'name': name, 'area': area or (around.area if around else none), 'up': around.key if around else none, 'top': around.top if around else key, 'power': power, 'energy': energy,
+  'supply': (supply or (around.supply if around else none) or (places[0] if places | length == 1 else none)) if costs else none} -%]
 [%- set _ = by.update({key: n}) -%]
 [%- set _ = nodes.append(n) -%]
 [%- endmacro -%]
@@ -39,7 +47,7 @@
 [%- set own = 'sensor.energy_meter_' ~ m.id -%]
 [[ owns(own ~ '_power', 'the meter ' ~ m.id) ]]
 [%- if own ~ '_energy' in origin %][[ owns(own ~ '_energy', 'the meter ' ~ m.id) ]][% endif -%]
-[[ add('meter:' ~ m.id, m.id, m.area | default(none), m.behind | default(none), own ~ '_power', own ~ '_energy' if own ~ '_energy' in origin else none) ]]
+[[ add('meter:' ~ m.id, m.id, m.area | default(none), m.behind | default(none), own ~ '_power', own ~ '_energy' if own ~ '_energy' in origin else none, m.supply | default(none)) ]]
 [%- endfor -%]
 [%- endfor -%]
 [%- for m in shared if 'meter:' ~ m.id not in by %][[ fail('energy-meter: meters: ' ~ m.id ~ ' is behind itself; follow the names in `behind`') ]][% endfor -%]
@@ -48,8 +56,8 @@
 [%- set meter = v.meter | default({}) -%]
 [%- for k in ['power', 'energy'] if meter[k] is defined %][[ owns(meter[k], 'the device ' ~ v.id) ]][% endfor -%]
 [%- if meter.power is defined or meter.energy is defined -%]
-[[ add('device:' ~ v.id, v.id, v.area | default(none), v.behind | default(none), 'sensor.energy_meter_device_' ~ v.id ~ '_power' if meter.power is defined else none, 'sensor.energy_meter_device_' ~ v.id ~ '_energy' if meter.energy is defined else none) ]]
-[%- set _ = virtual.append({'id': v.id, 'name': v.name | default(v.id | replace('_', ' ')), 'area': by['device:' ~ v.id].area, 'behind': v.behind | default(none), 'power': meter.power | default(none), 'energy': meter.energy | default(none)}) -%]
+[[ add('device:' ~ v.id, v.id, v.area | default(none), v.behind | default(none), 'sensor.energy_meter_device_' ~ v.id ~ '_power' if meter.power is defined else none, 'sensor.energy_meter_device_' ~ v.id ~ '_energy' if meter.energy is defined else none, v.supply | default(none)) ]]
+[%- set _ = virtual.append({'id': v.id, 'name': v.name | default(v.id | replace('_', ' ')), 'area': by['device:' ~ v.id].area, 'behind': v.behind | default(none), 'power': meter.power | default(none), 'energy': meter.energy | default(none), 'supply': by['device:' ~ v.id].supply}) -%]
 [%- elif v.behind is not defined and v.area is defined -%]
 [%- set _ = dark.append({'id': v.id, 'area': v.area}) -%]
 [%- endif -%]
