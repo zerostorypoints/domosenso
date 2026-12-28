@@ -272,3 +272,122 @@ def test_no_pass_before_the_account_is_restored(store):
     said, now = passes(store, world(g=6000, s=0, bat=0), 1)
     lost = {**said, OWN: {"state": "unavailable", "attributes": {}}}
     assert step(store, world(g=6000, s=0, bat=0), lost, now) == lost
+
+
+# ---- Stage 3: how much of a kWh came from the sun, directly or through the battery.
+def green(pkg, states, id="one", before=None):
+    said = step(pkg, states, before)[f"sensor.energy_supply_{id}_green"]["state"]
+    return None if said == "unavailable" else pytest.approx(float(said), abs=0.01)
+
+
+@pytest.mark.parametrize("watts, want", [
+    pytest.param({"g": 500, "s": 0}, 0, id="grid alone"),
+    pytest.param({"g": 300, "s": 700}, 70, id="mixed by power"),
+    pytest.param({"g": -400, "s": 700}, 100, id="what flows out is nothing"),
+    pytest.param({"g": 0, "s": 0}, 0, id="nothing flows in: the next kWh is the grid's"),
+    pytest.param({"g": 300, "s": None}, None, id="a missing reading has no share"),
+    pytest.param({"g": 100, "s": 200}, 66.67, id="two decimals"),
+])
+def test_how_green_a_supply_is(tmp_path, watts, want):
+    assert green(package(tmp_path), world(**watts)) == want
+
+
+def test_a_missing_price_does_not_hide_the_sun(tmp_path):
+    assert green(package(tmp_path), world(None, g=300, s=700)) == 70
+
+
+def test_a_supply_fed_by_another_takes_its_share(tmp_path):
+    for order in (1, -1):
+        pkg = package(tmp_path, [ONE, supply("two", flow("one", "x"), flow("solar", "p"))][::order])
+        assert green(pkg, world(g=300, s=700, x=600, p=400), "two") == 82
+
+
+def test_a_home_no_sun_feeds_has_no_share(tmp_path):
+    pkg = package(tmp_path, [supply("one", flow("grid", "g"))])
+    assert not [e for e in sensors(pkg) if e.endswith("_green")]
+
+
+def test_what_a_share_says(tmp_path):
+    s, _ = sensors(package(tmp_path))["sensor.energy_supply_one_green"]
+    assert (s["unit_of_measurement"], s["state_class"], s["unique_id"]) == ("%", "measurement", "energy_supply_one_green")
+    assert (s["attributes"]["component"], s["attributes"]["id"]) == ("energy", "one")
+
+
+def share(said):
+    return said[OWN]["attributes"]["green"]
+
+
+def charge(pkg, minutes, before=None, now=NOW, **watts):
+    """That long in a flow; the first pass only looks at the clock."""
+    if before is None:
+        before, now = passes(pkg, world(**{**watts, "bat": 0}), 1)
+    return passes(pkg, world(**watts), minutes, before, now)
+
+
+def test_a_battery_charged_half_by_the_sun(store):
+    said, now = charge(store, 60, g=0, s=5000, bat=-5000)
+    said, now = charge(store, 60, said, now, g=5000, s=0, bat=-5000)
+    assert share(said) == pytest.approx(50)
+    said, now = passes(store, world(g=0, s=0, bat=1000), 1, said, now)
+    assert float(said["sensor.energy_supply_two_green"]["state"]) == pytest.approx(50)
+
+
+def test_a_battery_charged_at_night_is_not_green(store):
+    said, now = charge(store, 60, g=5000, s=0, bat=-5000)
+    said, now = passes(store, world(g=0, s=9000, bat=1000), 1, said, now)
+    assert share(said) == 0 and float(said["sensor.energy_supply_two_green"]["state"]) == 0
+
+
+def test_a_battery_whose_content_nobody_knows_has_no_share(tmp_path):
+    pkg = package(tmp_path, [ONE, STORE], CONTENT)
+    assert green(pkg, world(None, g=0, s=0, bat=1000), "two") is None
+
+
+def test_ten_cycles_leave_nothing_green(store):
+    said, now = None, NOW
+    for _ in range(10):
+        said, now = charge(store, 60, said, now, g=0, s=5000, bat=-5000)
+        said, now = charge(store, 60, said, now, g=0, s=0, bat=6000)
+    memory = said[OWN]["attributes"]["memory"]
+    assert memory["kwh"] == memory["green"] == 0 and memory["share"] == pytest.approx(1)
+
+
+def test_an_unknown_source_charges_at_the_batterys_own_share(store):
+    said, now = charge(store, 60, g=0, s=5000, bat=-5000)
+    said, _ = charge(store, 60, said, now, g=300, s=None, bat=-5000)
+    assert share(said) == pytest.approx(100)
+
+
+def test_an_account_from_before_goes_on(store):
+    said, now = charge(store, 60, g=5000, s=0, bat=-5000)
+    was = said[OWN]["attributes"]["memory"]
+    said[OWN]["attributes"]["memory"] = {k: v for k, v in was.items() if k not in ("green", "share", "green_left")}
+    after, now = passes(store, world(g=0, s=0, bat=0), 1, said, now)
+    memory = after[OWN]["attributes"]["memory"]
+    assert [memory[k] for k in ("kwh", "money", "avg")] == [was[k] for k in ("kwh", "money", "avg")]
+    assert share(after) == 0 and after[OWN]["attributes"]["green_assumed"] is True
+    after, _ = passes(store, world(g=0, s=0, bat=6000), 60, after, now)
+    assert after[OWN]["attributes"]["green_assumed"] is False
+
+
+def test_the_level_corrects_the_kwh_and_not_the_share(tmp_path):
+    pkg = package(tmp_path, [ONE, STORE], LEVEL)
+    said, now = passes(pkg, {**world(g=0, s=5000, bat=0), **soc(0)}, 1)
+    said, now = passes(pkg, {**world(g=0, s=5000, bat=-5000), **soc(0)}, 60, said, now)
+    said, _ = passes(pkg, {**world(g=0, s=0, bat=0), **soc(20)}, 1, said, now + timedelta(days=1))
+    assert held(said)[0] == 2 and share(said) == pytest.approx(100) and said[OWN]["attributes"]["memory"]["green"] == pytest.approx(2)
+
+
+def test_the_homes_share(tmp_path):
+    pkg = package(tmp_path, [ONE, STORE], CONTENT)
+    s, _ = sensors(pkg)["sensor.energy_home_green"]
+
+    def home(kept, home, solar, battery):
+        states = {"sensor.energy_home_power": (str(home), W), "sensor.energy_solar_power": (str(solar), W), "sensor.energy_battery_power": (str(battery), W),
+                  "sensor.energy_grid_power": (str(home - solar - battery), W), OWN: ("0.5", {"green": kept})}
+        return float(evaluate(s["state"], states)) if evaluate(s["availability"], states) == "True" else None
+    assert home(50, 1000, 300, 400) == 50                 # 300 of the sun, half of 400
+    assert home(50, 1000, 2000, 0) == 100
+    assert home(None, 1000, 300, 0) == 30
+    assert home(None, 1000, 300, 400) is None
+    assert home(50, 0, 0, 0) == 0

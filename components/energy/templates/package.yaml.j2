@@ -213,6 +213,9 @@
 [%- endif -%]
 [[ checked_supplies(supplies, battery, known, entity) ]]
 [%- endif -%]
+[#- How green a kWh is, only where the sun feeds something. -#]
+[%- set sunny = [] -%]
+[%- for s in supplies if s.fed_by | selectattr('from', 'eq', 'solar') | list %][% set _ = sunny.append(s.id) %][% endfor -%]
 [%- set with_advice = price_source and wanted -%]
 [%- set with_sun_average = with_advice and power.solar is defined -%]
 template:
@@ -276,6 +279,17 @@ template:
 [[ parts ]]
           {{ [[ k ]] | round(1) }}
 [%- endfor %]
+[%- if sunny and power.solar is defined %]
+      # How much of what the home uses came from the sun; of the battery's kWh the part the sun had charged.
+[[ head('home_green', 'Energy home from the sun') ]]
+        unit_of_measurement: "%"
+        state_class: measurement
+        availability: >-
+          {{ [[ numbers(ids(['home'] + others).split(',')) | replace('"{{', '(') | replace('}}"', ')') ]][% if power.battery is defined %] and (states('sensor.energy_battery_power') | float(0) <= 0 or state_attr('[[ own_battery ]]', 'green') is number)[% endif %] }}
+        state: >-
+[[ parts ]]
+          {{ ((solar + battery * (state_attr('[[ own_battery ]]', 'green') or 0) / 100) / home * 100) | round(1) if home else 0 }}
+[%- endif %]
 [%- if with_sun_average %]
       # What the sun gives beyond the home's use; the advice reads its average below.
 [[ head('surplus_power', 'Energy surplus power') ]]
@@ -576,6 +590,14 @@ template:
         state_class: measurement
         availability: "{{ supply.supplies['[[ s.id ]]'].price is not none }}"
         state: "{{ supply.supplies['[[ s.id ]]'].price }}"
+[%- if sunny %]
+[[ head('supply_' ~ s.id ~ '_green', ('Energy ' ~ (s.name if '{' not in s.name else s.id) ~ ' from the sun') | tojson) ]]
+          id: [[ s.id ]]
+        unit_of_measurement: "%"
+        state_class: measurement
+        availability: "{{ supply.supplies['[[ s.id ]]'].green is not none }}"
+        state: "{{ (supply.supplies['[[ s.id ]]'].green * 100) | round(2) }}"
+[%- endif %]
 [%- endfor %]
 [%- if battery %]
 [[ head('battery_content_price', 'Energy battery content price') ]]
@@ -583,6 +605,10 @@ template:
           money: "{{ supply.battery.money | round(4) if supply.battery else none }}"
           efficiency: "{{ supply.battery.efficiency if supply.battery else none }}"
           assumed: "{{ supply.battery.left > 0 if supply.battery else none }}"
+[%- if sunny %]
+          green: "{{ (supply.battery.share * 100) | round(2) if supply.battery else none }}"
+          green_assumed: "{{ supply.battery.green_left > 0 if supply.battery else none }}"
+[%- endif %]
           memory: "{{ supply.battery }}"
         unit_of_measurement: [[ price.currency ]]/kWh
         state_class: measurement
