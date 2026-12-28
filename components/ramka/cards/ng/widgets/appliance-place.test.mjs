@@ -40,6 +40,10 @@ test("a picture is in the middle of its tile's height, whatever its shape, and g
   }
 });
 
+test("a machine with its door open is not cut by the edge", () => {
+  for (const at of [{ w: 514, h: 360 }, { w: 281, h: 145 }]) { const shape = filledBy({ box: [.1, .1, .8, .8] }, { open: true }), p = pictureIn(shape, at); assert.ok(p.left + p.w * shape[0] <= at.w); }
+});
+
 test("lines break at spaces only", () => {
   const one = () => 1;
   assert.deepEqual([linesOf("a b", 10, 100, one), linesOf("a b", 10, 25, one), linesOf("a", 10, 5, one)], [1, 2, Infinity]);
