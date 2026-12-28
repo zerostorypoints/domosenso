@@ -232,13 +232,14 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 | `remote` | whether it takes commands; false also while its entity has no value, null without `remote` in the inputs |
 | `controls`, `readings` | the entity ids of the inputs, by role; their values are read there |
 | `area`, `area_name` | where it stands, or null |
+| `behind` | the shared meter of `energy-meter` that measures it with others (SPEC-113), or null |
 | `component` | `appliances`, by which a surface finds the sensors |
 | `player` | a speaker's media player |
 | `climate`, `last_mode` | an air conditioner's climate entity, and its last mode that was not `off`: null until one was seen, kept over a restart |
 | `memory` | the rules' own notes, not for reading |
 
 A speaker's sensor has only `component`, `id`, `kind`, `label`, `order`, `player`, `controls`, `readings`, `area`, `area_name`, `contact`,
-`powered` and `power_min`, `power_max`, `power_typical`, `power_above`; the others are absent, not null. An air conditioner's has `climate` and `last_mode` in place of `player` and `controls`.
+`powered` and `power_min`, `power_max`, `power_typical`, `power_above`, `behind`; the others are absent, not null. An air conditioner's has `climate` and `last_mode` in place of `player` and `controls`.
 
 - `done` follows only a run that was seen; how long it lasts for what cooks stands above. For the others it lasts until the door opens, a new run begins or 12 hours pass; without a
   `door`, or with one that was never seen closed since the run began, 2 hours.

@@ -82,6 +82,7 @@
           power_max: "{{ [[ a.rated.max if a.rated is defined and a.rated.max is defined else 'none' ]] }}"
           power_typical: "{{ [[ a.rated.typical | default(false) | lower if a.rated is defined else 'false' ]] }}"
           power_above: "{{ [[ a.power.above if a.power is defined else 'none' ]] }}"
+          behind: [% if a.behind is defined %]"[[ a.behind ]]"[% else %]"{{ none }}"[% endif %]
 [%- endmacro -%]
 
 [%- if appliances is string or appliances is mapping or appliances is not sequence %][[ fail('appliances: appliances must be a list') ]][% endif -%]
@@ -94,11 +95,13 @@
 [%- set listed = (home.devices | default([])) if home is defined and home else [] -%]
 [%- set told = appliances | select('mapping') | map(attribute='id', default=none) | list -%]
 [%- set merged = [] -%]
+[%- for a in appliances if a is mapping and a.behind is defined %][[ fail('appliances: ' ~ a.id ~ '.behind belongs in `devices` of the home inputs, where energy-meter reads it too') ]][% endfor -%]
 [%- for d in listed -%]
 [%- if d.id in listed[:loop.index0] | map(attribute='id') | list %][[ fail('appliances: devices of the home inputs: id ' ~ d.id ~ ' is there twice') ]][% endif -%]
 [%- set base = {'id': d.id, 'kind': d.kind} -%]
 [%- if d.name is defined %][% set _ = base.update({'label': d.name}) %][% endif -%]
 [%- if d.area is defined %][% set _ = base.update({'area': d.area}) %][% endif -%]
+[%- if d.behind is defined %][% set _ = base.update({'behind': d.behind}) %][% endif -%]
 [%- if d.meter is defined %][% set _ = base.update({'readings': dict(d.meter)}) %][% endif -%]
 [%- if d.rated is defined %][% set _ = base.update({'rated': d.rated}) %][% endif -%]
 [%- if d.type is defined %][[ sort(d) ]][% set _ = base.update({'type': d.type}) %][% endif -%]
@@ -127,7 +130,7 @@
 [%- endif -%]
 [%- if id in seen %][[ fail('appliances: id ' ~ id ~ ' is there twice') ]][% endif -%]
 [%- set _ = seen.append(id) -%]
-[[ known(id, a, ['id', 'kind', 'label', 'state', 'power', 'player', 'climate', 'door', 'area', 'readings', 'rated', 'type'] + SMART + SOUND | list) ]]
+[[ known(id, a, ['id', 'kind', 'label', 'state', 'power', 'player', 'climate', 'door', 'area', 'readings', 'rated', 'type', 'behind'] + SMART + SOUND | list) ]]
 [%- if a.kind | default('') not in KINDS %][[ fail('appliances: ' ~ id ~ '.kind must be ' ~ KINDS | join(', ')) ]][% endif -%]
 [%- if a.label is defined and (a.label is not string or not a.label | trim) %][[ fail('appliances: ' ~ id ~ '.label must be text') ]][% endif -%]
 [%- set order = place -%]

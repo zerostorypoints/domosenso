@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = ROOT / "components/appliances"
 
 WASHER = {"id": "washer", "kind": "washer", "state": "sensor.w_state"}
-NO_POWERS = {"power_min": None, "power_max": None, "power_above": None, "power_typical": False}
+NO_POWERS = {"power_min": None, "power_max": None, "power_above": None, "power_typical": False, "behind": None}
 DISHWASHER = {"id": "dishwasher", "kind": "dishwasher", "power": {"entity": "sensor.p", "above": 10, "start_after": 2}}
 
 
@@ -1393,6 +1393,19 @@ def test_an_entry_with_the_same_id_adds_the_state_and_the_list_the_rest(tmp_path
     split = with_devices(tmp_path / "a", [{"id": "dishwasher", "kind": "dishwasher", "name": "Mine", "area": "kitchen", "meter": METER}], [entry])
     whole = render(tmp_path / "b", [{**entry, "kind": "dishwasher", "label": "Mine", "area": "kitchen", "readings": METER}])
     assert split == whole
+
+
+def test_every_sort_of_device_says_what_it_is_behind(tmp_path):
+    kinds = {"washer": {"state": "sensor.w_state"}, "kettle": None, "fridge": {"power": {"entity": "sensor.f"}}, "tv": {"player": "media_player.tv"}}
+    for behind in ("strip", None):
+        devices = [{"id": k, "kind": k, **({"behind": behind} if behind else {})} for k in kinds]
+        pkg = with_devices(tmp_path, devices, [{"id": k, **v} for k, v in kinds.items() if v])
+        assert {s["default_entity_id"].removeprefix("sensor.appliances_"): native(evaluate(s["attributes"]["behind"], {})) for s in sensors(pkg)} == dict.fromkeys(kinds, behind)
+
+
+def test_what_a_device_is_behind_stands_in_the_homes_list_only(tmp_path):
+    with pytest.raises(RenderError, match="washer.behind belongs in `devices` of the home inputs"):
+        render(tmp_path, [{**WASHER, "behind": "strip"}])
 
 
 def test_the_list_gives_the_order_and_the_other_entries_follow(tmp_path):
