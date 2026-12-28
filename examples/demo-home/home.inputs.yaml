@@ -34,6 +34,7 @@ energy:
       meter: sensor.office_desk_energy
       activity: sensor.printer_print_status
 # The home's devices, each once. The first has a state of its own (inputs of appliances, the same id); nothing tells the work of the second.
+# Both are behind one shared meter (inputs of energy-meter); the first has a plug of its own as well.
 devices:
-  - {id: dishwasher, kind: dishwasher}
-  - {id: cooker, kind: cooker, name: Cooking processor, area: kitchen}
+  - {id: dishwasher, kind: dishwasher, area: kitchen, behind: worktop, meter: {power: sensor.dishwasher_plug_power}}
+  - {id: cooker, kind: cooker, name: Cooking processor, area: kitchen, behind: worktop}

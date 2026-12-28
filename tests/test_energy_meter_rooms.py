@@ -83,7 +83,7 @@ def test_a_plug_in_kilowatts_and_one_in_another_unit(tmp_path):
 
 def test_a_room_says_what_it_is(tmp_path):
     devices = [TV, d("cooker", "living"), d("lamp", "living", None, "strip"), d("ac", "living", energy="sensor.k")]
-    pkg = package(tmp_path, [STRIP], devices, [{"id": "salon", "name": "Living room", "area": "living"}])
+    pkg = package(tmp_path, [STRIP], devices, [{"id": "lounge", "name": "Living room", "area": "living"}])
     s, _ = sensors(pkg)["sensor.energy_meter_area_living_power"]
     assert (s["name"], s["unique_id"], s["device_class"], s["state_class"], s["unit_of_measurement"]) == ("Living room power", "energy_meter_area_living_power", "power", "measurement", "W")
     _, about = live(pkg, watts_of({"sensor.s": 1, "sensor.tv": 1}))["sensor.energy_meter_area_living_power"]
@@ -178,3 +178,140 @@ def test_only_a_meter_with_something_measured_behind_it_can_be_wrong(tmp_path):
     assert mismatch(package(tmp_path, [STRIP], [d("tv", "living", None, "strip")])) is None
     pkg = package(tmp_path, [STRIP, INNER], [])
     assert mismatch(pkg) and mismatch(pkg, "inner") is None
+
+
+# ---- What a room has used: a counter of its own
+
+def reading(s=None, unit=KWH, **more):
+    """One pass: the strip's counter and those of the devices behind it, None while silent."""
+    values = {"sensor.energy_meter_strip_energy": s, **{f"sensor.{k}_kwh": v for k, v in more.items()}}
+    return {e: ("unavailable", {}) if v is None else (str(v), unit) for e, v in values.items()}
+
+
+def step(pkg, states, before=None, area="living"):
+    """What the sensor says after a pass, as Home Assistant keeps it: {"state", "attributes"}."""
+    own = f"sensor.energy_meter_area_{area}_energy"
+    s, block = sensors(pkg)[own]
+    world = {**states, own: (before["state"], before["attributes"])} if before else states
+    if not all(evaluate(c["value_template"], world) == "True" for c in block["conditions"]):
+        return before
+    now = native(evaluate(block["variables"]["count"], world))
+    return {"state": evaluate(s["state"], world, count=now),
+            "attributes": {k: native(evaluate(v, world, count=now)) if isinstance(v, str) else v for k, v in s["attributes"].items()}}
+
+
+def count(pkg, passes, before=None, area="living"):
+    out = []
+    for states in passes:
+        before = step(pkg, states, before, area)
+        out.append(float(before["state"]))
+    return out
+
+
+K = lambda id, area, behind="strip": d(id, area, energy=f"sensor.{id}_kwh", behind=behind)
+
+
+@pytest.fixture
+def strip(tmp_path):
+    return package(tmp_path, [STRIP], [K("tv", "living")])
+
+
+@pytest.fixture
+def across(tmp_path):
+    return package(tmp_path, [STRIP], [K("fan", "bath")])
+
+
+def test_a_new_meter_brings_none_of_its_past(strip):
+    assert count(strip, [reading(12345), reading(12345.4)]) == [0, 0.4]
+
+
+def test_a_reset_adds_nothing(strip):
+    assert count(strip, [reading(50), reading(51), reading(0), reading(0.2)]) == [0, 1, 1, 1.2]
+
+
+def test_a_moment_of_zero_is_no_jump(strip):
+    assert count(strip, [reading(50), reading(51), reading(0), reading(51.1), reading(51.3)]) == [0, 1, 1, 1.1, 1.3]
+
+
+def test_silence_is_made_up_for(strip):
+    assert count(strip, [reading(50), reading(None), reading(52)]) == [0, 0, 2]
+
+
+def test_the_plug_behind_does_not_stand_in(strip):
+    assert count(strip, [reading(50, tv=5), reading(None, tv=6), reading(52, tv=6)]) == [0, 0, 2]
+
+
+def test_a_device_of_another_room_is_taken_off(across):
+    passes = [reading(50, fan=5), reading(51, fan=5.4)]
+    assert (count(across, passes), count(across, passes, area="bath")) == ([0, 0.6], [0, 0.4])
+
+
+def test_what_it_reports_late_makes_the_room_wait(across):
+    assert count(across, [reading(50, fan=5), reading(51, fan=None), reading(51.2, fan=6), reading(52, fan=6), reading(52.5, fan=6)]) == [0, 1, 1, 1, 1.5]
+
+
+def test_a_corrected_description_keeps_the_sum(tmp_path):
+    behind, beside = package(tmp_path, [STRIP], [K("tv", "living")]), package(tmp_path, [STRIP], [K("tv", "living", None)])
+    seen, before = [], None
+    for pkg, states in ((behind, reading(50, tv=5)), (behind, reading(53, tv=6)), (beside, reading(53, tv=6)), (beside, reading(54, tv=6.5)), (behind, reading(54, tv=6.5)), (behind, reading(55, tv=7))):
+        before = step(pkg, states, before)
+        seen.append(float(before["state"]))
+    assert seen == [0, 3, 3, 4.5, 4.5, 5.5]
+
+
+def test_the_outer_meter_without_a_counter_leaves_it_to_those_behind(tmp_path):
+    bare = change(STRIP, "source.entities.energy")
+    pkg = package(tmp_path, [bare], [K("tv", "living"), K("fan", "bath")])
+    passes = [reading(tv=5, fan=1), reading(tv=6, fan=3)]
+    assert (count(pkg, passes), count(pkg, passes, area="bath")) == ([0, 1], [0, 2])
+
+
+def test_watt_hours_and_a_unit_that_is_none(strip):
+    assert count(strip, [reading(50000, {"unit_of_measurement": "Wh"}), reading(50400, {"unit_of_measurement": "Wh"})]) == [0, 0.4]
+    assert count(strip, [reading(50), reading(90, W), reading(51)]) == [0, 0, 1]
+
+
+def test_the_counter_stands_and_says_so_while_a_meter_is_silent(strip):
+    first = step(strip, reading(50))
+    silent = step(strip, reading(None), first)
+    assert (float(silent["state"]), silent["attributes"]["complete"], first["attributes"]["complete"]) == (0, False, True)
+    assert float(step(strip, reading(None))["state"]) == 0                       # never unavailable: it would lose its memory
+
+
+def test_a_restart_goes_on_from_the_memory(strip):
+    kept = step(strip, reading(51), step(strip, reading(50)))
+    # Home Assistant restores the state as a text and the attributes as JSON
+    again = yaml.safe_load(yaml.safe_dump(kept))
+    assert float(step(strip, reading(None), again)["state"]) == 1 and float(step(strip, reading(51.5), again)["state"]) == 1.5
+
+
+def test_the_first_pass_has_nothing_behind_it(strip):
+    assert step(strip, reading(50), {"state": "unknown", "attributes": {}})["state"] in ("0", "0.0")
+
+
+def test_the_counter_is_one_of_energy(tmp_path):
+    pkg = package(tmp_path, [], [d("ac", "den", energy="sensor.ac_kwh"), d("cooker", "den")])
+    s, block = sensors(pkg)["sensor.energy_meter_area_den_energy"]
+    assert (s["device_class"], s["state_class"], s["unit_of_measurement"], s["name"], "availability" in s) == ("energy", "total_increasing", "kWh", "den energy", False)
+    assert block["triggers"] == [{"trigger": "homeassistant", "event": "start"}, {"trigger": "state", "entity_id": ["sensor.ac_kwh"], "to": None}]
+    assert areas_of(pkg) == {} and areas_of(pkg, "energy") == {"den": "sensor.energy_meter_area_den_energy"}
+    assert step(pkg, {}, area="den")["attributes"]["unmeasured"] == ["cooker"]
+
+
+def test_a_pass_before_the_memory_is_back_counts_nothing(strip):
+    """After a reload Home Assistant shows the sensor as unavailable until it is restored: a pass then would begin at 0."""
+    lost = {"state": "unavailable", "attributes": {"restored": True}}
+    assert step(strip, reading(51), lost) is lost
+
+
+def test_small_steps_are_not_rounded_away(strip):
+    wh = {"unit_of_measurement": "Wh"}
+    assert count(strip, [reading(50000 + n * 0.4, wh) for n in range(11)])[-1] == 0.004
+
+
+def test_a_debt_of_a_device_that_is_gone_is_forgotten(tmp_path):
+    across, alone = package(tmp_path, [STRIP], [K("fan", "bath")]), package(tmp_path, [STRIP], [])
+    before = None
+    for pkg, states in ((across, reading(50, fan=5)), (across, reading(50, fan=9)), (alone, reading(50)), (alone, reading(51))):
+        before = step(pkg, states, before)
+    assert float(before["state"]) == 1

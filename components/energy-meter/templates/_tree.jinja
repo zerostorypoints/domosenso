@@ -1,9 +1,10 @@
 [#
   What is behind what (SPEC-113), read from the meters with the role shared and the devices of the home inputs. Included by
-  package.yaml.j2 after its checks; it fills three lists of the package:
+  package.yaml.j2 after its checks; it fills four collections of the package:
     nodes   what measures, the outer one before those behind it: {key, name, area, up, top, power, energy}. `up` is the key of the
             shared meter around it, `top` that of the outermost; `power`, `energy`: the sensors to read, or none. One without an
             area is in that of the meter around it.
+    by      the same by their key
     dark    the devices nothing measures: {id, area}
     areas   the areas with something measured
   Two meters are one behind the other or apart; that is only ever entered, never guessed.
@@ -25,7 +26,6 @@
 [%- set _ = owner.update({e: who}) -%]
 [%- endfor -%]
 [%- endmacro -%]
-[%- set by = {} -%]
 [%- macro add(key, name, area, behind, power, energy) -%]
 [%- set around = by.get('meter:' ~ behind) if behind else none -%]
 [%- set n = {'key': key, 'name': name, 'area': area or (around.area if around else none), 'up': around.key if around else none, 'top': around.top if around else key, 'power': power, 'energy': energy} -%]

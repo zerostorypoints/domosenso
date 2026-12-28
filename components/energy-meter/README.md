@@ -26,6 +26,42 @@ meters:
   not on. Without it, `online` says whether the power has a number. A battery or cloud meter that sends
   nothing for hours keeps its last number, so it is not called offline: name its own `online` if it has one.
 
+## A meter for several devices, and what a room uses
+
+Every device in `devices` of the home inputs that has a `meter` and an `area` counts in its room:
+`sensor.energy_meter_area_<area>_power` (W) and `_energy` (kWh, from 0 on the day it is installed). A home with one plug for each device enters
+nothing more; `meters` may stay empty.
+
+A meter that several devices share (a line in the distribution board, a plug with a power strip) gets the role `shared`, and each device behind it says so:
+
+```yaml
+# domosenso/energy-meter.inputs.yaml
+meters:
+  - {id: tv_strip, label: TV strip, role: shared, phases: 1, area: living_room, source: {entities: {power: sensor.strip_power, energy: sensor.strip_energy}}}
+```
+
+```yaml
+# domosenso/home.inputs.yaml
+devices:
+  - {id: tv, kind: tv, area: living_room, behind: tv_strip}
+  - {id: console, kind: console, area: living_room, behind: tv_strip, meter: {power: sensor.console_power, energy: sensor.console_energy}}
+```
+
+| | the room counts |
+|---|---|
+| a plug with one device | the plug |
+| a shared meter, whatever is behind it | the shared meter, once |
+| a device behind it, in another room | in its own room; it is taken off the meter's |
+| a shared meter without `area` | only what is measured behind it, each in its room |
+
+- A shared meter may be `behind` another shared one.
+- While a shared meter is silent, the power of those behind it stands in for it, and `complete` is false. The counter waits and catches up.
+- **Test it when you enter it.** Switch something of 1 kW or more on behind the meter: the meter must rise by as much. Do the same with what you say is not behind it.
+  A device entered as `behind` that is not shows itself in time (`binary_sensor.energy_meter_<id>_mismatch`); one that is behind and is not entered so is counted twice,
+  and nothing can see it.
+- Do not rename a room's energy sensor: it finds its own memory by its name.
+- `role: device` is for a meter of one consumer. It is in no room by itself; put the consumer in `devices` and name the meter's sensors there.
+
 ## Role and sign
 
 | role | above zero, and `energy` | below zero, and `energy_returned` |
@@ -33,6 +69,7 @@ meters:
 | `grid` | the home buys | the home sells |
 | `source` | an inverter or generator gives to the home | it takes from the home |
 | `device` | the device uses | it gives back |
+| `shared` | those behind it use | they give back |
 
 If a meter is wired the other way, `invert: true` in its `source` turns the power and exchanges the energies.
 

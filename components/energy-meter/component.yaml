@@ -1,8 +1,9 @@
 # Domosenso component manifest: energy-meter (SPEC-103). Any electricity meter behind the same few
 # entities, whatever its make: one that Home Assistant already has, or a Modbus meter read by an ESP32
 # gateway. It reads only, and it never estimates: a value the meter does not give has no entity.
+# With the home's list of devices it also says what each room draws and has used (SPEC-113).
 id: energy-meter
-version: 0.1.0
+version: 0.2.0
 summary: Any electricity meter, whatever its make, behind the same few entities
 description_key: meta.description
 photo: null
@@ -28,12 +29,14 @@ integrations:
 
 inputs:
   # role says what the meter measures, and with it the ordinary direction (power above zero, `energy`):
-  # grid: the home buys; source: it gives to the home (an inverter); device: the device uses.
+  # grid: the home buys; source: it gives to the home (an inverter); device: the device uses;
+  # shared: several devices do, behind a line of the distribution board or a power strip. Only shared takes `area` (whose room it counts in; without one it is
+  # over several rooms) and `behind` (another shared meter it is behind). What is behind it says so with `behind` in the home inputs' `devices`.
   # A source is entities or modbus. entities needs power or phase_power (one id per phase); W, kW, Wh and
   # kWh are read. Beside modbus, entities only names the gateway's ids when they are not the default ones.
   # invert: the meter is wired the other way: power changes its sign and the two energies change places.
   meters:
-    type: "list[{id: slug, label: string, role: grid | source | device, phases: 1 | 3, source: {entities?: {power?, phase_power?: list[entity_id], energy?, energy_returned?, online?}, modbus?: {gateway, model: sdm630 | sdm120, address: int}, invert?: bool}}]"
+    type: "list[{id: slug, label: string, role: grid | source | device | shared, phases: 1 | 3, area?: area_id, behind?: meter_id, source: {entities?: {power?, phase_power?: list[entity_id], energy?, energy_returned?, online?}, modbus?: {gateway, model: sdm630 | sdm120, address: int}, invert?: bool}}]"
     default: []
     example: [{id: grid, label: Main meter, role: grid, phases: 3, source: {modbus: {gateway: meter-gateway, model: sdm630, address: 1}}}, {id: heating, label: Floor heating, role: device, phases: 1, source: {entities: {power: sensor.plug_power, energy: sensor.plug_energy}}}]
   gateways:                       # one ESP32 with an RS485 converter each; only for modbus
@@ -70,7 +73,12 @@ provides:
     - {id: "sensor.energy_meter_<id>_power_{l1,l2,l3}", quantity: power, stability: stable, note: "W; with phases 3, when the meter gives them"}
     - {id: "sensor.energy_meter_<id>_energy", stability: stable, note: "kWh, total increasing; the ordinary direction"}
     - {id: "sensor.energy_meter_<id>_energy_returned", stability: stable, note: "kWh, total increasing; the other direction"}
-    - {id: "binary_sensor.energy_meter_<id>_online", stability: stable, note: "the source's own online entity, else whether the power has a number"}
+    - {id: "binary_sensor.energy_meter_<id>_online", stability: stable, note: "the source's own online entity, else whether the power has a number; of a shared meter also label, area, behind, power, energy, sources"}
+    - {id: "binary_sensor.energy_meter_<id>_mismatch", stability: stable, note: "a shared meter with something measured behind it; on for a day when that drew over 5 % and 50 W more than the meter for two minutes"}
+
+    # with `devices` in the home inputs: each area with something measured
+    - {id: "sensor.energy_meter_area_<area>_power", quantity: power, stability: stable, note: "W; of each branch the outermost meter; attributes component, area, complete, unmeasured (ids of devices nothing measures)"}
+    - {id: "sensor.energy_meter_area_<area>_energy", stability: stable, note: "kWh, total increasing, from 0 at its first start; never unavailable, never falls; the same attributes, and last and debt, its memory"}
 
     # with a gateway: the entities of each meter's own device; ids built by HA from the meter's label and
     # the names in the device file. The other readings of a model (voltage, current, ...) are beside them.

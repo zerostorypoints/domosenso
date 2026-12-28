@@ -117,7 +117,7 @@
 [%- endfor -%]
 [%- for name, bus in buses.items() if bus.load | sum > 0.75 %][[ fail('energy-meter: gateway ' ~ name ~ ' cannot read all its meters in time at ' ~ bus.baud ~ ' baud: ' ~ bus.ids | join(', ') ~ '; use a higher baud_rate or a second gateway') ]][% endfor -%]
 [% endset -%]
-[%- set nodes, dark, areas = [], [], [] -%]
+[%- set nodes, by, dark, areas = [], {}, [], [] -%]
 [%- set tree %][% include '_tree.jinja' %][% endset -%]
 [%- macro there(ids, units, online) -%]
 {{ [% if online %]is_state('[[ online ]]', 'on') and [% endif %][% for e in ids %]is_number(states('[[ e ]]')) and state_attr('[[ e ]]', 'unit_of_measurement') in ['[[ units | join("', '") ]]'][% if not loop.last %] and [% endif %][% endfor %] }}
@@ -221,11 +221,67 @@
         unique_id: energy_meter_area_[[ area ]]_[[ what ]]
         default_entity_id: sensor.energy_meter_area_[[ area ]]_[[ what ]]
 [%- endmacro -%]
+[#- What a room has used since its counter began. `last`: of each source what it said, and what it said before it fell, or none. -#]
+[%- macro counted(area, adds, takes) -%]
+[%- set own = 'sensor.energy_meter_area_' ~ area ~ '_energy' -%]
+{%- set total = states('[[ own ]]') | float(0) -%}
+{%- set memory = state_attr('[[ own ]]', 'last') or {} -%}
+{%- set c = namespace(change=-1 * (state_attr('[[ own ]]', 'debt') or 0), last={}, complete=true) -%}
+[%- if not takes %]
+{%- if c.change < -0.001 %}{% set c.change = 0 %}{% endif -%}
+[%- endif %]
+{%- for source, sign in {[% for e in adds %]'[[ e ]]': 1, [% endfor %][% for e in takes %]'[[ e ]]': -1, [% endfor %]}.items() -%}
+  {%- set factor = {'kWh': 1, 'Wh': 0.001}.get(state_attr(source, 'unit_of_measurement')) -%}
+  {%- set held = memory.get(source) -%}
+  {%- if not factor or not is_number(states(source)) -%}
+    {%- set c.complete = false -%}
+    {%- if held %}{% set c.last = dict(c.last, **{source: held}) %}{% endif -%}
+  {%- else -%}
+    {%- set now = states(source) | float * factor -%}
+    {%- if not held -%}
+      {%- set held = [now, none] -%}
+    {%- elif now < held[0] -%}
+      {%- set held = [now, held[0] if held[1] is none else held[1]] -%}
+    {%- elif held[1] is not none and now >= held[1] -%}
+      {#- Back above what it said before the fall: that was a glitch, or a meter that has long counted anew. -#}
+      {%- set c.change = c.change + sign * (now - held[1]) -%}
+      {%- set held = [now, none] -%}
+    {%- else -%}
+      {%- set c.change = c.change + sign * (now - held[0]) -%}
+      {%- set held = [now, held[1]] -%}
+    {%- endif -%}
+    {%- set c.last = dict(c.last, **{source: held}) -%}
+  {%- endif -%}
+{%- endfor -%}
+{%- set new = [total, total + c.change] | max | round(3) -%}
+{#- What was not added: a device of another room that reported late, and what rounding left. -#}
+{{ {'total': new, 'last': c.last, 'debt': (new - total - c.change) | round(9), 'complete': c.complete} }}
+[%- endmacro -%]
 [%- set drawing = nodes | selectattr('power') | selectattr('area') | map(attribute='area') | unique | list -%]
-[%- if resolved or drawing -%]
+[#- The counters of each room: `adds` in it, outermost first in each branch, and those of other rooms behind them, which it `takes` off. A meter without
+    a counter is as if it were not there. -#]
+[%- set counting = {} -%]
+[%- set around = {} -%]
+[%- for n in nodes -%]
+[%- set up = by[n.up] if n.up else none -%]
+[%- set _ = around.update({n.key: (up if up.energy else around[up.key]) if up else none}) -%]
+[%- if n.energy -%]
+[%- set outer = around[n.key] -%]
+[%- set there = outer.area if outer else none -%]
+[%- if n.area != there -%]
+[%- for area, k in [(n.area, 'adds'), (there, 'takes')] if area -%]
+[%- if area not in counting %][% set _ = counting.update({area: {'adds': [], 'takes': []}}) %][% endif -%]
+[%- set _ = counting[area][k].append(n.energy) -%]
+[%- endfor -%]
+[%- endif -%]
+[%- endif -%]
+[%- endfor -%]
+[%- if resolved or drawing or counting -%]
 # Electricity meters (SPEC-103): every meter as the same few entities. Read only, nothing estimated.
 template:
+[%- if resolved or drawing %]
   - sensor:
+[%- endif %]
 [%- for m in resolved -%]
 [%- set phases = m.from.phase_power | default([]) -%]
 [[ power(m, 'power', 'power', [m.from.power] if m.from.power is defined else phases) ]]
@@ -274,6 +330,38 @@ template:
 [%- endif %]
 [%- endfor %]
 [%- endif %]
+[%- for area, k in counting.items() %]
+  # What the room has used. The state and the attributes are its memory: both outlive a restart, so it is never unavailable. Do not rename it.
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: state
+        entity_id:
+[%- for e in k.adds + k.takes %]
+          - [[ e ]]
+[%- endfor %]
+        to: ~
+    conditions:
+      # Unavailable: not restored yet, after a reload. A pass now would begin at 0.
+      - condition: template
+        value_template: "{{ not is_state('sensor.energy_meter_area_[[ area ]]_energy', 'unavailable') }}"
+    variables:
+      count: >-
+        [[ counted(area, k.adds, k.takes) | indent(8) ]]
+    sensor:
+[%- set _ = none -%][[ room_about(area, 'energy') ]]
+        device_class: energy
+        state_class: total_increasing
+        unit_of_measurement: kWh
+        state: "{{ count.total }}"
+        attributes:
+          component: energy-meter
+          area: [[ area | yaml ]]
+          complete: "{{ count.complete }}"
+          unmeasured: "{{ [[ dark | selectattr('area', 'eq', area) | map(attribute='id') | list ]] }}"
+          last: "{{ count.last }}"
+          debt: "{{ count.debt }}"
+[%- endfor %]
 [%- for m in resolved if m.role == 'shared' and nodes | selectattr('up', 'eq', 'meter:' ~ m.id) | selectattr('power') | list %]
 [%- set key = 'meter:' ~ m.id %]
 [%- set title = m.label ~ ' description does not fit' %]

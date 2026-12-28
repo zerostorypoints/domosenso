@@ -155,6 +155,8 @@ states:
   sensor.dryer_program: Mixed
   binary_sensor.dryer_door: "off"
   sensor.dishwasher_plug_power: 1900                          # W, heating
+  sensor.worktop_power: 2050                                  # W, the line it is behind
+  sensor.worktop_energy: 310.5                                # kWh
   binary_sensor.dishwasher_door: "off"
 
   weather.forecast_home: partlycloudy
@@ -230,6 +232,8 @@ attributes:
   sensor.dryer_program: {friendly_name: Dryer program}
   binary_sensor.dryer_door: {friendly_name: Dryer door, device_class: door}
   sensor.dishwasher_plug_power: {friendly_name: Dishwasher plug power, unit_of_measurement: W, device_class: power, state_class: measurement}
+  sensor.worktop_power: {friendly_name: Worktop power, unit_of_measurement: W, device_class: power, state_class: measurement}
+  sensor.worktop_energy: {friendly_name: Worktop energy, unit_of_measurement: kWh, device_class: energy, state_class: total_increasing}
   binary_sensor.dishwasher_door: {friendly_name: Dishwasher door, device_class: door}
   sensor.printer_print_status: {friendly_name: Printer print status}
   sensor.printer_task_name: {friendly_name: Printer task name}

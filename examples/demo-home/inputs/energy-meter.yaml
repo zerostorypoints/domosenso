@@ -10,6 +10,13 @@ meters:
     role: device
     phases: 1
     source: {entities: {power: sensor.office_desk_power, energy: sensor.office_desk_energy}}
+  # The worktop's sockets, one line in the distribution board: the cooking processor and the dishwasher are behind it (home.inputs.yaml).
+  - id: worktop
+    label: Worktop sockets
+    role: shared
+    phases: 1
+    area: kitchen
+    source: {entities: {power: sensor.worktop_power, energy: sensor.worktop_energy}}
   - id: heat_pump
     label: Heat pump
     role: device
