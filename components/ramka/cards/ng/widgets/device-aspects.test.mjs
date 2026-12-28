@@ -38,6 +38,12 @@ test("what else it measures: its own readings and its device's, no diagnostics, 
   assert.deepEqual(deviceOf(ctx, { machine: "m" }).others.map((o) => [o.role, o.entity]), [["humidity", "sensor.far"], ["temperature", "sensor.t"]]);
   assert.ok(has(ctx, { machine: "m" }).includes("measures"));
 });
+test("behind a virtual meter the plug's other measurements are still found (SPEC-115)", () => {
+  const own = { "sensor.v_kwh": st(1, { device_class: "energy", component: "energy-meter", source: "sensor.kwh" }) };
+  const ctx = ctxOf({ ...PLUG, ...own, ...machine({ readings: { energy: "sensor.v_kwh" } }) }, REG);
+  assert.deepEqual(deviceOf(ctx, { machine: "m" }).others.map((o) => o.entity), ["sensor.t"]);
+  assert.equal(deviceOf(ctx, { stat: "sensor.v_kwh", name: "Heater" }).voltage, "sensor.v");
+});
 test("without the card of energy the electricity is listed with the measurements", () => {
   const ctx = ctxOf({ ...machine({ readings: { power: "sensor.w" } }), "sensor.w": cls("power") });
   assert.deepEqual(deviceOf(ctx, { machine: "m" }).others.map((o) => o.role), []);

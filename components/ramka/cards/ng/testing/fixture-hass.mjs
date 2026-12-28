@@ -179,6 +179,26 @@ export function statesFor(config, o) {
   return states;
 }
 
+// What energy-meter makes of a machine's plug (SPEC-115): a power and a counter of its own, which the machine's sensor names instead of the plug's.
+const VIRTUAL = /^sensor\.energy_meter_device_/;
+function virtual(states) {
+  for (const { attributes: a } of Object.values(states)) {
+    if (a?.component !== "appliances" || !a.readings) continue;
+    a.readings = Object.fromEntries(Object.entries(a.readings).map(([role, source]) => {
+      if (!["power", "energy"].includes(role) || !states[source]) return [role, source];
+      const own = `sensor.energy_meter_device_${a.id}_${role}`;
+      states[own] = { ...states[source], attributes: { ...states[source].attributes, component: "energy-meter", id: a.id, source } };
+      return [role, own];
+    }));
+  }
+}
+// The Recorder's answer about a virtual meter is that about its source.
+async function bySource(req, states, answer) {
+  const key = req.entity_ids ? "entity_ids" : "statistic_ids", ids = req[key] ?? [], of = (id) => (VIRTUAL.test(id) && states[id]?.attributes?.source) || id;
+  const got = await answer({ ...req, [key]: [...new Set(ids.map(of))] }, states);
+  return Object.fromEntries(ids.filter((id) => got[of(id)]).map((id) => [id, got[of(id)]]));
+}
+
 // The component appliances' sensors (SPEC-101) of a fictional home, by scene: `pair` (washer and dryer in one
 // space, the dishwasher in the kitchen: two spaces), `done`, `open`, `kitchen` (a plug's dishwasher alone), `one`,
 // `three`, `four`, `home`, `homeopen`, `homebig` and `homefull` (whole homes of 4, 4, 10 and 14 devices), `unassigned`, `rest`, `fault`, `long` (a label of 28 letters, a program with a long name), `spaces` (five),
@@ -347,6 +367,7 @@ export function sceneMachines(scene, lang = "en") {
     if (scene === "done") dryer("running", "bathroom", drying); else if (scene === "rest") dryer("off", "bathroom"); else if (scene === "fault") dryer("paused", "bathroom", drying); else dryer("done", "bathroom", waits);
     dishwasher("ready", "kitchen", { door: "closed" });
   }
+  virtual(out);
   return out;
 }
 
@@ -517,8 +538,8 @@ export function makeHass(config, o, onChange = () => {}) {
   const make = (states) => ({
     language: o.lang || "en", states,
     hassUrl: (p) => p,
-    callWS: (req) => Promise.resolve(req?.type === "energy/get_prefs" ? energyPrefs(o.lang) : req?.type === "recorder/statistics_during_period" ? statistics(req, states)
-      : req?.type === "history/history_during_period" ? history(req, states) : {}),
+    callWS: (req) => Promise.resolve(req?.type === "energy/get_prefs" ? energyPrefs(o.lang) : req?.type === "recorder/statistics_during_period" ? bySource(req, states, statistics)
+      : req?.type === "history/history_during_period" ? bySource(req, states, history) : {}),
     callApi: (method, path) => Promise.resolve(path.startsWith("calendars/") ? calendarEvents(o.calendar === "none") : {}),
     connection: { subscribeMessage: (cb, msg) => { cb({ forecast: forecast(msg.forecast_type) }); return Promise.resolve(() => {}); } },
     callService(domain, service, data) {
