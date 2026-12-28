@@ -261,7 +261,8 @@ export function sentence(ctx, space, now) {
   if (space.id === UNASSIGNED) return ctx.t("ng.appliances.unassigned_hint");
   // Of more than three only what is on, in the screen's order; of many of those their number.
   // That nothing works is said only of what tells it; what is always on, as a floor heating, counts while it works.
-  const told = space.machines.filter((m) => !untold(m) || isOn(m)), { large, tiles } = layoutOf(told, { far: true }), on = !told.length ? space.machines.slice(0, 3) : told.length > 3 ? [...large, ...tiles].filter(isOn) : told;
+  const warm = space.machines.filter((m) => m.state === "warming"), telling = space.machines.filter((m) => !untold(m)), told = space.machines.filter((m) => telling.includes(m) || warm.includes(m)), { large, tiles } = layoutOf(telling, { far: true });
+  const on = !told.length ? space.machines.slice(0, 3) : told.length > 3 ? [...[...large, ...tiles].filter(isOn), ...warm] : told;
   if (!on.length) return ctx.t("ng.appliances.quiet");
   if (on.length > 3) {
     const key = `ng.appliances.busy.${new Intl.PluralRules(ctx.lang).select(on.length)}`, said = ctx.t(key, { count: on.length });

@@ -1682,13 +1682,19 @@ ng:
     - {id: kitchen, placement: far, room: kitchen, appliance_areas: [kitchen, unassigned]}
 ```
 
-**The whole home.** With machines in more than one Area the page opens with all of them on one screen: a card per room, and
-in it each machine with its words beside it. All machines are of one scale, whether a door stands open or not, and all large
-words of one size. The cards stand in the order of the inputs and fill their row. The more devices, the smaller they
-get; where whole machines with their words have no room, as fourteen on a screen 600 px high, each shows its door. A machine
-with `power` has its line since the start, with the most and the least it drew and the clock, where the words leave room for it. Up
-to four machines move here too, more stand still. A tap on a machine is the same as in its room. On a phone the cards are
-scrolled.
+**The whole home.** With machines in more than one Area the page opens with all of them on one screen. What works stands in
+front in large tiles, at most five: the one that draws the most first and largest, beside it a fault and a load that is done, then the
+others by what they draw. What does not work is a list below, a line each. Where nothing works all devices are tiles of one
+size, on a phone the list. A large tile has the name with its Area, the watts, the state, when and the costs at the left and its
+picture at the right, in the middle of the height; behind the picture is a light, the stronger the more the device draws. In a low
+tile the words give way from the least: when, the hourly cost, the Area, the cost of the day. Without any meter in the home the
+time left or the state is what stands in large.
+
+Tiles change their places when a device starts or stops, and when one draws clearly more than the one before it (1.3 times as much
+and 30 W on top). A device at work counts with the most it drew in the last two minutes, so that a heater that goes on and off by the
+seconds does not send its tile to and fro. They travel there, but for the motion `still` and where the device asks for reduced
+motion. While a finger is down nothing moves. Up to four pictures move here too, more stand still. A tap on a device is the same as
+in its room.
 
 **The row of rooms.** With more than one Area a row of large buttons stands above both the whole home and each room: "Whole
 home" and the rooms, each with what matters most in it, the one on show filled. It is the way into a room and the way back,

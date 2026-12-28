@@ -37,7 +37,7 @@ test("a page's figure stands between its title and its sentence, as a button whe
 });
 
 test("the sun stands after the cost, inside the figure", () => {
-  const sun = '<svg class="sun" data-sun="full"><circle/></svg>', html = withFigure({ text: "1950\u00a0W", cost: "2,33\u00a0zł/h", sun, label: "x", go: null }, { w: 1280, h: 800 });
+  const sun = '<svg class="sun" data-sun="full"><circle/></svg>', html = withFigure({ text: "1950\u00a0W", cost: ["2,33\u00a0zł/h"], sun, label: "x", go: null }, { w: 1280, h: 800 });
   assert.ok(html.includes(`<i>\u00a0zł/h</i>${sun}</span></span>`));
   assert.ok(figureIn(html).includes(sun) && !aroundFigure(html).includes(sun), "a sun that changes redraws the figure only");
 });

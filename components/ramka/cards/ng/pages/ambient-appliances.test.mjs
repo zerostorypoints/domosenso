@@ -6,6 +6,8 @@ import { demoStates, ROOMS, LIMITS, NOW } from "../widgets/testing/demo.mjs";
 import { registerPage, clearPages, pageOf } from "../shell/pages.js";
 import { stepsOf } from "./ambient.js";
 import { applianceClaims } from "./ambient-appliances.js";
+import { makeContext } from "../core/context.js";
+import { mountHome } from "./appliances-home.js";
 import "../ramka-app.js";
 
 const REAL = Object.fromEntries(["ambient", "music", "ambient-music", "appliances", "ambient-appliances"].map((id) => [id, pageOf(id)]));

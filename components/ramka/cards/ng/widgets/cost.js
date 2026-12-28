@@ -4,7 +4,7 @@
 import { FAIL_AGE, HOUR, MAX_AGE, sessionOf } from "./history.js";
 
 const METER = /^(sensor\.energy_meter_.+)_(energy|power)$/, RATE = /^sensor\.energy_meter_.+_cost_rate$/, HOME = "sensor.energy_cost_rate", HOME_DAY = "sensor.energy_cost_today";
-const DASH = "\u2014", SMALL = 0.005;
+const DASH = "\u2014", SMALL = 0.005, REST = 10;
 // The sign people write for a currency in the page's language.
 const signs = new Map();
 function signOf(lang, code) {
@@ -70,10 +70,11 @@ function dayText(ctx, id) {
 const both = (rate, day) => [rate, day].filter(Boolean);
 const ownDay = (ctx, meter) => (counted(ctx) ? dayText(ctx, costOf(ctx.hass, String(meter ?? "").replace(/_power$/, "_energy"))) : "");
 export const roomCost = (ctx, power) => both(roomRate(ctx, power), ownDay(ctx, power));
-// Where a device draws nothing, that it costs nothing an hour is no news beside what the day has cost.
+// Where a device draws nothing, or no more than at rest, that it costs nothing an hour is no news beside what the day has cost. At work it is: the sun gives it.
 export function ownCost(ctx, m) {
   const day = ownDay(ctx, m.readings?.power ?? m.readings?.energy), rate = ownRate(ctx, m);
-  return both(day && Math.abs(parseFloat(ctx.hass.states[costOf(ctx.hass, m.readings?.power)]?.state)) < SMALL ? "" : rate, day);
+  const power = ctx.hass.states[m.readings?.power], idle = !(parseFloat(power?.state) * (power?.attributes?.unit_of_measurement === "kW" ? 1000 : 1) >= REST);
+  return both(day && idle && Math.abs(parseFloat(ctx.hass.states[costOf(ctx.hass, m.readings?.power)]?.state)) < SMALL ? "" : rate, day);
 }
 export const homeCost = (ctx) => both(homeRate(ctx), counted(ctx) ? dayText(ctx, HOME_DAY) : "");
 

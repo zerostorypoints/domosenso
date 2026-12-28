@@ -1,7 +1,7 @@
 // The whole home on one screen (SPEC-101): what works stands in front, large, the one that draws the most largest; the rest is a
 // list under it. Where nothing works all devices are tiles of one size. A device that starts comes forward from its place in the
-// list, one that stops goes back; what they draw meanwhile moves nothing. A tap opens the device; the row of rooms above
-// (widgets/appliance-rooms.js) leads to the rooms, in each of which every device keeps its place.
+// list, one that stops goes back; one that draws clearly more than the one before it passes it. A tap opens the device; the row
+// of rooms above (widgets/appliance-rooms.js) leads to the rooms, in each of which every device keeps its place.
 import { active, displayWord, meterIds, spaces } from "../widgets/appliance-data.js";
 import { needOf, placesOf, wordsIn } from "../widgets/appliance-place.js";
 import { openMachine } from "../widgets/appliance-sheet.js";
@@ -11,9 +11,11 @@ import { HOME, wattsOf } from "../widgets/room-power.js";
 import { isResting, modeOf } from "./appliances.js";
 
 export { HOME };
-const TICK_MS = 15000, PHONE = 560;
-// A plug says a device's power some seconds after its start: so long after a change the order is set once more.
-const SETTLE_MS = 25000;
+const TICK_MS = 15000, PHONE = 560, MOVING = 4;
+// A heater goes on and off by the seconds: a device at work counts with the most it drew in so long, so that it does not go to and fro.
+const PEAK_MS = 120000;
+// Clearly more: so many times as much, and so many watts on top. Less than that moves nothing.
+const MORE = 1.3, MORE_W = 30;
 // A finger whose lift never comes does not hold the devices for good.
 const HOLD_MS = 5000;
 const MOVE = { duration: 520, easing: "cubic-bezier(.2, .8, .2, 1)" };
@@ -38,9 +40,21 @@ const FIRST = {
 // What stands in front: what works, a fault, and a load that is done and not yet taken out.
 export const inFront = (m, now) => { const w = weightOf(m); return w === "work" || w === "alert" || (w === "wait" && active(m, now)); };
 // The first draws the most. After it a fault, then what is done, so that neither falls out of the large tiles; then the others by what they draw.
-export function orderOf(ctx, list) {
-  const w = new Map(list.map((m) => [m, wattsOf(ctx, m.readings?.power) ?? -1])), by = [...list].sort((a, b) => w.get(b) - w.get(a)), [first, ...rest] = by;
+export function orderOf(list, wattsBy) {
+  const w = new Map(list.map((m) => [m, wattsBy(m)])), by = [...list].sort((a, b) => w.get(b) - w.get(a)), [first, ...rest] = by;
   return first ? [first, ...rest.sort((a, b) => (TURN[weightOf(b)] ?? 0) - (TURN[weightOf(a)] ?? 0))] : [];
+}
+
+// The order as it stands, changed only where one draws clearly more than one before it.
+export function passed(list, wattsBy) {
+  const more = (a, b) => wattsBy(b) > Math.max(0, wattsBy(a)) * MORE + MORE_W, turn = (m) => TURN[weightOf(m)] ?? 0;
+  const top = list.slice(1).reduce((best, m) => (wattsBy(m) > wattsBy(best) ? m : best), list[0]);
+  const first = list[0] && more(list[0], top) ? top : list[0], rest = list.filter((m) => m !== first).sort((a, b) => turn(b) - turn(a));
+  for (let moved = true; moved;) {
+    moved = false;
+    for (let i = 1; i < rest.length; i++) if (turn(rest[i]) === turn(rest[i - 1]) && more(rest[i - 1], rest[i])) { [rest[i - 1], rest[i]] = [rest[i], rest[i - 1]]; moved = true; }
+  }
+  return first ? [first, ...rest] : [];
 }
 
 // far: Ambient's screen (pages/ambient-appliances.js): larger words, and only what tells what it does; its stage has the taps.
@@ -49,8 +63,16 @@ export function mountHome(host, ctx, { far = false } = {}) {
   style.textContent = CSS; root.className = "aph"; inner.className = "all"; card.className = "card"; root.toggleAttribute("data-far", far);
   inner.append(card); root.append(inner); host.append(style, root);
   const ruler = rulerOf(inner), forms = new Map(), sizes = (of) => pxOf(root, of[far ? "far" : "near"]);
-  let all = [], order = [], settle = 0, held = 0, was = null;
-  const live = (m) => (inFront(m, new Date()) ? { machine: m, word: displayWord(ctx, m), motion: ctx.settings?.appliances_motion ?? "full", size: far ? "far" : "page", asleep: isResting(ctx) } : null);
+  let all = [], order = [], held = 0, was = null;
+  const drew = new Map();
+  // What it draws; at work the most of the last while.
+  function wattsBy(m) {
+    const now = Date.now(), w = wattsOf(ctx, m.readings?.power) ?? -1, past = (drew.get(m.id) ?? []).filter((p) => now - p.at < PEAK_MS && p.w > w);
+    if (weightOf(m) !== "work") { drew.delete(m.id); return w; }
+    drew.set(m.id, [...past, { at: now, w }]);
+    return Math.max(w, ...past.map((p) => p.w));
+  }
+  const live = (m) => (order.indexOf(m.id) >= 0 && order.indexOf(m.id) < MOVING ? { machine: m, word: displayWord(ctx, m), motion: ctx.settings?.appliances_motion ?? "full", size: far ? "far" : "page", asleep: isResting(ctx) } : null);
   const box = () => { const { w = 1280, h = 800 } = ctx.size ?? {}; return { w: root.clientWidth || w - 100, h: root.clientHeight || h - 90 }; };
   const still = () => isResting(ctx) || ctx.settings?.appliances_motion === "still" || !!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
 
@@ -68,8 +90,8 @@ export function mountHome(host, ctx, { far = false } = {}) {
     // Under a finger nothing changes its place.
     const holds = held && now - held < HOLD_MS, same = ids.size === order.length && order.every((id) => ids.has(id));
     if (!holds || !order.every((id) => by.has(id))) {
-      if (!same) settle = +now + SETTLE_MS;
-      if (!same || (settle && now >= settle)) { if (same) settle = 0; order = orderOf(ctx, front).map((m) => m.id); }
+      const drawn = new Map(front.map((m) => [m.id, wattsBy(m)])), most = (m) => drawn.get(m.id);
+      order = (same ? passed(order.map((id) => by.get(id).m), most) : orderOf(front, most)).map((m) => m.id);
     }
     const quiet = list.filter(({ m }) => !order.includes(m.id)).map(({ m }) => m.id), ranked = [...order, ...quiet];
     const at = placesOf(order.length, quiet.length, size, { far }), n = at.tiles.length, places = [...at.tiles, ...at.rows];

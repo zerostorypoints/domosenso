@@ -102,6 +102,12 @@ test("what a thermostat switches heats or rests, and is waited for in neither", 
     assert.deepEqual(spaces(heats.ctx, { all: false }), [], "it is not in Ambient");
   }
 });
+test("a floor heating is in the sentence while it heats, and not when it rests", () => {
+  const says = (state, n) => { const ctx = ctxOf([sensor("floor_heating", state, { ...kitchen, runs: false }), ...["washer", "dryer", "dishwasher"].slice(0, n).map((k) => sensor(k, "ready", kitchen))]); return sentence(ctx, spaces(ctx)[0], NOW); };
+  assert.match(says("heating", 3), /heating is heating$/i);
+  assert.match(says("heating", 1), /heating is heating, .*stands still/i);
+  assert.doesNotMatch(says("idle", 3), /heat/i);
+});
 test("a room at rest is told by what tells its work, not by its fridge", () => {
   const all = machines(ctxOf([sensor("fridge", "cooling", { ...kitchen, order: 0 }), sensor("dishwasher", "ready", { ...kitchen, order: 1 })]));
   assert.equal(foremost(all).kind, "dishwasher");

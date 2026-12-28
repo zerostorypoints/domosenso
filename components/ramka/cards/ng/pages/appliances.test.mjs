@@ -598,7 +598,7 @@ test("an open room is called by its name and has its sum beside it; the whole ho
 
 test("beside the cost a small sun says where the electricity comes from, on every form", (t) => {
   const P = "sensor.energy_meter_device_dishwasher_power", paid = { [P]: val("1800", "W"), "sensor.energy_meter_device_dishwasher_cost_rate": val("2.15", "PLN/h"), [`${P}_green`]: val("1800", "W") };
-  const sun = (v, id) => v.card(id).querySelector(".pw .ct .sun")?.dataset.sun ?? null, of = (list, more = {}) => { const ctx = ctxOf(list); Object.assign(ctx.hass.states, paid, more); return ctx; };
+  const sun = (v, id) => v.card(id).querySelector(".ct .sun")?.dataset.sun ?? null, of = (list, more = {}) => { const ctx = ctxOf(list); Object.assign(ctx.hass.states, paid, more); return ctx; };
   const dish = dishes({ ...bath, readings: { power: P } }), v = show(of([dish, dryer()]), t);
   assert.deepEqual([sun(v, "dishwasher"), sun(v, "dryer")], ["full", null], "large cards");
   assert.match(plain(v.card("dishwasher").getAttribute("aria-label")), /, 2,15 zł\/h, ze słońca$/);

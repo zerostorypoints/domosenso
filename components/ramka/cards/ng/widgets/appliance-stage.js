@@ -11,12 +11,12 @@ import { filledBy, pictureIn } from "./appliance-place.js";
 import { stillPicture } from "./appliance-still.js";
 import { text, weightOf } from "./appliance-tile.js";
 import { isKnown, wattsHtml, wattsOf } from "./room-power.js";
+import { SUN_CSS } from "./sun-sign.js";
 
 // Of so many watts the light is the strongest.
 const BRIGHT = 1500;
 
-export const STAGE_CSS = `
-:is(.ast, .asr) { position: absolute; box-sizing: border-box; margin: 0; padding: 0; border: 0; color: var(--text); font: inherit; text-align: left; --live: var(--faint); -webkit-tap-highlight-color: transparent; }
+export const STAGE_CSS = `${SUN_CSS}:is(.ast, .asr) { position: absolute; box-sizing: border-box; margin: 0; padding: 0; border: 0; color: var(--text); font: inherit; text-align: left; --live: var(--faint); -webkit-tap-highlight-color: transparent; }
 :is(.ast, .asr)[data-weight="work"] { --live: var(--tungsten); }
 :is(.ast, .asr):is([data-weight="wait"], [data-weight="on"]) { --live: var(--text); }
 :is(.ast, .asr)[data-weight="alert"] { --live: var(--alert); }
@@ -66,12 +66,13 @@ export function saidOf(ctx, m, now, metered) {
   // A TV is on, as others are; its app is told in its window.
   const does = m.kind === "tv" ? s.status : s.big, state = [does, timed && s.phase, lost && s.small.at(-1)].filter(Boolean);
   const more = m.kind === "tv" ? [] : lost ? s.small.slice(0, -1) : s.small;
-  return { name: m.name, large: metered ? s.power : does, known: !metered || isKnown(s.power), state: (metered ? state : state.slice(1)).join(" \u00b7 "), more, cost: [...(s.cost ?? [])].reverse(),
-    label: [m.name, ...(s.status === s.big ? [] : [s.status]), s.phase, s.big, ...s.small, isKnown(s.power) && s.power, ...(s.cost ?? [])] };
+  return { name: m.name, large: metered ? s.power : does, known: !metered || isKnown(s.power), state: (metered ? state : state.slice(1)).join(" \u00b7 "), more, cost: [...(s.cost ?? [])].reverse(), sun: s.sun?.html ?? "",
+    label: [m.name, ...(s.status === s.big ? [] : [s.status]), s.phase, s.big, ...s.small, isKnown(s.power) && s.power, ...(s.cost ?? []), s.sun?.label] };
 }
 
-const parts = (el, list) => {
-  const html = list.map((s, i) => `<span>${esc(s)}${i < list.length - 1 ? " \u00b7" : ""}</span>`).join(" ");
+// sun: the sign beside the last of them, which is what an hour costs.
+const parts = (el, list, sun = "") => {
+  const html = list.map((s, i) => `<span>${esc(s)}${i === list.length - 1 ? sun : ""}${i < list.length - 1 ? " \u00b7" : ""}</span>`).join(" ");
   el.hidden = !list.length;
   if (el.innerHTML !== html) el.innerHTML = html;
 };
@@ -110,11 +111,11 @@ export function stageTile(m, { far = false, live }) {
   let picture = first ? mountMachine(pic, first) : stillPicture(pic, m), said = null, seen = m, where = "", level = 0;
   function show() {
     text(rm, level < 3 ? where : ""); parts(ln, level < 1 ? said.more : []);
-    parts(ct, level > 3 ? [] : level > 1 ? said.cost.slice(0, 1) : said.cost);
+    parts(ct, level > 3 ? [] : level > 1 ? said.cost.slice(0, 1) : said.cost, level < 2 || said.cost.length < 2 ? said.sun : "");
   }
   return { el, form: "tile", moves: !!first,
-    // The largest first: the day's cost stands before the hour's, so that it stays where it is as the device stops.
-    words: () => ({ name: said.name, room: where, large: said.large, state: said.state, more: said.more.join(" \u00b7 "), cost: said.cost.slice().reverse() }),
+    // A sun is as wide as "mi". The largest first: the day's cost stands before the hour's, so that it stays where it is as the device stops.
+    words: () => ({ name: said.name, room: where, large: said.large, state: said.state, more: said.more.join(" \u00b7 "), cost: said.cost.map((c, i, all) => (said.sun && i === all.length - 1 ? `${c}\u00a0mi` : c)).reverse() }),
     left: (at, need) => pictureIn(outline(seen), at, need).left,
     write(ctx, one, now, room, metered) {
       seen = one; where = room; said = saidOf(ctx, one, now, metered);

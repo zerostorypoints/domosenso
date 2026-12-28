@@ -86,3 +86,9 @@ test("a device that draws nothing says the day alone; a room and the home have b
   assert.deepEqual(all(), [[`24 h: 0,50${NB}zł`], [`0,00${NB}zł/h`, `24 h: 4,00${NB}zł`], [`3,00${NB}zł/h`, `24 h: 18,66${NB}zł`]]);
   assert.deepEqual(ownCost(homeWith({ [DISH]: st(5, "W"), [COST]: st(1, "PLN") }, {}).ctx, machine()), []);
 });
+
+test("what the sun gives for nothing is said: a device at work costs 0.00 an hour, beside its day", () => {
+  const at = (watts) => ownCost(homeWith({ [DISH]: st(watts, "W"), [COST]: st(1, "PLN"), [`${DISH.replace(/_power$/, "")}_cost_rate`]: st(0, "PLN/h") }, {}).ctx, machine());
+  assert.deepEqual(at(1800), [`0,00${NB}zł/h`, "24 h: \u2014"]);
+  assert.deepEqual(at(2), ["24 h: \u2014"], "at rest it is no news");
+});

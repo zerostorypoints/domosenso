@@ -34,17 +34,36 @@ test("nothing works: every device is a tile, and there is no list", (t) => {
   assert.deepEqual([v.front(), v.list(), v.host.querySelector(".card").hidden], [["kettle", "oven", "dish"], [], true]);
 });
 
-test("what they draw moves nothing; once some time after a start the order is set by what the meters say by then", (t) => {
-  const v = show(t, home({ kettle: 2100, fridge: 90 }));
-  v.update(home({ kettle: 2100, fridge: 90, oven: 1 }));
-  assert.deepEqual(v.front(), ["kettle", "dish", "oven"], "its meter is behind");
-  v.update(home({ kettle: 2100, fridge: 90, oven: 3000 }));
+test("one that draws clearly more passes the one before it at once; a little more moves nothing", (t) => {
+  const v = show(t, home({ kettle: 86, fridge: 13, oven: 5 }));
   assert.deepEqual(v.front(), ["kettle", "dish", "oven"]);
-  t.mock.timers.tick(30000);
-  assert.deepEqual(v.front(), ["oven", "kettle", "dish"]);
-  v.update(home({ kettle: 100, fridge: 2500, oven: 500 }));
-  t.mock.timers.tick(120000);
-  assert.deepEqual(v.front(), ["oven", "kettle", "dish"], "only a start or a stop changes the order");
+  v.update(home({ kettle: 86, fridge: 1020, oven: 5 }));
+  assert.deepEqual(v.front(), ["dish", "kettle", "oven"], "its heater went on in the middle of its run");
+  v.update(home({ kettle: 1100, fridge: 1020, oven: 5 }));
+  assert.deepEqual(v.front(), ["dish", "kettle", "oven"], "a little more");
+});
+
+test("a heater that goes on and off keeps its device in front; two minutes without it, and it goes back", (t) => {
+  const v = show(t, home({ kettle: 86, fridge: 13 }));
+  for (let i = 0; i < 5; i++) {
+    v.update(home({ kettle: 86, fridge: 1020 }));
+    t.mock.timers.tick(12000);
+    v.update(home({ kettle: 86, fridge: 13 }));
+    t.mock.timers.tick(60000);
+    assert.deepEqual(v.front(), ["dish", "kettle"]);
+  }
+  const moves = v.moved.length;
+  assert.equal(moves, 2, "the two changed places once");
+  t.mock.timers.tick(75000);
+  assert.deepEqual(v.front(), ["kettle", "dish"]);
+});
+
+test("a load that is done does not stay first by what it drew before", (t) => {
+  const v = show(t, home({ kettle: 86, fridge: 1800 })), done = home({ kettle: 86 });
+  done["sensor.appliances_dish"] = { ...done["sensor.appliances_dish"], state: "done" };
+  done["sensor.appliances_dish"].attributes = { ...done["sensor.appliances_dish"].attributes, finished: iso(14, 31) };
+  v.update(done);
+  assert.deepEqual(v.front(), ["kettle", "dish"]);
 });
 
 test("a device that starts travels from its place in the list; the first drawing and a new reading move nothing", (t) => {
