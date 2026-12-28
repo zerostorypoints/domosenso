@@ -21,9 +21,9 @@ export function text(el, s, keep = false) {
   if (!keep) el.hidden = !s;
   if (el.textContent !== s) el.textContent = s;
 }
-// What a device draws, beside its state; without it nothing is there.
-export function watts(el, power) {
-  const html = wattsHtml(power ?? "");
+// What a device draws, beside its state, and below it what that costs; without it nothing is there.
+export function watts(el, power, cost = "") {
+  const html = wattsHtml(power ?? "") + (power && cost ? `<span class="ct">${wattsHtml(cost)}</span>` : "");
   el.hidden = !power;
   if (el.innerHTML !== html) el.innerHTML = html;
 }
@@ -60,6 +60,9 @@ export const TILE_CSS = `
 .apt .rw > .big { min-width: 0; }
 .apt .pw { font-size: var(--nm-is, var(--t-ctl)); line-height: 1.25; }
 .apt .pw i { font-style: normal; font-size: .82em; color: var(--muted); }
+/* As high as COST in appliance-fit.js. */
+.apt .pw .ct { display: block; font-size: .9em; }
+.apt[data-aside] .pw { text-align: right; }
 .apt .ln { margin-top: .2em; font-size: var(--ln-is, var(--t-cap)); line-height: 1.35; color: var(--muted); }
 .apt .ln span { display: inline-block; }
 .apt[data-weight="rest"] :is(.nm, .big, .pw) { color: var(--muted); }
@@ -107,13 +110,14 @@ export function tile(tag, machine, { live = null, long = false } = {}) {
       picture.update(moves ? live(m) : m);
       el.dataset.state = m.state;
       el.dataset.weight = weightOf(m);
-      text(nm, m.name); text(big, s.big); watts(pw, far ? null : s.power);
-      words = { name: m.name, big: s.big, power: far ? null : s.power, rest: ["rest", "on"].includes(el.dataset.weight), said: [[...(far ? few : [does, ...when, ...lost.filter((w) => w !== when[0])]), far && s.meter].filter(Boolean), few, [lost[0] ?? (does || when[0])].filter(Boolean)] };
+      text(nm, m.name); text(big, s.big); watts(pw, far ? null : s.power, s.cost);
+      words = { name: m.name, big: s.big, power: far ? null : s.power, ...(!far && s.cost && { cost: s.cost }), rest: ["rest", "on"].includes(el.dataset.weight), said: [[...(far ? few : [does, ...when, ...lost.filter((w) => w !== when[0])]), far && s.meter].filter(Boolean), few, [lost[0] ?? (does || when[0])].filter(Boolean)] };
       line();
-      const label = [m.name, ...(s.status === s.big ? [] : [s.status]), s.phase, s.big, ...s.small, far ? s.meter : isKnown(s.power) && s.power].filter(Boolean).join(", ");
+      const label = [m.name, ...(s.status === s.big ? [] : [s.status]), s.phase, s.big, ...s.small, ...(far ? [s.meter] : [isKnown(s.power) && s.power, s.cost])].filter(Boolean).join(", ");
       if (tag === "button" && el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
     },
-    fit({ form, nm: name, ln: small, level: l, pad, pw = 0, high = 0, tall = 0, art }, { big: large, tw, th }) {
+    fit({ form, nm: name, ln: small, level: l, pad, pw = 0, high = 0, tall = 0, art }, { big: large, aside, tw, th }) {
+      el.toggleAttribute("data-aside", !!aside);
       el.dataset.form = form;
       move(form !== "crop" && !!live?.(seen));
       if (!moves) picture.part(form === "crop");

@@ -52,14 +52,14 @@ function oneBell(ctx, items) {
 
 // A page's one number, between its title and its sentence (SPEC-113): what the room on show draws. A button where it leads somewhere.
 // The figure in a header's markup, and the header without what it says: a number changes far more often than the rest.
-const FIGURE = /<(button|span)[^>]*? class="fig"[\s\S]*?<\/\1>/;
+const FIGURE = /<(button|span)[^>]*? class="fig"[^>]*>(?:<span class="ct">[\s\S]*?<\/span>|(?!<\/?span)[\s\S])*?<\/\1>/;
 export const figureIn = (html) => html.match(FIGURE)?.[0] ?? null;
 export const aroundFigure = (html) => html.replace(FIGURE, "<figure>");
 
 function figureHtml(figure) {
   if (!figure) return "";
-  const { text, label, go } = figure;
-  return go ? `<button type="button" class="fig" data-go="${esc(go.page)}" data-sub="${esc(go.sub)}" aria-label="${esc(label)}">${wattsHtml(text)}</button>` : `<span class="fig" role="img" aria-label="${esc(label)}">${wattsHtml(text)}</span>`;
+  const { text, cost, label, go } = figure, says = wattsHtml(text) + (cost ? `<span class="ct">${wattsHtml(cost)}</span>` : "");
+  return go ? `<button type="button" class="fig" data-go="${esc(go.page)}" data-sub="${esc(go.sub)}" aria-label="${esc(label)}">${says}</button>` : `<span class="fig" role="img" aria-label="${esc(label)}">${says}</span>`;
 }
 
 // page: the registered page on screen (or null); items: the attention items; now: a Date.
@@ -89,6 +89,7 @@ export const HEADER_CSS = `
 .tl:has(> .fig) { display: grid; grid-template-columns: minmax(0, auto) auto minmax(0, 1fr); }
 .fig { margin: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--t-h1); line-height: 1.2; font-weight: 300; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: left; }
 .fig i { font-style: normal; font-size: max(.58em, var(--t-sub)); letter-spacing: 0; color: var(--muted); }
+.fig .ct { margin-left: .5em; }
 /* As high as a finger, in the same line; what it has beside its words does not move them. */
 button.fig { min-width: var(--h-ctl); min-height: var(--h-ctl); margin: 0 -8px; padding: 0 8px; border-radius: var(--r-ctl); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 button.fig:focus-visible { outline: 2px solid var(--tungsten); outline-offset: -2px; }

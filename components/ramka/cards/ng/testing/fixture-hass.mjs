@@ -180,7 +180,7 @@ export function statesFor(config, o) {
 }
 
 // What energy-meter makes of a machine's plug (SPEC-115): a power and a counter of its own, which the machine's sensor names instead of the plug's.
-const VIRTUAL = /^sensor\.energy_meter_device_/;
+const VIRTUAL = /^sensor\.energy_meter_(device|sockets)_/;
 function virtual(states) {
   for (const { attributes: a } of Object.values(states)) {
     if (a?.component !== "appliances" || !a.readings) continue;
@@ -213,7 +213,23 @@ const COTTON = ["Cotton", "Baumwolle", "Bawełna"], SPIN = ["1200 rpm", "1200 U/
 export const MACHINE_SCENES = ["pair", "done", "open", "kitchen", "one", "three", "four", "unassigned", "rest", "fault", "long", "spaces", "elevens", "elevens3", "lost3", "resting", "power", "speaker", "speakerlong", "speakerquiet", "tv", "tvhome", "tvoff", "tvaway", "tvbeside", "tvmany", "cooker", "cookerdone", "oven", "hob", "kettle", "coffee", "espresso", "fridge", "cookall", "cookrest", "kitchenbusy", "kitchennew", "nodata", "nodatamany", "sockets", "socketshome", "socketsless", "socketslong", "strange", "air", "airheat", "airoff", "airnew", "airbeside", "living", "home", "homeopen", "homebig", "homefull",
   "room-4-1", "room-6-3", "room-6-5", "room-8-2", "room-8-3", "room-9-0", "room-12-4", "room-16-5", "room-20-14", "roomlong-6-2", "roomlong-6-3", "room-12-0", "room-14-14", "room-14-14-open", "roomlong-12-4", "roomlong-12-12-late", "roomlong-13-12-late", "roomlong-6-5-late", "roomlong-20-14-late",
   "smart-ready", "smart-delayed", "smart-running", "smart-paused", "smart-error", "smart-remote", "device"];
+// `<scene>-paid`: the same where the home counts what electricity costs (SPEC-115).
 export function sceneMachines(scene, lang = "en") {
+  if (!scene.endsWith("-paid")) return machinesIn(scene, lang);
+  const out = machinesIn(scene.slice(0, -5), lang), shared = out["binary_sensor.energy_meter_sockets_online"]?.attributes;
+  // The component names a shared meter's own sensors after its id.
+  if (shared) for (const k of ["power", "energy"]) { const id = `sensor.energy_meter_sockets_${k}`; out[id] = { ...out[shared[k]], attributes: { ...out[shared[k]].attributes, component: "energy-meter", source: shared[k] } }; shared[k] = id; }
+  const PRICE = 1.19, rate = (w) => st((w / 1000 * PRICE).toFixed(3), { unit_of_measurement: "PLN/h", supply: "home" });
+  for (const [id, one] of Object.entries(out)) {
+    const own = id.match(/^(sensor\.energy_meter_.+)_(power|energy)$/);
+    if (own) out[own[2] === "power" ? `${own[1]}_cost_rate` : `${own[1]}_cost`] = own[2] === "power" ? { ...rate(Number(one.state)), attributes: { ...rate(0).attributes, ...(one.attributes.complete != null && { complete: one.attributes.complete }) } }
+      : st((Number(one.state) * .8).toFixed(2), { unit_of_measurement: "PLN", device_class: "monetary", state_class: "total", supply: "home", complete: true });
+  }
+  if (shared) out["sensor.energy_cost_rate"] = rate(2600);
+  out["sensor.energy_supply_home_price"] = st("0.36", { unit_of_measurement: "PLN/kWh", mix: { grid: 30, solar: 70, battery: 0 } });
+  return out;
+}
+function machinesIn(scene, lang) {
   const L = Math.max(0, ["en", "de", "pl"].indexOf(lang)), out = {};
   let order = 0;
   const add = (id, kind, state, area, more = {}, settings = []) => {
@@ -473,6 +489,12 @@ function energyStatistics(req, id) {
 function statistics(req, states) {
   const out = {};
   for (const id of req.statistic_ids ?? []) {
+    // What it cost: known for two days only.
+    if (/^sensor\.energy_meter_.+_cost$/.test(id)) {
+      const kwh = id.replace(/_cost$/, "_energy"), from = states[kwh]?.attributes?.source ?? (kwh.includes("_area_") ? "sensor.metered_sockets_energy" : kwh);
+      out[id] = deviceStatistics(req, from).filter((r) => r.end > NOW.getTime() - 50 * 3600e3).map((r) => ({ ...r, change: r.change * .8 }));
+      continue;
+    }
     if (/^sensor\.(metered_|dishwasher_plug_energy|washer_meter_energy|energy_meter_area_)/.test(id)) { out[id] = deviceStatistics(req, id); continue; }
     if (id.startsWith("sensor.energy_")) { out[id] = energyStatistics(req, id); continue; }
     const base = Number(states[id]?.state) || 21;
@@ -499,6 +521,12 @@ function history(req, states) {
       const { kind, phase } = states[id].attributes, live = phase ?? null;
       const course = kind === "dryer" ? [[0, null], [.1, "dry"]] : kind === "washer" ? [[0, null], [.05, "wash"], [.62, "drain"], [.66, live]] : [[0, live]];
       out[id] = course.map(([x, key]) => ({ s: "running", a: { phase: key }, lu: (start + x * (end - start)) / 1000 }));
+      continue;
+    }
+    // What a device's run cost, by the counter of its plug.
+    if (/^sensor\.energy_meter_device_.+_cost$/.test(id)) {
+      const plug = states[id.replace(/_cost$/, "_energy")]?.attributes?.source;
+      out[id] = (history({ ...req, entity_ids: [plug] }, states)[plug] ?? []).map((r) => ({ ...r, s: (Number(r.s) * .8).toFixed(3) }));
       continue;
     }
     // A dishwasher's plug: it heats twice, and its counter rises with that.

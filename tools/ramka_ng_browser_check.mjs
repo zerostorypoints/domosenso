@@ -242,6 +242,9 @@ export function matrix() {
     // The rooms of the same card, opened by their route (SPEC-113).
     for (const [period, k, lang] of [["now", "night", "pl"], ["now", "day", "de"], ["month", "day", "pl"]]) cases.push({ name: `energy-rooms-${period}-${k}-${s}`,
       query: { ...page, theme: THEMES[k], energy: "mix", installation: "battery", lang, page: "energy/rooms", devices: period, machines: "socketshome", expect: "energy-devices-card" }, width, height });
+    // The same with what each costs (SPEC-115), in place of its part.
+    for (const [period, k, lang] of [["now", "night", "pl"], ["now", "day", "de"], ["today", "night", "en"], ["month", "day", "pl"]]) cases.push({ name: `energy-paid-${period}-${k}-${s}`,
+      query: { ...page, theme: THEMES[k], energy: "mix", installation: "battery", lang, page: "energy/rooms", devices: period, machines: "socketshome-paid", expect: "energy-devices-card" }, width, height });
     cases.push({ name: `installation-open-night-${s}`, query: { ...page, theme: "dark", energy: "night", lang: "pl", installation: "battery", page: "energy/installation", expect: "installation-diagram-card", open: "workshop" }, width, height });
     cases.push({ name: `installation-legend-night-${s}`, query: { ...page, theme: "dark", energy: "night", lang: "pl", installation: "battery", page: "energy/installation", expect: "installation-diagram-card", open: "legend" }, width, height });
     if (width > 560) cases.push({ name: `energy-ambient-night-${s}`, query: { ui: "ambient", placement: "far", music: "paused", theme: "dark", energy: "mix", lang: "pl", screen: "energy", expect: "[data-go=energy]" }, width, height });
@@ -264,6 +267,9 @@ export function matrix() {
     const [width, height] = size(s), q = { ui: "dashboard", placement: "near", energy: "mix", page: "appliances", expect: ".top .fig" };
     for (const [n, more] of [["long", { theme: "light", machines: "socketslong", lang: "pl" }], ["less", { theme: "dark", machines: "socketsless", lang: "de" }], ["home", { theme: "dark", machines: "socketshome", lang: "pl" }], ["room", { theme: "light", machines: "socketshome", lang: "pl", page: "appliances/kitchen" }]])
       cases.push({ name: `phone-draws-${n}-${s}`, query: { ...q, ...more }, width, height });
+    for (const [n, more] of [["home", { theme: "dark", lang: "pl" }], ["room", { theme: "light", lang: "pl", page: "appliances/kitchen" }], ["less", { theme: "light", lang: "de", machines: "socketsless-paid" }], ["long", { theme: "dark", lang: "pl", machines: "socketslong-paid" }]])
+      cases.push({ name: `phone-paid-${n}-${s}`, query: { ...q, machines: "socketshome-paid", ...more }, width, height });
+    for (const period of ["now", "month"]) cases.push({ name: `phone-paid-rooms-${period}-${s}`, query: { ...q, theme: "dark", lang: "pl", machines: "socketshome-paid", page: "energy/rooms", devices: period, expect: "energy-devices-card" }, width, height });
     cases.push({ name: `phone-rooms-folded-${s}`, query: { ...q, theme: "dark", lang: "pl", machines: "socketshome", page: "energy/rooms", devices: "now",
       fold: "meter:", expect: "energy-devices-card" }, width, height });
     for (const period of ["now", "month"]) cases.push({ name: `phone-rooms-${period}-${s}`, query: { ...q, theme: "dark", lang: "pl", machines: "socketshome", page: "energy/rooms", devices: period, expect: "energy-devices-card" }, width, height });
@@ -304,6 +310,9 @@ export function matrix() {
       { name: `appliances-draws-less-night-${s}`, query: { ...drawn, theme: "dark", machines: "socketsless" }, width, height }, { name: `appliances-draws-long-day-${s}`, query: { ...drawn, theme: "light", machines: "socketslong" }, width, height },
       { name: `appliances-draws-home-night-${s}`, query: { ...drawn, theme: "dark", machines: "socketshome" }, width, height }, { name: `appliances-draws-room-day-${s}`, query: { ...drawn, theme: "light", machines: "socketshome", page: "appliances/kitchen" }, width, height },
       { name: `appliances-draws-none-night-${s}`, query: { ...drawn, theme: "dark", machines: "socketshome", page: "appliances/bathroom", expect: ".top .fig" }, width, height });
+    // The same where what it costs stands below it (SPEC-115), up to a full room of tiles.
+    for (const [n, theme, lang, more] of [["one", "dark", "pl", { machines: "kitchen-paid" }], ["home", "dark", "pl", { machines: "socketshome-paid" }], ["room", "light", "de", { machines: "socketshome-paid", page: "appliances/kitchen" }], ["pair", "light", "pl", { machines: "room-3-3-watts-paid" }],
+      ["tiles", "dark", "pl", { machines: "room-6-5-watts-paid" }], ["full", "light", "de", { machines: "room-14-14-watts-paid" }]]) cases.push({ name: `appliances-paid-${n}-${s}`, query: { ...page, theme, lang, energy: "mix", ...more }, width, height });
     cases.push({ name: `appliances-metered-night-${s}`, query: { ...page, theme: "dark", machines: "smart-running" }, width, height });
     // Switched on, off, and on by a plug, whose power and voltage stand beside the state.
     for (const theme of ["night", "day"]) cases.push({ name: `appliances-power-${theme}-${s}`, query: { ...page, theme: theme === "day" ? "light" : "dark", machines: "power" }, width, height });
@@ -365,6 +374,8 @@ export function matrix() {
       ["speaker", "day", { ...from("speaker"), tabs: "media" }], ["speaker-energy", "night", { ...from("speaker"), tabs: "energy" }],
       ["meter", "night", { page: "energy/devices", devices: "today", row: "0", tabs: "", expect: ".sheet.on .dv" }]])
       cases.push({ name: `device-${n}-${k}-${s}`, query: { ...device, ...q, theme: THEMES[k] }, width, height });
+    // With what electricity costs (SPEC-115): the price now and where it comes from, and a cost under each kWh.
+    for (const [k, lang] of [["night", "pl"], ["day", "de"]]) cases.push({ name: `device-paid-${k}-${s}`, query: { ...page, energy: "mix", machines: "socketshome-paid", page: "appliances/kitchen", ...from("dishwasher"), tabs: "", lang, theme: THEMES[k] }, width, height });
     // Real touch: two quick ones must not hold the order of the room (pages/appliances.js, `fingers`).
     if (s === "1280x800") cases.push({ name: `appliances-room-touch-night-${s}`, query: { ...page, theme: "dark", machines: "room-6-1" }, width, height, resize: [[width, height], [width, height]],
       touch: { on: '.apc[data-machine="washer"]', then: "room-6-5", expect: ".tiles .apt", absent: ".apl .apc" } });

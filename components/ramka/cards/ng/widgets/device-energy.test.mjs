@@ -57,6 +57,13 @@ test("the card gets the meters, every hass and this run", async (t) => {
   await v.put(next);
   assert.equal(v.card.hass, next.hass);
 });
+test("this run comes with its cost where the device has one", async (t) => {
+  const K = "sensor.energy_meter_device_d_energy", C = "sensor.energy_meter_device_d_cost", ctx = ctxOf("running", { since: iso(-60), readings: { energy: K, power: "sensor.w" } });
+  Object.assign(ctx.hass.states, { [K]: st(12, { unit_of_measurement: "kWh" }), [C]: st(3, { unit_of_measurement: "PLN" }) });
+  ctx.hass.callWS = async () => ({ [K]: counted(10, 10.6), [C]: counted(3, 3.31) });
+  const { run } = (await show(t, ctx)).card;
+  assert.ok(Math.abs(run.kwh - .6) < 1e-9 && Math.abs(run.cost - .31) < 1e-9);
+});
 test("the card is told the device's full power where it is known", async (t) => {
   const told = async (over) => { const { max, typical } = (await show(t, ctxOf("running", over))).card.config; return [max, typical]; };
   assert.deepEqual(await told({ power_max: 2200 }), [2200, undefined]);

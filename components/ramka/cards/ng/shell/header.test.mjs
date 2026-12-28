@@ -35,3 +35,8 @@ test("a page's figure stands between its title and its sentence, as a button whe
   assert.match(side, /<div class="acts"><button type="button" class="fig"/, "on its side the rooms take the title's place");
   assert.equal(side.match(/class="fig"/g).length, 1);
 });
+
+test("the cost stands in the same figure, after the power", () => {
+  const html = withFigure({ text: "1950\u00a0W", cost: "2,33\u00a0zł/h", label: "x", go: null }, { w: 1280, h: 800 });
+  assert.match(html, /1950<i>\u00a0W<\/i><span class="ct">2,33<i>\u00a0zł\/h<\/i><\/span><\/span>/);
+});

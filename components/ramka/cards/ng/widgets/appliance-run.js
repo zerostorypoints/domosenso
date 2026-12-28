@@ -64,12 +64,12 @@ export function thinned(rows, { from, to }) {
 
 const LATE = 120e3;
 
-// {power: [{t, v}], used (kWh, or null), whole} of a run; null when it cannot be read. whole: it is over, and was read when
+// {power: [{t, v}], used (kWh, or null), cost (in its own currency, where `readings` has a counter for it; or null), whole} of a run; null when it cannot be read. whole: it is over, and was read when
 // the Recorder had all of it, so that nobody needs to read it again.
 export function readRun(hass, m, now) {
-  const span = runOf(m, now), { power, energy } = m.readings;
+  const span = runOf(m, now), { power, energy, cost } = m.readings;
   if (!span || (!power && !energy) || typeof hass?.callWS !== "function") return Promise.resolve(null);
-  const at = now.getTime(), cache = sessionCache(sessions, hass, at), key = JSON.stringify([m.entity, span.from, m.state === "done" ? span.to : 0, power, energy]);
+  const at = now.getTime(), cache = sessionCache(sessions, hass, at), key = JSON.stringify([m.entity, span.from, m.state === "done" ? span.to : 0, power, energy, cost]);
   const hit = cache.get(key);
   if (hit && at - hit.at < (hit.failed ? FAIL_AGE : FRESH)) return hit.promise;
   const entry = { at, failed: false, promise: null };
@@ -79,14 +79,14 @@ export function readRun(hass, m, now) {
     return ids.map((id) => ({ id, rows: (Array.isArray(result?.[id]) ? result[id] : []).map((r) => ({ t: (r.lu ?? r.lc) * 1000, v: numeric(r.s) })).filter((r) => Number.isFinite(r.t)) }));
   };
   entry.promise = Promise.resolve().then(async () => {
-    let got = await read([power, energy]);
+    let got = await read([power, energy, cost]);
     // A virtual meter (SPEC-115) that came after the run began: what it reads was there before it.
     if (got.some(({ id, rows }) => sourceOf(hass, id) && !(rows[0]?.t <= span.from + LATE))) {
-      const before = await read([power, energy].map((id) => sourceOf(hass, id) ?? id));
+      const before = await read([power, energy, cost].map((id) => sourceOf(hass, id) ?? id));
       if (before.some(({ rows }) => rows.length)) got = before;
     }
-    const [watts, counter] = got, factor = KWH[hass.states?.[counter.id]?.attributes?.unit_of_measurement], rise = factor ? risen(counter.rows) : null;
-    return { ...span, whole: m.state === "done" && at - span.to >= FRESH, power: thinned(watts.rows, span), used: rise === null ? null : rise * factor };
+    const [watts, counter, paid] = got, factor = KWH[hass.states?.[counter.id]?.attributes?.unit_of_measurement], rise = factor ? risen(counter.rows) : null;
+    return { ...span, whole: m.state === "done" && at - span.to >= FRESH, power: thinned(watts.rows, span), used: rise === null ? null : rise * factor, cost: paid.rows[0]?.t <= span.from + LATE ? risen(paid.rows) : null };
   }).catch(() => { entry.failed = true; return null; });
   cache.set(key, entry);
   return entry.promise;

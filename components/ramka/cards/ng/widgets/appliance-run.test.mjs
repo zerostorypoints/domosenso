@@ -125,3 +125,15 @@ test("where the source has nothing either, what the virtual meter saw stays", as
   const hass = asking({ "sensor.vp": [row(20, 70), row(10, 60)], "sensor.ve": [row(20, 0), row(5, 0.3)] }), run = await readRun(hass, machine({ readings: OWN }), NOW);
   assert.deepEqual([run.power.map((r) => r.v), run.used.toFixed(1)], [[70, 60], "0.3"]);
 });
+
+test("what a run cost comes with its kWh, in one request; a cost younger than the run is not its cost", async () => {
+  const from = Date.parse("2026-06-15T08:00:00Z"), now = new Date(from + 3600e3), row = (min, v) => ({ s: String(v), lu: from / 1000 + min * 60 }), asked = [];
+  const read = async (cost) => {
+    clearRuns();
+    const hass = { connection: {}, states: { "sensor.kwh": { attributes: { unit_of_measurement: "kWh" } }, "sensor.cost": { attributes: { unit_of_measurement: "PLN" } } }, callWS: async (m) => { asked.push(m.entity_ids); return { "sensor.kwh": [row(0, 10), row(30, 10.8)], "sensor.cost": cost }; } };
+    return (await readRun(hass, { entity: "sensor.m", state: "running", since: new Date(from), readings: { energy: "sensor.kwh", cost: "sensor.cost" } }, now)).cost;
+  };
+  assert.ok(Math.abs(await read([row(0, 5), row(30, 5.31)]) - 0.31) < 1e-9);
+  assert.deepEqual(asked, [["sensor.kwh", "sensor.cost"]]);
+  assert.deepEqual([await read([row(20, 0), row(30, 0.1)]), await read([])], [null, null]);
+});

@@ -599,6 +599,18 @@ test("every form of a device in its room says its own power, or a dash, and no m
   assert.deepEqual([watts(v, "dishwasher"), watts(v, names.find((n) => n !== "dishwasher"))], ["1960 W", "—"]);
 });
 
+test("where costs are counted every form says what the device costs an hour, below its power", (t) => {
+  const P = "sensor.energy_meter_device_dishwasher_power", R = "sensor.energy_meter_device_dishwasher_cost_rate", paid = { [P]: val("1800", "W"), [R]: val("2.15", "PLN/h") };
+  const cost = (v, id) => { const el = v.card(id).querySelector(".pw .ct"); return el && plain(el.textContent); }, of = (list) => { const ctx = ctxOf(list); Object.assign(ctx.hass.states, paid); return ctx; };
+  const dish = dishes({ ...bath, readings: { power: P } }), v = show(of([dish, dryer()]), t);
+  assert.deepEqual([cost(v, "dishwasher"), cost(v, "dryer"), watts(v, "dryer")], ["2,15 zł/h", null, "—"], "large cards");
+  assert.match(plain(v.card("dishwasher").getAttribute("aria-label")), /, 1800 W, 2,15 zł\/h$/);
+  assert.ok(v.page.entities.includes(R));
+  v.page.update(of([dish, ...[2, 3, 4, 5].map((n) => m(`washer_${n}`, "running", { ...bath, since: iso(14, 0) }))]));
+  assert.ok(v.host.querySelector('.apt[data-machine="dishwasher"]'), "tiles");
+  assert.deepEqual([cost(v, "dishwasher"), cost(v, "washer_2")], ["2,15 zł/h", null]);
+});
+
 test("the power stands in the same place on a card alone in its room, measured or not, and once", (t) => {
   const ctx = ctxOf([dishes({ readings: PLUG })]);
   Object.assign(ctx.hass.states, plug);

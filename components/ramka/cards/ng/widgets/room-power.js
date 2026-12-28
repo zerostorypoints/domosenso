@@ -1,6 +1,7 @@
 // What a device and a room draw now (SPEC-113), for the page Appliances: a device's own meter, and for a room or the whole home the entity
 // that says it. No sum is worked out here: a room's is energy-meter's, the home's is energy's.
 import { esc } from "./base.js";
+import { HOME_RATE, costOf, homeRate, roomRate } from "./cost.js";
 
 // The whole home among the page's rooms: an id no Area can have.
 export const HOME = "whole-home";
@@ -23,6 +24,8 @@ export const isKnown = (power) => power !== DASH;
 
 // The entity that says what a room draws, there or not. A meter of an older energy-meter may be called area_…; it has an id.
 export const powerId = (space) => (!space ? null : space.id === HOME ? "sensor.energy_home_power" : roomId(space.id));
+// What a page follows for a place: what it draws, and what that costs.
+export const placeIds = (hass, space) => { const id = powerId(space); return id ? [id, space.id === HOME ? HOME_RATE : costOf(hass, id)].filter(Boolean) : []; };
 const isSum = (st) => !!st && st.attributes?.id == null;
 
 // {text, label, incomplete}: a room's power by its own entity; null where it has none, or that says nothing.
@@ -33,14 +36,14 @@ export function powerOf(ctx, space) {
   return { text, label: ctx.t("ng.appliances.draws_now", { room: space.title, value: text }), incomplete };
 }
 
-// The same for the header, with where a tap leads: to the rooms of the Energy page, where the home has that view and a room with a sum.
+// The same for the header, with what it costs an hour where costs are counted (`cost`) and where a tap leads: to the rooms of the Energy page, where the home has that view and a room with a sum.
 // Once one room has a sum every place has a figure, so that they all look alike: a dash where nothing is known.
 export function figureOf(ctx, space) {
   const power = powerOf(ctx, space), sums = Object.entries(ctx.hass?.states ?? {}).some(([id, st]) => ROOM.test(id) && isSum(st));
   if (!space || (!power && !sums)) return null;
-  const { text, label } = power ?? { text: DASH, label: ctx.t("ng.appliances.draws_now", { room: space.title, value: DASH }) };
-  return { text, label, go: sums && ctx.config?.energy_page && ctx.config?.devices_page ? { page: "energy", sub: "rooms" } : null };
+  const { text, label } = power ?? { text: DASH, label: ctx.t("ng.appliances.draws_now", { room: space.title, value: DASH }) }, cost = power && (space.id === HOME ? homeRate(ctx) : roomRate(ctx, powerId(space)));
+  return { text, label: cost ? `${label}, ${cost}` : label, ...(cost && { cost }), go: sums && ctx.config?.energy_page && ctx.config?.devices_page ? { page: "energy", sub: "rooms" } : null };
 }
 
-// Its markup: the number, and smaller the unit and the words around it.
-export const wattsHtml = (text) => (/\d/.test(text) ? text.split(/(\d+)/).map((s, i) => (i % 2 ? s : s && `<i>${esc(s)}</i>`)).join("") : esc(text));
+// Its markup, and that of a cost: the number, and smaller the unit and the words around it.
+export const wattsHtml = (text) => (/\d/.test(text) ? text.split(/(\d+(?:[.,]\d+)?)/).map((s, i) => (i % 2 ? s : s && `<i>${esc(s)}</i>`)).join("") : esc(text));

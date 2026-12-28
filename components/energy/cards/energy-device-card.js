@@ -31,6 +31,7 @@ button[data-entity] { cursor: pointer; }
 button > * { pointer-events: none; }
 .now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-height: 48px; }
 .now b { font-size: var(--v-m); font-weight: 300; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.now b + b { margin-left: .2em; }
 .now span { font-size: var(--t-body); color: var(--muted); }
 .part { height: 4px; margin-top: 8px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .part i { display: block; height: 100%; border-radius: 2px; background: var(--s1); }
@@ -47,7 +48,7 @@ button > * { pointer-events: none; }
 .fig b i { font-style: normal; font-size: var(--t-sub); letter-spacing: 0; color: var(--muted); }
 .fig small { min-height: 1.3em; }
 .fig em { display: block; font-style: normal; font-size: var(--t-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.price { margin-top: 2px; font-size: var(--t-body); color: var(--muted); }
+.price { margin-bottom: 6px; font-size: var(--t-body); color: var(--muted); }
 .more { display: flex; flex-wrap: wrap; gap: 0 26px; margin-top: 12px; border-top: 1px solid var(--line); }
 .more button { min-height: 44px; font-size: var(--t-body); color: var(--muted); }
 .more b { font-weight: 400; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -105,7 +106,7 @@ const content = {
       const note = w == null ? ctx.t("card.devices.offline") : most == null ? t("now") : t("now_most", { value: `${amount(ctx, most, 0)} W` });
       // Below 1 % nothing is said: the device rests.
       const { max } = ctx.config, part = max && w != null ? Math.round(w / max * 100) : 0, share = part >= 1 ? Math.min(100, part) : null;
-      return `<button type="button" class="now"${entity(rate)}><b>${esc(amount(ctx, w, 0))}${w == null ? "" : " W"}</b><span>${esc(note)}</span>${costNow()}${share == null ? "" : `<span data-share>${esc(t(ctx.config.typical ? "of_typical" : "of_full", { share: new Intl.NumberFormat(language(ctx.hass), { style: "percent" }).format(share / 100), value: `${amount(ctx, max, 0)} W` }))}</span>`}</button>${share == null ? "" : `<div class="part" aria-hidden="true"><i style="width:${share}%"></i></div>`}
+      return `<button type="button" class="now"${entity(rate)}><b>${esc(amount(ctx, w, 0))}${w == null ? "" : " W"}</b>${costNow()}<span>${esc(note)}</span>${share == null ? "" : `<span data-share>${esc(t(ctx.config.typical ? "of_typical" : "of_full", { share: new Intl.NumberFormat(language(ctx.hass), { style: "percent" }).format(share / 100), value: `${amount(ctx, max, 0)} W` }))}</span>`}</button>${priceHtml()}${share == null ? "" : `<div class="part" aria-hidden="true"><i style="width:${share}%"></i></div>`}
         <div class="plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg></div>
         <div class="axis" aria-hidden="true"><span>${day ? esc(moment(from, CLOCK)) : "&nbsp;"}</span>${day ? hoursOf(from, now).map(({ t: at, x }) => `<span class="at" style="left:${x.toFixed(2)}%">${esc(moment(at, CLOCK))}</span>`).join("") : ""}<span>${esc(t("axis_now"))}</span></div>`;
     }
@@ -131,7 +132,7 @@ const content = {
     function draw() {
       const nothing = failed && !day && !Object.keys(sums).length;
       const old = nothing ? ctx.t("card.devices.unreadable") : failed && good != null ? t("old", { time: moment(good, CLOCK) }) : "";
-      const html = `${rate ? powerHtml() : ""}${priceHtml()}${stat ? figuresHtml() : ""}${moreHtml()}<div class="old" data-old${old ? "" : " hidden"}>${esc(old)}</div>`;
+      const html = `${rate ? powerHtml() : priceHtml()}${stat ? figuresHtml() : ""}${moreHtml()}<div class="old" data-old${old ? "" : " hidden"}>${esc(old)}</div>`;
       if (html === drawn) return;
       const focused = [...body.querySelectorAll("button")].indexOf(body.getRootNode().activeElement);
       body.innerHTML = drawn = html;

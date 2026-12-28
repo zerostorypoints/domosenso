@@ -39,6 +39,14 @@ test("once one room has a sum every place has a figure: a dash where nothing is 
   assert.equal(figureOf(ctxOf(st), null), null);
 });
 
+test("a room's figure says what it costs beside what it draws", () => {
+  const RATE = "sensor.energy_meter_area_kitchen_cost_rate", rate = (v) => w(v, "PLN/h"), st = { [KITCHEN]: w(1950, "W", { complete: true }), [RATE]: rate(2.33), "sensor.energy_home_power": w(2600), "sensor.energy_cost_rate": rate(3.1) };
+  assert.deepEqual([figureOf(ctxOf(st), kitchen).cost, figureOf(ctxOf(st), kitchen).label], [`2,33${NB}zł/h`, `Kuchnia, pobór teraz: 1950${NB}W, 2,33${NB}zł/h`]);
+  assert.equal(figureOf(ctxOf(st), home).cost, `3,10${NB}zł/h`);
+  assert.equal(figureOf(ctxOf(st), { id: "bath", title: "Łazienka" }).cost, undefined, "one dash is enough");
+  assert.equal(figureOf(ctxOf({ [KITCHEN]: st[KITCHEN] }), kitchen).cost, undefined);
+});
+
 test("the unit and the words are smaller than the number", () => {
   assert.equal(wattsHtml(`1800${NB}W`), `1800<i>${NB}W</i>`);
   assert.equal(wattsHtml(`co najmniej 1950${NB}W`), `<i>co najmniej </i>1950<i>${NB}W</i>`);

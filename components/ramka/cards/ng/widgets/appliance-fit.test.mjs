@@ -82,3 +82,12 @@ test("a tile's power stands right of its state, on a line of its own only where 
   const beside = (power) => fitBeside([{ ...tile("Dishwasher", "24\u00a0min", "Rinsing"), power }], { w: 380, h: 190 }, NEAR);
   assert.ok(beside("1800\u00a0W").tall <= beside().tall && beside("1800\u00a0W").items[0].whole);
 });
+
+test("a cost takes a line below the power, and the words give it its place", () => {
+  const near = { nm: [15, 21], big: [20, 40], ln: [13, 18], rest: 30, whole: 150 }, one = (more) => fitTiles([{ name: "Dishwasher", big: "Rinsing", said: [["Ends 22:19"]], rest: false, ...more }], { w: 300, h: 330 }, near).items[0];
+  const power = "1800\u00a0W", plain = one({ power }), paid = one({ power, cost: "2.15\u00a0zł/h" });
+  assert.ok(paid.whole && paid.th > plain.th && paid.th <= 330, `${paid.th} > ${plain.th}`);
+  assert.deepEqual(one({ power, cost: "" }), plain);
+  assert.deepEqual([one({ power, cost: "2.15\u00a0zł/h", big: "On" }).aside, one({ power, cost: "2.15\u00a0zł/h", big: "Take out the dishes now" }).aside], [true, false], "its lines end level at the right, and begin level below the words");
+  assert.ok(one({ power: "5\u00a0W", cost: "12.15\u00a0zł/h" }).tw >= one({ power: "5\u00a0W" }).tw);
+});
