@@ -86,3 +86,15 @@ test('release licensing and onboarding retain their historical release reference
  await expect(page.locator('main')).toContainText('no published component tag');
  await expect(page.locator('main')).toContainText('ramka/0.2.0');
 });
+test('tablet guide is discoverable before setup and includes the USB checklist',async({page})=>{
+ await page.goto('/docs/');
+ await page.getByRole('link',{name:/Android tablet requirements/}).click();
+ await expect(page).toHaveURL(/\/docs\/tablet-requirements\/$/);
+ await expect(page.getByRole('heading',{level:1})).toHaveText('Android tablet requirements for DomoSenso Frame');
+ await expect(page.getByRole('heading',{name:'Developer options and USB setup'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'48-hour acceptance test'})).toBeVisible();
+ await expect(page.getByRole('link',{name:/View document source/})).toHaveAttribute('href',/\/blob\/[0-9a-f]{40}\/docs\/tablet-requirements\.md$/);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+ await page.goto('/docs/getting-started/');
+ await expect(page.locator('article').getByRole('link',{name:'Android tablet requirements'})).toHaveAttribute('href','/docs/tablet-requirements/');
+});
