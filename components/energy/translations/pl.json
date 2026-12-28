@@ -313,6 +313,7 @@
       "until": "do {time}: {of}",
       "since": "od {date}: {of}",
       "told_at": "Prognoza z {date}",
+      "zoom": "Powiększ",
       "week": "Tydzień {n}",
       "week_short": "Tydz. {n}",
       "ahead": "prognoza",

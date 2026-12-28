@@ -313,6 +313,7 @@
       "until": "until {time}: {of}",
       "since": "since {date}: {of}",
       "told_at": "Forecast of {date}",
+      "zoom": "Enlarge",
       "week": "Week {n}",
       "week_short": "Wk {n}",
       "ahead": "forecast",

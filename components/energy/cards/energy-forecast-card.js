@@ -72,10 +72,18 @@ const CSS = `
 .h .col .both i { position: absolute; inset: auto 0 0; max-width: none; background: var(--full); border: 0; }
 .h .col .both i[data-told] { background: none; border: 2px solid color-mix(in oklab, var(--full) 60%, var(--card-bg)); border-bottom: 0; }
 .h[data-made] b { color: var(--text); }
+/* A long number may lie on the next bar. */
+.h .col > b { position: relative; z-index: 1; text-shadow: 0 0 2px var(--card-bg), 0 0 3px var(--card-bg), 0 0 4px var(--card-bg), 0 0 5px var(--card-bg); }
 .h[data-tap] { cursor: pointer; } .h[data-on] { border-radius: 6px; background: var(--chip); }
 .hours[data-many] { gap: 2px; } .hours[data-many] .h b { font-weight: 400; }
 .key { display: flex; gap: 18px; margin-top: 8px; font-size: var(--f-cap); color: var(--muted); } .key span { display: flex; align-items: center; gap: 7px; }
 .key i { width: 12px; height: 10px; border-radius: 2px; background: var(--full); } .key i[data-told] { background: none; border: 2px solid color-mix(in oklab, var(--full) 60%, var(--card-bg)); }
+.key button { display: flex; align-items: center; gap: 7px; min-height: 44px; margin: -12px 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.key svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.zoom { flex: none; margin: -10px -8px -10px auto; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 999px; background: none; color: var(--muted); cursor: pointer; align-self: center; }
+.zoom[aria-pressed="true"] { background: var(--chip); color: var(--text); }
+.zoom svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+:is(.key button, .zoom):focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 20px; font-size: var(--f-sub); color: var(--muted); }
 .empty { font-size: var(--t-body); color: var(--muted); padding: 18px 20px; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card); }
 /* The longest weekday, the Polish Monday, does not fit a fifth of an upright tablet, which has height to spare instead. */
@@ -93,6 +101,8 @@ const CSS = `
   .h small { display: none; } .hours { gap: 3px; } .h[data-dense][data-odd] :is(span, b, svg) { visibility: hidden; }
 }`;
 
+const NEXT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+const GLASS = (on) => `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M7.5 10.5h6${on ? "" : "M10.5 7.5v6"}"/></svg>`;
 const clock = (h) => `${String(h % 24).padStart(2, "0")}:00`;
 
 const content = {
@@ -105,6 +115,7 @@ const content = {
     let fromEnd = 0;       // how many tiles lie to the right of those in sight: the past may grow on the left
     let past_ = [], read_ = { date: null, rows: [] };
     let gone = false, again = null;
+    let close = false;     // a day over the full height, not against what the panels can give
     const strip = () => body.querySelector(".days");
     const step = (el) => { const tile = el.firstElementChild; return tile ? tile.offsetWidth + (parseFloat(getComputedStyle(el).columnGap) || 0) : 0; };
     function place() {
@@ -141,6 +152,9 @@ const content = {
         body.querySelector(`button[data-level="${shownLevel}"]`)?.focus?.();
         return;
       }
+      if (e.target.closest?.("button[data-zoom]")) { close = !close; draw(); body.querySelector("button[data-zoom]")?.focus?.(); return; }
+      const open = e.target.closest?.("button[data-open]");
+      if (open) { host.dispatchEvent(Object.assign(new Event("hass-more-info", { bubbles: true, composed: true }), { detail: { entityId: open.dataset.open } })); return; }
       const bar = e.target.closest?.(".h[data-tap]");
       if (bar) { const at = Number(bar.dataset.tap); tapped = tapped === at ? null : at; draw(); return; }
       const button = e.target.closest?.("button[data-date]");
@@ -180,17 +194,20 @@ const content = {
       const apart = (c) => `${signed(c.made - c.told, 1)} kWh (${signed((c.made / c.told - 1) * 100, 0)} %)`;
       const of = (c) => t("of", { made: kwh(c.made), kwh: kwh(c.told) });
       const parts = (shownLevel === "day" ? drawDay : drawPeriod)();
-      const { tiles, title, notes, bars, key, foot, from, plot } = parts;
+      const { tiles, title, notes, bars, key, foot, from, plot, zoom } = parts;
+      // What a bar is made of; a tap opens Home Assistant's own chart of it, where one can zoom freely.
+      const legend = (id, name, mark) => (ctx.config?.far || !ctx.state(id).there ? `<span>${mark}${esc(name)}</span>` : `<button type="button" data-open="${id}">${mark}${esc(name)}${NEXT}</button>`);
       const seg = ctx.config?.far ? "" : `<div class="seg" role="group">${LEVEL.map((l) => `<button type="button" data-level="${l}" aria-pressed="${l === shownLevel}">${esc(t(`level.${l}`))}</button>`).join("")}</div>`;
       put(`<div class="fc" ${ctx.config?.far ? "data-far" : ""} style="--sun:${COLOR.solar};--full:${COLOR.solar}">${seg}<div class="days" data-strip data-level="${shownLevel}" ${tiles.length > 5 ? "data-more" : ""} style="--wide:${Math.max(1, Math.min(5, tiles.length))};--narrow:${Math.max(1, Math.min({ day: 5, week: 3, month: 4 }[shownLevel], tiles.length))}">${tiles.join("")}</div>
-        <div class="p" ${plot}><div class="ct"><b>${esc(title)}</b>${notes.filter(Boolean).map((n) => `<span>${esc(n)}</span>`).join("")}</div>
-          ${bars}${key ? `<div class="key"><span><i></i>${esc(t("made"))}</span><span><i data-told></i>${esc(t("told"))}</span></div>` : ""}</div>
+        <div class="p" ${plot}><div class="ct"><b>${esc(title)}</b>${notes.filter(Boolean).map((n) => `<span>${esc(n)}</span>`).join("")}${zoom && !ctx.config?.far ? `<button type="button" class="zoom" data-zoom aria-pressed="${close}" aria-label="${esc(t("zoom"))}">${GLASS(close)}</button>` : ""}</div>
+          ${bars}${key ? `<div class="key">${legend(MADE, t("made"), "<i></i>")}${legend(TOLD, t("told"), "<i data-told></i>")}</div>` : ""}</div>
         <div class="foot"><span>${esc(foot)}</span>${from ? `<span>${esc(from)}</span>` : ""}</div></div>`);
 
       // The lines and the bars. A bar: {tap, label, name, made, told, ahead, past, sky, sun, dense}; `top` is the full height.
-      function chart(list, top, lines, { many = false, skies = false } = {}) {
+      function chart(list, top, lines, { many = false, skies = false, digits = 1 } = {}) {
+        const kwh = (v) => amount(ctx, v, digits), of = (c) => t("of", { made: kwh(c.made), kwh: kwh(c.told) });
         const size = (v) => `calc((100% - var(--over)) * ${top > 0 ? (v / top).toFixed(4) : 0})`, share = (v, high) => (high > 0 ? ((v / high) * 100).toFixed(2) : 0);
-        const said = (b) => [b.made != null && b.told != null ? `${of(b)}, ${signed(b.made - b.told, 1)}` : b.made != null ? `${kwh(b.made)} kWh` : b.ahead != null ? `${kwh(b.ahead)} ${b.unit}` : "—", b.sky && t(`sky.${b.sky.sky}`)].filter(Boolean).join(", ");
+        const said = (b) => [b.made != null && b.told != null ? `${of(b)}, ${signed(b.made - b.told, digits)}` : b.made != null ? `${kwh(b.made)} kWh` : b.ahead != null ? `${kwh(b.ahead)} ${b.unit}` : "—", b.sky && t(`sky.${b.sky.sky}`)].filter(Boolean).join(", ");
         const column = (b) => {
           if (b.made == null) return b.ahead == null ? "" : `<b>${esc(kwh(b.ahead))}</b><i style="${b.sun}height:${size(b.ahead)}"></i>`;
           const high = Math.max(b.made, b.told ?? 0);
@@ -229,13 +246,15 @@ const content = {
         const seen = span.length ? cells.map((c, h) => ({ ...c, h })).slice(Math.min(...span), Math.max(...till) + 1) : [];
         const peak = Number(attrs.peak_power) / 1000, share = (v) => v / peak;
         // A full bar: what the panels can give in an hour, or without their power the best hour shown.
-        const top = Math.max(peak > 0 ? peak : 0, ...next.flatMap((d) => d.hours), ...cells.flatMap((c) => [c.made ?? 0, c.told ?? 0]));
+        const own = Math.max(0, ...cells.flatMap((c) => [c.made ?? 0, c.told ?? 0, c.ahead ?? 0]));
+        const canZoom = peak > 0 && own > 0 && own < peak * 0.7, enlarged = canZoom && close;
+        const top = enlarged ? own : Math.max(peak > 0 ? peak : 0, ...next.flatMap((d) => d.hours), own), limit = peak > 0 && !enlarged;
         const sun = (v) => (peak > 0 ? `--sun:${themed(LEVELS[level(share(v))])};` : "");
         // An hour's kWh is its mean kW, so the axis is in kW: round steps, and dashed what the panels can give at most.
-        const steps = ticks(top).filter((x) => !(peak > 0) || Math.abs(x - peak) > top * 0.12), last = steps.at(-1);
-        const lines = top > 0 ? `<div class="lines" aria-hidden="true">${steps.map((x) => line(x, top, `${amount(ctx, x, x % 1 ? 1 : 0)}${peak > 0 || x !== last ? "" : " kW"}`)).join("")}${peak > 0 ? line(peak, top, `${kwh(peak)} kW`, true) : ""}</div>` : "";
+        const steps = ticks(top).filter((x) => !limit || Math.abs(x - peak) > top * 0.12), last = steps.at(-1), fine = steps.some((x) => Math.abs(x * 10 - Math.round(x * 10)) > 1e-6) ? 2 : steps.some((x) => x % 1) && enlarged ? 1 : 0;
+        const lines = top > 0 ? `<div class="lines" aria-hidden="true">${steps.map((x) => line(x, top, `${amount(ctx, x, fine || (x % 1 ? 1 : 0))}${limit || x !== last ? "" : " kW"}`)).join("")}${limit ? line(peak, top, `${kwh(peak)} kW`, true) : ""}</div>` : "";
         const hasSkies = seen.some((c) => skyAt[c.h]);
-        const drawnBars = seen.length ? chart(seen.map((c) => ({ ...c, tap: c.h, hour: c.h, name: clock(c.h), label: `${clock(c.h).slice(0, 2)}<small>:00</small>`, unit: "kW", past: ended(c.h), sky: skyAt[c.h], sun: c.ahead == null ? "" : sun(c.ahead), dense: seen.length > 9 })), top, lines, { skies: hasSkies }) : { html: "", read: null };
+        const drawnBars = seen.length ? chart(seen.map((c) => ({ ...c, tap: c.h, hour: c.h, name: clock(c.h), label: `${clock(c.h).slice(0, 2)}<small>:00</small>`, unit: "kW", past: ended(c.h), sky: skyAt[c.h], sun: c.ahead == null ? "" : sun(c.ahead), dense: seen.length > 9 })), top, lines, { skies: hasSkies, digits: enlarged ? 2 : 1 }) : { html: "", read: null };
         // A day's bar is its best hour against the same power; without it the day against the best day. The past has no hours at hand.
         const part = (d) => Math.round((peak > 0 ? Math.min(1, share(Math.max(...d.hours))) : best > 0 ? d.kwh / best : 0) * 100);
         const sofar = day.date === today && next[0]?.date === today ? compare(cells) : null;
@@ -251,7 +270,7 @@ const content = {
           tiles: shown.map((d) => (d.hours
             ? tile({ date: d.date, on: d === day, light: light(d), long: name(d), short: near(d) ?? fmt(d.date, { weekday: "short" }), when: fmt(d.date, dayMonth), picture: drawn(skies.get(d)), sum: kwh(d.kwh), unit: "kWh", part: `${sun(Math.max(...d.hours))}width:${part(d)}%` })
             : tile({ date: d.date, on: d === day, gone: true, long: name(d), short: d.date < today ? fmt(d.date, { weekday: "short" }) : name(d), when: fmt(d.date, dayMonth), sum: kwh(d.made), unit: d.told == null ? "kWh" : t("of_only", { kwh: kwh(d.told) }) }))),
-          title: capital(name(day)), bars: drawnBars.html, plot: hasSkies ? "data-skies" : "", key: seen.some((c) => c.made != null), foot, from,
+          title: capital(name(day)), bars: drawnBars.html, plot: hasSkies ? "data-skies" : "", key: seen.some((c) => c.made != null), foot, from, zoom: canZoom,
           notes: drawnBars.read ? [drawnBars.read] : whole ? [apart(whole)] : [sofar && t("until", { time: clock(until), of: of(sofar) }), sky?.cloud != null && t("clouds", { cloud: Math.round(sky.cloud) })],
         };
       }
