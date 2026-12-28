@@ -30,6 +30,7 @@ See how far the solar forecast can be trusted: for each hour and day what the pa
 - The axis of a day stays the panels' peak power (SPEC-107). A week and a month scale to their highest bar: a day's kWh has no such limit.
 - The day opens as before: today and the days to come, the past to the left. Another tap on the level comes back to it.
 - Up to 400 days back are read.
+- A read that failed is asked again after 5 seconds, not with the next minute: a page long in the background has lost its connection when it is looked at. What was read before stays.
 - Sky and a bar on the tile are of the forecast only: the weather feed does not reach back.
 - In Ambient there is no touch, so no switch (`far: true`).
 

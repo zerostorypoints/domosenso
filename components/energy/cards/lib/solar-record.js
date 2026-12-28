@@ -1,19 +1,22 @@
 // What the sun gave beside what was forecast (SPEC-114), from Home Assistant's own statistics of two counters of the day:
 // what was made, and the forecast as it stood when the day began. Days, weeks and months are the viewer's local ones.
 import { midnight } from "./forecast.js";
-import { FAIL_AGE, HOUR, MAX_AGE, sessionCache } from "./history.js";
+import { HOUR, MAX_AGE, sessionCache } from "./history.js";
 
 export const MADE = "sensor.energy_solar_today";
 export const TOLD = "sensor.energy_solar_forecast_so_far";
 const BACK = 400;
-const NONE = [], NOTHING = Promise.resolve(NONE);
+const NOTHING = Promise.resolve([]);
+// What a failed read gives. It is asked again after RETRY: a page long in the background has lost its connection for a moment when it is looked at.
+export const FAILED = [];
+export const RETRY = 5000;
 
 let sessions = new WeakMap();
 // [{t, made, told}] in time order; a value nobody counted is null. The same array until it is read again.
 function read(hass, period, from, to, now) {
   if (typeof hass?.callWS !== "function" || !hass.states?.[MADE] || !(to > from)) return NOTHING;
   const cache = sessionCache(sessions, hass, now), key = `${period} ${from} ${to}`, hit = cache.get(key);
-  if (hit && now - hit.at < (hit.failed ? FAIL_AGE : MAX_AGE)) return hit.promise;
+  if (hit && now - hit.at < (hit.failed ? RETRY : MAX_AGE)) return hit.promise;
   const entry = { at: now, failed: false, promise: null };
   entry.promise = Promise.resolve().then(() => hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(from).toISOString(), end_time: new Date(to).toISOString(),
     statistic_ids: [MADE, TOLD], period, types: ["change"], units: { energy: "kWh" } })).then((r) => {
@@ -25,7 +28,7 @@ function read(hass, period, from, to, now) {
       at.get(t)[name] = Math.max(0, v);
     }
     return [...at.values()].sort((a, b) => a.t - b.t);
-  }).catch(() => { entry.failed = true; return NONE; });
+  }).catch(() => { entry.failed = true; return FAILED; });
   cache.set(key, entry);
   return entry.promise;
 }

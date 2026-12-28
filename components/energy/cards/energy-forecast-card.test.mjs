@@ -208,6 +208,7 @@ test("the past lies to the left: what was made of what was forecast, and the dif
   clockAt(0, 8);
   const card = await withPast();
   assert.deepEqual(names(card).slice(0, 5), ["Friday", "Saturday", "Yesterday", "Today", "Tomorrow"]);
+  assert.deepEqual(text(card, ".days .short").slice(0, 5), ["Fri", "Sat", "Sun", "Today", "Tomorrow"]);      // "Yesterday" does not fit a phone's tile
   assert.deepEqual(text(card, ".days .val").slice(0, 3), ["1.0kWh", "5.0of 2.0", "3.0of 4.0"]);
   assert.equal(card.shadowRoot.querySelector(".ct b").textContent, "Today");
   await press(card, "Yesterday");
@@ -249,6 +250,7 @@ test("weeks have their number and dates, and compare only the days with a foreca
   assert.deepEqual(text(card, ".days .short"), ["Wk 24", "Wk 25"]);
   assert.deepEqual(text(card, ".days .date"), ["8–14/06", "15–21/06"]);
   assert.deepEqual(text(card, ".days .val"), ["9.0kWh", "14.0forecast"]);
+  assert.deepEqual(text(card, ".ct span"), ["15–21/06", "14.0 kWh forecast"]);      // a phone shows the first; the tile has the sum
   await press(card, "24");
   assert.equal(all(card, ".h").length, 7);
   assert.deepEqual(text(card, ".foot span"), ["since 13/06: 8.0 of 6.0 kWh", "+2.0 kWh (+33 %)"]);
@@ -274,6 +276,28 @@ test("without statistics, or when they fail, the card is as it was", async () =>
     await press(card, "Week");
     assert.doesNotMatch(words(card), /NaN|undefined|Infinity/);
   }
+});
+
+// A page long in the background has lost its connection when it is looked at again.
+test("a read that failed is asked again within seconds, and what was read stays meanwhile", async () => {
+  mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"], now: at(0, 11) + 60e3 });
+  let lost = true, calls = 0;
+  const callWS = async (q) => { calls += 1; if (lost) throw new Error("connection lost"); return recorder(q); };
+  const card = await withPast({}, { callWS });
+  assert.equal(names(card)[0], "Today");
+  assert.equal(calls, 2);
+  card.hass = { ...card._hass, states: home(WEEK, { "sensor.energy_solar_today": state(0.9) }) }; await settled();
+  assert.equal(calls, 2);                                   // a new reading does not hammer a lost connection
+  mock.timers.tick(5e3); await settled();
+  assert.equal(calls, 4);
+  lost = false; mock.timers.tick(5e3); await settled();
+  assert.deepEqual(names(card).slice(0, 3), ["Friday", "Saturday", "Yesterday"]);
+  assert.equal(all(card, ".h[data-made]").length, 2);
+  lost = true; mock.timers.tick(6 * 60e3); await settled();
+  assert.deepEqual(names(card).slice(0, 3), ["Friday", "Saturday", "Yesterday"]);
+  const before = calls;
+  card.remove(); mock.timers.tick(60e3); await settled();
+  assert.equal(calls, before);
 });
 
 test("across the room there is no switch", async () => {

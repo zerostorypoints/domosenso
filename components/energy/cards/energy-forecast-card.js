@@ -16,7 +16,7 @@ import { COLOR } from "./lib/data.js";
 import { byDay, coming, FORECAST, LEVELS, level, lightOf, midnight, nearDay, SKY, skiesOf, skyOf, sunHours, ticks } from "./lib/forecast.js";
 import { formatDate, weekdayShort } from "./lib/i18n.js";
 import { amount } from "./lib/level.js";
-import { byHour, compare, dayRecord, daysOf, hourRecord, MADE, periodsOf, TOLD, weekOf } from "./lib/solar-record.js";
+import { byHour, compare, dayRecord, daysOf, FAILED, hourRecord, MADE, periodsOf, RETRY, TOLD, weekOf } from "./lib/solar-record.js";
 
 const LEVEL = ["day", "week", "month"];
 
@@ -87,7 +87,7 @@ const CSS = `
   .fc > * { --f-sum: var(--v-xs); --f-sub: var(--t-sub); --f-cap: var(--t-cap); }
   .p .ct span + span { display: none; }
   .seg { justify-self: stretch; } .seg button { flex: 1; min-height: 44px; padding: 0 6px; }
-  .days { --gap: 8px; } .days { --n: var(--narrow); } .days button { padding: 10px 8px; } .plot { --axis: 3.7em; } .date { display: none; } [data-gone] .date { display: block; font-size: var(--t-cap); white-space: nowrap; min-height: 1.6em; } .days svg.i { grid-area: 2 / 1; margin: 0; }
+  .days { --gap: 8px; } .days { --n: var(--narrow); } .days button { padding: 10px 8px; } .days[data-level="week"] button { padding-inline: 5px; } .plot { --axis: 3.7em; } .date { display: none; } [data-gone] .date { display: block; font-size: var(--t-cap); white-space: nowrap; min-height: 1.6em; } .days svg.i { grid-area: 2 / 1; margin: 0; }
   .h small { display: none; } .hours { gap: 3px; } .h[data-dense][data-odd] :is(span, b, svg) { visibility: hidden; }
 }`;
 
@@ -102,7 +102,7 @@ const content = {
     let tapped = null;     // the bar whose numbers are read: an hour, or a date
     let fromEnd = 0;       // how many tiles lie to the right of those in sight: the past may grow on the left
     let past_ = [], read_ = { date: null, rows: [] };
-    let gone = false;
+    let gone = false, again = null;
     const strip = () => body.querySelector(".days");
     const step = (el) => { const tile = el.firstElementChild; return tile ? tile.offsetWidth + (parseFloat(getComputedStyle(el).columnGap) || 0) : 0; };
     function place() {
@@ -119,10 +119,12 @@ const content = {
     const sized = typeof ResizeObserver === "function" ? new ResizeObserver(place) : null;
     sized?.observe(body);
     // The statistics arrive after the first drawing; what was read stays while they are asked again.
+    const retry = () => { again ??= setTimeout(() => { again = null; if (!gone) draw(); }, RETRY); again.unref?.(); };
     function record(now, date) {
-      dayRecord(ctx.hass, now).then((rows) => { if (gone || rows === past_ || (!rows.length && past_.length)) return; past_ = rows; draw(); });
+      dayRecord(ctx.hass, now).then((rows) => { if (rows === FAILED && !gone) return retry(); if (gone || rows === past_ || (!rows.length && past_.length)) return; past_ = rows; draw(); });
       if (date == null) return [];
       hourRecord(ctx.hass, date, now).then((rows) => {
+        if (rows === FAILED && !gone) return retry();
         if (gone || (read_.date === date && (rows === read_.rows || !rows.length))) return;
         if (!rows.length && read_.date !== date) return;
         read_ = { date, rows }; draw();
@@ -246,7 +248,7 @@ const content = {
         return {
           tiles: shown.map((d) => (d.hours
             ? tile({ date: d.date, on: d === day, light: light(d), long: name(d), short: near(d) ?? fmt(d.date, { weekday: "short" }), when: fmt(d.date, dayMonth), picture: drawn(skies.get(d)), sum: kwh(d.kwh), unit: "kWh", part: `${sun(Math.max(...d.hours))}width:${part(d)}%` })
-            : tile({ date: d.date, on: d === day, gone: true, long: name(d), short: near(d) ?? fmt(d.date, { weekday: "short" }), when: fmt(d.date, dayMonth), sum: kwh(d.made), unit: d.told == null ? "kWh" : t("of_only", { kwh: kwh(d.told) }) }))),
+            : tile({ date: d.date, on: d === day, gone: true, long: name(d), short: d.date < today ? fmt(d.date, { weekday: "short" }) : name(d), when: fmt(d.date, dayMonth), sum: kwh(d.made), unit: d.told == null ? "kWh" : t("of_only", { kwh: kwh(d.told) }) }))),
           title: capital(name(day)), bars: drawnBars.html, plot: hasSkies ? "data-skies" : "", key: seen.some((c) => c.made != null), foot, from,
           notes: drawnBars.read ? [drawnBars.read] : whole ? [apart(whole)] : [sofar && t("until", { time: clock(until), of: of(sofar) }), sky?.cloud != null && t("clouds", { cloud: Math.round(sky.cloud) })],
         };
@@ -270,7 +272,7 @@ const content = {
               sum: amount(ctx, p.kwh, digits(p.kwh)), unit: p.kind ? t(p.kind) : "kWh", part: `width:${best > 0 ? Math.round((p.kwh / best) * 100) : 0}%` });
           }),
           title: capital(week ? t("week", { n: weekOf(it.date).number }) : fmt(it.date, { month: "long", year: "numeric" })),
-          notes: [read ?? [week && range(it), it.kind ? `${sum} ${t(it.kind)}` : sum].filter(Boolean).join(" · ")],
+          notes: read ? [read] : [week && range(it), it.kind ? `${sum} ${t(it.kind)}` : sum],
           bars: html, plot: "", key: it.days.some((d) => d.made != null),
           foot: !c ? "" : c.whole ? of(c) : t("since", { date: fmt(c.first.date, dayMonth), of: of(c) }), from: c ? apart(c) : "",
         };
@@ -280,7 +282,7 @@ const content = {
     // Hours go by, and today becomes yesterday, without a new reading.
     const tick = setInterval(draw, 60e3);
     tick.unref?.();
-    return { reads: also, update(c) { ctx = c; draw(); }, destroy() { gone = true; clearInterval(tick); sized?.disconnect(); body.removeEventListener("scroll", onScroll, true); body.removeEventListener("click", onClick); body.remove(); } };
+    return { reads: also, update(c) { ctx = c; draw(); }, destroy() { gone = true; clearInterval(tick); clearTimeout(again); sized?.disconnect(); body.removeEventListener("scroll", onScroll, true); body.removeEventListener("click", onClick); body.remove(); } };
   },
 };
 
