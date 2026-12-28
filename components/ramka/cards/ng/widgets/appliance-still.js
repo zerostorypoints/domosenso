@@ -2,12 +2,12 @@
 // (widgets/appliance.js) as they are when nothing turns, without its loop, its canvases and its digits. The picture
 // stays as it is while the state's look does, and a new one takes over only when it can be drawn. The caller writes name and state, which are there without it too.
 import { GEOMETRY } from "../art/appliances/geometry.js";
-import { HEAP, blows, frameAt, isOpen, loaded, newFrame, isLit, sceneOf, toneOf } from "../design/appliance-motion.js";
+import { HEAP, blows, filled, frameAt, isOpen, loaded, newFrame, isLit, sceneOf, toneOf } from "../design/appliance-motion.js";
 import { applianceCss } from "../design/tokens.js";
 import { kindOf } from "./appliance-kinds.js";
 import { plainPicture } from "./appliance-plain.js";
 import { AIR_CSS, FOOD_CSS, PATCHES, TV_HIGH, pictureUrl, screenCss, cupSteam, spoutBox } from "./appliance.js";
-import { KITCHEN_CSS, bubblesHtml, embersHtml, steamHtml } from "./appliance-kitchen.js";
+import { KITCHEN_CSS, bubblesHtml, embersHtml, steamHtml, tankEmberHtml } from "./appliance-kitchen.js";
 
 const CSS = `
 :host { ${applianceCss()} display: block; position: relative; width: 100%; height: 100%; container-type: size; pointer-events: none; }
@@ -79,6 +79,11 @@ function html(machine, scene) {
   if (geo.pot) return `<div class="frame" data-wall>${img(`${picture}-closed`, "body")}${lamp(" round")}${loaded(machine) ? img("hob-pot", "", `style="${box(...geo.pot)}"`) : ""}${steam("pot", geo.pot)}${display}</div>`;
   if (geo.cup) return `<div class="frame">${img(`${picture}-closed`, "body")}${lamp(" soft")}${loaded(machine) ? img("coffee-cup", "", `style="${box(...geo.cup)}"`) : ""}${steam("cup", cupSteam(geo))}${display}</div>`;
   if (geo.shut) return `<div class="frame">${img(`${picture}-closed`, "body")}${lamp()}${display}</div>`;
+  if (geo.mat) return `<div class="frame" data-wall>${img(`${picture}-closed`, "body")}${lamp(" soft")}${f.ember ? `<div class="embers cable">${img("floor-heating-glow", "in")}</div>` : ""}${display}</div>`;
+  if (picture === "water-heater") {
+    const hole = img("water-heater-inside", "in") + (filled(machine) ? '<div class="water tank"></div>' : "") + (f.ember ? `<div class="embers">${tankEmberHtml()}</div>` : "");
+    return `<div class="frame"><div class="hole" style="${box(...at)}">${hole}<i class="shade" style="opacity:${+f.dim.toFixed(2)}"></i></div>${img(`${picture}-closed`, "body")}${lamp()}${display}</div>`;
+  }
   if (picture === "oven" || picture === "kettle") {
     const full = loaded(machine), hole = picture === "oven" ? img("oven-inside", "oven-in") + (full ? img("oven-dish", "dish") : "") + (f.ember ? `<div class="embers">${embersHtml()}</div>` : "")
       : img("kettle-inside", "bowl") + (full ? `<div class="water">${f.steam ? `<div class="bubbles">${bubblesHtml()}</div>` : ""}</div>` : "");

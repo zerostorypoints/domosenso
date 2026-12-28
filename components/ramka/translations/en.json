@@ -1619,7 +1619,9 @@
         "hob": "Hob",
         "kettle": "Kettle",
         "coffee_machine": "Coffee machine",
-        "fridge": "Fridge"
+        "fridge": "Fridge",
+        "floor_heating": "Floor heating",
+        "water_heater": "Hot water tank"
       },
       "mid": {
         "washer": "washing machine",
@@ -1634,7 +1636,9 @@
         "hob": "hob",
         "kettle": "kettle",
         "coffee_machine": "coffee machine",
-        "fridge": "fridge"
+        "fridge": "fridge",
+        "floor_heating": "floor heating",
+        "water_heater": "hot water tank"
       },
       "state": {
         "off": "Off",
@@ -1657,6 +1661,7 @@
         "showing": "On",
         "no_data": "State unknown",
         "chilling": "Cooling",
+        "warming": "Heating",
         "at_rest": "At rest"
       },
       "display": {
@@ -1711,6 +1716,7 @@
         "switched_off": "{name} is off",
         "no_data": "{name} does not tell what it does",
         "chilling": "{name} is cooling",
+        "warming": "{name} is heating",
         "at_rest": "{name} is at rest",
         "finished": "{name} is done"
       },
@@ -1747,6 +1753,7 @@
         "switched_off": "{names} are off",
         "no_data": "{names} do not tell what they do",
         "chilling": "{names} are cooling",
+        "warming": "{names} are heating",
         "at_rest": "{names} are at rest",
         "finished": "{names} are done"
       },

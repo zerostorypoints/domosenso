@@ -1619,7 +1619,9 @@
         "hob": "Płyta grzewcza",
         "kettle": "Czajnik",
         "coffee_machine": "Ekspres do kawy",
-        "fridge": "Lodówka"
+        "fridge": "Lodówka",
+        "floor_heating": "Ogrzewanie podłogi",
+        "water_heater": "Zasobnik CWU"
       },
       "mid": {
         "washer": "pralka",
@@ -1634,7 +1636,9 @@
         "hob": "płyta grzewcza",
         "kettle": "czajnik",
         "coffee_machine": "ekspres do kawy",
-        "fridge": "lodówka"
+        "fridge": "lodówka",
+        "floor_heating": "ogrzewanie podłogi",
+        "water_heater": "zasobnik CWU"
       },
       "state": {
         "off": "Wyłączone",
@@ -1657,6 +1661,7 @@
         "showing": "Włączone",
         "no_data": "Stan nieznany",
         "chilling": "Chłodzi",
+        "warming": "Grzeje",
         "at_rest": "W spoczynku"
       },
       "display": {
@@ -1711,6 +1716,7 @@
         "switched_off": "{name} jest wyłączony",
         "no_data": "{name}: stan nieznany",
         "chilling": "{name} chłodzi",
+        "warming": "{name} grzeje",
         "at_rest": "{name} jest w spoczynku",
         "finished": "{name}: gotowe"
       },
@@ -1747,6 +1753,7 @@
         "switched_off": "{names} są wyłączone",
         "no_data": "{names}: stan nieznany",
         "chilling": "{names} chłodzą",
+        "warming": "{names} grzeją",
         "at_rest": "{names} są w spoczynku",
         "finished": "{names}: gotowe"
       },

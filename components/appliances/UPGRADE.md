@@ -1,5 +1,10 @@
 # appliances: upgrade notes
 
+## 0.9.0
+
+Nothing to do. New (SPEC-112): the kinds `floor_heating` and `water_heater`, by their power: `heating` or `idle`, without a run. Take `ramka` 0.74.0 and `energy` 0.12.0 with it: an older one has no
+name and no picture for them.
+
 ## 0.8.0
 
 Nothing to do. New (SPEC-115): with `energy-meter` 0.3.0 a device's `readings.power` and `readings.energy` name its virtual meter instead of the plug. Whether a machine works is still

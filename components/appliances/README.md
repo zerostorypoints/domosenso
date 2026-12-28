@@ -45,6 +45,9 @@ must be longer than that pause. Switched off it is `ready`, without `done`.
 Say which sort it is with `type`: `automatic` (beans to cup) or `portafilter` (an espresso machine). Whoever enters one asks for it: a screen shows the picture of that sort. Without `type` it is
 shown as an automatic one.
 
+A `floor_heating` and a `water_heater` (a hot water tank with an electric heater) are switched by their own thermostat. They take `power` alone (`entity` and an optional `above`): `heating` while they draw
+more than `above`, else `idle`. Nothing tells how warm the floor or the water is.
+
 A `fridge` is always on. It takes `power` (`entity` and an optional `above` only), `door`, or both: `cooling` while its compressor draws more than `above`, else `idle`, without `power`
 `no_data`. `idle` does not say that it is cold inside: name a sensor for that in `readings.temperature`. Nothing here warns of a door left open. Never switch its plug.
 
@@ -88,7 +91,7 @@ To fill it in, for a new device and for one that has none yet:
 4. After a few runs compare both with the meter. A single reading far above the plate is the meter's error.
 
 The limit `above`, over which the device counts as working, may be left out: it is then half of `min`, or without that a start by the kind (5 W for a washer, dryer or
-dishwasher, 15 for a cooker or fridge, 30 for a hob or coffee machine, 100 for an oven or kettle). `power_above` of the sensor shows the one in use. Once the curve is known, set `above` by it.
+dishwasher, 15 for a cooker or fridge, 30 for a hob or coffee machine, 50 for a floor heating or water heater, 100 for an oven or kettle). `power_above` of the sensor shows the one in use. Once the curve is known, set `above` by it.
 
 A plug for `power` must be rated for the machine's full load. Its limit and waits are starting values: a dishwasher
 draws almost nothing for minutes between heating and while it soaks or dries. The default `end_after` of 15 minutes must be
@@ -114,7 +117,7 @@ of `state` and `power`; whatever else the machine reports is optional, and what 
 ```yaml
 appliances:
   - id: washer
-    kind: washer              # washer | dryer | washer_dryer | dishwasher | cooker | oven | hob | kettle | coffee_machine | fridge | speaker | air_conditioner | tv
+    kind: washer              # washer | dryer | washer_dryer | dishwasher | cooker | oven | hob | kettle | coffee_machine | fridge | floor_heating | water_heater | speaker | air_conditioner | tv
     state: sensor.washer_state
     phase: sensor.washer_phase
     ends: sensor.washer_end
@@ -209,6 +212,7 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 | `running`, `paused` | a program is under way; a speaker that is `paused` holds what it played |
 | `playing` | a speaker plays |
 | `cooling`, `idle` | a fridge's compressor works, or does not at the moment |
+| `heating`, `idle` | a floor heating or water heater heats, or does not at the moment |
 | `cool`, `heat`, `heat_cool`, `auto`, `dry`, `fan_only` | an air conditioner is on, in this mode |
 | `done` | it has ended and waits to be emptied; also while the dryer loosens the load |
 | `error` | the machine reports a fault |

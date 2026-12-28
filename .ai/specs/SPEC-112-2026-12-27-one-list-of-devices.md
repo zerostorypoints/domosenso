@@ -69,3 +69,4 @@ at most 100 %, and none below 1 %.
 - `cooker`: pictures of an invented one, food that turns slowly while it runs. AI-generated, as the others.
 - `oven`, `hob`, `kettle`, `coffee_machine`, `fridge`: the same. Their pictures show that they draw power, by CSS alone; no zone, heat or boiling is claimed, and "Not running" is no word about being safe to touch.
 - `fridge` rests on every page, whether its compressor works or not, and is not in Ambient: every half hour it would take the place of what someone waits for.
+- `floor_heating`, `water_heater`: what a thermostat switches many times a day, shown as a fridge is: `heating` or `idle` by power, no run and no end, not in Ambient. The picture of the tank is always full; no temperature is claimed.

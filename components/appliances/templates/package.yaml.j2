@@ -14,11 +14,13 @@
 [%- set COOKS = ['cooker', 'oven', 'hob', 'kettle', 'coffee_machine'] -%]
 [%- set QUIET = {'hob': 2, 'kettle': 0.5, 'coffee_machine': 5} -%]
 [#- The limit a device works above, in W, where neither the input nor its least power tells one: a start, to be set by its own curve. -#]
-[%- set WORKS = {'washer': 5, 'dryer': 5, 'washer_dryer': 5, 'dishwasher': 5, 'cooker': 15, 'oven': 100, 'hob': 30, 'kettle': 100, 'coffee_machine': 30, 'fridge': 15} -%]
+[%- set WORKS = {'washer': 5, 'dryer': 5, 'washer_dryer': 5, 'dishwasher': 5, 'cooker': 15, 'oven': 100, 'hob': 30, 'kettle': 100, 'coffee_machine': 30, 'fridge': 15, 'floor_heating': 50, 'water_heater': 50} -%]
+[#- Always on, without a run: at work now or at rest, by its power. The word for its work. -#]
+[%- set ALWAYS = {'fridge': 'cooling', 'floor_heating': 'heating', 'water_heater': 'heating'} -%]
 [#- Simply on or off: no run, no end. Each is known by the one entity named here: key and domain. -#]
 [%- set SOURCE = {'speaker': ['player', 'media_player'], 'air_conditioner': ['climate', 'climate'], 'tv': ['player', 'media_player']} -%]
 [%- set SIMPLE = SOURCE | list -%]
-[%- set KINDS = RUNS + SIMPLE + ['fridge'] -%]
+[%- set KINDS = RUNS + SIMPLE + ALWAYS | list -%]
 [#- The words of Home Assistant's Electrolux integration. -#]
 [%- set STATES = {'running': ['running'], 'paused': ['paused'], 'delayed': ['delayed_start'], 'ended': ['end_of_cycle'],
       'ready': ['ready_to_start', 'idle'], 'off': ['off'], 'error': ['alarm']} -%]
@@ -145,9 +147,9 @@
 [%- for k, domain in SOUND.items() if a[k] is defined %][[ entity(id ~ '.' ~ k, a[k], domain) ]][% endfor -%]
 [%- elif SOUND | select('in', a) | list %][[ fail('appliances: ' ~ id ~ ': a ' ~ a.kind ~ ' has no ' ~ (SOUND | select('in', a) | first)) ]]
 [%- elif a.player is defined or a.climate is defined %][[ fail('appliances: ' ~ id ~ ': a ' ~ a.kind ~ ' has no ' ~ ('player' if a.player is defined else 'climate')) ]]
-[%- elif a.kind == 'fridge' -%]
-[%- for k in ['state'] + SMART if a[k] is defined %][[ fail('appliances: ' ~ id ~ ': a fridge has no ' ~ k) ]][% endfor -%]
-[%- if a.power is not defined and a.door is not defined %][[ fail('appliances: ' ~ id ~ ' needs power or door') ]][% endif -%]
+[%- elif a.kind in ALWAYS -%]
+[%- for k in ['state'] + ([] if a.kind == 'fridge' else ['door']) + SMART if a[k] is defined %][[ fail('appliances: ' ~ id ~ ': a ' ~ a.kind ~ ' has no ' ~ k) ]][% endfor -%]
+[%- if a.power is not defined and a.door is not defined %][[ fail('appliances: ' ~ id ~ (' needs power or door' if a.kind == 'fridge' else ' needs power')) ]][% endif -%]
 [%- elif a.kind in COOKS and a.state is defined %][[ fail('appliances: ' ~ id ~ ': a ' ~ a.kind ~ ' has no state; use power') ]]
 [%- elif (a.state is defined) == (a.power is defined) %][[ fail('appliances: ' ~ id ~ ' needs state or power, one of the two') ]][% endif -%]
 [%- if a.door is defined %][[ entity(id ~ '.door', a.door) ]][% endif -%]
@@ -162,7 +164,7 @@
 [%- endif -%]
 [%- if a.kind in SIMPLE -%]
 [%- set _ = players.append(dict(a, order=order)) -%]
-[%- elif a.kind == 'fridge' -%]
+[%- elif a.kind in ALWAYS -%]
 [%- set shown = {} -%]
 [%- if a.power is defined -%]
 [[ known(id ~ '.power', a.power, ['entity', 'above']) ]]
@@ -225,7 +227,7 @@
 [%- set _ = machines.append(dict(a, order=order, **dict(maps, **extra))) -%]
 [%- endif -%]
 [%- endfor -%]
-# Washing machines, dryers, dishwashers, what cooks, fridges, speakers, air conditioners and TVs (SPEC-101, SPEC-106, SPEC-110, SPEC-112): one sensor per device.
+# Washing machines, dryers, dishwashers, what cooks, fridges, floor heatings, water heaters, speakers, air conditioners and TVs (SPEC-101, SPEC-106, SPEC-110, SPEC-112): one sensor per device.
 [%- if machines or players or fridges or silent %]
 template:
 [%- for a in machines %]
@@ -356,7 +358,11 @@ template:
 [%- endfor %]
 [%- for a in fridges %]
 [%- set watched = ([a.power.entity] if a.power is defined else []) + ([a.door] if a.door is defined else []) %]
+[%- if a.kind == 'fridge' %]
   # A fridge is always on: its power tells whether the compressor works now, nothing tells whether it keeps the cold. The minute is for a changed Area.
+[%- else %]
+  # Its thermostat switches it: its power tells whether it heats now, nothing tells how warm it is. The minute is for a changed Area.
+[%- endif %]
   - triggers:
       - trigger: homeassistant
         event: start
@@ -375,8 +381,8 @@ template:
         {%- set factor = {'W': 1, 'kW': 1000}.get(state_attr('[[ a.power.entity ]]', 'unit_of_measurement')) -%}
         {%- set gone = factor is none or not is_number(reading) -%}
         {%- set held = states('sensor.appliances_[[ a.id ]]') -%}
-        {%- set short = reading in ['unavailable', 'unknown'] and held in ['cooling', 'idle'] and states.[[ a.power.entity ]] is not none and now() - states.[[ a.power.entity ]].last_updated <= timedelta(minutes=2) -%}
-        {%- set state = held if short else 'offline' if gone else 'cooling' if reading | float * factor > [[ a.power.above ]] else 'idle' -%}
+        {%- set short = reading in ['unavailable', 'unknown'] and held in ['[[ ALWAYS[a.kind] ]]', 'idle'] and states.[[ a.power.entity ]] is not none and now() - states.[[ a.power.entity ]].last_updated <= timedelta(minutes=2) -%}
+        {%- set state = held if short else 'offline' if gone else '[[ ALWAYS[a.kind] ]]' if reading | float * factor > [[ a.power.above ]] else 'idle' -%}
 [%- else %]
         {%- set gone = none -%}
         {%- set state = 'no_data' -%}
@@ -396,7 +402,7 @@ template:
         attributes:
           component: appliances
           id: "[[ a.id ]]"
-          kind: fridge
+          kind: [[ a.kind ]]
           runs: false
           label: "{{ device.label }}"
           order: [[ a.order ]]

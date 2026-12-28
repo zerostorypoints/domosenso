@@ -43,6 +43,8 @@ const PATHS = {
   kettle: '<path d="M7 7h8l1 10H6zM9 7V5h4v2M7 8.5 4 7M16 9h1.5a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H16M5 20h12"/>',
   coffee_machine: '<path d="M5 3h14v5H5zM5 8v13h14v-2.5H9V8M12.5 8v2.5h3V8M11.5 13h5v2a2.5 2.5 0 0 1-5 0z"/>',
   fridge: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 14h12M15 7.5v3M15 16.5v1.5"/>',
+  floor_heating: '<path d="M8 3c0 1.8-1.5 1.8-1.5 3.6M12.7 3c0 1.8-1.5 1.8-1.5 3.6M17.4 3c0 1.8-1.5 1.8-1.5 3.6"/><path d="M4 10h14a2 2 0 0 1 0 4H6a2 2 0 0 0 0 4h14"/>',
+  water_heater: '<rect x="6.5" y="2.5" width="11" height="16" rx="4"/><path d="M9.8 18.5v3M14.2 18.5v3M12 6.8c1.5 1.8 2.3 2.9 2.3 4.1a2.3 2.3 0 0 1-4.6 0c0-1.2.8-2.3 2.3-4.1z"/>',
   device: '<rect x="5" y="4" width="14" height="16" rx="2.5"/><path d="M9 8h6"/><circle cx="12" cy="14" r="2.5"/>',
   // The controls' icons (v13 #p-controls).
   bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/>',

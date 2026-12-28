@@ -95,6 +95,13 @@ test("a fridge is never told to stand still: it cools or rests, and is waited fo
   assert.equal(sentence(beside, spaces(beside)[0], NOW), "Dishwasher stands still");
   assert.deepEqual(spaces(beside, { all: false }).map((one) => one.machines.map((x) => x.id)), [["dishwasher"]], "it is not in Ambient");
 });
+test("what a thermostat switches heats or rests, and is waited for in neither", () => {
+  for (const kind of ["floor_heating", "water_heater"]) {
+    const [heats, rests] = ["heating", "idle"].map((state) => one(sensor(kind, state, { ...kitchen, runs: false })));
+    assert.deepEqual([heats, rests].map(({ ctx, m }) => [m.state, lines(ctx, m, NOW).big, active(m, NOW), isOn(m), untold(m)]), [["warming", "Heating", false, false, true], ["at_rest", "At rest", false, false, true]], kind);
+    assert.deepEqual(spaces(heats.ctx, { all: false }), [], "it is not in Ambient");
+  }
+});
 test("a room at rest is told by what tells its work, not by its fridge", () => {
   const all = machines(ctxOf([sensor("fridge", "cooling", { ...kitchen, order: 0 }), sensor("dishwasher", "ready", { ...kitchen, order: 1 })]));
   assert.equal(foremost(all).kind, "dishwasher");

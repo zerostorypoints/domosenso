@@ -212,7 +212,7 @@ async function bySource(req, states, answer) {
 const ROOM_NAMES = { bathroom: ["Bathroom", "Bad", "Łazienka"], kitchen: ["Kitchen", "Küche", "Kuchnia"], cellar: ["Cellar", "Keller", "Piwnica"], garage: ["Garage", "Garage", "Garaż"], attic: ["Attic", "Estrich", "Poddasze"], living: ["Living room", "Wohnzimmer", "Pokój dzienny"] };
 const PLUG = { power: "sensor.dishwasher_plug_power", voltage: "sensor.dishwasher_plug_voltage", energy: "sensor.dishwasher_plug_energy" };
 const COTTON = ["Cotton", "Baumwolle", "Bawełna"], SPIN = ["1200 rpm", "1200 U/min", "1200 obr./min"];
-export const MACHINE_SCENES = ["pair", "done", "open", "kitchen", "one", "three", "four", "unassigned", "rest", "fault", "long", "spaces", "elevens", "elevens3", "lost3", "resting", "power", "speaker", "speakerlong", "speakerquiet", "tv", "tvhome", "tvoff", "tvaway", "tvbeside", "tvmany", "cooker", "cookerdone", "oven", "hob", "kettle", "coffee", "espresso", "fridge", "cookall", "cookrest", "kitchenbusy", "kitchennew", "nodata", "nodatamany", "sockets", "socketshome", "socketsless", "socketslong", "strange", "air", "airheat", "airoff", "airnew", "airbeside", "living", "home", "homeopen", "homebig", "homefull",
+export const MACHINE_SCENES = ["floor", "tank", "heats", "heatsrest", "bathroom", "pair", "done", "open", "kitchen", "one", "three", "four", "unassigned", "rest", "fault", "long", "spaces", "elevens", "elevens3", "lost3", "resting", "power", "speaker", "speakerlong", "speakerquiet", "tv", "tvhome", "tvoff", "tvaway", "tvbeside", "tvmany", "cooker", "cookerdone", "oven", "hob", "kettle", "coffee", "espresso", "fridge", "cookall", "cookrest", "kitchenbusy", "kitchennew", "nodata", "nodatamany", "sockets", "socketshome", "socketsless", "socketslong", "strange", "air", "airheat", "airoff", "airnew", "airbeside", "living", "home", "homeopen", "homebig", "homefull",
   "room-4-1", "room-6-3", "room-6-5", "room-8-2", "room-8-3", "room-9-0", "room-12-4", "room-16-5", "room-20-14", "roomlong-6-2", "roomlong-6-3", "room-12-0", "room-14-14", "room-14-14-open", "roomlong-12-4", "roomlong-12-12-late", "roomlong-13-12-late", "roomlong-6-5-late", "roomlong-20-14-late",
   "smart-ready", "smart-delayed", "smart-running", "smart-paused", "smart-error", "smart-remote", "device"];
 // `<scene>-paid`: the same where the home counts what electricity costs (SPEC-115); `<scene>-sunny`: and how much of it came from the sun, as an evening on the
@@ -321,6 +321,13 @@ function machinesIn(scene, lang) {
     if (only("kettle")) add("kettle", "kettle", rest ? "done" : "running", "kitchen", { ...plain, since: iso(-2), ...(rest && { finished: iso(-1) }), ...watts("kettle", rest ? 0 : 2010) });
     if (["coffee", "espresso", "kitchenbusy"].includes(scene)) add("coffee_machine", "coffee_machine", "running", "kitchen", { ...plain, type: scene === "coffee" ? "automatic" : "portafilter", since: iso(-18), ...watts("coffee_machine", 910) });
     if (only("fridge")) add("fridge", "fridge", rest ? "idle" : "cooling", "kitchen", { ...plain, runs: false, ...(rest && { door: "open" }), ...watts("fridge", rest ? 3 : 84) });
+  }
+  // What a thermostat switches in a bathroom, by its power: at work, at rest, and beside the washer and the dryer.
+  else if (["floor", "tank", "heats", "heatsrest", "bathroom"].includes(scene)) {
+    const heat = (kind, max, on) => { const w = on ? max - 60 : 1; out[`sensor.${kind}_power`] = st(String(w), { unit_of_measurement: "W" }); add(kind, kind, on ? "heating" : "idle", "bathroom", { contact: true, powered: null, runs: false, readings: { power: `sensor.${kind}_power` }, power_max: max }); };
+    if (scene === "bathroom") { washer("running", "bathroom", washing); dryer("ready", "bathroom"); }
+    if (scene !== "tank") heat("floor_heating", 1400, scene !== "heatsrest");
+    if (scene !== "floor") heat("water_heater", 2000, scene !== "heatsrest" && scene !== "bathroom");
   }
   // The day a kitchen is entered: one plug, and six that nothing tells the work of.
   else if (scene === "kitchennew") { dishwasher("ready", "kitchen"); for (const k of ["cooker", "oven", "hob", "kettle", "coffee_machine", "fridge"]) add(k, k, "no_data", "kitchen", { contact: null, powered: null, ...(k === "coffee_machine" && { type: "portafilter" }) }); }

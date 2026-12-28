@@ -278,7 +278,9 @@
         "hob": "Hob",
         "kettle": "Kettle",
         "coffee_machine": "Coffee machine",
-        "fridge": "Fridge"
+        "fridge": "Fridge",
+        "floor_heating": "Floor heating",
+        "water_heater": "Hot water tank"
       },
       "cost_since": "Cost since {time}",
       "from_sun": "{share} from the sun",

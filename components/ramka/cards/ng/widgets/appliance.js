@@ -12,11 +12,11 @@
 // All machines share one requestAnimationFrame loop. It runs only while something moves or blends and
 // stops while the page is hidden or a machine is asleep.
 import { ARMS, GEOMETRY } from "../art/appliances/geometry.js";
-import { FOAM, FOLDS, GARMENTS, HEAP, armWidth, blendFrame, frameAt, isLit, isOpen, loaded, moving, newFrame, sceneOf, stillFor, toneOf, waterLevel } from "../design/appliance-motion.js";
+import { filled, FOAM, FOLDS, GARMENTS, HEAP, armWidth, blendFrame, frameAt, isLit, isOpen, loaded, moving, newFrame, sceneOf, stillFor, toneOf, waterLevel } from "../design/appliance-motion.js";
 import { airPainter, paintDigits, paintGlass, painter } from "../design/appliance-paint.js";
 import { applianceCss } from "../design/tokens.js";
 import { kindOf as factsOf } from "./appliance-kinds.js";
-import { KITCHEN_CSS, KITCHEN_MOVES, bubblesHtml, embersHtml, steamHtml } from "./appliance-kitchen.js";
+import { KITCHEN_CSS, KITCHEN_MOVES, bubblesHtml, embersHtml, steamHtml, tankEmberHtml } from "./appliance-kitchen.js";
 import { plainPicture } from "./appliance-plain.js";
 
 const BLEND = 500;                 // ms from one state to the next
@@ -174,7 +174,7 @@ const TONES = ["water", "heat", "alert", "light", "on", "lamp", "lamp-warm"].map
 
 const kindOf = (machine) => factsOf(machine).picture;
 // The kinds of appliance-kitchen.js.
-const OWN = { oven: 1, hob: 1, kettle: 1, coffee: 1, espresso: 1, fridge: 1 };
+const OWN = { oven: 1, hob: 1, kettle: 1, coffee: 1, espresso: 1, fridge: 1, "floor-heating": 1, "water-heater": 1 };
 // Where the steam of a kettle is: left of its spout and above it.
 export const spoutBox = ({ spout: [x, y] }) => [x - .13, y - .13, .2, .15];
 // Over the cup of a coffee machine, up to its spouts.
@@ -212,7 +212,7 @@ export function mountMachine(host, options) {
   };
   const picture = (name, classes, parent, label = name) => {
     const img = layer("img", label, classes, parent);
-    img.alt = ""; img.draggable = false; img.decoding = ["body", "open", "dishwasher-inside", "cooker-inside", "oven-inside", "kettle-inside", "drum"].includes(label) ? "sync" : "async";   // no window without its racks or its drum, no opening without its door
+    img.alt = ""; img.draggable = false; img.decoding = ["body", "open", "dishwasher-inside", "cooker-inside", "oven-inside", "kettle-inside", "water-heater-inside", "floor-heating-glow", "drum"].includes(label) ? "sync" : "async";   // no window without its racks or its drum, no opening without its door
     img.addEventListener("error", () => {
       // An error of a picture that has been replaced says nothing about the new ones.
       if (img.getRootNode() !== root) return;
@@ -230,7 +230,7 @@ export function mountMachine(host, options) {
     kind = kindOf(opts.machine);
     failed = noOpen = false; lost = [];
     delete el.dataset.failed;
-    const geo = GEOMETRY[`${kind}-closed`], aspect = geo.w / geo.h, dish = kind === "dishwasher", speaker = kind === "speaker", bowl = kind === "cooker", oven = kind === "oven", kettle = kind === "kettle";
+    const geo = GEOMETRY[`${kind}-closed`], aspect = geo.w / geo.h, dish = kind === "dishwasher", speaker = kind === "speaker", bowl = kind === "cooker", oven = kind === "oven", kettle = kind === "kettle", tank = kind === "water-heater";
     const style = document.createElement("style");
     style.textContent = `${CSS}\n${TONES}${geo.screen ? `\n${screenCss(TV_HIGH)}.frame[data-screen] { margin-left: calc(${TV_HIGH} * -.4); }${DRIFT_CSS}` : ""}${Object.hasOwn(OWN, kind) ? KITCHEN_CSS + KITCHEN_MOVES : ""}`;
     const frame = document.createElement("div");
@@ -248,6 +248,7 @@ export function mountMachine(host, options) {
     if (geo.pot) { buildHob(geo, frame, shake); return; }
     if (geo.cup) { buildCoffee(geo, frame, shake); return; }
     if (geo.shut) { buildShut(geo, frame, shake); return; }
+    if (geo.mat) { buildFloor(geo, frame, shake); return; }
     // A hair larger than the opening, so that its edge lies behind the machine's.
     const [x, y, w, h] = geo.window ? geo.window : [geo.glass.cx - geo.glass.r, geo.glass.cy - geo.glass.r * aspect, geo.glass.r * 2, geo.glass.r * 2 * aspect];
     const over = .004, shape = geo.window ? "flat" : "round";
@@ -276,6 +277,10 @@ export function mountMachine(host, options) {
       picture("kettle-inside", "bowl", hole);
       L.food = layer("div", "water", "water", hole);
       L.bubbles = layer("div", "bubbles", "bubbles", L.food); L.bubbles.innerHTML = bubblesHtml();
+    } else if (tank) {
+      picture("water-heater-inside", "fill", hole);
+      L.tank = layer("div", "water", "water tank", hole);
+      L.embers = layer("div", "embers", "embers", hole); L.embers.innerHTML = tankEmberHtml();
     } else if (speaker) L.cone = picture("speaker-woofer", "fill cloth", hole);
     else {
       L.drum = picture("drum", "fill drum", hole);
@@ -293,7 +298,7 @@ export function mountMachine(host, options) {
     if (dish) layer("i", "lamp", "fill lamp", hole);
     paint = null;
     // Neither water nor steam: nothing tells of them.
-    const wet = !speaker && !bowl && !oven && !kettle;
+    const wet = !speaker && !bowl && !oven && !kettle && !tank;
     if (wet) L.live = layer("canvas", "live", "fill live", hole);
     // The rack's picture is square, the window is not.
     if (wet) paint = painter(L.live, dish ? "window" : "drum", dish ? ARMS.map((a) => .5 + (a.y - .5) * w / (h / aspect)) : []);
@@ -348,6 +353,19 @@ export function mountMachine(host, options) {
     picture(`${kind}-closed`, "picture", shake, "body").addEventListener("load", () => { delete frame.dataset.waiting; });
     L.lights = ["a", "b"].map((n) => place(layer("i", `light-${n}`, "light flat", shake), ...geo.window));
     L.hole = L.standby = place(layer("i", "standby", "standby", shake), ...geo.display);
+    L.digits = place(layer("canvas", "digits", "digits", shake), ...geo.display);
+    resize();
+  }
+  // Seen from above like the hob, with the tiles left out over its cable. The glowing cable is a picture of its own, exactly over the cold one.
+  function buildFloor(geo, frame, shake) {
+    frame.dataset.wall = "";
+    L = { frame, shake };
+    paint = null;
+    picture("floor-heating-closed", "picture", shake, "body").addEventListener("load", () => { delete frame.dataset.waiting; });
+    L.lights = ["a", "b"].map((n) => place(layer("i", `light-${n}`, "light soft", shake), ...geo.window));
+    L.hole = L.embers = layer("div", "embers", "embers cable", shake);
+    picture("floor-heating-glow", "fill", L.embers);
+    L.standby = place(layer("i", "standby", "standby", shake), ...geo.display);
     L.digits = place(layer("canvas", "digits", "digits", shake), ...geo.display);
     resize();
   }
@@ -586,6 +604,7 @@ export function mountMachine(host, options) {
     if (L.steam) fade(L.steam, f.steam);
     if (L.bubbles) fade(L.bubbles, f.steam);
     if (L.embers) fade(L.embers, f.ember);
+    if (L.tank) fade(L.tank, filled(visible()) ? 1 : 0);
     if (L.shade) fade(L.shade, f.dim);
     if (L.pause) fade(L.pause, f.pause);
     for (let i = 0; i < 2; i++) {

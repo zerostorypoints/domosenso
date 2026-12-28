@@ -1619,7 +1619,9 @@
         "hob": "Kochfeld",
         "kettle": "Wasserkocher",
         "coffee_machine": "Kaffeemaschine",
-        "fridge": "Kühlschrank"
+        "fridge": "Kühlschrank",
+        "floor_heating": "Fußbodenheizung",
+        "water_heater": "Warmwasserspeicher"
       },
       "mid": {
         "washer": "Waschmaschine",
@@ -1634,7 +1636,9 @@
         "hob": "Kochfeld",
         "kettle": "Wasserkocher",
         "coffee_machine": "Kaffeemaschine",
-        "fridge": "Kühlschrank"
+        "fridge": "Kühlschrank",
+        "floor_heating": "Fußbodenheizung",
+        "water_heater": "Warmwasserspeicher"
       },
       "state": {
         "off": "Aus",
@@ -1657,6 +1661,7 @@
         "showing": "Ein",
         "no_data": "Status unklar",
         "chilling": "Kühlt",
+        "warming": "Heizt",
         "at_rest": "In Ruhe"
       },
       "display": {
@@ -1711,6 +1716,7 @@
         "switched_off": "{name} ist aus",
         "no_data": "{name}: Status unklar",
         "chilling": "{name} kühlt",
+        "warming": "{name} heizt",
         "at_rest": "{name} ist in Ruhe",
         "finished": "{name} ist fertig"
       },
@@ -1747,6 +1753,7 @@
         "switched_off": "{names} sind aus",
         "no_data": "{names}: Status unklar",
         "chilling": "{names} kühlen",
+        "warming": "{names} heizen",
         "at_rest": "{names} sind in Ruhe",
         "finished": "{names} sind fertig"
       },
