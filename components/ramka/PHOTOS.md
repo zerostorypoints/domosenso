@@ -135,7 +135,42 @@ What follows from that:
 
 ## The caption
 
-The bottom-left corner shows two lines:
+In Ramka NG, open **Settings → Photo captions** on each display with photos.
+The title and date start visible. Hide either independently, or keep just camera details.
+**Text colour** starts light. Choose Dark for consistently bright photos or Auto to choose
+separately for the Ambient header and the caption. Auto samples the displayed image locally
+on load and resize. If the browser blocks pixel access, text stays light.
+**Edge shading** keeps the standard gradients by default. Subtle halves their opacity.
+None removes them. These choices do not restart the slideshow.
+
+**Camera details (EXIF)** starts off. Turn it on to show available camera, lens, focal length,
+aperture, shutter speed and ISO under the date. **Text shadow** offers Standard (the default),
+Subtle and None. It applies to small captions and the small header text above a full-screen photo.
+The overview tile, Photos page and both Ambient rotation modes use the selected photo's details.
+Long lines shorten to fit. A photo without details keeps its ordinary caption.
+
+The source is the existing photo index, even when the displayed copy has lost its metadata.
+No additional image request is made for an indexed library. The switch controls display only.
+It does not strip data from the file or index. For a manually configured NG card, bind these keys
+inside its existing helpers map to the screen's HA selectors. For example, on a wall screen:
+
+```yaml
+helpers:
+  photo_title: input_select.ramka_ng_wall_photo_title
+  photo_date: input_select.ramka_ng_wall_photo_date
+  photo_ink: input_select.ramka_ng_wall_photo_ink
+  photo_vignette: input_select.ramka_ng_wall_photo_vignette
+  photo_exif: input_select.ramka_ng_wall_photo_exif
+  photo_shadow: input_select.ramka_ng_wall_photo_shadow
+```
+
+Local gallery adapters can reuse `cameraLine()` from `cards/ng/widgets/photo-details.js`.
+Create one per mounted caption. Call `line.show(element, ctx, {blob})` with the current JPEG blob,
+or pass `{url}` for a same-origin HA media, local or image proxy URL. Supply `{index, entry}` for
+indexed photos, including while the index is pending. Call `line.destroy()` on unmount.
+Direct JPEG details use at most the first 256 KiB. GPS and serial numbers are excluded.
+
+The classic frame shows two lines at the bottom left:
 
 1. `<event> · <date>` (with more folder levels set: `<folders› …› event> · <date>`), the date in the language of the Home Assistant user the tablet is signed in
    as (en, de, pl);

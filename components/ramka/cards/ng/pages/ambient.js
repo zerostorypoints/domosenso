@@ -364,7 +364,7 @@ export const AMBIENT = {
       const config = ctx.config ?? {};
       return [...sensorRooms(config).map((r) => r.co2), config.air_limits?.raised, config.air_limits?.high].filter(Boolean);
     };
-    const helperIds = () => ["placement", "rotate", "rotation", "photo_mode", "event_preview", "hidden"].map((k) => ctx.config?.helpers?.[k]).filter(Boolean);
+    const helperIds = () => ["placement", "rotate", "rotation", "photo_mode", "photo_title", "photo_date", "photo_ink", "photo_vignette", "photo_exif", "photo_shadow", "event_preview", "hidden"].map((k) => ctx.config?.helpers?.[k]).filter(Boolean);
 
     // The layout's cards, mounted through the app; the grid follows the cards the config has.
     function build(c, next, screens, signature) {

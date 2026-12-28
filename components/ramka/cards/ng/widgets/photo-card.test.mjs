@@ -96,3 +96,24 @@ test("the picture URL changes with the image entity's state, so a new photo is n
   assert.notEqual(a, b);
   assert.match(a, /^http:\/\/ha\/api\/image_proxy\/image\.x\?token=t&v=2026-12-08T16%3A49%3A35$/);
 });
+
+test("the selected portrait's camera follows the tile, including when EXIF is switched off", async () => {
+  clearIndexes();
+  const host = hostOf();
+  const hass = demoHass({ ...series(0), "input_text.r_photo": { state:P("a"),attributes:{} } });
+  const ctx = ctxOf(hass);
+  globalThis.fetch = async () => ({ ok:true, json:async () => ({photos:INDEX.photos.map(p => ({
+    ...p, camera:p.width<p.height ? "Portrait" : "Wide", iso:"ISO 400", gps:"private",
+  }))}) });
+  const w = mount(host, ctx, shaped("tall",0));
+  await loadIndex("/local/ramka/index.json");
+  const img = host.shadowRoot.querySelector("img");
+  assert.doesNotMatch(text(host), /ISO/);
+  w.update({...ctx,settings:{photo_exif:"on"}});
+  assert.match(text(host), /Portrait · ISO 400/);
+  assert.doesNotMatch(text(host), /private|Wide/);
+  w.update(ctx);
+  assert.doesNotMatch(text(host), /ISO/);
+  assert.equal(host.shadowRoot.querySelector("img"),img);
+  w.destroy();
+});
