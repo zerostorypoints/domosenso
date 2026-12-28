@@ -2,7 +2,15 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## 0.68.0 (unreleased) · One list of a home's devices (SPEC-112)
+## 0.69.0 (2026-12-28) · Photo captions and legibility in NG (SPEC-113)
+
+Old dashboards keep their appearance. To add the controls, render and deploy the updated
+Ramka package, NG dashboard and card resources together. Check the HA configuration,
+restart HA to create the per-screen selectors and reload the dashboard. With `photo_dir`,
+look in **Settings → Photo captions**. The title and date start visible, camera details off,
+text light and both shading options standard. No reimport is needed.
+
+## 0.68.0 (2026-12-28) · One list of a home's devices (SPEC-112)
 
 Nothing to do. With `appliances` 0.6.0 and `energy` 0.6.0:
 

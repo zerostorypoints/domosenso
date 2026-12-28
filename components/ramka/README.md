@@ -1255,6 +1255,10 @@ wall and the iPad show the same photo.
   past the last photo a new series starts, as today.
 - **Captions** follow today's rules: the event from the index file, or the folders of the photo's
   path by the caption levels (Photos, *Folder levels in the caption*), and the date.
+- **Settings → Photo captions** controls each display separately. Show the album title,
+  date and camera details (EXIF) independently. Use *Text colour → Auto* for a mix of bright
+  and dark images. Adjust edge shading and the shadow on small text separately.
+  Existing displays keep their appearance. See [Photos](PHOTOS.md#the-caption).
 - **The card matches the photo's shape**: the overview's photo card shows the next photo of the
   series whose shape fits it (a tall card a portrait photo, a wide card a landscape one) and fills the
   card. The Photos page and Ambient's photo screen show the photo whole over a blurred copy.

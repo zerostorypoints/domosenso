@@ -17,25 +17,29 @@
 import { registerPage } from "../shell/pages.js";
 import { pictureOf } from "../widgets/base.js";
 import { formatDate } from "../../lib/i18n.js";
-import { captionFor as captionOfPhoto, loadIndex as loadCaptionIndex, clearIndexes, captionFolders } from "../widgets/photo-caption.js";
+import { captionFor as captionOfPhoto, loadIndex as loadCaptionIndex, clearIndexes, captionFolders, photoEntry } from "../widgets/photo-caption.js";
 import { FILL_CSS, fillHtml, setFill } from "../widgets/photo-fill.js";
 
 // The photo fills the page, whole (never cropped) over a blurred copy of itself; the caption and the series' dots lie on its shade bottom left, the two
 // round buttons bottom right; portrait the same. Every element toggled by `hidden` here also sets a
 // display, so `[hidden]` must win over it, or the empty placeholder would cover the photo.
+import { CAMERA_CSS } from "../widgets/photo-details.js";
+import { photoCaption, photoHelpers } from "../widgets/photo-presentation.js";
+
 const CSS = `
+${CAMERA_CSS}
 [hidden] { display: none !important; }
 .ph { position: relative; height: 100%; min-height: 0; min-width: 0; border-radius: var(--r-card); overflow: hidden; background: var(--card-tone); color: var(--on-photo); }
 ${FILL_CSS}
 .ph .pf { opacity: 0; transition: opacity 1.2s ease; }
 .ph .pf.on { opacity: 1; }
-.ph .shade { position: absolute; inset: 0; background: var(--cap-shade); pointer-events: none; }
+.ph .shade { position: absolute; inset: 0; background: var(--cap-shade); opacity: var(--photo-shade-opacity, 1); pointer-events: none; }
 .ph-empty { position: absolute; inset: 0; display: grid; place-items: center; background: var(--chip); color: var(--faint); font-size: var(--v-s); font-weight: 300; }
 .ph-cap { position: absolute; z-index: 1; text-shadow: var(--cap-glow); left: 24px; bottom: 22px; right: 160px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .ph-cap b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; font-size: var(--t-dph-title); line-height: 1.12; font-weight: 500; letter-spacing: -0.02em; }
-.ph-cap span { display: block; font-size: var(--t-dph-date); opacity: .88; }
+.ph-cap span { text-shadow: var(--photo-small-shadow, var(--cap-glow)); display: block; font-size: var(--t-dph-date); opacity: .88; }
 .ph-dots { display: flex; gap: 6px; align-items: center; margin-top: 10px; }
-.ph-dots:empty { display: none; }
+.ph-cap b:empty, .ph-cap span:empty, .ph-dots:empty { display: none; }
 .ph-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--on-photo); opacity: .4; }
 .ph-dots i.on { width: 26px; border-radius: 4px; opacity: 1; }
 .ph-acts { position: absolute; z-index: 1; right: 22px; bottom: 22px; display: flex; gap: 12px; }
@@ -109,9 +113,10 @@ export const PHOTOS = {
     const style = document.createElement("style");
     style.textContent = CSS;
     const root = document.createElement("div");
+    const details = photoCaption(root);
     root.className = "ph";
     root.innerHTML = `${fillHtml(null)}${fillHtml(null)}<div class="shade"></div><div class="ph-empty" hidden>—</div>
-      <div class="ph-cap"><b data-ev></b><span data-date></span><div class="ph-dots" aria-hidden="true"></div></div>
+      <div class="ph-cap"><b data-ev></b><span data-date></span><small class="photo-camera"></small><div class="ph-dots" aria-hidden="true"></div></div>
       <div class="ph-acts"><button type="button" data-do="stay" aria-pressed="false">${PAUSE}</button>
         <button type="button" data-do="next">${NEXT}</button></div>`;
     host.append(style, root);
@@ -139,10 +144,10 @@ export const PHOTOS = {
     function update(c2) {
       ctx = c2;
       root.dataset.orient = ctx.size?.orientation ?? "landscape";
-      show(pictureOf(ctx, ctx.state(c.image)));
-      const cap = captionFor(ctx);
-      $("[data-ev]").textContent = cap?.title ?? "";
-      $("[data-date]").textContent = cap?.date ?? "";
+      const url = c.image ? pictureOf(ctx, ctx.state(c.image)) : null;
+      show(url);
+      const entry = url && c.path && photoEntry(c.index, ctx.state(c.path).value);
+      details.show(ctx, captionFor(ctx), { entry, index: c.index, url });
       const { count, at } = positionOf(ctx);
       $(".ph-dots").innerHTML = count > 1 ? Array.from({ length: Math.min(count, 12) }, (_, i) => `<i${i === at ? ' class="on"' : ""}></i>`).join("") : "";
       for (const b of root.querySelectorAll("[data-do]")) {
@@ -168,8 +173,8 @@ export const PHOTOS = {
     update(ctx);
     return {
       update(c2) { update(c2); loadIndex(c.index, () => update(ctx)); },
-      destroy() { if (LIVE === live) LIVE = null; host.replaceChildren(); },
-      entities: [c.image, c.path, c.series, c.caption_levels, ctx.config?.helpers?.rotate].filter(Boolean),
+      destroy() { details.destroy(); if (LIVE === live) LIVE = null; host.replaceChildren(); },
+      entities: [c.image, c.path, c.series, c.caption_levels, ...photoHelpers(ctx), ctx.config?.helpers?.rotate].filter(Boolean),
     };
   },
 };

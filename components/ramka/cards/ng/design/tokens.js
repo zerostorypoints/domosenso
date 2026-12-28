@@ -171,6 +171,8 @@ export const TOKENS = {
     // The buttons that are held (widgets/appliance-sheet.js): wider than the finger on them, so that the ring is seen. Stop is the smaller.
     "--d-hold": "104px", "--d-hold-stop": "56px",
     // A photo shown whole lies over a blurred, dimmed copy of itself (widgets/photo-fill.js).
+    "--photo-dark": "#101316", "--photo-halo": "0 1px 3px rgba(255,255,255,.62), 0 0 18px rgba(255,255,255,.42)",
+    "--photo-halo-subtle": "0 1px 2px rgba(255,255,255,.56)",
     "--photo-blur": "36px", "--photo-dim": ".55",
     // Photo captions are read from across the room: the title and the date near the sofa (the overview's
     // photo card and Ambient's Photos screen; across the room FAR_LARGE's title), the Dashboard Photos
@@ -179,6 +181,9 @@ export const TOKENS = {
     "--cap-shade": "linear-gradient(0deg, rgba(0,0,0,.34) 0%, rgba(0,0,0,.16) 12%, rgba(0,0,0,.05) 22%, transparent 30%)",
     // The header over a photo: a faint, eased shade at the top; the glow under the clock does the rest.
     "--photo-scrim": "linear-gradient(180deg, rgba(0,0,0,.26) 0%, rgba(0,0,0,.12) 45%, rgba(0,0,0,.03) 80%, transparent 100%)",
+    "--t-photo-camera": "clamp(13px, 1.45vw, 19px)",
+    "--cap-glow-subtle": "0 1px 2px rgba(0,0,0,.58), 0 0 3px rgba(0,0,0,.30)",
+    "--cap-drop-subtle": "drop-shadow(0 1px 2px rgba(0,0,0,.54))",
     "--cap-glow": "0 1px 3px rgba(0,0,0,.6), 0 0 24px rgba(0,0,0,.5)", "--cap-drop": "drop-shadow(0 1px 3px rgba(0,0,0,.6))",
     // The room's level on the Music page (--v-db, the unit --t-db-unit) and the takeover (--v-db-amb).
     "--v-db": "28px", "--v-db-amb": "32px", "--t-db-unit": "20px", "--t-db-unit-amb": "20px", "--t-np-q-amb": "18px",
