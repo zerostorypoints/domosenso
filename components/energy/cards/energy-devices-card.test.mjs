@@ -390,19 +390,59 @@ test("without a room's sum there is no switch, and the view 'rooms' opens on the
   assert.equal(rows(card).length, 2);
   assert.throws(() => document.createElement("energy-devices-card").setConfig({ view: "floors" }), /view/);
 });
-test("a tap on a device, a meter or a room tells what it was; what is left is no button", async (t) => {
+const opens = (card) => all(card, "[data-key]").filter((r) => r.hasAttribute("aria-expanded")).map((r) => [r.dataset.key, r.getAttribute("aria-expanded")]);
+const tapOn = async (card, key) => { all(card, "[data-key]").find((r) => r.dataset.key === key).click(); await settle(); };
+test("a tap on a room or a meter folds what is in it, and the next one brings it back; its own number stays", async (t) => {
+  window.localStorage.clear();
+  const { card } = mount(t, { states: ROOMS, prefs: BARE, config: { view: "rooms" } });
+  await settle();
+  const whole = tree(card);
+  assert.deepEqual(opens(card), [["room:kitchen", "true"], ["meter:sockets", "true"], ["room:den", "true"]], "only what has something in it");
+  await tapOn(card, "meter:sockets");
+  assert.deepEqual(tree(card), ["0 Kitchen 1,950 W 75 %", "1 Sockets 1,950 W 75 %", "1 Fridge —", "0 Den —", "1 Air conditioner —", "0 Not assigned to a room 650 W 25 %"]);
+  await tapOn(card, "room:kitchen");
+  assert.deepEqual(tree(card).slice(0, 2), ["0 Kitchen 1,950 W 75 %", "0 Den —"]);
+  await tapOn(card, "room:kitchen");
+  assert.equal(tree(card)[2], "1 Fridge —", "the meter in it is still folded");
+  await tapOn(card, "meter:sockets");
+  assert.deepEqual(tree(card), whole);
+});
+test("what is folded stays so on this device, over a new number, another period and a reload", async (t) => {
+  window.localStorage.clear();
+  const first = mount(t, { states: ROOMS, prefs: BARE, config: { view: "rooms" } });
+  await settle();
+  await tapOn(first.card, "room:kitchen");
+  first.push({ "sensor.dish_w": W(1700) });
+  assert.equal(opens(first.card)[0][1], "false");
+  await click(first.card, "today");
+  await click(first.card, "now");
+  assert.equal(opens(first.card)[0][1], "false");
+  first.card.remove(); clearDevices(); t.mock.timers.reset();
+  const second = mount(t, { states: ROOMS, prefs: BARE, config: { view: "rooms" } });
+  await settle();
+  assert.deepEqual(opens(second.card), [["room:kitchen", "false"], ["room:den", "true"]]);
+  window.localStorage.setItem("domosenso-energy-rooms-folded", "{broken");
+  second.card.remove(); clearDevices(); t.mock.timers.reset();
+  const third = mount(t, { states: ROOMS, prefs: BARE, config: { view: "rooms" } });
+  await settle();
+  assert.equal(opens(third.card)[0][1], "true");
+  window.localStorage.clear();
+});
+test("a tap on a device tells what it was; a room and a meter fold, and what is left is no button", async (t) => {
+  window.localStorage.clear();
   const { card } = mount(t, { states: ROOMS, prefs: BARE, config: { view: "rooms" } }), told = [], opened = [];
   await settle();
   const device = (e) => told.push([e.detail.machine, e.detail.stat, e.detail.rate, e.detail.name]), info = (e) => opened.push(e.detail.entityId);
   document.body.addEventListener("domosenso-device", device);
   document.body.addEventListener("hass-more-info", info);
-  for (const r of all(card, "[data-key]")) r.click();
+  for (const r of all(card, "[data-key]")) if (!r.hasAttribute("aria-expanded")) r.click();
+  await tapOn(card, "room:kitchen");
+  await tapOn(card, "room:kitchen");
   document.body.removeEventListener("domosenso-device", device);
   document.body.removeEventListener("hass-more-info", info);
-  assert.deepEqual(told, [[null, "sensor.energy_meter_area_kitchen_energy", "sensor.energy_meter_area_kitchen_power", "Kitchen"], [null, "sensor.energy_meter_sockets_energy", "sensor.energy_meter_sockets_power", "Sockets"],
-    ["dishwasher", "sensor.dish_kwh", "sensor.dish_w", "Dishwasher"], ["kettle", null, null, "Kettle"], ["fridge", null, null, "Fridge"], ["ac", null, null, "Air conditioner"]]);
-  assert.deepEqual(opened, ["sensor.energy_meter_area_kitchen_power", "sensor.energy_meter_sockets_power", "sensor.dish_w"]);
-  assert.deepEqual(all(card, "div[data-key]").map((r) => r.dataset.key), ["rest:meter:sockets", "room:den", "unassigned"]);
+  assert.deepEqual(told, [["dishwasher", "sensor.dish_kwh", "sensor.dish_w", "Dishwasher"], ["kettle", null, null, "Kettle"], ["fridge", null, null, "Fridge"], ["ac", null, null, "Air conditioner"]]);
+  assert.deepEqual(opened, ["sensor.dish_w"]);
+  assert.deepEqual(all(card, "div[data-key]").map((r) => r.dataset.key), ["rest:meter:sockets", "unassigned"]);
 });
 test("an older energy-meter or appliances: the devices as before", async (t) => {
   const { "binary_sensor.energy_meter_sockets_online": gone, ...states } = ROOMS;

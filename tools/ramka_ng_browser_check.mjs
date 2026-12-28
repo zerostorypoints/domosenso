@@ -236,6 +236,9 @@ export function matrix() {
     // Machines without a meter are named under the list (SPEC-112).
     for (const [period, k, lang] of [["now", "night", "pl"], ["today", "day", "de"]]) cases.push({ name: `energy-usage-${period}-${k}-${s}`,
       query: { ...page, theme: THEMES[k], energy: "mix", installation: "battery", lang, page: "energy/devices", devices: period, machines: "nodatamany", expect: "energy-devices-card" }, width, height });
+    // A room folded by a tap (SPEC-113).
+    cases.push({ name: `energy-rooms-folded-night-${s}`, query: { ...page, theme: "dark", energy: "mix", installation: "battery", lang: "pl", page: "energy/rooms", devices: "now", machines: "socketshome",
+      fold: "room:kitchen", expect: "energy-devices-card" }, width, height });
     // The rooms of the same card, opened by their route (SPEC-113).
     for (const [period, k, lang] of [["now", "night", "pl"], ["now", "day", "de"], ["month", "day", "pl"]]) cases.push({ name: `energy-rooms-${period}-${k}-${s}`,
       query: { ...page, theme: THEMES[k], energy: "mix", installation: "battery", lang, page: "energy/rooms", devices: period, machines: "socketshome", expect: "energy-devices-card" }, width, height });
@@ -261,6 +264,8 @@ export function matrix() {
     const [width, height] = size(s), q = { ui: "dashboard", placement: "near", energy: "mix", page: "appliances", expect: ".top .fig" };
     for (const [n, more] of [["long", { theme: "light", machines: "socketslong", lang: "pl" }], ["less", { theme: "dark", machines: "socketsless", lang: "de" }], ["home", { theme: "dark", machines: "socketshome", lang: "pl" }], ["room", { theme: "light", machines: "socketshome", lang: "pl", page: "appliances/kitchen" }]])
       cases.push({ name: `phone-draws-${n}-${s}`, query: { ...q, ...more }, width, height });
+    cases.push({ name: `phone-rooms-folded-${s}`, query: { ...q, theme: "dark", lang: "pl", machines: "socketshome", page: "energy/rooms", devices: "now",
+      fold: "meter:", expect: "energy-devices-card" }, width, height });
     for (const period of ["now", "month"]) cases.push({ name: `phone-rooms-${period}-${s}`, query: { ...q, theme: "dark", lang: "pl", machines: "socketshome", page: "energy/rooms", devices: period, expect: "energy-devices-card" }, width, height });
   }
   cases.push({ name: "energy-now-narrow-pl-876x842", query: { ui: "dashboard", placement: "near", theme: "dark", lang: "pl", energy: "mix", page: "energy", notices: "hub", hub: "one", attn: 3 }, width: 876, height: 842 });

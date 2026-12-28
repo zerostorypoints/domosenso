@@ -6,7 +6,7 @@
 //
 // The devices are those of Home Assistant's Energy settings (Individual devices), so a new meter needs no
 // render, and the machines of the component appliances; each is there once, and only while its use is known (SPEC-112, SPEC-113).
-// A tap sends `domosenso-device` {machine, stat, rate, name}; who does not prevent it gets Home Assistant's details. Nothing is calculated from a state or a nominal power.
+// A tap on a room or on a meter that several devices share folds what is in it; what is folded is kept on this device. A tap on a device sends `domosenso-device` {machine, stat, rate, name}; who does not prevent it gets Home Assistant's details. Nothing is calculated from a state or a nominal power.
 import { attach, esc, numberOf, onResize } from "./lib/base.js";
 import { define } from "./lib/context.js";
 import { joined, machineName, machinesOf, plugs, readDevices } from "./lib/device-list.js";
@@ -19,6 +19,15 @@ import { rankRooms, readRooms } from "./lib/rooms.js";
 const HOME = "sensor.energy_home_power";
 const PERIODS = ["now", "today", "week", "month"], VIEWS = ["devices", "rooms"];
 const TICK = 10_000;
+// The rooms and meters folded on this device: [key]. Without storage they are kept while the card is there.
+const FOLDED = "domosenso-energy-rooms-folded";
+function readFolded() {
+  try { const keys = JSON.parse(window.localStorage.getItem(FOLDED)); return new Set(Array.isArray(keys) ? keys : []); } catch { return new Set(); }
+}
+function keepFolded(folded) {
+  try { window.localStorage.setItem(FOLDED, JSON.stringify([...folded])); } catch { /* kept in memory */ }
+}
+const CHEVRON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
 const WATTS = { W: 1, kW: 1000, MW: 1e6 };
 
 const CSS = `
@@ -51,9 +60,16 @@ button.r { cursor: pointer; }
 .r[data-key] .p { display: none; }
 .r[data-depth="0"] { min-height: 56px; }
 .r[data-depth="0"] .n { font-weight: 600; }
-.r[data-depth="1"] .n { padding-left: 26px; }
-.r[data-depth="2"] .n { padding-left: 52px; }
-.r[data-depth="3"] .n { padding-left: 78px; }
+/* Every name leaves room for the chevron, so that those with and without one stand in line. */
+.r[data-key] { --in: 0px; }
+.r[data-depth="1"] { --in: 22px; }
+.r[data-depth="2"] { --in: 44px; }
+.r[data-depth="3"] { --in: 66px; }
+.r[data-key] .n { position: relative; padding-left: calc(24px + var(--in)); }
+.r .n svg { position: absolute; left: calc(var(--in) - 3px); top: calc(.65em - 9px); color: var(--muted); transition: transform .15s; }
+.r[aria-expanded="true"] .n svg { transform: rotate(90deg); }
+button.r:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { .r .n svg { transition: none; } }
 .r:not([data-depth="0"])[data-key] .b i { height: 6px; }
 .r[data-left] .b i { background: var(--faint); opacity: .55; }
 .foot { flex: none; color: var(--muted); font-size: var(--t-sub); }
@@ -75,6 +91,7 @@ const content = {
     const part = (s) => body.querySelector(s), list = part(".list"), empty = part(".empty"), foot = part(".foot"), views = part("[data-view]").parentNode;
     const elements = new Map();          // a row's key -> its element, kept, so that a tap or the focus survives a redraw
     let { period, view } = ctx.config, dead = false;
+    const folded = readFolded();
     let settings = null, sums = null, failed = false;       // the last good answers; sums also carries its period
     let held = null, excessSince = null, taps = new Map();  // taps: a row's key -> what a tap on it tells
 
@@ -125,7 +142,7 @@ const content = {
     }
 
     // `most`: the value of the longest bar.
-    const cells = ({ place, name, notes, value, share, least }, most) => `<span class="p">${place ?? ""}</span><span class="n">${esc(name)}${notes.length ? `<small>${esc(notes.join(", "))}</small>` : ""}</span>
+    const cells = ({ place, name, notes, value, share, least, folds }, most) => `<span class="p">${place ?? ""}</span><span class="n">${folds ? CHEVRON : ""}${esc(name)}${notes.length ? `<small>${esc(notes.join(", "))}</small>` : ""}</span>
       <span class="b">${value > 0 ? `<i style="width:${((100 * value) / most).toFixed(1).replace(/\.0$/, "")}%"></i>` : ""}</span>
       <span class="v">${least ? `<small class="least">${esc(t("at_least"))}</small>` : ""}${esc(amount(ctx, value, period === "now" ? 0 : 1))}${value == null ? "" : ` <small>${period === "now" ? "W" : "kWh"}</small>`}</span><span class="s">${share == null ? "" : `${share} %`}</span>`;
 
@@ -140,6 +157,7 @@ const content = {
         elements.set(key, el);
       }
       Object.assign(el.dataset, data);
+      if (r.folds) el.setAttribute("aria-expanded", String(!folded.has(key))); else el.removeAttribute("aria-expanded");
       if (tap) taps.set(key, tap);
       el.innerHTML = cells({ ...r, notes: r.notes.filter(Boolean) }, most);
       return el;
@@ -193,7 +211,16 @@ const content = {
       put("unassigned", 0, { ...unassigned, name: t("unassigned"), notes: unassigned.incomplete ? [t("incomplete")] : times({ since: unassigned.since }) }, null, { left: "" });
       foot.textContent = "";
       const most = longest(all);
-      return inOrder(all).map(({ stat, data, r, tap }) => drawRow(stat, data, r, most, tap));
+      // What has something in it folds; under a folded row nothing is drawn. The bars keep their scale.
+      const shown = [], ordered = inOrder(all);
+      let under = Infinity;
+      ordered.forEach(({ stat, data, r, tap }, i) => {
+        if (data.depth > under) return;
+        const folds = (ordered[i + 1]?.data.depth ?? 0) > data.depth;
+        under = folds && folded.has(stat) ? data.depth : Infinity;
+        shown.push(drawRow(stat, data, { ...r, folds }, most, folds ? { folds: stat } : tap));
+      });
+      return shown;
     }
 
     function draw() {
@@ -219,6 +246,12 @@ const content = {
     body.addEventListener("click", (e) => {
       const period_ = e.target.closest("[data-period]")?.dataset.period, view_ = e.target.closest("[data-view]")?.dataset.view, row = e.target.closest(".r");
       const detail = row && taps.get(row.dataset.key ?? row.dataset.stat), entityId = detail && (period === "now" ? detail.rate : detail.stat);
+      if (detail?.folds) {
+        if (!folded.delete(detail.folds)) folded.add(detail.folds);
+        keepFolded(folded);
+        draw();
+        return;
+      }
       const told = detail && host.dispatchEvent(Object.assign(new Event("domosenso-device", { bubbles: true, composed: true, cancelable: true }), { detail }));
       // As Home Assistant's own cards ask for an entity's details; an external statistic has none.
       if (told && entityId && ctx.state(entityId).there) host.dispatchEvent(Object.assign(new Event("hass-more-info", { bubbles: true, composed: true }), { detail: { entityId } }));

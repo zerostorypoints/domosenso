@@ -140,6 +140,7 @@ list within five minutes, without a render or a restart. The card makes no entit
 devices share with what is behind them, what is left of such a meter, and its other devices; "—" is not measured. The room's number is that entity's and is not worked out
 again, so after a corrected description the rows may add up to something else until the period ends. Last comes what belongs to no room: the home less the rooms.
 A room whose counter began within the period says since when, and its rows count from then. A meter that several devices share is no device and never in the list of devices.
+A tap on a room or on such a meter folds what is in it, and the next one brings it back; what is folded is kept in the browser of that device. All are open at first.
 
 ## Two meters
 

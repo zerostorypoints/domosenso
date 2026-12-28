@@ -34,6 +34,7 @@
       &keep=1 (every part that scrolls is scrolled to its end and must stay there while the readings change)
       &aplmode=active|takeover (how they come into Ambient; screen=appliances is their first space, &up=<n> the next)
       &aircheck=overview|ambient|dashboard (require visible Air content)
+      &fold=<start of a row's key> (a room or a meter folded by a tap in the list of the rooms)
       &expect=<selectors> / &absent=<selectors> (comma-separated: the scene fails unless each is
       present / while any is present in the card)
   When the page has settled it writes its verdict into the title: "OK", or "ERR: ..." for a logged
@@ -368,6 +369,15 @@
       await new Promise((r) => setTimeout(r, 300));
       const find = (root) => root.querySelector("energy-devices-card") ?? [...root.querySelectorAll("*")].map((e) => e.shadowRoot && find(e.shadowRoot)).find(Boolean);
       find(document).shadowRoot.querySelector(`[data-period="${q.get("devices")}"]`).click();
+    }
+    // ?fold=<key>: a room or a meter of that card folded by a tap.
+    if (q.get("fold")) {
+      await new Promise((r) => setTimeout(r, 300));
+      const find = (root) => root.querySelector("energy-devices-card") ?? [...root.querySelectorAll("*")].map((e) => e.shadowRoot && find(e.shadowRoot)).find(Boolean);
+      const all = () => [...find(document).shadowRoot.querySelectorAll("[data-key]")], row = () => all().find((r) => r.dataset.key.startsWith(q.get("fold"))), before = all().length;
+      if (!row()) throw new Error(`fold: no row ${q.get("fold")}`);
+      row().click();
+      if (row().getAttribute("aria-expanded") !== "false" || all().length >= before) throw new Error(`fold: ${q.get("fold")} did not fold`);
     }
     // ?row=<n>: a tap on the n-th device of that card.
     if (q.has("row")) {
