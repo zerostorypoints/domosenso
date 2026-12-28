@@ -6,7 +6,7 @@
   `machines` is the input after its checks, with the defaults filled in; the sensors read only that. Their
   rules are in _machine.jinja.
 #]
-[%- from '_machine.jinja' import machine, ha_string -%]
+[%- from '_machine.jinja' import machine, ha_string, readings -%]
 [%- set appliances = inputs.appliances | default([]) -%]
 [%- set ID = 'abcdefghijklmnopqrstuvwxyz0123456789_' -%]
 [%- set RUNS = ['washer', 'dryer', 'washer_dryer', 'dishwasher', 'cooker', 'oven', 'hob', 'kettle', 'coffee_machine'] -%]
@@ -95,6 +95,7 @@
 [%- set listed = (home.devices | default([])) if home is defined and home else [] -%]
 [%- set told = appliances | select('mapping') | map(attribute='id', default=none) | list -%]
 [%- set merged = [] -%]
+[%- for a in appliances if a is mapping and a.virtual is defined %][[ fail('appliances: ' ~ a.id ~ '.virtual is not known') ]][% endfor -%]
 [%- for a in appliances if a is mapping and a.behind is defined %][[ fail('appliances: ' ~ a.id ~ '.behind belongs in `devices` of the home inputs, where energy-meter reads it too') ]][% endfor -%]
 [%- for d in listed -%]
 [%- if d.id in listed[:loop.index0] | map(attribute='id') | list %][[ fail('appliances: devices of the home inputs: id ' ~ d.id ~ ' is there twice') ]][% endif -%]
@@ -102,7 +103,7 @@
 [%- if d.name is defined %][% set _ = base.update({'label': d.name}) %][% endif -%]
 [%- if d.area is defined %][% set _ = base.update({'area': d.area}) %][% endif -%]
 [%- if d.behind is defined %][% set _ = base.update({'behind': d.behind}) %][% endif -%]
-[%- if d.meter is defined %][% set _ = base.update({'readings': dict(d.meter)}) %][% endif -%]
+[%- if d.meter is defined %][% set _ = base.update({'readings': dict(d.meter), 'virtual': ['power', 'energy'] | select('in', d.meter) | list}) %][% endif -%]
 [%- if d.rated is defined %][% set _ = base.update({'rated': d.rated}) %][% endif -%]
 [%- if d.type is defined %][[ sort(d) ]][% set _ = base.update({'type': d.type}) %][% endif -%]
 [%- if d.id not in told -%]
@@ -130,7 +131,7 @@
 [%- endif -%]
 [%- if id in seen %][[ fail('appliances: id ' ~ id ~ ' is there twice') ]][% endif -%]
 [%- set _ = seen.append(id) -%]
-[[ known(id, a, ['id', 'kind', 'label', 'state', 'power', 'player', 'climate', 'door', 'area', 'readings', 'rated', 'type', 'behind'] + SMART + SOUND | list) ]]
+[[ known(id, dict(a.items() | rejectattr(0, 'eq', 'virtual')), ['id', 'kind', 'label', 'state', 'power', 'player', 'climate', 'door', 'area', 'readings', 'rated', 'type', 'behind'] + SMART + SOUND | list) ]]
 [%- if a.kind | default('') not in KINDS %][[ fail('appliances: ' ~ id ~ '.kind must be ' ~ KINDS | join(', ')) ]][% endif -%]
 [%- if a.label is defined and (a.label is not string or not a.label | trim) %][[ fail('appliances: ' ~ id ~ '.label must be text') ]][% endif -%]
 [%- set order = place -%]
@@ -347,7 +348,7 @@ template:
           player: [[ source ]]
           controls: "{{ { [%- for role in SOUND if a[role] is defined %]'[[ role ]]': '[[ a[role] ]]', [% endfor -%] } }}"
 [%- endif %]
-          readings: "{{ { [%- for role, entity in (a.readings | default({})).items() %]'[[ role ]]': '[[ entity ]]', [% endfor -%] } }}"
+          readings: "{{ [[ readings(a) ]] }}"
 [%- for k in ['area', 'area_name', 'contact', 'powered'] %]
           [[ k ]]: "{{ device.[[ k ]] }}"
 [%- endfor %][[ powers(a) ]]
@@ -401,7 +402,7 @@ template:
           order: [[ a.order ]]
           door: "{{ device.door }}"
           door_entity: "{{ [% if a.door is defined %]'[[ a.door ]]'[% else %]none[% endif %] }}"
-          readings: "{{ { [%- for role, entity in a.readings.items() %]'[[ role ]]': '[[ entity ]]', [% endfor -%] } }}"
+          readings: "{{ [[ readings(a) ]] }}"
 [%- for k in ['area', 'area_name', 'contact'] %]
           [[ k ]]: "{{ device.[[ k ]] }}"
 [%- endfor %]
@@ -437,7 +438,7 @@ template:
           runs: [% if a.kind in RUNS %]true[% else %]false[% endif %]
           label: "{{ label }}"
           order: [[ a.order ]]
-          readings: "{{ { [%- for role, entity in (a.readings | default({})).items() %]'[[ role ]]': '[[ entity ]]', [% endfor -%] } }}"
+          readings: "{{ [[ readings(a) ]] }}"
           area: "{{ area }}"
           area_name: "{{ area_name(area) if area else none }}"
           contact: "{{ none }}"

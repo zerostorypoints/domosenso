@@ -1390,9 +1390,51 @@ def test_a_device_nothing_tells_the_work_of_has_a_sensor_that_says_so(tmp_path):
 
 def test_an_entry_with_the_same_id_adds_the_state_and_the_list_the_rest(tmp_path):
     entry = {"id": "dishwasher", "power": {"entity": "sensor.p", "above": 10}}
-    split = with_devices(tmp_path / "a", [{"id": "dishwasher", "kind": "dishwasher", "name": "Mine", "area": "kitchen", "meter": METER}], [entry])
-    whole = render(tmp_path / "b", [{**entry, "kind": "dishwasher", "label": "Mine", "area": "kitchen", "readings": METER}])
+    split = with_devices(tmp_path / "a", [{"id": "dishwasher", "kind": "dishwasher", "name": "Mine", "area": "kitchen", "meter": {"voltage": "sensor.p_volt"}}], [entry])
+    whole = render(tmp_path / "b", [{**entry, "kind": "dishwasher", "label": "Mine", "area": "kitchen", "readings": {"voltage": "sensor.p_volt"}}])
     assert split == whole
+
+
+# --- the virtual meter (SPEC-115) --------------------------------------------------------------------------
+SORTS = {"dishwasher": {"power": {"entity": "sensor.p", "above": 10}}, "tv": {"player": "media_player.tv"}, "air_conditioner": {"climate": "climate.living"}, "fridge": {"power": {"entity": "sensor.p", "above": 20}}, "cooker": None}
+VIRTUAL = {r: f"sensor.energy_meter_device_one_{r}" for r in ("power", "energy")}
+
+
+def readings_of(tmp_path, kind, world, meter=None, more=None):
+    """What the sensor of a device of this kind names as its readings, and what its block waits for."""
+    entry = [{"id": "one", **SORTS[kind], **(more or {})}] if SORTS[kind] else []
+    (block,) = with_devices(tmp_path, [{"id": "one", "kind": kind, "meter": meter or {**METER, "voltage": "sensor.p_volt"}}], entry)["template"]
+    given = {}
+    for k, v in block["variables"].items():
+        given[k] = native(evaluate(v, world, areas={}, stands={}, **given))
+    return native(evaluate(block["sensor"][0]["attributes"]["readings"], world, areas={}, stands={}, **given)), str(block["triggers"])
+
+
+@pytest.mark.parametrize("kind", SORTS)
+def test_readings_name_the_virtual_meter_where_it_is(tmp_path, kind):
+    there = {VIRTUAL["power"]: ("unavailable", {}), VIRTUAL["energy"]: ("0", {"unit_of_measurement": "kWh"})}
+    assert readings_of(tmp_path, kind, there)[0] == {**VIRTUAL, "voltage": "sensor.p_volt"}
+    assert readings_of(tmp_path, kind, {})[0] == {**METER, "voltage": "sensor.p_volt"}
+    assert readings_of(tmp_path, kind, {VIRTUAL["power"]: ("5", {"unit_of_measurement": "W"})})[0] == {**METER, "power": VIRTUAL["power"], "voltage": "sensor.p_volt"}
+
+
+def test_a_reading_of_the_components_own_inputs_stays(tmp_path):
+    """The home's list does not have it, so energy-meter makes nothing of it."""
+    there = {e: ("1", {}) for e in VIRTUAL.values()}
+    assert readings_of(tmp_path, "tv", there, {"energy": "sensor.p_energy"}, {"readings": {"power": "sensor.own"}})[0] == {"energy": VIRTUAL["energy"], "power": "sensor.own"}
+
+
+def test_what_has_a_virtual_meter_is_not_entered(tmp_path):
+    with pytest.raises(RenderError, match="washer.virtual is not known"):
+        render(tmp_path, [{**WASHER, "virtual": ["power"]}])
+    with pytest.raises(RenderError, match="washer.colour is not known; use ") as error:
+        render(tmp_path, [{**WASHER, "colour": "white"}])
+    assert "virtual" not in str(error.value)
+
+
+def test_the_state_still_follows_the_plug(tmp_path):
+    _, waits = readings_of(tmp_path, "dishwasher", {})
+    assert "'sensor.p'" in waits and "energy_meter_device" not in waits
 
 
 def test_every_sort_of_device_says_what_it_is_behind(tmp_path):
