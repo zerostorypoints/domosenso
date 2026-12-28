@@ -43,7 +43,7 @@ One rule for new aspects: what adds up is a counter of the family; everything el
 ## Stage 2: supplies and cost
 
 - A home names its `supplies` in the home inputs, each with what flows into it: grid, sun, battery, another supply. A device or shared meter names its supply; what is behind a
-  meter has the meter's. Without any there is one for the whole home, with nothing to enter. Supplies that feed one another in a ring are refused.
+  meter has the meter's. Without any there is one for the whole home, with nothing to enter. Two may feed each other, one way at a time; three or more in a ring are refused.
 - The price of a supply is the average of what flows in, weighted by power. The grid costs the tariff of the moment, the sun nothing or what the home would be paid for it, the
   battery what its content cost, with its losses.
 - The battery's account: what goes in adds its kWh and money; 1 kWh out removes `1 ÷ efficiency` kWh with their money, and costs that. Nothing is left over.
