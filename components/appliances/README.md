@@ -49,6 +49,10 @@ A `floor_heating` and a `water_heater` (a hot water tank with an electric heater
 more than `above`, else `idle`. Nothing tells how warm the water is, nor the floor without a thermostat.
 A `floor_heating` may name its thermostat, `climate: climate.bathroom_floor`: a screen then shows the temperatures and sets the thermostat, and the state is `off` while that is off and nothing is drawn.
 
+A `battery` takes electricity and gives it back. Its `power` has a sign, above zero it gives, as `sensor.energy_battery_power` of `energy` does: `discharging`, `charging` or `idle`, with `above` 50 W unless set.
+What it uses is what it takes: under `devices` of the home inputs its `meter` is `{power: sensor.energy_battery_charge_power, energy: <the counter of what it was charged>}`. No sum of a room or the home
+contains it. `readings.flow` is the power with its sign. `readings: {level: sensor.energy_battery_level}` (%) names how full it is.
+
 A `fridge` is always on. It takes `power` (`entity` and an optional `above` only), `door`, or both: `cooling` while its compressor draws more than `above`, else `idle`, without `power`
 `no_data`. `idle` does not say that it is cold inside: name a sensor for that in `readings.temperature`. Nothing here warns of a door left open. Never switch its plug.
 
@@ -118,7 +122,7 @@ of `state` and `power`; whatever else the machine reports is optional, and what 
 ```yaml
 appliances:
   - id: washer
-    kind: washer              # washer | dryer | washer_dryer | dishwasher | cooker | oven | hob | kettle | coffee_machine | fridge | floor_heating | water_heater | speaker | air_conditioner | tv
+    kind: washer              # washer | dryer | washer_dryer | dishwasher | cooker | oven | hob | kettle | coffee_machine | fridge | floor_heating | water_heater | battery | speaker | air_conditioner | tv
     state: sensor.washer_state
     phase: sensor.washer_phase
     ends: sensor.washer_end

@@ -322,3 +322,8 @@ def test_a_counted_member_without_a_supply_makes_the_cost_incomplete(tmp_path):
 def test_a_silent_member_makes_the_cost_incomplete(tmp_path):
     pkg = package(tmp_path, [], [on("main", TV), on("main", LAMP)])
     assert spent(pkg, [{"device_tv": 1, "device_lamp": 1}, {"device_tv": 2, "device_lamp": None}]) == (1, False)
+
+
+def test_what_a_battery_takes_costs_nothing_of_its_own(tmp_path):
+    store = on("main", {**TV, "id": "store", "kind": "battery", "meter": {"power": "sensor.in", "energy": "sensor.in_kwh"}})
+    assert [e for e in sensors(package(tmp_path, [], [TV, store], supplies=[MAIN])) if "store" in e and "cost" in e] == []

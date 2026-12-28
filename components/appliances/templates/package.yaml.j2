@@ -14,9 +14,10 @@
 [%- set COOKS = ['cooker', 'oven', 'hob', 'kettle', 'coffee_machine'] -%]
 [%- set QUIET = {'hob': 2, 'kettle': 0.5, 'coffee_machine': 5} -%]
 [#- The limit a device works above, in W, where neither the input nor its least power tells one: a start, to be set by its own curve. -#]
-[%- set WORKS = {'washer': 5, 'dryer': 5, 'washer_dryer': 5, 'dishwasher': 5, 'cooker': 15, 'oven': 100, 'hob': 30, 'kettle': 100, 'coffee_machine': 30, 'fridge': 15, 'floor_heating': 50, 'water_heater': 50} -%]
+[%- set WORKS = {'washer': 5, 'dryer': 5, 'washer_dryer': 5, 'dishwasher': 5, 'cooker': 15, 'oven': 100, 'hob': 30, 'kettle': 100, 'coffee_machine': 30, 'fridge': 15, 'floor_heating': 50, 'water_heater': 50, 'battery': 50} -%]
 [#- Always on, without a run: at work now or at rest, by its power. The word for its work. -#]
-[%- set ALWAYS = {'fridge': 'cooling', 'floor_heating': 'heating', 'water_heater': 'heating'} -%]
+[%- set ALWAYS = {'fridge': 'cooling', 'floor_heating': 'heating', 'water_heater': 'heating', 'battery': 'charging'} -%]
+[#- A battery's power has a sign: above zero it gives. That is no reading of what it uses; its meter is. A view finds it as `readings.flow`. -#]
 [#- Simply on or off: no run, no end. Each is known by the one entity named here: key and domain. -#]
 [%- set SOURCE = {'speaker': ['player', 'media_player'], 'air_conditioner': ['climate', 'climate'], 'tv': ['player', 'media_player']} -%]
 [%- set SIMPLE = SOURCE | list -%]
@@ -34,8 +35,8 @@
 
 [#- What another device may add to any machine. -#]
 [%- set READINGS = ['power', 'voltage', 'current', 'energy', 'temperature', 'humidity', 'water'] -%]
-[#- What only an air conditioner reports. -#]
-[%- set OWN_READINGS = {'air_conditioner': ['compressor']} -%]
+[#- What only an air conditioner, and only a battery, reports. -#]
+[%- set OWN_READINGS = {'air_conditioner': ['compressor'], 'battery': ['level']} -%]
 
 [%- macro entity(name, value, domain=none) -%]
 [%- if value is not string or (value.split('.') | length) != 2 or not value.split('.')[0] or not value.split('.')[1] or (value | list | reject('in', ID ~ '.') | list) %][[ fail('appliances: ' ~ name ~ ' must be an entity id, not ' ~ value) ]][% endif -%]
@@ -173,7 +174,7 @@
 [[ entity(id ~ '.power.entity', a.power.entity) ]]
 [%- set a = dict(a, power={'entity': a.power.entity, 'above': a.power.above | default(limit(a) | float)}) -%]
 [[ number(id ~ '.power.above', a.power.above) ]]
-[%- if a.power.entity.startswith('sensor.') %][% set _ = shown.update({'power': a.power.entity}) %][% endif -%]
+[%- if a.power.entity.startswith('sensor.') %][% set _ = shown.update({'flow' if a.kind == 'battery' else 'power': a.power.entity}) %][% endif -%]
 [%- endif -%]
 [%- set _ = fridges.append(dict(a, order=order, readings=dict(shown, **(a.readings | default({}))))) -%]
 [%- elif a.power is defined -%]
@@ -228,7 +229,7 @@
 [%- set _ = machines.append(dict(a, order=order, **dict(maps, **extra))) -%]
 [%- endif -%]
 [%- endfor -%]
-# Washing machines, dryers, dishwashers, what cooks, fridges, floor heatings, water heaters, speakers, air conditioners and TVs (SPEC-101, SPEC-106, SPEC-110, SPEC-112): one sensor per device.
+# Washing machines, dryers, dishwashers, what cooks, fridges, floor heatings, water heaters, batteries, speakers, air conditioners and TVs (SPEC-101, SPEC-106, SPEC-110, SPEC-112): one sensor per device.
 [%- if machines or players or fridges or silent %]
 template:
 [%- for a in machines %]
@@ -361,6 +362,8 @@ template:
 [%- set watched = ([a.power.entity] if a.power is defined else []) + ([a.door] if a.door is defined else []) + ([a.climate] if a.climate is defined else []) %]
 [%- if a.kind == 'fridge' %]
   # A fridge is always on: its power tells whether the compressor works now, nothing tells whether it keeps the cold. The minute is for a changed Area.
+[%- elif a.kind == 'battery' %]
+  # It takes electricity and gives it back: the sign of its power tells which. The minute is for a changed Area.
 [%- else %]
   # Its thermostat switches it: its power tells whether it heats now, nothing tells how warm it is. The minute is for a changed Area.
 [%- endif %]
@@ -382,8 +385,8 @@ template:
         {%- set factor = {'W': 1, 'kW': 1000}.get(state_attr('[[ a.power.entity ]]', 'unit_of_measurement')) -%}
         {%- set gone = factor is none or not is_number(reading) -%}
         {%- set held = states('sensor.appliances_[[ a.id ]]') -%}
-        {%- set short = reading in ['unavailable', 'unknown'] and held in ['[[ ALWAYS[a.kind] ]]', 'idle'[% if a.climate is defined %], 'off'[% endif %]] and states.[[ a.power.entity ]] is not none and now() - states.[[ a.power.entity ]].last_updated <= timedelta(minutes=2) -%}
-        {%- set state = held if short else 'offline' if gone else '[[ ALWAYS[a.kind] ]]' if reading | float * factor > [[ a.power.above ]] else [% if a.climate is defined %]'off' if is_state('[[ a.climate ]]', 'off') else [% endif %]'idle' -%}
+        {%- set short = reading in ['unavailable', 'unknown'] and held in ['[[ ALWAYS[a.kind] ]]', [% if a.kind == 'battery' %]'discharging', [% endif %]'idle'[% if a.climate is defined %], 'off'[% endif %]] and states.[[ a.power.entity ]] is not none and now() - states.[[ a.power.entity ]].last_updated <= timedelta(minutes=2) -%}
+        {%- set state = held if short else 'offline' if gone else [% if a.kind == 'battery' %]'discharging' if reading | float * factor > [[ a.power.above ]] else 'charging' if reading | float * factor < -[[ a.power.above ]] else [% else %]'[[ ALWAYS[a.kind] ]]' if reading | float * factor > [[ a.power.above ]] else [% endif %][% if a.climate is defined %]'off' if is_state('[[ a.climate ]]', 'off') else [% endif %]'idle' -%}
 [%- else %]
         {%- set gone = none -%}
         {%- set state = 'no_data' -%}

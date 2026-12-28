@@ -79,6 +79,7 @@ function html(machine, scene) {
   if (geo.pot) return `<div class="frame" data-wall>${img(`${picture}-closed`, "body")}${lamp(" round")}${loaded(machine) ? img("hob-pot", "", `style="${box(...geo.pot)}"`) : ""}${steam("pot", geo.pot)}${display}</div>`;
   if (geo.cup) return `<div class="frame">${img(`${picture}-closed`, "body")}${lamp(" soft")}${loaded(machine) ? img("coffee-cup", "", `style="${box(...geo.cup)}"`) : ""}${steam("cup", cupSteam(geo))}${display}</div>`;
   if (geo.shut) return `<div class="frame">${img(`${picture}-closed`, "body")}${lamp()}${display}</div>`;
+  if (geo.store) return `<div class="frame"><div class="hole" style="${box(...at)}">${machine.level > 0 ? `<div class="charge" style="height:${machine.level}%"></div>` : ""}</div>${img(`${picture}-closed`, "body")}${display}</div>`;
   if (geo.mat) return `<div class="frame" data-wall>${img(`${picture}-closed`, "body")}${lamp(" soft")}${f.ember ? `<div class="embers cable">${img("floor-heating-glow", "in")}</div>` : ""}${display}</div>`;
   if (picture === "water-heater") {
     const hole = img("water-heater-inside", "in") + (filled(machine) ? '<div class="water tank"></div>' : "") + (f.ember ? `<div class="embers">${tankEmberHtml()}</div>` : "");
@@ -119,7 +120,7 @@ export function stillPicture(host, machine) {
     last = machine;
     noOpen &&= isOpen(machine);
     const m = noOpen ? { ...machine, door: null } : machine;
-    const scene = sceneOf(m), look = [m.kind, m.type, scene, loaded(m), isOpen(m), isLit(m)].join();
+    const scene = sceneOf(m), look = [m.kind, m.type, scene, loaded(m), isOpen(m), isLit(m), m.level].join();
     if (look === shown) return;
     shown = look; failed = false;
     const [x, y, w, h] = partOf(m), geo = GEOMETRY[`${kindOf(m).picture}-closed`];

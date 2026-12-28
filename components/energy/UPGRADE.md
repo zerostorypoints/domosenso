@@ -1,5 +1,14 @@
 # energy: upgrade notes
 
+## 0.14.1
+
+Nothing to do. New is `custom:energy-tariff-card` with the input `tariffs` (SPEC-116): whether the home's electricity tariff pays, for a day, a week, a month and twelve months. It says
+what the time costs in every tariff and by how much that differs, how much may be bought in dear hours before a tariff of one price costs less, and which three devices used most in
+them. Without the input nothing appears. The prices are the home's own: add a row to `rates` whenever they change. The skill `set-up-energy` finds them from the home's location.
+
+With a battery there is `sensor.energy_battery_charge_power` (W, never below 0): the `meter.power` of a battery entered as a device of the home, with the counter of what it was charged as `meter.energy`.
+`energy-devices-card` ranks it and adds it to nothing.
+
 ## 0.13.1
 
 Nothing to do. New (SPEC-112): the names of the kinds `floor_heating` and `water_heater` of `appliances` 0.10.0.

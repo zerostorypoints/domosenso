@@ -1,5 +1,10 @@
 # appliances: upgrade notes
 
+## 0.11.0
+
+Nothing to do. New (SPEC-116): the kind `battery`, by a power whose sign tells whether it gives (above zero) or charges: `charging`, `discharging` or `idle` (Ramka shows them from 0.80.0), and how full it is (`readings.level`). Take `energy-meter` 0.6.0 and `energy` 0.14.0
+with it: older ones add what it takes to the use of its room and of the home.
+
 ## 0.10.0
 
 Nothing to do. New (SPEC-112): the kinds `floor_heating` and `water_heater`, by their power: `heating` or `idle`, without a run. A `floor_heating` may name its thermostat, `climate`: a screen

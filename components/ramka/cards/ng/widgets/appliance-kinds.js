@@ -24,6 +24,8 @@ export const KINDS = {
   // Their thermostat switches them, some twenty times a day: the same as a fridge, so none of them comes forward as an air conditioner that heats does.
   floor_heating: { icon: "floor_heating", laundry: false, picture: "floor-heating", inside: [], rim: 1, simple: true, always: true, states: { heating: "warming", idle: "at_rest", off: "off" } },
   water_heater: { icon: "water_heater", laundry: false, picture: "water-heater", inside: ["water-heater-inside"], rim: 1, simple: true, always: true, states: { heating: "warming", idle: "at_rest" } },
+  // It takes electricity and gives it back, all day and by itself: the same.
+  battery: { icon: "battery_store", laundry: false, picture: "battery", inside: [], rim: 1, simple: true, always: true, states: { charging: "charging", discharging: "discharging", idle: "at_rest" } },
   speaker: { icon: "speaker", laundry: false, picture: "speaker", inside: ["speaker-woofer"], rim: 1.3, simple: true, states: { playing: "playing", paused: "stopped", ready: "quiet", off: "off" } },
   air_conditioner: { icon: "air_conditioner", laundry: false, picture: "air-conditioner", inside: [], rim: 1, simple: true,
     states: { off: "off", cool: "cooling", heat: "heating", dry: "drying", fan_only: "fan", auto: "auto", heat_cool: "auto" } },

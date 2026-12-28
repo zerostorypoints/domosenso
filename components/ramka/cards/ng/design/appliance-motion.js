@@ -7,7 +7,7 @@
 
 export const SCENES = ["off", "offline", "ready", "on", "delayed", "run", "wash", "rinse", "drain", "spin", "steam", "dry", "cool",
   "anticrease", "done", "paused", "error", "open", "spray", "mist", "play", "quiet", "shut", "chill", "warm", "breeze", "screen", "black", "cook",
-  "bake", "simmer", "boil", "brew", "hum", "rest", "coil", "heat"];
+  "bake", "simmer", "boil", "brew", "hum", "rest", "coil", "heat", "store", "give"];
 
 const RAMP = 0.8;                 // seconds to start turning and to stop
 const LEG = 9, REST = 2;          // wash: one way, still, the other way, still
@@ -28,6 +28,7 @@ const LIGHT = {
   paused: [.36, .3], error: [.45, .8], open: [0, .25], spray: [.02, 1], mist: [.06, .9], play: [0, 0], quiet: [.22, 0],
   shut: [0, 0], chill: [0, .22], warm: [0, .26], breeze: [0, .12], screen: [0, 0], black: [0, 0], cook: [.04, .3],
   bake: [.03, .5], simmer: [0, .9], boil: [0, .5], brew: [0, .5], hum: [0, .9], rest: [0, 0], coil: [0, .3], heat: [0, .35],
+  store: [0, 0], give: [0, 0],
 };
 // The colour of that light, a name of APPLIANCE's tones in tokens.js.
 const TONES = { wash: "water", rinse: "water", drain: "water", spin: "water", steam: "water", dry: "heat", cool: "heat", error: "alert", on: "on", spray: "lamp", mist: "lamp-warm", chill: "water", warm: "heat", bake: "heat", simmer: "heat", boil: "water", brew: "heat", hum: "water", coil: "heat", heat: "heat" };
@@ -35,6 +36,8 @@ const TONES = { wash: "water", rinse: "water", drain: "water", spin: "water", st
 const KITCHEN = { cooker: "cook", oven: "bake", hob: "simmer", kettle: "boil", coffee_machine: "brew" };
 // What a thermostat switches in a bathroom: the cable in the floor, the water in its tank.
 const HEATS = { floor_heating: "coil", water_heater: "heat" };
+// A battery: it takes, or it gives.
+const STORES = { charging: "store", discharging: "give", at_rest: "rest" };
 // Steam, over a pot and out of a spout.
 const STEAM = { simmer: .8, boil: 1, brew: .7 };
 // The air conditioner's: what it does with the air that comes out of it.
@@ -54,7 +57,7 @@ export const isOpen = ({ kind, state, door }) => door === "open" && OPENS.includ
 
 // The scene of a machine. A fault keeps its own light, whether the door is open or not.
 // Whether the machine's display is lit: it is switched on, as far as is known. One that is done may have switched itself off.
-export const isLit = ({ state, powered }) => (state === "offline" ? false : typeof powered === "boolean" ? powered : ["delayed", "running", "paused", "done", "chilling", "warming", "at_rest"].includes(state));
+export const isLit = ({ state, powered }) => (state === "offline" ? false : typeof powered === "boolean" ? powered : ["delayed", "running", "paused", "done", "chilling", "warming", "charging", "discharging", "at_rest"].includes(state));
 
 export function sceneOf(machine) {
   const { kind, state, phase } = machine;
@@ -63,6 +66,7 @@ export function sceneOf(machine) {
   if (kind === "tv") return state === "showing" ? "screen" : "black";
   if (kind === "speaker") return state === "playing" ? "play" : "quiet";
   if (Object.hasOwn(HEATS, kind)) return state === "warming" ? HEATS[kind] : state === "at_rest" ? "rest" : "off";
+  if (kind === "battery") return STORES[state] ?? "off";
   if (kind === "fridge") return state === "chilling" ? "hum" : state === "at_rest" ? "rest" : "off";
   if (state === "running" && Object.hasOwn(KITCHEN, kind)) return KITCHEN[kind];
   if (state === "running") return kind === "dishwasher" ? (phase === "dry" ? "mist" : "spray") : (PHASES[kind === "dryer" ? "dryer" : "washer"][phase] ?? "run");

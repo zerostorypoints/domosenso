@@ -1569,7 +1569,8 @@
       "sources": "Sources",
       "installation": "Installation",
       "devices": "Usage",
-      "forecast": "Forecast"
+      "forecast": "Forecast",
+      "tariff": "Tariff"
     },
     "appliances": {
       "unassigned": "Unassigned",
@@ -1620,7 +1621,8 @@
         "coffee_machine": "Coffee machine",
         "fridge": "Fridge",
         "floor_heating": "Floor heating",
-        "water_heater": "Hot water tank"
+        "water_heater": "Hot water tank",
+        "battery": "Battery"
       },
       "mid": {
         "washer": "washing machine",
@@ -1637,7 +1639,8 @@
         "coffee_machine": "coffee machine",
         "fridge": "fridge",
         "floor_heating": "floor heating",
-        "water_heater": "hot water tank"
+        "water_heater": "hot water tank",
+        "battery": "battery"
       },
       "state": {
         "off": "Off",
@@ -1661,6 +1664,8 @@
         "no_data": "State unknown",
         "chilling": "Cooling",
         "warming": "Heating",
+        "charging": "Charging",
+        "discharging": "Giving power",
         "at_rest": "At rest"
       },
       "display": {
@@ -1716,6 +1721,8 @@
         "no_data": "{name} does not tell what it does",
         "chilling": "{name} is cooling",
         "warming": "{name} is heating",
+        "charging": "{name} is charging",
+        "discharging": "{name} is giving power",
         "at_rest": "{name} is at rest",
         "finished": "{name} is done"
       },
@@ -1753,6 +1760,8 @@
         "no_data": "{names} do not tell what they do",
         "chilling": "{names} are cooling",
         "warming": "{names} are heating",
+        "charging": "{names} are charging",
+        "discharging": "{names} are giving power",
         "at_rest": "{names} are at rest",
         "finished": "{names} are done"
       },

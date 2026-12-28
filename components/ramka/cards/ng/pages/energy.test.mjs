@@ -4,7 +4,7 @@ import { hostOf } from "../widgets/testing/demo.mjs";
 import { makeContext } from "../core/context.js";
 import { AMBIENT_ENERGY, AMBIENT_FORECAST, AMBIENT_INSTALLATION, ENERGY, ENERGY_DETAILS } from "./energy.js";
 
-const FLOW = "custom:energy-flow-card", ADVICE = "custom:energy-advice-card", COST = "custom:energy-cost-card", GLANCE = "custom:energy-now-card", METERS = "custom:energy-meters-card", FORECAST = "custom:energy-forecast-card", WIRING = "custom:installation-diagram-card", DEVICES = "custom:energy-devices-card";
+const FLOW = "custom:energy-flow-card", ADVICE = "custom:energy-advice-card", COST = "custom:energy-cost-card", GLANCE = "custom:energy-now-card", METERS = "custom:energy-meters-card", FORECAST = "custom:energy-forecast-card", TARIFF = "custom:energy-tariff-card", WIRING = "custom:installation-diagram-card", DEVICES = "custom:energy-devices-card";
 const st = (state, attributes = {}, last_changed = "2026-12-06T09:30:00") => ({ state: String(state), attributes, last_changed });
 const ALL = { "sensor.energy_home_power": st(500), "sensor.energy_battery_power": st(100), "sensor.energy_main_source": st("grid"),
   "sensor.energy_advice": st("now"), "sensor.energy_cost_rate": st(0.2) };
@@ -34,7 +34,7 @@ test("without the component the page shows its empty line, once", async () => {
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(host.textContent.replace(ENERGY_CSS(host), "").trim(), "The energy component is not installed");
   ENERGY.waitMs = undefined;
-  for (const type of [FLOW, ADVICE, COST, GLANCE, METERS, FORECAST, WIRING, DEVICES]) {
+  for (const type of [FLOW, ADVICE, COST, GLANCE, METERS, FORECAST, TARIFF, WIRING, DEVICES]) {
     customElements.define(type.slice(7), class extends HTMLElement {
       setConfig(c) { this.config = c; made.push(this); }
       set hass(h) { this.got = h; }
@@ -205,6 +205,18 @@ test("a device tapped in a card opens its window on Energy; what has none is lef
     assert.equal(opened.length, 2);
     host.remove();
   }
+});
+
+test("tariffs bring Tariff to the switch and its card; without them the picture stands", async () => {
+  const states = { ...ALL, "sensor.energy_solar_forecast": st(3.2), "sensor.energy_tariffs": st("two") };
+  assert.deepEqual(ENERGY.switch(ctxOf(states)).map((x) => [x.sub, x.label]), [["now", "Now"], ["forecast", "Forecast"], ["tariff", "Tariff"], ["day", "24 h"], ["week", "7 days"]]);
+  const { handle } = mountPage(ctxOf(states, { sub: "tariff" }));
+  await flush();
+  assert.deepEqual(shown().map(([type]) => type), [TARIFF]);
+  handle.update(ctxOf(ALL, { sub: "tariff" }));
+  await flush();
+  assert.deepEqual(shown().map(([type]) => type), [GLANCE]);
+  handle.destroy();
 });
 
 test("Ambient has the wiring and the forecast as screens: the page's card, no touch of its own, a tap opens that view", () => {

@@ -1569,7 +1569,8 @@
       "sources": "Źródła",
       "installation": "Instalacja",
       "devices": "Zużycie",
-      "forecast": "Prognoza"
+      "forecast": "Prognoza",
+      "tariff": "Taryfa"
     },
     "appliances": {
       "unassigned": "Nieprzypisane",
@@ -1620,7 +1621,8 @@
         "coffee_machine": "Ekspres do kawy",
         "fridge": "Lodówka",
         "floor_heating": "Ogrzewanie podłogowe",
-        "water_heater": "Zasobnik CWU"
+        "water_heater": "Zasobnik CWU",
+        "battery": "Bateria"
       },
       "mid": {
         "washer": "pralka",
@@ -1637,7 +1639,8 @@
         "coffee_machine": "ekspres do kawy",
         "fridge": "lodówka",
         "floor_heating": "ogrzewanie podłogowe",
-        "water_heater": "zasobnik CWU"
+        "water_heater": "zasobnik CWU",
+        "battery": "bateria"
       },
       "state": {
         "off": "Wyłączone",
@@ -1661,6 +1664,8 @@
         "no_data": "Stan nieznany",
         "chilling": "Chłodzi",
         "warming": "Grzeje",
+        "charging": "Ładuje się",
+        "discharging": "Oddaje prąd",
         "at_rest": "W spoczynku"
       },
       "display": {
@@ -1716,6 +1721,8 @@
         "no_data": "{name}: stan nieznany",
         "chilling": "{name} chłodzi",
         "warming": "{name} grzeje",
+        "charging": "{name} ładuje się",
+        "discharging": "{name} oddaje prąd",
         "at_rest": "{name} jest w spoczynku",
         "finished": "{name}: gotowe"
       },
@@ -1753,6 +1760,8 @@
         "no_data": "{names}: stan nieznany",
         "chilling": "{names} chłodzą",
         "warming": "{names} grzeją",
+        "charging": "{names} ładują się",
+        "discharging": "{names} oddają prąd",
         "at_rest": "{names} są w spoczynku",
         "finished": "{names}: gotowe"
       },

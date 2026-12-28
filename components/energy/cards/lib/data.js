@@ -74,9 +74,9 @@ const millis = (v) => (typeof v === "number" ? v : typeof v === "string" ? Date.
 const numeric = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 
 // The Recorder's means of `ids` over the last `hours`: [[t, {id: value}]] in time order. `before` names, per
-// id, the home's own sensor and its sign, which fill in for the time before the component was installed.
-export async function means(hass, ids, before, hours, now) {
-  const step = stepOf(hours), old = ids.filter((id) => before[id]);
+// id, the home's own sensor and its sign, which fill in for the time before the component was installed. `step`: hours or 5 minutes.
+export async function means(hass, ids, before, hours, now, step = stepOf(hours)) {
+  const old = ids.filter((id) => before[id]);
   const result = await hass.callWS({
     type: "recorder/statistics_during_period",
     start_time: new Date(Math.floor((now - hours * HOUR) / step) * step).toISOString(),
