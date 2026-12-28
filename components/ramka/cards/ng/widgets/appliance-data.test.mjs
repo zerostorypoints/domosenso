@@ -102,13 +102,13 @@ test("a room at rest is told by what tells its work, not by its fridge", () => {
 test("how much of its full power a device draws stands beside its power, where both are known", () => {
   const says = (w, over = {}, unit = "W") => { const { ctx, m } = one(sensor("oven", "running", { ...kitchen, readings: { power: "sensor.o" }, power_max: 3500, ...over }));
     ctx.hass.states["sensor.o"] = { entity_id: "sensor.o", state: String(w), attributes: { unit_of_measurement: unit } };
-    return [shareOf(ctx, m), lines(ctx, m, NOW).meter, facts(ctx, m)[0]?.label]; };
-  assert.deepEqual(says(2100), [60, "2100 W (60%)", "Power"], "the share is Ambient's and the window's, not a card's");
+    return [shareOf(ctx, m), lines(ctx, m, NOW).meter, facts(ctx, m).find((f) => f.key === "power")]; };
+  assert.deepEqual(says(2100), [60, "2100 W (60%)", undefined], "the power has its place beside the state, and is no large fact");
   assert.equal(says(2.1, {}, "kW")[0], 60);
-  assert.deepEqual(says(2100, { power_typical: true }), [60, "2100 W (~60%)", "Power"], "a usual maximum gives a rough share");
+  assert.deepEqual(says(2100, { power_typical: true }), [60, "2100 W (~60%)", undefined], "a usual maximum gives a rough share");
   assert.equal(says(3600)[0], 100, "a little over its plate is all of it");
   for (const [w, over] of [[2100, { power_max: null }], [4, {}], ["unavailable", {}]]) assert.equal(says(w, over)[0], null);
-  assert.deepEqual(says(2100, { power_max: null }).slice(1), ["2100 W", "Power"]);
+  assert.deepEqual(says(2100, { power_max: null }).slice(1), ["2100 W", undefined]);
 });
 test("beside a name alone stands what is more than a plain rest", () => {
   const says = (kind, state, over) => { const { ctx, m } = one(sensor(kind, state, { ...kitchen, ...over })); return besideName(ctx, m); };

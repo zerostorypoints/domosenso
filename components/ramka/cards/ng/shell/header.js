@@ -90,7 +90,7 @@ export const HEADER_CSS = `
 .fig { margin: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--t-h1); line-height: 1.2; font-weight: 300; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: left; }
 .fig i { font-style: normal; font-size: max(.58em, var(--t-sub)); letter-spacing: 0; color: var(--muted); }
 /* As high as a finger, in the same line; what it has beside its words does not move them. */
-button.fig { min-height: var(--h-ctl); margin: 0 -8px; padding: 0 8px; border-radius: var(--r-ctl); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button.fig { min-width: var(--h-ctl); min-height: var(--h-ctl); margin: 0 -8px; padding: 0 8px; border-radius: var(--r-ctl); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 button.fig:focus-visible { outline: 2px solid var(--tungsten); outline-offset: -2px; }
 /* The right shrinks only by the pill's label (min-width: auto keeps the clock, the weather and Controls whole); the title gives way first. */
 .right { margin-left: auto; display: flex; align-items: center; gap: 14px; flex: 0 1 auto; min-width: auto; }

@@ -334,10 +334,18 @@ test("rooms: each with what it uses and by what; what nobody measures is a dash"
   assert.deepEqual(switches(card), [["Urządzenia", "true"], ["Pomieszczenia", "false"]]);
   assert.equal(tree(card).length, 0);
   await see(card, "rooms");
-  assert.deepEqual(tree(card), ["0 Kitchen 1950 W 75 %", "1 Sockets 1950 W 75 %", "2 Zmywarka 1800 W 69 %", "2 Czajnik —", "2 pozostałe 150 W 6 %", "1 Lodówka —", "0 Den Klimatyzator —", "0 Nieprzypisane do pomieszczeń 650 W 25 %"]);
+  assert.deepEqual(tree(card), ["0 Kitchen 1950 W 75 %", "1 Sockets 1950 W 75 %", "2 Zmywarka 1800 W 69 %", "2 Czajnik —", "2 pozostałe 150 W 6 %", "1 Lodówka —", "0 Den —", "1 Klimatyzator —", "0 Nieprzypisane do pomieszczeń 650 W 25 %"]);
   assert.equal(rows(card).length, 0);
   await see(card, "devices");
   assert.deepEqual([rows(card).length, tree(card).length], [1, 0]);
+});
+test("every room has the same rows and the same look of its name, whether it has a reading or not", async (t) => {
+  const { card } = mount(t, { states: ROOMS, prefs: BARE, config: { view: "rooms" } });
+  await settle();
+  const of_ = (key) => all(card, "[data-key]").find((r) => r.dataset.key === key), look = (key) => { const { fontWeight, fontSize } = getComputedStyle(of_(key).querySelector(".n")); return [of_(key).dataset.depth, fontWeight, fontSize]; };
+  assert.deepEqual(look("room:den"), look("room:kitchen"));
+  assert.deepEqual(look("machine:ac"), look("machine:fridge"));
+  assert.equal(of_("room:den").querySelector(".n small"), null);
 });
 test("a room says its own entity's number, at least that when a meter is silent, and a wrong description is said at the meter", async (t) => {
   const states = { ...ROOMS, "sensor.energy_meter_sockets_power": W(1000), "sensor.energy_meter_area_kitchen_power": sum(1.95, "kW", { complete: false }), "binary_sensor.energy_meter_sockets_mismatch": state("on") };
@@ -392,9 +400,9 @@ test("a tap on a device, a meter or a room tells what it was; what is left is no
   document.body.removeEventListener("domosenso-device", device);
   document.body.removeEventListener("hass-more-info", info);
   assert.deepEqual(told, [[null, "sensor.energy_meter_area_kitchen_energy", "sensor.energy_meter_area_kitchen_power", "Kitchen"], [null, "sensor.energy_meter_sockets_energy", "sensor.energy_meter_sockets_power", "Sockets"],
-    ["dishwasher", "sensor.dish_kwh", "sensor.dish_w", "Dishwasher"], ["kettle", null, null, "Kettle"], ["fridge", null, null, "Fridge"]]);
+    ["dishwasher", "sensor.dish_kwh", "sensor.dish_w", "Dishwasher"], ["kettle", null, null, "Kettle"], ["fridge", null, null, "Fridge"], ["ac", null, null, "Air conditioner"]]);
   assert.deepEqual(opened, ["sensor.energy_meter_area_kitchen_power", "sensor.energy_meter_sockets_power", "sensor.dish_w"]);
-  assert.deepEqual(all(card, "div[data-key]").map((r) => r.dataset.key), ["rest:meter:sockets", "bare:den", "unassigned"]);
+  assert.deepEqual(all(card, "div[data-key]").map((r) => r.dataset.key), ["rest:meter:sockets", "room:den", "unassigned"]);
 });
 test("an older energy-meter or appliances: the devices as before", async (t) => {
   const { "binary_sensor.energy_meter_sockets_online": gone, ...states } = ROOMS;

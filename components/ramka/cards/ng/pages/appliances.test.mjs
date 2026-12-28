@@ -74,13 +74,13 @@ test("one machine with a meter shows what it measures, what the run used and its
   Object.assign(ctx.hass.states, plug);
   ctx.hass.callWS = async (q) => { asked.push(q); return { "sensor.p": [{ s: "70", lu: from }, { s: "1900", lu: from + 600 }], "sensor.e": [{ s: "0.10", lu: from }, { s: "0.92", lu: from + 900 }] }; };
   const v = show(ctx, t);
-  assert.deepEqual(facts(v, "dishwasher"), ["Moc1960W"], "the words do not wait for the history");
+  assert.deepEqual(facts(v, "dishwasher"), [], "the words do not wait for the history");
   assert.equal(v.card("dishwasher").querySelector(".curve").hidden, true);
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(facts(v, "dishwasher"), ["Moc1960W", "Zużycie od startu0,82kWh"]);
+  assert.deepEqual(facts(v, "dishwasher"), ["Zużycie od startu0,82kWh"]);
   const curve = v.card("dishwasher").querySelector(".curve");
   assert.deepEqual([curve.hidden, plain(curve.textContent)], [false, "Pobór mocy od startu1960 W70 W13:4014:0014:15teraz"]);
-  assert.match(plain(v.card("dishwasher").getAttribute("aria-label")), /Moc 1960 W, Zużycie od startu 0,82 kWh/);
+  assert.match(plain(v.card("dishwasher").getAttribute("aria-label")), /Zużycie od startu 0,82 kWh, 1960 W$/);
   v.page.update(ctx);
   assert.equal(asked.length, 1, "one read a minute");
   assert.ok(v.page.entities.includes("sensor.e"));
@@ -122,7 +122,7 @@ test("a history that cannot be read leaves the measured values", async (t) => {
   ctx.hass.callWS = async () => { throw new Error("no"); };
   const v = show(ctx, t);
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(facts(v, "dishwasher"), ["Moc1960W"]);
+  assert.deepEqual([facts(v, "dishwasher"), watts(v, "dishwasher")], [[], "1960 W"]);
 });
 
 test("without a meter the settings are the large ones, once; among three they stay one line", (t) => {
@@ -599,11 +599,11 @@ test("every form of a device in its room says its own power, or a dash, and no m
   assert.deepEqual([watts(v, "dishwasher"), watts(v, names.find((n) => n !== "dishwasher"))], ["1960 W", "—"]);
 });
 
-test("a power that is large among the facts is not said twice", (t) => {
+test("the power stands in the same place on a card alone in its room, measured or not, and once", (t) => {
   const ctx = ctxOf([dishes({ readings: PLUG })]);
   Object.assign(ctx.hass.states, plug);
   const v = show(ctx, t);
-  assert.deepEqual([facts(v, "dishwasher"), hiddenOf(v, "dishwasher")], [["Moc1960W"], true]);
+  assert.deepEqual([facts(v, "dishwasher"), watts(v, "dishwasher"), hiddenOf(v, "dishwasher")], [[], "1960 W", false]);
   v.page.update(ctxOf([dishes({ readings: PLUG })]));
   assert.deepEqual([facts(v, "dishwasher"), watts(v, "dishwasher"), hiddenOf(v, "dishwasher")], [[], "—", false], "a silent meter");
 });
@@ -624,7 +624,7 @@ test("an open room is called by its name and has its sum beside it; the whole ho
   const at = (sub, over = sum) => { const ctx = ctxOf([washer(), dishes()], { sub, config }); Object.assign(ctx.hass.states, over); return ctx; };
   const says = (ctx) => [APPLIANCES.title(ctx), plain(APPLIANCES.figure(ctx)?.text ?? ""), APPLIANCES.figure(ctx)?.go ?? null], go = { page: "energy", sub: "rooms" };
   assert.deepEqual(says(at("kitchen")), ["Kuchnia", "1950 W", go]);
-  assert.deepEqual(says(at("bathroom")), ["Pranie", "", null], "a room without a sum has nothing there");
+  assert.deepEqual(says(at("bathroom")), ["Pranie", "—", go], "a room without a sum looks like the others");
   assert.deepEqual(says(at(null)), ["Urządzenia", "2600 W", go]);
   assert.deepEqual(says(at(null, {})), ["Urządzenia", "", null]);
   const v = show(at("kitchen"), t);

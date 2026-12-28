@@ -298,7 +298,7 @@ export function matrix() {
     cases.push({ name: `appliances-draws-night-${s}`, query: { ...drawn, theme: "dark" }, width, height }, { name: `appliances-draws-day-${s}`, query: { ...drawn, theme: "light", lang: "de" }, width, height },
       { name: `appliances-draws-less-night-${s}`, query: { ...drawn, theme: "dark", machines: "socketsless" }, width, height }, { name: `appliances-draws-long-day-${s}`, query: { ...drawn, theme: "light", machines: "socketslong" }, width, height },
       { name: `appliances-draws-home-night-${s}`, query: { ...drawn, theme: "dark", machines: "socketshome" }, width, height }, { name: `appliances-draws-room-day-${s}`, query: { ...drawn, theme: "light", machines: "socketshome", page: "appliances/kitchen" }, width, height },
-      { name: `appliances-draws-none-night-${s}`, query: { ...drawn, theme: "dark", machines: "socketshome", page: "appliances/bathroom", expect: ".apc .pw", absent: ".top .fig" }, width, height });
+      { name: `appliances-draws-none-night-${s}`, query: { ...drawn, theme: "dark", machines: "socketshome", page: "appliances/bathroom", expect: ".top .fig" }, width, height });
     cases.push({ name: `appliances-metered-night-${s}`, query: { ...page, theme: "dark", machines: "smart-running" }, width, height });
     // Switched on, off, and on by a plug, whose power and voltage stand beside the state.
     for (const theme of ["night", "day"]) cases.push({ name: `appliances-power-${theme}-${s}`, query: { ...page, theme: theme === "day" ? "light" : "dark", machines: "power" }, width, height });

@@ -29,7 +29,7 @@ const largest = (items) => [...items].sort((a, b) => (b.value ?? -1) - (a.value 
 
 // `sums`: the areas with an entity. `sumOf(area, from)` -> {value, complete, since}; `read(node, from, to)` -> {value, since, until} or null; `home(from)` -> the home's use or
 // null. `from`, `to`: null or absent for the whole period, else since and until when. `patient`: rooms above the home are not yet believed.
-// {rooms: [{area, name, value, complete, since, share, rows}], bare: [{area, name, names}], unassigned: {value, share, since, incomplete}, excess}
+// {rooms: [{area, name, value, complete, since, share, rows}], unassigned: {value, share, since, incomplete}, excess}
 // A row: {key, kind: meter | machine | rest, depth, name, value, share, since, until, machine, mismatch, elsewhere}.
 export function rankRooms({ meters, machines, sums, sumOf, read, home, areaName, nameOf, patient = false }) {
   const by = new Map(), nodes = [];
@@ -71,14 +71,13 @@ export function rankRooms({ meters, machines, sums, sumOf, read, home, areaName,
     return ordered(tops).flatMap((n) => under(n, 1));
   }
 
-  const areas = [...new Set([...nodes.map((n) => n.area).filter((a) => a != null), ...sums])], rooms = [], bare = [];
+  const areas = [...new Set([...nodes.map((n) => n.area).filter((a) => a != null), ...sums])], rooms = [];
   for (const area of areas) {
     const sum = sums.includes(area) ? sumOf(area, null) : { value: null, complete: true, since: null }, rows = rowsOf(area, sum.since);
-    if (sum.value != null || rows.some((r) => r.value != null)) rooms.push({ area, name: areaName(area), ...sum, share: share(sum.value, sum.since), rows });
-    else bare.push({ area, name: areaName(area), names: rows.filter((r) => r.kind === "machine" && !r.elsewhere).map((r) => r.name) });
+    rooms.push({ area, name: areaName(area), ...sum, share: share(sum.value, sum.since), rows });
   }
   const since = rooms.reduce((a, r) => (r.since == null ? a : Math.max(a ?? r.since, r.since)), null), whole = home(since);
   const used = rooms.filter((r) => r.value != null).reduce((a, r) => a + (r.since === since ? r.value : sumOf(r.area, since).value ?? 0), 0);
   const excess = whole != null && used > whole * (1 + TOLERANCE), incomplete = whole == null || (excess && !patient), left = incomplete ? null : Math.max(0, whole - used);
-  return { rooms: largest(rooms), bare, unassigned: { value: left, share: share(left, since), since, incomplete }, excess };
+  return { rooms: largest(rooms), unassigned: { value: left, share: share(left, since), since, incomplete }, excess };
 }

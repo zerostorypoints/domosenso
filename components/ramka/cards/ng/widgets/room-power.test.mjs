@@ -31,6 +31,14 @@ test("the figure leads to the rooms of the energy page where they are", () => {
   assert.equal(figureOf(ctxOf({}, ALL), kitchen), null);
 });
 
+test("once one room has a sum every place has a figure: a dash where nothing is known", () => {
+  const st = { [KITCHEN]: w(1950, "W", { complete: true }) }, bath = { id: "bath", title: "Łazienka" }, go = { page: "energy", sub: "rooms" };
+  assert.deepEqual(figureOf(ctxOf(st, ALL), bath), { text: "—", label: "Łazienka, pobór teraz: —", go });
+  assert.deepEqual([figureOf(ctxOf(st), bath).text, figureOf(ctxOf(st), home).text, figureOf(ctxOf({ [KITCHEN]: w("unavailable") }), kitchen).text], ["—", "—", "—"]);
+  assert.equal(figureOf(ctxOf({ "sensor.energy_home_power": w(2600) }), bath), null, "no room has a sum: the place does not exist");
+  assert.equal(figureOf(ctxOf(st), null), null);
+});
+
 test("the unit and the words are smaller than the number", () => {
   assert.equal(wattsHtml(`1800${NB}W`), `1800<i>${NB}W</i>`);
   assert.equal(wattsHtml(`co najmniej 1950${NB}W`), `<i>co najmniej </i>1950<i>${NB}W</i>`);

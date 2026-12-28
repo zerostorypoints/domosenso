@@ -332,8 +332,7 @@ function mountRoom(host, ctx) {
     el.dataset.state = m.state;
     el.toggleAttribute("data-ajar", m.door === "open" && slotOf(m) > 1);
     el.dataset.weight = weightOf(m);
-    const power = told.some((f) => f.key === "power") ? null : s.power;
-    text(parts.nm, m.name); watts(parts.pw, power); text(parts.st, status, true); parts.st.hidden = !status && el.dataset.weight === "rest"; text(parts.ph, s.phase);
+    text(parts.nm, m.name); watts(parts.pw, s.power); text(parts.st, status, true); parts.st.hidden = !status && el.dataset.weight === "rest"; text(parts.ph, s.phase);
     text(parts.big, s.big); parts.big.style.setProperty("--w", Math.max(...s.big.split(" ").map(widthOf)).toFixed(2));
     parts.big.style.setProperty("--whole", widthOf(s.big).toFixed(2));
     list(parts.sm, small);
@@ -350,7 +349,7 @@ function mountRoom(host, ctx) {
     parts.bar.toggleAttribute("data-parts", !!past && !course);
     html(parts.bar, past && !course ? past.band : "<i></i>");
     if (done !== null && !past) parts.bar.firstElementChild.style.transform = `scaleX(${+done.toFixed(4)})`;
-    const label = [m.name, status, s.phase, s.big, ...small, ...told.map((f) => `${f.label} ${f.value} ${f.unit}`.trim()), ...settings, power && isKnown(power) && power].filter(Boolean).join(", ");
+    const label = [m.name, status, s.phase, s.big, ...small, ...told.map((f) => `${f.label} ${f.value} ${f.unit}`.trim()), ...settings, s.power && isKnown(s.power) && s.power].filter(Boolean).join(", ");
     if (el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
   }
 
