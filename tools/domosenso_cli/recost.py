@@ -6,6 +6,8 @@ that hour's mean price. The price is that of the supply, now of another one (`--
 `history`). Then the rooms: the sum of their meters less those of other rooms behind them. The hours after keep what they
 cost; their running sums move, so the first of them must be there: the last day is worked out from an hour after its end. An hour without a price is named and stays as it is.
 
+How much of the kWh came from the sun goes the same way and in the same run, by the supply's share; a list of prices says nothing of it.
+
 A price inside an hour is its mean, so a day worked out again may differ by a little from what was counted live. There is
 no undo but a backup: make one first. What is about to be written is kept in `.domosenso/recost/<target>.json` until all
 of it is: a run that was cut off is finished by the next one, before anything else.
@@ -30,6 +32,14 @@ from domosenso_cli.report import Reporter
 connect = _connect
 HOUR = 3600_000
 SMALL = 0.00005
+COST, GREEN = "_cost", "_energy_green"
+# Of each: what a supply says of a kWh, as a factor, and the word for an hour of which it said nothing.
+KINDS = {COST: ("price", 1, "unpriced"), GREEN: ("green", 0.01, "unknown")}
+
+
+async def _hours(ha, ids: list[str]) -> dict[str, list[dict]]:
+    """Energy in kWh, whatever unit a person chose to see it in."""
+    return await history._hours(ha, ids, {"energy": "kWh"})
 KEPT = Path(".domosenso") / "recost"
 
 
@@ -82,26 +92,34 @@ def _new_hours(rows: list[dict], span: tuple[int, int], change_of) -> tuple[list
     return out, round(moved, 6)
 
 
-async def make_plan(ha, args) -> tuple[list[dict], list[str]]:
+def _kind(id: str) -> str:
+    return next(kind for kind in KINDS if id.endswith(kind))
+
+
+def _energy(id: str) -> str:
+    return id.removesuffix(_kind(id)) + "_energy"
+
+
+async def make_plan(ha, args) -> tuple[list[dict], list[tuple[str, str]]]:
     span = _days(args.first, args.last, ZoneInfo((await ha.call("get_config"))["time_zone"]))
     known = {m["statistic_id"]: m for m in await ha.call("recorder/list_statistic_ids")}
     things, rooms = {}, {}
+    listed = history._prices(args.prices) if args.prices else None
+    kinds = [COST] if listed else list(KINDS)
     for s in await ha.call("get_states"):
         a, id = s.get("attributes") or {}, s["entity_id"]
-        if a.get("component") != "energy-meter" or not id.endswith("_cost") or id not in known:
+        if a.get("component") != "energy-meter" or id not in known or not any(id.endswith(kind) for kind in kinds):
             continue
         if a.get("supply"):
             things[id] = a
         elif id.startswith("sensor.energy_meter_area_"):
             rooms[id] = a
-    supplies = {id: args.priced_as or a["supply"] for id, a in things.items()}
-    chosen = [id for id, a in things.items() if args.supply in (None, a["supply"])]
-    listed = history._prices(args.prices) if args.prices else None
-    price_ids = {} if listed else {id: f"sensor.energy_supply_{supplies[id]}_price" for id in chosen}
-    ids = [*things, *rooms, *(id.removesuffix("_cost") + "_energy" for id in chosen), *dict.fromkeys(price_ids.values())]
-    rows = {id: [r for r in got if r.get("sum") is not None or r.get("mean") is not None] for id, got in (await history._hours(ha, ids, {"energy": "kWh"})).items()}
+    chosen = sorted((id for id, a in things.items() if args.supply in (None, a["supply"])), key=lambda id: kinds.index(_kind(id)))
+    price_ids = {} if listed else {id: f"sensor.energy_supply_{args.priced_as or things[id]['supply']}_{KINDS[_kind(id)][0]}" for id in chosen}
+    ids = list(dict.fromkeys([*things, *rooms, *(_energy(id) for id in chosen), *price_ids.values()]))
+    rows = {id: [r for r in got if r.get("sum") is not None or r.get("mean") is not None] for id, got in (await _hours(ha, ids)).items()}
     means = {id: {r["start"]: r["mean"] for r in rows[id] if r.get("mean") is not None} for id in price_ids.values()}
-    silent: dict[str, set[int]] = {}
+    silent: dict[tuple[str, str], set[int]] = {}
 
     def price_at(id: str, start: int) -> float | None:
         if listed:
@@ -110,8 +128,8 @@ async def make_plan(ha, args) -> tuple[list[dict], list[str]]:
         else:
             price = means[price_ids[id]].get(start)
         if price is None:
-            silent.setdefault(str(args.prices) if listed else price_ids[id], set()).add(start)
-        return price
+            silent.setdefault((KINDS[_kind(id)][2], str(args.prices) if listed else price_ids[id]), set()).add(start)
+        return None if price is None else price * KINDS[_kind(id)][1]
 
     changed, plan = {}, []
 
@@ -124,10 +142,10 @@ async def make_plan(ha, args) -> tuple[list[dict], list[str]]:
                 raise DomosensoError(f"{id} has no hour after {args.last} yet: run this an hour later")
             plan.append({"id": id, "stats": new, "moved": moved, "after": {"start": after["start"], "sum": after["sum"]}, "was": was[new[-1]["start"]] - before, "now": new[-1]["sum"] - before, "meta": {
                 "statistic_id": id, "source": "recorder", "name": None, "has_sum": True, "mean_type": meta.get("mean_type", 0),
-                "unit_of_measurement": meta.get("statistics_unit_of_measurement"), "unit_class": meta.get("unit_class")}})
+                "unit_of_measurement": "kWh" if _kind(id) == GREEN else meta.get("statistics_unit_of_measurement"), "unit_class": meta.get("unit_class")}})
 
     for id in chosen:
-        energy = rows[id.removesuffix("_cost") + "_energy"]
+        energy = rows[_energy(id)]
         starts = [r["start"] for r in energy]
 
         def change_of(before: int, start: int, id=id, energy=energy, starts=starts) -> float | None:
@@ -159,13 +177,13 @@ async def make_plan(ha, args) -> tuple[list[dict], list[str]]:
         new, moved = _new_hours(rows[id], span, room_change)
         if new:
             note(id, new, moved, rows[id])
-    return plan, [f"{len(hours)} hours of {id} since {history._iso(min(hours))[:16]}" for id, hours in sorted(silent.items())]
+    return plan, [(word, f"{len(hours)} hours of {id} since {history._iso(min(hours))[:16]}") for (word, id), hours in sorted(silent.items())]
 
 
 async def _says(ha, id: str, at: int, want: float) -> bool:
     """Whether the hour that begins at `at` comes to have the running sum `want`: Home Assistant writes in the background."""
     for _ in range(history.TRIES):
-        if any(r["start"] == at and abs(r["sum"] - want) < SMALL for r in (await history._hours(ha, [id]))[id]):
+        if any(r["start"] == at and abs(r["sum"] - want) < SMALL for r in (await _hours(ha, [id]))[id]):
             return True
         await asyncio.sleep(history.PAUSE)
     return False
@@ -185,7 +203,7 @@ def _keep(path: Path, plan: list[dict]) -> None:
 async def _unfinished(ha, path: Path) -> list[dict]:
     """What a run that was cut off had still to do. Its running sums are the whole truth only while nobody else moved them."""
     plan = [c for c in json.loads(path.read_text()) if c.get("step") != "done"]
-    rows = await history._hours(ha, [c["id"] for c in plan])
+    rows = await _hours(ha, [c["id"] for c in plan])
     for c in plan:
         at, was = c["after"]["start"], c["after"]["sum"]
         may = [was] + ([was + c["moved"]] if c.get("step") == "moving" else [])
@@ -227,8 +245,8 @@ async def _run(args: argparse.Namespace, rep: Reporter) -> int:
                 path.unlink()
         else:
             plan, silent = await make_plan(ha, args)
-        for text in silent:
-            rep.line("unpriced", text)
+        for word, text in silent:
+            rep.line(word, text)
         for c in plan:
             rep.line("recost", f"{c['id']} {len(c['stats'])} hours {c['was']:.2f} -> {c['now']:.2f} {c['meta']['unit_of_measurement']}")
         if not plan:
