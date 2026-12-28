@@ -294,8 +294,8 @@ export function matrix() {
   }
   cases.push({ name: "energy-now-narrow-pl-876x842", query: { ui: "dashboard", placement: "near", theme: "dark", lang: "pl", energy: "mix", page: "energy", notices: "hub", hub: "one", attn: 3 }, width: 876, height: 842 });
   // Whoever has scrolled down stays there while the readings change: each page that scrolls on a phone, upright and on its side
-  // (Air fits 390 px whole and Appliances 780; Air scrolls where the browser's own bars take their part of the height).
-  const scrolls = { "500x780": ["energy", "energy/sources", "energy/devices", "energy/day", "settings"], "844x300": ["air"], "844x390": ["controls", "energy", "energy/sources", "energy/forecast", "energy/installation", "energy/devices", "energy/day", "settings"] };
+  // (Air fits 390 px whole, Appliances and the few devices whose use is known 780; Air scrolls where the browser's own bars take their part of the height).
+  const scrolls = { "500x780": ["energy", "energy/sources", "energy/day", "settings"], "500x600": ["energy/devices"], "844x300": ["air"], "844x390": ["controls", "energy", "energy/sources", "energy/forecast", "energy/installation", "energy/devices", "energy/day", "settings"] };
   for (const [s, pages] of Object.entries(scrolls)) for (const p of pages) {
     const [width, height] = size(s);
     cases.push({ name: `scroll-${p.replace("/", "-")}-${s}`, query: { ui: "dashboard", placement: "near", theme: "dark", lang: "pl", energy: "mix", installation: "battery", weather: "weather,radar,clouds", machines: "home", page: p, keep: "1" }, width, height });

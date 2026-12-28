@@ -15,7 +15,7 @@ test("a power and a counter have their cost beside them, where the home counts c
 
 test("a rate is in two decimals with the currency's sign, never less than nothing by rounding", () => {
   const says = (state, unit, lang) => rateText(ctxOf({ [RATE]: st(state, unit) }, lang), RATE);
-  assert.deepEqual([says("2.149"), says("-0.001"), says("0.5", "CHF/h", "de"), says("0.5", "EUR/h", "en")], [`2,15${NB}zł/h`, `0,00${NB}zł/h`, `0,50${NB}Fr./h`, `0.50${NB}€/h`]);
+  assert.deepEqual([says("2.149"), says("-0.001"), says("0.5", "GBP/h", "de"), says("0.5", "EUR/h", "en")], [`2,15${NB}zł/h`, `0,00${NB}zł/h`, `0,50${NB}£/h`, `0.50${NB}€/h`]);
   assert.deepEqual([says("unavailable"), says("unknown"), rateText(ctxOf({}), RATE)], ["—", "—", "—"]);
   assert.equal(rateText(ctxOf({ [RATE]: st(2, "PLN/h", { complete: false }) }), RATE), `~2,00${NB}zł/h`);
 });
