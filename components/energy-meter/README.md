@@ -43,6 +43,7 @@ One ESP32 with an RS485 converter reads all the meters of one bus.
 | `model` | meter | phases | read in a home |
 |---|---|---|---|
 | `sdm630` | Eastron SDM630-Modbus V2 | 3 | two meters on one gateway; equal to the firmware before it, the displays not compared yet |
+| `sdm120` | Eastron SDM120-Modbus (SDM120M) | 1 | not yet |
 
 ```yaml
 meters:
@@ -53,7 +54,7 @@ gateways:
 
 1. Work inside a distribution board is for an electrician.
 2. Every meter on the bus has its own address and the same baud rate, parity and stop bits. They are set
-   on the meter.
+   on the meter. An SDM120 leaves the factory with 2400 baud and **no parity**: on a bus with another setting it does not answer until its own is changed.
 3. **Write `domosenso/energy-meter.inputs.yaml`, with the gateway and its meters, before
    `domosenso add energy-meter@<version>`.** `add` keeps your file and writes `<gateway>.yaml` into the
    home's ESPHome folder. It does so only this first time: `render` and `update` never write it, and do not

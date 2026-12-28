@@ -33,7 +33,7 @@ inputs:
   # kWh are read. Beside modbus, entities only names the gateway's ids when they are not the default ones.
   # invert: the meter is wired the other way: power changes its sign and the two energies change places.
   meters:
-    type: "list[{id: slug, label: string, role: grid | source | device, phases: 1 | 3, source: {entities?: {power?, phase_power?: list[entity_id], energy?, energy_returned?, online?}, modbus?: {gateway, model: sdm630, address: int}, invert?: bool}}]"
+    type: "list[{id: slug, label: string, role: grid | source | device, phases: 1 | 3, source: {entities?: {power?, phase_power?: list[entity_id], energy?, energy_returned?, online?}, modbus?: {gateway, model: sdm630 | sdm120, address: int}, invert?: bool}}]"
     default: []
     example: [{id: grid, label: Main meter, role: grid, phases: 3, source: {modbus: {gateway: meter-gateway, model: sdm630, address: 1}}}, {id: heating, label: Floor heating, role: device, phases: 1, source: {entities: {power: sensor.plug_power, energy: sensor.plug_energy}}}]
   gateways:                       # one ESP32 with an RS485 converter each; only for modbus
@@ -54,6 +54,7 @@ artifacts:
     packages:                     # remote packages, github://zerostorypoints/domosenso/components/energy-meter/esphome/<file>@energy-meter/<version>
       - {file: esphome/gateway.yaml, project: domosenso.energy-meter}
       - {file: esphome/models/sdm630.yaml}   # once per meter, with vars (device.yaml.j2)
+      - {file: esphome/models/sdm120.yaml}
     instance: examples/demo-home/esphome/<name>.yaml
     devices:
       {template: esphome/device.yaml.j2, each: gateways, file: <name>.yaml}
