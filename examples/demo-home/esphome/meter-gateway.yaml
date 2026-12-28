@@ -1,5 +1,5 @@
 # meter-gateway: a gateway that reads electricity meters over Modbus. Written once by `domosenso add`
-# from energy-meter 0.3.0, this home's file from now on; the packages are the catalog's at that tag.
+# from energy-meter 0.4.0, this home's file from now on; the packages are the catalog's at that tag.
 #
 # A meter's history hangs on its device `id` and on the names below. Choose them before the first flash.
 # On a gateway that already runs, keep the ones it has: two meters have the same reading names, so with
