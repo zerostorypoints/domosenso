@@ -104,11 +104,13 @@ const content = {
       const { rows, rooms } = known();
       // Both views at once, so that the switch between them waits for nothing.
       const counters = [...rows.map((d) => d.meter), ...rooms.meters.map((m) => m.energy), ...[...rooms.sums.values()].map((one) => one.energy)].filter(Boolean);
-      if (asked !== "now" && settings && counters.length) answer = await readSums(ctx.hass, [...new Set([...counters, ...settings.home.plus, ...settings.home.minus])], asked, now);
+      const stats = settings ? [...new Set([...counters, ...settings.home.plus, ...settings.home.minus])] : [];
+      // Without any counter there is nothing to ask for, and that is an answer too.
+      if (asked !== "now" && settings) answer = stats.length ? await readSums(ctx.hass, stats, asked, now) : { start: periodStart(asked, now, zone()), end: now, rows: new Map() };
       if (dead || asked !== period) return;
       if (answer) sums = { ...answer, period: asked };
       else if (sums && (sums.period !== asked || sums.start !== periodStart(asked, now, zone()))) sums = null;
-      failed = !settings || (asked !== "now" && counters.length > 0 && !sums);
+      failed = !settings || (asked !== "now" && !sums);
       draw();
     }
 
@@ -167,11 +169,11 @@ const content = {
       const { rooms: known, bare, unassigned, excess } = rankRooms({
         meters: rooms.meters, sums: [...rooms.sums.keys()], sumOf, patient: patient(),
         machines: machines.map((m) => ({ ...m, rate: own.get(m.id)?.rate ?? m.rate, stat: own.get(m.id)?.meter ?? m.stat })),
-        read(one, from) {
+        read(one, from, to) {
           const id = meterOf(one);
           if (!id) return null;
           if (now) { const value = w(id); return { value: value == null ? null : Math.max(0, value), since: null, until: null }; }
-          return countedIn(from == null ? sums : { ...sums, start: from }, id);
+          return countedIn({ ...sums, start: from ?? sums.start, end: to ?? sums.end }, id);
         },
         home: (from) => { const watts = now ? w(HOME) : null; return now ? (watts == null ? null : Math.max(0, watts)) : homeSince(settings.home, sums, from ?? sums.start); },
         areaName: (area) => ctx.hass.areas?.[area]?.name ?? machines.find((m) => m.area === area && m.areaName)?.areaName ?? area, nameOf: (m) => machineName(ctx, m),

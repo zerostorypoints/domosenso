@@ -51,6 +51,11 @@ function oneBell(ctx, items) {
 }
 
 // A page's one number, between its title and its sentence (SPEC-113): what the room on show draws. A button where it leads somewhere.
+// The figure in a header's markup, and the header without what it says: a number changes far more often than the rest.
+const FIGURE = /<(button|span)[^>]*? class="fig"[\s\S]*?<\/\1>/;
+export const figureIn = (html) => html.match(FIGURE)?.[0] ?? null;
+export const aroundFigure = (html) => html.replace(FIGURE, "<figure>");
+
 function figureHtml(figure) {
   if (!figure) return "";
   const { text, label, go } = figure;

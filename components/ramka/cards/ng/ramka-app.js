@@ -20,7 +20,8 @@ import { checkCommands } from "./widgets/appliance-command.js";
 import { measureAnew } from "./widgets/appliance.js";
 import { pageOf, hasPage, watched } from "./shell/pages.js";
 import { railHtml, RAIL_CSS } from "./shell/rail.js";
-import { headerHtml, timeText, HEADER_CSS } from "./shell/header.js";
+import { headerHtml, timeText, HEADER_CSS, figureIn, aroundFigure } from "./shell/header.js";
+import { morphElement } from "./widgets/morph.js";
 import { attentionEntities, attentionItems, pillAction, markCompact, PILL_CSS } from "./shell/pill.js";
 import { sheetOf, sheetHtml, SHEET_CSS } from "./shell/sheets.js";
 import { createToasts, TOAST_CSS } from "./shell/toasts.js";
@@ -474,7 +475,13 @@ class RamkaApp extends HTMLElement {
     const rail = ctx.ui === "dashboard" ? railHtml(ctx, { current: ctx.route.page, dots, routineDots }) : "";
     const top = headerHtml(ctx, { page, items: this._items, now: new Date() });
     if (rail !== this._chrome?.rail) this._el.side.innerHTML = rail;
-    if (top !== this._chrome?.top) { this._el.top.innerHTML = top; markCompact(this._el.top); }
+    if (top !== this._chrome?.top) {
+      const figure = figureIn(top), shown = this._el.top.querySelector(".fig");
+      // Only the number is new: the focus, a press on it and the row beside it stay.
+      if (figure && shown && this._chrome && aroundFigure(top) === aroundFigure(this._chrome.top)) morphElement(shown, figure);
+      else this._el.top.innerHTML = top;
+      markCompact(this._el.top);
+    }
     const seg = this._el.top.querySelector(".seg");
     if (seg) { if (ctx.form === "phone") strip(seg, `${ctx.route.page}/${seg.querySelector('[aria-pressed="true"]')?.dataset.sub}`, this._el.top); else unstrip(seg); }
     // The width of what stands at the header's right on a phone, for a row that shares its line (widgets/appliance-rooms.js).

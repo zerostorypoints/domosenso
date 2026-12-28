@@ -945,6 +945,29 @@ test("appliances: one rail entry; a second room makes it the whole home, whose n
   app.remove();
 });
 
+test("a new number beside the title leaves the header as it is, so that the focus and a press survive it", () => {
+  registerPage("appliances", REAL.appliances);
+  const watts = (v) => st(v, { unit_of_measurement: "W" }), machine = (id, area, order) => st("running", { component: "appliances", id, kind: "washer", area, area_name: area, order });
+  const hass = hassOf({ ui: "dashboard", page: "appliances", over: { "sensor.appliances_a": machine("a", "bath", 1), "sensor.appliances_b": machine("b", "kitchen", 2), "sensor.energy_home_power": watts(500), "sensor.energy_meter_area_kitchen_power": watts(200) } });
+  const app = document.createElement("ramka-app"), $ = (s) => app.shadowRoot.querySelector(s), say = (v) => { app.hass = { ...hass, states: { ...hass.states, "sensor.energy_home_power": watts(v) } }; };
+  app.setConfig({ ...CONFIG, appliances_page: true, energy_page: true, devices_page: true });
+  document.body.append(app);
+  app.hass = hass;
+  const figure = $(".fig"), title = $("h1"), unit = $(".fig i");
+  assert.match(figure.textContent, /500/);
+  say(501);
+  assert.match($(".fig").textContent, /501/);
+  assert.match($(".fig").getAttribute("aria-label"), /501/);
+  assert.deepEqual([$(".fig") === figure, $("h1") === title, $(".fig i") === unit], [true, true, true]);
+  $('.apr [data-view="kitchen"]').click();        // another room: another title, another number
+  assert.match($(".fig").textContent, /200/);
+  say("unavailable");
+  $('.apr [data-view="whole-home"]').click();
+  assert.equal($(".fig"), null);
+  say(7);
+  assert.match($(".fig").textContent, /7/);
+  app.remove();
+});
 test("the dedicated Android Home sends Back to Ambient and detached cards stop listening", () => {
   const app = appOf(hassOf({ ui: "dashboard", page: "air" }));
   const back = () => window.dispatchEvent(new window.Event("domosenso-frame-back"));

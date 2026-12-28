@@ -95,3 +95,13 @@ test("an older energy-meter has none, and what a meter is stays known while Home
   readRooms({ states: { [id]: st("on", ONLINE) } });
   assert.equal(readRooms({ states: { [id]: { state: "unavailable", attributes: {} } } }).meters[0].label, "Strip");
 });
+// What each counted from `from` to `to`: `rate` a day since the day it was added, to the day it stopped.
+const counting = (rate, added = 0, stopped = 30) => (from, to) => { const a = Math.max(from ?? 0, added), b = Math.min(to ?? 30, stopped); return b <= a ? null : { value: rate * (b - a), since: a > (from ?? 0) ? a : null, until: b < (to ?? 30) ? b : null }; };
+const month = (values, meters = [shared("strip", "living")], machines = [device("tv", "living", "strip")]) => rankRooms({ meters, machines, sums: ["living"], sumOf: () => ({ value: 500, complete: true, since: null }), read: (n, from, to) => values[n.id]?.(from, to) ?? null,
+  home: () => 1000, areaName: (a) => a, nameOf: (m) => m.id }).rooms[0].rows.map((r) => [r.name ?? r.kind, r.value, r.since, r.until]);
+test("what is left of a meter that did not count the whole period is of the time in which it did, and says so", () => {
+  assert.deepEqual(month({ strip: counting(10, 27), tv: counting(4) }), [["strip", 30, 27, null], ["tv", 120, null, null], ["rest", 18, 27, null]]);
+  assert.deepEqual(month({ strip: counting(10, 0, 5), tv: counting(4) }), [["strip", 50, null, 5], ["tv", 120, null, null], ["rest", 30, null, 5]]);
+  assert.deepEqual(month({ strip: counting(10), tv: counting(4, 20) }), [["strip", 300, null, null], ["tv", 40, 20, null], ["rest", 260, null, null]]);
+  assert.deepEqual(month({ strip: counting(10, 0, 5), tv: counting(4, 20) }), [["strip", 50, null, 5], ["tv", 40, 20, null]]);      // never at the same time
+});

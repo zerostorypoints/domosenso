@@ -8,6 +8,16 @@ export function morph(parent, html) {
   syncChildren(parent, t.content);
 }
 
+// The same for one element that is there already, from its whole markup.
+export function morphElement(el, html) {
+  const t = document.createElement("template");
+  t.innerHTML = html;
+  const next = t.content.firstElementChild ?? t.content.children[0];
+  if (next.localName !== el.localName) { el.replaceWith(next); return; }
+  syncAttrs(el, next);
+  syncChildren(el, next);
+}
+
 function syncChildren(from, to) {
   const want = [...to.childNodes];
   want.forEach((b, i) => {

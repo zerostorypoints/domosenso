@@ -271,6 +271,24 @@ test("devices of which none is known in the view: that is said", async (t) => {
   assert.equal(all(card, ".empty")[0].hidden, false);
 });
 
+test("only powers: a period says that nothing is measured in it, in both views", async (t) => {
+  const states = { ...ROOMS, ...in_kitchen("fan", "washer", 0, { readings: { power: "sensor.fan_w" } }), "sensor.fan_w": W(90) }, BARE_HOME = { energy_sources: [], device_consumption: [] };
+  const alone = Object.fromEntries(Object.entries(states).filter(([id]) => /fan|home_power/.test(id)));
+  for (const prefs of [BARE, BARE_HOME]) {
+    const { card } = mount(t, { states: alone, prefs, config: { period: "today" } });
+    await settle();
+    assert.equal(all(card, ".empty")[0].textContent, "Nothing is measured in this view");
+    assert.equal(all(card, ".empty")[0].hidden, false);
+    t.mock.timers.reset();
+  }
+});
+test("a shared meter added in the middle of the day: what is left of it is of its own hours", async (t) => {
+  const from = MIDNIGHT + 10 * 3600e3;
+  const five = { "sensor.in": [row(MIDNIGHT, 9), LAST], "sensor.out": [row(MIDNIGHT, 0), LAST], "sensor.energy_meter_area_kitchen_energy": [row(MIDNIGHT, 5), LAST], "sensor.energy_meter_sockets_energy": [row(from, 2), LAST], "sensor.dish_kwh": [row(MIDNIGHT, 3), row(from, 1.5), LAST] };
+  const { card } = mount(t, { states: ROOMS, prefs: BARE, language: "pl", config: { period: "today", view: "rooms" }, stats: (m) => (m.period === "hour" ? {} : five) });
+  await settle();
+  assert.deepEqual(tree(card).slice(1, 5), ["1 Sockets od 10:00 2,0 kWh 22 %", "2 Zmywarka 4,5 kWh 50 %", "2 Czajnik —", "2 pozostałe od 10:00 0,5 kWh 6 %"]);
+});
 test("two counters of one device, and two devices on one counter, are said in the row", async (t) => {
   const states = { ...STATES, ...made_of("dryer", { kind: "dryer", readings: { energy: "sensor.other", power: "sensor.dryer_power" } }), ...made_of("washer", { order: 1, label: "Mine", readings: { energy: "sensor.washer_energy" } }), ...made_of("second", { order: 2, label: "Second", readings: { energy: "sensor.washer_energy" } }) };
   const { card } = mount(t, { states });

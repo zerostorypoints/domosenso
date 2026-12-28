@@ -27,8 +27,8 @@ export function readRooms(hass) {
 // The largest first; what is not known last, in the order given.
 const largest = (items) => [...items].sort((a, b) => (b.value ?? -1) - (a.value ?? -1));
 
-// `sums`: the areas with an entity. `sumOf(area, from)` -> {value, complete, since}; `read(node, from)` -> {value, since, until} or null; `home(from)` -> the home's use or
-// null. `from`: null for the whole period, else since when. `patient`: rooms above the home are not yet believed.
+// `sums`: the areas with an entity. `sumOf(area, from)` -> {value, complete, since}; `read(node, from, to)` -> {value, since, until} or null; `home(from)` -> the home's use or
+// null. `from`, `to`: null or absent for the whole period, else since and until when. `patient`: rooms above the home are not yet believed.
 // {rooms: [{area, name, value, complete, since, share, rows}], bare: [{area, name, names}], unassigned: {value, share, since, incomplete}, excess}
 // A row: {key, kind: meter | machine | rest, depth, name, value, share, since, until, machine, mismatch, elsewhere}.
 export function rankRooms({ meters, machines, sums, sumOf, read, home, areaName, nameOf, patient = false }) {
@@ -50,16 +50,19 @@ export function rankRooms({ meters, machines, sums, sumOf, read, home, areaName,
     const row = (n, depth, more) => ({ key: n.key, kind: n.kind, depth, name: n.name, value: value(n), share: share(value(n), from), since: said.get(n)?.since ?? null, until: said.get(n)?.until ?? null,
       machine: n.kind === "machine" ? n.one : null, meter: n.kind === "meter" ? n.one : null, mismatch: !!n.one.mismatch, elsewhere: n.area !== area ? areaName(n.area) : null, ...more });
     const hear = (n) => { said.set(n, read(n.one, from)); n.inside.forEach(hear); };
-    // Of each branch behind a meter the one nearest to it that says something.
-    const nearest = (n) => n.inside.flatMap((o) => (value(o) == null ? nearest(o) : [value(o)]));
+    // Of each branch behind a meter the one nearest to it that says something, over the time in which the meter itself counted.
+    const nearest = (n, { since, until }) => n.inside.flatMap((o) => {
+      const v = since == null && until == null ? value(o) : read(o.one, since ?? from, until)?.value;
+      return v == null ? nearest(o, { since, until }) : [v];
+    });
     const ordered = (list) => largest(list.map((n) => ({ n, value: value(n) }))).map(({ n }) => n);
     const under = (n, depth) => {
-      const out = [row(n, depth)], counted = nearest(n);
+      const out = [row(n, depth)], { since = null, until = null } = said.get(n) ?? {}, counted = nearest(n, { since, until });
       if (n.area !== area) return out;
       out.push(...ordered(n.inside).flatMap((o) => under(o, depth + 1)));
       if (value(n) != null && counted.length) {
         const left = Math.max(0, value(n) - counted.reduce((a, b) => a + b, 0));
-        out.push({ key: `rest:${n.key}`, kind: "rest", depth: depth + 1, name: null, value: left, share: share(left, from), since: null, until: null, machine: null, meter: null, mismatch: false, elsewhere: null });
+        out.push({ key: `rest:${n.key}`, kind: "rest", depth: depth + 1, name: null, value: left, share: share(left, from), since, until, machine: null, meter: null, mismatch: false, elsewhere: null });
       }
       return out;
     };
