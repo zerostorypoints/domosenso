@@ -20,6 +20,10 @@ test("a plug that is ahead of the meter: 0 for a minute, then a dash", () => {
   assert.deepEqual([ask(60_000).rest.value, ask(60_000).rest.incomplete, ask(60_000).rows[0].share], [null, true, null]);
 });
 
+test("a device that another meter may hold is ranked, and neither added up nor taken from the remainder", () => {
+  const { rows, rest, excess } = rankNow({ devices: [dev("circuit", "a"), { ...dev("washer", "b"), apart: true }, { ...dev("away", "c"), apart: true }], watts: from({ a: 2200, b: 2000 }), homeWatts: 2500, excessMs: 90_000 });
+  assert.deepEqual([rows.map((r) => [r.stat, r.value, r.share]), rest.value, rest.includes, excess], [[["sensor.circuit", 2200, 88], ["sensor.washer", 2000, 80], ["sensor.away", null, null]], 300, [], false]);
+});
 test("a few watts above the home are no excess, however long", () => {
   const { rest, rows, excess } = rankNow({ devices: [dev("washer", "c")], watts: from({ c: 1040 }), homeWatts: 1000, excessMs: 90_000 });
   assert.deepEqual([rest.value, rest.incomplete, rows[0].share, excess], [0, false, 100, false]);

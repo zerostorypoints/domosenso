@@ -1,4 +1,4 @@
-// One washer, dryer, dishwasher, speaker, air conditioner or TV as a picture that moves as it works: layered pictures, moved by
+// One device of the home, of a kind that has pictures, as a picture that moves as it works: layered pictures, moved by
 // transforms, and one small canvas for water, foam, mist, spray and air.
 //
 //   const m = mountMachine(host, { machine, motion, size, asleep });
@@ -15,7 +15,9 @@ import { ARMS, GEOMETRY } from "../art/appliances/geometry.js";
 import { FOAM, FOLDS, GARMENTS, HEAP, armWidth, blendFrame, frameAt, isLit, isOpen, loaded, moving, newFrame, sceneOf, stillFor, toneOf, waterLevel } from "../design/appliance-motion.js";
 import { airPainter, paintDigits, paintGlass, painter } from "../design/appliance-paint.js";
 import { applianceCss } from "../design/tokens.js";
-import { KINDS } from "./appliance-kinds.js";
+import { kindOf as factsOf } from "./appliance-kinds.js";
+import { KITCHEN_CSS, KITCHEN_MOVES, bubblesHtml, embersHtml, steamHtml } from "./appliance-kitchen.js";
+import { plainPicture } from "./appliance-plain.js";
 
 const BLEND = 500;                 // ms from one state to the next
 const PAINT = 1000 / 30 - 3;       // ms between two paintings of the canvas, a little less than 30 a second
@@ -90,6 +92,10 @@ export function measureAnew() {
 
 // How long a door's turn may take, in ms: a little more than its transition.
 const TURN = 600;
+// The bowl of a cooking processor, here and in the still picture: its window is high and narrow, its food a disc seen from above, that turns.
+export const FOOD_CSS = `.bowl { position: absolute; left: 50%; top: 0; width: auto; height: 100%; aspect-ratio: 1; transform: translateX(-50%); }
+.food { position: absolute; left: 50%; top: 84%; width: 134%; aspect-ratio: 1; transform: translate(-50%, -50%) scaleY(.4); }
+`;
 const CSS = `
 :host { ${applianceCss()} display: block; position: relative; width: 100%; height: 100%; container-type: size; pointer-events: none; }
 img, canvas, i { position: absolute; display: block; margin: 0; }
@@ -106,7 +112,7 @@ img, canvas, i { position: absolute; display: block; margin: 0; }
 .flat { border-radius: 2.4% / 2.8%; }
 .fill { left: 0; top: 0; width: 100%; height: 100%; }
 .rack { left: 0; top: 50%; width: 100%; aspect-ratio: 1; transform: translateY(-50%); position: absolute; }
-.arm { left: 0; width: 100%; height: 6.25%; }
+${FOOD_CSS}.arm { left: 0; width: 100%; height: 6.25%; }
 .cloth, .drum, .arm, canvas.live, .light, .shade, .shake { will-change: transform, opacity; }
 .under { left: 6%; width: 88%; top: 58%; height: 44%; background: var(--app-under); }
 .shade { background: var(--app-shade); }
@@ -166,12 +172,19 @@ const DRIFT_CSS = `
 export const AIR_CSS = `\n.plume[data-tone="water"] { --app-air: var(--app-air-water); } .plume[data-tone="heat"] { --app-air: var(--app-air-heat); } .plume { --app-air: var(--app-air-light); }`;
 const TONES = ["water", "heat", "alert", "light", "on", "lamp", "lamp-warm"].map((t) => `.light[data-tone="${t}"] { background: var(--app-glow-${t}); box-shadow: var(--app-halo-${t}); }`).join("\n") + AIR_CSS;
 
-const kindOf = (machine) => KINDS[machine.kind]?.picture ?? "washer";
+const kindOf = (machine) => factsOf(machine).picture;
+// The kinds of appliance-kitchen.js.
+const OWN = { oven: 1, hob: 1, kettle: 1, coffee: 1, espresso: 1, fridge: 1 };
+// Where the steam of a kettle is: left of its spout and above it.
+export const spoutBox = ({ spout: [x, y] }) => [x - .13, y - .13, .2, .15];
+// Over the cup of a coffee machine, up to its spouts.
+export const cupSteam = ({ cup: [x, y, w] }) => [x + w * .1, y - .1, w * .8, .13];
 const CONE = .03;                  // how much larger a cone looks at its furthest
 const pct = (v) => `${+(v * 100).toFixed(3)}%`;
 const place = (el, x, y, w, h) => { Object.assign(el.style, { left: pct(x), top: pct(y), width: pct(w), height: pct(h) }); return el; };
 
 export function mountMachine(host, options) {
+  if (!kindOf(options.machine)) return plainPicture(host, options.machine);
   const el = document.createElement("div"), root = el.attachShadow({ mode: "open" });
   el.setAttribute("aria-hidden", "true");
   host.append(el);
@@ -199,7 +212,7 @@ export function mountMachine(host, options) {
   };
   const picture = (name, classes, parent, label = name) => {
     const img = layer("img", label, classes, parent);
-    img.alt = ""; img.draggable = false; img.decoding = ["body", "open", "dishwasher-inside", "drum"].includes(label) ? "sync" : "async";   // no window without its racks or its drum, no opening without its door
+    img.alt = ""; img.draggable = false; img.decoding = ["body", "open", "dishwasher-inside", "cooker-inside", "oven-inside", "kettle-inside", "drum"].includes(label) ? "sync" : "async";   // no window without its racks or its drum, no opening without its door
     img.addEventListener("error", () => {
       // An error of a picture that has been replaced says nothing about the new ones.
       if (img.getRootNode() !== root) return;
@@ -217,9 +230,9 @@ export function mountMachine(host, options) {
     kind = kindOf(opts.machine);
     failed = noOpen = false; lost = [];
     delete el.dataset.failed;
-    const geo = GEOMETRY[`${kind}-closed`], aspect = geo.w / geo.h, dish = kind === "dishwasher", speaker = kind === "speaker";
+    const geo = GEOMETRY[`${kind}-closed`], aspect = geo.w / geo.h, dish = kind === "dishwasher", speaker = kind === "speaker", bowl = kind === "cooker", oven = kind === "oven", kettle = kind === "kettle";
     const style = document.createElement("style");
-    style.textContent = `${CSS}\n${TONES}${geo.screen ? `\n${screenCss(TV_HIGH)}.frame[data-screen] { margin-left: calc(${TV_HIGH} * -.4); }${DRIFT_CSS}` : ""}`;
+    style.textContent = `${CSS}\n${TONES}${geo.screen ? `\n${screenCss(TV_HIGH)}.frame[data-screen] { margin-left: calc(${TV_HIGH} * -.4); }${DRIFT_CSS}` : ""}${Object.hasOwn(OWN, kind) ? KITCHEN_CSS + KITCHEN_MOVES : ""}`;
     const frame = document.createElement("div");
     frame.className = "frame";
     // Nothing is seen before the machine's own picture: else its drum would hang in the air.
@@ -232,9 +245,12 @@ export function mountMachine(host, options) {
     text = null; width = 0; spun = 0;
     if (geo.wall) { buildWall(geo, frame, shake); return; }
     if (geo.screen) { buildScreen(geo, frame, shake); return; }
+    if (geo.pot) { buildHob(geo, frame, shake); return; }
+    if (geo.cup) { buildCoffee(geo, frame, shake); return; }
+    if (geo.shut) { buildShut(geo, frame, shake); return; }
     // A hair larger than the opening, so that its edge lies behind the machine's.
-    const [x, y, w, h] = dish ? geo.window : [geo.glass.cx - geo.glass.r, geo.glass.cy - geo.glass.r * aspect, geo.glass.r * 2, geo.glass.r * 2 * aspect];
-    const over = .004, shape = dish ? "flat" : "round";
+    const [x, y, w, h] = geo.window ? geo.window : [geo.glass.cx - geo.glass.r, geo.glass.cy - geo.glass.r * aspect, geo.glass.r * 2, geo.glass.r * 2 * aspect];
+    const over = .004, shape = geo.window ? "flat" : "round";
     const hole = layer("div", "hole", `hole ${shape}`, shake);
     place(hole, x - over, y - over, w + 2 * over, h + 2 * over);
     L = { frame, shake, hole };
@@ -248,6 +264,18 @@ export function mountMachine(host, options) {
       picture("dishwasher-inside", "fill", rack);
       L.arms = ARMS.map((a) => { const arm = picture(a.name, "arm", rack); arm.style.top = pct(a.y - .03125); return arm; });
       picture("dishwasher-hubs", "fill", rack);
+    } else if (bowl) {
+      picture("cooker-inside", "bowl", hole);
+      L.food = layer("div", "food", "food", hole);
+      L.stew = picture("cooker-food", "fill cloth", L.food);
+    } else if (oven) {
+      picture("oven-inside", "oven-in", hole);
+      L.food = picture("oven-dish", "dish", hole);
+      L.embers = layer("div", "embers", "embers", hole); L.embers.innerHTML = embersHtml();
+    } else if (kettle) {
+      picture("kettle-inside", "bowl", hole);
+      L.food = layer("div", "water", "water", hole);
+      L.bubbles = layer("div", "bubbles", "bubbles", L.food); L.bubbles.innerHTML = bubblesHtml();
     } else if (speaker) L.cone = picture("speaker-woofer", "fill cloth", hole);
     else {
       L.drum = picture("drum", "fill drum", hole);
@@ -264,9 +292,11 @@ export function mountMachine(host, options) {
     L.shade = layer("i", "shade", "fill shade", hole);
     if (dish) layer("i", "lamp", "fill lamp", hole);
     paint = null;
-    if (!speaker) L.live = layer("canvas", "live", "fill live", hole);
+    // Neither water nor steam: nothing tells of them.
+    const wet = !speaker && !bowl && !oven && !kettle;
+    if (wet) L.live = layer("canvas", "live", "fill live", hole);
     // The rack's picture is square, the window is not.
-    if (!speaker) paint = painter(L.live, dish ? "window" : "drum", dish ? ARMS.map((a) => .5 + (a.y - .5) * w / (h / aspect)) : []);
+    if (wet) paint = painter(L.live, dish ? "window" : "drum", dish ? ARMS.map((a) => .5 + (a.y - .5) * w / (h / aspect)) : []);
     if (kind === "washer") L.foam = FOAM.map((f, i) => {
       const img = picture("foam", "cloth", hole, `foam-${i}`);
       return place(img, .5 - f.w / 4, .5 - f.h / 4, f.w / 2, f.h / 2);
@@ -278,7 +308,47 @@ export function mountMachine(host, options) {
     place(layer("i", "lip", `lip ${shape}`, shake), x, y, w, h);
     if (geo.display) L.standby = place(layer("i", "standby", "standby", shake), ...geo.display);
     if (geo.display) L.digits = place(layer("canvas", "digits", "digits", shake), ...geo.display);
+    if (geo.spout) steamAt(shake, "spout", spoutBox(geo));
     L.pause = layer("i", "pause", "pause", hole);
+    resize();
+  }
+  function steamAt(parent, from, box) {
+    L.steam = place(layer("div", "steam", "steam", parent), ...box);
+    L.steam.dataset.from = from; L.steam.innerHTML = steamHtml();
+  }
+  // Seen from above, it lies on nothing. The glow lies under the pot: around it, as of the zone it stands on.
+  function buildHob(geo, frame, shake) {
+    frame.dataset.wall = "";
+    L = { frame, shake };
+    paint = null;
+    picture("hob-closed", "picture", shake, "body").addEventListener("load", () => { delete frame.dataset.waiting; });
+    L.lights = ["a", "b"].map((n) => place(layer("i", `light-${n}`, "light round", shake), ...geo.window));
+    L.hole = L.food = place(picture("hob-pot", "", shake), ...geo.pot);
+    steamAt(shake, "pot", geo.pot);
+    L.standby = place(layer("i", "standby", "standby", shake), ...geo.display);
+    L.digits = place(layer("canvas", "digits", "digits", shake), ...geo.display);
+    resize();
+  }
+  // The cup stands in front of the machine, on its tray, only while it is on.
+  function buildCoffee(geo, frame, shake) {
+    L = { frame, shake };
+    paint = null;
+    picture(`${kind}-closed`, "picture", shake, "body").addEventListener("load", () => { delete frame.dataset.waiting; });
+    L.lights = ["a", "b"].map((n) => place(layer("i", `light-${n}`, "light soft", shake), ...geo.window));
+    L.hole = L.food = place(picture("coffee-cup", "", shake), ...geo.cup);
+    steamAt(shake, "cup", cupSteam(geo));
+    L.standby = place(layer("i", "standby", "standby", shake), ...geo.display);
+    L.digits = place(layer("canvas", "digits", "digits", shake), ...geo.display);
+    resize();
+  }
+  // Nothing is seen of what is in it: only its display tells that it works.
+  function buildShut(geo, frame, shake) {
+    L = { frame, shake };
+    paint = null;
+    picture(`${kind}-closed`, "picture", shake, "body").addEventListener("load", () => { delete frame.dataset.waiting; });
+    L.lights = ["a", "b"].map((n) => place(layer("i", `light-${n}`, "light flat", shake), ...geo.window));
+    L.hole = L.standby = place(layer("i", "standby", "standby", shake), ...geo.display);
+    L.digits = place(layer("canvas", "digits", "digits", shake), ...geo.display);
     resize();
   }
   // Shut, and over it the same unit with its flap open; below the outlet the air: a soft plume and streaks that sink in it.
@@ -357,7 +427,7 @@ export function mountMachine(host, options) {
     if (scene) paintNow();
     if (L.glass) {
       L.glass.width = Math.round(w * dpr); L.glass.height = Math.round(h * dpr);
-      paintGlass(L.glass, kind === "dishwasher" ? "window" : "drum");
+      paintGlass(L.glass, geo.window ? "window" : "drum");
     }
     if (!L.digits) return;
     L.digits.width = Math.round(geo.display[2] * box * dpr); L.digits.height = Math.round(geo.display[3] * high * dpr);
@@ -493,13 +563,15 @@ export function mountMachine(host, options) {
       turn(L.ring, deg); turn(L.ringFast, deg);
       fade(L.ring, ring * (1 - fast)); fade(L.ringFast, ring * fast);
       if (moved(L.shake, f.shake)) L.shake.style.transform = f.shake ? `translate(${f.shake.toFixed(2)}px,${(f.shake * -.4).toFixed(2)}px)` : "none";
+    } else if (L.food) {
+      fade(L.food, load); if (L.stew) turn(L.stew, angle % 360);
     } else if (L.cone) {
       if (moved(L.cone, f.cone)) L.cone.style.transform = `scale(${(1 + CONE * f.cone).toFixed(4)})`;
     } else if (L.flap) {
       fade(L.flap, f.air); fade(L.plume, f.air);
     } else if (L.scene) {
       fade(L.scene, f.screen); fade(L.wall, f.screen);
-    } else for (let i = 0; i < L.arms.length; i++) {
+    } else if (L.arms) for (let i = 0; i < L.arms.length; i++) {
       const w = armWidth(i, spun);
       if (moved(L.arms[i], w)) L.arms[i].style.transform = `scaleX(${w.toFixed(3)})`;
     }
@@ -511,6 +583,9 @@ export function mountMachine(host, options) {
       const x = foam.x + f.tilt * 1.1 + .07 * Math.sin(flow / 1900 + i * 2.2), y = waterLevel(f) + f.tilt * x + .012 * Math.sin(flow / 420 + i * 1.7);
       if (moved(node, x, y, f.tilt)) node.style.transform = `translate(${(x / foam.w * 100).toFixed(2)}%,${(y / foam.h * 100).toFixed(2)}%) rotate(${(f.tilt * 50).toFixed(2)}deg)${i % 2 ? " scaleX(-1)" : ""}`;
     }
+    if (L.steam) fade(L.steam, f.steam);
+    if (L.bubbles) fade(L.bubbles, f.steam);
+    if (L.embers) fade(L.embers, f.ember);
     if (L.shade) fade(L.shade, f.dim);
     if (L.pause) fade(L.pause, f.pause);
     for (let i = 0; i < 2; i++) {
@@ -580,7 +655,7 @@ export function mountMachine(host, options) {
 }
 
 function copy(out, f) {
-  for (const key of ["drum", "shake", "tilt", "water", "foam", "mist", "glow", "spray", "dim", "pause", "cone", "air", "screen"]) out[key] = f[key];
+  for (const key of ["drum", "shake", "tilt", "water", "foam", "mist", "glow", "spray", "dim", "pause", "cone", "air", "screen", "steam", "ember"]) out[key] = f[key];
   const a = out.laundry, b = f.laundry;
   Object.assign(a, { x: b.x, y: b.y, turn: b.turn, squash: b.squash, ring: b.ring });
   a.pieces.forEach((p, i) => Object.assign(p, b.pieces[i]));

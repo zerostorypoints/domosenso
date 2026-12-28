@@ -5,6 +5,7 @@
 // grows, and a list that opens scrolls inside. It never passes the screen.
 //
 //   openDevice(ctx, {machine?: id, stat?, rate?, name?}, aspect?)
+import { kindOf } from "./appliance-kinds.js";
 import { registerSheet } from "../shell/sheets.js";
 import { CHEVRON, esc } from "./base.js";
 import { morph } from "./morph.js";
@@ -75,7 +76,7 @@ function lineOf(ctx, d) {
   if (!d.machine) return [d.stat, d.rate].filter((id) => id && ctx.hass.states[id]).every((id) => GONE.includes(ctx.hass.states[id].state)) ? [ctx.t("ng.appliances.state.offline")] : [];
   const m = d.machine, s = lines(ctx, m, new Date());
   if (m.climate) return [s.status, ...s.small];
-  if (!runs(m)) return [s.status, m.area_name].filter(Boolean);
+  if (!runs(m)) return [s.status, m.door && m.state !== "offline" ? ctx.t(`ng.appliances.door.${m.door}`) : "", m.area_name].filter(Boolean);
   // While a time is counted `big` is that time; a phase without one stands there itself.
   const first = s.phase || (m.state === "running" && !m.ends && m.phase ? s.big : s.status);
   return [...new Set([first, s.big, ...s.small, m.door && m.state !== "offline" ? ctx.t(`ng.appliances.door.${m.door}`) : ""])].filter(Boolean);
@@ -148,7 +149,7 @@ function mount(host, ctx, ref, wanted, first) {
     const next = parts.has(wanted) ? wanted : parts.has(shown) ? shown : parts.keys().next().value ?? null;
     if (parts.has(wanted)) wanted = null;
     if (next !== shown) show(next); else { for (const [key, { el }] of parts) el.toggleAttribute("inert", key !== shown); drawTabs(); }
-    const m = device.machine, help = $(".dv-help"), says = m && !parts.has("control") && runs(m) && !device.gone && ["off", "done", "error", "offline"].includes(m.state) ? ctx.t(`ng.appliances.sheet.help.${m.state}`) : "";
+    const m = device.machine, help = $(".dv-help"), says = m && !device.gone && (m.state === "no_data" || (!parts.has("control") && runs(m) && ["off", "done", "error", "offline"].includes(m.state) && !(["off", "done"].includes(m.state) && kindOf(m).finished))) ? ctx.t(`ng.appliances.sheet.help.${m.state === "no_data" && m.readings.power ? "no_data_power" : m.state}`) : "";
     help.hidden = !says; help.textContent = says;
     fit();
   }

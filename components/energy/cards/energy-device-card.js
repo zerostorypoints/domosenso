@@ -6,6 +6,8 @@
 //   rate: sensor.oven_power         # its power sensor; one of the two is needed
 //   voltage: sensor.oven_voltage    # optional
 //   current: sensor.oven_current    # optional
+//   max: 3500                       # optional: its full power in W; the card then says how much of it is drawn now
+//   typical: true                   # optional: `max` is usual for such a device, not its own; the card then says `about`
 //
 // A host that knows a run of the device sets the property `run` = {label, kwh}; null takes the figure away.
 // The card is a part of a window: it has no title and no frame of its own.
@@ -13,7 +15,7 @@ import { attach, esc, numberOf } from "./lib/base.js";
 import { define } from "./lib/context.js";
 import { hoursOf, powerPath, readDay, WATTS } from "./lib/day-power.js";
 import { periodStart, readSums } from "./lib/device-sums.js";
-import { formatDate } from "./lib/i18n.js";
+import { formatDate, language } from "./lib/i18n.js";
 import { amount } from "./lib/level.js";
 import { countedIn } from "./lib/ranking.js";
 
@@ -29,6 +31,8 @@ button > * { pointer-events: none; }
 .now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-height: 48px; }
 .now b { font-size: var(--v-m); font-weight: 300; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .now span { font-size: var(--t-body); color: var(--muted); }
+.part { height: 4px; margin-top: 8px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.part i { display: block; height: 100%; border-radius: 2px; background: var(--s1); }
 .plot { height: 110px; margin-top: 10px; border: solid var(--line); border-width: 1px 0; }
 .plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .plot path { fill: none; stroke: var(--s1); stroke-width: 2px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
@@ -83,7 +87,9 @@ const content = {
       // Midnight is only known with the day read; before that the line is empty, its place is kept.
       const from = day?.from ?? now, { d, most } = powerPath(day ? [...day.rows, ...live.filter((r) => r.t >= from), { t: now, v: w }] : [], from, now);
       const note = w == null ? ctx.t("card.devices.offline") : most == null ? t("now") : t("now_most", { value: `${amount(ctx, most, 0)} W` });
-      return `<button type="button" class="now"${entity(rate)}><b>${esc(amount(ctx, w, 0))}${w == null ? "" : " W"}</b><span>${esc(note)}</span></button>
+      // Below 1 % nothing is said: the device rests.
+      const { max } = ctx.config, part = max && w != null ? Math.round(w / max * 100) : 0, share = part >= 1 ? Math.min(100, part) : null;
+      return `<button type="button" class="now"${entity(rate)}><b>${esc(amount(ctx, w, 0))}${w == null ? "" : " W"}</b><span>${esc(note)}</span>${share == null ? "" : `<span data-share>${esc(t(ctx.config.typical ? "of_typical" : "of_full", { share: new Intl.NumberFormat(language(ctx.hass), { style: "percent" }).format(share / 100), value: `${amount(ctx, max, 0)} W` }))}</span>`}</button>${share == null ? "" : `<div class="part" aria-hidden="true"><i style="width:${share}%"></i></div>`}
         <div class="plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg></div>
         <div class="axis" aria-hidden="true"><span>${day ? esc(moment(from, CLOCK)) : "&nbsp;"}</span>${day ? hoursOf(from, now).map(({ t: at, x }) => `<span class="at" style="left:${x.toFixed(2)}%">${esc(moment(at, CLOCK))}</span>`).join("") : ""}<span>${esc(t("axis_now"))}</span></div>`;
     }
@@ -135,6 +141,7 @@ define("energy-device-card", {
   reads: [], props: ["run"],
   config(c) {
     if (!c.stat && !c.rate) throw new Error("energy-device-card: stat or rate is needed");
+    if (c.max !== undefined && !(c.max > 0)) throw new Error("energy-device-card: max is a power in W");
     return c;
   },
   content, size: 5, description: "One device: its power now and today, its energy today, this week and this month",

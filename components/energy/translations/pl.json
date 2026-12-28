@@ -253,6 +253,9 @@
       "until": "do {time}",
       "within": "wliczone w: {name}",
       "includes": "razem z: {names}",
+      "two_meters": "dwa różne liczniki: przy urządzeniu i w ustawieniach Energii",
+      "apart": "wliczone też w innym wierszu",
+      "unmetered": "bez licznika: {names}",
       "incomplete": "zużycie domu niepełne",
       "none": "Nie ma jeszcze urządzeń. Otwórz Energię w menu bocznym Home Assistanta, w menu ⋮ u góry wybierz edycję i dodaj urządzenie na dole strony.",
       "unreadable": "Nie udało się odczytać danych z Home Assistant",
@@ -263,11 +266,19 @@
         "dishwasher": "Zmywarka",
         "speaker": "Głośnik",
         "air_conditioner": "Klimatyzator",
-        "tv": "Telewizor"
+        "tv": "Telewizor",
+        "cooker": "Robot kuchenny",
+        "oven": "Piekarnik",
+        "hob": "Płyta grzewcza",
+        "kettle": "Czajnik",
+        "coffee_machine": "Ekspres do kawy",
+        "fridge": "Lodówka"
       }
     },
     "device": {
       "now": "teraz",
+      "of_full": "{share} pełnej mocy ({value})",
+      "of_typical": "około {share} pełnej mocy (typowo {value})",
       "now_most": "teraz, najwięcej dziś {value}",
       "axis_now": "teraz",
       "today": "Dziś",

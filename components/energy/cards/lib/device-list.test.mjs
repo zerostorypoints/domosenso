@@ -1,7 +1,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { hassOf, state } from "../testing/home.mjs";
-import { clearDevices, clearMachines, joined, machinesOf, readDevices } from "./device-list.js";
+import { clearDevices, clearMachines, joined, machineName, machinesOf, plugs, readDevices } from "./device-list.js";
 
 const PREFS = {
   energy_sources: [
@@ -85,16 +85,49 @@ test("a machine whose sensor is away is still known, out of reach", () => {
   assert.deepEqual([a.id, a.stat, a.state], ["a", "sensor.a_kwh", "offline"]);
   assert.deepEqual(machinesOf(hassOf({})), []);
 });
-test("the settings and the machines are one list, each device once", () => {
+const R = (stat, over = {}) => ({ stat, rate: null, name: "Set", within: null, apart: false, machine: null, also: [], meters: false, ...over });
+test("the settings and the machines are one list, each device once, a machine under its own name", () => {
   const list = machinesOf(inHome(machine("alone", { readings: { energy: "sensor.a_kwh", power: "sensor.a_w" } }), machine("both", { order: 1, label: "Mine", readings: { energy: "sensor.b_kwh", power: "sensor.b_w" } }),
-    machine("byrate", { order: 2, readings: { energy: "sensor.other_kwh", power: "sensor.c_w" } }), machine("nometer", { order: 3 }), machine("second", { order: 4, readings: { energy: "sensor.a_kwh" } })));
-  assert.deepEqual(joined([D("sensor.b_kwh", { within: "sensor.main" }), D("sensor.c_kwh", { rate: "sensor.c_w" }), D("sensor.circuit")], list, named), [
-    { stat: "sensor.b_kwh", rate: "sensor.b_w", name: "Set", within: "sensor.main", machine: "both" },
-    { stat: "sensor.c_kwh", rate: "sensor.c_w", name: "Set", within: null, machine: "byrate" },
-    { stat: "sensor.circuit", rate: null, name: "Set", within: null, machine: null },
-    { stat: "sensor.a_kwh", rate: "sensor.a_w", name: "washer", within: null, machine: "alone" }]);
+    machine("nometer", { order: 3, label: "Bare" }), machine("onlypower", { order: 4, kind: "dryer", readings: { power: "sensor.d_w" } })));
+  assert.deepEqual(joined([D("sensor.b_kwh", { within: "sensor.main" }), D("sensor.circuit")], list, named), { rows: [
+    R("sensor.b_kwh", { rate: "sensor.b_w", name: "Mine", within: "sensor.main", machine: "both" }), R("sensor.circuit"),
+    R("sensor.a_kwh", { rate: "sensor.a_w", name: "washer", machine: "alone" }), R(null, { rate: "sensor.d_w", name: "dryer", apart: true, machine: "onlypower" })], unmetered: ["Bare"] });
+});
+test("two counters of one device are told, not chosen between", () => {
+  const list = machinesOf(inHome(machine("byrate", { readings: { energy: "sensor.other_kwh", power: "sensor.c_w" } })));
+  assert.deepEqual(joined([D("sensor.c_kwh", { rate: "sensor.c_w" })], list, named).rows, [R("sensor.c_kwh", { rate: "sensor.c_w", name: "washer", machine: "byrate", meters: true })]);
+  // The machine names no counter: then there is only one.
+  const bare = machinesOf(inHome(machine("byrate", { readings: { power: "sensor.c_w" } })));
+  assert.equal(joined([D("sensor.c_kwh", { rate: "sensor.c_w" })], bare, named).rows[0].meters, false);
+});
+test("a second machine on the same counter, or the same power sensor, is named with the first", () => {
+  const list = machinesOf(inHome(machine("a", { readings: { energy: "sensor.a_kwh" } }), machine("b", { order: 1, label: "Second", readings: { energy: "sensor.a_kwh" } }), machine("c", { order: 2, label: "Third", readings: { power: "sensor.w" } }), machine("d", { order: 3, label: "Fourth", readings: { power: "sensor.w" } })));
+  assert.deepEqual(joined([], list, named).rows.map((r) => [r.name, r.also]), [["washer", ["Second"]], ["Third", ["Fourth"]]]);
+});
+test("the order of two machines on one power sensor decides nothing", () => {
+  const a = { label: "A", readings: { power: "sensor.w" } }, b = { label: "B", readings: { power: "sensor.w", energy: "sensor.kwh" } };
+  for (const [x, y] of [[0, 1], [1, 0]]) {
+    const { rows, unmetered } = joined([], machinesOf(inHome(machine("a", { ...a, order: x }), machine("b", { ...b, order: y }))), named);
+    assert.deepEqual([rows.map((r) => [r.name, r.stat, r.also]), unmetered], [[["B", "sensor.kwh", ["A"]]], []]);
+  }
+});
+test("a plug known by its counter there and by its power here is one device; one of several circuits is not guessed", () => {
+  const home = (more = {}) => ({ entities: Object.fromEntries(["sensor.p_kwh", "sensor.p_w", ...Object.keys(more)].map((id) => [id, { device_id: "plug" }])),
+    states: { "sensor.p_kwh": state(1, { device_class: "energy" }), "sensor.p_w": state(1, { device_class: "power" }), ...more } });
+  const list = machinesOf(inHome(machine("a", { readings: { power: "sensor.p_w" } }))), of = (hass) => joined([D("sensor.p_kwh")], list, named, plugs(hass));
+  assert.deepEqual(of(home()), { rows: [R("sensor.p_kwh", { rate: "sensor.p_w", name: "washer", machine: "a" })], unmetered: [] });
+  assert.deepEqual(of(home({ "sensor.p2_kwh": state(1, { device_class: "energy" }) })).rows.map((r) => [r.stat, r.machine]), [["sensor.p_kwh", null], [null, "a"]]);
+  assert.equal(plugs({})("sensor.p_w"), null);
+});
+test("whether a machine works in runs: as its sensor says, and for an older sensor by what it has", () => {
+  const of = (over) => machinesOf(inHome(machine("a", over)))[0].runs;
+  assert.deepEqual([of({ runs: true }), of({ runs: false, since: null }), of({ since: null }), of({})], [true, false, true, false]);
+});
+test("a machine of an unknown kind is called by its id", () => {
+  const ctx = { t: (key) => ({ "card.devices.machine.washer": "Washing machine" })[key] ?? key };
+  assert.deepEqual([{ id: "w", kind: "washer", name: null }, { id: "robot", kind: "vacuum", name: null }, { id: "x", kind: "vacuum", name: "Rob" }].map((m) => machineName(ctx, m)), ["Washing machine", "robot", "Rob"]);
 });
 test("two channels of one device stay two", () => {
   const list = machinesOf(inHome(machine("a", { readings: { energy: "sensor.plug_1" } })));
-  assert.deepEqual(joined([D("sensor.plug_2")], list, named).map((d) => [d.stat, d.machine]), [["sensor.plug_2", null], ["sensor.plug_1", "a"]]);
+  assert.deepEqual(joined([D("sensor.plug_2")], list, named).rows.map((d) => [d.stat, d.machine]), [["sensor.plug_2", null], ["sensor.plug_1", "a"]]);
 });

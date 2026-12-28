@@ -44,6 +44,7 @@ function against({ devices, rows, read, own, home, patient = false, parts = true
   };
 }
 
+// A device `apart` is in its place, and its use stays in the remainder or in the meter that holds it.
 // `watts(rate)` -> W or null; `excessMs`: how long the devices have been above the home.
 export function rankNow({ devices, watts, homeWatts, excessMs }) {
   const read = new Map(devices.map((d) => { const w = d.rate ? watts(d.rate) : null; return [d.stat, w == null ? null : Math.max(0, w)]; }));
@@ -52,8 +53,8 @@ export function rankNow({ devices, watts, homeWatts, excessMs }) {
     const value = read.get(d.stat);
     return { stat: d.stat, name: d.name, within: d.within, kind: value == null ? (d.rate ? "offline" : "no_power") : value < REST_W ? "zero" : "on", value, since: null, until: null };
   });
-  return against({ devices, rows, read, own: new Map(devices.map((d) => [d.stat, covered(d) ? null : read.get(d.stat)])), home: homeWatts == null ? null : Math.max(0, homeWatts),
-    patient: excessMs < EXCESS_MS, silent: (d) => read.get(d.stat) == null && !covered(d) });
+  return against({ devices, rows, read, own: new Map(devices.map((d) => [d.stat, d.apart || covered(d) ? null : read.get(d.stat)])), home: homeWatts == null ? null : Math.max(0, homeWatts),
+    patient: excessMs < EXCESS_MS, silent: (d) => !d.apart && read.get(d.stat) == null && !covered(d) });
 }
 
 // What a meter counted in a period: {value (kWh, or null), since, until}, the times only where it did not count all of it.

@@ -73,7 +73,7 @@ It is an approximation:
 | `custom:energy-advice-card` | the verdict in large type; a tap turns it to the reasons and the coming prices |
 | `custom:energy-cost-card` | today with the two weeks before as bars, this week, this month, cost per hour now, sold this week |
 | `custom:energy-devices-card` | the devices with a meter of their own, largest first, now, today, this week and this month, and what has no meter; `period: now`, `today`, `week` or `month` is the view it opens on |
-| `custom:energy-device-card` | one device: its power now and over the day, kWh today, this week and this month, voltage and current; `stat` (energy meter) or `rate` (power sensor), or both, `voltage`, `current` |
+| `custom:energy-device-card` | one device: its power now and over the day, kWh today, this week and this month, voltage and current; `stat` (energy meter) or `rate` (power sensor), or both, `voltage`, `current`, `max` (its full power in W: the card then says how much of it is drawn), `typical: true` (that `max` is only usual for such a device: it says "about") |
 | `custom:energy-flow-card` | `hours: 24` or `168`, `parts` of `chart`, `today`, `now`, `battery` |
 | `custom:energy-now-card` | a picture of what flows where now; the tariff's price, the day's cost and the last 24 hours by source; one sentence about the appliances and each with a mark of its state (wait, may start, runs, done); `parts` of `flow`, `today`, `loads` |
 | `custom:energy-forecast-card` | what the sun should give: five days, the chosen one by hour, and today's forecast beside what was made |
@@ -132,8 +132,9 @@ list within five minutes, without a render or a restart. The card makes no entit
 - Devices more than 5 % above the home mean that the home's total misses something: a dash instead of a wrong number.
 - A device behind another one's meter is entered there with its upstream device, and is then not counted twice, only for the time the other meter counted.
 - A machine of the component `appliances` with an energy meter (`readings.energy`) is on the list by itself. If the settings have the same
-  meter, it is one row with the name given there. One behind another listed meter must be entered in the settings, with that meter as its upstream
+  meter, or the same power sensor, it is one row under the machine's own name (since 0.6.0); a row says when both name different counters, or when two machines share one. One behind another listed meter must be entered in the settings, with that meter as its upstream
   device: only there is said what lies behind what.
+- A machine with only a power sensor is ranked in "now". Nothing says whether another meter holds it, so it is not subtracted from the home's use: it is also in the row of that meter or in the remainder, and says so. Machines without a meter, over a period also those without a counter, are named under the list: their use is in "Without a meter of its own".
 - A tap on a device opens its window in Ramka NG, elsewhere the details of its sensor. The card sends `domosenso-device`, an event that
   bubbles, with `{machine, stat, rate, name}`; who opens something of its own calls `preventDefault()`.
 

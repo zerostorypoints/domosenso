@@ -21,6 +21,8 @@ test("a machine's meters are those its inputs name", () => {
   assert.deepEqual([d.key, d.name, d.stat, d.rate, d.voltage, d.current, d.machine.id], ["appliance.m", "Big", "sensor.kwh", "sensor.w", "sensor.v", "sensor.a", "m"]);
   const plug = deviceOf(ctxOf(machine()), { machine: "m", stat: "sensor.set_kwh", rate: "sensor.set_w" });
   assert.deepEqual([plug.stat, plug.rate], ["sensor.set_kwh", "sensor.set_w"], "a meter only the Energy settings know");
+  const both = deviceOf(ctxOf(machine({ readings: { energy: "sensor.kwh" } })), { machine: "m", stat: "sensor.set_kwh" });
+  assert.equal(both.stat, "sensor.set_kwh", "the counter that was tapped is the one shown");
 });
 const PLUG = { "sensor.kwh": cls("energy"), "sensor.w": cls("power"), "sensor.v": cls("voltage"), "sensor.a": cls("current"), "sensor.t": cls("temperature"), "sensor.chip": cls("temperature"), "sensor.far": cls("temperature"), "sensor.h": cls("humidity", "unavailable"), "sensor.hid": cls("humidity") };
 const REG = { "sensor.kwh": on("p"), "sensor.w": on("p"), "sensor.v": on("p"), "sensor.a": on("p"), "sensor.t": on("p"), "sensor.chip": on("p", { entity_category: "diagnostic" }), "sensor.far": on("q"), "sensor.h": on("p"), "sensor.hid": on("p", { hidden: true }) };

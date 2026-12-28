@@ -11,7 +11,7 @@
 // on that room (the page's `sub`): by the screen's `appliances_mode` while something in it is active
 // (`active`), or instead of the screen on show, as the music (`takeover`).
 import { registerPage } from "../shell/pages.js";
-import { active, activeUntil, displayWord, lines, meterIds, runs, spaces as allSpaces } from "../widgets/appliance-data.js";
+import { active, activeUntil, displayWord, lines, meterIds, runs, spaces as every } from "../widgets/appliance-data.js";
 import { mountMachine } from "../widgets/appliance.js";
 import { wideOf } from "../widgets/appliance-fit.js";
 import { columnsFor, isOn, layoutOf } from "../widgets/appliance-layout.js";
@@ -76,6 +76,8 @@ ${TILE_CSS}`;
 
 const available = (ctx) => APPLIANCES.available(ctx);
 // A space of nothing but simple devices never comes by itself: nobody waits for a speaker, and music has its own screen.
+// What nothing tells the work of has nothing to say from across the room.
+const allSpaces = (ctx) => every(ctx, { all: false });
 const spaces = (ctx) => allSpaces(ctx).filter((s) => s.machines.some(runs));
 const spaceOf = (ctx, sub) => allSpaces(ctx).find((s) => s.id === sub) ?? null;
 const stepId = (space) => `${APPLIANCES_STEP}:${space.id}`;
@@ -221,7 +223,7 @@ function mountRoom(host, ctx, sub) {
     return n;
   }
   // A number alone is a sentence; after names it says how many more.
-  const lineOf = ({ names, more }) => !names.length ? restingCount(ctx, more.length) : `${ctx.t("ng.appliances.rest_label")}: ${[...names.map((m) => m.name), ...(more.length ? [`+${more.length}`] : [])].join(" · ")}`;
+  const lineOf = ({ names, more }) => !names.length ? restingCount(ctx, more) : `${ctx.t("ng.appliances.rest_label")}: ${[...names.map((m) => m.name), ...(more.length ? [`+${more.length}`] : [])].join(" · ")}`;
 
   function write({ el, parts }, m, now) {
     const s = lines(ctx, m, now);

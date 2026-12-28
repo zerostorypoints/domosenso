@@ -1,5 +1,16 @@
 # energy: upgrade notes
 
+## 0.6.0
+
+Nothing to do. The list of devices names every machine of `appliances` (SPEC-112):
+
+- A machine without a meter is named under the list; one with only a power sensor is ranked in "Now", and its use stays in the row that holds it as well.
+- A plug that the settings know by its counter and `appliances` by its power sensor is one device, if it has one of each. If it has more, name the counter
+  as the machine's `readings.energy`; else the machine is listed as without a meter.
+- A machine is called as in `appliances`, no longer as in Home Assistant's Energy settings. To keep that name, write it as the machine's `label`.
+- `custom:energy-device-card` takes `max`, the device's full power in W, and then says how much of it is drawn now; with `typical: true` it says about.
+- A row says when the settings and the machine name different counters, or when two machines share one.
+
 ## 0.5.4
 
 Nothing to do. On a phone the words in the picture of `custom:energy-now-card` are larger.

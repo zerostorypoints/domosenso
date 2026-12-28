@@ -1553,7 +1553,7 @@
       "now": "Teraz",
       "sources": "Źródła",
       "installation": "Instalacja",
-      "devices": "Urządzenia",
+      "devices": "Zużycie",
       "forecast": "Prognoza"
     },
     "appliances": {
@@ -1576,6 +1576,8 @@
       },
       "no_contact": "brak połączenia",
       "rest_label": "Nie pracują",
+      "others_label": "Pozostałe",
+      "more_count": "jeszcze {count}",
       "quiet": "Nic nie pracuje",
       "resting": {
         "one": "{count} nie pracuje",
@@ -1596,7 +1598,13 @@
         "dishwasher": "Zmywarka",
         "speaker": "Głośnik",
         "air_conditioner": "Klimatyzator",
-        "tv": "Telewizor"
+        "tv": "Telewizor",
+        "cooker": "Robot kuchenny",
+        "oven": "Piekarnik",
+        "hob": "Płyta grzewcza",
+        "kettle": "Czajnik",
+        "coffee_machine": "Ekspres do kawy",
+        "fridge": "Lodówka"
       },
       "mid": {
         "washer": "pralka",
@@ -1605,7 +1613,13 @@
         "dishwasher": "zmywarka",
         "speaker": "głośnik",
         "air_conditioner": "klimatyzator",
-        "tv": "telewizor"
+        "tv": "telewizor",
+        "cooker": "robot kuchenny",
+        "oven": "piekarnik",
+        "hob": "płyta grzewcza",
+        "kettle": "czajnik",
+        "coffee_machine": "ekspres do kawy",
+        "fridge": "lodówka"
       },
       "state": {
         "off": "Wyłączone",
@@ -1625,7 +1639,10 @@
         "drying": "Osusza",
         "fan": "Wentyluje",
         "auto": "Auto",
-        "showing": "Włączone"
+        "showing": "Włączone",
+        "no_data": "Stan nieznany",
+        "chilling": "Chłodzi",
+        "at_rest": "W spoczynku"
       },
       "display": {
         "running": "PRACUJE",
@@ -1674,8 +1691,13 @@
         "fan": "{name} wentyluje",
         "auto": "{name} pracuje w trybie auto",
         "not_on": "{name} nie pracuje",
+        "not_running": "{name} nie pracuje",
         "showing": "{name} jest włączony",
-        "switched_off": "{name} jest wyłączony"
+        "switched_off": "{name} jest wyłączony",
+        "no_data": "{name}: stan nieznany",
+        "chilling": "{name} chłodzi",
+        "at_rest": "{name} jest w spoczynku",
+        "finished": "{name}: gotowe"
       },
       "all": {
         "off": "{names} stoją",
@@ -1705,8 +1727,13 @@
         "fan": "{names} wentylują",
         "auto": "{names} pracują w trybie auto",
         "not_on": "{names} nie pracują",
+        "not_running": "{names} nie pracują",
         "showing": "{names} są włączone",
-        "switched_off": "{names} są wyłączone"
+        "switched_off": "{names} są wyłączone",
+        "no_data": "{names}: stan nieznany",
+        "chilling": "{names} chłodzą",
+        "at_rest": "{names} są w spoczynku",
+        "finished": "{names}: gotowe"
       },
       "and": "{names} i {last}",
       "sheet": {
@@ -1744,7 +1771,9 @@
           "off": "Włącz urządzenie na jego panelu.",
           "done": "Otwórz drzwi i wyjmij zawartość.",
           "error": "Przeczytaj komunikat na wyświetlaczu urządzenia.",
-          "offline": "Sprawdź, czy urządzenie ma prąd i połączenie z siecią."
+          "offline": "Sprawdź, czy urządzenie ma prąd i połączenie z siecią.",
+          "no_data_power": "Moc tego urządzenia jest mierzona, ale nie ustawiono, jak z niej poznać, czy ono pracuje.",
+          "no_data": "Home Assistant nie wie, czy to urządzenie pracuje. Powiedziałby to pomiar mocy, w gniazdku albo w obwodzie, lub integracja urządzenia."
         },
         "remote": {
           "washer": "Żeby sterować stąd, włącz zdalne sterowanie na pralce. Wiele urządzeń prosi o to przed każdym uruchomieniem.",
@@ -1823,13 +1852,23 @@
           "washer": "To pranie",
           "dryer": "To suszenie",
           "washer_dryer": "Ten program",
-          "dishwasher": "To mycie"
+          "dishwasher": "To mycie",
+          "cooker": "To gotowanie",
+          "oven": "To pieczenie",
+          "hob": "To gotowanie",
+          "kettle": "To zagotowanie",
+          "coffee_machine": "Od włączenia"
         },
         "last": {
           "washer": "Ostatnie pranie",
           "dryer": "Ostatnie suszenie",
           "washer_dryer": "Ostatni program",
-          "dishwasher": "Ostatnie mycie"
+          "dishwasher": "Ostatnie mycie",
+          "cooker": "Ostatnie gotowanie",
+          "oven": "Ostatnie pieczenie",
+          "hob": "Ostatnie gotowanie",
+          "kettle": "Ostatnie zagotowanie",
+          "coffee_machine": "Ostatnie włączenie"
         }
       },
       "climate": {

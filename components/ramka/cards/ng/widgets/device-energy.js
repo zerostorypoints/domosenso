@@ -27,7 +27,7 @@ export const energy = {
   ready: cardReady,
   entities: (ctx, d) => [d.rate, d.stat, d.voltage, d.current].filter(Boolean),
   mount(host, ctx, getDevice) {
-    const { stat, rate, voltage, current } = getDevice(), config = Object.fromEntries(Object.entries({ stat, rate, voltage, current }).filter(([, v]) => v));
+    const { stat, rate, voltage, current } = getDevice(), config = Object.fromEntries(Object.entries({ stat, rate, voltage, current }).filter(([, v]) => v)), { most, typical } = getDevice().machine ?? {};
     let run = null, asked = null, dead = false;
     let card = document.createElement(CARD);
     // A card that throws leaves a line of text; the window and its other tabs go on.
@@ -36,7 +36,7 @@ export const energy = {
       try { work(card); } catch { card.remove(); card = null; host.textContent = ctx.t("ng.energy.missing"); }
     };
     const give = () => set((c) => { c.run = run; c.hass = ctx.hass; });
-    set((c) => c.setConfig({ type: `custom:${CARD}`, ...config }));
+    set((c) => c.setConfig({ type: `custom:${CARD}`, ...config, ...(most ? { max: most, ...(typical && { typical }) } : {}) }));
     give();
     if (card) host.append(card);
     function count() {

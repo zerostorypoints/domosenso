@@ -278,6 +278,12 @@ export const applianceCss = () => decls({
   // glass shine, shadows stay dark. Orange while it dries.
   ...Object.fromEntries(["lamp", "lampWarm"].map((n) => [`--app-${n === "lamp" ? "lamp" : "lamp-warm"}`,
     `radial-gradient(ellipse 72% 72% at 50% 50%, ${tint(n, .45)} 25%, ${tint(n, .4)} 70%, ${tint(n, .3)})`])),
+  // An oven's elements, out of sight above and below its window; the water in a kettle, its bubbles; steam (widgets/appliance-kitchen.js).
+  ...Object.fromEntries([["top", "0%"], ["bottom", "100%"]].map(([n, y]) => [`--app-ember-${n}`, `radial-gradient(ellipse 58% 100% at 50% ${y}, ${tint("heat", .62)} 0%, ${tint("heat", .26)} 45%, ${tint("heat", 0)} 100%)`])),
+  "--app-kettle-water": `linear-gradient(to bottom, ${tint("shine", .5)} 0, ${tint("waterTop", .42)} 1.4%, ${tint("waterDeep", .5)} 34%, ${tint("waterDeep", .74)} 100%)`,
+  "--app-bubble": `radial-gradient(circle at 34% 30%, ${tint("shine", .95)} 0%, ${tint("waterTop", .5)} 34%, ${tint("waterTop", .16)} 64%, ${tint("shine", .5)} 100%)`,
+  "--app-soft": "radial-gradient(ellipse 50% 50% at 50% 50%, black 12%, transparent 100%)",
+  "--app-wisp": `radial-gradient(closest-side, ${tint("light", .5)} 0%, ${tint("light", .24)} 48%, ${tint("light", 0)} 100%)`,
   "--app-mark": tint("shine", .92), "--app-mark-back": tint("dark", .5),
   ...glow("water", .2, .34), ...glow("heat", .4, .62), ...glow("alert", .34, .6), ...glow("light", .07, .16), ...glow("light", .2, .42, "on"), ...glow("lamp", .07, .16), ...glow("lampWarm", .12, .26, "lamp-warm"),
 });

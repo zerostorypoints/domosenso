@@ -526,8 +526,8 @@
           if (host.localName === "button" && c.height && (c.height < 44 || c.width < 44)) cut.push(`${name}: ${Math.round(c.width)}x${Math.round(c.height)}, too small to hit`);
           // On a phone the rooms of a whole home are scrolled.
           if (c.height && !(innerWidth <= 560 && host.closest(".aph")) && !host.closest('.stage[data-form="phone"][data-ui="dashboard"]') && (c.bottom > innerHeight + 1 || c.top < 0)) cut.push(`${name} is not on the screen (${Math.round(c.top)}..${Math.round(c.bottom)})`);
-          const still = pic?.width && host.querySelector(".pic").firstElementChild?.shadowRoot;
-          if (pic?.width && !still?.querySelector(".frame[data-there], .frame > .shake")?.querySelector("img")) cut.push(`${name} has no picture`);
+          const drawn = host.querySelector(".pic")?.firstElementChild, still = pic?.width && !drawn?.hasAttribute("data-plain") && drawn?.shadowRoot;
+          if (pic?.width && !drawn?.hasAttribute("data-plain") && !still?.querySelector(".frame[data-there], .frame > .shake")?.querySelector("img")) cut.push(`${name} has no picture`);
           for (const el of host.querySelectorAll(".nm, .big, .ln, .st")) {
             if (el.hidden || !el.textContent) continue;
             const range = document.createRange(); range.selectNodeContents(el);

@@ -233,6 +233,9 @@ export function matrix() {
     // The devices that use the most (SPEC-104): each view, and the longest names in German.
     for (const [period, k, lang] of [["now", "night", "pl"], ["now", "day", "de"], ["today", "day", "pl"], ["week", "night", "de"], ["month", "day", "pl"]]) cases.push({ name: `energy-devices-${period}-${k}-${s}`,
       query: { ...page, theme: THEMES[k], energy: "mix", installation: "battery", lang, page: "energy/devices", devices: period, expect: "energy-devices-card" }, width, height });
+    // Machines without a meter are named under the list (SPEC-112).
+    for (const [period, k, lang] of [["now", "night", "pl"], ["today", "day", "de"]]) cases.push({ name: `energy-usage-${period}-${k}-${s}`,
+      query: { ...page, theme: THEMES[k], energy: "mix", installation: "battery", lang, page: "energy/devices", devices: period, machines: "nodatamany", expect: "energy-devices-card" }, width, height });
     cases.push({ name: `installation-open-night-${s}`, query: { ...page, theme: "dark", energy: "night", lang: "pl", installation: "battery", page: "energy/installation", expect: "installation-diagram-card", open: "workshop" }, width, height });
     cases.push({ name: `installation-legend-night-${s}`, query: { ...page, theme: "dark", energy: "night", lang: "pl", installation: "battery", page: "energy/installation", expect: "installation-diagram-card", open: "legend" }, width, height });
     if (width > 560) cases.push({ name: `energy-ambient-night-${s}`, query: { ui: "ambient", placement: "far", music: "paused", theme: "dark", energy: "mix", lang: "pl", screen: "energy", expect: "[data-go=energy]" }, width, height });
@@ -324,6 +327,10 @@ export function matrix() {
     cases.push({ name: `appliances-sheet-air-night-${s}`, query: { ...unit, theme: "dark", machines: "air", expect: '.sheet.on [data-act="off"],[data-step="1"],[data-role="fan"]' }, width, height });
     cases.push({ name: `appliances-sheet-airnew-day-${s}`, query: { ...unit, theme: "light", lang: "de", machines: "airnew", expect: '.sheet.on [data-role="mode"]', absent: "[data-act],[data-step]" }, width, height });
     cases.push({ name: `appliances-sheet-airlocked-night-${s}`, query: { ...unit, theme: "dark", machines: "air", aplcontrol: "0", expect: ".sheet.on .aps", absent: ".aps button" }, width, height });
+    // One list of devices (SPEC-112): a cooker at work and done, a device nothing tells the work of, a kind without a picture.
+    for (const [e, theme, lang] of [["cooker", "dark", "pl"], ["cooker", "light", "de"], ["cookerdone", "light", "en"], ["nodata", "dark", "pl"], ["nodata", "light", "de"], ["nodatamany", "dark", "pl"], ["strange", "light", "pl"]]) cases.push({ name: `appliances-${e}-${THEMES.day === theme ? "day" : "night"}-${s}`, query: { ...page, theme, lang, machines: e }, width, height });
+    for (const [e, theme, lang] of [["oven", "dark", "pl"], ["hob", "dark", "pl"], ["kettle", "dark", "pl"], ["coffee", "dark", "pl"], ["coffee", "light", "de"], ["espresso", "dark", "pl"], ["espresso", "light", "de"], ["fridge", "dark", "pl"], ["cookall", "dark", "pl"], ["cookall", "light", "de"], ["cookrest", "light", "pl"], ["kitchenbusy", "dark", "pl"], ["kitchenbusy", "light", "de"], ["kitchennew", "dark", "pl"], ["kitchennew", "light", "de"]]) cases.push({ name: `appliances-${e}-${THEMES.day === theme ? "day" : "night"}-${s}`, query: { ...page, theme, lang, machines: e }, width, height });
+    cases.push({ name: `appliances-sheet-nodata-night-${s}`, query: { ...page, theme: "dark", machines: "nodata", tap: '[data-machine="cooker"]', expect: ".sheet.on .dv-help:not([hidden])" }, width, height });
     // A TV (SPEC-110): on, on without a source, off, out of reach and in a full room; and its window.
     for (const [e, theme, lang] of [["tv", "dark", "pl"], ["tvhome", "light", "de"], ["tvoff", "dark", "pl"], ["tvaway", "light", "en"], ["tvbeside", "dark", "pl"], ["tvbeside", "light", "de"], ["tvmany", "dark", "pl"]]) cases.push({ name: `appliances-${e}-${THEMES.day === theme ? "day" : "night"}-${s}`, query: { ...page, theme, lang, machines: e }, width, height });
     const telly = { ...page, tap: '[data-machine="tv"]', energy: "mix" };
@@ -361,6 +368,7 @@ export function matrix() {
     add("pair-day", { machines: "pair", aplmode: "takeover", theme: "light" });
     add("near-night", { machines: "done", aplmode: "takeover", placement: "near" });
     add("kitchen-night", { machines: "kitchen", aplmode: "takeover" });
+    add("cookall-night", { machines: "cookall", aplmode: "takeover" });
     add("three-night", { machines: "three", aplmode: "takeover" });
     add("lost3-day", { machines: "lost3", aplmode: "takeover", theme: "light" });
     add("one-of-two-night", { machines: "resting", aplmode: "takeover" });

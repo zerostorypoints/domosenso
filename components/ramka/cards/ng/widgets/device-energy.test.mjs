@@ -57,6 +57,12 @@ test("the card gets the meters, every hass and this run", async (t) => {
   await v.put(next);
   assert.equal(v.card.hass, next.hass);
 });
+test("the card is told the device's full power where it is known", async (t) => {
+  const told = async (over) => { const { max, typical } = (await show(t, ctxOf("running", over))).card.config; return [max, typical]; };
+  assert.deepEqual(await told({ power_max: 2200 }), [2200, undefined]);
+  assert.deepEqual(await told({ power_max: 2200, power_typical: true }), [2200, true]);
+  assert.equal("max" in (await show(t, ctxOf("running"))).card.config, false);
+});
 test("a run that ended stays the last one, also after the door was opened or the machine switched off", async (t) => {
   const last = { since: iso(-60), finished: iso(-10) };
   const v = await show(t, ctxOf("done", { since: last.since, finished: last.finished, last_run: last }));

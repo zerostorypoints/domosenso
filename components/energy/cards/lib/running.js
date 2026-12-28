@@ -4,15 +4,14 @@ import { machinesOf } from "./device-list.js";
 import { when } from "./level.js";
 
 const LIST = "sensor.energy_appliances";
-// Kinds that are simply on or off: no run to end and no start to advise.
-const SIMPLE = ["speaker", "air_conditioner", "tv"];
 // "Done" is news for this long.
 export const NEWS = 3600e3;
 
 // [{id, label, kind, machine, state, running, phase, since, ends, starts, finished}]; running: a run is open, also while it is
 // paused; finished: only while the machine is done; state is null where only energy tells of it and it does not run.
 export function runningOf(ctx) {
-  const machines = machinesOf(ctx.hass).filter((m) => !SIMPLE.includes(m.kind)).map((m) => ({
+  // What is simply on or off has no run to end and no start to advise; where nothing tells the work of a machine, energy's own input may.
+  const machines = machinesOf(ctx.hass).filter((m) => m.runs && m.state !== "no_data").map((m) => ({
     id: m.id, label: m.name, kind: m.kind, machine: true, state: m.state, running: m.state === "running" || m.state === "paused",
     phase: m.phase, since: m.since, ends: m.ends, starts: m.starts, finished: m.state === "done" ? m.finished : null,
   }));
