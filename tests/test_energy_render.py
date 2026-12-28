@@ -654,7 +654,7 @@ def test_the_forecast_leaves_the_other_sensors_as_they_were(tmp_path):
                   {"meters": {"green": {"power": "sensor.green", "power_positive": "giving", "given_total": "sensor.given", "taken_total": "sensor.taken"},
                               "grid": {"bought_total": "sensor.in", "sold_total": "sensor.out"}}}, {"today": {"used": "sensor.used"}}):
         without, with_it = sensors(render(tmp_path, HOME, price=PRICE, **given)), sensors(render(tmp_path, HOME, price=PRICE, forecast=forecast, **given))
-        assert set(with_it) - set(without) == {"sensor.energy_solar_forecast"}
+        assert set(with_it) - set(without) == {"sensor.energy_solar_forecast", "sensor.energy_solar_forecast_so_far"}
         assert {k: with_it[k][0] for k in without} == {k: v[0] for k, v in without.items()}
 
 
@@ -677,3 +677,45 @@ def test_the_weather_and_the_provider_of_the_forecast(tmp_path):
     for bad in ({"weather": "the sky"}, {"provider": ""}, {"provider": 5}, {"provider": "{{ 1 }}"}):
         with pytest.raises(RenderError, match="energy: forecast"):
             told(**bad)
+
+
+# --- the forecast of the day's beginning, counted up for the statistics (SPEC-114) ----------------------
+
+SO_FAR, SOLAR = "sensor.energy_solar_forecast_so_far", "sensor.energy_solar_forecast"
+
+
+def so_far(tmp_path, now, solar=None, own=None):
+    """(state, the kept rows) as the sensor would have them, or None while it is unavailable."""
+    pkg = render(tmp_path, forecast={"entity": "sensor.day0", "attribute": "x", "shape": "map"})
+    sensor, block = sensors(pkg)[SO_FAR]
+    assert SO_FAR not in pkg["recorder"]["exclude"]["entities"]
+    states = {e: ("1", {"hours": rows}) for e, rows in ((SOLAR, solar), (SO_FAR, own)) if rows is not None}
+    kept = native(evaluate(block["variables"]["kept"], states, now=now))
+    if evaluate(sensor["availability"], states, now=now, kept=kept) != "True":
+        return None
+    return float(evaluate(sensor["state"], states, now=now, kept=kept)), kept
+
+
+def rows_of(day, **kwh):
+    return [{"start": int(moment(day, int(h[1:])).timestamp()), "kwh": v} for h, v in kwh.items()]
+
+
+def test_the_days_first_forecast_is_kept_and_counted_up(tmp_path):
+    first, newer = rows_of(0, h10=0.5, h11=1, h12=0.25), rows_of(0, h10=0.1, h11=0.1, h12=0.1)
+    assert so_far(tmp_path, moment(0, 0), first + rows_of(1, h10=9)) == (0, first)
+    assert so_far(tmp_path, moment(0, 10), newer, first)[0] == 0.5          # the running hour counts from its start
+    assert so_far(tmp_path, moment(0, 11, 59), newer, first)[0] == 1.5
+    assert so_far(tmp_path, moment(0, 23), newer, first) == (1.75, first)
+
+
+def test_a_new_day_takes_a_new_forecast_and_nothing_is_invented(tmp_path):
+    old, new = rows_of(0, h10=0.5), rows_of(1, h10=2)
+    assert so_far(tmp_path, moment(1, 0), old + new, old) == (0, new)
+    assert so_far(tmp_path, moment(1, 0), old, old) is None                 # tomorrow is not known yet
+    assert so_far(tmp_path, moment(1, 9)) is None
+
+
+def test_the_kept_forecast_is_a_counter_of_the_day(tmp_path):
+    sensor, _ = sensors(render(tmp_path, forecast={"entity": "sensor.day0", "attribute": "x", "shape": "map"}))[SO_FAR]
+    assert (sensor["state_class"], sensor["device_class"], sensor["unit_of_measurement"]) == ("total", "energy", "kWh")
+    assert _datetime(evaluate(sensor["last_reset"], {}, now=moment(0, 15))) == moment(0, 0)
