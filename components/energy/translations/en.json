@@ -245,18 +245,24 @@
         "week": "Week",
         "month": "Month"
       },
-      "rest": "Without a meter of its own",
+      "view": {
+        "devices": "Devices",
+        "rooms": "Rooms"
+      },
       "offline": "no connection",
-      "no_power": "no power reading",
       "no_data": "no data yet",
       "since": "since {time}",
       "until": "until {time}",
       "within": "part of: {name}",
       "includes": "together with: {names}",
       "two_meters": "two different counters: with the device and in the Energy settings",
-      "apart": "also counted in another row",
-      "unmetered": "without a meter: {names}",
       "incomplete": "the home's use is incomplete",
+      "left": "other",
+      "unassigned": "Not assigned to a room",
+      "at_least": "at least",
+      "elsewhere": "counted in: {name}",
+      "mismatch": "the description does not fit the readings",
+      "unknown": "Nothing is measured in this view",
       "none": "No devices yet. Open Energy in Home Assistant's sidebar, choose Edit in the ⋮ menu at the top, and add a device at the bottom of the page.",
       "unreadable": "Home Assistant's data could not be read",
       "machine": {

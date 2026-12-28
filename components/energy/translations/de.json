@@ -245,18 +245,24 @@
         "week": "Woche",
         "month": "Monat"
       },
-      "rest": "Ohne eigenen Zähler",
+      "view": {
+        "devices": "Geräte",
+        "rooms": "Räume"
+      },
       "offline": "keine Verbindung",
-      "no_power": "keine Leistungsanzeige",
       "no_data": "noch keine Daten",
       "since": "seit {time}",
       "until": "bis {time}",
       "within": "Teil von: {name}",
       "includes": "zusammen mit: {names}",
       "two_meters": "zwei verschiedene Zähler: beim Gerät und in den Energie-Einstellungen",
-      "apart": "auch in einer anderen Zeile enthalten",
-      "unmetered": "ohne Zähler: {names}",
       "incomplete": "Verbrauch des Hauses unvollständig",
+      "left": "übrige",
+      "unassigned": "Keinem Raum zugeordnet",
+      "at_least": "mindestens",
+      "elsewhere": "gezählt in: {name}",
+      "mismatch": "die Beschreibung passt nicht zur Messung",
+      "unknown": "In dieser Ansicht wird nichts gemessen",
       "none": "Noch keine Geräte. Öffne Energie in der Seitenleiste von Home Assistant, wähle oben im Menü ⋮ das Bearbeiten und füge unten auf der Seite ein Gerät hinzu.",
       "unreadable": "Die Daten von Home Assistant konnten nicht gelesen werden",
       "machine": {

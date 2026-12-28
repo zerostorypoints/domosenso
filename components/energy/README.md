@@ -72,7 +72,7 @@ It is an approximation:
 |---|---|
 | `custom:energy-advice-card` | the verdict in large type; a tap turns it to the reasons and the coming prices |
 | `custom:energy-cost-card` | today with the two weeks before as bars, this week, this month, cost per hour now, sold this week |
-| `custom:energy-devices-card` | the devices with a meter of their own, largest first, now, today, this week and this month, and what has no meter; `period: now`, `today`, `week` or `month` is the view it opens on |
+| `custom:energy-devices-card` | the devices with a meter of their own, largest first, now, today, this week and this month, or by room (`view: rooms`); `period: now`, `today`, `week` or `month` is the period it opens on |
 | `custom:energy-device-card` | one device: its power now and over the day, kWh today, this week and this month, voltage and current; `stat` (energy meter) or `rate` (power sensor), or both, `voltage`, `current`, `max` (its full power in W: the card then says how much of it is drawn), `typical: true` (that `max` is only usual for such a device: it says "about") |
 | `custom:energy-flow-card` | `hours: 24` or `168`, `parts` of `chart`, `today`, `now`, `battery` |
 | `custom:energy-now-card` | a picture of what flows where now; the tariff's price, the day's cost and the last 24 hours by source; one sentence about the appliances and each with a mark of its state (wait, may start, runs, done); `parts` of `flow`, `today`, `loads` |
@@ -123,20 +123,23 @@ list within five minutes, without a render or a restart. The card makes no entit
 
 - Day, week (from Monday) and month run up to now, in Home Assistant's time zone, from its long-term statistics. A meter that
   began later says since when, one that stopped until when; nothing is scaled up.
-- "Without a meter of its own" is the home's use less the devices. Now the home is `sensor.energy_home_power`; for a period
-  it is worked out from the grid, solar and battery counters of the same settings, so enter those too. It names the devices
-  whose use it holds because they were silent or began later.
-- If one of the home's own counters began or stopped within the period, the remainder counts only while all of them did,
-  says so, and there are no percentages. With one that has no data at all it is a dash. A solar counter may sleep at night.
+- Only what is known in the period is listed: a device without a meter, with a silent one or without data is not there (since 0.7.0). Per cent are parts of the home's
+  use: now `sensor.energy_home_power`, for a period the grid, solar and battery counters of the same settings, so enter those too.
+- If one of the home's own counters began or stopped within the period, there are no percentages. A solar counter may sleep at night.
 - An external statistic has hourly values only, so its device is up to an hour or more behind.
-- Devices more than 5 % above the home mean that the home's total misses something: a dash instead of a wrong number.
+- Devices more than 5 % above the home mean that the home's total misses something: the list then says so and gives no percentages.
 - A device behind another one's meter is entered there with its upstream device, and is then not counted twice, only for the time the other meter counted.
 - A machine of the component `appliances` with an energy meter (`readings.energy`) is on the list by itself. If the settings have the same
   meter, or the same power sensor, it is one row under the machine's own name (since 0.6.0); a row says when both name different counters, or when two machines share one. One behind another listed meter must be entered in the settings, with that meter as its upstream
   device: only there is said what lies behind what.
-- A machine with only a power sensor is ranked in "now". Nothing says whether another meter holds it, so it is not subtracted from the home's use: it is also in the row of that meter or in the remainder, and says so. Machines without a meter, over a period also those without a counter, are named under the list: their use is in "Without a meter of its own".
+- A machine with only a power sensor is ranked in "now".
 - A tap on a device opens its window in Ramka NG, elsewhere the details of its sensor. The card sends `domosenso-device`, an event that
   bubbles, with `{machine, stat, rate, name}`; who opens something of its own calls `preventDefault()`.
+
+**By room** (since 0.7.0): once `energy-meter` gives a room's sum (`sensor.energy_meter_area_<area>_*`), a switch shows the rooms, each with its own number, the meters its
+devices share with what is behind them, what is left of such a meter, and its other devices; "—" is not measured. The room's number is that entity's and is not worked out
+again, so after a corrected description the rows may add up to something else until the period ends. Last comes what belongs to no room: the home less the rooms.
+A room whose counter began within the period says since when, and its rows count from then. A meter that several devices share is no device and never in the list of devices.
 
 ## Two meters
 

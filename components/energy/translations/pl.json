@@ -245,18 +245,24 @@
         "week": "Tydzień",
         "month": "Miesiąc"
       },
-      "rest": "Bez własnego pomiaru",
+      "view": {
+        "devices": "Urządzenia",
+        "rooms": "Pomieszczenia"
+      },
       "offline": "brak połączenia",
-      "no_power": "brak odczytu mocy",
       "no_data": "jeszcze brak danych",
       "since": "od {time}",
       "until": "do {time}",
       "within": "wliczone w: {name}",
       "includes": "razem z: {names}",
       "two_meters": "dwa różne liczniki: przy urządzeniu i w ustawieniach Energii",
-      "apart": "wliczone też w innym wierszu",
-      "unmetered": "bez licznika: {names}",
       "incomplete": "zużycie domu niepełne",
+      "left": "pozostałe",
+      "unassigned": "Nieprzypisane do pomieszczeń",
+      "at_least": "co najmniej",
+      "elsewhere": "liczone w: {name}",
+      "mismatch": "opis nie zgadza się z pomiarem",
+      "unknown": "W tym widoku nic nie ma pomiaru",
       "none": "Nie ma jeszcze urządzeń. Otwórz Energię w menu bocznym Home Assistanta, w menu ⋮ u góry wybierz edycję i dodaj urządzenie na dole strony.",
       "unreadable": "Nie udało się odczytać danych z Home Assistant",
       "machine": {

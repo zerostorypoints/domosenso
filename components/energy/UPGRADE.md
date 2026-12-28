@@ -1,5 +1,13 @@
 # energy: upgrade notes
 
+## 0.7.0
+
+Nothing to do. `custom:energy-devices-card` (SPEC-113):
+
+- The list holds only devices whose use is known in the period. Gone are the rows "no connection", "no power reading" and "no data yet", the names of what has no meter, and
+  the row "Without a meter of its own".
+- With rooms from `energy-meter` 0.2.0 and `behind` from `appliances` 0.7.0 it has a second view, `view: rooms`. With older ones it stays a list of devices.
+
 ## 0.6.0
 
 Nothing to do. The list of devices names every machine of `appliances` (SPEC-112):

@@ -1,22 +1,23 @@
-// Which devices use the most electricity: now by power, over the day, the week and the month by energy,
-// largest first, and under them what has no meter of its own (SPEC-104).
+// What uses electricity: by device, the largest first (SPEC-104), or by room (SPEC-113); now by power, over the day, the week and the month by energy.
 //
 //   type: custom:energy-devices-card
-//   period: now | today | week | month      # the view it opens on; default now
+//   period: now | today | week | month      # the period it opens on; default now
+//   view: devices | rooms                   # what it opens on; default devices. The rooms are there once energy-meter gives a room's sum
 //
 // The devices are those of Home Assistant's Energy settings (Individual devices), so a new meter needs no
-// render, and the machines of the component appliances; each is there once, and those without a meter are named below (SPEC-112).
-// A tap sends `domosenso-device` {machine, stat, rate, name}; who does not prevent it gets Home Assistant's details. Nothing is calculated from a state or a nominal power; a meter that says nothing says so.
+// render, and the machines of the component appliances; each is there once, and only while its use is known (SPEC-112, SPEC-113).
+// A tap sends `domosenso-device` {machine, stat, rate, name}; who does not prevent it gets Home Assistant's details. Nothing is calculated from a state or a nominal power.
 import { attach, esc, numberOf, onResize } from "./lib/base.js";
 import { define } from "./lib/context.js";
 import { joined, machineName, machinesOf, plugs, readDevices } from "./lib/device-list.js";
 import { periodStart, readSums } from "./lib/device-sums.js";
 import { formatDate } from "./lib/i18n.js";
 import { amount } from "./lib/level.js";
-import { holdOrder, rankNow, rankPeriod } from "./lib/ranking.js";
+import { countedIn, EXCESS_MS, holdOrder, homeSince, rankNow, rankPeriod } from "./lib/ranking.js";
+import { rankRooms, readRooms } from "./lib/rooms.js";
 
 const HOME = "sensor.energy_home_power";
-const PERIODS = ["now", "today", "week", "month"];
+const PERIODS = ["now", "today", "week", "month"], VIEWS = ["devices", "rooms"];
 const TICK = 10_000;
 const WATTS = { W: 1, kW: 1000, MW: 1e6 };
 
@@ -43,14 +44,25 @@ button.r { cursor: pointer; }
 .v { grid-area: v; font-size: var(--t-lead); }
 .v small { font-size: var(--t-sub); color: var(--muted); }
 .s { grid-area: s; font-size: var(--t-sub); color: var(--muted); }
-.r:not([data-kind="on"]) :is(.n, .v) { color: var(--muted); }
-.rest { flex: none; }
-.rest .r .n { color: var(--text); }
-.rest .r .b i { background: var(--faint); opacity: .55; }
+.v .least { display: block; }
+.r:is([data-kind="off"], [data-kind="zero"]) :is(.n, .v) { color: var(--muted); }
+/* A room and what is in it: the number of a place is of no use there, so its column goes. */
+.r[data-key] { grid-template: "n b v s" auto / minmax(0, 5fr) minmax(0, 6fr) 104px 52px; min-height: 46px; padding: 6px 0; }
+.r[data-key] .p { display: none; }
+.r[data-depth="0"] { min-height: 56px; }
+.r[data-depth="0"][data-kind="on"] .n { font-weight: 600; }
+.r[data-depth="1"] .n { padding-left: 26px; }
+.r[data-depth="2"] .n { padding-left: 52px; }
+.r[data-depth="3"] .n { padding-left: 78px; }
+.r:not([data-depth="0"])[data-key] .b i { height: 6px; }
+.r[data-left] .b i { background: var(--faint); opacity: .55; }
+.foot { flex: none; color: var(--muted); font-size: var(--t-sub); }
+.foot:not(:empty) { padding-top: 10px; }
 .empty { color: var(--muted); font-size: var(--t-body); margin: 10px 0; }
 @container (max-width: 480px) {
   .r { grid-template: "p n v s" auto "p b b b" auto / 18px minmax(0, 1fr) auto 44px; column-gap: 10px; row-gap: 6px; }
-  .b:empty { display: none; }
+  .r[data-key] { grid-template: "n v s" auto "b b b" auto / minmax(0, 1fr) auto 44px; }
+  .r .b:empty { display: none; }
   .seg { flex: 1; }
   .seg button { flex: 1; padding: 0 6px; }
 }`;
@@ -58,24 +70,26 @@ button.r { cursor: pointer; }
 const content = {
   mount(host, ctx) {
     const body = attach(host, CSS);
-    body.innerHTML = `<div class="top"><b></b><div class="seg" role="group">${PERIODS.map((p) => `<button type="button" data-period="${p}"></button>`).join("")}</div></div>
-      <div class="empty" hidden></div><div class="list"></div><div class="rest"></div>`;
-    const part = (s) => body.querySelector(s), list = part(".list"), empty = part(".empty");
-    const elements = new Map();          // stat -> its row, kept, so that a tap or the focus survives a redraw
-    let period = ctx.config.period, dead = false;
+    const seg = (what, all) => `<div class="seg" role="group">${all.map((p) => `<button type="button" data-${what}="${p}"></button>`).join("")}</div>`;
+    body.innerHTML = `<div class="top"><b></b>${seg("view", VIEWS)}${seg("period", PERIODS)}</div><div class="empty" hidden></div><div class="list"></div><div class="foot"></div>`;
+    const part = (s) => body.querySelector(s), list = part(".list"), empty = part(".empty"), foot = part(".foot"), views = part("[data-view]").parentNode;
+    const elements = new Map();          // a row's key -> its element, kept, so that a tap or the focus survives a redraw
+    let { period, view } = ctx.config, dead = false;
     let settings = null, sums = null, failed = false;       // the last good answers; sums also carries its period
-    let held = null, excessSince = null;
+    let held = null, excessSince = null, taps = new Map();  // taps: a row's key -> what a tap on it tells
 
     const w = (id) => { const s = ctx.state(id), n = numberOf(s); return n == null ? null : n * (WATTS[s.attrs.unit_of_measurement] ?? 1); };
     const zone = () => ctx.hass.config?.time_zone;
     const t = (key, vars) => ctx.t(`card.devices.${key}`, vars);
     const moment = (ms, how) => formatDate(ctx.hass, new Date(ms), { ...how, timeZone: zone() }), CLOCK = { hour: "2-digit", minute: "2-digit" }, DAY = { day: "numeric", month: "short" };
-    // The rows of the view: over a period only what has a counter. `stat` is the row's key, so one that has only a power goes by that; `meter` is its counter, or null.
-    // unmetered: the names of the machines that no row stands for.
-    function devicesNow() {
-      const { rows, unmetered } = joined(settings?.devices ?? [], machinesOf(ctx.hass), (m) => machineName(ctx, m), plugs(ctx.hass)), now = period === "now";
-      return { devices: rows.filter((r) => now || r.stat).map((r) => ({ ...r, meter: r.stat, stat: r.stat ?? r.rate })), unmetered: [...(now ? [] : rows.filter((r) => !r.stat).map((r) => r.name)), ...unmetered] };
+    // Everything that has a meter: `rows` as Home Assistant's settings and the machines name it, but no meter that several devices share, whichever of its names
+    // the settings use. `stat` is a row's key, so one that has only a power goes by that; `meter` is its counter, or null.
+    function known() {
+      const machines = machinesOf(ctx.hass), rooms = readRooms(ctx.hass), several = new Set(rooms.meters.flatMap((m) => [m.power, m.energy, ...m.sources]).filter(Boolean));
+      const { rows } = joined((settings?.devices ?? []).filter((d) => !several.has(d.stat) && !several.has(d.rate)), machines, (m) => machineName(ctx, m), plugs(ctx.hass));
+      return { machines, rooms, rows: rows.map((r) => ({ ...r, meter: r.stat, stat: r.stat ?? r.rate })) };
     }
+    const byRoom = (rooms) => view === "rooms" && rooms.sums.size > 0;
     // Since when and until when, where a meter did not count the whole period.
     const times = ({ since, until }) => [since == null ? "" : t("since", { time: moment(since, period === "today" ? CLOCK : DAY) }),
       until == null ? "" : t("until", { time: moment(until, period === "today" ? CLOCK : { ...DAY, ...CLOCK }) })];
@@ -87,86 +101,134 @@ const content = {
       if (dead) return;
       settings = got ?? settings;
       let answer = null;
-      const { devices } = devicesNow();
-      if (asked !== "now" && settings && devices.length) {
-        const { home } = settings;
-        answer = await readSums(ctx.hass, [...new Set([...devices.map((d) => d.stat), ...home.plus, ...home.minus])], asked, now);
-      }
+      const { rows, rooms } = known();
+      // Both views at once, so that the switch between them waits for nothing.
+      const counters = [...rows.map((d) => d.meter), ...rooms.meters.map((m) => m.energy), ...[...rooms.sums.values()].map((one) => one.energy)].filter(Boolean);
+      if (asked !== "now" && settings && counters.length) answer = await readSums(ctx.hass, [...new Set([...counters, ...settings.home.plus, ...settings.home.minus])], asked, now);
       if (dead || asked !== period) return;
       if (answer) sums = { ...answer, period: asked };
       else if (sums && (sums.period !== asked || sums.start !== periodStart(asked, now, zone()))) sums = null;
-      failed = !settings || (asked !== "now" && devices.length > 0 && !sums);
+      failed = !settings || (asked !== "now" && counters.length > 0 && !sums);
       draw();
     }
 
-    function ranked(devices) {
-      const now = Date.now(), { home } = settings;
-      if (period !== "now") return rankPeriod({ devices, home, sums });
-      const got = rankNow({ devices, watts: w, homeWatts: w(HOME), excessMs: excessSince == null ? 0 : now - excessSince });
-      excessSince = got.excess ? excessSince ?? now : null;
-      const order = holdOrder(held, got.rows, now);
+    // How long the parts have been above the whole: for a minute that is only the order in which they are read.
+    const patient = () => excessSince == null || Date.now() - excessSince < EXCESS_MS;
+    const believe = (excess) => { excessSince = excess ? excessSince ?? Date.now() : null; };
+    function inOrder(rows) {
+      if (period !== "now") return rows;
+      const order = holdOrder(held, rows, Date.now());
       held = order.held;
-      return { rows: order.rows, rest: got.rest };
+      return order.rows;
     }
 
-    const cells = ({ place, name, notes, word, value, share }, most) => {
-      const known = value != null, text = amount(ctx, value, period === "now" ? 0 : 1);
-      return `<span class="p">${place ?? ""}</span><span class="n">${esc(name)}${notes.length ? `<small>${esc(notes.join(", "))}</small>` : ""}</span>
-        <span class="b">${word ? esc(word) : value > 0 ? `<i style="width:${((100 * value) / most).toFixed(1).replace(/\.0$/, "")}%"></i>` : ""}</span>
-        <span class="v">${esc(text)}${known ? ` <small>${period === "now" ? "W" : "kWh"}</small>` : ""}</span><span class="s">${share == null ? "" : `${share} %`}</span>`;
-    };
+    // `most`: the value of the longest bar.
+    const cells = ({ place, name, notes, value, share, least }, most) => `<span class="p">${place ?? ""}</span><span class="n">${esc(name)}${notes.length ? `<small>${esc(notes.join(", "))}</small>` : ""}</span>
+      <span class="b">${value > 0 ? `<i style="width:${((100 * value) / most).toFixed(1).replace(/\.0$/, "")}%"></i>` : ""}</span>
+      <span class="v">${least ? `<small class="least">${esc(t("at_least"))}</small>` : ""}${esc(amount(ctx, value, period === "now" ? 0 : 1))}${value == null ? "" : ` <small>${period === "now" ? "W" : "kWh"}</small>`}</span><span class="s">${share == null ? "" : `${share} %`}</span>`;
 
-    // The entity whose details a tap opens: the power now, else the meter. An external statistic has none.
-    const target = (d) => { const id = period === "now" ? d?.rate : d?.meter; return id && ctx.state(id).there ? id : null; };
-
-    function drawRow(r, most, d) {
-      let el = elements.get(r.stat);
-      if (!el) {
-        el = document.createElement("button");
+    // One row; `tap`: what a tap tells, null for a row that is no button. `data`: its attributes.
+    function drawRow(key, data, r, most, tap) {
+      const tag = tap ? "button" : "div";
+      let el = elements.get(key);
+      if (el?.localName !== tag) {
+        el = document.createElement(tag);
         el.className = "r";
-        el.dataset.stat = r.stat;
-        el.type = "button";
-        elements.set(r.stat, el);
+        if (tap) el.type = "button";
+        elements.set(key, el);
       }
-      el.dataset.kind = r.kind;
-      const notes = [r.within ? t("within", { name: r.within }) : "", d.also.length ? t("includes", { names: d.also.join(", ") }) : "", d.meters ? t("two_meters") : "", d.apart && r.value > 0 ? t("apart") : "", ...times(r)].filter(Boolean);
-      el.innerHTML = cells({ ...r, notes, word: ["on", "zero"].includes(r.kind) ? "" : t(r.kind) }, most);
+      Object.assign(el.dataset, data);
+      if (tap) taps.set(key, tap);
+      el.innerHTML = cells({ ...r, notes: r.notes.filter(Boolean) }, most);
       return el;
+    }
+    const longest = (rows) => Math.max(0, ...rows.map((r) => r.value ?? 0));
+
+    function deviceRows({ rows }) {
+      const devices = rows.filter((d) => period === "now" || d.meter), by = new Map(devices.map((d) => [d.stat, d]));
+      const got = period === "now" ? rankNow({ devices, watts: w, homeWatts: w(HOME), excessMs: excessSince == null ? 0 : Date.now() - excessSince }) : rankPeriod({ devices, home: settings.home, sums });
+      believe(period === "now" && got.excess);
+      const shown = inOrder(got.rows.filter((r) => r.value != null)), most = longest(shown);
+      foot.textContent = shown.length && got.rest.incomplete && settings.home.plus.length + (period === "now") ? t("incomplete") : "";
+      return shown.map((r) => {
+        const d = by.get(r.stat);
+        return drawRow(r.stat, { stat: r.stat, kind: r.kind }, { ...r, notes: [r.within ? t("within", { name: r.within }) : "", d.also.length ? t("includes", { names: d.also.join(", ") }) : "", d.meters ? t("two_meters") : "", ...times(r)] },
+          most, { machine: d.machine, stat: d.meter, rate: d.rate, name: d.name });
+      });
+    }
+
+    function roomRows({ rows, machines, rooms }) {
+      const now = period === "now", own = new Map(rows.filter((r) => r.machine).map((r) => [r.machine, r]));
+      const sumOf = (area, from) => {
+        const id = rooms.sums.get(area)[now ? "power" : "energy"], { value, since } = !id ? { value: null } : now ? { value: w(id) } : countedIn(from == null ? sums : { ...sums, start: from }, id);
+        return { value, since: since ?? null, complete: !id || ctx.state(id).attrs.complete !== false };
+      };
+      const meterOf = (one) => (now ? one.rate ?? one.power : one.stat ?? one.energy) ?? null;
+      const { rooms: known, bare, unassigned, excess } = rankRooms({
+        meters: rooms.meters, sums: [...rooms.sums.keys()], sumOf, patient: patient(),
+        machines: machines.map((m) => ({ ...m, rate: own.get(m.id)?.rate ?? m.rate, stat: own.get(m.id)?.meter ?? m.stat })),
+        read(one, from) {
+          const id = meterOf(one);
+          if (!id) return null;
+          if (now) { const value = w(id); return { value: value == null ? null : Math.max(0, value), since: null, until: null }; }
+          return countedIn(from == null ? sums : { ...sums, start: from }, id);
+        },
+        home: (from) => { const watts = now ? w(HOME) : null; return now ? (watts == null ? null : Math.max(0, watts)) : homeSince(settings.home, sums, from ?? sums.start); },
+        areaName: (area) => ctx.hass.areas?.[area]?.name ?? machines.find((m) => m.area === area && m.areaName)?.areaName ?? area, nameOf: (m) => machineName(ctx, m),
+      });
+      believe(now && excess);
+      const kind = (value) => (value == null ? "off" : "on"), all = [];
+      const put = (key, depth, r, tap = null, more = {}) => all.push({ stat: key, value: r.value, kind: kind(r.value), data: { key, depth, kind: kind(r.value), ...more }, r: { place: null, ...r }, tap });
+      for (const room of known) {
+        const entities = rooms.sums.get(room.area);
+        put(`room:${room.area}`, 0, { ...room, least: !room.complete && room.value != null, notes: times(room) }, entities ? { machine: null, stat: entities.energy, rate: entities.power, name: room.name } : null);
+        for (const r of room.rows) {
+          const { meter: m, machine } = r, key = r.elsewhere ? `${r.key}@${room.area}` : r.key;
+          const tap = machine ? { machine: machine.id, stat: machine.stat, rate: machine.rate, name: r.name } : m ? { machine: null, stat: m.energy, rate: m.power, name: r.name } : null;
+          put(key, Math.min(r.depth, 3), { ...r, name: r.name ?? t("left"), notes: [r.elsewhere ? t("elsewhere", { name: r.elsewhere }) : "", r.mismatch ? t("mismatch") : "", ...times(r)] }, tap, r.kind === "rest" ? { left: "" } : {});
+        }
+      }
+      for (const room of bare) put(`bare:${room.area}`, 0, { name: room.name, value: null, share: null, notes: [room.names.join(", ")] });
+      put("unassigned", 0, { ...unassigned, name: t("unassigned"), notes: unassigned.incomplete ? [t("incomplete")] : times({ since: unassigned.since }) }, null, { left: "" });
+      foot.textContent = "";
+      const most = longest(all);
+      return inOrder(all).map(({ stat, data, r, tap }) => drawRow(stat, data, r, most, tap));
     }
 
     function draw() {
+      const all = known(), rooms = byRoom(all.rooms), chosen = { view: rooms ? "rooms" : "devices", period };
       part(".top b").textContent = t("title");
-      for (const b of body.querySelectorAll("[data-period]")) {
-        b.textContent = t(`period.${b.dataset.period}`);
-        b.setAttribute("aria-pressed", String(b.dataset.period === period));
+      part(".top b").hidden = !(views.hidden = !all.rooms.sums.size);
+      for (const what of ["view", "period"]) for (const b of body.querySelectorAll(`[data-${what}]`)) {
+        b.textContent = t(`${what}.${b.dataset[what]}`);
+        b.setAttribute("aria-pressed", String(b.dataset[what] === chosen[what]));
       }
-      const { devices, unmetered } = devicesNow(), none = settings && !devices.length, without = settings && unmetered.length ? t("unmetered", { names: unmetered.join(", ") }) : "";
-      const ready = settings && !none && (period === "now" || sums?.period === period);
-      empty.hidden = ready || !(none || failed);
-      empty.textContent = none ? [without && without[0].toUpperCase() + without.slice(1), t("none")].filter(Boolean).join(". ") : failed ? t("unreadable") : "";
-      list.hidden = part(".rest").hidden = !ready;
-      if (!ready) { list.replaceChildren(); part(".rest").replaceChildren(); return; }
-      const { rows, rest } = ranked(devices), most = Math.max(rest.value ?? 0, ...rows.map((r) => r.value ?? 0));
-      const by = new Map(devices.map((d) => [d.stat, d])), next = rows.map((r) => drawRow(r, most, by.get(r.stat)));
+      const none = settings && !rooms && !all.rows.length, ready = settings && !none && (period === "now" || sums?.period === period);
+      taps = new Map();
+      foot.textContent = "";
+      const next = ready ? (rooms ? roomRows(all) : deviceRows(all)) : [];
+      const said = none ? t("none") : ready ? (next.length ? "" : t("unknown")) : failed ? t("unreadable") : "";
+      empty.hidden = !said;
+      empty.textContent = said;
+      list.hidden = !next.length;
       if (next.length !== list.children.length || next.some((el, i) => el !== list.children[i])) list.replaceChildren(...next);
-      const notes = [...(rest.incomplete ? [t("incomplete")] : rest.value == null ? [] : [...times(rest), rest.includes.length ? t("includes", { names: rest.includes.join(", ") }) : ""])].filter(Boolean);
-      if (without) notes.push([notes.pop(), without].filter(Boolean).join(" · "));
-      part(".rest").innerHTML = `<div class="r" data-rest data-kind="${rest.value == null ? "no_data" : "on"}">${cells({ place: null, name: t("rest"), notes, ...rest }, most)}</div>`;
       more();
     }
 
     body.addEventListener("click", (e) => {
-      const chosen = e.target.closest("[data-period]")?.dataset.period, stat = e.target.closest("[data-stat]")?.dataset.stat;
-      const d = stat && devicesNow().devices.find((one) => one.stat === stat), entityId = d && target(d);
-      const told = d && host.dispatchEvent(Object.assign(new Event("domosenso-device", { bubbles: true, composed: true, cancelable: true }), { detail: { machine: d.machine, stat: d.meter, rate: d.rate, name: d.name } }));
-      // As Home Assistant's own cards ask for an entity's details.
-      if (told && entityId) host.dispatchEvent(Object.assign(new Event("hass-more-info", { bubbles: true, composed: true }), { detail: { entityId } }));
-      if (!chosen || chosen === period) return;
-      period = chosen;
+      const period_ = e.target.closest("[data-period]")?.dataset.period, view_ = e.target.closest("[data-view]")?.dataset.view, row = e.target.closest(".r");
+      const detail = row && taps.get(row.dataset.key ?? row.dataset.stat), entityId = detail && (period === "now" ? detail.rate : detail.stat);
+      const told = detail && host.dispatchEvent(Object.assign(new Event("domosenso-device", { bubbles: true, composed: true, cancelable: true }), { detail }));
+      // As Home Assistant's own cards ask for an entity's details; an external statistic has none.
+      if (told && entityId && ctx.state(entityId).there) host.dispatchEvent(Object.assign(new Event("hass-more-info", { bubbles: true, composed: true }), { detail: { entityId } }));
+      if ((period_ ?? period) === period && (view_ ?? view) === view) return;
+      const again = (period_ ?? period) !== period;
+      period = period_ ?? period;
+      view = view_ ?? view;
       held = excessSince = null;
-      failed = false;
+      if (again) failed = false;
       draw();
-      load();
+      if (again) load();
     });
     // The last rows may lie below the edge; the list then fades there.
     const more = () => list.toggleAttribute("data-more", list.scrollHeight - list.clientHeight - list.scrollTop > 4);
@@ -176,7 +238,11 @@ const content = {
     draw();
     load();
     return {
-      reads: () => [...devicesNow().devices.map((d) => d.rate).filter(Boolean), ...machinesOf(ctx.hass).map((m) => m.entity)],
+      reads() {
+        const { rows, machines, rooms } = known();
+        return [...rows.map((d) => d.rate), ...machines.map((m) => m.entity), ...[...rooms.sums.values()].flatMap((one) => [one.power, one.energy]),
+          ...rooms.meters.flatMap((m) => [m.power, `binary_sensor.energy_meter_${m.id}_online`, `binary_sensor.energy_meter_${m.id}_mismatch`])].filter(Boolean);
+      },
       update(c) { ctx = c; draw(); },
       keep(c) { ctx = c; },
       destroy() { dead = true; clearInterval(timer); stop(); body.remove(); },
@@ -188,7 +254,8 @@ define("energy-devices-card", {
   reads: [HOME],
   config(c) {
     if (c.period != null && !PERIODS.includes(c.period)) throw new Error(`energy-devices-card: period must be one of ${PERIODS.join(", ")}`);
-    return { ...c, period: c.period ?? "now" };
+    if (c.view != null && !VIEWS.includes(c.view)) throw new Error(`energy-devices-card: view must be one of ${VIEWS.join(", ")}`);
+    return { ...c, period: c.period ?? "now", view: c.view ?? "devices" };
   },
-  content, size: 6, description: "The devices that use the most electricity, now and over the day, the week and the month",
+  content, size: 6, description: "What uses electricity, by device or by room, now and over the day, the week and the month",
 });

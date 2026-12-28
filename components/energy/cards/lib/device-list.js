@@ -58,7 +58,7 @@ const PREFIX = "sensor.appliances_";
 const known = new Map();
 export const clearMachines = () => known.clear();
 
-// [{entity, id, kind, name (null: by its kind), state, phase, since, ends, starts, finished, runs, stat, rate}], in their order.
+// [{entity, id, kind, name (null: by its kind), state, phase, since, ends, starts, finished, runs, stat, rate, area, areaName, behind}], in their order.
 // runs: whether it works in runs with an end. The sensor says so; one of `appliances` before 0.6.0 has `since` only then.
 export function machinesOf(hass) {
   const found = [];
@@ -74,6 +74,7 @@ export function machinesOf(hass) {
       phase: now.phase ?? null, since: now.since ?? null, ends: now.ends ?? null, starts: now.starts ?? null, finished: now.finished ?? null,
       runs: typeof a.runs === "boolean" ? a.runs : "since" in a,
       stat: a.readings?.energy ?? null, rate: a.readings?.power ?? null,
+      area: a.area == null ? null : String(a.area), areaName: a.area_name ?? null, behind: a.behind ?? null,
     } });
   }
   return found.sort((a, b) => a.order - b.order || (a.m.id < b.m.id ? -1 : 1)).map(({ m }) => m);

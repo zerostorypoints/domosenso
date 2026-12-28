@@ -63,6 +63,18 @@ export function countedIn({ start, end, rows: data }, stat) {
   return { value: sumIn(rows, start, end), since: span && span.from > start ? span.from : null, until: span && span.to < end ? span.to : null };
 }
 
+// From when to when each of the home's counters counted; null for one that did not.
+const spansOf = (home, { start, end, rows }) => [...home.plus, ...home.minus].map((s) => {
+  const of = rows.get(s) ?? [], span = spanOf(of, start, end);
+  // A solar counter is silent at night because nothing is made, not because something is missing.
+  return home.sleeps.includes(s) && of.length ? { from: span?.from ?? start, to: end } : span;
+});
+// What the home used from a moment on; null when one of its counters did not count all of that time.
+export function homeSince(home, sums, from) {
+  const spans = spansOf(home, sums), total = (stats) => sum(stats.map((s) => sumIn(sums.rows.get(s) ?? [], from, sums.end) ?? 0));
+  return spans.length && spans.every((s) => s && s.from <= from && s.to >= sums.end) ? Math.max(0, total(home.plus) - total(home.minus)) : null;
+}
+
 export function rankPeriod({ devices, home, sums: { start, end, rows: data } }) {
   const of = (stat) => data.get(stat) ?? [];
   const rows = devices.map((d) => {
@@ -70,11 +82,7 @@ export function rankPeriod({ devices, home, sums: { start, end, rows: data } }) 
     return { stat: d.stat, name: d.name, within: d.within, kind: value == null ? "no_data" : value < REST_KWH ? "zero" : "on", value, since, until };
   });
   // The home and the devices are set against each other only while all of the home's counters counted.
-  const spans = [...home.plus, ...home.minus].map((s) => {
-    const span = spanOf(of(s), start, end);
-    // A solar counter is silent at night because nothing is made, not because something is missing.
-    return home.sleeps.includes(s) && of(s).length ? { from: span?.from ?? start, to: end } : span;
-  });
+  const spans = spansOf(home, { start, end, rows: data });
   let from = start, to = end, whole = spans.length > 0 && !spans.includes(null);
   if (whole) {
     from = Math.max(...spans.map((s) => s.from));
