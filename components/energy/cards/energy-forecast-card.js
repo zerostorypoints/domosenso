@@ -79,6 +79,8 @@ const CSS = `
 .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 20px; font-size: var(--f-sub); color: var(--muted); }
 .empty { font-size: var(--t-body); color: var(--muted); padding: 18px 20px; border-radius: var(--r-grid); background: var(--card-bg); box-shadow: var(--shadow-card); }
 /* The longest weekday, the Polish Monday, does not fit a fifth of an upright tablet, which has height to spare instead. */
+/* A week over the end of a month has long dates: always under its number. */
+.days[data-level="week"] .top { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 0; } .days[data-level="week"] :is(.name, .date) { grid-area: auto; white-space: nowrap; }
 @container (max-width: 1240px) { .name .long { display: none; } .name .short { display: inline; } .days button { padding-inline: 14px; } }
 @container (max-width: 1000px) { .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; } .name { grid-area: 1 / 1 / 2 / 3; } .date { grid-area: 2 / 1; } }
 @container (max-width: 1000px) { .hours[data-many] .h b { display: none; } }
