@@ -5,6 +5,9 @@
 
   Every meter ends as the same few entities. They only read other entities: those the home names, or
   those of an ESPHome gateway. Nothing here is estimated: what a source does not give has no entity.
+
+  A meter with the role shared has several devices behind it. With it and with `devices` of the home inputs every room gets
+  its sum (SPEC-113): what is behind what is in _tree.jinja, and no screen works a sum out again.
 #]
 [%- from '_models.jinja' import MODELS -%]
 [%- set meters = inputs.meters | default([]) -%]
@@ -52,12 +55,14 @@
 [%- set slugs = [] -%]
 [%- for m in meters -%]
 [%- set at = 'meters[' ~ loop.index0 ~ ']' -%]
-[[ known(at, m, ['id', 'label', 'role', 'phases', 'source']) ]][[ needs(at, m, ['id', 'label', 'role', 'phases', 'source']) ]]
+[[ known(at, m, ['id', 'label', 'role', 'phases', 'source', 'area', 'behind']) ]][[ needs(at, m, ['id', 'label', 'role', 'phases', 'source']) ]]
 [%- if m.id is not string or not m.id or m.id[0] not in LETTERS or m.id.endswith('_') or '__' in m.id or m.id | list | reject('in', ID) | list %][[ fail('energy-meter: ' ~ at ~ '.id must be small letters, digits and single _, with a letter first, not ' ~ m.id) ]][% endif -%]
 [%- if m.id in seen %][[ fail('energy-meter: ' ~ at ~ '.id ' ~ m.id ~ ' is there twice') ]][% endif -%]
 [%- set _ = seen.append(m.id) -%]
 [%- if m.label is not string or not m.label.strip() or '{' in m.label %][[ fail('energy-meter: ' ~ at ~ '.label must be a text without {') ]][% endif -%]
-[[ one_of(at ~ '.role', m.role, ['grid', 'source', 'device']) ]][[ one_of(at ~ '.phases', m.phases, [1, 3]) ]]
+[[ one_of(at ~ '.role', m.role, ['grid', 'source', 'device', 'shared']) ]][[ one_of(at ~ '.phases', m.phases, [1, 3]) ]]
+[%- for k in ['area', 'behind'] if m[k] is defined and m.role != 'shared' %][[ fail('energy-meter: ' ~ at ~ '.' ~ k ~ ' is only for the role shared') ]][% endfor -%]
+[%- if m.area is defined and (m.area is not string or not m.area or m.area | list | reject('in', ID) | list) %][[ fail('energy-meter: ' ~ at ~ '.area must be an area id (small letters, digits and _), not ' ~ m.area) ]][% endif -%]
 [%- set at = at ~ '.source' -%]
 [[ known(at, m.source, ['entities', 'modbus', 'invert']) ]]
 [%- if m.source.entities is not defined and m.source.modbus is not defined %][[ fail('energy-meter: ' ~ at ~ ' needs entities or modbus') ]][% endif -%]
@@ -112,6 +117,8 @@
 [%- endfor -%]
 [%- for name, bus in buses.items() if bus.load | sum > 0.75 %][[ fail('energy-meter: gateway ' ~ name ~ ' cannot read all its meters in time at ' ~ bus.baud ~ ' baud: ' ~ bus.ids | join(', ') ~ '; use a higher baud_rate or a second gateway') ]][% endfor -%]
 [% endset -%]
+[%- set nodes, dark, areas = [], [], [] -%]
+[%- set tree %][% include '_tree.jinja' %][% endset -%]
 [%- macro there(ids, units, online) -%]
 {{ [% if online %]is_state('[[ online ]]', 'on') and [% endif %][% for e in ids %]is_number(states('[[ e ]]')) and state_attr('[[ e ]]', 'unit_of_measurement') in ['[[ units | join("', '") ]]'][% if not loop.last %] and [% endif %][% endfor %] }}
 [%- endmacro -%]
@@ -153,7 +160,69 @@
           id: [[ m.id | yaml ]]
           role: [[ m.role ]]
 [%- endmacro -%]
-[%- if resolved -%]
+[#- Inside {%- -%} of Home Assistant: `w.v`, the watts of every meter that says something; `w.near`, of each one the nearest such meter
+    around it; `w.a`, their areas. `strict`: a meter counts only when nothing silent of another room is behind it, as it holds an unknown
+    amount of that room; those behind it then stand in for it. -#]
+[%- macro survey(tops, strict) -%]
+{%- set nodes = [
+[%- for n in nodes if n.top in tops and n.power %]{'k': '[[ n.key ]]', 'up': [% if n.up %]'[[ n.up ]]'[% else %]none[% endif %], 'a': [% if n.area %]'[[ n.area ]]'[% else %]none[% endif %], 'e': '[[ n.power ]]'}[% if not loop.last %],
+  [% endif %][% endfor %]] -%}
+{%- set w = namespace(v={}, holes={}, near={}, a={}) -%}
+{%- for n in nodes | reverse -%}
+  {%- set factor = {'W': 1, 'kW': 1000}.get(state_attr(n.e, 'unit_of_measurement')) -%}
+  {%- set holes = w.holes.get(n.k, []) -%}
+  {%- set w.a = dict(w.a, **{n.k: n.a}) -%}
+  {%- if factor and is_number(states(n.e))[% if strict %] and not holes | reject('eq', n.a) | list[% endif %] -%}
+    {%- set w.v = dict(w.v, **{n.k: states(n.e) | float * factor}) -%}
+  {%- elif n.up -%}
+    {%- set w.holes = dict(w.holes, **{n.up: w.holes.get(n.up, []) + holes + [n.a]}) -%}
+  {%- endif -%}
+{%- endfor -%}
+{%- for n in nodes -%}
+  {%- set w.near = dict(w.near, **{n.k: n.up if n.up in w.v else w.near.get(n.up)}) -%}
+{%- endfor -%}
+[%- endmacro -%]
+[#- What a room draws: of each branch the outermost meter that says something, less what stands in another room behind it. -#]
+[%- macro room(area, want) -%]
+[%- set tops = nodes | selectattr('area', 'eq', area) | map(attribute='top') | unique | list -%]
+[[ survey(tops, true) ]]
+[%- if want == 'complete' -%]
+{%- set s = namespace(whole=true, inside={}) -%}
+{%- for n in nodes -%}
+  {%- set s.inside = dict(s.inside, **{n.k: (n.up in w.v and w.a[n.up] == '[[ area ]]') or s.inside.get(n.up, false)}) -%}
+  {%- if n.a == '[[ area ]]' and n.k not in w.v and not s.inside[n.k] %}{% set s.whole = false %}{% endif -%}
+{%- endfor -%}
+{{ s.whole }}
+[%- elif want == 'there' -%]
+{{ nodes | selectattr('a', 'eq', '[[ area ]]') | map(attribute='k') | select('in', w.v) | list | length > 0 }}
+[%- else -%]
+{%- set s = namespace(sum=0) -%}
+{%- for n in nodes if n.k in w.v -%}
+  {%- set s.sum = s.sum + w.v[n.k] * ((1 if n.a == '[[ area ]]' else 0) - (1 if w.near[n.k] and w.a[w.near[n.k]] == '[[ area ]]' else 0)) -%}
+{%- endfor -%}
+{{ [s.sum, 0] | max | round(1) }}
+[%- endif -%]
+[%- endmacro -%]
+[%- macro over(m) -%]
+[%- set key = 'meter:' ~ m.id -%]
+[[ survey(nodes | selectattr('key', 'eq', key) | map(attribute='top') | list, false) ]]
+{%- set s = namespace(inner=0) -%}
+{%- for k, watts in w.v.items() if w.near[k] == '[[ key ]]' %}{% set s.inner = s.inner + watts %}{% endfor -%}
+{{ '[[ key ]]' in w.v and s.inner > w.v['[[ key ]]'] * 1.05 and s.inner > w.v['[[ key ]]'] + 50 }}
+[%- endmacro -%]
+[%- macro room_name_of(area) -%]
+[%- set ns = namespace(name=area | replace('_', ' ')) -%]
+[%- for r in (home.rooms | default([])) if r.area | default(r.id) == area and '{' not in room_name(r) %][% set ns.name = room_name(r) %][% endfor -%]
+[[ ns.name ]]
+[%- endmacro -%]
+[%- macro room_about(area, what) -%]
+[%- set title = room_name_of(area) ~ ' ' ~ what %]
+      - name: [[ title | yaml ]]
+        unique_id: energy_meter_area_[[ area ]]_[[ what ]]
+        default_entity_id: sensor.energy_meter_area_[[ area ]]_[[ what ]]
+[%- endmacro -%]
+[%- set drawing = nodes | selectattr('power') | selectattr('area') | map(attribute='area') | unique | list -%]
+[%- if resolved or drawing -%]
 # Electricity meters (SPEC-103): every meter as the same few entities. Read only, nothing estimated.
 template:
   - sensor:
@@ -165,6 +234,23 @@ template:
 [%- if m.from[forward] is defined %][[ energy(m, 'energy', 'energy', m.from[forward]) ]][% endif -%]
 [%- if m.from[back] is defined %][[ energy(m, 'energy returned', 'energy_returned', m.from[back]) ]][% endif -%]
 [%- endfor %]
+[%- for area in drawing -%]
+[[ room_about(area, 'power') ]]
+        device_class: power
+        state_class: measurement
+        unit_of_measurement: W
+        availability: >-
+          [[ room(area, 'there') | indent(10) ]]
+        state: >-
+          [[ room(area, 'sum') | indent(10) ]]
+        attributes:
+          component: energy-meter
+          area: [[ area | yaml ]]
+          complete: >-
+            [[ room(area, 'complete') | indent(12) ]]
+          unmeasured: "{{ [[ dark | selectattr('area', 'eq', area) | map(attribute='id') | list ]] }}"
+[%- endfor %]
+[%- if resolved %]
   - binary_sensor:
 [%- for m in resolved -%]
 [[ about(m, 'online', 'online') ]]
@@ -175,5 +261,51 @@ template:
           component: energy-meter
           id: [[ m.id | yaml ]]
           role: [[ m.role ]]
+[%- if m.role == 'shared' %]
+[%- set n = nodes | selectattr('key', 'eq', 'meter:' ~ m.id) | first %]
+[%- set sources = ([m.from.power] if m.from.power is defined else m.from.phase_power) + ([m.from.energy] if m.from.energy is defined else []) + ([m.from.energy_returned] if m.from.energy_returned is defined else []) %]
+          # What the screens need to draw the meter among the others. Here, as this sensor is there also while the meter is silent.
+          label: [[ m.label | yaml ]]
+          area: [[ n.area | yaml if n.area else '"{{ none }}"' ]]
+          behind: [[ m.behind | yaml if m.behind is defined else '"{{ none }}"' ]]
+          power: [[ n.power ]]
+          energy: [[ n.energy or '"{{ none }}"' ]]
+          sources: "{{ [[ sources ]] }}"
+[%- endif %]
+[%- endfor %]
+[%- endif %]
+[%- for m in resolved if m.role == 'shared' and nodes | selectattr('up', 'eq', 'meter:' ~ m.id) | selectattr('power') | list %]
+[%- set key = 'meter:' ~ m.id %]
+[%- set title = m.label ~ ' description does not fit' %]
+[%- set warning = 'binary_sensor.energy_meter_' ~ m.id ~ '_mismatch' %]
+  # More behind it than through it: what is entered as `behind` does not fit the wiring. Two minutes, as the meters are read one after the other.
+  - triggers:
+      - trigger: template
+        id: over
+        value_template: >-
+          [[ over(m) | indent(10) ]]
+        for:
+          minutes: 2
+      - trigger: time_pattern
+        id: hourly
+        hours: "/1"
+    conditions:
+      - condition: template
+        value_template: >-
+          {%- set said = is_state('[[ warning ]]', 'on') or trigger.id == 'over' -%}
+          {%- if not said %}{{ false }}{% else -%}
+          [[ over(m) | indent(10) ]]
+          {%- endif -%}
+    binary_sensor:
+      - name: [[ title | yaml ]]
+        unique_id: energy_meter_[[ m.id ]]_mismatch
+        default_entity_id: [[ warning ]]
+        device_class: problem
+        state: "{{ true }}"
+        auto_off:
+          hours: 24
+        attributes:
+          component: energy-meter
+          id: [[ m.id | yaml ]]
 [%- endfor %]
 [%- endif %]

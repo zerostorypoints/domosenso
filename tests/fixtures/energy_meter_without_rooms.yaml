@@ -1,0 +1,111 @@
+# Electricity meters (SPEC-103): every meter as the same few entities. Read only, nothing estimated.
+template:
+  - sensor:
+      - name: "Main power"
+        unique_id: energy_meter_grid_power
+        default_entity_id: sensor.energy_meter_grid_power
+        device_class: power
+        state_class: measurement
+        unit_of_measurement: W
+        availability: "{{ is_number(states('sensor.a')) and state_attr('sensor.a', 'unit_of_measurement') in ['W', 'kW'] and is_number(states('sensor.b')) and state_attr('sensor.b', 'unit_of_measurement') in ['W', 'kW'] and is_number(states('sensor.c')) and state_attr('sensor.c', 'unit_of_measurement') in ['W', 'kW'] }}"
+        state: "{{ ((states('sensor.a') | float * (1000 if state_attr('sensor.a', 'unit_of_measurement') == 'kW' else 1) + states('sensor.b') | float * (1000 if state_attr('sensor.b', 'unit_of_measurement') == 'kW' else 1) + states('sensor.c') | float * (1000 if state_attr('sensor.c', 'unit_of_measurement') == 'kW' else 1))) | round(1) + 0 }}"
+        attributes:
+          component: energy-meter
+          id: "grid"
+          role: grid
+          phases: 3
+      - name: "Main power L1"
+        unique_id: energy_meter_grid_power_l1
+        default_entity_id: sensor.energy_meter_grid_power_l1
+        device_class: power
+        state_class: measurement
+        unit_of_measurement: W
+        availability: "{{ is_number(states('sensor.a')) and state_attr('sensor.a', 'unit_of_measurement') in ['W', 'kW'] }}"
+        state: "{{ ((states('sensor.a') | float * (1000 if state_attr('sensor.a', 'unit_of_measurement') == 'kW' else 1))) | round(1) + 0 }}"
+        attributes:
+          component: energy-meter
+          id: "grid"
+          role: grid
+          phases: 3
+      - name: "Main power L2"
+        unique_id: energy_meter_grid_power_l2
+        default_entity_id: sensor.energy_meter_grid_power_l2
+        device_class: power
+        state_class: measurement
+        unit_of_measurement: W
+        availability: "{{ is_number(states('sensor.b')) and state_attr('sensor.b', 'unit_of_measurement') in ['W', 'kW'] }}"
+        state: "{{ ((states('sensor.b') | float * (1000 if state_attr('sensor.b', 'unit_of_measurement') == 'kW' else 1))) | round(1) + 0 }}"
+        attributes:
+          component: energy-meter
+          id: "grid"
+          role: grid
+          phases: 3
+      - name: "Main power L3"
+        unique_id: energy_meter_grid_power_l3
+        default_entity_id: sensor.energy_meter_grid_power_l3
+        device_class: power
+        state_class: measurement
+        unit_of_measurement: W
+        availability: "{{ is_number(states('sensor.c')) and state_attr('sensor.c', 'unit_of_measurement') in ['W', 'kW'] }}"
+        state: "{{ ((states('sensor.c') | float * (1000 if state_attr('sensor.c', 'unit_of_measurement') == 'kW' else 1))) | round(1) + 0 }}"
+        attributes:
+          component: energy-meter
+          id: "grid"
+          role: grid
+          phases: 3
+      - name: "Main energy"
+        unique_id: energy_meter_grid_energy
+        default_entity_id: sensor.energy_meter_grid_energy
+        device_class: energy
+        state_class: total_increasing
+        unit_of_measurement: kWh
+        availability: "{{ is_number(states('sensor.in')) and state_attr('sensor.in', 'unit_of_measurement') in ['Wh', 'kWh'] }}"
+        state: "{{ (states('sensor.in') | float * (0.001 if state_attr('sensor.in', 'unit_of_measurement') == 'Wh' else 1)) | round(3) }}"
+        attributes:
+          component: energy-meter
+          id: "grid"
+          role: grid
+      - name: "Main energy returned"
+        unique_id: energy_meter_grid_energy_returned
+        default_entity_id: sensor.energy_meter_grid_energy_returned
+        device_class: energy
+        state_class: total_increasing
+        unit_of_measurement: kWh
+        availability: "{{ is_number(states('sensor.out')) and state_attr('sensor.out', 'unit_of_measurement') in ['Wh', 'kWh'] }}"
+        state: "{{ (states('sensor.out') | float * (0.001 if state_attr('sensor.out', 'unit_of_measurement') == 'Wh' else 1)) | round(3) }}"
+        attributes:
+          component: energy-meter
+          id: "grid"
+          role: grid
+      - name: "Plug power"
+        unique_id: energy_meter_plug_power
+        default_entity_id: sensor.energy_meter_plug_power
+        device_class: power
+        state_class: measurement
+        unit_of_measurement: W
+        availability: "{{ is_number(states('sensor.p')) and state_attr('sensor.p', 'unit_of_measurement') in ['W', 'kW'] }}"
+        state: "{{ ((states('sensor.p') | float * (1000 if state_attr('sensor.p', 'unit_of_measurement') == 'kW' else 1))) | round(1) + 0 }}"
+        attributes:
+          component: energy-meter
+          id: "plug"
+          role: device
+          phases: 1
+  - binary_sensor:
+      - name: "Main online"
+        unique_id: energy_meter_grid_online
+        default_entity_id: binary_sensor.energy_meter_grid_online
+        device_class: connectivity
+        state: "{{ is_number(states('sensor.a')) and state_attr('sensor.a', 'unit_of_measurement') in ['W', 'kW'] and is_number(states('sensor.b')) and state_attr('sensor.b', 'unit_of_measurement') in ['W', 'kW'] and is_number(states('sensor.c')) and state_attr('sensor.c', 'unit_of_measurement') in ['W', 'kW'] }}"
+        attributes:
+          component: energy-meter
+          id: "grid"
+          role: grid
+      - name: "Plug online"
+        unique_id: energy_meter_plug_online
+        default_entity_id: binary_sensor.energy_meter_plug_online
+        device_class: connectivity
+        state: "{{ is_number(states('sensor.p')) and state_attr('sensor.p', 'unit_of_measurement') in ['W', 'kW'] }}"
+        attributes:
+          component: energy-meter
+          id: "plug"
+          role: device

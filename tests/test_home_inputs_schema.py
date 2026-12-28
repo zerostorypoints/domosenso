@@ -115,3 +115,9 @@ def test_energy_load_requires_meter_and_activity(tmp_path):
             tmp_path,
             "rooms:\n  - {id: x, name: X}\nenergy:\n  loads:\n    - {id: p, label: P, meter: sensor.m}\n",
         )
+
+
+def test_a_device_may_name_the_shared_meter_it_is_behind(tmp_path):
+    load(tmp_path, "rooms:\n  - {id: living, name: Living}\ndevices:\n  - {id: tv, kind: tv, area: living_room, behind: tv_strip}\n")
+    with pytest.raises(DomosensoError, match="behind"):
+        load(tmp_path, "rooms:\n  - {id: living, name: Living}\ndevices:\n  - {id: tv, kind: tv, behind: TV strip}\n")

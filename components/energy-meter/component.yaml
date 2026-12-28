@@ -85,3 +85,4 @@ tested:
   esphome: ["2026.12.2"]        # config and compile of the demo device file
   homes: 0
 local_only: true
+uses_home: optional           # `devices` (SPEC-112, SPEC-113): what each measures, in which room, behind which shared meter; without them there are no rooms
