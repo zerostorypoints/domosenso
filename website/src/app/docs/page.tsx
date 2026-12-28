@@ -8,6 +8,7 @@ export const metadata = meta('Documentation','/docs/');
 const descriptions:Record<string,string> = {
   'licensing':'Apache-2.0, the selected historical component releases and third-party notices.',
   'getting-started':'The full onboarding reference: host access, device discovery and your first home project.',
+  'tablet-requirements':'Choose a tablet for Frame, check Samsung and USB settings, and test sleep and wake over two days.',
   'compatibility':'What the framework owns, what your home owns, and the contracts between them.',
   'upgrades':'Changes to component contracts and the steps to take when updating.',
   'contributing':'How to propose a reusable change, validate it and submit a pull request.',
