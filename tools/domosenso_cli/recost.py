@@ -32,6 +32,7 @@ from domosenso_cli.report import Reporter
 connect = _connect
 HOUR = 3600_000
 SMALL = 0.00005
+KEPT = Path(".domosenso") / "recost"
 COST, GREEN = "_cost", "_energy_green"
 # Of each: what a supply says of a kWh, as a factor, and the word for an hour of which it said nothing.
 KINDS = {COST: ("price", 1, "unpriced"), GREEN: ("green", 0.01, "unknown")}
@@ -40,7 +41,6 @@ KINDS = {COST: ("price", 1, "unpriced"), GREEN: ("green", 0.01, "unknown")}
 async def _hours(ha, ids: list[str]) -> dict[str, list[dict]]:
     """Energy in kWh, whatever unit a person chose to see it in."""
     return await history._hours(ha, ids, {"energy": "kWh"})
-KEPT = Path(".domosenso") / "recost"
 
 
 def utcnow() -> datetime:

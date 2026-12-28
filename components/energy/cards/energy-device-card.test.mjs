@@ -212,3 +212,31 @@ test("without a cost there is no line for it", async (t) => {
   assert.equal(figure(card, "run"), "This wash 0.8 kWh");
   assert.equal(all(card, "[data-price], [data-cost]").length, 0);
 });
+
+// ---- How much of it came from the sun (SPEC-115)
+const SUN = { ...priced, [`${TV}_energy_green`]: state(3, { unit_of_measurement: "kWh", complete: true }), [`${TV}_power_green`]: state(900, { unit_of_measurement: "W" }) };
+const sunny = (m) => (m.period === "hour" ? { [`${TV}_energy`]: [row(FIRST, 1), row(MONDAY, 3)] } : { [`${TV}_energy`]: [row(MIDNIGHT, 1), row(MIDNIGHT + 10 * HOUR, 1), LAST], [`${TV}_energy_green`]: [row(MIDNIGHT + 10 * HOUR, 0.5), LAST] });
+const sunOf = (card, key) => { const el = all(card, `[data-figure="${key}"] [data-sun]`)[0]; return el ? words(el) : null; };
+const pieces = (card, key) => Object.fromEntries(all(card, `[data-figure="${key}"] [data-part]`).map((i) => [i.dataset.part, Math.round(Number(i.style.flexGrow) * 100) / 100]));
+
+test("under each cost the bar of its source and how much came from the sun", async (t) => {
+  const { card } = mount(t, { config: COSTLY, states: SUN, stats: sunny, language: "pl" });
+  card.run = { label: "To pranie", kwh: 0.8, cost: 0.31, green: 0.4 };
+  await settle();
+  assert.equal(sunOf(card, "run"), "50 % ze słońca");
+  assert.deepEqual(pieces(card, "run"), { sun: 0.4, grid: 0.4 });
+  assert.equal(sunOf(card, "today"), "50 % ze słońca, od 10:00");
+  assert.deepEqual(pieces(card, "today"), { sun: 0.5, grid: 0.5, unknown: 1 });
+  assert.equal(sunOf(card, "week"), "50 % ze słońca, od 18 cze");
+  card.run = { label: "To pranie", kwh: 0.8, cost: 0.31, green: null };
+  assert.equal(sunOf(card, "run"), "");
+  card.run = { label: "To pranie", kwh: 0, cost: 0, green: 0 };
+  assert.equal(sunOf(card, "run"), "", "nothing used, nothing said");
+});
+
+test("without the sun's counter the window is as before", async (t) => {
+  const { card } = mount(t, { config: COSTLY, states: priced, stats: costly, language: "pl" });
+  card.run = { label: "To pranie", kwh: 0.8, cost: 0.31, green: null };
+  await settle();
+  assert.equal(all(card, "[data-sun], .mix").length, 0);
+});

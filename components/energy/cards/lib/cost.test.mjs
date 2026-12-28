@@ -40,3 +40,14 @@ test("what a kWh costs now, and where it comes from", () => {
   assert.equal(mixText(ctx({}), `${TV}_cost_rate`), "");
   assert.equal(priceOf(hass(mixed(1, {})), `${TV}_cost_rate`), "sensor.energy_supply_isle_price");
 });
+
+test("of a battery it says how much of it the sun had charged, once the home counts the sun", () => {
+  const say = (mix, green, more = { [`${TV}_power_green`]: st(1, "W") }) => mixText(ctx({ ...mixed(0.28, mix), "sensor.energy_battery_content_price": state(0.28, { green }), ...more }), `${TV}_cost_rate`).replaceAll("\u00a0", " ");
+  const all = { grid: 0, solar: 0, battery: 100 };
+  assert.equal(say(all, 60.4), "card.device.price_one 0,28 zł/kWh card.device.all.battery_part 60 %");
+  assert.equal(say(all, 100), "card.device.price_one 0,28 zł/kWh card.device.all.battery_sun");
+  assert.equal(say(all, 0.2), "card.device.price_one 0,28 zł/kWh card.device.all.battery_grid");
+  assert.equal(say({ grid: 40, solar: 0, battery: 60 }, 60), "card.device.price_mix 0,28 zł/kWh card.device.part.battery_part 60 % 60 %, card.device.part.grid 40 %");
+  assert.equal(say(all, null), "card.device.price_one 0,28 zł/kWh card.device.all.battery");
+  assert.equal(say(all, 60, {}), "card.device.price_one 0,28 zł/kWh card.device.all.battery");
+});

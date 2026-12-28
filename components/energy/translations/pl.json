@@ -280,7 +280,13 @@
         "coffee_machine": "Ekspres do kawy",
         "fridge": "Lodówka"
       },
-      "cost_since": "Koszt od {time}"
+      "cost_since": "Koszt od {time}",
+      "from_sun": "{share} ze słońca",
+      "source": {
+        "sun": "ze słońca",
+        "grid": "z sieci",
+        "unknown": "nie wiadomo skąd"
+      }
     },
     "device": {
       "now": "teraz",
@@ -301,14 +307,20 @@
       "part": {
         "grid": "{share} z sieci",
         "solar": "{share} ze słońca",
-        "battery": "{share} z baterii"
+        "battery": "{share} z baterii",
+        "battery_part": "{share} z baterii (w {sun} naładowanej słońcem)",
+        "battery_sun": "{share} z baterii (naładowanej słońcem)",
+        "battery_grid": "{share} z baterii (naładowanej z sieci)"
       },
       "all": {
         "grid": "z sieci",
         "grid_cheap": "z sieci, tania taryfa",
         "grid_dear": "z sieci, droga taryfa",
         "solar": "ze słońca",
-        "battery": "z baterii"
+        "battery": "z baterii",
+        "battery_part": "z baterii, w {sun} naładowanej słońcem",
+        "battery_sun": "z baterii, naładowanej słońcem",
+        "battery_grid": "z baterii, naładowanej z sieci"
       }
     },
     "forecast": {

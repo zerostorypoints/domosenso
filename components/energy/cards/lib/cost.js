@@ -1,10 +1,12 @@
 // What electricity costs, as the component energy-meter counts it (SPEC-115): each device, shared meter and room has a cost beside its kWh and a rate
 // beside its power, by the price of the place it hangs on. Nothing is worked out here: what has no such entity has no cost.
 import { numberOf } from "./base.js";
+import { hasGreen } from "./green.js";
 import { amount, levelNow, moneyUnit } from "./level.js";
 
 const METER = /^(sensor\.energy_meter_.+)_(energy|power)$/, COST = /^sensor\.energy_meter_.+_cost$/, RATE = /^sensor\.energy_meter_.+_cost_rate$/;
 const SMALL = 0.005;
+export const BATTERY = "sensor.energy_battery_content_price";
 
 // The entity of what a counter's kWh cost, or of what a power costs an hour; null where there is none.
 export function costOf(hass, id) {
@@ -28,8 +30,11 @@ export function mixText(ctx, rate) {
   const { value, unit } = money(ctx, n, st.attrs.unit_of_measurement ?? "PLN/kWh"), price = `${value} ${unit}`, t = (key, vars) => ctx.t(`card.device.${key}`, vars);
   const parts = Object.entries(mix ?? {}).filter(([, part]) => part > 0).sort((a, b) => b[1] - a[1]);
   if (!parts.length) return t("price", { price });
-  if (parts.length > 1) return t("price_mix", { price, parts: parts.map(([source, part]) => t(`part.${source}`, { share: `${part}\u00a0%` })).join(", ") });
+  // What is in the battery came from the sun and from the grid; said only in a home whose screens tell the sun's part at all.
+  const charged = hasGreen(ctx.hass, true) ? ctx.state(BATTERY).attrs.green : null, sun = typeof charged === "number" ? Math.round(charged) : null;
+  const how = (source) => (source !== "battery" || sun == null ? source : sun <= 0 ? "battery_grid" : sun >= 100 ? "battery_sun" : "battery_part"), vars = { sun: `${sun}\u00a0%` };
+  if (parts.length > 1) return t("price_mix", { price, parts: parts.map(([source, part]) => t(`part.${how(source)}`, { share: `${part}\u00a0%`, ...(how(source) === "battery_part" && vars) })).join(", ") });
   // The words for the tariff only where the home fixed what is cheap: a guess by the coming prices would change them during the day.
   const level = parts[0][0] === "grid" && ctx.state("sensor.energy_price_now").attrs.cheap_below != null ? levelNow(ctx)?.level : null;
-  return t("price_one", { price, from: t(`all.${parts[0][0]}${level === "cheap" || level === "dear" ? `_${level}` : ""}`) });
+  return t("price_one", { price, from: t(`all.${how(parts[0][0])}${level === "cheap" || level === "dear" ? `_${level}` : ""}`, how(parts[0][0]) === "battery_part" ? vars : undefined) });
 }
