@@ -69,9 +69,9 @@
     },
     {
       "id": "energy",
-      "version": "0.5.4",
-      "tag": "energy/0.5.4",
-      "commit": "61a7388fc0f3c23e756ced831e9a3ad054c3fdef",
+      "version": "0.6.0",
+      "tag": "energy/0.6.0",
+      "commit": "fb40e030f6b54155bd2cbf5c293c4f50798f610b",
       "limitations": [
         "In use in one home since December 2026, but the release records no field-tested home yet; checked on Home Assistant 2026.12.2.",
         "Needs at least one live power reading, of the grid or of the home. Without a price it shows sources only: no cost and no advice. Costs count from the installation.",
@@ -182,9 +182,9 @@
     },
     {
       "id": "ramka",
-      "version": "0.67.0",
-      "tag": "ramka/0.67.0",
-      "commit": "2dc345e200a2e5d638ae15df7cff48fd6ef2b5b1",
+      "version": "0.68.0",
+      "tag": "ramka/0.68.0",
+      "commit": "fb40e030f6b54155bd2cbf5c293c4f50798f610b",
       "limitations": [
         "Field experience is limited to the maintainer’s installation. Review device compatibility for your home."
       ]
