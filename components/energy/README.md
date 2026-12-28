@@ -76,7 +76,7 @@ It is an approximation:
 | `custom:energy-device-card` | one device: its power now and over the day, kWh today, this week and this month, voltage and current; `stat` (energy meter) or `rate` (power sensor), or both, `voltage`, `current`, `max` (its full power in W: the card then says how much of it is drawn), `typical: true` (that `max` is only usual for such a device: it says "about") |
 | `custom:energy-flow-card` | `hours: 24` or `168`, `parts` of `chart`, `today`, `now`, `battery` |
 | `custom:energy-now-card` | a picture of what flows where now; the tariff's price, the day's cost and the last 24 hours by source; one sentence about the appliances and each with a mark of its state (wait, may start, runs, done); `parts` of `flow`, `today`, `loads` |
-| `custom:energy-forecast-card` | what the sun should give: five days, the chosen one by hour, and today's forecast beside what was made |
+| `custom:energy-forecast-card` | what the sun should give and what it gave beside its forecast: days by hour, weeks and months by day |
 | `custom:energy-meters-card` | the grid's meter and the green one side by side, which feeds the home, the day by source, the last 24 hours |
 
 They need no Ramka. Ramka NG opens its page Energy on `energy-now-card` with `energy: true`; a tap leads to the
@@ -113,6 +113,9 @@ forecast:
 - `weather` is a sensor whose attribute `hourly` holds Open-Meteo's `time`, `weather_code` and `cloud_cover` ([the one Ramka's weather uses](../ramka/README.md#hourly-forecast-source),
   with `cloud_cover` added to its request). The card then shows the sky of each day and hour and how much of it the clouds cover in the hours the panels work, the main reason for a weak day.
   Shade and snow on the panels it cannot know.
+- Day, Week and Month over the tiles choose what a tile is; the tiles scroll back up to 400 days. An outline is the forecast, the fill what was made, and
+  a tapped bar says both. This needs `today.solar`, and the recorder must keep `sensor.energy_solar_today` and `sensor.energy_solar_forecast_so_far`.
+- Compared is with the forecast as it stood when the day began. It is kept from 0.8.0 on; a day without it shows only what was made and is left out of the difference.
 - The advice reads today and tomorrow only.
 
 ## Devices that use the most
