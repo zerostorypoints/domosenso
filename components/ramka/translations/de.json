@@ -1572,7 +1572,6 @@
       "forecast": "Prognose"
     },
     "appliances": {
-      "laundry": "Wäsche",
       "unassigned": "Nicht zugeordnet",
       "unassigned_hint": "Den Bereich legst du in Home Assistant fest.",
       "none": "Noch kein Gerät eingerichtet",
@@ -1848,6 +1847,8 @@
         "many": "{count} Geräte",
         "other": "{count} Geräte"
       },
+      "cost_day": "24 h: {cost}",
+      "now_is": "jetzt {value}",
       "room_is": "{value} im Raum",
       "target_is": "eingestellt {value}"
     },
@@ -1898,6 +1899,7 @@
         }
       },
       "climate": {
+        "turn_on_only": "Einschalten",
         "turn_on": "Einschalten: {mode}",
         "turn_off": "Ausschalten",
         "choose": "Wähle zuerst einen Modus, dann schalte ein.",

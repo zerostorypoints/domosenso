@@ -309,3 +309,21 @@ test("a replacement unit never inherits a pending temperature or power hold", as
   assert.deepEqual(temp.calls, []);
   assert.deepEqual(power.calls, []);
 });
+
+test("a floor heating with its thermostat: temperatures on its card, and a control that asks for no mode", async (t) => {
+  const make = (mode, state, more = {}) => {
+    const ctx = homeOf(mode, { hvac_modes: ["off", "heat_cool"], supported_features: 385, current_temperature: 22.5, temperature: 23, min_temp: 5, max_temp: 45, fan_mode: undefined, fan_modes: undefined }, { id: "floor", ...more }), s = ctx.hass.states["sensor.appliances_floor"];
+    Object.assign(s, { state }); Object.assign(s.attributes, { kind: "floor_heating", climate: "climate.floor" }); delete s.attributes.last_mode;
+    return ctx;
+  };
+  for (const [mode, state, word] of [["heat_cool", "heating", "warming"], ["heat_cool", "idle", "at_rest"], ["off", "off", "off"]]) assert.equal(only(make(mode, state)).state, word);
+  const ctx = make("heat_cool", "idle"), m = only(ctx);
+  assert.deepEqual(lines(ctx, m, NOW).small, ["teraz 22,5°", "ustawione 23°"]);
+  const v = show(t, ctx);
+  assert.equal(v.$$("[data-mode]").length, 0);
+  assert.doesNotMatch(v.host.textContent, /chłodzenie|Tryb/);
+  const off = make("off", "off"), w = show(t, off), on = w.$$("button").find((b) => b.textContent.trim() === "Włącz");
+  assert.ok(on, w.host.textContent);
+  await hold(on); await quiet();
+  assert.deepEqual(off.calls[0], ["climate.set_hvac_mode", { entity_id: "climate.floor", hvac_mode: "heat_cool" }]);
+});

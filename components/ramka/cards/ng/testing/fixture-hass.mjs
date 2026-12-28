@@ -506,6 +506,10 @@ function energyStatistics(req, id) {
   return out;
 }
 
+// What one counter counted in a period, for recorder/statistic_during_period: a day of the home, or of a device.
+const statistics24 = async (req, states) => ({ change: req.statistic_id === "sensor.energy_cost_today" ? 18.66
+  : (await bySource({ ...req.fixed_period, period: "hour", statistic_ids: [req.statistic_id] }, states, statistics))[req.statistic_id]?.reduce((n, r) => n + r.change, 0) });
+
 // A statistics answer for recorder/statistics_during_period: 24 hourly means around a value. CO₂
 // (a value over 300) has a closed-room morning: a peak over 1200 around 9 o'clock, back to the
 // value by the afternoon, each hour's max a little over its mean (the Air screen's patches).
@@ -604,6 +608,7 @@ export function makeHass(config, o, onChange = () => {}) {
     language: o.lang || "en", states,
     hassUrl: (p) => p,
     callWS: (req) => Promise.resolve(req?.type === "energy/get_prefs" ? energyPrefs(o.lang) : req?.type === "recorder/statistics_during_period" ? bySource(req, states, statistics)
+      : req?.type === "recorder/statistic_during_period" ? statistics24(req, states)
       : req?.type === "history/history_during_period" ? bySource(req, states, history) : {}),
     callApi: (method, path) => Promise.resolve(path.startsWith("calendars/") ? calendarEvents(o.calendar === "none") : {}),
     connection,

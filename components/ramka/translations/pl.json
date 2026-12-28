@@ -1572,7 +1572,6 @@
       "forecast": "Prognoza"
     },
     "appliances": {
-      "laundry": "Pranie",
       "unassigned": "Nieprzypisane",
       "unassigned_hint": "Obszar ustawisz w Home Assistant.",
       "none": "Nie ma jeszcze żadnych urządzeń",
@@ -1620,7 +1619,7 @@
         "kettle": "Czajnik",
         "coffee_machine": "Ekspres do kawy",
         "fridge": "Lodówka",
-        "floor_heating": "Ogrzewanie podłogi",
+        "floor_heating": "Ogrzewanie podłogowe",
         "water_heater": "Zasobnik CWU"
       },
       "mid": {
@@ -1637,7 +1636,7 @@
         "kettle": "czajnik",
         "coffee_machine": "ekspres do kawy",
         "fridge": "lodówka",
-        "floor_heating": "ogrzewanie podłogi",
+        "floor_heating": "ogrzewanie podłogowe",
         "water_heater": "zasobnik CWU"
       },
       "state": {
@@ -1848,6 +1847,8 @@
         "many": "{count} urządzeń",
         "other": "{count} urządzenia"
       },
+      "cost_day": "24 h: {cost}",
+      "now_is": "teraz {value}",
       "room_is": "w pokoju {value}",
       "target_is": "ustawione {value}"
     },
@@ -1898,6 +1899,7 @@
         }
       },
       "climate": {
+        "turn_on_only": "Włącz",
         "turn_on": "Włącz: {mode}",
         "turn_off": "Wyłącz",
         "choose": "Najpierw wybierz tryb, potem włącz.",

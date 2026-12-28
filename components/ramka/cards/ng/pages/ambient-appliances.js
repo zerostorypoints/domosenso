@@ -5,7 +5,7 @@
 // More than three machines are one screen too (widgets/appliance-layout.js): those that are on large, or as tiles where they
 // are more than three; the ones at rest are one quiet line. If all rest they are equal tiles, or names.
 //
-// A tap opens the space's page. No command leaves from here: there is no control on the screen.
+// A tap on a device opens its window over the screen, as on the page (widgets/appliance-sheet.js); beside them it opens the space's page.
 //
 // Ambient (pages/ambient.js) has it as the step `appliances` from the rotation list. The step `appliances:<space id>` opens
 // on that room (the page's `sub`): by the screen's `appliances_mode` while something in it is active
@@ -15,6 +15,7 @@ import { active, activeUntil, displayWord, lines, meterIds, runs, spaces as ever
 import { mountMachine } from "../widgets/appliance.js";
 import { wideOf } from "../widgets/appliance-fit.js";
 import { columnsFor, isOn, layoutOf } from "../widgets/appliance-layout.js";
+import { openMachine } from "../widgets/appliance-sheet.js";
 import { TILE_CSS, arrange, fitter, restingCount, sizesOf, text, tile, weightOf, widthOf } from "../widgets/appliance-tile.js";
 import { FAR_LARGE } from "../design/tokens.js";
 import { mountHome } from "./appliances-home.js";
@@ -167,6 +168,7 @@ export const AMBIENT_APPLIANCES = {
     return {
       update: draw,
       onCover(c) { ctx = c; part.onCover(c); },
+      tap(path) { const el = path.find((n) => n.dataset?.appliance); return !!el && openMachine(ctx, el.dataset.appliance); },
       view: () => rooms().findIndex((s) => s.id === room) + 1,
       step(dir) {
         const ids = [null, ...rooms().map((s) => s.id)], n = ids.length;

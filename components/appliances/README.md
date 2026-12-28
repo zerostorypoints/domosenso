@@ -47,6 +47,7 @@ shown as an automatic one.
 
 A `floor_heating` and a `water_heater` (a hot water tank with an electric heater) are switched by their own thermostat. They take `power` alone (`entity` and an optional `above`): `heating` while they draw
 more than `above`, else `idle`. Nothing tells how warm the floor or the water is.
+A `floor_heating` may name its thermostat, `climate: climate.bathroom_floor`: a screen then shows the temperatures and sets the thermostat, and the state is `off` while that is off and nothing is drawn.
 
 A `fridge` is always on. It takes `power` (`entity` and an optional `above` only), `door`, or both: `cooling` while its compressor draws more than `above`, else `idle`, without `power`
 `no_data`. `idle` does not say that it is cold inside: name a sensor for that in `readings.temperature`. Nothing here warns of a door left open. Never switch its plug.
@@ -239,7 +240,7 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 | `behind` | the shared meter of `energy-meter` that measures it with others (SPEC-117), or null |
 | `component` | `appliances`, by which a surface finds the sensors |
 | `player` | a speaker's media player |
-| `climate`, `last_mode` | an air conditioner's climate entity, and its last mode that was not `off`: null until one was seen, kept over a restart |
+| `climate`, `last_mode` | the climate entity of an air conditioner or a floor heating, and, of the first only, its last mode that was not `off`: null until one was seen, kept over a restart |
 | `memory` | the rules' own notes, not for reading |
 
 A speaker's sensor has only `component`, `id`, `kind`, `label`, `order`, `player`, `controls`, `readings`, `area`, `area_name`, `contact`,

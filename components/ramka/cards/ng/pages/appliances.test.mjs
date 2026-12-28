@@ -334,7 +334,7 @@ test("more than one space opens with the whole home, as does a space that vanish
 
 test("the whole home: a room's name leads to it, a device opens as in its room", (t) => {
   const went = [], opened = [], ctx = Object.assign(ctxOf([washer(), dryer(), dishes()], { went, config: { helpers: { appliances_motion: "input_select.motion" } } }), { openSheet: (id) => opened.push(id) }), v = show(ctx, t);
-  assert.deepEqual([...v.host.querySelectorAll("[data-room]")].map((b) => [b.dataset.room, b.textContent.trim()]), [["bathroom", "Pranie"], ["kitchen", "Kuchnia"]]);
+  assert.deepEqual([...v.host.querySelectorAll("[data-room]")].map((b) => [b.dataset.room, b.textContent.trim()]), [["bathroom", "Łazienka"], ["kitchen", "Kuchnia"]]);
   v.host.querySelector('[data-room="kitchen"]').click();
   assert.deepEqual(went.pop(), { page: "appliances", sub: "kitchen" });
   v.card("dryer").click();
@@ -462,7 +462,7 @@ const area = (id) => ({ area: id, area_name: id.toUpperCase() });
 
 test("the rail has one entry: the only space, or the home with the most urgent dot", () => {
   const all = [washer({}), m("dryer", "done", { ...bath, finished: iso(13, 5) })], fault = m("dishwasher", "error", kitchen), of = (list, o) => rail(ctxOf(list, o)).map((b) => [b.dataset.sub, b.textContent, b.getAttribute("aria-current"), b.className]);
-  assert.deepEqual(of(all), [["bathroom", "Pranie", "page", "dot routine"]]);
+  assert.deepEqual(of(all), [["bathroom", "Łazienka", "page", "dot routine"]]);
   assert.deepEqual(of([...all, dishes()]), [[undefined, "Urządzenia", "page", "dot routine"]]);
   assert.deepEqual(of([...all, fault], { sub: "bathroom" }), [[undefined, "Urządzenia", "page", "dot"]]);
   assert.deepEqual(rail(ctxOf([])).map((b) => [b.dataset.sub, b.textContent]), [[undefined, "Urządzenia"]]);
@@ -479,7 +479,7 @@ test("only a rail with such a page draws together on a short screen", () => {
 test("the row of rooms is the way into a room and back, and stays where it is; an only room has none", (t) => {
   const all = [washer({ state: undefined }), dryer(), m("dishwasher", "done", { ...kitchen, finished: iso(14, 0) })], went = [], v = show(ctxOf(all, { went }), t);
   const bar = () => [...v.host.querySelectorAll(".apr button")].map((b) => [b.dataset.view, ...[...b.querySelectorAll("b, small")].map((e) => plain(e.textContent)), b.getAttribute("aria-pressed")]);
-  assert.deepEqual(bar(), [["whole-home", "Cały dom", "3 urządzenia", "true"], ["bathroom", "Pranie", "24 min", "false"], ["kitchen", "Kuchnia", "Można wyjąć", "false"]]);
+  assert.deepEqual(bar(), [["whole-home", "Cały dom", "3 urządzenia", "true"], ["bathroom", "Łazienka", "24 min", "false"], ["kitchen", "Kuchnia", "Można wyjąć", "false"]]);
   const first = v.host.querySelector(".apr");
   v.host.querySelector('[data-view="kitchen"]').click();
   assert.deepEqual(went.pop(), { page: "appliances", sub: "kitchen" });
@@ -601,7 +601,7 @@ test("every form of a device in its room says its own power, or a dash, and no m
 
 test("where costs are counted every form says what the device costs an hour, below its power", (t) => {
   const P = "sensor.energy_meter_device_dishwasher_power", R = "sensor.energy_meter_device_dishwasher_cost_rate", paid = { [P]: val("1800", "W"), [R]: val("2.15", "PLN/h") };
-  const cost = (v, id) => { const el = v.card(id).querySelector(".pw .ct"); return el && plain(el.textContent); }, of = (list) => { const ctx = ctxOf(list); Object.assign(ctx.hass.states, paid); return ctx; };
+  const cost = (v, id) => { const el = v.card(id).querySelector(".ct"); return el && !el.hidden ? plain(el.textContent) : null; }, of = (list) => { const ctx = ctxOf(list); Object.assign(ctx.hass.states, paid); return ctx; };
   const dish = dishes({ ...bath, readings: { power: P } }), v = show(of([dish, dryer()]), t);
   assert.deepEqual([cost(v, "dishwasher"), cost(v, "dryer"), watts(v, "dryer")], ["2,15 zł/h", null, "—"], "large cards");
   assert.match(plain(v.card("dishwasher").getAttribute("aria-label")), /, 1800 W, 2,15 zł\/h$/);
@@ -636,7 +636,7 @@ test("an open room is called by its name and has its sum beside it; the whole ho
   const at = (sub, over = sum) => { const ctx = ctxOf([washer(), dishes()], { sub, config }); Object.assign(ctx.hass.states, over); return ctx; };
   const says = (ctx) => [APPLIANCES.title(ctx), plain(APPLIANCES.figure(ctx)?.text ?? ""), APPLIANCES.figure(ctx)?.go ?? null], go = { page: "energy", sub: "rooms" };
   assert.deepEqual(says(at("kitchen")), ["Kuchnia", "1950 W", go]);
-  assert.deepEqual(says(at("bathroom")), ["Pranie", "—", go], "a room without a sum looks like the others");
+  assert.deepEqual(says(at("bathroom")), ["Łazienka", "—", go], "a room without a sum looks like the others");
   assert.deepEqual(says(at(null)), ["Urządzenia", "2600 W", go]);
   assert.deepEqual(says(at(null, {})), ["Urządzenia", "", null]);
   const v = show(at("kitchen"), t);

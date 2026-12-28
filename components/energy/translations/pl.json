@@ -279,7 +279,7 @@
         "kettle": "Czajnik",
         "coffee_machine": "Ekspres do kawy",
         "fridge": "Lodówka",
-        "floor_heating": "Ogrzewanie podłogi",
+        "floor_heating": "Ogrzewanie podłogowe",
         "water_heater": "Zasobnik CWU"
       },
       "cost_since": "Koszt od {time}",

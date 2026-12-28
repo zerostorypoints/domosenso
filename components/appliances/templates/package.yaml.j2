@@ -146,10 +146,11 @@
 [%- for k in SOUND if a.kind != 'speaker' and a[k] is defined %][[ fail('appliances: ' ~ id ~ ': a ' ~ a.kind ~ ' has no ' ~ k) ]][% endfor -%]
 [%- for k, domain in SOUND.items() if a[k] is defined %][[ entity(id ~ '.' ~ k, a[k], domain) ]][% endfor -%]
 [%- elif SOUND | select('in', a) | list %][[ fail('appliances: ' ~ id ~ ': a ' ~ a.kind ~ ' has no ' ~ (SOUND | select('in', a) | first)) ]]
-[%- elif a.player is defined or a.climate is defined %][[ fail('appliances: ' ~ id ~ ': a ' ~ a.kind ~ ' has no ' ~ ('player' if a.player is defined else 'climate')) ]]
+[%- elif a.player is defined or (a.climate is defined and a.kind != 'floor_heating') %][[ fail('appliances: ' ~ id ~ ': a ' ~ a.kind ~ ' has no ' ~ ('player' if a.player is defined else 'climate')) ]]
 [%- elif a.kind in ALWAYS -%]
 [%- for k in ['state'] + ([] if a.kind == 'fridge' else ['door']) + SMART if a[k] is defined %][[ fail('appliances: ' ~ id ~ ': a ' ~ a.kind ~ ' has no ' ~ k) ]][% endfor -%]
 [%- if a.power is not defined and a.door is not defined %][[ fail('appliances: ' ~ id ~ (' needs power or door' if a.kind == 'fridge' else ' needs power')) ]][% endif -%]
+[%- if a.climate is defined %][[ entity(id ~ '.climate', a.climate, 'climate') ]][% endif -%]
 [%- elif a.kind in COOKS and a.state is defined %][[ fail('appliances: ' ~ id ~ ': a ' ~ a.kind ~ ' has no state; use power') ]]
 [%- elif (a.state is defined) == (a.power is defined) %][[ fail('appliances: ' ~ id ~ ' needs state or power, one of the two') ]][% endif -%]
 [%- if a.door is defined %][[ entity(id ~ '.door', a.door) ]][% endif -%]
@@ -357,7 +358,7 @@ template:
         state: "{{ device.state }}"
 [%- endfor %]
 [%- for a in fridges %]
-[%- set watched = ([a.power.entity] if a.power is defined else []) + ([a.door] if a.door is defined else []) %]
+[%- set watched = ([a.power.entity] if a.power is defined else []) + ([a.door] if a.door is defined else []) + ([a.climate] if a.climate is defined else []) %]
 [%- if a.kind == 'fridge' %]
   # A fridge is always on: its power tells whether the compressor works now, nothing tells whether it keeps the cold. The minute is for a changed Area.
 [%- else %]
@@ -381,8 +382,8 @@ template:
         {%- set factor = {'W': 1, 'kW': 1000}.get(state_attr('[[ a.power.entity ]]', 'unit_of_measurement')) -%}
         {%- set gone = factor is none or not is_number(reading) -%}
         {%- set held = states('sensor.appliances_[[ a.id ]]') -%}
-        {%- set short = reading in ['unavailable', 'unknown'] and held in ['[[ ALWAYS[a.kind] ]]', 'idle'] and states.[[ a.power.entity ]] is not none and now() - states.[[ a.power.entity ]].last_updated <= timedelta(minutes=2) -%}
-        {%- set state = held if short else 'offline' if gone else '[[ ALWAYS[a.kind] ]]' if reading | float * factor > [[ a.power.above ]] else 'idle' -%}
+        {%- set short = reading in ['unavailable', 'unknown'] and held in ['[[ ALWAYS[a.kind] ]]', 'idle'[% if a.climate is defined %], 'off'[% endif %]] and states.[[ a.power.entity ]] is not none and now() - states.[[ a.power.entity ]].last_updated <= timedelta(minutes=2) -%}
+        {%- set state = held if short else 'offline' if gone else '[[ ALWAYS[a.kind] ]]' if reading | float * factor > [[ a.power.above ]] else [% if a.climate is defined %]'off' if is_state('[[ a.climate ]]', 'off') else [% endif %]'idle' -%}
 [%- else %]
         {%- set gone = none -%}
         {%- set state = 'no_data' -%}
@@ -409,6 +410,9 @@ template:
           door: "{{ device.door }}"
           door_entity: "{{ [% if a.door is defined %]'[[ a.door ]]'[% else %]none[% endif %] }}"
           readings: "{{ [[ readings(a) ]] }}"
+[%- if a.climate is defined %]
+          climate: "[[ a.climate ]]"
+[%- endif %]
 [%- for k in ['area', 'area_name', 'contact'] %]
           [[ k ]]: "{{ device.[[ k ]] }}"
 [%- endfor %]

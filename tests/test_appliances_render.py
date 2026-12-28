@@ -1574,6 +1574,17 @@ def test_what_a_thermostat_switches_heats_or_rests(tmp_path, kind):
     assert says == ["heating", "offline"]
 
 
+def test_a_floor_heating_knows_its_thermostat(tmp_path):
+    entry = {"id": "h", "kind": "floor_heating", "power": {"entity": "sensor.p"}, "climate": "climate.floor"}
+    for mode, watts, state in [("heat_cool", "1350", "heating"), ("heat_cool", "1", "idle"), ("off", "1", "off"), ("off", "1350", "heating"), ("unavailable", "1", "idle")]:
+        said_state, said = fridge_says(tmp_path, entry, {"sensor.p": (watts, {"unit_of_measurement": "W"}), "climate.floor": (mode, {})})
+        assert (said_state, said["climate"]) == (state, "climate.floor"), (mode, watts)
+    assert "climate.floor" in render(tmp_path, [entry])["template"][0]["triggers"][2]["entity_id"]
+    for change, text in [({"climate": "sensor.x"}, "climate must be a climate entity"), ({"kind": "water_heater"}, "a water_heater has no climate")]:
+        with pytest.raises(RenderError, match=re.escape(text)):
+            render(tmp_path, [{**entry, **change}])
+
+
 @pytest.mark.parametrize("change, text", [
     ({"state": "sensor.x"}, "a water_heater has no state"), ({"door": "binary_sensor.d"}, "a water_heater has no door"),
     ({"power": None}, "needs power"), ({"power": {"entity": "sensor.p", "end_after": 5}}, "end_after")])

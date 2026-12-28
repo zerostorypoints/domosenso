@@ -20,6 +20,7 @@ import { checkCommands } from "./widgets/appliance-command.js";
 import { measureAnew } from "./widgets/appliance.js";
 import { pageOf, hasPage, watched } from "./shell/pages.js";
 import { railHtml, RAIL_CSS } from "./shell/rail.js";
+import { onDays } from "./widgets/cost.js";
 import { headerHtml, timeText, HEADER_CSS, figureIn, aroundFigure } from "./shell/header.js";
 import { morphElement } from "./widgets/morph.js";
 import { attentionEntities, attentionItems, pillAction, markCompact, PILL_CSS } from "./shell/pill.js";
@@ -50,6 +51,8 @@ import "./pages/weather.js";
 // The sheets that are no page's own register on import too.
 import "./widgets/warnings-sheet.js";
 
+// How long a window stays over Ambient after the last touch.
+const SHEET_MS = 60000;
 const APP_CSS = `
 /* What Home Assistant leaves of the screen: under its bar and inside the safe areas, which its view pads. */
 :host { display: block; height: var(--ramka-height, calc(100dvh - var(--kiosk-header-height, var(--header-height, 0px))
@@ -289,6 +292,7 @@ class RamkaApp extends HTMLElement {
       this._ro.observe(this);
     }
     this._frameChanged = () => this._render(this._hass, { force: true });
+    this._noDays = onDays(() => { if (this._hass) this._render(this._hass, { force: true }); });
     window.addEventListener("domosenso-frame-timer-host", this._frameChanged);
     this._frameBack = () => {
       if (!this._hass || this._shown.missing !== false || this.hidden || this.closest("[hidden]")) return;
@@ -306,6 +310,7 @@ class RamkaApp extends HTMLElement {
   // and what was on screen forgotten, so connectedCallback mounts afresh.
   disconnectedCallback() {
     this._stopBack();
+    this._noDays?.();
     window.removeEventListener("domosenso-frame-timer-host", this._frameChanged);
     window.removeEventListener("domosenso-frame-back", this._frameBack);
     this._timers?.destroy();
@@ -576,6 +581,7 @@ class RamkaApp extends HTMLElement {
   // A local screen's way back to Ambient. The home's automation does it for a shared screen; here the
   // Dashboard shown, another page or a touch starts the time again.
   _waitForAmbient(ui, s, touched = false) {
+    if (touched) this._waitSheet();
     if (!this._config?.local) return;
     // It has no stand to be put back on: that choice counts as a minute.
     const seconds = ui !== "dashboard" ? 0 : s.back === "stand" ? 60 : Number(s.back) || 0;
@@ -590,6 +596,12 @@ class RamkaApp extends HTMLElement {
       this._render(this._hass);
     }, seconds * 1000);
     this._backTimer?.unref?.();
+  }
+  // A window over Ambient closes by itself: nobody may be there to do it, and the screens stand still meanwhile.
+  _waitSheet() {
+    clearTimeout(this._sheetTimer);
+    this._sheetTimer = this._sheet && this._ctxNow?.ui === "ambient" ? setTimeout(() => { if (this._ctxNow?.ui === "ambient") this._closeSheet(); }, SHEET_MS) : null;
+    this._sheetTimer?.unref?.();
   }
   _stopBack() {
     clearTimeout(this._backTimer);
@@ -612,6 +624,7 @@ class RamkaApp extends HTMLElement {
   _go(route) {
     this._pendingMachine = null;
     if (!this._hass) return;
+    if (this._sheet && this._shown.ui === "ambient") this._store.setUi(this._hass, "dashboard");
     this._closeSheet(false);
     this._store.go(this._hass, route);
     this._render(this._hass);
@@ -636,6 +649,7 @@ class RamkaApp extends HTMLElement {
     const end = card.hasAttribute("aria-label") ? null : keepKeyboard(card, this.shadowRoot, sheet.title?.(ctx) ?? "");
     const release = end && (() => { end(); return () => (from?.isConnected ? from : same && this.shadowRoot.querySelector(`[${same}]`))?.focus?.({ preventScroll: true }); });
     this._sheet = { id: realId, handle, release };
+    this._waitSheet();
     if (this._ctxNow) this._ctxNow.sheet = realId;
     this._coverBy("sheet", true);
   }
@@ -645,6 +659,7 @@ class RamkaApp extends HTMLElement {
     this._sheet.handle.destroy?.();
     const refocus = this._sheet.release?.();
     this._sheet = null;
+    this._waitSheet();
     this._ambient?.pass?.hold("sheet", false);
     const el = this._el.sheet;
     el.classList.remove("on");
@@ -713,7 +728,9 @@ class RamkaApp extends HTMLElement {
     const path = e.composedPath().filter((n) => n?.nodeType === 1);
     const hit = (sel) => path.find((n) => n.matches(sel));
 
-    if (this._shown.ui === "ambient") {
+    // A window over Ambient has its own buttons, as on a page; a second quick tap on what lies under it does nothing.
+    if (this._shown.ui === "ambient" && this._sheet && !path.includes(this._el.sheet)) return;
+    if (this._shown.ui === "ambient" && !this._sheet) {
       const machine = hit("[data-machine-target]");
       if (machine) {
         this._goMachine({ kind:machine.dataset.kind, entity:machine.dataset.machineTarget, quick:machine.hasAttribute("data-quick") });

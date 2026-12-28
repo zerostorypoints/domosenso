@@ -70,12 +70,12 @@ test("before the large text gets tight, name and line do: long names and an end 
   }
 });
 
-test("a tile's power stands right of its state, on a line of its own only where that is too narrow", () => {
+test("a tile's power is the largest of its words, on a line of its own; in a strip, which is low, at the right of the state", () => {
   const at = (w, h, big, power, o) => fitTiles([{ ...tile("Oven", big), power }], { w, h }, NEAR, o), one = (f) => f.items[0];
   for (const [w, h] of [[380, 320], [575, 280], [222, 202]]) {
     const without = at(w, h, "Off"), on = at(w, h, "Off", "1800\u00a0W"), dash = at(w, h, "Unknown", "\u2014");
-    assert.equal(one(on).th, one(without).th, `${w}x${h}: the same line`);
-    assert.ok(on.items[0].whole && dash.items[0].whole && one(on).tw > one(without).tw);
+    assert.ok(one(on).power > one(on).big && one(on).th > one(without).th && !one(on).aside, `${w}x${h}`);
+    assert.ok(on.items[0].whole && dash.items[0].whole);
   }
   const narrow = at(150, 240, "Jetzt ausräumen", "1800\u00a0W");
   assert.ok(one(narrow).whole && one(narrow).tw <= 150 && one(narrow).th > one(at(150, 240, "Jetzt ausräumen")).th, "its own line");
@@ -85,11 +85,20 @@ test("a tile's power stands right of its state, on a line of its own only where 
 
 test("a cost takes a line below the power, and the words give it its place", () => {
   const near = { nm: [15, 21], big: [20, 40], ln: [13, 18], rest: 30, whole: 150 }, one = (more) => fitTiles([{ name: "Dishwasher", big: "Rinsing", said: [["Ends 22:19"]], rest: false, ...more }], { w: 300, h: 330 }, near).items[0];
-  const power = "1800\u00a0W", plain = one({ power }), paid = one({ power, cost: "2.15\u00a0zł/h" });
+  const power = "1800\u00a0W", plain = one({ power }), paid = one({ power, cost: ["2.15\u00a0zł/h", "24 h: 9.10\u00a0zł"] });
   assert.ok(paid.whole && paid.th > plain.th && paid.th <= 330, `${paid.th} > ${plain.th}`);
-  assert.deepEqual(one({ power, cost: "" }), plain);
-  assert.deepEqual([one({ power, cost: "2.15\u00a0zł/h", big: "On" }).aside, one({ power, cost: "2.15\u00a0zł/h", big: "Take out the dishes now" }).aside], [true, false], "its lines end level at the right, and begin level below the words");
-  assert.ok(one({ power: "5\u00a0W", cost: "12.15\u00a0zł/h" }).tw >= one({ power: "5\u00a0W" }).tw);
+  assert.deepEqual(one({ power, cost: undefined }), plain);
+  assert.ok(one({ power: "5\u00a0W", cost: ["12.15\u00a0zł/h"] }).whole);
+});
+
+test("a home too full for whole machines says in large what they draw, all in one size, before the line below", () => {
+  const near = { nm: [15, 21, 13], big: [20, 40, 15], ln: [13, 18, 12], rest: 30, whole: 150 }, name = (big, power, cost) => ({ name: "Oven", big, power, cost, said: [["Since 20:31"], ["Since 20:31"], ["Since 20:31"]], rest: false });
+  const all = [name("Runs", "1789\u00a0W", ["1.05\u00a0€/h", "24 h: 0.46\u00a0€"]), name("Unknown", "\u2014"), name("Off", "0\u00a0W", ["24 h: 0.46\u00a0€"])];
+  const f = fitTiles(all, { w: 166, h: 127 }, near, { even: true, aside: false });
+  assert.equal(f.form, "crop");
+  assert.deepEqual([new Set(f.items.map((i) => i.power)).size, new Set(f.items.map((i) => i.big)).size], [1, 1]);
+  assert.ok(f.items[0].power >= 127 * .2 && f.items[0].power >= 1.8 * f.items[0].big, JSON.stringify(f.items[0]));
+  assert.ok(f.items.every((i) => i.whole && i.th <= 127));
 });
 
 test("a sun beside the cost has its width counted", () => {

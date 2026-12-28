@@ -3,7 +3,7 @@
 import { formatDate } from "../../lib/i18n.js";
 import { kindOf } from "./appliance-kinds.js";
 import { isOn, layoutOf } from "./appliance-layout.js";
-import { ownRate } from "./cost.js";
+import { ownCost, ownRate } from "./cost.js";
 import { sunOf, sunSign } from "./sun-sign.js";
 import { isKnown, ownPower, wattsOf } from "./room-power.js";
 
@@ -128,7 +128,7 @@ export function tvOf(ctx, m) {
   const a = ctx.hass.states[m.player]?.attributes ?? {}, on = m.state === "showing";
   return { source: on ? name(a.source) ?? name(a.app_name) ?? "" : "", volume: on && typeof a.volume_level === "number" ? a.volume_level : null, muted: on && a.is_volume_muted === true };
 }
-// What an air conditioner's climate entity tells: {now, target, low, high, fan}, the temperatures as numbers, null where there is none.
+// What the climate entity of an air conditioner or a floor heating tells: {now, target, low, high, fan}, the temperatures as numbers, null where there is none.
 export function climateOf(ctx, m) {
   const a = (m.climate && ctx.hass.states[m.climate]?.attributes) || {}, on = !["off", "offline"].includes(m.state), known = m.state !== "offline";
   const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null), set = (v) => (on ? num(v) : null);
@@ -142,10 +142,10 @@ const LINE = 30;
 export const short = (s, most = LINE) => (s.length > most ? `${s.slice(0, most - 1).trimEnd()}…` : s);
 
 // title: what plays, for a card with the room to say it in large. status: the state in a word; phase: what it does, where `big` does not say it already; big: what matters now;
-// small: when; power: what it draws, or a dash; cost: what that costs an hour, where it is counted; sun: beside it, how much the sun gives of it ({html, label}); meter: all its plug measures, for across the room; settings: program, temperature, spin and door. What is not known is not there.
+// small: when; power: what it draws, or a dash; cost: what that costs an hour and what it cost in the last 24 hours, where it is counted; sun: beside the first, how much the sun gives of it ({html, label}); meter: all its plug measures, for across the room; settings: program, temperature, spin and door. What is not known is not there.
 export function lines(ctx, m, now) {
-  const cost = ownRate(ctx, m), power = m.readings?.power, sun = cost ? sunOf(ctx, power) : null;
-  return { ...wordsOf(ctx, m, now), power: ownPower(ctx, m), ...(cost && { cost }), ...(sun && { sun: { html: sunSign(ctx, power), label: sun.label } }) };
+  const cost = ownCost(ctx, m), power = m.readings?.power, sun = cost.length && cost[0] === ownRate(ctx, m) ? sunOf(ctx, power) : null;
+  return { ...wordsOf(ctx, m, now), power: ownPower(ctx, m), ...(cost.length && { cost }), ...(sun && { sun: { html: sunSign(ctx, power), label: sun.label } }) };
 }
 function wordsOf(ctx, m, now) {
   const t = (key, vars) => ctx.t(`ng.appliances.${key}`, vars), when = (key, d) => (d ? [t(key, { time: clock(ctx, d, now) })] : []);
@@ -156,7 +156,7 @@ function wordsOf(ctx, m, now) {
   let phase = "", big = status, small = [];
   if (m.climate) {
     const c = climateOf(ctx, m), target = targetOf(ctx, c);
-    small = [...(c.now !== null ? [t("room_is", { value: degrees(ctx, c.now) })] : []), ...(target ? [t("target_is", { value: target })] : [])];
+    small = [...(c.now !== null ? [t(kindOf(m).always ? "now_is" : "room_is", { value: degrees(ctx, c.now) })] : []), ...(target ? [t("target_is", { value: target })] : [])];
     return { status, phase, big, small, meter: meter(ctx, m), settings: [] };
   }
   if (m.kind === "tv") return { status, phase, big: short(tvOf(ctx, m).source) || status, small, meter: meter(ctx, m), settings: [] };
@@ -249,14 +249,10 @@ export function spaces(ctx, { all: every = true } = {}) {
     by.get(id).push(m);
   }
   const all = [...by].map(([id, list]) => ({ id, machines: list, laundry: list.some(works) && list.filter(works).every((m) => kindOf(m).laundry) }));
-  const laundries = all.filter((s) => s.laundry && s.id !== UNASSIGNED).length;
   const called = (s) => s.machines.find((m) => m.area_name)?.area_name ?? s.id;
-  // "Laundry" says more than "Bathroom", unless another space of the home is called so.
-  const laundryName = ctx.t("ng.appliances.laundry"), same = (a, b) => a.toLowerCase() === b.toLowerCase();
-  const generic = (s) => s.laundry && laundries === 1 && !all.some((o) => o.id !== s.id && o.id !== UNASSIGNED && same(called(o), laundryName));
   return all.sort((a, b) => (a.id === UNASSIGNED) - (b.id === UNASSIGNED)).map((s) => ({
     id: s.id, machines: s.machines, icon: kindOf(s.machines.find((m) => runs(m) && kindOf(m).laundry === s.laundry) ?? s.machines[0]).icon,
-    title: s.id === UNASSIGNED ? ctx.t("ng.appliances.unassigned") : generic(s) ? laundryName : called(s),
+    title: s.id === UNASSIGNED ? ctx.t("ng.appliances.unassigned") : called(s),
   }));
 }
 

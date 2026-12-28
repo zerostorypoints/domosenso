@@ -59,7 +59,7 @@ export const aroundFigure = (html) => html.replace(FIGURE, "<figure>");
 
 function figureHtml(figure) {
   if (!figure) return "";
-  const { text, cost, sun = "", label, go } = figure, says = wattsHtml(text) + (cost ? `<span class="ct">${wattsHtml(cost)}${sun}</span>` : "");
+  const { text, cost, sun = "", label, go } = figure, says = wattsHtml(text) + (cost ?? []).map((c, i) => `<span class="ct">${i ? `<i>${esc(c)}</i>` : wattsHtml(c) + sun}</span>`).join("");
   return go ? `<button type="button" class="fig" data-go="${esc(go.page)}" data-sub="${esc(go.sub)}" aria-label="${esc(label)}">${says}</button>` : `<span class="fig" role="img" aria-label="${esc(label)}">${says}</span>`;
 }
 

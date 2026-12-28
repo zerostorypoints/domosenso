@@ -42,6 +42,6 @@ test("the sun stands after the cost, inside the figure", () => {
   assert.ok(figureIn(html).includes(sun) && !aroundFigure(html).includes(sun), "a sun that changes redraws the figure only");
 });
 test("the cost stands in the same figure, after the power", () => {
-  const html = withFigure({ text: "1950\u00a0W", cost: "2,33\u00a0zł/h", label: "x", go: null }, { w: 1280, h: 800 });
-  assert.match(html, /1950<i>\u00a0W<\/i><span class="ct">2,33<i>\u00a0zł\/h<\/i><\/span><\/span>/);
+  const html = withFigure({ text: "1950\u00a0W", cost: ["2,33\u00a0zł/h", "24 h: 9,10\u00a0zł"], label: "x", go: null }, { w: 1280, h: 800 });
+  assert.match(html, /1950<i>\u00a0W<\/i><span class="ct">2,33<i>\u00a0zł\/h<\/i><\/span><span class="ct"><i>24 h: 9,10\u00a0zł<\/i><\/span><\/span>/);
 });

@@ -52,7 +52,7 @@ export function refusal(ctx, order) {
     // The summary and the climate entity arrive separately. A mode tap must never turn on a unit.
     const own = m.climate ?? m.player, unit = hass.states[own];
     // A TV's sensor says only whether it is on.
-    const agrees = m.climate ? hass.states[m.entity].state === order.mode : (m.state === "off") === ["off", "standby"].includes(order.mode);
+    const agrees = m.climate ? m.kind !== "air_conditioner" || hass.states[m.entity].state === order.mode : (m.state === "off") === ["off", "standby"].includes(order.mode);
     if (!unit || own !== order.call[2].entity_id || unit.state !== order.mode || !agrees || !order.supported(hass, unit)) return "changed";
     return null;
   }

@@ -61,7 +61,7 @@ function columns(sizes, tiles, box, px, { slot, width }, head) {
     if (!dense || size > dense.size + 1) dense = { bands, cols, cell, size, head };
   }
   // Too many for whole machines with their words: each shows its telling part.
-  return best ?? (dense && { ...dense, fit: fitTiles(tiles, dense.cell, px, { width, even: true }) });
+  return best ?? (dense && { ...dense, fit: fitTiles(tiles, dense.cell, px, { width, even: true, aside: false }) });
 }
 
 const CSS = `
@@ -144,7 +144,7 @@ export function mountHome(host, ctx, { far = false } = {}) {
       const els = s.machines.map((m) => {
         let card = cards.get(m.id);
         if (!card) cards.set(m.id, card = far ? tile("div", m, { live, long: true }) : meteredTile(() => ctx, m, refit, { live, long: true }));
-        if (far) card.write(ctx, m, now, { far }); else card.write(m, now);
+        if (far) { card.el.dataset.appliance = m.id; card.write(ctx, m, now, { far }); } else card.write(m, now);
         shown.add(m.id);
         return card.el;
       });

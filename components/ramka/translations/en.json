@@ -1572,7 +1572,6 @@
       "forecast": "Forecast"
     },
     "appliances": {
-      "laundry": "Laundry",
       "unassigned": "Unassigned",
       "unassigned_hint": "You can set their area in Home Assistant.",
       "none": "No appliance is set up yet",
@@ -1848,6 +1847,8 @@
         "many": "{count} devices",
         "other": "{count} devices"
       },
+      "cost_day": "24 h: {cost}",
+      "now_is": "now {value}",
       "room_is": "{value} in the room",
       "target_is": "set to {value}"
     },
@@ -1898,6 +1899,7 @@
         }
       },
       "climate": {
+        "turn_on_only": "Turn on",
         "turn_on": "Turn on: {mode}",
         "turn_off": "Turn off",
         "choose": "Choose a mode first, then turn it on.",

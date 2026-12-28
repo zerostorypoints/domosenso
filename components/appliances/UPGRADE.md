@@ -1,5 +1,9 @@
 # appliances: upgrade notes
 
+## 0.10.0
+
+Nothing to do. New (SPEC-112): a `floor_heating` may name its thermostat, `climate`. A screen then shows the temperatures and sets it (`ramka` 0.75.0), and the state is `off` while the thermostat is off.
+
 ## 0.9.0
 
 Nothing to do. New (SPEC-112): the kinds `floor_heating` and `water_heater`, by their power: `heating` or `idle`, without a run. Take `ramka` 0.74.0 and `energy` 0.12.0 with it: an older one has no

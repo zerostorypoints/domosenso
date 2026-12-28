@@ -46,9 +46,9 @@ test("a long title is cut where it shares a line, and whole where it has its own
   assert.ok(s.small[0].length <= 30 && s.small[0].endsWith("…"));
 });
 
-test("a speaker does not turn a laundry into something else, nor is it one", () => {
+test("a speaker does not take the washer's icon from a room, nor has it that itself", () => {
   const washer = { "sensor.appliances_washer": device("washer", "washer", "ready", "living") };
-  assert.deepEqual(spaces(ctxOf("playing", {}, washer)).map((s) => [s.title, s.icon]), [["ng.appliances.laundry", "washer"]]);
+  assert.deepEqual(spaces(ctxOf("playing", {}, washer)).map((s) => [s.title, s.icon]), [["living", "washer"]]);
   assert.deepEqual(spaces(ctxOf("playing")).map((s) => [s.title, s.icon]), [["living", "speaker"]]);
 });
 

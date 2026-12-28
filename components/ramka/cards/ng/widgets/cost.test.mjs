@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeContext } from "../core/context.js";
-import { costIds, costOf, homeRate, ownRate, rateText, roomRate } from "./cost.js";
+import { costIds, costOf, forgetDays, homeCost, homeRate, onDays, ownCost, ownRate, rateText, roomCost, roomRate } from "./cost.js";
 
 const NB = "\u00a0", DISH = "sensor.energy_meter_device_d_power", RATE = "sensor.energy_meter_device_d_cost_rate";
 const st = (state, unit = "PLN/h", more = {}) => ({ state: String(state), attributes: { unit_of_measurement: unit, ...more } });
@@ -39,4 +39,50 @@ test("a room and the whole home: only where costs are counted, and one dash is e
 test("what a screen has to follow for them", () => {
   const hass = { states: { [RATE]: st(1) } };
   assert.deepEqual(costIds(hass, [machine(), machine("sensor.plug_power")]), [RATE]);
+});
+
+// What the Recorder says a counter counted: {id: number}, null: it fails.
+function homeWith(states, counted) {
+  const asked = [], hass = { language: "pl", states, connection: {}, callWS: async (m) => { asked.push(m); if (counted === null) throw new Error("away"); return { change: counted[m.statistic_id] ?? null }; } };
+  const ctx = makeContext({ hass, config: {}, size: { w: 1280, h: 800 } });
+  return { ctx: { ...ctx, hass, lang: "pl", t: (k, v) => (k === "ng.appliances.cost_day" ? `24 h: ${v.cost}` : k) }, asked };
+}
+const answered = () => new Promise((r) => { const stop = onDays(() => { stop(); r(); }); });
+const COST = "sensor.energy_meter_device_d_cost", PAID = { [DISH]: st(1800, "W"), [RATE]: st(2.15), [COST]: st(7, "PLN") };
+
+test("the last 24 hours come from the Recorder: a dash until it has answered, one question for all who show it", async () => {
+  forgetDays();
+  const { ctx, asked } = homeWith(PAID, { [COST]: 1.234 }), there = answered();
+  assert.deepEqual(ownCost(ctx, machine()), [`2,15${NB}zł/h`, "24 h: —"]);
+  ownCost(ctx, machine());
+  await there;
+  assert.deepEqual(ownCost(ctx, machine()), [`2,15${NB}zł/h`, `24 h: 1,23${NB}zł`]);
+  assert.equal(asked.length, 1);
+  const { type, statistic_id, types, fixed_period: p } = asked[0];
+  assert.deepEqual([type, statistic_id, types, Date.parse(p.end_time) - Date.parse(p.start_time)], ["recorder/statistic_during_period", COST, ["change"], 24 * 3600e3]);
+});
+
+test("the last answer stays while the next is fetched, and when that fails", async (t) => {
+  forgetDays();
+  t.mock.timers.enable({ apis: ["Date"], now: 1e12 });
+  const counted = { [COST]: 1 }, { ctx, asked } = homeWith(PAID, counted);
+  let there = answered(); ownCost(ctx, machine()); await there;
+  t.mock.timers.setTime(1e12 + 301e3); counted[COST] = 2;
+  there = answered();
+  assert.equal(ownCost(ctx, machine()).at(-1), `24 h: 1,00${NB}zł`);
+  await there;
+  assert.equal(ownCost(ctx, machine()).at(-1), `24 h: 2,00${NB}zł`);
+  t.mock.timers.setTime(1e12 + 602e3); ctx.hass.callWS = async () => { asked.push(0); throw new Error("away"); };
+  there = answered(); ownCost(ctx, machine()); await there;
+  assert.equal(ownCost(ctx, machine()).at(-1), `24 h: 2,00${NB}zł`);
+  assert.equal(asked.length, 3, "a failed question is not asked again at once");
+});
+
+test("a device that draws nothing says the day alone; a room and the home have both; no costs, nothing", async () => {
+  forgetDays();
+  const ROOM = "sensor.energy_meter_area_kitchen", states = { ...PAID, [DISH]: st(0, "W"), [RATE]: st(0), [`${ROOM}_power`]: st(5, "W"), [`${ROOM}_cost_rate`]: st(0), [`${ROOM}_cost`]: st(9, "PLN"), "sensor.energy_cost_rate": st(3), "sensor.energy_cost_today": st(1, "PLN") };
+  const { ctx } = homeWith(states, { [COST]: .5, [`${ROOM}_cost`]: 4, "sensor.energy_cost_today": 18.66 }), there = answered(), all = () => [ownCost(ctx, machine()), roomCost(ctx, `${ROOM}_power`), homeCost(ctx)];
+  all(); await there;
+  assert.deepEqual(all(), [[`24 h: 0,50${NB}zł`], [`0,00${NB}zł/h`, `24 h: 4,00${NB}zł`], [`3,00${NB}zł/h`, `24 h: 18,66${NB}zł`]]);
+  assert.deepEqual(ownCost(homeWith({ [DISH]: st(5, "W"), [COST]: st(1, "PLN") }, {}).ctx, machine()), []);
 });

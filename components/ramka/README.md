@@ -1671,9 +1671,8 @@ With `appliances: true` and the component [`appliances`](../appliances/README.md
 dishwashers, speakers, air conditioners and TVs as machines that move as they work. It finds every `sensor.appliances_<id>` by itself; what a machine
 does, and when it counts as done, is that component's rule. Without the input nothing of this is rendered.
 
-**One view per Area.** The machines of one Area of Home Assistant share a view, in the order of the inputs. An Area
-with only washers and dryers is called "Laundry"; every other, and both if two would be called so, carries its Area's
-name. Machines without an Area stand under "Unassigned", the last view. The rail has one entry. The
+**One view per Area.** The machines of one Area of Home Assistant share a view, in the order of the inputs. Each
+carries its Area's name. Machines without an Area stand under "Unassigned", the last view. The rail has one entry. The
 row of rooms or a swipe left or right leads to the others. To show
 only some Areas on a screen, by their ids:
 
@@ -1737,14 +1736,14 @@ smaller they get:
 
 Active is as "on" above, but a finished load only for 2 hours. A swipe up or down sends a takeover away until a machine's
 state changes; a new phase does not bring it back. None of the three switches the rotation on or wakes a dark screen. A
-tap opens the page; Ambient itself has no control.
+tap on a device opens its window over the screen, which closes by itself a minute after the last touch; a tap beside the devices opens the page. The screen itself has no control.
 
 **A device's window** (0.57.0, SPEC-105). A tap on a machine, here or on the page Energy, opens its window: its name and what it does, and a
 tab for each of its aspects. Only those it has are there; with one there is no row of tabs. The window keeps one height.
 
 | tab | there when | shows |
 |---|---|---|
-| Control | the inputs of `appliances` name buttons or settings, or it is an air conditioner or a TV | see below |
+| Control | the inputs of `appliances` name buttons or settings, or it is an air conditioner, a TV or a floor heating with its thermostat | see below |
 | Media | it is a speaker | cover, title, transport and volume; bass, treble and loudness where named; the way to the page Music where that page plays it |
 | Energy | `energy` 0.4.0 is installed and it has a power sensor or an energy counter | its power now and today, kWh of this or the last run, today, this week and this month, voltage, current |
 | Measurements | it measures temperature, humidity, water or its compressor | each with its value; without `energy` the electrical readings too |
