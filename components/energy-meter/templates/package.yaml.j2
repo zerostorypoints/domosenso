@@ -117,11 +117,17 @@
 [%- endfor -%]
 [%- for name, bus in buses.items() if bus.load | sum > 0.75 %][[ fail('energy-meter: gateway ' ~ name ~ ' cannot read all its meters in time at ' ~ bus.baud ~ ' baud: ' ~ bus.ids | join(', ') ~ '; use a higher baud_rate or a second gateway') ]][% endfor -%]
 [% endset -%]
-[#- Costs (SPEC-115) need the grid's price and a currency; without either nothing below is there. -#]
+[#- Costs (SPEC-115) need the grid's price and a currency, the sun's part (stage 3) the word `green`; without them nothing below is there. -#]
 [%- set currency = (inputs.cost | default({})).currency | default(none) -%]
 [%- if currency is not none and (currency is not string or not currency.isalpha() or not currency.isascii() or not currency.isupper() or currency | length != 3) %][[ fail('energy-meter: cost.currency must be three capital letters as in PLN, not ' ~ currency) ]][% endif -%]
 [%- set costs = currency and home is defined and home and home.energy is defined and home.energy.price is defined -%]
+[%- set green = inputs.green | default(false) -%]
+[%- if green is not boolean %][[ fail('energy-meter: green must be true or false, not ' ~ green) ]][% endif -%]
+[%- if green and not (home is defined and home and home.energy is defined and home.energy.price is defined) %][[ fail('energy-meter: green needs energy.price in the home inputs: without it `energy` works out no supply') ]][% endif -%]
+[%- if green and home.energy.supplies is defined and not home.energy.supplies | map(attribute='fed_by') | sum(start=[]) | selectattr('from', 'eq', 'solar') | list %][[ fail('energy-meter: green: the sun feeds none of energy.supplies') ]][% endif -%]
+[%- set supplied = costs or green -%]
 [%- macro price_of(supply) -%]sensor.energy_supply_[[ supply ]]_price[%- endmacro -%]
+[%- macro green_of(supply) -%]sensor.energy_supply_[[ supply ]]_green[%- endmacro -%]
 [%- set nodes, by, dark, areas, virtual = [], {}, [], [], [] -%]
 [%- set tree %][% include '_tree.jinja' %][% endset -%]
 [%- macro there(ids, units, online) -%]
@@ -168,9 +174,9 @@
 [#- Inside {%- -%} of Home Assistant: `w.v`, the watts of every meter that says something; `w.near`, of each one the nearest such meter
     around it; `w.a`, their areas. `strict`: a meter counts only when nothing silent of another room is behind it, as it holds an unknown
     amount of that room; those behind it then stand in for it. -#]
-[%- macro survey(tops, strict, priced=false) -%]
+[%- macro survey(tops, strict, worth=none) -%]
 {%- set nodes = [
-[%- for n in nodes if n.top in tops and n.power %]{'k': '[[ n.key ]]', 'up': [% if n.up %]'[[ n.up ]]'[% else %]none[% endif %], 'a': [% if n.area %]'[[ n.area ]]'[% else %]none[% endif %], 'e': '[[ n.power ]]'[% if priced %], 'p': [% if n.supply %]'[[ price_of(n.supply) ]]'[% else %]none[% endif %][% endif %]}[% if not loop.last %],
+[%- for n in nodes if n.top in tops and n.power %]{'k': '[[ n.key ]]', 'up': [% if n.up %]'[[ n.up ]]'[% else %]none[% endif %], 'a': [% if n.area %]'[[ n.area ]]'[% else %]none[% endif %], 'e': '[[ n.power ]]'[% if worth %], 'p': [% if n.supply %]'[[ worth(n.supply) ]]'[% else %]none[% endif %][% endif %]}[% if not loop.last %],
   [% endif %][% endfor %]] -%}
 {%- set w = namespace(v={}, holes={}, near={}, a={}) -%}
 {%- for n in nodes | reverse -%}
@@ -208,21 +214,22 @@
 {{ [s.sum, 0] | max | round(1) }}
 [%- endif -%]
 [%- endmacro -%]
-[#- What a room costs an hour: the same parts, each at the price of its own supply. -#]
-[%- macro room_rate(area, want) -%]
+[#- What a room costs an hour: the same parts, each at the price of its own supply. With `sun` the W of it that come from the sun, each by its share. -#]
+[%- macro room_rate(area, want, sun=false) -%]
 [%- set tops = nodes | selectattr('area', 'eq', area) | map(attribute='top') | unique | list -%]
-[[ survey(tops, true, true) ]]
+[%- set per, digits = (100, 1) if sun else (1000, 4) -%]
+[[ survey(tops, true, green_of if sun else price_of) ]]
 {%- set s = namespace(sum=0, there=false, whole=true, gives=false) -%}
 {%- for n in nodes if n.k in w.v -%}
   {%- set part = (1 if n.a == '[[ area ]]' else 0) - (1 if w.near[n.k] and w.a[w.near[n.k]] == '[[ area ]]' else 0) -%}
   {%- if part and n.p and is_number(states(n.p)) -%}
     {%- if states(n.p) | float < 0 %}{% set s.gives = true %}{% endif -%}
-    {%- set s.sum, s.there = s.sum + part * w.v[n.k] / 1000 * states(n.p) | float, true -%}
+    {%- set s.sum, s.there = s.sum + part * w.v[n.k] / [[ per ]] * states(n.p) | float, true -%}
   {%- elif part -%}
     {%- set s.whole = false -%}
   {%- endif -%}
 {%- endfor -%}
-[%- if want == 'there' -%]{{ s.there }}[%- elif want == 'complete' -%]{{ s.whole and s.there }}[%- else -%]{{ (s.sum if s.gives else [s.sum, 0] | max) | round(4) }}[%- endif -%]
+[%- if want == 'there' -%]{{ s.there }}[%- elif want == 'complete' -%]{{ s.whole and s.there }}[%- else -%]{{ (s.sum if s.gives else [s.sum, 0] | max) | round([[ digits ]]) }}[%- endif -%]
 [%- endmacro -%]
 [%- macro over(m) -%]
 [%- set key = 'meter:' ~ m.id -%]
@@ -245,8 +252,8 @@
 [#- What a room, a device or a shared meter has used since its counter `own` began. Its memory, in kWh: `raw`, what was counted; `top`, the most it ever was, which is what
     it shows; `since`, its first pass (none in a memory from before 0.3.0); `last`, of each source [what it said, [what it said before each fall it is still below]]. Everything is in one mapping: Home Assistant keeps a small number
     alone (4e-05) as a text, and shows the state in the unit a person chose. `money`: what these costs come to. A cost may fall, where the price is below nothing, and
-    begins at 0; so each change counts, except the fall to 0 of one that begins anew. -#]
-[%- macro counted(own, adds, takes, units="{'Wh': 0.001, 'kWh': 1, 'MWh': 1000}", money=false) -%]
+    begins at 0; so each change counts, except the fall to 0 of one that begins anew. `sun`: counters of this component's own as costs are, but what they come to never falls. -#]
+[%- macro counted(own, adds, takes, units="{'Wh': 0.001, 'kWh': 1, 'MWh': 1000}", money=false, sun=false) -%]
 {%- set memory = state_attr('[[ own ]]', 'memory') or {'raw': 0, 'top': 0, 'last': {}, 'since': now().isoformat()} -%}
 {%- set sources = {[% for e in adds %]'[[ e ]]': 1, [% endfor %][% for e in takes %]'[[ e ]]': -1, [% endfor %]} -%}
 {#- A source that is gone: the description was changed, and what the old one left to be made up for goes with it. -#}
@@ -261,7 +268,7 @@
     {%- if held %}{% set c.last = dict(c.last, **{source: held}) %}{% endif -%}
   {%- else -%}
     {%- set now = states(source) | float * factor -%}
-[%- if money %]
+[%- if money or sun %]
     {%- set peaks = [] -%}
     {%- if held and now %}{% set c.raw = c.raw + sign * (now - held[0]) %}{% endif -%}
 [%- else %]
@@ -317,11 +324,11 @@
     `power`, or by the time where there is none; the next kWh cost that. A counter that moves in steps of 0.1 kWh so costs right when the tariff changes
     between two of them. Kilowatt-hours nobody can price wait an hour, then stay `unpriced`. A thing at rest changes nothing here, so nothing is written.
     Its memory: `total`; `kwh`, what of them was priced; `energy`, what the counter said last; `pw`, `w`, `pt`, `t`, the sums of the average; `at`, the last
-    pass with work; `open` kWh, which wait since `waits`. -#]
-[%- macro costed(own, energy, power, price) -%]
+    pass with work; `open` kWh, which wait since `waits`. In the same way it counts the kWh from the sun: `price` is then the supply's share, `factor` 0.01. -#]
+[%- macro costed(own, energy, power, price, factor=1) -%]
 {%- set m = state_attr('[[ own ]]', 'memory') or {'total': 0, 'kwh': 0, 'unpriced': 0, 'energy': none, 'pw': 0, 'w': 0, 'pt': 0, 't': 0, 'at': 0, 'open': 0, 'waits': none, 'since': now().isoformat()} -%}
 {%- set at = as_timestamp(now()) -%}
-{%- set price = states('[[ price ]]') | float if is_number(states('[[ price ]]')) else none -%}
+{%- set price = states('[[ price ]]') | float[% if factor != 1 %] * [[ factor ]][% endif %] if is_number(states('[[ price ]]')) else none -%}
 {#- In the unit a person chose to see it in; the memory is in kWh. -#}
 {%- set factor = {'Wh': 0.001, 'kWh': 1, 'MWh': 1000}.get(state_attr('[[ energy ]]', 'unit_of_measurement')) -%}
 {%- set energy = (states('[[ energy ]]') | float * factor) | round(9) if factor and is_number(states('[[ energy ]]')) else none -%}
@@ -344,7 +351,9 @@
 {{ {'total': c.total | round(9), 'kwh': c.kwh | round(6), 'unpriced': c.unpriced | round(6), 'energy': m.energy if energy is none else energy, 'pw': c.pw | round(9), 'w': c.w | round(9), 'pt': c.pt | round(9), 't': c.t | round(9), 'at': at, 'open': c.open | round(6), 'waits': c.waits, 'since': m.since} }}
 {%- endif -%}
 [%- endmacro -%]
-[%- macro cost_counter(what, named, own, trigger, value, about, complete, unpriced) %]
+[%- macro cost_counter(what, named, own, trigger, value, about, complete, unpriced, sun=false) %]
+[%- set kind, grows, unit, digits = ('energy', 'total_increasing', 'kWh', 3) if sun else ('monetary', 'total', currency, 4) -%]
+[%- set rest, missed = ('unknown', 'share; they are neither from the sun nor from the grid') if sun else ('unpriced', 'price; they are in no cost') %]
   # [[ what ]] Its attribute `memory` outlives a restart. Do not rename it.
   - triggers:
       - trigger: time_pattern
@@ -357,16 +366,16 @@
       count: >-
         [[ value | indent(8) ]]
     sensor:[[ named ]]
-        device_class: monetary
-        state_class: total
-        unit_of_measurement: [[ currency ]]
-        state: "{{ [% if unpriced %]count.total[% else %]count.memory.top[% endif %] | round(4) }}"
+        device_class: [[ kind ]]
+        state_class: [[ grows ]]
+        unit_of_measurement: [[ unit ]]
+        state: "{{ [% if unpriced %]count.total[% else %]count.memory.top[% endif %] | round([[ digits ]]) }}"
         attributes:
           component: energy-meter[[ about ]]
           complete: "{{ [[ complete ]] }}"
 [%- if unpriced %]
-          # The kWh that came while nobody knew the price; they are in no cost.
-          unpriced: "{{ count.unpriced | round(3) }}"
+          # The kWh that came while nobody knew the [[ missed ]].
+          [[ rest ]]: "{{ count.unpriced | round(3) }}"
           since: "{{ count.since }}"
           memory: "{{ count }}"
 [%- else %]
@@ -379,6 +388,22 @@
 [%- set own = stem ~ '_cost' -%]
 [[ cost_counter('What it cost, each kWh at the price of its supply.', named, own, 5, costed(own, energy, power, price_of(supply)), about ~ '\n          supply: ' ~ supply,
   "count.unpriced <= count.kwh / 100 and state_attr('" ~ energy ~ "', 'complete') is not false", true) ]]
+[%- endmacro -%]
+[%- macro thing_green(named, stem, energy, power, supply, about) -%]
+[%- set own = stem ~ '_energy_green' -%]
+[[ cost_counter('How much of it came from the sun, each kWh by the share of its supply.', named, own, 5, costed(own, energy, power, green_of(supply), 0.01), about ~ '\n          supply: ' ~ supply,
+  "count.unpriced <= count.kwh / 100 and state_attr('" ~ energy ~ "', 'complete') is not false", true, true) ]]
+[%- endmacro -%]
+[%- macro thing_green_now(named, power, supply, id) -%]
+[[ named ]]
+        device_class: power
+        unit_of_measurement: W
+        availability: "{{ state_attr('[[ power ]]', 'unit_of_measurement') in ['W', 'kW', 'MW'] and is_number(states('[[ power ]]')) and is_number(states('[[ green_of(supply) ]]')) }}"
+        state: "{{ ((0, states('[[ power ]]') | float) | max * {'W': 1, 'kW': 1000, 'MW': 1000000}[state_attr('[[ power ]]', 'unit_of_measurement')] * states('[[ green_of(supply) ]]') | float / 100) | round(1) }}"
+        attributes:
+          component: energy-meter
+          id: [[ id | yaml ]]
+          supply: [[ supply ]]
 [%- endmacro -%]
 [%- macro thing_rate(named, power, supply, id) -%]
 [[ named ]]
@@ -469,15 +494,17 @@ template:
           unmeasured: "{{ [[ dark | selectattr('area', 'eq', area) | map(attribute='id') | list ]] }}"
 [%- endfor %]
 [%- set live_only = [] -%]
-[%- for m in resolved if m.role == 'shared' and by['meter:' ~ m.id].supply -%]
+[%- for m in resolved if costs and m.role == 'shared' and by['meter:' ~ m.id].supply -%]
 [%- set _ = live_only.append('sensor.energy_meter_' ~ m.id ~ '_cost_rate') -%]
 [[ thing_rate(about(m, 'cost rate', 'cost_rate') ~ '\n        default_entity_id: ' ~ live_only[-1], by['meter:' ~ m.id].power, by['meter:' ~ m.id].supply, m.id) ]]
 [%- endfor %]
-[%- for v in virtual if v.power and v.supply -%]
+[%- for v in virtual if costs and v.power and v.supply -%]
 [%- set _ = live_only.append('sensor.energy_meter_device_' ~ v.id ~ '_cost_rate') -%]
 [[ thing_rate(device_about(v, 'cost_rate'), 'sensor.energy_meter_device_' ~ v.id ~ '_power', v.supply, v.id) ]]
 [%- endfor %]
-[%- for area in drawing if nodes | selectattr('area', 'eq', area) | selectattr('power') | selectattr('supply') | list -%]
+[%- set worth = [] -%]
+[%- for area in drawing if nodes | selectattr('area', 'eq', area) | selectattr('power') | selectattr('supply') | list %][% set _ = worth.append(area) %][% endfor -%]
+[%- for area in worth if costs -%]
 [%- set _ = live_only.append('sensor.energy_meter_area_' ~ area ~ '_cost_rate') -%]
 [[ room_about(area, 'cost_rate') ]]
         unit_of_measurement: [[ currency ]]/h
@@ -494,6 +521,34 @@ template:
             {%- endset -%}
             {%- if all | trim == 'False' %}{{ false }}{% else -%}
             [[ room_rate(area, 'complete') | indent(12) ]]
+            {%- endif -%}
+[%- endfor %]
+[%- for m in resolved if green and m.role == 'shared' and by['meter:' ~ m.id].supply -%]
+[%- set _ = live_only.append('sensor.energy_meter_' ~ m.id ~ '_power_green') -%]
+[[ thing_green_now(about(m, 'power green', 'power_green') ~ '\n        default_entity_id: ' ~ live_only[-1], by['meter:' ~ m.id].power, by['meter:' ~ m.id].supply, m.id) ]]
+[%- endfor %]
+[%- for v in virtual if green and v.power and v.supply -%]
+[%- set _ = live_only.append('sensor.energy_meter_device_' ~ v.id ~ '_power_green') -%]
+[[ thing_green_now(device_about(v, 'power_green'), 'sensor.energy_meter_device_' ~ v.id ~ '_power', v.supply, v.id) ]]
+[%- endfor %]
+[%- for area in worth if green -%]
+[%- set _ = live_only.append('sensor.energy_meter_area_' ~ area ~ '_power_green') -%]
+[[ room_about(area, 'power_green') ]]
+        device_class: power
+        unit_of_measurement: W
+        availability: >-
+          [[ room_rate(area, 'there', true) | indent(10) ]]
+        state: >-
+          [[ room_rate(area, 'sum', true) | indent(10) ]]
+        attributes:
+          component: energy-meter
+          area: [[ area | yaml ]]
+          complete: >-
+            {%- set all -%}
+            [[ room(area, 'complete') | indent(12) ]]
+            {%- endset -%}
+            {%- if all | trim == 'False' %}{{ false }}{% else -%}
+            [[ room_rate(area, 'complete', true) | indent(12) ]]
             {%- endif -%}
 [%- endfor %]
 [%- if resolved %]
@@ -538,7 +593,8 @@ template:
           role: shared
           area: [[ n.area | yaml if n.area else '"{{ none }}"' ]]
 [%- endset %]
-[[ thing_cost(about(m, 'cost', 'cost') ~ '\n        default_entity_id: sensor.energy_meter_' ~ m.id ~ '_cost', 'sensor.energy_meter_' ~ m.id, n.energy, n.power, n.supply, facts) ]]
+[%- if costs %][[ thing_cost(about(m, 'cost', 'cost') ~ '\n        default_entity_id: sensor.energy_meter_' ~ m.id ~ '_cost', 'sensor.energy_meter_' ~ m.id, n.energy, n.power, n.supply, facts) ]][% endif %]
+[%- if green %][[ thing_green(about(m, 'energy green', 'energy_green') ~ '\n        default_entity_id: sensor.energy_meter_' ~ m.id ~ '_energy_green', 'sensor.energy_meter_' ~ m.id, n.energy, n.power, n.supply, facts) ]][% endif %]
 [%- endfor %]
 [%- for v in virtual if v.energy and v.supply %]
 [%- set stem = 'sensor.energy_meter_device_' ~ v.id %]
@@ -547,16 +603,21 @@ template:
           area: [[ v.area | yaml if v.area else '"{{ none }}"' ]]
           behind: [[ v.behind | yaml if v.behind else '"{{ none }}"' ]]
 [%- endset %]
-[[ thing_cost(device_about(v, 'cost'), stem, stem ~ '_energy', stem ~ '_power' if v.power else none, v.supply, facts) ]]
+[%- if costs %][[ thing_cost(device_about(v, 'cost'), stem, stem ~ '_energy', stem ~ '_power' if v.power else none, v.supply, facts) ]][% endif %]
+[%- if green %][[ thing_green(device_about(v, 'energy_green'), stem, stem ~ '_energy', stem ~ '_power' if v.power else none, v.supply, facts) ]][% endif %]
 [%- endfor %]
 [%- set paid = nodes | selectattr('energy') | selectattr('supply') | map(attribute='energy') | list -%]
-[%- for area, k in counting.items() if costs and k.adds | select('in', paid) | list %]
-[%- set own = 'sensor.energy_meter_area_' ~ area ~ '_cost' %]
+[%- for area, k in counting.items() if supplied and k.adds | select('in', paid) | list %]
+[%- for what in (['cost'] if costs else []) + (['energy_green'] if green else []) %]
+[%- set sun = what == 'energy_green' %]
+[%- set own = 'sensor.energy_meter_area_' ~ area ~ '_' ~ what %]
 [%- set adds, takes = [], [] -%]
-[%- for e in k.adds if e in paid %][% set _ = adds.append(e[:-7] ~ '_cost') %][% endfor -%]
-[%- for e in k.takes if e in paid %][% set _ = takes.append(e[:-7] ~ '_cost') %][% endfor -%]
-[[ cost_counter('What the room cost.', room_about(area, 'cost'), own, 10, counted(own, adds, takes, "{'" ~ currency ~ "': 1}", money=true), '\n          area: ' ~ area | yaml,
-  'count.complete' if (k.adds + k.takes) | reject('in', paid) | list | length == 0 else 'false', false) ]]
+[%- for e in k.adds if e in paid %][% set _ = adds.append(e[:-7] ~ '_' ~ what) %][% endfor -%]
+[%- for e in k.takes if e in paid %][% set _ = takes.append(e[:-7] ~ '_' ~ what) %][% endfor -%]
+[%- set value = counted(own, adds, takes, sun=true) if sun else counted(own, adds, takes, "{'" ~ currency ~ "': 1}", money=true) -%]
+[[ cost_counter('How much of what the room used came from the sun.' if sun else 'What the room cost.', room_about(area, what), own, 10, value, '\n          area: ' ~ area | yaml,
+  'count.complete' if (k.adds + k.takes) | reject('in', paid) | list | length == 0 else 'false', false, sun) ]]
+[%- endfor %]
 [%- endfor %]
 [%- for m in resolved if m.role == 'shared' and nodes | selectattr('up', 'eq', 'meter:' ~ m.id) | selectattr('power') | list %]
 [%- set key = 'meter:' ~ m.id %]
