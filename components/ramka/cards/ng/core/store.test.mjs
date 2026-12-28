@@ -125,3 +125,25 @@ test("a local screen still switches the home's frontend, and works with the stor
   window.localStorage.setItem("ramka-ng-state:r:wall", "{broken");
   assert.equal(createStore(LOCAL).read(h).ui, "dashboard");
 });
+
+test("camera and shadow are per-screen options and legacy helpers stay optional", () => {
+  const refs = { ...helpers, photo_title:"input_select.title", photo_date:"input_select.date",
+    photo_vignette:"input_select.shade", photo_ink:"input_select.ink", photo_exif: "input_select.details", photo_shadow: "input_select.glow" };
+  const old = mkHass();
+  const read = createStore({ helpers: refs }).read(old);
+  assert.deepEqual([read.photo_exif, read.photo_shadow, read.missing], ["off", "standard", []]);
+  assert.deepEqual([read.photo_title,read.photo_date,read.photo_ink,read.photo_vignette], ["on","on","light","standard"]);
+  const hass = mkHass({ "input_select.title":"on", "input_select.date":"on",
+    "input_select.ink":"light", "input_select.shade":"standard", "input_select.details": "off", "input_select.glow": "standard" });
+  const a = { helpers: refs, local: true, screen: { id: "gallery" } };
+  const b = { ...a, screen: { id: "other" } };
+  const store = createStore(a);
+  for (const [k,v] of [["photo_date","off"],["photo_title","off"],["photo_ink","auto"],["photo_vignette","off"],["photo_exif","on"], ["photo_shadow","subtle"]]) {
+    store.setOption(hass, k, v);
+    assert.equal(store.read(hass)[k], v);
+    assert.equal(createStore(a).read(hass)[k], v);
+    assert.notEqual(createStore(b).read(hass)[k], v);
+    assert.notEqual(createStore(a).read(old)[k], v, "a removed helper leaves no stale preference");
+  }
+  assert.deepEqual(hass.calls, []);
+});
