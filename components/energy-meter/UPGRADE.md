@@ -1,5 +1,13 @@
 # energy-meter: upgrade notes
 
+## 0.5.0
+
+Nothing changes by itself. New (SPEC-115), when you turn it on: how much of what each device, shared meter and room used came from the sun.
+
+- `green: true` in this component's inputs. It needs `energy` 0.13.0 and the sun among what feeds the home (`energy.supplies`, or the home's own solar power), and `energy.price`. `cost` itself is not needed.
+- `sensor.energy_meter_<what>_energy_green` begins at 0 now. Each `_power` has a `_power_green`, which is not recorded.
+- The costs go on as they are.
+
 ## 0.4.0
 
 Nothing changes by itself. New (SPEC-115), when you turn it on: what each device, shared meter and room costs.

@@ -74,6 +74,7 @@ energy:
 
 - `from` may be another supply. A power below zero flows out and counts as nothing. Each phase is an entry of its own.
 - `factor` turns a sign round (`-1`) or takes a part of a reading.
+- `sensor.energy_supply_<id>_green` says how much of it comes from the sun, in percent, also through the battery; `sensor.energy_home_green` says it of the whole home.
 - The battery's account begins with `start_price` for what is in it, else with the grid's price of that moment.
 - Test it as a shared meter: switch 1 kW on behind the device's socket, and see which phase follows.
 

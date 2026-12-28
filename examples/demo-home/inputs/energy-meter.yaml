@@ -29,6 +29,7 @@ meters:
     phases: 3
     source: {modbus: {gateway: meter-gateway, model: sdm630, address: 2}}
 cost: {currency: EUR}           # what each device and room costs, by the place it hangs on (energy.supplies of home.inputs.yaml)
+green: true                     # how much of it came from the sun
 gateways:
   - name: meter-gateway
     friendly_name: Meter gateway

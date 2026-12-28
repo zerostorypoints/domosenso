@@ -1,7 +1,7 @@
 # Domosenso component manifest: energy (SPEC-100). What electricity costs, which source feeds the home,
 # and whether now is a good moment to start a load. It reads and advises; it switches nothing.
 id: energy
-version: 0.11.0
+version: 0.13.0
 summary: Which source feeds the home, what electricity costs and whether now is a good moment for a load
 description_key: meta.description
 photo: null
@@ -106,7 +106,9 @@ provides:
     # With a price (energy.price of the home inputs); <cur> is price.currency.
     - {id: sensor.energy_price_now, stability: stable, note: "<cur>/kWh; attributes source, and cheap_below and dear_from where the home fixes them"}
     - {id: "sensor.energy_supply_<supply>_price", stability: stable, note: "<cur>/kWh; what a kWh costs at that place now, by what flows into it (SPEC-115); one, `home`, without energy.supplies; attributes id, name, mix {grid, solar, battery} in whole percent"}
-    - {id: sensor.energy_battery_content_price, stability: stable, note: "<cur>/kWh; with a battery: what a kWh out of it costs now, its losses included; attributes kwh, money, efficiency, assumed (no counters for the efficiency), and memory, which is for itself only"}
+    - {id: sensor.energy_battery_content_price, stability: stable, note: "<cur>/kWh; with a battery: what a kWh out of it costs now, its losses included; attributes kwh, money, efficiency, assumed (no counters for the efficiency), green (percent of the content that came from the sun), green_assumed (what it held before that was counted is in it still), and memory, which is for itself only"}
+    - {id: "sensor.energy_supply_<supply>_green", stability: stable, note: "%; how much of what flows into that place comes from the sun, directly or through the battery (SPEC-115); only where the sun feeds one; 0 at night; attribute id"}
+    - {id: sensor.energy_home_green, stability: stable, note: "%; the same of the whole home"}
     - {id: sensor.energy_sell_value, stability: stable, note: "<cur>/kWh, what a sold kWh brings; 0 with selling mode none; attribute mode"}
     - {id: sensor.energy_price_ahead, stability: stable, note: "with price.ahead; hours of known prices from now; attribute prices [{start, end, price}], ISO times with zone, sorted; not recorded"}
     - {id: sensor.energy_cost_rate, stability: stable, note: "<cur>/h; bought power times the price now, 0 while nothing is bought"}

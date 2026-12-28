@@ -1,7 +1,7 @@
 # SPEC-115 A virtual meter for everything that is measured
 
-Status: the design approved 2026-12-28 by the owner of the home it is tried in. **Stages 1 and 2 are built**, stage 3 is not; the trial comes before the merge.
-Base: SPEC-103 (meters), SPEC-112 (one list of devices), SPEC-113 (shared meters and rooms). Stage 1: energy-meter 0.3.0, appliances 0.8.0, energy 0.9.0, ramka 0.71.0. Stage 2: energy-meter 0.4.0, energy 0.11.0, ramka 0.72.0.
+Status: the design approved 2026-12-28 by the owner of the home it is tried in. **All three stages are built**; the trial comes before the merge.
+Base: SPEC-103 (meters), SPEC-112 (one list of devices), SPEC-113 (shared meters and rooms). Stage 1: energy-meter 0.3.0, appliances 0.8.0, energy 0.9.0, ramka 0.71.0. Stage 2: energy-meter 0.4.0, energy 0.11.0, ramka 0.72.0. Stage 3: energy-meter 0.5.0, energy 0.13.0, ramka 0.76.0.
 
 ## Intent
 
@@ -57,9 +57,18 @@ One rule for new aspects: what adds up is a counter of the family; everything el
 - On the screens the cost takes the place of the percentages, which the bars show. A home without costs looks as before. The whole home's rate is that of the bought power; what the
   battery's content cost is not in it.
 
-## Stage 3: green energy (not built)
+## Stage 3: green energy
 
-A counter of the kWh from the sun, directly or through the battery. "Green: yes, partly, no" is that divided by the energy.
+- Green is the sun, directly or through the battery in the part the sun had charged. What the grid sells as green is not in it.
+- `energy` works out the share of each supply beside its price, from the same powers: `sensor.energy_supply_<id>_green`, and `sensor.energy_home_green` for the whole home. They are there
+  wherever the sun feeds a supply; at night the share is 0, not unknown. The battery's account keeps how many of its kWh came from the sun: they go in and out in the proportion of its content.
+- `energy-meter` counts, with its input `green: true`: `_energy_green` beside each `_energy` and `_power_green` beside each `_power`, of devices, shared meters and rooms. The counting is that of
+  the cost, with the share in place of the price. It needs no currency, but `energy.price` in the home inputs: without a price `energy` works out no supply. The ending is `_energy_green`, as the cards and `recost` know a meter by `_energy`.
+- A share that nobody knew is not guessed: the kWh stand in `unknown`, belong to neither sun nor grid, and the screens show them grey. Never more green than energy.
+- An account from before this stage goes on with its price and money; its content counts as from the grid, marked `green_assumed`, until as much was taken out as was in it.
+- `recost` works the green kWh out again together with the money, not with a list of `--prices`.
+- On the screens the bar of the use has two colours, and a legend says which is which; a device's window says "60 % from the sun"; the page Appliances has a small sun beside the cost: full from
+  95 %, empty to 5 %, half between, none while it is unknown. No new column. A home that does not turn it on looks as before.
 
 ## Limits
 
@@ -67,3 +76,4 @@ A counter of the kWh from the sun, directly or through the battery. "Green: yes,
 - How far a phase is fed by the sun or by the battery is told by power at one moment, not measured.
 - A counter of kWh that begins at 0 may lose its first step in the room that adds it up, as a new meter does. A cost does not. A cost may also fall, where the price is below nothing, and the room falls with it.
 - What a source counted while Home Assistant was stopped is added at its first reading afterwards, in one step.
+- Inside a day, week or month, kWh whose share nobody knew are shown as from the grid: `unknown` is a total since the first start and says only that there are some.

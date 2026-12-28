@@ -1,5 +1,13 @@
 # energy: upgrade notes
 
+## 0.13.0
+
+Nothing to do. New (SPEC-115), in a home with panels: how much of the electricity comes from the sun.
+
+- `sensor.energy_supply_<id>_green` beside each price, `sensor.energy_home_green`, and `green` at `sensor.energy_battery_content_price`. What the battery holds at the update counts as from
+  the grid until that much was taken out (`green_assumed`).
+- Where `energy-meter` 0.5.0 counts it, the bars of both device cards have two colours. A device's window takes `run.green` with `run.kwh`.
+
 ## 0.11.0
 
 Nothing to do. New (SPEC-115), in a home with a price: what a kWh costs where a device hangs.

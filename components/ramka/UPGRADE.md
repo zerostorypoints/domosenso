@@ -2,6 +2,11 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.76.0 (unreleased) · A small sun (SPEC-115)
+
+Nothing to do. Where `energy-meter` 0.5.0 counts what came from the sun, the page Appliances has a small sun beside the cost of a device, of the open room and of the home: full, half or
+empty. A device's window (`energy` 0.13.0) says the share of its run. A home without it looks as before.
+
 ## 0.72.0 (unreleased) · What electricity costs, device by device (SPEC-115)
 
 Nothing to do. Where `energy-meter` 0.4.0 counts costs, the page Appliances says what a device costs an hour below what it draws, and what the open room or the whole home does beside

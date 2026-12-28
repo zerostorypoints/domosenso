@@ -74,6 +74,15 @@ devices:
 - A price that was wrong: put the inputs right, make a backup of Home Assistant, then `domosenso recost <target> --from <day> --to <day> --plan` and `--apply`. `--as <supply>` takes the
   price of another place, `--prices <file>` a list. The last day can be worked out from about two hours after its end. A run that was cut off is finished by the next one.
 
+## How much came from the sun
+
+`green: true` in the inputs counts the kWh that came from the sun, directly or through the battery: `sensor.energy_meter_device_<id>_energy_green`, `_<shared id>_energy_green`,
+`_area_<area>_energy_green`, and beside each power a `_power_green`. It needs `energy` with the sun among what feeds the home, and `energy.price` as the costs do. A home without panels leaves it off.
+
+- It begins at 0 when it is turned on; the screens show the kWh before it grey.
+- kWh whose source nobody knew stand in `unknown`. They count as neither.
+- `recost` puts it right together with the cost.
+
 ## Role and sign
 
 | role | above zero, and `energy` | below zero, and `energy_returned` |
