@@ -232,6 +232,8 @@
 {%- for source, sign in sources.items() -%}
   {%- set factor = {'Wh': 0.001, 'kWh': 1, 'MWh': 1000}.get(state_attr(source, 'unit_of_measurement')) -%}
   {%- set held = memory.last.get(source) -%}
+  {#- A counter of this kind keeps its number while what it reads is silent, and says so in `complete`. -#}
+  {%- if state_attr(source, 'complete') is false %}{% set c.complete = false %}{% endif -%}
   {%- if not factor or not is_number(states(source)) -%}
     {%- set c.complete = false -%}
     {%- if held %}{% set c.last = dict(c.last, **{source: held}) %}{% endif -%}
@@ -259,12 +261,12 @@
   - triggers:
       - trigger: homeassistant
         event: start
+      # Without `to`: that a source went silent may change its attribute alone.
       - trigger: state
         entity_id:
 [%- for e in adds + takes %]
           - [[ e ]]
 [%- endfor %]
-        to: ~
     conditions:
       # Unavailable: not restored yet, after a reload. A pass now would begin at 0.
       - condition: template
@@ -329,7 +331,7 @@ template:
 [[ power(m, 'power', 'power', [m.from.power] if m.from.power is defined else phases) ]]
 [%- if m.phases == 3 %][% for p in phases %][[ power(m, 'power L' ~ loop.index, 'power_l' ~ loop.index, [p]) ]][% endfor %][% endif -%]
 [%- set forward, back = ('energy_returned', 'energy') if m.invert else ('energy', 'energy_returned') -%]
-[%- if m.from[forward] is defined %][[ energy(m, 'energy', 'energy', m.from[forward]) ]][% endif -%]
+[%- if m.from[forward] is defined and m.role != 'shared' %][[ energy(m, 'energy', 'energy', m.from[forward]) ]][% endif -%]
 [%- if m.from[back] is defined %][[ energy(m, 'energy returned', 'energy_returned', m.from[back]) ]][% endif -%]
 [%- endfor %]
 [%- for v in virtual if v.power -%]
@@ -382,6 +384,13 @@ template:
 [%- endif %]
 [%- endfor %]
 [%- endif %]
+[%- for m in resolved if m.role == 'shared' and m.from['energy_returned' if m.invert else 'energy'] is defined -%]
+[%- set facts %]
+          id: [[ m.id | yaml ]]
+          role: shared
+[%- endset %]
+[[ counter('What went through the meter, also when another takes its place.', about(m, 'energy', 'energy') ~ '\n        default_entity_id: sensor.energy_meter_' ~ m.id ~ '_energy', 'sensor.energy_meter_' ~ m.id ~ '_energy', [m.from['energy_returned' if m.invert else 'energy']], [], facts) ]]
+[%- endfor %]
 [%- for v in virtual if v.energy %][[ counter('What the device has used, whatever measures it.', device_about(v, 'energy'), 'sensor.energy_meter_device_' ~ v.id ~ '_energy', [v.energy], [], device_facts(v, v.energy)) ]]
 [%- endfor %]
 [%- for area, k in counting.items() %][[ counter('What the room has used.', room_about(area, 'energy'), 'sensor.energy_meter_area_' ~ area ~ '_energy', k.adds, k.takes, room_facts(area)) ]]

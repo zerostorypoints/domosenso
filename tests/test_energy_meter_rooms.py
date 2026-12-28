@@ -167,7 +167,7 @@ def test_the_warning_stays_for_a_day_and_is_renewed_while_it_is_true(tmp_path):
     (sensor,), (condition,) = block["binary_sensor"], block["conditions"]
     assert (sensor["device_class"], sensor["state"], sensor["auto_off"]) == ("problem", "{{ true }}", {"hours": 24})
     warned = "binary_sensor.energy_meter_strip_mismatch"
-    wrong, right = ({"sensor.energy_meter_strip_power": ("1000", W), "sensor.tv": (w, W)} for w in ("1100", "900"))
+    wrong, right = ({"sensor.energy_meter_strip_power": ("1000", W), "sensor.energy_meter_device_tv_power": (w, W)} for w in ("1100", "900"))
     ask = lambda states, id: evaluate(condition["value_template"], states, trigger={"id": id}) == "True"
     assert ask(wrong, "over")
     assert ask({**wrong, warned: ("on", {})}, "hourly")
@@ -184,7 +184,7 @@ def test_only_a_meter_with_something_measured_behind_it_can_be_wrong(tmp_path):
 
 def reading(s=None, unit=KWH, **more):
     """One pass: the strip's counter and those of the devices behind it, None while silent."""
-    values = {"sensor.energy_meter_strip_energy": s, **{f"sensor.{k}_kwh": v for k, v in more.items()}}
+    values = {"sensor.energy_meter_strip_energy": s, **{f"sensor.energy_meter_device_{k}_energy": v for k, v in more.items()}}
     return {e: ("unavailable", {}) if v is None else (str(v), unit) for e, v in values.items()}
 
 
@@ -293,7 +293,7 @@ def test_the_counter_is_one_of_energy(tmp_path):
     pkg = package(tmp_path, [], [d("ac", "den", energy="sensor.ac_kwh"), d("cooker", "den")])
     s, block = sensors(pkg)["sensor.energy_meter_area_den_energy"]
     assert (s["device_class"], s["state_class"], s["unit_of_measurement"], s["name"], "availability" in s) == ("energy", "total_increasing", "kWh", "den energy", False)
-    assert block["triggers"] == [{"trigger": "homeassistant", "event": "start"}, {"trigger": "state", "entity_id": ["sensor.ac_kwh"], "to": None}]
+    assert block["triggers"] == [{"trigger": "homeassistant", "event": "start"}, {"trigger": "state", "entity_id": ["sensor.energy_meter_device_ac_energy"]}]
     assert areas_of(pkg) == {} and areas_of(pkg, "energy") == {"den": "sensor.energy_meter_area_den_energy"}
     assert step(pkg, {}, area="den")["attributes"]["unmeasured"] == ["cooker"]
 
@@ -369,3 +369,30 @@ def test_the_memory_stays_small(strip):
     for v in range(60, 10, -1):
         last = step(strip, reading(v), last)
     assert len(str(last["attributes"]["memory"])) < 200
+
+
+def test_a_room_reads_the_virtual_meters(tmp_path):
+    pkg = package(tmp_path, [STRIP], [d("tv", "living", "sensor.tv", "strip", "sensor.tv_kwh"), K("lamp", "living", None)])
+    _, block = sensors(pkg)["sensor.energy_meter_area_living_energy"]
+    assert block["triggers"][1]["entity_id"] == ["sensor.energy_meter_strip_energy", "sensor.energy_meter_device_lamp_energy"]
+    assert "sensor.energy_meter_device_tv_power" in sensors(pkg)["sensor.energy_meter_area_living_power"][0]["state"] and "'sensor.tv'" not in sensors(pkg)["sensor.energy_meter_area_living_power"][0]["state"]
+
+
+def test_a_silent_shared_meter_makes_the_room_incomplete(strip):
+    own, seen, before = "sensor.energy_meter_strip_energy", [], None
+    for value, complete in ((1, True), (2, True), (2, False), (3, True)):
+        before = step(strip, {own: (str(value), {**KWH, "complete": complete})}, before)
+        seen.append((float(before["state"]), before["attributes"]["complete"]))
+    assert seen == [(0, True), (1, True), (1, False), (2, True)]
+
+
+def test_the_room_hears_that_a_meter_went_silent(strip):
+    """Its number stays then, and only an attribute changes: a trigger with `to` would not fire."""
+    assert all("to" not in t for t in sensors(strip)["sensor.energy_meter_area_living_energy"][1]["triggers"])
+
+
+def test_the_room_goes_on_when_its_sources_change_their_names(tmp_path):
+    pkg = package(tmp_path, [], [K("tv", "living", None)])
+    before = {"state": "3.2", "attributes": {"memory": {"raw": 3.2, "top": 3.2, "last": {"sensor.tv_kwh": [50, []]}}}}
+    assert count(pkg, [reading(tv=0.4), reading(tv=0.9)], before) == [3.2, 3.7]
+    assert step(pkg, reading(tv=0.4), before)["attributes"]["since"] is None

@@ -82,3 +82,30 @@ def test_a_meter_called_as_a_devices_own_sensors_is_refused(tmp_path):
 def test_a_name_of_the_family_is_a_text(tmp_path):
     pkg = package(tmp_path, [], [{**WASHER, "name": "Washer: \"big\" one"}])
     assert sensors(pkg)[OWN][0]["name"] == 'Washer: "big" one energy'
+
+
+def test_a_new_shared_meter_goes_on_with_the_count(tmp_path):
+    own, before, seen = "sensor.energy_meter_strip_energy", None, []
+    old, new = package(tmp_path, [STRIP], []), package(tmp_path, [change(STRIP, "source.entities.energy", "sensor.new_kwh")], [])
+    for pkg, states in ((old, said(1200, "sensor.s_kwh")), (old, said(1201, "sensor.s_kwh")), (new, said(500, "sensor.new_kwh")), (new, said(501, "sensor.new_kwh"))):
+        before = step(pkg, states, before, own=own)
+        seen.append(float(before["state"]))
+    assert seen == [0, 1, 1, 2]
+    assert (before["attributes"]["id"], before["attributes"]["role"], before["attributes"]["complete"]) == ("strip", "shared", True)
+
+
+def test_a_shared_meters_counter_is_one_entity_under_its_old_name(tmp_path):
+    pkg = package(tmp_path, [STRIP], [])
+    blocks = [s for block in pkg["template"] for s in block.get("sensor", []) if s["default_entity_id"] == "sensor.energy_meter_strip_energy"]
+    assert [(s["unique_id"], s["name"]) for s in blocks] == [("energy_meter_strip_energy", "Strip energy")]
+
+
+def test_the_grids_meter_is_still_passed_on(tmp_path):
+    pkg = package(tmp_path, [{**STRIP, "role": "grid"} if "area" not in STRIP else {k: v for k, v in {**STRIP, "role": "grid"}.items() if k != "area"}], [])
+    state, attributes = live(pkg, said(16617.051, "sensor.s_kwh"))["sensor.energy_meter_strip_energy"]
+    assert state == "16617.051" and "memory" not in attributes
+
+
+def test_what_a_shared_meter_gave_back_is_still_passed_on(tmp_path):
+    pkg = package(tmp_path, [change(STRIP, "source.entities.energy_returned", "sensor.back_kwh")], [])
+    assert live(pkg, said(7, "sensor.back_kwh"))["sensor.energy_meter_strip_energy_returned"][0] in ("7", "7.0")
