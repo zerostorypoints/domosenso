@@ -185,11 +185,12 @@ export function statesFor(config, o) {
 // `lost3` (three, one without contact), `resting` (one of two works), `power` (one switched on, one off, one on a plug that tells it is on), `elevens` and `elevens3` (two and three machines with 11 min and 1 h 11 min left: many ones),
 // `room-<n>-<on>` (n machines in the kitchen, the first <on> of them active in every way there is; `roomlong-<n>-<on>`: with long names; `-late` after it: what works ends the next day; `-open`: what stands has its door open; `-watts`: what is active has a meter),
 // `device` (a washer, a dishwasher and a speaker with all a device's window can show),
+// `sockets...` (a kitchen whose sockets share a meter),
 // `smart-<state>` (a washer with its buttons, settings and a plug's readings, and a dryer; `smart-remote`: ready, remote control off at the machine).
 const ROOM_NAMES = { bathroom: ["Bathroom", "Bad", "Łazienka"], kitchen: ["Kitchen", "Küche", "Kuchnia"], cellar: ["Cellar", "Keller", "Piwnica"], garage: ["Garage", "Garage", "Garaż"], attic: ["Attic", "Estrich", "Poddasze"], living: ["Living room", "Wohnzimmer", "Pokój dzienny"] };
 const PLUG = { power: "sensor.dishwasher_plug_power", voltage: "sensor.dishwasher_plug_voltage", energy: "sensor.dishwasher_plug_energy" };
 const COTTON = ["Cotton", "Baumwolle", "Bawełna"], SPIN = ["1200 rpm", "1200 U/min", "1200 obr./min"];
-export const MACHINE_SCENES = ["pair", "done", "open", "kitchen", "one", "three", "four", "unassigned", "rest", "fault", "long", "spaces", "elevens", "elevens3", "lost3", "resting", "power", "speaker", "speakerlong", "speakerquiet", "tv", "tvhome", "tvoff", "tvaway", "tvbeside", "tvmany", "cooker", "cookerdone", "oven", "hob", "kettle", "coffee", "espresso", "fridge", "cookall", "cookrest", "kitchenbusy", "kitchennew", "nodata", "nodatamany", "strange", "air", "airheat", "airoff", "airnew", "airbeside", "living", "home", "homeopen", "homebig", "homefull",
+export const MACHINE_SCENES = ["pair", "done", "open", "kitchen", "one", "three", "four", "unassigned", "rest", "fault", "long", "spaces", "elevens", "elevens3", "lost3", "resting", "power", "speaker", "speakerlong", "speakerquiet", "tv", "tvhome", "tvoff", "tvaway", "tvbeside", "tvmany", "cooker", "cookerdone", "oven", "hob", "kettle", "coffee", "espresso", "fridge", "cookall", "cookrest", "kitchenbusy", "kitchennew", "nodata", "nodatamany", "sockets", "socketshome", "socketsless", "socketslong", "strange", "air", "airheat", "airoff", "airnew", "airbeside", "living", "home", "homeopen", "homebig", "homefull",
   "room-4-1", "room-6-3", "room-6-5", "room-8-2", "room-8-3", "room-9-0", "room-12-4", "room-16-5", "room-20-14", "roomlong-6-2", "roomlong-6-3", "room-12-0", "room-14-14", "room-14-14-open", "roomlong-12-4", "roomlong-12-12-late", "roomlong-13-12-late", "roomlong-6-5-late", "roomlong-20-14-late",
   "smart-ready", "smart-delayed", "smart-running", "smart-paused", "smart-error", "smart-remote", "device"];
 export function sceneMachines(scene, lang = "en") {
@@ -271,6 +272,19 @@ export function sceneMachines(scene, lang = "en") {
   }
   // The day a kitchen is entered: one plug, and six that nothing tells the work of.
   else if (scene === "kitchennew") { dishwasher("ready", "kitchen"); for (const k of ["cooker", "oven", "hob", "kettle", "coffee_machine", "fridge"]) add(k, k, "no_data", "kitchen", { contact: null, powered: null, ...(k === "coffee_machine" && { type: "portafilter" }) }); }
+  // A kitchen whose sockets share a meter (SPEC-113): the dishwasher has its own plug behind it, the others have none; `socketshome`: the washing room too, which
+  // has no sum; `socketsless`: the sum misses one of its meters; `socketslong`: a room with a long name.
+  else if (scene.startsWith("sockets")) {
+    const W = { unit_of_measurement: "W", device_class: "power", state_class: "measurement" }, KWH = { unit_of_measurement: "kWh", device_class: "energy", state_class: "total_increasing" }, nothing = { contact: null, powered: null };
+    const long = scene === "socketslong" && { area_name: ["Kitchen and dining room", "Küche mit Esszimmer oben", "Kuchnia z jadalnią na górze"][L] }, put = (id, kind, state, more) => add(id, kind, state, "kitchen", { ...long, ...more });
+    put("dishwasher", "dishwasher", "running", { ...dishes, phase: "wash", readings: PLUG, power_max: 2200, behind: "sockets" });
+    for (const k of ["cooker", "oven", "hob", "kettle", "coffee_machine", "fridge"]) put(k, k, "no_data", { ...nothing, ...(["cooker", "kettle", "coffee_machine"].includes(k) && { behind: "sockets" }), ...(k === "coffee_machine" && { type: "portafilter" }) });
+    if (scene === "socketshome") { washer("running", "bathroom", { ...washing, readings: { power: "sensor.washer_meter_power", energy: "sensor.washer_meter_energy" } }); dryer("ready", "bathroom", { door: "closed" }); out["sensor.washer_meter_power"] = st("184", W); out["sensor.washer_meter_energy"] = st("91", KWH); }
+    out[PLUG.power] = st("1800", W); out[PLUG.voltage] = st("231", { unit_of_measurement: "V" }); out[PLUG.energy] = st("120", KWH);
+    out["binary_sensor.energy_meter_sockets_online"] = st("on", { component: "energy-meter", id: "sockets", role: "shared", label: ["Sockets", "Steckdosen", "Gniazdka"][L], area: "kitchen", behind: null, power: "sensor.metered_sockets_power", energy: "sensor.metered_sockets_energy", sources: ["sensor.metered_sockets_energy"] });
+    out["sensor.energy_home_power"] = st("2600", W); out["sensor.metered_sockets_power"] = st("1950", W); out["sensor.metered_sockets_energy"] = st("300", KWH);
+    out["sensor.energy_meter_area_kitchen_power"] = st("1950", { ...W, complete: scene !== "socketsless" }); out["sensor.energy_meter_area_kitchen_energy"] = st("300", { ...KWH, complete: true });
+  }
   // A device nothing tells the work of, beside one that does, and among many; and a kind this version has never heard of.
   else if (scene === "nodata") { dishwasher("running", "kitchen", { since: iso(-40), phase: "wash" }); add("cooker", "cooker", "no_data", "kitchen", { contact: null, powered: null }); }
   else if (scene === "nodatamany") { washer("running", "kitchen", washing); dryer("off", "kitchen"); dishwasher("ready", "kitchen"); add("cooker", "cooker", "no_data", "kitchen", { contact: null, powered: null }); add("robot", "vacuum", "no_data", "kitchen", { contact: null, powered: null }); }
@@ -406,7 +420,7 @@ const energyPrefs = (lang) => ({ energy_sources: [{ type: "grid", stat_energy_fr
 const deviceStates = () => Object.fromEntries(DEVICES.flatMap(([id, , w]) => [[own(id, "energy"), st("120", { unit_of_measurement: "kWh" })],
   ...(w === undefined ? [] : [[own(id, "power"), st(w ?? "unavailable", { unit_of_measurement: "W" })]])]));
 function deviceStatistics(req, id) {
-  const step = req.period === "5minute" ? 300e3 : 3600e3, hour = { [own("grid", "in")]: 0.9, [own("grid", "out")]: 0.06 }[id] ?? DEVICES.find(([d]) => id === own(d, "energy"))?.[3] ?? { [own("dishwasher_plug", "energy")]: 0.06, [own("washer_meter", "energy")]: 0.05, [own("speaker_plug", "energy")]: 0.01 }[id] ?? 0;
+  const step = req.period === "5minute" ? 300e3 : 3600e3, hour = { [own("grid", "in")]: 0.9, [own("grid", "out")]: 0.06 }[id] ?? DEVICES.find(([d]) => id === own(d, "energy"))?.[3] ?? { [own("dishwasher_plug", "energy")]: 0.06, [own("washer_meter", "energy")]: 0.05, [own("speaker_plug", "energy")]: 0.01, [own("sockets", "energy")]: 0.1, "sensor.dishwasher_plug_energy": 0.06, "sensor.washer_meter_energy": 0.05, "sensor.energy_meter_area_kitchen_energy": 0.1 }[id] ?? 0;
   const from = Math.max(Date.parse(req.start_time), id === own("washer", "energy") ? NOW.getTime() - 20 * 3600e3 : 0), out = [];
   for (let t = from; t < Date.parse(req.end_time); t += step) out.push({ start: t, end: t + step, change: (hour * step) / 3600e3 });
   return out;
@@ -438,7 +452,7 @@ function energyStatistics(req, id) {
 function statistics(req, states) {
   const out = {};
   for (const id of req.statistic_ids ?? []) {
-    if (id.startsWith("sensor.metered_")) { out[id] = deviceStatistics(req, id); continue; }
+    if (/^sensor\.(metered_|dishwasher_plug_energy|washer_meter_energy|energy_meter_area_)/.test(id)) { out[id] = deviceStatistics(req, id); continue; }
     if (id.startsWith("sensor.energy_")) { out[id] = energyStatistics(req, id); continue; }
     const base = Number(states[id]?.state) || 21;
     out[id] = Array.from({ length: 24 }, (_, i) => {

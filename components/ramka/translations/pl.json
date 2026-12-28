@@ -1815,6 +1815,8 @@
         "muted": "Wyciszona"
       },
       "whole_home": "Cały dom",
+      "at_least": "co najmniej {value}",
+      "draws_now": "{room}, pobór teraz: {value}",
       "rooms": "Pomieszczenia",
       "devices": {
         "one": "{count} urządzenie",

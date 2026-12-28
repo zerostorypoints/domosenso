@@ -731,7 +731,7 @@ class RamkaApp extends HTMLElement {
       this._render(hass);
     } else if (el.matches(".rail [data-page], .pages [data-page]")) {
       this._go(el.dataset.sub ? { page: el.dataset.page, sub: el.dataset.sub } : el.dataset.page);
-    } else if (el.matches("[data-sub]")) {
+    } else if (el.matches(".seg > [data-sub]")) {
       this._go({ page: this._shown.page, sub: el.dataset.sub });
     } else if (el.matches("[data-open]")) {
       // A line that leads to a page and its sheet (a weather notice: Climate, then the warnings).
@@ -741,7 +741,7 @@ class RamkaApp extends HTMLElement {
       const detail = el.dataset.noticePlant && selectPlant(this._ctxNow, el.dataset.noticePlant);
       const row = detail && el.closest(".wl[data-key]");
       const ctx = this._ctxNow;
-      this._go(el.dataset.go);
+      this._go(el.dataset.sub ? { page: el.dataset.go, sub: el.dataset.sub } : el.dataset.go);
       if (detail) {
         this._openSheet("plants.plant");
         if (this._sheet?.id === "plants.plant" && row) void reviewPlant(ctx, row.dataset);

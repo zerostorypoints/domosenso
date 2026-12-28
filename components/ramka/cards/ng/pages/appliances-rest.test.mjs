@@ -125,3 +125,13 @@ test("there, with no kiosk user to tell the tablet by, waking still gives back w
   assert.deepEqual([v.motion(), asked.size], ["full", 1]);
   window.localStorage.clear();
 });
+
+test("a tap on a room's sum opens the rooms of the Energy page, and a new sum is written at once", () => {
+  const sum = (v) => ({ "sensor.energy_meter_area_kitchen_power": st(v, { unit_of_measurement: "W", complete: true }) });
+  const v = open({ ...sum(1950), ...washer("running", { area: "kitchen", area_name: "Kitchen" }) }, { ...CONFIG, energy_page: true, devices_page: true }), fig = () => v.app.shadowRoot.querySelector(".top .fig");
+  assert.equal(fig().textContent, "1950\u00a0W");
+  v.put(sum(1200));
+  assert.equal(fig().textContent, "1200\u00a0W");
+  fig().click();
+  assert.deepEqual([v.app._ctxNow.route.page, v.app._ctxNow.route.sub], ["energy", "rooms"]);
+});

@@ -67,7 +67,8 @@ test("the card: the room's temperature, and the target only while it is on", () 
 test("without a power sensor nothing tells a power", () => {
   const extra = { "sensor.e": st(184, { unit_of_measurement: "kWh" }) }, ctx = homeOf("cool", {}, { readings: { energy: "sensor.e" }, extra }), m = only(ctx), s = lines(ctx, m, NOW);
   assert.equal(facts(ctx, m).some((f) => f.key === "power"), false);
-  assert.doesNotMatch(JSON.stringify([s, facts(ctx, m)]), /\d\s*k?W\b|power/);
+  assert.equal(s.power, "—");
+  assert.doesNotMatch(JSON.stringify([{ ...s, power: null }, facts(ctx, m)]), /\d\s*k?W\b/);
 });
 test("one that is on is among what is on, and a room of it has its own name", () => {
   const many = ["off", "off", "cooling", "offline"].map((state, i) => ({ id: String(i), kind: "air_conditioner", state }));

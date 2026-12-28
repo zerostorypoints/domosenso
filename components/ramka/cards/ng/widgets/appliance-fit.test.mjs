@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { about, fitTiles, wideOf } from "./appliance-fit.js";
+import { about, fitBeside, fitTiles, wideOf } from "./appliance-fit.js";
 
 // The page's sizes (design/tokens.js): the least and the most of name, large text and line; rest: the large text of one at rest.
 const NEAR = { nm: [15, 24], big: [20, 64], ln: [13, 17], rest: 24, whole: 150 };
@@ -68,4 +68,17 @@ test("before the large text gets tight, name and line do: long names and an end 
     assert.deepEqual([f.form, f.nm, f.ln], ["crop", 15, 15]);
     for (const i of f.items) assert.ok(i.big >= 30 && i.whole && i.tw <= w && i.th <= h && (h - i.th >= h * .14 || w - i.tw >= w * .13), JSON.stringify(f));
   }
+});
+
+test("a tile's power stands right of its state, on a line of its own only where that is too narrow", () => {
+  const at = (w, h, big, power, o) => fitTiles([{ ...tile("Oven", big), power }], { w, h }, NEAR, o), one = (f) => f.items[0];
+  for (const [w, h] of [[380, 320], [575, 280], [222, 202]]) {
+    const without = at(w, h, "Off"), on = at(w, h, "Off", "1800\u00a0W"), dash = at(w, h, "Unknown", "\u2014");
+    assert.equal(one(on).th, one(without).th, `${w}x${h}: the same line`);
+    assert.ok(on.items[0].whole && dash.items[0].whole && one(on).tw > one(without).tw);
+  }
+  const narrow = at(150, 240, "Jetzt ausräumen", "1800\u00a0W");
+  assert.ok(one(narrow).whole && one(narrow).tw <= 150 && one(narrow).th > one(at(150, 240, "Jetzt ausräumen")).th, "its own line");
+  const beside = (power) => fitBeside([{ ...tile("Dishwasher", "24\u00a0min", "Rinsing"), power }], { w: 380, h: 190 }, NEAR);
+  assert.ok(beside("1800\u00a0W").tall <= beside().tall && beside("1800\u00a0W").items[0].whole);
 });

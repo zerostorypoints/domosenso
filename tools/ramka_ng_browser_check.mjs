@@ -236,6 +236,9 @@ export function matrix() {
     // Machines without a meter are named under the list (SPEC-112).
     for (const [period, k, lang] of [["now", "night", "pl"], ["today", "day", "de"]]) cases.push({ name: `energy-usage-${period}-${k}-${s}`,
       query: { ...page, theme: THEMES[k], energy: "mix", installation: "battery", lang, page: "energy/devices", devices: period, machines: "nodatamany", expect: "energy-devices-card" }, width, height });
+    // The rooms of the same card, opened by their route (SPEC-113).
+    for (const [period, k, lang] of [["now", "night", "pl"], ["now", "day", "de"], ["month", "day", "pl"]]) cases.push({ name: `energy-rooms-${period}-${k}-${s}`,
+      query: { ...page, theme: THEMES[k], energy: "mix", installation: "battery", lang, page: "energy/rooms", devices: period, machines: "socketshome", expect: "energy-devices-card" }, width, height });
     cases.push({ name: `installation-open-night-${s}`, query: { ...page, theme: "dark", energy: "night", lang: "pl", installation: "battery", page: "energy/installation", expect: "installation-diagram-card", open: "workshop" }, width, height });
     cases.push({ name: `installation-legend-night-${s}`, query: { ...page, theme: "dark", energy: "night", lang: "pl", installation: "battery", page: "energy/installation", expect: "installation-diagram-card", open: "legend" }, width, height });
     if (width > 560) cases.push({ name: `energy-ambient-night-${s}`, query: { ui: "ambient", placement: "far", music: "paused", theme: "dark", energy: "mix", lang: "pl", screen: "energy", expect: "[data-go=energy]" }, width, height });
@@ -253,6 +256,13 @@ export function matrix() {
     cases.push({ name: `weather-header-${lang}-${s}`, query: { ui: "dashboard", placement: "near", theme: "dark", lang, energy: "mix", weather: "weather,radar,clouds", page: "weather", notices: "hub", hub: "one", attn: 3, expect: ".wx-week" }, width, height });
   }
   // Beside Home Assistant's own sidebar the side column is narrow: every appliance stays in sight.
+  // The figure beside a room's name on a phone, upright and on its side, and the rooms it leads to.
+  for (const s of ["390x844", "844x390"]) {
+    const [width, height] = size(s), q = { ui: "dashboard", placement: "near", energy: "mix", page: "appliances", expect: ".top .fig" };
+    for (const [n, more] of [["long", { theme: "light", machines: "socketslong", lang: "pl" }], ["less", { theme: "dark", machines: "socketsless", lang: "de" }], ["home", { theme: "dark", machines: "socketshome", lang: "pl" }], ["room", { theme: "light", machines: "socketshome", lang: "pl", page: "appliances/kitchen" }]])
+      cases.push({ name: `phone-draws-${n}-${s}`, query: { ...q, ...more }, width, height });
+    for (const period of ["now", "month"]) cases.push({ name: `phone-rooms-${period}-${s}`, query: { ...q, theme: "dark", lang: "pl", machines: "socketshome", page: "energy/rooms", devices: period, expect: "energy-devices-card" }, width, height });
+  }
   cases.push({ name: "energy-now-narrow-pl-876x842", query: { ui: "dashboard", placement: "near", theme: "dark", lang: "pl", energy: "mix", page: "energy", notices: "hub", hub: "one", attn: 3 }, width: 876, height: 842 });
   // Whoever has scrolled down stays there while the readings change: each page that scrolls on a phone, upright and on its side
   // (Air fits 390 px whole and Appliances 780; Air scrolls where the browser's own bars take their part of the height).
@@ -283,6 +293,12 @@ export function matrix() {
       for (const e of ["home", "homeopen"]) cases.push({ name: `appliances-${e}room-${mode}-${s}`, query: { ...page, theme, machines: e, page: "appliances/bathroom", expect: `${bar}[aria-pressed=false],.apr [data-view=bathroom][aria-pressed=true]` }, width, height });
     }
     // A washer with a meter beside a dryer without one: power for the one, the course of its program for the other.
+    // What a device and a room draw (SPEC-113): a kitchen with a sum, one that misses a meter, a room without one, the whole home, a long name.
+    const drawn = { ...page, energy: "mix", machines: "sockets", expect: ".top .fig" };
+    cases.push({ name: `appliances-draws-night-${s}`, query: { ...drawn, theme: "dark" }, width, height }, { name: `appliances-draws-day-${s}`, query: { ...drawn, theme: "light", lang: "de" }, width, height },
+      { name: `appliances-draws-less-night-${s}`, query: { ...drawn, theme: "dark", machines: "socketsless" }, width, height }, { name: `appliances-draws-long-day-${s}`, query: { ...drawn, theme: "light", machines: "socketslong" }, width, height },
+      { name: `appliances-draws-home-night-${s}`, query: { ...drawn, theme: "dark", machines: "socketshome" }, width, height }, { name: `appliances-draws-room-day-${s}`, query: { ...drawn, theme: "light", machines: "socketshome", page: "appliances/kitchen" }, width, height },
+      { name: `appliances-draws-none-night-${s}`, query: { ...drawn, theme: "dark", machines: "socketshome", page: "appliances/bathroom", expect: ".apc .pw", absent: ".top .fig" }, width, height });
     cases.push({ name: `appliances-metered-night-${s}`, query: { ...page, theme: "dark", machines: "smart-running" }, width, height });
     // Switched on, off, and on by a plug, whose power and voltage stand beside the state.
     for (const theme of ["night", "day"]) cases.push({ name: `appliances-power-${theme}-${s}`, query: { ...page, theme: theme === "day" ? "light" : "dark", machines: "power" }, width, height });

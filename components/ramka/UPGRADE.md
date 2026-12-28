@@ -2,6 +2,15 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.69.0 (unreleased) · What a device and a room draw (SPEC-113)
+
+Nothing to do. On the page Appliances of Ramka NG:
+
+- Every device says its own power beside its state, in whole watts, or "—" where no meter measures it alone. Voltage, current and the share of its full power are no longer on
+  its card or tile; its window has them, and Ambient is as before.
+- An open room is called by its name. With `energy-meter` 0.2.0 and a room's sum, that stands beside the name, "at least" where one of its meters is missing; the whole home has the
+  home's use there. With `energy` 0.7.0 a tap on it opens Energy > Usage > Rooms (`energy/rooms`).
+
 ## 0.68.0 (unreleased) · One list of a home's devices (SPEC-112)
 
 Nothing to do. With `appliances` 0.6.0 and `energy` 0.6.0:

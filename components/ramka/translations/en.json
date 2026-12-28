@@ -1815,6 +1815,8 @@
         "muted": "Muted"
       },
       "whole_home": "Whole home",
+      "at_least": "at least {value}",
+      "draws_now": "{room}, power now: {value}",
       "rooms": "Rooms",
       "devices": {
         "one": "{count} device",

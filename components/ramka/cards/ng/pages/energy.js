@@ -7,7 +7,7 @@
 // A home with a second meter, between it and its own sources, has one more: both meters side by side
 // (`sources`, energy-meters-card), there while the component's sensor.energy_meters is. A home that asks for
 // it (input installation_diagram, SPEC-102) has its wiring as a diagram (`installation`),
-// and with energy_devices (SPEC-104) the devices that use the most (`devices`, energy-devices-card). A home whose
+// and with energy_devices (SPEC-104) the devices that use the most (`devices`, energy-devices-card), which `rooms` opens on the rooms (SPEC-113). A home whose
 // energy inputs name a solar forecast has what the sun should give (`forecast`, SPEC-107, energy-forecast-card).
 //
 // `energy_details` is the same details as a page of their own in the rail, for a home whose screen asks for
@@ -77,7 +77,7 @@ export const ENERGY = {
   switch: (ctx) => [{ sub: "now", label: ctx.t("ng.energy.now") }, ...(hasMeters(ctx) ? [{ sub: "sources", label: ctx.t("ng.energy.sources") }] : []),
     ...(hasForecast(ctx) ? [{ sub: "forecast", label: ctx.t("ng.energy.forecast") }] : []),
     ...(hasInstallation(ctx) ? [{ sub: "installation", label: ctx.t("ng.energy.installation") }] : []),
-    ...(hasDevices(ctx) ? [{ sub: "devices", label: ctx.t("ng.energy.devices") }] : []), ...SPANS(ctx)],
+    ...(hasDevices(ctx) ? [{ sub: "devices", label: ctx.t("ng.energy.devices"), ...(ctx.route?.sub === "rooms" && { on: true }) }] : []), ...SPANS(ctx)],
 
   mount(host, ctx) {
     let shown = null, view = null;
@@ -87,7 +87,7 @@ export const ENERGY = {
       ctx = c;
       const sub = ctx.route?.sub;
       const next = ["day", "week"].includes(sub) ? details : sub === "sources" && hasMeters(ctx) ? meters : sub === "forecast" && hasForecast(ctx) ? forecast : sub === "installation" && hasInstallation(ctx) ? installation
-        : sub === "devices" && hasDevices(ctx) ? devices : picture;
+        : sub === "devices" && hasDevices(ctx) ? devices : sub === "rooms" && hasDevices(ctx) ? rooms : picture;
       if (view && next === shown) { view.update(ctx); return; }
       view?.destroy();
       shown = next;
@@ -136,10 +136,11 @@ function installation(host, ctx) {
   return { update(c) { ctx = c; card.update(c.hass); whole.update(c); }, destroy() { whole.destroy(); card.destroy(); host.replaceChildren(); } };
 }
 
-// The devices that use the most; the list scrolls in the card.
-function devices(host, ctx) {
+// The devices that use the most, or by room (the card's own switch leads from one to the other); the list scrolls in the card.
+const devices = (host, ctx) => usage(host, ctx, {}), rooms = (host, ctx) => usage(host, ctx, { view: "rooms" });
+function usage(host, ctx, config) {
   host.innerHTML = `<style>${CSS}</style><div class="enp"><div class="edev" data-card="devices"></div></div>`;
-  const card = mountHosted(host.querySelector(".edev"), "custom:energy-devices-card", {}, ctx.hass, { empty: ctx.t("ng.energy.missing"), ...waiting() });
+  const card = mountHosted(host.querySelector(".edev"), "custom:energy-devices-card", config, ctx.hass, { empty: ctx.t("ng.energy.missing"), ...waiting() });
   return { update(c) { ctx = c; card.update(c.hass); }, destroy() { card.destroy(); host.replaceChildren(); } };
 }
 

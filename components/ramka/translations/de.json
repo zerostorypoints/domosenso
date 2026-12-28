@@ -1815,6 +1815,8 @@
         "muted": "Stumm"
       },
       "whole_home": "Ganzes Zuhause",
+      "at_least": "mindestens {value}",
+      "draws_now": "{room}, Leistung jetzt: {value}",
       "rooms": "Räume",
       "devices": {
         "one": "{count} Gerät",

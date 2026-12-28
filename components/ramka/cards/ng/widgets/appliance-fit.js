@@ -6,9 +6,9 @@
 // form: "beside" and "above": the whole machine; "crop": its telling part, large in the upper right corner, faded out
 // before the words at the lower left. tw, th: the corner the words take, their distance to the edge included. high: the
 // highest words, above which all machines stand level.
-// tiles: {name, big, said, rest}; said: the line below in several lengths, each a list of parts, the longest first.
+// tiles: {name, big, power, said, rest}; power: what stands right of the large text, in the name's size (none: null); said: the line below in several lengths, each a list of parts, the longest first.
 // sizes: [least, most, tight] of name, large text and line, in px; tight: where even the least has no room; whole: how high
-// a whole machine is at least. width(text, "nm" | "big" | "ln"): how wide a text is, in em; without it about so wide.
+// a whole machine is at least. width(text, "nm" | "big" | "pw" | "ln"): how wide a text is, in em; without it about so wide.
 
 // About how wide a text is, in em of the font's light weight. Its digits are tabular: all as wide as one another.
 const wide = (c) => (/[mwMW]/.test(c) ? .82 : /[ijl.\u00a0]/.test(c) ? .24 : /[frt]/.test(c) ? .34 : /[A-Z]/.test(c) ? .64 : /[0-9]/.test(c) ? .57 : .53);
@@ -35,11 +35,22 @@ const words = (s, part, width) => s.split(" ").map((x) => width(x, part));
 const nameOf = (t, width) => { const all = words(t.name, "nm", width); all[0] += LIGHT; return all; };
 const lineOf = (said, col, width) => said.flatMap((s, i, all) => { const w = width(s + (i < all.length - 1 ? DOT : ""), "ln"); return w <= col ? [w] : words(s, "ln", width); });
 
+// The large text with the power (px) at its right, or under it: {w, h}, in px.
+const POWER_GAP = .6;
+function powerIn(col, b, size, pw, nm) {
+  const w = b.w * size, h = b.n * size * 1.12;
+  if (!pw) return { w, h };
+  return b.n === 1 && w + POWER_GAP * nm + pw <= col + .01 ? { w: w + POWER_GAP * nm + pw, h: Math.max(h, nm * 1.25) } : { w: Math.max(w, pw), h: h + nm * 1.25 };
+}
+
 // The words of a tile in a column: the large text as large as it may be on one line, else in several.
 function block(t, col, { nm, big, ln }, least, level, width) {
-  const one = width(t.big, "big"), size = Math.max(Math.min(least, big), Math.min(big, col / one)), said = lineOf(t.said[level] ?? [], col / ln, width);
+  // The power stands beside the large text, which gives way to it as far as it may; else it has a line of its own.
+  const one = width(t.big, "big"), pw = t.power ? width(t.power, "pw") * nm : 0, beside = pw ? pw + POWER_GAP * nm : 0, small = Math.min(least, big), fits = pw > 0 && one * small + beside <= col;
+  const size = Math.max(small, Math.min(big, (fits ? col - beside : col) / one)), said = lineOf(t.said[level] ?? [], col / ln, width);
   const a = flow(nameOf(t, width), col / nm), b = one * size <= col + .01 ? { n: 1, w: one, whole: true } : flow(words(t.big, "big", width), col / size), c = said.length ? flow(said, col / ln) : { n: 0, w: 0, whole: true };
-  return { big: size, w: Math.max(a.w * nm, b.w * size, c.w * ln), h: a.n * nm * 1.25 + b.n * size * 1.12 + (c.n ? ln * (.2 + c.n * 1.35) : 0), whole: a.whole && b.whole && c.whole };
+  const row = powerIn(col, b, size, pw, nm);
+  return { big: size, w: Math.max(a.w * nm, row.w, c.w * ln), h: a.n * nm * 1.25 + row.h + (c.n ? ln * (.2 + c.n * 1.35) : 0), whole: a.whole && b.whole && c.whole && pw <= col };
 }
 
 const between = ([least, most], goal) => Math.max(least, Math.min(most, goal));
@@ -57,7 +68,8 @@ export function fitBeside(tiles, { w, h }, sizes, { slot = MACHINE, width = abou
     const items = tiles.map((t) => {
       // A time stays on one line.
       const a = flow(nameOf(t, width), col / nm), b = flow(/\d/.test(t.big) ? [width(t.big, "big")] : words(t.big, "big", width), col / big);
-      let lines = 0, whole = a.whole && b.whole && a.n < 3 && b.n < 3, row = [];
+      const pw = t.power ? width(t.power, "pw") * nm : 0, said = powerIn(col, b, big, pw, nm);
+      let lines = 0, whole = a.whole && b.whole && a.n < 3 && b.n < 3 && pw <= col, row = [];
       const close = () => { if (row.length) lines += flow(row, col / ln).n; row = []; };
       (t.said[level] ?? []).forEach((s, i, all) => {
         const long = width(s + (i < all.length - 1 ? DOT : ""), "ln");
@@ -68,7 +80,7 @@ export function fitBeside(tiles, { w, h }, sizes, { slot = MACHINE, width = abou
         lines += f.n; whole &&= f.whole;
       });
       close();
-      return { big, whole, h: a.n * nm * 1.25 + b.n * big * 1.12 + big * .12 + (lines ? ln * (.4 + lines * 1.35) : 0) };
+      return { big, whole, h: a.n * nm * 1.25 + said.h + big * .12 + (lines ? ln * (.4 + lines * 1.35) : 0) };
     });
     return items.every((i) => i.whole && i.h <= tall * .94) ? { form: "beside", nm, ln, level, pad, tall, pw: tall * slot, items } : null;
   };

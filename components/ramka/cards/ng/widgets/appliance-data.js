@@ -3,6 +3,7 @@
 import { formatDate } from "../../lib/i18n.js";
 import { kindOf } from "./appliance-kinds.js";
 import { isOn, layoutOf } from "./appliance-layout.js";
+import { isKnown, ownPower, wattsOf } from "./room-power.js";
 
 const STATES = new Set(["off", "ready", "delayed", "running", "paused", "done", "error", "offline"]);
 // What an air conditioner in an automatic mode does now, where its climate entity says it.
@@ -97,12 +98,11 @@ export const partName = (ctx, m, key) => (!key ? "" : key === "paused" ? ctx.t("
 // Switched on and at rest; a plug that cannot tell (`powered` null) is not taken for it.
 export const isIdle = (m) => m.state === "ready" && m.powered === true;
 
-// What its meter shows now, for beside the state: power, voltage and current, as Home Assistant writes them.
+// What its meter shows now, for beside the state across the room: power, voltage and current, as Home Assistant writes them.
 const METER = ["power", "voltage", "current"];
 // How much of its full power it draws, in whole percent; null where one of the two is not known, or it draws next to nothing.
 export function shareOf(ctx, m) {
-  const st = m.most && m.state !== "offline" ? ctx.hass.states[m.readings.power] : null, factor = { W: 1, kW: 1000 }[st?.attributes?.unit_of_measurement];
-  const share = Math.round(parseFloat(st?.state) * factor / m.most * 100);
+  const w = m.most && m.state !== "offline" ? wattsOf(ctx, m.readings.power) : null, share = Math.round((w ?? NaN) / m.most * 100);
   return share >= 1 ? Math.min(100, share) : null;
 }
 // Of a maximum that is only usual for such a device the share is a rough one, and says so.
@@ -140,8 +140,9 @@ const LINE = 30;
 export const short = (s, most = LINE) => (s.length > most ? `${s.slice(0, most - 1).trimEnd()}…` : s);
 
 // title: what plays, for a card with the room to say it in large. status: the state in a word; phase: what it does, where `big` does not say it already; big: what matters now;
-// small: when; meter: what its plug measures; settings: program, temperature, spin and door. What is not known is not there.
-export function lines(ctx, m, now) {
+// small: when; power: what it draws, or a dash; meter: all its plug measures, for across the room; settings: program, temperature, spin and door. What is not known is not there.
+export const lines = (ctx, m, now) => ({ ...wordsOf(ctx, m, now), power: ownPower(ctx, m) });
+function wordsOf(ctx, m, now) {
   const t = (key, vars) => ctx.t(`ng.appliances.${key}`, vars), when = (key, d) => (d ? [t(key, { time: clock(ctx, d, now) })] : []);
   // What cooks may still be hot when it is off.
   const status = t(`state.${isIdle(m) ? "on" : m.state === "off" && kindOf(m).finished ? "ready" : m.state}`);
@@ -174,9 +175,6 @@ export function lines(ctx, m, now) {
   return { status, phase, big, small, meter: meter(ctx, m), settings: m.state === "offline" ? [] : settings(ctx, m) };
 }
 
-// The lines under the large words of a card, which has room for two: with a meter it is the second.
-export const under = (m, s) => (s.meter ? [...s.small.slice(...(m.contact === false ? [-1] : [0, 1])), s.meter] : s.small);
-
 const SETTINGS = ["program", "temperature", "spin"];
 const inWords = (ctx, id) => { const st = ctx.hass.states[id]; return typeof ctx.hass.formatEntityState === "function" ? ctx.hass.formatEntityState(st) : [st.state, st.attributes?.unit_of_measurement].filter(Boolean).join(" "); };
 // A machine that runs is shut: only an open door is worth a word then.
@@ -196,12 +194,12 @@ export function parted(text) {
   const found = /^([+\-\u2212]?\d[\d.,'\u2019\u00a0\u202f ]*?)[\u00a0\u202f ]*([^\d.,'\u2019\u00a0\u202f ].*)?$/.exec(text);
   return found && found[2] !== "\u00b0" ? { value: found[1], unit: found[2] ?? "" } : { value: text, unit: "" };
 }
-// What a card with room says in large, each with its name: what the meter shows and what the run has used, or else the
+// What a card with room says in large, each with its name: what the device draws and what the run has used, or else the
 // settings. `used` in kWh (widgets/appliance-run.js), null while it is not known.
 export function facts(ctx, m, used = null) {
   if (m.state === "offline") return [];
   const t = (key) => ctx.t(`ng.appliances.${key}`), there = (id) => id && ctx.state(id).available;
-  const measured = METER.filter((role) => there(m.readings[role])).map((role) => ({ key: role, label: [t(`room.fact.${role}`), role === "power" && shareOf(ctx, m) !== null ? percent(ctx, m, shareOf(ctx, m)) : ""].filter(Boolean).join(" · "), ...parted(inWords(ctx, m.readings[role])) }));
+  const power = ownPower(ctx, m), measured = isKnown(power) ? [{ key: "power", label: t("room.fact.power"), ...parted(power) }] : [];
   if (m.climate) {
     const c = climateOf(ctx, m), target = targetOf(ctx, c), said = [];
     if (c.now !== null) said.push({ key: "inside", label: t("room.fact.inside"), value: degrees(ctx, c.now), unit: "" });

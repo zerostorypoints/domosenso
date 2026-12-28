@@ -8,11 +8,12 @@ import { meteredTile } from "../widgets/appliance-metered.js";
 import { openMachine } from "../widgets/appliance-sheet.js";
 import { slotOf } from "../widgets/appliance-still.js";
 import { TILE_CSS, arrange, fitter, text, tile } from "../widgets/appliance-tile.js";
+import { HOME } from "../widgets/room-power.js";
 import { CHEVRON } from "../widgets/base.js";
 import { icon } from "../shell/icons.js";
 import { isResting, modeOf } from "./appliances.js";
 
-export const HOME = "whole-home";
+export { HOME };
 // So many devices move here as they do in their room; more would be too much for a wall tablet, and for the eye.
 const MOVING = 4;
 const TICK_MS = 15000, HEAD = 44, FOOT = 6, GAP = 14, LEAST_W = 150;
@@ -84,7 +85,8 @@ const CSS = `
 /* The words begin at the machine's upper edge, so that they are level from card to card. */
 .aph .apt[data-form="beside"] .in { grid-template-rows: var(--tall); align-content: center; align-items: start; }
 .aph .apt[data-form="beside"] .say { padding-top: calc(var(--tall) * .035); }
-.aph .apt[data-form="beside"] .big { margin-top: .12em; line-height: 1.12; text-wrap: balance; }
+.aph .apt[data-form="beside"] .rw { margin-top: calc(var(--big-is) * .12); }
+.aph .apt[data-form="beside"] .big { line-height: 1.12; text-wrap: balance; }
 .aph .apt[data-form="beside"] .ln { margin-top: .4em; }
 /* The power since the start, under the words, with its clock. */
 .aph .apt .curve { --axis: 58px; position: absolute; left: calc(30px + var(--pw)); right: 20px; bottom: calc((100% - var(--tall)) / 2 + var(--tall) * .04); height: var(--cv); }

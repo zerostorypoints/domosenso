@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { makeContext } from "../core/context.js";
 import { isOn } from "./appliance-layout.js";
-import { UNASSIGNED, active, activeUntil, displayWord, facts, lines, machines, meterIds, progress, sentence, settingIds, spaces, under, untold, besideName, shareOf } from "./appliance-data.js";
+import { UNASSIGNED, active, activeUntil, displayWord, facts, lines, machines, meterIds, progress, sentence, settingIds, spaces, untold, besideName, shareOf } from "./appliance-data.js";
 import en from "../../../translations/en.json" with { type: "json" };
 import de from "../../../translations/de.json" with { type: "json" };
 import polish from "../../../translations/pl.json" with { type: "json" };
@@ -103,9 +103,9 @@ test("how much of its full power a device draws stands beside its power, where b
   const says = (w, over = {}, unit = "W") => { const { ctx, m } = one(sensor("oven", "running", { ...kitchen, readings: { power: "sensor.o" }, power_max: 3500, ...over }));
     ctx.hass.states["sensor.o"] = { entity_id: "sensor.o", state: String(w), attributes: { unit_of_measurement: unit } };
     return [shareOf(ctx, m), lines(ctx, m, NOW).meter, facts(ctx, m)[0]?.label]; };
-  assert.deepEqual(says(2100), [60, "2100 W (60%)", "Power · 60%"]);
+  assert.deepEqual(says(2100), [60, "2100 W (60%)", "Power"], "the share is Ambient's and the window's, not a card's");
   assert.equal(says(2.1, {}, "kW")[0], 60);
-  assert.deepEqual(says(2100, { power_typical: true }), [60, "2100 W (~60%)", "Power · ~60%"], "a usual maximum gives a rough share");
+  assert.deepEqual(says(2100, { power_typical: true }), [60, "2100 W (~60%)", "Power"], "a usual maximum gives a rough share");
   assert.equal(says(3600)[0], 100, "a little over its plate is all of it");
   for (const [w, over] of [[2100, { power_max: null }], [4, {}], ["unavailable", {}]]) assert.equal(says(w, over)[0], null);
   assert.deepEqual(says(2100, { power_max: null }).slice(1), ["2100 W", "Power"]);
@@ -139,7 +139,7 @@ test("big says the time left, any moment now, the phase, then the state", () => 
 
 test("with the time left the phase stands beside it; small are the end and the start as clock times", () => {
   const s = said(sensor("washer", "running", { since: iso(14, 2), ends: iso(14, 56), phase: "rinse" }), { lang: "pl" });
-  assert.deepEqual(s, { status: "Pracuje", phase: "Płukanie", big: `24${NB}min`, small: ["koniec 14:56", "od 14:02"], meter: "", settings: [] });
+  assert.deepEqual(s, { status: "Pracuje", phase: "Płukanie", big: `24${NB}min`, small: ["koniec 14:56", "od 14:02"], meter: "", settings: [], power: "—" });
   assert.deepEqual(said(sensor("washer", "running", { since: iso(14, 2), ends: iso(14, 30) }), { lang: "pl" }).small, ["od 14:02"], "an end that has passed is not named");
 });
 
@@ -156,7 +156,7 @@ test("every other state in its words", () => {
 });
 
 test("a machine known by its power is running since, no more", () => {
-  assert.deepEqual(said(sensor("dishwasher", "running", { since: iso(13, 40) }), { lang: "pl" }), { status: "Pracuje", phase: "", big: "Pracuje", small: ["od 13:40"], meter: "", settings: [] });
+  assert.deepEqual(said(sensor("dishwasher", "running", { since: iso(13, 40) }), { lang: "pl" }), { status: "Pracuje", phase: "", big: "Pracuje", small: ["od 13:40"], meter: "", settings: [], power: "—" });
   assert.deepEqual(said(sensor("dishwasher", "running", { since: iso(13, 40), contact: false }), { lang: "pl" }).small, ["brak połączenia"]);
   assert.deepEqual(said(sensor("washer", "running", { since: iso(13, 40), ends: iso(14, 56), contact: false }), { lang: "pl" }).small, ["koniec 14:56", "brak połączenia"], "the start gives way: there is room for two");
   assert.deepEqual(said(sensor("washer", "paused", { since: iso(13, 40), contact: false }), { lang: "pl" }).small, ["brak połączenia"]);
@@ -317,14 +317,15 @@ test("switched on is said only of a machine that is known to be", () => {
   assert.deepEqual([word("ready", true), word("ready", null), word("ready", undefined), word("off", false), word("done", false)], ["Włączone", "Nie pracuje", "Nie pracuje", "Wyłączone", "Można wyjąć"]);
 });
 
-test("the meter stands beside the state, with Home Assistant's own values, as the second of two lines", () => {
+test("across the room the meter's own values stand beside the state; near it is the device's power alone", () => {
   const readings = { power: "sensor.p", voltage: "sensor.v", current: "sensor.c", energy: "sensor.e" }, val = (state, u) => ({ state, attributes: { unit_of_measurement: u } });
   const more = { "sensor.p": val("1960", "W"), "sensor.v": val("231", "V"), "sensor.c": val("unavailable", "A"), "sensor.e": val("0.4", "kWh") };
-  const of = (state, over = {}) => { const { ctx, m } = one(sensor("washer", state, { readings, ...over }), { more }); const s = lines(ctx, m, NOW); return [s.meter, under(m, s)]; };
-  assert.deepEqual(of("ready"), ["1960 W · 231 V", ["1960 W · 231 V"]]);
-  assert.deepEqual(of("running", { since: iso(14, 2), ends: iso(14, 56) })[1], ["ends 14:56", "1960 W · 231 V"]);
-  assert.deepEqual(of("running", { since: iso(14, 2), contact: false })[1], ["no connection", "1960 W · 231 V"], "that nothing is heard is never left out");
-  assert.deepEqual(of("offline"), ["", []]);
+  const of = (state, over = {}) => { const { ctx, m } = one(sensor("washer", state, { readings, ...over }), { more }); const s = lines(ctx, m, NOW); return [s.meter, s.power, s.small]; };
+  assert.deepEqual(of("ready"), ["1960 W · 231 V", `1960${NB}W`, []]);
+  assert.deepEqual(of("running", { since: iso(14, 2), ends: iso(14, 56) }).slice(1), [`1960${NB}W`, ["ends 14:56", "since 14:02"]]);
+  assert.deepEqual(of("running", { since: iso(14, 2), contact: false })[2], ["no connection"], "that nothing is heard is never left out");
+  assert.deepEqual(of("offline"), ["", "—", []]);
+  for (const [kind, state] of [["tv", "on"], ["speaker", "playing"], ["fridge", "cooling"], ["toaster", "on"], ["hob", "no_data"]]) assert.equal(said(sensor(kind, state, { readings }), { more }).power, `1960${NB}W`, kind);
   assert.deepEqual(meterIds({ readings }), ["sensor.p", "sensor.v", "sensor.c"]);
   assert.ok(settingIds(one(sensor("washer", "ready", { readings })).m).includes("sensor.v"), "the page follows it");
 });

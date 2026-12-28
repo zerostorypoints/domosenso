@@ -23,3 +23,15 @@ test("a phone's header has one bell or pill, and keeps the sentence", () => {
   for (const items of [[item], [item, { ...item, key: "b" }]]) assert.equal(bells(phone(items)), 1);
   assert.match(phone([]), /<p>All from the sun<\/p>/);
 });
+
+const withFigure = (figure, form, title = "Kitchen") => headerHtml(Object.assign(makeContext({ hass: { language: "en", states: {} }, config: {}, size: form }), { ui: "dashboard", route: { page: "appliances", sub: "kitchen" } }),
+  { page: { title: () => title, figure: () => figure, sentence: () => "The dishwasher washes" }, items: [], now: new Date(2026, 11, 6, 12) });
+test("a page's figure stands between its title and its sentence, as a button where it leads somewhere", () => {
+  const figure = { text: "1950\u00a0W", label: "Kitchen, now: 1950 W", go: { page: "energy", sub: "rooms" } };
+  for (const form of [{ w: 1280, h: 800 }, { w: 390, h: 707 }]) assert.match(withFigure(figure, form), /<\/h1><button type="button" class="fig" data-go="energy" data-sub="rooms" aria-label="Kitchen, now: 1950 W">1950<i>\u00a0W<\/i><\/button><p>/);
+  assert.match(withFigure({ ...figure, go: null }, { w: 1280, h: 800 }), /<\/h1><span class="fig" role="img" aria-label="Kitchen, now: 1950 W">1950/);
+  assert.doesNotMatch(withFigure(null, { w: 1280, h: 800 }), /fig/);
+  const side = withFigure(figure, { w: 844, h: 390 });
+  assert.match(side, /<div class="acts"><button type="button" class="fig"/, "on its side the rooms take the title's place");
+  assert.equal(side.match(/class="fig"/g).length, 1);
+});

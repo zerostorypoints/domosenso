@@ -172,6 +172,21 @@ test("the devices that use the most are a view where the home asks for it", asyn
   handle.destroy();
 });
 
+test("the rooms are the usage view opened on them, under the same entry of the switch", async () => {
+  const asked = { energy_page: true, devices_page: true }, { handle } = mountPage(ctxOf(ALL, { sub: "rooms", config: asked }));
+  await flush();
+  const opened = () => made.filter((c) => c.isConnected).map((c) => [c.config.type, c.config.view]);
+  assert.deepEqual(opened(), [[DEVICES, "rooms"]]);
+  assert.deepEqual(ENERGY.switch(ctxOf(ALL, { sub: "rooms", config: asked })).filter((x) => x.on).map((x) => x.sub), ["devices"]);
+  handle.update(ctxOf(ALL, { sub: "devices", config: asked }));
+  await flush();
+  assert.deepEqual(opened(), [[DEVICES, undefined]]);
+  handle.update(ctxOf(ALL, { sub: "rooms" }));
+  await flush();
+  assert.deepEqual(shown().map(([type]) => type), [GLANCE], "without the input it is the picture, as before");
+  handle.destroy();
+});
+
 test("a device tapped in a card opens its window on Energy; what has none is left to Home Assistant", async () => {
   const { sheetOf } = await import("../shell/sheets.js"), more = { "sensor.kwh": st(3), "sensor.appliances_dish": st("ready", { component: "appliances", id: "dish", kind: "dishwasher", order: 0, controls: {}, readings: { energy: "sensor.dish_kwh" } }) };
   for (const [sub, type] of [["devices", DEVICES], ["now", GLANCE]]) {

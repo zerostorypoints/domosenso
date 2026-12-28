@@ -9,6 +9,7 @@ import { besideName, isIdle, lines, short, untold } from "./appliance-data.js";
 import { about, fitTiles, widthOf } from "./appliance-fit.js";
 import { mountMachine } from "./appliance.js";
 import { stillPicture } from "./appliance-still.js";
+import { isKnown, wattsHtml } from "./room-power.js";
 
 export { widthOf };
 
@@ -19,6 +20,12 @@ export const weightOf = (m) => WEIGHT[m.state] ?? (isIdle(m) ? "on" : "rest");
 export function text(el, s, keep = false) {
   if (!keep) el.hidden = !s;
   if (el.textContent !== s) el.textContent = s;
+}
+// What a device draws, beside its state; without it nothing is there.
+export function watts(el, power) {
+  const html = wattsHtml(power ?? "");
+  el.hidden = !power;
+  if (el.innerHTML !== html) el.innerHTML = html;
 }
 // Puts the elements in this order, moving no more than has changed its place.
 export function arrange(host, els) {
@@ -43,13 +50,19 @@ export const TILE_CSS = `
 .apt-ruler span { position: absolute; white-space: pre; }
 :is(.apt, .apt-ruler) .nm { font-weight: 500; letter-spacing: -.01em; }
 :is(.apt, .apt-ruler) .big { font-weight: 300; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
+:is(.apt, .apt-ruler) .pw { font-weight: 400; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 :is(.apt, .apt-ruler) .ln { font-variant-numeric: tabular-nums; }
 .apt .nm { font-size: var(--nm-is, var(--t-ctl)); line-height: 1.25; overflow-wrap: anywhere; text-wrap: balance; }
 .apt .nm::before { content: ""; display: inline-block; width: .38em; height: .38em; margin-right: .4em; border-radius: 50%; vertical-align: .16em; background: var(--live); }
 .apt .big { font-size: var(--big-is, var(--v-xs)); font-weight: 300; line-height: 1.12; overflow-wrap: anywhere; }
+/* The power at the right of the state, or under it where both have no room. */
+.apt .say > .rw { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: calc(var(--nm-is, var(--t-ctl)) * .6); }
+.apt .rw > .big { min-width: 0; }
+.apt .pw { font-size: var(--nm-is, var(--t-ctl)); line-height: 1.25; }
+.apt .pw i { font-style: normal; font-size: .82em; color: var(--muted); }
 .apt .ln { margin-top: .2em; font-size: var(--ln-is, var(--t-cap)); line-height: 1.35; color: var(--muted); }
 .apt .ln span { display: inline-block; }
-.apt[data-weight="rest"] :is(.nm, .big) { color: var(--muted); }
+.apt[data-weight="rest"] :is(.nm, .big, .pw) { color: var(--muted); }
 .apt[data-weight="rest"] .pic { opacity: .6; }
 .apt[data-weight="alert"] .big { color: var(--alert); }
 .apt[data-form="beside"] .in { grid-template: minmax(0, 1fr) / var(--pw) minmax(0, 1fr); column-gap: 14px; align-items: center; }
@@ -70,8 +83,8 @@ export function tile(tag, machine, { live = null, long = false } = {}) {
   const el = document.createElement(tag);
   if (tag === "button") el.type = "button";
   el.className = "apt";
-  el.innerHTML = '<span class="in"><span class="pic"></span><span class="say"><span class="nm"></span><span class="big"></span><span class="ln"></span></span></span>';
-  const [pic, nm, big, ln] = [".pic", ".nm", ".big", ".ln"].map((s) => el.querySelector(s));
+  el.innerHTML = '<span class="in"><span class="pic"></span><span class="say"><span class="nm"></span><span class="rw"><span class="big"></span><span class="pw" hidden></span></span><span class="ln"></span></span></span>';
+  const [pic, nm, big, pw, ln] = [".pic", ".nm", ".big", ".pw", ".ln"].map((s) => el.querySelector(s));
   let picture = stillPicture(pic, machine), moves = false, seen = machine, words = null, level = 0;
   function move(want) {
     if (want === moves) return;
@@ -94,10 +107,10 @@ export function tile(tag, machine, { live = null, long = false } = {}) {
       picture.update(moves ? live(m) : m);
       el.dataset.state = m.state;
       el.dataset.weight = weightOf(m);
-      text(nm, m.name); text(big, s.big);
-      words = { name: m.name, big: s.big, rest: ["rest", "on"].includes(el.dataset.weight), said: [[...(far ? few : [does, ...when, ...lost.filter((w) => w !== when[0])]), s.meter].filter(Boolean), few, [lost[0] ?? (does || when[0])].filter(Boolean)] };
+      text(nm, m.name); text(big, s.big); watts(pw, far ? null : s.power);
+      words = { name: m.name, big: s.big, power: far ? null : s.power, rest: ["rest", "on"].includes(el.dataset.weight), said: [[...(far ? few : [does, ...when, ...lost.filter((w) => w !== when[0])]), far && s.meter].filter(Boolean), few, [lost[0] ?? (does || when[0])].filter(Boolean)] };
       line();
-      const label = [m.name, ...(s.status === s.big ? [] : [s.status]), s.phase, s.big, ...s.small, s.meter].filter(Boolean).join(", ");
+      const label = [m.name, ...(s.status === s.big ? [] : [s.status]), s.phase, s.big, ...s.small, far ? s.meter : isKnown(s.power) && s.power].filter(Boolean).join(", ");
       if (tag === "button" && el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
     },
     fit({ form, nm: name, ln: small, level: l, pad, pw = 0, high = 0, tall = 0, art }, { big: large, tw, th }) {
@@ -184,19 +197,22 @@ export const NAME_CSS = `
   display: flex; align-items: center; gap: 8px; }
 .apn .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .apn .st { flex: none; color: var(--faint); }
+.apn .pw { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.apn .pw i { font-style: normal; font-size: .82em; }
 `;
 export function nameOf(tag, machine) {
   const el = document.createElement(tag);
   if (tag === "button") el.type = "button";
   el.className = "apn";
-  el.innerHTML = '<span class="nm"></span><span class="st"></span>';
+  el.innerHTML = '<span class="nm"></span><span class="st"></span><span class="pw"></span>';
+  const [nm, st, pw] = el.children;
   return { el,
     write(ctx, m, now) {
       const s = lines(ctx, m, now);
-      text(el.firstChild, m.name);
+      text(nm, m.name);
       const beside = besideName(ctx, m);
-      text(el.lastChild, beside);
-      const label = [m.name, beside || s.big].join(", ");
+      text(st, beside); watts(pw, s.power);
+      const label = [m.name, beside || s.big, ...(isKnown(s.power) ? [s.power] : [])].join(", ");
       if (tag === "button" && el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
     },
     destroy() { el.remove(); },

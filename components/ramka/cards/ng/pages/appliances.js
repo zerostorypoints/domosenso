@@ -5,14 +5,15 @@
 // A machine is a card: its picture as it works (widgets/appliance.js) and beside it, large, what matters now: the time
 // left, what it does, or that it can be emptied. One machine has the room to itself; two stand side by side; three too,
 // with the words under the picture. Upright they stand one above the other. The order is the home's; what works is
-// brighter, what rests steps back. One or two have room for more (`data-roomy`): what the meter shows, or the settings, each
+// brighter, what rests steps back. One or two have room for more (`data-roomy`): what it draws and has used, or the settings, each
 // large and with its name, and of one machine with a meter the power since the start (widgets/appliance-run.js). More machines still are one screen (widgets/appliance-layout.js): what is on stays
 // large as long as there is room, else it is a tile; what rests is a tile, a name or part of a number. A swipe leads to the next space.
 // The words are widgets/appliance-data.js's; a tap opens the machine's sheet (widgets/appliance-sheet.js).
 import { HOME, mountHome } from "./appliances-home.js";
 import { registerPage } from "../shell/pages.js";
 import { CHEVRON, esc } from "../widgets/base.js";
-import { applianceIds, besideName, clock, displayWord, facts, lines, machines as machinesOf, meterIds, progress, sentence, partName, settingIds, spaces, span, under, untold } from "../widgets/appliance-data.js";
+import { applianceIds, besideName, clock, displayWord, facts, lines, machines as machinesOf, meterIds, progress, sentence, partName, settingIds, spaces, span, untold } from "../widgets/appliance-data.js";
+import { figureOf, isKnown, ownPower, powerId } from "../widgets/room-power.js";
 import { TOKENS } from "../design/tokens.js";
 import { mountMachine } from "../widgets/appliance.js";
 import { wideOf } from "../widgets/appliance-fit.js";
@@ -25,7 +26,7 @@ import { ROOMS_CSS, mountRooms } from "../widgets/appliance-rooms.js";
 import { openMachine } from "../widgets/appliance-sheet.js";
 import { kindOf } from "../widgets/appliance-kinds.js";
 import { slotOf } from "../widgets/appliance-still.js";
-import { NAME_CSS, TILE_CSS, arrange, fitter, nameOf, restingCount, sizesOf, text, tile, weightOf, widthOf } from "../widgets/appliance-tile.js";
+import { NAME_CSS, TILE_CSS, arrange, fitter, nameOf, restingCount, sizesOf, text, tile, watts, weightOf, widthOf } from "../widgets/appliance-tile.js";
 
 const TICK_MS = 15000;
 // The page's lists of widgets/appliance-layout.js and the form of a machine in each.
@@ -36,7 +37,7 @@ const SETTLE_MS = 300;
 const LARGE_H = 200, HEAD_H = 100, STRIP_H = 92, STRIP_W = 200, GAP = 14;
 // The names at rest take three rows at most, by the width their words will have.
 // What else is in the line of a large card's name: its state, and the padding.
-const NAME_BESIDE = 170;
+const NAME_BESIDE = 250;
 const NAME_ROWS = 3, NAME_EM = parseFloat(TOKENS.scale["--t-lead"]) * 1.08, NAME_PAD = 32, NAME_GAP = 8;
 
 const CSS = `
@@ -77,6 +78,9 @@ const CSS = `
 .apc .top { grid-area: top; display: flex; align-items: center; gap: 14px; min-width: 0; }
 .apc .nm { flex: 0 1 auto; min-width: 0; font-size: var(--t-sheet); font-weight: 500; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .apc .st { margin-left: auto; flex: none; font-size: var(--t-lead); color: var(--muted); display: flex; align-items: center; gap: 9px; }
+.apc .top .pw { flex: none; font-size: var(--t-amb-pill); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.apc .top .st[hidden] + .pw { margin-left: auto; }
+.apc .pw i { font-style: normal; font-size: .82em; color: var(--muted); }
 .apc .st::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--live); }
 .apc .pic { grid-area: pic; position: relative; align-self: center; margin-left: -10px; width: calc(100% + 10px); max-height: 100%; aspect-ratio: 2 / 3; min-height: 0; min-width: 0; }
 .apc .say { grid-area: say; align-self: center; min-width: 0; margin-left: 8px; container-type: inline-size; }
@@ -96,7 +100,7 @@ const CSS = `
 .apc .sm span { display: block; }
 .apc .sm span:first-child { color: var(--text); }
 .apc .set { grid-area: set; align-self: end; font-size: var(--t-lead); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.apc[data-weight="rest"] :is(.nm, .big) { color: var(--muted); }
+.apc[data-weight="rest"] :is(.nm, .big, .pw) { color: var(--muted); }
 .apc[data-weight="alert"] .big { color: var(--alert); }
 
 /* One or two machines, and no others: the picture leaves room for what is measured or set, each large under its name. */
@@ -157,6 +161,8 @@ const CSS = `
   .apl[data-roomy][data-count="2"][data-orient="landscape"] .apc[data-chart="power"] .bar { margin-top: 10px; }
   .apl[data-roomy][data-count="2"][data-orient="landscape"] .apc[data-chart="power"] .sm { margin-top: 8px; }
 }
+/* Under a row of rooms a low screen has no height for the curve's clock too. */
+@media (max-height: 640px) { .apw:has(> .apr) .apl[data-roomy][data-count="2"][data-orient="landscape"] .apc .curve .when { display: none; } }
 .apl[data-roomy] .apc .plot { flex: none; height: clamp(52px, 11.5vh, 100px); margin: 16px 0 8px var(--axis); }
 .apl[data-roomy][data-count="1"][data-orient="landscape"] .apc .plot { flex: 1; height: auto; }
 .apl[data-roomy][data-count="1"][data-orient="portrait"] .apc .plot { height: 180px; }
@@ -210,13 +216,14 @@ const current = (ctx, all) => all.find((s) => s.id === ctx.route?.sub) ?? (all.l
 const wholeHome = (ctx, all = spaces(ctx)) => all.length > 1 && !current(ctx, all);
 // The views a swipe leads through: the whole home, then its rooms.
 const subsOf = (all) => (all.length > 1 ? [HOME, ...all.map((s) => s.id)] : all.map((s) => s.id));
+const placeOf = (ctx, all = spaces(ctx)) => (wholeHome(ctx, all) ? { id: HOME, title: ctx.t("ng.appliances.whole_home") } : current(ctx, all));
 const knows = (ctx) => machinesOf(ctx).length > 0;
 const stripColumns = (n, w) => { const c = Math.min(n, Math.max(2, Math.floor(w / STRIP_W))); return c > 2 && n % c === 1 ? c - 1 : c; };
 function namesThatFit(ctx, rest, w) {
   const chip = (words) => words.reduce((n, s) => n + widthOf(s) * NAME_EM + NAME_GAP, NAME_PAD);
   let rows = 1, x = chip([ctx.t("ng.appliances.rest_label")]) - NAME_PAD + NAME_GAP;
   const place = (size) => { if (x + size > w && x > 0) { rows++; x = 0; } x += Math.min(w, size); return rows <= NAME_ROWS; };
-  const sizes = rest.map((m) => chip([m.name, besideName(ctx, m)].filter(Boolean))), number = chip([restingCount(ctx, rest), "mm"]);
+  const sizes = rest.map((m) => chip([m.name, besideName(ctx, m), ownPower(ctx, m)].filter(Boolean))), number = chip([restingCount(ctx, rest), "mm"]);
   let n = 0;
   for (let i = 0; i < sizes.length; i++) {
     if (!place(sizes[i])) return n;
@@ -235,8 +242,9 @@ function mostLarge(n, { w, h, upright }) {
 const dotOf = (space) => (space.machines.some((m) => m.state === "error") ? "alert" : space.machines.some((m) => m.state === "done") ? "routine" : undefined);
 export const APPLIANCES = {
   available: (ctx) => !!ctx?.config?.appliances_page,
-  // The row of rooms says which one is on show.
-  title(ctx) { const all = spaces(ctx); return all.length === 1 ? all[0].title : ctx.t("ng.rail.appliances"); },
+  title: (ctx) => current(ctx, spaces(ctx))?.title ?? ctx.t("ng.rail.appliances"),
+  // What the room on show, or the home, draws now, beside its name (shell/header.js).
+  figure: (ctx) => figureOf(ctx, placeOf(ctx)),
   sentence(ctx) { const all = spaces(ctx), space = wholeHome(ctx, all) ? { id: HOME, machines: all.flatMap((s) => s.machines) } : current(ctx, all); return space ? sentence(ctx, space, new Date()) : ""; },
   // One entry: the room, or for more than one the home, with the most urgent of their dots.
   rail(ctx) {
@@ -252,7 +260,7 @@ export const APPLIANCES = {
     const style = document.createElement("style"), root = document.createElement("div"), body = document.createElement("div");
     style.textContent = `.apw { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); } .apw > .apr { flex: none; } .apw > .apb { flex: 1; min-height: 0; }
 /* Upright the header has less room: the sentence stands under the title, whole. */
-@media (min-width: 561px) { .stage:has(.apw[data-orient="portrait"]) .tl { flex-direction: column; align-items: flex-start; gap: 0; } .stage:has(.apw[data-orient="portrait"]) .tl > * { max-width: 100%; } .stage:has(.apw[data-orient="portrait"]) .tl h1 { font-size: var(--t-sheet); line-height: 1.2; } .stage:has(.apw[data-orient="portrait"]) .tl p { font-size: var(--t-sub); } }
+@media (min-width: 561px) { .stage:has(.apw[data-orient="portrait"]) .tl { flex-direction: column; align-items: flex-start; gap: 0; } .stage:not([data-form="phone"]):has(.apw[data-orient="portrait"]) .tl:has(> .fig) { grid-template: "h h" auto "f p" auto / auto minmax(0, 1fr); align-items: baseline; gap: 0 12px; } .stage:not([data-form="phone"]):has(.apw[data-orient="portrait"]) .tl:has(> .fig) h1 { grid-area: h; } .stage:not([data-form="phone"]):has(.apw[data-orient="portrait"]) .tl > .fig { font-size: var(--t-sheet); max-width: none; margin-block: -10px; } .stage:has(.apw[data-orient="portrait"]) .tl > * { max-width: 100%; } .stage:has(.apw[data-orient="portrait"]) .tl h1 { font-size: var(--t-sheet); line-height: 1.2; } .stage:has(.apw[data-orient="portrait"]) .tl p { font-size: var(--t-sub); } }
 ${ROOMS_CSS}`;
     root.className = "apw"; body.className = "apb";
     root.append(body); host.append(style, root);
@@ -287,7 +295,7 @@ ${ROOMS_CSS}`;
       update,
       onCover(c) { ctx = c; view.onCover(inner()); },
       destroy() { if (LIVE === live) LIVE = null; bar?.destroy(); view.destroy(); host.replaceChildren(); },
-      get entities() { return view.entities; },
+      get entities() { return [...view.entities, powerId(placeOf(ctx))].filter(Boolean); },
     };
   },
 };
@@ -308,7 +316,7 @@ function mountRoom(host, ctx) {
 
   function write(card, m, now) {
     const { el, parts } = card, { roomy } = plan, s = lines(ctx, m, now), done = progress(m, now);
-    const small = roomy ? (m.climate ? [] : s.small) : under(m, s), run = roomy ? card.run : null, told = roomy ? facts(ctx, m, run?.used ?? null) : [];
+    const small = roomy && m.climate ? [] : [...s.small], run = roomy ? card.run : null, told = roomy ? facts(ctx, m, run?.used ?? null) : [];
     // A door among the facts is not said once more above them.
     if (kindOf(m).always && told.some((f) => f.key === "door")) small.length = 0;
     const titled = roomy && !!s.title;
@@ -324,7 +332,8 @@ function mountRoom(host, ctx) {
     el.dataset.state = m.state;
     el.toggleAttribute("data-ajar", m.door === "open" && slotOf(m) > 1);
     el.dataset.weight = weightOf(m);
-    text(parts.nm, m.name); text(parts.st, status, true); parts.st.hidden = !status && el.dataset.weight === "rest"; text(parts.ph, s.phase);
+    const power = told.some((f) => f.key === "power") ? null : s.power;
+    text(parts.nm, m.name); watts(parts.pw, power); text(parts.st, status, true); parts.st.hidden = !status && el.dataset.weight === "rest"; text(parts.ph, s.phase);
     text(parts.big, s.big); parts.big.style.setProperty("--w", Math.max(...s.big.split(" ").map(widthOf)).toFixed(2));
     parts.big.style.setProperty("--whole", widthOf(s.big).toFixed(2));
     list(parts.sm, small);
@@ -341,7 +350,7 @@ function mountRoom(host, ctx) {
     parts.bar.toggleAttribute("data-parts", !!past && !course);
     html(parts.bar, past && !course ? past.band : "<i></i>");
     if (done !== null && !past) parts.bar.firstElementChild.style.transform = `scaleX(${+done.toFixed(4)})`;
-    const label = [m.name, status, s.phase, s.big, ...small, ...told.map((f) => `${f.label} ${f.value} ${f.unit}`.trim()), ...settings].filter(Boolean).join(", ");
+    const label = [m.name, status, s.phase, s.big, ...small, ...told.map((f) => `${f.label} ${f.value} ${f.unit}`.trim()), ...settings, power && isKnown(power) && power].filter(Boolean).join(", ");
     if (el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
   }
 
@@ -386,11 +395,11 @@ function mountRoom(host, ctx) {
     const el = document.createElement("button");
     el.type = "button"; el.className = "apc"; el.dataset.machine = m.id;
     el.setAttribute("aria-haspopup", "dialog");
-    el.innerHTML = '<span class="top"><b class="nm"></b><span class="st"></span></span><span class="pic"></span>'
+    el.innerHTML = '<span class="top"><b class="nm"></b><span class="st"></span><span class="pw"></span></span><span class="pic"></span>'
       + '<span class="say"><span class="ph"></span><span class="big"></span><span class="bar"><i></i></span><span class="sm"></span></span><span class="facts"></span>'
       + CURVE_HTML
       + '<span class="course" aria-hidden="true"><span class="parts"></span><span class="band"></span><span class="when"></span></span><span class="set"></span>';
-    const parts = Object.fromEntries(["nm", "st", "ph", "big", "bar", "sm", "facts", "curve", "course", "set"].map((k) => [k, el.querySelector(`.${k}`)]));
+    const parts = Object.fromEntries(["nm", "st", "pw", "ph", "big", "bar", "sm", "facts", "curve", "course", "set"].map((k) => [k, el.querySelector(`.${k}`)]));
     const card = { el, parts, m, run: null, rows: null, of: null, gone: false, draw: () => write(card, card.m, new Date()) }, picture = mountMachine(el.querySelector(".pic"), options(m));
     return { el, write(one, now) { card.m = one; follow(card, one, now); write(card, one, now); }, update: (one) => picture.update(options(one)), destroy() { card.gone = true; picture.destroy(); el.remove(); } };
   }
