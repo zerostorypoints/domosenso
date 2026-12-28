@@ -19,10 +19,10 @@ const KITCHEN = {
   values: { sockets: 1950, dishwasher: 1800 }, sums: { kitchen: 1950 }, home: 2600,
 };
 test("a room: its shared meter, what is behind it, what is left, then its other devices", () => {
-  const { rooms, bare, unassigned } = rank(KITCHEN);
-  assert.deepEqual(rooms.map((r) => [r.name, r.value, r.share]), [["Kitchen", 1950, 75]]);
+  const { rooms, unassigned } = rank(KITCHEN);
+  assert.deepEqual(rooms.map((r) => [r.name, r.value, r.share]), [["Kitchen", 1950, 75], ["Bathroom", null, null]]);
   assert.deepEqual(short(rooms[0].rows), [[1, "sockets", 1950, 75], [2, "dishwasher", 1800, 69], [2, "cooker", null, null], [2, "kettle", null, null], [2, "rest", 150, 6], [1, "fridge", null, null], [1, "hob", null, null]]);
-  assert.deepEqual(bare, [{ area: "bath", name: "Bathroom", names: ["washer", "dryer"] }]);
+  assert.deepEqual(short(rooms[1].rows), [[1, "washer", null, null], [1, "dryer", null, null]]);
   assert.deepEqual(unassigned, { value: 650, share: 25, since: null, incomplete: false });
 });
 test("a home with one plug for each device has no meters and nothing left over", () => {
@@ -49,10 +49,9 @@ test("a device without a room is in that of its meter; a meter over several room
   const { rooms } = rank({ meters: [shared("floor", null), shared("strip", "living", "floor")], machines: [device("tv", null, "strip"), device("fan", "bath", "floor"), device("radio", null)], values: { floor: 300, strip: 100, tv: 40, fan: 30 }, sums: { living: 100, bath: 30 }, home: 300 });
   assert.deepEqual(rooms.map((r) => [r.name, r.rows.map((x) => x.name ?? x.kind)]), [["Living room", ["strip", "tv", "rest"]], ["Bathroom", ["fan"]]]);
 });
-test("a room this view knows nothing of is one line; one without an entity of its own has a dash and its devices", () => {
-  const { rooms, bare } = rank({ machines: [device("ac", "den"), device("tv", "living"), device("fan", "bath")], values: { tv: 90, fan: 10 }, sums: { den: null, bath: 10 }, home: 200 });
-  assert.deepEqual(rooms.map((r) => [r.name, r.value]), [["Bathroom", 10], ["Living room", null]]);
-  assert.deepEqual(bare, [{ area: "den", name: "Den", names: ["ac"] }]);
+test("a room without a reading is built as every other: a dash, and its devices under it", () => {
+  const { rooms } = rank({ machines: [device("ac", "den"), device("tv", "living"), device("fan", "bath")], values: { tv: 90, fan: 10 }, sums: { den: null, bath: 10 }, home: 200 });
+  assert.deepEqual(rooms.map((r) => [r.name, r.value, short(r.rows)]), [["Bathroom", 10, [[1, "fan", 10, 5]]], ["Den", null, [[1, "ac", null, null]]], ["Living room", null, [[1, "tv", 90, 45]]]]);
 });
 test("the room says what its own entity says, also when its rows add up to something else", () => {
   const { rooms } = rank({ ...KITCHEN, values: { sockets: 1000 } });

@@ -1795,9 +1795,6 @@
       "room": {
         "since_for": "od {time}, już {span}",
         "fact": {
-          "power": "Moc",
-          "voltage": "Napięcie",
-          "current": "Natężenie",
           "used": "Zużycie od startu",
           "door": "Drzwi",
           "source": "Źródło",

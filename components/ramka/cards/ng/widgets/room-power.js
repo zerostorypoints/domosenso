@@ -34,11 +34,12 @@ export function powerOf(ctx, space) {
 }
 
 // The same for the header, with where a tap leads: to the rooms of the Energy page, where the home has that view and a room with a sum.
+// Once one room has a sum every place has a figure, so that they all look alike: a dash where nothing is known.
 export function figureOf(ctx, space) {
-  const power = powerOf(ctx, space);
-  if (!power) return null;
-  const rooms = !!ctx.config?.energy_page && !!ctx.config?.devices_page && Object.entries(ctx.hass.states).some(([id, st]) => ROOM.test(id) && isSum(st));
-  return { text: power.text, label: power.label, go: rooms ? { page: "energy", sub: "rooms" } : null };
+  const power = powerOf(ctx, space), sums = Object.entries(ctx.hass?.states ?? {}).some(([id, st]) => ROOM.test(id) && isSum(st));
+  if (!space || (!power && !sums)) return null;
+  const { text, label } = power ?? { text: DASH, label: ctx.t("ng.appliances.draws_now", { room: space.title, value: DASH }) };
+  return { text, label, go: sums && ctx.config?.energy_page && ctx.config?.devices_page ? { page: "energy", sub: "rooms" } : null };
 }
 
 // Its markup: the number, and smaller the unit and the words around it.

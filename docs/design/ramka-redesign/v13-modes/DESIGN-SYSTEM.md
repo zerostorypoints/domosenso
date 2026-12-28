@@ -38,6 +38,8 @@ and Controls as two states, and placement kept apart from someone approaching. P
    tile switches, the rail goes to a page.
 9. **Empty is an instruction.** With no source mapped, a card says what is missing and where to
    fix it, once, in its own place. Ambient never shows setup prompts; it shows what it has.
+10. **Same kind, same form.** As v12's principle 8: a room or a device without data is built like its
+    neighbours, with "—" for the value.
 
 ## The two modes
 
@@ -120,6 +122,7 @@ As in v12's design system, with these additions:
 
 - It is either Ambient (no rail, no controls) or a Dashboard page (rail, header in its order).
 - Each card has one subject that does not change with state.
+- Items of one kind are built alike, with data and without.
 - Whatever needs a person reaches the pill and the rail dot, and nothing else is coral.
 - Opening it switches nothing.
 - It has an empty state for each source it needs.

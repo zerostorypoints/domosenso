@@ -194,17 +194,16 @@ export function parted(text) {
   const found = /^([+\-\u2212]?\d[\d.,'\u2019\u00a0\u202f ]*?)[\u00a0\u202f ]*([^\d.,'\u2019\u00a0\u202f ].*)?$/.exec(text);
   return found && found[2] !== "\u00b0" ? { value: found[1], unit: found[2] ?? "" } : { value: text, unit: "" };
 }
-// What a card with room says in large, each with its name: what the device draws and what the run has used, or else the
-// settings. `used` in kWh (widgets/appliance-run.js), null while it is not known.
+// What a card with room says in large, each with its name: what the run has used where a meter tells it, or else the
+// settings. What the device draws is not among them: it has its one place on every card, beside the state. `used` in kWh (widgets/appliance-run.js), null while it is not known.
 export function facts(ctx, m, used = null) {
   if (m.state === "offline") return [];
   const t = (key) => ctx.t(`ng.appliances.${key}`), there = (id) => id && ctx.state(id).available;
-  const power = ownPower(ctx, m), measured = isKnown(power) ? [{ key: "power", label: t("room.fact.power"), ...parted(power) }] : [];
   if (m.climate) {
     const c = climateOf(ctx, m), target = targetOf(ctx, c), said = [];
     if (c.now !== null) said.push({ key: "inside", label: t("room.fact.inside"), value: degrees(ctx, c.now), unit: "" });
     if (target) said.push({ key: "target", label: t("room.fact.target"), value: target, unit: "" });
-    return [...said, ...measured].slice(0, 3);
+    return said;
   }
   if (!runs(m)) {
     const tv = m.kind === "tv", { source, volume, muted } = tv ? tvOf(ctx, m) : playOf(ctx, m), heard = [];
@@ -213,13 +212,10 @@ export function facts(ctx, m, used = null) {
     if (muted) heard.push({ key: "volume", label: t("room.fact.volume"), value: t("room.muted"), unit: "" });
     else if (volume !== null) heard.push({ key: "volume", label: t("room.fact.volume"), value: String(Math.round(volume * 100)), unit: tv ? "" : "%" });
     if (m.door) heard.push({ key: "door", label: t("room.fact.door"), value: t(`room.door_is.${m.door}`), unit: "" });
-    return [...heard, ...measured].slice(0, 3);
+    return heard.slice(0, 3);
   }
   const spent = used === null ? [] : [{ key: "used", label: t("room.fact.used"), value: used.toLocaleString(ctx.lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), unit: "kWh" }];
-  if (measured.length || spent.length) {
-    measured.splice(measured[0]?.key === "power" ? 1 : 0, 0, ...spent);
-    return measured.slice(0, 3);
-  }
+  if (spent.length || isKnown(ownPower(ctx, m))) return spent;
   const set = SETTINGS.filter((role) => there(m.controls[role])).map((role) => ({ key: role, label: t(`sheet.${role}`), ...parted(inWords(ctx, m.controls[role])) }));
   if (doorTold(m)) set.push({ key: "door", label: t("room.fact.door"), value: t(`room.door_is.${m.door}`), unit: "" });
   // An open door is worth more than how fast it spins.

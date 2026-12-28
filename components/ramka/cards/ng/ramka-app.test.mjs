@@ -963,7 +963,7 @@ test("a new number beside the title leaves the header as it is, so that the focu
   assert.match($(".fig").textContent, /200/);
   say("unavailable");
   $('.apr [data-view="whole-home"]').click();
-  assert.equal($(".fig"), null);
+  assert.equal($(".fig").textContent, "—");
   say(7);
   assert.match($(".fig").textContent, /7/);
   app.remove();

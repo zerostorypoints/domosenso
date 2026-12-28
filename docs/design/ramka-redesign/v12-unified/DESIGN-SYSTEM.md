@@ -38,6 +38,16 @@ review of v11, which had grown four layouts for one product. Prototype:
 7. **Same gesture, same result.** A tap on a card with a chevron opens more about it: its page if
    it has one, otherwise a sheet. A tap on a tile switches it. A segmented control switches a view
    or a range. The rail goes to a page. There are no hidden taps.
+8. **Same kind, same form.** Things of one kind (rooms, devices, meters, people) are built alike wherever
+   they stand side by side or one after another: the same parts in the same places, the same size, weight
+   and indent, the same tap. Only the data differs. What is not known is "—" where the value would be,
+   and a state changes the colour, never the build. There is no shorter form for the one that has less to
+   say: its parts are not folded into a small line of text and not left out. A list that gets too long is
+   shortened by one rule for all of its items. A page may show one of them larger by such a rule (what works
+   now), never because more is known of it, and a reading keeps its place beside the name or the state.
+   *The case it comes from:* in the list of rooms a measured kitchen had a row for each of its devices,
+   while the bathroom beside it, with nothing measured, named its devices in small print under its name.
+   *The sign in the code:* a second branch that draws an item of the same list, chosen by whether it has data.
 
 ## The shell
 
@@ -240,6 +250,7 @@ put the new screen's shot beside Climate's and Air's.
 - It uses the shell: rail, the header with the right side in its order, cards on the grid.
 - Each card has the header line: title and grey note, then the value, then the chart or the list.
 - Each card has one subject that does not change with state.
+- Items of one kind were put side by side, the one with the most data and the one with none: the same parts, places and type (Principle 8).
 - Whatever needs a person reaches the pill and the rail dot, and nothing else is coral.
 - Every number takes a value token, and the page has at most one hero.
 - Its shot was put beside Air's and Climate's: tiles, chosen outline, axis, corners and gaps are the same (Tiles and charts).

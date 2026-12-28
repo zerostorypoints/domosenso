@@ -50,7 +50,7 @@ button.r { cursor: pointer; }
 .r[data-key] { grid-template: "n b v s" auto / minmax(0, 5fr) minmax(0, 6fr) 104px 52px; min-height: 46px; padding: 6px 0; }
 .r[data-key] .p { display: none; }
 .r[data-depth="0"] { min-height: 56px; }
-.r[data-depth="0"][data-kind="on"] .n { font-weight: 600; }
+.r[data-depth="0"] .n { font-weight: 600; }
 .r[data-depth="1"] .n { padding-left: 26px; }
 .r[data-depth="2"] .n { padding-left: 52px; }
 .r[data-depth="3"] .n { padding-left: 78px; }
@@ -166,7 +166,7 @@ const content = {
         return { value, since: since ?? null, complete: !id || ctx.state(id).attrs.complete !== false };
       };
       const meterOf = (one) => (now ? one.rate ?? one.power : one.stat ?? one.energy) ?? null;
-      const { rooms: known, bare, unassigned, excess } = rankRooms({
+      const { rooms: known, unassigned, excess } = rankRooms({
         meters: rooms.meters, sums: [...rooms.sums.keys()], sumOf, patient: patient(),
         machines: machines.map((m) => ({ ...m, rate: own.get(m.id)?.rate ?? m.rate, stat: own.get(m.id)?.meter ?? m.stat })),
         read(one, from, to) {
@@ -190,7 +190,6 @@ const content = {
           put(key, Math.min(r.depth, 3), { ...r, name: r.name ?? t("left"), notes: [r.elsewhere ? t("elsewhere", { name: r.elsewhere }) : "", r.mismatch ? t("mismatch") : "", ...times(r)] }, tap, r.kind === "rest" ? { left: "" } : {});
         }
       }
-      for (const room of bare) put(`bare:${room.area}`, 0, { name: room.name, value: null, share: null, notes: [room.names.join(", ")] });
       put("unassigned", 0, { ...unassigned, name: t("unassigned"), notes: unassigned.incomplete ? [t("incomplete")] : times({ since: unassigned.since }) }, null, { left: "" });
       foot.textContent = "";
       const most = longest(all);

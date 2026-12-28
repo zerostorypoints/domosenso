@@ -53,6 +53,6 @@ minutes. The opposite mistake cannot be seen; it is tested by hand.
 ## Surfaces
 
 - **Energy, devices:** those whose use is known in the period; no shared meter, no row for what is not measured.
-- **Energy, rooms:** each room's own entity, its shared meters with what is behind them, "other", its other devices; rooms without a reading in one row; last what
+- **Energy, rooms:** each room's own entity, its shared meters with what is behind them, "other", its other devices; a room without a reading has the same rows, with "—"; last what
   belongs to no room. There only when a room has a sum.
-- **Appliances page:** a tile is a device, with its own watts or "—". The room's sum stands beside its name, "at least" when it is not complete; a tap leads to the rooms on Energy.
+- **Appliances page:** a tile is a device, with its own watts or "—". The room's sum stands beside its name, "at least" when it is not complete, "—" when it is not known while another room's is; a tap leads to the rooms on Energy.
