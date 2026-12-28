@@ -816,6 +816,7 @@
       "photo_albums_how": "Serie zdjęć pochodzą z wybranych albumów: folderów w folderze zdjęć, pokazanych jako drzewo. Zaznaczenie folderu wybiera wszystko, co w nim jest. Wybierz albumy otwiera listę: przefiltruj ją po ścieżce folderu, posortuj po dacie w nazwie (w obrębie każdego folderu), zaznacz lub odznacz to, co pokazuje, i Zapisz. Wszystkie albumy obejmuje także albumy dodane później. Lista nadąża za folderem w ciągu 15 minut.",
       "photo_count": "Zdjęć w serii",
       "photo_s": "Czas na zdjęcie",
+      "photo_repeat": "Zdjęcie wraca najwcześniej po (liczba zdjęć)",
       "photo_caption_levels": "Poziomy folderów w podpisie",
       "photo_caption_levels_1": "Tylko folder zdjęcia: Dzień 1",
       "photo_caption_levels_2": "Folder i ten nad nim: Lizbona › Dzień 1",

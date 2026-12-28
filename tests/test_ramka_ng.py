@@ -917,7 +917,7 @@ def test_ng_config_carries_every_page_source(tmp_path):
         pf = _cards(classic, "photo-frame-card")[0]
         assert card["photos"] == {"image": pf["entity"], "series": f"sensor.{p}_photo_series", "path": pf["path_entity"],
                                   "albums": f"sensor.{p}_photo_albums", "count": f"input_number.{p}_photo_count",
-                                  "seconds": f"input_number.{p}_photo_s", "index": pf["index"],
+                                  "seconds": f"input_number.{p}_photo_s", "repeat": f"input_number.{p}_photo_repeat", "index": pf["index"],
                                   "caption_levels": pf["caption_levels_entity"]}
         fp = _cards(classic, "floorplan-card")[0]
         assert card["floorplan"] == {"config": _without(fp, "grid_options"), "layers": fp["layers"]}
@@ -1227,6 +1227,17 @@ def test_ng_photo_tick_only_with_a_tablet_screen_and_photos(tmp_path):
     inputs = demo_inputs()
     inputs.pop("ng")
     assert _tick(ng_package(tmp_path / "c", inputs)) is None
+
+
+def test_the_series_goes_on_behind_the_photos_shown_before_a_restart(tmp_path):
+    """Home Assistant restores an older series, whose last photos came twice at every restart: it counts as over."""
+    from test_ramka_render import ha
+    pkg = ng_package(tmp_path, demo_inputs())
+    [auto] = [a for a in pkg["automation"] if a["id"] == "ramka_ng_photo_after_restart"]
+    assert auto["triggers"] == [{"trigger": "homeassistant", "event": "start"}]
+    index = auto["actions"][1]["event_data"]["index"]
+    at = lambda i, count: ha(index, attrs={"sensor.ramka_photo_series": {"photos": ["a"] * count, "index": i}})
+    assert at(10, 20) == "20" and at(20, 20) == "20" and at(0, 0) == "0"  # over: the tick starts a new series
 
 
 def test_ng_photo_tick_is_in_the_contract():

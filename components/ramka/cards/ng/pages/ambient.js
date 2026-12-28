@@ -38,7 +38,7 @@ import { musicMode, musicHelperIds, MUSIC_STEP } from "./ambient-music.js";
 import { activeSpaces, applianceClaims, applianceHelperIds, APPLIANCES_STEP } from "./ambient-appliances.js";
 import { isAsleep } from "./appliances.js";
 // Ambient's own screens register themselves on import.
-import { weatherViews } from "../widgets/weather.js";
+import { weatherPage, weatherViews } from "../widgets/weather.js";
 import "./ambient-climate.js";
 import "./ambient-air.js";
 import "./ambient-photos.js";
@@ -419,7 +419,7 @@ export const AMBIENT = {
         // What has only joined the list for now is no reason to give up the overview.
         extra = joined.map((s) => s.id),
         steps = stepsOf(c, next), others = blank ? steps.filter((id) => id !== "overview") : [];
-      const ids = others.some((id) => !extra.includes(id)) ? others : steps;
+      const selected = others.some((id) => !extra.includes(id)) ? others : steps;
       duty.update(c);
       taken = takeover.sync(claimsOf(c));
       // A space leaves the list by itself when its last finished load is old.
@@ -427,7 +427,12 @@ export const AMBIENT = {
       const until = Math.min(...joined.map((s) => s.until));
       rest = Number.isFinite(until) ? setTimeout(refresh, Math.min(MAX_WAIT_MS, Math.max(0, until - Date.now()))) : null;
       const asleep = c.config.screen?.tablet && c.state("input_select." + c.config.prefix + "_mode").value === "off";
-      const rotate = !!c.settings?.rotate && (next !== "empty" || ids.some(id => weatherViews(c.config).includes(id))) && !asleep;
+      const rotate = !!c.settings?.rotate && (next !== "empty" || selected.some(id => weatherViews(c.config).includes(id))) && !asleep;
+      // Filter the automatic pass before arranging interleaved photos. The dashboard,
+      // settings and a dedicated single-view radar remain available even on dry days.
+      const skipRadar = rotate && selected.length > 1 && selected.includes("radar") &&
+        weatherViews(c.config).includes("radar") && !weatherPage(c, "radar").hasPrecipitation(root, c.size);
+      const ids = skipRadar ? selected.filter(id => id !== "radar") : selected;
       pass.hold("manual", !rotate);
       pass.hold("takeover", !!taken);
       pass.hold("sheet", !!c.sheet);
@@ -444,7 +449,7 @@ export const AMBIENT = {
       pass.hold("dashboard", false);
       // A weather-only screen has no initial overview stop, even without indoor sensors.
       const weatherStart = !ids.includes("overview") && ids.some(id => weatherViews(c.config).includes(id));
-      if ((ids === others || weatherStart) && !stops.some(s => s.key === pass.snapshot().key)) pass.move("screen", 1);
+      if ((selected === others || weatherStart) && !stops.some(s => s.key === pass.snapshot().key)) pass.move("screen", 1);
       const { key, view } = pass.snapshot();
       const stop = stops.find(s => s.key === key);
       const id = taken ?? stop?.page ?? "overview";

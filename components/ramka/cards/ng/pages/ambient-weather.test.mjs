@@ -288,3 +288,23 @@ test("a day's light is its sky's colour, two of them on a mixed day", () => {
   const [day] = forecastDays(h, "UTC", start);
   assert.deepEqual([day.sky, two(day.sky, day.sun)], ["rainy", true]);
 });
+
+test("radar reads only the visible tile crop and ignores transparent pixels", async () => {
+  const { visibleRain } = await import("./ambient-radar.js");
+  const rect = (left, top, width, height) => ({ left, top, width, height });
+  const canvas = { getContext: () => ({
+    drawImage() {},
+    getImageData: () => ({ data: pixels }),
+  }) };
+  const pixels = new Uint8ClampedArray(32);
+  const images = Array.from({ length: 4 }, () => ({ naturalWidth: 512 }));
+  const probe = () => visibleRain(canvas, images, rect(0, 0, 800, 400), rect(-600, -800, 2000, 2000));
+  assert.equal(probe(), false);
+  assert.equal(canvas.width, 410);
+  assert.equal(canvas.height, 206);
+  pixels[0] = 255;
+  assert.equal(probe(), false);
+  pixels.fill(120);
+  assert.equal(probe(), true);
+  assert.equal(visibleRain({getContext: () => null}, images, rect(0,0,1,1), rect(0,0,1,1)), false);
+});

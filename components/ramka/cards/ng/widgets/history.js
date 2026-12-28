@@ -33,6 +33,45 @@ function contiguous(rows, now) {
   return rows.slice(i);
 }
 
+// Recorder may miss an hourly roll-up (e.g. during a restart) but retain almost
+// all of its five-minute samples. Repair only completed, missing Air buckets.
+// Never interpolate a reading or use a recovered hour to claim sustained high CO2.
+async function repairAirHours(hass, query, result, start, end) {
+  const missing = new Map();
+  let first = end;
+  for (const id of query.statistic_ids) {
+    const rows = result?.[id];
+    if (!Array.isArray(rows) || !rows.length) continue;
+    const known = new Set(rows.filter(r => numeric(r.mean) != null).map(r => millis(r.start)));
+    const holes = new Set();
+    for (let t = start; t < end; t += HOUR) {
+      if (known.has(t - HOUR) && !known.has(t)) holes.add(t);
+    }
+    if (!holes.size) continue;
+    first = Math.min(first, ...holes);
+    missing.set(id, holes);
+  }
+  if (!missing.size) return result;
+  const fine = await hass.callWS({ ...query, statistic_ids: [...missing.keys()], period: "5minute",
+    start_time: new Date(first).toISOString(), end_time: new Date(end).toISOString() });
+  const merged = { ...result };
+  const step = HOUR / 12;
+  for (const [id, holes] of missing) {
+    if (!Array.isArray(fine?.[id])) continue;
+    const samples = new Map(fine[id].map(r => [millis(r.start), r]));
+    for (const t of holes) {
+      const points = Array.from({length:12}, (_,i) => samples.get(t + i * step))
+        .filter(r => numeric(r?.mean) != null);
+      if (points.length < 11) continue;
+      const mean = points.reduce((sum,r) => sum + Number(r.mean), 0) / points.length;
+      const extreme = key => points.every(r => numeric(r[key]) != null)
+        ? Math[key](...points.map(r => Number(r[key]))) : null;
+      merged[id] = [...merged[id], { start:t, mean, min:extreme("min"), max:extreme("max"), beforeGap:true }];
+    }
+  }
+  return merged;
+}
+
 // {[id]: [{t, mean, min, max}]} in time order; an empty object when there is no callWS.
 export function hourly(hass, ids, now = Date.now(), scope = {}) {
   ids = [...new Set(ids.filter(Boolean))].sort();
@@ -43,16 +82,21 @@ export function hourly(hass, ids, now = Date.now(), scope = {}) {
   if (hit && now - hit.at < (hit.failed ? FAIL_AGE : MAX_AGE)) return hit.promise;
   const end = now;
   const start = Math.floor((now - 24 * HOUR) / HOUR) * HOUR;
-  const promise = Promise.resolve(hass.callWS({
+  const query = {
     type: "recorder/statistics_during_period",
     start_time: new Date(start).toISOString(),
     end_time: new Date(end).toISOString(),
     statistic_ids: ids,
     period: "hour",
     types: ["mean", "min", "max"],
-  })).then((result) => Object.fromEntries(ids.map((id) => {
+  };
+  const promise = Promise.resolve(hass.callWS(query)).then(result =>
+    scope.starts ? repairAirHours(hass, query, result, start, Math.floor(now / HOUR) * HOUR)
+      .catch(() => result) : result
+  ).then((result) => Object.fromEntries(ids.map((id) => {
     const rows = (Array.isArray(result?.[id]) ? result[id] : [])
-      .map((r) => ({ t: millis(r.start), mean: numeric(r.mean), min: numeric(r.min), max: numeric(r.max) }))
+      .map((r) => ({ t: millis(r.start), mean: numeric(r.mean), min: numeric(r.min), max: numeric(r.max),
+        ...(r.beforeGap ? { beforeGap: true } : {}) }))
       .filter((r) => Number.isFinite(r.t) && r.mean != null && r.t >= (scope.starts?.[id] ?? scope.fromMs ?? 0))
       .sort((a, b) => a.t - b.t);
     // Hourly means straddling an outage cannot prove a continuous run.

@@ -163,3 +163,30 @@ showed again and again (45 times each in two days; a seven-photo folder 301 time
 
 The rotation file becomes `{"photos": {folder: [shown]}, "last_event": folder}`; the photos shown
 in an older file's cycles are kept.
+
+## Amendment 4 (2026-12-27): no photo twice, and large folders weigh less
+
+Amendment 3 gave every photo the same chance. On an archive of about 20 000 photos with folders of
+over 1000, one trip then filled every sixth series, and its owner saw "the same album again". The
+same owner then saw single photos twice. The history of about 900 photos shown had two causes: the same
+shot in two files (`x.jpg` and `x_.jpg` in one folder, a whole trip saved again in another), and 12
+photos shown again right after a restart of Home Assistant.
+
+- A photo does not come again for a set number of photos (`input_number.<prefix>_photo_repeat`, default
+  1000, at most half of the photos there are). There is no cycle any more: one over all photos would
+  fix each folder's share at its share of the photos whatever the weights are, and it keeps a photo
+  away for as long as the archive is large, which the owner found too long.
+- An event is drawn at random, weighted by the square root of its photos.
+- The five events shown last rest while others have photos left.
+- An event with too few photos left does not end the series: the next event drawn fills it up.
+- With `photo_source`, each photo shown leaves its look (a difference hash of 16 x 16 points of the copy
+  made for the screen). A photo within 24 points of a remembered one, in any of four rotations, is
+  passed over. Measured on 118 photos: copies differ in up to 13 points,
+  different photos in 48 and more. As many looks count as photos that rest. Where
+  copies leave a series short, the older half of the looks is forgotten, or no photo could come again.
+- With Ramka NG, automation `<prefix>_ng_photo_after_restart` counts the restored
+  series as over: Home Assistant restores its position from before the last photos.
+
+`.ramka_rotation.json` becomes `{"photos", "shown", "recent", "looks"}`; what an earlier picker showed
+counts as shown lately. Ramka NG's Ambient with photos between its screens keeps the same number in the
+browser: it drew from the 40 photos of the last two series without knowing what it had shown.

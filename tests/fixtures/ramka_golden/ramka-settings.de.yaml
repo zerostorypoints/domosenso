@@ -447,6 +447,8 @@ views:
                 name: "Fotos pro Serie"
               - entity: input_number.ramka_photo_s
                 name: "Zeit pro Foto"
+              - entity: input_number.ramka_photo_repeat
+                name: "Ein Foto kommt wieder nach (Fotos)"
               - type: custom:ramka-info-select-row
                 entity: input_select.ramka_photo_caption_levels
                 name: "Ordnerebenen in der Bildunterschrift"

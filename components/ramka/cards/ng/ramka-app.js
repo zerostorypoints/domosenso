@@ -277,6 +277,14 @@ class RamkaApp extends HTMLElement {
     }
     this._frameChanged = () => this._render(this._hass, { force: true });
     window.addEventListener("domosenso-frame-timer-host", this._frameChanged);
+    this._frameBack = () => {
+      if (!this._hass || this._shown.missing !== false || this.hidden || this.closest("[hidden]")) return;
+      if (this._sheet) { this._closeSheet(); return; }
+      if (this._shown.ui !== "dashboard") return;
+      this._store.setUi(this._hass, "ambient");
+      this._render(this._hass);
+    };
+    window.addEventListener("domosenso-frame-back", this._frameBack);
     this._startClock();
     this._render(null);
   }
@@ -286,6 +294,7 @@ class RamkaApp extends HTMLElement {
   disconnectedCallback() {
     this._stopBack();
     window.removeEventListener("domosenso-frame-timer-host", this._frameChanged);
+    window.removeEventListener("domosenso-frame-back", this._frameBack);
     this._timers?.destroy();
     this._timers = null;
     clearTimeout(this._tick);
