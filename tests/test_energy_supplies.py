@@ -378,16 +378,35 @@ def test_the_level_corrects_the_kwh_and_not_the_share(tmp_path):
     assert held(said)[0] == 2 and share(said) == pytest.approx(100) and said[OWN]["attributes"]["memory"]["green"] == pytest.approx(2)
 
 
-def test_the_homes_share(tmp_path):
-    pkg = package(tmp_path, [ONE, STORE], CONTENT)
-    s, _ = sensors(pkg)["sensor.energy_home_green"]
+def home(pkg, states, before=None):
+    said = step(pkg, states, before)["sensor.energy_home_green"]["state"]
+    return None if said == "unavailable" else pytest.approx(float(said), abs=.02)
 
-    def home(kept, home, solar, battery):
-        states = {"sensor.energy_home_power": (str(home), W), "sensor.energy_solar_power": (str(solar), W), "sensor.energy_battery_power": (str(battery), W),
-                  "sensor.energy_grid_power": (str(home - solar - battery), W), OWN: ("0.5", {"green": kept})}
-        return float(evaluate(s["state"], states)) if evaluate(s["availability"], states) == "True" else None
-    assert home(50, 1000, 300, 400) == 50                 # 300 of the sun, half of 400
-    assert home(50, 1000, 2000, 0) == 100
-    assert home(None, 1000, 300, 0) == 30
-    assert home(None, 1000, 300, 400) is None
-    assert home(50, 0, 0, 0) == 0
+
+def test_the_homes_share_is_that_of_what_its_places_use(tmp_path):
+    pkg = package(tmp_path, [ONE, supply("two", flow("grid", "g2"), flow("solar", "s2"))])
+    assert home(pkg, world(g=0, s=1000, g2=1000, s2=0)) == 50
+    assert home(pkg, world(g=0, s=0, g2=0, s2=0)) == 0
+    assert home(pkg, world(g=0, s=1000, g2=None, s2=0)) is None
+    assert home(pkg, world(g=-900, s=1000, g2=300, s2=0)) == 25          # 900 of the sun are sold
+
+
+def test_what_charges_the_battery_is_not_the_homes_use(tmp_path):
+    """The sun goes into the battery while the rest of the home buys: nothing the home uses comes from the sun."""
+    isle = supply("isle", flow("solar", "s"), flow("battery", "bat"))
+    pkg = package(tmp_path, [supply("rest", flow("grid", "g")), isle], {"charged_from": "isle", "power": "sensor.bat"})
+    assert home(pkg, world(g=900, s=800, bat=-800)) == 0
+    assert home(pkg, world(g=900, s=1100, bat=-800)) == 25
+    assert home(pkg, world(g=900, s=1100, bat=("unavailable", {}))) is None
+
+
+def test_what_one_place_gives_another_is_used_there(tmp_path):
+    pkg = package(tmp_path, [supply("main", flow("grid", "g"), flow("isle", "x")), supply("isle", flow("solar", "s"))])
+    assert home(pkg, world(g=500, s=1000, x=500)) == pytest.approx(66.67, abs=.02)          # 1000 of the sun and 500 bought, all used
+    assert home(pkg, world(g=500, s=500, x=500)) == 50
+
+
+def test_the_battery_gives_the_home_what_the_sun_had_charged(tmp_path):
+    pkg = package(tmp_path, [ONE, STORE], CONTENT)
+    memory = {"kwh": 5, "money": 2, "avg": .4, "left": 0, "green": 2.5, "share": .5, "green_left": 0, "at": NOW.timestamp() - 60, "day": NOW.date().isoformat(), "efficiency": .85}
+    assert home(pkg, world(g=600, s=0, bat=400), {OWN: {"state": "0.5", "attributes": {"memory": memory}}}) == 20

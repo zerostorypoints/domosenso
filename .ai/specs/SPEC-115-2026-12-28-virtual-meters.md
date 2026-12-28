@@ -60,7 +60,8 @@ One rule for new aspects: what adds up is a counter of the family; everything el
 ## Stage 3: green energy
 
 - Green is the sun, directly or through the battery in the part the sun had charged. What the grid sells as green is not in it.
-- `energy` works out the share of each supply beside its price, from the same powers: `sensor.energy_supply_<id>_green`, and `sensor.energy_home_green` for the whole home. They are there
+- `energy` works out the share of each supply beside its price, from the same powers: `sensor.energy_supply_<id>_green`, and `sensor.energy_home_green` for the whole home: the mean of its supplies by what is
+  used at each, without what it hands on, sells or puts into the battery. They are there
   wherever the sun feeds a supply; at night the share is 0, not unknown. The battery's account keeps how many of its kWh came from the sun: they go in and out in the proportion of its content.
 - `energy-meter` counts, with its input `green: true`: `_energy_green` beside each `_energy` and `_power_green` beside each `_power`, of devices, shared meters and rooms. The counting is that of
   the cost, with the share in place of the price. It needs no currency, but `energy.price` in the home inputs: without a price `energy` works out no supply. The ending is `_energy_green`, as the cards and `recost` know a meter by `_energy`.

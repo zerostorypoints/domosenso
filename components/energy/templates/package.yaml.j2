@@ -279,17 +279,6 @@ template:
 [[ parts ]]
           {{ [[ k ]] | round(1) }}
 [%- endfor %]
-[%- if sunny and power.solar is defined %]
-      # How much of what the home uses came from the sun; of the battery's kWh the part the sun had charged.
-[[ head('home_green', 'Energy home from the sun') ]]
-        unit_of_measurement: "%"
-        state_class: measurement
-        availability: >-
-          {{ [[ numbers(ids(['home'] + others).split(',')) | replace('"{{', '(') | replace('}}"', ')') ]][% if power.battery is defined %] and (states('sensor.energy_battery_power') | float(0) <= 0 or state_attr('[[ own_battery ]]', 'green') is number)[% endif %] }}
-        state: >-
-[[ parts ]]
-          {{ ((solar + battery * (state_attr('[[ own_battery ]]', 'green') or 0) / 100) / home * 100) | round(1) if home else 0 }}
-[%- endif %]
 [%- if with_sun_average %]
       # What the sun gives beyond the home's use; the advice reads its average below.
 [[ head('surplus_power', 'Energy surplus power') ]]
@@ -599,6 +588,14 @@ template:
         state: "{{ (supply.supplies['[[ s.id ]]'].green * 100) | round(2) }}"
 [%- endif %]
 [%- endfor %]
+[%- if sunny %]
+      # How much of what the whole home uses comes from the sun: its places by what each uses, so that it agrees with them.
+[[ head('home_green', 'Energy home from the sun') ]]
+        unit_of_measurement: "%"
+        state_class: measurement
+        availability: "{{ supply.green is not none }}"
+        state: "{{ (supply.green * 100) | round(2) }}"
+[%- endif %]
 [%- if battery %]
 [[ head('battery_content_price', 'Energy battery content price') ]]
           kwh: "{{ supply.battery.kwh | round(3) if supply.battery else none }}"
