@@ -1,7 +1,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { hassOf, state } from "../testing/home.mjs";
-import { clearDevices, clearMachines, joined, machineName, machinesOf, plugs, readDevices } from "./device-list.js";
+import { clearDevices, clearMachines, joined, machineName, machinesOf, plugs, readDevices, virtualOf } from "./device-list.js";
 
 const PREFS = {
   energy_sources: [
@@ -130,4 +130,18 @@ test("a machine of an unknown kind is called by its id", () => {
 test("two channels of one device stay two", () => {
   const list = machinesOf(inHome(machine("a", { readings: { energy: "sensor.plug_1" } })));
   assert.deepEqual(joined([D("sensor.plug_2")], list, named).rows.map((d) => [d.stat, d.machine]), [["sensor.plug_2", null], ["sensor.plug_1", "a"]]);
+});
+
+// ---- SPEC-115: a device's virtual meter and what it reads are one device.
+const virtual = (what, source, over = {}) => ({ [`sensor.energy_meter_device_washer_${what}`]: state(1, { component: "energy-meter", id: "washer", source, ...over }) });
+
+test("a source is known by its virtual meter, also while that is away", () => {
+  const states = { ...virtual("energy", "sensor.plug_kwh"), ...virtual("power", "sensor.plug_w") };
+  const as = virtualOf(hassOf(states));
+  assert.deepEqual(["sensor.plug_kwh", "sensor.plug_w", "sensor.other", null].map(as), ["sensor.energy_meter_device_washer_energy", "sensor.energy_meter_device_washer_power", "sensor.other", null]);
+  assert.equal(virtualOf(hassOf({ "sensor.energy_meter_device_washer_power": state("unavailable", {}) }))("sensor.plug_w"), "sensor.energy_meter_device_washer_power");
+});
+
+test("without virtual meters every counter is its own", () => {
+  assert.equal(virtualOf(hassOf({ "sensor.energy_meter_strip_energy": state(1, { component: "energy-meter", source: "sensor.plug_kwh" }), "sensor.energy_meter_device_x_energy": state(1, { source: "sensor.plug_kwh" }) }))("sensor.plug_kwh"), "sensor.plug_kwh");
 });

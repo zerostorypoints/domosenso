@@ -9,7 +9,7 @@
 // A tap on a room or on a meter that several devices share folds what is in it; what is folded is kept on this device. A tap on a device sends `domosenso-device` {machine, stat, rate, name}; who does not prevent it gets Home Assistant's details. Nothing is calculated from a state or a nominal power.
 import { attach, esc, numberOf, onResize } from "./lib/base.js";
 import { define } from "./lib/context.js";
-import { joined, machineName, machinesOf, plugs, readDevices } from "./lib/device-list.js";
+import { joined, machineName, machinesOf, plugs, readDevices, virtualOf } from "./lib/device-list.js";
 import { periodStart, readSums } from "./lib/device-sums.js";
 import { formatDate } from "./lib/i18n.js";
 import { amount } from "./lib/level.js";
@@ -103,7 +103,10 @@ const content = {
     // the settings use. `stat` is a row's key, so one that has only a power goes by that; `meter` is its counter, or null.
     function known() {
       const machines = machinesOf(ctx.hass), rooms = readRooms(ctx.hass), several = new Set(rooms.meters.flatMap((m) => [m.power, m.energy, ...m.sources]).filter(Boolean));
-      const { rows } = joined((settings?.devices ?? []).filter((d) => !several.has(d.stat) && !several.has(d.rate)), machines, (m) => machineName(ctx, m), plugs(ctx.hass));
+      const as = virtualOf(ctx.hass), named = new Map();
+      // By its virtual meter where it has one; the settings may name that and the plug, and it is still one device.
+      for (const d of settings?.devices ?? []) if (!several.has(d.stat) && !several.has(d.rate) && !named.has(as(d.stat))) named.set(as(d.stat), { ...d, stat: as(d.stat), rate: as(d.rate), within: as(d.within) });
+      const { rows } = joined([...named.values()], machines, (m) => machineName(ctx, m), plugs(ctx.hass));
       return { machines, rooms, rows: rows.map((r) => ({ ...r, meter: r.stat, stat: r.stat ?? r.rate })) };
     }
     const byRoom = (rooms) => view === "rooms" && rooms.sums.size > 0;

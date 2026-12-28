@@ -463,3 +463,22 @@ test("rows of the rooms are the same elements after a redraw and keep their orde
   t.mock.timers.tick(40_000);
   assert.equal(keys()[1], "machine:oven");
 });
+
+// ---- SPEC-115: Home Assistant's settings may still name the plug where the machine already names its virtual meter.
+const V = { energy: "sensor.energy_meter_device_washer_energy", power: "sensor.energy_meter_device_washer_power" };
+const own = (what, v, unit) => ({ [V[what]]: state(v, { component: "energy-meter", id: "washer", source: `sensor.washer_${what}`, unit_of_measurement: unit }) });
+const VIRTUAL = { ...STATES, ...own("energy", 3, "kWh"), ...own("power", 1850, "W"), ...made_of("washer", { readings: V }) };
+const FEW = (over) => ({ ...PREFS, device_consumption: [{ stat_consumption: "sensor.washer_energy", stat_rate: "sensor.washer_power", name: "Washer" }, { stat_consumption: "sensor.dryer_energy", name: "Dryer", included_in_stat: "sensor.washer_energy" }].map((d, i) => (i ? d : { ...d, ...over })) });
+const withV = (rows) => ({ ...rows, [V.energy]: rows["sensor.washer_energy"] });
+
+for (const [what, prefs] of [["the plug", FEW()], ["the plug's counter alone", FEW({ stat_rate: undefined })], ["the virtual meter", FEW({ stat_consumption: V.energy, stat_rate: V.power })],
+  ["both", { ...FEW(), device_consumption: [...FEW().device_consumption, { stat_consumption: V.energy, stat_rate: V.power, name: "Washer" }] }]]) {
+  test(`settings that name ${what}: one row, by the virtual meter`, async (t) => {
+    const { card } = mount(t, { prefs, states: VIRTUAL, stats: (m) => withV(m.period === "hour" ? HOURS : FIVE) });
+    await settle();
+    assert.deepEqual([of(card, V.energy) != null, of(card, "sensor.washer_energy") == null, all(card, "[data-stat]").filter((r) => /washer/i.test(r.dataset.stat)).length], [true, true, 1]);
+    assert.match(words(of(card, V.energy)), /1[.,]?850 W/);
+    await click(card, "week");
+    assert.match(words(of(card, V.energy)), /1\.0 kWh/);
+  });
+}

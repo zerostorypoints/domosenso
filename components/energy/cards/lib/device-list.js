@@ -56,7 +56,7 @@ export function readDevices(hass, now = Date.now()) {
 const PREFIX = "sensor.appliances_";
 // An unavailable template sensor has lost its attributes: what the machine is stays known until it is gone.
 const known = new Map();
-export const clearMachines = () => known.clear();
+export const clearMachines = () => { known.clear(); sourceOf.clear(); };
 
 // [{entity, id, kind, name (null: by its kind), state, phase, since, ends, starts, finished, runs, stat, rate, area, areaName, behind}], in their order.
 // runs: whether it works in runs with an end. The sensor says so; one of `appliances` before 0.6.0 has `since` only then.
@@ -123,4 +123,18 @@ export function plugs(hass) {
   const of = new Map();
   for (const [device, { energy, power }] of by) if (energy.length === 1 && power.length === 1) for (const id of [...energy, ...power]) of.set(id, device);
   return (id) => of.get(id) ?? null;
+}
+
+// ---- Virtual meters (SPEC-115): energy-meter gives each device a counter and a power of its own, and says in `source` what they read.
+const VIRTUAL = /^sensor\.energy_meter_device_.+_(power|energy)$/;
+const sourceOf = new Map();
+// (id) -> the virtual meter's entity for what it reads, else the id itself: the settings may still name the plug.
+export function virtualOf(hass) {
+  const by = new Map();
+  for (const [entity, st] of Object.entries(hass?.states ?? {})) {
+    if (!VIRTUAL.test(entity)) continue;
+    if (st.attributes?.component === "energy-meter") sourceOf.set(entity, st.attributes.source);
+    if (sourceOf.get(entity)) by.set(sourceOf.get(entity), entity);
+  }
+  return (id) => by.get(id) ?? id;
 }
