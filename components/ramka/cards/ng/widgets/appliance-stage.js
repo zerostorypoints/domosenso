@@ -9,14 +9,17 @@ import { kindOf } from "./appliance-kinds.js";
 import { mountMachine } from "./appliance.js";
 import { filledBy, pictureIn } from "./appliance-place.js";
 import { stillPicture } from "./appliance-still.js";
-import { text, weightOf } from "./appliance-tile.js";
+import { RULER_CSS, markup, text, weightOf } from "./appliance-tile.js";
 import { isKnown, wattsHtml, wattsOf } from "./room-power.js";
 import { SUN_CSS } from "./sun-sign.js";
 
 // Of so many watts the light is the strongest.
 const BRIGHT = 1500;
 
-export const STAGE_CSS = `${SUN_CSS}:is(.ast, .asr) { position: absolute; box-sizing: border-box; margin: 0; padding: 0; border: 0; color: var(--text); font: inherit; text-align: left; --live: var(--faint); -webkit-tap-highlight-color: transparent; }
+export const STAGE_CSS = `${SUN_CSS}${RULER_CSS}.apt-ruler .nm { font-weight: 500; letter-spacing: -.01em; }
+.apt-ruler .big { font-weight: 300; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.apt-ruler .sub { font-variant-numeric: tabular-nums; }
+:is(.ast, .asr) { position: absolute; box-sizing: border-box; margin: 0; padding: 0; border: 0; color: var(--text); font: inherit; text-align: left; --live: var(--faint); -webkit-tap-highlight-color: transparent; }
 :is(.ast, .asr)[data-weight="work"] { --live: var(--tungsten); }
 :is(.ast, .asr):is([data-weight="wait"], [data-weight="on"]) { --live: var(--text); }
 :is(.ast, .asr)[data-weight="alert"] { --live: var(--alert); }
@@ -38,7 +41,7 @@ button:is(.ast, .asr) { cursor: pointer; }
 .ast .big i { font-style: normal; font-size: .46em; letter-spacing: 0; color: var(--muted); }
 .ast[data-weight="work"] .big { color: var(--live); }
 .ast .do { font-size: var(--st-is); line-height: 1.22; }
-.ast[data-weight="alert"] .do { color: var(--alert); }
+:is(.ast, .asr)[data-weight="alert"] :is(.do, .big[data-words]:not([data-none])) { color: var(--alert); }
 .ast :is(.ln, .ct) > span { display: inline-block; max-width: 100%; }
 .ast[data-weight="rest"] :is(.nm, .big, .do), .ast .big[data-none] { color: var(--muted); }
 .ast[data-weight="rest"] .pic { opacity: .6; }
@@ -58,6 +61,8 @@ button:is(.ast, .asr) { cursor: pointer; }
 [data-far] .asr .nm { font-size: var(--t-scr-line); line-height: 1.15; }
 [data-far] .asr :is(.do, .ct) { font-size: var(--t-scr-cap); line-height: 1.15; }
 [data-far] .asr .big { font-size: var(--t-scr-time); }
+/* A state in words gives way to the name, which says of what it is. */
+[data-far] .asr .big[data-words]:not([data-none]) { font-size: var(--t-scr-line); letter-spacing: 0; }
 `;
 
 // What a device's words are here. metered: whether anything in the home is measured; if not, what a device does is said in large.
@@ -74,11 +79,11 @@ export function saidOf(ctx, m, now, metered) {
 const parts = (el, list, sun = "") => {
   const html = list.map((s, i) => `<span>${esc(s)}${i === list.length - 1 ? sun : ""}${i < list.length - 1 ? " \u00b7" : ""}</span>`).join(" ");
   el.hidden = !list.length;
-  if (el.innerHTML !== html) el.innerHTML = html;
+  markup(el, html);
 };
 const large = (el, s) => {
   const html = wattsHtml(s.large);
-  if (el.innerHTML !== html) el.innerHTML = html;
+  markup(el, html);
   el.toggleAttribute("data-none", !s.known); el.toggleAttribute("data-words", !/\d/.test(s.large));
 };
 const px = (el, map) => { for (const [k, v] of Object.entries(map)) el.style.setProperty(k, `${+v.toFixed(1)}px`); };

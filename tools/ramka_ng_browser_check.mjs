@@ -315,7 +315,7 @@ export function matrix() {
     cases.push({ name: `appliances-one-night-${s}`, query: { ...page, theme: "dark", machines: "kitchen" }, width, height });
     // A speaker: alone, with a long title in its pause, silent, and beside a machine.
     for (const [e, theme] of [["speaker", "dark"], ["speakerlong", "light"], ["speakerquiet", "dark"], ["living", "dark"]]) cases.push({ name: `appliances-${e}-${s}`, query: { ...page, theme, machines: e }, width, height });
-    // The whole home, a card per room, up to fourteen devices; with doors that stand open; and a room of it under the row of rooms.
+    // The whole home, what works in large tiles and the rest a list, up to fourteen devices; with doors that stand open; and a room of it under the row of rooms.
     const bar = ".apr [data-view=whole-home]";
     for (const [mode, theme] of Object.entries(THEMES)) {
       for (const e of ["home", "homeopen", "homebig", "homefull"]) cases.push({ name: `appliances-${e}-${mode}-${s}`, query: { ...page, theme, machines: e, ...(width > 560 && { notices: "hub", hub: "one" }), expect: `.aph .ast,${bar}[aria-pressed=true]` }, width, height });

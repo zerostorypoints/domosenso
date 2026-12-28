@@ -7,7 +7,9 @@ import { needOf, placesOf, wordsIn } from "../widgets/appliance-place.js";
 import { openMachine } from "../widgets/appliance-sheet.js";
 import { STAGE_CSS, stageRow, stageTile } from "../widgets/appliance-stage.js";
 import { arrange, pxOf, rulerOf, weightOf } from "../widgets/appliance-tile.js";
+import { costIds } from "../widgets/cost.js";
 import { HOME, wattsOf } from "../widgets/room-power.js";
+import { sunIds } from "../widgets/sun-sign.js";
 import { isResting, modeOf } from "./appliances.js";
 
 export { HOME };
@@ -17,7 +19,7 @@ const PEAK_MS = 120000;
 // Clearly more: so many times as much, and so many watts on top. Less than that moves nothing.
 const MORE = 1.3, MORE_W = 30;
 // A finger whose lift never comes does not hold the devices for good.
-const HOLD_MS = 5000;
+const HOLD_MS = 5000, LIFT_MS = 300, LIFTS = ["pointerup", "pointercancel"];
 const MOVE = { duration: 520, easing: "cubic-bezier(.2, .8, .2, 1)" };
 const TURN = { alert: 2, wait: 1 };
 
@@ -39,22 +41,35 @@ const FIRST = {
 
 // What stands in front: what works, a fault, and a load that is done and not yet taken out.
 export const inFront = (m, now) => { const w = weightOf(m); return w === "work" || w === "alert" || (w === "wait" && active(m, now)); };
+const works = (m) => weightOf(m) === "work", turnOf = (m) => TURN[weightOf(m)] ?? 0;
+// Of what works the one that draws the most, where nothing works of all.
+const topOf = (list, wattsBy) => { const at = list.filter(works); return (at.length ? at : list).reduce((best, m) => (wattsBy(m) > wattsBy(best) ? m : best)); };
 // The first draws the most. After it a fault, then what is done, so that neither falls out of the large tiles; then the others by what they draw.
 export function orderOf(list, wattsBy) {
-  const w = new Map(list.map((m) => [m, wattsBy(m)])), by = [...list].sort((a, b) => w.get(b) - w.get(a)), [first, ...rest] = by;
-  return first ? [first, ...rest.sort((a, b) => (TURN[weightOf(b)] ?? 0) - (TURN[weightOf(a)] ?? 0))] : [];
+  if (!list.length) return [];
+  const first = topOf(list, wattsBy);
+  return [first, ...list.filter((m) => m !== first).sort((a, b) => turnOf(b) - turnOf(a) || wattsBy(b) - wattsBy(a))];
 }
 
-// The order as it stands, changed only where one draws clearly more than one before it.
+// The order as it stands, changed only where one draws clearly more than one before it, and where the first works no longer.
 export function passed(list, wattsBy) {
-  const more = (a, b) => wattsBy(b) > Math.max(0, wattsBy(a)) * MORE + MORE_W, turn = (m) => TURN[weightOf(m)] ?? 0;
-  const top = list.slice(1).reduce((best, m) => (wattsBy(m) > wattsBy(best) ? m : best), list[0]);
-  const first = list[0] && more(list[0], top) ? top : list[0], rest = list.filter((m) => m !== first).sort((a, b) => turn(b) - turn(a));
+  if (!list.length) return [];
+  const more = (a, b) => wattsBy(b) > Math.max(0, wattsBy(a)) * MORE + MORE_W, top = topOf(list, wattsBy);
+  const first = (works(top) && !works(list[0])) || more(list[0], top) ? top : list[0], rest = list.filter((m) => m !== first).sort((a, b) => turnOf(b) - turnOf(a));
   for (let moved = true; moved;) {
     moved = false;
-    for (let i = 1; i < rest.length; i++) if (turn(rest[i]) === turn(rest[i - 1]) && more(rest[i - 1], rest[i])) { [rest[i - 1], rest[i]] = [rest[i], rest[i - 1]]; moved = true; }
+    for (let i = 1; i < rest.length; i++) if (turnOf(rest[i]) === turnOf(rest[i - 1]) && more(rest[i - 1], rest[i])) { [rest[i - 1], rest[i]] = [rest[i], rest[i - 1]]; moved = true; }
   }
-  return first ? [first, ...rest] : [];
+  return [first, ...rest];
+}
+// Those that stay keep their order; what is new takes its place among them by what it draws.
+export function joined(old, list, wattsBy) {
+  const stay = old.filter((m) => list.includes(m)), out = [...stay];
+  for (const m of orderOf(list.filter((one) => !stay.includes(one)), wattsBy)) {
+    const at = out.findIndex((one) => wattsBy(one) < wattsBy(m));
+    out.splice(at < 0 ? out.length : at, 0, m);
+  }
+  return stay.length ? passed(out, wattsBy) : orderOf(list, wattsBy);
 }
 
 // far: Ambient's screen (pages/ambient-appliances.js): larger words, and only what tells what it does; its stage has the taps.
@@ -88,15 +103,15 @@ export function mountHome(host, ctx, { far = false } = {}) {
     const list = all.flatMap((s) => s.machines.map((m) => ({ m, room: s.title }))), by = new Map(list.map((x) => [x.m.id, x]));
     const metered = list.some(({ m }) => m.readings?.power), front = list.filter(({ m }) => inFront(m, now)).map(({ m }) => m), ids = new Set(front.map((m) => m.id));
     // Under a finger nothing changes its place.
-    const holds = held && now - held < HOLD_MS, same = ids.size === order.length && order.every((id) => ids.has(id));
+    const holds = held && now - held < HOLD_MS;
     if (!holds || !order.every((id) => by.has(id))) {
       const drawn = new Map(front.map((m) => [m.id, wattsBy(m)])), most = (m) => drawn.get(m.id);
-      order = (same ? passed(order.map((id) => by.get(id).m), most) : orderOf(front, most)).map((m) => m.id);
+      order = joined(order.filter((id) => ids.has(id)).map((id) => by.get(id).m), front, most).map((m) => m.id);
     }
     const quiet = list.filter(({ m }) => !order.includes(m.id)).map(({ m }) => m.id), ranked = [...order, ...quiet];
     const at = placesOf(order.length, quiet.length, size, { far }), n = at.tiles.length, places = [...at.tiles, ...at.rows];
     // A list that can scroll takes the finger from the swipe, also with nothing to scroll: the stage's own touch-action does not reach into it.
-    if (far) root.style.touchAction = size.w < PHONE ? "pan-y" : "none";
+    if (far) root.style.touchAction = size.w < PHONE || at.high > size.h + 1 ? "pan-y" : "none";
     const focus = inner.getRootNode().activeElement, focused = [...forms].find(([, f]) => f.el === focus)?.[0], moves = !!was && !still();
     const next = new Map();
     ranked.forEach((id, i) => {
@@ -134,18 +149,17 @@ export function mountHome(host, ctx, { far = false } = {}) {
   }
 
   const seen = typeof ResizeObserver === "function" ? new ResizeObserver(draw) : null, again = () => { ruler.forget(); draw(); };
-  const down = () => { held = Date.now(); }, up = () => { if (held) { held = 0; draw(); } };
-  if (!far) {
-    root.addEventListener("click", (e) => { const m = e.target.closest?.("[data-machine]"); if (m) openMachine(ctx, m.dataset.machine); });
-    root.addEventListener("pointerdown", down);
-    // After the click, which still has to find what it was on.
-    for (const type of ["click", "pointercancel", "pointerleave"]) root.addEventListener(type, up);
-  }
+  // The click comes after the lift and still has to find what the finger was on: they move with the click, or a moment after a lift without one.
+  let lifting = null;
+  const down = () => { clearTimeout(lifting); held = Date.now(); }, up = () => { clearTimeout(lifting); if (held) { held = 0; draw(); } }, lift = () => { if (held) { clearTimeout(lifting); lifting = setTimeout(up, LIFT_MS); } };
+  if (!far) root.addEventListener("click", (e) => { const m = e.target.closest?.("[data-machine]"); if (m) openMachine(ctx, m.dataset.machine); up(); });
+  root.addEventListener("pointerdown", down);
+  for (const type of LIFTS) window.addEventListener(type, lift, true);
   const timer = setInterval(draw, TICK_MS);
   draw();
   seen?.observe(root);
   document.fonts?.addEventListener?.("loadingdone", again);
   return { update(c) { ctx = c; draw(); }, onCover(c) { ctx = c; draw(); },
-    destroy() { clearInterval(timer); seen?.disconnect(); document.fonts?.removeEventListener?.("loadingdone", again); ruler.remove(); for (const f of forms.values()) f.destroy(); host.replaceChildren(); },
-    get entities() { return [...all.flatMap((s) => s.machines.flatMap((m) => [m.entity, ...meterIds(m)])), modeOf(ctx.config), ctx.config.helpers?.appliances_motion].filter(Boolean); } };
+    destroy() { clearInterval(timer); clearTimeout(lifting); for (const type of LIFTS) window.removeEventListener(type, lift, true); seen?.disconnect(); document.fonts?.removeEventListener?.("loadingdone", again); ruler.remove(); for (const f of forms.values()) f.destroy(); host.replaceChildren(); },
+    get entities() { const list = all.flatMap((s) => s.machines); return [...list.flatMap((m) => [m.entity, ...meterIds(m)]), ...costIds(ctx.hass, list), ...sunIds(ctx.hass, list.map((m) => m.readings?.power)), modeOf(ctx.config), ctx.config.helpers?.appliances_motion].filter(Boolean); } };
 }

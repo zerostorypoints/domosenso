@@ -5,9 +5,8 @@
 // shows its telling part (widgets/appliance-fit.js).
 import { TOKENS } from "../design/tokens.js";
 import { esc } from "./base.js";
-import { besideName, isIdle, lines, short, untold } from "./appliance-data.js";
+import { besideName, isIdle, lines, untold } from "./appliance-data.js";
 import { about, fitTiles, widthOf } from "./appliance-fit.js";
-import { mountMachine } from "./appliance.js";
 import { stillPicture } from "./appliance-still.js";
 import { isKnown, wattsHtml } from "./room-power.js";
 import { SUN_CSS } from "./sun-sign.js";
@@ -18,6 +17,13 @@ const WEIGHT = { running: "work", delayed: "work", paused: "work", playing: "wor
 // A machine that is switched on and waits is not as quiet as one that is off.
 export const weightOf = (m) => WEIGHT[m.state] ?? (isIdle(m) ? "on" : "rest");
 // A part without words is not there.
+// What rulerOf measures in; the weight and spacing of each kind of words are the page's own.
+export const RULER_CSS = `.apt-ruler { position: absolute; width: 0; height: 0; overflow: hidden; visibility: hidden; contain: strict; }
+.apt-ruler span { position: absolute; white-space: pre; }
+`;
+// Markup, written only when it is another: the browser gives it back in its own spelling, so what was written is kept.
+const written = new WeakMap();
+export function markup(el, html) { if (written.get(el) !== html) { written.set(el, html); el.innerHTML = html; } }
 export function text(el, s, keep = false) {
   if (!keep) el.hidden = !s;
   if (el.textContent !== s) el.textContent = s;
@@ -26,7 +32,7 @@ export function text(el, s, keep = false) {
 export function watts(el, power, ct = null, cost = [], sun = "") {
   const html = wattsHtml(power ?? ""), paid = power ? cost.map((c, i, all) => `<span>${esc(c)}${i ? "" : sun}${i < all.length - 1 ? " ·" : ""}</span>`).join(" ") : "";
   el.hidden = !power;
-  if (el.innerHTML !== html) el.innerHTML = html;
+  markup(el, html);
   if (!ct) return;
   ct.hidden = !paid;
   if (ct.innerHTML !== paid) ct.innerHTML = paid;
@@ -50,9 +56,7 @@ export const TILE_CSS = `
 .apt .pic { --room: 150cqw; display: block; position: relative; min-width: 0; min-height: 0; }
 .apt .say { display: block; position: relative; min-width: 0; }
 .apt .say > span { display: block; }
-.apt-ruler { position: absolute; width: 0; height: 0; overflow: hidden; visibility: hidden; contain: strict; }
-.apt-ruler span { position: absolute; white-space: pre; }
-:is(.apt, .apt-ruler) .nm { font-weight: 500; letter-spacing: -.01em; }
+${RULER_CSS}:is(.apt, .apt-ruler) .nm { font-weight: 500; letter-spacing: -.01em; }
 :is(.apt, .apt-ruler) .big { font-weight: 300; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
 :is(.apt, .apt-ruler) .pw { font-weight: 300; letter-spacing: -.025em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 :is(.apt, .apt-ruler) .ln { font-variant-numeric: tabular-nums; }
@@ -83,36 +87,26 @@ export const TILE_CSS = `
 .apt[data-form="crop"] .pic > * { position: absolute; right: var(--ar); top: var(--at); width: var(--aw); height: auto; aspect-ratio: var(--ratio); }
 `;
 
-// tag: "button" where a tap is the machine's own. far: Ambient, which says less. live(m): what mountMachine
-// (widgets/appliance.js) needs for it, if it is to move; where only a part of it is shown it stands all the same. long: what plays is told in
-// full, up to TITLE letters, with who plays it.
-const TITLE = 60;
-export function tile(tag, machine, { live = null, long = false } = {}) {
+// tag: "button" where a tap is the machine's own. far: Ambient, which says less.
+export function tile(tag, machine) {
   const el = document.createElement(tag);
   if (tag === "button") el.type = "button";
   el.className = "apt";
   el.innerHTML = '<span class="in"><span class="pic"></span><span class="say"><span class="nm"></span><span class="rw"><span class="big"></span><span class="pw" hidden></span></span><span class="ct" hidden></span><span class="ln"></span></span></span>';
   const [pic, nm, big, pw, ct, ln] = [".pic", ".nm", ".big", ".pw", ".ct", ".ln"].map((s) => el.querySelector(s));
-  let picture = stillPicture(pic, machine), moves = false, seen = machine, words = null, level = 0;
-  function move(want) {
-    if (want === moves) return;
-    moves = want;
-    picture.destroy(); pic.replaceChildren();
-    picture = want ? mountMachine(pic, live(seen)) : stillPicture(pic, seen);
-  }
+  const picture = stillPicture(pic, machine);
+  let words = null, level = 0;
   // A line breaks between its parts, not inside one.
   function line() {
     const parts = (words.said[level] ?? []).map((w, i, all) => `<span>${esc(w)}${i < all.length - 1 ? " ·" : ""}</span>`).join(" ");
     ln.hidden = !parts;
-    if (ln.innerHTML !== parts) ln.innerHTML = parts;
+    markup(ln, parts);
   }
   return { el, words: () => words,
     write(ctx, m, now, { far = false } = {}) {
       const s = lines(ctx, m, now, { paid: !far }), does = s.phase || (m.state !== "done" && s.status !== s.big ? s.status : "");
-      const lost = m.contact === false && m.state !== "offline" ? s.small.slice(-1) : [], when = long && s.title ? [s.title, s.artist].filter(Boolean).map((w) => short(w, TITLE)) : s.small.slice(0, m.climate ? 2 : 1), few = [does, lost[0] ?? when[0]].filter(Boolean);
-      seen = m;
-      if (moves && !live(m)) move(false);
-      picture.update(moves ? live(m) : m);
+      const lost = m.contact === false && m.state !== "offline" ? s.small.slice(-1) : [], when = s.small.slice(0, m.climate ? 2 : 1), few = [does, lost[0] ?? when[0]].filter(Boolean);
+      picture.update(m);
       el.dataset.state = m.state;
       el.dataset.weight = weightOf(m);
       text(nm, m.name); text(big, s.big); watts(pw, far ? null : s.power, ct, s.cost, s.sun?.html);
@@ -121,12 +115,11 @@ export function tile(tag, machine, { live = null, long = false } = {}) {
       const label = [m.name, ...(s.status === s.big ? [] : [s.status]), s.phase, s.big, ...s.small, ...(far ? [s.meter] : [isKnown(s.power) && s.power, ...(s.cost ?? []), s.sun?.label])].filter(Boolean).join(", ");
       if (tag === "button" && el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
     },
-    fit({ form, nm: name, ln: small, level: l, pad, pw = 0, high = 0, tall = 0, art }, { big: large, power = large, aside, tw, th }) {
+    fit({ form, nm: name, ln: small, level: l, pad, pw = 0, high = 0, art }, { big: large, power = large, aside, tw, th }) {
       el.toggleAttribute("data-aside", !!aside);
       el.dataset.form = form;
-      move(form !== "crop" && !!live?.(seen));
-      if (!moves) picture.part(form === "crop");
-      const px = { "--nm-is": name, "--big-is": large, "--pw-is": power, "--ln-is": small, "--tw": tw, "--th": th, "--pad": pad, "--pw": pw, "--high": high, "--tall": tall, ...(art && { "--aw": art.size, "--soft": art.soft, "--ar": art.right, "--at": art.top }) };
+      picture.part(form === "crop");
+      const px = { "--nm-is": name, "--big-is": large, "--pw-is": power, "--ln-is": small, "--tw": tw, "--th": th, "--pad": pad, "--pw": pw, "--high": high, ...(art && { "--aw": art.size, "--soft": art.soft, "--ar": art.right, "--at": art.top }) };
       for (const [k, v] of Object.entries(px)) el.style.setProperty(k, `${+v.toFixed(1)}px`);
       if (l !== level) { level = l; line(); }
     },

@@ -40,6 +40,7 @@ function tilesIn(n, w, h) {
 
 // Tiles of one size: the columns that leave each of them the most.
 function even(n, w, h) {
+  if (!n) return [];
   let best = null;
   for (let cols = 1; cols <= n; cols++) {
     const rows = Math.ceil(n / cols), tw = (w - GAP * (cols - 1)) / cols, th = (h - GAP * (rows - 1)) / rows, size = Math.min(tw / 1.7, th) - (cols * rows - n) * .5;

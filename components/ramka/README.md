@@ -1690,8 +1690,8 @@ picture at the right, in the middle of the height; behind the picture is a light
 tile the words give way from the least: when, the hourly cost, the Area, the cost of the day. Without any meter in the home the
 time left or the state is what stands in large.
 
-Tiles change their places when a device starts or stops, and when one draws clearly more than the one before it (1.3 times as much
-and 30 W on top). A device at work counts with the most it drew in the last two minutes, so that a heater that goes on and off by the
+A device that starts takes its place by what it draws, one that stops leaves, and the others keep their order; it changes when one draws
+clearly more than the one before it (1.3 times as much and 30 W on top), or when the first works no longer. A device at work counts with the most it drew in the last two minutes, so that a heater that goes on and off by the
 seconds does not send its tile to and fro. They travel there, but for the motion `still` and where the device asks for reduced
 motion. While a finger is down nothing moves. Up to four pictures move here too, more stand still. A tap on a device is the same as
 in its room.
@@ -1844,7 +1844,7 @@ A `cooker` says that it works and that it is done, from its power alone; the foo
 
 An `oven`, a `hob`, a `kettle` and a `coffee_machine` do the same: the lit oven with its dish, the pot on a zone, the water, the full cup and the steam mean only "it draws power". Which zone is on, how hot anything is
 and whether the water boils nobody knows, and "Not running" does not say that it has cooled down. A `fridge` is always on: "Cooling" while its compressor works, else "At rest". It
-is never counted among what does not run, does not come forward when it cools and is not in Ambient; its open door is told on the page. A `floor_heating` and a `water_heater` do as a fridge: "Heating" while they draw
+is never counted among what does not run, does not come forward when it cools and is not in Ambient; its open door is told on the page. A `floor_heating` and a `water_heater` are counted as a fridge is, but come forward on the whole home while they heat: "Heating" while they draw
 power, else "At rest". The glowing cable and the warm water mean only that; how warm the water is nobody knows. A floor heating that names its thermostat tells
 the floor's temperature and is set from its window, also while its power meter is out of reach. Ramka switches none of the others.
 

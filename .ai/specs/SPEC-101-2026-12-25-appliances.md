@@ -319,8 +319,8 @@ Twelve per space is the size it is designed and tested for, not a limit in the i
 
 One screen per space, with the same machines without small print, sized for reading across a room: picture, name, state or phase, time left
 with the end. Machines that rest are smaller and dimmed beside those that work; if all rest, equal. With three, one
-that works takes about half the width. A tap leads to the Dashboard page, as everywhere in Ambient, so Ambient
-itself never sends a command.
+that works takes about half the width. A tap on a device opens its window over Ambient, with its controls where it has some; it closes
+a minute after the last touch. A tap beside the devices leads to the Dashboard page.
 
 ### When it comes by itself
 
