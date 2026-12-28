@@ -9,6 +9,7 @@ from test_recorder import make_home
 
 from domosenso_cli import history, recost
 from domosenso_cli import main as cli
+from domosenso_cli.errors import DomosensoError
 
 DAY = int(datetime(2026, 9, 6, tzinfo=timezone.utc).timestamp() * 1000)
 NOW = datetime(2026, 9, 9, 15, tzinfo=timezone.utc)
@@ -21,6 +22,7 @@ class Fake:
     """A Home Assistant whose statistics are written as the recorder writes them: an hour that is there is replaced."""
     def __init__(self, stats, states):
         self.stats, self.states, self.wrote = {k: list(v) for k, v in stats.items()}, states, []
+        self.lost_after, self.shown, self.zone = None, 1, "UTC"       # the write after which the line is gone; how a person has the energy shown
 
     async def __aenter__(self):
         return self
@@ -32,16 +34,22 @@ class Fake:
         if type == "get_states":
             return self.states
         if type == "get_config":
-            return {"time_zone": "UTC"}
+            return {"time_zone": self.zone}
         if type == "recorder/list_statistic_ids":
             return [{"statistic_id": k, "source": "recorder", "name": None, "mean_type": int("mean" in v[0]), "has_sum": "sum" in v[0],
                      "statistics_unit_of_measurement": "PLN" if k.endswith("_cost") else "PLN/kWh" if "mean" in v[0] else "kWh", "unit_class": None} for k, v in self.stats.items()]
         if type == "recorder/statistics_during_period":
-            return {i: [dict(r) for r in sorted(self.stats[i], key=lambda r: r["start"])] for i in f["statistic_ids"] if i in self.stats}
+            by = lambda i: self.shown if i.endswith("_energy") and "energy" not in f["units"] else 1
+            return {i: [{**r, **({"sum": r["sum"] * by(i)} if "sum" in r else {})} for r in sorted(self.stats[i], key=lambda r: r["start"])] for i in f["statistic_ids"] if i in self.stats}
         self.wrote.append(type)
+        await self.write(type, f)
+        if len(self.wrote) == self.lost_after:
+            raise DomosensoError("the connection was lost")
+
+    async def write(self, type, f):
         if type == "recorder/adjust_sum_statistics":
             assert f["adjustment_unit_of_measurement"] == "PLN"
-            at = datetime.fromisoformat(f["start_time"]).timestamp() * 1000
+            at = datetime.fromisoformat(f["start_time"]).replace(minute=0).timestamp() * 1000
             for r in self.stats[f["statistic_id"]]:
                 r["sum"] += f["adjustment"] if r["start"] >= at else 0
             return
@@ -103,6 +111,51 @@ def test_another_supplys_prices(run):
     for id, was in ((f"{STRIP}_cost", 1), (LIVING, 0.8)):
         assert changes(ha, id, 1, 24) == [was] * 23 and changes(ha, id, 48, 80) == [was] * 32      # the days before and after keep theirs
     assert "nothing to change" in run(ha, "--supply", "isle", "--as", "main", "--plan")
+
+
+@pytest.mark.parametrize("lost_after", range(1, 11))
+def test_a_run_that_was_cut_off_is_finished_by_the_next(run, lost_after):
+    whole, ha = home(), home()
+    for one in (whole, ha):
+        plan = run(one, "--as", "main", "--plan")
+        one.lost_after = lost_after if one is ha else None
+        run(one, "--as", "main", "--apply", "--confirm", digest(plan), code=int(one is ha))
+    ha.lost_after = None
+    out = run(ha, "--as", "main", "--plan", days=("2026-09-06", "2026-09-06"))                   # whatever is asked for: first that one
+    assert "unfinished" in out and len(ha.wrote) == lost_after
+    run(ha, "--as", "main", "--apply", "--confirm", digest(out))
+    for id in (f"{STRIP}_cost", f"{TV}_cost", f"{FAN}_cost", LIVING, BATH):
+        assert changes(ha, id, 1, 80) == changes(whole, id, 1, 80)
+    assert "nothing to change" in run(ha, "--as", "main", "--plan")
+
+
+def test_an_unfinished_run_over_other_statistics_is_refused(run):
+    ha = home()
+    ha.lost_after = 1
+    run(ha, "--as", "main", "--apply", "--confirm", digest(run(ha, "--as", "main", "--plan")), code=1)
+    for r in ha.stats[f"{STRIP}_cost"]:
+        r["sum"] += 7
+    out = run(ha, "--as", "main", "--plan", code=1)
+    assert "changed since" in out and len(ha.wrote) == 1
+
+
+def test_the_energy_is_asked_for_in_kwh(run):
+    ha = home()
+    ha.shown = 1000
+    assert f"recost {STRIP}_cost 24 hours 24.00 -> 72.00" in run(ha, "--as", "main", "--plan")
+
+
+def test_a_zone_on_the_half_hour(run):
+    ha = home()
+    ha.zone = "Asia/Kolkata"
+    run(ha, "--as", "main", "--apply", "--confirm", digest(run(ha, "--as", "main", "--plan")))
+    assert changes(ha, f"{STRIP}_cost", 1, 80) == [1] * 18 + [3] * 24 + [1] * 37
+
+
+def test_the_hour_after_the_days_must_be_there(run):
+    ha = home()
+    ha.stats = {k: [r for r in v if r["start"] < DAY + 48 * H] for k, v in ha.stats.items()}
+    assert "an hour later" in run(ha, "--as", "main", "--plan", code=1) and ha.wrote == []
 
 
 def test_a_list_of_prices(run, tmp_path):

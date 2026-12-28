@@ -65,5 +65,5 @@ A counter of the kWh from the sun, directly or through the battery. "Green: yes,
 
 - A price is up to a minute old, and one inside an hour is a mean when a day is worked out again: that may differ a little from what was counted live.
 - How far a phase is fed by the sun or by the battery is told by power at one moment, not measured.
-- A counter that begins at 0 may lose its first step in the room that adds it up, as a new meter does.
+- A counter of kWh that begins at 0 may lose its first step in the room that adds it up, as a new meter does. A cost does not. A cost may also fall, where the price is below nothing, and the room falls with it.
 - What a source counted while Home Assistant was stopped is added at its first reading afterwards, in one step.

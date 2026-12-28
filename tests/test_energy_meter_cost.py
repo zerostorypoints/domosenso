@@ -175,6 +175,20 @@ def test_a_fall_of_the_energy_costs_nothing(tv):
     assert tv.go(1, 0.5, 1000).cost == pytest.approx(1.5 * DAY)
 
 
+def test_the_units_a_person_chose_change_nothing(tv):
+    def states(kwh, unit, factor):
+        return {**world(None), "sensor.energy_meter_device_tv_energy": (str(kwh * factor), {"unit_of_measurement": unit}), "sensor.energy_meter_device_tv_power": ("1", {"unit_of_measurement": "kW"})}
+    said = None
+    for i, (kwh, unit, factor) in enumerate([(10, "kWh", 1), (10, "Wh", 1000), (10.5, "Wh", 1000), (11, "MWh", 0.001), (11, "BTU", 3412)]):
+        said = step(tv.pkg, states(kwh, unit, factor), said, NOW + timedelta(minutes=i))
+    assert float(said["state"]) == pytest.approx(DAY) and said["attributes"]["memory"]["energy"] == pytest.approx(11)
+    assert said["attributes"]["memory"]["w"] == pytest.approx(1000 / 60)
+
+
+def test_a_price_below_nothing_gives_money_back(tv):
+    assert tv.go(1, 10, 1000).go(1, 12, 1000).go(1, 13, 1000, -0.5).cost == pytest.approx(2 * DAY - 0.5, abs=0.02)
+
+
 def test_at_rest_nothing_is_written(tv):
     tv.go(1, 10, 1000).go(5, 10.1, 1000).go(1, 10.1, 0)
     said = copy.deepcopy(tv.said)
@@ -217,6 +231,8 @@ def test_the_rate(tmp_path):
     assert states["sensor.energy_meter_device_tv_cost_rate"][0] == "2.142" and states["sensor.energy_meter_strip_cost_rate"][0] == "2.38"
     s, _ = sensors(pkg)["sensor.energy_meter_device_tv_cost_rate"]
     assert "state_class" not in s and s["unit_of_measurement"] == "PLN/h"
+    kilo = {**live(pkg, {"sensor.tv": ("1800", W)}), "sensor.energy_meter_device_tv_power": ("1.8", {"unit_of_measurement": "kW"}), "sensor.energy_supply_isle_price": says(DAY, PLN)}
+    assert evaluate(sensors(pkg)["sensor.energy_meter_device_tv_cost_rate"][0]["state"], kilo) == "2.142"
     assert live(pkg, {"sensor.tv": ("1", W)})["sensor.energy_meter_device_tv_cost_rate"][0] == "unavailable"
     assert live(pkg, {"sensor.energy_supply_isle_price": says(DAY, PLN)})["sensor.energy_meter_device_tv_cost_rate"][0] == "unavailable"
     assert {"sensor.energy_meter_device_tv_cost_rate", "sensor.energy_meter_area_living_cost_rate"} <= set(pkg["recorder"]["exclude"]["entities"])
@@ -280,6 +296,21 @@ def test_the_cost_of_a_room_is_that_of_its_meters(tmp_path):
     s, block = sensors(pkg)["sensor.energy_meter_area_living_cost"]
     assert (s["device_class"], s["state_class"], s["unit_of_measurement"], s["name"]) == ("monetary", "total", "PLN", "living cost")
     assert block["triggers"][-1] == {"trigger": "time_pattern", "seconds": 10}             # once a minute, after its members
+
+
+def test_a_room_follows_its_only_device_when_the_price_is_below_nothing(tmp_path):
+    pkg = package(tmp_path, [], [on("main", TV)])
+    assert spent(pkg, [{"device_tv": v} for v in (0, 3, 2.5, 2, 1, 3, 5)]) == (5, True)
+    assert spent(pkg, [{"device_tv": v} for v in (3, 2.5, 1)]) == (-2, True)
+    assert rate(pkg, {"sensor.tv": 1000}, prices={"sensor.energy_supply_main_price": says(-0.5, PLN)}) == (-0.5, True)
+
+
+def test_a_rooms_cost_begins_with_the_first_of_its_device(tmp_path):
+    assert spent(package(tmp_path, [], [on("main", TV)]), [{"device_tv": 0}, {"device_tv": 0.05}]) == (0.05, True)
+
+
+def test_a_device_that_begins_anew_takes_nothing_from_its_room(tmp_path):
+    assert spent(package(tmp_path, [], [on("main", TV)]), [{"device_tv": v} for v in (3, 5, 0, 1)]) == (3, True)
 
 
 def test_a_counted_member_without_a_supply_makes_the_cost_incomplete(tmp_path):

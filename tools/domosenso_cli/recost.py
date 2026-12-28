@@ -4,10 +4,11 @@ A cost is counted at the price of its moment and never changes by itself. When a
 wrongly, a tariff entered late), this command takes the hours of the days named: the change of the energy counter times
 that hour's mean price. The price is that of the supply, now of another one (`--as`), or a list (`--prices`, as in
 `history`). Then the rooms: the sum of their meters less those of other rooms behind them. The hours after keep what they
-cost; their running sums move. An hour without a price is named and stays as it is.
+cost; their running sums move, so the first of them must be there: the last day is worked out from an hour after its end. An hour without a price is named and stays as it is.
 
 A price inside an hour is its mean, so a day worked out again may differ by a little from what was counted live. There is
-no undo but a backup: make one first.
+no undo but a backup: make one first. What is about to be written is kept in `.domosenso/recost/<target>.json` until all
+of it is: a run that was cut off is finished by the next one, before anything else.
 """
 from __future__ import annotations
 
@@ -29,6 +30,7 @@ from domosenso_cli.report import Reporter
 connect = _connect
 HOUR = 3600_000
 SMALL = 0.00005
+KEPT = Path(".domosenso") / "recost"
 
 
 def utcnow() -> datetime:
@@ -97,7 +99,7 @@ async def make_plan(ha, args) -> tuple[list[dict], list[str]]:
     listed = history._prices(args.prices) if args.prices else None
     price_ids = {} if listed else {id: f"sensor.energy_supply_{supplies[id]}_price" for id in chosen}
     ids = [*things, *rooms, *(id.removesuffix("_cost") + "_energy" for id in chosen), *dict.fromkeys(price_ids.values())]
-    rows = {id: [r for r in got if r.get("sum") is not None or r.get("mean") is not None] for id, got in (await history._hours(ha, ids)).items()}
+    rows = {id: [r for r in got if r.get("sum") is not None or r.get("mean") is not None] for id, got in (await history._hours(ha, ids, {"energy": "kWh"})).items()}
     means = {id: {r["start"]: r["mean"] for r in rows[id] if r.get("mean") is not None} for id in price_ids.values()}
     silent: dict[str, set[int]] = {}
 
@@ -117,8 +119,10 @@ async def make_plan(ha, args) -> tuple[list[dict], list[str]]:
         before = next((r["sum"] for r in reversed(old) if r["start"] < span[0]), old[0]["sum"])
         was = {history._iso(r["start"]): r["sum"] for r in old}
         if any(abs(r["sum"] - was[r["start"]]) >= SMALL for r in new):
-            meta = known[id]
-            plan.append({"id": id, "stats": new, "moved": moved, "end": span[1], "was": was[new[-1]["start"]] - before, "now": new[-1]["sum"] - before, "meta": {
+            meta, after = known[id], next((r for r in old if r["start"] >= span[1]), None)
+            if after is None:
+                raise DomosensoError(f"{id} has no hour after {args.last} yet: run this an hour later")
+            plan.append({"id": id, "stats": new, "moved": moved, "after": {"start": after["start"], "sum": after["sum"]}, "was": was[new[-1]["start"]] - before, "now": new[-1]["sum"] - before, "meta": {
                 "statistic_id": id, "source": "recorder", "name": None, "has_sum": True, "mean_type": meta.get("mean_type", 0),
                 "unit_of_measurement": meta.get("statistics_unit_of_measurement"), "unit_class": meta.get("unit_class")}})
 
@@ -158,21 +162,71 @@ async def make_plan(ha, args) -> tuple[list[dict], list[str]]:
     return plan, [f"{len(hours)} hours of {id} since {history._iso(min(hours))[:16]}" for id, hours in sorted(silent.items())]
 
 
-async def _written(ha, change: dict) -> bool:
-    last = change["stats"][-1]
-    at = int(datetime.fromisoformat(last["start"]).timestamp() * 1000)
+async def _says(ha, id: str, at: int, want: float) -> bool:
+    """Whether the hour that begins at `at` comes to have the running sum `want`: Home Assistant writes in the background."""
     for _ in range(history.TRIES):
-        rows = (await history._hours(ha, [change["id"]]))[change["id"]]
-        if any(r["start"] == at and abs(r["sum"] - last["sum"]) < SMALL for r in rows):
+        if any(r["start"] == at and abs(r["sum"] - want) < SMALL for r in (await history._hours(ha, [id]))[id]):
             return True
         await asyncio.sleep(history.PAUSE)
     return False
 
 
+def _moves(change: dict) -> bool:
+    return abs(change["moved"]) >= 2 * SMALL
+
+
+def _keep(path: Path, plan: list[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    new = path.with_suffix(".new")
+    new.write_text(json.dumps(plan))
+    new.replace(path)
+
+
+async def _unfinished(ha, path: Path) -> list[dict]:
+    """What a run that was cut off had still to do. Its running sums are the whole truth only while nobody else moved them."""
+    plan = [c for c in json.loads(path.read_text()) if c.get("step") != "done"]
+    rows = await history._hours(ha, [c["id"] for c in plan])
+    for c in plan:
+        at, was = c["after"]["start"], c["after"]["sum"]
+        may = [was] + ([was + c["moved"]] if c.get("step") == "moving" else [])
+        if not any(r["start"] == at and abs(r["sum"] - v) < SMALL for r in rows[c["id"]] for v in may):
+            raise DomosensoError(f"{c['id']} was changed since an earlier recost was cut off. Restore the backup made before it, or delete {path} to leave the costs as they are")
+    return plan
+
+
+async def _write(ha, path: Path, plan: list[dict]) -> None:
+    for c in plan:
+        after = c["after"]
+        if c.get("step") != "moving":
+            for i in range(0, len(c["stats"]), history.CHUNK):
+                await ha.call("recorder/import_statistics", metadata=c["meta"], stats=c["stats"][i:i + history.CHUNK])
+            last = c["stats"][-1]
+            if not await _says(ha, c["id"], int(datetime.fromisoformat(last["start"]).timestamp() * 1000), last["sum"]):
+                raise DomosensoError(f"{c['id']}: the new hours did not appear; run the same again to finish it")
+        # Moved twice would be wrong for good, so one that may have been sent is looked for first.
+        if _moves(c) and not (c.get("step") == "moving" and await _says(ha, c["id"], after["start"], after["sum"] + c["moved"])):
+            c["step"] = "moving"
+            _keep(path, plan)
+            await ha.call("recorder/adjust_sum_statistics", statistic_id=c["id"], start_time=history._iso(after["start"]),
+                          adjustment=c["moved"], adjustment_unit_of_measurement=c["meta"]["unit_of_measurement"])
+            if not await _says(ha, c["id"], after["start"], after["sum"] + c["moved"]):
+                raise DomosensoError(f"{c['id']}: the hours after the new ones did not move; run the same again to finish it")
+        c["step"] = "done"
+        _keep(path, plan)
+    path.unlink()
+
+
 async def _run(args: argparse.Namespace, rep: Reporter) -> int:
     target = _target(HomeConfig.load(args.home), args.target)
     async with connect(target) as ha:
-        plan, silent = await make_plan(ha, args)
+        path = args.home / KEPT / f"{target.name}.json"
+        if path.exists():
+            plan, silent = await _unfinished(ha, path), []
+            rep.line("unfinished", "an earlier recost was cut off; this is the rest of it")
+            if not plan:
+                path.unlink()
+        else:
+            plan, silent = await make_plan(ha, args)
         for text in silent:
             rep.line("unpriced", text)
         for c in plan:
@@ -180,19 +234,14 @@ async def _run(args: argparse.Namespace, rep: Reporter) -> int:
         if not plan:
             rep.line("nothing to change")
             return rep.ok()
-        digest = hashlib.sha256(json.dumps([[c["meta"], c["stats"], c["moved"]] for c in plan], sort_keys=True).encode()).hexdigest()[:12]
+        digest = hashlib.sha256(json.dumps([[c["meta"], c["stats"], c["moved"], c["after"]] for c in plan], sort_keys=True).encode()).hexdigest()[:12]
         rep.line("hash", digest)
         if args.plan:
             return rep.ok()
         await confirm_production(digest, args.confirm, args.target, rep.json_mode, "recost")
+        _keep(path, plan)
+        await _write(ha, path, plan)
         for c in plan:
-            for i in range(0, len(c["stats"]), history.CHUNK):
-                await ha.call("recorder/import_statistics", metadata=c["meta"], stats=c["stats"][i:i + history.CHUNK])
-            if not await _written(ha, c):
-                raise DomosensoError(f"{c['id']}: the new hours did not appear; the hours after them were not moved")
-            if c["moved"]:
-                await ha.call("recorder/adjust_sum_statistics", statistic_id=c["id"], start_time=history._iso(c["end"]),
-                              adjustment=c["moved"], adjustment_unit_of_measurement=c["meta"]["unit_of_measurement"])
             rep.line("recosted", c["id"])
     return rep.ok()
 

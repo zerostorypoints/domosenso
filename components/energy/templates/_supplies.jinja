@@ -138,9 +138,12 @@
 {%- set gives = states('[[ battery.power ]]') | float * unit * [[ sign ]] / 1000 if unit and is_number(states('[[ battery.power ]]')) else none -%}
 [%- if battery.charged_total is defined and battery.discharged_total is defined %]
 {%- set per = {'Wh': 0.001, 'kWh': 1, 'MWh': 1000} -%}
+{%- set known = is_number(states('[[ battery.charged_total ]]')) and is_number(states('[[ battery.discharged_total ]]')) -%}
 {%- set into = states('[[ battery.charged_total ]]') | float(0) * per.get(state_attr('[[ battery.charged_total ]]', 'unit_of_measurement'), 0) -%}
 {%- set out = states('[[ battery.discharged_total ]]') | float(0) * per.get(state_attr('[[ battery.discharged_total ]]', 'unit_of_measurement'), 0) -%}
 {%- set efficiency = [ [out / into, 0.6] | max, 1] | min if into >= [[ battery.capacity * 10 if battery.capacity is defined else 50 ]] and out > 0 else 0.85 -%}
+{#- Silent counters, as after a restart, say nothing new. -#}
+{%- set efficiency = efficiency if known else (state_attr('[[ own ]]', 'memory') or {}).get('efficiency', 0.85) -%}
 [%- else %]
 {%- set efficiency = 0.85 -%}
 [%- endif %]

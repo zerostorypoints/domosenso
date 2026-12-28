@@ -252,6 +252,16 @@ def test_the_efficiency_is_that_of_its_own_counters(tmp_path, into, out, want):
     assert step(pkg, {**world(g=0, s=0, bat=0), **soc(0), **totals})[OWN]["attributes"]["efficiency"] == want
 
 
+def test_silent_counters_leave_the_efficiency_as_it_was(tmp_path):
+    pkg = package(tmp_path, [ONE, STORE], {**CONTENT, "start_price": 1, "charged_total": "sensor.into", "discharged_total": "sensor.out"})
+    says = lambda into, out: {"sensor.into": (into, {"unit_of_measurement": "kWh"}), "sensor.out": (out, {"unit_of_measurement": "kWh"})}
+    said, now = passes(pkg, {**world(g=0, s=0, bat=0), **says("1000", "950")}, 1)
+    was = said[OWN]["state"]
+    for pair in (("unavailable", "unavailable"), ("1000", "unavailable"), ("unknown", "950")):
+        said, now = passes(pkg, {**world(g=0, s=0, bat=0), **says(*pair)}, 1, said, now)
+        assert said[OWN]["state"] == was and said[OWN]["attributes"]["efficiency"] == 0.95
+
+
 def test_a_battery_whose_power_above_zero_charges(tmp_path):
     pkg = package(tmp_path, [ONE, STORE], {**CONTENT, "positive": "charging"})
     said, now = passes(pkg, world(g=6000, s=0, bat=0), 1)

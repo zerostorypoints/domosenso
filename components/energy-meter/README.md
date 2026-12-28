@@ -72,7 +72,7 @@ devices:
 - A cost begins at 0 when it is turned on. Nothing is worked out for the time before.
 - kWh without a known price are not guessed: `unpriced` counts them, and `complete` is false while they are more than 1 %.
 - A price that was wrong: put the inputs right, make a backup of Home Assistant, then `domosenso recost <target> --from <day> --to <day> --plan` and `--apply`. `--as <supply>` takes the
-  price of another place, `--prices <file>` a list.
+  price of another place, `--prices <file>` a list. The last day can be worked out from about two hours after its end. A run that was cut off is finished by the next one.
 
 ## Role and sign
 
