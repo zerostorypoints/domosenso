@@ -87,7 +87,7 @@ const CSS = `
   .fc > * { --f-sum: var(--v-xs); --f-sub: var(--t-sub); --f-cap: var(--t-cap); }
   .p .ct span + span { display: none; }
   .seg { justify-self: stretch; } .seg button { flex: 1; min-height: 44px; padding: 0 6px; }
-  .days { --gap: 8px; } .days { --n: var(--narrow); } .days button { padding: 10px 8px; } .days[data-level="week"] button { padding-inline: 5px; } .plot { --axis: 3.7em; } .date { display: none; } [data-gone] .date { display: block; font-size: var(--t-cap); white-space: nowrap; min-height: 1.6em; } .days svg.i { grid-area: 2 / 1; margin: 0; }
+  .days { --gap: 8px; } .days { --n: var(--narrow); } .days button { padding: 10px 8px; } .plot { --axis: 3.7em; } .date { display: none; } [data-gone] .date { display: block; font-size: var(--t-cap); white-space: nowrap; min-height: 1.6em; } .days svg.i { grid-area: 2 / 1; margin: 0; }
   .h small { display: none; } .hours { gap: 3px; } .h[data-dense][data-odd] :is(span, b, svg) { visibility: hidden; }
 }`;
 
@@ -180,7 +180,7 @@ const content = {
       const parts = (shownLevel === "day" ? drawDay : drawPeriod)();
       const { tiles, title, notes, bars, key, foot, from, plot } = parts;
       const seg = ctx.config?.far ? "" : `<div class="seg" role="group">${LEVEL.map((l) => `<button type="button" data-level="${l}" aria-pressed="${l === shownLevel}">${esc(t(`level.${l}`))}</button>`).join("")}</div>`;
-      put(`<div class="fc" ${ctx.config?.far ? "data-far" : ""} style="--sun:${COLOR.solar};--full:${COLOR.solar}">${seg}<div class="days" data-strip data-level="${shownLevel}" ${tiles.length > 5 ? "data-more" : ""} style="--wide:${Math.max(1, Math.min(5, tiles.length))};--narrow:${Math.max(1, Math.min(shownLevel === "day" ? 5 : 4, tiles.length))}">${tiles.join("")}</div>
+      put(`<div class="fc" ${ctx.config?.far ? "data-far" : ""} style="--sun:${COLOR.solar};--full:${COLOR.solar}">${seg}<div class="days" data-strip data-level="${shownLevel}" ${tiles.length > 5 ? "data-more" : ""} style="--wide:${Math.max(1, Math.min(5, tiles.length))};--narrow:${Math.max(1, Math.min({ day: 5, week: 3, month: 4 }[shownLevel], tiles.length))}">${tiles.join("")}</div>
         <div class="p" ${plot}><div class="ct"><b>${esc(title)}</b>${notes.filter(Boolean).map((n) => `<span>${esc(n)}</span>`).join("")}</div>
           ${bars}${key ? `<div class="key"><span><i></i>${esc(t("made"))}</span><span><i data-told></i>${esc(t("told"))}</span></div>` : ""}</div>
         <div class="foot"><span>${esc(foot)}</span>${from ? `<span>${esc(from)}</span>` : ""}</div></div>`);
