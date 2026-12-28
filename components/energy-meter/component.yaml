@@ -78,7 +78,7 @@ provides:
 
     # with `devices` in the home inputs: each area with something measured
     - {id: "sensor.energy_meter_area_<area>_power", quantity: power, stability: stable, note: "W; of each branch the outermost meter; attributes component, area, complete, unmeasured (ids of devices nothing measures)"}
-    - {id: "sensor.energy_meter_area_<area>_energy", stability: stable, note: "kWh, total increasing, from 0 at its first start; never unavailable, never falls; the same attributes, and last and debt, its memory"}
+    - {id: "sensor.energy_meter_area_<area>_energy", stability: stable, note: "kWh, total increasing, from 0 at its first start; never unavailable, never falls; the same attributes, and memory, which is for itself only"}
 
     # with a gateway: the entities of each meter's own device; ids built by HA from the meter's label and
     # the names in the device file. The other readings of a model (voltage, current, ...) are beside them.

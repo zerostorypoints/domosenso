@@ -42,7 +42,8 @@ A meter with the role `device` is in no room by itself: what it measures is a de
   Unavailable when nothing is known.
 - `sensor.energy_meter_area_<area>_energy`: a counter that starts at 0 and only adds. A new meter, a corrected description, a reset, a moment at 0 or a restart adds nothing
   by itself. A silent meter's use is added when it is back; those behind it do not stand in, or it would count twice. What a device of another room reports late makes the
-  room wait instead of fall. It is never unavailable: its memory is in its attributes.
+  room wait instead of fall. It is never unavailable: its memory is in its attribute `memory`, in kWh whatever unit a person
+  chose. The first reading of a source that is 0 is not believed: it may be the moment before the real one, so a plug that begins at 0 loses its first step.
 - `unmeasured`: the devices of the room that no meter measures.
 
 A shared meter's `online` sensor says its label, area, what it is behind, its sensors and their sources; the surfaces build the tree from it and from `behind` of

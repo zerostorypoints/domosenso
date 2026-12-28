@@ -221,41 +221,37 @@
         unique_id: energy_meter_area_[[ area ]]_[[ what ]]
         default_entity_id: sensor.energy_meter_area_[[ area ]]_[[ what ]]
 [%- endmacro -%]
-[#- What a room has used since its counter began. `last`: of each source what it said, and what it said before it fell, or none. -#]
+[#- What a room has used since its counter began. Its memory, all in kWh: `raw`, what was counted; `top`, the most it ever was, which is what the room shows;
+    `last`, of each source [what it said, [what it said before each fall it is still below]]. Everything is in one mapping: Home Assistant keeps a small number
+    alone (4e-05) as a text, and shows the state in the unit a person chose. -#]
 [%- macro counted(area, adds, takes) -%]
-[%- set own = 'sensor.energy_meter_area_' ~ area ~ '_energy' -%]
-{%- set total = states('[[ own ]]') | float(0) -%}
-{%- set memory = state_attr('[[ own ]]', 'last') or {} -%}
-{%- set c = namespace(change=-1 * (state_attr('[[ own ]]', 'debt') or 0), last={}, complete=true) -%}
-[%- if not takes %]
-{%- if c.change < -0.001 %}{% set c.change = 0 %}{% endif -%}
-[%- endif %]
-{%- for source, sign in {[% for e in adds %]'[[ e ]]': 1, [% endfor %][% for e in takes %]'[[ e ]]': -1, [% endfor %]}.items() -%}
-  {%- set factor = {'kWh': 1, 'Wh': 0.001}.get(state_attr(source, 'unit_of_measurement')) -%}
-  {%- set held = memory.get(source) -%}
+{%- set memory = state_attr('sensor.energy_meter_area_[[ area ]]_energy', 'memory') or {'raw': 0, 'top': 0, 'last': {}} -%}
+{%- set sources = {[% for e in adds %]'[[ e ]]': 1, [% endfor %][% for e in takes %]'[[ e ]]': -1, [% endfor %]} -%}
+{#- A source that is gone: the description was changed, and what the old one left to be made up for goes with it. -#}
+{%- set c = namespace(raw=memory.top if memory.last | reject('in', sources) | list else memory.raw, last={}, complete=true) -%}
+{%- for source, sign in sources.items() -%}
+  {%- set factor = {'Wh': 0.001, 'kWh': 1, 'MWh': 1000}.get(state_attr(source, 'unit_of_measurement')) -%}
+  {%- set held = memory.last.get(source) -%}
   {%- if not factor or not is_number(states(source)) -%}
     {%- set c.complete = false -%}
     {%- if held %}{% set c.last = dict(c.last, **{source: held}) %}{% endif -%}
   {%- else -%}
     {%- set now = states(source) | float * factor -%}
-    {%- if not held -%}
-      {%- set held = [now, none] -%}
+    {%- if not held or (held[0] == 0 and not held[1]) -%}
+      {#- New here, or it has said only 0 so far, which may have been the moment before its reading. -#}
+      {%- set peaks = [] -%}
     {%- elif now < held[0] -%}
-      {%- set held = [now, held[0] if held[1] is none else held[1]] -%}
-    {%- elif held[1] is not none and now >= held[1] -%}
-      {#- Back above what it said before the fall: that was a glitch, or a meter that has long counted anew. -#}
-      {%- set c.change = c.change + sign * (now - held[1]) -%}
-      {%- set held = [now, none] -%}
+      {%- set peaks = (held[1] + [held[0]])[-4:] -%}
     {%- else -%}
-      {%- set c.change = c.change + sign * (now - held[0]) -%}
-      {%- set held = [now, held[1]] -%}
+      {#- Back above what it said before a fall: that was a glitch, or a meter that has long counted anew. -#}
+      {%- set c.raw = c.raw + sign * (now - ([held[0]] + held[1] | select('le', now) | list) | max) -%}
+      {%- set peaks = held[1] | select('gt', now) | list -%}
     {%- endif -%}
-    {%- set c.last = dict(c.last, **{source: held}) -%}
+    {%- set c.last = dict(c.last, **{source: [now, peaks]}) -%}
   {%- endif -%}
 {%- endfor -%}
-{%- set new = [total, total + c.change] | max | round(3) -%}
-{#- What was not added: a device of another room that reported late, and what rounding left. -#}
-{{ {'total': new, 'last': c.last, 'debt': (new - total - c.change) | round(9), 'complete': c.complete} }}
+{#- Below `top`: a device of another room reported late, so the room waits. -#}
+{{ {'memory': {'raw': c.raw | round(9), 'top': [memory.top, c.raw] | max | round(9), 'last': c.last}, 'complete': c.complete} }}
 [%- endmacro -%]
 [%- set drawing = nodes | selectattr('power') | selectattr('area') | map(attribute='area') | unique | list -%]
 [#- The counters of each room: `adds` in it, outermost first in each branch, and those of other rooms behind them, which it `takes` off. A meter without
@@ -331,7 +327,7 @@ template:
 [%- endfor %]
 [%- endif %]
 [%- for area, k in counting.items() %]
-  # What the room has used. The state and the attributes are its memory: both outlive a restart, so it is never unavailable. Do not rename it.
+  # What the room has used. Its attribute `memory` outlives a restart, so it is never unavailable. Do not rename it.
   - triggers:
       - trigger: homeassistant
         event: start
@@ -353,14 +349,13 @@ template:
         device_class: energy
         state_class: total_increasing
         unit_of_measurement: kWh
-        state: "{{ count.total }}"
+        state: "{{ count.memory.top | round(3) }}"
         attributes:
           component: energy-meter
           area: [[ area | yaml ]]
           complete: "{{ count.complete }}"
           unmeasured: "{{ [[ dark | selectattr('area', 'eq', area) | map(attribute='id') | list ]] }}"
-          last: "{{ count.last }}"
-          debt: "{{ count.debt }}"
+          memory: "{{ count.memory }}"
 [%- endfor %]
 [%- for m in resolved if m.role == 'shared' and nodes | selectattr('up', 'eq', 'meter:' ~ m.id) | selectattr('power') | list %]
 [%- set key = 'meter:' ~ m.id %]

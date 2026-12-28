@@ -5,6 +5,7 @@ them, with a small stand-in for its template functions, so a test names raw read
 entities a home gets: signs, units, the split by source, what is calculated and what is missing.
 """
 import ast
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -110,9 +111,13 @@ def evaluate(template, states, this=None, now=NOW, areas=None, stands=None, **ex
 def native(text):
     """A rendered template as Home Assistant's native types."""
     try:
-        return ast.literal_eval(text)
+        value = ast.literal_eval(text)
     except (ValueError, SyntaxError):
         return text
+    # A number in another notation than digits and a point (4e-05) stays a text; inside a list or a mapping it does not.
+    if isinstance(value, (int, float, complex)) and not isinstance(value, bool) and not re.match(r"^[+-]?(?!0\d)\d*(?:\.\d*)?$", text):
+        return text
+    return value
 
 
 def live(pkg, states, now=NOW):

@@ -127,8 +127,8 @@ def test_a_device_may_name_the_meter_of_the_role_device(tmp_path):
 
 
 @pytest.mark.parametrize("meters, devices, text", [
-    ([STRIP, change(INNER, behind="gone")], [], "meters[1].behind gone is not a meter with the role shared"),
-    ([STRIP], [d("tv", "living", behind="gone")], "devices of the home inputs: tv.behind gone is not a meter with the role shared"),
+    ([STRIP, change(INNER, behind="absent")], [], "meters[1].behind absent is not a meter with the role shared"),
+    ([STRIP], [d("tv", "living", behind="absent")], "devices of the home inputs: tv.behind absent is not a meter with the role shared"),
     ([HEATING], [d("tv", "living", behind="heating")], "tv.behind heating is not a meter with the role shared"),
     ([change(STRIP, behind="strip")], [], "strip is behind itself"),
     ([change(STRIP, behind="inner"), INNER], [], "is behind itself"),
@@ -315,3 +315,57 @@ def test_a_debt_of_a_device_that_is_gone_is_forgotten(tmp_path):
     for pkg, states in ((across, reading(50, fan=5)), (across, reading(50, fan=9)), (alone, reading(50)), (alone, reading(51))):
         before = step(pkg, states, before)
     assert float(before["state"]) == 1
+
+
+WH = {"unit_of_measurement": "Wh"}
+
+
+def test_steps_of_any_size_go_on_counting(strip):
+    assert count(strip, [reading(12.345678), reading(12.355638), reading(12.365678), reading(13.345678)]) == [0, 0.01, 0.02, 1]
+    assert count(strip, [reading(50000, WH), reading(50001.04, WH), reading(50002.04, WH)]) == [0, 0.001, 0.002]
+
+
+def test_a_moment_of_zero_after_a_real_reset_is_no_jump(strip, across):
+    fall = [1000, 0, 200, 0, 200, 0, 200.1]
+    assert count(strip, [reading(v) for v in fall]) == [0, 0, 200, 200, 200, 200, 200.1]
+    # The same of what is taken off: the room does not wait for a use that never was.
+    assert count(across, [reading(50, fan=v) for v in fall] + [reading(260, fan=200.1)])[-1] == 9.9
+
+
+def test_a_counter_that_begins_each_day_anew(strip):
+    assert count(strip, [reading(v) for v in (5, 6, 0, 2, 4, 0, 3, 0, 1)]) == [0, 1, 1, 3, 5, 5, 8, 8, 9]
+
+
+def test_readings_that_tremble_do_not_add_up(strip):
+    assert count(strip, [reading(v) for v in (51, 50.9, 50.95, 50.9, 50.95, 50.9, 50.95)])[-1] == 0.05
+
+
+def test_a_first_reading_of_zero_does_not_bring_the_meters_past(strip):
+    assert count(strip, [reading(0), reading(12345), reading(12345.4)]) == [0, 0, 0.4]
+
+
+def test_the_unit_chosen_for_the_room_in_home_assistant_changes_nothing(strip):
+    before = step(strip, reading(51), step(strip, reading(50)))
+    shown = {"state": "1000", "attributes": {**before["attributes"], "unit_of_measurement": "Wh"}}
+    assert float(step(strip, reading(51.1), shown)["state"]) == 1.1
+
+
+def test_a_debt_ends_with_the_description_that_made_it(tmp_path):
+    wrong = package(tmp_path, [STRIP], [K("fan", "bath"), K("heater", "bath")])
+    right = package(tmp_path, [STRIP], [K("fan", "bath"), K("heater", "bath", None)])
+    before = None
+    for pkg, states in ((wrong, reading(50, fan=5, heater=1)), (wrong, reading(51, fan=5, heater=101)), (right, reading(51, fan=5, heater=101)), (right, reading(71, fan=5, heater=101))):
+        before = step(pkg, states, before)
+    assert float(before["state"]) == 20
+
+
+def test_a_counter_in_megawatt_hours(strip):
+    mwh = {"unit_of_measurement": "MWh"}
+    assert count(strip, [reading(1.5, mwh), reading(1.501, mwh)]) == [0, 1]
+
+
+def test_the_memory_stays_small(strip):
+    last = None
+    for v in range(60, 10, -1):
+        last = step(strip, reading(v), last)
+    assert len(str(last["attributes"]["memory"])) < 200
