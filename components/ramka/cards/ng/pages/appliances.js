@@ -109,8 +109,8 @@ const CSS = `
 .apl[data-words="under"] .say > .pw { grid-area: pw; margin-top: 0; } .apl[data-words="under"] .say > .sm { grid-area: sm; }
 .apl[data-words="under"] .say > .ct { grid-area: ct; margin-top: 16px; text-align: right; }
 .apl[data-words="under"] .say > .ct span { display: block; }
-/* Its end is the time one waits for; when it began stands in its window and, with a meter, at the line's left. */
-.apl[data-words="under"] .say:has(> .ct:not([hidden])) > .sm span + span { display: none; }
+.apl[data-words="under"] .say:has(> .ct[hidden]) > .sm { grid-column: 1 / -1; }
+.apl[data-count="3"][data-words="beside"] .say:has(> .pw:not([hidden])) > .ph { margin-bottom: 0; font-size: var(--t-lead); }
 .apc .st::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--live); }
 .apc .pic { grid-area: pic; position: relative; align-self: center; margin-left: -10px; width: calc(100% + 10px); max-height: 100%; aspect-ratio: 2 / 3; min-height: 0; min-width: 0; }
 .apc .say { grid-area: say; align-self: center; min-width: 0; margin-left: 8px; container-type: inline-size; }
@@ -349,6 +349,8 @@ function mountRoom(host, ctx) {
     const small = roomy && m.climate ? [] : [...s.small], run = roomy ? card.run : null, told = roomy ? facts(ctx, m, run?.used ?? null) : [];
     // A door among the facts is not said once more above them.
     if (kindOf(m).always && told.some((f) => f.key === "door")) small.length = 0;
+    // Three beside each other have no room for both times: its end is what one waits for.
+    if (!roomy && s.power && m.state === "running" && m.ends > now) small.splice(1, 1);
     const titled = roomy && !!s.title;
     if (titled) { s.big = s.title; small.splice(0, small.length, ...(s.artist ? [s.artist] : [])); }
     if (titled) el.dataset.titled = widthOf(s.title) > 12 ? "long" : ""; else delete el.dataset.titled;
