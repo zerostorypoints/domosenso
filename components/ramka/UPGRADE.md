@@ -2,6 +2,12 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.69.1 (2026-12-28) · A swipe begins anywhere on Ambient's screen of all devices
+
+Render, deploy and reload the open screens (`input_button.<prefix>_reload`). On a touch screen a swipe
+on Ambient's *Appliances* with every room at once was lost, except at the edges: the list of the rooms
+took the finger. It now turns the screens and the rooms from anywhere. No input or helper changes.
+
 ## 0.69.0 (2026-12-28) · Photo captions and legibility in NG (SPEC-113)
 
 Old dashboards keep their appearance. To add the controls, render and deploy the updated
