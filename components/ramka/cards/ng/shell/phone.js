@@ -63,6 +63,7 @@ ${P} .enp .elast { --energy-kv-flow: row; --energy-kv-columns: repeat(auto-fit, 
 /* On its side "Now" has the height for its upright form, in which nothing is small or left out. */
 ${P}:not([data-upright]) .enp .enow1 { flex: none; height: 700px; }
 ${P} .enp .edev { flex: none; min-height: 100%; --energy-button: 44px; }
+${P} .enp .efor { --energy-button: 44px; }
 
 /* Music: the page scrolls when cover, title and buttons need more than the screen has. */
 ${P} .mus { overflow: hidden auto; scrollbar-width: none; }
