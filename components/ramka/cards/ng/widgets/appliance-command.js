@@ -3,7 +3,7 @@
 // It outlives the sheet and the page: a sheet opened again finds the command still on its way and its buttons
 // waiting. The answer is the machine's own state, never the success of the call; after 30 s without one the command
 // counts as not confirmed and a person may decide anew. Nothing here is ever sent a second time by itself.
-import { machines } from "./appliance-data.js";
+import { machines, repeats, unitThere } from "./appliance-data.js";
 
 export const CONFIRM_MS = 30000;
 const FORGET_MS = 600000;
@@ -47,12 +47,13 @@ export function refusal(ctx, order) {
   const hass = reachable(ctx);
   if (!hass) return "disconnected";
   const m = machineOf(ctx, hass, order.entity);
-  if (!m || m.state === "offline" || m.contact === false) return "offline";
+  // A floor heating's sensor is out of reach with its meter; its thermostat answers for itself.
+  if (!m || (m.climate && !repeats(m) ? !unitThere({ hass }, m) : m.state === "offline" || m.contact === false)) return "offline";
   if (order.call) {
     // The summary and the climate entity arrive separately. A mode tap must never turn on a unit.
     const own = m.climate ?? m.player, unit = hass.states[own];
     // A TV's sensor says only whether it is on.
-    const agrees = m.climate ? m.kind !== "air_conditioner" || hass.states[m.entity].state === order.mode : (m.state === "off") === ["off", "standby"].includes(order.mode);
+    const agrees = m.climate ? !repeats(m) || hass.states[m.entity].state === order.mode : (m.state === "off") === ["off", "standby"].includes(order.mode);
     if (!unit || own !== order.call[2].entity_id || unit.state !== order.mode || !agrees || !order.supported(hass, unit)) return "changed";
     return null;
   }

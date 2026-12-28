@@ -46,7 +46,7 @@ Say which sort it is with `type`: `automatic` (beans to cup) or `portafilter` (a
 shown as an automatic one.
 
 A `floor_heating` and a `water_heater` (a hot water tank with an electric heater) are switched by their own thermostat. They take `power` alone (`entity` and an optional `above`): `heating` while they draw
-more than `above`, else `idle`. Nothing tells how warm the floor or the water is.
+more than `above`, else `idle`. Nothing tells how warm the water is, nor the floor without a thermostat.
 A `floor_heating` may name its thermostat, `climate: climate.bathroom_floor`: a screen then shows the temperatures and sets the thermostat, and the state is `off` while that is off and nothing is drawn.
 
 A `fridge` is always on. It takes `power` (`entity` and an optional `above` only), `door`, or both: `cooling` while its compressor draws more than `above`, else `idle`, without `power`

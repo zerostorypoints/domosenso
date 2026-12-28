@@ -350,7 +350,7 @@ function mountRoom(host, ctx) {
     // A door among the facts is not said once more above them.
     if (kindOf(m).always && told.some((f) => f.key === "door")) small.length = 0;
     // Three beside each other have no room for both times: its end is what one waits for.
-    if (!roomy && s.power && m.state === "running" && m.ends > now) small.splice(1, 1);
+    if (!roomy && s.power && m.state === "running" && m.ends > now && m.contact !== false) small.splice(1, 1);
     const titled = roomy && !!s.title;
     if (titled) { s.big = s.title; small.splice(0, small.length, ...(s.artist ? [s.artist] : [])); }
     if (titled) el.dataset.titled = widthOf(s.title) > 12 ? "long" : ""; else delete el.dataset.titled;

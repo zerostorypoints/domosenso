@@ -39,11 +39,13 @@ export const homeRate = (ctx) => (counted(ctx) ? rateText(ctx, HOME) : "");
 export const HOME_RATE = HOME;
 
 // ---- The last 24 hours. A counter's own state says what it counted since it began, or since midnight: the Recorder knows the rest. It is
-// asked for a counter once in MAX_AGE, whoever shows it; until it has answered there is a dash, and then the last answer stays.
+// asked for a counter once in MAX_AGE, whoever shows it; until it has answered there is a dash, and then the last answer stays, for STALE at most.
 let sessions = new WeakMap();
-export const forgetDays = () => { sessions = new WeakMap(); };
-const listeners = new Set();
-let asked = 0;
+export const forgetDays = () => { sessions = new WeakMap(); clearTimeout(telling); telling = null; };
+const listeners = new Set(), STALE = HOUR, TELL_MS = 60;
+let telling = null;
+// Answers that come together are one drawing; none waits for one that never comes.
+const tell = () => { telling ??= setTimeout(() => { telling = null; for (const fn of [...listeners]) fn(); }, TELL_MS); };
 // Called when what was asked for is there: whoever shows it draws again. Returns how to stop.
 export function onDays(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
@@ -51,16 +53,16 @@ function dayOf(hass, id, now) {
   const owner = sessionOf(hass);
   if (!owner || typeof hass.callWS !== "function") return null;
   if (!sessions.has(owner)) sessions.set(owner, new Map());
-  const known = sessions.get(owner), one = known.get(id) ?? { value: null, next: 0 };
+  const known = sessions.get(owner), one = known.get(id) ?? { value: null, next: 0, at: 0, turn: 0 }, last = () => (now - one.at < STALE ? one.value : null);
   known.set(id, one);
-  if (now < one.next) return one.value;
+  if (now < one.next) return last();
   one.next = now + MAX_AGE;
-  asked++;
+  const turn = now;
   Promise.resolve(hass.callWS({ type: "recorder/statistic_during_period", statistic_id: id, types: ["change"],
     fixed_period: { start_time: new Date(now - 24 * HOUR).toISOString(), end_time: new Date(now).toISOString() } }))
-    .then((got) => { one.value = Number.isFinite(got?.change) ? got.change : null; }, () => { one.next = now + FAIL_AGE; })
-    .then(() => { if (!--asked) for (const fn of [...listeners]) fn(); });
-  return one.value;
+    .then((got) => { if (turn >= one.turn) { one.turn = one.at = turn; one.value = Number.isFinite(got?.change) ? got.change : null; } }, () => { if (one.next === turn + MAX_AGE) one.next = turn + FAIL_AGE; })
+    .then(tell);
+  return last();
 }
 function dayText(ctx, id) {
   const st = id && ctx.hass?.states?.[id];

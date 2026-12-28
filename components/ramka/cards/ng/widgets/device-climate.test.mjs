@@ -327,3 +327,42 @@ test("a floor heating with its thermostat: temperatures on its card, and a contr
   await hold(on); await quiet();
   assert.deepEqual(off.calls[0], ["climate.set_hvac_mode", { entity_id: "climate.floor", hvac_mode: "heat_cool" }]);
 });
+
+// A floor heating whose thermostat and meter say each their own: what its sensor says follows from the power.
+const floor = (mode, state, more = {}) => {
+  const ctx = homeOf(mode, { hvac_modes: ["off", "heat"], supported_features: 385, current_temperature: 22.5, temperature: 23, min_temp: 5, max_temp: 45, target_temp_step: .5, fan_mode: undefined, fan_modes: undefined, ...more }, { id: `floor${++count}` }), s = ctx.hass.states[`sensor.appliances_${ctx.id}`];
+  s.state = state; Object.assign(s.attributes, { kind: "floor_heating", contact: state !== "offline" }); delete s.attributes.last_mode;
+  return ctx;
+};
+const warmer = (v) => v.$('[data-step="1"]');
+
+for (const state of ["heating", "idle", "offline"]) test(`a floor heating's thermostat is set and turned off while its sensor says ${state}`, async (t) => {
+  const ctx = floor("heat", state), v = show(t, ctx);
+  await quiet();
+  warmer(v).click(); await wait(SETTLE_MS + 60);
+  assert.deepEqual(ctx.calls, [["climate.set_temperature", { entity_id: `climate.${ctx.id}`, temperature: 23.5 }]]);
+  const other = floor("heat", state), w = show(t, other);
+  await hold(w.$('[data-act="off"]')); await quiet();
+  assert.deepEqual(other.calls, [["climate.set_hvac_mode", { entity_id: `climate.${other.id}`, hvac_mode: "off" }]]);
+  assert.deepEqual(lines(ctx, only(ctx), NOW).small, ["teraz 22,5°", "ustawione 23°"]);
+});
+
+test("a floor heating whose thermostat is off while power still flows can be turned on, and has no temperature to set", async (t) => {
+  const ctx = floor("off", "heating"), v = show(t, ctx);
+  assert.deepEqual([v.$('[data-act="off"]'), warmer(v)], [null, null]);
+  await hold(v.$('[data-act="on"]')); await quiet();
+  assert.deepEqual(ctx.calls, [["climate.set_hvac_mode", { entity_id: `climate.${ctx.id}`, hvac_mode: "heat" }]]);
+});
+
+test("a floor heating whose thermostat is out of reach offers nothing and says so", (t) => {
+  for (const gone of ["unavailable", "unknown"]) {
+    const v = show(t, floor(gone, "idle"));
+    assert.equal(v.$$("button").length, 0, gone);
+    assert.match(v.text(".aps-help"), /\S/, gone);
+  }
+});
+
+test("the large card calls the floor's temperature by its time, not by the room", () => {
+  const ctx = floor("heat", "heating");
+  assert.deepEqual(facts(ctx, only(ctx)).map((f) => f.label), ["Teraz", "Ustawione"]);
+});

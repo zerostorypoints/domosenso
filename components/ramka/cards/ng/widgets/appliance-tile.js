@@ -108,7 +108,7 @@ export function tile(tag, machine, { live = null, long = false } = {}) {
   }
   return { el, words: () => words,
     write(ctx, m, now, { far = false } = {}) {
-      const s = lines(ctx, m, now), does = s.phase || (m.state !== "done" && s.status !== s.big ? s.status : "");
+      const s = lines(ctx, m, now, { paid: !far }), does = s.phase || (m.state !== "done" && s.status !== s.big ? s.status : "");
       const lost = m.contact === false && m.state !== "offline" ? s.small.slice(-1) : [], when = long && s.title ? [s.title, s.artist].filter(Boolean).map((w) => short(w, TITLE)) : s.small.slice(0, m.climate ? 2 : 1), few = [does, lost[0] ?? when[0]].filter(Boolean);
       seen = m;
       if (moves && !live(m)) move(false);

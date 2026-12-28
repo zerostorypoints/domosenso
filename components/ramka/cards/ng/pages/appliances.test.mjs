@@ -56,6 +56,15 @@ test("a card says name, state, phase, time left, when and the settings", (t) => 
   assert.deepEqual([v.card("washer").dataset.weight, v.card("dryer").dataset.weight], ["work", "rest"]);
 });
 
+test("among three, a machine that lost contact still says so; without that its end stands alone", (t) => {
+  const power = { readings: { power: "sensor.w" } }, of = (more) => { const ctx = ctxOf([washer({ ...power, ...more }), dryer(), m("washer_2", "ready", bath)]); ctx.hass.states["sensor.w"] = { state: "90", attributes: { unit_of_measurement: "W" } }; return ctx; };
+  const v = show(of({ contact: false }), t);
+  assert.equal(v.text("washer", ".sm"), "koniec 14:56brak połączenia");
+  assert.match(v.card("washer").getAttribute("aria-label"), /brak połączenia/);
+  v.page.update(of({}));
+  assert.equal(v.text("washer", ".sm"), "koniec 14:56");
+});
+
 test("a machine known by its power runs since, without an end or a phase", (t) => {
   const v = show(ctxOf([dishes()]), t);
   assert.deepEqual([v.count(), v.text("dishwasher", ".big"), v.text("dishwasher", ".sm")], ["1", "Myje", "od 13:40, już 52 min"]);

@@ -92,3 +92,38 @@ test("what the sun gives for nothing is said: a device at work costs 0.00 an hou
   assert.deepEqual(at(1800), [`0,00${NB}zł/h`, "24 h: \u2014"]);
   assert.deepEqual(at(2), ["24 h: \u2014"], "at rest it is no news");
 });
+
+// A home whose Recorder answers when the test says so: asks = [{id, yes(value), no()}].
+function slowHome(states) {
+  const asks = [], hass = { language: "pl", states, connection: {}, callWS: (q) => new Promise((yes, no) => asks.push({ id: q.statistic_id, yes: (v) => yes({ change: v }), no: () => no(new Error("no")) })) };
+  return { asks, ctx: makeContext({ hass, config: {}, size: { w: 1280, h: 800 } }) };
+}
+const soon = () => new Promise((r) => setImmediate(r));
+const day = (ctx, power = DISH) => ownCost(ctx, machine(power)).at(-1);
+
+test("an answer is shown though another never comes, and an old one that comes late changes nothing", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.UTC(2026, 0, 5, 12) });
+  forgetDays();
+  const OTHER = "sensor.energy_meter_device_e_power", { asks, ctx } = slowHome({ ...PAID, [OTHER]: st(5, "W"), "sensor.energy_meter_device_e_cost": st(1, "PLN"), "sensor.energy_meter_device_e_cost_rate": st(1) });
+  let drawn = 0; const stop = onDays(() => { drawn++; });
+  day(ctx); day(ctx, OTHER);
+  asks[1].yes(3); await soon(); t.mock.timers.tick(100);
+  assert.deepEqual([drawn, day(ctx, OTHER)], [1, `24 h: 3,00${NB}zł`]);
+  t.mock.timers.tick(301000);
+  day(ctx);
+  asks.at(-1).yes(2); await soon();
+  asks[0].yes(1); await soon();
+  assert.equal(day(ctx), `24 h: 2,00${NB}zł`);
+  stop();
+});
+
+test("the cost of 24 hours that nobody could renew for an hour is a dash again", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.UTC(2026, 0, 5, 12) });
+  forgetDays();
+  const { asks, ctx } = slowHome(PAID);
+  day(ctx); asks[0].yes(4); await soon();
+  t.mock.timers.tick(50 * 60000); day(ctx); asks.at(-1).no(); await soon();
+  assert.equal(day(ctx), `24 h: 4,00${NB}zł`);
+  t.mock.timers.tick(11 * 60000);
+  assert.equal(day(ctx), "24 h: \u2014");
+});

@@ -1816,6 +1816,7 @@
       "room": {
         "since_for": "seit {time}, schon {span}",
         "fact": {
+          "now": "Jetzt",
           "used": "Verbrauch seit Start",
           "door": "Tür",
           "source": "Quelle",

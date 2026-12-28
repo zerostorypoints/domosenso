@@ -67,7 +67,7 @@ export function mountRooms(host, homeId) {
   function draw() {
     const now = new Date(), { w = 1280, h = 800 } = ctx.size ?? {};
     const rooms = [{ id: homeId, name: ctx.t("ng.appliances.whole_home"), icon: "home", said: counted(ctx, all.reduce((n, s) => n + s.machines.length, 0)) },
-      ...all.map((s) => { const m = foremost(s.machines); return { id: s.id, name: s.title, icon: s.icon, said: lines(ctx, m, now).big, weight: weightOf(m) }; })];
+      ...all.map((s) => { const m = foremost(s.machines); return { id: s.id, name: s.title, icon: s.icon, said: lines(ctx, m, now, { paid: false }).big, weight: weightOf(m) }; })];
     // A phone has one row that scrolls (shell/strip.js), whatever the number of rooms.
     const phone = ctx.form === "phone";
     plan = phone ? { cols: rooms.length, rows: 1, icon: false, said: false, high: ctx.size?.orientation === "portrait" ? SLIM : -GAP } : roomsIn(rooms, el.clientWidth || w - 100, h <= LOW);

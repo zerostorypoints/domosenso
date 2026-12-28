@@ -212,7 +212,7 @@ function mountRoom(host, ctx, sub) {
     const { w = 1280 } = ctx.size ?? {}, n = large.length, inner = (upright ? w - 48 : (w - 48) / n - 14) - 52, under = !upright && n > 1 || upright && n === 1;
     const size = Math.min(parseFloat(FAR_LARGE["--t-scr-time"]), inner * (under ? .086 : .06)), room = upright && n === 3 ? inner * .42 : inner;
     root.style.setProperty("--nl", large.some((m) => widthOf(m.name) * 1.08 * Math.min(parseFloat(FAR_LARGE["--t-scr-name"]), inner * .074) > inner) ? 2 : 1);
-    return large.some((m) => (widthOf(m.name) * 1.08 + (under && m.phase ? widthOf(lines(ctx, m, new Date()).phase) + .8 : 0)) * size > room);
+    return large.some((m) => (widthOf(m.name) * 1.08 + (under && m.phase ? widthOf(lines(ctx, m, new Date(), { paid: false }).phase) + .8 : 0)) * size > room);
   }
 
   // As many names as the line holds, the number that may follow them included.
@@ -228,7 +228,7 @@ function mountRoom(host, ctx, sub) {
   const lineOf = ({ names, more }) => !names.length ? restingCount(ctx, more) : `${ctx.t("ng.appliances.rest_label")}: ${[...names.map((m) => m.name), ...(more.length ? [`+${more.length}`] : [])].join(" · ")}`;
 
   function write({ el, parts }, m, now) {
-    const s = lines(ctx, m, now);
+    const s = lines(ctx, m, now, { paid: false });
     el.dataset.weight = weightOf(m);
     text(parts.nm, m.name);
     // What it does; a time alone does not say what it is the time to.

@@ -1845,7 +1845,8 @@ A `cooker` says that it works and that it is done, from its power alone; the foo
 An `oven`, a `hob`, a `kettle` and a `coffee_machine` do the same: the lit oven with its dish, the pot on a zone, the water, the full cup and the steam mean only "it draws power". Which zone is on, how hot anything is
 and whether the water boils nobody knows, and "Not running" does not say that it has cooled down. A `fridge` is always on: "Cooling" while its compressor works, else "At rest". It
 is never counted among what does not run, does not come forward when it cools and is not in Ambient; its open door is told on the page. A `floor_heating` and a `water_heater` do as a fridge: "Heating" while they draw
-power, else "At rest". The glowing cable and the warm water mean only that; how warm the floor or the water is nobody knows. Ramka switches none of them.
+power, else "At rest". The glowing cable and the warm water mean only that; how warm the water is nobody knows. A floor heating that names its thermostat tells
+the floor's temperature and is set from its window, also while its power meter is out of reach. Ramka switches none of the others.
 
 ### What a room draws (0.71.0, SPEC-117)
 

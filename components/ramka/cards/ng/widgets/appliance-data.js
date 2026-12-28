@@ -128,9 +128,15 @@ export function tvOf(ctx, m) {
   const a = ctx.hass.states[m.player]?.attributes ?? {}, on = m.state === "showing";
   return { source: on ? name(a.source) ?? name(a.app_name) ?? "" : "", volume: on && typeof a.volume_level === "number" ? a.volume_level : null, muted: on && a.is_volume_muted === true };
 }
+// Whether the unit is in reach, and on. The sensor of an air conditioner repeats its unit's mode; that of a floor heating says whether power is
+// drawn, and of its thermostat only the thermostat itself knows: it may be off while power still flows, or work while the meter is away.
+export const repeats = (m) => m.kind === "air_conditioner";
+const GONE = ["unavailable", "unknown"];
+export const unitThere = (ctx, m) => { const s = ctx.hass.states[m.climate]?.state; return repeats(m) ? m.state !== "offline" : !!s && !GONE.includes(s); };
+export const unitOn = (ctx, m) => unitThere(ctx, m) && (repeats(m) ? m.state : ctx.hass.states[m.climate].state) !== "off";
 // What the climate entity of an air conditioner or a floor heating tells: {now, target, low, high, fan}, the temperatures as numbers, null where there is none.
 export function climateOf(ctx, m) {
-  const a = (m.climate && ctx.hass.states[m.climate]?.attributes) || {}, on = !["off", "offline"].includes(m.state), known = m.state !== "offline";
+  const a = (m.climate && ctx.hass.states[m.climate]?.attributes) || {}, on = unitOn(ctx, m), known = unitThere(ctx, m);
   const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null), set = (v) => (on ? num(v) : null);
   return { now: known ? num(a.current_temperature) : null, target: set(a.temperature), low: set(a.target_temp_low), high: set(a.target_temp_high), fan: on ? a.fan_mode ?? null : null };
 }
@@ -143,8 +149,9 @@ export const short = (s, most = LINE) => (s.length > most ? `${s.slice(0, most -
 
 // title: what plays, for a card with the room to say it in large. status: the state in a word; phase: what it does, where `big` does not say it already; big: what matters now;
 // small: when; power: what it draws, or a dash; cost: what that costs an hour and what it cost in the last 24 hours, where it is counted; sun: beside the first, how much the sun gives of it ({html, label}); meter: all its plug measures, for across the room; settings: program, temperature, spin and door. What is not known is not there.
-export function lines(ctx, m, now) {
-  const cost = ownCost(ctx, m), power = m.readings?.power, sun = cost.length && cost[0] === ownRate(ctx, m) ? sunOf(ctx, power) : null;
+// paid: false where no cost is shown, so that none is asked for.
+export function lines(ctx, m, now, { paid = true } = {}) {
+  const cost = paid ? ownCost(ctx, m) : [], power = m.readings?.power, sun = cost.length && cost[0] === ownRate(ctx, m) ? sunOf(ctx, power) : null;
   return { ...wordsOf(ctx, m, now), power: ownPower(ctx, m), ...(cost.length && { cost }), ...(sun && { sun: { html: sunSign(ctx, power), label: sun.label } }) };
 }
 function wordsOf(ctx, m, now) {
@@ -202,11 +209,11 @@ export function parted(text) {
 // What a card with room says in large, each with its name: what the run has used where a meter tells it, or else the
 // settings. What the device draws is not among them: it has its one place on every card, beside the state. `used` in kWh (widgets/appliance-run.js), null while it is not known.
 export function facts(ctx, m, used = null) {
-  if (m.state === "offline") return [];
+  if (m.state === "offline" && !(m.climate && unitThere(ctx, m))) return [];
   const t = (key) => ctx.t(`ng.appliances.${key}`), there = (id) => id && ctx.state(id).available;
   if (m.climate) {
     const c = climateOf(ctx, m), target = targetOf(ctx, c), said = [];
-    if (c.now !== null) said.push({ key: "inside", label: t("room.fact.inside"), value: degrees(ctx, c.now), unit: "" });
+    if (c.now !== null) said.push({ key: "inside", label: t(kindOf(m).always ? "room.fact.now" : "room.fact.inside"), value: degrees(ctx, c.now), unit: "" });
     if (target) said.push({ key: "target", label: t("room.fact.target"), value: target, unit: "" });
     return said;
   }
