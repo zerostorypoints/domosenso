@@ -279,7 +279,8 @@
         "kettle": "Wasserkocher",
         "coffee_machine": "Kaffeemaschine",
         "fridge": "Kühlschrank"
-      }
+      },
+      "cost_since": "Kosten seit {time}"
     },
     "device": {
       "now": "jetzt",
@@ -293,7 +294,22 @@
       "voltage": "Spannung",
       "current": "Strom",
       "meter": "Zähler",
-      "old": "Stand {time}, keine neueren Daten"
+      "old": "Stand {time}, keine neueren Daten",
+      "price": "Strom jetzt {price}",
+      "price_mix": "Strom jetzt {price}: {parts}",
+      "price_one": "Strom jetzt {price}: {from}",
+      "part": {
+        "grid": "{share} aus dem Netz",
+        "solar": "{share} von der Sonne",
+        "battery": "{share} aus der Batterie"
+      },
+      "all": {
+        "grid": "aus dem Netz",
+        "grid_cheap": "aus dem Netz, günstiger Tarif",
+        "grid_dear": "aus dem Netz, teurer Tarif",
+        "solar": "von der Sonne",
+        "battery": "aus der Batterie"
+      }
     },
     "forecast": {
       "today": "heute",

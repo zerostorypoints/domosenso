@@ -4,10 +4,12 @@
 //   period: now | today | week | month      # the period it opens on; default now
 //   view: devices | rooms                   # what it opens on; default devices. The rooms are there once energy-meter gives a room's sum
 //
+// With costs (SPEC-115) each row says what it costs, in place of its part of the home's use.
 // The devices are those of Home Assistant's Energy settings (Individual devices), so a new meter needs no
 // render, and the machines of the component appliances; each is there once, and only while its use is known (SPEC-112, SPEC-113).
 // A tap on a room or on a meter that several devices share folds what is in it; what is folded is kept on this device. A tap on a device sends `domosenso-device` {machine, stat, rate, name}; who does not prevent it gets Home Assistant's details. Nothing is calculated from a state or a nominal power.
 import { attach, esc, numberOf, onResize } from "./lib/base.js";
+import { costOf, hasCosts, money } from "./lib/cost.js";
 import { define } from "./lib/context.js";
 import { joined, machineName, machinesOf, plugs, readDevices, virtualOf } from "./lib/device-list.js";
 import { periodStart, readSums } from "./lib/device-sums.js";
@@ -39,7 +41,7 @@ const CSS = `
 .seg button[aria-pressed="true"] { background: var(--chip); color: var(--text); font-weight: 600; }
 .list { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .list[data-more] { -webkit-mask-image: linear-gradient(#000 calc(100% - 32px), transparent); mask-image: linear-gradient(#000 calc(100% - 32px), transparent); }
-.r { display: grid; width: 100%; grid-template: "p n b v s" auto / 22px minmax(0, 5fr) minmax(0, 6fr) 104px 52px; column-gap: 14px; align-items: center; min-height: 56px; padding: 8px 0;
+.r { display: grid; width: 100%; grid-template: "p n b v s" auto / 22px minmax(0, 5fr) minmax(0, 6fr) 104px var(--s, 52px); column-gap: 14px; align-items: center; min-height: 56px; padding: 8px 0;
   border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; }
 .list .r:first-child { border-top: 0; }
 button.r { cursor: pointer; }
@@ -54,9 +56,14 @@ button.r { cursor: pointer; }
 .v small { font-size: var(--t-sub); color: var(--muted); }
 .s { grid-area: s; font-size: var(--t-sub); color: var(--muted); }
 .v .least { display: block; }
+/* What it costs takes the place of its part: the bar still shows that. */
+.list[data-costs] { --s: 104px; }
+.list[data-costs] .s { font-size: var(--t-body); }
+.s small { font-size: var(--t-sub); }
+.since { flex: none; color: var(--muted); font-size: var(--t-sub); text-align: right; }
 .r:is([data-kind="off"], [data-kind="zero"]) :is(.n, .v) { color: var(--muted); }
 /* A room and what is in it: the number of a place is of no use there, so its column goes. */
-.r[data-key] { grid-template: "n b v s" auto / minmax(0, 5fr) minmax(0, 6fr) 104px 52px; min-height: 46px; padding: 6px 0; }
+.r[data-key] { grid-template: "n b v s" auto / minmax(0, 5fr) minmax(0, 6fr) 104px var(--s, 52px); min-height: 46px; padding: 6px 0; }
 .r[data-key] .p { display: none; }
 .r[data-depth="0"] { min-height: 56px; }
 .r[data-depth="0"] .n { font-weight: 600; }
@@ -76,9 +83,10 @@ button.r:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; 
 .foot:not(:empty) { padding-top: 10px; }
 .empty { color: var(--muted); font-size: var(--t-body); margin: 10px 0; }
 @container (max-width: 480px) {
-  .r { grid-template: "p n v s" auto "p b b b" auto / 18px minmax(0, 1fr) auto 44px; column-gap: 10px; row-gap: 6px; }
-  .r[data-key] { grid-template: "n v s" auto "b b b" auto / minmax(0, 1fr) auto 44px; }
+  .r { grid-template: "p n v s" auto "p b b b" auto / 18px minmax(0, 1fr) auto var(--s, 44px); column-gap: 10px; row-gap: 6px; }
+  .r[data-key] { grid-template: "n v s" auto "b b b" auto / minmax(0, 1fr) auto var(--s, 44px); }
   .r .b:empty { display: none; }
+  .list[data-costs] { --s: 84px; }
   .seg { flex: 1; }
   .seg button { flex: 1; padding: 0 6px; }
 }`;
@@ -87,12 +95,13 @@ const content = {
   mount(host, ctx) {
     const body = attach(host, CSS);
     const seg = (what, all) => `<div class="seg" role="group">${all.map((p) => `<button type="button" data-${what}="${p}"></button>`).join("")}</div>`;
-    body.innerHTML = `<div class="top"><b></b>${seg("view", VIEWS)}${seg("period", PERIODS)}</div><div class="empty" hidden></div><div class="list"></div><div class="foot"></div>`;
-    const part = (s) => body.querySelector(s), list = part(".list"), empty = part(".empty"), foot = part(".foot"), views = part("[data-view]").parentNode;
+    body.innerHTML = `<div class="top"><b></b>${seg("view", VIEWS)}${seg("period", PERIODS)}</div><div class="empty" hidden></div><div class="since" hidden></div><div class="list"></div><div class="foot"></div>`;
+    const part = (s) => body.querySelector(s), list = part(".list"), empty = part(".empty"), foot = part(".foot"), sinceLine = part(".since"), views = part("[data-view]").parentNode;
     const elements = new Map();          // a row's key -> its element, kept, so that a tap or the focus survives a redraw
     let { period, view } = ctx.config, dead = false;
     const folded = readFolded();
     let settings = null, sums = null, failed = false;       // the last good answers; sums also carries its period
+    let costly = false, costSince = null;                    // whether the home counts costs, and since when in this period
     let held = null, excessSince = null, taps = new Map();  // taps: a row's key -> what a tap on it tells
 
     const w = (id) => { const s = ctx.state(id), n = numberOf(s); return n == null ? null : n * (WATTS[s.attrs.unit_of_measurement] ?? 1); };
@@ -109,6 +118,16 @@ const content = {
       const { rows } = joined([...named.values()], machines, (m) => machineName(ctx, m), plugs(ctx.hass));
       return { machines, rooms, rows: rows.map((r) => ({ ...r, meter: r.stat, stat: r.stat ?? r.rate })) };
     }
+    // What a reading costs: {value, unit, complete}; an empty value where nobody knows. A cost that began after its kWh is told once, above the list.
+    function costIn(id, from, to) {
+      const cost = costOf(ctx.hass, id);
+      if (!cost) return { value: null };
+      const { attrs } = ctx.state(cost), told = { unit: attrs.unit_of_measurement, complete: attrs.complete !== false };
+      if (period === "now") return { ...told, value: numberOf(ctx.state(cost)) };
+      const span = { ...sums, start: from ?? sums.start, end: to ?? sums.end }, { value, since } = countedIn(span, cost), began = countedIn(span, id).since ?? span.start;
+      if (value != null && since != null && since > began) costSince = Math.min(costSince ?? since, since);
+      return { ...told, value };
+    }
     const byRoom = (rooms) => view === "rooms" && rooms.sums.size > 0;
     // Since when and until when, where a meter did not count the whole period.
     const times = ({ since, until }) => [since == null ? "" : t("since", { time: moment(since, period === "today" ? CLOCK : DAY) }),
@@ -124,6 +143,7 @@ const content = {
       const { rows, rooms } = known();
       // Both views at once, so that the switch between them waits for nothing.
       const counters = [...rows.map((d) => d.meter), ...rooms.meters.map((m) => m.energy), ...[...rooms.sums.values()].map((one) => one.energy)].filter(Boolean);
+      counters.push(...counters.map((id) => costOf(ctx.hass, id)).filter(Boolean));
       const stats = settings ? [...new Set([...counters, ...settings.home.plus, ...settings.home.minus])] : [];
       // Without any counter there is nothing to ask for, and that is an answer too.
       if (asked !== "now" && settings) answer = stats.length ? await readSums(ctx.hass, stats, asked, now) : { start: periodStart(asked, now, zone()), end: now, rows: new Map() };
@@ -145,9 +165,16 @@ const content = {
     }
 
     // `most`: the value of the longest bar.
-    const cells = ({ place, name, notes, value, share, least, folds }, most) => `<span class="p">${place ?? ""}</span><span class="n">${folds ? CHEVRON : ""}${esc(name)}${notes.length ? `<small>${esc(notes.join(", "))}</small>` : ""}</span>
+// The end of a row: what it costs where costs are counted, else its part. One dash is enough where the reading itself is not known.
+    function last({ value, share, cost }) {
+      if (!costly) return `<span class="s">${share == null ? "" : `${share} %`}</span>`;
+      if (value == null) return '<span class="s"></span>';
+      const m = money(ctx, cost?.value ?? null, cost?.unit);
+      return `<span class="s">${m.unit && cost.complete === false ? "~" : ""}${esc(m.value)}${m.unit && ` <small>${esc(m.unit)}</small>`}</span>`;
+    }
+        const cells = ({ place, name, notes, value, share, cost, least, folds }, most) => `<span class="p">${place ?? ""}</span><span class="n">${folds ? CHEVRON : ""}${esc(name)}${notes.length ? `<small>${esc(notes.join(", "))}</small>` : ""}</span>
       <span class="b">${value > 0 ? `<i style="width:${((100 * value) / most).toFixed(1).replace(/\.0$/, "")}%"></i>` : ""}</span>
-      <span class="v">${least ? `<small class="least">${esc(t("at_least"))}</small>` : ""}${esc(amount(ctx, value, period === "now" ? 0 : 1))}${value == null ? "" : ` <small>${period === "now" ? "W" : "kWh"}</small>`}</span><span class="s">${share == null ? "" : `${share} %`}</span>`;
+      <span class="v">${least ? `<small class="least">${esc(t("at_least"))}</small>` : ""}${esc(amount(ctx, value, period === "now" ? 0 : 1))}${value == null ? "" : ` <small>${period === "now" ? "W" : "kWh"}</small>`}</span>${last({ value, share, cost })}`;
 
     // One row; `tap`: what a tap tells, null for a row that is no button. `data`: its attributes.
     function drawRow(key, data, r, most, tap) {
@@ -175,7 +202,7 @@ const content = {
       foot.textContent = shown.length && got.rest.incomplete && settings.home.plus.length + (period === "now") ? t("incomplete") : "";
       return shown.map((r) => {
         const d = by.get(r.stat);
-        return drawRow(r.stat, { stat: r.stat, kind: r.kind }, { ...r, notes: [r.within ? t("within", { name: r.within }) : "", d.also.length ? t("includes", { names: d.also.join(", ") }) : "", d.meters ? t("two_meters") : "", ...times(r)] },
+        return drawRow(r.stat, { stat: r.stat, kind: r.kind }, { ...r, cost: costly ? costIn(period === "now" ? d.rate : d.meter) : null, notes: [r.within ? t("within", { name: r.within }) : "", d.also.length ? t("includes", { names: d.also.join(", ") }) : "", d.meters ? t("two_meters") : "", ...times(r)] },
           most, { machine: d.machine, stat: d.meter, rate: d.rate, name: d.name });
       });
     }
@@ -187,7 +214,7 @@ const content = {
         return { value, since: since ?? null, complete: !id || ctx.state(id).attrs.complete !== false };
       };
       const meterOf = (one) => (now ? one.rate ?? one.power : one.stat ?? one.energy) ?? null;
-      const { rooms: known, unassigned, excess } = rankRooms({
+      const asked = {
         meters: rooms.meters, sums: [...rooms.sums.keys()], sumOf, patient: patient(),
         machines: machines.map((m) => ({ ...m, rate: own.get(m.id)?.rate ?? m.rate, stat: own.get(m.id)?.meter ?? m.stat })),
         read(one, from, to) {
@@ -198,17 +225,30 @@ const content = {
         },
         home: (from) => { const watts = now ? w(HOME) : null; return now ? (watts == null ? null : Math.max(0, watts)) : homeSince(settings.home, sums, from ?? sums.start); },
         areaName: (area) => ctx.hass.areas?.[area]?.name ?? machines.find((m) => m.area === area && m.areaName)?.areaName ?? area, nameOf: (m) => machineName(ctx, m),
-      });
+      };
+      const { rooms: known, unassigned, excess } = rankRooms(asked);
       believe(now && excess);
+      // The costs go the same way through the same tree, so that what is left of a meter costs what is left of its cost.
+      const costs = new Map();
+      if (costly) {
+        const cost = rankRooms({ ...asked, home: () => null, read: (one, from, to) => { const id = meterOf(one); return id ? costIn(id, from, to) : null; },
+          sumOf: (area, from) => { const id = rooms.sums.get(area)[now ? "power" : "energy"]; return id ? costIn(id, from) : { value: null }; } });
+        const unit = `${ctx.hass.states[Object.keys(ctx.hass.states).find((id) => hasCosts({ states: { [id]: 1 } }, now))].attributes.unit_of_measurement ?? ""}`;
+        const whole = (id) => { const own = costOf(ctx.hass, id); return !own || ctx.state(own).attrs.complete !== false; };
+        for (const room of cost.rooms) {
+          costs.set(room.area, { value: room.value, unit, complete: whole(rooms.sums.get(room.area)?.[now ? "power" : "energy"]) });
+          for (const r of room.rows) costs.set(`${r.key}@${room.area}`, { value: r.value, unit, complete: r.kind === "rest" || whole(meterOf(r.machine ?? r.meter)) });
+        }
+      }
       const kind = (value) => (value == null ? "off" : "on"), all = [];
       const put = (key, depth, r, tap = null, more = {}) => all.push({ stat: key, value: r.value, kind: kind(r.value), data: { key, depth, kind: kind(r.value), ...more }, r: { place: null, ...r }, tap });
       for (const room of known) {
         const entities = rooms.sums.get(room.area);
-        put(`room:${room.area}`, 0, { ...room, least: !room.complete && room.value != null, notes: times(room) }, entities ? { machine: null, stat: entities.energy, rate: entities.power, name: room.name } : null);
+        put(`room:${room.area}`, 0, { ...room, cost: costs.get(room.area), least: !room.complete && room.value != null, notes: times(room) }, entities ? { machine: null, stat: entities.energy, rate: entities.power, name: room.name } : null);
         for (const r of room.rows) {
           const { meter: m, machine } = r, key = r.elsewhere ? `${r.key}@${room.area}` : r.key;
           const tap = machine ? { machine: machine.id, stat: machine.stat, rate: machine.rate, name: r.name } : m ? { machine: null, stat: m.energy, rate: m.power, name: r.name } : null;
-          put(key, Math.min(r.depth, 3), { ...r, name: r.name ?? t("left"), notes: [r.elsewhere ? t("elsewhere", { name: r.elsewhere }) : "", r.mismatch ? t("mismatch") : "", ...times(r)] }, tap, r.kind === "rest" ? { left: "" } : {});
+          put(key, Math.min(r.depth, 3), { ...r, cost: costs.get(`${r.key}@${room.area}`), name: r.name ?? t("left"), notes: [r.elsewhere ? t("elsewhere", { name: r.elsewhere }) : "", r.mismatch ? t("mismatch") : "", ...times(r)] }, tap, r.kind === "rest" ? { left: "" } : {});
         }
       }
       put("unassigned", 0, { ...unassigned, name: t("unassigned"), notes: unassigned.incomplete ? [t("incomplete")] : times({ since: unassigned.since }) }, null, { left: "" });
@@ -237,7 +277,12 @@ const content = {
       const none = settings && !rooms && !all.rows.length, ready = settings && !none && (period === "now" || sums?.period === period);
       taps = new Map();
       foot.textContent = "";
+      costly = hasCosts(ctx.hass, period === "now");
+      costSince = null;
+      list.toggleAttribute("data-costs", costly);
       const next = ready ? (rooms ? roomRows(all) : deviceRows(all)) : [];
+      sinceLine.hidden = costSince == null;
+      sinceLine.textContent = costSince == null ? "" : t("cost_since", { time: moment(costSince, period === "today" ? CLOCK : DAY) });
       const said = none ? t("none") : ready ? (next.length ? "" : t("unknown")) : failed ? t("unreadable") : "";
       empty.hidden = !said;
       empty.textContent = said;
@@ -277,8 +322,8 @@ const content = {
     return {
       reads() {
         const { rows, machines, rooms } = known();
-        return [...rows.map((d) => d.rate), ...machines.map((m) => m.entity), ...[...rooms.sums.values()].flatMap((one) => [one.power, one.energy]),
-          ...rooms.meters.flatMap((m) => [m.power, `binary_sensor.energy_meter_${m.id}_online`, `binary_sensor.energy_meter_${m.id}_mismatch`])].filter(Boolean);
+        const read = [...rows.map((d) => d.rate), ...[...rooms.sums.values()].flatMap((one) => [one.power, one.energy]), ...rooms.meters.map((m) => m.power)];
+        return [...read, ...read.map((id) => costOf(ctx.hass, id)), ...machines.map((m) => m.entity), ...rooms.meters.flatMap((m) => [ `binary_sensor.energy_meter_${m.id}_online`, `binary_sensor.energy_meter_${m.id}_mismatch`])].filter(Boolean);
       },
       update(c) { ctx = c; draw(); },
       keep(c) { ctx = c; },

@@ -279,7 +279,8 @@
         "kettle": "Czajnik",
         "coffee_machine": "Ekspres do kawy",
         "fridge": "Lodówka"
-      }
+      },
+      "cost_since": "Koszt od {time}"
     },
     "device": {
       "now": "teraz",
@@ -293,7 +294,22 @@
       "voltage": "Napięcie",
       "current": "Natężenie",
       "meter": "Licznik",
-      "old": "stan z {time}, brak nowszych danych"
+      "old": "stan z {time}, brak nowszych danych",
+      "price": "Prąd teraz {price}",
+      "price_mix": "Prąd teraz {price}: {parts}",
+      "price_one": "Prąd teraz {price}: {from}",
+      "part": {
+        "grid": "{share} z sieci",
+        "solar": "{share} ze słońca",
+        "battery": "{share} z baterii"
+      },
+      "all": {
+        "grid": "z sieci",
+        "grid_cheap": "z sieci, tania taryfa",
+        "grid_dear": "z sieci, droga taryfa",
+        "solar": "ze słońca",
+        "battery": "z baterii"
+      }
     },
     "forecast": {
       "today": "dziś",

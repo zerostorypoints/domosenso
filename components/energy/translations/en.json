@@ -279,7 +279,8 @@
         "kettle": "Kettle",
         "coffee_machine": "Coffee machine",
         "fridge": "Fridge"
-      }
+      },
+      "cost_since": "Cost since {time}"
     },
     "device": {
       "now": "now",
@@ -293,7 +294,22 @@
       "voltage": "Voltage",
       "current": "Current",
       "meter": "Meter",
-      "old": "as of {time}, no newer data"
+      "old": "as of {time}, no newer data",
+      "price": "Electricity now {price}",
+      "price_mix": "Electricity now {price}: {parts}",
+      "price_one": "Electricity now {price}: {from}",
+      "part": {
+        "grid": "{share} from the grid",
+        "solar": "{share} from the sun",
+        "battery": "{share} from the battery"
+      },
+      "all": {
+        "grid": "from the grid",
+        "grid_cheap": "from the grid, cheap tariff",
+        "grid_dear": "from the grid, dear tariff",
+        "solar": "from the sun",
+        "battery": "from the battery"
+      }
     },
     "forecast": {
       "today": "today",

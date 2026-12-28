@@ -178,3 +178,37 @@ test("a sensor that reports every second is a short line that keeps its peak", (
   assert.ok(d.length < 40_000);
   assert.match(d, /V0(\.0)?H/);
 });
+
+// ---- What it costs (SPEC-115)
+const TV = "sensor.energy_meter_device_tv", COSTLY = { stat: `${TV}_energy`, rate: `${TV}_power` };
+const priced = { [`${TV}_energy`]: U(12, "kWh"), [`${TV}_power`]: U(1800, "W"), [`${TV}_cost`]: state(5, { unit_of_measurement: "PLN", supply: "isle", complete: true }),
+  [`${TV}_cost_rate`]: state(0.64, { unit_of_measurement: "PLN/h", supply: "isle" }), "sensor.energy_supply_isle_price": state(0.357, { unit_of_measurement: "PLN/kWh", mix: { grid: 30, solar: 70, battery: 0 } }) };
+const costly = (m) => (m.period === "hour" ? { [`${TV}_energy`]: [row(FIRST, 1), row(MONDAY, 3)] } : { [`${TV}_energy`]: [row(MIDNIGHT, 2), LAST], [`${TV}_cost`]: [row(MIDNIGHT + 10 * HOUR, 0.7), LAST] });
+
+test("the cost now stands beside the power, with one sentence about the price", async (t) => {
+  const { card, push } = mount(t, { config: COSTLY, states: priced, stats: costly, language: "pl" });
+  await settle();
+  assert.equal(words(all(card, "[data-cost-now]")[0]), "0,64 zł/h");
+  assert.equal(words(all(card, "[data-price]")[0]), "Prąd teraz 0,36 zł/kWh: 70 % ze słońca, 30 % z sieci");
+  push({ "sensor.energy_supply_isle_price": state("unavailable"), [`${TV}_cost_rate`]: state("unavailable") });
+  assert.equal(all(card, "[data-cost-now]").length + all(card, "[data-price]").length, 0);
+});
+
+test("each period has its cost below its kWh, and since when where it began later", async (t) => {
+  const { card } = mount(t, { config: COSTLY, states: priced, stats: costly, language: "pl" });
+  card.run = { label: "To pranie", kwh: 0.8, cost: 0.31 };
+  await settle();
+  assert.equal(figure(card, "run"), "To pranie 0,8 kWh 0,31 zł");
+  assert.equal(figure(card, "today"), "Dziś 2,0 kWh 0,70 zł od 10:00");
+  assert.equal(figure(card, "week"), "Ten tydzień 5,0 kWh 0,70 zł od 18 cze");
+  card.run = { label: "To pranie", kwh: 0.8, cost: null };
+  assert.equal(figure(card, "run"), "To pranie 0,8 kWh —");
+});
+
+test("without a cost there is no line for it", async (t) => {
+  const { card } = mount(t);
+  card.run = { label: "This wash", kwh: 0.8, cost: null };
+  await settle();
+  assert.equal(figure(card, "run"), "This wash 0.8 kWh");
+  assert.equal(all(card, "[data-price], [data-cost]").length, 0);
+});

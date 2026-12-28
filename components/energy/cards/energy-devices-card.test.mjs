@@ -482,3 +482,64 @@ for (const [what, prefs] of [["the plug", FEW()], ["the plug's counter alone", F
     assert.match(words(of(card, V.energy)), /1\.0 kWh/);
   });
 }
+
+// ---- The cost beside the power (SPEC-115): in place of the part, once the home counts it
+const Z = (v, unit, more = {}) => state(v, { unit_of_measurement: unit, component: "energy-meter", complete: true, ...more });
+const VM = (id) => `sensor.energy_meter_device_${id}`;
+// The dishwasher and a kettle behind the kitchen's sockets, a washer without a supply, and an air conditioner without a power.
+const metered = (id, w, kwh) => ({ ...(w != null && { [`${VM(id)}_power`]: Z(w, "W", { id, source: `sensor.${id}_w` }) }), [`${VM(id)}_energy`]: Z(kwh, "kWh", { id, source: `sensor.${id}_kwh` }) });
+const PRICED = { "sensor.energy_home_power": power(2600), "binary_sensor.energy_meter_sockets_online": meter("sockets"), "sensor.energy_meter_sockets_power": W(1950), "sensor.energy_meter_sockets_energy": W(50, "kWh"),
+  "sensor.energy_meter_area_kitchen_power": sum(1950, "W"), "sensor.energy_meter_area_kitchen_energy": sum(3, "kWh"),
+  ...metered("dish", 1800, 9), ...metered("washer", 400, 5), ...metered("ac", null, 5),
+  ...in_kitchen("dish", "dishwasher", 0, { behind: "sockets", readings: { power: `${VM("dish")}_power`, energy: `${VM("dish")}_energy` } }),
+  ...in_kitchen("washer", "washer", 1, { readings: { power: `${VM("washer")}_power`, energy: `${VM("washer")}_energy` } }),
+  ...in_kitchen("ac", "air_conditioner", 2, { readings: { energy: `${VM("ac")}_energy` } }),
+  "sensor.energy_meter_sockets_cost_rate": Z(2.32, "PLN/h"), [`${VM("dish")}_cost_rate`]: Z(2.14, "PLN/h"), "sensor.energy_meter_area_kitchen_cost_rate": Z(2.32, "PLN/h", { complete: false }),
+  "sensor.energy_meter_sockets_cost": Z(4, "PLN"), [`${VM("dish")}_cost`]: Z(3, "PLN"), [`${VM("ac")}_cost`]: Z(1, "PLN"), "sensor.energy_meter_area_kitchen_cost": Z(4, "PLN") };
+const COSTS = "sensor.energy_meter_sockets_cost", from = MIDNIGHT + 10 * 3600e3;
+const priced = { "sensor.in": [row(MIDNIGHT, 9), LAST], "sensor.out": [row(MIDNIGHT, 0), LAST], "sensor.energy_meter_area_kitchen_energy": [row(MIDNIGHT, 5), LAST], "sensor.energy_meter_sockets_energy": [row(MIDNIGHT, 3), LAST],
+  [`${VM("dish")}_energy`]: [row(MIDNIGHT, 2), LAST], [`${VM("ac")}_energy`]: [row(MIDNIGHT, 1), LAST], [COSTS]: [row(from, 2.5), LAST], [`${VM("dish")}_cost`]: [row(from, 1.5), LAST], [`${VM("ac")}_cost`]: [row(from, 0.4), LAST],
+  "sensor.energy_meter_area_kitchen_cost": [row(from, 2.9), LAST] };
+const byKey = (card, key) => words(all(card, `[data-key="${key}"]`)[0]);
+
+test("costs: a room, its meters and devices say what they cost an hour, and nothing its part", async (t) => {
+  const { card } = mount(t, { states: PRICED, prefs: BARE, language: "pl", config: { view: "rooms" } });
+  await settle();
+  assert.match(byKey(card, "room:kitchen"), /1950 W ~2,32 zł\/h$/);
+  assert.match(byKey(card, "meter:sockets"), /1950 W 2,32 zł\/h$/);
+  assert.match(byKey(card, "machine:dish"), /1800 W 2,14 zł\/h$/);
+  assert.match(byKey(card, "machine:washer"), /400 W —$/, "its price is not known");
+  assert.match(byKey(card, "machine:ac"), /[^—] —$/, "one dash where its power is not known");
+  assert.match(byKey(card, "rest:meter:sockets"), /150 W 0,18 zł\/h$/);
+  assert.match(byKey(card, "unassigned"), /650 W —$/);
+  assert.doesNotMatch(words(card), /%/);
+  assert.ok(card.shadowRoot.querySelector(".list").hasAttribute("data-costs"));
+});
+
+test("costs over a day, and once since when they are counted", async (t) => {
+  const { card, asked } = mount(t, { states: PRICED, prefs: BARE, language: "pl", config: { view: "rooms", period: "today" }, stats: (m) => (m.period === "hour" ? {} : priced) });
+  await settle();
+  assert.match(byKey(card, "room:kitchen"), /5,0 kWh 2,90 zł$/);
+  assert.match(byKey(card, "machine:ac"), /1,0 kWh 0,40 zł$/);
+  assert.match(byKey(card, "rest:meter:sockets"), /1,0 kWh 1,00 zł$/);
+  assert.doesNotMatch(words(card), /%/);
+  assert.equal(words(all(card, ".since")[0]), "Koszt od 10:00");
+  assert.equal(all(card, ".since").length, 1);
+  assert.ok(asked.some((m) => m.statistic_ids?.includes(COSTS)));
+});
+
+test("the devices' list has the same, and now has no beginning", async (t) => {
+  const { card } = mount(t, { states: PRICED, prefs: BARE, language: "pl" });
+  await settle();
+  assert.match(words(of(card, `${VM("dish")}_energy`)), /1800 W 2,14 zł\/h$/);
+  assert.match(words(of(card, `${VM("washer")}_energy`)), /400 W —$/);
+  assert.equal(all(card, ".since").filter((e) => !e.hidden).length, 0, "now has no beginning");
+  assert.doesNotMatch(words(card), /%/);
+});
+
+test("without costs the parts stay as they were", async (t) => {
+  const { card } = mount(t, { states: ROOMS, prefs: BARE, config: { view: "rooms" } });
+  await settle();
+  assert.match(byKey(card, "room:kitchen"), /%$/);
+  assert.ok(!card.shadowRoot.querySelector(".list").hasAttribute("data-costs"));
+});
