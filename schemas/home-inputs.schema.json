@@ -48,6 +48,61 @@
           "items": {
             "$ref": "#/$defs/energy_load"
           }
+        },
+        "supplies": {
+          "description": "The places of the home where its sources mix, where they are not one (SPEC-115): phases with panels and without, circuits behind a battery. What a device costs goes by the place it hangs on. Left out: one place, the whole home",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/supply"
+          }
+        },
+        "battery": {
+          "description": "The home's battery as a store of electricity that was paid for. Needed when a supply is fed by `battery`; without `supplies` it follows from the inputs of `energy`",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "charged_from": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+              "description": "The supply it is charged from; left out with only one"
+            },
+            "power": {
+              "type": "string",
+              "pattern": "^sensor\\.[a-z0-9_]+$"
+            },
+            "positive": {
+              "description": "What a power above zero means; `discharging` without it",
+              "enum": [
+                "charging",
+                "discharging"
+              ]
+            },
+            "level": {
+              "type": "string",
+              "pattern": "^sensor\\.[a-z0-9_]+$",
+              "description": "Its charge in %"
+            },
+            "capacity": {
+              "description": "The kWh it holds when full; with `level` its account is put right once a day",
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "charged_total": {
+              "type": "string",
+              "pattern": "^sensor\\.[a-z0-9_]+$",
+              "description": "All kWh ever put in; with `discharged_total` its losses are known, else 15 %"
+            },
+            "discharged_total": {
+              "type": "string",
+              "pattern": "^sensor\\.[a-z0-9_]+$"
+            },
+            "start_price": {
+              "description": "What a kWh in it cost when the account began; the grid's price then without it",
+              "type": "number",
+              "minimum": 0
+            }
+          }
         }
       }
     },
@@ -331,7 +386,10 @@
         },
         "type": {
           "description": "Which sort of its kind: a `coffee_machine` is `automatic` (beans to cup) or `portafilter` (an espresso machine). A screen shows the picture of that sort",
-          "enum": ["automatic", "portafilter"]
+          "enum": [
+            "automatic",
+            "portafilter"
+          ]
         },
         "name": {
           "description": "One name, the same on every page; without it the kind's word",
@@ -345,10 +403,27 @@
           "description": "The power it draws, in W: `min` the least while it works, `max` the most. Left out while nobody knows it. Numbers of the kind and not of this device are marked `typical`",
           "type": "object",
           "additionalProperties": false,
-          "anyOf": [{"required": ["min"]}, {"required": ["max"]}],
+          "anyOf": [
+            {
+              "required": [
+                "min"
+              ]
+            },
+            {
+              "required": [
+                "max"
+              ]
+            }
+          ],
           "properties": {
-            "min": {"type": "number", "exclusiveMinimum": 0},
-            "max": {"type": "number", "exclusiveMinimum": 0},
+            "min": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "max": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
             "source": {
               "description": "Where the numbers are from: a page of the maker, `plate` or `measured`",
               "type": "string",
@@ -386,6 +461,75 @@
             "current": {
               "type": "string",
               "pattern": "^sensor\\.[a-z0-9_]+$"
+            }
+          }
+        }
+      }
+    },
+    "supply": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "fed_by"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "fed_by": {
+          "description": "What flows into it. Each phase is an entry of its own: what one gives away does not lower what another takes",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "from",
+              "power"
+            ],
+            "properties": {
+              "from": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                "description": "`grid`, `solar`, `battery` or the id of another supply"
+              },
+              "power": {
+                "description": "The power into it; below zero it flows out and counts as nothing",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "sum"
+                ],
+                "properties": {
+                  "sum": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "entity"
+                      ],
+                      "properties": {
+                        "entity": {
+                          "type": "string",
+                          "pattern": "^sensor\\.[a-z0-9_]+$"
+                        },
+                        "factor": {
+                          "type": "number"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         }

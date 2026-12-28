@@ -7,6 +7,7 @@
   only those entities. Nothing here switches a device.
 #]
 [%- from '_advice.jinja' import advice -%]
+[%- from '_supplies.jinja' import checked_supplies, pass_of -%]
 [%- set power = inputs.power | default({}) -%]
 [%- set today = inputs.today | default({}) -%]
 [%- set price_source = home.energy.price if (home and home.energy is defined and home.energy.price is defined) else none -%]
@@ -194,6 +195,24 @@
         device_class: power
         state_class: measurement
 [%- endmacro -%]
+[#- The places where sources mix (SPEC-115): those the home names, else the whole home by the readings above. -#]
+[%- set supplies, battery = [], {} -%]
+[%- set own_battery = 'sensor.energy_battery_content_price' -%]
+[%- set named = home.energy.supplies if (home and home.energy is defined and home.energy.supplies is defined) else [] -%]
+[%- if named and not price_source %][[ fail('energy: supplies needs price, the grid\'s price in the home inputs') ]][% endif -%]
+[%- if price_source -%]
+[%- set whole = [] -%]
+[%- for k in ['grid', 'solar', 'battery'] if k == 'grid' or power[k] is defined %][% set _ = whole.append({'from': k, 'power': {'sum': [{'entity': 'sensor.energy_' ~ k ~ '_power'}]}}) %][% endfor -%]
+[%- for s in named or [{'id': 'home', 'name': 'Home', 'fed_by': whole}] %][% set _ = supplies.append(s) %][% endfor -%]
+[%- set given = home.energy.battery | default({}) -%]
+[%- if given or (power.battery is defined and not named) -%]
+[%- if power.battery is defined and given.power is not defined %][% set _ = battery.update({'power': 'sensor.energy_battery_power', 'positive': 'discharging'}) %][% endif -%]
+[%- if power.battery_level is defined %][% set _ = battery.update({'level': 'sensor.energy_battery_level'}) %][% endif -%]
+[%- if supplies | length == 1 %][% set _ = battery.update({'charged_from': supplies[0].id}) %][% endif -%]
+[%- set _ = battery.update(given) -%]
+[%- endif -%]
+[[ checked_supplies(supplies, battery, known, entity) ]]
+[%- endif -%]
 [%- set with_advice = price_source and wanted -%]
 [%- set with_sun_average = with_advice and power.solar is defined -%]
 template:
@@ -527,6 +546,48 @@ template:
         last_reset: "{{ today_at() }}"
         availability: "{{ kept | length > 0 }}"
         state: "{{ kept | selectattr('start', 'le', as_timestamp(now())) | map(attribute='kwh') | sum | round(3) }}"
+[%- endif %]
+[%- if supplies %]
+  # What a kWh costs at each place where sources mix, once a minute, and what is in the battery. No pass at the start itself: readings are still
+  # missing then. The battery's account lives in the attribute `memory`, which outlives a restart. Do not rename its sensor.
+  - triggers:
+      - trigger: time_pattern
+        minutes: "/1"
+      - trigger: state
+        entity_id: sensor.energy_price_now
+        not_from: [unknown, unavailable]
+[%- if battery %]
+    conditions:
+      # Unavailable: not restored yet, after a reload. A pass now would begin a new account.
+      - condition: template
+        value_template: "{{ not is_state('[[ own_battery ]]', 'unavailable') }}"
+[%- endif %]
+    variables:
+      supply: >-
+        [[ pass_of(supplies, battery, own_battery) | trim | indent(8) ]]
+    sensor:
+[%- for s in supplies %]
+[[ head('supply_' ~ s.id ~ '_price', ('Energy ' ~ (s.name if '{' not in s.name else s.id) ~ ' price') | tojson) ]]
+          id: [[ s.id ]]
+          name: >-
+            {{ [[ ha_string(s.name) ]] }}
+          mix: "{{ supply.supplies['[[ s.id ]]'].mix }}"
+        unit_of_measurement: [[ price.currency ]]/kWh
+        state_class: measurement
+        availability: "{{ supply.supplies['[[ s.id ]]'].price is not none }}"
+        state: "{{ supply.supplies['[[ s.id ]]'].price }}"
+[%- endfor %]
+[%- if battery %]
+[[ head('battery_content_price', 'Energy battery content price') ]]
+          kwh: "{{ supply.battery.kwh | round(3) if supply.battery else none }}"
+          money: "{{ supply.battery.money | round(4) if supply.battery else none }}"
+          efficiency: "{{ supply.battery.efficiency if supply.battery else none }}"
+          assumed: "{{ supply.battery.left > 0 if supply.battery else none }}"
+          memory: "{{ supply.battery }}"
+        unit_of_measurement: [[ price.currency ]]/kWh
+        state_class: measurement
+        state: "{{ (supply.battery.avg / supply.battery.efficiency) | round(5) if supply.battery else none }}"
+[%- endif %]
 [%- endif %]
 [%- if with_advice %]
 [%- set loads = [] -%]
