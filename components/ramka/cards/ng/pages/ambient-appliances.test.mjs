@@ -6,6 +6,8 @@ import { demoStates, ROOMS, LIMITS, NOW } from "../widgets/testing/demo.mjs";
 import { registerPage, clearPages, pageOf } from "../shell/pages.js";
 import { stepsOf } from "./ambient.js";
 import { applianceClaims } from "./ambient-appliances.js";
+import { makeContext } from "../core/context.js";
+import { mountHome } from "./appliances-home.js";
 import "../ramka-app.js";
 
 const REAL = Object.fromEntries(["ambient", "music", "ambient-music", "appliances", "ambient-appliances"].map((id) => [id, pageOf(id)]));
@@ -716,3 +718,19 @@ test("a TV beside a machine tells its app from afar, never a title", () => {
   assert.match(drawn(app.shadowRoot), /Netflix/);
   assert.doesNotMatch(drawn(app.shadowRoot), /A Private Film/);
 });
+
+test("all rooms at once leave a finger to the swipe; only a phone, whose rooms are higher than the screen, scrolls", () => {
+  const far = mountRooms(1280);
+  assert.equal(far.style.touchAction, "none");
+  assert.equal(mountRooms(390).style.touchAction, "pan-y");
+  assert.equal(mountRooms(1280, false).style.touchAction, "", "the page itself scrolls where it has to");
+});
+function mountRooms(w, far = true) {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const hass = { states: { ...washer(), ...dishes() }, language: "pl", locale: { language: "pl" } };
+  const ctx = Object.assign(makeContext({ hass, config: CONFIG, size: { w, h: 800 } }), { settings: {} });
+  const view = mountHome(host, ctx, { far }), root = host.querySelector(".aph");
+  view.destroy();
+  return root;
+}

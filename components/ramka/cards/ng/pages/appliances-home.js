@@ -104,7 +104,11 @@ export function mountHome(host, ctx, { far = false } = {}) {
   const live = (m) => few && { machine: m, word: displayWord(ctx, m), motion: ctx.settings?.appliances_motion ?? "full", size: "page", asleep: isResting(ctx) };
   // Where the cards stand follows from how the devices' words and pictures fit.
   function place(tiles, px, width) {
-    const size = box(), plan = planOf(all.map((s) => s.machines.length), tiles, size, px, { slot: Math.max(...all.flatMap((s) => s.machines.map(slotOf))), width, ...(far && { head: FAR_HEAD }) });
+    const size = box();
+    // A list that can scroll takes the finger from the swipe, also with nothing to scroll: the stage's own touch-action does
+    // not reach into it. Only on a phone are the rooms higher than the screen.
+    if (far) root.style.touchAction = size.w < PHONE ? "pan-y" : "none";
+    const plan = planOf(all.map((s) => s.machines.length), tiles, size, px, { slot: Math.max(...all.flatMap((s) => s.machines.map(slotOf))), width, ...(far && { head: FAR_HEAD }) });
     for (const { rooms: at, span, rows } of plan.bands) for (const i of at) {
       const { el, list } = rooms.get(all[i].id), n = all[i].machines.length, own = Math.min(n, plan.cols);
       // A hair less than its share: a sum that is rounded up would break the band.
