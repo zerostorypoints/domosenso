@@ -51,7 +51,7 @@ button:is(.ast, .asr) { cursor: pointer; }
 .asr .at { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); }
 .asr .big { font-size: var(--v-xs); font-weight: 300; line-height: 1.1; letter-spacing: -.02em; }
 .asr .big i { font-style: normal; font-size: .58em; letter-spacing: 0; }
-.asr[data-weight="work"] .big { color: var(--live); }
+.asr[data-weight="work"] .big:not([data-none]) { color: var(--live); }
 .asr .ct { font-size: var(--t-cap); line-height: 1.2; }
 [data-far] .asr { grid-template-columns: 60px minmax(0, 1fr) auto; }
 [data-far] .asr .pic { width: 60px; }
