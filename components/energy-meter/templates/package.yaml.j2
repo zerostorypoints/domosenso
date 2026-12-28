@@ -117,7 +117,7 @@
 [%- endfor -%]
 [%- for name, bus in buses.items() if bus.load | sum > 0.75 %][[ fail('energy-meter: gateway ' ~ name ~ ' cannot read all its meters in time at ' ~ bus.baud ~ ' baud: ' ~ bus.ids | join(', ') ~ '; use a higher baud_rate or a second gateway') ]][% endfor -%]
 [% endset -%]
-[%- set nodes, by, dark, areas = [], {}, [], [] -%]
+[%- set nodes, by, dark, areas, virtual = [], {}, [], [], [] -%]
 [%- set tree %][% include '_tree.jinja' %][% endset -%]
 [%- macro there(ids, units, online) -%]
 {{ [% if online %]is_state('[[ online ]]', 'on') and [% endif %][% for e in ids %]is_number(states('[[ e ]]')) and state_attr('[[ e ]]', 'unit_of_measurement') in ['[[ units | join("', '") ]]'][% if not loop.last %] and [% endif %][% endfor %] }}
@@ -221,11 +221,11 @@
         unique_id: energy_meter_area_[[ area ]]_[[ what ]]
         default_entity_id: sensor.energy_meter_area_[[ area ]]_[[ what ]]
 [%- endmacro -%]
-[#- What a room has used since its counter began. Its memory, all in kWh: `raw`, what was counted; `top`, the most it ever was, which is what the room shows;
-    `last`, of each source [what it said, [what it said before each fall it is still below]]. Everything is in one mapping: Home Assistant keeps a small number
+[#- What a room, a device or a shared meter has used since its counter `own` began. Its memory, in kWh: `raw`, what was counted; `top`, the most it ever was, which is what
+    it shows; `since`, its first pass (none in a memory from before 0.3.0); `last`, of each source [what it said, [what it said before each fall it is still below]]. Everything is in one mapping: Home Assistant keeps a small number
     alone (4e-05) as a text, and shows the state in the unit a person chose. -#]
-[%- macro counted(area, adds, takes) -%]
-{%- set memory = state_attr('sensor.energy_meter_area_[[ area ]]_energy', 'memory') or {'raw': 0, 'top': 0, 'last': {}} -%}
+[%- macro counted(own, adds, takes) -%]
+{%- set memory = state_attr('[[ own ]]', 'memory') or {'raw': 0, 'top': 0, 'last': {}, 'since': now().isoformat()} -%}
 {%- set sources = {[% for e in adds %]'[[ e ]]': 1, [% endfor %][% for e in takes %]'[[ e ]]': -1, [% endfor %]} -%}
 {#- A source that is gone: the description was changed, and what the old one left to be made up for goes with it. -#}
 {%- set c = namespace(raw=memory.top if memory.last | reject('in', sources) | list else memory.raw, last={}, complete=true) -%}
@@ -251,7 +251,53 @@
   {%- endif -%}
 {%- endfor -%}
 {#- Below `top`: a device of another room reported late, so the room waits. -#}
-{{ {'memory': {'raw': c.raw | round(9), 'top': [memory.top, c.raw] | max | round(9), 'last': c.last}, 'complete': c.complete} }}
+{{ {'memory': {'raw': c.raw | round(9), 'top': [memory.top, c.raw] | max | round(9), 'last': c.last, 'since': memory.since | default(none)}, 'complete': c.complete} }}
+[%- endmacro -%]
+[#- A counter as an entity. `named`: its name and ids; `about`: its other attributes. -#]
+[%- macro counter(what, named, own, adds, takes, about) %]
+  # [[ what ]] Its attribute `memory` outlives a restart, so it is never unavailable. Do not rename it.
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: state
+        entity_id:
+[%- for e in adds + takes %]
+          - [[ e ]]
+[%- endfor %]
+        to: ~
+    conditions:
+      # Unavailable: not restored yet, after a reload. A pass now would begin at 0.
+      - condition: template
+        value_template: "{{ not is_state('[[ own ]]', 'unavailable') }}"
+    variables:
+      count: >-
+        [[ counted(own, adds, takes) | indent(8) ]]
+    sensor:[[ named ]]
+        device_class: energy
+        state_class: total_increasing
+        unit_of_measurement: kWh
+        state: "{{ count.memory.top | round(3) }}"
+        attributes:
+          component: energy-meter[[ about ]]
+          complete: "{{ count.complete }}"
+          since: "{{ count.memory.since }}"
+          memory: "{{ count.memory }}"
+[%- endmacro -%]
+[%- macro device_about(v, what) -%]
+[%- set title = (v.name if '{' not in v.name else v.id | replace('_', ' ')) ~ ' ' ~ what %]
+      - name: [[ title | yaml ]]
+        unique_id: energy_meter_device_[[ v.id ]]_[[ what ]]
+        default_entity_id: sensor.energy_meter_device_[[ v.id ]]_[[ what ]]
+[%- endmacro -%]
+[%- macro device_facts(v, source) %]
+          id: [[ v.id | yaml ]]
+          area: [[ v.area | yaml if v.area else '"{{ none }}"' ]]
+          behind: [[ v.behind | yaml if v.behind else '"{{ none }}"' ]]
+          source: [[ source ]]
+[%- endmacro -%]
+[%- macro room_facts(area) %]
+          area: [[ area | yaml ]]
+          unmeasured: "{{ [[ dark | selectattr('area', 'eq', area) | map(attribute='id') | list ]] }}"
 [%- endmacro -%]
 [%- set drawing = nodes | selectattr('power') | selectattr('area') | map(attribute='area') | unique | list -%]
 [#- The counters of each room: `adds` in it, outermost first in each branch, and those of other rooms behind them, which it `takes` off. A meter without
@@ -272,10 +318,10 @@
 [%- endif -%]
 [%- endif -%]
 [%- endfor -%]
-[%- if resolved or drawing or counting -%]
+[%- if resolved or drawing or counting or virtual -%]
 # Electricity meters (SPEC-103): every meter as the same few entities. Read only, nothing estimated.
 template:
-[%- if resolved or drawing %]
+[%- if resolved or drawing or virtual | selectattr('power') | list %]
   - sensor:
 [%- endif %]
 [%- for m in resolved -%]
@@ -285,6 +331,16 @@ template:
 [%- set forward, back = ('energy_returned', 'energy') if m.invert else ('energy', 'energy_returned') -%]
 [%- if m.from[forward] is defined %][[ energy(m, 'energy', 'energy', m.from[forward]) ]][% endif -%]
 [%- if m.from[back] is defined %][[ energy(m, 'energy returned', 'energy_returned', m.from[back]) ]][% endif -%]
+[%- endfor %]
+[%- for v in virtual if v.power -%]
+[[ device_about(v, 'power') ]]
+        device_class: power
+        state_class: measurement
+        unit_of_measurement: W
+        availability: "[[ there([v.power], ['W', 'kW'], none) ]]"
+        state: "[[ watts([v.power], false) ]]"
+        attributes:
+          component: energy-meter[[ device_facts(v, v.power) ]]
 [%- endfor %]
 [%- for area in drawing -%]
 [[ room_about(area, 'power') ]]
@@ -326,36 +382,9 @@ template:
 [%- endif %]
 [%- endfor %]
 [%- endif %]
-[%- for area, k in counting.items() %]
-  # What the room has used. Its attribute `memory` outlives a restart, so it is never unavailable. Do not rename it.
-  - triggers:
-      - trigger: homeassistant
-        event: start
-      - trigger: state
-        entity_id:
-[%- for e in k.adds + k.takes %]
-          - [[ e ]]
+[%- for v in virtual if v.energy %][[ counter('What the device has used, whatever measures it.', device_about(v, 'energy'), 'sensor.energy_meter_device_' ~ v.id ~ '_energy', [v.energy], [], device_facts(v, v.energy)) ]]
 [%- endfor %]
-        to: ~
-    conditions:
-      # Unavailable: not restored yet, after a reload. A pass now would begin at 0.
-      - condition: template
-        value_template: "{{ not is_state('sensor.energy_meter_area_[[ area ]]_energy', 'unavailable') }}"
-    variables:
-      count: >-
-        [[ counted(area, k.adds, k.takes) | indent(8) ]]
-    sensor:
-[%- set _ = none -%][[ room_about(area, 'energy') ]]
-        device_class: energy
-        state_class: total_increasing
-        unit_of_measurement: kWh
-        state: "{{ count.memory.top | round(3) }}"
-        attributes:
-          component: energy-meter
-          area: [[ area | yaml ]]
-          complete: "{{ count.complete }}"
-          unmeasured: "{{ [[ dark | selectattr('area', 'eq', area) | map(attribute='id') | list ]] }}"
-          memory: "{{ count.memory }}"
+[%- for area, k in counting.items() %][[ counter('What the room has used.', room_about(area, 'energy'), 'sensor.energy_meter_area_' ~ area ~ '_energy', k.adds, k.takes, room_facts(area)) ]]
 [%- endfor %]
 [%- for m in resolved if m.role == 'shared' and nodes | selectattr('up', 'eq', 'meter:' ~ m.id) | selectattr('power') | list %]
 [%- set key = 'meter:' ~ m.id %]

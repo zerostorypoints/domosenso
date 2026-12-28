@@ -1,12 +1,13 @@
 [#
   What is behind what (SPEC-113), read from the meters with the role shared and the devices of the home inputs. Included by
-  package.yaml.j2 after its checks; it fills four collections of the package:
+  package.yaml.j2 after its checks; it fills five collections of the package:
     nodes   what measures, the outer one before those behind it: {key, name, area, up, top, power, energy}. `up` is the key of the
             shared meter around it, `top` that of the outermost; `power`, `energy`: the sensors to read, or none. One without an
             area is in that of the meter around it.
     by      the same by their key
     dark    the devices nothing measures: {id, area}
     areas   the areas with something measured
+    virtual the devices with a meter (SPEC-115): {id, name, area, behind, power, energy}, the last two what measures it
   Two meters are one behind the other or apart; that is only ever entered, never guessed.
 #]
 [%- set devices = (home.devices | default([])) if home is defined and home else [] -%]
@@ -48,6 +49,7 @@
 [%- for k in ['power', 'energy'] if meter[k] is defined %][[ owns(meter[k], 'the device ' ~ v.id) ]][% endfor -%]
 [%- if meter.power is defined or meter.energy is defined -%]
 [[ add('device:' ~ v.id, v.id, v.area | default(none), v.behind | default(none), meter.power | default(none), meter.energy | default(none)) ]]
+[%- set _ = virtual.append({'id': v.id, 'name': v.name | default(v.id | replace('_', ' ')), 'area': by['device:' ~ v.id].area, 'behind': v.behind | default(none), 'power': meter.power | default(none), 'energy': meter.energy | default(none)}) -%]
 [%- elif v.behind is not defined and v.area is defined -%]
 [%- set _ = dark.append({'id': v.id, 'area': v.area}) -%]
 [%- endif -%]
@@ -56,3 +58,4 @@
 [%- set _ = areas.append(n.area) -%]
 [%- endfor -%]
 [%- for m in resolved if m.id.startswith('area_') and m.id[5:] in areas %][[ fail('energy-meter: meters: the id ' ~ m.id ~ ' is the name of a room\'s own sensors; choose another') ]][% endfor -%]
+[%- for m in resolved if m.id.startswith('device_') and m.id[7:] in virtual | map(attribute='id') | list %][[ fail('energy-meter: meters: the id ' ~ m.id ~ ' is the name of a device\'s own sensors; choose another') ]][% endfor -%]

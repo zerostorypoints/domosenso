@@ -188,22 +188,22 @@ def reading(s=None, unit=KWH, **more):
     return {e: ("unavailable", {}) if v is None else (str(v), unit) for e, v in values.items()}
 
 
-def step(pkg, states, before=None, area="living"):
-    """What the sensor says after a pass, as Home Assistant keeps it: {"state", "attributes"}."""
-    own = f"sensor.energy_meter_area_{area}_energy"
+def step(pkg, states, before=None, area="living", own=None, **more):
+    """What the sensor says after a pass, as Home Assistant keeps it: {"state", "attributes"}. own: its entity id, else that of the area."""
+    own = own or f"sensor.energy_meter_area_{area}_energy"
     s, block = sensors(pkg)[own]
     world = {**states, own: (before["state"], before["attributes"])} if before else states
     if not all(evaluate(c["value_template"], world) == "True" for c in block["conditions"]):
         return before
-    now = native(evaluate(block["variables"]["count"], world))
+    now = native(evaluate(block["variables"]["count"], world, **more))
     return {"state": evaluate(s["state"], world, count=now),
             "attributes": {k: native(evaluate(v, world, count=now)) if isinstance(v, str) else v for k, v in s["attributes"].items()}}
 
 
-def count(pkg, passes, before=None, area="living"):
+def count(pkg, passes, before=None, area="living", own=None):
     out = []
     for states in passes:
-        before = step(pkg, states, before, area)
+        before = step(pkg, states, before, area, own)
         out.append(float(before["state"]))
     return out
 
