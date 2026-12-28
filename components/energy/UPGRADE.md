@@ -1,5 +1,9 @@
 # energy: upgrade notes
 
+## 0.9.0
+
+Nothing to do. `custom:energy-devices-card` (SPEC-115): a plug in Home Assistant's Energy settings and the virtual meter of `energy-meter` 0.3.0 that reads it are one device.
+
 ## 0.8.0
 
 Nothing to do. A home with `forecast` (SPEC-114):

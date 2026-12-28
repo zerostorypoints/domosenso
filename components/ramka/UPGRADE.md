@@ -2,6 +2,10 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.71.0 (unreleased) · Virtual meters (SPEC-115)
+
+Nothing to do. With `energy-meter` 0.3.0 a device's window and curve come from its virtual meter; a run from before it is read at the plug.
+
 ## 0.70.0 (unreleased) · The solar forecast and its past (SPEC-114)
 
 Nothing to do. With `energy` 0.8.0 the view Forecast goes back in time by day, week and month. In Ambient it has no switch, as nothing there takes a touch.

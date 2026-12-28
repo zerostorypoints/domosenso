@@ -1,7 +1,7 @@
 # Domosenso component manifest: energy (SPEC-100). What electricity costs, which source feeds the home,
 # and whether now is a good moment to start a load. It reads and advises; it switches nothing.
 id: energy
-version: 0.8.0
+version: 0.9.0
 summary: Which source feeds the home, what electricity costs and whether now is a good moment for a load
 description_key: meta.description
 photo: null

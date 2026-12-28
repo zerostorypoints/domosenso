@@ -1,5 +1,16 @@
 # energy-meter: upgrade notes
 
+## 0.3.0
+
+- New (SPEC-115): each device of the home inputs with a `meter` has a power and a counter of its own, `sensor.energy_meter_device_<id>_power` and `_energy`. They stay when the plug is
+  replaced: change its `meter`, render, and the counter goes on. Read those in your own cards and automations, not the plug.
+- The energy of a meter with the role `shared` counts for itself from now on: its state begins at 0 once, and Home Assistant's statistics go on. It is no longer unavailable while the
+  meter is silent; `complete` says so.
+- After the update: (1) once the next full hour is over, `domosenso history <target> --plan`, then `--apply`, gives the new counters the past of the plugs; (2) in Home Assistant's
+  Energy settings replace each plug by its device's virtual meter. Until then the cards of `energy` 0.9.0 know both as one device. Take `appliances` 0.8.0, `energy` 0.9.0 and `ramka` 0.71.0
+  with it.
+- A meter with the id `device_<id>` of such a device stops the render: the name is taken.
+
 ## 0.2.0
 
 - New: the one-phase meter SDM120; the role `shared` for a meter that measures several devices; what each room draws and has used

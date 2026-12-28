@@ -3,7 +3,7 @@
 # gateway. It reads only, and it never estimates: a value the meter does not give has no entity.
 # With the home's list of devices it also says what each room draws and has used (SPEC-113).
 id: energy-meter
-version: 0.2.0
+version: 0.3.0
 summary: Any electricity meter, whatever its make, behind the same few entities
 description_key: meta.description
 photo: null
@@ -71,12 +71,15 @@ provides:
   entities:
     - {id: "sensor.energy_meter_<id>_power", quantity: power, stability: stable, note: "W; above zero the role's ordinary direction; the sum of the phases when the meter gives no total; attributes component, id, role, phases, and model with modbus (additive-only)"}
     - {id: "sensor.energy_meter_<id>_power_{l1,l2,l3}", quantity: power, stability: stable, note: "W; with phases 3, when the meter gives them"}
-    - {id: "sensor.energy_meter_<id>_energy", stability: stable, note: "kWh, total increasing; the ordinary direction"}
+    - {id: "sensor.energy_meter_<id>_energy", stability: stable, note: "kWh, total increasing; the ordinary direction; of a shared meter a counter of its own, never unavailable, with complete, since and memory"}
     - {id: "sensor.energy_meter_<id>_energy_returned", stability: stable, note: "kWh, total increasing; the other direction"}
     - {id: "binary_sensor.energy_meter_<id>_online", stability: stable, note: "the source's own online entity, else whether the power has a number; of a shared meter also label, area, behind, power, energy, sources"}
     - {id: "binary_sensor.energy_meter_<id>_mismatch", stability: stable, note: "a shared meter with something measured behind it; on for a day when that drew over 5 % and 50 W more than the meter for two minutes"}
 
-    # with `devices` in the home inputs: each area with something measured
+    # with `devices` in the home inputs: each device with a `meter` (SPEC-115)
+    - {id: "sensor.energy_meter_device_<device>_power", quantity: power, stability: stable, note: "W; what its `meter` says now; attributes component, id, area, behind, source"}
+    - {id: "sensor.energy_meter_device_<device>_energy", stability: stable, note: "kWh, total increasing, from 0 at its first start; goes on when its source is replaced; never unavailable; the same attributes, complete, since, and memory, which is for itself only"}
+    # and each area with something measured
     - {id: "sensor.energy_meter_area_<area>_power", quantity: power, stability: stable, note: "W; of each branch the outermost meter; attributes component, area, complete, unmeasured (ids of devices nothing measures)"}
     - {id: "sensor.energy_meter_area_<area>_energy", stability: stable, note: "kWh, total increasing, from 0 at its first start; never unavailable, never falls; the same attributes, and memory, which is for itself only"}
 

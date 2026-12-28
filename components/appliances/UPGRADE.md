@@ -1,5 +1,10 @@
 # appliances: upgrade notes
 
+## 0.8.0
+
+Nothing to do. New (SPEC-115): with `energy-meter` 0.3.0 a device's `readings.power` and `readings.energy` name its virtual meter instead of the plug. Whether a machine works is still
+told by the plug itself.
+
 ## 0.7.0
 
 Nothing to do. New (SPEC-113): a device of the home inputs may say which shared meter of `energy-meter` it is `behind`; every sensor passes it on as the attribute `behind`.

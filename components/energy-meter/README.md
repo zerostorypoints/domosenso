@@ -59,7 +59,9 @@ devices:
 - **Test it when you enter it.** Switch something of 1 kW or more on behind the meter: the meter must rise by as much. Do the same with what you say is not behind it.
   A device entered as `behind` that is not shows itself in time (`binary_sensor.energy_meter_<id>_mismatch`); one that is behind and is not entered so is counted twice,
   and nothing can see it.
-- Do not rename a room's energy sensor: it finds its own memory by its name.
+- Do not rename a room's, a device's or a shared meter's energy sensor: it finds its own memory by its name.
+- Each device with a `meter` has a **virtual meter**: `sensor.energy_meter_device_<id>_power` and `_energy`. Everything reads those, the rooms included. Another plug? Change the device's
+  `meter` and render: the counter goes on. In Home Assistant's Energy settings enter the virtual meter, not the plug. The past of the plug: `domosenso history` ([how](UPGRADE.md)).
 - `role: device` is for a meter of one consumer. It is in no room by itself; put the consumer in `devices` and name the meter's sensors there.
 
 ## Role and sign
