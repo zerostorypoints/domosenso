@@ -10,7 +10,7 @@ restart HA to create the per-screen selectors and reload the dashboard. With `ph
 look in **Settings → Photo captions**. The title and date start visible, camera details off,
 text light and both shading options standard. No reimport is needed.
 
-## 0.68.0 (unreleased) · One list of a home's devices (SPEC-112)
+## 0.68.0 (2026-12-28) · One list of a home's devices (SPEC-112)
 
 Nothing to do. With `appliances` 0.6.0 and `energy` 0.6.0:
 
