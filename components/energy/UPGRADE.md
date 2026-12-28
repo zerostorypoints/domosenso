@@ -1,5 +1,14 @@
 # energy: upgrade notes
 
+## 0.11.0
+
+Nothing to do. New (SPEC-115), in a home with a price: what a kWh costs where a device hangs.
+
+- `sensor.energy_supply_home_price`, or one for each of `energy.supplies` in the home inputs, and with a battery `sensor.energy_battery_content_price`.
+- Where `energy-meter` 0.4.0 counts costs, `custom:energy-devices-card` shows them in place of the percentages, and `custom:energy-device-card` beside the power and under each kWh.
+  The latter takes `run.cost` with `run.kwh`.
+- 0.10.0 is another change (SPEC-116).
+
 ## 0.9.0
 
 Nothing to do. `custom:energy-devices-card` (SPEC-115): a plug in Home Assistant's Energy settings and the virtual meter of `energy-meter` 0.3.0 that reads it are one device.

@@ -1,5 +1,15 @@
 # energy-meter: upgrade notes
 
+## 0.4.0
+
+Nothing changes by itself. New (SPEC-115), when you turn it on: what each device, shared meter and room costs.
+
+- `cost: {currency: <that of energy's price.currency>}` in this component's inputs. It needs `energy` 0.11.0 and `energy.price` in the home inputs.
+- A home whose sources all feed one place enters nothing more. With several places (phases with panels and without, circuits behind a battery) name them under
+  `energy.supplies` in the home inputs, and at each device or shared meter its `supply`.
+- `sensor.energy_meter_device_<id>_cost`, `_<shared id>_cost` and `_area_<area>_cost` begin at 0 now; there is no cost of the time before. Each `_power` has a `_cost_rate`.
+- A price that was wrong: put the inputs right, make a backup, then `domosenso recost <target> --from <day> --to <day> --plan`, and `--apply`.
+
 ## 0.3.0
 
 - New (SPEC-115): each device of the home inputs with a `meter` has a power and a counter of its own, `sensor.energy_meter_device_<id>_power` and `_energy`. They stay when the plug is

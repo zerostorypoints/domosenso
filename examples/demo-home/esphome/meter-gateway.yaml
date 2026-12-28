@@ -24,10 +24,10 @@ esphome:
       relation: via               # reached through this board
 
 packages:
-  gateway: github://zerostorypoints/domosenso/components/energy-meter/esphome/gateway.yaml@energy-meter/0.3.0
+  gateway: github://zerostorypoints/domosenso/components/energy-meter/esphome/gateway.yaml@energy-meter/0.4.0
   meter_heat_pump:
     url: https://github.com/zerostorypoints/domosenso
-    ref: energy-meter/0.3.0
+    ref: energy-meter/0.4.0
     files:
       - path: components/energy-meter/esphome/models/sdm630.yaml
         vars:
@@ -86,7 +86,7 @@ packages:
           name_reactive_energy_total: "Reactive energy total"
   meter_garage:
     url: https://github.com/zerostorypoints/domosenso
-    ref: energy-meter/0.3.0
+    ref: energy-meter/0.4.0
     files:
       - path: components/energy-meter/esphome/models/sdm630.yaml
         vars:

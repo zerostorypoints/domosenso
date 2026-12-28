@@ -2,6 +2,11 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.72.0 (unreleased) · What electricity costs, device by device (SPEC-115)
+
+Nothing to do. Where `energy-meter` 0.4.0 counts costs, the page Appliances says what a device costs an hour below what it draws, and what the open room or the whole home does beside
+its name. A device's window has the cost of its run (`energy` 0.11.0). A home without costs looks as before.
+
 ## 0.71.0 (unreleased) · Virtual meters (SPEC-115)
 
 Nothing to do. With `energy-meter` 0.3.0 a device's window and curve come from its virtual meter; a run from before it is read at the plug.

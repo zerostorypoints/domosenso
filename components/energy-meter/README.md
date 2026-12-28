@@ -64,6 +64,16 @@ devices:
   entity id of its own, change the device's `meter` and render: the counter goes on. Under the old plug's id a higher reading would be counted as used. In Home Assistant's Energy settings enter the virtual meter, not the plug. The past of the plug: `domosenso history` ([how](UPGRADE.md)).
 - `role: device` is for a meter of one consumer. It is in no room by itself; put the consumer in `devices` and name the meter's sensors there.
 
+## What it costs
+
+`cost: {currency: EUR}` in the inputs counts money beside each kWh: `sensor.energy_meter_device_<id>_cost`, `_<shared id>_cost`, `_area_<area>_cost`, and beside each power a
+`_cost_rate` per hour. It needs `energy` and a price; which price goes by the device's `supply` ([how](../energy/README.md#what-a-kwh-costs-at-each-place)). What is behind a meter has that meter's supply.
+
+- A cost begins at 0 when it is turned on. Nothing is worked out for the time before.
+- kWh without a known price are not guessed: `unpriced` counts them, and `complete` is false while they are more than 1 %.
+- A price that was wrong: put the inputs right, make a backup of Home Assistant, then `domosenso recost <target> --from <day> --to <day> --plan` and `--apply`. `--as <supply>` takes the
+  price of another place, `--prices <file>` a list.
+
 ## Role and sign
 
 | role | above zero, and `energy` | below zero, and `energy_returned` |

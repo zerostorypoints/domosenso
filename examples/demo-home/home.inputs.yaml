@@ -28,6 +28,16 @@ outside:
 weather: weather.forecast_home
 energy:
   price: sensor.electricity_price
+  # Two places (SPEC-115): the house behind the inverter, and the workshop on the grid's own line.
+  supplies:
+    - {id: workshop, name: Workshop, fed_by: [{from: grid, power: {sum: [{entity: sensor.office_desk_power}]}}]}
+    - id: house
+      name: House
+      fed_by:
+        - {from: grid, power: {sum: [{entity: sensor.inverter_grid_power}]}}
+        - {from: solar, power: {sum: [{entity: sensor.inverter_pv_power}]}}
+        - {from: battery, power: {sum: [{entity: sensor.inverter_battery_power}]}}
+  battery: {charged_from: house, power: sensor.inverter_battery_power, level: sensor.inverter_battery_soc, capacity: 10}
   loads:
     - id: printer
       label: 3D printer

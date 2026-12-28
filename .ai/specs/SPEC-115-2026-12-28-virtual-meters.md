@@ -1,7 +1,7 @@
 # SPEC-115 A virtual meter for everything that is measured
 
-Status: the design approved 2026-12-28 by the owner of the home it is tried in. **Stage 1 is built**, stages 2 and 3 are not; the trial comes before the merge.
-Base: SPEC-103 (meters), SPEC-112 (one list of devices), SPEC-113 (shared meters and rooms). Stage 1: energy-meter 0.3.0, appliances 0.8.0, energy 0.9.0, ramka 0.71.0.
+Status: the design approved 2026-12-28 by the owner of the home it is tried in. **Stages 1 and 2 are built**, stage 3 is not; the trial comes before the merge.
+Base: SPEC-103 (meters), SPEC-112 (one list of devices), SPEC-113 (shared meters and rooms). Stage 1: energy-meter 0.3.0, appliances 0.8.0, energy 0.9.0, ramka 0.71.0. Stage 2: energy-meter 0.4.0, energy 0.11.0, ramka 0.72.0.
 
 ## Intent
 
@@ -40,14 +40,22 @@ One rule for new aspects: what adds up is a counter of the family; everything el
 - Home Assistant's Energy settings may name the source or the virtual meter; the cards know both as one device by `source`.
 - `domosenso history` gives a virtual meter its source's past: it goes by `source`.
 
-## Stage 2: supplies and cost (not built)
+## Stage 2: supplies and cost
 
 - A home names its `supplies` in the home inputs, each with what flows into it: grid, sun, battery, another supply. A device or shared meter names its supply; what is behind a
-  meter has the meter's. Without any there is one for the whole home, with nothing to enter.
+  meter has the meter's. Without any there is one for the whole home, with nothing to enter. Supplies that feed one another in a ring are refused.
 - The price of a supply is the average of what flows in, weighted by power. The grid costs the tariff of the moment, the sun nothing or what the home would be paid for it, the
   battery what its content cost, with its losses.
 - The battery's account: what goes in adds its kWh and money; 1 kWh out removes `1 ÷ efficiency` kWh with their money, and costs that. Nothing is left over.
-- Cost is a counter of money: each step of the energy × the average price since the last step. A price that was wrong can be put right from the hourly statistics.
+- Cost is a counter of money: each step of the energy × the average price since the last step. A price that was wrong can be put right from the hourly statistics
+  (`domosenso recost`).
+- `energy` works the prices out (`sensor.energy_supply_<id>_price`, with the parts of its sources in `mix`; `sensor.energy_battery_content_price`), every minute and when the tariff
+  changes. `energy-meter` counts: `_cost` beside each `_energy` and `_cost_rate` beside each `_power`, of devices, shared meters and rooms. Its input `cost` turns that on.
+- A step without a price is not guessed: its kWh stand in `unpriced`. While they are more than 1 % of those with a price, `complete` is false and the screens write "~".
+- While the price is unknown, a battery that charges keeps the average of its content. Its efficiency comes from its own counters, or is taken as 85 % and marked `assumed`.
+- `_cost_rate` is not recorded: it is the power times the price, and both are.
+- On the screens the cost takes the place of the percentages, which the bars show. A home without costs looks as before. The whole home's rate is that of the bought power; what the
+  battery's content cost is not in it.
 
 ## Stage 3: green energy (not built)
 
@@ -55,5 +63,7 @@ A counter of the kWh from the sun, directly or through the battery. "Green: yes,
 
 ## Limits
 
+- A price is up to a minute old, and one inside an hour is a mean when a day is worked out again: that may differ a little from what was counted live.
+- How far a phase is fed by the sun or by the battery is told by power at one moment, not measured.
 - A counter that begins at 0 may lose its first step in the room that adds it up, as a new meter does.
 - What a source counted while Home Assistant was stopped is added at its first reading afterwards, in one step.

@@ -50,6 +50,33 @@ the cost a second time.
   cost card says since when it counts until the first full week begins.
 - The week begins on Monday.
 
+### What a kWh costs at each place
+
+`sensor.energy_supply_home_price` is the average price of what feeds the home now, weighted by power: the grid costs the tariff, the sun nothing or what you would be paid for it, the
+battery what its content cost, its losses included. With `energy-meter` 0.4.0 each device's cost is counted by it.
+
+Not every home is one place. Where phases differ, or some circuits hang behind a battery, name them in the home inputs, and at each device its `supply`:
+
+```yaml
+# domosenso/home.inputs.yaml
+energy:
+  price: sensor.electricity_price
+  supplies:
+    - {id: garage, name: Garage, fed_by: [{from: grid, power: {sum: [{entity: sensor.garage_line_power}]}}]}
+    - id: house
+      name: House
+      fed_by:
+        - {from: grid, power: {sum: [{entity: sensor.house_line_power}]}}
+        - {from: solar, power: {sum: [{entity: sensor.inverter_pv_power}]}}
+        - {from: battery, power: {sum: [{entity: sensor.inverter_battery_power}]}}
+  battery: {charged_from: house, power: sensor.inverter_battery_power, level: sensor.inverter_battery_soc, capacity: 10, charged_total: sensor.inverter_charged, discharged_total: sensor.inverter_discharged}
+```
+
+- `from` may be another supply. A power below zero flows out and counts as nothing. Each phase is an entry of its own.
+- `factor` turns a sign round (`-1`) or takes a part of a reading.
+- The battery's account begins with `start_price` for what is in it, else with the grid's price of that moment.
+- Test it as a shared meter: switch 1 kW on behind the device's socket, and see which phase follows.
+
 ## The advice
 
 Each load costs its energy at the price of its hours, less the sun left over. It says `wait` when the cheapest start
