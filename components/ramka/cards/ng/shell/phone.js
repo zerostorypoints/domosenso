@@ -39,6 +39,9 @@ ${P} .cal .legend { flex-wrap: wrap; gap: 4px 14px; }
 ${P} .cal .wd { flex: none; min-height: 52px; padding: 8px 0; }
 ${P} .cal .wd .e { white-space: normal; align-items: baseline; }
 
+/* Appliances: beside the picture of a room's one device a state of two words rather gets smaller than it takes a second line. */
+${P} .apl[data-count="1"][data-words="beside"] .say:has(> .pw:not([hidden])) > .big { font-size: max(var(--t-title), min(var(--most), calc(100cqw / var(--whole)))); }
+
 /* Status: two in a row upright, four on its side; the tiles measure themselves, so their rows have a height. */
 ${P} div.st { grid-template: none !important; }
 ${P} div.st .st-sec { grid-template-rows: auto auto; }
