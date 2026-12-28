@@ -6,14 +6,14 @@ import { HEAP, blows, filled, frameAt, isOpen, loaded, newFrame, isLit, sceneOf,
 import { applianceCss } from "../design/tokens.js";
 import { kindOf } from "./appliance-kinds.js";
 import { plainPicture } from "./appliance-plain.js";
-import { AIR_CSS, FOOD_CSS, PATCHES, TV_HIGH, pictureUrl, screenCss, cupSteam, spoutBox } from "./appliance.js";
+import { AIR_CSS, FOOD_CSS, PATCHES, TV_HIGH, pictureUrl, middleOf, screenCss, cupSteam, spoutBox } from "./appliance.js";
 import { KITCHEN_CSS, bubblesHtml, embersHtml, steamHtml, tankEmberHtml } from "./appliance-kitchen.js";
 
 const CSS = `
 :host { ${applianceCss()} display: block; position: relative; width: 100%; height: 100%; container-type: size; pointer-events: none; }
 img, i { position: absolute; display: block; margin: 0; }
 /* The clear margin of the picture hangs over the sides, as in the moving one. */
-.frame { position: absolute; left: 50%; bottom: 0; height: min(100cqh, 150cqw); aspect-ratio: 880 / 1100; transform: translateX(-50%); }
+.frame { --high: min(100cqh, 150cqw); position: absolute; left: 50%; bottom: calc(50cqh - var(--high) * (1 - var(--mid, .5))); height: var(--high); aspect-ratio: 880 / 1100; transform: translateX(-50%); }
 .frame::before { content: ""; position: absolute; left: 7%; width: 86%; bottom: 1.6%; height: 6%; background: var(--app-floor); }
 .frame[data-slim]::before { left: 19%; width: 62%; }
 .frame[data-wall]::before { display: none; }
@@ -21,7 +21,7 @@ img, i { position: absolute; display: block; margin: 0; }
 /* Nothing is seen before the machine's own picture: else its drum would hang in the air. */
 .frame:not([data-there]) { visibility: hidden; }
 /* The door needs room to its left: the machine steps back for it, unless the place is wide enough for both (slotOf). */
-.frame[data-open] { transform: translateX(-33%) scale(.62); transform-origin: 50% 96%; }
+.frame[data-open] { transform: translateX(-33%) scale(.62); transform-origin: 50% calc(var(--mid, .5) * 100%); }
 @container (min-aspect-ratio: 112 / 100) { .frame[data-open] { transform: translateX(-22.3%); } }
 .body, .in { left: 0; top: 0; width: 100%; height: 100%; }
 .open { left: -50%; top: 0; width: 150%; height: 100%; }
@@ -128,6 +128,7 @@ export function stillPicture(host, machine) {
     t.innerHTML = html(m, scene);
     const frame = t.content.firstChild;
     frame.dataset.scene = scene;
+    frame.style.setProperty("--mid", middleOf(geo, blows(scene)).toFixed(4));
     frame.toggleAttribute("data-open", isOpen(m)); frame.toggleAttribute("data-slim", geo.box[2] < .6);
     root.append(frame);
     // By `load`, not decode(): a hidden page (the screen is off) holds decode() back, and the tile would be empty when it

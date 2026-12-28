@@ -447,6 +447,8 @@
         const r = el.getBoundingClientRect();
         // What stands in a part made to scroll sideways may be wider than it; the part itself may not.
         if (el.parentElement?.closest("[data-scrolls], [data-strip]")) continue;
+        // A large device's picture runs out over its tile, which cuts it.
+        if (el.closest(".ast .pic")) continue;
         // Decorative layers (aria-hidden, e.g. a blurred cover clipped by its card) may extend past the edge.
         if (r.width > 0 && el.getAttribute("aria-hidden") !== "true" && (r.right > width + 1 || r.left < -1)) out.push(`${el.localName}.${String(el.className?.baseVal ?? el.className).split(" ")[0]} ${Math.round(r.left)}..${Math.round(r.right)}`);
         if (el.shadowRoot && el.getAttribute("aria-hidden") !== "true") walk(el.shadowRoot, out);
@@ -558,6 +560,24 @@
             } else if (r.width && pic?.width && r.left < pic.right - 1 && r.top < pic.bottom - 1) cut.push(`${name} "${el.textContent}" over its picture (${host.dataset.form}, ${Math.round(r.left - pic.right)})`);
             const line = host.querySelector(".curve")?.getBoundingClientRect();
             if (r.width && line?.height && r.bottom > line.top - 4) cut.push(`${name} "${el.textContent}" over its curve`);
+          }
+        }
+        // The whole home's devices (widgets/appliance-stage.js): every word of a large one whole, at the left of its picture and clear
+        // of the one above it; a row of the list may cut its words with dots. All on the screen, but on a phone, which scrolls.
+        if (host.classList?.contains("ast") || host.classList?.contains("asr")) {
+          const c = host.getBoundingClientRect(), name = host.dataset.machine ?? host.dataset.appliance, row = host.classList.contains("asr"), end = row ? c.right : c.left + parseFloat(host.style.getPropertyValue("--left"));
+          if (host.localName === "button" && (c.height < 44 || c.width < 44)) cut.push(`${name}: ${Math.round(c.width)}x${Math.round(c.height)}, too small to hit`);
+          if (innerWidth > 560 && !host.closest('.stage[data-form="phone"]') && (c.bottom > innerHeight + 1 || c.top < 0)) cut.push(`${name} is not on the screen (${Math.round(c.top)}..${Math.round(c.bottom)})`);
+          if (!host.querySelector(row ? ".pic > span" : ".pic").firstElementChild?.shadowRoot?.querySelector(".frame[data-there] img, .frame > .shake img, svg")) cut.push(`${name} has no picture`);
+          let low = -Infinity;
+          for (const el of host.querySelectorAll(".nm, .rm, .big, .do, .ln, .ct")) {
+            if (el.hidden || !el.textContent) continue;
+            const range = document.createRange(); range.selectNodeContents(el);
+            const r = range.getBoundingClientRect(), air = r.height / Math.max(1, new Set([...range.getClientRects()].map((q) => Math.round(q.top))).size) * .16, dots = row || el.matches(".rm");
+            if (!r.width) continue;
+            if (r.top + air < c.top || r.bottom - air > c.bottom || r.left < c.left || (!dots && r.right > end - 2)) cut.push(`${name} "${el.textContent}" ${r.right > end - 2 ? `over its picture (${Math.round(r.right - end)})` : "outside its tile"}`);
+            if (!row && r.top + air < low - 1) cut.push(`${name} "${el.textContent}" runs into the words above it`);
+            low = r.bottom - air;
           }
         }
         // Among more than three machines the names of the large ones are whole.

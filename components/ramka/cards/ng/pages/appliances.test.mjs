@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import "../../testing/dom-env.mjs";
 import { makeContext } from "../core/context.js";
 import { APPLIANCES, isAsleep } from "./appliances.js";
-import { bandsOf, cellOf, planOf } from "./appliances-home.js";
 import { HOME } from "../widgets/room-power.js";
 import { roomsIn } from "../widgets/appliance-rooms.js";
 import { clearRuns } from "../widgets/appliance-run.js";
@@ -332,65 +331,17 @@ test("more than one space opens with the whole home, as does a space that vanish
   assert.deepEqual([v.host.querySelector(".aph"), v.cards(), APPLIANCES.title(next)], [null, ["washer", "dishwasher"], "Kuchnia"], "one space is left");
 });
 
-test("the whole home: a room's name leads to it, a device opens as in its room", (t) => {
+test("the whole home: a room's button leads to it, a device opens as in its room", (t) => {
   const went = [], opened = [], ctx = Object.assign(ctxOf([washer(), dryer(), dishes()], { went, config: { helpers: { appliances_motion: "input_select.motion" } } }), { openSheet: (id) => opened.push(id) }), v = show(ctx, t);
-  assert.deepEqual([...v.host.querySelectorAll("[data-room]")].map((b) => [b.dataset.room, b.textContent.trim()]), [["bathroom", "Łazienka"], ["kitchen", "Kuchnia"]]);
-  v.host.querySelector('[data-room="kitchen"]').click();
+  assert.deepEqual(v.cards().map((id) => v.text(id, v.card(id).matches(".ast") ? ".rm" : ".do")), ["Łazienka", "Kuchnia", "Łazienka"]);
+  v.host.querySelector('[data-view="kitchen"]').click();
   assert.deepEqual(went.pop(), { page: "appliances", sub: "kitchen" });
   v.card("dryer").click();
   assert.equal(opened.length, 1);
   assert.ok([...["washer", "dryer", "dishwasher"].map((id) => `sensor.appliances_${id}`), "input_select.r_mode", "input_select.motion"].every((id) => v.page.entities.includes(id)));
-  // One that comes gets its place; a room that goes takes its name along.
+  // One that comes gets its place.
   v.page.update(ctxOf([washer(), dryer(), m("washer_2", "ready", { ...bath, area: "cellar", area_name: "Piwnica" })]));
-  assert.deepEqual([[...v.host.querySelectorAll("[data-room]")].map((b) => b.dataset.room), v.cards()], [["bathroom", "cellar"], ["washer", "dryer", "washer_2"]]);
-});
-
-test("the whole home: a run's line that goes as a room comes breaks nothing, and a finished run is read once", async (t) => {
-  clearRuns();
-  let asked = 0;
-  const from = +new Date(iso(13, 40)) / 1000, meter = (state, over) => [dishes({ readings: { power: "sensor.p" }, ...over }), ["sensor.p", { state: "60", attributes: { unit_of_measurement: "W" } }]].map((e, i) => (i ? e : [e[0], { ...e[1], state }]));
-  const next = (entries) => { const c = ctxOf(entries); c.hass.callWS = async () => { asked++; return { "sensor.p": [{ s: "60", lu: from }, { s: "2000", lu: from + 600 }] }; }; return c; };
-  const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
-  const over = [washer(), ...meter("done", { finished: iso(14, 20) })], v = show(next(over), t);
-  await settle();
-  assert.equal(v.card("dishwasher").querySelector(".curve").hidden, false);
-  for (let i = 0; i < 8; i++) { t.mock.timers.tick(60000); v.page.update(next(over)); await settle(); }
-  assert.equal(asked, 1);
-  assert.doesNotThrow(() => v.page.update(next([...meter("ready", { since: null }), washer(), m("dryer", "ready", { area: "attic", area_name: "Strych" })])));
-  assert.equal(v.cards().length, 3);
-});
-
-test("a room opened from its card's head hands the focus to its button in the row", (t) => {
-  const list = [washer(), dishes()], v = show(ctxOf(list), t);
-  v.host.querySelector('[data-room="kitchen"]').focus();
-  v.page.update(ctxOf(list, { sub: "kitchen" }));
-  assert.equal(document.activeElement?.dataset.view, "kitchen");
-});
-
-test("rooms stand in bands as they fit, each filled to its width, one with more devices than columns in rows of its own", () => {
-  assert.deepEqual(bandsOf([2, 1, 1], 2), [{ rooms: [0], span: 2, rows: 1 }, { rooms: [1, 2], span: 2, rows: 1 }]);
-  assert.deepEqual(bandsOf([2, 2, 1], 3), [{ rooms: [0], span: 2, rows: 1 }, { rooms: [1, 2], span: 3, rows: 1 }]);
-  assert.deepEqual(bandsOf([5, 1], 2), [{ rooms: [0], span: 2, rows: 3 }, { rooms: [1], span: 1, rows: 1 }]);
-  assert.deepEqual(cellOf(bandsOf([2, 1, 1], 2), { w: 1164, h: 614 }), { w: 575, h: 250 });
-});
-
-const SIZES = { nm: [15, 24, 13], big: [20, 64, 16], ln: [13, 17, 15], rest: 24, whole: 150 };
-const said = (n) => Array.from({ length: n }, () => ({ name: "Suszarka", big: "Można wyjąć", said: [["od 20:42"], ["od 20:42"], ["od 20:42"]] }));
-test("the whole home gives all machines one height, open door or not, and all words one size", () => {
-  const four = planOf([2, 1, 1], said(4), { w: 1164, h: 623 }, SIZES, { slot: 1.14 }), { fit } = four;
-  assert.deepEqual([four.cols, fit.form, new Set(fit.items.map((i) => i.big)).size, Math.round(fit.pw)], [2, "beside", 1, Math.round(fit.tall * 1.14)]);
-  assert.ok(fit.tall > 200, `${fit.tall}`);
-  const many = planOf([2, 2, 1, 3, 3, 3], said(14), { w: 1164, h: 623 }, SIZES, { slot: .74 });
-  assert.deepEqual([many.fit.form, many.head < four.head], ["beside", true], "whole machines, the heads lower");
-  const dense = planOf([2, 2, 1, 3, 3, 3], said(14), { w: 984, h: 440 }, SIZES, { slot: .74 });
-  assert.deepEqual([dense.fit.form, new Set(dense.fit.items.map((i) => i.big)).size], ["crop", 1], "else their telling parts");
-  assert.ok(planOf([9, 9, 9], said(27), { w: 360, h: 600 }, SIZES, { slot: .74 }).cell.h >= 150, "a phone rather scrolls");
-});
-
-test("a run with a meter has its line where the words leave room for it", () => {
-  const tiles = said(4).map((t, i) => ({ ...t, curve: i === 2 })), cv = (box) => planOf([2, 1, 1], tiles, box, SIZES, { slot: 1.14 }).fit.items.map((i) => i.cv > 0);
-  assert.deepEqual(cv({ w: 1164, h: 623 }), [false, false, true, false]);
-  assert.deepEqual(cv({ w: 984, h: 440 }), [false, false, false, false]);
+  assert.deepEqual(v.cards(), ["washer", "dryer", "washer_2"]);
 });
 
 test("the row of rooms says less, then takes more rows, before a name is cut", () => {
@@ -625,10 +576,10 @@ test("the whole home says each device's power too, and a new reading is drawn", 
   Object.assign(ctx.hass.states, plug); Object.assign(next.hass.states, plug, { "sensor.p": val("0.02", "kW") });
   const v = show(ctx, t);
   assert.ok(v.host.querySelector(".aph"));
-  assert.deepEqual([watts(v, "dishwasher"), watts(v, "dryer")], ["1960 W", "—"]);
+  assert.deepEqual([v.text("dishwasher", ".big"), v.text("dryer", ".big")], ["1960 W", "—"]);
   assert.doesNotMatch(all(v), NO_MORE);
   v.page.update(next);
-  assert.equal(watts(v, "dishwasher"), "20 W");
+  assert.equal(v.text("dishwasher", ".big"), "20 W");
 });
 
 test("an open room is called by its name and has its sum beside it; the whole home has the home's use", (t) => {

@@ -318,7 +318,7 @@ export function matrix() {
     // The whole home, a card per room, up to fourteen devices; with doors that stand open; and a room of it under the row of rooms.
     const bar = ".apr [data-view=whole-home]";
     for (const [mode, theme] of Object.entries(THEMES)) {
-      for (const e of ["home", "homeopen", "homebig", "homefull"]) cases.push({ name: `appliances-${e}-${mode}-${s}`, query: { ...page, theme, machines: e, ...(width > 560 && { notices: "hub", hub: "one" }), expect: `.aph .apt[data-form],${bar}[aria-pressed=true]` }, width, height });
+      for (const e of ["home", "homeopen", "homebig", "homefull"]) cases.push({ name: `appliances-${e}-${mode}-${s}`, query: { ...page, theme, machines: e, ...(width > 560 && { notices: "hub", hub: "one" }), expect: `.aph .ast,${bar}[aria-pressed=true]` }, width, height });
       for (const e of ["home", "homeopen"]) cases.push({ name: `appliances-${e}room-${mode}-${s}`, query: { ...page, theme, machines: e, page: "appliances/bathroom", expect: `${bar}[aria-pressed=false],.apr [data-view=bathroom][aria-pressed=true]` }, width, height });
     }
     // A washer with a meter beside a dryer without one: power for the one, the course of its program for the other.

@@ -93,7 +93,7 @@ const up = (app) => app._onSwipe("up"), down = (app) => app._onSwipe("down");
 const round = (app, n) => { const seen = [stepOf(app)]; for (let i = 1; i < n; i++) { mock.timers.tick(20000); seen.push(stepOf(app)); } return seen; };
 const LAUNDRY = "appliances:bathroom", KITCHEN = "appliances:kitchen", ALL = "appliances";
 const side = (app, dir = "left") => app._onSwipe(dir);
-const roomsShown = (app) => [...app.shadowRoot.querySelectorAll(".aph[data-far] .rm b")].map((b) => b.textContent);
+const roomsShown = (app) => [...new Set([...app.shadowRoot.querySelectorAll(".aph[data-far] [data-appliance]")].map((c) => c.querySelector(c.matches(".ast") ? ".rm" : ".do").textContent.split(" \u00b7 ").at(-1)))];
 
 // ---- The three modes
 
@@ -676,7 +676,7 @@ test("all rooms: nothing there can be pressed; a tap opens the page, in a room t
     const app = appOf(hassOf({ rotation: "appliances", over: { ...washer("ready"), ...dishes() } }));
     if (turn) side(app);
     assert.equal($(app, ".amb-step button"), null);
-    $(app, turn ? ".aap" : ".aph .rm").dispatchEvent(new window.MouseEvent("click", { bubbles: true, composed: true }));
+    $(app, turn ? ".aap" : ".aph").dispatchEvent(new window.MouseEvent("click", { bubbles: true, composed: true }));
     return app.hass.calls.filter(([, e]) => e === helpers.page).at(-1)[2];
   };
   assert.equal(go(false), "appliances");

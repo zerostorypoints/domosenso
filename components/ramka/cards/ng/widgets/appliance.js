@@ -12,7 +12,7 @@
 // All machines share one requestAnimationFrame loop. It runs only while something moves or blends and
 // stops while the page is hidden or a machine is asleep.
 import { ARMS, GEOMETRY } from "../art/appliances/geometry.js";
-import { filled, FOAM, FOLDS, GARMENTS, HEAP, armWidth, blendFrame, frameAt, isLit, isOpen, loaded, moving, newFrame, sceneOf, stillFor, toneOf, waterLevel } from "../design/appliance-motion.js";
+import { blows, filled, FOAM, FOLDS, GARMENTS, HEAP, armWidth, blendFrame, frameAt, isLit, isOpen, loaded, moving, newFrame, sceneOf, stillFor, toneOf, waterLevel } from "../design/appliance-motion.js";
 import { airPainter, paintDigits, paintGlass, painter } from "../design/appliance-paint.js";
 import { applianceCss } from "../design/tokens.js";
 import { kindOf as factsOf } from "./appliance-kinds.js";
@@ -100,8 +100,9 @@ const CSS = `
 :host { ${applianceCss()} display: block; position: relative; width: 100%; height: 100%; container-type: size; pointer-events: none; }
 img, canvas, i { position: absolute; display: block; margin: 0; }
 /* --room: how high the picture may be for the host's width; more than 125cqw lets its clear margins hang over the sides. */
-.frame { position: absolute; left: 50%; bottom: 0; height: min(100cqh, var(--room, 125cqw)); aspect-ratio: 880 / 1100; margin-left: calc(min(100cqh, var(--room, 125cqw)) * -.4);
-  transform-origin: 50% 96%; }
+/* --mid: how far down its frame the machine's middle is: that is the host's middle, so that none stands lower than another. */
+.frame { --high: min(100cqh, var(--room, 125cqw)); position: absolute; left: 50%; bottom: calc(50cqh - var(--high) * (1 - var(--mid, .5))); height: var(--high); aspect-ratio: 880 / 1100; margin-left: calc(var(--high) * -.4);
+  transform-origin: 50% calc(var(--mid, .5) * 100%); }
 .frame::before { content: ""; position: absolute; left: 7%; width: 86%; bottom: 1.6%; height: 6%; background: var(--app-floor); }
 .frame[data-slim]::before { left: 19%; width: 62%; }
 .frame[data-waiting] { opacity: 0 !important; }
@@ -134,7 +135,7 @@ ${FOOD_CSS}.arm { left: 0; width: 100%; height: 6.25%; }
 .air { left: 4%; width: 92%; top: 38.4%; height: 60%; position: absolute; }
 .plume { background: var(--app-air); }
 /* Only a door that opens or shuts before one's eyes moves the picture; a page that opens, or a new size, does not. */
-:host([data-turning]) .frame { transition: transform .5s ease; }
+:host([data-turning]) .frame { transition: transform .5s ease, bottom .5s ease; }
 :host([data-turning]) .glass, :host([data-turning]) .open { transition: opacity .5s ease; }
 /* A display without digits still says that the machine is on. */
 :host([data-lit]) .standby { opacity: 1; }
@@ -157,6 +158,8 @@ export const screenCss = (height) => `/* A TV is low: at the floor it would leav
 .patch[data-tone="light"] { left: 26%; top: -62%; background: var(--app-scene-light); }
 .sheen { left: 0; top: 0; width: 100%; height: 100%; background: var(--app-sheen); }
 `;
+// Where the middle of what is seen is, from the frame's top; of a unit on the wall with the air under it, while it blows.
+export const middleOf = (geo, blowing = false) => (geo.wall && blowing ? .575 : geo.box[1] + geo.box[3] / 2);
 export const TV_HIGH = "min(100cqh, 122cqw)";
 export const PATCHES = ["water", "heat", "light"];
 // It drifts by itself: transforms only, so the loop above rests while a TV is on.
@@ -481,12 +484,14 @@ export function mountMachine(host, options) {
     if (failed || kindOf(seen) !== kind) { build(); first = true; }
     el.dataset.size = opts.size;
     const door = isOpen(seen);
-    if (!first && !losing && !resting() && door !== el.hasAttribute("data-open")) {
+    const middle = middleOf(GEOMETRY[`${kindOf(seen)}-closed`], blows(next)).toFixed(4), was = el.style.getPropertyValue("--mid");
+    if (!first && !losing && !resting() && (door !== el.hasAttribute("data-open") || (was && was !== middle))) {
       el.toggleAttribute("data-turning", true);
       clearTimeout(turning);
       turning = setTimeout(() => el.toggleAttribute("data-turning", false), TURN);
     }
     el.toggleAttribute("data-open", door);
+    el.style.setProperty("--mid", middle);
     el.toggleAttribute("data-asleep", Boolean(opts.asleep));
     if (first || next !== scene || motionNow !== motion || full !== loadTo) {
       clearTimeout(nap); nap = 0;

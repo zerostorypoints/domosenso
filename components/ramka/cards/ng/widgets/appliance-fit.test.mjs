@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { about, fitBeside, fitTiles, wideOf } from "./appliance-fit.js";
+import { about, fitTiles, wideOf } from "./appliance-fit.js";
 
 // The page's sizes (design/tokens.js): the least and the most of name, large text and line; rest: the large text of one at rest.
 const NEAR = { nm: [15, 24], big: [20, 64], ln: [13, 17], rest: 24, whole: 150 };
@@ -79,8 +79,6 @@ test("a tile's power is the largest of its words, on a line of its own; in a str
   }
   const narrow = at(150, 240, "Jetzt ausräumen", "1800\u00a0W");
   assert.ok(one(narrow).whole && one(narrow).tw <= 150 && one(narrow).th > one(at(150, 240, "Jetzt ausräumen")).th, "its own line");
-  const beside = (power) => fitBeside([{ ...tile("Dishwasher", "24\u00a0min", "Rinsing"), power }], { w: 380, h: 190 }, NEAR);
-  assert.ok(beside("1800\u00a0W").tall <= beside().tall && beside("1800\u00a0W").items[0].whole);
 });
 
 test("a cost takes a line below the power, and the words give it its place", () => {
@@ -91,18 +89,8 @@ test("a cost takes a line below the power, and the words give it its place", () 
   assert.ok(one({ power: "5\u00a0W", cost: ["12.15\u00a0zł/h"] }).whole);
 });
 
-test("a home too full for whole machines says in large what they draw, all in one size, before the line below", () => {
-  const near = { nm: [15, 21, 13], big: [20, 40, 15], ln: [13, 18, 12], rest: 30, whole: 150 }, name = (big, power, cost) => ({ name: "Oven", big, power, cost, said: [["Since 20:31"], ["Since 20:31"], ["Since 20:31"]], rest: false });
-  const all = [name("Runs", "1789\u00a0W", ["1.05\u00a0€/h", "24 h: 0.46\u00a0€"]), name("Unknown", "\u2014"), name("Off", "0\u00a0W", ["24 h: 0.46\u00a0€"])];
-  const f = fitTiles(all, { w: 166, h: 127 }, near, { even: true, aside: false });
-  assert.equal(f.form, "crop");
-  assert.deepEqual([new Set(f.items.map((i) => i.power)).size, new Set(f.items.map((i) => i.big)).size], [1, 1]);
-  assert.ok(f.items[0].power >= 127 * .2 && f.items[0].power >= 1.8 * f.items[0].big, JSON.stringify(f.items[0]));
-  assert.ok(f.items.every((i) => i.whole && i.th <= 127));
-});
-
 test("a sun beside the cost has its width counted", () => {
-  const near = { nm: [15, 21], big: [20, 40], ln: [13, 18], rest: 30, whole: 150 }, one = (more) => fitTiles([{ name: "Dishwasher", big: "Rinsing", said: [["Ends 22:19"]], rest: false, power: "5\u00a0W", cost: "12.15\u00a0zł/h", ...more }], { w: 300, h: 330 }, near).items[0];
+  const near = { nm: [15, 21], big: [20, 40], ln: [13, 18], rest: 30, whole: 150 }, one = (more) => fitTiles([{ name: "Dishwasher", big: "Rinsing", said: [["Ends 22:19"]], rest: false, power: "5\u00a0W", cost: ["12.15\u00a0zł/h", "24 h: 10.46\u00a0zł"], ...more }], { w: 300, h: 330 }, near).items[0];
   assert.ok(one({ sun: true }).tw > one({}).tw || one({ sun: true }).big < one({}).big);
   assert.deepEqual(one({ sun: false }), one({}));
 });

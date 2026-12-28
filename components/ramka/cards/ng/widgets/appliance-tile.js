@@ -140,14 +140,16 @@ const SIZES = {
   near: { nm: ["--t-ctl", "--t-sheet", "--t-cap"], big: ["--t-amb-pill", "--v-l", "--t-body"], ln: ["--t-cap", "--t-lead"], rest: "--v-xs", whole: 150 },
   far: { nm: ["--t-scr-cap", "--t-scr-time", "--t-ctl"], big: ["--t-scr-cond", "--v-apl", "--t-lead"], ln: ["--t-scr-cap", "--t-scr-cond", "--t-ctl"], rest: "--t-scr-event", whole: 170 },
 };
+const pxIn = (el) => { const css = getComputedStyle(el); return (k) => parseFloat(css.getPropertyValue(k)) || parseFloat(TOKENS.scale[k]); };
+// {nm: [names of tokens]} as {nm: [px]}, as they are on this screen.
+export const pxOf = (el, pairs, px = pxIn(el)) => Object.fromEntries(Object.entries(pairs).map(([k, v]) => [k, v.map(px)]));
 export function sizesOf(el, far) {
-  const css = getComputedStyle(el), px = (k) => parseFloat(css.getPropertyValue(k)) || parseFloat(TOKENS.scale[k]);
-  const { rest, whole, ...pairs } = SIZES[far ? "far" : "near"];
-  return { ...Object.fromEntries(Object.entries(pairs).map(([k, v]) => [k, v.map(px)])), rest: px(rest), whole };
+  const px = pxIn(el), { rest, whole, ...pairs } = SIZES[far ? "far" : "near"];
+  return { ...pxOf(el, pairs, px), rest: px(rest), whole };
 }
 
 // How wide a text is in the page's own font, in em: measured once, in a line that nobody sees.
-function rulerOf(host) {
+export function rulerOf(host) {
   const known = new Map(), EM = 100, line = document.createElement("span");
   line.className = "apt-ruler"; line.setAttribute("aria-hidden", "true"); line.innerHTML = "<span></span>";
   return { forget: () => known.clear(), remove: () => line.remove(),
@@ -166,22 +168,12 @@ function rulerOf(host) {
 }
 
 // Keeps the tiles of a screen fitted: by their words and, as the host changes, by their size. Where one has a curve (`curve`)
-// and they are high enough for it, all leave their foot free, so that the pictures stand level. plan(tiles, sizes, width): the host's
-// own way to fit them into its box(), which also places them (pages/appliances-home.js); shape: what else it depends on.
+// and they are high enough for it, all leave their foot free, so that the pictures stand level.
 const CURVE_FROM = 190, CURVE_FOOT = 50;
-export function fitter(host, { far = false, box = null, plan = null } = {}) {
-  let cards = [], strip = false, shape = null, last = "";
+export function fitter(host, { far = false } = {}) {
+  let cards = [], strip = false, last = "";
   const ruler = rulerOf(host);
-  function planned() {
-    if (!cards.length) return;
-    const tiles = cards.map((c) => ({ ...c.words(), curve: !!c.curve?.() })), sizes = sizesOf(host, far), key = JSON.stringify([box(), shape, sizes, tiles]);
-    if (key === last && cards.every((c) => c.el.dataset.form)) return;
-    last = key;
-    const f = plan(tiles, sizes, ruler.width);
-    cards.forEach((c, i) => c.fit(f, f.items[i]));
-  }
   function fit() {
-    if (plan) { planned(); return; }
     const w = cards[0]?.el.offsetWidth, full = cards[0]?.el.offsetHeight;
     if (!w || !full) return;
     const foot = full >= CURVE_FROM && cards.some((c) => c.curve?.()), h = foot ? full - CURVE_FOOT : full;
@@ -197,7 +189,7 @@ export function fitter(host, { far = false, box = null, plan = null } = {}) {
   // A font that comes later has other widths.
   const again = () => { ruler.forget(); last = ""; fit(); };
   document.fonts?.addEventListener?.("loadingdone", again);
-  return { width: ruler.width, set(list, o = {}) { cards = list; strip = !!o.strip; shape = o.shape ?? null; fit(); }, fit, destroy() { seen?.disconnect(); ruler.remove(); document.fonts?.removeEventListener?.("loadingdone", again); } };
+  return { width: ruler.width, set(list, o = {}) { cards = list; strip = !!o.strip; fit(); }, fit, destroy() { seen?.disconnect(); ruler.remove(); document.fonts?.removeEventListener?.("loadingdone", again); } };
 }
 
 // A machine at rest as its name; its state is a word of its own only where it is no plain rest.
