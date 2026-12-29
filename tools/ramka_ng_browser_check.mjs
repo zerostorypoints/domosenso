@@ -94,6 +94,11 @@ const AMBIENT = { far: { placement: "far" }, near: { placement: "near" }, empty:
 export function matrix() {
   const cases = [];
   const size = (s) => s.split("x").map(Number);
+  // The overview's photo, tapped: its window, also in Editorial, whose cards have no background to lend it.
+  for (const s of ["1280x800", "820x1180"]) for (const look of ["sharp", "editorial"]) for (const k of Object.keys(THEMES)) {
+    const [width, height] = size(s);
+    cases.push({ name: `photo-window-${look}-${k}-${s}`, query: { ui: "ambient", placement: "near", music: "paused", theme: THEMES[k], look, lang: "pl", ambientC: "home", tap: '[data-widget="photo"]', expect: ".amb dialog[open] img" }, width, height });
+  }
   for (const [view, theme, dims, photoShadow, options] of [
     ["photos", "light", "1100x720", "subtle", {ui:"dashboard", page:"photos"}],
     ["phone", "dark", "390x844", "off", {ui:"dashboard", page:"photos"}],

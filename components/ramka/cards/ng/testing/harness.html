@@ -42,7 +42,7 @@
   error, a horizontal overflow, a text cut off by its card across the room (the overview's
   Inside and Air), a layer problem on the top layer (an open sheet, else the header: a text cut off
   without an ellipsis, a sheet scrolling sideways, a button under the touch size --h-ctl or covered by
-  another layer, a line's parts overlapping), the bell in Ambient, a selector of &expect missing or
+  another layer, a line's parts overlapping, the page showing through a window), the bell in Ambient, a selector of &expect missing or
   of &absent present, or a header off the mode's inset or crowded (its title, clock and the content's
   edges at --inset-amb or --inset-dash; its items 12 px apart; the content 20 px under it in Ambient,
   12 in the Dashboard), so a headless run can read it with --dump-dom. The header's figures go into
@@ -141,10 +141,12 @@
     const out = [];
     const stage = root.querySelector(".stage");
     if (!stage) return out;
-    const sheet = root.querySelector(".sheet.on .card, dialog.zoom[open] .zm-bar");
+    const sheet = root.querySelector(".sheet.on .card, dialog.zoom[open] .zm-bar, .amb dialog[open]");
     const top = sheet ?? root.querySelector(".top");
     if (!top) return out;
     const where = sheet ? "sheet" : "header";
+    // A window over the page hides it: a drawing as its background (Editorial's --card) leaves the colour see-through.
+    if (sheet?.localName === "dialog" && /^(transparent|rgba\(.*, 0(\.\d+)?\))$/.test(getComputedStyle(sheet).backgroundColor)) out.push("sheet: the page shows through the window");
     const touch = parseFloat(getComputedStyle(stage).getPropertyValue("--h-ctl")) || 44;
     const name = (el) => `${el.localName}.${String(el.className?.baseVal ?? el.className).split(" ")[0]} "${el.textContent.trim().slice(0, 28)}"`;
     const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; };

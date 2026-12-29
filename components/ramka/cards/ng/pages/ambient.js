@@ -63,9 +63,14 @@ ${STATUS_CSS}
 .amb { display: flex; flex-direction: column; gap: var(--gap); }
 .amb-base, .amb-step { flex: 1; }
 .amb-shortcuts[hidden] { display: none; }
-.amb dialog { width: 90%; height: 90%; padding: var(--gap); border: none; background: var(--card); color: var(--text); }
-.amb dialog img { width: 100%; height: calc(100% - 60px); object-fit: contain; display: block; }
-.amb dialog button { min-height: 48px; padding: 0 24px; font: inherit; }
+/* The overview's photo, tapped: a window as the timer's, on a surface of its own. */
+.amb dialog { width: 90%; height: 90%; padding: 20px; border: 0; border-radius: var(--r-card); background: var(--surface); color: var(--text); box-shadow: var(--shadow-pop); }
+.amb dialog[open] { display: flex; flex-direction: column; gap: 16px; }
+.amb dialog::backdrop { background: var(--backdrop); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.amb dialog img { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
+.amb dialog div { flex: none; display: flex; justify-content: flex-end; gap: 10px; }
+.amb dialog button { min-height: 52px; padding: 10px 24px; }
+.amb dialog button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .amb { position: relative; height: 100%; min-height: 0; }
 .amb-base { display: grid; gap: var(--gap); height: 100%; min-height: 0; }
 .amb-base > *, .amb-group > * { min-width: 0; min-height: 0; }
@@ -353,7 +358,7 @@ export const AMBIENT = {
       if (!url || popup) return;
       pass.hold("picture", true);
       popup = document.createElement("dialog");
-      popup.innerHTML = '<img alt=""><button data-close-photo></button><button data-go="photos"></button>';
+      popup.innerHTML = '<img alt=""><div><button class="btn" data-go="photos"></button><button class="btn" data-close-photo autofocus></button></div>';
       popup.querySelector("img").src = url;
       popup.querySelector("[data-close-photo]").textContent = ctx.t("ng.shell.close");
       popup.querySelector("[data-go]").textContent = ctx.t("ng.rail.photos");

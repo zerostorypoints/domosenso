@@ -2,6 +2,11 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.80.3 (2026-12-29) · The photo's window over Ambient's overview
+
+Nothing to do. The window that opens from the photo on the overview has a background in the look Editorial too, where the page showed through around the photo, and its buttons look
+like Ramka's in every look: *Photos* and *Close*, at the right.
+
 ## 0.80.1 (2026-12-29) · Photos: a folder stays ticked when one inside it is unticked
 
 Restart Home Assistant after the deploy and reload the settings page. The choice is kept. In the album
