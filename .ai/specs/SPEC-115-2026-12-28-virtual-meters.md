@@ -1,7 +1,7 @@
 # SPEC-115 A virtual meter for everything that is measured
 
 Status: the design approved 2026-12-28 by the owner of the home it is tried in. **All three stages are built**; the trial comes before the merge.
-Base: SPEC-103 (meters), SPEC-112 (one list of devices), SPEC-117 (shared meters and rooms). Stage 1: energy-meter 0.3.0, appliances 0.8.0, energy 0.9.0, ramka 0.71.0. Stage 2: energy-meter 0.4.0, energy 0.11.0, ramka 0.72.0. Stage 3: energy-meter 0.5.0, energy 0.13.0, ramka 0.76.0.
+Base: SPEC-103 (meters), SPEC-112 (one list of devices), SPEC-117 (shared meters and rooms). Stage 1: energy-meter 0.3.0, appliances 0.8.0, energy 0.9.0, ramka 0.72.0. Stage 2: energy-meter 0.4.0, energy 0.11.0, ramka 0.72.0. Stage 3: energy-meter 0.5.0, energy 0.13.0, ramka 0.76.0.
 
 ## Intent
 

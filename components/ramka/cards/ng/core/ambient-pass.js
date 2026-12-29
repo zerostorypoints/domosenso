@@ -1,4 +1,5 @@
-// One deadline per mounted screen. A pause stores visible time, never elapsed wall time.
+// One deadline per mounted screen. A hold stores visible time, never elapsed wall time. `pause` is the person's: the
+// screen stays, its own views (a break's photos) go on turning, from the last one to the first again.
 export const STEP_MS = 20000;
 export function plantDwells(count, pageMs) {
   const ms = Number.isFinite(pageMs) && pageMs > 0 ? pageMs : 10000;
@@ -9,7 +10,7 @@ export function plantDwells(count, pageMs) {
 
 export function createPass({ now = () => performance.now(), schedule = setTimeout, cancel = clearTimeout, refresh }) {
   let list = [], revision, passId = 0, key = "overview", view = 0;
-  let timer = null, loading, deadline, left = STEP_MS, generation = 0, disposed = false;
+  let timer = null, loading, deadline, left = STEP_MS, generation = 0, disposed = false, paused = false;
   const holds = new Set();
   const current = () => list.find(s => s.key === key);
   const remaining = () => loading || timer == null ? left : Math.max(0, deadline - now());
@@ -34,7 +35,7 @@ export function createPass({ now = () => performance.now(), schedule = setTimeou
         fail();
         return;
       }
-      const more = view + 1 < (current()?.dwellsMs.length ?? 1);
+      const more = paused || view + 1 < (current()?.dwellsMs.length ?? 1);
       move(more ? "view" : "screen", 1);
       refresh();
     }, delay);
@@ -88,7 +89,7 @@ export function createPass({ now = () => performance.now(), schedule = setTimeou
         view = 0;
         restart();
       } else if (view >= (current()?.dwellsMs.length ?? 1)) {
-        if (prior?.page === "photos") move("screen", 1);
+        if (prior?.page === "photos" && !paused) move("screen", 1);
         else { view = 0; restart(); }
       } else if (prior?.entries && prior.entries[view] !== current()?.entries?.[view]) restart();
       else arm();
@@ -112,6 +113,7 @@ export function createPass({ now = () => performance.now(), schedule = setTimeou
       if (active) { holds.add(reason); stop(); }
       else { holds.delete(reason); arm(); }
     },
+    pause(on) { paused = !!on; },
     move,
     back,
     snapshot: () => ({ passId, key, view, remainingMs: remaining() }),

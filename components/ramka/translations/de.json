@@ -1177,6 +1177,9 @@
       "respond_timeout": "Keine Antwort vom Mitteilungsdienst"
     },
     "ambient": {
+      "pause": "Bei dieser Ansicht bleiben",
+      "resume": "Ansichten wieder wechseln",
+      "pause_on": "Pause",
       "forecast": {
         "title": "Wetter",
         "day": "Tag",

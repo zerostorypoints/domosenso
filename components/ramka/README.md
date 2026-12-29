@@ -1103,6 +1103,11 @@ it shows all its cards. **The overview's cards follow the list**: the Climate ca
 Outside, the rooms strip) show only while `climate` is in it, the CO₂ card only with `air`, and so on;
 an empty list shows every card.
 
+**Pause** (0.71.0, SPEC-111 amendment 1): while the screens turn, a button in the header, left of Controls, keeps the one on show, without a
+time limit. What a screen turns by itself goes on: the photos of the show, or in interleaved mode those of the break on screen, over and over.
+Neither the music nor an appliance takes a paused screen. A swipe still changes the screen, and the new one
+stays. The pause is the browser's own, so each screen has its own; it ends with the button, a reload, or when the tablet's screen goes off or *Turn through screens* is switched off.
+
 **Music takeover** (`input_select.<p>_music_mode`, the same helper as today's Ramka): with
 `takeover`, while the player plays, Ambient's music screen (the cover, the track and its progress,
 the quality line, the visual, and with HiFiSync the system and the room in turn) stands in for the
@@ -1404,7 +1409,7 @@ With `energy: true` and the component `energy` installed, Ramka NG has the page 
 *Sources* (0.56.0): both meters side by side, and with `installation_diagram: true` and the component `installation-diagram`
 *Installation* (0.56.0): the home's wiring, with `energy`'s input `forecast` *Forecast* (0.60.0, `energy` 0.5.0): what the sun should give,
 by day and hour, with its input `tariffs` *Tariff* (0.80.0, `energy` 0.14.1): whether the home's tariff pays, and with `energy_devices: true` (0.56.0, `energy` 0.3.0) *Usage* (*Devices* before 0.68.0): what uses the
-most now, today, this week and this month: the devices of Home Assistant's Energy settings and the machines of `appliances`, or by room since 0.71.0). It opens on a
+most now, today, this week and this month: the devices of Home Assistant's Energy settings and the machines of `appliances`, or by room since 0.72.0). It opens on a
 picture of what flows where now, what electricity costs and what the appliances do; a tap leads to the details: the
 advice, the cost, the use by source over 24 hours or 7 days, and the battery. Each screen remembers which of the two
 it shows (`input_boolean.<prefix>_ng_<s>_energy_details`). Ambient's rotation can show the picture as its page `energy`. The Status page leads with the advice over the full width, then the main source and what the home
@@ -1719,7 +1724,7 @@ smaller they get:
   machine does not report is left out.
 - A machine that is switched on has light inside and on its display; one that is off is dark. A plug tells the difference
   only with `on_above` in the inputs of `appliances`; without it the machine says "Not running".
-- `power` among a machine's `readings` stands beside its state on the page and its tiles, a dash where there is none (0.71.0); `voltage` and `current` are in its window, and in Ambient with the power.
+- `power` among a machine's `readings` stands beside its state on the page and its tiles, a dash where there is none (0.72.0); `voltage` and `current` are in its window, and in Ambient with the power.
 - One or two machines alone in their Area have room for more: under each stands, large and with its name, what it draws,
   or without a meter the program, the temperature and the spin or the door. A machine with `power` also shows its power
   since the start with the most and the least it drew, and with `energy` (Wh, kWh or MWh) what the run has used. One
@@ -1850,7 +1855,7 @@ the floor's temperature and is set from its window, also while its power meter i
 
 A `battery` (0.80.0) does the same: "Charging", "Giving power" or "At rest", with what it takes or, by `readings.flow`, what it gives. Its window and its display say how full it is, by `readings.level`; without that they are empty.
 
-### What a room draws (0.71.0, SPEC-117)
+### What a room draws (0.72.0, SPEC-117)
 
 Beside the name of an open room stands what it draws now, by `sensor.energy_meter_area_<area>_power` of `energy-meter` (0.2.0), and on the whole home `sensor.energy_home_power`; nothing where the
 entity is missing or silent, "at least" while one of the room's meters is. Ramka adds nothing up: the sum may be more than the tiles say, as a meter that several devices share sees also what no

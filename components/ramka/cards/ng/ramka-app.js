@@ -731,6 +731,12 @@ class RamkaApp extends HTMLElement {
     // A window over Ambient has its own buttons, as on a page; a second quick tap on what lies under it does nothing.
     if (this._shown.ui === "ambient" && this._sheet && !path.includes(this._el.sheet)) return;
     if (this._shown.ui === "ambient" && !this._sheet) {
+      if (hit("[data-rotation-pause]")) {
+        this._page?.handle.pause?.();
+        // The header is written anew; a key's press keeps the focus.
+        if (e.detail === 0) this._el.top.querySelector("[data-rotation-pause]")?.focus();
+        return;
+      }
       if (this._page?.handle.tap?.(path)) return;
       const machine = hit("[data-machine-target]");
       if (machine) {

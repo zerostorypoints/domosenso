@@ -30,20 +30,24 @@ Nothing to do. On the page Appliances:
 Nothing to do. Where `energy-meter` 0.5.0 counts what came from the sun, the page Appliances has a small sun beside the cost of a device, of the open room and of the home: full, half or
 empty. A device's window (`energy` 0.13.0) says the share of its run. A home without it looks as before.
 
-## 0.72.0 (unreleased) · What electricity costs, device by device (SPEC-115)
+## 0.72.0 (unreleased) · What a device and a room draw and cost, and virtual meters (SPEC-117, SPEC-115)
 
 Nothing to do. Where `energy-meter` 0.4.0 counts costs, the page Appliances says what a device costs an hour below what it draws, and what the open room or the whole home does beside
 its name. A device's window has the cost of its run (`energy` 0.11.0). A home without costs looks as before.
 
-## 0.71.0 (unreleased) · What a device and a room draw, and virtual meters (SPEC-117, SPEC-115)
-
-Nothing to do. On the page Appliances of Ramka NG:
+On the page Appliances of Ramka NG:
 
 - Every device says its own power beside its state, in whole watts, or "—" where no meter measures it alone. Voltage, current and the share of its full power are no longer on
   its card or tile; its window has them, and Ambient is as before.
 - An open room is called by its name. With `energy-meter` 0.2.0 and a room's sum, that stands beside the name, "at least" where one of its meters is missing and "—" in a room that
   has none; the whole home has the home's use there. With `energy` 0.8.0 a tap on it opens Energy > Usage > Rooms (`energy/rooms`).
 - With `energy-meter` 0.3.0 a device's window and curve come from its virtual meter; a run from before it is read at the plug.
+
+## 0.71.0 (2026-12-29) · A pause for Ambient's screens (SPEC-111)
+
+Nothing to do: no new input or helper. While Ambient of Ramka NG turns through its screens, a pause button stands in the header, left of Controls. The screen on show
+then stays until the button is pressed again; its photos go on changing, and neither music nor an appliance takes the screen. The pause belongs to that one
+browser. It also ends with a reload, and when the tablet's screen goes off or the turning is switched off.
 
 ## 0.70.0 (2026-12-29) · The solar forecast and its past (SPEC-114)
 
