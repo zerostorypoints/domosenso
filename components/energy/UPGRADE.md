@@ -1,5 +1,14 @@
 # energy: upgrade notes
 
+## 0.7.0
+
+Nothing to do. A home with `forecast` (SPEC-114):
+
+- `custom:energy-forecast-card` goes back in time, by day, week and month, and shows what was made beside what was forecast.
+- The new `sensor.energy_solar_forecast_so_far` keeps each day's first forecast in Home Assistant's statistics. The comparison of whole days begins
+  the day after the update; older days show what was made alone. Do not keep it out of the recorder.
+- A magnifier draws a dark day over the full height, and a tap on "made" or "forecast" opens Home Assistant's chart of it.
+
 ## 0.6.0
 
 Nothing to do. The list of devices names every machine of `appliances` (SPEC-112):
