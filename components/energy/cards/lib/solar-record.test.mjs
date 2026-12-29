@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { byHour, compare, daysOf, periodsOf, weekOf } from "./solar-record.js";
+import { byHour, compare, dayRecord, daysOf, hourRecord, MADE, periodsOf, TOLD, weekOf } from "./solar-record.js";
 
 const d = (y, m, day, h = 0) => new Date(y, m - 1, day, h).getTime();
 const rec = (t, made, told = null) => ({ t, made, told });
@@ -31,4 +31,36 @@ test("the running week adds the forecast only when it reaches its end", () => {
 test("the hour that comes twice adds up", () => {
   const first = d(2026, 10, 25, 1) + 3600e3, rows = byHour([rec(first, 1), rec(first + 3600e3, 1)]);
   assert.equal(rows.reduce((s, r) => s + (r.made ?? 0), 0), 2);
+});
+
+test("the running week and month are always there, and one the read cuts is left out", () => {
+  const sunday = d(2026, 6, 14, 22), next = [{ date: d(2026, 6, 15), kwh: 2, left: 2 }];
+  const [week, ...more] = periodsOf("week", daysOf([], next, sunday), sunday);
+  assert.deepEqual([week.date, week.known, more.length], [d(2026, 6, 8), false, 0]);
+  const now = d(2026, 12, 29, 9), rows = Array.from({ length: 400 }, (_, i) => rec(d(2026, 12, 29 - 400 + i), 1)), days = daysOf(rows, [], now);
+  assert.deepEqual([periodsOf("month", days, now)[0].date, periodsOf("month", days, now)[0].kwh], [d(2025, 12, 1), 31]);
+  assert.ok(periodsOf("week", days, now).slice(0, -1).every((p) => p.kwh === 7));
+});
+
+test("a running week the forecast does not reach the end of is unknown without a counter", () => {
+  const now = d(2026, 6, 17, 9), ahead = [17, 18].map((n) => ({ date: d(2026, 6, n), kwh: 2, left: 2 }));
+  for (const level of ["week", "month"]) assert.deepEqual(periodsOf(level, daysOf([], ahead, now), now).map((p) => [p.kind, p.known]), [["so_far", false]]);
+});
+
+test("only the day the forecast's counter came loses its part, not the oldest day read", async () => {
+  const now = d(2026, 12, 29, 9), told = async (from) => {
+    const rows = [0, 1].map((n) => ({ start: from + n * 24 * 3600e3, change: 3 }));
+    return (await dayRecord({ states: { [MADE]: {} }, callWS: async () => ({ [MADE]: rows, [TOLD]: rows }) }, now)).map((r) => r.told);
+  };
+  assert.deepEqual(await told(d(2026, 12, 20)), [null, 3]);
+  assert.deepEqual(await told(new Date(2026, 11, 29 - 400).getTime()), [3, 3]);
+});
+
+test("an hour missing for good is not asked for again and again", async () => {
+  let calls = 0;
+  const hass = { states: { [MADE]: {} }, callWS: async () => { calls += 1; return {}; } }, today = d(2026, 6, 15);
+  for (const s of [0, 60, 120]) await hourRecord(hass, today, d(2026, 6, 15, 11) + 20 * 60e3 + s * 1000);
+  assert.equal(calls, 1);
+  for (const s of [0, 60]) await hourRecord(hass, today, d(2026, 6, 15, 12) + (30 + s) * 1000);
+  assert.equal(calls, 3);
 });

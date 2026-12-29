@@ -168,10 +168,11 @@ const content = {
     // Written only when it changed; a new reading must not take the keyboard's place away.
     function put(html) {
       if (html === written) return;
-      const held = written === null ? null : body.getRootNode().activeElement?.dataset?.date;
+      const at = written === null ? null : body.getRootNode().activeElement?.dataset, name = at && ["date", "level", "zoom", "open"].find((k) => k in at);
+      const held = name && `button[data-${name}="${at[name]}"]`;
       body.innerHTML = written = html;
       place();
-      if (held) body.querySelector(`button[data-date="${held}"]`)?.focus?.();
+      if (held) body.querySelector(held)?.focus?.({ preventScroll: true });
     }
 
     const also = () => { const a = ctx.state(FORECAST).attrs; return [a.weather, a.source].filter(Boolean); };
@@ -182,7 +183,7 @@ const content = {
       const kept = byDay(ctx.state(TOLD).attrs.hours, now).find((d) => d.date === today);      // today's forecast as the day began
       const days = daysOf(past_, all, now, { made: numberOf(made), told: kept?.kwh });
       // Without a forecast there is still the past, if the statistics have one.
-      if (!next.length && !(ctx.state(FORECAST).there && past_.length)) {
+      if (!next.length && !(ctx.state(FORECAST).there && past_.some((r) => r.made != null))) {
         record(now);
         put(`<div class="empty">${esc(t(ctx.state(FORECAST).there ? "none" : "missing"))}</div>`);
         return;
@@ -193,11 +194,12 @@ const content = {
       const signed = (v, digits) => { const n = amount(ctx, Math.abs(v), digits); return Number(Math.abs(v).toFixed(digits)) === 0 ? n : `${v < 0 ? "−" : "+"}${n}`; };
       const apart = (c) => `${signed(c.made - c.told, 1)} kWh (${signed((c.made / c.told - 1) * 100, 0)} %)`;
       const of = (c) => t("of", { made: kwh(c.made), kwh: kwh(c.told) });
+      if (!made.there) shownLevel = "day";      // nothing counts the sun: no past, no weeks
       const parts = (shownLevel === "day" ? drawDay : drawPeriod)();
       const { tiles, title, notes, bars, key, foot, from, plot, zoom } = parts;
       // What a bar is made of; a tap opens Home Assistant's own chart of it, where one can zoom freely.
       const legend = (id, name, mark) => (ctx.config?.far || !ctx.state(id).there ? `<span>${mark}${esc(name)}</span>` : `<button type="button" data-open="${id}">${mark}${esc(name)}${NEXT}</button>`);
-      const seg = ctx.config?.far ? "" : `<div class="seg" role="group">${LEVEL.map((l) => `<button type="button" data-level="${l}" aria-pressed="${l === shownLevel}">${esc(t(`level.${l}`))}</button>`).join("")}</div>`;
+      const seg = ctx.config?.far || !made.there ? "" : `<div class="seg" role="group">${LEVEL.map((l) => `<button type="button" data-level="${l}" aria-pressed="${l === shownLevel}">${esc(t(`level.${l}`))}</button>`).join("")}</div>`;
       put(`<div class="fc" ${ctx.config?.far ? "data-far" : ""} style="--sun:${COLOR.solar};--full:${COLOR.solar}">${seg}<div class="days" data-strip data-level="${shownLevel}" ${tiles.length > 5 ? "data-more" : ""} style="--wide:${Math.max(1, Math.min(5, tiles.length))};--narrow:${Math.max(1, Math.min({ day: 5, week: 3, month: 4 }[shownLevel], tiles.length))}">${tiles.join("")}</div>
         <div class="p" ${plot}><div class="ct"><b>${esc(title)}</b>${notes.filter(Boolean).map((n) => `<span>${esc(n)}</span>`).join("")}${zoom && !ctx.config?.far ? `<button type="button" class="zoom" data-zoom aria-pressed="${close}" aria-label="${esc(t("zoom"))}">${GLASS(close)}</button>` : ""}</div>
           ${bars}${key ? `<div class="key">${legend(MADE, t("made"), "<i></i>")}${legend(TOLD, t("told"), "<i data-told></i>")}</div>` : ""}</div>
@@ -285,17 +287,17 @@ const content = {
         const lines = top > 0 ? `<div class="lines" aria-hidden="true">${steps.map((x, i) => line(x, top, `${amount(ctx, x, x % 1 ? 1 : 0)}${i === steps.length - 1 ? " kWh" : ""}`)).join("")}</div>` : "";
         const label = (d) => { const n = new Date(d.date).getDate(); return week ? `${esc(weekdayShort(ctx.hass, new Date(d.date), (_, k) => ctx.t(k)))} ${n}` : n === 1 || n % 5 === 0 ? n : "&nbsp;"; };
         const { html, read } = top > 0 ? chart(it.days.map((d) => ({ ...d, tap: d.date, name: fmt(d.date, { weekday: "short", ...dayMonth }), label: label(d), unit: "kWh", sun: `--sun:${themed(LEVELS[1])};` })), top, lines, { many: !week }) : { html: "", read: null };
-        const c = compare(it.days), sum = `${amount(ctx, it.kwh, 1)} kWh`;
+        const c = compare(it.days), sum = `${it.known ? amount(ctx, it.kwh, 1) : "—"} kWh`;
         return {
           tiles: list.map((p) => {
             const n = weekOf(p.date).number, year = fmt(p.date, { year: "numeric" });
             return tile({ date: p.date, on: p === it, gone: true, long: week ? t("week", { n }) : fmt(p.date, { month: "long" }), short: week ? t("week_short", { n }) : fmt(p.date, { month: "short" }), when: week ? range(p) : year,
-              sum: amount(ctx, p.kwh, digits(p.kwh)), unit: p.kind ? t(p.kind) : "kWh", part: `width:${best > 0 ? Math.round((p.kwh / best) * 100) : 0}%` });
+              sum: p.known ? amount(ctx, p.kwh, digits(p.kwh)) : "—", unit: p.kind ? t(p.kind) : "kWh", part: `width:${best > 0 ? Math.round((p.kwh / best) * 100) : 0}%` });
           }),
           title: capital(week ? t("week", { n: weekOf(it.date).number }) : fmt(it.date, { month: "long", year: "numeric" })),
           notes: read ? [read] : [week && range(it), it.kind ? `${sum} ${t(it.kind)}` : sum],
           bars: html, plot: "", key: it.days.some((d) => d.made != null),
-          foot: !c ? "" : c.whole ? of(c) : t("since", { date: fmt(c.first.date, dayMonth), of: of(c) }), from: c ? apart(c) : "",
+          foot: !c ? "" : c.whole ? of(c) : c.since ? t("since", { date: fmt(c.first.date, dayMonth), of: of(c) }) : t("some_days", { n: c.count, all: c.of, of: of(c) }), from: c ? apart(c) : "",
         };
       }
     }
