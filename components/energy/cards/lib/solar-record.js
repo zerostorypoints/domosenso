@@ -81,7 +81,7 @@ export function periodsOf(level, days, now) {
     for (let d = date; d < end(date); d = midnight(d, 1)) own.push(known.get(d) ?? { date: d, made: null, told: null, ahead: null, live: null });
     const kind = date !== current || !own.some((d) => d.ahead != null || d.date > midnight(now)) ? null : level === "week" && own.at(-1).ahead != null ? "ahead" : "so_far";
     const kwh = own.reduce((sum, d) => sum + (d.made ?? (kind === "ahead" ? d.ahead : d.live) ?? 0), 0);
-    return { date, last: own.at(-1).date, days: own, kwh, known: own.some((d) => (d.made ?? d.live ?? d.ahead) != null), kind };
+    return { date, last: own.at(-1).date, days: own, kwh, known: own.some((d) => (d.made ?? d.live ?? (kind === "ahead" ? d.ahead : null)) != null), kind };
   });
 }
 

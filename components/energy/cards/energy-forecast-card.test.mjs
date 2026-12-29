@@ -425,9 +425,23 @@ test("a new reading leaves the keyboard on the switch, the magnifier and the leg
   for (const selector of ["[data-level=month]", "[data-zoom]", "[data-open]"]) {
     const button = card.shadowRoot.querySelector(selector), data = { ...button.dataset };
     button.focus();
+    const { focus } = HTMLElement.prototype, ways = [];
+    HTMLElement.prototype.focus = function (way) { ways.push(way); return focus.call(this, way); };
     card.hass = { ...card._hass, states: home(WEEK, { ...peak, "sensor.energy_solar_today": state(made += 0.1), "sensor.energy_solar_forecast": state(2, { hours: day(0, made).concat(WEEK.filter((x) => x.start * 1000 >= at(1, 0))), peak_power: 8000 }) }) };
+    HTMLElement.prototype.focus = focus;
+    assert.deepEqual(ways, [{ preventScroll: true }]);                     // the page and the tiles stay where they were scrolled to
     assert.notEqual(card.shadowRoot.querySelector(selector), button);      // it was drawn anew
     assert.deepEqual({ ...card.shadowRoot.activeElement?.dataset }, data);
   }
   card.shadowRoot.activeElement.blur();
+});
+
+test("a counter that goes away while weeks are shown brings the days back", async () => {
+  clockAt(0, 8);
+  const card = await withPast();
+  await press(card, "Week");
+  const states = home(); delete states["sensor.energy_solar_today"];
+  card.hass = { ...card._hass, states }; await settled();
+  assert.equal(all(card, ".seg").length, 0);
+  assert.equal(card.shadowRoot.querySelector(".days").dataset.level, "day");
 });

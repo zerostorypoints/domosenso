@@ -172,7 +172,7 @@ const content = {
       const held = name && `button[data-${name}="${at[name]}"]`;
       body.innerHTML = written = html;
       place();
-      if (held) body.querySelector(held)?.focus?.();
+      if (held) body.querySelector(held)?.focus?.({ preventScroll: true });
     }
 
     const also = () => { const a = ctx.state(FORECAST).attrs; return [a.weather, a.source].filter(Boolean); };
