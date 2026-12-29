@@ -13,7 +13,7 @@ picker (Settings > Photos):
 
 Going back to an older version, a folder with some left out shows all of its photos again.
 
-## 0.80.0 (unreleased) · Does the tariff pay, and the home battery (SPEC-116)
+## 0.80.0 (2026-12-29) · Does the tariff pay, and the home battery (SPEC-116)
 
 Nothing to do. A home whose `energy` 0.14.1 has the input `tariffs` gets the view *Tariff* on the page Energy; without it nothing changes.
 
