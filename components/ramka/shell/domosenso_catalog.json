@@ -152,6 +152,10 @@
    "notices": [],
    "page": true
   },
+  "tuya-lan": {
+   "notices": [],
+   "page": false
+  },
   "watchdog": {
    "notices": [
     {
