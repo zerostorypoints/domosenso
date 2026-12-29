@@ -6,6 +6,8 @@ import { demoStates, ROOMS, LIMITS, NOW } from "../widgets/testing/demo.mjs";
 import { registerPage, clearPages, pageOf } from "../shell/pages.js";
 import { stepsOf } from "./ambient.js";
 import { applianceClaims } from "./ambient-appliances.js";
+import { makeContext } from "../core/context.js";
+import { mountHome } from "./appliances-home.js";
 import "../ramka-app.js";
 
 const REAL = Object.fromEntries(["ambient", "music", "ambient-music", "appliances", "ambient-appliances"].map((id) => [id, pageOf(id)]));
@@ -93,7 +95,7 @@ const up = (app) => app._onSwipe("up"), down = (app) => app._onSwipe("down");
 const round = (app, n) => { const seen = [stepOf(app)]; for (let i = 1; i < n; i++) { mock.timers.tick(20000); seen.push(stepOf(app)); } return seen; };
 const LAUNDRY = "appliances:bathroom", KITCHEN = "appliances:kitchen", ALL = "appliances";
 const side = (app, dir = "left") => app._onSwipe(dir);
-const roomsShown = (app) => [...app.shadowRoot.querySelectorAll(".aph[data-far] .rm b")].map((b) => b.textContent);
+const roomsShown = (app) => [...new Set([...app.shadowRoot.querySelectorAll(".aph[data-far] [data-appliance]")].map((c) => c.querySelector(c.matches(".ast") ? ".rm" : ".do").textContent.split(" \u00b7 ").at(-1)))];
 
 // ---- The three modes
 
@@ -109,14 +111,14 @@ test("a screen is titled as its space on the page, machines without an Area too"
   const app = appOf(hassOf({ rotation: "appliances", over: { ...washer(), ...dishes("ready", { area: 101, area_name: 101 }), ...m("dryer", "ready", { area: null }) } }));
   const seen = [];
   for (let i = 0; i < 5; i++) { seen.push([stepOf(app), title(app)]); side(app); }
-  assert.deepEqual(seen, [[ALL, "Urządzenia"], [ALL, "Pranie"], [ALL, "101"], [ALL, "Nieprzypisane"], [ALL, "Urządzenia"]]);
+  assert.deepEqual(seen, [[ALL, "Urządzenia"], [ALL, "Łazienka"], [ALL, "101"], [ALL, "Nieprzypisane"], [ALL, "Urządzenia"]]);
 });
 
 test("a device nothing tells the work of is on no Ambient screen", () => {
   const cooker = m("cooker", "no_data", { area: "hall", area_name: "Hol", contact: null });
   const app = appOf(hassOf({ rotation: "appliances", over: { ...washer(), ...dishes(), ...cooker } })), seen = [];
   for (let i = 0; i < 4; i++) { seen.push(title(app)); side(app); }
-  assert.deepEqual(seen, ["Urządzenia", "Pranie", "Kuchnia", "Urządzenia"]);
+  assert.deepEqual(seen, ["Urządzenia", "Łazienka", "Kuchnia", "Urządzenia"]);
   assert.equal(stepOf(appOf(hassOf({ rotation: "appliances", over: cooker }))), "overview");
 });
 test("`appliances` in the list of a home without machines, or without the page, is no screen", () => {
@@ -224,7 +226,7 @@ test("active: an overview that is the only screen of the list, or the list's onl
 test("a list of the appliances alone shows them instead of a black overview", () => {
   const app = appOf(hassOf({ rotate: "on", rotation: "appliances", over: { ...washer("ready"), ...dishes() } }));
   assert.deepEqual(round(app, 3), [ALL, ALL, ALL]);
-  assert.deepEqual(roomsShown(app), ["Pranie", "Kuchnia"]);
+  assert.deepEqual(roomsShown(app), ["Łazienka", "Kuchnia"]);
 });
 
 test("without the input the steps are the list's, whatever the sensors say", () => {
@@ -238,7 +240,7 @@ test("takeover: only the space where something is active stands in, and the rota
   const app = appOf(hassOf({ mode: "takeover", rotate: "on", over: { ...washer("ready"), ...dryer(), ...dishes() } }));
   assert.deepEqual(round(app, 2), ["overview", "climate"]);
   put(app, washer());
-  assert.deepEqual([stepOf(app), title(app), cards(app)], [LAUNDRY, "Pranie", ["washer", "dryer"]]);
+  assert.deepEqual([stepOf(app), title(app), cards(app)], [LAUNDRY, "Łazienka", ["washer", "dryer"]]);
   assert.equal($(app, ".pager .pg-s"), null);
   mock.timers.tick(3 * MIN);
   assert.equal(stepOf(app), LAUNDRY);
@@ -436,7 +438,7 @@ test("a machine the screen knew nothing of takes over when it comes", () => {
 
 // ---- No command
 
-test("no service is called by a swipe or a hold; a tap opens the space's page and nothing else", () => {
+test("no service is called by a swipe or a hold; a tap beside the machines opens the space's page and nothing else", () => {
   const app = appOf(hassOf({ mode: "takeover", over: { ...washer("ready", { remote: true, controls: { start: "button.start", stop: "button.stop", program: "select.p" } }), ...dryer("done", { finished: ago(1) }), ...dishes("running") } }));
   mock.timers.tick(20000);
   assert.equal(stepOf(app), KITCHEN);
@@ -446,7 +448,7 @@ test("no service is called by a swipe or a hold; a tap opens the space's page an
   for (const dir of ["left", "right"]) app._onSwipe(dir);
   assert.deepEqual(app.hass.calls, []);
   assert.equal(stepOf(app), KITCHEN);
-  fire("click", 100);
+  $(app, ".aap").click();
   assert.deepEqual(app.hass.calls, [["input_select.select_option", "input_select.r_ui", "dashboard"], ["input_text.set_value", "input_text.r_page", "appliances/kitchen"]]);
   document.body.replaceChildren();
   const swiped = appOf(hassOf({ mode: "takeover", over: washer() }));
@@ -519,10 +521,19 @@ test("all at rest: equal tiles with pictures up to twelve, the ones beyond in th
   assert.deepEqual([cards(app).length, quiet(app), pictures()], [12, "Nie pracują: Nr 12 · Nr 13", 12]);
 });
 
-test("a tap on a tile or the line opens the space's page", () => {
+test("a tap on a device opens its window over Ambient, one on the line the space's page", () => {
   for (const [n, on, at] of [[8, 5, ".apt"], [8, 1, ".aaq"], [9, 0, ".apt"]]) {
     const app = appOf(hassOf({ rotation: "appliances", over: many(n, on) }));
     $(app, `.aap ${at}`).click();
+    if (at === ".apt") {
+      assert.match($(app, ".sheet.on").dataset.sheet, /^appliance\./);
+      assert.ok($(app, ".aap"), "Ambient stays behind it");
+      assert.deepEqual(app.hass.calls, []);
+      $(app, ".sheet .x").click();
+      assert.deepEqual([$(app, ".sheet.on"), !!$(app, ".aap")], [null, true]);
+      app.remove();
+      continue;
+    }
     assert.equal($(app, ".aap"), null, at);
     assert.equal(app.hass.calls.some(([, , v]) => String(v).startsWith("appliances")), true, at);
     app.remove();
@@ -638,7 +649,7 @@ test("Ambient draws a room with both a washer and a running air conditioner", ()
     "climate.unit": st("cool", { temperature: 22 }) };
   const app = appOf(hassOf({ rotation: "appliances", over }));
   assert.equal(stepOf(app), ALL);
-  assert.equal(title(app), "Pranie", "a home of one room has that room");
+  assert.equal(title(app), "Łazienka", "a home of one room has that room");
   assert.deepEqual(cards(app).sort(), ["air_conditioner", "washer"]);
   assert.equal(says(app, "air_conditioner", ".big"), "Chłodzi");
 });
@@ -650,7 +661,7 @@ const pager = (app) => $(app, ".pager .pg-v")?.children.length ?? 0;
 
 test("all rooms: speakers' rooms too, left and right through them and back, with the title and the pager", () => {
   const app = appOf(hassOf({ rotation: "appliances", over: { ...washer("ready"), ...dishes(), ...speaker() } }));
-  assert.deepEqual(roomsShown(app).sort(), ["Kuchnia", "Poddasze", "Pranie"]);
+  assert.deepEqual(roomsShown(app).sort(), ["Kuchnia", "Poddasze", "Łazienka"]);
   assert.equal(title(app), "Urządzenia");
   assert.equal(pager(app), 4);
   side(app, "right");
@@ -667,7 +678,7 @@ test("all rooms: nothing there can be pressed; a tap opens the page, in a room t
     const app = appOf(hassOf({ rotation: "appliances", over: { ...washer("ready"), ...dishes() } }));
     if (turn) side(app);
     assert.equal($(app, ".amb-step button"), null);
-    $(app, turn ? ".aap" : ".aph .apt").dispatchEvent(new window.MouseEvent("click", { bubbles: true, composed: true }));
+    $(app, turn ? ".aap" : ".aph").dispatchEvent(new window.MouseEvent("click", { bubbles: true, composed: true }));
     return app.hass.calls.filter(([, e]) => e === helpers.page).at(-1)[2];
   };
   assert.equal(go(false), "appliances");
@@ -676,8 +687,8 @@ test("all rooms: nothing there can be pressed; a tap opens the page, in a room t
 
 test("a room that is gone while on screen gives way to all rooms", () => {
   const app = appOf(hassOf({ rotation: "appliances", over: { ...washer("ready"), ...dishes(), ...speaker() } }));
-  for (let i = 0; i < 3 && title(app) !== "Pranie"; i++) side(app);
-  assert.equal(title(app), "Pranie");
+  for (let i = 0; i < 3 && title(app) !== "Łazienka"; i++) side(app);
+  assert.equal(title(app), "Łazienka");
   put(app, { "sensor.appliances_washer": undefined });
   assert.equal(title(app), "Urządzenia");
   assert.deepEqual(roomsShown(app).sort(), ["Kuchnia", "Poddasze"]);
@@ -691,13 +702,13 @@ test("a takeover sent away in a home of several rooms may be followed by all of 
 
 test("a takeover opens on the room of its machine, also after somebody turned to another", () => {
   const app = appOf(hassOf({ mode: "takeover", over: { ...washer(), ...dishes() } }));
-  assert.deepEqual([stepOf(app), title(app)], [LAUNDRY, "Pranie"]);
+  assert.deepEqual([stepOf(app), title(app)], [LAUNDRY, "Łazienka"]);
   side(app);
   assert.deepEqual([stepOf(app), title(app)], [LAUNDRY, "Kuchnia"]);
   put(app, washer("ready"));
   assert.equal(stepOf(app), "overview");
   put(app, washer("running", { since: ago(0) }));
-  assert.equal(title(app), "Pranie");
+  assert.equal(title(app), "Łazienka");
 });
 
 test("news of the machine that called bring its room back, also in the title", () => {
@@ -705,7 +716,7 @@ test("news of the machine that called bring its room back, also in the title", (
   side(app);
   assert.equal(title(app), "Kuchnia");
   put(app, washer("paused"));
-  assert.deepEqual([stepOf(app), title(app)], [LAUNDRY, "Pranie"]);
+  assert.deepEqual([stepOf(app), title(app)], [LAUNDRY, "Łazienka"]);
 });
 
 test("a TV beside a machine tells its app from afar, never a title", () => {
@@ -715,4 +726,35 @@ test("a TV beside a machine tells its app from afar, never a title", () => {
   const drawn = (el) => [...el.querySelectorAll("*")].reduce((all, e) => all + (e.shadowRoot ? e.shadowRoot.innerHTML + drawn(e.shadowRoot) : ""), el.innerHTML);
   assert.match(drawn(app.shadowRoot), /Netflix/);
   assert.doesNotMatch(drawn(app.shadowRoot), /A Private Film/);
+});
+
+test("all rooms at once leave a finger to the swipe; only a phone, whose rooms are higher than the screen, scrolls", () => {
+  const far = mountRooms(1280);
+  assert.equal(far.style.touchAction, "none");
+  assert.equal(mountRooms(390).style.touchAction, "pan-y");
+  assert.equal(mountRooms(1280, false).style.touchAction, "", "the page itself scrolls where it has to");
+});
+function mountRooms(w, far = true) {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const hass = { states: { ...washer(), ...dishes() }, language: "pl", locale: { language: "pl" } };
+  const ctx = Object.assign(makeContext({ hass, config: CONFIG, size: { w, h: 800 } }), { settings: {} });
+  const view = mountHome(host, ctx, { far }), root = host.querySelector(".aph");
+  view.destroy();
+  return root;
+}
+
+test("a device's window over Ambient: its screens stand still, and it closes by itself a minute after the last touch", () => {
+  const app = appOf(hassOf({ rotation: "overview,appliances,climate", rotate: "on", over: { ...washer(), ...dishes() } }));
+  for (let i = 0; i < 3 && stepOf(app) !== ALL; i++) mock.timers.tick(20000);
+  $(app, '.aph [data-appliance="washer"]').click();
+  $(app, '.aph [data-appliance="washer"]').click();
+  assert.equal($(app, ".sheet.on").dataset.sheet, "appliance.washer", "nor does a second quick tap change anything");
+  mock.timers.tick(50000);
+  assert.equal(stepOf(app), ALL, "no screen is turned under the window");
+  app.shadowRoot.querySelector(".sheet .card").dispatchEvent(new window.Event("pointerdown", { bubbles: true, composed: true }));
+  mock.timers.tick(50000);
+  assert.ok($(app, ".sheet.on"));
+  mock.timers.tick(11000);
+  assert.deepEqual([$(app, ".sheet.on"), stepOf(app), app.hass.calls], [null, ALL, []]);
 });

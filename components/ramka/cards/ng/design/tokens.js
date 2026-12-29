@@ -279,6 +279,8 @@ export const applianceCss = () => decls({
   "--app-floor": `radial-gradient(closest-side, ${tint("dark", .6)} 0%, ${tint("dark", .34)} 55%, ${tint("dark", 0)} 100%)`,
   // Three bars, as a display has that waits to be set, and their shine around them.
   "--app-standby": [30, 50, 70].map((x) => `linear-gradient(${tint("digits", .95)}, ${tint("digits", .95)}) ${x}% 50% / 11% 9% no-repeat`).join(", ") + `, radial-gradient(ellipse 60% 75%, ${tint("digits", .3)}, ${tint("digits", 0)})`,
+  // What is in a battery, with a bright upper edge; its glass is over it.
+  "--app-charge": `linear-gradient(to bottom, ${tint("digits", .95)} 0, ${tint("digits", .95)} .6cqh, ${tint("digits", .62)} .7cqh, ${tint("digits", .4)} 100%)`,
   // The lamp in a dishwasher that works: white light, laid over the racks as light falls (overlay): dishes and
   // glass shine, shadows stay dark. Orange while it dries.
   ...Object.fromEntries(["lamp", "lampWarm"].map((n) => [`--app-${n === "lamp" ? "lamp" : "lamp-warm"}`,

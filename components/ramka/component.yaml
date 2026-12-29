@@ -9,7 +9,7 @@
 # from templates/, ramka-preview.<lang>.yaml (unless preview_dashboard is false) and, with ng,
 # ramka-ng.<lang>.yaml and ramka-start.<lang>.yaml. Upgrade notes for an existing home: UPGRADE.md.
 id: ramka
-version: 0.71.1
+version: 0.80.1
 summary: Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar
 description_key: meta.description
 photo: null
@@ -436,7 +436,7 @@ provides:                       # <prefix> from inputs
     - {id: "script.<prefix>_status_trend_open", stability: stable, note: "with a status page and power or a dishwasher; holds the status page while a status detail view is open"}
     - {id: "input_button.<prefix>_reload", stability: stable, note: "pressing it reloads the tablet's page"}
     - {id: "input_text.<prefix>_photo", stability: stable, note: "with photo_dir"}
-    - {id: "sensor.<prefix>_photo_albums", stability: stable, note: "with photo_dir; attributes available and chosen (lists of folder paths: every folder with photos at some depth, SPEC-057; a chosen `<folder>/.` is that folder without the ones inside it, 0.71.1), counts (the photos in each of available itself, in its order, 0.71.1) and all (every album, the ticks kept; absent: none chosen is all), set by event <prefix>_photo_albums; state: how many chosen (SPEC-021 amendments 1, 2)"}
+    - {id: "sensor.<prefix>_photo_albums", stability: stable, note: "with photo_dir; attributes available and chosen (lists of folder paths: every folder with photos at some depth, SPEC-057; a chosen `<folder>/.` is that folder without the ones inside it, 0.80.1), counts (the photos in each of available itself, in its order, 0.80.1) and all (every album, the ticks kept; absent: none chosen is all), set by event <prefix>_photo_albums; state: how many chosen (SPEC-021 amendments 1, 2)"}
     - {id: "script.<prefix>_photo_albums_set", stability: stable, note: "with photo_dir; fields chosen and all_albums (SPEC-021 amendments 1, 2)"}
     - {id: "sensor.<prefix>_climate_rooms", stability: stable, note: "with climate; attribute rooms, up to twenty widgets in order, each {type, label, main, extra, ...} (type temperature, air or custom; entity ids; a temperature's temp_low, temp_high, hum_low, hum_high, a custom's color, a named colour's id of cards/lib/colours.js; a theme slot number from the build before reads as its colour) or an empty one {type: empty, spacer: true} (an empty tile), never an empty one at the end; an entry without a type reads as temperature (main device_class temperature) or custom; set by event <prefix>_climate_rooms; the tiles and the 7-day charts follow its first climate_slots widgets, the n-th with a reading in series colour n; state: how many have a reading (SPEC-021 amendment 2; spacers and types 0.9.0)"}
     - {id: "script.<prefix>_climate_rooms_set", stability: stable, note: "with climate; field rooms; keeps each widget's type and its own values, gives an untyped entry its type, makes a row without a type or a sensor an empty one, drops empty ones at the end (SPEC-021 amendment 2)"}
@@ -494,6 +494,7 @@ consumes:                       # with music_visual (0.4.0): audio-sensor's musi
   - {component: energy, id: sensor.energy_main_source}
   - {component: energy, id: sensor.energy_meters, optional: true}
   - {component: energy, id: sensor.energy_solar_forecast, optional: true}
+  - {component: energy, id: sensor.energy_tariffs, optional: true}
   - {component: installation-diagram, id: sensor.installation_diagram, optional: true}
   - {component: energy, id: "sensor.energy_{used,solar,bought,sold}_today"}
   - {component: energy, id: sensor.energy_cost_rate}

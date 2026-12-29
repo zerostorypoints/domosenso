@@ -1,0 +1,199 @@
+[#
+  Where sources mix, and what a kWh costs there (SPEC-115, stage 2). A supply is such a place: the whole home, or the phases a home names.
+  Everything of one pass is worked out in one variable, as the supplies feed each other and the battery takes its price from one of them.
+
+  Of each supply only what flows into it counts, mixed in proportion to the power. Nothing flowing in: the next kWh would come from the grid.
+  In the same way goes how much of it came from the sun (stage 3), of the battery's kWh the part the sun had charged.
+#]
+[%- macro checked_supplies(supplies, battery, known, entity) -%]
+[%- set ids = [] -%]
+[%- for s in supplies -%]
+[[ known('supplies', s, ['id', 'name', 'fed_by']) ]]
+[%- if s.id in ids %][[ fail('energy: supplies: ' ~ s.id ~ ' is there twice') ]][% endif -%]
+[%- if s.id in ['grid', 'solar', 'battery'] %][[ fail('energy: supplies: ' ~ s.id ~ ' is the name of a source; choose another') ]][% endif -%]
+[%- if s.id == 'home' and supplies | length > 1 %][[ fail('energy: supplies: home is the name of the whole home\'s, which has no other beside it') ]][% endif -%]
+[%- set _ = ids.append(s.id) -%]
+[%- endfor -%]
+[%- set up = {} -%]
+[%- for s in supplies -%]
+[%- for f in s.fed_by -%]
+[%- if f['from'] == s.id %][[ fail('energy: supplies: ' ~ s.id ~ ' is fed by itself') ]][% endif -%]
+[%- if f['from'] not in ids + ['grid', 'solar', 'battery'] %][[ fail('energy: supplies: ' ~ s.id ~ ' is fed by ' ~ f['from'] ~ ', which is no supply; use grid, solar, battery or ' ~ ids | join(', ')) ]][% endif -%]
+[%- if f['from'] == 'battery' and battery.power is not defined %][[ fail('energy: supplies: ' ~ s.id ~ ' is fed by battery: energy.battery needs ' ~ ('power' if battery.charged_from is defined else 'charged_from and power')) ]][% endif -%]
+[%- for t in f.power.sum %][[ entity('supplies: ' ~ s.id, t.entity) ]][% endfor -%]
+[%- endfor -%]
+[%- set _ = up.update({s.id: s.fed_by | map(attribute='from') | select('in', ids) | unique | list}) -%]
+[%- endfor -%]
+[#- Two may feed each other, one direction at a time; three in a ring have no beginning. -#]
+[%- for start in ids -%]
+[%- set ways = namespace(open=[[start]]) -%]
+[%- for _step in ids -%]
+[%- set next = [] -%]
+[%- for way in ways.open -%]
+[%- for u in up[way[-1]] -%]
+[%- if u == start and way | length > 2 %][[ fail('energy: supplies: ' ~ way | join(', ') ~ ' feed each other in a ring; which way it flows cannot be told') ]][% endif -%]
+[%- if u not in way %][% set _ = next.append(way + [u]) %][% endif -%]
+[%- endfor -%]
+[%- endfor -%]
+[%- set ways.open = next -%]
+[%- endfor -%]
+[%- endfor -%]
+[%- if battery -%]
+[%- if battery.charged_from is not defined or battery.charged_from not in ids %][[ fail('energy: battery.charged_from ' ~ battery.charged_from | default('is missing') ~ '; use ' ~ ids | join(', ')) ]][% endif -%]
+[%- for k in ['power', 'level', 'charged_total', 'discharged_total'] if battery[k] is defined %][[ entity('battery.' ~ k, battery[k]) ]][% endfor -%]
+[%- endif -%]
+[%- endmacro -%]
+
+[#- One pass: {'supplies': {id: {'price', 'mix', 'green'}}, 'battery': its account, 'green': that of the whole home}. A price is none while anything it needs is silent; so is `green`, 0 to 1. -#]
+[%- macro pass_of(supplies, battery, own) -%]
+{%- set told = {
+[%- for s in supplies %]'[[ s.id ]]': [
+[%- for f in s.fed_by %]['[[ f['from'] ]]', [ [%- for t in f.power.sum %]['[[ t.entity ]]', [[ t.factor | default(1) ]]], [% endfor %]]], [% endfor %]], [% endfor %]} -%}
+{%- set scale = {'W': 1, 'kW': 1000, 'MW': 1000000} -%}
+{%- set n = namespace(flows={}, done={}, account=none, sold={}, charge=0) -%}
+{%- for id, feeds in told.items() -%}
+  {%- set r = namespace(rows=[], sold=0) -%}
+  {%- for source, terms in feeds -%}
+    {%- set t = namespace(watts=0) -%}
+    {%- for e, factor in terms -%}
+      {%- set unit = scale.get(state_attr(e, 'unit_of_measurement')) -%}
+      {%- set t.watts = t.watts + states(e) | float * unit * factor if t.watts is not none and unit and is_number(states(e)) else none -%}
+    {%- endfor -%}
+    {%- set r.rows = r.rows + [ [source, none if t.watts is none else [t.watts, 0] | max]] -%}
+    {%- if source == 'grid' and t.watts %}{% set r.sold = r.sold + [-t.watts, 0] | max %}{% endif -%}
+  {%- endfor -%}
+  {%- set n.flows, n.sold = dict(n.flows, **{id: r.rows}), dict(n.sold, **{id: r.sold}) -%}
+{%- endfor -%}
+{#- Two that feed each other: the larger flow is real, the other is the noise of its meters. -#}
+{%- set order = told | list -%}
+{%- set clean = namespace(flows={}) -%}
+{%- for id, rows in n.flows.items() -%}
+  {%- set r = namespace(rows=[]) -%}
+  {%- for source, watts in rows -%}
+    {%- if source in told and watts -%}
+      {%- set there = rows | selectattr(0, 'eq', source) | map(attribute=1) | select('number') | sum -%}
+      {%- set back = n.flows[source] | selectattr(0, 'eq', id) | map(attribute=1) | select('number') | sum -%}
+      {%- set watts = watts if there > back or (there == back and order.index(id) < order.index(source)) else 0 -%}
+      {%- set r.rows = r.rows + [ [source, watts]] -%}
+    {%- else -%}
+      {%- set r.rows = r.rows + [ [source, watts]] -%}
+    {%- endif -%}
+  {%- endfor -%}
+  {%- set clean.flows = dict(clean.flows, **{id: r.rows}) -%}
+{%- endfor -%}
+{%- set grid = states('sensor.energy_price_now') | float if is_number(states('sensor.energy_price_now')) else none -%}
+{#- What the sun gives is worth what selling it would bring. -#}
+{%- set sun = states('sensor.energy_sell_value') | float if is_number(states('sensor.energy_sell_value')) else none -%}
+{%- set base = {'grid': [grid, {'grid': 1}, 0], 'solar': [sun, {'solar': 1}, 1]} -%}
+{%- for way in [[ ['charge', 'use'] if battery else ['use'] ]] -%}
+[%- if battery %]
+  {%- if way == 'use' -%}
+    [[ account(battery, own) | trim | indent(4) ]]
+    {%- set a = n.account -%}
+    {%- set base = dict(base, **{'battery': [a.avg / a.efficiency if a else none, {'battery': 1}, a.share if a else none]}) -%}
+  {%- endif -%}
+[%- endif %]
+  {%- set n.done = {} -%}
+  {%- for _ in told -%}
+    {%- for id, all in clean.flows.items() if id not in n.done -%}
+      {#- A battery is not charged from itself. -#}
+      {%- set rows = all | rejectattr(0, 'eq', 'battery') | list if way == 'charge' else all -%}
+      {%- set live = rows | selectattr(1) | list -%}
+      {%- set known = dict(base, **n.done) -%}
+      {%- if rows | map(attribute=1) | select('none') | list -%}
+        {%- set n.done = dict(n.done, **{id: [none, {}, none]}) -%}
+      {%- elif not live -%}
+        {%- set n.done = dict(n.done, **{id: base.grid}) -%}
+      {%- elif live | map(attribute=0) | reject('in', known) | list | length == 0 -%}
+        {%- set sum = live | map(attribute=1) | sum -%}
+        {%- set m = namespace(price=0, share={}, green=0) -%}
+        {%- for source, watts in live -%}
+          {%- set price, share, sunny = known[source] -%}
+          {%- set m.price = m.price + price * watts / sum if price is not none and m.price is not none else none -%}
+          {%- set m.green = m.green + sunny * watts / sum if sunny is not none and m.green is not none else none -%}
+          {%- for s, part in share.items() %}{% set m.share = dict(m.share, **{s: m.share.get(s, 0) + part * watts / sum}) %}{% endfor -%}
+        {%- endfor -%}
+        {%- set n.done = dict(n.done, **{id: [m.price, m.share, m.green]}) -%}
+      {%- endif -%}
+    {%- endfor -%}
+  {%- endfor -%}
+{%- endfor -%}
+{%- set out = namespace(supplies={}) -%}
+{%- for id in told -%}
+  {%- set price, share, green = n.done.get(id, [none, {}, none]) -%}
+  {%- set mix = none -%}
+  {%- if price is not none -%}
+    {#- Whole percent that make a hundred: the largest part takes what rounding leaves. -#}
+    {%- set parts = {'grid': (share.get('grid', 0) * 100) | round | int, 'solar': (share.get('solar', 0) * 100) | round | int, 'battery': (share.get('battery', 0) * 100) | round | int} -%}
+    {%- set most = (parts | dictsort(by='value') | last)[0] -%}
+    {%- set mix = dict(parts, **{most: parts[most] + 100 - parts.values() | sum}) -%}
+  {%- endif -%}
+  {%- set out.supplies = dict(out.supplies, **{id: {'price': price | round(5) if price is not none else none, 'mix': mix, 'green': green | round(6) if green is not none else none}}) -%}
+{%- endfor -%}
+{#- The whole home: of each supply what is used there, without what it hands on, sells or puts into the battery. -#}
+{%- set all = namespace(watts=0, green=0) -%}
+{%- for id, rows in clean.flows.items() -%}
+  {%- set handed = namespace(on=n.sold[id][% if battery %] + (n.charge if id == '[[ battery.charged_from ]]' else 0)[% endif %]) -%}
+  {%- for others in clean.flows.values() %}{% set handed.on = handed.on + others | selectattr(0, 'eq', id) | map(attribute=1) | select('number') | sum %}{% endfor -%}
+  {%- set used = [rows | map(attribute=1) | select('number') | sum - handed.on, 0] | max -%}
+  {%- set green = n.done.get(id, [none, {}, none])[2] -%}
+  {%- set all.watts = all.watts + used -%}
+  {%- set all.green = none if all.green is none or green is none else all.green + used * green -%}
+{%- endfor -%}
+{{ {'supplies': out.supplies, 'battery': n.account, 'green': all.green if not all.green else (all.green / all.watts) | round(6)} }}
+[%- endmacro -%]
+
+[#- What is in the battery, in kWh as they were put in, and what was paid for them. A kWh it gives takes more than one of them away: that is its loss.
+    `left`: how much of what was there at the beginning, at a price only assumed, has not been given yet. `green`: how many of the kWh came from the
+    sun, `share` their part, which stays when it is empty; `green_left` is as `left`. An account from before 0.13.0 has no such part and begins at none. -#]
+[%- macro account(battery, own) -%]
+[%- set sign = -1 if battery.positive | default('discharging') == 'charging' else 1 -%]
+{%- set unit = scale.get(state_attr('[[ battery.power ]]', 'unit_of_measurement')) -%}
+{%- set gives = states('[[ battery.power ]]') | float * unit * [[ sign ]] / 1000 if unit and is_number(states('[[ battery.power ]]')) else none -%}
+{%- set n.charge = [0, -(gives or 0) * 1000] | max -%}
+[%- if battery.charged_total is defined and battery.discharged_total is defined %]
+{%- set per = {'Wh': 0.001, 'kWh': 1, 'MWh': 1000} -%}
+{%- set known = is_number(states('[[ battery.charged_total ]]')) and is_number(states('[[ battery.discharged_total ]]')) -%}
+{%- set into = states('[[ battery.charged_total ]]') | float(0) * per.get(state_attr('[[ battery.charged_total ]]', 'unit_of_measurement'), 0) -%}
+{%- set out = states('[[ battery.discharged_total ]]') | float(0) * per.get(state_attr('[[ battery.discharged_total ]]', 'unit_of_measurement'), 0) -%}
+{%- set efficiency = [ [out / into, 0.6] | max, 1] | min if into >= [[ battery.capacity * 10 if battery.capacity is defined else 50 ]] and out > 0 else 0.85 -%}
+{#- Silent counters, as after a restart, say nothing new. -#}
+{%- set efficiency = efficiency if known else (state_attr('[[ own ]]', 'memory') or {}).get('efficiency', 0.85) -%}
+[%- else %]
+{%- set efficiency = 0.85 -%}
+[%- endif %]
+[%- set levelled = battery.level is defined and battery.capacity is defined %]
+{%- set held = [% if levelled %]states('[[ battery.level ]]') | float / 100 * [[ battery.capacity ]] if is_number(states('[[ battery.level ]]')) else none[% else %]0[% endif %] -%}
+{%- set today = now().date().isoformat() -%}
+{%- set at = as_timestamp(now()) -%}
+{%- set kept = state_attr('[[ own ]]', 'memory') -%}
+{%- set first = [[ battery.start_price if battery.start_price is defined else 'grid' ]] -%}
+{%- if not kept and first is not none and held is not none -%}
+  {%- set kept = {'kwh': held, 'money': held * first, 'avg': first, 'left': held, 'at': at, 'day': today} -%}
+{%- endif -%}
+{%- if kept -%}
+  {%- set hours = (at - kept.at) / 3600 if 0 < at - kept.at <= 300 else 0 -%}
+  {%- set c = namespace(kwh=kept.kwh, money=kept.money, avg=kept.avg, left=kept.left, day=kept.day, green=kept.green | default(0), share=kept.share | default(0), green_left=kept.green_left | default(kept.kwh)) -%}
+  {%- if gives is not none and gives < 0 -%}
+    {%- set price, _, sunny = n.done.get('[[ battery.charged_from ]]', [none, {}, none]) -%}
+    {%- set c.kwh = c.kwh - gives * hours -%}
+    {%- set c.money = c.money - gives * hours * (c.avg if price is none else price) -%}
+    {%- set c.green = c.green - gives * hours * (c.share if sunny is none else sunny) -%}
+    {%- if c.kwh > 0 %}{% set c.avg, c.share = c.money / c.kwh, [c.green / c.kwh, 1] | min %}{% endif -%}
+  {%- elif gives -%}
+    {%- set take = [c.kwh, gives * hours / efficiency] | min -%}
+    {%- set c.kwh = c.kwh - take if c.kwh - take >= 0.001 else 0 -%}
+    {%- set c.left = [c.left - take, 0] | max if c.kwh else 0 -%}
+    {%- set c.green_left = [c.green_left - take, 0] | max if c.kwh else 0 -%}
+    {%- set c.money, c.green = c.kwh * c.avg, c.kwh * c.share -%}
+  {%- endif -%}
+[%- if levelled %]
+  {#- Once a day its own level says how much there is. What a kWh in it costs does not change by that. -#}
+  {%- if c.day != today and held is not none -%}
+    {%- set c.kwh, c.money, c.left, c.day = held, held * c.avg, [c.left, held] | min, today -%}
+    {%- set c.green, c.green_left = held * c.share, [c.green_left, held] | min -%}
+  {%- endif -%}
+[%- endif %]
+  {%- set n.account = {'kwh': c.kwh | round(6), 'money': c.money | round(6), 'avg': c.avg | round(9), 'left': c.left | round(6), 'green': c.green | round(6), 'share': c.share | round(9), 'green_left': c.green_left | round(6), 'at': at, 'day': c.day, 'efficiency': efficiency | round(4)} -%}
+{%- endif -%}
+[%- endmacro -%]

@@ -1572,10 +1572,10 @@
       "sources": "Quellen",
       "installation": "Installation",
       "devices": "Verbrauch",
-      "forecast": "Prognose"
+      "forecast": "Prognose",
+      "tariff": "Tarif"
     },
     "appliances": {
-      "laundry": "Wäsche",
       "unassigned": "Nicht zugeordnet",
       "unassigned_hint": "Den Bereich legst du in Home Assistant fest.",
       "none": "Noch kein Gerät eingerichtet",
@@ -1622,7 +1622,10 @@
         "hob": "Kochfeld",
         "kettle": "Wasserkocher",
         "coffee_machine": "Kaffeemaschine",
-        "fridge": "Kühlschrank"
+        "fridge": "Kühlschrank",
+        "floor_heating": "Fussbodenheizung",
+        "water_heater": "Warmwasserspeicher",
+        "battery": "Batterie"
       },
       "mid": {
         "washer": "Waschmaschine",
@@ -1637,7 +1640,10 @@
         "hob": "Kochfeld",
         "kettle": "Wasserkocher",
         "coffee_machine": "Kaffeemaschine",
-        "fridge": "Kühlschrank"
+        "fridge": "Kühlschrank",
+        "floor_heating": "Fussbodenheizung",
+        "water_heater": "Warmwasserspeicher",
+        "battery": "Batterie"
       },
       "state": {
         "off": "Aus",
@@ -1660,6 +1666,9 @@
         "showing": "Ein",
         "no_data": "Status unklar",
         "chilling": "Kühlt",
+        "warming": "Heizt",
+        "charging": "Lädt",
+        "discharging": "Gibt Strom ab",
         "at_rest": "In Ruhe"
       },
       "display": {
@@ -1714,6 +1723,9 @@
         "switched_off": "{name} ist aus",
         "no_data": "{name}: Status unklar",
         "chilling": "{name} kühlt",
+        "warming": "{name} heizt",
+        "charging": "{name} lädt",
+        "discharging": "{name} gibt Strom ab",
         "at_rest": "{name} ist in Ruhe",
         "finished": "{name} ist fertig"
       },
@@ -1750,6 +1762,9 @@
         "switched_off": "{names} sind aus",
         "no_data": "{names}: Status unklar",
         "chilling": "{names} kühlen",
+        "warming": "{names} heizen",
+        "charging": "{names} laden",
+        "discharging": "{names} geben Strom ab",
         "at_rest": "{names} sind in Ruhe",
         "finished": "{names} sind fertig"
       },
@@ -1813,9 +1828,7 @@
       "room": {
         "since_for": "seit {time}, schon {span}",
         "fact": {
-          "power": "Leistung",
-          "voltage": "Spannung",
-          "current": "Stromstärke",
+          "now": "Jetzt",
           "used": "Verbrauch seit Start",
           "door": "Tür",
           "source": "Quelle",
@@ -1833,6 +1846,13 @@
         "muted": "Stumm"
       },
       "whole_home": "Ganzes Zuhause",
+      "at_least": "mindestens {value}",
+      "draws_now": "{room}, Leistung jetzt: {value}",
+      "source": {
+        "sun": "von der Sonne",
+        "partly": "teils von der Sonne",
+        "grid": "aus dem Netz"
+      },
       "rooms": "Räume",
       "devices": {
         "one": "{count} Gerät",
@@ -1840,6 +1860,8 @@
         "many": "{count} Geräte",
         "other": "{count} Geräte"
       },
+      "cost_day": "24 h: {cost}",
+      "now_is": "jetzt {value}",
       "room_is": "{value} im Raum",
       "target_is": "eingestellt {value}"
     },
@@ -1890,6 +1912,7 @@
         }
       },
       "climate": {
+        "turn_on_only": "Einschalten",
         "turn_on": "Einschalten: {mode}",
         "turn_off": "Ausschalten",
         "choose": "Wähle zuerst einen Modus, dann schalte ein.",

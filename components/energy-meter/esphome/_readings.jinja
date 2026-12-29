@@ -1,6 +1,6 @@
 [#
   The readings of each model and their English names (SPEC-103). A device file writes them out: a home
-  may change them there, before the first flash. The first seven give the ids templates/package.yaml.j2 reads.
+  may change them there, before the first flash. The first seven of `sdm630`, the first four of `sdm120`, give the ids templates/package.yaml.j2 reads.
 #]
 [%- set READINGS = {
   'sdm630': [
@@ -51,6 +51,30 @@
     ('current_thd_l1', 'Current THD L1'),
     ('current_thd_l2', 'Current THD L2'),
     ('current_thd_l3', 'Current THD L3'),
+    ('energy_total', 'Energy total'),
+    ('reactive_energy_total', 'Reactive energy total'),
+  ],
+  'sdm120': [
+    ('online', 'Online'),
+    ('power', 'Power'),
+    ('energy_imported', 'Energy imported'),
+    ('energy_exported', 'Energy exported'),
+    ('voltage', 'Voltage'),
+    ('current', 'Current'),
+    ('apparent_power', 'Apparent power'),
+    ('reactive_power', 'Reactive power'),
+    ('power_factor', 'Power factor'),
+    ('frequency', 'Frequency'),
+    ('reactive_energy_imported', 'Reactive energy imported'),
+    ('reactive_energy_exported', 'Reactive energy exported'),
+    ('power_demand', 'Power demand'),
+    ('power_demand_max', 'Power demand maximum'),
+    ('power_import_demand', 'Power demand imported'),
+    ('power_import_demand_max', 'Power demand imported maximum'),
+    ('power_export_demand', 'Power demand exported'),
+    ('power_export_demand_max', 'Power demand exported maximum'),
+    ('current_demand', 'Current demand'),
+    ('current_demand_max', 'Current demand maximum'),
     ('energy_total', 'Energy total'),
     ('reactive_energy_total', 'Reactive energy total'),
   ],

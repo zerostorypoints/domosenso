@@ -69,3 +69,28 @@ test("before the large text gets tight, name and line do: long names and an end 
     for (const i of f.items) assert.ok(i.big >= 30 && i.whole && i.tw <= w && i.th <= h && (h - i.th >= h * .14 || w - i.tw >= w * .13), JSON.stringify(f));
   }
 });
+
+test("a tile's power is the largest of its words, on a line of its own; in a strip, which is low, at the right of the state", () => {
+  const at = (w, h, big, power, o) => fitTiles([{ ...tile("Oven", big), power }], { w, h }, NEAR, o), one = (f) => f.items[0];
+  for (const [w, h] of [[380, 320], [575, 280], [222, 202]]) {
+    const without = at(w, h, "Off"), on = at(w, h, "Off", "1800\u00a0W"), dash = at(w, h, "Unknown", "\u2014");
+    assert.ok(one(on).power > one(on).big && one(on).th > one(without).th && !one(on).aside, `${w}x${h}`);
+    assert.ok(on.items[0].whole && dash.items[0].whole);
+  }
+  const narrow = at(150, 240, "Jetzt ausräumen", "1800\u00a0W");
+  assert.ok(one(narrow).whole && one(narrow).tw <= 150 && one(narrow).th > one(at(150, 240, "Jetzt ausräumen")).th, "its own line");
+});
+
+test("a cost takes a line below the power, and the words give it its place", () => {
+  const near = { nm: [15, 21], big: [20, 40], ln: [13, 18], rest: 30, whole: 150 }, one = (more) => fitTiles([{ name: "Dishwasher", big: "Rinsing", said: [["Ends 22:19"]], rest: false, ...more }], { w: 300, h: 330 }, near).items[0];
+  const power = "1800\u00a0W", plain = one({ power }), paid = one({ power, cost: ["2.15\u00a0zł/h", "24 h: 9.10\u00a0zł"] });
+  assert.ok(paid.whole && paid.th > plain.th && paid.th <= 330, `${paid.th} > ${plain.th}`);
+  assert.deepEqual(one({ power, cost: undefined }), plain);
+  assert.ok(one({ power: "5\u00a0W", cost: ["12.15\u00a0zł/h"] }).whole);
+});
+
+test("a sun beside the cost has its width counted", () => {
+  const near = { nm: [15, 21], big: [20, 40], ln: [13, 18], rest: 30, whole: 150 }, one = (more) => fitTiles([{ name: "Dishwasher", big: "Rinsing", said: [["Ends 22:19"]], rest: false, power: "5\u00a0W", cost: ["12.15\u00a0zł/h", "24 h: 10.46\u00a0zł"], ...more }], { w: 300, h: 330 }, near).items[0];
+  assert.ok(one({ sun: true }).tw > one({}).tw || one({ sun: true }).big < one({}).big);
+  assert.deepEqual(one({ sun: false }), one({}));
+});

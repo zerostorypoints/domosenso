@@ -5,7 +5,7 @@
 // More than three machines are one screen too (widgets/appliance-layout.js): those that are on large, or as tiles where they
 // are more than three; the ones at rest are one quiet line. If all rest they are equal tiles, or names.
 //
-// A tap opens the space's page. No command leaves from here: there is no control on the screen.
+// A tap on a device opens its window over the screen, as on the page (widgets/appliance-sheet.js); beside them it opens the space's page.
 //
 // Ambient (pages/ambient.js) has it as the step `appliances` from the rotation list. The step `appliances:<space id>` opens
 // on that room (the page's `sub`): by the screen's `appliances_mode` while something in it is active
@@ -15,6 +15,7 @@ import { active, activeUntil, displayWord, lines, meterIds, runs, spaces as ever
 import { mountMachine } from "../widgets/appliance.js";
 import { wideOf } from "../widgets/appliance-fit.js";
 import { columnsFor, isOn, layoutOf } from "../widgets/appliance-layout.js";
+import { openMachine } from "../widgets/appliance-sheet.js";
 import { TILE_CSS, arrange, fitter, restingCount, sizesOf, text, tile, weightOf, widthOf } from "../widgets/appliance-tile.js";
 import { FAR_LARGE } from "../design/tokens.js";
 import { mountHome } from "./appliances-home.js";
@@ -167,6 +168,7 @@ export const AMBIENT_APPLIANCES = {
     return {
       update: draw,
       onCover(c) { ctx = c; part.onCover(c); },
+      tap(path) { const el = path.find((n) => n.dataset?.appliance); return !!el && openMachine(ctx, el.dataset.appliance); },
       view: () => rooms().findIndex((s) => s.id === room) + 1,
       step(dir) {
         const ids = [null, ...rooms().map((s) => s.id)], n = ids.length;
@@ -210,7 +212,7 @@ function mountRoom(host, ctx, sub) {
     const { w = 1280 } = ctx.size ?? {}, n = large.length, inner = (upright ? w - 48 : (w - 48) / n - 14) - 52, under = !upright && n > 1 || upright && n === 1;
     const size = Math.min(parseFloat(FAR_LARGE["--t-scr-time"]), inner * (under ? .086 : .06)), room = upright && n === 3 ? inner * .42 : inner;
     root.style.setProperty("--nl", large.some((m) => widthOf(m.name) * 1.08 * Math.min(parseFloat(FAR_LARGE["--t-scr-name"]), inner * .074) > inner) ? 2 : 1);
-    return large.some((m) => (widthOf(m.name) * 1.08 + (under && m.phase ? widthOf(lines(ctx, m, new Date()).phase) + .8 : 0)) * size > room);
+    return large.some((m) => (widthOf(m.name) * 1.08 + (under && m.phase ? widthOf(lines(ctx, m, new Date(), { paid: false }).phase) + .8 : 0)) * size > room);
   }
 
   // As many names as the line holds, the number that may follow them included.
@@ -226,7 +228,7 @@ function mountRoom(host, ctx, sub) {
   const lineOf = ({ names, more }) => !names.length ? restingCount(ctx, more) : `${ctx.t("ng.appliances.rest_label")}: ${[...names.map((m) => m.name), ...(more.length ? [`+${more.length}`] : [])].join(" · ")}`;
 
   function write({ el, parts }, m, now) {
-    const s = lines(ctx, m, now);
+    const s = lines(ctx, m, now, { paid: false });
     el.dataset.weight = weightOf(m);
     text(parts.nm, m.name);
     // What it does; a time alone does not say what it is the time to.

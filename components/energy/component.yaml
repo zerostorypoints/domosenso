@@ -1,7 +1,7 @@
 # Domosenso component manifest: energy (SPEC-100). What electricity costs, which source feeds the home,
 # and whether now is a good moment to start a load. It reads and advises; it switches nothing.
 id: energy
-version: 0.7.0
+version: 0.14.1
 summary: Which source feeds the home, what electricity costs and whether now is a good moment for a load
 description_key: meta.description
 photo: null
@@ -53,6 +53,10 @@ inputs:
     type: "{entity, attribute, shape?: list | map, time?, value?, unit?: W | kW | Wh | kWh, tomorrow?, later?: list[str], peak_power?: float, weather?: entity_id, provider?: str}"   # map: time to value; list: the names of its fields
     default: {}
     example: {entity: sensor.solar_forecast_today, tomorrow: sensor.solar_forecast_tomorrow, attribute: detailedHourly, time: period_start, value: pv_estimate, unit: kW}
+  tariffs:                        # 0.14.1 (SPEC-116): the home's tariff and those to compare it with, for energy-tariff-card; needs price.currency. meter: lifetime counters of the grid meter; clock: how the electricity meter keeps the zones in summer; zones: the first that fits an hour, the last without a condition; rates: gross prices with all that depends on use, newest last; on_all: the part net metering does not take off; fixed: the fees of a month that differ between the tariffs
+    type: "{meter: {bought, sold?}, clock?: wall | winter, current: id, selling?: {mode: none | net_billing | net_metering, factor?, period_months?: 1 | 2 | 6 | 12, store?: {as_of, lots: [{month, zone?, kwh}]}}, holidays?: {dates?: [MM-DD], easter_days?: [int]}, list: [{id, name, source, zones: [{id, name?, days?: [working | saturday | sunday | holiday], hours?: [[from, to]], months?: [1-12]}], rates: [{from, until, price: {zone: number}, on_all?, fixed}]}]}"
+    default: {}
+    example: {meter: {bought: sensor.grid_meter_import}, current: two_zones, list: [{id: two_zones, name: Two zones, source: "the operator's tariff, read 2026-12-01", zones: [{id: dear, days: [working], hours: [[6, 21]]}, {id: cheap}], rates: [{from: "2026-01-01", until: "2026-12-31", price: {dear: 1.0, cheap: 0.5}, fixed: 30}]}, {id: one_price, name: One price, source: "the operator's tariff, read 2026-12-01", zones: [{id: all}], rates: [{from: "2026-01-01", until: "2026-12-31", price: {all: 0.8}, fixed: 10}]}]}
   advice:                         # hours: the time in which a load draws nearly all of its energy; worth_waiting: % of what it costs at the average price
     type: "{loads?: list[{id, label?, kwh, hours}], worth_waiting?}"
     default: {loads: [{id: dishwasher, kwh: 1.0, hours: 2}, {id: washer, kwh: 0.8, hours: 1}], worth_waiting: 18}
@@ -80,11 +84,12 @@ artifacts:
     - cards/energy-advice-card.js         # is now a good moment for a load; a tap shows reasons and prices
     - cards/energy-cost-card.js           # cost today with the two weeks before, this week, this month, now, sold
     - cards/energy-device-card.js         # one device: its power now and today, its energy today, this week and this month
-    - cards/energy-devices-card.js        # the devices that use the most, now, today, this week, this month, and what has no meter
+    - cards/energy-devices-card.js        # the devices that use the most, or the rooms, now, today, this week, this month
     - cards/energy-flow-card.js           # the home's use by source over a day or a week, now, the battery
     - cards/energy-forecast-card.js       # what the sun should give and gave beside its forecast: days by hour, weeks and months by day
     - cards/energy-meters-card.js         # two meters side by side: which feeds the home, the day, the last 24 hours
     - cards/energy-now-card.js            # a picture of what flows where now, cheap or dear, start the washing or wait
+    - cards/energy-tariff-card.js         # does the home's tariff pay, how will the month end, what to change
   services: []
 
 provides:
@@ -94,6 +99,7 @@ provides:
   entities:
     - {id: "sensor.energy_{home,solar,battery,grid}_power", quantity: power, stability: stable, note: "W; battery above zero gives, below zero charges; grid above zero buys, below zero sells; attributes source (the home's entity, null when calculated) and sign (1 or -1, source to this); home_power also measured_by (meter | inverter)"}
     - {id: sensor.energy_battery_level, stability: stable, note: "%"}
+    - {id: sensor.energy_battery_charge_power, quantity: power, stability: stable, note: "W, never below zero: what the battery takes; with a battery only"}
     - {id: "sensor.energy_home_from_{solar,battery,grid}", quantity: power, stability: stable, note: "W; the home's use by source: the sun first, then the battery, then the grid"}
     - {id: sensor.energy_main_source, stability: stable, note: "solar | battery | grid | none (the home uses nothing)"}
     - {id: "sensor.energy_{used,solar,bought,sold}_today", stability: stable, note: "kWh since midnight, from the inputs today"}
@@ -103,8 +109,13 @@ provides:
     - {id: sensor.energy_green_power, quantity: power, stability: stable, note: "W; the meter between the home and its own sources: above zero they give, below zero they take; attributes source and sign"}
     - {id: "sensor.energy_green_{given,taken}_today", stability: stable, note: "kWh since midnight, from meters.green's totals; the day of the installation counts from then"}
     - {id: sensor.energy_meters, stability: stable, note: "grid | green | none, the meter that feeds the home more, none below 30 W; unknown without a reading; attributes grid {bought_total?, sold_total?, phases, voltages, and the other readings named} and green {given_total, taken_total?, and the same}: the home's entities"}
+    - {id: sensor.energy_tariffs, stability: stable, note: "with tariffs (0.14.1); the id of the present one; attributes current, currency, clock, meter, selling, holidays and list, as in the input; not recorded"}
     # With a price (energy.price of the home inputs); <cur> is price.currency.
     - {id: sensor.energy_price_now, stability: stable, note: "<cur>/kWh; attributes source, and cheap_below and dear_from where the home fixes them"}
+    - {id: "sensor.energy_supply_<supply>_price", stability: stable, note: "<cur>/kWh; what a kWh costs at that place now, by what flows into it (SPEC-115); one, `home`, without energy.supplies; attributes id, name, mix {grid, solar, battery} in whole percent"}
+    - {id: sensor.energy_battery_content_price, stability: stable, note: "<cur>/kWh; with a battery: what a kWh out of it costs now, its losses included; attributes kwh, money, efficiency, assumed (no counters for the efficiency), green (percent of the content that came from the sun), green_assumed (what it held before that was counted is in it still), and memory, which is for itself only"}
+    - {id: "sensor.energy_supply_<supply>_green", stability: stable, note: "%; how much of what flows into that place comes from the sun, directly or through the battery (SPEC-115); only where the sun feeds one; 0 at night; attribute id"}
+    - {id: sensor.energy_home_green, stability: stable, note: "%; the same of the whole home"}
     - {id: sensor.energy_sell_value, stability: stable, note: "<cur>/kWh, what a sold kWh brings; 0 with selling mode none; attribute mode"}
     - {id: sensor.energy_price_ahead, stability: stable, note: "with price.ahead; hours of known prices from now; attribute prices [{start, end, price}], ISO times with zone, sorted; not recorded"}
     - {id: sensor.energy_cost_rate, stability: stable, note: "<cur>/h; bought power times the price now, 0 while nothing is bought"}
@@ -118,10 +129,11 @@ provides:
     - {id: "custom:energy-advice-card", stability: stable, note: "no config; the headline carries data-verdict; a tap turns the card to its reasons and prices"}
     - {id: "custom:energy-cost-card", stability: stable, note: "no config; a value whose entity is not there is left out"}
     - {id: "custom:energy-device-card", stability: stable, note: "config stat (energy counter) and rate (power sensor), one of them needed, voltage, current, max (0.6.0: the full power in W), typical (0.6.0: max is only usual for such a device, so the share says about); property run {label, kwh} | null, a further figure; no title and no frame, for a host's window"}
-    - {id: "custom:energy-devices-card", stability: stable, note: "config period (now | today | week | month; default now), the view it opens on; its devices are those of Home Assistant's Energy settings, Individual devices, and the machines of appliances: ranked by their counter, now also by a power sensor alone, else named as without a meter"}
+    - {id: "custom:energy-devices-card", stability: stable, note: "config period (now | today | week | month; default now) and view (devices | rooms; default devices; rooms needs a room's sum of energy-meter 0.2.0), what it opens on; its devices are those of Home Assistant's Energy settings, Individual devices, and the machines of appliances, each while its use is known; a tap is the event domosenso-device {machine, stat, rate, name}, unless prevented the details of the entity"}
     - {id: "custom:energy-flow-card", stability: stable, note: "config hours (24 | 168; default 24), parts (list of chart, today, now, battery; default all); a host that sets its height sets --energy-part-min: 0px"}
     - {id: "custom:energy-now-card", stability: stable, note: "config parts (list of flow, today, loads; default all); an appliance of sensor.energy_appliances that runs says so instead of its advice; fills the height its host gives, at least 320 px without one"}
     - {id: "custom:energy-forecast-card", stability: stable, note: "config far (true: read across the room, no switch); the days sensor.energy_solar_forecast has, five at most, from today while sun is left, else from tomorrow; days, weeks and months gone by from the statistics of sensor.energy_solar_today and sensor.energy_solar_forecast_so_far"}
+    - {id: "custom:energy-tariff-card", stability: stable, note: "no config (0.14.1); needs the input tariffs, else one line says so; the verdict's card carries data-verdict (pays | loses | same | early); its buttons data-view (day | week | month | year) choose the time"}
     - {id: "custom:energy-meters-card", stability: stable, note: "no config; needs the input meters, else one line says so"}
     - {id: "card styles", stability: additive-only, note: "Ramka's custom properties (--card-bg, --text, --muted, --s1, --s2, --s3 and sizes) where a host sets them, else Home Assistant's theme"}
 

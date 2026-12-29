@@ -1,5 +1,5 @@
 # meter-gateway: a gateway that reads electricity meters over Modbus. Written once by `domosenso add`
-# from energy-meter 0.1.0, this home's file from now on; the packages are the catalog's at that tag.
+# from energy-meter 0.6.0, this home's file from now on; the packages are the catalog's at that tag.
 #
 # A meter's history hangs on its device `id` and on the names below. Choose them before the first flash.
 # On a gateway that already runs, keep the ones it has: two meters have the same reading names, so with
@@ -24,10 +24,10 @@ esphome:
       relation: via               # reached through this board
 
 packages:
-  gateway: github://zerostorypoints/domosenso/components/energy-meter/esphome/gateway.yaml@energy-meter/0.1.0
+  gateway: github://zerostorypoints/domosenso/components/energy-meter/esphome/gateway.yaml@energy-meter/0.6.0
   meter_heat_pump:
     url: https://github.com/zerostorypoints/domosenso
-    ref: energy-meter/0.1.0
+    ref: energy-meter/0.6.0
     files:
       - path: components/energy-meter/esphome/models/sdm630.yaml
         vars:
@@ -86,7 +86,7 @@ packages:
           name_reactive_energy_total: "Reactive energy total"
   meter_garage:
     url: https://github.com/zerostorypoints/domosenso
-    ref: energy-meter/0.1.0
+    ref: energy-meter/0.6.0
     files:
       - path: components/energy-meter/esphome/models/sdm630.yaml
         vars:

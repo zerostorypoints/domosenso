@@ -34,6 +34,8 @@
       &keep=1 (every part that scrolls is scrolled to its end and must stay there while the readings change)
       &aplmode=active|takeover (how they come into Ambient; screen=appliances is their first space, &up=<n> the next)
       &aircheck=overview|ambient|dashboard (require visible Air content)
+      &tariff=<day|week|month|year> (that view of the tariff card)
+      &fold=<start of a row's key> (a room or a meter folded by a tap in the list of the rooms)
       &expect=<selectors> / &absent=<selectors> (comma-separated: the scene fails unless each is
       present / while any is present in the card)
   When the page has settled it writes its verdict into the title: "OK", or "ERR: ..." for a logged
@@ -235,7 +237,7 @@
     // The dashboard's language is the card's (it wins over Home Assistant's).
     config.lang = opts.lang;
     if (opts.installation) await import("../../../../installation-diagram/cards/installation-diagram-card.js");
-    if (opts.energy) await Promise.all(["now", "advice", "cost", "flow", "meters", "forecast", "devices", "device"].map((n) => import(`../../../../energy/cards/energy-${n}-card.js`)));
+    if (opts.energy) await Promise.all(["now", "advice", "cost", "flow", "meters", "forecast", "tariff", "devices", "device"].map((n) => import(`../../../../energy/cards/energy-${n}-card.js`)));
     config.screen = { ...config.screen, placement: opts.placement };
     // ?screen=plan: the home has the floorplan component: its own card, with the demo home's plan.
     if ((q.get("screen") === "plan" || q.has("ambientC")) && !config.floorplan) {
@@ -372,6 +374,23 @@
       const find = (root) => root.querySelector("energy-devices-card") ?? [...root.querySelectorAll("*")].map((e) => e.shadowRoot && find(e.shadowRoot)).find(Boolean);
       find(document).shadowRoot.querySelector(`[data-period="${q.get("devices")}"]`).click();
     }
+    // ?tariff=<view>: that view of the tariff card, by a tap.
+    if (q.get("tariff")) {
+      const find = (root) => { for (const e of root.querySelectorAll("*")) { if (e.localName === "energy-tariff-card") return e; const inner = e.shadowRoot && find(e.shadowRoot); if (inner) return inner; } return null; };
+      const button = () => find(document)?.shadowRoot.querySelector(`[data-view="${q.get("tariff")}"]`);
+      for (let i = 0; i < 40 && !button(); i += 1) await new Promise((r) => setTimeout(r, 50));
+      button().click();
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    // ?fold=<key>: a room or a meter of that card folded by a tap.
+    if (q.get("fold")) {
+      await new Promise((r) => setTimeout(r, 300));
+      const find = (root) => root.querySelector("energy-devices-card") ?? [...root.querySelectorAll("*")].map((e) => e.shadowRoot && find(e.shadowRoot)).find(Boolean);
+      const all = () => [...find(document).shadowRoot.querySelectorAll("[data-key]")], row = () => all().find((r) => r.dataset.key.startsWith(q.get("fold"))), before = all().length;
+      if (!row()) throw new Error(`fold: no row ${q.get("fold")}`);
+      row().click();
+      if (row().getAttribute("aria-expanded") !== "false" || all().length >= before) throw new Error(`fold: ${q.get("fold")} did not fold`);
+    }
     // ?row=<n>: a tap on the n-th device of that card.
     if (q.has("row")) {
       await new Promise((r) => setTimeout(r, 600));
@@ -437,6 +456,8 @@
         const r = el.getBoundingClientRect();
         // What stands in a part made to scroll sideways may be wider than it; the part itself may not.
         if (el.parentElement?.closest("[data-scrolls], [data-strip]")) continue;
+        // A large device's picture runs out over its tile, which cuts it.
+        if (el.closest(".ast .pic")) continue;
         // Decorative layers (aria-hidden, e.g. a blurred cover clipped by its card) may extend past the edge.
         if (r.width > 0 && el.getAttribute("aria-hidden") !== "true" && (r.right > width + 1 || r.left < -1)) out.push(`${el.localName}.${String(el.className?.baseVal ?? el.className).split(" ")[0]} ${Math.round(r.left)}..${Math.round(r.right)}`);
         if (el.shadowRoot && el.getAttribute("aria-hidden") !== "true") walk(el.shadowRoot, out);
@@ -548,6 +569,24 @@
             } else if (r.width && pic?.width && r.left < pic.right - 1 && r.top < pic.bottom - 1) cut.push(`${name} "${el.textContent}" over its picture (${host.dataset.form}, ${Math.round(r.left - pic.right)})`);
             const line = host.querySelector(".curve")?.getBoundingClientRect();
             if (r.width && line?.height && r.bottom > line.top - 4) cut.push(`${name} "${el.textContent}" over its curve`);
+          }
+        }
+        // The whole home's devices (widgets/appliance-stage.js): every word of a large one whole, at the left of its picture and clear
+        // of the one above it; a row of the list may cut its words with dots. All on the screen, but on a phone, which scrolls.
+        if (host.classList?.contains("ast") || host.classList?.contains("asr")) {
+          const c = host.getBoundingClientRect(), name = host.dataset.machine ?? host.dataset.appliance, row = host.classList.contains("asr"), end = row ? c.right : c.left + parseFloat(host.style.getPropertyValue("--left"));
+          if (host.localName === "button" && (c.height < 44 || c.width < 44)) cut.push(`${name}: ${Math.round(c.width)}x${Math.round(c.height)}, too small to hit`);
+          if (innerWidth > 560 && !host.closest('.stage[data-form="phone"]') && (c.bottom > innerHeight + 1 || c.top < 0)) cut.push(`${name} is not on the screen (${Math.round(c.top)}..${Math.round(c.bottom)})`);
+          if (!host.querySelector(row ? ".pic > span" : ".pic").firstElementChild?.shadowRoot?.querySelector(".frame[data-there] img, .frame > .shake img, svg")) cut.push(`${name} has no picture`);
+          let low = -Infinity;
+          for (const el of host.querySelectorAll(".nm, .rm, .big, .do, .ln, .ct")) {
+            if (el.hidden || !el.textContent) continue;
+            const range = document.createRange(); range.selectNodeContents(el);
+            const r = range.getBoundingClientRect(), air = r.height / Math.max(1, new Set([...range.getClientRects()].map((q) => Math.round(q.top))).size) * .16, dots = row || el.matches(".rm");
+            if (!r.width) continue;
+            if (r.top + air < c.top || r.bottom - air > c.bottom || r.left < c.left || (!dots && r.right > end - 2)) cut.push(`${name} "${el.textContent}" ${r.right > end - 2 ? `over its picture (${Math.round(r.right - end)})` : "outside its tile"}`);
+            if (!row && r.top + air < low - 1) cut.push(`${name} "${el.textContent}" runs into the words above it`);
+            low = r.bottom - air;
           }
         }
         // Among more than three machines the names of the large ones are whole.

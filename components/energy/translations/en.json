@@ -245,18 +245,24 @@
         "week": "Week",
         "month": "Month"
       },
-      "rest": "Without a meter of its own",
+      "view": {
+        "devices": "Devices",
+        "rooms": "Rooms"
+      },
       "offline": "no connection",
-      "no_power": "no power reading",
       "no_data": "no data yet",
       "since": "since {time}",
       "until": "until {time}",
       "within": "part of: {name}",
       "includes": "together with: {names}",
       "two_meters": "two different counters: with the device and in the Energy settings",
-      "apart": "also counted in another row",
-      "unmetered": "without a meter: {names}",
       "incomplete": "the home's use is incomplete",
+      "left": "other",
+      "unassigned": "Not assigned to a room",
+      "at_least": "at least",
+      "elsewhere": "counted in: {name}",
+      "mismatch": "the description does not fit the readings",
+      "unknown": "Nothing is measured in this view",
       "none": "No devices yet. Open Energy in Home Assistant's sidebar, choose Edit in the ⋮ menu at the top, and add a device at the bottom of the page.",
       "unreadable": "Home Assistant's data could not be read",
       "machine": {
@@ -272,7 +278,17 @@
         "hob": "Hob",
         "kettle": "Kettle",
         "coffee_machine": "Coffee machine",
-        "fridge": "Fridge"
+        "fridge": "Fridge",
+        "floor_heating": "Floor heating",
+        "water_heater": "Hot water tank",
+        "battery": "Battery"
+      },
+      "cost_since": "Cost since {time}",
+      "from_sun": "{share} from the sun",
+      "source": {
+        "sun": "from the sun",
+        "grid": "from the grid",
+        "unknown": "source not known"
       }
     },
     "device": {
@@ -287,7 +303,28 @@
       "voltage": "Voltage",
       "current": "Current",
       "meter": "Meter",
-      "old": "as of {time}, no newer data"
+      "old": "as of {time}, no newer data",
+      "price": "Electricity now {price}",
+      "price_mix": "Electricity now {price}: {parts}",
+      "price_one": "Electricity now {price}: {from}",
+      "part": {
+        "grid": "{share} from the grid",
+        "solar": "{share} from the sun",
+        "battery": "{share} from the battery",
+        "battery_part": "{share} from the battery ({sun} of it charged by the sun)",
+        "battery_sun": "{share} from the battery (charged by the sun)",
+        "battery_grid": "{share} from the battery (charged from the grid)"
+      },
+      "all": {
+        "grid": "from the grid",
+        "grid_cheap": "from the grid, cheap tariff",
+        "grid_dear": "from the grid, dear tariff",
+        "solar": "from the sun",
+        "battery": "from the battery",
+        "battery_part": "from the battery, {sun} of it charged by the sun",
+        "battery_sun": "from the battery, charged by the sun",
+        "battery_grid": "from the battery, charged from the grid"
+      }
     },
     "forecast": {
       "today": "today",
@@ -324,6 +361,71 @@
         "week": "Week",
         "month": "Month"
       }
+    },
+    "tariff": {
+      "month": "Month",
+      "year": "Year",
+      "missing": "No tariffs are set up",
+      "first_hour": "The first hour is not over yet",
+      "no_data": "No readings of the meter yet",
+      "same": "No difference",
+      "early": "Too early to say",
+      "counted_to": "counted to {date}",
+      "until_now": "so far",
+      "so_far": "so far this month",
+      "outlook": "forecast for {date}",
+      "rough": "preliminary",
+      "since": "data since {date}",
+      "prices_to": "prices up to {date}",
+      "no_common": "without common fees",
+      "sold_apart": "sold energy is settled apart",
+      "store_empty": "the store counts from zero",
+      "estimated": "{share} % estimated",
+      "price_differs": "the price now is not this tariff's",
+      "yours": "Yours",
+      "bought": "From the grid",
+      "dear": "dear",
+      "cheap": "cheap",
+      "dear_hours": "Dear hours",
+      "threshold": "limit {share} %",
+      "today_prices": "12 months at today's prices",
+      "at_today": "at today's prices",
+      "too_early_change": "too early to change",
+      "zone_dear": "Dear",
+      "zone_cheap": "Cheap",
+      "zone_all": "All hours",
+      "others": "other hours",
+      "days": {
+        "working": "working days",
+        "saturday": "Saturday",
+        "sunday": "Sunday",
+        "holiday": "holidays"
+      },
+      "fixed": "Fixed fee",
+      "a_month": "a month",
+      "valid": "Valid",
+      "source": "Source",
+      "close": "Close",
+      "cheaper": "{name} cheaper",
+      "bill_old": "The bill is older than the readings",
+      "day": "Day",
+      "week": "Week",
+      "pays": "Worth it",
+      "loses": "Not worth it",
+      "cheaper_than": "{money} cheaper than {name}",
+      "dearer_than": "{money} dearer than {name}",
+      "as_much": "as much as {name}",
+      "over": "over the limit",
+      "over_kwh": "{kwh} kWh to move to cheap hours",
+      "from_grid": "from the grid",
+      "in_dear": "In dear hours",
+      "in_cheap": "in cheap ones",
+      "to_one": "{unit} to {name}",
+      "battery": "battery",
+      "sun": "sun",
+      "unknown": "unknown",
+      "back": "Back",
+      "on": "Forward"
     }
   }
 }

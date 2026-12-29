@@ -7,6 +7,8 @@
 // --w-clock (500) with tabular figures in both modes.
 import { formatDate } from "../../lib/i18n.js";
 import { esc, value } from "../widgets/base.js";
+import { SUN_CSS } from "../widgets/sun-sign.js";
+import { wattsHtml } from "../widgets/room-power.js";
 import { icon, weatherIcon } from "./icons.js";
 import { hasPage } from "./pages.js";
 import { pillHtml } from "./pill.js";
@@ -49,6 +51,18 @@ function oneBell(ctx, items) {
   return `<button class="bell" data-centre data-count${alert ? " data-alert" : ""} title="${label}" aria-label="${label}">${icon("bell")}<span>${items.length}</span></button>`;
 }
 
+// A page's one number, between its title and its sentence (SPEC-117): what the room on show draws. A button where it leads somewhere.
+// The figure in a header's markup, and the header without what it says: a number changes far more often than the rest.
+const FIGURE = /<(button|span)[^>]*? class="fig"[^>]*>(?:<span class="ct">[\s\S]*?<\/span>|(?!<\/?span)[\s\S])*?<\/\1>/;
+export const figureIn = (html) => html.match(FIGURE)?.[0] ?? null;
+export const aroundFigure = (html) => html.replace(FIGURE, "<figure>");
+
+function figureHtml(figure) {
+  if (!figure) return "";
+  const { text, cost, sun = "", label, go } = figure, says = wattsHtml(text) + (cost ?? []).map((c, i) => `<span class="ct">${i ? `<i>${esc(c)}</i>` : wattsHtml(c) + sun}</span>`).join("");
+  return go ? `<button type="button" class="fig" data-go="${esc(go.page)}" data-sub="${esc(go.sub)}" aria-label="${esc(label)}">${says}</button>` : `<span class="fig" role="img" aria-label="${esc(label)}">${says}</span>`;
+}
+
 // Ambient's pause (pages/ambient.js paused): a bare icon while the screens turn, on a quiet chip and with its word while they stand still:
 // it says why nothing changes, and is no alert.
 function pauseHtml(ctx, page) {
@@ -70,8 +84,10 @@ export function headerHtml(ctx, { page, items, now }) {
   const title = page?.title?.(ctx) ?? "";
   // Ambient is read from across the room: the title only. The Dashboard keeps its sentence.
   const sentence = ambient || (ctx.route?.page === "controls" && ctx.size?.orientation === "portrait") ? "" : `<p>${esc(page?.sentence?.(ctx) ?? "")}</p>`;
-  return `<div class="tl"><h1>${esc(title)}</h1>${sentence}</div>
-    <div class="right">${ctx.form === "phone" && !ambient ? `<div class="acts">${oneBell(ctx, items)}${calendar}</div>` : pillHtml(ctx, items) + bellHtml(ctx) + calendar}${middle}${weatherHtml(ctx)}<b class="time">${esc(timeText(ctx, now))}</b></div>`;
+  // A phone on its side has the rooms where the title is (widgets/appliance-rooms.js): the figure stands beside the bell.
+  const phone = ctx.form === "phone" && !ambient, figure = ambient ? "" : figureHtml(page?.figure?.(ctx)), beside = phone && ctx.size?.orientation === "landscape";
+  return `<div class="tl"><h1>${esc(title)}</h1>${beside ? "" : figure}${sentence}</div>
+    <div class="right">${phone ? `<div class="acts">${beside ? figure : ""}${oneBell(ctx, items)}${calendar}</div>` : pillHtml(ctx, items) + bellHtml(ctx) + calendar}${middle}${weatherHtml(ctx)}<b class="time">${esc(timeText(ctx, now))}</b></div>`;
 }
 
 export const HEADER_CSS = `
@@ -79,6 +95,14 @@ export const HEADER_CSS = `
 .tl { display: flex; align-items: baseline; gap: 16px; min-width: 0; flex: 1 1 auto; }
 .top h1 { margin: 0; flex-shrink: 0; max-width: 100%; font-size: var(--t-h1); font-weight: 500; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .top p { margin: 0; font-size: var(--t-lead); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* The figure is never cut: the title gives way to it, and the sentence to both. */
+.tl:has(> .fig) { display: grid; grid-template-columns: minmax(0, auto) auto minmax(0, 1fr); }
+.fig { margin: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--t-h1); line-height: 1.2; font-weight: 300; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: left; }
+.fig i { font-style: normal; font-size: max(.58em, var(--t-sub)); letter-spacing: 0; color: var(--muted); }
+.fig .ct { margin-left: .5em; }${SUN_CSS}.fig .sun { width: .72em; height: .72em; margin-left: .3em; vertical-align: -.04em; }
+/* As high as a finger, in the same line; what it has beside its words does not move them. */
+button.fig { min-width: var(--h-ctl); min-height: var(--h-ctl); margin: 0 -8px; padding: 0 8px; border-radius: var(--r-ctl); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button.fig:focus-visible { outline: 2px solid var(--tungsten); outline-offset: -2px; }
 /* The right shrinks only by the pill's label (min-width: auto keeps the clock, the weather and Controls whole); the title gives way first. */
 .right { margin-left: auto; display: flex; align-items: center; gap: 14px; flex: 0 1 auto; min-width: auto; }
 .wx { display: flex; align-items: center; gap: 8px; font-size: var(--t-lead); color: var(--muted); white-space: nowrap; flex: none; }
@@ -116,6 +140,11 @@ export const HEADER_CSS = `
   .stage:not([data-form="phone"]) .seg[data-many] { grid-area: 2 / 3 / 3 / 6; justify-self: end; }
 }
 @container many (max-width: 760px) { .stage:not([data-form="phone"]) .seg[data-many] button { padding-inline: 9px; } }
+/* With eight views the pill keeps its icon and count there, as in Ambient. */
+@container many (max-width: 840px) {
+  .stage:not([data-form="phone"]) .top:has(.seg[data-many] > :nth-child(8)) .attn .lbl { display: none; }
+  .stage:not([data-form="phone"]) .top:has(.seg[data-many] > :nth-child(8)) .attn .n { display: inline; }
+}
 
 /* A phone (SPEC-108): the title and one bell, the sentence, the views in one row (shell/strip.js); it has a clock of its own. On its side all in one row. */
 .stage[data-form="phone"][data-ui="dashboard"] .page { grid-template-rows: auto minmax(0, 1fr); }
@@ -132,6 +161,12 @@ export const HEADER_CSS = `
 .stage[data-form="phone"][data-ui="dashboard"][data-upright] .top p { grid-column: 1 / -1; margin-top: -6px; font-size: var(--t-body); }
 .stage[data-form="phone"][data-ui="dashboard"][data-upright] .top p:empty { display: none; }
 .stage[data-form="phone"][data-ui="dashboard"][data-upright] .seg { grid-column: 1 / -1; }
+/* With a figure the title's block is both rows, and leaves the first one's end to the bell. */
+.stage[data-form="phone"][data-ui="dashboard"][data-upright] .tl:has(> .fig) { grid-area: 1 / 1 / 3 / -1; display: grid; grid-template: "h h" var(--h-ctl) "f p" auto / auto minmax(0, 1fr); align-items: baseline; gap: 0 12px; }
+.stage[data-form="phone"][data-ui="dashboard"][data-upright] .tl:has(> .fig) h1 { grid-area: h; align-self: center; margin-right: calc(var(--acts, 64px) + 12px); }
+.stage[data-form="phone"][data-ui="dashboard"][data-upright] .tl:has(> .fig) p { grid-area: p; margin: 0; }
+.stage[data-form="phone"][data-ui="dashboard"][data-upright] .top:has(.fig) .acts { grid-area: 1 / 2; z-index: 1; }
+.stage[data-form="phone"] .fig { font-size: var(--t-title); }
 .stage[data-form="phone"][data-ui="dashboard"]:not([data-upright]) .top p { display: none; }
 .stage[data-form="phone"][data-ui="dashboard"]:not([data-upright]) .top .tl { flex: 0 1 auto; }
 .stage[data-form="phone"][data-ui="dashboard"]:not([data-upright]) .right { flex: 1 1 0; justify-content: flex-end; }

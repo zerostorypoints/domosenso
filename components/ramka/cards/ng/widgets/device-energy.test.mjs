@@ -57,6 +57,13 @@ test("the card gets the meters, every hass and this run", async (t) => {
   await v.put(next);
   assert.equal(v.card.hass, next.hass);
 });
+test("this run comes with its cost where the device has one", async (t) => {
+  const K = "sensor.energy_meter_device_d_energy", C = "sensor.energy_meter_device_d_cost", ctx = ctxOf("running", { since: iso(-60), readings: { energy: K, power: "sensor.w" } });
+  Object.assign(ctx.hass.states, { [K]: st(12, { unit_of_measurement: "kWh" }), [C]: st(3, { unit_of_measurement: "PLN" }) });
+  ctx.hass.callWS = async () => ({ [K]: counted(10, 10.6), [C]: counted(3, 3.31) });
+  const { run } = (await show(t, ctx)).card;
+  assert.ok(Math.abs(run.kwh - .6) < 1e-9 && Math.abs(run.cost - .31) < 1e-9);
+});
 test("the card is told the device's full power where it is known", async (t) => {
   const told = async (over) => { const { max, typical } = (await show(t, ctxOf("running", over))).card.config; return [max, typical]; };
   assert.deepEqual(await told({ power_max: 2200 }), [2200, undefined]);
@@ -79,4 +86,11 @@ test("no run, or one whose readings are gone, is no figure", async (t) => {
   assert.equal((await show(t, ctxOf("ready"))).card.run, null);
   clearRuns();
   assert.equal((await show(t, ctxOf("ready", { last_run: { since: iso(-60), finished: iso(-10) } }, []))).card.run, null);
+});
+
+test("this run comes with its kWh from the sun where the device counts them", async (t) => {
+  const K = "sensor.energy_meter_device_d_energy", G = `${K}_green`, ctx = ctxOf("running", { since: iso(-60), readings: { energy: K, power: "sensor.w" } });
+  Object.assign(ctx.hass.states, { [K]: st(12, { unit_of_measurement: "kWh" }), [G]: st(3, { unit_of_measurement: "kWh" }) });
+  ctx.hass.callWS = async () => ({ [K]: counted(10, 10.6), [G]: counted(3, 3.3) });
+  assert.ok(Math.abs((await show(t, ctx)).card.run.green - .3) < 1e-9);
 });

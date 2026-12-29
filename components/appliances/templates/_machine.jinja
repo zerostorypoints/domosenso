@@ -26,6 +26,11 @@
 #]
 [%- macro ha_string(text) -%][[ text | string | tojson | replace('{', '\\u007b') | replace('}', '\\u007d') | replace('%', '\\u0025') ]][%- endmacro -%]
 [#- {vendor's word: ours} -#]
+[#- What measures it. A meter of the home's list has a virtual one in energy-meter (SPEC-115), which stays when the plug is replaced: named as soon as it
+    is there, else the source itself. What tells the state reads the source always. -#]
+[%- macro readings(a) -%]
+{[% for role, entity in (a.readings | default({})).items() %]'[[ role ]]': [% if role in a.virtual | default([]) %]'sensor.energy_meter_device_[[ a.id ]]_[[ role ]]' if states('sensor.energy_meter_device_[[ a.id ]]_[[ role ]]') != 'unknown' else [% endif %]'[[ entity ]]', [% endfor %]}
+[%- endmacro -%]
 [%- macro translation(lists) -%]
 {[% for ours, words in lists.items() %][% for word in words %][[ ha_string(word) ]]: '[[ ours ]]', [% endfor %][% endfor %]}
 [%- endmacro -%]
@@ -226,7 +231,7 @@
   [#- None is "no such lock", and a surface then lets commands go: a lock nothing is heard of is shut. #]
   'remote': [% if a.remote is defined %]has_value('[[ a.remote.entity ]]') and states('[[ a.remote.entity ]]') in [ [%- for w in a.remote.allowed %][[ ha_string(w) ]], [% endfor -%] ] [% else %]none[% endif %],
   'controls': {[% for role in ['program', 'temperature', 'spin', 'delay'] if a[role] is defined %]'[[ role ]]': '[[ a[role] ]]', [% endfor %][% for role, button in (a.buttons | default({})).items() %]'[[ role ]]': '[[ button ]]', [% endfor %]},
-  'readings': {[% for role, entity in (a.readings | default({})).items() %]'[[ role ]]': '[[ entity ]]', [% endfor %]},
+  'readings': [[ readings(a) ]],
   'new_word': strange,
   'memory': {'stage': stage, 'open': open, 'stale': stale, 'heard': heard, 'shut': shut, 'lost': lost, 'phase_lost': phase_lost,
     'back': still_back, 'last': known,

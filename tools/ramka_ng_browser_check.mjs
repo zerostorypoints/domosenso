@@ -249,12 +249,29 @@ export function matrix() {
     // What the sun should give (SPEC-107): long summer days and short ones, in the longest names.
     cases.push({ name: `energy-forecast-day-${s}`, query: { ...page, theme: "light", energy: "sun", lang: "de", page: "energy/forecast", expect: "energy-forecast-card" }, width, height });
     cases.push({ name: `energy-forecast-night-${s}`, query: { ...page, theme: "dark", energy: "night", lang: "pl", page: "energy/forecast", expect: "energy-forecast-card" }, width, height });
+    // Does the tariff pay (SPEC-116).
+    cases.push({ name: `energy-tariff-day-${s}`, query: { ...page, theme: "light", energy: "sun", lang: "de", page: "energy/tariff", expect: "energy-tariff-card" }, width, height });
+    cases.push({ name: `energy-tariff-night-${s}`, query: { ...page, theme: "dark", energy: "night", lang: "pl", page: "energy/tariff", expect: "energy-tariff-card" }, width, height });
+    for (const [view, k, lang] of [["day", "night", "pl"], ["week", "day", "de"], ["year", "night", "de"]]) cases.push({ name: `energy-tariff-of-${view}-${k}-${s}`,
+      query: { ...page, theme: THEMES[k], energy: "mix", lang, page: "energy/tariff", tariff: view, expect: "energy-tariff-card" }, width, height });
     // The devices that use the most (SPEC-104): each view, and the longest names in German.
     for (const [period, k, lang] of [["now", "night", "pl"], ["now", "day", "de"], ["today", "day", "pl"], ["week", "night", "de"], ["month", "day", "pl"]]) cases.push({ name: `energy-devices-${period}-${k}-${s}`,
       query: { ...page, theme: THEMES[k], energy: "mix", installation: "battery", lang, page: "energy/devices", devices: period, expect: "energy-devices-card" }, width, height });
     // Machines without a meter are named under the list (SPEC-112).
     for (const [period, k, lang] of [["now", "night", "pl"], ["today", "day", "de"]]) cases.push({ name: `energy-usage-${period}-${k}-${s}`,
       query: { ...page, theme: THEMES[k], energy: "mix", installation: "battery", lang, page: "energy/devices", devices: period, machines: "nodatamany", expect: "energy-devices-card" }, width, height });
+    // A room folded by a tap (SPEC-117).
+    cases.push({ name: `energy-rooms-folded-night-${s}`, query: { ...page, theme: "dark", energy: "mix", installation: "battery", lang: "pl", page: "energy/rooms", devices: "now", machines: "socketshome",
+      fold: "room:kitchen", expect: "energy-devices-card" }, width, height });
+    // The rooms of the same card, opened by their route (SPEC-117).
+    for (const [period, k, lang] of [["now", "night", "pl"], ["now", "day", "de"], ["month", "day", "pl"]]) cases.push({ name: `energy-rooms-${period}-${k}-${s}`,
+      query: { ...page, theme: THEMES[k], energy: "mix", installation: "battery", lang, page: "energy/rooms", devices: period, machines: "socketshome", expect: "energy-devices-card" }, width, height });
+    // The same with what each costs (SPEC-115), in place of its part.
+    for (const [period, k, lang] of [["now", "night", "pl"], ["now", "day", "de"], ["today", "night", "en"], ["month", "day", "pl"]]) cases.push({ name: `energy-paid-${period}-${k}-${s}`,
+      query: { ...page, theme: THEMES[k], energy: "mix", installation: "battery", lang, page: "energy/rooms", devices: period, machines: "socketshome-paid", expect: "energy-devices-card" }, width, height });
+    // And with how much of it came from the sun: bars in two colours, grey for the days before it was counted.
+    for (const [view, period, k, lang] of [["rooms", "now", "night", "pl"], ["rooms", "today", "day", "de"], ["devices", "now", "day", "en"], ["devices", "month", "night", "pl"]]) cases.push({ name: `energy-sunny-${view}-${period}-${k}-${s}`,
+      query: { ...page, theme: THEMES[k], energy: "mix", installation: "battery", lang, page: `energy/${view}`, devices: period, machines: "socketshome-sunny", expect: "energy-devices-card" }, width, height });
     cases.push({ name: `installation-open-night-${s}`, query: { ...page, theme: "dark", energy: "night", lang: "pl", installation: "battery", page: "energy/installation", expect: "installation-diagram-card", open: "workshop" }, width, height });
     cases.push({ name: `installation-legend-night-${s}`, query: { ...page, theme: "dark", energy: "night", lang: "pl", installation: "battery", page: "energy/installation", expect: "installation-diagram-card", open: "legend" }, width, height });
     if (width > 560) cases.push({ name: `energy-ambient-night-${s}`, query: { ui: "ambient", placement: "far", music: "paused", theme: "dark", energy: "mix", lang: "pl", screen: "energy", expect: "[data-go=energy]" }, width, height });
@@ -272,15 +289,27 @@ export function matrix() {
     cases.push({ name: `weather-header-${lang}-${s}`, query: { ui: "dashboard", placement: "near", theme: "dark", lang, energy: "mix", weather: "weather,radar,clouds", page: "weather", notices: "hub", hub: "one", attn: 3, expect: ".wx-week" }, width, height });
   }
   // Beside Home Assistant's own sidebar the side column is narrow: every appliance stays in sight.
+  // The figure beside a room's name on a phone, upright and on its side, and the rooms it leads to.
+  for (const s of ["390x844", "844x390"]) {
+    const [width, height] = size(s), q = { ui: "dashboard", placement: "near", energy: "mix", page: "appliances", expect: ".top .fig" };
+    for (const [n, more] of [["long", { theme: "light", machines: "socketslong", lang: "pl" }], ["less", { theme: "dark", machines: "socketsless", lang: "de" }], ["home", { theme: "dark", machines: "socketshome", lang: "pl" }], ["room", { theme: "light", machines: "socketshome", lang: "pl", page: "appliances/kitchen" }]])
+      cases.push({ name: `phone-draws-${n}-${s}`, query: { ...q, ...more }, width, height });
+    for (const [n, more] of [["home", { theme: "dark", lang: "pl" }], ["room", { theme: "light", lang: "pl", page: "appliances/kitchen" }], ["less", { theme: "light", lang: "de", machines: "socketsless-paid" }], ["long", { theme: "dark", lang: "pl", machines: "socketslong-paid" }]])
+      cases.push({ name: `phone-paid-${n}-${s}`, query: { ...q, machines: "socketshome-paid", ...more }, width, height });
+    for (const period of ["now", "month"]) cases.push({ name: `phone-paid-rooms-${period}-${s}`, query: { ...q, theme: "dark", lang: "pl", machines: "socketshome-paid", page: "energy/rooms", devices: period, expect: "energy-devices-card" }, width, height });
+    cases.push({ name: `phone-rooms-folded-${s}`, query: { ...q, theme: "dark", lang: "pl", machines: "socketshome", page: "energy/rooms", devices: "now",
+      fold: "meter:", expect: "energy-devices-card" }, width, height });
+    for (const period of ["now", "month"]) cases.push({ name: `phone-rooms-${period}-${s}`, query: { ...q, theme: "dark", lang: "pl", machines: "socketshome", page: "energy/rooms", devices: period, expect: "energy-devices-card" }, width, height });
+  }
   cases.push({ name: "energy-now-narrow-pl-876x842", query: { ui: "dashboard", placement: "near", theme: "dark", lang: "pl", energy: "mix", page: "energy", notices: "hub", hub: "one", attn: 3 }, width: 876, height: 842 });
   // Whoever has scrolled down stays there while the readings change: each page that scrolls on a phone, upright and on its side
-  // (Air fits 390 px whole and Appliances 780; Air scrolls where the browser's own bars take their part of the height).
-  const scrolls = { "500x780": ["energy", "energy/sources", "energy/devices", "energy/day", "settings"], "844x300": ["air"], "844x390": ["controls", "energy", "energy/sources", "energy/forecast", "energy/installation", "energy/devices", "energy/day", "settings"] };
+  // (Air fits 390 px whole, Appliances and the few devices whose use is known 780; Air scrolls where the browser's own bars take their part of the height).
+  const scrolls = { "500x780": ["energy", "energy/sources", "energy/tariff", "energy/day", "settings"], "500x600": ["energy/devices"], "844x300": ["air"], "844x390": ["controls", "energy", "energy/sources", "energy/forecast", "energy/tariff", "energy/installation", "energy/devices", "energy/day", "settings"] };
   for (const [s, pages] of Object.entries(scrolls)) for (const p of pages) {
     const [width, height] = size(s);
     cases.push({ name: `scroll-${p.replace("/", "-")}-${s}`, query: { ui: "dashboard", placement: "near", theme: "dark", lang: "pl", energy: "mix", installation: "battery", weather: "weather,radar,clouds", machines: "home", page: p, keep: "1" }, width, height });
   }
-  // Seven views beside the title, the pill and the bell: also beside Home Assistant's own sidebar and on an upright tablet.
+  // Eight views beside the title, the pill and the bell: also beside Home Assistant's own sidebar and on an upright tablet.
   for (const s of ["800x1280", "908x800", "1024x768", ...SIZES]) for (const lang of ["pl", "de"]) {
     const [width, height] = size(s);
     cases.push({ name: `energy-header-many-${lang}-${s}`, query: { ui: "dashboard", placement: "near", theme: "dark", energy: "mix", installation: "battery", lang, page: "energy/devices", devices: "now", notices: "hub", hub: "one", attn: 3, expect: ".top .seg[data-many]" }, width, height });
@@ -295,13 +324,25 @@ export function matrix() {
     cases.push({ name: `appliances-one-night-${s}`, query: { ...page, theme: "dark", machines: "kitchen" }, width, height });
     // A speaker: alone, with a long title in its pause, silent, and beside a machine.
     for (const [e, theme] of [["speaker", "dark"], ["speakerlong", "light"], ["speakerquiet", "dark"], ["living", "dark"]]) cases.push({ name: `appliances-${e}-${s}`, query: { ...page, theme, machines: e }, width, height });
-    // The whole home, a card per room, up to fourteen devices; with doors that stand open; and a room of it under the row of rooms.
+    // The whole home, what works in large tiles and the rest a list, up to fourteen devices; with doors that stand open; and a room of it under the row of rooms.
     const bar = ".apr [data-view=whole-home]";
     for (const [mode, theme] of Object.entries(THEMES)) {
-      for (const e of ["home", "homeopen", "homebig", "homefull"]) cases.push({ name: `appliances-${e}-${mode}-${s}`, query: { ...page, theme, machines: e, ...(width > 560 && { notices: "hub", hub: "one" }), expect: `.aph .apt[data-form],${bar}[aria-pressed=true]` }, width, height });
+      for (const e of ["home", "homeopen", "homebig", "homefull"]) cases.push({ name: `appliances-${e}-${mode}-${s}`, query: { ...page, theme, machines: e, ...(width > 560 && { notices: "hub", hub: "one" }), expect: `.aph .ast,${bar}[aria-pressed=true]` }, width, height });
       for (const e of ["home", "homeopen"]) cases.push({ name: `appliances-${e}room-${mode}-${s}`, query: { ...page, theme, machines: e, page: "appliances/bathroom", expect: `${bar}[aria-pressed=false],.apr [data-view=bathroom][aria-pressed=true]` }, width, height });
     }
     // A washer with a meter beside a dryer without one: power for the one, the course of its program for the other.
+    // What a device and a room draw (SPEC-117): a kitchen with a sum, one that misses a meter, a room without one, the whole home, a long name.
+    const drawn = { ...page, energy: "mix", machines: "sockets", expect: ".top .fig" };
+    cases.push({ name: `appliances-draws-night-${s}`, query: { ...drawn, theme: "dark" }, width, height }, { name: `appliances-draws-day-${s}`, query: { ...drawn, theme: "light", lang: "de" }, width, height },
+      { name: `appliances-draws-less-night-${s}`, query: { ...drawn, theme: "dark", machines: "socketsless" }, width, height }, { name: `appliances-draws-long-day-${s}`, query: { ...drawn, theme: "light", machines: "socketslong" }, width, height },
+      { name: `appliances-draws-home-night-${s}`, query: { ...drawn, theme: "dark", machines: "socketshome" }, width, height }, { name: `appliances-draws-room-day-${s}`, query: { ...drawn, theme: "light", machines: "socketshome", page: "appliances/kitchen" }, width, height },
+      { name: `appliances-draws-none-night-${s}`, query: { ...drawn, theme: "dark", machines: "socketshome", page: "appliances/bathroom", expect: ".top .fig" }, width, height });
+    // The same where what it costs stands below it (SPEC-115), up to a full room of tiles.
+    for (const [n, theme, lang, more] of [["one", "dark", "pl", { machines: "kitchen-paid" }], ["home", "dark", "pl", { machines: "socketshome-paid" }], ["room", "light", "de", { machines: "socketshome-paid", page: "appliances/kitchen" }], ["pair", "light", "pl", { machines: "room-3-3-watts-paid" }],
+      ["tiles", "dark", "pl", { machines: "room-6-5-watts-paid" }], ["full", "light", "de", { machines: "room-14-14-watts-paid" }]]) cases.push({ name: `appliances-paid-${n}-${s}`, query: { ...page, theme, lang, energy: "mix", ...more }, width, height });
+    // And with the sign of the sun beside the cost.
+    for (const [n, theme, lang, more] of [["one", "light", "en", { machines: "kitchen-sunny" }], ["home", "dark", "pl", { machines: "socketshome-sunny" }], ["room", "light", "de", { machines: "socketshome-sunny", page: "appliances/kitchen" }], ["pair", "dark", "de", { machines: "room-3-3-watts-sunny" }],
+      ["tiles", "light", "pl", { machines: "room-6-5-watts-sunny" }], ["full", "dark", "de", { machines: "room-14-14-watts-sunny" }]]) cases.push({ name: `appliances-sunny-${n}-${s}`, query: { ...page, theme, lang, energy: "mix", ...more }, width, height });
     cases.push({ name: `appliances-metered-night-${s}`, query: { ...page, theme: "dark", machines: "smart-running" }, width, height });
     // Switched on, off, and on by a plug, whose power and voltage stand beside the state.
     for (const theme of ["night", "day"]) cases.push({ name: `appliances-power-${theme}-${s}`, query: { ...page, theme: theme === "day" ? "light" : "dark", machines: "power" }, width, height });
@@ -349,6 +390,8 @@ export function matrix() {
     // One list of devices (SPEC-112): a cooker at work and done, a device nothing tells the work of, a kind without a picture.
     for (const [e, theme, lang] of [["cooker", "dark", "pl"], ["cooker", "light", "de"], ["cookerdone", "light", "en"], ["nodata", "dark", "pl"], ["nodata", "light", "de"], ["nodatamany", "dark", "pl"], ["strange", "light", "pl"]]) cases.push({ name: `appliances-${e}-${THEMES.day === theme ? "day" : "night"}-${s}`, query: { ...page, theme, lang, machines: e }, width, height });
     for (const [e, theme, lang] of [["oven", "dark", "pl"], ["hob", "dark", "pl"], ["kettle", "dark", "pl"], ["coffee", "dark", "pl"], ["coffee", "light", "de"], ["espresso", "dark", "pl"], ["espresso", "light", "de"], ["fridge", "dark", "pl"], ["cookall", "dark", "pl"], ["cookall", "light", "de"], ["cookrest", "light", "pl"], ["kitchenbusy", "dark", "pl"], ["kitchenbusy", "light", "de"], ["kitchennew", "dark", "pl"], ["kitchennew", "light", "de"]]) cases.push({ name: `appliances-${e}-${THEMES.day === theme ? "day" : "night"}-${s}`, query: { ...page, theme, lang, machines: e }, width, height });
+    // Floor heating and hot water tank.
+    for (const [e, theme, lang] of [["floor", "dark", "pl"], ["tank", "dark", "pl"], ["heats", "light", "de"], ["heatsrest", "dark", "pl"], ["bathroom", "dark", "pl"], ["bathroom", "light", "en"], ["battery", "dark", "pl"], ["batterygives", "light", "de"], ["batteryhome", "dark", "pl"]]) cases.push({ name: `appliances-${e}-${THEMES.day === theme ? "day" : "night"}-${s}`, query: { ...page, theme, lang, machines: e }, width, height });
     cases.push({ name: `appliances-sheet-nodata-night-${s}`, query: { ...page, theme: "dark", machines: "nodata", tap: '[data-machine="cooker"]', expect: ".sheet.on .dv-help:not([hidden])" }, width, height });
     // A TV (SPEC-110): on, on without a source, off, out of reach and in a full room; and its window.
     for (const [e, theme, lang] of [["tv", "dark", "pl"], ["tvhome", "light", "de"], ["tvoff", "dark", "pl"], ["tvaway", "light", "en"], ["tvbeside", "dark", "pl"], ["tvbeside", "light", "de"], ["tvmany", "dark", "pl"]]) cases.push({ name: `appliances-${e}-${THEMES.day === theme ? "day" : "night"}-${s}`, query: { ...page, theme, lang, machines: e }, width, height });
@@ -363,6 +406,10 @@ export function matrix() {
       ["speaker", "day", { ...from("speaker"), tabs: "media" }], ["speaker-energy", "night", { ...from("speaker"), tabs: "energy" }],
       ["meter", "night", { page: "energy/devices", devices: "today", row: "0", tabs: "", expect: ".sheet.on .dv" }]])
       cases.push({ name: `device-${n}-${k}-${s}`, query: { ...device, ...q, theme: THEMES[k] }, width, height });
+    // With what electricity costs (SPEC-115): the price now and where it comes from, and a cost under each kWh.
+    for (const [k, lang] of [["night", "pl"], ["day", "de"]]) cases.push({ name: `device-paid-${k}-${s}`, query: { ...page, energy: "mix", machines: "socketshome-paid", page: "appliances/kitchen", ...from("dishwasher"), tabs: "", lang, theme: THEMES[k] }, width, height });
+    // And with how much the sun gave, of the run and of each period.
+    for (const [k, lang] of [["night", "pl"], ["day", "de"]]) cases.push({ name: `device-sunny-${k}-${s}`, query: { ...page, energy: "mix", machines: "socketshome-sunny", page: "appliances/kitchen", ...from("dishwasher"), tabs: "", lang, theme: THEMES[k] }, width, height });
     // Real touch: two quick ones must not hold the order of the room (pages/appliances.js, `fingers`).
     if (s === "1280x800") cases.push({ name: `appliances-room-touch-night-${s}`, query: { ...page, theme: "dark", machines: "room-6-1" }, width, height, resize: [[width, height], [width, height]],
       touch: { on: '.apc[data-machine="washer"]', then: "room-6-5", expect: ".tiles .apt", absent: ".apl .apc" } });

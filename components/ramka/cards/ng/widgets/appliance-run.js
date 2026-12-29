@@ -1,6 +1,7 @@
 // The run of a machine (pages/appliances.js), from the Recorder's history: with a meter its power since the start and what
 // it has used, read once a minute; of every machine that tells its phases what it did when, read every five minutes.
 import { FAIL_AGE, MAX_AGE, sessionCache } from "./history.js";
+import { sourceOf } from "./virtual-meter.js";
 
 const FRESH = 60 * 1000;
 // More points than this say nothing more in a card: they are averaged by time.
@@ -61,22 +62,33 @@ export function thinned(rows, { from, to }) {
   return out;
 }
 
-// {power: [{t, v}], used (kWh, or null), whole} of a run; null when it cannot be read. whole: it is over, and was read when
+const LATE = 120e3;
+
+// {power: [{t, v}], used (kWh, or null), cost (in its own currency, where `readings` has a counter for it; or null), green (the kWh of it from the sun, likewise), whole} of a run; null when it cannot be read. whole: it is over, and was read when
 // the Recorder had all of it, so that nobody needs to read it again.
 export function readRun(hass, m, now) {
-  const span = runOf(m, now), { power, energy } = m.readings;
+  const span = runOf(m, now), { power, energy, cost, green } = m.readings;
   if (!span || (!power && !energy) || typeof hass?.callWS !== "function") return Promise.resolve(null);
-  const at = now.getTime(), cache = sessionCache(sessions, hass, at), key = JSON.stringify([m.entity, span.from, m.state === "done" ? span.to : 0, power, energy]);
+  const at = now.getTime(), cache = sessionCache(sessions, hass, at), key = JSON.stringify([m.entity, span.from, m.state === "done" ? span.to : 0, power, energy, cost, green]);
   const hit = cache.get(key);
   if (hit && at - hit.at < (hit.failed ? FAIL_AGE : FRESH)) return hit.promise;
   const entry = { at, failed: false, promise: null };
-  entry.promise = Promise.resolve().then(() => hass.callWS({
-    type: "history/history_during_period", start_time: new Date(span.from).toISOString(), end_time: new Date(span.to).toISOString(),
-    entity_ids: [power, energy].filter(Boolean), minimal_response: true, no_attributes: true, significant_changes_only: false,
-  })).then((result) => {
-    const rows = (id) => (Array.isArray(result?.[id]) ? result[id] : []).map((r) => ({ t: (r.lu ?? r.lc) * 1000, v: numeric(r.s) })).filter((r) => Number.isFinite(r.t));
-    const factor = KWH[hass.states?.[energy]?.attributes?.unit_of_measurement], rise = factor ? risen(rows(energy)) : null;
-    return { ...span, whole: m.state === "done" && at - span.to >= FRESH, power: thinned(rows(power), span), used: rise === null ? null : rise * factor };
+  const read = async (ids) => {
+    const result = await hass.callWS({ type: "history/history_during_period", start_time: new Date(span.from).toISOString(), end_time: new Date(span.to).toISOString(),
+      entity_ids: ids.filter(Boolean), minimal_response: true, no_attributes: true, significant_changes_only: false });
+    return ids.map((id) => ({ id, rows: (Array.isArray(result?.[id]) ? result[id] : []).map((r) => ({ t: (r.lu ?? r.lc) * 1000, v: numeric(r.s) })).filter((r) => Number.isFinite(r.t)) }));
+  };
+  entry.promise = Promise.resolve().then(async () => {
+    let got = await read([power, energy, cost, green]);
+    // A virtual meter (SPEC-115) that came after the run began: what it reads was there before it.
+    if (got.some(({ id, rows }) => sourceOf(hass, id) && !(rows[0]?.t <= span.from + LATE))) {
+      const before = await read([power, energy, cost, green].map((id) => sourceOf(hass, id) ?? id));
+      if (before.some(({ rows }) => rows.length)) got = before;
+    }
+    const [watts, counter, paid, sunny] = got, factorOf = ({ id }) => KWH[hass.states?.[id]?.attributes?.unit_of_measurement], factor = factorOf(counter), rise = factor ? risen(counter.rows) : null;
+    // A counter younger than the run knows only a part of it.
+    const own = ({ rows }) => (rows[0]?.t <= span.from + LATE ? risen(rows) : null), lit = own(sunny);
+    return { ...span, whole: m.state === "done" && at - span.to >= FRESH, power: thinned(watts.rows, span), used: rise === null ? null : rise * factor, cost: own(paid), green: lit === null || !factorOf(sunny) ? null : lit * factorOf(sunny) };
   }).catch(() => { entry.failed = true; return null; });
   cache.set(key, entry);
   return entry.promise;

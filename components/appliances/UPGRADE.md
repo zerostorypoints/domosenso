@@ -1,5 +1,24 @@
 # appliances: upgrade notes
 
+## 0.11.0
+
+Nothing to do. New (SPEC-116): the kind `battery`, by a power whose sign tells whether it gives (above zero) or charges: `charging`, `discharging` or `idle` (Ramka shows them from 0.80.0), and how full it is (`readings.level`). Take `energy-meter` 0.6.0 and `energy` 0.14.0
+with it: older ones add what it takes to the use of its room and of the home.
+
+## 0.10.0
+
+Nothing to do. New (SPEC-112): the kinds `floor_heating` and `water_heater`, by their power: `heating` or `idle`, without a run. A `floor_heating` may name its thermostat, `climate`: a screen
+then shows the temperatures and sets it, and the state is `off` while the thermostat is off. Take `ramka` 0.77.0 and `energy` 0.13.1 with it: an older one has no name and no picture for them.
+
+## 0.8.0
+
+Nothing to do. New (SPEC-115): with `energy-meter` 0.3.0 a device's `readings.power` and `readings.energy` name its virtual meter instead of the plug. Whether a machine works is still
+told by the plug itself.
+
+## 0.7.0
+
+Nothing to do. New (SPEC-117): a device of the home inputs may say which shared meter of `energy-meter` it is `behind`; every sensor passes it on as the attribute `behind`.
+
 ## 0.6.0
 
 Nothing to do. New (SPEC-112):

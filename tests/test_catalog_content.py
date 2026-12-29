@@ -384,7 +384,7 @@ ENTITY_OWNER = {
     "sensor.inverter_import_today": None,
     "sensor.inverter_export_today": None,
     "sensor.electricity_price": None, "sensor.office_desk_energy": None, "sensor.printer_print_status": None,
-    "sensor.office_desk_power": None, "sensor.printer_task_name": None, "sensor.printer_remaining_time": None,
+    "sensor.office_desk_power": None, **dict.fromkeys(["sensor.worktop_power", "sensor.worktop_energy"], "energy-meter"), "sensor.printer_task_name": None, "sensor.printer_remaining_time": None,
 }
 DEVICE_ENTITIES = {
     "hlk-ld2410c": ["binary_sensor.dining_ble_proxy_dining_presence", "sensor.dining_ble_proxy_dining_detection_distance"],

@@ -115,3 +115,23 @@ def test_energy_load_requires_meter_and_activity(tmp_path):
             tmp_path,
             "rooms:\n  - {id: x, name: X}\nenergy:\n  loads:\n    - {id: p, label: P, meter: sensor.m}\n",
         )
+
+
+def test_a_device_may_name_the_shared_meter_it_is_behind(tmp_path):
+    load(tmp_path, "rooms:\n  - {id: living, name: Living}\ndevices:\n  - {id: tv, kind: tv, area: living_room, behind: tv_strip}\n")
+    with pytest.raises(DomosensoError, match="behind"):
+        load(tmp_path, "rooms:\n  - {id: living, name: Living}\ndevices:\n  - {id: tv, kind: tv, behind: TV strip}\n")
+
+
+def test_supplies_and_the_battery_of_a_home():
+    import json
+    from pathlib import Path
+
+    import jsonschema
+    schema = json.loads((Path(__file__).resolve().parents[1] / "schemas/home-inputs.schema.json").read_text())
+    good = {"rooms": [{"id": "a", "name": "A"}], "energy": {"price": "sensor.p", "battery": {"charged_from": "main", "power": "sensor.b", "capacity": 10},
+            "supplies": [{"id": "main", "name": "Main", "fed_by": [{"from": "grid", "power": {"sum": [{"entity": "sensor.l1", "factor": 0.5}]}}]}]}}
+    jsonschema.validate(good, schema)
+    for wrong in ({"supplies": []}, {"supplies": [{"id": "main", "name": "Main", "fed_by": []}]}, {"battery": {"capacity": 0}}, {"battery": {"positive": "up"}}):
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.validate({"rooms": [{"id": "a", "name": "A"}], "energy": wrong}, schema)

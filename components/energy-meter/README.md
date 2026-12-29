@@ -26,6 +26,63 @@ meters:
   not on. Without it, `online` says whether the power has a number. A battery or cloud meter that sends
   nothing for hours keeps its last number, so it is not called offline: name its own `online` if it has one.
 
+## A meter for several devices, and what a room uses
+
+Every device in `devices` of the home inputs that has a `meter` and an `area` counts in its room:
+`sensor.energy_meter_area_<area>_power` (W) and `_energy` (kWh, from 0 on the day it is installed). A home with one plug for each device enters
+nothing more; `meters` may stay empty.
+
+A meter that several devices share (a line in the distribution board, a plug with a power strip) gets the role `shared`, and each device behind it says so:
+
+```yaml
+# domosenso/energy-meter.inputs.yaml
+meters:
+  - {id: tv_strip, label: TV strip, role: shared, phases: 1, area: living_room, source: {entities: {power: sensor.strip_power, energy: sensor.strip_energy}}}
+```
+
+```yaml
+# domosenso/home.inputs.yaml
+devices:
+  - {id: tv, kind: tv, area: living_room, behind: tv_strip}
+  - {id: console, kind: console, area: living_room, behind: tv_strip, meter: {power: sensor.console_power, energy: sensor.console_energy}}
+```
+
+| | the room counts |
+|---|---|
+| a plug with one device | the plug |
+| a shared meter, whatever is behind it | the shared meter, once |
+| a device behind it, in another room | in its own room; it is taken off the meter's |
+| a shared meter without `area` | only what is measured behind it, each in its room |
+
+- A shared meter may be `behind` another shared one.
+- While a shared meter is silent, the power of those behind it stands in for it, and `complete` is false. The counter waits and catches up.
+- **Test it when you enter it.** Switch something of 1 kW or more on behind the meter: the meter must rise by as much. Do the same with what you say is not behind it.
+  A device entered as `behind` that is not shows itself in time (`binary_sensor.energy_meter_<id>_mismatch`); one that is behind and is not entered so is counted twice,
+  and nothing can see it.
+- Do not rename a room's, a device's or a shared meter's energy sensor: it finds its own memory by its name.
+- Each device with a `meter` has a **virtual meter**: `sensor.energy_meter_device_<id>_power` and `_energy`. Everything reads those, the rooms included. Another plug? Give it an
+  entity id of its own, change the device's `meter` and render: the counter goes on. Under the old plug's id a higher reading would be counted as used. In Home Assistant's Energy settings enter the virtual meter, not the plug. The past of the plug: `domosenso history` ([how](UPGRADE.md)).
+- `role: device` is for a meter of one consumer. It is in no room by itself; put the consumer in `devices` and name the meter's sensors there.
+
+## What it costs
+
+`cost: {currency: EUR}` in the inputs counts money beside each kWh: `sensor.energy_meter_device_<id>_cost`, `_<shared id>_cost`, `_area_<area>_cost`, and beside each power a
+`_cost_rate` per hour. It needs `energy` and a price; which price goes by the device's `supply` ([how](../energy/README.md#what-a-kwh-costs-at-each-place)). What is behind a meter has that meter's supply.
+
+- A cost begins at 0 when it is turned on. Nothing is worked out for the time before.
+- kWh without a known price are not guessed: `unpriced` counts them, and `complete` is false while they are more than 1 %.
+- A price that was wrong: put the inputs right, make a backup of Home Assistant, then `domosenso recost <target> --from <day> --to <day> --plan` and `--apply`. `--as <supply>` takes the
+  price of another place, `--prices <file>` a list. The last day can be worked out from about two hours after its end. A run that was cut off is finished by the next one.
+
+## How much came from the sun
+
+`green: true` in the inputs counts the kWh that came from the sun, directly or through the battery: `sensor.energy_meter_device_<id>_energy_green`, `_<shared id>_energy_green`,
+`_area_<area>_energy_green`, and beside each power a `_power_green`. It needs `energy` with the sun among what feeds the home, and `energy.price` as the costs do. A home without panels leaves it off.
+
+- It begins at 0 when it is turned on; the screens show the kWh before it grey.
+- kWh whose source nobody knew stand in `unknown`. They count as neither.
+- `recost` puts it right together with the cost.
+
 ## Role and sign
 
 | role | above zero, and `energy` | below zero, and `energy_returned` |
@@ -33,6 +90,7 @@ meters:
 | `grid` | the home buys | the home sells |
 | `source` | an inverter or generator gives to the home | it takes from the home |
 | `device` | the device uses | it gives back |
+| `shared` | those behind it use | they give back |
 
 If a meter is wired the other way, `invert: true` in its `source` turns the power and exchanges the energies.
 
@@ -43,6 +101,7 @@ One ESP32 with an RS485 converter reads all the meters of one bus.
 | `model` | meter | phases | read in a home |
 |---|---|---|---|
 | `sdm630` | Eastron SDM630-Modbus V2 | 3 | two meters on one gateway; equal to the firmware before it, the displays not compared yet |
+| `sdm120` | Eastron SDM120-Modbus (SDM120M) | 1 | not yet |
 
 ```yaml
 meters:
@@ -53,7 +112,7 @@ gateways:
 
 1. Work inside a distribution board is for an electrician.
 2. Every meter on the bus has its own address and the same baud rate, parity and stop bits. They are set
-   on the meter.
+   on the meter. An SDM120 leaves the factory with 2400 baud and **no parity**: on a bus with another setting it does not answer until its own is changed.
 3. **Write `domosenso/energy-meter.inputs.yaml`, with the gateway and its meters, before
    `domosenso add energy-meter@<version>`.** `add` keeps your file and writes `<gateway>.yaml` into the
    home's ESPHome folder. It does so only this first time: `render` and `update` never write it, and do not

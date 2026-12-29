@@ -178,3 +178,74 @@ test("a sensor that reports every second is a short line that keeps its peak", (
   assert.ok(d.length < 40_000);
   assert.match(d, /V0(\.0)?H/);
 });
+
+// ---- What it costs (SPEC-115)
+const TV = "sensor.energy_meter_device_tv", COSTLY = { stat: `${TV}_energy`, rate: `${TV}_power` };
+const priced = { [`${TV}_energy`]: U(12, "kWh"), [`${TV}_power`]: U(1800, "W"), [`${TV}_cost`]: state(5, { unit_of_measurement: "PLN", supply: "isle", complete: true }),
+  [`${TV}_cost_rate`]: state(0.64, { unit_of_measurement: "PLN/h", supply: "isle" }), "sensor.energy_supply_isle_price": state(0.357, { unit_of_measurement: "PLN/kWh", mix: { grid: 30, solar: 70, battery: 0 } }) };
+const costly = (m) => (m.period === "hour" ? { [`${TV}_energy`]: [row(FIRST, 1), row(MONDAY, 3)] } : { [`${TV}_energy`]: [row(MIDNIGHT, 2), LAST], [`${TV}_cost`]: [row(MIDNIGHT + 10 * HOUR, 0.7), LAST] });
+
+test("the cost now stands beside the power, with one sentence about the price", async (t) => {
+  const { card, push } = mount(t, { config: COSTLY, states: priced, stats: costly, language: "pl" });
+  await settle();
+  assert.equal(words(all(card, "[data-cost-now]")[0]), "0,64 zł/h");
+  assert.equal(words(all(card, "[data-price]")[0]), "Prąd teraz 0,36 zł/kWh: 70 % ze słońca, 30 % z sieci");
+  push({ "sensor.energy_supply_isle_price": state("unavailable"), [`${TV}_cost_rate`]: state("unavailable") });
+  assert.equal(all(card, "[data-cost-now]").length + all(card, "[data-price]").length, 0);
+});
+
+test("each period has its cost below its kWh, and since when where it began later", async (t) => {
+  const { card } = mount(t, { config: COSTLY, states: priced, stats: costly, language: "pl" });
+  card.run = { label: "To pranie", kwh: 0.8, cost: 0.31 };
+  await settle();
+  assert.equal(figure(card, "run"), "To pranie 0,8 kWh 0,31 zł");
+  assert.equal(figure(card, "today"), "Dziś 2,0 kWh 0,70 zł od 10:00");
+  assert.equal(figure(card, "week"), "Ten tydzień 5,0 kWh 0,70 zł od 18 cze");
+  card.run = { label: "To pranie", kwh: 0.8, cost: null };
+  assert.equal(figure(card, "run"), "To pranie 0,8 kWh —");
+});
+
+test("without a cost there is no line for it", async (t) => {
+  const { card } = mount(t);
+  card.run = { label: "This wash", kwh: 0.8, cost: null };
+  await settle();
+  assert.equal(figure(card, "run"), "This wash 0.8 kWh");
+  assert.equal(all(card, "[data-price], [data-cost]").length, 0);
+});
+
+// ---- How much of it came from the sun (SPEC-115)
+const SUN = { ...priced, [`${TV}_energy_green`]: state(3, { unit_of_measurement: "kWh", complete: true }), [`${TV}_power_green`]: state(900, { unit_of_measurement: "W" }) };
+const sunny = (m) => (m.period === "hour" ? { [`${TV}_energy`]: [row(FIRST, 1), row(MONDAY, 3)] } : { [`${TV}_energy`]: [row(MIDNIGHT, 1), row(MIDNIGHT + 10 * HOUR, 1), LAST], [`${TV}_energy_green`]: [row(MIDNIGHT + 10 * HOUR, 0.5), LAST] });
+const sunOf = (card, key) => { const el = all(card, `[data-figure="${key}"] [data-sun]`)[0]; return el ? words(el) : null; };
+const pct = (o) => { const all = Object.values(o).reduce((a, b) => a + b, 0); return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round((100 * v) / all)])); };
+const pieces = (card, key) => Object.fromEntries(all(card, `[data-figure="${key}"] [data-part]`).map((i) => [i.dataset.part, Math.round(Number(i.style.flexGrow))]));
+
+test("under each cost the bar of its source and how much came from the sun", async (t) => {
+  const { card } = mount(t, { config: COSTLY, states: SUN, stats: sunny, language: "pl" });
+  card.run = { label: "To pranie", kwh: 0.8, cost: 0.31, green: 0.4 };
+  await settle();
+  assert.equal(sunOf(card, "run"), "50 % ze słońca");
+  assert.deepEqual(pieces(card, "run"), pct({ sun: 0.4, grid: 0.4 }));
+  assert.equal(sunOf(card, "today"), "50 % ze słońca, od 10:00");
+  assert.deepEqual(pieces(card, "today"), pct({ sun: 0.5, grid: 0.5, unknown: 1 }));
+  assert.equal(sunOf(card, "week"), "50 % ze słońca, od 18 cze");
+  card.run = { label: "To pranie", kwh: 0.8, cost: 0.31, green: null };
+  assert.equal(sunOf(card, "run"), "");
+  card.run = { label: "To pranie", kwh: 0, cost: 0, green: 0 };
+  assert.equal(sunOf(card, "run"), "", "nothing used, nothing said");
+  assert.equal(all(card, '[data-figure="run"] .mix').length, 1, "its place stays");
+  assert.equal(all(card, '[data-figure="run"] [data-part]').length, 0);
+});
+
+test("the place for the bar is there before its kWh are, so that the window does not grow", async (t) => {
+  const { card } = mount(t, { config: COSTLY, states: SUN, stats: () => new Promise(() => {}), language: "pl" });
+  await settle();
+  assert.deepEqual(["today", "week", "month"].map((p) => all(card, `[data-figure="${p}"] .mix, [data-figure="${p}"] [data-sun]`).length), [2, 2, 2]);
+});
+
+test("without the sun's counter the window is as before", async (t) => {
+  const { card } = mount(t, { config: COSTLY, states: priced, stats: costly, language: "pl" });
+  card.run = { label: "To pranie", kwh: 0.8, cost: 0.31, green: null };
+  await settle();
+  assert.equal(all(card, "[data-sun], .mix").length, 0);
+});

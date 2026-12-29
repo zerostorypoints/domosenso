@@ -1,5 +1,48 @@
 # energy: upgrade notes
 
+## 0.14.1
+
+Nothing to do. New is `custom:energy-tariff-card` with the input `tariffs` (SPEC-116): whether the home's electricity tariff pays, for a day, a week, a month and twelve months. It says
+what the time costs in every tariff and by how much that differs, how much may be bought in dear hours before a tariff of one price costs less, and which three devices used most in
+them. Without the input nothing appears. The prices are the home's own: add a row to `rates` whenever they change. The skill `set-up-energy` finds them from the home's location.
+
+With a battery there is `sensor.energy_battery_charge_power` (W, never below 0): the `meter.power` of a battery entered as a device of the home, with the counter of what it was charged as `meter.energy`.
+`energy-devices-card` ranks it and adds it to nothing.
+
+## 0.13.1
+
+Nothing to do. New (SPEC-112): the names of the kinds `floor_heating` and `water_heater` of `appliances` 0.10.0.
+
+## 0.13.0
+
+Nothing to do. New (SPEC-115), in a home with panels: how much of the electricity comes from the sun.
+
+- `sensor.energy_supply_<id>_green` beside each price, `sensor.energy_home_green`, and `green` at `sensor.energy_battery_content_price`. What the battery holds at the update counts as from
+  the grid until that much was taken out (`green_assumed`).
+- Where `energy-meter` 0.5.0 counts it, the bars of both device cards have two colours. A device's window takes `run.green` with `run.kwh`.
+
+## 0.11.0
+
+Nothing to do. New (SPEC-115), in a home with a price: what a kWh costs where a device hangs.
+
+- `sensor.energy_supply_home_price`, or one for each of `energy.supplies` in the home inputs, and with a battery `sensor.energy_battery_content_price`.
+- Where `energy-meter` 0.4.0 counts costs, `custom:energy-devices-card` shows them in place of the percentages, and `custom:energy-device-card` beside the power and under each kWh.
+  The latter takes `run.cost` with `run.kwh`.
+- 0.10.0 was not released.
+
+## 0.9.0
+
+Nothing to do. `custom:energy-devices-card` (SPEC-115): a plug in Home Assistant's Energy settings and the virtual meter of `energy-meter` 0.3.0 that reads it are one device.
+
+## 0.8.0
+
+Nothing to do. `custom:energy-devices-card` (SPEC-117):
+
+- The list holds only devices whose use is known in the period. Gone are the rows "no connection", "no power reading" and "no data yet", the names of what has no meter, and
+  the row "Without a meter of its own".
+- With rooms from `energy-meter` 0.2.0 and `behind` from `appliances` 0.7.0 it has a second view, `view: rooms`, whose rooms and
+  meters fold at a tap. With older ones it stays a list of devices.
+
 ## 0.7.0
 
 Nothing to do. A home with `forecast` (SPEC-114):

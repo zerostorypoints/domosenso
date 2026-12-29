@@ -245,18 +245,24 @@
         "week": "Woche",
         "month": "Monat"
       },
-      "rest": "Ohne eigenen Zähler",
+      "view": {
+        "devices": "Geräte",
+        "rooms": "Räume"
+      },
       "offline": "keine Verbindung",
-      "no_power": "keine Leistungsanzeige",
       "no_data": "noch keine Daten",
       "since": "seit {time}",
       "until": "bis {time}",
       "within": "Teil von: {name}",
       "includes": "zusammen mit: {names}",
       "two_meters": "zwei verschiedene Zähler: beim Gerät und in den Energie-Einstellungen",
-      "apart": "auch in einer anderen Zeile enthalten",
-      "unmetered": "ohne Zähler: {names}",
       "incomplete": "Verbrauch des Hauses unvollständig",
+      "left": "übrige",
+      "unassigned": "Keinem Raum zugeordnet",
+      "at_least": "mindestens",
+      "elsewhere": "gezählt in: {name}",
+      "mismatch": "die Beschreibung passt nicht zur Messung",
+      "unknown": "In dieser Ansicht wird nichts gemessen",
       "none": "Noch keine Geräte. Öffne Energie in der Seitenleiste von Home Assistant, wähle oben im Menü ⋮ das Bearbeiten und füge unten auf der Seite ein Gerät hinzu.",
       "unreadable": "Die Daten von Home Assistant konnten nicht gelesen werden",
       "machine": {
@@ -272,7 +278,17 @@
         "hob": "Kochfeld",
         "kettle": "Wasserkocher",
         "coffee_machine": "Kaffeemaschine",
-        "fridge": "Kühlschrank"
+        "fridge": "Kühlschrank",
+        "floor_heating": "Fussbodenheizung",
+        "water_heater": "Warmwasserspeicher",
+        "battery": "Batterie"
+      },
+      "cost_since": "Kosten seit {time}",
+      "from_sun": "{share} von der Sonne",
+      "source": {
+        "sun": "von der Sonne",
+        "grid": "aus dem Netz",
+        "unknown": "Herkunft unbekannt"
       }
     },
     "device": {
@@ -287,7 +303,28 @@
       "voltage": "Spannung",
       "current": "Strom",
       "meter": "Zähler",
-      "old": "Stand {time}, keine neueren Daten"
+      "old": "Stand {time}, keine neueren Daten",
+      "price": "Strom jetzt {price}",
+      "price_mix": "Strom jetzt {price}: {parts}",
+      "price_one": "Strom jetzt {price}: {from}",
+      "part": {
+        "grid": "{share} aus dem Netz",
+        "solar": "{share} von der Sonne",
+        "battery": "{share} aus der Batterie",
+        "battery_part": "{share} aus der Batterie (zu {sun} von der Sonne geladen)",
+        "battery_sun": "{share} aus der Batterie (von der Sonne geladen)",
+        "battery_grid": "{share} aus der Batterie (aus dem Netz geladen)"
+      },
+      "all": {
+        "grid": "aus dem Netz",
+        "grid_cheap": "aus dem Netz, günstiger Tarif",
+        "grid_dear": "aus dem Netz, teurer Tarif",
+        "solar": "von der Sonne",
+        "battery": "aus der Batterie",
+        "battery_part": "aus der Batterie, zu {sun} von der Sonne geladen",
+        "battery_sun": "aus der Batterie, von der Sonne geladen",
+        "battery_grid": "aus der Batterie, aus dem Netz geladen"
+      }
     },
     "forecast": {
       "today": "heute",
@@ -324,6 +361,71 @@
         "week": "Woche",
         "month": "Monat"
       }
+    },
+    "tariff": {
+      "month": "Monat",
+      "year": "Jahr",
+      "missing": "Es sind keine Tarife eingerichtet",
+      "first_hour": "Die erste Stunde ist noch nicht vorbei",
+      "no_data": "Noch keine Werte des Zählers",
+      "same": "Kein Unterschied",
+      "early": "Zu früh für ein Urteil",
+      "counted_to": "gerechnet bis {date}",
+      "until_now": "bisher",
+      "so_far": "bisher in diesem Monat",
+      "outlook": "Prognose für den {date}",
+      "rough": "vorläufig",
+      "since": "Daten seit {date}",
+      "prices_to": "Preise bis {date}",
+      "no_common": "ohne gemeinsame Gebühren",
+      "sold_apart": "Verkauf wird getrennt abgerechnet",
+      "store_empty": "Speicher ab null gerechnet",
+      "estimated": "{share} % geschätzt",
+      "price_differs": "der Preis jetzt ist nicht der dieses Tarifs",
+      "yours": "Deiner",
+      "bought": "Aus dem Netz",
+      "dear": "teuer",
+      "cheap": "günstig",
+      "dear_hours": "Teure Stunden",
+      "threshold": "Grenze {share} %",
+      "today_prices": "12 Monate zu heutigen Preisen",
+      "at_today": "zu heutigen Preisen",
+      "too_early_change": "zu früh für einen Wechsel",
+      "zone_dear": "Teuer",
+      "zone_cheap": "Günstig",
+      "zone_all": "Alle Stunden",
+      "others": "übrige Stunden",
+      "days": {
+        "working": "Werktage",
+        "saturday": "Samstag",
+        "sunday": "Sonntag",
+        "holiday": "Feiertage"
+      },
+      "fixed": "Grundgebühr",
+      "a_month": "pro Monat",
+      "valid": "Gültig",
+      "source": "Quelle",
+      "close": "Schliessen",
+      "cheaper": "{name} günstiger",
+      "bill_old": "Die Abrechnung ist älter als die Messwerte",
+      "day": "Tag",
+      "week": "Woche",
+      "pays": "Lohnt sich",
+      "loses": "Lohnt sich nicht",
+      "cheaper_than": "{money} günstiger als {name}",
+      "dearer_than": "{money} teurer als {name}",
+      "as_much": "gleich viel wie {name}",
+      "over": "über der Grenze",
+      "over_kwh": "{kwh} kWh in billige Stunden verschieben",
+      "from_grid": "aus dem Netz",
+      "in_dear": "In teuren Stunden",
+      "in_cheap": "in günstigen",
+      "to_one": "{unit} zu {name}",
+      "battery": "Batterie",
+      "sun": "Sonne",
+      "unknown": "unbekannt",
+      "back": "Zurück",
+      "on": "Weiter"
     }
   }
 }

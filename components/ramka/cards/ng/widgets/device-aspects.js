@@ -11,6 +11,7 @@ import { energy } from "./device-energy.js";
 import { media } from "./device-media.js";
 import { measures } from "./device-measures.js";
 import { tv } from "./device-tv.js";
+import { sourceOf } from "./virtual-meter.js";
 
 export const ASPECTS = [control, climate, tv, media, energy, measures];
 
@@ -33,7 +34,7 @@ export function deviceOf(ctx, ref) {
   if (!m && (ref.machine != null || ![ref.stat, ref.rate].some((id) => id && ctx.hass.states[id]))) return null;
   // The counter that was tapped is the one the window shows, also where the machine names another (SPEC-112).
   const r = m?.readings ?? {}, stat = ref.stat ?? r.energy ?? null, rate = ref.rate ?? r.power ?? null;
-  const beside = neighbours(ctx, stat ?? rate);
+  const meter = stat ?? rate, beside = neighbours(ctx, sourceOf(ctx.hass, meter) ?? meter);
   // A device with several counters has several circuits, and nothing says which one a voltage or a current belongs to.
   const single = !m && beside.filter((id) => classOf(ctx, id) === "energy").length === 1;
   const one = (kind) => { const found = single ? beside.filter((id) => classOf(ctx, id) === kind) : []; return found.length === 1 ? found[0] : null; };

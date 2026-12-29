@@ -62,7 +62,7 @@ class Fake:
             self.stats[meta["statistic_id"]].append({**s, "start": at, "end": at + H})
 
 
-def st(entity_id, **attributes):
+def st(entity_id, /, **attributes):
     return {"entity_id": entity_id, "state": "1", "attributes": attributes}
 
 

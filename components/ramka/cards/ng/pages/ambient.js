@@ -535,6 +535,8 @@ export const AMBIENT = {
     return {
       update,
       screen: moveScreen, step: stepView, pause, enlarge, closePicture,
+      // A click on what a step opens itself. False leaves it to the app.
+      tap: (path) => path.includes(root) && !!step?.handle.tap?.(path),
       // A hosted card on the step on show (the music's visual) gets every hass.
       onHass(h) { step?.handle.onHass?.(h); },
       onCover(c) { step?.handle.onCover?.(c); },
