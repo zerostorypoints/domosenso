@@ -661,9 +661,9 @@
     },
     {
       "id": "energy",
-      "version": "0.7.0",
-      "sourceTag": "energy/0.7.0",
-      "sourceCommit": "1d0912b41a619e4d55973b3bc83c7b928e756a4c",
+      "version": "0.14.1",
+      "sourceTag": "energy/0.14.1",
+      "sourceCommit": "ad56afc92139ef4487570fe11fd8bf7fe9ac4f0f",
       "summary": "Which source feeds the home, what electricity costs and whether now is a good moment for a load",
       "requirements": [],
       "integrations": [
@@ -751,6 +751,11 @@
           "required": false
         },
         {
+          "name": "tariffs",
+          "type": "{meter: {bought, sold?}, clock?: wall | winter, current: id, selling?: {mode: none | net_billing | net_metering, factor?, period_months?: 1 | 2 | 6 | 12, store?: {as_of, lots: [{month, zone?, kwh}]}}, holidays?: {dates?: [MM-DD], easter_days?: [int]}, list: [{id, name, source, zones: [{id, name?, days?: [working | saturday | sunday | holiday], hours?: [[from, to]], months?: [1-12]}], rates: [{from, until, price: {zone: number}, on_all?, fixed}]}]}",
+          "required": false
+        },
+        {
           "name": "advice",
           "type": "{loads?: list[{id, label?, kwh, hours}], worth_waiting?}",
           "required": false
@@ -761,8 +766,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/1d0912b41a619e4d55973b3bc83c7b928e756a4c/components/energy",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/1d0912b41a619e4d55973b3bc83c7b928e756a4c/components/energy/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/ad56afc92139ef4487570fe11fd8bf7fe9ac4f0f/components/energy",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/ad56afc92139ef4487570fe11fd8bf7fe9ac4f0f/components/energy/UPGRADE.md"
     },
     {
       "id": "floorplan",
@@ -1748,9 +1753,9 @@
     },
     {
       "id": "ramka",
-      "version": "0.70.0",
-      "sourceTag": "ramka/0.70.0",
-      "sourceCommit": "1d0912b41a619e4d55973b3bc83c7b928e756a4c",
+      "version": "0.80.0",
+      "sourceTag": "ramka/0.80.0",
+      "sourceCommit": "ad56afc92139ef4487570fe11fd8bf7fe9ac4f0f",
       "summary": "Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar",
       "requirements": [
         {
@@ -2156,8 +2161,8 @@
           "required": false
         }
       ],
-      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/1d0912b41a619e4d55973b3bc83c7b928e756a4c/components/ramka",
-      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/1d0912b41a619e4d55973b3bc83c7b928e756a4c/components/ramka/UPGRADE.md"
+      "sourceUrl": "https://github.com/zerostorypoints/domosenso/tree/ad56afc92139ef4487570fe11fd8bf7fe9ac4f0f/components/ramka",
+      "upgradeUrl": "https://github.com/zerostorypoints/domosenso/blob/ad56afc92139ef4487570fe11fd8bf7fe9ac4f0f/components/ramka/UPGRADE.md"
     },
     {
       "id": "roon",
