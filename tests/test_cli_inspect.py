@@ -409,3 +409,14 @@ def test_rendered_source_slots_are_scoped(tmp_path, capsys):
     sources = cli(capsys, "--backup", directory(tmp_path, f))["sources"]
     assert {"calendar.work", "sensor.quality", "sensor.detail", "media_player.demo", "sensor.left"} <= sources.keys()
     assert not {"sensor.unrelated", "sensor.label"} & sources.keys()
+
+
+def test_compare_prerelease_integration_versions(tmp_path, capsys):
+    def copy(label, version):
+        files = home()
+        files["custom_components/demo/manifest.json"] = json.dumps({"version": version})
+        return directory(tmp_path / label, files)
+
+    before, after = "1.0.0-beta.1", "1.0.0-beta.2"
+    diff = cli(capsys, "--compare", copy("a", before), copy("b", after))
+    assert diff["changes"]["integrations"]["demo"] == {"before": before, "after": after}

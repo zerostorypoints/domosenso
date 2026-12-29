@@ -13,8 +13,9 @@ from .inspection_files import MAX_FILE, Files
 from .inspection_js import trace
 
 ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
+VERSION = re.compile(r"[0-9]{1,4}\.[0-9]{1,3}\.[0-9]{1,4}(?:[-.]?(?:alpha|beta|dev|a|b|rc)\.?[0-9]{1,10})?")
 # Only known version forms may reach the generated handoff.
-VERSION = re.compile(r"[0-9]{1,4}\.[0-9]{1,3}\.[0-9]{1,4}(?:(?:a|b|rc|\.dev)[0-9]{1,10})?")
+HA_VERSION = re.compile(r"[0-9]{1,4}\.[0-9]{1,3}\.[0-9]{1,4}(?:(?:a|b|rc|\.dev)[0-9]{1,10})?")
 
 
 def safe(value, pattern=ID):
@@ -188,7 +189,7 @@ def inspect(path, snapshot=None, panel=None):
         files.raw.get(".HA_VERSION", b"").decode().strip()
         or files.meta.get("homeassistant_version")
         or snapshot.get("ha_version"),
-        VERSION,
+        HA_VERSION,
     )
     result["integrations"] = {
         k.split("/")[1]: safe(json.loads(data).get("version"), VERSION) or "unknown"
