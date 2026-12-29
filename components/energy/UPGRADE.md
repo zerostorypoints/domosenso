@@ -1,5 +1,9 @@
 # energy: upgrade notes
 
+## 0.13.1
+
+Nothing to do. New (SPEC-112): the names of the kinds `floor_heating` and `water_heater` of `appliances` 0.10.0.
+
 ## 0.13.0
 
 Nothing to do. New (SPEC-115), in a home with panels: how much of the electricity comes from the sun.

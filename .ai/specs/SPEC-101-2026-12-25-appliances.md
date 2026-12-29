@@ -237,16 +237,16 @@ washer in the kitchen. So a view shows the machines of one Area of Home Assistan
 - **No Area:** the machine stands in a view "Unassigned" (de "Nicht zugeordnet", pl "Nieprzypisane"), always the last.
   Nothing is guessed from its kind. That onboarding
   names such machines and proposes to set their Area in Home Assistant is **not built yet**: no skill does it.
-- **Title:** a space with only washers and dryers is "Laundry" (de "Wäsche", pl "Pranie"), whatever the room is called; any
-  other has the Area's name. Two spaces that would both be "Laundry" get their Area's names.
+- **Title:** the Area's name, always. (Until ramka 0.74 a space with only washers and dryers was "Laundry"; people looked for the
+  room they know and did not find it.)
 - **Order:** by the first machine in the inputs. A space without machines does not exist.
 - A screen shows all spaces; `appliance_areas` of a screen in the inputs narrows that. A kitchen tablet can so show the
   laundry.
 
 | home | views |
 |---|---|
-| washer and dryer in the bathroom, dishwasher in the kitchen | Laundry, Kitchen |
-| a laundry room, dishwasher in the kitchen | Laundry, Kitchen |
+| washer and dryer in the bathroom, dishwasher in the kitchen | Bathroom, Kitchen |
+| a laundry room, dishwasher in the kitchen | Laundry room, Kitchen |
 | washer and dishwasher in the kitchen | Kitchen, with both |
 
 ### Kinds, built and later
@@ -319,8 +319,8 @@ Twelve per space is the size it is designed and tested for, not a limit in the i
 
 One screen per space, with the same machines without small print, sized for reading across a room: picture, name, state or phase, time left
 with the end. Machines that rest are smaller and dimmed beside those that work; if all rest, equal. With three, one
-that works takes about half the width. A tap leads to the Dashboard page, as everywhere in Ambient, so Ambient
-itself never sends a command.
+that works takes about half the width. A tap on a device opens its window over Ambient, with its controls where it has some; it closes
+a minute after the last touch. A tap beside the devices leads to the Dashboard page.
 
 ### When it comes by itself
 

@@ -278,7 +278,9 @@
         "hob": "Kochfeld",
         "kettle": "Wasserkocher",
         "coffee_machine": "Kaffeemaschine",
-        "fridge": "Kühlschrank"
+        "fridge": "Kühlschrank",
+        "floor_heating": "Fussbodenheizung",
+        "water_heater": "Warmwasserspeicher"
       },
       "cost_since": "Kosten seit {time}",
       "from_sun": "{share} von der Sonne",

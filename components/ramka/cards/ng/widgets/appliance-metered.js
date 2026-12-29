@@ -12,8 +12,8 @@ export const METERED_CSS = `
 [data-curves] > .apt .in { bottom: 50px; }
 `;
 
-export function meteredTile(ctxOf, machine, refit, options) {
-  const it = tile("button", machine, options);
+export function meteredTile(ctxOf, machine, refit) {
+  const it = tile("button", machine);
   it.el.dataset.machine = machine.id;
   it.el.setAttribute("aria-haspopup", "dialog");
   it.el.insertAdjacentHTML("beforeend", CURVE_HTML);
@@ -25,8 +25,6 @@ export function meteredTile(ctxOf, machine, refit, options) {
     if (was !== curve.hidden) refit();
   }
   return { ...it, curve: () => !curve.hidden,
-    // cv: the height the whole home has for the line under this tile's words.
-    fit(all, own) { it.fit(all, own); it.el.toggleAttribute("data-line", own.cv > 0); it.el.style.setProperty("--cv", `${(own.cv ?? 0).toFixed(1)}px`); },
     write(one, now) {
       m = one;
       const key = m.since?.getTime();

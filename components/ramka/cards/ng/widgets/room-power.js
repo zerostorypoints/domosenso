@@ -1,7 +1,7 @@
 // What a device and a room draw now (SPEC-117), for the page Appliances: a device's own meter, and for a room or the whole home the entity
 // that says it. No sum is worked out here: a room's is energy-meter's, the home's is energy's.
 import { esc } from "./base.js";
-import { HOME_RATE, costOf, homeRate, roomRate } from "./cost.js";
+import { HOME_RATE, costOf, homeCost, homeRate, roomCost, roomRate } from "./cost.js";
 import { greenOf, sunOf, sunSign } from "./sun-sign.js";
 
 // The whole home among the page's rooms: an id no Area can have.
@@ -42,8 +42,9 @@ export function powerOf(ctx, space) {
 export function figureOf(ctx, space) {
   const power = powerOf(ctx, space), sums = Object.entries(ctx.hass?.states ?? {}).some(([id, st]) => ROOM.test(id) && isSum(st));
   if (!space || (!power && !sums)) return null;
-  const { text, label } = power ?? { text: DASH, label: ctx.t("ng.appliances.draws_now", { room: space.title, value: DASH }) }, cost = power && (space.id === HOME ? homeRate(ctx) : roomRate(ctx, powerId(space))), sun = cost && sunOf(ctx, powerId(space));
-  return { text, label: [label, cost, sun?.label].filter(Boolean).join(", "), ...(cost && { cost }), ...(sun && { sun: sunSign(ctx, powerId(space)) }), go: sums && ctx.config?.energy_page && ctx.config?.devices_page ? { page: "energy", sub: "rooms" } : null };
+  const { text, label } = power ?? { text: DASH, label: ctx.t("ng.appliances.draws_now", { room: space.title, value: DASH }) }, cost = power ? (space.id === HOME ? homeCost(ctx) : roomCost(ctx, powerId(space))) : [],
+    sun = cost.length && cost[0] === (space.id === HOME ? homeRate(ctx) : roomRate(ctx, powerId(space))) ? sunOf(ctx, powerId(space)) : null;
+  return { text, label: [label, ...cost, sun?.label].filter(Boolean).join(", "), ...(cost.length && { cost }), ...(sun && { sun: sunSign(ctx, powerId(space)) }), go: sums && ctx.config?.energy_page && ctx.config?.devices_page ? { page: "energy", sub: "rooms" } : null };
 }
 
 // Its markup, and that of a cost: the number, and smaller the unit and the words around it.

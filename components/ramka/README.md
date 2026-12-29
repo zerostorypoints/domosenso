@@ -1671,9 +1671,8 @@ With `appliances: true` and the component [`appliances`](../appliances/README.md
 dishwashers, speakers, air conditioners and TVs as machines that move as they work. It finds every `sensor.appliances_<id>` by itself; what a machine
 does, and when it counts as done, is that component's rule. Without the input nothing of this is rendered.
 
-**One view per Area.** The machines of one Area of Home Assistant share a view, in the order of the inputs. An Area
-with only washers and dryers is called "Laundry"; every other, and both if two would be called so, carries its Area's
-name. Machines without an Area stand under "Unassigned", the last view. The rail has one entry. The
+**One view per Area.** The machines of one Area of Home Assistant share a view, in the order of the inputs. Each
+carries its Area's name. Machines without an Area stand under "Unassigned", the last view. The rail has one entry. The
 row of rooms or a swipe left or right leads to the others. To show
 only some Areas on a screen, by their ids:
 
@@ -1683,13 +1682,19 @@ ng:
     - {id: kitchen, placement: far, room: kitchen, appliance_areas: [kitchen, unassigned]}
 ```
 
-**The whole home.** With machines in more than one Area the page opens with all of them on one screen: a card per room, and
-in it each machine with its words beside it. All machines are of one scale, whether a door stands open or not, and all large
-words of one size. The cards stand in the order of the inputs and fill their row. The more devices, the smaller they
-get; where whole machines with their words have no room, as fourteen on a screen 600 px high, each shows its door. A machine
-with `power` has its line since the start, with the most and the least it drew and the clock, where the words leave room for it. Up
-to four machines move here too, more stand still. A tap on a machine is the same as in its room. On a phone the cards are
-scrolled.
+**The whole home.** With machines in more than one Area the page opens with all of them on one screen. What works stands in
+front in large tiles, at most five: the one that draws the most first and largest, beside it a fault and a load that is done, then the
+others by what they draw. What does not work is a list below, a line each. Where nothing works all devices are tiles of one
+size, on a phone the list. A large tile has the name with its Area, the watts, the state, when and the costs at the left and its
+picture at the right, in the middle of the height; behind the picture is a light, the stronger the more the device draws. In a low
+tile the words give way from the least: when, the hourly cost, the Area, the cost of the day. Without any meter in the home the
+time left or the state is what stands in large.
+
+A device that starts takes its place by what it draws, one that stops leaves, and the others keep their order; it changes when one draws
+clearly more than the one before it (1.3 times as much and 30 W on top), or when the first works no longer. A device at work counts with the most it drew in the last two minutes, so that a heater that goes on and off by the
+seconds does not send its tile to and fro. They travel there, but for the motion `still` and where the device asks for reduced
+motion. While a finger is down nothing moves. Up to four pictures move here too, more stand still. A tap on a device is the same as
+in its room.
 
 **The row of rooms.** With more than one Area a row of large buttons stands above both the whole home and each room: "Whole
 home" and the rooms, each with what matters most in it, the one on show filled. It is the way into a room and the way back,
@@ -1737,14 +1742,14 @@ smaller they get:
 
 Active is as "on" above, but a finished load only for 2 hours. A swipe up or down sends a takeover away until a machine's
 state changes; a new phase does not bring it back. None of the three switches the rotation on or wakes a dark screen. A
-tap opens the page; Ambient itself has no control.
+tap on a device opens its window over the screen, which closes by itself a minute after the last touch; a tap beside the devices opens the page. The screen itself has no control.
 
 **A device's window** (0.57.0, SPEC-105). A tap on a machine, here or on the page Energy, opens its window: its name and what it does, and a
 tab for each of its aspects. Only those it has are there; with one there is no row of tabs. The window keeps one height.
 
 | tab | there when | shows |
 |---|---|---|
-| Control | the inputs of `appliances` name buttons or settings, or it is an air conditioner or a TV | see below |
+| Control | the inputs of `appliances` name buttons or settings, or it is an air conditioner, a TV or a floor heating with its thermostat | see below |
 | Media | it is a speaker | cover, title, transport and volume; bass, treble and loudness where named; the way to the page Music where that page plays it |
 | Energy | `energy` 0.4.0 is installed and it has a power sensor or an energy counter | its power now and today, kWh of this or the last run, today, this week and this month, voltage, current |
 | Measurements | it measures temperature, humidity, water or its compressor | each with its value; without `energy` the electrical readings too |
@@ -1839,7 +1844,9 @@ A `cooker` says that it works and that it is done, from its power alone; the foo
 
 An `oven`, a `hob`, a `kettle` and a `coffee_machine` do the same: the lit oven with its dish, the pot on a zone, the water, the full cup and the steam mean only "it draws power". Which zone is on, how hot anything is
 and whether the water boils nobody knows, and "Not running" does not say that it has cooled down. A `fridge` is always on: "Cooling" while its compressor works, else "At rest". It
-is never counted among what does not run, does not come forward when it cools and is not in Ambient; its open door is told on the page. Ramka switches none of them.
+is never counted among what does not run, does not come forward when it cools and is not in Ambient; its open door is told on the page. A `floor_heating` and a `water_heater` are counted as a fridge is, but come forward on the whole home while they heat: "Heating" while they draw
+power, else "At rest". The glowing cable and the warm water mean only that; how warm the water is nobody knows. A floor heating that names its thermostat tells
+the floor's temperature and is set from its window, also while its power meter is out of reach. Ramka switches none of the others.
 
 ### What a room draws (0.71.0, SPEC-117)
 
@@ -1849,7 +1856,7 @@ tile can tell. With `energy: true` and `energy_devices: true` a tap opens Energy
 
 ### The machines' pictures
 
-`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher, the speaker, the air conditioner, the TV and an invented cooking processor, oven, hob, kettle, coffee machine (automatic, and with a portafilter) and fridge as layers (bodies with a clear
+`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher, the speaker, the air conditioner, the TV and an invented cooking processor, oven, hob, kettle, coffee machine (automatic, and with a portafilter), fridge, floor heating and hot water tank as layers (bodies with a clear
 opening, the speaker's cone, drum, laundry, foam, the inside of the dishwasher). The widget `cards/ng/widgets/appliance.js` turns the
 drum, tumbles the laundry and draws water, mist, spray, air, the reflection on the glass and the display's digits.
 

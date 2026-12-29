@@ -921,7 +921,7 @@ test("a local screen set to return when back on its stand returns after a minute
   } finally { mock.timers.reset(); }
 });
 
-test("appliances: one rail entry; a second room makes it the whole home, whose names lead to the rooms", async () => {
+test("appliances: one rail entry; a second room makes it the whole home, whose row leads to the rooms", async () => {
   registerPage("appliances", REAL.appliances);
   const machine = (id, kind, area, order) => st("running", { component: "appliances", id, kind, area, area_name: area, order });
   const one = { "sensor.appliances_washer": machine("washer", "washer", "bath", 1) };
@@ -936,7 +936,7 @@ test("appliances: one rail entry; a second room makes it the whole home, whose n
   assert.deepEqual([entries().map((b) => b.dataset.sub), cards()], [["bath"], ["washer"]]);
   app.hass = { ...hass, states: { ...hass.states, ...dish } };
   assert.deepEqual([entries().map((b) => b.dataset.sub), cards()], [[undefined], ["washer", "dishwasher"]]);
-  app.shadowRoot.querySelector('[data-room="kitchen"]').click();
+  app.shadowRoot.querySelector('.apr [data-view="kitchen"]').click();
   assert.deepEqual([cards(), entries().map((b) => b.getAttribute("aria-current"))], [["dishwasher"], ["page"]]);
   app.shadowRoot.querySelector('.apr [data-view="whole-home"]').click();
   assert.deepEqual(cards(), ["washer", "dishwasher"]);

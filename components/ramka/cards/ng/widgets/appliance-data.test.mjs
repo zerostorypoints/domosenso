@@ -47,7 +47,7 @@ test("a machine carries what its sensor says, times as dates", () => {
 test("an Area that is a plain number is a text like any other", () => {
   const ctx = ctxOf([sensor("washer", "ready", { area: 101, area_name: 101 }), sensor("dishwasher", "ready", { area: 0, area_name: 0 }), sensor("dryer", "ready", { area: "", area_name: "" })], { areas: ["101", "0", "unassigned"] });
   assert.deepEqual(machines(ctx).map((m) => [m.area, m.area_name]), [["101", "101"], ["0", "0"], [null, null]]);
-  assert.deepEqual(spaces(ctx).map((s) => [s.id, s.title]), [["101", "Laundry"], ["0", "0"], [UNASSIGNED, "Unassigned"]]);
+  assert.deepEqual(spaces(ctx).map((s) => [s.id, s.title]), [["101", "101"], ["0", "0"], [UNASSIGNED, "Unassigned"]]);
   assert.deepEqual(spaces(ctxOf([sensor("washer", "ready", { area: 101, area_name: 101 })], { areas: [101] })).map((s) => s.id), ["101"], "a list may hold numbers");
 });
 
@@ -94,6 +94,19 @@ test("a fridge is never told to stand still: it cools or rests, and is waited fo
   const beside = ctxOf([sensor("fridge", "cooling", kitchen), sensor("dishwasher", "ready", kitchen)]);
   assert.equal(sentence(beside, spaces(beside)[0], NOW), "Dishwasher stands still");
   assert.deepEqual(spaces(beside, { all: false }).map((one) => one.machines.map((x) => x.id)), [["dishwasher"]], "it is not in Ambient");
+});
+test("what a thermostat switches heats or rests, and is waited for in neither", () => {
+  for (const kind of ["floor_heating", "water_heater"]) {
+    const [heats, rests] = ["heating", "idle"].map((state) => one(sensor(kind, state, { ...kitchen, runs: false })));
+    assert.deepEqual([heats, rests].map(({ ctx, m }) => [m.state, lines(ctx, m, NOW).big, active(m, NOW), isOn(m), untold(m)]), [["warming", "Heating", false, false, true], ["at_rest", "At rest", false, false, true]], kind);
+    assert.deepEqual(spaces(heats.ctx, { all: false }), [], "it is not in Ambient");
+  }
+});
+test("a floor heating is in the sentence while it heats, and not when it rests", () => {
+  const says = (state, n) => { const ctx = ctxOf([sensor("floor_heating", state, { ...kitchen, runs: false }), ...["washer", "dryer", "dishwasher"].slice(0, n).map((k) => sensor(k, "ready", kitchen))]); return sentence(ctx, spaces(ctx)[0], NOW); };
+  assert.match(says("heating", 3), /heating is heating$/i);
+  assert.match(says("heating", 1), /heating is heating, .*stands still/i);
+  assert.doesNotMatch(says("idle", 3), /heat/i);
 });
 test("a room at rest is told by what tells its work, not by its fridge", () => {
   const all = machines(ctxOf([sensor("fridge", "cooling", { ...kitchen, order: 0 }), sensor("dishwasher", "ready", { ...kitchen, order: 1 })]));
@@ -223,9 +236,9 @@ const seen = (ctx) => spaces(ctx).map((s) => [s.id, s.title, s.icon, s.machines.
 const pl = { lang: "pl" };
 const inPl = (o, name) => ({ ...o, area_name: name });
 
-test("one space per area; the first home's three machines give Pranie and Kuchnia", () => {
+test("one space per area; the first home's three machines give Łazienka and Kuchnia", () => {
   assert.deepEqual(seen(ctxOf([sensor("washer", "running", inPl(bath, "Łazienka")), sensor("dryer", "ready", inPl(bath, "Łazienka")), sensor("dishwasher", "ready", inPl(kitchen, "Kuchnia"))], pl)),
-    [["bathroom", "Pranie", "washer", ["washer", "dryer"]], ["kitchen", "Kuchnia", "kitchen", ["dishwasher"]]]);
+    [["bathroom", "Łazienka", "washer", ["washer", "dryer"]], ["kitchen", "Kuchnia", "kitchen", ["dishwasher"]]]);
 });
 
 test("washer and dishwasher in one area give one space with the area's name", () => {
@@ -285,7 +298,7 @@ test("machines that all say the same are joined, in every language and state", (
   assert.equal(say([sensor("dryer", "running", { ...bath, phase: "cool" })], pl), "Suszarka stygnie");
 });
 
-test("Laundry gives way to a space that is called so; Unassigned is no Area's id", () => {
+test("a space has its Area's name, whatever stands in it; Unassigned is no Area's id", () => {
   const mixed = { area: "hall", area_name: "Laundry" };
   const ctx = ctxOf([sensor("washer", "ready", bath), sensor("dishwasher", "ready", mixed)]);
   assert.deepEqual(spaces(ctx).map((s) => s.title), ["Bathroom", "Laundry"]);

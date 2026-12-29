@@ -119,7 +119,7 @@ test("a swipe that starts inside [data-own-swipe] is the region's own", () => {
 });
 
 test("Quick buttons and the appliances' cards accept touch and pointer swipes without opening a detail", () => {
-  for (const markup of ['<button data-quick></button>', '<button class="apc"></button>']) {
+  for (const markup of ['<button data-quick></button>', '<button class="apc"></button>', '<button class="ast"></button>', '<button class="asr"></button>']) {
     const { el,log,detach } = setup();
     el.innerHTML = markup;
     const button = el.firstElementChild;

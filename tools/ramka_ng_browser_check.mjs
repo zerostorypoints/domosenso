@@ -315,10 +315,10 @@ export function matrix() {
     cases.push({ name: `appliances-one-night-${s}`, query: { ...page, theme: "dark", machines: "kitchen" }, width, height });
     // A speaker: alone, with a long title in its pause, silent, and beside a machine.
     for (const [e, theme] of [["speaker", "dark"], ["speakerlong", "light"], ["speakerquiet", "dark"], ["living", "dark"]]) cases.push({ name: `appliances-${e}-${s}`, query: { ...page, theme, machines: e }, width, height });
-    // The whole home, a card per room, up to fourteen devices; with doors that stand open; and a room of it under the row of rooms.
+    // The whole home, what works in large tiles and the rest a list, up to fourteen devices; with doors that stand open; and a room of it under the row of rooms.
     const bar = ".apr [data-view=whole-home]";
     for (const [mode, theme] of Object.entries(THEMES)) {
-      for (const e of ["home", "homeopen", "homebig", "homefull"]) cases.push({ name: `appliances-${e}-${mode}-${s}`, query: { ...page, theme, machines: e, ...(width > 560 && { notices: "hub", hub: "one" }), expect: `.aph .apt[data-form],${bar}[aria-pressed=true]` }, width, height });
+      for (const e of ["home", "homeopen", "homebig", "homefull"]) cases.push({ name: `appliances-${e}-${mode}-${s}`, query: { ...page, theme, machines: e, ...(width > 560 && { notices: "hub", hub: "one" }), expect: `.aph .ast,${bar}[aria-pressed=true]` }, width, height });
       for (const e of ["home", "homeopen"]) cases.push({ name: `appliances-${e}room-${mode}-${s}`, query: { ...page, theme, machines: e, page: "appliances/bathroom", expect: `${bar}[aria-pressed=false],.apr [data-view=bathroom][aria-pressed=true]` }, width, height });
     }
     // A washer with a meter beside a dryer without one: power for the one, the course of its program for the other.
@@ -381,6 +381,8 @@ export function matrix() {
     // One list of devices (SPEC-112): a cooker at work and done, a device nothing tells the work of, a kind without a picture.
     for (const [e, theme, lang] of [["cooker", "dark", "pl"], ["cooker", "light", "de"], ["cookerdone", "light", "en"], ["nodata", "dark", "pl"], ["nodata", "light", "de"], ["nodatamany", "dark", "pl"], ["strange", "light", "pl"]]) cases.push({ name: `appliances-${e}-${THEMES.day === theme ? "day" : "night"}-${s}`, query: { ...page, theme, lang, machines: e }, width, height });
     for (const [e, theme, lang] of [["oven", "dark", "pl"], ["hob", "dark", "pl"], ["kettle", "dark", "pl"], ["coffee", "dark", "pl"], ["coffee", "light", "de"], ["espresso", "dark", "pl"], ["espresso", "light", "de"], ["fridge", "dark", "pl"], ["cookall", "dark", "pl"], ["cookall", "light", "de"], ["cookrest", "light", "pl"], ["kitchenbusy", "dark", "pl"], ["kitchenbusy", "light", "de"], ["kitchennew", "dark", "pl"], ["kitchennew", "light", "de"]]) cases.push({ name: `appliances-${e}-${THEMES.day === theme ? "day" : "night"}-${s}`, query: { ...page, theme, lang, machines: e }, width, height });
+    // Floor heating and hot water tank.
+    for (const [e, theme, lang] of [["floor", "dark", "pl"], ["tank", "dark", "pl"], ["heats", "light", "de"], ["heatsrest", "dark", "pl"], ["bathroom", "dark", "pl"], ["bathroom", "light", "en"]]) cases.push({ name: `appliances-${e}-${THEMES.day === theme ? "day" : "night"}-${s}`, query: { ...page, theme, lang, machines: e }, width, height });
     cases.push({ name: `appliances-sheet-nodata-night-${s}`, query: { ...page, theme: "dark", machines: "nodata", tap: '[data-machine="cooker"]', expect: ".sheet.on .dv-help:not([hidden])" }, width, height });
     // A TV (SPEC-110): on, on without a source, off, out of reach and in a full room; and its window.
     for (const [e, theme, lang] of [["tv", "dark", "pl"], ["tvhome", "light", "de"], ["tvoff", "dark", "pl"], ["tvaway", "light", "en"], ["tvbeside", "dark", "pl"], ["tvbeside", "light", "de"], ["tvmany", "dark", "pl"]]) cases.push({ name: `appliances-${e}-${THEMES.day === theme ? "day" : "night"}-${s}`, query: { ...page, theme, lang, machines: e }, width, height });

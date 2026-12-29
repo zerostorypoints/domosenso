@@ -20,6 +20,8 @@ test("every row of the motion table has its scene", () => {
     ["cook", { kind: "cooker" }], ["done", { kind: "cooker", state: "done" }], ["off", { kind: "cooker", state: "no_data" }],
     ["bake", { kind: "oven" }], ["simmer", { kind: "hob" }], ["boil", { kind: "kettle" }], ["brew", { kind: "coffee_machine" }], ["done", { kind: "kettle", state: "done" }], ["off", { kind: "hob", state: "no_data" }],
     ["hum", { kind: "fridge", state: "chilling" }], ["rest", { kind: "fridge", state: "at_rest" }], ["off", { kind: "fridge", state: "no_data" }], ["offline", { kind: "fridge", state: "offline" }], ["rest", { kind: "fridge", state: "at_rest", door: "open" }], ["ready", { kind: "oven", state: "ready", door: "open" }],
+    ["coil", { kind: "floor_heating", state: "warming" }], ["rest", { kind: "floor_heating", state: "at_rest" }], ["off", { kind: "floor_heating", state: "no_data" }], ["offline", { kind: "floor_heating", state: "offline" }],
+    ["heat", { kind: "water_heater", state: "warming" }], ["rest", { kind: "water_heater", state: "at_rest" }], ["off", { kind: "water_heater", state: "no_data" }], ["offline", { kind: "water_heater", state: "offline" }],
     ["run", { kind: "dryer" }], ["anticrease", { kind: "dryer", state: "done", phase: "anticrease" }],
     ["done", { state: "done" }], ["paused", { state: "paused", phase: "spin" }], ["error", { state: "error" }],
     ["open", { state: "off", door: "open" }], ["open", { state: "ready", door: "open" }],

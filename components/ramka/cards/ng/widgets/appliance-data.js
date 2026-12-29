@@ -3,7 +3,7 @@
 import { formatDate } from "../../lib/i18n.js";
 import { kindOf } from "./appliance-kinds.js";
 import { isOn, layoutOf } from "./appliance-layout.js";
-import { ownRate } from "./cost.js";
+import { ownCost, ownRate } from "./cost.js";
 import { sunOf, sunSign } from "./sun-sign.js";
 import { isKnown, ownPower, wattsOf } from "./room-power.js";
 
@@ -128,9 +128,15 @@ export function tvOf(ctx, m) {
   const a = ctx.hass.states[m.player]?.attributes ?? {}, on = m.state === "showing";
   return { source: on ? name(a.source) ?? name(a.app_name) ?? "" : "", volume: on && typeof a.volume_level === "number" ? a.volume_level : null, muted: on && a.is_volume_muted === true };
 }
-// What an air conditioner's climate entity tells: {now, target, low, high, fan}, the temperatures as numbers, null where there is none.
+// Whether the unit is in reach, and on. The sensor of an air conditioner repeats its unit's mode; that of a floor heating says whether power is
+// drawn, and of its thermostat only the thermostat itself knows: it may be off while power still flows, or work while the meter is away.
+export const repeats = (m) => m.kind === "air_conditioner";
+const GONE = ["unavailable", "unknown"];
+export const unitThere = (ctx, m) => { const s = ctx.hass.states[m.climate]?.state; return repeats(m) ? m.state !== "offline" : !!s && !GONE.includes(s); };
+export const unitOn = (ctx, m) => unitThere(ctx, m) && (repeats(m) ? m.state : ctx.hass.states[m.climate].state) !== "off";
+// What the climate entity of an air conditioner or a floor heating tells: {now, target, low, high, fan}, the temperatures as numbers, null where there is none.
 export function climateOf(ctx, m) {
-  const a = (m.climate && ctx.hass.states[m.climate]?.attributes) || {}, on = !["off", "offline"].includes(m.state), known = m.state !== "offline";
+  const a = (m.climate && ctx.hass.states[m.climate]?.attributes) || {}, on = unitOn(ctx, m), known = unitThere(ctx, m);
   const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null), set = (v) => (on ? num(v) : null);
   return { now: known ? num(a.current_temperature) : null, target: set(a.temperature), low: set(a.target_temp_low), high: set(a.target_temp_high), fan: on ? a.fan_mode ?? null : null };
 }
@@ -142,10 +148,11 @@ const LINE = 30;
 export const short = (s, most = LINE) => (s.length > most ? `${s.slice(0, most - 1).trimEnd()}…` : s);
 
 // title: what plays, for a card with the room to say it in large. status: the state in a word; phase: what it does, where `big` does not say it already; big: what matters now;
-// small: when; power: what it draws, or a dash; cost: what that costs an hour, where it is counted; sun: beside it, how much the sun gives of it ({html, label}); meter: all its plug measures, for across the room; settings: program, temperature, spin and door. What is not known is not there.
-export function lines(ctx, m, now) {
-  const cost = ownRate(ctx, m), power = m.readings?.power, sun = cost ? sunOf(ctx, power) : null;
-  return { ...wordsOf(ctx, m, now), power: ownPower(ctx, m), ...(cost && { cost }), ...(sun && { sun: { html: sunSign(ctx, power), label: sun.label } }) };
+// small: when; power: what it draws, or a dash; cost: what that costs an hour and what it cost in the last 24 hours, where it is counted; sun: beside the first, how much the sun gives of it ({html, label}); meter: all its plug measures, for across the room; settings: program, temperature, spin and door. What is not known is not there.
+// paid: false where no cost is shown, so that none is asked for.
+export function lines(ctx, m, now, { paid = true } = {}) {
+  const cost = paid ? ownCost(ctx, m) : [], power = m.readings?.power, sun = cost.length && cost[0] === ownRate(ctx, m) ? sunOf(ctx, power) : null;
+  return { ...wordsOf(ctx, m, now), power: ownPower(ctx, m), ...(cost.length && { cost }), ...(sun && { sun: { html: sunSign(ctx, power), label: sun.label } }) };
 }
 function wordsOf(ctx, m, now) {
   const t = (key, vars) => ctx.t(`ng.appliances.${key}`, vars), when = (key, d) => (d ? [t(key, { time: clock(ctx, d, now) })] : []);
@@ -156,7 +163,7 @@ function wordsOf(ctx, m, now) {
   let phase = "", big = status, small = [];
   if (m.climate) {
     const c = climateOf(ctx, m), target = targetOf(ctx, c);
-    small = [...(c.now !== null ? [t("room_is", { value: degrees(ctx, c.now) })] : []), ...(target ? [t("target_is", { value: target })] : [])];
+    small = [...(c.now !== null ? [t(kindOf(m).always ? "now_is" : "room_is", { value: degrees(ctx, c.now) })] : []), ...(target ? [t("target_is", { value: target })] : [])];
     return { status, phase, big, small, meter: meter(ctx, m), settings: [] };
   }
   if (m.kind === "tv") return { status, phase, big: short(tvOf(ctx, m).source) || status, small, meter: meter(ctx, m), settings: [] };
@@ -202,11 +209,11 @@ export function parted(text) {
 // What a card with room says in large, each with its name: what the run has used where a meter tells it, or else the
 // settings. What the device draws is not among them: it has its one place on every card, beside the state. `used` in kWh (widgets/appliance-run.js), null while it is not known.
 export function facts(ctx, m, used = null) {
-  if (m.state === "offline") return [];
+  if (m.state === "offline" && !(m.climate && unitThere(ctx, m))) return [];
   const t = (key) => ctx.t(`ng.appliances.${key}`), there = (id) => id && ctx.state(id).available;
   if (m.climate) {
     const c = climateOf(ctx, m), target = targetOf(ctx, c), said = [];
-    if (c.now !== null) said.push({ key: "inside", label: t("room.fact.inside"), value: degrees(ctx, c.now), unit: "" });
+    if (c.now !== null) said.push({ key: "inside", label: t(kindOf(m).always ? "room.fact.now" : "room.fact.inside"), value: degrees(ctx, c.now), unit: "" });
     if (target) said.push({ key: "target", label: t("room.fact.target"), value: target, unit: "" });
     return said;
   }
@@ -249,14 +256,10 @@ export function spaces(ctx, { all: every = true } = {}) {
     by.get(id).push(m);
   }
   const all = [...by].map(([id, list]) => ({ id, machines: list, laundry: list.some(works) && list.filter(works).every((m) => kindOf(m).laundry) }));
-  const laundries = all.filter((s) => s.laundry && s.id !== UNASSIGNED).length;
   const called = (s) => s.machines.find((m) => m.area_name)?.area_name ?? s.id;
-  // "Laundry" says more than "Bathroom", unless another space of the home is called so.
-  const laundryName = ctx.t("ng.appliances.laundry"), same = (a, b) => a.toLowerCase() === b.toLowerCase();
-  const generic = (s) => s.laundry && laundries === 1 && !all.some((o) => o.id !== s.id && o.id !== UNASSIGNED && same(called(o), laundryName));
   return all.sort((a, b) => (a.id === UNASSIGNED) - (b.id === UNASSIGNED)).map((s) => ({
     id: s.id, machines: s.machines, icon: kindOf(s.machines.find((m) => runs(m) && kindOf(m).laundry === s.laundry) ?? s.machines[0]).icon,
-    title: s.id === UNASSIGNED ? ctx.t("ng.appliances.unassigned") : generic(s) ? laundryName : called(s),
+    title: s.id === UNASSIGNED ? ctx.t("ng.appliances.unassigned") : called(s),
   }));
 }
 
@@ -264,8 +267,9 @@ export function spaces(ctx, { all: every = true } = {}) {
 export function sentence(ctx, space, now) {
   if (space.id === UNASSIGNED) return ctx.t("ng.appliances.unassigned_hint");
   // Of more than three only what is on, in the screen's order; of many of those their number.
-  // That nothing works is said only of what tells it.
-  const told = space.machines.filter((m) => !untold(m)), { large, tiles } = layoutOf(told, { far: true }), on = !told.length ? space.machines.slice(0, 3) : told.length > 3 ? [...large, ...tiles].filter(isOn) : told;
+  // That nothing works is said only of what tells it; what is always on, as a floor heating, counts while it works.
+  const warm = space.machines.filter((m) => m.state === "warming"), telling = space.machines.filter((m) => !untold(m)), told = space.machines.filter((m) => telling.includes(m) || warm.includes(m)), { large, tiles } = layoutOf(telling, { far: true });
+  const on = !told.length ? space.machines.slice(0, 3) : told.length > 3 ? [...[...large, ...tiles].filter(isOn), ...warm] : told;
   if (!on.length) return ctx.t("ng.appliances.quiet");
   if (on.length > 3) {
     const key = `ng.appliances.busy.${new Intl.PluralRules(ctx.lang).select(on.length)}`, said = ctx.t(key, { count: on.length });

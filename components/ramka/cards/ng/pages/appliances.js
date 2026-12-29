@@ -80,14 +80,37 @@ const CSS = `
 .apc .top { grid-area: top; display: flex; align-items: center; gap: 14px; min-width: 0; }
 .apc .nm { flex: 0 1 auto; min-width: 0; font-size: var(--t-sheet); font-weight: 500; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .apc .st { margin-left: auto; flex: none; font-size: var(--t-lead); color: var(--muted); display: flex; align-items: center; gap: 9px; }
-.apc .top .pw { flex: none; font-size: var(--t-amb-pill); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.apc .top .st[hidden] + .pw { margin-left: auto; }
-.apc .pw i { font-style: normal; font-size: .82em; color: var(--muted); }
-/* What it costs, below what it draws: every card of the screen is as high at its top then. */
-.apc .pw .ct { display: block; font-size: var(--t-lead); }
-.apc .pw:has(.ct) { text-align: right; }
-.apl:has(.apc .pw .ct) .apc { --top: 58px; }
-.apl:has(.apc .pw .ct) .apc .top { align-items: first baseline; }
+/* What it draws, as large as the state above it, and small what that costs. */
+.apc .pw { margin-top: 14px; font-size: min(var(--most, var(--v-l)), calc(100cqw / var(--wp, 4))); line-height: 1.08; font-weight: 300; letter-spacing: -.035em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.apc .pw i { font-style: normal; font-weight: 400; font-size: .5em; letter-spacing: 0; color: var(--muted); }
+.apc[data-weight="work"] .pw { color: var(--live); }
+.apc .ct { margin-top: 6px; font-size: max(var(--least, 0px), min(var(--t-lead), 11cqw)); line-height: 1.4; color: var(--muted); font-variant-numeric: tabular-nums; }
+.apc .ct span { display: inline-block; white-space: nowrap; }
+/* Beside the picture they stand one under the other: the state gives the power its size and keeps the height it had. */
+.apl[data-words="beside"] .say:has(> .pw:not([hidden])) > .big.big { --most: var(--v-s); }
+.apl[data-words="beside"] .say:has(> .pw:not([hidden])) > .bar { margin-top: 12px; }
+.apl[data-words="beside"] .say:has(> .pw:not([hidden])) > .sm { margin-top: 8px; font-size: max(var(--least, 0px), min(var(--t-lead), 11cqw)); }
+.apl[data-words="beside"] .say > .pw { --most: var(--v-m); margin-top: 8px; }
+.apl[data-words="beside"] .say > .ct { margin-top: 2px; }
+.apl[data-roomy][data-count="1"] .apc:not([data-titled]) .say:has(> .pw:not([hidden])) > .big.big { --most: var(--v-m); }
+.apl[data-roomy][data-count="1"] .say > .pw { --most: var(--v-l); }
+@media (max-height: 740px) { .apl[data-roomy][data-count="1"] .apc:not([data-titled]) .say:has(> .pw:not([hidden])) > .big.big { --most: var(--v-s); } .apl[data-roomy][data-count="1"] .say > .pw { --most: var(--v-m); } }
+@media (max-height: 700px), (max-width: 560px) {
+  .apl[data-words="beside"][data-count="2"] .say:has(> .pw:not([hidden])) > .big.big { --most: 28px; }
+  .apl[data-words="beside"][data-count="2"] .say > .ph { margin-bottom: 0; font-size: var(--t-lead); }
+  .apl[data-words="beside"][data-count="2"] .say:has(> .pw:not([hidden])) > .bar { margin-top: 8px; }
+  .apl[data-words="beside"][data-count="2"] .say > .pw { --most: 40px; margin-top: 4px; }
+  .apl[data-words="beside"][data-count="2"] .say:has(> .pw:not([hidden])) > .sm { margin-top: 4px; }
+}
+/* Words under the picture have the card's width and little height: state and power share a line, and the time and the cost the next. */
+.apl[data-words="under"] .say:has(> .pw:not([hidden])) { display: grid; grid-template: "ph ph" auto "big pw" auto "bar bar" auto "sm ct" auto / minmax(0, 1fr) auto; column-gap: 16px; }
+.apl[data-words="under"] .say:has(> .pw:not([hidden])) > :is(.big, .pw) { font-size: min(var(--most, var(--v-l)), calc(92cqw / (var(--whole) + var(--wp)))); font-weight: 300; align-self: baseline; }
+.apl[data-words="under"] .say > .ph { grid-area: ph; } .apl[data-words="under"] .say > .big { grid-area: big; } .apl[data-words="under"] .say > .bar { grid-area: bar; }
+.apl[data-words="under"] .say > .pw { grid-area: pw; margin-top: 0; } .apl[data-words="under"] .say > .sm { grid-area: sm; }
+.apl[data-words="under"] .say > .ct { grid-area: ct; margin-top: 16px; text-align: right; }
+.apl[data-words="under"] .say > .ct span { display: block; }
+.apl[data-words="under"] .say:has(> .ct[hidden]) > .sm { grid-column: 1 / -1; }
+.apl[data-count="3"][data-words="beside"] .say:has(> .pw:not([hidden])) > .ph { margin-bottom: 0; font-size: var(--t-lead); }
 .apc .st::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--live); }
 .apc .pic { grid-area: pic; position: relative; align-self: center; margin-left: -10px; width: calc(100% + 10px); max-height: 100%; aspect-ratio: 2 / 3; min-height: 0; min-width: 0; }
 .apc .say { grid-area: say; align-self: center; min-width: 0; margin-left: 8px; container-type: inline-size; }
@@ -326,6 +349,8 @@ function mountRoom(host, ctx) {
     const small = roomy && m.climate ? [] : [...s.small], run = roomy ? card.run : null, told = roomy ? facts(ctx, m, run?.used ?? null) : [];
     // A door among the facts is not said once more above them.
     if (kindOf(m).always && told.some((f) => f.key === "door")) small.length = 0;
+    // Three beside each other have no room for both times: its end is what one waits for.
+    if (!roomy && s.power && m.state === "running" && m.ends > now && m.contact !== false) small.splice(1, 1);
     const titled = roomy && !!s.title;
     if (titled) { s.big = s.title; small.splice(0, small.length, ...(s.artist ? [s.artist] : [])); }
     if (titled) el.dataset.titled = widthOf(s.title) > 12 ? "long" : ""; else delete el.dataset.titled;
@@ -339,9 +364,9 @@ function mountRoom(host, ctx) {
     el.dataset.state = m.state;
     el.toggleAttribute("data-ajar", m.door === "open" && slotOf(m) > 1);
     el.dataset.weight = weightOf(m);
-    text(parts.nm, m.name); watts(parts.pw, s.power, s.cost, s.sun?.html); text(parts.st, status, true); parts.st.hidden = !status && el.dataset.weight === "rest"; text(parts.ph, s.phase);
+    text(parts.nm, m.name); watts(parts.pw, s.power, parts.ct, s.cost, s.sun?.html); el.style.setProperty("--wp", (widthOf(s.power ?? "") * .9).toFixed(2)); text(parts.st, status, true); parts.st.hidden = !status && el.dataset.weight === "rest"; text(parts.ph, s.phase);
     text(parts.big, s.big); parts.big.style.setProperty("--w", Math.max(...s.big.split(" ").map(widthOf)).toFixed(2));
-    parts.big.style.setProperty("--whole", widthOf(s.big).toFixed(2));
+    el.style.setProperty("--whole", widthOf(s.big).toFixed(2));
     list(parts.sm, small);
     text(parts.set, settings.join(" · "));
     factsInto(parts.facts, told);
@@ -356,7 +381,7 @@ function mountRoom(host, ctx) {
     parts.bar.toggleAttribute("data-parts", !!past && !course);
     html(parts.bar, past && !course ? past.band : "<i></i>");
     if (done !== null && !past) parts.bar.firstElementChild.style.transform = `scaleX(${+done.toFixed(4)})`;
-    const label = [m.name, status, s.phase, s.big, ...small, ...told.map((f) => `${f.label} ${f.value} ${f.unit}`.trim()), ...settings, s.power && isKnown(s.power) && s.power, s.cost, s.sun?.label].filter(Boolean).join(", ");
+    const label = [m.name, status, s.phase, s.big, ...small, ...told.map((f) => `${f.label} ${f.value} ${f.unit}`.trim()), ...settings, s.power && isKnown(s.power) && s.power, ...(s.cost ?? []), s.sun?.label].filter(Boolean).join(", ");
     if (el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
   }
 
@@ -401,11 +426,11 @@ function mountRoom(host, ctx) {
     const el = document.createElement("button");
     el.type = "button"; el.className = "apc"; el.dataset.machine = m.id;
     el.setAttribute("aria-haspopup", "dialog");
-    el.innerHTML = '<span class="top"><b class="nm"></b><span class="st"></span><span class="pw"></span></span><span class="pic"></span>'
-      + '<span class="say"><span class="ph"></span><span class="big"></span><span class="bar"><i></i></span><span class="sm"></span></span><span class="facts"></span>'
+    el.innerHTML = '<span class="top"><b class="nm"></b><span class="st"></span></span><span class="pic"></span>'
+      + '<span class="say"><span class="ph"></span><span class="big"></span><span class="bar"><i></i></span><span class="pw"></span><span class="ct"></span><span class="sm"></span></span><span class="facts"></span>'
       + CURVE_HTML
       + '<span class="course" aria-hidden="true"><span class="parts"></span><span class="band"></span><span class="when"></span></span><span class="set"></span>';
-    const parts = Object.fromEntries(["nm", "st", "pw", "ph", "big", "bar", "sm", "facts", "curve", "course", "set"].map((k) => [k, el.querySelector(`.${k}`)]));
+    const parts = Object.fromEntries(["nm", "st", "pw", "ct", "ph", "big", "bar", "sm", "facts", "curve", "course", "set"].map((k) => [k, el.querySelector(`.${k}`)]));
     const card = { el, parts, m, run: null, rows: null, of: null, gone: false, draw: () => write(card, card.m, new Date()) }, picture = mountMachine(el.querySelector(".pic"), options(m));
     return { el, write(one, now) { card.m = one; follow(card, one, now); write(card, one, now); }, update: (one) => picture.update(options(one)), destroy() { card.gone = true; picture.destroy(); el.remove(); } };
   }

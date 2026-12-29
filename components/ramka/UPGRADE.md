@@ -2,6 +2,22 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.77.0 (unreleased) · What works comes forward (SPEC-101, SPEC-112)
+
+Nothing to do. On the page Appliances:
+
+- The whole home no longer has a card per room. What works stands in front in large tiles, what draws the most first; the rest is a list below. The Area is a caption, and the row of rooms leads to
+  the rooms, where every device keeps its place. A tile no longer has its power's line since the start: the device's window has it.
+- The pictures of all devices stand in the middle of their place, here, in a room and in Ambient.
+- A TV on the whole home is "On"; its app is told in its room and its window.
+- What draws clearly more than the device before it (1.3 times as much and 30 W on top) takes its place at once; the most of the last two minutes counts.
+- With `appliances` 0.10.0 a `floor_heating` and a `water_heater`: "Heating" or "At rest", with their power. Like a fridge they are not in Ambient's rotation.
+- What a device draws is the largest text of its card, coloured while it works. Below it stands what that costs an hour and, new, what the device cost in the last 24 hours; the open room and the whole
+  home have both beside their names. The 24 hours are read from the Recorder's statistics of the cost counters: in the first day of a counter they are what it has counted since it began.
+- An Area always has its own name. One with only washers and dryers was called "Laundry" before.
+- A `floor_heating` whose entry in `appliances` 0.10.0 names its thermostat (`climate`) shows the floor's temperature and the set one, and its window sets it.
+- In Ambient a tap on a device opens its window there, no longer the page. It closes by itself a minute after the last touch. A tap beside the devices opens the page as before.
+
 ## 0.76.0 (unreleased) · A small sun (SPEC-115)
 
 Nothing to do. Where `energy-meter` 0.5.0 counts what came from the sun, the page Appliances has a small sun beside the cost of a device, of the open room and of the home: full, half or

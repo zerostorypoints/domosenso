@@ -33,7 +33,7 @@ export function openResting(ctx, ids) {
       host.innerHTML = `<style>${CSS}</style><div></div>`;
       function draw() {
         const now = new Date();
-        morph(host.lastElementChild, list().map((m) => `<button type="button" class="apm" data-row="${esc(m.id)}" data-weight="${weightOf(m)}"><b>${esc(m.name)}</b><span>${esc(lines(c, m, now).big)}</span>${CHEVRON}</button>`).join(""));
+        morph(host.lastElementChild, list().map((m) => `<button type="button" class="apm" data-row="${esc(m.id)}" data-weight="${weightOf(m)}"><b>${esc(m.name)}</b><span>${esc(lines(c, m, now, { paid: false }).big)}</span>${CHEVRON}</button>`).join(""));
       }
       const onClick = (e) => { const b = e.target.closest?.("[data-row]"); if (b && performance.now() - began >= QUIET_MS) openMachine(c, b.dataset.row); };
       host.addEventListener("click", onClick);

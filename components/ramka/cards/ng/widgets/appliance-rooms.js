@@ -14,7 +14,7 @@ const GAP = 14, CLOSE = 8, HIGH = 60, SLIM = 44;
 const BESIDE = 38, ICON = 34, DOT = 15, NAME = 18.5, SAID = 14.6;
 
 // The one machine of a room that is worth a word: what needs somebody, then what works, then what is on.
-export const foremost = (machines) => [...machines].sort((a, b) => rank(a) - rank(b) || isIdle(b) - isIdle(a) || untold(a) - untold(b))[0];
+export const foremost = (machines) => [...machines].sort((a, b) => rank(a) - rank(b) || (weightOf(b) === "work") - (weightOf(a) === "work") || isIdle(b) - isIdle(a) || untold(a) - untold(b))[0];
 
 // rooms: [{name, said}] -> how the buttons stand in a width: {cols, rows, icon, said, high}; high: of all rows.
 export function roomsIn(rooms, w, low = false) {
@@ -67,7 +67,7 @@ export function mountRooms(host, homeId) {
   function draw() {
     const now = new Date(), { w = 1280, h = 800 } = ctx.size ?? {};
     const rooms = [{ id: homeId, name: ctx.t("ng.appliances.whole_home"), icon: "home", said: counted(ctx, all.reduce((n, s) => n + s.machines.length, 0)) },
-      ...all.map((s) => { const m = foremost(s.machines); return { id: s.id, name: s.title, icon: s.icon, said: lines(ctx, m, now).big, weight: weightOf(m) }; })];
+      ...all.map((s) => { const m = foremost(s.machines); return { id: s.id, name: s.title, icon: s.icon, said: lines(ctx, m, now, { paid: false }).big, weight: weightOf(m) }; })];
     // A phone has one row that scrolls (shell/strip.js), whatever the number of rooms.
     const phone = ctx.form === "phone";
     plan = phone ? { cols: rooms.length, rows: 1, icon: false, said: false, high: ctx.size?.orientation === "portrait" ? SLIM : -GAP } : roomsIn(rooms, el.clientWidth || w - 100, h <= LOW);

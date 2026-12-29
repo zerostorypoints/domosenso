@@ -278,7 +278,9 @@
         "hob": "Płyta grzewcza",
         "kettle": "Czajnik",
         "coffee_machine": "Ekspres do kawy",
-        "fridge": "Lodówka"
+        "fridge": "Lodówka",
+        "floor_heating": "Ogrzewanie podłogowe",
+        "water_heater": "Zasobnik CWU"
       },
       "cost_since": "Koszt od {time}",
       "from_sun": "{share} ze słońca",
