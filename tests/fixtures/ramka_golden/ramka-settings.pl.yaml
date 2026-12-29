@@ -474,7 +474,7 @@ views:
             visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
           - type: markdown
             visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
-            content: "Serie zdjęć pochodzą z wybranych albumów: folderów w folderze zdjęć, pokazanych jako drzewo. Zaznaczenie folderu wybiera wszystko, co w nim jest. Wybierz albumy otwiera listę: przefiltruj ją po ścieżce folderu, posortuj po dacie w nazwie (w obrębie każdego folderu), zaznacz lub odznacz to, co pokazuje, i Zapisz. Wszystkie albumy obejmuje także albumy dodane później. Lista nadąża za folderem w ciągu 15 minut."
+            content: "Serie zdjęć pochodzą z wybranych albumów: folderów w folderze zdjęć, pokazanych jako drzewo. Zaznaczenie folderu wybiera wszystko, co w nim jest. Odznaczenie podfolderu nie odznacza reszty. Liczba mówi, ile zdjęć jest w folderze. Wybierz albumy otwiera listę: przefiltruj ją po ścieżce folderu, posortuj po dacie w nazwie (w obrębie każdego folderu), zaznacz lub odznacz to, co pokazuje, i Zapisz. Wszystkie albumy obejmuje także albumy dodane później. Lista nadąża za folderem w ciągu 15 minut."
           - type: custom:photo-albums-card
             visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
             entity: sensor.ramka_photo_albums
@@ -1530,7 +1530,7 @@ views:
         type: markdown
         text_only: true
         content: |-
-          # <img src="/local/domosenso/ramka/0.80.0/cards/assets/domosenso-mark.svg" width="34" height="34" alt=""> Domo**Senso.**
+          # <img src="/local/domosenso/ramka/0.80.1/cards/assets/domosenso-mark.svg" width="34" height="34" alt=""> Domo**Senso.**
           Twój dom w Home Assistant, zbudowany z Claude lub Codex z części, które już działają w prawdziwym domu.
 
           <a href="https://domosenso.org/">Strona</a> · <a href="https://domosenso.org/get-started/">Pierwsze kroki</a> · <a href="https://domosenso.org/components/">Komponenty</a> · <a href="https://domosenso.org/devices/">Urządzenia</a> · <a href="https://github.com/zerostorypoints/domosenso">GitHub</a>
@@ -1580,7 +1580,7 @@ views:
               {%- else %}
               | Komponent | Wersja |
               |---|---|
-              | ramka | 0.80.0 |
+              | ramka | 0.80.1 |
 
               Na liście jest tylko Ramka: brakuje `sensor.domosenso_components`. Tworzy go `domosenso render` w aktualnej wersji polecenia `domosenso`, ze wszystkimi komponentami domu.
               {%- endif %}

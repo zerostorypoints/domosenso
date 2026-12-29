@@ -1513,8 +1513,8 @@ template:
           [[ photo_url ]]/{{ states('input_text.[[ p ]]_photo').split('/') | map('urlencode') | join('/') }}
         availability: "{{ states('input_text.[[ p ]]_photo') not in ['', 'unknown', 'unavailable'] }}"
   # The photo albums (SPEC-021 amendments 1 and 2, SPEC-057): `available`, every folder with photos at some depth
-  # (from the photo index), `chosen`, the ticked ones, and `all`: every album, the ticks kept for
-  # later (the settings page's album card; none chosen is all too). The state is how many are
+  # (from the photo index), `counts`, the photos in each of them itself, in the same order, `chosen`,
+  # the ticked ones, and `all`: every album, the ticks kept for later (the settings page's album card; none chosen is all too). The state is how many are
   # chosen. A list of any length, which no helper holds; a trigger-based entity restores its
   # attributes after a restart. Event [[ p ]]_photo_albums sets any of the keys and keeps the rest;
   # without `all` ever set (0.4.0's sensor), all is none chosen.
@@ -1531,6 +1531,8 @@ template:
         attributes:
           available: >-
             {{ trigger.event.data.available if trigger.event.data.available is defined else this.attributes.available | default([]) }}
+          counts: >-
+            {{ trigger.event.data.counts if trigger.event.data.counts is defined else this.attributes.counts | default([]) }}
           chosen: >-
             {{ trigger.event.data.chosen if trigger.event.data.chosen is defined else this.attributes.chosen | default([]) }}
           all: >-
@@ -3945,6 +3947,9 @@ automation:
           available: >-
             {% set lines = (albums.stdout | default('')).strip().splitlines() %}
             {{ (lines | last | from_json).albums if lines else [] }}
+          counts: >-
+            {% set lines = (albums.stdout | default('')).strip().splitlines() %}
+            {{ (lines | last | from_json).counts | default([]) if lines else [] }}
 [%- if photo_source %]
       # A large archive's dates take longer than a shell command may run: go on until none is left.
       - repeat:
