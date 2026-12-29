@@ -49,3 +49,18 @@ a list that still names `status` shows a black screen; a swipe or a tap in Ambie
 - A helper that does not exist yet (new cards, package not reloaded): the home's mode, no choice in Settings.
 - Takeover of a washer while another room is swiped to: the next takeover opens on its own room again.
 - The diagram's words on a TV: read from the screenshot, not assumed.
+
+## Amendment 1 (2026-12-29): a pause for Ambient's screens
+
+Somebody who looks at a screen longer than its 20 s had only the switch in Settings, which stays off until it is switched on again.
+
+- While the screens turn and there is more than one, the header has a pause button, left of Controls. Paused, it shows a play icon and the word on a neutral chip (upright and
+  on a phone the icon alone; an upright phone leaves the header's weather out for it).
+- It keeps the **screen**, without a time limit. What a screen turns by itself goes on: the photos of the show, and in interleaved mode those of the break on screen, round and round.
+- Neither the music nor an appliance takes a paused screen; one that had the screen at the pause keeps it while it asks for it. When it ends or is swiped away, it does not come back before the pause ends. What was sent away before stays away after the pause. The rain radar stays when the rain ends.
+- A swipe changes the screen, and the new one stays. A visit to the Dashboard keeps the pause.
+- It is the browser's own and is written nowhere, so one screen's pause leaves the others alone. It ends with the button, a reload or leaving the view, when the tablet's screen goes off or the turning is switched off.
+- Accepted: a change of the rotation list or the photo mode starts from the overview, still paused; a break whose photos are gone (the source is away, another album was
+  chosen) gives way to the next screen; the turning's helper unavailable for a moment ends the pause.
+
+Not chosen: a long press (nobody finds it), a helper of Home Assistant (it would stop every browser that shares the screen), an end after some minutes (the owner wants none).

@@ -1104,6 +1104,11 @@ it shows all its cards. **The overview's cards follow the list**: the Climate ca
 Outside, the rooms strip) show only while `climate` is in it, the CO₂ card only with `air`, and so on;
 an empty list shows every card.
 
+**Pause** (0.71.0, SPEC-111 amendment 1): while the screens turn, a button in the header, left of Controls, keeps the one on show, without a
+time limit. What a screen turns by itself goes on: the photos of the show, or in interleaved mode those of the break on screen, over and over.
+Neither the music nor an appliance takes a paused screen. A swipe still changes the screen, and the new one
+stays. The pause is the browser's own, so each screen has its own; it ends with the button, a reload, or when the tablet's screen goes off or *Turn through screens* is switched off.
+
 **Music takeover** (`input_select.<p>_music_mode`, the same helper as today's Ramka): with
 `takeover`, while the player plays, Ambient's music screen (the cover, the track and its progress,
 the quality line, the visual, and with HiFiSync the system and the room in turn) stands in for the
