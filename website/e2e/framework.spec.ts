@@ -6,9 +6,15 @@ test('start a separate home project from the homepage',async({page}, testInfo)=>
  await page.getByRole('link',{name:'Start your project',exact:true}).first().click();
  await expect(page).toHaveURL(/get-started/);
  await expect(page.getByRole('heading',{name:'One home. Your own project.'})).toBeVisible();
- await expect(page.getByText('Home Assistant Container, or a Docker host to install it on', {exact:true}).first()).toBeVisible();
+ const guide=page.getByRole('complementary').filter({hasText:'Before you start'});
+ await expect(guide.getByText(/choose a demo, an existing home or a new installation/i)).toBeVisible();
+ await expect(guide.getByText(/open your private home project/i)).toBeVisible();
+ await expect(guide.getByText(/you can start offline/i)).toBeVisible();
  await expect(page.getByRole('heading',{name:'No Home Assistant yet?'})).toBeVisible();
- await expect(page.getByText(/HAOS is not supported/)).toBeVisible();
+ const newHome=page.getByRole('region',{name:'No Home Assistant yet?'});
+ await expect(newHome.getByText(/install Home Assistant Container/)).toBeVisible();
+ await expect(newHome.getByText(/For Home Assistant OS .*check the separate deployment guide and component support/)).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Start or resume your home.'})).toBeVisible();
 });
 test('catalog distinguishes descriptive integrations from installable components',async({page})=>{
  await page.goto('/components/calendar/');
