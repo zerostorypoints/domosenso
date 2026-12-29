@@ -54,8 +54,8 @@ function oneBell(ctx, items) {
 function pauseHtml(ctx, page) {
   const paused = page?.paused?.(ctx) ?? null;
   if (paused === null) return "";
-  const label = esc(ctx.t(paused ? "ng.ambient.resume" : "ng.ambient.pause"));
-  return `<button type="button" class="cbtn" data-rotation-pause aria-pressed="${paused}" title="${label}" aria-label="${label}">${icon(paused ? "play" : "pause")}${paused ? `<span>${esc(ctx.t("ng.ambient.pause_on"))}</span>` : ""}</button>`;
+  const word = ctx.t("ng.ambient.pause_on"), label = esc(paused ? `${word}: ${ctx.t("ng.ambient.resume")}` : ctx.t("ng.ambient.pause"));
+  return `<button type="button" class="cbtn" data-rotation-pause="${paused ? "on" : ""}" title="${label}" aria-label="${label}">${icon(paused ? "play" : "pause")}${paused ? `<span>${esc(word)}</span>` : ""}</button>`;
 }
 
 // page: the registered page on screen (or null); items: the attention items; now: a Date.
@@ -91,12 +91,16 @@ export const HEADER_CSS = `
 .cbtn { display: flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r-ctl); background: none; color: var(--muted);
   width: var(--h-ctl); height: var(--h-ctl); padding: 0; cursor: pointer; flex: none; }
 .cbtn svg.i { width: 26px; height: 26px; }
-.cbtn[data-rotation-pause][aria-pressed="true"] { width: auto; gap: 6px; padding: 0 16px 0 10px; background: color-mix(in srgb, var(--text) 11%, transparent); color: var(--text); font: inherit; font-size: var(--t-body); font-weight: 500; white-space: nowrap; text-shadow: none; }
-.stage .top .cbtn[data-rotation-pause][aria-pressed="true"] svg { filter: none; }
-.stage[data-bleed] .cbtn[data-rotation-pause][aria-pressed="true"] { background: var(--scrim); }
+.cbtn[data-rotation-pause="on"] { width: auto; gap: 6px; padding: 0 16px 0 10px; background: color-mix(in srgb, var(--text) 11%, transparent); color: var(--text); font: inherit; font-size: var(--t-body); font-weight: 500; white-space: nowrap; text-shadow: none; }
+.stage .top .cbtn[data-rotation-pause="on"] svg { filter: none; }
+.stage[data-bleed] .cbtn[data-rotation-pause="on"] { background: var(--scrim); }
+/* Dark ink on a bright photo needs no scrim under it. */
+.stage[data-bleed]:has(.aph[data-header-ink="dark"]) .cbtn[data-rotation-pause="on"] { background: color-mix(in srgb, var(--text) 11%, transparent); }
 /* Upright the title needs the width: the filled icon alone. */
 .stage:is([data-upright], [data-form="phone"]) .cbtn[data-rotation-pause] { padding: 0; width: var(--h-ctl); }
 .stage:is([data-upright], [data-form="phone"]) .cbtn[data-rotation-pause] span { display: none; }
+/* An upright phone has no room for both; the weather is on the screens. */
+.stage[data-form="phone"][data-upright] .right:has(> [data-rotation-pause]) .wx { display: none; }
 /* Many or long views (data-many) do not fit beside the title, the pill and the bell on every screen. By the page's own width, as Home
    Assistant's sidebar may stand beside it: the title, the weather and the clock, and under them the rest. */
 .stage:not([data-form="phone"]) .page:has(> .top .seg[data-many]) { container: many / inline-size; grid-template-rows: auto minmax(0, 1fr); }

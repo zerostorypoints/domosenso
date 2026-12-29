@@ -815,10 +815,10 @@ const turns = (n) => { for (let i = 0; i < n; i++) mock.timers.tick(20000); };
 test("the header's pause keeps the screen on show without a time limit, through a swipe and a visit to the Dashboard", () => {
   for (const id of ["climate", "air"]) stubPage(`ambient-${id}`);
   const h = hassOf({ rotate: "on", rotation: "overview,climate,air" }), app = appOf(h);
-  assert.equal(pauseBtn(app).getAttribute("aria-pressed"), "false");
+  assert.equal(pauseBtn(app).dataset.rotationPause, "");
   mock.timers.tick(20000);
   pauseBtn(app).click();
-  assert.equal(pauseBtn(app).getAttribute("aria-pressed"), "true");
+  assert.equal(pauseBtn(app).dataset.rotationPause, "on");
   assert.match(pauseBtn(app).textContent, /Paused/);
   turns(20);
   assert.equal(amb(app).dataset.step, "climate");
@@ -844,7 +844,7 @@ test("the pause is offered only while something turns, and ends with the turning
   app.hass = { ...h, states: { ...h.states, "input_boolean.r_rot": st("off") } };
   assert.equal(pauseBtn(app), null);
   app.hass = { ...h, states: { ...h.states } };
-  assert.equal(pauseBtn(app).getAttribute("aria-pressed"), "false");
+  assert.equal(pauseBtn(app).dataset.rotationPause, "");
 });
 test("paused, the music does not take the screen; it does after the pause", () => {
   stubPage("ambient-climate"); stubPage("ambient-music");
@@ -874,4 +874,29 @@ test("paused on the rain radar, it stays when the rain is over", async () => {
   wet = false;
   turns(4);
   assert.equal(amb(app).dataset.step, "radar");
+});
+test("paused, the music that was sent away or has ended does not come back until the pause ends", () => {
+  for (const id of ["climate", "music"]) stubPage(`ambient-${id}`);
+  const playing = st("playing", { media_title: "So What" });
+  const with_ = (h, over) => ({ ...h, states: { ...h.states, ...over } });
+  for (const leave of ["swipe", "dashboard", "stop"]) {
+    const h = hassOf({ rotate: "on", rotation: "overview,climate", over: { "media_player.living": playing } }), app = appOf(h);
+    assert.equal(amb(app).dataset.step, "ambient-music", leave);
+    pauseBtn(app).click();
+    if (leave !== "stop") app._onSwipe("up");
+    if (leave === "dashboard") app.hass = with_(h, { "input_select.r_ui": st("dashboard") });
+    else app.hass = with_(h, { "media_player.living": st("idle") });
+    const here = leave === "stop" ? "overview" : "climate";
+    app.hass = with_(h, {});
+    turns(3);
+    assert.equal(amb(app).dataset.step, here, leave);
+    app.remove();
+  }
+});
+test("the pause button says its word and what a press does, and keeps the focus of a key's press", () => {
+  stubPage("ambient-climate");
+  const app = appOf(hassOf({ rotate: "on", rotation: "overview,climate" }));
+  pauseBtn(app).click();
+  assert.equal(pauseBtn(app).getAttribute("aria-label"), "Paused: Turn through the screens again");
+  assert.equal(app.shadowRoot.activeElement, pauseBtn(app));
 });

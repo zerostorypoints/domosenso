@@ -440,6 +440,8 @@ export const AMBIENT = {
       pass.pause(!!paused);
       // Paused, only what had the screen keeps it; a silent claim remembers that it was sent away.
       taken = takeover.sync(paused ? claimsOf(c).map((claim) => (claim.id === paused.on ? claim : { ...claim, silent: true })) : claimsOf(c));
+      // Once it has left (a swipe, its own end) it asks like any other: the screen that came in its place stays.
+      if (paused) paused.on = taken;
       // Filter the automatic pass before arranging interleaved photos. The dashboard,
       // settings and a dedicated single-view radar remain available even on dry days.
       const skipRadar = rotate && !(paused && pass.snapshot().key === "radar") && selected.length > 1 && selected.includes("radar") &&
