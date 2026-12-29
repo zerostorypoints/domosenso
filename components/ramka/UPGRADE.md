@@ -2,7 +2,13 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## 0.70.0 (unreleased) · The solar forecast and its past (SPEC-114)
+## 0.71.0 (unreleased) · A pause for Ambient's screens (SPEC-111)
+
+Nothing to do: no new input or helper. While Ambient of Ramka NG turns through its screens, a pause button stands in the header, left of Controls. The screen on show
+then stays until the button is pressed again; its photos go on changing, and neither music nor an appliance takes the screen. The pause belongs to that one
+browser. It also ends with a reload, and when the tablet's screen goes off or the turning is switched off.
+
+## 0.70.0 (2026-12-29) · The solar forecast and its past (SPEC-114)
 
 Nothing to do. With `energy` 0.7.0 the view Forecast goes back in time by day, week and month. In Ambient it has no switch, as nothing there takes a touch.
 
