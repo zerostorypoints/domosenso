@@ -42,7 +42,7 @@ function setup({ cfg = config(), states = baseStates() } = {}) {
   handle = page.mount(host, ctxFor(), {});
   const click = (sel) => { const el = host.querySelector(sel); assert.ok(el, sel); el.click(); };
   const refresh = () => handle.update(ctxFor());
-  return { calls, hass, host, handle, click, refresh, ctxFor, page };
+  return { calls, hass, states, host, handle, click, refresh, ctxFor, page };
 }
 const pressed = (host, set) => [...host.querySelectorAll(`[data-set="${set}"] button`)].filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.dataset.v);
 
@@ -264,17 +264,74 @@ test("NAV.go loads the path in the page itself: pushState, then reload (kiosk-mo
 });
 
 test("rotation preserves custom order and only explicit choices write", () => {
-  const cfg = config({ helpers:{ ...HELPERS, photo_mode:"input_select.photos", event_preview:"input_select.events" },
+  const cfg = config({ helpers:{ ...HELPERS, photo_mode:"input_select.photos" },
     photos:{image:"image.frame"}, calendar:{entities:["calendar.family"]}, status:{items:[{entity:"sensor.print"}]} });
-  const { calls, click } = setup({cfg, states:{...baseStates({rotation:"plan,photos,air"}), "input_select.photos":{state:"separate"}, "input_select.events":{state:"hide"}}});
+  const { calls, click } = setup({cfg, states:{...baseStates({rotation:"plan,photos,air"}), "input_select.photos":{state:"separate"}}});
   assert.equal(calls.length,0);
   assert.equal(setup({cfg}).host.querySelector('[data-rot="status"]'),null,"no screen of Ambient any more");
   click('[data-rot="climate"]');
   assert.equal(calls.pop()[2].value,"plan,photos,air,climate");
   click('[data-set="photo_mode"] [data-v="interleaved"]');
-  click('[data-set="event_preview"] [data-v="show"]');
-  assert.deepEqual(calls.map(x=>[x[1],x[2].option]),[["select_option","interleaved"],["select_option","show"]]);
+  assert.deepEqual(calls.map(x=>[x[1],x[2].option]),[["select_option","interleaved"]]);
   assert.equal(setup().host.querySelector('[data-rot="calendar"]'),null);
+});
+const OVERVIEW = { ...HELPERS, overview_hidden: "input_text.ov" };
+const overview = (hidden, over = {}) => setup({
+  cfg: config({ helpers: OVERVIEW, rooms: [{ id: "living", name: "Living room", temperature: "sensor.t" }], photo: { image: "image.frame" }, weather: "weather.home", media: { player: "media_player.speaker" }, ...over }),
+  states: { ...baseStates(), ...(hidden == null ? {} : { "input_text.ov": { state: hidden, attributes: {} } }) },
+});
+const parts = (host) => [...host.querySelectorAll("[data-part]")].map((b) => [b.dataset.part, b.classList.contains("on"), b.getAttribute("aria-pressed")]);
+const greyed = (host) => [...host.querySelectorAll("[data-part]")].filter((b) => b.disabled).map((b) => b.dataset.part);
+test("the overview's parts are all listed; what the home or the screen lacks is greyed out and says so", () => {
+  const ALL = ["photos", "climate", "weather", "air", "music", "calendar", "status"];
+  const { host, calls } = overview("");
+  assert.deepEqual(parts(host).map(([p]) => p), ALL);
+  assert.deepEqual(greyed(host), ["air", "calendar", "status"]);
+  assert.deepEqual(parts(host).filter(([, on]) => !on).map(([p]) => p), ["air", "calendar", "status"], "no tick on what cannot show");
+  assert.ok(host.querySelector("[data-part-hint]"));
+  host.querySelector('[data-part="calendar"]').click();
+  assert.equal(calls.length, 0);
+  const full = overview("", { calendar: { entities: ["calendar.family"] }, rooms: [{ id: "living", temperature: "sensor.t", co2: "sensor.c" }],
+    status: { items: [{ entity: "sensor.print", printer: { entity: "sensor.print" } }] } });
+  assert.deepEqual(greyed(full.host), []);
+  assert.equal(full.host.querySelector("[data-part-hint]"), null);
+});
+test("near the sofa the weather goes with the temperature", () => {
+  const near = overview("", { screen: { id: "wall", label: "Wall", placement: "near", room: "living" } });
+  near.states["input_select.r_ng_wall_placement"] = { state: "near", attributes: {} };
+  near.refresh();
+  assert.ok(!greyed(near.host).includes("weather"));
+  near.click('[data-part="climate"]');
+  assert.ok(greyed(near.host).includes("weather"));
+});
+test("the overview's parts: chosen = not left out", () => {
+  const { host, click, calls } = overview("");
+  assert.deepEqual(parts(host).filter(([, on]) => on), ["photos", "climate", "weather", "music"].map((p) => [p, true, "true"]));
+  click('[data-part="climate"]');
+  assert.deepEqual(calls.pop(), ["input_text", "set_value", { entity_id: "input_text.ov", value: "climate" }]);
+  assert.deepEqual(parts(host)[1], ["climate", false, "false"], "at once");
+  const off = overview("climate");
+  off.click('[data-part="climate"]');
+  assert.equal(off.calls.pop()[2].value, "");
+  const all = overview("", { calendar: { entities: ["calendar.family"] }, rooms: [{ id: "living", temperature: "sensor.t", co2: "sensor.c" }],
+    status: { items: [{ entity: "sensor.print", printer: { entity: "sensor.print" } }] } });
+  assert.deepEqual(parts(all.host).map(([p]) => p), ["photos", "climate", "weather", "air", "music", "calendar", "status"]);
+});
+test("a part this version does not know stays in the list", () => {
+  const { click, calls } = overview("later,air");
+  click('[data-part="music"]');
+  assert.equal(calls.pop()[2].value, "later,air,music");
+});
+test("the screens that turn and the overview's parts are two choices", () => {
+  const { host, click, calls } = overview("", { calendar: { entities: ["calendar.family"] } });
+  const before = parts(host);
+  click('[data-rot="climate"]');
+  assert.deepEqual(calls.map((c) => c[2].entity_id), [HELPERS.rotation]);
+  assert.deepEqual(parts(host), before);
+  assert.equal(host.querySelector('[data-set="event_preview"]'), null);
+});
+test("without the helper there is no Overview card", () => {
+  assert.deepEqual(parts(overview(null).host), []);
 });
 test("rotation never truncates an id", () => {
   for (const n of [251,252]) {

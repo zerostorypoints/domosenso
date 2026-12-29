@@ -27,8 +27,8 @@ parent still includes its descendants. With two breaks, five photos give
 two then three, four give two then two, and one to three form a single break.
 The breaks follow Air and Plants when both are interior stops. Otherwise
 they split the information screens into thirds where possible. Normal steps last 20 s. Each plant
-group and each picture keeps its configured time. The next event can follow
-Calendar in the list, always appear on Overview or stay hidden.
+group and each picture keeps its configured time. What Overview shows is chosen on
+its own card in Settings, whatever the list holds.
 
 ## The home's rooms (shared home inputs)
 
@@ -1090,19 +1090,19 @@ Dashboard Home in one step, in both separate and interleaved mode. Tap the overv
 to enlarge that picture. Open Photos from the Dashboard rail for the dedicated slideshow.
 A swipe restarts the rotation's timer.
 
-`status` is no screen of Ambient since 0.64.0; the page Status stays in the Dashboard. A stored list that names it still gives the
-overview its shortcuts to a printer or a dishwasher.
+`status` is no screen of Ambient since 0.64.0; the page Status stays in the Dashboard.
 
 **Rotation is opt-in** (*Turn through screens* in Settings, `input_boolean.<p>_ng_<s>_rotate`): on,
 Ambient normally gives each screen 20 s. Plants stays for at least 20 s and finishes
 every group. In the optional interleaved mode each photo gets its configured time after loading.
 A stalled load times out after 12 s. The screen list lives in `input_text.<p>_ng_<s>_rotation` (first value
 `overview,climate,air,photos`; `calendar` can be added). Off, Ambient stays on one screen, and the
-swipes still move through the same list. A list without `overview` starts on the overview and leaves
-it after the first 20 s for good. An overview for which the list leaves no card is replaced by the next screen of the list; without one
-it shows all its cards. **The overview's cards follow the list**: the Climate cards (Inside,
-Outside, the rooms strip) show only while `climate` is in it, the CO₂ card only with `air`, and so on;
-an empty list shows every card.
+swipes still move through the same list. A list without `overview` starts with its first screen.
+
+**The overview has its own list** (0.81.0, SPEC-111): *Overview* in Settings chooses its parts for this screen: `photos`, `climate` (the temperature), `weather`, `air`,
+`music`, `calendar` and `status` (the shortcuts to a printer or a dishwasher that needs attention). All are listed; those the home has not or the layout cannot show are greyed out.
+Near the sofa the weather is a line of the temperature card and goes with it. `input_text.<p>_ng_<s>_overview_hidden` holds the parts left out; empty shows every part. The music is a low card that shows while the
+player plays and for ten minutes of a pause. An overview with nothing to show gives way to the list's first other screen; as the only screen it shows every part.
 
 **Pause** (0.71.0, SPEC-111 amendment 1): while the screens turn, a button in the header, left of Controls, keeps the one on show, without a
 time limit. What a screen turns by itself goes on: the photos of the show, or in interleaved mode those of the break on screen, over and over.
@@ -1162,6 +1162,7 @@ the same helpers.
 | When someone walks up (approach) | open Controls, open Home, stay in Ambient | Controls |
 | Controls on this screen | the lights, covers and player of the inputs; a device unticked is hidden on this screen | every device |
 | Turn through screens (rotation) | off, or every 20 s through the chosen screens | off; overview, climate, air, photos |
+| Overview | what the overview shows: photo, temperature, weather, air, music, calendar, machines that need attention; greyed out when the home or the screen has nothing for it | every part |
 | Appliances: in Ambient (with `appliances`) | by the list, while active, in front | by the list |
 | Appliances: motion (with `appliances`) | full, calm, none | full |
 | Look: theme | dark, light | dark |

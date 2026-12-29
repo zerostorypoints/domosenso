@@ -177,6 +177,15 @@ export function matrix() {
   for (const [screen, width, height, theme] of [["climate", 1280, 800, "dark"], ["photos", 1280, 800, "dark"], ["climate", 820, 1180, "light"], ["climate", 1180, 820, "light"], ["photos", 390, 844, "dark"]])
     for (const on of [false, true]) cases.push({ name: `ambient-pause-${screen}-${width}-${on ? "on" : "off"}`, query: { ui: "ambient", placement: "far", theme, rotation: "overview,climate,photos", up: screen === "photos" ? "2" : "1", lang: "pl", music: "paused", rotate: "1", ...(width > 560 ? { attn: "2" } : {}),
       ...(on ? { tap: "[data-rotation-pause]" } : {}), expect: `[data-rotation-pause=${on ? "on" : "''"}]` }, width, height });
+  // The overview's own parts (SPEC-111 amendment 2): the music beside the event, alone in its row, and with little else.
+  for (const [name, width, height, placement, extra] of [["far", 1280, 800, "far", {}], ["far", 800, 1280, "far", {}], ["near", 1180, 820, "near", {}], ["empty", 1100, 720, "far", { nosensor: "1" }],
+    ["alone", 1280, 800, "far", { ovhidden: "calendar" }], ["few", 1280, 800, "far", { ovhidden: "climate,air,calendar" }], ["only", 1280, 800, "far", { ovhidden: "photos,climate,weather,air,calendar" }]])
+    cases.push({ name: `ambient-overview-music-${name}-${width}`, query: { ui: "ambient", placement, theme: "dark", lang: "pl", musicmode: "rotation", ...extra, expect: "[data-widget=playing]:not([hidden])" }, width, height });
+  for (const [width, height] of [[1280, 800], [500, 860]])
+    cases.push({ name: `settings-overview-${width}`, query: { ui: "dashboard", page: "settings", placement: "near", theme: "dark", lang: "pl", co2: "1", ovhidden: "calendar", show: "[data-part=music]", expect: "[data-part=music][aria-pressed=true],[data-part=calendar][aria-pressed=false]" }, width, height });
+  cases.push({ name: "settings-overview-missing", query: { ui: "dashboard", page: "settings", placement: "hand", theme: "dark", lang: "pl", show: "[data-part=music]", ovhidden: "climate",
+    expect: "[data-part=air]:disabled,[data-part=weather]:disabled,[data-part-hint]" }, width: 1280, height: 800 });
+  cases.push({ name: "ambient-overview-noweather-1180", query: { ui: "ambient", placement: "near", theme: "dark", lang: "pl", music: "paused", ovhidden: "weather" }, width: 1180, height: 820 });
   // The notice centre (SPEC-078) on the wall tablet's WebView and in portrait: open over the
   // Dashboard in hub mode (three active notices from three components, one with a long title, one
   // stale; one quiet; one hidden), in Polish too, and in legacy mode (the attention items); a line

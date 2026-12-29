@@ -1346,6 +1346,18 @@
         "device_cover": "{name} Rollläden",
         "device_player": "{name}"
       },
+      "overview": {
+        "title": "Übersicht",
+        "sub": "Was die Übersicht zeigt. Unabhängig davon, welche Ansichten wechseln.",
+        "missing": "Ausgegraut: Dieses Zuhause oder dieser Bildschirm hat dafür nichts.",
+        "photos": "Foto",
+        "climate": "Temperatur",
+        "weather": "Wetter",
+        "air": "Luft",
+        "music": "Musik",
+        "calendar": "Kalender",
+        "status": "Geräte, die Aufmerksamkeit brauchen"
+      },
       "turn": {
         "captions": "Bildunterschriften",
         "caption_hint": "Automatisch wird die Textfarbe für jedes Foto oben und unten getrennt gewählt.",
@@ -1365,10 +1377,6 @@
         "photo_mode": "Fotos",
         "separate": "Diashow",
         "interleaved": "Ein Album pro Runde",
-        "event_preview": "Nächster Termin",
-        "follow_rotation": "Mit Kalender",
-        "show": "An",
-        "hide": "Aus",
         "title": "Durch die Ansichten wechseln",
         "sub_off": "Aus: Ambient bleibt auf einer Ansicht",
         "sub_on": "An: {screens} im Wechsel",
@@ -1448,6 +1456,7 @@
       "placement": "Platzierung",
       "rotation": "Seiten der Rotation",
       "hidden": "In der Steuerung ausgeblendete Geräte",
+      "overview_hidden": "In der Übersicht ausgeblendete Teile",
       "theme": "Design",
       "font": "Schrift",
       "look": "Stil",

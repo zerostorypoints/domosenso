@@ -1,5 +1,5 @@
-// What the overview takes from the Dashboard's Status: the shortcuts to a machine that needs somebody, and whether the
-// calendar's event shows. Status itself is no Ambient screen since 0.64.0 (SPEC-111).
+// What the overview takes from the Dashboard's Status: the shortcuts to a machine that needs somebody, and whether a
+// calendar can be read for the event. Status itself is no Ambient screen since 0.64.0 (SPEC-111).
 import { esc } from "../widgets/base.js";
 import { faceOf, machineReading, quickTargets, tileName, tileIcon, visibleStatusTiles } from "./status.js";
 
@@ -17,11 +17,7 @@ export const STATUS_CSS = `
 `;
 
 export function eventVisible(ctx) {
-  if (!ctx.config?.calendar?.entities?.some(id => ctx.state(id).available)) return false;
-  // As overviewScreens (pages/ambient.js): `status` in a stored list is no screen.
-  const { event_preview } = ctx.settings, rotation = ctx.settings.rotation?.filter((id) => id !== "status");
-  if (event_preview === "show") return true;
-  return event_preview !== "hide" && (!rotation?.length || rotation.includes("calendar"));
+  return !!ctx.config?.calendar?.entities?.some(id => ctx.state(id).available);
 }
 
 function reading(ctx,tile) {

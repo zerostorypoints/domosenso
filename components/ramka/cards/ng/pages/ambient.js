@@ -11,10 +11,9 @@
 //
 // Rotation is opt-in (the screen's `rotate` helper): normal stops get 20 s in the
 // `rotation` list in Ambient's chrome, `overview` being the layout above and every other id an
-// Ambient screen (an id without a registered, available screen is skipped). A list without `overview`
-// still starts on the overview (the layout above) and leaves it at the first turn, after 20 s, for
-// the list's first page; from then on it turns through the list only and does not come back to it.
-// An overview for which the list leaves no card gives way to the first other screen of the list.
+// Ambient screen (an id without a registered, available screen is skipped). The overview shows the parts Settings leaves in
+// (PARTS), whatever the list holds. Not in the list or with nothing to show, it gives way to the list's first other screen;
+// as the only screen it shows every part.
 // It never writes a helper, it waits while a sheet is open, and the screen without a sensor does
 // not turn. The header is the title alone (read from across the room): the date on the overview, the
 // screen's title on a rotation step.
@@ -49,7 +48,8 @@ import "./ambient-photos.js";
 import "./ambient-calendar.js";
 import { plantTimes } from "./ambient-plants.js";
 import { STATUS_CSS, eventVisible, shortcutHtml } from "./ambient-status.js";
-import { watchDuty, entitiesOf as statusEntities } from "./status.js";
+import { watchDuty, hasMachines, entitiesOf as statusEntities } from "./status.js";
+import { playerShows } from "../widgets/mini-card.js";
 import { createBatch } from "./ambient-batch.js";
 import { createPass, STEP_MS } from "../core/ambient-pass.js";
 import { createTakeover, MAX_WAIT_MS } from "../core/ambient-takeover.js";
@@ -102,21 +102,32 @@ function claimsOf(ctx) {
 // The spaces that are screens because something in them is active.
 const joining = (ctx) => (ctx.settings?.appliances_mode === "active" ? activeSpaces(ctx) : []);
 
-// The screens the overview's cards follow: the rotation list as set (overview and music aside); an
-// empty list sets nothing, so every card shows.
-export function overviewScreens(ctx) {
-  // `status` is no screen since 0.64.0: in a stored list it only asks for the overview's shortcuts (pages/status.js).
-  const list = (ctx.settings?.rotation ?? []).filter((id) => id !== "status");
-  return list.length ? new Set(list.filter((id) => id && id !== "overview" && id !== MUSIC_STEP)) : null;
+// The overview's parts, in the order Settings lists them. `status`: the shortcuts to a machine that needs somebody.
+export const PARTS = ["photos", "climate", "weather", "air", "music", "calendar", "status"];
+// Those this screen's layout can show and the home has. A part that is a line of another part's card (`within`) goes with that card.
+export function overviewParts(ctx) {
+  const kind = kindOf(ctx), has = new Set(), hidden = ctx.settings?.overview_hidden ?? [];
+  for (const card of LAYOUTS[kind].cards(ctx.config ?? {})) {
+    has.add(card.part);
+    if (!hidden.includes(card.part)) for (const [part, opt] of Object.entries(card.within ?? {})) if (card.opts[opt]) has.add(part);
+  }
+  if (kind !== "empty" && hasMachines(ctx.config)) has.add("status");
+  return PARTS.filter((part) => has.has(part));
 }
-// Whether the overview would be black: the list names only screens without a card there (Energy, Status).
-function overviewBlank(c, kind) {
-  if (kind === "empty" || shortcutHtml(c)) return false;
-  const screens = overviewScreens(c);
-  if (screens && eventVisible(c)) screens.add("calendar");
-  return !!screens && !LAYOUTS[kind].cards(c.config ?? {}).some((card) => !card.screen || screens.has(card.screen));
+// Those not left out in Settings (the helper `overview_hidden`).
+export function overviewShown(ctx) {
+  const hidden = ctx.settings?.overview_hidden ?? [];
+  return new Set(overviewParts(ctx).filter((part) => !hidden.includes(part)));
 }
-const screensKey = (s) => (s ? [...s].sort().join(",") : "*");
+// Of these, the ones with something to show now. With none the overview would be black.
+function overviewNow(c) {
+  const now = { status: () => !!shortcutHtml(c), calendar: () => eventVisible(c), music: () => playerShows(c, c.config.media.player) };
+  return [...overviewShown(c)].filter((part) => now[part]?.() ?? true);
+}
+const overviewBlank = (c) => overviewNow(c).length === 0;
+// Whether another screen of `list` stands in for the overview: it is not in the list, or it has nothing to show.
+const overviewAside = (c, list) => !list.includes("overview") || overviewBlank(c);
+const partsKey = (s) => (s ? [...s].join(",") : "*");
 
 export const kindOf = (ctx) =>
   sensorRooms(ctx.config).length === 0 ? "empty" : ctx.placement === "far" ? "far" : "near";
@@ -140,8 +151,8 @@ export function stepsOf(ctx, kind = kindOf(ctx)) {
   if (ctx.settings.rotate) list.push(...(list.includes(APPLIANCES_STEP) ? [] : joined));
   else if (joined.length) {
     const others = [...list];
-    // It starts with the overview, in the list or not; without a card there, with the list's first other screen.
-    const start = (overviewBlank(ctx, kind) && others.find((id) => id !== "overview")) || "overview";
+    // It starts with the overview, else with the list's first other screen.
+    const start = (overviewAside(ctx, others) && others.find((id) => id !== "overview")) || "overview";
     others.splice(others.indexOf(start) + 1, 0, ...joined);
     list.splice(0, list.length, ...others);
   }
@@ -230,19 +241,24 @@ function gridCss(layout, has) {
     const g = layout.grid[o];
     const kept = collapseRows(g.areas, splitTracks(g.rows), has);
     const areas = fillAreas(kept.rows, has).map((r) => `"${r}"`).join(" ");
-    return `.amb[data-layout="${layout.id}"][data-orient="${o}"] > .amb-base { grid-template-columns: ${g.columns}; grid-template-rows: ${kept.tracks.join(" ")}; grid-template-areas: ${areas}; }`;
+    // Only low cards left (the music, the event): they keep their height and stand in the middle, not at the top of an empty screen.
+    const middle = kept.tracks.every((t) => /^\d+px$/.test(t)) ? " align-content: center;" : "";
+    return `.amb[data-layout="${layout.id}"][data-orient="${o}"] > .amb-base { grid-template-columns: ${g.columns}; grid-template-rows: ${kept.tracks.join(" ")}; grid-template-areas: ${areas};${middle} }`;
   });
   for (const a of has) rules.push(`.amb-base > [data-area="${a}"] { grid-area: ${a}; }`);
   return `${CSS}\n${rules.join("\n")}`;
 }
 
 // Mounts a layout's cards into `base` (in their groups) through the app's `widget`, sets the grid
-// into `style` and the layout's id on `root`; returns the widgets' handles. `screens` (a Set of
-// rotation ids) leaves out a card whose `screen` is not among them; without it every card shows. The
-// interim Home (pages/home.js) draws the near-the-sofa layout with it.
-export function buildLayout({ root, base, style }, layout, config, widget, screens = null) {
+// into `style` and the layout's id on `root`; returns the widgets' handles. `parts` (a Set) leaves out a card
+// whose `part` is not among them; without it every card shows, as on Home (pages/home.js). `vanished` is called when a
+// card hid itself and none is left.
+export function buildLayout({ root, base, style }, layout, config, widget, parts = null, vanished = null) {
   base.replaceChildren();
-  const list = layout.cards(config).filter((c) => !screens || !c.screen || screens.has(c.screen));
+  const list = layout.cards(config).filter((c) => !parts || parts.has(c.part)).map((c) => {
+    const off = Object.entries(c.within ?? {}).filter(([part]) => parts && !parts.has(part)).map(([, opt]) => [opt, undefined]);
+    return off.length ? { ...c, opts: { ...c.opts, ...Object.fromEntries(off) } } : c;
+  });
   const groups = new Map();
   const cards = [];
   const mounted = [];
@@ -252,6 +268,10 @@ export function buildLayout({ root, base, style }, layout, config, widget, scree
     const has = new Set(mounted.filter((m) => !m.el.hidden).map((m) => m.card.group ?? m.card.area));
     for (const g of groups.values()) g.hidden = ![...g.children].some((c) => !c.hidden);
     style.textContent = gridCss(layout, has);
+  };
+  const changed = () => {
+    reflow();
+    if (mounted.every((m) => m.el.hidden)) vanished?.();
   };
   for (const card of list) {
     let parent = base;
@@ -271,7 +291,7 @@ export function buildLayout({ root, base, style }, layout, config, widget, scree
     el.dataset.widget = card.widget;
     parent.append(el);
     mounted.push({ card, el });
-    cards.push(widget(card.widget, el, card.opts?.hideIdle ? { ...card.opts, onVisible: reflow } : card.opts));
+    cards.push(widget(card.widget, el, card.opts?.hideIdle ? { ...card.opts, onVisible: changed } : card.opts));
   }
   reflow();
   root.dataset.layout = layout.id;
@@ -372,17 +392,19 @@ export const AMBIENT = {
       const config = ctx.config ?? {};
       return [...sensorRooms(config).map((r) => r.co2), config.air_limits?.raised, config.air_limits?.high].filter(Boolean);
     };
-    const helperIds = () => ["placement", "rotate", "rotation", "photo_mode", "photo_title", "photo_date", "photo_ink", "photo_vignette", "photo_exif", "photo_shadow", "event_preview", "hidden"].map((k) => ctx.config?.helpers?.[k]).filter(Boolean);
+    const helperIds = () => ["placement", "rotate", "rotation", "photo_mode", "photo_title", "photo_date", "photo_ink", "photo_vignette", "photo_exif", "photo_shadow", "overview_hidden", "hidden"].map((k) => ctx.config?.helpers?.[k]).filter(Boolean);
 
     // The layout's cards, mounted through the app; the grid follows the cards the config has.
-    function build(c, next, screens, signature) {
+    // A card left by itself, the last one: the overview may have to give way (not from inside the card's own update).
+    let gone = null;
+    const vanished = () => { clearTimeout(gone); gone = setTimeout(refresh, 0); };
+    function build(c, next, parts, signature) {
       for (const h of cards) h.destroy();
       const mount = (name, host, opts) => widget(name, host, name === "photo" && preview
         ? { ...opts, local:preview, failed:batch.failed } : opts);
       const config = c.config ?? {};
-      const hideEvent = next === "empty" ? c.settings?.event_preview === "hide" : !screens && !eventVisible(c);
-      const layoutConfig = hideEvent ? { ...config, calendar:null } : config;
-      cards = buildLayout({ root, base, style }, LAYOUTS[next], layoutConfig, mount, screens);
+      const layoutConfig = eventVisible(c) ? config : { ...config, calendar:null };
+      cards = buildLayout({ root, base, style }, LAYOUTS[next], layoutConfig, mount, parts, vanished);
       kind = next;
       shows = signature;
     }
@@ -422,11 +444,11 @@ export const AMBIENT = {
       ctx = c;
       const next = kindOf(c);
       root.dataset.orient = c.size?.orientation ?? "landscape";
-      // An overview without a card is never shown: the list's other screens stand in, or all its cards.
-      const blank = overviewBlank(c, next), joined = joining(c),
+      // An overview that is not in the list or has nothing to show is not shown: the list's other screens stand in, or all its cards.
+      const blank = overviewBlank(c), joined = joining(c),
         // What has only joined the list for now is no reason to give up the overview.
         extra = joined.map((s) => s.id),
-        steps = stepsOf(c, next), others = blank ? steps.filter((id) => id !== "overview") : [];
+        steps = stepsOf(c, next), others = overviewAside(c, steps) ? steps.filter((id) => id !== "overview") : [];
       const selected = others.some((id) => !extra.includes(id)) ? others : steps;
       duty.update(c);
       // A space leaves the list by itself when its last finished load is old.
@@ -461,9 +483,7 @@ export const AMBIENT = {
         return stops;
       });
       pass.hold("dashboard", false);
-      // A weather-only screen has no initial overview stop, even without indoor sensors.
-      const weatherStart = !ids.includes("overview") && ids.some(id => weatherViews(c.config).includes(id));
-      if ((selected === others || weatherStart) && !stops.some(s => s.key === pass.snapshot().key)) pass.move("screen", 1);
+      if (selected === others && !stops.some(s => s.key === pass.snapshot().key)) pass.move("screen", 1);
       const { key, view } = pass.snapshot();
       const stop = stops.find(s => s.key === key);
       const id = taken ?? stop?.page ?? "overview";
@@ -474,16 +494,13 @@ export const AMBIENT = {
       if (popup && (id !== "overview" || oldPreview?.entry !== preview?.entry ||
           (!preview && !c.state(c.config.photo.image).available))) closePicture();
       shown.progress = local ? { n:stop.dwellsMs.length, at:view } : null;
-      const screens = next === "empty" || blank ? null : overviewScreens(c);
-      if (interleaved && !preview) screens?.delete("photos");
-      if (screens) {
-        if (eventVisible(c)) screens.add("calendar");
-        else screens.delete("calendar");
-      }
+      const parts = blank ? null : overviewShown(c);
+      // Without the pass's photo the card goes, unless it is all there is.
+      if (interleaved && !preview && !blank && overviewNow(c).some((part) => part !== "photos")) parts.delete("photos");
       const actions = id === "overview" && next !== "empty" ? shortcutHtml(c) : "";
       if (actions !== lastShortcuts) shortcuts.innerHTML = lastShortcuts = actions;
-      const signature = JSON.stringify([screensKey(screens), eventVisible(c), c.settings?.event_preview, preview?.url, preview?.generation]);
-      if (next !== kind || shows !== signature) build(c, next, screens, signature);
+      const signature = JSON.stringify([partsKey(parts), eventVisible(c), preview?.url, preview?.generation]);
+      if (next !== kind || shows !== signature) build(c, next, parts, signature);
       const same = id === shown.step;
       show(id, c);
       if (same) step?.handle.update?.(c);
@@ -543,6 +560,7 @@ export const AMBIENT = {
       // The app destroys the widgets it mounted (the layout's and a step's) before this.
       destroy() {
         batch.prepare();
+        clearTimeout(gone);
         clearTimeout(rest);
         takeover.destroy();
         // The music comes back with Ambient while it plays.

@@ -1346,6 +1346,18 @@
         "device_cover": "{name} blinds",
         "device_player": "{name}"
       },
+      "overview": {
+        "title": "Overview",
+        "sub": "What the overview screen shows. The screens that turn do not change it.",
+        "missing": "Greyed out: this home or this screen has nothing for it.",
+        "photos": "Photo",
+        "climate": "Temperature",
+        "weather": "Weather",
+        "air": "Air",
+        "music": "Music",
+        "calendar": "Calendar",
+        "status": "Machines that need attention"
+      },
       "turn": {
         "captions": "Photo captions",
         "caption_hint": "Auto chooses the text colour separately at the top and bottom of each photo.",
@@ -1365,10 +1377,6 @@
         "photo_mode": "Photos",
         "separate": "Separate show",
         "interleaved": "One album per pass",
-        "event_preview": "Next event",
-        "follow_rotation": "With calendar",
-        "show": "Show",
-        "hide": "Hide",
         "title": "Turn through screens",
         "sub_off": "Off: Ambient stays on one screen",
         "sub_on": "On: {screens} in turn",
@@ -1448,6 +1456,7 @@
       "placement": "Placement",
       "rotation": "Rotation pages",
       "hidden": "Devices left out of Controls",
+      "overview_hidden": "Parts left out of the overview",
       "theme": "Theme",
       "font": "Typeface",
       "look": "Look",

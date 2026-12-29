@@ -9,7 +9,7 @@
 # from templates/, ramka-preview.<lang>.yaml (unless preview_dashboard is false) and, with ng,
 # ramka-ng.<lang>.yaml and ramka-start.<lang>.yaml. Upgrade notes for an existing home: UPGRADE.md.
 id: ramka
-version: 0.80.1
+version: 0.81.0
 summary: Wall tablet with radar wake-up, an ambient page rotation, music, awnings, lights and a calendar
 description_key: meta.description
 photo: null
@@ -385,8 +385,9 @@ provides:                       # <prefix> from inputs
     - {id: "input_select.<prefix>_ng_<s>_photo_vignette", stability: stable, options: [standard, subtle, "off"], note: "with ng and photo_dir, standard by default (SPEC-113)"}
     - {id: "input_select.<prefix>_ng_<s>_photo_exif", stability: stable, options: ["off", "on"], note: "with ng and photo_dir, off by default (SPEC-113)"}
     - {id: "input_select.<prefix>_ng_<s>_photo_shadow", stability: stable, options: [standard, subtle, "off"], note: "with ng and photo_dir, standard by default (SPEC-113)"}
-    - {id: "input_select.<prefix>_ng_<s>_event_preview", stability: stable, options: [follow_rotation, show, hide], note: "with ng and calendar, follow_rotation by default (SPEC-091)"}
-    - {id: "input_text.<prefix>_ng_<s>_{rotation,hidden}", stability: stable, note: "with ng; rotation max 255, initially overview,climate,air,photos, accepts, with appliances, appliances (every room, SPEC-111) and, with energy, energy, energy_installation and energy_forecast; status is no screen since 0.64.0 and only asks for the overview's shortcuts; hidden max 255, the entity ids of the inputs' devices left out of this screen's Controls, first value empty (every device) (SPEC-072)"}
+    - {id: "input_select.<prefix>_ng_<s>_event_preview", stability: stable, options: [follow_rotation, show, hide], note: "with ng and calendar, follow_rotation by default (SPEC-091); since 0.81.0 only hide is read, until overview_hidden is written (SPEC-111)"}
+    - {id: "input_text.<prefix>_ng_<s>_{rotation,hidden}", stability: stable, note: "with ng; rotation max 255, initially overview,climate,air,photos, accepts, with appliances, appliances (every room, SPEC-111) and, with energy, energy, energy_installation and energy_forecast; status is no screen since 0.64.0 and means nothing since 0.81.0; hidden max 255, the entity ids of the inputs' devices left out of this screen's Controls, first value empty (every device) (SPEC-072)"}
+    - {id: "input_text.<prefix>_ng_<s>_overview_hidden", stability: stable, note: "with ng; max 255, the parts left out of this screen's overview, comma-separated: photos, climate, weather, air, music, calendar, status; the ids are additive; first value empty, every part (SPEC-111)"}
     - {id: "input_select.<prefix>_ng_<s>_placement", stability: stable, options: [far, near, hand], note: "with ng; first value the screen's input (SPEC-072)"}
     - {id: "input_select.<prefix>_ng_<s>_back", stability: stable, options: ["30", "60", "300", stand, "off"], note: "with ng; seconds back to Ambient, stand, or off: never by itself; first value 60, stand for placement hand (SPEC-072)"}
     - {id: "input_select.<prefix>_ng_<s>_approach", stability: stable, options: [home, controls, stay], note: "with ng; what a person arriving gets; first value home (SPEC-072)"}

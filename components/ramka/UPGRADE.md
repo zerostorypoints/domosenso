@@ -2,6 +2,19 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.81.0 (unreleased) · The overview has its own list of cards (SPEC-111)
+
+Restart Home Assistant after the deploy: there is a new helper per screen. Ambient's overview no longer follows the list of the screens that turn: Settings has a card *Overview*, where
+each screen chooses what its overview shows.
+
+- Every part is on at first, so cards come back that were gone because their screen was not in the list, and a machine that needs attention shows its shortcut.
+- All seven parts are listed; those the home or the screen has nothing for are greyed out. Near the sofa and in the hand the weather is the outside line of the temperature card and goes with it.
+- The music is new there: a low card with the cover, the title and the artist while the player plays. With *Music in Ambient* on takeover the music screen still covers the overview.
+- On the page Home, a home without a `weather` entity no longer has the empty line "Outside —" on the room's temperature card.
+- *Next event* moved from *Turn through screens* to this card. An event that was hidden stays hidden. The helper `input_select.<prefix>_ng_<s>_event_preview` stays, but only its `hide` is
+  still read, until something is chosen on the new card. An automation that sets it should write `calendar` to `input_text.<prefix>_ng_<s>_overview_hidden` instead.
+- An overview that is not in the list of screens is no longer shown first: Ambient starts with the list's first screen. Tick *Overview* there to keep it.
+
 ## 0.80.1 (2026-12-29) · Photos: a folder stays ticked when one inside it is unticked
 
 Restart Home Assistant after the deploy and reload the settings page. The choice is kept. In the album

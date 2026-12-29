@@ -17,8 +17,8 @@
       &airrooms=<n> (n rooms with CO₂: the fixture's Home and the first n-1 rooms)
       &clockw=400|500|600 (the header clock's weight, --w-clock; 500 is the default)
       &musicmode=rotation (the music as the rotation's music step) &up=<n> (n moves up the rotation list)
-      &rotation=<ids> (the rotation list, e.g. overview,climate,photos: the overview shows the cards of
-      those screens; default the seed's overview,climate,air,photos)
+      &rotation=<ids> (the rotation list, e.g. overview,climate,photos; default the seed's
+      overview,climate,air,photos) &ovhidden=<parts> (the parts left out of the overview, e.g. photos,air)
       &notices=hub (the notices hub's entity from fixture-hass.mjs: the card in hub mode, its strings
       the fixture-notices.<lang>.json the browser check serves as /local/domosenso/notices/<lang>.json;
       without it no hub entity, so the card stays in legacy mode as before) &hub=centre|one|bell (the
@@ -26,7 +26,7 @@
       &lang=pl|de (Home Assistant's language: the card's texts and the notices strings)
       &attn=centre (legacy: three attention items from three components, one with a long label)
       &sheet=<id> (that sheet open, e.g. attn: the notice centre) &tap=<selector> (then a tap on the
-      first element of the card matching it, e.g. a line's Later)
+      first element of the card matching it, e.g. a line's Later) &show=<selector> (the page scrolled to it)
       &appliances=<scene>[:<kind>][,...]&motion=full|calm|still&height=<px>&fps (machines alone: appliances.mjs)
       &row=<n>&tabs=<tab> (a device tapped in the list of the devices; every tab of its window checked)
       &then=<scene>[,<scene>...] (the machines change to it once the page has loaded)
@@ -251,6 +251,7 @@
     const app = document.querySelector("ramka-app");
     if (q.get("timer")) config.timers = [{ entity: "timer.kitchen", label: "Kitchen" }];      // ?timer=1: one that runs
     opts.ambientC = q.get("ambientC");
+    opts.ovhidden = q.get("ovhidden");
     opts.photoShadow = q.get("photoShadow");
     opts.photoScene = q.get("photoScene");
     if (opts.photoShadow) config.photos.index = "/local/ambient-c/index.json";
@@ -362,6 +363,7 @@
       if (!el) throw new Error(`tap: nothing matches ${q.get("tap")}`);
       el.click();
     }
+    if (q.get("show")) { await new Promise((r) => setTimeout(r, 300)); app.shadowRoot.querySelector(q.get("show")).scrollIntoView({ block: "center" }); }
     // ?open=<block>: that block of the installation diagram open.
     if (q.get("open")) {
       await new Promise((r) => setTimeout(r, 300));
@@ -732,7 +734,7 @@
         if (actions && rect.right > actions.getBoundingClientRect().left) extra.push("camera details overlap controls");
       }
     }
-    for (const key of ["photo_mode","photo_title","photo_date","photo_ink","photo_vignette","photo_exif","photo_shadow","event_preview"]) {
+    for (const key of ["photo_mode","photo_title","photo_date","photo_ink","photo_vignette","photo_exif","photo_shadow"]) {
       const options = app.shadowRoot.querySelector(`[data-set="${key}"]`);
       if (!options) continue;
       const label = options.previousElementSibling.getBoundingClientRect();

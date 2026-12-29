@@ -174,9 +174,9 @@ test("active with the rotation off: the spaces stand right after the overview of
 test("active with the rotation off: one swipe up from the first screen, whatever the list", () => {
   const first = (rotation, over = washer()) => walk(appOf(hassOf({ mode: "active", rotation, over })), 3);
   assert.deepEqual(first("climate,overview,air"), ["overview", LAUNDRY, "air"], "the overview stands in the middle");
-  assert.deepEqual(first("climate,air"), ["overview", LAUNDRY, "climate"], "the overview is not in the list, but shows first");
+  assert.deepEqual(first("climate,air"), ["climate", LAUNDRY, "air"], "the overview is not in the list and not shown");
   stubPage("ambient-energy"); stubPage("ambient-photos");
-  assert.deepEqual(first("energy,photos"), ["energy", LAUNDRY, "photos"], "an overview without a card gives way to the first of the list");
+  assert.deepEqual(first("energy,photos"), ["energy", LAUNDRY, "photos"], "nor for a list of screens without a card there");
   assert.deepEqual(first("overview,climate,appliances", { ...washer(), ...dishes() }), ["overview", LAUNDRY, "climate"], "the room that works comes first, all of them have their place in the list");
 });
 
@@ -195,35 +195,35 @@ test("active with the rotation off: a space that comes and goes moves nobody; on
 });
 
 test("active with the rotation off: a first space that rests leads to the start screen, not round to the last", () => {
-  for (const rotation of ["climate,air", "overview,climate,air"]) {
+  for (const [rotation, start, next] of [["climate,air", "climate", "air"], ["overview,climate,air", "overview", "climate"]]) {
     const app = appOf(hassOf({ mode: "active", rotation, over: { ...washer(), ...dishes("running") } }));
     up(app);
     assert.equal(stepOf(app), LAUNDRY);
     put(app, washer("ready"));
-    assert.equal(stepOf(app), "overview", rotation);
+    assert.equal(stepOf(app), start, rotation);
     up(app); up(app);
-    assert.equal(stepOf(app), "climate", "past the space that still works");
+    assert.equal(stepOf(app), next, "past the space that still works");
     // Both at once, from the second.
     down(app);
     assert.equal(stepOf(app), KITCHEN);
     put(app, dishes());
-    assert.equal(stepOf(app), "overview", rotation);
+    assert.equal(stepOf(app), start, rotation);
   }
   stubPage("ambient-energy"); stubPage("ambient-photos");
   const app = appOf(hassOf({ mode: "active", rotation: "energy,photos", over: washer() }));
   up(app);
   assert.equal(stepOf(app), LAUNDRY);
   put(app, washer("ready"));
-  assert.equal(stepOf(app), "energy", "an overview without a card gives way to the first of the list");
+  assert.equal(stepOf(app), "energy");
 });
 
-test("active: an overview that is the only screen of the list, or the list's only one with cards, stays", () => {
+test("active: an overview that is the only screen of the list stays", () => {
   const app = appOf(hassOf({ mode: "active", rotate: "on", rotation: "overview", over: washer() }));
   assert.deepEqual(round(app, 3), ["overview", LAUNDRY, "overview"]);
   assert.ok($(app, ".amb-base [data-widget]"), "with its cards");
 });
 
-test("a list of the appliances alone shows them instead of a black overview", () => {
+test("a list of the appliances alone shows them, not the overview", () => {
   const app = appOf(hassOf({ rotate: "on", rotation: "appliances", over: { ...washer("ready"), ...dishes() } }));
   assert.deepEqual(round(app, 3), [ALL, ALL, ALL]);
   assert.deepEqual(roomsShown(app), ["Łazienka", "Kuchnia"]);
@@ -264,7 +264,7 @@ for (const rotate of ["off", "on"]) test(`takeover with \`appliances\` in the li
   assert.equal(after("overview,climate,appliances", down), "climate");
   assert.equal(after("overview,climate,appliances", up), "climate");
   assert.equal(after("overview,appliances,climate", down), "climate");
-  assert.equal(after("overview,appliances", up), ALL, "an overview without a card is no screen");
+  assert.equal(after("overview,appliances", up), "overview");
   assert.equal(after("appliances", up), ALL, "nothing else is there");
   assert.equal(after("appliances", down), ALL);
 });
