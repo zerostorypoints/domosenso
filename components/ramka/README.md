@@ -1100,7 +1100,7 @@ A stalled load times out after 12 s. The screen list lives in `input_text.<p>_ng
 swipes still move through the same list. A list without `overview` starts with its first screen.
 
 **The overview has its own list** (0.81.0, SPEC-111): *Overview* in Settings chooses its parts for this screen: `photos`, `climate` (the temperature), `weather`, `air`,
-`music`, `calendar` and `status` (the shortcuts to a printer or a dishwasher that needs attention). All are listed; those the home has not or the layout cannot show are greyed out.
+`music`, `calendar` and `status` (the shortcuts to a machine that needs attention: one of `appliances` that has to be emptied and is done, paused or in error, and what only `status` knows). All are listed; those the home has not or the layout cannot show are greyed out.
 Near the sofa the weather is a line of the temperature card and goes with it. `input_text.<p>_ng_<s>_overview_hidden` holds the parts left out; empty shows every part. The music is a low card that shows while the
 player plays and for ten minutes of a pause. An overview with nothing to show gives way to the list's first other screen; as the only screen it shows every part.
 
@@ -1857,6 +1857,10 @@ the floor's temperature and is set from its window, also while its power meter i
 
 A `battery` (0.80.0) does the same: "Charging", "Giving power" or "At rest", with what it takes or, by `readings.flow`, what it gives. Its window and its display say how full it is, by `readings.level`; without that they are empty.
 
+A `printer_3d` (0.82.0, SPEC-121) says "Preparing", "Printing", how long it still takes, how far it is and at which layer; without an end the time follows from `print.remaining`, and with neither the percent stands in its
+place. Its bed sinks and its print grows by the printer's own percent, cut at the nozzle; where nobody tells one, half a print stands for it. The window has a tab *Print* with the job, the stage and the print history
+(as `status.printer`; with `status.energy` also the energy of each print), and pauses, resumes and, from a pause, cancels a print where the inputs name the buttons. Tested with invented data only.
+
 ### What a room draws (0.72.0, SPEC-117)
 
 Beside the name of an open room stands what it draws now, by `sensor.energy_meter_area_<area>_power` of `energy-meter` (0.2.0), and on the whole home `sensor.energy_home_power`; nothing where the
@@ -1865,7 +1869,7 @@ tile can tell. With `energy: true` and `energy_devices: true` a tap opens Energy
 
 ### The machines' pictures
 
-`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher, the speaker, the air conditioner, the TV and an invented cooking processor, oven, hob, kettle, coffee machine (automatic, and with a portafilter), fridge, battery, floor heating and hot water tank as layers (bodies with a clear
+`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher, the speaker, the air conditioner, the TV and an invented cooking processor, oven, hob, kettle, coffee machine (automatic, and with a portafilter), fridge, battery, floor heating, hot water tank and 3D printer as layers (bodies with a clear
 opening, the speaker's cone, drum, laundry, foam, the inside of the dishwasher). The widget `cards/ng/widgets/appliance.js` turns the
 drum, tumbles the laundry and draws water, mist, spray, air, the reflection on the glass and the display's digits.
 

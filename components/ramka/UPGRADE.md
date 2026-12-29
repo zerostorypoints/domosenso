@@ -2,6 +2,16 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.82.0 (unreleased) · What needs somebody comes from Appliances, and a 3D printer is one of them (SPEC-121)
+
+Nothing to do. With `appliances_page` the overview's part *Machines that need attention* names a washer, dryer, washer-dryer, dishwasher or 3D printer of the component `appliances` that is done, paused or in
+error; before it knew only the dishwasher and the printer under `status`, and was greyed out elsewhere. "Done" goes when the door was opened, without a known door after two hours. A tap opens the device's window.
+
+- Who does not want it takes the part out under Settings > Overview, for each screen.
+- Dishwasher Duty's question who unloaded stays, in place of the same dishwasher's "done".
+- New: the kind `printer_3d` (`appliances` 0.12.0) with percent, time left and layer, a picture whose print grows with the percent, and a window with the print history. While `appliances` has a printer, the
+  overview leaves `status.printer` out; it named a print that merely runs, this one does not. The Status page is as it was.
+
 ## 0.81.0 (unreleased) · The overview has its own list of cards (SPEC-111)
 
 Restart Home Assistant after the deploy: there is a new helper per screen. Ambient's overview no longer follows the list of the screens that turn: Settings has a card *Overview*, where

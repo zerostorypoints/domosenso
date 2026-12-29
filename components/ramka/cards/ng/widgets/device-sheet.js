@@ -149,7 +149,7 @@ function mount(host, ctx, ref, wanted, first) {
     const next = parts.has(wanted) ? wanted : parts.has(shown) ? shown : parts.keys().next().value ?? null;
     if (parts.has(wanted)) wanted = null;
     if (next !== shown) show(next); else { for (const [key, { el }] of parts) el.toggleAttribute("inert", key !== shown); drawTabs(); }
-    const m = device.machine, help = $(".dv-help"), says = m && !device.gone && (m.state === "no_data" || (!parts.has("control") && runs(m) && ["off", "done", "error", "offline"].includes(m.state) && !(["off", "done"].includes(m.state) && kindOf(m).finished))) ? ctx.t(`ng.appliances.sheet.help.${m.state === "no_data" && m.readings.power ? "no_data_power" : m.state}`) : "";
+    const m = device.machine, help = $(".dv-help"), says = m && !device.gone && (m.state === "no_data" || (!parts.has("control") && runs(m) && ["off", "done", "error", "offline"].includes(m.state) && !(["off", "done"].includes(m.state) && kindOf(m).finished))) ? ctx.t(`ng.appliances.sheet.help.${m.state === "no_data" && m.readings.power ? "no_data_power" : m.state === "done" && kindOf(m).lift ? "done_print" : m.state}`) : "";
     help.hidden = !says; help.textContent = says;
     fit();
   }

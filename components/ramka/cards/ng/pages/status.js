@@ -553,6 +553,14 @@ export function machineReading(ctx, tile) {
   return dishOf(ctx, d, ctx.state(d.cycles).available ? dishState(d, ctx).read : null);
 }
 
+// Whether somebody has already said who unloaded the load that began at `since`.
+export function unloaded(ctx, d, read, since) {
+  const live = raw(ctx, d.claimable), latest = read?.cycles[0], ended = Date.parse(latest?.finished_timestamp);
+  if (live?.state === "on") return !!live.attributes?.current_claimers?.length;
+  return dishOf(ctx, d, read).key === "unloaded" && !(since && ended < since.getTime());
+}
+export const dishUnloaded = (ctx, tile, since) => unloaded(ctx, tile.item.dishwasher, ctx.state(tile.item.dishwasher.cycles).available ? dishState(tile.item.dishwasher, ctx).read : null, since);
+
 export function quickTargets(ctx) {
   if (!machinesShown(ctx)) return [];
   const byKind = new Map();

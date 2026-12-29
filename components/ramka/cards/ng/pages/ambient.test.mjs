@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { demoStates, ROOMS, LIMITS, NOW } from "../widgets/testing/demo.mjs";
 import { registerPage, clearPages } from "../shell/pages.js";
 import { AMBIENT, fillAreas, splitTracks, collapseRows } from "./ambient.js";
+import { APPLIANCES } from "./appliances.js";
 import "../ramka-app.js";
 
 const helpers = { ui: "input_select.r_ui", page: "input_text.r_page", placement: "input_select.r_pl",
@@ -958,4 +959,28 @@ test("the pause button says its word and what a press does, and keeps the focus 
   pauseBtn(app).click();
   assert.equal(pauseBtn(app).getAttribute("aria-label"), "Paused: Turn through the screens again");
   assert.equal(app.shadowRoot.activeElement, pauseBtn(app));
+});
+
+// ---- SPEC-121: a machine of Appliances that waits
+const washer = (state, over = {}) => ({ state, last_changed: NOW.toISOString?.() ?? new Date(NOW).toISOString(), attributes: { component: "appliances", id: "washer", kind: "washer", order: 0, controls: {}, readings: {}, contact: true, door: null, area: "bath", area_name: "Bath", ...over } });
+const WITH = { ...CONFIG, appliances_page: true };
+test("a finished wash stands on the overview; a tap opens its window there, and after two hours it leaves by itself", () => {
+  const finished = new Date(Number(NOW) - 100 * 60000).toISOString();
+  const h = hassOf({ over: { "sensor.appliances_washer": washer("running") } }), app = appOf(h, WITH);
+  assert.equal($(app, "[data-appliance]"), null, "it washes: nobody is needed");
+  app.hass = { ...h, states: { ...h.states, "sensor.appliances_washer": washer("done", { finished }) } };
+  const button = $(app, '.amb-shortcuts [data-appliance="washer"]');
+  assert.ok(button);
+  button.click();
+  assert.match($(app, ".sheet").dataset.sheet ?? "", /^appliance\./);
+  assert.equal(amb(app).isConnected, true, "over Ambient");
+  app._closeSheet();
+  mock.timers.tick(21 * 60000);
+  assert.equal($(app, "[data-appliance]"), null);
+});
+test("a machine that comes only after the page is noticed", () => {
+  registerPage("appliances", APPLIANCES);
+  const h = hassOf(), app = appOf(h, WITH);
+  app.hass = { ...h, states: { ...h.states, "sensor.appliances_washer": washer("paused") } };
+  assert.ok($(app, '.amb-shortcuts [data-appliance="washer"]'));
 });

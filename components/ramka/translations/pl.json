@@ -1634,7 +1634,8 @@
         "fridge": "Lodówka",
         "floor_heating": "Ogrzewanie podłogowe",
         "water_heater": "Zasobnik CWU",
-        "battery": "Bateria"
+        "battery": "Bateria",
+        "printer_3d": "Drukarka 3D"
       },
       "mid": {
         "washer": "pralka",
@@ -1652,7 +1653,8 @@
         "fridge": "lodówka",
         "floor_heating": "ogrzewanie podłogowe",
         "water_heater": "zasobnik CWU",
-        "battery": "bateria"
+        "battery": "bateria",
+        "printer_3d": "drukarka 3D"
       },
       "state": {
         "off": "Wyłączone",
@@ -1697,7 +1699,9 @@
         "steam": "Para",
         "dry": "Suszenie",
         "cool": "Chłodzenie",
-        "anticrease": "Luzowanie"
+        "anticrease": "Luzowanie",
+        "prepare": "Przygotowanie",
+        "print": "Drukuje"
       },
       "says": {
         "off": "{name} stoi",
@@ -1736,7 +1740,10 @@
         "charging": "{name} ładuje się",
         "discharging": "{name} oddaje prąd",
         "at_rest": "{name} jest w spoczynku",
-        "finished": "{name}: gotowe"
+        "finished": "{name}: gotowe",
+        "prepare": "{name} przygotowuje wydruk",
+        "print": "{name} drukuje",
+        "lift": "{name} ma gotowy wydruk"
       },
       "all": {
         "off": "{names} stoją",
@@ -1775,7 +1782,10 @@
         "charging": "{names} ładują się",
         "discharging": "{names} oddają prąd",
         "at_rest": "{names} są w spoczynku",
-        "finished": "{names}: gotowe"
+        "finished": "{names}: gotowe",
+        "prepare": "{names} przygotowują wydruk",
+        "print": "{names} drukują",
+        "lift": "{names} mają gotowy wydruk"
       },
       "and": "{names} i {last}",
       "sheet": {
@@ -1792,7 +1802,8 @@
           "start": "Start",
           "pause": "Pauza",
           "resume": "Wznów",
-          "stop": "Przerwij program"
+          "stop": "Przerwij program",
+          "stop_print": "Anuluj wydruk"
         },
         "hold": "Przytrzymaj przycisk przez sekundę.",
         "sent": "Wysłano. Czekamy na odpowiedź urządzenia.",
@@ -1815,7 +1826,8 @@
           "error": "Przeczytaj komunikat na wyświetlaczu urządzenia.",
           "offline": "Sprawdź, czy urządzenie ma prąd i połączenie z siecią.",
           "no_data_power": "Moc tego urządzenia jest mierzona, ale nie ustawiono, jak z niej poznać, czy ono pracuje.",
-          "no_data": "Home Assistant nie wie, czy to urządzenie pracuje. Powiedziałby to pomiar mocy, w gniazdku albo w obwodzie, lub integracja urządzenia."
+          "no_data": "Home Assistant nie wie, czy to urządzenie pracuje. Powiedziałby to pomiar mocy, w gniazdku albo w obwodzie, lub integracja urządzenia.",
+          "done_print": "Zdejmij wydruk ze stołu."
         },
         "remote": {
           "washer": "Żeby sterować stąd, włącz zdalne sterowanie na pralce. Wiele urządzeń prosi o to przed każdym uruchomieniem.",
@@ -1872,14 +1884,21 @@
       "cost_day": "24 h: {cost}",
       "now_is": "teraz {value}",
       "room_is": "w pokoju {value}",
-      "target_is": "ustawione {value}"
+      "target_is": "ustawione {value}",
+      "unload_print": "Można zdjąć",
+      "at_layer": "warstwa {layer}",
+      "print": {
+        "job": "Wydruk",
+        "stage": "Etap"
+      }
     },
     "device": {
       "tab": {
         "control": "Kontrola",
         "media": "Media",
         "energy": "Energia",
-        "measures": "Pomiary"
+        "measures": "Pomiary",
+        "print": "Wydruk"
       },
       "charts": "Wykresy w Home Assistant",
       "gone": "Nie ma go już w Home Assistant",

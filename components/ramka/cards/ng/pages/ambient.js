@@ -47,9 +47,11 @@ import "./ambient-air.js";
 import "./ambient-photos.js";
 import "./ambient-calendar.js";
 import { plantTimes } from "./ambient-plants.js";
-import { STATUS_CSS, eventVisible, shortcutHtml } from "./ambient-status.js";
-import { watchDuty, hasMachines, entitiesOf as statusEntities } from "./status.js";
+import { STATUS_CSS, eventVisible, hasMachines, shortcutHtml } from "./ambient-status.js";
+import { watchDuty, entitiesOf as statusEntities } from "./status.js";
 import { playerShows } from "../widgets/mini-card.js";
+import { machineIds, needsUntil } from "../widgets/appliance-data.js";
+import { openMachine } from "../widgets/appliance-sheet.js";
 import { createBatch } from "./ambient-batch.js";
 import { createPass, STEP_MS } from "../core/ambient-pass.js";
 import { createTakeover, MAX_WAIT_MS } from "../core/ambient-takeover.js";
@@ -111,7 +113,7 @@ export function overviewParts(ctx) {
     has.add(card.part);
     if (!hidden.includes(card.part)) for (const [part, opt] of Object.entries(card.within ?? {})) if (card.opts[opt]) has.add(part);
   }
-  if (kind !== "empty" && hasMachines(ctx.config)) has.add("status");
+  if (kind !== "empty" && hasMachines(ctx)) has.add("status");
   return PARTS.filter((part) => has.has(part));
 }
 // Those not left out in Settings (the helper `overview_hidden`).
@@ -451,9 +453,9 @@ export const AMBIENT = {
         steps = stepsOf(c, next), others = overviewAside(c, steps) ? steps.filter((id) => id !== "overview") : [];
       const selected = others.some((id) => !extra.includes(id)) ? others : steps;
       duty.update(c);
-      // A space leaves the list by itself when its last finished load is old.
+      // A space leaves the list by itself when its last finished load is old, and a shortcut goes the same way.
       clearTimeout(rest);
-      const until = Math.min(...joined.map((s) => s.until));
+      const until = Math.min(...joined.map((s) => s.until), needsUntil(c, new Date()) ?? Infinity);
       rest = Number.isFinite(until) ? setTimeout(refresh, Math.min(MAX_WAIT_MS, Math.max(0, until - Date.now()))) : null;
       const asleep = c.config.screen?.tablet && c.state("input_select." + c.config.prefix + "_mode").value === "off";
       const rotate = !!c.settings?.rotate && (next !== "empty" || selected.some(id => weatherViews(c.config).includes(id))) && !asleep;
@@ -552,8 +554,12 @@ export const AMBIENT = {
     return {
       update,
       screen: moveScreen, step: stepView, pause, enlarge, closePicture,
-      // A click on what a step opens itself. False leaves it to the app.
-      tap: (path) => path.includes(root) && !!step?.handle.tap?.(path),
+      // A click on what a step opens itself, or on the overview's shortcut to a machine. False leaves it to the app.
+      tap(path) {
+        if (!path.includes(root)) return false;
+        const machine = !step && path.find((n) => n.dataset?.appliance);
+        return machine ? openMachine(ctx, machine.dataset.appliance) : !!step?.handle.tap?.(path);
+      },
       // A hosted card on the step on show (the music's visual) gets every hass.
       onHass(h) { step?.handle.onHass?.(h); },
       onCover(c) { step?.handle.onCover?.(c); },
@@ -579,7 +585,7 @@ export const AMBIENT = {
           ...statusEntities(ctx), ctx.config.photos?.image, ctx.config.photos?.albums,
           // What Energy's screens depend on may come after the page.
           ...(ctx.config.energy_page ? ["sensor.installation_diagram", "sensor.energy_solar_forecast"] : []),
-          ctx.config.plants?.page_s, ...musicHelperIds(ctx.config), ...applianceHelperIds(ctx.config), ...(step?.handle.entities ?? [])].filter(Boolean);
+          ctx.config.plants?.page_s, ...musicHelperIds(ctx.config), ...applianceHelperIds(ctx.config), ...(ctx.config.appliances_page ? machineIds(ctx) : []), ...(step?.handle.entities ?? [])].filter(Boolean);
       },
     };
   },

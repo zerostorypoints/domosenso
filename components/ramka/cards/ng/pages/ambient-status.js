@@ -1,11 +1,16 @@
-// What the overview takes from the Dashboard's Status: the shortcuts to a machine that needs somebody, and whether a
-// calendar can be read for the event. Status itself is no Ambient screen since 0.64.0 (SPEC-111).
+// The overview's shortcuts to a machine that needs somebody (SPEC-121), and whether a calendar can be read for the event.
+// The machines are those of the page Appliances; of the Dashboard's Status come only Dishwasher Duty's question who unloaded,
+// and a printer or dishwasher that Appliances does not have. Status itself is no Ambient screen since 0.64.0 (SPEC-111).
+import { icon } from "../shell/icons.js";
+import { canNeed, lines, machines, needing } from "../widgets/appliance-data.js";
+import { kindOf } from "../widgets/appliance-kinds.js";
 import { esc } from "../widgets/base.js";
-import { faceOf, machineReading, quickTargets, tileName, tileIcon, visibleStatusTiles } from "./status.js";
+import { dishUnloaded, faceOf, hasMachines as hasStatusMachines, machineReading, quickTargets, tileName, tileIcon, visibleStatusTiles } from "./status.js";
 
 export const STATUS_CSS = `
 .amb-shortcuts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: var(--gap); }
 .amb-shortcuts:empty { display: none; }
+@media (max-width: 560px) { .amb-shortcuts { grid-auto-flow: row; gap: 8px; } }
 .amb-shortcuts button {
   color: var(--text); background: var(--card); border: none; border-radius: var(--r-grid);
   min-height: 52px; padding: 0 1.1em; font: inherit; font-size: clamp(14px,1.55cqw,22px); cursor: pointer; text-align: left;
@@ -14,6 +19,8 @@ export const STATUS_CSS = `
 .amb-shortcuts strong { margin-left: auto; line-height: 1.35; }
 .amb-shortcuts .i { width: 1.4em; height: 1.4em; fill: none; stroke: currentColor; stroke-width: 1.7; flex: none; color: var(--s1); }
 .amb-shortcuts span, .amb-shortcuts strong { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Its picture tells which machine it is: the name gives way before what it needs. */
+.amb-shortcuts span { flex-shrink: 6; }
 `;
 
 export function eventVisible(ctx) {
@@ -35,9 +42,19 @@ function machineHtml(ctx,tile) {
   return `<button data-quick ${target}>${tileIcon(tile)}<span>${name}</span><strong>${value}</strong>›</button>`;
 }
 
-export function shortcutHtml(ctx) {
-  const targets = quickTargets(ctx);
-  if (!targets.length) return "";
-  const tiles = visibleStatusTiles(ctx);
-  return targets.map(t => machineHtml(ctx,tiles.find(v => v.entity === t.entity))).join("");
+const applianceHtml = (ctx, m, now) => `<button data-quick data-appliance="${esc(m.id)}">${icon(kindOf(m).icon)}<span>${esc(m.name)}</span><strong>${esc(lines(ctx, m, now, { paid: false }).big)}</strong>›</button>`;
+
+// Whether the home has a machine that may ever need somebody.
+export const hasMachines = (ctx) => hasStatusMachines(ctx.config) || canNeed(ctx);
+
+export function shortcutHtml(ctx, now = new Date()) {
+  if (ctx.settings?.overview_hidden?.includes("status")) return "";
+  const known = ctx.config?.appliances_page ? machines(ctx).map((m) => m.kind) : [];
+  const targets = quickTargets(ctx).filter((t) => t.kind !== "printer" || !known.includes("printer_3d"));
+  const asked = needing(ctx, now);
+  const same = asked.findIndex((m) => m.kind === "dishwasher" && m.state === "done");
+  const tiles = targets.length || same >= 0 ? visibleStatusTiles(ctx) : [];
+  // Who unloaded is asked of the dishwasher that is done: one shortcut for it, and none once that is said. A fault or a pause is something else to know.
+  if (same >= 0 && (targets.some((t) => t.kind === "dish") || tiles.some((t) => t.kind === "dish" && t.item?.dishwasher && dishUnloaded(ctx, t, asked[same].since)))) asked.splice(same, 1);
+  return targets.map(t => machineHtml(ctx,tiles.find(v => v.entity === t.entity))).join("") + asked.map((m) => applianceHtml(ctx, m, now)).join("");
 }
