@@ -2,6 +2,17 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.69.2 (2026-12-29) · Photos: a folder stays ticked when one inside it is unticked
+
+Restart Home Assistant after the deploy and reload the settings page. The choice is kept. In the album
+picker (Settings > Photos):
+
+- Unticking a folder leaves the ones above it ticked. Before, a folder's own photos went away with the
+  only folder inside it, or with any of several. Where that happened, tick the folder again.
+- Each folder shows how many photos it holds; "38 / 78" where some are left out.
+
+Going back to an older version, a folder with some left out shows all of its photos again.
+
 ## 0.69.0 (2026-12-28) · Photo captions and legibility in NG (SPEC-113)
 
 Old dashboards keep their appearance. To add the controls, render and deploy the updated

@@ -2,7 +2,7 @@
 // a summary of the choice and a "Choose albums" button that opens the album picker, a modal dialog.
 //
 //   type: custom:photo-albums-card
-//   entity: sensor.ramka_photo_albums          # attributes `available`, `chosen` (lists), `all`
+//   entity: sensor.ramka_photo_albums          # attributes `available`, `counts`, `chosen` (lists), `all`
 //   script: script.ramka_photo_albums_set      # called with {chosen: [...], all_albums: true|false}
 //
 // The picker edits a draft and writes it once, with Save; Cancel, Escape or a tap beside it leave the
@@ -20,11 +20,16 @@
 // A folder tree (SPEC-057): `available` holds every folder with photos at some depth as a path
 // ("2025", "2025/Lisbon"); the picker shows them as a tree, siblings sorted within their parent and
 // indented by depth. Ticking a folder chooses it and everything below it; unticking a folder inside
-// a ticked one leaves out only that folder (its parents then show partly ticked, "–"), and ticking
-// the last one left out ticks the parent again, as a tree of checkboxes does. A partly ticked folder
-// ticks whole on a click. The filter matches the path and shows each match with
+// a ticked one leaves out only that folder, and unticking a folder unticks everything inside it. A
+// folder whose own photos are left out while one inside it is ticked shows "–" and ticks whole on a click. The filter matches the path and shows each match with
 // its parents; Select all and Deselect all act on the topmost matches. Under All albums the
 // top-level folders are ticked. A flat folder (no "/" in any name) works as before.
+//
+// The folder above stays ticked when one inside is unticked: its box says whether its own photos show,
+// or, for a folder that only holds folders, whether anything inside does. Inside, those own photos are
+// `<folder>/.`, which is saved in `chosen` for a folder without all of the ones inside it. `counts`
+// (the photos in each of `available` itself, in its order) tells which folders have any; the rows show
+// them with the folders inside added up: "78", or "38 / 78" with some left out.
 
 import { createT, language } from "./lib/i18n.js";
 import en from "../translations/en.json" with { type: "json" };
@@ -64,6 +69,7 @@ const parentOf = (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf(
 const nameOf = (path) => path.slice(path.lastIndexOf("/") + 1);
 const depthOf = (path) => path.split("/").length - 1;
 const under = (path, top) => path.startsWith(`${top}/`);
+const isOwn = (path) => path.endsWith("/.");
 
 // The paths as a tree: each folder followed by the folders inside it, siblings in `sort`'s order by
 // their own name; a path whose parent is not listed starts a branch of its own.
@@ -129,6 +135,8 @@ const STYLE = `
   ul { list-style: none; margin: 0; padding: 0 4px 0 0; overflow-y: auto; min-height: 120px; flex: 1 1 auto;
        border-top: 1px solid var(--divider-color); border-bottom: 1px solid var(--divider-color); }
   li + li { border-top: 1px solid var(--divider-color); }
+  label.row .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  label.row .photos { color: var(--secondary-text-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .missing { color: var(--secondary-text-color); font-style: italic; }
   .empty { color: var(--secondary-text-color); padding: 12px 0; }
   .hint { margin: 0; color: var(--error-color, #db4437); }
@@ -160,14 +168,32 @@ class PhotoAlbumsCard extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     const attrs = hass.states[this._config.entity]?.attributes || {};
-    const available = list(attrs.available);
-    const chosen = list(attrs.chosen);
+    const folders = list(attrs.available).filter((a) => !isOwn(a));
+    const counts = Array.isArray(attrs.counts) && attrs.counts.length === folders.length ? attrs.counts.map(Number) : [];
+    // The folders, and for one with photos of its own beside folders inside it those photos (see the top).
+    const photos = new Map();
+    const available = [];
+    const saved = list(attrs.chosen);
+    const holdsFolders = (folder) => folders.some((f) => under(f, folder));
+    folders.forEach((folder, i) => {
+      // Without counts, only what was saved tells that a folder has photos of its own.
+      const own = (counts.length ? counts[i] > 0 : saved.includes(`${folder}/.`)) && holdsFolders(folder);
+      available.push(folder, ...(own ? [`${folder}/.`] : []));
+      if (counts[i] > 0) photos.set(own ? `${folder}/.` : folder, counts[i]);
+    });
+    // Saved own photos that have no entry: the folder itself once no folder is left inside it, nothing
+    // once they were moved into one; those of a folder that is gone stay, as every album that is gone.
+    const chosen = saved.flatMap((a) => {
+      if (!isOwn(a) || available.includes(a) || !folders.includes(parentOf(a))) return [a];
+      return holdsFolders(parentOf(a)) ? [] : [parentOf(a)];
+    });
     const all = typeof attrs.all === "boolean" ? attrs.all : chosen.length === 0;
-    const key = JSON.stringify([available, chosen, all, hass.locale?.language]);
+    const key = JSON.stringify([available, counts, chosen, all, hass.locale?.language]);
     // An open picker keeps its draft; what came in meanwhile is drawn when it closes.
     if (key === this._built || this._dialog) return;
     this._built = key;
     this._available = available;
+    this._photos = photos;
     this._chosen = chosen;
     this._all = all;
     this._render();
@@ -193,7 +219,7 @@ class PhotoAlbumsCard extends HTMLElement {
         ? this._t("card.photo_albums.summary_all", { total })
         : this._t("card.photo_albums.summary_some", { n, total });
     if (!this._all) {
-      const names = sortAlbums(ticked, "newest", language(this._hass)).map((n) => n.split("/").join(" › "));
+      const names = sortAlbums(ticked, "newest", language(this._hass)).map((n) => (isOwn(n) ? parentOf(n) : n).split("/").join(" › "));
       const more = names.length - SUMMARY_NAMES;
       root.querySelector(".names").textContent = names.slice(0, SUMMARY_NAMES).join(", ")
         + (more > 0 ? ` ${this._t("card.photo_albums.more", { n: more })}` : "");
@@ -333,9 +359,10 @@ class PhotoAlbumsCard extends HTMLElement {
     }
     ticked.delete(name);
     // Inside a ticked folder: that folder gives way to its other folders, down to this one.
-    const top = [...ticked].find((t) => under(name, t));
-    if (!top) return;
-    ticked.delete(top);
+    const above = [...ticked].filter((t) => under(name, t)).sort((a, b) => a.length - b.length);
+    if (!above.length) return;
+    for (const t of above) ticked.delete(t);
+    const [top] = above;
     for (let cur = top; cur !== name;) {
       const slash = name.indexOf("/", cur.length + 1);
       const next = slash === -1 ? name : name.slice(0, slash);
@@ -349,7 +376,34 @@ class PhotoAlbumsCard extends HTMLElement {
     return this._available.filter((a) => parentOf(a) === path);
   }
 
-  // Not ticked, but a folder inside it is.
+  // The box of a folder: all of it, else its own photos, else (it has none) anything inside it.
+  _checked(name, ticked) {
+    if (this._covered(name, ticked)) return true;
+    const own = `${name}/.`;
+    return this._available.includes(own) ? ticked.has(own) : this._partly(name, ticked);
+  }
+
+  // How many of the photos in the folder and below it are chosen: "78", "38 / 78"; "" when not known.
+  _count(name, ticked) {
+    let n = 0;
+    let total = 0;
+    for (const [path, photos] of this._photos) {
+      if (path !== name && !under(path, name)) continue;
+      total += photos;
+      if (this._covered(path, ticked)) n += photos;
+    }
+    return !total ? "" : n && n < total ? `${n} / ${total}` : String(total);
+  }
+
+  // A row's box and count.
+  _state(box, ticked) {
+    const { name } = box.dataset;
+    box.checked = this._checked(name, ticked);
+    box.indeterminate = !box.checked && this._partly(name, ticked);
+    box.closest("label").querySelector(".photos").textContent = this._count(name, ticked);
+  }
+
+  // A folder inside it is ticked.
   _partly(name, ticked) {
     return [...ticked].some((t) => under(t, name));
   }
@@ -364,9 +418,9 @@ class PhotoAlbumsCard extends HTMLElement {
   _shown() {
     const needle = this._filter.trim().toLocaleLowerCase();
     const ticked = this._ticked();
-    const names = this._names();
+    const names = this._names().filter((n) => !isOwn(n) || this._isMissing(n));
     const matches = names.filter((n) => (!needle || n.toLocaleLowerCase().includes(needle))
-      && (this._show === "all" || (this._show === "chosen") === this._covered(n, ticked)));
+      && (this._show === "all" || (this._show === "chosen") === this._checked(n, ticked)));
     const shown = new Set(matches);
     for (const m of matches) {
       for (let p = parentOf(m); p; p = parentOf(p)) if (names.includes(p)) shown.add(p);
@@ -391,12 +445,14 @@ class PhotoAlbumsCard extends HTMLElement {
       const box = document.createElement("input");
       box.type = "checkbox";
       box.dataset.name = name;
-      box.checked = this._covered(name, ticked);
-      box.indeterminate = !box.checked && this._partly(name, ticked);
       const span = document.createElement("span");
-      span.textContent = this._isMissing(name) ? `${name} (${this._t("card.photo_albums.missing")})` : nameOf(name);
-      if (this._isMissing(name)) span.className = "missing";
-      label.append(box, span);
+      span.className = "name";
+      const photos = document.createElement("span");
+      photos.className = "photos";
+      span.textContent = this._isMissing(name) ? `${isOwn(name) ? parentOf(name) : name} (${this._t("card.photo_albums.missing")})` : nameOf(name);
+      if (this._isMissing(name)) span.classList.add("missing");
+      label.append(box, span, photos);
+      this._state(box, ticked);
       li.append(label);
       ul.append(li);
     }
@@ -414,10 +470,7 @@ class PhotoAlbumsCard extends HTMLElement {
   // ticked or unticked a changed row stays until the next filter, show or sort.
   _sync() {
     const ticked = this._ticked();
-    for (const box of this._dialog.querySelectorAll("ul input[type=checkbox]")) {
-      box.checked = this._covered(box.dataset.name, ticked);
-      box.indeterminate = !box.checked && this._partly(box.dataset.name, ticked);
-    }
+    for (const box of this._dialog.querySelectorAll("ul input[type=checkbox]")) this._state(box, ticked);
     this._status();
   }
 
@@ -447,7 +500,8 @@ class PhotoAlbumsCard extends HTMLElement {
     if (on && this._draft.all) return;
     const ticked = this._ticked();
     this._shown();
-    const matches = new Set(this._matches);
+    // Only the ones not so yet: a ticked folder with some left out does not take those in.
+    const matches = new Set(this._matches.filter((n) => this._checked(n, ticked) !== on));
     for (const name of topmost(matches, this._names())) this._mark(ticked, name, on);
     this._draft.all = false;
     this._draft.chosen = topmost(ticked, this._names());

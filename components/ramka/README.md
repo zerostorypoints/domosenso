@@ -758,7 +758,8 @@ lovelace:
   own section, in the right column next to Basic; the render-time inputs and Reset below): a
   summary of the choice and Choose albums, which opens the album picker, a dialog listing every
   folder of `photo_dir` that holds photos at some depth, as a tree (ticking a folder chooses
-  everything inside it). It filters by the folder's path (showing each match with its parents),
+  everything inside it; unticking one inside leaves the ones above it ticked). Each folder shows how many
+  photos it holds with the folders inside it, `38 / 78` where some are left out. It filters by the folder's path (showing each match with its parents),
   shows all, the ticked or the unticked albums, sorts siblings by the date at the start of the name (`DD.MM.YYYY`, a span
   `DD.MM-DD.MM.YYYY`, `YYYY-MM-DD`, `YYYY`; else a year anywhere) or by name, and selects or deselects
   every album shown at once (Select all, Deselect all). Ticks are a draft: Save writes them once, Cancel or Escape drops them.

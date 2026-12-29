@@ -3270,16 +3270,16 @@ def run_albums_sensor(package, before, data):
 def test_albums_sensor_keeps_what_the_event_does_not_set(demo):
     package = demo["package.yaml"]
     assert albums_sensor(package)["default_entity_id"] == ALBUMS
-    state, attrs = run_albums_sensor(package, {}, {"available": ["2025", "2026"]})
-    assert (state, attrs) == ("0", {"available": ["2025", "2026"], "chosen": [], "all": True})
+    state, attrs = run_albums_sensor(package, {}, {"available": ["2025", "2026"], "counts": [3, 4]})
+    assert (state, attrs) == ("0", {"available": ["2025", "2026"], "counts": [3, 4], "chosen": [], "all": True})
     state, attrs = run_albums_sensor(package, attrs, {"chosen": ["2026"], "all": False})
-    assert (state, attrs) == ("1", {"available": ["2025", "2026"], "chosen": ["2026"], "all": False})
+    assert (state, attrs) == ("1", {"available": ["2025", "2026"], "counts": [3, 4], "chosen": ["2026"], "all": False})
     # A new index keeps the choice, even of an album that is gone for now.
-    state, attrs = run_albums_sensor(package, attrs, {"available": ["2025"]})
-    assert (state, attrs) == ("1", {"available": ["2025"], "chosen": ["2026"], "all": False})
+    state, attrs = run_albums_sensor(package, attrs, {"available": ["2025"], "counts": [3]})
+    assert (state, attrs) == ("1", {"available": ["2025"], "counts": [3], "chosen": ["2026"], "all": False})
     # All albums keeps the ticks; the reset's event too.
     state, attrs = run_albums_sensor(package, attrs, {"all": True})
-    assert (state, attrs) == ("1", {"available": ["2025"], "chosen": ["2026"], "all": True})
+    assert (state, attrs) == ("1", {"available": ["2025"], "counts": [3], "chosen": ["2026"], "all": True})
     # A sensor from 0.4.0, without `all`: all is none chosen.
     assert run_albums_sensor(package, {"chosen": ["2026"]}, {"available": []})[1]["all"] is False
     assert run_albums_sensor(package, {"chosen": []}, {"available": []})[1]["all"] is True
@@ -3293,6 +3293,10 @@ def test_album_list_follows_the_folder(demo):
     reply = {"stdout": 'index rebuilt\n{"albums": ["2025", "2026"]}'}
     assert ha_value(event["event_data"]["available"], **{albums["response_variable"]: reply}) == ["2025", "2026"]
     assert ha_value(event["event_data"]["available"], **{albums["response_variable"]: {"stdout": ""}}) == []
+    counted = {"stdout": '{"albums": ["2025", "2026"], "counts": [3, 4]}'}
+    assert ha_value(event["event_data"]["counts"], **{albums["response_variable"]: counted}) == [3, 4]
+    for nothing in (reply, {"stdout": ""}):
+        assert ha_value(event["event_data"]["counts"], **{albums["response_variable"]: nothing}) == []
     assert "chosen" not in event["event_data"]
     # The card's script sets the choice and all; the reset sets all, the ticks kept.
     script = package["script"]["ramka_photo_albums_set"]

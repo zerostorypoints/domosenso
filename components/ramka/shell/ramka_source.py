@@ -427,8 +427,7 @@ def main(argv):
     elif command == "index":
         out = within(INDEX_DEADLINE, lambda: index(*args), lambda: {"photos": 0, "pending": 0})
     else:
-        out = within(INDEX_DEADLINE, lambda: {"albums": ramka_pick.albums(folders_of(
-            photos_now(*args)))}, lambda: {"albums": []})
+        out = within(INDEX_DEADLINE, lambda: ramka_pick.albums(folders_of(photos_now(*args))), lambda: {"albums": []})
     print(json.dumps(out, ensure_ascii=False))
     sys.stdout.flush()
     sys.stderr.flush()

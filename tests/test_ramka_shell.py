@@ -228,9 +228,9 @@ def test_albums_lists_every_folder_with_photos_at_some_depth(tmp_path):
     (root / "empty" / "sub").mkdir(parents=True)
     photo(root / "loose.jpg")
     assert json.loads(run("ramka_pick.py", root, "--albums").stdout) == {
-        "albums": ["2026", "2026/07", "2026/07/lake-trip", "Wakacje nad morzem"]}
+        "albums": ["2026", "2026/07", "2026/07/lake-trip", "Wakacje nad morzem"], "counts": [0, 0, 1, 1]}
     (tmp_path / "none").mkdir()
-    assert json.loads(run("ramka_pick.py", tmp_path / "none", "--albums").stdout) == {"albums": []}
+    assert json.loads(run("ramka_pick.py", tmp_path / "none", "--albums").stdout) == {"albums": [], "counts": []}
 
 
 def _tree(root):
@@ -331,6 +331,39 @@ def _files(folder):
     return {str(p.relative_to(folder)): (p.stat().st_size, p.stat().st_mtime_ns) for p in folder.rglob("*")}
 
 
+def _nested(top):
+    """A folder with photos of its own beside a folder inside it, and one that only holds folders."""
+    for name in ("2007/Paris/a.jpg", "2007/Paris/Sources/b.jpg", "garden/c.jpg"):
+        photo(top / name)
+
+
+def test_albums_count_the_photos_in_each_folder_itself(tmp_path):
+    root = tmp_path / "www" / "ramka"
+    _nested(root)
+    photo(root / "2007/Paris/d.jpg")
+    expected = {"albums": ["2007", "2007/Paris", "2007/Paris/Sources", "garden"], "counts": [0, 2, 1, 1]}
+    assert json.loads(run("ramka_pick.py", root, "--albums").stdout) == expected
+    assert json.loads(run("ramka_source.py", "albums", root, tmp_path).stdout) == expected
+
+
+def test_pick_a_folders_own_photos_without_the_folders_inside(tmp_path):
+    root = tmp_path / "www" / "ramka"
+    _nested(root)
+    pick = lambda *albums: run("ramka_pick.py", root, 5, "--again-after=0", *albums)
+    assert json.loads(pick("2007/Paris/.").stdout)["photos"] == ["2007/Paris/a.jpg"]
+    assert sorted(json.loads(pick("2007/Paris/.", "garden").stdout)["photos"]) == ["2007/Paris/a.jpg", "garden/c.jpg"]
+    assert sorted(json.loads(pick("2007/Paris").stdout)["photos"]) == ["2007/Paris/Sources/b.jpg", "2007/Paris/a.jpg"]
+    # A folder without photos of its own has none to give: said, and the rest counts.
+    result = pick("2007/.", "garden")
+    assert json.loads(result.stdout)["photos"] == ["garden/c.jpg"] and "album 2007/. not found" in result.stderr
+
+
+def test_source_pick_a_folders_own_photos(tmp_path):
+    root, source, state = _source(tmp_path)
+    _nested(source)
+    assert {_pick(root, source, state, 1, "2007/Paris/.")["folder"] for _ in range(6)} == {"2007/Paris"}
+
+
 def test_source_index_lists_outside_www_and_reads_dates(tmp_path):
     root, source, state = _source(tmp_path)
     assert json.loads(run("ramka_source.py", "index", source, state).stdout) == {"photos": 5, "pending": 0}
@@ -339,7 +372,7 @@ def test_source_index_lists_outside_www_and_reads_dates(tmp_path):
     assert all(p["date"] for p in photos.values())
     assert list((state / "www").rglob("*.json")) == []
     assert json.loads(run("ramka_source.py", "albums", source, state).stdout) == {
-        "albums": ["Wakacje", "Wakacje/Babcia 'Zosia' i żółw", "garden"]}
+        "albums": ["Wakacje", "Wakacje/Babcia 'Zosia' i żółw", "garden"], "counts": [0, 4, 1]}
 
 
 def test_source_pick_copies_only_two_series_and_never_writes_to_the_source(tmp_path):
@@ -403,7 +436,7 @@ def test_source_without_photos_yet(tmp_path):
     empty = {"event": "", "folder": "", "photos": []}
     assert _pick(root, source, tmp_path) == empty
     assert json.loads(run("ramka_source.py", "index", source, tmp_path).stdout) == {"photos": 0, "pending": 0}
-    assert json.loads(run("ramka_source.py", "albums", source, tmp_path).stdout) == {"albums": []}
+    assert json.loads(run("ramka_source.py", "albums", source, tmp_path).stdout) == {"albums": [], "counts": []}
 
 
 def test_source_folder_that_cannot_be_read_keeps_its_photos(tmp_path, monkeypatch):

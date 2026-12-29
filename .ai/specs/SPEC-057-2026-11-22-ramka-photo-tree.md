@@ -190,3 +190,19 @@ photos shown again right after a restart of Home Assistant.
 `.ramka_rotation.json` becomes `{"photos", "shown", "recent", "looks"}`; what an earlier picker showed
 counts as shown lately. Ramka NG's Ambient with photos between its screens keeps the same number in the
 browser: it drew from the 40 photos of the last two series without knowing what it had shown.
+
+## Amendment 5 (2026-12-29): the folder above stays ticked
+
+A folder may hold photos of its own beside folders inside it. With amendment 2 a choice was a list of
+whole branches, so unticking a folder inside gave way to its siblings and the photos of the folder
+itself were lost, all of them where it was the only one inside. A first try gave those photos a row of
+their own; the owner of the home where it ran found it clutter. Instead of amendment 2:
+
+- Unticking a folder leaves the ones above it ticked. A folder's box stands for its own photos; for one
+  that only holds folders, for anything inside it, so it unticks with the last of them.
+- Unticking a folder still unticks everything inside it. A folder whose own photos are left out while one
+  inside it is ticked shows "–", and a click ticks it whole.
+- In the choice, `<folder>/.` is a folder's own photos without the folders inside it. No photo folder can
+  have that name; an older picker reads it as the whole folder.
+- Each row shows its photos with the folders inside it, "38 / 78" where some are left out. The sensor's
+  new attribute `counts` holds the photos in each of `available` itself.

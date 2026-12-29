@@ -6,11 +6,11 @@ import { albumDate, sortAlbums } from "./photo-albums-card.js";
 const ENTITY = "sensor.ramka_photo_albums";
 const SCRIPT = ["script", "ramka_photo_albums_set"];
 
-function makeCard({ available = [], chosen = [], all, lang = "en" } = {}) {
+function makeCard({ available = [], counts, chosen = [], all, lang = "en" } = {}) {
   const calls = [];
   const card = document.createElement("photo-albums-card");
   card.setConfig({ entity: ENTITY, script: "script.ramka_photo_albums_set" });
-  const attributes = { available, chosen, ...(all === undefined ? {} : { all }) };
+  const attributes = { available, ...(counts ? { counts } : {}), chosen, ...(all === undefined ? {} : { all }) };
   card.hass = { locale: { language: lang }, states: { [ENTITY]: { state: String(chosen.length), attributes } },
                 callService: (...args) => calls.push(args) };
   document.body.append(card);
@@ -190,7 +190,6 @@ test("the albums show as a tree: siblings sorted within their parent, indented b
 test("ticking a folder includes everything below it; Save writes the folder only", () => {
   const { card, calls } = makeCard({ available: TREE, chosen: ["2026"] });
   const dialog = open(card);
-  tick(box(dialog, "2025/Lisbon/Day 1"));
   tick(box(dialog, "2025/Lisbon"));
   for (const day of ["2025/Lisbon/Day 1", "2025/Lisbon/Day 2"]) assert.equal(box(dialog, day).checked, true, day);
   assert.equal(box(dialog, "2025/Porto").checked, false);
@@ -228,7 +227,7 @@ test("a tree counts its innermost folders, the same in the summary and in the pi
 });
 
 
-test("unticking a folder inside a ticked one leaves out only that folder; the parent shows partly ticked", () => {
+test("unticking a folder inside a ticked one leaves out only that folder; the ones above stay ticked", () => {
   const { card, calls } = makeCard({ available: TREE, chosen: ["2025", "2026"] });
   const dialog = open(card);
   tick(box(dialog, "2025/Lisbon/Day 1"));
@@ -236,17 +235,17 @@ test("unticking a folder inside a ticked one leaves out only that folder; the pa
   assert.equal(box(dialog, "2025/Lisbon/Day 2").checked, true);
   assert.equal(box(dialog, "2025/Porto").checked, true);
   for (const parent of ["2025", "2025/Lisbon"]) {
-    assert.equal(box(dialog, parent).checked, false, parent);
-    assert.equal(box(dialog, parent).indeterminate, true, parent);
+    assert.equal(box(dialog, parent).checked, true, parent);
+    assert.equal(box(dialog, parent).indeterminate, false, parent);
   }
   save(dialog);
   assert.deepEqual(calls, [[...SCRIPT, { chosen: ["2025/Lisbon/Day 2", "2025/Porto", "2026"], all_albums: false }]]);
 });
 
-test("ticking the last folder left out ticks its parent again", () => {
+test("ticking the last folder left out saves its parent again", () => {
   const { card, calls } = makeCard({ available: TREE, chosen: ["2025/Lisbon/Day 2", "2025/Porto"] });
   const dialog = open(card);
-  assert.equal(box(dialog, "2025").indeterminate, true);
+  assert.equal(box(dialog, "2025").checked, true);
   tick(box(dialog, "2025/Lisbon/Day 1"));
   assert.equal(box(dialog, "2025").checked, true);
   assert.equal(box(dialog, "2025").indeterminate, false);
@@ -254,12 +253,11 @@ test("ticking the last folder left out ticks its parent again", () => {
   assert.deepEqual(calls, [[...SCRIPT, { chosen: ["2025"], all_albums: false }]]);
 });
 
-test("unticking a partly ticked folder unticks everything inside it", () => {
+test("unticking a folder with some left out unticks the rest inside it", () => {
   const { card, calls } = makeCard({ available: TREE, chosen: ["2025/Lisbon/Day 2", "2026"] });
   const dialog = open(card);
-  tick(box(dialog, "2025"));  // partly ticked: a click ticks it whole, as a tree's checkbox does
-  assert.equal(box(dialog, "2025/Porto").checked, true);
   tick(box(dialog, "2025"));
+  assert.equal(box(dialog, "2025/Lisbon/Day 2").checked, false);
   save(dialog);
   assert.deepEqual(calls, [[...SCRIPT, { chosen: ["2026"], all_albums: false }]]);
 });
@@ -279,4 +277,121 @@ test("Deselect all over a filter inside a ticked folder leaves out only the matc
   dialog.querySelector("button.deselect-all").click();
   save(dialog);
   assert.deepEqual(calls, [[...SCRIPT, { chosen: ["2025/Porto"], all_albums: false }]]);
+});
+
+// Folders with photos of their own (counts) beside the folders inside them.
+const OWN = { available: ["2007", "2007/Paris", "2007/Paris/Sources", "2008", "2008/Alps", "2008/Coast"],
+              counts: [0, 38, 40, 0, 10, 5] };
+const photos = (dialog, name) => box(dialog, name).closest("label").querySelector(".photos").textContent;
+
+test("unticking the only folder inside a folder leaves the folder ticked, with its own photos", () => {
+  const { card, calls } = makeCard({ ...OWN, chosen: ["2007", "2008"] });
+  const dialog = open(card);
+  assert.deepEqual(order(dialog).filter((n) => n.startsWith("2007")), ["2007", "2007/Paris", "2007/Paris/Sources"]);
+  tick(box(dialog, "2007/Paris/Sources"));
+  for (const above of ["2007", "2007/Paris"]) {
+    assert.equal(box(dialog, above).checked, true, above);
+    assert.equal(box(dialog, above).indeterminate, false, above);
+  }
+  assert.equal(photos(dialog, "2007/Paris"), "38 / 78");
+  assert.equal(photos(dialog, "2007/Paris/Sources"), "40");
+  save(dialog);
+  assert.deepEqual(calls, [[...SCRIPT, { chosen: ["2007/Paris/.", "2008"], all_albums: false }]]);
+});
+
+test("the saved choice opens as it was; ticking the folder inside again takes the whole folder", () => {
+  const { card, calls } = makeCard({ ...OWN, chosen: ["2007/Paris/.", "2008"] });
+  assert.equal(text(card, ".names"), "2008, 2007 › Paris");
+  assert.equal(text(card, ".warn"), "");
+  assert.equal(text(card, ".summary"), "3 of 4 albums");
+  const dialog = open(card);
+  assert.equal(box(dialog, "2007/Paris").checked, true);
+  assert.equal(box(dialog, "2007/Paris/Sources").checked, false);
+  tick(box(dialog, "2007/Paris/Sources"));
+  assert.equal(photos(dialog, "2007"), "78");
+  save(dialog);
+  assert.deepEqual(calls, [[...SCRIPT, { chosen: ["2007", "2008"], all_albums: false }]]);
+});
+
+test("unticking a folder unticks everything inside it", () => {
+  const { card, calls } = makeCard({ ...OWN, chosen: ["2007/Paris/.", "2008"] });
+  const dialog = open(card);
+  tick(box(dialog, "2007/Paris"));
+  for (const name of ["2007", "2007/Paris", "2007/Paris/Sources"]) assert.equal(box(dialog, name).checked, false, name);
+  save(dialog);
+  assert.deepEqual(calls, [[...SCRIPT, { chosen: ["2008"], all_albums: false }]]);
+});
+
+test("a folder that only holds folders stays ticked until the last one inside is unticked", () => {
+  const { card } = makeCard({ ...OWN, chosen: ["2007", "2008"] });
+  const dialog = open(card);
+  tick(box(dialog, "2008/Coast"));
+  assert.equal(box(dialog, "2008").checked, true);
+  assert.equal(photos(dialog, "2008"), "10 / 15");
+  tick(box(dialog, "2008/Alps"));
+  assert.equal(box(dialog, "2008").checked, false);
+  assert.equal(box(dialog, "2008").indeterminate, false);
+});
+
+test("only a folder inside ticked: the folder above does not take in its own photos", () => {
+  const { card, calls } = makeCard({ ...OWN, chosen: ["2008"] });
+  const dialog = open(card);
+  tick(box(dialog, "2007/Paris/Sources"));
+  assert.equal(box(dialog, "2007/Paris").checked, false);
+  assert.equal(box(dialog, "2007/Paris").indeterminate, true);
+  save(dialog);
+  assert.deepEqual(calls, [[...SCRIPT, { chosen: ["2007/Paris/Sources", "2008"], all_albums: false }]]);
+});
+
+test("Select all among the ticked rows does not take in what was left out", () => {
+  const { card, calls } = makeCard({ ...OWN, chosen: ["2007/Paris/.", "2008"] });
+  const dialog = open(card);
+  choose(dialog, "show", "chosen");
+  dialog.querySelector("button.select-all").click();
+  save(dialog);
+  assert.deepEqual(calls, [[...SCRIPT, { chosen: ["2007/Paris/.", "2008"], all_albums: false }]]);
+});
+
+test("without counts no number shows; own photos of a folder with none left inside are the folder", () => {
+  const { card } = makeCard({ available: ["2007", "2007/Paris"], chosen: ["2007/Paris/."] });
+  assert.equal(text(card, ".warn"), "");
+  const dialog = open(card);
+  assert.equal(box(dialog, "2007/Paris").checked, true);
+  assert.equal(photos(dialog, "2007/Paris"), "");
+});
+
+test("a folder's own photos moved into a folder inside it: that folder is not taken in", () => {
+  const { card, calls } = makeCard({ available: ["A", "A/x", "B"], counts: [0, 5, 3], chosen: ["A/.", "B"] });
+  const dialog = open(card);
+  assert.equal(box(dialog, "A").checked, false);
+  assert.equal(box(dialog, "A/x").checked, false);
+  save(dialog);
+  assert.deepEqual(calls, [[...SCRIPT, { chosen: ["B"], all_albums: false }]]);
+});
+
+test("without counts a saved folder with some left out stays as it was", () => {
+  const { card, calls } = makeCard({ available: ["A", "A/x", "B"], chosen: ["A/.", "B"] });
+  const dialog = open(card);
+  assert.equal(box(dialog, "A").checked, true);
+  assert.equal(box(dialog, "A/x").checked, false);
+  save(dialog);
+  assert.deepEqual(calls, [[...SCRIPT, { chosen: ["A/.", "B"], all_albums: false }]]);
+});
+
+test("a folder that is gone and had some left out is listed, marked, and can be unticked", () => {
+  const { card } = makeCard({ available: ["B"], counts: [3], chosen: ["Gone/.", "B"] });
+  const dialog = open(card);
+  assert.deepEqual(rows(dialog).find(([label]) => label.startsWith("Gone")), ["Gone (not found)", true]);
+  tick(box(dialog, "B"));
+  tick(box(dialog, "Gone/."));
+  assert.equal(dialog.querySelector("button.save").disabled, true);
+});
+
+test("under All albums, unticking a folder below one ticked before leaves it out", () => {
+  const { card, calls } = makeCard({ available: ["A", "A/x", "A/x/1", "A/x/2", "B"], chosen: ["A/x"], all: true });
+  const dialog = open(card);
+  tick(box(dialog, "A/x/1"));
+  assert.equal(box(dialog, "A/x/1").checked, false);
+  save(dialog);
+  assert.deepEqual(calls, [[...SCRIPT, { chosen: ["A/x/2", "B"], all_albums: false }]]);
 });
