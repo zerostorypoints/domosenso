@@ -24,6 +24,8 @@
     "sells": "sprzedaż",
     "gives": "oddaje",
     "charges": "ładuje się",
+    "of_peak": "{n} % mocy",
+    "peak": "Największa moc",
     "close": "Zamknij",
     "open": "Pokaż odczyty: {name}",
     "calculated": "wyliczone",

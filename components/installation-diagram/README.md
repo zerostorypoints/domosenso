@@ -40,7 +40,8 @@ lines:
 | `ct` | the phase of a line with `wires` that a current transformer sits on, such as the one an inverter watches so that nothing goes back to the grid |
 | `switch`, `on_when` | lines with the same `switch` are positions of one switch; `on_when` (`above` or `state`) is the sign that one is in use. `on_when` alone is a contactor |
 | `backed_up` | goes on without the grid |
-| `readings`, `level` | shown when the block is tapped; the battery's percentage |
+| `readings`, `level` | shown when the block is tapped; the battery's percentage, in words and as how far the block is filled |
+| `peak` | only on a block of the kind `solar` with `power`: the most the panels can give, in W, their rated power (Wp). The block says how much of it that is now, and is filled that far |
 
 **Signs.** Grid above zero buys. Battery, solar and inverter above zero give. Loads above zero use. A line is above zero
 from `from` to `to`. Turn a reading round with `factor: -1`. The sensors have a history, so get the signs right at first.
