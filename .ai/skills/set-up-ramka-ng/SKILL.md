@@ -13,6 +13,11 @@ catalog, the targets and its own rules, which win over this skill. Commands:
 `uv run --project <catalog> domosenso <command>`, written `domosenso <command>`; read the last line,
 `ok` or `FAIL <reason>`. Talk to the owner in their language.
 
+First follow [installation inspection](../../../docs/INSTALLATION_INSPECTION.md) for the actual client.
+Trace its dashboard and prefix through the loaded entry module, page registrations and local overrides.
+Look for an existing catalog variant before adding a screen. Check the mounted page separately when
+possible. Compare the candidate with the baseline and preserve unrelated local behavior.
+
 ## Rules
 
 - **Reads are free, writes to production need a typed yes**, each time (AGENTS.md, Boundaries):

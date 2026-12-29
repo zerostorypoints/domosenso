@@ -1,0 +1,101 @@
+# Start or resume a private home
+
+Open a trusted catalog worktree in Codex or Claude Code and ask in your own language,
+“Help me set up my home” or “Continue with my existing installation”.
+The agent runs [onboard-home](../.ai/skills/onboard-home/SKILL.md) and handles local commands.
+Choose an outcome first, for example showing temperatures already measured by HA.
+You keep control of accounts, credentials, publication and writes to the running home.
+
+## Choose a path
+
+| Starting point | First useful result |
+| --- | --- |
+| Just exploring | Walk through the fictional [demo](../examples/demo-home) without private data or access. |
+| Existing private project | Read the matching declaration, journal and evidence. Resume without init. |
+| Existing installation without a project | Inventory a local copy. Identify local extensions and gaps before accepting ownership. |
+| Running HA | Read available devices and integrations, then show what works and what is missing. Request host access only when needed. |
+| No HA yet | Choose a supported host. Review installation, then let the owner complete HA setup. A project can start offline. |
+| Standalone tablet | Identify which device runs HA. Follow the [Frame guide](FRAME_INSTALLATION.md) and preserve the device's own data. |
+
+A display using a NAS is a client of that NAS. A tablet running HA is a distinct backend.
+A device may change homes. Resolve the current assignment from private evidence each time.
+Use HA's own areas, devices, accounts, history and integrations before adding components.
+
+## Agent procedure
+
+Let CATALOG be the verified framework worktree and WORKSPACE the owner-selected parent directory.
+Read the rules and skills from the actual revision in use. For every new session or handoff
+check the primary checkout, working tree, branch and private owner before any change.
+Use [the project workflow](AGENT_WORKFLOW.md) for catalog work.
+
+### Find a project
+
+```sh
+uv run --project "$CATALOG" domosenso homes --root "$WORKSPACE" --json
+```
+
+Only immediate, non-hidden directories with domosenso.yaml are inspected. Directory links
+are skipped. The checkout hint distinguishes a .git directory, a Git file (usually a linked
+worktree, possibly a submodule), and an exported directory. Confirm Git identity before use.
+The command neither connects to HA nor chooses a target. A declared project has an id and
+readable declaration and lock. A missing id or lock, an invalid file or duplicate id needs
+reconciliation. Check older checkouts and nested profiles separately. Do not initialize a
+replacement just because an expected directory was absent. Ask about ambiguous homes.
+
+### Prepare a new local project
+
+Use a fresh private directory **outside** the catalog. Set PRIMARY to the permanent location,
+WORK to a separate empty task path, and HOME_ID to an unused, stable slug independent of
+the hardware and worktree name. Confirm repository creation and location with the owner.
+Use the normal local Git identity. No GitHub account is needed for local work.
+
+```sh
+git init -b main "$PRIMARY"
+git -C "$PRIMARY" commit --allow-empty -m "Start private home"
+git -C "$PRIMARY" worktree add -b setup/home "$WORK" main
+```
+
+Choose one of the following init examples. Use a stable clone or catalog URL for SOURCE,
+independent of temporary checkouts. PROFILES are `unknown`, `container`, `haos` and
+`standalone`. Plain init stays available for scripts that need only a declaration and lock.
+
+```sh
+uv run --project "$CATALOG" domosenso --home "$WORK" init --catalog "$SOURCE" --id "$HOME_ID" --onboard unknown
+```
+
+For offline adoption use the actual profile and an unencrypted backup or configuration root.
+
+```sh
+uv run --project "$CATALOG" domosenso --home "$WORK" init --catalog "$SOURCE" --id "$HOME_ID" --onboard standalone --backup "$COPY"
+uv run --project "$CATALOG" domosenso inspect --backup "$COPY" --json
+```
+
+For an incomplete configuration export, add `--snapshot FILE` to both commands only
+after confirming the snapshot belongs to that installation and period. Without evidence,
+treat missing HA versions and module registrations as unknown. The backup stays external. The home receives a short initial summary in docs/HOME.md, client
+instructions, ignore rules and the shared staging workflow. Never feed untrusted archive text
+into instructions. Record evidence dates, actual client, remaining questions and decisions
+in the owner's language. A copied HA version cannot establish ownership. A blank lock is
+expected until each component is reconciled. Preserve local files and compare candidate
+renders with the approved baseline. Use component `adopt` only for an exact match.
+See [inspection](INSTALLATION_INSPECTION.md) and [staging](HOME_STAGING.md).
+
+With a verified Container or HAOS target and no backup, the skill can instead pass the usual
+init target flags. Failed target checks retain the declaration for repair. Never invent SSH
+or Docker settings for a tablet. Keep credentials, backups and raw reports outside Git.
+Choose a separate private folder for archives. The CLI's private link command considers all
+non-hidden files under the home's private id. Onboarding rejects an occupied private folder.
+
+### Return to the home
+
+- Inspect the diff, ignored paths and workflow links for both clients. Run status and save
+  the reviewed home files on the local task branch. For a new, local-only project make the
+  reviewed setup available in its permanent directory with a local fast-forward after checking
+  that it is still the untouched empty base. For existing remotes use the home's review policy.
+- On the next request use the private repository and a new named worktree from that setup.
+  Read AGENTS.md, docs/HOME.md and the latest journal. Recheck the catalog version,
+  private directory, local changes, measurements and current installation. Use the existing
+  workflow installer on an owned worktree for upgrades, preserving edited instructions.
+- Show a short proposal with available capabilities, missing data and a preview. Get explicit
+  approval before production changes. Verify against the baseline. Record the outcome and
+  unresolved checks. Publication remains optional and separate.

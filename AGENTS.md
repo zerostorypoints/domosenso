@@ -4,6 +4,15 @@ Instructions for coding agents (Claude Code, Codex, Cursor) working in this repo
 is the single instruction source; `CLAUDE.md` only imports it. Keep it under 32,768 bytes
 (`tools/agents_check.py` fails the build above that: Codex stops reading at the limit).
 
+## Home owner requests
+
+For home setup, adoption or resuming an existing installation, use
+[onboard-home](.ai/skills/onboard-home/SKILL.md) and [the home guide](docs/HOME_ONBOARDING.md).
+Resolve the private project first. Use the owner's language and run the operator steps for them.
+When arriving from a parent workspace, verify the specific worktree, read its own AGENTS.md
+and check its skill links. Repeat when switching repositories or revisions. Report missing
+client startup evidence. Never infer hook activation from a file or a successful CLI check.
+
 ## Agent-operated work
 
 Codex and Claude Code implement, test and perform independent technical reviews. Core maintainers
@@ -230,6 +239,19 @@ broken config.
 
 Every check has to give a machine-readable pass or fail, so an agent closes its own loop. A new check
 goes into `check-all.sh` as a step.
+
+## Before proposing a change to an installation
+
+Identify each HA backend, actual client and observation date from the private rollout record.
+Use the owner's permitted [installation inspection](docs/INSTALLATION_INSPECTION.md) on a matching
+copy. Follow dashboard, prefix, endpoint, resource imports, local overrides and source bindings.
+Record what is installed, configured, observed, tested and unknown separately. A lock, a current
+checkout or an unused module cannot establish what ran. If evidence is missing, qualify the proposal.
+
+Search the matching release's manifest, README, upgrade notes, source and tests, then current specs
+and local work (`git log --all -- <paths>`). Identify the existing option or extension point and
+the remaining gap before designing another solution. Preserve local changes and compare the staged
+candidate with the baseline. Keep raw inputs, evidence and reports private.
 
 ## Reading and context
 

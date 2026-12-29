@@ -1,0 +1,8 @@
+id: 3d-printer
+match:
+  - integration: [bambu_lab, octoprint, moonraker, prusalink]
+activity: Confirm printing from the job status. Shared circuit power alone is insufficient.
+effects:
+  - {quantity: pm2_5, direction: up, scope: room}
+  - {quantity: voc, direction: up, scope: room}
+  - {quantity: temperature, direction: up, scope: room}

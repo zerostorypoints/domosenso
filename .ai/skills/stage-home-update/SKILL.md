@@ -16,6 +16,12 @@ For each HA plan use [Deployment scope](../../../docs/HOME_STAGING.md#deployment
 Record class and reasons, delivery method, recovery point and actual client/HA pairing.
 Keep APP separate. A development render needs review even in isolated staging.
 
+Before planning a render, follow [installation inspection](../../../docs/INSTALLATION_INSPECTION.md)
+on the approved baseline. Find the existing release option and local overrides. Run
+`domosenso inspect --compare BEFORE AFTER` against equivalent config roots after staging.
+Explain lost bindings, changed modules and unresolved evidence before proposing adoption.
+Verify the actual client separately.
+
 ## Identify and preserve
 
 Identify the home from the conversation and its Git origin, not an app label. Use an owned linked

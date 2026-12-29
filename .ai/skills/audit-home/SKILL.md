@@ -22,6 +22,13 @@ Use read-only access throughout. Do not change repositories, Home Assistant, dev
 permissions. Leave rendering, installation, restarts, disconnect tests and any other action that
 would change state to a separate isolated exercise. Keep the audit and its outputs private.
 
+## Check the installed configuration first
+
+Within the agreed local processing boundary, follow [installation inspection](../../../docs/INSTALLATION_INSPECTION.md).
+Date the copy and identify its client. Trace resources, local selections, endpoint and source bindings
+before inferring missing functionality. Check the matching catalog version for an existing option.
+Keep full inspection output private. Only the restricted extract below may leave the installation.
+
 ## Collect evidence
 
 1. In the approved local environment, read the home repository's instructions and locate the

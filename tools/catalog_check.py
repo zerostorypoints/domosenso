@@ -675,7 +675,13 @@ def check_kind(path: Path, catalog: Path) -> list[str]:
         return errors
     if data["id"] != path.stem:
         errors.append(f"{path}: id '{data['id']}' does not match file name '{path.stem}'")
-    if data["id"] not in manifest_kinds(catalog):
+    # A kind with effects is itself consumed by the graph, even in a home
+    # without a catalog component for the appliance (SPEC-118).
+    for effect in data.get("effects", []):
+        quantity = effect["quantity"]
+        if not (catalog / "quantities" / f"{quantity}.yaml").is_file():
+            errors.append(f"{path}: unknown quantity '{quantity}' in effects")
+    if "effects" not in data and data["id"] not in manifest_kinds(catalog):
         errors.append(f"{path}: no manifest names kind '{data['id']}' under devices")
     return errors
 

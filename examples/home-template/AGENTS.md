@@ -1,27 +1,36 @@
 # AGENTS.md — <home name>
 
 Instructions for coding agents (Claude Code, Codex, Cursor) working in this repository. This file
-is the single instruction source; `CLAUDE.md` only imports it. Copy it from the framework's
-`examples/home-template/` and replace every `<placeholder>` with this home's value.
+is the single instruction source. `CLAUDE.md` imports it.
+
+## Start and resume
+
+1. Verify the actual private repository, branch and linked worktree. Read this file, the
+   local `docs/HOME.md` when present, and the latest private rollout journal. Recheck after
+   switching projects. A profile identifies a home independently of any one physical device.
+2. Resolve `catalog` from `domosenso.yaml`. Identify a matching operator checkout and read its
+   AGENTS.md and applicable skills before catalog work. Check local changes, `domosenso status`
+   and the lock. Never reinitialize a home to resume work.
+3. Identify the actual HA backend and client. Check the latest approved copy using
+   [inspection](docs/INSTALLATION_INSPECTION.md) and follow sources with `graph --backup`.
+   Confirm data freshness, local overrides and existing catalog options before proposing changes.
+   Keep installed, configured, observed, tested and unknown evidence separate.
+4. Ask about unresolved decisions. Prepare the preview and compare before and after privately.
+   Preserve local changes. Record the outcome and remaining checks in the home handoff.
+   A setup, a plan or successful inspection does not authorize production.
 
 ## What this repository is
 
-The configuration of one home, kept as an **instance of the Domosenso catalog**
-(`<catalog checkout or git remote>`): components are installed from the catalog at a tag, rendered
-with this home's inputs and deployed by the `domosenso` command. The repository holds only this
-home's own files; the components' sources live in the catalog.
+The configuration of one home. Components installed from tagged catalog releases are rendered
+with this home's inputs. The project owns its inputs and customizations. Read the actual targets
+from `domosenso.yaml`. A target-free project supports offline preparation. Only run deployment
+examples for a declared target of the matching home and profile. A standalone tablet has its
+own HA. Keep credentials and complete backups outside the repository.
 
-- Home Assistant runs as a Container: no add-ons. Every service ships as a compose service.
-- Pinned versions: Home Assistant `<version>`, ESPHome `<version>`.
-- Staging: `<staging URL>`, a `local-docker` target (`<container>`); how it is started:
-  `<where staging is described>`.
-- Production: `<production host>`, an `ssh-docker` target (`<container>`, config at
-  `<config path on the host>`, Home Assistant at `<production URL>`).
-- Both targets are declared in `domosenso.yaml`; their API tokens are in files **outside this
-  repository** (`token_file` in the target).
 - ESPHome's `esphome/secrets.yaml` and any `esphome/*.code.yaml` (a gate's captured code) live in the
   home's private folder `~/.config/domosenso/homes/<id>/` and are git-ignored links here (SPEC-035).
-  In a new clone or worktree run `domosenso private link` once: `status` prints
+  Review the private folder before `domosenso private link`. Stop if it holds journals, backups or
+  another installation. Only link reviewed project files. In a new worktree `status` prints
   `private-link <path> missing` until then. Move a new secret there with `domosenso private adopt
   <path>`. Never copy one into the repository, and never print one.
 
@@ -52,7 +61,10 @@ catalog). Parse the lines, do not guess from the exit code of anything else.
 
 | command | does |
 |---|---|
-| `init --catalog <path or URL>` | starts `domosenso.yaml` and an empty lock (done once) |
+| `homes --root <workspace>` | lists direct home declarations, including duplicates. Match the private journal before selecting a home. |
+| `inspect --backup <copy>` or `inspect --compare <before> <after>` | reads a local copy or compares two copies offline |
+| `graph --backup <copy> --source <entity>` | traces a rendered binding |
+| `init --catalog <path or URL> --onboard <profile>` | starts an empty home once, outside the catalog |
 | `add <id>@<version>` | adds a component at a catalog tag: inputs skeleton, instance files written once; `--catalog-dev <path>` uses a catalog working tree |
 | `adopt <id>@<version>` | takes over files already rendered by hand: writes the lock only if every file is equal |
 | `render [<id>...]` | renders the locked components into `<config_dir>`; `--force` overwrites hand-edited files |
@@ -199,7 +211,8 @@ Needs the human's go-ahead **typed in the same session**, each time:
   its draft PR in this session; merging into `main` or publishing a tag still needs a separate decision;
 - anything that deletes data that cannot be regenerated.
 
-Changes reach `main` of this repository only through a pull request: never push to `main`, never
+For a local-only home, keep work on the task branch for owner review and local integration.
+For a home with a remote, changes reach `main` only through a pull request: never push to `main`, never
 force-push a shared branch, never move or delete a tag. The catalog's clone is read-only from here: a
 change to the catalog is made in a separate worktree and PR (its CONTRIBUTING.md). Core members
 use upstream task branches; external contributors use forks. Another core member reviews the change.
@@ -242,7 +255,7 @@ the plan's **coordinator**:
 
 ## Conventions
 
-- Text in this repository is `<language>`; commit messages say what changed, in the style of
+- Use the owner's language for home notes. Commit messages say what changed, in the style of
   `git log`.
 - Read the clock (`date`) before writing a dated file name or note.
 - Mark inference as inference in notes; a fact that drives an action (a deploy, a rename, a flash)
