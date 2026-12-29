@@ -526,7 +526,7 @@ template:
         state_class: total
         last_reset: "{{ today_at() }}"
         availability: "{{ kept | length > 0 }}"
-        state: "{{ kept | selectattr('start', 'le', as_timestamp(now())) | map(attribute='kwh') | sum | round(3) }}"
+        state: "{{ kept | selectattr('start', 'lt', as_timestamp(now().replace(minute=0, second=0, microsecond=0)) + 3600) | map(attribute='kwh') | sum | round(3) }}"
 [%- endif %]
 [%- if with_advice %]
 [%- set loads = [] -%]

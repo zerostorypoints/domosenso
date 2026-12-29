@@ -312,6 +312,7 @@
       "of_only": "von {kwh}",
       "until": "bis {time}: {of}",
       "since": "seit {date}: {of}",
+      "some_days": "{n} von {all} Tagen: {of}",
       "told_at": "Prognose vom {date}",
       "zoom": "Vergrössern",
       "week": "Woche {n}",

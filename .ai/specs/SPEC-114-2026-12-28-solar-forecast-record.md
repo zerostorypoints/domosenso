@@ -24,14 +24,16 @@ See how far the solar forecast can be trusted: for each hour and day what the pa
 ## Rules
 
 - Compared is with the forecast of the day's beginning, never with one corrected during the day, which would hide the error. The hours to come show the newest.
-- A difference counts only time that has both: today the hours that ended, in a week or month the days that ended and have a forecast. If that is not the whole period, the foot says since when.
+- A difference counts only time that has both: today the hours that ended, in a week or month the days that ended and have a forecast. If that is not the whole period, the foot says since when, or with a gap in between how many days are compared.
 - All made values come from one counter, `sensor.energy_solar_today`, so the levels agree.
-- A forecast begins being kept with this version. Older days show what was made alone. A day whose kept forecast is 0 has none.
+- A forecast begins being kept with this version. Older days show what was made alone, and so does the day of the update: the statistics count a new sensor from its first value, so they have a part of that day's forecast. A day whose kept forecast is 0 has none.
 - The axis of a day stays the panels' peak power (SPEC-107). A week and a month scale to their highest bar: a day's kWh has no such limit.
 - A dark day is small against the panels' peak power. Where its highest bar stays under 70 % of it, a magnifier draws the day over the full height with two decimals; it stays on for the next days until it is switched off.
 - "made" and "forecast" under the chart open Home Assistant's own details of the two counters, with their charts.
 - The day opens as before: today and the days to come, the past to the left. Another tap on the level comes back to it.
-- Up to 400 days back are read.
+- Up to 400 days back are read. A week or month that began before them is left out: a part would look like a whole. The running one is always there, "—" while nothing of it is known.
+- Without `today.solar` nothing counts the sun, so there is no switch.
+- Days are the viewer's, as in the other cards; the statistics' days are Home Assistant's. Seen from another time zone, days gone by can carry the neighbour's date.
 - A read that failed is asked again after 5 seconds, not with the next minute: a page long in the background has lost its connection when it is looked at. What was read before stays.
 - Sky and a bar on the tile are of the forecast only: the weather feed does not reach back.
 - In Ambient there is no touch, so no switch (`far: true`).

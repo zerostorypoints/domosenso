@@ -32,3 +32,12 @@ test("the hour that comes twice adds up", () => {
   const first = d(2026, 10, 25, 1) + 3600e3, rows = byHour([rec(first, 1), rec(first + 3600e3, 1)]);
   assert.equal(rows.reduce((s, r) => s + (r.made ?? 0), 0), 2);
 });
+
+test("the running week and month are always there, and one the read cuts is left out", () => {
+  const sunday = d(2026, 6, 14, 22), next = [{ date: d(2026, 6, 15), kwh: 2, left: 2 }];
+  const [week, ...more] = periodsOf("week", daysOf([], next, sunday), sunday);
+  assert.deepEqual([week.date, week.known, more.length], [d(2026, 6, 8), false, 0]);
+  const now = d(2026, 12, 29, 9), rows = Array.from({ length: 400 }, (_, i) => rec(d(2026, 12, 29 - 400 + i), 1)), days = daysOf(rows, [], now);
+  assert.deepEqual([periodsOf("month", days, now)[0].date, periodsOf("month", days, now)[0].kwh], [d(2025, 12, 1), 31]);
+  assert.ok(periodsOf("week", days, now).slice(0, -1).every((p) => p.kwh === 7));
+});

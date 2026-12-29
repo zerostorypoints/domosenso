@@ -703,6 +703,11 @@ def test_the_days_first_forecast_is_kept_and_counted_up(tmp_path):
     assert so_far(tmp_path, moment(0, 23), newer, first) == (1.75, first)
 
 
+def test_rows_shorter_than_an_hour_count_in_their_own_hour(tmp_path):
+    rows = [{"start": int(moment(0, h, m).timestamp()), "kwh": 1.0} for h in (10, 11) for m in (0, 30)]
+    assert [so_far(tmp_path, moment(0, h), rows, rows)[0] for h in (9, 10, 11, 12)] == [0, 2, 4, 4]
+
+
 def test_a_new_day_takes_a_new_forecast_and_nothing_is_invented(tmp_path):
     old, new = rows_of(0, h10=0.5), rows_of(1, h10=2)
     assert so_far(tmp_path, moment(1, 0), old + new, old) == (0, new)

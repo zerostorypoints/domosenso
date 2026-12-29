@@ -115,7 +115,8 @@ forecast:
   Shade and snow on the panels it cannot know.
 - Day, Week and Month over the tiles choose what a tile is; the tiles scroll back up to 400 days. An outline is the forecast, the fill what was made, and
   a tapped bar says both. This needs `today.solar`, and the recorder must keep `sensor.energy_solar_today` and `sensor.energy_solar_forecast_so_far`.
-- Compared is with the forecast as it stood when the day began. It is kept from 0.7.0 on; a day without it shows only what was made and is left out of the difference.
+- Compared is with the forecast as it stood when the day began. It is kept from the day after the update to 0.7.0 on; a day without it shows only what was made and is left out of the difference.
+- Days are the viewer's, those of the statistics Home Assistant's: seen from another time zone, a day gone by can carry its neighbour's date.
 - The advice reads today and tomorrow only.
 
 ## Devices that use the most
