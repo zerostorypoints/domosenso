@@ -38,7 +38,7 @@ Nothing to do. On the page Appliances of Ramka NG:
   has none; the whole home has the home's use there. With `energy` 0.8.0 a tap on it opens Energy > Usage > Rooms (`energy/rooms`).
 - With `energy-meter` 0.3.0 a device's window and curve come from its virtual meter; a run from before it is read at the plug.
 
-## 0.70.0 (unreleased) · The solar forecast and its past (SPEC-114)
+## 0.70.0 (2026-12-29) · The solar forecast and its past (SPEC-114)
 
 Nothing to do. With `energy` 0.7.0 the view Forecast goes back in time by day, week and month. In Ambient it has no switch, as nothing there takes a touch.
 
