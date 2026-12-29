@@ -28,7 +28,7 @@ export function cases() {
   const out = [];
   const add = (name, query, sizes) => { for (const size of sizes) out.push({ name: `${name}-${size}`, size, query: { ...DASH, ...query } }); };
   const wide = ["home", "climate", "energy", "status", "controls"];
-  for (const p of ["home", "controls", "climate", "climate/week", "air", "weather", "energy", "energy/sources", "energy/forecast", "energy/installation",
+  for (const p of ["home", "controls", "climate", "climate/week", "air", "weather", "energy", "energy/sources", "energy/forecast", "energy/tariff", "energy/installation",
     "energy/devices", "energy/day", "energy/week", "appliances", "appliances/bathroom", "music", "photos", "plants", "status", "calendar", "settings"]) {
     add(`page-${p.replace("/", "-")}`, { page: p }, wide.includes(p) ? EVERYWHERE : BOTH);
   }
@@ -50,6 +50,8 @@ export function cases() {
   add("sheet-device", { page: "appliances", machines: "device", tap: '[data-machine="washer"]', tabs: "energy" }, UPRIGHT);
   // How much of the electricity came from the sun (SPEC-115): the list, the window and the page of the devices.
   for (const [n, q] of [["now", { page: "energy/rooms", devices: "now" }], ["month", { page: "energy/devices", devices: "month", lang: "de" }]]) add(`sunny-usage-${n}`, { ...q, machines: "socketshome-sunny" }, BOTH);
+  // The tariff of a day and of a week (SPEC-116): their pictures are other ones than the month's.
+  for (const view of ["day", "week"]) add(`tariff-${view}`, { page: "energy/tariff", tariff: view, lang: view === "week" ? "de" : "pl" }, BOTH);
   add("sunny-appliances", { page: "appliances/kitchen", machines: "socketshome-sunny" }, ["430x932"]);
   add("sheet-sunny", { page: "appliances/kitchen", machines: "socketshome-sunny", tap: '[data-machine="dishwasher"]', tabs: "", expect: ".sheet.on .dv" }, BOTH);
   return out;
@@ -58,7 +60,7 @@ export function cases() {
 export function tabletCases() {
   const out = [];
   const add = (name, query) => { for (const size of TABLETS) out.push({ name: `${name}-${size}`, size, query: { ...query, motion: "still" }, tablet: true }); };
-  for (const p of ["home", "controls", "climate", "climate/week", "air", "weather", "energy", "energy/sources", "energy/forecast", "energy/installation",
+  for (const p of ["home", "controls", "climate", "climate/week", "air", "weather", "energy", "energy/sources", "energy/forecast", "energy/tariff", "energy/installation",
     "energy/devices", "energy/week", "appliances", "appliances/bathroom", "music", "photos", "plants", "status", "calendar", "settings"]) add(`tablet-${p.replace("/", "-")}`, { ...DASH, page: p });
   for (const p of ["home", "energy"]) add(`tablet-far-${p}`, { ...DASH, page: p, placement: "far", theme: "light" });
   add("tablet-alert", { ...DASH, page: "energy", notices: "", hub: "", attn: "2" });

@@ -44,6 +44,11 @@ function attributesOf(id, st) {
 // The sensors' ids, for whoever has to notice a machine that comes or goes.
 export const applianceIds = (hass) => Object.keys(hass?.states ?? {}).filter((id) => id.startsWith(PREFIX));
 
+// How full a battery is, in whole percent; null where nobody says.
+function percentOf(ctx, id) {
+  const v = parseFloat(ctx.hass.states[id]?.state);
+  return Number.isFinite(v) ? Math.round(Math.min(100, Math.max(0, v))) : null;
+}
 export function machines(ctx) {
   const found = [];
   for (const id of applianceIds(ctx.hass)) {
@@ -55,6 +60,7 @@ export function machines(ctx) {
       since: date(a.since), ends: date(a.ends), starts: date(a.starts), finished: date(a.finished), lastRun: lastOf(a.last_run),
       door: a.door ?? null, contact: a.contact ?? null, powered: a.powered ?? null, remote: a.remote ?? null, controls: a.controls ?? {},
       area: name(a.area), area_name: name(a.area_name), readings: a.readings ?? {}, most: Number(a.power_max) || null, typical: a.power_typical === true, type: a.type ?? null,
+      ...(a.kind === "battery" && { level: st.state === "unavailable" || st.state === "offline" ? null : percentOf(ctx, a.readings?.level) }),
     }]);
   }
   return found.sort(([a, m], [b, n]) => a - b || (m.id < n.id ? -1 : 1)).map(([, m]) => m);
@@ -112,6 +118,7 @@ const percent = (ctx, m, share) => `${m.typical ? "~" : ""}${(share / 100).toLoc
 function meter(ctx, m) {
   if (m.state === "offline") return "";
   return METER.filter((role) => m.readings[role] && ctx.state(m.readings[role]).available).map((role) => {
+    if (role === "power" && m.state === "discharging") return ownPower(ctx, m);
     const share = role === "power" ? shareOf(ctx, m) : null;
     return `${inWords(ctx, m.readings[role])}${share === null ? "" : ` (${percent(ctx, m, share)})`}`;
   }).join(" · ");
@@ -234,11 +241,12 @@ export function facts(ctx, m, used = null) {
   return set.length > 3 ? [...set.slice(0, 2), set.at(-1)] : set;
 }
 // What the words above read beside the machine's own sensor.
-export const meterIds = (m) => [m.player, m.climate, ...METER.map((role) => m.readings[role])].filter(Boolean);
+export const meterIds = (m) => [m.player, m.climate, ...[...METER, "flow", "level"].map((role) => m.readings[role])].filter(Boolean);
 export const settingIds = (m) => [...SETTINGS.map((role) => m.controls[role]).filter(Boolean), ...meterIds(m)];
 
 // The word on a machine's display while it counts no time there; "" where the picture says it.
 export function displayWord(ctx, m) {
+  if (m.kind === "battery") return m.level == null ? "" : (m.level / 100).toLocaleString(ctx.lang, { style: "percent" }).replace(/\s/g, "");
   if (m.climate) { const { target } = climateOf(ctx, m); return target === null ? "" : String(target); }
   const key = m.state === "running" ? (m.kind === "dishwasher" && m.phase !== "dry" ? "dishes" : m.phase === "dry" ? "dry" : "running") : ["paused", "done"].includes(m.state) ? m.state : null;
   return key ? ctx.t(`ng.appliances.display.${key}`) : "";

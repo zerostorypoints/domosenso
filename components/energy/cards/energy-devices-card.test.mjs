@@ -609,3 +609,16 @@ test("the bar follows the sun while the power stands", async (t) => {
   push({ [`${VM("dish")}_power_green`]: Z(1800, "W") });
   assert.deepEqual(partsBy(card, "machine:dish"), pct({ sun: 1800 }));
 });
+
+test("a battery is in the list of the devices, and in no room", async (t) => {
+  const said = (id, kind, watts) => state("on", { component: "appliances", id, kind, label: id, order: 1, runs: false, area: "den", area_name: "Den", readings: { power: `sensor.${id}_w` } });
+  const states = { "sensor.energy_home_power": power(1000), "sensor.appliances_store": said("store", "battery"), "sensor.appliances_tv": said("tv", "tv"), "sensor.store_w": W(3000), "sensor.tv_w": W(100),
+    "sensor.energy_meter_area_den_power": state(100, { component: "energy-meter", area: "den", complete: true, unit_of_measurement: "W" }) };
+  const { card } = mount(t, { prefs: { energy_sources: [], device_consumption: [] }, states });
+  await settle();
+  assert.deepEqual(rows(card).map((r) => r.dataset.stat), ["sensor.store_w", "sensor.tv_w"]);
+  assert.match(words(rows(card)[0]), /^1 store 3,000 W$/);
+  all(card, "[data-view=rooms]")[0].click();
+  await settle();
+  assert.match(words(card), /Den/); assert.match(words(card), /tv/); assert.doesNotMatch(words(card), /store/);
+});

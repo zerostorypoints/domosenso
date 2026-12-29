@@ -8,6 +8,7 @@
 #]
 [%- from '_advice.jinja' import advice -%]
 [%- from '_supplies.jinja' import checked_supplies, pass_of -%]
+[%- import '_tariffs.jinja' as tariff_rules -%]
 [%- set power = inputs.power | default({}) -%]
 [%- set today = inputs.today | default({}) -%]
 [%- set price_source = home.energy.price if (home and home.energy is defined and home.energy.price is defined) else none -%]
@@ -16,6 +17,7 @@
 [%- set selling = inputs.selling | default({'mode': 'none'}) -%]
 [%- set forecast = inputs.forecast | default({}) -%]
 [%- set wish = inputs.advice | default({}) -%]
+[%- set tariffs = inputs.tariffs | default({}) -%]
 [#- Typical values, to be replaced by measured ones. A load without a label is named by the card. -#]
 [%- set typical = [ {'id': 'dishwasher', 'kwh': 1.0, 'hours': 2}, {'id': 'washer', 'kwh': 0.8, 'hours': 1} ] -%]
 [%- set wanted = wish.loads if wish.loads is defined else typical -%]
@@ -98,6 +100,7 @@
 [%- endif -%]
 [%- for k in ['attribute', 'time', 'value'] if forecast[k] is defined %][[ field('forecast.' ~ k, forecast[k]) ]][% endfor -%]
 [%- endif -%]
+[%- if tariffs %][[ tariff_rules.checks(tariffs, price, ID, known, one_of, number, entity) ]][% endif -%]
 [[ known('advice', wish, ['loads', 'worth_waiting']) ]]
 [[ number('advice.worth_waiting', wish.worth_waiting | default(18), 0, 100) ]]
 [%- if wanted is string or wanted is mapping or wanted is not sequence %][[ fail('energy: advice.loads must be a list') ]][% endif -%]
@@ -238,6 +241,14 @@ template:
 [%- endif %]
         state: "{{ (states('[[ power[k] ]]') | float(0) * {'kW': 1000, 'MW': 1000000}.get(state_attr('[[ power[k] ]]', 'unit_of_measurement'), 1) * [[ signs[k] ]] + 0) | round(1) }}"
 [%- endfor %]
+[%- if power.battery is defined %]
+      # What the battery takes: the reading of a battery that is one of the home's devices.
+[[ head('battery_charge_power', 'Energy battery charge power') ]]
+          source: sensor.energy_battery_power
+[[ watts() ]]
+        availability: [[ numbers(['sensor.energy_battery_power']) ]]
+        state: "{{ [0, 0 - states('sensor.energy_battery_power') | float] | max | round(1) }}"
+[%- endif %]
 [%- if power.home is not defined %]
 [[ head('home_power', 'Energy home power') ]]
           source: "{{ none }}"
@@ -416,6 +427,25 @@ template:
           {% set by_green = [0, green] | max - [0, -grid] | max %}
           {{ 'none' if [by_grid, by_green] | max < 30 else 'green' if by_green > by_grid else 'grid' }}
           {% endif %}
+[%- endif %]
+[%- if tariffs %]
+[%- set free = tariffs.holidays | default({}) %]
+[%- set days_off = {'dates': free.dates | default([]), 'easter_days': free.easter_days | default([])} %]
+      # The home's tariffs, for energy-tariff-card (SPEC-116). Home Assistant takes only templates as attributes, so
+      # each value is a literal of one.
+[[ head('tariffs', 'Energy tariffs', 'measured') ]]
+          current: "{{ '[[ tariffs.current ]]' }}"
+          currency: "{{ '[[ price.currency ]]' }}"
+          clock: "{{ '[[ tariffs.clock | default('wall') ]]' }}"
+          meter: >-
+            {{ [[ tariffs.meter | tojson ]] }}
+          selling: >-
+            {{ [[ tariffs.selling | default({'mode': 'none'}) | tojson ]] }}
+          holidays: >-
+            {{ [[ days_off | tojson ]] }}
+          list: >-
+            {{ [[ tariffs.list | tojson ]] }}
+        state: "{{ '[[ tariffs.current ]]' }}"
 [%- endif %]
 [%- if appliances %]
 [%- set watched = [] -%]
@@ -723,12 +753,15 @@ automation:
               entity_id: [[ a.ends | default(a.phase | default(a.unless.entity if a.unless is defined else a.entity)) ]]
 [%- endfor %]
 [%- endif %]
-[%- if forecast or (price_source and (price.ahead is defined or wanted)) %]
+[%- if tariffs or forecast or (price_source and (price.ahead is defined or wanted)) %]
 
-# Lists that change every few minutes and are read only live.
+# Lists that change every few minutes, or are long, and are read only live.
 recorder:
   exclude:
     entities:
+[%- if tariffs %]
+      - sensor.energy_tariffs
+[%- endif %]
 [%- if forecast %]
       - sensor.energy_solar_forecast
 [%- endif %]

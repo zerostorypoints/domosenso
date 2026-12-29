@@ -16,9 +16,10 @@ export function wattsOf(ctx, id) {
 }
 const said = (w) => `${Math.round(w) || 0}\u00a0W`;
 
-// What the device's own meter says, in whole watts; a dash where nothing measures it alone, or that says nothing.
+// What the device's own meter says, in whole watts; a dash where nothing measures it alone, or that says nothing. A battery that gives
+// takes nothing: then it is what it gives.
 export function ownPower(ctx, m) {
-  const w = m.state === "offline" ? null : wattsOf(ctx, m.readings?.power);
+  const gives = m.state === "discharging" ? wattsOf(ctx, m.readings?.flow) : null, w = m.state === "offline" ? null : gives === null ? wattsOf(ctx, m.readings?.power) : Math.abs(gives);
   return w === null ? DASH : said(w);
 }
 export const isKnown = (power) => power !== DASH;

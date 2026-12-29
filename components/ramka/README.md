@@ -1403,7 +1403,7 @@ home.
 With `energy: true` and the component `energy` installed, Ramka NG has the page Energy (with a second electricity meter in `energy`'s input `meters` also
 *Sources* (0.56.0): both meters side by side, and with `installation_diagram: true` and the component `installation-diagram`
 *Installation* (0.56.0): the home's wiring, with `energy`'s input `forecast` *Forecast* (0.60.0, `energy` 0.5.0): what the sun should give,
-by day and hour, and with `energy_devices: true` (0.56.0, `energy` 0.3.0) *Usage* (*Devices* before 0.68.0): what uses the
+by day and hour, with its input `tariffs` *Tariff* (0.80.0, `energy` 0.14.1): whether the home's tariff pays, and with `energy_devices: true` (0.56.0, `energy` 0.3.0) *Usage* (*Devices* before 0.68.0): what uses the
 most now, today, this week and this month: the devices of Home Assistant's Energy settings and the machines of `appliances`, or by room since 0.71.0). It opens on a
 picture of what flows where now, what electricity costs and what the appliances do; a tap leads to the details: the
 advice, the cost, the use by source over 24 hours or 7 days, and the battery. Each screen remembers which of the two
@@ -1848,6 +1848,8 @@ is never counted among what does not run, does not come forward when it cools an
 power, else "At rest". The glowing cable and the warm water mean only that; how warm the water is nobody knows. A floor heating that names its thermostat tells
 the floor's temperature and is set from its window, also while its power meter is out of reach. Ramka switches none of the others.
 
+A `battery` (0.80.0) does the same: "Charging", "Giving power" or "At rest", with what it takes or, by `readings.flow`, what it gives. Its window and its display say how full it is, by `readings.level`; without that they are empty.
+
 ### What a room draws (0.71.0, SPEC-117)
 
 Beside the name of an open room stands what it draws now, by `sensor.energy_meter_area_<area>_power` of `energy-meter` (0.2.0), and on the whole home `sensor.energy_home_power`; nothing where the
@@ -1856,7 +1858,7 @@ tile can tell. With `energy: true` and `energy_devices: true` a tap opens Energy
 
 ### The machines' pictures
 
-`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher, the speaker, the air conditioner, the TV and an invented cooking processor, oven, hob, kettle, coffee machine (automatic, and with a portafilter), fridge, floor heating and hot water tank as layers (bodies with a clear
+`cards/ng/art/appliances/` holds the washer, the dryer, the dishwasher, the speaker, the air conditioner, the TV and an invented cooking processor, oven, hob, kettle, coffee machine (automatic, and with a portafilter), fridge, battery, floor heating and hot water tank as layers (bodies with a clear
 opening, the speaker's cone, drum, laundry, foam, the inside of the dishwasher). The widget `cards/ng/widgets/appliance.js` turns the
 drum, tumbles the laundry and draws water, mist, spray, air, the reflection on the glass and the display's digits.
 

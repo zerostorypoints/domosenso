@@ -177,7 +177,7 @@ const TONES = ["water", "heat", "alert", "light", "on", "lamp", "lamp-warm"].map
 
 const kindOf = (machine) => factsOf(machine).picture;
 // The kinds of appliance-kitchen.js.
-const OWN = { oven: 1, hob: 1, kettle: 1, coffee: 1, espresso: 1, fridge: 1, "floor-heating": 1, "water-heater": 1 };
+const OWN = { oven: 1, hob: 1, kettle: 1, coffee: 1, espresso: 1, fridge: 1, battery: 1, "floor-heating": 1, "water-heater": 1 };
 // Where the steam of a kettle is: left of its spout and above it.
 export const spoutBox = ({ spout: [x, y] }) => [x - .13, y - .13, .2, .15];
 // Over the cup of a coffee machine, up to its spouts.
@@ -251,6 +251,7 @@ export function mountMachine(host, options) {
     if (geo.pot) { buildHob(geo, frame, shake); return; }
     if (geo.cup) { buildCoffee(geo, frame, shake); return; }
     if (geo.shut) { buildShut(geo, frame, shake); return; }
+    if (geo.store) { buildStore(geo, frame, shake); return; }
     if (geo.mat) { buildFloor(geo, frame, shake); return; }
     // A hair larger than the opening, so that its edge lies behind the machine's.
     const [x, y, w, h] = geo.window ? geo.window : [geo.glass.cx - geo.glass.r, geo.glass.cy - geo.glass.r * aspect, geo.glass.r * 2, geo.glass.r * 2 * aspect];
@@ -356,6 +357,18 @@ export function mountMachine(host, options) {
     picture(`${kind}-closed`, "picture", shake, "body").addEventListener("load", () => { delete frame.dataset.waiting; });
     L.lights = ["a", "b"].map((n) => place(layer("i", `light-${n}`, "light flat", shake), ...geo.window));
     L.hole = L.standby = place(layer("i", "standby", "standby", shake), ...geo.display);
+    L.digits = place(layer("canvas", "digits", "digits", shake), ...geo.display);
+    resize();
+  }
+  // How full it is stands behind the glass of its window.
+  function buildStore(geo, frame, shake) {
+    L = { frame, shake };
+    paint = null;
+    L.hole = place(layer("div", "hole", "hole flat", shake), ...geo.window);
+    L.charge = layer("div", "charge", "charge", L.hole);
+    picture("battery-closed", "picture", shake, "body").addEventListener("load", () => { delete frame.dataset.waiting; });
+    L.lights = ["a", "b"].map((n) => place(layer("i", `light-${n}`, "light flat", shake), ...geo.window));
+    L.standby = place(layer("i", "standby", "standby", shake), ...geo.display);
     L.digits = place(layer("canvas", "digits", "digits", shake), ...geo.display);
     resize();
   }
@@ -483,6 +496,7 @@ export function mountMachine(host, options) {
     if (failed && !again && next === scene && kindOf(seen) === kind) return;
     if (failed || kindOf(seen) !== kind) { build(); first = true; }
     el.dataset.size = opts.size;
+    if (L?.charge) L.charge.style.height = `${seen.level ?? 0}%`;
     const door = isOpen(seen);
     const middle = middleOf(GEOMETRY[`${kindOf(seen)}-closed`], blows(next)).toFixed(4), was = el.style.getPropertyValue("--mid");
     if (!first && !losing && !resting() && (door !== el.hasAttribute("data-open") || (was && was !== middle))) {
