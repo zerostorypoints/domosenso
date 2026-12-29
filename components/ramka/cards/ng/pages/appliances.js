@@ -84,12 +84,12 @@ const CSS = `
 .apc .pw { margin-top: 14px; font-size: min(var(--most, var(--v-l)), calc(100cqw / var(--wp, 4))); line-height: 1.08; font-weight: 300; letter-spacing: -.035em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .apc .pw i { font-style: normal; font-weight: 400; font-size: .5em; letter-spacing: 0; color: var(--muted); }
 .apc[data-weight="work"] .pw { color: var(--live); }
-.apc .ct { margin-top: 6px; font-size: min(var(--t-lead), 11cqw); line-height: 1.4; color: var(--muted); font-variant-numeric: tabular-nums; }
+.apc .ct { margin-top: 6px; font-size: max(var(--least, 0px), min(var(--t-lead), 11cqw)); line-height: 1.4; color: var(--muted); font-variant-numeric: tabular-nums; }
 .apc .ct span { display: inline-block; white-space: nowrap; }
 /* Beside the picture they stand one under the other: the state gives the power its size and keeps the height it had. */
 .apl[data-words="beside"] .say:has(> .pw:not([hidden])) > .big.big { --most: var(--v-s); }
 .apl[data-words="beside"] .say:has(> .pw:not([hidden])) > .bar { margin-top: 12px; }
-.apl[data-words="beside"] .say:has(> .pw:not([hidden])) > .sm { margin-top: 8px; font-size: min(var(--t-lead), 11cqw); }
+.apl[data-words="beside"] .say:has(> .pw:not([hidden])) > .sm { margin-top: 8px; font-size: max(var(--least, 0px), min(var(--t-lead), 11cqw)); }
 .apl[data-words="beside"] .say > .pw { --most: var(--v-m); margin-top: 8px; }
 .apl[data-words="beside"] .say > .ct { margin-top: 2px; }
 .apl[data-roomy][data-count="1"] .apc:not([data-titled]) .say:has(> .pw:not([hidden])) > .big.big { --most: var(--v-m); }

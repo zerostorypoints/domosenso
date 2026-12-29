@@ -103,6 +103,7 @@ ${P}:not([data-upright]) .apl .row { flex: none; grid-auto-flow: row; grid-auto-
 ${P}:not([data-upright]) .apl[data-roomy] .row { grid-auto-rows: 460px; }
 ${P}:not([data-upright]) .apl[data-curves] .row { grid-auto-rows: 372px; }
 ${P}:not([data-upright]) .apl .apc .big { --most: var(--v-s); }
+${P} .apc { --least: var(--t-cap); }
 ${P} .apc .fact i { font-size: max(.55em, var(--t-cap)); }
 
 /* Settings: a finger's height, and a long word breaks. */
