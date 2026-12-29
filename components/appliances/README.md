@@ -45,6 +45,14 @@ must be longer than that pause. Switched off it is `ready`, without `done`.
 Say which sort it is with `type`: `automatic` (beans to cup) or `portafilter` (an espresso machine). Whoever enters one asks for it: a screen shows the picture of that sort. Without `type` it is
 shown as an automatic one.
 
+A `floor_heating` and a `water_heater` (a hot water tank with an electric heater) are switched by their own thermostat. They take `power` alone (`entity` and an optional `above`): `heating` while they draw
+more than `above`, else `idle`. Nothing tells how warm the water is, nor the floor without a thermostat.
+A `floor_heating` may name its thermostat, `climate: climate.bathroom_floor`: a screen then shows the temperatures and sets the thermostat, and the state is `off` while that is off and nothing is drawn.
+
+A `battery` takes electricity and gives it back. Its `power` has a sign, above zero it gives, as `sensor.energy_battery_power` of `energy` does: `discharging`, `charging` or `idle`, with `above` 50 W unless set.
+What it uses is what it takes: under `devices` of the home inputs its `meter` is `{power: sensor.energy_battery_charge_power, energy: <the counter of what it was charged>}`. No sum of a room or the home
+contains it. `readings.flow` is the power with its sign. `readings: {level: sensor.energy_battery_level}` (%) names how full it is.
+
 A `fridge` is always on. It takes `power` (`entity` and an optional `above` only), `door`, or both: `cooling` while its compressor draws more than `above`, else `idle`, without `power`
 `no_data`. `idle` does not say that it is cold inside: name a sensor for that in `readings.temperature`. Nothing here warns of a door left open. Never switch its plug.
 
@@ -88,7 +96,7 @@ To fill it in, for a new device and for one that has none yet:
 4. After a few runs compare both with the meter. A single reading far above the plate is the meter's error.
 
 The limit `above`, over which the device counts as working, may be left out: it is then half of `min`, or without that a start by the kind (5 W for a washer, dryer or
-dishwasher, 15 for a cooker or fridge, 30 for a hob or coffee machine, 100 for an oven or kettle). `power_above` of the sensor shows the one in use. Once the curve is known, set `above` by it.
+dishwasher, 15 for a cooker or fridge, 30 for a hob or coffee machine, 50 for a floor heating or water heater, 100 for an oven or kettle). `power_above` of the sensor shows the one in use. Once the curve is known, set `above` by it.
 
 A plug for `power` must be rated for the machine's full load. Its limit and waits are starting values: a dishwasher
 draws almost nothing for minutes between heating and while it soaks or dries. The default `end_after` of 15 minutes must be
@@ -114,7 +122,7 @@ of `state` and `power`; whatever else the machine reports is optional, and what 
 ```yaml
 appliances:
   - id: washer
-    kind: washer              # washer | dryer | washer_dryer | dishwasher | cooker | oven | hob | kettle | coffee_machine | fridge | speaker | air_conditioner | tv
+    kind: washer              # washer | dryer | washer_dryer | dishwasher | cooker | oven | hob | kettle | coffee_machine | fridge | floor_heating | water_heater | battery | speaker | air_conditioner | tv
     state: sensor.washer_state
     phase: sensor.washer_phase
     ends: sensor.washer_end
@@ -209,6 +217,7 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 | `running`, `paused` | a program is under way; a speaker that is `paused` holds what it played |
 | `playing` | a speaker plays |
 | `cooling`, `idle` | a fridge's compressor works, or does not at the moment |
+| `heating`, `idle` | a floor heating or water heater heats, or does not at the moment |
 | `cool`, `heat`, `heat_cool`, `auto`, `dry`, `fan_only` | an air conditioner is on, in this mode |
 | `done` | it has ended and waits to be emptied; also while the dryer loosens the load |
 | `error` | the machine reports a fault |
@@ -232,13 +241,14 @@ the start, the end, the door, the Area and more as attributes. A machine asked w
 | `remote` | whether it takes commands; false also while its entity has no value, null without `remote` in the inputs |
 | `controls`, `readings` | the entity ids of the inputs, by role; their values are read there |
 | `area`, `area_name` | where it stands, or null |
+| `behind` | the shared meter of `energy-meter` that measures it with others (SPEC-117), or null |
 | `component` | `appliances`, by which a surface finds the sensors |
 | `player` | a speaker's media player |
-| `climate`, `last_mode` | an air conditioner's climate entity, and its last mode that was not `off`: null until one was seen, kept over a restart |
+| `climate`, `last_mode` | the climate entity of an air conditioner or a floor heating, and, of the first only, its last mode that was not `off`: null until one was seen, kept over a restart |
 | `memory` | the rules' own notes, not for reading |
 
 A speaker's sensor has only `component`, `id`, `kind`, `label`, `order`, `player`, `controls`, `readings`, `area`, `area_name`, `contact`,
-`powered` and `power_min`, `power_max`, `power_typical`, `power_above`; the others are absent, not null. An air conditioner's has `climate` and `last_mode` in place of `player` and `controls`.
+`powered` and `power_min`, `power_max`, `power_typical`, `power_above`, `behind`; the others are absent, not null. An air conditioner's has `climate` and `last_mode` in place of `player` and `controls`.
 
 - `done` follows only a run that was seen; how long it lasts for what cooks stands above. For the others it lasts until the door opens, a new run begins or 12 hours pass; without a
   `door`, or with one that was never seen closed since the run began, 2 hours.

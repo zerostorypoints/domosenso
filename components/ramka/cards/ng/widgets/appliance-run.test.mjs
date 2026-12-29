@@ -97,3 +97,54 @@ test("the course has no gap, joins what is the same and ends with what the machi
   assert.deepEqual(of([row(0, "wash")], { state: "paused", phase: "wash" }).at(-1), [1000, 1000, "paused"]);
   assert.deepEqual(of([], { state: "running", phase: null }), [[0, 1000, null]]);
 });
+
+// ---- SPEC-115: a run from before the virtual meter was there is read at its source.
+const row = (min, s) => ({ s: String(s), lu: +at(min) / 1000 }), OWN = { power: "sensor.vp", energy: "sensor.ve" };
+const asking = (answers) => { const asked = []; return { asked, states: {
+  "sensor.vp": { attributes: { component: "energy-meter", source: "sensor.p" } }, "sensor.ve": { attributes: { component: "energy-meter", source: "sensor.e", unit_of_measurement: "kWh" } }, "sensor.e": { attributes: { unit_of_measurement: "Wh" } } },
+  callWS: async (m) => { asked.push(m.entity_ids); return Object.fromEntries(m.entity_ids.filter((id) => answers[id]).map((id) => [id, answers[id]])); } }; };
+const SOURCE = { "sensor.p": [row(60, 10), row(30, 2000)], "sensor.e": [row(60, 100), row(5, 900)] };
+
+test("a run the virtual meter saw from its start is its own", async () => {
+  clearRuns();
+  const hass = asking({ ...SOURCE, "sensor.vp": [row(59, 7), row(20, 70)], "sensor.ve": [row(59, 1), row(5, 3)] }), run = await readRun(hass, machine({ readings: OWN }), NOW);
+  assert.deepEqual([run.power.map((r) => r.v), run.used, hass.asked], [[7, 70], 2, [["sensor.vp", "sensor.ve"]]]);
+});
+
+test("a run from before it, or one it came into, is that of the source, in the source's unit", async () => {
+  for (const own of [{}, { "sensor.vp": [row(20, 70), row(10, 60)], "sensor.ve": [row(20, 0), row(5, 0.3)] }]) {
+    clearRuns();
+    const hass = asking({ ...SOURCE, ...own }), run = await readRun(hass, machine({ readings: OWN }), NOW);
+    assert.deepEqual([run.power.map((r) => r.v), run.used.toFixed(3)], [[10, 2000], "0.800"]);
+    assert.deepEqual(hass.asked, [["sensor.vp", "sensor.ve"], ["sensor.p", "sensor.e"]]);
+  }
+});
+
+test("where the source has nothing either, what the virtual meter saw stays", async () => {
+  clearRuns();
+  const hass = asking({ "sensor.vp": [row(20, 70), row(10, 60)], "sensor.ve": [row(20, 0), row(5, 0.3)] }), run = await readRun(hass, machine({ readings: OWN }), NOW);
+  assert.deepEqual([run.power.map((r) => r.v), run.used.toFixed(1)], [[70, 60], "0.3"]);
+});
+
+test("what a run cost comes with its kWh, in one request; a cost younger than the run is not its cost", async () => {
+  const from = Date.parse("2026-06-15T08:00:00Z"), now = new Date(from + 3600e3), row = (min, v) => ({ s: String(v), lu: from / 1000 + min * 60 }), asked = [];
+  const read = async (cost) => {
+    clearRuns();
+    const hass = { connection: {}, states: { "sensor.kwh": { attributes: { unit_of_measurement: "kWh" } }, "sensor.cost": { attributes: { unit_of_measurement: "PLN" } } }, callWS: async (m) => { asked.push(m.entity_ids); return { "sensor.kwh": [row(0, 10), row(30, 10.8)], "sensor.cost": cost }; } };
+    return (await readRun(hass, { entity: "sensor.m", state: "running", since: new Date(from), readings: { energy: "sensor.kwh", cost: "sensor.cost" } }, now)).cost;
+  };
+  assert.ok(Math.abs(await read([row(0, 5), row(30, 5.31)]) - 0.31) < 1e-9);
+  assert.deepEqual(asked, [["sensor.kwh", "sensor.cost"]]);
+  assert.deepEqual([await read([row(20, 0), row(30, 0.1)]), await read([])], [null, null]);
+});
+
+test("how much of a run came from the sun comes with it, in kWh; not from a counter younger than the run", async () => {
+  const now = new Date("2026-09-06T12:00:00Z"), from = now.getTime() - 3600e3, rows = (at, ...v) => v.map((s, i) => ({ s: String(s), lu: (at + i * 60e3) / 1000 }));
+  const read = async (green) => {
+    const unit = (u) => ({ attributes: { unit_of_measurement: u } }), hass = { connection: {}, states: { "sensor.kwh": unit("kWh"), "sensor.green": unit("Wh") }, callWS: async () => ({ "sensor.kwh": rows(from, 1, 2), "sensor.green": green }) };
+    return (await readRun(hass, { entity: "sensor.m", state: "running", since: new Date(from), readings: { energy: "sensor.kwh", green: "sensor.green" } }, now)).green;
+  };
+  assert.equal(await read(rows(from, 100, 600)), .5);
+  assert.equal(await read(rows(from + 1800e3, 0, 600)), null);
+  assert.equal(await read([]), null);
+});

@@ -50,6 +50,34 @@ the cost a second time.
   cost card says since when it counts until the first full week begins.
 - The week begins on Monday.
 
+### What a kWh costs at each place
+
+`sensor.energy_supply_home_price` is the average price of what feeds the home now, weighted by power: the grid costs the tariff, the sun nothing or what you would be paid for it, the
+battery what its content cost, its losses included. With `energy-meter` 0.4.0 each device's cost is counted by it.
+
+Not every home is one place. Where phases differ, or some circuits hang behind a battery, name them in the home inputs, and at each device its `supply`:
+
+```yaml
+# domosenso/home.inputs.yaml
+energy:
+  price: sensor.electricity_price
+  supplies:
+    - {id: garage, name: Garage, fed_by: [{from: grid, power: {sum: [{entity: sensor.garage_line_power}]}}]}
+    - id: house
+      name: House
+      fed_by:
+        - {from: grid, power: {sum: [{entity: sensor.house_line_power}]}}
+        - {from: solar, power: {sum: [{entity: sensor.inverter_pv_power}]}}
+        - {from: battery, power: {sum: [{entity: sensor.inverter_battery_power}]}}
+  battery: {charged_from: house, power: sensor.inverter_battery_power, level: sensor.inverter_battery_soc, capacity: 10, charged_total: sensor.inverter_charged, discharged_total: sensor.inverter_discharged}
+```
+
+- `from` may be another supply. A power below zero flows out and counts as nothing. Each phase is an entry of its own.
+- `factor` turns a sign round (`-1`) or takes a part of a reading.
+- `sensor.energy_supply_<id>_green` says how much of it comes from the sun, in percent, also through the battery; `sensor.energy_home_green` says it of the whole home.
+- The battery's account begins with `start_price` for what is in it, else with the grid's price of that moment.
+- Test it as a shared meter: switch 1 kW on behind the device's socket, and see which phase follows.
+
 ## The advice
 
 Each load costs its energy at the price of its hours, less the sun left over. It says `wait` when the cheapest start
@@ -72,12 +100,13 @@ It is an approximation:
 |---|---|
 | `custom:energy-advice-card` | the verdict in large type; a tap turns it to the reasons and the coming prices |
 | `custom:energy-cost-card` | today with the two weeks before as bars, this week, this month, cost per hour now, sold this week |
-| `custom:energy-devices-card` | the devices with a meter of their own, largest first, now, today, this week and this month, and what has no meter; `period: now`, `today`, `week` or `month` is the view it opens on |
+| `custom:energy-devices-card` | the devices with a meter of their own, largest first, now, today, this week and this month, or by room (`view: rooms`); `period: now`, `today`, `week` or `month` is the period it opens on |
 | `custom:energy-device-card` | one device: its power now and over the day, kWh today, this week and this month, voltage and current; `stat` (energy meter) or `rate` (power sensor), or both, `voltage`, `current`, `max` (its full power in W: the card then says how much of it is drawn), `typical: true` (that `max` is only usual for such a device: it says "about") |
 | `custom:energy-flow-card` | `hours: 24` or `168`, `parts` of `chart`, `today`, `now`, `battery` |
 | `custom:energy-now-card` | a picture of what flows where now; the tariff's price, the day's cost and the last 24 hours by source; one sentence about the appliances and each with a mark of its state (wait, may start, runs, done); `parts` of `flow`, `today`, `loads` |
 | `custom:energy-forecast-card` | what the sun should give and what it gave beside its forecast: days by hour, weeks and months by day |
 | `custom:energy-meters-card` | the grid's meter and the green one side by side, which feeds the home, the day by source, the last 24 hours |
+| `custom:energy-tariff-card` | whether the home's tariff pays, for a day, a week, a month and twelve months: the cost in it and in the others, how much is over the limit of dear hours, and in which devices |
 
 They need no Ramka. Ramka NG opens its page Energy on `energy-now-card` with `energy: true`; a tap leads to the
 details, and Ambient's rotation takes the picture as its page `energy`. The advice and the sources lead its
@@ -86,6 +115,51 @@ Status page. The charts read the history of the home's own sensors for the time 
 Cheap and dear come from `price.cheap_below` (and `dear_from`), in currency per kWh, for a tariff with fixed zones.
 Without them the price now is compared with the coming ones. With `measured_by: inverter` the cards say that the costs
 are an estimate: an inverter reads what passes through it, not what the electricity meter counts.
+
+## Does the tariff pay
+
+`energy-tariff-card` works out what the energy bought costs in the home's tariff and in others it may have. It reads the hours of the grid meter from Home Assistant's
+statistics, so it also looks back, up to 400 days. The catalog has no supplier's prices: the skill `set-up-energy` finds them from the home's location and asks.
+
+```yaml
+price: {currency: EUR}
+tariffs:
+  meter: {bought: sensor.grid_meter_import, sold: sensor.grid_meter_export}   # lifetime counters; sold only where it is sold
+  clock: wall                       # winter: the electricity meter does not follow summer time
+  current: two_zones
+  selling: {mode: none}             # net_billing, or net_metering with factor, period_months and store
+  holidays: {dates: ["01-01", "12-25"], easter_days: [1]}      # days after Easter Sunday
+  list:                             # the numbers are invented
+    - id: two_zones
+      name: Two zones
+      source: "the operator's tariff, read 2026-12-01"
+      zones:                        # the first that fits an hour; the last takes the rest
+        - {id: dear, days: [working], hours: [[6, 21]]}
+        - {id: cheap}
+      rates:                        # a new price is a new row, the newest last
+        - {from: "2026-01-01", until: "2026-12-31", price: {dear: 1.0, cheap: 0.5}, on_all: 0.01, fixed: 30}
+    - id: one_price
+      name: One price
+      source: "the operator's tariff, read 2026-12-01"
+      zones: [{id: all}]
+      rates: [{from: "2026-01-01", until: "2026-12-31", price: {all: 0.8}, on_all: 0.01, fixed: 10}]
+```
+
+- `price` is gross, with every fee that depends on use. `fixed` holds the monthly fees that differ between the tariffs; those equal in all are left out.
+- A zone may have `months`: `{id: dear, months: [4, 5, 6, 7, 8, 9], days: [working], hours: [[6, 15], [17, 22]]}`; a second entry with the same `id` gives the hours of the other months, and both count as one zone.
+- `on_all` is the part of `price` (within it, not on top) that net metering does not take off. `store` is what the last bill left, in kWh before the factor:
+  `{as_of: "2026-06-30", lots: [{month: "2026-05", zone: dear, kwh: 120}]}`. Without it the store begins empty and the card says so. The readings must begin by the day after the bill;
+  with an older bill the card gives no verdict and says why.
+- Hours a silent meter left out are filled as the hours to come are; above 2 % the card names the share.
+- With `net_billing` only bought energy is compared: what is sold is settled apart.
+- The rest of the month is taken from the last five days of the same kind (working or free), with a `forecast` from those with the most similar sun. It needs three
+  working and two free days; before that the card says that it is too early.
+- A difference below 5, or below 2 % of the cost, counts as none. It tells to change only after twelve whole months and never with prices past their last day.
+- **The limit** is what may be bought in dear hours before the cheapest tariff of one price costs the same; an hour's is the day's, shared evenly among its dear hours. Red is what is above it.
+  Some use in dear hours is no fault. A day without dear hours, net metering and a home with one price have none.
+- For a day or a week a difference below 1 % counts as none. A day not over yet is filled with the forecast; without one it has no verdict.
+- The colours of an hour tell what fed the home: the grid cheap or dear, the battery, the sun. They need the power sensors of the energy inputs.
+- The devices it names are the three machines of `appliances` with a counter that used most from the grid in dear hours, with what the same kWh would have saved in the cheapest.
 
 ## The solar forecast
 
@@ -127,20 +201,24 @@ list within five minutes, without a render or a restart. The card makes no entit
 
 - Day, week (from Monday) and month run up to now, in Home Assistant's time zone, from its long-term statistics. A meter that
   began later says since when, one that stopped until when; nothing is scaled up.
-- "Without a meter of its own" is the home's use less the devices. Now the home is `sensor.energy_home_power`; for a period
-  it is worked out from the grid, solar and battery counters of the same settings, so enter those too. It names the devices
-  whose use it holds because they were silent or began later.
-- If one of the home's own counters began or stopped within the period, the remainder counts only while all of them did,
-  says so, and there are no percentages. With one that has no data at all it is a dash. A solar counter may sleep at night.
+- Only what is known in the period is listed: a device without a meter, with a silent one or without data is not there (since 0.8.0). Per cent are parts of the home's
+  use: now `sensor.energy_home_power`, for a period the grid, solar and battery counters of the same settings, so enter those too.
+- If one of the home's own counters began or stopped within the period, there are no percentages. A solar counter may sleep at night.
 - An external statistic has hourly values only, so its device is up to an hour or more behind.
-- Devices more than 5 % above the home mean that the home's total misses something: a dash instead of a wrong number.
+- Devices more than 5 % above the home mean that the home's total misses something: the list then says so and gives no percentages.
 - A device behind another one's meter is entered there with its upstream device, and is then not counted twice, only for the time the other meter counted.
 - A machine of the component `appliances` with an energy meter (`readings.energy`) is on the list by itself. If the settings have the same
   meter, or the same power sensor, it is one row under the machine's own name (since 0.6.0); a row says when both name different counters, or when two machines share one. One behind another listed meter must be entered in the settings, with that meter as its upstream
   device: only there is said what lies behind what.
-- A machine with only a power sensor is ranked in "now". Nothing says whether another meter holds it, so it is not subtracted from the home's use: it is also in the row of that meter or in the remainder, and says so. Machines without a meter, over a period also those without a counter, are named under the list: their use is in "Without a meter of its own".
+- A machine with only a power sensor is ranked in "now".
 - A tap on a device opens its window in Ramka NG, elsewhere the details of its sensor. The card sends `domosenso-device`, an event that
   bubbles, with `{machine, stat, rate, name}`; who opens something of its own calls `preventDefault()`.
+
+**By room** (since 0.8.0): once `energy-meter` gives a room's sum (`sensor.energy_meter_area_<area>_*`), a switch shows the rooms, each with its own number, the meters its
+devices share with what is behind them, what is left of such a meter, and its other devices; "—" is not measured. The room's number is that entity's and is not worked out
+again, so after a corrected description the rows may add up to something else until the period ends. Last comes what belongs to no room: the home less the rooms.
+A room whose counter began within the period says since when, and its rows count from then. A meter that several devices share is no device and never in the list of devices.
+A tap on a room or on such a meter folds what is in it, and the next one brings it back; what is folded is kept in the browser of that device. All are open at first.
 
 ## Two meters
 

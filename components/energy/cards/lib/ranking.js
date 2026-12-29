@@ -31,7 +31,7 @@ function against({ devices, rows, read, own, home, patient = false, parts = true
   let share = null;
   if (known && parts) {
     const all = shares([...counted.map((d) => own.get(d.stat)), left]), whole = Math.max(home, used);
-    for (const d of devices) part.set(d.stat, whole > 0 && read.get(d.stat) != null ? Math.round((100 * read.get(d.stat)) / whole) : 0);
+    for (const d of devices) if (!d.store) part.set(d.stat, whole > 0 && read.get(d.stat) != null ? Math.round((100 * read.get(d.stat)) / whole) : 0);
     // Those that stand alone add up to 100 with the remainder.
     counted.forEach((d, i) => { if (own.get(d.stat) === read.get(d.stat)) part.set(d.stat, all[i]); });
     share = all.at(-1);
@@ -44,7 +44,7 @@ function against({ devices, rows, read, own, home, patient = false, parts = true
   };
 }
 
-// A device `apart` is in its place, and its use stays in the remainder or in the meter that holds it.
+// A device `apart` is in its place, and its use stays in the remainder or in the meter that holds it. A `store` (a battery) has no part of the home's use.
 // `watts(rate)` -> W or null; `excessMs`: how long the devices have been above the home.
 export function rankNow({ devices, watts, homeWatts, excessMs }) {
   const read = new Map(devices.map((d) => { const w = d.rate ? watts(d.rate) : null; return [d.stat, w == null ? null : Math.max(0, w)]; }));
@@ -63,6 +63,18 @@ export function countedIn({ start, end, rows: data }, stat) {
   return { value: sumIn(rows, start, end), since: span && span.from > start ? span.from : null, until: span && span.to < end ? span.to : null };
 }
 
+// From when to when each of the home's counters counted; null for one that did not.
+const spansOf = (home, { start, end, rows }) => [...home.plus, ...home.minus].map((s) => {
+  const of = rows.get(s) ?? [], span = spanOf(of, start, end);
+  // A solar counter is silent at night because nothing is made, not because something is missing.
+  return home.sleeps.includes(s) && of.length ? { from: span?.from ?? start, to: end } : span;
+});
+// What the home used from a moment on; null when one of its counters did not count all of that time.
+export function homeSince(home, sums, from) {
+  const spans = spansOf(home, sums), total = (stats) => sum(stats.map((s) => sumIn(sums.rows.get(s) ?? [], from, sums.end) ?? 0));
+  return spans.length && spans.every((s) => s && s.from <= from && s.to >= sums.end) ? Math.max(0, total(home.plus) - total(home.minus)) : null;
+}
+
 export function rankPeriod({ devices, home, sums: { start, end, rows: data } }) {
   const of = (stat) => data.get(stat) ?? [];
   const rows = devices.map((d) => {
@@ -70,11 +82,7 @@ export function rankPeriod({ devices, home, sums: { start, end, rows: data } }) 
     return { stat: d.stat, name: d.name, within: d.within, kind: value == null ? "no_data" : value < REST_KWH ? "zero" : "on", value, since, until };
   });
   // The home and the devices are set against each other only while all of the home's counters counted.
-  const spans = [...home.plus, ...home.minus].map((s) => {
-    const span = spanOf(of(s), start, end);
-    // A solar counter is silent at night because nothing is made, not because something is missing.
-    return home.sleeps.includes(s) && of(s).length ? { from: span?.from ?? start, to: end } : span;
-  });
+  const spans = spansOf(home, { start, end, rows: data });
   let from = start, to = end, whole = spans.length > 0 && !spans.includes(null);
   if (whole) {
     from = Math.max(...spans.map((s) => s.from));
@@ -87,10 +95,11 @@ export function rankPeriod({ devices, home, sums: { start, end, rows: data } }) 
   const alone = (d) => { const spans = around(d); return sumIn(of(d.stat).filter((r) => !spans.some((s) => r.t >= s.from && r.t < s.to)), from, to); };
   // The times a device did not count, unless an outer meter did.
   const silent = (d) => {
+    if (d.apart) return false;
     const span = counts.get(d.stat), gaps = span ? [[from, span.from], [span.to, to]].filter(([a, b]) => b > a) : [[from, to]];
     return gaps.some(([a, b]) => !around(d).some((s) => s.from <= a && s.to >= b));
   };
-  const { rows: ranked, rest } = against({ devices, rows, read: new Map(devices.map((d) => [d.stat, sumIn(of(d.stat), from, to)])), own: new Map(devices.map((d) => [d.stat, alone(d)])),
+  const { rows: ranked, rest } = against({ devices, rows, read: new Map(devices.map((d) => [d.stat, sumIn(of(d.stat), from, to)])), own: new Map(devices.map((d) => [d.stat, d.apart ? null : alone(d)])),
     home: whole ? Math.max(0, total(home.plus) - total(home.minus)) : null, parts: from === start && to === end, since: from > start ? from : null, until: to < end ? to : null, silent });
   return { rows: ranked, rest };
 }

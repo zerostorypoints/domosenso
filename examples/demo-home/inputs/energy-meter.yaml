@@ -10,6 +10,14 @@ meters:
     role: device
     phases: 1
     source: {entities: {power: sensor.office_desk_power, energy: sensor.office_desk_energy}}
+  # The worktop's sockets, one line in the distribution board: the cooking processor and the dishwasher are behind it (home.inputs.yaml).
+  - id: worktop
+    label: Worktop sockets
+    role: shared
+    phases: 1
+    area: kitchen
+    supply: house
+    source: {entities: {power: sensor.worktop_power, energy: sensor.worktop_energy}}
   - id: heat_pump
     label: Heat pump
     role: device
@@ -20,6 +28,8 @@ meters:
     role: device
     phases: 3
     source: {modbus: {gateway: meter-gateway, model: sdm630, address: 2}}
+cost: {currency: EUR}           # what each device and room costs, by the place it hangs on (energy.supplies of home.inputs.yaml)
+green: true                     # how much of it came from the sun
 gateways:
   - name: meter-gateway
     friendly_name: Meter gateway

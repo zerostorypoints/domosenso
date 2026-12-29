@@ -123,7 +123,7 @@ test("a cooker's food is in its bowl only once it has worked", (t) => {
 });
 test("oven, hob, kettle and coffee machine: what is in them only while they work, or have; a fridge stays shut", (t) => {
   const seen = (kind, state, over) => { const root = mounted(t, m({ kind, state, ...over })).host.firstElementChild.shadowRoot;
-    return [[...root.querySelectorAll("img")].map((i) => /(oven|hob|kettle|coffee|espresso|fridge)-\w+/.exec(i.src)[0]), [".water", ".steam", ".embers", ".standby"].filter((s) => root.querySelector(s))]; };
+    return [[...root.querySelectorAll("img")].map((i) => /(oven|hob|kettle|coffee|espresso|fridge|floor-heating|water-heater)-\w+/.exec(i.src)[0]), [".water", ".steam", ".embers", ".standby"].filter((s) => root.querySelector(s))]; };
   assert.deepEqual(seen("oven", "no_data"), [["oven-inside", "oven-closed"], []]);
   assert.deepEqual(seen("oven", "running"), [["oven-inside", "oven-dish", "oven-closed"], [".embers", ".standby"]]);
   assert.deepEqual(seen("hob", "no_data"), [["hob-closed"], []]);
@@ -137,7 +137,21 @@ test("oven, hob, kettle and coffee machine: what is in them only while they work
   assert.deepEqual(seen("coffee_machine", "ready", { type: "a later word" })[0], ["coffee-closed"]);
   assert.deepEqual(seen("fridge", "chilling"), [["fridge-closed"], [".standby"]]);
   assert.deepEqual(seen("fridge", "no_data"), [["fridge-closed"], []]);
+  assert.deepEqual(seen("floor_heating", "warming"), [["floor-heating-closed", "floor-heating-glow"], [".embers", ".standby"]]);
+  assert.deepEqual(seen("floor_heating", "at_rest"), [["floor-heating-closed"], [".standby"]], "its cable is cold");
+  assert.deepEqual(seen("water_heater", "warming"), [["water-heater-inside", "water-heater-closed"], [".water", ".embers", ".standby"]]);
+  assert.deepEqual(seen("water_heater", "at_rest"), [["water-heater-inside", "water-heater-closed"], [".water", ".standby"]], "it is full, also at rest");
+  assert.deepEqual(seen("water_heater", "offline"), [["water-heater-inside", "water-heater-closed"], []]);
 });
+test("a battery's window is as full as it is, and empty where nobody knows", (t) => {
+  const fill = (root) => root.lastElementChild.querySelector(".charge")?.style.height ?? null, { p, root, parts } = mounted(t, m({ kind: "battery", state: "charging", level: 62 }));
+  assert.deepEqual([parts(), fill(root)], [["battery-closed"], "62%"]);
+  p.update(m({ kind: "battery", state: "charging", level: 63 }));
+  assert.equal(fill(root), "63%");
+  p.update(m({ kind: "battery", state: "at_rest", level: null }));
+  assert.equal(fill(root), null);
+});
+
 test("its telling part: the opening with its rim, by the geometry and the table of kinds", (t) => {
   for (const kind of Object.keys(KINDS)) {
     const { p, host } = mounted(t, m({ kind })), el = host.firstElementChild, before = el.shadowRoot.querySelector(".frame");
@@ -147,8 +161,8 @@ test("its telling part: the opening with its rim, by the geometry and the table 
     const [x, y, w, h] = partOf(kind), geo = GEOMETRY[`${KINDS[kind].picture}-closed`];
     // A unit on the wall is known by itself and the air below it.
     if (geo.wall) { const [bx, by, bw, bh] = geo.box; assert.ok(x < bx && y < by && x + w > bx + bw && y + h > by + bh * 1.5, kind); continue; }
-    // An oven, a hob and a fridge are known by their whole front.
-    if (["oven", "hob", "fridge"].includes(kind)) { const [bx, , bw] = geo.box; assert.ok(x < bx && x + w > bx + bw, kind); continue; }
+    // An oven, a hob, a fridge, a battery and a floor heating are known by their whole front.
+    if (["oven", "hob", "fridge", "battery", "floor_heating"].includes(kind)) { const [bx, , bw] = geo.box; assert.ok(x < bx && x + w > bx + bw, kind); continue; }
     // The whole opening is in it, and not the panel with the display above, or below.
     const [gx, gy, gw, gh] = geo.window ?? [geo.glass.cx - geo.glass.r, geo.glass.cy - geo.glass.r * geo.w / geo.h, geo.glass.r * 2, geo.glass.r * 2 * geo.w / geo.h];
     assert.ok(x < gx && y < gy && x + w > gx + gw && y + h > gy + gh && (!geo.display || y > geo.display[1] + geo.display[3] || y + h <= geo.display[1]), kind);

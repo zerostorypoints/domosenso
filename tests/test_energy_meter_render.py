@@ -181,6 +181,14 @@ def test_a_modbus_meter_reads_the_gateways_default_ids(tmp_path):
     assert sensors(pkg)["sensor.energy_meter_main_power"][0]["attributes"]["model"] == "sdm630"
 
 
+def test_an_sdm120_is_a_meter_of_one_phase(tmp_path):
+    one = change(MODBUS, "source.modbus.model", "sdm120", phases=1)
+    pkg = package(tmp_path, one, gateways=[GATEWAY])
+    assert set(world(pkg, {})) == {"main_power", "main_energy", "main_energy_returned", "main_online"}
+    assert "power_l1" not in str(pkg)            # it has no such reading
+    assert "phases must be 1 for sdm120" in refused(tmp_path, change(one, phases=3), gateways=[GATEWAY])
+
+
 def test_entities_beside_modbus_replaces_only_what_it_names(tmp_path):
     text = yaml.safe_dump(package(tmp_path, change(MODBUS, "source.entities", {"energy": "sensor.bought"}), gateways=[GATEWAY]))
     assert "sensor.bought" in text and "sensor.main_meter_energy_imported" not in text and "sensor.main_meter_energy_exported" in text

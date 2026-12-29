@@ -1572,10 +1572,10 @@
       "sources": "Sources",
       "installation": "Installation",
       "devices": "Usage",
-      "forecast": "Forecast"
+      "forecast": "Forecast",
+      "tariff": "Tariff"
     },
     "appliances": {
-      "laundry": "Laundry",
       "unassigned": "Unassigned",
       "unassigned_hint": "You can set their area in Home Assistant.",
       "none": "No appliance is set up yet",
@@ -1622,7 +1622,10 @@
         "hob": "Hob",
         "kettle": "Kettle",
         "coffee_machine": "Coffee machine",
-        "fridge": "Fridge"
+        "fridge": "Fridge",
+        "floor_heating": "Floor heating",
+        "water_heater": "Hot water tank",
+        "battery": "Battery"
       },
       "mid": {
         "washer": "washing machine",
@@ -1637,7 +1640,10 @@
         "hob": "hob",
         "kettle": "kettle",
         "coffee_machine": "coffee machine",
-        "fridge": "fridge"
+        "fridge": "fridge",
+        "floor_heating": "floor heating",
+        "water_heater": "hot water tank",
+        "battery": "battery"
       },
       "state": {
         "off": "Off",
@@ -1660,6 +1666,9 @@
         "showing": "On",
         "no_data": "State unknown",
         "chilling": "Cooling",
+        "warming": "Heating",
+        "charging": "Charging",
+        "discharging": "Giving power",
         "at_rest": "At rest"
       },
       "display": {
@@ -1714,6 +1723,9 @@
         "switched_off": "{name} is off",
         "no_data": "{name} does not tell what it does",
         "chilling": "{name} is cooling",
+        "warming": "{name} is heating",
+        "charging": "{name} is charging",
+        "discharging": "{name} is giving power",
         "at_rest": "{name} is at rest",
         "finished": "{name} is done"
       },
@@ -1750,6 +1762,9 @@
         "switched_off": "{names} are off",
         "no_data": "{names} do not tell what they do",
         "chilling": "{names} are cooling",
+        "warming": "{names} are heating",
+        "charging": "{names} are charging",
+        "discharging": "{names} are giving power",
         "at_rest": "{names} are at rest",
         "finished": "{names} are done"
       },
@@ -1813,9 +1828,7 @@
       "room": {
         "since_for": "since {time}, {span} so far",
         "fact": {
-          "power": "Power",
-          "voltage": "Voltage",
-          "current": "Current",
+          "now": "Now",
           "used": "Used since the start",
           "door": "Door",
           "source": "Source",
@@ -1833,6 +1846,13 @@
         "muted": "Muted"
       },
       "whole_home": "Whole home",
+      "at_least": "at least {value}",
+      "draws_now": "{room}, power now: {value}",
+      "source": {
+        "sun": "from the sun",
+        "partly": "partly from the sun",
+        "grid": "from the grid"
+      },
       "rooms": "Rooms",
       "devices": {
         "one": "{count} device",
@@ -1840,6 +1860,8 @@
         "many": "{count} devices",
         "other": "{count} devices"
       },
+      "cost_day": "24 h: {cost}",
+      "now_is": "now {value}",
       "room_is": "{value} in the room",
       "target_is": "set to {value}"
     },
@@ -1890,6 +1912,7 @@
         }
       },
       "climate": {
+        "turn_on_only": "Turn on",
         "turn_on": "Turn on: {mode}",
         "turn_off": "Turn off",
         "choose": "Choose a mode first, then turn it on.",

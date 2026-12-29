@@ -2,7 +2,48 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## 0.71.0 (unreleased) · A pause for Ambient's screens (SPEC-111)
+## 0.80.0 (unreleased) · Does the tariff pay, and the home battery (SPEC-116)
+
+Nothing to do. A home whose `energy` 0.14.1 has the input `tariffs` gets the view *Tariff* on the page Energy; without it nothing changes.
+
+A `battery` of `appliances` 0.11.0 stands on the page Appliances with its picture: "Charging", "Giving power" or "At rest", with what it takes or gives. Its window is as full as the
+battery and its display says how full, once its entry names `readings: {level: sensor.energy_battery_level}`. Like a fridge it does not come forward and is not in Ambient.
+
+## 0.77.0 (unreleased) · What works comes forward (SPEC-101, SPEC-112)
+
+Nothing to do. On the page Appliances:
+
+- The whole home no longer has a card per room. What works stands in front in large tiles, what draws the most first; the rest is a list below. The Area is a caption, and the row of rooms leads to
+  the rooms, where every device keeps its place. A tile no longer has its power's line since the start: the device's window has it.
+- The pictures of all devices stand in the middle of their place, here, in a room and in Ambient.
+- A TV on the whole home is "On"; its app is told in its room and its window.
+- What draws clearly more than the device before it (1.3 times as much and 30 W on top) takes its place at once; the most of the last two minutes counts.
+- With `appliances` 0.10.0 a `floor_heating` and a `water_heater`: "Heating" or "At rest", with their power. Like a fridge they are not in Ambient's rotation.
+- What a device draws is the largest text of its card, coloured while it works. Below it stands what that costs an hour and, new, what the device cost in the last 24 hours; the open room and the whole
+  home have both beside their names. The 24 hours are read from the Recorder's statistics of the cost counters: in the first day of a counter they are what it has counted since it began.
+- An Area always has its own name. One with only washers and dryers was called "Laundry" before.
+- A `floor_heating` whose entry in `appliances` 0.10.0 names its thermostat (`climate`) shows the floor's temperature and the set one, and its window sets it.
+- In Ambient a tap on a device opens its window there, no longer the page. It closes by itself a minute after the last touch. A tap beside the devices opens the page as before.
+
+## 0.76.0 (unreleased) · A small sun (SPEC-115)
+
+Nothing to do. Where `energy-meter` 0.5.0 counts what came from the sun, the page Appliances has a small sun beside the cost of a device, of the open room and of the home: full, half or
+empty. A device's window (`energy` 0.13.0) says the share of its run. A home without it looks as before.
+
+## 0.72.0 (unreleased) · What a device and a room draw and cost, and virtual meters (SPEC-117, SPEC-115)
+
+Nothing to do. Where `energy-meter` 0.4.0 counts costs, the page Appliances says what a device costs an hour below what it draws, and what the open room or the whole home does beside
+its name. A device's window has the cost of its run (`energy` 0.11.0). A home without costs looks as before.
+
+On the page Appliances of Ramka NG:
+
+- Every device says its own power beside its state, in whole watts, or "—" where no meter measures it alone. Voltage, current and the share of its full power are no longer on
+  its card or tile; its window has them, and Ambient is as before.
+- An open room is called by its name. With `energy-meter` 0.2.0 and a room's sum, that stands beside the name, "at least" where one of its meters is missing and "—" in a room that
+  has none; the whole home has the home's use there. With `energy` 0.8.0 a tap on it opens Energy > Usage > Rooms (`energy/rooms`).
+- With `energy-meter` 0.3.0 a device's window and curve come from its virtual meter; a run from before it is read at the plug.
+
+## 0.71.0 (2026-12-29) · A pause for Ambient's screens (SPEC-111)
 
 Nothing to do: no new input or helper. While Ambient of Ramka NG turns through its screens, a pause button stands in the header, left of Controls. The screen on show
 then stays until the button is pressed again; its photos go on changing, and neither music nor an appliance takes the screen. The pause belongs to that one

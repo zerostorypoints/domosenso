@@ -1,4 +1,4 @@
-// The aspect "control" of an air conditioner's window (SPEC-106): on and off, mode, temperature and fan, each only where its
+// The aspect "control" of the window of an air conditioner (SPEC-106) and of a floor heating with its thermostat (SPEC-112): on and off, mode, temperature and fan, each only where its
 // climate entity has it.
 //
 // On and off act only when held for a second. On always names the mode it starts in, the last one or the one chosen here, and
@@ -6,7 +6,7 @@
 // Taps on the temperature add up and are sent once, shortly after the last. Whether a command may go is judged by
 // appliance-command.js, which also waits for the entity's answer.
 import { icon } from "../shell/icons.js";
-import { climateOf, degrees, targetOf } from "./appliance-data.js";
+import { climateOf, degrees, repeats, targetOf, unitOn, unitThere } from "./appliance-data.js";
 import { commandOf, mayControl, readCommand, send, waiting, watchCommands } from "./appliance-command.js";
 import { CHEVRON, esc } from "./base.js";
 import { CONTROL_CSS } from "./device-control.js";
@@ -30,7 +30,6 @@ const CSS = `${CONTROL_CSS}
 
 const entityOf = (ctx, m) => ctx.hass.states[m.climate];
 const has = (s, bit) => ((Number(s?.attributes?.supported_features) || 0) & bit) === bit;
-const isOn = (m) => !["off", "offline"].includes(m.state);
 // The entity's own names of its fan speeds, as Home Assistant writes them.
 const fanName = (ctx, s, v) => (typeof ctx.hass.formatEntityAttributeValue === "function" ? ctx.hass.formatEntityAttributeValue(s, "fan_mode", v) : String(v));
 
@@ -54,7 +53,7 @@ function supported(hass, unit, service, data) {
 
 export const climate = {
   id: "control",
-  there: (ctx, d) => !!d.machine?.climate && !!entityOf(ctx, d.machine) && (mayControl(ctx) || isOn(d.machine)),
+  there: (ctx, d) => !!d.machine?.climate && !!entityOf(ctx, d.machine) && (mayControl(ctx) || unitOn(ctx, d.machine)),
   entities: (ctx, d) => [d.machine.climate],
   mount,
 };
@@ -72,7 +71,7 @@ function mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
   const rest = () => { quiet = performance.now() + QUIET_MS; };
   const attrs = () => entityOf(ctx, m)?.attributes ?? {};
   const modeNow = () => entityOf(ctx, m)?.state;
-  const maySend = () => mayControl(ctx) && m.state !== "offline" && ctx.hass.states[m.entity]?.state === modeNow();
+  const maySend = () => mayControl(ctx) && unitThere(ctx, m) && (!repeats(m) || ctx.hass.states[m.entity]?.state === modeNow());
   const modes = () => MODES.filter((v) => attrs().hvac_modes?.includes(v));
   const startMode = () => [chosen, m.lastMode, modes().length === 1 ? modes()[0] : null].find((v) => v && modes().includes(v)) ?? null;
 
@@ -96,13 +95,13 @@ function mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
   // ---- On and off
 
   function drawActs() {
-    const may = maySend(), off = attrs().hvac_modes?.includes("off"), start = m.state === "off" ? startMode() : null;
-    const act = !may ? null : isOn(m) ? (off || has(entityOf(ctx, m), TURN_OFF) ? "off" : null) : start && "on", key = `${act} ${start} ${modeNow()}`;
+    const may = maySend(), off = attrs().hvac_modes?.includes("off"), on = unitOn(ctx, m), start = on ? null : startMode();
+    const act = !may ? null : on ? (off || has(entityOf(ctx, m), TURN_OFF) ? "off" : null) : start && "on", key = `${act} ${start} ${modeNow()}`;
     if (key !== shown) {
       // What the finger was held for is no longer what it would do.
       if (hold?.active) say("refused.changed");
       hold?.destroy(); hold = null;
-      acts.innerHTML = act ? `<button type="button" class="aps-act" data-act="${act}" aria-description="${esc(sheet("hold"))}"><span class="disc">${icon("power")}</span><span>${esc(act === "on" ? t("turn_on", { mode: t(`mode.${start}`) }) : t("turn_off"))}</span></button>` : "";
+      acts.innerHTML = act ? `<button type="button" class="aps-act" data-act="${act}" aria-description="${esc(sheet("hold"))}"><span class="disc">${icon("power")}</span><span>${esc(act === "on" ? modes().length > 1 ? t("turn_on", { mode: t(`mode.${start}`) }) : t("turn_on_only") : t("turn_off"))}</span></button>` : "";
       const from = modeNow();
       if (act) hold = holdButton(acts.firstChild, {
         onHold: () => { drop(); if (act === "on") setMode(start, from); else if (off) setMode("off", from); else order("turn_off", {}, (s) => s.state === "off", from); },
@@ -110,7 +109,7 @@ function mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
       acts.hidden = !act;
       shown = key;
     }
-    words($(".aps-help"), m.state === "offline" ? sheet("help.offline") : may && m.state === "off" && !start && modes().length ? t("choose") : "");
+    words($(".aps-help"), !unitThere(ctx, m) ? sheet("help.offline") : may && !on && !start && modes().length ? t("choose") : "");
   }
 
   // ---- The temperature
@@ -164,7 +163,7 @@ function mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
       ? `<div class="aps-list" role="group" aria-label="${esc(label)}">${listOf(role).map((o) => `<button type="button" data-option="${esc(o)}" aria-pressed="${o === now}">${esc(name(o))}</button>`).join("")}</div>` : ""}</div>`
     : `<div class="aps-row"><div class="rw"><span class="k">${esc(label)}</span><span class="v">${esc(value)}</span></div></div>`);
   function drawRows() {
-    const s = entityOf(ctx, m), on = isOn(m), may = maySend(), c = climateOf(ctx, m), out = [], modeName = (v) => t(`mode.${v}`);
+    const s = entityOf(ctx, m), on = unitOn(ctx, m), may = maySend(), c = climateOf(ctx, m), out = [], modeName = (v) => t(`mode.${v}`);
     // A list that is no longer what was opened closes: a tap must not meet another option than it aimed at.
     if (open && (!may || JSON.stringify([modeNow(), listOf(open.role)]) !== open.of)) { open = null; rest(); }
     if (on) {
@@ -175,7 +174,8 @@ function mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
       } else if (targetOf(ctx, c)) out.push(rowHtml("temperature", sheet("temperature"), targetOf(ctx, c)));
     }
     const mode = on ? modeNow() : startMode();
-    if (modes().length && (on || may)) out.push(rowHtml("mode", t(on ? "mode_row" : "start_mode"), MODES.includes(mode) ? modeName(mode) : "—", modeName, mode, may && modes().length > (mode ? 1 : 0)));
+    // One mode is no choice, and its name in Home Assistant may say what the device cannot do.
+    if (modes().length > (repeats(m) ? 0 : 1) && (on || may)) out.push(rowHtml("mode", t(on ? "mode_row" : "start_mode"), MODES.includes(mode) ? modeName(mode) : "—", modeName, mode, may && modes().length > (mode ? 1 : 0)));
     if (on && has(s, FAN) && (c.fan !== null || listOf("fan").length)) out.push(rowHtml("fan", t("fan"), c.fan === null ? "—" : fanName(ctx, s, c.fan), (v) => fanName(ctx, s, v), c.fan, may && listOf("fan").length > 1));
     morph(rows, out.join(""));
     rows.hidden = !out.length;
@@ -192,7 +192,7 @@ function mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
       shown = open = chosen = null;
     }
     m = nextMachine;
-    if (isOn(m)) chosen = null;
+    if (unitOn(ctx, m)) chosen = null;
     settle();
     box.dataset.state = m.state;
     box.toggleAttribute("data-narrow", ctx.size?.w < 760);
@@ -223,7 +223,7 @@ function mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
     if (b.dataset.option === undefined || !open) return;
     const { role } = open, option = listOf(role).find((o) => String(o) === b.dataset.option);
     open = null; rest();
-    if (role === "mode" && !isOn(m)) { chosen = option; draw(); }
+    if (role === "mode" && !unitOn(ctx, m)) { chosen = option; draw(); }
     else if (role === "mode" && option !== modeNow()) { drop(); setMode(option); }
     else if (role === "fan" && option !== attrs().fan_mode) order("set_fan_mode", { fan_mode: option }, (s) => s.attributes?.fan_mode === option);
     else draw();

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = ROOT / "components/appliances"
 
 WASHER = {"id": "washer", "kind": "washer", "state": "sensor.w_state"}
-NO_POWERS = {"power_min": None, "power_max": None, "power_above": None, "power_typical": False}
+NO_POWERS = {"power_min": None, "power_max": None, "power_above": None, "power_typical": False, "behind": None}
 DISHWASHER = {"id": "dishwasher", "kind": "dishwasher", "power": {"entity": "sensor.p", "above": 10, "start_after": 2}}
 
 
@@ -1390,9 +1390,64 @@ def test_a_device_nothing_tells_the_work_of_has_a_sensor_that_says_so(tmp_path):
 
 def test_an_entry_with_the_same_id_adds_the_state_and_the_list_the_rest(tmp_path):
     entry = {"id": "dishwasher", "power": {"entity": "sensor.p", "above": 10}}
-    split = with_devices(tmp_path / "a", [{"id": "dishwasher", "kind": "dishwasher", "name": "Mine", "area": "kitchen", "meter": METER}], [entry])
-    whole = render(tmp_path / "b", [{**entry, "kind": "dishwasher", "label": "Mine", "area": "kitchen", "readings": METER}])
+    split = with_devices(tmp_path / "a", [{"id": "dishwasher", "kind": "dishwasher", "name": "Mine", "area": "kitchen", "meter": {"voltage": "sensor.p_volt"}}], [entry])
+    whole = render(tmp_path / "b", [{**entry, "kind": "dishwasher", "label": "Mine", "area": "kitchen", "readings": {"voltage": "sensor.p_volt"}}])
     assert split == whole
+
+
+# --- the virtual meter (SPEC-115) --------------------------------------------------------------------------
+SORTS = {"dishwasher": {"power": {"entity": "sensor.p", "above": 10}}, "tv": {"player": "media_player.tv"}, "air_conditioner": {"climate": "climate.living"}, "fridge": {"power": {"entity": "sensor.p", "above": 20}}, "cooker": None}
+VIRTUAL = {r: f"sensor.energy_meter_device_one_{r}" for r in ("power", "energy")}
+
+
+def readings_of(tmp_path, kind, world, meter=None, more=None):
+    """What the sensor of a device of this kind names as its readings, and what its block waits for."""
+    entry = [{"id": "one", **SORTS[kind], **(more or {})}] if SORTS[kind] else []
+    (block,) = with_devices(tmp_path, [{"id": "one", "kind": kind, "meter": meter or {**METER, "voltage": "sensor.p_volt"}}], entry)["template"]
+    given = {}
+    for k, v in block["variables"].items():
+        given[k] = native(evaluate(v, world, areas={}, stands={}, **given))
+    return native(evaluate(block["sensor"][0]["attributes"]["readings"], world, areas={}, stands={}, **given)), str(block["triggers"])
+
+
+@pytest.mark.parametrize("kind", SORTS)
+def test_readings_name_the_virtual_meter_where_it_is(tmp_path, kind):
+    there = {VIRTUAL["power"]: ("unavailable", {}), VIRTUAL["energy"]: ("0", {"unit_of_measurement": "kWh"})}
+    assert readings_of(tmp_path, kind, there)[0] == {**VIRTUAL, "voltage": "sensor.p_volt"}
+    assert readings_of(tmp_path, kind, {})[0] == {**METER, "voltage": "sensor.p_volt"}
+    assert readings_of(tmp_path, kind, {VIRTUAL["power"]: ("5", {"unit_of_measurement": "W"})})[0] == {**METER, "power": VIRTUAL["power"], "voltage": "sensor.p_volt"}
+
+
+def test_a_reading_of_the_components_own_inputs_stays(tmp_path):
+    """The home's list does not have it, so energy-meter makes nothing of it."""
+    there = {e: ("1", {}) for e in VIRTUAL.values()}
+    assert readings_of(tmp_path, "tv", there, {"energy": "sensor.p_energy"}, {"readings": {"power": "sensor.own"}})[0] == {"energy": VIRTUAL["energy"], "power": "sensor.own"}
+
+
+def test_what_has_a_virtual_meter_is_not_entered(tmp_path):
+    with pytest.raises(RenderError, match="washer.virtual is not known"):
+        render(tmp_path, [{**WASHER, "virtual": ["power"]}])
+    with pytest.raises(RenderError, match="washer.colour is not known; use ") as error:
+        render(tmp_path, [{**WASHER, "colour": "white"}])
+    assert "virtual" not in str(error.value)
+
+
+def test_the_state_still_follows_the_plug(tmp_path):
+    _, waits = readings_of(tmp_path, "dishwasher", {})
+    assert "'sensor.p'" in waits and "energy_meter_device" not in waits
+
+
+def test_every_sort_of_device_says_what_it_is_behind(tmp_path):
+    kinds = {"washer": {"state": "sensor.w_state"}, "kettle": None, "fridge": {"power": {"entity": "sensor.f"}}, "tv": {"player": "media_player.tv"}}
+    for behind in ("strip", None):
+        devices = [{"id": k, "kind": k, **({"behind": behind} if behind else {})} for k in kinds]
+        pkg = with_devices(tmp_path, devices, [{"id": k, **v} for k, v in kinds.items() if v])
+        assert {s["default_entity_id"].removeprefix("sensor.appliances_"): native(evaluate(s["attributes"]["behind"], {})) for s in sensors(pkg)} == dict.fromkeys(kinds, behind)
+
+
+def test_what_a_device_is_behind_stands_in_the_homes_list_only(tmp_path):
+    with pytest.raises(RenderError, match="washer.behind belongs in `devices` of the home inputs"):
+        render(tmp_path, [{**WASHER, "behind": "strip"}])
 
 
 def test_the_list_gives_the_order_and_the_other_entries_follow(tmp_path):
@@ -1507,6 +1562,66 @@ def test_a_fridge_is_checked(tmp_path, change, text):
         render(tmp_path, [{**FRIDGE, **change}])
 
 
+@pytest.mark.parametrize("kind", ["floor_heating", "water_heater"])
+def test_what_a_thermostat_switches_heats_or_rests(tmp_path, kind):
+    entry = {"id": "h", "kind": kind, "power": {"entity": "sensor.p"}}
+    for word, state, contact in [("1350", "heating", True), ("1.3", "idle", True), ("unavailable", "offline", False)]:
+        said_state, said = fridge_says(tmp_path, entry, {"sensor.p": (word, {"unit_of_measurement": "W"})})
+        assert (said_state, said["contact"], said["runs"], said["kind"]) == (state, contact, False, kind)
+    away = {"sensor.p": ("unavailable", {}, at(0), at(0)), "sensor.appliances_h": ("heating", {}, at(0), at(0))}
+    template = render(tmp_path, [entry])["template"][0]["variables"]["device"]
+    says = [native(evaluate(template, away, now=at(s), areas={}, stands={}))["state"] for s in (60, 180)]
+    assert says == ["heating", "offline"]
+
+
+def test_a_floor_heating_knows_its_thermostat(tmp_path):
+    entry = {"id": "h", "kind": "floor_heating", "power": {"entity": "sensor.p"}, "climate": "climate.floor"}
+    for mode, watts, state in [("heat_cool", "1350", "heating"), ("heat_cool", "1", "idle"), ("off", "1", "off"), ("off", "1350", "heating"), ("unavailable", "1", "idle")]:
+        said_state, said = fridge_says(tmp_path, entry, {"sensor.p": (watts, {"unit_of_measurement": "W"}), "climate.floor": (mode, {})})
+        assert (said_state, said["climate"]) == (state, "climate.floor"), (mode, watts)
+    assert "climate.floor" in render(tmp_path, [entry])["template"][0]["triggers"][2]["entity_id"]
+    for change, text in [({"climate": "sensor.x"}, "climate must be a climate entity"), ({"kind": "water_heater"}, "a water_heater has no climate")]:
+        with pytest.raises(RenderError, match=re.escape(text)):
+            render(tmp_path, [{**entry, **change}])
+
+
+@pytest.mark.parametrize("change, text", [
+    ({"state": "sensor.x"}, "a water_heater has no state"), ({"door": "binary_sensor.d"}, "a water_heater has no door"),
+    ({"power": None}, "needs power"), ({"power": {"entity": "sensor.p", "end_after": 5}}, "end_after")])
+def test_what_a_thermostat_switches_is_checked(tmp_path, change, text):
+    with pytest.raises(RenderError, match=re.escape(text)):
+        render(tmp_path, [{"id": "h", "kind": "water_heater", "power": {"entity": "sensor.p"}, **change}])
+
+
+@pytest.mark.parametrize("watts, unit, state", [
+    ("900", "W", "discharging"), ("-900", "W", "charging"), ("-0.9", "kW", "charging"), ("49", "W", "idle"), ("-49", "W", "idle"), ("0", "W", "idle"), ("unavailable", "W", "offline")])
+def test_a_battery_charges_gives_or_rests(tmp_path, watts, unit, state):
+    said_state, said = fridge_says(tmp_path, {"id": "b", "kind": "battery", "power": {"entity": "sensor.p"}}, {"sensor.p": (watts, {"unit_of_measurement": unit})})
+    assert (said_state, said["kind"], said["runs"], said["contact"]) == (state, "battery", False, state != "offline")
+    # A power with a sign is no reading of what it uses: it has a name of its own.
+    assert said["readings"] == {"flow": "sensor.p"}
+
+
+def test_a_battery_shows_what_its_meter_counts(tmp_path):
+    pkg = with_devices(tmp_path, [{"id": "b", "kind": "battery", "name": "Store", "meter": {"power": "sensor.in", "energy": "sensor.kwh"}}], [{"id": "b", "power": {"entity": "sensor.p", "above": 100}}])
+    text = pkg["template"][0]["sensor"][0]["attributes"]["readings"]
+    assert "sensor.energy_meter_device_b_power" in text and "'flow': 'sensor.p'" in text
+
+
+def test_a_battery_may_name_its_level_and_no_other_kind_may(tmp_path):
+    entry = {"id": "b", "kind": "battery", "power": {"entity": "sensor.p"}, "readings": {"level": "sensor.soc"}}
+    _, said = fridge_says(tmp_path, entry, {"sensor.p": ("0", {"unit_of_measurement": "W"})})
+    assert said["readings"] == {"flow": "sensor.p", "level": "sensor.soc"}
+    with pytest.raises(RenderError, match="level"):
+        render(tmp_path, [{**entry, "kind": "water_heater"}])
+
+
+def test_a_battery_keeps_its_state_over_a_short_silence(tmp_path):
+    away = {"sensor.p": ("unavailable", {}, at(0), at(0)), "sensor.appliances_b": ("discharging", {}, at(0), at(0))}
+    template = render(tmp_path, [{"id": "b", "kind": "battery", "power": {"entity": "sensor.p"}}])["template"][0]["variables"]["device"]
+    assert [native(evaluate(template, away, now=at(s), areas={}, stands={}))["state"] for s in (60, 180)] == ["discharging", "offline"]
+
+
 # --- what a device draws ----------------------------------------------------------------------------------
 
 def powers(tmp_path, entry, **listed):
@@ -1528,7 +1643,7 @@ def test_the_power_of_a_device_and_the_limit_made_of_it(tmp_path, listed, power,
 
 
 def test_every_kind_known_by_power_has_a_limit_to_start_with(tmp_path):
-    for kind in ("washer", "dryer", "washer_dryer", "dishwasher", "cooker", "oven", "hob", "kettle", "coffee_machine", "fridge"):
+    for kind in ("washer", "dryer", "washer_dryer", "dishwasher", "cooker", "oven", "hob", "kettle", "coffee_machine", "fridge", "floor_heating", "water_heater"):
         (tmp_path / kind).mkdir()
         assert powers(tmp_path / kind, {"id": "d", "kind": kind, "power": {"entity": "sensor.p"}})[2] > 0, kind
 

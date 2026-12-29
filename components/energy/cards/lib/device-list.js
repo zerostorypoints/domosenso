@@ -56,9 +56,9 @@ export function readDevices(hass, now = Date.now()) {
 const PREFIX = "sensor.appliances_";
 // An unavailable template sensor has lost its attributes: what the machine is stays known until it is gone.
 const known = new Map();
-export const clearMachines = () => known.clear();
+export const clearMachines = () => { known.clear(); sourceOf.clear(); };
 
-// [{entity, id, kind, name (null: by its kind), state, phase, since, ends, starts, finished, runs, stat, rate}], in their order.
+// [{entity, id, kind, name (null: by its kind), state, phase, since, ends, starts, finished, runs, stat, rate, area, areaName, behind}], in their order.
 // runs: whether it works in runs with an end. The sensor says so; one of `appliances` before 0.6.0 has `since` only then.
 export function machinesOf(hass) {
   const found = [];
@@ -74,6 +74,7 @@ export function machinesOf(hass) {
       phase: now.phase ?? null, since: now.since ?? null, ends: now.ends ?? null, starts: now.starts ?? null, finished: now.finished ?? null,
       runs: typeof a.runs === "boolean" ? a.runs : "since" in a,
       stat: a.readings?.energy ?? null, rate: a.readings?.power ?? null,
+      area: a.area == null ? null : String(a.area), areaName: a.area_name ?? null, behind: a.behind ?? null,
     } });
   }
   return found.sort((a, b) => a.order - b.order || (a.m.id < b.m.id ? -1 : 1)).map(({ m }) => m);
@@ -88,23 +89,24 @@ export function machineName(ctx, m) {
 
 // One list of both: the same counter, else the same power sensor, is the same device. The settings say what contains it; a machine keeps its own
 // name (SPEC-112). A machine they do not have is added; without a counter (`stat` null) it has only a power, and nothing says whether another
-// meter holds it already (the settings take no device without a counter): `apart`, ranked but not added up.
+// meter holds it already (the settings take no device without a counter): `apart`, ranked but not added up. So is a battery (`store`): what it takes is counted when it gives it back.
 // plugOf(id): the device of an entity whose device has one counter and one power sensor; the settings may name the one and the machine the other.
-// {rows: [{stat, rate, name, within, apart, machine (its id, or null), also: [names of other machines on this counter],
+// {rows: [{stat, rate, name, within, apart, store (only of a battery), machine (its id, or null), also: [names of other machines on this counter],
 //   meters: true where the settings and the machine name different counters}], unmetered: [names]}
 export function joined(devices, machines, nameOf, plugOf = () => null) {
   // Those with a counter first, so that the order of the machines decides nothing.
   const left = new Set([...machines.filter((m) => m.stat), ...machines.filter((m) => !m.stat)]), take = (test) => { const m = [...left].find(test); if (m) left.delete(m); return m; };
+  const store = (m) => (m?.kind === "battery" ? { apart: true, store: true } : {});
   const byMeter = new Map(devices.map((d) => [d, take((m) => m.stat === d.stat)]));
   const rows = devices.map((d) => {
     const m = byMeter.get(d) ?? (d.rate ? take((one) => one.rate === d.rate) : plugOf(d.stat) ? take((one) => !one.stat && one.rate && plugOf(one.rate) === plugOf(d.stat)) : undefined);
-    return { ...d, name: m ? nameOf(m) : d.name, rate: d.rate ?? m?.rate ?? null, apart: false, machine: m?.id ?? null, also: [], meters: !!m?.stat && m.stat !== d.stat };
+    return { ...d, name: m ? nameOf(m) : d.name, rate: d.rate ?? m?.rate ?? null, apart: false, machine: m?.id ?? null, also: [], meters: !!m?.stat && m.stat !== d.stat, ...store(m) };
   });
   const unmetered = [];
   for (const m of left) {
     const same = rows.find((r) => (m.stat ? r.stat === m.stat : m.rate && (r.rate === m.rate || (!!plugOf(m.rate) && plugOf(m.rate) === plugOf(r.stat)))));
     if (same) same.also.push(nameOf(m));
-    else if (m.stat || m.rate) rows.push({ stat: m.stat, rate: m.rate, name: nameOf(m), within: null, apart: !m.stat, machine: m.id, also: [], meters: false });
+    else if (m.stat || m.rate) rows.push({ stat: m.stat, rate: m.rate, name: nameOf(m), within: null, apart: !m.stat, machine: m.id, also: [], meters: false, ...store(m) });
     else unmetered.push(nameOf(m));
   }
   return { rows, unmetered };
@@ -121,5 +123,25 @@ export function plugs(hass) {
   }
   const of = new Map();
   for (const [device, { energy, power }] of by) if (energy.length === 1 && power.length === 1) for (const id of [...energy, ...power]) of.set(id, device);
+  for (const [entity, source] of virtualMeters(hass)) if (of.has(source)) of.set(entity, of.get(source));
   return (id) => of.get(id) ?? null;
+}
+
+// ---- Virtual meters (SPEC-115): energy-meter gives each device a counter and a power of its own, and says in `source` what they read.
+const VIRTUAL = /^sensor\.energy_meter_device_.+_(power|energy)$/;
+const sourceOf = new Map();
+// [[the virtual meter's entity, what it reads]]; one that is away has lost its attributes and is known from before.
+function virtualMeters(hass) {
+  const out = [];
+  for (const [entity, st] of Object.entries(hass?.states ?? {})) {
+    if (!VIRTUAL.test(entity)) continue;
+    if (st.attributes?.component === "energy-meter") sourceOf.set(entity, st.attributes.source);
+    if (sourceOf.get(entity)) out.push([entity, sourceOf.get(entity)]);
+  }
+  return out;
+}
+// (id) -> the virtual meter's entity for what it reads, else the id itself: the settings may still name the plug.
+export function virtualOf(hass) {
+  const by = new Map(virtualMeters(hass).map(([entity, source]) => [source, entity]));
+  return (id) => by.get(id) ?? id;
 }

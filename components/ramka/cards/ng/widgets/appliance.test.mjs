@@ -508,3 +508,16 @@ test("the picture moves only when the door itself changes", async () => {
   assert.doesNotMatch(text.replace(/:host\(\[data-turning\]\)[^{]*\{[^}]*\}/g, ""), /\.frame[^{]*\{[^}]*transition|\.glass, \.open \{ transition/);
   sheet.destroy();
 });
+
+test("a battery's window follows its level, also while its state stays", async () => {
+  const { mountMachine } = await fresh();
+  const h = host(), battery = (level) => options({ machine: machine({ kind: "battery", state: "charging", phase: null, door: null, level }) }), m = mountMachine(h, battery(40)), high = () => layer(h, "charge").style.height;
+  assert.equal(high(), "40%");
+  m.update(battery(41));
+  assert.equal(high(), "41%");
+  m.update(battery(null));
+  assert.equal(high(), "0%");
+  run(1000);
+  assert.equal(asked.size, 0, "nothing moves");
+  m.destroy();
+});

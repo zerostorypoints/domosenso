@@ -23,7 +23,8 @@ def load(path):
     return yaml.load(Path(path).read_text(), Loader=Loader)
 
 
-SDM = load(COMP / "esphome/models/sdm630.yaml")
+MODELS = {p.stem: load(p) for p in sorted((COMP / "esphome/models").glob("*.yaml"))}
+SDM = MODELS["sdm630"]
 FILES = {name: yaml.load(text, Loader=Loader) for name, text in render_device_files(COMP, DEMO)}
 METERS = [f for file in FILES.values() for k, p in file["packages"].items() if k != "gateway" for f in p["files"]]
 
@@ -55,19 +56,31 @@ def test_the_sdm630s_registers():
     assert {k: at[f"${{name_{k}}}"] for k in want} == want
 
 
-def test_a_silent_meter_leaves_no_old_value():
-    every = {c["id"]: seconds(c["update_interval"]) for c in SDM["modbus_controller"]}
-    for s in SDM["sensor"]:
+def test_the_sdm120s_registers():
+    sensors = MODELS["sdm120"]["sensor"]
+    assert all((s["register_type"], s["value_type"]) == ("read", "FP32") for s in sensors)
+    assert {s["name"].removeprefix("${name_").removesuffix("}"): s["address"] for s in sensors} == {
+        "voltage": 0, "current": 6, "power": 12, "apparent_power": 18, "reactive_power": 24, "power_factor": 30, "frequency": 70,
+        "energy_imported": 72, "energy_exported": 74, "reactive_energy_imported": 76, "reactive_energy_exported": 78,
+        "power_demand": 84, "power_demand_max": 86, "power_import_demand": 88, "power_import_demand_max": 90, "power_export_demand": 92,
+        "power_export_demand_max": 94, "current_demand": 258, "current_demand_max": 264, "energy_total": 342, "reactive_energy_total": 344}
+
+
+@pytest.mark.parametrize("model", MODELS.values(), ids=MODELS)
+def test_a_silent_meter_leaves_no_old_value(model):
+    every = {c["id"]: seconds(c["update_interval"]) for c in model["modbus_controller"]}
+    for s in model["sensor"]:
         timeout = [seconds(f["timeout"]) for f in s["filters"] if "timeout" in f]
         assert timeout and timeout[0] > every[s["modbus_controller_id"]], s["name"]
 
 
-def test_the_bus_check_knows_what_the_file_reads():
-    found = []
-    for c in SDM["modbus_controller"]:
-        at = sorted(s["address"] for s in SDM["sensor"] if s["modbus_controller_id"] == c["id"])
+@pytest.mark.parametrize("name", MODELS)
+def test_the_bus_check_knows_what_the_file_reads(name):
+    model, found = MODELS[name], []
+    for c in model["modbus_controller"]:
+        at = sorted(s["address"] for s in model["sensor"] if s["modbus_controller_id"] == c["id"])
         found.append({"every": seconds(c["update_interval"]), "reads": 1 + sum(b - a != 2 for a, b in zip(at, at[1:])), "registers": 2 * len(at)})
-    assert found == models()["sdm630"]["polls"]
+    assert found == models()[name]["polls"]
 
 
 def test_nothing_writes_to_a_meter():
@@ -83,6 +96,18 @@ def test_the_device_file_gives_every_name_the_model_asks_for():
         assert set(m["vars"]) == asked
         names = [v for k, v in m["vars"].items() if k.startswith("name_")]
         assert len(names) == 49 == len(set(names))
+
+
+def test_the_device_file_names_what_a_meter_of_one_phase_reads():
+    inputs = copy.deepcopy(DEMO)
+    inputs["meters"][-1].update(phases=1)
+    inputs["meters"][-1]["source"]["modbus"]["model"] = "sdm120"
+    (_, text), = render_device_files(COMP, inputs)
+    names = yaml.load(text, Loader=Loader)["packages"][f"meter_{inputs['meters'][-1]['id']}"]["files"][0]
+    assert names["path"].endswith("/sdm120.yaml")
+    assert set(names["vars"]) == set(re.findall(r"\$\{(\w+)\}", (COMP / "esphome/models/sdm120.yaml").read_text()))
+    assert (names["vars"]["name_online"], names["vars"]["name_power"], names["vars"]["name_energy_imported"], names["vars"]["name_energy_exported"]) == (
+        "Online", "Power", "Energy imported", "Energy exported")
 
 
 def test_the_default_names_give_the_ids_the_package_reads():

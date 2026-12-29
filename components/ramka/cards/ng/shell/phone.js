@@ -2,12 +2,13 @@
 // share the height; on a phone the page is one column that scrolls and every card has the height its content needs. The rules stand
 // here in one place, after the pages' own, and only under the shell's data-form: nothing in this file reaches the tablet.
 // What a widget changes inside itself stands in the widget, under :host([data-form="phone"]).
+// The status page's root is `div.st`: other pages call a state's words `.st` too.
 const P = '.stage[data-form="phone"][data-ui="dashboard"]';
 
 export const PHONE_CSS = `
-${P} :is(.clim, .ctl > .ctrl:not([hidden]), .air, .cal, .st, .pl, .amb[data-layout="home"] > .amb-base) {
+${P} :is(.clim, .ctl > .ctrl:not([hidden]), .air, .cal, div.st, .pl, .amb[data-layout="home"] > .amb-base) {
   display: flex; flex-direction: column; flex-wrap: nowrap; gap: var(--page-gap); height: 100%; min-height: 0; overflow: hidden auto; scrollbar-width: none; overscroll-behavior-y: contain; }
-${P} :is(.clim, .ctl > .ctrl, .air, .cal, .st, .pl, .amb[data-layout="home"] > .amb-base) > * { flex: none; max-height: none; }
+${P} :is(.clim, .ctl > .ctrl, .air, .cal, div.st, .pl, .amb[data-layout="home"] > .amb-base) > * { flex: none; max-height: none; }
 
 /* Climate */
 ${P} .clim .ccol { gap: var(--page-gap); }
@@ -38,11 +39,14 @@ ${P} .cal .legend { flex-wrap: wrap; gap: 4px 14px; }
 ${P} .cal .wd { flex: none; min-height: 52px; padding: 8px 0; }
 ${P} .cal .wd .e { white-space: normal; align-items: baseline; }
 
+/* Appliances: beside the picture of a room's one device a state of two words rather gets smaller than it takes a second line. */
+${P} .apl[data-count="1"][data-words="beside"] .say:has(> .pw:not([hidden])) > .big { font-size: max(var(--t-title), min(var(--most), calc(100cqw / var(--whole)))); }
+
 /* Status: two in a row upright, four on its side; the tiles measure themselves, so their rows have a height. */
-${P} .st { grid-template: none !important; }
-${P} .st .st-sec { grid-template-rows: auto auto; }
-${P} .st .st-grid { grid-template-columns: repeat(auto-fill, minmax(min(46%, 160px), 1fr)) !important; grid-template-rows: none !important; grid-auto-rows: 132px; gap: var(--page-gap); }
-${P} .st .stile[data-flow="advice"] .sv { font-size: var(--v-xs); white-space: normal; overflow: visible; }
+${P} div.st { grid-template: none !important; }
+${P} div.st .st-sec { grid-template-rows: auto auto; }
+${P} div.st .st-grid { grid-template-columns: repeat(auto-fill, minmax(min(46%, 160px), 1fr)) !important; grid-template-rows: none !important; grid-auto-rows: 132px; gap: var(--page-gap); }
+${P} div.st .stile[data-flow="advice"] .sv { font-size: var(--v-xs); white-space: normal; overflow: visible; }
 
 /* Plants: one under another, all of them. */
 ${P} .pl .pl-grid { flex: none; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)) !important; grid-template-rows: none !important; gap: var(--page-gap); }
@@ -99,6 +103,7 @@ ${P}:not([data-upright]) .apl .row { flex: none; grid-auto-flow: row; grid-auto-
 ${P}:not([data-upright]) .apl[data-roomy] .row { grid-auto-rows: 460px; }
 ${P}:not([data-upright]) .apl[data-curves] .row { grid-auto-rows: 372px; }
 ${P}:not([data-upright]) .apl .apc .big { --most: var(--v-s); }
+${P} .apc { --least: var(--t-cap); }
 ${P} .apc .fact i { font-size: max(.55em, var(--t-cap)); }
 
 /* Settings: a finger's height, and a long word breaks. */

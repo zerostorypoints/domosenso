@@ -150,9 +150,9 @@ def test_all_components_declare_translated_capabilities_and_render_bindings(tmp_
                 assert text['title'] and text['description'] and 1 <= len(text['examples']) <= 3
         source = ROOT / 'examples' / 'demo-home' / 'inputs' / f'{cid}.yaml'
         inputs = yaml.safe_load(source.read_text()) if source.exists() else examples[cid]
-        # A component that must have the home inputs renders with the demo home's.
+        # A component that must have the home inputs, or whose demo inputs ask for them, renders with the demo home's.
         home = (yaml.safe_load((ROOT / 'examples/demo-home/home.inputs.yaml').read_text())
-                if manifest.get('uses_home') is True else None)
+                if manifest.get('uses_home') is True or cid == 'energy-meter' else None)
         render_component(root, inputs, tmp_path / cid, **({'home': home} if home else {}))
         bindings = yaml.safe_load((tmp_path / cid / 'assistant-bindings.yaml').read_text())
         from assistant_contract import compile_profile

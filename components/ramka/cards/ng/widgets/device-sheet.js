@@ -74,7 +74,7 @@ function focused(root) {
 function lineOf(ctx, d) {
   if (d.gone) return [ctx.t("ng.device.gone")];
   if (!d.machine) return [d.stat, d.rate].filter((id) => id && ctx.hass.states[id]).every((id) => GONE.includes(ctx.hass.states[id].state)) ? [ctx.t("ng.appliances.state.offline")] : [];
-  const m = d.machine, s = lines(ctx, m, new Date());
+  const m = d.machine, s = lines(ctx, m, new Date(), { paid: false });
   if (m.climate) return [s.status, ...s.small];
   if (!runs(m)) return [s.status, m.door && m.state !== "offline" ? ctx.t(`ng.appliances.door.${m.door}`) : "", m.area_name].filter(Boolean);
   // While a time is counted `big` is that time; a phase without one stands there itself.
