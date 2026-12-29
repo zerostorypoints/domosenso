@@ -249,6 +249,8 @@ export function matrix() {
     // What the sun should give (SPEC-107): long summer days and short ones, in the longest names.
     cases.push({ name: `energy-forecast-day-${s}`, query: { ...page, theme: "light", energy: "sun", lang: "de", page: "energy/forecast", expect: "energy-forecast-card" }, width, height });
     cases.push({ name: `energy-forecast-night-${s}`, query: { ...page, theme: "dark", energy: "night", lang: "pl", page: "energy/forecast", expect: "energy-forecast-card" }, width, height });
+    // Editorial's cards have no colour of their own: the bars must show all the same.
+    for (const k of Object.keys(THEMES)) cases.push({ name: `energy-forecast-editorial-${k}-${s}`, query: { ...page, theme: THEMES[k], look: "editorial", energy: "sun", lang: "pl", page: "energy/forecast", expect: "energy-forecast-card" }, width, height });
     // Does the tariff pay (SPEC-116).
     cases.push({ name: `energy-tariff-day-${s}`, query: { ...page, theme: "light", energy: "sun", lang: "de", page: "energy/tariff", expect: "energy-tariff-card" }, width, height });
     cases.push({ name: `energy-tariff-night-${s}`, query: { ...page, theme: "dark", energy: "night", lang: "pl", page: "energy/tariff", expect: "energy-tariff-card" }, width, height });
@@ -282,6 +284,7 @@ export function matrix() {
   for (const s of ["500x860", "1100x600", ...SIZES]) for (const [lang, theme] of [["pl", "dark"], ["de", "light"]]) {
     const [width, height] = size(s);
     cases.push({ name: `weather-page-${lang}-${s}`, query: { ui: "dashboard", placement: "near", theme, lang, energy: "mix", weather: "weather,radar,clouds", page: "weather", expect: ".wx-week" }, width, height });
+    cases.push({ name: `weather-page-editorial-${lang}-${s}`, query: { ui: "dashboard", placement: "near", theme, look: "editorial", lang, energy: "mix", weather: "weather,radar,clouds", page: "weather", expect: ".wx-week" }, width, height });
   }
   // Its long names beside the pill and the bell, also with Home Assistant's own sidebar and on an upright tablet.
   for (const s of ["800x1280", "908x800", "1024x768", ...SIZES]) for (const lang of ["pl", "de"]) {

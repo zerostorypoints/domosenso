@@ -64,7 +64,7 @@ const CSS = `
 .wx-playback[hidden]{display:none}
 .wx-track{height:.46em;border-radius:1em;background:var(--line);position:relative;flex:1}
 .wx-track:after{content:"";position:absolute;inset:0 auto 0 0;width:var(--at);border-radius:1em;background:var(--out)}
-.wx-track i{position:absolute;top:50%;left:var(--at);transform:translate(-50%,-50%);width:.9em;height:.9em;border-radius:50%;background:var(--out);box-shadow:0 0 0 .11em var(--card-bg);z-index:1}
+.wx-track i{position:absolute;top:50%;left:var(--at);transform:translate(-50%,-50%);width:.9em;height:.9em;border-radius:50%;background:var(--out);box-shadow:0 0 0 .11em var(--card-tone);z-index:1}
 .wx-map:has(.wx-playback){grid-template-rows:minmax(0,1fr) auto auto}
 .wx-map .wx-state{font-variant-numeric:tabular-nums}
 .wx-controls{display:flex;gap:.7cqw;flex-shrink:0}

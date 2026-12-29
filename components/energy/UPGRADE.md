@@ -1,5 +1,10 @@
 # energy: upgrade notes
 
+## 0.14.2
+
+Nothing to do. `custom:energy-forecast-card` draws its bars again where the cards have no colour of their own, as in Ramka's look Editorial: there the bars, the lines under the days
+and the outlines of the forecast were missing.
+
 ## 0.14.1
 
 Nothing to do. New is `custom:energy-tariff-card` with the input `tariffs` (SPEC-116): whether the home's electricity tariff pays, for a day, a week, a month and twelve months. It says

@@ -36,7 +36,7 @@ export const nearDay = (date, now) => [0, 1].find((n) => midnight(now, n) === da
 export const LIMITS = [0.1, 0.25, 0.5, 0.75];
 export const level = (share) => LIMITS.filter((x) => share >= x).length;
 // One hue, the sun's own in even steps from near the card to its full colour: weak recedes, by night and by day.
-export const LEVELS = [28, 46, 64, 82, 100].map((part) => `color-mix(in oklab, var(--s2) ${part}%, var(--card-bg))`);
+export const LEVELS = [28, 46, 64, 82, 100].map((part) => `color-mix(in oklab, var(--s2) ${part}%, var(--card-tone))`);
 
 // The hours with sun on any of the days, as [first, last]: every day keeps the same axis.
 export function sunHours(days) {

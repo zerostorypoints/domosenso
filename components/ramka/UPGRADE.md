@@ -2,6 +2,10 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.80.2 (2026-12-29) · Weather's marks in the look Editorial
+
+Nothing to do. In Editorial the button *Now* of the hourly weather is filled again while it is on, and the point on the radar's time line has its edge.
+
 ## 0.80.1 (2026-12-29) · Photos: a folder stays ticked when one inside it is unticked
 
 Restart Home Assistant after the deploy and reload the settings page. The choice is kept. In the album
