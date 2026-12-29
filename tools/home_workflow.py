@@ -9,7 +9,10 @@ from agent_workspace import workspace, WorkspaceError
 from domosenso_cli.home import HomeConfig
 
 SKILLS = ('check-home-upgrades', 'stage-home-update')
-FILES = (*(f'.ai/skills/{skill}/SKILL.md' for skill in SKILLS), 'docs/HOME_STAGING.md')
+FILES = (
+    *(f'.ai/skills/{skill}/SKILL.md' for skill in SKILLS),
+    'docs/HOME_STAGING.md', 'docs/INSTALLATION_INSPECTION.md', 'docs/HOME_GRAPH.md',
+)
 LINKS = {
     f'{client}/skills/{skill}': f'../../.ai/skills/{skill}'
     for client in ('.agents', '.claude')

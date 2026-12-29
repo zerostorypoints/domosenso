@@ -7,34 +7,27 @@ before choosing a tablet or deciding where to run Home Assistant.
 
 ## Start here: `/onboard-home`
 
-Clone this repository with its tags, open it in Claude Code and type `/onboard-home` (Codex: ask for
-the `onboard-home` skill). The agent asks about your Home Assistant host and how you will reach it,
-reads your hardware and the integrations Home Assistant discovered on your network (`domosenso
-recommend --from-ha`, `domosenso discover`), recommends components and the hardware still missing,
-explains the Ramka and checks your tablet if you want one, creates your home repository in a
-directory outside this one, offers to keep it in a private GitHub repository, adds `backup` with values read from your Home Assistant, and stops at
-`deploy production --plan`. It reads your Home Assistant freely and writes nothing to it until you
-type yes. From an empty directory instead: tell the agent to read
-`<catalog>/.ai/skills/onboard-home/SKILL.md` and follow it.
+Open a trusted worktree and describe your goal in Codex or Claude Code.
+The [home onboarding guide](HOME_ONBOARDING.md) covers project discovery, startup,
+adoption, demo and continuation. The agent follows the [skill](../.ai/skills/onboard-home/SKILL.md),
+prepares a private home, shows a preview and asks before changing HA.
+The following sections cover the individual operator steps for reference.
 
-The rest of this page is what the skill does, step by step, for reference.
-
-## Release status (2026-10-23)
+## Release status
 
 - The selected released components have field evidence from one personal installation. This is
   an early-stage framework, not a record of completed customer projects. Check each manifest's
   `tested.homes`; an unknown count and zero tested homes mean different things.
 - The supported onboarding path is **Home Assistant Container** on a Docker host reached over
-  key-based SSH. Home Assistant 2026.9.2 is the checked baseline. The existing-installation path
+  key-based SSH. Check the pinned HA version in the catalog README. The existing-installation path
   has been used on a Synology NAS; other hosts need validation. Home Assistant OS
   has a deploy target of its own, tested in one home with one component: [below](#home-assistant-os).
-- Ramka's published `ramka/0.2.0` release supports optional climate, air, plants and photo pages.
+- The historical `ramka/0.2.0` release introduced optional climate, air, plants and photo pages.
   Its one tested layout covers 1024–1280 × 720–800 CSS px in landscape. The manifest contains
   `media_player_contract`; the documented audio integration was tested with Hegel H400 through
   `hegel_streaming`. Other players need their own contract and behavior checks.
 - The host-installation path, tablet probe and HTTP proxy tools exist and have local-container
-  checks. This does not establish field validation on every host or tablet. There is no
-  installable scene-simulation staging environment for a new home yet.
+  checks. This does not establish field validation on every host or tablet. Use [isolated staging](HOME_STAGING.md) and provide the relevant fixtures.
 - `remote-access` is development work: it has **no published component tag** and its manifest
   records zero tested homes as packaged. It is not included in the released website catalog.
   Do not present it as an installable release or automatically add it during onboarding.
@@ -215,7 +208,7 @@ and a gate's captured code from gate-remote. Write such a file in the home, then
 uv run --project ~/path/to/domosenso domosenso private adopt esphome/secrets.yaml
 ```
 
-A new clone or git worktree of the home has no links yet: `status` names them
+Review the private folder for unrelated files and archives before linking. A new clone or git worktree of the home has no links yet: `status` names them
 (`private-link <path> missing`) and `domosenso private link` creates them. Removing a worktree removes
 only the links. The folder holds the only copy of these files, so include it in your backup; Time
 Machine and most backup tools cover `~/.config` unless it was excluded.
@@ -294,9 +287,8 @@ Start small: `backup` first (no hardware), then one component whose hardware you
 
 ## With a coding agent, after onboarding
 
-`/onboard-home` copies `examples/home-template/AGENTS.md` and `CLAUDE.md` into your home repository
-and fills in the placeholders (host, container, paths). From then on open the agent in your home
-repository for everyday work; it may read your Home Assistant freely and asks before any write to it.
+Open the private home in its own worktree. The agent reads AGENTS.md and docs/HOME.md,
+checks current evidence and preserves local changes. See [return to the home](HOME_ONBOARDING.md#return-to-the-home).
 
 ## Giving back
 

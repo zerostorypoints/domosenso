@@ -75,8 +75,8 @@ export function articleMarkdown(a:Article):string{
 export function getStartedMarkdown():string{
  return markdownPage('/get-started/','Get started',[
   'Give your coding agent a framework to work with. It helps you choose components, prepare configuration and inspect a deployment plan for your Home Assistant setup.',
-  '## Before you start\n\n'+list(['Installation: Home Assistant Container, or a Docker host to install it on','Host access: SSH, key-based, with Docker available','Local tools: Git, GitHub CLI (gh), uv, Claude Code or Codex','Field-tested host: Synology NAS with Container Manager']),
-  `## Open the framework with your agent\n\n${fence(installCommands,'bash')}\n\nIn Claude Code, run \`/onboard-home\`. In Codex, start \`codex\` instead and ask it to use the onboard-home skill. You can begin with this prompt:\n\n> ${starterPrompt}`,
+  '## Before you start\n\n'+list(['Local tools: Git, Python 3, uv and Claude Code or Codex','Start offline or use your existing home project. GitHub hosting is optional.']),
+  `## Open the framework with your agent\n\n${fence(installCommands,'bash')}\n\nIn Claude Code, run \`/onboard-home\`. For Codex, replace \`claude\` with \`codex\` in the last command. You can begin with this prompt:\n\n> ${starterPrompt}`,
   `## No Home Assistant yet?\n\n${noHomeAssistant.join('\n\n')}`,
   `Full guide: ${origin}/docs/getting-started/index.md`,
  ]);

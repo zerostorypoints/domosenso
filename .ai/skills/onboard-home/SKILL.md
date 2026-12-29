@@ -1,12 +1,12 @@
 ---
 name: onboard-home
-description: Start a new home on Domosenso from an empty directory - interview the owner about their Home Assistant host and how they will reach it, scan their Home Assistant for hardware and discovered integrations, recommend catalog components and the hardware still missing, explain the Ramka wall tablet and check their tablet, create the home repository with domosenso init and the home template, add backup with inputs read from their Home Assistant, and stop at deploy production --plan. Use when someone starts a new home, onboards, or asks where to begin.
+description: Use when someone wants to set up or resume a home, adopt an existing HA installation, explore a demo or choose a Frame profile. Discover private projects, check current evidence and prepare a reviewed plan in the owner's language.
 ---
 
 # onboard-home
 
-The entry point for a new home (SPEC-009, SPEC-010, SPEC-011). The person running it owns the home
-and its Home Assistant. Talk to them in their language; files in the catalog stay English.
+Use [Home onboarding and management](../../../docs/HOME_ONBOARDING.md) for SPEC-120.
+Build on SPEC-009, SPEC-011 and the inspection guide. The agent runs operator commands.
 
 ## Rules for the whole session
 
@@ -31,11 +31,36 @@ and its Home Assistant. Talk to them in their language; files in the catalog sta
   there is no home: pass `--from-ha <HA URL> --token-file <token file>` (and `--catalog <catalog>` to
   `recommend`); after `init`, `--from-ha production`.
 
-## 0. Before starting
+## 0. Start with the goal
 
-- This catalog checkout has its tags: `git -C <catalog> tag -l '*/*'` lists `backup/0.1.0` and the
-  others; if not, `git -C <catalog> fetch --tags`.
-- `git`, `uv` and `ssh` are installed; Docker on their computer is not needed for onboarding.
+Verify the actual checkout, linked worktree, branch and instructions for each repository.
+If launched from a parent workspace, explicitly read the selected worktree's AGENTS.md,
+CLAUDE.md and applicable skills. Check the catalog's workspace guard and skill links.
+Report missing hook records independently of CLI results. Keep home and catalog work separate.
+
+Ask for the owner's goal and resolve only the missing facts. Check for an existing home in
+the current directory and run `domosenso homes --root <workspace> --json` on the intended
+parent. Reconcile linked checkouts with their Git common directory. A missing id, a duplicate
+or a stale checkout needs a journal check. Do not select a home by name or device alone.
+
+- **Existing project.** Read its rules, lock, notes, private journal and `status`.
+  Inspect existing evidence first. Continue with the requested capability. Skip init.
+- **Existing installation without a project.** Inspect an approved HA copy as in
+  [installation inspection](../../../docs/INSTALLATION_INSPECTION.md). Prepare a linked private
+  worktree and use section 6 with `--backup`. For an incomplete export use `--snapshot` only from the same home and period.
+  Check local overrides, existing inventory, bindings,
+  history and client behavior before suggesting a render. No SSH required for this step.
+- **Standalone.** Confirm which device hosts HA. Use the [Frame guide](../../../docs/FRAME_INSTALLATION.md).
+  Use `--onboard standalone` without a deployment target. Preserve its own data. Skip Container
+  steps, Companion commands and cross-home deployment.
+- **Demo.** Use the catalog's fictional demo only. Skip private setup, access and deployment.
+- **Running HA or no HA yet.** Continue below for supported hosts. For exploration use
+  `recommend --have` or read-only HA discovery first. Request SSH details only for host work.
+  If hardware is undecided, a private `--onboard unknown` project can start offline.
+
+Check the selected catalog's local tags before recommending releases. Show what already works,
+what is missing, how the desired screen or automation will behave, and one proposed package.
+Offer an isolated preview before the deployment decision. Do not require GitHub for local work.
 
 ## 1. Interview: host and access
 
@@ -54,8 +79,8 @@ One short question at a time, with a default where there is one.
    mounted as `/config`), **HA URL** as seen from their computer, **token file** path. Take the
    answers as typed and do not debug them by hand: `domosenso check-target` tests each one in step
    6 and names the fix.
-4. **How they will reach Home Assistant.** Explain the ways and record their choice (step 6 writes
-   it into the home's `AGENTS.md`):
+4. **How they will reach Home Assistant.** Explain the ways and record their choice
+   in the private handoff:
 
    | way | what it needs | in Domosenso |
    |---|---|---|
@@ -67,9 +92,8 @@ One short question at a time, with a default where there is one.
    | port forwarding on the router | — | advise against it |
 
    Change nothing on their router, at Cloudflare or at Nabu Casa.
-5. **A dedicated always-on screen?** An Android tablet on the wall is the Ramka (section 5). A phone
-   or an iPad as that screen is not supported: the Ramka's layout is tested on one landscape tablet
-   size, and it drives the screen with Android Companion app commands.
+5. **A dedicated screen?** Identify HA web, Companion, native Frame or standalone.
+   Read the selected release and actual dashboard before applying the client-specific steps below.
 6. **What they want**: wall tablet, climate overview, backups, plants, lights, presence, awnings,
    music on the tablet, electricity (solar panels, battery, tariff, what the washing machine does: later, with the
    skill `set-up-energy`), anything else.
@@ -117,12 +141,7 @@ Settings → System → Repairs → ⋮ → System information names the install
    --token-file <token file>`. `FAIL docker blocked by Protection mode`: step 1 again. Read
    `configuration.yaml` with
    `ssh <host> sudo -n docker exec homeassistant cat /config/configuration.yaml`.
-   In the home's `AGENTS.md` replace two bullets of the template. "Home Assistant runs as a
-   Container ...": "Home Assistant OS. Its apps and settings are the owner's; a component's compose
-   services do not run here." The production bullet: "Production: `<production host>`, an `ssh-haos`
-   target, Home Assistant at `<production URL>`. Reached through the app Advanced SSH & Web Terminal
-   with Protection mode off: the owner starts it before `check-target`, `snapshot` or `--plan`, and
-   stops it after `verify`." `<container>` and `<config path on the host>` do not apply.
+   Use `--onboard haos` and record host-specific limitations in the private handoff.
 4. **Section 7 is replaced.** `backup` is refused on Home Assistant OS. **They** turn on automatic
    backups with a copy off the machine (Settings → System → Backups). A fresh full backup exists
    before the first `--apply`: check it, do not assume it. The first component is one that lists
@@ -259,11 +278,16 @@ Present, in this order:
   device. Owners coming from Home Assistant OS look for an add-on and find none. The skill
   `add-component` installs each of them later, one component at a time.
 
-Confirm with them which components they want eventually. Only `backup` is added today.
+Confirm which components they want. Offer the optional `backup` example only for a
+compatible Container installation, with the owner's agreement.
 
 ## 5. The Ramka and its tablet (only if they want the wall tablet)
 
-**What it is.** A wall tablet showing Home Assistant full-screen through the Companion app. A radar
+For NG use [set-up-ramka-ng](../set-up-ramka-ng/SKILL.md) and check existing registered
+pages and variants. For native Frame use the Frame guide. The following example describes
+the original Companion setup only.
+
+**Companion example.** A wall tablet showing Home Assistant full-screen through the Companion app. A radar
 next to it (`hlk-ld2410c` on a `bermuda-presence` node) wakes the screen when someone is in the
 room; with nobody there for `off_delay_s` (300 s by default) the screen goes off. Brightness follows
 the tablet's light sensor. Modes: `off`, `ambient`, `controls`, `calendar`.
@@ -274,9 +298,8 @@ the tablet's light sensor. Modes: `off`, `ambient`, `controls`, `calendar`.
 - controls: a hand near the screen (100 cm for 1 s) or a tap — music, awnings, lights;
 - calendar: a button on the controls opens the agenda.
 
-**What each page needs** (show which of them their hardware fills; from ramka 0.2.0 climate, air,
-plants and photos are optional — a page whose input is absent is left out of the rotation; from
-0.3.0 the status page too, with `status_page: false`):
+**Companion page examples.** Confirm the actual release's input schema, pages and configured rotation.
+Use the owner's goal to choose pages with real data.
 
 | page | needs |
 |---|---|
@@ -287,9 +310,6 @@ plants and photos are optional — a page whose input is absent is left out of t
 | status | awnings, contacts, power, locks — all optional; `status_page: false` drops the page (0.3.0), for a home whose controls screen already shows what it would |
 | now playing, controls | a `media_player` meeting the Ramka's `media_player_contract`; covers and lights optional |
 | calendar | a `calendar` entity — required |
-
-In 0.1.2 `air`, `plants`, `climate` and `photo_dir` are required; take 0.2.0 or newer for a home
-without them.
 
 **Which tablet.** Stop at the first that answers:
 
@@ -347,16 +367,25 @@ a device file through a pull request they agree to — model facts only.
 
 ## 6. Start the home repository
 
+Only for a new project. Follow the [linked worktree procedure](../../../docs/HOME_ONBOARDING.md#prepare-a-new-local-project).
+Use a stable catalog source and explicit unused id. The agent prepares the local repository and
+empty named worktree after owner approval. For offline setup run
+
 ```bash
-mkdir -p <home> && git -C <home> init
-uv run --project <catalog> domosenso --home <home> init --catalog <absolute catalog path> \
+uv run --project <catalog> domosenso --home <worktree> init --catalog <source> --id <id> --onboard <profile> [--backup <copy>]
+```
+
+Offline setup stops at handoff, status and a proposed plan. Leave targets empty. Never copy a
+backup or its registry, credentials, scripts or raw report into Git. For a live Container target
+with confirmed settings use the following instead. For HAOS use the flags in section 1.2.
+
+```bash
+uv run --project <catalog> domosenso --home <worktree> init --catalog <source> --id <id> --onboard container \
   --target production --host <user@host> --docker '<docker command>' --container <container> \
   --config <config path on the host> --url <HA URL> --token-file <token file>
 ```
 
-`init` writes `domosenso.yaml` and `domosenso.lock`. (A local catalog path reads tags from this
-clone: new versions arrive with `git -C <catalog> fetch --tags`. The git URL works too and mirrors
-into `<home>/.domosenso/cache`.)
+For the remainder of this skill, <home> means the owned home worktree.
 
 1. **Target.** `init` wrote the `production` target from the interview answers (the URL
    normalised) and tested it; both files stay when a check fails. No staging target unless they
@@ -375,26 +404,14 @@ into `<home>/.domosenso/cache`.)
    - `domosenso snapshot production --out .domosenso/snap/before-onboarding.json` ends in `ok`
      (URL and token work). The file is not committed; it holds the HA version, entities,
      automations, config entries and resources — use it below instead of further API calls.
-3. **Agent instructions.** Copy `<catalog>/examples/home-template/AGENTS.md` and `CLAUDE.md` into
-   the home. Replace these placeholders: `<home name>`, `<catalog checkout or git remote>`, the two
-   `<version>` (HA from the snapshot's `ha_version`; ESPHome: "not used" if they have none),
-   `<production host>`, `<container>`, `<config path on the host>`, `<production URL>`,
-   `<language>`. Without staging, replace the staging bullet with: "Staging: none yet. A change
-   goes to production after `deploy production --plan`, with `snapshot` before and `verify` after;
-   `rollback` restores." `<config_dir>`, `<esphome_dir>`, `<id>`, `<version>` in command syntax are
-   not placeholders. Afterwards grep the file for each placeholder above; none may remain.
-   Add one line after the production bullet with how they reach Home Assistant (step 1.4): the
-   internal URL and the remote way, or "remote: none".
-4. **configuration.yaml.** Read it from the target (`mkdir -p <home>/home-assistant` first):
-   `ssh <host> <docker> exec <container> cat /config/configuration.yaml > <home>/home-assistant/configuration.yaml`.
-   A rendered package is loaded only through `homeassistant: packages: !include_dir_named packages`.
-   If that is missing, add it (merge into an existing `homeassistant:` key); if they include
-   packages another way (`!include_dir_merge_named`, another directory), stop and ask. This file
-   is the home's from now on and the deploy carries it. Never copy `secrets.yaml`, `.storage/` or
-   the database.
-5. **`.gitignore`.** Copy `<catalog>/examples/home-template/.gitignore` into the home (secrets,
-   tokens, `.storage/`, the database, `.domosenso/`, staging data). Commit: "Start the home on
-   Domosenso".
+3. **Agent instructions.** Init created local instructions and shared skills. Check both client
+   links. Complete docs/HOME.md in the owner's language with client, date, decisions and unknowns.
+4. **configuration.yaml.** Inspect the current configuration privately. Prepare reviewed
+   configuration only for managed deployments. Preserve includes, local work and secret references.
+   Check the packages layout before adding packages. Reconcile differing layouts explicitly.
+5. **Privacy.** Check ignored files and the staged diff. Never commit secrets, raw HA copies
+   or snapshots. Save the reviewed project locally. For local-only projects follow the
+   handoff in the guide. Skip GitHub when the owner chose local work.
 6. **GitHub, private?** Ask: "Keep this home's configuration in a private GitHub repository?
    **yes** · later · no". Pushing is a write outside this machine: only on a typed yes.
    - `gh auth status`; if it is not logged in, **they** run `gh auth login`.
@@ -414,9 +431,11 @@ into `<home>/.domosenso/cache`.)
      `git -C <home> push -u origin <branch>`.
    On "later" or "no", go on; the home stays on this machine.
 
-## 7. First component: backup
+## 7. First component
 
-No hardware, Container only. Before adding it:
+Prefer the owner's goal. Check existing HA features and backups first. Use the selected release's
+manifest and setup guide. The following is an optional Container-only backup example for a home
+that needs it. Before adding it:
 
 - its provided ids (`sensor.newest_backup_age`, `sensor.backup_count`, `sensor.backup_folder_size`,
   `shell_command.prune_old_backups`, `automation.nightly_home_assistant_backup`,
@@ -488,23 +507,11 @@ bring the old history along, once the components are deployed and the next full 
 3. Show the plan. After a fresh backup and the owner's yes, run it with `--apply --confirm <hash>`: it writes to
    Home Assistant's statistics and has no undo but the backup.
 
-## Release limits (as of 2026-10-23)
+## Release limits
 
-- Read each selected manifest's field evidence. Released website entries, including `ramka/0.2.0`,
-  record one home; `remote-access` records zero and has no published component tag. Never replace
-  missing evidence with a count or claim every component/device has been field-tested.
-- No staging for a new home yet (an installable staging Home Assistant with scene simulation is
-  planned): changes go to production after `--plan`, with `snapshot`, `verify` and `rollback`.
-- The Home Assistant OS target (section 1.2) is tested in one home, with `weather` only.
-- Installing Home Assistant (section 1.1) is tried on a local container, not yet on a Synology or a
-  mini PC. `remote-access` is tested in no home as packaged (the maintainer's tunnel was set up by
-  hand); `domosenso http` is tried on a local Home Assistant.
-- The Ramka: one tested layout (1024–1280 × 720–800 CSS px, landscape); portrait or a phone needs
-  a new one. The probe is tried on a local Home Assistant, not yet on a real tablet. `ramka/0.2.0` is published
-  and includes optional pages and the `screen` input. Its music player
-  contract is tested with a Hegel through `hegel_streaming`; another `media_player` (a Naim through
-  `cast` or `dlna_dmr`) should work and has not been tried.
-- `calendar`, `media` and `weather` install nothing.
+Check release tags, integration and device manifests, install types and evidence at the selected
+revision. Disclose unverified host and client combinations. A successful local preview cannot
+establish hardware or production behavior.
 
 ## After onboarding
 
@@ -516,7 +523,7 @@ to the catalog as a pull request (spec first for anything new), without their ho
 
 ## Local staging before adoption
 
-For any new home, use the framework's `tools/install-home-workflow.py --home <home-worktree>`
+The onboarding command installs these files. For an existing home or an upgrade use the framework's `tools/install-home-workflow.py --home <home-worktree>`
 to install `check-home-upgrades` and `stage-home-update` for Codex and Claude. Follow
 `docs/HOME_STAGING.md` for prerequisites, an isolated local HA and a generated staging target. Preserve existing home
 instructions and targets; a bootstrap is not a component acceptance test or production consent.

@@ -1,0 +1,12 @@
+id: opening
+match:
+  - entity_domain: binary_sensor
+    device_classes: [window, door, opening]
+    certainty: maybe
+activity: Confirm an open exterior window or door from its assigned contact.
+influences: Ventilation exchanges air. The outdoor level and air flow determine the result.
+effects:
+  - {quantity: co2, direction: conditional, scope: room}
+  - {quantity: pm2_5, direction: conditional, scope: room}
+  - {quantity: temperature, direction: conditional, scope: room}
+  - {quantity: humidity, direction: conditional, scope: room}

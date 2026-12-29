@@ -19,6 +19,14 @@ You may use the framework for personal and commercial projects under that licens
 DomoSenso and ZeroStoryPoints trade names and trademarks are not licensed for branding
 by the code license; see [NOTICE](NOTICE) and [third-party notices](THIRD_PARTY_NOTICES.md).
 
+## Start with your goal
+
+Tell Codex or Claude Code “Help me set up my home” or “Resume my existing home”.
+The [home guide](docs/HOME_ONBOARDING.md) covers a demo, an existing HA, a first installation,
+a standalone tablet and returning to a private project. The agent checks what is already there.
+A local project can start without GitHub, SSH or credentials. The access below is for the
+Container deployment path.
+
 ## Prerequisites
 
 **Home Assistant on your NAS.** Domosenso works with Home Assistant as a Container (Docker), without
@@ -40,52 +48,39 @@ container): [what runs where](docs/getting-started.md#what-runs-where).
 **SSH access** to that host, key-based, with `docker` usable there (on a Synology that may mean
 `sudo docker`).
 
-**A console and a few tools** on your computer: git, gh, uv, an SSH client, and Claude Code or Codex.
+**A console and a few tools** on your computer: Git, uv, an SSH client for deployment, and Claude Code or Codex.
 Claude Code needs a Claude Pro, Max, Team or Enterprise plan, or a Console account.
 
 | | macOS | Linux | Windows |
 |---|---|---|---|
 | Package manager | [Homebrew](https://brew.sh): `/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"` | your distribution's (`apt`, `dnf`, …) | [WSL2](https://learn.microsoft.com/windows/wsl/install) (`wsl --install`), then everything as on Linux. **Not tested.** |
 | git, SSH client | `brew install git` (ssh ships with macOS) | `sudo apt install git openssh-client` | as Linux |
-| gh | `brew install gh` | [the GitHub CLI Linux guide](https://github.com/cli/cli/blob/trunk/docs/install_linux.md) (official apt and dnf repositories) | as Linux |
+| gh (optional) | `brew install gh` | [the GitHub CLI Linux guide](https://github.com/cli/cli/blob/trunk/docs/install_linux.md) (official apt and dnf repositories) | as Linux |
 | uv | `brew install uv` | `curl -LsSf https://astral.sh/uv/install.sh \| sh` | as Linux |
 | Claude Code | `brew install --cask claude-code` | `curl -fsSL https://claude.ai/install.sh \| bash` | as Linux |
 | or Codex | `brew install --cask codex` | `npm install -g @openai/codex` | as Linux |
 
-Then `gh auth login` once, so the agent can clone this repository and, if you want, keep your home's
-configuration in a private GitHub repository.
-
 ## Start in 10 minutes
 
-With the tools above installed and `gh auth login` done, in a terminal: clone this repository (tags
-come with it), install its Python dependencies and start your agent in the clone.
+Clone the catalog with tags. Prepare a named worktree for your agent as described in
+[the setup guide](docs/AGENT_WORKFLOW.md#new-local-sessions). For example, with the
+prerequisites installed and your local Git identity configured:
 
 ```bash
-gh repo clone zerostorypoints/domosenso
+git clone https://github.com/zerostorypoints/domosenso.git
 cd domosenso
 uv sync
-claude
+python3 tools/agent-session.py claude home-setup
 ```
 
-`uv sync` fetches a matching Python if you have none and installs the `domosenso` command into the
-clone's `.venv`.
+Use `codex` in place of `claude` for Codex. Review the project hooks when prompted.
+In an existing trusted worktree, ask in your own language or use `/onboard-home`.
+Keep your private home outside the public catalog. GitHub CLI login is optional for private hosting.
 
-In Claude Code, type `/onboard-home`. With Codex, start `codex` in the same folder instead and ask it
-to run the onboard-home skill.
-
-The agent asks how to reach your Home Assistant, reads what it already has, recommends components and
-the hardware still missing, creates your home repository in a folder of its own, and stops before the
-first deploy. It reads Home Assistant freely and writes nothing to it until you type yes.
-
-> **For AI agents.** Clone this catalog with its tags and run the `onboard-home` skill from that
-> clone. Domosenso is not a package yet: every command runs as `uv run --project <catalog clone>
-> domosenso …`. Create the home with `domosenso init` in a separate folder, never inside the catalog.
-> Never change the catalog in place: a contribution is a pull request from a fork
-> ([CONTRIBUTING.md](CONTRIBUTING.md)). Stop at every question the skill asks the owner.
-> The rules are in [AGENTS.md](AGENTS.md).
-> Recipes for specific projects are the how-to guides at https://domosenso.org/how-to/; each
-> guide's supported situations carry a prompt for you. The index for agents is
-> https://domosenso.org/llms.txt.
+> **For AI agents.** Follow [AGENTS.md](AGENTS.md) and the [onboarding skill](.ai/skills/onboard-home/SKILL.md).
+> Discover existing projects first. Set up a new private home only when needed. Present a plan
+> before deployment. Keep household data out of the catalog, issues and pull requests.
+> Recipes for specific projects are at https://domosenso.org/how-to/ and https://domosenso.org/llms.txt.
 
 ## Where to start
 
@@ -147,14 +142,14 @@ uv run domosenso --help
 From your home's folder: `uv run --project <path to the clone> domosenso <command>`. Below,
 `domosenso …` is short for either.
 
-## Stages
+## Example stages for a new Container installation
 
 ### Minute 10: what fits your home
 
 - **You decide:** how the agent reaches your Home Assistant, and whether your home's configuration
   goes to a private GitHub repository.
 - **The agent runs**, after you type `/onboard-home`: `domosenso recommend --from-ha` and
-  `domosenso discover` to scan, then `domosenso init` to create your home.
+  `domosenso discover` to scan, then `domosenso init --onboard container` for a new home.
 - **Done when:** you have a list of fitting components and missing hardware; your home repository
   exists in its own folder; and, if you chose it, it is on GitHub as a private repository
   (`git remote -v` shows `origin`).

@@ -110,6 +110,10 @@ def _write(path: Path, text: str, shown: str) -> None:
 
 
 def _init_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--onboard", choices=["container", "haos", "standalone", "unknown"],
+                        help="prepare a fresh linked home worktree for Codex and Claude")
+    parser.add_argument("--backup", type=Path, help="inspect an offline HA copy during onboarding")
+    parser.add_argument("--snapshot", type=Path, help="supplement --backup with a matching HA snapshot")
     parser.add_argument("--catalog", required=True, metavar="<path or URL>",
                         help="the catalog repository, written to domosenso.yaml as given "
                              "(a relative path is relative to the home)")
@@ -180,10 +184,18 @@ def _init_run(args: argparse.Namespace, rep: Reporter) -> int:
         raise DomosensoError("--catalog is empty")
     home_id = _home_id(args)
     target = _init_target(args)
+    if args.snapshot and not args.backup:
+        raise DomosensoError("--snapshot requires --backup")
+    if args.backup and not args.onboard:
+        raise DomosensoError("--backup requires --onboard")
+    if args.onboard:
+        from . import onboarding
+
+        files = onboarding.prepare(args, home_id, target)
     targets = NO_TARGETS if target is None else yaml.safe_dump(
         {"targets": {args.target: target}}, sort_keys=False, width=10**6, allow_unicode=True) + MORE_TARGETS
     declaration = root / HOME_FILE
-    _write(declaration, DECLARATION.format(id=home_id, catalog=_scalar(args.catalog), targets=targets), HOME_FILE)
+    _write(declaration, DECLARATION.format(id=_scalar(home_id), catalog=_scalar(args.catalog), targets=targets), HOME_FILE)
     try:
         Lock().save(root)
     except OSError as exc:
@@ -191,6 +203,8 @@ def _init_run(args: argparse.Namespace, rep: Reporter) -> int:
         raise DomosensoError(f"cannot write {LOCK_FILE}: {exc.strerror or exc}") from exc
     rep.line("write", HOME_FILE)
     rep.line("write", LOCK_FILE)
+    if args.onboard:
+        onboarding.install(root, files, rep)
     if target is not None:
         # The files stay when a check fails: the answers are the owner's, and the lines say which
         # one to correct in domosenso.yaml before `check-target` is run again.

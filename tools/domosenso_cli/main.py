@@ -18,6 +18,7 @@ from domosenso_cli.errors import DomosensoError
 from domosenso_cli.report import Reporter
 
 COMMANDS: dict[str, str | None] = {
+    "homes": "domosenso_cli.onboarding",
     "init": "domosenso_cli.cmd_home:init",
     "add": "domosenso_cli.cmd_home:add",
     "adopt": "domosenso_cli.cmd_adopt",
@@ -40,11 +41,16 @@ COMMANDS: dict[str, str | None] = {
     "private": "domosenso_cli.private",
     "thresholds": "domosenso_cli.thresholds",
     "areas": "domosenso_cli.areas",
+    "graph": "domosenso_cli.graph",
+    "inspect": "domosenso_cli.inspect",
     "recorder": "domosenso_cli.recorder",
     "traffic": "domosenso_cli.traffic",
 }
 
 SUMMARIES = {
+    "graph": "trace data sources, consumers and possible effects without changing HA",
+    "inspect": "inspect an offline HA installation or compare two configurations",
+    "homes": "list private home declarations in one workspace",
     "init": "start a home repository",
     "add": "add a component to the home",
     "adopt": "take over files already rendered by hand",

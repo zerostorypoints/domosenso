@@ -17,6 +17,8 @@ def source(tmp_path):
     audit.parent.mkdir(parents=True)
     audit.write_text('---\nname: check-home-upgrades\ndescription: Use when auditing home upgrades.\n---\nAudit\n')
     (root / 'docs').mkdir()
+    (root / 'docs/HOME_GRAPH.md').write_text('Sources\n')
+    (root / 'docs/INSTALLATION_INSPECTION.md').write_text('Read first\n')
     (root / 'docs/HOME_STAGING.md').write_text('Guide one\n')
     return root
 

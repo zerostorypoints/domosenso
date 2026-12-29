@@ -10,3 +10,7 @@ match:
     manufacturer: domosenso
     model: awnings
     entity_domain: cover
+activity: Confirm deployment and incident sunlight. A command alone is insufficient.
+influences: Shading may reduce solar gain in a mapped room.
+effects:
+  - {quantity: temperature, direction: down, scope: room}

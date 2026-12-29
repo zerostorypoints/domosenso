@@ -1,0 +1,10 @@
+id: air-conditioner
+match:
+  - entity_domain: climate
+    integration: [midea_ac_lan, daikin]
+    certainty: maybe
+activity: Confirm active cooling from operation telemetry. A mode or a setpoint alone is insufficient.
+influences: Cooling may transfer heat to a separately mapped space. Never infer that space from an outdoor label.
+effects:
+  - {quantity: temperature, direction: down, scope: room}
+  - {quantity: temperature, direction: up, scope: heat-rejection-area}
