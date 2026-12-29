@@ -2,7 +2,7 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## 0.69.2 (2026-12-29) · Photos: a folder stays ticked when one inside it is unticked
+## 0.70.1 (2026-12-29) · Photos: a folder stays ticked when one inside it is unticked
 
 Restart Home Assistant after the deploy and reload the settings page. The choice is kept. In the album
 picker (Settings > Photos):
@@ -12,6 +12,10 @@ picker (Settings > Photos):
 - Each folder shows how many photos it holds; "38 / 78" where some are left out.
 
 Going back to an older version, a folder with some left out shows all of its photos again.
+
+## 0.70.0 (unreleased) · The solar forecast and its past (SPEC-114)
+
+Nothing to do. With `energy` 0.7.0 the view Forecast goes back in time by day, week and month. In Ambient it has no switch, as nothing there takes a touch.
 
 ## 0.69.0 (2026-12-28) · Photo captions and legibility in NG (SPEC-113)
 

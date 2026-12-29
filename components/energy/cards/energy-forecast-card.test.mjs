@@ -2,6 +2,7 @@ import { test, mock, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { all, HOME, mountCard, state, words } from "./testing/home.mjs";
 import "./energy-forecast-card.js";
+import { TOLD } from "./lib/solar-record.js";
 import { byDay, coming, level, lightOf, skiesOf, skyOf, sunHours, ticks } from "./lib/forecast.js";
 
 const at = (day, h) => new Date(2026, 5, 15 + day, h).getTime();
@@ -21,7 +22,8 @@ test("by day it begins with today, in the evening with tomorrow; five days at mo
   assert.deepEqual(names(morning), ["Today", "Tomorrow", "Wednesday", "Thursday", "Friday"]);
   mock.timers.reset(); clockAt(0, 20);
   const evening = mountCard("energy-forecast-card", home());
-  assert.deepEqual(names(evening), ["Tomorrow", "Wednesday", "Thursday", "Friday", "Saturday"]);
+  assert.deepEqual(names(evening), ["Today", "Tomorrow", "Wednesday", "Thursday", "Friday", "Saturday"]);
+  assert.deepEqual(all(evening, ".days [aria-pressed=true] .long").map((e) => e.textContent), ["Tomorrow"]);      // today is the past now, a scroll away
   assert.match(words(evening), /Today 0\.8 of 2\.0 kWh/);
 });
 
@@ -56,7 +58,7 @@ test("without rows, without the sensor and without a counter nothing is invented
 test("Polish names the days in full, with a capital", () => {
   clockAt(0, 20);
   const card = mountCard("energy-forecast-card", home(), { language: "pl" });
-  assert.deepEqual(names(card).slice(0, 2), ["Jutro", "Środa"]);
+  assert.deepEqual(names(card).slice(1, 3), ["Jutro", "Środa"]);
 });
 
 test("half hours add up, days gone by and broken rows are left out", () => {
@@ -173,14 +175,273 @@ test("it moves with the clock without a new reading, and keeps the keyboard's pl
   assert.match(words(card), /Today 1\.1 of/);
   assert.equal(card.shadowRoot.activeElement?.dataset.date, date);
   mock.timers.tick(10 * 3600e3);
-  assert.equal(names(card)[0], "Tomorrow");
+  assert.equal(card.shadowRoot.querySelector(".ct b").textContent, "Tomorrow");
+  assert.deepEqual(names(card).slice(0, 2), ["Today", "Tomorrow"]);
   card.remove();
 });
 
 test("days are shown without a row of today, and a forecast of zeros has no empty chart", () => {
   clockAt(0, 8);
   const later = mountCard("energy-forecast-card", home(WEEK, { "sensor.energy_solar_forecast": state("unknown", { hours: day(1, 4) }) }));
-  assert.deepEqual(names(later), ["Tomorrow"]);
+  assert.deepEqual(all(later, ".days [aria-pressed=true] .long").map((e) => e.textContent), ["Tomorrow"]);
   const dark = mountCard("energy-forecast-card", home(WEEK, { "sensor.energy_solar_forecast": state(0, { hours: day(1, 0) }) }));
   assert.equal(all(dark, ".plot").length, 0);
+});
+
+// The statistics as Home Assistant gives them. Monday is 15 June: yesterday 3 of 4 kWh, the day before 5 of 2, Friday 1; its 3 is what the
+// statistics counted of the forecast on the day the sensor came: a part, so no forecast.
+const PAST = { [at(-1, 0)]: [3, 4], [at(-2, 0)]: [5, 2], [at(-3, 0)]: [1, 3] };
+const HOURS = { 9: [0.5, 1], 10: [1.5, 2], 11: [1, 1] };
+const asked = [];
+const recorder = async (q) => {
+  asked.push(q);
+  const from = Date.parse(q.start_time), to = Date.parse(q.end_time);
+  const rows = q.period === "day" ? Object.entries(PAST).map(([t, v]) => [Number(t), v]) : Object.entries(HOURS).map(([h, v]) => [from + h * 3600e3, v]);
+  const of = (i) => rows.filter(([t, v]) => t >= from && t < to && v[i] != null).map(([t, v]) => ({ start: t, change: v[i] }));
+  return { "sensor.energy_solar_today": of(0), [TOLD]: of(1) };
+};
+const settled = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
+const withPast = async (more = {}, options = {}) => { const card = mountCard("energy-forecast-card", home(WEEK, more), { callWS: recorder, ...options }); await settled(); return card; };
+const text = (card, selector) => all(card, selector).map((e) => e.textContent.replace(/\s+/g, " ").trim());
+const press = async (card, name) => { all(card, ".days button, .seg button").find((b) => b.textContent.includes(name)).click(); await settled(); };
+
+test("the past lies to the left: what was made of what was forecast, and the difference", async () => {
+  clockAt(0, 8);
+  const card = await withPast();
+  assert.deepEqual(names(card).slice(0, 5), ["Friday", "Saturday", "Yesterday", "Today", "Tomorrow"]);
+  assert.deepEqual(text(card, ".days .short").slice(0, 5), ["Fri", "Sat", "Sun", "Today", "Tomorrow"]);      // "Yesterday" does not fit a phone's tile
+  assert.deepEqual(text(card, ".days .val").slice(0, 3), ["1.0kWh", "5.0of 2.0", "3.0of 4.0"]);
+  assert.equal(card.shadowRoot.querySelector(".ct b").textContent, "Today");
+  await press(card, "Yesterday");
+  assert.deepEqual(text(card, ".ct span"), ["−1.0 kWh (−25 %)"]);
+  assert.deepEqual(text(card, ".foot span"), ["3.0 of 4.0 kWh", "Forecast of 14/06"]);
+  assert.deepEqual(text(card, ".h b"), ["0.5", "1.5", "1.0"]);
+  assert.deepEqual(all(card, ".h .both").map((e) => [...e.children].map((i) => i.style.height)), [["100.00%", "50.00%"], ["100.00%", "75.00%"], ["100.00%", "100.00%"]]);
+  await press(card, "Saturday");
+  assert.deepEqual(text(card, ".ct span"), ["+3.0 kWh (+150 %)"]);
+  await press(card, "Friday");      // before the forecast was kept: only what was made
+  assert.deepEqual([text(card, ".ct span"), text(card, ".foot span"), all(card, ".h [data-told]").length], [[], ["1.0 kWh"], 0]);
+});
+
+test("today compares the hours that ended with the morning's forecast, not with the newest", async () => {
+  clockAt(0, 11);
+  const card = await withPast({ [TOLD]: state(3, { hours: day(0, 4) }) });       // the newest says 2, the morning said 4
+  assert.match(words(card), /until 11:00: 2\.0 of 3\.0 kWh/);
+  assert.deepEqual(text(card, ".h b"), ["0.5", "1.5", "0.5"]);                   // 11 is still to come: the newest forecast
+  assert.deepEqual(all(card, ".h").map((e) => "made" in e.dataset), [true, true, false]);
+  assert.match(words(card), /Today 0\.8 of 2\.0 kWh/);
+});
+
+test("a tapped bar says both numbers and the difference; a second tap lets go", async () => {
+  clockAt(0, 8);
+  const card = await withPast();
+  await press(card, "Yesterday");
+  all(card, ".h")[1].click();
+  assert.deepEqual(text(card, ".ct span"), ["10:00: 1.5 of 2.0 kWh, −0.5"]);
+  card.hass = { ...card._hass, states: home(WEEK, { "sensor.energy_solar_today": state(0.9) }) };
+  assert.equal(all(card, ".h[data-on]").length, 1);
+  all(card, ".h")[1].click();
+  assert.deepEqual(text(card, ".ct span"), ["−1.0 kWh (−25 %)"]);
+});
+
+test("weeks have their number and dates, and compare only the days with a forecast", async () => {
+  clockAt(0, 8);
+  const card = await withPast();
+  await press(card, "Week");
+  assert.deepEqual(text(card, ".days .short"), ["Wk 24", "Wk 25"]);
+  assert.deepEqual(text(card, ".days .date"), ["8–14/06", "15–21/06"]);
+  assert.deepEqual(text(card, ".days .val"), ["9.0kWh", "14.0forecast"]);
+  assert.deepEqual(text(card, ".ct span"), ["15–21/06", "14.0 kWh forecast"]);      // a phone shows the first; the tile has the sum
+  await press(card, "24");
+  assert.equal(all(card, ".h").length, 7);
+  assert.deepEqual(text(card, ".foot span"), ["since 13/06: 8.0 of 6.0 kWh", "+2.0 kWh (+33 %)"]);
+});
+
+test("a month shows its days; the running one says what was made so far", async () => {
+  clockAt(0, 8);
+  const card = await withPast();
+  await press(card, "Month");
+  assert.equal(all(card, ".h").length, 30);
+  assert.deepEqual(text(card, ".days .val"), ["9.8so far"]);
+  assert.equal(card.shadowRoot.querySelector(".ct b").textContent, "June 2026");
+  await press(card, "Day");
+  assert.equal(card.shadowRoot.querySelector(".ct b").textContent, "Today");
+});
+
+test("without statistics, or when they fail, the card is as it was", async () => {
+  clockAt(0, 10);
+  for (const callWS of [async () => ({}), async () => { throw new Error("no recorder"); }]) {
+    const card = await withPast({}, { callWS });
+    assert.deepEqual(names(card), ["Today", "Tomorrow", "Wednesday", "Thursday", "Friday"]);
+    assert.deepEqual(all(card, ".h[data-past]").map((e) => e.dataset.hour), ["9"]);
+    await press(card, "Week");
+    assert.doesNotMatch(words(card), /NaN|undefined|Infinity/);
+  }
+});
+
+// A page long in the background has lost its connection when it is looked at again.
+test("a read that failed is asked again within seconds, and what was read stays meanwhile", async () => {
+  mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"], now: at(0, 11) + 60e3 });
+  let lost = true, calls = 0;
+  const callWS = async (q) => { calls += 1; if (lost) throw new Error("connection lost"); return recorder(q); };
+  const card = await withPast({}, { callWS });
+  assert.equal(names(card)[0], "Today");
+  assert.equal(calls, 2);
+  card.hass = { ...card._hass, states: home(WEEK, { "sensor.energy_solar_today": state(0.9) }) }; await settled();
+  assert.equal(calls, 2);                                   // a new reading does not hammer a lost connection
+  mock.timers.tick(5e3); await settled();
+  assert.equal(calls, 4);
+  lost = false; mock.timers.tick(5e3); await settled();
+  assert.deepEqual(names(card).slice(0, 3), ["Friday", "Saturday", "Yesterday"]);
+  assert.equal(all(card, ".h[data-made]").length, 2);
+  lost = true; mock.timers.tick(6 * 60e3); await settled();
+  assert.deepEqual(names(card).slice(0, 3), ["Friday", "Saturday", "Yesterday"]);
+  const before = calls;
+  card.remove(); mock.timers.tick(60e3); await settled();
+  assert.equal(calls, before);
+});
+
+test("a dark day can be drawn over the full height, with two decimals, and back", async () => {
+  clockAt(0, 8);
+  const peak = { "sensor.energy_solar_forecast": state(2, { hours: WEEK, peak_power: 8000 }) };
+  const card = await withPast(peak);
+  await press(card, "Yesterday");
+  const zoom = () => card.shadowRoot.querySelector("button[data-zoom]");
+  assert.equal(zoom().getAttribute("aria-pressed"), "false");
+  assert.deepEqual(text(card, ".h b"), ["0.5", "1.5", "1.0"]);
+  assert.match(all(card, ".h .both")[1].style.height, /\* 0\.25/);
+  zoom().click();
+  assert.equal(zoom().getAttribute("aria-pressed"), "true");
+  assert.deepEqual(text(card, ".h b"), ["0.50", "1.50", "1.00"]);
+  assert.match(all(card, ".h .both")[1].style.height, /\* 1(\.0+)?\)/);
+  assert.equal(all(card, ".lines [data-most]").length, 0);       // the panels' limit is off the drawing
+  const steps = text(card, ".lines span");
+  assert.equal(new Set(steps).size, steps.length);
+  await press(card, "Saturday");
+  assert.equal(zoom().getAttribute("aria-pressed"), "true");     // it stays for the next day
+  zoom().click();
+  assert.equal(all(card, ".lines [data-most]").length, 1);
+  await press(card, "Week");
+  assert.equal(zoom(), null);                                    // weeks and months are over the full height already
+});
+
+test("without the panels' power, or on a day that fills the height, there is nothing to enlarge", async () => {
+  clockAt(0, 8);
+  assert.equal(all(await withPast(), "[data-zoom]").length, 0);
+  assert.equal(all(await withPast({ "sensor.energy_solar_forecast": state(2, { hours: WEEK, peak_power: 1100 }) }), "[data-zoom]").length, 0);
+});
+
+test("a very dark day has no step twice on its axis", async () => {
+  clockAt(0, 8);
+  const hours = day(0, 0.44);
+  const card = mountCard("energy-forecast-card", home(hours, { "sensor.energy_solar_forecast": state(1, { hours, peak_power: 8000 }) }));
+  card.shadowRoot.querySelector("[data-zoom]").click();
+  assert.deepEqual(text(card, ".lines span"), ["0.05", "0.10", "0.15", "0.20 kW"]);
+});
+
+test("made and forecast open Home Assistant's own charts", async () => {
+  clockAt(0, 8);
+  const card = await withPast({ [TOLD]: state(3, { hours: day(0, 4) }) }), opened = [];
+  card.addEventListener("hass-more-info", (e) => opened.push(e.detail.entityId));
+  await press(card, "Yesterday");
+  for (const b of all(card, ".key button")) b.click();
+  assert.deepEqual(opened, ["sensor.energy_solar_today", TOLD]);
+  rest.focus();
+  const far = await withPast({}, { config: { far: true } });
+  assert.equal(all(far, ".key button, [data-zoom]").length, 0);
+});
+
+test("across the room there is no switch", async () => {
+  clockAt(0, 8);
+  assert.equal(all(await withPast({}, { config: { far: true } }), ".seg").length, 0);
+});
+
+test("nothing on the past is a sentence, in any language", async () => {
+  clockAt(0, 11);
+  for (const language of ["en", "de", "pl"]) {
+    const card = await withPast({ [TOLD]: state(3, { hours: day(0, 4) }) }, { language });
+    for (const level of ["day", "week", "month"]) {
+      all(card, `.seg [data-level=${level}]`)[0].click(); await settled();
+      const texts = all(card, ".fc *").filter((e) => !e.children.length).map((e) => e.textContent.trim());
+      assert.deepEqual(texts.filter((s) => s.split(/\s+/).filter((w) => /\p{L}{2}/u.test(w)).length > 4), [], language);
+    }
+    rest.focus();
+  }
+});
+
+test("the evening before a new week or month has nothing of it yet, and the switch still works", async () => {
+  mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"], now: at(-1, 22) });      // Sunday 14 June
+  for (const made of [state("unavailable"), state(null)]) {
+    const card = await withPast({ "sensor.energy_solar_today": made }, { callWS: async () => ({}) });
+    await press(card, "Week");
+    assert.deepEqual(text(card, ".days .val"), ["—kWh"]);
+    card.hass = { ...card._hass, states: home(WEEK, { "sensor.energy_solar_today": state(4.2) }) }; await settled();
+    assert.deepEqual(text(card, ".days .val"), ["4.2kWh"]);
+    card.remove();
+  }
+  mock.timers.setTime(new Date(2026, 5, 30, 22).getTime());
+  const rows = [1, 2].map((n) => ({ start: new Date(2026, 6, n, 10).getTime() / 1000, kwh: 2 }));
+  const last = await withPast({ "sensor.energy_solar_today": state("unavailable"), "sensor.energy_solar_forecast": state(0, { hours: rows }) }, { callWS: async () => ({}) });
+  await press(last, "Month");
+  assert.equal(last.shadowRoot.querySelector(".ct b").textContent, "June 2026");
+});
+
+test("a home that does not count its sun has no switch, and a record of forecasts alone is no past", async () => {
+  clockAt(0, 8);
+  const states = home(); delete states["sensor.energy_solar_today"];
+  const card = mountCard("energy-forecast-card", states, { callWS: recorder }); await settled();
+  assert.equal(all(card, ".seg").length, 0);
+  const only = async () => ({ [TOLD]: [{ start: at(-2, 0), change: 2 }, { start: at(-1, 0), change: 2 }] });
+  const told = await withPast({ "sensor.energy_solar_forecast": state("unknown", { hours: [] }) }, { callWS: only });
+  assert.equal(all(told, ".empty").length, 1);
+});
+
+test("with a gap among the days the foot says how many are compared", async () => {
+  clockAt(0, 8);
+  const days = { [at(-6, 0)]: [1, 1], [at(-5, 0)]: [5, 4], [at(-4, 0)]: [1, null], [at(-3, 0)]: [8, 3] };
+  const callWS = async (q) => (q.period === "hour" ? {} : Object.fromEntries(["sensor.energy_solar_today", TOLD].map((id, i) => [id, Object.entries(days).filter(([, v]) => v[i] != null).map(([t, v]) => ({ start: Number(t), change: v[i] }))])));
+  const card = await withPast({}, { callWS });
+  await press(card, "Week"); await press(card, "24");
+  assert.equal(text(card, ".foot span")[0], "2 of 4 days: 13.0 of 7.0 kWh");
+});
+
+test("the hour that just ended is asked for again until the statistics have it", async () => {
+  mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"], now: at(0, 11) + 1000 });
+  let compiled = false;
+  const callWS = async (q) => { const r = await recorder(q); if (q.period === "hour" && !compiled) for (const id of Object.keys(r)) r[id] = r[id].filter((x) => x.start < at(0, 10)); return r; };
+  const card = await withPast({ [TOLD]: state(3, { hours: day(0, 4) }) }, { callWS });
+  assert.match(words(card), /until 10:00/);
+  compiled = true; mock.timers.tick(60e3); await settled();
+  assert.match(words(card), /until 11:00/);
+  card.remove();
+});
+
+test("a new reading leaves the keyboard on the switch, the magnifier and the legend", async () => {
+  clockAt(0, 8);
+  const peak = { "sensor.energy_solar_forecast": state(2, { hours: WEEK, peak_power: 8000 }), [TOLD]: state(3, { hours: day(0, 4) }) };
+  const card = await withPast(peak);
+  await press(card, "Yesterday");
+  let made = 1;
+  for (const selector of ["[data-level=month]", "[data-zoom]", "[data-open]"]) {
+    const button = card.shadowRoot.querySelector(selector), data = { ...button.dataset };
+    button.focus();
+    const { focus } = HTMLElement.prototype, ways = [];
+    HTMLElement.prototype.focus = function (way) { ways.push(way); return focus.call(this, way); };
+    card.hass = { ...card._hass, states: home(WEEK, { ...peak, "sensor.energy_solar_today": state(made += 0.1), "sensor.energy_solar_forecast": state(2, { hours: day(0, made).concat(WEEK.filter((x) => x.start * 1000 >= at(1, 0))), peak_power: 8000 }) }) };
+    HTMLElement.prototype.focus = focus;
+    assert.deepEqual(ways, [{ preventScroll: true }]);                     // the page and the tiles stay where they were scrolled to
+    assert.notEqual(card.shadowRoot.querySelector(selector), button);      // it was drawn anew
+    assert.deepEqual({ ...card.shadowRoot.activeElement?.dataset }, data);
+  }
+  card.shadowRoot.activeElement.blur();
+});
+
+test("a counter that goes away while weeks are shown brings the days back", async () => {
+  clockAt(0, 8);
+  const card = await withPast();
+  await press(card, "Week");
+  const states = home(); delete states["sensor.energy_solar_today"];
+  card.hass = { ...card._hass, states }; await settled();
+  assert.equal(all(card, ".seg").length, 0);
+  assert.equal(card.shadowRoot.querySelector(".days").dataset.level, "day");
 });
