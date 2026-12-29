@@ -23,7 +23,7 @@
       "preview": "/previews/music.svg",
       "previewType": "illustration",
       "layout": "Ramka landscape layout: 1024–1280 × 720–800 CSS px; phone/portrait dashboard not claimed.",
-      "sourceCommit": "1d0912b41a619e4d55973b3bc83c7b928e756a4c",
+      "sourceCommit": "dc3a824216bf401583caa681b6ca7ba70c229942",
       "evidencePath": "components/ramka/templates/dashboard.lang.yaml.j2"
     }
   ],
