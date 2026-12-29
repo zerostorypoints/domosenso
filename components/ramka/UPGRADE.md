@@ -13,7 +13,7 @@ picker (Settings > Photos):
 
 Going back to an older version, a folder with some left out shows all of its photos again.
 
-## 0.70.0 (unreleased) · The solar forecast and its past (SPEC-114)
+## 0.70.0 (2026-12-29) · The solar forecast and its past (SPEC-114)
 
 Nothing to do. With `energy` 0.7.0 the view Forecast goes back in time by day, week and month. In Ambient it has no switch, as nothing there takes a touch.
 
