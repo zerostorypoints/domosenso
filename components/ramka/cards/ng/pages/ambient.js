@@ -25,6 +25,10 @@
 // for the next or previous screen until the player stops. In rotation mode `music` joins the list
 // while the player plays.
 //
+// The pause (the header's button, while the screens turn): the screen on show stays until somebody ends it, also when the
+// music or an appliance asks for the screen; what the screen turns by itself, as its photos, goes on. It belongs to this
+// browser, outlives a visit to the Dashboard and a swipe (the next screen stays too), and ends when nothing turns any more.
+//
 // The appliances (pages/ambient-appliances.js, the screen's `appliances_mode`): `appliances` in the list is one screen, all
 // rooms and, left and right, each of them; `appliances:<space id>` is the step of a space that is active. In takeover mode a space where a machine is active claims the screen as the music
 // does; several claims alternate (core/ambient-takeover.js), and a swipe sends away the one on screen.
@@ -301,6 +305,10 @@ export const AMBIENT = {
   screens(ctx) {
     return SHOWN.get(ctx.config)?.dots ?? null;
   },
+  // For the header's button: whether the turning is paused; null where there is nothing to pause.
+  paused(ctx) {
+    return SHOWN.get(ctx.config)?.paused ?? null;
+  },
   title(ctx) {
     const page = stepPage(ctx);
     if (page) return page.title?.(ctx, stepSub(ctx), SHOWN.get(ctx.config)?.view?.()) ?? "";
@@ -421,16 +429,20 @@ export const AMBIENT = {
         steps = stepsOf(c, next), others = blank ? steps.filter((id) => id !== "overview") : [];
       const selected = others.some((id) => !extra.includes(id)) ? others : steps;
       duty.update(c);
-      taken = takeover.sync(claimsOf(c));
       // A space leaves the list by itself when its last finished load is old.
       clearTimeout(rest);
       const until = Math.min(...joined.map((s) => s.until));
       rest = Number.isFinite(until) ? setTimeout(refresh, Math.min(MAX_WAIT_MS, Math.max(0, until - Date.now()))) : null;
       const asleep = c.config.screen?.tablet && c.state("input_select." + c.config.prefix + "_mode").value === "off";
       const rotate = !!c.settings?.rotate && (next !== "empty" || selected.some(id => weatherViews(c.config).includes(id))) && !asleep;
+      if (!rotate) session.pause = null;
+      const paused = session.pause ?? null;
+      pass.pause(!!paused);
+      // Paused, only what had the screen keeps it; a silent claim remembers that it was sent away.
+      taken = takeover.sync(paused ? claimsOf(c).map((claim) => (claim.id === paused.on ? claim : { ...claim, silent: true })) : claimsOf(c));
       // Filter the automatic pass before arranging interleaved photos. The dashboard,
       // settings and a dedicated single-view radar remain available even on dry days.
-      const skipRadar = rotate && selected.length > 1 && selected.includes("radar") &&
+      const skipRadar = rotate && !(paused && pass.snapshot().key === "radar") && selected.length > 1 && selected.includes("radar") &&
         weatherViews(c.config).includes("radar") && !weatherPage(c, "radar").hasPrecipitation(root, c.size);
       const ids = skipRadar ? selected.filter(id => id !== "radar") : selected;
       pass.hold("manual", !rotate);
@@ -473,6 +485,7 @@ export const AMBIENT = {
       const same = id === shown.step;
       show(id, c);
       if (same) step?.handle.update?.(c);
+      shown.paused = rotate && (stops.length > 1 || paused) ? !!paused : null;
       shown.dots = stops.length < 2 || !rotate || taken ? null : { n:stops.length, at:stops.findIndex(s => s.key === key) };
     }
 
@@ -481,6 +494,10 @@ export const AMBIENT = {
       else update(ctx);
     }
     root.addEventListener("ramka-view", () => pass.move("view", 0));
+    function pause() {
+      session.pause = session.pause ? null : { on: taken };
+      refresh();
+    }
     function moveScreen(delta) {
       // The swipe leaves the takeover on screen: for the other one, or for the screen beside the one it covers.
       const sent = taken;
@@ -515,7 +532,7 @@ export const AMBIENT = {
     update(ctx);
     return {
       update,
-      screen: moveScreen, step: stepView, enlarge, closePicture,
+      screen: moveScreen, step: stepView, pause, enlarge, closePicture,
       // A hosted card on the step on show (the music's visual) gets every hass.
       onHass(h) { step?.handle.onHass?.(h); },
       onCover(c) { step?.handle.onCover?.(c); },

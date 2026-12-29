@@ -808,3 +808,70 @@ test("ambient skips radar without a confirmed echo and keeps satellite and forec
     app.disconnectedCallback();
   }
 });
+
+const pauseBtn = (app) => $(app, ".top [data-rotation-pause]");
+// One turn at a time: the fake clock does not run a timer that is set within a tick.
+const turns = (n) => { for (let i = 0; i < n; i++) mock.timers.tick(20000); };
+test("the header's pause keeps the screen on show without a time limit, through a swipe and a visit to the Dashboard", () => {
+  for (const id of ["climate", "air"]) stubPage(`ambient-${id}`);
+  const h = hassOf({ rotate: "on", rotation: "overview,climate,air" }), app = appOf(h);
+  assert.equal(pauseBtn(app).getAttribute("aria-pressed"), "false");
+  mock.timers.tick(20000);
+  pauseBtn(app).click();
+  assert.equal(pauseBtn(app).getAttribute("aria-pressed"), "true");
+  assert.match(pauseBtn(app).textContent, /Paused/);
+  turns(20);
+  assert.equal(amb(app).dataset.step, "climate");
+  assert.deepEqual(h.calls, [], "the tap opened no page and wrote nothing");
+  app._onSwipe("up");
+  turns(4);
+  assert.equal(amb(app).dataset.step, "air");
+  app.hass = { ...h, states: { ...h.states, "input_select.r_ui": st("dashboard") } };
+  assert.equal(pauseBtn(app), null);
+  app.hass = { ...h, states: { ...h.states } };
+  turns(4);
+  assert.equal(amb(app).dataset.step, "air");
+  pauseBtn(app).click();
+  mock.timers.tick(20000);
+  assert.notEqual(amb(app).dataset.step, "air");
+});
+test("the pause is offered only while something turns, and ends with the turning", () => {
+  stubPage("ambient-climate");
+  assert.equal(pauseBtn(appOf(hassOf({ rotation: "overview,climate" }))), null);
+  assert.equal(pauseBtn(appOf(hassOf({ rotate: "on", rotation: "overview" }))), null);
+  const h = hassOf({ rotate: "on", rotation: "overview,climate" }), app = appOf(h);
+  pauseBtn(app).click();
+  app.hass = { ...h, states: { ...h.states, "input_boolean.r_rot": st("off") } };
+  assert.equal(pauseBtn(app), null);
+  app.hass = { ...h, states: { ...h.states } };
+  assert.equal(pauseBtn(app).getAttribute("aria-pressed"), "false");
+});
+test("paused, the music does not take the screen; it does after the pause", () => {
+  stubPage("ambient-climate"); stubPage("ambient-music");
+  const cfg = { ...CONFIG, music: { mode: "input_select.r_music" } };
+  const h = hassOf({ rotate: "on", rotation: "overview,climate", over: { "media_player.living": st("idle"), "input_select.r_music_mode": st("takeover") } });
+  const app = appOf(h, cfg);
+  pauseBtn(app).click();
+  app.hass = { ...h, states: { ...h.states, "media_player.living": st("playing", { media_title: "So What" }) } };
+  assert.equal(amb(app).dataset.step, "overview");
+  pauseBtn(app).click();
+  assert.equal(amb(app).dataset.step, "ambient-music");
+  pauseBtn(app).click();
+  turns(4);
+  assert.equal(amb(app).dataset.step, "ambient-music");
+});
+test("paused on the rain radar, it stays when the rain is over", async () => {
+  const { weatherPage } = await import("../widgets/weather.js");
+  for (const id of ["weather", "radar"]) stubPage("ambient-" + id);
+  const config = { ...CONFIG, rooms: [], weather_widget: { lat: 50, lon: 12, views: ["weather", "radar"] } };
+  const app = appOf(hassOf({ rotate: "on", rotation: "weather,radar" }), config);
+  let wet = true;
+  weatherPage({ config: app._config }, "radar").hasPrecipitation = () => wet;
+  app.hass = hassOf({ rotate: "on", rotation: "weather,radar" });
+  mock.timers.tick(20000);
+  assert.equal(amb(app).dataset.step, "radar");
+  pauseBtn(app).click();
+  wet = false;
+  turns(4);
+  assert.equal(amb(app).dataset.step, "radar");
+});

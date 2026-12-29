@@ -707,6 +707,7 @@ class RamkaApp extends HTMLElement {
     const hit = (sel) => path.find((n) => n.matches(sel));
 
     if (this._shown.ui === "ambient") {
+      if (hit("[data-rotation-pause]")) { this._page?.handle.pause?.(); return; }
       const machine = hit("[data-machine-target]");
       if (machine) {
         this._goMachine({ kind:machine.dataset.kind, entity:machine.dataset.machineTarget, quick:machine.hasAttribute("data-quick") });

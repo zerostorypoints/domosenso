@@ -117,3 +117,19 @@ test("swiping the only photo cannot spend its dwell before it loads", () => {
   assert.equal(failed.mock.callCount(),0);
   p.destroy();
 });
+
+test("paused: the screen stays and its own views go round; resumed, it goes on to the next screen", () => {
+  const p = start();
+  p.sync([{ key: "overview", page: "overview", dwellsMs: [1000] }, { key: "break-1", page: "photos", dwellsMs: [1000, 1000] }, { key: "climate", page: "climate", dwellsMs: [1000] }], "a");
+  p.pause(true);
+  for (let i = 0; i < 5; i++) mock.timers.tick(1000);
+  assert.equal(p.snapshot().key, "overview");
+  p.move("screen", 1);
+  const seen = [];
+  for (let i = 0; i < 4; i++) { seen.push(p.snapshot().view); mock.timers.tick(1000); }
+  assert.deepEqual([p.snapshot().key, seen], ["break-1", [0, 1, 0, 1]]);
+  p.pause(false);
+  for (let i = 0; i < 2; i++) mock.timers.tick(1000);
+  assert.equal(p.snapshot().key, "climate");
+  p.destroy();
+});

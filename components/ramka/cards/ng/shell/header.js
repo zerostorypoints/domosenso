@@ -49,12 +49,21 @@ function oneBell(ctx, items) {
   return `<button class="bell" data-centre data-count${alert ? " data-alert" : ""} title="${label}" aria-label="${label}">${icon("bell")}<span>${items.length}</span></button>`;
 }
 
+// Ambient's pause (pages/ambient.js paused): a bare icon while the screens turn, on a quiet chip and with its word while they stand still:
+// it says why nothing changes, and is no alert.
+function pauseHtml(ctx, page) {
+  const paused = page?.paused?.(ctx) ?? null;
+  if (paused === null) return "";
+  const label = esc(ctx.t(paused ? "ng.ambient.resume" : "ng.ambient.pause"));
+  return `<button type="button" class="cbtn" data-rotation-pause aria-pressed="${paused}" title="${label}" aria-label="${label}">${icon(paused ? "play" : "pause")}${paused ? `<span>${esc(ctx.t("ng.ambient.pause_on"))}</span>` : ""}</button>`;
+}
+
 // page: the registered page on screen (or null); items: the attention items; now: a Date.
 export function headerHtml(ctx, { page, items, now }) {
   const ambient = ctx.ui === "ambient";
   const label = esc(ctx.t("ng.ambient.controls"));
   const middle = ambient
-    ? (hasPage("controls", ctx) ? `<button class="cbtn" data-tocontrols title="${label}" aria-label="${label}">${icon("controls")}</button>` : "")
+    ? pauseHtml(ctx, page) + (hasPage("controls", ctx) ? `<button class="cbtn" data-tocontrols title="${label}" aria-label="${label}">${icon("controls")}</button>` : "")
     : switchHtml(ctx, page);
   const calendar = !ambient && ctx.route?.page === "controls" && hasPage("calendar", ctx)
     ? `<button class="bell" data-go="calendar" aria-label="${esc(ctx.t("ng.rail.calendar"))}">${icon("calendar")}</button>` : "";
@@ -82,6 +91,12 @@ export const HEADER_CSS = `
 .cbtn { display: flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r-ctl); background: none; color: var(--muted);
   width: var(--h-ctl); height: var(--h-ctl); padding: 0; cursor: pointer; flex: none; }
 .cbtn svg.i { width: 26px; height: 26px; }
+.cbtn[data-rotation-pause][aria-pressed="true"] { width: auto; gap: 6px; padding: 0 16px 0 10px; background: color-mix(in srgb, var(--text) 11%, transparent); color: var(--text); font: inherit; font-size: var(--t-body); font-weight: 500; white-space: nowrap; text-shadow: none; }
+.stage .top .cbtn[data-rotation-pause][aria-pressed="true"] svg { filter: none; }
+.stage[data-bleed] .cbtn[data-rotation-pause][aria-pressed="true"] { background: var(--scrim); }
+/* Upright the title needs the width: the filled icon alone. */
+.stage:is([data-upright], [data-form="phone"]) .cbtn[data-rotation-pause] { padding: 0; width: var(--h-ctl); }
+.stage:is([data-upright], [data-form="phone"]) .cbtn[data-rotation-pause] span { display: none; }
 /* Many or long views (data-many) do not fit beside the title, the pill and the bell on every screen. By the page's own width, as Home
    Assistant's sidebar may stand beside it: the title, the weather and the clock, and under them the rest. */
 .stage:not([data-form="phone"]) .page:has(> .top .seg[data-many]) { container: many / inline-size; grid-template-rows: auto minmax(0, 1fr); }
