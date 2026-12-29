@@ -1177,6 +1177,9 @@
       "respond_timeout": "No answer from the notices hub"
     },
     "ambient": {
+      "pause": "Stay on this screen",
+      "resume": "Turn through the screens again",
+      "pause_on": "Paused",
       "forecast": {
         "title": "Weather",
         "day": "Day",

@@ -173,6 +173,10 @@ export function matrix() {
       cases.push({ name: `header-dash-${page}-${s}`, query, width, height });
     }
   }
+  // Ambient's pause: the bare icon while the screens turn, filled with its word after a tap, on a plain screen and on the photo.
+  for (const [screen, width, height, theme] of [["climate", 1280, 800, "dark"], ["photos", 1280, 800, "dark"], ["climate", 820, 1180, "light"], ["climate", 1180, 820, "light"], ["photos", 390, 844, "dark"]])
+    for (const on of [false, true]) cases.push({ name: `ambient-pause-${screen}-${width}-${on ? "on" : "off"}`, query: { ui: "ambient", placement: "far", theme, rotation: "overview,climate,photos", up: screen === "photos" ? "2" : "1", lang: "pl", music: "paused", rotate: "1", ...(width > 560 ? { attn: "2" } : {}),
+      ...(on ? { tap: "[data-rotation-pause]" } : {}), expect: `[data-rotation-pause=${on ? "on" : "''"}]` }, width, height });
   // The notice centre (SPEC-078) on the wall tablet's WebView and in portrait: open over the
   // Dashboard in hub mode (three active notices from three components, one with a long title, one
   // stale; one quiet; one hidden), in Polish too, and in legacy mode (the attention items); a line
