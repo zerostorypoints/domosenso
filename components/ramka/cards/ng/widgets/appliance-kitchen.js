@@ -12,6 +12,8 @@ export const KITCHEN_CSS = `
 .water { left: 0; bottom: 0; width: 100%; height: 76%; overflow: hidden; background: var(--app-kettle-water); }
 .bubble { width: 7%; aspect-ratio: 1; border-radius: 50%; background: var(--app-bubble); }
 .wisp { border-radius: 50%; background: var(--app-wisp); }
+/* How full a battery is, behind its glass; its upper edge is a line of light. */
+.charge { position: absolute; left: 0; bottom: 0; width: 100%; background: var(--app-charge); transition: height .6s; }
 /* The tank is full to just below its dome, and heated from below. */
 .water.tank { height: 94%; }
 .cable { left: 0; top: 0; width: 100%; height: 100%; }

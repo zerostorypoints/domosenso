@@ -120,3 +120,25 @@ def test_a_shared_meter_out_of_reach_that_keeps_its_last_reading_is_incomplete(t
         seen.append((float(before["state"]), before["attributes"]["complete"]))
     assert seen == [(0, True), (1, True), (1, False), (2, True)]
     assert "binary_sensor.s_online" in str(sensors(pkg)[own][1]["triggers"])
+
+
+STORE = {**d("store", "living", "sensor.in", energy="sensor.in_kwh"), "kind": "battery"}
+
+
+def test_a_battery_has_a_virtual_meter_and_is_in_no_room(tmp_path):
+    tv = d("tv", "living", "sensor.tv", energy="sensor.tv_kwh")
+    alone, both = package(tmp_path / "a", [], [tv]), package(tmp_path / "b", [], [tv, STORE])
+    own = {"sensor.energy_meter_device_store_power", "sensor.energy_meter_device_store_energy"}
+    assert set(sensors(both)) - set(sensors(alone)) == own
+    # The room and all else are the same to the letter.
+    assert {k: v[0] for k, v in sensors(both).items() if k not in own} == {k: v[0] for k, v in sensors(alone).items()}
+
+
+def test_a_battery_alone_makes_no_room_and_without_a_meter_it_is_not_missed(tmp_path):
+    assert [e for e in sensors(package(tmp_path, [], [STORE])) if "_area_" in e] == []
+    tv = d("tv", "living", "sensor.tv")
+    assert str(package(tmp_path, [], [tv, {**d("store", "living"), "kind": "battery"}])) == str(package(tmp_path, [], [tv]))
+
+
+def test_a_battery_behind_a_shared_meter_is_refused(tmp_path):
+    assert "store is a battery and cannot be behind the shared meter strip" in refused(tmp_path, [STRIP], [{**STORE, "behind": "strip"}])

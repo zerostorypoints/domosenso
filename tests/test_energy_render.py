@@ -724,3 +724,107 @@ def test_the_kept_forecast_is_a_counter_of_the_day(tmp_path):
     sensor, _ = sensors(render(tmp_path, forecast={"entity": "sensor.day0", "attribute": "x", "shape": "map"}))[SO_FAR]
     assert (sensor["state_class"], sensor["device_class"], sensor["unit_of_measurement"]) == ("total", "energy", "kWh")
     assert _datetime(evaluate(sensor["last_reset"], {}, now=moment(0, 15))) == moment(0, 0)
+
+
+# ---- The home's tariffs (SPEC-116). The prices are invented.
+RATE = {"from": "2026-01-01", "until": "2026-12-31", "price": {"dear": 1.0, "cheap": 0.5}, "on_all": 0.01, "fixed": 30}
+ZONED = {"id": "two", "name": "Two \"zones\" {{ 1 }}", "source": "invented", "rates": [RATE],
+         "zones": [{"id": "dear", "days": ["working"], "hours": [[6, 21]]}, {"id": "cheap"}]}
+FLAT = {"id": "one", "name": "One", "source": "invented", "zones": [{"id": "all"}], "rates": [{**RATE, "price": {"all": 0.8}, "fixed": 10}]}
+TARIFFS = {"meter": {"bought": "sensor.meter_in"}, "current": "two", "list": [ZONED, FLAT]}
+
+
+def with_tariffs(tmp_path, **changes):
+    return render(tmp_path, HOME, price=PRICE, tariffs={**TARIFFS, **changes})
+
+
+def test_tariffs_reach_the_card(tmp_path):
+    pkg = with_tariffs(tmp_path)
+    state, attributes = live(pkg, {})["sensor.energy_tariffs"]
+    assert (state, attributes["component"], attributes["current"], attributes["currency"]) == ("two", "energy", "two", "PLN")
+    assert attributes["clock"] == "wall"
+    assert attributes["selling"] == {"mode": "none"}
+    assert attributes["meter"] == {"bought": "sensor.meter_in"}
+    assert attributes["holidays"] == {"dates": [], "easter_days": []}
+    assert attributes["list"] == [ZONED, FLAT]
+    assert "sensor.energy_tariffs" in pkg["recorder"]["exclude"]["entities"]
+
+
+def test_net_metering_with_its_store_reaches_the_card(tmp_path):
+    selling = {"mode": "net_metering", "factor": 0.8, "period_months": 6,
+               "store": {"as_of": "2026-06-30", "lots": [{"month": "2026-05", "zone": "dear", "kwh": 120}, {"month": "2026-06", "kwh": 80}]}}
+    pkg = with_tariffs(tmp_path, selling=selling, meter={"bought": "sensor.meter_in", "sold": "sensor.meter_out"})
+    assert live(pkg, {})["sensor.energy_tariffs"][1]["selling"] == selling
+
+
+def test_no_tariffs_no_entity(tmp_path):
+    pkg = render(tmp_path, HOME, price=PRICE)
+    assert "sensor.energy_tariffs" not in live(pkg, {})
+    assert "sensor.energy_tariffs" not in pkg["recorder"]["exclude"]["entities"]
+
+
+def zoned(**changes):
+    return {"list": [{**ZONED, **changes}, FLAT]}
+
+
+def test_a_zone_may_have_other_hours_by_season(tmp_path):
+    zones = [{"id": "dear", "months": [4, 5, 6, 7, 8, 9], "hours": [[6, 15], [17, 22]]}, {"id": "dear", "hours": [[6, 13], [15, 22]]}, {"id": "cheap"}]
+    pkg = with_tariffs(tmp_path, **zoned(zones=zones))
+    assert live(pkg, {})["sensor.energy_tariffs"][1]["list"][0]["zones"] == zones
+
+
+def test_every_card_is_loaded():
+    meta = yaml.safe_load((COMPONENT / "component.yaml").read_text(encoding="utf-8"))
+    named = set(re.findall(r"custom:(energy-[a-z]+-card)", str(meta["provides"])))
+    loaded = {Path(c).stem for c in meta["artifacts"]["dashboard_cards"]}
+    assert "energy-tariff-card" in named and named <= loaded
+
+
+def rated(**changes):
+    return zoned(rates=[{**RATE, **changes}])
+
+
+NET = {"mode": "net_metering", "factor": 0.8, "period_months": 6}
+BOTH = {"bought": "sensor.meter_in", "sold": "sensor.meter_out"}
+
+
+@pytest.mark.parametrize("bad, message", [
+    ({"current": "three"}, "tariffs.current"),
+    ({"clock": "summer"}, "tariffs.clock"),
+    ({"meter": {}}, "tariffs.meter needs bought"),
+    ({"list": []}, "tariffs.list"),
+    ({"list": [ZONED, {**FLAT, "id": "two"}]}, r"tariffs.list\[1\].id two is there twice"),
+    (zoned(zones=[{"id": "dear", "hours": [[6, 21]]}, {"id": "cheap", "days": ["holiday"]}]), r"tariffs.list\[0\].zones: the last"),
+    (zoned(zones=[{"id": "dear", "days": ["monday"]}, {"id": "cheap"}]), r"tariffs.list\[0\].zones\[0\].days"),
+    (zoned(zones=[{"id": "dear", "hours": [[21, 6]]}, {"id": "cheap"}]), r"tariffs.list\[0\].zones\[0\].hours"),
+    (zoned(zones=[{"id": "dear", "hours": [[6, 25]]}, {"id": "cheap"}]), r"tariffs.list\[0\].zones\[0\].hours"),
+    (zoned(zones=[{"id": "dear", "months": [13]}, {"id": "cheap"}]), r"tariffs.list\[0\].zones\[0\].months"),
+    (rated(price={"dear": 1.0}), r"tariffs.list\[0\].rates\[0\].price needs cheap"),
+    (rated(price={"dear": 1.0, "cheap": 0.5, "night": 0.1}), r"tariffs.list\[0\].rates\[0\].price.night"),
+    (rated(until="2025-12-31"), r"tariffs.list\[0\].rates\[0\].until"),
+    (rated(until="31.12.2026"), r"tariffs.list\[0\].rates\[0\].until"),
+    (rated(until="2026-02-30"), r"tariffs.list\[0\].rates\[0\].until"),
+    (zoned(rates=[RATE, {**RATE, "from": "2026-12-01", "until": "2027-12-31"}]), r"tariffs.list\[0\].rates\[1\].from"),
+    ({"selling": {"mode": "net_metering", "period_months": 6}, "meter": BOTH}, "tariffs.selling needs factor"),
+    ({"selling": {**NET, "period_months": 5}, "meter": BOTH}, "tariffs.selling.period_months"),
+    ({"selling": {**NET, "factor": 1.2}, "meter": BOTH}, "tariffs.selling.factor"),
+    ({"selling": NET}, "tariffs.meter needs sold"),
+    ({"selling": {**NET, "store": {"as_of": "2026-06-30", "lots": [{"month": "2026-06", "zone": "night", "kwh": 1}]}}, "meter": BOTH}, r"tariffs.selling.store.lots\[0\].zone"),
+])
+def test_wrong_tariffs_are_refused(tmp_path, bad, message):
+    with pytest.raises(RenderError, match=f"energy: {message}"):
+        with_tariffs(tmp_path, **bad)
+
+
+def test_tariffs_need_a_currency(tmp_path):
+    with pytest.raises(RenderError, match="energy: price.currency is needed"):
+        render(tmp_path, tariffs=TARIFFS)
+
+
+def test_what_the_battery_takes(tmp_path):
+    pkg = render(tmp_path)
+    for battery, takes in [(-900, 900), (900, 0), (0, 0)]:
+        assert number(live(pkg, readings(1000, 0, battery, grid=1000 - battery, level=50)), "battery_charge_power") == takes
+    s, _ = sensors(pkg)["sensor.energy_battery_charge_power"]
+    assert (s["device_class"], s["state_class"], s["unit_of_measurement"]) == ("power", "measurement", "W")
+    assert "sensor.energy_battery_charge_power" not in sensors(render(tmp_path, power={"solar": "sensor.sun", "grid": "sensor.grid"}))

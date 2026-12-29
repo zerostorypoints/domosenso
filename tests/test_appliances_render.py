@@ -1593,6 +1593,35 @@ def test_what_a_thermostat_switches_is_checked(tmp_path, change, text):
         render(tmp_path, [{"id": "h", "kind": "water_heater", "power": {"entity": "sensor.p"}, **change}])
 
 
+@pytest.mark.parametrize("watts, unit, state", [
+    ("900", "W", "discharging"), ("-900", "W", "charging"), ("-0.9", "kW", "charging"), ("49", "W", "idle"), ("-49", "W", "idle"), ("0", "W", "idle"), ("unavailable", "W", "offline")])
+def test_a_battery_charges_gives_or_rests(tmp_path, watts, unit, state):
+    said_state, said = fridge_says(tmp_path, {"id": "b", "kind": "battery", "power": {"entity": "sensor.p"}}, {"sensor.p": (watts, {"unit_of_measurement": unit})})
+    assert (said_state, said["kind"], said["runs"], said["contact"]) == (state, "battery", False, state != "offline")
+    # A power with a sign is no reading of what it uses: it has a name of its own.
+    assert said["readings"] == {"flow": "sensor.p"}
+
+
+def test_a_battery_shows_what_its_meter_counts(tmp_path):
+    pkg = with_devices(tmp_path, [{"id": "b", "kind": "battery", "name": "Store", "meter": {"power": "sensor.in", "energy": "sensor.kwh"}}], [{"id": "b", "power": {"entity": "sensor.p", "above": 100}}])
+    text = pkg["template"][0]["sensor"][0]["attributes"]["readings"]
+    assert "sensor.energy_meter_device_b_power" in text and "'flow': 'sensor.p'" in text
+
+
+def test_a_battery_may_name_its_level_and_no_other_kind_may(tmp_path):
+    entry = {"id": "b", "kind": "battery", "power": {"entity": "sensor.p"}, "readings": {"level": "sensor.soc"}}
+    _, said = fridge_says(tmp_path, entry, {"sensor.p": ("0", {"unit_of_measurement": "W"})})
+    assert said["readings"] == {"flow": "sensor.p", "level": "sensor.soc"}
+    with pytest.raises(RenderError, match="level"):
+        render(tmp_path, [{**entry, "kind": "water_heater"}])
+
+
+def test_a_battery_keeps_its_state_over_a_short_silence(tmp_path):
+    away = {"sensor.p": ("unavailable", {}, at(0), at(0)), "sensor.appliances_b": ("discharging", {}, at(0), at(0))}
+    template = render(tmp_path, [{"id": "b", "kind": "battery", "power": {"entity": "sensor.p"}}])["template"][0]["variables"]["device"]
+    assert [native(evaluate(template, away, now=at(s), areas={}, stands={}))["state"] for s in (60, 180)] == ["discharging", "offline"]
+
+
 # --- what a device draws ----------------------------------------------------------------------------------
 
 def powers(tmp_path, entry, **listed):

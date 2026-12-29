@@ -102,6 +102,27 @@ test("what a thermostat switches heats or rests, and is waited for in neither", 
     assert.deepEqual(spaces(heats.ctx, { all: false }), [], "it is not in Ambient");
   }
 });
+test("a battery charges, gives or rests: it is waited for in none, not in Ambient, and says what it gives", () => {
+  const seen = (state, taken, flow) => {
+    const { ctx, m } = one(sensor("battery", state, { ...kitchen, runs: false, readings: { power: "sensor.taken", flow: "sensor.flow" } }));
+    for (const [id, w] of [["sensor.taken", taken], ["sensor.flow", flow]]) ctx.hass.states[id] = { entity_id: id, state: String(w), attributes: { unit_of_measurement: "W" } };
+    assert.deepEqual([active(m, NOW), isOn(m), untold(m), spaces(ctx, { all: false }), meterIds(m)], [false, false, true, [], ["sensor.taken", "sensor.flow"]]);
+    const said = lines(ctx, m, NOW);
+    return [m.name, said.big, said.power, said.meter];
+  };
+  assert.deepEqual(seen("charging", 1800, -1800), ["Battery", "Charging", "1800\u00a0W", "1800 W"]);
+  assert.deepEqual(seen("discharging", 0, 640), ["Battery", "Giving power", "640\u00a0W", "640\u00a0W"]);
+  assert.deepEqual(seen("idle", 0, 4), ["Battery", "At rest", "0\u00a0W", "0 W"]);
+});
+test("how full a battery is stands on its display, where it is known", () => {
+  const says = (soc, state = "idle") => {
+    const { ctx } = one(sensor("battery", state, { ...kitchen, runs: false, readings: { flow: "sensor.flow", level: "sensor.soc" } }));
+    ctx.hass.states["sensor.soc"] = { entity_id: "sensor.soc", state: soc, attributes: { unit_of_measurement: "%" } };
+    const [m] = machines(ctx);
+    return [m.level, displayWord(ctx, m), meterIds(m).includes("sensor.soc")];
+  };
+  assert.deepEqual([says("61.6"), says("0"), says("104"), says("unavailable"), says("50", "offline")], [[62, "62%", true], [0, "0%", true], [100, "100%", true], [null, "", true], [null, "", true]]);
+});
 test("a floor heating is in the sentence while it heats, and not when it rests", () => {
   const says = (state, n) => { const ctx = ctxOf([sensor("floor_heating", state, { ...kitchen, runs: false }), ...["washer", "dryer", "dishwasher"].slice(0, n).map((k) => sensor(k, "ready", kitchen))]); return sentence(ctx, spaces(ctx)[0], NOW); };
   assert.match(says("heating", 3), /heating is heating$/i);

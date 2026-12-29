@@ -237,7 +237,8 @@ const content = {
       const meterOf = (one) => (now ? one.rate ?? one.power : one.stat ?? one.energy) ?? null;
       const asked = {
         meters: rooms.meters, sums: [...rooms.sums.keys()], sumOf, patient: patient(),
-        machines: machines.map((m) => ({ ...m, rate: own.get(m.id)?.rate ?? m.rate, stat: own.get(m.id)?.meter ?? m.stat })),
+        // What a battery takes is in no room: it is counted where it is used.
+        machines: machines.filter((m) => m.kind !== "battery").map((m) => ({ ...m, rate: own.get(m.id)?.rate ?? m.rate, stat: own.get(m.id)?.meter ?? m.stat })),
         read(one, from, to) {
           const id = meterOf(one);
           if (!id) return null;

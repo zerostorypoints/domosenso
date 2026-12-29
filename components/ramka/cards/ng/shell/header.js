@@ -121,6 +121,11 @@ button.fig:focus-visible { outline: 2px solid var(--tungsten); outline-offset: -
   .stage:not([data-form="phone"]) .seg[data-many] { grid-area: 2 / 3 / 3 / 6; justify-self: end; }
 }
 @container many (max-width: 760px) { .stage:not([data-form="phone"]) .seg[data-many] button { padding-inline: 9px; } }
+/* With eight views the pill keeps its icon and count there, as in Ambient. */
+@container many (max-width: 840px) {
+  .stage:not([data-form="phone"]) .top:has(.seg[data-many] > :nth-child(8)) .attn .lbl { display: none; }
+  .stage:not([data-form="phone"]) .top:has(.seg[data-many] > :nth-child(8)) .attn .n { display: inline; }
+}
 
 /* A phone (SPEC-108): the title and one bell, the sentence, the views in one row (shell/strip.js); it has a clock of its own. On its side all in one row. */
 .stage[data-form="phone"][data-ui="dashboard"] .page { grid-template-rows: auto minmax(0, 1fr); }

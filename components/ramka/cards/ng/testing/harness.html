@@ -34,6 +34,7 @@
       &keep=1 (every part that scrolls is scrolled to its end and must stay there while the readings change)
       &aplmode=active|takeover (how they come into Ambient; screen=appliances is their first space, &up=<n> the next)
       &aircheck=overview|ambient|dashboard (require visible Air content)
+      &tariff=<day|week|month|year> (that view of the tariff card)
       &fold=<start of a row's key> (a room or a meter folded by a tap in the list of the rooms)
       &expect=<selectors> / &absent=<selectors> (comma-separated: the scene fails unless each is
       present / while any is present in the card)
@@ -236,7 +237,7 @@
     // The dashboard's language is the card's (it wins over Home Assistant's).
     config.lang = opts.lang;
     if (opts.installation) await import("../../../../installation-diagram/cards/installation-diagram-card.js");
-    if (opts.energy) await Promise.all(["now", "advice", "cost", "flow", "meters", "forecast", "devices", "device"].map((n) => import(`../../../../energy/cards/energy-${n}-card.js`)));
+    if (opts.energy) await Promise.all(["now", "advice", "cost", "flow", "meters", "forecast", "tariff", "devices", "device"].map((n) => import(`../../../../energy/cards/energy-${n}-card.js`)));
     config.screen = { ...config.screen, placement: opts.placement };
     // ?screen=plan: the home has the floorplan component: its own card, with the demo home's plan.
     if ((q.get("screen") === "plan" || q.has("ambientC")) && !config.floorplan) {
@@ -372,6 +373,14 @@
       await new Promise((r) => setTimeout(r, 300));
       const find = (root) => root.querySelector("energy-devices-card") ?? [...root.querySelectorAll("*")].map((e) => e.shadowRoot && find(e.shadowRoot)).find(Boolean);
       find(document).shadowRoot.querySelector(`[data-period="${q.get("devices")}"]`).click();
+    }
+    // ?tariff=<view>: that view of the tariff card, by a tap.
+    if (q.get("tariff")) {
+      const find = (root) => { for (const e of root.querySelectorAll("*")) { if (e.localName === "energy-tariff-card") return e; const inner = e.shadowRoot && find(e.shadowRoot); if (inner) return inner; } return null; };
+      const button = () => find(document)?.shadowRoot.querySelector(`[data-view="${q.get("tariff")}"]`);
+      for (let i = 0; i < 40 && !button(); i += 1) await new Promise((r) => setTimeout(r, 50));
+      button().click();
+      await new Promise((r) => setTimeout(r, 300));
     }
     // ?fold=<key>: a room or a meter of that card folded by a tap.
     if (q.get("fold")) {

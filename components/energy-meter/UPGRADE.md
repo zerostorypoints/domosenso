@@ -1,5 +1,10 @@
 # energy-meter: upgrade notes
 
+## 0.6.0
+
+Nothing to do. New (SPEC-116): a device of the kind `battery` has its virtual meter and is in no room, cost or green energy, since what it takes is counted when it gives it back.
+It cannot be behind a shared meter.
+
 ## 0.5.0
 
 Nothing changes by itself. New (SPEC-115), when you turn it on: how much of what each device, shared meter and room used came from the sun.

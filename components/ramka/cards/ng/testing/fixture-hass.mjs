@@ -329,6 +329,14 @@ function machinesIn(scene, lang) {
     if (scene !== "tank") heat("floor_heating", 1400, scene !== "heatsrest");
     if (scene !== "floor") heat("water_heater", 2000, scene !== "heatsrest" && scene !== "bathroom");
   }
+  // A battery that charges, one that gives, and one at rest beside a washer that runs.
+  else if (["battery", "batterygives", "batteryhome"].includes(scene)) {
+    const w = { battery: [1800, -1800], batterygives: [0, 640], batteryhome: [0, 0] }[scene];
+    out["sensor.taken_power"] = st(String(w[0]), { unit_of_measurement: "W" }); out["sensor.flow_power"] = st(String(w[1]), { unit_of_measurement: "W" });
+    add("battery", "battery", { battery: "charging", batterygives: "discharging", batteryhome: "idle" }[scene], "bathroom", { contact: true, powered: null, runs: false, readings: { power: "sensor.taken_power", flow: "sensor.flow_power", level: "sensor.store_level" } });
+    out["sensor.store_level"] = st({ battery: "62", batterygives: "38", batteryhome: "9" }[scene], { unit_of_measurement: "%" });
+    if (scene === "batteryhome") washer("running", "bathroom", washing);
+  }
   // The day a kitchen is entered: one plug, and six that nothing tells the work of.
   else if (scene === "kitchennew") { dishwasher("ready", "kitchen"); for (const k of ["cooker", "oven", "hob", "kettle", "coffee_machine", "fridge"]) add(k, k, "no_data", "kitchen", { contact: null, powered: null, ...(k === "coffee_machine" && { type: "portafilter" }) }); }
   // A kitchen whose sockets share a meter (SPEC-117): the dishwasher has its own plug behind it, the others have none; `socketshome`: the washing room too, which
@@ -463,6 +471,10 @@ export function sceneEnergy(moment) {
       const [from, to] = moment === "sun" ? [5, 21] : [8, 16], arc = h >= from && h < to ? Math.sin((Math.PI * (h + 0.5 - from)) / (to - from)) : 0;
       return { start: Math.round(new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() + d, h).getTime() / 1000), kwh: Number((2.4 * share * arc).toFixed(3)) };
     })) }),
+    // Two invented tariffs, the dearer one the home's.
+    "sensor.energy_tariffs": st("two", { component: "energy", current: "two", currency: "EUR", clock: "wall", meter: { bought: "sensor.tariff_meter" }, selling: { mode: "net_billing" }, holidays: { dates: ["12-25"], easter_days: [] }, list: [
+      { id: "two", name: "Duo", source: "invented", zones: [{ id: "dear", days: ["working"], hours: [[6, 21]] }, { id: "cheap" }], rates: [{ from: "2026-01-01", until: "2026-12-31", price: { dear: 0.34, cheap: 0.2 }, fixed: 12 }] },
+      { id: "one", name: "Uno", source: "invented", zones: [{ id: "all" }], rates: [{ from: "2026-01-01", until: "2026-12-31", price: { all: 0.26 }, fixed: 6 }] }] }),
     "sensor.sky": st("on", { hourly: (() => { const days = [[1, 15], [2, 40], [61, 98], [3, 80], [0, 5], [71, 100], [45, 90]], each = (f) => days.flatMap((d, i) => Array.from({ length: 24 }, (_, h) => f(d, i, h)));
       return { time: each((d, i, h) => new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() + i, h).getTime() / 1000), weather_code: each(([code], i, h) => (i === 1 ? (h < 11 ? 3 : h < 14 ? 1 : 2) : code)), cloud_cover: each(([, cloud], i, h) => (i === 1 ? (h < 11 ? 90 : h < 14 ? 10 : 45) : cloud)) }; })() }),
     "sensor.energy_advice": st("wait", { component: "energy", loads: [load("washer"), load("dryer"), load("dishwasher")] }),
@@ -506,6 +518,16 @@ function energyStatistics(req, id) {
   return out;
 }
 
+// The grid's meter by the hour: more on working days between 6 and 21.
+function meterHours(req) {
+  const out = [];
+  for (let t = Date.parse(req.start_time); t < Date.parse(req.end_time); t += 3600e3) {
+    const d = new Date(t), dear = d.getDay() % 6 !== 0 && d.getHours() >= 6 && d.getHours() < 21;
+    out.push({ start: t, end: t + 3600e3, change: (dear ? 0.95 : 0.35) * (1 + 0.3 * Math.sin(d.getDate() * 2.3)) });
+  }
+  return out;
+}
+
 // What one counter counted in a period, for recorder/statistic_during_period: a day of the home, or of a device.
 const statistics24 = async (req, states) => ({ change: req.statistic_id === "sensor.energy_cost_today" ? 18.66
   : (await bySource({ ...req.fixed_period, period: "hour", statistic_ids: [req.statistic_id] }, states, statistics))[req.statistic_id]?.reduce((n, r) => n + r.change, 0) });
@@ -529,6 +551,7 @@ function statistics(req, states) {
       continue;
     }
     if (/^sensor\.(metered_|dishwasher_plug_energy|washer_meter_energy|energy_meter_area_)/.test(id)) { out[id] = deviceStatistics(req, id); continue; }
+    if (id === "sensor.tariff_meter") { out[id] = meterHours(req); continue; }
     if (id.startsWith("sensor.energy_")) { out[id] = energyStatistics(req, id); continue; }
     const base = Number(states[id]?.state) || 21;
     out[id] = Array.from({ length: 24 }, (_, i) => {
@@ -607,6 +630,7 @@ export function makeHass(config, o, onChange = () => {}) {
   const make = (states) => ({
     language: o.lang || "en", states,
     hassUrl: (p) => p,
+    config: { time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone },
     callWS: (req) => Promise.resolve(req?.type === "energy/get_prefs" ? energyPrefs(o.lang) : req?.type === "recorder/statistics_during_period" ? bySource(req, states, statistics)
       : req?.type === "recorder/statistic_during_period" ? statistics24(req, states)
       : req?.type === "history/history_during_period" ? bySource(req, states, history) : {}),

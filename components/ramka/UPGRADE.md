@@ -2,6 +2,13 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.80.0 (unreleased) · Does the tariff pay, and the home battery (SPEC-116)
+
+Nothing to do. A home whose `energy` 0.14.1 has the input `tariffs` gets the view *Tariff* on the page Energy; without it nothing changes.
+
+A `battery` of `appliances` 0.11.0 stands on the page Appliances with its picture: "Charging", "Giving power" or "At rest", with what it takes or gives. Its window is as full as the
+battery and its display says how full, once its entry names `readings: {level: sensor.energy_battery_level}`. Like a fridge it does not come forward and is not in Ambient.
+
 ## 0.77.0 (unreleased) · What works comes forward (SPEC-101, SPEC-112)
 
 Nothing to do. On the page Appliances:
