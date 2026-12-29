@@ -89,23 +89,24 @@ export function machineName(ctx, m) {
 
 // One list of both: the same counter, else the same power sensor, is the same device. The settings say what contains it; a machine keeps its own
 // name (SPEC-112). A machine they do not have is added; without a counter (`stat` null) it has only a power, and nothing says whether another
-// meter holds it already (the settings take no device without a counter): `apart`, ranked but not added up.
+// meter holds it already (the settings take no device without a counter): `apart`, ranked but not added up. So is a battery (`store`): what it takes is counted when it gives it back.
 // plugOf(id): the device of an entity whose device has one counter and one power sensor; the settings may name the one and the machine the other.
-// {rows: [{stat, rate, name, within, apart, machine (its id, or null), also: [names of other machines on this counter],
+// {rows: [{stat, rate, name, within, apart, store (only of a battery), machine (its id, or null), also: [names of other machines on this counter],
 //   meters: true where the settings and the machine name different counters}], unmetered: [names]}
 export function joined(devices, machines, nameOf, plugOf = () => null) {
   // Those with a counter first, so that the order of the machines decides nothing.
   const left = new Set([...machines.filter((m) => m.stat), ...machines.filter((m) => !m.stat)]), take = (test) => { const m = [...left].find(test); if (m) left.delete(m); return m; };
+  const store = (m) => (m?.kind === "battery" ? { apart: true, store: true } : {});
   const byMeter = new Map(devices.map((d) => [d, take((m) => m.stat === d.stat)]));
   const rows = devices.map((d) => {
     const m = byMeter.get(d) ?? (d.rate ? take((one) => one.rate === d.rate) : plugOf(d.stat) ? take((one) => !one.stat && one.rate && plugOf(one.rate) === plugOf(d.stat)) : undefined);
-    return { ...d, name: m ? nameOf(m) : d.name, rate: d.rate ?? m?.rate ?? null, apart: false, machine: m?.id ?? null, also: [], meters: !!m?.stat && m.stat !== d.stat };
+    return { ...d, name: m ? nameOf(m) : d.name, rate: d.rate ?? m?.rate ?? null, apart: false, machine: m?.id ?? null, also: [], meters: !!m?.stat && m.stat !== d.stat, ...store(m) };
   });
   const unmetered = [];
   for (const m of left) {
     const same = rows.find((r) => (m.stat ? r.stat === m.stat : m.rate && (r.rate === m.rate || (!!plugOf(m.rate) && plugOf(m.rate) === plugOf(r.stat)))));
     if (same) same.also.push(nameOf(m));
-    else if (m.stat || m.rate) rows.push({ stat: m.stat, rate: m.rate, name: nameOf(m), within: null, apart: !m.stat, machine: m.id, also: [], meters: false });
+    else if (m.stat || m.rate) rows.push({ stat: m.stat, rate: m.rate, name: nameOf(m), within: null, apart: !m.stat, machine: m.id, also: [], meters: false, ...store(m) });
     else unmetered.push(nameOf(m));
   }
   return { rows, unmetered };

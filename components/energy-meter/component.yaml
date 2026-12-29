@@ -3,7 +3,7 @@
 # gateway. It reads only, and it never estimates: a value the meter does not give has no entity.
 # With the home's list of devices it also says what each room draws and has used (SPEC-117).
 id: energy-meter
-version: 0.5.0
+version: 0.6.0
 summary: Any electricity meter, whatever its make, behind the same few entities
 description_key: meta.description
 photo: null

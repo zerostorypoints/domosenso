@@ -137,3 +137,12 @@ test("a new device is placed at once", () => {
   const { held } = holdOrder(null, rows("a", "b"), 0);
   assert.deepEqual(holdOrder(held, rows("a", "b", "c"), 1000).rows.map((r) => r.name), ["c", "b", "a"]);
 });
+
+test("what a battery takes is ranked, without a part of the home's use, and added to nothing", () => {
+  const store = { ...dev("store", "b"), apart: true, store: true };
+  const now = rankNow({ devices: [dev("washer", "a"), store], watts: from({ a: 1000, b: 3000 }), homeWatts: 1500, excessMs: 90_000 });
+  assert.deepEqual([now.rows.map((r) => [r.stat, r.place, r.share]), now.rest.value, now.excess], [[["sensor.store", 1, null], ["sensor.washer", 2, 67]], 500, false]);
+  const rows = new Map([["in", [{ t: 0, kwh: 10 }]], ["sensor.washer", [{ t: 0, kwh: 4 }]], ["sensor.store", [{ t: 0, kwh: 9 }]]].map(([k, v]) => [k, v.map((r) => ({ ...r, end: 3600e3 }))]));
+  const day = rankPeriod({ devices: [dev("washer", "a"), store], home: { plus: ["in"], minus: [], sleeps: [] }, sums: { start: 0, end: 3600e3, rows } });
+  assert.deepEqual([day.rows.map((r) => [r.stat, r.value, r.share]), day.rest.value, day.rest.includes], [[["sensor.store", 9, null], ["sensor.washer", 4, 40]], 6, []]);
+});

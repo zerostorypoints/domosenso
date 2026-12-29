@@ -143,6 +143,15 @@ test("oven, hob, kettle and coffee machine: what is in them only while they work
   assert.deepEqual(seen("water_heater", "at_rest"), [["water-heater-inside", "water-heater-closed"], [".water", ".standby"]], "it is full, also at rest");
   assert.deepEqual(seen("water_heater", "offline"), [["water-heater-inside", "water-heater-closed"], []]);
 });
+test("a battery's window is as full as it is, and empty where nobody knows", (t) => {
+  const fill = (root) => root.lastElementChild.querySelector(".charge")?.style.height ?? null, { p, root, parts } = mounted(t, m({ kind: "battery", state: "charging", level: 62 }));
+  assert.deepEqual([parts(), fill(root)], [["battery-closed"], "62%"]);
+  p.update(m({ kind: "battery", state: "charging", level: 63 }));
+  assert.equal(fill(root), "63%");
+  p.update(m({ kind: "battery", state: "at_rest", level: null }));
+  assert.equal(fill(root), null);
+});
+
 test("its telling part: the opening with its rim, by the geometry and the table of kinds", (t) => {
   for (const kind of Object.keys(KINDS)) {
     const { p, host } = mounted(t, m({ kind })), el = host.firstElementChild, before = el.shadowRoot.querySelector(".frame");
@@ -152,8 +161,8 @@ test("its telling part: the opening with its rim, by the geometry and the table 
     const [x, y, w, h] = partOf(kind), geo = GEOMETRY[`${KINDS[kind].picture}-closed`];
     // A unit on the wall is known by itself and the air below it.
     if (geo.wall) { const [bx, by, bw, bh] = geo.box; assert.ok(x < bx && y < by && x + w > bx + bw && y + h > by + bh * 1.5, kind); continue; }
-    // An oven, a hob, a fridge and a floor heating are known by their whole front.
-    if (["oven", "hob", "fridge", "floor_heating"].includes(kind)) { const [bx, , bw] = geo.box; assert.ok(x < bx && x + w > bx + bw, kind); continue; }
+    // An oven, a hob, a fridge, a battery and a floor heating are known by their whole front.
+    if (["oven", "hob", "fridge", "battery", "floor_heating"].includes(kind)) { const [bx, , bw] = geo.box; assert.ok(x < bx && x + w > bx + bw, kind); continue; }
     // The whole opening is in it, and not the panel with the display above, or below.
     const [gx, gy, gw, gh] = geo.window ?? [geo.glass.cx - geo.glass.r, geo.glass.cy - geo.glass.r * geo.w / geo.h, geo.glass.r * 2, geo.glass.r * 2 * geo.w / geo.h];
     assert.ok(x < gx && y < gy && x + w > gx + gw && y + h > gy + gh && (!geo.display || y > geo.display[1] + geo.display[3] || y + h <= geo.display[1]), kind);

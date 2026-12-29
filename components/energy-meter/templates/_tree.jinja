@@ -7,7 +7,8 @@
     by      the same by their key
     dark    the devices nothing measures: {id, area}
     areas   the areas with something measured
-    virtual the devices with a meter (SPEC-115): {id, name, area, behind, power, energy, supply}; power and energy are what measures it
+    virtual the devices with a meter (SPEC-115), a battery among them (SPEC-116). What that takes is counted when it gives it back: it is no node, so in no room, and costs nothing by itself.
+            Each: {id, name, area, behind, power, energy, supply}; power and energy are what measures it
   Two meters are one behind the other or apart; that is only ever entered, never guessed.
 #]
 [%- set devices = (home.devices | default([])) if home is defined and home else [] -%]
@@ -55,7 +56,12 @@
 [%- if v.behind is defined and v.behind not in ids %][[ fail('energy-meter: devices of the home inputs: ' ~ v.id ~ '.behind ' ~ v.behind ~ ' is not a meter with the role shared') ]][% endif -%]
 [%- set meter = v.meter | default({}) -%]
 [%- for k in ['power', 'energy'] if meter[k] is defined %][[ owns(meter[k], 'the device ' ~ v.id) ]][% endfor -%]
+[%- if v.kind | default('') == 'battery' -%]
+[%- if v.behind is defined %][[ fail('energy-meter: devices of the home inputs: ' ~ v.id ~ ' is a battery and cannot be behind the shared meter ' ~ v.behind ~ ': what it takes would be counted there and again when it gives it back') ]][% endif -%]
 [%- if meter.power is defined or meter.energy is defined -%]
+[%- set _ = virtual.append({'id': v.id, 'name': v.name | default(v.id | replace('_', ' ')), 'area': v.area | default(none), 'behind': none, 'power': meter.power | default(none), 'energy': meter.energy | default(none), 'supply': none}) -%]
+[%- endif -%]
+[%- elif meter.power is defined or meter.energy is defined -%]
 [[ add('device:' ~ v.id, v.id, v.area | default(none), v.behind | default(none), 'sensor.energy_meter_device_' ~ v.id ~ '_power' if meter.power is defined else none, 'sensor.energy_meter_device_' ~ v.id ~ '_energy' if meter.energy is defined else none, v.supply | default(none)) ]]
 [%- set _ = virtual.append({'id': v.id, 'name': v.name | default(v.id | replace('_', ' ')), 'area': by['device:' ~ v.id].area, 'behind': v.behind | default(none), 'power': meter.power | default(none), 'energy': meter.energy | default(none), 'supply': by['device:' ~ v.id].supply}) -%]
 [%- elif v.behind is not defined and v.area is defined -%]

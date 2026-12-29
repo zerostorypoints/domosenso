@@ -45,6 +45,7 @@ const PATHS = {
   fridge: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 14h12M15 7.5v3M15 16.5v1.5"/>',
   floor_heating: '<path d="M8 3c0 1.8-1.5 1.8-1.5 3.6M12.7 3c0 1.8-1.5 1.8-1.5 3.6M17.4 3c0 1.8-1.5 1.8-1.5 3.6"/><path d="M4 10h14a2 2 0 0 1 0 4H6a2 2 0 0 0 0 4h14"/>',
   water_heater: '<rect x="6.5" y="2.5" width="11" height="16" rx="4"/><path d="M9.8 18.5v3M14.2 18.5v3M12 6.8c1.5 1.8 2.3 2.9 2.3 4.1a2.3 2.3 0 0 1-4.6 0c0-1.2.8-2.3 2.3-4.1z"/>',
+  battery_store: '<rect x="5" y="5" width="14" height="16" rx="2.5"/><path d="M9.5 5V3h5v2M12.8 8.5 9.8 13.5h4.4l-3 4.5"/>',
   device: '<rect x="5" y="4" width="14" height="16" rx="2.5"/><path d="M9 8h6"/><circle cx="12" cy="14" r="2.5"/>',
   // The controls' icons (v13 #p-controls).
   bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/>',

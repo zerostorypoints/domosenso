@@ -153,3 +153,8 @@ test("a virtual meter belongs to the device of what it reads (SPEC-115)", () => 
   const { rows } = joined([{ stat: "sensor.k", name: "Plug" }], [{ id: "m", stat: null, rate: "sensor.energy_meter_device_m_power" }], (m) => m.id, plugs(hass));
   assert.deepEqual(rows.map((r) => [r.stat, r.rate, r.machine]), [["sensor.k", "sensor.energy_meter_device_m_power", "m"]]);
 });
+
+test("a battery is a device and stands apart, by the settings or by its own meter", () => {
+  const list = machinesOf(inHome(machine("store", { kind: "battery", readings: { energy: "sensor.s_kwh", power: "sensor.s_w" } })));
+  for (const settings of [[], [D("sensor.s_kwh")]]) assert.deepEqual(joined(settings, list, named).rows, [R("sensor.s_kwh", { rate: "sensor.s_w", name: "battery", apart: true, store: true, machine: "store" })]);
+});

@@ -106,6 +106,7 @@ It is an approximation:
 | `custom:energy-now-card` | a picture of what flows where now; the tariff's price, the day's cost and the last 24 hours by source; one sentence about the appliances and each with a mark of its state (wait, may start, runs, done); `parts` of `flow`, `today`, `loads` |
 | `custom:energy-forecast-card` | what the sun should give and what it gave beside its forecast: days by hour, weeks and months by day |
 | `custom:energy-meters-card` | the grid's meter and the green one side by side, which feeds the home, the day by source, the last 24 hours |
+| `custom:energy-tariff-card` | whether the home's tariff pays, for a day, a week, a month and twelve months: the cost in it and in the others, how much is over the limit of dear hours, and in which devices |
 
 They need no Ramka. Ramka NG opens its page Energy on `energy-now-card` with `energy: true`; a tap leads to the
 details, and Ambient's rotation takes the picture as its page `energy`. The advice and the sources lead its
@@ -114,6 +115,51 @@ Status page. The charts read the history of the home's own sensors for the time 
 Cheap and dear come from `price.cheap_below` (and `dear_from`), in currency per kWh, for a tariff with fixed zones.
 Without them the price now is compared with the coming ones. With `measured_by: inverter` the cards say that the costs
 are an estimate: an inverter reads what passes through it, not what the electricity meter counts.
+
+## Does the tariff pay
+
+`energy-tariff-card` works out what the energy bought costs in the home's tariff and in others it may have. It reads the hours of the grid meter from Home Assistant's
+statistics, so it also looks back, up to 400 days. The catalog has no supplier's prices: the skill `set-up-energy` finds them from the home's location and asks.
+
+```yaml
+price: {currency: EUR}
+tariffs:
+  meter: {bought: sensor.grid_meter_import, sold: sensor.grid_meter_export}   # lifetime counters; sold only where it is sold
+  clock: wall                       # winter: the electricity meter does not follow summer time
+  current: two_zones
+  selling: {mode: none}             # net_billing, or net_metering with factor, period_months and store
+  holidays: {dates: ["01-01", "12-25"], easter_days: [1]}      # days after Easter Sunday
+  list:                             # the numbers are invented
+    - id: two_zones
+      name: Two zones
+      source: "the operator's tariff, read 2026-12-01"
+      zones:                        # the first that fits an hour; the last takes the rest
+        - {id: dear, days: [working], hours: [[6, 21]]}
+        - {id: cheap}
+      rates:                        # a new price is a new row, the newest last
+        - {from: "2026-01-01", until: "2026-12-31", price: {dear: 1.0, cheap: 0.5}, on_all: 0.01, fixed: 30}
+    - id: one_price
+      name: One price
+      source: "the operator's tariff, read 2026-12-01"
+      zones: [{id: all}]
+      rates: [{from: "2026-01-01", until: "2026-12-31", price: {all: 0.8}, on_all: 0.01, fixed: 10}]
+```
+
+- `price` is gross, with every fee that depends on use. `fixed` holds the monthly fees that differ between the tariffs; those equal in all are left out.
+- A zone may have `months`: `{id: dear, months: [4, 5, 6, 7, 8, 9], days: [working], hours: [[6, 15], [17, 22]]}`; a second entry with the same `id` gives the hours of the other months, and both count as one zone.
+- `on_all` is the part of `price` (within it, not on top) that net metering does not take off. `store` is what the last bill left, in kWh before the factor:
+  `{as_of: "2026-06-30", lots: [{month: "2026-05", zone: dear, kwh: 120}]}`. Without it the store begins empty and the card says so. The readings must begin by the day after the bill;
+  with an older bill the card gives no verdict and says why.
+- Hours a silent meter left out are filled as the hours to come are; above 2 % the card names the share.
+- With `net_billing` only bought energy is compared: what is sold is settled apart.
+- The rest of the month is taken from the last five days of the same kind (working or free), with a `forecast` from those with the most similar sun. It needs three
+  working and two free days; before that the card says that it is too early.
+- A difference below 5, or below 2 % of the cost, counts as none. It tells to change only after twelve whole months and never with prices past their last day.
+- **The limit** is what may be bought in dear hours before the cheapest tariff of one price costs the same; an hour's is the day's, shared evenly among its dear hours. Red is what is above it.
+  Some use in dear hours is no fault. A day without dear hours, net metering and a home with one price have none.
+- For a day or a week a difference below 1 % counts as none. A day not over yet is filled with the forecast; without one it has no verdict.
+- The colours of an hour tell what fed the home: the grid cheap or dear, the battery, the sun. They need the power sensors of the energy inputs.
+- The devices it names are the three machines of `appliances` with a counter that used most from the grid in dear hours, with what the same kWh would have saved in the cheapest.
 
 ## The solar forecast
 
