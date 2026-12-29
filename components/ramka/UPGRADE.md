@@ -8,6 +8,10 @@ Nothing to do: no new input or helper. While Ambient of Ramka NG turns through i
 then stays until the button is pressed again; its photos go on changing, and neither music nor an appliance takes the screen. The pause belongs to that one
 browser. It also ends with a reload, and when the tablet's screen goes off or the turning is switched off.
 
+## 0.70.0 (unreleased) · The solar forecast and its past (SPEC-114)
+
+Nothing to do. With `energy` 0.7.0 the view Forecast goes back in time by day, week and month. In Ambient it has no switch, as nothing there takes a touch.
+
 ## 0.69.0 (2026-12-28) · Photo captions and legibility in NG (SPEC-113)
 
 Old dashboards keep their appearance. To add the controls, render and deploy the updated

@@ -304,7 +304,26 @@
         "fog": "Nebel",
         "storm": "Gewitter"
       },
-      "clouds": "Wolken {cloud} %"
+      "clouds": "Wolken {cloud} %",
+      "yesterday": "gestern",
+      "made": "Ertrag",
+      "told": "Prognose",
+      "of": "{made} von {kwh} kWh",
+      "of_only": "von {kwh}",
+      "until": "bis {time}: {of}",
+      "since": "seit {date}: {of}",
+      "some_days": "{n} von {all} Tagen: {of}",
+      "told_at": "Prognose vom {date}",
+      "zoom": "Vergrössern",
+      "week": "Woche {n}",
+      "week_short": "KW {n}",
+      "ahead": "Prognose",
+      "so_far": "bis heute",
+      "level": {
+        "day": "Tag",
+        "week": "Woche",
+        "month": "Monat"
+      }
     }
   }
 }
