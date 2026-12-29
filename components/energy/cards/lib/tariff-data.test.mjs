@@ -71,12 +71,12 @@ test("a home that only buys has nothing sold, and a counter that falls gave noth
   assert.deepEqual(rows, [{ t: TOP - 2 * HOUR, bought: 0, sold: 0 }, { t: TOP - HOUR, bought: 2, sold: 0 }]);
 });
 
-test("the sun: what was forecast for days gone by, and what is for those to come", async () => {
+test("the sun: what was forecast for days gone by but the counter's first, and what is for those to come", async () => {
   const day = (text) => Date.parse(`${text}T00:00:00+01:00`);
   const { hass } = home({ states: {
     "sensor.energy_solar_today": { state: "1", attributes: {} },
     "sensor.energy_solar_forecast": { state: "9", attributes: { hours: [{ start: day("2026-12-11") / 1000 + 36000, kwh: 2 }, { start: day("2026-12-11") / 1000 + 39600, kwh: 3 }] } } },
-    answer: () => ({ "sensor.energy_solar_today": [{ start: day("2026-12-08"), change: 7 }, { start: day("2026-12-09"), change: 5 }], "sensor.energy_solar_forecast_so_far": [{ start: day("2026-12-09"), change: 6 }] }) });
+    answer: () => ({ "sensor.energy_solar_today": [{ start: day("2026-12-08"), change: 7 }, { start: day("2026-12-09"), change: 5 }], "sensor.energy_solar_forecast_so_far": [{ start: day("2026-12-08"), change: 4 }, { start: day("2026-12-09"), change: 6 }] }) });
   const { kept, ahead } = await readSolar(hass, NOW);
   assert.deepEqual([[...kept], [...ahead]], [[["2026-12-09", 6]], [["2026-12-11", 5]]]);
 });
