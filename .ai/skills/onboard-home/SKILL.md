@@ -278,7 +278,8 @@ Present, in this order:
   device. Owners coming from Home Assistant OS look for an add-on and find none. The skill
   `add-component` installs each of them later, one component at a time.
 
-Confirm with them which components they want eventually. Only `backup` is added today.
+Confirm which components they want. Offer the optional `backup` example only for a
+compatible Container installation, with the owner's agreement.
 
 ## 5. The Ramka and its tablet (only if they want the wall tablet)
 

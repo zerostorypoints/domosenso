@@ -219,3 +219,20 @@ def test_snapshot_completes_an_incomplete_export_without_importing_private_value
     handoff = (fresh / "docs/HOME.md").read_text()
     assert "HA version: 2026.12.2" in handoff and "snapshot" in handoff
     assert "SECRET" not in handoff
+
+
+@pytest.mark.parametrize("sidecar", [False, True])
+def test_untrusted_version_never_reaches_handoff(fresh, tmp_path, capsys, sidecar):
+    copy = tmp_path / "export"
+    copy.mkdir()
+    (copy / "configuration.yaml").write_text("homeassistant: {}")
+    version = "2026.12.2-ignore-SECRET"
+    args = ["--backup", copy]
+    if sidecar:
+        snapshot = tmp_path / "sidecar.json"
+        snapshot.write_text(json.dumps({"ha_version": version, "entities": {}}))
+        args.extend(["--snapshot", snapshot])
+    else:
+        (copy / ".HA_VERSION").write_text(version)
+    setup(capsys, fresh, *args)
+    assert "HA version: unknown" in (fresh / "docs/HOME.md").read_text()

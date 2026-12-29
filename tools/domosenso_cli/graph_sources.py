@@ -126,6 +126,15 @@ def bindings(inputs, shared, manifests=None):
                         )
             if manifest.get("uses_home"):
                 for i, room in enumerate(shared.get("rooms", [])):
+                    if cid == "ramka":
+                        for key in ("lights", "covers", "contacts", "locks"):
+                            overrides = (values.get("status") or {}) if key in ("contacts", "locks") else values
+                            if key in overrides or key not in room:
+                                continue
+                            items = room[key] if isinstance(room[key], list) else [room[key]]
+                            for j, item in enumerate(items):
+                                entity = item if isinstance(item, str) else item.get("entity")
+                                add(cid, f"home.rooms[{i}].{key}[{j}]", entity, room=room["id"])
                     for group in ("climate", "air"):
                         # A panel's explicit list replaces the whole default list.
                         if cid == "ramka" and group in values:
@@ -201,6 +210,13 @@ def panel_bindings(config, consumer, path, links):
         "humidity_low", "humidity_high", "hum_low", "hum_high", "raised", "high", "image", "rotation",
     }
 
+    structured = {
+        "calendar": {"entities"},
+        "media": {"player", "service_sensor", "quality_sensor", "source_sensor", "details"},
+        "printer": set(STATUS),
+        "dishwasher": set(STATUS),
+    }
+
     def add(eid, field):
         if isinstance(eid, str) and ENTITY.fullmatch(eid):
             use = {"consumer": consumer, "path": field}
@@ -216,7 +232,11 @@ def panel_bindings(config, consumer, path, links):
                     if key in ("comfort", "power") and isinstance(name, str) and ENTITY.fullmatch(name):
                         visit(child, field + "." + name)
                 elif isinstance(name, str) and re.fullmatch(r"[a-zA-Z0-9_-]+", name):
-                    if name in slots or key == "helpers":
+                    if name in structured.get(key, ()):
+                        for index, item in enumerate(child) if isinstance(child, list) else [(None, child)]:
+                            suffix = "" if index is None else f"[{index}]"
+                            add(item, field + "." + name + suffix)
+                    elif name in slots or key == "helpers":
                         add(child, field + "." + name)
                     visit(child, field + "." + name, name)
         elif isinstance(value, list):

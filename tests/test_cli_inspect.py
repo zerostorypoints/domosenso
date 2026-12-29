@@ -394,3 +394,18 @@ def test_selected_factory_vs_unused_catalog_copy(tmp_path, capsys):
     assert diff["before"][-1]["implementation"] == "www/trends.js"
     assert diff["after"][-1]["implementation"] == "www/" + asset
     assert diff["after"][-1]["origin"] == "versioned"
+
+
+def test_rendered_source_slots_are_scoped(tmp_path, capsys):
+    f = home()
+    dash = yaml.safe_load(f["wall.yaml"])
+    dash["views"][0]["cards"][0].update({
+        "calendar": {"entities": ["calendar.work"]},
+        "media": {"quality_sensor": "sensor.quality", "details": ["sensor.detail"], "player": "media_player.demo"},
+        "status": {"items": [{"printer": {"remaining": "sensor.left"}}]},
+        "label": {"entities": ["sensor.unrelated"], "remaining": "sensor.label"},
+    })
+    f["wall.yaml"] = yaml.safe_dump(dash)
+    sources = cli(capsys, "--backup", directory(tmp_path, f))["sources"]
+    assert {"calendar.work", "sensor.quality", "sensor.detail", "media_player.demo", "sensor.left"} <= sources.keys()
+    assert not {"sensor.unrelated", "sensor.label"} & sources.keys()

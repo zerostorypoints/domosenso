@@ -32,7 +32,8 @@ def _pinned(home, lock, dev, cid):
     if not entry:
         return {}, "unlocked"
     cached = home.root / CACHE_DIR / "components" / cid / entry.version / "component.yaml"
-    if cached.is_file():
+    marker = cached.parent.with_name(entry.version + ".commit")
+    if cached.is_file() and marker.is_file() and marker.read_text().strip() == entry.commit:
         data = target_state.manifest(home, lock, dev, cid)
         if data.get("id") == cid and str(data.get("version")) == entry.version:
             return data, "cache"
@@ -196,6 +197,7 @@ def report(home, registry=None, *, now=None, max_age=None, extra_uses=()):
     units = {p.stem: yaml.safe_load(p.read_text())["units"] for p in (ROOT / "quantities").glob("*.yaml")}
     now = now or datetime.now(UTC)
     sources = {}
+    room_areas = {r["id"]: r.get("area") or r["id"] for r in shared.get("rooms", [])}
     links = bindings(inputs, shared, manifests)
     # Private adapters can supply additional roles, never the source's value.
     for eid, role in extra_uses:
@@ -205,7 +207,8 @@ def report(home, registry=None, *, now=None, max_age=None, extra_uses=()):
         area = areas._area_of(entry, devices)
         for use in uses:
             if use.get("room"):
-                use["area_check"] = "unverified" if not area else "match" if area == use["room"] else "review"
+                expected = room_areas.get(use["room"], use["room"])
+                use["area_check"] = "unverified" if not area else "match" if area == expected else "review"
         channels = {use.get("channel") for use in uses}
         status = "unchecked"
         if registry is not None:
@@ -285,9 +288,12 @@ def run(args, rep):
         }
         result = {"components": _components(manifests), "effects": _effects(), "sources": {}}
     else:
-        home = HomeConfig.load(args.home)
-        registry = asyncio.run(_read(pick_target(home, args.target))) if args.target else None
-        result = report(home, registry, max_age=args.max_age)
+        try:
+            home = HomeConfig.load(args.home)
+            registry = asyncio.run(_read(pick_target(home, args.target))) if args.target else None
+            result = report(home, registry, max_age=args.max_age)
+        except Exception:  # noqa: BLE001 - parser and HA errors can include secrets
+            raise DomosensoError("cannot build graph; check home declaration, inputs, lock and target access") from None
     if args.source:
         if args.source not in result["sources"]:
             return rep.fail("no binding for this source")

@@ -13,7 +13,8 @@ from .inspection_files import MAX_FILE, Files
 from .inspection_js import trace
 
 ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
-VERSION = re.compile(r"\d+\.\d+\.\d+[-.a-zA-Z0-9]*")
+# Only known version forms may reach the generated handoff.
+VERSION = re.compile(r"[0-9]{1,4}\.[0-9]{1,3}\.[0-9]{1,4}(?:(?:a|b|rc|\.dev)[0-9]{1,10})?")
 
 
 def safe(value, pattern=ID):

@@ -20,6 +20,7 @@ def fixture(root, **inputs):
         lock[cid] = {"version": "0.1.0", "commit": "a" * 40, "tag": f"{cid}/0.1.0", "files": {}}
         folder = root / CACHE_DIR / "components" / cid / "0.1.0"
         folder.mkdir(parents=True)
+        folder.with_name("0.1.0.commit").write_text(lock[cid]["commit"])
         manifest = {"id": cid, "version": "0.1.0", "uses_home": "optional", "provides": {}, "consumes": []}
         if cid == "ramka":
             manifest.update(
@@ -317,3 +318,46 @@ def test_catalog_preserves_optional_dependencies(capsys):
     assert data["components"]["floorplan"]["contracts"] == [
         {"component": "ble-reception", "id": "sensor.floorplan_ble_reception", "optional": True}
     ]
+
+
+@pytest.mark.parametrize("options", [[], ["--json"]])
+@pytest.mark.parametrize("bad_target", [False, True])
+def test_graph_failure_keeps_private_values_out(tmp_path, capsys, options, bad_target):
+    declaration = {"id": "test", "catalog": "../catalog", "config_dir": "ha", "esphome_dir": "esp",
+                   "targets": "SECRET" if bad_target else {}, "components": {"ramka": {"inputs": "panel.yaml"}}}
+    (tmp_path / "domosenso.yaml").write_text(yaml.safe_dump(declaration))
+    (tmp_path / "panel.yaml").write_text("token: [SECRET")
+    assert main.main(["--home", str(tmp_path), "graph", *options]) == 1
+    output = capsys.readouterr()
+    assert "SECRET" not in output.out + output.err
+    assert "graph" in output.out
+
+
+@pytest.mark.parametrize("marker", [None, "b" * 40])
+def test_wrong_cache_marker_is_not_a_pinned_contract(tmp_path, marker):
+    h = fixture(tmp_path, ramka={})
+    path = tmp_path / CACHE_DIR / "components/ramka/0.1.0.commit"
+    if marker:
+        path.write_text(marker)
+    else:
+        path.unlink(missing_ok=True)
+    assert graph.report(h)["components"]["ramka"]["basis"] == "unresolved"
+
+
+def test_inherited_devices_and_explicit_area(tmp_path):
+    h = fixture(tmp_path, ramka={"covers": [], "status": {"locks": []}})
+    h.home_inputs = tmp_path / "home.yaml"
+    h.home_inputs.write_text("""rooms:
+  - id: study
+    area: office
+    name: Study
+    lights: light.desk
+    contacts: [binary_sensor.window]
+    covers: [cover.blind]
+    locks: [lock.door]
+""")
+    registry = {"entities": [{"entity_id": "light.desk", "area_id": "office"}]}
+    uses = graph.report(h, registry)["sources"]
+    inherited = {eid: u for eid, row in uses.items() for u in row["uses"] if u["consumer"] == "ramka"}
+    assert set(inherited) == {"light.desk", "binary_sensor.window"}
+    assert inherited["light.desk"]["area_check"] == "match"
