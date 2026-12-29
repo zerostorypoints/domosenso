@@ -92,7 +92,8 @@ The ambient rotation runs climate → air → plants → photos → status, each
 On the photos page, the loop calls `shell_command.<prefix>_pick`, which runs `ramka_pick.py`. It
 lists every event folder (as above) and the folders above them: the photo tree. With albums chosen
 on the settings dashboard's Photos page (folder paths, `2026` or `2026/07`), only the folders inside
-them count. Then:
+them count. `2026/07` is all of a folder; `2026/07/.` only the photos that lie in it directly, which is what
+the page saves for a ticked folder with one inside it left out. Then:
 
 1. **What rests.** The photos among the last ones shown are left out: as many as the setting "A photo
    comes again after" says (`input_number.<prefix>_photo_repeat`, 0 to 5000, default 1000), but at most

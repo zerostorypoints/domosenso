@@ -31,7 +31,7 @@ Called by the ramka package's shell_command.<prefix>_pick with the photo_dir inp
 and with --albums, every folder that holds photos at some depth, the albums to choose from (the
 index automation's shell_command.<prefix>_albums):
 
-    python3 /config/shell/ramka_pick.py /config/www/ramka --albums  ->  {"albums": ["2025", "2025/Lisbon", ...]}
+    python3 /config/shell/ramka_pick.py /config/www/ramka --albums  ->  {"albums": ["2025", "2025/Lisbon", ...], "counts": [0, 41, ...]}
 """
 import hashlib
 import json
@@ -42,6 +42,7 @@ import random
 import sys
 
 STATE_NAME = ".ramka_rotation.json"
+OWN = "/."  # behind a folder's path: its own photos, without the folders inside it
 MAX_PATH = 255  # input_text.<prefix>_photo holds "<folder path>/<file>"
 AGAIN_AFTER = 1000  # photos before one comes again, when the caller does not say
 MEMORY = 5000  # photos shown that are remembered: the most --again-after can ask for
@@ -100,8 +101,10 @@ def nodes(folders):
 
 
 def albums(folders):
-    """The folders to choose from: every one that holds photos at some depth, as '/' paths, sorted."""
-    return sorted(n.replace(os.sep, "/") for n in nodes(folders))
+    """The folders to choose from: every one that holds photos at some depth, as '/' paths, sorted; and
+    beside them how many photos lie in each folder itself (0: only in the folders inside it)."""
+    names = sorted(nodes(folders), key=lambda n: n.replace(os.sep, "/"))
+    return {"albums": [n.replace(os.sep, "/") for n in names], "counts": [len(folders.get(n, ())) for n in names]}
 
 
 def in_branch(folder, chosen):
@@ -205,14 +208,23 @@ def options(args):
 
 
 def choose(folders, chosen):
-    """The folders inside the chosen albums; every folder when none is chosen or none is left."""
-    chosen = [os.path.normpath(a.replace("/", os.sep)) for a in chosen if a]
+    """The folders inside the chosen albums (`<folder>/.`: that folder without the ones inside it);
+    every folder when none is chosen or none is left."""
     known = nodes(folders)
-    valid = [a for a in chosen if a in known]
-    for a in chosen:
-        if a not in valid:
-            print(f"album {a.replace(os.sep, '/')} not found" + ("" if valid else ", using all"), file=sys.stderr)
-    return {f: p for f, p in folders.items() if in_branch(f, valid)} if valid else folders
+    branches, own, gone = [], set(), []
+    for a in filter(None, chosen):
+        path = os.path.normpath(a.replace("/", os.sep))
+        if a.endswith(OWN) and path in folders:
+            own.add(path)
+        elif not a.endswith(OWN) and path in known:
+            branches.append(path)
+        else:
+            gone.append(a)
+    for a in gone:
+        print(f"album {a} not found" + ("" if branches or own else ", using all"), file=sys.stderr)
+    if not branches and not own:
+        return folders
+    return {f: p for f, p in folders.items() if f in own or in_branch(f, branches)}
 
 
 def main(root, count, chosen=(), again=AGAIN_AFTER):
@@ -265,7 +277,7 @@ def refresh_index_if_stale(root, picked):
 if __name__ == "__main__":
     root = sys.argv[1] if len(sys.argv) > 1 else "/config/www/ramka"
     if sys.argv[2:3] == ["--albums"]:
-        print(json.dumps({"albums": albums(leaf_folders(root))}, ensure_ascii=False))
+        print(json.dumps(albums(leaf_folders(root)), ensure_ascii=False))
     else:
         again_after, chosen_albums = options(sys.argv[3:])
         main(root, int(sys.argv[2]) if len(sys.argv) > 2 else 5, chosen_albums, again_after)

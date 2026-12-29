@@ -2,7 +2,18 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## 0.80.0 (unreleased) · Does the tariff pay, and the home battery (SPEC-116)
+## 0.80.1 (2026-12-29) · Photos: a folder stays ticked when one inside it is unticked
+
+Restart Home Assistant after the deploy and reload the settings page. The choice is kept. In the album
+picker (Settings > Photos):
+
+- Unticking a folder leaves the ones above it ticked. Before, a folder's own photos went away with the
+  only folder inside it, or with any of several. Where that happened, tick the folder again.
+- Each folder shows how many photos it holds; "38 / 78" where some are left out.
+
+Going back to an older version, a folder with some left out shows all of its photos again.
+
+## 0.80.0 (2026-12-29) · Does the tariff pay, and the home battery (SPEC-116)
 
 Nothing to do. A home whose `energy` 0.14.1 has the input `tariffs` gets the view *Tariff* on the page Energy; without it nothing changes.
 

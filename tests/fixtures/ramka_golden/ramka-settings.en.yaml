@@ -474,7 +474,7 @@ views:
             visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
           - type: markdown
             visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
-            content: "The photo series come from the chosen albums: the folders of the photo folder, shown as a tree. Ticking a folder chooses everything inside it. Choose albums opens the list: filter it by the folder's path, sort it by the date in the name (within each folder), select or deselect what it shows, then Save. All albums includes the albums added later. The list follows the folder within 15 minutes."
+            content: "The photo series come from the chosen albums: the folders of the photo folder, shown as a tree. Ticking a folder chooses everything inside it. Unticking a folder inside it leaves the rest ticked. The number is how many photos a folder holds. Choose albums opens the list: filter it by the folder's path, sort it by the date in the name (within each folder), select or deselect what it shows, then Save. All albums includes the albums added later. The list follows the folder within 15 minutes."
           - type: custom:photo-albums-card
             visibility: [ {condition: state, entity: input_boolean.ramka_settings_advanced, state: "on"} ]
             entity: sensor.ramka_photo_albums
@@ -1530,7 +1530,7 @@ views:
         type: markdown
         text_only: true
         content: |-
-          # <img src="/local/domosenso/ramka/0.80.0/cards/assets/domosenso-mark.svg" width="34" height="34" alt=""> Domo**Senso.**
+          # <img src="/local/domosenso/ramka/0.80.1/cards/assets/domosenso-mark.svg" width="34" height="34" alt=""> Domo**Senso.**
           Your home on Home Assistant, built with Claude or Codex from parts that already run in a real home.
 
           <a href="https://domosenso.org/">Website</a> · <a href="https://domosenso.org/get-started/">Get started</a> · <a href="https://domosenso.org/components/">Components</a> · <a href="https://domosenso.org/devices/">Devices</a> · <a href="https://github.com/zerostorypoints/domosenso">GitHub</a>
@@ -1580,7 +1580,7 @@ views:
               {%- else %}
               | Component | Version |
               |---|---|
-              | ramka | 0.80.0 |
+              | ramka | 0.80.1 |
 
               Only the Ramka is listed: `sensor.domosenso_components` is missing. A `domosenso render` with a current `domosenso` command writes it, with every component of the home.
               {%- endif %}
