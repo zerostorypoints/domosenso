@@ -156,6 +156,7 @@ export const short = (s, most = LINE) => (s.length > most ? `${s.slice(0, most -
 
 // title: what plays, for a card with the room to say it in large. status: the state in a word; phase: what it does, where `big` does not say it already; big: what matters now;
 // small: when; power: what it draws, or a dash; cost: what that costs an hour and what it cost in the last 24 hours, where it is counted; sun: beside the first, how much the sun gives of it ({html, label}); meter: all its plug measures, for across the room; settings: program, temperature, spin and door. What is not known is not there.
+// nums: the same moments and degrees as numbers, each with the name of its label (ng.appliances.fact), what matters most first.
 // paid: false where no cost is shown, so that none is asked for.
 export function lines(ctx, m, now, { paid = true } = {}) {
   const cost = paid ? ownCost(ctx, m) : [], power = m.readings?.power, sun = cost.length && cost[0] === ownRate(ctx, m) ? sunOf(ctx, power) : null;
@@ -167,16 +168,18 @@ function wordsOf(ctx, m, now) {
   const status = t(`state.${isIdle(m) ? "on" : m.state === "off" && kindOf(m).finished ? "ready" : m.state}`);
   // Without contact the start gives way to that: a card has room for two.
   const lost = m.contact === false && m.state !== "offline", began = (key) => (lost ? [] : when(key, m.since));
-  let phase = "", big = status, small = [];
+  const at = (d) => clock(ctx, d, now), start = !lost && m.since ? [["began", at(m.since)]] : [];
+  let phase = "", big = status, small = [], nums = [];
   if (m.climate) {
     const c = climateOf(ctx, m), target = targetOf(ctx, c);
     small = [...(c.now !== null ? [t(kindOf(m).always ? "now_is" : "room_is", { value: degrees(ctx, c.now) })] : []), ...(target ? [t("target_is", { value: target })] : [])];
-    return { status, phase, big, small, meter: meter(ctx, m), settings: [] };
+    nums = [...(c.now !== null ? [[kindOf(m).always ? "now" : "room", degrees(ctx, c.now)]] : []), ...(target ? [["target", target]] : [])];
+    return { status, phase, big, small, nums, meter: meter(ctx, m), settings: [] };
   }
-  if (m.kind === "tv") return { status, phase, big: short(tvOf(ctx, m).source) || status, small, meter: meter(ctx, m), settings: [] };
+  if (m.kind === "tv") return { status, phase, big: short(tvOf(ctx, m).source) || status, small, nums, meter: meter(ctx, m), settings: [] };
   if (!runs(m)) {
     const { title, artist } = playOf(ctx, m);
-    return { status, phase, big, small: [...[title, artist].filter(Boolean).map((s) => short(s)), ...(m.door === "open" ? [t("door.open")] : [])], title, artist, meter: meter(ctx, m), settings: [] };
+    return { status, phase, big, small: [...[title, artist].filter(Boolean).map((s) => short(s)), ...(m.door === "open" ? [t("door.open")] : [])], title, artist, nums, meter: meter(ctx, m), settings: [] };
   }
   if (m.state === "running") {
     phase = m.phase ? said(ctx, `ng.appliances.phase.${word(m)}`) : "";
@@ -184,14 +187,16 @@ function wordsOf(ctx, m, now) {
     if (left !== null) big = left > 0 ? span(ctx, left) : t("soon");
     else if (phase) { big = phase; phase = ""; }
     small = [...(left > 0 ? when("end", m.ends) : []), ...began("since")];
+    nums = [...(left > 0 ? [["left", big], ["ends", at(m.ends)]] : []), ...start];
   } else if (m.state === "done") {
     if (!kindOf(m).finished) big = t("unload");
     small = when("since", m.finished);
+    if (m.finished) nums = [["ended", at(m.finished)]];
   } else if (m.state === "delayed") {
-    if (m.starts > now) { big = span(ctx, m.starts - now); small = when("start", m.starts); }
-  } else if (m.state === "paused" || m.state === "error") small = began("began");
+    if (m.starts > now) { big = span(ctx, m.starts - now); small = when("start", m.starts); nums = [["until", big], ["starts", at(m.starts)]]; }
+  } else if (m.state === "paused" || m.state === "error") { small = began("began"); nums = start; }
   if (lost) small.push(t("no_contact"));
-  return { status, phase, big, small, meter: meter(ctx, m), settings: m.state === "offline" ? [] : settings(ctx, m) };
+  return { status, phase, big, small, nums, meter: meter(ctx, m), settings: m.state === "offline" ? [] : settings(ctx, m) };
 }
 
 const SETTINGS = ["program", "temperature", "spin"];
@@ -245,6 +250,8 @@ export const meterIds = (m) => [m.player, m.climate, ...[...METER, "flow", "leve
 export const settingIds = (m) => [...SETTINGS.map((role) => m.controls[role]).filter(Boolean), ...meterIds(m)];
 
 // The word on a machine's display while it counts no time there; "" where the picture says it.
+// Its numbers as they are shown: of a time only the hour, once. How long it is until then says the same, and so does a start whose end is known.
+export const shownNums = (nums) => nums.filter(([k]) => k !== "left" && k !== "until" && !(k === "began" && nums.some(([one]) => one === "ends")));
 export function displayWord(ctx, m) {
   if (m.kind === "battery") return m.level == null ? "" : (m.level / 100).toLocaleString(ctx.lang, { style: "percent" }).replace(/\s/g, "");
   if (m.climate) { const { target } = climateOf(ctx, m); return target === null ? "" : String(target); }

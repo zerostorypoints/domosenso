@@ -95,7 +95,7 @@ const up = (app) => app._onSwipe("up"), down = (app) => app._onSwipe("down");
 const round = (app, n) => { const seen = [stepOf(app)]; for (let i = 1; i < n; i++) { mock.timers.tick(20000); seen.push(stepOf(app)); } return seen; };
 const LAUNDRY = "appliances:bathroom", KITCHEN = "appliances:kitchen", ALL = "appliances";
 const side = (app, dir = "left") => app._onSwipe(dir);
-const roomsShown = (app) => [...new Set([...app.shadowRoot.querySelectorAll(".aph[data-far] [data-appliance]")].map((c) => c.querySelector(c.matches(".ast") ? ".rm" : ".do").textContent.split(" \u00b7 ").at(-1)))];
+const roomsShown = (app) => [...new Set([...app.shadowRoot.querySelectorAll(".aph[data-far] [data-appliance]")].map((c) => c.querySelector(".do").textContent.split(" \u00b7 ").at(-1)))];
 
 // ---- The three modes
 

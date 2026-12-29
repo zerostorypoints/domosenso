@@ -105,38 +105,50 @@ function wideOf(text, width) {
 }
 
 const padOf = (h) => (h > 260 ? 24 : h > 170 ? 16 : 11), AIR = 8, LIGHT = 1.02;
-// The least that a tile's words need from its left edge on: its longest word, and its number, each at its smallest.
+// The least that a tile's words need from its left edge on: its longest word, its number and the first of its facts, each at its smallest.
 export function needOf(tile, { h }, px, width) {
-  const longest = (text, part) => Math.max(0, ...String(text).split(" ").map((word) => width(word, part)));
-  return padOf(h) + AIR + 1 + Math.max((longest(tile.name, "nm") + LIGHT) * px.nm[0], longest(tile.state, "st") * px.st[0], wideOf(tile.large, width)[0] * px.big[0]);
+  const longest = (text, part) => Math.max(0, ...String(text).split(" ").map((word) => width(word, part))), fact = tile.facts[0];
+  return padOf(h) + AIR + 1 + Math.max(longest(tile.name, "nm") * px.nm[0] + LIGHT * px.nm[0], longest(tile.state, "sub") * px.sub[0] + LIGHT * px.nm[0], wideOf(tile.large, width)[0] * px.big[0], fact ? width(fact.value, "val") * px.val[0] : 0);
 }
 
-// The words' sizes for tiles of one size, so that they are level from tile to tile: {pad, nm, big, st, sub, level, room: [per tile]}.
-// tiles: [{name, room, large, state, more, cost: [..], left}]; px: {nm, big, st, sub: [least, most]}. level: 0 all, 1 without the line of
-// details, 2 without what an hour costs, 3 without the room, 4 without the costs.
+// The words' sizes for tiles of one size, so that they are level from tile to tile:
+// {pad, nm, sub, big, val, cap, gap, beside, bare, counts: [how many facts, per tile], rooms: [per tile]}.
+// tiles: [{name, state, large, facts: [{value, label}], left}]; px: {nm, sub, big, val, cap: [least, most]}.
+// The facts stand in one row under the large number, in a low tile beside it (beside); what has no room at their least size is left
+// out from the end. bare: also without the state under the name.
 export const TIGHT = 1.22;
+const LABEL = .68, SPACE = .8, STEPS = [{ k: 1 }, { k: .86 }, { k: 1, beside: true }, { k: .86, beside: true }, { k: .86, beside: true, bare: true }, { k: .86, bare: true, none: true }];
 export function wordsIn(tiles, { h }, px, width) {
-  const pad = padOf(h), rooms = tiles.map((t) => t.left - pad - AIR);
-  const fits = (key, lines) => {
-    const [least, best] = px[key];
-    const words = key === "nm" ? "name" : "state";
-    for (let s = best; s > least; s -= .5) if (tiles.every((t, i) => !t[words] || linesOf(t[words], s, rooms[i] - (key === "nm" ? s * LIGHT : 0), width, key) <= lines)) return s;
-    // A name of one long word rather gets smaller than it runs into the picture.
-    return least * (key === "nm" ? .88 : 1);
+  const pad = padOf(h), rooms = tiles.map((t) => t.left - pad - AIR), between = (v, [least, most]) => Math.max(least, Math.min(most, v));
+  let best = px.nm[1];
+  while (best > px.nm[0] && !tiles.every((t, i) => linesOf(t.name, best, rooms[i] - best * LIGHT, width, "nm") <= 2)) best -= .5;
+  // A name of one long word rather gets smaller than it runs into the picture.
+  if (best <= px.nm[0]) best = px.nm[0] * (tiles.every((t, i) => linesOf(t.name, px.nm[0], rooms[i] - px.nm[0] * LIGHT, width, "nm") <= 2) ? 1 : .88);
+  const wides = tiles.map((t) => wideOf(t.large, width)), wide = Math.min(...wides.map(([em], i) => rooms[i] / em)), high = Math.max(...wides.map(([, n]) => n));
+  // How many of a tile's facts stand in so much width.
+  const countOf = (t, room, val, cap) => {
+    let x = 0, n = 0;
+    for (const f of t.facts) { x += (n ? val * SPACE : 0) + Math.max(width(f.value, "val") * val, width(f.label, "sub") * cap); if (x > room) break; n++; }
+    return n;
   };
   let last = null;
-  for (let level = 0; level <= 4; level++) for (const k of [1, .86]) {
-    const nm = fits("nm", 2) * k, st = Math.max(px.st[0], fits("st", 2) * k), sub = Math.min(nm * .92, Math.max(px.sub[0], Math.min(px.sub[1], st * .82)));
-    const taken = Math.max(...tiles.map((t, i) => {
-      const n = (text, size, part) => Math.min(3, linesOf(text, size, rooms[i], width, part));
-      const cost = level > 3 ? "" : level > 1 ? t.cost.at(-1) ?? "" : t.cost.join(" \u00b7 ");
-      return Math.min(3, linesOf(t.name, nm, rooms[i] - nm * LIGHT, width, "nm")) * nm * TIGHT + (level < 3 && t.room ? sub * TIGHT : 0)
-        + (t.state ? n(t.state, st, "st") * st * TIGHT : 0) + (level < 1 && t.more ? n(t.more, sub, "sub") * sub * TIGHT : 0) + (cost ? n(cost, sub, "sub") * sub * TIGHT : 0);
-    }));
-    const free = h - 2 * pad - taken - 8, wides = tiles.map((t) => wideOf(t.large, width)), wide = Math.min(...wides.map(([em], i) => rooms[i] / em)), high = Math.max(...wides.map(([, n]) => n));
-    const big = Math.min(px.big[1], h * .34, wide * .98, free / (1.05 * high));
-    last = { pad, nm, big: Math.max(Math.min(px.big[0], wide * .98), big), st, sub, level, rooms };
-    if (big >= Math.min(px.big[1], h * .22, wide * .98)) return last;
+  for (const { k, beside = false, bare = false, none = false } of STEPS) {
+    const nm = best * k, sub = between(nm * .84, [px.sub[0], px.sub[1]]), some = !none && tiles.some((t) => t.facts.length);
+    const head = Math.max(...tiles.map((t, i) => Math.min(3, linesOf(t.name, nm, rooms[i] - nm * LIGHT, width, "nm")) * nm * TIGHT + (!bare && t.state ? Math.min(3, linesOf(t.state, sub, rooms[i] - nm * LIGHT, width, "sub")) * sub * TIGHT : 0)));
+    const free = h - 2 * pad - head - 8, top = between(nm * 1.2, px.val);
+    const at = (val) => {
+      const cap = between(val * LABEL, px.cap), row = some ? val * 1.15 + cap * 1.25 : 0;
+      const big = Math.min(px.big[1], h * (beside ? .3 : .34), wide * .98, (free - (beside ? 0 : row + (some ? val * .5 : 0))) / (1.05 * high));
+      const counts = tiles.map((t, i) => (none ? 0 : countOf(t, rooms[i] - (beside ? wides[i][0] * big + val * SPACE : 0), val, cap)));
+      return { pad, nm, sub, big, val, cap, gap: val * SPACE, beside, bare, counts, rooms, low: beside && row > free };
+    };
+    // As large as all facts have room for; where even the least has none, large, and fewer of them.
+    let fit = at(top);
+    for (let val = top; val >= (beside ? 0 : top * .7) && val >= px.val[0]; val -= .5) { const one = at(val); if (one.counts.every((n, i) => n === tiles[i].facts.length)) { fit = one; break; } }
+    if (tiles.some((t, i) => t.facts.length && !fit.counts[i])) fit = at(px.val[0]);
+    last = fit;
+    if (fit.low || (some && tiles.some((t, i) => t.facts.length && !fit.counts[i]))) continue;
+    if (fit.big >= Math.min(px.big[1], h * .16, wide * .98)) return fit;
   }
-  return last;
+  return { ...last, big: Math.max(Math.min(px.big[0], wide * .98), last.big) };
 }

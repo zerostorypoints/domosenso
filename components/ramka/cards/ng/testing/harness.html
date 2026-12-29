@@ -443,6 +443,8 @@
       app.hass = { ...app._hass, states: { ...Object.fromEntries(kept), ...sceneMachines(scene, opts.lang) } };
     };
     for (const scene of (q.get("then") || "").split(",").filter(Boolean)) { await new Promise((r) => setTimeout(r, 700)); await window.__then(scene); }
+    // The devices travel to their new places (pages/appliances-home.js, MOVE); the check's virtual time leaves them on the way.
+    if (q.get("then")) for (const el of app.shadowRoot.querySelectorAll(".aph [data-machine]")) for (const move of el.getAnimations()) move.finish();
     // Settled: give widgets their statistics and forecasts, then look for horizontal overflow. The
     // layout is measured in the font the page asked for: a run whose Geist file was still loading
     // measured the fallback font's wider labels, and passed or failed by timing.
@@ -456,8 +458,8 @@
         const r = el.getBoundingClientRect();
         // What stands in a part made to scroll sideways may be wider than it; the part itself may not.
         if (el.parentElement?.closest("[data-scrolls], [data-strip]")) continue;
-        // A large device's picture runs out over its tile, which cuts it.
-        if (el.closest(".ast .pic")) continue;
+        // A large device's picture runs out over its tile, and over its place in its window, which cut it.
+        if (el.closest(".ast .pic, .dv-pic")) continue;
         // Decorative layers (aria-hidden, e.g. a blurred cover clipped by its card) may extend past the edge.
         if (r.width > 0 && el.getAttribute("aria-hidden") !== "true" && (r.right > width + 1 || r.left < -1)) out.push(`${el.localName}.${String(el.className?.baseVal ?? el.className).split(" ")[0]} ${Math.round(r.left)}..${Math.round(r.right)}`);
         if (el.shadowRoot && el.getAttribute("aria-hidden") !== "true") walk(el.shadowRoot, out);
@@ -579,14 +581,23 @@
           if (innerWidth > 560 && !host.closest('.stage[data-form="phone"]') && (c.bottom > innerHeight + 1 || c.top < 0)) cut.push(`${name} is not on the screen (${Math.round(c.top)}..${Math.round(c.bottom)})`);
           if (!host.querySelector(row ? ".pic > span" : ".pic").firstElementChild?.shadowRoot?.querySelector(".frame[data-there] img, .frame > .shake img, svg")) cut.push(`${name} has no picture`);
           let low = -Infinity;
-          for (const el of host.querySelectorAll(".nm, .rm, .big, .do, .ln, .ct")) {
+          for (const el of host.querySelectorAll(".nm, .do, .big, .ct")) {
             if (el.hidden || !el.textContent) continue;
             const range = document.createRange(); range.selectNodeContents(el);
-            const r = range.getBoundingClientRect(), air = r.height / Math.max(1, new Set([...range.getClientRects()].map((q) => Math.round(q.top))).size) * .16, dots = row || el.matches(".rm");
+            // Lines past the third of what it does are not drawn.
+            const all = range.getBoundingClientRect(), r = { left: all.left, right: all.right, width: all.width, top: all.top, bottom: Math.min(all.bottom, el.matches(".ast .do") ? el.getBoundingClientRect().bottom : all.bottom) };
+            const air = all.height / Math.max(1, new Set([...range.getClientRects()].map((q) => Math.round(q.top))).size) * .16, dots = row;
             if (!r.width) continue;
             if (r.top + air < c.top || r.bottom - air > c.bottom || r.left < c.left || (!dots && r.right > end - 2)) cut.push(`${name} "${el.textContent}" ${r.right > end - 2 ? `over its picture (${Math.round(r.right - end)})` : "outside its tile"}`);
             if (!row && r.top + air < low - 1) cut.push(`${name} "${el.textContent}" runs into the words above it`);
             low = r.bottom - air;
+          }
+          // Its numbers and their names: in the tile, clear of the picture, of the large number and of the words on top.
+          const top = [".do", ".nm"].map((q) => host.querySelector(q)).find((el) => !el.hidden && el.textContent), big = host.querySelector(".big").getBoundingClientRect();
+          for (const el of host.querySelectorAll(".fc:not([hidden]) > span > *")) {
+            const r = el.firstChild ? (() => { const q = document.createRange(); q.selectNodeContents(el); return q.getBoundingClientRect(); })() : el.getBoundingClientRect(), air = r.height * .16;
+            if (r.right > end - 2 || r.left < c.left || r.bottom - air > c.bottom) cut.push(`${name} "${el.textContent}" outside its place`);
+            if (r.top + air < top.getBoundingClientRect().bottom - air - 1 || (r.left < big.right - 1 && r.top + air < big.bottom - big.height * .16 - 1)) cut.push(`${name} "${el.textContent}" over another word`);
           }
         }
         // Among more than three machines the names of the large ones are whole.

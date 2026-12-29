@@ -2,6 +2,16 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
+## 0.84.0 (unreleased) · Numbers with names, a window with a picture, whole rooms (SPEC-101, SPEC-105)
+
+Nothing to do. On the page Appliances:
+
+- A large tile says under the name what the device does and at the bottom its numbers in a row, each over its name: the hour it ends or, where the end is not known, the hour it began, and the
+  cost of 24 hours. What an hour costs, and the small sun beside it, are in the device's window.
+- A device's window has its picture, as it works, beside its tabs, on a phone above them, and the same numbers with what it draws. A setting that is not known and cannot be chosen is not shown.
+- A room of more than three devices is shown like the whole home: what works in large tiles, every other device in a list with its picture. Its tiles no longer have the power's line
+  since the start; with `energy` the window has today's line. A room of up to three stays as it was.
+
 ## 0.80.1 (2026-12-29) · Photos: a folder stays ticked when one inside it is unticked
 
 Restart Home Assistant after the deploy and reload the settings page. The choice is kept. In the album

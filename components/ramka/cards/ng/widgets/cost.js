@@ -64,13 +64,17 @@ function dayOf(hass, id, now) {
     .then(tell);
   return last();
 }
-function dayText(ctx, id) {
+function dayMoney(ctx, id) {
   const st = id && ctx.hass?.states?.[id];
-  return st ? ctx.t("ng.appliances.cost_day", { cost: moneyText(ctx, st, dayOf(ctx.hass, id, Date.now()) ?? NaN) }) : "";
+  return st ? moneyText(ctx, st, dayOf(ctx.hass, id, Date.now()) ?? NaN) : "";
 }
+const dayText = (ctx, id) => { const cost = dayMoney(ctx, id); return cost && ctx.t("ng.appliances.cost_day", { cost }); };
 // What stands below a power: its cost an hour and that of the last 24 hours, those of them that there are.
 const both = (rate, day) => [rate, day].filter(Boolean);
-const ownDay = (ctx, meter) => (counted(ctx) ? dayText(ctx, costOf(ctx.hass, String(meter ?? "").replace(/_power$/, "_energy"))) : "");
+const dayId = (ctx, meter) => (counted(ctx) ? costOf(ctx.hass, String(meter ?? "").replace(/_power$/, "_energy")) : null);
+const ownDay = (ctx, meter) => dayText(ctx, dayId(ctx, meter));
+// The same without its words, for where a label stands under it.
+export const ownDayMoney = (ctx, m) => dayMoney(ctx, dayId(ctx, m.readings?.power ?? m.readings?.energy));
 export const roomCost = (ctx, power) => both(roomRate(ctx, power), ownDay(ctx, power));
 // Where a device draws nothing, or no more than at rest, that it costs nothing an hour is no news beside what the day has cost. At work it is: the sun gives it.
 export function ownCost(ctx, m) {

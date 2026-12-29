@@ -349,28 +349,27 @@ export function matrix() {
     cases.push({ name: `appliances-lost3-day-${s}`, query: { ...page, theme: "light", machines: "lost3" }, width, height });
     cases.push({ name: `appliances-long-night-${s}`, query: { ...page, theme: "dark", machines: "long", lang: "de" }, width, height });
     cases.push({ name: `appliances-spaces-night-${s}`, query: { ...page, theme: "dark", machines: "spaces", details: "1" }, width, height });
-    // More than three machines on one screen (widgets/appliance-layout.js): large ones over a strip, tiles, names, the number and its list.
+    // A room of more than three devices stands like the whole home: what works in front, the rest a list with pictures, however many.
     const room = (name, query) => cases.push({ name: `appliances-room-${name}-${s}`, query: { ...page, theme: "dark", ...query }, width, height });
     // With meters: the light line on cards and on tiles, as the room for each shrinks.
     for (const n of ["3-3", "4-2", "6-5", "12-12", "14-14"]) room(`${n}-watts-night`, { machines: `room-${n}-watts` });
-    room("4-1-night", { machines: "room-4-1", expect: ".apl[data-strip] .apc" });
+    room("4-1-night", { machines: "room-4-1", expect: ".aph .ast,.aph .asr", absent: ".apc" });
     room("6-3-day", { machines: "room-6-3", theme: "light" });
     room("6-3-de", { machines: "roomlong-6-3", lang: "de" });
-    // Large to tile and back once every picture is in the cache.
-    room("change-tiles-night", { machines: "room-6-1", then: "room-6-5", expect: ".tiles .apt" });
-    room("change-back-day", { machines: "room-6-1", then: "room-6-5,room-6-2", theme: "light", expect: ".apl[data-strip] .apt" });
-    room("6-5-night", { machines: "room-6-5", expect: ".tiles .apt", absent: ".apc" });
-    room("8-2-day", { machines: "room-8-2", theme: "light", expect: ".names .apn" });
-    room("9-0-night", { machines: "room-9-0", expect: ".tiles .apt[data-form]", absent: ".apn[data-machine]" });
-    room("12-0-day", { machines: "room-12-0", theme: "light", expect: ".tiles .apt[data-form]" });
+    // From the list to a tile and back once every picture is in the cache.
+    room("change-tiles-night", { machines: "room-6-1", then: "room-6-5", expect: ".aph .ast" });
+    room("change-back-day", { machines: "room-6-1", then: "room-6-5,room-6-2", theme: "light", expect: ".aph .ast,.aph .asr" });
+    room("6-5-night", { machines: "room-6-5", expect: ".aph .ast", absent: ".apc" });
+    room("8-2-day", { machines: "room-8-2", theme: "light", expect: ".aph .asr" });
+    room("9-0-night", { machines: "room-9-0", expect: width > 560 ? ".aph .ast" : ".aph .asr" });
+    room("12-0-day", { machines: "room-12-0", theme: "light", expect: width > 560 ? ".aph .ast" : ".aph .asr" });
     // Long names and an end on the next day: no word may break or leave its tile.
     for (const n of ["6-5", "12-12", "13-12", "20-14"]) room(`${n}-late-de`, { machines: `roomlong-${n}-late`, lang: "de" });
-    room("14-14-night", { machines: "room-14-14", expect: ".tiles .apt[data-form]" });
-    room("14-14-open-day", { machines: "room-14-14-open", theme: "light", expect: ".tiles .apt[data-form]" });
+    room("14-14-night", { machines: "room-14-14", expect: ".aph .ast" });
+    room("14-14-open-day", { machines: "room-14-14-open", theme: "light", expect: ".aph .ast" });
     room("12-4-de", { machines: "roomlong-12-4", lang: "de" });
-    room("16-5-night", { machines: "room-16-5", expect: "[data-more]:not([hidden])" });
+    room("16-5-night", { machines: "room-16-5", expect: ".aph .asr" });
     room("20-14-day", { machines: "room-20-14", theme: "light" });
-    room("list-night", { machines: "room-16-5", tap: ".apl [data-more]", expect: ".sheet.on .apm" });
     // A machine's sheet (widgets/appliance-sheet.js), opened by a tap on its card.
     const sheet = { ...page, tap: '.apc[data-machine="washer"]', expect: ".sheet.on .aps" };
     cases.push({ name: `appliances-sheet-ready-night-${s}`, query: { ...sheet, theme: "dark", machines: "smart-ready", expect: '.sheet.on [data-act="start"],[data-role="delay"]' }, width, height });
@@ -410,9 +409,9 @@ export function matrix() {
     for (const [k, lang] of [["night", "pl"], ["day", "de"]]) cases.push({ name: `device-paid-${k}-${s}`, query: { ...page, energy: "mix", machines: "socketshome-paid", page: "appliances/kitchen", ...from("dishwasher"), tabs: "", lang, theme: THEMES[k] }, width, height });
     // And with how much the sun gave, of the run and of each period.
     for (const [k, lang] of [["night", "pl"], ["day", "de"]]) cases.push({ name: `device-sunny-${k}-${s}`, query: { ...page, energy: "mix", machines: "socketshome-sunny", page: "appliances/kitchen", ...from("dishwasher"), tabs: "", lang, theme: THEMES[k] }, width, height });
-    // Real touch: two quick ones must not hold the order of the room (pages/appliances.js, `fingers`).
+    // Real touch: two quick ones must not hold the order of the room (pages/appliances-home.js, `held`).
     if (s === "1280x800") cases.push({ name: `appliances-room-touch-night-${s}`, query: { ...page, theme: "dark", machines: "room-6-1" }, width, height, resize: [[width, height], [width, height]],
-      touch: { on: '.apc[data-machine="washer"]', then: "room-6-5", expect: ".tiles .apt", absent: ".apl .apc" } });
+      touch: { on: '[data-machine="washer"]', then: "room-6-5", expect: ".aph .ast", absent: ".apl" } });
     if (s === "1100x720") for (const e of ["elevens", "elevens3"]) cases.push({ name: `appliances-${e}-night-${s}`, query: { ...page, theme: "dark", machines: e }, width, height });
   }
   // Ambient's screens of SPEC-111: all rooms of the appliances and one of them, the wiring and the forecast; on a TV too.

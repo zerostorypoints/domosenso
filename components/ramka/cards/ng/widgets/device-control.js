@@ -165,11 +165,11 @@ function mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
     const unfit = draft && delay && (draft.unit !== delay.unit || draft.value < delay.min || draft.value > delay.max);
     if (unfit || (draft && ["delayed", "running", "paused"].includes(m.state))) { draft = null; delayOpen = false; rest(); }
     drawHold(unfit);
-    // What can be set is in sight also while it says nothing; a sensor that says nothing is not there.
+    // What can be set now is in sight also while it says nothing; what says nothing and cannot be set is not there.
     for (const role of CHOICES) {
       const id = m.controls[role], s = ctx.hass.states[id], pick = may && id?.startsWith("select.") && Array.isArray(s?.attributes?.options);
       const silent = ["unknown", "unavailable"].includes(s?.state);
-      if (!s || (silent && !id.startsWith("select."))) continue;
+      if (!s || (silent && !(pick && s.state === "unknown"))) continue;
       out.push(rowHtml(role, t(`sheet.${role}`), !silent ? word(id) : pick && s.state === "unknown" ? "" : "—", pick && s.state !== "unavailable"
         ? () => `<div class="aps-list" role="group" aria-label="${esc(t(`sheet.${role}`))}">${s.attributes.options.map((o) => `<button type="button" data-option="${esc(o)}" aria-pressed="${o === s.state}">${esc(word(id, o))}</button>`).join("")}</div>` : undefined));
     }
@@ -187,7 +187,7 @@ function mount(host, ctx, getDevice, { onOpen = () => {} } = {}) {
     const delaying = inside && root.activeElement.closest(".aps-delay");
     m = getDevice().machine;
     box.dataset.state = m.state;
-    box.toggleAttribute("data-narrow", ctx.size?.w < 760);
+    box.toggleAttribute("data-narrow", ctx.size?.w < 760 || (host.clientWidth > 0 && host.clientWidth < 500));
     drawActs();
     drawRows();
     const last = commandOf(ctx, m.entity), busy = last?.status === "sent";

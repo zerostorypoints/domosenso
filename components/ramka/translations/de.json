@@ -1594,7 +1594,6 @@
       },
       "no_contact": "keine Verbindung",
       "rest_label": "Nicht in Betrieb",
-      "others_label": "Weitere",
       "more_count": "{count} weitere",
       "quiet": "Nichts läuft",
       "resting": {
@@ -1863,7 +1862,18 @@
       "cost_day": "24 h: {cost}",
       "now_is": "jetzt {value}",
       "room_is": "{value} im Raum",
-      "target_is": "eingestellt {value}"
+      "target_is": "eingestellt {value}",
+      "fact": {
+        "ends": "Ende",
+        "began": "Beginn",
+        "ended": "Ende",
+        "starts": "Start",
+        "now": "jetzt",
+        "room": "im Raum",
+        "target": "eingestellt",
+        "power": "Leistung",
+        "day": "24 h"
+      }
     },
     "device": {
       "tab": {

@@ -1594,7 +1594,6 @@
       },
       "no_contact": "brak połączenia",
       "rest_label": "Nie pracują",
-      "others_label": "Pozostałe",
       "more_count": "jeszcze {count}",
       "quiet": "Nic nie pracuje",
       "resting": {
@@ -1863,7 +1862,18 @@
       "cost_day": "24 h: {cost}",
       "now_is": "teraz {value}",
       "room_is": "w pokoju {value}",
-      "target_is": "ustawione {value}"
+      "target_is": "ustawione {value}",
+      "fact": {
+        "ends": "koniec",
+        "began": "początek",
+        "ended": "koniec",
+        "starts": "start",
+        "now": "teraz",
+        "room": "w pokoju",
+        "target": "ustawione",
+        "power": "pobór",
+        "day": "24 h"
+      }
     },
     "device": {
       "tab": {

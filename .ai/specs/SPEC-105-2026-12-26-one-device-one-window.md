@@ -30,11 +30,11 @@ The window's parts: tabs by kind of sensor were rejected; a tab for each **aspec
 
 ## The window
 
-Head: name, and one line of what the device does, in every tab. Aspects, always in this order:
+Head: name, one line of what the device does, and its numbers, each over its name, in every tab. At the left stands its picture as it works, on an upright phone above (2026-12-29); a meter without a machine has none. Aspects, always in this order:
 
 | aspect | there when | shows |
 |---|---|---|
-| control | the machine's inputs name buttons or settings | the buttons, held for a second; every setting with its value, also while none can be chosen, and why not |
+| control | the machine's inputs name buttons or settings | the buttons, held for a second; every setting with its value, also while none can be chosen, and why not; one that is not known then is left out |
 | media | it is a speaker | cover, title, transport, volume; its sound where named; the page Music where that page plays it |
 | energy | `energy` is installed and it has a counter or a power sensor | `energy-device-card`: power and today's line, kWh of the run, today, week, month, voltage, current, counter |
 | measures | it measures temperature, humidity or water | a row each; without `energy` the electrical readings too |

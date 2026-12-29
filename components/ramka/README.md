@@ -1691,9 +1691,9 @@ ng:
 **The whole home.** With machines in more than one Area the page opens with all of them on one screen. What works stands in
 front in large tiles, at most five: the one that draws the most first and largest, beside it a fault and a load that is done, then the
 others by what they draw. What does not work is a list below, a line each. Where nothing works all devices are tiles of one
-size, on a phone the list. A large tile has the name with its Area, the watts, the state, when and the costs at the left and its
-picture at the right, in the middle of the height; behind the picture is a light, the stronger the more the device draws. In a low
-tile the words give way from the least: when, the hourly cost, the Area, the cost of the day. Without any meter in the home the
+size, on a phone the list. A large tile has at the left the name with what the device does under it, the watts, and a row of numbers, each
+over its name: the end or the start, the cost of 24 hours. At its right is the picture, in the middle of the height; behind it is a light, the stronger the more the device draws. In a low
+tile the numbers stand beside the watts; where there is no room for all, the last give way. What an hour costs is in the device's window. Without any meter in the home the
 time left or the state is what stands in large.
 
 A device that starts takes its place by what it draws, one that stops leaves, and the others keep their order; it changes when one draws
@@ -1707,20 +1707,10 @@ home" and the rooms, each with what matters most in it, the one on show filled. 
 always in the same place. The head of a room's card leads there too. On a screen up to 700 px high, or where the names need the room, the
 buttons say the name alone, in more than one row if need be. A screen with one Area opens with that Area and has no such row.
 
-**One screen per Area.** All that is on is on that one screen, never behind a swipe. The more machines, the
-smaller they get:
+**One screen per Area.** Every device of the Area is on that one screen, with its picture. Up to three are all large and moving. More
+than three are shown like the whole home: what is on in front, the others in the list; where nothing is on, all are tiles of one size.
 
-| machines in the Area | on the page |
-|---|---|
-| 1 to 3 | all large and moving |
-| 4 to 6 | up to three that are on, large and moving; the others as small still tiles. More than three on: all as tiles |
-| 7 or more | those that are on as tiles, those at rest by name |
-| 4 or more, nothing on | tiles of equal size, up to twelve; the rest by name |
-
-- On is what runs, is paused, waits for its delayed start, reports a fault or can be emptied. Above three machines a
-  fault comes first, then what waits for a person, what runs, and the delayed ones.
-- Every tile has a picture; where the whole machine has no room, its door. Names at rest that find no place become a
-  number, "8 not running", which opens their list. An upright screen may show fewer machines large.
+- On is what runs, is paused, waits for its delayed start, reports a fault or can be emptied.
 - The largest words are the time left when the end is known, else the phase or the state, or "Can be emptied". What a
   machine does not report is left out.
 - A machine that is switched on has light inside and on its display; one that is off is dark. A plug tells the difference
@@ -1731,12 +1721,10 @@ smaller they get:
   since the start with the most and the least it drew, and with `energy` (Wh, kWh or MWh) what the run has used. One
   without a meter shows the course of its program: what it did when, by the phases it tells, and what is left. All of it
   comes from the Recorder's history; a sensor the Recorder leaves out has none. Among
-  three or more a machine with a meter keeps a small line with its most and least, on tiles while they are high enough;
-  the bar of one without shows those parts.
+  three a machine with a meter keeps a small line with its most and least; the bar of one without shows those parts.
 - While a door stands open, all large machines of that room are drawn in the scale that leaves room for it.
-- Ambient follows the same rule with fewer words: up to three that are on stay large however many machines there are,
+- Ambient has a rule of its own with fewer words: up to three that are on stay large however many machines there are,
   more become tiles, and those at rest are named in one line.
-- Twelve per Area is the size it is designed for. More are shown, with smaller words.
 
 **In Ambient**, per screen in Settings (*In Ambient*, `input_select.<p>_ng_<s>_appliances_mode`):
 
@@ -1750,8 +1738,8 @@ Active is as "on" above, but a finished load only for 2 hours. A swipe up or dow
 state changes; a new phase does not bring it back. None of the three switches the rotation on or wakes a dark screen. A
 tap on a device opens its window over the screen, which closes by itself a minute after the last touch; a tap beside the devices opens the page. The screen itself has no control.
 
-**A device's window** (0.57.0, SPEC-105). A tap on a machine, here or on the page Energy, opens its window: its name and what it does, and a
-tab for each of its aspects. Only those it has are there; with one there is no row of tabs. The window keeps one height.
+**A device's window** (0.57.0, SPEC-105). A tap on a machine, here or on the page Energy, opens its window: its name, what it does and its numbers with their names,
+its picture as it works at the left, on a phone above, and a tab for each of its aspects. Only those it has are there; with one there is no row of tabs. The window keeps one height.
 
 | tab | there when | shows |
 |---|---|---|
@@ -1772,7 +1760,7 @@ opened from Appliances: name the counter under `readings` too.
   answer, then says that it has not confirmed.
 - Program, temperature, spin and the delay can be changed while the machine is ready: a tap opens the list, a second
   one chooses. A setting named as a `sensor` can only be read. Program, temperature and
-  spin stay in sight with their values while the machine works; the delay is shown while it is ready.
+  spin stay in sight with their values, where these are known, while the machine works; the delay is shown while it is ready.
 - If the machine does not report its remote control as on, the tab says to switch it on there and offers none of these.
 - What the inputs of `appliances` name is there on every screen with the page, for everyone who can touch it. A screen
   that is only to show gets `appliance_control: false` (default true):
@@ -1792,7 +1780,7 @@ opened from Appliances: name the counter under `readings` too.
 dishwasher stands still) or `still`. A device that asks for reduced motion gets `still`. A screen that draws fewer
 than 20 frames a second for 5 seconds goes from `full` to `calm`, and after 5 more such seconds to `still`. Settings goes
 on showing what was chosen; choosing another value, the tablet's screen going off and on, or a reload gives it back. At
-most three machines move, on the whole home up to four, and none while the page is hidden, the tablet's screen is off or a sheet is open.
+most three machines move, on the whole home and in a room of more than three up to four, and none while the page is hidden, the tablet's screen is off or a sheet is open; the picture in a device's window moves.
 A TV's light, an oven's glow, and the steam and bubbles of a hob, a kettle and a coffee machine are moved by the browser itself and count among neither: on a screen too slow for them choose `calm`, where they stand.
 On a screen with both `tablet: true` and `local: true` only the user named in `kiosk_user` counts as the tablet; phones there
 go on while it sleeps. Without `kiosk_user` nothing tells the tablet from a phone, and its machines move on behind a dark
