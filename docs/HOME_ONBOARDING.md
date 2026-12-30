@@ -22,7 +22,9 @@ uv run --project <catalog> domosenso start
 uv run --project <catalog> domosenso --home <selected-worktree> start --agent codex
 ```
 
-A parent lists direct projects for selection. Verify duplicate identifiers against the
+Use a dedicated workspace directory. Setup refuses to write global client settings.
+A parent lists direct projects and waits for an explicit selection even with one match.
+Select only projects whose Git configuration you trust. Verify duplicate identifiers against the
 journal and select the intended worktree explicitly. A clean primary checkout can create
 a sibling task worktree. Check that the selected branch and local catalog are correct.
 A returning home keeps its declaration, lock, notes and customizations. For a project

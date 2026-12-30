@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import shlex
 import shutil
@@ -33,7 +34,7 @@ def add_arguments(parser):
 
 
 def choose(label, choices):
-    if len(choices) == 1:
+    if label == "client" and len(choices) == 1:
         return choices[0]
     for number, name in enumerate(choices, 1):
         print(number, name)
@@ -66,6 +67,11 @@ def projects(root):
 
 def hook_plan(root, scope):
     """Validate both clients before writing anything. Retain all unrelated settings."""
+    global_dirs = {Path.home().resolve() / name for name in (".codex", ".claude")}
+    global_dirs.update(Path(os.environ[key]).resolve() for key in ("CODEX_HOME", "CLAUDE_CONFIG_DIR")
+                       if os.environ.get(key))
+    if any(root / name in global_dirs for name in (".codex", ".claude")):
+        raise DomosensoError("select a dedicated project directory outside global client settings")
     parent = scope == "parent"
     changes = {}
     script = root / ".ai/agent_workspace.py"
@@ -125,13 +131,15 @@ def hook_plan(root, scope):
     return changes
 
 
-def offer_hooks(root, changes, rep):
+def offer_hooks(root, scope, changes, rep):
     if not changes:
         return
     rep.line("project", str(root), "only. SessionStart and PreToolUse for Codex and Claude Code.")
     for path in changes:
         rep.line("update" if path.exists() else "create", str(path.relative_to(root)))
     if confirm("Install project hooks? Review trust separately in each client."):
+        if kind(root) != scope or hook_plan(root, scope) != changes:
+            raise DomosensoError("project settings changed during confirmation. Review and retry setup")
         for path, data in changes.items():
             path.parent.mkdir(exist_ok=True)
             path.write_bytes(data)
@@ -155,10 +163,10 @@ def prepare(root, scope, agent):
         message = f"Prepare {destination} on {agent}/task at {head}?"
     if destination.exists():
         raise DomosensoError(f"check ownership and resume explicitly with --home {destination} start")
-    if git(root, "status", "--porcelain"):
-        raise DomosensoError("primary checkout has changes. Select your existing task worktree with --home")
     if not confirm(message):
         raise DomosensoError("cancelled. Select your own named worktree with --home")
+    if git(root, "status", "--porcelain"):
+        raise DomosensoError("primary checkout has changes. Select your existing task worktree with --home")
     if scope == "catalog":
         # Always run the launcher from the trusted CLI installation.
         subprocess.run([sys.executable, str(TOOLS / "agent-session.py"), agent, "home-setup",
@@ -233,6 +241,7 @@ def run(args, rep):
         if not args.setup_hooks and (not clients or args.agent and args.agent not in clients):
             return rep.fail("install the requested client or select an installed Codex or Claude Code CLI")
         if scope == "parent" and not check and not args.setup_hooks:
+            rep.line("select", "Only choose a project you trust to run its Git configuration.")
             root /= choose("project", [row["directory"] for row in rows])
             scope = kind(root)
         changes = inspect_project(root, scope, rep)
@@ -241,13 +250,13 @@ def run(args, rep):
         if args.setup_hooks:
             if scope != "parent" and scope != "catalog":
                 workspace(root)
-            offer_hooks(root, changes, rep)
+            offer_hooks(root, scope, changes, rep)
             return rep.ok()
         agent = args.agent or choose("client", clients)
         work = prepare(root, scope, agent)
         if work != root:
             changes = inspect_project(work, scope, rep)
-        offer_hooks(work, changes, rep)
+        offer_hooks(work, scope, changes, rep)
         prompt = {"catalog": ONBOARD, "home": RESUME}.get(scope, "Read this project's rules and skills before planning.")
         rep.line("open", str(work), "Review project trust and verify hooks before editing.")
         binary = Path(shutil.which(agent)).absolute()

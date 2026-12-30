@@ -171,3 +171,49 @@ def test_relocated_parent_requires_review_and_preserves_settings(tmp_path, clien
     assert 'review' in cli(capsys, '--home', moved, 'start', fail=True)['reason']
     assert (moved / '.codex/hooks.json').read_bytes() == before
     assert not clients.exists()
+
+
+def test_parent_cannot_install_in_user_config(tmp_path, clients, monkeypatch):
+    (tmp_path / 'project/.git').mkdir(parents=True)
+    monkeypatch.setenv('HOME', str(tmp_path))
+    assert start(monkeypatch, tmp_path, 'yes', options=('--setup-hooks',)) == 1
+    assert not any((tmp_path / d).exists() for d in ('.codex', '.claude', '.ai'))
+
+
+def test_single_candidate_needs_selection_before_git(tmp_path, clients, monkeypatch):
+    from domosenso_cli import start as command
+
+    (tmp_path / 'only/.git').mkdir(parents=True)
+    monkeypatch.setattr(command, 'git', lambda *args: pytest.fail('unselected project'))
+    assert start(monkeypatch, tmp_path, 'no', options=('--agent', 'codex')) == 1
+    assert not clients.exists()
+
+
+def test_decline_before_status(repo, clients, monkeypatch):
+    from domosenso_cli import start as command
+
+    primary, _ = repo
+    original = command.git
+    commands = []
+
+    def trace(path, *args, **kwargs):
+        commands.append(args[0])
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(command, 'git', trace)
+    assert start(monkeypatch, primary, 'no', options=('--agent', 'claude')) == 1
+    assert 'status' not in commands and not clients.exists()
+
+
+def test_concurrent_settings_change_aborts_all_writes(fresh, clients, capsys, monkeypatch):
+    setup(capsys, fresh)
+    settings = fresh / '.claude/settings.json'
+
+    def change_during_prompt(_):
+        settings.write_text('{"theme":"custom"}')
+        return 'yes'
+
+    monkeypatch.setattr('builtins.input', change_during_prompt)
+    assert main(['--home', str(fresh), 'start', '--setup-hooks']) == 1
+    assert settings.read_text() == '{"theme":"custom"}'
+    assert not (fresh / '.codex').exists() and not (fresh / '.ai/agent_workspace.py').exists()
