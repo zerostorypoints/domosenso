@@ -65,6 +65,8 @@ domosenso --home "$work" context --task "preview updates" --skill stage-home-upd
 ```
 
 An exact workflow name loads its skill. A free description lists local options.
+`start` passes the chosen client. For manual read-only guidance use `--agent claude`
+for Claude Code. The default is Codex. A session key selects its own client.
 Choose from their descriptions with repeatable `--skill` and a brief `--reason`.
 Use `--no-skill --reason "Edit handoff notes only"` when none applies. Use short
 task labels without secrets. Output includes private instructions. Keep it local.
@@ -72,19 +74,21 @@ Use `--path` once per affected file, relative to the selected root, to include n
 rules. Prepare the full selection again when changing tasks or discovering new paths.
 Catalog implementation paths add `check`. Specs require `write-component-spec`.
 For a new component, get human approval first. Include `--spec .ai/specs/SPEC-....md`
-and the planned component path. The guard checks the approval line and component id.
+and the planned component path. The guard checks the approval line and requires
+a separate plain line such as `Component: garden-valve` for each new component id.
 This tests the document only. The human decision still has to be verified separately.
 
 Without `--session` this command only prints guidance. When using client hooks, add
 `--session KEY` from this client's current startup message to prepare supported edits.
 The CLI reads the Git startup record without modifying it. It saves only the selection,
-fingerprints and startup timestamp in the ignored `.domosenso/agent-context/` directory.
+fingerprints, branch, HEAD and startup timestamp in the ignored `.domosenso/agent-context/` directory.
 The task and reason are hashed together. Keep that directory private. A new
 session, resume or context refresh requires fresh preparation. After changing branch or
 revision, resume first. Never substitute the newest file in the record directory.
 
 The installed catalog Git pre-commit hook runs `tools/ci_scope.py --commit` for a
-prepared worktree at the matching branch and HEAD. Reconcile unstaged changes first.
+prepared worktree at the matching branch and HEAD, including after a session resume.
+Reconcile unstaged changes first.
 Without that Git hook the agent runs the same checks directly per [CHECKS.md](CHECKS.md).
 Neither case changes the project's review or deployment requirements.
 

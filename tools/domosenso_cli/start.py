@@ -270,7 +270,8 @@ def run(args, rep):
         prompt = {"catalog": ONBOARD, "home": RESUME}.get(scope, "Read this project's rules and skills before planning.")
         if scope in ("home", "catalog"):
             task = "onboard-home" if scope == "catalog" else "resume-home"
-            command = shlex.join([sys.executable, "-I", "-m", "domosenso_cli.main", "context", "--task", task])
+            command = shlex.join([sys.executable, "-I", "-m", "domosenso_cli.main", "context",
+                                  "--task", task, "--agent", agent])
             prompt = (f"First read the rules and skills with domosenso context. Run {command} in this worktree. "
                       "For edits choose the actual workflow and use the key from SessionStart if available. " + prompt)
         rep.line("open", str(work), "Review project trust. Existing hooks keep their settings.")

@@ -19,6 +19,7 @@ implemented. A fix that keeps the contract goes straight to a commit.
    answer; a change that fails all three is not built.
 3. **Sections**, short, facts over prose:
    - Status (draft, the date), source (who asked, which notes);
+   - For each new component, a separate plain line such as `Component: garden-valve` naming its catalog id;
    - Goal: what a home gets;
    - Devices: required, optional, recommended models; what is tested and what is assumed;
    - Integrations: core / HACS / firmware, versions, setup a human has to do;

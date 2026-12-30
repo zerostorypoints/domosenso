@@ -45,6 +45,8 @@ def test_default_start_and_explicit_protection(fresh, clients, capsys, monkeypat
     read = subprocess.run([*shlex.split(command), "--json"], cwd=fresh, text=True, capture_output=True)
     assert read.returncode == 0, read.stderr
     assert ["file", "docs/HOME.md"] in json.loads(read.stdout)["lines"]
+    directory = ".claude" if agent == "claude" else ".agents"
+    assert f"{directory}/skills/stage-home-update/SKILL.md" in read.stdout
     capsys.readouterr()
     docs = context(capsys, fresh, task="stage-home-update")
     assert ["mode", "read-only", "task/setup"] in docs["lines"]
@@ -83,6 +85,7 @@ def test_context_refuses_bad_choice_and_foreign_session(fresh, capsys, monkeypat
     capsys.readouterr()
     key = session(fresh)
     opts = ["--session", key]
+    context(capsys, fresh, *opts, "--agent", "claude", task="resume-home", fail=True)
     for args in ([], ["--skill", "missing", "--reason", "demo"], ["--no-skill"],
                  ["--skill", "check-home-upgrades"], ["--path", "../out"],
                  ["--path", ".git/config"], ["--path", "out", "--no-skill"]):
@@ -103,6 +106,16 @@ def test_context_refuses_bad_choice_and_foreign_session(fresh, capsys, monkeypat
     context(capsys, fresh, *opts, task="stage-home-update", fail=True)
 
 
+def test_catalog_paths_require_checks(repo, capsys):
+    _, work = repo
+    key = session(work)
+    context(capsys, work, "--session", key, "--no-skill", "--reason", "notes only")
+    for path in ("devices/a.yaml", "kinds/a.yaml", "categories/a.yaml", "website/src/a.tsx",
+                 "quantities/a.yaml", "packages/a.js", "scenes/a.yaml", "examples/a.yaml"):
+        assert "Missing skills: check" in edit(work, path)
+        context(capsys, work, "--path", path, "--no-skill", "--reason", "notes only", fail=True)
+
+
 def test_component_requires_spec_and_skill(repo, capsys):
     primary, work = repo
     for folder in (".ai/skills", ".agents/skills"):
@@ -119,10 +132,11 @@ def test_component_requires_spec_and_skill(repo, capsys):
     context(capsys, work, "--session", key, "--path", spec)
     assert not edit(work, spec)
     assert edit(work, path)
-    for text in ("Status: draft\ngarden-valve", "Status: approved\nother-garden-valve"):
+    for text in ("Status: draft\nComponent: garden-valve", "Status: approved\nComponent: other-garden-valve",
+                 "Status: approved\nKeep the garden-valve out of scope."):
         file.write_text(text)
         context(capsys, work, *args, "--spec", spec, fail=True)
-    file.write_text("Status: approved 2026-01-01\nInstall garden-valve\n")
+    file.write_text("Status: approved 2026-01-01\nComponent: garden-valve\n")
     info = context(capsys, work, *args, "--spec", spec)
     assert ["skills", "check", "new-component"] in info["lines"]
     assert not edit(work, path)
@@ -152,5 +166,14 @@ def test_prepared_catalog_commit_runs_scope(repo, capsys, tmp_path, monkeypatch)
     result = subprocess.run(["git", "commit", "-m", "blocked"], cwd=work, capture_output=True)
     assert result.returncode and git(work, "rev-parse", "HEAD") == head
     assert "tools/ci_scope.py --commit" in log.read_text()
+    session_record(work, "codex", "first", "resume")
+    assert "domosenso context" in edit(work, "notes")
+    log.unlink()
+    result = subprocess.run(["git", "commit", "-m", "after resume"], cwd=work, capture_output=True)
+    assert result.returncode and git(work, "rev-parse", "HEAD") == head
+    assert "tools/ci_scope.py --commit" in log.read_text()
     monkeypatch.setenv("CODE", "0")
     git(work, "commit", "-m", "allowed")
+    monkeypatch.setenv("CODE", "1")
+    session_record(work, "codex", "first", "resume")
+    git(work, "commit", "--allow-empty", "-m", "new revision without preparation")

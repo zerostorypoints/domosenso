@@ -195,12 +195,15 @@ def context_path(root, record, create=False):
     return path
 
 
-def preparation(root, record):
+def receipt(root, record):
     path = context_path(root, record)
     data = json.loads(path.read_text()) if path.is_file() else {}
-    if isinstance(data, dict) and data.get('startup') and data['startup'] == record.get('updated_at'):
-        return data
-    return {}
+    return data if isinstance(data, dict) else {}
+
+
+def preparation(root, record):
+    data = receipt(root, record)
+    return data if data.get('startup') and data['startup'] == record.get('updated_at') else {}
 
 
 def edit_scope(root, cwd, paths):
@@ -228,7 +231,10 @@ def required_skills(root, targets):
         for target in targets:
             if target.parts[:2] == ('.ai', 'specs'):
                 required.add('write-component-spec')
-            elif target.parts[0] in ('components', 'tools', 'schemas', 'tests', '.githooks', '.ai'):
+            elif target.parts[0] in (
+                    'components', 'tools', 'schemas', 'tests', '.githooks', '.ai', '.github',
+                    'devices', 'kinds', 'categories', 'website', 'quantities', 'packages',
+                    'scenes', 'examples', 'pyproject.toml', 'uv.lock', 'package.json', 'package-lock.json'):
                 required.add('check')
             if target.parts[0] == 'components' and len(target.parts) >= 3:
                 component = target.parts[1]
@@ -250,9 +256,10 @@ def check_spec(root, name, components, expected=None):
         raise WorkspaceError('Spec changed. Run domosenso context again.')
     if not re.search(r'^Status:\s*approved\b', text, re.I | re.M):
         raise WorkspaceError('A human must approve the spec before implementation.')
+    declared = set(re.findall(r'^Component:[ \t]*([\w-]+)[ \t]*$', text, re.M))
     for component in components:
-        if not re.search(r'(?<![\w-])' + re.escape(component) + r'(?![\w-])', text, re.I):
-            raise WorkspaceError(f'Approved spec must identify component {component}.')
+        if component not in declared:
+            raise WorkspaceError(f'Approved spec must include a line: Component: {component}')
     return digest
 
 
@@ -393,8 +400,11 @@ def commit_checks(root, branch):
         if path.is_symlink() or directory.is_symlink() or directory.parent.is_symlink():
             raise WorkspaceError('Unsafe session record path.')
         record = json.loads(path.read_text())
-        if (record.get('head') == head and record.get('branch') == branch
-                and record.get('worktree_root') == str(root) and preparation(root, record)):
+        if record.get('worktree_root') != str(root):
+            continue
+        # Resume invalidates edit permission, but staged changes still need their checks.
+        prepared = receipt(root, record)
+        if prepared.get('head') == head and prepared.get('branch') == branch:
             if git(root, 'diff', '--name-only'):
                 raise WorkspaceError('Reconcile unstaged changes before testing the index.')
             # Git exports repository variables into hooks. Tests use independent repositories.

@@ -10,6 +10,7 @@ from agent_workspace import (WorkspaceError, check_spec, context_path, current_s
 
 def add_arguments(parser):
     parser.add_argument("--task", required=True, help="task description or project workflow name")
+    parser.add_argument("--agent", choices=("codex", "claude"), help="client for read-only skill discovery")
     parser.add_argument("--session", help="key from this client's SessionStart, omitted for read-only guidance")
     parser.add_argument("--path", action="append", default=[], help="planned file, repeat for nested instructions")
     choice = parser.add_mutually_exclusive_group()
@@ -27,9 +28,9 @@ def run(args, rep):
             raise WorkspaceError("Select the linked worktree root with --home.")
         if not args.task.strip():
             raise WorkspaceError("Describe the task with --task.")
-        client = "codex"
+        client = args.agent or "codex"
         if args.session is not None:
-            record = current_session(root, branch, args.session)
+            record = current_session(root, branch, args.session, args.agent)
             client = record["client"]
             if client not in ("codex", "claude"):
                 raise WorkspaceError("Resume in Codex or Claude Code with the current project hooks.")
@@ -80,7 +81,8 @@ def run(args, rep):
             # A resume may have replaced this session while its rules were being read.
             if current_session(root, branch, args.session, client) != record:
                 raise WorkspaceError("Session changed. Retry context after resume.")
-            receipt = dict(startup=record["updated_at"], guidance=files, skills=selected,
+            receipt = dict(startup=record["updated_at"], branch=branch, head=record["head"],
+                           guidance=files, skills=selected,
                            spec=args.spec, spec_digest=digest,
                            choice=hashlib.sha256((args.task + "\0" + reason).encode()).hexdigest())
             write_record(context_path(root, record, create=True), receipt)
