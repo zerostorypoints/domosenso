@@ -871,6 +871,21 @@ def test_a_silent_or_new_meter_and_a_reload_do_no_harm(tmp_path):
     assert zone_pass(pkg, at(2026, 12, 30, 7, 2), 102, gone) == gone
 
 
+def test_a_false_zero_of_the_meter_adds_nothing(tmp_path):
+    pkg = with_tariffs(tmp_path)
+    said = zone_pass(pkg, at(2026, 12, 30, 7, 1), 20001, zone_pass(pkg, at(2026, 12, 30, 7, 0), 20000))
+    said = zone_pass(pkg, at(2026, 12, 30, 7, 2), 0, said)
+    assert zone_pass(pkg, at(2026, 12, 30, 7, 3), 20001.5, said)[1]["zones"] == {"dear": 1.5, "cheap": 0}
+
+
+def test_a_gap_over_midnight_is_not_counted_as_today(tmp_path):
+    pkg = with_tariffs(tmp_path)
+    said = zone_pass(pkg, at(2026, 12, 29, 22, 1), 101, zone_pass(pkg, at(2026, 12, 29, 22, 0), 100))
+    said = zone_pass(pkg, at(2026, 12, 30, 7, 0), 109, said)
+    assert said[1]["zones"] == {"dear": 0, "cheap": 0}
+    assert zone_pass(pkg, at(2026, 12, 30, 7, 1), 109.5, said)[1]["zones"] == {"dear": 0.5, "cheap": 0}
+
+
 @pytest.mark.parametrize("moment, zone", [
     ((2026, 12, 30, 12), "dear"), ((2026, 12, 26, 12), "cheap"), ((2026, 12, 27, 12), "cheap"),
     ((2026, 11, 11, 12), "cheap"), ((2026, 4, 6, 12), "cheap"), ((2026, 6, 4, 12), "cheap"), ((2026, 6, 5, 12), "dear"),

@@ -184,6 +184,8 @@ def test_a_switch_with_a_place_and_the_day_reach_the_card(tmp_path):
     ({**HOME, "today": {**TODAY, "zones": {"entity": "sensor.zones"}}}, "zones needs entity and names"),
     ({**HOME, "today": {**TODAY, "zones": {"entity": "sensor.zones", "names": [{"zone": "dear"}]}}}, "each needs zone and name"),
     ({**HOME, "today": {**TODAY, "used": "used"}}, "must be an entity id"),
+    ({**HOME, "today": {**TODAY, "at": HOME["blocks"][0]["at"]}}, "stands over the block"),
+    ({**HOME, "today": {**TODAY, "zones": {"entity": "sensor.zones", "names": [{"zone": z, "name": z} for z in "abc"]}}}, "room for two zones"),
 ])
 def test_a_place_that_does_not_fit_is_refused(tmp_path, home, says):
     with pytest.raises(RenderError, match=says):

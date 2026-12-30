@@ -2,8 +2,10 @@
 
 ## 0.2.0
 
-Nothing to do. `switches` gives a switch a place: its lines then share one changeover contact instead of a contact each. `today` shows the day's kWh and what was
+`switches` gives a switch a place: its lines then share one changeover contact instead of a contact each. `today` shows the day's kWh and what was
 bought in each zone of the tariff (`sensor.energy_bought_by_zone_today` of energy 0.15.0) in a free place of the picture.
+
+The Legend button moved from the top right to the bottom right: look whether a block of yours stands there.
 
 ## 0.1.4
 

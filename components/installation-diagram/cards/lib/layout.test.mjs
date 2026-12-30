@@ -87,3 +87,12 @@ test("a changeover contact: one wire to it, and each line begins at its own outp
   for (const [x, y] of wires.flat().flatMap((w) => w.points)) assert.ok(x > today.x + today.w || y > today.y + today.h);
   for (const b of Object.values(boxes)) assert.ok(b.x >= today.x + today.w || b.y >= today.y + today.h);
 });
+
+test("a wire below a changeover contact stays under it when its block has another line on that side", () => {
+  const home = { ...CHANGEOVER, blocks: [...CHANGEOVER.blocks, { id: "spare", kind: "grid", at: [2.9, -1] }], lines: [...CHANGEOVER.lines, { from: "spare", to: "hybrid", via: [[2.9, 0.4], [2.5, 0.4]], power: { sum: [] } }] };
+  const { wires, changeovers: [{ outputs }] } = layout(home), own = outputs.find((o) => home.lines[o.line].to === "hybrid");
+  const points = wires[own.line][0].points;
+  assert.deepEqual(points[0], [own.x, own.y]);
+  assert.equal(points.at(-1)[0], own.x);
+  assert.notEqual(wires.at(-1)[0].points.at(-1)[0], own.x, "the other line stands beside it");
+});

@@ -61,15 +61,20 @@ export function layout({ blocks: own, lines: all, switches = {}, today = null })
   });
 
   // Lines on the same side of a block run side by side, in the order of where they lead.
-  const sides = {};
+  // The wire at a changeover contact stays under it: the others stand beside that one.
+  const sides = {}, points = new Set(blocks.filter((b) => b.kind === "point").map((b) => b.id));
   roads.forEach(({ l, segments, start, end }, i) => {
     if (l.wires) return;
-    const first = segments[0], last = segments.at(-1);
-    (sides[`${l.from} ${first.vertical} ${first.sign}`] ??= []).push({ i, end: 0, to: end[first.vertical ? 0 : 1] });
-    (sides[`${l.to} ${last.vertical} ${-last.sign}`] ??= []).push({ i, end: 1, to: start[last.vertical ? 0 : 1] });
+    const first = segments[0], last = segments.at(-1), fixed = segments.length === 1 && (points.has(l.from) || points.has(l.to));
+    (sides[`${l.from} ${first.vertical} ${first.sign}`] ??= []).push({ i, end: 0, fixed, to: end[first.vertical ? 0 : 1] });
+    (sides[`${l.to} ${last.vertical} ${-last.sign}`] ??= []).push({ i, end: 1, fixed, to: start[last.vertical ? 0 : 1] });
   });
   const shift = lines.map(() => [0, 0]);
-  for (const side of Object.values(sides)) side.sort((a, b) => a.to - b.to).forEach((s, n) => { shift[s.i][s.end] = (n - (side.length - 1) / 2) * APART; });
+  for (const side of Object.values(sides)) {
+    side.sort((a, b) => a.to - b.to);
+    const still = side.findIndex((s) => s.fixed), middle = still < 0 ? (side.length - 1) / 2 : still;
+    side.forEach((s, n) => { shift[s.i][s.end] = (n - middle) * APART; });
+  }
 
   const path = ({ l, segments }, i, off) => {
     const s = segments.map((x) => ({ ...x, across: x.across + off }));

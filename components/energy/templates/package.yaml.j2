@@ -451,7 +451,8 @@ template:
 [%- set present = tariffs.list | selectattr('id', 'eq', tariffs.current) | first %]
 [%- set by_zone = 'sensor.energy_bought_by_zone_today' %]
   # What was bought since midnight in each zone of the present tariff. A pass looks back a second: what came until the full
-  # hour is the zone's that ends with it. What came while Home Assistant was off goes to the zone of the first pass after it.
+  # hour is the zone's that ends with it. What came while Home Assistant was off goes to the zone of the first pass after it;
+  # over midnight nobody knows whose day it is, so the new day then begins with the first pass and that part is left out.
   - triggers:
       - trigger: time_pattern
         minutes: "/1"
@@ -486,9 +487,12 @@ template:
         {%- endfor -%}
         {%- set total = states('[[ tariffs.meter.bought ]]') | float * {'Wh': 0.001, 'MWh': 1000}.get(state_attr('[[ tariffs.meter.bought ]]', 'unit_of_measurement'), 1) -%}
         {%- set last = state_attr('[[ by_zone ]]', 'total') -%}
+        {#- A meter that starts may say 0 for a moment: the pass counts nothing and keeps what it knew. -#}
+        {%- set total = last if last is not none and last > 0 and total == 0 else total -%}
         {%- set day = t.date().isoformat() -%}
+        {%- set follows = state_attr('[[ by_zone ]]', 'day') == day or (t.hour == 0 and t.minute == 0) -%}
         {%- set before = (state_attr('[[ by_zone ]]', 'zones') or {}) if state_attr('[[ by_zone ]]', 'day') == day else {} -%}
-        {%- set more = [0, total - (total if last is none else last)] | max -%}
+        {%- set more = [0, total - (last if last is not none and follows else total)] | max -%}
         {%- for z in zones if z.id not in ns.kwh -%}
         {%- set ns.kwh = dict(ns.kwh, **{z.id: (before.get(z.id, 0) + (more if z.id == ns.zone else 0)) | round(4)}) -%}
         {%- endfor -%}
