@@ -14,9 +14,11 @@ test("half hours by the clock, in time order, without what is no number", () => 
   assert.ok(got[0].t < got[1].t && got[1].t < NOW);
 });
 
-test("standby, no reading and a day long ago are no wave", () => {
+test("no power, no reading and a day long ago are no wave; standby is a low one", () => {
   assert.equal(drawDay(undefined, NOW), null);
-  assert.equal(drawDay(halves(rows(() => 16)), NOW), null);
+  assert.equal(drawDay(halves(rows(() => .2)), NOW), null);
+  const low = drawDay(halves(rows((ago) => (ago < 60 ? 1000 : 15))), NOW).line.match(/-?[\d.]+/g).map(Number);
+  assert.ok(low[1] > 80 && low[1] < 90, "15 W beside 1000 W");
   assert.equal(drawDay(halves(rows(() => 900)), NOW + 2 * DAY), null);
 });
 

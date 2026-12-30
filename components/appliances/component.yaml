@@ -1,7 +1,7 @@
 # Domosenso component manifest: appliances (SPEC-101, SPEC-106, SPEC-110, SPEC-112, SPEC-121). One sensor per washing machine, dryer, dishwasher, 3D printer, cooker, oven, hob, kettle, coffee machine, fridge, floor heating, hot water tank, speaker, air conditioner or TV:
 # what it does, since when, when it ends and whether it waits to be emptied. It sends a machine no command.
 id: appliances
-version: 0.12.0
+version: 0.13.0
 summary: Whether the washing machine, dryer and dishwasher run, what they do and whether they wait to be emptied; how far a 3D printer is; whether a speaker plays; the mode of an air conditioner; and whether a TV is on
 description_key: meta.description
 photo: null

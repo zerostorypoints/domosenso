@@ -6,8 +6,8 @@ import { FAIL_AGE, HOUR, MAX_AGE, sessionCache } from "./history.js";
 
 export const DAY = 24 * HOUR;
 const PART = HOUR / 2;
-// In W: what fills the wave at least, so that a device that draws little stays low; and what is only standby, which is no wave.
-const LOW = 100, STANDBY = 20;
+// In W: what fills the wave at least, so that a device that draws little stays low; and what counts as nothing.
+const LOW = 100, NOTHING_W = .5;
 
 let sessions = new WeakMap();
 export const clearDays = () => { sessions = new WeakMap(); };
@@ -42,7 +42,7 @@ export function readDays(hass, ids, now = Date.now()) {
   return entry.promise;
 }
 
-// The wave in a box of 100 x 100, its right edge is now: {line, area}, or null where it drew nothing but standby.
+// The wave in a box of 100 x 100, its right edge is now: {line, area}, or null where it drew nothing.
 export function drawDay(day, now) {
   const from = now - DAY, points = (day ?? []).filter((p) => p.t >= from && p.t <= now);
   if (!points.length) return null;
@@ -50,9 +50,9 @@ export function drawDay(day, now) {
   const last = points.at(-1);
   if (now - last.t < PART) points.push({ t: now, v: last.v });
   const most = Math.max(...points.map((p) => p.v)), top = Math.max(LOW, most);
-  if (most < STANDBY) return null;
-  // By the root, as a long wash at 150 W would not be seen beside its heating at 2000 W. Standby lies under the edge: only what ran is drawn.
-  const X = (t) => ((t - from) / DAY) * 100, Y = (v) => (v < STANDBY ? 104 : 96 - Math.sqrt(v / top) * 92);
+  if (most < NOTHING_W) return null;
+  // By the root, as a long wash at 150 W would not be seen beside its heating at 2000 W. Standby is a low band; nothing lies under the edge.
+  const X = (t) => ((t - from) / DAY) * 100, Y = (v) => (v < NOTHING_W ? 104 : 96 - Math.sqrt(v / top) * 92);
   // A time without a reading is left open.
   const parts = [];
   for (const p of points) if (parts.length && p.t - parts.at(-1).at(-1).t <= PART * 2) parts.at(-1).push(p); else parts.push([p]);

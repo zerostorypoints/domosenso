@@ -1487,7 +1487,7 @@ def by_power(kind, **power):
     return {"id": kind, "kind": kind, "power": {"entity": "sensor.p", "above": 10, **power}}
 
 
-@pytest.mark.parametrize("kind, quiet", [("cooker", 15), ("oven", 15), ("hob", 2), ("kettle", 0.5), ("coffee_machine", 5)])
+@pytest.mark.parametrize("kind, quiet", [("cooker", 5), ("oven", 10), ("hob", 2), ("kettle", 0.5), ("coffee_machine", 0.5)])
 def test_what_cooks_is_known_by_its_power_alone(tmp_path, kind, quiet):
     (plain,) = machines(by_power(kind))
     assert plain["power"]["end_after"] == quiet
@@ -1500,8 +1500,8 @@ def test_what_cooks_is_known_by_its_power_alone(tmp_path, kind, quiet):
 @pytest.mark.parametrize("kind, news", [("oven", 30), ("kettle", 10)])
 def test_what_cooks_is_done_only_for_a_while(tmp_path, kind, news):
     seen = play(tmp_path, by_power(kind), watts((0, 0), (5, 2000), (15, 0)), until=2 * 3600)
-    assert states_of(seen) == ["ready", "running", "done", "ready"]
-    waits = {"oven": 15, "kettle": 0.5}[kind]
+    assert states_of(seen) == {"oven": ["off", "ready", "running", "done", "off"], "kettle": ["ready", "running", "done", "ready"]}[kind]
+    waits = {"oven": 10, "kettle": 0.5}[kind]
     done = when(seen, "done")
     assert at((15 + waits) * 60) <= done <= at((16 + waits) * 60)
     assert seen[-1][0] - done >= timedelta(minutes=news - 1)
@@ -1512,15 +1512,35 @@ def test_what_cooks_is_done_only_for_a_while(tmp_path, kind, news):
 def test_a_hob_that_is_off_is_never_done(tmp_path):
     # A low step switches the zone on and off within the two minutes: still one use.
     seen = play(tmp_path, by_power("hob"), watts((0, 0), (5, 1500), (10, 0), (11, 1500), (15, 0)), until=3600)
-    assert states_of(seen) == ["ready", "running", "ready"]
-    assert seen[-1][0] == at(17 * 60)
+    assert states_of(seen) == ["off", "ready", "running", "ready", "off"]
+    assert when(seen, "running") <= at(6 * 60) and at(17 * 60) <= seen[-1][0] <= at(18 * 60)
 
 
-def test_a_coffee_machine_that_keeps_warm_is_one_use_and_never_done(tmp_path):
-    # Warm for half an hour: a short pulse of its heater every three minutes; then off.
-    pulses = [p for m in range(10, 40, 3) for p in ((m, 900), (m + 0.5, 4))]
-    seen = play(tmp_path, by_power("coffee_machine"), watts((0, 0), (5, 1700), (9, 4), *pulses), until=3600)
-    assert states_of(seen) == ["ready", "running", "ready"]
+def test_a_coffee_machine_that_keeps_warm_is_on_and_does_not_run(tmp_path):
+    # Heats up for two minutes, keeps itself warm by a pulse of 15 or 30 seconds a minute, brews for a minute, and is switched off.
+    pulses = [p for m in (*range(5, 20), *range(23, 30)) for p in ((m, 500), (m + (.25 if m % 2 else .5), 15))]
+    seen = play(tmp_path, by_power("coffee_machine", above=30), watts((0, 0), (1, 15), (2, 1700), (4, 15), *pulses, (20.5, 900), (21.5, 15), (31, 0)), until=3600)
+    assert states_of(seen) == ["off", "ready", "running", "ready", "running", "ready", "off"]
+    assert [a["powered"] for _, state, a in seen if state == "ready"] and all(a["powered"] for _, state, a in seen if state == "ready")
+    assert [a["last_run"]["since"] for _, _, a in seen if a["last_run"]][-1] == iso(20.5 * 60)
+
+
+def test_an_oven_turned_on_for_a_moment_has_not_baked(tmp_path):
+    seen = play(tmp_path, by_power("oven", above=100), watts((0, 1), (5, 1170), (5.85, 1)), until=3600)
+    assert "running" not in states_of(seen) and states_of(seen)[-1] == "off"
+    # At its temperature it draws nothing for minutes: one use.
+    seen = play(tmp_path, by_power("oven", above=100), watts((0, 1), (5, 2400), (15, 30), (21, 2400), (23, 30), (30, 2400), (31, 1)), until=3600)
+    assert states_of(seen) == ["off", "ready", "running", "done", "off"]
+
+
+def test_a_cooker_that_is_only_switched_on_says_so(tmp_path):
+    seen = play(tmp_path, by_power("cooker", above=15), watts((0, 0), (5, 9), (20, 0)), until=600)
+    assert [(state, a["powered"]) for _, state, a in seen] == [("off", False), ("ready", True), ("off", False)]
+
+
+def test_a_limit_under_the_starting_value_leaves_it_out(tmp_path):
+    (one,) = machines(by_power("cooker", above=2))
+    assert "on_above" not in one["power"]
 
 
 FRIDGE = {"id": "fridge", "kind": "fridge", "power": {"entity": "sensor.p", "above": 20}}

@@ -37,11 +37,13 @@ sure only by cable.
 
 An `oven`, a `hob`, a `kettle`, a `coffee_machine` and a `cooker` (a cooking processor) are known by `power` alone. Power tells that they work, never how hot they are, which zone is on
 or what the program is; and one that is `ready` may still be hot. A hob ends without `done`, a kettle is `done` for 10 minutes, an oven for 30, once its end is certain. `end_after` is 0.5 minutes for a
-kettle, 2 for a hob, 5 for a coffee machine and 15 for the others by default: an oven that holds its temperature draws nothing for minutes, a hob at a low step for seconds. Ovens and hobs are
+kettle or a coffee machine, 2 for a hob, 5 for a cooker and 10 for an oven by default: an oven that holds its temperature draws nothing for minutes, a hob at a low step for seconds. Ovens and hobs are
 wired, often on several phases: they need a meter of that circuit, not a plug, and one circuit for both cannot tell them apart.
 
-A `coffee_machine` is `running` while it is on and keeps itself warm, whether or not coffee is made: its heater comes on for seconds every few minutes, and `end_after` (5 minutes by default)
-must be longer than that pause. Switched off it is `ready`, without `done`.
+A `coffee_machine` is `running` while it heats up or brews, and only switched on (`ready`, `powered` true) while it keeps itself warm: then its heater comes on for up to half a minute every minute or two. By default it runs
+once it has drawn for 0.6 minutes (`start_after`) and has ended after 0.5 without (`end_after`), so both are told about half a minute late, with the right times; a cup made in less is not told. It ends without `done`.
+An `oven` runs once it has drawn for 2 minutes: one that was only turned on and off again has not baked.
+Where the power tells that such a device is switched on though it does not work, it is `ready` with `powered` true, and `off` below: over 2 W for a cooker, 3 for a hob or coffee machine, 5 for an oven (`on_above`).
 Say which sort it is with `type`: `automatic` (beans to cup) or `portafilter` (an espresso machine). Whoever enters one asks for it: a screen shows the picture of that sort. Without `type` it is
 shown as an automatic one.
 
@@ -105,10 +107,10 @@ The limit `above`, over which the device counts as working, may be left out: it 
 dishwasher, 15 for a cooker or fridge, 30 for a hob or coffee machine, 50 for a floor heating or water heater, 100 for an oven or kettle). `power_above` of the sensor shows the one in use. Once the curve is known, set `above` by it.
 
 A plug for `power` must be rated for the machine's full load. Its limit and waits are starting values: a dishwasher
-draws almost nothing for minutes between heating and while it soaks or dries. The default `end_after` of 15 minutes must be
+draws almost nothing for minutes between heating and while it soaks or dries. The default `end_after`, 15 minutes for a washer, dryer or dishwasher, must be
 checked against a recorded cycle of your machine: take a time longer than its longest quiet spell. One that is too short
 shows as `done` in the middle of a wash, and then as a new run with a later start.
-The default `start_after` of 0.1 minutes (6 s) shows a start almost at once and still passes over a pulse; `0` waits for nothing.
+The default `start_after` of 0.1 minutes (6 s; 0.6 for a coffee machine, 2 for an oven) shows a start almost at once and still passes over a pulse; `0` waits for nothing.
 A plug that reports rarely, as some do through their maker's cloud, errs both ways: a short run can be missed, and one high
 reading counts as drawn until the next one comes, so that a pulse becomes a run and then `done` for hours. Give such a plug a
 `start_after` longer than the time between its reports.
@@ -117,7 +119,7 @@ A dishwasher that opens its own door to dry is given without `door`: the sensor 
 
 `on_above` (W, optional) tells a machine that is switched on from one that is off: at that power or less it is `off`, above it
 `ready`. Read the plug with the machine off, and on but not started, and take a value between the two, as 0.5 for 0 W and 1 W.
-Without it such a machine is always `ready`, and `powered` is null. Leave it out if the two do not differ.
+A cooker, an oven, a hob and a coffee machine have a value by default (above). Without one such a machine is always `ready`, and `powered` is null. Leave it out if the two do not differ.
 
 ## Mapping a machine
 

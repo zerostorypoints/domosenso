@@ -60,7 +60,7 @@ button:is(.ast, .asr) { cursor: pointer; }
 .asr .pic { position: relative; width: 52px; height: 100%; opacity: .8; }
 .asr .pic > * { position: absolute; }
 .asr .nm { font-size: var(--t-ctl); font-weight: 500; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.asr:is([data-weight="work"], [data-weight="alert"], [data-weight="wait"]) .nm::before { content: ""; display: inline-block; width: .42em; height: .42em; margin-right: .4em; border-radius: 50%; vertical-align: .14em; background: var(--live); }
+.asr:is([data-weight="work"], [data-weight="alert"], [data-weight="wait"], [data-weight="on"]) .nm::before { content: ""; display: inline-block; width: .42em; height: .42em; margin-right: .4em; border-radius: 50%; vertical-align: .14em; background: var(--live); }
 .asr .do { font-size: var(--t-sub); line-height: 1.25; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .asr .at { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); }
 .asr .big { font-size: var(--v-xs); font-weight: 300; line-height: 1.1; letter-spacing: -.02em; }

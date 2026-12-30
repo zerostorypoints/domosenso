@@ -1,5 +1,14 @@
 # appliances: upgrade notes
 
+## 0.13.0
+
+Nothing to do; what a device by its `power` says may change. The starting values by kind now tell work from only being switched on, by curves of real devices:
+
+- A coffee machine that keeps itself warm no longer runs: `start_after` 0.6 minutes (was 0.1), `end_after` 0.5 (was 5).
+- An oven runs after 2 minutes of heating (was 6 s) and has ended after 10 without (was 15); a cooker has ended after 5 (was 15).
+- A cooker, an oven, a hob and a coffee machine have `on_above` by default (2, 5, 3 and 3 W): switched on they are `ready` with `powered` true, below it `off`. An automation that waits for their `ready` as "at rest" must also take `off`.
+- Values of your own in `power` stay as they are.
+
 ## 0.12.0
 
 Nothing to do. New (SPEC-121): the kind `printer_3d`, a 3D printer that reports its state, with `print` for its progress, time left, layers, stage and job. Take `ramka` 0.84.0 with it: an older one has no name and no

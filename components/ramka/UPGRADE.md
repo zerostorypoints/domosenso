@@ -7,7 +7,8 @@ Newest first. Each entry says what changed and what a home that already runs the
 Nothing to do. A large tile of Appliances, on the page and in Ambient, has a quiet wave at its foot: when the device ran in the last 24 hours, about how long, and how much it drew beside its other runs.
 
 - Its right edge, where the picture begins, is now. It has no axis and no number; the height goes by the root of the power, so a long wash at 150 W is seen beside its heating.
-- Only a device with `readings.power` has it, whose sensor the Recorder keeps statistics of (`state_class: measurement`). Standby (under 20 W) is no wave; the lines of the list have none.
+- Only a device with `readings.power` has it, whose sensor the Recorder keeps statistics of (`state_class: measurement`). Standby is a low band; the lines of the list have none.
+- A device that is switched on and does not work has a white dot before its name in the list, beside the word "On". Take `appliances` 0.13.0 with it: it tells that of what cooks, and a coffee machine that keeps warm no longer runs.
 - One question to the Recorder for all devices, at most every five minutes.
 
 ## 0.84.0 (unreleased) · Overview, appliances and Editorial fixes
