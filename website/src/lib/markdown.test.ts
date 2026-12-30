@@ -1,5 +1,5 @@
 import {howToMarkdown,componentMarkdown,getStartedMarkdown,absolutize,fence} from './markdown';
-import {installCommands,noHomeAssistant} from './install';
+import {installCommands,hookReview,noHomeAssistant} from './install';
 import type {HowTo} from './howto';
 import type {Component} from './catalog';
 const base:HowTo={slug:'a',title:'A',description:'d',components:['plants'],devices:[],status:'published',updated:'2026-10-29',sources:['https://example.org/s'],body:'Lead.',branches:[
@@ -48,8 +48,9 @@ test('first line is the canonical URL',()=>{
  expect(howToMarkdown(base).split('\n')[0]).toBe('Canonical: https://domosenso.org/how-to/a/');
  expect(componentMarkdown(component(1)).split('\n')[0]).toBe('Canonical: https://domosenso.org/components/plants/');
 });
-test('get-started markdown has the install commands and the no-HA route',()=>{
+test('get-started markdown covers installation, hook approval and the no-HA route',()=>{
  const md=getStartedMarkdown();
  expect(md).toContain(installCommands);
+ expect(md).toContain(hookReview);
  expect(md).toContain(noHomeAssistant[1]);
 });

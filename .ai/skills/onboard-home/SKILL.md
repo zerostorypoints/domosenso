@@ -41,7 +41,15 @@ Verify the actual checkout, linked worktree, branch and instructions for each re
 If launched from a parent workspace, explicitly read the selected worktree's AGENTS.md,
 CLAUDE.md and applicable skills. Check the catalog's workspace guard and skill links.
 Run `domosenso --home <worktree> start --check` from the trusted catalog. Check the current
-client's own SessionStart and guard denial separately. Report missing hook records independently of CLI results. Keep home and catalog work separate.
+client's own SessionStart and guard denial separately. Report missing hook records
+independently of CLI results. Keep home and catalog work separate.
+
+If hooks are present but awaiting approval, show the owner the project path and both
+commands. Give the [steps for their client](../../../docs/HOME_ONBOARDING.md#review-project-hooks)
+in their language. Leave trust decisions to the owner. After approval, verify the
+resumed session or a new one in an unoccupied worktree. Follow the [verification steps
+for the selected directory](../../../docs/AGENT_WORKFLOW.md#activate-and-verify-on-each-machine).
+A successful parent test covers only the parent.
 
 Ask for the owner's goal and resolve only the missing facts. Check for an existing home in
 the current directory and run `domosenso homes --root <workspace> --json` on the intended
