@@ -30,7 +30,7 @@ def repo(tmp_path):
     (root / '.claude').mkdir()
     shutil.copyfile(ROOT / '.claude/settings.json', root / '.claude/settings.json')
     shutil.copyfile(ROOT / 'AGENTS.md', root / 'AGENTS.md')
-    (root / '.gitignore').write_text('.worktrees/\n')
+    (root / '.gitignore').write_text('.worktrees/\n.domosenso/\n')
     git(root, 'add', '.')
     git(root, 'commit', '-m', 'fixture')
     work = tmp_path / 'session'
@@ -301,25 +301,42 @@ def test_edit_needs_this_clients_current_context(repo, client):
     context = session_record(work, client, 'one')['hookSpecificOutput']['additionalContext']
     assert 'repair' in context and 'Check the fixtures' in context and 'SECRET' not in context
     assert 'SessionStart' in edit(target, 'other')
+    assert 'domosenso context' in edit(target)
+    assert 'domosenso context' in edit(target)
+
+    def prepare():
+        from domosenso_cli.main import main
+        key = json.loads((records(work) / f'latest-{client}.json').read_text())['session_key']
+        assert main(['--home', str(work), 'context', '--task', 'repair', '--session', key,
+                     '--skill', 'repair', '--reason', 'Check fixtures', '--path', 'part/keep']) == 0
+
+    prepare()
     assert not edit(target)
     rules = folder / 'CLAUDE.md'
     rules.write_text('SECRET')
     assert 'part/CLAUDE.md' in edit(target)
+    assert 'part/CLAUDE.md' in edit(target)
+    prepare()
     assert not edit(target)
     rules.write_text('changed')
     assert 'part/CLAUDE.md' in edit(target)
+    prepare()
     assert not edit(target)
     rules.unlink()
     assert edit(target)
+    prepare()
     assert not edit(target)
     (work / 'AGENTS.md').write_text('changed')
     assert 'AGENTS.md' in edit(target)
+    prepare()
     assert not edit(target)
     assert edit(primary / 'outside')
     assert 'probe' in edit(work / '.domosenso-guard-probe')
     git(work, 'switch', '-c', 'task/two')
     assert 'resume' in edit(target)
     session_record(work, client, 'one', 'resume')
+    assert 'domosenso context' in edit(target)
+    prepare()
     assert not edit(target)
     git(work, 'commit', '--allow-empty', '-m', 'new head')
     assert 'resume' in edit(target)

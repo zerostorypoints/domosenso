@@ -47,6 +47,51 @@ data problem, follow [Pair a pilot tablet](integrations/hifisync-studio-pilot.md
 When the owner supplies an installation detail, record it in the private guide. Record reusable
 procedures in the framework so the next session can use them.
 
+## Task context
+
+The agent does this work. Normal `domosenso start` preserves installed hooks and does
+not install any. The contributor launcher `tools/agent-session.py` retains its existing
+Git hook setup. Client trust always stays with the owner.
+
+From a parent, discover projects first. Check each selected worktree independently with
+the trusted catalog CLI. Never run a script from an unreviewed sibling. Read the returned
+files and apply the steps. If output is truncated, open the listed files in smaller parts.
+
+```sh
+domosenso --home "$catalog" context --task onboard-home
+domosenso --home "$work" context --task resume-home
+domosenso --home "$work" context --task check-home-upgrades
+domosenso --home "$work" context --task "preview updates" --skill stage-home-update --reason "Compare local renders" --path domosenso.yaml
+```
+
+An exact workflow name loads its skill. A free description lists local options.
+`start` passes the chosen client. For manual read-only guidance use `--agent claude`
+for Claude Code. The default is Codex. A session key selects its own client.
+Choose from their descriptions with repeatable `--skill` and a brief `--reason`.
+Use `--no-skill --reason "Edit handoff notes only"` when none applies. Use short
+task labels without secrets. Output includes private instructions. Keep it local.
+Use `--path` once per affected file, relative to the selected root, to include nested
+rules. Prepare the full selection again when changing tasks or discovering new paths.
+Catalog implementation paths add `check`. Specs require `write-component-spec`.
+For a new component, get human approval first. Include `--spec .ai/specs/SPEC-....md`
+and the planned component path. The guard checks the approval line and requires
+a separate plain line such as `Component: garden-valve` for each new component id.
+This tests the document only. The human decision still has to be verified separately.
+
+Without `--session` this command only prints guidance. When using client hooks, add
+`--session KEY` from this client's current startup message to prepare supported edits.
+The CLI reads the Git startup record without modifying it. It saves only the selection,
+fingerprints, branch, HEAD and startup timestamp in the ignored `.domosenso/agent-context/` directory.
+The task and reason are hashed together. Keep that directory private. A new
+session, resume or context refresh requires fresh preparation. After changing branch or
+revision, resume first. Never substitute the newest file in the record directory.
+
+The installed catalog Git pre-commit hook runs `tools/ci_scope.py --commit` for a
+prepared worktree at the matching branch and HEAD, including after a session resume.
+Reconcile unstaged changes first.
+Without that Git hook the agent runs the same checks directly per [CHECKS.md](CHECKS.md).
+Neither case changes the project's review or deployment requirements.
+
 ## Automatic repository context at startup
 
 The trusted `SessionStart` hook records the actual Git identity on start/resume/compaction and
@@ -86,7 +131,8 @@ Use a named home worktree or a private parent directory. Review the paths and ac
 decline. The installer copies the guard to `.ai/agent_workspace.py`, enables project hooks
 in `.codex/config.toml` and adds SessionStart and PreToolUse entries to
 `.codex/hooks.json` and `.claude/settings.json`. Review conflicting settings manually.
-Repeat setup to check the same files. No global or client trust setting is installed.
+Repeat setup to check the same files. An exact SPEC-122 guard can be upgraded with
+confirmation. Customized copies require manual comparison. No global or client trust setting is installed.
 For a home, review and integrate project changes through its own workflow before relying
 on them in a different checkout.
 
@@ -98,9 +144,9 @@ a parent or when updating the guard, reconciling local changes before replacing 
 
 SessionStart lists the available client skills and fingerprints guidance in this worktree.
 A structured Edit, Write, MultiEdit or apply_patch must match this client's session,
-worktree, branch and HEAD. Resume after a revision change. When an edit introduces new
-applicable instructions or their contents change, the guard refuses once and lists the
-guidance. Read the applicable files and retry. This does not establish comprehension
+worktree, branch and HEAD. Resume after a revision change. When applicable instructions
+or skill files change, the guard keeps refusing until the agent runs `context` again
+for those paths. This does not establish comprehension
 or intercept arbitrary shell writes. Never substitute a latest record for this session.
 
 ## Activate and verify on each machine

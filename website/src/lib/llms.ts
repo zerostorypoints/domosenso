@@ -4,7 +4,7 @@ import type {HowTo} from './howto';
 import {componentName,evidenceLabel,repository,type Component} from './catalog';
 import type {Article} from './content';
 import {absolutize,fence,howToMarkdown,componentMarkdown,getStartedMarkdown,type Device,type Doc} from './markdown';
-import {installCommands,starterPrompt,noHomeAssistant,agentRules} from './install';
+import {installCommands,hookReview,starterPrompt,noHomeAssistant,agentRules} from './install';
 import {origin} from './seo';
 export type AgentIndexInput={howTos:HowTo[];components:Component[];devices:Device[];docs:Doc[];articles:Article[];prerequisites:string};
 
@@ -19,7 +19,7 @@ function header(i:AgentIndexInput):string{
   '# DomoSenso',
   '> DomoSenso is an Apache-2.0 catalog of Home Assistant components, each with its recorded field evidence, and the agent skills that install them. Your coding agent (Claude Code or Codex) adds components to your own home repository; you approve every change to Home Assistant.',
   '## Start here',
-  `For a first visit, clone the catalog and start your agent. For an existing home, resume its private project.\n\n${fence(installCommands,'bash')}\n\nIn Claude Code, type \`/onboard-home\`. With Codex, run \`codex\` instead of \`claude\` in the last command. A first prompt:\n\n> ${starterPrompt}`,
+  `For a first visit, clone the catalog and start your agent. For an existing home, resume its private project.\n\n${fence(installCommands,'bash')}\n\n${hookReview}\n\nTry this prompt with the onboarding skill.\n\n> ${starterPrompt}`,
   noHomeAssistant.join('\n\n'),
   link('Get started','/get-started/index.md','the same steps as a page'),
   '## Limits',

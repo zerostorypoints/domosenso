@@ -119,6 +119,8 @@ def guidance(root, client, folders):
     files, skills = {}, []
     applicable = {str((folder / name).relative_to(root)) for folder in folders for name in RULES}
     applicable.add('docs/HOME.md')
+    if (root / 'tools/agent-session.py').is_file():
+        applicable.update(('docs/AGENT_WORKFLOW.md', 'docs/CHECKS.md'))
     for name in sorted(applicable):
         path = root / name
         if not contained(root, path):
@@ -150,11 +152,121 @@ def session_file(root, payload, client):
     if not isinstance(session, str) or not session:
         raise WorkspaceError('SessionStart session_id missing; resume in the selected worktree.')
     key = hashlib.sha256((client + '\0' + session).encode()).hexdigest()
+    return key, session_path(root, key)
+
+
+def session_path(root, key):
+    if not re.fullmatch(r'[0-9a-f]{64}', key):
+        raise WorkspaceError('Use the session key from this client’s SessionStart.')
     directory = Path(git(root, 'rev-parse', '--absolute-git-dir')).resolve() / 'domosenso' / 'sessions'
     path = directory / f'session-{key}.json'
     if any(p.is_symlink() for p in (directory.parent, directory, path)):
         raise WorkspaceError('session record path is a symlink')
-    return key, path
+    return path
+
+
+def current_session(root, branch, key, client=None):
+    path = session_path(root, key)
+    record = json.loads(path.read_text()) if path.is_file() else {}
+    expected = dict(session_key=key, workspace_allowed=True, worktree_root=str(root),
+                    branch=branch, head=git(root, 'rev-parse', 'HEAD'))
+    if client:
+        expected['client'] = client
+    if not isinstance(record, dict) or not isinstance(record.get('guidance'), dict) or any(
+            record.get(k) != v for k, v in expected.items()):
+        raise WorkspaceError('Missing or stale SessionStart. Review project hooks and resume in this worktree.')
+    return record
+
+
+def context_path(root, record, create=False):
+    # SessionStart owns the Git record. A sandboxed CLI may read it but cannot update it.
+    if not re.fullmatch(r'[0-9a-f]{64}', record.get('session_key', '')):
+        raise WorkspaceError('Invalid SessionStart key. Resume in the selected worktree.')
+    directory = root / '.domosenso/agent-context'
+    path = directory / (record['session_key'] + '.json')
+    if any(p.is_symlink() for p in (directory.parent, directory, path)):
+        raise WorkspaceError('Unsafe context path. Review .domosenso/agent-context.')
+    if create:
+        try:
+            git(root, 'check-ignore', '--', str(path))
+        except WorkspaceError as exc:
+            raise WorkspaceError('Keep .domosenso/ ignored before preparing agent edits.') from exc
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return path
+
+
+def receipt(root, record):
+    path = context_path(root, record)
+    data = json.loads(path.read_text()) if path.is_file() else {}
+    return data if isinstance(data, dict) else {}
+
+
+def preparation(root, record):
+    data = receipt(root, record)
+    return data if data.get('startup') and data['startup'] == record.get('updated_at') else {}
+
+
+def edit_scope(root, cwd, paths):
+    folders, targets = {root}, set()
+    for name in paths:
+        path = (cwd / name).resolve()
+        if root not in path.parents or (path / '.git').exists():
+            raise WorkspaceError('File edit escapes this session worktree. Open the destination worktree.')
+        # Match reserved and catalog paths even on case-insensitive worktrees.
+        # Keep the actual spelling for reading files and nested rules.
+        target = Path(str(path.relative_to(root)).casefold())
+        if '.git' in target.parts:
+            raise WorkspaceError('Open the destination repository in its own worktree.')
+        if target.is_relative_to('.domosenso/agent-context'):
+            raise WorkspaceError('Use domosenso context to prepare this task.')
+        targets.add(target)
+        for folder in path.parents:
+            if folder == root:
+                break
+            if (folder / '.git').exists():
+                raise WorkspaceError('Open the destination repository in its own worktree.')
+            folders.add(folder)
+    return folders, targets
+
+
+def required_skills(root, targets):
+    """Only enforce workflows identifiable from a destination without guessing intent."""
+    required, new = set(), set()
+    if (root / 'tools/agent-session.py').is_file():
+        for target in targets:
+            if target.parts[:2] == ('.ai', 'specs'):
+                required.add('write-component-spec')
+            elif target.parts[0] in (
+                    'components', 'tools', 'schemas', 'tests', '.githooks', '.ai', '.github',
+                    '.codex', '.claude', '.agents', 'branding', '.python-version', '.gitignore',
+                    'devices', 'kinds', 'categories', 'website', 'quantities', 'packages',
+                    'scenes', 'examples', 'pyproject.toml', 'uv.lock', 'package.json', 'package-lock.json'):
+                required.add('check')
+            if target.parts[0] == 'components' and len(target.parts) >= 3:
+                component = target.parts[1]
+                if not git(root, 'ls-tree', '--name-only', 'HEAD', '--', f':(literal)components/{component}/component.yaml'):
+                    required.add('new-component')
+                    new.add(component)
+    return required, new
+
+
+def check_spec(root, name, components, expected=None):
+    path = root / name
+    if (not name or path.parent != root / '.ai/specs' or not path.name.startswith('SPEC-')
+            or path.suffix != '.md' or not contained(root, path) or path.is_symlink() or not path.is_file()):
+        raise WorkspaceError('Provide an approved --spec .ai/specs/SPEC-....md for new-component.')
+    data = path.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    text = data.decode()
+    if expected is not None and digest != expected:
+        raise WorkspaceError('Spec changed. Run domosenso context again.')
+    if not re.search(r'^Status:\s*approved\b', text, re.I | re.M):
+        raise WorkspaceError('A human must approve the spec before implementation.')
+    declared = set(re.findall(r'^Component:[ \t]*([\w-]+)[ \t]*$', text, re.M))
+    for component in components:
+        if component not in declared:
+            raise WorkspaceError(f'Approved spec must include a line: Component: {component}')
+    return digest
 
 
 def check_edit(root, branch, payload, client, paths):
@@ -162,35 +274,27 @@ def check_edit(root, branch, payload, client, paths):
     data = payload.get('tool_input')
     if isinstance(data, dict):
         cwd = (cwd / (data.get('workdir') or data.get('cwd') or '.')).resolve()
-    folders = {root}
-    probe = False
-    for name in paths:
-        path = (cwd / name).resolve()
-        if root not in path.parents or path.name == '.git':
-            raise WorkspaceError('File edit escapes this session worktree. Open the destination worktree.')
-        probe |= path.name == '.domosenso-guard-probe'
-        for folder in path.parents:
-            if folder == root:
-                break
-            if folder.name == '.git' or (folder / '.git').exists():
-                raise WorkspaceError('Open the destination repository in its own worktree.')
-            folders.add(folder)
-    key, path = session_file(root, payload, client)
-    record = json.loads(path.read_text()) if path.is_file() else {}
-    expected = dict(client=client, session_key=key, workspace_allowed=True, worktree_root=str(root),
-                    branch=branch, head=git(root, 'rev-parse', 'HEAD'))
-    if not isinstance(record, dict) or not isinstance(record.get('guidance'), dict) or any(
-            record.get(k) != v for k, v in expected.items()):
-        raise WorkspaceError('Missing or stale SessionStart. Review project hooks and resume in this worktree.')
-    files, relevant, instructions = guidance(root, client, folders)
-    previous = record['guidance']
-    relevant.update(k for k in previous if k.startswith(('.agents/skills/', '.claude/skills/')))
-    if files != {k: v for k, v in previous.items() if k in relevant}:
-        record['guidance'] = {k: v for k, v in previous.items() if k not in relevant} | files
-        write_record(path, record)
-        raise WorkspaceError('New or changed rules. Read before retrying. ' + instructions)
-    if probe:
+    folders, targets = edit_scope(root, cwd, paths)
+    key, _ = session_file(root, payload, client)
+    record = current_session(root, branch, key, client)
+    if any(p.name == '.domosenso-guard-probe' for p in targets):
         raise WorkspaceError('Guard probe denied for this session. Leave the probe file absent.')
+    retry = f'Run domosenso context --session {key} --task ... with --path for the affected files.'
+    prepared = preparation(root, record)
+    if not isinstance(prepared.get('skills'), list) or not isinstance(prepared.get('guidance'), dict):
+        raise WorkspaceError('Missing task context. ' + retry)
+    files, relevant, _ = guidance(root, client, folders)
+    previous = prepared['guidance']
+    relevant.update(k for k in previous if k.startswith(('.agents/skills/', '.claude/skills/')))
+    changed = sorted(k for k in relevant | files.keys() if previous.get(k) != files.get(k))
+    if changed:
+        raise WorkspaceError('New or changed rules: ' + ', '.join(changed) + '. ' + retry)
+    required, components = required_skills(root, targets)
+    missing = required.difference(prepared['skills'])
+    if missing:
+        raise WorkspaceError('Missing skills: ' + ', '.join(sorted(missing)) + '. ' + retry)
+    if components:
+        check_spec(root, prepared['spec'], components, prepared['spec_digest'])
 
 
 def write_record(path, record):
@@ -238,6 +342,9 @@ def save_session_context(payload, client, allowed):
             raise WorkspaceError('session record destination is a symlink or not a file')
     for path in paths:
         write_record(path, record)
+    if allowed:
+        instructions += (f" Before editing run domosenso context --session {record['session_key']} "
+                         "--task TASK --skill NAME --reason WHY --path FILE. Repeat for changed guidance.")
     return record, paths[0], instructions
 
 
@@ -281,7 +388,7 @@ def hook(payload, client='unknown'):
 def parent_hook(payload):
     event = payload.get('hook_event_name')
     message = ('Parent workspace for discovery and planning. Read the rules and relevant skills of each '
-               'affected project. Run domosenso start for the selected linked worktree before editing. '
+               'affected project. Run domosenso start for the selected linked worktree and read domosenso context there. '
                'Changing shell directory does not start a child session.')
     if event == 'SessionStart':
         return {'hookSpecificOutput': {'hookEventName': event, 'additionalContext': message}}
@@ -289,6 +396,29 @@ def parent_hook(payload):
         return {'hookSpecificOutput': {'hookEventName': event, 'permissionDecision': 'deny',
                                        'permissionDecisionReason': message}}
     return {}
+
+
+def commit_checks(root, branch):
+    """A prepared task can require checks. No record can grant Git permission."""
+    directory = Path(git(root, 'rev-parse', '--absolute-git-dir')) / 'domosenso/sessions'
+    head = git(root, 'rev-parse', 'HEAD')
+    for path in directory.glob('session-*.json'):
+        if path.is_symlink() or directory.is_symlink() or directory.parent.is_symlink():
+            raise WorkspaceError('Unsafe session record path.')
+        record = json.loads(path.read_text())
+        if record.get('worktree_root') != str(root):
+            continue
+        # Resume invalidates edit permission, but staged changes still need their checks.
+        prepared = receipt(root, record)
+        if prepared.get('head') == head and prepared.get('branch') == branch:
+            if git(root, 'diff', '--name-only'):
+                raise WorkspaceError('Reconcile unstaged changes before testing the index.')
+            # Git exports repository variables into hooks. Tests use independent repositories.
+            local = git(root, 'rev-parse', '--local-env-vars').splitlines()
+            env = {k: v for k, v in os.environ.items() if k not in local}
+            subprocess.run(['uv', 'run', '--frozen', 'python', 'tools/ci_scope.py', '--commit'],
+                           cwd=root, env=env, check=True)
+            break
 
 
 def main():
@@ -304,14 +434,16 @@ def main():
             return 2
         print(json.dumps(parent_hook(payload) if args == ['parent'] else hook(payload, client)))
         return 0
-    if sys.argv[1:] != ['check']:
-        print('usage: agent_workspace.py check | parent | hook [--client codex|claude|unknown]', file=sys.stderr)
+    if args not in (['check'], ['pre-commit']):
+        print('usage: agent_workspace.py check | pre-commit | parent | hook [--client codex|claude|unknown]', file=sys.stderr)
         return 2
     try:
         root, branch = workspace(Path.cwd())
+        if args == ['pre-commit']:
+            commit_checks(root, branch)
         print(f'workspace ok: {root} [{branch}]')
         return 0
-    except (WorkspaceError, OSError, subprocess.SubprocessError) as exc:
+    except (WorkspaceError, OSError, ValueError, subprocess.SubprocessError) as exc:
         print(f'workspace refused: {exc}', file=sys.stderr)
         return 1
 

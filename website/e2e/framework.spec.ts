@@ -59,6 +59,7 @@ test('agent path leads from framework explanation to a usable onboarding prompt'
  await page.getByRole('link',{name:'See how AI helps',exact:true}).click();
  await expect(page.getByRole('heading',{name:'From your devices to a working plan.'})).toBeVisible();
  await page.getByRole('link',{name:'Start with your agent',exact:true}).click();
+ await expect(page.getByText('No hook setup is required', {exact:false})).toBeVisible();
  await expect(page.getByLabel('Starter prompt')).toContainText('onboard-home');
  await expect(page.getByLabel('Starter prompt')).toContainText('Stop at the deployment plan');
 });

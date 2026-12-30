@@ -74,8 +74,8 @@ uv run domosenso start
 ```
 
 Choose an installed client and review the proposed worktree.
-[Check the project hooks](docs/HOME_ONBOARDING.md#review-project-hooks) before editing.
-Codex asks for hook approval separately from project trust.
+The agent reads project rules and skills without installing hooks. For optional
+edit protection, [review project hooks](docs/HOME_ONBOARDING.md#review-project-hooks).
 For a [returning home or a workspace](docs/HOME_ONBOARDING.md), use the same command with the trusted catalog.
 In an existing trusted worktree, ask in your own language or use `/onboard-home`.
 Keep your private home outside the public catalog. GitHub CLI login is optional for private hosting.

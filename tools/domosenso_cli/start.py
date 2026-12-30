@@ -1,6 +1,7 @@
 """Start in a selected project, with optional local hook wiring (SPEC-122)."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,8 @@ from .onboarding import describe, discover
 
 TOOLS = Path(__file__).resolve().parents[1]
 SETTINGS = {"codex": ".codex/hooks.json", "claude": ".claude/settings.json"}
+# Only the exact SPEC-122 distribution may be upgraded after confirmation.
+PREVIOUS_GUARD = "7840a3bac4a0d28176945bf62b7f8b78e7188c8da243427540f9acb4ffb34297"
 ONBOARD = ("Use the onboard-home skill. Discover existing projects first. Offer a demo, a new home or "
            "an existing installation. Ask where to keep a private project. Use init --onboard only "
            "for a new project. Preserve local changes and stop before deployment.")
@@ -87,10 +90,11 @@ def hook_plan(root, scope):
         if script.is_symlink():
             raise DomosensoError("review .ai symlinks before installing workspace hooks")
         source = (TOOLS / "agent_workspace.py").read_bytes()
-        if script.exists() and script.read_bytes() != source:
-            raise DomosensoError("review and reconcile the existing .ai/agent_workspace.py manually")
-        if not script.exists():
-            changes[script] = (None, source)
+        original = script.read_bytes() if script.exists() else None
+        if original != source:
+            if original is not None and hashlib.sha256(original).hexdigest() != PREVIOUS_GUARD:
+                raise DomosensoError("review and reconcile the existing .ai/agent_workspace.py manually")
+            changes[script] = (original, source)
     config = root / ".codex/config.toml"
     if config.is_symlink():
         raise DomosensoError("review .codex symlinks before installing workspace hooks")
@@ -162,7 +166,7 @@ def prepare(root, scope, agent):
     head = git(root, "rev-parse", "--verify", "HEAD")
     if scope == "catalog":
         destination = root / ".worktrees" / f"{agent}-home-setup"
-        message = f"Prepare {destination} at {head} and enable this clone's .githooks?"
+        message = f"Prepare {destination} at {head}?"
     else:
         destination = root.with_name(f"{root.name}-{agent}-task")
         message = f"Prepare {destination} on {agent}/task at {head}?"
@@ -175,14 +179,14 @@ def prepare(root, scope, agent):
     if scope == "catalog":
         # Always run the launcher from the trusted CLI installation.
         subprocess.run([sys.executable, str(TOOLS / "agent-session.py"), agent, "home-setup",
-                        "--base", head, "--prepare-only"], cwd=root, check=True)
+                        "--base", head, "--prepare-only", "--keep-git-config"], cwd=root, check=True)
     else:
         git(root, "worktree", "add", "-b", f"{agent}/task", str(destination), head, timeout=120)
     workspace(destination)
     return destination
 
 
-def inspect_project(root, scope, rep):
+def inspect_project(root, scope, rep, *, inspect_hooks=True):
     if scope == "home":
         row = describe(root)
         if row["status"] != "declared":
@@ -206,10 +210,12 @@ def inspect_project(root, scope, rep):
             matches = all(p.is_file() and not p.is_symlink() for p in (primary / definition, root / definition))
             matches = matches and (primary / definition).read_bytes() == (root / definition).read_bytes()
             rep.extra["primary_codex_matches"] = matches
-            if not matches:
+            if not matches and any((p / definition).exists() for p in (root, primary)):
                 rep.line("warning", "Codex may load hooks from the primary checkout. Review both before trusting.")
         elif not (root / ".git").is_dir():
             raise DomosensoError("select the named Git worktree for this project")
+    if not inspect_hooks:
+        return {}
     changes = hook_plan(root, scope)
     rep.extra["hook_files"] = {
         agent: root / name not in changes and root / ".ai/agent_workspace.py" not in changes
@@ -249,7 +255,7 @@ def run(args, rep):
             rep.line("select", "Only choose a project you trust to run its Git configuration.")
             root /= choose("project", [row["directory"] for row in rows])
             scope = kind(root)
-        changes = inspect_project(root, scope, rep)
+        changes = inspect_project(root, scope, rep, inspect_hooks=check or args.setup_hooks)
         if check:
             return rep.ok()
         if args.setup_hooks:
@@ -260,10 +266,15 @@ def run(args, rep):
         agent = args.agent or choose("client", clients)
         work = prepare(root, scope, agent)
         if work != root:
-            changes = inspect_project(work, scope, rep)
-        offer_hooks(work, scope, changes, rep)
+            inspect_project(work, scope, rep, inspect_hooks=False)
         prompt = {"catalog": ONBOARD, "home": RESUME}.get(scope, "Read this project's rules and skills before planning.")
-        rep.line("open", str(work), "Review project trust and verify hooks before editing.")
+        if scope in ("home", "catalog"):
+            task = "onboard-home" if scope == "catalog" else "resume-home"
+            command = shlex.join([sys.executable, "-I", "-m", "domosenso_cli.main", "context",
+                                  "--task", task, "--agent", agent])
+            prompt = (f"First read the rules and skills with domosenso context. Run {command} in this worktree. "
+                      "For edits choose the actual workflow and use the key from SessionStart if available. " + prompt)
+        rep.line("open", str(work), "Review project trust. Existing hooks keep their settings.")
         binary = Path(shutil.which(agent)).absolute()
         subprocess.run([str(binary), prompt], cwd=work, check=True)
         return rep.ok()
