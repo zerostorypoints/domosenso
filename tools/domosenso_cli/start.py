@@ -1,4 +1,4 @@
-"""Start in a selected project, with optional local hook wiring (SPEC-121)."""
+"""Start in a selected project, with optional local hook wiring (SPEC-122)."""
 from __future__ import annotations
 
 import json

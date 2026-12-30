@@ -1,4 +1,4 @@
-# SPEC-121 Agent workspace and onboarding
+# SPEC-122 Agent workspace and onboarding
 
 Status: approved 2026-12-30. Source: owner request for a common first run and safe
 return to a home or multi-project workspace in Codex and Claude Code. Builds on

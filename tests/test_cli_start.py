@@ -1,4 +1,4 @@
-"""SPEC-121. Local Git projects, real project hooks and stand-in client executables."""
+"""SPEC-122. Local Git projects, real project hooks and stand-in client executables."""
 import json
 import os
 import shutil
