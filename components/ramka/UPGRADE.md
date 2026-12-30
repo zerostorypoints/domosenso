@@ -2,7 +2,7 @@
 
 Newest first. Each entry says what changed and what a home that already runs the Ramka has to do.
 
-## 0.84.0 (unreleased) · Overview, appliances and Editorial fixes
+## 0.84.0 (2026-12-30) · Overview, appliances and Editorial fixes
 
 ### The overview has its own list of cards (SPEC-111)
 

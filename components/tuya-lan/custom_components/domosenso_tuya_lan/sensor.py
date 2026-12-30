@@ -1,7 +1,10 @@
 """Two HA entities share one short-lived local session per wake."""
 
+from contextlib import suppress
 from datetime import datetime, timezone
-from time import time
+import socket
+from threading import Event
+from time import monotonic
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP, PERCENTAGE, UnitOfTemperature
@@ -9,7 +12,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.event import async_call_later
 
 from . import DOMAIN, FIELDS, object_id
-from .receiver import Pair, receive, watch
+from .receiver import Pair, read_report, watch
 
 try:
     from ._vendor import tinytuya
@@ -30,6 +33,41 @@ async def async_setup_platform(hass, config, async_add_entities, discovery_info=
     async_add_entities(entities)
 
 
+class ReportDevice(tinytuya.Device):
+    def __init__(self, target):
+        super().__init__(
+            target["device_id"], target["host"], target["local_key"],
+            version=3.4, persist=True, connection_timeout=1.35,
+            connection_retry_limit=1, send_retry_limit=0,
+        )
+        self.disabledetect = True
+        self.interrupted = Event()
+
+    def interrupt(self):
+        self.interrupted.set()
+        # Wake the worker but let it close its own socket. Closing here can
+        # leave a concurrent poll asleep until the socket timeout on macOS.
+        sock = self.socket
+        if sock is not None:
+            with suppress(OSError):
+                sock.shutdown(socket.SHUT_RDWR)
+
+    def _get_socket(self, renew):
+        # Do not let a library retry reconnect an interrupted session.
+        return not self.interrupted.is_set() and super()._get_socket(renew)
+
+    def _receive(self):
+        if self.interrupted.is_set():
+            raise ConnectionAbortedError
+        frame = super()._receive()
+        # TinyTuya 1.22.0 reports the 3.4 HMAC result here, before decoding
+        # either a negotiation frame or a report into a plain dictionary.
+        if getattr(frame, "crc_good", None) is not True:
+            self.interrupt()
+            raise ConnectionAbortedError
+        return frame
+
+
 class Receiver:
     def __init__(self, hass, device, lifetime):
         self.hass = hass
@@ -39,18 +77,8 @@ class Receiver:
         self.listeners = set()
         self.task = self.cancel_timer = self.unsubscribe = None
 
-    def _read(self):
-        target = self.device
-        dev = tinytuya.Device(
-            target["device_id"], target["host"], target["local_key"],
-            version=3.4, persist=True, connection_timeout=1.35,
-            connection_retry_limit=1, send_retry_limit=0,
-        )
-        dev.disabledetect = True
-        return receive(dev)
-
     async def read(self):
-        return await self.hass.async_add_executor_job(self._read)
+        return await read_report(self.hass.async_add_executor_job, ReportDevice(self.device))
 
     @callback
     def notify(self, _now=None):
@@ -59,9 +87,8 @@ class Receiver:
 
     @callback
     def publish(self, values):
-        now = time()
-        self.pair.update(values, now)
-        self.received = datetime.fromtimestamp(now, timezone.utc).isoformat()
+        self.pair.update(values, monotonic())
+        self.received = datetime.now(timezone.utc).isoformat()
         if self.cancel_timer:
             self.cancel_timer()
         self.cancel_timer = async_call_later(self.hass, self.pair.lifetime + 1, self.notify)
@@ -116,11 +143,11 @@ class Reading(SensorEntity):
 
     @property
     def available(self):
-        return self.receiver.pair.current(time()) is not None
+        return self.receiver.pair.current(monotonic()) is not None
 
     @property
     def native_value(self):
-        values = self.receiver.pair.current(time())
+        values = self.receiver.pair.current(monotonic())
         return values[self.index] if values is not None else None
 
     @property

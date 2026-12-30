@@ -5,6 +5,7 @@ import logging
 
 RETRY = 0.6
 REST = 30
+READ_TIMEOUT = 6
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -47,6 +48,18 @@ def receive(device):
         return None
     finally:
         device.close()
+
+
+async def read_report(execute, device):
+    """Bound the entire session, including negotiation and both reads."""
+    job = execute(receive, device)
+    try:
+        async with asyncio.timeout(READ_TIMEOUT):
+            return await asyncio.shield(job)
+    except (asyncio.CancelledError, TimeoutError):
+        device.interrupt()
+        await asyncio.gather(job, return_exceptions=True)
+        raise
 
 
 async def watch(read, publish, sleep=asyncio.sleep):
