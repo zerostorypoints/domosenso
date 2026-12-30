@@ -41,7 +41,7 @@ export const DIAGRAM = {
 const AT = { grid: [0, 1], main: [0, 2.5], green: [1.5, 2.5], string: [1.5, 1], solar: [2, 0], hybrid: [2.5, 1], battery: [3.5, 1], rest: [0, 4], workshop: [1, 4], backed: [2.5, 4] };
 export const WIRED = {
   blocks: [
-    ...DIAGRAM.blocks.filter((b) => b.kind !== "junction").map((b) => ({ ...b, at: AT[b.id] })),
+    ...DIAGRAM.blocks.filter((b) => b.kind !== "junction").map((b) => ({ ...b, at: AT[b.id], ...(b.kind === "solar" ? { peak: 5200 } : {}) })),
     ...[["bus_main", [0, 3.25]], ["tap_workshop", [1, 3.25]], ["bus_green", [1.5, 3.25]], ["behind", [1.5, 2]]].map(([id, at]) => ({ id, kind: "junction", at, powered: false })),
   ],
   lines: [

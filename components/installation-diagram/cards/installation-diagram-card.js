@@ -38,6 +38,11 @@ const CSS = `
 .b[data-kind="loads"] { --tone: var(--fed, var(--muted)); }
 .b .ground { fill: var(--card-tone); }
 .b .shape { fill: var(--tone); fill-opacity: .09; stroke: var(--tone); stroke-width: 1.5; stroke-opacity: .75; }
+/* What is charged, or given of the highest power, has the tint of every source's block, what is empty none; a thin line stands at the level. */
+.b .full { stop-color: var(--tone); stop-opacity: .09; }
+.b .edge { stop-color: var(--tone); stop-opacity: .35; }
+.b .bare { stop-color: var(--tone); stop-opacity: 0; }
+.b[data-level] .shape { fill-opacity: 0; }
 .b[data-kind="meter"] .shape, .b[data-kind="inverter"] .shape { stroke-opacity: .28; fill-opacity: .04; }
 .b:focus-visible .shape { stroke-width: 4; stroke-opacity: 1; }
 .sy { fill: none; stroke: var(--tone, currentColor); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -164,7 +169,7 @@ class InstallationDiagramCard extends HTMLElement {
     const parts = this._lines.flatMap((l) => l.drawn);
     root.append(...parts.map((w) => w.contact).filter(Boolean), ...this._lines.map((l) => l.link).filter(Boolean), ...parts.map((w) => w.arrow).filter(Boolean),
       ...rings, ...dots.map(({ x, y }) => svg("circle", { class: "j", cx: x, cy: y, r: 4.5 })));
-    this._blocks = diagram.blocks.map((b) => {
+    this._blocks = diagram.blocks.map((b, i) => {
       const x = boxes[b.id];
       if (b.kind === "junction") return null;
       const g = svg("g", { class: "b", role: "button", tabindex: 0, "data-block": b.id, "data-kind": b.kind });
@@ -174,7 +179,14 @@ class InstallationDiagramCard extends HTMLElement {
       symbol.innerHTML = SYMBOL[b.kind];
       const value = svg("text", { class: "v", x: left, y: x.y + 49 });
       const notes = [...(x.items.length ? x.items : [""])].map((line, n) => svg("text", { class: "s", x: left, y: x.y + 68 + n * 16 }, line));
-      g.append(svg("rect", { class: "ground", ...place }), svg("rect", { class: "shape", ...place }), symbol, svg("text", { class: "n", x: left, y: x.y + 24, ...(name.length > 19 ? { style: `font-size: ${(13.5 * Math.max(0.8, 19 / name.length)).toFixed(1)}px` } : {}) }, name), value, ...notes);
+      // A block with a level is filled that far from the left, as a phone's battery is: two stops at one place are a hard edge, and the round ends stay.
+      const stops = b.level || b.peak ? ["full", "edge", "edge", "bare"].map((c) => svg("stop", { class: c })) : null, filled = stops && svg("rect", { class: "level", ...place, fill: `url(#level-${i})` });
+      if (stops) {
+        const gradient = svg("linearGradient", { id: `level-${i}` });
+        gradient.append(...stops);
+        g.append(gradient);
+      }
+      g.append(svg("rect", { class: "ground", ...place }), ...(filled ? [filled] : []), svg("rect", { class: "shape", ...place }), symbol, svg("text", { class: "n", x: left, y: x.y + 24, ...(name.length > 19 ? { style: `font-size: ${(13.5 * Math.max(0.8, 19 / name.length)).toFixed(1)}px` } : {}) }, name), value, ...notes);
       if (b.backed_up && b.kind === "loads") {
         const badge = svg("g", { class: "sy", "data-backed": "", transform: `translate(${x.x + x.w - 28} ${x.y + 33}) scale(.42)`, style: `--tone:${COLOR.battery}` });
         badge.innerHTML = SYMBOL.battery;
@@ -183,7 +195,7 @@ class InstallationDiagramCard extends HTMLElement {
       g.addEventListener("click", () => this._show(b.id));
       g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); this._show(b.id); } });
       root.append(g);
-      return { g, value, note: x.items.length ? null : notes[0] };
+      return { g, value, note: x.items.length ? null : notes[0], stops, filled };
     });
     this._body.querySelector(".view").append(root);
     const panel = this._body.querySelector(".panel");
@@ -213,6 +225,18 @@ class InstallationDiagramCard extends HTMLElement {
     else this._body.querySelector(before === LEGEND ? ".key" : `[data-block="${before}"]`)?.focus();
   }
 
+  // How much of its highest power a block gives, in percent; the sun can be stronger than the panels' rated power.
+  _ofPeak(b) {
+    const s = b.peak && this._state(sensorOf(b.id)), v = s ? parseFloat(s.state) : NaN;
+    return Number.isFinite(v) ? Math.max(0, v) / b.peak * 100 : null;
+  }
+  // How far a block is filled, 0 to 100, or null where nobody knows.
+  _level(b) {
+    if (b.peak) { const p = this._ofPeak(b); return p === null ? null : Math.min(100, p); }
+    const s = b.level && this._state(b.level), v = s ? parseFloat(s.state) : NaN;
+    return Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : null;
+  }
+
   // What a block says under its name: [value, words].
   _says(b, now) {
     if (now.off.has(b.id)) return ["", this._t("no_power")];
@@ -227,6 +251,8 @@ class InstallationDiagramCard extends HTMLElement {
     if (now.unknown.has(b.id)) words = this._t("position");
     const level = b.level && this._state(b.level);
     if (level) words = [`${this._number(Number(level.state), 0)} %`, words].filter(Boolean).join(", ");
+    // Only the share: a switch whose position nobody knows has its own "?" on the line.
+    if (b.peak && v != null) words = this._t("of_peak", { n: this._number(this._ofPeak(b), 0) });
     return [b.powered ? `${mark}${this._watts(shown)}` : "", words];
   }
 
@@ -272,6 +298,13 @@ class InstallationDiagramCard extends HTMLElement {
       e.value.setAttribute("class", value ? "v" : "v only");
       if (e.note) e.note.textContent = value ? words : "";
       flag(e.g, "data-off", now.off.has(b.id));
+      if (e.filled) {
+        const level = this._level(b);
+        // Where nobody knows it, the block looks as one without a level.
+        flag(e.g, "data-level", level !== null);
+        e.filled.style.display = level === null ? "none" : "";
+        e.stops.forEach((stop, n) => stop.setAttribute("offset", `${Math.max(0, (level ?? 0) - (n < 2 ? 0.7 : 0))}%`));
+      }
       // Circuits take the colour of what feeds them now.
       const fed = b.kind === "loads" && now.lines.filter((l) => l.main && (l.power > 0 ? l.to : l.from) === b.id).sort((x, y) => Math.abs(y.power) - Math.abs(x.power))[0];
       e.g.style.setProperty("--fed", fed ? COLOR[fed.main] : themed("var(--muted)"));
@@ -299,6 +332,7 @@ class InstallationDiagramCard extends HTMLElement {
     const row = (name, value) => `<div class="k"><span>${esc(name)}</span> <b>${esc(value)}</b></div>`;
     const s = this._state(sensorOf(b.id)), [value, words] = this._says(b, now), rows = [];
     rows.push(row([words, value && s ? this._t(s.attributes.certainty ?? "measured") : ""].filter(Boolean).join(", ") || this._t("no_reading"), value || "—"));
+    if (b.peak) rows.push(row(this._t("peak"), this._watts(b.peak)));
     for (const id of b.readings ?? []) {
       const r = this._hass.states[id], there = this._state(id), v = Number(there?.state);
       const text = !there ? "—" : Number.isFinite(v) && there.state !== "" ? `${this._number(v, Number.isInteger(v) || Math.abs(v) >= 100 ? 0 : 1)} ${there.attributes.unit_of_measurement ?? ""}` : there.state;

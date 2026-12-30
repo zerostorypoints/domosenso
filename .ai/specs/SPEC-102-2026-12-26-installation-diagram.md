@@ -39,6 +39,8 @@ description the home keeps, as the floor plan is.
   without power and count as 0 W, so silent meters do not take the colour from what the battery feeds.
 - **Lines carry no number**; a block's panel lists its lines with power and shares. Its rows follow from the
   description alone, so their number never changes with the flow; a row without a value now shows a dash.
+- **A block is filled as far as it is full**: the battery by its `level`, the panels by how much of their `peak` they give now. The fill
+  is the block's own pale tint and the empty part has none, so that a full block looks as every block did before.
 - **The legend is behind a button** and opens in the same panel, so that it takes no room from the picture.
 - Ramka hosts the card as the Energy page's view *Installation* with the input `installation_diagram`.
 
