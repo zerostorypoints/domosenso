@@ -67,6 +67,9 @@ test("a duty prompt never hides a different dishwasher", () => {
     ...machine("b","done",{kind:"dishwasher",finished:ago(5),readings:{power:"sensor.b_power"}}) };
   const duty = { ...items[1], dishwasher: { ...items[1].dishwasher, power:"sensor.b_power" } };
   assert.deepEqual(seen(home(two,[duty])).map(([id]) => id), ["dish","a"]);
+  const virtual = { ...two, "sensor.virtual": {state:"0",attributes:{component:"energy-meter",source:"sensor.b_power"}},
+    ...machine("b","done",{kind:"dishwasher",finished:ago(5),readings:{power:"sensor.virtual"}}) };
+  assert.deepEqual(seen(home(virtual,[duty])).map(([id]) => id), ["dish","a"]);
   assert.deepEqual(seen(home(two,[items[1]])).map(([id]) => id), ["dish","a","b"]);
   assert.deepEqual(seen(home({...two, "sensor.appliances_b": {...two["sensor.appliances_b"],state:"running"}},[duty])).map(([id]) => id), ["dish","a"]);
 });

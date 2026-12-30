@@ -47,6 +47,12 @@ const applianceHtml = (ctx, m, now) => `<button data-quick data-appliance="${esc
 // Whether the home has a machine that may ever need somebody.
 export const hasMachines = (ctx) => hasStatusMachines(ctx.config) || canNeed(ctx);
 
+// Appliances may use a virtual energy meter while Dishwasher Duty names its physical source.
+function meterSource(ctx, id) {
+  const meter = ctx.hass.states[id]?.attributes;
+  return meter?.component === "energy-meter" && meter.source ? meter.source : id;
+}
+
 export function shortcutHtml(ctx, now = new Date()) {
   if (ctx.settings?.overview_hidden?.includes("status")) return "";
   const known = ctx.config?.appliances_page ? machines(ctx) : [];
@@ -58,8 +64,10 @@ export function shortcutHtml(ctx, now = new Date()) {
   for (const tile of tiles) {
     const duty = tile.item?.dishwasher;
     if (tile.kind !== "dish" || !duty) continue;
-    const matches = dishes.filter((m) => m.entity === tile.entity || ["power", "energy"].some((key) => duty[key] && duty[key] === m.readings[key]));
-    const only = dishes.length === 1 && !["power", "energy"].some((key) => duty[key] && dishes[0].readings[key] && duty[key] !== dishes[0].readings[key]);
+    const shared = (m) => ["power", "energy"].filter((key) => duty[key] && m.readings[key]);
+    const matches = dishes.filter((m) => m.entity === tile.entity || shared(m).some((key) =>
+      meterSource(ctx, duty[key]) === meterSource(ctx, m.readings[key])));
+    const only = dishes.length === 1 && !shared(dishes[0]).length;
     const match = matches.length === 1 ? matches[0] : only ? dishes[0] : null;
     const same = asked.findIndex((m) => m.entity === match?.entity && m.state === "done");
     if (same >= 0 && (targets.some((t) => t.kind === "dish" && t.entity === tile.entity) || dishUnloaded(ctx, tile, asked[same].since))) asked.splice(same, 1);
